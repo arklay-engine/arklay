@@ -866,8 +866,8 @@ pub fn load(pack: &Pack, path: &str) -> Result<Image> {
 }
 
 /// A 15-bit colour back from the decoders' 8-bit channels. Every decoder
-/// widens a 5-bit channel to `v * 255 / 31`, `v << 3` or `v << 3 | v >> 2`,
-/// all of which keep `v` in the top five bits.
+/// widens a 5-bit channel to `v * 255 / 31`, `v << 3`, `v << 3 | v >> 2` or
+/// `v << 3 | 7`, all of which keep `v` in the top five bits.
 fn colour_of(rgb: [u8; 3]) -> u16 {
     u16::from(rgb[0] >> 3) | u16::from(rgb[1] >> 3) << 5 | u16::from(rgb[2] >> 3) << 10
 }

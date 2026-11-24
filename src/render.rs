@@ -6927,7 +6927,9 @@ impl MarniSurface {
     /// The surface's texel at `(x, y)` through CLUT `row` as its Direct3D
     /// texture holds it, and its STP bit. A colour of 0 is the transparent
     /// texel (alpha 0); `Pl_load_texture` first turns an STP black past entry
-    /// 0 into 0x8001, so it stays opaque.
+    /// 0 of a character's into 0x8001, so it stays opaque. An object's or a
+    /// door's stays black, and `MarniSurface::GetPaletteColor` (0x413730)
+    /// clears it.
     #[cfg(test)]
     fn texel(
         self,
@@ -6943,14 +6945,22 @@ impl MarniSurface {
             .get(y * width + column)
             .copied()
             .unwrap_or(0);
-        Self::colour(texture, palette.row(column), index)
+        Self::colour(texture, palette, column, index)
     }
 
-    /// Entry `index` of CLUT `row` as `Pl_load_texture` bakes it.
-    fn colour(texture: &Texture8, row: usize, index: u8) -> ([u8; 4], bool) {
+    /// Entry `index` of the CLUT row `palette` has at `column`, as the
+    /// original's loader bakes it.
+    fn colour(
+        texture: &Texture8,
+        palette: MarniPalette,
+        column: usize,
+        index: u8,
+    ) -> ([u8; 4], bool) {
+        let row = palette.row(column);
+        let character = matches!(palette, MarniPalette::Strips(_));
         let colour = texture.palette(row, index);
         let stp = texture.palette_stp(row, index);
-        match (colour[..3] == [0, 0, 0], stp && index != 0) {
+        match (colour[..3] == [0, 0, 0], character && stp && index != 0) {
             (true, true) => ([8, 0, 0, 255], stp),
             (true, false) => ([0, 0, 0, 0], stp),
             _ => ([colour[0], colour[1], colour[2], 255], stp),
@@ -7027,9 +7037,8 @@ impl MarniTexels {
         let strips = matches!(palette, MarniPalette::Strips(_));
         let entries = (0..if strips { 4 } else { 1 })
             .flat_map(|strip| {
-                (0..=255u8).map(move |index| {
-                    MarniSurface::colour(texture, palette.row(strip * 128), index)
-                })
+                (0..=255u8)
+                    .map(move |index| MarniSurface::colour(texture, palette, strip * 128, index))
             })
             .collect();
         Self { entries, strips }
@@ -9668,13 +9677,20 @@ mod tests {
         texture.stp = vec![false; crate::model::PALETTE_ROW_LEN];
         assert_eq!(WHOLE.texel(&texture, ROW0, 0, 0), ([0, 0, 0, 0], false));
         assert_eq!(WHOLE.texel(&texture, ROW0, 1, 0).0, [255, 0, 0, 255]);
-        // Entry 5 is black: transparent as it is, 0x8001 when it is STP.
-        assert_eq!(WHOLE.texel(&texture, ROW0, 0, 1).0, [0, 0, 0, 0]);
+        // Entry 5 is black: transparent as it is, 0x8001 when it is a
+        // character's and STP.
+        let character = MarniPalette::Strips([0; 4]);
+        assert_eq!(WHOLE.texel(&texture, character, 0, 1).0, [0, 0, 0, 0]);
         texture.stp[5] = true;
-        assert_eq!(WHOLE.texel(&texture, ROW0, 0, 1), ([8, 0, 0, 255], true));
-        // Entry 0's STP black isn't turned.
+        assert_eq!(
+            WHOLE.texel(&texture, character, 0, 1),
+            ([8, 0, 0, 255], true)
+        );
+        // Entry 0's STP black isn't turned, nor is any of an object's or a
+        // door's.
         texture.stp[0] = true;
-        assert_eq!(WHOLE.texel(&texture, ROW0, 0, 0).0, [0, 0, 0, 0]);
+        assert_eq!(WHOLE.texel(&texture, character, 0, 0).0, [0, 0, 0, 0]);
+        assert_eq!(WHOLE.texel(&texture, ROW0, 0, 1), ([0, 0, 0, 0], true));
         assert!(WHOLE.keyed(&texture, ROW0));
         assert!(!WHOLE.keyed(&marni_texture(vec![1, 2, 3, 4]), ROW0));
     }
