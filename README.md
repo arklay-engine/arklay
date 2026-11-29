@@ -140,8 +140,9 @@ cargo run -- pack convert game /path/to/steam/4249100_Biohazard --out re1.akpak
 # player back to Leon, who takes the Valve Handle from 403's box and the
 # Wolf Medal from 405 to 407's panel, past their spiders, and lowers 408's
 # bridge on into 40A; then past the alligator and 410's scene, back to 408's
-# west panel for 409's bridge, the Eagle Medal and 40B, into 405 up to Ada's
-# first aim;
+# west panel for 409's bridge, the Eagle Medal and 40B, then through 405, where
+# Ada aims and shoots beside him, to 407, whose water the Eagle Medal drains,
+# and on through 40D to 40E;
 # Claire A is one continuous run from the new game to the Diamond Key, and goes on
 # in warp runs from the Diamond Key down 110's ladder to 209 and 202's bomb half,
 # up to 10A's wall and on to the Heart Key, then through the sewer with Sherry to
@@ -151,7 +152,9 @@ cargo run -- pack convert game /path/to/steam/4249100_Biohazard --out re1.akpak
 # 309's G adult to 30A, back up for Sherry and down past G1 to 400, with Sherry
 # as the player through 401, 40F's cockroaches and 40C, then as Claire through
 # the sewer to 40A's alligator, which the gas tank kills, on through 410 and 409,
-# and back for 405's and 407's medals to 40E. Both characters fire the knife and weapons 2
+# and back for 405's and 407's medals to 40E, whose cable car takes her to 501,
+# and on through 502, past 508's zombies and down to 503 into 504. Both
+# characters fire the knife and weapons 2
 # to 8 and the grenade launcher, bowgun, Colt S.A.A., spark shot, Beretta,
 # sub-machine gun, flamethrower, rocket launcher and gatling gun (weapons 9 to
 # 0x13). Zombies,
