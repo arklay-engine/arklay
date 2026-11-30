@@ -986,6 +986,11 @@ function Re2EnemyApi:take_player_floor() end
 ---@return integer y
 function Re2EnemyApi:ground() end
 
+---The floor height under the body where it is now, found at the call: the
+---`Ground` of a body whose spare field 20 holds something else (the plants').
+---@return integer y
+function Re2EnemyApi:ground_under() end
+
 ---The distance to the player on the floor, as the tick began.
 ---@return integer distance
 function Re2EnemyApi:distance() end
@@ -1781,8 +1786,9 @@ function Re2EnemyApi:same_id() end
 ---@param kind integer Its `Type`.
 ---@param vars table<integer, integer> Spare fields to set before its first run, `{ [index] = value }`, each index below 34.
 ---@param be_flg? integer `Be_flg` bits to OR into the new work as it's taken.
+---@param floor? integer `nFloor` for the new work, where the copy would keep the last's (`Em_2E` gives its vines its own).
 ---@return integer? slot The slot it gave, `nil` if none.
-function Re2EnemyApi:spawn(id, kind, vars, be_flg) end
+function Re2EnemyApi:spawn(id, kind, vars, be_flg, floor) end
 
 ---Place the last `e:spawn`'s body and set more of its fields: it then runs at
 ---once, after this one, as `FUN_004732a0` runs `Em_26`. An error without a

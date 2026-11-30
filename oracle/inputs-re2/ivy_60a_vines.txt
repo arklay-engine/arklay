@@ -1,0 +1,5 @@
+# room 60A: walk west along the wall under the vines alone, and stand there
+360 up
+500 right
+532 up
+860

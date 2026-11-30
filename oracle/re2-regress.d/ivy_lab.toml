@@ -79,9 +79,9 @@ input = "ivy_60b_grab.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,fgstat"
 frames = [344, 1424]
-# Measured: 1.26 to the panel, 0.90 as the ivies come, 1.43 in their holds (the squeeze's spit, not ported, and the
-# head's twist), 0.24 after.
-frame_windows = [[344, 543, 1.35], [544, 743, 1.0], [744, 1143, 1.55], [1144, 1424, 0.35]]
+# Measured: 1.26 to the panel, 0.90 as the ivies come, 1.74 in their holds (the squeeze's spit, drawn since
+# it was ported, and the head's twist, not ported), 0.24 after.
+frame_windows = [[344, 543, 1.35], [544, 743, 1.0], [744, 1143, 1.9], [1144, 1424, 0.35]]
 expect = "match"
 record = "--warp 60B:-14200:0:-21000:1536 --flag 4:106 --life 200"
 
@@ -98,3 +98,181 @@ input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,fgstat"
 expect = "match"
 record = "--warp 60B:-14200:0:-21000:1536 --flag 4:106 --life 200"
+
+# Room 60E from room 60B's door (cut 0): the room places one 0x2E ivy of kind 0 (state 0) in slot 7, its vines' template
+# in slot 8, and six vines alone (`Em_2F` type 0x21, `Routine_1` 9) in slots 1 to 6 that only sway. The player stands
+# still while the ivy comes.
+[[run]]
+name = "ivy_60e_stand"
+room = "60E"
+sound = false
+ticks = 1345
+setup_script = "ivy_60e.lua"
+input = "ivy_60e_stand.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+requires = ["zm7.id == 0x2E", "zm1.r1 == 9", "p.hp < 200"]
+frame_stride = 8
+frames = [352, 1344]
+frame_max_mean = 0.95  # measured 0.78
+record = "--warp 60E:-26256:-18000:-22254:115 --life 200"
+
+# The player walks at the ivy as it comes: held (state 10), squeezed, and spat at in the hold.
+[[run]]
+name = "ivy_60e_grab"
+room = "60E"
+sound = false
+ticks = 1600
+setup_script = "ivy_60e.lua"
+input = "ivy_60e_grab.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+requires = ["zm7.r1 == 10", "p.hp < 200"]
+frame_stride = 8
+frames = [352, 1599]
+frame_max_mean = 0.85  # measured 0.68
+record = "--warp 60E:-26256:-18000:-22254:115 --life 200"
+
+# The handgun (weapon 2) aimed at the ivy as it comes and fired every 25 ticks until it dies; then the player walks up to its vines.
+[[run]]
+name = "ivy_60e_shots"
+room = "60E"
+sound = false
+ticks = 1900
+setup_script = "ivy_60e_shots.lua"
+input = "ivy_60e_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["zm7.life <= 0"]
+frame_stride = 8
+frames = [352, 1899]
+frame_max_mean = 1.0  # measured 0.86
+record = "--warp 60E:-26256:-18000:-22254:115 --life 200 --equip 2 --give 0:2:200"
+
+# The same under HARD.
+[[run]]
+name = "ivy_60e_shots_hard"
+room = "60E"
+sound = false
+ticks = 1900
+setup_script = "ivy_60e_shots_hard.lua"
+input = "ivy_60e_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["zm7.r0 == 2", "p.hp < 200"]
+frame_stride = 8
+frames = [352, 1899]
+frame_max_mean = 1.05  # measured 0.88
+record = "--warp 60E:-26256:-18000:-22254:115 --life 200 --equip 2 --give 0:2:200"
+difficulty = "hard"
+# As Claire, the grenade launcher's grenade rounds (weapon 9) EQUIPped from slot 2, aimed at the ivy as it comes and fired every 40 ticks.
+[[run]]
+name = "ivy_60e_grenade"
+room = "60E"
+sound = false
+ticks = 1600
+setup_script = "ivy_60e_grenade.lua"
+input = "ivy_60e_gl.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["zm7.life <= 0"]
+frame_stride = 8
+frames = [352, 1599]
+frame_max_mean = 1.2  # measured 1.03
+record = "--start claire --warp 60E:-26256:-18000:-22254:115 --life 200 --give 2:0x9:30"
+character = 1
+player = 1
+# As Claire, the grenade launcher's flame rounds (weapon 0xA) EQUIPped from slot 2, aimed at the ivy as it comes and fired every 40 ticks.
+[[run]]
+name = "ivy_60e_flame"
+room = "60E"
+sound = false
+ticks = 1600
+setup_script = "ivy_60e_flame.lua"
+input = "ivy_60e_gl.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = { tick = 711, fields = ["rng"], note = "effect 65, a flame of the round that killed the ivy, drifting at y -19802 (Esp_13 with Esp_1D): the original's Sca_ck_hit finds a record under it on 711 and lights it (Esp_1B, one Rnd), arklay's finds none and draws twice more; the effects' ground check, as weapon 6's spent case in room 110 (oracle/re2-deviations.md, \"Plants\")" }
+requires = ["zm7.life <= 0"]
+frame_stride = 8
+frames = [352, 1599]
+frame_max_mean = 1.55  # measured 1.39
+record = "--start claire --warp 60E:-26256:-18000:-22254:115 --life 200 --give 2:0x0A:30"
+character = 1
+player = 1
+# As Claire, the grenade launcher's acid rounds (weapon 0xB) EQUIPped from slot 2, aimed at the ivy as it comes and fired every 40 ticks.
+[[run]]
+name = "ivy_60e_acid"
+room = "60E"
+sound = false
+ticks = 1600
+setup_script = "ivy_60e_acid.lua"
+input = "ivy_60e_gl.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["zm7.life <= 0"]
+frame_stride = 8
+frames = [352, 1599]
+frame_max_mean = 1.05  # measured 0.89
+record = "--start claire --warp 60E:-26256:-18000:-22254:115 --life 200 --give 2:0x0B:30"
+character = 1
+player = 1
+
+# Room 60A from room 60B's door, with 4:131 clear: five vines alone (`Em_2F` type 0x20, `Routine_1` 9) hang above the
+# south wall. The player walks west along it under them, and stands at its end.
+[[run]]
+name = "ivy_60a_vines"
+room = "60A"
+sound = false
+ticks = 1300
+setup_script = "ivy_60a.lua"
+input = "ivy_60a_vines.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+requires = ["zm0.r1 == 9", "zm*.r2 == 1", "p.hp < 200"]
+frame_stride = 8
+frames = [352, 1299]
+frame_max_mean = 1.85  # measured 1.70
+record = "--warp 60A:-9505:0:-17209:2728 --life 200"
+
+# Room 610 in scenario B (flag 1:1) from room 60C's door: two 0x2E ivies of kind 16 (state 0, three vines each). The
+# player walks a little toward them and stands while they come, spit from range and lash.
+[[run]]
+name = "ivy_610_b"
+room = "610"
+sound = false
+ticks = 1889
+setup_script = "ivy_610_b.lua"
+input = "ivy_610_b.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+requires = ["zm0.id == 0x2E", "zm*.r1 == 5", "p.hp < 200"]
+frame_stride = 8
+frames = [352, 1888]
+frame_max_mean = 1.5  # measured 1.32
+record = "--warp 610:-24424:0:-14288:4017 --flag 1:1 --life 200"
+
+# The same with 29:14, under which the room places the poison ivy (0x39), whose spit poisons.
+[[run]]
+name = "ivy_610_b_poison"
+room = "610"
+sound = false
+ticks = 1997
+setup_script = "ivy_610_b_poison.lua"
+input = "ivy_610_b.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+requires = ["zm0.id == 0x39", "p.hp < 200"]
+frame_stride = 8
+frames = [352, 1996]
+frame_max_mean = 1.4  # measured 1.25
+record = "--warp 610:-24424:0:-14288:4017 --flag 1:1 --flag 29:14 --life 200"

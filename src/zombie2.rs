@@ -1112,6 +1112,9 @@ pub struct Spawn {
     /// `Be_flg` bits the caller ORs into the new work as it takes it: the
     /// larvae's nest gives its own 0x2000 (`FUN_004b11a0`).
     pub be_flg: u32,
+    /// `nFloor` the caller writes into the new work, where the copy's would
+    /// be the last of the id's: the ivy gives its vines its own.
+    pub floor: Option<u8>,
 }
 
 /// The new game's choice as play reads it: the title's HARD (`hard_mode`,

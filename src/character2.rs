@@ -1349,6 +1349,12 @@ fn set_enemy_work(
     character.work.kind = spawn.kind;
     character.kind = spawn.kind;
     character.be_flg |= spawn.be_flg;
+    if let Some(floor) = spawn.floor {
+        character.work.floor = floor;
+        if let Some(zombie) = character.zombie.as_mut() {
+            zombie.floor = floor;
+        }
+    }
     if let Some((pos, angle)) = spawn.place {
         character.body.pos = pos;
         character.body.angle = angle;
@@ -4591,11 +4597,46 @@ mod tests {
             place: None,
             run_now: false,
             be_flg: 0x2000,
+            floor: None,
         };
         set_enemy_work(&mut game.re2, &nest, 0, spawn, false);
         let larva = game.re2.characters.0[1].as_deref().unwrap();
         assert_eq!(larva.be_flg & 0x2000, 0x2000);
         assert_eq!(larva.kind, 0x6001);
+    }
+
+    /// `Em_2E` writes its own `nFloor` into each vine `Set_enemy_work` copies
+    /// from the room's template (room 60E's ivy is on floor 10, its template
+    /// vine on 0), so the vine's lash reaches a player on the ivy's floor.
+    #[test]
+    fn a_spawn_takes_the_callers_floor_over_the_templates() {
+        use crate::scd2::vm::Host;
+        let mut game = GameState::default();
+        let operands = [
+            0, 8, 0x2F, 0, 0x2000, 0, 0, 0, 255, -22883, -18010, -21005, 713, 0, 0,
+        ];
+        let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
+        crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
+        let template = game.re2.characters.0[8].as_deref().unwrap().clone();
+        assert_eq!(template.zombie.as_ref().unwrap().floor, 0);
+        let spawn = |slot, floor| crate::zombie2::Spawn {
+            slot,
+            id: 0x2F,
+            kind: 0x0F,
+            vars: Vec::new(),
+            reused: false,
+            place: None,
+            run_now: false,
+            be_flg: 0,
+            floor,
+        };
+        set_enemy_work(&mut game.re2, &template, 7, spawn(9, None), false);
+        set_enemy_work(&mut game.re2, &template, 7, spawn(10, Some(10)), false);
+        let copied = game.re2.characters.0[9].as_deref().unwrap();
+        assert_eq!(copied.zombie.as_ref().unwrap().floor, 0);
+        let vine = game.re2.characters.0[10].as_deref().unwrap();
+        assert_eq!(vine.zombie.as_ref().unwrap().floor, 10);
+        assert_eq!(vine.work.floor, 10);
     }
 
     /// `Sce_em_set` seeds the turn with the work's number plus 2 (in 0 to
