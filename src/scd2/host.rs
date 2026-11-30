@@ -2036,6 +2036,9 @@ impl Re2State {
         sca: Option<&crate::state::Sca>,
         player: Option<([i32; 3], &mut i16)>,
     ) {
+        // The last pass's kill by an effect, which `Game_loop` has seen
+        // since, as it looks before `Esp_move`.
+        self.player.die_start |= std::mem::take(&mut self.player.die_after_effects);
         let atd = self.player.atd;
         self.effects.target = player.as_ref().map(|(pos, life)| crate::esp2::Target {
             pos: *pos,
@@ -2096,7 +2099,7 @@ impl Re2State {
             *life = target.life;
             self.player.near_death = target.near_death;
             self.player.damage_cnt = target.damage_cnt;
-            self.player.die_start |= target.died;
+            self.player.die_after_effects |= target.died;
             if let Some(routine) = target.routine {
                 self.player.routine = [routine, 0, 0, 0];
             }
@@ -4680,6 +4683,19 @@ mod tests {
             .unwrap();
         let world = at([1350, -1700, 2100]);
         assert_eq!(zombie.test_pulled_world(), Some(world));
+    }
+
+    /// An effect's kill asks for `Die` on the next `Esp_move` pass, after
+    /// that pass's `Game_loop` would have looked.
+    #[test]
+    fn an_effects_kill_asks_for_die_from_the_next_pass() {
+        let mut game = GameState::default();
+        let state = &mut game.re2;
+        state.player.die_after_effects = true;
+        assert!(!state.player.die_start);
+        state.tick_effects(None, None);
+        assert!(state.player.die_start);
+        assert!(!state.player.die_after_effects);
     }
 
     /// A part with no drawn matrix keeps the one the slot last took.

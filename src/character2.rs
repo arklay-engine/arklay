@@ -455,7 +455,7 @@ pub fn targets(game: &GameState) -> Vec<crate::weapon2::Target> {
 /// (`enemy_init_table`, `Em_move_tbl_set`) writes it, and both lickers'
 /// box sets (`Em22_Atd_set_1`, `Em22_Atd_set_2`, which 0x24's `0x46cfa0`
 /// and `0x46e350` call too) by the surface.
-fn eff_at_r(id: u8, licker: Option<&crate::zombie2::licker::Licker>) -> u16 {
+fn eff_at_r(id: u8, kind: u16, licker: Option<&crate::zombie2::licker::Licker>) -> u16 {
     use crate::zombie2 as z;
     if let Some(licker) = licker {
         return licker.widen();
@@ -491,8 +491,9 @@ fn eff_at_r(id: u8, licker: Option<&crate::zombie2::licker::Licker>) -> u16 {
         z::G3_ID => 900,
         // `FUN_004acd70`.
         z::MOTH_ID => 0x384,
-        // `FUN_004b03d0`, for the kinds it ports; `Type` 0x2003 to 0x2006
-        // (on a wall, not ported) take 400 from `FUN_004b0660`.
+        // `FUN_004b0660`, for `Type` 0x2003 to 0x2006, on a wall.
+        z::LARVA_ID if (0x2003..=0x2006).contains(&kind) => 400,
+        // `FUN_004b03d0`.
         z::LARVA_ID => 200,
         // `Em10_Init`'s, and G1's (`FUN_0048a540`).
         _ => 500,
@@ -519,7 +520,7 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
                 at: [zombie.atd.at[0], zombie.atd.at[2]],
                 at_y: zombie.atd.at[1],
                 at_w: zombie.atd.at_w,
-                widen: eff_at_r(character.id, zombie.licker.as_deref()),
+                widen: eff_at_r(character.id, character.work.kind, zombie.licker.as_deref()),
                 neck_y: character.work.neck.position.map_or(pos[1], |neck| neck[1]),
                 ofs_y: zombie.atd.ofs_y,
                 at_h: zombie.atd.at_h,
@@ -902,6 +903,9 @@ fn run_zombie(
         })
         .flatten();
     let splayer_damage_cnt = splayer.map_or(0, |other| other.work.damage_cnt);
+    let splayer_life = splayer
+        .and_then(|other| other.partner.as_deref())
+        .map_or(0, |words| words.life);
     let splayer = splayer.map(|other| other.body.pos);
     let stopped = game.re2.character_stopped(slot);
     let easy = game.re2.flag(0, FG_SYSTEM_EASY);
@@ -1074,6 +1078,7 @@ fn run_zombie(
         dir_spl: character.dir_spl,
         splayer,
         splayer_damage_cnt,
+        splayer_life,
         bite_splayer: None,
     };
     crate::zombie2::em_zombie(character, zombie, &tick, &mut world);
@@ -1130,8 +1135,8 @@ fn run_zombie(
     if cut_load {
         game.re2.bg_load = true;
     }
-    if let Some(angle) = bite_splayer {
-        spl_bitten(&mut game.re2, angle);
+    if let Some((angle, down)) = bite_splayer {
+        spl_bitten(&mut game.re2, angle, down);
     }
     // `fg_status`'s `0x100` is the camera's lock, which `Cut_check` obeys.
     if status_or & 0x100 != 0 {
@@ -2219,13 +2224,14 @@ fn partner_ground(room: &RoomState, pos: [i32; 3]) -> i16 {
 }
 
 /// `FUN_00473100(w, 1, reach)` past its reach: `Spl_life_down(w, 20, 0)`
-/// (30 under `hard_mode`), which takes the life from the partner and
+/// (30 under `hard_mode`, or `down` when given: the moth's blow,
+/// `FUN_004aff20`, takes 0xE), which takes the life from the partner and
 /// `saved_splayer_health` unless her `+0x1D3` is set at all, then her
 /// `Routine_0` 3 (`FUN_004b0050`) when the life went below 0, or else 2 with
 /// `Routine_1` 2, 3 from behind (`Cdir_ck`), and `+0x1D3`'s 0x80
 /// (`FUN_0045fb00`). `angle` is the biter's facing.
-fn spl_bitten(re2: &mut crate::scd2::host::Re2State, angle: u16) {
-    let down = if re2.difficulty().hard { 30 } else { 20 };
+fn spl_bitten(re2: &mut crate::scd2::host::Re2State, angle: u16, down: Option<i16>) {
+    let down = down.unwrap_or(if re2.difficulty().hard { 30 } else { 20 });
     let Some(partner) = re2
         .characters
         .0
@@ -3291,8 +3297,10 @@ mod tests {
             (z::LARVA_ID, 200),
         ];
         for (id, widen) in kinds {
-            assert_eq!(eff_at_r(id, None), widen, "kind {id:#x}");
+            assert_eq!(eff_at_r(id, 0, None), widen, "kind {id:#x}");
         }
+        assert_eq!(eff_at_r(z::LARVA_ID, 0x2004, None), 400);
+        assert_eq!(eff_at_r(z::LARVA_ID, 0x6001, None), 200);
     }
 
     #[test]
@@ -3537,7 +3545,7 @@ mod tests {
             game.re2.partner_life = life;
             game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
             game.re2.characters.0[SPLAYER_SLOT] = Some(Box::new(partner));
-            spl_bitten(&mut game.re2, angle);
+            spl_bitten(&mut game.re2, angle, None);
             let partner = game.re2.characters.0[SPLAYER_SLOT].take().unwrap();
             let life = partner.partner.as_deref().unwrap().life;
             (

@@ -1170,7 +1170,9 @@ impl GameState {
         let re2 = &self.re2;
         let var_cut = re2.scd_var_cut();
         // The latch arklay keeps for `Die`'s start, while `Die` will start.
-        let dying = re2.player.die_start && !re2.player.die_held_back && !self.debug.invincible;
+        let dying = (re2.player.die_start || re2.player.die_after_effects)
+            && !re2.player.die_held_back
+            && !self.debug.invincible;
         self.re2_status_request
             || self.re2_computer_request.is_some()
             || self.re2_item_get.is_some()

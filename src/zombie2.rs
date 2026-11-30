@@ -1243,9 +1243,12 @@ pub struct World<'a> {
     pub splayer: Option<[i32; 3]>,
     /// `splayer_work`'s `+0x1D3`, whose `0x80` holds off another bite.
     pub splayer_damage_cnt: u8,
+    /// `splayer_work`'s `+0x156`, the partner's life.
+    pub splayer_life: i16,
     /// A bite on the partner this tick (`FUN_00473100` with 1), with this
-    /// body's facing as it bit, for `Cdir_ck`.
-    pub bite_splayer: Option<u16>,
+    /// body's facing as it bit, for `Cdir_ck`, and the life it takes when
+    /// not the zombie's 20 (30 under `hard_mode`).
+    pub bite_splayer: Option<(u16, Option<i16>)>,
 }
 
 /// A water area (`aot_set` kind 7) as `Water_ck` reads it from `aot_table`.

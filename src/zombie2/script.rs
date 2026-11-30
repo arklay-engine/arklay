@@ -919,6 +919,13 @@ impl UserData for Api {
             e.em().work().part_rgb = [player2::DEFAULT_PART_RGB; 32];
             Ok(())
         });
+        // One part's `Poly_rgb`.
+        methods.add_method_mut("set_part_rgb", |_, e, (part, rgb): (usize, u32)| {
+            if let Some(slot) = e.em().work().part_rgb.get_mut(part) {
+                *slot = rgb;
+            }
+            Ok(())
+        });
         methods.add_method_mut("model_type", |_, e, ()| Ok(e.em().z.model_type));
         methods.add_method_mut("set_skin", |_, e, skin: i64| {
             e.em().z.skin = skin as u8;
@@ -1874,11 +1881,12 @@ impl UserData for Api {
         });
         // `FUN_00473100(w, 1, reach)` past its tests: the partner is bitten
         // (`character2`'s `spl_bitten`).
-        methods.add_method_mut("bite_splayer", |_, e, ()| {
+        methods.add_method_mut("bite_splayer", |_, e, down: Option<i16>| {
             let em = e.em();
-            em.world.bite_splayer = Some(em.mover.player.angle);
+            em.world.bite_splayer = Some((em.mover.player.angle, down));
             Ok(())
         });
+        methods.add_method_mut("splayer_life", |_, e, ()| Ok(e.em().world.splayer_life));
         methods.add_method_mut("enemies", |_, e, ()| Ok(e.em().world.enemies));
         methods.add_method_mut("has_guides", |_, e, ()| Ok(!e.em().world.guides.is_empty()));
         methods.add_method_mut("scene_target", |_, e, ()| {
@@ -8569,7 +8577,7 @@ mod tests {
                  function e:hard_mode() return w.hard end
                  function e:status() return false end
                  function e:move_no() return w.move_no or 0 end
-                 function e:distance() return 99999 end
+                 function e:distance() return w.distance or 99999 end
                  function e:rot_apply() return 0, 0, 0 end
                  {}",
                 include_str!("../../games/re2/enemy/3a/enemy.lua")
@@ -8729,6 +8737,226 @@ mod tests {
             assert_eq!(routines, [7, 2, 0, 0]);
             assert_eq!(run(&larva, setup, 62, &names).1.len(), 2);
             assert_eq!(run(&larva, setup, 63, &names).1[2], "kill()");
+        }
+
+        /// `FUN_004ae2e0`: a moth that can't fly crawls (`Routine_1` 9) for
+        /// the distance over 75 ticks, resting after 31 to 46, and grabs a
+        /// player in reach, raising `0x989eec`'s 0x20, which holds `B22C` at
+        /// 60 while it's up.
+        #[test]
+        fn a_moth_that_cannot_fly_crawls_and_grabs() {
+            let crawl = |distance: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 9, 0, 0 }} w.draws = {{ 5 }} w.room_enemy = 0
+                     w.distance = {distance}"
+                );
+                let (lua, _) = run(&moth(), &setup, 1, &[]);
+                eval::<(Vec<i64>, i64, i64, i64, i64, i64)>(
+                    &lua,
+                    "return { w.r[1], w.r[2] }, w.timers[0], w.timers[1], w.vars[22],
+                            w.room_enemy, w.vars[7] or 0",
+                )
+            };
+            assert_eq!(crawl(3000), (vec![9, 1], 39, 35, 0x18, 0, 0));
+            let (routines, .., room_enemy, b22c) = crawl(1000);
+            assert_eq!((routines, room_enemy, b22c), (vec![3, 0], 0x20, 0x3C));
+        }
+
+        /// `FUN_004aff20`: the flight's blow, missing the player, lands on the
+        /// partner in reach for 0xE, 2 for the hop's timer when it kills her.
+        #[test]
+        fn the_flights_blow_falls_on_the_partner() {
+            let blow = |life: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 2, 1, 0 }} w.vars = {{ [24] = 1 }} w.draws = {{ 0 }}
+                     function e:partner() return true end
+                     function e:l_spl() return 0x40000000 | 1000 end
+                     function e:splayer_pos() return 0, 0, 0 end
+                     function e:splayer_life() return {life} end
+                     function e:splayer_damage_cnt() return 0 end"
+                );
+                let (lua, log) = run(&moth(), &setup, 1, &["bite_splayer", "sound"]);
+                (log, eval::<i64>(&lua, "return w.timers[3]"))
+            };
+            let bit = vec!["sound(4)".to_string(), "bite_splayer(14)".to_string()];
+            assert_eq!(blow(100), (bit.clone(), 1));
+            assert_eq!(blow(10), (bit, 2));
+        }
+
+        /// `FUN_004aef60` and `FUN_004af080`: a flame round on the floor
+        /// burns 15 of the wings' 30, and they fold (part 6's `Size_x` down
+        /// 0x80 a tick to 0x400) before it moves on with 16 ticks of scales;
+        /// the round that burns them through blackens them, sizes them from
+        /// 0xFFF, and leaves it shedding no more.
+        #[test]
+        fn flame_rounds_fold_and_then_burn_the_wings_off() {
+            let setup =
+                "w.r = { [0] = 2, 0xA, 0, 0 } w.vars = { [3] = 1, [9] = 0x1E, [36] = 0x500 }";
+            let (lua, log) = run(&moth(), setup, 3, &["sound"]);
+            assert_eq!(log, ["sound(3)"]);
+            let state: (Vec<i64>, i64, i64) = eval(
+                &lua,
+                "return { w.r[0], w.r[1], w.r[2], w.r[3] }, w.vars[9], w.vars[3]",
+            );
+            assert_eq!(state, (vec![2, 0xA, 2, 2], 0xF, 0x81));
+            let (lua, _) = run(&moth(), setup, 4, &[]);
+            let state: (Vec<i64>, i64, i64) = eval(
+                &lua,
+                "return { w.r[0], w.r[1], w.r[2], w.r[3] }, w.vars[10], w.vars[3]",
+            );
+            assert_eq!(state, (vec![1, 1, 0, 0], 0xF, 1));
+
+            let setup = "w.r = { [0] = 2, 0xA, 0, 0 } w.vars = { [3] = 1, [9] = 0xF }";
+            let (_, log) = run(&moth(), setup, 1, &["set_part_rgb"]);
+            assert_eq!(log.len(), 4);
+            assert_eq!(log[0], format!("set_part_rgb(3,{})", 0x1F1F1F));
+            let folded = |ticks: usize| {
+                let (lua, _) = run(&moth(), setup, ticks, &[]);
+                eval::<(Vec<i64>, i64)>(&lua, "return { w.r[0], w.r[2], w.r[3] }, w.vars[3]")
+            };
+            assert_eq!(folded(24), (vec![2, 2, 1], 0x81));
+            assert_eq!(folded(25), (vec![2, 2, 2], 0x81));
+            assert_eq!(folded(26), (vec![1, 0, 0], 0));
+        }
+
+        /// `FUN_004af3b0`: a flamethrower's tick burns 6 of the wings, a light
+        /// hit until the last of them, which blackens them and stops it to
+        /// fold them.
+        #[test]
+        fn a_flamethrower_burns_the_wings_six_a_tick() {
+            let setup = "w.r = { [0] = 2, 0x10, 0, 0 } w.vars = { [3] = 1, [9] = 0x1E }";
+            let (lua, log) = run(&moth(), setup, 1, &["set_part_rgb"]);
+            assert!(log.is_empty());
+            let state: (i64, i64) = eval(&lua, "return w.r[0], w.vars[9]");
+            assert_eq!(state, (1, 24));
+            let setup = "w.r = { [0] = 2, 0x10, 0, 0 } w.vars = { [3] = 1, [9] = 6 }";
+            let (lua, log) = run(&moth(), setup, 1, &["sound", "set_part_rgb"]);
+            assert_eq!(log.len(), 5);
+            assert_eq!(log[4], "sound(3)");
+            let routines: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], w.r[3] }");
+            assert_eq!(routines, [2, 0x10, 2, 0]);
+        }
+
+        /// `FUN_004af840` and `FUN_004af9b0`: an acid round's kill bursts four
+        /// scales and greens the body's 13 parts; the spark shot's sparks at
+        /// part 2, blues them and raises 45 ticks of dust.
+        #[test]
+        fn acid_and_spark_kills_colour_the_body() {
+            let death = |weapon: u8| {
+                let setup = format!("w.r = {{ [0] = 3, {weapon}, 0, 0 }}");
+                let (lua, log) = run(&moth(), &setup, 1, &["effect", "set_part_rgb"]);
+                (log, eval::<i64>(&lua, "return w.vars[12] or 0"))
+            };
+            let (acid, _) = death(0xB);
+            assert_eq!(
+                acid[..4]
+                    .iter()
+                    .filter(|c| c.starts_with("effect("))
+                    .count(),
+                4
+            );
+            assert_eq!(acid[4], format!("set_part_rgb(0,{})", 0x301040));
+            assert_eq!(
+                acid.iter()
+                    .filter(|c| c.starts_with("set_part_rgb"))
+                    .count(),
+                13
+            );
+            let (spark, dust) = death(0xE);
+            assert_eq!(spark[0], "effect(4,12,8192,0,2,0,0,0)");
+            assert_eq!(spark[1], format!("set_part_rgb(0,{})", 0x3F3F4F));
+            assert_eq!(dust, 0x2C);
+        }
+
+        /// The larvae on the stub, with the fields their moves read.
+        fn larva() -> String {
+            format!(
+                "w.y = w.y or 0 w.spd = {{ 0, 0, 0 }}
+                 function e:pos() return 0, w.y, 0 end
+                 function e:set_pos_y(y) w.y = y end
+                 function e:speed() return w.spd[1], w.spd[2], w.spd[3] end
+                 function e:set_speed(x, y, z) w.spd = {{ x, y, z }} end
+                 function e:player_pos() return 1000, 0, 2000 end
+                 function e:distance() return w.distance or 99999 end
+                 function e:spawn() return 1 end
+                 {}",
+                include_str!("../../games/re2/enemy/3b/enemy.lua")
+            )
+        }
+
+        /// `FUN_004b0ad0` and `FUN_004b0bd0`: room 614's nest, its count run
+        /// out, draws for a drop (8 in 16) of five (4 in 16, else two), and
+        /// drops them from 112 short of to 128 past where the player stands,
+        /// at its own height, a draw's ticks apart.
+        #[test]
+        fn the_nest_drops_larvae_where_the_player_stands() {
+            let setup = "w.r = { [0] = 1, 2, 0, 1 } w.timers[0] = 1 w.vars = { [10] = 24 }
+                         w.draws = { 0, 4, 7, 7, 1 } w.y = -5400
+                         function e:sce_free() return 1 end";
+            let (lua, log) = run(&larva(), setup, 2, &["spawn", "place_spawn"]);
+            let calls: Vec<&str> = log.iter().map(|c| &c[..c.find("table").unwrap()]).collect();
+            assert_eq!(calls, ["place_spawn(1000,-5400,2000,0,"]);
+            let state: (Vec<i64>, i64, i64, i64) = eval(
+                &lua,
+                "return { w.r[2], w.r[3] }, w.timers[0], w.vars[7], w.vars[3]",
+            );
+            assert_eq!(state, (vec![1, 1], 2, 4, 1));
+
+            // Two ticks on, the rest: one at the far corner, a draw of no
+            // wait, and three more at the near one.
+            let setup = setup.replace("1 } w.y", "1, 15, 0, 2 } w.y");
+            let (lua, log) = run(&larva(), &setup, 5, &["place_spawn"]);
+            let calls: Vec<&str> = log.iter().map(|c| &c[..c.find("table").unwrap()]).collect();
+            let near = "place_spawn(888,-5400,1888,0,";
+            assert_eq!(
+                calls,
+                [
+                    "place_spawn(1000,-5400,2000,0,",
+                    "place_spawn(1128,-5400,1888,0,",
+                    near,
+                    near,
+                    near
+                ]
+            );
+            let state: (Vec<i64>, i64) = eval(&lua, "return { w.r[2], w.r[3] }, w.vars[7]");
+            assert_eq!(state, (vec![2, 0], 0xFF));
+
+            // A drop of two, the second draw outside 0x990, with no waits.
+            let setup = "w.r = { [0] = 1, 2, 0, 1 } w.timers[0] = 1 w.vars = { [10] = 24 }
+                         w.draws = { 0, 0 } function e:sce_free() return 1 end";
+            let (lua, log) = run(&larva(), setup, 2, &["place_spawn"]);
+            assert_eq!(log.len(), 2);
+            assert_eq!(eval::<i64>(&lua, "return w.vars[7]"), 0xFF);
+        }
+
+        /// `FUN_004b09c0`: a dropped larva falls, faster by 40 a tick to 600,
+        /// to the floor, where it sounds and crawls.
+        #[test]
+        fn a_dropped_larva_falls_to_the_floor() {
+            let fall = |ticks: usize| {
+                let setup = "w.r = { [0] = 1, 1, 0, 0 } w.y = -5400";
+                let (lua, log) = run(&larva(), setup, ticks, &["sound"]);
+                (eval::<(i64, i64)>(&lua, "return w.r[1], w.y"), log)
+            };
+            assert_eq!(fall(15), ((1, -40), vec![]));
+            assert_eq!(fall(16), ((0, 0), vec!["sound(1)".to_string()]));
+        }
+
+        /// `FUN_004b0710`: a larva within 1800 facing the player may bite (a
+        /// draw's 8 in 16), when none has for 90 ticks; it rears 30 ticks and
+        /// bites (effect kind 0x2B on part 2) and crawls on.
+        #[test]
+        fn a_larva_rears_and_bites() {
+            let setup = "w.r = { [0] = 1, 0, 0, 1 } w.room_enemy = 0 w.distance = 1000
+                         w.draws = { 2 }";
+            let (lua, _) = run(&larva(), setup, 1, &[]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[2], w.room_enemy, w.vars[1]");
+            assert_eq!(state, (1, 0x10, 0x5A));
+            let setup = "w.r = { [0] = 1, 0, 1, 0 }";
+            let (lua, log) = run(&larva(), setup, 31, &["effect", "sound"]);
+            assert_eq!(log, ["effect(43,0,4096,0,2,0,0,0)", "sound(0)"]);
+            let routines: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], w.r[3] }");
+            assert_eq!(routines, [1, 0, 0, 0]);
         }
     }
 

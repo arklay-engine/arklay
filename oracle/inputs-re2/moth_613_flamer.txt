@@ -1,0 +1,61 @@
+# room 613: EQUIP the flamethrower from slot 2, walk into area 3 as moth_613_walk does (120 ticks later), then aim at the moth and fire bursts of 40 ticks with 30 between
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 right
+486 up
+640
+720 aim
+740 aim fire
+780 aim
+810 aim fire
+850 aim
+880 aim fire
+920 aim
+950 aim fire
+990 aim
+1020 aim fire
+1060 aim
+1090 aim fire
+1130 aim
+1160 aim fire
+1200 aim
+1230 aim fire
+1270 aim
+1300 aim fire
+1340 aim
+1370 aim fire
+1410 aim
+1440 aim fire
+1480 aim
+1510 aim fire
+1550 aim
+1580 aim fire
+1620 aim
+1650 aim fire
+1690 aim
+1720 aim fire
+1760 aim
+1790 aim fire
+1830 aim
+1860 aim fire
+1900 aim
+1930 aim fire
+1970 aim
+2000 aim fire
+2040 aim
+2070 aim fire
+2110 aim
+2140 aim fire
+2180 aim
+2210 aim fire
+2250 aim
+2280 aim fire
+2320 aim

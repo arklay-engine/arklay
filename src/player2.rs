@@ -620,6 +620,11 @@ pub struct Work {
     /// clears. A life that fell below zero any other way (a held death's
     /// `Routine_1` writing -1 over a life that was above zero) doesn't.
     pub die_start: bool,
+    /// An effect's `Pl_life_down` that killed: `Esp_move` runs after
+    /// `Game_loop` has looked at `0x4000000`, so it asks for `Die` from the
+    /// next pass, whose `Esp_move` moves this into [`Self::die_start`]
+    /// first. The bit is up from the kill all the same.
+    pub die_after_effects: bool,
     /// The angle an enemy turned the player to this tick.
     pub turn_to: Option<u16>,
     /// Where an enemy's `Approach` moved the player this tick, `x` and `z`.
@@ -694,6 +699,10 @@ pub const fn character_shadow(id: u8) -> (i32, i32) {
         0x22 | 0x24 => (0x44C, 0x352),
         // `MrX_init`'s.
         0x2A => (0x226, 0x2EE),
+        // The giant moth's and its larvae's (`FUN_004acd70`'s `0x57807D0`,
+        // `FUN_004b03d0`'s `0xC801F4`).
+        0x3A => (0x7D0, 0x578),
+        0x3B => (0x1F4, 0xC8),
         0x45 | 0x4F => (0x172, 0x1CC),
         0x4D => (500, 600),
         id if id & 1 != 0 => (0x1A4, 0x208),
@@ -1375,6 +1384,7 @@ impl Default for Work {
             held_kill: false,
             die_held_back: false,
             die_start: false,
+            die_after_effects: false,
             turn_to: None,
             move_to: None,
             base: [0; 3],

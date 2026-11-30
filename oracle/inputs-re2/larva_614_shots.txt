@@ -1,0 +1,112 @@
+# larva_614_walk's walk, then aim down and fire every 25 ticks at the larvae that drop
+360 up
+400
+680 aim down
+700 aim down fire
+704 aim down
+725 aim down fire
+729 aim down
+750 aim down fire
+754 aim down
+775 aim down fire
+779 aim down
+800 aim down fire
+804 aim down
+825 aim down fire
+829 aim down
+850 aim down fire
+854 aim down
+875 aim down fire
+879 aim down
+900 aim down fire
+904 aim down
+925 aim down fire
+929 aim down
+950 aim down fire
+954 aim down
+975 aim down fire
+979 aim down
+1000 aim down fire
+1004 aim down
+1025 aim down fire
+1029 aim down
+1050 aim down fire
+1054 aim down
+1075 aim down fire
+1079 aim down
+1100 aim down fire
+1104 aim down
+1125 aim down fire
+1129 aim down
+1150 aim down fire
+1154 aim down
+1175 aim down fire
+1179 aim down
+1200 aim down fire
+1204 aim down
+1225 aim down fire
+1229 aim down
+1250 aim down fire
+1254 aim down
+1275 aim down fire
+1279 aim down
+1300 aim down fire
+1304 aim down
+1325 aim down fire
+1329 aim down
+1350 aim down fire
+1354 aim down
+1375 aim down fire
+1379 aim down
+1400 aim down fire
+1404 aim down
+1425 aim down fire
+1429 aim down
+1450 aim down fire
+1454 aim down
+1475 aim down fire
+1479 aim down
+1500 aim down fire
+1504 aim down
+1525 aim down fire
+1529 aim down
+1550 aim down fire
+1554 aim down
+1575 aim down fire
+1579 aim down
+1600 aim down fire
+1604 aim down
+1625 aim down fire
+1629 aim down
+1650 aim down fire
+1654 aim down
+1675 aim down fire
+1679 aim down
+1700 aim down fire
+1704 aim down
+1725 aim down fire
+1729 aim down
+1750 aim down fire
+1754 aim down
+1775 aim down fire
+1779 aim down
+1800 aim down fire
+1804 aim down
+1825 aim down fire
+1829 aim down
+1850 aim down fire
+1854 aim down
+1875 aim down fire
+1879 aim down
+1900 aim down fire
+1904 aim down
+1925 aim down fire
+1929 aim down
+1950 aim down fire
+1954 aim down
+1975 aim down fire
+1979 aim down
+2000 aim down fire
+2004 aim down
+2025 aim down fire
+2029 aim down

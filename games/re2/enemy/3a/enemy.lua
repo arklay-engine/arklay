@@ -13,15 +13,17 @@
 -- to squeeze them (3), whose side of it is `0x4afac0`, the hook the init sets
 -- at `0x9886e0` (`Mover::em3a_held`). Shot while it sheds scales, it turns
 -- its back (6) and hops off to climb the wall it meets to the ceiling (7).
+-- Three hops that come down where they began make it crawl a while (12).
+-- With its wings burnt off (two flame rounds, or five ticks of the
+-- flamethrower) or the player dead, it crawls instead of flying (9). The
+-- partner, with the player and nearer, is the target.
 --
--- Not ported yet: `Routine_1` 9 and 12; the hits and deaths of weapons 0,
--- 0xA, 0xB, 0xE and 0x10 (taken as the handgun's); the deaths' burnt parts
--- and the head's flight; the shadow's fade in state 7; the partner as the
--- target; the wings' beat (`0x52bdf8`); the shadow (`Kage_work_set`); and the
--- parts' draw words the init sets (part 0's from `+0x98`, and parts 13 to
--- 16's `0x4000`). Nor is `0x989eec`'s 0x20, which only `Routine_1` 9 (and the
--- ivy's grab) sets: the move's 60 ticks of `B22C` while it's up, and the
--- grab's drop and the body clearing it.
+-- Not ported: the wings' beat (`0x52bdf8`), their shrinking and their burnt
+-- stumps (parts 13 to 16), and the parts' sizes; the head's flight as a heavy
+-- weapon kills it; the body's shadow fade (`FUN_004afa50`) but for its count;
+-- the parts' draw words the init sets (part 0's from `+0x98`, and parts 13 to
+-- 16's `0x4000`); and the scales and the larvae's bites hitting the partner
+-- (`FUN_004d8260` tries her too).
 
 local TARGET <const> = 0 -- `+0x218`: 1 while the partner is the target.
 local WINGS <const> = 1 -- `+0x21e`: the wings' beat, by `FUN_004afbf0`'s table.
@@ -56,6 +58,17 @@ local FROM_Z <const> = 27 -- `+0x240`.
 local SAME <const> = 28 -- `+0x242`: the hops in a row that came down where they began.
 local B243 <const> = 29 -- `+0x243`: a short rest.
 local B23B <const> = 30 -- `+0x23b`: 1 keeps the next hit's sound off.
+local BEATS <const> = 31 -- `+0x219`: the wings' beats left.
+local WING_A <const> = 32 -- `+0x21a`: the wings' fold, a word.
+local WING_B <const> = 33 -- `+0x21c`.
+local BEAT <const> = 34 -- `+0x21f`: the beat's step.
+local FADE <const> = 35 -- `+0x231`: the body's shadow fade's step.
+-- Part 6's `Size_x`, which a flame's hit shrinks 0x80 a tick from where it
+-- was: 0xFFF once the wings burn, else what the parts' memory held (0 in a
+-- room's first load).
+local WING_SIZE <const> = 36
+-- `+0x22f` (`B22F`) is the wings' unburnt part: 30, less 15 a flame round and
+-- 6 a flamethrower's tick.
 
 local TYPE_CEILING <const> = 0x10
 
@@ -120,8 +133,22 @@ local HIT_POINTS <const> = { [0] = 0, 0, 12, 12, 12, 12, 12, 12, 12, 12, 0, 0, 0
 
 -- The target's place: the player, or with `TARGET` the partner.
 local function target_xz(e)
+    if e:var(TARGET) ~= 0 then
+        local x, _, z = e:splayer_pos()
+        if x then
+            return x, z
+        end
+    end
     local x, _, z = e:player_pos()
     return x, z
+end
+
+-- `L_pl`, or with `TARGET` `L_spl & 0x3fffffff`.
+local function target_distance(e)
+    if e:var(TARGET) ~= 0 then
+        return e:l_spl() & 0x3FFFFFFF
+    end
+    return e:distance()
 end
 
 -- `FUN_004b0080`: row `row` at `part`, toward the target.
@@ -177,16 +204,22 @@ local function box(e, on)
     end
 end
 
--- `FUN_004afe50`: the target, the player unless the partner is nearer.
--- The partner isn't ported.
+-- `FUN_004afe50`: the target, the player unless the partner is with them
+-- (`fg_status`'s `0x10000000`), has this one on her list (`L_spl`'s top bits
+-- 01) and is nearer.
 local function pick_target(e)
-    e:set_var(TARGET, 0)
+    local l_spl = e:l_spl()
+    local near = e:splayer_pos() ~= nil
+        and l_spl & 0xC0000000 == 0x40000000
+        and l_spl & 0x3FFFFFFF < e:distance()
+    e:set_var(TARGET, near and 1 or 0)
 end
 
--- `FUN_004afeb0`: the target within `within`, faced within `rate`, alive and
--- not reeling.
+-- `FUN_004afeb0` for the player: within `within`, faced within `rate`, alive
+-- and not reeling. Every caller asks it of the player; only the flight's blow
+-- asks it of the partner too (`partner_in_reach`).
 local function in_reach(e, within, rate)
-    local x, z = target_xz(e)
+    local x, _, z = e:player_pos()
     return e:distance() < within
         and e:goto_ck(x, z, rate) == 0
         and e:player_life() >= 0
@@ -199,11 +232,28 @@ local function player_hurt(e, behind)
     e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
 end
 
+-- `FUN_004afeb0` for the partner, by `L_spl`.
+local function partner_in_reach(e, within, rate)
+    local x, _, z = e:splayer_pos()
+    return e:l_spl() & 0x3FFFFFFF < within
+        and e:goto_ck(x, z, rate) == 0
+        and e:splayer_life() >= 0
+        and e:splayer_damage_cnt() & 0x80 == 0
+end
+
 -- `FUN_004aff20`: the flight's blow, 0xE (HARD 0x14): 2 when it kills, 1 when
--- it lands, 0 for none.
+-- it lands, 0 for none. Missing the player, it tries the partner, for 0xE
+-- whatever the mode (`Spl_life_down`, which takes nothing while her `+0x1D3`
+-- is set).
 local function strike(e)
     if not in_reach(e, 0x73A, 0x180) then
-        return 0
+        if not e:partner() or not partner_in_reach(e, 0x73A, 0x180) then
+            return 0
+        end
+        e:sound(4)
+        local killed = e:splayer_damage_cnt() == 0 and e:splayer_life() - 0xE < 0
+        e:bite_splayer(0xE)
+        return killed and 2 or 1
     end
     e:sound(4)
     if e:pl_life_down(e:hard_mode() and 0x14 or 0xE) == 2 then
@@ -247,6 +297,10 @@ local function init(e)
     e:set_var(FLAGS, 1)
     e:set_var(B22D, 2)
     e:set_var(B22F, 0x1E)
+    -- Nothing sets the parts' `Size_x`: a warp into room 613 leaves part 6's
+    -- between 0x1701 and 0x1780, which only a flame's fold reads (its length
+    -- by `0x80` a tick to 0x400). arklay takes 0x1780 whatever the way in.
+    e:set_var(WING_SIZE, 0x1780)
     if e:kind() & TYPE_CEILING ~= 0 then
         e:set_routine(1, 10)
         e:clip(8, 0, 0)
@@ -381,7 +435,7 @@ local NEAR <const> = { [0] = 8, 4, 4, 4, 4, 4, 4, 4 }
 -- out, a turn to fly at the target, or a hover; else a crawl or a turn. One
 -- that doesn't shed scales flies off (9) instead.
 local function choose(e)
-    local d = e:distance()
+    local d = target_distance(e)
     if d <= 10000 and d <= 6000 and e:var(B22C) == 0 then
         e:set_var(HOP, 2)
         e:set_routine(1, 4)
@@ -730,7 +784,7 @@ end
 -- distance at 50 a tick, then a hop, or past 10000 (6000 on a second crawl)
 -- a new choice.
 local function crawl(e)
-    local d = e:distance()
+    local d = target_distance(e)
     if e:routine(2) == 0 then
         e:set_routine(2, 1)
         e:clip(2, 0, 0xF)
@@ -760,6 +814,94 @@ local function crawl(e)
         e:set_var(HOP, (row + 1) & 0xFF)
         e:set_routine(2, 0)
         e:set_routine(3, 0)
+    end
+    shot_turn(e)
+    e:joint(0x100)
+    e:seq_sound()
+end
+
+-- `FUN_004ae2e0`, `Routine_1` 9: the crawl of one that can't fly (its wings
+-- burnt, or the player dead): toward the player at 75 a tick (37 off the
+-- clip's stepping frames) for the distance over 75 ticks, resting now and
+-- then, then the turn (4). The turn is toward where the last tick's
+-- `Root_ck` pointed. It grabs a player in reach unless another grab holds
+-- `0x989eec`'s 0x20.
+local function crawl_off(e)
+    local d = target_distance(e)
+    local dx, dz = e:dest()
+    local rate = e:goto_ck(dx, dz, i8(e:var(BOB)))
+    local two = e:routine(2)
+    local crawls = two == 0 or two == 1
+    if two == 0 then
+        e:set_routine(2, 1)
+        e:clip(3, 0, 0xF)
+        e:set_timer(0, d // 0x4B)
+        e:set_timer(1, (e:rnd() & 0xF) + 0x1F)
+        e:set_var(BOB, 0x18)
+        e:set_speed(0x4B, 0, 0)
+        local _, roll = e:cdir()
+        e:set_cdir(0, roll)
+    elseif two == 2 then
+        e:set_timer(1, e:timer(1) - 1)
+        if e:timer(1) == 0 or d < 3000 then
+            e:set_routine(2, 1)
+            e:set_routine(3, 0)
+            e:clip(3, 0, 0xF)
+            e:set_timer(1, (e:rnd() & 0x1F) + 0xF)
+        end
+    end
+    if crawls then
+        local px, _, pz = e:player_pos()
+        e:root_ck(px, pz)
+        e:set_angle(e:angle() + rate)
+        local _, roll = e:cdir()
+        e:set_cdir(BOBS[((e:timer(0) & 0xFF) >> 1) & 7], roll)
+        local _, sy, sz = e:speed()
+        e:set_speed(e:now_seq() & 0x10000 ~= 0 and 0x4B or 0x25, sy, sz)
+        e:add_speed_xz()
+        e:set_timer(1, e:timer(1) - 1)
+        if e:timer(1) == 0 then
+            e:set_routine(2, 2)
+            e:set_routine(3, 0)
+            local _, roll = e:cdir()
+            e:set_cdir(0, roll)
+            e:clip(0, 0, 0xF)
+            e:set_timer(1, (e:rnd() & 0x1F) + 0xF)
+        end
+        e:set_timer(0, (e:timer(0) - 1) & 0xFFFF)
+        if e:timer(0) == 0 then
+            e:routines(1, 4, 0, 0)
+        end
+    end
+    if e:var(B22C) == 0 and e:room_enemy() & 0x20 == 0 and in_reach(e, 0x73A, 0x180) then
+        e:set_damage_cnt(e:damage_cnt() | 0x80)
+        e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+        e:routines(1, 3, 0, 0)
+        e:set_room_enemy(e:room_enemy() | 0x20)
+    end
+    e:joint(0x100)
+    e:seq_sound()
+end
+
+-- `FUN_004ae980`, `Routine_1` 12: after three hops that came down where they
+-- began, a crawl of up to 450 ticks at 50 a tick, until it's within 1700 of
+-- the target.
+local function wander(e)
+    local d = target_distance(e)
+    if e:routine(2) == 0 then
+        e:set_routine(2, 1)
+        e:clip(2, 0, 0xF)
+        e:set_timer(0, 0x1C2)
+        e:set_var(BOB, 0x10)
+        e:set_speed(0x32, 0, 0)
+        local _, roll = e:cdir()
+        e:set_cdir(0, roll)
+        e:set_var(SAME, 0)
+    end
+    crawl_step(e)
+    e:set_timer(0, e:timer(0) - 1)
+    if e:timer(0) == 0 or d < 0x6A4 then
+        e:routines(1, 1, 0, 0)
     end
     shot_turn(e)
     e:joint(0x100)
@@ -843,7 +985,7 @@ local function grab_start(e)
     e:pl_set_routine(5, 0, 0, 0)
     e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
     e:clip(9, 0, 0xF)
-    local gap = e:distance() - (e:cdir_player() and 500 or 1000)
+    local gap = target_distance(e) - (e:cdir_player() and 500 or 1000)
     local _, roll = e:cdir()
     e:set_cdir(0, roll)
     e:set_var(SAME, 0)
@@ -942,6 +1084,7 @@ local function grab_drop(e)
         e:set_be_flg(e:be_flg() & ~2)
         e:set_var(HELD, 0)
         e:sound(7)
+        e:set_room_enemy(e:room_enemy() & ~0x20)
         if e:var(FLAGS) & 1 ~= 0 then
             e:routines(1, 1, 0, 0)
             e:set_var(B22C, 0x78)
@@ -1068,8 +1211,10 @@ local MOVES <const> = {
     [6] = turn_away,
     [7] = climb,
     [8] = hover,
+    [9] = crawl_off,
     [10] = ceiling,
     [11] = hop,
+    [12] = wander,
 }
 
 -- The routines and the speed as the move left them, for a hit to go back to.
@@ -1094,6 +1239,11 @@ local function move(e)
         step(e)
     end
     keep_move(e)
+    -- `0x989eec`'s 0x20, the grab `Routine_1` 9 began: no other grab until
+    -- 60 ticks after the drop clears it.
+    if e:room_enemy() & 0x20 ~= 0 then
+        e:set_var(B22C, 0x3C)
+    end
 end
 
 -- `FUN_004aeba0`: a hit wakes it on the ceiling, and while it sheds scales
@@ -1234,16 +1384,202 @@ local function hit_spray(e)
     hit_light(e)
 end
 
--- `0x52bcdc`, by the weapon. 0xA's (`FUN_004aeef0`), 0xB's, 0xE's and
--- 0x10's aren't ported: they take it as a light hit.
+-- The parts' `Poly_rgb` from `first` to `last`.
+local function colour_parts(e, first, last, rgb)
+    for part = first, last do
+        e:set_part_rgb(part, rgb)
+    end
+end
+
+-- `B22F` down by `by`, not below 0.
+local function burn_wings(e, by)
+    local left = e:var(B22F) - by
+    e:set_var(B22F, left < 0 and 0 or left)
+end
+
+-- The end of a flame's first tick: on the floor the wings fold (`Routine_2`
+-- 2), on the ceiling it drops (3), in the air it's knocked down (1).
+local function flame_fall(e)
+    if e:var(HELD) == 0 then
+        e:set_routine(2, 2)
+        e:set_routine(3, 0)
+        return
+    end
+    if e:var(UP) ~= 0 then
+        e:set_routine(2, 3)
+        e:set_routine(3, 0)
+        return
+    end
+    e:set_routine(2, 1)
+    e:set_routine(3, 0)
+    knocked(e)
+end
+
+-- `FUN_004aef60`: a flame round's first tick burns 15 of the wings' 30; with
+-- none left they go black (`0x52bd74`'s first). One whose wings are gone
+-- takes it as the shotgun's (weapon 7) from the next tick.
+local function flame_round_start(e)
+    e:sound(3)
+    e:set_var(B23A, e:routine(1))
+    if e:var(FLAGS) & 1 == 0 then
+        e:set_routine(1, 7)
+        effect_at_part(e, 0, 3)
+        return
+    end
+    e:set_damage_cnt(e:damage_cnt() | 0x80)
+    burn_wings(e, 0xF)
+    if e:var(B22F) == 0 then
+        colour_parts(e, 3, 6, 0x1F1F1F)
+    end
+    flame_fall(e)
+end
+
+-- `FUN_004af3b0`: a flamethrower's tick burns 6 of the wings. Until they're
+-- gone (or once they are) it's a light hit with scales every 15 ticks, the
+-- hit's sound only on the weapon's first tick (`B23A`).
+local function flamer_start(e)
+    if e:routine(1) == e:var(B23A) then
+        e:set_var(B23B, 1)
+    end
+    burn_wings(e, 6)
+    if e:var(FLAGS) & 1 == 0 or e:var(B22F) ~= 0 then
+        if e:var(B232) == 0 then
+            effect_at_point(e, 3, e:rnd() & 7)
+            e:set_var(B232, 0xF)
+        end
+        hit_light(e)
+        return
+    end
+    e:set_var(B23A, e:routine(1))
+    e:set_damage_cnt(e:damage_cnt() | 0x80)
+    colour_parts(e, 3, 6, 0x1F1F1F)
+    if e:var(B23B) == 0 then
+        e:sound(3)
+    end
+    e:set_var(B23B, 0)
+    flame_fall(e)
+end
+
+-- `FUN_004af050`: the fall, shedding scales.
+local function flame_fly(e)
+    fly(e)
+    effect_at_point(e, 3, e:rnd() & 7)
+end
+
+-- `FUN_004af080`: on the floor its wings shrink (part 6's `Size_x` down 0x80
+-- a tick to 0x400, from 0xFFF once they're burnt through, with 32 ticks of
+-- scales), then it moves on (`Routine_0` 1, the choice); burnt through, its
+-- wings are the stumps (parts 13 to 16's models) and it sheds no more
+-- (`+0x221` 0), else 16 more ticks of scales.
+local function wings_fold(e)
+    local three = e:routine(3)
+    if three == 0 then
+        e:clip(0, 0, 0)
+        e:set_routine(3, 1)
+        local x, _, z = e:pos()
+        e:set_pos(x, e:ground(), z)
+        e:set_var(WINGS, 1)
+        e:set_var(BEAT, 0)
+        e:set_var(FLAGS, e:var(FLAGS) | 0x80)
+        if e:var(B22F) == 0 then
+            e:set_var(WING_SIZE, 0xFFF)
+            e:set_var(SHED, 0x20)
+        end
+    elseif three == 2 then
+        if e:var(B22F) == 0 then
+            e:set_var(FLAGS, 0)
+        else
+            e:set_var(SHED, 0x10)
+        end
+        e:set_var(FLAGS, e:var(FLAGS) & 0x7F)
+        e:routines(1, 1, 0, 0)
+        e:set_damage_cnt(e:damage_cnt() & 0x7F)
+        e:set_var(LAST_R1, 1)
+        e:set_var(LAST_R2, 0)
+        e:set_var(LAST_R3, 0)
+        return
+    elseif three ~= 1 then
+        return
+    end
+    local size = i16(e:var(WING_SIZE) - 0x80)
+    e:set_var(WING_SIZE, size)
+    if size <= 0x400 then
+        e:set_routine(3, 2)
+    end
+end
+
+-- `FUN_004af230`: the drop off the ceiling, shedding scales.
+local function flame_drop(e)
+    ceiling_drop(e)
+    effect_at_point(e, 3, e:rnd() & 7)
+end
+
+-- `0x52bd64` and `0x52bd80`: a flame round's steps and a flamethrower's (whose
+-- table is one short: its 3 reads `0x52bd8c`'s first, the same drop).
+local FLAME_ROUND <const> = { [0] = flame_round_start, flame_fly, wings_fold, flame_drop }
+local FLAMER <const> = { [0] = flamer_start, flame_fly, wings_fold, flame_drop }
+
+-- `FUN_004aeef0` and `FUN_004af340`: the step, `Joint_move` unless it drops
+-- off the ceiling, and the speed kept.
+local function hit_flame(steps)
+    return function(e)
+        local step = steps[e:routine(2)]
+        if step then
+            step(e)
+        end
+        if e:routine(2) ~= 3 then
+            e:joint(0x100)
+        end
+        local sx, sy, sz = e:speed()
+        e:set_var(LAST_SX, sx)
+        e:set_var(LAST_SY, sy)
+        e:set_var(LAST_SZ, sz)
+    end
+end
+
+-- `FUN_004af260`, an acid round's: two scales' bursts, then the heavy hit.
+local function hit_acid(e)
+    if e:routine(2) == 0 then
+        effect_at_point(e, 8, e:rnd() & 3)
+        effect_at_point(e, 8, (e:rnd() & 3) + 4)
+        hit_heavy_start(e)
+        return
+    end
+    local step = HEAVY[e:routine(2)]
+    if step then
+        step(e)
+    end
+    e:joint(0x100)
+end
+
+-- `FUN_004af2e0`, the spark shot's: the heavy hit and 20 ticks of dust.
+local function hit_spark(e)
+    if e:routine(2) == 0 then
+        hit_heavy_start(e)
+        e:set_var(DUST, 0x14)
+        return
+    end
+    local step = HEAVY[e:routine(2)]
+    if step then
+        step(e)
+    end
+    e:joint(0x100)
+end
+
+-- `0x52bcdc`, by the weapon. 0's is a null pointer in the original (nothing
+-- hits with it); it's taken as the handgun's.
 local HITS <const> = {
     [5] = hit_heavy,
     [6] = hit_heavy,
     [7] = hit_heavy,
     [8] = hit_heavy,
     [9] = hit_burst,
+    [0xA] = hit_flame(FLAME_ROUND),
+    [0xB] = hit_acid,
     [0xC] = hit_heavy,
+    [0xE] = hit_spark,
     [0xF] = hit_spray,
+    [0x10] = hit_flame(FLAMER),
     [0x11] = hit_burst,
     [0x12] = hit_spray,
     [0x13] = hit_burst,
@@ -1332,14 +1668,73 @@ local function die_heavy(e)
     die_start(e)
 end
 
--- `0x52bd8c`, by the weapon. 0's, 0xA's, 0xB's, 0xE's and 0x10's aren't
--- ported: they die as the handgun's.
+-- `FUN_004af7b0`, the first tick of a death by fire (0xA and 0x10): unless
+-- its wings are gone, eight scales' bursts; the dust at the head's points 12
+-- to 15; the body's 13 parts darkened; then `die_start`.
+local function burn_start(e)
+    if e:var(FLAGS) & 1 ~= 0 then
+        for _ = 1, 4 do
+            effect_at_point(e, 4, e:rnd() & 7)
+            effect_at_point(e, 3, e:rnd() & 7)
+        end
+    end
+    for point = 0xC, 0xF do
+        effect_at_point(e, 4, point)
+    end
+    colour_parts(e, 0, 12, 0x3F3F3F)
+    die_start(e)
+end
+
+-- `FUN_004af790`, by `Routine_2` from `0x52bde8`.
+local BURN <const> = { [0] = burn_start, die_fall, lie }
+local function die_burn(e)
+    local step = BURN[e:routine(2)]
+    if step then
+        step(e)
+    end
+end
+
+-- `FUN_004af840`, an acid round's: on its first tick four scales' bursts and
+-- the body's 13 parts green (their sizes, which then shrink the wings, aren't
+-- ported), then `die_start`.
+local function die_acid(e)
+    if e:routine(2) ~= 0 then
+        die_light(e)
+        return
+    end
+    effect_at_point(e, 8, e:rnd() & 3)
+    effect_at_point(e, 8, (e:rnd() & 3) + 4)
+    effect_at_point(e, 9, e:rnd() & 3)
+    effect_at_point(e, 9, (e:rnd() & 3) + 4)
+    colour_parts(e, 0, 12, 0x301040)
+    die_start(e)
+end
+
+-- `FUN_004af9b0`, the spark shot's: on its first tick the sparks at part 2,
+-- 45 ticks of dust and the body's 13 parts blued, then `die_start`.
+local function die_spark(e)
+    if e:routine(2) ~= 0 then
+        die_light(e)
+        return
+    end
+    effect_at_part(e, 2, 0xB)
+    e:set_var(DUST, 0x2D)
+    colour_parts(e, 0, 12, 0x3F3F4F)
+    die_start(e)
+end
+
+-- `0x52bd8c`, by the weapon. 0's is `FUN_004af230`, the drop off the ceiling.
 local DIES <const> = {
+    [0] = flame_drop,
     [5] = die_heavy,
     [6] = die_heavy,
     [7] = die_heavy,
     [8] = die_heavy,
     [9] = die_heavy,
+    [0xA] = die_burn,
+    [0xB] = die_acid,
+    [0xE] = die_spark,
+    [0x10] = die_burn,
     [0x11] = die_heavy,
     [0x13] = die_heavy,
 }
@@ -1353,13 +1748,31 @@ local function die(e)
     e:set_died()
 end
 
--- `FUN_004afa20`, `Routine_0` 7: the body. Its shadow's fade (`FUN_004afa50`)
--- isn't ported.
+-- `FUN_004afa50`: the body's shadow, faded, grows 10 by 14 a tick for 90
+-- ticks (`Timer3`). The shadow's size and colour aren't ported.
+local function shadow_fade(e)
+    local step = e:var(FADE)
+    if step == 0 then
+        e:set_var(FADE, 1)
+        e:set_timer(3, 0x5A)
+    elseif step ~= 1 then
+        return
+    end
+    e:set_timer(3, e:timer(3) - 1)
+    if e:timer(3) == 0 then
+        e:set_var(FADE, 2)
+    end
+end
+
+-- `FUN_004afa20`, `Routine_0` 7: the body, which ends a grab's hold on others
+-- (`0x989eec`'s 0x20).
 local function dead(e)
     if e:routine(1) == 0 then
         e:set_routine(1, 1)
         e:set_be_flg(e:be_flg() | 0x42)
+        e:set_room_enemy(e:room_enemy() & ~0x20)
     end
+    shadow_fade(e)
 end
 
 local STATES <const> = { [0] = init, [1] = move, [2] = hit, [3] = die, [7] = dead }

@@ -6,12 +6,20 @@
 -- `Routine_1` from `0x52bf50`. The engine runs `Oba_ck_em` and `Sca_ck_em`
 -- with `0x400` after `update`.
 --
--- The wriggle in place (`Routine_1` 5, room 613's six on their table), the
--- death and the body are ported. The crawl (0 to 4) isn't yet, and neither
--- are the kinds that climb the walls or come from the moth, the shadow
--- (`Kage_work_set`) but for the width the body waits on, the parts' squash
--- as it dies and shrinks, or `0x989eec`'s 0x10, which only the crawl sets
--- and `CNT_21C`'s end and the body's clear.
+-- `Routine_1` from `Type & 0xF` (`0x52bf40`): room 613's six (`0x2008`)
+-- wriggle on their table (5). Room 614's one (`0x6002`, `Routine_1` 2) is a
+-- nest on the ceiling: once the room's script sets `Sce_free0` (cuts 4 and 5)
+-- it counts down about 300 ticks (faster while the player walks or runs),
+-- then drops two or five larvae (`0x6001`) around where the player stood, up
+-- to 24 at once less 4 for each moth in the room, and counts again. A dropped
+-- larva falls to the floor (1) and crawls at the player (0), and within 1800
+-- and facing them now and then bites (`Routine_2` 1), at most one larva at a
+-- time (`0x989eec`'s 0x10, for 90 ticks): the bite is effect kind 0x2B, three
+-- that fly at the player and take 5 each that reach them. The wall kinds
+-- (`0x2003` to `0x2006`, `Routine_1` 3) only hold their pose; no room places
+-- them, nor 4's kind. The shadow (`Kage_work_set`) is drawn at its size, but
+-- not its widening as it dies and shrinking after, and nor are the parts'
+-- squash as it dies and shrinks.
 
 local CNT_219 <const> = 0 -- `+0x219`, a count down.
 local CNT_21C <const> = 1 -- `+0x21c`: a count down.
@@ -20,6 +28,13 @@ local B21A <const> = 3 -- `+0x21a`.
 local B21B <const> = 4 -- `+0x21b`.
 local B224 <const> = 5 -- `+0x224`: 1 raises the dead flag at the death.
 local SHADOW <const> = 6 -- The shadow's width (`Kage_work`'s `+4`).
+local COUNT <const> = 7 -- `+0x21d`: the larvae left to drop.
+local DROP_X <const> = 8 -- `+0x21e`: where they drop around.
+local DROP_Z <const> = 9 -- `+0x220`.
+local MOST <const> = 10 -- `+0x222`: the most larvae at once.
+local SOUND2 <const> = 11 -- 1: the nest's `Be_flg` had 0x2000, the second sound bank.
+
+local ROOM_BANK <const> = 5
 
 -- `0x52bf40`: `Routine_1` by `Type & 0xF`.
 local START <const> = { [0] = 0, 1, 2, 3, 3, 3, 3, 4, 5, 0, 0, 0, 0, 0, 0, 0 }
@@ -29,15 +44,36 @@ local function i16(value)
     return value >= 0x8000 and value - 0x10000 or value
 end
 
--- `FUN_004b03d0`. The kinds the moth lays (0x6002), and those on a wall
--- (0x2003 to 0x2006) or that fall (0x6001), aren't ported: they face as the
--- default does.
+-- `FUN_004b0660`: a larva on a wall, posed (`Cdir`), dying for good
+-- (`B224`), and kept off (`Be_flg`'s `0x4000000`) unless it's within 3600
+-- above the player.
+local function on_wall(e, x, y, z)
+    e:set_cdir(x, z)
+    e:set_angle(y)
+    e:set_be_flg(e:be_flg() | 0x800040C)
+    local _, at_w, at_h, w = e:body_box()
+    e:set_body_box(0, at_w, at_h, w)
+    e:set_var(B224, 1)
+    local _, py = e:player_pos()
+    local _, my = e:pos()
+    if py - 0xE10 < my then
+        e:set_be_flg(e:be_flg() | 0x4000000)
+    end
+end
+
+-- `0x52bf4c`: the most larvae a nest keeps, by the moths in the room.
+local MOST_BY_MOTHS <const> = { [0] = 24, 20, 13, 0 }
+
+-- `FUN_004b03d0`.
 local function init(e)
     e:routines(1, START[e:kind() & 0xF], 0, 0)
     e:set_damage_flg(0)
     e:set_d_life(0xD)
     e:set_life(1)
     e:set_be_flg(e:be_flg() | 0x4400002)
+    if e:var(SOUND2) ~= 0 then
+        e:set_be_flg(e:be_flg() | 0x2000)
+    end
     e:set_body_box(-200, 100, 200, 200)
     e:set_var(B21A, 0)
     e:set_var(B21B, 0xF)
@@ -45,13 +81,32 @@ local function init(e)
     e:clip(0, e:rnd() & 0xF, 0)
     e:joint(0x80)
     e:set_be_flg(e:be_flg() | 0x400000)
-    if e:kind() == 0x2008 then
-        e:set_var(B224, 1)
-    end
-    e:set_angle((e:rnd() & 0xFF) << 4)
-    e:set_speed(0, 0, 0)
     -- `Kage_work_set`'s `0xc801f4`.
     e:set_var(SHADOW, 0x1F4)
+    local kind = e:kind()
+    if kind == 0x6002 then
+        e:set_be_flg(e:be_flg() | 0x80400)
+        local moths = e:count_of(0x3A)
+        e:set_var(MOST, MOST_BY_MOTHS[moths < 3 and moths or 3])
+    elseif kind == 0x6001 then
+        e:set_be_flg(e:be_flg() | 0x400)
+        e:set_cdir(0, 0)
+        e:set_angle((e:rnd() & 0xFF) << 4)
+    elseif kind == 0x2003 then
+        on_wall(e, (e:rnd() & 0xFF) << 4, 0, 0x400)
+    elseif kind == 0x2004 then
+        on_wall(e, 0x400, ((e:rnd() & 0xFF) + 0x40) << 4, 0)
+    elseif kind == 0x2005 then
+        on_wall(e, (e:rnd() & 0xFF) << 4, 0, -0x400)
+    elseif kind == 0x2006 then
+        on_wall(e, -0x400, ((e:rnd() & 0xFF) + 0x40) << 4, 0)
+    else
+        if kind == 0x2008 then
+            e:set_var(B224, 1)
+        end
+        e:set_angle((e:rnd() & 0xFF) << 4)
+    end
+    e:set_speed(0, 0, 0)
 end
 
 -- `FUN_004b0d20`: turning one way and then the other in place, `0x1000` over
@@ -81,13 +136,289 @@ local function wriggle(e)
     end
 end
 
-local MOVES <const> = { [5] = wriggle }
+-- `FUN_004b0710`'s crawl (`Routine_2` 0): 2 a tick, turning toward the
+-- player 2 a tick every fourth (or with `Routine_3` 2, by `Root_ck`'s way for
+-- `Timer0` ticks), away for 90 ticks after a bite. One within 1800 and facing
+-- the player may bite, when no other larva has for 90 ticks.
+local function crawl_on(e)
+    local px, _, pz = e:player_pos()
+    local three = e:routine(3)
+    local rate = 0
+    if three == 0 then
+        e:set_routine(3, 1)
+        e:set_speed(2, 0, 0)
+        e:set_timer(2, (e:rnd() + 1) & 7)
+        three = 1
+    end
+    if three == 1 then
+        if e:timer(2) == 0 then
+            rate = e:goto_ck(px, pz, 2)
+            e:set_timer(2, 4)
+        end
+    elseif three == 2 then
+        e:root_ck(px, pz)
+        local dx, dz = e:dest()
+        rate = e:goto_ck(dx, dz, 2)
+        e:set_timer(0, e:timer(0) - 1)
+        if e:timer(0) == 0 then
+            e:set_routine(3, 1)
+        end
+    end
+    e:set_timer(2, e:timer(2) - 1)
+    if e:var(CNT_21C) ~= 0 then
+        rate = -rate
+    end
+    e:set_angle(e:angle() + rate)
+    e:add_speed_xz()
+    if e:var(CNT_21C) == 0
+        and e:room_enemy() & 0x10 == 0
+        and e:goto_ck(px, pz, 0x100) == 0
+        and e:distance() < 0x708
+        and (1 << (e:rnd() & 0xF)) & 0x27E4 ~= 0
+    then
+        e:set_room_enemy(e:room_enemy() | 0x10)
+        e:set_var(CNT_21C, 0x5A)
+        e:set_routine(2, 1)
+        e:set_routine(3, 0)
+    end
+    e:joint(0x80)
+end
 
--- `FUN_004b06c0`.
+-- `FUN_004b0710`'s bite (`Routine_2` 1): rearing for 30 ticks (clip 1), the
+-- bite (effect kind 0x2B on part 2, and sound 0), and back to the crawl at
+-- clip 0's end.
+local function bite(e)
+    local three = e:routine(3)
+    if three == 0 then
+        e:set_routine(3, 1)
+        e:clip(1, 0, 0x3F)
+        e:set_timer(0, 0x1E)
+        three = 1
+    end
+    if three == 1 then
+        e:joint(0x40)
+        e:set_timer(0, e:timer(0) - 1)
+        if e:timer(0) == 0 then
+            e:set_routine(3, 2)
+        end
+        return
+    end
+    if three == 2 then
+        e:effect(0x2B, 0, 0x1000, i16(e:angle()), 2, 0, 0, 0)
+        e:set_routine(3, 3)
+        e:clip(0, 0, 0x3F)
+        e:sound(0)
+        three = 3
+    end
+    if three == 3 then
+        e:joint(0x40)
+        if e:hokan() == 0 then
+            e:set_routine(2, 0)
+            e:set_routine(3, 0)
+        end
+    end
+end
+
+-- `FUN_004b0710`, `Routine_1` 0: nothing while `fg_room`'s 31 holds.
+local function crawl(e)
+    if e:flag(ROOM_BANK, 0x1F) then
+        return
+    end
+    if e:routine(2) == 0 then
+        crawl_on(e)
+    else
+        bite(e)
+    end
+end
+
+-- `FUN_004b09c0`, `Routine_1` 1: a dropped larva falls, rolled 0x200, to the
+-- floor, and crawls (0).
+local function fall(e)
+    if e:flag(ROOM_BANK, 0x1F) then
+        return
+    end
+    if e:routine(2) == 0 then
+        e:set_routine(2, 1)
+        e:set_kind(e:kind() & ~0x4000)
+        e:set_speed(0, 0x28, 0)
+        e:set_cdir(0, 0x200)
+        e:set_damage_cnt(e:damage_cnt() | 0x80)
+    end
+    local sx, sy, sz = e:speed()
+    if i16(sy) < 0x258 then
+        e:set_speed(sx, sy + 0x28, sz)
+    end
+    local _, y = e:pos()
+    local _, fy = e:speed()
+    e:set_pos_y(y + i16(fy))
+    local x, ny, z = e:pos()
+    local ground = e:ground()
+    if ny >= ground then
+        e:set_cdir(0, 0)
+        e:routines(1, 0, 0, 0)
+        e:set_pos_y(ground)
+        e:set_damage_cnt(e:damage_cnt() & 0x7F)
+        e:sound(1)
+    end
+    e:joint(0x80)
+end
+
+-- `FUN_004b0ad0`: a nest's count, once `Sce_free0` is set, from about 300
+-- (less 10 a tick while the player walks, 15 while they run), and then, or
+-- once the player's dead, a draw a tick for the drop: 8 in 16 drop, five in
+-- 4 of 16 else two, around where the player is.
+local function nest_wait(e)
+    if e:routine(3) == 0 then
+        e:set_routine(3, 1)
+        e:set_timer(0, 0x12C - (e:rnd() & 0x1F))
+    end
+    if e:sce_free(0) == 0 then
+        return
+    end
+    if e:pl_routine(0) == 1 then
+        local move = e:pl_routine(1)
+        if move == 1 or move == 3 then
+            e:set_timer(0, e:timer(0) - 10)
+        elseif move == 2 then
+            e:set_timer(0, e:timer(0) - 15)
+        end
+    end
+    e:set_timer(0, e:timer(0) - 1)
+    if i16(e:timer(0)) > 0 and e:player_life() >= 0 then
+        return
+    end
+    if (1 << (e:rnd() & 0xF)) & 0x5335 ~= 0 then
+        e:set_var(COUNT, (1 << (e:rnd() & 0xF)) & 0x990 ~= 0 and 5 or 2)
+        local px, _, pz = e:player_pos()
+        e:set_var(DROP_X, i16(px))
+        e:set_var(DROP_Z, i16(pz))
+        e:set_routine(2, 1)
+        e:set_routine(3, 0)
+    end
+    e:set_timer(0, 0)
+end
+
+-- `FUN_004b11a0`: a larva of `kind` at `(x, nest's y, z)`, while the nest
+-- has fewer about than its most, with the nest's sound bank (`Be_flg`'s
+-- 0x2000).
+local function drop_one(e, kind, x, z)
+    if e:var(B21A) >= e:var(MOST) then
+        return nil
+    end
+    local slot = e:spawn(0x3B, kind, { [SOUND2] = e:be_flg() & 0x2000 ~= 0 and 1 or 0 })
+    if not slot then
+        return nil
+    end
+    local _, y = e:pos()
+    e:place_spawn(x, y, z, 0, {}, false)
+    e:set_var(B21A, (e:var(B21A) + 1) & 0xFF)
+    return slot
+end
+
+-- `0x52bf74`: the ticks to the next larva, by a draw.
+local DROP_WAIT <const> = { [0] = 0, 2, 0, 0, 0, 1, 2, 0 }
+
+-- `FUN_004b0bd0`: the larvae drop, each from 112 short of to 128 past the
+-- place on each axis, some a tick or two apart; then the next step (`Routine_2` + 1).
+local function nest_drop(e)
+    if e:routine(3) ~= 0 then
+        e:set_timer(0, e:timer(0) - 1)
+        if e:timer(0) == 0 then
+            e:set_routine(3, 0)
+        end
+        return
+    end
+    while e:var(COUNT) ~= 0 do
+        e:set_var(COUNT, e:var(COUNT) - 1)
+        local x = (((e:rnd() & 0xF) - 7) << 4) + e:var(DROP_X)
+        local z = (((e:rnd() & 0xF) - 7) << 4) + e:var(DROP_Z)
+        if not drop_one(e, 0x6001, x, z) then
+            e:set_routine(3, 0)
+            e:set_routine(2, e:routine(2) + 1)
+            return
+        end
+        local wait = DROP_WAIT[e:rnd() & 7]
+        e:set_timer(0, wait)
+        if wait ~= 0 then
+            e:set_routine(3, 1)
+            return
+        end
+    end
+    e:set_var(COUNT, 0xFF)
+    e:set_routine(3, 0)
+    e:set_routine(2, e:routine(2) + 1)
+end
+
+-- `FUN_004b0e70`: back to the count.
+local function nest_again(e)
+    e:set_routine(2, 0)
+    e:set_routine(3, 0)
+end
+
+-- `FUN_004b0e30`: `Routine_1` 4's start, five larvae at once at its own
+-- place when `Sce_free0` is set.
+local function nest_now(e)
+    if e:sce_free(0) == 0 then
+        return
+    end
+    e:set_sce_free(0, 0)
+    e:set_var(COUNT, 5)
+    local x, _, z = e:pos()
+    e:set_var(DROP_X, i16(x))
+    e:set_var(DROP_Z, i16(z))
+    e:set_routine(2, 1)
+end
+
+-- `FUN_004b0cc0`: every 16 ticks the larvae about are counted again.
+local function count_larvae(e)
+    if e:var(B21B) == 0 then
+        e:set_var(B21A, e:count_of(0x3B))
+        e:set_var(B21B, 0xF)
+    else
+        e:set_var(B21B, e:var(B21B) - 1)
+    end
+end
+
+local NEST <const> = { [0] = nest_wait, nest_drop, nest_again }
+local NEST_NOW <const> = { [0] = nest_now, nest_drop, nest_again }
+
+-- `FUN_004b0aa0` and `FUN_004b0e00`, `Routine_1` 2 and 4.
+local function nest(steps)
+    return function(e)
+        local step = steps[e:routine(2)]
+        if step then
+            step(e)
+        end
+        count_larvae(e)
+    end
+end
+
+-- `FUN_004b0d00`, `Routine_1` 3: a larva on a wall holds its pose.
+local function hold(e)
+    e:joint(0x80)
+end
+
+local MOVES <const> = {
+    [0] = crawl,
+    [1] = fall,
+    [2] = nest(NEST),
+    [3] = hold,
+    [4] = nest(NEST_NOW),
+    [5] = wriggle,
+    [6] = nest_wait,
+    [7] = nest_drop,
+    [8] = nest_again,
+}
+
+-- `FUN_004b06c0`: `CNT_21C`'s end lets the next bite (`0x989eec`'s 0x10).
 local function move(e)
     local left = e:var(CNT_21C)
     if left ~= 0 then
-        e:set_var(CNT_21C, (left - 1) & 0xFF)
+        left = (left - 1) & 0xFF
+        e:set_var(CNT_21C, left)
+        if left == 0 then
+            e:set_room_enemy(e:room_enemy() & ~0x10)
+        end
     end
     if e:var(CNT_219) ~= 0 then
         e:set_var(CNT_219, e:var(CNT_219) - 1)
@@ -177,6 +508,10 @@ local function body(e)
     width = i16(width - 0xC)
     e:set_var(SHADOW, width > 0 and width or 0)
     if width <= 0 then
+        -- A larva that bit lets the next bite.
+        if e:var(CNT_21C) ~= 0 then
+            e:set_room_enemy(e:room_enemy() & ~0x10)
+        end
         e:kill()
     end
 end
