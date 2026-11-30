@@ -11,7 +11,7 @@ timed, so a slow host doesn't change what happens.
 
 Usage:
     scripts/oracle-re2.py record --trace OUT --ticks N [--input SCRIPT]
-        [--start leon|claire] [--tick-delay SECONDS] [--shot-dir DIR --shot-every N]
+        [--start leon|claire] [--tick-delay SECONDS] [--shot-dir DIR --shot-every N [--shot-events]]
     scripts/oracle-re2.py scenario --input SCRIPT --ticks N --out DIR
         [--start leon|claire] [--arklay BIN] [--pack PACK] [--fields LIST]
     scripts/oracle-re2.py determinism --ticks N --out DIR [--input SCRIPT]
@@ -2106,6 +2106,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
     work = work.with_name(work.name + "-sound") if args.sound else work
     session = Session(game_root(args), work, sound_out)
     session.wants_pictures = bool(args.shot_dir and args.shot_every)
+    shots = FrameEvents(args.shot_every, args.shot_events)
     # Newlines as on Linux, so that the files are the same byte for byte.
     music_log = open(trace_path.with_suffix(".music"), "w", newline="\n") if args.sound else None
     # When each tick ended, in seconds from the capture's start, to place the
@@ -2223,7 +2224,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                         trace.write(line + "\n")
                         if tick_log:
                             tick_log.write(f"{tick - 1} {time.monotonic() - session.capture_started:.4f}\n")
-                        if args.shot_dir and args.shot_every and (tick - 1) % args.shot_every == 0:
+                        if args.shot_dir and shots.wants(tick - 1, line):
                             within = pace.left(tick) if tick < args.ticks else None
                             session.screenshot(Path(args.shot_dir) / f"t{tick - 1:06d}.png", within)
                     while cursor < len(entries) and entries[cursor][0] <= tick:
@@ -2278,6 +2279,44 @@ def read_films(path: Path) -> dict[int, float]:
             _, tick, seconds = line.split()
             films[int(tick)] = films.get(int(tick), 0.0) + float(seconds)
     return films
+
+
+class FrameEvents:
+    """Which traced ticks a strided record shoots, and a strided replay compares: every `every`th tick, and with
+    `events` each tick of an event window too. An event is a tick whose trace line starts a sound (`snd`), or
+    changes the player's life (`p`'s last value) or an enemy's (`zm`'s life, a slot listed on the tick before
+    too); its window is that tick and the `WINDOW - 1` after it, so a flash or a hit one tick long is still seen.
+    Fed each traced line in order, the rule reads only that line and the ones before it: the recorder applies it
+    as it traces, and the regression runner applies the same to a reference's whole trace."""
+
+    WINDOW = 8
+
+    def __init__(self, every: int, events: bool = True):
+        self.every, self.events = every, events
+        self.until = -1
+        self.last: tuple[str | None, dict[str, str]] | None = None
+
+    def wants(self, tick: int, line: str) -> bool:
+        if self.events and self.event(line):
+            self.until = tick + self.WINDOW - 1
+        return self.every > 0 and (tick % self.every == 0 or tick <= self.until)
+
+    def event(self, line: str) -> bool:
+        fields = dict(token.partition("=")[::2] for token in line.split(" "))
+        player = fields.get("p", "").split(",")
+        life = player[6] if len(player) > 6 else None
+        enemies = {}
+        for row in fields.get("zm", "-").split(";"):
+            slot, _, values = row.partition(":")
+            values = values.split(",")
+            if len(values) > 13:
+                enemies[slot] = values[13]
+        last, self.last = self.last, (life, enemies)
+        if fields.get("snd", "-") not in ("-", ""):
+            return True
+        if last is None:
+            return False
+        return life != last[0] or any(enemies[slot] != last[1][slot] for slot in enemies.keys() & last[1].keys())
 
 
 class Pace:
@@ -2672,6 +2711,7 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
     trace_path.parent.mkdir(parents=True, exist_ok=True)
     session = Session(game_root(args), work.with_name(work.name + "-sound") if args.sound else work, sound_out)
     session.wants_pictures = bool(args.shot_dir and args.shot_every)
+    shots = FrameEvents(args.shot_every, args.shot_events)
     tick_log = open(trace_path.with_suffix(".ticks"), "w", newline="\n") if args.sound else None
     try:
         with open(trace_path, "w", newline="\n") as trace:
@@ -2706,10 +2746,11 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
                 # This stop is the end of the tick before it.
                 if tick > 0:
                     pace.reached(tick - 1)
-                    trace.write(boot_trace_line(game, tick - 1, pad) + "\n")
+                    line = boot_trace_line(game, tick - 1, pad)
+                    trace.write(line + "\n")
                     if tick_log:
                         tick_log.write(f"{tick - 1} {time.monotonic() - session.capture_started:.4f}\n")
-                    if args.shot_dir and args.shot_every and (tick - 1) % args.shot_every == 0:
+                    if args.shot_dir and shots.wants(tick - 1, line):
                         within = pace.left(tick) if tick < args.ticks else None
                         session.screenshot(Path(args.shot_dir) / f"t{tick - 1:06d}.png", within)
                 while cursor < len(entries) and entries[cursor][0] <= tick:
@@ -2899,6 +2940,11 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("--input", default=None)
         command.add_argument("--shot-dir", default=None)
         command.add_argument("--shot-every", type=int, default=0)
+        command.add_argument(
+            "--shot-events", action="store_true",
+            help="with --shot-every, also shoot each tick of an event window: a tick that starts a sound or changes "
+            "the player's or an enemy's life, and the 7 after it",
+        )
         command.add_argument(
             "--sound", action="store_true",
             help="run with sound into a private sink: writes the audio and the music's log beside the trace",

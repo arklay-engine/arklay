@@ -311,67 +311,69 @@ def parse_trace(path: str) -> list[Tick]:
             raise SystemExit(f"{path}: not an oracle trace (header: {header!r})")
         for line in handle:
             line = line.strip()
-            if not line:
-                continue
-            tokens = line.split(" ")
-            fields: dict[str, str] = {}
-            entities: dict[int, Entity] = {}
-            player_values: dict[str, str] = {}
-            for token in tokens:
-                key, _, value = token.partition("=")
-                if key == "e":
-                    parts = value.split(",")
-                    slot = int(parts[0])
-                    values = dict(zip(ENTITY_FIELDS, parts[1:]))
-                    entities[slot] = Entity(slot, values)
-                elif key == "p":
-                    values = value.split(",")
-                    player_values = dict(zip(PLAYER_FIELDS, values))
-                else:
-                    fields[key] = value
-            game_mode(fields)
-            stage, _, room = fields["room"].partition(":")
-            ticks.append(
-                Tick(
-                    t=int(fields["t"]),
-                    room=normalize_room(stage, room),
-                    rng=fields.get("rng", "-"),
-                    rseed=fields.get("rseed", "-"),
-                    fade=normalize_fade(fields.get("fade", "0:-1")),
-                    player=player_values,
-                    cam=fields.get("cam", "-"),
-                    entities=entities,
-                    frame_hash=fields.get("f", ""),
-                    motion=fields.get("mot"),
-                    character=fields.get("em"),
-                    splayer=fields.get("es"),
-                    partner=fields.get("spl"),
-                    partner_enemies=fields.get("spe"),
-                    partner_climb=fields.get("spc"),
-                    music=fields.get("bgm"),
-                    zombies=fields.get("zm"),
-                    zombie_parts=fields.get("zp"),
-                    zombie_dests=fields.get("zd"),
-                    effects=fields.get("esp"),
-                    neck_position=fields.get("pneck"),
-                    xa_volume=fields.get("xavol"),
-                    movie=fields.get("movie"),
-                    sound=fields.get("snd"),
-                    inventory=fields.get("inv"),
-                    item_page=item_page(fields),
-                    message=message_state(fields),
-                    door_locks=fields.get("fgkey"),
-                    scene=scene(fields),
-                    objects=fields.get("om"),
-                    screen={
-                        **{key: fields[key] for key in SCREEN_FIELDS if key in fields},
-                        **({"fgstat": status_flags(fields)} if "fgstat" in fields else {}),
-                        # `Spiral_move`'s eye and target: the original's field goes on with the `Be_flg`s.
-                        **({"dieview": ",".join(fields["dieview"].split(",")[:6])} if "dieview" in fields else {}),
-                    },
-                )
-            )
+            if line:
+                ticks.append(parse_tick(line))
     return ticks
+
+
+def parse_tick(line: str) -> Tick:
+    """One line of a trace, without its newline."""
+    tokens = line.split(" ")
+    fields: dict[str, str] = {}
+    entities: dict[int, Entity] = {}
+    player_values: dict[str, str] = {}
+    for token in tokens:
+        key, _, value = token.partition("=")
+        if key == "e":
+            parts = value.split(",")
+            slot = int(parts[0])
+            values = dict(zip(ENTITY_FIELDS, parts[1:]))
+            entities[slot] = Entity(slot, values)
+        elif key == "p":
+            values = value.split(",")
+            player_values = dict(zip(PLAYER_FIELDS, values))
+        else:
+            fields[key] = value
+    game_mode(fields)
+    stage, _, room = fields["room"].partition(":")
+    return Tick(
+        t=int(fields["t"]),
+        room=normalize_room(stage, room),
+        rng=fields.get("rng", "-"),
+        rseed=fields.get("rseed", "-"),
+        fade=normalize_fade(fields.get("fade", "0:-1")),
+        player=player_values,
+        cam=fields.get("cam", "-"),
+        entities=entities,
+        frame_hash=fields.get("f", ""),
+        motion=fields.get("mot"),
+        character=fields.get("em"),
+        splayer=fields.get("es"),
+        partner=fields.get("spl"),
+        partner_enemies=fields.get("spe"),
+        partner_climb=fields.get("spc"),
+        music=fields.get("bgm"),
+        zombies=fields.get("zm"),
+        zombie_parts=fields.get("zp"),
+        zombie_dests=fields.get("zd"),
+        effects=fields.get("esp"),
+        neck_position=fields.get("pneck"),
+        xa_volume=fields.get("xavol"),
+        movie=fields.get("movie"),
+        sound=fields.get("snd"),
+        inventory=fields.get("inv"),
+        item_page=item_page(fields),
+        message=message_state(fields),
+        door_locks=fields.get("fgkey"),
+        scene=scene(fields),
+        objects=fields.get("om"),
+        screen={
+            **{key: fields[key] for key in SCREEN_FIELDS if key in fields},
+            **({"fgstat": status_flags(fields)} if "fgstat" in fields else {}),
+            # `Spiral_move`'s eye and target: the original's field goes on with the `Be_flg`s.
+            **({"dieview": ",".join(fields["dieview"].split(",")[:6])} if "dieview" in fields else {}),
+        },
+    )
 
 
 def tick_fields(tick: Tick) -> list[tuple[str, str]]:
