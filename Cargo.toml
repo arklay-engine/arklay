@@ -91,8 +91,14 @@ warnings = "deny"
 [profile.dev]
 debug = "line-tables-only"
 
+# Dependencies optimised: the debug test run (CI's `test` and `windows`
+# jobs) spends most of its time in them (decoders, compression, the
+# collections), while the engine's own code stays unoptimised with its debug
+# assertions. CI caches the dependencies, so this costs a build only when
+# they change.
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
 
 # OpenH264 is C++ built by the crate's build script, which follows the
 # profile's opt-level; unoptimised it cannot decode an HD film in real time.
