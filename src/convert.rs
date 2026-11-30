@@ -2751,11 +2751,15 @@ impl SourceHash {
     }
 
     /// A named text file, whatever line endings its checkout gave it: a
-    /// carriage return is no part of it.
+    /// "\r\n" is fed as "\n". A lone "\r" is the text's own (Lua ends a
+    /// line there too), so it stays.
     pub(crate) fn text(&mut self, name: &str, text: &str) {
         self.feed(name.as_bytes());
         self.feed(&[0]);
-        for line in text.split('\r') {
+        for (index, line) in text.split("\r\n").enumerate() {
+            if index > 0 {
+                self.feed(b"\n");
+            }
             self.feed(line.as_bytes());
         }
         self.feed(&[0]);

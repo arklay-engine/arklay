@@ -24,6 +24,8 @@ const LONG_VERSION: &str = concat!(
     env!("ARKLAY_BUILD_TARGET"),
     "\nfeatures: ",
     env!("ARKLAY_BUILD_FEATURES"),
+    "\nconfig: ",
+    env!("ARKLAY_BUILD_CONFIG"),
 );
 
 #[derive(Parser, Debug)]

@@ -2700,7 +2700,7 @@ def ensure_pack(args, out: Path, want: str, cache: Path | None) -> tuple[Path, s
     install, kept in the shared cache's `packs/` so that another out folder, worktree or runner with the same build,
     games/re2 and install takes it as it is; else, with no cache, in the out folder."""
     if args.pack:
-        pack = Path(args.pack).expanduser()
+        pack = Path(args.pack).expanduser().resolve()
         if not pack.exists():
             raise SystemExit(f"re2-regress: pack {pack} does not exist")
         stat = pack.stat()
@@ -2796,7 +2796,7 @@ def cache_root(args) -> Path:
     return (Path(base) if base else Path.home() / ".cache") / "arklay" / "re2-regress"
 
 
-def checkout_tree(root: Path = ROOT) -> str | None:
+def checkout_tree(root: Path = ROOT, commit: str = "HEAD") -> str | None:
     """The git tree of the checkout the binary and pack were built from (`HEAD^{tree}`), or None when it has
     changes not committed (a file changed, added or not tracked), or isn't a git checkout: its tree isn't what
     was built."""
@@ -2804,7 +2804,7 @@ def checkout_tree(root: Path = ROOT) -> str | None:
         status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True)
         if status.stdout.strip():
             return None
-        return subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=root, capture_output=True, text=True,
+        return subprocess.run(["git", "rev-parse", f"{commit}^{{tree}}"], cwd=root, capture_output=True, text=True,
                               check=True).stdout.strip() or None
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -2885,7 +2885,7 @@ def pack_stamp(converter: str, scripts: Path = GAME_SCRIPTS) -> str:
 # `load_game_pack` judge a pack against that folder): the runner sets it to its own checkout's for every arklay it
 # starts, so an edit to a script needs a new pack, not a new build.
 SOURCES_ENV = "ARKLAY_RE2_SOURCES"
-BUILD_FIELDS = ("source", "profile", "rustc", "target", "features")
+BUILD_FIELDS = ("source", "profile", "rustc", "target", "features", "config")
 
 
 def binary_build(arklay: Path) -> dict[str, str] | None:
@@ -2913,17 +2913,18 @@ def converter_id(arklay: Path, info: dict[str, str] | None) -> str:
     return f"binary {file_digest(arklay)}\n"
 
 
-def built_from(info: dict[str, str] | None, root: Path = ROOT) -> str | None:
-    """Why the binary isn't known to be a build of the checkout's commit, or None when it is: each build input it
+def built_from(info: dict[str, str] | None, root: Path = ROOT, commit: str = "HEAD") -> str | None:
+    """Why the binary isn't known to be a build of the checkout's `commit`, or None when it is: each build input it
     was compiled from (`info["source"]`, recorded by build.rs from the files themselves) is the commit's
-    (`git rev-parse HEAD:<input>`)."""
+    (`git rev-parse <commit>:<input>`). A change outside the inputs (the docs, the scripts) leaves the binary the
+    same, so it stays a build of the commit."""
     source = (info or {}).get("source", "unknown")
     if source == "unknown":
         return "the binary doesn't say what it was built from"
     try:
         built = dict(part.split("=", 1) for part in source.split())
         names = sorted(built)
-        ids = subprocess.run(["git", "rev-parse", *(f"HEAD:{name}" for name in names)], cwd=root,
+        ids = subprocess.run(["git", "rev-parse", *(f"{commit}:{name}" for name in names)], cwd=root,
                              capture_output=True, text=True, check=True).stdout.split()
     except (OSError, ValueError, subprocess.CalledProcessError):
         return "the binary's sources can't be checked against the commit"
@@ -2933,24 +2934,97 @@ def built_from(info: dict[str, str] | None, root: Path = ROOT) -> str | None:
     return None
 
 
-def check_pack(arklay: Path, pack: Path) -> None:
-    """Refuse a pack that doesn't hold this checkout's games/re2 (with SOURCES_ENV set, `load_game_pack` judges a
-    pack against those files and this converter, and says so of one converted from others), whichever way it came:
-    converted, taken from the cache or passed with `--pack`."""
-    try:
-        proc = subprocess.run([str(arklay), "script", "--headless", "-"],
-                              input=f"load_game_pack({lua_str(str(pack))})\n", capture_output=True, text=True,
-                              cwd=ROOT, timeout=300)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise SystemExit(f"re2-regress: couldn't open {pack} to check it: {error}")
-    if STALE_PACK in proc.stderr:
-        raise SystemExit(
-            f"re2-regress: {pack} doesn't hold this checkout's games/re2 (or another converter made it), so a run of "
-            f"it wouldn't test these scripts. Leave out --pack to have the runner convert one, or convert it again: "
-            f"{SOURCES_ENV}={GAME_SCRIPTS} {arklay} pack convert game <install> --game re2 --out {pack}")
+def pack_entries(arklay: Path, pack: Path) -> tuple[dict[str, str], dict[str, int]]:
+    """`arklay pack info`: the pack's manifest fields (`id` for the manifest line's id) and each entry's size."""
+    proc = subprocess.run([str(arklay), "pack", "info", str(pack)], capture_output=True, cwd=ROOT, timeout=300)
+    text = proc.stdout.decode("utf-8", "replace")
     if proc.returncode:
-        tail = "\n".join(proc.stderr.strip().splitlines()[-5:])
-        raise SystemExit(f"re2-regress: arklay couldn't open {pack} (exit {proc.returncode}):\n{tail}")
+        tail = "\n".join(proc.stderr.decode("utf-8", "replace").strip().splitlines()[-5:])
+        raise SystemExit(f"re2-regress: arklay couldn't read {pack} (exit {proc.returncode}):\n{tail}")
+    fields, sizes, listing = {}, {}, False
+    for line in text.splitlines():
+        if line.startswith("manifest: "):
+            fields["id"] = line.split()[1]
+        elif line == "entries:":
+            listing = True
+        elif listing:
+            size, _, entry = line.strip().partition(" ")
+            if size.isdigit():
+                sizes[entry.strip()] = int(size)
+        elif line.startswith("  ") and ": " in line:
+            key, _, value = line.strip().partition(": ")
+            fields[key] = value
+    return fields, sizes
+
+
+def check_pack(arklay: Path, pack: Path, given: bool) -> None:
+    """Refuse a pack that doesn't hold this checkout's games/re2, whichever way it came (converted, taken from the
+    cache, left in the out folder, or `given` with `--pack`): it must be a file with RE 2's manifest, its
+    conversion revision and fingerprint; each script under games/re2 must be an entry of its size; and
+    `load_game_pack` (with SOURCES_ENV set, it judges the fingerprint against those files and this converter) must
+    not call it another build's."""
+    scripts = {path.relative_to(GAME_SCRIPTS).as_posix(): path.stat().st_size
+               for path in GAME_SCRIPTS.rglob("*") if path.is_file()}
+    scripts.pop("language/en-US.txt", None)  # packed with the install's lines added
+    why = None
+    if not pack.is_file():
+        why = "is not a pack file"
+    else:
+        fields, sizes = pack_entries(arklay, pack)
+        missing = [field for field in ("convert_version", "source_hash") if field not in fields]
+        if fields.get("id") != "re2":
+            why = f"is not an RE 2 pack (manifest {fields.get('id', 'missing')})"
+        elif missing:
+            why = f"has no {' or '.join(missing)} in its manifest, so nothing says which scripts it holds"
+        else:
+            differ = sorted(entry for entry, size in scripts.items() if sizes.get(entry) != size)
+            if differ:
+                why = f"holds other scripts than the checkout's games/re2 ({', '.join(differ[:5])})"
+    if why is None:
+        try:
+            proc = subprocess.run([str(arklay), "script", "--headless", "-"],
+                                  input=f"load_game_pack({lua_str(str(pack))})\n".encode(), capture_output=True,
+                                  cwd=ROOT, timeout=300)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise SystemExit(f"re2-regress: couldn't open {pack} to check it: {error}")
+        err = proc.stderr.decode("utf-8", "replace")
+        if STALE_PACK in err:
+            why = "was converted from other scripts than the checkout's games/re2, or by another converter"
+        elif proc.returncode:
+            tail = "\n".join(err.strip().splitlines()[-5:])
+            raise SystemExit(f"re2-regress: arklay couldn't open {pack} (exit {proc.returncode}):\n{tail}")
+    if why is None:
+        return
+    fix = ("leave out --pack to have the runner convert one, or convert this one again with "
+           f"{SOURCES_ENV} set to the checkout's games/re2 (`arklay pack convert game INSTALL --game re2 --out PACK`)"
+           if given else "delete it so that the runner converts it again")
+    raise SystemExit(f"re2-regress: {pack} {why}, so a run of it wouldn't test these scripts: {fix}")
+
+
+def binary_identity(arklay: Path) -> tuple | None:
+    try:
+        stat = Path(arklay).stat()
+    except OSError:
+        return None
+    return stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
+def head_commit(root: Path = ROOT) -> str | None:
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True,
+                              check=True).stdout.strip() or None
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def still_verified(arklay: Path, binary_stat, commit: str, tree: str) -> str | None:
+    """Why a result can't be kept after all, or None: the binary was replaced (a build ran meanwhile), or the
+    checkout moved off the commit or changed."""
+    if binary_identity(arklay) != binary_stat:
+        return "the binary changed while the runs played"
+    if head_commit() != commit or checkout_tree(commit=commit) != tree:
+        return "the checkout changed while the runs played"
+    return None
 
 
 def check_out(path: str) -> Path:
@@ -3372,6 +3446,10 @@ def run_cached(run: dict, ctx: dict) -> dict:
     result = run_one(run, ctx)
     # A run stopped once its expected divergence was confirmed wasn't played out: `--no-fail-fast` must not take it.
     if not result["problems"] and not result.get("stopped") and not STOP.is_set():
+        why = ctx["still"]()
+        if why:
+            result["notes"].append(f"not cached: {why}")
+            return result
         try:
             store_verified(cache, key, result)
         except OSError as error:
@@ -3475,6 +3553,8 @@ def main() -> int:
     for signum in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
         if signum is not None:
             signal.signal(signum, on_signal)
+    # Taken before the probe: a build that replaces the binary while the runs play changes it (`still_verified`).
+    binary_stat = binary_identity(args.arklay)
     info = binary_build(args.arklay)
     if info is None:
         raise SystemExit(f"re2-regress: {args.arklay} doesn't say what it was built from, so it is older than "
@@ -3494,15 +3574,17 @@ def main() -> int:
         print(f"re2-regress: no cache ({error})", flush=True)
         cache = None
     pack, build = ensure_pack(args, out, pack_stamp(converter_id(args.arklay, info)), cache)
-    check_pack(args.arklay, pack)
+    check_pack(args.arklay, pack.resolve(), bool(args.pack))
     ctx["pack"] = pack.resolve()
     # Verified results are kept, and taken, for a clean checkout's tree and a binary built from it only (so another
     # worktree's build of the same commit, such as the merge train's, takes them); `--keep` wants the outputs, and
     # `--no-cache` plays every run (and keeps what passes).
     ctx["verified"] = None
     if cache is not None and build is not None and not args.keep:
-        tree = checkout_tree()
-        why = built_from(info) if tree is not None else None
+        # One commit for every question, so a checkout that moves meanwhile can't mix two.
+        commit = head_commit()
+        tree = checkout_tree(commit=commit) if commit else None
+        why = built_from(info, commit=commit) if tree is not None else None
         if tree is None:
             print("re2-regress: the checkout has changes not committed: every run is played, and none is cached",
                   flush=True)
@@ -3510,6 +3592,7 @@ def main() -> int:
             print(f"re2-regress: {why}; every run is played, and none is cached", flush=True)
         else:
             ctx["verified"] = (cache, tree, build, not args.no_cache)
+            ctx["still"] = lambda: still_verified(args.arklay, binary_stat, commit, tree)
 
     results = []
     pool = concurrent.futures.ThreadPoolExecutor(jobs)

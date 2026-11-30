@@ -113,7 +113,8 @@ const BUILD_INPUTS: &[&str] = &[
 /// the git object id
 /// of each of [`BUILD_INPUTS`] as the working tree holds it when this script
 /// runs (committed or not), then (`ARKLAY_BUILD_PROFILE`, `_RUSTC`,
-/// `_TARGET`, `_FEATURES`) the profile, compiler, target and features.
+/// `_TARGET`, `_FEATURES`, `_CONFIG`) the profile, compiler, target,
+/// features and the rest of the build's settings.
 /// A tool that keeps results per commit compares the ids with the commit's
 /// own (`git rev-parse HEAD:src`, ...) to know the binary was built from it.
 /// `unknown` where git can't say (no checkout, no git).
@@ -148,6 +149,26 @@ fn emit_build_source() {
             |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
         );
     let target = std::env::var("TARGET").unwrap_or_default();
+    // What else makes this build's code: the profile's settings as cargo
+    // resolved them, the flags, and where SDL comes from (a dependency's
+    // features aren't this script's to see, but its source build is).
+    let env = |name: &str| std::env::var(name).unwrap_or_default();
+    let sdl = if std::env::var_os("SDL3_DIR").is_some() {
+        "SDL3_DIR"
+    } else if Path::new("../vendor/sdl3/lib").is_dir() {
+        "vendor"
+    } else if std::env::var_os("DEP_SDL3_OUT_DIR").is_some() {
+        "source"
+    } else {
+        "system"
+    };
+    let config = format!(
+        "opt-level={} debug={} debug-assertions={} rustflags={:?} sdl={sdl}",
+        env("OPT_LEVEL"),
+        env("DEBUG"),
+        std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some(),
+        env("CARGO_ENCODED_RUSTFLAGS"),
+    );
     let mut features: Vec<String> = std::env::vars()
         .filter_map(|(key, _)| key.strip_prefix("CARGO_FEATURE_").map(str::to_lowercase))
         .collect();
@@ -159,6 +180,7 @@ fn emit_build_source() {
         ("RUSTC", rustc),
         ("TARGET", target),
         ("FEATURES", features.join(",")),
+        ("CONFIG", config),
     ] {
         println!("cargo:rustc-env=ARKLAY_BUILD_{name}={value}");
     }
@@ -179,6 +201,23 @@ fn source_ids(root: &Path, out_dir: &Path, inputs: &[&str]) -> Option<String> {
             .success()
             .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
     };
+    // Only this crate's own checkout: a copy of the sources unpacked inside
+    // another checkout would otherwise report that one's ids.
+    let top = PathBuf::from(git(None, &["rev-parse", "--show-toplevel"])?);
+    if std::fs::canonicalize(top).ok()? != std::fs::canonicalize(root).ok()? {
+        return None;
+    }
+    // A file git ignores is in no tree, yet the build may take it (a folder
+    // the build reads whole): with one among the inputs no id says what was
+    // built.
+    let mut ignored = vec!["status", "--porcelain", "--ignored=matching", "--"];
+    ignored.extend_from_slice(inputs);
+    if git(None, &ignored)?
+        .lines()
+        .any(|line| line.starts_with("!!"))
+    {
+        return None;
+    }
     let real = PathBuf::from(git(
         None,
         &["rev-parse", "--path-format=absolute", "--git-path", "index"],

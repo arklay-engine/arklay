@@ -970,6 +970,8 @@ fn the_manifest_carries_the_converters_revision_and_fingerprint() {
     assert_ne!(one, of("ui/b.lua", "return 1\nend\n"));
     assert_ne!(one, source_hash(&[SCRIPTS[0]]));
     assert_eq!(one, of("ui/a.lua", "return 1\r\nend\r\n"));
+    // A lone carriage return ends a Lua line, so it is the text's own.
+    assert_ne!(one, of("ui/a.lua", "return 1\rend\n"));
     assert_eq!(Game::Re2.packed(), (CONVERT_VERSION, hash));
     let parsed = manifest::Manifest::parse(&manifest.render()).unwrap();
     assert_eq!(parsed.convert_version, manifest.convert_version);
