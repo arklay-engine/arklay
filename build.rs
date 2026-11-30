@@ -97,6 +97,7 @@ fn main() {
 /// root. A change to any of them reruns this script, so the ids
 /// [`emit_build_source`] records are those of the sources compiled.
 const BUILD_INPUTS: &[&str] = &[
+    ".cargo",
     "Cargo.lock",
     "Cargo.toml",
     "build",
@@ -187,17 +188,22 @@ fn emit_build_source() {
     }
 }
 
-/// A digest of the Cargo configuration files that apply to this build (in
-/// the crate's folder and those above it, and in CARGO_HOME), which can
-/// patch dependencies or change flags; `none` without any.
+/// A digest of the Cargo configuration files outside the checkout that apply
+/// to this build (in the folders above it, and in CARGO_HOME), which can
+/// patch dependencies or change flags; `none` without any. The checkout's
+/// own `.cargo` is one of [`BUILD_INPUTS`]. Contents only, so two checkouts
+/// under the same configuration agree.
 fn cargo_config(root: &Path) -> String {
     use std::hash::{Hash, Hasher};
     let mut files: Vec<PathBuf> = root
         .ancestors()
+        .skip(1)
         .flat_map(|dir| [dir.join(".cargo/config.toml"), dir.join(".cargo/config")])
         .collect();
-    if let Some(home) = std::env::var_os("CARGO_HOME") {
-        let home = PathBuf::from(home);
+    let home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo")));
+    if let Some(home) = home {
         files.extend([home.join("config.toml"), home.join("config")]);
     }
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -205,7 +211,6 @@ fn cargo_config(root: &Path) -> String {
     for file in files {
         if let Ok(bytes) = std::fs::read(&file) {
             println!("cargo:rerun-if-changed={}", file.display());
-            file.hash(&mut hasher);
             bytes.hash(&mut hasher);
             any = true;
         }
