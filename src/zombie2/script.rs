@@ -1711,31 +1711,35 @@ impl UserData for Api {
         });
         // `Set_enemy_work(id)`: the slot it gave, with `kind` and the fields in
         // `vars` set before the work's first run, or nil.
-        methods.add_method_mut("spawn", |_, e, (id, kind, vars): (u8, u16, mlua::Table)| {
-            let world = &mut *e.em().world;
-            let Some((slot, reused)) = world.set_enemy_work(id) else {
-                return Ok(None);
-            };
-            let mut fields = Vec::new();
-            for pair in vars.pairs::<usize, i32>() {
-                let (index, value) = pair?;
-                if index >= super::VARS {
-                    return Err(mlua::Error::RuntimeError(format!("no var {index}")));
+        methods.add_method_mut(
+            "spawn",
+            |_, e, (id, kind, vars, be_flg): (u8, u16, mlua::Table, Option<u32>)| {
+                let world = &mut *e.em().world;
+                let Some((slot, reused)) = world.set_enemy_work(id) else {
+                    return Ok(None);
+                };
+                let mut fields = Vec::new();
+                for pair in vars.pairs::<usize, i32>() {
+                    let (index, value) = pair?;
+                    if index >= super::VARS {
+                        return Err(mlua::Error::RuntimeError(format!("no var {index}")));
+                    }
+                    fields.push((index, value));
                 }
-                fields.push((index, value));
-            }
-            fields.sort_unstable();
-            world.spawns.push(super::Spawn {
-                slot,
-                id,
-                kind,
-                vars: fields,
-                reused,
-                place: None,
-                run_now: false,
-            });
-            Ok(Some(slot))
-        });
+                fields.sort_unstable();
+                world.spawns.push(super::Spawn {
+                    slot,
+                    id,
+                    kind,
+                    vars: fields,
+                    reused,
+                    place: None,
+                    run_now: false,
+                    be_flg: be_flg.unwrap_or(0),
+                });
+                Ok(Some(slot))
+            },
+        );
         // The last `spawn`'s place and facing, and fields set as well: its
         // routine then runs on it at once, as `FUN_004732a0` runs `Em_26`.
         methods.add_method_mut(
@@ -1886,7 +1890,6 @@ impl UserData for Api {
             em.world.bite_splayer = Some((em.mover.player.angle, down));
             Ok(())
         });
-        methods.add_method_mut("splayer_life", |_, e, ()| Ok(e.em().world.splayer_life));
         methods.add_method_mut("enemies", |_, e, ()| Ok(e.em().world.enemies));
         methods.add_method_mut("has_guides", |_, e, ()| Ok(!e.em().world.guides.is_empty()));
         methods.add_method_mut("scene_target", |_, e, ()| {
@@ -8763,24 +8766,23 @@ mod tests {
         }
 
         /// `FUN_004aff20`: the flight's blow, missing the player, lands on the
-        /// partner in reach for 0xE, 2 for the hop's timer when it kills her.
+        /// partner in reach, taking nothing; with her out of the player's
+        /// company (no `splayer_pos`) it misses.
         #[test]
         fn the_flights_blow_falls_on_the_partner() {
-            let blow = |life: i64| {
+            let blow = |with: bool| {
                 let setup = format!(
                     "w.r = {{ [0] = 1, 2, 1, 0 }} w.vars = {{ [24] = 1 }} w.draws = {{ 0 }}
-                     function e:partner() return true end
                      function e:l_spl() return 0x40000000 | 1000 end
-                     function e:splayer_pos() return 0, 0, 0 end
-                     function e:splayer_life() return {life} end
+                     function e:splayer_pos() if {with} then return 0, 0, 0 end end
                      function e:splayer_damage_cnt() return 0 end"
                 );
                 let (lua, log) = run(&moth(), &setup, 1, &["bite_splayer", "sound"]);
                 (log, eval::<i64>(&lua, "return w.timers[3]"))
             };
-            let bit = vec!["sound(4)".to_string(), "bite_splayer(14)".to_string()];
-            assert_eq!(blow(100), (bit.clone(), 1));
-            assert_eq!(blow(10), (bit, 2));
+            let bit = vec!["sound(4)".to_string(), "bite_splayer(0)".to_string()];
+            assert_eq!(blow(true), (bit, 1));
+            assert_eq!(blow(false), (vec![], 0));
         }
 
         /// `FUN_004aef60` and `FUN_004af080`: a flame round on the floor

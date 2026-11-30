@@ -1780,8 +1780,9 @@ function Re2EnemyApi:same_id() end
 ---@param id integer
 ---@param kind integer Its `Type`.
 ---@param vars table<integer, integer> Spare fields to set before its first run, `{ [index] = value }`, each index below 34.
+---@param be_flg? integer `Be_flg` bits to OR into the new work as it's taken.
 ---@return integer? slot The slot it gave, `nil` if none.
-function Re2EnemyApi:spawn(id, kind, vars) end
+function Re2EnemyApi:spawn(id, kind, vars, be_flg) end
 
 ---Place the last `e:spawn`'s body and set more of its fields: it then runs at
 ---once, after this one, as `FUN_004732a0` runs `Em_26`. An error without a
@@ -1910,10 +1911,6 @@ function Re2EnemyApi:splayer_damage_cnt() end
 ---(30 under `hard_mode`).
 ---@param down? integer
 function Re2EnemyApi:bite_splayer(down) end
-
----`splayer_work`'s `+0x156`, the partner's life.
----@return integer life
-function Re2EnemyApi:splayer_life() end
 
 ---How many enemies the room has.
 ---@return integer count

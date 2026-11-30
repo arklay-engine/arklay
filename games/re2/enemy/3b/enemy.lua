@@ -32,7 +32,6 @@ local COUNT <const> = 7 -- `+0x21d`: the larvae left to drop.
 local DROP_X <const> = 8 -- `+0x21e`: where they drop around.
 local DROP_Z <const> = 9 -- `+0x220`.
 local MOST <const> = 10 -- `+0x222`: the most larvae at once.
-local SOUND2 <const> = 11 -- 1: the nest's `Be_flg` had 0x2000, the second sound bank.
 
 local ROOM_BANK <const> = 5
 
@@ -71,9 +70,6 @@ local function init(e)
     e:set_d_life(0xD)
     e:set_life(1)
     e:set_be_flg(e:be_flg() | 0x4400002)
-    if e:var(SOUND2) ~= 0 then
-        e:set_be_flg(e:be_flg() | 0x2000)
-    end
     e:set_body_box(-200, 100, 200, 200)
     e:set_var(B21A, 0)
     e:set_var(B21B, 0xF)
@@ -305,7 +301,7 @@ local function drop_one(e, kind, x, z)
     if e:var(B21A) >= e:var(MOST) then
         return nil
     end
-    local slot = e:spawn(0x3B, kind, { [SOUND2] = e:be_flg() & 0x2000 ~= 0 and 1 or 0 })
+    local slot = e:spawn(0x3B, kind, {}, e:be_flg() & 0x2000)
     if not slot then
         return nil
     end

@@ -232,28 +232,31 @@ local function player_hurt(e, behind)
     e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
 end
 
--- `FUN_004afeb0` for the partner, by `L_spl`.
+-- `FUN_004afeb0` for the partner, by `L_spl`, while `fg_status`'s
+-- 0x10000000 keeps her with the player. A partner whose life is below 0 is
+-- dead (`Routine_0` 3) and has no place here.
 local function partner_in_reach(e, within, rate)
     local x, _, z = e:splayer_pos()
-    return e:l_spl() & 0x3FFFFFFF < within
+    return x ~= nil
+        and e:l_spl() & 0x3FFFFFFF < within
         and e:goto_ck(x, z, rate) == 0
-        and e:splayer_life() >= 0
         and e:splayer_damage_cnt() & 0x80 == 0
 end
 
 -- `FUN_004aff20`: the flight's blow, 0xE (HARD 0x14): 2 when it kills, 1 when
--- it lands, 0 for none. Missing the player, it tries the partner, for 0xE
--- whatever the mode (`Spl_life_down`, which takes nothing while her `+0x1D3`
--- is set).
+-- it lands, 0 for none. Missing the player, it tries the partner: its call
+-- (0x4affe7) is `Spl_life_down(0xE, 0, 0)`, an attacker of 0xE taking no
+-- life, whose `Cdir_ck` reads the attacker's facing through that address. No
+-- room puts the partner by a moth. Here she reels with nothing taken,
+-- turned by the moth's facing, and it's 1.
 local function strike(e)
     if not in_reach(e, 0x73A, 0x180) then
-        if not e:partner() or not partner_in_reach(e, 0x73A, 0x180) then
+        if not partner_in_reach(e, 0x73A, 0x180) then
             return 0
         end
         e:sound(4)
-        local killed = e:splayer_damage_cnt() == 0 and e:splayer_life() - 0xE < 0
-        e:bite_splayer(0xE)
-        return killed and 2 or 1
+        e:bite_splayer(0)
+        return 1
     end
     e:sound(4)
     if e:pl_life_down(e:hard_mode() and 0x14 or 0xE) == 2 then

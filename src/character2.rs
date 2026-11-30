@@ -903,9 +903,6 @@ fn run_zombie(
         })
         .flatten();
     let splayer_damage_cnt = splayer.map_or(0, |other| other.work.damage_cnt);
-    let splayer_life = splayer
-        .and_then(|other| other.partner.as_deref())
-        .map_or(0, |words| words.life);
     let splayer = splayer.map(|other| other.body.pos);
     let stopped = game.re2.character_stopped(slot);
     let easy = game.re2.flag(0, FG_SYSTEM_EASY);
@@ -1078,7 +1075,6 @@ fn run_zombie(
         dir_spl: character.dir_spl,
         splayer,
         splayer_damage_cnt,
-        splayer_life,
         bite_splayer: None,
     };
     crate::zombie2::em_zombie(character, zombie, &tick, &mut world);
@@ -1352,6 +1348,7 @@ fn set_enemy_work(
     character.with_room = loading;
     character.work.kind = spawn.kind;
     character.kind = spawn.kind;
+    character.be_flg |= spawn.be_flg;
     if let Some((pos, angle)) = spawn.place {
         character.body.pos = pos;
         character.body.angle = angle;
@@ -2225,7 +2222,7 @@ fn partner_ground(room: &RoomState, pos: [i32; 3]) -> i16 {
 
 /// `FUN_00473100(w, 1, reach)` past its reach: `Spl_life_down(w, 20, 0)`
 /// (30 under `hard_mode`, or `down` when given: the moth's blow,
-/// `FUN_004aff20`, takes 0xE), which takes the life from the partner and
+/// `FUN_004aff20`, takes 0), which takes the life from the partner and
 /// `saved_splayer_health` unless her `+0x1D3` is set at all, then her
 /// `Routine_0` 3 (`FUN_004b0050`) when the life went below 0, or else 2 with
 /// `Routine_1` 2, 3 from behind (`Cdir_ck`), and `+0x1D3`'s 0x80
@@ -4571,6 +4568,34 @@ mod tests {
         character.id = 0x1E;
         crate::scd2::host::become_zombie(&mut character, 0);
         assert_eq!(character.zombie.as_ref().unwrap().root_turn(), 5);
+    }
+
+    /// `Set_enemy_work` ORs the caller's `Be_flg` bits into the work it
+    /// takes, before its first run: the nest's sound bank for its larvae.
+    #[test]
+    fn a_spawn_takes_the_callers_be_flg_bits() {
+        use crate::scd2::vm::Host;
+        let mut game = GameState::default();
+        let operands = [
+            0, 0, 0x3B, 0, 0x6002, 0, 0, 0, 28, -24500, -5400, -5500, 0, 0, 1,
+        ];
+        let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
+        crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
+        let nest = game.re2.characters.0[0].as_deref().unwrap().clone();
+        let spawn = crate::zombie2::Spawn {
+            slot: 1,
+            id: 0x3B,
+            kind: 0x6001,
+            vars: Vec::new(),
+            reused: false,
+            place: None,
+            run_now: false,
+            be_flg: 0x2000,
+        };
+        set_enemy_work(&mut game.re2, &nest, 0, spawn, false);
+        let larva = game.re2.characters.0[1].as_deref().unwrap();
+        assert_eq!(larva.be_flg & 0x2000, 0x2000);
+        assert_eq!(larva.kind, 0x6001);
     }
 
     /// `Sce_em_set` seeds the turn with the work's number plus 2 (in 0 to
