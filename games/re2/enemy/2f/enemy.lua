@@ -458,9 +458,12 @@ end
 -- `FUN_004898f0`: the chosen vine's lash by its dead ivy. It swings on
 -- clip 4, its roll turned toward 0x800 by 0x100 a tick, and its parts take
 -- 5 off the player within 700 on the clip's `0x20000` frames; from the
--- `0x10000` frame it turns back as many steps, and rests on clip 3. A miss
--- costs one of its lashes (`+0x22f`); with none left, or after a hit, it
--- waits by its ivy for good (`Routine_2` 2), else it waits 60 ticks.
+-- `0x10000` frame it turns back as many steps, and rests on clip 3 at the
+-- roll it started from. The way back goes by that roll's sign (`Timer1` < 1
+-- adds), so one that started at roll 0 turns on the same way, as in the
+-- original. A miss costs one of its lashes (`+0x22f`); with none left, or
+-- after a hit, it waits by its ivy for good (`Routine_2` 2), else it waits
+-- 60 ticks.
 local function dead_lash(e)
     local three = e:routine(3)
     if three == 0 then

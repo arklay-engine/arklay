@@ -1522,6 +1522,13 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("ground", |_, e, ()| Ok(e.em().z.vars[super::DOG_GROUND]));
+        methods.add_method_mut("ground_under", |_, e, ()| {
+            let em = e.em();
+            let at = em.mover.player.pos;
+            Ok(em.mover.tick.room.sca.as_ref().map_or(0, |sca| {
+                crate::sca::ground_at(sca, at, 0, super::MASK).height
+            }))
+        });
         methods.add_method_mut("dest", |_, e, ()| {
             let [x, z] = e.em().work().dest;
             Ok((i32::from(x), i32::from(z)))
@@ -9684,6 +9691,43 @@ mod tests {
             let (lua, _) = run(&ivy(), "w.r = { [0] = 3, 9, 0, 0 } w.draws = { 5 }", 1, &[]);
             let state: (i64, i64, i64) = eval(&lua, "return w.r[2], w.vars[8], w.vars[9]");
             assert_eq!(state, (1, 0x46, 0x82));
+            // `0x82` is for the vines with command bit 2: they're blown off
+            // (`Routine_0` 2, `Routine_1` 5), and those with bit 1 stay.
+            for (bits, routines) in [(2, (2, 5, 0)), (1, (1, 0x7F, 0))] {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 0x7F, 0, 0 }} w.vars[1] = {bits}
+                     function e:kind() return 0x6003 end
+                     function e:has_parent() return true end
+                     function e:parent_var(i) return ({{ [8] = 0x46, [9] = 0x82 }})[i] or 0 end"
+                );
+                let (lua, _) = run(vine(), &setup, 1, &[]);
+                let state: (i64, i64, i64) = eval(&lua, "return w.r[0], w.r[1], w.r[2]");
+                assert_eq!(state, routines, "command bits {bits}");
+            }
+        }
+
+        /// State 8's drop (`FUN_00486750`) lands on the floor under the ivy,
+        /// not on spare field 20, which holds its blood count.
+        #[test]
+        fn a_dropping_ivy_lands_on_the_floor_under_it() {
+            let (lua, _) = run(
+                &ivy(),
+                "w.r = { [0] = 1, 8, 1, 1 } Y = -3700
+                 w.vars[20] = 5 KIND = 0x4004
+                 function e:kind() return KIND end
+                 function e:set_kind(v) KIND = v end
+                 function e:ground_under() return -3600 end
+                 SPD = { 0, 0x200, 0 }
+                 function e:speed() return SPD[1], SPD[2], SPD[3] end
+                 function e:set_speed(x, y, z) SPD = { x, y, z } end
+                 function e:pos() return 0, Y, 0 end
+                 function e:set_pos_y(y) Y = y end
+                 function e:add_speed_xyz() Y = Y + SPD[2] end",
+                1,
+                &[],
+            );
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[2], Y, KIND");
+            assert_eq!(state, (2, -3600, 4));
         }
 
         /// `Neck_flg`'s bit 1 from a blast's death waits for the next

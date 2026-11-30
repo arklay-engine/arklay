@@ -986,6 +986,11 @@ function Re2EnemyApi:take_player_floor() end
 ---@return integer y
 function Re2EnemyApi:ground() end
 
+---The floor height under the body where it is now, found at the call: the
+---`Ground` of a body whose spare field 20 holds something else (the plants').
+---@return integer y
+function Re2EnemyApi:ground_under() end
+
 ---The distance to the player on the floor, as the tick began.
 ---@return integer distance
 function Re2EnemyApi:distance() end

@@ -1047,9 +1047,11 @@ local function hang_wait(e)
 end
 
 -- State 8's drop (`FUN_00486750`): it falls, 0xF0 a tick and 0x50 faster
--- each, to 0x280, until it reaches its `Ground`, where it lands with sound
--- 10 and the kind's top nibble clear.
+-- each, to 0x280, until it reaches its `Ground` (`+0x1c2`, the floor under
+-- it as the tick began), where it lands with sound 10 and the kind's top
+-- nibble clear.
 local function hang_drop(e)
+    local ground = e:ground_under()
     local x, y, z = e:speed()
     if e:routine(3) == 0 then
         e:set_routine(3, 1)
@@ -1064,12 +1066,12 @@ local function hang_drop(e)
     e:set_speed(x, y, z)
     e:add_speed_xyz()
     local _, pos_y = e:pos()
-    if e:ground() <= pos_y then
+    if ground <= pos_y then
         e:set_kind(e:kind() & 0x0FFF)
         e:set_routine(2, 2)
         e:set_routine(3, 0)
         e:set_be_flg(e:be_flg() & ~8)
-        e:set_pos_y(e:ground())
+        e:set_pos_y(ground)
         e:sound(10)
     end
 end
@@ -1346,7 +1348,9 @@ local function melt_vine(e)
 end
 
 -- `caseD_c` (`0x487490`), the acid rounds': the flinch, and on its first
--- tick (or hanging, `+0x23d`) `Routine_3` 1 and a vine melts.
+-- tick (or hanging, `+0x23d`) `Routine_3` 1 and a vine melts. The flinch's
+-- last tick leaves `Routine_3` 0 too, so a second vine melts then, as in the
+-- original.
 local function acid(e)
     flinch(e)
     if e:routine(3) == 0 or e:var(F23D) ~= 0 then
@@ -1390,7 +1394,8 @@ for weapon = 5, 8 do
 end
 HURTS_HARD[0xB] = acid_hard
 
--- `FUN_00487010`: `Routine_0` 2.
+-- `FUN_00487010`: `Routine_0` 2. `FUN_00488490` runs after the weapon's
+-- entry, so a lash it sends takes over the entry's command that tick.
 local function hurt(e)
     local table = (e:censorship_off() or e:hard_mode()) and HURTS_HARD or HURTS
     local entry = table[e:routine(1)]
