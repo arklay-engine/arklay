@@ -96,7 +96,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # Its own key: the release workflow's `windows` job (release builds
+      # only) would otherwise share the job id's cache.
       - uses: Swatinem/rust-cache@v2
+        with:
+          key: debug-tests
       - run: cargo test
 
   windows-release:
