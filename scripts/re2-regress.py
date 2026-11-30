@@ -2934,52 +2934,40 @@ def built_from(info: dict[str, str] | None, root: Path = ROOT, commit: str = "HE
     return None
 
 
-def pack_entries(arklay: Path, pack: Path) -> tuple[dict[str, str], dict[str, int]]:
-    """`arklay pack info`: the pack's manifest fields (`id` for the manifest line's id) and each entry's size."""
+def pack_manifest(arklay: Path, pack: Path) -> dict[str, str]:
+    """`arklay pack info`: the pack's manifest fields (`id` for the manifest line's id)."""
     proc = subprocess.run([str(arklay), "pack", "info", str(pack)], capture_output=True, cwd=ROOT, timeout=300)
     text = proc.stdout.decode("utf-8", "replace")
     if proc.returncode:
         tail = "\n".join(proc.stderr.decode("utf-8", "replace").strip().splitlines()[-5:])
         raise SystemExit(f"re2-regress: arklay couldn't read {pack} (exit {proc.returncode}):\n{tail}")
-    fields, sizes, listing = {}, {}, False
+    fields = {}
     for line in text.splitlines():
+        if line == "entries:":
+            break
         if line.startswith("manifest: "):
             fields["id"] = line.split()[1]
-        elif line == "entries:":
-            listing = True
-        elif listing:
-            size, _, entry = line.strip().partition(" ")
-            if size.isdigit():
-                sizes[entry.strip()] = int(size)
         elif line.startswith("  ") and ": " in line:
             key, _, value = line.strip().partition(": ")
             fields[key] = value
-    return fields, sizes
+    return fields
 
 
 def check_pack(arklay: Path, pack: Path, given: bool) -> None:
     """Refuse a pack that doesn't hold this checkout's games/re2, whichever way it came (converted, taken from the
     cache, left in the out folder, or `given` with `--pack`): it must be a file with RE 2's manifest, its
-    conversion revision and fingerprint; each script under games/re2 must be an entry of its size; and
-    `load_game_pack` (with SOURCES_ENV set, it judges the fingerprint against those files and this converter) must
-    not call it another build's."""
-    scripts = {path.relative_to(GAME_SCRIPTS).as_posix(): path.stat().st_size
-               for path in GAME_SCRIPTS.rglob("*") if path.is_file()}
-    scripts.pop("language/en-US.txt", None)  # packed with the install's lines added
+    conversion revision and fingerprint, and `load_game_pack` (with SOURCES_ENV set, it judges the fingerprint
+    against the checkout's games/re2 and this converter) must not call it another build's."""
     why = None
     if not pack.is_file():
         why = "is not a pack file"
     else:
-        fields, sizes = pack_entries(arklay, pack)
+        fields = pack_manifest(arklay, pack)
         missing = [field for field in ("convert_version", "source_hash") if field not in fields]
         if fields.get("id") != "re2":
             why = f"is not an RE 2 pack (manifest {fields.get('id', 'missing')})"
         elif missing:
             why = f"has no {' or '.join(missing)} in its manifest, so nothing says which scripts it holds"
-        else:
-            differ = sorted(entry for entry, size in scripts.items() if sizes.get(entry) != size)
-            if differ:
-                why = f"holds other scripts than the checkout's games/re2 ({', '.join(differ[:5])})"
     if why is None:
         try:
             proc = subprocess.run([str(arklay), "script", "--headless", "-"],
