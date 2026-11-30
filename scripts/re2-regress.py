@@ -3244,8 +3244,10 @@ def run_cached(run: dict, ctx: dict) -> dict:
     ref_dir = ctx["refs"] / run["ref"]
     if not (ref_dir / "ref.trace").is_file():
         return run_one(run, ctx)
-    sources = [ref_dir] + [ctx["refs"] / ctx["manifest"][run["saves_from"]]["ref"]] * bool(run.get("saves_from")
-                                                                                       and run["saves_from"] in ctx["manifest"])
+    sources = [ref_dir]
+    source = ctx["manifest"].get(run.get("saves_from"))
+    if source is not None:
+        sources.append(ctx["refs"] / source["ref"])
     key = verified_key(run, sources, frame_stride(run, ctx), tree, build)
     found = verified_before(cache, [key]) if read else None
     if found is not None:
