@@ -7,10 +7,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  # The Linux checks run as four jobs at once, one build each, so the wait is
+  # the slowest build rather than the sum of all of them. Each job keeps its
+  # own dependency cache (rust-cache keys on the job).
+  lint:
     runs-on: ubuntu-latest
-    # CI builds cold and caches no incremental artifacts, so the local loop's
-    # incremental fast-release builds are off here.
     env:
       CARGO_INCREMENTAL: 0
     steps:
@@ -23,23 +24,46 @@ jobs:
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo check --no-default-features
       - run: cargo check --manifest-path fuzz/Cargo.toml
+      - run: cargo doc --no-deps --workspace
+
+  test:
+    runs-on: ubuntu-latest
+    # CI builds cold and caches no incremental artifacts, so the local loop's
+    # incremental fast-release builds are off here.
+    env:
+      CARGO_INCREMENTAL: 0
+      LD_LIBRARY_PATH: ${{ github.workspace }}/target/debug
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test --features sdl3-sys/build-from-source,sdl3-sys/sdl-unix-console-build
-        env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/target/debug
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
       # A build without the default-on `bot` feature refuses the bot calls.
       - run: cargo test --no-default-features --features sdl3-sys/build-from-source,sdl3-sys/sdl-unix-console-build --test script a_build_without_the_bot_refuses_the_bot_calls
-        env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/target/debug
-          SDL_VIDEODRIVER: dummy
-          SDL_AUDIODRIVER: dummy
+
+  test-fast-release:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_INCREMENTAL: 0
+      LD_LIBRARY_PATH: ${{ github.workspace }}/target/fast-release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo test --profile fast-release --features sdl3-sys/build-from-source,sdl3-sys/sdl-unix-console-build
-        env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/target/fast-release
       # A bare `cargo test` means the engine crate alone.
       - run: cargo test --profile fast-release -p arklay-routing -p arklay-biorand
-      - run: cargo doc --no-deps --workspace
+
+  release:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo build --release --features sdl3-sys/build-from-source,sdl3-sys/sdl-unix-console-build
       - name: Package the Linux artifact
         run: |
@@ -74,6 +98,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo test
+
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - run: cargo build --release
       - run: ./target/release/arklay.exe --version
       - run: Compress-Archive -Path target/release/arklay.exe, README.md, LICENSE -DestinationPath arklay-windows-x86_64.zip
