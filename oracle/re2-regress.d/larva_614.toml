@@ -12,14 +12,15 @@ input = "larva_614_walk.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
 expect = "match"
+requires = ["p.hp < 0", "die"]
 frames = [344, 1949]
 # 0.19 from the warp's first cuts on: the drops, crawls and bites, the death and `Die`; the shadows' widening and the
 # parts' squash aren't ported
 frame_windows = [[350, 1949, 0.35]]
 record = "--warp 614:-23319:0:557:1024:5 --life 200"
 
-# The same walk, then the handgun aimed down and fired every 25 ticks at the larvae that drop, until they kill the player;
-# it ends before the game over.
+# The same walk, then the handgun aimed down and fired every 25 ticks at the larvae that drop: the shots kill larvae,
+# and the bites leave the player 71 of life at the end (the reference never reaches a death).
 [[run]]
 name = "larva_614_shots"
 room = "614"
@@ -30,6 +31,7 @@ input = "larva_614_shots.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
 expect = "match"
+requires = ["zm*.life <= 0", "p.hp < 200"]
 frames = [344, 2039]
 # from the warp's first cuts on: the drops, the shots and the larvae's deaths, the bites and `Die`
 frame_windows = [[350, 2039, 0.35]]

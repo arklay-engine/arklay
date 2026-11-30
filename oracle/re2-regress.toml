@@ -5,8 +5,10 @@
 # original has at its tick `offset`. `expect` is "match" or a known first divergence, as
 # { tick = reference tick, fields = [...], note = "..." }. `record` is the rest of the
 # `scripts/oracle-re2.py record` command that makes the reference (`--input`, `--ticks`,
-# `--trace`, `--sound` and, when the run has frames, `--shot-dir` and `--shot-every 1` are
-# added). Setup scripts and inputs are in oracle/inputs-re2/.
+# `--trace`, `--sound` and, when the run has frames, `--shot-dir` and `--shot-every 1`, or for a
+# run with `frame_stride` N above 1 `--shot-every N --shot-events`, are added). `requires` lists
+# what the reference must reach for the run to test what it is for. Setup scripts and inputs are
+# in oracle/inputs-re2/.
 
 [defaults]
 room = "102"

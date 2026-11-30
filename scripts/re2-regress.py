@@ -89,6 +89,14 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
         if unknown:
             raise SystemExit(f"re2-regress: {run['name']}: the comparison has no field {', '.join(unknown)}")
         ignore_pairs(run.get("ignore", []))
+        stride = run.get("frame_stride", 1)
+        if not isinstance(stride, int) or isinstance(stride, bool) or stride < 1:
+            raise SystemExit(f"re2-regress: {run['name']}: frame_stride {stride!r} is not a whole number of 1 or more")
+        for text in run.get("requires", []):
+            try:
+                parse_requirement(text)
+            except ValueError as error:
+                raise SystemExit(f"re2-regress: {run['name']}: requires {text!r}: {error}") from None
         runs.append(run)
     names = [run["name"] for run in runs]
     if len(set(names)) != len(names):
@@ -100,6 +108,93 @@ def refs_dir(args) -> Path:
     text = args.refs or os.environ.get("ARKLAY_RE2_REFS") or DEFAULT_REFS
     # Absolute: the driver scripts name reference files, and arklay runs them from the repo root.
     return Path(text).expanduser().resolve()
+
+
+# ---------------------------------------------------------------- requires
+
+# `requires = ["p.hp < 0", "zm*.life <= 0", "snd has 2:10", "die"]`: what a run is for, each somewhere in its
+# reference from the run's `offset` on. A key is a field of the comparison (`p.hp`, `room`, `zm3`, `inv`); `zmN.COL`
+# or `zm*.COL` (any slot) is one column of an enemy's `zm` (ENEMY_COLUMNS) and `KEY[i]` the i-th comma value of
+# any. `KEY` alone holds where the field is present and not `-`; `has V` where an entry of the value (split at
+# `/`, `;` or `,`) is V or starts with `V:`, as `snd`'s `2:10:40:0` has `2:10`. Numbers compare as numbers (`0x`
+# for hex), anything else as text.
+ENEMY_COLUMNS = ("id", "x", "y", "z", "dir", "r0", "r1", "r2", "r3", "m0", "m1", "m2", "type", "life")
+REQUIREMENT = re.compile(r"\s*([A-Za-z0-9_.*-]+?)(?:\.([a-z0-9]+)|\[(\d+)\])?(?:\s+(==|!=|<=|>=|<|>|has)\s+(\S+))?\s*")
+
+
+def parse_requirement(text: str) -> tuple[str, str | None, int | None, str | None, str | None]:
+    """A `requires` entry as (field, enemy column, value index, operator, value); ValueError for one it can't be."""
+    found = REQUIREMENT.fullmatch(text)
+    if not found:
+        raise ValueError("not `KEY`, `KEY OP VALUE` (OP one of == != < <= > >= has) or `zmN.COL OP VALUE`")
+    key, column, index, op, value = found.groups()
+    if column is not None:
+        if not re.fullmatch(r"zm(\*|0|[1-9][0-9]*)", key):
+            # `p.hp` is one field, not `p`'s column `hp`.
+            key, column = f"{key}.{column}", None
+        elif column not in ENEMY_COLUMNS:
+            raise ValueError(f"an enemy's columns are {', '.join(ENEMY_COLUMNS)}")
+    if not oracle.comparable(key):
+        raise ValueError(f"the comparison has no field {key}")
+    return key, column, None if index is None else int(index), op, value
+
+
+def number(text: str) -> int | None:
+    for base in (10, 0):
+        try:
+            return int(text, base)
+        except ValueError:
+            pass
+    return None
+
+
+def requirement_holds(requirement, values: dict[str, str]) -> bool:
+    """Whether one tick's fields (`tick_fields`' pairs as a dict) meet a parsed requirement."""
+    key, column, index, op, want = requirement
+    if key == "zm*":
+        found = [value for name, value in values.items() if re.fullmatch(r"zm[0-9]+", name)]
+    else:
+        found = [values[key]] if key in values else []
+    if column is not None:
+        found = [parts[ENEMY_COLUMNS.index(column)] for value in found
+                 if len(parts := value.split(",")) > ENEMY_COLUMNS.index(column)]
+    if index is not None:
+        found = [parts[index] for value in found if len(parts := value.split(",")) > index]
+    for value in found:
+        if value in ("", "-", "absent", "?"):
+            continue  # a field the tick doesn't have (`?`: a player value a trace without the player lacks)
+        if op is None:
+            return True
+        elif op == "has":
+            if any(entry == want or entry.startswith(want + ":") for entry in re.split(r"[/;,]", value)):
+                return True
+        else:
+            left, right = number(value), number(want)
+            if left is None or right is None:
+                if op in ("==", "!=") and (value == want) == (op == "=="):
+                    return True
+                continue
+            if {"==": left == right, "!=": left != right, "<": left < right, "<=": left <= right,
+                    ">": left > right, ">=": left >= right}[op]:
+                return True
+    return False
+
+
+def unmet_requirements(run: dict, trace: Path) -> list[str]:
+    """The run's `requires` entries that no tick of `trace` from the run's `offset` on meets."""
+    wanted = {text: parse_requirement(text) for text in run.get("requires", [])}
+    if not wanted:
+        return []
+    offset = run.get("offset", 344)
+    for tick in oracle.parse_trace(str(trace)):
+        if tick.t < offset:
+            continue
+        values = dict(oracle.tick_fields(tick))
+        for text in [text for text, requirement in wanted.items() if requirement_holds(requirement, values)]:
+            del wanted[text]
+        if not wanted:
+            break
+    return list(wanted)
 
 
 # ---------------------------------------------------------------- inputs
@@ -201,7 +296,7 @@ def input_entries(path: Path) -> dict[int, list[str]]:
 
 
 # The loop of every run's driver script: the input's buttons from their traced tick on, a frame after each traced
-# tick, until `ticks` ticks are traced or the bound is spent (the trace then ends early, which the judge reports).
+# tick `shots` holds (every one without it), until `ticks` ticks are traced or the bound is spent (the trace then ends early, which the judge reports).
 DRIVER_LOOP = """
 local applied, keys_held
 local updates, bound = 0, ticks * 2 + 10000
@@ -230,7 +325,7 @@ while trace_ticks() < ticks and updates < bound do
     tick()
     updates = updates + 1
     if after_tick then after_tick() end
-    if frames and trace_ticks() > index then
+    if frames and trace_ticks() > index and (shots == nil or shots[index]) then
         capture(frames .. string.format("/f%05d.bmp", index))
     end
 end
@@ -299,8 +394,10 @@ def play_flags_lua(run: dict) -> str | None:
 
 
 def driver_lua(run: dict, ctx: dict, screen: str, ticks: int, trace: Path, input_path: Path, setup: Path | None,
-               saves_dir: Path, frames_dir: Path | None, voice: list[int] | None, films: list[int] | None = None) -> str:
-    """The arklay driver script of one run: the boot, the setup, the trace and the scripted input."""
+               saves_dir: Path, frames_dir: Path | None, voice: list[int] | None, films: list[int] | None = None,
+               shots: list[tuple[int, int]] | None = None) -> str:
+    """The arklay driver script of one run: the boot, the setup, the trace and the scripted input. `shots`: the
+    ranges of arklay's traced ticks (its indexes) to capture a frame after, every one when None."""
     options = [f"save_dir = {lua_str(str(saves_dir))}"]
     lines = ["-- generated by scripts/re2-regress.py", "strict(false)"]
     if screen != "game":
@@ -367,6 +464,11 @@ def driver_lua(run: dict, ctx: dict, screen: str, ticks: int, trace: Path, input
     lines.append(f"local held = {{ {held} }}")
     lines.append(f"local ticks = {ticks}")
     lines.append(f"local frames = {lua_str(str(frames_dir)) if frames_dir else 'nil'}")
+    if shots is None:
+        lines.append("local shots = nil")
+    else:
+        ranges = ", ".join(f"{{ {a}, {b} }}" for a, b in shots)
+        lines.append(f"local shots = {{}}\nfor _, r in ipairs({{ {ranges} }}) do for i = r[1], r[2] do shots[i] = true end end")
     if screen == "game" and run.get("saves"):
         refs = {count: path for path in reference_saves(ctx["refs"] / run["ref"]) if (count := save_count(path)) is not None}
         entries = ", ".join(f"[{count}] = {lua_str(str(path))}" for count, path in sorted(refs.items()))
@@ -612,16 +714,14 @@ def shift_input(source: Path, dest: Path, shift: int, drop_early: bool = False) 
 # ---------------------------------------------------------------- traces
 
 
-def drop_sound_3(source: Path, dest: Path) -> None:
-    """Copy a trace without the `3:` entries of `snd`: arklay's --room start plays room sounds the original's warp doesn't."""
+def drop_sound_3_line(line: str) -> str:
+    """A trace line without the `3:` entries of `snd`: arklay's --room start plays room sounds the original's warp doesn't."""
 
     def clean(match):
         kept = [x for x in match.group(1).split("/") if x != "-" and not x.startswith("3:")]
         return " snd=" + ("/".join(kept) or "-")
 
-    with open(source) as src, open(dest, "w") as out:
-        for line in src:
-            out.write(re.sub(r" snd=(\S+)", clean, line))
+    return re.sub(r" snd=(\S+)", clean, line)
 
 
 def film_pads(ref_dir: Path) -> list[int]:
@@ -704,27 +804,143 @@ def drop_ignored(rows, skip: set) -> tuple[list, int]:
     return divergent, ignored
 
 
+class TraceJudge:
+    """`oracle.compare_pair` and `drop_ignored` fed one arklay tick at a time: the comparison from reference tick
+    `offset` (arklay's `ark_offset`), leaving out the (reference tick, field) pairs the manifest says differ for a
+    known reason. The live comparison that stops a run early and the one of a finished trace are this one."""
+
+    def __init__(self, ref: list, offset: int, fields: str, ignore=(), ark_offset: int = 0):
+        self.ref, self.offset, self.ark_offset = ref, offset, ark_offset
+        self.names = fields.split(",") if fields else None
+        self.skip = ignore_pairs(ignore)
+        self.missing = missing_bank_fields(ref, offset, fields)
+        self.seen = self.length = self.divergent = self.ignored = 0
+        self.first = None  # (reference tick, kept differences) of the first tick that differs
+        self.last_ref = None  # the reference tick of the last tick compared
+
+    def feed(self, tick) -> None:
+        index, self.seen = self.seen, self.seen + 1
+        if index < self.ark_offset or self.offset + index - self.ark_offset >= len(self.ref):
+            return
+        left = self.ref[self.offset + index - self.ark_offset]
+        self.length += 1
+        self.last_ref = left.t
+        ours = {key: value for key, value in oracle.tick_fields(left) if oracle.selected(key, self.names)}
+        theirs = {key: value for key, value in oracle.tick_fields(tick) if oracle.selected(key, self.names)}
+        differences = [
+            (key, ours.get(key, "absent"), theirs.get(key, "absent"))
+            for key in sorted(set(ours) | set(theirs))
+            if ours.get(key, "absent") != theirs.get(key, "absent")
+        ]
+        kept = [d for d in differences if (left.t, d[0]) not in self.skip]
+        if len(kept) < len(differences):
+            self.ignored += 1
+        if kept:
+            self.divergent += 1
+            if self.first is None:
+                self.first = (left.t, kept)
+
+    def result(self) -> dict:
+        if self.missing:
+            return {
+                "ticks": 0, "matched": 0, "tick": 0, "fields": self.missing, "ignored": 0,
+                "detail": [f"the reference has no {name} (recorded before it existed): record it again or drop the field"
+                           for name in self.missing],
+            }
+        first = self.first
+        return {
+            "ticks": self.length,
+            "matched": self.length - self.divergent,
+            "tick": first[0] if first else None,
+            "fields": [d[0] for d in first[1]] if first else [],
+            "detail": [f"{k}: ref={a} ark={b}" for k, a, b in first[1][:3]] if first else [],
+            "ignored": self.ignored,
+        }
+
+
 def compare_traces(ref_path: Path, ark_path: Path, offset: int, fields: str, ignore=(), ark_offset: int = 0) -> dict:
     """Compare from reference tick `offset` (arklay's `ark_offset`), leaving out the (reference tick, field) pairs the manifest says differ for a known reason."""
-    ref = oracle.parse_trace(str(ref_path))
-    ark = oracle.parse_trace(str(ark_path))
-    missing = missing_bank_fields(ref, offset, fields)
-    if missing:
-        return {
-            "ticks": 0, "matched": 0, "tick": 0, "fields": missing, "ignored": 0,
-            "detail": [f"the reference has no {name} (recorded before it existed): record it again or drop the field" for name in missing],
-        }
-    result = oracle.compare_pair(ref, ark, offset, ark_offset, 10**9, 0, fields.split(",") if fields else None)
-    divergent, ignored = drop_ignored(result["first_divergences"], ignore_pairs(ignore))
-    first = divergent[0] if divergent else None
-    return {
-        "ticks": result["length"],
-        "matched": result["length"] - len(divergent),
-        "tick": first[0] if first else None,
-        "fields": [d[0] for d in first[1]] if first else [],
-        "detail": [f"{k}: ref={a} ark={b}" for k, a, b in first[1][:3]] if first else [],
-        "ignored": ignored,
-    }
+    judge = TraceJudge(oracle.parse_trace(str(ref_path)), offset, fields, ignore, ark_offset)
+    if not judge.missing:
+        for tick in oracle.parse_trace(str(ark_path)):
+            judge.feed(tick)
+    return judge.result()
+
+
+class TraceWatch:
+    """arklay's trace read as arklay writes it, each whole line fed to a `TraceJudge` (arklay writes the trace
+    through a buffer, so lines arrive a few at a time). With `fail_fast`, `poll` says to stop arklay once the
+    comparison's verdict can't change: at the first difference `expect` doesn't name (the run has failed), or once
+    the one it names is confirmed and the run's frames (to `hold`, a reference tick) are captured. A run that keeps
+    its saves plays to its end unless it has failed: its saves are judged at the end."""
+
+    def __init__(self, path: Path, judge: TraceJudge, run: dict, transform, fail_fast: bool, hold: int | None):
+        self.path, self.judge, self.run, self.transform = path, judge, run, transform
+        self.fail_fast, self.hold = fail_fast and not judge.missing, hold
+        self.handle = None
+        self.pending = ""
+        self.header = False
+        self.asked = False  # `poll` said to stop arklay
+        self.killed = False  # and arklay was still running when `stop` killed it
+
+    def read(self, until_stop: bool = False) -> None:
+        """Feed the whole lines arklay has written, up to the one that decides to stop it with `until_stop`."""
+        if self.handle is None:
+            try:
+                self.handle = open(self.path, encoding="utf-8", errors="replace", newline="")
+            except FileNotFoundError:
+                return
+        self.pending += self.handle.read()
+        while "\n" in self.pending and not (until_stop and self.asked):
+            line, self.pending = self.pending.split("\n", 1)
+            if not self.header:
+                self.header = True
+                if not line.startswith("oracle-trace v1"):
+                    raise SystemExit(f"{self.path}: not an oracle trace (header: {line.strip()!r})")
+                continue
+            line = self.transform(line).strip()
+            if line:
+                self.judge.feed(oracle.parse_tick(line))
+                self.asked = self.fail_fast and self.stop_now()
+
+    def stop_now(self) -> bool:
+        if self.judge.first is None:
+            return False
+        tick, differences = self.judge.first
+        if judge_trace(self.run, {"tick": tick, "fields": [d[0] for d in differences]}):
+            return True
+        if self.run.get("saves"):
+            return False
+        return self.hold is None or (self.judge.last_ref is not None and self.judge.last_ref > self.hold)
+
+    def stop(self, proc) -> None:
+        """Kill arklay, which `stream_frames` may have paused, if it is still running, and wait for it. One that
+        exited by itself first is judged as a run played out (its exit status, its whole trace)."""
+        if proc.poll() is None:
+            proc.kill()
+            self.killed = True
+        set_paused(proc, False)
+        proc.wait()
+
+    def poll(self) -> bool:
+        """Read what arklay has written; whether to stop it now."""
+        self.read(until_stop=True)
+        return self.asked
+
+    def finish(self, stopped: bool) -> None:
+        """Read the rest once arklay has exited (to the tick that stopped it, if it was stopped). A stopped
+        arklay's last line may be cut short: it is dropped from a kept trace."""
+        self.read(until_stop=stopped)
+        if not stopped and self.pending.strip():
+            # A last line with no newline, which arklay doesn't write.
+            self.pending += "\n"
+            self.read()
+        if self.handle is not None:
+            self.handle.close()
+        if stopped and self.path.exists():
+            with open(self.path, "r+b") as trace:
+                data = trace.read()
+                trace.truncate(data.rfind(b"\n") + 1)
 
 
 def trace_text(cmp: dict) -> str:
@@ -837,6 +1053,48 @@ def judge_windows(windows, errors) -> tuple[list[str], list[str]]:
     return texts, problems
 
 
+def strided_reference(ref_dir: Path) -> bool:
+    """Whether a reference's frames were shot on a stride (`--shot-every` above 1, or `--shot-events`), as its
+    `meta.txt`'s record command says."""
+    meta = ref_dir / "meta.txt"
+    command = next((line for line in meta.read_text().splitlines() if line.startswith("command: ")), "") \
+        if meta.is_file() else ""
+    words = shlex.split(command[len("command: "):]) if command else []
+    every = [words[i + 1] for i, word in enumerate(words[:-1]) if word == "--shot-every"]
+    return "--shot-events" in words or any(number(value) not in (None, 0, 1) for value in every)
+
+
+def frame_shots(ref_dir: Path, first: int, last: int, stride: int) -> list[int]:
+    """The reference ticks of first..last whose frames a run compares, in order: those the reference has a frame
+    of, and against a reference with every frame and a `stride` above 1 only those the recorder's rule picks
+    (`FrameEvents`: every `stride`th tick and the event windows of the reference's trace). Against a strided
+    reference, every frame it has."""
+    present = sorted(tick for entry in os.scandir(ref_dir / "frames")
+                     if (found := REF_FRAME_RE.fullmatch(entry.name)) and first <= (tick := int(found.group(1))) <= last)
+    if stride <= 1 or strided_reference(ref_dir):
+        return present
+    rule = load_recorder().FrameEvents(stride, True)
+    picked = set()
+    with open(ref_dir / "ref.trace", encoding="utf-8") as trace:
+        next(trace, None)
+        for line in trace:
+            line = line.strip()
+            if line and (found := re.match(r"t=(\d+) ", line)) and rule.wants(int(found.group(1)), line):
+                picked.add(int(found.group(1)))
+    return [tick for tick in present if tick in picked]
+
+
+def tick_ranges(ticks: list[int]) -> list[tuple[int, int]]:
+    """Sorted ticks as runs of consecutive ones, `(first, last)`."""
+    ranges = []
+    for tick in ticks:
+        if ranges and ranges[-1][1] == tick - 1:
+            ranges[-1] = (ranges[-1][0], tick)
+        else:
+            ranges.append((tick, tick))
+    return ranges
+
+
 def comparison_start(run: dict) -> tuple[int, str | None]:
     """The reference tick the comparison starts at (`compare_from`, else `offset`), and why it can't be used, if it can't.
 
@@ -905,12 +1163,263 @@ def self_test() -> int:
         return 1
     problem = (self_test_fields() or self_test_gallery_hold() or self_test_keys() or self_test_pace() or self_test_pictures()
                or self_test_save_images() or self_test_title_voice() or self_test_no_enemies()
-               or self_test_play_flags())
+               or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
+               or self_test_fail_fast())
     if problem:
         print(f"re2-regress self-test FAILED: {problem}", file=sys.stderr)
         return 1
     print("re2-regress self-test ok")
     return 0
+
+
+def self_test_frame_stride() -> str | None:
+    """The frame stride: the recorder's rule (`FrameEvents`) on sound starts and life changes, the runner's pick of
+    a reference's frames from it with the run's offset, a strided reference's frames taken as they are, and the
+    driver capturing only the picked ticks."""
+    rule = load_recorder().FrameEvents
+
+    def line(tick, life=200, sound="-", enemies="-"):
+        return f"t={tick} room=1:2 p=0,0,0,0,0,0,{life} snd={sound} zm={enemies}"
+
+    def enemy(life):
+        return f"0:16,0,0,0,0,1,0,0,0,0,0,0,0,{life},0,0,0"
+
+    lines = []
+    for tick in range(64):
+        life = 200 if tick < 20 else 190
+        sound = "2:10:40:0" if tick == 3 else "-"
+        # Slot 0's life changes on tick 40; slot 1 appears on tick 50, which is no change of life.
+        enemies = enemy(100 if tick < 40 else 90) + (";" + enemy(70)[1:].replace("0:", "1:", 1) if tick >= 50 else "")
+        enemies = enemy(100 if tick < 40 else 90) + (";1:" + enemy(70).partition(":")[2] if tick >= 50 else "")
+        lines.append(line(tick, life, sound, enemies))
+    strided = rule(8, True)
+    got = [tick for tick, text in enumerate(lines) if strided.wants(tick, text)]
+    want = sorted(set(range(0, 64, 8)) | set(range(3, 11)) | set(range(20, 28)) | set(range(40, 48)))
+    if got != want:
+        return f"FrameEvents(8) picked {got}, not {want}"
+    plain = rule(8, False)
+    if [tick for tick, text in enumerate(lines) if plain.wants(tick, text)] != list(range(0, 64, 8)):
+        return "FrameEvents(8) without events picked more than every 8th tick"
+    every = rule(1, True)
+    if not all(every.wants(tick, text) for tick, text in enumerate(lines)):
+        return "FrameEvents(1) left a tick out"
+    with tempfile.TemporaryDirectory() as folder:
+        ref = Path(folder)
+        (ref / "frames").mkdir()
+        offset = 344
+        # The reference's tick 352 starts a sound; its frames are 340..420 but for 356.
+        trace = ["oracle-trace v1 engine=ref"] + [line(tick, sound="2:1:0:0" if tick == 352 else "-") for tick in range(421)]
+        (ref / "ref.trace").write_text("\n".join(trace) + "\n")
+        for tick in range(340, 421):
+            if tick != 356:
+                (ref / "frames" / f"t{tick:06d}.png").write_bytes(b"")
+        (ref / "meta.txt").write_text("command: python3 scripts/oracle-re2.py record --shot-every 1 --ticks 421\n")
+        picked = frame_shots(ref, 350, 400, 8)
+        want = sorted((set(range(352, 401, 8)) | set(range(352, 360))) - {356})
+        if picked != want:
+            return f"frame_shots(stride 8) picked {picked}, not {want}"
+        if frame_shots(ref, 350, 400, 1) != [tick for tick in range(350, 401) if tick != 356]:
+            return "frame_shots(stride 1) didn't pick every frame the reference has"
+        ranges = tick_ranges([tick - offset for tick in picked])
+        if ranges != [(8, 11), (13, 15), (16, 16), (24, 24), (32, 32), (40, 40), (48, 48), (56, 56)] and \
+                ranges != [(8, 11), (13, 16), (24, 24), (32, 32), (40, 40), (48, 48), (56, 56)]:
+            return f"tick_ranges gave {ranges}"
+        (ref / "meta.txt").write_text("command: python3 scripts/oracle-re2.py record --shot-every 8 --shot-events\n")
+        if not strided_reference(ref) or frame_shots(ref, 350, 400, 8) != frame_shots(ref, 350, 400, 1):
+            return "a strided reference's frames aren't taken as they are"
+        source = ref / "input.txt"
+        source.write_text("0\n")
+        lua = driver_lua({"name": "n", "room": "102", "ticks": 400}, {"pack": ref / "re2.akpak"}, "game", 56,
+                         ref / "a.trace", source, ref / "frames" / "t000340.png", ref, ref / "f", None, None, ranges)
+        if "ipairs({ { 8, 11 }," not in lua or "(shots == nil or shots[index])" not in lua:
+            return f"the driver doesn't capture only the picked ticks:\n{lua}"
+    return None
+
+
+def self_test_requires() -> str | None:
+    """`requires`: the entries the manifest takes, and which ticks meet them."""
+    for bad in ("p.q < 1", "zm1.speed > 0", "p.hp <> 3", "room ==", "zm1.life<=0"):
+        try:
+            parse_requirement(bad)
+            return f"requires {bad!r} is taken"
+        except ValueError:
+            pass
+    line = ("t=900 room=1:2 p=0,0,0,0,0,0,-3 snd=2:10:40:0/1:2:116:-32 inv=2,15,0 fgstat=80000020 "
+            "zm=1:58,0,0,0,0,1,9,0,0,0,0,0,16,0;2:59,0,0,0,0,1,3,0,0,0,0,0,16,150")
+    values = dict(oracle.tick_fields(oracle.parse_tick(line)))
+    cases = [
+        ("p.hp < 0", True), ("p.hp >= 0", False), ("room == 1:2", True), ("room != 1:2", False),
+        ("snd has 2:10", True), ("snd has 1:2:116", True), ("snd has 2:1", False), ("snd", True), ("die", False),
+        ("zm1.life <= 0", True), ("zm2.life <= 0", False), ("zm*.r1 == 9", True), ("zm*.r1 == 4", False),
+        ("zm3.life <= 0", False), ("zm*.id == 0x3B", True), ("inv[1] == 15", True), ("inv[5] == 15", False),
+        ("fgstat == 80000020", True),
+    ]
+    # A trace with no player (a title's) has `?` for its values, which meets nothing.
+    bare = dict(oracle.tick_fields(oracle.parse_tick("t=3 room=1:2")))
+    for text in ("p.hp", "p.hp != 200", "p.hp < 0"):
+        if requirement_holds(parse_requirement(text), bare):
+            return f"requires {text!r} is met by a tick with no player"
+    for text, want in cases:
+        if requirement_holds(parse_requirement(text), values) != want:
+            return f"requires {text!r} on {line!r} gave {not want}"
+    with tempfile.TemporaryDirectory() as folder:
+        trace = Path(folder) / "ref.trace"
+        trace.write_text("oracle-trace v1 engine=ref\n" + "".join(
+            f"t={tick} room=1:2 p=0,0,0,0,0,0,{-1 if tick == 5 else 100}\n" for tick in range(10)))
+        if unmet_requirements({"requires": ["p.hp < 0", "p.hp > 100"], "offset": 0}, trace) != ["p.hp > 100"]:
+            return "unmet_requirements doesn't name the one never met"
+        if unmet_requirements({"requires": ["p.hp < 0"], "offset": 6}, trace) != ["p.hp < 0"]:
+            return "a requirement met before the run's offset counts"
+    return None
+
+
+def self_test_cache() -> str | None:
+    """The verified results' key changes with each thing it stands for, a result is found under it again (one with
+    every frame for a strided run too), and only a clean checkout has a tree to key on."""
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        ref = root / "ref"
+        ref.mkdir()
+        (ref / "meta.txt").write_text("name: a\n")
+        (ref / "ref.trace").write_text("oracle-trace v1 engine=ref\nt=0 room=1:2\n")
+        run = {"name": "a", "ticks": 400, "fields": "room"}
+        base = verified_key(run, [ref], 1, "tree", "build")
+        others = [verified_key({**run, "ticks": 401}, [ref], 1, "tree", "build"),
+                  verified_key(run, [ref], 8, "tree", "build"),
+                  verified_key(run, [ref], 1, "tree2", "build"),
+                  verified_key(run, [ref], 1, "tree", "build2")]
+        (ref / "meta.txt").write_text("name: b\n")
+        others.append(verified_key(run, [ref], 1, "tree", "build"))
+        (ref / "meta.txt").write_text("name: a\n")
+        (ref / "ref.trace").write_text("oracle-trace v1 engine=ref\nt=0 room=1:3\n")
+        others.append(verified_key(run, [ref], 1, "tree", "build"))
+        (ref / "ref.trace").write_text("oracle-trace v1 engine=ref\nt=0 room=1:2\n")
+        if verified_key(run, [ref], 1, "tree", "build") != base:
+            return "the verified key isn't the same for the same reference"
+        # A frame gone, a save changed, a log changed: the reference isn't the one verified.
+        (ref / "frames").mkdir()
+        (ref / "frames" / "t000001.png").write_bytes(b"x")
+        others.append(verified_key(run, [ref], 1, "tree", "build"))
+        (ref / "saves").mkdir()
+        (ref / "saves" / "a").write_bytes(b"1")
+        others.append(verified_key(run, [ref], 1, "tree", "build"))
+        (ref / "saves" / "a").write_bytes(b"2")
+        others.append(verified_key(run, [ref], 1, "tree", "build"))
+        (ref / "ref.log").write_text("a film ran 3 of its own Pad_sets before tick 9\n")
+        others.append(verified_key(run, [ref], 1, "tree", "build"))
+        if base in others or len(set(others)) != len(others):
+            return "the verified key doesn't change with the run, stride, tree, build or a reference file"
+        cache = root / "cache"
+        store_verified(cache, base, {"name": "a", "text": "trace MATCH 56 ticks"})
+        if (verified_before(cache, [others[1], base]) or {}).get("text") != "trace MATCH 56 ticks":
+            return "a verified result isn't found again"
+        if verified_before(cache, [others[1]]) is not None:
+            return "a result is found under another key"
+        repo = root / "repo"
+        repo.mkdir()
+        quiet = {"cwd": repo, "capture_output": True, "check": True}
+        try:
+            subprocess.run(["git", "init", "-q"], **quiet)
+            (repo / "a").write_text("a\n")
+            subprocess.run(["git", "add", "a"], **quiet)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "a"], **quiet)
+        except (OSError, subprocess.CalledProcessError):
+            return None  # no git here
+        tree = checkout_tree(repo)
+        if not tree or len(tree) < 40:
+            return f"a clean checkout's tree is {tree!r}"
+        (repo / "b").write_text("b\n")
+        if checkout_tree(repo) is not None:
+            return "a checkout with a file not tracked has a tree to key on"
+        (repo / "b").unlink()
+        (repo / "a").write_text("changed\n")
+        if checkout_tree(repo) is not None:
+            return "a checkout with a change not committed has a tree to key on"
+    return None
+
+
+def self_test_fail_fast() -> str | None:
+    """The live comparison (`TraceWatch`, `TraceJudge`): the verdict of a finished trace is `compare_pair`'s with
+    the ignore list's, and arklay is stopped at the first difference `expect` doesn't name, or once the one it
+    names is confirmed and the frames to `hold` are in, unless the run keeps its saves."""
+    def write(path: Path, ticks, changed=None):
+        path.write_text("oracle-trace v1 engine=t\n" + "".join(
+            f"t={t} room=1:2 rng={t} p={5 if (t, 'p.x') == changed else 0},0,0,0,0,0,{9 if (t, 'p.hp') == changed else 200}\n"
+            for t in ticks))
+
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        ref, ark = root / "ref.trace", root / "ark.trace"
+        write(ref, range(30))
+        # arklay's tick 0 is the reference's 10; its tick 6 (16) differs in p.x and 12 (22) in p.hp.
+        ark.write_text(ref.read_text().replace("t=16 room=1:2 rng=16 p=0", "t=16 room=1:2 rng=16 p=5")
+                       .replace("t=22 room=1:2 rng=22 p=0,0,0,0,0,0,200", "t=22 room=1:2 rng=22 p=0,0,0,0,0,0,9"))
+        ark.write_text("oracle-trace v1 engine=t\n" + "".join(
+            line.replace(f"t={int(line[2:line.index(' ')])} ", f"t={int(line[2:line.index(' ')]) - 10} ", 1) + "\n"
+            for line in ark.read_text().splitlines()[11:]))
+        parsed_ref, parsed_ark = oracle.parse_trace(str(ref)), oracle.parse_trace(str(ark))
+        for ignore in ([], [[16, "p.x"]], [[10, 29, "p.x"]]):
+            got = compare_traces(ref, ark, 12, "room,p.x,p.hp", ignore, 2)
+            pair = oracle.compare_pair(parsed_ref, parsed_ark, 12, 2, 10**9, 0, ["room", "p.x", "p.hp"])
+            divergent, ignored = drop_ignored(pair["first_divergences"], ignore_pairs(ignore))
+            want = (pair["length"], pair["length"] - len(divergent), divergent[0][0] if divergent else None, ignored)
+            if (got["ticks"], got["matched"], got["tick"], got["ignored"]) != want:
+                return f"TraceJudge with ignore {ignore} gave {got}, compare_pair {want}"
+        lines = ark.read_text().splitlines(keepends=True)
+
+        def play(run, hold, ignore=()):
+            """Write arklay's trace a line and a half at a time; the arklay tick it is stopped after."""
+            live = root / "live.trace"
+            live.write_text("")
+            judge = TraceJudge(parsed_ref, 10, "room,p.x,p.hp", ignore, 0)
+            watch = TraceWatch(live, judge, run, lambda text: text, True, hold)
+            written = 0
+            text = "".join(lines)
+            step = len(lines[1]) * 3 // 2
+            while written < len(text):
+                with open(live, "a") as out:
+                    out.write(text[written:written + step])
+                written += step
+                if watch.poll():
+                    watch.finish(True)
+                    if not live.read_text().endswith("\n"):
+                        return "a stopped trace kept a line cut short"
+                    return judge.last_ref
+            watch.finish(False)
+            return None
+
+        match = {"expect": "match"}
+        confirmed = {"expect": {"tick": 16, "fields": ["p.x"]}}
+        other = {"expect": {"tick": 16, "fields": ["p.hp"]}}
+        cases = [
+            (match, None, (), 16), (confirmed, None, (), 16), (confirmed, 20, (), 21), (other, None, (), 16),
+            ({**confirmed, "saves": True}, None, (), None), ({**match, "saves": True}, None, (), 16),
+            # The ignored difference passes; the next one stops the run.
+            (match, None, [[16, "p.x"]], 22),
+        ]
+        for run, hold, ignore, want in cases:
+            got = play(run, hold, ignore)
+            if isinstance(got, str) or got != want:
+                return f"fail-fast with {run} and hold {hold} stopped after reference tick {got}, not {want}"
+        # An arklay that exited by itself before the stop isn't counted as stopped: its exit status still counts.
+        class Exited:
+            def poll(self):
+                return 3
+
+            def kill(self):
+                raise AssertionError("killed an arklay that had exited")
+
+            def send_signal(self, signum):
+                pass
+
+            def wait(self):
+                return 3
+
+        watch = TraceWatch(root / "none.trace", TraceJudge(parsed_ref, 0, "room"), match, lambda text: text, True, None)
+        watch.stop(Exited())
+        if watch.killed:
+            return "an arklay that exited by itself counts as stopped"
+    return None
 
 
 def self_test_play_flags() -> str | None:
@@ -1385,7 +1894,7 @@ def self_test_record_place() -> str | None:
             def run_it(command, log):
                 seen["command"] = command
                 trace = Path(command[command.index("--trace") + 1])
-                trace.write_text("new\n")
+                trace.write_text("oracle-trace v1 engine=ref\nt=0 room=1:2 p=0,0,0,0,0,0,200\n")
                 trace.with_suffix(".ticks").write_text("0 0.0\n" if code else "0 0.0\n1 0.1\n")
                 log.write_text("")
                 return code
@@ -1399,7 +1908,14 @@ def self_test_record_place() -> str | None:
                 failed = record_run(run, args, refs, {"scene": run})
             if failed != 1 or (old / "ref.trace").read_text() != "old\n" or (old / "ref.ticks").read_text() != "0 0.0\n1 0.2\n":
                 return "a failed record changed the stored reference"
+            # A whole record that never meets the run's requires is kept aside, not put in place.
             run_recorder = recorder(0)
+            unmet = {**run, "requires": ["p.hp < 0"]}
+            with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet):
+                refused = record_run(unmet, args, refs, {"scene": unmet})
+            if refused != 1 or (old / "ref.trace").read_text() != "old\n" or \
+                    (refs / "scene.recording" / "ref.trace").read_text() != "oracle-trace v1 engine=ref\nt=0 room=1:2 p=0,0,0,0,0,0,200\n":
+                return "a record that never meets its requires was put in place or not kept"
             with open(os.devnull, "w") as quiet, contextlib.redirect_stdout(quiet):
                 done = record_run(run, args, refs, {"scene": run})
         finally:
@@ -1407,7 +1923,8 @@ def self_test_record_place() -> str | None:
         pace = seen["command"][seen["command"].index("--pace") + 1]
         if done != 0 or pace != str(old / "ref.ticks"):
             return f"a reference recorded again followed {pace}"
-        if (old / "ref.trace").read_text() != "new\n" or (old / "frames").exists() or (refs / "scene.recording").exists():
+        new = "oracle-trace v1 engine=ref\nt=0 room=1:2 p=0,0,0,0,0,0,200\n"
+        if (old / "ref.trace").read_text() != new or (old / "frames").exists() or (refs / "scene.recording").exists():
             return "a whole record did not replace all of the stored reference"
         meta = (old / "meta.txt").read_text()
         if "pace: scene/ref.ticks sha256 " not in meta or ".recording" in meta or list(refs.glob("*.lock")):
@@ -1435,13 +1952,13 @@ def self_test_record_place() -> str | None:
             pass
         finally:
             Path.rename = real_rename
-        if (old / "ref.trace").read_text() != "new\n":
+        if (old / "ref.trace").read_text() != new:
             return "a failed swap lost the stored reference"
         # A swap stopped after the new record got there: the old one is what is left over.
         shutil.copytree(old, aside)
         (aside / "ref.trace").write_text("older\n")
         recover_reference(old)
-        if aside.exists() or (old / "ref.trace").read_text() != "new\n":
+        if aside.exists() or (old / "ref.trace").read_text() != new:
             return "the reference a finished swap left aside is not removed"
         # A folder in the reference's place that is no whole record is not chosen over the one aside.
         shutil.copytree(old, aside)
@@ -1619,6 +2136,7 @@ def self_test_fields() -> str | None:
 
 
 FRAME_RE = re.compile(r"f(\d{5})\.bmp")
+REF_FRAME_RE = re.compile(r"t(\d{6})\.png")
 # Back-pressure for the streamed frames: once more than BACKLOG_HIGH frames wait unread, arklay is paused (SIGSTOP)
 # until the comparers bring the backlog down to BACKLOG_LOW. A frame is 230 KB, so a run holds a few tens of MB.
 BACKLOG_HIGH, BACKLOG_LOW = 48, 16
@@ -1651,13 +2169,15 @@ def set_paused(proc, paused: bool) -> None:
 
 def stream_frames(proc, ref_dir: Path, ark_dir: Path, first: int, last: int, offset: int, variants, ticks: int,
                   comparers=None, workers: int = 1, high: int = BACKLOG_HIGH, low: int = BACKLOG_LOW,
-                  retain: int = RETAIN_FRAMES, poll: float = 0.005) -> dict:
+                  retain: int = RETAIN_FRAMES, poll: float = 0.005, watch=None) -> dict:
     """Like `frame_errors`, but while `proc` (a Popen) runs: each frame is compared as soon as arklay has written it.
 
     arklay writes a frame to a temporary name and renames it, so a frame that is listed is complete. A frame in
     first..last is compared by `comparers` (a process pool, at most `2 * workers` at once; else in this thread, one a pass);
     frames outside it are only counted. A compared frame is deleted once `retain` newer ones are, unless it is one
-    of the three worst. When more than `high` frames are waiting, arklay is paused until `low` are.
+    of the three worst. When more than `high` frames are waiting, arklay is paused until `low` are. `watch`, called
+    on each pass, is a `TraceWatch` whose `poll` says when to stop arklay early: it is killed (`stop`), and the
+    frames it wrote are compared.
 
     Returns `errors`, what `frame_errors` would give on the whole folder after the run; `outside`, the frames this run
     can't have written (an index of `ticks` or more, or one seen again after it was deleted), which a clean folder
@@ -1673,6 +2193,9 @@ def stream_frames(proc, ref_dir: Path, ark_dir: Path, first: int, last: int, off
         while True:
             if STOP.is_set():
                 raise Interrupted()
+            if watch is not None and proc.poll() is None and watch.poll():
+                watch.stop(proc)
+                watch = None
             exited = proc.poll() is not None  # read before listing: once it has exited, every frame is listed
             found = sorted(int(m.group(1)) for e in os.scandir(ark_dir) if (m := FRAME_RE.fullmatch(e.name)))
             queue = []  # in the window, not taken yet: the backlog
@@ -1898,6 +2421,12 @@ def run_one(run: dict, ctx: dict) -> dict:
         result["text"] = why
         result["problems"].append(why)
         return result
+    unmet = unmet_requirements(run, ref_trace)
+    if unmet:
+        # A reference that never shows what the run is for would pass without testing it.
+        result["text"] = f"the reference never meets its requires: {', '.join(unmet)} (record it again)"
+        result["problems"].append("requires not met")
+        return result
     screen = run.get("ui", "game")
     setup, input_path, missing = run_inputs(run, out, name)
     if missing:
@@ -1906,6 +2435,11 @@ def run_one(run: dict, ctx: dict) -> dict:
         return result
 
     want_frames = bool(run.get("frames")) and (ref_dir / "frames").is_dir()
+    stride = frame_stride(run, ctx)
+    shots = None
+    if want_frames:
+        first, last = run["frames"]
+        shots = tick_ranges([tick - offset for tick in frame_shots(ref_dir, first, last, stride) if 0 <= tick - offset < ticks])
     ark_trace = out / f"{name}.ark.trace"
     frames_dir = ctx["capture_root"] / f"{name}.frames"
     stream = want_frames and not ctx["keep"]  # compare frames as arklay writes them, and delete each
@@ -1922,7 +2456,7 @@ def run_one(run: dict, ctx: dict) -> dict:
     driver = out / f"{name}.driver.lua"
     films = film_pads(ref_dir) if screen == "game" and run.get("films_from_ref") else None
     driver.write_text(driver_lua(run, ctx, screen, ticks, ark_trace, input_path, setup, saves_dir,
-                                 frames_dir if want_frames else None, voice, films))
+                                 frames_dir if want_frames else None, voice, films, shots))
     command = [str(ctx["arklay"]), "script", "--headless", str(driver)]
     try:
         if run.get("saves_from"):
@@ -1940,6 +2474,11 @@ def run_one(run: dict, ctx: dict) -> dict:
             keep_failed_frames(result, frames_dir, out / f"{name}.frames")
 
 
+def frame_stride(run: dict, ctx: dict) -> int:
+    """The run's frame stride: the runner's `--frame-stride`, else the manifest's `frame_stride`, else 1."""
+    return ctx.get("frame_stride") or run.get("frame_stride", 1)
+
+
 def keep_failed_frames(result: dict, frames_dir: Path, dest: Path) -> None:
     """After a streamed run: a failed run's frames that are left (the newest and the worst) go to out/<name>.frames
     for debugging; otherwise the capture folder is removed."""
@@ -1953,15 +2492,18 @@ def keep_failed_frames(result: dict, frames_dir: Path, dest: Path) -> None:
         shutil.rmtree(frames_dir, ignore_errors=True)
 
 
-def wait_for(proc) -> None:
-    """Wait for arklay, stopping early on Ctrl-C, SIGTERM or SIGHUP."""
+def wait_for(proc, watch=None) -> None:
+    """Wait for arklay, stopping early on Ctrl-C, SIGTERM or SIGHUP, or when `watch` (a `TraceWatch`) says."""
     while True:
         try:
-            proc.wait(timeout=0.1)
+            proc.wait(timeout=0.1 if watch is None else 0.02)
             return
         except subprocess.TimeoutExpired:
             if STOP.is_set():
                 raise Interrupted() from None
+            if watch is not None and watch.poll():
+                watch.stop(proc)
+                return
 
 
 def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks, offset, compare_from, ref_dir,
@@ -1975,9 +2517,22 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
     streamed = None
     if want_frames:
         prepare_capture(frames_dir)
+    # The trace is compared as arklay writes it, and arklay stopped once the verdict can't change (`TraceWatch`).
+    transform = (lambda line: line) if run.get("keep_sound_3") else drop_sound_3_line
+    with open(ref_trace, encoding="utf-8") as handle:
+        header = handle.readline()
+        if not header.startswith("oracle-trace v1"):
+            raise SystemExit(f"{ref_trace}: not an oracle trace (header: {header.strip()!r})")
+        ref = [oracle.parse_tick(line) for line in map(str.strip, map(transform, handle)) if line]
+    # `compare_from`: a reference tick past `offset` the comparison starts at, for a run whose
+    # start isn't comparable yet (a scene not ported) but whose rest is.
+    judge = TraceJudge(ref, compare_from, run["fields"], run.get("ignore", []), compare_from - offset)
+    watch = TraceWatch(ark_trace, judge, run, transform, ctx["fail_fast"], last + 1 if want_frames else None)
     # The output goes to files, not pipes, so that polling for frames can't leave arklay blocked on a full pipe.
     # arklay writes UTF-8 (a pack's path in a warning, say), whatever the locale's encoding.
     output = {"mode": "w+", "encoding": "utf-8", "errors": "replace"}
+    # A trace an earlier run left (`--keep`) must not be read as this one's while arklay starts.
+    ark_trace.unlink(missing_ok=True)
     with tempfile.TemporaryFile(**output) as stdout, tempfile.TemporaryFile(**output) as stderr:
         if STOP.is_set():
             raise Interrupted()
@@ -1987,9 +2542,9 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
         try:
             if stream:
                 streamed = stream_frames(proc, ref_dir / "frames", frames_dir, first, last, offset, variants, ticks,
-                                         ctx["comparers"], ctx["workers"])
+                                         ctx["comparers"], ctx["workers"], watch=watch)
             else:
-                wait_for(proc)
+                wait_for(proc, watch)
         except BaseException:
             proc.kill()
             proc.wait()
@@ -2000,42 +2555,46 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
         stdout.seek(0)
         stderr.seek(0)
         out_text, err_text = stdout.read(), stderr.read()
+    stopped = watch.killed
+    watch.finish(stopped)
     (out / f"{name}.log").write_text(out_text + err_text, encoding="utf-8")
     # Checked first, as a stale pack's other scripts can be why arklay failed.
     if STALE_PACK in err_text:
         result["text"] = STALE_PACK_TEXT
         result["problems"].append("stale pack")
         return result
-    if proc.returncode:
+    if proc.returncode and not stopped:
         result["text"] = f"arklay exited {proc.returncode}: {err_text.strip()[-200:]}"
         result["problems"].append("arklay failed")
         return result
 
-    ref_f, ark_f = out / f"{name}.ref.f", out / f"{name}.ark.f"
-    if run.get("keep_sound_3"):
-        shutil.copy(ref_trace, ref_f)
-        shutil.copy(ark_trace, ark_f)
-    else:
-        drop_sound_3(ref_trace, ref_f)
-        drop_sound_3(ark_trace, ark_f)
-    # `compare_from`: a reference tick past `offset` the comparison starts at, for a run whose
-    # start isn't comparable yet (a scene not ported) but whose rest is.
-    cmp = compare_traces(ref_f, ark_f, compare_from, run["fields"], run.get("ignore", []), compare_from - offset)
-    ref_f.unlink()
-    ark_f.unlink()
+    cmp = judge.result()
     text = trace_text(cmp)
     if compare_from != offset:
         text += f" from tick {compare_from}"
+    why = judge_trace(run, cmp)
+    if stopped:
+        text += f" (stopped at tick {judge.last_ref}{', the run failed' if why else ''}; --no-fail-fast plays it out)"
     if cmp["ticks"] == 0:
         result["problems"].append("no ticks compared")
-    elif cmp["ticks"] < ticks - (compare_from - offset):
+    elif cmp["ticks"] < ticks - (compare_from - offset) and not stopped:
         # compare_pair stops at the shorter trace, so a short one would otherwise pass.
         wanted = ticks - (compare_from - offset)
         result["problems"].append(f"only {cmp['ticks']} of {wanted} ticks compared (a trace ended early)")
-    why = judge_trace(run, cmp)
+    elif stopped and len(ref) < run["ticks"]:
+        # A stopped arklay's trace is short by design; the reference's must still hold the whole run.
+        result["problems"].append(f"the reference holds {len(ref)} of the run's {run['ticks']} ticks")
+    if stopped:
+        result["stopped"] = True
     if why:
         result["problems"].append(why)
         result["notes"] += cmp["detail"]
+    if stopped and why:
+        # The rest wasn't played: the frames and saves it would have judged aren't.
+        if not ctx["keep"]:
+            ark_trace.unlink(missing_ok=True)
+        result["text"] = text
+        return result
 
     if run.get("saves") and run.get("ui", "game") == "game":
         start = []
@@ -2068,7 +2627,10 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
             if plain["count"] == 0:
                 result["problems"].append("no frames to compare")
             worst = " ".join(f"t{t}:{e:.2f}" for e, t in plain["worst"])
-            text += f"; frames {plain['count']} mean {plain['mean']:.2f} worst {worst}"
+            stride = frame_stride(run, ctx)
+            shown = f" (stride {stride})" if stride > 1 and not strided_reference(ref_dir) else \
+                " (a strided reference's)" if strided_reference(ref_dir) else ""
+            text += f"; frames {plain['count']}{shown} mean {plain['mean']:.2f} worst {worst}"
             if boxes:
                 boxed = frame_summary(streamed[1])
                 text += f" (box blanked {boxed['mean']:.2f})"
@@ -2086,33 +2648,179 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
 # ---------------------------------------------------------------- pack
 
 
-def ensure_pack(args, out: Path) -> Path:
+def ensure_pack(args, out: Path, want: str, cache: Path | None) -> tuple[Path, str | None]:
+    """The pack the runs play, and what it was built from for the verified results' key (None for a pack that may
+    be stale): `--pack`; else one converted from `--game` or ARKLAY_RE2_ROOT for this stamp (`pack_stamp`) and
+    install, kept in the shared cache's `packs/` so that another out folder, worktree or runner with the same binary,
+    games/re2 and install takes it as it is; else, with no cache, in the out folder."""
     if args.pack:
         pack = Path(args.pack).expanduser()
         if not pack.exists():
             raise SystemExit(f"re2-regress: pack {pack} does not exist")
-        return pack
-    pack = out / "re2.akpak"
+        stat = pack.stat()
+        return pack, f"{want}pack {pack.resolve()} {stat.st_size} {stat.st_mtime_ns}\n"
+    local = out / "re2.akpak"
     stamp = out / "re2.akpak.stamp"
-    want = pack_stamp(args.arklay)
-    if pack.exists() and stamp.exists() and stamp.read_text() == want:
-        return pack
     game = args.game or os.environ.get("ARKLAY_RE2_ROOT")
     if not game:
-        if pack.exists():
-            print(f"re2-regress: {pack} may be stale (built by another arklay or from other game scripts); "
+        if local.exists() and stamp.exists() and stamp.read_text() == want:
+            return local, f"{want}local {local.resolve()}\n"
+        if local.exists():
+            print(f"re2-regress: {local} may be stale (built by another arklay or from other game scripts); "
                   "pass --game to convert it again", flush=True)
-            return pack
+            return local, None
         raise SystemExit("re2-regress: no --pack, and no --game or ARKLAY_RE2_ROOT to convert one from")
-    why = "once" if not pack.exists() else "again: the arklay binary or games/re2 changed"
-    print(f"converting {game} to {pack} ({why})", flush=True)
-    stamp.unlink(missing_ok=True)
+    # The install is part of what a pack is made from: its rooms, models and sounds.
+    built = f"{want}game {Path(game).expanduser().resolve()}\n"
+    if local.exists() and stamp.exists() and stamp.read_text() in (want, built):
+        return local, built
+    shared = cache / "packs" / f"{hashlib.sha256(built.encode()).hexdigest()}.akpak" if cache else None
+    if shared is not None:
+        try:
+            # Not `touch`: a pack another runner has just pruned must not come back as an empty file.
+            os.utime(shared)
+            print(f"re2-regress: the pack converted earlier for this binary, games/re2 and install: {shared}",
+                  flush=True)
+            prune_packs(shared.parent, shared)
+            return shared, built
+        except FileNotFoundError:
+            pass
+    if shared is None:
+        why = "once" if not local.exists() else "again: the arklay binary or games/re2 changed"
+        print(f"converting {game} to {local} ({why})", flush=True)
+        stamp.unlink(missing_ok=True)
+        convert_pack(args.arklay, game, local)
+        stamp.write_text(built)
+        return local, built
+    shared.parent.mkdir(parents=True, exist_ok=True)
+    print(f"converting {game} to {shared} (once for this binary and games/re2)", flush=True)
+    # Under a name of its own until it is whole: another runner may be converting the same pack.
+    part = shared.with_name(f"{shared.name}.{os.getpid()}.part")
+    try:
+        convert_pack(args.arklay, game, part)
+        os.replace(part, shared)
+    finally:
+        part.unlink(missing_ok=True)
+    prune_packs(shared.parent, shared)
+    return shared, built
+
+
+def convert_pack(arklay: Path, game: str, pack: Path) -> None:
     subprocess.run(
-        [str(args.arklay), "pack", "convert", "game", game, "--game", "re2", "--out", str(pack)],
+        [str(arklay), "pack", "convert", "game", game, "--game", "re2", "--out", str(pack)],
         cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
     )
-    stamp.write_text(want)
-    return pack
+
+
+# The shared cache keeps the PACKS_KEPT packs used last; an older one goes once it is unused for PACK_IDLE
+# seconds (another runner may still be playing it), and any unused for a day.
+PACKS_KEPT, PACK_IDLE = 3, 3600
+
+
+def prune_packs(folder: Path, keep: Path) -> None:
+    """Remove the shared cache's packs no runner is likely to want again (a pack is touched each time it is
+    taken), and parts of conversions that died."""
+    now = time.time()
+    used = {}
+    for path in [*folder.glob("*.akpak"), *folder.glob("*.part")]:
+        with contextlib.suppress(OSError):  # another runner may be removing it
+            used[path] = path.stat().st_mtime
+    packs = sorted((path for path in used if path.suffix == ".akpak"), key=used.get, reverse=True)
+    for index, pack in enumerate(packs):
+        idle = now - used[pack]
+        if pack != keep and (idle > 86400 or (index >= PACKS_KEPT and idle > PACK_IDLE)):
+            with contextlib.suppress(OSError):
+                # Looked at again: a runner may have taken it since the listing.
+                if now - pack.stat().st_mtime > PACK_IDLE:
+                    pack.unlink()
+    for part in (path for path in used if path.suffix == ".part"):
+        if now - used[part] > 86400:
+            part.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- the verified results' cache
+
+
+def cache_root(args) -> Path:
+    """The shared cache: `--cache`, else ARKLAY_RE2_CACHE, else `arklay/re2-regress` in the user's cache folder."""
+    text = args.cache or os.environ.get("ARKLAY_RE2_CACHE")
+    if text:
+        return Path(text).expanduser().resolve()
+    base = os.environ.get("XDG_CACHE_HOME") or (os.environ.get("LOCALAPPDATA") if os.name == "nt" else None)
+    return (Path(base) if base else Path.home() / ".cache") / "arklay" / "re2-regress"
+
+
+def checkout_tree(root: Path = ROOT) -> str | None:
+    """The git tree of the checkout the binary and pack were built from (`HEAD^{tree}`), or None when it has
+    changes not committed (a file changed, added or not tracked), or isn't a git checkout: its tree isn't what
+    was built."""
+    try:
+        status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True)
+        if status.stdout.strip():
+            return None
+        return subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=root, capture_output=True, text=True,
+                              check=True).stdout.strip() or None
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def file_digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        while chunk := handle.read(1 << 20):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+# A reference's files whose contents the verified key holds; of the others (frames, the sound) it holds the name, size
+# and time, which a reference never changes once recorded.
+REFERENCE_READ = {"meta.txt", "ref.trace", "ref.log", "ref.ticks", "ref.music"}
+
+
+def reference_digest(ref_dir: Path) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(p for p in ref_dir.rglob("*") if p.is_file()):
+        name = path.relative_to(ref_dir).as_posix()
+        if name in REFERENCE_READ or name.startswith("saves/"):
+            digest.update(f"{name} {file_digest(path)}\n".encode())
+        else:
+            stat = path.stat()
+            digest.update(f"{name} {stat.st_size} {stat.st_mtime_ns}\n".encode())
+    return digest.hexdigest()
+
+
+def verified_key(run: dict, ref_dirs: list[Path], stride: int, tree: str, build: str) -> str:
+    """What a verified result stands for: the run's manifest entry (with its defaults and field set), its
+    references' files (its own, and the one `saves_from` names: `reference_digest`), the frame stride, the
+    checkout's tree and the build (`pack_stamp`, the install the pack was converted from, and the pack when it is
+    `--pack`)."""
+    key = {
+        "run": run,
+        "refs": [reference_digest(ref_dir) for ref_dir in ref_dirs],
+        "stride": stride,
+        "tree": tree,
+        "build": build,
+    }
+    return hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def verified_before(cache: Path, keys: list[str]) -> dict | None:
+    """The verified result stored under any of `keys`, if there is one."""
+    for key in keys:
+        try:
+            return json.loads((cache / "verified" / f"{key}.json").read_text())
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def store_verified(cache: Path, key: str, result: dict) -> None:
+    folder = cache / "verified"
+    folder.mkdir(parents=True, exist_ok=True)
+    part = folder / f"{key}.{os.getpid()}.{threading.get_ident()}.part"
+    part.write_text(json.dumps({"name": result["name"], "text": result["text"],
+                                "verified": datetime.datetime.now().isoformat(timespec="seconds")}))
+    os.replace(part, folder / f"{key}.json")
 
 
 def pack_stamp(arklay: Path) -> str:
@@ -2274,7 +2982,11 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
     if run.get("ui", "game") != "game":
         command.append("--boot")
     if run.get("frames"):
-        command += ["--shot-dir", str(stage / "frames"), "--shot-every", "1"]
+        # A strided run's reference is shot on the same rule its replays compare on (`FrameEvents`).
+        stride = frame_stride(run, {"frame_stride": getattr(args, "frame_stride", None)})
+        command += ["--shot-dir", str(stage / "frames"), "--shot-every", str(stride)]
+        if stride > 1:
+            command.append("--shot-events")
     # The save screen lists the save folder: it starts empty, or with another reference's saves.
     if run.get("saves_from"):
         source = refs / run["saves_from"] / "saves"
@@ -2332,6 +3044,11 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
         saves = sorted((stage / "saves").glob("*")) if (stage / "saves").is_dir() else []
         meta += [f"save: {path.name} {hashlib.sha256(path.read_bytes()).hexdigest()}" for path in saves] or ["save: none"]
     (stage / "meta.txt").write_text("\n".join(meta) + "\n")
+    unmet = unmet_requirements(run, trace)
+    if unmet:
+        print(f"{name}: RECORDED BUT NOT WHAT THE RUN IS FOR: the trace never meets its requires "
+              f"{', '.join(unmet)}; the record is kept in {stage} for a look, and the stored reference is as it was")
+        return 1
     publish_record(stage, dest)
     print(f"{name}: recorded into {dest}")
     return 0
@@ -2518,6 +3235,50 @@ def self_test_streaming() -> int:
     return 0
 
 
+def run_cached(run: dict, ctx: dict) -> dict:
+    """`run_one`, unless the run was verified on this tree and build before (`ctx["verified"]`); an `ok` result is
+    stored for the next runner."""
+    if ctx["verified"] is None:
+        return run_one(run, ctx)
+    cache, tree, build, read = ctx["verified"]
+    ref_dir = ctx["refs"] / run["ref"]
+    if not (ref_dir / "ref.trace").is_file():
+        return run_one(run, ctx)
+    sources = [ref_dir]
+    source = ctx["manifest"].get(run.get("saves_from"))
+    if source is not None:
+        sources.append(ctx["refs"] / source["ref"])
+    key = verified_key(run, sources, frame_stride(run, ctx), tree, build)
+    found = verified_before(cache, [key]) if read else None
+    if found is not None:
+        return {"name": run["name"], "problems": [], "notes": [], "text": found["text"], "cached": found["verified"]}
+    result = run_one(run, ctx)
+    # A run stopped once its expected divergence was confirmed wasn't played out: `--no-fail-fast` must not take it.
+    if not result["problems"] and not result.get("stopped") and not STOP.is_set():
+        try:
+            store_verified(cache, key, result)
+        except OSError as error:
+            result["notes"].append(f"not cached: {error}")
+    return result
+
+
+def start_resource_tracker() -> None:
+    """Start multiprocessing's resource tracker with SIGHUP ignored, which it keeps. A hang-up sent to the
+    runner's process group otherwise killed the tracker as well as stopping the runner, and the tracker started
+    in its place raised `KeyError: '/mp-...'` for every lock the first one had held, burying the runner's own
+    `stopped (signal 1)`."""
+    hangup = getattr(signal, "SIGHUP", None)
+    if hangup is None:
+        return
+    from multiprocessing import resource_tracker
+
+    before = signal.signal(hangup, signal.SIG_IGN)
+    try:
+        resource_tracker.ensure_running()
+    finally:
+        signal.signal(hangup, before)
+
+
 def on_signal(signum, frame):
     """SIGTERM and SIGHUP stop the runner as Ctrl-C does."""
     raise KeyboardInterrupt(f"signal {signum}")
@@ -2538,7 +3299,8 @@ def main() -> int:
     parser.add_argument("names", nargs="*", help="`record` first to record, then run names (default: every run)")
     parser.add_argument("--out", required=True, help="output directory (not under /tmp)")
     parser.add_argument("--arklay", default=str(DEFAULT_ARKLAY), help="the arklay binary")
-    parser.add_argument("--pack", default=None, help="an RE 2 pack; default: converted once into --out")
+    parser.add_argument("--pack", default=None,
+                        help="an RE 2 pack; default: converted once per binary, games/re2 and install into the cache")
     parser.add_argument("--game", default=None, help="the RE 2 install (else ARKLAY_RE2_ROOT), to convert a pack or record")
     parser.add_argument("--refs", default=None, help=f"references dir (else ARKLAY_RE2_REFS, else {DEFAULT_REFS})")
     parser.add_argument("--manifest", default=str(MANIFEST))
@@ -2549,7 +3311,19 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="record: print the command and stop")
     parser.add_argument("--force", action="store_true", help="record: replace an existing reference")
     parser.add_argument("--work", default=None, help="record: the Wine prefix dir (default: wine under --out)")
+    parser.add_argument("--frame-stride", type=int, default=None, metavar="N",
+                        help="compare (and record) frames on every Nth reference tick and the event windows, for "
+                        "every run, over the manifest's frame_stride; the trace is compared on every tick")
+    parser.add_argument("--no-fail-fast", action="store_true",
+                        help="play every run to its end (else arklay stops once the trace's verdict can't change)")
+    parser.add_argument("--no-cache", action="store_true",
+                        help="replay runs already verified on this tree and build (and verify them again)")
+    parser.add_argument("--cache", default=None,
+                        help="the shared cache of verified results and converted packs (else ARKLAY_RE2_CACHE, else "
+                        "~/.cache/arklay/re2-regress)")
     args = parser.parse_args()
+    if args.frame_stride is not None and args.frame_stride < 1:
+        parser.error("--frame-stride must be 1 or more")
 
     names = args.names
     record = bool(names) and names[0] == "record"
@@ -2585,11 +3359,29 @@ def main() -> int:
         if signum is not None:
             signal.signal(signum, on_signal)
     sweep_capture_roots()
+    start_resource_tracker()
     jobs = max(1, args.jobs)
     ctx = {"out": out, "refs": refs, "arklay": args.arklay.resolve(), "keep": args.keep, "comparers": None,
            "capture_root": capture_root(out, args.keep, jobs), "workers": compare_workers(jobs),
-           "manifest": manifest}
-    ctx["pack"] = ensure_pack(args, out).resolve()
+           "manifest": manifest, "fail_fast": not args.no_fail_fast, "frame_stride": args.frame_stride}
+    cache = cache_root(args)
+    try:
+        cache.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        print(f"re2-regress: no cache ({error})", flush=True)
+        cache = None
+    pack, build = ensure_pack(args, out, pack_stamp(args.arklay), cache)
+    ctx["pack"] = pack.resolve()
+    # Verified results are kept, and taken, for a clean checkout's tree only; `--keep` wants the outputs, and
+    # `--no-cache` plays every run (and keeps what passes).
+    ctx["verified"] = None
+    if cache is not None and build is not None and not args.keep:
+        tree = checkout_tree()
+        if tree is None:
+            print("re2-regress: the checkout has changes not committed: every run is played, and none is cached",
+                  flush=True)
+        else:
+            ctx["verified"] = (cache, tree, build, not args.no_cache)
 
     results = []
     pool = concurrent.futures.ThreadPoolExecutor(jobs)
@@ -2597,8 +3389,10 @@ def main() -> int:
         if not args.keep and any(run.get("frames") for run in runs):
             ctx["comparers"] = concurrent.futures.ProcessPoolExecutor(
                 ctx["workers"], mp_context=multiprocessing.get_context("spawn"))
-        for result in pool.map(lambda run: run_one(run, ctx), runs):
+        for result in pool.map(lambda run: run_cached(run, ctx), runs):
             status = "ok" if not result["problems"] else "UNEXPECTED: " + "; ".join(result["problems"])
+            if result.get("cached"):
+                status += f", verified before ({result['cached']}) on this tree and build"
             print(f"{result['name']:24} {result['text']}  [{status}]", flush=True)
             for note in result["notes"]:
                 print(f"    {note}")
@@ -2614,7 +3408,10 @@ def main() -> int:
             shutil.rmtree(ctx["capture_root"], ignore_errors=True)
 
     bad = [r for r in results if r["problems"] and not (args.skip_missing and r.get("missing"))]
-    print(f"\n{len(results) - len(bad)} of {len(results)} runs as expected" + (f"; unexpected: {', '.join(r['name'] for r in bad)}" if bad else ""))
+    cached = sum(1 for r in results if r.get("cached"))
+    print(f"\n{len(results) - len(bad)} of {len(results)} runs as expected"
+          + (f" ({cached} verified before on this tree and build, not played again: --no-cache plays them)" if cached else "")
+          + (f"; unexpected: {', '.join(r['name'] for r in bad)}" if bad else ""))
     return 1 if bad else 0
 
 
