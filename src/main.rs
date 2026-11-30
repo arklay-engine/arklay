@@ -10,8 +10,31 @@ use clap::{Parser, Subcommand, ValueEnum};
 use arklay::pack::Pack;
 use arklay::progress::{Progress, format_duration};
 
+/// `--version`: the version, then what `build.rs` recorded of the build, a
+/// line each, for tools that keep results per commit (`scripts/re2-regress.py`).
+const LONG_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION"),
+    "\nsource: ",
+    env!("ARKLAY_BUILD_SOURCE"),
+    "\nprofile: ",
+    env!("ARKLAY_BUILD_PROFILE"),
+    "\nrustc: ",
+    env!("ARKLAY_BUILD_RUSTC"),
+    "\ntarget: ",
+    env!("ARKLAY_BUILD_TARGET"),
+    "\nfeatures: ",
+    env!("ARKLAY_BUILD_FEATURES"),
+    "\nconfig: ",
+    env!("ARKLAY_BUILD_CONFIG"),
+);
+
 #[derive(Parser, Debug)]
-#[command(name = "arklay", version, disable_help_subcommand = true)]
+#[command(
+    name = "arklay",
+    version,
+    long_version = LONG_VERSION,
+    disable_help_subcommand = true
+)]
 struct Cli {
     /// Game pack to launch: a path, or the id of an installed pack (`re1`,
     /// `re2`), found under the data roots' `games/` folders as the launcher

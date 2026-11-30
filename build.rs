@@ -90,6 +90,199 @@ fn main() {
     emit_room_files();
     emit_biorand_files();
     emit_core_pack();
+    emit_build_source();
+}
+
+/// The checkout's files a build is made from, each a folder or file at its
+/// root. A change to any of them reruns this script, so the ids
+/// [`emit_build_source`] records are those of the sources compiled.
+const BUILD_INPUTS: &[&str] = &[
+    ".cargo",
+    "Cargo.lock",
+    "Cargo.toml",
+    "build",
+    "build.rs",
+    "crates",
+    "games",
+    "lua-types",
+    "mods",
+    "rust-toolchain.toml",
+    "src",
+];
+
+/// `ARKLAY_BUILD_SOURCE` and its fellows, which `arklay --version` prints:
+/// the git object id
+/// of each of [`BUILD_INPUTS`] as the working tree holds it when this script
+/// runs (committed or not), then (`ARKLAY_BUILD_PROFILE`, `_RUSTC`,
+/// `_TARGET`, `_FEATURES`, `_CONFIG`) the profile, compiler, target,
+/// features and the rest of the build's settings.
+/// A tool that keeps results per commit compares the ids with the commit's
+/// own (`git rev-parse HEAD:src`, ...) to know the binary was built from it.
+/// `unknown` where git can't say (no checkout, no git).
+fn emit_build_source() {
+    let root = manifest_dir();
+    let mut inputs = Vec::new();
+    for input in BUILD_INPUTS {
+        // A missing path would rerun this script on every build.
+        if root.join(input).exists() {
+            println!("cargo:rerun-if-changed={input}");
+            inputs.push(*input);
+        }
+    }
+    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let source = source_ids(&root, &out_dir, &inputs).unwrap_or_else(|| "unknown".to_owned());
+    // OUT_DIR is under `<target>/<profile>/build/`: the profile's folder
+    // names it, where PROFILE says only `debug` or `release`.
+    let profile = out_dir
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "build"))
+        .and_then(Path::parent)
+        .and_then(Path::file_name)
+        .map_or_else(
+            || "unknown".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+    let rustc = std::env::var_os("RUSTC")
+        .and_then(|rustc| std::process::Command::new(rustc).arg("-V").output().ok())
+        .filter(|output| output.status.success())
+        .map_or_else(
+            || "unknown".to_owned(),
+            |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+        );
+    let target = std::env::var("TARGET").unwrap_or_default();
+    // What else makes this build's code: the profile's settings as cargo
+    // resolved them, the flags, and where SDL comes from (a dependency's
+    // features aren't this script's to see, but its source build is).
+    let env = |name: &str| std::env::var(name).unwrap_or_default();
+    let sdl = if std::env::var_os("SDL3_DIR").is_some() {
+        "SDL3_DIR"
+    } else if Path::new("../vendor/sdl3/lib").is_dir() {
+        "vendor"
+    } else if std::env::var_os("DEP_SDL3_OUT_DIR").is_some() {
+        "source"
+    } else {
+        "system"
+    };
+    let config = format!(
+        "opt-level={} debug={} debug-assertions={} rustflags={:?} sdl={sdl} cargo-config={}",
+        env("OPT_LEVEL"),
+        env("DEBUG"),
+        std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some(),
+        env("CARGO_ENCODED_RUSTFLAGS"),
+        cargo_config(&root),
+    );
+    let mut features: Vec<String> = std::env::vars()
+        .filter_map(|(key, _)| key.strip_prefix("CARGO_FEATURE_").map(str::to_lowercase))
+        .collect();
+    features.sort();
+    // One line each: a directive ends at its line's end.
+    for (name, value) in [
+        ("SOURCE", source),
+        ("PROFILE", profile),
+        ("RUSTC", rustc),
+        ("TARGET", target),
+        ("FEATURES", features.join(",")),
+        ("CONFIG", config),
+    ] {
+        println!("cargo:rustc-env=ARKLAY_BUILD_{name}={value}");
+    }
+}
+
+/// A digest of the Cargo configuration files outside the checkout that apply
+/// to this build (in the folders above it, and in CARGO_HOME), which can
+/// patch dependencies or change flags; `none` without any. The checkout's
+/// own `.cargo` is one of [`BUILD_INPUTS`]. Contents only, so two checkouts
+/// under the same configuration agree.
+fn cargo_config(root: &Path) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut files: Vec<PathBuf> = root
+        .ancestors()
+        .skip(1)
+        .flat_map(|dir| [dir.join(".cargo/config.toml"), dir.join(".cargo/config")])
+        .collect();
+    let home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cargo")));
+    if let Some(home) = home {
+        files.extend([home.join("config.toml"), home.join("config")]);
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut any = false;
+    for file in files {
+        if let Ok(bytes) = std::fs::read(&file) {
+            println!("cargo:rerun-if-changed={}", file.display());
+            bytes.hash(&mut hasher);
+            any = true;
+        }
+    }
+    if any {
+        format!("{:016x}", hasher.finish())
+    } else {
+        "none".to_owned()
+    }
+}
+
+/// `name=id` for each of `inputs`, from a tree of the working tree's files
+/// written through a copy of the index (the real one is left alone).
+fn source_ids(root: &Path, out_dir: &Path, inputs: &[&str]) -> Option<String> {
+    let git = |index: Option<&Path>, args: &[&str]| -> Option<String> {
+        let mut command = std::process::Command::new("git");
+        command.current_dir(root).args(args);
+        if let Some(index) = index {
+            command.env("GIT_INDEX_FILE", index);
+        }
+        let output = command.output().ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    // Only this crate's own checkout: a copy of the sources unpacked inside
+    // another checkout would otherwise report that one's ids.
+    let top = PathBuf::from(git(None, &["rev-parse", "--show-toplevel"])?);
+    if std::fs::canonicalize(top).ok()? != std::fs::canonicalize(root).ok()? {
+        return None;
+    }
+    // A file git ignores is in no tree, yet the build may take it (a folder
+    // the build reads whole): with one among the inputs no id says what was
+    // built.
+    let mut ignored = vec!["status", "--porcelain", "--ignored=matching", "--"];
+    ignored.extend_from_slice(inputs);
+    if git(None, &ignored)?
+        .lines()
+        .any(|line| line.starts_with("!!"))
+    {
+        return None;
+    }
+    // Nor does one marked assume-unchanged (a lower-case tag) or
+    // skip-worktree (`S`): git may keep its committed blob for an edited file.
+    let mut flagged = vec!["ls-files", "-v", "--"];
+    flagged.extend_from_slice(inputs);
+    if git(None, &flagged)?
+        .lines()
+        .any(|line| line.starts_with(|tag: char| tag.is_ascii_lowercase() || tag == 'S'))
+    {
+        return None;
+    }
+    let real = PathBuf::from(git(
+        None,
+        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+    )?);
+    let index = out_dir.join("build-source.index");
+    // A copy keeps the real index's stat data, so only changed files are read.
+    if std::fs::copy(&real, &index).is_err() {
+        let _ = std::fs::remove_file(&index);
+    }
+    let mut add = vec!["add", "--all", "--"];
+    add.extend_from_slice(inputs);
+    git(Some(&index), &add)?;
+    let tree = git(Some(&index), &["write-tree"])?;
+    let mut ids = Vec::new();
+    for input in inputs {
+        let id = git(None, &["rev-parse", &format!("{tree}:{input}")])?;
+        ids.push(format!("{input}={id}"));
+    }
+    Some(ids.join(" "))
 }
 
 /// Generate the pack-entry table for the checked-in map-wide BioRand files

@@ -953,7 +953,7 @@ fn the_results_art_is_converted() {
 /// RE1's.
 #[test]
 fn the_manifest_carries_the_converters_revision_and_fingerprint() {
-    let manifest = base_manifest();
+    let manifest = base_manifest(packed_source_hash());
     assert_eq!(manifest.convert_version, Some(CONVERT_VERSION));
     let hash = packed_source_hash();
     assert_eq!(manifest.source_hash.as_deref(), Some(hash.as_str()));
@@ -970,6 +970,8 @@ fn the_manifest_carries_the_converters_revision_and_fingerprint() {
     assert_ne!(one, of("ui/b.lua", "return 1\nend\n"));
     assert_ne!(one, source_hash(&[SCRIPTS[0]]));
     assert_eq!(one, of("ui/a.lua", "return 1\r\nend\r\n"));
+    // A lone carriage return ends a Lua line, so it is the text's own.
+    assert_ne!(one, of("ui/a.lua", "return 1\rend\n"));
     assert_eq!(Game::Re2.packed(), (CONVERT_VERSION, hash));
     let parsed = manifest::Manifest::parse(&manifest.render()).unwrap();
     assert_eq!(parsed.convert_version, manifest.convert_version);
@@ -1021,6 +1023,64 @@ fn every_checked_in_file_is_packed_and_fingerprinted() {
     entries.sort_unstable();
     entries.dedup();
     assert_eq!(entries.len(), SCRIPTS.len(), "an entry is listed twice");
+}
+
+/// A folder laid out as `games/re2` stands in for the built-in copies: the
+/// checkout's own folder is what this build embeds, an edit there is what
+/// the fingerprint and the pack take, and a file this build doesn't list, or
+/// one missing, is an error rather than a pack that isn't what it says.
+#[test]
+fn a_sources_folder_stands_in_for_the_built_in_scripts() {
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            let dest = to.join(path.file_name().unwrap());
+            if path.is_dir() {
+                copy(&path, &dest);
+            } else {
+                fs::copy(&path, &dest).unwrap();
+            }
+        }
+    }
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("games/re2");
+    let built_in = Sources::embedded();
+    assert_eq!(
+        Sources::from_dir(&checkout).unwrap().hash(),
+        built_in.hash()
+    );
+
+    let dir = TempDir::new("re2-sources");
+    let root = dir.path.join("re2");
+    copy(&checkout, &root);
+    let (entry, source) = SCRIPTS[1];
+    write(
+        &root.join(entry),
+        format!("{source}\n-- edited\n").as_bytes(),
+    );
+    let edited = Sources::from_dir(&root).unwrap();
+    assert_ne!(edited.hash(), built_in.hash());
+    let packed = edited
+        .scripts
+        .iter()
+        .find(|(listed, _)| *listed == entry)
+        .unwrap();
+    assert!(packed.1.ends_with("-- edited\n"));
+    write(&root.join(LANGUAGE_ENTRY), b"EXTRA = \"x\"\n");
+    let language = Sources::from_dir(&root).unwrap();
+    assert_eq!(language.language, "EXTRA = \"x\"\n");
+    assert_ne!(language.hash(), edited.hash());
+
+    write(&root.join("lib/new.lua"), b"return {}\n");
+    let error = format!("{:#}", Sources::from_dir(&root).err().unwrap());
+    assert!(
+        error.contains("lib/new.lua is not a file this build packs"),
+        "{error}"
+    );
+    fs::remove_file(root.join("lib/new.lua")).unwrap();
+    fs::remove_file(root.join(entry)).unwrap();
+    let error = format!("{:#}", Sources::from_dir(&root).err().unwrap());
+    assert!(error.contains(&format!("no {entry}")), "{error}");
 }
 
 #[test]
