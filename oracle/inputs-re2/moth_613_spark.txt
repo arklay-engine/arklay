@@ -1,0 +1,69 @@
+# room 613 as Claire: EQUIP the spark shot from slot 2, walk into area 3 as moth_613_walk does (120 ticks later), then aim at the moth and fire every 60 ticks
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 right
+486 up
+640
+720 aim
+740 aim fire
+744 aim
+800 aim fire
+804 aim
+860 aim fire
+864 aim
+920 aim fire
+924 aim
+980 aim fire
+984 aim
+1040 aim fire
+1044 aim
+1100 aim fire
+1104 aim
+1160 aim fire
+1164 aim
+1220 aim fire
+1224 aim
+1280 aim fire
+1284 aim
+1340 aim fire
+1344 aim
+1400 aim fire
+1404 aim
+1460 aim fire
+1464 aim
+1520 aim fire
+1524 aim
+1580 aim fire
+1584 aim
+1640 aim fire
+1644 aim
+1700 aim fire
+1704 aim
+1760 aim fire
+1764 aim
+1820 aim fire
+1824 aim
+1880 aim fire
+1884 aim
+1940 aim fire
+1944 aim
+2000 aim fire
+2004 aim
+2060 aim fire
+2064 aim
+2120 aim fire
+2124 aim
+2180 aim fire
+2184 aim
+2240 aim fire
+2244 aim
+2300 aim fire
+2304 aim

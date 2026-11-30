@@ -1,0 +1,3 @@
+# room 614 from 613's door: walk toward the larvae's nest on the ceiling (in cuts 5 and 4, which start its count) and stand there while larvae drop and crawl
+360 up
+400

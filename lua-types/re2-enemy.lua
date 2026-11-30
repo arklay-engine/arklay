@@ -1072,6 +1072,11 @@ function Re2EnemyApi:char_parts() end
 ---`FUN_004c1620`'s reset of every part's `Poly_rgb` to `0x808080`.
 function Re2EnemyApi:reset_part_colours() end
 
+---Set one part's `Poly_rgb` (`0xBBGGRR`, `0x808080` unlit).
+---@param part integer
+---@param rgb integer
+function Re2EnemyApi:set_part_rgb(part, rgb) end
+
 ---`FUN_00456780`: light a flame on a part, which the engine then carries with
 ---the part.
 ---@param size integer The effect's size.
@@ -1775,8 +1780,9 @@ function Re2EnemyApi:same_id() end
 ---@param id integer
 ---@param kind integer Its `Type`.
 ---@param vars table<integer, integer> Spare fields to set before its first run, `{ [index] = value }`, each index below 34.
+---@param be_flg? integer `Be_flg` bits to OR into the new work as it's taken.
 ---@return integer? slot The slot it gave, `nil` if none.
-function Re2EnemyApi:spawn(id, kind, vars) end
+function Re2EnemyApi:spawn(id, kind, vars, be_flg) end
 
 ---Place the last `e:spawn`'s body and set more of its fields: it then runs at
 ---once, after this one, as `FUN_004732a0` runs `Em_26`. An error without a
@@ -1901,8 +1907,10 @@ function Re2EnemyApi:splayer_damage_cnt() end
 
 ---`FUN_00473100(w, 1, reach)` past its tests: the partner is bitten
 ---(`Spl_life_down`, then her stagger or `Routine_0` 3), with this body's
----facing for `Cdir_ck`.
-function Re2EnemyApi:bite_splayer() end
+---facing for `Cdir_ck`. `down` is the life it takes, when not a zombie's 20
+---(30 under `hard_mode`).
+---@param down? integer
+function Re2EnemyApi:bite_splayer(down) end
 
 ---How many enemies the room has.
 ---@return integer count

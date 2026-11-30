@@ -455,7 +455,7 @@ pub fn targets(game: &GameState) -> Vec<crate::weapon2::Target> {
 /// (`enemy_init_table`, `Em_move_tbl_set`) writes it, and both lickers'
 /// box sets (`Em22_Atd_set_1`, `Em22_Atd_set_2`, which 0x24's `0x46cfa0`
 /// and `0x46e350` call too) by the surface.
-fn eff_at_r(id: u8, licker: Option<&crate::zombie2::licker::Licker>) -> u16 {
+fn eff_at_r(id: u8, kind: u16, licker: Option<&crate::zombie2::licker::Licker>) -> u16 {
     use crate::zombie2 as z;
     if let Some(licker) = licker {
         return licker.widen();
@@ -491,8 +491,9 @@ fn eff_at_r(id: u8, licker: Option<&crate::zombie2::licker::Licker>) -> u16 {
         z::G3_ID => 900,
         // `FUN_004acd70`.
         z::MOTH_ID => 0x384,
-        // `FUN_004b03d0`, for the kinds it ports; `Type` 0x2003 to 0x2006
-        // (on a wall, not ported) take 400 from `FUN_004b0660`.
+        // `FUN_004b0660`, for `Type` 0x2003 to 0x2006, on a wall.
+        z::LARVA_ID if (0x2003..=0x2006).contains(&kind) => 400,
+        // `FUN_004b03d0`.
         z::LARVA_ID => 200,
         // `Em10_Init`'s, and G1's (`FUN_0048a540`).
         _ => 500,
@@ -519,7 +520,7 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
                 at: [zombie.atd.at[0], zombie.atd.at[2]],
                 at_y: zombie.atd.at[1],
                 at_w: zombie.atd.at_w,
-                widen: eff_at_r(character.id, zombie.licker.as_deref()),
+                widen: eff_at_r(character.id, character.work.kind, zombie.licker.as_deref()),
                 neck_y: character.work.neck.position.map_or(pos[1], |neck| neck[1]),
                 ofs_y: zombie.atd.ofs_y,
                 at_h: zombie.atd.at_h,
@@ -1130,8 +1131,8 @@ fn run_zombie(
     if cut_load {
         game.re2.bg_load = true;
     }
-    if let Some(angle) = bite_splayer {
-        spl_bitten(&mut game.re2, angle);
+    if let Some((angle, down)) = bite_splayer {
+        spl_bitten(&mut game.re2, angle, down);
     }
     // `fg_status`'s `0x100` is the camera's lock, which `Cut_check` obeys.
     if status_or & 0x100 != 0 {
@@ -1347,6 +1348,7 @@ fn set_enemy_work(
     character.with_room = loading;
     character.work.kind = spawn.kind;
     character.kind = spawn.kind;
+    character.be_flg |= spawn.be_flg;
     if let Some((pos, angle)) = spawn.place {
         character.body.pos = pos;
         character.body.angle = angle;
@@ -2219,13 +2221,14 @@ fn partner_ground(room: &RoomState, pos: [i32; 3]) -> i16 {
 }
 
 /// `FUN_00473100(w, 1, reach)` past its reach: `Spl_life_down(w, 20, 0)`
-/// (30 under `hard_mode`), which takes the life from the partner and
+/// (30 under `hard_mode`, or `down` when given: the moth's blow,
+/// `FUN_004aff20`, takes 0), which takes the life from the partner and
 /// `saved_splayer_health` unless her `+0x1D3` is set at all, then her
 /// `Routine_0` 3 (`FUN_004b0050`) when the life went below 0, or else 2 with
 /// `Routine_1` 2, 3 from behind (`Cdir_ck`), and `+0x1D3`'s 0x80
 /// (`FUN_0045fb00`). `angle` is the biter's facing.
-fn spl_bitten(re2: &mut crate::scd2::host::Re2State, angle: u16) {
-    let down = if re2.difficulty().hard { 30 } else { 20 };
+fn spl_bitten(re2: &mut crate::scd2::host::Re2State, angle: u16, down: Option<i16>) {
+    let down = down.unwrap_or(if re2.difficulty().hard { 30 } else { 20 });
     let Some(partner) = re2
         .characters
         .0
@@ -3291,8 +3294,10 @@ mod tests {
             (z::LARVA_ID, 200),
         ];
         for (id, widen) in kinds {
-            assert_eq!(eff_at_r(id, None), widen, "kind {id:#x}");
+            assert_eq!(eff_at_r(id, 0, None), widen, "kind {id:#x}");
         }
+        assert_eq!(eff_at_r(z::LARVA_ID, 0x2004, None), 400);
+        assert_eq!(eff_at_r(z::LARVA_ID, 0x6001, None), 200);
     }
 
     #[test]
@@ -3537,7 +3542,7 @@ mod tests {
             game.re2.partner_life = life;
             game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
             game.re2.characters.0[SPLAYER_SLOT] = Some(Box::new(partner));
-            spl_bitten(&mut game.re2, angle);
+            spl_bitten(&mut game.re2, angle, None);
             let partner = game.re2.characters.0[SPLAYER_SLOT].take().unwrap();
             let life = partner.partner.as_deref().unwrap().life;
             (
@@ -4563,6 +4568,34 @@ mod tests {
         character.id = 0x1E;
         crate::scd2::host::become_zombie(&mut character, 0);
         assert_eq!(character.zombie.as_ref().unwrap().root_turn(), 5);
+    }
+
+    /// `Set_enemy_work` ORs the caller's `Be_flg` bits into the work it
+    /// takes, before its first run: the nest's sound bank for its larvae.
+    #[test]
+    fn a_spawn_takes_the_callers_be_flg_bits() {
+        use crate::scd2::vm::Host;
+        let mut game = GameState::default();
+        let operands = [
+            0, 0, 0x3B, 0, 0x6002, 0, 0, 0, 28, -24500, -5400, -5500, 0, 0, 1,
+        ];
+        let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
+        crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
+        let nest = game.re2.characters.0[0].as_deref().unwrap().clone();
+        let spawn = crate::zombie2::Spawn {
+            slot: 1,
+            id: 0x3B,
+            kind: 0x6001,
+            vars: Vec::new(),
+            reused: false,
+            place: None,
+            run_now: false,
+            be_flg: 0x2000,
+        };
+        set_enemy_work(&mut game.re2, &nest, 0, spawn, false);
+        let larva = game.re2.characters.0[1].as_deref().unwrap();
+        assert_eq!(larva.be_flg & 0x2000, 0x2000);
+        assert_eq!(larva.kind, 0x6001);
     }
 
     /// `Sce_em_set` seeds the turn with the work's number plus 2 (in 0 to

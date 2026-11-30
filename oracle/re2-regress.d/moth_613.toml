@@ -25,8 +25,8 @@ input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
 expect = "match"
 frames = [344, 1743]
-# from the warp's first cut on, from the Wine slot: 0.26 before the wake, 0.67 to 1343 and 1.17 after, the moth's
-# hover, grab and scales; its shadow, wings' beat and effect behaviour 0x4C (the scales' and dust's) aren't ported
+# from the warp's first cut on: 0.13 before the wake, 0.31 to 1343 and 0.47 after, the moth's hover, grab and scales;
+# its shadow and wings' beat aren't ported
 frame_windows = [[350, 543, 0.35], [544, 1343, 0.9], [1344, 1743, 1.5]]
 record = "--warp 613:-26300:0:-18000:0 --life 200"
 
@@ -73,3 +73,94 @@ input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
 expect = "match"
 record = "--warp 613:-26300:0:-18000:0 --life 200 --equip 2 --give 0:2:200"
+
+# As Claire, the grenade launcher's flame rounds (weapon 0xA) EQUIPped from slot 2, the walk in 120 ticks later, and a
+# shot every 40 ticks.
+[[run]]
+name = "moth_613_flame"
+room = "613"
+character = 1
+player = 1
+sound = false
+ticks = 2400
+setup_script = "moth_613_flame.lua"
+input = "moth_613_flame.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+frames = [344, 2399]
+# 0.24 before the first round, 0.72 after: the burns, the fall and the body; the wings' shrinking and stumps aren't
+# ported
+frame_windows = [[350, 743, 0.35], [744, 2399, 1.0]]
+record = "--start claire --warp 613:-26300:0:-18000:0 --life 200 --give 2:0xA:30"
+
+# The same with acid rounds (0xB).
+[[run]]
+name = "moth_613_acid"
+room = "613"
+character = 1
+player = 1
+sound = false
+ticks = 2400
+setup_script = "moth_613_acid.lua"
+input = "moth_613_acid.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+frames = [344, 2399]
+# 0.24 before the first round, 0.52 after
+frame_windows = [[350, 743, 0.35], [744, 2399, 0.75]]
+record = "--start claire --warp 613:-26300:0:-18000:0 --life 200 --give 2:0xB:30"
+
+# The same with the spark shot (0xE), a shot every 60 ticks.
+[[run]]
+name = "moth_613_spark"
+room = "613"
+character = 1
+player = 1
+sound = false
+ticks = 2400
+setup_script = "moth_613_spark.lua"
+input = "moth_613_spark.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+frames = [344, 2399]
+# 0.23 before the first shot, 0.80 after
+frame_windows = [[350, 743, 0.35], [744, 2399, 1.1]]
+record = "--start claire --warp 613:-26300:0:-18000:0 --life 200 --give 2:0xE:100"
+
+# As Leon, the flamethrower (0x10) EQUIPped from slot 2, the walk in 120 ticks later, and bursts of 40 ticks with 30
+# between.
+[[run]]
+name = "moth_613_flamer"
+room = "613"
+sound = false
+ticks = 2400
+setup_script = "moth_613_flamer.lua"
+input = "moth_613_flamer.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+frames = [344, 2399]
+# 0.23 before the first burst, 1.41 after: the flames, the burns and the fall; the wings' shrinking and stumps aren't
+# ported
+frame_windows = [[350, 743, 0.35], [744, 2399, 1.8]]
+record = "--warp 613:-26300:0:-18000:0 --life 200 --give 2:0x10:100 --give 3:0x17:100"
+
+# moth_613_walk's walk with 101 of life, the least that walks as at full life: the grabs take the player to 0 (where
+# `Pl_life_down` lets them live once) and then kill them, and the moth crawls on (`Routine_1` 9).
+[[run]]
+name = "moth_613_killed"
+room = "613"
+sound = false
+ticks = 2400
+setup_script = "moth_613_killed.lua"
+input = "moth_613_walk.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+frames = [344, 2399]
+# 0.32 to the death, 0.31 after: the grabs, `Die` and the crawl
+frame_windows = [[350, 2099, 0.5], [2100, 2399, 0.5]]
+record = "--warp 613:-26300:0:-18000:0 --life 101"

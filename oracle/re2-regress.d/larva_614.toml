@@ -1,0 +1,36 @@
+# Room 614's larvae' nest (0x3B, `Type` 0x6002) on the ceiling, which drops larvae on the player in areas 4 and 5 (#888).
+
+# From 613's door, the walk under the nest, then standing while the larvae bite the player to death; it ends before
+# the game over.
+[[run]]
+name = "larva_614_walk"
+room = "614"
+sound = false
+ticks = 1950
+setup_script = "larva_614_walk.lua"
+input = "larva_614_walk.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+frames = [344, 1949]
+# 0.19 from the warp's first cuts on: the drops, crawls and bites, the death and `Die`; the shadows' widening and the
+# parts' squash aren't ported
+frame_windows = [[350, 1949, 0.35]]
+record = "--warp 614:-23319:0:557:1024:5 --life 200"
+
+# The same walk, then the handgun aimed down and fired every 25 ticks at the larvae that drop, until they kill the player;
+# it ends before the game over.
+[[run]]
+name = "larva_614_shots"
+room = "614"
+sound = false
+ticks = 2040
+setup_script = "larva_614_shots.lua"
+input = "larva_614_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+frames = [344, 2039]
+# from the warp's first cuts on: the drops, the shots and the larvae's deaths, the bites and `Die`
+frame_windows = [[350, 2039, 0.35]]
+record = "--warp 614:-23319:0:557:1024:5 --life 200 --equip 2 --give 0:2:200"

@@ -1109,6 +1109,9 @@ pub struct Spawn {
     /// The id's routine runs on it at once, before the rest of the tick:
     /// `FUN_004732a0`'s call of `Em_26` on each young spider it sends.
     pub run_now: bool,
+    /// `Be_flg` bits the caller ORs into the new work as it takes it: the
+    /// larvae's nest gives its own 0x2000 (`FUN_004b11a0`).
+    pub be_flg: u32,
 }
 
 /// The new game's choice as play reads it: the title's HARD (`hard_mode`,
@@ -1244,8 +1247,9 @@ pub struct World<'a> {
     /// `splayer_work`'s `+0x1D3`, whose `0x80` holds off another bite.
     pub splayer_damage_cnt: u8,
     /// A bite on the partner this tick (`FUN_00473100` with 1), with this
-    /// body's facing as it bit, for `Cdir_ck`.
-    pub bite_splayer: Option<u16>,
+    /// body's facing as it bit, for `Cdir_ck`, and the life it takes when
+    /// not the zombie's 20 (30 under `hard_mode`).
+    pub bite_splayer: Option<(u16, Option<i16>)>,
 }
 
 /// A water area (`aot_set` kind 7) as `Water_ck` reads it from `aot_table`.

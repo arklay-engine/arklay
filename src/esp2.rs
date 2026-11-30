@@ -59,6 +59,7 @@ pub fn ported(id: u8) -> bool {
             | 6
             | 0x0b..=0x0e
             | 0x19
+            | 0x1D
             | 0x20
             | 0x2B
             | 0x34
@@ -72,7 +73,11 @@ pub fn ported(id: u8) -> bool {
             | 0x46
             | 0x47
             | 0x4B
+            | 0x4C
             | 0x4E
+            | 0x4F
+            | 0x50
+            | 0x51
             | 0x52
             | 0x55
             | 0x57
@@ -1223,6 +1228,7 @@ impl Effects {
                 self.call(3, 0x0B, size, 0, slot.pos, true);
             }
             0x2f => self.grenade_burst(index),
+            0x30 => self.flame_burst(index),
             0x31 => self.acid_burst(index),
             0x13 => self.smoke_fade(index),
             // `Esp_1E`: on from a random first frame, with `+0x1b` and a count
@@ -1238,6 +1244,98 @@ impl Effects {
                 } else {
                     this.generation = 3;
                     this.countdown = (draw % 6 + 0xE) * 0x32;
+                }
+            }
+            // `Esp_1B`: a fire on the floor lights, on one of its first three
+            // frames and on the ground below, to flicker (`Esp_3A`, from its
+            // flare `+0x1b` 2 for 8 to 10 ticks) and follow the floor
+            // (`Esp_1C`).
+            0x1b => {
+                let frame = self.rnd() % 3;
+                let delay = self
+                    .bank
+                    .sprites
+                    .get(&slot.kind)
+                    .map_or(0, |s| s.frame(frame)[2]);
+                let ground = Self::ground(sca, slot.pos).height;
+                let count = u16::from(self.rnd() % 3) + 8;
+                let this = &mut self.slots[index];
+                this.flags = 0xB003;
+                this.tpage |= 0x20;
+                this.frame = frame;
+                this.delay = delay;
+                this.ground = ground;
+                this.anim = 0x3A;
+                this.update = 0x1C;
+                this.generation = 2;
+                this.countdown = count;
+            }
+            // `Esp_1C`: a fire goes out in water above it, stops sliding
+            // back, and runs the behaviour `+2` names with the floor more than
+            // 900 above it or changed under it, else the one `+3` names (on a
+            // floor that is a record's).
+            0x1c => {
+                let level = crate::zombie2::water_ck(
+                    &self.water,
+                    i32::from(slot.pos[0]),
+                    i32::from(slot.pos[2]),
+                );
+                if level != 0 && level < slot.pos[1] {
+                    let this = &mut self.slots[index];
+                    this.anim = 0;
+                    this.flags = 0;
+                }
+                if self.slots[index].velocity[0] < 0 {
+                    let this = &mut self.slots[index];
+                    this.accel[0] = 0;
+                    this.velocity[0] = 0;
+                }
+                let slot = self.slots[index];
+                let above = [slot.pos[0], slot.pos[1].wrapping_sub(0x384), slot.pos[2]];
+                let ground = Self::ground(sca, above);
+                if ground.height < i32::from(slot.pos[1]) + 0x384 {
+                    self.behave(index, slot.start, sca);
+                    return;
+                }
+                if ground.blocked || ground.under_record {
+                    let next = if ground.height == slot.ground {
+                        slot.count
+                    } else {
+                        slot.start
+                    };
+                    self.behave(index, next, sca);
+                }
+                self.slots[index].ground = ground.height;
+            }
+            // `Esp_3A`: a fire's flicker by `+0x1b`: flaring (2) a little
+            // wider and taller each tick for `+0x42` ticks, then dying down
+            // (1) to 88% and 80% a tick for 2 or 3, then gone (0).
+            0x3a => {
+                let (step, left) = (slot.generation as i8, slot.countdown);
+                if step == 2 && left == 0 {
+                    let more = u16::from(self.rnd() & 1);
+                    let this = &mut self.slots[index];
+                    this.generation = 1;
+                    this.countdown = more + 2;
+                    return;
+                }
+                let this = &mut self.slots[index];
+                let [width, height] = this.scale.map(i32::from);
+                match step {
+                    0 => {
+                        this.anim = 0;
+                        this.flags = 0;
+                    }
+                    1 if left == 0 => this.generation = 0,
+                    1 => {
+                        this.countdown -= 1;
+                        this.scale = [(width * 880 / 1000) as u16, (height * 800 / 1000) as u16];
+                    }
+                    2 => {
+                        this.countdown -= 1;
+                        this.scale = [(width * 1010 / 1000) as u16, (height * 1007 / 1000) as u16];
+                    }
+                    _ => {}
                 }
             }
             // `Esp_10`: start falling, on the ground below.
@@ -1713,6 +1811,157 @@ impl Effects {
                     if hit {
                         self.call(3, 0x0F, 0x2000, slot.dir, slot.pos, true);
                     }
+                }
+            }
+            // `Esp_51`: a larva's bite, on to its next block, turned, with two
+            // more of the same call beside it, each turned its own way and
+            // on to the next block on this tick (`Esp_01`).
+            0x51 => {
+                self.next_block(index, false);
+                let this = &mut self.slots[index];
+                this.rotation[1] = 0x800;
+                this.rotation[2] = 0x82;
+                let slot = self.slots[index];
+                for (generation, x, y) in [(1, 0x400, 0x768), (2, 0xC00, 0x898)] {
+                    if let Some(child) =
+                        self.call_from(&slot, slot.kind, slot.row, slot.size, slot.dir)
+                    {
+                        let child = &mut self.slots[child];
+                        child.anim = 1;
+                        child.generation = generation;
+                        child.rotation = [x, y, 0xFC4];
+                    }
+                }
+            }
+            // `Esp_2E`: a fall that drifts (`Esp_13`, then `Esp_1D`), at 0xB4
+            // across, slowing by 10 to 20 a tick, for 38 to 45 ticks.
+            0x2e => {
+                let drift = self.rnd();
+                let ticks = self.rnd();
+                let this = &mut self.slots[index];
+                this.start = 0;
+                this.accel[1] = 0;
+                this.velocity[1] = 0;
+                this.anim = 0x13;
+                this.update = 0x1D;
+                this.velocity[0] = 0xB4;
+                this.accel[0] = (-10 - i32::from(drift % 0xB)) as i8;
+                this.countdown = u16::from(ticks & 7) + 0x26;
+                this.next_flags &= !1;
+            }
+            // `Esp_1D`: the drift slows to a stop; while it's still faster
+            // than 0x3C, every 15th tick (`+2` counts them) it trails a puff
+            // (kind 5 row 4, at four fifths of its size, `+0x4a` 1). Over a
+            // floor 100 below it or a record above it (`Sca_ck_hit`'s
+            // `0x2000`), it runs the behaviour `+3` names.
+            0x1d => {
+                if slot.velocity[0] <= 0 {
+                    let this = &mut self.slots[index];
+                    this.accel[0] = 0;
+                    this.velocity[0] = 0;
+                } else if slot.velocity[0] > 0x3C && slot.start.is_multiple_of(15) {
+                    let size = (u32::from(slot.size) * 4 / 5) as u16;
+                    if let Some(puff) = self.call(5, 4, size, slot.dir, slot.pos, true) {
+                        self.slots[puff].sway_limit = 1;
+                    }
+                }
+                let this = &mut self.slots[index];
+                this.start = this.start.wrapping_add(1);
+                let at = [this.pos[0], this.pos[1].wrapping_sub(100), this.pos[2]];
+                let ground = Self::ground_masked(sca, at, 0x2000);
+                if ground.blocked || ground.under_record {
+                    let count = self.slots[index].count;
+                    self.behave(index, count, sca);
+                }
+            }
+            // `Esp_32`: stopped across, with 0x40 in `+2`.
+            0x32 => {
+                let this = &mut self.slots[index];
+                this.start = 0x40;
+                this.count = 0;
+                this.velocity[0] = 0;
+                this.accel[0] = 0;
+                this.next_flags &= !2;
+            }
+            // `Esp_4C`: the moth's scales poison a player they reach within 300
+            // (`FUN_004d8260(pos, 300, 5)`), with a splash (kind 3 row 0xF).
+            0x4C => {
+                let hit = self.target.as_mut().is_some_and(|target| {
+                    let hit = target.hit(slot.pos, 300, 5);
+                    target.poisoned |= hit;
+                    hit
+                });
+                if hit {
+                    self.call(3, 0x0F, 0x2000, slot.dir, slot.pos, true);
+                }
+            }
+            // `Esp_50`: the bite comes down, on frame 10 at its full size and
+            // still, turned flat, the first of the three (`+0x1b` 0) with a
+            // sound and a splash (kind 4 row 9).
+            0x50 => {
+                let delay = self
+                    .bank
+                    .sprites
+                    .get(&slot.kind)
+                    .map_or(0, |s| s.frame(10)[2]);
+                let this = &mut self.slots[index];
+                this.scale = [0x1000, 0x1000];
+                this.frame = 10;
+                this.delay = delay;
+                this.accel[0] = 0;
+                this.velocity[0] = 0;
+                this.accel[1] = 0;
+                this.velocity[1] = 0;
+                this.update = 0;
+                match slot.generation & 0x7F {
+                    0 => {
+                        this.generation = 3;
+                        this.rotation[2] = 0;
+                        self.sounds.push((0x31D_0001, slot.pos));
+                        self.call(4, 9, 0x1800, slot.dir, slot.pos, true);
+                    }
+                    1 | 2 => {
+                        let x = if slot.generation & 0x7F == 1 {
+                            0x400
+                        } else {
+                            0xC00
+                        };
+                        this.generation = 3;
+                        this.rotation = [x, 0x800, 0];
+                    }
+                    _ => {}
+                }
+            }
+            // `Esp_4F`: the bite narrows as it flies; a player it reaches
+            // within 600 loses 5 (`FUN_004d8260`) and it goes, the first of
+            // the three (`+0x1b` 0) with a sound and a splash of blood
+            // (`Esp_call3`, kind 3 row 0xF). Its `+0x1b` 3 only shrinks. The
+            // original starts the splash on the player's `M` (`+0x24`) at
+            // the bite's offset from them, which turns it by their facing;
+            // here it's at the bite.
+            0x4F => {
+                if slot.generation == 3 {
+                    let this = &mut self.slots[index];
+                    this.scale[0] = (u32::from(this.scale[0]) * 0x5D / 100) as u16;
+                    this.scale[1] = (u32::from(this.scale[1]) * 0x62 / 100) as u16;
+                    return;
+                }
+                let this = &mut self.slots[index];
+                this.scale[0] = (u32::from(this.scale[0]) * 0x67 / 100) as u16;
+                let hit = self
+                    .target
+                    .as_mut()
+                    .is_some_and(|target| target.hit(slot.last_pos, 600, 5));
+                if hit {
+                    if slot.generation == 0 {
+                        self.slots[index].generation = 0x80;
+                        self.sounds.push((0x31D_0001, slot.pos));
+                        self.call(3, 0x0F, 0x1000, 0, slot.pos, true);
+                    }
+                    let this = &mut self.slots[index];
+                    this.anim = 0;
+                    this.update = 0;
+                    this.flags = 0;
                 }
             }
             _ => {
@@ -2549,6 +2798,61 @@ impl Effects {
                 self.slots[index].kill();
             }
             _ => {}
+        }
+    }
+
+    /// `Esp_30`: a flame round's burst. The first tick it sounds, hurts the
+    /// first body in its box twice (the flame round's row, `0x2000A`; the box
+    /// it was meant to take, 300 by 150, never is), and sets off the blaze
+    /// (kind 4 rows 0xC and 0x1D) and three fires (kind 5 row 5): one ahead
+    /// within 40 and two either side within 80 of 400, each a random size,
+    /// push (`+0xc`, under 25) and lift (`+9`, under 8), with `+0x4a` 1. The
+    /// next tick it goes.
+    fn flame_burst(&mut self, index: usize) {
+        let slot = self.slots[index];
+        if slot.next_flags != 0 {
+            if slot.next_flags == 1 {
+                let this = &mut self.slots[index];
+                this.update = 0;
+                this.anim = 0;
+                this.flags = 0;
+            }
+            return;
+        }
+        let this = &mut self.slots[index];
+        this.next_flags = 1;
+        this.flags = 0x8000;
+        this.anim = 0;
+        this.update = 0x30;
+        self.sounds.push((0x112_0001, slot.pos));
+        let at = slot.pos.map(i32::from);
+        let mut rect = [-1200, 0, 600, 300];
+        for _ in 0..2 {
+            let blast = crate::weapon2::Blast {
+                at,
+                dir: slot.dir,
+                word: 0x2_000A,
+            };
+            let effects = crate::weapon2::blast_ck(&blast, &mut rect, &mut self.bodies);
+            self.blasts.extend(effects);
+        }
+        self.call(4, 0x0C, 0x2800, 0, slot.pos, true);
+        self.call(4, 0x1D, 0x2700, 0, slot.pos, true);
+        for (spread, off) in [(0x28, 0), (0x50, 400), (0x50, -400)] {
+            let dir = slot
+                .dir
+                .wrapping_add(i16::from(self.rnd()) % spread)
+                .wrapping_add(off);
+            let size = u16::from(self.rnd() & 7) * 0x300 + 0x1C00;
+            let Some(fire) = self.call(5, 5, size, dir, slot.pos, true) else {
+                continue;
+            };
+            let push = i16::from(self.rnd()) % 0x19;
+            let lift = (self.rnd() & 7) as i8;
+            let this = &mut self.slots[fire];
+            this.velocity[0] = this.velocity[0].wrapping_add(push);
+            this.accel[1] = this.accel[1].wrapping_add(lift);
+            this.sway_limit = 1;
         }
     }
 
@@ -4394,6 +4698,87 @@ pub(crate) mod tests {
         let this = effects.slots[slot];
         assert_eq!((this.anim, this.update, this.flags), (0, 0, 0xB001));
         assert!(effects.sounds.iter().any(|&(id, _)| id == 0x304_0001));
+    }
+
+    /// `Esp_51` and `Esp_4F`: a larva's bite is three of the call, on to
+    /// the next block together, and each reaching the player takes 5 (7 of
+    /// the life on normal); only the first sounds (and splashes, a kind this
+    /// bank hasn't).
+    #[test]
+    fn a_larva_bite_is_three_that_each_take_5() {
+        let mut block = [0u8; BLOCK_LEN];
+        block[0] = 0x4F;
+        block[11] = 1;
+        block[18..20].copy_from_slice(&FLAGS_NEW.to_le_bytes());
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[block, block]));
+        effects.target = Some(player_at(2000));
+        let first = effects.call(7, 0, 0x1000, 0, [0, -500, 0], false).unwrap();
+        effects.slots[first].anim = 0x51;
+        effects.tick(&mut Default::default(), None);
+        let bites: Vec<usize> = (0..POOL_SIZE)
+            .filter(|&index| effects.slots[index].live())
+            .collect();
+        assert_eq!(bites.len(), 3);
+        assert!(bites.iter().all(|&index| effects.slots[index].anim == 0x4F));
+        let mut rotations: Vec<[i16; 3]> =
+            bites.iter().map(|&i| effects.slots[i].rotation).collect();
+        rotations.sort();
+        assert_eq!(
+            rotations,
+            [
+                [0, 0x800, 0x82],
+                [0x400, 0x768, 0xFC4],
+                [0xC00, 0x898, 0xFC4]
+            ]
+        );
+        effects.target.as_mut().unwrap().pos[0] = 300;
+        effects.tick(&mut Default::default(), None);
+        assert!(bites.iter().all(|&index| !effects.slots[index].live()));
+        assert_eq!(effects.target.unwrap().life, 200 - 3 * 7);
+        assert_eq!(
+            effects
+                .sounds
+                .iter()
+                .filter(|&&(id, _)| id == 0x31D_0001)
+                .count(),
+            1
+        );
+    }
+
+    /// `Esp_4C`: the moth's scales poison a player within 300.
+    #[test]
+    fn the_moths_scales_poison_a_player_within_300() {
+        let scales = |x: i32| {
+            let mut effects = Effects::default();
+            effects.enter_room(bank(&[fire_block(), [0; BLOCK_LEN]]));
+            effects.target = Some(player_at(x));
+            let slot = effects.call(7, 0, 0x1000, 0, [0, -500, 0], false).unwrap();
+            effects.slots[slot].anim = 0x4C;
+            effects.slots[slot].pos = [0, -500, 0];
+            effects.tick(&mut Default::default(), None);
+            let target = effects.target.unwrap();
+            (target.life, target.poisoned)
+        };
+        assert_eq!(scales(280), (193, true));
+        assert_eq!(scales(320), (200, false));
+    }
+
+    /// `Esp_2E`: a drift across at 0xB4, slowing by 10 to 20 a tick, then
+    /// `Esp_13` and `Esp_1D`, for 38 to 45 ticks.
+    #[test]
+    fn a_drift_slows_by_a_draw() {
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[fire_block(), [0; BLOCK_LEN]]));
+        let slot = effects.call(7, 0, 0x1000, 0, [0, -500, 0], false).unwrap();
+        effects.behave(slot, 0x2E, None);
+        let this = effects.slots[slot];
+        assert_eq!(
+            (this.anim, this.update, this.velocity[0]),
+            (0x13, 0x1D, 0xB4)
+        );
+        assert!((-20..=-10).contains(&this.accel[0]));
+        assert!((0x26..=0x2D).contains(&this.countdown));
     }
 
     #[test]
