@@ -156,15 +156,17 @@ pub(super) fn interface_lines() -> impl Iterator<Item = &'static str> {
         .filter(|line| line.starts_with("UI_") && !line.starts_with("UI_SAVE_CHARACTER_"))
 }
 
-/// The language file: `rooms` lists each room's id and RDT, `exe` holds the
-/// executable's English strings and `places` the save screen's name of each
-/// room with a typewriter.
+/// The language file: `shared` is its checked-in lines ([`SHARED`]),
+/// `rooms` lists each room's id and RDT, `exe` holds the executable's English
+/// strings and `places` the save screen's name of each room with a
+/// typewriter.
 pub(super) fn language_file(
+    shared: &str,
     rooms: &[(RoomId, &[u8])],
     exe: Option<&super::exe::ExeText>,
     places: &HashMap<RoomId, String>,
 ) -> String {
-    let mut text = SHARED.to_owned();
+    let mut text = shared.to_owned();
     if let Some(exe) = exe {
         exe_lines(exe, &mut text);
     }
@@ -443,7 +445,8 @@ mod tests {
     #[test]
     fn the_shared_strings_parse() {
         let rooms: [(RoomId, &[u8]); 0] = [];
-        crate::language::Language::parse(&language_file(&rooms, None, &HashMap::new())).unwrap();
+        crate::language::Language::parse(&language_file(SHARED, &rooms, None, &HashMap::new()))
+            .unwrap();
     }
 
     #[test]
@@ -495,7 +498,7 @@ mod tests {
     #[test]
     fn the_language_file_has_no_loading_narration() {
         let exe = super::super::exe::ExeText::read(&super::super::exe::readable_image()).unwrap();
-        let file = language_file(&[], Some(&exe), &HashMap::new());
+        let file = language_file(SHARED, &[], Some(&exe), &HashMap::new());
         let mut writer = crate::pack::PackWriter::new();
         let manifest = crate::manifest::Manifest::base(crate::convert_re2::BASE_PACK_ID);
         writer

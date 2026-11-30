@@ -500,6 +500,9 @@ pub(crate) fn convert(
     progress.advance("scan");
     progress.end_phase();
 
+    // Read once, so the scripts packed are the ones the manifest's
+    // fingerprint stands for.
+    let sources = Sources::current()?;
     let mut writer = PackWriter::new();
     let mut tally = Tally::default();
 
@@ -621,17 +624,18 @@ pub(crate) fn convert(
     copy_demos(&layout, &mut writer, &mut tally, &mut warnings, progress)?;
 
     copy_text(
+        &sources,
         &rooms,
         exe.as_ref(),
         ddraw.as_ref().map(|(_, bytes)| bytes.as_slice()),
-        &layout,
         &mut writer,
         &mut tally,
         &mut warnings,
     )?;
+    copy_font(&layout, &mut writer, &mut tally, &mut warnings)?;
 
     progress.begin("manifest", 1);
-    let text = base_manifest().render().into_bytes();
+    let text = base_manifest(sources.hash()).render().into_bytes();
     tally.add(&mut writer, "manifest", manifest::ENTRY, text)?;
     progress.advance(manifest::ENTRY);
     progress.end_phase();
@@ -696,13 +700,13 @@ fn tim_8bpp_size(tim: &[u8]) -> Option<(u32, u32)> {
 }
 
 /// The language file, with the executable's English strings (`exe`) and the
-/// save places of `ddraw.dll`'s archive, the Lua, and the font: RE2's own
-/// `font0.tim` converted, or Classic REbirth's Western sheet without it.
+/// save places of `ddraw.dll`'s archive, and the checked-in Lua and language
+/// lines (`checked_in`); the font is [`copy_font`]'s.
 fn copy_text(
+    checked_in: &Sources,
     rooms: &[Room],
     exe: Option<&exe::ExeText>,
     ddraw: Option<&[u8]>,
-    layout: &Layout,
     writer: &mut PackWriter,
     tally: &mut Tally,
     warnings: &mut Vec<String>,
@@ -725,7 +729,7 @@ fn copy_text(
         }
         _ => std::collections::HashMap::new(),
     };
-    let language = text::language_file(&sources, exe, &places);
+    let language = text::language_file(&checked_in.language, &sources, exe, &places);
     crate::language::Language::parse(&language).context("invalid RE2 language file")?;
     tally.add(writer, "text", "language/en-US.txt", language.into_bytes())?;
     if let Some(exe) = exe {
@@ -742,7 +746,7 @@ fn copy_text(
         )?;
     }
     copy_computer_page(rooms, writer, tally, warnings)?;
-    for &(entry, source) in SCRIPTS {
+    for (entry, source) in &checked_in.scripts {
         tally.add(writer, "text", entry, source.as_bytes().to_vec())?;
     }
     for (item, xml) in text::item_definitions() {
@@ -753,7 +757,17 @@ fn copy_text(
             xml.into_bytes(),
         )?;
     }
-    // The original's font, or Classic REbirth's Western sheet without it.
+    Ok(())
+}
+
+/// The font: RE2's own `font0.tim` converted, or Classic REbirth's Western
+/// sheet without it.
+fn copy_font(
+    layout: &Layout,
+    writer: &mut PackWriter,
+    tally: &mut Tally,
+    warnings: &mut Vec<String>,
+) -> Result<()> {
     let converted = match files_in(layout.common(&["Data"]))?
         .iter()
         .find(|path| upper_parts(path).is_some_and(|(name, ext)| name == "FONT0" && ext == "TIM"))
@@ -999,19 +1013,130 @@ const SCRIPTS: &[(&str, &str)] = &[
 /// The Western font's description is only packed when the installation has
 /// no font the converter can use, and no pack says which it was: a change to
 /// it asks every pack for a rebuild.
+///
+/// With [`SOURCES_ENV`] set it is the fingerprint of the files there, which
+/// is what a conversion run with it packs.
 pub fn packed_source_hash() -> String {
-    source_hash(SCRIPTS)
+    match Sources::current() {
+        Ok(sources) => sources.hash(),
+        // Matches no pack, so every pack reads as another build's.
+        Err(error) => format!("unreadable: {error:#}"),
+    }
 }
 
-/// [`packed_source_hash`] over `scripts`. Text is fed without its carriage
-/// returns, so a checkout's line endings are no part of the fingerprint.
+/// [`packed_source_hash`] over `scripts` and the embedded language file.
+#[cfg(test)]
 fn source_hash(scripts: &[(&str, &str)]) -> String {
+    hash_sources(scripts.iter().copied(), text::SHARED)
+}
+
+/// The development switch: a folder laid out as `games/re2` whose files a
+/// conversion packs, and [`packed_source_hash`] fingerprints, in place of the
+/// copies built into this binary, so that an edit to a script needs a new
+/// pack but no new build. Shipped builds read it like any other; nothing
+/// sets it but a developer.
+pub const SOURCES_ENV: &str = "ARKLAY_RE2_SOURCES";
+
+/// The checked-in files a pack takes as they are: the scripts and the
+/// language file's own lines.
+struct Sources {
+    scripts: Vec<(&'static str, std::borrow::Cow<'static, str>)>,
+    language: std::borrow::Cow<'static, str>,
+}
+
+impl Sources {
+    /// The folder [`SOURCES_ENV`] names, else the copies built in.
+    fn current() -> Result<Self> {
+        match std::env::var_os(SOURCES_ENV) {
+            Some(dir) if !dir.is_empty() => Self::from_dir(Path::new(&dir))
+                .with_context(|| format!("{SOURCES_ENV}={}", Path::new(&dir).display())),
+            _ => Ok(Self::embedded()),
+        }
+    }
+
+    fn embedded() -> Self {
+        Self {
+            scripts: SCRIPTS
+                .iter()
+                .map(|&(entry, source)| (entry, source.into()))
+                .collect(),
+            language: text::SHARED.into(),
+        }
+    }
+
+    /// Every file this build packs, read from `dir`. A file there that this
+    /// build doesn't list is an error, as is one missing: the list is the
+    /// build's, so a new script needs a new build.
+    fn from_dir(dir: &Path) -> Result<Self> {
+        fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> Result<()> {
+            for entry in read_dir_sorted(dir)? {
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(&path, found)?;
+                } else {
+                    found.push(path);
+                }
+            }
+            Ok(())
+        }
+        let mut found = Vec::new();
+        walk(dir, &mut found)?;
+        let mut scripts: Vec<_> = SCRIPTS.iter().map(|&(entry, _)| (entry, None)).collect();
+        let mut language = None;
+        for path in found {
+            let entry = path
+                .strip_prefix(dir)?
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            let text =
+                fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+            if entry == LANGUAGE_ENTRY {
+                language = Some(text);
+            } else if let Some(slot) = scripts.iter_mut().find(|(listed, _)| *listed == entry) {
+                slot.1 = Some(text);
+            } else {
+                bail!("{entry} is not a file this build packs: build arklay again");
+            }
+        }
+        let scripts = scripts
+            .into_iter()
+            .map(|(entry, text)| match text {
+                Some(text) => Ok((entry, text.into())),
+                None => Err(anyhow::anyhow!("no {entry}, which this build packs")),
+            })
+            .collect::<Result<_>>()?;
+        let language = language.with_context(|| format!("no {LANGUAGE_ENTRY}"))?;
+        Ok(Self {
+            scripts,
+            language: language.into(),
+        })
+    }
+
+    fn hash(&self) -> String {
+        hash_sources(
+            self.scripts
+                .iter()
+                .map(|(entry, source)| (*entry, source.as_ref())),
+            &self.language,
+        )
+    }
+}
+
+/// The language file's entry, under `games/re2` and in the pack.
+const LANGUAGE_ENTRY: &str = "language/en-US.txt";
+
+/// [`packed_source_hash`] over `scripts` and the language file's own lines.
+/// Text is fed without its carriage returns, so a checkout's line endings are
+/// no part of the fingerprint.
+fn hash_sources<'a>(scripts: impl Iterator<Item = (&'a str, &'a str)>, language: &str) -> String {
     let mut hash = crate::convert::SourceHash::new();
     hash.feed(&CONVERT_VERSION.to_le_bytes());
-    for &(entry, source) in scripts {
+    for (entry, source) in scripts {
         hash.text(entry, source);
     }
-    hash.text("language/en-US.txt", text::SHARED);
+    hash.text(LANGUAGE_ENTRY, language);
     for line in text::interface_lines() {
         hash.text("language/ui", line);
     }
@@ -1024,12 +1149,14 @@ fn source_hash(scripts: &[(&str, &str)]) -> String {
 }
 
 /// The RE2 pack's self-description.
-fn base_manifest() -> manifest::Manifest {
+/// `source_hash` is the fingerprint of the checked-in files packed
+/// ([`Sources::hash`]).
+fn base_manifest(source_hash: String) -> manifest::Manifest {
     let mut manifest = manifest::Manifest::base(BASE_PACK_ID);
     manifest.name = Some("Resident Evil 2".to_string());
     manifest.version = Some(env!("CARGO_PKG_VERSION").to_string());
     manifest.convert_version = Some(CONVERT_VERSION);
-    manifest.source_hash = Some(packed_source_hash());
+    manifest.source_hash = Some(source_hash);
     manifest.tags = vec![manifest::TAG_OFFICIAL.to_string()];
     // A new game starts on the street, room 100 (Leon's disc is variant 0,
     // Claire's 1).

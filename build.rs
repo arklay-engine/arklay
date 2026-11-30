@@ -90,6 +90,114 @@ fn main() {
     emit_room_files();
     emit_biorand_files();
     emit_core_pack();
+    emit_build_source();
+}
+
+/// The checkout's files a build is made from, each a folder or file at its
+/// root. A change to any of them reruns this script, so the ids
+/// [`emit_build_source`] records are those of the sources compiled.
+const BUILD_INPUTS: &[&str] = &[
+    "Cargo.lock",
+    "Cargo.toml",
+    "build",
+    "build.rs",
+    "crates",
+    "games",
+    "lua-types",
+    "mods",
+    "rust-toolchain.toml",
+    "src",
+];
+
+/// `ARKLAY_BUILD_SOURCE` and its fellows, which `arklay --version` prints:
+/// the git object id
+/// of each of [`BUILD_INPUTS`] as the working tree holds it when this script
+/// runs (committed or not), then (`ARKLAY_BUILD_PROFILE`, `_RUSTC`,
+/// `_TARGET`, `_FEATURES`) the profile, compiler, target and features.
+/// A tool that keeps results per commit compares the ids with the commit's
+/// own (`git rev-parse HEAD:src`, ...) to know the binary was built from it.
+/// `unknown` where git can't say (no checkout, no git).
+fn emit_build_source() {
+    let root = manifest_dir();
+    let mut inputs = Vec::new();
+    for input in BUILD_INPUTS {
+        // A missing path would rerun this script on every build.
+        if root.join(input).exists() {
+            println!("cargo:rerun-if-changed={input}");
+            inputs.push(*input);
+        }
+    }
+    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    let source = source_ids(&root, &out_dir, &inputs).unwrap_or_else(|| "unknown".to_owned());
+    // OUT_DIR is under `<target>/<profile>/build/`: the profile's folder
+    // names it, where PROFILE says only `debug` or `release`.
+    let profile = out_dir
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "build"))
+        .and_then(Path::parent)
+        .and_then(Path::file_name)
+        .map_or_else(
+            || "unknown".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+    let rustc = std::env::var_os("RUSTC")
+        .and_then(|rustc| std::process::Command::new(rustc).arg("-V").output().ok())
+        .filter(|output| output.status.success())
+        .map_or_else(
+            || "unknown".to_owned(),
+            |output| String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+        );
+    let target = std::env::var("TARGET").unwrap_or_default();
+    let mut features: Vec<String> = std::env::vars()
+        .filter_map(|(key, _)| key.strip_prefix("CARGO_FEATURE_").map(str::to_lowercase))
+        .collect();
+    features.sort();
+    // One line each: a directive ends at its line's end.
+    for (name, value) in [
+        ("SOURCE", source),
+        ("PROFILE", profile),
+        ("RUSTC", rustc),
+        ("TARGET", target),
+        ("FEATURES", features.join(",")),
+    ] {
+        println!("cargo:rustc-env=ARKLAY_BUILD_{name}={value}");
+    }
+}
+
+/// `name=id` for each of `inputs`, from a tree of the working tree's files
+/// written through a copy of the index (the real one is left alone).
+fn source_ids(root: &Path, out_dir: &Path, inputs: &[&str]) -> Option<String> {
+    let git = |index: Option<&Path>, args: &[&str]| -> Option<String> {
+        let mut command = std::process::Command::new("git");
+        command.current_dir(root).args(args);
+        if let Some(index) = index {
+            command.env("GIT_INDEX_FILE", index);
+        }
+        let output = command.output().ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    let real = PathBuf::from(git(
+        None,
+        &["rev-parse", "--path-format=absolute", "--git-path", "index"],
+    )?);
+    let index = out_dir.join("build-source.index");
+    // A copy keeps the real index's stat data, so only changed files are read.
+    if std::fs::copy(&real, &index).is_err() {
+        let _ = std::fs::remove_file(&index);
+    }
+    let mut add = vec!["add", "--all", "--"];
+    add.extend_from_slice(inputs);
+    git(Some(&index), &add)?;
+    let tree = git(Some(&index), &["write-tree"])?;
+    let mut ids = Vec::new();
+    for input in inputs {
+        let id = git(None, &["rev-parse", &format!("{tree}:{input}")])?;
+        ids.push(format!("{input}={id}"));
+    }
+    Some(ids.join(" "))
 }
 
 /// Generate the pack-entry table for the checked-in map-wide BioRand files
