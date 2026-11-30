@@ -1713,7 +1713,7 @@ impl UserData for Api {
         // `vars` set before the work's first run, or nil.
         methods.add_method_mut(
             "spawn",
-            |_, e, (id, kind, vars, be_flg): (u8, u16, mlua::Table, Option<u32>)| {
+            |_, e, (id, kind, vars, be_flg, floor): (u8, u16, mlua::Table, Option<u32>, Option<u8>)| {
                 let world = &mut *e.em().world;
                 let Some((slot, reused)) = world.set_enemy_work(id) else {
                     return Ok(None);
@@ -1736,6 +1736,7 @@ impl UserData for Api {
                     place: None,
                     run_now: false,
                     be_flg: be_flg.unwrap_or(0),
+                    floor,
                 });
                 Ok(Some(slot))
             },
@@ -9598,6 +9599,157 @@ mod tests {
                 let (lua, _) = run(&embryo(), &setup, 1, &[]);
                 assert_eq!(eval::<i64>(&lua, "return w.sx"), after, "{speed:#x}");
             }
+        }
+    }
+
+    /// The lab's ivies and vines (#876): the vines alone, the weapons 9 to
+    /// 0xB, the squeeze's spit, the dead ivy's vine's lash and states 8 and 9.
+    mod ivy_lab {
+        use super::smg_flame_tyrant_ivy::{eval, ivy, run};
+
+        fn vine() -> &'static str {
+            include_str!("../../games/re2/enemy/2f/enemy.lua")
+        }
+
+        /// A vine alone of `kind` in `Routine_1` 9, the player `distance`
+        /// away, with `Rnd` drawing `draws`.
+        fn alone(kind: u16, distance: i32, draws: &str) -> String {
+            format!(
+                "w.r = {{ [0] = 1, 9, 0, 0 }} w.vars[13] = 1 w.room_enemy = 0 w.draws = {{ {draws} }}
+                 function e:kind() return {kind} end
+                 function e:distance() return {distance} end
+                 function e:joint() return false end"
+            )
+        }
+
+        /// `FUN_00489380`: its first tick draws a frame and one of clips 1 and
+        /// 2; within 2000 a vine of type 0x20 lashes (`Routine_2` 1), room
+        /// 60E's 0x21 only sways.
+        #[test]
+        fn a_vine_alone_sways_and_lashes_at_the_near_player() {
+            let (lua, log) = run(vine(), &alone(0x2020, 1500, "5, 1"), 1, &["clip"]);
+            assert_eq!(log, ["clip(2,5,7)"]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[2], w.r[3], w.drawn");
+            assert_eq!(state, (1, 0, 2));
+            let (lua, _) = run(vine(), &alone(0x2021, 1500, "5, 1"), 1, &[]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 0);
+            let (lua, _) = run(vine(), &alone(0x2020, 2000, "5, 1"), 1, &[]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 0);
+        }
+
+        /// `FUN_00489310`: another vine alone's burn (`fg_room_enemy`'s 0x10)
+        /// burns it too: life -1 and `Routine_0` 3, `Routine_1` 0xA.
+        #[test]
+        fn a_vine_alone_burns_with_the_rooms_others() {
+            let setup = format!("{} w.room_enemy = 0x10", alone(0x2021, 5000, "0, 0"));
+            let (lua, _) = run(vine(), &setup, 1, &[]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[0], w.r[1], w.life");
+            assert_eq!(state, (3, 0xA, -1));
+        }
+
+        /// The squeeze's spit (`Esp_call` 0x1d030c00) at part 11, 200 to the
+        /// first side's right and 450 up, as `Timer3` runs out.
+        #[test]
+        fn the_squeeze_spits_at_the_held_players_head() {
+            let (_, log) = run(
+                &ivy(),
+                "w.r = { [0] = 1, 10, 1, 3 } w.timers = { [0] = 5, 5, 2, 1 }",
+                1,
+                &["effect"],
+            );
+            assert_eq!(log, ["effect(29,3,3072,0,11,200,-450,0)"]);
+        }
+
+        /// The acid rounds' hit (`caseD_c`): the flinch, and command 0xC5 to
+        /// the vine `Rnd & 3` picks; under `hard_mode` (`FUN_004874e0`) the
+        /// same command after `caseD_2`.
+        #[test]
+        fn the_acid_melts_one_vine() {
+            for hard in [false, true] {
+                let (lua, _) = run(
+                    &ivy(),
+                    &format!("w.r = {{ [0] = 2, 0xB, 0, 0 }} w.hard = {hard} w.draws = {{ 6, 0 }}"),
+                    1,
+                    &[],
+                );
+                let state: (i64, i64) = eval(&lua, "return w.vars[8], w.vars[9]");
+                assert_eq!(state, (0xC5, 2), "hard {hard}");
+            }
+        }
+
+        /// The grenade rounds' death (`FUN_00487890`): command 0x46 to one
+        /// side's vines or none (`Rnd % 3`, with 0x80).
+        #[test]
+        fn the_grenade_rounds_death_blows_one_sides_vines_off() {
+            let (lua, _) = run(&ivy(), "w.r = { [0] = 3, 9, 0, 0 } w.draws = { 5 }", 1, &[]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[2], w.vars[8], w.vars[9]");
+            assert_eq!(state, (1, 0x46, 0x82));
+        }
+
+        /// `Neck_flg`'s bit 1 from a blast's death waits for the next
+        /// `Joint_move`, and `Rot_neck_em` doesn't turn the head meanwhile.
+        #[test]
+        fn a_blown_ivys_neck_holds_until_its_next_joint_move() {
+            let (lua, log) = run(
+                &ivy(),
+                "w.r = { [0] = 3, 5, 0, 0 } function e:neck_flags() return NECK or 0 end
+                 function e:set_neck_flags(v) NECK = v end",
+                2,
+                &["rot_neck_joint", "set_neck_turn"],
+            );
+            assert_eq!(log, ["set_neck_turn(0)", "rot_neck_joint(9,0,12,512)"]);
+            assert_eq!(eval::<i64>(&lua, "return NECK & 1"), 1);
+        }
+
+        /// `0x489b70`: a melting vine's parts go 0x3F2F5F with row 2's burst
+        /// at part 0, and it shrinks by 0x20 from 0x1000.
+        #[test]
+        fn a_melting_vine_darkens_and_shrinks() {
+            let (lua, log) = run(
+                vine(),
+                "w.r = { [0] = 2, 4, 0, 0 } w.draws = { 3 } function e:kind() return 0x6003 end",
+                1,
+                &["set_part_rgb", "effect", "clip"],
+            );
+            assert_eq!(
+                log,
+                [
+                    "set_part_rgb(0,4140895)",
+                    "set_part_rgb(1,4140895)",
+                    "set_part_rgb(2,4140895)",
+                    "effect(4,15,3072,0,0,0,0,0)",
+                    "clip(5,3,7)"
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.vars[17]"), 0x1000 - 0x20);
+        }
+
+        /// `FUN_004898f0`'s first tick: the swing's clip 4, its roll a step of
+        /// 0x100 toward 0x800, counted in `Timer2`.
+        #[test]
+        fn a_dead_ivys_vine_swings_its_lash() {
+            let (lua, log) = run(
+                vine(),
+                "w.r = { [0] = 2, 2, 1, 0 } function e:kind() return 0x6003 end",
+                1,
+                &["clip"],
+            );
+            assert_eq!(log, ["clip(4,0,7)"]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[3], w.vars[9], w.timers[2]");
+            assert_eq!(state, (1, 0x100, 1));
+        }
+
+        /// State 9 (`FUN_004868d0`), kind 6: it stays with its head twisted
+        /// (`+0x21c` 1, `+0x21e` 0x60), its vines on command 9, `+0x23d` up.
+        #[test]
+        fn a_rooted_ivy_twists_its_head_and_stays() {
+            let (lua, log) = run(&ivy(), "w.r = { [0] = 1, 9, 0, 0 }", 1, &["clip"]);
+            assert_eq!(log, ["clip(12,118,0)"]);
+            let state: (i64, i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.r[2], w.vars[8], w.vars[2], w.vars[3], w.vars[21]",
+            );
+            assert_eq!(state, (1, 9, 1, 0x60, 1));
         }
     }
 }

@@ -7,15 +7,12 @@
 -- command the ivy left in its `+0x225` and `+0x227`. The engine runs the
 -- animation and `Oba_ck_em` and `Sca_ck_em` after `update`.
 --
--- When its ivy dies the vine falls with it (`Routine_0` 2). The vines alone
--- (`Routine_1` 9 and `Routine_0` 3), a dead ivy's vine's lash
--- (`FUN_004898f0`) and the acid's and the grenades' ends aren't ported: no
--- run reaches them yet. Neither is a lone vine's death
--- by weapon (`DWORD_0052a0d4`: `FUN_00489d40` for most, the SMG's too, and
--- `FUN_00489da0`'s burning shrink for 0xa and the flamethrower), nor
--- `Em_2F`'s `FUN_0048a1c0`, which fades parts 0 to 2's `Poly_rgb` while the
--- vine has been shaken (`+0x22a`) and its ivy's `+0x238` is set, as a burnt
--- ivy's is: the script can't set a part's colour.
+-- When its ivy dies the vine falls with it (`Routine_0` 2), and the chosen
+-- one lashes the player who comes near. Its ivy's commands 0x44 to 0x46 send
+-- it to `Routine_0` 2's rise, melt and blowing off. A vine alone sways and
+-- lashes in `Routine_1` 9; a shot sends it back there, and the flame burns
+-- it (`Routine_0` 3). `Size`, which the burn and the melt shrink, isn't
+-- drawn.
 
 local INDEX <const> = 0 -- `+0x218`: which of its ivy's vines, from 0.
 local BITS <const> = 1 -- `+0x219`: the commands `+0x227` that are for it.
@@ -29,11 +26,20 @@ local SHAKEN <const> = 11 -- `+0x22a`: state 6 ran.
 local FALLEN <const> = 12 -- `+0x22b`: state 8 ran.
 local ALONE <const> = 13 -- `+0x22c`: placed alone, with no ivy.
 local LASHES <const> = 14 -- `+0x22f`: the lashes left after its ivy dies.
+local KEPT_TWO <const> = 15 -- `+0x22d`: a vine alone's last `Routine_2`.
+local KEPT_THREE <const> = 16 -- `+0x22e`: and its `Routine_3`.
+local SIZE <const> = 17 -- `Size`: a vine's scale as it burns or melts.
+local RGB <const> = 18 -- Its parts' `Poly_rgb` as last set, plus one.
+local BLOWN <const> = 19 -- `+0x230`: its parts were blown off.
+
+-- `fg_room_enemy`'s bit for a vine alone that has burnt.
+local ROOM_BURNT <const> = 0x10
 
 -- The ivy's fields (`lib/ivy.lua`).
 local IVY_TARGET <const> = 0
 local IVY_COMMAND <const> = 8
 local IVY_COMMAND_TO <const> = 9
+local IVY_F238 <const> = 16
 
 local KIND_GROWN <const> = 0x2000
 local KIND_TEMPLATE <const> = 0x4000
@@ -45,6 +51,30 @@ end
 
 local function set_clip(e, word)
     e:clip(word & 0xFF, (word >> 8) & 0xFF, (word >> 16) & 0xFF)
+end
+
+-- `0x52a124`, `FUN_0048a220`'s rows: `Esp_call`'s kind, row and size, at a
+-- part's `Workm`, along the vine.
+local PART_EFFECTS <const> = {
+    [0] = { 0, 0x11, 0x1000 },
+    { 0, 0x11, 0x800 },
+    { 4, 0xF, 0xC00 },
+    { 6, 0, 0x1000 },
+    { 5, 6, 0x1000 },
+    { 5, 6, 0x800 },
+}
+
+local function part_effect(e, part, row)
+    local entry = PART_EFFECTS[row]
+    e:effect(entry[1], entry[2], entry[3], e:angle(), part, 0, 0, 0)
+end
+
+-- Its three parts' `Poly_rgb`, kept (plus one) for `darken`.
+local function paint(e, rgb)
+    e:set_var(RGB, rgb + 1)
+    for part = 0, 2 do
+        e:set_part_rgb(part, rgb)
+    end
 end
 
 -- `FUN_00489ed0`: on its ivy's part, turned as the ivy is and by its own.
@@ -285,7 +315,68 @@ local function lash(e)
     place(e)
 end
 
-local STATES <const> = { [0] = rest, rest, rest, lash, wrap, shaken, shake, hang, drop }
+-- `FUN_00489380`: a vine alone sways on clip 1 or 2, from a random frame
+-- first, until the player comes within 2000 while its wait is out; type
+-- 0x21 (room 60E's) only sways.
+local function sway(e)
+    if e:routine(3) == 0 then
+        e:set_routine(3, 1)
+        local a = e:rnd()
+        local b = e:rnd()
+        e:clip(1 + (b & 1), a & 0xF, 7)
+    end
+    if e:joint(0x200) then
+        e:clip(1 + (e:rnd() & 1), 0, 7)
+    end
+    if e:kind() ~= KIND_GROWN | 0x21 and e:var(WAIT) == 0 and e:distance() < 2000 then
+        e:set_routine(2, 1)
+        e:set_routine(3, 0)
+    end
+end
+
+-- `FUN_00489410`: its lash, facing 0x400 on clip 4; on the clip's
+-- `0x20000` frames its parts 1 and 2 take 1 off the player within 700
+-- (`FUN_0048a010`), once a lash. Then it faces 0x800 again and waits 30 to
+-- 45 ticks.
+local function whip(e)
+    if e:routine(3) == 0 then
+        e:set_routine(3, 1)
+        e:clip(4, 0, 7)
+        e:set_angle(0x400)
+        e:set_var(HIT, 0)
+    end
+    if e:joint(0x200) then
+        e:set_routine(2, 0)
+        e:set_routine(3, 0)
+        local rnd = e:rnd()
+        e:set_angle(0x800)
+        e:set_var(WAIT, (rnd & 0xF) + 0x1E)
+    end
+    e:seq_sound()
+    if e:now_seq() & 0x20000 ~= 0 and e:var(HIT) == 0 then
+        e:set_var(HIT, lash_hits(e, 1) & 0xFF)
+    end
+end
+
+-- `FUN_00489310`: `Routine_1` 9, a vine placed alone. It keeps its last
+-- `Routine_2` and `Routine_3` (`+0x22d`, `+0x22e`) for a hit to go back to,
+-- and burns out (`Routine_0` 3, `Routine_1` 0xA) when the scene's
+-- `+0x1d4` is 1 or another vine alone has burnt (`fg_room_enemy`'s 0x10).
+local function alone(e)
+    if e:routine(2) == 0 then
+        sway(e)
+    else
+        whip(e)
+    end
+    e:set_var(KEPT_TWO, e:routine(2))
+    e:set_var(KEPT_THREE, e:routine(3))
+    if e:sce_free(0) == 1 or e:room_enemy() & ROOM_BURNT ~= 0 then
+        e:set_life(-1)
+        e:routines(3, 0xA, 0, 0)
+    end
+end
+
+local STATES <const> = { [0] = rest, rest, rest, lash, wrap, shaken, shake, hang, drop, alone }
 
 -- `FUN_004894b0`'s `Routine_1` 0: falls with its dead ivy, rolling out to
 -- one side and down until part 2 meets the ivy's `Ground`.
@@ -364,11 +455,77 @@ local function idle(e)
     end
 end
 
--- `FUN_004894b0`'s `Routine_1` 2. Its lash (`FUN_004898f0`, `Routine_2`
--- 1) isn't ported.
+-- `FUN_004898f0`: the chosen vine's lash by its dead ivy. It swings on
+-- clip 4, its roll turned toward 0x800 by 0x100 a tick, and its parts take
+-- 5 off the player within 700 on the clip's `0x20000` frames; from the
+-- `0x10000` frame it turns back as many steps, and rests on clip 3. A miss
+-- costs one of its lashes (`+0x22f`); with none left, or after a hit, it
+-- waits by its ivy for good (`Routine_2` 2), else it waits 60 ticks.
+local function dead_lash(e)
+    local three = e:routine(3)
+    if three == 0 then
+        e:set_routine(3, 1)
+        e:set_timer(0, e:var(YAW) & 0xFFFF)
+        e:set_timer(1, e:var(ROLL) & 0xFFFF)
+        e:clip(4, 0, 7)
+        e:set_timer(2, 0)
+        e:set_timer(3, 0)
+        e:set_var(ROLL, i16(e:var(ROLL) & 0xFFF))
+        e:set_var(HIT, 0)
+        three = 1
+    end
+    if three == 1 then
+        local away = i16(0x800 - e:var(ROLL))
+        if away > 0x100 or away < -0x100 then
+            e:set_var(ROLL, i16(e:var(ROLL) + (away < 1 and -0x100 or 0x100)))
+            e:set_timer(2, (e:timer(2) + 1) & 0xFF)
+        end
+        e:joint(0x200)
+        e:seq_sound()
+        local seq = e:now_seq()
+        if seq & 0x20000 ~= 0 and e:var(HIT) == 0 then
+            e:set_var(HIT, lash_hits(e, 5) & 0xFF)
+        end
+        if seq & 0x10000 ~= 0 then
+            e:set_routine(3, 2)
+        end
+    elseif three == 2 then
+        if e:timer(3) == 0 and e:joint(0x200) then
+            e:set_timer(3, 1)
+        end
+        local steps = e:timer(2)
+        if steps == 0 then
+            e:set_routine(3, 3)
+            e:set_var(ROLL, i16(e:timer(1)))
+            e:clip(3, 0x3C, 7)
+            return
+        end
+        e:set_var(ROLL, i16(e:var(ROLL) + (i16(e:timer(1)) < 1 and 0x100 or -0x100)))
+        e:set_timer(2, steps - 1)
+    elseif three == 3 then
+        e:joint(0x200)
+        if e:hokan() == 0 then
+            local left = e:var(HIT) == 0 and (e:var(LASHES) - 1) & 0xFF or 0
+            e:set_var(LASHES, left)
+            if left ~= 0 then
+                e:set_routine(2, 0)
+                e:set_routine(3, 0)
+                e:set_var(WAIT, 0x3C)
+                return
+            end
+            e:set_routine(2, 2)
+            e:set_routine(3, 0)
+        end
+    end
+end
+
+-- `FUN_004894b0`'s `Routine_1` 2, by `Routine_2`: the wait, then the lash.
 local function wait_dead(e)
-    if e:routine(2) == 0 then
+    local two = e:routine(2)
+    if two == 0 then
         idle(e)
+    elseif two == 1 then
+        dead_lash(e)
     end
     if e:var(FALLEN) ~= 0 then
         local command = e:parent_var(IVY_COMMAND)
@@ -385,9 +542,94 @@ local function wait_dead(e)
     place(e)
 end
 
--- `FUN_004894b0`: `Routine_0` 2, by `Routine_1`. Its 3 to 5 (the acid's
--- and the grenades' ends) aren't ported.
-local FALLS <const> = { [0] = fall, nil, wait_dead }
+-- `FUN_0048a1c0`: its three parts' `Poly_rgb` a step darker, each channel
+-- down to 0, from what they last were (`RGB`, plus one; 0 before any).
+local function darken(e)
+    local rgb = e:var(RGB)
+    rgb = rgb == 0 and 0x808080 or rgb - 1
+    local darker = 0
+    for shift = 0, 16, 8 do
+        local channel = (rgb >> shift) & 0xFF
+        if channel ~= 0 then
+            channel = channel - 1
+        end
+        darker = darker | channel << shift
+    end
+    paint(e, darker)
+end
+
+-- `0x489af0`: `Routine_1` 3, command 0x44 (an ivy's landing from state 8):
+-- it rolls back up from 0x400 by 0x20 a tick, then rests.
+local function rise(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:set_routine(2, 1)
+        e:set_var(ROLL, 0x400)
+        e:clip(0, (e:var(INDEX) * 8) & 0xFF, 0xF)
+        two = 1
+    end
+    if two == 1 then
+        local roll = i16(e:var(ROLL) - 0x20)
+        if roll < 0 then
+            roll = 0
+            e:routines(1, 0, 0, 0)
+        end
+        e:set_var(ROLL, roll)
+    end
+    e:joint(0x100)
+    place(e)
+end
+
+-- `0x489b70`: `Routine_1` 4, command 0x45 (the acid): its parts 0x3F2F5F
+-- and row 2's burst at part 0, its clip 5 from a random frame unless it
+-- has fallen, and it shrinks by 0x20 a tick from 0x1000 to 0xA00, where it
+-- stops. The shrink and its parts' drip at the end aren't drawn.
+local function melt(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:set_routine(2, 1)
+        e:set_var(SIZE, 0x1000)
+        e:set_be_flg(e:be_flg() | 0x800)
+        paint(e, 0x3F2F5F)
+        part_effect(e, 0, 2)
+        if e:var(FALLEN) == 0 then
+            e:clip(5, e:rnd() & 7, 7)
+        end
+        two = 1
+    end
+    if two ~= 1 then
+        place(e)
+        return
+    end
+    local size = e:var(SIZE) - 0x20
+    if size < 0xA00 then
+        e:set_routine(2, 2)
+        size = 0xA00
+    end
+    e:set_var(SIZE, size)
+    if e:var(FALLEN) == 0 then
+        e:joint(0x100)
+    end
+    place(e)
+end
+
+-- `0x489c90`: `Routine_1` 5, command 0x46 (the grenade rounds' death): its
+-- three parts are blown off along its facing, each with row 0's burst, and
+-- it does nothing more.
+local function blown(e)
+    if e:routine(2) ~= 0 then
+        return
+    end
+    e:set_routine(2, 1)
+    e:set_var(BLOWN, 1)
+    for part = 0, 2 do
+        e:blow_part(part, e:angle(), 100, -200, 5, 0x104010, 30)
+        part_effect(e, part, 0)
+    end
+end
+
+-- `FUN_004894b0`: `Routine_0` 2, by `Routine_1`.
+local FALLS <const> = { [0] = fall, nil, wait_dead, rise, melt, blown }
 
 local function falling(e)
     local entry = FALLS[e:routine(1)]
@@ -436,7 +678,76 @@ local function main(e)
     end
 end
 
-local ROUTINES <const> = { [0] = init, main, falling }
+-- `FUN_00489d40`: a vine alone that a shot "kills" lives on, back in
+-- `Routine_1` 9 where it was. `Em30_me_tate`, the hits the vines alone have
+-- taken in the room, and `fg_room`'s flag 0x14 that the fifth raises aren't
+-- modelled: no enemy's script can keep a count the room's vines share.
+local function shot(e)
+    e:set_life(1)
+    e:routines(1, 9, e:var(KEPT_TWO), e:var(KEPT_THREE))
+    alone(e)
+end
+
+-- `FUN_00489da0`: a vine alone burns (the flame rounds, the flamethrower,
+-- or `alone`'s end): its fire's sound once a room (`fg_room_enemy`'s 0x10,
+-- which burns the others too), a burst of row 4 or 5 at its three parts
+-- every 12 ticks, and it shrinks by 0x20 a tick from 0x1000 to its end
+-- (`Routine_0` 7), its parts darkening (`FUN_0048a1c0`). `Size` itself
+-- isn't drawn: the script can't scale a body.
+local function burn(e)
+    if e:routine(2) == 0 then
+        e:set_routine(2, 1)
+        e:set_be_flg(e:be_flg() | 0x800)
+        e:set_var(SIZE, 0x1000)
+        local a = e:rnd()
+        local b = e:rnd()
+        e:set_timer(0, 1)
+        e:set_angle(0x800)
+        e:clip(5 + (b & 1), a & 7, 7)
+        e:set_died()
+        if e:room_enemy() & ROOM_BURNT == 0 then
+            e:sound(8)
+        end
+        e:set_room_enemy(e:room_enemy() | ROOM_BURNT)
+    end
+    e:joint(0x100)
+    local left = (e:timer(0) - 1) & 0xFFFF
+    e:set_timer(0, left)
+    if left == 0 then
+        e:set_be_flg(e:be_flg() & ~0x800)
+        local row = e:var(SIZE) < 0x801 and 5 or 4
+        for part = 0, 2 do
+            part_effect(e, part, row)
+        end
+        e:set_timer(0, 0xC)
+        e:set_be_flg(e:be_flg() | 0x800)
+    end
+    darken(e)
+    local size = e:var(SIZE) - 0x20
+    if size < 0 then
+        e:set_kind(e:kind() | 0x4000)
+        e:set_var(SIZE, 0)
+        e:routines(7, 0, 0, 0)
+    else
+        e:set_var(SIZE, size)
+    end
+end
+
+-- `FUN_00489d20`: `Routine_0` 3, a vine alone's hit, by weapon
+-- (`DWORD_0052a0d4`): the flame rounds' and the flamethrower's burn it.
+local function hit_alone(e)
+    if e:var(ALONE) == 0 then
+        return
+    end
+    local weapon = e:routine(1)
+    if weapon == 0xA or weapon == 0x10 then
+        burn(e)
+    elseif weapon ~= 0 then
+        shot(e)
+    end
+end
+
+local ROUTINES <const> = { [0] = init, main, falling, hit_alone }
 
 -- `Em_2F`.
 function update(e)
@@ -449,5 +760,9 @@ function update(e)
     local routine = ROUTINES[e:routine(0)]
     if routine then
         routine(e)
+    end
+    -- A shaken vine fades with its burnt or sparked ivy (`+0x238`).
+    if e:var(ALONE) == 0 and e:var(SHAKEN) ~= 0 and e:has_parent() and e:parent_var(IVY_F238) ~= 0 then
+        darken(e)
     end
 end

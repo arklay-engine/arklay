@@ -1,0 +1,79 @@
+# room 60E: aim at the ivy as it comes and fire every 25 ticks; after its death walk up to its vines
+360 aim
+380 aim fire
+385 aim
+405 aim fire
+410 aim
+430 aim fire
+435 aim
+455 aim fire
+460 aim
+480 aim fire
+485 aim
+505 aim fire
+510 aim
+530 aim fire
+535 aim
+555 aim fire
+560 aim
+580 aim fire
+585 aim
+605 aim fire
+610 aim
+630 aim fire
+635 aim
+655 aim fire
+660 aim
+680 aim fire
+685 aim
+705 aim fire
+710 aim
+730 aim fire
+735 aim
+755 aim fire
+760 aim
+780 aim fire
+785 aim
+805 aim fire
+810 aim
+830 aim fire
+835 aim
+855 aim fire
+860 aim
+880 aim fire
+885 aim
+905 aim fire
+910 aim
+930 aim fire
+935 aim
+955 aim fire
+960 aim
+980 aim fire
+985 aim
+1005 aim fire
+1010 aim
+1030 aim fire
+1035 aim
+1055 aim fire
+1060 aim
+1080 aim fire
+1085 aim
+1105 aim fire
+1110 aim
+1130 aim fire
+1135 aim
+1155 aim fire
+1160 aim
+1180 aim fire
+1185 aim
+1205 aim fire
+1210 aim
+1230 aim fire
+1235 aim
+1255 aim fire
+1260 aim
+1280 aim fire
+1285 aim
+1310
+1350 up
+1375

@@ -13,19 +13,18 @@
 -- enemies but not the player. Then it runs `Sca_ck_em`, poses the parts and
 -- counts the ticks it didn't move in `vars[31]` (`+0x22d`).
 --
--- State 5's spit is `Esp_call` kind 0x1D, whose `Esp_20` hits and poisons
--- the player (`esp2.rs`). A hit (`Routine_0` 2) and the death (3, then 7)
--- are ported for the weapons arklay fires, 2 to 8 and 0xD to 0x13, and so
--- is the retreat at half its life (state 7). A lash or a squeeze that takes
--- the last life kills, and it eats a player left at 0, or on their last legs
--- in its hold (state 6). `hard_mode` doubles its life, its lash and halves
--- its squeeze, and with `censorship_off` it takes the second hurt table.
--- State 11 shuts it in until flag 4:95 (room 60B's ivies until the panel).
--- Only the player as the target is ported (`FUN_004881c0` can pick the
--- partner too), and neither are the other weapons' entries, the squeeze's
--- spit, states 8 and 9, the head's twist on parts 11 to 13
--- (`FUN_004883d0`), the parts' colours (the flame's death fades them,
--- `FUN_00487b90`) and the dead ivy's shadow.
+-- State 5's spit and the squeeze's are `Esp_call` kind 0x1D, whose `Esp_20`
+-- hits and poisons the player (`esp2.rs`). A hit (`Routine_0` 2) and the
+-- death (3, then 7) are ported for weapons 2 to 0x13, and so is the retreat
+-- at half its life (state 7). A lash or a squeeze that takes the last life
+-- kills, and it eats a player left at 0, or on their last legs in its hold
+-- (state 6). `hard_mode` doubles its life, its lash and halves its squeeze,
+-- and with `censorship_off` it takes the second hurt table. State 8 hangs
+-- and drops, state 9 stays rooted, and state 11 shuts it in until flag 4:95
+-- (room 60B's ivies until the panel). Only the player as the target is
+-- ported (`FUN_004881c0` can pick the partner too), and neither are the
+-- head's twist on parts 11 to 13 (`FUN_004883d0`), `Size` and the dead
+-- ivy's shadow.
 
 local M = {}
 
@@ -61,6 +60,13 @@ local OBA <const> = 30 -- `+0x21a`: skip `Oba_ck_em`.
 local STUCK <const> = 31 -- `+0x22d`.
 local HOLD_COUNT <const> = 32 -- `+0x240`: the squeezes left in a hold.
 local DEAD <const> = 33 -- `+0x233`: how far `FUN_004880c0` has gone.
+local FADED <const> = 34 -- The steps `FUN_00487b90` has darkened the parts.
+local NECK_ZERO <const> = 35 -- `Neck_no` 0 (state 8's wait), not 9.
+local SIZE <const> = 36 -- `Size`: state 9's scale as it breathes.
+local NECK_STILL <const> = 37 -- `Neck_flg`'s bit 1 is up from the next `Joint_move`.
+
+-- Both ivies' models (`EM02E`, `EM039`) have 26 parts.
+local PARTS <const> = 26
 
 local ROOM_SPAT <const> = 0x20
 local ROOM_LASHING <const> = 0x40
@@ -787,8 +793,6 @@ local function hold_squeeze(e)
                 e:pl_set_routine(6, 2, 0, 0)
                 return
             end
-            -- The spit at the held player's head (`Esp_call` 0x1d030c00) isn't
-            -- ported.
             e:set_routine(3, 3)
             e:set_timer(2, 3)
             e:set_timer(3, 1)
@@ -797,6 +801,10 @@ local function hold_squeeze(e)
         local t3 = (e:timer(3) - 1) & 0xFF
         e:set_timer(3, t3)
         if t3 == 0 then
+            -- The spit at the held player's head (`Esp_call` 0x1d030c00),
+            -- from part 11 as it was drawn, 200 to its side and 450 up.
+            local s = side(e)
+            e:effect(0x1D, 3, 0xC00, i16(s * 0x800 + e:angle()), 11, s ~= 0 and -200 or 200, -450, 0)
             e:set_timer(3, 4)
             local t2 = (e:timer(2) - 1) & 0xFF
             e:set_timer(2, t2)
@@ -1018,8 +1026,138 @@ local function shut(e)
     end
 end
 
+-- State 8's wait (`FUN_004866b0`), kind 4 or 5, high above: facing the
+-- player, its vines on command 8, until they come within 4000 (kind 0x6005:
+-- until the scene's `+0x1d4`). The partner as its target isn't ported.
+local function hang_wait(e)
+    e:set_var(NECK_ZERO, 1)
+    e:set_neck_flags(1)
+    if e:kind() == 0x6005 then
+        if e:sce_free(0) ~= 0 then
+            e:set_routine(2, 1)
+            e:set_routine(3, 0)
+        end
+    elseif e:distance() < 4000 and e:player_life() >= 0 then
+        e:set_routine(2, 1)
+        e:set_routine(3, 0)
+    end
+    e:set_angle(e:direction_to_player())
+    e:set_var(COMMAND, 8)
+    e:set_var(COMMAND_TO, 3)
+end
+
+-- State 8's drop (`FUN_00486750`): it falls, 0xF0 a tick and 0x50 faster
+-- each, to 0x280, until it reaches its `Ground`, where it lands with sound
+-- 10 and the kind's top nibble clear.
+local function hang_drop(e)
+    local x, y, z = e:speed()
+    if e:routine(3) == 0 then
+        e:set_routine(3, 1)
+        y = 0xF0
+        e:set_be_flg((e:be_flg() & ~0x400) | 4)
+        e:set_var(OBA, 0)
+    end
+    y = y + 0x50
+    if y > 0x280 then
+        y = 0x280
+    end
+    e:set_speed(x, y, z)
+    e:add_speed_xyz()
+    local _, pos_y = e:pos()
+    if e:ground() <= pos_y then
+        e:set_kind(e:kind() & 0x0FFF)
+        e:set_routine(2, 2)
+        e:set_routine(3, 0)
+        e:set_be_flg(e:be_flg() & ~8)
+        e:set_pos_y(e:ground())
+        e:sound(10)
+    end
+end
+
+-- State 8's landing (`FUN_004867e0`): it plays its clip out (two steps a
+-- tick), rises on clip 0xC, its vines on command 0x44, and walks once the
+-- clip's `0x20000` frame comes.
+local function hang_land(e)
+    local three = e:routine(3)
+    if three == 0 then
+        e:set_routine(3, 1)
+        e:set_timer(0, 0xF)
+        e:set_var(NECK_ZERO, 0)
+        e:set_neck_flags(e:neck_flags() & ~1)
+    elseif three == 2 then
+        e:joint(0x10040)
+        e:joint(0x10040)
+        if e:now_seq() & 0x20000 ~= 0 then
+            routines(e, 1)
+            e:set_damage_cnt(e:damage_cnt() & 0x7F)
+        end
+        return
+    elseif three ~= 1 then
+        return
+    end
+    if e:joint(0x40) or e:joint(0x40) then
+        e:set_routine(3, 2)
+        e:clip(0xC, 0, 0)
+        e:joint(0x10040)
+        e:set_var(COMMAND, 0x44)
+        e:set_var(COMMAND_TO, 3)
+    end
+end
+
+local HANG_STEPS <const> = { [0] = hang_wait, hang_drop, hang_land }
+
+-- State 8, `FUN_00486680`: kind 4 and 5 hang high and drop on the player.
+-- No room places them.
+local function hang(e)
+    local step = HANG_STEPS[e:routine(2)]
+    if step then
+        step(e)
+    end
+    e:set_var(T23A, 1)
+    e:set_var(T23B, 1)
+end
+
+-- State 9, `FUN_004868d0`: kind 6 stays where it is, its head twisted
+-- (`+0x21c`, `+0x21e`) and its vines on command 9, breathing (`Size` from
+-- 0x1000 to 0x1100 and back by 4 a tick, which isn't drawn). `+0x23d`
+-- keeps it there through its hits. Room 60E's `main_0C` would place one,
+-- but nothing calls it.
+local function rooted(e)
+    local two = e:routine(2)
+    local size = e:var(SIZE)
+    if two == 0 then
+        e:set_be_flg(e:be_flg() | 0x804)
+        e:set_neck_flags(e:neck_flags() | 2)
+        e:set_routine(2, 1)
+        e:clip(side(e) * 13 + 0xC, 0x76, 0)
+        e:joint(0x100)
+        e:set_var(COMMAND, 9)
+        e:set_var(COMMAND_TO, 3)
+        e:set_var(HELD, 1)
+        e:set_var(TWIST, 0x60)
+        e:set_var(F23D, 1)
+        size = 0x1000
+    elseif two == 1 then
+        size = size + 4
+        if size > 0x1100 then
+            e:set_routine(2, 2)
+            size = 0x1100
+        end
+    elseif two == 2 then
+        size = size - 4
+        if size <= 0x1000 then
+            e:set_routine(2, 1)
+            size = 0x1000
+        end
+    end
+    e:set_var(SIZE, size)
+    e:set_var(T23A, 1)
+    e:set_var(T23B, 1)
+    hit_hard(e)
+end
+
 local STATES <const> = {
-    [0] = wait, walk, turn, stuck, lash, spit, kill, retreat, [10] = hold, [11] = shut,
+    [0] = wait, walk, turn, stuck, lash, spit, kill, retreat, hang, rooted, hold, shut,
 }
 
 -- `FUN_00488160` and `FUN_00488190`, from `FUN_00488140`: the head twists
@@ -1171,11 +1309,67 @@ local function spark(e)
     resume(e)
 end
 
+-- `caseD_a` (`0x487370`), the grenade rounds': blood at the head or body
+-- (row 2), then the flinch, or under `hard_mode` (`0x4873ad`) as `caseD_2`.
+local function grenade(e)
+    if e:routine(2) == 0 then
+        local part = (e:damage_no() % 3 == 0 and e:var(F23D) == 0) and 5 or 0xB
+        blood(e, part, 2)
+    end
+    if e:hard_mode() then
+        resume(e)
+    else
+        flinch(e)
+    end
+end
+
+-- `caseD_b` (`0x4873e0`), the flame rounds': six of row 2's blood, then as
+-- `caseD_2` with `censorship_off` or `hard_mode` (`0x487402`), else the
+-- flinch.
+local function flame(e)
+    if e:routine(2) == 0 then
+        spray(e, 2, 6)
+    end
+    if e:censorship_off() or e:hard_mode() then
+        resume(e)
+    else
+        flinch(e)
+    end
+end
+
+-- The acid's two of row 7's blood, and command 0x45 (`0xC5`) to one vine
+-- of the four at random: it melts.
+local function melt_vine(e)
+    e:set_var(COMMAND, 0xC5)
+    e:set_var(COMMAND_TO, e:rnd() & 3)
+    spray(e, 7, 2)
+end
+
+-- `caseD_c` (`0x487490`), the acid rounds': the flinch, and on its first
+-- tick (or hanging, `+0x23d`) `Routine_3` 1 and a vine melts.
+local function acid(e)
+    flinch(e)
+    if e:routine(3) == 0 or e:var(F23D) ~= 0 then
+        e:set_routine(3, 1)
+        melt_vine(e)
+    end
+end
+
+-- `FUN_004874e0`, the acid rounds' with `censorship_off` or `hard_mode`:
+-- as `caseD_2`, and a vine melts.
+local function acid_hard(e)
+    resume(e)
+    melt_vine(e)
+end
+
 -- `funcs_487037` (`0x529ec4`), by weapon, with `censorship_off` and
--- `hard_mode` clear. Only the weapons arklay fires are ported, and 9's and
--- 0xA's `hard_mode` readers (`0x4873ad`, `0x487402`) aren't.
+-- `hard_mode` clear.
 local HURTS <const> = {
     resume, resume, resume, bleed, flinch, flinch, flinch, flinch,
+    grenade, -- `0x529ee8`: the grenade rounds'.
+    flame, -- `0x529eec`: the flame rounds'.
+    acid, -- `0x529ef0`: the acid rounds'.
+    resume, -- `0x529ef4`: the bowgun's.
     [0xD] = resume, -- `0x529ef8`: the Colt's, the handguns'.
     [0xE] = spark, -- `0x529efc`: the spark shot's.
     [0xF] = bleed, -- `0x529f00`: the SMG's, 4's.
@@ -1186,7 +1380,7 @@ local HURTS <const> = {
 }
 
 -- `0x529f14`, for `censorship_off` or `hard_mode`: the shotguns' and the
--- magnum's (5 to 8) are the handgun's. 0xB's (`0x4874e0`) isn't ported.
+-- magnum's (5 to 8) are the handgun's, and the acid rounds' is `FUN_004874e0`.
 local HURTS_HARD <const> = {}
 for weapon, entry in pairs(HURTS) do
     HURTS_HARD[weapon] = entry
@@ -1194,6 +1388,7 @@ end
 for weapon = 5, 8 do
     HURTS_HARD[weapon] = resume
 end
+HURTS_HARD[0xB] = acid_hard
 
 -- `FUN_00487010`: `Routine_0` 2.
 local function hurt(e)
@@ -1227,9 +1422,23 @@ local function die_start(e)
 end
 
 -- `FUN_004876c0`: the fall, its vines with it, until `Routine_0` 7.
+-- `Neck_flg`'s bit 1 (the shotguns', magnums' and blasts' deaths):
+-- `Rot_neck_em` stops turning the head, which keeps the matrix its last turn
+-- gave it until `J_seq` builds it again from the clip at the next
+-- `Joint_move`. The engine drops the turn as soon as the bit is up, so the
+-- bit waits for that `Joint_move` (`NECK_STILL`), and the turn stays as it
+-- was until then.
+local function neck_still(e)
+    e:set_var(NECK_STILL, 1)
+end
+
 local function dying(e)
     e:spd()
     local done = e:joint(0x40)
+    if e:var(NECK_STILL) ~= 0 then
+        e:set_var(NECK_STILL, 0)
+        e:set_neck_flags(e:neck_flags() | 1)
+    end
     if e:neck_flags() & 1 ~= 0 then
         -- `J_seq` builds the neck's matrix from the clip, and `Rot_neck_em`
         -- no longer turns it.
@@ -1266,7 +1475,7 @@ local function die_blown(e)
     end
     local weapon = e:routine(1)
     die_start(e)
-    e:set_neck_flags(e:neck_flags() | 1)
+    neck_still(e)
     local first, last = 12, 14
     if e:damage_no() % 3 == 0 and e:var(F23D) == 0 then
         first, last = 6, 9
@@ -1285,13 +1494,11 @@ end
 -- blood, then the vines get 0x46 and one side's parts (0x14 to 0x19 or 0xe to
 -- 0x13) go too. Both ivies' models (`EM02E`, `EM039`) have 26 parts, so every
 -- part named here, and the blood's at the side's first, is there.
-local function die_torn(e)
-    if e:routine(2) ~= 0 then
-        dying(e)
-        return
-    end
+-- `FUN_004878f0`: the fall, and the head or body blown apart with two rows
+-- of blood.
+local function blow_apart(e)
     die_start(e)
-    e:set_neck_flags(e:neck_flags() | 1)
+    neck_still(e)
     local first, last = 12, 14
     if e:damage_no() % 3 == 0 and e:var(F23D) == 0 then
         first, last = 6, 9
@@ -1301,6 +1508,14 @@ local function die_torn(e)
     for part = first, last - 1 do
         e:blow_part(part, e:angle(), 300, -150)
     end
+end
+
+local function die_torn(e)
+    if e:routine(2) ~= 0 then
+        dying(e)
+        return
+    end
+    blow_apart(e)
     command(e, 0x46, 3)
     if e:rnd() & 1 == 0 then
         first, last = 0x14, 0x1A
@@ -1313,16 +1528,59 @@ local function die_torn(e)
     blood(e, first, 0)
 end
 
+-- `FUN_00487890`: the grenade rounds' death. The head or body blown apart,
+-- and command 0x46 to one side's vines, or none, at random: they're blown
+-- off.
+local function die_grenade(e)
+    if e:routine(2) ~= 0 then
+        dying(e)
+        return
+    end
+    blow_apart(e)
+    e:set_var(COMMAND, 0x46)
+    e:set_var(COMMAND_TO, (e:rnd() % 3) | 0x80)
+end
+
+-- `FUN_00487a60`: the acid rounds' death. The fall, command 0x45 to every
+-- vine (they melt), four of row 8's blood and the 26 parts' `Poly_rgb`
+-- 0x3F2F5F.
+local function die_acid(e)
+    if e:routine(2) ~= 0 then
+        dying(e)
+        return
+    end
+    die_start(e)
+    command(e, 0x45, 3)
+    spray(e, 8, 4)
+    for part = 0, PARTS - 1 do
+        e:set_part_rgb(part, 0x3F2F5F)
+    end
+end
+
+-- `FUN_00487b90`: each of the 26 parts' `Poly_rgb` a step darker, each
+-- channel down to 0. They start from 0x808080; `+0x241` counts the steps.
+local function fade(e)
+    local steps = e:var(FADED)
+    if steps < 0x80 then
+        steps = steps + 1
+    end
+    e:set_var(FADED, steps)
+    local level = 0x80 - steps
+    for part = 0, PARTS - 1 do
+        e:set_part_rgb(part, level * 0x10101)
+    end
+end
+
 -- `FUN_00487980`: the death of weapons 0xa and 0x10, burnt. Two sprays of
 -- row 3's blood and the fall, the vines' command 7 and `+0x238` 1; with
--- `+0x23d` it burns 0x78 ticks where it stands, then `Routine_0` 7.
--- `FUN_00487b90`, which fades the 26 parts' `Poly_rgb` a step each tick,
--- isn't ported: the script can't set a part's colour.
+-- `+0x23d` it burns 0x78 ticks where it stands, then `Routine_0` 7. Every
+-- tick of it fades the parts (`FUN_00487b90`).
 local function die_burnt(e)
     local two = e:routine(2)
     if e:var(F23D) == 0 then
         if two ~= 0 then
             dying(e)
+            fade(e)
             return
         end
         spray(e, 3, 6)
@@ -1337,6 +1595,7 @@ local function die_burnt(e)
             if left == 0 then
                 e:routines(7, 0, 0, 0)
             end
+            fade(e)
             return
         end
         e:set_routine(2, 1)
@@ -1346,12 +1605,13 @@ local function die_burnt(e)
     end
     command(e, 7, 3)
     e:set_var(F238, 1)
+    fade(e)
 end
 
 -- `FUN_00487ac0`: the spark shot's death. The fall, three of row 10's
 -- sparks at parts of `BLOOD_PARTS`, forty-five ticks of row 9's after
 -- (`+0x23c`), the vines' command 7, `Neck_no` 0 (which `die` turns) and
--- `+0x238` 1. The colour 0x3F3F3F it gives the 26 parts isn't ported.
+-- `+0x238` 1, and the 26 parts' `Poly_rgb` 0x3F3F3F.
 local function die_sparks(e)
     if e:routine(2) ~= 0 then
         dying(e)
@@ -1364,12 +1624,19 @@ local function die_sparks(e)
     end
     e:set_var(BLOOD, 0x2D)
     command(e, 7, 3)
+    for part = 0, PARTS - 1 do
+        e:set_part_rgb(part, 0x3F3F3F)
+    end
     e:set_var(F238, 1)
 end
 
--- `0x529f6c`, by weapon. Only the weapons arklay fires are ported.
+-- `0x529f6c`, by weapon.
 local DIES <const> = {
     die_plain, die_plain, die_plain, die_plain, die_blown, die_blown, die_blown, die_blown,
+    die_grenade, -- `0x529f90`: the grenade rounds'.
+    die_burnt, -- `0x529f94`: the flame rounds'.
+    die_acid, -- `0x529f98`: the acid rounds'.
+    die_plain, -- `0x529f9c`: the bowgun's.
     [0xD] = die_plain, -- `0x529fa0`: the Colt's, the handguns'.
     [0xE] = die_sparks, -- `0x529fa4`: the spark shot's.
     [0xF] = die_plain, -- `0x529fa8`: the SMG's, the handguns'.
@@ -1387,7 +1654,9 @@ local function die(e)
     if entry then
         entry(e)
     end
-    e:rot_neck_joint(neck, (e:angle() + side(e) * 0x800) & 0xFFFF, 0xC, 0x200)
+    if e:var(NECK_STILL) == 0 then
+        e:rot_neck_joint(neck, (e:angle() + side(e) * 0x800) & 0xFFFF, 0xC, 0x200)
+    end
     e:set_died()
 end
 
@@ -1452,7 +1721,7 @@ local function init(e)
             row[3],
             row[4],
             [7] = index == chosen and 1 or 0,
-        })
+        }, nil, e:floor())
         if slot then
             e:set_var(CHILDREN, e:var(CHILDREN) | (1 << index))
         end
@@ -1488,7 +1757,7 @@ local function main(e)
     end
     send_vine(e)
     twist_step(e)
-    e:rot_neck_joint(9, (e:angle() + side(e) * 0x800) & 0xFFFF, 0xC, 0x200)
+    e:rot_neck_joint(e:var(NECK_ZERO) ~= 0 and 0 or 9, (e:angle() + side(e) * 0x800) & 0xFFFF, 0xC, 0x200)
     e:set_var(SAVED, e:routine(1))
     e:set_var(SAVED + 1, e:routine(2))
     e:set_var(SAVED + 2, e:routine(3))
