@@ -1337,6 +1337,9 @@ def self_test_cache() -> str | None:
         (repo / "a").write_text("changed\n")
         if checkout_tree(repo) is not None:
             return "a checkout with a change not committed has a tree to key on"
+        subprocess.run(["git", "update-index", "--assume-unchanged", "a"], **quiet)
+        if checkout_tree(repo) is not None:
+            return "a checkout with a file marked assume-unchanged has a tree to key on"
     return None
 
 
@@ -2804,6 +2807,10 @@ def checkout_tree(root: Path = ROOT, commit: str = "HEAD") -> str | None:
         status = subprocess.run(["git", "status", "--porcelain"], cwd=root, capture_output=True, text=True, check=True)
         if status.stdout.strip():
             return None
+        # A file marked assume-unchanged (a lower-case tag) or skip-worktree (`S`) may differ without git saying so.
+        flagged = subprocess.run(["git", "ls-files", "-v"], cwd=root, capture_output=True, text=True, check=True)
+        if any(line[:1].islower() or line[:1] == "S" for line in flagged.stdout.splitlines()):
+            return None
         return subprocess.run(["git", "rev-parse", f"{commit}^{{tree}}"], cwd=root, capture_output=True, text=True,
                               check=True).stdout.strip() or None
     except (OSError, subprocess.CalledProcessError):
@@ -2893,8 +2900,8 @@ def binary_build(arklay: Path) -> dict[str, str] | None:
     (`src=<id> games=<id> ...`), then `profile`, `rustc`, `target` and `features`. None from an arklay too old to
     say, which doesn't read SOURCES_ENV either."""
     try:
-        text = subprocess.run([str(arklay), "--version"], capture_output=True, text=True, check=True,
-                              timeout=60).stdout
+        text = subprocess.run([str(arklay), "--version"], capture_output=True, check=True,
+                              timeout=60).stdout.decode("utf-8", "replace")
     except (OSError, subprocess.SubprocessError):
         return None
     info = {}
@@ -2968,6 +2975,9 @@ def check_pack(arklay: Path, pack: Path, given: bool) -> None:
             why = f"is not an RE 2 pack (manifest {fields.get('id', 'missing')})"
         elif missing:
             why = f"has no {' or '.join(missing)} in its manifest, so nothing says which scripts it holds"
+        elif "seed" in fields or "generator_version" in fields:
+            # `load_game_pack` doesn't compare a generated (seeded) pack's fingerprint.
+            why = "is a generated (seeded) pack, whose scripts load_game_pack doesn't check"
     if why is None:
         try:
             proc = subprocess.run([str(arklay), "script", "--headless", "-"],
@@ -3429,7 +3439,7 @@ def run_cached(run: dict, ctx: dict) -> dict:
         sources.append(ctx["refs"] / source["ref"])
     key = verified_key(run, sources, frame_stride(run, ctx), tree, build)
     found = verified_before(cache, [key]) if read else None
-    if found is not None:
+    if found is not None and ctx["still"]() is None:
         return {"name": run["name"], "problems": [], "notes": [], "text": found["text"], "cached": found["verified"]}
     result = run_one(run, ctx)
     # A run stopped once its expected divergence was confirmed wasn't played out: `--no-fail-fast` must not take it.
@@ -3535,7 +3545,8 @@ def main() -> int:
             print(f"{run['name']:24} ref {'yes' if have else 'MISSING':7} frames {'yes' if frames else 'no'}")
         return 0
 
-    args.arklay = Path(args.arklay).expanduser()
+    # Resolved once: the probe, the conversion, the check, the runs and the re-checks all use this path.
+    args.arklay = Path(args.arklay).expanduser().resolve()
     if not args.arklay.exists():
         raise SystemExit(f"re2-regress: {args.arklay} does not exist (cargo build --profile fast-release)")
     for signum in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):

@@ -163,11 +163,12 @@ fn emit_build_source() {
         "system"
     };
     let config = format!(
-        "opt-level={} debug={} debug-assertions={} rustflags={:?} sdl={sdl}",
+        "opt-level={} debug={} debug-assertions={} rustflags={:?} sdl={sdl} cargo-config={}",
         env("OPT_LEVEL"),
         env("DEBUG"),
         std::env::var_os("CARGO_CFG_DEBUG_ASSERTIONS").is_some(),
         env("CARGO_ENCODED_RUSTFLAGS"),
+        cargo_config(&root),
     );
     let mut features: Vec<String> = std::env::vars()
         .filter_map(|(key, _)| key.strip_prefix("CARGO_FEATURE_").map(str::to_lowercase))
@@ -183,6 +184,36 @@ fn emit_build_source() {
         ("CONFIG", config),
     ] {
         println!("cargo:rustc-env=ARKLAY_BUILD_{name}={value}");
+    }
+}
+
+/// A digest of the Cargo configuration files that apply to this build (in
+/// the crate's folder and those above it, and in CARGO_HOME), which can
+/// patch dependencies or change flags; `none` without any.
+fn cargo_config(root: &Path) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut files: Vec<PathBuf> = root
+        .ancestors()
+        .flat_map(|dir| [dir.join(".cargo/config.toml"), dir.join(".cargo/config")])
+        .collect();
+    if let Some(home) = std::env::var_os("CARGO_HOME") {
+        let home = PathBuf::from(home);
+        files.extend([home.join("config.toml"), home.join("config")]);
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut any = false;
+    for file in files {
+        if let Ok(bytes) = std::fs::read(&file) {
+            println!("cargo:rerun-if-changed={}", file.display());
+            file.hash(&mut hasher);
+            bytes.hash(&mut hasher);
+            any = true;
+        }
+    }
+    if any {
+        format!("{:016x}", hasher.finish())
+    } else {
+        "none".to_owned()
     }
 }
 
@@ -215,6 +246,16 @@ fn source_ids(root: &Path, out_dir: &Path, inputs: &[&str]) -> Option<String> {
     if git(None, &ignored)?
         .lines()
         .any(|line| line.starts_with("!!"))
+    {
+        return None;
+    }
+    // Nor does one marked assume-unchanged (a lower-case tag) or
+    // skip-worktree (`S`): git may keep its committed blob for an edited file.
+    let mut flagged = vec!["ls-files", "-v", "--"];
+    flagged.extend_from_slice(inputs);
+    if git(None, &flagged)?
+        .lines()
+        .any(|line| line.starts_with(|tag: char| tag.is_ascii_lowercase() || tag == 'S'))
     {
         return None;
     }
