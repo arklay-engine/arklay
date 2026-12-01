@@ -1,0 +1,28 @@
+# s5_claire_501_flare: north and west to the flare; START, down to slot 2, the menu and USE; then stands through the
+# scene
+344 right up run
+354 up run
+362 right up run
+363 up run
+365 left up run
+366 left
+369 left up run
+381 up run
+425 right up run
+426 up run
+433 left up run
+434 up run
+439 left up
+441 up
+442 left up
+443 up
+454 right
+456
+466 start
+467
+502 down
+503
+522 confirm
+523
+542 confirm
+543

@@ -1,0 +1,33 @@
+# s5_claire_501_door0: north and west along the platform, south to the car's door; action
+344 right up run
+354 up run
+362 right up run
+363 up run
+365 left up run
+366 left
+369 left up run
+381 up run
+388 left up run
+389 up run
+407 right up run
+408 up run
+413 left up run
+414 up run
+420 left up
+421 left
+423 left up
+436 left
+438 left up
+440 left
+442 left up
+444 left
+446 left up
+450 right
+455 action
+457
+467 action
+469
+479 action
+481
+491 action
+493

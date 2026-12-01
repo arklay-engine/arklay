@@ -1,0 +1,77 @@
+# s5_leon_500_shoot: stands through the scene's start; from 644 aims up and fires every 16 ticks
+644 aim up
+656 aim up fire
+660 aim up
+672 aim up fire
+676 aim up
+688 aim up fire
+692 aim up
+704 aim up fire
+708 aim up
+720 aim up fire
+724 aim up
+736 aim up fire
+740 aim up
+752 aim up fire
+756 aim up
+768 aim up fire
+772 aim up
+784 aim up fire
+788 aim up
+800 aim up fire
+804 aim up
+816 aim up fire
+820 aim up
+832 aim up fire
+836 aim up
+848 aim up fire
+852 aim up
+864 aim up fire
+868 aim up
+880 aim up fire
+884 aim up
+896 aim up fire
+900 aim up
+912 aim up fire
+916 aim up
+928 aim up fire
+932 aim up
+944 aim up fire
+948 aim up
+960 aim up fire
+964 aim up
+976 aim up fire
+980 aim up
+992 aim up fire
+996 aim up
+1008 aim up fire
+1012 aim up
+1024 aim up fire
+1028 aim up
+1040 aim up fire
+1044 aim up
+1056 aim up fire
+1060 aim up
+1072 aim up fire
+1076 aim up
+1088 aim up fire
+1092 aim up
+1104 aim up fire
+1108 aim up
+1120 aim up fire
+1124 aim up
+1136 aim up fire
+1140 aim up
+1152 aim up fire
+1156 aim up
+1168 aim up fire
+1172 aim up
+1184 aim up fire
+1188 aim up
+1200 aim up fire
+1204 aim up
+1216 aim up fire
+1220 aim up
+1232 aim up fire
+1236 aim up
+1245

@@ -1,0 +1,18 @@
+# s5_leon_501_door0: south to the car's door; action
+344 left
+363 left up
+367 left
+369 left up
+372 left
+374 left up
+377 left
+379 left up
+386 right
+391 action
+393
+403 action
+405
+415 action
+417
+427 action
+429

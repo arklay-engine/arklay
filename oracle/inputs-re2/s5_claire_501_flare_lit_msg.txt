@@ -1,0 +1,22 @@
+# s5_claire_501_flare_lit_msg: north and west to the flare, facing it; action, and confirm to close the message
+344 right up run
+354 up run
+362 right up run
+363 up run
+365 left up run
+366 left
+369 left up run
+381 up run
+425 right up run
+426 up run
+433 left up run
+434 up run
+439 left up
+441 up
+442 left up
+443 up
+454 right
+456 action
+457
+526 confirm
+527
