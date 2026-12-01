@@ -347,6 +347,7 @@ fn damage_table(id: u8, weapon: u8) -> Option<&'static Damage> {
         DOG_ID => &DOG_DAMAGE,
         CROW_ID => &CROW_DAMAGE,
         MRX_ID => &MRX_DAMAGE,
+        TYRANT_ID => &TYRANT_DAMAGE,
         G1_ID => &G1_DAMAGE,
         G2_ID => &G2_DAMAGE,
         G3_ID => &G3_DAMAGE,
@@ -497,6 +498,15 @@ const MRX_DAMAGE: [Damage; 7] = [
     },
 ];
 
+const TYRANT_ID: u8 = crate::zombie2::TYRANT_ID;
+/// The same rows for `Em_2B` (`0x5366D0`): Mr. X's, but for the magnum's
+/// first band.
+const TYRANT_DAMAGE: [Damage; 7] = {
+    let mut rows = MRX_DAMAGE;
+    rows[3].damage = 0x04B1_3850;
+    rows
+};
+
 const G1_ID: u8 = crate::zombie2::G1_ID;
 /// The same rows for `Em_30` (`0x5369d0`).
 const G1_DAMAGE: [Damage; 7] = [
@@ -600,7 +610,8 @@ fn smg_damage(id: u8) -> Option<&'static Damage> {
         LICKER_ID | LICKER_24_ID => &LICKER,
         DOG_ID => &DOG,
         CROW_ID => &CROW,
-        MRX_ID => &MRX,
+        // `Em_2B`'s row is the same.
+        MRX_ID | TYRANT_ID => &MRX,
         G1_ID => &G1,
         G2_ID => &G2,
         G3_ID => &G3,
@@ -690,7 +701,8 @@ fn gatling_damage(id: u8) -> Option<&'static Damage> {
         LICKER_ID | LICKER_24_ID => &LICKER,
         DOG_ID => &DOG,
         CROW_ID => &CROW,
-        MRX_ID => &MRX,
+        // `Em_2B`'s row is the same.
+        MRX_ID | TYRANT_ID => &MRX,
         G1_ID => &G1,
         G2_ID => &G2,
         G3_ID => &G3,
@@ -735,7 +747,8 @@ fn spark_damage(id: u8) -> Option<&'static Damage> {
         CROW_ID => &CROW,
         LICKER_ID | LICKER_24_ID => &LICKER,
         SPIDER_ID | YOUNG_ID => &SPIDER,
-        MRX_ID => &MRX,
+        // `Em_2B`'s row is the same.
+        MRX_ID | TYRANT_ID => &MRX,
         G2_ID => &G2,
         MOTH_ID => &MOTH,
         LARVA_ID => &LARVA,
@@ -2169,6 +2182,70 @@ mod tests {
                 (0x0370_F041, HANDGUN_HEIGHTS)
             );
         }
+    }
+
+    /// `Wp_dmg_tbl[0x2B]` (`0x5366D0`), the Super Tyrant's rows from weapon 2
+    /// to 0x13 as the executable has them: the damage word, the stun word
+    /// and six heights, little-endian.
+    #[test]
+    fn the_super_tyrants_rows_are_the_executables() {
+        const ROWS: [&str; 18] = [
+            "104000010a1e8f0760f0640048f4600918fc280a",
+            "104000010a1e8f0760f0640048f4600918fc280a",
+            "0f3cf0000a00000060f0640048f4600918fc280a",
+            "5038b1040a1e8f0760f0640048f4600918fc280a",
+            "649041060a1e8f0760f0640048f4600918fc280a",
+            "32b480020a1e8f076cee200348f4600918fc280a",
+            "502c6104b41f8f076cee200348f4600918fc280a",
+            "32c820030a1e8f0780f3640030f8400618fc280a",
+            "3cf05000da1e8f0780f3640030f8400618fc280a",
+            "6594a100da1e8f0780f3640030f8400618fc280a",
+            "104000010a00000054f2640048f4600918fc280a",
+            "104000010a1e8f0760f0640048f4600918fc280a",
+            "3cf0c0030a1e8f0780f3640030f8400618fc280a",
+            "0d34d0000a12890480f3640018fc400618fc280a",
+            "145040010a1e8f0748f4640030f8400618fc280a",
+            "f4d1471f0a1e8f0748f430f830f8400618fc280a",
+            "186080010a12890480f3640018fc400618fc280a",
+            "104000010a1e8f0760f0640048f4600918fc280a",
+        ];
+        for (weapon, hex) in (2u8..).zip(ROWS) {
+            let bytes: Vec<u8> = (0..hex.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+                .collect();
+            let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+            let heights: [i32; 6] = std::array::from_fn(|n| {
+                i32::from(i16::from_le_bytes([bytes[8 + n * 2], bytes[9 + n * 2]]))
+            });
+            if matches!(weapon, 2..=8 | COLT | BERETTA | SMG | GATLING) {
+                let row = damage_table(TYRANT_ID, weapon).unwrap();
+                assert_eq!(
+                    (row.damage, row.stun, row.heights),
+                    (word(0), word(4), heights),
+                    "weapon {weapon:#x}"
+                );
+            }
+            if weapon == SPARK {
+                assert_eq!(damage_table(TYRANT_ID, weapon).unwrap().heights, heights);
+            }
+            if weapon >= 9 {
+                assert_eq!(
+                    heavy_rows(TYRANT_ID).unwrap()[usize::from(weapon) - 9],
+                    [word(0), word(4)],
+                    "weapon {weapon:#x}"
+                );
+            }
+        }
+        // Mr. X's rows but for three: the magnum's, the acid rounds' and
+        // the spark shot's damage.
+        let differs: Vec<u8> = (2..=8)
+            .filter(|&weapon| {
+                damage_table(TYRANT_ID, weapon).unwrap().damage
+                    != damage_table(MRX_ID, weapon).unwrap().damage
+            })
+            .collect();
+        assert_eq!(differs, [5]);
     }
 
     #[test]

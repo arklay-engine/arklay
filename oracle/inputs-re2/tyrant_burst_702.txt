@@ -1,0 +1,55 @@
+# room 702, in the plugs' area: START, down twice to slot 4 (the sub-machine gun or the flamethrower), the menu, EQUIP
+# (so that Pl_weapon_ch loads its own clips), up to slot 2 (a plug), the menu, USE; the action key held 36 ticks in
+# every 40 through the announcement's two slow pages; then the aim as the tyrant is let go (1204) and bursts of 60
+# ticks with 20 between (a throw takes the pad; the next press fires again)
+354 start
+358
+390 down
+394
+410 down
+414
+430 confirm
+434
+450 confirm
+454
+480 up
+484
+500 confirm
+504
+520 confirm
+524
+570 action
+606
+610 action
+646
+650 action
+686
+690 action
+726
+730 action
+766
+770 action
+806
+810 action
+846
+850 action
+886
+1208 aim
+1220 aim fire
+1280 aim
+1300 aim fire
+1360 aim
+1380 aim fire
+1440 aim
+1460 aim fire
+1520 aim
+1540 aim fire
+1600 aim
+1620 aim fire
+1680 aim
+1700 aim fire
+1760 aim
+1780 aim fire
+1840 aim
+1860 aim fire
+1920 aim

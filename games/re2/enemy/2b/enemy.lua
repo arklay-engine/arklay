@@ -5,9 +5,9 @@
 -- and the animation before `update`, and `Oba_ck_em` and `Sca_ck_em` after
 -- it. The player's side of its blows, `FUN_00483410`, is in the engine.
 --
--- Not ported: the hits (`Routine_0` 2) and the rocket's kill (3), the
--- light it gives its cut (`FUN_00481f30`), and the heartbeat's blend of
--- part 5's own vertices (the parts hanging from it move).
+-- Not ported: the rocket's kill (`Routine_0` 3), the light it gives its cut
+-- (`FUN_00481f30`), and the heartbeat's blend of part 5's own vertices (the
+-- parts hanging from it move).
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't
@@ -19,6 +19,11 @@ local TMP <const> = 0 -- `+0x218`: the routines `Mot_play_init` last saw.
 local FLAGS <const> = 1
 local PULSE <const> = 2 -- `+0x21e`: the heartbeat's step.
 local PULSE_COUNT <const> = 3 -- `DWORD_006895f8`: its count.
+local WEAPON <const> = 4 -- `+0x21f`: the weapon of the last hit.
+-- `+0x220`: what goes on bleeding each tick after a hit, by the weapon that
+-- set it (`BLEEDS`), and `+0x228`, its count.
+local BLEEDING <const> = 5
+local BLEED_COUNT <const> = 6
 local COOLDOWN <const> = 7 -- `+0x22a`: no blow is chosen until it runs out.
 local LAST_TURN <const> = 8 -- `+0x22b`: the turn to the player a tick ago.
 local HAND_X <const> = 9 -- `+0x22c`: where the claw was last tick.
@@ -35,6 +40,17 @@ local LEFT_Z <const> = 24
 -- `arg4` and `DWORD_006895cc`: where the impale holds the player.
 local HOLD_X <const> = 25
 local HOLD_Z <const> = 26
+-- `FUN_004822f0`'s two counts and their bits: one hit in four of the heavy
+-- handguns' and the gatling gun's (`DAT_006895e4`, `DAT_006895b8`), one in
+-- three of the shotguns', the grenades' and the spark shot's
+-- (`DAT_006895f4`, `DAT_00689600`).
+local FLINCH_FOUR <const> = 28
+local FLINCH_FOUR_BITS <const> = 29
+local FLINCH_THREE <const> = 30
+local FLINCH_THREE_BITS <const> = 31
+-- `DWORD_006895bc`: `+0x1d2` as the hit that began the burst's blood left it.
+local SMG_HEIGHT <const> = 32
+local SPARK_AT <const> = 33 -- `BYTE_0068960c`: the spark shot's next record.
 
 local FLAG_CHARGING <const> = 1
 local FLAG_ROCKET <const> = 2
@@ -68,6 +84,11 @@ local FIRES <const> = {
 local function i16(value)
     value = value & 0xFFFF
     return value >= 0x8000 and value - 0x10000 or value
+end
+
+local function i32(value)
+    value = value & 0xFFFFFFFF
+    return value >= 0x80000000 and value - 0x100000000 or value
 end
 
 local function i8(value)
@@ -628,6 +649,290 @@ local NORMAL <const> = {
     [8] = scene,
 }
 
+-- `0x5297d8`: where blood comes from, each `x, y, z` on its part, the turn
+-- from its facing and the part: 18 for a hit from in front, then 18 from
+-- behind, each in three sixes by where the hit landed.
+local BLOOD <const> = {
+    [0] = { 200, 600, 100, 0, 1 },
+    { 100, 400, 0, 300, 2 },
+    { 200, 600, 200, -100, 18 },
+    { 200, 200, 0, 400, 19 },
+    { 100, 700, 100, -100, 19 },
+    { 100, 700, 100, -100, 2 },
+    { 200, 0, 300, -200, 0 },
+    { 200, 100, 0, 200, 18 },
+    { 400, -200, 100, 0, 4 },
+    { 500, -400, -100, 200, 4 },
+    { 300, 600, 100, -400, 1 },
+    { 300, 400, 200, 100, 18 },
+    { 500, -100, 300, 0, 1 },
+    { 100, 0, 100, -400, 7 },
+    { 300, -200, 50, 400, 13 },
+    { 300, -300, 150, -200, 4 },
+    { 500, -200, -250, 300, 5 },
+    { 200, 100, 0, -400, 6 },
+    { -200, 500, -150, 1901, 2 },
+    { -200, 100, 50, 2601, 2 },
+    { -200, 500, -200, 2000, 1 },
+    { -300, 300, 0, 1601, 18 },
+    { -200, 100, -100, 1601, 18 },
+    { -200, 600, 0, 2301, 19 },
+    { -300, 400, -300, 2001, 1 },
+    { -400, 100, -400, 1901, 0 },
+    { -300, -200, 200, 2501, 4 },
+    { -300, 100, -300, 1701, 5 },
+    { -200, 400, 100, -1499, 7 },
+    { -200, 500, -200, -2099, 13 },
+    { -200, 100, -100, -2299, 5 },
+    { -200, -100, 100, -1799, 5 },
+    { -300, -400, -400, -2399, 5 },
+    { -300, -400, 400, -1699, 5 },
+    { -200, -200, -100, -1999, 7 },
+    { -100, -200, -100, -2199, 13 },
+}
+
+-- `FUN_00482340`: `count` effects at rows of `BLOOD` drawn from `Rnd`. Flag
+-- 2 takes the half for the side the player is on, flag 1 the six of the
+-- hit's height (`+0x1d2` as the shot left it, `band * 3 + region`, before
+-- `FUN_00482100` writes the reaction there), and flag 4 leaves the effect on
+-- the part (`FUN_00468710`);
+-- without it the effect is where the part was (`FUN_004817e0`, whose
+-- `blood_censor` is taken as 0).
+local function blood(e, count, kind, row, size, flags)
+    local base, range = 0, 0x24
+    if flags & 2 ~= 0 then
+        if e:cdir_player() then
+            base = 0x12
+        end
+        range = 0x12
+    end
+    if flags & 1 ~= 0 then
+        range = 6
+        base = base + (e:damage_no() % 3) * 6
+    end
+    for _ = 1, count do
+        local point = BLOOD[e:rnd() % range + base]
+        local dir = i16(point[4] + e:angle())
+        if flags & 4 ~= 0 then
+            e:effect(kind, row, size, dir, point[5], point[1], point[2], point[3])
+        else
+            local x, y, z = e:drawn_part_point(point[5], point[1], point[2], point[3])
+            if not x then
+                x, y, z = e:pos()
+            end
+            e:call_effect(kind, row, size, dir, i16(x), i16(y), i16(z))
+        end
+    end
+end
+
+-- `FUN_00482450`, the sub-machine gun's (and 0x12's) blood, which `+0x220`
+-- keeps calling each tick after the hit: a drop at once, then one more on
+-- each of the `+0x228` counts 4, 7 and 10 while fire is held, placed by the
+-- hit it began with. At 10 it stops calling itself; a hit by any weapon
+-- while it runs sets the count back to 0, so it draws its first drop again.
+local function bleed_smg(e)
+    local count = e:var(BLEED_COUNT)
+    if count == 0 then
+        e:set_var(SMG_HEIGHT, e:damage_no())
+        blood(e, 1, 0, 6, 0x2000, 3)
+        e:set_var(BLEEDING, 0xF)
+        e:set_var(BLEED_COUNT, 1)
+        return
+    end
+    if count == 4 or count == 7 or count == 10 then
+        local reaction = e:damage_no()
+        e:set_damage_no(e:var(SMG_HEIGHT))
+        if e:key() & 0x40 ~= 0 then
+            blood(e, 1, 0, 6, 0x1800, 3)
+        end
+        e:set_damage_no(reaction)
+        if count == 10 then
+            e:set_var(BLEEDING, 0)
+        end
+    end
+    e:set_var(BLEED_COUNT, (count + 1) & 0xFF)
+end
+
+-- `0x529988`: where the spark shot's sparks go, a tick each, by
+-- `BYTE_0068960c`'s place in its 24 records: the point on the part and the
+-- part. The records missing here have `+10`'s bit 2, which skips them; none
+-- has bit 1, which would go on to the next in the same tick.
+local SPARK_POINTS <const> = {
+    [2] = { 600, -500, -400, 5 },
+    [4] = { 100, -200, 0, 13 },
+    [6] = { 100, -300, 0, 2 },
+    [9] = { -400, 0, -200, 5 },
+    [11] = { 0, 500, 0, 19 },
+    [15] = { 0, 0, 300, 6 },
+    [17] = { -100, -100, -200, 14 },
+    [20] = { 300, -300, 200, 4 },
+    [22] = { -400, -200, 100, 8 },
+}
+
+-- `FUN_00482540`, the spark shot's sparks (kind 6, size `Rnd * 2 + 0x1400`)
+-- on the parts' `Workm`, which `+0x220` keeps calling each tick after the
+-- hit: the first call only sets it going from the first record, then one
+-- record a tick until `+0x228` reaches 0x15.
+local function sparks(e)
+    local count = e:var(BLEED_COUNT)
+    if count == 0 then
+        e:set_var(SPARK_AT, 0)
+        e:set_var(BLEEDING, 0xE)
+        e:set_var(BLEED_COUNT, 1)
+        return
+    end
+    local at = e:var(SPARK_AT)
+    local point = SPARK_POINTS[at]
+    if point then
+        e:effect(6, 0, e:rnd() * 2 + 0x1400, 0, point[4], point[1], point[2], point[3])
+    end
+    e:set_var(SPARK_AT, (at + 1) % 24)
+    if count == 0x15 then
+        e:set_var(BLEEDING, 0)
+        e:set_var(BLEED_COUNT, 0x16)
+        return
+    end
+    e:set_var(BLEED_COUNT, (count + 1) & 0xFF)
+end
+
+-- `+0x220`'s callbacks, by the weapon that set them.
+local BLEEDS <const> = { [0xE] = sparks, [0xF] = bleed_smg }
+
+-- `FUN_004822f0`: one hit in `n`, at a random place among them. The counts
+-- are the executable's own words, 0 until the first hit of a session, which
+-- neither flinches nor draws.
+local function flinch_ck(e, n, count_var, bits_var)
+    local count = e:var(count_var) & 0xFFFFFFFF
+    local left = (count - 1) & 0xFFFFFFFF
+    if count > 0x20 or left == 0 then
+        e:set_var(count_var, n)
+        e:set_var(bits_var, i32(0x80000000 >> (e:rnd() % n)))
+    else
+        e:set_var(count_var, i32(left))
+    end
+    local bits = e:var(bits_var) & 0xFFFFFFFF
+    e:set_var(bits_var, i32(bits << 1))
+    return bits & 0x80000000 ~= 0
+end
+
+-- `FUN_00482100`: the blood each weapon draws, and whether the hit makes it
+-- flinch: never during the charge's run, nor from the handguns, the flame
+-- rounds, the bowgun or the sub-machine gun. It leaves how the tyrant takes
+-- the hit in `+0x1d2` (`REACTIONS`), over where the shot landed.
+local function bleed(e)
+    e:set_var(TICKS, 0)
+    e:set_var(BLEED_COUNT, 0)
+    local weapon = e:var(WEAPON)
+    -- 0: one hit in four flinches; 1: none does; 2: one in three.
+    local class = 0
+    if weapon == 2 or weapon == 3 or weapon == 4 then
+        blood(e, 1, 0, 6, 0x2000, 3)
+        class = 1
+    elseif weapon == 5 or weapon == 6 or weapon == 0xD then
+        blood(e, 1, 0, 6, 0x2000, 3)
+    elseif weapon == 7 then
+        blood(e, 4, 0, 6, 0x2400, 3)
+        blood(e, 2, 0, 6, 0x2300, 2)
+        class = 2
+    elseif weapon == 8 then
+        blood(e, 4, 0, 6, 0x2600, 3)
+        blood(e, 4, 0, 6, 0x2500, 2)
+        class = 2
+    elseif weapon == 9 then
+        blood(e, 3, 4, 6, 0x1100, 7)
+        class = 2
+    elseif weapon == 0xA then
+        blood(e, 5, 4, 6, 0x1100, 7)
+        class = 1
+    elseif weapon == 0xB then
+        blood(e, 3, 4, 9, 0x1100, 7)
+        class = 2
+    elseif weapon == 0xC then
+        class = 1
+    elseif weapon == 0xE then
+        sparks(e)
+        class = 2
+    elseif weapon == 0xF then
+        bleed_smg(e)
+        class = 1
+    elseif weapon == 0x12 then
+        bleed_smg(e)
+    end
+    local flinches = false
+    if not has(e, FLAG_CHARGING) then
+        if class == 0 then
+            flinches = flinch_ck(e, 4, FLINCH_FOUR, FLINCH_FOUR_BITS)
+        elseif class == 2 then
+            flinches = flinch_ck(e, 3, FLINCH_THREE, FLINCH_THREE_BITS)
+        end
+    end
+    if not flinches then
+        e:set_damage_no(0)
+    elseif e:damage_flg() & 0x20 == 0 then
+        e:set_damage_no(1)
+    else
+        e:set_damage_no(2)
+    end
+end
+
+-- Reaction 0 (`0x482630`): it takes the hit and goes on with what it was
+-- doing, or walks if that wasn't a move.
+local function carry_on(e)
+    e:restore_routine()
+    if e:routine(0) ~= 1 then
+        go(e, 1)
+        return
+    end
+    local normal = NORMAL[e:routine(1)]
+    if normal then
+        normal(e)
+    end
+end
+
+-- Reaction 1 (`0x482660`): a flinch from in front, one of two clips, still
+-- turning to the player.
+local function flinch(e)
+    local three = e:routine(3)
+    if three == 0 then
+        e:set_routine(3, 1)
+        e:set_timer(0, e:rnd() & 1)
+    elseif three == 2 then
+        go(e, 1)
+        return
+    elseif three ~= 1 then
+        return
+    end
+    local ended = mot_play_sp(e, timer(e, 0) + 6, 3)
+    e:set_routine(3, (e:routine(3) + ended) & 0xFF)
+    goto_player(e, 8)
+end
+
+-- Reaction 2 (`0x4826d0`): a flinch from a hit in the back.
+local function flinch_back(e)
+    local three = e:routine(3)
+    if three == 0 then
+        e:set_routine(3, mot_play_sp(e, 5, 0xF))
+    elseif three == 1 then
+        go(e, 1)
+    end
+end
+
+local REACTIONS <const> = { [0] = carry_on, flinch, flinch_back }
+
+-- `FUN_004820c0`: a hit. The engine sets `Routine_0` 2 with the weapon in
+-- `Routine_1`.
+local function hurt(e)
+    if e:routine(1) ~= 0xFF then
+        e:set_var(WEAPON, e:routine(1))
+        e:set_routine(1, 0xFF)
+        bleed(e)
+    end
+    local reaction = REACTIONS[e:damage_no()]
+    if reaction then
+        reaction(e)
+    end
+end
+
 -- `FUN_004814b0`: the heart on part 5 beats, its morph's weight up over ten
 -- ticks and down over ten.
 local function heartbeat(e)
@@ -692,6 +997,10 @@ local function routine_word(e)
 end
 
 function update(e)
+    -- With the rocket launcher in the player's hands no shot finds it
+    -- (`Damage_cnt`'s `0x80`).
+    local count = e:damage_cnt()
+    e:set_damage_cnt(e:weapon() == 0x11 and count | 0x80 or count & 0x7F)
     e:set_sce_free(3, 0)
     local zero = e:routine(0)
     if zero == 0 then
@@ -707,11 +1016,17 @@ function update(e)
             e:set_move_no(0xFF)
         end
         e:set_var(TMP, now)
+    elseif zero == 2 then
+        hurt(e)
     end
     if not has(e, FLAG_STILL) then
         heartbeat(e)
     end
     e:seq_sound()
+    local bleeding = BLEEDS[e:var(BLEEDING)]
+    if bleeding then
+        bleeding(e)
+    end
     if e:life() < 20000 then
         e:set_sce_free(2, 1)
     end

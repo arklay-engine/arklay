@@ -1,0 +1,56 @@
+# room 702, in the plugs' area: the plugs as tyrant_plug_702.txt, then three magnum hits from the corner (its life
+# under 20000), a turn north and a run out along the west wall as its slash with both claws is under way: the walk
+# after it finds the player more than 2800 away, which with the life is the room's scene of the rocket launcher
+# thrown in; then a step onto the launcher and the crouch that takes it
+354 start
+358
+390 down
+394
+410 confirm
+414
+430 confirm
+434
+480 action
+516
+520 action
+556
+560 action
+596
+600 action
+636
+640 action
+676
+680 action
+716
+720 action
+756
+760 action
+796
+1118 aim
+1130 aim fire
+1135 aim
+1160 aim fire
+1165 aim
+1190 aim fire
+1195 aim
+1220 aim fire
+1225 aim
+1250 aim fire
+1255 aim
+1280 aim fire
+1285 aim
+1310 aim fire
+1315 aim
+1340 aim fire
+1345 aim
+1350 left
+1399 up run
+1420
+1601 up run
+1607
+1608 action
+1612
+1720 action
+1724
+1800 action
+1804
