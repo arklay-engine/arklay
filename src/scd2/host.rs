@@ -4833,9 +4833,14 @@ mod tests {
             level: 1,
         };
         assert_eq!(crate::weapon2::weapon_at_ck(&shooter, &targets, &[]), None);
+        // The work's own box and neck are its init's and the draw's: here a
+        // zombie's, where it stands.
         let mut zombie = targets[0];
         zombie.id = 0x1F;
         zombie.life = 50;
+        zombie.at = [17288, 17275];
+        zombie.at_w = 500;
+        zombie.neck_y = -1500;
         zombie.be_flg |= crate::zombie2::BE_LOW | crate::zombie2::BE_HIGH;
         assert_eq!(
             crate::weapon2::weapon_at_ck(&shooter, &[zombie], &[]),
