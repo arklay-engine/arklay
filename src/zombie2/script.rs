@@ -9107,6 +9107,89 @@ mod tests {
     }
 
     /// G1 in room 219 (`Type` 2): the init's start and routine 11, the landing.
+    mod em2c {
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        /// `Em_2C` on the stub, with `Joint_move` logged and ending when
+        /// `w.ended` says.
+        fn em2c() -> String {
+            format!(
+                "function e:joint(late)
+                     LOG[#LOG + 1] = 'joint(' .. late .. ')'
+                     return w.ended or false
+                 end
+                 function e:sce_free(index) return index == 0 and (w.free or 0) or 0 end
+                 {}",
+                include_str!("../../games/re2/enemy/2c/enemy.lua")
+            )
+        }
+
+        /// `FUN_00483ce0`: the routine, a pose of clip 0 at the frame and
+        /// blend the work's memory held (the setup's vars, as its `Life`),
+        /// `Damage_cnt` 0x80, `Be_flg`'s 0x44A and the three flames of
+        /// `FUN_00483da0` on parts 0 to 2.
+        #[test]
+        fn the_init_poses_it_as_its_memory_held_and_lights_three_flames() {
+            let setup = "w.vars = { [0] = -7172, 3, 174 } w.be = 1";
+            let names = ["clip", "joint", "set_damage_cnt", "set_shadow", "effect"];
+            let (lua, log) = run(&em2c(), setup, 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "clip(0,3,174)",
+                    "joint(4096)",
+                    "set_damage_cnt(128)",
+                    "set_shadow(0)",
+                    "effect(5,1,5632,0,0,0,0,0)",
+                    "effect(5,1,5632,0,1,0,200,0)",
+                    "effect(5,1,4608,0,2,0,0,-100)",
+                ]
+            );
+            let state: (Vec<i64>, i64, i64) = eval(
+                &lua,
+                "return { w.r[0], w.r[1], w.r[2], w.r[3] }, w.life, w.be",
+            );
+            assert_eq!(state, (vec![1, 0, 0, 0], -7172, 0x44B));
+            // With nothing handed over, each is 0.
+            let (lua, log) = run(&em2c(), "", 1, &["clip"]);
+            assert_eq!(log, ["clip(0,0,0)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.life"), 0);
+        }
+
+        /// `FUN_00483d40`: nothing until the room's script sets `Sce_free0`,
+        /// then clip 0 from its start, once; `Routine_1` 2 plays nothing
+        /// more, and neither does a `Routine_0` past 1.
+        #[test]
+        fn the_move_waits_for_sce_free0_and_plays_the_clip_once() {
+            let waiting = "w.r = { [0] = 1, 0, 0, 0 }";
+            let (lua, log) = run(&em2c(), waiting, 3, &["clip", "joint"]);
+            assert!(log.is_empty(), "{log:?}");
+            assert_eq!(eval::<i64>(&lua, "return w.r[1]"), 0);
+
+            let (lua, log) = run(
+                &em2c(),
+                &format!("{waiting} w.free = 1"),
+                3,
+                &["clip", "joint"],
+            );
+            assert_eq!(
+                log,
+                ["clip(0,0,0)", "joint(4096)", "joint(4096)", "joint(4096)"]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.r[1]"), 1);
+
+            let ending = "w.r = { [0] = 1, 1, 0, 0 } w.ended = true";
+            let (lua, log) = run(&em2c(), ending, 3, &["clip", "joint"]);
+            assert_eq!(log, ["joint(4096)"], "the clip's last frame, and no more");
+            assert_eq!(eval::<i64>(&lua, "return w.r[1]"), 2);
+
+            let other = "w.r = { [0] = 2, 0, 0, 0 } w.free = 1";
+            let (lua, log) = run(&em2c(), other, 2, &["clip", "joint", "effect"]);
+            assert!(log.is_empty(), "{log:?}");
+            assert_eq!(eval::<i64>(&lua, "return w.r[0]"), 2);
+        }
+    }
+
     mod g1_landing {
         use super::smg_flame_tyrant_ivy::{eval, run};
 

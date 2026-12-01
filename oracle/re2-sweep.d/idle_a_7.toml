@@ -52,9 +52,7 @@ entry = "room 701's door"
 setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:2"]
 record = "--rush 328 --warp 702:-10020:0:-13773:2068:0"
-expect = { tick = 344, fields = ["zm0"], note = "zm0: ref=absent ark=43,-8000,9000,-25000,0,1,8,1,0,255,1,0,16384,20200" }
-matched = "0/300"
-differs = "zm0 300"
+expect = "match"
 frame_mean = 2.19
 
 [[run]]
@@ -66,9 +64,7 @@ player = 1
 setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:2"]
 record = "--start claire --rush 328 --warp 702:-10020:0:-13773:2068:0"
-expect = { tick = 344, fields = ["zm0"], note = "zm0: ref=absent ark=43,-8000,9000,-25000,0,1,8,1,0,255,1,0,16384,20200" }
-matched = "0/300"
-differs = "zm0 300"
+expect = "match"
 frame_mean = 2.19
 
 [[run]]

@@ -494,6 +494,10 @@ pub const IVY_ID: u8 = 0x2E;
 /// The vines, `Em_2F` (`enemy/2f/enemy.lua`): the ivy's, which it grows from a
 /// room's template, and those a room places alone.
 pub const VINE_ID: u8 = 0x2F;
+/// Room 603's arm out of the pool, `Em_2C`, whose script is
+/// `enemy/2c/enemy.lua`: the tyrant's burning arm, a prop of scenario B's
+/// scene there.
+pub const EM2C_ID: u8 = 0x2C;
 /// The bodies in room 205's walls, `Em_2D`, whose script is
 /// `enemy/2d/enemy.lua`.
 pub const EM2D_ID: u8 = 0x2D;
@@ -1886,6 +1890,16 @@ impl Em<'_, '_, '_> {
         self.work().neck.position = self.z.parts.first().copied().flatten().map(|m| m.t);
     }
 
+    /// `Em_2C`: a prop a room's script moves and plays, which is its script
+    /// alone. There's no `Root_ck`, `Damage_cnt` count-down, `Oba_ck_em` or
+    /// `Sca_ck_em`, and no `fg_stop` test either: it runs while the room's
+    /// enemies are stopped.
+    fn run_prop(&mut self) {
+        self.old_pos = self.mover.player.pos;
+        self.script();
+        self.z.parts = self.mover.posed_parts();
+    }
+
     /// `Em_2E` and `Em_2F`, which leave the rest to their scripts. The ivy's
     /// `FUN_004886f0` composes its parts for its vines afterwards, and it
     /// counts the ticks it ends where it began.
@@ -1997,6 +2011,10 @@ impl Em<'_, '_, '_> {
         }
         if matches!(self.mover.tick.id, MOTH_ID | LARVA_ID) {
             self.run_moth();
+            return;
+        }
+        if self.mover.tick.id == EM2C_ID {
+            self.run_prop();
             return;
         }
         if self.mover.tick.id == EMBRYO_ID {

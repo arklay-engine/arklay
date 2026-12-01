@@ -23,7 +23,7 @@ import json
 import re
 import struct
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 
@@ -517,6 +517,46 @@ def selected(key: str, fields: list[str] | None) -> bool:
     return key.startswith("e") and "e*" in fields
 
 
+def untraced_slots(ref: Tick) -> dict[str, str]:
+    """The enemy slots a reference shows in play in `e` (as slot + 1) but doesn't list in `zm`, each with its
+    id: the recorder that made it didn't trace that id yet (`traced_enemy` in oracle-re2.py), so the reference has
+    nothing to compare the other side's rows for it with. `e` and `zm` are read on the same stop and both list a
+    work by `Be_flg`'s bit 0, so an id the recorder traced is never in one without the other. `e` lists the first
+    16 slots only, so a work in a later one (one an enemy makes: the roaches, the larvae) isn't covered."""
+    if ref.zombies is None:
+        return {}
+    listed = {row.partition(":")[0] for row in ref.zombies.split(";")} if ref.zombies != "-" else set()
+    return {
+        str(slot - 1): entity.fields.get("id", "")
+        for slot, entity in ref.entities.items()
+        if slot > 0 and str(slot - 1) not in listed
+    }
+
+
+def drop_untraced(ref: Tick, other: Tick) -> Tick:
+    """`other` (the other side's tick of the same moment) without what `untraced_slots` says `ref` can't answer:
+    the rows of `zm`, `zp` and `zd` of such a slot when `zm` holds the same id there. The rows are the recorder's
+    by id together (`zombie_trace`, `zombie_parts_trace`, `zombie_dest_trace`), and they go from the whole tick,
+    before any field is chosen, so a comparison of `zp` or `zd` alone loses them too."""
+    slots = untraced_slots(ref)
+    if not slots or other.zombies in (None, "-"):
+        return other
+    gone = {
+        slot for slot, _, values in (row.partition(":") for row in other.zombies.split(";"))
+        if slot in slots and values.split(",")[0] == slots[slot]
+    }
+    if not gone:
+        return other
+
+    def kept(rows: str | None) -> str | None:
+        if rows in (None, "-"):
+            return rows
+        return ";".join(row for row in rows.split(";") if row.partition(":")[0] not in gone) or "-"
+
+    return replace(other, zombies=kept(other.zombies), zombie_parts=kept(other.zombie_parts),
+                   zombie_dests=kept(other.zombie_dests))
+
+
 def compare_pair(ref: list[Tick], ark: list[Tick], ref_offset: int, ark_offset: int,
                  first: int, context: int, fields: list[str] | None = None) -> dict:
     """Compare the two traces at the given start offsets."""
@@ -530,7 +570,7 @@ def compare_pair(ref: list[Tick], ark: list[Tick], ref_offset: int, ark_offset: 
         left = ref[ref_offset + i]
         right = ark[ark_offset + i]
         left_fields = {k: v for k, v in tick_fields(left) if selected(k, fields)}
-        right_fields = {k: v for k, v in tick_fields(right) if selected(k, fields)}
+        right_fields = {k: v for k, v in tick_fields(drop_untraced(left, right)) if selected(k, fields)}
         keys = sorted(set(left_fields) | set(right_fields))
         differences = [
             (key, left_fields.get(key, "absent"), right_fields.get(key, "absent"))
