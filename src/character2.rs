@@ -3080,7 +3080,9 @@ mod tests {
             character.partner = None;
             character.work.routine = [1, 0, 0, 0];
             character.work.sce_free[0] = 1;
-            character.zombie = Some(crate::zombie2::Zombie::default());
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.set_sight_turn(3);
+            character.zombie = Some(zombie);
             Some(Box::new(character))
         };
         game.re2.characters.0 = vec![
@@ -3101,6 +3103,12 @@ mod tests {
         assert_eq!(routine(1), [1, 0, 0, 0], "the ivy held");
         assert_eq!(routine(2), [1, 0, 0, 0], "the machine held");
         assert_eq!(routine(3), [1, 0, 0, 0], "the arm of room 60D held");
+        // None of the props has a `Root_ck`, stopped or not: its turn stays.
+        for slot in [0, 2, 3] {
+            let character = game.re2.characters.0[slot].as_deref().unwrap();
+            let turn = character.zombie.as_ref().unwrap().sight_turn();
+            assert_eq!(turn, 3, "slot {slot}");
+        }
     }
 
     /// A prop the room placed with `Type`'s not-moved bit is in play but

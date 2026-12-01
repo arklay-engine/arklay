@@ -1,7 +1,7 @@
 -- The arm of room 60D's fuse machine, `Em_3E` (entity id 0x3E).
 --
 -- A prop the room's script drives: with the fuse case used in the machine's
--- area, `main_07` brings the arm in from where it is parked (32000, 0, 32000),
+-- area, `main_06` brings the arm in from where it is parked (32000, 0, 32000),
 -- moves and turns it itself (`pos_set`, `add_speed`) and has it play a clip at
 -- each stop by setting `Routine_0` to 1 with the clip in `Routine_1`, waiting
 -- each time until `Routine_0` is 2 again.
