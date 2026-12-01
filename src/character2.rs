@@ -421,6 +421,21 @@ pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
                 re2.effects
                     .call(call.kind, call.row, call.size, call.dir, call.at, false);
             }
+            crate::bow2::Call::EffectOn { call, slot } => match call.on {
+                Some((part, matrix, point)) => {
+                    let anchor = crate::esp2::Anchor {
+                        body: crate::esp2::Body::Enemy(slot as u8),
+                        part,
+                    };
+                    re2.effects.call_on_part(
+                        call.kind, call.row, call.size, call.dir, anchor, matrix, point,
+                    );
+                }
+                None => {
+                    re2.effects
+                        .call(call.kind, call.row, call.size, call.dir, call.at, false);
+                }
+            },
             crate::bow2::Call::Sound(id, pos) => {
                 if let Some(id) = crate::se2::SoundId::decode(id) {
                     re2.sounds

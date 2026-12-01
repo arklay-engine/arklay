@@ -1,0 +1,42 @@
+# room 212's dogs (oracle/re2-regress.d/dog_rooms.toml): EQUIP the weapon in slot 2 from the status screen as play begins, then
+# from 704 aim and hold the trigger for 40 ticks with 30 between, the gun lowered for four ticks after every third burst
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+700
+704 aim
+734 aim fire
+774 aim
+804 aim fire
+844 aim
+874 aim fire
+914
+918 aim
+948 aim fire
+988 aim
+1018 aim fire
+1058 aim
+1088 aim fire
+1128
+1132 aim
+1162 aim fire
+1202 aim
+1232 aim fire
+1272 aim
+1302 aim fire
+1342
+1346 aim
+1376 aim fire
+1416 aim
+1446 aim fire
+1486 aim
+1516 aim fire
+1556
+1560

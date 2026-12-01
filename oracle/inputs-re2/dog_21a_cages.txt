@@ -1,0 +1,3 @@
+# room 21A as Leon: a walk north into area 9, before the east cage (oracle/re2-regress.d/dog_rooms.toml)
+350 up
+410

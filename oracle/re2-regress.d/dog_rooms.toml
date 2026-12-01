@@ -1,0 +1,364 @@
+# The dogs (`Em_20`, #862) in the rooms that place them and under each class of weapon: short runs from a warp, one
+# interaction each, a picture every eighth tick. `dog_212.toml` has room 212's longer fights and its walkway.
+
+# Room 211, Leon A's first visit: the player stands 2,900 from the east dog in cut 5's view; it comes, leaps and bites.
+[[run]]
+name = "dog_211_stand"
+room = "211"
+sound = false
+ticks = 1300
+input = "none.txt"
+setup = { pos = [7000, 0, -13500], angle = 0, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1299]
+frame_stride = 8
+requires = ["zm*.r1 == 3", "p.hp < 200"]
+expect = "match"
+record = "--rush 328 --warp 211:7000:0:-13500:0:5 --life 200"
+
+# The same with flag 0:25, which places three dogs.
+[[run]]
+name = "dog_211_pack"
+room = "211"
+sound = false
+ticks = 1300
+input = "none.txt"
+setup = { pos = [7000, 0, -13500], angle = 0, health = 200, rnd = 6114, camera = 5, flags = [[0, 25]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128], [2, -11164, 0]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1299]
+frame_stride = 8
+requires = ["zm2.id == 0x20", "zm*.r1 == 3", "p.hp < 200"]
+expect = "match"
+record = "--rush 328 --warp 211:7000:0:-13500:0:5 --flag 0:25 --life 200"
+
+# Room 212's two dogs on the floor (4:83), the player standing with 40 of life: three bites, and with under 13 left the
+# jaws' reach is 700 for 1000 (`FUN_0045f7f0`) until one takes the player down (`Routine_1` 7, the kill). Recorded for
+# 1700 ticks; the game over returns to the title on 1412, which a session started in a room doesn't have.
+[[run]]
+name = "dog_212_killed"
+room = "212"
+sound = false
+ticks = 1412
+input = "none.txt"
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 40, rnd = 6114, camera = 0, flags = [[4, 83]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1411]
+frame_stride = 8
+requires = ["p.hp < 0", "zm*.r1 == 7"]
+expect = "match"
+record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 40"
+
+# Room 305's two dogs (scenario A), at the door from 304: one shot of the handgun for its noise, then nothing.
+[[run]]
+name = "dog_305_shot"
+room = "305"
+sound = false
+ticks = 1300
+input = "dog_one_shot.txt"
+input_shift = 344
+setup = { pos = [-7483, -5400, -9953], angle = 1100, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1299]
+frame_stride = 8
+requires = ["zm*.r1 == 3", "p.hp < 200", "inv has 2:17"]
+expect = "match"
+record = "--rush 328 --warp 305:-7483:-5400:-9953:1100:2 --life 200"
+
+# Room 21A as Claire: the kennel's two dogs loose (`Type` 0), the player standing at the door.
+[[run]]
+name = "dog_21a_claire_stand"
+character = 1
+player = 1
+room = "21A"
+sound = false
+ticks = 1300
+input = "none.txt"
+setup = { pos = [-15300, 0, -9700], angle = 3072, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 3902, -3011], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1299]
+frame_stride = 8
+requires = ["zm*.r1 == 3", "p.hp < 200"]
+expect = "match"
+record = "--rush 328 --start claire --warp 21A:-15300:0:-9700:3072:0 --life 200"
+
+# Room 21A as Leon: the dogs in their cages (`Type` 7 and 8, `Routine_1` 0xD and 0xF). The player walks north into area
+# 9, before the east cage, and the room's event (main_04, 4:61) has its dog leap at the bars (cut 7). From outside the
+# area: a warp into it starts the event on the tick before play, which arklay's start in the room plays a tick late
+# (#1046, group 1).
+[[run]]
+name = "dog_21a_cages"
+room = "21A"
+sound = false
+ticks = 1100
+input = "dog_21a_cages.txt"
+input_shift = 344
+setup = { pos = [-9765, 0, -10800], angle = 3072, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 3902, -3011], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1099]
+frame_stride = 8
+requires = ["zm*.r1 == 13", "zm1.r1 == 15", "zm1.r2 == 1", "cam == 7"]
+expect = "match"
+record = "--rush 328 --warp 21A:-9765:0:-10800:3072:4 --life 200"
+
+# Room 20F in scenario B: its one dog (`Type` 4, `Routine_1` 0xA) hears a shot from the door and comes.
+[[run]]
+name = "dog_20f_b_shot"
+room = "20F"
+sound = false
+ticks = 1300
+input = "dog_one_shot.txt"
+input_shift = 344
+setup = { pos = [-24807, 0, -25849], angle = 3137, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1299]
+frame_stride = 8
+requires = ["zm0.r1 == 10", "zm0.r1 == 3", "p.hp < 200", "inv has 2:17"]
+expect = "match"
+record = "--rush 328 --warp 20F:-24807:0:-26298:3137:0 --flag 1:1 --life 200"
+
+# Room 216 in scenario B with flag 8:124 (the room's init raises 5:32 by it, which places two dogs): a shot from the door.
+[[run]]
+name = "dog_216_b_shot"
+room = "216"
+sound = false
+ticks = 1300
+input = "dog_one_shot.txt"
+input_shift = 344
+setup = { pos = [12660, 0, -3979], angle = 2065, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [8, 124]], enemy_dest = [[0, 8675, 4355], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1299]
+frame_stride = 8
+requires = ["zm1.id == 0x20", "zm*.r1 == 3", "p.hp < 200", "inv has 2:17"]
+expect = "match"
+record = "--rush 328 --warp 216:12660:0:-3979:2065:0 --flag 1:1 --flag 8:124 --life 200"
+
+# Room 219 as Claire with flag 8:119: two dogs eating (`Type` 5, `Routine_1` 0xC) beside the bodies; a shot from the door.
+# While the eating clip blends in (`Hokan_flg` 0x1F at placement, 29 left on the first tick of play and none from 373),
+# each mouthful's blood starts up to 200 units from the original's: the head it starts on (part 4, as last drawn) isn't
+# where the original's is through the blend, though the dogs' rows match. The cause isn't found (#862); the twelve
+# effects that start by 373 are left out until they are gone (the last, a splash of kind 9, is out a tick sooner in
+# arklay, on 372), and every later one matches.
+[[run]]
+name = "dog_219_claire_eating"
+character = 1
+player = 1
+room = "219"
+sound = false
+ticks = 1300
+input = "dog_one_shot.txt"
+input_shift = 344
+setup = { pos = [1425, 0, -21914], angle = 3072, health = 200, rnd = 6114, camera = 1, flags = [[8, 119]], enemy_dest = [[0, 16398, -3603], [1, -8634, 30784], [2, 0, 0], [3, -22763, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 0, 0, 0], [3, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1299]
+frame_stride = 8
+requires = ["zm*.r1 == 12", "zm*.r1 == 3", "p.hp < 200"]
+ignore = [[344, 378, "esp92"], [344, 358, "esp93"], [344, 358, "esp94"], [344, 358, "esp95"], [351, 365, "esp89"], [351, 365, "esp90"], [351, 365, "esp91"], [358, 372, "esp86"], [358, 372, "esp87"], [358, 372, "esp88"], [372, 419, "esp78"], [372, 419, "esp79"], [372, 372, "espn"], [372, 372, "espk"]]
+expect = "match"
+record = "--rush 328 --start claire --warp 219:1425:0:-21914:3072:1 --flag 8:119 --life 200"
+
+# Room 212 on a first visit: the player walks into area 3, whose event has the walkway's dogs leap down to the floor
+# (`Routine_1` 0x10) and raises 4:83.
+[[run]]
+name = "dog_212_down"
+room = "212"
+sound = false
+ticks = 1100
+input = "dog_212_down.txt"
+input_shift = 344
+setup = { pos = [-15329, 0, -9605], angle = 2048, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 0x150000, 0x3f96590, 1, 480, 0, 0x41000800, 2, 0x40973b0] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat,fgcom"
+frames = [344, 1099]
+frame_stride = 8
+requires = ["zm0.r1 == 16", "zm1.r1 == 16", "p.hp < 200"]
+expect = "match"
+record = "--rush 328 --warp 212:-15329:0:-9605:2048:2 --life 200"
+
+# dog_shots.txt under EASY (`LIFE_EASY`), with what EASY's new game holds: the handgun's 18 rounds, and the 120 in slot 3
+# that its reloads take. EASY's title leaves `Rnd` at 52295.
+[[run]]
+name = "dog_212_shots_easy"
+difficulty = "easy"
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_shots.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 52295, camera = 0, flags = [[4, 83]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has 14:102"]
+expect = "match"
+record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200"
+
+# Room 212's two dogs on the floor (4:83) under each class of weapon, EQUIPped from slot 2. The shotgun (7).
+[[run]]
+name = "dog_212_shotgun"
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_shots.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 2, 18], [1, 1, 1], [2, 7, 200]], equip = 2, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has 7:179"]
+expect = "match"
+record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:7:200"
+
+# As Claire, the bowgun (0xC). The effects are compared by count and kind only: a stuck bolt's blood
+# hangs on the dog's part about 36 units from the original's (the bolt's place on the part, #862).
+[[run]]
+name = "dog_212_bowgun"
+character = 1
+player = 1
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_shots.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 3, 13], [1, 1, 1], [2, 12, 200]], equip = 3, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,espn,espk,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has c:137"]
+expect = "match"
+record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xC:200"
+
+# As Claire, the grenade launcher's grenade rounds (9).
+[[run]]
+name = "dog_212_grenade"
+character = 1
+player = 1
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_shots.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 3, 13], [1, 1, 1], [2, 9, 30]], equip = 3, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has 9:9"]
+expect = "match"
+record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:9:30"
+
+# Its flame rounds (0xA).
+[[run]]
+name = "dog_212_flame"
+character = 1
+player = 1
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_shots.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 3, 13], [1, 1, 1], [2, 10, 30]], equip = 3, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has a:9"]
+expect = "match"
+record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xA:30"
+
+# Its acid rounds (0xB).
+[[run]]
+name = "dog_212_acid"
+character = 1
+player = 1
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_shots.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 3, 13], [1, 1, 1], [2, 11, 30]], equip = 3, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has b:9"]
+expect = "match"
+record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xB:30"
+
+# The spark shot (0xE).
+[[run]]
+name = "dog_212_spark"
+character = 1
+player = 1
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_shots.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 3, 13], [1, 1, 1], [2, 14, 100]], equip = 3, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has e:76"]
+expect = "match"
+record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xE:100"
+
+# As Leon, the flamethrower (0x10), in bursts.
+[[run]]
+name = "dog_212_flamer"
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_bursts.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 2, 18], [1, 1, 1], [2, 16, 100], [3, 23, 100]], equip = 2, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has 10:90"]
+expect = "match"
+record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0x10:100 --give 3:0x17:100"
+
+# The sub-machine gun (0xF), in bursts.
+[[run]]
+name = "dog_212_smg"
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_bursts.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 2, 18], [1, 1, 1], [2, 15, 100], [3, 27, 100]], equip = 2, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has f:58"]
+expect = "match"
+record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xF:100 --give 3:0x1B:100"
+
+# The rocket launcher (0x11).
+[[run]]
+name = "dog_212_rocket"
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_shots.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 2, 18], [1, 1, 1], [2, 17, 4]], equip = 2, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0", "inv has 11:0"]
+expect = "match"
+record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0x11:4"
+
+# The gatling gun (0x12), in bursts. Its count doesn't run down, so `requires` can't name a shot of
+# its own: the handgun's 18 rounds stay as they are while the dogs die.
+[[run]]
+name = "dog_212_gatling"
+room = "212"
+sound = false
+ticks = 1600
+input = "dog_equip_bursts.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 2, 18], [1, 1, 1], [2, 18, 100]], equip = 2, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+frames = [344, 1599]
+frame_stride = 8
+requires = ["zm*.life <= 0"]
+expect = "match"
+record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0x12:100"

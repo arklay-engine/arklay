@@ -7,7 +7,7 @@
 -- are the fields of the original's work that the engine doesn't read.
 --
 -- A partner to chase (`splayer_work`) isn't ported: the dog only goes after the
--- player. Nor are the parts that a burst dog throws, or its colours in flames.
+-- player.
 
 local AREA <const> = 0 -- `+0x218`: the guide area it's heading for.
 local ANNOY <const> = 1 -- `+0x21a`: how long it's chased without biting.
@@ -41,6 +41,19 @@ local KIND_HELD <const> = 0x2000
 
 -- A dead dog's pool of blood (`FUN_0045f490`).
 local POOL_COLOR <const> = 0xBFBF10
+
+-- `BYTE_005277bc`: the parts a burst dog throws.
+local BURST_PARTS <const> = { 2, 3, 4, 7, 8, 9, 10 }
+local THROWN <const> = {}
+for _, part in ipairs(BURST_PARTS) do
+    THROWN[part] = true
+end
+
+-- A part's `Poly_rgb`: one a flame caught, a dog full of bolts, one the acid
+-- or the spark shot killed.
+local RGB_BURNT <const> = 0x3F2F
+local RGB_WOUNDS <const> = 0x202020
+local RGB_ACID <const> = 0x3F203F
 
 -- `fg_room_enemy`.
 local ROOM_HEARD <const> = 0x20
@@ -189,7 +202,7 @@ local function neck(e)
 end
 
 -- `FUN_0045f9a0`: one of `BLEED`'s drops of blood, or what a row has instead.
--- Row 4 bleeds from the player.
+-- Row 4 bleeds from the player's part, where the last draw left it.
 local function bleed(e, part, row)
     if e:var(BLEED) == 0 then
         return
@@ -200,7 +213,7 @@ local function bleed(e, part, row)
     local dir
     if row == 4 then
         dir = ((draw & (spread * 2 - 1)) + e:player_angle()) - spread
-        local x, y, z = e:player_root_point(0, 0, 0)
+        local x, y, z = e:player_part_point(part & 0x7F, 0, 0, 0)
         if x then
             e:call_effect(blood[1], blood[2], blood[4], i16(dir), x, y, z)
         end
@@ -209,6 +222,22 @@ local function bleed(e, part, row)
         e:effect(blood[1], blood[2], blood[4], i16(dir), part & 0x7F, 0, 0, 0)
     end
     e:set_var(BLEED, (e:var(BLEED) - 1) & 0xFF)
+end
+
+-- Parts 0 to 16 (the loops to `0xB6C`, by `0xAC`) take one colour.
+local function colour_parts(e, rgb)
+    for part = 0, 16 do
+        e:set_part_rgb(part, rgb)
+    end
+end
+
+-- `FUN_0045f050`: its neck turns no more and seven parts fly off as
+-- `FUN_00461f40` sends a crow's, the way it faces at 800, up at 150.
+local function burst_parts(e)
+    neck_or(e, 1)
+    for _, part in ipairs(BURST_PARTS) do
+        e:blow_part(part, e:angle(), 800, -150, 10, 0x101040, 100)
+    end
 end
 
 local function bleed_chance(e)
@@ -1553,7 +1582,9 @@ local function hurt(e)
         e:set_routine(1, 1)
         hurt_steps(e)
     elseif one == 0xB then
+        -- `switchD_0045e447::caseD_b`: the part the flame caught.
         local part = e:rnd() & 0xF
+        e:set_part_rgb(part, RGB_BURNT)
         e:set_var(BLEED, 1)
         bleed(e, part, 9)
         e:set_routine(1, 1)
@@ -1615,7 +1646,7 @@ local function die_leap(e)
         if e:rnd() & 5 ~= 0 and e:damage_no() < 3 then
             e:set_died()
             sub(e, 1, 0)
-            neck_or(e, 1)
+            burst_parts(e)
             player_hurt(e, e:cdir_player())
             e:set_var(BLEED, 0x12)
             e:clip(0x11, 0, 7)
@@ -1665,16 +1696,20 @@ local function die_burst(e)
     end
     e:set_var(BURST, 1)
     die_start(e)
-    neck_or(e, 1)
+    burst_parts(e)
     if e:routine(1) == 9 then
         e:set_var(BLEED, 1)
-        bleed(e, e:rnd() & 0xF, 7)
+        -- A part that flew off (its `Be_flg`'s `0x4A`) doesn't bleed. Only `burst_parts` gives a
+        -- dog's part those flags: no room's script drops one.
+        local part = e:rnd() & 0xF
+        if not THROWN[part] then
+            bleed(e, part, 7)
+        end
     end
     e:set_var(BLEED, 0x12)
 end
 
--- `FUN_0045f2a0`. Its bleeding also takes the colours of parts 0 to 16 to
--- 0x202020, which isn't ported.
+-- `FUN_0045f2a0`.
 local function die_many_wounds(e)
     die_start(e)
     if e:damage_no() < 3 or e:routine(1) == 0x10 then
@@ -1682,6 +1717,7 @@ local function die_many_wounds(e)
         for _ = 1, 6 do
             bleed(e, e:rnd() & 0xF, 7)
         end
+        colour_parts(e, RGB_WOUNDS)
     end
 end
 
@@ -1689,16 +1725,17 @@ end
 local function die_burning(e)
     die_start(e)
     if e:damage_no() < 3 then
+        colour_parts(e, RGB_BURNT)
         e:set_var(BLEED, 2)
         bleed(e, e:rnd() & 7, 9)
         bleed(e, (e:rnd() & 7) + 8, 10)
     end
 end
 
--- `FUN_0045f3f0`, the spark shot's death (`FUN_0045f390`'s first step). The
--- colour 0x3F203F it gives every part isn't ported.
+-- `FUN_0045f3f0`, the spark shot's death (`FUN_0045f390`'s first step).
 local function die_acid(e)
     die_start(e)
+    colour_parts(e, RGB_ACID)
     e:set_var(BLEED, 0x14)
     e:set_timer(3, 0)
     bleed(e, e:rnd() & 0xF, 0xB)
@@ -1827,8 +1864,10 @@ local function init(e)
 end
 
 -- `FUN_0045f490`: on its first tick the dead dog's shadow becomes its pool of
--- blood, 0xBFBF10 (0xBF10BF under `0x68059A`, which isn't read), and from
--- then both halves grow by 8 a tick for 0x5A ticks (`Timer3`, `+0x16b`).
+-- blood, 0xBFBF10, and from then both halves grow by 8 a tick for 0x5A ticks
+-- (`Timer3`, `+0x16b`). `blood_censor` (`0x68059A`) would make the pool
+-- 0xBF10BF and `FUN_0045f9a0`'s blood another row's: nothing in the game
+-- writes that byte, so it is 0.
 local function spread_pool(e)
     local step = e:var(POOL)
     if step == 0 then

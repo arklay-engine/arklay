@@ -1,0 +1,63 @@
+# room 212's dogs (oracle/re2-regress.d/dog_rooms.toml): EQUIP the weapon in slot 2 from the status screen as play begins (so that
+# Pl_weapon_ch loads its own clips), then from 704 aim and fire every 40 ticks, the gun lowered for four ticks every 160 so
+# that it is raised again at the nearest dog
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+700
+704 aim
+735 aim fire
+740 aim
+775 aim fire
+780 aim
+815 aim fire
+820 aim
+855 aim fire
+860
+864 aim
+895 aim fire
+900 aim
+935 aim fire
+940 aim
+975 aim fire
+980 aim
+1015 aim fire
+1020
+1024 aim
+1055 aim fire
+1060 aim
+1095 aim fire
+1100 aim
+1135 aim fire
+1140 aim
+1175 aim fire
+1180
+1184 aim
+1215 aim fire
+1220 aim
+1255 aim fire
+1260 aim
+1295 aim fire
+1300 aim
+1335 aim fire
+1340
+1344 aim
+1375 aim fire
+1380 aim
+1415 aim fire
+1420 aim
+1455 aim fire
+1460 aim
+1495 aim fire
+1500
+1504 aim
+1535 aim fire
+1540 aim
+1560
