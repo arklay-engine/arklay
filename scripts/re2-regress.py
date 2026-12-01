@@ -269,7 +269,51 @@ def setup_lua(setup: dict, room: str = "") -> str:
     # A character's `D_life_u` (slot 32: the partner's work), which nothing of one that isn't the partner writes.
     for slot, value in setup.get("enemy_life_u", []):
         lines.append(f"api:set_re2_enemy_life_u({lua_str(f'{room}:{slot}')}, {value})")
+    # The nine words of `kara_rootck2`'s frame a route search that finds no route takes `Dest` from: what the
+    # recording's stack held there (its trace's `rk`), which is the session's and no other recording's.
+    if "root_stack" in setup:
+        if len(setup["root_stack"]) != 9:
+            raise SystemExit("setup root_stack: nine words, as the reference's rk lists them")
+        lines.append(f"api:set_re2_root_stack({', '.join(str(word) for word in setup['root_stack'])})")
     return "\n".join(lines) + "\n"
+
+
+def route_frames(trace: Path) -> list[list[int]]:
+    """The words a reference's route searches with no route read (`rk=SLOT:flag,word,...;...`, hex; the slot is
+    -1 for a work that is neither an enemy's nor the partner's): each different set of nine, in the order met."""
+    frames: list[list[int]] = []
+    with open(trace, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            found = re.search(r" rk=(\S+)", line)
+            for row in found.group(1).split(";") if found else ():
+                words = [int(word, 16) for word in row.partition(":")[2].split(",")]
+                if words not in frames:
+                    frames.append(words)
+    return frames
+
+
+def route_words(trace: Path) -> list[int] | None:
+    """The words a reference's first route search with no route read, for a setup's `root_stack`; None when it
+    made none."""
+    return next(iter(route_frames(trace)), None)
+
+
+def root_stack_fault(run: dict, trace: Path) -> tuple[str | None, str | None]:
+    """A run whose setup table hands over `root_stack`: why it can't be replayed (the words aren't its
+    reference's first `rk`: the reference was recorded again, or the key was copied from another run's), and a
+    note when the reference's searches read more than one frame, since only the first is handed over."""
+    given = run.get("setup", {}).get("root_stack")
+    if given is None:
+        return None, None
+    frames = route_frames(trace)
+    listed = lambda words: "[" + ", ".join(f"0x{word:x}" if word > 4096 else str(word) for word in words) + "]"  # noqa: E731
+    if not frames:
+        return "its setup hands over a root_stack, and its reference shows no route search without a route (rk): drop the key", None
+    if [word & 0xFFFFFFFF for word in given] != frames[0]:
+        return f"its setup's root_stack isn't what its reference's searches read: root_stack = {listed(frames[0])}", None
+    if len(frames) > 1:
+        return None, f"the reference's route searches read {len(frames)} different frames, and only the first is handed over"
+    return None, None
 
 
 def choice_args(run: dict) -> list[str]:
@@ -1226,7 +1270,7 @@ def self_test() -> int:
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
                or self_test_build_proof() or self_test_base_pack() or self_test_warp_from()
                or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record()
-               or self_test_untraced())
+               or self_test_untraced() or self_test_root_stack())
     if problem:
         print(f"re2-regress self-test FAILED: {problem}", file=sys.stderr)
         return 1
@@ -1800,6 +1844,32 @@ def self_test_same_record() -> str | None:
             got = reference_setup(run, ref)
             if (got is None) != (want is None) or (want and not got.startswith(want)):
                 return f"same_record: a meta of {meta!r} gives {got!r}"
+    return None
+
+
+def self_test_root_stack() -> str | None:
+    """`root_stack`: the words a reference's `rk` hands over, and a setup that holds another recording's."""
+    with tempfile.TemporaryDirectory() as tmp:
+        trace = Path(tmp) / "ref.trace"
+        first, second = [0, 0x150000, 0xFFFFFFF0, 1, 0x1E0, 0, 0x41000800, 2, 0x161ED18], [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        trace.write_text("t=344 room=2:24 snd=-\n")
+        if route_words(trace) is not None or root_stack_fault({"setup": {}}, trace) != (None, None):
+            return "root_stack: a reference with no rk hands some over"
+        if not (root_stack_fault({"setup": {"root_stack": first}}, trace)[0] or "").endswith("drop the key"):
+            return "root_stack: a setup's words pass with a reference that shows none"
+        # A work that is no enemy's (-1) comes first, and one tick holds two searches.
+        trace.write_text("t=344 room=2:24 snd=-\n"
+                         "t=348 room=2:24 snd=- rk=-1:0,150000,fffffff0,1,1e0,0,41000800,2,161ed18;32:0,150000,fffffff0,1,1e0,0,41000800,2,161ed18\n")
+        signed = [word - (1 << 32) if word >> 31 else word for word in first]
+        if route_words(trace) != first or root_stack_fault({"setup": {"root_stack": signed}}, trace) != (None, None):
+            return f"root_stack: the words read as {route_words(trace)}"
+        fault = root_stack_fault({"setup": {"root_stack": second}}, trace)[0] or ""
+        if "root_stack = [0, 0x150000, 0xfffffff0, 1, 480, 0, 0x41000800, 2, 0x161ed18]" not in fault:
+            return f"root_stack: another recording's words give {fault!r}"
+        with open(trace, "a") as handle:
+            handle.write("t=355 room=2:24 snd=- rk=0:1,2,3,4,5,6,7,8,9\n")
+        if route_frames(trace) != [first, second] or "2 different frames" not in (root_stack_fault({"setup": {"root_stack": first}}, trace)[1] or ""):
+            return "root_stack: a second frame isn't noted"
     return None
 
 
@@ -2946,6 +3016,14 @@ def run_one(run: dict, ctx: dict) -> dict:
         result["text"] = f"the reference never meets its requires: {', '.join(unmet)} (record it again)"
         result["problems"].append("requires not met")
         return result
+    fault, note = root_stack_fault(run, ref_trace)
+    if fault:
+        # The words are one recording's: another's would send a search with no route somewhere else.
+        result["text"] = fault
+        result["problems"].append("another recording's root_stack")
+        return result
+    if note:
+        result["notes"].append(note)
     screen = run.get("ui", "game")
     setup, input_path, missing = run_inputs(run, out, name)
     if missing:
@@ -3880,6 +3958,12 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
         return 1
     publish_record(stage, dest)
     print(f"{name}: recorded into {dest}")
+    fault, _ = root_stack_fault(run, dest / "ref.trace")
+    words = route_words(dest / "ref.trace")
+    if fault:
+        print(f"{name}: {fault}")
+    elif words and "setup" in run and "root_stack" not in run["setup"]:
+        print(f"{name}: a route search found no route: its setup takes root_stack = [{', '.join(map(str, words))}]")
     return 0
 
 

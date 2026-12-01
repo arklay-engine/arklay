@@ -490,6 +490,8 @@ pub struct RootSys<'a> {
     pub player_neck: Option<[i32; 3]>,
     /// `fg_status`'s `0x10000000` and the work is `splayer_work`.
     pub partner: bool,
+    /// What `kara_rootck2`'s frame holds before it runs.
+    pub root_stack: crate::zombie2::RootStack,
 }
 
 /// `Root_ck` under `Type`'s `0x1000` (`0x4df38e`): the point it is given is
@@ -525,6 +527,7 @@ pub fn root_ck_sys(
         guides: world.guides,
         sca: world.sca,
         player_neck: world.player_neck,
+        stack: world.root_stack,
     };
     if !world.partner {
         if state.cnt & 0x7F == 0 {
@@ -2828,6 +2831,7 @@ mod tests {
             player_angle: 0,
             player_neck: None,
             partner: true,
+            root_stack: crate::zombie2::RootStack::RECORDED,
         };
         root_ck_sys(&mut partner, &mut work, [0; 3], 0x45, 0x400, &world);
         assert_eq!(partner.soba, [1000, 0]);
@@ -2848,6 +2852,7 @@ mod tests {
             player_angle: 0,
             player_neck: None,
             partner: false,
+            root_stack: crate::zombie2::RootStack::RECORDED,
         };
         let turns: Vec<u8> = (0..9)
             .map(|_| {
@@ -2874,6 +2879,7 @@ mod tests {
             player_angle: 0,
             player_neck: None,
             partner: false,
+            root_stack: crate::zombie2::RootStack::RECORDED,
         };
         crate::player2::plc_dest(&mut work, 0x45, 4, 0, 300, -400);
         assert_eq!(

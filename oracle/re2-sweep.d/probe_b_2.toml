@@ -564,10 +564,10 @@ frames = [344, 775]
 setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 2:24"]
 record = "--rush 328 --warp 212:-11250:0:-25692:3024:0 --flag 1:1"
-expect = { tick = 355, fields = ["zm0"], note = "zm0: ref=32,-7141,-5400,-9397,3202,1,0,3,0,1,56,2,0,88 ark=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88" }
+expect = { tick = 355, fields = ["zm0"], note = "zm0: ref=32,-7141,-5400,-9397,3202,1,0,3,0,1,56,2,0,88 ark=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88" }
 matched = "11/432"
-differs = "zm0 421, esp93 232, esp92 225, esp89 200, esp91 199, esp90 192, esp87 176, espk 153, espn 153, esp88 150, esp81 127, esp86 115, esp83 111, esp85 111, esp79 104, esp82 86, esp80 78, esp73 68, esp84 63, esp77 61, esp71 56, esp65 39, esp67 39, esp69 39, esp78 39, esp75 36, esp64 32, esp66 31, esp72 31, esp56 30, esp57 30, esp58 30, esp59 30, esp60 30, esp61 30, esp62 30, esp63 30, esp68 27, esp70 26, esp74 12, esp76 12"
-frame_mean = 0.16
+differs = "zm0 421, esp89 255, esp92 226, esp93 213, esp90 204, esp91 196, esp88 180, esp87 145, esp81 129, esp83 98, esp85 97, esp86 88, espk 85, espn 85, esp79 73, esp82 73, esp80 65, esp84 49, esp65 39, esp67 39, esp69 39, esp71 37, esp73 36, esp64 32, esp66 31, esp56 30, esp57 30, esp58 30, esp59 30, esp60 30, esp61 30, esp62 30, esp63 30, esp68 27, esp70 26, esp78 25, esp75 24, esp77 24, esp72 12"
+frame_mean = 0.09
 
 [[run]]
 name = "sweep_212_claire_b_probe"
@@ -582,10 +582,10 @@ frames = [344, 775]
 setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 2:24"]
 record = "--start claire --rush 328 --warp 212:-11250:0:-25692:3024:0 --flag 1:1"
-expect = { tick = 390, fields = ["zm0"], note = "zm0: ref=32,-6537,-5400,-9164,3744,1,0,3,0,1,22,0,0,88 ark=32,-6549,-5400,-9142,3776,1,0,3,0,1,22,0,0,88" }
-matched = "46/432"
-differs = "zm0 386, esp89 235, esp92 225, esp93 223, esp87 196, esp90 195, esp91 176, esp88 172, esp83 163, esp84 163, esp85 157, esp82 154, esp86 154, espk 152, espn 152, esp81 143, esp79 107, esp73 88, esp75 88, esp77 88, esp80 82, esp78 81, esp70 77, esp71 77, esp72 77, esp74 76, esp76 76, esp68 52, esp69 52, esp64 26, esp65 26, esp66 26, esp67 26"
-frame_mean = 0.15
+expect = { tick = 355, fields = ["zm0"], note = "zm0: ref=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88 ark=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88" }
+matched = "11/432"
+differs = "zm0 421, esp92 241, esp93 241, esp89 234, esp88 210, esp90 208, esp91 207, esp87 196, espk 173, espn 173, esp83 149, esp84 148, esp85 144, esp82 140, esp86 138, esp81 125, esp79 100, esp80 89, esp73 88, esp75 88, esp77 88, esp70 77, esp71 77, esp72 77, esp78 77, esp74 76, esp76 76, esp68 52, esp69 52, esp64 26, esp65 26, esp66 26, esp67 26"
+frame_mean = 0.09
 
 [[run]]
 name = "sweep_213_leon_b_probe"

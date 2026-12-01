@@ -416,10 +416,10 @@ entry = "room 211's door"
 setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 2:24"]
 record = "--rush 328 --warp 212:-11250:0:-25692:3024:0"
-expect = { tick = 355, fields = ["zm0"], note = "zm0: ref=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88 ark=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88" }
-matched = "11/300"
-differs = "zm0 289, esp93 103, esp87 102, esp91 96, esp92 96, esp89 89, esp90 89, esp88 88, espk 85, espn 85, esp86 78, esp82 50, esp83 50, esp84 50, esp85 49, esp79 38, esp81 36, esp74 29, esp75 28, esp76 28, esp77 27, esp78 27, esp69 26, esp70 26, esp72 26, esp71 24, esp73 23, esp80 12"
-frame_mean = 0.17
+expect = { tick = 358, fields = ["zm0"], note = "zm0: ref=32,-7126,-5400,-9398,3189,1,0,3,0,1,59,0,0,88 ark=32,-7126,-5400,-9398,3190,1,0,3,0,1,59,0,0,88" }
+matched = "39/300"
+differs = "zm0 261, esp92 98, esp91 89, esp89 88, esp90 88, esp88 87, esp93 87, esp87 73, esp86 51, espk 44, espn 44, esp81 36, esp82 36, esp83 36, esp84 36, esp85 36, esp74 29, esp75 28, esp76 28, esp77 27, esp78 27, esp69 26, esp70 26, esp72 26, esp79 26, esp71 12, esp73 12"
+frame_mean = 0.08
 
 [[run]]
 name = "sweep_212_claire_a_idle"
@@ -430,10 +430,10 @@ player = 1
 setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 2:24"]
 record = "--start claire --rush 328 --warp 212:-11250:0:-25692:3024:0"
-expect = { tick = 355, fields = ["zm0"], note = "zm0: ref=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88 ark=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88" }
-matched = "11/300"
-differs = "zm0 289, esp93 103, esp87 102, esp91 96, esp92 96, esp89 89, esp90 89, esp88 88, espk 85, espn 85, esp86 78, esp82 50, esp83 50, esp84 50, esp85 49, esp79 38, esp81 36, esp74 29, esp75 28, esp76 28, esp77 27, esp78 27, esp69 26, esp70 26, esp72 26, esp71 24, esp73 23, esp80 12"
-frame_mean = 0.17
+expect = { tick = 358, fields = ["zm0"], note = "zm0: ref=32,-7126,-5400,-9398,3189,1,0,3,0,1,59,0,0,88 ark=32,-7126,-5400,-9398,3190,1,0,3,0,1,59,0,0,88" }
+matched = "39/300"
+differs = "zm0 261, esp92 98, esp91 89, esp89 88, esp90 88, esp88 87, esp93 87, esp87 73, esp86 51, espk 44, espn 44, esp81 36, esp82 36, esp83 36, esp84 36, esp85 36, esp74 29, esp75 28, esp76 28, esp77 27, esp78 27, esp69 26, esp70 26, esp72 26, esp79 26, esp71 12, esp73 12"
+frame_mean = 0.08
 
 [[run]]
 name = "sweep_213_leon_a_idle"

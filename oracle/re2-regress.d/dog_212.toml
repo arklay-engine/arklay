@@ -65,3 +65,38 @@ frames = [344, 1499]
 frame_windows = [[350, 1499, 0.35], [923, 923, 0.275], [924, 1013, 0.27], [1014, 1499, 0.25]]
 expect = "match"
 record = "--warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --equip 5 --give 0:5:60 --give 1:0x14:60"
+
+# The dogs on the walkway, as a first visit has them (no flag 4:83; the room sweep's 212, #867). Dog 0 walks in guide
+# area 3, which like area 2 has no links, toward `Rnd_area`'s areas: `kara_rootck2` finds no route from it and takes
+# `Dest` from nine words of its frame that only a found route writes, so from what the session's drawing left on the
+# stack (the trace's `rk`, handed over as `root_stack`: a window's size, a float and two heap pointers, which differ
+# from one recording to the next). The player stands at the door from 211.
+[[run]]
+name = "dog_212_walkway"
+room = "212"
+sound = false
+ticks = 944
+input = "none.txt"
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 0x150000, 0x147f1f8, 1, 480, 0, 0x41000800, 2, 0x161ed18] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm*,zd,esp,fgstat"
+frames = [344, 943]
+frame_stride = 8
+requires = ["rk", "zm0.r2 == 3"]
+expect = "match"
+record = "--warp 212:-11250:0:-25692:3024:0"
+
+# The same under the sweep's probe input (a walk and a run forward, a turn, three aimed shots, a last run).
+[[run]]
+name = "dog_212_walkway_probe"
+room = "212"
+sound = false
+ticks = 776
+input = "sweep_probe.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 0x150000, 0x147f080, 1, 480, 0, 0x41000800, 2, 0x161ed18] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zd,esp,fgstat"
+frames = [344, 775]
+frame_stride = 8
+requires = ["rk", "zm0.r2 == 3"]
+expect = "match"
+record = "--warp 212:-11250:0:-25692:3024:0"

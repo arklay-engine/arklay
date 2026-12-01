@@ -450,6 +450,17 @@ function HookApi:set_re2_enemy_dest(pair, x, z) end
 ---@param z integer
 function HookApi:set_re2_enemy_speed(pair, x, y, z) end
 
+---The nine words of its stack frame the original's route search
+---(`kara_rootck2`) works an enemy's destination out from when it finds no
+---route: from a guide area with no links, such as room 212's walkway. The
+---original never writes them there, so they hold what the session's
+---drawing left on the stack, and a run hands over its own recording's (the
+---trace's `rk`): whether the edge runs along z (0 or 1), the point on the
+---edge, the point after it, and the edge's two corners, x and z each. A
+---word is 32 bits, signed or not.
+---@param ... integer
+function HookApi:set_re2_root_stack(...) end
+
 ---The `D_life_u` the next character (an id of 0x40 or more) a room's
 ---`sce_em_set` places in a slot starts with, which the original takes from
 ---whatever its new work's memory held and nothing of a character that isn't
