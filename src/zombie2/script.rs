@@ -7786,8 +7786,9 @@ mod tests {
         fn the_smgs_later_drops_keep_the_hits_height() {
             let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
             let setup = "w.r = { [0] = 2, 0xF, 0, 0 } w.life = 20100 w.damage_no = 5
-                         w.draws = { 1, 0, 1 } w.vars[12] = 4 w.vars[13] = 0
+                         w.draws = { 1, 1 } w.vars[12] = 4 w.vars[13] = 0
                          w.last = { [0] = 1, 0x11, 1, 0 }
+                         function e:cdir_player() return false end
                          function e:key() return 0x40 end
                          function e:joint() return false end";
             let (lua, log) = run(script, setup, 4, &["effect("]);
