@@ -4478,16 +4478,21 @@ mod tests {
         assert_eq!(zombie.last_routine, [2, 0xA, 0, 0]);
         // A bolt's hit (`0xc02`) is never kept, and a bolt's kill (`0xc03`)
         // only by a search for every body.
-        character.work.routine = [2, 0xC, 0, 0];
-        take_blast(&mut character, &mut zombie, &blast(true));
-        take_blast(&mut character, &mut zombie, &blast(false));
-        assert_eq!(zombie.last_routine, [2, 0xA, 0, 0]);
-        character.work.routine = [3, 0xC, 0, 0];
-        take_blast(&mut character, &mut zombie, &blast(false));
-        assert_eq!(zombie.last_routine, [2, 0xA, 0, 0]);
-        character.work.routine = [3, 0xC, 0, 0];
-        take_blast(&mut character, &mut zombie, &blast(true));
-        assert_eq!(zombie.last_routine, [3, 0xC, 0, 0]);
+        let kept = [1, 7, 7, 7];
+        for (found, every, saved) in [
+            ([2, 0xC, 0, 0], true, kept),
+            ([2, 0xC, 0, 0], false, kept),
+            ([3, 0xC, 0, 0], false, kept),
+            ([3, 0xC, 0, 0], true, [3, 0xC, 0, 0]),
+            // Only the whole word is a bolt's.
+            ([2, 0xC, 1, 0], false, [2, 0xC, 1, 0]),
+        ] {
+            zombie.last_routine = kept;
+            character.work.routine = found;
+            take_blast(&mut character, &mut zombie, &blast(every));
+            assert_eq!(zombie.last_routine, saved, "{found:?} {every}");
+            assert_eq!(character.work.routine, [2, 0xA, 0, 0]);
+        }
     }
 
     #[test]
