@@ -794,6 +794,24 @@ impl Effects {
         }
     }
 
+    /// The slots the call that made `first` made, while it is the last call.
+    pub(crate) fn made_by(&self, first: usize) -> Vec<usize> {
+        if self.made.first() == Some(&first) {
+            self.made.clone()
+        } else {
+            vec![first]
+        }
+    }
+
+    /// `Esp_kill`'s end for each of `slots`.
+    pub(crate) fn kill_slots(&mut self, slots: &[usize]) {
+        for &index in slots {
+            if let Some(slot) = self.slots.get_mut(index) {
+                slot.kill();
+            }
+        }
+    }
+
     /// `Esp_call2`, `Esp_call3D` and `Esp_call3D2`: `Esp_call` with an id for
     /// [`Self::kill_group`] and a turn for what's drawn in 3D.
     pub fn call_placed(&mut self, call: EsprCall) -> Option<usize> {
@@ -1064,6 +1082,20 @@ impl Effects {
     pub(crate) fn test_matrix_keys(&self) -> Vec<MatrixKey> {
         let live = self.slots.iter().rev().filter(|slot| slot.live());
         live.map(Slot::matrix).collect()
+    }
+
+    /// [`Self::test_matrix_keys`] with each slot's index.
+    #[cfg(test)]
+    pub(crate) fn test_matrix_slots(&self) -> Vec<(usize, MatrixKey)> {
+        let slots = self.slots.iter().enumerate().rev();
+        let live = slots.filter(|(_, slot)| slot.live());
+        live.map(|(index, slot)| (index, slot.matrix())).collect()
+    }
+
+    /// The slot the next call takes, for other modules' tests.
+    #[cfg(test)]
+    pub(crate) fn test_free_top(&self) -> usize {
+        self.free_below(self.slots.len()).unwrap()
     }
 
     /// A slot's place, for other modules' tests.

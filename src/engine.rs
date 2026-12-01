@@ -22206,7 +22206,7 @@ fn tick_re2_scripts(context: &mut RoomContext<'_>) {
         .re2
         .pending_esprs
         .iter()
-        .filter_map(|(_, matrix, _)| *matrix)
+        .filter_map(|pending| pending.matrix)
         .filter(|matrix| matrix.slot.is_none() && matrix.object.is_none())
         .filter_map(|matrix| matrix.part)
         .collect();

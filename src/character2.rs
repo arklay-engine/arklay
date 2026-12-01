@@ -799,22 +799,58 @@ pub(crate) fn run_esprs(
     npc_models: &mut EntityModelCache,
     player_parts: &[(usize, player2::Matrix)],
 ) {
+    let pending = std::mem::take(&mut game.re2.pending_esprs);
+    let count = pending.len();
+    // What each call made, and how many calls the pass had asked for when a
+    // kill took it: it goes then, so the calls after it find its slots free.
+    let mut made: Vec<(Vec<usize>, Option<usize>)> = Vec::new();
+    for (index, pending) in pending.into_iter().enumerate() {
+        kill_made(&mut game.re2.effects, &made, index);
+        let args = (room, pack, &mut *npc_models, player_parts);
+        let first = run_espr(game, args, pending.call, pending.matrix, pending.root);
+        let slots = first.map_or(Vec::new(), |first| game.re2.effects.made_by(first));
+        made.push((slots, pending.killed_at));
+    }
+    kill_made(&mut game.re2.effects, &made, count);
+}
+
+/// The kills of [`run_esprs`]'s calls that came when `asked` were waiting.
+fn kill_made(
+    effects: &mut crate::esp2::Effects,
+    made: &[(Vec<usize>, Option<usize>)],
+    asked: usize,
+) {
+    for (slots, killed_at) in made {
+        if *killed_at == Some(asked) {
+            effects.kill_slots(slots);
+        }
+    }
+}
+
+/// One of [`run_esprs`]'s calls: the first slot it made.
+fn run_espr(
+    game: &mut GameState,
+    (room, pack, npc_models, player_parts): (
+        &RoomState,
+        &Pack,
+        &mut EntityModelCache,
+        &[(usize, player2::Matrix)],
+    ),
+    call: EsprCall,
+    matrix: Option<crate::scd2::host::EsprMatrix>,
+    root: Option<player2::Matrix>,
+) -> Option<usize> {
     let scenario = game.id.player_flag & 1;
-    for (call, matrix, root) in std::mem::take(&mut game.re2.pending_esprs) {
+    {
         // The world's and an object's, which waited behind a character's.
         let matrix = match matrix {
-            None => {
-                game.re2.effects.call_placed(call);
-                continue;
-            }
+            None => return game.re2.effects.call_placed(call),
             Some(crate::scd2::host::EsprMatrix {
                 object: Some(object),
                 ..
             }) => {
-                if let Some(world) = root {
-                    game.re2.effects.call_placed_on_object(call, object, world);
-                }
-                continue;
+                let world = root?;
+                return game.re2.effects.call_placed_on_object(call, object, world);
             }
             Some(matrix) => matrix,
         };
@@ -872,8 +908,7 @@ pub(crate) fn run_esprs(
                 body,
                 part: part as u8,
             };
-            game.re2.effects.call_placed_on_part(call, anchor, world);
-            continue;
+            return game.re2.effects.call_placed_on_part(call, anchor, world);
         }
         let at = place_on(&world, call.at);
         let work = crate::esp2::WorkMatrix {
@@ -882,7 +917,7 @@ pub(crate) fn run_esprs(
         };
         game.re2
             .effects
-            .call_placed_on_work(EsprCall { at, ..call }, work);
+            .call_placed_on_work(EsprCall { at, ..call }, work)
     }
 }
 
