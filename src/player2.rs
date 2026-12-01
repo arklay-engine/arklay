@@ -10945,6 +10945,116 @@ mod tests {
         assert_eq!(setup.work.bank, Bank::Weapon);
     }
 
+    /// `FUN_00483410`: the Super Tyrant's slash throws the player back the
+    /// way it faces (clip 3 of its `pSub1` bank, 700 a tick less 100 for
+    /// five ticks), lands them (clip 4, sound `0x22a0001`) and hands them
+    /// back; `Damage_cnt`'s `0x80` holds through the fall.
+    #[test]
+    fn the_super_tyrants_slash_throws_the_player_back() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 4, 0);
+        setup.work.routine = [MODE_HELD, 1, 0, 0];
+        setup.work.sounds.clear();
+        let mut life = 200;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        let from = setup.player.pos;
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        let work = &setup.work;
+        assert_eq!(work.routine, [MODE_HELD, 1, 1, 0]);
+        assert_eq!((work.bank, work.move_no), (Bank::Held, 3));
+        assert_eq!(work.sounds, [0x401_0001]);
+        assert_eq!((work.spd[0], work.damage_cnt & 0x80), (600, 0x80));
+        assert_eq!(setup.player.pos[0] - from[0], 700);
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 2);
+        assert_eq!(setup.player.pos[0] - from[0], 700 + 600 + 500 + 400 + 300);
+        run_held_by(&mut setup, &mut life, tyrant, |work| {
+            work.routine[0] == MODE_MOVE
+        });
+        assert_eq!(setup.work.sounds, [0x401_0001, 0x22A_0001]);
+        assert_eq!(setup.work.damage_cnt, 0);
+        assert_eq!(life, 200);
+    }
+
+    /// A wall in the throw's way (`Sca_info`'s 1) takes the slam instead:
+    /// clip 1 with sounds `0x4020001` and `0x2290001`, the sit against it
+    /// (clip 5), the getting up (clip 2) and the player's own clip 6.
+    #[test]
+    fn the_super_tyrants_throw_ends_against_a_wall() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 4, 0);
+        setup.work.routine = [MODE_HELD, 1, 0, 0];
+        setup.work.sounds.clear();
+        setup.work.sca_hit = true;
+        let mut life = 200;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        assert_eq!(setup.work.routine, [MODE_HELD, 1, 5, 0]);
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        assert_eq!((setup.work.routine[2], setup.work.move_no), (6, 1));
+        assert_eq!(setup.work.sounds, [0x401_0001, 0x402_0001, 0x229_0001]);
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 8);
+        assert_eq!(setup.work.move_no, 5);
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 10);
+        assert_eq!((setup.work.move_no, setup.work.damage_cnt), (2, 0));
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 0xB);
+        run_held_by(&mut setup, &mut life, tyrant, |work| {
+            work.routine[0] == MODE_MOVE
+        });
+        assert_eq!(setup.work.bank, Bank::Pld);
+    }
+
+    /// A blow from behind (`Routine_1` 2) carries the player forward at 300
+    /// a tick less 15 on clip 6 (sound `0x4020001`), then gets them up.
+    #[test]
+    fn the_super_tyrants_blow_from_behind_carries_the_player_on() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 4, 0);
+        setup.work.routine = [MODE_HELD, 2, 0, 0];
+        setup.work.sounds.clear();
+        let mut life = 200;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        let from = setup.player.pos;
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        let work = &setup.work;
+        assert_eq!(
+            (work.routine[2], work.bank, work.move_no),
+            (1, Bank::Held, 6)
+        );
+        assert_eq!(work.sounds, [0x402_0001]);
+        assert_eq!((work.spd[0], work.damage_cnt & 0x80), (285, 0x80));
+        assert_eq!(setup.player.pos[0] - from[0], 300);
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 3);
+        assert_eq!((setup.work.move_no, setup.work.damage_cnt), (2, 0));
+        run_held_by(&mut setup, &mut life, tyrant, |work| {
+            work.routine[0] == MODE_MOVE
+        });
+        assert_eq!(setup.work.sounds, [0x402_0001]);
+    }
+
+    /// The impale (`Routine_1` 0) plays clip 0 to frame `0x6c` and stays
+    /// there: nothing hands the player back.
+    #[test]
+    fn the_super_tyrants_impale_keeps_the_player() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 0x70, 0);
+        setup.work.routine = [MODE_HELD, 0, 0, 0];
+        let mut life = -1;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        assert_eq!((setup.work.bank, setup.work.move_no), (Bank::Held, 0));
+        assert_eq!(setup.work.routine, [MODE_HELD, 0, 2, 0]);
+        // Blood from the wound on the first tick: four of row 6.
+        assert_eq!(setup.work.effects.len(), 4);
+        assert!(setup.work.effects.iter().all(|effect| effect.row == 6));
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 3);
+        assert_eq!(setup.work.move_cnt, 0x6C);
+        for _ in 0..5 {
+            run_held_by(&mut setup, &mut life, tyrant, |_| true);
+            assert_eq!(setup.work.routine, [MODE_HELD, 0, 3, 0]);
+            assert_eq!(setup.work.move_cnt, 0x6C);
+        }
+    }
+
     /// `FUN_0047cf90`: a cockroach's landing starts clip 0 of the hold's bank
     /// (`pSub1`) with sound `0x4000001`, going on into its `Joint_move` in
     /// the same tick, then clip 1, which loops until the roaches end it.
