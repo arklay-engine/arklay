@@ -120,9 +120,7 @@ entry = "room 306's door"
 setup = { pos = [-7483, -5400, -9953], angle = 1100, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 3:5"]
 record = "--rush 328 --warp 305:-7483:-5400:-9953:1100:2"
-expect = { tick = 473, fields = ["esp93"], note = "esp93: ref=0,5,0,15,b003,18,-6159,-6383,-19862 ark=0,5,0,15,b003,18,-6271,-6427,-19530" }
-matched = "186/300"
-differs = "esp93 103, esp92 102, esp91 101, esp90 100, esp94 76, esp95 76, esp89 64, esp87 44, esp86 43, esp85 42, esp81 39, esp82 39, esp88 39, esp79 38, esp80 38, esp77 37, esp78 37, esp76 36, esp75 35, esp73 34, esp74 34, esp64 33, esp65 33, esp66 33, esp67 33, esp68 33, esp69 33, esp70 33, esp71 33, esp72 33, espk 30, espn 30, esp62 27, esp63 27, esp83 26, esp84 26"
+expect = "match"
 frame_mean = 0.09
 
 [[run]]
@@ -134,9 +132,7 @@ player = 1
 setup = { pos = [-7483, -5400, -9953], angle = 1100, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 3:5"]
 record = "--start claire --rush 328 --warp 305:-7483:-5400:-9953:1100:2"
-expect = { tick = 473, fields = ["esp93"], note = "esp93: ref=0,5,0,15,b003,18,-6159,-6383,-19862 ark=0,5,0,15,b003,18,-6271,-6427,-19530" }
-matched = "186/300"
-differs = "esp93 103, esp92 102, esp91 101, esp90 100, esp89 84, esp94 76, esp95 76, esp88 57, esp87 44, esp85 42, esp84 41, esp81 39, esp82 39, esp79 38, esp80 38, esp77 37, esp78 37, esp76 36, esp75 35, esp73 34, esp74 34, esp64 33, esp65 33, esp66 33, esp67 33, esp68 33, esp69 33, esp70 33, esp71 33, esp72 33, espk 30, espn 30, esp62 27, esp63 27, esp83 26, esp86 26"
+expect = "match"
 frame_mean = 0.08
 
 [[run]]

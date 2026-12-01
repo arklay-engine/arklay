@@ -1775,7 +1775,8 @@ impl UserData for Api {
         methods.add_method_mut("rot_neck", |_, e, ()| {
             let em = e.em();
             let target = em.world.player_neck;
-            em.mover.rot_neck_dog(target);
+            let drawn = [2, 3].map(|part| Some(em.z.drawn.get(part).copied().flatten()?.t));
+            em.mover.rot_neck_dog(target, drawn);
             Ok(())
         });
         // `Em_seq_sound`.

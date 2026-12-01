@@ -164,10 +164,8 @@ frames = [344, 775]
 setup = { pos = [-7483, -5400, -9953], angle = 1100, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 3:5"]
 record = "--rush 328 --warp 305:-7483:-5400:-9953:1100:2"
-expect = { tick = 475, fields = ["esp95"], note = "esp95: ref=0,5,0,15,b003,18,-6303,-6377,-18993 ark=0,5,0,15,b003,18,-6414,-6405,-18918" }
-matched = "366/432"
-differs = "esp90 41, esp91 41, esp92 41, esp93 41, esp94 41, esp95 41, esp65 27, esp66 27, esp67 27, esp68 27, esp70 27, esp72 27, esp74 26, esp76 26, esp78 26, esp80 26, esp82 26, esp83 26, esp84 26, esp85 26, esp86 26, esp87 26, esp88 26, esp89 26, espk 10, espn 10"
-frame_mean = 0.21
+expect = "match"
+frame_mean = 0.2
 
 [[run]]
 name = "sweep_305_claire_a_probe"
@@ -182,10 +180,8 @@ frames = [344, 775]
 setup = { pos = [-7483, -5400, -9953], angle = 1100, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 3:5"]
 record = "--start claire --rush 328 --warp 305:-7483:-5400:-9953:1100:2"
-expect = { tick = 475, fields = ["esp95"], note = "esp95: ref=0,5,0,15,b003,18,-6303,-6377,-18993 ark=0,5,0,15,b003,18,-6414,-6405,-18918" }
-matched = "366/432"
-differs = "esp90 41, esp91 41, esp92 41, esp93 41, esp94 41, esp95 41, esp65 27, esp66 27, esp67 27, esp68 27, esp70 27, esp72 27, esp74 26, esp76 26, esp78 26, esp80 26, esp82 26, esp83 26, esp84 26, esp85 26, esp86 26, esp87 26, esp88 26, esp89 26, espk 10, espn 10"
-frame_mean = 0.22
+expect = "match"
+frame_mean = 0.21
 
 [[run]]
 name = "sweep_306_leon_a_probe"

@@ -1661,6 +1661,9 @@ impl Em<'_, '_, '_> {
             self.z.vars[DOG_JAW] = x;
             self.z.vars[DOG_JAW + 1] = z;
         }
+        // The head's turn is drawn only on a tick the script's `rot_neck`
+        // runs (`FUN_0045f5b0`).
+        self.work().neck.two_turned = false;
         self.script();
         self.oba_ck_em();
         self.sca_ck_em();
