@@ -1,0 +1,5 @@
+# One shot of the gun in hand as play begins, for its noise: the room's dogs hear it and come (oracle/re2-regress.d/dog_rooms.toml)
+350 aim
+370 aim fire
+375 aim
+380

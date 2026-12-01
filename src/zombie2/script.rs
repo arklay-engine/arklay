@@ -6813,6 +6813,16 @@ mod tests {
         /// Routine_2, Spd_x, Spd_y, +0x219, +0x223, Damage_cnt, the draws,
         /// the effects)`.
         fn dog_hit(zero: u8, weapon: u8, two: u8, damage_no: u8, setup: &str) -> Vec<i64> {
+            dog_tick(zero, weapon, two, damage_no, setup)
+                .globals()
+                .get("R")
+                .unwrap()
+        }
+
+        /// `dog_hit`'s tick, for what it left in the globals: `R`, each
+        /// `set_part_rgb` as `{ part, rgb }` in `RGB`, each `blow_part`'s
+        /// arguments in `BLOWN` and each effect's part, kind and row in `BLED`.
+        fn dog_tick(zero: u8, weapon: u8, two: u8, damage_no: u8, setup: &str) -> mlua::Lua {
             let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
             let script = include_str!("../../games/re2/enemy/20/enemy.lua");
             lua.load(format!(
@@ -6836,7 +6846,14 @@ mod tests {
                  function e:damage_cnt() return w.cnt end
                  function e:set_damage_cnt(v) w.cnt = v end
                  function e:rnd() w.drawn = w.drawn + 1 return 1 end
-                 function e:effect() w.effects = w.effects + 1 end
+                 RGB, BLOWN, BLED = {{}}, {{}}, {{}}
+                 function e:effect(kind, row, size, dir, part)
+                     w.effects = w.effects + 1
+                     BLED[#BLED + 1] = {{ part, kind, row }}
+                 end
+                 function e:set_part_rgb(part, rgb) RGB[#RGB + 1] = {{ part, rgb }} end
+                 function e:blow_part(...) BLOWN[#BLOWN + 1] = {{ ... }} end
+                 function e:angle() return 0x345 end
                  function e:body_box() return 0, 0, 0, 0 end
                  function e:joint() return false end
                  function e:pos() return 0, 0, 0 end
@@ -6849,7 +6866,7 @@ mod tests {
             ))
             .exec()
             .unwrap();
-            lua.globals().get("R").unwrap()
+            lua
         }
 
         /// `Em20_Hurt`'s table (`0x52766c`) sends 0xF to the blasts' case
@@ -7067,6 +7084,89 @@ mod tests {
             assert_eq!(effects(crate::player2::SMG), 1);
             assert_eq!(effects(crate::player2::FLAMETHROWER), 7);
             assert_eq!(effects(0xA), 1);
+        }
+
+        /// Every `set_part_rgb` of a tick, as `(part, rgb)`.
+        fn dog_colours(lua: &mlua::Lua) -> Vec<(i64, i64)> {
+            let rgb: Vec<Vec<i64>> = lua.globals().get("RGB").unwrap();
+            rgb.into_iter().map(|call| (call[0], call[1])).collect()
+        }
+
+        /// The deaths' colours, each on parts 0 to 16 (the loops to `0xB6C`):
+        /// `FUN_0045f2a0`'s 0x202020 with its six bloods (0xA, the bowgun's,
+        /// under `Damage_no` 3, and 0x10 always), `FUN_0045f310`'s 0x3F2F
+        /// under `Damage_no` 3 (0xB, the flame rounds') and `FUN_0045f3f0`'s
+        /// 0x3F203F (0xE, the spark shot's).
+        #[test]
+        fn a_dead_dogs_parts_take_the_colour_of_what_killed_it() {
+            let all = |rgb: i64| (0..=16).map(|part| (part, rgb)).collect::<Vec<_>>();
+            let colours =
+                |weapon: u8, damage_no: u8| dog_colours(&dog_tick(3, weapon, 0, damage_no, ""));
+            assert_eq!(colours(0xA, 2), all(0x202020));
+            assert_eq!(colours(0xA, 3), []);
+            assert_eq!(colours(crate::player2::FLAMETHROWER, 4), all(0x202020));
+            assert_eq!(colours(0xB, 2), all(0x3F2F));
+            assert_eq!(colours(0xB, 3), []);
+            assert_eq!(colours(0xE, 4), all(0x3F203F));
+            assert_eq!(colours(crate::player2::SMG, 0), []);
+        }
+
+        /// A flame round's hit (`switchD_0045e447::caseD_b`) colours the one
+        /// part it draws, 0x3F2F, and that part bleeds `DAT_005277e8`'s row 9
+        /// (kind 4, row 15).
+        #[test]
+        fn a_flame_rounds_hit_colours_the_part_it_draws() {
+            let lua = dog_tick(
+                2,
+                0xB,
+                0,
+                2,
+                "function e:rnd() w.drawn = w.drawn + 1 return 0x25 end",
+            );
+            assert_eq!(dog_colours(&lua), [(5, 0x3F2F)]);
+            let bled: Vec<Vec<i64>> = lua.globals().get("BLED").unwrap();
+            assert_eq!(bled[0], [5, 4, 15]);
+        }
+
+        /// `FUN_0045f200`, the burst (5, 6, 9, 0x11 and 0x13 in
+        /// `FUN_0045ee20`'s table): `FUN_0045f050` sends `BYTE_005277bc`'s
+        /// seven parts off the way the dog faces at 800 and up at 150,
+        /// falling by 10 and slowing by 100, in 0x101040. The shotgun's (9)
+        /// draws a part to bleed row 7 (kind 5, row 3), which a part that flew off doesn't
+        /// (its `Be_flg`'s `0x4A`), and nor then is its blood's own draw
+        /// made; from `Damage_no` 3 on the shotgun's is the plain death.
+        #[test]
+        fn a_burst_dog_throws_seven_parts() {
+            let blown = |lua: &mlua::Lua| -> Vec<Vec<i64>> { lua.globals().get("BLOWN").unwrap() };
+            let parts = [2, 3, 4, 7, 8, 9, 10];
+            let rows = |lua: &mlua::Lua| -> Vec<(i64, i64)> {
+                let bled: Vec<Vec<i64>> = lua.globals().get("BLED").unwrap();
+                bled.into_iter().map(|call| (call[1], call[2])).collect()
+            };
+            for weapon in [5, 6, 9, 0x11, 0x13] {
+                let lua = dog_tick(3, weapon, 0, 2, "");
+                let expected: Vec<Vec<i64>> = parts
+                    .iter()
+                    .map(|&part| vec![part, 0x345, 800, -150, 10, 0x101040, 100])
+                    .collect();
+                assert_eq!(blown(&lua), expected, "weapon {weapon:#x}");
+            }
+            // The stub's draw is 1, a part that stays: its row 7 follows `hurt_start`'s blood.
+            let stays = dog_tick(3, 9, 0, 2, "");
+            assert!(rows(&stays).contains(&(5, 3)));
+            let draws: Vec<i64> = stays.globals().get("R").unwrap();
+            // Part 3 flew off: no row 7, and one draw fewer.
+            let flew = dog_tick(
+                3,
+                9,
+                0,
+                2,
+                "function e:rnd() w.drawn = w.drawn + 1 return 3 end",
+            );
+            assert!(!rows(&flew).contains(&(5, 3)));
+            let fewer: Vec<i64> = flew.globals().get("R").unwrap();
+            assert_eq!(fewer[7], draws[7] - 1);
+            assert_eq!(blown(&dog_tick(3, 9, 0, 3, "")), Vec::<Vec<i64>>::new());
         }
     }
 

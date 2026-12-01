@@ -191,6 +191,13 @@ pub fn aim_parts(id: u8) -> [u8; 4] {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
     Effect(crate::player2::EffectCall),
+    /// `Esp_call` with the `Workm` of the part a bolt is stuck in (the call's
+    /// `on`), in enemy slot `slot`: the effect keeps that part, and one whose
+    /// row follows goes where the part goes.
+    EffectOn {
+        call: crate::player2::EffectCall,
+        slot: usize,
+    },
     Sound(u32, [i32; 3]),
     Blast(crate::weapon2::BlastEffect),
     /// The body's `+0x200` now holds the bolt, stuck in `part`.
@@ -328,7 +335,11 @@ fn ground(sca: Option<&crate::state::Sca>, at: [i32; 3], radius: i32) -> crate::
 }
 
 fn effect(world: &mut World<'_>, word: u32, dir: i16, at: [i16; 3]) {
-    world.calls.push(Call::Effect(crate::player2::EffectCall {
+    world.calls.push(Call::Effect(effect_call(word, dir, at)));
+}
+
+fn effect_call(word: u32, dir: i16, at: [i16; 3]) -> crate::player2::EffectCall {
+    crate::player2::EffectCall {
         kind: (word >> 24) as u8,
         row: (word >> 16) as u8,
         size: word as u16,
@@ -338,7 +349,24 @@ fn effect(world: &mut World<'_>, word: u32, dir: i16, at: [i16; 3]) {
         on: None,
         turn: None,
         generation: None,
-    }));
+    }
+}
+
+/// The blood of a bolt in a body (`pl_bow`'s `Esp_call`s with the part's
+/// `Workm`, at `0x4D7BC1` as it strikes and `0x4D7CE7` while it stays): on
+/// the part, at the bolt's place on it.
+fn blood_on(
+    world: &mut World<'_>,
+    word: u32,
+    dir: i16,
+    slot: usize,
+    part: (u8, &Matrix),
+    local: [i32; 3],
+) {
+    let (number, matrix) = part;
+    let mut call = effect_call(word, dir, on(matrix, local));
+    call.on = Some((number, *matrix, local.map(|axis| axis as i16)));
+    world.calls.push(Call::EffectOn { call, slot });
 }
 
 /// One bolt's `pl_bow`. False when a bolt let go inside a wall ends the
@@ -585,7 +613,8 @@ fn strike(bolt: &mut Bolt, world: &mut World<'_>) {
     if be_flg & 0x1_0000 == 0 {
         let word = blood_row(be_flg) | 0x1BB8;
         let dir = bolt.yaw.wrapping_sub(0x800);
-        effect(world, word, dir, on(&part, bolt.local.t));
+        let slot = body.target.slot;
+        blood_on(world, word, dir, slot, (bolt.part, &part), bolt.local.t);
     }
 }
 
@@ -605,7 +634,8 @@ fn stay(bolt: &mut Bolt, world: &mut World<'_>) {
     if bolt.count & 3 == 0 && be_flg & 0x1_0000 == 0 {
         let dir = bolt.yaw.wrapping_sub(0x800);
         let word = (u32::from(world.rnd.draw()) * 2 + 0x400) | blood_row(be_flg);
-        effect(world, word, dir, on(&part, bolt.local.t));
+        let slot = body.target.slot;
+        blood_on(world, word, dir, slot, (bolt.part, &part), bolt.local.t);
     }
 }
 

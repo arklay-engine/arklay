@@ -1,0 +1,4 @@
+# room 212 on a first visit: a walk west into area 3, whose event (main_03) has the walkway's dogs leap down
+# (oracle/re2-regress.d/dog_rooms.toml)
+350 up
+420
