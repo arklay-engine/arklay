@@ -1788,6 +1788,8 @@ local function init(e)
     e:set_body_box(-1000, 450, 1000, 600)
     e:set_body_ofs_x(500)
     e:set_neck_flags(0)
+    -- Both of its neck's joints start unturned (parts 2 and 3's `+0x98`).
+    e:set_neck_turn(0)
     e:set_speed(0, 0, 0)
     -- HARD doubles its life, in 16 bits (0x45C2C0).
     if e:hard_mode() then

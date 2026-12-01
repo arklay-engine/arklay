@@ -831,7 +831,7 @@ function Re2EnemyApi:clear_neck() end
 ---@return integer turn
 function Re2EnemyApi:neck_turn() end
 
----Set the neck's yaw.
+---Set the neck's yaw. A neck of two joints (the dog's) takes it on both.
 ---@param turn integer A signed 16-bit value; one out of range raises an error.
 function Re2EnemyApi:set_neck_turn(turn) end
 

@@ -343,7 +343,7 @@ setup = { pos = [-24807, 0, -25849], angle = 3137, health = 200, rnd = 6114, cam
 requires = ["room == 2:21"]
 record = "--rush 328 --warp 20F:-24807:0:-26298:3137:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.38
+frame_mean = 0.22
 
 [[run]]
 name = "sweep_20f_claire_b_idle"
@@ -355,7 +355,7 @@ setup = { pos = [-24807, 0, -25949], angle = 3137, health = 200, rnd = 6114, cam
 requires = ["room == 2:21"]
 record = "--start claire --rush 328 --warp 20F:-24807:0:-26298:3137:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.34
+frame_mean = 0.17
 
 [[run]]
 name = "sweep_210_leon_b_idle"
@@ -387,7 +387,7 @@ setup = { pos = [383, 0, 5858], angle = 2088, health = 200, rnd = 6114, camera =
 requires = ["room == 2:23"]
 record = "--rush 328 --warp 211:383:0:5858:2088:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.23
+frame_mean = 0.06
 
 [[run]]
 name = "sweep_211_claire_b_idle"
@@ -399,7 +399,7 @@ setup = { pos = [383, 0, 5858], angle = 2088, health = 200, rnd = 6114, camera =
 requires = ["room == 2:23"]
 record = "--start claire --rush 328 --warp 211:383:0:5858:2088:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.22
+frame_mean = 0.04
 
 [[run]]
 name = "sweep_212_leon_b_idle"
@@ -545,7 +545,7 @@ setup = { pos = [-15300, 0, -9700], angle = 3072, health = 200, rnd = 6114, came
 requires = ["room == 2:38"]
 record = "--rush 328 --warp 21A:-15300:0:-9700:3072:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.38
+frame_mean = 0.22
 
 [[run]]
 name = "sweep_21a_claire_b_idle"
@@ -556,10 +556,8 @@ player = 1
 setup = { pos = [-15300, 0, -9700], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 3902, -3011], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 2:38"]
 record = "--start claire --rush 328 --warp 21A:-15300:0:-9700:3072:0 --flag 1:1"
-expect = { tick = 423, fields = ["esp94"], note = "esp94: ref=0,5,0,15,b003,18,-14720,-1006,-6225 ark=0,5,0,15,b003,18,-14721,-1005,-6225" }
-matched = "208/300"
-differs = "esp84 79, esp86 79, esp87 79, esp88 79, esp85 78, esp83 77, esp89 77, esp90 77, esp91 77, esp92 77, esp93 77, esp94 77, esp76 54, esp78 53, esp80 53, esp82 53, esp75 51, esp77 51, esp79 51, esp81 51, esp70 27, esp71 27, esp72 27, esp74 27, esp61 26, esp62 26, esp63 26, esp64 26, esp65 26, esp66 26, esp67 26, esp68 26, esp69 26, esp73 25, espk 15, espn 15"
-frame_mean = 0.44
+expect = "match"
+frame_mean = 0.33
 
 [[run]]
 name = "sweep_21b_leon_b_idle"

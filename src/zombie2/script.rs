@@ -1775,7 +1775,8 @@ impl UserData for Api {
         methods.add_method_mut("rot_neck", |_, e, ()| {
             let em = e.em();
             let target = em.world.player_neck;
-            em.mover.rot_neck_dog(target);
+            let drawn = [2, 3].map(|part| Some(em.z.drawn.get(part).copied().flatten()?.t));
+            em.mover.rot_neck_dog(target, drawn);
             Ok(())
         });
         // `Em_seq_sound`.
@@ -1812,10 +1813,16 @@ impl UserData for Api {
                 .map_or([0; 3], |matrix| matrix.t);
             Ok((t[0], t[1], t[2]))
         });
-        // `Neck_no`'s turn (`+0x98`).
+        // `Neck_no`'s turn (`+0x98`). A neck of two joints (the dog's) has
+        // one each, and setting it sets both (`Em20_Init` zeroes parts 2 and
+        // 3's).
         methods.add_method_mut("neck_turn", |_, e, ()| Ok(e.em().work().neck.turn[0]));
         methods.add_method_mut("set_neck_turn", |_, e, turn: i16| {
-            e.em().work().neck.turn[0] = turn;
+            let neck = &mut e.em().work().neck;
+            neck.turn[0] = turn;
+            if let Some(two) = &mut neck.turn_two {
+                *two = turn;
+            }
             Ok(())
         });
         // `Goto00_ck` from a point, facing `angle`.
