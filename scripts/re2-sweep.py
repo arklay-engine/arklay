@@ -26,7 +26,7 @@ import argparse
 import concurrent.futures
 import contextlib
 import functools
-import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -107,22 +107,47 @@ def die(text: str) -> None:
 # ---------------------------------------------------------------- the room files
 
 
-def opcode_widths() -> dict[int, int]:
-    """The width of each script opcode, from the converter's table (`OPS` in src/scd2/opcode.rs)."""
-    widths = {int(op, 16): int(width) for op, width in
-              re.findall(r'(?:op|cond)\(0x([0-9A-Fa-f]{2}), "[a-z0-9_]+", "[A-Za-z]*", (\d+)\)', OPCODES.read_text())}
-    if len(widths) < 0x8F:
-        die(f"{OPCODES} lists {len(widths)} opcodes, not the 0x8F of RE 2's script")
-    return widths
+def opcode_table() -> dict[int, tuple[int, str]]:
+    """Each script opcode's width and operand signature, from the converter's table (`OPS` in src/scd2/opcode.rs)."""
+    table = {int(op, 16): (int(width), signature) for op, signature, width in
+             re.findall(r'(?:op|cond)\(0x([0-9A-Fa-f]{2}), "[a-z0-9_]+", "([A-Za-z]*)", (\d+)\)', OPCODES.read_text())}
+    if len(table) < 0x8F:
+        die(f"{OPCODES} lists {len(table)} opcodes, not the 0x8F of RE 2's script")
+    for op, (width, signature) in table.items():
+        if 1 + sum(operand_size(kind) for kind in signature) != width:
+            die(f"{OPCODES}: opcode 0x{op:02X}'s signature {signature} isn't its {width} bytes")
+    return table
 
 
+def operand_size(kind: str) -> int:
+    return 2 if kind in "UILJ" else 1
+
+
+def block_target(data: bytes, at: int, signature: str) -> int | None:
+    """Where a block's length (`L`, from the instruction's end) or a jump (`J`, from its start) leads, as the
+    converter's `block_target` reads them."""
+    field = at + 1
+    for kind in signature:
+        if kind == "L":
+            return field + 2 + struct.unpack_from("<H", data, field)[0]
+        if kind == "J":
+            return at + struct.unpack_from("<h", data, field)[0]
+        field += operand_size(kind)
+    return None
+
+
+EVT_END = 0x01
 DOOR_AOT_SET = 0x3B
 DOOR_AOT_SET_4P = 0x68
 
 
-def room_doors(data: bytes, widths: dict[int, int]) -> list[dict]:
+def room_doors(data: bytes, table: dict[int, tuple[int, str]]) -> list[dict]:
     """The door records of a room file's scripts (`door_aot_set` and `door_aot_set_4p`, in the init and the main
-    procedure lists, sections 16 and 17): where each stands, and the room, place, turn and cut it leads to."""
+    procedure lists, sections 16 and 17): where each stands, and the room, place, turn and cut it leads to.
+
+    Procedures are walked as the converter's reader does (`parse_list`, `decode_procedure` in src/scd2/reader.rs):
+    an instruction lies whole inside its procedure, and a list's last procedure, which has no stored end, stops
+    at the first `evt_end` past every block and jump it has opened, so bytes after a script are never read as one."""
     offsets = struct.unpack_from("<23I", data, 8)
     doors = []
     for slot in (16, 17):
@@ -134,12 +159,17 @@ def room_doors(data: bytes, widths: dict[int, int]) -> list[dict]:
         if first == 0 or first % 2 or start + first > bound:
             continue
         starts = [start + struct.unpack_from("<H", data, start + 2 * index)[0] for index in range(first // 2)]
-        for begin, end in zip(starts, starts[1:] + [bound]):
-            at = begin
-            while at < end and data[at] in widths:
-                op, width = data[at], widths[data[at]]
-                if at + width > len(data):
+        if any(later < earlier for earlier, later in zip(starts, starts[1:])) or starts[-1] > bound:
+            continue
+        for index, begin in enumerate(starts):
+            last = index + 1 == len(starts)
+            end = bound if last else starts[index + 1]
+            at, reach = begin, begin
+            while at < end and data[at] in table:
+                op, (width, signature) = data[at], table[data[at]]
+                if at + width > end:
                     break
+                reach = max(reach, block_target(data, at, signature) or 0)
                 if op == DOOR_AOT_SET:
                     fields = struct.unpack_from("<5B8h10B", data, at + 1)
                     x, z, w, d = fields[5:9]
@@ -148,6 +178,8 @@ def room_doors(data: bytes, widths: dict[int, int]) -> list[dict]:
                     fields = struct.unpack_from("<5B12h10B", data, at + 1)
                     xs, zs = fields[5:13:2], fields[6:13:2]
                     doors.append({"at": at, "floor": fields[3], "stands": (sum(xs) // 4, sum(zs) // 4), "to": fields[13:21]})
+                if last and op == EVT_END and at >= reach:
+                    break
                 at += width
     return doors
 
@@ -167,13 +199,13 @@ def room_entries(game: Path, character: str) -> dict[str, dict]:
     folder = next((path for path in (game / "data" / f"Pl{disc}" / "Rdt", game / f"Pl{disc}" / "Rdt") if path.is_dir()), None)
     if folder is None:
         die(f"{game} has no data/Pl{disc}/Rdt: --game (or ARKLAY_RE2_ROOT) is the install holding bio2 1.10.exe")
-    widths = opcode_widths()
+    table = opcode_table()
     files = {}
     for path in sorted(folder.iterdir()):
         found = re.fullmatch(rf"ROOM([{STAGES}][0-9A-F]{{2}}){disc}\.RDT", path.name.upper())
         if found:
             files[found.group(1)] = path.read_bytes()
-    doors = {room: room_doors(data, widths) if len(data) >= 100 else [] for room, data in files.items()}
+    doors = {room: room_doors(data, table) if len(data) >= 100 else [] for room, data in files.items()}
     entries = {}
     for room, data in files.items():
         if len(data) < 100:
@@ -328,8 +360,11 @@ def manifest_lock():
             os.close(folder)
 
 
-def update_runs(changes: dict[str, dict]) -> None:
-    """Set keys of runs by name (`None` drops a key), in whichever batch files hold them."""
+def update_runs(changes: dict[str, dict], records: dict[str, str] | None = None) -> list[str]:
+    """Set keys of runs by name (`None` drops a key), in whichever batch files hold them. With `records`, each
+    run's `record` as the caller read it, a run that a `generate --force` has replaced meanwhile is left alone:
+    what the caller saw was another setup's. Returns the names left alone."""
+    skipped = []
     with manifest_lock():
         left = dict(changes)
         for batch in batch_names():
@@ -337,7 +372,11 @@ def update_runs(changes: dict[str, dict]) -> None:
             if not any(run["name"] in left for run in runs):
                 continue
             for run in runs:
-                for key, value in left.pop(run["name"], {}).items():
+                change = left.pop(run["name"], {})
+                if change and records is not None and records.get(run["name"]) != run["record"]:
+                    skipped.append(run["name"])
+                    continue
+                for key, value in change.items():
                     if value is None:
                         run.pop(key, None)
                     else:
@@ -345,6 +384,7 @@ def update_runs(changes: dict[str, dict]) -> None:
             write_batch(batch, runs)
         if left:
             die(f"not in the sweep's manifest: {', '.join(sorted(left))}")
+    return skipped
 
 
 def selected_runs(words: list[str]) -> list[dict]:
@@ -384,6 +424,7 @@ def probe_text() -> str:
 
 def generate(args) -> int:
     game = Path(args.game or os.environ.get("ARKLAY_RE2_ROOT") or die("generate needs --game or ARKLAY_RE2_ROOT"))
+    refs = refs_dir(args)
     entries = {character: room_entries(game, character) for character in CHARACTERS}
     FOLDER.mkdir(exist_ok=True)
     (INPUTS / PROBE_INPUT).write_text(probe_text())
@@ -403,9 +444,12 @@ def generate(args) -> int:
                         # A recorded run's setup is its reference's: never moved under it.
                         same = all(old.get(key) == run.get(key) for key in ("record", "input")) and all(
                             old["setup"].get(key) == value for key, value in run["setup"].items())
-                        if not same and not args.force:
-                            print(f"{run['name']}: the room files now give another entry; the run's is kept (--force "
-                                  "replaces it and drops its result; its reference then has to be recorded again)")
+                        if not same and (not args.force or (refs / run["name"]).exists()):
+                            # A reference is never replaced, and the run's name is its reference's.
+                            print(f"{run['name']}: the room files now give another entry; the run's is kept ("
+                                  + (f"it has a reference, {refs / run['name']}, recorded from the old one: only once "
+                                     "that is removed, here and wherever it was sent, does --force replace the run"
+                                     if args.force else "--force replaces it and drops its result") + ")")
                             run = old
                         elif same:
                             run |= {key: old[key] for key in ("setup", *RESULT_KEYS) if key in old}
@@ -423,28 +467,29 @@ def refs_dir(args) -> Path:
 
 
 @functools.cache
-def default_input() -> str:
+def manifest_defaults() -> dict:
     with open(MANIFEST, "rb") as handle:
-        return tomllib.load(handle)["defaults"]["input"]
+        return tomllib.load(handle)["defaults"]
+
+
+@functools.cache
+def runner():
+    """The regression runner as a module, for what it knows of a reference."""
+    spec = importlib.util.spec_from_file_location("re2_regress", RUNNER)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def reference_state(run: dict, refs: Path) -> str | None:
     """None for a run with no reference, "ok" for one whose reference was recorded with the run's own `record`
-    arguments and input, else what it was recorded with: a run whose entry was replaced (`generate --force`) must
-    not be judged against the recording of its old one."""
+    arguments and input, else what it was recorded with (the runner's `same_record` check): a run must not be
+    judged against the recording of another entry."""
     folder = refs / run["name"]
     if not (folder / "ref.trace").exists():
         return None
-    meta = dict(line.partition(": ")[::2] for line in (folder / "meta.txt").read_text().splitlines()) \
-        if (folder / "meta.txt").is_file() else {}
-    wanted = shlex.split(run["record"])
-    recorded = shlex.split(meta.get("command", ""))
-    if recorded[-len(wanted):] != wanted:
-        return f"recorded with `{' '.join(recorded[recorded.index('--shot-events') + 1:] if '--shot-events' in recorded else recorded)}`"
-    source = INPUTS / run.get("input", default_input())
-    if meta.get("input") != source.name or meta.get("input_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
-        return f"recorded with another {source.name}"
-    return "ok"
+    return runner().reference_setup(manifest_defaults() | run, folder) or "ok"
 
 
 def group_alive(group: int) -> bool:
@@ -477,34 +522,54 @@ def stop_group(proc: subprocess.Popen, grace: float = 30.0) -> None:
     proc.wait()
 
 
-def last_traced(recording: Path) -> tuple[int | None, str | None]:
-    """The last tick a recording's trace holds and its room there, or (None, None) with no tick traced."""
-    trace = recording / "ref.trace"
-    if not trace.is_file():
-        return None, None
-    last = None
-    with open(trace, encoding="utf-8", errors="replace") as handle:
-        for line in handle:
-            if line.startswith("t=") and line.endswith("\n"):
-                last = line
-    if last is None:
-        return None, None
-    return int(last[2:].split(" ", 1)[0]), (re.search(r" room=(\S+)", last) or [None, None])[1]
+def file_mark(path: Path) -> tuple | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return stat.st_ino, stat.st_mtime_ns, stat.st_size
 
 
-def progress(recording: Path) -> tuple:
-    """What a recording has written so far: it goes on for as long as this changes."""
-    marks = []
-    for name in ("ref.log", "ref.trace"):
-        try:
-            marks.append((recording / name).stat().st_size)
-        except OSError:
-            marks.append(-1)
-    return tuple(marks)
+class Attempt:
+    """One recording's files in `<reference>.recording`, apart from what an earlier attempt left there: the
+    folder is the runner's, which takes its own lock on the reference before it clears it, so nothing is removed
+    here (another sweep or a plain `record` of the same run may be writing it)."""
+
+    def __init__(self, recording: Path) -> None:
+        self.recording = recording
+        self.stale = {name: file_mark(recording / name) for name in ("ref.log", "ref.trace")}
+
+    def fresh(self, name: str) -> Path | None:
+        mark = file_mark(self.recording / name)
+        return self.recording / name if mark is not None and mark != self.stale[name] else None
+
+    def progress(self) -> tuple:
+        """What the recording has written so far: it goes on for as long as this changes."""
+        return tuple(-1 if self.fresh(name) is None else (self.recording / name).stat().st_size for name in self.stale)
+
+    def log(self) -> str:
+        path = self.fresh("ref.log")
+        return path.read_text(errors="replace") if path else ""
+
+    def last_traced(self) -> tuple[int | None, str | None]:
+        """The last tick the recording's trace holds and its room there, or (None, None) with no tick traced."""
+        path = self.fresh("ref.trace")
+        last = None
+        if path:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    if line.startswith("t=") and line.endswith("\n"):
+                        last = line
+        if last is None:
+            return None, None
+        return int(last[2:].split(" ", 1)[0]), (re.search(r" room=(\S+)", last) or [None, None])[1]
 
 
-# How long a recording may wait in a machine's queue (`--via`) before its recorder starts.
-QUEUE_WAIT = 3600.0
+# How long a recording may go without writing anything before its recorder has made its folder: the wait for a
+# turn in a machine's queue (`--via`).
+QUEUE_WAIT = 3600
+# How long what a call started may outlive it before it is stopped: a prefix takes one recording at a time.
+LINGER = 15.0
 
 
 class Recorder:
@@ -515,7 +580,6 @@ class Recorder:
         self.refs = refs_dir(args)
         self.free = [Path(f"{Path(args.work).expanduser()}-{index + 1}") for index in reversed(range(args.jobs))]
         self.lock = threading.Lock()
-        self.live: set[subprocess.Popen] = set()
         self.stopping = threading.Event()
         self.counts: dict[str, int] = {}
         self.journal = open(out / "record.jsonl", "a")
@@ -523,57 +587,63 @@ class Recorder:
     def once(self, run: dict, work: Path, log: Path) -> tuple[str, str]:
         """One recording of `run`: ("recorded", how long), ("unrecordable", why) when the original itself doesn't
         get there, or ("failed", why) for anything that is the machine's: a launch that dies, a queue that never
-        lets it start, a record stopped from outside. Only the first two are written to the manifest."""
+        lets it start, a recorder that stalls once its ticks are traced, a record stopped from outside. Only the
+        first two are written to the manifest."""
         args = self.args
-        recording = self.refs / (run["name"] + ".recording")
-        # An earlier attempt's log must not be read as this one's.
-        shutil.rmtree(recording, ignore_errors=True)
+        attempt = Attempt(self.refs / (run["name"] + ".recording"))
         command = shlex.split(args.via) + [
             sys.executable, str(RUNNER), "--manifest", str(MANIFEST), "--jobs", "1", "--out", str(self.out),
             "--work", str(work), "--refs", str(self.refs), *(["--game", args.game] if args.game else []),
             "record", run["name"]]
         started = time.monotonic()
-        stalled = False
+        stalled = None
         with open(log, "w") as handle:
-            with self.lock:
-                if self.stopping.is_set():
-                    return "failed", "stopped"
-                proc = subprocess.Popen(command, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
-                self.live.add(proc)
+            if self.stopping.is_set():
+                return "failed", "stopped"
+            proc = subprocess.Popen(command, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 # A recording is hung when it has written nothing for `--timeout` seconds, however long it has run:
-                # a busy machine or a queue slows a record without stopping its ticks.
-                seen, since = progress(recording), time.monotonic()
+                # a busy machine slows a record without stopping its ticks.
+                seen, since = attempt.progress(), time.monotonic()
                 while proc.poll() is None and not self.stopping.is_set():
                     time.sleep(1.0)
-                    now = progress(recording)
+                    now = attempt.progress()
+                    limit = args.timeout if any(size >= 0 for size in now) else QUEUE_WAIT
                     if now != seen:
                         seen, since = now, time.monotonic()
-                    elif time.monotonic() - since > (args.timeout if recording.is_dir() else QUEUE_WAIT):
-                        # Until the recorder has made its folder the call is still waiting for its turn.
-                        stalled = True
+                    elif time.monotonic() - since > limit:
+                        stalled = limit
                         break
-                if proc.poll() is None:
-                    stop_group(proc)
             finally:
-                with self.lock:
-                    self.live.discard(proc)
+                # Whatever the call started is gone before its prefix is used again: its own process, and what
+                # a `--via` wrapper that returned early left behind.
+                deadline = time.monotonic() + LINGER
+                while proc.poll() is not None and group_alive(proc.pid) and time.monotonic() < deadline \
+                        and not self.stopping.is_set():
+                    time.sleep(0.2)
+                if proc.poll() is None or group_alive(proc.pid):
+                    stop_group(proc)
         if self.stopping.is_set():
             return "failed", "stopped"
-        said = log.read_text(errors="replace")
-        if proc.returncode == 0 and not stalled:
+        if proc.returncode == 0 and stalled is None:
+            if reference_state(run, self.refs) != "ok":
+                return "failed", "the call ended well and left no reference of the run's"
             return "recorded", f"{time.monotonic() - started:.0f} s"
-        record_log = (recording / "ref.log").read_text(errors="replace") if (recording / "ref.log").is_file() else ""
-        tick, room = last_traced(recording)
-        began = "play begins" in record_log
+        said = log.read_text(errors="replace")
+        record_log = attempt.log()
+        tick, room = attempt.last_traced()
+        began = "play begins" in record_log or tick is not None
+        why = (record_log.strip().splitlines() or said.strip().splitlines() or ["no output"])[-1]
         if "NOT WHAT THE RUN IS FOR" in said:
             return "unrecordable", f"the warp doesn't leave the player in the room: at tick {tick} the original is in room {traced_room(room)}"
-        if stalled and began:
-            return "unrecordable", f"the original hangs after tick {tick}: no tick in {args.timeout} s"
+        if tick is not None and tick + 1 >= run.get("ticks", manifest_defaults()["ticks"]):
+            # Every tick is traced: what stalls or fails after that is the recorder's end, not the room.
+            return "failed", f"the recorder didn't finish after its last tick ({why})"
+        if stalled is not None and began:
+            return "unrecordable", f"the original hangs after tick {tick}: nothing in {stalled} s"
         if "the game exited" in record_log and began:
             return "unrecordable", f"the original exits after tick {tick}"
-        why = (record_log.strip().splitlines() or said.strip().splitlines() or ["no output"])[-1]
-        return "failed", f"nothing in {args.timeout} s before play ({why})" if stalled else why
+        return "failed", f"nothing in {stalled} s before play ({why})" if stalled is not None else why
 
     def one(self, run: dict) -> None:
         if self.stopping.is_set():
@@ -583,21 +653,27 @@ class Recorder:
         try:
             name = run["name"]
             # A prefix takes one recording at a time, another sweep's too.
-            with prefix_lease(work):
+            with prefix_lease(work, self.stopping) as held:
+                if not held:
+                    return
                 if run.get("unrecordable"):
                     update_runs({name: {"unrecordable": None}})  # `--again`: the runner refuses a run that holds it
                 # A launch that dies is the machine's, and a hang or an exit in play is what a stalled machine
-                # looks like too, so either has to be seen twice. A warp that ends elsewhere is the game's own
-                # doing, the same every time.
+                # looks like too: only the same end at the same tick on two attempts is taken as the original's.
+                # A warp that ends elsewhere is the game's own doing, the same every time.
                 seen: dict[str, int] = {}
                 for attempt in (1, 2, 3):
                     verdict, why = self.once(run, work, self.out / f"{name}.record.log")
-                    seen[verdict] = seen.get(verdict, 0) + 1
-                    if verdict == "recorded" or self.stopping.is_set() or seen[verdict] == 2 \
+                    kind = why if verdict == "unrecordable" else verdict
+                    seen[kind] = seen.get(kind, 0) + 1
+                    if verdict == "recorded" or self.stopping.is_set() or seen[kind] == 2 \
                             or (verdict == "unrecordable" and "the warp doesn't" in why):
                         break
-            if verdict == "unrecordable":
-                update_runs({name: {"unrecordable": why}})
+                else:
+                    verdict, why = "failed", f"three attempts, no two alike; the last: {why}"
+            if verdict == "unrecordable" or (verdict == "failed" and run.get("unrecordable")):
+                # A failed `--again` leaves the run as it was.
+                update_runs({name: {"unrecordable": why if verdict == "unrecordable" else run["unrecordable"]}}, {name: run["record"]})
             with self.lock:
                 self.counts[verdict] = self.counts.get(verdict, 0) + 1
                 self.journal.write(json.dumps({"name": name, "verdict": verdict, "why": why, "attempts": attempt, "at": time.time()}) + "\n")
@@ -607,23 +683,21 @@ class Recorder:
             with self.lock:
                 self.free.append(work)
 
-    def stop(self) -> None:
-        """Stop every recording under way, from the thread that was interrupted: the workers only wait."""
-        self.stopping.set()
-        with self.lock:
-            live = list(self.live)
-        for proc in live:
-            stop_group(proc)
-
 
 @contextlib.contextmanager
-def prefix_lease(work: Path):
-    """Hold a Wine prefix for one recording, against another sweep given the same `--work`."""
+def prefix_lease(work: Path, stopping: threading.Event):
+    """Hold a Wine prefix for one recording, against another sweep given the same `--work`; False when the sweep
+    is stopped before the prefix is free."""
     work.parent.mkdir(parents=True, exist_ok=True)
     with open(f"{work}.lease", "w") as handle:
-        if fcntl is not None:
-            fcntl.flock(handle, fcntl.LOCK_EX)
-        yield
+        held = fcntl is None
+        while not held and not stopping.is_set():
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held = True
+            except BlockingIOError:
+                time.sleep(1.0)
+        yield held
 
 
 def on_signal(signum, frame):
@@ -638,22 +712,30 @@ def record(args) -> int:
     states = {run["name"]: reference_state(run, recorder.refs) for run in runs}
     stale = {name: state for name, state in states.items() if state not in (None, "ok")}
     for name, state in stale.items():
-        print(f"{name}: its reference was {state}, not the run's `record`: move it away, or record the run again "
-              "with `re2-regress.py --manifest oracle/re2-sweep.toml record --force`")
+        print(f"{name}: its reference was {state}: it is another entry's, and has to be removed before the run is recorded")
+    # A run recorded after all (`re2-regress.py record --force`) is no longer one without a reference.
+    found = {run["name"]: {"unrecordable": None} for run in runs if run.get("unrecordable") and states[run["name"]] == "ok"}
+    if found:
+        update_runs(found)
+        print(f"recorded after all, and no longer marked: {', '.join(found)}")
     todo = [run for run in runs if states[run["name"]] is None and (args.again or not run.get("unrecordable"))]
     print(f"{len(runs)} runs: {len(runs) - len(todo)} recorded or not recordable, {len(todo)} to record, {args.jobs} at a time", flush=True)
-    for signum in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
-        if signum is not None:
-            signal.signal(signum, on_signal)
+    signals = [signum for signum in (signal.SIGTERM, getattr(signal, "SIGHUP", None)) if signum is not None]
+    for signum in signals:
+        signal.signal(signum, on_signal)
     pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
     try:
         list(pool.map(recorder.one, todo))
     except BaseException:
-        recorder.stop()
+        # Each worker stops its own recording, Wine and display with it; nothing interrupts that.
+        for signum in (signal.SIGINT, *signals):
+            signal.signal(signum, signal.SIG_IGN)
+        recorder.stopping.set()
         pool.shutdown(wait=True, cancel_futures=True)
         raise
-    pool.shutdown()
-    recorder.journal.close()
+    finally:
+        pool.shutdown()
+        recorder.journal.close()
     print("; ".join(f"{count} {verdict}" for verdict, count in sorted(recorder.counts.items())) or "nothing to record")
     return 1 if recorder.counts.get("failed") or stale else 0
 
@@ -703,7 +785,7 @@ def seed_memory(runs: list[dict], refs: Path) -> None:
             changes[run["name"]] = {"setup": setup}
             run["setup"] = setup
     if changes:
-        update_runs(changes)
+        update_runs(changes, {run["name"]: run["record"] for run in runs})
 
 
 def short(value: str, limit: int = 72) -> str:
@@ -712,6 +794,7 @@ def short(value: str, limit: int = 72) -> str:
 
 # The problems a replay's result may hold that are the result itself: what the manifest expected and didn't get.
 VERDICT_PROBLEMS = ("expected ", "only ", "arklay failed")
+EXPECT_KEYS = ("expect", "matched", "differs", "frame_mean")
 
 
 def expectation(result: dict) -> dict | None:
@@ -719,6 +802,12 @@ def expectation(result: dict) -> dict | None:
     None for a result that is no verdict on the room (a frame that couldn't be compared, a reference cut short)."""
     trace = result.get("trace")
     if trace is None or any(not problem.startswith(VERDICT_PROBLEMS) for problem in result["problems"]):
+        return None
+    if any(problem.startswith("only ") for problem in result["problems"]) and not trace["short"]:
+        return None  # the reference is the short one
+    if result.get("exit") and trace["ticks"] == 0:
+        # An arklay that fails before its first tick says nothing of the room that a status could tell from any
+        # other failure to start (a setup that doesn't load): it is looked at by hand.
         return None
     keys: dict = {"expect": "match", "matched": None, "differs": None, "frame_mean": None}
     if result.get("frames"):
@@ -768,6 +857,8 @@ def judge(args) -> int:
     names = [run["name"] for run in runs]
     if not names:
         die("none of these runs has a reference yet")
+    records = {run["name"]: run["record"] for run in runs}
+    before = {run["name"]: {key: run.get(key) for key in EXPECT_KEYS} for run in runs}
     seed_memory(runs, refs)
     tag = time.strftime("%Y%m%d-%H%M%S")
     # Played to the end, whatever the manifest expects, so that the result holds every tick's differences.
@@ -780,19 +871,27 @@ def judge(args) -> int:
             unjudged[name] = f"{result['text']} [{'; '.join(result['problems'])}]" if result else "not played"
         else:
             changes[name] = keys
-    update_runs(changes)
+    for name in update_runs(changes, records):
+        unjudged[name] = "the run was generated again meanwhile"
+        del changes[name]
     for name in names:
         # The first pass's differing runs leave their worst frames: the manifest holds what is kept of them.
         shutil.rmtree(out / f"{name}.frames", ignore_errors=True)
-    # Once more against what was written: every run is now as the manifest expects, or its result isn't stable
-    # and is taken out again, so that the manifest holds only results a replay confirms.
-    checked = {} if args.no_check else replay(args, list(changes), out / f"check-{tag}.jsonl", ["--no-cache"])
-    for name in changes if not args.no_check else ():
-        if name not in checked or checked[name]["problems"]:
-            unjudged[name] = "NOT STABLE: " + (checked[name]["text"] if name in checked else "not played")
-    dropped = {name: dict.fromkeys(RESULT_KEYS[:4]) for name in unjudged if name in changes}
-    if dropped:
-        update_runs(dropped)
+    if changes and not args.no_check:
+        # Once more against what was written: every run is now as the manifest expects, or its result isn't
+        # stable and is taken out again, so that the manifest holds only results a replay confirms. A check that
+        # doesn't end puts back what the runs held.
+        try:
+            checked = replay(args, list(changes), out / f"check-{tag}.jsonl", ["--no-cache"])
+        except BaseException:
+            update_runs({name: before[name] for name in changes}, records)
+            raise
+        for name in changes:
+            if name not in checked or checked[name]["problems"]:
+                unjudged[name] = "NOT STABLE: " + (checked[name]["text"] if name in checked else "not played")
+        dropped = {name: dict.fromkeys(EXPECT_KEYS) for name in unjudged if name in changes}
+        if dropped:
+            update_runs(dropped, records)
     tally: dict[str, int] = {}
     for name, keys in changes.items():
         if name not in unjudged:
@@ -875,17 +974,28 @@ def batches(args) -> int:
 def self_test() -> int:
     """The door reader on a made-up room file, the manifest's writer against TOML's reader, the probe's ticks, and
     the manifest keys a replay's result becomes."""
-    widths = opcode_widths()
+    table = opcode_table()
     door = struct.pack("<6B8h10B", DOOR_AOT_SET, 3, 1, 0, 2, 0, 100, 200, 40, 60, -1200, -1800, 3400, -416, 4, 0x0A, 7, 1, 0, 0, 0, 0, 0, 0)
     door_4p = struct.pack("<6B12h10B", DOOR_AOT_SET_4P, 4, 1, 0, 0, 0, 0, 0, 40, 0, 40, 80, 0, 80, 5, 0, 6, 1024, 0, 0x1D, 2, 0, 0, 0, 0, 0, 0, 0)
-    script = struct.pack("<H", 2) + bytes([0x00]) + door + door_4p + bytes([0x01, 0x00])
+    evt_end, endif = bytes([EVT_END, 0x00]), bytes([0x08, 0x00])
+    # Two procedures. The last one's `evt_end` inside its `if` doesn't end it, the one after the block does, and
+    # the door-shaped bytes after that are no script.
+    first = bytes([0x00]) + door + evt_end
+    inner = evt_end + door_4p + endif
+    second = struct.pack("<BBH", 0x06, 0, len(inner)) + inner + evt_end + door
+    script = struct.pack("<2H", 4, 4 + len(first)) + first + second
     header = bytearray(8 + 23 * 4)
     header[1] = 3
     struct.pack_into("<I", header, 8 + 17 * 4, len(header))
-    doors = room_doors(bytes(header) + script, widths)
+    doors = room_doors(bytes(header) + script, table)
     want = [((120, 230), 2, (-1200, -1800, 3400, -416, 4, 0x0A, 7, 1)), ((20, 40), 0, (5, 0, 6, 1024, 0, 0x1D, 2, 0))]
     if [(door["stands"], door["floor"], door["to"]) for door in doors] != want:
         print(f"re2-sweep self-test FAILED: the doors read as {doors}", file=sys.stderr)
+        return 1
+    # A door opcode cut off by its procedure's end takes nothing from the next procedure.
+    cut = struct.pack("<2H", 4, 4 + 5) + door[:5] + door[5:] + evt_end
+    if room_doors(bytes(header) + cut, table):
+        print("re2-sweep self-test FAILED: a door was read across two procedures", file=sys.stderr)
         return 1
     entry = {"pos": [-1200, -1800, 3400], "angle": -416 & 0xFFF, "cut": 7, "how": "room 100's door"}
     run = make_run("50A", "claire", "b", "probe", entry) | {
@@ -916,6 +1026,9 @@ def self_test() -> int:
          none | {"expect": {"tick": 350, "fields": ["rng"], "ticks": 20, "note": "rng: ref=1 ark=2; arklay's trace ends there"},
                  "matched": "10/20", "differs": "rng 10"}),
         ({"trace": whole, "problems": ["no frames to compare"]}, None),
+        # A reference cut short and an arklay that never plays a tick are no verdict on the room.
+        ({"trace": whole | {"ticks": 295, "matched": 295}, "problems": ["only 295 of 300 ticks compared (a trace ended early)"]}, None),
+        ({"trace": whole | {"ticks": 0, "matched": 0}, "exit": crash, "problems": ["arklay failed"]}, None),
         ({"problems": ["stale pack"]}, None),
     ]
     for result, want in cases:
@@ -943,6 +1056,7 @@ def main() -> int:
     command.add_argument("batches", nargs="+")
     command.add_argument("--game", default=None, help="the RE 2 install (else ARKLAY_RE2_ROOT)")
     command.add_argument("--force", action="store_true", help="replace a run whose entry the room files now give differently")
+    command.add_argument("--refs", default=None, help=f"references dir (else ARKLAY_RE2_REFS, else {DEFAULT_REFS})")
     command.set_defaults(func=generate)
 
     def shared(command, jobs: int) -> None:

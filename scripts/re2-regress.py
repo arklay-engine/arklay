@@ -94,9 +94,10 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
         if not isinstance(stride, int) or isinstance(stride, bool) or stride < 1:
             raise SystemExit(f"re2-regress: {run['name']}: frame_stride {stride!r} is not a whole number of 1 or more")
         expect = run.get("expect", "match")
-        if isinstance(expect, dict) and "exit" in expect and "ticks" not in expect:
-            # Where arklay stops is part of what is expected: any other failure with the same status is not it.
-            raise SystemExit(f"re2-regress: {run['name']}: expect's exit needs ticks, the ticks compared before arklay stops")
+        if isinstance(expect, dict) and "exit" in expect and not expect.get("ticks"):
+            # Where arklay stops is part of what is expected: any other failure with the same status is not it,
+            # and one before the first tick can't be told from any other failure to start.
+            raise SystemExit(f"re2-regress: {run['name']}: expect's exit needs ticks, the ticks (1 or more) compared before arklay stops")
         for text in run.get("requires", []):
             try:
                 parse_requirement(text)
@@ -1185,7 +1186,7 @@ def self_test() -> int:
                or self_test_save_images() or self_test_title_voice() or self_test_no_enemies()
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
                or self_test_build_proof()
-               or self_test_fail_fast() or self_test_expect_forms())
+               or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record())
     if problem:
         print(f"re2-regress self-test FAILED: {problem}", file=sys.stderr)
         return 1
@@ -1490,6 +1491,27 @@ def self_test_fail_fast() -> str | None:
     return None
 
 
+def self_test_same_record() -> str | None:
+    """`same_record`: a reference is the run's when its meta shows the run's `record` arguments and input."""
+    with tempfile.TemporaryDirectory() as tmp:
+        ref = Path(tmp)
+        run = {"name": "x", "record": "--rush 328 --warp 500:1:2:3:4:0", "input": "none.txt"}
+        digest = hashlib.sha256((INPUTS / "none.txt").read_bytes()).hexdigest()
+        cases = [
+            (None, "recorded with ``"),
+            (f"input_sha256: {digest}\ncommand: python3 x record --ticks 644 --rush 328 --warp 500:1:2:3:4:0", None),
+            (f"input_sha256: {digest}\ncommand: python3 x record --ticks 644 --rush 328 --warp 500:9:2:3:4:0", "recorded with `--rush 328 --warp 500:9"),
+            ("input_sha256: 0\ncommand: python3 x record --rush 328 --warp 500:1:2:3:4:0", "recorded with another none.txt"),
+        ]
+        for meta, want in cases:
+            if meta is not None:
+                (ref / "meta.txt").write_text(meta + "\n")
+            got = reference_setup(run, ref)
+            if (got is None) != (want is None) or (want and not got.startswith(want)):
+                return f"same_record: a meta of {meta!r} gives {got!r}"
+    return None
+
+
 def self_test_expect_forms() -> str | None:
     """`expect`'s forms for an arklay that doesn't play a run out (`exit`, `ticks`), a run with no reference to
     make (`unrecordable`), the setup table's enemy memory, and what `--results` adds to a comparison."""
@@ -1519,7 +1541,7 @@ def self_test_expect_forms() -> str | None:
             ({"exit": 3, "ticks": 5}, 3, 0, None, "no ticks compared"),
             ({"exit": 3, "ticks": 5}, 3, 7, None, "only 7 of 10 ticks compared"),
             ({"exit": 3, "ticks": 5}, 3, 10, None, "expected the trace to end after 5 ticks"),
-            ({"exit": 3, "ticks": 0}, 3, 0, None, None),
+            ({"exit": 3, "ticks": 0}, 3, 0, None, "no ticks compared"),
             ({"exit": 3, "ticks": 5}, 0, 10, None, "expected arklay to exit 3"),
             ({"exit": 3, "ticks": 5}, 4, 5, None, "arklay failed"),
             ({"tick": 12, "fields": ["rng"], "exit": 3, "ticks": 5}, 3, 5, 2, None),
@@ -1567,9 +1589,18 @@ def self_test_expect_forms() -> str | None:
             return "an exit expectation without ticks was accepted"
         except SystemExit:
             pass
-        skipped = run_one({"name": "x", "ref": "x", "unrecordable": "the original hangs"}, ctx)
+        skipped = run_one({"name": "x", "ref": "none", "unrecordable": "the original hangs"}, ctx)
         if skipped["problems"] or "the original hangs" not in skipped["text"]:
             return f"an unrecordable run gave {skipped}"
+        skipped = run_one({"name": "x", "ref": "x", "unrecordable": "the original hangs"}, ctx)
+        if skipped["problems"] != ["unrecordable with a reference"]:
+            return f"an unrecordable run with a reference gave {skipped}"
+        try:
+            load_manifest_text.write_text('[[run]]\nname = "x"\nfields = "room"\nexpect = { exit = 3, ticks = 0 }\n')
+            load_manifest(load_manifest_text)
+            return "an exit expectation before the first tick was accepted"
+        except SystemExit:
+            pass
     lua = setup_lua({"pos": [1, 2, 3], "enemy_dest": [[2, 5, -6]], "enemy_speed": [[2, 7, 8, -9]]}, "10C")
     if 'api:set_re2_enemy_dest("10C:2", 5, -6)' not in lua or 'api:set_re2_enemy_speed("10C:2", 7, 8, -9)' not in lua:
         return f"a setup's enemy memory gave {lua}"
@@ -2556,22 +2587,50 @@ def seed_saves(run: dict, ctx: dict, saves_dir: Path) -> str | None:
     return None
 
 
+def reference_setup(run: dict, ref_dir: Path) -> str | None:
+    """`same_record = true`: None when the reference's `meta.txt` shows the run's own `record` arguments and
+    input, else what it was recorded with. For runs a script writes (the room sweep), whose setup can change
+    under a name that already has a reference: such a reference is another setup's, and comparing with it says
+    nothing of arklay."""
+    meta_file = ref_dir / "meta.txt"
+    meta = dict(line.partition(": ")[::2] for line in meta_file.read_text().splitlines()) if meta_file.is_file() else {}
+    wanted = shlex.split(run["record"])
+    recorded = shlex.split(meta.get("command", ""))
+    if recorded[-len(wanted):] != wanted:
+        return f"recorded with `{' '.join(recorded[-len(wanted):])}`, not `{run['record']}`"
+    source = INPUTS / (run.get("record_input") or run["input"].replace("_arklay", ""))
+    if meta.get("input_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
+        return f"recorded with another {source.name}"
+    return None
+
+
 def run_one(run: dict, ctx: dict) -> dict:
     name = run["name"]
     out: Path = ctx["out"]
     ref_dir: Path = ctx["refs"] / run["ref"]
     result = {"name": name, "problems": [], "notes": [], "text": ""}
+    ref_trace = ref_dir / "ref.trace"
     if run.get("unrecordable"):
         # The original doesn't get there from this setup (it hangs, crashes or leaves at once): nothing to compare.
         result["text"] = f"no reference: {run['unrecordable']}"
-        result["unrecordable"] = True
+        if ref_trace.exists():
+            # Recorded after all (`record --force`): the mark would hide the run for good.
+            result["text"] = f"{run['ref']} is recorded, and the manifest says it can't be ({run['unrecordable']}): drop `unrecordable`"
+            result["problems"].append("unrecordable with a reference")
+        else:
+            result["unrecordable"] = True
         return result
-    ref_trace = ref_dir / "ref.trace"
     if not ref_trace.exists():
         result["text"] = f"no reference {run['ref']} (see: re2-regress.py record {name})"
         result["problems"].append("missing reference")
         result["missing"] = True
         return result
+    if run.get("same_record"):
+        other = reference_setup(run, ref_dir)
+        if other:
+            result["text"] = f"the reference {run['ref']} isn't this run's: it was {other}"
+            result["problems"].append("another setup's reference")
+            return result
 
     offset = run.get("offset", 344)
     ticks = run["ticks"] - offset
@@ -2749,7 +2808,7 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
         text += f" (stopped at tick {judge.last_ref}{', the run failed' if why else ''}; --no-fail-fast plays it out)"
     if failed:
         text = f"arklay exited {proc.returncode} after {cmp['ticks']} ticks; " + text
-    if cmp["ticks"] == 0 and not (failed and expect.get("ticks") == 0):
+    if cmp["ticks"] == 0:
         result["problems"].append("no ticks compared")
     elif cmp["ticks"] < wanted and not stopped:
         # compare_pair stops at the shorter trace, so a short one would otherwise pass. `expect`'s `ticks = N`:

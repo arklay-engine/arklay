@@ -17,6 +17,8 @@ input = "none.txt"
 ticks = 644
 frames = [344, 643]
 frame_stride = 8
+# A reference recorded from another entry than the run now holds is refused, not compared.
+same_record = true
 fields = "sweep"
 
 [fields]
