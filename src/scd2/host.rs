@@ -236,7 +236,12 @@ pub struct Re2State {
     /// pass's `pos_set` and `add_speed` write at once, and its rotation is the
     /// last `Joint_trans2`'s (the facing on the surface it stands on), which a
     /// `dir_set` doesn't reach until the draw.
-    pub(crate) pending_esprs: Vec<(EsprCall, EsprMatrix, Option<crate::player2::Matrix>)>,
+    ///
+    /// A call on the world's matrix (`None`) or an object's that the pass
+    /// makes after one of those waits behind it, the object's `Work_m` as
+    /// the opcode found it beside it: the pool gives out its slots in the
+    /// order of the calls.
+    pub(crate) pending_esprs: Vec<(EsprCall, Option<EsprMatrix>, Option<crate::player2::Matrix>)>,
     /// `Sce_fade_set`s and `Sce_fade_adjust`s to fade 0, the session's own,
     /// for the end of the tick.
     pub screen_fades: Vec<FadeWrite>,
@@ -2030,6 +2035,10 @@ impl Re2State {
             let Some(zombie) = character.zombie.as_mut() else {
                 continue;
             };
+            // The draw pass ends a body's turn with `Old_x` to `Old_z`.
+            if character.be_flg & 1 != 0 {
+                zombie.old_drawn = Some(character.body.pos);
+            }
             zombie.compose_pulled(root);
             zombie.parts_down(
                 &mut character.work,
@@ -2066,8 +2075,12 @@ impl Re2State {
                         .0
                         .get(usize::from(slot))
                         .and_then(Option::as_deref)
-                        .and_then(|character| character.zombie.as_ref())
-                        .and_then(|zombie| zombie.drawn.get(part).copied().flatten()),
+                        .and_then(|character| match character.zombie.as_ref() {
+                            Some(zombie) => zombie.drawn.get(part).copied().flatten(),
+                            // A scene's character, which a script's effect
+                            // can be on.
+                            None => character.work.workm(part),
+                        }),
                     Body::Object(slot) => {
                         self.effects.object_worlds.get(usize::from(slot)).copied()
                     }
@@ -3927,20 +3940,28 @@ impl Host for GameHost<'_> {
                 };
                 // A character's matrix waits for its pose (`run_esprs`); an
                 // object's `Work_m` and the world's are there now.
+                // Behind a waiting call the others wait too, so the pool's
+                // slots go out in the calls' order.
                 let [matrix, id] = (at(2) as u16).to_le_bytes();
-                match EsprMatrix::of(matrix as i8, id) {
+                let matrix = EsprMatrix::of(matrix as i8, id);
+                let waiting = !self.game.re2.pending_esprs.is_empty();
+                match matrix {
                     Some(EsprMatrix {
                         object: Some(object),
                         ..
                     }) => {
                         let worlds = crate::character2::object_worlds(self.game);
                         if let Some(&world) = worlds.get(usize::from(object)) {
-                            let effects = &mut self.game.re2.effects;
-                            effects.call_placed_on_object(call, object, world);
+                            let re2 = &mut self.game.re2;
+                            if waiting {
+                                re2.pending_esprs.push((call, matrix, Some(world)));
+                            } else {
+                                re2.effects.call_placed_on_object(call, object, world);
+                            }
                         }
                     }
-                    Some(matrix) => {
-                        let root = (matrix.slot.is_none() && matrix.part.is_none()).then(|| {
+                    Some(on) => {
+                        let root = (on.slot.is_none() && on.part.is_none()).then(|| {
                             let player = &self.game.entities[0];
                             crate::player2::Matrix {
                                 m: self.game.re2.player.body_rotation(player.angle),
@@ -3948,6 +3969,9 @@ impl Host for GameHost<'_> {
                             }
                         });
                         self.game.re2.pending_esprs.push((call, matrix, root));
+                    }
+                    None if waiting => {
+                        self.game.re2.pending_esprs.push((call, None, None));
                     }
                     None => {
                         self.game.re2.effects.call_placed(call);
@@ -3974,7 +3998,7 @@ impl Host for GameHost<'_> {
                     let matrix = EsprMatrix::of(at(0) as i8, at(1) as u8);
                     let key = matrix.map_or(crate::esp2::MatrixKey::Identity, EsprMatrix::key);
                     re2.pending_esprs
-                        .retain(|(_, pending, _)| Some(*pending) != matrix);
+                        .retain(|(_, pending, _)| *pending != matrix);
                     re2.effects.kill_matrix(key);
                 }
             }
@@ -4029,7 +4053,7 @@ impl Host for GameHost<'_> {
                 let key = matrix.map_or(crate::esp2::MatrixKey::Identity, EsprMatrix::key);
                 let re2 = &mut self.game.re2;
                 re2.pending_esprs.retain(|(call, pending, _)| {
-                    (call.kind, call.row, Some(*pending)) != (kind, row, matrix)
+                    (call.kind, call.row, *pending) != (kind, row, matrix)
                 });
                 re2.effects.kill_on(kind, row, key);
             }
@@ -4917,6 +4941,31 @@ mod tests {
         let [x, y, z] = pos(unmoved);
         assert_eq!(pos(hand), [x + 1000, y, z]);
         assert_eq!(pos(head), [x, y, z + 2000]);
+    }
+
+    /// `Game_loop`'s draw pass ends a body's turn with `Old_x` to `Old_z`:
+    /// a script's `pos_set` on the next tick leaves them where it was drawn,
+    /// which `Oba_ck_hit` then reads as where the body came from.
+    #[test]
+    fn the_draw_pass_keeps_where_an_enemy_was_for_the_next_push() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("1020").unwrap();
+        let zombie = [
+            0, 2, 0x1F, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+        ];
+        exec(&mut game, "sce_em_set", &zombie);
+        let old = |game: &GameState, began| {
+            let character = game.re2.characters.0[2].as_deref().unwrap();
+            character.zombie.as_ref().unwrap().oba_old(began)
+        };
+        assert_eq!(old(&game, [1, 2, 3]), [1, 2, 3], "before any draw");
+        game.re2.tick_parts_down(None);
+        let drawn = game.re2.characters.0[2].as_deref().unwrap().body.pos;
+        exec(&mut game, "work_set", &[WK_ENEMY, 2]);
+        exec(&mut game, "pos_set", &[0, -10214, 0, -15119]);
+        let character = game.re2.characters.0[2].as_deref().unwrap();
+        assert_eq!(character.body.pos, [-10214, 0, -15119]);
+        assert_eq!(old(&game, character.body.pos), drawn);
     }
 
     #[test]
@@ -6401,6 +6450,83 @@ mod tests {
         assert_eq!(game.re2.pending_esprs.len(), 1, "the world's is another");
         exec(&mut game, "sce_82", &[0x8B, 0]);
         assert!(game.re2.pending_esprs.is_empty());
+    }
+
+    /// Room 604's scene bleeds Mr. X three times (`sce_espr_on` on his
+    /// part) and then flashes the room (`sce_espr3d_on` on the world) in
+    /// one pass: the pool gives its slots out from the top in the calls'
+    /// order, so the flash, which could start as its opcode runs, waits
+    /// behind the blood (`mrx_604_leon`, tick 1002). A kill later in the
+    /// pass finds it there.
+    #[test]
+    fn a_world_effect_after_one_on_a_character_keeps_its_place_in_the_pool() {
+        let run = |game: &mut GameState| {
+            crate::character2::run_esprs(
+                game,
+                &crate::state::RoomState::default(),
+                &crate::pack::Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap())
+                    .unwrap(),
+                &mut crate::enemy::EntityModelCache::default(),
+                &[],
+            );
+        };
+        let on_hand = [0, 7, 0x8B, 0x800, 0, 0, 0, 0];
+        let on_world = [0, 7, 0, 0x800, 100, 0, 0, 0];
+        let mut game = GameState::default();
+        game.re2.effects.test_enter_room_with(7, 0);
+        exec(&mut game, "sce_espr_on", &on_world);
+        assert!(game.re2.pending_esprs.is_empty(), "nothing to wait behind");
+        exec(&mut game, "sce_espr_on", &on_hand);
+        exec(&mut game, "sce_espr_on", &on_world);
+        assert_eq!(game.re2.pending_esprs.len(), 2);
+        run(&mut game);
+        let keys = game.re2.effects.test_matrix_keys();
+        let hand = crate::esp2::MatrixKey::Work(crate::esp2::WorkMatrix {
+            slot: None,
+            part: Some(11),
+        });
+        let world = crate::esp2::MatrixKey::Identity;
+        assert_eq!(keys, [world, hand, world], "in the calls' order");
+        exec(&mut game, "sce_espr_on", &on_hand);
+        exec(&mut game, "sce_espr_on", &on_world);
+        exec(&mut game, "sce_espr_kill", &[7, 0, 0, 0]);
+        assert_eq!(game.re2.pending_esprs.len(), 1, "the world's is killed");
+    }
+
+    /// Room 604's script moves Mr. X (`pos_set`) and bleeds his part 9 in
+    /// one pass: `Get_matrix` gives the part's `Workm`, which is still the
+    /// last draw's, so the blood starts where he stood (`mrx_604_leon`,
+    /// tick 1032).
+    #[test]
+    fn an_effect_on_an_enemys_part_starts_where_the_part_was_last_drawn() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("1020").unwrap();
+        let zombie = [
+            0, 2, 0x1F, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+        ];
+        exec(&mut game, "sce_em_set", &zombie);
+        game.re2.effects.test_enter_room_with(7, 0);
+        let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+        character.zombie.as_mut().unwrap().drawn = vec![Some(crate::player2::Matrix {
+            m: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [100, -1000, 200],
+        })];
+        exec(&mut game, "work_set", &[WK_ENEMY, 2]);
+        exec(&mut game, "pos_set", &[0, -9000, 0, -9000]);
+        // Enemy 2's part 0, 50 along `z`.
+        exec(&mut game, "sce_espr_on", &[0, 7, 0x2C0, 0x800, 0, 0, 50, 0]);
+        assert_eq!(game.re2.pending_esprs.len(), 1);
+        crate::character2::run_esprs(
+            &mut game,
+            &crate::state::RoomState::default(),
+            &crate::pack::Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap())
+                .unwrap(),
+            &mut crate::enemy::EntityModelCache::default(),
+            &[],
+        );
+        game.re2.effects.tick(&mut Default::default(), None);
+        let trace = game.re2.effects.trace_field();
+        assert!(trace.ends_with(",100,-1000,250"), "{trace}");
     }
 
     /// Room 202's scene with Marvin reads the player's `Type & 0xFF` to choose

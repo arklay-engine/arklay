@@ -295,7 +295,7 @@ impl Em22<'_, '_, '_, '_> {
         let at = self.l.part0;
         self.oba_set_ofs(at);
         self.em.z.at_em_no = NO_BODY;
-        let old = Some(self.em.old_pos);
+        let old = Some(self.em.oba_old());
         for other in self.em.world.bodies {
             let body = &mut self.em.mover.player.pos;
             let be_flg = *self.em.be_flg;

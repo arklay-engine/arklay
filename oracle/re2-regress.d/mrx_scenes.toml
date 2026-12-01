@@ -1,0 +1,116 @@
+# Mr. X's scripted scenes (`Em_2A`'s `Routine_1` 9 to 15 and 17, `enemy/2a/enemy.lua`, #391): each room's script
+# places him with `Type`'s 0x4000 and a scene number, he waits for its `Sce_free0`, and the script walks the scene.
+
+# Room 117 as Claire in scenario B, with 4:55 set (room 111 sets it): he waits over the corridor's wall (`Type` 0x4100,
+# `Routine_1` 9). Trying the door to room 112 runs `main_06`: `Sce_free0` 1 brings him through the wall, the script
+# waits for his `Sce_free1`, moves her back, and hands both back to the fight, which goes on to her death with no
+# input.
+[[run]]
+name = "mrx_wall_117"
+room = "117"
+character = 1
+player = 1
+sound = false
+ticks = 1400
+setup_script = "mrx_wall_117.lua"
+input = "mrx_wall_117.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 9", "zm0.r1 == 5", "p.hp < 0"]
+frames = [344, 1399]
+frame_stride = 8
+record = "--start claire --warp 117:-26500:-14400:-692:2048 --flag 1:1 --flag 4:55 --life 200"
+
+# Room 507 in scenario B: the room places him out of sight (`Type` 0x4103, `Routine_1` 0xC). Yes at the power switch
+# (`main_03`) turns the power on and shows him on cut 6 (`main_07`): `Sce_free0` 1, 2 and 4 walk him along the far
+# walkway, 250, 60 and 47 ticks apart, and 8 hands him to the fight, which goes on to the player's death with no input.
+[[run]]
+name = "mrx_power_507"
+room = "507"
+sound = false
+ticks = 2000
+setup_script = "mrx_power_507.lua"
+input = "mrx_power_507.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 12", "zm0.r2 == 5", "zm0.r1 == 5", "p.hp < 0"]
+frames = [344, 1999]
+frame_stride = 8
+record = "--warp 507:-18500:-14400:-24024:0 --flag 1:1 --life 200"
+
+# Room 604 as Leon in scenario B, with 4:92 clear (`Type` 0x4004, `Routine_1` 0xD): walking into cut 6 starts the
+# room's scene with Ada (`main_04`), whose `Sce_free0` takes him through its 18 steps to his fall into the pit. Its
+# lines are voiced, so the recording has sound and the replay takes the lines' lengths from it.
+[[run]]
+name = "mrx_604_leon"
+room = "604"
+ticks = 2800
+setup_script = "mrx_604_leon.lua"
+input = "mrx_scene_step.txt"
+input_shift = 344
+voice_from_ref = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 13", "zm0.r2 == 18"]
+frames = [344, 2799]
+frame_stride = 8
+record = "--warp 604:-14000:-18000:-11500:1024:3 --flag 1:1 --life 200"
+
+# The same room as Claire (`Type` 0x4005, `Routine_1` 0xE): walking into cut 3 starts her scene with Sherry
+# (`main_02`), and he goes through its 12 steps.
+[[run]]
+name = "mrx_604_claire"
+room = "604"
+character = 1
+player = 1
+ticks = 2800
+setup_script = "mrx_604_claire.lua"
+input = "mrx_scene_step.txt"
+input_shift = 344
+voice_from_ref = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 14", "zm0.r2 == 12"]
+frames = [344, 2799]
+frame_stride = 8
+record = "--start claire --warp 604:-14000:-18000:-15500:3072:6 --flag 1:1 --life 200"
+
+# Room 602 as Leon in scenario B, with 34:43 set and 3:106 clear (`Type` 0x4002, `Routine_1` 0xB, slot 1): walking
+# into cut 5 starts the scene with Ada, at whose end he drops in, rises and is handed to the fight, which the
+# player stands through to the kill by the neck.
+[[run]]
+name = "mrx_602_leon"
+room = "602"
+# recorded for 3800 ticks; the game over ends on 3565, where the original is back at its title
+ticks = 3565
+setup_script = "mrx_602_leon.lua"
+input = "mrx_scene_step.txt"
+input_shift = 344
+voice_from_ref = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm1.r1 == 11", "zm1.r2 == 4", "zm1.r1 == 1", "zm1.r1 == 16", "p.hp < 0"]
+frames = [344, 3564]
+frame_stride = 8
+record = "--warp 602:-10500:0:-18500:3072:0 --flag 1:1 --flag 34:43 --life 200"
+
+# Room 612 as Claire in scenario B, with 34:43 set and 3:133 clear (`Type` 0x4007, `Routine_1` 0x11, slot 1): he
+# stands for the script (`Attribute`'s 0x80) through the scene with Sherry, which walks him by its own steps.
+[[run]]
+name = "mrx_612_claire"
+room = "612"
+character = 1
+player = 1
+ticks = 3400
+setup_script = "mrx_612_claire.lua"
+input = "mrx_scene_step.txt"
+input_shift = 344
+voice_from_ref = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm1.r1 == 17", "zm1.r2 == 3"]
+frames = [344, 3399]
+frame_stride = 8
+record = "--start claire --warp 612:-21500:0:-9500:3720:1 --flag 1:1 --flag 34:43 --life 200"

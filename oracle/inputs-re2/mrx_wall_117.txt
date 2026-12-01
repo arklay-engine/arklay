@@ -1,0 +1,3 @@
+# room 117 as Claire: try the door to room 112, then stand through the scene and the fight
+360 confirm
+364

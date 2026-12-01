@@ -831,6 +831,28 @@ impl Effects {
         });
     }
 
+    /// A script's `Esp_call` on a character's part (`Get_matrix`'s negative
+    /// cases): `matrix` is the part's `Workm` as the opcode finds it and the
+    /// call's `at` the vector on it. The slot and those that die with it keep
+    /// the part, and with [`FLAG_FOLLOW`] take its `Workm` again on every
+    /// tick, the one that made them included (`Esp_pos` copies it from where
+    /// `+0x6c` points, after the tick's draw).
+    pub(crate) fn call_placed_on_part(
+        &mut self,
+        call: EsprCall,
+        anchor: Anchor,
+        matrix: crate::player2::Matrix,
+    ) -> Option<usize> {
+        let first = self.call_anchored(
+            call.kind, call.row, call.size, call.dir, anchor, matrix, call.at, false,
+        )?;
+        self.each_made(first, |slot| {
+            slot.rotation = call.rotation;
+            slot.group = call.group;
+        });
+        Some(first)
+    }
+
     /// `Esp_call3D`'s turn (`+0x44`), on a slot `Esp_call` just made and the
     /// slots that die with it.
     pub fn turn(&mut self, first: usize, rotation: [i16; 3]) {
@@ -1034,6 +1056,14 @@ impl Effects {
     #[cfg(test)]
     pub(crate) fn test_live(&self, slot: usize) -> bool {
         self.slots[slot].live()
+    }
+
+    /// The live slots' matrices from the top of the pool down, which is the
+    /// order of the calls that made them, for other modules' tests.
+    #[cfg(test)]
+    pub(crate) fn test_matrix_keys(&self) -> Vec<MatrixKey> {
+        let live = self.slots.iter().rev().filter(|slot| slot.live());
+        live.map(Slot::matrix).collect()
     }
 
     /// A slot's place, for other modules' tests.
@@ -3939,6 +3969,56 @@ pub(crate) mod tests {
         effects.anchors.clear();
         effects.tick(&mut Default::default(), None);
         assert_eq!(effects.slots[flash].pos, [-15382, -2975, -11056]);
+    }
+
+    /// Room 604's blood on Mr. X (`Sce_espr_on` with matrix `0xC8`: enemy
+    /// 0's part 8, at `(0, 0, 200)` on it) in `mrx_604_leon`: the script
+    /// runs before he moves, and a block with `0x0800` is where his part is
+    /// once the tick has drawn him, on its first tick and after. `Esp_kill`
+    /// finds it by the part's matrix.
+    #[test]
+    fn a_scripts_effect_on_a_part_follows_it_from_its_first_tick() {
+        let mut effects = Effects::default();
+        effects.enter_room(test_following_bank());
+        let anchor = Anchor {
+            body: Body::Enemy(0),
+            part: 8,
+        };
+        let part = |t: [i32; 3]| crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t,
+        };
+        let call = EsprCall {
+            kind: 7,
+            row: 0,
+            size: 0x1000,
+            dir: 0,
+            at: [0, 0, 200],
+            rotation: [0; 3],
+            group: 3,
+        };
+        let blood = effects
+            .call_placed_on_part(call, anchor, part([-14000, -1500, -11000]))
+            .unwrap();
+        assert_eq!(effects.slots[blood].group, 3);
+        assert_eq!(effects.anchors_in_use(), vec![anchor]);
+        // The room's block starts with `0xb803`.
+        effects.slots[blood].flags |= FLAG_FOLLOW;
+        effects.anchors = vec![(anchor, part([-13950, -1500, -11000]))];
+        effects.tick(&mut Default::default(), None);
+        assert_eq!(effects.slots[blood].pos, [-13950, -1500, -10800]);
+        effects.anchors = vec![(anchor, part([-13900, -1500, -11000]))];
+        effects.tick(&mut Default::default(), None);
+        assert_eq!(effects.slots[blood].pos, [-13900, -1500, -10800]);
+        effects.kill_on(
+            7,
+            0,
+            MatrixKey::Work(WorkMatrix {
+                slot: Some(0),
+                part: Some(8),
+            }),
+        );
+        assert!(!effects.slots[blood].live());
     }
 
     /// `pl_w08_t2_move`'s flash (kind 1, row 3) in `special_ex_chris_f14`:
