@@ -1,0 +1,10 @@
+# s5_leon_504_door1: turns to the door; action
+344 left
+364 action
+366
+376 action
+378
+388 action
+390
+400 action
+401

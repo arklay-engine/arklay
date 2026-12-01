@@ -1,0 +1,34 @@
+# s5_claire_504_panel: off the train's step, north and west to the panel; START, down to slot 2, the menu and USE;
+# confirm at the question; then stands through the walk to the train
+344 left up
+365 right
+370 action
+371
+382 action
+383
+394 action
+395
+484 left up
+502 up
+503 left up
+504 up
+506 left up
+507 up
+509 left up
+510 up
+513 left up
+514 up
+517 left up
+518 up
+532 left
+535
+545 start
+546
+581 down
+582
+601 confirm
+602
+621 confirm
+622
+721 confirm
+722

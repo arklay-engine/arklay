@@ -1,0 +1,18 @@
+# s5_leon_503_door1: north from the ladder to door 1; action
+344 left
+348 left up run
+364 up run
+372 right up
+378 up
+380 right up
+381 up
+395 action
+397
+407 action
+409
+419 action
+421
+431 action
+433
+443 action
+444

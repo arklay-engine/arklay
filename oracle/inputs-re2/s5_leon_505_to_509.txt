@@ -1,0 +1,53 @@
+# s5_leon_505_to_509: confirm every 30 ticks through the scene; to door 0; action, confirm at its message, and the
+# door takes the player
+344 confirm
+346
+374 confirm
+376
+404 confirm
+406
+434 confirm
+436
+464 confirm
+466
+494 confirm
+496
+524 confirm
+526
+554 confirm
+556
+584 confirm
+586
+614 confirm
+616
+644 confirm
+646
+674 confirm
+676
+704 confirm
+706
+734 confirm
+735
+775 left
+793 left up
+811 up
+822 left up
+823 up
+834 action
+836
+854 confirm
+856
+874 action
+876
+894 confirm
+896
+914 action
+916
+934 confirm
+936
+954 action
+956
+974 confirm
+976
+994 action
+996

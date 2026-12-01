@@ -1,0 +1,67 @@
+# s5_claire_505_to_509: confirm every 30 ticks through the scene; to door 0; action, confirm at its message, and the
+# door takes the player
+344 confirm
+346
+374 confirm
+376
+404 confirm
+406
+434 confirm
+436
+464 confirm
+466
+494 confirm
+496
+524 confirm
+526
+554 confirm
+556
+584 confirm
+586
+614 confirm
+616
+644 confirm
+646
+674 confirm
+676
+704 confirm
+706
+734 confirm
+736
+764 confirm
+766
+794 confirm
+796
+824 confirm
+826
+854 confirm
+856
+884 confirm
+886
+914 confirm
+916
+944 confirm
+946
+1006 left
+1014 left up
+1034 up
+1045 left up
+1046 up
+1049 action
+1051
+1069 confirm
+1071
+1089 action
+1091
+1109 confirm
+1111
+1129 action
+1131
+1149 confirm
+1151
+1169 action
+1171
+1189 confirm
+1191
+1209 action
+1211

@@ -1,0 +1,10 @@
+# s5_leon_505_from_606: stands a moment; turns to door 0; action
+464 right
+490 action
+492
+502 action
+504
+514 action
+516
+526 action
+528

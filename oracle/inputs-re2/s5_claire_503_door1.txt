@@ -1,0 +1,17 @@
+# s5_claire_503_door1: north from the ladder to door 1; action
+344 left
+348 left up run
+363 up run
+372 left up run
+373 right up
+380 up
+395 action
+397
+407 action
+409
+419 action
+421
+431 action
+433
+443 action
+444

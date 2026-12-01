@@ -1,0 +1,12 @@
+# s5_leon_504_panel: off the train's step, north and west to the panel; START, down to slot 2, the menu and USE;
+# confirm at the question; then stands through the walk to the train
+344 left up
+365 right
+370 action
+371
+382 action
+383
+394 action
+395
+484 left up
+492 up

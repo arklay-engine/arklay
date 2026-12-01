@@ -1,0 +1,19 @@
+# s5_leon_509_msgs: a step north to area 3, facing it; action and confirm; back to door 0; action and confirm
+344 left up
+450 action
+451
+520 confirm
+521
+548 left
+550
+590 left
+605 left up
+619 left
+621 left up
+622 right
+635 action
+636
+705 confirm
+706
+733 left
+735

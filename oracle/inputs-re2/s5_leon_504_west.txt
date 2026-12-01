@@ -1,0 +1,49 @@
+# s5_leon_504_west: east a few steps to area 3, facing it; action and confirm; then north-west across the yard to the
+# rounds, facing them; action and confirm
+344 right
+349 right up
+373 up
+376 right up
+377 up
+384 left
+389 action
+390
+459 confirm
+460
+487 left
+489
+493 confirm
+494
+521 left
+523
+563 left
+578 left up run
+594 left
+597 left up run
+598 left
+600 left up run
+601 left
+605 left up run
+606 right
+613 right up run
+626 up run
+646 right up run
+647 up run
+656 left up run
+657 left up
+660 up
+662 left up
+663 up
+667 left
+672 action
+673
+684 action
+685
+696 action
+697
+736 confirm
+737
+776 confirm
+777
+816 confirm
+817

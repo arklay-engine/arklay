@@ -1,0 +1,15 @@
+# s5_claire_503_box: east along the south wall to the box, facing it; action, and cancel once the screen is up
+344 right up run
+353 up run
+355 right up run
+356 up run
+358 right up run
+359 left up
+370 up
+386 left up
+387 up
+398 right
+400 action
+401
+530 cancel
+531

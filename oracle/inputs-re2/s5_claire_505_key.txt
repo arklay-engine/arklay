@@ -1,0 +1,28 @@
+# s5_claire_505_key: west down the car to its far end and north to the key, facing it; action and confirm
+344 right up run
+348 up run
+363 right up run
+364 up run
+367 left up run
+368 up run
+372 left up run
+373 up run
+389 left up run
+390 up run
+392 right up
+394 up
+395 right up
+396 up
+402 right
+415 action
+416
+427 action
+428
+439 action
+440
+479 confirm
+480
+519 confirm
+520
+559 confirm
+560

@@ -1,0 +1,8 @@
+# s5_leon_503_ladder: turns west to the ladder; action, and confirm at the question
+344 left
+369 action
+370
+429 confirm
+430
+459 action
+461

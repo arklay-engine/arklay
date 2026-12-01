@@ -1,0 +1,29 @@
+# s5_claire_505_rounds: west down the car and south to the seat, facing it; action and confirm
+344 right up run
+348 up run
+363 right up run
+364 up run
+367 left up run
+368 up run
+372 left up run
+373 up run
+389 left up run
+390 up run
+392 left
+397 left up
+419 up
+425 left up
+426 up
+432 left
+442 action
+443
+454 action
+455
+466 action
+467
+506 confirm
+507
+546 confirm
+547
+586 confirm
+587

@@ -1,0 +1,31 @@
+# s5_leon_503_ribbons: east from the ladder to the desk's south side, facing it; action and confirm for the ribbons;
+# action again for the typewriter, through its message, right to No and action
+344 right up run
+348 up run
+358 left up
+363 up
+366 left up
+367 up
+374 left
+384 action
+385
+396 action
+397
+408 action
+409
+448 confirm
+449
+488 confirm
+489
+528 confirm
+529
+608 action
+609
+654 action
+655
+704 action
+705
+754 right
+755
+784 action
+785

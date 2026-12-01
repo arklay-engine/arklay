@@ -1,0 +1,25 @@
+# s5_claire_509_msgs: a step north to area 3, facing it; action and confirm; back to door 0; action and confirm
+344 left up
+450 action
+451
+520 confirm
+521
+548 left
+550
+590 left
+605 left up
+612 left
+614 left up
+620 left
+623 left up
+624 left
+626 left up
+627 left
+631 left up
+632 right
+653 action
+654
+723 confirm
+724
+751 left
+753

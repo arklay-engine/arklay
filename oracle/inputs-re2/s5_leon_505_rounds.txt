@@ -1,0 +1,28 @@
+# s5_leon_505_rounds: west down the car and south to the seat, facing it; action and confirm
+344 right up run
+348 up run
+366 right up run
+367 up run
+369 left up run
+370 up run
+372 left up run
+373 up run
+390 left up run
+391 up run
+392 left
+397 left up
+420 up
+431 left up
+432 left
+442 action
+443
+454 action
+455
+466 action
+467
+506 confirm
+507
+546 confirm
+547
+586 confirm
+587

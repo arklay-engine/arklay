@@ -1,0 +1,31 @@
+# s5_claire_503_ribbons: east from the ladder to the desk's south side, facing it; action and confirm for the ribbons;
+# action again for the typewriter, through its message, right to No and action
+344 right up run
+347 up run
+357 right up run
+358 left up
+363 up
+375 left up
+376 left
+386 action
+387
+398 action
+399
+410 action
+411
+450 confirm
+451
+490 confirm
+491
+530 confirm
+531
+610 action
+611
+656 action
+657
+706 action
+707
+756 right
+757
+786 action
+787
