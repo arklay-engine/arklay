@@ -1598,6 +1598,7 @@ def handed_over(run: dict, trace: Path) -> dict:
     `set_re2_enemy_speed`)."""
     room = "{}:{}".format(int(run["room"][0]), int(run["room"][1:], 16))
     setup: dict = {}
+    arrived = False
     with open(trace, encoding="utf-8", errors="replace") as handle:
         for line in handle:
             fields = dict(token.partition("=")[::2] for token in line.split(" "))
@@ -1621,17 +1622,18 @@ def handed_over(run: dict, trace: Path) -> dict:
                 setup |= {key: rows for key, rows in memory.items() if rows}
             elif tick == str(OFFSET - 1):
                 player = fields.get("p", "").split(",")
-                if fields.get("room") != room or len(player) < 4:
-                    break
-                setup |= {"pos": [int(value) for value in player[:3]], "angle": int(player[3])}
+                if fields.get("room") == room and len(player) >= 4:
+                    setup |= {"pos": [int(value) for value in player[:3]], "angle": int(player[3])}
             # The `Life` of an enemy whose init doesn't set it is the work's memory too, in the run's room and in
-            # one a door leads on to: as the reference first shows it there.
-            if "zm=" in line and tick is not None and int(tick) >= OFFSET - 2:
+            # one a door leads on to from it: as the reference first shows it there.
+            arrived = arrived or (tick is not None and tick.isdigit() and int(tick) >= OFFSET - 2 and fields.get("room") == room)
+            now = traced_room(fields.get("room"))
+            if arrived and now != "none" and "zm=" in line:
                 for row in fields.get("zm", "-").split(";"):
                     slot, _, values = row.partition(":")
                     values = values.split(",")
-                    if len(values) >= 14 and int(values[0]) in LIFE_VARS:
-                        pair = f"{traced_room(fields.get('room'))}:{slot}"
+                    if len(values) >= 14 and values[0].isdigit() and int(values[0]) in LIFE_VARS:
+                        pair = f"{now}:{slot}"
                         if all(pair != seen for seen, _, _ in setup.get("enemy_var", [])):
                             setup.setdefault("enemy_var", []).append([pair, LIFE_VARS[int(values[0])], int(values[13])])
     return setup
@@ -1992,10 +1994,18 @@ def self_test() -> int:
             "t=343 room=5:10 cam=4 p=-260,0,25,500,1,0,200 zm=0:31,1,0,2,103,1,1,1,0,0,30,14,6,65,0,0,0 zd=0:1,1\n"
             "t=344 room=5:10 cam=4 p=-263,0,26,500,1,0,200 zm=- zd=-\n"
             "t=400 room=6:8 cam=4 p=-263,0,26,500,1,0,200 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,17677 zd=-\n"
-            "t=401 room=6:8 cam=4 p=-263,0,26,500,1,0,200 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,5 zd=-\n")
+            "t=401 room=6:8 cam=4 p=-263,0,26,500,1,0,200 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,5 zd=-\n"
+            "t=402 cam=4 zm=1:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,7 zd=-\n")
         want = {"enemy_dest": [[0, 100, -200]], "enemy_speed": [[0, -7, 8, 9], [2, 1, 2, 3]], "enemy_life_u": [[0, 234]],
                 "pos": [-260, 0, 25], "angle": 500, "enemy_var": [["608:0", 0, 17677]]}
         got = handed_over({"room": "50A"}, trace)
+        trace.with_name("late.trace").write_text(
+            "t=342 room=1:0 zm=0:63,1,2,3,4,2,0,0,0,0,1,0,16384,9\nt=343 room=6:8 cam=1\n"
+            "t=344 room=6:8 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,17677\n")
+        late = handed_over({"room": "608"}, trace.with_name("late.trace"))
+        if late != {"enemy_var": [["608:0", 0, 17677]]}:
+            print(f"re2-sweep self-test FAILED: a reference with no player on the tick before play hands over {late}", file=sys.stderr)
+            return 1
         if door_place(run) != {"pos": [-1200, -1800, 3400], "angle": 3680} or got != want or handed_over({"room": "500"}, trace):
             print(f"re2-sweep self-test FAILED: a reference hands over {got}", file=sys.stderr)
             return 1
