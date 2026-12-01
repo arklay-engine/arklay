@@ -123,13 +123,13 @@ def operand_size(kind: str) -> int:
     return 2 if kind in "UILJ" else 1
 
 
-def block_target(data: bytes, at: int, signature: str) -> int | None:
+def block_target(data: bytes, at: int, width: int, signature: str) -> int | None:
     """Where a block's length (`L`, from the instruction's end) or a jump (`J`, from its start) leads, as the
     converter's `block_target` reads them."""
     field = at + 1
     for kind in signature:
         if kind == "L":
-            return field + 2 + struct.unpack_from("<H", data, field)[0]
+            return at + width + struct.unpack_from("<H", data, field)[0]
         if kind == "J":
             return at + struct.unpack_from("<h", data, field)[0]
         field += operand_size(kind)
@@ -169,7 +169,7 @@ def room_doors(data: bytes, table: dict[int, tuple[int, str]]) -> list[dict]:
                 op, (width, signature) = data[at], table[data[at]]
                 if at + width > end:
                     break
-                reach = max(reach, block_target(data, at, signature) or 0)
+                reach = max(reach, block_target(data, at, width, signature) or 0)
                 if op == DOOR_AOT_SET:
                     fields = struct.unpack_from("<5B8h10B", data, at + 1)
                     x, z, w, d = fields[5:9]
@@ -492,7 +492,21 @@ def reference_state(run: dict, refs: Path) -> str | None:
     return runner().reference_setup(manifest_defaults() | run, folder) or "ok"
 
 
+def reference_whole(run: dict, refs: Path) -> bool:
+    """Whether a reference's trace ends with the run's last tick, on a whole line: a copy cut short would be
+    judged as an arklay that differs or stops there."""
+    last = manifest_defaults()["ticks"] if "ticks" not in run else run["ticks"]
+    with open(refs / run["name"] / "ref.trace", "rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        handle.seek(max(0, handle.tell() - 262144))
+        tail = handle.read()
+    lines = tail.splitlines(keepends=True)
+    return bool(lines) and lines[-1].endswith(b"\n") and lines[-1].startswith(f"t={last - 1} ".encode())
+
+
 def group_alive(group: int) -> bool:
+    if not hasattr(os, "killpg"):
+        return False  # Windows: the call's own process is all there is to wait for
     try:
         os.killpg(group, 0)
     except ProcessLookupError:
@@ -506,6 +520,10 @@ def stop_group(proc: subprocess.Popen, grace: float = 30.0) -> None:
     """End a recording: Ctrl-C to its process group, so that the recorder stops Wine and its display, then a kill
     for what is left of the group once the grace is spent. The group, not its leader, is waited for: a `--via`
     wrapper can exit before the recorder it started."""
+    if not hasattr(os, "killpg"):
+        proc.terminate()
+        proc.wait()
+        return
     for signum, wait in ((signal.SIGINT, grace), (signal.SIGKILL, 10.0)):
         if not group_alive(proc.pid):
             break
@@ -539,27 +557,31 @@ class Attempt:
         self.recording = recording
         self.stale = {name: file_mark(recording / name) for name in ("ref.log", "ref.trace")}
 
-    def fresh(self, name: str) -> Path | None:
+    def size(self, name: str) -> int:
+        """A file's size, -1 while it isn't there or is still the earlier attempt's. The runner renames the
+        folder away when the record is whole, at any moment."""
         mark = file_mark(self.recording / name)
-        return self.recording / name if mark is not None and mark != self.stale[name] else None
+        return mark[2] if mark is not None and mark != self.stale[name] else -1
 
     def progress(self) -> tuple:
         """What the recording has written so far: it goes on for as long as this changes."""
-        return tuple(-1 if self.fresh(name) is None else (self.recording / name).stat().st_size for name in self.stale)
+        return tuple(self.size(name) for name in self.stale)
+
+    def read(self, name: str) -> str:
+        try:
+            return (self.recording / name).read_text(encoding="utf-8", errors="replace") if self.size(name) >= 0 else ""
+        except OSError:
+            return ""
 
     def log(self) -> str:
-        path = self.fresh("ref.log")
-        return path.read_text(errors="replace") if path else ""
+        return self.read("ref.log")
 
     def last_traced(self) -> tuple[int | None, str | None]:
         """The last tick the recording's trace holds and its room there, or (None, None) with no tick traced."""
-        path = self.fresh("ref.trace")
         last = None
-        if path:
-            with open(path, encoding="utf-8", errors="replace") as handle:
-                for line in handle:
-                    if line.startswith("t=") and line.endswith("\n"):
-                        last = line
+        for line in self.read("ref.trace").splitlines(keepends=True):
+            if line.startswith("t=") and line.endswith("\n"):
+                last = line
         if last is None:
             return None, None
         return int(last[2:].split(" ", 1)[0]), (re.search(r" room=(\S+)", last) or [None, None])[1]
@@ -623,12 +645,13 @@ class Recorder:
                     time.sleep(0.2)
                 if proc.poll() is None or group_alive(proc.pid):
                     stop_group(proc)
-        if self.stopping.is_set():
-            return "failed", "stopped"
         if proc.returncode == 0 and stalled is None:
+            # Whatever stopped the sweep meanwhile, the reference is there.
             if reference_state(run, self.refs) != "ok":
                 return "failed", "the call ended well and left no reference of the run's"
             return "recorded", f"{time.monotonic() - started:.0f} s"
+        if self.stopping.is_set():
+            return "failed", "stopped"
         said = log.read_text(errors="replace")
         record_log = attempt.log()
         tick, room = attempt.last_traced()
@@ -671,6 +694,8 @@ class Recorder:
                         break
                 else:
                     verdict, why = "failed", f"three attempts, no two alike; the last: {why}"
+                if verdict == "unrecordable" and seen[kind] < 2 and "the warp doesn't" not in why:
+                    verdict, why = "failed", f"stopped after one attempt ({why})"
             if verdict == "unrecordable" or (verdict == "failed" and run.get("unrecordable")):
                 # A failed `--again` leaves the run as it was.
                 update_runs({name: {"unrecordable": why if verdict == "unrecordable" else run["unrecordable"]}}, {name: run["record"]})
@@ -704,6 +729,10 @@ def on_signal(signum, frame):
     raise KeyboardInterrupt(f"signal {signum}")
 
 
+# What ends a sweep command from outside, beside Ctrl-C: each is taken as one, so that the command tidies up.
+STOP_SIGNALS = [signum for signum in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGHUP", None)) if signum is not None]
+
+
 def record(args) -> int:
     runs = selected_runs(args.names)
     out = Path(args.out).expanduser().resolve()
@@ -720,15 +749,12 @@ def record(args) -> int:
         print(f"recorded after all, and no longer marked: {', '.join(found)}")
     todo = [run for run in runs if states[run["name"]] is None and (args.again or not run.get("unrecordable"))]
     print(f"{len(runs)} runs: {len(runs) - len(todo)} recorded or not recordable, {len(todo)} to record, {args.jobs} at a time", flush=True)
-    signals = [signum for signum in (signal.SIGTERM, getattr(signal, "SIGHUP", None)) if signum is not None]
-    for signum in signals:
-        signal.signal(signum, on_signal)
     pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
     try:
         list(pool.map(recorder.one, todo))
     except BaseException:
         # Each worker stops its own recording, Wine and display with it; nothing interrupts that.
-        for signum in (signal.SIGINT, *signals):
+        for signum in STOP_SIGNALS:
             signal.signal(signum, signal.SIG_IGN)
         recorder.stopping.set()
         pool.shutdown(wait=True, cancel_futures=True)
@@ -851,6 +877,7 @@ def judge(args) -> int:
     args.out = out
     states = {run["name"]: reference_state(run, refs) for run in runs}
     stale = [f"{name} ({state})" for name, state in states.items() if state not in (None, "ok")]
+    stale += [f"{run['name']} (its trace is cut short)" for run in runs if states[run["name"]] == "ok" and not reference_whole(run, refs)]
     if stale:
         die("a reference that isn't its run's: " + "; ".join(stale))
     runs = [run for run in runs if states[run["name"]] == "ok"]
@@ -871,27 +898,29 @@ def judge(args) -> int:
             unjudged[name] = f"{result['text']} [{'; '.join(result['problems'])}]" if result else "not played"
         else:
             changes[name] = keys
-    for name in update_runs(changes, records):
-        unjudged[name] = "the run was generated again meanwhile"
-        del changes[name]
-    for name in names:
-        # The first pass's differing runs leave their worst frames: the manifest holds what is kept of them.
-        shutil.rmtree(out / f"{name}.frames", ignore_errors=True)
-    if changes and not args.no_check:
-        # Once more against what was written: every run is now as the manifest expects, or its result isn't
-        # stable and is taken out again, so that the manifest holds only results a replay confirms. A check that
-        # doesn't end puts back what the runs held.
-        try:
+    try:
+        for name in update_runs(changes, records):
+            unjudged[name] = "the run was generated again meanwhile"
+            del changes[name]
+        for name in names:
+            # The first pass's differing runs leave their worst frames: the manifest holds what is kept of them.
+            shutil.rmtree(out / f"{name}.frames", ignore_errors=True)
+        if changes and not args.no_check:
+            # Once more against what was written: every run is now as the manifest expects, or its result isn't
+            # stable and is taken out again, so that the manifest holds only results a replay confirms.
             checked = replay(args, list(changes), out / f"check-{tag}.jsonl", ["--no-cache"])
-        except BaseException:
-            update_runs({name: before[name] for name in changes}, records)
-            raise
-        for name in changes:
-            if name not in checked or checked[name]["problems"]:
-                unjudged[name] = "NOT STABLE: " + (checked[name]["text"] if name in checked else "not played")
-        dropped = {name: dict.fromkeys(EXPECT_KEYS) for name in unjudged if name in changes}
-        if dropped:
-            update_runs(dropped, records)
+            for name in changes:
+                if name not in checked or checked[name]["problems"]:
+                    unjudged[name] = "NOT STABLE: " + (checked[name]["text"] if name in checked else "not played")
+            dropped = {name: dict.fromkeys(EXPECT_KEYS) for name in unjudged if name in changes}
+            if dropped:
+                update_runs(dropped, records)
+    except BaseException:
+        # A judge that doesn't end (Ctrl-C, a signal, a runner that writes nothing) puts back what the runs held.
+        for signum in STOP_SIGNALS:
+            signal.signal(signum, signal.SIG_IGN)
+        update_runs({name: before[name] for name in changes}, records)
+        raise
     tally: dict[str, int] = {}
     for name, keys in changes.items():
         if name not in unjudged:
@@ -977,12 +1006,13 @@ def self_test() -> int:
     table = opcode_table()
     door = struct.pack("<6B8h10B", DOOR_AOT_SET, 3, 1, 0, 2, 0, 100, 200, 40, 60, -1200, -1800, 3400, -416, 4, 0x0A, 7, 1, 0, 0, 0, 0, 0, 0)
     door_4p = struct.pack("<6B12h10B", DOOR_AOT_SET_4P, 4, 1, 0, 0, 0, 0, 0, 40, 0, 40, 80, 0, 80, 5, 0, 6, 1024, 0, 0x1D, 2, 0, 0, 0, 0, 0, 0, 0)
-    evt_end, endif = bytes([EVT_END, 0x00]), bytes([0x08, 0x00])
+    evt_end = bytes([EVT_END, 0x00])
     # Two procedures. The last one's `evt_end` inside its `if` doesn't end it, the one after the block does, and
     # the door-shaped bytes after that are no script.
     first = bytes([0x00]) + door + evt_end
-    inner = evt_end + door_4p + endif
-    second = struct.pack("<BBH", 0x06, 0, len(inner)) + inner + evt_end + door
+    inner = evt_end + door_4p + bytes([0x0E, 0x00])
+    # (A `for`'s length is the second of its three operands, and counts from the instruction's end.)
+    second = struct.pack("<BBHH", 0x0D, 0, len(inner), 2) + inner + evt_end + door
     script = struct.pack("<2H", 4, 4 + len(first)) + first + second
     header = bytearray(8 + 23 * 4)
     header[1] = 3
@@ -1089,6 +1119,8 @@ def main() -> int:
     command.set_defaults(func=batches)
 
     args = parser.parse_args()
+    for signum in STOP_SIGNALS[1:]:
+        signal.signal(signum, on_signal)
     return args.func(args)
 
 

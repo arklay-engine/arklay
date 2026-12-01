@@ -94,6 +94,9 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
         if not isinstance(stride, int) or isinstance(stride, bool) or stride < 1:
             raise SystemExit(f"re2-regress: {run['name']}: frame_stride {stride!r} is not a whole number of 1 or more")
         expect = run.get("expect", "match")
+        ends = expect.get("ticks", 1) if isinstance(expect, dict) else 1
+        if isinstance(ends, bool) or not isinstance(ends, int) or ends < 0:
+            raise SystemExit(f"re2-regress: {run['name']}: expect's ticks {ends!r} is not a number of ticks")
         if isinstance(expect, dict) and "exit" in expect and not expect.get("ticks"):
             # Where arklay stops is part of what is expected: any other failure with the same status is not it,
             # and one before the first tick can't be told from any other failure to start.
@@ -1599,6 +1602,12 @@ def self_test_expect_forms() -> str | None:
             load_manifest_text.write_text('[[run]]\nname = "x"\nfields = "room"\nexpect = { exit = 3, ticks = 0 }\n')
             load_manifest(load_manifest_text)
             return "an exit expectation before the first tick was accepted"
+        except SystemExit:
+            pass
+        try:
+            load_manifest_text.write_text('[[run]]\nname = "x"\nfields = "room"\nexpect = { exit = 3, ticks = -1 }\n')
+            load_manifest(load_manifest_text)
+            return "an exit expectation with ticks below zero was accepted"
         except SystemExit:
             pass
     lua = setup_lua({"pos": [1, 2, 3], "enemy_dest": [[2, 5, -6]], "enemy_speed": [[2, 7, 8, -9]]}, "10C")
