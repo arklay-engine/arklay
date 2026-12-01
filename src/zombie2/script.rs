@@ -593,11 +593,8 @@ impl UserData for Api {
             "sca_ck_hit",
             |_, e, (x, y, z, radius, mask): (i32, i32, i32, i32, i64)| {
                 let tick = &e.em().mover.tick;
-                let Some(sca) = tick.room.sca.as_ref() else {
-                    return Ok((0, 0));
-                };
                 let ground = crate::objects::sca_ck_hit(
-                    Some(sca),
+                    tick.room.sca.as_ref(),
                     tick.objects,
                     [x, y, z],
                     radius,
@@ -5935,7 +5932,8 @@ mod tests {
             "ROUTINES = { [0] = 3, 2, 0, 0 }; VARS = { [3] = 8, [12] = 0x800 };
              POS = { -9000, -3600, -25200 }; GROUND = 0",
         );
-        roach.run("tick()");
+        roach.run("w.hidden = 0x1C; tick()");
+        assert_eq!(roach.eval::<i64>("return w.hidden"), 0x1C);
         assert_eq!(roach.eval::<[u8; 4]>(ROUTINES), [3, 0xFF, 1, 0]);
         let (dno, part): (i64, Vec<i64>) = roach.eval("return w.dno, w.parts[1]");
         assert_eq!((dno, part), (0, vec![0, 0x10, 0x1000, -0x700, 0, 0, 0, 0]));
@@ -5953,6 +5951,8 @@ mod tests {
             roach.eval("return w.r[2], w.pos[2], w.spd[2], w.probe");
         assert_eq!((r2, y, sy), (2, 0, 0x14));
         assert_eq!(probe[3..], [1, 0x400]);
+        // The landing brings its wings out (parts 2 and 3 on).
+        assert_eq!(roach.eval::<i64>("return w.hidden"), 0x10);
         // At the pipe's foot the wall holds it where it is, so its z holds.
         roach.run("tick()");
         assert_eq!(roach.eval::<[u8; 4]>(ROUTINES), [3, 0xFF, 3, 0]);

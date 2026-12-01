@@ -567,9 +567,10 @@ local function hit_effect(e, weapon)
 end
 
 -- `FUN_0047cd90`: shot, it drops (`Timer0` and `Spd_y` as the fall off the
--- player has them), turning back level, onto a ground above -7200; there
--- it plays clip 4 and sinks onto the pipe's wall until a tick leaves its z
--- as it began.
+-- player has them), its surface's turn stepping away from 0xC00 as the
+-- fall's does, onto a ground above -7200, where its wings come out; there it
+-- plays clip 4 and sinks onto the pipe's wall until a tick leaves its z as
+-- it began.
 local function shot_death(e)
     local sub = e:routine(2)
     if sub > 3 then
@@ -599,6 +600,7 @@ local function shot_death(e)
         local ground = ground_under(e, x, y, z)
         if ground > -7200 and y >= ground then
             e:set_pos(x, ground, z)
+            show_wings(e, true)
             e:set_speed(sx, 0x14, sz)
             e:set_routine(2, 2)
         end
