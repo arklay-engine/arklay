@@ -1001,6 +1001,9 @@ struct Entry {
     compression: Compression,
     /// The backing file for a directory-backed pack; `None` reads `data`.
     file: Option<PathBuf>,
+    /// The entry's own bytes, for one given to an open pack
+    /// ([`Pack::set_files`]); read before anything else.
+    held: Option<Vec<u8>>,
 }
 
 /// The asset classes a stem lookup resolves, with their replacement formats.
@@ -1410,9 +1413,21 @@ impl Pack {
     fn open_with_threshold(path: &Path, stream_above: u64) -> Result<Self> {
         let metadata = std::fs::metadata(path)
             .with_context(|| format!("failed to read pack {}", path.display()))?;
-        if metadata.is_dir() {
-            return Self::open_dir(path);
-        }
+        let mut pack = if metadata.is_dir() {
+            Self::open_dir(path)?
+        } else {
+            Self::open_image(path, &metadata, stream_above)?
+        };
+        // An RE2 pack converted without the engine's checked-in files takes
+        // them from the folder its development switch names.
+        crate::convert_re2::layer_sources(&mut pack)
+            .with_context(|| format!("failed to read pack {}", path.display()))?;
+        Ok(pack)
+    }
+
+    /// Open the `.akpak` image at `path`, streamed when it is a mod or
+    /// larger than `stream_above`.
+    fn open_image(path: &Path, metadata: &std::fs::Metadata, stream_above: u64) -> Result<Self> {
         // A mod (HD art, films) can be gigabytes and is mostly never read in
         // one session, so it is streamed, as is a large base pack: most of
         // its image is never touched, and a private in-memory copy per
@@ -1751,6 +1766,7 @@ impl Pack {
                 length,
                 compression,
                 file: None,
+                held: None,
             });
         }
 
@@ -1784,7 +1800,10 @@ impl Pack {
     /// The readable bytes of one entry: read from disk for a directory or
     /// streamed pack, borrowed when an in-memory image's entry is raw,
     /// decompressed when it is zstd.
-    fn entry_bytes<'a>(&'a self, entry: &Entry) -> Result<Cow<'a, [u8]>> {
+    fn entry_bytes<'a>(&'a self, entry: &'a Entry) -> Result<Cow<'a, [u8]>> {
+        if let Some(held) = &entry.held {
+            return Ok(Cow::Borrowed(held));
+        }
         if let Some(image) = &self.image {
             let stored = read_at(image, entry.offset as u64, entry.length)
                 .with_context(|| format!("failed to read pack entry {}", entry.path))?;
@@ -1819,7 +1838,7 @@ impl Pack {
             .copied()
             .ok_or_else(|| anyhow!("pack entry not found: {path}"))?;
         let entry = &self.entries[index];
-        if entry.file.is_some() {
+        if entry.file.is_some() || entry.held.is_some() {
             return Ok((self.entry_bytes(entry)?, false));
         }
         if let Some(image) = &self.image {
@@ -1832,6 +1851,44 @@ impl Pack {
             Cow::Borrowed(stored),
             entry.compression == Compression::Zstd,
         ))
+    }
+
+    /// Give this pack's own table the entries `files`, each held in memory
+    /// and read as it is. One replaces the entry of its path, and a new one
+    /// takes its place in pack order, so the pack reads as an image written
+    /// with them would. The manifest is read again, as it may be among them.
+    pub(crate) fn set_files(&mut self, files: Vec<(String, Vec<u8>)>) -> Result<()> {
+        for (path, data) in files {
+            validate_path(&path)?;
+            let key = path.to_ascii_lowercase();
+            let entry = Entry {
+                path,
+                offset: 0,
+                length: data.len(),
+                compression: Compression::None,
+                file: None,
+                held: Some(data),
+            };
+            match self.lookup.get(&key) {
+                Some(&index) => self.entries[index] = entry,
+                None => {
+                    self.lookup.insert(key, self.entries.len());
+                    self.entries.push(entry);
+                }
+            }
+        }
+        budget::check_len(
+            self.entries.len(),
+            budget::MAX_PACK_ENTRIES,
+            "pack entry count",
+        )?;
+        self.entries
+            .sort_by_cached_key(|entry| entry.path.to_ascii_lowercase());
+        for (index, entry) in self.entries.iter().enumerate() {
+            self.lookup.insert(entry.path.to_ascii_lowercase(), index);
+        }
+        self.manifest = self.read_manifest()?;
+        Ok(())
     }
 
     /// The parsed `manifest.toml`, when the pack carries one.
@@ -2174,6 +2231,7 @@ fn collect_directory(dir: &Path, prefix: &str, out: &mut Vec<Entry>) -> Result<(
             length,
             compression: Compression::None,
             file: Some(file),
+            held: None,
         });
         budget::check_len(out.len(), budget::MAX_PACK_ENTRIES, "pack entry count")?;
     }
@@ -2944,6 +3002,83 @@ mod tests {
         writer.add("a.bin", vec![1, 2, 3]).unwrap();
         writer.write(&base).unwrap();
         assert!(Pack::open(&base).unwrap().image.is_none());
+    }
+
+    /// Files given to an open pack read as entries an image written with
+    /// them holds: a replaced entry, new ones in pack order, whether the
+    /// image is in memory or streamed, and the manifest when it is one.
+    #[test]
+    fn files_given_to_an_open_pack_read_as_its_own_entries() {
+        let dir = TempDir::new("set-files");
+        let manifest = |hash: &str| {
+            let mut manifest = manifest::Manifest::base("re2");
+            manifest.source_hash = Some(hash.to_owned());
+            manifest.render().into_bytes()
+        };
+        let write = |name: &str, files: &[(&str, &[u8])]| {
+            let path = dir.join(name);
+            let mut writer = PackWriter::new();
+            for (entry, data) in files {
+                writer.add(entry, data.to_vec()).unwrap();
+            }
+            writer.compress_entries(1, |_| false).unwrap();
+            writer.write(&path).unwrap();
+            path
+        };
+        let room: &[u8] = &[7; 3000];
+        let whole = write(
+            "whole.akpak",
+            &[
+                (manifest::ENTRY, &manifest("new")),
+                ("room/1000/room.rdt", room),
+                ("Game/new_game.lua", b"return 2"),
+                ("language/en-US.txt", b"B = \"b\"\nA = \"a\"\n"),
+                ("ui/title.lua", b"return 3"),
+            ],
+        );
+        let bare = write(
+            "bare.akpak",
+            &[
+                (manifest::ENTRY, &manifest("old")),
+                ("room/1000/room.rdt", room),
+                ("language/en-US.txt", b"A = \"a\"\n"),
+            ],
+        );
+        let files = || {
+            vec![
+                ("ui/title.lua".to_owned(), b"return 3".to_vec()),
+                (manifest::ENTRY.to_owned(), manifest("new")),
+                (
+                    "language/en-US.txt".to_owned(),
+                    b"B = \"b\"\nA = \"a\"\n".to_vec(),
+                ),
+                ("Game/new_game.lua".to_owned(), b"return 2".to_vec()),
+            ]
+        };
+        let whole = Pack::open(&whole).unwrap();
+        let len = std::fs::metadata(&bare).unwrap().len();
+        for stream_above in [len, 0] {
+            let mut pack = Pack::open_with_threshold(&bare, stream_above).unwrap();
+            assert_eq!(pack.image.is_some(), stream_above == 0);
+            pack.set_files(files()).unwrap();
+            assert_eq!(
+                pack.paths().collect::<Vec<_>>(),
+                whole.paths().collect::<Vec<_>>()
+            );
+            for path in whole.paths() {
+                assert_eq!(*pack.read(path).unwrap(), *whole.read(path).unwrap());
+            }
+            assert_eq!(pack.manifest(), whole.manifest());
+            assert_eq!(*pack.read("game/NEW_GAME.lua").unwrap(), *b"return 2");
+            let (stored, zstd) = pack.read_stored("ui/title.lua").unwrap();
+            assert_eq!((&*stored, zstd), (&b"return 3"[..], false));
+            assert!(!pack.is_layered());
+        }
+        let mut pack = Pack::open(&bare).unwrap();
+        assert!(
+            pack.set_files(vec![("../escape.lua".to_owned(), Vec::new())])
+                .is_err()
+        );
     }
 
     #[test]

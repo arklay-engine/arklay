@@ -467,13 +467,29 @@ fn name_table(dll: &[u8], start: usize) -> Option<BTreeMap<(usize, u8), String>>
     Some(names)
 }
 
-/// Convert the RE2 install at or under `root` into the pack `out`.
+/// Convert the RE2 install at or under `root` into the pack `out`: with
+/// [`SOURCES_ENV`] set, a pack without the checked-in files, which
+/// [`layer_sources`] takes from that folder each time the pack is opened.
 pub(crate) fn convert(
     root: &Path,
     out: &Path,
     jobs: usize,
     verbose: bool,
     progress: &mut Progress,
+) -> Result<()> {
+    let checked_in = sources_dir().is_none().then(Sources::embedded);
+    convert_with(root, out, jobs, verbose, progress, checked_in.as_ref())
+}
+
+/// [`convert`] with the checked-in files to pack, or `None` for a pack
+/// without them.
+fn convert_with(
+    root: &Path,
+    out: &Path,
+    jobs: usize,
+    verbose: bool,
+    progress: &mut Progress,
+    checked_in: Option<&Sources>,
 ) -> Result<()> {
     progress.set_phases(PHASES);
     progress.begin("scan", 1);
@@ -500,9 +516,6 @@ pub(crate) fn convert(
     progress.advance("scan");
     progress.end_phase();
 
-    // Read once, so the scripts packed are the ones the manifest's
-    // fingerprint stands for.
-    let sources = Sources::current()?;
     let mut writer = PackWriter::new();
     let mut tally = Tally::default();
 
@@ -624,7 +637,7 @@ pub(crate) fn convert(
     copy_demos(&layout, &mut writer, &mut tally, &mut warnings, progress)?;
 
     copy_text(
-        &sources,
+        checked_in,
         &rooms,
         exe.as_ref(),
         ddraw.as_ref().map(|(_, bytes)| bytes.as_slice()),
@@ -635,7 +648,8 @@ pub(crate) fn convert(
     copy_font(&layout, &mut writer, &mut tally, &mut warnings)?;
 
     progress.begin("manifest", 1);
-    let text = base_manifest(sources.hash()).render().into_bytes();
+    let source_hash = checked_in.map_or_else(bare_source_hash, Sources::hash);
+    let text = base_manifest(source_hash).render().into_bytes();
     tally.add(&mut writer, "manifest", manifest::ENTRY, text)?;
     progress.advance(manifest::ENTRY);
     progress.end_phase();
@@ -701,9 +715,10 @@ fn tim_8bpp_size(tim: &[u8]) -> Option<(u32, u32)> {
 
 /// The language file, with the executable's English strings (`exe`) and the
 /// save places of `ddraw.dll`'s archive, and the checked-in Lua and language
-/// lines (`checked_in`); the font is [`copy_font`]'s.
+/// lines (`checked_in`), which a pack without them leaves to
+/// [`layer_sources`]; the font is [`copy_font`]'s.
 fn copy_text(
-    checked_in: &Sources,
+    checked_in: Option<&Sources>,
     rooms: &[Room],
     exe: Option<&exe::ExeText>,
     ddraw: Option<&[u8]>,
@@ -729,9 +744,12 @@ fn copy_text(
         }
         _ => std::collections::HashMap::new(),
     };
-    let language = text::language_file(&checked_in.language, &sources, exe, &places);
+    // The checked-in lines come first and the rest follows them as it is, so
+    // a pack without them holds the rest alone ([`Sources::files`]).
+    let shared = checked_in.map_or("", |sources| &sources.language);
+    let language = text::language_file(shared, &sources, exe, &places);
     crate::language::Language::parse(&language).context("invalid RE2 language file")?;
-    tally.add(writer, "text", "language/en-US.txt", language.into_bytes())?;
+    tally.add(writer, "text", LANGUAGE_ENTRY, language.into_bytes())?;
     if let Some(exe) = exe {
         // Room 200's computer types the executable's own ASCII, control
         // codes and all, so its strings stay raw: one a line.
@@ -746,7 +764,7 @@ fn copy_text(
         )?;
     }
     copy_computer_page(rooms, writer, tally, warnings)?;
-    for (entry, source) in &checked_in.scripts {
+    for (entry, source) in checked_in.iter().flat_map(|sources| &sources.scripts) {
         tally.add(writer, "text", entry, source.as_bytes().to_vec())?;
     }
     for (item, xml) in text::item_definitions() {
@@ -1014,14 +1032,25 @@ const SCRIPTS: &[(&str, &str)] = &[
 /// no font the converter can use, and no pack says which it was: a change to
 /// it asks every pack for a rebuild.
 ///
-/// With [`SOURCES_ENV`] set it is the fingerprint of the files there, which
-/// is what a conversion run with it packs.
+/// With [`SOURCES_ENV`] set it is the fingerprint of a pack without the
+/// scripts and the language file's own lines, which is what a conversion
+/// run with it writes: they are then no pack's, but that folder's.
 pub fn packed_source_hash() -> String {
-    match Sources::current() {
-        Ok(sources) => sources.hash(),
-        // Matches no pack, so every pack reads as another build's.
-        Err(error) => format!("unreadable: {error:#}"),
+    match sources_dir() {
+        Some(_) => bare_source_hash(),
+        None => Sources::embedded().hash(),
     }
+}
+
+/// The fingerprint of a pack converted without the checked-in files
+/// ([`SOURCES_ENV`]): [`packed_source_hash`] less the scripts and the
+/// language file's own lines, and never a pack's that holds them.
+fn bare_source_hash() -> String {
+    let mut hash = crate::convert::SourceHash::new();
+    hash.feed(b"without the checked-in files");
+    hash.feed(&CONVERT_VERSION.to_le_bytes());
+    hash_engine_sources(&mut hash);
+    hash.finish()
 }
 
 /// [`packed_source_hash`] over `scripts` and the embedded language file.
@@ -1030,12 +1059,69 @@ fn source_hash(scripts: &[(&str, &str)]) -> String {
     hash_sources(scripts.iter().copied(), text::SHARED)
 }
 
-/// The development switch: a folder laid out as `games/re2` whose files a
-/// conversion packs, and [`packed_source_hash`] fingerprints, in place of the
-/// copies built into this binary, so that an edit to a script needs a new
-/// pack but no new build. Shipped builds read it like any other; nothing
-/// sets it but a developer.
+/// The development switch: a folder laid out as `games/re2` whose files the
+/// game is played from in place of the copies built into this binary, so
+/// that an edit to a script needs no new build and no new pack. With it set
+/// a conversion leaves those files out of the pack, which then depends on
+/// the installation and the converter alone, and such a pack is given the
+/// folder's files each time it is opened. Shipped builds read it like any
+/// other; nothing sets it but a developer.
 pub const SOURCES_ENV: &str = "ARKLAY_RE2_SOURCES";
+
+/// The folder [`SOURCES_ENV`] names, when it is set.
+fn sources_dir() -> Option<PathBuf> {
+    std::env::var_os(SOURCES_ENV)
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+}
+
+/// With [`SOURCES_ENV`] set, give a just-opened RE2 pack that was converted
+/// without the checked-in files (by this converter: [`bare_source_hash`])
+/// the files of that folder as they are now, so that it reads entry for
+/// entry as the pack a conversion of those files would write, but for its
+/// manifest's fingerprint. A file there that this build doesn't list, one
+/// missing, or a language file a conversion would refuse fails the open, as
+/// does Lua of the pack's own, which no conversion puts there: the scripts
+/// played are the folder's alone. Any other pack is left as it is: one that
+/// holds its own scripts is judged by its fingerprint, which with the
+/// variable set is no longer current.
+pub(crate) fn layer_sources(pack: &mut crate::pack::Pack) -> Result<()> {
+    match sources_dir() {
+        Some(dir) => layer_sources_from(pack, &dir)
+            .with_context(|| format!("{SOURCES_ENV}={}", dir.display())),
+        None => Ok(()),
+    }
+}
+
+/// [`layer_sources`] from `dir`.
+fn layer_sources_from(pack: &mut crate::pack::Pack, dir: &Path) -> Result<()> {
+    let bare = pack.manifest().is_some_and(|manifest| {
+        manifest.id == BASE_PACK_ID
+            && manifest.kind == manifest::PackKind::Base
+            && manifest.source_hash.as_deref() == Some(bare_source_hash().as_str())
+    });
+    if !bare {
+        return Ok(());
+    }
+    let hooks = pack
+        .manifest()
+        .is_some_and(|manifest| !manifest.lua.is_empty());
+    if let Some(own) = pack
+        .own_paths()
+        .find(|path| crate::pack::extension_of(path) == "lua")
+    {
+        bail!(
+            "the pack holds Lua of its own ({own}), which no conversion without the checked-in files writes"
+        );
+    }
+    ensure!(
+        !hooks,
+        "the pack's manifest lists Lua hooks, which no conversion without the checked-in files writes"
+    );
+    let rest = String::from_utf8(pack.read(LANGUAGE_ENTRY)?.into_owned())
+        .context("the pack's language file is not UTF-8")?;
+    pack.set_files(Sources::from_dir(dir)?.files(&rest)?)
+}
 
 /// The checked-in files a pack takes as they are: the scripts and the
 /// language file's own lines.
@@ -1045,15 +1131,6 @@ struct Sources {
 }
 
 impl Sources {
-    /// The folder [`SOURCES_ENV`] names, else the copies built in.
-    fn current() -> Result<Self> {
-        match std::env::var_os(SOURCES_ENV) {
-            Some(dir) if !dir.is_empty() => Self::from_dir(Path::new(&dir))
-                .with_context(|| format!("{SOURCES_ENV}={}", Path::new(&dir).display())),
-            _ => Ok(Self::embedded()),
-        }
-    }
-
     fn embedded() -> Self {
         Self {
             scripts: SCRIPTS
@@ -1122,6 +1199,21 @@ impl Sources {
             &self.language,
         )
     }
+
+    /// The pack entries a conversion writes from these files: each script,
+    /// and the language file, whose own lines come before `rest`, the lines
+    /// the converter adds ([`text::language_file`]), and which must parse as
+    /// a conversion's does.
+    fn files(self, rest: &str) -> Result<Vec<(String, Vec<u8>)>> {
+        let language = format!("{}{rest}", self.language);
+        crate::language::Language::parse(&language).context("invalid RE2 language file")?;
+        Ok(self
+            .scripts
+            .into_iter()
+            .map(|(entry, source)| (entry.to_owned(), source.into_owned().into_bytes()))
+            .chain([(LANGUAGE_ENTRY.to_owned(), language.into_bytes())])
+            .collect())
+    }
 }
 
 /// The language file's entry, under `games/re2` and in the pack.
@@ -1137,6 +1229,14 @@ fn hash_sources<'a>(scripts: impl Iterator<Item = (&'a str, &'a str)>, language:
         hash.text(entry, source);
     }
     hash.text(LANGUAGE_ENTRY, language);
+    hash_engine_sources(&mut hash);
+    hash.finish()
+}
+
+/// What every RE2 pack takes from the rest of the engine, whether or not it
+/// holds the checked-in files: the interface's lines of RE1's language file,
+/// the item definitions and the Western font.
+fn hash_engine_sources(hash: &mut crate::convert::SourceHash) {
     for line in text::interface_lines() {
         hash.text("language/ui", line);
     }
@@ -1145,7 +1245,6 @@ fn hash_sources<'a>(scripts: impl Iterator<Item = (&'a str, &'a str)>, language:
     }
     hash.file("font/sheet", crate::font::WESTERN_SHEET);
     hash.text("font/xml", crate::font::xml::WESTERN);
-    hash.finish()
 }
 
 /// The RE2 pack's self-description.

@@ -1031,18 +1031,6 @@ fn every_checked_in_file_is_packed_and_fingerprinted() {
 /// one missing, is an error rather than a pack that isn't what it says.
 #[test]
 fn a_sources_folder_stands_in_for_the_built_in_scripts() {
-    fn copy(from: &Path, to: &Path) {
-        fs::create_dir_all(to).unwrap();
-        for entry in fs::read_dir(from).unwrap() {
-            let path = entry.unwrap().path();
-            let dest = to.join(path.file_name().unwrap());
-            if path.is_dir() {
-                copy(&path, &dest);
-            } else {
-                fs::copy(&path, &dest).unwrap();
-            }
-        }
-    }
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("games/re2");
     let built_in = Sources::embedded();
     assert_eq!(
@@ -1052,7 +1040,7 @@ fn a_sources_folder_stands_in_for_the_built_in_scripts() {
 
     let dir = TempDir::new("re2-sources");
     let root = dir.path.join("re2");
-    copy(&checkout, &root);
+    copy_sources(&root);
     let (entry, source) = SCRIPTS[1];
     write(
         &root.join(entry),
@@ -1081,6 +1069,160 @@ fn a_sources_folder_stands_in_for_the_built_in_scripts() {
     fs::remove_file(root.join(entry)).unwrap();
     let error = format!("{:#}", Sources::from_dir(&root).err().unwrap());
     assert!(error.contains(&format!("no {entry}")), "{error}");
+}
+
+/// A copy of the checkout's `games/re2` under `to`.
+fn copy_sources(to: &Path) {
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            let dest = to.join(path.file_name().unwrap());
+            if path.is_dir() {
+                copy(&path, &dest);
+            } else {
+                fs::copy(&path, &dest).unwrap();
+            }
+        }
+    }
+    copy(&Path::new(env!("CARGO_MANIFEST_DIR")).join("games/re2"), to);
+}
+
+/// A pack converted without the checked-in files holds none of them and
+/// stands for no script, and given a sources folder it reads entry for entry
+/// as the pack a conversion of that folder's files writes, with the files as
+/// they are each time it is opened.
+#[test]
+fn a_pack_without_the_checked_in_files_takes_them_from_a_sources_folder() {
+    let root = TempDir::new("bare");
+    make_install(&root.path);
+    let packs = TempDir::new("bare-packs");
+    let convert = |name: &str, checked_in: Option<&Sources>| {
+        let out = packs.path.join(name);
+        let mut progress = Progress::new("test", 1);
+        convert_with(&root.path, &out, 0, false, &mut progress, checked_in).unwrap();
+        out
+    };
+    // Not `Pack::open`, which would layer the folder of a developer's
+    // environment first.
+    let open = |path: &Path| Pack::from_bytes(fs::read(path).unwrap()).unwrap();
+    let dir = TempDir::new("bare-sources");
+    copy_sources(&dir.path);
+    let (entry, source) = SCRIPTS[1];
+    write(
+        &dir.path.join(entry),
+        format!("{source}\n-- edited\n").as_bytes(),
+    );
+    let language = format!("{}UI_EXTRA = \"x\"\n", text::SHARED);
+    write(&dir.path.join(LANGUAGE_ENTRY), language.as_bytes());
+
+    let bare_path = convert("bare.akpak", None);
+    let bare = open(&bare_path);
+    for &(entry, _) in SCRIPTS {
+        assert!(!bare.contains(entry), "{entry}");
+    }
+    let rest = String::from_utf8(read(&bare, LANGUAGE_ENTRY)).unwrap();
+    assert!(!rest.contains("UI_EXTRA") && rest.contains("ROOM_100_NAME_SAVE"));
+    let manifest = bare.manifest().unwrap();
+    assert_eq!(manifest.convert_version, Some(CONVERT_VERSION));
+    assert_eq!(manifest.source_hash, Some(bare_source_hash()));
+    // No build without the switch calls it current, whatever its scripts.
+    let edited = Sources::from_dir(&dir.path).unwrap();
+    assert_ne!(bare_source_hash(), Sources::embedded().hash());
+    assert_ne!(bare_source_hash(), edited.hash());
+    // Nor does it depend on a script: converted again, it is the same file.
+    assert_eq!(
+        fs::read(&bare_path).unwrap(),
+        fs::read(convert("again.akpak", None)).unwrap()
+    );
+
+    let full = open(&convert("full.akpak", Some(&edited)));
+    let layered = |dir: &Path| {
+        let mut pack = open(&bare_path);
+        layer_sources_from(&mut pack, dir).map(|()| pack)
+    };
+    let pack = layered(&dir.path).unwrap();
+    assert_eq!(
+        pack.paths().collect::<Vec<_>>(),
+        full.paths().collect::<Vec<_>>()
+    );
+    for path in full.paths().filter(|path| *path != manifest::ENTRY) {
+        assert_eq!(read(&pack, path), read(&full, path), "{path}");
+    }
+    assert!(read(&pack, entry).ends_with(b"-- edited\n"));
+    assert!(read(&pack, LANGUAGE_ENTRY).starts_with(language.as_bytes()));
+    // The manifest alone says which of the two it is.
+    let mut expected = full.manifest().unwrap().clone();
+    assert_eq!(expected.source_hash, Some(edited.hash()));
+    expected.source_hash = Some(bare_source_hash());
+    assert_eq!(pack.manifest(), Some(&expected));
+
+    // The files as they are now, each time.
+    write(&dir.path.join(entry), b"return 1\n");
+    assert_eq!(read(&layered(&dir.path).unwrap(), entry), b"return 1\n");
+    // The list of files is the build's.
+    write(&dir.path.join("lib/new.lua"), b"return {}\n");
+    let error = format!("{:#}", layered(&dir.path).err().unwrap());
+    assert!(
+        error.contains("lib/new.lua is not a file this build packs"),
+        "{error}"
+    );
+
+    fs::remove_file(dir.path.join("lib/new.lua")).unwrap();
+    // The language file is held to what a conversion accepts: a line of the
+    // folder's that the converter writes too is refused.
+    let twice = rest.lines().next().unwrap();
+    write(
+        &dir.path.join(LANGUAGE_ENTRY),
+        format!("{}{twice}\n", text::SHARED).as_bytes(),
+    );
+    let error = format!("{:#}", layered(&dir.path).err().unwrap());
+    assert!(error.contains("invalid RE2 language file"), "{error}");
+    write(&dir.path.join(LANGUAGE_ENTRY), text::SHARED.as_bytes());
+    layered(&dir.path).unwrap();
+
+    // A pack with its own scripts is left as it is, as is a pack without
+    // them that another converter wrote.
+    let mut whole = open(&packs.path.join("full.akpak"));
+    layer_sources_from(&mut whole, &dir.path).unwrap();
+    assert_eq!(read(&whole, entry), read(&full, entry));
+    let mut other = open(&bare_path);
+    let mut manifest = other.manifest().unwrap().clone();
+    manifest.source_hash = Some("0123456789abcdef".to_owned());
+    other
+        .set_files(vec![(
+            manifest::ENTRY.to_owned(),
+            manifest.render().into_bytes(),
+        )])
+        .unwrap();
+    layer_sources_from(&mut other, &dir.path).unwrap();
+    assert!(!other.contains(entry));
+
+    // Lua of the pack's own, by its name or by the manifest's list of
+    // hooks, fails the open: the scripts played are the folder's alone.
+    let mut hooked = open(&bare_path);
+    hooked
+        .set_files(vec![("lua/hook.lua".to_owned(), b"return {}".to_vec())])
+        .unwrap();
+    let error = format!(
+        "{:#}",
+        layer_sources_from(&mut hooked, &dir.path).err().unwrap()
+    );
+    assert!(error.contains("Lua of its own (lua/hook.lua)"), "{error}");
+    let mut listed = open(&bare_path);
+    let mut manifest = listed.manifest().unwrap().clone();
+    manifest.lua = vec!["hook/start.txt".to_owned()];
+    listed
+        .set_files(vec![
+            (manifest::ENTRY.to_owned(), manifest.render().into_bytes()),
+            ("hook/start.txt".to_owned(), b"return {}".to_vec()),
+        ])
+        .unwrap();
+    let error = format!(
+        "{:#}",
+        layer_sources_from(&mut listed, &dir.path).err().unwrap()
+    );
+    assert!(error.contains("lists Lua hooks"), "{error}");
 }
 
 #[test]
