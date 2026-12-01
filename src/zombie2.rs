@@ -48,6 +48,12 @@ pub const BE_HOLDING: u32 = 0x1000;
 /// `At_em_no` when nothing's touching, and the player's number.
 pub const NO_BODY: u8 = 0xFF;
 pub const PLAYER_BODY: u8 = 0xFE;
+
+/// Whether a body's slot is one of `enemy_work`'s, the part of `player_work`
+/// after the player and `splayer_work`.
+fn in_enemy_work(slot: u8) -> bool {
+    usize::from(slot) < crate::scd2::host::SPLAYER_SLOT
+}
 /// The word at `+0x21a`.
 const FLAG_DOWN: u16 = 2;
 const FLAG_THROWN: u16 = 8;
@@ -2561,7 +2567,8 @@ impl Em<'_, '_, '_> {
     }
 
     /// `Oba_ck_em`, or with `player` false the ivy's `FUN_00488980`, which
-    /// checks only the enemy slots.
+    /// checks only the enemy slots: it starts at `enemy_work`, past the
+    /// player and `splayer_work`.
     fn oba_ck(&mut self, player: bool) {
         self.oba_set_ofs();
         self.z.at_em_no = NO_BODY;
@@ -2573,10 +2580,10 @@ impl Em<'_, '_, '_> {
         for other in self.world.bodies {
             let body = &mut self.mover.player.pos;
             let mut other = *other;
+            if !player && !in_enemy_work(other.slot) {
+                continue;
+            }
             if other.slot == PLAYER_BODY {
-                if !player {
-                    continue;
-                }
                 other.be_flg = self.world.pl.be_flg;
             }
             if oba_hit(&other, *self.be_flg, &mut self.z.atd, body, old) {
@@ -4023,6 +4030,16 @@ mod tests {
         assert_eq!(y, -900);
         assert_ne!([x, z], [1000, 1800], "turned, not just added");
         assert_eq!((x - 1000).abs() + (z - 2000).abs(), 200);
+    }
+
+    /// `FUN_00488980`, the ivy's own test of the others, starts at
+    /// `enemy_work`: neither the player nor the partner pushes it.
+    #[test]
+    fn the_ivys_own_test_is_of_enemy_works_slots() {
+        assert!(in_enemy_work(0));
+        assert!(in_enemy_work(31));
+        assert!(!in_enemy_work(crate::scd2::host::SPLAYER_SLOT as u8));
+        assert!(!in_enemy_work(PLAYER_BODY));
     }
 
     /// `nOba` 0 pins `Atd[0]` where `Oba_set_ofs` would put it as it turns
