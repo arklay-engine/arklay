@@ -7348,6 +7348,7 @@ mod tests {
             function e:rnd() w.drawn = w.drawn + 1 return w.draws[w.drawn] or 0 end
             function e:damage_no() return w.damage_no end
             function e:set_damage_no(v) w.damage_no = v end
+            function e:last_routine(i) return (w.last or { [0] = 0, 0, 0, 0 })[i] end
             function e:be_flg() return w.be end
             function e:set_be_flg(v) w.be = v end
             function e:room_enemy() return w.room_enemy end
@@ -7756,6 +7757,44 @@ mod tests {
             assert_eq!(mr_x(0xF, aimed, 10).0.len(), 1);
         }
 
+        /// `FUN_00480560`, a hit that is not the one in four: he goes on with
+        /// the routines the shot found him in (`+0x1fc`), all four, and from
+        /// a flinch (`Routine_0` 2) back to the walk's start.
+        #[test]
+        fn a_hit_mr_x_shrugs_off_puts_back_the_routines_the_shot_found() {
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            let after = |last: &str| -> (u8, u8, u8, u8) {
+                let setup = format!(
+                    "w.r = {{ [0] = 2, 2, 0, 0 }} w.life = 20100 w.last = {last}
+                     w.vars[12] = 4 w.vars[13] = 0
+                     function e:joint() return false end"
+                );
+                let (lua, _) = run(script, &setup, 1, &[]);
+                eval(&lua, "return w.r[0], w.r[1], w.r[2], w.r[3]")
+            };
+            // Standing for a script (`Routine_1` 0x11), which only waits.
+            assert_eq!(after("{ [0] = 1, 0x11, 1, 3 }"), (1, 0x11, 1, 3));
+            // In a flinch from behind, whatever its step.
+            assert_eq!(after("{ [0] = 2, 0xFF, 0, 1 }"), (1, 1, 0, 0));
+        }
+
+        /// The SMG's later drops are placed by the `Damage_no` its first drop
+        /// had (`DWORD_006895a0`), not by what `FUN_00480370` has written
+        /// over it since, which is back in place after each. He was shot
+        /// standing for a script, so the hit leaves him waiting there.
+        #[test]
+        fn the_smgs_later_drops_keep_the_hits_height() {
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            let setup = "w.r = { [0] = 2, 0xF, 0, 0 } w.life = 20100 w.damage_no = 5
+                         w.draws = { 1, 0, 1 } w.vars[12] = 4 w.vars[13] = 0
+                         w.last = { [0] = 1, 0x11, 1, 0 }
+                         function e:key() return 0x40 end
+                         function e:joint() return false end";
+            let (lua, log) = run(script, setup, 4, &["effect("]);
+            assert_eq!(log, ["effect(0,6,4096,16384,8,200,-300,-100)"; 2]);
+            assert_eq!(eval::<u8>(&lua, "return w.damage_no"), 4);
+        }
+
         /// `FUN_00480010` places a hit's blood by `Damage_no` (`+0x1d2`), which
         /// `Weapon_at_ck` wrote as the band times 3 plus the height's third:
         /// the third picks six of the table's points, on the back half when
@@ -7896,7 +7935,7 @@ mod tests {
             let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
             let setup = "w.r = { [0] = 1, 0x11, 0, 0 } function e:joint() return false end";
             let (lua, _) = run(script, setup, 3, &[]);
-            let state: (i64, i64, u8) = eval(&lua, "return w.vars[15], w.be, w.r[2]");
+            let state: (i64, i64, u8) = eval(&lua, "return w.vars[23], w.be, w.r[2]");
             assert_eq!(state, (0x80, 8, 1));
         }
 

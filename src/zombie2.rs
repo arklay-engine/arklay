@@ -415,6 +415,8 @@ pub const MRX_ID: u8 = 0x2A;
 /// Where `Game_loop`'s `Joint_trans` left Mr. X's parts 12 and 15 between
 /// ticks: x, y and z of each.
 pub(crate) const MRX_HANDS: usize = 14;
+/// Mr. X's `Neck_no` (`+0x1c1`).
+const MRX_NECK: usize = 9;
 /// `+0x230`, which `Em_20` counts up while the dog is stuck.
 const DOG_STUCK: usize = 18;
 /// `Ground`, which `Game_loop` finds under each body between ticks.
@@ -1657,7 +1659,14 @@ impl Em<'_, '_, '_> {
                 self.z.vars[at..at + 3].copy_from_slice(&point);
             }
         }
+        // `Neck_no` 9 (`MrX_init`) as the last draw left it: the height a
+        // shot's `Sca_ck_line` looks at (`Weapon_at_ck`), over the room's low
+        // boxes, where his feet are behind them.
+        self.work().neck.position = self.mover.part_point(MRX_NECK, [0, 0, 0]);
         self.script();
+        // `+0x1fc`, the routines a shot finds, which a hit he doesn't flinch
+        // at goes back to (`FUN_00480560`).
+        self.z.last_routine = self.work().routine;
         self.oba_ck_em();
         self.sca_ck_em();
     }

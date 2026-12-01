@@ -1215,6 +1215,17 @@ impl Effects {
             0x46 => self.flame(index, sca),
             0x0e => self.spark_strike(index),
             0x3e => self.spark_miss(index),
+            // `Esp_40`: down on the floor it last found (`+0x14`) and still,
+            // with no fall, no `+2` and nothing more to run.
+            0x40 => {
+                let this = &mut self.slots[index];
+                this.pos[1] = this.ground as i16;
+                this.start = 0;
+                this.accel[1] = 0;
+                this.velocity[1] = 0;
+                this.update = 0;
+                this.next_flags &= !1;
+            }
             // `Esp_3F`: a spark that meets a wall is hidden.
             0x3f => {
                 let ground = Self::ground_masked(sca, slot.pos, 0x80);
@@ -4568,6 +4579,7 @@ pub(crate) mod tests {
     fn a_fire_over_the_floor_is_left_to_burn() {
         let fire = |y: i16| {
             let mut effects = Effects::default();
+            effects.enter_room(bank_rows(4, &[(4, &[fire_block()])]));
             effects.slots[0] = Slot {
                 flags: FLAG_LIVE | FLAG_ANIMATE,
                 kind: 5,
@@ -4587,6 +4599,33 @@ pub(crate) mod tests {
         assert_eq!(fire(-1), (5, 0));
         assert_eq!(fire(0), (5, 0));
         assert_eq!(fire(1).0, 4, "under the floor");
+    }
+
+    /// A flame round's fire falls to the floor and `Esp_1C` lands it with
+    /// `Esp_40` (its `+2`): on the floor it last found, with no fall left
+    /// and nothing more to run.
+    #[test]
+    fn a_falling_fire_lands_on_the_floor_it_found() {
+        let mut effects = Effects::default();
+        effects.enter_room(bank_rows(4, &[(4, &[fire_block()])]));
+        effects.slots[0] = Slot {
+            flags: FLAG_LIVE | FLAG_ANIMATE | FLAG_INTEGRATE,
+            kind: 5,
+            row: 5,
+            update: 0x1C,
+            start: 0x40,
+            accel: [0, 11, 0],
+            velocity: [0, 154, 0],
+            next_flags: 3,
+            ground: 0,
+            pos: [0, 4, 0],
+            ..Slot::default()
+        };
+        effects.behave(0, 0x1C, None);
+        let slot = effects.slots[0];
+        assert_eq!((slot.pos[1], slot.update, slot.start), (0, 0, 0));
+        assert_eq!((slot.accel[1], slot.velocity[1]), (0, 0));
+        assert_eq!(slot.next_flags, 2);
     }
 
     #[test]

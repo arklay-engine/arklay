@@ -31,9 +31,11 @@ local FLINCH_COUNT <const> = 12 -- `+0x230`.
 local FLINCH_BITS <const> = 13 -- `+0x234`.
 -- `DWORD_006895a0`, a global in the original: `Damage_no` when the SMG's
 -- blood began, which its later drops are placed by.
-local SMG_REACTION <const> = 14
+-- Vars 14 to 19 are his hands' places and 20 the ground under him, which
+-- the engine writes each tick.
+local SMG_REACTION <const> = 22
 -- `Attribute` (`+0x10`), which only `Routine_1` 0x11 writes.
-local ATTRIBUTE <const> = 15
+local ATTRIBUTE <const> = 23
 
 local BE_NO_OBA <const> = 2
 local BE_SCENE <const> = 8
@@ -1385,11 +1387,13 @@ local function knocked_down(e)
     end
 end
 
--- `FUN_00480560`: no flinch; on with what he was doing.
+-- `FUN_00480560`: no flinch; on with what he was doing when the shot found
+-- him (`+0x1fc`, which `Weapon_at_ck` keeps), or back to the walk when that
+-- was a flinch.
 local function carry_on(e)
-    local tmp = e:var(TMP)
-    e:routines(tmp & 0xFF, (tmp >> 8) & 0xFF, (tmp >> 16) & 0xFF, 0)
-    if tmp & 0xFF ~= 1 then
+    local zero = e:last_routine(0)
+    e:routines(zero, e:last_routine(1), e:last_routine(2), e:last_routine(3))
+    if zero ~= 1 then
         go(e, 1)
         return
     end
