@@ -357,6 +357,7 @@ fn damage_table(id: u8, weapon: u8) -> Option<&'static Damage> {
         IVY_ID | VINE_ID | POISON_IVY_ID => &PLANT_DAMAGE,
         MOTH_ID => &MOTH_DAMAGE,
         LARVA_ID => &LARVA_DAMAGE,
+        crate::zombie2::ROACH_ID => &ROACH_DAMAGE,
         _ => &DAMAGE,
     };
     table.get(usize::from(weapon).checked_sub(2)?)
@@ -1046,6 +1047,47 @@ const ALLIGATOR_DAMAGE: [Damage; 7] = [
         damage: 0x0280_B432,
         stun: 0x078F_1E0A,
         heights: SHOTGUN_HEIGHTS,
+    },
+];
+const ROACH_HEIGHTS: [i32; 6] = [-4000, -2800, -3100, -1200, -1200, 100];
+/// The same rows for `Em_29` (`0x536250`): the zombies' damages for the
+/// handguns, the custom handgun's heights a hundred apart, and the
+/// shotguns' their own.
+const ROACH_DAMAGE: [Damage; 7] = [
+    Damage {
+        damage: 0x00E0_3C10,
+        stun: 0x078F_1E14,
+        heights: ROACH_HEIGHTS,
+    },
+    Damage {
+        damage: 0x00E0_3C10,
+        stun: 0x078F_1E14,
+        heights: ROACH_HEIGHTS,
+    },
+    Damage {
+        damage: 0x00E0_3C10,
+        stun: 0x078F_1E14,
+        heights: [-4000, -2900, -3000, -1200, -1100, 100],
+    },
+    Damage {
+        damage: 0x0C83_20C8,
+        stun: 0x078F_1E0A,
+        heights: ROACH_HEIGHTS,
+    },
+    Damage {
+        damage: 0x12C4_B12C,
+        stun: 0x078F_1E0A,
+        heights: ROACH_HEIGHTS,
+    },
+    Damage {
+        damage: 0x0140_A12C,
+        stun: 0x078F_1E0A,
+        heights: [-4000, -2300, -3200, -700, -1500, 100],
+    },
+    Damage {
+        damage: 0x0280_F12C,
+        stun: 0x078F_1E0A,
+        heights: [-4000, -2200, -3400, -600, -1600, 100],
     },
 ];
 const YOUNG_ID: u8 = crate::zombie2::YOUNG_ID;
@@ -2070,6 +2112,44 @@ mod tests {
         assert_eq!(beretta.heights, MOTH_HEIGHTS);
         assert_eq!(damage_table(LARVA_ID, GATLING).unwrap().heights[3], 5000);
         assert_eq!(damage_table(LARVA_ID, SPARK).unwrap().heights[4], -1300);
+    }
+
+    /// `Em_29`'s rows (`0x536250`), byte for byte, for weapons 2 to 8: the
+    /// roach's own heights, which pass over the roaches on the floor at a
+    /// level aim (#498).
+    #[test]
+    fn the_roach_takes_its_own_rows() {
+        const ROWS: [&str; 7] = [
+            "103ce000141e8f0760f010f5e4f350fb50fb6400",
+            "103ce000141e8f0760f010f5e4f350fb50fb6400",
+            "103ce000141e8f0760f0acf448f450fbb4fb6400",
+            "c820830c0a1e8f0760f010f5e4f350fb50fb6400",
+            "2cb1c4120a1e8f0760f010f5e4f350fb50fb6400",
+            "2ca140010a1e8f0760f004f780f344fd24fa6400",
+            "2cf180020a1e8f0760f068f7b8f2a8fdc0f96400",
+        ];
+        for (weapon, hex) in (2..=8).zip(ROWS) {
+            let bytes: Vec<u8> = (0..hex.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+                .collect();
+            let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+            let height =
+                |n: usize| i32::from(i16::from_le_bytes([bytes[8 + n * 2], bytes[9 + n * 2]]));
+            let row = damage_table(crate::zombie2::ROACH_ID, weapon).unwrap();
+            assert_eq!(
+                (row.damage, row.stun),
+                (word(0), word(4)),
+                "weapon {weapon}"
+            );
+            assert_eq!(row.heights, std::array::from_fn(height), "weapon {weapon}");
+        }
+        assert_eq!(
+            damage_table(crate::zombie2::ROACH_ID, COLT)
+                .unwrap()
+                .heights,
+            ROACH_HEIGHTS
+        );
     }
 
     /// `Wp_dmg_tbl`'s fifteenth rows: the sub-machine gun's, its own for

@@ -22,3 +22,101 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm*"
 frames = [360, 1399]
 expect = "match"
 record = "--warp 40B:-7824:0:-25140:2000:0 --life 200"
+
+# swarm_stand_40b's start with the handgun (weapon 2), aimed at the swarm and fired every 20 ticks: each roach hit dies
+# (`Routine_0` 3), bleeds (`FUN_0047d2d0`'s kind 0, row 0x10) and drops to the floor, then slides down the pipe
+[[run]]
+name = "swarm_shots_40b"
+room = "40B"
+sound = false
+ticks = 1200
+setup_script = "swarm_shots_40b.lua"
+input = "swarm_shots_40b.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["zm*.life < -1", "zm*.r1 == 255"]
+frames = [344, 1199]
+frame_stride = 8
+# mean 1.37 (#1042)
+frame_max_mean = 1.8
+record = "--warp 40B:-7824:0:-25140:2000:0 --life 200 --equip 2 --give 0:2:200"
+
+# The flamethrower (0x10), EQUIPped from slot 2, in bursts of 30 ticks with 20 between: kind 5, row 4 on each roach
+# it kills
+[[run]]
+name = "swarm_flamer_40b"
+room = "40B"
+sound = false
+ticks = 1200
+setup_script = "swarm_flamer_40b.lua"
+input = "swarm_flamer_40b.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["zm*.life < -1", "zm*.r1 == 255"]
+frames = [344, 1199]
+frame_stride = 8
+# mean 4.95, the flamethrower's flames drawn brighter (#1042)
+frame_max_mean = 6.5
+record = "--warp 40B:-7824:0:-25140:2000:0 --life 200 --give 2:0x10:100 --give 3:0x17:100"
+
+# As Claire, acid rounds (0xB) EQUIPped from slot 2 and fired every 40 ticks: kind 4, row 9
+[[run]]
+name = "swarm_acid_40b"
+room = "40B"
+character = 1
+player = 1
+sound = false
+ticks = 1200
+setup_script = "swarm_acid_40b.lua"
+input = "swarm_acid_40b.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["zm*.life < -1", "zm*.r1 == 255"]
+frames = [344, 1199]
+frame_stride = 8
+# mean 2.61, the bursts drawn brighter (#1042)
+frame_max_mean = 3.4
+record = "--start claire --warp 40B:-7824:0:-25140:2000:0 --life 200 --give 2:0xB:30"
+
+# As Claire, the spark shot (0xE) EQUIPped from slot 2 and fired every 40 ticks: a roach it kills sets its flame count
+# (`+0x228`) to 7, and sparks (kind 6, row 0) six ticks later
+[[run]]
+name = "swarm_spark_40b"
+room = "40B"
+character = 1
+player = 1
+sound = false
+ticks = 1200
+setup_script = "swarm_spark_40b.lua"
+input = "swarm_spark_40b.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["zm*.life < -1", "zm*.r1 == 255"]
+frames = [344, 1199]
+frame_stride = 8
+# mean 1.23 (#1042)
+frame_max_mean = 1.6
+record = "--start claire --warp 40B:-7824:0:-25140:2000:0 --life 200 --give 2:0xE:100"
+
+# Standing in the pipe's middle, under the swarm: once more than two have been on the player for long enough
+# (`0x689590` past 0xE1), a roach's landing kills the player (routines 3, life -1), and every roach not on them jumps
+# again
+[[run]]
+name = "swarm_killed_40b"
+room = "40B"
+sound = false
+ticks = 1000
+setup_script = "swarm_killed_40b.lua"
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm*,fgstat"
+expect = "match"
+requires = ["p.hp < 0"]
+frames = [344, 999]
+frame_stride = 8
+# mean 0.25 (#1042)
+frame_max_mean = 0.4
+record = "--warp 40B:-13500:0:-25200:0:1 --life 200"

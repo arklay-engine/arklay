@@ -1186,9 +1186,9 @@ function Re2EnemyApi:sca_onto_edge(record, x, y, z) end
 ---@return integer under The higher of the floors a record starts from below and above it.
 function Re2EnemyApi:sca_hit(x, y, z, mask) end
 
----`Sca_ck_hit` of a point grown by `radius`, without the room's objects: its
----return, and `DWORD_00695E74`, the lowest top rising past the point (0
----when none does).
+---`Sca_ck_hit` of a point grown by `radius`, with the room's objects in play
+---(`param_4` 0): its return, and `DWORD_00695E74`, the lowest top rising past
+---the point (0 when none does).
 ---@param x integer
 ---@param y integer
 ---@param z integer

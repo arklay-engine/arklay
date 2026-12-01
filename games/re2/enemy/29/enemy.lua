@@ -15,9 +15,10 @@
 -- on every tick it runs and nothing else moves the body, so that write
 -- changes nothing and isn't ported.
 --
--- The tread (`Routine_0` 3, `FUN_0047cd20` with `Damage_no` 1, which runs
--- `FUN_0047cef0`) is ported. Not ported yet: the hits and the shot death
--- (`Routine_0` 2, `FUN_0047d1b0`'s effects and `FUN_0047cd90`); and the flame
+-- A hit (`Routine_0` 2, `Routine_1` the weapon) and the tread (3, with
+-- `Routine_1` 0) both run `FUN_0047cd20`: the weapon's effect
+-- (`FUN_0047d1b0`), then by `Damage_no` the shot death (`FUN_0047cd90`) or
+-- the squash (`FUN_0047cef0`). The spark shot's sparks wait on the flame
 -- count (`+0x228`).
 
 local ANGLE <const> = 0 -- `+0x218`: the angle round the pipe's axis.
@@ -467,6 +468,17 @@ local function on_player(e)
     end
 end
 
+-- `Sca_ck_hit`'s ground under the body with the room's objects, or the
+-- lowest top rising past it if that is higher.
+local function ground_under(e, x, y, z)
+    local ground, ceiling = e:sca_ck_hit(x, y, z, 1, 0x400)
+    ground = i16(ground)
+    if ceiling < ground then
+        ground = i16(ceiling)
+    end
+    return ground
+end
+
 -- `Routine_1` 4 (`0x47caf0`): the fall off the player, away from it, down
 -- to the floor and back onto the pipe. Its turn on the way down steps away
 -- from 0xC00, as the original's does.
@@ -509,11 +521,7 @@ local function fall_off(e)
         e:set_var(SVZ, i16(vz))
         rot_super(e)
     end
-    local ground, ceiling = e:sca_ck_hit(x, y, z, 1, 0x400)
-    ground = i16(ground)
-    if ceiling < ground then
-        ground = ceiling
-    end
+    local ground = ground_under(e, x, y, z)
     if ground <= y then
         e:sound(1)
         e:set_pos(x, ground, z)
@@ -522,6 +530,91 @@ local function fall_off(e)
         set_flags(e, 0, 1)
         e:set_swarm(TAKEN, e:swarm(TAKEN) & ~(1 << (e:var(SLOT) & 0x1F)) & 0xFFFFFFFF)
         e:routines(1, 0, 0, 0)
+    end
+end
+
+-- `FUN_0047d2d0`: effect `kind`, `row` at part 0, turned by a `Rnd` drawn
+-- as a signed byte.
+local function part_effect(e, kind, row, size)
+    local dir = i16(((e:rnd() ~ 0x80) - 0x80) << 4)
+    e:effect(kind, row, size, dir, 0, 0, 0, 0)
+end
+
+local BLOOD <const> = { 0, 0x10, 0x1000 }
+local BURN <const> = { 5, 4, 0x1300 }
+
+-- `FUN_0047d1b0`'s table, by weapon: an effect at part 0, or the spark
+-- shot's (0xE) flame count. 0xC and the rest start none.
+local HIT_EFFECTS <const> = {
+    [2] = BLOOD, [3] = BLOOD, [4] = BLOOD, [5] = BLOOD, [6] = BLOOD, [7] = BLOOD, [8] = BLOOD,
+    [9] = BURN, [0xA] = BURN,
+    [0xB] = { 4, 9, 0x800 },
+    [0xD] = BLOOD,
+    [0xE] = 7,
+    [0xF] = BLOOD,
+    [0x10] = BURN, [0x11] = BURN,
+    [0x12] = BLOOD,
+    [0x13] = BURN,
+}
+
+local function hit_effect(e, weapon)
+    local effect = HIT_EFFECTS[weapon]
+    if type(effect) == "table" then
+        part_effect(e, effect[1], effect[2], effect[3])
+    elseif effect then
+        e:set_var(FLAME, effect)
+    end
+end
+
+-- `FUN_0047cd90`: shot, it drops (`Timer0` and `Spd_y` as the fall off the
+-- player has them), turning back level, onto a ground above -7200; there
+-- it plays clip 4 and sinks onto the pipe's wall until a tick leaves its z
+-- as it began.
+local function shot_death(e)
+    local sub = e:routine(2)
+    if sub > 3 then
+        return
+    end
+    if sub <= 1 then
+        if sub == 0 then
+            e:set_timer(0, 0)
+            local sx, _, sz = e:speed()
+            e:set_speed(sx, 0x32, sz)
+            e:set_routine(2, 1)
+        end
+        local timer = i16(e:timer(0) + 2)
+        e:set_timer(0, timer & 0xFFFF)
+        local sx, sy, sz = e:speed()
+        sy = i16(sy + timer)
+        e:set_speed(sx, sy, sz)
+        local x, y, z = e:pos()
+        y = y + sy
+        e:set_pos(x, y, z)
+        local vz = i16(e:var(SVZ))
+        if abs(vz - 0xC00) > 0x10 then
+            vz = vz < 0xC00 and vz - 0x10 or vz + 0x10
+            e:set_var(SVZ, i16(vz))
+            rot_super(e)
+        end
+        local ground = ground_under(e, x, y, z)
+        if ground > -7200 and y >= ground then
+            e:set_pos(x, ground, z)
+            e:set_speed(sx, 0x14, sz)
+            e:set_routine(2, 2)
+        end
+        return
+    end
+    if sub == 2 then
+        e:set_routine(2, sub + mot_play(e, 4, 0))
+    end
+    local _, sy = e:speed()
+    local x, y, z = e:pos()
+    e:set_pos(x, y + i16(sy), z)
+    on_pipe(e)
+    local _, _, oz = e:old_pos()
+    local _, _, nz = e:pos()
+    if nz == i16(oz) then
+        e:set_routine(2, e:routine(2) + 1)
     end
 end
 
@@ -542,16 +635,20 @@ local function squashed(e)
     mot_play(e, 4, 0)
 end
 
--- `FUN_0047cd20`, for the tread: its first tick sets `Routine_1` to 0xFF
--- and `Damage_no` by `FLAGS`' 4 (1, trodden), and `funcs_47CD58` runs by
--- `Damage_no`. `FUN_0047d1b0`'s effects for `Routine_1` 0 are none.
-local function tread(e)
-    if e:routine(1) ~= 0xFF then
+-- `FUN_0047cd20`, for a hit and the tread: its first tick starts the
+-- weapon's effect, sets `Routine_1` to 0xFF and `Damage_no` by `FLAGS`' 4
+-- (1, trodden), and `funcs_47CD58` runs by `Damage_no`.
+local function hurt(e)
+    local weapon = e:routine(1)
+    if weapon ~= 0xFF then
+        hit_effect(e, weapon)
         e:set_routine(1, 0xFF)
         e:set_damage_no(e:var(FLAGS) & 4 ~= 0 and 1 or 0)
     end
     if e:damage_no() == 1 then
         squashed(e)
+    else
+        shot_death(e)
     end
 end
 
@@ -567,10 +664,10 @@ function update(e)
         if move then
             move(e)
         end
-    elseif routine == 3 then
-        tread(e)
+    elseif routine == 2 or routine == 3 then
+        hurt(e)
     end
-    -- 2 (`FUN_0047cd20` for a hit) isn't ported yet; 4 and 7 are `nullsub_1`.
+    -- 4 and 7 are `nullsub_1`.
     e:seq_sound()
     if e:var(FLAGS) & 8 ~= 0 then
         local x, y, z = e:pos()
@@ -598,5 +695,13 @@ function update(e)
     end
     if e:swarm(KILLED) ~= 0 and e:var(FLAGS) & 1 == 0 then
         e:routines(1, 2, 0, 0)
+    end
+    -- The spark shot's sparks, on the count's last tick.
+    local flame = e:var(FLAME)
+    if flame > 0 then
+        if flame == 1 then
+            part_effect(e, 6, 0, 0xC00)
+        end
+        e:set_var(FLAME, flame - 1)
     end
 end

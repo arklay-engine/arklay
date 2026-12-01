@@ -1,0 +1,76 @@
+# room 40B as Leon, standing at the door from 405: aim at the swarm and fire the handgun every 20 ticks
+360 aim
+374 aim fire
+380 aim
+394 aim fire
+400 aim
+414 aim fire
+420 aim
+434 aim fire
+440 aim
+454 aim fire
+460 aim
+474 aim fire
+480 aim
+494 aim fire
+500 aim
+514 aim fire
+520 aim
+534 aim fire
+540 aim
+554 aim fire
+560 aim
+574 aim fire
+580 aim
+594 aim fire
+600 aim
+614 aim fire
+620 aim
+634 aim fire
+640 aim
+654 aim fire
+660 aim
+674 aim fire
+680 aim
+694 aim fire
+700 aim
+714 aim fire
+720 aim
+734 aim fire
+740 aim
+754 aim fire
+760 aim
+774 aim fire
+780 aim
+794 aim fire
+800 aim
+814 aim fire
+820 aim
+834 aim fire
+840 aim
+854 aim fire
+860 aim
+874 aim fire
+880 aim
+894 aim fire
+900 aim
+914 aim fire
+920 aim
+934 aim fire
+940 aim
+954 aim fire
+960 aim
+974 aim fire
+980 aim
+994 aim fire
+1000 aim
+1014 aim fire
+1020 aim
+1034 aim fire
+1040 aim
+1054 aim fire
+1060 aim
+1074 aim fire
+1080 aim
+1094 aim fire
+1100 
