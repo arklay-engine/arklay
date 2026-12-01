@@ -508,14 +508,16 @@ def fires(area: Area, x: float, z: float, turn: int) -> bool:
     return False
 
 
-def stand_at(area: Area, floor: Floor, others: list[Area] = ()) -> tuple[float, float, int, str] | None:
+def stand_at(area: Area, floor: Floor, others: list[Area] = (), hazards: list[Area] = ()) -> tuple[float, float, int, str] | None:
     """Where the player stands to set an area off, and how: (x, z, turn, how). The place is a cell of the floor a
     walk reaches from which the area's test holds: the body in it (`Sat & 0x40`) or the point 620 ahead of the body
     (`Sat & 0x20`), which is how a door or a shelf in a wall is reached. Of those, one whose tested point is well
     inside the area and in none of `others` (the room's other areas), nearest the area's middle. An area that takes
     the button (`Sat & 0x10`) is pressed from there. One that doesn't fires on its own, so the player starts back
     from there, outside it, and walks in, which is how a player meets it, and keeps the pass the original makes
-    over the room on the warp's last tick from firing it before play."""
+    over the room on the warp's last tick from firing it before play. For the same reason a start in none of
+    `hazards` (the room's other areas that fire on their own) is taken before one in some: what such an area does
+    on that last tick, arklay, which starts at the tick after, does a tick late."""
     if not area.sized():
         return None
     xs, zs = [x for x, _ in area.corners], [z for _, z in area.corners]
@@ -536,7 +538,8 @@ def stand_at(area: Area, floor: Floor, others: list[Area] = ()) -> tuple[float, 
                 # Free ground all round the body, so the original doesn't move it.
                 tight = not all(floor.stands(x + ex, z + ez) for ex, ez in ((CELL, 0), (-CELL, 0), (0, CELL), (0, -CELL)))
                 shared = any(fires(other, x, z, turn) for other in others)
-                found.append((shared, shallow, tight, round(math.hypot(px - cx, pz - cz)), order, x, z, turn))
+                hot = bool(area.sat & SAT_PRESS) and any(fires(other, x, z, turn) for other in hazards)
+                found.append((hot, shared, shallow, tight, round(math.hypot(px - cx, pz - cz)), order, x, z, turn))
     found.sort()
     if not found:
         # A door the player has just come through stands in its wall: the place the game itself leaves a body at.
@@ -546,20 +549,25 @@ def stand_at(area: Area, floor: Floor, others: list[Area] = ()) -> tuple[float, 
                     return x, z, turn, "press" if area.sat & SAT_PRESS else "inside"
         return None
     if area.sat & SAT_PRESS:
-        return *found[0][5:], "press"
-    # The places nearest the area's edge first: a walk in from outside ends at one of those.
-    for *_, x, z, turn in sorted(found, key=lambda place: (place[0], place[2], not place[1], -place[3], place[4]))[:400]:
-        dx, dz = ahead(turn, 1.0)
-        # Back until the area's test fails, then two steps more, no further than the input walks.
-        for back in range(100, WALK_REACH - 150, 100):
-            sx, sz = x - dx * back, z - dz * back
-            if fires(area, sx, sz, turn):
-                continue
-            sx, sz = sx - dx * 150, sz - dz * 150
-            if floor.stands(sx, sz) and floor.walk(sx, sz, x, z):
-                return sx, sz, turn, f"walk {back + 150}"
+        return *found[0][6:], "press"
+    # The places nearest the area's edge first: a walk in from outside ends at one of those. A start in no other
+    # area that fires on its own first, then any.
+    edge = sorted(found, key=lambda place: (place[1], place[3], not place[2], -place[4], place[5]))[:400]
+    for clear in (True, False):
+        for *_, x, z, turn in edge:
+            dx, dz = ahead(turn, 1.0)
+            # Back until the area's test fails, then two steps more, no further than the input walks.
+            for back in range(100, WALK_REACH - 150, 100):
+                sx, sz = x - dx * back, z - dz * back
+                if fires(area, sx, sz, turn):
+                    continue
+                sx, sz = sx - dx * 150, sz - dz * 150
+                if floor.stands(sx, sz) and floor.walk(sx, sz, x, z) and not (clear and any(fires(other, sx, sz, turn) for other in hazards)):
+                    return sx, sz, turn, f"walk {back + 150}"
+                break
+        if not hazards:
             break
-    return *found[0][5:], "inside"
+    return *found[0][6:], "inside"
 
 
 def camera_target(data: bytes) -> tuple[int, int] | None:
@@ -1022,20 +1030,21 @@ def survey(args) -> int:
     return 1 if failed else 0
 
 
-def area_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: dict[str, dict], skipped: collections.Counter) -> list[dict]:
+def area_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: dict[str, dict], skipped: collections.Counter,
+              flagged: list[dict] = (), refs: Path | None = None) -> list[dict]:
     """The area pass's runs of one character, scenario and stage: for each area of a room that the player can set
-    off, as the survey found the room, one run that stands the player where it does and presses."""
+    off, as the survey found the room, one run that stands the player where it does and presses. Then the areas a
+    flag adds or changes: for each of the room's flag runs (`flagged`) that has a reference, whose trace holds the
+    areas as that flag leaves them, a run under the same flag for each area the survey doesn't have alike."""
     character = rooms.character
     runs = []
-    for room in sorted(room for room in scenario_rooms(rooms, scenario) if room[0] == stage):
-        found = survey.get((room, character, scenario))
-        if found is None:
-            skipped["rooms with no survey"] += 1
-            skipped[MISSING].append((room, character))
-            continue
+
+    def pressed(room: str, found: dict, rows: list[str], flag: dict | None = None) -> None:
         objects = {slot: (x, z) for slot, x, z in found["objects"]}
         areas = [Area(int(row.partition(":")[0]), bytes.fromhex(row.partition(":")[2]), objects) for row in found["areas"]]
         for area in areas:
+            if f"{area.number}:{area.record.hex()}" not in rows:
+                continue
             if not area.sat & SAT_PLAYER or area.kind == 0:
                 skipped["areas the player doesn't set off"] += 1
                 continue
@@ -1054,7 +1063,11 @@ def area_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
             others = [other for other in areas if other.known and other.sat & SAT_PLAYER and other.sat & SAT_PRESS == press
                       and (other.floor & 0x80 or other.floor == level)
                       and (other.number < area.number and other.kind != 0 if press else other.number > area.number)]
-            place = stand_at(area, floor, others)
+            # The other areas that fire on their own and do something: a start in one has the original fire it
+            # on the warp's last tick, before play.
+            hazards = [other for other in areas if other is not area and other.known and other.sized() and other.sat & SAT_PLAYER
+                       and not other.sat & SAT_PRESS and other.kind != 0 and (other.floor & 0x80 or other.floor == level)]
+            place = stand_at(area, floor, others, hazards)
             if place is None:
                 skipped["areas no walk reaches"] += 1
                 continue
@@ -1070,7 +1083,36 @@ def area_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
             ticks = DOOR_TICKS if door else PASSES_TICKS
             extra = {"area": area.number, "input": "sweep_door.txt" if door else "sweep_walk.txt" if walk else "sweep_press.txt",
                      "input_shift": OFFSET, "ticks": ticks, "frames": [OFFSET, ticks - 1], "frame_stride": SPARSE_STRIDE}
-            runs.append(make_run(room, character, scenario, "area", entry, f"{area.number:02d}", extra))
+            if flag is None:
+                runs.append(make_run(room, character, scenario, "area", entry, f"{area.number:02d}", extra))
+                continue
+            # The flag run's own flag: the last of its setup's, and of its record's.
+            bank, index, *clear = flag["setup"]["flags"][-1]
+            entry["how"] += f"; flag {bank}:{index} {'cleared' if clear else 'raised'}"
+            run = make_run(room, character, scenario, "area", entry, f"{area.number:02d}_{bank}_{index}", extra)
+            run["setup"]["flags"] = run["setup"].get("flags", []) + [[bank, index, *clear]]
+            run["record"] += f" --flag {bank}:{index}" + ":0" * bool(clear)
+            runs.append(run)
+
+    for room in sorted(room for room in scenario_rooms(rooms, scenario) if room[0] == stage):
+        found = survey.get((room, character, scenario))
+        if found is None:
+            skipped["rooms with no survey"] += 1
+            skipped[MISSING].append((room, character))
+            continue
+        pressed(room, found, found["areas"])
+        # An area a flag's branch sets or changes, once: under the first flag that shows it.
+        seen = set(found["areas"])
+        for flag in flagged:
+            trace = (refs / flag["name"] / "ref.trace") if refs is not None else None
+            if flag["room"] != room or run_column(flag)[0] != character or trace is None or not trace.exists():
+                continue
+            later = survey_entry(trace, room)
+            if later is None:
+                continue
+            rows = [row for row in later["areas"] if row not in seen]
+            seen.update(rows)
+            pressed(room, later, rows, flag)
     return runs
 
 
@@ -1230,7 +1272,8 @@ def generate(args) -> int:
         else:
             for character in CHARACTERS:
                 if sweep == "area":
-                    made += area_runs(rooms[character], survey, scenario, stage, entries[character], skipped)
+                    made += area_runs(rooms[character], survey, scenario, stage, entries[character], skipped,
+                                      read_batch(f"flag_{scenario}_{stage}"), refs)
                 elif sweep == "flag":
                     made += flag_runs(rooms[character], scenario, stage, entries[character], refs, skipped)
                 else:
