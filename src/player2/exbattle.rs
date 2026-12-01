@@ -125,7 +125,6 @@ impl ExModel {
             move_no: 0,
             move_cnt: 0,
             hokan: 0,
-            first_tick_assumed: false,
             bank: Bank::Pld,
             ..Work::default()
         };

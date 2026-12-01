@@ -3079,17 +3079,6 @@ impl GameSession {
         save_dir: &Path,
         options: player::Options,
     ) -> Result<Box<Self>> {
-        Self::new_from(pack, character, save_dir, options, false)
-    }
-
-    /// [`GameSession::new_with`]; `title` when RE 2's title hands it over.
-    fn new_from(
-        pack: &Pack,
-        character: u8,
-        save_dir: &Path,
-        options: player::Options,
-        title: bool,
-    ) -> Result<Box<Self>> {
         let scenario_b = character & 2 != 0;
         let character = character & 1;
         let manifest = pack.manifest();
@@ -3134,8 +3123,7 @@ impl GameSession {
             game.set_health_copy(health);
         }
         game.sync_entity_from_player(&player_state);
-        let mut session =
-            Self::from_loaded(pack, loaded, game, player_state, save_dir, options, title)?;
+        let mut session = Self::from_loaded(pack, loaded, game, player_state, save_dir, options)?;
         session.push_re2_start_out_of_walls();
         // A pack's own start room with no recorded start position: the player
         // enters like a `--room` boot.
@@ -3153,8 +3141,9 @@ impl GameSession {
     /// the zombies' first tick sees the pushed player (room 100's start is in
     /// the wall, 332 units short of where the push leaves it). As the tick's
     /// own pass, it skips the walls where `Sca_ck_em` would, and writes back
-    /// `Floor` and `Sca_info`. The passes' `Oba_ck_em2`, the push out of
-    /// enemies, isn't modelled here.
+    /// `Floor` and `Sca_info`. The passes' `Oba_ck_em2`, the push out of the
+    /// bodies in play, comes as the first tick begins, once the load's
+    /// characters are in ([`settle_re2_start`]).
     fn push_re2_start_out_of_walls(&mut self) {
         if !self.game.is_re2_room || re2_walls_skipped(&self.game) {
             return;
@@ -3212,8 +3201,7 @@ impl GameSession {
         player_state.angle = NEW_GAME_ANGLE;
         player_state.collision_mirror = [NEW_GAME_POS_X, NEW_GAME_POS_Z];
         game.sync_entity_from_player(&player_state);
-        let mut session =
-            Self::from_loaded(pack, loaded, game, player_state, save_dir, options, false)?;
+        let mut session = Self::from_loaded(pack, loaded, game, player_state, save_dir, options)?;
         session.room_boot_respawn = true;
         Ok(session)
     }
@@ -3303,8 +3291,7 @@ impl GameSession {
         player_state.pos = reel.pos;
         player_state.angle = reel.angle;
         game.sync_entity_from_player(&player_state);
-        let mut session =
-            Self::from_loaded(pack, loaded, game, player_state, save_dir, options, false)?;
+        let mut session = Self::from_loaded(pack, loaded, game, player_state, save_dir, options)?;
         session.attract = Some(demo::AttractState::new(reel));
         Ok(session)
     }
@@ -3354,8 +3341,7 @@ impl GameSession {
                 loaded.room.cuts.len()
             );
         }
-        let mut session =
-            Self::from_loaded(pack, loaded, game, player_state, save_dir, options, true)?;
+        let mut session = Self::from_loaded(pack, loaded, game, player_state, save_dir, options)?;
         // `Cut_change(scd_var_cut)`, then `Cut_check`'s zones from there.
         session.loaded.room.current_cut = cut;
         session.game.set_camera_cut(cut);
@@ -3375,14 +3361,13 @@ impl GameSession {
     /// `INIT_TBL.DAT`'s row 4 (its music table and its save place, 0),
     /// `Stage_init_item`'s row for the player, and `fg_status`'s
     /// `0x2000000`. `claire` is `fg_status`'s top bit, which picks the
-    /// room's disc. `title` when the title hands it over (not a RESTART).
+    /// room's disc.
     fn new_re2_extra(
         pack: &Pack,
         player: u8,
         claire: bool,
         save_dir: &Path,
         options: player::Options,
-        title: bool,
     ) -> Result<Box<Self>> {
         use crate::scd2::host::{FG_STATUS_EXTRA, FG_SYSTEM_EXTRA, FG_SYSTEM_TOFU, STATUS_BANK};
         let options = player::Options {
@@ -3432,8 +3417,7 @@ impl GameSession {
                 id.code()
             );
         }
-        let mut session =
-            Self::from_loaded(pack, loaded, game, player_state, save_dir, options, title)?;
+        let mut session = Self::from_loaded(pack, loaded, game, player_state, save_dir, options)?;
         // `Cut_change(scd_var_cut)`, then `Cut_check`'s zones from there.
         session.loaded.room.current_cut = cut;
         session.game.set_camera_cut(cut);
@@ -3460,7 +3444,6 @@ impl GameSession {
         claire: bool,
         save_dir: &Path,
         options: player::Options,
-        title: bool,
     ) -> Result<Box<Self>> {
         use crate::scd2::host::{
             EX_PLACEMENT_BANK, EX_PLACEMENT_NOT_BANK, FG_STATUS_EXTREME, FG_SYSTEM_EXTREME,
@@ -3517,8 +3500,7 @@ impl GameSession {
                 id.code()
             );
         }
-        let mut session =
-            Self::from_loaded(pack, loaded, game, player_state, save_dir, options, title)?;
+        let mut session = Self::from_loaded(pack, loaded, game, player_state, save_dir, options)?;
         session.loaded.room.current_cut = cut;
         session.game.set_camera_cut(cut);
         apply_camera(
@@ -3566,8 +3548,7 @@ impl GameSession {
         seed_new_game_choice(&mut game, options, loaded.re2_vm.is_some());
         let player_state = player::spawn(id, &loaded.room);
         game.sync_entity_from_player(&player_state);
-        let mut session =
-            Self::from_loaded(pack, loaded, game, player_state, save_dir, options, false)?;
+        let mut session = Self::from_loaded(pack, loaded, game, player_state, save_dir, options)?;
         session.place_room_entry(pack, id);
         Ok(session)
     }
@@ -3586,18 +3567,6 @@ impl GameSession {
         file: &save::SaveFile,
         save_dir: &Path,
         options: player::Options,
-    ) -> Result<Box<Self>> {
-        Self::from_save_from(pack, file, save_dir, options, false)
-    }
-
-    /// [`GameSession::from_save_with`]; `title` when RE 2's title hands the
-    /// load over.
-    fn from_save_from(
-        pack: &Pack,
-        file: &save::SaveFile,
-        save_dir: &Path,
-        options: player::Options,
-        title: bool,
     ) -> Result<Box<Self>> {
         let id = file.room_id();
         let id = pack.room_origins().with_visit(id, id.mansion2);
@@ -3630,7 +3599,7 @@ impl GameSession {
         // and teleports the player there.
         player_state.collision_mirror = [i32::from(file.pos_x), i32::from(file.pos_z)];
         game.sync_entity_from_player(&player_state);
-        Self::from_loaded(pack, loaded, game, player_state, save_dir, options, title)
+        Self::from_loaded(pack, loaded, game, player_state, save_dir, options)
     }
 
     /// [`GameSession::from_save_with`] under the default run options, for the
@@ -3641,8 +3610,6 @@ impl GameSession {
     }
 
     /// Assemble a session around already-built state and run the room boot.
-    /// `title` when RE 2's title hands the session over
-    /// (`Title_game_init`).
     fn from_loaded(
         pack: &Pack,
         loaded: LoadedRoom,
@@ -3650,7 +3617,6 @@ impl GameSession {
         player_state: player::PlayerState,
         save_dir: &Path,
         options: player::Options,
-        title: bool,
     ) -> Result<Box<Self>> {
         let scripts = Rc::new(loaded.scripts.clone());
         let command_vm = scd::vm::CommandVm::from_scripts(Rc::clone(&scripts));
@@ -3670,9 +3636,6 @@ impl GameSession {
         // The run options land before `on_init`, so the hooks read them on the
         // first room as well as after a door.
         game.player_options = options;
-        // `Title_game_init`'s game: its room's `Pl_init` leaves the
-        // routines to `Game_loop`'s first live tick ([`run_re2_init`]).
-        game.re2.player.title_first_move = title;
         call_lua_init(lua.as_ref(), &mut game);
         let mut session = Box::new(Self {
             loaded,
@@ -3888,11 +3851,6 @@ impl GameSession {
         {
             let mut host = game::ScdGameHost::new(&mut self.game);
             self.command_vm.run_init(&mut host);
-        }
-        if from.is_some() {
-            // Another room replaces the one the title handed over: its
-            // first tick is a door's or a jump's, not the title's.
-            self.game.re2.player.title_first_move = false;
         }
         self.re2_boot_flags = self
             .loaded
@@ -8864,6 +8822,14 @@ impl GameSession {
         }
         if mirror {
             self.game.sync_player(&mut self.player);
+            // The setup stands for a door's arrival, whose `Set_door` ends in
+            // `Cut_check(1)` whatever locks the cut: a scene the load pass
+            // started under `fg_status`'s `0x100` (room 500's) still has the
+            // zones' cut put up for where the player stands. Unlocked, the
+            // first tick's own `Cut_check(0)` finds the same cut.
+            if self.game.is_re2_room && self.game.camera.locked {
+                apply_door_end_camera(&mut self.loaded.room, &mut self.game, self.player.pos);
+            }
             if self.game.is_re2_room && self.game.camera.current_cut != cut {
                 self.game.re2.authored_var_cut = u8::try_from(self.game.camera.current_cut).ok();
             }
@@ -8873,12 +8839,6 @@ impl GameSession {
             if self.game.is_re2_room && self.loaded.room.sca.is_some() {
                 self.player.radius = crate::sca::player_radius(self.game.re2.pl_id);
             }
-            let life = self
-                .game
-                .entities
-                .first()
-                .map_or(0, |player| i32::from(player.health));
-            self.game.re2.player.begin_at_life(life);
             if self.game.is_re2_room && self.game.re2.player.neck.position.is_none() {
                 self.place_re2_start_neck();
             }
@@ -8888,30 +8848,23 @@ impl GameSession {
     /// A room started on its own has no last room to keep the player's head
     /// from, where a door keeps it until the new room's first frame. The
     /// original reached the same room by `--warp`, a load whose `Pl_init`
-    /// poses the idle's first frame, as a door's does
-    /// ([`GameSession::rest_re2_player`]), and the first traced tick then
-    /// blends one step from it ([`crate::player2::start_pose`]): the joints
-    /// and the head start there, so the zombies' first `Root_ck` sees the
-    /// head and the next tick's blend eases on from it.
+    /// poses the idle's first frame ([`crate::player2::idle_pose`]), as a
+    /// door's does ([`GameSession::rest_re2_player`]), and whose last stopped
+    /// pass drew the head on it where the player stood: the joints and the
+    /// head start there, so the enemies' first `Root_ck` sees the head and
+    /// the first tick's `Player_move` blends on from that pose.
     fn place_re2_start_neck(&mut self) {
         let Some(assets) = self.loaded.player_assets.as_ref() else {
             return;
         };
-        self.game.re2.player.start_unblended =
-            crate::player2::idle_pose(&assets.emw.clips, &assets.emw.keyframes)
-                .cloned()
-                .map(Box::new);
         let relative = &assets.emd.skeleton.relative;
-        let rest = crate::player2::start_pose(
-            &self.game.re2.player,
-            (&assets.emw.clips, &assets.emw.keyframes),
-            (&assets.emd.clips, &assets.emd.keyframes),
-        )
-        .unwrap_or_else(|| crate::model::Keyframe {
-            offset: relative.first().copied().unwrap_or_default(),
-            vertex: [0; 3],
-            rotations: vec![[0; 3]; relative.len()],
-        });
+        let rest = crate::player2::idle_pose(&assets.emw.clips, &assets.emw.keyframes)
+            .cloned()
+            .unwrap_or_else(|| crate::model::Keyframe {
+                offset: relative.first().copied().unwrap_or_default(),
+                vertex: [0; 3],
+                rotations: vec![[0; 3]; relative.len()],
+            });
         self.player.anim.set_applied_pose(Some(rest));
         self.place_re2_door_neck();
         self.game.re2.player.posed = true;
@@ -13473,7 +13426,7 @@ impl App {
     /// The interactive `AppBoot::Continue` arm.
     fn boot_continue(&mut self, path: &Path) -> Result<()> {
         let file = save::load_file(path)?;
-        let session = self.continue_session(&file, true, false)?;
+        let session = self.continue_session(&file, true)?;
         self.start_narrated_session(session, game::MESSAGE_BOOT_CONTINUE);
         self.restart_point = Some(RestartPoint::File(Box::new(file)));
         Ok(())
@@ -13786,20 +13739,13 @@ impl App {
     /// are. In the interactive game the save's volumes are the settings'
     /// from then on, as the SOUND page would set them; `persist` has the
     /// window's loop mix with and save them ([`Self::volume_change`]).
-    /// `title` when RE 2's title hands the load over.
     fn continue_session(
         &mut self,
         file: &save::SaveFile,
         persist: bool,
-        title: bool,
     ) -> Result<Box<GameSession>> {
-        let session = GameSession::from_save_from(
-            &self.pack,
-            file,
-            &self.save_dir,
-            self.player_options,
-            title,
-        )?;
+        let session =
+            GameSession::from_save_with(&self.pack, file, &self.save_dir, self.player_options)?;
         if let Some(volumes) = session.game.re2.volumes
             && volumes != self.screen_volumes
         {
@@ -14092,13 +14038,8 @@ impl App {
     /// `apply`'s arms used to add up to most of a megabyte of them, over the
     /// Windows main thread's 1 MiB stack. Keeping the moves in this small
     /// helper bounds the frame.
-    /// Start a new game; `title` when RE 2's title hands it over.
-    fn start_new_game(
-        &mut self,
-        character: u8,
-        choice: crate::ui::NewGameChoice,
-        title: bool,
-    ) -> Result<()> {
+    /// Start a new game.
+    fn start_new_game(&mut self, character: u8, choice: crate::ui::NewGameChoice) -> Result<()> {
         // RE 2's title passes its difficulty and ARRANGE MODE on, and the
         // session starts with them, before the first room's first tick.
         let options = player::Options {
@@ -14112,7 +14053,6 @@ impl App {
                 character & 1 != 0,
                 &self.save_dir,
                 self.player_options,
-                title,
             )?
         } else if choice.extra_player != 0 {
             // SPECIAL's extra modes (`Title_game_init`'s extras branch).
@@ -14122,10 +14062,9 @@ impl App {
                 character & 1 != 0,
                 &self.save_dir,
                 self.player_options,
-                title,
             )?
         } else {
-            GameSession::new_from(&self.pack, character, &self.save_dir, options, title)?
+            GameSession::new_with(&self.pack, character, &self.save_dir, options)?
         };
         self.start_narrated_session(session, game::MESSAGE_BOOT_NEW_GAME);
         self.restart_point = Some(RestartPoint::NewGame { character, choice });
@@ -14136,7 +14075,7 @@ impl App {
     /// See [`Self::start_new_game`] for why this is not inlined into `apply`.
     fn continue_from_slot(&mut self, slot: usize) -> Result<()> {
         let file = save::load(&self.save_dir, slot)?;
-        self.continue_from_file(file, false)?;
+        self.continue_from_file(file)?;
         self.restart_point = Some(RestartPoint::Slot(slot));
         Ok(())
     }
@@ -14144,7 +14083,7 @@ impl App {
     /// Continue from the save file at `path` (a Lua screen's chosen file).
     fn continue_from_path(&mut self, path: &Path) -> Result<()> {
         let file = save::load_file(path)?;
-        self.continue_from_file(file.clone(), false)?;
+        self.continue_from_file(file.clone())?;
         self.restart_point = Some(RestartPoint::File(Box::new(file)));
         Ok(())
     }
@@ -14158,11 +14097,11 @@ impl App {
         };
         let result = match self.restart_point.clone() {
             Some(RestartPoint::Slot(slot)) => self.continue_from_slot(slot),
-            Some(RestartPoint::File(file)) => self.continue_from_file(*file, false),
+            Some(RestartPoint::File(file)) => self.continue_from_file(*file),
             Some(RestartPoint::NewGame { character, choice }) => {
-                self.start_new_game(character, choice, false)
+                self.start_new_game(character, choice)
             }
-            None => self.start_new_game(character, Default::default(), false),
+            None => self.start_new_game(character, Default::default()),
         };
         // A failed load leaves the frozen session and its menu up, so the
         // player can pick something else; anything else replaced the session.
@@ -14175,9 +14114,8 @@ impl App {
     }
 
     /// Continue from a parsed save block (a Lua screen's chosen file).
-    /// `title` when RE 2's title hands the load over.
-    fn continue_from_file(&mut self, file: save::SaveFile, title: bool) -> Result<()> {
-        let session = self.continue_session(&file, true, title)?;
+    fn continue_from_file(&mut self, file: save::SaveFile) -> Result<()> {
+        let session = self.continue_session(&file, true)?;
         self.start_narrated_session(session, game::MESSAGE_BOOT_CONTINUE);
         Ok(())
     }
@@ -14564,7 +14502,7 @@ impl App {
                 // carries no choice), so the default choice is what it gives;
                 // RE 2's title makes its choice itself and never comes here.
                 match self.pack.manifest().and_then(|manifest| manifest.character) {
-                    Some(character) => self.start_new_game(character, Default::default(), false)?,
+                    Some(character) => self.start_new_game(character, Default::default())?,
                     None => self.open_select()?,
                 }
             }
@@ -14611,12 +14549,12 @@ impl App {
                         Err(err) => {
                             crate::warning!("warning: intro film unavailable: {err:#}");
                             self.prologue_pending = false;
-                            self.start_new_game(character, choice, false)?;
+                            self.start_new_game(character, choice)?;
                         }
                     }
                 } else {
                     self.prologue_pending = false;
-                    self.start_new_game(character, choice, true)?;
+                    self.start_new_game(character, choice)?;
                     // RE 2's title has run its prologue, or an extra mode
                     // has none: the game starts as the original's does.
                     self.start_from_re2_title(if choice.exbattle.is_some() {
@@ -14708,7 +14646,7 @@ impl App {
             },
             ScreenAction::Continue { prologue } => match pending_load {
                 Some(file) => {
-                    self.continue_from_file((*file).clone(), true)?;
+                    self.continue_from_file((*file).clone())?;
                     self.restart_point = Some(RestartPoint::File(file));
                     // After the prologue a scenario's start runs, the game
                     // starts as a new game's does.
@@ -15651,7 +15589,7 @@ fn start_capture_game(app: &mut App, character: u8, room: Option<RoomId>) -> Res
 /// Build the capture-path continue session and start it.
 fn start_capture_continue(app: &mut App, path: &Path) -> Result<()> {
     let file = save::load_file(path)?;
-    let session = app.continue_session(&file, false, false)?;
+    let session = app.continue_session(&file, false)?;
     app.start_session(session);
     Ok(())
 }
@@ -21905,33 +21843,46 @@ fn run_re2_init(
     // `Set_room`'s case 10: a `save(32, N)` makes the player another
     // character before `Pl_init` and the room's scripts.
     crate::game::pl_change2::set_room_change(game);
-    // `Pl_init`, which runs before a room's first tick of play.
-    game.re2.player = game.re2.player.entering_room();
-    // `Pl_neck`'s count in `Set_room`'s `Player_move`, on every load. It is
-    // gated apart from that move's other effects below
-    // (`re2_set_room_player`): a warp's or a `--room` start's setup stands in
-    // for the routines, the speed and the poison step its load left, but not
-    // for this count, so those loads count it here too. The rerun stands in
-    // for the same `Set_room`, whose `Player_move` has counted already, and
-    // the title's own load is one of the three `Player_move`s
-    // `NECK_WAIT_AT_START` counts.
-    if !again && !game.re2.player.title_first_move {
-        game.re2.player.load_pl_neck();
-    }
-    crate::character2::pl_init_atd(game);
     // `Set_room`'s case 6 runs `Player_move` once before `Sce_scheduler_set`,
     // with `fg_stop` down: `Game_loop` zeroes it before `Set_door` (`pG +
     // 0x39F4`), and `Init_global` before the title's game. Its routine 0 is
     // `Pl_init`, so a scene the load pass starts on the player (`plc_motion`,
-    // `plc_dest`) stands, and the next `Player_move` runs from there (the
-    // routines `1, 0, 0, 0` on clip 2's first frame, unblended), not an
-    // assumed first tick of `pl_mv_00`. Its poison steps first, as any
-    // tick's does: a save's load restored the timer (`Load_pop`).
-    // A second pass of the init (`again`) is the same load: its move ran.
+    // `plc_dest`) stands, and the room's first live `Player_move` runs from
+    // there (the routines `1, 0, 0, 0` on clip 2's first frame, unblended).
+    game.re2.player = game.re2.player.entering_room();
+    // A door's load, or a start's: the title's game, a room a driver starts
+    // on its own (which stands for a warp's door, or a new game, as its last
+    // stopped pass left it) or a jump. A door hands back on a settling tick,
+    // its stop still up, before the first live one. A start has none: its
+    // first tick is `Game_loop`'s first live one, the scripts and then
+    // `Player_move` ([`crate::player2::Work::first_move`]). A second pass of
+    // the init (`again`) is the same load, whose move ran.
     let door_spd = game.re2.door_spd.take();
-    if !again && (game.re2.player.title_first_move || door_spd.is_some()) {
-        re2_set_room_player(game, door_spd);
+    if !again {
+        game.re2.player.first_move = door_spd.is_none();
+        game.re2.start_settling = door_spd.is_none();
+        // A start's `Pl_init` poses its frame on joints nothing has posed
+        // for this player; a door's keeps the last room's
+        // ([`GameSession::rest_re2_player`]).
+        if door_spd.is_none() {
+            game.re2.player.posed = false;
+        }
+        // That `Player_move`'s `Pl_neck` counts the look's wait down, once a
+        // door. A start's wait begins with its load's count taken
+        // (`NECK_WAIT_AT_START`: the title's own load is one of the three
+        // `Player_move`s it counts).
+        if let Some(spd) = door_spd {
+            game.re2.player.load_pl_neck();
+            // And its `Pl_init` keeps the speed the door's last room left.
+            game.re2.player.spd = spd;
+        }
+        // Its poison steps first, as any tick's does: a save's load restored
+        // the timer (`Load_pop`).
+        if let Some(player) = game.entities.first_mut() {
+            crate::player2::poison_tick(&mut game.re2.player, &mut player.health);
+        }
     }
+    crate::character2::pl_init_atd(game);
     // `Set_door` gives the player the door's `nFloor`; anything else loading
     // a room places it by the height.
     game.re2.player.floor = game
@@ -22147,6 +22098,80 @@ fn esp_move_stopped(message_moved_stop: bool, before_message: bool, now: bool) -
 /// 301's eight.
 fn re2_room_load_frames(id: crate::state::RoomId) -> u8 {
     if (id.stage, id.room) == (3, 1) { 8 } else { 4 }
+}
+
+/// A start's last stopped pass, before its first live tick: `Game_loop` runs
+/// `Player_move`, `Oba_ck_em2` and `Sca_ck_em` on every pass, and under the
+/// load's `fg_stop` the move returns at once but the pushes don't. So a player
+/// who starts inside a character's box (a partner the load's scripts placed,
+/// rooms 503's and 700's in scenario B) is the one pushed out, before that
+/// character's first move would push itself, and `Atd[0]` stays where the
+/// pass left it when a script of the first live tick moves the player away
+/// (room 113's scene: the character it places is pushed out of that box).
+/// `Sca_ck_em` follows whether or not a body pushed, so a start in a wall is
+/// out of it before the first live pass. The pass's draw comes after its
+/// pushes, so the head is on the pushed body. A door's arrival has the pass
+/// as its settling tick ([`crate::character2::oba_ck_em2_unmoved`]).
+///
+/// A place the load's scripts or a setup gave the player (`pos_set`) is where
+/// the pass finds the player, though it lands after the first live pass here.
+pub(crate) fn settle_re2_start(
+    room: &RoomState,
+    game: &mut game::GameState,
+    player: &mut player::PlayerState,
+) {
+    if game.re2.player.kind & crate::player2::KIND_NOT_MOVED != 0 {
+        return;
+    }
+    let stood = player.pos;
+    let placed = game.re2.pending_player.pos;
+    let from = placed.unwrap_or(stood);
+    player.pos = from;
+    crate::character2::oba_ck_em2(game, player, from);
+    game.re2.player.oba_ran = false;
+    if !re2_walls_skipped(game)
+        && let Some(sca) = room.sca.as_ref()
+    {
+        let pushed = player.pos;
+        let work = &mut game.re2.player;
+        let resolved = crate::sca::resolve_on_floor(
+            sca,
+            crate::sca::PLAYER_MASK,
+            from,
+            pushed,
+            player.radius,
+            work.floor,
+        );
+        if let Some(floor) = resolved.floor {
+            work.floor = floor;
+        }
+        work.sca_hit = resolved.hit;
+        // `Sca_ck_em` pushes `Atd[0]` itself.
+        if let Some(atd) = &mut work.atd {
+            atd.at[0] += resolved.pos[0] - pushed[0];
+            atd.at[2] += resolved.pos[2] - pushed[2];
+        }
+        player.pos = resolved.pos;
+    }
+    let settled = player.pos;
+    if settled != from
+        && let Some(head) = &mut game.re2.player.neck.position
+    {
+        for axis in 0..3 {
+            head[axis] += settled[axis] - from[axis];
+        }
+    }
+    if placed.is_some() {
+        player.pos = stood;
+        if settled != from {
+            let pending = &mut game.re2.pending_player;
+            pending.pos = Some(settled);
+            pending.warp = pending.warp.map(|_| settled);
+        }
+    } else if settled != from {
+        player.collision_mirror = [settled[0], settled[2]];
+        game.sync_entity_from_player(player);
+    }
 }
 
 /// One tick of an RE2 room's scripts: the events the areas raised last tick
@@ -22490,18 +22515,6 @@ fn re2_return_player_move(game: &mut game::GameState) {
     }
 }
 
-/// `Set_room`'s case 6 `Player_move`: its poison step, then `Pl_init`, which
-/// keeps the speed a door's last room left.
-fn re2_set_room_player(game: &mut game::GameState, door_spd: Option<[i16; 3]>) {
-    game.re2.player = game.re2.player.clone().after_pl_init();
-    if let Some(spd) = door_spd {
-        game.re2.player.spd = spd;
-    }
-    if let Some(player) = game.entities.first_mut() {
-        crate::player2::poison_tick(&mut game.re2.player, &mut player.health);
-    }
-}
-
 fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: player::Input) {
     if context.game.re2.player.kind & crate::player2::KIND_NOT_MOVED != 0 {
         return;
@@ -22763,6 +22776,19 @@ fn tick_room_timed(
     // scripts' own don't count as: theirs raise `fg_status`'s `0x40` where
     // the scripts can still clear it.
     let hook_message = !message_before && context.game.message.menu_choice_id() & 0x80 != 0;
+    // A start's last stopped pass comes before its first live tick, whose
+    // `Cut_check(0)` sees where the pass's pushes left the player. The
+    // load's `Em_init_move` has given the characters their boxes by then.
+    if context.game.is_re2_room && std::mem::take(&mut context.game.re2.start_settling) {
+        crate::character2::init(
+            context.game,
+            context.room,
+            context.pack,
+            context.npc_models,
+            context.enemy_lua.as_deref_mut(),
+        );
+        settle_re2_start(context.room, context.game, context.player);
+    }
     // `Game_loop` runs `Cut_check(0)` after the hook and before
     // `Sce_scheduler`, unless a drawer's hand-off holds the cut
     // (`fg_status`'s `0x100`), so the zones see the place and the lock the
@@ -23023,16 +23049,20 @@ fn tick_room_timed(
             context.player.pos[2] = z;
         }
     }
-    // A game RE 2's title handed over has no spawn state: its first live
-    // tick runs `Player_move` from `Pl_init`'s routines. A door's settling
+    // A started room has no spawn state: its first live tick runs
+    // `Player_move` from `Pl_init`'s routines after the scripts, as
+    // `Game_loop` does, so a scene they start on the player on that tick, or
+    // a place and turn they give, is that `Player_move`'s. A door's settling
     // tick keeps the spawn's frame, the door's stop still up.
-    // The title's dispatch is the first tick's that runs `Player_move`,
-    // whatever it finds: a scene's `fg_stop` player bit keeps it waiting.
-    let title_first = context.game.is_re2_room
+    // The dispatch is the first tick's that runs `Player_move`, whatever it
+    // finds: a scene's `fg_stop` player bit keeps it waiting, and so does a
+    // `Type` of 0x8000, under which `Game_loop` doesn't call it.
+    let first_move = context.game.is_re2_room
         && !frozen
-        && !context.game.re2.player_stopped()
-        && std::mem::take(&mut context.game.re2.player.title_first_move);
-    let re2_spawn = title_first && state == 0;
+        && !context.game.re2.player_move_stopped()
+        && context.game.re2.player.kind & crate::player2::KIND_NOT_MOVED == 0
+        && std::mem::take(&mut context.game.re2.player.first_move);
+    let re2_spawn = first_move && state == 0;
     if re2_spawn {
         player_script::spawn_init(context.game, context.player);
     }
@@ -44280,22 +44310,27 @@ off_0010:
         }
     }
 
-    /// The title's first-move dispatch belongs to the room it handed over:
-    /// a jump or a door to another before its first live tick drops it.
+    /// The first-move dispatch belongs to a room that was started: a door
+    /// to another before its first live tick drops it, since the door hands
+    /// back on a settling tick of its own, and a jump, which has none, is a
+    /// start again.
     #[test]
-    fn the_titles_first_move_stays_in_the_room_it_handed_over() {
+    fn the_first_move_is_a_started_rooms_not_a_doors() {
         let pack = re2_demo_pack(&[0; 4]);
         let mut session = re2_demo_session(&pack, player::Options::default());
-        assert!(session.game.re2.player.title_first_move);
+        assert!(session.game.re2.player.first_move);
         let from = RoomId::parse("100").unwrap();
+        session.game.re2.door_spd = Some([0; 3]);
         session.enter_room(&pack, Some(from), false, RoomBgmHandoff::Now);
-        assert!(!session.game.re2.player.title_first_move);
+        assert!(!session.game.re2.player.first_move, "a door's arrival");
+        session.enter_room(&pack, Some(from), false, RoomBgmHandoff::Now);
+        assert!(session.game.re2.player.first_move, "a jump");
     }
 
-    /// The title's first-move dispatch waits for `Player_move`: while a
-    /// scene holds `fg_stop`'s player bit up, no tick takes it.
+    /// The first-move dispatch waits for `Player_move`: while a scene holds
+    /// `fg_stop`'s player bit up, no tick takes it.
     #[test]
-    fn the_titles_first_move_waits_for_the_players_stop() {
+    fn the_first_move_waits_for_the_players_stop() {
         let pack = re2_demo_pack(&[0; 8]);
         let tick = |session: &mut GameSession| {
             session
@@ -44305,40 +44340,25 @@ off_0010:
         // Without the stop, the first tick takes it.
         let mut session = re2_demo_session(&pack, player::Options::default());
         tick(&mut session);
-        assert!(!session.game.re2.player.title_first_move);
+        assert!(!session.game.re2.player.first_move);
         let mut session = re2_demo_session(&pack, player::Options::default());
         for _ in 0..3 {
             *session.game.re2.fg_stop_mut() |= 0x8000_0000;
             tick(&mut session);
-            assert!(session.game.re2.player.title_first_move);
+            assert!(session.game.re2.player.first_move);
         }
         *session.game.re2.fg_stop_mut() &= !0x8000_0000;
         tick(&mut session);
-        assert!(!session.game.re2.player.title_first_move);
-    }
-
-    /// An extra mode's game takes the title's first move only from the
-    /// title: RESTART starts it without.
-    #[test]
-    fn an_extra_modes_restart_is_not_the_titles_hand_over() {
-        // Room 304, with the cut 3 the extras start on.
-        let room = (
-            "room/3040/room.rdt",
-            crate::rdt2::tests::sample_with_cameras(4),
-        );
-        let pack = re2_title_pack_with(DEMO_TITLE, &[], &[room]);
-        for title in [true, false] {
-            let session = GameSession::new_re2_extra(
-                &pack,
-                game::pl_change2::HUNK,
-                false,
-                Path::new("saves"),
-                player::Options::default(),
-                title,
-            )
-            .unwrap();
-            assert_eq!(session.game.re2.player.title_first_move, title);
-        }
+        assert!(!session.game.re2.player.first_move);
+        // Nor does a tick whose `Game_loop` doesn't call `Player_move`: a
+        // `Type` of 0x8000.
+        let mut session = re2_demo_session(&pack, player::Options::default());
+        session.game.re2.player.kind |= crate::player2::KIND_NOT_MOVED;
+        tick(&mut session);
+        assert!(session.game.re2.player.first_move);
+        session.game.re2.player.kind &= !crate::player2::KIND_NOT_MOVED;
+        tick(&mut session);
+        assert!(!session.game.re2.player.first_move);
     }
 
     /// One of RE 2's reels starts the game it holds
@@ -45184,9 +45204,9 @@ off_0010:
         assert_eq!(session.re2_title_start, Some(RE2_TITLE_NEW_GAME_TICKS));
         assert!(app.pending_movie.is_none() && !app.prologue_pending);
         // `Pl_init`'s routines, which `Game_loop`'s first live tick moves on
-        // from, rather than an assumed first tick of `pl_mv_00`.
+        // from.
         let work = &session.game.re2.player;
-        assert!(!work.first_tick_assumed);
+        assert!(work.first_move);
         assert_eq!((work.routine[2], work.hokan), (0, 0));
     }
 
@@ -45870,7 +45890,7 @@ off_0010:
         assert_eq!(app.screen_music, None);
         // Nor does the title's outlive it into a game or a new title.
         app.play_music_cues(vec![UiCue::Music(0x2B)]);
-        app.start_new_game(0, Default::default(), false).unwrap();
+        app.start_new_game(0, Default::default()).unwrap();
         assert_eq!(app.screen_music, None);
         app.screen_music = Some(true);
         app.open_title().unwrap();
@@ -51247,12 +51267,13 @@ end
         );
     }
 
-    /// A game the title starts: `Set_room`'s `Pl_init` gives the player
-    /// its routines before the load pass, so a scene the pass starts on the
-    /// player stands, and without one the first live tick moves on from
-    /// `1, 0, 0, 0`, unblended.
+    /// A room that is started (the title's game, a room on its own):
+    /// `Set_room`'s `Pl_init` gives the player its routines before the load
+    /// pass, so a scene the pass starts on the player stands, and without
+    /// one the first live tick moves on from `1, 0, 0, 0`, unblended. A
+    /// setup's rerun of the load is the same load and leaves the same.
     #[test]
-    fn a_title_started_rooms_load_pass_runs_after_pl_init() {
+    fn a_started_rooms_load_pass_runs_after_pl_init() {
         for (body, routine) in [
             (
                 "plc_motion(0, 16, 80);",
@@ -51265,33 +51286,201 @@ end
             );
             let scripts = crate::scd2::akscr::compile(&text).unwrap();
             let mut game = game::GameState::default();
-            game.re2.player.title_first_move = true;
             let mut vm = crate::scd2::vm::Vm::new(&scripts);
-            run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
-            let work = &game.re2.player;
-            assert_eq!(work.routine, routine, "{body}");
-            assert!(!work.first_tick_assumed && work.title_first_move);
+            for again in [false, true] {
+                run_re2_init(Some(&mut vm), &Default::default(), &mut game, again);
+                let work = &game.re2.player;
+                assert_eq!(work.routine, routine, "{body}, again {again}");
+                assert_eq!(work.hokan, 0, "{body}, again {again}");
+                assert!(work.first_move, "{body}, again {again}");
+            }
+        }
+    }
+
+    /// A room started on its own (a driver's `new_game({ room })`, which
+    /// stands for a warp's door as its last stopped pass left the room)
+    /// starts on `Pl_init`'s routines with the first move its first tick's
+    /// to make, after the scripts: a scene they start on the player on that
+    /// tick (room 703's walk in, room 607's) or a place and turn they give
+    /// (room 101's) is that tick's `Player_move`'s, as in the original. A
+    /// setup's edit reruns the load and leaves the same.
+    #[test]
+    fn a_room_started_on_its_own_starts_from_pl_init() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1
+#game re2
+proc init_00 { evt_end(0); }
+proc main_00 { evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        let pl_init = [crate::player2::MODE_MOVE, 0, 0, 0];
+        let work = &session.game.re2.player;
+        assert!(work.first_move);
+        assert_eq!((work.routine, work.hokan), (pl_init, 0));
+        // An unrelated flag: the scripts run again under it.
+        let baseline = session.author_baseline();
+        session.game.re2.set_flag(6, 200, 1);
+        session.finish_authoring(baseline, true);
+        let work = &session.game.re2.player;
+        assert!(work.first_move, "the rerun is the same load");
+        assert_eq!((work.routine, work.hokan), (pl_init, 0));
+    }
+
+    /// A start's last stopped pass runs once, as its first tick begins: its
+    /// `Sca_ck_em` takes the player out of a wall with no body near, and the
+    /// first live tick's `Cut_check(0)` sees the pushed place. Here the wall's
+    /// box is also the zone of cut 1: the player starts in both and is out of
+    /// both before the zones are tested, so the cut stays.
+    #[test]
+    fn a_starts_last_stopped_pass_comes_before_its_first_cut_check() {
+        use crate::state::{Zone, ZoneGate};
+
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1
+#game re2
+proc init_00 { evt_end(0); }
+proc main_00 { evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.loaded.room.sca = Some(crate::state::Sca {
+            records: vec![crate::state::ScaRect {
+                x: 1000,
+                z: 1000,
+                width: 1000,
+                depth: 1000,
+                id: crate::sca::PLAYER_MASK,
+                kind: 0xF,
+                floor: 1,
+            }],
+            ..Default::default()
+        });
+        session.loaded.room.cuts = vec![Default::default(); 2];
+        session.loaded.room.zones = vec![
+            Zone {
+                cam_to: 0,
+                cam_from: 0,
+                corners: [[0; 2]; 4],
+            },
+            Zone {
+                cam_to: 1,
+                cam_from: 0,
+                corners: [[1000, 1000], [1000, 2000], [2000, 2000], [2000, 1000]],
+            },
+        ];
+        session.loaded.room.zone_gates = vec![
+            ZoneGate {
+                flag: 1,
+                floor: 0xFF
+            };
+            2
+        ];
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        assert!(session.game.re2.start_settling);
+        session.loaded.room.current_cut = 0;
+        session.game.set_camera_cut(0);
+        let start = [1100, 0, 1500];
+        session.player.pos = start;
+        session.player.collision_mirror = [start[0], start[2]];
+        session.game.entities[0].pos = start;
+        session.game.re2.player.neck.position = Some([1100, -1500, 1500]);
+        session
+            .tick(&pack, UiInput::default(), player::Input::default(), false)
+            .unwrap();
+        assert!(!session.game.re2.start_settling, "once a start");
+        let pushed = session.player.pos;
+        assert!(pushed[0] < 1000, "out of the box's -x face: {pushed:?}");
+        assert_eq!(session.game.entities[0].pos, pushed);
+        assert_eq!(session.game.camera.current_cut, 0, "tested where pushed");
+        let head = session.game.re2.player.neck.position.unwrap();
+        assert_eq!(head[0] - 1100, pushed[0] - start[0], "the head follows");
+        // A door's arrival has the pass as its settling tick instead.
+        session.game.re2.door_spd = Some([0; 3]);
+        session.enter_room(&pack, Some(a), false, RoomBgmHandoff::Now);
+        assert!(!session.game.re2.start_settling);
+    }
+
+    /// A setup stands for a door's arrival, and `Set_door` ends in
+    /// `Cut_check(1)`, which no lock holds: room 500's load pass starts its
+    /// scene with the cut locked, and the original still shows the cut the
+    /// zones give the door's place, where `Game_loop`'s own test would keep
+    /// the door's cut. With no lock the first tick's test finds it.
+    #[test]
+    fn an_authored_start_tests_the_zones_under_a_scenes_camera_lock() {
+        use crate::state::{Zone, ZoneGate};
+
+        for (body, cut) in [("cut_auto(0);", 1), ("nop();", 0)] {
+            let dir = TempDir::new();
+            let (pack, a, _) = debug_menu_pack(&dir);
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            let text = format!(
+                "#version 1\n#game re2\nproc init_00 {{ {body} evt_end(0); }}\nproc main_00 {{ evt_end(0); }}"
+            );
+            let scripts = crate::scd2::akscr::compile(&text).unwrap();
+            session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+            session.loaded.room.cuts = vec![Default::default(); 2];
+            session.loaded.room.zones = vec![
+                Zone {
+                    cam_to: 0,
+                    cam_from: 0,
+                    corners: [[0; 2]; 4],
+                },
+                Zone {
+                    cam_to: 1,
+                    cam_from: 0,
+                    corners: [[0, 0], [0, 100], [100, 100], [100, 0]],
+                },
+            ];
+            session.loaded.room.zone_gates = vec![
+                ZoneGate {
+                    flag: 1,
+                    floor: 0xFF
+                };
+                2
+            ];
+            session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+            session.loaded.room.current_cut = 0;
+            session.game.set_camera_cut(0);
+            let baseline = session.author_baseline();
+            session.game.entities[0].pos = [50, 0, 50];
+            session.game.re2.set_flag(6, 200, 1);
+            session.finish_authoring(baseline, true);
+            assert_eq!(session.game.camera.locked, cut == 1, "{body}");
+            assert_eq!(session.game.camera.current_cut, cut, "{body}");
         }
     }
 
     /// `Set_room`'s `Player_move` runs `Pl_init` and then `Pl_neck`, which
-    /// counts the look's wait down once a load, from where the last room left
-    /// it; the rerun of a load's init after a setup's edit is the same load
-    /// and doesn't count again, and the title's load is in the start's count.
+    /// counts the look's wait down once a door, from where the last room left
+    /// it. A start's load is in where its wait begins, and its first live
+    /// tick's `Player_move` counts next; the rerun of a load's init after a
+    /// setup's edit is the same load and doesn't count either.
     #[test]
-    fn a_rooms_load_counts_pl_necks_wait_down_once() {
+    fn a_doors_load_counts_pl_necks_wait_down_once() {
         let mut game = game::GameState::default();
         game.re2.player.neck.wait = 10;
         let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
+        game.re2.door_spd = Some([0; 3]);
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert_eq!(game.re2.player.neck.wait, 9);
-        run_re2_init(Some(&mut vm), &Default::default(), &mut game, true);
-        assert_eq!(game.re2.player.neck.wait, 9, "the rerun");
+        assert!(!game.re2.player.first_move);
+        game.re2.door_spd = Some([0; 3]);
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert_eq!(game.re2.player.neck.wait, 8, "the next door's");
-        game.re2.player.title_first_move = true;
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
-        assert_eq!(game.re2.player.neck.wait, 8, "the title's load");
+        assert_eq!(game.re2.player.neck.wait, 8, "a start's load");
+        assert!(game.re2.player.first_move);
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, true);
+        assert_eq!(game.re2.player.neck.wait, 8, "the rerun");
+        assert!(game.re2.player.first_move, "the rerun is the same load");
     }
 
     /// `Set_door` puts the player on the door's `nFloor`, whatever the
@@ -51336,7 +51525,7 @@ end
     /// Ada comes in from 409, keeps the `plc_dest` it gives her.
     #[test]
     fn a_loads_player_move_comes_before_the_rooms_scripts() {
-        let load = |body: &str, door: bool, title: bool, timer: u8| {
+        let load = |body: &str, door: bool, timer: u8| {
             let text = format!(
                 "#version 1\n#game re2\nproc init_00 {{ {body} evt_end(0); }}\nproc main_00 {{ evt_end(0); }}"
             );
@@ -51345,7 +51534,6 @@ end
             game.entities[0].health = 165;
             game.re2.player.poisoned = true;
             game.re2.player.poison_timer = timer;
-            game.re2.player.title_first_move = title;
             if door {
                 game.re2.door_spd = Some([7, 0, 9]);
             }
@@ -51353,7 +51541,7 @@ end
             run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
             game
         };
-        let game = load("nop();", true, false, 2);
+        let game = load("nop();", true, 2);
         assert_eq!(game.re2.player.poison_timer, 1);
         assert_eq!(game.re2.player.spd, [7, 0, 9]);
         assert_eq!(game.re2.door_spd, None);
@@ -51361,17 +51549,12 @@ end
             game.re2.player.routine,
             [crate::player2::MODE_MOVE, 0, 0, 0]
         );
-        let game = load("nop();", true, false, 0);
+        let game = load("nop();", true, 0);
         assert_eq!(game.re2.player.poison_timer, 0x1E);
         assert_eq!(game.entities[0].health, 164);
-        let game = load("nop();", false, true, 2);
+        let game = load("nop();", false, 2);
         assert_eq!(game.re2.player.poison_timer, 1, "a save's load");
-        let game = load(
-            "work_set(1, 0); plc_dest(0, 4, 0, -253, -7842);",
-            true,
-            false,
-            2,
-        );
+        let game = load("work_set(1, 0); plc_dest(0, 4, 0, -253, -7842);", true, 2);
         assert_eq!(
             game.re2.player.routine[..2],
             [crate::player2::MODE_SCENARIO, 4]

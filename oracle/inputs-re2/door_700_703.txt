@@ -1,0 +1,3 @@
+# room 700's door 1 into room 703, from where 703's own door back leaves the player, turned to face it: one press
+350 action
+352

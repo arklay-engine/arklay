@@ -87,6 +87,37 @@ character, Normal, then confirm every 60 ticks until play begins. That takes 907
 ticks for both, and they aren't traced. A line holds the state at the end of its
 tick, and a pad value given for tick `t` first shows in line `t + 1`.
 
+A room's first ticks run in this order, for a door's arrival and for a start
+alike (`Game_loop` `0x4BF810`, `Set_door` `0x4C0840`, `Set_room` `0x4DE7B0`).
+The load's tick is `Set_room`'s case 6: `Player_move`, whose routine is
+`Pl_init` there (routines `1, 0, 0, 0`, clip 2's first frame unblended,
+`Pl_neck`'s count, a poison step), then `Sce_scheduler_set` (the room's init
+script and every main script's first pass) and `Em_init_move`; `Set_door`'s
+step 10 ends it with `Cut_check(1)`, which tests the camera zones whatever
+`fg_status`'s `0x100` lock says. The settling tick comes next, under
+`fg_stop`'s `0xEF000000`: `Cut_check(0)`, no `Sce_scheduler`, the enemies'
+calls, a `Player_move` that returns at once, the pushes (`Oba_ck_em2`,
+`Sca_ck_em`), `Om_move`, `Sce_at` and the draw, which places the head. The
+first live tick (a warp's 344) is the same list with nothing held:
+`Cut_check(0)`, `Sce_scheduler`, the enemies, `Player_move`, the pushes,
+`Om_move`, `Sce_at`, the draw. So what a script sets on the player on a room's
+first live tick (`plc_motion`, `plc_stop`, a routine, a place) is what that
+tick's `Player_move` runs, from `Pl_init`'s state and not from an idle tick
+already taken. In the original a door and a warp into room 703 agree from that
+tick on, in the fields `door_700_703_leon` and `door_700_703_claire` compare
+with the sweep's runs of the room.
+The settling tick's pushes are the player's: one who arrives inside a
+character's box (a partner the load's scripts placed, rooms 503 and 700 in
+scenario B) is pushed out of it there, before that character's first move, and
+`Atd[0]` stays where that pass left it when a script of the first live tick
+moves the player (room 113's scene in Claire's scenario A: the character it
+places is pushed out of the box where the player stood). arklay runs the
+settling tick for a door. A start has no tick of its own for it: as its first
+tick begins, before that tick's `Cut_check(0)`, it runs the pass's two pushes
+(`Oba_ck_em2` and `Sca_ck_em`) and moves the head with the body, and nothing
+else of the pass (the enemies' calls under the stop, `Om_move`, `Sce_at` and
+the draw).
+
 `--no-enemies` clears bit 0 of every enemy's `be_flg` at each stop, so nothing
 runs them or collides with them. That leaves the player alone to compare with
 arklay, which is how the routes are checked; the zombie recordings run with them
@@ -1064,7 +1095,7 @@ START on the 4th Survivor's or To-fu's title hands over as a new game does (`tit
 
 A room script's `rbj_reset` (`Replace_rdt`) drops the banks whose bits `fg_rbj_set` (flag bank 30, which each load clears) has up before `Rbj_set` chooses: room 404 has two player banks, and coming from 403's lift `main_02` drops the second, so Ada's ambush clips are the first's. `Rbj_set` (`0x4B4480`) gives the player the room's motion bank whose mask has bit 0, but under `fg_status`'s `0x2000000` the one with bit 31: room 304 has both, and HUNK's opening scene (`main_18` and `main_19`: lying on the floor, getting up and looking round, then the radio's two voiced messages in `main_1A`) plays clips of the second. A clip a script plays backwards (`Sce_flg`'s `0x80`) reads `Move_cnt` frames back from its last (`Joint_move`), and `J_seq` ends it only when the count reaches the clip's length. The scene's `sce_espr_on` effects on the player's part 0 (`Get_matrix` with `0x80`) take that part's matrix, its hip on the floor.
 
-The game starts from `Pl_init`'s routines (`1, 0, 0, 0`, clip 2's first frame unblended), and its first live tick runs `Player_move` from there, so a scene that sets the player's clip on that tick (`plc_motion`, `plc_cnt`) has it played on the same tick. `Set_room`'s `Pl_init` comes before its load pass (`Sce_scheduler_set`), so a scene the pass starts on the player stands. A game the title starts that way (a new game, a load, a demo, an extra) does the same in arklay; a door's arrival keeps its own settling tick. `Rbj_set` picks the player's motion bank after every room's load pass, a door's included, so an extra mode's game takes the bit-31 bank in every room that has one (room 11C has only that one). A converted room folder carries that bank as `anim/extra`; a pack converted before it did reads it from the room's RDT in the heap (`heap/<id>.rdt`), when that RDT is in the same pack layer as the room's `room.xml`. A script's effect on one of the player's parts (`Get_matrix` on part 8 in room 304's scene) starts on the part's `Workm` as the last tick left it, the neck's turn included.
+The game starts from `Pl_init`'s routines (`1, 0, 0, 0`, clip 2's first frame unblended), and its first live tick runs `Player_move` from there, so a scene that sets the player's clip on that tick (`plc_motion`, `plc_cnt`) has it played on the same tick. `Set_room`'s `Pl_init` comes before its load pass (`Sce_scheduler_set`), so a scene the pass starts on the player stands. Every room arklay starts does the same, whether the title starts it (a new game, a load, a demo, an extra) or a script does (`new_game` with a `room`, a jump); a door's arrival keeps its own settling tick, and its first live tick runs `Player_move` after the scripts too. `Rbj_set` picks the player's motion bank after every room's load pass, a door's included, so an extra mode's game takes the bit-31 bank in every room that has one (room 11C has only that one). A converted room folder carries that bank as `anim/extra`; a pack converted before it did reads it from the room's RDT in the heap (`heap/<id>.rdt`), when that RDT is in the same pack layer as the room's `room.xml`. A script's effect on one of the player's parts (`Get_matrix` on part 8 in room 304's scene) starts on the part's `Workm` as the last tick left it, the neck's turn included.
 
 - `special_4th_play` (`oracle/re2-regress.d/special_extras.toml`) is the boot, SPECIAL, 4TH and its START, and the scene to tick 1999: every field matches from 1276, the player, `pl`, the inventory and the scene's effects included. `special_tofu_play` does the same for TO-FU, from 1316. Both open the title from the boot, with `seed` the record's film pick (`0` Leon, `0x80000000` Claire), which the game keeps.
 - `special_4th_walk` and `special_tofu_walk` go on through the radio's messages, confirmed every 30 ticks from 2000, and then walk, run, turn and aim from 2690 (TO-FU 2730), to 3199 (3239). The frame-capturing record holds each voiced line 18 ticks (`oracle/re2-deviations.md`, "Voice lines"), which the runs hand arklay with `voice_from_ref`. The scene ends with `main_18`'s `sce_84(4)` on 2159 (2199): the status screen's map mode on POLICE STATION 2F, until the cancel on 2690 (2730). `Status`'s start (`0x501D25`, every mode's) clears the page's bytes and raises the START gate (`ib`'s ninth value) on the open's sixth tick, 2165; the fade's end sets the page's routine (`ib`'s fifth) to 2 on 2170, the cancel to 0 and the close's first tick to 1, which the bytes keep after the screen. The map page's cancel (`0x4FBE50`) also raises `fg_status`'s `0x8000000` (flag 1:4) under `fg_system`'s 8, on the press's tick; `main_18` raises it again after its `sleep`. Both match to their end. TOFU's run (`pl_mv_02`, `0x4DA440`) drops an effect of the player's own bank on every eighth frame (`Move_cnt & 7` 7; the first on 2748): `Esp_call(0x1262000)`, kind 1 row 0x26, on part 0's `Workm` as the last draw left it, at `0x100 - 2r`, `-0x2E8 - 2r`, `0x100 - 2r` and turned `Cdir_y + 0x900 - 2r`, four `Rnd` draws after the run's splashes'. Its knife's slash (`pl_mv05_w0`'s, on `Move_cnt & 7` 0) and two other moves (`0x447FF0`, `0x448440`) drop it too, which arklay doesn't yet.

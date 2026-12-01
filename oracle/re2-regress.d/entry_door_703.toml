@@ -1,0 +1,35 @@
+# Room 703 entered by room 700's door 1, where the room sweep starts in it directly (oracle/re2.md, "The room sweep"):
+# 703's scripts act on the player on its first tick of play (as Leon a scene walks him in, as Claire they turn her),
+# so these runs check that a door's arrival and a direct start order that tick the same way. The warp is into room
+# 700, at the place 703's door back to it leaves the player, turned round to face the door; one press opens it.
+[[run]]
+name = "door_700_703_leon"
+room = "700"
+sound = false
+setup = { pos = [1929, 0, -10053], angle = 1384, health = 200, rnd = 6114, camera = 4 }
+input = "door_700_703.txt"
+input_shift = 344
+ticks = 1100
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,em,es,hk,fgstat,scene"
+frames = [344, 1099]
+frame_stride = 8
+requires = ["room == 7:3", "p.beh == 4"]
+expect = "match"
+record = "--warp 700:1929:0:-10053:1384:4"
+
+[[run]]
+name = "door_700_703_claire"
+room = "700"
+character = 1
+player = 1
+sound = false
+setup = { pos = [1929, 0, -10053], angle = 1384, health = 200, rnd = 6114, camera = 4 }
+input = "door_700_703.txt"
+input_shift = 344
+ticks = 1100
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,em,es,hk,fgstat,scene"
+frames = [344, 1099]
+frame_stride = 8
+requires = ["room == 7:3"]
+expect = "match"
+record = "--start claire --warp 700:1929:0:-10053:1384:4"

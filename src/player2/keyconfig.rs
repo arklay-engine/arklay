@@ -237,7 +237,6 @@ impl PageModel {
             move_no: 0,
             move_cnt: 0,
             hokan: 0,
-            first_tick_assumed: false,
             kind: weapon,
             ..Work::default()
         };

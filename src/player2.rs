@@ -414,21 +414,13 @@ pub struct Work {
     pub posed: bool,
     /// [`pl_init`] ran and the engine hasn't posed its frame yet ([`pose_init`]).
     pub init_pose: bool,
-    /// The routines hold the first tick of `pl_mv_00` that a room started on
-    /// its own assumes ([`Work::default`]), and no tick has run them yet.
-    pub first_tick_assumed: bool,
-    /// A room started on its own: `Pl_init`'s pose, for a stop before the
-    /// first `Player_move` ([`plc_stop_player`]), whose routines then never
-    /// blend from it ([`start_pose`]).
-    pub start_unblended: Option<Box<Keyframe>>,
-    /// The pose the joints take, and the head is drawn from, on the next
-    /// player step: the start's unblended one, once a stop has kept the
-    /// first `Player_move` from running ([`seed_pose`]).
-    pub restore_pose: Option<Box<Keyframe>>,
-    /// A game RE 2's title handed over: its first live tick runs
-    /// `Player_move` from `Pl_init`'s routines, where a door's settling tick
-    /// keeps the spawn's frame. Taken by that tick.
-    pub title_first_move: bool,
+    /// The room was started, not entered by a door: by the title (a new
+    /// game, a load, a demo, an extra) or on its own (a driver's
+    /// `new_game({ room })`, a jump). Its first live tick runs `Player_move`
+    /// from `Pl_init`'s routines after the scripts, as `Game_loop`'s does,
+    /// where a door's settling tick keeps the spawn's frame. Taken by that
+    /// tick.
+    pub first_move: bool,
     /// `fg_status`'s `0x40`. The aim (`pl_mv_05`), a hit (`Pl_damage`), the
     /// death (`Pl_die`), `pl_mv_0b` and an enemy's hold (`Pl_Em_damage`,
     /// `Pl_Em_die`) raise it and leave it to the next routine's case 0, so it
@@ -1257,13 +1249,6 @@ pub(crate) struct Magazine {
 }
 
 impl Work {
-    /// The first tick of `pl_mv_00` chose its clip by the life it began with.
-    pub(crate) fn begin_at_life(&mut self, life: i32) {
-        let level = life_level(life, false);
-        self.d_life_u = level;
-        self.move_no = IDLE_CLIPS[usize::from(level)];
-    }
-
     /// `Om_move`'s end with no `pOn_om`: `Status_flg` loses `0x0600`, which
     /// `Set_room` clears with `pOn_om` too.
     pub(crate) fn leave_object(&mut self) {
@@ -1376,7 +1361,8 @@ impl Work {
 impl Default for Work {
     fn default() -> Self {
         Self {
-            // `Pl_init`, then the first tick of `pl_mv_00`.
+            // An idling player a tick into `pl_mv_00`. A room's load starts
+            // from `Pl_init`'s routines instead ([`Work::entering_room`]).
             shot_level: 0,
             shot_ticks: 0,
             attw: (0, 0),
@@ -1394,10 +1380,7 @@ impl Default for Work {
             floor: 0,
             posed: false,
             init_pose: false,
-            first_tick_assumed: true,
-            start_unblended: None,
-            restore_pose: None,
-            title_first_move: false,
+            first_move: false,
             holds_game: false,
             routine: [MODE_MOVE, MOVE_IDLE, 1, 0],
             move_no: IDLE_CLIPS[0],
@@ -1490,9 +1473,17 @@ impl Default for Work {
 }
 
 impl Work {
-    /// `Pl_init`: what a room's first tick of play starts from.
+    /// `Pl_init` (`Set_room`'s `Player_move`, before the room's scripts):
+    /// what a room's first tick of play starts from. It leaves the routines'
+    /// first tick to the room's first live `Player_move`, a start's on its
+    /// first tick ([`Work::first_move`]) and a door's after its settling
+    /// tick, so a scene the load pass or that tick's scripts start on the
+    /// player (`plc_motion`, `plc_dest`, `plc_stop`) finds `1, 0, 0, 0` and
+    /// the blend at 0, and is run by the same `Player_move`.
     pub fn entering_room(&self) -> Self {
         Self {
+            routine: [MODE_MOVE, MOVE_IDLE, 0, 0],
+            hokan: 0,
             d_life_u: self.d_life_u,
             kind: self.kind,
             posed: self.posed,
@@ -1508,7 +1499,7 @@ impl Work {
                 position: self.neck.position,
                 ..Neck::default()
             },
-            title_first_move: self.title_first_move,
+            first_move: self.first_move,
             drawn_turn: self.drawn_turn,
             // `Pl_init` clears only the parts' `Cdir`, not the body's.
             tilt: self.tilt,
@@ -1532,16 +1523,6 @@ impl Work {
         } else {
             self.neck.wait = NECK_WAIT;
         }
-    }
-
-    /// `Pl_init`, which leaves the routines' first tick to the room's first
-    /// `Player_move`.
-    pub fn after_pl_init(mut self) -> Self {
-        self.routine = [MODE_MOVE, MOVE_IDLE, 0, 0];
-        self.hokan = 0;
-        self.first_tick_assumed = false;
-        self.start_unblended = None;
-        self
     }
 
     /// Whether the player is aiming (`pl_mv_05`), which raises `fg_status`'s
@@ -2178,25 +2159,28 @@ pub fn kami_rot05_neck(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_
 
 /// The pose on screen before the player's first tick of play: the frame its
 /// clip last showed (`Move_cnt - 1`), as the original's joints hold it. A
-/// new game's first tick is set up as already run (`Work::default`) with the
-/// joints never posed, and the clip blend that starts on the next tick eases
-/// out of this pose: the new game's idle frame. Once per player; a door keeps
-/// the last room's pose ([`Work::entering_room`]).
+/// started room's joints were never posed, and the clip blend its first
+/// `Player_move` starts eases out of this pose: `Pl_init`'s idle frame, which
+/// is still the one on the joints when a script of the first tick has set a
+/// clip of its own (`Move_cnt` 0). Once per player; a door keeps the last
+/// room's pose ([`Work::entering_room`]).
 pub fn seed_pose(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
-    if let Some(pose) = work.restore_pose.take() {
-        // The stopped start's draw: the head where the joints put it at the
-        // place and facing the scene gave the player (room 200's entry).
-        player.anim.set_applied_pose(Some(*pose));
-        place_neck(work, player, tick);
-    }
-    if std::mem::replace(&mut work.posed, true) || work.move_cnt == 0 {
+    if std::mem::replace(&mut work.posed, true) {
         return;
     }
-    let (clips, keyframes) = tick.banks.get(work.bank);
-    let pose = clips
-        .get(usize::from(work.move_no))
-        .and_then(|clip| clip.frames.get(usize::from(work.move_cnt) - 1))
-        .and_then(|frame| keyframes.get(usize::from(frame.keyframe)));
+    let pose = match work.move_cnt.checked_sub(1) {
+        Some(shown) => {
+            let (clips, keyframes) = tick.banks.get(work.bank);
+            clips
+                .get(usize::from(work.move_no))
+                .and_then(|clip| clip.frames.get(usize::from(shown)))
+                .and_then(|frame| keyframes.get(usize::from(frame.keyframe)))
+        }
+        None => {
+            let (clips, keyframes) = tick.banks.get(Bank::Weapon);
+            idle_pose(clips, keyframes)
+        }
+    };
     if let Some(pose) = pose {
         player.anim.set_applied_pose(Some(pose.clone()));
     }
@@ -2234,8 +2218,6 @@ pub(crate) fn player_move_with<'a>(
         latch_stopped(work, player, tick);
         return None;
     }
-    work.first_tick_assumed = false;
-    work.start_unblended = None;
     let held_game = work.holds_game_now();
     if work.routine[0] == MODE_MOVE && work.routine[1] <= MOVE_ROTATE && work.routine[2] == 0 {
         work.status_drop |= STATUS_GAME_HOLD;
@@ -2353,8 +2335,6 @@ pub fn pl_init(work: &mut Work) {
     work.neck.turn = [0; 2];
     work.neck.target = None;
     work.init_pose = true;
-    work.start_unblended = None;
-    work.restore_pose = None;
 }
 
 /// `Pl_init`'s `Joint_move`: the joints take clip 2's first frame, which the
@@ -2387,40 +2367,6 @@ pub fn pose_init(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
 pub fn idle_pose<'k>(clips: &[Clip], keyframes: &'k [Keyframe]) -> Option<&'k Keyframe> {
     let frame = clips.get(2)?.frames.first()?;
     keyframes.get(usize::from(frame.keyframe))
-}
-
-/// The pose a room started on its own shows on its first tick: the original
-/// reached it by a load, whose `Pl_init` poses the idle's first frame
-/// ([`idle_pose`], `weapon`'s bank), and that tick's `Player_move`, which
-/// [`Work::default`] holds as run, blends one `J_seq` step from there toward
-/// the frame its clip played, in the weapon's bank or the player's own
-/// (`own`). A game the title handed over leaves that tick to its first live
-/// one ([`Work::after_pl_init`]), so it shows `Pl_init`'s pose unblended.
-pub fn start_pose(
-    work: &Work,
-    weapon: (&[Clip], &[Keyframe]),
-    own: (&[Clip], &[Keyframe]),
-) -> Option<Keyframe> {
-    let init = idle_pose(weapon.0, weapon.1)?;
-    if !work.first_tick_assumed {
-        return Some(init.clone());
-    }
-    let (clips, keyframes) = if work.bank == Bank::Weapon {
-        weapon
-    } else {
-        own
-    };
-    let frame = clips
-        .get(usize::from(work.move_no))?
-        .frames
-        .get(usize::from(work.move_cnt).checked_sub(1)?)?;
-    let target = keyframes.get(usize::from(frame.keyframe))?;
-    Some(crate::anim::blend_keyframes_re2(
-        init,
-        target,
-        u16::from(work.hokan) + 1,
-        BLEND_STEP,
-    ))
 }
 
 /// `Player_move` (`0x4D97B0`) from `Pl_init`'s routines, as game mode 3 runs
@@ -9087,28 +9033,6 @@ pub fn plc_ret(work: &mut Work) {
     work.neck.flags = 0;
 }
 
-/// `Plc_stop` on the player. A scene that stops the player on a room's
-/// first tick, before `pl_mv_00` has run (room 200's entry), leaves
-/// `Pl_init`'s blend, 0, which nothing writes until the scene hands the
-/// player back. A room started on its own keeps the rest of `Pl_init`'s
-/// state too: its routines, clip 2 of the player's own bank (not the
-/// caution idle a hurt player's first tick would pick) and its pose.
-pub fn plc_stop_player(work: &mut Work) {
-    if std::mem::take(&mut work.first_tick_assumed) {
-        work.hokan = 0;
-        if let Some(pose) = work.start_unblended.take() {
-            work.routine = [MODE_MOVE, MOVE_IDLE, 0, 0];
-            work.bank = Bank::Pld;
-            work.move_no = IDLE_CLIPS[0];
-            work.move_cnt = 1;
-            // The caution level the first tick would have set.
-            work.d_life_u = 0;
-            work.restore_pose = Some(pose);
-        }
-    }
-    plc_stop(work);
-}
-
 /// `Plc_stop`: hold the routine, or give it back.
 pub fn plc_stop(work: &mut Work) {
     if work.routine == STOPPED_ROUTINE {
@@ -10009,45 +9933,6 @@ mod tests {
         let drawn = turn([1000, 0, 2000], Some([1000, -700, 2600]));
         assert_ne!(drawn, posed);
         assert_eq!(drawn, turn([1000, 0, 2600], None));
-    }
-
-    /// A room started on its own shows its first tick's pose: one `J_seq`
-    /// step (7 of 8 parts kept) from `Pl_init`'s idle toward the frame the
-    /// tick played, in the bank the routines hold.
-    #[test]
-    fn a_room_start_blends_one_step_from_pl_init_s_pose() {
-        let pose = |turn: i16| Keyframe {
-            offset: [0, -1700, 0],
-            vertex: [0; 3],
-            rotations: vec![[turn, 0, 0]],
-        };
-        let clip = |keyframe: u16| Clip {
-            frames: vec![ClipFrame {
-                keyframe,
-                ..ClipFrame::default()
-            }],
-        };
-        let keyframes = vec![pose(0), pose(0x100), pose(0x200)];
-        let none = Clip::default;
-        let weapon = vec![none(), none(), clip(0), none(), none(), clip(1)];
-        let own = vec![none(), none(), none(), none(), none(), clip(2)];
-        let mut work = Work {
-            bank: Bank::Weapon,
-            move_no: 5,
-            move_cnt: 1,
-            hokan: FULL_BLEND - 1,
-            ..Work::default()
-        };
-        let start = |work: &Work| {
-            start_pose(work, (&weapon, &keyframes), (&own, &keyframes))
-                .unwrap()
-                .rotations[0][0]
-        };
-        assert_eq!(start(&work), 0x20, "an eighth of the weapon bank's turn");
-        work.bank = Bank::Pld;
-        assert_eq!(start(&work), 0x40, "an eighth of the own bank's");
-        let work = work.after_pl_init();
-        assert_eq!(start(&work), 0, "the title's game: Pl_init's, unblended");
     }
 
     /// `Pl_init` stands the player on the weapon bank's idle, not the body's:
@@ -14776,6 +14661,34 @@ mod tests {
         assert_eq!(work.routine, [MODE_MOVE, MOVE_IDLE, 0, 0]);
     }
 
+    /// A room's load leaves `Pl_init`'s routines, and its first live
+    /// `Player_move` comes after that tick's scripts (`Game_loop`'s order).
+    /// Left alone it is `pl_mv_00`'s first tick, a step into the idle's
+    /// blend; a scene that starts a motion on the player on that tick (room
+    /// 703's walk in, room 607's) has the clip's first frame played by it.
+    #[test]
+    fn the_first_move_after_a_load_runs_what_the_scripts_set() {
+        let mut setup = Setup::new(0);
+        setup.work = setup.work.entering_room();
+        assert_eq!(
+            (setup.work.routine, setup.work.hokan),
+            ([MODE_MOVE, MOVE_IDLE, 0, 0], 0)
+        );
+        setup.tick(Input::default(), 200);
+        assert_eq!(setup.work.routine, [MODE_MOVE, MOVE_IDLE, 1, 0]);
+        assert_eq!(
+            (setup.work.move_no, setup.work.move_cnt, setup.work.hokan),
+            (IDLE_CLIPS[0], 1, FULL_BLEND - 1)
+        );
+
+        let mut setup = Setup::new(0);
+        setup.work = setup.work.entering_room();
+        plc_motion(&mut setup.work, 0, 3, 0);
+        setup.tick(Input::default(), 200);
+        assert_eq!(setup.work.routine[..3], [MODE_SCENARIO, 0, 1]);
+        assert_eq!((setup.work.move_no, setup.work.move_cnt), (3, 1));
+    }
+
     /// Room 112's weak floor drops the player from the balcony (`nFloor` 3)
     /// under a script's motion: his floor stays the balcony's on the way
     /// down, as `Spl_Scenario` leaves it, until the script sets it (member
@@ -14821,65 +14734,6 @@ mod tests {
         assert_eq!(work.routine, STOPPED_ROUTINE);
         plc_stop(&mut work);
         assert_eq!(work.routine, running);
-    }
-
-    #[test]
-    fn a_scene_that_stops_the_player_before_the_first_tick_keeps_pl_init_s_blend() {
-        // Room 200's entry: the scene stops the player on the room's first
-        // tick, before `pl_mv_00` has stepped the blend.
-        let mut work = Work::default();
-        assert_eq!(work.hokan, FULL_BLEND - 1);
-        plc_stop_player(&mut work);
-        assert_eq!(work.routine, STOPPED_ROUTINE);
-        assert_eq!(work.hokan, 0);
-
-        // Once a tick has run the routines, the blend is that tick's.
-        let mut setup = Setup::new(0);
-        setup.tick(Input::default(), 200);
-        let hokan = setup.work.hokan;
-        plc_stop_player(&mut setup.work);
-        assert_eq!(setup.work.hokan, hokan);
-    }
-
-    /// A room started on its own that a scene stops before the first
-    /// `Player_move` keeps `Pl_init`'s state, not the first tick's: its
-    /// routines and clip 2 of the player's own bank, even where the first
-    /// tick would have picked the caution idle, and its pose, which the next
-    /// player step puts on the joints. `Pl_init` (the status screen's
-    /// return) drops a pose still queued.
-    #[test]
-    fn a_stopped_start_keeps_pl_init_s_state() {
-        let pose = Keyframe {
-            offset: [0, -1700, 0],
-            vertex: [0; 3],
-            rotations: vec![[0x40, 0, 0]],
-        };
-        let mut work = Work {
-            start_unblended: Some(Box::new(pose.clone())),
-            bank: Bank::Weapon,
-            move_no: IDLE_CLIPS[1],
-            ..Work::default()
-        };
-        plc_stop_player(&mut work);
-        assert_eq!(work.routine, STOPPED_ROUTINE);
-        assert_eq!(work.stopped, [MODE_MOVE, MOVE_IDLE, 0, 0], "handed back");
-        assert_eq!(
-            (work.bank, work.move_no, work.move_cnt, work.hokan),
-            (Bank::Pld, IDLE_CLIPS[0], 1, 0)
-        );
-        assert_eq!(work.restore_pose.as_deref(), Some(&pose));
-        assert!(work.start_unblended.is_none());
-        pl_init(&mut work);
-        assert!(work.restore_pose.is_none(), "Pl_init poses afresh");
-
-        // A stop once the first move has run leaves the state alone.
-        let mut setup = Setup::new(0);
-        setup.tick(Input::default(), 200);
-        setup.work.start_unblended = Some(Box::new(pose));
-        let move_no = setup.work.move_no;
-        plc_stop_player(&mut setup.work);
-        assert!(setup.work.restore_pose.is_none());
-        assert_eq!(setup.work.move_no, move_no);
     }
 
     /// `pl_mv_00`: Chris (`Id` 0xB) with his idle's weapons plays clip

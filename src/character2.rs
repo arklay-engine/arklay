@@ -4180,12 +4180,8 @@ mod tests {
         assert_eq!(game.re2.player.atd, None, "none before: none yet");
     }
 
-    /// `Game_loop` runs `Oba_ck_em2` once a tick, a held one too: where the
-    /// player's own tick didn't push, the push runs from where the player
-    /// stands; where it did, it doesn't run twice; a player whose `Type` has
-    /// 0x8000 isn't pushed.
-    #[test]
-    fn the_push_runs_once_a_tick_with_the_player_held_too() {
+    /// Kendo standing at the origin of room 101, with a body 450 wide.
+    fn kendo_at_origin() -> (RoomId, Character) {
         let room = RoomId::parse("1010").unwrap();
         let mut body = crate::player::spawn(room, &RoomState::default());
         body.pos = [0, 0, 0];
@@ -4211,6 +4207,16 @@ mod tests {
             partner: None,
             zombie: None,
         };
+        (room, kendo)
+    }
+
+    /// `Game_loop` runs `Oba_ck_em2` once a tick, a held one too: where the
+    /// player's own tick didn't push, the push runs from where the player
+    /// stands; where it did, it doesn't run twice; a player whose `Type` has
+    /// 0x8000 isn't pushed.
+    #[test]
+    fn the_push_runs_once_a_tick_with_the_player_held_too() {
+        let (room, kendo) = kendo_at_origin();
         let setup = || {
             let mut game = GameState::default();
             game.id = room;
@@ -4241,6 +4247,72 @@ mod tests {
         let (mut game, mut player) = setup();
         game.re2.player.kind |= player2::KIND_NOT_MOVED;
         oba_ck_em2_unmoved(&mut game, &mut player);
+        assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
+        assert_eq!(game.re2.player.atd, None);
+    }
+
+    /// A start's last stopped pass pushes the player out of a character's box
+    /// before the first live tick (the original's tick 343 of a warp: rooms
+    /// 503's and 700's partner in scenario B), so the character's own first
+    /// move finds nothing to push itself out of; and it leaves `Atd[0]` where
+    /// the player stood, for a script of that tick that moves the player away
+    /// (room 113's). A place the load's scripts gave is where the pass finds
+    /// the player, and the pushed place lands with it; a player whose `Type`
+    /// has 0x8000 isn't pushed.
+    #[test]
+    fn a_starts_last_stopped_pass_pushes_the_player_out_of_a_character() {
+        let (room, kendo) = kendo_at_origin();
+        let setup = || {
+            let mut game = GameState::default();
+            game.id = room;
+            game.is_re2_room = true;
+            game.re2.characters.0 = vec![Some(Box::new(kendo.clone()))];
+            let player = crate::player::spawn(room, &RoomState::default());
+            (game, player)
+        };
+        let settle = crate::engine::settle_re2_start;
+
+        let (mut game, mut player) = setup();
+        player.pos = [-850, 0, 0];
+        game.entities[0].pos = player.pos;
+        game.re2.player.neck.position = Some([-840, -1500, 20]);
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(player.pos, [-901, 0, 0], "the player is the one pushed");
+        assert_eq!(
+            game.re2.player.neck.position,
+            Some([-891, -1500, 20]),
+            "the pass's draw has the head on the pushed body"
+        );
+        assert_eq!(game.entities[0].pos, [-901, 0, 0]);
+        assert_eq!(player.collision_mirror, [-901, 0]);
+        let kendo_at = |game: &GameState| game.re2.characters.0[0].as_ref().unwrap().body.pos;
+        assert_eq!(kendo_at(&game), [0, 0, 0]);
+        assert_eq!(game.re2.player.atd.map(|atd| atd.at[0]), Some(-901));
+        assert!(!game.re2.player.oba_ran, "the first live tick pushes too");
+
+        // Clear of every box: nothing moves, and `Atd[0]` is where the player stands.
+        let (mut game, mut player) = setup();
+        player.pos = [-5000, 0, 300];
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(player.pos, [-5000, 0, 300]);
+        let atd = game.re2.player.atd.unwrap();
+        assert_eq!([atd.at[0], atd.at[2]], [-5000, 300]);
+
+        // The load's `pos_set` waits for the first live pass, but the pass
+        // pushes from it.
+        let (mut game, mut player) = setup();
+        player.pos = [-5000, 0, 300];
+        game.re2.pending_player.pos = Some([-850, 0, 0]);
+        game.re2.pending_player.warp = Some([-850, 0, 0]);
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(player.pos, [-5000, 0, 300], "not moved yet");
+        assert_eq!(game.re2.pending_player.pos, Some([-901, 0, 0]));
+        assert_eq!(game.re2.pending_player.warp, Some([-901, 0, 0]));
+
+        let (mut game, mut player) = setup();
+        player.pos = [-850, 0, 0];
+        game.re2.player.kind |= player2::KIND_NOT_MOVED;
+        settle(&RoomState::default(), &mut game, &mut player);
         assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
         assert_eq!(game.re2.player.atd, None);
     }
