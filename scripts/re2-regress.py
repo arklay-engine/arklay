@@ -251,6 +251,10 @@ def setup_lua(setup: dict, room: str = "") -> str:
             raise SystemExit(f"setup flag 5:{index}: the room's load clears it in the original; set it in a setup script")
         # A third value of 0 clears the flag, as the record's `--flag BANK:INDEX:0` does.
         lines.append(f"api:set_re2_flag({bank}, {index}" + (", false)" if value == [0] else ")"))
+    # A script variable of the next enemy placed in a slot of a room (`["ROOM:SLOT", index, value]`): a work byte
+    # the enemy's script keeps in a variable and the original leaves as the work's memory held it.
+    for pair, index, value in setup.get("enemy_var", []):
+        lines.append(f"api:set_re2_enemy_var({lua_str(pair)}, {index}, {value})")
     # The inventory the record's `--give`s and `--equip` make: `items` as (slot, id, count), `equip` the weapon held.
     for slot, item, count in setup.get("items", []):
         lines.append(f"api:set_item_slot({slot}, {item}, {count})")
@@ -1897,8 +1901,9 @@ def self_test_expect_forms() -> str | None:
     lua = setup_lua({"pos": [1, 2, 3], "enemy_dest": [[2, 5, -6]], "enemy_speed": [[2, 7, 8, -9]]}, "10C")
     if 'api:set_re2_enemy_dest("10C:2", 5, -6)' not in lua or 'api:set_re2_enemy_speed("10C:2", 7, 8, -9)' not in lua:
         return f"a setup's enemy memory gave {lua}"
-    lua = setup_lua({"pos": [1, 2, 3], "flags": [[4, 5], [3, 7, 0]], "items": [[0, 7, 200]], "equip": 7})
-    if any(line not in lua for line in ("api:set_re2_flag(4, 5)", "api:set_re2_flag(3, 7, false)", "api:set_item_slot(0, 7, 200)", "api:set_equipped(7)")):
+    lua = setup_lua({"pos": [1, 2, 3], "flags": [[4, 5], [3, 7, 0]], "items": [[0, 7, 200]], "equip": 7, "enemy_var": [["608:0", 0, 17677]]})
+    if any(line not in lua for line in ("api:set_re2_flag(4, 5)", "api:set_re2_flag(3, 7, false)", "api:set_item_slot(0, 7, 200)", "api:set_equipped(7)",
+                                        'api:set_re2_enemy_var("608:0", 0, 17677)')):
         return f"a setup's flags and inventory gave {lua}"
     return None
 
