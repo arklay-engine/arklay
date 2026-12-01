@@ -49,7 +49,8 @@ end
 
 -- `FUN_00483d40`: it holds its pose until the room's script sets
 -- `Sce_free0`, then plays clip 0 from its start, once (`Routine_1` 2 is the
--- end: nothing more).
+-- end: nothing more). It clears `Mplay_flg` with the clip's start, which
+-- nothing of this body reads.
 local function move(e)
     local one = e:routine(1)
     if one == 0 then

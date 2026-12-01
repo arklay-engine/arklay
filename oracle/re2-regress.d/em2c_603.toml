@@ -1,7 +1,7 @@
 # Room 603's arm out of the pool, `Em_2C` (id 0x2C, #1055): the tyrant's burning arm. Scenario B (1:1) places it in
 # slot 0 once room 604's scene with Mr. X has played (4:92) and while its own hasn't (4:115): the room's `main_1C`
-# fades to cut 15, puts it at the pool's edge and sets its `Sce_free0`, on which it plays clip 0 once (446 to 559)
-# with the flames of its init on parts 0 to 2, and takes it away again (cut 6 from 629). Each run comes in by room
+# fades to cut 15, puts it at the pool's edge and sets its `Sce_free0`, on which it plays clip 0 once (448 to 512)
+# with the flames of its init on parts 0 to 2, and takes it away again (cut 6 from 610). Each run comes in by room
 # 604's door with 4:108 set, so that the radio call that follows the scene on the first visit doesn't.
 #
 # `ignore`: until the clip starts the arm stands far off (17288, 0, 17275) in the pose its init's `Joint_move` makes,

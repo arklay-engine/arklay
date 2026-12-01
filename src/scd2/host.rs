@@ -4821,9 +4821,30 @@ mod tests {
             game.re2.enemies, 1,
             "it counts as one of the room's enemies"
         );
+        // A handgun fired at it from 1500 off finds nothing; the same body
+        // as a zombie without the bit is hit.
         let targets = crate::character2::targets(&game);
         assert_eq!(targets.len(), 1);
-        assert_ne!(targets[0].kind & 0xC000, 0, "what `Weapon_at_ck` passes by");
+        let shooter = crate::weapon2::Shooter {
+            pos: [17288 - 1500, 0, 17275],
+            neck: [17288 - 1500, -1500, 17275],
+            angle: 0,
+            weapon: 2,
+            level: 1,
+        };
+        assert_eq!(crate::weapon2::weapon_at_ck(&shooter, &targets, &[]), None);
+        let mut zombie = targets[0];
+        zombie.id = 0x1F;
+        zombie.life = 50;
+        zombie.be_flg |= crate::zombie2::BE_LOW | crate::zombie2::BE_HIGH;
+        assert_eq!(
+            crate::weapon2::weapon_at_ck(&shooter, &[zombie], &[]),
+            None,
+            "`Type`'s 0x4000 alone keeps the shot off"
+        );
+        zombie.kind = 0;
+        let hit = crate::weapon2::weapon_at_ck(&shooter, &[zombie], &[]);
+        assert_eq!(hit.map(|hit| hit.slot), Some(0));
     }
 
     /// Room 205's slot 0: an `Em_2D` with `zombie` data, which `main_00`
