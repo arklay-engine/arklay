@@ -54,6 +54,7 @@
 ---    30/enemy.lua, 31/enemy.lua      G1 and G2 (Em_30, Em_31)
 ---    33/enemy.lua                    G3 (Em_33)
 ---    3a/enemy.lua, 3b/enemy.lua      the giant moth and its larvae (Em_3A, Em_3B)
+---    3e/enemy.lua                    the arm of room 60D's fuse machine (Em_3E)
 ---    3f/enemy.lua                    the power unit of rooms 608 and 611 (Em_3F)
 ---lib/
 ---    zombie.lua    Em_Zombie's machine, shared by the zombie ids
@@ -63,7 +64,7 @@
 ---
 ---The engine only hands a body to a script for these ids: `0x10` to `0x21`,
 ---`0x22` and `0x24` (lickers), `0x23`, `0x25` to `0x31`, `0x33`,
----`0x39`, `0x3A`, `0x3B` and `0x3F`. Any other enemy id a room places isn't modelled
+---`0x39`, `0x3A`, `0x3B`, `0x3E` and `0x3F`. Any other enemy id a room places isn't modelled
 ---yet: it takes its slot but gets no body. An id the pack carries no script
 ---for leaves its bodies standing: the engine still runs its own part of the
 ---tick, but nothing moves them.
@@ -149,12 +150,12 @@
 ---| Giant spider (`0x25`) | the ground, leg 1's foot, the posed parts | its floor from its height, pushes, walls (mask `0x600`) |
 ---| Young spiders (`0x26`) | the ground, the posed parts | its floor, then pushes and walls unless it killed itself |
 ---| Room 603's arm (`0x2C`) | nothing, and it runs while the room is stopped | nothing: no pushes, no walls |
----| The power unit (`0x3F`) | nothing | nothing: no pushes, no walls |
+---| Room 60D's arm, the power unit (`0x3E`, `0x3F`) | nothing | nothing: no pushes, no walls |
 ---| Room 205's bodies (`0x2D`) | `Root_ck`, even while the room is stopped; the parts as the last draw left them | pushes (`Oba_ck_em`) only; it is never pushed itself (`Be_flg` `0x4`) |
 ---| G1, G2 (`0x30`, `0x31`) | `Root_ck` (G1's to its own point while it limps away) | pushes, walls, the posed parts |
 ---| Ivy, vines (`0x2E`, `0x2F`, `0x39`) | | pushes, walls, the parts its vines hang from |
 ---
----Every family except the plants, room 603's arm, the power unit and room 205's bodies also counts `Damage_cnt` down by one before
+---Every family except the plants, room 603's arm, room 60D's arm, the power unit and room 205's bodies also counts `Damage_cnt` down by one before
 ---the call while its low seven bits are non-zero.
 ---
 ---## Keep no state in Lua

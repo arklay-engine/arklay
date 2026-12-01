@@ -9692,6 +9692,165 @@ mod tests {
         }
     }
 
+    mod em3e {
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        /// `Em_3E` on the stub: every clip is three frames long, played
+        /// forward from frame 0 or backward from its end, and `w.plays`
+        /// lists each tick's calls.
+        fn em3e() -> String {
+            format!(
+                "w.kind = 0 w.cnt = w.cnt or 0 w.plays = {{}}
+                 function e:clip(clip, count, hokan)
+                     w.cnt = count
+                     w.plays[#w.plays + 1] = 'clip ' .. clip .. ' ' .. count .. ' ' .. hokan
+                 end
+                 function e:joint(late, reverse)
+                     w.plays[#w.plays + 1] = 'joint ' .. late .. (reverse and ' back' or '')
+                     w.cnt = w.cnt + 1
+                     if w.cnt < 3 then return false end
+                     w.cnt = 0
+                     return true
+                 end
+                 function e:kind() return w.kind end
+                 function e:set_kind(kind) w.kind = kind end
+                 {}",
+                include_str!("../../games/re2/enemy/3e/enemy.lua")
+            )
+        }
+
+        const ROUTINES: &str = "return { w.r[0], w.r[1], w.r[2], w.r[3] }";
+        const PLAYS: &str = "return w.plays";
+
+        /// The arm asked for `Routine_1` `one`, after `ticks` ticks: its
+        /// routines and what it played.
+        fn asked(one: u8, ticks: usize) -> (Vec<i64>, Vec<String>) {
+            let setup = format!("w.r = {{ [0] = 1, {one}, 0, 0 }} w.cnt = 1");
+            let (lua, _) = run(&em3e(), &setup, ticks, &[]);
+            (eval(&lua, ROUTINES), eval(&lua, PLAYS))
+        }
+
+        /// `FUN_004b1240`: `Routine_0` 2, a pose of clip 0's first frame,
+        /// `Type`'s 0x4000, `Be_flg`'s 2 and 8, no box and no shadow, and
+        /// its ten words from `+0x218` cleared; `Life` is what the work's
+        /// memory held (the setup's var 0).
+        #[test]
+        fn the_init_leaves_it_waiting_as_a_prop() {
+            let setup = "w.vars = { [0] = 108, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 } w.be = 1";
+            let names = ["set_oba_count", "set_shadow"];
+            let (lua, log) = run(&em3e(), setup, 1, &names);
+            assert_eq!(log, ["set_oba_count(0)", "set_shadow(0)"]);
+            assert_eq!(eval::<Vec<String>>(&lua, PLAYS), ["clip 0 0 0", "joint 0"]);
+            assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.life, w.kind, w.be");
+            assert_eq!(state, (108, 0x4000, 0xB));
+            let vars: Vec<i64> = eval(
+                &lua,
+                "local t = {} for i = 0, 11 do t[#t + 1] = w.vars[i] end return t",
+            );
+            assert_eq!(vars, [108, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15]);
+            // `Routine_0` 2 and 3 are `nullsub`: nothing more happens.
+            for zero in [2, 3] {
+                let waiting = format!("w.r = {{ [0] = {zero}, 13, 0, 0 }}");
+                let (lua, _) = run(&em3e(), &waiting, 5, &[]);
+                assert!(eval::<Vec<String>>(&lua, PLAYS).is_empty());
+                assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [zero, 13, 0, 0]);
+            }
+        }
+
+        /// `FUN_004b12e0`, `Routine_1` 10: clip 0 and then clip 1, each from
+        /// its start with a blend of 7 frames. The tick clip 0 ends starts
+        /// clip 1 and plays its first frame too, and clip 1's end gives
+        /// `Routine_0` 2 with `Routine_1` left at 13.
+        #[test]
+        fn a_pair_plays_two_clips_with_no_tick_between() {
+            let (routines, plays) = asked(10, 1);
+            assert_eq!(routines, [1, 12, 0, 0]);
+            assert_eq!(plays, ["clip 0 0 7", "joint 512"]);
+            assert_eq!(asked(10, 2).0, [1, 12, 0, 0]);
+            let (routines, plays) = asked(10, 3);
+            assert_eq!(routines, [1, 13, 0, 0]);
+            assert_eq!(
+                plays[3..],
+                ["joint 512", "clip 1 0 7", "joint 512"],
+                "clip 0's last frame and clip 1's first, on one tick"
+            );
+            assert_eq!(asked(10, 4).0, [1, 13, 0, 0]);
+            let (routines, plays) = asked(10, 5);
+            assert_eq!(routines, [2, 13, 0, 0]);
+            assert_eq!(plays.len(), 8);
+            assert_eq!(asked(10, 9), (routines, plays), "and holds");
+        }
+
+        /// `Routine_1` 11: the pair backward, clip 1 and then clip 0, each
+        /// from its end.
+        #[test]
+        fn the_pair_backward_plays_clip_1_first() {
+            let (routines, plays) = asked(11, 5);
+            assert_eq!(routines, [2, 13, 0, 0]);
+            assert_eq!(
+                plays,
+                [
+                    "clip 1 0 7",
+                    "joint 512 back",
+                    "joint 512 back",
+                    "joint 512 back",
+                    "clip 0 0 7",
+                    "joint 512 back",
+                    "joint 512 back",
+                    "joint 512 back",
+                ]
+            );
+        }
+
+        /// Any other `Routine_1` is one clip, `Routine_1 >> 1`, backward for
+        /// its bit 0: the room's 8 is clip 4 and its 5 clip 2 backward.
+        #[test]
+        fn another_number_plays_one_clip_forward_or_backward() {
+            let (routines, plays) = asked(8, 1);
+            assert_eq!(routines, [1, 13, 0, 0]);
+            assert_eq!(plays, ["clip 4 0 7", "joint 512"]);
+            let (routines, plays) = asked(8, 3);
+            assert_eq!(routines, [2, 13, 0, 0]);
+            assert_eq!(plays.len(), 4);
+
+            let (routines, plays) = asked(5, 3);
+            assert_eq!(routines, [2, 13, 0, 0]);
+            assert_eq!(
+                plays,
+                [
+                    "clip 2 0 7",
+                    "joint 512 back",
+                    "joint 512 back",
+                    "joint 512 back"
+                ]
+            );
+        }
+
+        /// A clip asked for after a backward one plays forward again: each
+        /// request sets the direction (`+0x218`) anew.
+        #[test]
+        fn each_request_sets_its_own_direction() {
+            let setup = "w.r = { [0] = 1, 5, 0, 0 } w.cnt = 1";
+            let (lua, _) = run(&em3e(), setup, 3, &[]);
+            assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 13, 0, 0]);
+            lua.load("w.r[0] = 1 w.r[1] = 8 w.plays = {} update(e)")
+                .exec()
+                .unwrap();
+            assert_eq!(
+                eval::<Vec<String>>(&lua, PLAYS),
+                ["clip 4 0 7", "joint 512"]
+            );
+            lua.load("w.r[0] = 1 w.r[1] = 10 w.plays = {} update(e)")
+                .exec()
+                .unwrap();
+            assert_eq!(
+                eval::<Vec<String>>(&lua, PLAYS),
+                ["clip 0 0 7", "joint 512"]
+            );
+        }
+    }
+
     /// `part_offset` and `set_part_offset`: a part's place is the
     /// skeleton's until the work puts its own there, part by part.
     #[test]

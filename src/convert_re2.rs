@@ -1027,6 +1027,10 @@ const SCRIPTS: &[(&str, &str)] = &[
         include_str!("../games/re2/enemy/3b/enemy.lua"),
     ),
     (
+        "enemy/3e/enemy.lua",
+        include_str!("../games/re2/enemy/3e/enemy.lua"),
+    ),
+    (
         "enemy/3f/enemy.lua",
         include_str!("../games/re2/enemy/3f/enemy.lua"),
     ),
