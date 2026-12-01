@@ -8335,8 +8335,17 @@ mod tests {
             function e:goto_player(rate) log("goto_player(" .. rate .. ") at " .. w.angle) end
             function e:damage_cnt() return w.dc end
             function e:set_damage_cnt(v) w.dc = v end
-            function e:clip(no, cnt, hokan) w.clip = no w.cnt = cnt log("clip(" .. no .. ")") end
+            function e:clip(no, cnt, hokan) w.clip = no w.cnt = cnt w.hokan = hokan log("clip(" .. no .. ")") end
             function e:joint(rate) w.cnt = w.cnt + 1 return w.joint_end end
+            function e:joint_bank(bank, rate)
+                log("joint_bank(" .. bank .. "," .. rate .. ")")
+                w.cnt = w.cnt + 1
+                return w.joint_end
+            end
+            function e:speed_x() return w.spd_x or 0 end
+            function e:set_speed_x(v) w.spd_x = v end
+            function e:set_speed_z(v) w.spd_z = v end
+            function e:add_speed_xz() w.pos[1] = w.pos[1] + (w.spd_x or 0) end
             function e:move_cnt() return w.cnt end
             function e:now_seq() return w.seq end
             function e:sound(n) log("sound(" .. n .. ")") end
@@ -8400,6 +8409,111 @@ mod tests {
                  return w.r[1], w.r[2], w.life, w.unseen, w.shadow",
             );
             assert_eq!((r1, r2, life, unseen, shadow), (9, 0, 5000, 0x3FFFF, 0));
+        }
+
+        /// `funcs_4908D2`'s routine 9 (`0x494140`), room 505's arm: it waits
+        /// unseen and still for `Sce_free0`'s bit 0 with the arm's colours
+        /// set, then plays the room's clip 0, showing part 4 on frame 0x11,
+        /// part 5 on 0xe and the claws on 0xb, and past frame 10 goes 0x46 a
+        /// tick faster.
+        #[test]
+        fn the_trains_arm_waits_for_the_script_and_comes_in_on_the_rooms_clip() {
+            let start = "w.kind = 3 w.r = { [0] = 1, 9, 0, 0 } w.unseen = 0x3FFFF";
+            let (sub, log, work): (u8, String, Vec<i64>) = roof(&format!(
+                "{start} w.spd_x = 5 w.spd_z = 7 w.cnt = 3 w.free = 2 update(e)
+                 return w.r[2], table.concat(LOG, ' '), {{ w.t[1], w.spd_x, w.spd_z, w.clip, w.cnt, w.hokan }}"
+            ));
+            assert_eq!(sub, 0, "bit 0 is the script's word, and 2 hasn't it");
+            assert_eq!(log, "clip(0) set_part_rgb(4,404040) set_part_rgb(5,606060)");
+            assert_eq!(work, [5, 0, 0, 0, 0, 7], "`Timer1`, the speeds, the clip");
+            let (sub, unseen, x, speed, log): (u8, Vec<u32>, i64, i64, String) = roof(&format!(
+                "{start} w.free = 3 update(e) LOG = {{}}
+                 local unseen = {{}}
+                 for _, cnt in ipairs({{ 0, 0xB, 0xE, 0x11 }}) do
+                     w.cnt = cnt update(e) unseen[#unseen + 1] = w.unseen
+                 end
+                 return w.r[2], unseen, w.pos[1], w.spd_x, LOG[1]"
+            ));
+            assert_eq!(sub, 1);
+            assert_eq!(log, "joint_bank(2,512)");
+            let all = 0x3FFFF;
+            assert_eq!(
+                unseen,
+                [all, all & !0x1C0, all & !0x1E0, all & !0x1F0],
+                "the claws, part 5, part 4"
+            );
+            // Frames 0xc, 0xf and 0x12 are past 10: three steps faster, and
+            // the first two of them moved it.
+            assert_eq!((speed, x), (3 * 0x46, 0x46 + 2 * 0x46));
+            // The frame the clip's step leaves is the one tested: 10 isn't
+            // past 10, 11 is.
+            let speeds: Vec<i64> = roof(&format!(
+                "{start} w.r[2] = 1 w.cnt = 9 w.spd_x = 0 update(e) local at_ten = w.spd_x
+                 update(e) return {{ at_ten, w.spd_x }}"
+            ));
+            assert_eq!(speeds, [0, 0x46]);
+            // The clip's end: it still moves that tick, on the room's clip 1
+            // from its start, whose frame 0 isn't past 10.
+            let (sub, work): (u8, Vec<i64>) = roof(&format!(
+                "{start} w.r[2] = 1 w.cnt = 0x14 w.spd_x = 0x200 w.pos = {{ 0, 0, 0 }} w.t[1] = 0
+                 w.joint_end = true update(e)
+                 return w.r[2], {{ w.clip, w.cnt, w.hokan, w.t[0], w.t[1], w.pos[1], w.spd_x }}"
+            ));
+            assert_eq!(sub, 2);
+            assert_eq!(work, [1, 0, 7, 10, 5, 0x200, 0x200]);
+        }
+
+        /// The shaking: 11 ticks, each `Rnd` twice, the first for x and the
+        /// second for z, 0x10 less the draw's low five bits. The last of
+        /// them stops it and turns it back.
+        #[test]
+        fn the_trains_arm_shakes_for_eleven_ticks() {
+            let (places, end): (Vec<Vec<i64>>, Vec<i64>) = roof(
+                "w.kind = 3 w.r = { [0] = 1, 9, 2, 0 } w.t[0] = 10 w.spd_x = 0x200 w.pos = { 0, 0, 0 }
+                 w.rnds = { 3, 0x1F, 0x25, 0 }
+                 local places = {}
+                 for _ = 1, 2 do update(e) places[#places + 1] = { w.pos[1], w.pos[2], w.pos[3] } end
+                 for _ = 3, 10 do update(e) end
+                 local shaking, before = w.r[2], w.pos[1]
+                 update(e)
+                 return places, { shaking, w.r[2], w.t[0], w.spd_x, w.drawn, w.pos[1] - before }",
+            );
+            assert_eq!(places, [[13, 0, -15], [13 + 11, 0, -15 + 16]]);
+            // The stub's later draws are 1: 15 in x on the last tick too.
+            assert_eq!(end, [2, 3, -1, 0, 22, 15]);
+        }
+
+        /// The room's clip 1 takes it back out from a stop, 4 a tick faster
+        /// each tick, the tick's move made with the speed it began with.
+        /// Parts 4 and 5 go unseen on frames 0x19 and 0x1e. The clip's end
+        /// is one more such tick, and the claws go unseen on the next, where
+        /// it waits for the script again.
+        #[test]
+        fn the_trains_arm_goes_back_out_on_the_rooms_clip() {
+            let (rows, log): (Vec<Vec<i64>>, String) = roof(
+                "w.kind = 3 w.r = { [0] = 1, 9, 3, 0 } w.unseen = 0x3FE0F w.pos = { 0, 0, 0 } w.spd_x = 0
+                 w.clip = 9
+                 local rows = {}
+                 local function row()
+                     rows[#rows + 1] = { w.r[2], w.pos[1], w.spd_x, w.unseen, w.clip, w.cnt, w.hokan or -1 }
+                 end
+                 for _, cnt in ipairs({ 0, 0x18, 0x1D }) do w.cnt = cnt update(e) row() end
+                 w.cnt = 0x27 w.joint_end = true update(e) w.joint_end = false row()
+                 update(e) row()
+                 return rows, table.concat(LOG, ' ')",
+            );
+            assert_eq!(
+                rows,
+                [
+                    [3, 0, -4, 0x3FE0F, 9, 1, -1],
+                    [3, -4, -8, 0x3FE1F, 9, 0x19, -1],
+                    [3, -12, -12, 0x3FE3F, 9, 0x1E, -1],
+                    [4, -24, -16, 0x3FE3F, 1, 0, 7],
+                    [0, -24, -16, 0x3FFFF, 1, 0, 7],
+                ]
+            );
+            let played = ["joint_bank(2,512)"; 4].join(" ");
+            assert_eq!(log, format!("{played} clip(1)"));
         }
 
         /// `FUN_00492820`: the script's `Sce_free0` 0x10 sends the claw to
