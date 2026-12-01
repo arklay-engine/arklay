@@ -461,6 +461,20 @@ pub const G3_ID: u8 = 0x33;
 /// G4, William Birkin's fourth form, `Em_34`, whose script is
 /// `enemy/34/enemy.lua`.
 pub const G4_ID: u8 = 0x34;
+/// The script variables of `enemy/34/enemy.lua` that start as the memory
+/// under G4's work held them (`heap2::Held::g4_counts`): `LEDGE` takes
+/// `+0x236`, and the high byte of `COUNTS` `+0x23b`. A byte nobody knows is 0.
+pub fn g4_held_vars(counts: [Option<u8>; 2]) -> impl Iterator<Item = (usize, i32)> {
+    const LEDGE: usize = 37;
+    const COUNTS: usize = 39;
+    [
+        counts[0].map(|leaps| (LEDGE, i32::from(leaps))),
+        counts[1].map(|pounces| (COUNTS, i32::from(pounces) << 8)),
+    ]
+    .into_iter()
+    .flatten()
+}
+
 /// `Em_34`'s `Neck_no`, the part its second box (`Atd[1]`) follows.
 const G4_NECK: usize = 0x1A;
 /// `Atd[1]`'s `At_w`, `At_d`, `W` and `D`, as `FUN_0049b920` sizes it.
@@ -2740,6 +2754,16 @@ impl Em<'_, '_, '_> {
     /// `Sca_ck_em`, with the zombies' `0x400`. It checks `Atd`, not `Pos`.
     fn sca_ck_em(&mut self) {
         self.sca_ck_masked(MASK);
+    }
+
+    /// `Sca_ck_em` as a routine calls it in the middle of its move, before
+    /// this tick's `Oba_set_ofs`: `Atd[0]` is still where the last tick's
+    /// pushes left it, whatever the routine has done to `Pos` and the facing
+    /// since, and the push moves the body by as much.
+    pub(crate) fn sca_ck_stored(&mut self, mask: u16) {
+        let no_oba = std::mem::replace(&mut self.z.no_oba, true);
+        self.sca_ck_masked(mask);
+        self.z.no_oba = no_oba;
     }
 
     /// `Sca_ck_em` with the records of `mask`.

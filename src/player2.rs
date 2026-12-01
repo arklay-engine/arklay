@@ -6265,6 +6265,8 @@ impl Mover<'_, '_> {
         if held.holder_id == crate::zombie2::G4_ID {
             if self.work.routine[0] == MODE_HELD_DIE {
                 self.em34_killed(held);
+            } else {
+                self.em34_held(held);
             }
             return;
         }
@@ -7738,6 +7740,88 @@ impl Mover<'_, '_> {
         self.null_pos_set(0x800);
         let ended = self.joint_move_late(0x100);
         self.work.routine[1] += u8::from(ended);
+    }
+
+    /// `FUN_004a2860`, `em_damage_table[0x34]`: in the jaws of G4's second
+    /// form. On clip 1 of G4's second bank the player closes half the way to
+    /// the base G4's bite set each tick, turning to `Timer1` (G4's back), up
+    /// to frame 8; then the clip from `Null_pos_set` turned half round to its
+    /// end. Clip 2 throws them clear behind them at half as much again as its
+    /// speed, with blood from part 0 for its first ten frames (five `Rnd`s),
+    /// and their own clip 6 played backwards stands them up.
+    fn em34_held(&mut self, held: &mut Held<'_>) {
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.work.bank = Bank::Held;
+                    self.held_clip(1, 7);
+                    self.work.routine[2] = 1;
+                    self.work.neck.flags = 1;
+                    self.work.damage_cnt |= DAMAGE_LOCK;
+                }
+                let [base_x, _, base_z] = self.work.base.map(i32::from);
+                let pos = &mut self.player.pos;
+                pos[0] += (base_x - pos[0]) >> 1;
+                pos[2] += (base_z - pos[2]) >> 1;
+                let to = self.work.timers[1];
+                self.player.angle = goto(self.player.angle, to, 0x100);
+                self.work.bank = Bank::Held;
+                self.joint_move_late(0x200);
+                if self.work.move_cnt == 8 {
+                    self.work.routine[2] = 2;
+                    self.player.angle = to;
+                    self.work.sounds.push(0x401_0001);
+                }
+            }
+            2 => {
+                self.work.bank = Bank::Held;
+                self.null_pos_set(0x800);
+                if self.joint_move_late(0x200) {
+                    self.work.routine[2] = 3;
+                }
+            }
+            3 | 4 => {
+                if self.work.routine[2] == 3 {
+                    self.player.angle = self.player.angle.wrapping_add(300);
+                    self.work.bank = Bank::Held;
+                    self.held_clip(2, 0);
+                    self.work.routine[2] = 4;
+                    self.work.be_flg &= !BE_NO_SCA;
+                }
+                if self.work.move_cnt < 10 {
+                    let point: [i32; 3] =
+                        std::array::from_fn(|_| 0x100 - i32::from(held.rnd.draw()) * 2);
+                    let size = u16::from(held.rnd.draw()) * 2 + 0x830;
+                    let row = held.rnd.draw() & 1;
+                    let dir = self.player.angle as i16;
+                    self.part_effect(0, row, size, dir, 0, point);
+                }
+                self.work.bank = Bank::Held;
+                self.spd_get();
+                self.work.spd[0] = (self.work.spd[0] >> 1).wrapping_add(self.work.spd[0]);
+                let ended = self.joint_move_late(0x400);
+                self.work.routine[2] += u8::from(ended);
+                self.add_speed_xz_at(0x800);
+                if self.work.move_cnt == 3 {
+                    self.work.sounds.push(0x402_0001);
+                }
+                self.footstep(2);
+            }
+            5 | 6 => {
+                if self.work.routine[2] == 5 {
+                    self.work.routine[2] = 6;
+                    self.held_clip(6, 7);
+                }
+                self.work.bank = Bank::Pld;
+                if self.joint_move_late_reversed(0x200, true) {
+                    self.work.routine = [MODE_MOVE, 0, 0, 0];
+                    self.work.neck.flags = 0;
+                    self.work.damage_cnt &= 0x7F;
+                    self.work.bank = Bank::Weapon;
+                }
+            }
+            _ => {}
+        }
     }
 
     /// `0x4a2b50`, `em_die_table[0x34]`'s `Routine_1` 0 and 1: killed by
@@ -11417,6 +11501,69 @@ mod tests {
         let mut life = -15;
         run_held_by(&mut setup, &mut life, g4, |_| true);
         assert_eq!(setup.work.routine, [MODE_HELD_DIE, 2, 0, 0]);
+    }
+
+    /// `em_damage_table[0x34]` (`FUN_004a2860`): in the jaws of G4's second
+    /// form the player closes half the way to the base its bite set each
+    /// tick on clip 1 of its second bank, turning to `Timer1`, until the
+    /// clip's frame 8 (sound `0x4010001`); clip 2 then throws them clear,
+    /// with five `Rnd`s of blood a tick on its first ten frames and sound
+    /// `0x4020001`, and their own clip 6 backwards ends the hold.
+    #[test]
+    fn g4s_bite_holds_the_player_and_throws_them_clear() {
+        let g4 = crate::zombie2::G4_ID;
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 0x18, 7);
+        setup.work.routine = [MODE_HELD, 0, 0, 0];
+        setup.work.base = [1024, 0, -512];
+        setup.work.timers[1] = 0x800;
+        setup.work.be_flg |= BE_NO_SCA;
+        setup.work.sounds.clear();
+        setup.player.pos = [0, 0, 0];
+        setup.player.angle = 0;
+        let mut life = 100;
+        let mut rnd = crate::zombie2::Rnd::default();
+        let mut expected = crate::zombie2::Rnd::default();
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |_| true);
+        let work = &setup.work;
+        assert_eq!(work.routine, [MODE_HELD, 0, 1, 0]);
+        assert_eq!((work.bank, work.move_no), (Bank::Held, 1));
+        assert_eq!(
+            (work.neck.flags, work.damage_cnt & DAMAGE_LOCK),
+            (1, DAMAGE_LOCK)
+        );
+        assert_eq!(setup.player.pos, [512, 0, -256]);
+        assert_eq!(setup.player.angle, 0x100);
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
+            work.routine[2] == 2
+        });
+        assert_eq!(setup.work.move_cnt, 8);
+        assert_eq!(setup.player.angle, 0x800, "it faces G4's back at once");
+        assert_eq!(setup.work.sounds, [0x401_0001]);
+        let [x, _, z] = setup.player.pos;
+        assert!((1024 - x).abs() < 8 && (z + 512).abs() < 8, "{x} {z}");
+        assert_eq!(rnd.0, expected.0, "no blood in the jaws");
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
+            work.routine[2] == 4
+        });
+        assert_eq!((setup.work.bank, setup.work.move_no), (Bank::Held, 2));
+        assert_eq!(setup.player.angle, 0x800 + 300);
+        assert_eq!(setup.work.be_flg & BE_NO_SCA, 0);
+        for _ in 0..5 {
+            expected.draw();
+        }
+        assert_eq!(rnd.0, expected.0, "the thrown clip's first tick bleeds");
+        let thrown_from = setup.player.pos;
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
+            work.routine[0] == MODE_MOVE
+        });
+        let work = &setup.work;
+        assert_eq!(work.routine, [MODE_MOVE, 0, 0, 0]);
+        assert_eq!((work.bank, work.neck.flags), (Bank::Weapon, 0));
+        assert_eq!(work.damage_cnt & DAMAGE_LOCK, 0);
+        assert!(work.sounds.contains(&0x402_0001));
+        assert_ne!(setup.player.pos, thrown_from, "the clip throws them");
+        assert_eq!(life, 100);
     }
 
     #[test]

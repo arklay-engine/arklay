@@ -1029,7 +1029,14 @@ function Re2EnemyApi:set_floor(floor) end
 ---(`Oba_set_ofs` and `Sca_ck_em`).
 ---@return integer x
 ---@return integer z
+---@return integer y Its top: the body's height then, and the box's `Ofs_y`.
 function Re2EnemyApi:box_pos() end
+
+---`Sca_ck_em` in the middle of a routine: push the body out of the walls
+---its box is in, the box still where `e:box_pos` has it, whatever the
+---routine has done to the body's place since. `e:sca_info` has its answer.
+---@param mask integer The records it checks (`0x400` for most bodies).
+function Re2EnemyApi:sca_ck_em(mask) end
 
 ---`Ground`, the floor height the engine found under the body before the call
 ---(spare field 20).

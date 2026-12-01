@@ -1,0 +1,61 @@
+# room 617: as g4_second_617 to the change, then the player runs from the second form, turning now and then
+# (oracle/re2.md, "G4")
+364 action
+368
+430 action
+434
+500 action
+504
+850 aim
+860 aim fire
+865 aim
+880 aim fire
+885 aim
+900 aim fire
+905 aim
+920 aim fire
+925 aim
+940 aim fire
+945 aim
+960 aim fire
+965 aim
+980 aim fire
+985 aim
+1000 aim fire
+1005 aim
+1020 aim fire
+1025 aim
+1040 aim fire
+1045 aim
+1060 aim fire
+1065 aim
+1080 aim fire
+1085 aim
+1100 aim fire
+1105 aim
+1120 aim fire
+1125 aim
+1140 aim fire
+1145 aim
+1160 aim fire
+1165 aim
+1170
+1590 up run
+1740 up run right
+1760 up run
+1760 up run
+1910 up run right
+1930 up run
+1930 up run
+2080 up run right
+2100 up run
+2100 up run
+2250 up run right
+2270 up run
+2270 up run
+2420 up run right
+2440 up run
+2440 up run
+2590 up run right
+2610 up run
+2580

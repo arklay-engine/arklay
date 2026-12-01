@@ -517,8 +517,14 @@ impl UserData for Api {
         // `Atd[0]`'s `X` and `Z` as the last `Oba_set_ofs` and `Sca_ck_em`
         // left them.
         methods.add_method_mut("box_pos", |_, e, ()| {
-            let [x, _, z] = e.em().z.atd.at;
-            Ok((x, z))
+            let [x, y, z] = e.em().z.atd.at;
+            Ok((x, z, y))
+        });
+        // `Sca_ck_em` from the routine, at the box where the last tick left
+        // it.
+        methods.add_method_mut("sca_ck_em", |_, e, mask: i64| {
+            e.em().sca_ck_stored(mask as u16);
+            Ok(())
         });
         methods.add_method_mut(
             "sca_list",
@@ -12565,13 +12571,13 @@ mod tests {
         /// A hit on the second form: sound 13, 20 on `+0x238`, and the move
         /// under `+0x21a`'s `0x200`. On the floor, once `+0x233` has run out,
         /// a `Rnd` in four sends it into routine 11 (`+0x226` 1, or 4 on
-        /// another), or on a third into routine 5.
+        /// another), or on a third into routine 5, which starts at once.
         #[test]
         fn a_hit_on_the_second_form_may_send_it_leaping() {
             let hit = |setup: &str| {
                 let hurt =
-                    "w.r = { [0] = 2, 7, 0, 0 } KIND = 1 LAST_R = { 1, 3, 2, 0 } w.life = 600";
-                let (lua, log) = g4(&format!("{hurt} {setup}"), 1, &["sound"]);
+                    "w.r = { [0] = 2, 7, 0, 0 } LAST_R = { 1, 3, 2, 0 } w.life = 600 FAR = 5000";
+                let (lua, log) = second(&format!("{hurt} {setup}"), 1, &["sound"]);
                 assert_eq!(log, ["sound(13)"]);
                 eval::<(Vec<i64>, i64, i64, i64, i64)>(
                     &lua,
@@ -12579,19 +12585,20 @@ mod tests {
                 )
             };
             let draws = |tail: &str| format!("w.draws = {{ 0, 0, 1, 1, 1, 1, 1, 1, {tail} }}");
-            assert_eq!(hit(&draws("1")), (vec![1, 3, 2], 0, 0x14, 1, 9));
-            assert_eq!(hit(&draws("0, 1, 1")), (vec![1, 11, 0], 1, 0x14, 1, 11));
-            assert_eq!(hit(&draws("4, 8, 1")), (vec![1, 11, 0], 4, 0x14, 1, 11));
-            assert_eq!(hit(&draws("0, 1, 0")), (vec![1, 5, 0], 1, 0x14, 1, 11));
+            assert_eq!(hit(&draws("1")), (vec![1, 3, 2], 0, 0x14, 0x41, 9));
+            assert_eq!(hit(&draws("0, 1, 1")), (vec![1, 11, 1], 1, 0x14, 5, 11));
+            assert_eq!(hit(&draws("4, 8, 1")), (vec![1, 11, 1], 4, 0x14, 5, 11));
+            // The pounce starts `+0x238` again, with a `Rnd` of its own.
+            assert_eq!(hit(&draws("0, 1, 0")), (vec![1, 5, 1], 1, 0, 1, 12));
             // Not off the floor, while `+0x233` runs, or under `+0x21a`'s 4.
-            let stay = (vec![1, 3, 2], 0, 0x14, 1, 8);
+            let stay = (vec![1, 3, 2], 0, 0x14, 0x41, 8);
             assert_eq!(
                 hit(&format!("{} POS = {{ 0, -3600, 0 }}", draws("0, 0, 0"))),
                 stay
             );
             assert_eq!(hit(&format!("{} w.vars[14] = 2", draws("0, 0, 0"))), stay);
             let held = hit(&format!("{} FLAGS = 4", draws("0, 0, 0")));
-            assert_eq!(held, (vec![1, 3, 2], 0, 0x14, 5, 9));
+            assert_eq!(held, (vec![1, 3, 2], 0, 0x14, 0x45, 9));
         }
 
         /// Routine 0's start (`FUN_0049bf30`): below 700 life the walk hands
@@ -12857,6 +12864,1056 @@ mod tests {
             // Spent: the breath comes back, toward 248 - 20 - 0x138.
             assert_eq!(breath(11), (vec![2, 0, -84, 0], 248, 1852, 24));
             assert_eq!(breath(13), (vec![2, 4, -84, 0], 246, 1854, 28));
+        }
+
+        /// What the second form's routines read past [`WORLD`] and [`SWIPE`]:
+        /// whether it is in sight (`SIGHT`), the player's routines (`PL_R`),
+        /// part 10's point as the last draw left it (`PART`), its facing
+        /// (`ANGLE`), `Direction_ck`'s answers (`DIR`, and `DIR_PL` to the
+        /// player), the records round its box (`RECORDS`, struck on `SIDE`),
+        /// what is under a leap (`UNDER`) and `nFloor` (`FLOOR`). It faces the
+        /// player `OFF` away, as [`WORLD`] has it, and the leap points whose z
+        /// is `FACED_Z` or more.
+        const SECOND: &str = "
+            SIGHT = false PL_R = { [0] = 1, 0, 0, 0 } PART = { 30000, 0, 30000 } ANGLE = 0 DIR = 0
+            DIR_PL = 0 RECORDS = {} SIDE = 0 UNDER = { 1, 0 } FLOOR = 0 FACED_Z = 1 KIND = 1
+            function e:in_sight() return SIGHT end
+            function e:pl_routine(i) return PL_R[i] end
+            function e:pl_set_routine(a, b, c, d) PL_R = { [0] = a, b, c, d } end
+            function e:drawn_part_point(part, x, y, z) return PART[1], PART[2], PART[3] end
+            function e:goto_ck(x, z, rate)
+                if x == PLAYER[1] and z == PLAYER[3] then return OFF >= rate and rate or 0 end
+                return z >= FACED_Z and 0 or rate
+            end
+            function e:hypot(dx, dz) return ((dx * dx + dz * dz) ^ 0.5 // 1) | 0 end
+            function e:box_pos() return POS[1], POS[3], POS[2] end
+            function e:add_pos(x, y, z) POS = { POS[1] + x, POS[2] + y, POS[3] + z } end
+            function e:direction(x, z, tx, tz) return DIR end
+            function e:direction_to_player() return DIR_PL end
+            function e:angle() return ANGLE end
+            function e:set_angle(v) ANGLE = v & 0xFFF end
+            function e:sca_ck_info(x, z, floor, mask, radius) return #RECORDS, RECORDS end
+            function e:sca_side(record, x, z) return SIDE end
+            function e:sca_ck_hit(x, y, z, radius, mask) return UNDER[1], UNDER[2] end
+            function e:sca_struck(x, y, z, radius, mask) return false end
+            function e:floor() return FLOOR end
+            function e:set_floor(v) FLOOR = v end
+        ";
+
+        fn second(setup: &str, ticks: usize, names: &[&str]) -> (mlua::Lua, Vec<String>) {
+            g4(&format!("{SWIPE} {SECOND} {setup}"), ticks, names)
+        }
+
+        /// `FUN_0049b920` sets neither `+0x236` nor `+0x23b`: the leaps it
+        /// has left and the pounces it has counted stay as the memory under
+        /// its work held them, which the engine hands the script.
+        #[test]
+        fn the_init_keeps_the_counts_its_memory_held() {
+            let (lua, _) = g4("w.vars[37] = 35 w.vars[39] = 0x1005 w.vars[18] = 9", 1, &[]);
+            let vars: (i64, i64, i64) = eval(&lua, "return w.vars[37], w.vars[39], w.vars[18]");
+            assert_eq!(vars, (35, 0x1000, 0));
+        }
+
+        /// `FUN_0049d220` on the floor: the lunge (routine 14) at a player it
+        /// faces within 0x338 and 0xce4 once `+0x21e` has run out, which
+        /// takes one of the bites to come; the bite (routine 15) within 0x100
+        /// and 0xed8 once `+0x23c` has, with no bite to come or the player
+        /// below 30 life, and three to six before the next; the pounce
+        /// (routine 5) at one in sight past 3000 that it faces within 0x2c8,
+        /// or routine 12 over one it has down; the charge (routine 4) at one
+        /// out of sight past 8000; routine 10 over a dead one.
+        #[test]
+        fn the_run_chooses_the_lunge_the_bite_the_pounce_and_the_charge() {
+            let choose = |setup: &str| {
+                let run = "w.r = { [0] = 1, 3, 1, 0 } PL_LIFE = 200 FAR = 5000";
+                let (lua, _) = second(&format!("{run} {setup}"), 1, &[]);
+                eval::<(i64, i64)>(&lua, "return w.r[1], w.vars[39] or 0")
+            };
+            assert_eq!(choose(""), (3, 0));
+            assert_eq!(choose("FAR = 0xCE3 w.vars[39] = 2"), (14, 1));
+            assert_eq!(choose("FAR = 0xCE4 w.vars[39] = 2"), (3, 2));
+            assert_eq!(choose("FAR = 0xCE3 w.vars[39] = 2 OFF = 0x338"), (3, 2));
+            // `+0x21e` counts down before the choice.
+            assert_eq!(choose("FAR = 0xCE3 w.vars[39] = 2 w.vars[2] = 2"), (3, 2));
+            assert_eq!(choose("FAR = 0xCE3 w.vars[39] = 2 w.vars[2] = 1"), (14, 1));
+            assert_eq!(choose("FAR = 0xED7 w.draws = { 0, 0, 2 }"), (15, 5));
+            assert_eq!(
+                choose("FAR = 0xED7 w.draws = { 0, 0, 2, 1 } KIND = 3"),
+                (15, 3)
+            );
+            assert_eq!(choose("FAR = 0xED8"), (3, 0));
+            assert_eq!(choose("FAR = 0xED7 OFF = 0x100"), (3, 0));
+            assert_eq!(choose("FAR = 0xED7 w.vars[21] = 2"), (3, 0));
+            assert_eq!(choose("FAR = 0xED7 w.vars[39] = 1"), (3, 1));
+            assert_eq!(choose("FAR = 0xED7 w.vars[39] = 1 PL_LIFE = 29"), (15, 3));
+            // Neither while the player is being struck.
+            assert_eq!(choose("FAR = 100 PL_CNT = 1"), (3, 0));
+            assert_eq!(choose("SIGHT = true"), (5, 0x100));
+            assert_eq!(choose("SIGHT = true FAR = 3000"), (15, 3));
+            assert_eq!(choose("SIGHT = true OFF = 0x2C8"), (3, 0));
+            assert_eq!(choose("SIGHT = true w.vars[13] = 2"), (3, 0));
+            assert_eq!(choose("SIGHT = true PL_R[1] = 5"), (12, 0x100));
+            assert_eq!(choose("FAR = 8001"), (4, 0));
+            assert_eq!(choose("FAR = 8001 w.vars[13] = 2"), (3, 0));
+            let dead = "PL_LIFE = -1 w.vars[2] = 9 w.vars[21] = 9";
+            assert_eq!(choose(&format!("FAR = 0x9C3 {dead}")), (10, 0));
+            assert_eq!(choose(&format!("FAR = 0x9C4 {dead}")), (3, 0));
+        }
+
+        /// `FUN_0049d220`'s leap to a ledge (routine 16, never for `Type` 3),
+        /// with one or two leaps on from there (`+0x236`): with three leap
+        /// points faced and the player more than 0x338 off; with one faced,
+        /// the player more than 0x5f4 off and `+0x238` past 100; after more
+        /// than four pounces (which is how room 617's starts, on the 16 its
+        /// memory holds), with one to four leaps on; and three times in
+        /// four once `+0x238` is past 200, which otherwise charges or
+        /// pounces. `+0x238` counts the ticks the player is 0x338 off.
+        #[test]
+        fn the_run_leaps_to_a_ledge_it_faces() {
+            let choose = |setup: &str| {
+                let run = "w.r = { [0] = 1, 3, 1, 0 } PL_LIFE = 200 FAR = 5000";
+                let (lua, _) = second(&format!("{run} {setup}"), 1, &[]);
+                eval::<(i64, i64, i64)>(&lua, "return w.r[1], w.vars[37] or 0, w.timers[2]")
+            };
+            let three = "FACED_Z = -18000 OFF = 0x338";
+            assert_eq!(
+                choose(&format!("{three} w.draws = {{ 0, 0, 1, 0 }}")),
+                (16, 2, 4)
+            );
+            assert_eq!(
+                choose(&format!("{three} w.draws = {{ 0, 0, 0, 2 }}")),
+                (16, 1, 6)
+            );
+            assert_eq!(choose(&format!("{three} KIND = 3")).0, 3);
+            assert_eq!(choose(&format!("{three} w.vars[13] = 2")).0, 3);
+            assert_eq!(choose("FACED_Z = -14500 OFF = 0x338").0, 3);
+            assert_eq!(choose("FACED_Z = -18000 OFF = 0x337").0, 3);
+            let one = "FACED_Z = -11000 OFF = 0x5F4";
+            assert_eq!(
+                choose(&format!("{one} w.vars[18] = 100 w.vars[13] = 0x2D")).0,
+                16
+            );
+            assert_eq!(choose(&format!("{one} w.vars[18] = 99")).0, 3);
+            assert_eq!(
+                choose(&format!("{one} w.vars[18] = 100 w.vars[13] = 0x2E")).0,
+                3
+            );
+            assert_eq!(choose("OFF = 0x5F4 w.vars[18] = 100").0, 3);
+            let pounced = "FACED_Z = -11000 w.vars[39] = 0x1000";
+            assert_eq!(
+                choose(&format!("{pounced} w.draws = {{ 0, 0, 7 }}")),
+                (16, 4, 4)
+            );
+            assert_eq!(choose("FACED_Z = -11000 w.vars[39] = 0x400").0, 3);
+            assert_eq!(choose("w.vars[39] = 0x1000").0, 3);
+            assert_eq!(choose(&format!("{pounced} KIND = 3")).0, 3);
+            // The leap starts the count of pounces again, and `+0x238`.
+            let (lua, _) = second(
+                &format!("w.r = {{ [0] = 1, 3, 1, 0 }} FAR = 5000 {pounced} w.vars[18] = 7"),
+                1,
+                &[],
+            );
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[39], w.vars[18]"),
+                (0, 0)
+            );
+            let long = "OFF = 0x338 w.vars[18] = 200";
+            assert_eq!(choose(long).0, 4);
+            assert_eq!(choose(&format!("{long} SIGHT = true")).0, 5);
+            assert_eq!(choose("OFF = 0x338 w.vars[18] = 199").0, 3);
+            let faced = format!("{long} FACED_Z = -11000");
+            assert_eq!(
+                choose(&format!("{faced} w.draws = {{ 0, 0, 1, 1 }}")),
+                (16, 2, 4)
+            );
+            assert_eq!(choose(&format!("{faced} w.draws = {{ 0, 0, 4 }}")).0, 4);
+            let count = |setup: &str| {
+                let run = "w.r = { [0] = 1, 3, 1, 0 } FAR = 5000";
+                eval::<i64>(
+                    &second(&format!("{run} {setup}"), 3, &[]).0,
+                    "return w.vars[18] or 0",
+                )
+            };
+            assert_eq!(count("OFF = 0x338"), 3);
+            assert_eq!(count("OFF = 0x337"), 0);
+        }
+
+        /// `FUN_0049d220` on a ledge (`+0x21a`'s `0x20`): `+0x238` counts
+        /// every tick; with three leap points faced it leaps on (routine 17)
+        /// and has one leap fewer left; with none left and the player faced
+        /// within 0x2c8 it pounces, or hops down (routine 11, `+0x226` 5)
+        /// past 8000 or on a `Rnd` in four; and past 150 ticks it pounces,
+        /// hops down past 8000, or leaps on to any point it faces.
+        #[test]
+        fn on_a_ledge_it_leaps_on_pounces_or_hops_down() {
+            let choose = |setup: &str| {
+                let run = "w.r = { [0] = 1, 3, 1, 0 } FLAGS = 0x20 FAR = 5000";
+                let (lua, _) = second(&format!("{run} {setup}"), 1, &[]);
+                eval::<(i64, i64, i64, i64)>(
+                    &lua,
+                    "return w.r[1], w.vars[37] or 0, w.vars[18] or 0, w.vars[6] or 0",
+                )
+            };
+            assert_eq!(choose("w.vars[37] = 2"), (3, 2, 1, 0));
+            assert_eq!(choose("w.vars[37] = 2 FACED_Z = -18000"), (17, 1, 0, 0));
+            assert_eq!(choose("w.vars[37] = 2 FACED_Z = -14500"), (3, 2, 1, 0));
+            assert_eq!(choose("w.draws = { 0, 0, 1 }"), (5, 0, 0, 0));
+            assert_eq!(choose("w.draws = { 0, 0, 4 }"), (11, 0, 0, 5));
+            assert_eq!(choose("w.draws = { 0, 0, 1 } FAR = 8001"), (11, 0, 0, 5));
+            assert_eq!(choose("OFF = 0x2C8"), (3, 0, 1, 0));
+            // The last leap on, and the pounce at once from where it lands.
+            assert_eq!(
+                choose("w.vars[37] = 1 FACED_Z = -18000 w.draws = { 0, 0, 1 }"),
+                (5, 0, 0, 0)
+            );
+            let long = "w.vars[37] = 1 w.vars[18] = 0x96";
+            assert_eq!(choose(long), (5, 1, 0, 0));
+            assert_eq!(choose(&format!("{long} FAR = 8001")), (11, 1, 0x97, 5));
+            assert_eq!(
+                choose(&format!("{long} OFF = 0x2C8 FACED_Z = -11000")),
+                (17, 0, 0, 0)
+            );
+            assert_eq!(choose("w.vars[37] = 1 w.vars[18] = 0x95"), (3, 1, 0x96, 0));
+        }
+
+        /// Routine 3 (`FUN_0049d5f0`): clip 5 with sound 0 and a `Rnd` for
+        /// `Timer2`, `+0x21a`'s `0x40` every tick, a turn toward `Dest` of 4
+        /// past a speed of 0x14 and 8 more past 0x1e, and on a ledge of 8 and
+        /// `Timer2`. After 150 ticks within 0xdac with more than one bite to
+        /// come it hops back (routine 11, `+0x226` 4).
+        #[test]
+        fn the_run_turns_faster_the_faster_it_goes() {
+            let run = |setup: &str, names: &[&str]| {
+                let quiet = "w.r = { [0] = 1, 3, 1, 0 } FAR = 5000";
+                second(&format!("{quiet} {setup}"), 1, names)
+            };
+            let (lua, log) = run("w.r[2] = 0 w.draws = { 0, 0, 0x25 }", &["clip", "sound"]);
+            assert_eq!(log, ["clip(5,0,15)", "sound(0)"]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[2], w.timers[2], FLAGS");
+            assert_eq!(state, (1, 6, 0x40));
+            let turns = |setup: &str| run(setup, &["goto_dest"]).1;
+            assert!(turns("SPEED = { 0x14, 0, 0 }").is_empty());
+            assert_eq!(turns("SPEED = { 0x15, 0, 0 }"), ["goto_dest(4)"]);
+            assert_eq!(
+                turns("SPEED = { 0x1F, 0, 0 }"),
+                ["goto_dest(4)", "goto_dest(8)"]
+            );
+            let ledge = "FLAGS = 0x20 w.vars[37] = 1";
+            assert_eq!(turns(ledge), ["goto_dest(8)"]);
+            assert_eq!(
+                turns(&format!("{ledge} w.timers[2] = 0xF0")),
+                ["goto_dest(8)", "goto_dest(-16)"]
+            );
+            assert_eq!(run("ENDS = true", &["sound"]).1, ["sound(11)"]);
+            let near = |setup: &str| {
+                let kept = "FAR = 0xDAB w.vars[21] = 9 w.vars[38] = 0x96";
+                let (lua, _) = run(&format!("{kept} {setup}"), &[]);
+                eval::<(i64, i64, i64)>(&lua, "return w.r[1], w.vars[6] or 0, w.vars[38]")
+            };
+            assert_eq!(near("w.vars[39] = 2"), (11, 4, 0));
+            assert_eq!(near("w.vars[39] = 1"), (3, 0, 0x97));
+            assert_eq!(near("w.vars[39] = 2 FAR = 0xDAC"), (3, 0, 0x96));
+            assert_eq!(near("w.vars[39] = 2 w.vars[38] = 0x95"), (3, 0, 0x96));
+        }
+
+        /// Routine 4 (`FUN_0049d770`): clip 0 with two `Rnd`s for `Timer3`
+        /// and one for sound 10, 10 more speed a tick, a third less while it
+        /// is 0x200 off `Dest` and two thirds 0x400 off. Past a speed of 200
+        /// part 10 knocks down a player within 0x5dc of the point 0x578
+        /// along it for 20 life, 30 in hard mode, and bleeds for six ticks.
+        #[test]
+        fn the_charge_gains_speed_and_knocks_the_player_down() {
+            let charge = |setup: &str, names: &[&str]| {
+                second(&format!("w.r = {{ [0] = 1, 4, 1, 0 }} {setup}"), 1, names)
+            };
+            let start = "w.r[2] = 0 FLAGS = 2 w.vars[25] = 3 w.draws = { 0, 0, 1, 2, 1 }";
+            let (lua, log) = charge(start, &["clip", "sound", "goto_dest"]);
+            assert_eq!(
+                log,
+                ["clip(0,0,7)", "goto_dest(64)", "sound(10)", "goto_dest(64)"]
+            );
+            let state: (i64, i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.r[2], w.timers[3], FLAGS, w.vars[25], SPEED[1]",
+            );
+            assert_eq!(state, (1, 0xCE, 0x40, 0, 10));
+            let speed = |setup: &str| {
+                let (lua, _) = charge(&format!("SPEED = {{ 300, 0, 30 }} {setup}"), &[]);
+                eval::<(i64, i64)>(&lua, "return SPEED[1], SPEED[3]")
+            };
+            assert_eq!(speed(""), (310, 30));
+            assert_eq!(speed("OFF = 0x200"), (210, 20));
+            assert_eq!(speed("OFF = 0x400"), (110, 10));
+            assert_eq!(speed("w.timers[2] = 0x40"), (110, 10));
+            // The blow.
+            let blow = "SPEED = { 191, 0, 0 } PART = { 0, 0, 0 }";
+            let names = ["pl_life_down", "goto_player", "sound", "pl_hold"];
+            let (lua, log) = charge(blow, &names);
+            assert_eq!(
+                log,
+                [
+                    "pl_life_down(20)",
+                    "pl_hold()",
+                    "goto_player(-128)",
+                    "sound(7)",
+                    "goto_player(-16)"
+                ]
+            );
+            let state: (Vec<i64>, i64, i64, i64, i64) = eval(
+                &lua,
+                "return { PL_R[0], PL_R[1], PL_R[2] }, PL_CNT, FLAGS, w.timers[1], w.drawn",
+            );
+            assert_eq!(state, (vec![2, 3, 0], 0x80, 0x42, 5, 9));
+            let (lua, log) = charge(&format!("{blow} w.hard = true PL_ANGLE = 0x800"), &names);
+            assert_eq!(log[0], "pl_life_down(30)");
+            assert_eq!(eval::<i64>(&lua, "return PL_R[1]"), 2);
+            for miss in [
+                "SPEED[1] = 190",
+                "PL_CNT = 1",
+                "w.timers[2] = 0x40",
+                "PART[1] = 1500",
+            ] {
+                let (lua, _) = charge(&format!("{blow} {miss}"), &names);
+                assert_eq!(eval::<i64>(&lua, "return PL_R[0]"), 1, "{miss}");
+            }
+        }
+
+        /// The charge's end: within 0x1194 of the player `Timer2` takes
+        /// 0x81, and the clip's end after the next starts the run with 90
+        /// ticks before the next leap, or on a `Rnd` the hop back. A charge
+        /// from a hit (`+0x21a`'s `0x200`) is slowed at once (`Timer2` 0xc0)
+        /// and leaves 30 ticks before the lunge unless the player is below
+        /// 30 life.
+        #[test]
+        fn the_charge_ends_near_the_player() {
+            let charge = |setup: &str| {
+                let (lua, _) = second(&format!("w.r = {{ [0] = 1, 4, 1, 0 }} {setup}"), 1, &[]);
+                eval::<(Vec<i64>, i64, i64, i64, i64)>(
+                    &lua,
+                    "return { w.r[1], w.r[2] }, w.timers[2], w.vars[13] or 0, w.vars[6] or 0,
+                            w.vars[2] or 0",
+                )
+            };
+            assert_eq!(charge("FAR = 0x1194"), (vec![4, 1], 0, 0, 0, 0));
+            assert_eq!(charge("FAR = 0x1193"), (vec![4, 1], 0x81, 0, 0, 0));
+            let ends = "ENDS = true w.timers[2] =";
+            assert_eq!(charge(&format!("{ends} 0x81")), (vec![4, 1], 0x80, 0, 0, 0));
+            assert_eq!(
+                charge(&format!("{ends} 0x80")),
+                (vec![3, 0], 0x7F, 0x5A, 0, 0)
+            );
+            assert_eq!(
+                charge(&format!("{ends} 0x80 w.draws = {{ 0, 0, 0, 0, 1 }}")),
+                (vec![11, 0], 0x7F, 0x5A, 4, 0)
+            );
+            assert_eq!(charge("FLAGS = 0x200").1, 0xC0);
+            assert_eq!(
+                charge(&format!("{ends} 0xC0")),
+                (vec![3, 0], 0xBF, 0x5A, 0, 0x1E)
+            );
+            assert_eq!(charge(&format!("{ends} 0xC0 PL_LIFE = 29")).4, 0);
+        }
+
+        /// Routine 5's start (`FUN_0049dd30`): clip 6 at 0x200 turning to the
+        /// player, and at its frame 0x13 the leap: a sixteenth of the way to
+        /// the place 0x5dc short of the player each tick, between 400 (on a
+        /// `Rnd`) and 600, 300 more on a `Rnd` in four from the room's edge,
+        /// and from a ledge a twenty-first of the way; `Spd_y` -900.
+        #[test]
+        fn the_pounce_leaps_at_a_place_short_of_the_player() {
+            let (lua, log) = second(
+                "w.r = { [0] = 1, 5, 0, 0 } FLAGS = 2 w.vars[18] = 7 w.draws = { 0, 0, 1 }",
+                1,
+                &["clip", "goto_player"],
+            );
+            assert_eq!(log, ["clip(6,0,7)", "goto_player(16)"]);
+            let state: (i64, i64, i64, i64) =
+                eval(&lua, "return w.r[2], FLAGS, w.vars[18], JOINTS[1]");
+            assert_eq!(state, (1, 4, 0, 0x200));
+            let leap = |setup: &str| {
+                let off = "w.r = { [0] = 1, 5, 1, 0 } MOVE_CNT = 0x13";
+                let (lua, log) = second(&format!("{off} {setup}"), 1, &["goto_point", "sound"]);
+                let state: (Vec<i64>, i64, i64, i64) =
+                    eval(&lua, "return SPEED, w.r[2], FLAGS, POS[1]");
+                assert_eq!((state.1, state.2), (2, 0x84), "{setup}");
+                assert_eq!(state.0[0], state.3, "it moves the same tick");
+                (state.0, log)
+            };
+            let far = "PLAYER = { 8000, 0, 0 }";
+            let (speed, log) = leap(&format!("{far} w.draws = {{ 0, 0, 1 }}"));
+            assert_eq!(speed, [593, -900, 0]);
+            assert_eq!(log, ["goto_point(9500,0,32)", "sound(2)"]);
+            let (speed, log) = leap(&format!("{far} w.draws = {{ 0, 0, 4 }}"));
+            assert_eq!(speed, [893, -900, 0]);
+            assert_eq!(log[0], "goto_point(9500,0,-64)");
+            let near = "PLAYER = { 3000, 0, 0 }";
+            assert_eq!(
+                leap(&format!("{near} w.draws = {{ 0, 0, 1, 1 }}")).0[0],
+                400
+            );
+            assert_eq!(
+                leap(&format!("{near} w.draws = {{ 0, 0, 2, 1 }}")).0[0],
+                281
+            );
+            assert_eq!(
+                leap("PLAYER = { 20000, 0, 0 } w.draws = { 0, 0, 1 }").0[0],
+                600
+            );
+            // Inside the room's middle there's no `Rnd` for the 300.
+            let middle = "POS = { -10000, 0, -10000 } PLAYER = { -2000, 0, -10000 }";
+            let (lua, _) = second(
+                &format!("w.r = {{ [0] = 1, 5, 1, 0 }} MOVE_CNT = 0x13 {middle}"),
+                1,
+                &[],
+            );
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return SPEED[1], w.drawn"),
+                (593, 2)
+            );
+        }
+
+        /// From a ledge the pounce goes a twenty-first of the way each tick,
+        /// and a landing place in a wall gives way to the first free one of
+        /// `WORD_0052a898` round the player.
+        #[test]
+        fn a_pounce_from_a_ledge_looks_for_a_free_place() {
+            let leap = |setup: &str| {
+                let off = "w.r = { [0] = 1, 5, 1, 0 } MOVE_CNT = 0x13 FLAGS = 0x20
+                           POS = { 0, -3600, 0 } PLAYER = { 8000, 0, 0 } w.draws = { 0, 0, 1 }";
+                let (lua, log) = second(&format!("{off} {setup}"), 1, &["goto_point"]);
+                (eval::<i64>(&lua, "return SPEED[1]"), log)
+            };
+            assert_eq!(leap(""), (452, vec!["goto_point(9500,0,32)".to_string()]));
+            let walled = "CALLS = 0
+                function e:sca_ck_info(x, z, floor, mask, radius)
+                    CALLS = CALLS + 1
+                    return CALLS < 4 and 1 or 0, {}
+                end";
+            // The place itself, the player's own and the next are in a wall.
+            assert_eq!(
+                leap(walled),
+                (415, vec!["goto_point(8700,-700,32)".to_string()])
+            );
+        }
+
+        /// The pounce's blow: from the clip's frame 0x10, below 1500 up, a
+        /// player within 0x5dc of the point 0x578 along part 10 loses 15
+        /// life, 25 in hard mode, and is thrown (`Routine_1` 0 or 1); a
+        /// falling pounce below 2000 up knocks down one within 2000 of the
+        /// point 1000 along for 30, 45 in hard mode, or kills them.
+        #[test]
+        fn the_pounce_strikes_as_it_starts_and_as_it_falls() {
+            let start = |setup: &str| {
+                let on = "w.r = { [0] = 1, 5, 1, 0 } MOVE_CNT = 0x10 PART = { 0, 0, 0 }";
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &["pl_life_down", "sound"]);
+                let state: (Vec<i64>, i64, i64, i64) = eval(
+                    &lua,
+                    "return { PL_R[0], PL_R[1] }, PL_CNT, w.timers[2], w.drawn",
+                );
+                (state, log)
+            };
+            let (state, log) = start("");
+            assert_eq!(state, (vec![2, 1], 0x80, 5, 9));
+            assert_eq!(log, ["pl_life_down(15)", "sound(7)"]);
+            let (state, log) = start("w.hard = true PL_ANGLE = 0x800");
+            assert_eq!((state.0, log[0].as_str()), (vec![2, 0], "pl_life_down(25)"));
+            for miss in [
+                "MOVE_CNT = 0xF",
+                "POS = { 0, -1500, 0 }",
+                "PL_CNT = 1",
+                "PART[3] = 1500",
+            ] {
+                assert_eq!(start(miss).0.0, [1, 0], "{miss}");
+            }
+            let fall = |setup: &str| {
+                let on = "w.r = { [0] = 1, 5, 4, 0 } FLAGS = 0x10 POS = { 0, -1500, 0 }
+                          PART = { 0, 0, 0 }";
+                let names = ["pl_life_down", "sound", "set_damage_cnt"];
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &names);
+                let state: (Vec<i64>, i64, i64) =
+                    eval(&lua, "return { PL_R[0], PL_R[1] }, FLAGS, w.timers[2]");
+                (state, log)
+            };
+            let (state, log) = fall("");
+            assert_eq!(state, (vec![2, 3], 0x12, 5));
+            assert_eq!(log, ["pl_life_down(30)", "sound(7)"]);
+            let (state, log) = fall("DOWN = 2 w.hard = true");
+            assert_eq!(state.0, [3, 0]);
+            assert_eq!(log, ["pl_life_down(45)", "set_damage_cnt(128)", "sound(7)"]);
+            let rising = "FLAGS = 0 SPEED = { 0, -300, 0 } POS = { 0, -1000, 0 }";
+            assert_eq!(fall(rising).0.0, [1, 0], "not before it falls");
+            assert_eq!(fall("POS = { 0, -2200, 0 }").0.0, [1, 0]);
+            assert_eq!(fall("PART[1] = 2000").0.0, [1, 0]);
+        }
+
+        /// The pounce's flight: `Spd_y` gains 0x78 less a fall that grows by
+        /// 2 a tick; past the top it takes clip 14; the tick that passes
+        /// `Ground` lands (routine 6); and a wall met above 3200 with the
+        /// player not ahead is clung to (routine 7), along the way nearer
+        /// its facing.
+        #[test]
+        fn the_pounce_falls_lands_or_clings_to_a_wall() {
+            let flight = |setup: &str, ticks: usize| {
+                let (lua, log) = second(
+                    &format!("w.r = {{ [0] = 1, 5, 2, 0 }} {setup}"),
+                    ticks,
+                    &["clip", "sca_ck_em"],
+                );
+                let state: (Vec<i64>, Vec<i64>, Vec<i64>, i64) =
+                    eval(&lua, "return { w.r[1], w.r[2] }, POS, SPEED, FLAGS");
+                (state, log)
+            };
+            let up = "SPEED = { 500, -900, 0 }";
+            let (state, log) = flight(up, 2);
+            assert_eq!(
+                state,
+                (vec![5, 2], vec![1000, -1680, 0], vec![500, -662, 0], 0)
+            );
+            assert!(log.is_empty());
+            let (state, log) = flight(&format!("{up} ENDS = true"), 2);
+            assert_eq!(state.0, [5, 4]);
+            assert_eq!(log, ["clip(13,0,15)", "sca_ck_em(1024)"]);
+            let top = "w.r[2] = 4 POS = { 0, -2000, 0 } SPEED = { 500, -100, 0 }";
+            let (state, log) = flight(top, 1);
+            assert_eq!(
+                state,
+                (vec![5, 4], vec![500, -2100, 0], vec![500, 20, 0], 0x10)
+            );
+            assert_eq!(log, ["clip(14,0,15)", "sca_ck_em(1024)"]);
+            let (state, _) = flight("w.r[2] = 4 POS = { 0, -5, 0 } SPEED = { 500, 10, 0 }", 1);
+            assert_eq!(state.0, [6, 0]);
+            assert_eq!((state.1[1], state.2[1]), (0, 0));
+            let wall = "w.r[2] = 4 POS = { 0, -3300, 0 } RECORDS = { 7 } OFF = 0x40 SIDE = 2";
+            let (lua, _) = second(&format!("w.r = {{ [0] = 1, 5, 2, 0 }} {wall}"), 1, &[]);
+            let state: (Vec<i64>, i64, i64, i64) = eval(
+                &lua,
+                "return { w.r[1], w.r[2] }, FLAGS & 8, w.vars[19], w.vars[22]",
+            );
+            assert_eq!(state, (vec![7, 0], 8, 0xC00, 2));
+            for free in ["OFF = 0", "POS[2] = -3200", "FLAGS = 8", "RECORDS = {}"] {
+                assert_eq!(flight(&format!("{wall} {free}"), 1).0.0, [5, 4], "{free}");
+            }
+            // An odd side's wall runs along x, the way it faces.
+            let (lua, _) = second(
+                &format!("w.r = {{ [0] = 1, 5, 2, 0 }} {wall} SIDE = 1 ANGLE = 0x700"),
+                1,
+                &[],
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.vars[19]"), 0x800);
+        }
+
+        /// Routine 6 (`FUN_0049e4f0`): clip 15 from its frame 2 at 0x400
+        /// with `+0x21a` back to its bits 0, 1 and 6; on a ledge (`Ground`
+        /// -3600) it takes `0x20`, a box 500 wide and sound 4. Then the run
+        /// with 90 ticks before the next leap, or routine 10 on a `Rnd` in
+        /// four after a blow that struck.
+        #[test]
+        fn the_landing_ends_in_the_run() {
+            let land = "w.r = { [0] = 1, 6, 0, 0 } FLAGS = 0x9E BOX = { -1500, 1350, 1500, 1350 }";
+            let (lua, log) = second(land, 1, &["clip", "sound", "set_body_box"]);
+            assert_eq!(log, ["clip(15,2,3)", "sound(3)"]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[2], FLAGS, JOINTS[1]");
+            assert_eq!(state, (1, 2, 0x400));
+            let (lua, log) = second(
+                &format!("{land} GROUND = -3600"),
+                1,
+                &["sound", "set_body_box"],
+            );
+            assert_eq!(log, ["set_body_box(-1500,500,1500,500)", "sound(4)"]);
+            assert_eq!(eval::<i64>(&lua, "return FLAGS"), 0x22);
+            let end = |setup: &str| {
+                let (lua, _) = second(&format!("{land} ENDS = true FAR = 5000 {setup}"), 2, &[]);
+                eval::<(Vec<i64>, i64)>(&lua, "return { w.r[1], w.r[2] }, w.vars[13]")
+            };
+            assert_eq!(end("w.draws = { 0, 0, 0, 0, 1 }"), (vec![3, 0], 0x5A));
+            assert_eq!(end("w.draws = { 0, 0, 0, 0, 4 }"), (vec![10, 0], 0x5A));
+            // A blow that didn't strike draws nothing.
+            let (lua, _) = second(&format!("{land} FLAGS = 0x9C ENDS = true"), 2, &[]);
+            assert_eq!(eval::<(i64, i64)>(&lua, "return w.r[1], w.drawn"), (3, 4));
+        }
+
+        /// Routine 7 (`FUN_0049e5d0`): clip 7, or clip 16 when the wall's
+        /// side turns it the other way, sliding along the wall from a speed
+        /// of 400 down by 0x28 a tick for 15 frames, down it by a `Rnd` from
+        /// frame 14 to 21, then turning to the player on its side and
+        /// gaining 100 a tick until the clip ends and it springs off.
+        #[test]
+        fn it_slides_along_a_wall_and_springs_off() {
+            let wall = |setup: &str, names: &[&str]| {
+                second(&format!("w.r = {{ [0] = 1, 7, 1, 0 }} {setup}"), 1, names)
+            };
+            let start = "w.r[2] = 0 w.vars[19] = 0xC00 SPEED = { 50, -300, 9 } FLOOR = 2";
+            let (lua, log) = wall(start, &["clip", "goto_angle", "add_speed_xz"]);
+            assert_eq!(
+                log,
+                [
+                    "clip(7,0,15)",
+                    "clip(16,0,15)",
+                    "goto_angle(3072,128)",
+                    "add_speed_xz()"
+                ]
+            );
+            let state: (i64, i64, Vec<i64>, i64) =
+                eval(&lua, "return w.r[2], w.timers[3], SPEED, FLOOR");
+            assert_eq!(state, (1, 1, vec![360, -300, 0], 0));
+            let (lua, log) = wall(&format!("{start} w.vars[22] = 1"), &["clip"]);
+            assert_eq!(log, ["clip(7,0,15)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.timers[3]"), 0);
+            let slide = "MOVE_CNT = 0xE SPEED = { 30, 0, 0 } w.draws = { 0, 0, 0x85 }";
+            let (lua, log) = wall(slide, &["goto_angle"]);
+            assert_eq!(log.len(), 1);
+            assert_eq!(eval::<(i64, i64)>(&lua, "return SPEED[1], POS[2]"), (0, 25));
+            let (lua, log) = wall("MOVE_CNT = 0xF w.draws = { 0, 0, 0x85 }", &["goto_angle"]);
+            assert!(log.is_empty());
+            assert_eq!(eval::<i64>(&lua, "return POS[2]"), 25);
+            let turn = |setup: &str| {
+                let (lua, _) = wall(&format!("MOVE_CNT = 0x16 OFF = 0x80 {setup}"), &[]);
+                eval::<(i64, i64, i64)>(&lua, "return ANGLE, SPEED[1], POS[2]")
+            };
+            assert_eq!(turn(""), (0, 100, 0));
+            assert_eq!(turn("w.timers[3] = 1"), (0x80, 100, 0));
+            let (lua, log) = wall("ENDS = true FLAGS = 0x18 SPEED = { 47, -5, 9 }", &["clip"]);
+            assert_eq!(log, ["clip(14,0,3)"]);
+            let state: (i64, i64, Vec<i64>) = eval(&lua, "return w.r[2], FLAGS, SPEED");
+            assert_eq!(state, (2, 8, vec![7, 100, 9]));
+        }
+
+        /// The fall from the wall (`Routine_2` 2): below 1500 up it knocks
+        /// down a player within 2000 of the point 1000 along part 10 for 30
+        /// life, 45 in hard mode, with sound 6, and it lands in routine 6.
+        #[test]
+        fn the_spring_off_the_wall_knocks_the_player_down() {
+            let fall = |setup: &str| {
+                let on = "w.r = { [0] = 1, 7, 2, 0 } SPEED = { 0, 100, 0 } PART = { 0, 0, 0 }";
+                let names = ["pl_life_down", "sound", "sca_ck_em"];
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &names);
+                let state: (Vec<i64>, Vec<i64>, i64, i64) = eval(
+                    &lua,
+                    "return { w.r[1], w.r[2] }, { PL_R[0], PL_R[1] }, FLAGS, w.timers[2]",
+                );
+                (state, log)
+            };
+            let (state, log) = fall("POS = { 0, -1599, 0 }");
+            assert_eq!(state, (vec![7, 2], vec![2, 3], 2, 5));
+            assert_eq!(log, ["sca_ck_em(1024)", "pl_life_down(30)", "sound(6)"]);
+            assert_eq!(fall("POS = { 0, -1600, 0 }").0.1, [1, 0]);
+            let (state, _) = fall("POS = { 0, -50, 0 }");
+            assert_eq!((state.0, state.1), (vec![6, 0], vec![2, 3]));
+        }
+
+        /// Routines 9 and 10 (`FUN_0049ebf0`, `FUN_0049ec50`): clips 10 and
+        /// 0x12, then the run; routine 10 again over a dead player.
+        #[test]
+        fn it_stands_a_clip_and_runs_on() {
+            let stand = |setup: &str| {
+                let (lua, log) = second(&format!("{setup} FAR = 5000"), 2, &["clip"]);
+                (eval::<(i64, i64)>(&lua, "return w.r[1], w.r[2]"), log)
+            };
+            let (state, log) = stand("w.r = { [0] = 1, 9, 0, 0 }");
+            assert_eq!((state, log), ((9, 1), vec!["clip(10,0,15)".to_string()]));
+            let (state, log) = stand("w.r = { [0] = 1, 10, 0, 0 }");
+            assert_eq!((state, log), ((10, 1), vec!["clip(18,0,15)".to_string()]));
+            assert_eq!(
+                stand("w.r = { [0] = 1, 9, 1, 0 } ENDS = true").1,
+                ["clip(5,0,15)"]
+            );
+            let over = "w.r = { [0] = 1, 10, 1, 0 } ENDS = true PL_LIFE = -1";
+            assert_eq!(stand(over), ((10, 0), vec!["clip(18,0,15)".to_string()]));
+        }
+
+        /// Routine 11's start (`FUN_0049ecd0`): clip 0x13, and at its frame
+        /// 0x12 the hop at 0x226 a tick with `Spd_y` -400, by `+0x226`: 1 to
+        /// one side of the player's line, 2 square to it, 3 away to one
+        /// side, 4 straight away. `Timer0` and `Timer1` take a fifth of the
+        /// speed, toward 0, to slow the landing by.
+        #[test]
+        fn the_hop_goes_by_the_leap_it_was_given() {
+            let (lua, log) = second("w.r = { [0] = 1, 11, 0, 0 } w.vars[34] = 9", 1, &["clip"]);
+            assert_eq!(log, ["clip(19,0,15)"]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[2], FLAGS, w.vars[34]");
+            assert_eq!(state, (1, 4, 0));
+            let hop = |leap: i64, draws: &str| {
+                let off = "w.r = { [0] = 1, 11, 1, 0 } MOVE_CNT = 0x12 DIR_PL = 0x100
+                           function e:rot_apply(ax, ay, az, x, y, z) TURN = ay return x, y, z end";
+                let (lua, log) = second(
+                    &format!("{off} w.vars[6] = {leap} w.draws = {{ 0, 0, {draws} }}"),
+                    1,
+                    &["sound", "goto_dest"],
+                );
+                assert_eq!(log, ["sound(2)", "goto_dest(128)"]);
+                let state: (Vec<i64>, i64, i64, i64, i64) = eval(
+                    &lua,
+                    "return SPEED, w.r[2], FLAGS, w.timers[0], w.timers[1]",
+                );
+                assert_eq!(state, (vec![0x226, -400, 0], 2, 0x80, -110, 0));
+                eval::<i64>(&lua, "return TURN")
+            };
+            assert_eq!(hop(1, "0, 0"), 0x300);
+            assert_eq!(hop(1, "1, 2"), -0x100);
+            assert_eq!(hop(2, "0, 0"), 0x500);
+            assert_eq!(hop(2, "0, 1"), -0x300);
+            assert_eq!(hop(3, "0, 0"), 0xB00);
+            assert_eq!(hop(3, "0, 1"), 0x700);
+            assert_eq!(hop(4, ""), 0x900);
+            // The fifths are C's, toward 0: -229 and -501 give 45 and 100.
+            let (lua, _) = second(
+                "w.r = { [0] = 1, 11, 1, 0 } MOVE_CNT = 0x12 w.vars[6] = 4
+                 function e:rot_apply(ax, ay, az, x, y, z) return -229, 0, -501 end",
+                1,
+                &[],
+            );
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.timers[0], w.timers[1]"),
+                (45, 100)
+            );
+        }
+
+        /// The hop down from a ledge (`+0x226` 5): to one of the three
+        /// points round the platform past the one nearest the player
+        /// (`Timer3`, by a `Rnd`), a fifth of the way each tick with `Spd_y`
+        /// -600.
+        #[test]
+        fn the_hop_from_a_ledge_goes_round_the_platform() {
+            let hop = |draw: i64| {
+                let off = "w.r = { [0] = 1, 11, 1, 0 } MOVE_CNT = 0x12 w.vars[6] = 5
+                           PLAYER = { -5100, 0, -7200 }";
+                let (lua, _) = second(&format!("{off} w.draws = {{ 0, 0, {draw} }}"), 1, &[]);
+                eval::<(i64, Vec<i64>)>(&lua, "return w.timers[3], SPEED")
+            };
+            // Point 14 is the player's: three on is 9, at -13900, -16200.
+            assert_eq!(hop(0), (9, vec![4269, -600, 0]));
+            assert_eq!(hop(1), (10, vec![5790, -600, 0]));
+            assert_eq!(hop(5), (11, vec![5402, -600, 0]));
+        }
+
+        /// The hop's flight and landing: `Spd_y` gains 0x8c less the fall;
+        /// the tick that passes `Ground` lands on clip 0x14 from its frame
+        /// 6, and the speed runs down by `Timer0` and `Timer1` a tick until
+        /// it would turn. The clip's end starts the run with 60 ticks before
+        /// a hit sends it leaping again, or the charge after the hop down.
+        #[test]
+        fn the_hop_lands_and_slows() {
+            let fly = |setup: &str| {
+                let on = "w.r = { [0] = 1, 11, 2, 0 }";
+                let names = ["clip", "sound", "goto_player", "sca_ck_em"];
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &names);
+                let state: (i64, Vec<i64>, Vec<i64>, i64, i64) =
+                    eval(&lua, "return w.r[2], POS, SPEED, FLAGS, FLOOR");
+                (state, log)
+            };
+            let (state, log) =
+                fly("SPEED = { 100, -400, 0 } POS = { 0, -100, 0 } FLAGS = 0xA4 FLOOR = 2");
+            assert_eq!(state, (2, vec![100, -500, 0], vec![100, -260, 0], 0x84, 0));
+            assert_eq!(log, ["goto_player(256)", "sca_ck_em(1024)"]);
+            let (state, log) = fly("SPEED = { 100, 50, 0 } POS = { 0, -10, 0 } FLAGS = 0xA4");
+            assert_eq!(state, (4, vec![100, 0, 0], vec![100, 0, 0], 0, 0));
+            assert_eq!(log[2..], ["clip(20,6,8)", "sound(3)"]);
+            // Back on the ledge it keeps `0x20` and the ledge's floor.
+            let ledge = "SPEED = { 0, 50, 0 } POS = { 0, -3610, 0 } FLAGS = 0xA4 GROUND = -3600
+                         UNDER = { -3600, 0 } FLOOR = 2";
+            let (state, log) = fly(ledge);
+            assert_eq!((state.0, state.1[1], state.3, state.4), (4, -3600, 0x20, 2));
+            assert_eq!(log[3], "sound(4)");
+            let slow = |setup: &str| {
+                let on = "w.r = { [0] = 1, 11, 4, 0 } FAR = 5000";
+                let (lua, _) = second(&format!("{on} {setup}"), 1, &[]);
+                eval::<(Vec<i64>, Vec<i64>, i64, i64)>(
+                    &lua,
+                    "return { w.r[1], w.r[2] }, SPEED, w.vars[14] or 0, POS[3]",
+                )
+            };
+            let run_down = "SPEED = { -229, 0, -501 } w.timers[0] = 45 w.timers[1] = 100";
+            assert_eq!(slow(run_down), (vec![11, 4], vec![-184, 0, -401], 0, -401));
+            let spent = "SPEED = { -40, 0, 90 } w.timers[0] = 45 w.timers[1] = -100";
+            assert_eq!(slow(spent).1, [0, 0, 0]);
+            let ends = format!("{run_down} ENDS = true w.vars[2] = 9");
+            assert_eq!(slow(&ends).0, [3, 0]);
+            let (lua, _) = second(
+                &format!("w.r = {{ [0] = 1, 11, 4, 0 }} FAR = 5000 {ends}"),
+                1,
+                &[],
+            );
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[14], w.vars[2]"),
+                (0x3C, 0)
+            );
+            assert_eq!(slow(&format!("{ends} w.vars[6] = 5")).0, [4, 0]);
+        }
+
+        /// Routine 12 (`FUN_0049f1b0`): clips 0x15 and 0x16 over a player it
+        /// has down, 31 ticks on the second, then the pounce from the
+        /// clip's frame 8 (routine 5, `Routine_2` 1), or the hop back from
+        /// one more than 0x400 off its way.
+        #[test]
+        fn it_rears_over_a_player_who_is_down() {
+            let rear = |setup: &str, ticks: usize| {
+                let names = ["clip", "sound", "goto_player"];
+                let (lua, log) = second(
+                    &format!("w.r = {{ [0] = 1, 12, 0, 0 }} {setup}"),
+                    ticks,
+                    &names,
+                );
+                let state: (Vec<i64>, i64, i64, i64) = eval(
+                    &lua,
+                    "return { w.r[1], w.r[2] }, w.timers[0], FLAGS, w.vars[6] or 0",
+                );
+                (state, log)
+            };
+            let (state, log) = rear("FLAGS = 2", 1);
+            assert_eq!((state.0, state.2), (vec![12, 1], 0));
+            assert_eq!(log, ["clip(21,0,15)"]);
+            let (state, log) = rear("w.r[2] = 1 ENDS = true", 1);
+            assert_eq!((state.0, state.1), (vec![12, 2], 0x1E));
+            assert_eq!(log, ["clip(22,0,15)"]);
+            assert_eq!(rear("w.r[2] = 2 w.timers[0] = 1", 1).0.0, [12, 2]);
+            let (state, _) = rear("w.r[2] = 2 w.timers[0] = 0", 1);
+            assert_eq!((state.0, state.1), (vec![12, 3], 0xFFFF));
+            let (state, _) = rear("w.r[2] = 2 w.timers[0] = 0 OFF = 0x400", 1);
+            assert_eq!((state.0, state.3), (vec![11, 0], 4));
+            let (state, log) = rear("w.r[2] = 3 w.vars[34] = 9 w.timers[2] = 5", 1);
+            assert_eq!((state.0, state.2), (vec![5, 1], 0x80));
+            assert_eq!(log, ["clip(6,8,7)", "goto_player(16)", "sound(2)"]);
+        }
+
+        /// Routine 14 (`FUN_0049f4d0`): clip 0x1a, whose hit frames turn it
+        /// to the player and knock down one within 0x5dc of the point 0x578
+        /// along part 10 for 20 life, 30 in hard mode, to the side they face
+        /// (the other with `Timer2` set), or kill them. Then the run, with
+        /// 15 ticks before the next lunge; after a blow 15 to 30 by a `Rnd`,
+        /// 90 before the next leap, and on a second `Rnd` within 0xe10 with
+        /// more than one bite to come the hop away to a side.
+        #[test]
+        fn the_lunge_knocks_the_player_down() {
+            let lunge = |setup: &str| {
+                let on = "w.r = { [0] = 1, 14, 1, 0 } NOW_SEQ = 0x10000 PART = { 0, 0, 0 }";
+                let names = ["pl_life_down", "sound", "goto_player", "clip"];
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &names);
+                let state: (Vec<i64>, i64, i64, i64) = eval(
+                    &lua,
+                    "return { PL_R[0], PL_R[1] }, w.timers[3], w.timers[0], w.drawn",
+                );
+                (state, log)
+            };
+            let (state, log) = lunge("");
+            assert_eq!(state, (vec![2, 2], 5, 0, 9));
+            assert_eq!(log, ["goto_player(16)", "pl_life_down(20)", "sound(6)"]);
+            assert_eq!(lunge("PL_ANGLE = 0x800").0.0, [2, 3]);
+            assert_eq!(lunge("w.timers[2] = 0xFF").0, (vec![2, 3], 5, 0xFFFF, 9));
+            let (state, log) = lunge("w.hard = true DOWN = 2");
+            assert_eq!((state.0, log[1].as_str()), (vec![3, 0], "pl_life_down(30)"));
+            assert_eq!(lunge("NOW_SEQ = 0").0.0, [1, 0]);
+            assert_eq!(lunge("PART[1] = 1500").0.0, [1, 0]);
+            assert_eq!(lunge("w.r[2] = 0 NOW_SEQ = 0").1, ["clip(26,0,15)"]);
+            let end = |setup: &str| {
+                let on = "w.r = { [0] = 1, 14, 1, 0 } ENDS = true FAR = 5000";
+                let (lua, _) = second(&format!("{on} {setup}"), 1, &[]);
+                eval::<(i64, i64, i64, i64)>(
+                    &lua,
+                    "return w.r[1], w.vars[2], w.vars[13] or 0, w.vars[6] or 0",
+                )
+            };
+            assert_eq!(end(""), (3, 0xF, 0, 0));
+            assert_eq!(
+                end("FLAGS = 2 w.draws = { 0, 0, 0x17 }"),
+                (3, 0x16, 0x5A, 0)
+            );
+            let away = "FLAGS = 2 FAR = 0xE0F w.vars[39] = 2 w.vars[21] = 9";
+            assert_eq!(
+                end(&format!("{away} w.draws = {{ 0, 0, 0, 1, 1 }}")),
+                (11, 0xF, 0x5A, 4)
+            );
+            assert_eq!(end(&format!("{away} w.draws = {{ 0, 0, 0, 1, 0 }}")).3, 3);
+            assert_eq!(end(&format!("{away} w.draws = {{ 0, 0, 0, 0 }}")).0, 3);
+            assert_eq!(
+                end(&format!("{away} w.vars[39] = 1 w.draws = {{ 0, 0, 0, 1 }}")).0,
+                3
+            );
+        }
+
+        /// Routine 15's start (`FUN_0049f830`): clip 0x1b, a half turn's
+        /// worth toward the player, and the player held (their routine 5)
+        /// from its base, facing it, for 70 life or all but 100 of a life
+        /// above 170; one it kills dies in its jaws (their routine 6 with
+        /// `Routine_1` 2). Neither takes a shot (`Be_flg`'s `0x1000`).
+        #[test]
+        fn the_bite_takes_the_player_in_its_jaws() {
+            let bite = |setup: &str| {
+                let on = "w.r = { [0] = 1, 15, 0, 0 } ANGLE = 0x300";
+                let names = [
+                    "clip",
+                    "goto_player",
+                    "pl_",
+                    "null_pos_set",
+                    "set_damage_cnt",
+                ];
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &names);
+                let state: (Vec<i64>, i64, i64, i64, i64) = eval(
+                    &lua,
+                    "return { PL_R[0], PL_R[1] }, PL_CNT, w.be, w.timers[3], JOINTS[1]",
+                );
+                (state, log)
+            };
+            let (state, log) = bite("PL_LIFE = 200");
+            assert_eq!(state, (vec![5, 0], 0x80, 0x1000, 0, 0x200));
+            assert_eq!(
+                log,
+                [
+                    "clip(27,0,7)",
+                    "goto_player(2048)",
+                    "pl_hold()",
+                    "pl_set_base()",
+                    "pl_life_down(100)",
+                    "pl_set_sub1()",
+                    "set_damage_cnt(128)",
+                    "pl_or_be_flg(4096)",
+                    "pl_set_timer(1,2816)",
+                    "null_pos_set(0)"
+                ]
+            );
+            assert_eq!(bite("PL_LIFE = 171").1[4], "pl_life_down(71)");
+            assert_eq!(bite("PL_LIFE = 170").1[4], "pl_life_down(70)");
+            assert_eq!(bite("PL_LIFE = 20").1[4], "pl_life_down(70)");
+            let (state, log) = bite("PL_LIFE = 20 DOWN = 2");
+            assert_eq!((state.0, state.3), (vec![6, 2], 1));
+            assert_eq!(log[5], "set_damage_cnt(128)");
+        }
+
+        /// The bite's blood and its end: two splashes at the clip's frame 8
+        /// and two with six `Rnd`s every tick after it, four `Rnd`s more at
+        /// frame 0x1e of a kill. The clip's end starts the run with 150
+        /// ticks before the next lunge, leap or bite, or 250 after a kill.
+        #[test]
+        fn the_bite_bleeds_and_ends_in_the_run() {
+            let bleed = |setup: &str| {
+                let on = "w.r = { [0] = 1, 15, 1, 0 }";
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &["effect"]);
+                (log, eval::<i64>(&lua, "return w.drawn"))
+            };
+            assert_eq!(bleed("MOVE_CNT = 7"), (vec![], 2));
+            let (log, drawn) = bleed("MOVE_CNT = 8");
+            assert_eq!(
+                (log, drawn),
+                (
+                    vec![
+                        "effect(0,0,7096,0,10,1900,256,0)".to_string(),
+                        "effect(0,1,8096,0,10,2000,0,0)".to_string()
+                    ],
+                    2
+                )
+            );
+            let (log, drawn) = bleed("MOVE_CNT = 9 w.draws = { 0, 0, 1, 2, 3, 4, 5, 6 }");
+            assert_eq!(
+                (log, drawn),
+                (
+                    vec![
+                        "effect(0,0,2104,0,10,2154,252,250)".to_string(),
+                        "effect(0,1,2108,0,10,2246,252,250)".to_string()
+                    ],
+                    8
+                )
+            );
+            assert_eq!(bleed("MOVE_CNT = 0x1E").1, 8);
+            let (log, drawn) = bleed("MOVE_CNT = 0x1E w.timers[3] = 1");
+            assert_eq!((log.len(), drawn), (3, 12));
+            assert_eq!(log[0], "effect(0,0,8096,0,10,2156,256,256)");
+            let end = |setup: &str| {
+                let on = "w.r = { [0] = 1, 15, 1, 0 } ENDS = true w.be = 0x1004 FAR = 5000";
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &["set_damage_cnt"]);
+                assert_eq!(log, ["set_damage_cnt(0)"]);
+                eval::<(Vec<i64>, Vec<i64>, i64)>(
+                    &lua,
+                    "return { w.r[1], w.r[2] }, { w.vars[2], w.vars[13], w.vars[21] }, w.be",
+                )
+            };
+            assert_eq!(end(""), (vec![3, 0], vec![0x96, 0x96, 0x96], 4));
+            assert_eq!(end("w.timers[3] = 1").1, [0xFA, 0xFA, 0x96]);
+        }
+
+        /// Routines 16 and 17's start (`FUN_0049fbd0`): a `Rnd` picks one of
+        /// the leap points it faces for `Timer2`; clip 6 at 0x200 turning to
+        /// it, and at the clip's frame 0x13 the leap, `Spd_y` -1100 with 18
+        /// ticks to arrive from the floor, -800 with 16 from a ledge, its
+        /// speed set each tick from what is left of the way.
+        #[test]
+        fn the_leap_to_a_ledge_arrives_on_time() {
+            let start = "w.r = { [0] = 1, 16, 0, 0 } FACED_Z = -18000 FLAGS = 2 w.vars[39] = 0x305
+                         w.vars[18] = 7 w.draws = { 0, 0, 1 }";
+            let (lua, log) = second(start, 1, &["clip", "goto_point"]);
+            assert_eq!(log, ["clip(6,0,7)", "goto_point(-9000,-14500,16)"]);
+            let state: (i64, i64, i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.r[2], w.timers[2], FLAGS, w.vars[39], w.vars[18], w.timers[0]",
+            );
+            assert_eq!(state, (1, 5, 0, 5, 0, 1));
+            let off = |routine: i64, z: i64| {
+                let on = format!(
+                    "w.r = {{ [0] = 1, {routine}, 1, 0 }} MOVE_CNT = 0x13 w.timers[2] = 5
+                     w.timers[0] = 9 SPEED = {{ 7, 0, 3 }} POS = {{ -9000, 0, {z} }}"
+                );
+                let (lua, log) = second(&on, 1, &["goto_point", "sound"]);
+                assert_eq!(
+                    log,
+                    [
+                        "goto_point(-9000,-14500,16)",
+                        "goto_point(-9000,-14500,32)",
+                        "sound(2)"
+                    ]
+                );
+                eval::<(Vec<i64>, i64, i64, i64, i64, i64)>(
+                    &lua,
+                    "return SPEED, w.r[2], FLAGS, w.timers[3], w.timers[0], POS[1]",
+                )
+            };
+            assert_eq!(
+                off(16, -12700),
+                (vec![100, -1100, 0], 2, 0x84, 0x11, 0, -8900)
+            );
+            assert_eq!(
+                off(17, -12900),
+                (vec![100, -800, 0], 2, 0x84, 0xF, 0, -8900)
+            );
+        }
+
+        /// The leap's flight: the fall as the pounce's, turning to its point
+        /// and then to the player; over 3800 up it is on the ledges' floor
+        /// (`nFloor` 2), under 3600 the ground's; and the tick that passes
+        /// `Ground` lands (routine 6), on a ledge with `+0x21a`'s `0x20`.
+        #[test]
+        fn the_leap_lands_on_the_ledge() {
+            let fly = |setup: &str| {
+                let on = "w.r = { [0] = 1, 16, 4, 0 } w.timers[2] = 5 FLOOR = 1";
+                let names = ["clip", "goto_p", "sca_ck_em"];
+                let (lua, log) = second(&format!("{on} {setup}"), 1, &names);
+                let state: (Vec<i64>, i64, i64, i64, i64) = eval(
+                    &lua,
+                    "return { w.r[1], w.r[2] }, POS[2], SPEED[2], FLAGS, FLOOR",
+                );
+                (state, log)
+            };
+            let (state, log) = fly("w.r[2] = 2 SPEED = { 0, -1100, 0 } ENDS = true");
+            assert_eq!(state, (vec![16, 3], -1100, -980, 0, 1));
+            assert_eq!(log, ["goto_point(-9000,-14500,64)"]);
+            let (state, log) = fly("w.r[2] = 3 POS = { 0, -3900, 0 } SPEED = { 0, -100, 0 }");
+            assert_eq!(state, (vec![16, 4], -4000, 20, 0x10, 2));
+            assert_eq!(
+                log,
+                [
+                    "clip(13,0,15)",
+                    "goto_player(32)",
+                    "clip(14,0,15)",
+                    "sca_ck_em(1024)"
+                ]
+            );
+            let (_, log) = fly("FLAGS = 0x10 POS = { 0, -3700, 0 }");
+            assert_eq!(
+                log,
+                ["goto_player(32)", "goto_player(32)", "sca_ck_em(1024)"]
+            );
+            let land = "FLAGS = 0x94 POS = { 0, -3590, 0 } SPEED = { 0, 20, 0 }";
+            let (state, _) = fly(&format!("{land} GROUND = -3600"));
+            assert_eq!(state, (vec![6, 0], -3600, 0, 0xB4, 1));
+            let (state, _) = fly("FLAGS = 0x94 POS = { 0, -10, 0 } SPEED = { 0, 20, 0 }");
+            assert_eq!(state, (vec![6, 0], 0, 0, 0x94, 0));
         }
     }
 }
