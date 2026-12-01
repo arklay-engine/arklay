@@ -21921,12 +21921,8 @@ fn run_re2_init(
     // The last room's works keep their `Dest`s, then `Set_room` loads the
     // music banks and the RDT over `Work_buffer`.
     if !again {
-        let characters = &game.re2.characters.0;
-        game.re2_heap.leave_room(|slot| {
-            let character = characters.get(slot)?.as_deref()?;
-            character.zombie.as_ref()?;
-            Some(character.work.dest)
-        });
+        let re2 = &game.re2;
+        game.re2_heap.leave_room(|slot| re2.work_dest(slot));
     }
     game.re2_heap.enter_room(
         &game.re2_heap_files,

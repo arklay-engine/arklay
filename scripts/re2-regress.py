@@ -128,9 +128,23 @@ def refs_dir(args) -> Path:
 # or `zm*.COL` (any slot) is one column of an enemy's `zm` (ENEMY_COLUMNS) and `KEY[i]` the i-th comma value of
 # any. `KEY` alone holds where the field is present and not `-`; `has V` where an entry of the value (split at
 # `/`, `;` or `,`) is V or starts with `V:`, as `snd`'s `2:10:40:0` has `2:10`. Numbers compare as numbers (`0x`
-# for hex), anything else as text.
+# for hex), anything else as text. `bit N` holds where flag N of a bank's field is up, in `ck`'s and `set`'s
+# numbering: `fgscn bit 192` is 3:192, `fgstat bit 3` 1:3.
 ENEMY_COLUMNS = ("id", "x", "y", "z", "dir", "r0", "r1", "r2", "r3", "m0", "m1", "m2", "type", "life")
-REQUIREMENT = re.compile(r"\s*([A-Za-z0-9_.*-]+?)(?:\.([a-z0-9]+)|\[(\d+)\])?(?:\s+(==|!=|<=|>=|<|>|has)\s+(\S+))?\s*")
+REQUIREMENT = re.compile(r"\s*([A-Za-z0-9_.*-]+?)(?:\.([a-z0-9]+)|\[(\d+)\])?(?:\s+(==|!=|<=|>=|<|>|has|bit)\s+(\S+))?\s*")
+# The banks `bit` reads: those traced as their bytes in memory's order, and those traced as one word.
+BYTE_BANKS, WORD_BANKS = ("fgscn", "fgcom", "fgitem"), ("fgstat", "fgroom")
+
+
+def bank_bit(key: str, value: str, index: int) -> bool:
+    """Whether flag `index` is up in a bank's traced value (hex): a word's bit `0x80000000 >> index`, which in the
+    bytes of memory's order is bit `0x80 >> (index & 7)` of byte `4 * (index >> 5) + 3 - ((index & 31) >> 3)`."""
+    try:
+        if key in WORD_BANKS:
+            return index < 32 and bool(int(value, 16) & 0x80000000 >> index)
+        return bool(bytes.fromhex(value)[4 * (index >> 5) + 3 - ((index & 31) >> 3)] & 0x80 >> (index & 7))
+    except (ValueError, IndexError):
+        return False
 
 
 def parse_requirement(text: str) -> tuple[str, str | None, int | None, str | None, str | None]:
@@ -147,6 +161,8 @@ def parse_requirement(text: str) -> tuple[str, str | None, int | None, str | Non
             raise ValueError(f"an enemy's columns are {', '.join(ENEMY_COLUMNS)}")
     if not oracle.comparable(key):
         raise ValueError(f"the comparison has no field {key}")
+    if op == "bit" and (key not in BYTE_BANKS + WORD_BANKS or not re.fullmatch(r"[0-9]+", value)):
+        raise ValueError(f"`bit` takes a flag's number in one of {', '.join(BYTE_BANKS + WORD_BANKS)}")
     return key, column, None if index is None else int(index), op, value
 
 
@@ -178,6 +194,9 @@ def requirement_holds(requirement, values: dict[str, str]) -> bool:
             return True
         elif op == "has":
             if any(entry == want or entry.startswith(want + ":") for entry in re.split(r"[/;,]", value)):
+                return True
+        elif op == "bit":
+            if bank_bit(key, value, int(want)):
                 return True
         else:
             left, right = number(value), number(want)
@@ -1191,7 +1210,7 @@ def self_test() -> int:
     problem = (self_test_fields() or self_test_gallery_hold() or self_test_keys() or self_test_pace() or self_test_pictures()
                or self_test_save_images() or self_test_title_voice() or self_test_no_enemies()
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
-               or self_test_build_proof() or self_test_base_pack()
+               or self_test_build_proof() or self_test_base_pack() or self_test_warp_from()
                or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record()
                or self_test_untraced())
     if problem:
@@ -1313,13 +1332,14 @@ def self_test_untraced() -> str | None:
 
 def self_test_requires() -> str | None:
     """`requires`: the entries the manifest takes, and which ticks meet them."""
-    for bad in ("p.q < 1", "zm1.speed > 0", "p.hp <> 3", "room ==", "zm1.life<=0"):
+    for bad in ("p.q < 1", "zm1.speed > 0", "p.hp <> 3", "room ==", "zm1.life<=0", "inv bit 3", "fgscn bit x", "fgscn bit ²"):
         try:
             parse_requirement(bad)
             return f"requires {bad!r} is taken"
         except ValueError:
             pass
-    line = ("t=900 room=1:2 p=0,0,0,0,0,0,-3 snd=2:10:40:0/1:2:116:-32 inv=2,15,0 fgstat=80000020 "
+    line = ("t=900 room=1:2 p=0,0,0,0,0,0,-3 snd=2:10:40:0/1:2:116:-32 inv=2,15,0 fgstat=90000020 "
+            "fgscn=" + "00" * 19 + "80" + "00" * 7 + "80" + "00" * 4 + " "
             "zm=1:58,0,0,0,0,1,9,0,0,0,0,0,16,0;2:59,0,0,0,0,1,3,0,0,0,0,0,16,150")
     values = dict(oracle.tick_fields(oracle.parse_tick(line)))
     cases = [
@@ -1327,7 +1347,11 @@ def self_test_requires() -> str | None:
         ("snd has 2:10", True), ("snd has 1:2:116", True), ("snd has 2:1", False), ("snd", True), ("die", False),
         ("zm1.life <= 0", True), ("zm2.life <= 0", False), ("zm*.r1 == 9", True), ("zm*.r1 == 4", False),
         ("zm3.life <= 0", False), ("zm*.id == 0x3B", True), ("inv[1] == 15", True), ("inv[5] == 15", False),
-        ("fgstat == 80000020", True),
+        ("fgstat == 90000020", True),
+        # 3:128 is byte 19's 0x80 and 3:192 byte 27's; 1:0, 1:3 and 1:26 are the word's 0x80000000, 0x10000000 and 0x20.
+        ("fgscn bit 128", True), ("fgscn bit 192", True), ("fgscn bit 129", False), ("fgscn bit 0", False),
+        ("fgscn bit 999", False), ("fgstat bit 0", True), ("fgstat bit 3", True), ("fgstat bit 26", True),
+        ("fgstat bit 1", False), ("fgstat bit 40", False),
     ]
     # A trace with no player (a title's) has `?` for its values, which meets nothing.
     bare = dict(oracle.tick_fields(oracle.parse_tick("t=3 room=1:2")))
@@ -1345,6 +1369,54 @@ def self_test_requires() -> str | None:
             return "unmet_requirements doesn't name the one never met"
         if unmet_requirements({"requires": ["p.hp < 0"], "offset": 6}, trace) != ["p.hp < 0"]:
             return "a requirement met before the run's offset counts"
+    return None
+
+
+def self_test_warp_from() -> str | None:
+    """`--warp-from`: variable 27 written, `Set_door`'s write of it out until the warp's room is the current one."""
+    recorder = load_recorder()
+
+    class Memory(recorder.Game):
+        def __init__(self):
+            super().__init__()
+            self.bytes = {}
+
+        def read(self, address, size):
+            return bytes(self.bytes.get(address + n, 0) for n in range(size))
+
+        def write(self, address, data):
+            self.bytes.update({address + n: value for n, value in enumerate(data)})
+
+    code = bytes.fromhex("66890d1aeb9800")
+    last_rdt = recorder.SCD_VARIABLES + 2 * recorder.LAST_RDT
+
+    def place(game, stage, room):
+        game.write(recorder.STAGE, stage.to_bytes(2, "little"))
+        game.write(recorder.ROOM, room.to_bytes(2, "little"))
+
+    game = Memory()
+    game.write(recorder.SET_DOOR_LAST_RDT, code)
+    place(game, 0, 0)
+    patch = recorder.WarpFrom(game, "40E", "500:-19720:0:-22800:150:0")
+    if game.u16(last_rdt) != 0x40E or game.read(recorder.SET_DOOR_LAST_RDT, 7) != b"\x90" * 7:
+        return "--warp-from doesn't write variable 27 and take Set_door's write out"
+    if patch.tick(game, 1) or game.read(recorder.SET_DOOR_LAST_RDT, 7) == code:
+        return "--warp-from puts Set_door's write back before the door's load"
+    place(game, 4, 0)
+    if not patch.tick(game, 38) or game.read(recorder.SET_DOOR_LAST_RDT, 7) != code:
+        return "--warp-from leaves Set_door's write out after the warp's room has loaded"
+    # A warp into the room play began in can't be seen in the room's number: tick 300.
+    patch = recorder.WarpFrom(game, "500", "500:0:0:0:0")
+    if patch.tick(game, 299) or not patch.tick(game, 300) or game.read(recorder.SET_DOOR_LAST_RDT, 7) != code:
+        return "--warp-from into the room play began in doesn't wait for tick 300"
+    game.write(recorder.SET_DOOR_LAST_RDT, b"\x00" * 7)
+    try:
+        recorder.WarpFrom(game, "40E", "500:0:0:0:0")
+        return "--warp-from patches an executable whose Set_door isn't the one it knows"
+    except SystemExit:
+        pass
+    if record_args({"record": "--warp 501:0:0:0:0 --warp-from 500"}).warp_from != "500":
+        return "the recorder's parser doesn't take --warp-from"
     return None
 
 

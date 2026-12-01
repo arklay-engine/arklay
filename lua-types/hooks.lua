@@ -434,7 +434,8 @@ function HookApi:set_re2_no_enemies(keep, room) end
 ---with, which the original takes from whatever its new work's memory held.
 ---arklay follows that memory from a new game's rooms (`heap2`), so only a
 ---run that starts from a warp or a save, whose memory isn't known, needs it;
----it wins over what arklay's memory holds.
+---it wins over what arklay's memory holds. Slot 255 is the partner's, as
+---`sce_em_set` names it: her `Dest` shows the memory's until her first move.
 ---@param pair string `"ROOM:SLOT"`, the room in three hex digits.
 ---@param x integer
 ---@param z integer

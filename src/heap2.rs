@@ -512,9 +512,9 @@ impl Heap {
         }
     }
 
-    /// The room ends: each zombie's work keeps the `Dest` it has then. `dest` gives a slot's zombie's
-    /// `Dest`, or `None` for a slot that holds no zombie now. A work whose `Dest` was unknown at the
-    /// start and is still 0 hasn't been given one, so it stays unknown.
+    /// The room ends: each work keeps the `Dest` it has then. `dest` gives a slot's work's `Dest`, or
+    /// `None` for a slot that holds none now. A work whose `Dest` was unknown at the start and is
+    /// still 0 hasn't been given one, so it stays unknown.
     pub fn leave_room(&mut self, dest: impl Fn(usize) -> Option<[i16; 2]>) {
         self.before = None;
         let works = std::mem::take(&mut self.works);

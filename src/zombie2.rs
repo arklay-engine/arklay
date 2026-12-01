@@ -258,6 +258,17 @@ pub struct ScriptDrop {
 }
 
 impl ThrownPart {
+    /// The parts under it in the skeleton go with it.
+    fn take_below(&mut self, children: &[Vec<u8>]) {
+        let mut next = vec![usize::from(self.part)];
+        while let Some(part) = next.pop() {
+            for &child in children.get(part).into_iter().flatten() {
+                self.below.push(child);
+                next.push(usize::from(child));
+            }
+        }
+    }
+
     fn new(
         part: u8,
         matrix: player2::Matrix,
@@ -771,6 +782,36 @@ impl Zombie {
         self.redraw(hidden);
         let mut kept = kept.into_iter();
         self.thrown.retain(|_| kept.next().unwrap_or(true));
+    }
+
+    /// `Sce_parts_down`'s parts, which the scripts asked for since the last
+    /// move, go to `Parts_down`, each with the parts under it (`children`).
+    /// The script's flag stops `ko_joint_trans2` composing the part, so it
+    /// starts from the `Workm` the last draw left ([`Self::drawn`]), wherever
+    /// the body has gone since; a part with none starts where `pose` has it,
+    /// and one without a pose is dropped.
+    pub(crate) fn take_script_drops(
+        &mut self,
+        children: &[Vec<u8>],
+        pose: impl Fn(usize) -> Option<player2::Matrix>,
+    ) {
+        for drop in std::mem::take(&mut self.script_drops) {
+            let part = usize::from(drop.part);
+            let drawn = self.drawn.get(part).copied().flatten();
+            let Some(matrix) = drawn.or_else(|| pose(part)) else {
+                continue;
+            };
+            let mut thrown = ThrownPart::new(
+                drop.part,
+                matrix,
+                (drop.angle as u16).wrapping_sub(0x800),
+                (drop.along, drop.up),
+                i16::from(drop.gravity as i8),
+                drop.rest,
+            );
+            thrown.take_below(children);
+            self.thrown.push(thrown);
+        }
     }
 
     /// Whether `Parts_down` has this part.
@@ -1417,6 +1458,13 @@ pub fn em_zombie(
         kept_arms: [None; 2],
         old_pos,
     };
+    // The scripts run first, and `Workm` stops following the skeleton from
+    // what the last tick left there. `Sce_parts_down` is the script's on
+    // whichever work it has: room 500's shoots a claw off G2.
+    let mover = &em.mover;
+    em.z.take_script_drops(&mover.tick.skeleton.children, |part| {
+        mover.part_matrix(part)
+    });
     if let Some(mut body) = em.z.licker.take() {
         licker::run(&mut em, &mut body);
         em.z.licker = Some(body);
@@ -2025,20 +2073,6 @@ impl Em<'_, '_, '_> {
             self.run_adult();
             return;
         }
-        // The scripts run first, and `Workm` stops following the skeleton from
-        // what the last tick left there.
-        for drop in std::mem::take(&mut self.z.script_drops) {
-            if let Some(matrix) = self.mover.part_matrix(usize::from(drop.part)) {
-                self.push_thrown(ThrownPart::new(
-                    drop.part,
-                    matrix,
-                    (drop.angle as u16).wrapping_sub(0x800),
-                    (drop.along, drop.up),
-                    i16::from(drop.gravity as i8),
-                    drop.rest,
-                ));
-            }
-        }
         self.root_ck_zombie();
         if self.world.stopped {
             return;
@@ -2250,14 +2284,7 @@ impl Em<'_, '_, '_> {
     }
 
     fn push_thrown(&mut self, mut thrown: ThrownPart) {
-        let children = &self.mover.tick.skeleton.children;
-        let mut next = vec![usize::from(thrown.part)];
-        while let Some(part) = next.pop() {
-            for &child in children.get(part).into_iter().flatten() {
-                thrown.below.push(child);
-                next.push(usize::from(child));
-            }
-        }
+        thrown.take_below(&self.mover.tick.skeleton.children);
         self.z.thrown.push(thrown);
     }
 
@@ -3325,6 +3352,54 @@ mod tests {
             t: [1000, y, 2000],
         };
         ThrownPart::new(10, matrix, 0, (0, up), 0x32, [0, 0x400, 0])
+    }
+
+    /// Room 500's `sce_parts_down(7, 2780, 20, 100, 10, 0, 0, 1024, 3072)`
+    /// on G2: any enemy's move starts by handing the scripts' parts to
+    /// `Parts_down`, the parts under each with it, from where each was last
+    /// drawn (`ko_joint_trans2` stops composing a part with the script's
+    /// flag), or from the pose when it never was.
+    #[test]
+    fn a_scripts_part_goes_down_from_its_last_draw_with_the_parts_under_it() {
+        let at = player2::Matrix {
+            m: player2::rot_matrix([0, 0, 0]),
+            t: [-16000, -3200, -23800],
+        };
+        let mut zombie = Zombie::default();
+        let drop = |part| ScriptDrop {
+            part,
+            angle: 2780,
+            along: 20,
+            up: 100,
+            gravity: 10,
+            rest: [0, 1024, 3072],
+        };
+        zombie.script_drops = vec![drop(7), drop(12)];
+        let children: Vec<Vec<u8>> = (0..9u8)
+            .map(|part| if part == 7 { vec![8] } else { Vec::new() })
+            .collect();
+        zombie.take_script_drops(&children, |part| (part == 7).then_some(at));
+        assert!(zombie.script_drops.is_empty());
+        assert_eq!(zombie.thrown.len(), 1, "part 12 has no pose");
+        let thrown = &zombie.thrown[0];
+        assert_eq!((thrown.part, thrown.matrix.t), (7, at.t));
+        assert_eq!(thrown.below, [8]);
+        assert_eq!(
+            thrown.velocity,
+            ThrownPart::new(7, at, (2780u16).wrapping_sub(0x800), (20, 100), 10, [0; 3]).velocity
+        );
+        assert!(zombie.flung(7));
+        // The body has moved since the draw: the part starts where it was drawn.
+        let mut zombie = Zombie::default();
+        let drawn = player2::Matrix {
+            t: [-16100, -3000, -23800],
+            ..at
+        };
+        zombie.drawn = vec![None; 8];
+        zombie.drawn[7] = Some(drawn);
+        zombie.script_drops = vec![drop(7)];
+        zombie.take_script_drops(&children, |_| Some(at));
+        assert_eq!(zombie.thrown[0].matrix.t, drawn.t);
     }
 
     /// The crawler's stomp (`FUN_00453510` at 0x16): the head goes to

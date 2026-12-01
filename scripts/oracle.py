@@ -396,9 +396,13 @@ def tick_fields(tick: Tick) -> list[tuple[str, str]]:
         items.append(("es", ",".join(tick.splayer.split(",")[:13])))
     if tick.partner is not None:
         # Without `Timer2` and `Timer3`, which `Sce_em_set` leaves as the
-        # work's memory held them until a state writes them.
+        # work's memory held them until a state writes them. Without
+        # `At_em_flg` (the last) and the touch count (the 8th) too: nothing
+        # writes a partner's `At_em_flg`, which stays as the memory held it
+        # at the room's load, and its `0x8000` is all that `Spl_Auto` counts
+        # the touch by, a count nothing reads.
         values = tick.partner.split(",")
-        items.append(("spl", ",".join(values[:11] + values[13:])))
+        items.append(("spl", ",".join(values[:7] + values[8:11] + values[13:21])))
     if tick.partner_enemies is not None:
         items.append(("spe", tick.partner_enemies))
     if tick.partner_climb is not None:
