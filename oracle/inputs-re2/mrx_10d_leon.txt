@@ -1,0 +1,6 @@
+# room 10E: walk to the door to room 10D and open it, then stand through the fight
+350 up
+380 up confirm
+384 up
+400 up confirm
+404
