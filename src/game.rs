@@ -3829,7 +3829,8 @@ pub struct GameState {
     /// `Dest`, so the original's new work starts with whatever its memory
     /// held ([`crate::heap2`]), which a run that didn't load its rooms in
     /// order from a new game doesn't know; each entry is used once, and it
-    /// wins over the heap's.
+    /// wins over the heap's. Slot 255 is the partner's work, which
+    /// `Spl_Init` leaves the same way.
     pub re2_enemy_dest: Vec<(u16, usize, [i16; 2])>,
     /// `Work_buffer`, as far as the files the original loads into it tell
     /// ([`crate::heap2`]): what a new enemy work's memory holds.

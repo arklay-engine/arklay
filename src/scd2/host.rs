@@ -1745,7 +1745,7 @@ impl Re2State {
         let [dest_x, dest_z] = character.work.dest;
         format!(
             "{:x},{},{},{:x},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:x},0",
-            character.kind,
+            character_kind(character),
             p.soba[0],
             p.soba[1],
             p.state,
@@ -2027,6 +2027,13 @@ impl Re2State {
                 Some((anchor, matrix))
             })
             .collect()
+    }
+
+    /// The `Dest` the work in `slot` has now, which its memory keeps past the
+    /// room for the next work put there: a zombie's, a scene character's or
+    /// the partner's, whose `Root_ck` writes it as a zombie's does.
+    pub(crate) fn work_dest(&self, slot: usize) -> Option<[i16; 2]> {
+        Some(self.characters.0.get(slot)?.as_deref()?.work.dest)
     }
 
     /// `Esp_move`: the effects move, only the kinds that move while stopped
@@ -2957,26 +2964,35 @@ impl GameHost<'_> {
             work.root_turn = ((at(1) + 2) & 7) as u8;
         }
         let kind = (at(3) as u16) | (at(4) as u16) << 8;
+        // `Dest` is the memory's for anyone: `Spl_Init` doesn't set it
+        // either, so a partner's shows what was there until her first move
+        // (room 501's, held while the cable car arrives).
+        if let Some(dest) = held.dest {
+            work.dest = dest;
+        }
+        let room = u16::from(self.game.id.stage) << 8 | u16::from(self.game.id.room);
+        let given = &mut self.game.re2_enemy_dest;
+        if let Some(index) = given.iter().position(|&(r, s, _)| {
+            r == room && (s == slot || s == SPLAYER_OPERAND as usize && slot == SPLAYER_SLOT)
+        }) {
+            work.dest = given.remove(index).2;
+        }
+        if !zombie {
+            // `Type` is one word: `Game_loop` doesn't move a scene character
+            // placed with its `0x8000` either.
+            work.kind = kind & crate::player2::KIND_NOT_MOVED;
+        }
         if zombie {
             work.kind = kind;
-            if let Some(dest) = held.dest {
-                work.dest = dest;
-            }
             // `Em22_Init` and `Em_24`'s init don't set `Spd`.
             if licker && let Some(spd) = held.spd {
                 work.spd = spd;
-            }
-            let room = u16::from(self.game.id.stage) << 8 | u16::from(self.game.id.room);
-            let given = &mut self.game.re2_enemy_dest;
-            if let Some(index) = given.iter().position(|&(r, s, _)| (r, s) == (room, slot)) {
-                work.dest = given.remove(index).2;
             }
             let given = &mut self.game.re2_enemy_speed;
             if let Some(index) = given.iter().position(|&(r, s, _)| (r, s) == (room, slot)) {
                 work.spd = given.remove(index).2;
             }
         }
-        let room = u16::from(self.game.id.stage) << 8 | u16::from(self.game.id.room);
         let mut vars = Vec::new();
         self.game.re2_enemy_vars.retain(|&(r, s, index, value)| {
             let ours = zombie && (r, s) == (room, slot);
@@ -4219,7 +4235,20 @@ fn character_member(character: &Character, member: u8) -> Option<i32> {
             .zombie
             .as_ref()
             .map(|zombie| i32::from(zombie.floor)),
+        MEMBER_TYPE => Some(i32::from(character_kind(character))),
         _ => crate::player2::member(&character.work, member),
+    }
+}
+
+/// A character's `Type` as the original's one word holds it. A zombie's is
+/// the work's; a scene character's or the partner's live word is `kind`
+/// (`sce_em_set`'s, then `Spl_Init`'s and the scenes' bits), and the work's
+/// keeps what stops it being moved.
+fn character_kind(character: &Character) -> u16 {
+    if character.zombie.is_some() {
+        character.work.kind
+    } else {
+        character.kind | character.work.kind & crate::player2::KIND_NOT_MOVED
     }
 }
 
@@ -4277,6 +4306,13 @@ fn set_character_member(character: &mut Character, member: u8, value: i32) {
             if let Some(zombie) = character.zombie.as_mut() {
                 zombie.flags = value as u16;
             }
+        }
+        // The one word: a script that adds `0x8000` to a partner's `Type` and
+        // takes it off again (room 501's cable car) leaves her other bits,
+        // and one that clears a bit `sce_em_set` gave clears it for her code.
+        MEMBER_TYPE if character.zombie.is_none() => {
+            character.kind = value as u16;
+            character.work.kind = value as u16;
         }
         _ => {
             crate::player2::set_member(&mut character.work, member, value);
@@ -4780,6 +4816,18 @@ mod tests {
         assert_eq!(game.re2_enemy_dest, [(0x118, 2, [5, 6])], "used once");
         exec(&mut game, "sce_em_set", &zombie);
         assert_eq!(dest(&game), [0, 0], "the room's next load starts it at 0");
+        // The partner's work is one more at `Mem_top`: slot 255, as the scripts name it.
+        game.re2_enemy_dest = vec![(0x102, 255, [3902, -3011])];
+        exec(
+            &mut game,
+            "sce_em_set",
+            &[
+                0, 255, 65, 0, 4, 0, 31, 0, 255, 13140, 0, -20310, 3072, 0, 0,
+            ],
+        );
+        let partner = game.re2.characters.0[SPLAYER_SLOT].as_ref().unwrap();
+        assert_eq!(partner.work.dest, [3902, -3011]);
+        assert!(game.re2_enemy_dest.is_empty());
     }
 
     #[test]
@@ -6309,6 +6357,84 @@ mod tests {
         game.re2.set_flag(STOP_BANK, 2, 1);
         assert!(!game.re2.character_stopped(SPLAYER_SLOT));
         assert!(game.re2.character_stopped(0));
+    }
+
+    /// Room 501's `main_04` holds the partner while the cable car arrives
+    /// (`member_copy(16, 7); calc(0, 0, 16, -32768); member_set2(7, 16)`) and
+    /// lets her go the same way: her `Type` is one word, so the bits
+    /// `sce_em_set` and `Spl_Init` gave are read, kept and traced with it.
+    #[test]
+    fn a_script_holds_the_partner_by_her_one_type_word() {
+        let mut game = GameState::default();
+        exec(
+            &mut game,
+            "sce_em_set",
+            &[
+                0, 255, 65, 0, 4, 0, 0, 0, 255, -26700, 0, -22840, 2800, 0, 0,
+            ],
+        );
+        fn partner(game: &mut GameState) -> &mut Character {
+            game.re2.characters.0[SPLAYER_SLOT].as_deref_mut().unwrap()
+        }
+        // What `Spl_Init` and her first move leave.
+        partner(&mut game).kind = 0x480;
+        // `calc` is the machine's own: what it leaves in variable 16.
+        fn calc(game: &mut GameState, with: impl Fn(u16) -> u16) {
+            let mut host = GameHost { game };
+            let value = host.var(16);
+            host.set_var(16, with(value));
+        }
+        fn toggle(game: &mut GameState) {
+            exec(game, "work_set", &[WK_SPLAYER, 0]);
+            exec(game, "member_copy", &[16, 7]);
+            calc(game, |value| value.wrapping_add(-32768i16 as u16));
+            exec(game, "member_set2", &[7, 16]);
+        }
+        assert_eq!(partner(&mut game).work.kind, 0, "placed to move");
+        toggle(&mut game);
+        assert_eq!(character_kind(partner(&mut game)), 0x8480);
+        assert_eq!(partner(&mut game).kind, 0x8480);
+        assert_ne!(
+            partner(&mut game).work.kind & crate::player2::KIND_NOT_MOVED,
+            0,
+            "not moved"
+        );
+        assert!(game.re2.partner_trace().starts_with("8480,"));
+        toggle(&mut game);
+        assert_eq!(partner(&mut game).kind, 0x480);
+        assert_eq!(
+            partner(&mut game).work.kind & crate::player2::KIND_NOT_MOVED,
+            0,
+            "moved again"
+        );
+        // A bit only the live word has is the script's to clear (room 503's `calc(0, 6, 16, -4097)`).
+        partner(&mut game).kind = 0x1480;
+        exec(&mut game, "work_set", &[WK_SPLAYER, 0]);
+        exec(&mut game, "member_copy", &[16, 7]);
+        calc(&mut game, |value| value & -4097i16 as u16);
+        exec(&mut game, "member_set2", &[7, 16]);
+        assert_eq!(partner(&mut game).kind, 0x480);
+        // Placed with the bit, she isn't moved until a script clears it.
+        exec(
+            &mut game,
+            "sce_em_set",
+            &[
+                0, 255, 65, 0x80, 0x84, 0, 0, 0, 255, -26700, 0, -22840, 2800, 0, 0,
+            ],
+        );
+        assert_eq!(character_kind(partner(&mut game)), 0x8480);
+        assert_eq!(
+            partner(&mut game).work.kind,
+            crate::player2::KIND_NOT_MOVED,
+            "placed held"
+        );
+        toggle(&mut game);
+        assert_eq!(character_kind(partner(&mut game)), 0x480);
+        assert_eq!(
+            partner(&mut game).work.kind & crate::player2::KIND_NOT_MOVED,
+            0,
+            "moved"
+        );
     }
 
     #[test]

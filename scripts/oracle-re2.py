@@ -1006,6 +1006,10 @@ ITEM_WORK = 0x98ED34
 EQUIPPED = 0x691F68  # three bytes, the last the weapon
 PL_WEAPON = 0x10E
 DOOR_RECORD = 0x9886F8 + 0x54 * 4  # `em_die_table[0x54]`: `Sce_Door`'s record
+# `Set_door`'s `MOV word ptr [scd_var_last_rdt],CX` (7 bytes): the room a door leaves, written just before `Set_room`
+# loads the next one.
+SET_DOOR_LAST_RDT = 0x004C092A
+LAST_RDT = 27  # `scd_var_last_rdt`'s script variable
 GAME_STATE = 0x991F80
 ITEM_SLOTS = 0x98E9A4  # how many of `ITEM_WORK`'s first ten slots the player has
 PL_ID = 0x8  # the player's `Id`: 0 Leon, 1 Claire, 0xE Ada, 0xF Sherry
@@ -1035,6 +1039,32 @@ def warp(game: Game, target: str) -> None:
     game.write(DOOR_RECORD, struct.pack("<I", SCRATCH))
     game.write(GAME_STATE, b"\x01")
     game.write(FG_STOP, struct.pack("<I", game.u32(FG_STOP) | 0xFF000000))
+
+
+class WarpFrom:
+    """`--warp-from ROOM`: the warp's door as one that leaves ROOM. `Set_door` writes the room it leaves to variable
+    27 on its way to loading the next room, whose scripts read it at the load, so the variable can't be set after
+    the door's write and before the load from outside: it is written when play begins, and the door's own write is
+    taken out (no-ops) until its load has made the warp's room the current one."""
+
+    def __init__(self, game: Game, room: str, target: str) -> None:
+        self.target = (int(target[0], 16) - 1, int(target.split(":")[0][1:], 16))
+        self.started_there = (game.i16(STAGE), game.i16(ROOM)) == self.target
+        self.code = game.read(SET_DOOR_LAST_RDT, 7)
+        if self.code[:3] != b"\x66\x89\x0d":
+            raise SystemExit(f"--warp-from: {SET_DOOR_LAST_RDT:#x} isn't Set_door's write of variable 27")
+        game.write(SCD_VARIABLES + 2 * LAST_RDT, struct.pack("<H", int(room[0], 16) << 8 | int(room[1:], 16)))
+        game.write(SET_DOOR_LAST_RDT, b"\x90" * 7)
+
+    def tick(self, game: Game, tick: int) -> bool:
+        """Put `Set_door`'s write back once the warp's door has loaded its room; True once it is back. A warp into
+        the room play began in can't be seen in the room's number, so its write goes back on tick 300: after the
+        warp's load, and before the recorder hands play back (the first input's tick), so no door of the run's own
+        comes while it is out."""
+        if (tick >= 300) if self.started_there else (game.i16(STAGE), game.i16(ROOM)) == self.target:
+            game.write(SET_DOOR_LAST_RDT, self.code)
+            return True
+        return False
 
 
 def set_flag(game: Game, target: str) -> None:
@@ -2176,6 +2206,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
             kb_press = KbPress()
             settled = 0
             tick = -1  # The trace's tick, once play has begun.
+            warp_from = None  # `--warp-from`'s patch while it is in.
             films = FilmPads()
             while tick <= args.ticks:
                 tid, regs = game.run_to_break()
@@ -2222,6 +2253,8 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                             game.write(EQUIPPED, bytes((equip_slot(args.give, args.equip_load), 0, args.equip_load)))
                             game.write(PL + PL_WEAPON, struct.pack("<H", args.equip_load))
                         if args.warp:
+                            if args.warp_from:
+                                warp_from = WarpFrom(game, args.warp_from, args.warp)
                             warp(game, args.warp)
                         for item in args.give:
                             slot, item_id, count = (int(part, 0) for part in item.split(":"))
@@ -2234,6 +2267,8 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                             game.write(FILE_TAG_BK + index, bytes((file,)))
                         if args.life is not None:
                             game.write(PL + ENTITY_LIFE, struct.pack("<h", args.life))
+                if warp_from is not None and tick > 0 and warp_from.tick(game, tick):
+                    warp_from = None
                 if settled and args.equip is not None:
                     game.write(EQUIPPED, bytes((equip_slot(args.give, args.equip), 0, args.equip)))
                     game.write(PL + PL_WEAPON, struct.pack("<H", args.equip))
@@ -3021,6 +3056,11 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument(
             "--warp", default=None, metavar="ROOM:X:Y:Z:ANGLE[:CUT]",
             help="when play begins, go through a door to a room (three hex digits), a position and a cut",
+        )
+        command.add_argument(
+            "--warp-from", default=None, metavar="ROOM",
+            help="with --warp, the room its door leaves (three hex digits): variable 27, `scd_var_last_rdt`, which "
+            "the next room's scripts place a partner and pick an arrival scene by",
         )
         command.add_argument(
             "--give", action="append", default=[], metavar="SLOT:ID:COUNT",
