@@ -976,6 +976,7 @@ fn run_zombie(
     let key_trg = re2.key_trg;
     // `Key` as the enemies before this one left it.
     let key = (re2.key | re2.player.key_or) & !re2.player.key_clear;
+    let root_stack = re2.root_stack;
     let gacha = key_trg & 0x34F != 0;
     let same_id = re2
         .characters
@@ -1056,6 +1057,7 @@ fn run_zombie(
         stopped,
         bodies: &bodies,
         guides: &room.guides,
+        root_stack,
         sca,
         effects,
         weapon,
@@ -2488,6 +2490,7 @@ fn root_ck_sys(game: &GameState, room: &RoomState, character: &mut Character, lo
         player_angle,
         player_neck: game.re2.player.neck.position,
         partner: game.re2.partner_bit(),
+        root_stack: game.re2.root_stack,
     };
     crate::partner2::root_ck_sys(
         partner,

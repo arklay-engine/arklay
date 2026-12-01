@@ -269,7 +269,24 @@ def setup_lua(setup: dict, room: str = "") -> str:
     # A character's `D_life_u` (slot 32: the partner's work), which nothing of one that isn't the partner writes.
     for slot, value in setup.get("enemy_life_u", []):
         lines.append(f"api:set_re2_enemy_life_u({lua_str(f'{room}:{slot}')}, {value})")
+    # The nine words of `kara_rootck2`'s frame a route search that finds no route takes `Dest` from: what the
+    # recording's stack held there (its trace's `rk`), which is the session's and no other recording's.
+    if "root_stack" in setup:
+        if len(setup["root_stack"]) != 9:
+            raise SystemExit("setup root_stack: nine words, as the reference's rk lists them")
+        lines.append(f"api:set_re2_root_stack({', '.join(str(word) for word in setup['root_stack'])})")
     return "\n".join(lines) + "\n"
+
+
+def route_words(trace: Path) -> list[int] | None:
+    """The words a reference's first route search with no route read (`rk=SLOT:flag,word,...;...`, hex), for a
+    setup's `root_stack`; None when it has none."""
+    with open(trace, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            found = re.search(r" rk=\d+:([0-9a-f,]+)", line)
+            if found:
+                return [int(word, 16) for word in found.group(1).split(",")]
+    return None
 
 
 def choice_args(run: dict) -> list[str]:

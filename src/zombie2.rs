@@ -1291,6 +1291,8 @@ pub struct World<'a> {
     /// Every other body in play, `player_work`'s order.
     pub bodies: &'a [Oba],
     pub guides: &'a [Guide],
+    /// What `kara_rootck2`'s frame holds before it runs.
+    pub root_stack: RootStack,
     pub sca: &'a [ScaRect],
     pub effects: &'a mut crate::esp2::Effects,
     /// `DAT_00989ffe`: the player's weapon.
@@ -2232,6 +2234,7 @@ impl Em<'_, '_, '_> {
             guides: self.world.guides,
             sca: self.world.sca,
             player_neck: self.world.player_neck,
+            stack: self.world.root_stack,
         };
         let body = self.mover.player.pos;
         let neck = self.mover.work.neck.position;
@@ -3123,11 +3126,115 @@ pub(crate) struct RootCk {
     pub dest: [i16; 2],
 }
 
+/// The nine words of its frame `kara_rootck2` works `Dest` out from
+/// (`0x4dfb69` on). A search that reaches the target writes them from the
+/// best route's first edge. One that finds no route, from an area with no
+/// links (room 212's walkway, its areas 2 and 3) or to an area none lead to,
+/// writes none of them and still reads them: they hold what the stack held,
+/// which is what the frame's drawing left there (under Wine a window's
+/// width and height, a float and two heap pointers), the same on every tick
+/// of a session and not from one session to the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RootStack {
+    /// `[esp + 0x3f]`: the edge runs along z.
+    pub along_z: bool,
+    /// `[esp + 0x38]` and `[esp + 0x2c]`: the point on the edge.
+    pub edge: [i32; 2],
+    /// `[esp + 0x88]` and `[esp + 0x5c]`: the point after it.
+    pub next: [i32; 2],
+    /// `[esp + 0x64]` and `[esp + 0x6c]`: the edge's first corner.
+    pub first: [i32; 2],
+    /// `[esp + 0x74]` and `[esp + 0x7c]`: its second.
+    pub second: [i32; 2],
+}
+
+impl RootStack {
+    /// What a dog's `Root_ck` found there in a recording under Wine 11.20
+    /// (room 212, `Em_20` from `em_dog_normal_00`): a run hands over its own
+    /// reference's (`set_re2_root_stack`).
+    pub const RECORDED: Self = Self {
+        along_z: false,
+        edge: [0x0015_0000, 0x0143_73F8],
+        next: [1, 480],
+        first: [0, 0x4100_0800],
+        second: [2, 0x0161_EE08],
+    };
+
+    /// The words in the trace's order (`rk`): the flag, the edge, the next
+    /// point and the two corners.
+    pub fn from_words(words: [i32; 9]) -> Self {
+        Self {
+            along_z: words[0] != 0,
+            edge: [words[1], words[2]],
+            next: [words[3], words[4]],
+            first: [words[5], words[6]],
+            second: [words[7], words[8]],
+        }
+    }
+
+    /// `kara_rootck2` from `0x4dfb69`: `Dest` for a body at `body`. The
+    /// point on the edge is stepped 800 along the edge's normal when the way
+    /// to it is steeper than 10000 in 4096, and `Dest` is the point after it
+    /// when the edge's corners, each brought in by 800, lie on either side of
+    /// the way there. Every step is the original's 32-bit one, and `Dest`
+    /// keeps the low halves.
+    pub fn dest(&self, body: [i32; 2]) -> [i16; 2] {
+        let aim = |own: i32, other: i32, own_body: i32, other_body: i32| -> i32 {
+            let delta = own.wrapping_sub(own_body);
+            let square = delta != 0 && {
+                let slope = other.wrapping_sub(other_body).wrapping_shl(12);
+                slope.wrapping_div(delta).wrapping_abs() <= 10000
+            };
+            if square {
+                own
+            } else if delta < 0 {
+                own.wrapping_add(800)
+            } else {
+                own.wrapping_sub(800)
+            }
+        };
+        let mut edge = self.edge;
+        let shift = if self.along_z {
+            edge[0] = aim(edge[0], edge[1], body[0], body[1]);
+            [0, 800]
+        } else {
+            edge[1] = aim(edge[1], edge[0], body[1], body[0]);
+            [800, 0]
+        };
+        let way = [
+            self.next[0].wrapping_sub(body[0]),
+            self.next[1].wrapping_sub(body[1]),
+        ];
+        // `OuterProduct0`'s y of a corner and the way.
+        let side = |corner: [i32; 2]| {
+            way[0]
+                .wrapping_mul(corner[1])
+                .wrapping_sub(corner[0].wrapping_mul(way[1]))
+        };
+        let first = [0, 1].map(|n| self.first[n].wrapping_add(shift[n]).wrapping_sub(body[n]));
+        let second = [0, 1].map(|n| self.second[n].wrapping_sub(body[n].wrapping_add(shift[n])));
+        let to = if side(first) ^ side(second) < 0 {
+            self.next
+        } else {
+            edge
+        };
+        [to[0] as i16, to[1] as i16]
+    }
+}
+
+impl Default for RootStack {
+    fn default() -> Self {
+        Self::RECORDED
+    }
+}
+
 /// What `Root_ck` reads of the room and the player.
 pub(crate) struct RootWorld<'a> {
     pub guides: &'a [Guide],
     pub sca: &'a [ScaRect],
     pub player_neck: Option<[i32; 3]>,
+    /// What `kara_rootck2`'s frame holds before it runs.
+    pub stack: RootStack,
 }
 
 /// `Root_ck` (`0x4df320`) for a body at `body` with its head at `neck` and
@@ -3183,9 +3290,9 @@ pub(crate) fn root_ck(
         if area.is_none() {
             return 0;
         }
-        // Off the guides, heading for an area: `kara_rootck2` searches
-        // from a row past the table, finds no route and writes what its
-        // stack holds. The dog keeps its way here instead.
+        // Off every area, heading for one: `kara_rootck2` searches from
+        // row 255, which is whatever the room's file holds 3 KB past the
+        // table. The dog keeps its way here instead.
         return if state.cnt == 0 { 1 } else { 2 };
     };
     if here == there {
@@ -3193,7 +3300,8 @@ pub(crate) fn root_ck(
         return 1;
     }
     if state.cnt == 0 {
-        if let Some(dest) = kara_rootck2(world.guides, here, there, [body[0], body[2]], target) {
+        let from = [body[0], body[2]];
+        if let Some(dest) = kara_rootck2(world.guides, here, there, from, target, &world.stack) {
             state.dest = dest;
         }
         return 1;
@@ -3248,13 +3356,16 @@ fn shared_edge(a: &Guide, b: &Guide) -> ([i16; 2], [i16; 2], [i16; 2], bool) {
 
 /// `kara_rootck2`: the way through the areas to the target. It searches every
 /// route without crossing an area twice and heads for the best's first edge,
-/// or straight for its second point if the first edge's corners allow.
+/// or straight for its second point if the first edge's corners allow. With
+/// no route it heads where `stack`, what its frame held, says. `None` is a
+/// link to an area past the table, which isn't followed.
 pub fn kara_rootck2(
     guides: &[Guide],
     from: u8,
     to: u8,
     body: [i32; 2],
     target: [i16; 2],
+    stack: &RootStack,
 ) -> Option<[i16; 2]> {
     const DEPTH: usize = 16;
     let to_bit = 1u16 << (to & 31);
@@ -3335,47 +3446,15 @@ pub fn kara_rootck2(
             }
         }
     }
-    let (mut edge, (mut first, mut second), next, along_z) = route?;
-    let aim = |own: i16, other: i16, own_body: i32, other_body: i32| -> i16 {
-        let delta = i32::from(own) - own_body;
-        let square = delta != 0 && {
-            let slope = (i32::from(other) - other_body).wrapping_mul(0x1000) / delta;
-            slope.abs() <= 10000
-        };
-        if square {
-            own
-        } else if delta < 0 {
-            own + 800
-        } else {
-            own - 800
-        }
-    };
-    let (shift_x, shift_z) = if along_z {
-        edge[0] = aim(edge[0], edge[1], body[0], body[1]);
-        (0, 800)
-    } else {
-        edge[1] = aim(edge[1], edge[0], body[1], body[0]);
-        (800, 0)
-    };
-    let way = [i32::from(next[0]) - body[0], i32::from(next[1]) - body[1]];
-    first = [
-        first[0].wrapping_add(shift_x),
-        first[1].wrapping_add(shift_z),
-    ];
-    second = [
-        second[0].wrapping_sub(shift_x),
-        second[1].wrapping_sub(shift_z),
-    ];
-    let side = |corner: [i16; 2]| {
-        (i32::from(corner[1]) - body[1])
-            .wrapping_mul(way[0])
-            .wrapping_sub((i32::from(corner[0]) - body[0]).wrapping_mul(way[1]))
-    };
-    Some(if side(first) ^ side(second) < 0 {
-        next
-    } else {
-        edge
-    })
+    let wide = |point: [i16; 2]| point.map(i32::from);
+    let words = route.map_or(*stack, |(edge, (first, second), next, along_z)| RootStack {
+        along_z,
+        edge: wide(edge),
+        next: wide(next),
+        first: wide(first),
+        second: wide(second),
+    });
+    Some(words.dest(body))
 }
 
 /// `BYTE_0053ad38`: the shapes `Sca_ck_line` doesn't test.
@@ -4709,7 +4788,8 @@ mod tests {
             guide(2000, 0, 4000, 2000, 0b101),
             guide(4000, 0, 6000, 2000, 0b010),
         ];
-        let dest = kara_rootck2(&guides, 0, 2, [1000, 1000], [5000, 1000]).unwrap();
+        let stack = RootStack::RECORDED;
+        let dest = kara_rootck2(&guides, 0, 2, [1000, 1000], [5000, 1000], &stack).unwrap();
         assert_eq!(dest, [4000, 1000]);
     }
 
@@ -4720,8 +4800,69 @@ mod tests {
             guide(2000, 0, 4000, 6000, 0b101),
             guide(2000, 6000, 4000, 8000, 0b010),
         ];
-        let dest = kara_rootck2(&guides, 0, 2, [1000, 200], [3000, 7000]).unwrap();
+        let stack = RootStack::RECORDED;
+        let dest = kara_rootck2(&guides, 0, 2, [1000, 200], [3000, 7000], &stack).unwrap();
         assert_eq!(dest, [2000, 1000]);
+    }
+
+    /// Room 212's walkway: areas 2 and 3 have no links, so a dog on it that
+    /// heads for another area finds no route. `Dest` is then worked out from
+    /// what the frame held: the places and results of the original's first
+    /// calls in a recording whose stack held `RootStack::RECORDED`.
+    #[test]
+    fn a_search_with_no_route_heads_where_its_frame_held() {
+        let guides = [
+            guide(-14200, -28830, -8400, -13230, 0b0010),
+            guide(-27320, -13230, -8560, -6470, 0b0001),
+            guide(-32760, -14600, -27590, -6600, 0),
+            guide(-8300, -14600, 1800, -7100, 0),
+        ];
+        let stack = RootStack::RECORDED;
+        let target = [-11300, -21030];
+        for (body, dest) in [
+            ([-7168, -9406], [1, 480]),
+            ([-7146, -9397], [0, 29688]),
+            ([-7111, -9398], [1, 480]),
+            ([-7057, -9376], [0, 29688]),
+            ([-6938, -9399], [1, 480]),
+        ] {
+            assert_eq!(
+                kara_rootck2(&guides, 3, 0, body, target, &stack),
+                Some(dest)
+            );
+        }
+        // An area the links don't lead to is no route either.
+        let dest = kara_rootck2(&guides, 0, 3, [-11250, -25692], [-3250, -10850], &stack);
+        assert_eq!(dest, Some(stack.dest([-11250, -25692])));
+    }
+
+    #[test]
+    fn the_frames_words_are_read_as_the_original_reads_them() {
+        let stack = RootStack::from_words([0, 6000, 2000, 5000, 9000, 1000, 2000, 9000, 2000]);
+        // The corners, brought in by 800, lie on either side of the way to
+        // the next point: straight on.
+        assert_eq!(stack.dest([5000, 0]), [5000, 9000]);
+        // Both on one side: the point on the edge.
+        assert_eq!(stack.dest([14000, -6000]), [6000, 2000]);
+        // A way steeper than 10000 in 4096 steps the point 800 off the edge,
+        // to the body's side of it.
+        assert_eq!(stack.dest([0, 1999]), [6000, 1200]);
+        assert_eq!(stack.dest([0, 2001]), [6000, 2800]);
+        assert_eq!(stack.dest([0, 2000]), [6000, 1200]);
+        // An edge along z steps and brings its corners in along x.
+        let along = RootStack::from_words([1, 2000, 6000, 9000, 5000, 2000, 1000, 2000, 9000]);
+        assert_eq!(along.dest([0, 5000]), [9000, 5000]);
+        assert_eq!(along.dest([1999, 0]), [1200, 6000]);
+        // The words are whole: `Dest` keeps the low halves, and the one
+        // division the original would trap on leaves the point where it is.
+        let wild = RootStack::from_words([0, 0x80000, -1, 0x12345, 0x6789A, 0, 0, 0, 0]);
+        assert_eq!(wild.dest([0, 0]), [0x2345, 0x789A]);
+        let wild = RootStack {
+            first: [0x700_0000, 0x500_0000],
+            second: [5, -7],
+            ..wild
+        };
+        assert_eq!(wild.dest([0, 0]), [0, -1]);
     }
 
     #[test]

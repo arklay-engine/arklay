@@ -205,6 +205,11 @@ pub struct Re2State {
     /// `Rnd`, for what's ported to its stream. A save doesn't hold it: the
     /// room's load seeds it.
     pub rnd: crate::zombie2::Rnd,
+    /// What `kara_rootck2`'s frame holds before it runs, which a search
+    /// that finds no route takes `Dest` from. It is what the session's
+    /// drawing left on the stack, so a run hands over its reference's
+    /// (`set_re2_root_stack`), and a save doesn't hold it.
+    pub root_stack: crate::zombie2::RootStack,
     /// `DWORD_006894f8`: the `Work_no` of the licker whose tongue is out.
     pub tongue_owner: u8,
     /// `BYTE_00689610`: `Em_2D`'s wait before the next wake groan.
@@ -1120,6 +1125,7 @@ impl Default for Re2State {
             tongue_owner: 0,
             em2d_groan: 0,
             swarm: [0; 4],
+            root_stack: crate::zombie2::RootStack::RECORDED,
             draw_buffer: 0,
             enemies: 0,
             sound_types: [0; 2],

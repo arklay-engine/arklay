@@ -908,6 +908,24 @@ mod imp {
                 },
             );
 
+            // `set_re2_root_stack(along_z, edge_x, edge_z, next_x, next_z,
+            // first_x, first_z, second_x, second_z)`: the nine words of
+            // `kara_rootck2`'s frame that a search with no route takes
+            // `Dest` from, as a recording's `rk` lists them.
+            methods.add_method_mut(
+                "set_re2_root_stack",
+                |_lua, game, words: mlua::Variadic<i64>| {
+                    let words: Vec<i32> = words.iter().map(|word| *word as i32).collect();
+                    let Ok(words) = <[i32; 9]>::try_from(words) else {
+                        return Err(mlua::Error::RuntimeError(
+                            "set_re2_root_stack: nine words, as a trace's rk lists them".into(),
+                        ));
+                    };
+                    game.re2.root_stack = crate::zombie2::RootStack::from_words(words);
+                    Ok(())
+                },
+            );
+
             // `set_re2_enemy_life_u("ROOM:SLOT", value)`: the `D_life_u` the next
             // character placed in that slot of that room starts with, which the
             // original takes from whatever its new work's memory held.
@@ -1904,5 +1922,31 @@ end
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn set_re2_root_stack_takes_a_traces_nine_words() {
+        let vm = LuaVm::empty().unwrap();
+        let mut game = GameState::default();
+        assert_eq!(game.re2.root_stack, crate::zombie2::RootStack::RECORDED);
+        vm.run_setup(
+            &mut game,
+            b"local api = ... api:set_re2_root_stack(1, 0x150000, 0x147f1f8, 1, 480, 0, 0x41000800, 2, 0xfffffff0)",
+            "setup",
+        )
+        .unwrap();
+        assert_eq!(
+            game.re2.root_stack,
+            crate::zombie2::RootStack {
+                along_z: true,
+                edge: [0x15_0000, 0x147_F1F8],
+                next: [1, 480],
+                first: [0, 0x4100_0800],
+                // A word is 32 bits, however the trace's hex reads as a number.
+                second: [2, -16],
+            }
+        );
+        let short = b"local api = ... api:set_re2_root_stack(0, 1, 2, 3, 4, 5, 6, 7)";
+        assert!(vm.run_setup(&mut game, short, "setup").is_err());
     }
 }

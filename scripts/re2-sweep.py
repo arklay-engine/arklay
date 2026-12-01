@@ -1636,13 +1636,18 @@ def handed_over(run: dict, trace: Path) -> dict:
                         pair = f"{now}:{slot}"
                         if all(pair != seen for seen, _, _ in setup.get("enemy_var", [])):
                             setup.setdefault("enemy_var", []).append([pair, LIFE_VARS[int(values[0])], int(values[13])])
+    # What `kara_rootck2`'s frame held where a route search with no route reads it: the session's stack, which
+    # the recorder writes on each tick such a search runs (`rk`). One recorded before it did hands over none.
+    words = runner().route_words(trace)
+    if words:
+        setup["root_stack"] = words
     return setup
 
 
 # The enemies whose init leaves `Life` as the work's memory held it, and the script variable their port keeps it
 # in: the lab's power unit (`Em_3F`, rooms 608 and 611).
 LIFE_VARS = {0x3F: 0}
-HANDED_OVER = ("pos", "angle", "enemy_dest", "enemy_speed", "enemy_life_u", "enemy_var")
+HANDED_OVER = ("pos", "angle", "enemy_dest", "enemy_speed", "enemy_life_u", "enemy_var", "root_stack")
 
 
 def door_place(run: dict) -> dict:
@@ -1995,9 +2000,12 @@ def self_test() -> int:
             "t=344 room=5:10 cam=4 p=-263,0,26,500,1,0,200 zm=- zd=-\n"
             "t=400 room=6:8 cam=4 p=-263,0,26,500,1,0,200 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,17677 zd=-\n"
             "t=401 room=6:8 cam=4 p=-263,0,26,500,1,0,200 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,5 zd=-\n"
-            "t=402 cam=4 zm=1:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,7 zd=-\n")
+            "t=402 cam=4 zm=1:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,7 zd=-\n"
+            "t=403 room=6:8 cam=4 p=-263,0,26,500,1,0,200 zm=- zd=- snd=- rk=0:0,150000,14373f8,1,1e0,0,41000800,2,ffffffff\n"
+            "t=410 room=6:8 cam=4 p=-263,0,26,500,1,0,200 zm=- zd=- snd=- rk=0:1,2,3,4,5,6,7,8,9\n")
+        words = [0, 0x150000, 0x14373F8, 1, 480, 0, 0x41000800, 2, 0xFFFFFFFF]
         want = {"enemy_dest": [[0, 100, -200]], "enemy_speed": [[0, -7, 8, 9], [2, 1, 2, 3]], "enemy_life_u": [[0, 234]],
-                "pos": [-260, 0, 25], "angle": 500, "enemy_var": [["608:0", 0, 17677]]}
+                "pos": [-260, 0, 25], "angle": 500, "enemy_var": [["608:0", 0, 17677]], "root_stack": words}
         got = handed_over({"room": "50A"}, trace)
         trace.with_name("late.trace").write_text(
             "t=342 room=1:0 zm=0:63,1,2,3,4,2,0,0,0,0,1,0,16384,9\nt=343 room=6:8 cam=1\n"
@@ -2006,7 +2014,8 @@ def self_test() -> int:
         if late != {"enemy_var": [["608:0", 0, 17677]]}:
             print(f"re2-sweep self-test FAILED: a reference with no player on the tick before play hands over {late}", file=sys.stderr)
             return 1
-        if door_place(run) != {"pos": [-1200, -1800, 3400], "angle": 3680} or got != want or handed_over({"room": "500"}, trace):
+        if door_place(run) != {"pos": [-1200, -1800, 3400], "angle": 3680} or got != want \
+                or handed_over({"room": "500"}, trace) != {"root_stack": words}:
             print(f"re2-sweep self-test FAILED: a reference hands over {got}", file=sys.stderr)
             return 1
     # The flags a script tests: 8:3 and 4:6 only decide areas (an `if` over an area, and one over nothing); 4:5's

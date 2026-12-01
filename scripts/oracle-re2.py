@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Callable
 
 # `Pad_set`, on the instruction after its `CALL` to the pad read: EAX holds this
 # tick's raw pad value and nothing has used it yet.
@@ -56,6 +57,16 @@ BREAK_SOUND = 0x004338F0
 VOL_3D_L = 0x00693C44
 VOL_3D_R = 0x00693C46
 VOL_3D_PAN = 0x00689DE4
+
+# `kara_rootck2` (`0x4DF570`), where its search of the guide areas ends and `Dest` is worked out from nine words of
+# its frame, which only a search that reached the target has written: traced for the others (`rk=`).
+BREAK_ROUTE = 0x004DFB69
+BREAK_ROUTE_BYTES = bytes.fromhex("8A44243F")  # MOV AL,[ESP+0x3F]
+ROUTE_BEST = 0x60  # The best route's length, from that instruction's ESP: 0x7FFFFFFF when none was found.
+# The flag byte, then the words: the point on the first edge (x, z), the point after it and the edge's two corners.
+ROUTE_FLAG = 0x3F
+ROUTE_WORDS = (0x38, 0x2C, 0x88, 0x5C, 0x64, 0x6C, 0x74, 0x7C)
+ROUTE_WORK = 0x00988628  # The work `Root_ck` is routing.
 
 # Addresses and offsets in bio2 1.10, named as in the IDA database and openre.
 PL = 0x00989EF0  # the player's work
@@ -862,8 +873,10 @@ class Game:
     """The game's memory and what the tool notes from it; a backend below runs the process."""
 
     def __init__(self) -> None:
-        self.sound_byte: int | None = None  # What `watch_sounds` overwrote.
+        # The breakpoints besides `BREAK_PAD`: the byte each overwrote, and what notes a stop there from its ESP.
+        self.watches: dict[int, tuple[int, Callable[[int], None]]] = {}
         self.sounds: list[str] = []  # What's played since `trace_line` last took them.
+        self.routes: list[str] = []  # The route searches that found none since then.
 
     def read(self, address: int, size: int) -> bytes:
         raise NotImplementedError
@@ -871,10 +884,32 @@ class Game:
     def write(self, address: int, data: bytes) -> None:
         raise NotImplementedError
 
+    def watch(self, address: int, note: Callable[[int], None]) -> None:
+        """Stop at `address` too, for `note` to read what it wants there; the game then runs on."""
+        self.watches[address] = (self.u8(address), note)
+        self.write(address, b"\xcc")
+
     def watch_sounds(self) -> None:
         """Note every sound effect `SsPlay` starts in `self.sounds`."""
-        self.sound_byte = self.u8(BREAK_SOUND)
-        self.write(BREAK_SOUND, b"\xcc")
+        self.watch(BREAK_SOUND, self.record_sound)
+
+    def watch_routes(self) -> None:
+        """Note in `self.routes` what each `kara_rootck2` that found no route takes `Dest` from."""
+        if self.read(BREAK_ROUTE, len(BREAK_ROUTE_BYTES)) != BREAK_ROUTE_BYTES:
+            raise SystemExit(f"unexpected code at {BREAK_ROUTE:#x}: is this bio2 1.10?")
+        self.watch(BREAK_ROUTE, self.record_route)
+
+    def record_route(self, esp: int) -> None:
+        """Note the words a route search that found no route is about to read, from its frame at `esp`: the slot of
+        the work it routes (32 for the partner's), then the flag and the eight words in hex."""
+        esp &= 0xFFFFFFFF
+        if self.u32(esp + ROUTE_BEST) != 0x7FFFFFFF:
+            return
+        work = self.u32(ROUTE_WORK)
+        slots = enemy_slots(self)
+        slot = slots.index(work) if work in slots else 32 if work == self.u32(SPLAYER) else -1
+        words = [self.u8(esp + ROUTE_FLAG), *(self.u32(esp + offset) for offset in ROUTE_WORDS)]
+        self.routes.append(f"{slot}:" + ",".join(f"{word:x}" for word in words))
 
     def record_sound(self, esp: int) -> None:
         """Note the sound `SsPlay` is starting, from its arguments on the stack at `esp`."""
@@ -925,12 +960,13 @@ class PtraceGame(Game):
             return SystemExit("the game exited at start-up (code 13: no display or GPU; see game.log and xvfb.log)")
         return SystemExit("the game exited")
 
-    def note_sound(self, tid: int, regs: Regs) -> None:
-        """Record a stop on `SsPlay`, and run the instruction under it."""
-        self.record_sound(regs.rsp)
-        regs.rip = BREAK_SOUND
+    def note_watch(self, tid: int, regs: Regs, address: int) -> None:
+        """Note a stop on a watched instruction, and run the instruction under it."""
+        original, note = self.watches[address]
+        note(regs.rsp)
+        regs.rip = address
         ptrace(PTRACE_SETREGS, tid, 0, ctypes.addressof(regs))
-        self.step_over(tid, BREAK_SOUND, self.sound_byte)
+        self.step_over(tid, address, original)
         ptrace(PTRACE_CONT, tid)
 
     def seize_threads(self) -> None:
@@ -974,8 +1010,8 @@ class PtraceGame(Game):
                 if regs.rip - 1 == BREAK_PAD:
                     self.breaks += 1
                     return tid, regs
-                if self.sound_byte is not None and regs.rip - 1 == BREAK_SOUND:
-                    self.note_sound(tid, regs)
+                if regs.rip - 1 in self.watches:
+                    self.note_watch(tid, regs, regs.rip - 1)
                     continue
             ptrace(PTRACE_CONT, tid, 0, sig)
 
@@ -1551,6 +1587,9 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
     fields.append(result_trace(game))
     fields.append("snd=" + ("/".join(game.sounds) or "-"))
     game.sounds.clear()
+    if game.routes:
+        fields.append("rk=" + ";".join(game.routes))
+        game.routes.clear()
     if game.u32(FG_SYSTEM) & 0x100000:
         fields.append(die_trace(game))
     return " ".join(fields)
@@ -1968,12 +2007,13 @@ class DebugGame(Game):
         if code in win.BREAKPOINTS:
             if address == BREAK_PAD:
                 return True
-            if self.sound_byte is not None and address == BREAK_SOUND:
+            if address in self.watches:
+                original, note = self.watches[address]
                 context = self.process.get_context(tid)
-                self.record_sound(context.Esp)
-                self.step_over(tid, context, BREAK_SOUND, self.sound_byte)
+                note(context.Esp)
+                self.step_over(tid, context, address, original)
                 return False
-            if address not in (BREAK_PAD, BREAK_SOUND):
+            if address not in (BREAK_SOUND, BREAK_ROUTE):
                 # The loader's breakpoints, once in 64-bit code and once in 32-bit.
                 return False
         # Not ours: the game's own handlers decide.
@@ -2239,6 +2279,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
             original = game.u8(BREAK_PAD)
             game.write(BREAK_PAD, b"\xcc")
             game.watch_sounds()
+            game.watch_routes()
             rush = Rush(game, getattr(args, "rush", None))
 
             started = time.monotonic()
@@ -2267,6 +2308,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                         settled += 1
                     if settled > SETTLE_TICKS:
                         game.sounds.clear()
+                        game.routes.clear()
                         tick = 0
                         cursor = 0
                         pad = 0
