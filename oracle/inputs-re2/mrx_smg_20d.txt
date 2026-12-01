@@ -1,0 +1,32 @@
+# room 20D behind Mr. X: EQUIP the sub-machine gun from slot 2, aim and fire bursts of 30 ticks with 30 between
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+470 aim
+490 aim fire
+520 aim
+550 aim fire
+580 aim
+610 aim fire
+640 aim
+670 aim fire
+700 aim
+730 aim fire
+760 aim
+790 aim fire
+820 aim
+850 aim fire
+880 aim
+910 aim fire
+940 aim
+970 aim fire
+1000 aim
+1030 aim fire
+1060 aim

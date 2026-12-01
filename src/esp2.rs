@@ -1242,6 +1242,17 @@ impl Effects {
             0x46 => self.flame(index, sca),
             0x0e => self.spark_strike(index),
             0x3e => self.spark_miss(index),
+            // `Esp_40`: down on the floor it last found (`+0x14`) and still,
+            // with no fall, no `+2` and nothing more to run.
+            0x40 => {
+                let this = &mut self.slots[index];
+                this.pos[1] = this.ground as i16;
+                this.start = 0;
+                this.accel[1] = 0;
+                this.velocity[1] = 0;
+                this.update = 0;
+                this.next_flags &= !1;
+            }
             // `Esp_3F`: a spark that meets a wall is hidden.
             0x3f => {
                 let ground = Self::ground_masked(sca, slot.pos, 0x80);
@@ -1298,9 +1309,10 @@ impl Effects {
                 this.countdown = count;
             }
             // `Esp_1C`: a fire goes out in water above it, stops sliding
-            // back, and runs the behaviour `+2` names with the floor more than
-            // 900 above it or changed under it, else the one `+3` names (on a
-            // floor that is a record's).
+            // back, and runs the behaviour `+2` names with the floor above it
+            // (`Sca_ck_hit` from 900 over it, and the 900 added back to the
+            // probe's height for the test) or changed under it, else the one
+            // `+3` names (on a floor that is a record's).
             0x1c => {
                 let level = crate::zombie2::water_ck(
                     &self.water,
@@ -1318,9 +1330,9 @@ impl Effects {
                     this.velocity[0] = 0;
                 }
                 let slot = self.slots[index];
-                let above = [slot.pos[0], slot.pos[1].wrapping_sub(0x384), slot.pos[2]];
-                let ground = Self::ground(sca, above);
-                if ground.height < i32::from(slot.pos[1]) + 0x384 {
+                let [x, y, z] = slot.pos.map(i32::from);
+                let ground = Self::ground_wide(sca, [x, y - 0x384, z], 0x2000);
+                if ground.height < y {
                     self.behave(index, slot.start, sca);
                     return;
                 }
@@ -2393,7 +2405,11 @@ impl Effects {
 
     /// [`Self::ground`] with `Sca_ck_hit`'s mask.
     fn ground_masked(sca: Option<&Sca>, pos: [i16; 3], mask: u16) -> crate::sca::Ground {
-        let pos = pos.map(i32::from);
+        Self::ground_wide(sca, pos.map(i32::from), mask)
+    }
+
+    /// [`Self::ground_masked`] at a point past a `short`'s reach.
+    fn ground_wide(sca: Option<&Sca>, pos: [i32; 3], mask: u16) -> crate::sca::Ground {
         sca.map_or_else(
             || crate::sca::Ground {
                 blocked: pos[1] > 0,
@@ -4682,6 +4698,148 @@ pub(crate) mod tests {
         effects.behave(0, 0x46, None);
         let slot = effects.slots[0];
         assert_eq!((slot.count, slot.size), (1, 700));
+    }
+
+    /// `Esp_1C` runs the behaviour `+2` names only with the floor above the
+    /// fire: one burning on a body within 900 of the floor (Mr. X's, from the
+    /// flame rounds) is left alone, and keeps the floor's height.
+    #[test]
+    fn a_fire_over_the_floor_is_left_to_burn() {
+        let fire = |y: i16| {
+            let mut effects = Effects::default();
+            effects.enter_room(bank_rows(4, &[(4, &[fire_block()])]));
+            effects.slots[0] = Slot {
+                flags: FLAG_LIVE | FLAG_ANIMATE,
+                kind: 5,
+                row: 4,
+                update: 0x1C,
+                // Behaviour 3 counts `+3` down: the sign that `+2` ran.
+                start: 3,
+                count: 5,
+                ground: 77,
+                pos: [0, y, 0],
+                ..Slot::default()
+            };
+            effects.behave(0, 0x1C, None);
+            (effects.slots[0].count, effects.slots[0].ground)
+        };
+        assert_eq!(fire(-818), (5, 0));
+        assert_eq!(fire(-1), (5, 0));
+        assert_eq!(fire(0), (5, 0));
+        assert_eq!(fire(1).0, 4, "under the floor");
+    }
+
+    /// A flame round's fire falls to the floor and `Esp_1C` lands it with
+    /// `Esp_40` (its `+2`): on the floor it last found, with no fall left
+    /// and nothing more to run.
+    #[test]
+    fn a_falling_fire_lands_on_the_floor_it_found() {
+        let mut effects = Effects::default();
+        effects.enter_room(bank_rows(4, &[(4, &[fire_block()])]));
+        effects.slots[0] = Slot {
+            flags: FLAG_LIVE | FLAG_ANIMATE | FLAG_INTEGRATE,
+            kind: 5,
+            row: 5,
+            update: 0x1C,
+            start: 0x40,
+            accel: [0, 11, 0],
+            velocity: [0, 154, 0],
+            next_flags: 3,
+            ground: 0,
+            pos: [0, 4, 0],
+            ..Slot::default()
+        };
+        effects.behave(0, 0x1C, None);
+        let slot = effects.slots[0];
+        assert_eq!((slot.pos[1], slot.update, slot.start), (0, 0, 0));
+        assert_eq!((slot.accel[1], slot.velocity[1]), (0, 0));
+        assert_eq!(slot.next_flags, 2);
+    }
+
+    /// A room whose floor has a box on it for the effects (`0x2000`),
+    /// `hundreds` high, over the origin.
+    fn boxed_floor(hundreds: u16) -> Sca {
+        Sca {
+            records: vec![crate::state::ScaRect {
+                x: -500,
+                z: -500,
+                width: 1000,
+                depth: 1000,
+                id: 0x2000,
+                kind: 0xF | hundreds << 11,
+                floor: 1,
+            }],
+            ..Sca::default()
+        }
+    }
+
+    /// `Esp_1C` lands a fire with `Esp_40` on the floor it found the tick
+    /// before, not the one this tick's probe finds, and a floor found without
+    /// a landing is kept for the next.
+    #[test]
+    fn a_fire_lands_on_the_floor_of_the_tick_before() {
+        let sca = boxed_floor(3);
+        let fire = |y: i16, ground: i32| {
+            let mut effects = Effects::default();
+            effects.enter_room(bank_rows(4, &[(4, &[fire_block()])]));
+            effects.slots[0] = Slot {
+                flags: FLAG_LIVE | FLAG_ANIMATE | FLAG_INTEGRATE,
+                kind: 5,
+                row: 5,
+                update: 0x1C,
+                start: 0x40,
+                velocity: [0, 154, 0],
+                ground,
+                pos: [0, y, 0],
+                ..Slot::default()
+            };
+            effects.behave(0, 0x1C, Some(&sca));
+            effects.slots[0]
+        };
+        // Over the box: nothing runs, and its top is kept.
+        let slot = fire(-400, 0);
+        assert_eq!((slot.update, slot.pos[1], slot.ground), (0x1C, -400, -300));
+        // Past its top the tick after: it lands there.
+        let slot = fire(-290, -300);
+        assert_eq!((slot.update, slot.pos[1]), (0, -300));
+        assert_eq!(slot.velocity[1], 0);
+        // The probe's height is the fire's less 900 as an `int`: a fire at
+        // the bottom of a `short` still finds the floor above it.
+        let slot = fire(i16::MIN + 100, 0);
+        assert_eq!((slot.update, slot.ground), (0x1C, -300));
+    }
+
+    /// Where a record rises past the probe (`DWORD_00695e84`), `Esp_1C`
+    /// runs the behaviour `+2` names if the floor changed and the one `+3`
+    /// names if it's the same.
+    #[test]
+    fn a_fire_beside_a_record_runs_one_of_its_two_behaviours() {
+        let sca = boxed_floor(15);
+        let fire = |ground: i32| {
+            let mut effects = Effects::default();
+            effects.enter_room(bank_rows(4, &[(4, &[fire_block()])]));
+            effects.slots[0] = Slot {
+                flags: FLAG_LIVE | FLAG_ANIMATE,
+                kind: 5,
+                row: 4,
+                update: 0x1C,
+                // `Esp_40` lands it (`+2`), and nothing answers for `+3`.
+                start: 0x40,
+                count: 0,
+                ground,
+                pos: [0, -100, 0],
+                ..Slot::default()
+            };
+            effects.behave(0, 0x1C, Some(&sca));
+            effects.slots[0]
+        };
+        // The floor it had: `+3`, and it burns on.
+        let slot = fire(0);
+        assert_eq!((slot.update, slot.pos[1], slot.ground), (0x1C, -100, 0));
+        // The floor was another: `+2` lands it on the one it had, and the
+        // new one is kept.
+        let slot = fire(-50);
+        assert_eq!((slot.update, slot.pos[1], slot.ground), (0, -50, 0));
     }
 
     #[test]

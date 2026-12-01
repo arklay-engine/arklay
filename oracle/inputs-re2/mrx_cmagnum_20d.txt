@@ -1,0 +1,37 @@
+# room 20D behind Mr. X: EQUIP the custom magnum from slot 2, aim and fire four times (every 60 ticks), walk to where he goes down, and take what he drops (a press every 40 ticks from 840)
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+470 aim
+490 aim fire
+492 aim
+550 aim fire
+552 aim
+610 aim fire
+612 aim
+670 aim fire
+672 aim
+700
+710 up
+738
+840 confirm
+844
+880 confirm
+884
+920 confirm
+924
+960 confirm
+964
+1000 confirm
+1004
+1040 confirm
+1044
+1080 confirm
+1084

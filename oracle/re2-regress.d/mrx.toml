@@ -1,0 +1,204 @@
+# Mr. X (Tyrant 1, `Em_2A`, `enemy/2a/enemy.lua`, #391). Room 20D in scenario B (flag 1:1) with 4:78 set, which says
+# he has already come through the room's wall: the room places him on the floor (`Type` 0, life 300 past 20000, 240 on
+# EASY), facing -z, and he walks at the player.
+
+# From room 20C's door with no input: his walk, the swings from either side and the shove into the wall until the
+# player is dead, and his walk away from the body (`Routine_1` 0x12).
+[[run]]
+name = "mrx_walk_20d"
+room = "20D"
+sound = false
+ticks = 1100
+setup_script = "mrx_20d.lua"
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["p.hp < 0", "zm0.r1 == 5", "zm0.r1 == 6", "zm0.r1 == 18"]
+frames = [344, 1099]
+frame_stride = 8
+# 0.12 measured
+frame_max_mean = 0.22
+record = "--warp 20D:-26510:0:-24891:3752 --flag 1:1 --flag 4:78 --life 200"
+
+# The same with 30 life: the overhead blow (`Routine_1` 3), which kills, and the lift by the neck (`Routine_1` 0x10).
+[[run]]
+name = "mrx_neck_20d"
+room = "20D"
+sound = false
+# recorded for 1000 ticks; the game over ends on 916, where the original is back at its title
+ticks = 916
+setup_script = "mrx_neck_20d.lua"
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["p.hp < 0", "zm0.r1 == 3", "zm0.r1 == 16"]
+frames = [344, 915]
+frame_stride = 8
+# 0.15 measured
+frame_max_mean = 0.25
+record = "--warp 20D:-26510:0:-24891:3752 --flag 1:1 --flag 4:78 --life 30"
+
+# mrx_walk_20d on HARD (`hard_mode`): 150 more life, and each blow takes more but the right hand's swing, which takes
+# less.
+[[run]]
+name = "mrx_hard_20d"
+room = "20D"
+difficulty = "hard"
+sound = false
+ticks = 1000
+setup_script = "mrx_hard_20d.lua"
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+expect = "match"
+requires = ["p.hp < 0", "zm0.life == 20450"]
+frames = [344, 999]
+frame_stride = 8
+# 0.13 measured
+frame_max_mean = 0.23
+record = "--warp 20D:-26510:0:-24891:3752 --flag 1:1 --flag 4:78 --life 200"
+
+# On EASY, whose `Rnd` makes the first hit the one in four that flinches (`FUN_004822f0`): from 6800 behind him, the
+# handgun fired as soon as it is up hits his back before he has turned (`Damage_flg` 0x20), and he flinches forward
+# (`FUN_00480440`, clip 9). The second hit lands during that flinch and is not the one in four: `FUN_00480560` puts back
+# the routines the shot found, a flinch's, so he starts his walk again. The later hits come from the front; the one on
+# 430 reaches him over the room's low furniture, the shot's line looking at his neck's height (`Neck_no` 9).
+[[run]]
+name = "mrx_back_20d"
+room = "20D"
+difficulty = "easy"
+sound = false
+ticks = 900
+setup_script = "mrx_back_20d.lua"
+input = "mrx_back_20d.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.m0 == 9", "zm0.life < 20100"]
+frames = [344, 899]
+frame_stride = 8
+# 0.16 measured
+frame_max_mean = 0.26
+record = "--warp 20D:-22400:0:-17500:1024 --flag 1:1 --flag 4:78 --life 200"
+
+# The weapon runs start 5300 behind him, where he is placed facing away, and EQUIP the weapon from slot 2 through the
+# status screen, as the weapon runs of room 118 do.
+
+# The custom magnum (weapon 6, 100 a hit): the first shot hits his back before he has turned (`Damage_flg` 0x20) and is
+# the one in four that flinches, so he flinches forward (`FUN_00480440`, clip 9). The fourth takes him under 20000: he
+# goes down on one knee (`FUN_00480480`, clip 10), which raises his dead flag (6:198) and `Type`'s 0x4000. The room's
+# script then starts its drop (`main_02`): 151 ticks later the 30 handgun bullets lie where he is, and the player, who
+# has walked up to him, takes them (item 0x14, flag 8:208).
+[[run]]
+name = "mrx_cmagnum_20d"
+room = "20D"
+sound = false
+ticks = 1200
+setup_script = "mrx_cmagnum_20d.lua"
+input = "mrx_cmagnum_20d.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.life < 20000", "zm0.m0 == 9", "zm0.m0 == 10", "inv has 14"]
+frames = [344, 1199]
+frame_stride = 8
+# 0.09 measured
+frame_max_mean = 0.19
+record = "--warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 2:0x06:8"
+
+# The custom handgun (weapon 4, 15 a hit, in bursts of three), fire held 40 ticks in every 60: the flinches from in
+# front on either clip (`FUN_004803d0`), his swing at the player, and the knee.
+[[run]]
+name = "mrx_custom_20d"
+room = "20D"
+sound = false
+ticks = 1100
+setup_script = "mrx_custom_20d.lua"
+input = "mrx_custom_20d.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.life < 20000", "zm0.m0 == 4", "zm0.m0 == 5"]
+frames = [344, 1099]
+frame_stride = 8
+# 0.10 measured
+frame_max_mean = 0.20
+record = "--warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 2:0x04:18 --give 3:0x14:60"
+
+# The custom shotgun (weapon 8) every 50 ticks: its row by band, the blood's eight drops (`FUN_0047fea0`), and the knee.
+[[run]]
+name = "mrx_cshotgun_20d"
+room = "20D"
+sound = false
+ticks = 1100
+setup_script = "mrx_cshotgun_20d.lua"
+input = "mrx_cshotgun_20d.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.life < 20000", "zm0.m0 == 10"]
+frames = [344, 1099]
+frame_stride = 8
+# 0.07 measured
+frame_max_mean = 0.17
+record = "--warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 2:0x08:7 --give 3:0x15:30"
+
+# As Claire, the grenade launcher's flame rounds (weapon 0xA) every 50 ticks: each hit sets `FUN_00480220`'s seven flames
+# (kind 5, row 4) on his parts.
+[[run]]
+name = "mrx_flame_20d"
+room = "20D"
+character = 1
+player = 1
+sound = false
+ticks = 1100
+setup_script = "mrx_flame_20d.lua"
+input = "mrx_flame_20d.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 10", "zm0.life < 20100"]
+frames = [344, 1099]
+frame_stride = 8
+# 0.19 measured: the bursts' blaze is drawn paler than the original's red (856 and 1056, 5.0; #1042)
+frame_max_mean = 0.29
+record = "--start claire --warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 2:0xA:30"
+
+# The sub-machine gun (weapon 0xF) in bursts of 30 ticks with 30 between: `FUN_00480130`'s drop on each hit, and its
+# later drops on the callback's counts 4, 7 and 10 while fire is held (`Key & 0x40`).
+[[run]]
+name = "mrx_smg_20d"
+room = "20D"
+sound = false
+ticks = 1100
+setup_script = "mrx_smg_20d.lua"
+input = "mrx_smg_20d.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.life < 20000"]
+frames = [344, 1099]
+frame_stride = 8
+# 0.10 measured
+frame_max_mean = 0.20
+record = "--warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 2:0xF:100 --give 3:0x1B:100"
+
+# As Claire, her own handgun (weapon 3) every 24 ticks from the start, with no status screen: the first shots hit his
+# back while he turns.
+[[run]]
+name = "mrx_clairegun_20d"
+room = "20D"
+character = 1
+player = 1
+sound = false
+ticks = 1100
+setup_script = "mrx_clairegun_20d.lua"
+input = "mrx_clairegun_20d.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.life < 20200", "zm0.r0 == 2"]
+frames = [344, 1099]
+frame_stride = 8
+# 0.08 measured
+frame_max_mean = 0.18
+record = "--start claire --warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 0:3:200"

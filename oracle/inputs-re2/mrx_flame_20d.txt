@@ -1,0 +1,36 @@
+# room 20D behind Mr. X as Claire: EQUIP the grenade launcher with flame rounds from slot 2, aim and fire every 50 ticks
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+470 aim
+490 aim fire
+492 aim
+540 aim fire
+542 aim
+590 aim fire
+592 aim
+640 aim fire
+642 aim
+690 aim fire
+692 aim
+740 aim fire
+742 aim
+790 aim fire
+792 aim
+840 aim fire
+842 aim
+890 aim fire
+892 aim
+940 aim fire
+942 aim
+990 aim fire
+992 aim
+1040 aim fire
+1042 aim
