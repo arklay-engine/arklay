@@ -1,6 +1,6 @@
 # `sce_shake_on`
 
-Offsets the whole picture by a few pixels, until the next `sce_shake_on`.
+Offsets the whole picture by a few pixels for the current tick.
 
 | | |
 | --- | --- |
@@ -27,9 +27,10 @@ sce_shake_on(x, y);
 
 As the original's `Sce_shake_on`, which calls `SetGeomOffset`: the offset
 applies to the 3D projection, the masks, the sprites and the background
-alike, and holds until the next `sce_shake_on`. It does not shake on its
-own: a script makes a shake by changing the offset every tick, and ends it
-with `sce_shake_on(0, 0)`.
+alike. It lasts for the tick it runs on only: the offset is cleared at the
+start of every tick, as the original's `ResetGeom` does. It does not shake
+on its own: a script makes a shake by setting the offset again every tick,
+and the shake ends when it stops.
 
 ## Example
 

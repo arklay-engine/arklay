@@ -693,7 +693,7 @@ regression/cross-check, not an independent oracle.
   `--all-targets --all-features -D warnings`, the unit and fast integration
   tests and the doc build, in the `fast-release` profile (release code
   without LTO). It is budgeted at five minutes cold and is what to run before
-  pushing. `./scripts/check.sh --ci` runs everything the Linux CI job does:
+  pushing. `./scripts/check.sh --ci` covers CI's Linux lint and test jobs:
   also the debug tests, the `--no-default-features` check and the fuzz
   compile check. `./scripts/check.sh --full` adds every ignored test (the
   real-asset suite and the asset-gated unit tests) when `ARKLAY_RE1_ROOT` and

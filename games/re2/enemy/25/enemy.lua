@@ -2128,7 +2128,7 @@ end
 -- the body, part 0, then four draws of its legs' parts, each still on it
 -- taking that row and row 5. Then it dies as the handguns' do. Its
 -- `FUN_00473490(e, 0x202f2f)`, the 20 parts' `Poly_rgb` charred, isn't
--- ported (the script has no way to set them).
+-- ported.
 local function die_flame(e)
     if e:routine(2) == 0 and e:var(REVIVED) == 0 then
         local row = e:var(WATER) & 0xFFFF ~= 0 and 5 or 4

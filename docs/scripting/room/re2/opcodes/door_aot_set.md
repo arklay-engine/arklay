@@ -14,7 +14,7 @@ Puts a door in one of the room's area slots: its box, and the room, position and
 
 ```c
 door_aot_set(slot, sce, sat, floor, super, x, z, w, d,
-             next_x, next_y, next_z, next_dir, next_stage, next_room, next_cut, 0,
+             next_x, next_y, next_z, next_dir, next_stage, next_room, next_cut, next_floor,
              do2, door_type, sound, lock, key, 0);
 ```
 
@@ -33,7 +33,7 @@ door_aot_set(slot, sce, sat, floor, super, x, z, w, d,
 | `next_stage` | `u8` | The stage to go to, from 0. |
 | `next_room` | `u8` | The room to go to. |
 | `next_cut` | `u8` | The camera the player arrives under (low six bits). |
-| `_` | `u8` | Not read. Write 0. |
+| `next_floor` | `u8` | The floor the player arrives on, taken as written, not worked out from `next_y`. |
 | `do2` | `u8` | The DO2 file of the door animation. |
 | `door_type` | `u8` | The door type, which the DO2 animation is given. |
 | `sound` | `u8` | The door's sound. |
@@ -50,8 +50,8 @@ it:
 
 - **An open door** (`lock` bit 7 clear, or its unlocked bit already set)
   plays the door animation and loads room `next_room` of stage `next_stage`,
-  with the player at `next_x, next_y, next_z` facing `next_dir`, under
-  camera `next_cut`.
+  with the player at `next_x, next_y, next_z` on floor `next_floor`, facing
+  `next_dir`, under camera `next_cut`.
 - **A locked door** does not open. With `key` `0xFE`, it shows "You unlocked
   it." and sets its unlocked bit, so the next use opens it. With `0xFF`, it
   shows "It's locked from inside." and stays locked. Otherwise `key` is an

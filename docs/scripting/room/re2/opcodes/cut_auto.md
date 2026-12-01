@@ -20,12 +20,12 @@ cut_auto(on);
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `on` | `u8` | `0` holds the camera; any other value releases it. |
+| `on` | `u8` | `1` releases the camera; any other value, `0` included, holds it. |
 
 ## Behaviour
 
 Sets the camera hold that [`cut_chg`](cut_chg.md) sets, without switching
-the camera. With `on` not 0 the hold is released and the camera on screen
+the camera. With `on` 1 the hold is released and the camera on screen
 stays until the player's position, checked against the room's camera
 switches, chooses another. Unlike [`cut_old`](cut_old.md), it does not go back
 to the remembered camera.

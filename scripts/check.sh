@@ -8,7 +8,8 @@
 #                               the unit and fast integration tests, the
 #                               library packages' tests and the rustdoc build,
 #                               in one profile
-#   ./scripts/check.sh --ci     everything the Linux CI job runs: the session
+#   ./scripts/check.sh --ci     what CI's Linux `lint` and `test` jobs and
+#                               `test-fast-release` check: the session
 #                               tier plus the second test profile, the real
 #                               test binaries' non-ignored tests,
 #                               --no-default-features, the fuzz compile check

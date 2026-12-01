@@ -27,8 +27,7 @@ cut_chg(cut);
 Remembers the camera on screen for [`cut_old`](cut_old.md), switches to
 camera `cut & 0x7F` at once (script variable 26 reads it from then on), and
 holds the camera: the player's position no longer switches it until a
-[`cut_old`](cut_old.md) or a [`cut_auto`](cut_auto.md) with a non-zero
-operand. Only one camera is remembered, so a second `cut_chg` before the
+[`cut_old`](cut_old.md) or a [`cut_auto`](cut_auto.md) with operand `1`. Only one camera is remembered, so a second `cut_chg` before the
 `cut_old` replaces the camera it goes back to.
 
 Entering a room releases the hold.

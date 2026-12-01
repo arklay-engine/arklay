@@ -44,11 +44,14 @@
 ---    25/enemy.lua                    the giant spider (Em_25)
 ---    26/enemy.lua                    the young spiders (Em_26)
 ---    27/enemy.lua, 28/enemy.lua      the G embryos and the G adult (Em_27, Em_28)
+---    29/enemy.lua                    the cockroaches (Em_29)
 ---    2a/enemy.lua                    Mr. X (Em_2A)
 ---    2d/enemy.lua                    room 205's bodies in the walls (Em_2D)
 ---    2e/enemy.lua, 39/enemy.lua      the ivy and the poison ivy: ivy.update(e)
 ---    2f/enemy.lua                    the ivy's vines (Em_2F)
 ---    30/enemy.lua, 31/enemy.lua      G1 and G2 (Em_30, Em_31)
+---    33/enemy.lua                    G3 (Em_33)
+---    3a/enemy.lua, 3b/enemy.lua      the giant moth and its larvae (Em_3A, Em_3B)
 ---lib/
 ---    zombie.lua    Em_Zombie's machine, shared by the zombie ids
 ---    licker.lua    Em_22's machine, shared by 0x22 and 0x24
@@ -56,11 +59,11 @@
 ---```
 ---
 ---The engine only hands a body to a script for these ids: `0x10` to `0x21`,
----`0x22` and `0x24` (lickers), `0x23`, `0x25` to `0x28`, `0x2A`, `0x2D`, `0x2E`, `0x2F`,
----`0x39`, `0x30` and `0x31`. Any other enemy id a room places isn't modelled
----yet and takes no slot. An id the pack carries no script for leaves its
----bodies standing: the engine still runs its own part of the tick, but nothing
----moves them.
+---`0x22` and `0x24` (lickers), `0x23`, `0x25` to `0x2A`, `0x2D` to `0x31`, `0x33`,
+---`0x39`, `0x3A` and `0x3B`. Any other enemy id a room places isn't modelled
+---yet: it takes its slot but gets no body. An id the pack carries no script
+---for leaves its bodies standing: the engine still runs its own part of the
+---tick, but nothing moves them.
 ---
 ---The family code around the script is chosen by id, not by the script, so a
 ---mod that replaces `enemy/20/enemy.lua` still gets the dog's engine side
@@ -171,7 +174,7 @@
 ---  change state; [`e:step(ended)`](#Re2EnemyApi.step) moves to the next step
 ---  when a clip ended.
 ---- **Spare fields.** `e:var(i)` is the part of the work past the engine's
----  fields that only the script reads: 34 integers on every family but the
+---  fields that only the script reads: 40 integers on every family but the
 ---  lickers, 20 on a licker. A shipped script names each one with a
 ---  `local NAME <const> = i` and a comment giving the original's offset.
 ---  A few are written by the engine before the call, and a script reads them
@@ -190,7 +193,7 @@
 ---
 ---| Family | Field | What the engine writes |
 ---| --- | --- | --- |
----| Dog, crow, Mr. X | 20 | `Ground`, the floor height under the body ([`e:ground`](#Re2EnemyApi.ground); a licker's is there too, outside its own 20 fields, and `e:ground` is how it reads it) |
+---| Dog, crow, Mr. X, G adult, giant moth | 20 | `Ground`, the floor height under the body ([`e:ground`](#Re2EnemyApi.ground); a licker's is there too, outside its own 20 fields, and `e:ground` is how it reads it) |
 ---| Dog | 21, 22 | the jaw's (part 4's) x and z as the last tick left it ([`e:jaw`](#Re2EnemyApi.jaw)) |
 ---| Dog | 18 | counted up after `update` on every tick the dog didn't move or touched a body, else cleared |
 ---| Mr. X | 14 to 19 | parts 12 and 15's x, y and z ([`e:hand`](#Re2EnemyApi.hand)) |
@@ -265,12 +268,12 @@ local Re2EnemyApi = {}
 -- # State machine and spare fields
 
 ---One of the work's spare fields, the state the script keeps across ticks.
----@param index integer From 0: up to 33, or up to 19 on a licker.
+---@param index integer From 0: up to 39, or up to 19 on a licker.
 ---@return integer value The stored value (32-bit signed).
 function Re2EnemyApi:var(index) end
 
 ---Store a spare field.
----@param index integer From 0: up to 33, or up to 19 on a licker.
+---@param index integer From 0: up to 39, or up to 19 on a licker.
 ---@param value integer A signed 32-bit value; one out of range raises an error.
 function Re2EnemyApi:set_var(index, value) end
 
@@ -1784,7 +1787,7 @@ function Re2EnemyApi:same_id() end
 ---room.
 ---@param id integer
 ---@param kind integer Its `Type`.
----@param vars table<integer, integer> Spare fields to set before its first run, `{ [index] = value }`, each index below 34.
+---@param vars table<integer, integer> Spare fields to set before its first run, `{ [index] = value }`, each index below 40.
 ---@param be_flg? integer `Be_flg` bits to OR into the new work as it's taken.
 ---@param floor? integer `nFloor` for the new work, where the copy would keep the last's (`Em_2E` gives its vines its own).
 ---@return integer? slot The slot it gave, `nil` if none.

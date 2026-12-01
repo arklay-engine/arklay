@@ -21,7 +21,7 @@ work_set(kind, index);
 | Parameter | Width | Description |
 | --- | --- | --- |
 | `kind` | `u8` | What to act on: `1` the player, `2` the partner (`splayer_work`), `3` the character in enemy slot `index`, `4` room object `index`. |
-| `index` | `u8` | The enemy slot (kind 3, `0` to `31`) or the object slot (kind 4). Not read for kinds 1 and 2; write 0. |
+| `index` | `u8` | The enemy slot (kind 3, `0` to `31`; `255` is the partner and `254` the player, as the original reads a signed byte there) or the object slot (kind 4). Not read for kinds 1 and 2; write 0. |
 
 ## Behaviour
 
@@ -40,8 +40,10 @@ These instructions then apply to the chosen work: [`pos_set`](pos_set.md),
 [`sce_parts_down`](sce_parts_down.md).
 
 The port checks the target when `work_set` runs. Kind 2 selects the partner
-only if a character is in the partner's slot, kind 3 only if a character is in
-enemy slot `index`, and kind 4 only if the room has object record `index`.
+only if a character is in the partner's slot (so does kind 3 with index 255,
+while kind 3 with index 254 selects the player), kind 3 otherwise only if a
+character is in enemy slot `index`, and kind 4 only if the room has object
+record `index`.
 Any other case, including a kind the port does not know, selects a work the
 engine does not model. On such a work the instructions above do nothing, and
 those without a case for it (`pos_set`, `dir_set` and most `plc_*`) log
