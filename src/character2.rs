@@ -738,7 +738,7 @@ fn body_of(game: &GameState, index: i16) -> Option<[i32; 3]> {
     let slot = match index {
         0 => return Some(game.entities[0].pos),
         1 => SPLAYER_SLOT,
-        _ => usize::try_from(index - 2).ok()?,
+        _ => usize::try_from(i32::from(index) - 2).ok()?,
     };
     let character = game.re2.characters.0.get(slot)?.as_deref()?;
     Some(character.body.pos)
@@ -749,7 +749,7 @@ fn body_of(game: &GameState, index: i16) -> Option<[i32; 3]> {
 fn grab(game: &mut GameState, index: i16, base: [i16; 3], model: &Emd) {
     let slot = match index {
         1 => SPLAYER_SLOT,
-        _ => match usize::try_from(index - 2) {
+        _ => match usize::try_from(i32::from(index) - 2) {
             Ok(slot) => slot,
             Err(_) => return,
         },
@@ -2419,8 +2419,10 @@ fn player_at(game: &GameState, pending_place: bool) -> ([i32; 3], u16) {
 /// `loading`: the room's load (see [`player_at`]).
 fn root_ck_sys(game: &GameState, room: &RoomState, character: &mut Character, loading: bool) {
     let Some(partner) = character.partner.as_deref_mut() else {
-        // Anyone else's `Type` has `0x1000`, so only its turn counts.
+        // Anyone else's `Type` has `0x1000`: its turn counts, and its
+        // `Dest` is its `Sce_free2` and `Sce_free3`.
         count_root_turn(&mut character.work.root_turn);
+        crate::partner2::scene_dest(&mut character.work, character.kind);
         return;
     };
     let sca = room
@@ -2803,6 +2805,19 @@ fn keep_joints_with(
 mod tests {
     use super::*;
     use crate::state::RoomId;
+
+    /// A script's `Sce_free3` names a body by its `player_work` index: 0 the
+    /// player, 2 on the enemy slots. Any other word names nobody, the
+    /// lowest one included.
+    #[test]
+    fn a_scene_word_that_names_no_body_finds_none() {
+        let mut game = GameState::default();
+        game.entities[0].pos = [1, 2, 3];
+        assert_eq!(body_of(&game, 0), Some([1, 2, 3]));
+        for index in [2, -1, i16::MIN, i16::MAX] {
+            assert_eq!(body_of(&game, index), None);
+        }
+    }
 
     /// Room 304's `sce_espr_on` on the player's part 8, at a vector off
     /// it: the effect starts on the part's `Workm` as the last tick left

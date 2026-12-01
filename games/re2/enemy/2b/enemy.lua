@@ -5,8 +5,9 @@
 -- and the animation before `update`, and `Oba_ck_em` and `Sca_ck_em` after
 -- it. The player's side of its blows, `FUN_00483410`, is in the engine.
 --
--- Not ported: the hits (`Routine_0` 2) and the rocket's kill (3), and the
--- light it gives its cut (`FUN_00481f30`).
+-- Not ported: the hits (`Routine_0` 2) and the rocket's kill (3), the
+-- light it gives its cut (`FUN_00481f30`), and the heartbeat's blend of
+-- part 5's own vertices (the parts hanging from it move).
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't
@@ -173,6 +174,11 @@ local function stagger_player(e)
     e:pl_hold()
 end
 
+-- `fg_stop |= 0x1000000`: `Pad_set` takes no input.
+local function stop_input(e)
+    e:set_flag(2, 7, true)
+end
+
 -- `FUN_00481c30`: the blow throws the player, back or round, on its `pSub1`
 -- clips.
 local function throw_player(e)
@@ -331,8 +337,10 @@ local function swing(e)
     next_sub(e, mot_play_sp(e, 2, 0xF))
     goto_player(e, 0x10)
     local close = turn < 300 and turn > -0x96 and e:distance() < 0x708
+    if has(e, FLAG_KILLING) then
+        stop_input(e)
+    end
     if has(e, FLAG_KILLING) and timer(e, 0) ~= 0 and close then
-        -- `fg_stop |= 0x1000000` (with the flag alone) isn't ported.
         local bx, _, bz = e:pos()
         e:player_goto_point(bx, bz, 0x80)
         local dx, dz = e:rotate(e:angle(), 100, 200)
@@ -377,10 +385,11 @@ local function double_slash(e)
         e:set_var(COOLDOWN, 0x30)
         if e:player_life() < 0 then
             set_flag(e, FLAG_KILLING)
-            -- `fg_system |= 0x4000100`; `fg_stop |= 0x1000000` isn't ported.
+            -- `fg_system |= 0x4000100`: a held death's `Die`.
             e:pl_held_kill()
             e:pl_start_die()
             go(e, 7)
+            stop_input(e)
             stagger_player(e)
         else
             throw_player(e)
@@ -466,6 +475,8 @@ local function impale(e)
         if e:move_cnt() == 0xB then
             e:pl_set_routine(5, 0, 0, 0)
             e:pl_hold()
+            -- The original stores the sum as it is; `set_player_angle`
+            -- keeps the player's facing to 12 bits.
             e:set_player_angle((e:angle() + 0x800) & 0xFFF)
             e:pl_set_base()
             for part = 8, 11 do

@@ -5907,6 +5907,10 @@ mod tests {
         assert_eq!(character.work.routine[..2], [4, 4]);
         assert_eq!(character.work.sce_flg_no, 33);
         assert_eq!(character.work.dest, [-15372, -14079]);
+        // `Plc_dest` writes the point to `Sce_free2` and `Sce_free3` too,
+        // which members 25 and 26 read.
+        assert_eq!(character_member(character, 25), Some(-15372));
+        assert_eq!(character_member(character, 26), Some(-14079));
         // `Plc_dest` takes the walk's turn from the character's table.
         assert_eq!(character.work.sce_free[0], 48);
         assert_eq!(character.body.pos, [5, 6, 7]);

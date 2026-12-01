@@ -7098,7 +7098,7 @@ impl Mover<'_, '_> {
                 self.work.routine[2] += u8::from(first) + u8::from(second);
                 if (6..0xE).contains(&(self.work.timers[0] as i16)) {
                     for part in [4, 7] {
-                        self.point_effect(4, 0x55, 0x448, 0, part);
+                        self.point_effect(4, 0x55, 0x448, 0, part, [0, 100, 0]);
                     }
                 }
                 self.work.spd[0] = self.work.spd[0].wrapping_sub(10).max(0);
@@ -7162,18 +7162,28 @@ impl Mover<'_, '_> {
         }
     }
 
-    /// `FUN_004817e0` with no point: `Esp_call` where a part's `Workm` is,
-    /// which the effect doesn't keep.
-    fn point_effect(&mut self, kind: u8, row: u8, size: u16, dir: i16, part: usize) {
+    /// `FUN_004817e0`: `Esp_call` at `point` on a part's `Workm`, which the
+    /// effect doesn't keep.
+    fn point_effect(
+        &mut self,
+        kind: u8,
+        row: u8,
+        size: u16,
+        dir: i16,
+        part: usize,
+        point: [i16; 3],
+    ) {
         let at = self
             .drawn_part(part)
-            .map_or(self.player.pos, |matrix| matrix.t);
+            .map_or(self.player.pos.map(|axis| axis as i16), |matrix| {
+                crate::esp2::apply_matrix(&matrix, point)
+            });
         self.work.effects.push(EffectCall {
             kind,
             row,
             size,
             dir,
-            at: at.map(|axis| axis as i16),
+            at,
             motion: None,
             on: None,
             turn: None,
@@ -8803,6 +8813,10 @@ pub fn plc_dest(work: &mut Work, id: u8, routine: u8, flag: u8, x: i16, z: i16) 
     work.sce_flg = 0;
     work.sce_free[1] = 0;
     work.dest = [x, z];
+    // `Sce_free2` and `Sce_free3` take the point too: a `_Spl` work's
+    // `Root_ck` copies them into `Dest` every tick.
+    work.sce_free[2] = x;
+    work.sce_free[3] = z;
 }
 
 /// `Plc_motion`: start clip `clip` of routine `routine`'s bank.
@@ -10975,9 +10989,59 @@ mod tests {
         assert_eq!(life, 200);
     }
 
+    /// The landing's dust (`FUN_004817e0`, effect 4, row 0x55) comes from
+    /// both feet (parts 4 and 7), 100 down each part's own y, on the
+    /// landing's ticks 6 to 13.
+    #[test]
+    fn the_super_tyrants_throw_lands_in_dust_at_the_feet() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 40, 0);
+        setup.work.routine = [MODE_HELD, 1, 0, 0];
+        let mut life = 200;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 2);
+        // The feet as the last draw left them: a quarter turn about z puts
+        // the part's y along the world's x.
+        let foot = |x: i32| Matrix {
+            m: rot_matrix([0, 0, 1024]),
+            t: [x, -50, 7],
+        };
+        let feet = || {
+            let mut parts = vec![None; 8];
+            parts[4] = Some(foot(1000));
+            parts[7] = Some(foot(2000));
+            parts
+        };
+        setup.work.parts = feet();
+        let down = crate::esp2::apply_matrix(&foot(0), [0, 100, 0]);
+        assert_ne!(down, [0, -50, 7]);
+        setup.work.effects.clear();
+        let mut dust = Vec::new();
+        for _ in 0..20 {
+            run_held_by(&mut setup, &mut life, tyrant, |_| true);
+            dust.push(setup.work.effects.len());
+            if setup.work.routine[2] != 3 {
+                break;
+            }
+            setup.work.parts = feet();
+        }
+        // Two a tick from the sixth tick to the thirteenth.
+        assert_eq!(dust[..14], [0, 0, 0, 0, 0, 2, 4, 6, 8, 10, 12, 14, 16, 16]);
+        let effects = &setup.work.effects;
+        assert!(
+            effects
+                .iter()
+                .all(|e| (e.kind, e.row, e.size) == (4, 0x55, 0x448))
+        );
+        assert_eq!(effects[0].at, [down[0] + 1000, down[1], down[2]]);
+        assert_eq!(effects[1].at, [down[0] + 2000, down[1], down[2]]);
+        assert!(effects.iter().all(|e| e.on.is_none()));
+    }
+
     /// A wall in the throw's way (`Sca_info`'s 1) takes the slam instead:
-    /// clip 1 with sounds `0x4020001` and `0x2290001`, the sit against it
-    /// (clip 5), the getting up (clip 2) and the player's own clip 6.
+    /// clip 1 with sounds `0x4020001` and `0x2290001`, a tick of the sit
+    /// against it (clip 5), the getting up (clip 2) and the player's own
+    /// clip 6.
     #[test]
     fn the_super_tyrants_throw_ends_against_a_wall() {
         let mut setup = Setup::new(0);
@@ -10992,15 +11056,19 @@ mod tests {
         run_held_by(&mut setup, &mut life, tyrant, |_| true);
         assert_eq!((setup.work.routine[2], setup.work.move_no), (6, 1));
         assert_eq!(setup.work.sounds, [0x401_0001, 0x402_0001, 0x229_0001]);
-        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 8);
-        assert_eq!(setup.work.move_no, 5);
+        // The sit's count starts at 0, so one tick of clip 5 ends it.
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 9);
+        assert_eq!((setup.work.move_no, setup.work.move_cnt), (5, 1));
         run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 10);
         assert_eq!((setup.work.move_no, setup.work.damage_cnt), (2, 0));
         run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 0xB);
+        assert_eq!(setup.work.move_no, 6);
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        assert_eq!(setup.work.bank, Bank::Pld);
         run_held_by(&mut setup, &mut life, tyrant, |work| {
             work.routine[0] == MODE_MOVE
         });
-        assert_eq!(setup.work.bank, Bank::Pld);
+        assert_eq!(setup.work.neck.flags & 0x12, 0);
     }
 
     /// A blow from behind (`Routine_1` 2) carries the player forward at 300

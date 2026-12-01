@@ -10171,7 +10171,13 @@ mod tests {
                 &tyrant(),
                 &setup,
                 1,
-                &["call_effect", "sound", "pl_", "player_goto_angle"],
+                &[
+                    "call_effect",
+                    "sound",
+                    "pl_",
+                    "player_goto_angle",
+                    "set_flag",
+                ],
             )
         }
 
@@ -10229,11 +10235,34 @@ mod tests {
             let (lua, log) = slash("w.pl = { life = 10, r = {} }");
             assert_eq!(
                 log[1..],
-                ["sound(5)", "pl_held_kill()", "pl_start_die()", "pl_hold()"]
+                [
+                    "sound(5)",
+                    "pl_held_kill()",
+                    "pl_start_die()",
+                    "set_flag(2,7,true)",
+                    "pl_hold()"
+                ]
             );
             assert_eq!(routines(&lua), [1, 7, 0, 0]);
             let state: (Vec<i64>, i64) = eval(&lua, "return w.pl.r, w.vars[1]");
             assert_eq!(state, (vec![2, 0, 0, 0], 8));
+        }
+
+        /// The kill's swing (`FUN_00480e80` under `+0x21c`'s 8) raises
+        /// `fg_stop`'s `0x1000000` on every tick, landed or not; a swing in
+        /// the fight leaves the pad alone.
+        #[test]
+        fn the_kills_swing_keeps_the_pad_stopped() {
+            let swing = |flags: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 2, 1, 0 }} w.cnt = 3 w.no = 2
+                     w.vars = {{ [1] = {flags} }} w.pl = {{ life = -1, r = {{}} }}
+                     w.parts = {{ [10] = {{ 5000, 5000 }} }}"
+                );
+                run(&tyrant(), &setup, 1, &["set_flag", "pl_"]).1
+            };
+            assert_eq!(swing(8), ["set_flag(2,7,true)"]);
+            assert!(swing(0).is_empty());
         }
 
         /// `FUN_004814b0`: the heart's morph weight on part 5 rises as the
