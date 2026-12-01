@@ -241,15 +241,15 @@ pub fn joint_matrices_from_locals(
 }
 
 /// Move joint `part` to `matrix`, off its parent, taking the joints under it
-/// along. Returns a bit for each joint it moved.
+/// along, each composed from its `local` (the draw's locals, as the body's
+/// work has them). Returns a bit for each joint it moved.
 pub fn detach_joint(
     skeleton: &model::Skeleton,
-    keyframe: &model::Keyframe,
+    local: &[Mat4x3],
     world: &mut [Mat4x3],
     part: usize,
     matrix: Mat4x3,
 ) -> u32 {
-    let local = joint_local_transforms(skeleton, keyframe);
     let Some(joint) = world.get_mut(part) else {
         return 0;
     };
@@ -949,6 +949,34 @@ fn trunc_div_12(value: i32) -> i32 {
 mod tests {
     use super::*;
     use crate::model::{Clip, ClipFrame, Keyframe, Skeleton};
+
+    /// A part taken off its parent takes the parts under it along, each
+    /// composed from the locals it is given (the draw's, with a place the
+    /// body's work put a part at), and nothing else moves.
+    #[test]
+    fn a_detached_part_takes_its_children_along_from_the_given_locals() {
+        let skeleton = Skeleton {
+            relative: vec![[0, -100, 0]; 4],
+            children: vec![vec![1, 3], vec![2], vec![], vec![]],
+        };
+        let at = |t: [i32; 3]| Mat4x3 {
+            r: IDENTITY_MATRIX,
+            t,
+        };
+        let mut local: Vec<Mat4x3> = (0..4).map(|_| at([0, -100, 0])).collect();
+        local[2] = at([5, 94, 6]);
+        let mut world: Vec<Mat4x3> = (0..4).map(|_| at([0; 3])).collect();
+        let moved = detach_joint(&skeleton, &local, &mut world, 1, at([1000, 2000, 3000]));
+        assert_eq!(moved, 0b110);
+        assert_eq!(world[1], at([1000, 2000, 3000]));
+        assert_eq!(world[2], at([1005, 2094, 3006]));
+        assert_eq!(world[0], at([0; 3]));
+        assert_eq!(world[3], at([0; 3]));
+        assert_eq!(
+            detach_joint(&skeleton, &local, &mut world, 9, at([1, 2, 3])),
+            0
+        );
+    }
 
     #[test]
     fn re2_blends_the_whole_root_and_wraps_every_step() {

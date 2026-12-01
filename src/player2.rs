@@ -963,6 +963,29 @@ pub struct Neck {
     pub body: Option<[i32; 3]>,
 }
 
+/// Where `part` hangs from its parent: the work's `own` place for it
+/// (`Work::joint_offsets`), else the `skeleton`'s; none for a part the
+/// skeleton doesn't have.
+pub(crate) fn part_place(
+    skeleton: &[[i16; 3]],
+    own: &[(u8, [i16; 3])],
+    part: usize,
+) -> Option<[i16; 3]> {
+    let skeleton = skeleton.get(part).copied()?;
+    Some(
+        own.iter()
+            .find(|(index, _)| usize::from(*index) == part)
+            .map_or(skeleton, |(_, at)| *at),
+    )
+}
+
+/// [`part_place`] for every part of the skeleton.
+pub(crate) fn part_places(skeleton: &[[i16; 3]], own: &[(u8, [i16; 3])]) -> Vec<[i16; 3]> {
+    (0..skeleton.len())
+        .filter_map(|part| part_place(skeleton, own, part))
+        .collect()
+}
+
 impl Work {
     /// What the work adds to a body's `pose`: its height and its head.
     pub fn set_parts0_y(&mut self, scale: i32) {
@@ -4009,24 +4032,15 @@ impl Mover<'_, '_> {
         })
     }
 
-    /// Where every part sits under its parent ([`Self::relative`]).
+    /// Where every part sits under its parent ([`part_places`]).
     pub(crate) fn part_places(&self) -> Vec<[i16; 3]> {
-        (0..self.tick.skeleton.relative.len())
-            .filter_map(|part| self.relative(part))
-            .collect()
+        part_places(&self.tick.skeleton.relative, &self.work.joint_offsets)
     }
 
     /// Where a part sits under its parent: the skeleton's, or what the work
     /// put in its place.
     fn relative(&self, part: usize) -> Option<[i16; 3]> {
-        let skeleton = self.tick.skeleton.relative.get(part).copied()?;
-        Some(
-            self.work
-                .joint_offsets
-                .iter()
-                .find(|(index, _)| usize::from(*index) == part)
-                .map_or(skeleton, |(_, at)| *at),
-        )
+        part_place(&self.tick.skeleton.relative, &self.work.joint_offsets, part)
     }
 
     /// `Joint_trans2`'s `Workm`s, in `parts`, from last tick's: the parts

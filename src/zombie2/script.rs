@@ -1078,7 +1078,7 @@ impl UserData for Api {
         // place, or what the work has put in its stead.
         methods.add_method_mut("part_offset", |_, e, part: usize| {
             let em = e.em();
-            let [x, y, z] = part_offset(
+            let [x, y, z] = player2::part_place(
                 &em.mover.tick.skeleton.relative,
                 &em.mover.work.joint_offsets,
                 part,
@@ -1093,15 +1093,14 @@ impl UserData for Api {
             "set_part_offset",
             |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
                 let em = e.em();
-                if part < em.mover.tick.skeleton.relative.len() {
-                    set_part_offset(
-                        &mut em.work().joint_offsets,
-                        part as u8,
-                        [x as i16, y as i16, z as i16],
-                    )
-                    .map_err(|error| mlua::Error::RuntimeError(error.to_owned()))?;
-                }
-                Ok(())
+                let parts = em.mover.tick.skeleton.relative.len();
+                set_part_offset(
+                    &mut em.work().joint_offsets,
+                    parts,
+                    part,
+                    [x as i16, y as i16, z as i16],
+                )
+                .map_err(|error| mlua::Error::RuntimeError(error.to_owned()))
             },
         );
 
@@ -2143,28 +2142,23 @@ impl UserData for Api {
     }
 }
 
-/// A part's place under its parent: the work's own (`joint_offsets`), else
-/// the skeleton's; none for a part the skeleton doesn't have.
-fn part_offset(skeleton: &[[i16; 3]], own: &[(u8, [i16; 3])], part: usize) -> Option<[i16; 3]> {
-    let skeleton = skeleton.get(part).copied()?;
-    Some(
-        own.iter()
-            .find(|(index, _)| usize::from(*index) == part)
-            .map_or(skeleton, |(_, at)| *at),
-    )
-}
-
-/// Put `part` at `at` under its parent, in place of what the work had there.
-/// Part 0 has no place to put: its is the clip's, which `Joint_move` writes
-/// each frame.
+/// Put `part` of a skeleton of `parts` at `at` under its parent, in place of
+/// what the work had there. Part 0 has no place to put, whatever the
+/// skeleton: its is the clip's, which `Joint_move` writes each frame. A part
+/// the skeleton doesn't have is passed by, and so is one past 255, which the
+/// work has no room for.
 fn set_part_offset(
     own: &mut Vec<(u8, [i16; 3])>,
-    part: u8,
+    parts: usize,
+    part: usize,
     at: [i16; 3],
 ) -> Result<(), &'static str> {
     if part == 0 {
         return Err("part 0's place is the clip's");
     }
+    let Some(part) = u8::try_from(part).ok().filter(|_| part < parts) else {
+        return Ok(());
+    };
     match own.iter_mut().find(|(index, _)| *index == part) {
         Some((_, place)) => *place = at,
         None => own.push((part, at)),
@@ -9701,21 +9695,29 @@ mod tests {
     /// skeleton's until the work puts its own there, part by part.
     #[test]
     fn a_parts_place_is_the_skeletons_until_the_work_sets_its_own() {
+        use crate::player2::{part_place, part_places};
         let skeleton = [[0, -100, 0], [5, -249, 6], [0, 0, 0]];
         let mut own = Vec::new();
-        assert_eq!(super::part_offset(&skeleton, &own, 1), Some([5, -249, 6]));
-        assert_eq!(super::part_offset(&skeleton, &own, 3), None);
-        super::set_part_offset(&mut own, 1, [5, -238, 6]).unwrap();
-        super::set_part_offset(&mut own, 2, [0, -12, 0]).unwrap();
-        super::set_part_offset(&mut own, 1, [5, -227, 6]).unwrap();
-        assert!(
-            super::set_part_offset(&mut own, 0, [1, 2, 3]).is_err(),
-            "the root's place is the clip's"
-        );
+        assert_eq!(part_place(&skeleton, &own, 1), Some([5, -249, 6]));
+        assert_eq!(part_place(&skeleton, &own, 3), None);
+        super::set_part_offset(&mut own, 3, 1, [5, -238, 6]).unwrap();
+        super::set_part_offset(&mut own, 3, 2, [0, -12, 0]).unwrap();
+        super::set_part_offset(&mut own, 3, 1, [5, -227, 6]).unwrap();
+        // The root's place is the clip's, with a skeleton or without one.
+        assert!(super::set_part_offset(&mut own, 3, 0, [1, 2, 3]).is_err());
+        assert!(super::set_part_offset(&mut Vec::new(), 0, 0, [1, 2, 3]).is_err());
+        // A part the skeleton doesn't have, and one the work can't hold
+        // (which isn't part 0 or 1 of a longer skeleton).
+        super::set_part_offset(&mut own, 3, 3, [1, 2, 3]).unwrap();
+        super::set_part_offset(&mut own, 300, 256, [1, 2, 3]).unwrap();
+        super::set_part_offset(&mut own, 300, 257, [1, 2, 3]).unwrap();
         assert_eq!(own, [(1, [5, -227, 6]), (2, [0, -12, 0])]);
-        assert_eq!(super::part_offset(&skeleton, &own, 0), Some([0, -100, 0]));
-        assert_eq!(super::part_offset(&skeleton, &own, 1), Some([5, -227, 6]));
-        assert_eq!(super::part_offset(&skeleton, &own, 2), Some([0, -12, 0]));
+        assert_eq!(part_place(&skeleton, &own, 0), Some([0, -100, 0]));
+        assert_eq!(part_place(&skeleton, &own, 1), Some([5, -227, 6]));
+        assert_eq!(
+            part_places(&skeleton, &own),
+            [[0, -100, 0], [5, -227, 6], [0, -12, 0]]
+        );
     }
 
     mod g1_landing {

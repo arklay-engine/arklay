@@ -25379,10 +25379,17 @@ fn render_frame_on(
         };
         let mut detached = 0;
         let mut flung = 0;
+        // The locals `pose_joints` composed from, for the parts under one
+        // that's off its parent.
+        let mut local = Vec::new();
         for (part, matrix) in character.zombie.iter().flat_map(|zombie| zombie.detached()) {
+            if local.is_empty() {
+                local = anim::joint_local_transforms(&model.skeleton, &keyframe);
+                character.work.pose_locals(&mut local);
+            }
             let moved = anim::detach_joint(
                 &model.skeleton,
-                &keyframe,
+                &local,
                 &mut joints,
                 usize::from(part),
                 matrix,
