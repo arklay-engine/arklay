@@ -1993,8 +1993,10 @@ impl UserData for Api {
         });
         methods.add_method_mut("rsin", |_, _, angle: i64| Ok(player2::rsin(angle as i32)));
         methods.add_method_mut("rcos", |_, _, angle: i64| Ok(player2::rcos(angle as i32)));
-        methods.add_method_mut("set_shadow", |_, e, half: i32| {
-            e.em().z.shadow_half = Some(half);
+        methods.add_method_mut("set_shadow", |_, e, (half, half_z): (i32, Option<i32>)| {
+            let z = &mut *e.em().z;
+            z.shadow_half = Some(half);
+            z.shadow_half_z = half_z;
             Ok(())
         });
         // The player's `Ground`.
@@ -2039,6 +2041,33 @@ impl UserData for Api {
             "effect",
             |_, e, (kind, row, size, dir, part, x, y, z): (u8, u8, u16, i16, usize, i32, i32, i32)| {
                 e.em().effect(kind, row, size, dir, part, [x, y, z]);
+                Ok(())
+            },
+        );
+        // `Esp_call` on part `part`'s `Workm` once the routine has written
+        // this tick's pose of part `from` over it.
+        methods.add_method_mut(
+            "effect_posed",
+            |_,
+             e,
+             (kind, row, size, dir, part, from, x, y, z): (
+                u8,
+                u8,
+                u16,
+                i16,
+                usize,
+                usize,
+                i32,
+                i32,
+                i32,
+            )| {
+                let call = super::EffectCall {
+                    kind,
+                    row,
+                    size,
+                    dir,
+                };
+                e.em().effect_posed(call, part, from, [x, y, z]);
                 Ok(())
             },
         );
@@ -10453,7 +10482,7 @@ mod tests {
 
         /// Routine 13's wait (`FUN_0049f330`, `Routine_2` 0): clip 0x17's
         /// first frame, still, until `Sce_free0`'s bit 0, which clears
-        /// `Type`'s `0x4000` and shows its shadow.
+        /// `Type`'s `0x4000` and shows its shadow, 1500 by 1800.
         #[test]
         fn g4_waits_for_the_scenes_bit() {
             let wait = "w.r = { [0] = 1, 13, 0, 0 } KIND = 0x4000 SPEED = { 5, 6, 7 }";
@@ -10465,7 +10494,7 @@ mod tests {
                 assert_eq!(state, (0, 0x4000, 6, 0));
             }
             let (lua, log) = g4(&format!("{wait} FREE = 1"), 1, &["set_shadow", "set_floor"]);
-            assert_eq!(log, ["set_shadow(1500)", "set_floor(0)"]);
+            assert_eq!(log, ["set_shadow(1500,1800)", "set_floor(0)"]);
             assert_eq!(eval::<(i64, i64)>(&lua, "return w.r[2], KIND"), (1, 0));
         }
 
@@ -10683,17 +10712,16 @@ mod tests {
         }
 
         /// A struck wall (`Sca_ck_hit`, 600, `0x8000`) throws four sparks at
-        /// the hand with three `Rnd`s between them, and sound 4 at most every
-        /// seven ticks (`+0x232`).
+        /// the hand with three `Rnd`s between them, and sound 4, which
+        /// `+0x232` holds back: it starts at 7 and runs down twice a tick
+        /// (`Em_34`'s count and the swipe's own), so a wall struck on every
+        /// tick sounds on every fourth.
         #[test]
         fn the_swipe_sparks_on_a_wall_it_strikes() {
             let swipe = "w.r = { [0] = 1, 2, 1, 0 } NOW_SEQ = 0x10000 STRUCK = true";
             let names = ["effect", "sound"];
-            let (lua, log) = g4(
-                &format!("{SWIPE} {swipe} w.draws = {{ 0, 0, 0x7F, 0x90, 1 }}"),
-                2,
-                &names,
-            );
+            let draws = "w.draws = { 0, 0, 0x7F, 0x90, 1 }";
+            let (lua, log) = g4(&format!("{SWIPE} {swipe} {draws}"), 2, &names);
             assert_eq!(
                 log,
                 [
@@ -10712,6 +10740,44 @@ mod tests {
                 eval::<(i64, i64)>(&lua, "return w.drawn, w.vars[13]"),
                 (10, 4)
             );
+            let sounds = |ticks| {
+                g4(&format!("{SWIPE} {swipe}"), ticks, &["sound(4)"])
+                    .1
+                    .len()
+            };
+            assert_eq!([1, 4, 5, 8, 9].map(sounds), [1, 1, 2, 2, 3]);
+        }
+
+        /// The swipe's blood (`Timer3`, six ticks from a hit): ten `Rnd`s a
+        /// tick place a drop on the hand of the arm that struck, from the
+        /// arm's own part as this tick poses it (parts 19 and 18, or 14 and
+        /// 13 for arm 1), and one each at the player's parts 0 and 8.
+        #[test]
+        fn the_swipe_bleeds_at_the_hand_and_the_player_for_six_ticks() {
+            let bleed = |arm: u8, ticks: usize| {
+                let swipe =
+                    format!("w.r = {{ [0] = 1, 2, 1, 0 }} w.timers[3] = 6 w.timers[0] = {arm}");
+                let draws = "w.draws = { 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }";
+                let names = ["effect_posed", "player_part_effect"];
+                let (lua, log) = g4(&format!("{SWIPE} {swipe} {draws}"), ticks, &names);
+                (log, eval::<(i64, i64)>(&lua, "return w.drawn, w.timers[3]"))
+            };
+            let (log, state) = bleed(0, 1);
+            assert_eq!(
+                log,
+                [
+                    "effect_posed(0,0,4112,0,19,18,254,1252,250)",
+                    "player_part_effect(0,0,4124,0,0,246,-200,244)",
+                    "player_part_effect(0,0,4136,0,8,240,0,238)",
+                ]
+            );
+            assert_eq!(state, (12, 5));
+            assert_eq!(
+                bleed(1, 1).0[0],
+                "effect_posed(0,0,4112,0,14,13,254,1252,250)"
+            );
+            let (log, state) = bleed(0, 8);
+            assert_eq!((log.len(), state), (18, (6 * 10 + 8 * 2, 0)));
         }
 
         /// The swipe's clip ends in the walk with 10 ticks' rest, or, when it

@@ -25010,7 +25010,10 @@ fn render_frame_on(
                         |kage| kage.half,
                     )
                 },
-                |half| (half, half),
+                |half| {
+                    let half_z = character.zombie.as_ref().and_then(|z| z.shadow_half_z);
+                    (half, half_z.unwrap_or(half))
+                },
             );
             let licker = character.zombie.as_ref().and_then(|z| z.licker.as_ref());
             let (half_x, half_z) = licker.map_or((half_x, half_z), |licker| {

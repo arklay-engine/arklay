@@ -128,8 +128,9 @@ local function set_weights(e, weight)
     end
 end
 
--- `FUN_0049b920`. Its shadow (`Kage_work9_set`), its neck (`Neck_no` 0x1a),
--- the eyes' textures and the `Jh_set` of part 0x1a aren't modelled.
+-- `FUN_0049b920`. Its neck (`Neck_no` 0x1a), the eyes' textures and the
+-- `Jh_set` of part 0x1a aren't modelled; its shadow (`Kage_work9_set`, 1500
+-- by 1800 on part 0) is hidden until the drop.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
@@ -289,7 +290,7 @@ local function drop(e)
         e:joint(0x100)
         if e:sce_free(0) & 1 ~= 0 then
             e:set_routine(2, 1)
-            e:set_shadow(0x5DC)
+            e:set_shadow(0x5DC, 0x708)
             e:set_kind(e:kind() & ~0x4000)
         end
         e:set_speed(0, 0, 0)
@@ -361,9 +362,10 @@ local function arm_reaches(e, arm, reach, y)
     return e:hypot(z - pz, x - px) < reach
 end
 
--- The swipe's blood for the six ticks after a hit (`Timer3`): at the arm
--- that struck (`Timer0`), which the original gives the next part's `Workm`,
--- and at the player's parts 0 and 8. Seven `Rnd`s a tick.
+-- The swipe's blood for the six ticks after a hit (`Timer3`): on the hand
+-- of the arm that struck (`Timer0`), whose `Workm` it first writes over with
+-- the arm's matrix as this tick poses it, and at the player's parts 0 and
+-- 8. Ten `Rnd`s a tick.
 local function swipe_blood(e)
     local left = e:timer(3)
     if left == 0 then
@@ -374,7 +376,7 @@ local function swipe_blood(e)
     local x = i16(e:rnd() * -2 + 0x100)
     local y = i16(e:rnd() * -2 + 0x4E8)
     local z = i16(e:rnd() * -2 + 0x100)
-    e:effect(0, 0, e:rnd() * 4 + 0x1000, e:angle(), 19 - arm * 5, x, y, z)
+    e:effect_posed(0, 0, e:rnd() * 4 + 0x1000, e:angle(), 19 - arm * 5, 18 - arm * 5, x, y, z)
     x = i16(e:rnd() * -2 + 0x100)
     z = i16(e:rnd() * -2 + 0x100)
     e:player_part_effect(0, 0, e:rnd() * 4 + 0x1000, 0, 0, x, -200, z)
@@ -387,9 +389,11 @@ end
 -- the arm's end, or 0x5dc of the point 600 along it, who isn't already hit
 -- loses 15 life (25 in hard mode) and is knocked to one side
 -- (`Pl_damage`'s `Routine_1` 2 or 3, by the arm and the way they face), or
--- dies in that arm (`em_die_table[0x34]`, their `Routine_1` the arm). Then,
+-- dies in that arm (`em_die_table[0x34]`, their `Routine_1` the arm). The
+-- stain the hit leaves on the hand (`FUN_0049ff90`) isn't modelled. Then,
 -- where the point 500 back along the arm is in a wall, sparks at the hand
--- and sound 4, at most every 7 ticks.
+-- and sound 4, which `CNT_232` holds back: 7, run down twice a tick, so at
+-- most every fourth tick.
 local function swipe_strike(e, arm)
     e:goto_player(0x80)
     if (arm_reaches(e, arm, 0x6A4, 0) or arm_reaches(e, arm, 0x5DC, 600)) and e:pl_damage_cnt() == 0 then

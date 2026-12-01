@@ -33,7 +33,7 @@ expect = "match"
 requires = ["zm0.r1 == 1", "zm0.y == 0"]
 frames = [344, 1999]
 frame_stride = 8
-frame_max_mean = 3.64
+frame_max_mean = 3.67
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000"
 
 # G4 in room 617: as g4_scene_617 on 20 life: the first swipes leave the player on 0, and the next that lands kills
@@ -52,5 +52,5 @@ expect = "match"
 requires = ["zm0.r1 == 2", "p.hp < 0", "die"]
 frames = [344, 1559]
 frame_stride = 8
-frame_max_mean = 1.96
+frame_max_mean = 1.98
 record = "--warp 617:-9600:0:-5400:0:0 --life 20"

@@ -443,8 +443,6 @@ const G4_BOX_FULL: u16 = 0x578;
 /// tick, and the body box stops growing.
 const G4_SCA_WIDE: u16 = 0x40;
 const G4_BOX_HELD: u16 = 0x1000;
-/// `Be_flg`'s `0x400`, which `Em_34` raises while `Ground` isn't 0.
-const BE_OFF_FLOOR: u32 = 0x400;
 /// G3's script field for `+0x225`, which `Em_33` keeps.
 const G3_STUCK: usize = 19;
 /// G3's script field for its frame's grip (`pNow_seq`'s bits 20 to 23),
@@ -657,6 +655,8 @@ pub struct Zombie {
     /// `pKage_work`'s `Half_x` and `Half_z` for a body that sizes its own
     /// shadow, 0 being `Be_flg`'s off.
     pub shadow_half: Option<i32>,
+    /// `Half_z` where it isn't `Half_x`.
+    pub shadow_half_z: Option<i32>,
     /// The shadow's colour, once something has changed it: a dead spider's
     /// pool ([`SPIDER_POOL_COLOR`]).
     pub shadow_color: Option<u32>,
@@ -1412,6 +1412,14 @@ fn g4_head_box(pos: [i32; 3], head: Option<[i32; 3]>) -> Atd {
     }
 }
 
+/// Where `Em_34` reads `Atd[1]`'s `X` and `Z`: part 0x1a's `Workm.t`, which
+/// is the last draw's ([`Zombie::drawn`]), not this tick's pose; the pose
+/// before any draw.
+fn g4_head(z: &Zombie) -> Option<[i32; 3]> {
+    let pose = z.parts.get(G4_NECK).copied().flatten();
+    z.bomb_start(G4_NECK, pose).map(|matrix| matrix.t)
+}
+
 /// `Em_34`'s `Sca_ck_em`: the zombies' `0x400`, or `0x600` on a tick its
 /// routine raised `+0x21a`'s `0x40`.
 fn g4_sca_mask(flags: u16) -> u16 {
@@ -1424,16 +1432,17 @@ fn g4_sca_mask(flags: u16) -> u16 {
 
 /// `Em_34` after `Sca_ck_em`: `+0x21a`'s `0x40` clears, the body box's
 /// `At_w`, `At_d`, `W` and `D` grow by 10 toward 0x578 unless `+0x21a`'s
-/// `0x1000`, and `Be_flg`'s `0x400` is whether `Ground` isn't 0.
+/// `0x1000`, and `Be_flg`'s `0x400` ([`BE_NO_SHADOW`]) is whether `Ground`
+/// isn't 0.
 fn g4_after_sca(z: &mut Zombie, be_flg: &mut u32, ground: i32) {
     z.flags &= !G4_SCA_WIDE;
     if z.flags & G4_BOX_HELD == 0 && z.atd.at_w < G4_BOX_FULL {
         z.atd.at_w += 10;
         z.atd.w += 10;
     }
-    *be_flg &= !BE_OFF_FLOOR;
+    *be_flg &= !BE_NO_SHADOW;
     if ground as i16 != 0 {
-        *be_flg |= BE_OFF_FLOOR;
+        *be_flg |= BE_NO_SHADOW;
     }
 }
 
@@ -1926,16 +1935,14 @@ impl Em<'_, '_, '_> {
         self.old_pos = self.mover.player.pos;
         let ground = embryo_ground(self.mover.tick.room.sca.as_ref(), kage);
         self.z.vars[DOG_GROUND] = ground;
-        // The parts' `Workm` as the last draw left them, which its hits and
-        // its blood start from.
+        // The pose the tick starts on, for a part no draw has placed yet.
         self.z.parts = self.mover.posed_parts();
         self.script();
         // `+0x1fc`, the routines a shot finds, which the hit goes back to.
         self.z.last_routine = self.work().routine;
         self.oba_set_ofs();
-        let head = self.z.parts.get(G4_NECK).copied().flatten();
         let pos = self.mover.player.pos;
-        self.z.more_atd = vec![g4_head_box(pos, head.map(|matrix| matrix.t))];
+        self.z.more_atd = vec![g4_head_box(pos, g4_head(self.z))];
         self.z.at_em_no = NO_BODY;
         let old = Some(self.old_pos);
         if !self.z.no_oba
@@ -2300,6 +2307,23 @@ impl Em<'_, '_, '_> {
             size,
             dir,
         };
+        part_effect(self.world.effects, call, anchor, matrix, point, body);
+    }
+
+    /// `Esp_call` on a part's `Workm` that the routine has just written
+    /// over with this tick's pose of part `from` (G4's swipe composes its
+    /// arm's matrix and copies it into the hand's before the call): the
+    /// effect starts on that matrix, and the slot keeps `part`.
+    fn effect_posed(&mut self, call: EffectCall, part: usize, from: usize, point: [i32; 3]) {
+        let matrix = self.mover.part_matrix(from);
+        if let Some(matrix) = matrix {
+            if self.z.drawn.len() <= part {
+                self.z.drawn.resize(part + 1, None);
+            }
+            self.z.drawn[part] = Some(matrix);
+        }
+        let anchor = self.anchor(part);
+        let body = self.mover.player.pos;
         part_effect(self.world.effects, call, anchor, matrix, point, body);
     }
 
@@ -3985,6 +4009,28 @@ mod tests {
             (1000, 1000, 2000, -2000)
         );
         assert_eq!(g4_head_box([100, 0, 200], None).at, [100, -2000, 200]);
+    }
+
+    /// The second box's part is read as the last draw left it (`Workm`), not
+    /// as this tick's pose has it; before any draw, the pose.
+    #[test]
+    fn g4s_second_box_reads_the_last_draws_part() {
+        let at = |t| {
+            Some(player2::Matrix {
+                m: player2::rot_matrix([0, 0, 0]),
+                t,
+            })
+        };
+        let mut zombie = Zombie {
+            parts: vec![None; G4_NECK + 1],
+            ..Zombie::default()
+        };
+        assert_eq!(g4_head(&zombie), None);
+        zombie.parts[G4_NECK] = at([10, 20, 30]);
+        assert_eq!(g4_head(&zombie), Some([10, 20, 30]), "never drawn");
+        zombie.drawn = vec![None; G4_NECK + 1];
+        zombie.drawn[G4_NECK] = at([40, 50, 60]);
+        assert_eq!(g4_head(&zombie), Some([40, 50, 60]));
     }
 
     /// A room with a box one floor high from x 1000 to 2000, z 1000 to
