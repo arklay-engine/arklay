@@ -12,6 +12,7 @@ timed, so a slow host doesn't change what happens.
 Usage:
     scripts/oracle-re2.py record --trace OUT --ticks N [--input SCRIPT]
         [--start leon|claire] [--tick-delay SECONDS] [--shot-dir DIR --shot-every N [--shot-events]]
+        [--rush TICK]
     scripts/oracle-re2.py scenario --input SCRIPT --ticks N --out DIR
         [--start leon|claire] [--arklay BIN] [--pack PACK] [--fields LIST]
     scripts/oracle-re2.py determinism --ticks N --out DIR [--input SCRIPT]
@@ -2093,6 +2094,50 @@ class FilmPads:
                 tick_log.write(f"film {tick} {seconds:.4f}\n")
 
 
+# `WinMain`'s frame periods, in tenths of a millisecond, by `bVSyncRate / 2`: 16.6 ms (the title, a door), 33.3 ms
+# (play) and 66.6 ms. Its loop writes them to its stack on every pass, from these immediates, and then waits until
+# the period since the last frame has passed (`0x442131`).
+FRAME_PERIODS = ((0x004420E8, 0xA6), (0x004420F0, 0x14D), (0x00442109, 0x29A))
+# The ticks `WinMain` takes to find its pace again once the periods are back: behind its clock it skips the draw
+# (`Timer_r1`) until `Timer_frame` passes 14, and then starts its clock again (`GetLastTime`).
+RUSH_SETTLE = 16
+
+
+class Rush:
+    """`--rush TICK`: the game without its frame wait until traced tick `until`.
+
+    Ticks are counted, not timed, so what a tick does is the same however long the wait before it (`determinism`
+    holds the game between ticks, this lets it go at once). With a period of 0.1 ms `WinMain` is always behind its
+    clock, so it also skips most draws, as it does on a slow host: a rushed tick's picture may be an older tick's,
+    which is why no picture is taken before `until + RUSH_SETTLE`."""
+
+    def __init__(self, game: Game, until: int | None) -> None:
+        self.game, self.until = game, until
+        self.on = False
+        if until is None:
+            return
+        for address, period in FRAME_PERIODS:
+            if game.u32(address) != period:
+                raise SystemExit(f"--rush: {address:#x} doesn't hold WinMain's frame period {period:#x}: wrong executable?")
+        self.set(1)
+        self.on = True
+
+    def set(self, period: int | None) -> None:
+        for address, usual in FRAME_PERIODS:
+            # Never 0: `WinMain` divides by the period when a frame took more than three of them.
+            self.game.write(address, struct.pack("<I", usual if period is None else period))
+
+    def reached(self, tick: int) -> None:
+        """Before traced tick `tick` runs."""
+        if self.on and tick >= self.until:
+            self.set(None)
+            self.on = False
+
+    def pictures(self, tick: int) -> bool:
+        """Whether traced tick `tick` (-1: a boot tick, all of which are rushed) is one a picture may be taken of."""
+        return self.until is None or (tick >= 0 and tick >= self.until + RUSH_SETTLE)
+
+
 def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: float = 0.0) -> None:
     """Record `args.ticks` ticks of play from the title route `args.start`, `args.difficulty` and `args.arrange`."""
     route = title_route(args.start, args.difficulty, args.arrange)
@@ -2121,6 +2166,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
             original = game.u8(BREAK_PAD)
             game.write(BREAK_PAD, b"\xcc")
             game.watch_sounds()
+            rush = Rush(game, getattr(args, "rush", None))
 
             started = time.monotonic()
             boot_tick = 0
@@ -2204,7 +2250,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                 if tick < 0:
                     if boot_tick > BOOT_TICKS:
                         raise SystemExit("the title route did not reach play")
-                    if args.shot_dir and args.shot_every and boot_tick % args.shot_every == 0:
+                    if args.shot_dir and args.shot_every and boot_tick % args.shot_every == 0 and rush.pictures(-1):
                         session.screenshot(Path(args.shot_dir) / f"boot{boot_tick:06d}.png")
                     if not settled:
                         while cursor < len(route) and route[cursor][0] <= boot_tick:
@@ -2224,9 +2270,11 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                         trace.write(line + "\n")
                         if tick_log:
                             tick_log.write(f"{tick - 1} {time.monotonic() - session.capture_started:.4f}\n")
-                        if args.shot_dir and shots.wants(tick - 1, line):
+                        # The rule reads every line, pictured or not: an event's window may reach past the rush.
+                        if args.shot_dir and shots.wants(tick - 1, line) and rush.pictures(tick - 1):
                             within = pace.left(tick) if tick < args.ticks else None
                             session.screenshot(Path(args.shot_dir) / f"t{tick - 1:06d}.png", within)
+                    rush.reached(tick)
                     while cursor < len(entries) and entries[cursor][0] <= tick:
                         pad = entries[cursor][1]
                         cursor += 1
@@ -2779,6 +2827,12 @@ def game_root(args: argparse.Namespace) -> Path:
 
 
 def record_command(args: argparse.Namespace) -> int:
+    if args.rush is not None and (args.boot or args.sound or args.pace):
+        # A voice line ends by DirectSound's clock, so a record with sound keeps the game's pace.
+        raise SystemExit("--rush is for a silent record of play: not with --boot, --sound or --pace")
+    if args.rush is not None and not 0 <= args.rush <= args.ticks:
+        # Past the last tick the frame periods would never be put back before the record ends.
+        raise SystemExit(f"--rush {args.rush} is not a tick of the record (0 to {args.ticks})")
     if args.boot:
         record_boot(args, Path(args.trace), Path(args.work).resolve())
         return 0
@@ -3012,6 +3066,12 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--ticks", type=int, required=True)
     command.add_argument("--trace", required=True)
     command.add_argument("--tick-delay", type=float, default=0.0)
+    command.add_argument(
+        "--rush", type=int, default=None, metavar="TICK",
+        help="run the boot and the traced ticks before TICK without the game's frame wait, and take no picture "
+        f"before TICK + {RUSH_SETTLE}: for a run whose first ticks are only its way in (a warp's door). Not with "
+        "--sound, --pace or --boot",
+    )
     command.add_argument(
         "--boot", action="store_true",
         help="trace from boot, the title included: --input's ticks count from boot, and no title route is played",

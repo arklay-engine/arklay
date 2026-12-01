@@ -183,6 +183,7 @@ step python3 scripts/opcode-index.py check
 # The regression runner's frame-window judge, compare_from, the ignore list and
 # its frame streaming (which needs Pillow).
 step python3 scripts/re2-regress.py --self-test
+step python3 scripts/re2-sweep.py --self-test
 
 mkdir -p "$clippy_dir"
 (
