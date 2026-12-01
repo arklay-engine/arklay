@@ -586,17 +586,21 @@ impl UserData for Api {
                 (over, ground.below.max(ground.above))
             }))
         });
-        // `Sca_ck_hit` of a point grown by `radius` without the room's
-        // objects: its return and `DWORD_00695e74`, the lowest top that rises
-        // past the point (0 when none does).
+        // `Sca_ck_hit` of a point grown by `radius`, with the room's objects
+        // (`param_4` 0): its return and `DWORD_00695e74`, the lowest top that
+        // rises past the point (0 when none does).
         methods.add_method_mut(
             "sca_ck_hit",
             |_, e, (x, y, z, radius, mask): (i32, i32, i32, i32, i64)| {
-                let room = e.em().mover.tick.room;
-                Ok(room.sca.as_ref().map_or((0, 0), |sca| {
-                    let ground = crate::sca::ground_at(sca, [x, y, z], radius, mask as u16);
-                    (ground.height, ground.ceiling)
-                }))
+                let tick = &e.em().mover.tick;
+                let ground = crate::objects::sca_ck_hit(
+                    tick.room.sca.as_ref(),
+                    tick.objects,
+                    [x, y, z],
+                    radius,
+                    mask as u16,
+                );
+                Ok((ground.height, ground.ceiling))
             },
         );
         // `Sca_ck_hit` of a point grown by `radius` without the room's
@@ -5305,8 +5309,10 @@ mod tests {
     /// `Damage_cnt` `PL_DC` and the keys `KEYS` new this tick, an attach
     /// point is at `PART_AT` (or nowhere), and `Sca_ck_hit` finds `GROUND`
     /// under a ceiling at `CEILING`. The player's routines, hold and life
-    /// go to `w.pl`. The turns, the trigonometry and `SquareRoot0` are the
-    /// engine's own.
+    /// go to `w.pl`. `Esp_call`s at a point go to `w.effects` and those on
+    /// a part to `w.parts`; `Old_x` is where the body was when the tick
+    /// began. The turns, the trigonometry and `SquareRoot0` are the engine's
+    /// own.
     const ROACH_STUB: &str = "
         local draws, drawn = DRAWS or {}, 0
         local clip_len = CLIP_LEN or 1000
@@ -5331,6 +5337,8 @@ mod tests {
         function e:set_damage_no(v) w.dno = v end
         function e:set_move_cnt(v) w.frame = v end
         function e:call_effect(...) w.effects = w.effects or {}; w.effects[#w.effects + 1] = { ... } end
+        function e:effect(...) w.parts = w.parts or {}; w.parts[#w.parts + 1] = { ... } end
+        function e:old_pos() return w.old[1], w.old[2], w.old[3] end
         function e:set_super_part(part) w.super_part = part end
         function e:sca_ck_hit(x, y, z, radius, mask)
             w.probe = { x, y, z, radius, mask }
@@ -5473,7 +5481,12 @@ mod tests {
             "local function i16(v) v = v & 0xFFFF; return v >= 0x8000 and v - 0x10000 or v end
              {ROACH_STUB}
              {script}
-             function tick(n) for _ = 1, n or 1 do update(E) end end"
+             function tick(n)
+                 for _ = 1, n or 1 do
+                     w.old = {{ w.pos[1], w.pos[2], w.pos[3] }}
+                     update(E)
+                 end
+             end"
         ))
         .exec()
         .unwrap();
@@ -5905,6 +5918,129 @@ mod tests {
         assert_eq!(roach.eval::<i64>("return w.swarm[0]"), 10);
         roach.run("w.swarm[1] = 2; tick()");
         assert_eq!(roach.eval::<i64>("return w.swarm[0]"), 0);
+    }
+
+    /// `FUN_0047cd20` for a shot that kills (`Routine_0` 3, `Routine_1` the
+    /// handgun): `FUN_0047d1b0` bleeds it at part 0 (kind 0, row 0x10, size
+    /// 0x1000, turned by a signed draw), then `Damage_no` 0 runs
+    /// `FUN_0047cd90`: it drops from 0x32 faster each tick, lands on a ground
+    /// above -7200, and sinks onto the pipe's wall until its z holds.
+    #[test]
+    fn a_shot_roach_bleeds_and_drops() {
+        let roach = spawn_roach(
+            &[0x90],
+            "ROUTINES = { [0] = 3, 2, 0, 0 }; VARS = { [3] = 8, [12] = 0x800 };
+             POS = { -9000, -3600, -25200 }; GROUND = 0",
+        );
+        roach.run("w.hidden = 0x1C; tick()");
+        assert_eq!(roach.eval::<i64>("return w.hidden"), 0x1C);
+        assert_eq!(roach.eval::<[u8; 4]>(ROUTINES), [3, 0xFF, 1, 0]);
+        let (dno, part): (i64, Vec<i64>) = roach.eval("return w.dno, w.parts[1]");
+        assert_eq!((dno, part), (0, vec![0, 0x10, 0x1000, -0x700, 0, 0, 0, 0]));
+        let (y, sy, timer, super_z): (i32, i32, i64, i64) =
+            roach.eval("return w.pos[2], w.spd[2], w.timers[0], w.super[3]");
+        // Its surface's turn steps away from 0xC00, as the fall off the
+        // player's does.
+        assert_eq!((y, sy, timer, super_z), (-3600 + 0x34, 0x34, 2, 0x7F0));
+        roach.run("tick()");
+        assert_eq!(roach.eval::<i32>("return w.pos[2]"), -3600 + 0x34 + 0x38);
+        let ticks: i64 = roach
+            .eval("local n = 0; repeat tick(); n = n + 1 until w.r[2] ~= 1 or n > 50; return n");
+        assert!(ticks < 20);
+        let (r2, y, sy, probe): (u8, i32, i32, Vec<i64>) =
+            roach.eval("return w.r[2], w.pos[2], w.spd[2], w.probe");
+        assert_eq!((r2, y, sy), (2, 0, 0x14));
+        assert_eq!(probe[3..], [1, 0x400]);
+        // The landing brings its wings out (parts 2 and 3 on).
+        assert_eq!(roach.eval::<i64>("return w.hidden"), 0x10);
+        // At the pipe's foot the wall holds it where it is, so its z holds.
+        roach.run("tick()");
+        assert_eq!(roach.eval::<[u8; 4]>(ROUTINES), [3, 0xFF, 3, 0]);
+        assert_eq!(
+            roach.eval::<(i32, i32)>("return w.pos[2], w.pos[3]"),
+            (0, -25200)
+        );
+        assert_eq!(roach.eval::<i64>("return w.clip"), 4);
+        roach.run("tick(3)");
+        assert_eq!(roach.eval::<[u8; 4]>(ROUTINES), [3, 0xFF, 4, 0]);
+        assert_eq!(roach.eval::<i64>("return #w.parts + drawn_count()"), 2);
+    }
+
+    /// The shot death lands only on a ground above -7200, and on the lowest
+    /// top rising past the body (`DWORD_00695e74`) when that is higher.
+    #[test]
+    fn a_shot_roach_lands_above_minus_7200() {
+        let fall = |ground: i32, ceiling: i32| -> (u8, i32) {
+            let roach = spawn_roach(
+                &[0],
+                &format!(
+                    "ROUTINES = {{ [0] = 3, 2, 0, 0 }}; VARS = {{ [3] = 8 }};
+                     POS = {{ -9000, -7100, -25200 }}; GROUND = {ground}; CEILING = {ceiling}"
+                ),
+            );
+            roach.eval("tick(); return w.r[2], w.pos[2]")
+        };
+        let falling = (1, -7100 + 0x34);
+        assert_eq!(fall(-7200, 0), falling);
+        assert_eq!(fall(-7199, 0), (2, -7199));
+        assert_eq!(fall(-7000, 0), falling);
+        assert_eq!(fall(-7000, -7150), (2, -7150));
+        assert_eq!(fall(-7100, -7250), falling);
+    }
+
+    /// `FUN_0047d1b0` by weapon: blood (kind 0, row 0x10) for the handguns,
+    /// the magnums, the shotguns, the Colt, the sub-machine gun and the
+    /// gatling; kind 5, row 4 for the grenades, the flame rounds, the
+    /// flamethrower, the rocket and 0x13; kind 4, row 9 for acid; none for
+    /// the knife, the bowgun or a tread. The spark shot (0xE) sets the flame
+    /// count to 7 instead, and the sparks (kind 6, row 0, size 0xC00) start
+    /// on its last tick, six after the hit.
+    #[test]
+    fn a_roachs_hit_effects_follow_the_weapon() {
+        let effect = |weapon: u8| -> Option<Vec<i64>> {
+            let roach = spawn_roach(
+                &[0x10],
+                &format!(
+                    "ROUTINES = {{ [0] = 3, {weapon}, 0, 0 }}; POS = {{ -9000, -3600, -25200 }}"
+                ),
+            );
+            roach.eval("tick(); return w.parts and w.parts[1]")
+        };
+        let blood = Some(vec![0, 0x10, 0x1000, 0x100, 0, 0, 0, 0]);
+        let burn = Some(vec![5, 4, 0x1300, 0x100, 0, 0, 0, 0]);
+        for weapon in [2, 3, 4, 5, 6, 7, 8, 0xD, 0xF, 0x12] {
+            assert_eq!(effect(weapon), blood, "weapon {weapon:#x}");
+        }
+        for weapon in [9, 0xA, 0x10, 0x11, 0x13] {
+            assert_eq!(effect(weapon), burn, "weapon {weapon:#x}");
+        }
+        assert_eq!(effect(0xB), Some(vec![4, 9, 0x800, 0x100, 0, 0, 0, 0]));
+        for weapon in [0, 1, 0xC, 0xE, 0x14] {
+            assert_eq!(effect(weapon), None, "weapon {weapon:#x}");
+        }
+        // A hit the roach lives through (`Routine_0` 2) runs the same.
+        let roach = spawn_roach(&[0x10], "ROUTINES = { [0] = 2, 0xB, 0, 0 }");
+        assert_eq!(roach.eval::<i64>("tick(); return #w.parts"), 1);
+
+        let roach = spawn_roach(
+            &[0xF0],
+            "ROUTINES = { [0] = 3, 0xE, 0, 0 }; POS = { -9000, -3600, -25200 }",
+        );
+        roach.run("tick()");
+        assert_eq!(
+            roach.eval::<(i64, i64)>("return w.vars[9], drawn_count()"),
+            (6, 0)
+        );
+        roach.run("tick(5)");
+        assert_eq!(
+            roach.eval::<(i64, Option<i64>)>("return w.vars[9], w.parts"),
+            (1, None)
+        );
+        roach.run("tick()");
+        let (count, part): (i64, Vec<i64>) = roach.eval("return w.vars[9], w.parts[1]");
+        assert_eq!((count, part), (0, vec![6, 0, 0xC00, -0x100, 0, 0, 0, 0]));
+        roach.run("tick(3)");
+        assert_eq!(roach.eval::<i64>("return #w.parts"), 1);
     }
 
     /// `0x47caf0`: off the point's place, away from the player and up, then

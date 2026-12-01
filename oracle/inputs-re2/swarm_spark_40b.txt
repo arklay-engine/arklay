@@ -1,0 +1,44 @@
+# room 40B as Claire: EQUIP the spark shot from slot 2, then aim at the swarm and fire every 40 ticks
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim
+500 aim fire
+520 aim
+540 aim fire
+560 aim
+580 aim fire
+600 aim
+620 aim fire
+640 aim
+660 aim fire
+680 aim
+700 aim fire
+720 aim
+740 aim fire
+760 aim
+780 aim fire
+800 aim
+820 aim fire
+840 aim
+860 aim fire
+880 aim
+900 aim fire
+920 aim
+940 aim fire
+960 aim
+980 aim fire
+1000 aim
+1020 aim fire
+1040 aim
+1060 aim fire
+1080 aim
+1100 aim fire
+1120 
