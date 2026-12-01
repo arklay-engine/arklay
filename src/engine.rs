@@ -738,6 +738,7 @@ pub fn run_with_options(
                         re2_partner_climb: None,
                         re2_zombies: None,
                         re2_zombie_parts: None,
+                        re2_zombie_offsets: None,
                         re2_zombie_dests: None,
                         re2_root_turns: None,
                         re2_effects: None,
@@ -11035,6 +11036,10 @@ impl GameSession {
                 .game
                 .is_re2_room
                 .then(|| self.game.re2.zombie_parts_trace()),
+            re2_zombie_offsets: self
+                .game
+                .is_re2_room
+                .then(|| self.game.re2.zombie_offsets_trace()),
             re2_zombie_dests: self
                 .game
                 .is_re2_room
@@ -25374,10 +25379,17 @@ fn render_frame_on(
         };
         let mut detached = 0;
         let mut flung = 0;
+        // The locals `pose_joints` composed from, for the parts under one
+        // that's off its parent.
+        let mut local = Vec::new();
         for (part, matrix) in character.zombie.iter().flat_map(|zombie| zombie.detached()) {
+            if local.is_empty() {
+                local = anim::joint_local_transforms(&model.skeleton, &keyframe);
+                character.work.pose_locals(&mut local);
+            }
             let moved = anim::detach_joint(
                 &model.skeleton,
-                &keyframe,
+                &local,
                 &mut joints,
                 usize::from(part),
                 matrix,

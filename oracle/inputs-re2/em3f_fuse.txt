@@ -1,0 +1,10 @@
+# rooms 608 and 611, standing in the machine's area with the item it takes in slot 2: START, down to the slot, the
+# menu, USE (oracle/re2-regress.d/em3f.toml)
+354 start
+358
+390 down
+394
+410 confirm
+414
+430 confirm
+434

@@ -1091,11 +1091,11 @@ def remove_enemies(game: Game, keep: set[int]) -> None:
 
 def traced_enemy(entity_id: int) -> bool:
     """The enemies `zm` and `zp` list."""
-    return 0x10 <= entity_id <= 0x22 or entity_id in (0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x33, 0x34, 0x39, 0x3A, 0x3B)
+    return 0x10 <= entity_id <= 0x22 or entity_id in (0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x33, 0x34, 0x39, 0x3A, 0x3B, 0x3F)
 
 
 def zombie_trace(game: Game) -> str:
-    """The zombies, lickers, Mr. X, the Super Tyrant, the plants, the spiders, the cockroaches, the G embryos and adult, the alligator, room 603's arm out of the pool (`Em_2C`), room 205's bodies (`Em_2D`), G1, G2, G3, G4, the giant moth and its larvae in play: slot, id, position, facing, routines, motion, `Type`, life and speed."""
+    """The zombies, lickers, Mr. X, the Super Tyrant, the plants, the spiders, the cockroaches, the G embryos and adult, the alligator, room 603's arm out of the pool (`Em_2C`), room 205's bodies (`Em_2D`), G1, G2, G3, G4, the giant moth and its larvae and the lab's power unit (`Em_3F`) in play: slot, id, position, facing, routines, motion, `Type`, life and speed."""
     rows = []
     for slot, pointer in enumerate(enemy_slots(game)):
         if pointer == 0 or game.u32(pointer) & 1 == 0 or not traced_enemy(game.u8(pointer + ENTITY_ID)):
@@ -1133,6 +1133,28 @@ def root_turn_trace(game: Game) -> str:
             continue
         rows.append(f"{slot}:{game.u8(pointer + ENTITY_ID)},{game.u8(pointer + 0x150)}")
     return "rc=" + (";".join(rows) or "-")
+
+
+def places_parts(entity_id: int) -> bool:
+    """The enemies whose routine puts its own parts somewhere else under their parents (`Em_3F`'s shutting), which `zo` lists."""
+    return entity_id == 0x3F
+
+
+def zombie_offsets_trace(game: Game) -> str:
+    """Where the parts of each enemy `places_parts` names hang from their parents: slot, then `M.t` (`+0x2C` of a part, three words) of every part from part 1 on, x, y and z in turn. Part 0's is the clip's, which `Joint_move` writes."""
+    rows = []
+    count = max(16, min(32, (game.u32(ENEMIES_END) - ENEMIES) // 4))
+    for slot, pointer in enumerate(struct.unpack(f"<{count}I", game.read(ENEMIES, count * 4))):
+        if pointer == 0 or game.u32(pointer) & 1 == 0 or not places_parts(game.u8(pointer + ENTITY_ID)):
+            continue
+        number = min(32, game.u8(pointer + ENTITY_PARTS_NUM))
+        parts = game.u32(pointer + ENTITY_PARTS)
+        if parts == 0 or number < 2:
+            continue
+        block = game.read(parts, number * 0xAC)
+        places = [value for part in range(1, number) for value in struct.unpack_from("<3i", block, part * 0xAC + 0x2C)]
+        rows.append(f"{slot}:" + ",".join(str(value) for value in places))
+    return "zo=" + (";".join(rows) or "-")
 
 
 def zombie_parts_trace(game: Game) -> str:
@@ -1475,6 +1497,7 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
     fields.append(partner_climb_trace(game))
     fields.append(zombie_trace(game))
     fields.append(zombie_parts_trace(game))
+    fields.append(zombie_offsets_trace(game))
     fields.append(zombie_dest_trace(game))
     fields.append(root_turn_trace(game))
     fields.append(esp_trace(game))

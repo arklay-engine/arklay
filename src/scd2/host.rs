@@ -1581,6 +1581,40 @@ impl Re2State {
         }
     }
 
+    /// Where the parts of the enemies that place their own
+    /// ([`crate::zombie2::places_own_parts`]) hang from their parents: the
+    /// oracle's `zo` field. Each is the slot, then the place of every part
+    /// from part 1 on, x, y and z in turn.
+    pub fn zombie_offsets_trace(&self) -> String {
+        let rows: Vec<String> = self
+            .characters
+            .0
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, character)| {
+                let character = character.as_deref()?;
+                let zombie = character.zombie.as_ref()?;
+                if character.be_flg & 1 == 0
+                    || !crate::zombie2::places_own_parts(character.id)
+                    || zombie.part_places.len() < 2
+                {
+                    return None;
+                }
+                let places: Vec<String> = zombie.part_places[1..]
+                    .iter()
+                    .flatten()
+                    .map(i16::to_string)
+                    .collect();
+                Some(format!("{slot}:{}", places.join(",")))
+            })
+            .collect();
+        if rows.is_empty() {
+            "-".to_string()
+        } else {
+            rows.join(";")
+        }
+    }
+
     /// Where each zombie in play is heading: the oracle's `zd` field, the
     /// slot and `Dest` (`+0x1c4`, `+0x1c6`). `Root_ck` writes it. Neither
     /// `Sce_em_set` nor `Em10_Init` does: the new work is allocated at
@@ -2934,6 +2968,7 @@ impl GameHost<'_> {
             || id == crate::zombie2::YOUNG_ID
             || id == crate::zombie2::EM2C_ID
             || id == crate::zombie2::EM2D_ID
+            || id == crate::zombie2::EM3F_ID
             || id == crate::zombie2::MOTH_ID
             || id == crate::zombie2::LARVA_ID
             || id == crate::zombie2::ROACH_ID
@@ -4899,6 +4934,32 @@ mod tests {
         zombie.kind = 0;
         let hit = crate::weapon2::weapon_at_ck(&shooter, &[zombie], &[]);
         assert_eq!(hit.map(|hit| hit.slot), Some(0));
+    }
+
+    /// `zo` lists where the parts of an `Em_3F` in play hang from their
+    /// parents, from part 1 on; another id's parts aren't listed, nor a
+    /// work that isn't in play.
+    #[test]
+    fn the_trace_lists_where_an_em3fs_parts_hang() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("6080").unwrap();
+        let em3f = [0, 0, 63, 0, 0, 0, 0, 0, 255, -9059, -300, -9005, 1024, 0, 0];
+        let em2c = [0, 1, 44, 0, 64, 0, 0, 0, 255, 17288, 0, 17275, 4875, 0, 0];
+        exec(&mut game, "sce_em_set", &em3f);
+        exec(&mut game, "sce_em_set", &em2c);
+        assert_eq!(
+            game.re2.zombie_offsets_trace(),
+            "-",
+            "before its first tick"
+        );
+        let places = vec![[0, -300, 0], [5, 94, 6], [0, -103, 0]];
+        for character in game.re2.characters.0.iter_mut().take(2) {
+            let zombie = character.as_mut().unwrap().zombie.as_mut().unwrap();
+            zombie.part_places = places.clone();
+        }
+        assert_eq!(game.re2.zombie_offsets_trace(), "0:5,94,6,0,-103,0");
+        game.re2.characters.0[0].as_mut().unwrap().be_flg &= !1;
+        assert_eq!(game.re2.zombie_offsets_trace(), "-");
     }
 
     /// Room 205's slot 0: an `Em_2D` with `zombie` data, which `main_00`

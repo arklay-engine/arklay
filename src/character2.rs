@@ -59,6 +59,9 @@ pub fn tick(
             // them through its `pSin_parts_ptr` after this one's tick.
             character.work.drawn_parts.clone_from(&zombie.drawn);
             let mut sent = Vec::new();
+            if let Some(model) = model.as_deref().filter(|_| !moves(&character)) {
+                keep_part_places(&character, &mut zombie, model);
+            }
             if let Some(model) = model.filter(|_| moves(&character)) {
                 sent = run_zombie(
                     game,
@@ -1418,6 +1421,16 @@ fn moves(character: &Character) -> bool {
     character.be_flg & 1 != 0 && character.work.kind & player2::KIND_NOT_MOVED == 0
 }
 
+/// A body `Game_loop` doesn't run still has its parts where `Sce_em_set`
+/// or its last run left them: keep the places the trace's `zo` lists
+/// ([`crate::zombie2::places_own_parts`]), which its routine would.
+fn keep_part_places(character: &Character, zombie: &mut crate::zombie2::Zombie, model: &Emd) {
+    if crate::zombie2::places_own_parts(character.id) {
+        zombie.part_places =
+            player2::part_places(&model.skeleton.relative, &character.work.joint_offsets);
+    }
+}
+
 /// `Em_init_move`, the room load's first run of the characters it placed. It
 /// waits for the room and the pack, which the scripts' first pass hasn't got,
 /// so it's here for whatever needs a pose or a position first.
@@ -1741,6 +1754,14 @@ fn run_load_stop_with(
         let Some(mut character) = game.re2.characters.0.get_mut(slot).and_then(Option::take) else {
             continue;
         };
+        if !moves(&character)
+            && let Some(mut zombie) = character.zombie.take()
+        {
+            if let Some(model) = model(character.model) {
+                keep_part_places(&character, &mut zombie, &model);
+            }
+            character.zombie = Some(zombie);
+        }
         if moves(&character)
             && let Some(mut zombie) = character.zombie.take()
         {
@@ -3038,13 +3059,14 @@ mod tests {
 
     /// `Em_2C` has no `fg_stop` test: on a stopped pass its script still runs
     /// (here the move, which starts its clip once `Sce_free0` is set), where a
-    /// family that tests it (the ivy, given the same script) holds.
+    /// family that tests it (the ivy and `Em_3F`, each given the same script)
+    /// holds.
     #[test]
     fn a_stopped_pass_still_runs_an_em2c() {
         let model = std::sync::Arc::new(posable_model());
         let script = include_str!("../games/re2/enemy/2c/enemy.lua");
         let mut writer = crate::pack::PackWriter::new();
-        for id in ["2c", "2e"] {
+        for id in ["2c", "2e", "3f"] {
             let path = format!("enemy/{id}/enemy.lua");
             writer.add(&path, script.as_bytes().to_vec()).unwrap();
         }
@@ -3064,6 +3086,7 @@ mod tests {
         game.re2.characters.0 = vec![
             placed(crate::zombie2::EM2C_ID),
             placed(crate::zombie2::IVY_ID),
+            placed(crate::zombie2::EM3F_ID),
         ];
         run_load_stop_with(
             &mut game,
@@ -3075,6 +3098,62 @@ mod tests {
         let routine = |slot: usize| game.re2.characters.0[slot].as_deref().unwrap().work.routine;
         assert_ne!(routine(0)[1], 0, "the arm started its clip");
         assert_eq!(routine(1), [1, 0, 0, 0], "the ivy held");
+        assert_eq!(routine(2), [1, 0, 0, 0], "the machine held");
+    }
+
+    /// A prop the room placed with `Type`'s not-moved bit is in play but
+    /// never run: the trace's `zo` still lists its parts' places, the
+    /// skeleton's and what its work holds, as the original's parts are there
+    /// from `Sce_em_set` on.
+    #[test]
+    fn a_prop_that_isnt_run_still_has_its_parts_places() {
+        let model = std::sync::Arc::new(posable_model());
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut character = sherry(0x4000);
+        character.id = crate::zombie2::EM3F_ID;
+        character.model = crate::zombie2::EM3F_ID;
+        character.partner = None;
+        character.work.kind |= player2::KIND_NOT_MOVED;
+        character.work.joint_offsets = vec![(1, [5, 94, 6])];
+        character.zombie = Some(crate::zombie2::Zombie::default());
+        assert!(!moves(&character));
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(character))];
+        assert_eq!(game.re2.zombie_offsets_trace(), "-");
+        run_load_stop_with(&mut game, &RoomState::default(), &pack, None, |_| {
+            Some(model.clone())
+        });
+        let row = game.re2.zombie_offsets_trace();
+        let rest = ",0,-100,0".repeat(13);
+        assert_eq!(row, format!("0:5,94,6{rest}"));
+    }
+
+    /// The draw's pose of a body composes a part, and the parts under it,
+    /// from where the work has put it under its parent (`Em_3F`'s parts as
+    /// it shuts), not from the model's skeleton.
+    #[test]
+    fn the_draw_poses_a_part_where_the_work_has_put_it() {
+        let model = posable_model();
+        let game = GameState::default();
+        let mut character = sherry(0);
+        character.work.bank = player2::Bank::Pld;
+        let room = RoomState::default();
+        let (rest, _) = pose_joints(&room, &game, &character, 0, &model).unwrap();
+        character.work.joint_offsets = vec![(2, [0, -250, 0])];
+        let (moved, _) = pose_joints(&room, &game, &character, 0, &model).unwrap();
+        assert_eq!(moved[..2], rest[..2], "the parts above it stay");
+        let by = |part: usize| -> [i32; 3] {
+            std::array::from_fn(|axis| moved[part].t[axis] - rest[part].t[axis])
+        };
+        assert_ne!(by(2), [0; 3]);
+        assert_eq!(
+            by(2).map(i32::abs).iter().sum::<i32>(),
+            150,
+            "250 under its parent in place of the skeleton's 100"
+        );
+        for part in 3..15 {
+            assert_eq!(by(part), by(2), "part {part} hangs under it");
+        }
     }
 
     /// The load's last pass: a door, a script's `pos_set` or a driver's warp
