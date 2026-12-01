@@ -2036,6 +2036,53 @@ impl Re2State {
         Some(self.characters.0.get(slot)?.as_deref()?.work.dest)
     }
 
+    /// The partner as `FUN_004d8260` tests her: `splayer_work` when one
+    /// follows (`fg_status`'s `0x10000000`), in play (`Be_flg`'s 1) and with
+    /// neither of `Type`'s `0xC000`.
+    fn partner_target(&self) -> Option<crate::esp2::Target> {
+        if !self.partner_bit() {
+            return None;
+        }
+        let character = self.characters.0.get(SPLAYER_SLOT)?.as_deref()?;
+        let words = character.partner.as_deref()?;
+        if character.be_flg & 1 == 0 || character_kind(character) & 0xC000 != 0 {
+            return None;
+        }
+        let atd = crate::character2::body_atd(character);
+        Some(crate::esp2::Target {
+            pos: character.body.pos,
+            ofs_y: atd.ofs_y,
+            at_h: atd.at_h,
+            life: words.life,
+            damage_cnt: character.work.damage_cnt,
+            be_flg: character.be_flg,
+            ..Default::default()
+        })
+    }
+
+    /// What an effect's hit left of the partner: her life, which comes off
+    /// `saved_splayer_health` too, and `Routine_0` 2, or 3 below 0.
+    fn take_partner_target(&mut self, target: crate::esp2::Target) {
+        let Some(routine) = target.routine else {
+            return;
+        };
+        let Some(character) = self
+            .characters
+            .0
+            .get_mut(SPLAYER_SLOT)
+            .and_then(Option::as_deref_mut)
+        else {
+            return;
+        };
+        let Some(words) = character.partner.as_deref_mut() else {
+            return;
+        };
+        let down = words.life.wrapping_sub(target.life);
+        words.life = target.life;
+        self.partner_life = self.partner_life.wrapping_sub(down);
+        character.work.routine = [routine, 0, 0, 0];
+    }
+
     /// `Esp_move`: the effects move, only the kinds that move while stopped
     /// under `fg_stop`'s effects bit.
     fn tick_esp_move(
@@ -2047,7 +2094,11 @@ impl Re2State {
         // since, as it looks before `Esp_move`.
         self.player.die_start |= std::mem::take(&mut self.player.die_after_effects);
         let atd = self.player.atd;
-        self.effects.target = player.as_ref().map(|(pos, life)| crate::esp2::Target {
+        // `FUN_004d8260` tests a body in play (`Be_flg`'s bit 0) that isn't
+        // held (`Type`'s `0xC000`).
+        let in_play = self.player.be_flg & 1 != 0 && self.player.kind & 0xC000 == 0;
+        let tested = player.as_ref().filter(|_| in_play);
+        self.effects.target = tested.map(|(pos, life)| crate::esp2::Target {
             pos: *pos,
             ofs_y: atd.map_or(
                 -(crate::character2::player_height(self.pl_id) as i16),
@@ -2058,8 +2109,10 @@ impl Re2State {
             near_death: self.player.near_death,
             damage_cnt: self.player.damage_cnt,
             difficulty: self.difficulty(),
+            be_flg: self.player.be_flg,
             ..Default::default()
         });
+        self.effects.partner = self.partner_target();
         self.effects.bodies = crate::character2::targets_of(self);
         // `Oba_ck_esp`'s bodies: the player's box (once the player's routine
         // has set it), then the slots in play.
@@ -2114,6 +2167,9 @@ impl Re2State {
                 self.player.poisoned = true;
                 self.player.poison_timer = 0x1E;
             }
+        }
+        if let Some(target) = self.effects.partner.take() {
+            self.take_partner_target(target);
         }
         for (id, pos) in std::mem::take(&mut self.effects.sounds) {
             if let Some(id) = crate::se2::SoundId::decode(id) {
@@ -6358,6 +6414,75 @@ mod tests {
         game.re2.set_flag(STOP_BANK, 2, 1);
         assert!(!game.re2.character_stopped(SPLAYER_SLOT));
         assert!(game.re2.character_stopped(0));
+    }
+
+    /// `FUN_004d8260`'s second body is `splayer_work` while a partner
+    /// follows: an effect's hit takes her life, which comes off
+    /// `saved_splayer_health` too, and sets `Routine_0` 2, or 3 below 0. Held
+    /// by `Type`'s `0x8000`, or with no partner following, she isn't one.
+    #[test]
+    fn an_effect_hits_the_partner_while_she_follows() {
+        let mut game = GameState::default();
+        exec(
+            &mut game,
+            "sce_em_set",
+            &[0, 255, 69, 0, 4, 0, 32, 0, 255, -22539, 0, -989, 800, 0, 0],
+        );
+        fn partner(game: &mut GameState) -> &mut Character {
+            game.re2.characters.0[SPLAYER_SLOT].as_deref_mut().unwrap()
+        }
+        // A blob of vomit falling beside her, for `Esp_move`'s pass.
+        fn vomit(game: &mut GameState) {
+            crate::esp2::tests::falling_vomit(&mut game.re2.effects, [-22539, -500, -989]);
+            game.re2.tick_effects(None, None);
+        }
+        let left = |game: &mut GameState| {
+            let life = partner(game).partner.as_deref().unwrap().life;
+            (life, game.re2.partner_life, partner(game).work.routine)
+        };
+        partner(&mut game).partner.as_deref_mut().unwrap().life = 150;
+        game.re2.partner_life = 150;
+        assert_eq!(game.re2.partner_target(), None, "no partner follows");
+        vomit(&mut game);
+        assert_eq!(left(&mut game), (150, 150, [0; 4]));
+        game.re2.set_partner_bit(true);
+        let target = game.re2.partner_target().unwrap();
+        assert_eq!((target.pos, target.life), ([-22539, 0, -989], 150));
+        let height = crate::player2::character_height(69);
+        assert_eq!((target.ofs_y, target.at_h), (-(height as i16), height));
+        vomit(&mut game);
+        assert_eq!(left(&mut game), (145, 145, [2, 0, 0, 0]));
+        // Held, she isn't tested.
+        partner(&mut game).work.routine = [0; 4];
+        partner(&mut game).work.kind = crate::player2::KIND_NOT_MOVED;
+        assert_eq!(game.re2.partner_target(), None, "held");
+        vomit(&mut game);
+        assert_eq!(left(&mut game), (145, 145, [0; 4]));
+        // Her last life: `Routine_0` 3.
+        partner(&mut game).work.kind = 0;
+        partner(&mut game).partner.as_deref_mut().unwrap().life = 3;
+        vomit(&mut game);
+        assert_eq!(left(&mut game), (-2, 140, [3, 0, 0, 0]));
+    }
+
+    /// `FUN_004d8260` tests the player only in play (`Be_flg`'s bit 0) and
+    /// not held (`Type`'s `0xC000`).
+    #[test]
+    fn an_effect_doesnt_hit_a_player_out_of_play_or_held() {
+        let hurt = |be_flg: u32, kind: u16| {
+            let mut game = GameState::default();
+            game.re2.player.be_flg = be_flg;
+            game.re2.player.kind = kind;
+            crate::esp2::tests::falling_vomit(&mut game.re2.effects, [0, -500, 0]);
+            let mut life = 200;
+            game.re2.tick_effects(None, Some(([0, 0, 0], &mut life)));
+            (life, game.re2.player.routine)
+        };
+        let idle = GameState::default().re2.player.routine;
+        assert_eq!(hurt(1, 0), (193, [2, 0, 0, 0]));
+        assert_eq!(hurt(0, 0), (200, idle));
+        assert_eq!(hurt(1, 0x8000), (200, idle));
+        assert_eq!(hurt(1, 0x4000), (200, idle));
     }
 
     /// Room 501's `main_04` holds the partner while the cable car arrives
