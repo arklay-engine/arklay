@@ -22031,6 +22031,8 @@ fn run_re2_init(
         crate::scd2::host::MIRROR_STATUS,
     );
     game.re2_heap.after_load(mirror);
+    // The door's end follows the load's pass, before the room's first tick.
+    game.re2.door_end_status();
     game.re2.vm = Some(Box::new(vm));
 }
 
@@ -51300,6 +51302,25 @@ end
             assert_eq!(work.routine, routine, "{body}");
             assert!(!work.first_tick_assumed && work.title_first_move);
         }
+    }
+
+    /// `Set_door`'s last step takes `fg_status`'s `0x400000` once the load's
+    /// pass has run: room 505's `main_13` raises it (`set(1, 9, 1)`) as the
+    /// train leaves, and the original has it down from the tick before play.
+    /// `Set_room`'s own mask keeps it, and the partner's bit beside it stays.
+    #[test]
+    fn the_doors_end_takes_the_bit_a_load_pass_raised() {
+        let text = "#version 1\n#game re2\nproc init_00 { evt_end(0); }\n\
+                    proc main_00 { set(1, 9, 1); set(1, 3, 1); evt_end(0); }";
+        let scripts = crate::scd2::akscr::compile(text).unwrap();
+        let mut game = game::GameState::default();
+        let mut vm = crate::scd2::vm::Vm::new(&scripts);
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert!(!game.re2.flag(1, 9));
+        assert!(game.re2.flag(1, 3));
+        game.re2.set_flag(1, 9, 1);
+        game.re2.enter_room_status();
+        assert!(game.re2.flag(1, 9), "a load's mask keeps it");
     }
 
     /// `Set_room`'s `Player_move` runs `Pl_init` and then `Pl_neck`, which

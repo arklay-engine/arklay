@@ -711,6 +711,9 @@ const PARTNER_BIT: u8 = 3;
 /// `fg_status`'s `0x10000`: the room has a mirror (`Mirror_set`,
 /// `Sce_mirror_init`). `Set_room`'s mask lowers it on the next load.
 pub const MIRROR_STATUS: u8 = 15;
+/// `fg_status`'s `0x400000` (1:9): a room's load pass raises it for the
+/// room's picture to stay off as the door ends (`Set_door`), which takes it.
+const DOOR_END_NO_PICTURE: u8 = 9;
 
 /// `mirror_set`'s plane: the axis it's across (`DWORD_00989e74`'s second
 /// byte: 0 z, 1 x, 2 y), where on it (the third and fourth bytes), and the
@@ -2399,6 +2402,16 @@ impl Re2State {
             *written |= bit;
             *values = if on { *values | bit } else { *values & !bit };
         }
+    }
+
+    /// `Set_door`'s last step (`0x4C0840`, case 0xB), after the room's load
+    /// pass: `fg_status`'s `0x400000`, which that pass raised (room 505's
+    /// `set(1, 9, 1)` as the train leaves), is taken. With it the original
+    /// keeps the room's picture off (`Bg_set_mode(2, 0)`) until the film the
+    /// scene opens with sets the mode again (`Init_movie_work`), a tick the
+    /// port draws the picture on.
+    pub fn door_end_status(&mut self) {
+        self.set_flag(STATUS_BANK, DOOR_END_NO_PICTURE, 0);
     }
 
     /// `Set_room`'s `fg_status &= 0xFFF04000` and `fg_rbj_set = 0`, on every
