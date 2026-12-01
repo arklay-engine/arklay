@@ -444,9 +444,8 @@ pub const G3_ID: u8 = 0x33;
 pub const G4_ID: u8 = 0x34;
 /// `Em_34`'s `Neck_no`, the part its second box (`Atd[1]`) follows.
 const G4_NECK: usize = 0x1A;
-/// `Atd[1]` as `FUN_0049b920` sizes it: `At_w`, `At_d`, `W` and `D` 1000, `At_h`
-/// 2000 and `Ofs_y` -2000.
-const G4_HEAD_BOX: (i16, u16, u16) = (-2000, 1000, 2000);
+/// `Atd[1]`'s `At_w`, `At_d`, `W` and `D`, as `FUN_0049b920` sizes it.
+const G4_HEAD_WIDTH: u16 = 1000;
 /// `Atd[0]`'s `At_w`, `At_d`, `W` and `D` grow by 10 a tick up to this
 /// (`Em_34`, after `Sca_ck_em`).
 const G4_BOX_FULL: u16 = 0x578;
@@ -1457,11 +1456,13 @@ fn embryo_ground(sca: Option<&crate::state::Sca>, at: [i32; 3]) -> i32 {
     sca.map_or(0, |sca| crate::sca::ground_at(sca, at, 0, MASK).height)
 }
 
-/// `Em_34`'s `Atd[1]`: `FUN_0049b920`'s box, at part 0x1a's `Workm.t` as the
-/// last draw left it (the body's place before any draw), with `Oba_set_ofs`'s
-/// `Y`.
-fn g4_head_box(pos: [i32; 3], head: Option<[i32; 3]>) -> Atd {
-    let (ofs_y, at_w, at_h) = G4_HEAD_BOX;
+/// `Em_34`'s `Atd[1]`: `FUN_0049b920`'s box, 1000 wide, at part 0x1a's
+/// `Workm.t` as the last draw left it (the body's place before any draw),
+/// with `Oba_set_ofs`'s `Y`. Its `Ofs_y` and `At_h` are the body box's:
+/// -2000 and 2000 from the init, -1500 and 1500 once it changes
+/// (`FUN_0049bf30`).
+fn g4_head_box(pos: [i32; 3], head: Option<[i32; 3]>, body: &Atd) -> Atd {
+    let (ofs_y, at_w, at_h) = (body.ofs_y, G4_HEAD_WIDTH, body.at_h);
     let at = head.unwrap_or(pos);
     Atd {
         ofs_x: 0,
@@ -1987,6 +1988,10 @@ impl Em<'_, '_, '_> {
     /// `0x400` follows `Ground`. `Ground` is what `Game_loop`'s draw pass
     /// found under part 0 (`e:ground`).
     fn run_g4(&mut self) {
+        // `Neck_no` 0x1a: `Root_ck` looks from the part's `Workm` as the
+        // last draw left it.
+        let head = g4_head(self.z);
+        self.work().neck.position = head;
         self.root_ck();
         let [x, _, z] = self.mover.player.pos;
         if guide_check(self.world.guides, x as i16, z as i16).is_none() {
@@ -2003,14 +2008,24 @@ impl Em<'_, '_, '_> {
         self.old_pos = self.mover.player.pos;
         let ground = embryo_ground(self.mover.tick.room.sca.as_ref(), kage);
         self.z.vars[DOG_GROUND] = ground;
-        // The pose the tick starts on, for a part no draw has placed yet.
-        self.z.parts = self.mover.posed_parts();
+        // The parts' `Workm` as the last draw left them, which the hit's
+        // blood and the spurt start from (`e:drawn_part_point`): the pose
+        // the tick starts on for a part no draw has placed yet.
+        let posed = self.mover.posed_parts();
+        self.z.parts = posed
+            .into_iter()
+            .enumerate()
+            .map(|(part, pose)| self.z.bomb_start(part, pose))
+            .collect();
         self.script();
         // `+0x1fc`, the routines a shot finds, which the hit goes back to.
         self.z.last_routine = self.work().routine;
         self.oba_set_ofs();
         let pos = self.mover.player.pos;
-        self.z.more_atd = vec![g4_head_box(pos, g4_head(self.z))];
+        // Where a shot's line to it ends, and its second box.
+        let head = g4_head(self.z);
+        self.work().neck.position = head;
+        self.z.more_atd = vec![g4_head_box(pos, head, &self.z.atd)];
         self.z.at_em_no = NO_BODY;
         let old = Some(self.old_pos);
         if !self.z.no_oba
@@ -4113,13 +4128,28 @@ mod tests {
     /// body's height less 2000, 1000 wide and 2000 high.
     #[test]
     fn g4s_second_box_follows_part_0x1a() {
-        let head = g4_head_box([100, -3600, 200], Some([450, -5200, -70]));
+        let body = |ofs_y, at_h| Atd {
+            ofs_y,
+            at_h,
+            ..Atd::default()
+        };
+        let first = body(-2000, 2000);
+        let head = g4_head_box([100, -3600, 200], Some([450, -5200, -70]), &first);
         assert_eq!(head.at, [450, -5600, -70]);
         assert_eq!(
             (head.at_w, head.w, head.at_h, head.ofs_y),
             (1000, 1000, 2000, -2000)
         );
-        assert_eq!(g4_head_box([100, 0, 200], None).at, [100, -2000, 200]);
+        assert_eq!(
+            g4_head_box([100, 0, 200], None, &first).at,
+            [100, -2000, 200]
+        );
+        // The second form's boxes are 1500 high.
+        let head = g4_head_box([100, 0, 200], Some([450, -900, -70]), &body(-1500, 1500));
+        assert_eq!(
+            (head.at, head.at_h, head.ofs_y),
+            ([450, -1500, -70], 1500, -1500)
+        );
     }
 
     /// The second box's part is read as the last draw left it (`Workm`), not
