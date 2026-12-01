@@ -3842,6 +3842,12 @@ pub struct GameState {
     /// `re2_enemy_dest` gives `Dest`: `Sce_em_set` leaves the speeds as the
     /// work's memory held them. Each entry is used once.
     pub re2_enemy_speed: Vec<(u16, usize, [i16; 3])>,
+    /// A setup script's `D_life_u` for the next character (an id of 0x40 or
+    /// more) a room's `sce_em_set` puts in a slot (`set_re2_enemy_life_u`):
+    /// `Sce_em_set` leaves the byte as the work's memory held it, and nothing
+    /// of a character that isn't the partner writes it. Each entry is used
+    /// once.
+    pub re2_enemy_life_u: Vec<(u16, usize, u8)>,
     /// A setup script's script variables for the next zombie a room's
     /// `sce_em_set` puts in a slot (`set_re2_enemy_var`), as
     /// `(room, slot, index, value)`: a script keeps in its variables some of
@@ -4421,6 +4427,7 @@ impl Default for GameState {
             re2_heap: Default::default(),
             re2_heap_files: Default::default(),
             re2_enemy_speed: Vec::new(),
+            re2_enemy_life_u: Vec::new(),
             re2_enemy_vars: Vec::new(),
             stair_zones: StairZones::default(),
             stair_height: None,

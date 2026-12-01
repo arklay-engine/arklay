@@ -244,18 +244,27 @@ def setup_lua(setup: dict, room: str = "") -> str:
         lines.append(f"api:set_re2_sce_rnd({setup['sce_rnd']})")
     if "camera" in setup:
         lines.append(f"api:set_room_camera({setup['camera']})")
-    for bank, index in setup.get("flags", []):
+    for bank, index, *value in setup.get("flags", []):
         # A setup's bits in `fg_room`'s first word stand for play since the room's load, but these mirror the
         # record's `--flag`s, which the original's load clears there.
         if bank == 5 and index < 32:
             raise SystemExit(f"setup flag 5:{index}: the room's load clears it in the original; set it in a setup script")
-        lines.append(f"api:set_re2_flag({bank}, {index})")
+        # A third value of 0 clears the flag, as the record's `--flag BANK:INDEX:0` does.
+        lines.append(f"api:set_re2_flag({bank}, {index}" + (", false)" if value == [0] else ")"))
+    # The inventory the record's `--give`s and `--equip` make: `items` as (slot, id, count), `equip` the weapon held.
+    for slot, item, count in setup.get("items", []):
+        lines.append(f"api:set_item_slot({slot}, {item}, {count})")
+    if "equip" in setup:
+        lines.append(f"api:set_equipped({setup['equip']})")
     # What the room's enemy works held as the original's load placed them (`Dest` and the speeds are whatever lay
     # at `Mem_top`): a warp's memory is the original's way there, which arklay's start in the room doesn't have.
     for slot, x, z in setup.get("enemy_dest", []):
         lines.append(f"api:set_re2_enemy_dest({lua_str(f'{room}:{slot}')}, {x}, {z})")
     for slot, x, y, z in setup.get("enemy_speed", []):
         lines.append(f"api:set_re2_enemy_speed({lua_str(f'{room}:{slot}')}, {x}, {y}, {z})")
+    # A character's `D_life_u` (slot 32: the partner's work), which nothing of one that isn't the partner writes.
+    for slot, value in setup.get("enemy_life_u", []):
+        lines.append(f"api:set_re2_enemy_life_u({lua_str(f'{room}:{slot}')}, {value})")
     return "\n".join(lines) + "\n"
 
 
@@ -415,7 +424,8 @@ def play_flags_lua(run: dict) -> str | None:
     if not flags:
         return None
     sets = " ".join(
-        f"game:set_re2_flag({int(bank, 0)}, {int(index, 0)})" for bank, index in (flag.split(":") for flag in flags))
+        f"game:set_re2_flag({int(bank, 0)}, {int(index, 0)}" + (", false)" if value == ["0"] else ")")
+        for bank, index, *value in (flag.split(":") for flag in flags))
     settle = load_recorder().SETTLE_TICKS
     return (
         "local play_settled = 0\n"
@@ -1887,13 +1897,16 @@ def self_test_expect_forms() -> str | None:
     lua = setup_lua({"pos": [1, 2, 3], "enemy_dest": [[2, 5, -6]], "enemy_speed": [[2, 7, 8, -9]]}, "10C")
     if 'api:set_re2_enemy_dest("10C:2", 5, -6)' not in lua or 'api:set_re2_enemy_speed("10C:2", 7, 8, -9)' not in lua:
         return f"a setup's enemy memory gave {lua}"
+    lua = setup_lua({"pos": [1, 2, 3], "flags": [[4, 5], [3, 7, 0]], "items": [[0, 7, 200]], "equip": 7})
+    if any(line not in lua for line in ("api:set_re2_flag(4, 5)", "api:set_re2_flag(3, 7, false)", "api:set_item_slot(0, 7, 200)", "api:set_equipped(7)")):
+        return f"a setup's flags and inventory gave {lua}"
     return None
 
 
 def self_test_play_flags() -> str | None:
     """`play_flags_lua`: a title run's record's flags, raised once when play begins; none without them."""
-    lua = play_flags_lua({"name": "t", "ui": "title", "record": "--flag 0:10 --flag 1:0x11"})
-    if lua is None or "game:set_re2_flag(0, 10) game:set_re2_flag(1, 17)" not in lua:
+    lua = play_flags_lua({"name": "t", "ui": "title", "record": "--flag 0:10 --flag 1:0x11 --flag 4:2:0"})
+    if lua is None or "game:set_re2_flag(0, 10) game:set_re2_flag(1, 17) game:set_re2_flag(4, 2, false)" not in lua:
         return f"play_flags_lua: {lua!r}"
     if play_flags_lua({"name": "t", "ui": "title", "record": ""}) is not None:
         return "play_flags_lua: a record with no --flag raises one"

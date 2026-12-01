@@ -450,6 +450,14 @@ function HookApi:set_re2_enemy_dest(pair, x, z) end
 ---@param z integer
 function HookApi:set_re2_enemy_speed(pair, x, y, z) end
 
+---The `D_life_u` the next character (an id of 0x40 or more) a room's
+---`sce_em_set` places in a slot starts with, which the original takes from
+---whatever its new work's memory held and nothing of a character that isn't
+---the partner writes. Slot 32 is the partner's.
+---@param pair string `"ROOM:SLOT"`, the room in three hex digits.
+---@param value integer
+function HookApi:set_re2_enemy_life_u(pair, value) end
+
 ---A script variable of the next zombie a room's `sce_em_set` places in a
 ---slot, for a work byte the script keeps in a variable and the original
 ---leaves as the work's memory held it (`Em_27`'s history of `Cdir_y`).

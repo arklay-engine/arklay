@@ -1068,10 +1068,11 @@ class WarpFrom:
 
 
 def set_flag(game: Game, target: str) -> None:
-    """Raise a bit of a flag bank, in the numbering of `ck` and `set`."""
-    bank, index = (int(part, 0) for part in target.split(":"))
+    """Raise a bit of a flag bank, in the numbering of `ck` and `set`, or with a third part of 0 clear it."""
+    bank, index, *value = (int(part, 0) for part in target.split(":"))
     address = game.u32(FLG_ADDR + bank * 4) + (index >> 5 & 7) * 4
-    game.write(address, struct.pack("<I", game.u32(address) | 0x80000000 >> (index & 31)))
+    bit = 0x80000000 >> (index & 31)
+    game.write(address, struct.pack("<I", game.u32(address) & ~bit if value == [0] else game.u32(address) | bit))
 
 
 def enemy_slots(game: Game) -> list[int]:
@@ -1553,6 +1554,21 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
     if game.u32(FG_SYSTEM) & 0x100000:
         fields.append(die_trace(game))
     return " ".join(fields)
+
+
+AOT_TABLE = 0x00988850  # `aot_table`: 32 pointers, each to an area's record in the room's script, past its number
+AOT_RECORD = 28  # the longest record from there: kind, `Sat`, floor, `Super`, then `item_aot_set_4p`'s 24 bytes
+
+
+def areas_trace(game: Game) -> str:
+    """`--areas`: the room's areas as `Sce_at_check` (`0x4E9150`) walks them, `aot=N:hex;...`: each set slot's
+    number and its record's bytes (`SCE` kind, `Sat`, `nFloor`, `Super`, then the place as x, z, width and depth
+    or, with `Sat & 0x80`, four corners, and the kind's own data), as `aot_reset` has left them."""
+    rows = []
+    for number, pointer in enumerate(struct.unpack("<32I", game.read(AOT_TABLE, 32 * 4))):
+        if pointer:
+            rows.append(f"{number}:{game.read(pointer, AOT_RECORD).hex()}")
+    return "aot=" + (";".join(rows) or "-")
 
 
 def player_trace(game: Game) -> str:
@@ -2210,6 +2226,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
     # When each tick ended, in seconds from the capture's start, to place the
     # ticks in the wall-clock `.wav`.
     tick_log = open(trace_path.with_suffix(".ticks"), "w", newline="\n") if args.sound else None
+    last_areas = None
     last_music = ""
     try:
         with open(trace_path, "w", newline="\n") as trace:
@@ -2322,6 +2339,12 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                     if tick > 0:
                         pace.reached(tick - 1)
                         line = trace_line(game, tick - 1, pad)
+                        if args.areas:
+                            # Only when it changes: the table is a few kilobytes and a room seldom touches it.
+                            areas = areas_trace(game)
+                            if areas != last_areas:
+                                line += " " + areas
+                                last_areas = areas
                         if game.u32(TASKS + 4) == TITLE:
                             # Task 0 has left the game for the title (the results' `Result_exit` chains it).
                             line += " " + title_trace(game)
@@ -3071,7 +3094,10 @@ def build_parser() -> argparse.ArgumentParser:
             type=lambda text: (int(text.split(":")[0], 16), int(text.split(":")[1])),
             help="with --no-enemies, leave this slot running in this room only (three hex digits)",
         )
-        command.add_argument("--flag", action="append", default=[], metavar="BANK:INDEX")
+        command.add_argument(
+            "--flag", action="append", default=[], metavar="BANK:INDEX[:0]",
+            help="when play begins, raise a bit of a flag bank (`ck`'s numbering), or with :0 clear it",
+        )
         command.add_argument(
             "--var", action="append", default=[], metavar="INDEX:VALUE",
             help="when play begins, before --warp, set a script variable (`save`'s numbering): --var 32:14 makes the warp's door load Ada as the player",
@@ -3129,6 +3155,11 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--ticks", type=int, required=True)
     command.add_argument("--trace", required=True)
     command.add_argument("--tick-delay", type=float, default=0.0)
+    command.add_argument(
+        "--areas", action="store_true",
+        help="write the room's areas on the first traced tick and on each tick they change on (`aot=`: each slot's "
+        "kind, `Sat`, floor, place and data): what scripts/re2-sweep.py's survey of a room reads",
+    )
     command.add_argument(
         "--rush", type=int, default=None, metavar="TICK",
         help="run the boot and the traced ticks before TICK without the game's frame wait, and take no picture "

@@ -99,12 +99,10 @@ frame_mean = 0.28
 name = "sweep_404_leon_b_idle"
 room = "404"
 entry = "room 401's door"
-setup = { pos = [-12217, 0, -26518], angle = 3056, health = 200, rnd = 6114, camera = 6, flags = [[1, 1]] }
+setup = { pos = [-12217, 0, -26518], angle = 3056, health = 200, rnd = 6114, camera = 6, flags = [[1, 1]], enemy_life_u = [[0, 255]] }
 requires = ["room == 4:4"]
 record = "--rush 328 --warp 404:-12217:0:-26718:3056:6 --flag 1:1"
-expect = { tick = 344, fields = ["em"], note = "em: ref=80,-11701,0,-931,1296,4,6,1,0,2,1,6,255 ark=80,-11701,0,-931,1296,4,6,1,0,2,1,6,0" }
-matched = "0/300"
-differs = "em 300"
+expect = "match"
 frame_mean = 0.57
 
 [[run]]
@@ -191,12 +189,10 @@ frame_mean = 7.0
 name = "sweep_409_leon_b_idle"
 room = "409"
 entry = "room 40B's door"
-setup = { pos = [9167, -7200, -342], angle = 2680, health = 200, rnd = 6114, camera = 3, flags = [[1, 1]] }
+setup = { pos = [9167, -7200, -342], angle = 2680, health = 200, rnd = 6114, camera = 3, flags = [[1, 1]], enemy_life_u = [[0, 171]] }
 requires = ["room == 4:9"]
 record = "--rush 328 --warp 409:9167:-7200:-342:2680:3 --flag 1:1"
-expect = { tick = 344, fields = ["em"], note = "em: ref=71,20000,20000,20000,0,4,6,1,0,2,1,6,171 ark=71,20000,20000,20000,0,4,6,1,0,2,1,6,0" }
-matched = "0/300"
-differs = "em 300"
+expect = "match"
 frame_mean = 0.07
 
 [[run]]
@@ -349,12 +345,10 @@ frame_mean = 0.36
 name = "sweep_410_leon_b_idle"
 room = "410"
 entry = "room 409's door"
-setup = { pos = [-1695, -1800, -8288], angle = 280, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
+setup = { pos = [-1695, -1800, -8288], angle = 280, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_life_u = [[0, 234]] }
 requires = ["room == 4:22"]
 record = "--rush 328 --warp 410:-1630:-1800:-8424:280:0 --flag 1:1"
-expect = { tick = 344, fields = ["em"], note = "em: ref=84,20000,20000,20000,600,4,0,1,0,17,1,6,234 ark=84,20000,20000,20000,600,4,0,1,0,17,1,6,0" }
-matched = "0/300"
-differs = "em 300"
+expect = "match"
 frame_mean = 1.42
 
 [[run]]

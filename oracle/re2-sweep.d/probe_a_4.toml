@@ -25,12 +25,12 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-7512, -7200, -24259], angle = 2088, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-7512, -7200, -24259], angle = 2088, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-7988:-7200:-25463:2088:0"
-expect = { tick = 344, fields = ["es", "mot"], note = "es: ref=81,-8355,-7200,-25670,1576,4,4,2,0,0,0,7,5 ark=81,-8355,-7200,-25670,1576,4,4,2,0,0,0,7,0; mot: ref=2,0,0,0,7,0,70,0,0 ark=0,0,2,1,6,0,0,0,0" }
+expect = { tick = 344, fields = ["mot"], note = "mot: ref=2,0,0,0,7,0,70,0,0 ark=0,0,2,1,6,0,0,0,0" }
 matched = "0/432"
-differs = "es 432, esp81 263, esp83 253, esp84 251, esp90 244, esp80 239, esp82 237, mot 236, esp88 227, esp79 200, esp78 199, esp76 195, esp87 192, esp77 185, pneck 174, esp71 172, esp58 171, esp63 171, esp65 171, esp69 171, esp70 171, esp54 170, esp55 170, esp56 170, esp59 170, esp60 170, esp61 170, esp66 170, esp67 170, esp68 170, esp72 170, esp73 170, esp74 170, esp75 170, esp85 169, esp64 168, esp57 167, esp62 167, esp53 163, esp52 160, esp86 159, esp51 152, esp50 150, esp49 148, esp46 147, esp47 147, esp48 147, espk 130, espn 126, esp45 94, esp44 93, esp94 89, esp95 89, esp43 87, esp42 85, esp38 81, esp37 59, esp40 58, esp41 51, esp39 49, esp36 43, p.angle 42, p.z 39, rng 38, p.x 28, om2 22, p.y 22, esp12 17, esp24 17, esp27 17, esp6 17, esp7 17, esp14 16, esp15 16, esp16 16, esp17 16, esp19 16, esp23 16, esp32 16, esp34 16, esp10 15, esp13 15, esp22 15, esp25 15, esp18 14, esp20 14, esp21 14, esp26 14, esp5 14, esp9 14, esp11 13, esp28 13, esp29 13, esp30 13, esp31 13, esp33 13, esp8 13, fgroom 5, p.as 5, cam 4, fgstat 4, atsce 2, esp91 2, esp92 2, esp93 2, msg 2, esp89 1, om3 1, om4 1"
+differs = "esp81 263, esp83 253, esp84 251, esp90 244, esp80 239, esp82 237, mot 236, esp88 227, esp79 200, esp78 199, esp76 195, esp87 192, esp77 185, pneck 174, esp71 172, esp58 171, esp63 171, esp65 171, esp69 171, esp70 171, esp54 170, esp55 170, esp56 170, esp59 170, esp60 170, esp61 170, esp66 170, esp67 170, esp68 170, esp72 170, esp73 170, esp74 170, esp75 170, esp85 169, esp64 168, esp57 167, esp62 167, esp53 163, esp52 160, esp86 159, esp51 152, esp50 150, esp49 148, esp46 147, esp47 147, esp48 147, espk 130, espn 126, esp45 94, esp44 93, esp94 89, esp95 89, esp43 87, esp42 85, esp38 81, esp37 59, esp40 58, esp41 51, esp39 49, esp36 43, p.angle 42, p.z 39, rng 38, p.x 28, om2 22, p.y 22, esp12 17, esp24 17, esp27 17, esp6 17, esp7 17, esp14 16, esp15 16, esp16 16, esp17 16, esp19 16, esp23 16, esp32 16, esp34 16, esp10 15, esp13 15, esp22 15, esp25 15, esp18 14, esp20 14, esp21 14, esp26 14, esp5 14, esp9 14, esp11 13, esp28 13, esp29 13, esp30 13, esp31 13, esp33 13, esp8 13, fgroom 5, p.as 5, cam 4, fgstat 4, atsce 2, esp91 2, esp92 2, esp93 2, msg 2, es 1, esp89 1, om3 1, om4 1"
 frame_mean = 3.09
 
 [[run]]
@@ -133,12 +133,10 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-12217, 0, -26518], angle = 3056, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-12217, 0, -26518], angle = 3056, health = 200, rnd = 6114, camera = 6, enemy_life_u = [[0, 255]] }
 requires = ["room == 4:4"]
 record = "--rush 328 --warp 404:-12217:0:-26718:3056:6"
-expect = { tick = 344, fields = ["em"], note = "em: ref=80,-11701,0,-931,1296,4,6,1,0,2,1,6,255 ark=80,-11701,0,-931,1296,4,6,1,0,2,1,6,0" }
-matched = "0/432"
-differs = "em 432"
+expect = "match"
 frame_mean = 0.57
 
 [[run]]
@@ -259,12 +257,10 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [9167, -7200, -342], angle = 2680, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [9167, -7200, -342], angle = 2680, health = 200, rnd = 6114, camera = 3, enemy_life_u = [[0, 171]] }
 requires = ["room == 4:9"]
 record = "--rush 328 --warp 409:9167:-7200:-342:2680:3"
-expect = { tick = 344, fields = ["em"], note = "em: ref=71,20000,20000,20000,0,4,6,1,0,2,1,6,171 ark=71,20000,20000,20000,0,4,6,1,0,2,1,6,0" }
-matched = "0/432"
-differs = "em 432"
+expect = "match"
 frame_mean = 0.09
 
 [[run]]
@@ -473,12 +469,10 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-1695, -1800, -8288], angle = 280, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-1695, -1800, -8288], angle = 280, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[0, 234]] }
 requires = ["room == 4:22"]
 record = "--rush 328 --warp 410:-1630:-1800:-8424:280:0"
-expect = { tick = 344, fields = ["em"], note = "em: ref=84,20000,20000,20000,600,4,0,1,0,17,1,6,234 ark=84,20000,20000,20000,600,4,0,1,0,17,1,6,0" }
-matched = "0/432"
-differs = "em 432"
+expect = "match"
 frame_mean = 0.89
 
 [[run]]

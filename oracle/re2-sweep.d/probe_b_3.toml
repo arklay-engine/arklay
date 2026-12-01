@@ -39,12 +39,10 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-25100, 0, -16450], angle = 1024, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
+setup = { pos = [-25100, 0, -16450], angle = 1024, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_life_u = [[0, 234]] }
 requires = ["room == 3:1"]
 record = "--rush 328 --warp 301:-25100:0:-16450:1024:0 --flag 1:1"
-expect = { tick = 344, fields = ["em"], note = "em: ref=70,-17950,0,-24000,1024,4,6,1,0,2,1,6,234 ark=70,-17950,0,-24000,1024,4,6,1,0,2,1,6,0" }
-matched = "0/432"
-differs = "em 432"
+expect = "match"
 frame_mean = 0.27
 
 [[run]]
