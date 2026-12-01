@@ -517,6 +517,39 @@ def selected(key: str, fields: list[str] | None) -> bool:
     return key.startswith("e") and "e*" in fields
 
 
+def untraced_slots(ref: Tick) -> dict[str, str]:
+    """The enemy slots a reference shows in play in `e` (as slot + 1) but doesn't list in `zm`, each with its
+    id: the recorder that made it didn't trace that id yet (`traced_enemy` in oracle-re2.py), so the reference has
+    nothing to compare the other side's rows for it with. `e` and `zm` are read on the same stop and both list a
+    work by `Be_flg`'s bit 0, so an id the recorder traced is never in one without the other."""
+    if ref.zombies is None:
+        return {}
+    listed = {row.partition(":")[0] for row in ref.zombies.split(";")} if ref.zombies != "-" else set()
+    return {
+        str(slot - 1): entity.fields.get("id", "")
+        for slot, entity in ref.entities.items()
+        if slot > 0 and str(slot - 1) not in listed
+    }
+
+
+def drop_untraced(ref: Tick, fields: dict[str, str]) -> dict[str, str]:
+    """`fields` (the other side's, of the same tick) without what `untraced_slots` says `ref` can't answer: the
+    `zm<slot>` of such a slot when it holds the same id, and that slot's row of `zp`."""
+    slots = untraced_slots(ref)
+    if not slots:
+        return fields
+    kept = dict(fields)
+    gone = set()
+    for slot, entity_id in slots.items():
+        if kept.get(f"zm{slot}", "").split(",")[0] == entity_id:
+            del kept[f"zm{slot}"]
+            gone.add(slot)
+    if gone and kept.get("zp", "-") != "-":
+        rows = [row for row in kept["zp"].split(";") if row.partition(":")[0] not in gone]
+        kept["zp"] = ";".join(rows) or "-"
+    return kept
+
+
 def compare_pair(ref: list[Tick], ark: list[Tick], ref_offset: int, ark_offset: int,
                  first: int, context: int, fields: list[str] | None = None) -> dict:
     """Compare the two traces at the given start offsets."""
@@ -530,7 +563,7 @@ def compare_pair(ref: list[Tick], ark: list[Tick], ref_offset: int, ark_offset: 
         left = ref[ref_offset + i]
         right = ark[ark_offset + i]
         left_fields = {k: v for k, v in tick_fields(left) if selected(k, fields)}
-        right_fields = {k: v for k, v in tick_fields(right) if selected(k, fields)}
+        right_fields = drop_untraced(left, {k: v for k, v in tick_fields(right) if selected(k, fields)})
         keys = sorted(set(left_fields) | set(right_fields))
         differences = [
             (key, left_fields.get(key, "absent"), right_fields.get(key, "absent"))

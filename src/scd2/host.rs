@@ -2924,6 +2924,7 @@ impl GameHost<'_> {
             || id == crate::zombie2::G3_ID
             || id == crate::zombie2::SPIDER_ID
             || id == crate::zombie2::YOUNG_ID
+            || id == crate::zombie2::EM2C_ID
             || id == crate::zombie2::EM2D_ID
             || id == crate::zombie2::MOTH_ID
             || id == crate::zombie2::LARVA_ID
@@ -4797,6 +4798,32 @@ mod tests {
         assert_eq!(vars[1..3], [3335, 264]);
         assert_eq!(game.re2_enemy_speed, [(0x309, 3, [1, 2, 3])], "used once");
         assert_eq!(game.re2_enemy_vars, [(0x303, 2, 1, 7)], "only the slot's");
+    }
+
+    /// Room 603's slot 0 in scenario B: an `Em_2C` with `zombie` data and the
+    /// room's `Type` 0x4000, which keeps every shot off it, and the vars a
+    /// setup hands its script.
+    #[test]
+    fn sce_em_set_places_an_em2c_that_no_shot_finds() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("6030").unwrap();
+        game.re2_enemy_vars = vec![(0x603, 0, 0, -7172), (0x603, 0, 2, 174)];
+        let em2c = [0, 0, 44, 0, 64, 0, 0, 0, 255, 17288, 0, 17275, 4875, 0, 0];
+        exec(&mut game, "sce_em_set", &em2c);
+        let character = game.re2.characters.0[0].as_ref().unwrap();
+        assert_eq!(character.id, crate::zombie2::EM2C_ID);
+        assert_eq!(character.work.kind, 0x4000);
+        assert_eq!(character.body.pos, [17288, 0, 17275]);
+        assert_eq!(character.body.angle & 0xFFF, 779);
+        let vars = character.zombie.as_ref().unwrap().vars();
+        assert_eq!(vars[..3], [-7172, 0, 174]);
+        assert_eq!(
+            game.re2.enemies, 1,
+            "it counts as one of the room's enemies"
+        );
+        let targets = crate::character2::targets(&game);
+        assert_eq!(targets.len(), 1);
+        assert_ne!(targets[0].kind & 0xC000, 0, "what `Weapon_at_ck` passes by");
     }
 
     /// Room 205's slot 0: an `Em_2D` with `zombie` data, which `main_00`

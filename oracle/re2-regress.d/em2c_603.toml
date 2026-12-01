@@ -1,0 +1,47 @@
+# Room 603's arm out of the pool, `Em_2C` (id 0x2C, #1055): the tyrant's burning arm. Scenario B (1:1) places it in
+# slot 0 once room 604's scene with Mr. X has played (4:92) and while its own hasn't (4:115): the room's `main_1C`
+# fades to cut 15, puts it at the pool's edge and sets its `Sce_free0`, on which it plays clip 0 once (446 to 559)
+# with the flames of its init on parts 0 to 2, and takes it away again (cut 6 from 629). Each run comes in by room
+# 604's door with 4:108 set, so that the radio call that follows the scene on the first visit doesn't.
+#
+# `ignore`: until the clip starts the arm stands far off (17288, 0, 17275) in the pose its init's `Joint_move` makes,
+# which blends the parts' angles as the work's memory held them (`PartsWork_set` clears nothing) by a `Hokan_flg`
+# that memory held too (174, whose weight wraps). arklay starts from the clip's frame, so the flames on parts 1 and 2
+# (`esp90`, `esp91`) stand elsewhere for those ticks; the flame on part 0 and every flame from the clip's first
+# frame on match. The same cause as a zombie's `Dest` and the speeds the setups hand over (oracle/re2.md).
+
+[[run]]
+name = "em2c_scene_603"
+room = "603"
+sound = false
+ticks = 760
+setup_script = "em2c_603.lua"
+input = "none.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x2C", "zm0.r1 == 2", "cam == 15"]
+ignore = [[344, 447, "esp90"], [344, 447, "esp91"]]
+frames = [344, 759]
+frame_stride = 8
+# 0.51: the worst are ticks 504 (7.55) and 512 (5.11), under the scene's quake (1:29, 1:28)
+frame_max_mean = 0.8
+record = "--warp 603:-2814:-5400:-4592:1968:6 --flag 1:1 --flag 4:92 --flag 4:108"
+
+[[run]]
+name = "em2c_scene_603_claire"
+room = "603"
+player = 1
+character = 1
+sound = false
+ticks = 760
+setup_script = "em2c_603.lua"
+input = "none.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x2C", "zm0.r1 == 2", "cam == 15"]
+ignore = [[344, 447, "esp90"], [344, 447, "esp91"]]
+frames = [344, 759]
+frame_stride = 8
+# 0.51: the worst are ticks 504 (7.55) and 512 (5.11), under the scene's quake (1:29, 1:28)
+frame_max_mean = 0.8
+record = "--start claire --warp 603:-2814:-5400:-4592:1968:6 --flag 1:1 --flag 4:92 --flag 4:108"

@@ -845,7 +845,8 @@ class TraceJudge:
         self.length += 1
         self.last_ref = left.t
         ours = {key: value for key, value in oracle.tick_fields(left) if oracle.selected(key, self.names)}
-        theirs = {key: value for key, value in oracle.tick_fields(tick) if oracle.selected(key, self.names)}
+        theirs = oracle.drop_untraced(
+            left, {key: value for key, value in oracle.tick_fields(tick) if oracle.selected(key, self.names)})
         differences = [
             (key, ours.get(key, "absent"), theirs.get(key, "absent"))
             for key in sorted(set(ours) | set(theirs))
@@ -1191,7 +1192,8 @@ def self_test() -> int:
                or self_test_save_images() or self_test_title_voice() or self_test_no_enemies()
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
                or self_test_build_proof() or self_test_base_pack()
-               or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record())
+               or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record()
+               or self_test_untraced())
     if problem:
         print(f"re2-regress self-test FAILED: {problem}", file=sys.stderr)
         return 1
@@ -1260,6 +1262,40 @@ def self_test_frame_stride() -> str | None:
                          ref / "a.trace", source, ref / "frames" / "t000340.png", ref, ref / "f", None, None, ranges)
         if "ipairs({ { 8, 11 }," not in lua or "(shots == nil or shots[index])" not in lua:
             return f"the driver doesn't capture only the picked ticks:\n{lua}"
+    return None
+
+
+def self_test_untraced() -> str | None:
+    """A reference recorded before the recorder traced an id shows its work in `e` alone: arklay's `zm` and `zp`
+    rows for that slot aren't differences, and every other row still is."""
+    head = "t={t} room=6:8 rng=1 p=0,0,0,0,1,0,200 "
+    old = [oracle.parse_tick(head.format(t=t) + "e=1,63,5,0,5,1024,2,0,0,17677,0,0,0 zm=- zp=-") for t in range(3)]
+    new = [oracle.parse_tick(head.format(t=t) + "e=1,63,5,0,5,1024,2,0,0,17677,0,0,0 e=2,31,0,0,0,0,1,0,0,50,0,0,0 "
+                             "zm=0:63,5,0,5,1024,2,0,0,0,0,1,0,16384,17677;1:31,0,0,0,0,1,0,0,0,0,1,0,0,50 "
+                             "zp=0:0,808080,0;1:0,808080,0") for t in range(3)]
+    ours = ("zm=0:63,5,0,5,1024,2,0,0,0,0,1,0,16384,17677,0,0,0;1:31,0,0,0,0,1,0,0,0,0,1,0,0,50,0,0,0 "
+            "zp=0:0,808080,0;1:0,808080,0")
+    cases = [
+        # The untraced slot's rows go, and the reference's `zm=-` and `zp=-` are met.
+        (old, "zm=0:63,5,0,5,1024,2,0,0,0,0,1,0,16384,17677,0,0,0 zp=0:0,808080,0", []),
+        # A slot the reference doesn't show at all is still a difference, and so is another id in the slot.
+        (old, ours, ["zm1", "zp"]),
+        (old, "zm=0:62,5,0,5,1024,2,0,0,0,0,1,0,16384,17677,0,0,0 zp=-", ["zm0"]),
+        # A reference that lists the id is compared on it.
+        (new, ours, []),
+        (new, ours.replace("16384,17677,0", "16384,1,0"), ["zm0"]),
+    ]
+    for ref, tail, want in cases:
+        judge = TraceJudge(ref, 0, "room,rng,zm*,zp")
+        for t in range(3):
+            judge.feed(oracle.parse_tick(head.format(t=t) + tail))
+        result = judge.result()
+        if result["fields"] != want or (not want and result["matched"] != 3):
+            return f"untraced ids: {tail!r} gave {result['fields']} ({result['matched']} matched), not {want}"
+        pair = oracle.compare_pair(ref, [oracle.parse_tick(head.format(t=t) + tail) for t in range(3)], 0, 0, 1, 0,
+                                   ["room", "rng", "zm*", "zp"])
+        if sorted(pair["mismatch_counts"]) != want:
+            return f"untraced ids: compare_pair gave {pair['mismatch_counts']} for {tail!r}"
     return None
 
 
