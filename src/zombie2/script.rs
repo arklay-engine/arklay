@@ -79,6 +79,8 @@ type BlowPartArgs = (
 /// `e:effect`'s and `e:player_part_effect`'s arguments: the kind, the row,
 /// the size, the direction, the part, the point on it, and `Esp_call2`'s id.
 type PartEffectArgs = (u8, u8, u16, i16, usize, i32, i32, i32, Option<u8>);
+/// How far from the origin a script may put a part off the skeleton.
+const LOOSE_REACH: i32 = 0x00FF_FFFF;
 
 fn bank(index: i64) -> mlua::Result<Bank> {
     match index {
@@ -980,11 +982,32 @@ impl UserData for Api {
         methods.add_method_mut(
             "set_loose_part",
             |_, e, (part, x, y, z, rx, ry, rz): (usize, i32, i32, i32, i64, i64, i64)| {
+                // Kept where the draw's sums of a part and those under it
+                // can't run over.
+                let at = [x, y, z].map(|axis| axis.clamp(-LOOSE_REACH, LOOSE_REACH));
                 e.em()
-                    .set_loose_part(part, [x, y, z], [rx as i16, ry as i16, rz as i16]);
+                    .set_loose_part(part, at, [rx as i16, ry as i16, rz as i16]);
                 Ok(())
             },
         );
+        // `Be_flg = 0` on a part: not drawn, not flown, no `Workm` of its own.
+        methods.add_method_mut("drop_part", |_, e, part: u8| {
+            e.em().drop_part(part);
+            Ok(())
+        });
+        // `Sca_ck_info(point, 0, 1 << nFloor, 0x400)` with no push: whether a
+        // record holds the point (`sca::info_hit`).
+        methods.add_method_mut("wall_at", |_, e, (x, y, z): (i32, i32, i32)| {
+            let em = e.em();
+            let (floor, body) = (em.z.floor, em.z.atd.at);
+            Ok(em
+                .mover
+                .tick
+                .room
+                .sca
+                .as_ref()
+                .is_some_and(|sca| crate::sca::info_hit(sca, super::MASK, [x, y, z], floor, body)))
+        });
 
         // The work, as `Em_Zombie` uses it.
         methods.add_method_mut("set_kind", |_, e, kind: i64| {
@@ -1601,14 +1624,30 @@ impl UserData for Api {
         // the enemies' moves.
         methods.add_method_mut("force_key", |_, e, (raise, drop): (i64, Option<i64>)| {
             let world = &mut *e.em().world;
-            let (raise, drop) = (raise as u16, drop.unwrap_or(0) as u16);
+            let (raise, drop) = (raise, drop.unwrap_or(0));
+            let carried = i64::from(player2::KEY_AIM | player2::KEY_FIRE);
+            if (raise | drop) & !carried != 0 || raise & drop != 0 {
+                return Err(mlua::Error::RuntimeError(
+                    "force_key: only the aim (0x100) and the fire (0x40), each raised or dropped"
+                        .to_owned(),
+                ));
+            }
+            let (raise, drop) = (raise as u16, drop as u16);
             world.key_or = (world.key_or | raise) & !drop;
             world.key_clear = (world.key_clear | drop) & !raise;
             world.key = (world.key | raise) & !drop;
             Ok(())
         });
-        // `Tama_ck_i` of the weapon in hand.
-        methods.add_method_mut("loaded", |_, e, ()| Ok(e.em().world.loaded));
+        // `Tama_ck_i` of the weapon in hand, with its `fg_status |= 0x800000`
+        // for a count that never runs out.
+        methods.add_method_mut("loaded", |_, e, ()| {
+            let world = &mut *e.em().world;
+            if world.endless {
+                world.status_or |= 0x80_0000;
+                world.status_and_not &= !0x80_0000;
+            }
+            Ok(world.loaded)
+        });
         // `Xa_play(0, no)`.
         methods.add_method_mut("xa_play", |_, e, no: u8| {
             e.em().world.xa = Some(no);
@@ -11589,7 +11628,7 @@ mod tests {
             function e:loaded() return w.loaded end
             function e:player_angle() return w.pl_angle or 0 end
             function e:cut() return 3 end
-            function e:first_wall() return w.wall end
+            function e:wall_at() return w.wall or false end
             function e:loose_part(part)
                 local at = w.loose[part] or { 0, -1000, 0, 0, 0, 0 }
                 return at[1], at[2], at[3], at[4], at[5], at[6]
@@ -11630,6 +11669,12 @@ mod tests {
                     "force_key(320)",
                 ]
             );
+            // Its heart beats on every tick until then, and not after.
+            let beats = |setup: &str| {
+                let setup = format!("{ROCKET} w.r = {{ [0] = 1, 0, 1, 0 }} {setup}");
+                run(&tyrant(), &setup, 3, &["morph"]).1.len()
+            };
+            assert_eq!((beats("w.key = 0"), beats("")), (3, 0));
             // No heartbeat, no shot finds it, and the scene's word.
             let state: (i64, i64, i64, i64, i64) =
                 eval(&lua, "return w.vars[1], w.dc, w.be, w.free[1], w.vars[18]");
@@ -11838,11 +11883,11 @@ mod tests {
         /// player is back where the rocket was fired from.
         #[test]
         fn the_pieces_fall_for_eighty_ticks() {
-            let names = ["clear_status", "hide_part", "effect("];
+            let names = ["clear_status", "drop_part", "effect("];
             assert_eq!(scene(110, "", &names).2, ["clear_status(262144)"]);
             let (_, _, log) = scene(111, "", &names);
             let mut expected = vec!["clear_status(262144)".to_string(), "clear_status(4)".into()];
-            expected.extend([0, 3, 5, 7, 13, 20].map(|part| format!("hide_part({part})")));
+            expected.extend([0, 3, 5, 7, 13, 20].map(|part| format!("drop_part({part})")));
             expected.extend(
                 [1, 2, 4, 6, 12, 14].map(|part| format!("effect(4,14,8192,0,{part},0,0,0)")),
             );
@@ -11866,7 +11911,7 @@ mod tests {
 
         /// The last step waits for the room's script (`Sce_free1` 4), then
         /// lays the pieces where it stood (`FUN_00483240`: off the stage of
-        /// its end by `0x38d3` and `0x392c`, dark, and not drawn in a wall),
+        /// its end by `0x38d3` and `0x392c`, dark, and gone if in a wall),
         /// and gives the view and the pad back.
         #[test]
         fn the_pieces_are_laid_where_it_stood() {
@@ -11874,7 +11919,7 @@ mod tests {
                 "cut_change",
                 "pl_clear_be_flg",
                 "set_part_rgb",
-                "hide_part",
+                "drop_part",
                 "set_flag(2",
             ];
             let (step, before, log) = scene(179, "", &names);
@@ -11898,9 +11943,10 @@ mod tests {
             };
             let (from, to) = (at(&before), at(&after));
             assert_eq!((to.0 - from.0, to.1 - from.1), (0x38D3, 0x392C));
-            // In a wall: hidden too.
-            let (_, _, log) = scene(180, "w.wall = true", &["hide_part"]);
-            assert_eq!(log.len(), 6 + 15);
+            // In a wall: each of the fifteen is gone too.
+            let (_, _, log) = scene(180, "w.wall = true", &["drop_part"]);
+            let gone = [1, 2, 4, 6, 8, 9, 10, 11, 12, 14, 15, 16, 17, 18, 19];
+            assert_eq!(log[6..], gone.map(|part| format!("drop_part({part})")));
         }
     }
 

@@ -1158,6 +1158,17 @@ function Re2EnemyApi:light_flame(size, part, x, y, z, group) end
 ---@return integer? depth
 function Re2EnemyApi:first_wall(x, y, z, radius) end
 
+---`Sca_ck_info` with no reach and no push, asked about a point that isn't
+---the body's: whether a collision record of the zombie mask (`0x400`) on the
+---body's floor holds it. A box counts by its outline. A diagonal, a diamond
+---or a circle whose outline holds the point is tested where the body itself
+---stands, as the original does.
+---@param x integer
+---@param y integer
+---@param z integer
+---@return boolean hit
+function Re2EnemyApi:wall_at(x, y, z) end
+
 ---`Sca_ck_info`'s list: the records of `mask` on a floor whose outline, grown
 ---by `radius`, holds the point.
 ---@param x integer
@@ -1594,13 +1605,19 @@ function Re2EnemyApi:key_trg() end
 function Re2EnemyApi:key() end
 
 ---Write `Key`: `Player_move`, which the game runs after the enemies, finds
----`raise` held down and `drop` let go on this tick, whatever the pad says
----and even with the pad stopped. `Key_trg` is left as it is.
----@param raise integer The bits to hold (`0x40` the fire, `0x100` the aim).
+---`raise` held down and `drop` let go on this tick only, whatever the pad
+---says and even with the pad stopped, and `e:key()` reads it so from here
+---on. Only the aim (`0x100`) and the fire (`0x40`) can be written; any other
+---bit, or one bit both raised and dropped, is an error. A raised bit is held,
+---not pressed. Dropping the fire lets go of the whole button, the action and
+---the confirm with it, and of its press.
+---@param raise integer The bits to hold.
 ---@param drop? integer The bits to let go. Defaults to 0.
 function Re2EnemyApi:force_key(raise, drop) end
 
 ---`Tama_ck_i` of the weapon in the player's hands: it has a round to fire.
+---As the original's does, it raises `fg_status`'s `0x800000` when the
+---weapon's count never runs out.
 ---@return boolean loaded
 function Re2EnemyApi:loaded() end
 
@@ -1776,7 +1793,9 @@ function Re2EnemyApi:fling_part(part, dir, along, gravity, rest) end
 
 ---Take a part off the skeleton for the script to place (`Be_flg`'s `0x40`):
 ---it stays where the last draw left it until `e:set_loose_part` moves it, and
----the parts under it follow it. Returns its place and the angles its turn
+---the parts under it follow it unless they are off the skeleton themselves.
+---It is drawn or not as its `Be_flg` says (`e:hide_part`), and an effect
+---made on it starts from where it is now. Returns its place and the angles its turn
 ---is made of (`Rot_add_matrix`); asked again, where it is now. All 0 without
 ---a pose of the part.
 ---@param part integer
@@ -1790,13 +1809,18 @@ function Re2EnemyApi:loose_part(part) end
 
 ---Place a part `e:loose_part` took off: `RotMatrix` of the angles, there.
 ---@param part integer
----@param x integer
+---@param x integer Each kept within `0xFFFFFF` of the origin.
 ---@param y integer
 ---@param z integer
 ---@param rx integer Each truncated to 16 bits.
 ---@param ry integer
 ---@param rz integer
 function Re2EnemyApi:set_loose_part(part, x, y, z, rx, ry, rz) end
+
+---A part's `Be_flg = 0`: it is no longer drawn, a part `e:blow_part` threw
+---stops flying, and one `e:loose_part` took off is no longer kept apart.
+---@param part integer
+function Re2EnemyApi:drop_part(part) end
 
 ---Keep both arms (parts 9 and 12) as they stand, before a clip that throws
 ---one moves them.

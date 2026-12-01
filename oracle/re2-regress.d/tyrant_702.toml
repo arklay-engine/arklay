@@ -230,3 +230,131 @@ requires = ["zm0.r0 == 3", "inv has 11:2"]
 frames = [344, 1899]
 frame_stride = 8
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0x11:4"
+
+# Claire's bowgun (`ROOM7021`): its three bolts land in one tick, and the second and third leave the routine the first
+# saved (`FUN_004d7e30`'s test of `0xc02`), so the hit it carries on from goes back to the charge
+[[run]]
+name = "tyrant_claire_bowgun_702"
+room = "702"
+character = 1
+player = 1
+sound = false
+ticks = 1900
+setup_script = "tyrant_claire_bowgun_702.lua"
+input = "tyrant_burst_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.life < 20200"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0xC:100"
+
+# HARD: its life is one more (20201) and its blows take more: the charge's 65, the swing's 56, the second slash's 25
+# and the slash with both claws' 37. The player is dead on 1351; the run ends before the original is back at its title
+[[run]]
+name = "tyrant_stand_702_hard"
+difficulty = "hard"
+room = "702"
+character = 0
+sound = false
+ticks = 1880
+setup_script = "tyrant_fight_702_hard.lua"
+input = "tyrant_plug_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.life == 20201", "zm0.r1 == 4", "zm0.r1 == 3", "p.hp < 150"]
+frames = [344, 1879]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"
+
+# Claire's room (`ROOM7021`): the same fight, the falls on her clips
+[[run]]
+name = "tyrant_claire_702"
+room = "702"
+character = 1
+player = 1
+sound = false
+ticks = 1900
+setup_script = "tyrant_claire_702.lua"
+input = "tyrant_plug_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r1 == 4", "zm0.r1 == 3", "p.hp < 150"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"
+
+# Claire's grenade launcher: 50 a hit, and the flinches
+[[run]]
+name = "tyrant_claire_grenade_702"
+room = "702"
+character = 1
+player = 1
+sound = false
+ticks = 1900
+setup_script = "tyrant_claire_grenade_702.lua"
+input = "tyrant_burst_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.life < 20200"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:9:30"
+
+# Claire's spark shot: 60 a hit, the sparks on its body (`FUN_00482540`), and the flinches
+[[run]]
+name = "tyrant_claire_spark_702"
+room = "702"
+character = 1
+player = 1
+sound = false
+ticks = 1900
+setup_script = "tyrant_claire_spark_702.lua"
+input = "tyrant_burst_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.life < 20200"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0xE:100"
+
+# Claire's rocket: the same end, with her voice
+[[run]]
+name = "tyrant_claire_rocket_702"
+room = "702"
+character = 1
+player = 1
+sound = false
+ticks = 1900
+setup_script = "tyrant_claire_rocket_702.lua"
+input = "tyrant_rocket_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 3"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0x11:4"
+
+# HARD: the shotgun's hits, and the kill
+[[run]]
+name = "tyrant_shotgun_702_hard"
+difficulty = "hard"
+room = "702"
+character = 0
+sound = false
+ticks = 1880
+setup_script = "tyrant_shotgun_702_hard.lua"
+input = "tyrant_shots_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.life < 20201"]
+frames = [344, 1879]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 7 --give 0:7:200"

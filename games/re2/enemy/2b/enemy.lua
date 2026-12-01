@@ -7,7 +7,8 @@
 --
 -- Not ported: the light it gives its cut (`FUN_00481f30`), the heartbeat's
 -- blend of part 5's own vertices (the parts hanging from it move), and the
--- quake its end asks for (`BYTE_0098f07a`).
+-- slow frames of its end (`BYTE_0098f07a`, the game's frames a tick, is 5
+-- from the blast until the room's script ends the scene).
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't
@@ -1130,7 +1131,7 @@ local function smoke(e)
 end
 
 -- `FUN_00483240`: the parts go from the stage of its end to where it stood,
--- dark; one that would lie in a wall isn't drawn.
+-- dark; one that would lie in a wall is gone (`Be_flg = 0`).
 local function settle(e)
     local by_x = e:var(DIED_X) + 0x38D3
     local by_z = e:var(DIED_Z) + 0x392C
@@ -1139,8 +1140,8 @@ local function settle(e)
         local x, y, z, rx, ry, rz = e:loose_part(part)
         x, z = x + by_x, z + by_z
         e:set_loose_part(part, x, y, z, rx, ry, rz)
-        if e:first_wall(x, 0, z, 0) then
-            e:hide_part(part)
+        if e:wall_at(x, 0, z) then
+            e:drop_part(part)
         end
         e:set_part_rgb(part, 0x404040)
     end
@@ -1316,8 +1317,9 @@ local function ending(e)
         end
         if count + 1 == 0x10 then
             e:clear_status(STATUS_QUAKE)
+            -- `Be_flg = 0`: gone, and out of `Parts_down`'s hands.
             for _, part in ipairs(BURST_PARTS) do
-                e:hide_part(part)
+                e:drop_part(part)
             end
             smoke(e)
         end

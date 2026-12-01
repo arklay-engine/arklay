@@ -25417,7 +25417,26 @@ fn render_frame_on(
         // The locals `pose_joints` composed from, for the parts under one
         // that's off its parent.
         let mut local = Vec::new();
-        for (part, matrix) in character.zombie.iter().flat_map(|zombie| zombie.detached()) {
+        // A part off the skeleton takes the parts under it along, but for
+        // one that is off the skeleton itself: the nearer the root, the
+        // sooner it is placed. A part with a `Workm` of its own (`loose`)
+        // is drawn or not as its `Be_flg` says, like any on the skeleton.
+        let depths = anim::joint_depths(&model.skeleton);
+        let mut off: Vec<(bool, u8, anim::Mat4x3)> = character
+            .zombie
+            .iter()
+            .flat_map(|zombie| {
+                let thrown = zombie
+                    .detached()
+                    .map(|(part, matrix)| (false, part, matrix));
+                let loose = zombie
+                    .loose_parts()
+                    .map(|(part, matrix)| (true, part, matrix));
+                thrown.chain(loose)
+            })
+            .collect();
+        off.sort_by_key(|&(_, part, _)| depths.get(usize::from(part)).copied().unwrap_or(0));
+        for (loose, part, matrix) in off {
             if local.is_empty() {
                 local = anim::joint_local_transforms(&model.skeleton, &keyframe);
                 character.work.pose_locals(&mut local);
@@ -25429,6 +25448,9 @@ fn render_frame_on(
                 usize::from(part),
                 matrix,
             );
+            if loose {
+                continue;
+            }
             detached |= moved;
             if character
                 .zombie

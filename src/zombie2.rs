@@ -984,11 +984,15 @@ impl Zombie {
             .head
             .iter()
             .map(|head| (HEAD_PART, joint_matrix(&head.matrix)));
-        let loose = self
-            .loose
+        pulled.chain(thrown).chain(head)
+    }
+
+    /// The parts that left the skeleton with a `Workm` of their own
+    /// (`Be_flg`'s `0x40`), and where they are.
+    pub fn loose_parts(&self) -> impl Iterator<Item = (u8, crate::anim::Mat4x3)> + '_ {
+        self.loose
             .iter()
-            .map(|part| (part.part, joint_matrix(&part.matrix)));
-        pulled.chain(thrown).chain(head).chain(loose)
+            .map(|part| (part.part, joint_matrix(&part.matrix)))
     }
 }
 
@@ -1317,6 +1321,9 @@ pub struct World<'a> {
     pub key_clear: u16,
     /// `Tama_ck_i` of the weapon in hand: it has a round.
     pub loaded: bool,
+    /// `Tama_ck_i` also raises `fg_status`'s `0x800000` for it: a count that
+    /// never runs out.
+    pub endless: bool,
     /// `Xa_play(0, no)`: the stage's voice an enemy's move started.
     pub xa: Option<u8>,
     /// Bits a script set in `fg_status`'s first word.
@@ -2450,7 +2457,14 @@ impl Em<'_, '_, '_> {
         part: usize,
         point: [i32; 3],
     ) -> Option<usize> {
-        let drawn = self.z.drawn.get(part).copied().flatten();
+        // A part with a `Workm` of its own is where this tick's move put it.
+        let own = self
+            .z
+            .loose
+            .iter()
+            .find(|loose| usize::from(loose.part) == part)
+            .map(|loose| loose.matrix);
+        let drawn = own.or_else(|| self.z.drawn.get(part).copied().flatten());
         let matrix = drawn.or_else(|| self.mover.part_matrix(part));
         let anchor = self.anchor(part);
         let body = self.mover.player.pos;
@@ -2623,6 +2637,14 @@ impl Em<'_, '_, '_> {
             angles,
         });
         Some((matrix.t, angles))
+    }
+
+    /// A part's `Be_flg = 0`: it isn't drawn, `Parts_down` no longer flies
+    /// it, and it has no `Workm` of its own.
+    fn drop_part(&mut self, part: u8) {
+        player2::set_part_flags(self.work(), part, 0);
+        self.z.thrown.retain(|thrown| thrown.part != part);
+        self.z.loose.retain(|loose| loose.part != part);
     }
 
     /// A loose part's `Workm`: `RotMatrix` of its angles, at its place.

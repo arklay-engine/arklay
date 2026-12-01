@@ -18,6 +18,10 @@ pub fn tick(
     mut lua: Option<&mut crate::enemy::LuaEnemyHost>,
 ) {
     init(game, room, pack, npc_models, lua.as_deref_mut());
+    // `Pad_set` writes `Key` afresh each frame: what an enemy wrote to it
+    // lasts until this frame's `Player_move`, taken or not.
+    game.re2.player.key_or = 0;
+    game.re2.player.key_clear = 0;
     // A door's load ends behind its animation, and `fg_stop` stays up a tick more.
     if std::mem::take(&mut game.re2.door_stop) {
         run_load_stop(game, room, pack, npc_models, lua.as_deref_mut());
@@ -928,6 +932,7 @@ fn run_zombie(
     let player_id = game.re2.pl_id;
     let weapon = game.re2_weapon().id;
     let loaded = game.re2_weapon().loaded;
+    let endless = game.re2_weapon().endless_flag();
     let common_a4 = game.re2.flag(FG_COMMON, FG_COMMON_LICKER);
     let claire = game.re2.flag(
         crate::scd2::host::STATUS_BANK,
@@ -969,7 +974,8 @@ fn run_zombie(
         Vec::new()
     };
     let key_trg = re2.key_trg;
-    let key = re2.key;
+    // `Key` as the enemies before this one left it.
+    let key = (re2.key | re2.player.key_or) & !re2.player.key_clear;
     let gacha = key_trg & 0x34F != 0;
     let same_id = re2
         .characters
@@ -1066,6 +1072,7 @@ fn run_zombie(
         key_or: 0,
         key_clear: 0,
         loaded,
+        endless,
         xa: None,
         status_or: 0,
         scene_target,
