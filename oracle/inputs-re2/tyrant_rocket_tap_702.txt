@@ -1,0 +1,40 @@
+# room 702, in the plugs' area: the rocket launcher EQUIPped and the plug used as tyrant_rocket_702.txt, the aim as
+# the tyrant is let go, and the fire down for one tick, 1230: the first on which the launcher is held up
+# (`fg_status`'s 0x40000 from 1229). The fire is held again from 1400 in case that tick isn't taken
+354 start
+358
+390 down
+394
+410 down
+414
+430 confirm
+434
+450 confirm
+454
+480 up
+484
+500 confirm
+504
+520 confirm
+524
+570 action
+606
+610 action
+646
+650 action
+686
+690 action
+726
+730 action
+766
+770 action
+806
+810 action
+846
+850 action
+886
+1208 aim
+1230 aim fire
+1231 aim
+1400 aim fire
+1500

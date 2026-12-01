@@ -823,6 +823,14 @@ impl Effects {
         Some(first)
     }
 
+    /// `Esp_call2`'s id (`+0x1d`), on a slot `Esp_call` just made and the
+    /// slots that die with it.
+    pub fn set_group(&mut self, first: usize, group: u8) {
+        self.each_made(first, |slot| {
+            slot.group = group;
+        });
+    }
+
     /// `Esp_call3D`'s turn (`+0x44`), on a slot `Esp_call` just made and the
     /// slots that die with it.
     pub fn turn(&mut self, first: usize, rotation: [i16; 3]) {

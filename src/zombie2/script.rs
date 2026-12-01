@@ -76,6 +76,10 @@ type BlowPartArgs = (
     Option<i16>,
 );
 
+/// `e:effect`'s and `e:player_part_effect`'s arguments: the kind, the row,
+/// the size, the direction, the part, the point on it, and `Esp_call2`'s id.
+type PartEffectArgs = (u8, u8, u16, i16, usize, i32, i32, i32, Option<u8>);
+
 fn bank(index: i64) -> mlua::Result<Bank> {
     match index {
         0 => Ok(Bank::Pld),
@@ -327,9 +331,14 @@ impl UserData for Api {
         });
         // `Snd_se_on(word, &Pos_x)`: a sound of any bank, from the body's
         // place at the call, after the tick's `Snd_se_enem`s.
-        methods.add_method_mut("se_on", |_, e, word: u32| {
+        methods.add_method_mut("se_on", |_, e, (word, at): (u32, Option<bool>)| {
             let em = e.em();
-            em.z.se_on.push((word, em.mover.player.pos));
+            let at = if at.unwrap_or(false) {
+                em.world.player
+            } else {
+                em.mover.player.pos
+            };
+            em.z.se_on.push((word, at));
             Ok(())
         });
         methods.add_method_mut("rnd", |_, e, ()| Ok(e.em().rnd()));
@@ -948,8 +957,31 @@ impl UserData for Api {
         });
         methods.add_method_mut(
             "light_flame",
-            |_, e, (size, part, x, y, z): (u16, u8, i32, i32, i32)| {
-                e.em().light_flame(size, part, [x, y, z]);
+            |_, e, (size, part, x, y, z, group): (u16, u8, i32, i32, i32, Option<u8>)| {
+                e.em().light_flame(size, part, [x, y, z], group);
+                Ok(())
+            },
+        );
+        // `Esp_kill` with no matrix, and `Esp_kill2`.
+        methods.add_method_mut("kill_effects", |_, e, (kind, row): (u8, u8)| {
+            e.em().world.effects.kill(kind, row);
+            Ok(())
+        });
+        methods.add_method_mut("kill_effect_group", |_, e, group: u8| {
+            e.em().world.effects.kill_group(group);
+            Ok(())
+        });
+        // A part off the skeleton that the script places: its place and its
+        // angles as it leaves, then `RotMatrix` of the angles at the place.
+        methods.add_method_mut("loose_part", |_, e, part: usize| {
+            let (at, angles) = e.em().loose_part(part).unwrap_or_default();
+            Ok((at[0], at[1], at[2], angles[0], angles[1], angles[2]))
+        });
+        methods.add_method_mut(
+            "set_loose_part",
+            |_, e, (part, x, y, z, rx, ry, rz): (usize, i32, i32, i32, i64, i64, i64)| {
+                e.em()
+                    .set_loose_part(part, [x, y, z], [rx as i16, ry as i16, rz as i16]);
                 Ok(())
             },
         );
@@ -1557,6 +1589,36 @@ impl UserData for Api {
             let pl = &e.em().world.pl;
             Ok(pl.at_em_flg != 0 || pl.at_em_partner)
         });
+        // The player's place, height and all.
+        methods.add_method_mut("set_player_pos", |_, e, (x, y, z): (i32, i32, i32)| {
+            let world = &mut *e.em().world;
+            world.player_moved = true;
+            world.player_lifted = true;
+            world.player = [x, y, z];
+            Ok(())
+        });
+        // `Key |= raise` and `Key &= ~drop`, which `Player_move` reads after
+        // the enemies' moves.
+        methods.add_method_mut("force_key", |_, e, (raise, drop): (i64, Option<i64>)| {
+            let world = &mut *e.em().world;
+            let (raise, drop) = (raise as u16, drop.unwrap_or(0) as u16);
+            world.key_or = (world.key_or | raise) & !drop;
+            world.key_clear = (world.key_clear | drop) & !raise;
+            world.key = (world.key | raise) & !drop;
+            Ok(())
+        });
+        // `Tama_ck_i` of the weapon in hand.
+        methods.add_method_mut("loaded", |_, e, ()| Ok(e.em().world.loaded));
+        // `Xa_play(0, no)`.
+        methods.add_method_mut("xa_play", |_, e, no: u8| {
+            e.em().world.xa = Some(no);
+            Ok(())
+        });
+        // `DWORD_00988610 = seed`.
+        methods.add_method_mut("set_rnd", |_, e, seed: i64| {
+            e.em().world.rnd.0 = seed as u16;
+            Ok(())
+        });
         methods.add_method_mut("set_player_angle", |_, e, angle: i64| {
             e.em().world.turn_player = Some(angle as u16 & 0xFFF);
             Ok(())
@@ -2076,8 +2138,12 @@ impl UserData for Api {
         // `Esp_call`.
         methods.add_method_mut(
             "effect",
-            |_, e, (kind, row, size, dir, part, x, y, z): (u8, u8, u16, i16, usize, i32, i32, i32)| {
-                e.em().effect(kind, row, size, dir, part, [x, y, z]);
+            |_, e, (kind, row, size, dir, part, x, y, z, group): PartEffectArgs| {
+                let em = e.em();
+                let first = em.effect(kind, row, size, dir, part, [x, y, z]);
+                if let (Some(first), Some(group)) = (first, group) {
+                    em.world.effects.set_group(first, group);
+                }
                 Ok(())
             },
         );
@@ -2114,9 +2180,7 @@ impl UserData for Api {
         // without a pose of the part.
         methods.add_method_mut(
             "player_part_effect",
-            |_,
-             e,
-             (kind, row, size, dir, part, x, y, z): (u8, u8, u16, i16, usize, i32, i32, i32)| {
+            |_, e, (kind, row, size, dir, part, x, y, z, group): PartEffectArgs| {
                 let world = &mut *e.em().world;
                 let Some(matrix) = world.pl.parts.get(part).copied().flatten() else {
                     return Ok(());
@@ -2126,9 +2190,12 @@ impl UserData for Api {
                     part: part as u8,
                 };
                 let point = [x as i16, y as i16, z as i16];
-                world
+                let first = world
                     .effects
                     .call_on_part(kind, row, size, dir, anchor, matrix, point);
+                if let (Some(first), Some(group)) = (first, group) {
+                    world.effects.set_group(first, group);
+                }
                 Ok(())
             },
         );
@@ -11017,8 +11084,8 @@ mod tests {
             assert_eq!((state, life), (vec![1, 8, 0, 0], 20200));
             assert_eq!(log.len(), 15);
             assert_eq!(log[0], "set_body_box(-1800,1000,1800,1000)");
-            assert_eq!(log[1], "light_flame(12288,5,0,-100,0)");
-            assert_eq!(log[14], "light_flame(6137,8,-400,-300,0)");
+            assert_eq!(log[1], "light_flame(12288,5,0,-100,0,144)");
+            assert_eq!(log[14], "light_flame(6137,8,-400,-300,0,157)");
             assert_eq!(init("w.easy = true").1, 20250);
             assert_eq!(init("w.hard = true").1, 20201);
         }
@@ -11506,6 +11573,334 @@ mod tests {
             };
             assert_eq!(cnt("w.weapon = 0x11 w.dc = 3"), 0x83);
             assert_eq!(cnt("w.weapon = 2 w.dc = 0x83"), 3);
+        }
+
+        /// The stub with the rocket launcher held up and loaded, the fire
+        /// down and the tyrant dead ahead, and with the parts it loses: each
+        /// `w.loose[part]`, 1000 up until it is set.
+        const ROCKET: &str = "
+            w.weapon = 0x11 w.vars = { [1] = 2 } w.key = 0x40
+            w.status = true w.loaded = true w.loose = {}
+            function e:status() return w.status end
+            function e:clear_status(bits)
+                if bits == 0x40000 then w.status = false end
+                LOG[#LOG + 1] = 'clear_status(' .. bits .. ')'
+            end
+            function e:loaded() return w.loaded end
+            function e:player_angle() return w.pl_angle or 0 end
+            function e:cut() return 3 end
+            function e:first_wall() return w.wall end
+            function e:loose_part(part)
+                local at = w.loose[part] or { 0, -1000, 0, 0, 0, 0 }
+                return at[1], at[2], at[3], at[4], at[5], at[6]
+            end
+            function e:set_loose_part(part, ...) w.loose[part] = { ... } end
+        ";
+
+        /// `Em_2B`'s own check, before its routine: `fg_status`'s `0x40000`
+        /// with a rocket in the launcher (`Tama_ck_i`) is taken, and with the
+        /// fire down and the tyrant within 300 of the aim it is
+        /// `Routine_0` 3, whose first step runs on the same tick: the fire
+        /// is taken from `Key`, the player is stood on the stage of its end
+        /// under the scene's bars, and the room's script is told
+        /// (`Sce_free1`).
+        #[test]
+        fn a_rocket_aimed_at_it_ends_it() {
+            let fired = |setup: &str| {
+                let setup = format!("{ROCKET} w.r = {{ [0] = 1, 0, 1, 0 }} {setup}");
+                let names = [
+                    "clear_status",
+                    "force_key",
+                    "set_status",
+                    "set_player_pos",
+                    "cut_change",
+                ];
+                run(&tyrant(), &setup, 1, &names)
+            };
+            let (lua, log) = fired("w.dirs = { ['0,0'] = 299 }");
+            assert_eq!(routines(&lua), [3, 0, 1, 0]);
+            assert_eq!(
+                log,
+                [
+                    "clear_status(262144)",
+                    "force_key(0,64)",
+                    "set_status(272)",
+                    "set_player_pos(-19025,200,-20861)",
+                    "cut_change(11)",
+                    "force_key(320)",
+                ]
+            );
+            // No heartbeat, no shot finds it, and the scene's word.
+            let state: (i64, i64, i64, i64, i64) =
+                eval(&lua, "return w.vars[1], w.dc, w.be, w.free[1], w.vars[18]");
+            assert_eq!(state, (6, 0x80, 10, 1, 3));
+            // The aim's 300 is either way round, from where the player faces.
+            let ends = |setup: &str| routines(&fired(setup).0)[0] == 3;
+            assert!(ends("w.dirs = { ['0,0'] = 3797 }"));
+            assert!(ends("w.pl_angle = 1000 w.dirs = { ['0,0'] = 1299 }"));
+            for missed in [
+                "w.dirs = { ['0,0'] = 300 }",
+                "w.dirs = { ['0,0'] = 3796 }",
+                "w.key = 0",
+                "w.kind = 0x4000",
+            ] {
+                let (lua, log) = fired(missed);
+                assert_eq!(routines(&lua)[0], 1, "{missed}");
+                assert_eq!(log, ["clear_status(262144)"], "{missed}");
+            }
+            // Not held up, not loaded, or before its init: the bit stays.
+            for unseen in ["w.status = false", "w.loaded = false", "w.vars = {}"] {
+                let (lua, log) = fired(unseen);
+                assert_eq!(routines(&lua)[0], 1, "{unseen}");
+                assert!(log.is_empty(), "{unseen}");
+            }
+        }
+
+        /// The rocket's scene from its trigger on tick 1, with the room's
+        /// script setting `Sce_free1` to 2 on tick 4, 3 on tick 14 and 4 on
+        /// tick 180: the step it is in after `ticks`, the state, and the
+        /// calls whose names start with one of `names`.
+        fn scene(ticks: usize, setup: &str, names: &[&str]) -> (i64, mlua::Lua, Vec<String>) {
+            let setup = format!(
+                "{ROCKET} w.r = {{ [0] = 1, 0, 1, 0 }} {setup}
+                 w.before = function(tick)
+                     if tick == 4 then w.free[1] = 2 end
+                     if tick == 14 then w.free[1] = 3 end
+                     if tick == 180 then w.free[1] = 4 end
+                 end"
+            );
+            let (lua, log) = run(&tyrant(), &setup, ticks, names);
+            (routines(&lua)[2], lua, log)
+        }
+
+        /// `FUN_00482720`'s first steps: the player is made to fire (the aim
+        /// and the fire in `Key`) until the room's script lets `Player_move`
+        /// run, keeps the aim after, and the rocket that shot made is gone
+        /// seven ticks on.
+        #[test]
+        fn the_scene_fires_the_rocket_for_the_player() {
+            let (step, _, log) = scene(13, "", &["force_key", "kill_effects"]);
+            assert_eq!(step, 1);
+            let mut expected = vec!["force_key(0,64)"];
+            expected.extend(["force_key(320)"; 4]);
+            expected.extend(["force_key(256)"; 7]);
+            expected.push("kill_effects(2,13)");
+            expected.extend(["force_key(256)"; 2]);
+            assert_eq!(log, expected);
+            // `fg_stop`'s `0x80000000`: up from the trigger, and down on
+            // every tick of `Sce_free1`'s 2.
+            let (_, _, log) = scene(13, "", &["set_flag(2,0"]);
+            let mut expected = vec!["set_flag(2,0,true)"];
+            expected.extend(["set_flag(2,0,false)"; 10]);
+            assert_eq!(log, expected);
+        }
+
+        /// The three views of the rocket's flight: cuts 8, 9 and 10 for 40,
+        /// 32 and 10 ticks, the player 10000, 5000 and 3000 in front of the
+        /// tyrant and facing it but for 50, a rocket from the launcher on
+        /// each view's second tick (the last one's is effect `0x27` row 10),
+        /// and the view before's rocket and smoke gone.
+        #[test]
+        fn the_rockets_flight_is_three_views() {
+            let views = [
+                "cut_change",
+                "set_player_xz",
+                "set_player_angle",
+                "pl_or_be_flg",
+            ];
+            let (step, _, log) = scene(14, "", &views);
+            assert_eq!(step, 2);
+            assert_eq!(
+                log,
+                [
+                    "set_player_angle(4433)",
+                    "cut_change(11)",
+                    "cut_change(8)",
+                    "pl_or_be_flg(525312)",
+                    "set_player_xz(10000,0)",
+                    "set_player_angle(-50)",
+                ]
+            );
+            let rockets = ["player_part_effect", "se_on", "set_flag(2,3"];
+            assert!(scene(14, "", &rockets).2.is_empty());
+            assert_eq!(
+                scene(52, "", &rockets).2,
+                [
+                    "player_part_effect(2,13,4096,0,11,600,0,400,128)",
+                    "se_on(16777217,true)",
+                    "set_flag(2,3,true)",
+                ]
+            );
+            assert_eq!(scene(52, "", &[]).0, 2);
+            assert_eq!(scene(53, "", &[]).0, 3);
+            let (step, _, log) = scene(54, "", &["cut_change", "kill_effect", "set_player_xz"]);
+            assert_eq!(step, 4);
+            assert_eq!(
+                log[4..],
+                [
+                    "kill_effects(3,10)",
+                    "kill_effect_group(128)",
+                    "cut_change(9)",
+                    "set_player_xz(5000,0)",
+                ]
+            );
+            assert_eq!(scene(84, "", &[]).0, 4);
+            assert_eq!(scene(85, "", &[]).0, 5);
+            let (step, _, log) = scene(87, "", &["cut_change", "set_player_xz", "player_part"]);
+            assert_eq!(step, 6);
+            assert_eq!(
+                log[6..],
+                [
+                    "player_part_effect(2,13,4096,0,11,600,0,400,129)",
+                    "cut_change(10)",
+                    "set_player_xz(3000,0)",
+                    "player_part_effect(39,10,4096,0,11,600,0,400,130)",
+                ]
+            );
+            assert_eq!(scene(94, "", &[]).0, 6);
+            assert_eq!(scene(95, "", &[]).0, 7);
+        }
+
+        /// The blast (step 7): the quake, the fire at its middle, its own
+        /// fires out (groups `0x90` to `0x9E`), the voice, and the body in
+        /// pieces: six parts burst (`FUN_00483310`) and fifteen leave the
+        /// skeleton with four draws each from a `Rnd` set to `0x2de4`
+        /// (`FUN_00482ea0`). It is a scene's character from here.
+        #[test]
+        fn the_blast_takes_it_apart() {
+            let names = [
+                "set_status",
+                "xa_play",
+                "blow_part",
+                "set_rnd",
+                "kill_effect_group",
+            ];
+            let draws = "w.draws = { 0x12, 0x84, 0xFF, 0x10 }";
+            let (step, lua, log) = scene(96, draws, &names);
+            assert_eq!(step, 8);
+            let mut expected: Vec<String> = [
+                "set_status(272)",
+                "kill_effect_group(128)",
+                "kill_effect_group(129)",
+                "kill_effect_group(130)",
+                "kill_effect_group(130)",
+                "set_status(4)",
+            ]
+            .map(String::from)
+            .to_vec();
+            expected.extend((0x90..=0x9E).map(|group| format!("kill_effect_group({group})")));
+            expected.extend(["xa_play(3)", "set_rnd(11748)"].map(String::from));
+            expected.extend(
+                [0, 3, 5, 7, 13, 20]
+                    .map(|part| format!("blow_part({part},2048,0,-10,0,2105400,0)")),
+            );
+            assert_eq!(log, expected);
+            assert_eq!(eval::<i64>(&lua, "return w.kind"), 0x4000);
+            // 15 parts' draws, and three for the first tick's fire.
+            assert_eq!(eval::<i64>(&lua, "return w.drawn"), 63);
+            // The first part's record: its way, its speed (200 and half a
+            // signed draw), its rise after a tick's fall (-200 and a signed
+            // draw, then 4) and its spin (two signed draws' worth).
+            let record: (i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.vars[40], w.vars[41], w.vars[43], w.vars[45]",
+            );
+            assert_eq!(record, (0x120, 138, -197, 32));
+            // And where a tick's fall has it (`FUN_00482fa0`).
+            let at: (i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.loose[1][1], w.loose[1][2], w.loose[1][3], w.loose[1][6]",
+            );
+            assert_eq!(at, (138, -1197, 0, 32));
+        }
+
+        /// `FUN_00482fa0`: a part that reaches the floor stays on it, keeps
+        /// a twentieth of its speed, comes back up at a twenty-eighth of its
+        /// fall and is spun toward lying flat.
+        #[test]
+        fn a_part_bounces_where_it_lands() {
+            let landed = "w.loose[2] = { 0, 50, 0, 0, 0, 0x300 }";
+            let (_, lua, _) = scene(96, landed, &[]);
+            let record: (i64, i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.vars[49], w.vars[51], w.vars[52], w.vars[53], w.vars[54]",
+            );
+            // Speed, rise, the ticks since it landed, the spin and its gain.
+            assert_eq!(record, (10, 7, 0, 10, 10));
+            let at: (i64, i64, i64) =
+                eval(&lua, "return w.loose[2][1], w.loose[2][2], w.loose[2][6]");
+            assert_eq!(at, (10, 7, 0x300));
+        }
+
+        /// Step 8: fourteen more fires round it, then on the sixteenth tick
+        /// the quake ends, the burst parts are gone and six of the loose
+        /// ones smoke (`FUN_004831c0`); eighty ticks in it is dead and the
+        /// player is back where the rocket was fired from.
+        #[test]
+        fn the_pieces_fall_for_eighty_ticks() {
+            let names = ["clear_status", "hide_part", "effect("];
+            assert_eq!(scene(110, "", &names).2, ["clear_status(262144)"]);
+            let (_, _, log) = scene(111, "", &names);
+            let mut expected = vec!["clear_status(262144)".to_string(), "clear_status(4)".into()];
+            expected.extend([0, 3, 5, 7, 13, 20].map(|part| format!("hide_part({part})")));
+            expected.extend(
+                [1, 2, 4, 6, 12, 14].map(|part| format!("effect(4,14,8192,0,{part},0,0,0)")),
+            );
+            assert_eq!(log, expected);
+            let fires = scene(140, "", &["call_effect"]).2;
+            assert_eq!(fires.len(), 15);
+            assert_eq!(fires[0], "call_effect(3,31,20480,0,0,-1800,0)");
+            assert_eq!(fires[1], "call_effect(3,31,20480,0,0,-2500,0)");
+            assert_eq!(scene(174, "", &[]).0, 8);
+            let (step, _, log) = scene(175, "", &["set_died", "set_player_pos"]);
+            assert_eq!(step, 9);
+            assert_eq!(
+                log,
+                [
+                    "set_player_pos(-19025,200,-20861)",
+                    "set_died()",
+                    "set_player_pos(0,0,0)",
+                ]
+            );
+        }
+
+        /// The last step waits for the room's script (`Sce_free1` 4), then
+        /// lays the pieces where it stood (`FUN_00483240`: off the stage of
+        /// its end by `0x38d3` and `0x392c`, dark, and not drawn in a wall),
+        /// and gives the view and the pad back.
+        #[test]
+        fn the_pieces_are_laid_where_it_stood() {
+            let names = [
+                "cut_change",
+                "pl_clear_be_flg",
+                "set_part_rgb",
+                "hide_part",
+                "set_flag(2",
+            ];
+            let (step, before, log) = scene(179, "", &names);
+            assert_eq!((step, log.len()), (9, 27));
+            let (step, after, log) = scene(180, "", &names);
+            assert_eq!(step, 10);
+            let rgb = |part: i64| format!("set_part_rgb({part},4210752)");
+            assert_eq!(log[27], rgb(1));
+            assert_eq!(log[41], rgb(19));
+            assert_eq!(
+                log[42..],
+                [
+                    "cut_change(3)",
+                    "set_flag(2,0,false)",
+                    "set_flag(2,7,false)",
+                    "pl_clear_be_flg(525312)",
+                ]
+            );
+            let at = |lua: &mlua::Lua| -> (i64, i64) {
+                eval(lua, "return w.loose[1][1], w.loose[1][3]")
+            };
+            let (from, to) = (at(&before), at(&after));
+            assert_eq!((to.0 - from.0, to.1 - from.1), (0x38D3, 0x392C));
+            // In a wall: hidden too.
+            let (_, _, log) = scene(180, "w.wall = true", &["hide_part"]);
+            assert_eq!(log.len(), 6 + 15);
         }
     }
 

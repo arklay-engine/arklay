@@ -22503,6 +22503,9 @@ fn re2_set_room_player(game: &mut game::GameState, door_spd: Option<[i16; 3]>) {
 }
 
 fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: player::Input) {
+    // `Game_loop` runs the enemies before `Player_move`: what their moves
+    // wrote in `Key` is what the player's reads.
+    let pad = crate::player2::forced_keys(&mut context.game.re2.player, pad);
     if context.game.re2.player.kind & crate::player2::KIND_NOT_MOVED != 0 {
         return;
     }
@@ -23021,6 +23024,9 @@ fn tick_room_timed(
         if let Some([x, z]) = context.game.re2.player.move_to.take() {
             context.player.pos[0] = x;
             context.player.pos[2] = z;
+        }
+        if let Some(y) = context.game.re2.player.lift_to.take() {
+            context.player.pos[1] = y;
         }
     }
     // A game RE 2's title handed over has no spawn state: its first live

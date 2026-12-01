@@ -5,9 +5,9 @@
 -- and the animation before `update`, and `Oba_ck_em` and `Sca_ck_em` after
 -- it. The player's side of its blows, `FUN_00483410`, is in the engine.
 --
--- Not ported: the rocket's kill (`Routine_0` 3), the light it gives its cut
--- (`FUN_00481f30`), and the heartbeat's blend of part 5's own vertices (the
--- parts hanging from it move).
+-- Not ported: the light it gives its cut (`FUN_00481f30`), the heartbeat's
+-- blend of part 5's own vertices (the parts hanging from it move), and the
+-- quake its end asks for (`BYTE_0098f07a`).
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't
@@ -30,6 +30,15 @@ local HAND_X <const> = 9 -- `+0x22c`: where the claw was last tick.
 local HAND_Z <const> = 10 -- `+0x22e`.
 local TICKS <const> = 11 -- `+0x234`: the ticks since its last blow landed.
 local LIGHT <const> = 12 -- `+0x236`: it lights its cut.
+-- Its end: where it stood (`+0x230`, `+0x232`), and where the player stood,
+-- faced and saw from (`WORD_006895d6`, `WORD_006895d4`, `WORD_006895f0`,
+-- `WORD_006895b4`).
+local DIED_X <const> = 13
+local DIED_Z <const> = 14
+local PL_X <const> = 15
+local PL_Z <const> = 16
+local PL_DIR <const> = 17
+local PL_CUT <const> = 18
 -- The double slash keeps each claw's last place in globals: the right's
 -- (`DWORD_006895ec`, `DWORD_006895dc`) and the left's (`DWORD_00689604`,
 -- `DWORD_006895fc`).
@@ -51,6 +60,20 @@ local FLINCH_THREE_BITS <const> = 31
 -- `DWORD_006895bc`: `+0x1d2` as the hit that began the burst's blood left it.
 local SMG_HEIGHT <const> = 32
 local SPARK_AT <const> = 33 -- `BYTE_0068960c`: the spark shot's next record.
+-- `0x529680`'s records of the parts its end blows off, eight words each from
+-- here: the way it flies, its speed and what the speed gains a tick, its
+-- rise, the ticks since it last landed, its spin and what the spin gains, and
+-- which way up it is. The original keeps them in the table itself, so a
+-- second end in one run of the game starts from what the first left there.
+local LOOSE <const> = 40
+local LOOSE_DIR <const> = 0
+local LOOSE_SPEED <const> = 1
+local LOOSE_GAIN <const> = 2
+local LOOSE_RISE <const> = 3
+local LOOSE_TICKS <const> = 4
+local LOOSE_SPIN <const> = 5
+local LOOSE_SPIN_GAIN <const> = 6
+local LOOSE_SIDE <const> = 7
 
 local FLAG_CHARGING <const> = 1
 local FLAG_ROCKET <const> = 2
@@ -58,6 +81,14 @@ local FLAG_STILL <const> = 4
 local FLAG_KILLING <const> = 8
 
 local KIND_SCENE <const> = 0x4000
+
+local KEY_FIRE <const> = 0x40
+local KEY_AIM <const> = 0x100
+-- `fg_status`: the quake, a voice, a scene's bars, no `Cut_check`, and the
+-- rocket launcher held up.
+local STATUS_QUAKE <const> = 4
+local STATUS_SCENE <const> = 0x110
+local STATUS_ROCKET <const> = 0x40000
 
 local RIGHT_CLAW <const> = 10
 local LEFT_CLAW <const> = 16
@@ -987,8 +1018,329 @@ local function init(e)
     end
     e:set_body_box(-1800, 1000, 1800, 1000)
     e:set_body_ofs_x(0)
-    for _, fire in ipairs(FIRES) do
-        e:light_flame(fire[4], fire[5], fire[1], fire[2], fire[3])
+    -- `Esp_call2`: each has an id, which its end puts out.
+    for index, fire in ipairs(FIRES) do
+        e:light_flame(fire[4], fire[5], fire[1], fire[2], fire[3], 0x8F + index)
+    end
+end
+
+-- C's division, toward 0.
+local function div(value, by)
+    local quotient = value // by
+    if quotient < 0 and quotient * by ~= value then
+        quotient = quotient + 1
+    end
+    return quotient
+end
+
+-- `0x529680`: the parts that fly off whole, and whether each smokes where it
+-- lies.
+local LOOSE_PARTS <const> = {
+    { 1, true }, { 2, true }, { 4, true }, { 6, true }, { 8, false },
+    { 9, false }, { 10, false }, { 11, false }, { 12, true }, { 14, true },
+    { 15, false }, { 16, false }, { 17, false }, { 18, false }, { 19, false },
+}
+-- The parts that burst (`FUN_00483310`).
+local BURST_PARTS <const> = { 0, 3, 5, 7, 0xD, 0x14 }
+
+local function loose(e, index, field)
+    return e:var(LOOSE + (index - 1) * 8 + field)
+end
+
+local function set_loose(e, index, field, value)
+    e:set_var(LOOSE + (index - 1) * 8 + field, i16(value))
+end
+
+-- Whether a part lies on its other side (`+0x6c` in the second or third
+-- quarter).
+local function lies_over(spin)
+    return spin >= 0x400 and spin <= 0xBFF
+end
+
+-- `FUN_00482ea0`: the parts leave the skeleton, each with its own draws.
+-- `Rnd` starts again from `0x2de4`, and nothing puts back what it held.
+local function scatter(e)
+    e:set_rnd(0x2DE4)
+    for index, record in ipairs(LOOSE_PARTS) do
+        local part = record[1]
+        local x, y, z, rx, ry, rz = e:loose_part(part)
+        set_loose(e, index, LOOSE_DIR, e:rnd() << 4)
+        set_loose(e, index, LOOSE_SPEED, 200 + div(i8(e:rnd()), 2))
+        set_loose(e, index, LOOSE_GAIN, 0)
+        set_loose(e, index, LOOSE_RISE, -200 + i8(e:rnd()))
+        set_loose(e, index, LOOSE_SPIN, i8(e:rnd()) * 2)
+        set_loose(e, index, LOOSE_SPIN_GAIN, 0)
+        rz = rz & 0xFFF
+        e:set_loose_part(part, x, y, z, rx, ry, rz)
+        set_loose(e, index, LOOSE_SIDE, lies_over(rz) and 1 or 0)
+        set_loose(e, index, LOOSE_TICKS, 0)
+    end
+end
+
+-- `FUN_00482fa0`: each part falls, bounces off the floor at a twenty-eighth
+-- of its fall and a twentieth of its speed, and spins until it lies flat.
+local function fall(e)
+    for index, record in ipairs(LOOSE_PARTS) do
+        local part = record[1]
+        local x, y, z, rx, ry, rz = e:loose_part(part)
+        local ticks = i16(loose(e, index, LOOSE_TICKS) + 1)
+        set_loose(e, index, LOOSE_TICKS, ticks)
+        local gain = div(ticks * ticks * 0x62, 0x14) + div((ticks * -0x62 + 0x62) * (ticks - 1), 0x14)
+        local rise = i16(gain + loose(e, index, LOOSE_RISE))
+        set_loose(e, index, LOOSE_RISE, rise)
+        if y >= 0 then
+            set_loose(e, index, LOOSE_SPEED, div(loose(e, index, LOOSE_SPEED), 0x14))
+            rise = div(rise, -28)
+            set_loose(e, index, LOOSE_RISE, rise)
+            y = 0
+            set_loose(e, index, LOOSE_TICKS, 0)
+            rz = rz & 0xFFF
+            local over = rz < 0x400 or (rz < 0xC00 and rz > 0x800)
+            set_loose(e, index, LOOSE_SPIN_GAIN, over and 10 or -10)
+        end
+        local spin = loose(e, index, LOOSE_SPIN)
+        local spin_gain = loose(e, index, LOOSE_SPIN_GAIN)
+        rz = (rz + spin) & 0xFFF
+        spin = i16(spin + spin_gain)
+        local side = lies_over(rz) and 1 or 0
+        if spin_gain == 0 then
+            set_loose(e, index, LOOSE_SIDE, side)
+        elseif side ~= loose(e, index, LOOSE_SIDE) then
+            spin = div(spin, -20)
+        end
+        if spin < 10 and ((rz > 0x3F6 and rz < 0x40A) or (rz > 0xBF6 and rz < 0xC0A)) then
+            spin = 0
+            set_loose(e, index, LOOSE_SPIN_GAIN, 0)
+        end
+        set_loose(e, index, LOOSE_SPIN, spin)
+        local speed = loose(e, index, LOOSE_SPEED)
+        local dx, dz = e:rotate(loose(e, index, LOOSE_DIR) + e:angle(), speed, 0)
+        e:set_loose_part(part, x + dx, y + rise, z + dz, rx, ry, rz)
+        set_loose(e, index, LOOSE_SPEED, speed + loose(e, index, LOOSE_GAIN))
+    end
+end
+
+-- `FUN_004831c0`: smoke from the parts that have it.
+local function smoke(e)
+    for _, record in ipairs(LOOSE_PARTS) do
+        if record[2] then
+            e:effect(4, 0xE, 0x2000, e:rnd() << 4, record[1], 0, 0, 0)
+        end
+    end
+end
+
+-- `FUN_00483240`: the parts go from the stage of its end to where it stood,
+-- dark; one that would lie in a wall isn't drawn.
+local function settle(e)
+    local by_x = e:var(DIED_X) + 0x38D3
+    local by_z = e:var(DIED_Z) + 0x392C
+    for _, record in ipairs(LOOSE_PARTS) do
+        local part = record[1]
+        local x, y, z, rx, ry, rz = e:loose_part(part)
+        x, z = x + by_x, z + by_z
+        e:set_loose_part(part, x, y, z, rx, ry, rz)
+        if e:first_wall(x, 0, z, 0) then
+            e:hide_part(part)
+        end
+        e:set_part_rgb(part, 0x404040)
+    end
+end
+
+-- `FUN_00483380`: the player `away` in front of it, facing it but for 50.
+local function place_player(e, away)
+    local x, _, z = e:pos()
+    x, z = i16(x), i16(z)
+    local dx, dz = e:rotate(e:angle(), away, 0)
+    local px, pz = i16(dx + x), i16(dz + z)
+    e:set_player_xz(px, pz)
+    e:set_player_angle(e:direction(px, pz, x, z) - 0x32)
+end
+
+-- One of the three views of the rocket's flight: a rocket from the
+-- launcher's muzzle on the view's second tick, and `Esp_move` stopped
+-- (`fg_stop`'s `0x10000000`) on `still`.
+local function flight(e, kind, row, group, still, length)
+    local count = timer(e, 0)
+    if count == 1 then
+        e:player_part_effect(kind, row, 0x1000, 0, 11, 600, 0, 400, group)
+        e:se_on(0x1000001, true)
+    end
+    if count == still then
+        e:set_flag(2, 3, true)
+    end
+    count = count + 1
+    e:set_timer(0, count)
+    return count == length
+end
+
+-- The next view (`Cut_change`), with the last one's rocket and smoke gone.
+local function next_view(e, group, cut, away)
+    e:set_flag(2, 3, false)
+    e:kill_effects(3, 10)
+    e:kill_effect_group(group)
+    e:cut_change(cut)
+    e:cut_load()
+    place_player(e, away)
+    e:set_timer(0, 0)
+    next_sub(e)
+end
+
+-- `0x482720`, `Routine_0` 3: the rocket that ends it. The room's script
+-- (`main_0F`, `main_10`) steps `Sce_free1` through it.
+local function ending(e)
+    local step = sub(e)
+    if step == 0 then
+        set_flag(e, FLAG_STILL)
+        e:set_damage_cnt(e:damage_cnt() | 0x80)
+        e:set_be_flg(e:be_flg() | 10)
+        local x, y, z = e:pos()
+        e:set_var(DIED_X, i16(x))
+        e:set_var(DIED_Z, i16(z))
+        e:set_pos(-14547, y, -14636)
+        e:set_angle(0x598)
+        e:set_timer(1, 0)
+        e:set_timer(2, 0)
+        e:clip(5, 10, 0)
+        e:joint(0x1000)
+        -- `fg_stop |= 0x81000000`: neither `Player_move` nor the pad.
+        e:set_flag(2, 0, true)
+        stop_input(e)
+        local px, _, pz = e:player_pos()
+        e:set_var(PL_X, i16(px))
+        e:set_var(PL_Z, i16(pz))
+        e:set_var(PL_DIR, e:player_angle())
+        e:set_var(PL_CUT, e:cut())
+        e:set_status(STATUS_SCENE)
+        e:set_player_pos(-19025, 200, -20861)
+        e:set_player_angle(0x1151)
+        e:cut_change(0xB)
+        e:cut_load()
+        e:set_sce_free(1, 1)
+        e:set_timer(0, 0)
+        next_sub(e)
+        step = 1
+    end
+    if step == 1 then
+        -- The player fires once let go, and keeps the aim after; the rocket
+        -- itself is gone six ticks on.
+        if timer(e, 1) == 0 then
+            e:force_key(KEY_AIM | KEY_FIRE)
+            e:set_timer(2, 1)
+        else
+            e:force_key(KEY_AIM)
+        end
+        if e:timer(2) == 8 then
+            e:kill_effects(2, 0xD)
+        end
+        if i8(e:timer(2)) > 0 then
+            e:set_timer(2, e:timer(2) + 1)
+        end
+        local scene = e:sce_free(1)
+        if scene == 2 then
+            e:set_timer(1, 1)
+            e:set_flag(2, 0, false)
+        elseif scene == 3 then
+            e:set_flag(2, 0, true)
+            e:cut_change(8)
+            e:pl_or_be_flg(0x80400)
+            e:cut_load()
+            place_player(e, 10000)
+            e:set_timer(0, 0)
+            next_sub(e)
+            step = 2
+        else
+            return
+        end
+        if scene == 2 then
+            return
+        end
+    end
+    if step == 2 then
+        if flight(e, 2, 0xD, 0x80, 0xF, 0x28) then
+            next_sub(e)
+        end
+        return
+    end
+    if step == 3 then
+        next_view(e, 0x80, 9, 5000)
+        step = 4
+    end
+    if step == 4 then
+        if flight(e, 2, 0xD, 0x81, 7, 0x20) then
+            next_sub(e)
+        end
+        return
+    end
+    if step == 5 then
+        next_view(e, 0x81, 10, 3000)
+        step = 6
+    end
+    if step == 6 then
+        if flight(e, 0x27, 0xA, 0x82, nil, 10) then
+            next_sub(e)
+            e:kill_effect_group(0x82)
+        end
+        return
+    end
+    if step == 7 then
+        e:kill_effect_group(0x82)
+        e:set_status(STATUS_QUAKE)
+        local x, _, z = e:pos()
+        e:set_be_flg(e:be_flg() | 0x400)
+        e:call_effect(3, 0x1F, 0x5000, 0, x, -1800, z)
+        e:se_on(0x10A0001)
+        e:se_on(0x20F0001)
+        for group = 0x90, 0x9E do
+            e:kill_effect_group(group)
+        end
+        e:xa_play(3)
+        scatter(e)
+        for _, part in ipairs(BURST_PARTS) do
+            e:blow_part(part, e:angle() + 0x800, 0, -10, 0, 0x202038, 0)
+        end
+        e:set_kind(e:kind() | KIND_SCENE)
+        e:set_timer(0, 0)
+        next_sub(e)
+        step = 8
+    end
+    if step == 8 then
+        fall(e)
+        local count = timer(e, 0)
+        e:set_timer(0, count + 1)
+        if count < 0xE then
+            local x, _, z = e:pos()
+            local fx = i8(e:rnd()) * 0x14 + i16(x)
+            local fy = (i8(e:rnd()) - 0x7D) * 0x14
+            local fz = i8(e:rnd()) * 0x14 + i16(z)
+            e:call_effect(3, 0x1F, 0x5000, 0, fx, fy, fz)
+        end
+        if count + 1 == 0x10 then
+            e:clear_status(STATUS_QUAKE)
+            for _, part in ipairs(BURST_PARTS) do
+                e:hide_part(part)
+            end
+            smoke(e)
+        end
+        if count + 1 > 0x4F then
+            e:set_died()
+            e:set_player_pos(e:var(PL_X), 0, e:var(PL_Z))
+            e:set_player_angle(e:var(PL_DIR))
+            e:set_var(LIGHT, 0)
+            next_sub(e)
+        end
+        return
+    end
+    if step == 9 and e:sce_free(1) == 4 then
+        settle(e)
+        local _, y = e:pos()
+        e:set_pos(e:var(DIED_X), y, e:var(DIED_Z))
+        e:cut_change(e:var(PL_CUT))
+        -- `fg_stop &= 0x7effffff`.
+        e:set_flag(2, 0, false)
+        e:set_flag(2, 7, false)
+        e:pl_clear_be_flg(0x80400)
+        e:cut_load()
+        next_sub(e)
     end
 end
 
@@ -1001,6 +1353,24 @@ function update(e)
     -- (`Damage_cnt`'s `0x80`).
     local count = e:damage_cnt()
     e:set_damage_cnt(e:weapon() == 0x11 and count | 0x80 or count & 0x7F)
+    -- The rocket launcher held up with a rocket in it (`Tama_ck_i`), the
+    -- tyrant within 300 of the aim and the fire down: its end, and the fire
+    -- is taken from `Key` before `Player_move` reads it.
+    if has(e, FLAG_ROCKET) and e:status(STATUS_ROCKET) and e:loaded() then
+        e:clear_status(STATUS_ROCKET)
+        if e:kind() & KIND_SCENE == 0 then
+            local x, _, z = e:pos()
+            local px, _, pz = e:player_pos()
+            local off = (e:direction(i16(px), i16(pz), i16(x), i16(z)) - e:player_angle()) & 0xFFF
+            if off > 0x800 then
+                off = off - 0x1000
+            end
+            if e:key() & KEY_FIRE ~= 0 and abs(off) < 300 then
+                e:routines(3, 0, 0, 0)
+                e:force_key(0, KEY_FIRE)
+            end
+        end
+    end
     e:set_sce_free(3, 0)
     local zero = e:routine(0)
     if zero == 0 then
@@ -1018,6 +1388,8 @@ function update(e)
         e:set_var(TMP, now)
     elseif zero == 2 then
         hurt(e)
+    elseif zero == 3 then
+        ending(e)
     end
     if not has(e, FLAG_STILL) then
         heartbeat(e)

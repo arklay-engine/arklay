@@ -485,7 +485,7 @@ impl GameState {
 /// `MulMatrix2`), its first two rows made unit vectors (`NormalMatrix_0`),
 /// and `Cdir` taken back from it with `ratan2` and `SquareRoot12`, all on
 /// the x87 as the PC original has them.
-fn rot_add_matrix(matrix: &[[i16; 3]; 3], turn: [i16; 3]) -> ([[i16; 3]; 3], [i16; 3]) {
+pub(crate) fn rot_add_matrix(matrix: &[[i16; 3]; 3], turn: [i16; 3]) -> ([[i16; 3]; 3], [i16; 3]) {
     let turned = crate::player2::mul_matrix(&crate::player2::rot_matrix(turn), matrix);
     let m = crate::player2::normal_matrix(&turned, 1);
     let column: [i32; 3] = [m[0][2], m[1][2], m[2][2]].map(i32::from);
