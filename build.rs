@@ -94,7 +94,8 @@ fn main() {
 }
 
 /// The checkout's files a build is made from, each a folder or file at its
-/// root. A change to any of them reruns this script, so the ids
+/// root, but for `games`, whose folders are listed one by one
+/// ([`GAMES`]). A change to any of them reruns this script, so the ids
 /// [`emit_build_source`] records are those of the sources compiled.
 const BUILD_INPUTS: &[&str] = &[
     ".cargo",
@@ -103,12 +104,36 @@ const BUILD_INPUTS: &[&str] = &[
     "build",
     "build.rs",
     "crates",
-    "games",
+    "games/core",
+    "games/re1",
+    "games/re2",
     "lua-types",
     "mods",
     "rust-toolchain.toml",
     "src",
 ];
+
+/// The folder whose entries [`BUILD_INPUTS`] lists each on its own: a tool
+/// can then tell a build that differs from a commit only in `games/re2`,
+/// whose files a run may take from the checkout instead
+/// (`ARKLAY_RE2_SOURCES`), from one that differs elsewhere.
+const GAMES: &str = "games";
+
+/// Every entry of [`GAMES`] must be one of [`BUILD_INPUTS`], or a build
+/// would take files that no recorded id stands for.
+fn check_games_listed(root: &Path) {
+    println!("cargo:rerun-if-changed={GAMES}");
+    let Ok(entries) = std::fs::read_dir(root.join(GAMES)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let input = format!("{GAMES}/{}", entry.file_name().to_string_lossy());
+        assert!(
+            BUILD_INPUTS.contains(&input.as_str()),
+            "{input} is not in build.rs's BUILD_INPUTS: list it there"
+        );
+    }
+}
 
 /// `ARKLAY_BUILD_SOURCE` and its fellows, which `arklay --version` prints:
 /// the git object id
@@ -121,6 +146,7 @@ const BUILD_INPUTS: &[&str] = &[
 /// `unknown` where git can't say (no checkout, no git).
 fn emit_build_source() {
     let root = manifest_dir();
+    check_games_listed(&root);
     let mut inputs = Vec::new();
     for input in BUILD_INPUTS {
         // A missing path would rerun this script on every build.
