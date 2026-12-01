@@ -4953,9 +4953,9 @@ mod tests {
             "before its first tick"
         );
         let places = vec![[0, -300, 0], [5, 94, 6], [0, -103, 0]];
-        for slot in 0..2 {
-            let character = game.re2.characters.0[slot].as_mut().unwrap();
-            character.zombie.as_mut().unwrap().part_places = places.clone();
+        for character in game.re2.characters.0.iter_mut().take(2) {
+            let zombie = character.as_mut().unwrap().zombie.as_mut().unwrap();
+            zombie.part_places = places.clone();
         }
         assert_eq!(game.re2.zombie_offsets_trace(), "0:5,94,6,0,-103,0");
         game.re2.characters.0[0].as_mut().unwrap().be_flg &= !1;
