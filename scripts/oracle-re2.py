@@ -1557,17 +1557,20 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
 
 
 AOT_TABLE = 0x00988850  # `aot_table`: 32 pointers, each to an area's record in the room's script, past its number
-AOT_RECORD = 28  # the longest record from there: kind, `Sat`, floor, `Super`, then `item_aot_set_4p`'s 24 bytes
+AOT_RECORD = 38  # the longest record from there: `door_aot_set_4p`'s
 
 
 def areas_trace(game: Game) -> str:
     """`--areas`: the room's areas as `Sce_at_check` (`0x4E9150`) walks them, `aot=N:hex;...`: each set slot's
     number and its record's bytes (`SCE` kind, `Sat`, `nFloor`, `Super`, then the place as x, z, width and depth
-    or, with `Sat & 0x80`, four corners, and the kind's own data), as `aot_reset` has left them."""
+    or, with `Sat & 0x80`, four corners, and the kind's own data: a door's 18 bytes, an item's 8, else 6), as
+    `aot_reset` has left them."""
     rows = []
     for number, pointer in enumerate(struct.unpack("<32I", game.read(AOT_TABLE, 32 * 4))):
         if pointer:
-            rows.append(f"{number}:{game.read(pointer, AOT_RECORD).hex()}")
+            record = game.read(pointer, AOT_RECORD)
+            length = 4 + (16 if record[1] & 0x80 else 8) + {1: 18, 2: 8}.get(record[0], 6)
+            rows.append(f"{number}:{record[:length].hex()}")
     return "aot=" + (";".join(rows) or "-")
 
 
@@ -2339,7 +2342,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                     if tick > 0:
                         pace.reached(tick - 1)
                         line = trace_line(game, tick - 1, pad)
-                        if args.areas:
+                        if getattr(args, "areas", False):
                             # Only when it changes: the table is a few kilobytes and a room seldom touches it.
                             areas = areas_trace(game)
                             if areas != last_areas:
@@ -2914,6 +2917,8 @@ def record_command(args: argparse.Namespace) -> int:
     if args.rush is not None and not 0 <= args.rush <= args.ticks:
         # Past the last tick the frame periods would never be put back before the record ends.
         raise SystemExit(f"--rush {args.rush} is not a tick of the record (0 to {args.ticks})")
+    if args.boot and args.areas:
+        raise SystemExit("--areas is for a record of play, not --boot's")
     if args.boot:
         record_boot(args, Path(args.trace), Path(args.work).resolve())
         return 0
