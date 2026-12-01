@@ -1,0 +1,112 @@
+# The machine in the middle of rooms 608 and 611, `Em_3F` (id 0x3F, #1055): the power unit that takes the main fuse
+# (item 0x4C, which room 60D's arm makes). Each room's `main_02` places it in slot 0 at -9059, -300, -9005, for both
+# characters; room 611 is Leon's room 608 with another scene, and the machine's script is the same in both.
+#
+# The `fuse` runs stand in the machine's area (aot 5, which lets the fuse be used there) with the fuse in slot 2 and
+# use it from the status screen: `main_05` takes the fuse, sets 4:106, moves to cut 6 and sets the machine's
+# `Routine_0` to 1, on which it draws the fuse in and shuts its four clamps over the 60 frames of clip 0 (455 to 514).
+# The warp is given inside the machine's box, and the room's walls leave Leon at -8872, 0, -7200 and Claire at
+# -8878, 0, -7301.
+#
+# The `set` runs come in by room 606's door with 4:106 set, the fuse already in: `main_06` sets the machine's
+# `Sce_free0` to 1, on which it goes to `Routine_0` 3 and stands shut at once.
+
+[[run]]
+name = "em3f_fuse_608"
+room = "608"
+sound = false
+ticks = 900
+setup_script = "em3f_fuse.lua"
+input = "em3f_fuse.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x3F", "zm0.r0 == 1", "zm0.m1 >= 59"]
+frames = [344, 899]
+frame_stride = 8
+frame_max_mean = 0.5
+record = "--warp 608:-8895:0:-7650:1024:7 --give 2:76:1"
+
+[[run]]
+name = "em3f_fuse_608_claire"
+room = "608"
+player = 1
+character = 1
+sound = false
+ticks = 900
+setup_script = "em3f_fuse_claire.lua"
+input = "em3f_fuse.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x3F", "zm0.r0 == 1", "zm0.m1 >= 59"]
+frames = [344, 899]
+frame_stride = 8
+frame_max_mean = 0.5
+record = "--start claire --warp 608:-8895:0:-7650:1024:7 --give 2:76:1"
+
+[[run]]
+name = "em3f_fuse_611"
+room = "611"
+sound = false
+ticks = 900
+setup_script = "em3f_fuse.lua"
+input = "em3f_fuse.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x3F", "zm0.r0 == 1", "zm0.m1 >= 59"]
+frames = [344, 899]
+frame_stride = 8
+frame_max_mean = 0.5
+record = "--warp 611:-8895:0:-7650:1024:7 --give 2:76:1"
+
+[[run]]
+name = "em3f_set_608"
+room = "608"
+sound = false
+ticks = 500
+setup_script = "em3f_set.lua"
+input = "none.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x3F", "zm0.r0 == 3"]
+frames = [344, 499]
+frame_stride = 8
+# about 0.7, all of it the warp's first frame (9.3), which the original presents a tick late
+frame_max_mean = 1.0
+record = "--warp 608:-8895:0:7625:1024:0 --flag 4:106"
+
+[[run]]
+name = "em3f_set_608_claire"
+room = "608"
+player = 1
+character = 1
+sound = false
+ticks = 500
+setup_script = "em3f_set.lua"
+input = "none.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x3F", "zm0.r0 == 3"]
+frames = [344, 499]
+frame_stride = 8
+# about 0.7, all of it the warp's first frame (9.3), which the original presents a tick late
+frame_max_mean = 1.0
+record = "--start claire --warp 608:-8895:0:7625:1024:0 --flag 4:106"
+
+[[run]]
+name = "em3f_set_611"
+room = "611"
+sound = false
+ticks = 500
+setup_script = "em3f_set.lua"
+input = "none.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x3F", "zm0.r0 == 3"]
+frames = [344, 499]
+frame_stride = 8
+# about 0.7, all of it the warp's first frame (9.3), which the original presents a tick late
+frame_max_mean = 1.0
+record = "--warp 611:-8895:0:7625:1024:0 --flag 4:106"

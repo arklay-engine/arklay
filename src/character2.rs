@@ -3040,13 +3040,14 @@ mod tests {
 
     /// `Em_2C` has no `fg_stop` test: on a stopped pass its script still runs
     /// (here the move, which starts its clip once `Sce_free0` is set), where a
-    /// family that tests it (the ivy, given the same script) holds.
+    /// family that tests it (the ivy and `Em_3F`, each given the same script)
+    /// holds.
     #[test]
     fn a_stopped_pass_still_runs_an_em2c() {
         let model = std::sync::Arc::new(posable_model());
         let script = include_str!("../games/re2/enemy/2c/enemy.lua");
         let mut writer = crate::pack::PackWriter::new();
-        for id in ["2c", "2e"] {
+        for id in ["2c", "2e", "3f"] {
             let path = format!("enemy/{id}/enemy.lua");
             writer.add(&path, script.as_bytes().to_vec()).unwrap();
         }
@@ -3066,6 +3067,7 @@ mod tests {
         game.re2.characters.0 = vec![
             placed(crate::zombie2::EM2C_ID),
             placed(crate::zombie2::IVY_ID),
+            placed(crate::zombie2::EM3F_ID),
         ];
         run_load_stop_with(
             &mut game,
@@ -3077,6 +3079,7 @@ mod tests {
         let routine = |slot: usize| game.re2.characters.0[slot].as_deref().unwrap().work.routine;
         assert_ne!(routine(0)[1], 0, "the arm started its clip");
         assert_eq!(routine(1), [1, 0, 0, 0], "the ivy held");
+        assert_eq!(routine(2), [1, 0, 0, 0], "the machine held");
     }
 
     /// The load's last pass: a door, a script's `pos_set` or a driver's warp

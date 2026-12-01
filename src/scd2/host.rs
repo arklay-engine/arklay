@@ -2934,6 +2934,7 @@ impl GameHost<'_> {
             || id == crate::zombie2::YOUNG_ID
             || id == crate::zombie2::EM2C_ID
             || id == crate::zombie2::EM2D_ID
+            || id == crate::zombie2::EM3F_ID
             || id == crate::zombie2::MOTH_ID
             || id == crate::zombie2::LARVA_ID
             || id == crate::zombie2::ROACH_ID

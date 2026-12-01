@@ -1074,18 +1074,34 @@ impl UserData for Api {
                 .map_or_else(Vec::new, |morph| morph.weights.clone());
             Ok(mlua::Variadic::from_iter(weights))
         });
-        // Where `pSin_parts_ptr[part]` hangs from its parent.
+        // Where `pSin_parts_ptr[part]` hangs from its parent: the skeleton's
+        // place, or what the work has put in its stead.
         methods.add_method_mut("part_offset", |_, e, part: usize| {
-            let [x, y, z] = e
-                .em()
-                .mover
-                .tick
-                .skeleton
-                .relative
-                .get(part)
-                .map_or([0; 3], |at| at.map(i32::from));
+            let em = e.em();
+            let [x, y, z] = part_offset(
+                &em.mover.tick.skeleton.relative,
+                &em.mover.work.joint_offsets,
+                part,
+            )
+            .map_or([0; 3], |at| at.map(i32::from));
             Ok((x, y, z))
         });
+        // `pSin_parts_ptr[part].Pos`: the place under its parent, which the
+        // pose and the draw compose from then on.
+        methods.add_method_mut(
+            "set_part_offset",
+            |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
+                let em = e.em();
+                if part < em.mover.tick.skeleton.relative.len() {
+                    set_part_offset(
+                        &mut em.work().joint_offsets,
+                        part as u8,
+                        [x as i16, y as i16, z as i16],
+                    );
+                }
+                Ok(())
+            },
+        );
 
         // The motion, on any of the banks.
         methods.add_method_mut("set_bank", |_, e, index: i64| {
@@ -2122,6 +2138,25 @@ impl UserData for Api {
                 Ok(())
             },
         );
+    }
+}
+
+/// A part's place under its parent: the work's own (`joint_offsets`), else
+/// the skeleton's; none for a part the skeleton doesn't have.
+fn part_offset(skeleton: &[[i16; 3]], own: &[(u8, [i16; 3])], part: usize) -> Option<[i16; 3]> {
+    let skeleton = skeleton.get(part).copied()?;
+    Some(
+        own.iter()
+            .find(|(index, _)| usize::from(*index) == part)
+            .map_or(skeleton, |(_, at)| *at),
+    )
+}
+
+/// Put `part` at `at` under its parent, in place of what the work had there.
+fn set_part_offset(own: &mut Vec<(u8, [i16; 3])>, part: u8, at: [i16; 3]) {
+    match own.iter_mut().find(|(index, _)| *index == part) {
+        Some((_, place)) => *place = at,
+        None => own.push((part, at)),
     }
 }
 
@@ -9508,6 +9543,163 @@ mod tests {
             assert!(log.is_empty(), "{log:?}");
             assert_eq!(eval::<i64>(&lua, "return w.r[0]"), 2);
         }
+    }
+
+    mod em3f {
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        /// `Em_3F` on the stub: a clip of 60 frames, and the parts' places
+        /// under their parents from the model's (-249 for part 1, 0 for part
+        /// 2 and -38 for the clamps, which the shut pose's 94, -103 and 112
+        /// are 343, -103 and 150 from).
+        fn em3f() -> String {
+            format!(
+                "w.parts = {{ [1] = -249, [2] = 0, [4] = -38, [6] = -38, [8] = -38, [10] = -38 }}
+                 w.kind = 0 w.free = w.free or 0 w.cnt = w.cnt or 0
+                 function e:part_offset(part) return 7, w.parts[part], 9 end
+                 function e:set_part_offset(part, x, y, z)
+                     assert(x == 7 and z == 9)
+                     w.parts[part] = y
+                 end
+                 function e:clip(clip, count, hokan) w.cnt = count end
+                 function e:move_cnt() return w.cnt end
+                 function e:joint(late)
+                     LOG[#LOG + 1] = 'joint(' .. late .. ')'
+                     w.cnt = w.cnt + 1
+                     if w.cnt < 60 then return false end
+                     w.cnt = 0
+                     return true
+                 end
+                 function e:kind() return w.kind end
+                 function e:set_kind(kind) w.kind = kind end
+                 function e:sce_free(index) return index == 0 and w.free or 0 end
+                 function e:set_sce_free(index, value) w.free = value end
+                 {}",
+                include_str!("../../games/re2/enemy/3f/enemy.lua")
+            )
+        }
+
+        const PARTS: &str = "return { w.parts[1], w.parts[2], w.parts[4], w.parts[6], w.parts[8], \
+                             w.parts[10] }";
+        const ROUTINES: &str = "return { w.r[0], w.r[1], w.r[2], w.r[3] }";
+
+        /// `FUN_004b1410`: `Routine_0` 2, a pose of clip 0's first frame,
+        /// `Type`'s 0x4000, `Be_flg`'s 2 and 8, no box (`nOba` 0) and no
+        /// shadow; `Life` is what the work's memory held (the setup's var).
+        #[test]
+        fn the_init_leaves_it_waiting_as_a_prop() {
+            let names = ["joint", "set_oba_count", "set_shadow"];
+            let (lua, log) = run(&em3f(), "w.vars = { [0] = 17677 } w.be = 1", 1, &names);
+            assert_eq!(log, ["joint(0)", "set_oba_count(0)", "set_shadow(0)"]);
+            assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
+            let state: (i64, i64, i64, i64) = eval(&lua, "return w.life, w.kind, w.be, w.cnt");
+            assert_eq!(state, (17677, 0x4000, 0xB, 1));
+            // `Routine_0` 2 is `nullsub`: nothing more happens.
+            let (lua, log) = run(
+                &em3f(),
+                "w.r = { [0] = 2, 0, 0, 0 } w.cnt = 1",
+                5,
+                &["joint"],
+            );
+            assert!(log.is_empty(), "{log:?}");
+            assert_eq!(eval::<Vec<i64>>(&lua, PARTS), [-249, 0, -38, -38, -38, -38]);
+        }
+
+        /// `FUN_004b1480`: over the clip's 60 frames part 1 goes down by 11,
+        /// 12 and 11 a frame (frames 0 to 29), part 2 up by 12 and then 13
+        /// (40 to 47) and the clamps down by 12 and 11 (47 to 59), which ends
+        /// where `FUN_004b15e0` puts them, back in `Routine_0` 2.
+        #[test]
+        fn the_shutting_moves_the_parts_frame_by_frame() {
+            let after = |ticks: usize| {
+                let (lua, _) = run(&em3f(), "w.r = { [0] = 1, 0, 0, 0 } w.cnt = 5", ticks, &[]);
+                (
+                    eval::<Vec<i64>>(&lua, PARTS),
+                    eval::<Vec<i64>>(&lua, ROUTINES),
+                )
+            };
+            assert_eq!(
+                after(1),
+                (vec![-238, 0, -38, -38, -38, -38], vec![1, 1, 0, 0])
+            );
+            assert_eq!(after(10).0[0], -249 + 110);
+            assert_eq!(after(23).0[0], -249 + 110 + 156);
+            assert_eq!(after(30).0, [94, 0, -38, -38, -38, -38]);
+            assert_eq!(
+                after(40).0,
+                [94, 0, -38, -38, -38, -38],
+                "frames 30 to 39 move nothing"
+            );
+            assert_eq!(after(41).0[1], -12);
+            assert_eq!(after(47).0, [94, -90, -38, -38, -38, -38]);
+            assert_eq!(
+                after(48).0,
+                [94, -103, -26, -26, -26, -26],
+                "frame 47 moves both"
+            );
+            assert_eq!(after(54).0[2], -38 + 84);
+            assert_eq!(
+                after(59),
+                (vec![94, -103, 101, 101, 101, 101], vec![1, 1, 0, 0])
+            );
+            assert_eq!(
+                after(60),
+                (vec![94, -103, 112, 112, 112, 112], vec![2, 0, 0, 0])
+            );
+            assert_eq!(after(70), after(60), "and holds");
+        }
+
+        /// `Em_3F`'s tail and `FUN_004b15e0`: a `Sce_free0` of 1 is taken as
+        /// `Routine_0` 3 (after this tick's routine, and cleared), which puts
+        /// the parts where the shutting leaves them on the clip's last frame
+        /// and goes back to `Routine_0` 2. Another value does nothing.
+        #[test]
+        fn sce_free0_of_1_stands_it_shut_at_once() {
+            let waiting = "w.r = { [0] = 2, 0, 0, 0 } w.cnt = 1";
+            let (lua, log) = run(&em3f(), &format!("{waiting} w.free = 1"), 1, &["joint"]);
+            assert!(log.is_empty(), "{log:?}");
+            assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [3, 0, 0, 0]);
+            assert_eq!(eval::<i64>(&lua, "return w.free"), 0);
+            assert_eq!(eval::<Vec<i64>>(&lua, PARTS), [-249, 0, -38, -38, -38, -38]);
+
+            let (lua, log) = run(&em3f(), &format!("{waiting} w.free = 1"), 2, &["joint"]);
+            assert_eq!(log, ["joint(0)"]);
+            assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
+            assert_eq!(
+                eval::<Vec<i64>>(&lua, PARTS),
+                [94, -103, 112, 112, 112, 112]
+            );
+
+            let (lua, _) = run(&em3f(), &format!("{waiting} w.free = 2"), 3, &[]);
+            assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
+            assert_eq!(eval::<i64>(&lua, "return w.free"), 2);
+
+            // In the middle of the shutting it starts over from the last frame.
+            let shutting = "w.r = { [0] = 1, 1, 0, 0 } w.cnt = 20 w.free = 1";
+            let (lua, _) = run(&em3f(), shutting, 2, &[]);
+            assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
+            assert_eq!(
+                eval::<Vec<i64>>(&lua, PARTS),
+                [94, -103, 112, 112, 112, 112]
+            );
+        }
+    }
+
+    /// `part_offset` and `set_part_offset`: a part's place is the
+    /// skeleton's until the work puts its own there, part by part.
+    #[test]
+    fn a_parts_place_is_the_skeletons_until_the_work_sets_its_own() {
+        let skeleton = [[0, -100, 0], [5, -249, 6], [0, 0, 0]];
+        let mut own = Vec::new();
+        assert_eq!(super::part_offset(&skeleton, &own, 1), Some([5, -249, 6]));
+        assert_eq!(super::part_offset(&skeleton, &own, 3), None);
+        super::set_part_offset(&mut own, 1, [5, -238, 6]);
+        super::set_part_offset(&mut own, 2, [0, -12, 0]);
+        super::set_part_offset(&mut own, 1, [5, -227, 6]);
+        assert_eq!(own, [(1, [5, -227, 6]), (2, [0, -12, 0])]);
+        assert_eq!(super::part_offset(&skeleton, &own, 0), Some([0, -100, 0]));
+        assert_eq!(super::part_offset(&skeleton, &own, 1), Some([5, -227, 6]));
+        assert_eq!(super::part_offset(&skeleton, &own, 2), Some([0, -12, 0]));
     }
 
     mod g1_landing {
