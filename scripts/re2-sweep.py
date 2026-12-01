@@ -260,6 +260,11 @@ def room_flags(data: bytes, table: dict[int, tuple[int, str]]) -> list[tuple[int
 IF, ELSE, ENDIF = 0x06, 0x07, 0x08
 
 
+# The conditions that only test: `ck`, `cmp`, `dir_ck`, `member_cmp`, `sce_key_ck`, `sce_trg_ck`, `keep_item_ck`
+# and `poison_ck`.
+TESTS = (CK, 0x23, 0x39, 0x3E, 0x4F, 0x50, 0x5E, 0x86)
+
+
 @functools.cache
 def condition_ops() -> frozenset[int]:
     """The opcodes that are an `if`'s conditions (`cond` in the converter's table)."""
@@ -286,10 +291,11 @@ def room_branches(data: bytes, table: dict[int, tuple[int, str]]) -> dict[tuple[
             head = index
             while head > 0 and ops[head - 1][1] in conditions:
                 head -= 1
-            areas = head > 0 and ops[head - 1][1] == IF
+            last = next((i for i in range(index, len(ops)) if ops[i][1] not in conditions), len(ops))
+            # A condition that does something as it is tested (`sce_item_get` gives an item) is the branch's work.
+            areas = head > 0 and ops[head - 1][1] == IF and all(ops[i][1] in TESTS for i in range(head, last))
             if areas:
                 # The `if`'s body, and an `else`'s after it.
-                last = next((i for i in range(index, len(ops)) if ops[i][1] not in conditions), len(ops))
                 end = block_target(data, *ops[head - 1][::2], table[IF][1]) or 0
                 while last < len(ops) and ops[last][0] < end:
                     if ops[last][1] == ELSE:
@@ -346,16 +352,16 @@ def blocked(collision: tuple, x: float, z: float, floor: int, radius: int) -> bo
             continue
         shape = ident & 0xF
         # A circle of `size` across from (left, near), grown by the body.
-        outside = lambda left, near, size: math.hypot(x - left - size / 2, z - near - size / 2) >= size / 2 + radius  # noqa: E731
+        outside = lambda left, near, size: math.hypot(x - left - size // 2, z - near - size // 2) >= size // 2 + radius  # noqa: E731
         # The four right triangles, the diamond, the circle and the two capsules' round ends fill part of their
         # outline; a slope (11) and a curve (13) are ground.
         if (shape == 1 and u + v <= 1) or (shape == 2 and v <= u) or (shape == 3 and v >= u) or (shape == 4 and u + v >= 1) \
                 or (shape == 5 and abs(u - 0.5) + abs(v - 0.5) >= 0.5) or shape in (11, 13) \
                 or (shape == 6 and outside(left, near, width)) \
-                or (shape == 7 and x < left + depth / 2 and outside(left, near, depth)) \
-                or (shape == 7 and x >= left + width - depth / 2 and outside(left + width - depth, near, depth)) \
-                or (shape == 8 and z < near + width / 2 and outside(left, near, width)) \
-                or (shape == 8 and z >= near + depth - width / 2 and outside(left, near + depth - width, width)):
+                or (shape == 7 and x < left + depth // 2 and outside(left, near, depth)) \
+                or (shape == 7 and x >= left + width - depth // 2 and outside(left + width - depth, near, depth)) \
+                or (shape == 8 and z < near + width // 2 and outside(left, near, width)) \
+                or (shape == 8 and z >= near + depth - width // 2 and outside(left, near + depth - width, width)):
             continue
         return True
     return False
@@ -541,7 +547,8 @@ def stand_at(area: Area, floor: Floor, others: list[Area] = ()) -> tuple[float, 
         return None
     if area.sat & SAT_PRESS:
         return *found[0][5:], "press"
-    for *_, x, z, turn in found[:200]:
+    # The places nearest the area's edge first: a walk in from outside ends at one of those.
+    for *_, x, z, turn in sorted(found, key=lambda place: (place[0], place[2], not place[1], -place[3], place[4]))[:400]:
         dx, dz = ahead(turn, 1.0)
         # Back until the area's test fails, then two steps more, no further than the input walks.
         for back in range(100, WALK_REACH - 150, 100):
@@ -933,10 +940,11 @@ def scenario_rooms(rooms: Rooms, scenario: str) -> list[str]:
 
 
 def survey(args) -> int:
-    """Record each room for three ticks of play with the recorder's `--areas`, from its idle run's warp, and write
+    """Record each room for four ticks of play with the recorder's `--areas`, from its idle run's warp, and write
     what the original holds there on its first tick to `oracle/re2-sweep-survey.toml`."""
     game = Path(args.game or os.environ.get("ARKLAY_RE2_ROOT") or die("survey needs --game or ARKLAY_RE2_ROOT"))
-    out = Path(args.out).expanduser().resolve() / "survey"
+    # A folder of this survey's own, so that two can share `--out`.
+    out = Path(args.out).expanduser().resolve() / "survey" / str(os.getpid())
     (out / "m.d").mkdir(parents=True, exist_ok=True)
     known = read_survey()
     todo = {}
@@ -1008,6 +1016,8 @@ def survey(args) -> int:
         pool.shutdown(wait=True, cancel_futures=True)
         raise
     pool.shutdown()
+    if not failed:
+        shutil.rmtree(out, ignore_errors=True)
     print(f"{len(todo) - len(failed)} surveyed" + (f"; failed: {', '.join(failed)}" if failed else ""))
     return 1 if failed else 0
 
@@ -1072,14 +1082,17 @@ def new_game_flags(trace: Path) -> dict[str, str] | None:
             fields = dict(token.partition("=")[::2] for token in next((line for line in handle if line.startswith("t=")), "").split())
     except OSError:
         return None
-    return fields if all(name in fields for name, _ in TRACED_BANKS.values()) else None
+    return fields if "room" in fields else None
 
 
-def flag_up(fields: dict[str, str], bank: int, index: int) -> bool:
-    """Whether a flag is up in a traced tick's fields; a bank the trace doesn't write counts as clear."""
+def flag_up(fields: dict[str, str], bank: int, index: int) -> bool | None:
+    """Whether a flag is up in a traced tick's fields; a bank no trace writes counts as clear, and one this trace
+    lacks (a reference from before the field) is None."""
     if bank not in TRACED_BANKS:
         return False
     name, words = TRACED_BANKS[bank]
+    if name not in fields:
+        return None
     try:
         if words:
             return bool(int(fields[name][8 * (index >> 5):8 * (index >> 5) + 8], 16) & 0x80000000 >> (index & 31))
@@ -1112,6 +1125,9 @@ def flag_runs(rooms: Rooms, scenario: str, stage: str, entries: dict[str, dict],
                 skipped["flags that only decide which areas the room has"] += 1
             else:
                 flags.append((bank, index))
+        unread = [flag for flag in flags if flag_up(held, *flag) is None]
+        skipped["flags of a bank the idle reference was recorded without"] += len(unread)
+        flags = [flag for flag in flags if flag not in unread]
         skipped[f"flags past the first {FLAG_CAP} of a room"] += max(0, len(flags) - FLAG_CAP)
         for bank, index in flags[:FLAG_CAP]:
             up = flag_up(held, bank, index)
@@ -1174,9 +1190,21 @@ def armed_text(beat: int) -> str:
 MISSING = "kept"
 
 
-def recorded(refs: Path, name: str) -> bool:
-    """Whether a run has a reference, or a recording of one under way."""
-    return any((refs / (name + suffix)).exists() for suffix in ("", ".recording", ".lock"))
+def recorded(refs: Path, name: str, held: contextlib.ExitStack) -> bool:
+    """Whether a run has a reference, or a recording of one under way. Asked before a run is replaced or dropped,
+    under the runner's own lock on the reference, which `held` keeps until the manifest is written: a recording
+    can't start on the old run meanwhile. (A runner that had read the old run before then records it all the
+    same; its reference says another `record` than the run's, and `same_record` has it refused.) What a failed
+    recording left beside the reference (`<name>.recording`) is no reference."""
+    dest = refs / name
+    try:
+        held.enter_context(runner().reference_lock(dest))
+    except ValueError:
+        return True
+    except OSError:
+        # No folder to lock in: no reference either.
+        return False
+    return dest.exists() or dest.with_name(name + ".replaced").exists()
 
 
 def generate(args) -> int:
@@ -1209,7 +1237,7 @@ def generate(args) -> int:
                     made += armed_runs(rooms[character], survey, scenario, stage, entries[character], skipped)
             made.sort(key=lambda run: (run["room"], run["name"]))
         # Held from the read: a `record` that marks a run meanwhile isn't written over.
-        with manifest_lock():
+        with manifest_lock(), contextlib.ExitStack() as held:
             before = {run["name"]: run for run in read_batch(batch)}
             runs = []
             for run in made:
@@ -1218,7 +1246,7 @@ def generate(args) -> int:
                     # A recorded run's entry is its reference's, never moved under it. The entry is the `record`
                     # arguments: the setup's place is the reference's once `judge` has seen it.
                     same = all(old.get(key) == run.get(key) for key in ("record", "input", "ticks"))
-                    if not same and (not args.force or recorded(refs, run["name"])):
+                    if not same and (not args.force or recorded(refs, run["name"], held)):
                         # A reference is never replaced, and the run's name is its reference's.
                         print(f"{run['name']}: the room files now give another entry; the run's is kept ("
                               + (f"it has a reference, {refs / run['name']}, recorded from the old one: only once "
@@ -1233,7 +1261,7 @@ def generate(args) -> int:
             missing = set(skipped.pop(MISSING))
             names = {run["name"] for run in runs}
             runs += [old for name, old in before.items()
-                     if name not in names and (recorded(refs, name) or (old["room"], run_column(old)[0]) in missing)]
+                     if name not in names and ((old["room"], run_column(old)[0]) in missing or recorded(refs, name, held))]
             if sweep not in SINGLE:
                 runs.sort(key=lambda run: (run["room"], run["name"]))
             write_batch(batch, runs)
@@ -1964,7 +1992,10 @@ def self_test() -> int:
     tests = block(IF, test(8, 3, 0) + aot + endif) + block(IF, test(4, 5, 1) + aot + bytes(4))[:-4] + block(ELSE, sets + endif) \
         + block(IF, test(8, 3, 1) + test(4, 6, 0) + endif) + evt_end
     found = room_branches(bytes(header) + struct.pack("<H", 2) + tests, table)
-    if found != {(8, 3): True, (4, 5): False, (4, 6): True}:
+    # A condition that gives an item as it is tested is no test of the areas.
+    gives = block(IF, test(3, 9, 1) + bytes([0x76, 0x35, 1]) + aot + endif) + evt_end
+    found |= room_branches(bytes(header) + struct.pack("<H", 2) + gives, table)
+    if found != {(8, 3): True, (4, 5): False, (4, 6): True, (3, 9): False}:
         print(f"re2-sweep self-test FAILED: the flags read as {found}", file=sys.stderr)
         return 1
     # An area in a wall, pressed with the point 620 ahead of the player in it from the free ground beside the wall.
@@ -1979,7 +2010,8 @@ def self_test() -> int:
     # A capsule's round end leaves its outline's corner free, and a record that pushes nobody is no wall.
     capsule = lambda ident: (0, 0, [(0, 0, 2000, 400, ident, 0x000F, 1)])  # noqa: E731
     if blocked(capsule(0x8007), -400, -400, 0, 450) or not blocked(capsule(0x8000), -400, -400, 0, 450) \
-            or not blocked(capsule(0x8007), 1000, -400, 0, 450) or blocked(capsule(0x8100), 1000, 200, 0, 450):
+            or not blocked(capsule(0x8007), 1000, -400, 0, 450) or blocked(capsule(0x8100), 1000, 200, 0, 450) \
+            or blocked((0, 0, [(5045, -27966, 1905, 6650, 0x8008, 0x000F, 8)]), 5400, -21000, 3, 450):
         print("re2-sweep self-test FAILED: a capsule's corner or a record that doesn't push", file=sys.stderr)
         return 1
     with tempfile.TemporaryDirectory() as tmp:

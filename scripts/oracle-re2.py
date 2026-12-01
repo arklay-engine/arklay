@@ -1557,7 +1557,6 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
 
 
 AOT_TABLE = 0x00988850  # `aot_table`: 32 pointers, each to an area's record in the room's script, past its number
-AOT_RECORD = 38  # the longest record from there: `door_aot_set_4p`'s
 
 
 def areas_trace(game: Game) -> str:
@@ -1568,9 +1567,10 @@ def areas_trace(game: Game) -> str:
     rows = []
     for number, pointer in enumerate(struct.unpack("<32I", game.read(AOT_TABLE, 32 * 4))):
         if pointer:
-            record = game.read(pointer, AOT_RECORD)
-            length = 4 + (16 if record[1] & 0x80 else 8) + {1: 18, 2: 8}.get(record[0], 6)
-            rows.append(f"{number}:{record[:length].hex()}")
+            # The header says how long the record is: no byte past it is read.
+            head = game.read(pointer, 4)
+            rest = (16 if head[1] & 0x80 else 8) + {1: 18, 2: 8}.get(head[0], 6)
+            rows.append(f"{number}:{(head + game.read(pointer + 4, rest)).hex()}")
     return "aot=" + (";".join(rows) or "-")
 
 
