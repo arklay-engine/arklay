@@ -46,6 +46,7 @@
 ---    27/enemy.lua, 28/enemy.lua      the G embryos and the G adult (Em_27, Em_28)
 ---    29/enemy.lua                    the cockroaches (Em_29)
 ---    2a/enemy.lua                    Mr. X (Em_2A)
+---    2b/enemy.lua                    the Super Tyrant (Em_2B)
 ---    2d/enemy.lua                    room 205's bodies in the walls (Em_2D)
 ---    2e/enemy.lua, 39/enemy.lua      the ivy and the poison ivy: ivy.update(e)
 ---    2f/enemy.lua                    the ivy's vines (Em_2F)
@@ -59,7 +60,7 @@
 ---```
 ---
 ---The engine only hands a body to a script for these ids: `0x10` to `0x21`,
----`0x22` and `0x24` (lickers), `0x23`, `0x25` to `0x2A`, `0x2D` to `0x31`, `0x33`,
+---`0x22` and `0x24` (lickers), `0x23`, `0x25` to `0x2B`, `0x2D` to `0x31`, `0x33`,
 ---`0x39`, `0x3A` and `0x3B`. Any other enemy id a room places isn't modelled
 ---yet: it takes its slot but gets no body. An id the pack carries no script
 ---for leaves its bodies standing: the engine still runs its own part of the
@@ -141,6 +142,7 @@
 ---| Dog (`0x20`) | the ground and the jaw's place into its fields | pushes, walls, the stuck counter |
 ---| Crow (`0x21`) | the ground into its field | pushes, walls |
 ---| Mr. X (`0x2A`) | `Root_ck`, the ground, both hands' places | pushes, walls |
+---| Super Tyrant (`0x2B`) | `Root_ck`, the posed parts | pushes, walls |
 ---| Alligator (`0x23`) | the parts as the last draw left them | its three boxes from its head |
 ---| Giant spider (`0x25`) | the ground, leg 1's foot, the posed parts | its floor from its height, pushes, walls (mask `0x600`) |
 ---| Young spiders (`0x26`) | the ground, the posed parts | its floor, then pushes and walls unless it killed itself |
@@ -966,14 +968,16 @@ function Re2EnemyApi:set_skin(skin) end
 ---@param flags integer Truncated to 16 bits.
 function Re2EnemyApi:set_sce_flg(flags) end
 
----`Sce_free0` or `Sce_free1`: a turn rate, or a turn at a scripted motion's
----end, as a room script gave them.
----@param index integer 0 or 1.
+---`Sce_free0` to `Sce_free3`: the words a room script and a body pass each
+---other (members 23 to 26). 0 and 1 are a turn rate, or a turn at a scripted
+---motion's end; a room's scene steps the Super Tyrant with 0 and 1, and reads
+---what it leaves in 2 and 3.
+---@param index integer 0 to 3.
 ---@return integer value Signed 16-bit.
 function Re2EnemyApi:sce_free(index) end
 
----Set `Sce_free0` or `Sce_free1`.
----@param index integer 0 or 1.
+---Set one of `Sce_free0` to `Sce_free3`.
+---@param index integer 0 to 3.
 ---@param value integer Truncated to 16 bits.
 function Re2EnemyApi:set_sce_free(index, value) end
 

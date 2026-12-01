@@ -492,12 +492,22 @@ pub struct RootSys<'a> {
     pub partner: bool,
 }
 
+/// `Root_ck` under `Type`'s `0x1000` (`0x4df38e`): the point it is given is
+/// `Dest`. `Spl_Root_ck_sys` gives a `_Spl` work that isn't following the
+/// player its `Sce_free2` and `Sce_free3`, which `plc_dest` and a script's
+/// members 25 and 26 write.
+pub fn scene_dest(work: &mut crate::player2::Work, kind: u16) {
+    if kind & 0x1000 != 0 {
+        work.dest = [work.sce_free[2], work.sce_free[3]];
+    }
+}
+
 /// `Spl_Root_ck_sys` (`0x4f21f0`), which `_Spl` runs every tick, stopped or
 /// not. For the partner it works out the follow point, routes to it with
 /// `Root_ck` and measures her distance from it, and looks at the player.
 /// Any other `_Spl` work has `Type`'s `0x1000`, so its `Root_ck` only copies
-/// `Sce_free2` and `Sce_free3` into `Dest`, which `plc_dest` writes in their
-/// place: only its turn counts here.
+/// `Sce_free2` and `Sce_free3` into `Dest` ([`scene_dest`]) and counts its
+/// turn.
 pub fn root_ck_sys(
     partner: &mut Partner,
     work: &mut crate::player2::Work,
@@ -521,6 +531,7 @@ pub fn root_ck_sys(
             state.cnt |= 7;
         }
         partner.root_cnt = state.cnt.wrapping_sub(1);
+        scene_dest(work, kind);
         return;
     }
     let row = if matches!(id, 0x45 | 0x4F) { 6 } else { 0 };
@@ -2846,6 +2857,34 @@ mod tests {
             .collect();
         assert_eq!(turns, [0, 6, 5, 4, 3, 2, 1, 0, 6]);
         assert_eq!(partner.soba, [0, 0]);
+    }
+
+    /// A `_Spl` work that isn't following the player walks to its
+    /// `Sce_free2` and `Sce_free3`: `Root_ck` copies them into `Dest` every
+    /// tick under `Type`'s `0x1000`, so a script's `member_set` of 25 or 26
+    /// moves where a `plc_dest` walk is going.
+    #[test]
+    fn a_scene_characters_dest_follows_its_scene_words() {
+        let mut partner = Partner::placed(0, 0);
+        let mut work = Work::default();
+        let world = RootSys {
+            guides: &[],
+            sca: &[],
+            player: [1000, 0, 0],
+            player_angle: 0,
+            player_neck: None,
+            partner: false,
+        };
+        crate::player2::plc_dest(&mut work, 0x45, 4, 0, 300, -400);
+        assert_eq!(
+            (work.dest, &work.sce_free[2..]),
+            ([300, -400], &[300, -400][..])
+        );
+        work.sce_free[3] = 900;
+        root_ck_sys(&mut partner, &mut work, [0; 3], 0x45, 0, &world);
+        assert_eq!(work.dest, [300, -400]);
+        root_ck_sys(&mut partner, &mut work, [0; 3], 0x45, 0x1000, &world);
+        assert_eq!(work.dest, [300, 900]);
     }
 
     #[test]

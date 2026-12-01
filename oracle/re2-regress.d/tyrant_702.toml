@@ -1,0 +1,74 @@
+# The Super Tyrant (Em_2B, id 0x2B) in room 702, scenario B's last fight (#1045). The room's script places it
+# (slot 0, `Type` 0, at -8000, 9000, -25000) while flag 4:151, the fight won, is clear.
+
+# Scenario B (1:1), from room 701's door, with nothing done in the room yet: the room's first scene (event 2, while
+# 4:160 is clear) shakes the room and turns the player's head, and the Super Tyrant waits below the floor in
+# `Routine_1` 8 for the plugs' scene
+[[run]]
+name = "tyrant_enter_702"
+room = "702"
+character = 0
+sound = false
+ticks = 700
+setup_script = "tyrant_enter_702.lua"
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+expect = "match"
+requires = ["zm0.r1 == 8", "zm0.id == 43"]
+frames = [344, 699]
+frame_stride = 8
+record = "--warp 702:-10020:0:-13773:2068:0 --flag 1:1 --life 200"
+
+# Scenario B with the room's first scene done (4:160), in the plugs' area with both plugs (items 84 and 85) and 40
+# life: USE of a plug from the status screen runs the room's events 4 and 7, where the Super Tyrant drops in
+# (`Routine_1` 8 on `Sce_free0`), then walks up (1). Below 41 life it always takes the double slash (3), whose third
+# hit kills: the hold (7), the swing (2), the impale (5) and the walk away (6), and the game over
+[[run]]
+name = "tyrant_kill_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1880
+setup_script = "tyrant_kill_702.lua"
+input = "tyrant_plug_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 7", "zm0.r1 == 2", "zm0.r1 == 5", "zm0.r1 == 6", "p.hp < 0"]
+frames = [344, 1879]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 40 --give 2:84:1 --give 3:85:1"
+
+# The same with full life, standing where the scene leaves the player: the charge and the blows it chooses up close
+[[run]]
+name = "tyrant_stand_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1900
+setup_script = "tyrant_fight_702.lua"
+input = "tyrant_plug_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 2", "zm0.r1 == 5", "p.hp < 20", "p.hp > 0"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"
+
+# The player turns away as the tyrant is let go and runs: it comes on from behind
+[[run]]
+name = "tyrant_run_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1900
+setup_script = "tyrant_fight_702.lua"
+input = "tyrant_run_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 2", "zm0.r1 == 5", "zm0.r1 == 7", "p.hp < 0"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"

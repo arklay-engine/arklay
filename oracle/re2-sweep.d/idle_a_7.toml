@@ -52,9 +52,9 @@ entry = "room 701's door"
 setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:2"]
 record = "--rush 328 --warp 702:-10020:0:-13773:2068:0"
-expect = { tick = 344, fields = ["esp81", "esp82", "esp83", "esp84", "esp85", "esp86", "esp87", "esp88", "esp89", "esp90", "esp91", "esp92", "esp93", "esp94", "espk", "espn", "rng"], note = "esp81: ref=0,19,5,3,b803,3,-7847,5944,-23620 ark=absent; esp82: ref=0,19,5,3,b803,2,-7472,5850,-23937 ark=absent; esp83: ref=0,19,5,3,b803,4,-7574,6113,-26451 ark=absent; esp84: ref=0,19,5,3,b803,4,-7671,5887,-26055 ark=absent" }
+expect = { tick = 344, fields = ["zm0"], note = "zm0: ref=absent ark=43,-8000,9000,-25000,0,1,8,1,0,255,1,0,16384,20200" }
 matched = "0/300"
-differs = "esp81 300, esp82 300, esp83 300, esp84 300, esp85 300, esp86 300, esp87 300, esp88 300, esp89 300, esp90 300, esp91 300, esp92 300, esp93 300, esp94 300, espk 300, espn 300, rng 300, esp78 20, esp79 19, esp80 19, esp74 18, esp67 17, esp75 17, esp76 17, esp77 17, esp59 16, esp60 16, esp61 16, esp66 16, esp62 15, esp71 15, esp73 15, esp72 14, esp63 13, esp64 13, esp65 13, esp69 13, esp70 12"
+differs = "zm0 300"
 frame_mean = 2.19
 
 [[run]]
@@ -66,9 +66,9 @@ player = 1
 setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:2"]
 record = "--start claire --rush 328 --warp 702:-10020:0:-13773:2068:0"
-expect = { tick = 344, fields = ["esp81", "esp82", "esp83", "esp84", "esp85", "esp86", "esp87", "esp88", "esp89", "esp90", "esp91", "esp92", "esp93", "esp94", "espk", "espn", "rng"], note = "esp81: ref=0,19,5,3,b803,3,-7847,5944,-23620 ark=absent; esp82: ref=0,19,5,3,b803,2,-7472,5850,-23937 ark=absent; esp83: ref=0,19,5,3,b803,4,-7574,6113,-26451 ark=absent; esp84: ref=0,19,5,3,b803,4,-7671,5887,-26055 ark=absent" }
+expect = { tick = 344, fields = ["zm0"], note = "zm0: ref=absent ark=43,-8000,9000,-25000,0,1,8,1,0,255,1,0,16384,20200" }
 matched = "0/300"
-differs = "esp81 300, esp82 300, esp83 300, esp84 300, esp85 300, esp86 300, esp87 300, esp88 300, esp89 300, esp90 300, esp91 300, esp92 300, esp93 300, esp94 300, espk 300, espn 300, rng 300, esp78 20, esp79 19, esp80 19, esp74 18, esp67 17, esp75 17, esp76 17, esp77 17, esp59 16, esp60 16, esp61 16, esp66 16, esp62 15, esp71 15, esp73 15, esp72 14, esp63 13, esp64 13, esp65 13, esp69 13, esp70 12"
+differs = "zm0 300"
 frame_mean = 2.19
 
 [[run]]

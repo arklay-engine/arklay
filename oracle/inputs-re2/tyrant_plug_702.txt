@@ -1,0 +1,26 @@
+# room 702, in the plugs' area: START, down to slot 2 (a plug), the menu, USE; then the action key held 36 ticks in every 40
+# through the announcement's two slow pages (held, it types four times as fast; each new press turns a page)
+354 start
+358
+390 down
+394
+410 confirm
+414
+430 confirm
+434
+480 action
+516
+520 action
+556
+560 action
+596
+600 action
+636
+640 action
+676
+680 action
+716
+720 action
+756
+760 action
+796

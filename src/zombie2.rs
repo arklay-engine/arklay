@@ -497,6 +497,8 @@ pub const VINE_ID: u8 = 0x2F;
 /// The bodies in room 205's walls, `Em_2D`, whose script is
 /// `enemy/2d/enemy.lua`.
 pub const EM2D_ID: u8 = 0x2D;
+/// The Super Tyrant, `Em_2B`, whose script is `enemy/2b/enemy.lua`.
+pub const TYRANT_ID: u8 = 0x2B;
 /// The giant moth, `Em_3A`, whose script is `enemy/3a/enemy.lua`.
 pub const MOTH_ID: u8 = 0x3A;
 /// The moth's larvae, `Em_3B`, whose script is `enemy/3b/enemy.lua`.
@@ -1521,6 +1523,29 @@ impl Em<'_, '_, '_> {
         self.sca_ck_em();
     }
 
+    /// `Em_2B`, which leaves the rest to its script: `Root_ck` to the player
+    /// on every tick, then, unless the room is stopped, `Damage_cnt`, the
+    /// move, `Oba_ck_em` and `Sca_ck_em` (`0x400`).
+    fn run_tyrant(&mut self) {
+        self.root_ck();
+        if self.world.stopped {
+            return;
+        }
+        if self.z.damage_cnt & 0x7F != 0 {
+            self.z.damage_cnt -= 1;
+        }
+        self.old_pos = self.mover.player.pos;
+        // The parts' `Workm` as the last draw left them, after the player's
+        // push: the claws' sweeps and the effects on them start there.
+        self.z.parts = self.mover.posed_parts();
+        self.script();
+        // `+0x1fc`, the routines a shot finds, which a hit it shrugs off goes
+        // back to.
+        self.z.last_routine = self.work().routine;
+        self.oba_ck_em();
+        self.sca_ck_em();
+    }
+
     /// `Em_25`, which leaves the rest to its script, then finds `nFloor` from
     /// its height and checks the others and the room with `0x600`.
     fn run_spider(&mut self) {
@@ -1932,6 +1957,10 @@ impl Em<'_, '_, '_> {
         }
         if self.mover.tick.id == MRX_ID {
             self.run_mrx();
+            return;
+        }
+        if self.mover.tick.id == TYRANT_ID {
+            self.run_tyrant();
             return;
         }
         if matches!(self.mover.tick.id, G1_ID | G2_ID) {

@@ -9932,4 +9932,354 @@ mod tests {
             assert_eq!(state, (1, 9, 1, 0x60, 1));
         }
     }
+
+    /// The Super Tyrant (`enemy/2b/enemy.lua`).
+    mod tyrant {
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        /// The Super Tyrant on the stub, with the fields its moves read. A
+        /// part's place is `w.parts[part]`'s x and z, a direction to a point
+        /// `w.dirs["x,z"]`, and `w.before(tick)` runs before each tick.
+        fn tyrant() -> String {
+            format!(
+                "w.kind = w.kind or 0 w.free = w.free or {{ [0] = 0, 0, 0, 0 }}
+                 w.cnt = w.cnt or 0 w.no = w.no or 0xFF
+                 w.pl = w.pl or {{ life = 200, r = {{}} }}
+                 function e:kind() return w.kind end
+                 function e:set_kind(v) w.kind = v end
+                 function e:sce_free(i) return w.free[i] end
+                 function e:set_sce_free(i, v) w.free[i] = v end
+                 function e:move_no() return w.no end
+                 function e:set_move_no(v) w.no = v end
+                 function e:move_cnt() return w.cnt end
+                 function e:set_move_cnt(v) w.cnt = v end
+                 function e:clip(no, cnt) w.no = no w.cnt = cnt end
+                 function e:joint(late, reverse)
+                     w.cnt = w.cnt + 1
+                     w.reversed = reverse or false
+                     return w.ended or false
+                 end
+                 function e:easy() return w.easy or false end
+                 function e:distance() return w.distance or 0 end
+                 function e:angle() return w.angle or 0 end
+                 function e:direction_to_player() return w.to_player or 0 end
+                 function e:player_life() return w.pl.life end
+                 function e:player_at_w() return 450 end
+                 function e:pos() return 0, 0, 0 end
+                 function e:player_pos() return 0, 0, 0 end
+                 function e:cdir_player() return w.behind or false end
+                 function e:pl_life_down(down)
+                     w.pl.life = w.pl.life - down
+                     return w.pl.life < 0 and 2 or 0
+                 end
+                 function e:pl_set_routine(a, b, c, d) w.pl.r = {{ a, b, c, d }} end
+                 function e:pl_set_routine_at(i, v) w.pl.r[i + 1] = v end
+                 function e:drawn_part_point(part)
+                     local at = (w.parts or {{}})[part]
+                     if at then return at[1], 0, at[2] end
+                 end
+                 function e:hypot(x, z) return (x < 0 and -x or x) + (z < 0 and -z or z) end
+                 function e:direction(x0, z0, x1, z1) return (w.dirs or {{}})[x1 .. ',' .. z1] or 0 end
+                 function e:goto_ck() return w.off_line or 0 end
+                 function e:player_approach() return w.arrived or false end
+                 function e:rotate(angle, x, z) return x, z end
+                 {}
+                 local inner = update
+                 TICK = 0
+                 function update(e)
+                     TICK = TICK + 1
+                     if w.before then w.before(TICK) end
+                     inner(e)
+                 end",
+                include_str!("../../games/re2/enemy/2b/enemy.lua")
+            )
+        }
+
+        fn routines(lua: &mlua::Lua) -> Vec<i64> {
+            eval(lua, "return { w.r[0], w.r[1], w.r[2], w.r[3] }")
+        }
+
+        /// `FUN_00480ad0`: the wait for the room's scene (`Routine_1` 8), a
+        /// life of 20200 (`0x529b7e`), or 20250 with `fg_system`'s `0x20`
+        /// (`0x529b7c`), and one more in hard mode; the box, and the 14 fires
+        /// of `0x529aa8` on its parts.
+        #[test]
+        fn the_init_sets_its_life_and_lights_its_fires() {
+            let init = |setup: &str| {
+                let (lua, log) = run(&tyrant(), setup, 1, &["light_flame", "set_body_box"]);
+                let life: i64 = eval(&lua, "return w.life");
+                (routines(&lua), life, log)
+            };
+            let (state, life, log) = init("");
+            assert_eq!((state, life), (vec![1, 8, 0, 0], 20200));
+            assert_eq!(log.len(), 15);
+            assert_eq!(log[0], "set_body_box(-1800,1000,1800,1000)");
+            assert_eq!(log[1], "light_flame(12288,5,0,-100,0)");
+            assert_eq!(log[14], "light_flame(6137,8,-400,-300,0)");
+            assert_eq!(init("w.easy = true").1, 20250);
+            assert_eq!(init("w.hard = true").1, 20201);
+        }
+
+        /// `FUN_00481fa0`: off the stage with `Type`'s `0x4000` until the
+        /// room's scene sets `Sce_free0`. On 1 it loses the bit, lights its
+        /// cut (`+0x236`) and plays clip 10 to frame 0x10; on 2 the rest of
+        /// the clip, six ticks' wait and the clip backwards; on 3 the walk.
+        #[test]
+        fn the_rooms_scene_drops_it_in_and_lets_it_go() {
+            let scene = |ticks: usize, before: &str| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 8, 0, 0 }}
+                     w.before = function(tick) {before} end"
+                );
+                let (lua, _) = run(&tyrant(), &setup, ticks, &[]);
+                let state: (i64, i64, i64, i64, bool) = eval(
+                    &lua,
+                    "return w.kind, w.no, w.cnt, w.vars[12] or 0, w.reversed or false",
+                );
+                (routines(&lua), state)
+            };
+            // `Mot_play_init` restarts the clip of a state just entered.
+            assert_eq!(
+                scene(1, ""),
+                (vec![1, 8, 1, 0], (0x4000, 0xFF, 1, 0, false))
+            );
+            assert_eq!(scene(9, "").0, [1, 8, 1, 0]);
+            let dropped = "if tick == 3 then w.free[0] = 1 end";
+            assert_eq!(
+                scene(3, dropped),
+                (vec![1, 8, 2, 0], (0, 0xFF, 1, 1, false))
+            );
+            // Fifteen frames, then it waits on frame 0x10.
+            assert_eq!(scene(18, dropped).1, (0, 10, 0x10, 1, false));
+            assert_eq!(scene(40, dropped).1, (0, 10, 0x10, 1, false));
+            let landed = "if tick == 3 then w.free[0] = 1 end
+                          if tick == 20 then w.free[0] = 2 end
+                          if tick == 22 then w.ended = true end
+                          if tick == 23 then w.ended = false end";
+            assert_eq!(scene(20, landed).0, [1, 8, 3, 0]);
+            assert_eq!(scene(22, landed).0, [1, 8, 4, 0]);
+            assert_eq!(scene(27, landed).0, [1, 8, 4, 0]);
+            assert_eq!(scene(28, landed).0, [1, 8, 5, 0]);
+            let backwards = scene(29, landed);
+            assert_eq!(backwards.0, [1, 8, 5, 0]);
+            assert!(backwards.1.4, "clip 10 from its end");
+            let freed = format!("{landed} if tick == 30 then w.free[0] = 3 end");
+            assert_eq!(scene(30, &freed).0, [1, 1, 0, 0]);
+        }
+
+        /// One tick of the walk (`FUN_00480cc0`) after `setup`: the routines,
+        /// `Rnd`'s draws, `+0x234` and `Sce_free3`, and the turns it made.
+        fn walk(setup: &str) -> (Vec<i64>, i64, i64, i64, Vec<String>) {
+            let setup = format!("w.r = {{ [0] = 1, 1, 0, 0 }} {setup}");
+            let (lua, log) = run(&tyrant(), &setup, 1, &["goto_dest"]);
+            let (drawn, ticks, free3) = eval(&lua, "return w.drawn, w.vars[11] or 0, w.free[3]");
+            (routines(&lua), drawn, ticks, free3, log)
+        }
+
+        /// Far from the player it walks on, `Sce_free3` set past 2800; from
+        /// 6500 (5500 on one draw in 64) to 7500 away and within 300 of
+        /// facing them it charges.
+        #[test]
+        fn the_walk_charges_from_a_distance() {
+            let (state, drawn, _, free3, log) = walk("w.distance = 0x1964");
+            assert_eq!((state, drawn, free3), (vec![1, 1, 0, 0], 2, 1));
+            // `Goto00` to `Dest` twice: the miss's and the walk's.
+            assert_eq!(log, ["goto_dest(32)", "goto_dest(32)"]);
+            let (state, _, _, _, log) = walk("w.distance = 0x1965");
+            assert_eq!(state, [1, 4, 0, 0]);
+            assert_eq!(log, ["goto_dest(32)"]);
+            assert_eq!(walk("w.distance = 0x1D4C").0, [1, 1, 0, 0]);
+            assert_eq!(
+                walk("w.distance = 0x1965 w.to_player = 300").0,
+                [1, 1, 0, 0]
+            );
+            assert_eq!(walk("w.distance = 0x157D").0, [1, 1, 0, 0]);
+            assert_eq!(
+                walk("w.distance = 0x157D w.draws = { 0, 0x17 }").0,
+                [1, 4, 0, 0]
+            );
+            assert_eq!(walk("w.distance = 0xAF0").3, 0);
+        }
+
+        /// 221 ticks after its last blow landed (`+0x234`) it charges from
+        /// past 3500, whatever its wait (`+0x22a`), and starts the count
+        /// again; the wait alone keeps it walking, with no draw.
+        #[test]
+        fn the_walk_charges_when_no_blow_has_landed_for_a_while() {
+            let late = "w.vars = { [7] = 9, [11] = 0xDD } w.distance = 0xDAD";
+            let (state, drawn, ticks, _, _) = walk(late);
+            assert_eq!((state, drawn, ticks), (vec![1, 4, 0, 0], 0, 1));
+            let (state, drawn, ticks, _, _) =
+                walk("w.vars = { [7] = 9, [11] = 0xDC } w.distance = 0xDAD");
+            assert_eq!((state, drawn, ticks), (vec![1, 1, 0, 0], 0, 0xDD));
+        }
+
+        /// Within 2300 (2600 on one draw in 64, 1900 once the player is under
+        /// 81 life): the slash with both claws under 41 life or more than
+        /// 140 to its left, else the swing three times in four, which a
+        /// player moving round to its left gets one time in four of those.
+        #[test]
+        fn the_walk_chooses_a_blow_up_close() {
+            let near = |setup: &str| {
+                let (state, drawn, _, _, _) = walk(&format!("w.distance = 0x76B {setup}"));
+                (state[1], drawn)
+            };
+            assert_eq!(near("w.pl = { life = 0x28, r = {} }"), (3, 1));
+            assert_eq!(near(""), (2, 2));
+            assert_eq!(near("w.draws = { 0, 3 }"), (3, 2));
+            // 140 to its left: the turn counts as grown (a draw), and is
+            // too far round for the swing either way.
+            assert_eq!(near("w.to_player = 0x8C"), (3, 2));
+            assert_eq!(near("w.to_player = 0x8C w.draws = { 0, 3 }"), (3, 2));
+            assert_eq!(near("w.to_player = 400"), (1, 2));
+            // The turn grew since last tick.
+            assert_eq!(near("w.vars = { [8] = -5 }"), (3, 2));
+            assert_eq!(near("w.vars = { [8] = -5 } w.draws = { 0, 3, 0 }"), (2, 3));
+            assert_eq!(near("w.vars = { [8] = -5 } w.draws = { 0, 3, 3 }"), (3, 3));
+            let reach =
+                |distance: i64, setup: &str| walk(&format!("w.distance = {distance} {setup}")).0[1];
+            assert_eq!((reach(0x8FB, ""), reach(0x8FC, "")), (2, 1));
+            assert_eq!(reach(0xA27, "w.draws = { 1 }"), 2);
+            assert_eq!(reach(0x76C, "w.pl = { life = 0x50, r = {} }"), 1);
+        }
+
+        /// A dead player sends it off (`Routine_1` 6), a frame of the walk on
+        /// every other draw buffer.
+        #[test]
+        fn it_walks_away_from_a_dead_player() {
+            assert_eq!(walk("w.pl = { life = -1, r = {} }").0, [1, 6, 0, 0]);
+            let off = |buffer: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 6, 0, 0 }} w.pl = {{ life = -1, r = {{}} }}
+                     function e:draw_buffer() return {buffer} end"
+                );
+                run(&tyrant(), &setup, 1, &["goto_angle", "spd"]).1
+            };
+            assert_eq!(off(0), ["goto_angle(0,8)"]);
+            assert_eq!(off(1), ["spd()", "goto_angle(0,8)"]);
+        }
+
+        /// The slash with both claws (`FUN_00481250`) on a frame of its
+        /// blow, the right claw (part 10) having swept past the player.
+        fn slash(setup: &str) -> (mlua::Lua, Vec<String>) {
+            let setup = format!(
+                "w.r = {{ [0] = 1, 3, 1, 0 }} w.cnt = 0x10 w.no = 4
+                 w.parts = {{ [10] = {{ 100, 0 }}, [16] = {{ 0, 100 }} }}
+                 w.dirs = {{ ['100,0'] = 0x100, ['0,100'] = 0x100 }} {setup}"
+            );
+            run(
+                &tyrant(),
+                &setup,
+                1,
+                &[
+                    "call_effect",
+                    "sound",
+                    "pl_",
+                    "player_goto_angle",
+                    "set_flag",
+                ],
+            )
+        }
+
+        /// A claw's sweep that crosses the player lands once: blood at the
+        /// player (effect 0, row 6), 15 off their life, sound 5, and they
+        /// are thrown, back (`Routine_1` 1) or round when it comes from
+        /// behind (2). `+0x234` starts again and `+0x22a` waits 0x30.
+        #[test]
+        fn the_slash_lands_once_and_throws_the_player() {
+            let (lua, log) = slash("");
+            assert_eq!(
+                log,
+                [
+                    "call_effect(0,6,10240,0,0,0,0)",
+                    "sound(5)",
+                    "player_goto_angle(2048,512)",
+                    "pl_hold()"
+                ]
+            );
+            let state: (Vec<i64>, i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.pl.r, w.pl.life, w.vars[11], w.vars[7], w.timers[0]",
+            );
+            assert_eq!(state, (vec![5, 1, 0, 0], 185, 1, 0x2F, 1));
+            assert_eq!(routines(&lua), [1, 3, 1, 0]);
+            let (lua, log) = slash("w.behind = true");
+            assert_eq!(log[2], "player_goto_angle(0,512)");
+            assert_eq!(eval::<Vec<i64>>(&lua, "return w.pl.r"), [5, 2, 0, 0]);
+            // Each claw's last place is kept apart (`DWORD_006895ec` and on).
+            let places: Vec<i64> = eval(
+                &lua,
+                "return { w.vars[21], w.vars[22], w.vars[23], w.vars[24] }",
+            );
+            assert_eq!(places, [100, 0, 0, 100]);
+        }
+
+        /// A sweep away from the player, a frame outside the blow or a
+        /// player out of reach misses, and the slash goes on.
+        #[test]
+        fn a_slash_that_misses_goes_on() {
+            for setup in ["w.to_player = 0x800", "w.cnt = 0xE", "w.distance = 1000"] {
+                let (lua, log) = slash(setup);
+                assert!(log.is_empty(), "{setup}: {log:?}");
+                assert_eq!(eval::<i64>(&lua, "return w.pl.life"), 200);
+                assert_eq!(routines(&lua), [1, 3, 1, 0]);
+            }
+        }
+
+        /// The slash that takes the last of the player's life starts the
+        /// kill: `+0x21c`'s 8, a held death's `Die` (`fg_system`'s
+        /// `0x4000100`: without the `0x100` its white-out would strobe the
+        /// routines), `Routine_1` 7 and the player's stagger.
+        #[test]
+        fn the_slash_that_kills_starts_the_kill() {
+            let (lua, log) = slash("w.pl = { life = 10, r = {} }");
+            assert_eq!(
+                log[1..],
+                [
+                    "sound(5)",
+                    "pl_held_kill()",
+                    "pl_start_die()",
+                    "set_flag(2,7,true)",
+                    "pl_hold()"
+                ]
+            );
+            assert_eq!(routines(&lua), [1, 7, 0, 0]);
+            let state: (Vec<i64>, i64) = eval(&lua, "return w.pl.r, w.vars[1]");
+            assert_eq!(state, (vec![2, 0, 0, 0], 8));
+        }
+
+        /// The kill's swing (`FUN_00480e80` under `+0x21c`'s 8) raises
+        /// `fg_stop`'s `0x1000000` on every tick, landed or not; a swing in
+        /// the fight leaves the pad alone.
+        #[test]
+        fn the_kills_swing_keeps_the_pad_stopped() {
+            let swing = |flags: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 2, 1, 0 }} w.cnt = 3 w.no = 2
+                     w.vars = {{ [1] = {flags} }} w.pl = {{ life = -1, r = {{}} }}
+                     w.parts = {{ [10] = {{ 5000, 5000 }} }}"
+                );
+                run(&tyrant(), &setup, 1, &["set_flag", "pl_"]).1
+            };
+            assert_eq!(swing(8), ["set_flag(2,7,true)"]);
+            assert!(swing(0).is_empty());
+        }
+
+        /// `FUN_004814b0`: the heart's morph weight on part 5 rises as the
+        /// square of the count over ten ticks, falls from `0x1000` less it,
+        /// then rises to `0x1000` and falls again.
+        #[test]
+        fn its_heart_beats_over_forty_ticks() {
+            let (_, log) = run(&tyrant(), "w.r = { [0] = 1, 0, 1, 0 }", 41, &["morph"]);
+            let weights: Vec<i64> = log
+                .iter()
+                .map(|call| call["morph(5,".len()..call.len() - 1].parse().unwrap())
+                .collect();
+            assert_eq!(weights[..4], [0, 20, 81, 184]);
+            assert_eq!(weights[9..12], [1658, 2438, 2786]);
+            assert_eq!(weights[18..22], [4076, 4096, 4096, 4076]);
+            assert_eq!(weights[29..32], [2438, 1658, 1310]);
+            assert_eq!(weights[38..41], [20, 0, 0]);
+        }
+    }
 }

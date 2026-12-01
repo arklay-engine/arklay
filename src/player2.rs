@@ -488,7 +488,7 @@ pub struct Work {
     pub sce_flg: u16,
     pub sce_flg_no: u8,
     /// `Sce_free0` and `Sce_free1`: a turn rate, or a turn at the motion's end.
-    pub sce_free: [i16; 2],
+    pub sce_free: [i16; 4],
     /// `Dest_x` and `Dest_z`.
     pub dest: [i16; 2],
     /// `Plc_stop`'s saved routine.
@@ -697,8 +697,8 @@ pub const fn character_shadow(id: u8) -> (i32, i32) {
         0x20 => (0x4B0, 0x258),
         // `Em22_Init`'s, and `Em_24`'s copy.
         0x22 | 0x24 => (0x44C, 0x352),
-        // `MrX_init`'s.
-        0x2A => (0x226, 0x2EE),
+        // `MrX_init`'s, and the Super Tyrant's (`FUN_00480ad0`).
+        0x2A | 0x2B => (0x226, 0x2EE),
         // The giant moth's and its larvae's (`FUN_004acd70`'s `0x57807D0`,
         // `FUN_004b03d0`'s `0xC801F4`).
         0x3A => (0x7D0, 0x578),
@@ -1421,7 +1421,7 @@ impl Default for Work {
             kind: 0,
             sce_flg: 0,
             sce_flg_no: 0,
-            sce_free: [0; 2],
+            sce_free: [0; 4],
             dest: [0; 2],
             stopped: [0; 4],
             root: None,
@@ -6141,6 +6141,10 @@ impl Mover<'_, '_> {
             self.em2a_held(held);
             return;
         }
+        if held.holder_id == crate::zombie2::TYRANT_ID {
+            self.em2b_held(held);
+            return;
+        }
         if held.holder_id == crate::zombie2::ALLIGATOR_ID {
             self.em23_held(held);
             return;
@@ -6913,6 +6917,278 @@ impl Mover<'_, '_> {
             }
             _ => {}
         }
+    }
+
+    /// `FUN_00483410`, `em_damage_table_real[0x1b]`: the Super Tyrant's
+    /// blows, on its `pSub1` clips. `Routine_1` 0 is the impale, 2 the blow
+    /// from behind that sends the player on round, and any other the blow that
+    /// throws them back.
+    fn em2b_held(&mut self, held: &Held<'_>) {
+        self.work.bank = Bank::Held;
+        match self.work.routine[1] {
+            0 => self.em2b_impaled(),
+            2 => self.em2b_turned(held),
+            _ => self.em2b_thrown(held),
+        }
+    }
+
+    /// `FUN_00483a20`: the speed along the way the Super Tyrant faces, not
+    /// the player's own facing.
+    fn em2b_add_speed(&mut self, held: &Held<'_>) {
+        let (dx, dz) = rotate(
+            held.holder_angle,
+            i32::from(self.work.spd[0]),
+            i32::from(self.work.spd[2]),
+        );
+        self.player.pos[0] += dx;
+        self.player.pos[2] += dz;
+    }
+
+    /// `FUN_00483410`'s `Routine_1` 0 (`0x483430`): on the claw. Clip 0 from
+    /// the base the Super Tyrant set, facing it, with blood from part 0 for
+    /// its first 0x50 frames; it stays on the clip's last frame.
+    ///
+    /// The blood's place on the part swaps sides every other tick. The
+    /// original writes it only on the tick it swaps and reads a stack word
+    /// on the others; here it keeps the side of the last swap.
+    fn em2b_impaled(&mut self) {
+        const LATE: u16 = 0x1000;
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.work.timers[0] = 0;
+                    self.work.timers[1] = 0;
+                    for dir in [0, 0, 0x800, 0x800] {
+                        self.part_effect(0, 6, 0x2300, dir, 0, [250, -300, 0]);
+                    }
+                    self.work.routine[2] = 1;
+                }
+                self.held_clip(0, 0);
+                self.joint_move_late(LATE);
+                self.null_pos_set(0x800);
+                self.work.routine[2] += 1;
+            }
+            2 => {
+                self.joint_move_late(LATE);
+                if self.work.move_cnt == 0x6C {
+                    self.work.routine[2] = 3;
+                }
+                self.work.timers[1] = self.work.timers[1].wrapping_add(1);
+                if self.work.timers[1] == 2 {
+                    self.work.timers[1] = 0;
+                    self.work.timers[0] ^= 1;
+                }
+                if self.work.move_cnt < 0x50 {
+                    let x = if self.work.timers[0] == 0 { 250 } else { -250 };
+                    self.part_effect(0, 3, 0x2000, 0, 0, [x, -300, 0]);
+                    self.part_effect(0, 6, 0x2000, 0, 0, [x, -300, 0]);
+                }
+                self.null_pos_set(0x800);
+            }
+            _ => {}
+        }
+    }
+
+    /// `FUN_00483410`'s `Routine_1` 2: hit from behind, carried on the way
+    /// the Super Tyrant faces while turning to it, and back to the player's
+    /// own clip 6 played backwards.
+    fn em2b_turned(&mut self, held: &Held<'_>) {
+        const LATE: u16 = 0x400;
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.work.sounds.push(0x402_0001);
+                    self.work.routine[2] = 1;
+                    self.work.timers[2] = 1;
+                    self.held_clip(6, 3);
+                    self.work.timers[1] = 10;
+                    self.work.spd[0] = 300;
+                    self.work.spd[2] = 0;
+                    self.work.damage_cnt |= 0x80;
+                    self.work.neck.flags |= 0x12;
+                }
+                self.em2b_add_speed(held);
+                let ended = self.joint_move_late(LATE);
+                self.work.timers[1] = self.work.timers[1].wrapping_sub(1);
+                self.work.routine[2] += u8::from(ended);
+                let slow = if (self.work.timers[1] as i16) < 1 {
+                    0x19
+                } else {
+                    0xF
+                };
+                self.work.spd[0] = self.work.spd[0].wrapping_sub(slow).max(0);
+            }
+            2 | 3 => {
+                if self.work.routine[2] == 2 {
+                    self.held_clip(2, 3);
+                    self.work.routine[2] = 3;
+                    self.work.timers[2] = 0;
+                    self.work.damage_cnt = 0;
+                }
+                let first = self.joint_move_late(LATE);
+                let second = self.joint_move_late(LATE);
+                if first || second {
+                    self.held_clip(6, 3);
+                    self.work.routine[2] += 1;
+                }
+            }
+            4 => {
+                self.work.bank = Bank::Pld;
+                if self.joint_move_late_reversed(LATE, true)
+                    || self.joint_move_late_reversed(LATE, true)
+                {
+                    self.work.routine = [MODE_MOVE, 0, 0, 0];
+                    self.work.damage_cnt = 0;
+                    self.work.neck.flags &= 0xED;
+                }
+            }
+            _ => {}
+        }
+        if self.work.timers[2] != 0 {
+            self.player.angle = goto(self.player.angle, held.holder_angle, 0x20);
+        }
+    }
+
+    /// `FUN_00483410`'s other `Routine_1`s: thrown back the way the Super
+    /// Tyrant faces, turning to it, landing with dust at the feet (parts 4
+    /// and 7) and sliding to a stop; a wall in the way (`Sca_info`'s 1) takes
+    /// the slam instead, the sit against it and the getting up, ending in the
+    /// player's own clip 6 played backwards.
+    fn em2b_thrown(&mut self, held: &Held<'_>) {
+        const LATE: u16 = 0x400;
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.held_clip(3, 3);
+                    self.work.sounds.push(0x401_0001);
+                    self.work.timers = [5, 0, 1];
+                    self.work.spd[0] = 700;
+                    self.work.spd[2] = 0;
+                    self.work.routine[2] = 1;
+                    self.work.damage_cnt |= 0x80;
+                    self.work.neck.flags |= 0x12;
+                }
+                self.em2b_add_speed(held);
+                if self.work.timers[1] == 0 {
+                    let ended = self.joint_move_late(LATE) || self.joint_move_late(LATE);
+                    self.work.timers[1] = u16::from(ended);
+                }
+                self.work.timers[0] = self.work.timers[0].wrapping_sub(1);
+                if self.work.timers[0] == 0 {
+                    self.work.routine[2] += 1;
+                }
+                self.work.spd[0] = self.work.spd[0].wrapping_sub(100);
+                if self.work.sca_hit {
+                    self.work.routine[2] = 5;
+                    self.work.timers[2] = 0;
+                }
+            }
+            2 | 3 => {
+                if self.work.routine[2] == 2 {
+                    self.held_clip(4, 3);
+                    self.work.timers[0] = 0;
+                    self.work.timers[2] = 0;
+                    self.work.sounds.push(0x22A_0001);
+                    self.work.routine[2] = 3;
+                }
+                self.em2b_add_speed(held);
+                let first = self.joint_move_late(LATE);
+                let second = self.joint_move_late(LATE);
+                self.work.timers[0] = self.work.timers[0].wrapping_add(1);
+                self.work.routine[2] += u8::from(first) + u8::from(second);
+                if (6..0xE).contains(&(self.work.timers[0] as i16)) {
+                    for part in [4, 7] {
+                        self.point_effect(4, 0x55, 0x448, 0, part, [0, 100, 0]);
+                    }
+                }
+                self.work.spd[0] = self.work.spd[0].wrapping_sub(10).max(0);
+            }
+            4 => {
+                self.work.routine = [MODE_MOVE, 0, 0, 0];
+                self.work.damage_cnt = 0;
+                self.work.neck.flags &= 0xED;
+            }
+            5 | 6 => {
+                if self.work.routine[2] == 5 {
+                    self.held_clip(1, 3);
+                    self.work.routine[2] = 6;
+                    self.work.sounds.push(0x402_0001);
+                    self.work.sounds.push(0x229_0001);
+                }
+                let first = self.joint_move_late(LATE);
+                let second = self.joint_move_late(LATE);
+                if first || second {
+                    self.work.routine[2] += 1;
+                }
+            }
+            7 | 8 => {
+                if self.work.routine[2] == 7 {
+                    self.held_clip(5, 3);
+                    self.work.routine[2] = 8;
+                    self.work.timers[0] = 0;
+                }
+                self.joint_move_late_reversed(LATE, true);
+                let gacha = self.gacha();
+                self.work.timers[0] = self.work.timers[0].wrapping_sub(gacha * 5 + 1);
+                if (self.work.timers[0] as i16) < 0 {
+                    self.work.routine[2] = 9;
+                }
+            }
+            9 | 10 => {
+                if self.work.routine[2] == 9 {
+                    self.held_clip(2, 3);
+                    self.work.routine[2] = 10;
+                    self.work.damage_cnt = 0;
+                }
+                if self.joint_move_late(LATE) {
+                    self.work.routine[2] = 0xB;
+                    self.held_clip(6, 3);
+                }
+            }
+            0xB => {
+                self.work.bank = Bank::Pld;
+                if self.joint_move_late_reversed(LATE, true)
+                    || self.joint_move_late_reversed(LATE, true)
+                {
+                    self.work.routine[2] = 4;
+                }
+            }
+            _ => {}
+        }
+        if self.work.timers[2] != 0 {
+            let [x, _, z] = held.holder;
+            let target = direction_ck(self.player.pos[0], self.player.pos[2], x, z);
+            self.player.angle = goto(self.player.angle, target, 0x20);
+        }
+    }
+
+    /// `FUN_004817e0`: `Esp_call` at `point` on a part's `Workm`, which the
+    /// effect doesn't keep.
+    fn point_effect(
+        &mut self,
+        kind: u8,
+        row: u8,
+        size: u16,
+        dir: i16,
+        part: usize,
+        point: [i16; 3],
+    ) {
+        let at = self
+            .drawn_part(part)
+            .map_or(self.player.pos.map(|axis| axis as i16), |matrix| {
+                crate::esp2::apply_matrix(&matrix, point)
+            });
+        self.work.effects.push(EffectCall {
+            kind,
+            row,
+            size,
+            dir,
+            at,
+            motion: None,
+            on: None,
+            turn: None,
+            generation: None,
+        });
     }
 
     /// `FUN_004805e0`'s `Routine_1` 2: lifted and killed. It turns to face him,
@@ -8537,6 +8813,10 @@ pub fn plc_dest(work: &mut Work, id: u8, routine: u8, flag: u8, x: i16, z: i16) 
     work.sce_flg = 0;
     work.sce_free[1] = 0;
     work.dest = [x, z];
+    // `Sce_free2` and `Sce_free3` take the point too: a `_Spl` work's
+    // `Root_ck` copies them into `Dest` every tick.
+    work.sce_free[2] = x;
+    work.sce_free[3] = z;
 }
 
 /// `Plc_motion`: start clip `clip` of routine `routine`'s bank.
@@ -8545,7 +8825,7 @@ pub fn plc_motion(work: &mut Work, routine: u8, clip: u8, flags: u8) {
     work.move_no = clip;
     work.move_cnt = 0;
     work.sce_flg = u16::from(flags);
-    work.sce_free = [0; 2];
+    work.sce_free[..2].fill(0);
 }
 
 /// `Spl_Init`'s `Atd[0]` heights in units of 18 (`At_h`, and `-Ofs_y`), by id
@@ -8758,11 +9038,11 @@ pub fn member(work: &Work, member: u8) -> Option<i32> {
         0x0E => i32::from(work.tilt[0]),
         0x10 => i32::from(work.tilt[1]),
         0x11 => i32::from(work.floor),
-        0x14 | 0x19 => i32::from(work.dest[0]),
-        0x15 | 0x1A => i32::from(work.dest[1]),
+        0x14 => i32::from(work.dest[0]),
+        0x15 => i32::from(work.dest[1]),
         0x16 => i32::from(work.sce_flg),
-        0x17 => i32::from(work.sce_free[0]),
-        0x18 => i32::from(work.sce_free[1]),
+        // `Sce_free0` to `Sce_free3` (`+0x1d4` to `+0x1da`).
+        0x17..=0x1A => i32::from(work.sce_free[usize::from(member) - 0x17]),
         0x1B => i32::from(work.spd[0] as u8),
         0x1C => i32::from(work.spd[0]),
         0x1D => i32::from(work.spd[1]),
@@ -8785,11 +9065,10 @@ pub fn set_member(work: &mut Work, member: u8, value: i32) -> bool {
         // `nFloor`: 112's weak floor drops the player a level and its script
         // sets his floor where he lands (`main_11`'s `member_set(17, 0)`).
         0x11 => work.floor = value as u8,
-        0x14 | 0x19 => work.dest[0] = value as i16,
-        0x15 | 0x1A => work.dest[1] = value as i16,
+        0x14 => work.dest[0] = value as i16,
+        0x15 => work.dest[1] = value as i16,
         0x16 => work.sce_flg = value as u16,
-        0x17 => work.sce_free[0] = value as i16,
-        0x18 => work.sce_free[1] = value as i16,
+        0x17..=0x1A => work.sce_free[usize::from(member) - 0x17] = value as i16,
         0x1B => work.spd[0] = (work.spd[0] & !0xFF) | i16::from(value as u8),
         0x1C => work.spd[0] = value as i16,
         0x1D => work.spd[1] = value as i16,
@@ -10678,6 +10957,170 @@ mod tests {
         });
         assert_eq!(setup.work.neck.flags & 1, 0);
         assert_eq!(setup.work.bank, Bank::Weapon);
+    }
+
+    /// `FUN_00483410`: the Super Tyrant's slash throws the player back the
+    /// way it faces (clip 3 of its `pSub1` bank, 700 a tick less 100 for
+    /// five ticks), lands them (clip 4, sound `0x22a0001`) and hands them
+    /// back; `Damage_cnt`'s `0x80` holds through the fall.
+    #[test]
+    fn the_super_tyrants_slash_throws_the_player_back() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 4, 0);
+        setup.work.routine = [MODE_HELD, 1, 0, 0];
+        setup.work.sounds.clear();
+        let mut life = 200;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        let from = setup.player.pos;
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        let work = &setup.work;
+        assert_eq!(work.routine, [MODE_HELD, 1, 1, 0]);
+        assert_eq!((work.bank, work.move_no), (Bank::Held, 3));
+        assert_eq!(work.sounds, [0x401_0001]);
+        assert_eq!((work.spd[0], work.damage_cnt & 0x80), (600, 0x80));
+        assert_eq!(setup.player.pos[0] - from[0], 700);
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 2);
+        assert_eq!(setup.player.pos[0] - from[0], 700 + 600 + 500 + 400 + 300);
+        run_held_by(&mut setup, &mut life, tyrant, |work| {
+            work.routine[0] == MODE_MOVE
+        });
+        assert_eq!(setup.work.sounds, [0x401_0001, 0x22A_0001]);
+        assert_eq!(setup.work.damage_cnt, 0);
+        assert_eq!(life, 200);
+    }
+
+    /// The landing's dust (`FUN_004817e0`, effect 4, row 0x55) comes from
+    /// both feet (parts 4 and 7), 100 down each part's own y, on the
+    /// landing's ticks 6 to 13.
+    #[test]
+    fn the_super_tyrants_throw_lands_in_dust_at_the_feet() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 40, 0);
+        setup.work.routine = [MODE_HELD, 1, 0, 0];
+        let mut life = 200;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 2);
+        // The feet as the last draw left them: a quarter turn about z puts
+        // the part's y along the world's x.
+        let foot = |x: i32| Matrix {
+            m: rot_matrix([0, 0, 1024]),
+            t: [x, -50, 7],
+        };
+        let feet = || {
+            let mut parts = vec![None; 8];
+            parts[4] = Some(foot(1000));
+            parts[7] = Some(foot(2000));
+            parts
+        };
+        setup.work.parts = feet();
+        let down = crate::esp2::apply_matrix(&foot(0), [0, 100, 0]);
+        assert_ne!(down, [0, -50, 7]);
+        setup.work.effects.clear();
+        let mut dust = Vec::new();
+        for _ in 0..20 {
+            run_held_by(&mut setup, &mut life, tyrant, |_| true);
+            dust.push(setup.work.effects.len());
+            if setup.work.routine[2] != 3 {
+                break;
+            }
+            setup.work.parts = feet();
+        }
+        // Two a tick from the sixth tick to the thirteenth.
+        assert_eq!(dust[..14], [0, 0, 0, 0, 0, 2, 4, 6, 8, 10, 12, 14, 16, 16]);
+        let effects = &setup.work.effects;
+        assert!(
+            effects
+                .iter()
+                .all(|e| (e.kind, e.row, e.size) == (4, 0x55, 0x448))
+        );
+        assert_eq!(effects[0].at, [down[0] + 1000, down[1], down[2]]);
+        assert_eq!(effects[1].at, [down[0] + 2000, down[1], down[2]]);
+        assert!(effects.iter().all(|e| e.on.is_none()));
+    }
+
+    /// A wall in the throw's way (`Sca_info`'s 1) takes the slam instead:
+    /// clip 1 with sounds `0x4020001` and `0x2290001`, a tick of the sit
+    /// against it (clip 5), the getting up (clip 2) and the player's own
+    /// clip 6.
+    #[test]
+    fn the_super_tyrants_throw_ends_against_a_wall() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 4, 0);
+        setup.work.routine = [MODE_HELD, 1, 0, 0];
+        setup.work.sounds.clear();
+        setup.work.sca_hit = true;
+        let mut life = 200;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        assert_eq!(setup.work.routine, [MODE_HELD, 1, 5, 0]);
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        assert_eq!((setup.work.routine[2], setup.work.move_no), (6, 1));
+        assert_eq!(setup.work.sounds, [0x401_0001, 0x402_0001, 0x229_0001]);
+        // The sit's count starts at 0, so one tick of clip 5 ends it.
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 9);
+        assert_eq!((setup.work.move_no, setup.work.move_cnt), (5, 1));
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 10);
+        assert_eq!((setup.work.move_no, setup.work.damage_cnt), (2, 0));
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 0xB);
+        assert_eq!(setup.work.move_no, 6);
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        assert_eq!(setup.work.bank, Bank::Pld);
+        run_held_by(&mut setup, &mut life, tyrant, |work| {
+            work.routine[0] == MODE_MOVE
+        });
+        assert_eq!(setup.work.neck.flags & 0x12, 0);
+    }
+
+    /// A blow from behind (`Routine_1` 2) carries the player forward at 300
+    /// a tick less 15 on clip 6 (sound `0x4020001`), then gets them up.
+    #[test]
+    fn the_super_tyrants_blow_from_behind_carries_the_player_on() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 4, 0);
+        setup.work.routine = [MODE_HELD, 2, 0, 0];
+        setup.work.sounds.clear();
+        let mut life = 200;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        let from = setup.player.pos;
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        let work = &setup.work;
+        assert_eq!(
+            (work.routine[2], work.bank, work.move_no),
+            (1, Bank::Held, 6)
+        );
+        assert_eq!(work.sounds, [0x402_0001]);
+        assert_eq!((work.spd[0], work.damage_cnt & 0x80), (285, 0x80));
+        assert_eq!(setup.player.pos[0] - from[0], 300);
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 3);
+        assert_eq!((setup.work.move_no, setup.work.damage_cnt), (2, 0));
+        run_held_by(&mut setup, &mut life, tyrant, |work| {
+            work.routine[0] == MODE_MOVE
+        });
+        assert_eq!(setup.work.sounds, [0x402_0001]);
+    }
+
+    /// The impale (`Routine_1` 0) plays clip 0 to frame `0x6c` and stays
+    /// there: nothing hands the player back.
+    #[test]
+    fn the_super_tyrants_impale_keeps_the_player() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 0x70, 0);
+        setup.work.routine = [MODE_HELD, 0, 0, 0];
+        let mut life = -1;
+        let tyrant = crate::zombie2::TYRANT_ID;
+        run_held_by(&mut setup, &mut life, tyrant, |_| true);
+        assert_eq!((setup.work.bank, setup.work.move_no), (Bank::Held, 0));
+        assert_eq!(setup.work.routine, [MODE_HELD, 0, 2, 0]);
+        // Blood from the wound on the first tick: four of row 6.
+        assert_eq!(setup.work.effects.len(), 4);
+        assert!(setup.work.effects.iter().all(|effect| effect.row == 6));
+        run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 3);
+        assert_eq!(setup.work.move_cnt, 0x6C);
+        for _ in 0..5 {
+            run_held_by(&mut setup, &mut life, tyrant, |_| true);
+            assert_eq!(setup.work.routine, [MODE_HELD, 0, 3, 0]);
+            assert_eq!(setup.work.move_cnt, 0x6C);
+        }
     }
 
     /// `FUN_0047cf90`: a cockroach's landing starts clip 0 of the hold's bank

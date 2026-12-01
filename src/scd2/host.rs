@@ -2544,6 +2544,10 @@ const MEMBER_POS_X: usize = 0x0B;
 const MEMBER_ANGLE: u8 = 0x0F;
 /// `nFloor` (`+0x106`).
 const MEMBER_FLOOR: u8 = 0x11;
+/// `Sca_old_x` (`+0x118`): where `Sca_ck_em` takes the body to have come from.
+const MEMBER_SCA_OLD_X: u8 = 0x27;
+/// `Sca_old_z` (`+0x11a`).
+const MEMBER_SCA_OLD_Z: u8 = 0x28;
 /// `Id`.
 const MEMBER_ID: u8 = 6;
 /// `+0xB`, the enemy's last area ([`Character::area`]).
@@ -2913,6 +2917,7 @@ impl GameHost<'_> {
         let zombie = (0x10..=0x21).contains(&id)
             || licker
             || id == crate::zombie2::MRX_ID
+            || id == crate::zombie2::TYRANT_ID
             || id == crate::zombie2::ALLIGATOR_ID
             || id == crate::zombie2::G1_ID
             || id == crate::zombie2::G2_ID
@@ -4202,6 +4207,9 @@ fn character_member(character: &Character, member: u8) -> Option<i32> {
         MEMBER_ID => Some(i32::from(character.id)),
         MEMBER_AREA => Some(i32::from(character.area)),
         MEMBER_ANGLE => Some(i32::from(character.body.angle as i16)),
+        MEMBER_SCA_OLD_X | MEMBER_SCA_OLD_Z => Some(i32::from(
+            character.body.collision_mirror[usize::from(member - MEMBER_SCA_OLD_X)] as i16,
+        )),
         MEMBER_ZOMBIE_FLAGS => character
             .zombie
             .as_ref()
@@ -4248,6 +4256,13 @@ fn set_character_member(character: &mut Character, member: u8, value: i32) {
         MEMBER_ID => character.id = value as u8,
         MEMBER_AREA => character.area = value as u8,
         MEMBER_ANGLE => character.body.angle = value as u16,
+        // `Sca_old_x` and `Sca_old_z`, where `Sca_ck_em` takes the body to
+        // have come from: a script that moves a body with `pos_set` writes
+        // them too, so the next check doesn't sweep the room between.
+        MEMBER_SCA_OLD_X | MEMBER_SCA_OLD_Z => {
+            character.body.collision_mirror[usize::from(member - MEMBER_SCA_OLD_X)] =
+                i32::from(value as i16);
+        }
         // `nFloor`, which a zombie's `Sca_ck_em` takes its floor's bit from:
         // room 112's window zombies get 10 (`main_27`, `main_2C`), which no
         // wall by the windows has.
@@ -4890,6 +4905,39 @@ mod tests {
         assert_eq!(character.body.pos, [-14869, -5700, -3479]);
         assert_eq!(character.work.sce_free[0], 1);
         assert_eq!(character.body.angle, angle);
+    }
+
+    /// Room 702's fight scene (`main_07`) drops the Super Tyrant in with
+    /// `pos_set` and writes `Sca_old_x` and `Sca_old_z` (members 39 and 40)
+    /// to match, so its next `Sca_ck_em` doesn't sweep the room between; and
+    /// `main_0B` reads the words the tyrant leaves in `Sce_free2` and
+    /// `Sce_free3` (members 25 and 26), which aren't its `Dest`.
+    #[test]
+    fn room_702s_scene_places_the_tyrant_and_reads_its_words() {
+        let mut game = GameState::default();
+        let tyrant = [0, 0, 43, 0, 0, 0, 26, 0, 40, -8000, 9000, -25000, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &tyrant);
+        exec(&mut game, "work_set", &[WK_ENEMY, 0]);
+        exec(&mut game, "pos_set", &[0, -19800, 0, -19600]);
+        exec(&mut game, "member_set", &[39, -19800]);
+        exec(&mut game, "member_set", &[40, -19600]);
+        exec(&mut game, "member_set", &[23, 1]);
+        let character = game.re2.characters.0[0].as_mut().unwrap();
+        assert_eq!(character.body.pos, [-19800, 0, -19600]);
+        assert_eq!(character.body.collision_mirror, [-19800, -19600]);
+        assert_eq!(character.work.sce_free, [1, 0, 0, 0]);
+        character.work.dest = [7, 8];
+        character.work.sce_free[2] = 1;
+        character.work.sce_free[3] = 2;
+        assert_eq!(character_member(character, 25), Some(1));
+        assert_eq!(character_member(character, 26), Some(2));
+        assert_eq!(character_member(character, 0x14), Some(7));
+        assert_eq!(character_member(character, 39), Some(-19800));
+        assert_eq!(character_member(character, 40), Some(-19600));
+        exec(&mut game, "member_set", &[26, 5]);
+        let character = game.re2.characters.0[0].as_ref().unwrap();
+        assert_eq!(character.work.sce_free[3], 5);
+        assert_eq!(character.work.dest, [7, 8]);
     }
 
     /// Room 112's window scene (`main_27`, `main_2C`) gives each zombie
@@ -5859,6 +5907,10 @@ mod tests {
         assert_eq!(character.work.routine[..2], [4, 4]);
         assert_eq!(character.work.sce_flg_no, 33);
         assert_eq!(character.work.dest, [-15372, -14079]);
+        // `Plc_dest` writes the point to `Sce_free2` and `Sce_free3` too,
+        // which members 25 and 26 read.
+        assert_eq!(character_member(character, 25), Some(-15372));
+        assert_eq!(character_member(character, 26), Some(-14079));
         // `Plc_dest` takes the walk's turn from the character's table.
         assert_eq!(character.work.sce_free[0], 48);
         assert_eq!(character.body.pos, [5, 6, 7]);
@@ -6212,8 +6264,8 @@ mod tests {
         game.re2.set_flag(ENEMY_BANK, 28, 1);
         spawn_character(&mut game, 74, 28);
         assert!(game.re2.characters.0.is_empty());
-        // An enemy that isn't modelled (`Em_2B`).
-        spawn_character(&mut game, 0x2B, 255);
+        // An enemy that isn't modelled (`Em_2C`).
+        spawn_character(&mut game, 0x2C, 255);
         assert!(game.re2.characters.0.is_empty());
         assert!(matches!(game.re2.work[0], Work::Other));
         // One that isn't modelled is there as soon as it's told to go.
