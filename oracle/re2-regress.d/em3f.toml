@@ -3,8 +3,9 @@
 # characters; room 611 is Leon's room 608 with another scene, and the machine's script is the same in both.
 #
 # The `fuse` runs stand in the machine's area (aot 5, which lets the fuse be used there) with the fuse in slot 2 and
-# use it from the status screen: `main_05` takes the fuse, sets 4:106, moves to cut 6 and sets the machine's
-# `Routine_0` to 1, on which it draws the fuse in and shuts its four clamps over the 60 frames of clip 0 (455 to 514).
+# use it from the status screen: `main_04` sets 4:106, and `main_05` takes the fuse, moves to cut 6 and sets the
+# machine's `Routine_0` to 1, on which it draws the fuse in and shuts its four clamps over the 60 frames of clip 0
+# (455 to 514).
 # The warp is given inside the machine's box, and the room's walls leave Leon at -8872, 0, -7200 and Claire at
 # -8878, 0, -7301.
 #
