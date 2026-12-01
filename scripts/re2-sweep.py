@@ -814,22 +814,31 @@ def handed_over(run: dict, trace: Path) -> dict:
 HANDED_OVER = ("pos", "angle", "enemy_dest", "enemy_speed")
 
 
-def seed_memory(runs: list[dict], refs: Path) -> None:
-    """Write into each recorded run's setup what its reference hands over, where the manifest doesn't hold it yet."""
+def door_place(run: dict) -> dict:
+    """The place and turn a run's `record` warps to: what its setup starts as."""
+    x, y, z, angle = re.search(r"--warp [0-9A-Fa-f]{3}:(-?\d+):(-?\d+):(-?\d+):(-?\d+)", run["record"]).groups()
+    return {"pos": [int(x), int(y), int(z)], "angle": int(angle)}
+
+
+def seed_memory(runs: list[dict], refs: Path) -> set[str]:
+    """Write into each recorded run's setup what its reference hands over, where the manifest doesn't hold it yet.
+    A run whose setup changes loses its results with it: they were another start's. Returns those runs' names."""
     changes = {}
     for run in runs:
         trace = refs / run["name"] / "ref.trace"
         if not trace.exists():
             continue
-        kept = {key: value for key, value in run["setup"].items() if key not in ("enemy_dest", "enemy_speed")}
-        setup = kept | handed_over(run, trace)
+        # From the door's place each time, so that nothing a reference no longer hands over stays.
+        kept = {key: value for key, value in run["setup"].items() if key not in HANDED_OVER}
+        setup = kept | door_place(run) | handed_over(run, trace)
         # In the order every run's setup is written in.
         setup = {key: setup[key] for key in (*run["setup"], *HANDED_OVER) if key in setup}
         if setup != run["setup"]:
-            changes[run["name"]] = {"setup": setup}
+            changes[run["name"]] = {"setup": setup} | dict.fromkeys(EXPECT_KEYS)
             run["setup"] = setup
     if changes:
         update_runs(changes, {run["name"]: run["record"] for run in runs})
+    return set(changes)
 
 
 def short(value: str, limit: int = 72) -> str:
@@ -904,7 +913,8 @@ def judge(args) -> int:
         die("none of these runs has a reference yet")
     records = {run["name"]: run["record"] for run in runs}
     before = {run["name"]: {key: run.get(key) for key in EXPECT_KEYS} for run in runs}
-    seed_memory(runs, refs)
+    for name in seed_memory(runs, refs):
+        before[name] = dict.fromkeys(EXPECT_KEYS)
     tag = time.strftime("%Y%m%d-%H%M%S")
     # Played to the end, whatever the manifest expects, so that the result holds every tick's differences.
     results = replay(args, names, out / f"judge-{tag}.jsonl", ["--no-fail-fast", "--no-cache"])
@@ -1092,7 +1102,7 @@ def self_test() -> int:
             "t=344 room=5:10 cam=4 p=-263,0,26,500,1,0,200 zm=- zd=-\n")
         want = {"enemy_dest": [[0, 100, -200]], "enemy_speed": [[0, -7, 8, 9], [2, 1, 2, 3]], "pos": [-260, 0, 25], "angle": 500}
         got = handed_over({"room": "50A"}, trace)
-        if got != want or handed_over({"room": "500"}, trace):
+        if door_place(run) != {"pos": [-1200, -1800, 3400], "angle": 3680} or got != want or handed_over({"room": "500"}, trace):
             print(f"re2-sweep self-test FAILED: a reference hands over {got}", file=sys.stderr)
             return 1
     if expand_batches(["idle_a"])[:3] != ["idle_a_5", "idle_a_6", "idle_a_7"] or len(batch_names()) != 28:
