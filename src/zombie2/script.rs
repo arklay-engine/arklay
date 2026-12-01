@@ -2214,7 +2214,22 @@ mod tests {
         assert_eq!(repeated_names(&names), ["pos"]);
     }
 
-    const SCRIPTS: [&str; 15] = [
+    /// `script` under the `require` that hands it `lib/spurt.lua`, as the
+    /// pack's loader does.
+    fn with_spurt(script: &str) -> String {
+        format!(
+            "local function require(name)
+                 assert(name == '/lib/spurt')
+                 return (function()
+                     {}
+                 end)()
+             end
+             {script}",
+            include_str!("../../games/re2/lib/spurt.lua")
+        )
+    }
+
+    const SCRIPTS: [&str; 16] = [
         include_str!("../../games/re2/enemy/20/enemy.lua"),
         include_str!("../../games/re2/enemy/21/enemy.lua"),
         include_str!("../../games/re2/enemy/23/enemy.lua"),
@@ -2228,6 +2243,7 @@ mod tests {
         include_str!("../../games/re2/enemy/2f/enemy.lua"),
         include_str!("../../games/re2/enemy/34/enemy.lua"),
         include_str!("../../games/re2/lib/ivy.lua"),
+        include_str!("../../games/re2/lib/spurt.lua"),
         include_str!("../../games/re2/lib/licker.lua"),
         include_str!("../../games/re2/lib/zombie.lua"),
     ];
@@ -3665,7 +3681,7 @@ mod tests {
         // before the tick counts it down.
         let hit = |weapon: u8, damage_no: u8, gate: u8| -> (Vec<Vec<i64>>, i64) {
             let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
-            let script = include_str!("../../games/re2/enemy/33/enemy.lua");
+            let script = &with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
             lua.globals().set("DAMAGE_NO", damage_no).unwrap();
             lua.globals().set("WEAPON", weapon).unwrap();
             lua.globals().set("GATE", gate).unwrap();
@@ -3923,7 +3939,12 @@ mod tests {
             for library in ["math.", "os.", "io.", "utf8.", "debug.", "coroutine."] {
                 assert!(!script.contains(library), "{library} isn't in the sandbox");
             }
-            lua.load(script).exec().unwrap();
+            // The pack's `require`, for the scripts that share `lib/spurt.lua`.
+            if script.contains("require(\"/lib/spurt\")") {
+                lua.load(with_spurt(script)).exec().unwrap();
+            } else {
+                lua.load(script).exec().unwrap();
+            }
         }
         let method: mlua::Function = lua
             .load("return function(e, name) return e[name] end")
@@ -7904,7 +7925,7 @@ mod tests {
         /// 3 * 4 + (Rnd & 3)]`, then the hit's own two at `HIT_PART`.
         #[test]
         fn g3_bleeds_at_a_spot_from_the_smg() {
-            let script = include_str!("../../games/re2/enemy/33/enemy.lua");
+            let script = &super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
             let smg = |damage_no: u8| birkin_tick(script, 2, crate::player2::SMG, damage_no, "");
             // `Rnd` 1 picks index 1, 5 and 9 (past the spray's eight):
             // parts 25, 4 and 3.
@@ -8461,7 +8482,7 @@ mod tests {
         /// counts `+0x219` down with two of kind 7 at `BYTE_0052a5de`'s.
         #[test]
         fn g3_sparks_from_the_spark_shot() {
-            let script = include_str!("../../games/re2/enemy/33/enemy.lua");
+            let script = &super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
             // `Rnd` 1: `BYTE_0052a5e4[1]` is part 3, `BYTE_0052a5de[1]` 27;
             // the matrix's kinds sit 300 along x.
             let four = vec![4, 0xF, 0x1000, 3, 300];
@@ -10956,10 +10977,24 @@ mod tests {
             function e:box_pos() return POS[1], POS[3] end
             function e:joint(late) JOINTS[#JOINTS + 1] = late return ENDS end
             function e:step(ended) if ended then w.r[2] = w.r[2] + 1 end end
+            BOX = { 0, 0, 0, 0 } LAST_R = { 1, 1, 1, 0 }
+            function e:body_box() return BOX[1], BOX[2], BOX[3], BOX[4] end
+            function e:set_body_box(ofs_y, at_w, at_h, w)
+                BOX = { ofs_y, at_w, at_h, w }
+                LOG[#LOG + 1] = 'set_body_box(' .. table.concat(BOX, ',') .. ')'
+            end
+            function e:set_sce_free(i, v) FREE = v end
+            function e:rot_apply(ax, ay, az, x, y, z) return x, y, z end
+            function e:restore_routine() w.r = { [0] = LAST_R[1], LAST_R[2], LAST_R[3], LAST_R[4] } end
         ";
 
         fn g4(setup: &str, ticks: usize, names: &[&str]) -> (mlua::Lua, Vec<String>) {
-            run(SCRIPT, &format!("{WORLD} {setup}"), ticks, names)
+            run(
+                &super::with_spurt(SCRIPT),
+                &format!("{WORLD} {setup}"),
+                ticks,
+                names,
+            )
         }
 
         /// `FUN_0049b920`: a life of 1100, 1000 with `fg_system`'s `0x20` and
@@ -11064,7 +11099,8 @@ mod tests {
             assert_eq!(choose("FAR = 1999 OFF = 0x3FF"), (8, 0));
             assert_eq!(choose("FAR = 1999 w.vars[2] = 9"), (8, 0));
             assert_eq!(choose("FAR = 2000 OFF = 0x3FF"), (1, 0));
-            assert_eq!(choose("FAR = 1999 w.life = 699"), (0, 1));
+            // The change starts on the same tick, and sets `Damage_cnt` again.
+            assert_eq!(choose("FAR = 1999 w.life = 699"), (0, 2));
             assert_eq!(choose("w.life = 700"), (1, 0));
         }
 
@@ -11399,6 +11435,417 @@ mod tests {
             assert_eq!(choose("FAR = 3999 OFF = 0x200"), 8);
             assert_eq!(choose("FAR = 3999 w.vars[2] = 2"), 8);
             assert_eq!(choose("FAR = 3999 w.life = 699"), 0);
+        }
+
+        /// `Routine_0` 2 (`FUN_004a0640`) on the first form: four drops
+        /// toward the player from part 9 (six `Rnd`s) and sound 2, the
+        /// weapon's share on `+0x21d` with `+0x21a`'s bit 0 and `+0x21c`'s
+        /// 15, and back to the routine the shot found it in; at 12 it
+        /// flinches instead (`FUN_004a1630`: clip 8 from frame 5, `+0x21a`'s
+        /// `0x400`). A magnum starts the spurt, which runs on the same tick.
+        #[test]
+        fn a_hit_bleeds_and_adds_to_the_stagger_which_flinches_at_12() {
+            let hit = |setup: &str| {
+                let hurt = "w.r = { [0] = 2, 5, 0, 0 } w.life = 1000";
+                let names = ["call_effect", "sound", "clip"];
+                let (lua, log) = g4(&format!("{hurt} {setup}"), 1, &names);
+                let state: (Vec<i64>, i64, i64, i64, i64) = eval(
+                    &lua,
+                    "return { w.r[0], w.r[1], w.r[2] }, w.vars[1] or 0, w.vars[0] or 0, FLAGS, w.drawn",
+                );
+                (log, state)
+            };
+            let (log, state) = hit("");
+            assert_eq!(
+                log[..5],
+                [
+                    "call_effect(0,1,6096,0,200,-200,0)",
+                    "call_effect(0,0,6096,0,200,-136,0)",
+                    "call_effect(0,0,6096,0,300,0,0)",
+                    "call_effect(0,0,6096,0,300,0,0)",
+                    "sound(2)"
+                ]
+            );
+            // The spurt's eight drops, and the two more with its second.
+            assert_eq!(log.len(), 5 + 10);
+            assert_eq!(state, (vec![1, 1, 1], 10, 0xF, 1, 2 + 6 + 20));
+            // `Damage_no`'s third moves the drops: 0 high, 2 low.
+            let (log, _) = hit("w.damage_no = 3 SPEED = { 10, 0, 0 }");
+            assert_eq!(log[0], "call_effect(0,1,6096,0,150,800,0)");
+            assert_eq!(log[2], "call_effect(0,0,6096,0,170,700,0)");
+            let (log, _) = hit("w.damage_no = 5 SPEED = { 10, 0, 0 }");
+            assert_eq!(log[0], "call_effect(0,1,6096,0,200,-700,0)");
+            assert_eq!(log[2], "call_effect(0,0,6096,0,220,-700,0)");
+            // At 12 the flinch, with the stagger's count cleared.
+            let (log, state) = hit("w.vars[1] = 5 FLAGS = 1 w.vars[0] = 9");
+            assert!(log.contains(&"clip(8,5,7)".to_string()));
+            assert_eq!(
+                (state.0, state.1, state.2, state.3),
+                (vec![2, 5, 1], 0, 0, 0x400)
+            );
+            // The shotgun's 5, the knife's 1 (and no sound), weapon 0xc's 3 with no blood.
+            let (log, state) = hit("w.r[1] = 7");
+            assert_eq!((log.len(), state.1, state.4), (5, 5, 8));
+            let (log, state) = hit("w.r[1] = 1");
+            assert_eq!((log.len(), state.1), (4, 1));
+            let (log, state) = hit("w.r[1] = 0xC");
+            assert_eq!((log.len(), state.1, state.4), (0, 3, 2));
+        }
+
+        /// The flinch plays to its end at 0x200 and goes back to the walk; a
+        /// hit meanwhile bleeds and leaves it playing, adding nothing.
+        #[test]
+        fn the_flinch_plays_out_through_further_hits() {
+            let flinch = "w.r = { [0] = 2, 5, 1, 0 } FLAGS = 0x400";
+            let (lua, _) = g4(flinch, 1, &[]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[0], w.r[2], JOINTS[1]");
+            assert_eq!(state, (2, 1, 0x200));
+            let (lua, log) = g4(&format!("{flinch} ENDS = true"), 1, &["set_damage_cnt"]);
+            let state: (i64, i64, i64, i64) = eval(&lua, "return w.r[0], w.r[1], w.r[2], FLAGS");
+            assert_eq!(state, (1, 1, 0, 0));
+            assert_eq!(log, ["set_damage_cnt(0)"]);
+            let again = "w.r = { [0] = 2, 7, 0, 0 } FLAGS = 0x401 LAST_R = { 2, 5, 1, 0 }
+                         w.vars[0] = 9 w.vars[1] = 3";
+            let (lua, log) = g4(again, 1, &["call_effect", "clip"]);
+            assert_eq!(log.len(), 4);
+            let state: (i64, i64, i64, i64, i64) =
+                eval(&lua, "return w.r[0], w.r[1], w.r[2], w.vars[1], FLAGS");
+            assert_eq!(state, (2, 5, 1, 3, 0x401));
+        }
+
+        /// The blood of the rounds (`FUN_004a0c90` and its like) comes from
+        /// their parts' middles, a `Rnd` in each size, only for `Damage_no`
+        /// below 3; weapon 0xe's nine take four `Rnd`s each, with three more
+        /// effects after.
+        #[test]
+        fn the_rounds_bleed_from_their_parts() {
+            let hit = |weapon: u8, damage_no: u8| {
+                let hurt = format!("w.r = {{ [0] = 2, {weapon}, 0, 0 }} w.damage_no = {damage_no}");
+                let (lua, log) = g4(&format!("{hurt} w.life = 1000"), 1, &["effect"]);
+                (log, eval::<i64>(&lua, "return w.drawn"))
+            };
+            let (log, drawn) = hit(9, 1);
+            assert_eq!(drawn, 2 + 6 + 8);
+            assert_eq!(
+                log,
+                [
+                    "effect(5,4,6096,0,10,0,0,0)",
+                    "effect(5,4,7096,0,0,0,0,0)",
+                    "effect(5,4,4096,0,15,0,0,0)",
+                    "effect(5,4,4096,0,5,0,0,0)",
+                    "effect(4,15,4096,0,2,0,0,0)",
+                    "effect(4,15,2096,0,0,0,0,0)",
+                    "effect(4,15,1096,0,15,0,0,0)",
+                    "effect(4,15,1096,0,4,0,0,0)",
+                ]
+            );
+            assert_eq!(hit(9, 3), (vec![], 2 + 6));
+            assert_eq!(
+                (hit(10, 0).0.len(), hit(11, 2).0.len(), hit(0x11, 1).0.len()),
+                (6, 6, 14)
+            );
+            let (log, drawn) = hit(0xE, 4);
+            assert_eq!((log.len(), drawn), (12, 2 + 6 + 9 * 4 + 3));
+            assert_eq!(log[0], "effect(6,0,6096,0,26,128,-472,128)");
+            assert_eq!(log[1], "effect(6,0,6096,0,26,128,128,128)");
+            assert_eq!(log[11], "effect(4,15,4096,0,4,0,0,0)");
+        }
+
+        /// A hit on the second form: sound 13, 20 on `+0x238`, and the move
+        /// under `+0x21a`'s `0x200`. On the floor, once `+0x233` has run out,
+        /// a `Rnd` in four sends it into routine 11 (`+0x226` 1, or 4 on
+        /// another), or on a third into routine 5.
+        #[test]
+        fn a_hit_on_the_second_form_may_send_it_leaping() {
+            let hit = |setup: &str| {
+                let hurt =
+                    "w.r = { [0] = 2, 7, 0, 0 } KIND = 1 LAST_R = { 1, 3, 2, 0 } w.life = 600";
+                let (lua, log) = g4(&format!("{hurt} {setup}"), 1, &["sound"]);
+                assert_eq!(log, ["sound(13)"]);
+                eval::<(Vec<i64>, i64, i64, i64, i64)>(
+                    &lua,
+                    "return { w.r[0], w.r[1], w.r[2] }, w.vars[6] or 0, w.vars[18], FLAGS, w.drawn",
+                )
+            };
+            let draws = |tail: &str| format!("w.draws = {{ 0, 0, 1, 1, 1, 1, 1, 1, {tail} }}");
+            assert_eq!(hit(&draws("1")), (vec![1, 3, 2], 0, 0x14, 1, 9));
+            assert_eq!(hit(&draws("0, 1, 1")), (vec![1, 11, 0], 1, 0x14, 1, 11));
+            assert_eq!(hit(&draws("4, 8, 1")), (vec![1, 11, 0], 4, 0x14, 1, 11));
+            assert_eq!(hit(&draws("0, 1, 0")), (vec![1, 5, 0], 1, 0x14, 1, 11));
+            // Not off the floor, while `+0x233` runs, or under `+0x21a`'s 4.
+            let stay = (vec![1, 3, 2], 0, 0x14, 1, 8);
+            assert_eq!(
+                hit(&format!("{} POS = {{ 0, -3600, 0 }}", draws("0, 0, 0"))),
+                stay
+            );
+            assert_eq!(hit(&format!("{} w.vars[14] = 2", draws("0, 0, 0"))), stay);
+            let held = hit(&format!("{} FLAGS = 4", draws("0, 0, 0")));
+            assert_eq!(held, (vec![1, 3, 2], 0, 0x14, 5, 9));
+        }
+
+        /// Routine 0's start (`FUN_0049bf30`): below 700 life the walk hands
+        /// over, and it takes the second form's life (700, 500 with
+        /// `fg_system`'s `0x20`, 1100 in hard mode), `Damage_cnt`'s `0x80`,
+        /// the neck's 2, clip 11 and `Sce_free0`'s bit 1.
+        #[test]
+        fn below_700_life_the_walk_starts_the_change() {
+            let start = |setup: &str| {
+                let walk = "w.r = { [0] = 1, 1, 1, 0 } w.life = 699";
+                let names = ["clip", "set_damage_cnt", "set_neck_flags"];
+                let (lua, log) = g4(&format!("{walk} {setup}"), 1, &names);
+                assert_eq!(
+                    log,
+                    [
+                        "set_damage_cnt(128)",
+                        "clip(11,0,15)",
+                        "set_neck_flags(2)",
+                        "set_damage_cnt(128)"
+                    ]
+                );
+                eval::<(i64, i64, i64, i64)>(&lua, "return w.r[1], w.r[2], w.life, FREE")
+            };
+            assert_eq!(start(""), (0, 1, 700, 2));
+            assert_eq!(start("EASY = true FREE = 1"), (0, 1, 500, 3));
+            assert_eq!(start("w.hard = true"), (0, 1, 1100, 2));
+            // Clip 11 plays to its end.
+            let (lua, _) = g4("w.r = { [0] = 1, 0, 1, 0 } ENDS = true", 1, &[]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.r[2], JOINTS[1]"),
+                (2, 0x100)
+            );
+        }
+
+        /// The change's swell (`Routine_2` 2 and 3): for 151 ticks part 10's
+        /// first weight is `BYTE_0052aa70`'s swell times three on `Timer1`'s
+        /// 0x1000. From 80 ticks left a `Rnd` jolts it and each even tick
+        /// bursts blood from parts 11 and 15; from 30 left there is more
+        /// blood, part 0x1a takes the swell, `Timer1` falls by 0x30, and
+        /// the last jolt goes to part 15 on the ticks its blood ran.
+        #[test]
+        fn the_change_swells_parts_10_and_0x1a_and_bleeds() {
+            let (lua, _) = g4("w.r = { [0] = 1, 0, 2, 0 }", 1, &[]);
+            let state: (i64, i64, i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.r[2], w.timers[0], w.timers[1], w.vars[27], w.vars[7], w.drawn",
+            );
+            assert_eq!(state, (3, 0x95, 0x1000, 12 * 3 + 0x1000, 1, 2));
+            let (lua, _) = g4("w.r = { [0] = 1, 0, 2, 0 }", 151, &[]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 4);
+            let (lua, _) = g4("w.r = { [0] = 1, 0, 2, 0 }", 150, &[]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.r[2], w.timers[0]"),
+                (3, 0)
+            );
+            let swell = |left: u8, draws: &str| {
+                let at = format!(
+                    "w.r = {{ [0] = 1, 0, 3, 0 }} w.timers[0] = {left} w.timers[1] = 0x1000"
+                );
+                let (lua, log) = g4(
+                    &format!("{at} w.vars[33] = 0x1000 w.draws = {{ 0, 0, {draws} }}"),
+                    1,
+                    &["effect"],
+                );
+                let state: (i64, i64, i64, i64, i64, i64) = eval(
+                    &lua,
+                    "return w.vars[27], w.vars[33], w.vars[28] or 0, w.timers[1], w.vars[7], w.drawn",
+                );
+                (log, state)
+            };
+            // 80 or more left: the swell alone.
+            assert_eq!(
+                swell(0x50, "9"),
+                (vec![], (0x1024, 0x1000, 0, 0x1000, 1, 2))
+            );
+            // An odd tick under 80: the jolt comes off.
+            assert_eq!(
+                swell(0x4F, "9"),
+                (vec![], (0x1024 - 9, 0x1000, 0, 0x1000, 1, 3))
+            );
+            // An even one: it goes on, and parts 11 and 15 bleed.
+            let (log, state) = swell(0x4E, "9, 1, 3, 5, 2, 4, 6");
+            assert_eq!(
+                log,
+                [
+                    "effect(0,1,2116,16,11,0,0,0)",
+                    "effect(0,0,2120,32,15,0,0,0)"
+                ]
+            );
+            assert_eq!(state, (0x1024 + 9, 0x1000, 0, 0x1000, 1, 9));
+            // Under 30, odd: part 10 takes both jolts, and part 0x1a the swell's next step.
+            let (log, state) = swell(0x1D, "9, 5");
+            assert!(log.is_empty());
+            assert_eq!(
+                state,
+                (0x1024 - 9 - 5, 0x1000, 23 * 3 + 0x1000, 0x1000 - 0x30, 2, 4)
+            );
+            // Under 30, even: four bursts, and the last jolt is part 15's.
+            let (log, state) = swell(0x1C, "9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5");
+            assert_eq!(log.len(), 4);
+            assert_eq!(log[2], "effect(0,0,4096,0,11,0,0,0)");
+            assert_eq!(
+                state,
+                (
+                    0x1024 + 9,
+                    0x1000 + 5,
+                    23 * 3 + 0x1000,
+                    0x1000 - 0x30,
+                    2,
+                    16
+                )
+            );
+        }
+
+        /// The change's fold (`Routine_2` 4 and 5): clip 12 with the boxes'
+        /// `Ofs_y` -1500 and `At_h` 1500, every part's first weight down by
+        /// 0x40 a tick, the shadow toward 2300 by 1300, and part 10's down by
+        /// `Timer1` and a `Rnd` until it is spent: then `Type` takes bit 0
+        /// and wave 4 starts. Frames 0x78 and 0x8c of the clip start waves 3
+        /// and 4, the last with `Be_flg`'s `0x2000`.
+        #[test]
+        fn the_change_folds_down_into_the_second_form() {
+            let fold = |setup: &str| {
+                let at = "w.r = { [0] = 1, 0, 4, 0 } BOX = { -2000, 1400, 2000, 1400 } MOVE_CNT = 2
+                          w.vars[26] = 0x1000 w.vars[33] = 0x1030 w.vars[27] = 10 w.vars[28] = 7
+                          w.vars[35] = 0x8C0 w.vars[36] = 0x518";
+                let names = ["clip", "set_body_box", "set_shadow", "effect"];
+                let (lua, log) = g4(&format!("{at} {setup}"), 1, &names);
+                let state: (Vec<i64>, i64, i64, i64, i64) = eval(
+                    &lua,
+                    "return { w.vars[26], w.vars[33], w.vars[27], w.vars[28] }, KIND, w.vars[8] or 0, w.be, w.drawn",
+                );
+                (log, state)
+            };
+            let (log, state) = fold("w.draws = { 0, 0, 20, 3 }");
+            assert_eq!(
+                log,
+                [
+                    "clip(12,0,15)",
+                    "set_body_box(-1500,1400,1500,1400)",
+                    "set_shadow(2300,1300)"
+                ]
+            );
+            // `Timer1` is 0 on the first tick: the `Rnd`s alone move the two.
+            assert_eq!(state, (vec![0xFC0, 0xFF0, 10 + 20 + 3, 7 + 3], 0, 0, 0, 4));
+            // On an odd `Timer0` the `Rnd`s come off, and part 10's weight is spent.
+            let odd =
+                "w.r[2] = 5 w.timers[0] = 1 w.timers[1] = 4 w.draws = { 0, 0, 20, 3, 1, 2, 3 }";
+            let (log, state) = fold(odd);
+            assert_eq!(log, ["set_shadow(2300,1300)"]);
+            assert_eq!((state.0[2], state.0[3], state.1, state.2), (-3, 0, 1, 4));
+            // The frames with blood, and the waves' marks.
+            assert_eq!(fold("w.r[2] = 5 MOVE_CNT = 0x2B").0.len(), 1 + 3);
+            assert_eq!(fold("w.r[2] = 5 MOVE_CNT = 0x2D").0.len(), 1);
+            let (_, state) = fold("w.r[2] = 5 MOVE_CNT = 0x78 KIND = 1");
+            assert_eq!((state.2, state.3), (3, 0));
+            let (_, state) = fold("w.r[2] = 5 MOVE_CNT = 0x8C KIND = 1");
+            assert_eq!((state.2, state.3), (4, 0x2000));
+        }
+
+        /// The change's end (`Routine_2` 6 to 9): clip 10 at 0x200 with
+        /// `Type` 1 raises `Sce_free0`'s bit 3; it roars on clip 5 (sound 0,
+        /// a `Rnd` for `Timer2`) until the script's bit 4, which starts the
+        /// run (routine 3) with 90 ticks before it attacks, the body box 50
+        /// narrower and free to grow, and wave 5.
+        #[test]
+        fn the_change_ends_in_the_second_forms_run() {
+            let (lua, log) = g4(
+                "w.r = { [0] = 1, 0, 6, 0 } KIND = 0x4001 w.be = 0x1C000004 ENDS = true",
+                1,
+                &["clip"],
+            );
+            assert_eq!(log, ["clip(10,0,7)"]);
+            let state: (i64, i64, i64, i64, i64) =
+                eval(&lua, "return w.r[2], KIND, w.be, FREE, JOINTS[1]");
+            assert_eq!(state, (8, 1, 0x0C00_0004, 8, 0x200));
+            let roar = "w.r = { [0] = 1, 0, 8, 0 } KIND = 1 FLAGS = 0x1000 BOX = { -1500, 1400, 1500, 1400 }
+                        w.draws = { 0, 0, 0x25 }";
+            let (lua, log) = g4(roar, 2, &["clip", "sound"]);
+            assert_eq!(log, ["clip(5,0,15)", "sound(0)"]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[1], w.r[2], w.timers[2]");
+            assert_eq!(state, (0, 9, 6));
+            // Wave 5 ebbs what a wave before it raised.
+            let risen = "w.vars[16] = 6 w.vars[17] = 5 w.vars[31] = 100";
+            let end = format!("{roar} {risen} w.r[2] = 9 FREE = 0x10 SPEED = {{ 5, 0, 0 }}");
+            let (lua, _) = g4(&end, 1, &[]);
+            let state: (Vec<i64>, Vec<i64>, i64, i64, i64) = eval(
+                &lua,
+                "return { w.r[0], w.r[1], w.r[2] }, BOX, FLAGS, w.vars[2], w.vars[21]",
+            );
+            assert_eq!(
+                state,
+                (vec![1, 3, 0], vec![-1500, 1350, 1500, 1350], 0, 0x5A, 0x5A)
+            );
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[8], SPEED[1]"),
+                (5, 0)
+            );
+        }
+
+        /// The second form's part 10 (`FUN_004a33b0`): wave 4 picks the
+        /// weight that rises and its level by three `Rnd`s and raises it by 8
+        /// more each tick, the other following at a third, and at the level
+        /// goes on to wave 6, its breath; wave 5 runs both out to wave 0.
+        /// The shadow follows `Pos_y` each tick.
+        #[test]
+        fn the_second_forms_part_10_heaves() {
+            let wave = |setup: &str, ticks: usize| {
+                let on = "w.r = { [0] = 1, 99, 0, 0 } KIND = 1";
+                let (lua, log) = g4(&format!("{on} {setup}"), ticks, &["set_shadow", "morph(10"]);
+                let state: (Vec<i64>, Vec<i64>) = eval(
+                    &lua,
+                    "local v = w.vars
+                     return { v[8] or 0, v[9] or 0, v[10] or 0, v[11] or 0, v[16] or 0, v[17] or 0 },
+                            { v[29] or 0, v[30] or 0, v[31] or 0 }",
+                );
+                (log, state)
+            };
+            let rise = "w.vars[8] = 4 w.vars[29] = 9 w.draws = { 0, 0, 1, 2, 3 }";
+            let (log, state) = wave(rise, 1);
+            assert_eq!(log, ["set_shadow(2300,1300)", "morph(10,0,4,2,0,0)"]);
+            assert_eq!(state, (vec![4, 1, 8, 900 + 0x800, 6, 5], vec![4, 2, 0]));
+            let (_, state) = wave(rise, 27);
+            assert_eq!((state.0[0], state.1[2]), (4, 4 * 27 * 26));
+            let (_, state) = wave(rise, 28);
+            assert_eq!(
+                (state.0[0], state.0[1], state.1[1], state.1[2]),
+                (6, 0, 1073, 2948)
+            );
+            // Off the floor the shadow shrinks by its height.
+            let (log, _) = wave("POS = { 0, -3600, 0 } w.vars[8] = 9", 1);
+            assert_eq!(log[0], "set_shadow(1472,832)");
+            // Wave 5: both run out, 2 faster each tick.
+            let ebb = "w.vars[8] = 5 w.vars[16] = 6 w.vars[17] = 5 w.vars[30] = 3 w.vars[31] = 7";
+            assert_eq!(wave(ebb, 3).1, (vec![5, 1, 6, 0, 6, 5], vec![0, 0, 1]));
+            assert_eq!(wave(ebb, 4).1.0[..2], [0, 0]);
+            // The first form has no wave.
+            assert!(wave("KIND = 0 w.vars[8] = 4", 1).0.is_empty());
+        }
+
+        /// Wave 6 (`0x4a3cd0`), the breath: the risen weight gives to the
+        /// other at a rate 4 greater each tick until the other passes the
+        /// level a `Rnd` set, then 8 less each tick; when the rate is spent
+        /// it turns, toward a level a second `Rnd` puts below the other.
+        #[test]
+        fn the_second_forms_breath_turns_at_its_level() {
+            let breath = |ticks: usize| {
+                let on = "w.r = { [0] = 1, 99, 0, 0 } KIND = 1 w.vars[8] = 6 w.vars[16] = 6 w.vars[17] = 5
+                          w.vars[30] = 100 w.vars[31] = 2000 w.draws = { 0, 0, 100 } w.draws[24] = 40";
+                let (lua, _) = g4(on, ticks, &[]);
+                eval::<(Vec<i64>, i64, i64, i64)>(
+                    &lua,
+                    "local v = w.vars
+                     return { v[9], v[10], v[11], v[15] }, v[30], v[31], w.drawn",
+                )
+            };
+            // The level is half the `Rnd` and 0x80: 178.
+            assert_eq!(breath(1), (vec![1, 4, 178, 0], 100, 2000, 3));
+            assert_eq!(breath(6), (vec![1, 24, 178, 0], 160, 1940, 13));
+            // 184 is past it: the rate turns.
+            assert_eq!(breath(7), (vec![1, 28, 178, 1], 184, 1916, 15));
+            assert_eq!(breath(10), (vec![1, 4, 178, 1], 244, 1856, 21));
+            // Spent: the breath comes back, toward 248 - 20 - 0x138.
+            assert_eq!(breath(11), (vec![2, 0, -84, 0], 248, 1852, 24));
+            assert_eq!(breath(13), (vec![2, 4, -84, 0], 246, 1854, 28));
         }
     }
 }

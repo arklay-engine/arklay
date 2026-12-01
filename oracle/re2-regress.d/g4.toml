@@ -54,3 +54,45 @@ frames = [344, 1559]
 frame_stride = 8
 frame_max_mean = 1.98
 record = "--warp 617:-9600:0:-5400:0:0 --life 20"
+
+# G4 in room 617: as g4_scene_617, then the player aims and fires the magnum every 20 ticks from the fight's start.
+# Each hit takes 101 and every second one flinches it; the fourth leaves it under 700 life, where the walk starts its
+# change into the second form (routine 0, with the room's `main_0D`): the run ends as the change does, on the tick
+# the second form's run begins
+[[run]]
+name = "g4_magnum_617"
+room = "617"
+character = 0
+sound = false
+ticks = 1707
+setup_script = "g4_magnum_617.lua"
+input = "g4_magnum_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.life < 700", "zm0.r1 == 0", "zm0.type == 1", "zm0.r1 == 3"]
+frames = [344, 1706]
+frame_stride = 8
+frame_max_mean = 4.29
+record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
+
+# G4 in room 617: as g4_scene_617 with the answer ten ticks later, then the player aims and fires the shotgun every 30
+# ticks from the fight's start. Every second shot is out (the pump), and each of the five takes 70 and adds 5 to what
+# staggers it at 12, which runs down between them and stays under 12: it never flinches, and goes on with the walk, the swipe or
+# the stand over the player the shot found it in
+[[run]]
+name = "g4_shotgun_617"
+room = "617"
+character = 0
+sound = false
+ticks = 1400
+setup_script = "g4_shotgun_617.lua"
+input = "g4_shotgun_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.life < 900"]
+frames = [344, 1399]
+frame_stride = 8
+frame_max_mean = 4.40
+record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 7 --give 0:7:200 --give 1:2:15 --give 2:5:6 --give 3:0x15:30"

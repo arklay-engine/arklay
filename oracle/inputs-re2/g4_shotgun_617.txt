@@ -1,0 +1,34 @@
+# room 617: as g4_scene_617 with the answer ten ticks later, then from the fight's start the player aims at G4 and
+# fires the shotgun every 30 ticks (oracle/re2.md, "G4")
+364 action
+368
+430 action
+434
+510 action
+514
+955 aim
+970 aim fire
+975 aim
+1000 aim fire
+1005 aim
+1030 aim fire
+1035 aim
+1060 aim fire
+1065 aim
+1090 aim fire
+1095 aim
+1120 aim fire
+1125 aim
+1150 aim fire
+1155 aim
+1180 aim fire
+1185 aim
+1210 aim fire
+1215 aim
+1240 aim fire
+1245 aim
+1270 aim fire
+1275 aim
+1300 aim fire
+1305 aim
+1320

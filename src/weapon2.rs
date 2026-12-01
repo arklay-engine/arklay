@@ -327,6 +327,24 @@ fn shot_records(weapon: u8) -> Option<&'static [Record; 3]> {
     Some(records)
 }
 
+/// `Wp_dmg_tbl`'s entry for a body in play. `Em_34` points its own at the
+/// second form's rows as it changes (`FUN_0049bf30`'s `Routine_2` 6, the
+/// step after `Type` takes its bit 0, and it can't be hurt between the two):
+/// the first form's with a lower fourth height, and less for the gatling
+/// gun.
+fn target_damage(target: &Target, weapon: u8) -> Option<&'static Damage> {
+    if target.id != G4_ID || target.kind & G4_SECOND == 0 {
+        return damage_table(target.id, weapon);
+    }
+    match weapon {
+        SMG => Some(&G4_SECOND_SMG),
+        GATLING => Some(&G4_SECOND_GATLING),
+        SPARK => Some(&G4_SECOND_SPARK),
+        COLT | BERETTA => G4_SECOND_DAMAGE.first(),
+        _ => G4_SECOND_DAMAGE.get(usize::from(weapon).checked_sub(2)?),
+    }
+}
+
 /// `Wp_dmg_tbl`'s entry for the target.
 fn damage_table(id: u8, weapon: u8) -> Option<&'static Damage> {
     // The Colt's and the Beretta's rows are the handgun's but for `Em_30`'s
@@ -351,6 +369,7 @@ fn damage_table(id: u8, weapon: u8) -> Option<&'static Damage> {
         G1_ID => &G1_DAMAGE,
         G2_ID => &G2_DAMAGE,
         G3_ID => &G3_DAMAGE,
+        G4_ID => &G4_DAMAGE,
         crate::zombie2::EMBRYO_ID | crate::zombie2::ADULT_ID => &ADULT_DAMAGE,
         // `Em_26` points at `Em_25`'s rows.
         SPIDER_ID | YOUNG_ID => &SPIDER_DAMAGE,
@@ -615,6 +634,7 @@ fn smg_damage(id: u8) -> Option<&'static Damage> {
         G1_ID => &G1,
         G2_ID => &G2,
         G3_ID => &G3,
+        G4_ID => &G4_SMG,
         SPIDER_ID | YOUNG_ID => &SPIDER,
         ALLIGATOR_ID => &ALLIGATOR,
         IVY_ID | VINE_ID | POISON_IVY_ID => &PLANT,
@@ -706,6 +726,7 @@ fn gatling_damage(id: u8) -> Option<&'static Damage> {
         G1_ID => &G1,
         G2_ID => &G2,
         G3_ID => &G3,
+        G4_ID => &G4_GATLING,
         SPIDER_ID | YOUNG_ID => &SPIDER,
         ALLIGATOR_ID => &ALLIGATOR,
         IVY_ID | VINE_ID | POISON_IVY_ID => &PLANT,
@@ -976,6 +997,82 @@ const G3_DAMAGE: [Damage; 7] = [
         heights: G3_SHOTGUN,
     },
 ];
+
+const G4_ID: u8 = crate::zombie2::G4_ID;
+/// `Type`'s bit that `Em_34` has once it has changed.
+const G4_SECOND: u16 = 1;
+/// The heights of the second form's rows: the fourth is 1000.
+const G4_SECOND_HANDGUN: [i32; 6] = [-5000, -2000, -3000, 1000, -500, 3000];
+const G4_SECOND_SHOTGUN: [i32; 6] = [-5000, 500, -3000, 1000, -500, 3000];
+
+/// `Em_34`'s rows for weapons 2 to 8, on `heights` for the handguns and the
+/// magnums and `shotgun` for the shotguns.
+const fn g4_rows(heights: [i32; 6], shotgun: [i32; 6]) -> [Damage; 7] {
+    const fn row(damage: u32, stun: u32, heights: [i32; 6]) -> Damage {
+        Damage {
+            damage,
+            stun,
+            heights,
+        }
+    }
+    [
+        row(0x01B0_701D, 0x0285_0A14, heights),
+        row(0x01B0_701D, 0x0285_0A14, heights),
+        row(0x01B0_701D, 0x0000_0014, heights),
+        row(0x05F1_8865, 0x078F_1E0A, heights),
+        row(0x0781_E078, 0x078F_1E0A, heights),
+        row(0x03C1_0446, 0x078F_1E0A, shotgun),
+        row(0x05A1_7C64, 0x078F_1E0A, shotgun),
+    ]
+}
+
+/// The same rows for `Em_34` (`0x536e50`), and for its second form
+/// (`0x536fd0`).
+const G4_DAMAGE: [Damage; 7] = g4_rows(HANDGUN_HEIGHTS, SHOTGUN_HEIGHTS);
+const G4_SECOND_DAMAGE: [Damage; 7] = g4_rows(G4_SECOND_HANDGUN, G4_SECOND_SHOTGUN);
+/// Their fifteenth and eighteenth rows, the sub-machine gun's and the gatling
+/// gun's.
+const G4_SMG: Damage = Damage {
+    damage: 0x0090_2409,
+    stun: 0x0285_0A0A,
+    heights: SHOTGUN_HEIGHTS,
+};
+const G4_SECOND_SMG: Damage = Damage {
+    heights: G4_SECOND_SHOTGUN,
+    ..G4_SMG
+};
+const G4_GATLING: Damage = Damage {
+    damage: 0x0140_5014,
+    stun: 0x0285_0A0A,
+    heights: SHOTGUN_HEIGHTS,
+};
+/// The second form's spark shot row: the zombies' heights, the fourth 1000.
+const G4_SECOND_SPARK: Damage = Damage {
+    damage: 0,
+    stun: 0,
+    heights: [-4000, -2000, -3000, 1000, -500, 3000],
+};
+/// The second form's rows from the grenade launcher on (`0x536fd0`): more
+/// from the grenade, flame and acid rounds and the spark shot, less from the
+/// rocket and the gatling gun.
+const G4_SECOND_HEAVY: HeavyRows = [
+    [0x0641_9064, 0x078F_1E0A],
+    [0x0051_4050, 0x078F_1E0A],
+    [0x00A1_1846, 0x078F_1E0A],
+    [0x0130_4C13, 0x0000_000A],
+    [0x01B0_701D, 0x0285_0A14],
+    [0x0461_1846, 0x078F_1E0A],
+    [0x0090_2409, 0x0285_0A0A],
+    [0x0050_1405, 0x0102_040A],
+    [0x12C4_B12C, 0x078F_1E0A],
+    [0x0110_4411, 0x0285_0A0A],
+    [0x01B0_701D, 0x0285_0A14],
+];
+const G4_SECOND_GATLING: Damage = Damage {
+    damage: 0x0110_4411,
+    stun: 0x0285_0A0A,
+    heights: G4_SECOND_SHOTGUN,
+};
 
 const IVY_ID: u8 = crate::zombie2::IVY_ID;
 const VINE_ID: u8 = crate::zombie2::VINE_ID;
@@ -1383,8 +1480,8 @@ pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> V
             rect[3] = rect[3].wrapping_sub(wide);
             continue;
         }
-        let Some(&[damage, stun]) =
-            heavy_rows(target.id).and_then(|rows| rows.get(usize::from(weapon).checked_sub(9)?))
+        let Some(&[damage, stun]) = target_heavy_rows(target)
+            .and_then(|rows| rows.get(usize::from(weapon).checked_sub(9)?))
         else {
             continue;
         };
@@ -1437,6 +1534,15 @@ pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> V
 /// `Wp_dmg_tbl`'s rows from the grenade launcher on, `Type & 0xFFF` of 9 to
 /// 0x13: each the damage word and the stun word, as [`Damage`] has them.
 type HeavyRows = [[u32; 2]; 11];
+
+/// [`heavy_rows`] for a body in play: `Em_34`'s second form has its own
+/// ([`target_damage`]).
+fn target_heavy_rows(target: &Target) -> Option<&'static HeavyRows> {
+    if target.id == G4_ID && target.kind & G4_SECOND != 0 {
+        return Some(&G4_SECOND_HEAVY);
+    }
+    heavy_rows(target.id)
+}
 
 fn heavy_rows(id: u8) -> Option<&'static HeavyRows> {
     let rows = match id {
@@ -1777,7 +1883,7 @@ pub fn weapon_at_ck(shooter: &Shooter, targets: &[Target], sca: &[ScaRect]) -> O
         if target.damage_cnt != 0 || target.life < 0 || target.kind & TYPE_UNTARGETED != 0 {
             continue;
         }
-        let Some(table) = damage_table(target.id, shooter.weapon) else {
+        let Some(table) = target_damage(target, shooter.weapon) else {
             continue;
         };
         let to = [target.at[0], target.neck_y, target.at[1]];
@@ -2246,6 +2352,102 @@ mod tests {
             })
             .collect();
         assert_eq!(differs, [5]);
+    }
+
+    /// `Em_34`'s rows (`0x536e50`): the handguns' 29, the magnum's 101 and
+    /// the shotgun's 70 at the nearest band. Once it has changed (`Type`'s
+    /// bit 0) its entry is the second form's (`0x536fd0`): the same damage on
+    /// a fourth height of 1000, and the gatling gun's 17 for 20.
+    #[test]
+    fn g4_takes_its_second_forms_rows_once_it_has_changed() {
+        let row = |kind, weapon| {
+            let target = Target {
+                id: G4_ID,
+                kind,
+                ..Target::default()
+            };
+            let row = target_damage(&target, weapon).unwrap();
+            (row.damage, row.stun, row.heights)
+        };
+        assert_eq!(row(0, 2), (0x01B0_701D, 0x0285_0A14, HANDGUN_HEIGHTS));
+        assert_eq!(row(0, 4), (0x01B0_701D, 0x0000_0014, HANDGUN_HEIGHTS));
+        assert_eq!(row(0, 5), (0x05F1_8865, 0x078F_1E0A, HANDGUN_HEIGHTS));
+        assert_eq!(row(0, 5).0 & 0x3FF, 101);
+        assert_eq!(row(0, 7), (0x03C1_0446, 0x078F_1E0A, SHOTGUN_HEIGHTS));
+        assert_eq!(row(0, 8).0, 0x05A1_7C64);
+        assert_eq!(row(0, SMG), (0x0090_2409, 0x0285_0A0A, SHOTGUN_HEIGHTS));
+        assert_eq!(row(0, GATLING), (0x0140_5014, 0x0285_0A0A, SHOTGUN_HEIGHTS));
+        // The spark shot's look reads the zombies' heights.
+        assert_eq!(
+            row(0, SPARK),
+            (0, 0, [-4000, -2000, -3000, 2000, -500, 3000])
+        );
+        assert_eq!(
+            row(1, SPARK),
+            (0, 0, [-4000, -2000, -3000, 1000, -500, 3000])
+        );
+        for kind in [0, 1] {
+            for weapon in [COLT, BERETTA] {
+                assert_eq!(row(kind, weapon), row(kind, 2), "{kind} {weapon:#x}");
+            }
+        }
+        // The scene's bits of `Type` don't change the table.
+        assert_eq!(row(0x4000, 2), row(0, 2));
+        for weapon in 2..=8 {
+            let (first, second) = (row(0, weapon), row(1, weapon));
+            assert_eq!((first.0, first.1), (second.0, second.1), "{weapon}");
+            let mut heights = first.2;
+            heights[3] = 1000;
+            assert_eq!(second.2, heights, "{weapon}");
+        }
+        assert_eq!(row(1, SMG), (0x0090_2409, 0x0285_0A0A, G4_SECOND_SHOTGUN));
+        assert_eq!(
+            row(1, GATLING),
+            (0x0110_4411, 0x0285_0A0A, G4_SECOND_SHOTGUN)
+        );
+        // A blast reads the rows from the grenade launcher on, which the
+        // second form has its own of: the grenade round's 90 becomes 100,
+        // the spark shot's 60 becomes 70, and the rocket's 301 becomes 300.
+        let heavy = |kind, weapon: u8| {
+            let target = Target {
+                id: G4_ID,
+                kind,
+                ..Target::default()
+            };
+            assert!(target_damage(&target, 9).is_none());
+            target_heavy_rows(&target).unwrap()[usize::from(weapon) - 9]
+        };
+        assert_eq!(heavy(0, 9), [0x05A1_685A, 0x078F_1E0A]);
+        assert_eq!(heavy(1, 9), [0x0641_9064, 0x078F_1E0A]);
+        assert_eq!(
+            (heavy(0, 10)[0], heavy(1, 10)[0]),
+            (0x0051_1846, 0x0051_4050)
+        );
+        assert_eq!(
+            (heavy(0, 11)[0], heavy(1, 11)[0]),
+            (0x00A0_F03C, 0x00A1_1846)
+        );
+        assert_eq!(
+            (heavy(0, SPARK)[0] & 0x3FF, heavy(1, SPARK)[0] & 0x3FF),
+            (60, 70)
+        );
+        assert_eq!(
+            (heavy(0, 0x11)[0] & 0x3FF, heavy(1, 0x11)[0] & 0x3FF),
+            (301, 300)
+        );
+        assert_eq!(heavy(0x4000, 9), heavy(0, 9));
+        // The bowgun's and the flamethrower's are the same in both.
+        assert_eq!((heavy(0, 12), heavy(0, 16)), (heavy(1, 12), heavy(1, 16)));
+        // Any other body's entry is its id's.
+        let zombie = Target {
+            id: 0x10,
+            kind: 1,
+            ..Target::default()
+        };
+        assert_eq!(
+            target_damage(&zombie, 2).unwrap().damage,
+            damage_table(0x10, 2).unwrap().damage
+        );
     }
 
     #[test]
