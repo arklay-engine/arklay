@@ -91,6 +91,12 @@ local function morph_4(e)
     e:morph(4, e:var(W4))
 end
 
+-- The scene types (2 and 3) start with every part unseen (their `Be_flg`'s
+-- 0x4000: posed, and not drawn); `Type` 2 shows the arm's parts, 4 to 8,
+-- only while the claw is through the roof.
+local ARM <const> = 0x1F0
+local ALL_PARTS <const> = 0x3FFFF
+
 -- `FUN_004903f0`. What it does to the parts' drawing (their colours, the
 -- sizes but parts 3, 6, 7 and 8's `Size_y`) and its shadow aren't modelled.
 local function init(e)
@@ -134,12 +140,16 @@ local function init(e)
         e:set_be_flg(e:be_flg() | 2)
         e:set_var(GROWING, e:var(GROWING) & ~0x1C0)
         e:set_var(B227, (e:rnd() & 1) << 4)
+        e:set_shadow(0)
         e:routines(1, 0, 3, 0)
+        e:set_unseen_parts(ALL_PARTS)
     elseif low == 3 then
         e:set_life(LIFE_SCENE)
         e:set_be_flg(e:be_flg() | 10)
         e:set_var(GROWING, e:var(GROWING) & ~0x1C0)
+        e:set_shadow(0)
         e:routines(1, 9, 0, 0)
+        e:set_unseen_parts(ALL_PARTS)
     end
 end
 
@@ -1132,6 +1142,216 @@ local WEAK_AFTER <const> = {
     [6] = mutate,
 }
 
+-- `WORD_0052a518`: the six places in the cable car's roof (room 500) that
+-- the claw comes through, as `Sce_free0`'s low four bits name them.
+local ROOF <const> = {
+    [0] = { -25056, -22878 },
+    { -20574, -23130 },
+    { -16020, -23040 },
+    { -25020, -25344 },
+    { -22014, -25200 },
+    { -15948, -25596 },
+}
+
+-- `Type` 2's routine 0 before the clip (`FUN_00492820`): the room's script
+-- raises `Sce_free0`'s 0x10 with the roof place in its low bits, and the
+-- claw goes there and strikes (routine 1).
+local function roof_ck(e)
+    local free = e:sce_free(0)
+    if free & 0x10 == 0 then
+        return
+    end
+    e:routines(1, 1, 0, 0)
+    local at = ROOF[free & 0xF]
+    if at then
+        local _, y = e:pos()
+        e:set_pos(at[1], y, at[2])
+    end
+end
+
+-- `Type` 2's routine 0 (`FUN_00492860`): above the roof, where no shot
+-- reaches it (`Damage_cnt`'s 0x80). After a strike it moves between the
+-- first three roof places, every 15 to 30 ticks (three `Rnd`s a move: the
+-- place, the wait and its facing). `Routine_2` 3 is the init's wait, and 2
+-- the scene's end, which the strike's last step sets.
+local function roof_wait(e)
+    e:set_damage_cnt(e:damage_cnt() | 0x80)
+    local sub = e:routine(2)
+    if sub == 0 then
+        e:clip(0x10, 0, 0)
+        e:joint(0x100)
+        e:set_var(FLAGS, e:var(FLAGS) | 1)
+        e:set_kind(e:kind() & 0xBFFF)
+        e:set_routine(2, 1)
+        e:set_timer(1, 5)
+        sub = 1
+    end
+    if sub == 1 then
+        local timer = e:timer(1)
+        e:set_timer(1, timer - 1)
+        if timer == 0 then
+            local at = ROOF[e:rnd() % 3]
+            local _, y = e:pos()
+            e:set_pos(at[1], y, at[2])
+            e:set_timer(1, (e:rnd() & 0xF) + 0xF)
+            e:set_angle(e:rnd() << 4)
+        end
+    elseif sub == 2 then
+        e:set_kind(e:kind() | 0x4000)
+        e:set_life(-1)
+    elseif sub == 3 then
+        if e:room_code() == 0x500 then
+            e:set_var(FLAGS, e:var(FLAGS) | 1)
+        end
+        e:set_timer(0, 10)
+    end
+end
+
+-- The claw's hit of `Type` 2's strike: on the clip's hit frames (`0x30000`)
+-- a player within `within` of the claws (part 6 as this tick poses it,
+-- `FUN_00490060`) loses 5 life (10 in hard mode) and `more`, and staggers
+-- (`Routine_1` 2) or dies; then blood for five ticks, at the claws (whose
+-- `Workm` it writes from that pose first) and at the player's part 8, four
+-- `Rnd`s each.
+local function roof_hit(e, within, more)
+    local x, _, z = e:part_point(CLAWS, 0, 0, 0)
+    if e:now_seq() & 0x30000 ~= 0 and near(e, x, z, within) and e:pl_damage_cnt() == 0 then
+        e:pl_life_down(e:hard_mode() and 10 or 5, false)
+        if e:pl_life_down(more, false) == 2 then
+            e:pl_set_routine(3, 0, 0, 0)
+        else
+            e:pl_set_routine(2, 2, 0, 0)
+        end
+        e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+        e:set_timer(2, 5)
+        mark(e)
+        e:sound(2)
+    end
+    if e:timer(2) == 0 then
+        return false
+    end
+    e:set_timer(2, e:timer(2) - 1)
+    local ox = 0x100 - e:rnd() * 2
+    local oy = 0x274 - e:rnd()
+    local oz = 0x100 - e:rnd() * 2
+    e:pose_part(CLAWS)
+    e:effect(0, 0, 0xC18 + e:rnd() * 4, i16(e:angle()), CLAWS, ox, oy, oz)
+    ox = 0x40 - (e:rnd() >> 1)
+    oy = 0x40 - (e:rnd() >> 1)
+    oz = 0x40 - (e:rnd() >> 1)
+    e:player_part_effect(0, 0, 0x1000 + e:rnd() * 4, 0, 8, ox, oy, oz)
+    return true
+end
+
+-- `Type` 2's routine 1 (`FUN_004929a0`): the strike through the roof. The
+-- arm comes down on clip 0x10, turned away from the player (its parts show
+-- from frame 4, and it drops 300 a tick on frames 5 to 9), holds on clip
+-- 0x12, drawing back a little toward them, and goes back up on clip 0x11. A
+-- shot while it holds sends it up at once. With `Sce_free0`'s 0x20, the
+-- scene's last strike, it holds 21 ticks more, sinks only 10 a tick and ends
+-- in routine 0's `Routine_2` 2.
+local function roof_strike(e)
+    local shot = e:damage_cnt() & 0x7F
+    local sub = e:routine(2)
+    if shot ~= 0 and sub > 1 and sub < 4 then
+        sub = 4
+        e:set_routine(2, 4)
+    end
+    if sub == 0 then
+        e:clip(0x10, 0, 0)
+        e:set_routine(2, 1)
+        e:set_damage_cnt(shot)
+        e:set_timer(2, 0)
+        e:sound(3)
+        e:set_part_rgb(4, 0x404040)
+        e:set_part_rgb(5, 0x606060)
+        sub = 1
+    end
+    if sub == 1 then
+        e:set_angle(e:angle() - 0x800)
+        e:goto_player(0x80)
+        e:set_angle(e:angle() + 0x800)
+        if e:joint(0x100) then
+            e:set_routine(2, 2)
+        end
+        local count = e:move_cnt()
+        if count == 4 then
+            e:set_unseen_parts(e:unseen_parts() & ~ARM)
+        end
+        if count > 4 and count < 10 then
+            e:add_pos(0, 300, 0)
+        end
+        if count == 8 then
+            e:sound(1)
+        end
+        roof_hit(e, 800, 5)
+    elseif sub == 2 or sub == 3 then
+        if sub == 2 then
+            e:set_timer(0, 0x14)
+            e:set_routine(2, 3)
+            e:clip(0x12, 0, 0)
+            e:set_timer(2, 0)
+        end
+        local count = e:move_cnt()
+        if count > 0x14 and count < 0x22 then
+            e:set_angle(e:angle() - 0x800)
+            e:goto_player(8)
+            e:set_angle(e:angle() + 0x800)
+        end
+        if e:joint(0x100) then
+            e:set_routine(2, e:sce_free(0) & 0x20 ~= 0 and 7 or 4)
+        end
+        roof_hit(e, 500, 2)
+    elseif sub == 4 or sub == 5 then
+        if sub == 4 then
+            e:clip(0x11, 0, 0)
+            e:set_routine(2, 5)
+            e:set_damage_cnt(e:damage_cnt() | 0x80)
+            e:set_timer(3, 5)
+        end
+        local last = e:sce_free(0) & 0x20 ~= 0
+        if e:timer(3) ~= 0 then
+            e:set_timer(3, e:timer(3) - 1)
+            if not last then
+                e:add_pos(0, -300, 0)
+            end
+        end
+        if last then
+            e:add_pos(0, -10, 0)
+        end
+        if e:joint(0x100) then
+            e:set_routine(2, 6)
+        end
+    elseif sub == 6 then
+        local free = e:sce_free(0) & 0xFFEF
+        e:set_sce_free(0, free)
+        e:routines(1, 0, free & 0x20 ~= 0 and 2 or 0, 0)
+        e:set_timer(0, 0x3C)
+        e:set_unseen_parts(e:unseen_parts() | ARM)
+    elseif sub == 7 or sub == 8 then
+        if sub == 7 then
+            e:set_routine(2, 8)
+            e:set_timer(0, 0x14)
+        end
+        e:joint(0x100)
+        local timer = e:timer(0)
+        e:set_timer(0, timer - 1)
+        if timer == 0 then
+            e:set_routine(2, 4)
+        end
+    end
+end
+
+-- `funcs_49091B` and `funcs_490932`: `Type` 2, the claw through the cable
+-- car's roof.
+local ROOF_BEFORE <const> = {
+    [0] = roof_ck,
+}
+local ROOF_AFTER <const> = {
+    [0] = roof_wait,
+    [1] = roof_strike,
+}
+
 -- `FUN_00490890`.
 local function move(e)
     local kind = e:kind() & 0x3F
@@ -1140,6 +1360,8 @@ local function move(e)
         tables = { BEFORE, AFTER }
     elseif kind == 1 then
         tables = { WEAK_BEFORE, WEAK_AFTER }
+    elseif kind == 2 then
+        tables = { ROOF_BEFORE, ROOF_AFTER }
     else
         return
     end
@@ -1292,12 +1514,25 @@ end
 -- The blood of a hit, at part 1 as its last draw left it, turned toward
 -- the player: two drops 200 out and two further by its speed, higher for a
 -- shot at the head (`Damage_no`'s third), and `Snd_se_enem` 2. With `Type`
--- 2 (room 500, not ported) it bleeds at parts 5 and 6 instead.
+-- 2 (room 500's claw) it bleeds on parts 5 and 6 instead, whatever the
+-- weapon: two drops on part 5, a little out from it, and one on part 6 at the
+-- second's place, and `Snd_se_enem` 4.
 local function hit_blood(e, weapon)
+    local dir = e:direction_to_player()
+    if e:kind() == 2 then
+        local ox = 0x40 - (e:rnd() >> 1)
+        local oz = 0x40 - (e:rnd() >> 1)
+        dir = i16(dir)
+        e:effect(0, 1, e:rnd() * 8 + 0x17D0, dir, 5, ox, 0, oz)
+        local oy = 0x40 - (e:rnd() & 0x3F)
+        e:effect(0, 0, e:rnd() * 8 + 0x17D0, dir, 5, ox, oy, oz)
+        e:effect(0, 0, e:rnd() * 8 + 0x17D0, dir, 6, ox, oy, oz)
+        e:sound(4)
+        return
+    end
     if weapon == 0x10 or weapon == 0xC then
         return
     end
-    local dir = e:direction_to_player()
     local px, py, pz = e:drawn_part_point(1, 0, 0, 0)
     if px == nil then
         px, py, pz = e:pos()

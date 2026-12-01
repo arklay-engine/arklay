@@ -1,0 +1,22 @@
+# s5_claire_500_door0: north-west to door 0; action
+344 left
+359 left up
+370 left
+372 left up
+375 left
+377 left up
+380 left
+382 left up
+383 left
+385 left up
+386 left
+389 left up
+390 right
+408 action
+410
+420 action
+422
+432 action
+434
+444 action
+445

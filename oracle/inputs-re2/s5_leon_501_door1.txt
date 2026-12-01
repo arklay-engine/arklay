@@ -1,0 +1,23 @@
+# s5_leon_501_door1: east along the platform and south to door 1; action
+344 right
+350 right up run
+363 up run
+392 left up run
+393 up run
+402 right
+404 right up run
+419 up run
+420 right up run
+421 up run
+427 left up run
+428 up run
+431 left up run
+432 left
+443 action
+445
+455 action
+457
+467 action
+469
+479 action
+480

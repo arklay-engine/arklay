@@ -1,0 +1,437 @@
+# Room 500, Leon A: the cable car's ride from 40E's door 0 with Ada (1:3, variable 27 the room left). `main_02` plays
+# from the load: G2's claw (`Type` 2) comes through the roof at the player four times, Ada shoots at it, and the car
+# arrives (3:192). Leon stands where the scene leaves him
+[[run]]
+name = "s5_leon_500_scene"
+room = "500"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_500_scene.lua"
+input = "s5_leon_500_scene.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 2300
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*,zp,espn,espk"
+frames = [360, 2299]
+frame_stride = 8
+requires = ["zm0.r1 == 1", "p.hp < 200", "fgscn bit 192"]
+# Ada is a scene character through the ride (`Type` 0x8480): her follow point, turn and `Dest` are what the
+# recorder's boot left in `splayer_work` until the scene's end gives her to `Spl_Auto` on 2134 (as
+# `leon_a_304_404`'s first span, #987).
+expect = "match"
+ignore = [[344, 2133, "spl"]]
+record = "--warp 500:-19720:0:-22800:150:0 --warp-from 40E --flag 1:3 --life 200"
+
+# Room 500, Leon A: the ride's scene with the handgun fired up at the claw. A shot that finds it while it holds
+# through the roof (`Routine_2` 2 or 3) sends the arm back up at once (`FUN_004929a0`'s `Damage_cnt` test), and above
+# the roof no shot reaches it (`Damage_cnt`'s 0x80)
+[[run]]
+name = "s5_leon_500_shoot"
+room = "500"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_500_shoot.lua"
+input = "s5_leon_500_shoot.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1320
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*,zp,espn,espk"
+frames = [360, 1319]
+frame_stride = 8
+requires = ["zm0.r0 == 2", "inv has 2:14"]
+# As `s5_leon_500_scene`: Ada's words are the boot's through the scene (#987).
+expect = "match"
+ignore = [[344, 1319, "spl"]]
+record = "--warp 500:-19720:0:-22800:150:0 --warp-from 40E --flag 1:3 --life 200"
+
+# Room 500, Leon A, after the ride (3:192): Ada is placed as a partner (`Type` 4) and follows; the console at the
+# car's east end has its message (area 2), and door 0 leads out to the platform (501), where Ada is placed beside the
+# car
+[[run]]
+name = "s5_leon_500_after"
+room = "500"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_500_after.lua"
+input = "s5_leon_500_after.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 900
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 899]
+frame_stride = 8
+requires = ["msg != 0", "room == 5:1", "es[0] == 65"]
+# 501's load: the original's first follow point is the one behind the player (`Spl_r_pos`'s second row),
+# with her state word 0, through the 17 ticks the load holds her (as `leon_a_304_404`'s 1790 and 2254,
+# #987).
+expect = "match"
+ignore = [[626, 642, "spl"]]
+record = "--warp 500:-18600:0:-23355:150:1 --warp-from 40E --flag 1:3 --flag 3:192 --life 200"
+
+# Room 500, Claire A: her script has only the door (`init_00` sets 4:103, `main_00` does nothing: no scene, no partner
+# placed even with one following). She never comes here in play, since 40E's cable car door leads her straight to 501;
+# from a warp she walks out by door 0 to the platform
+[[run]]
+name = "s5_claire_500_door0"
+room = "500"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_500_door0.lua"
+input = "s5_claire_500_door0.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 699]
+frame_stride = 8
+requires = ["room == 5:1"]
+expect = "match"
+record = "--start claire --warp 500:-18600:0:-23355:150:1 --life 200"
+
+# Room 501, Leon A: the arrival from 500 with Ada (1:3; `--warp-from 500` for variable 27). Ada is placed beside the
+# car (`main_00`'s branch for 0x500) and follows; 3:192 and 4:103 stand for the ride's scene done. No input
+[[run]]
+name = "s5_leon_501_from_500"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_from_500.lua"
+input = "s5_leon_501_from_500.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 599]
+frame_stride = 8
+requires = ["es[0] == 65"]
+expect = "match"
+record = "--warp 501:14320:0:-20070:3072:1 --warp-from 500 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 501, Leon A: the arrival from 40E with Ada (1:3; `--warp-from 40E` for variable 27). With 4:103 the car's
+# arrival plays (`main_04`): the car runs in (object 1, the lights), the fade, and Leon and Ada are put on the
+# platform. No input
+[[run]]
+name = "s5_leon_501_from_40e"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_from_40e.lua"
+input = "s5_leon_501_from_40e.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 900
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 899]
+frame_stride = 8
+requires = ["es[0] == 65", "p.x == 14320"]
+expect = "match"
+record = "--warp 501:-32000:-32000:-32000:3072:1 --warp-from 40E --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 501, Leon A: the arrival from 502 with Ada (1:3; `--warp-from 502` for variable 27). Ada is placed by door 1
+# and cut 7 is set (`main_05`). No input
+[[run]]
+name = "s5_leon_501_from_502"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_from_502.lua"
+input = "s5_leon_501_from_502.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 599]
+frame_stride = 8
+requires = ["es[0] == 65"]
+expect = "match"
+record = "--warp 501:26305:0:-23547:2424:3 --warp-from 502 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 501, Claire A: the arrival from 40E with Sherry (1:3; `--warp-from 40E` for variable 27). The car's arrival
+# plays (`main_04`): the car runs in, the fade, and Claire and Sherry are put on the platform. No input
+[[run]]
+name = "s5_claire_501_from_40e"
+room = "501"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_501_from_40e.lua"
+input = "s5_claire_501_from_40e.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 900
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 899]
+frame_stride = 8
+requires = ["es[0] == 69", "p.x == 14320"]
+expect = "match"
+record = "--start claire --warp 501:-32000:-32000:-32000:3072:1 --warp-from 40E --flag 1:3 --flag 4:103 --life 200"
+
+# Room 501, Claire A: the arrival from 502 with Sherry (1:3; `--warp-from 502` for variable 27). Sherry is placed by
+# door 1 and cut 7 is set. No input
+[[run]]
+name = "s5_claire_501_from_502"
+room = "501"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_501_from_502.lua"
+input = "s5_claire_501_from_502.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 599]
+frame_stride = 8
+requires = ["es[0] == 69"]
+expect = "match"
+record = "--start claire --warp 501:26305:0:-23547:2424:3 --warp-from 502 --flag 1:3 --flag 4:103 --life 200"
+
+# Room 501, Leon A, from 500 with Ada: the signal flare examined before it is lit (area 7, event `main_07`): cut 10
+# and message 2, then the cut the player left
+[[run]]
+name = "s5_leon_501_flare_msg"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_flare_msg.lua"
+input = "s5_leon_501_flare_msg.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 640
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 639]
+frame_stride = 8
+requires = ["msg != 0", "cam == 10"]
+expect = "match"
+record = "--warp 501:14320:0:-20070:3072:1 --warp-from 500 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 501, Leon A, from 500 with Ada: the lighter used at the signal flare (area 6 wants item 0x2F: `main_0A`,
+# `main_06`): Leon kneels and lights it, the flare goes up (cut 12, the flashes), the W. Box Key's sparkle starts
+# where it fell and 4:187 is raised; Ada looks on. The lighter is in slot 2
+[[run]]
+name = "s5_leon_501_flare"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_flare.lua"
+input = "s5_leon_501_flare.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 900
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 899]
+frame_stride = 8
+requires = ["fgcom bit 187", "cam == 12"]
+expect = "match"
+record = "--warp 501:14320:0:-20070:3072:1 --warp-from 500 --flag 1:3 --flag 3:192 --flag 4:103 --life 200 --give 2:0x2F:1"
+
+# Room 501, Leon A, from 500 with Ada: the signal flare examined after it is lit (4:187): area 7's event is `main_08`,
+# message 3
+[[run]]
+name = "s5_leon_501_flare_lit_msg"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_flare_lit_msg.lua"
+input = "s5_leon_501_flare_lit_msg.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 640
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 639]
+frame_stride = 8
+requires = ["msg != 0", "cam == 10"]
+expect = "match"
+record = "--warp 501:14320:0:-20070:3072:1 --warp-from 500 --flag 1:3 --flag 3:192 --flag 4:103 --flag 4:187 --life 200"
+
+# Room 501, Leon A, from 500 with Ada: the W. Box Key (item 0x3F, 34:18) picked up where the flare dropped it (4:187):
+# the get-item window, and its sparkle goes (`main_02`)
+[[run]]
+name = "s5_leon_501_key"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_key.lua"
+input = "s5_leon_501_key.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1100
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 1099]
+frame_stride = 8
+requires = ["inv has 3f"]
+expect = "match"
+record = "--warp 501:14320:0:-20070:3072:1 --warp-from 500 --flag 1:3 --flag 3:192 --flag 4:103 --flag 4:187 --life 200"
+
+# Room 501, Leon A, from 500 with Ada: door 1 into 502: the walk east along the platform and round to the door, and
+# 502's arrival with Ada
+[[run]]
+name = "s5_leon_501_door1"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_door1.lua"
+input = "s5_leon_501_door1.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 900
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 899]
+frame_stride = 8
+requires = ["room == 5:2"]
+expect = "match"
+record = "--warp 501:14320:0:-20070:3072:1 --warp-from 500 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 501, Leon A, from 500 with Ada: door 0, the cable car back to 40E: with 4:103 the door leads to 40E's cut 10
+# and its arrival scene (`main_12`)
+[[run]]
+name = "s5_leon_501_door0"
+room = "501"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_501_door0.lua"
+input = "s5_leon_501_door0.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 999]
+frame_stride = 8
+requires = ["room == 4:20"]
+expect = "match"
+record = "--warp 501:14320:0:-20070:3072:1 --warp-from 500 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 501, Claire A, from 502 with Sherry: the signal flare examined before it is lit (area 7, event `main_07`): cut
+# 10 and message 2, then the cut the player left
+[[run]]
+name = "s5_claire_501_flare_msg"
+room = "501"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_501_flare_msg.lua"
+input = "s5_claire_501_flare_msg.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 800
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 799]
+frame_stride = 8
+requires = ["msg != 0", "cam == 10"]
+expect = "match"
+record = "--start claire --warp 501:26305:0:-23547:2424:3 --warp-from 502 --flag 1:3 --flag 4:103 --life 200"
+
+# Room 501, Claire A, from 502 with Sherry: the lighter used at the signal flare (area 6 wants item 0x2F: `main_0A`,
+# `main_06`): Claire kneels and lights it, the flare goes up (cut 12, the flashes), the W. Box Key's sparkle starts
+# where it fell and 4:187 is raised; Sherry looks on. The lighter (which Claire finds in the police station) is in
+# slot 2
+[[run]]
+name = "s5_claire_501_flare"
+room = "501"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_501_flare.lua"
+input = "s5_claire_501_flare.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1050
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 1049]
+frame_stride = 8
+requires = ["fgcom bit 187", "cam == 12"]
+expect = "match"
+record = "--start claire --warp 501:26305:0:-23547:2424:3 --warp-from 502 --flag 1:3 --flag 4:103 --life 200 --give 2:0x2F:1"
+
+# Room 501, Claire A, from 502 with Sherry: the signal flare examined after it is lit (4:187): area 7's event is
+# `main_08`, message 3
+[[run]]
+name = "s5_claire_501_flare_lit_msg"
+room = "501"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_501_flare_lit_msg.lua"
+input = "s5_claire_501_flare_lit_msg.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 800
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 799]
+frame_stride = 8
+requires = ["msg != 0", "cam == 10"]
+expect = "match"
+record = "--start claire --warp 501:26305:0:-23547:2424:3 --warp-from 502 --flag 1:3 --flag 4:103 --flag 4:187 --life 200"
+
+# Room 501, Claire A, from 502 with Sherry: the W. Box Key (item 0x3F, 34:18) picked up where the flare dropped it
+# (4:187): the get-item window, and its sparkle goes (`main_02`)
+[[run]]
+name = "s5_claire_501_key"
+room = "501"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_501_key.lua"
+input = "s5_claire_501_key.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1100
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 1099]
+frame_stride = 8
+requires = ["inv has 3f"]
+expect = "match"
+record = "--start claire --warp 501:26305:0:-23547:2424:3 --warp-from 502 --flag 1:3 --flag 4:103 --flag 4:187 --life 200"
+
+# Room 501, Claire A, from 502 with Sherry: door 1 back into 502, pressed where the arrival leaves her: 502's arrival
+# with Sherry
+[[run]]
+name = "s5_claire_501_door1"
+room = "501"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_501_door1.lua"
+input = "s5_claire_501_door1.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 900
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 899]
+frame_stride = 8
+requires = ["room == 5:2"]
+expect = "match"
+record = "--start claire --warp 501:26305:0:-23547:2424:3 --warp-from 502 --flag 1:3 --flag 4:103 --life 200"
+
+# Room 501, Claire A, from 502 with Sherry: door 0, the cable car back to 40E: the door leads to 40E's cut 10 and its
+# arrival scene (`main_12`)
+[[run]]
+name = "s5_claire_501_door0"
+room = "501"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_501_door0.lua"
+input = "s5_claire_501_door0.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1300
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,spl,spc,om*,zm*"
+frames = [360, 1299]
+frame_stride = 8
+requires = ["room == 4:20"]
+expect = "match"
+record = "--start claire --warp 501:26305:0:-23547:2424:3 --warp-from 502 --flag 1:3 --flag 4:103 --life 200"

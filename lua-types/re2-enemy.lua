@@ -780,6 +780,23 @@ function Re2EnemyApi:hidden_parts() end
 ---@param parts integer A 32-bit mask, bit `n` for part `n`.
 function Re2EnemyApi:set_hidden_parts(parts) end
 
+---The parts that are posed and not drawn (their `Be_flg`'s `0x4000`), one bit
+---per part. A hidden part keeps the place its last draw left it and so do
+---the parts under it; an unseen part moves with the pose, so an effect on it
+---or on a part under it starts where the body is now.
+---@return integer parts A 32-bit mask.
+function Re2EnemyApi:unseen_parts() end
+
+---Set which parts are posed and not drawn.
+---@param parts integer A 32-bit mask, bit `n` for part `n`.
+function Re2EnemyApi:set_unseen_parts(parts) end
+
+---Write this tick's pose of a part as its drawn place (`Workm`), which the
+---draw only writes after the move: an `e:effect` on the part then starts on
+---this tick's pose. Nothing happens without a pose of the part.
+---@param part integer
+function Re2EnemyApi:pose_part(part) end
+
 ---Scale the pose's root height: what a zombie that crawls or kneels sets.
 ---@param scale integer 4.12 fixed point: `0x1000` keeps the clip's height.
 function Re2EnemyApi:set_parts0_y(scale) end

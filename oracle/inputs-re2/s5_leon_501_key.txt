@@ -1,0 +1,22 @@
+# s5_leon_501_key: north-west across the platform to the key; action until the window opens, and confirm to take it
+344 left
+348 left up
+365 up
+399 left up
+400 up
+406 right up
+432 right
+434 right up
+435 left
+452 action
+453
+464 action
+465
+476 action
+477
+516 confirm
+517
+556 confirm
+557
+596 confirm
+597

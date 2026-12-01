@@ -1,0 +1,15 @@
+# s5_leon_501_flare_lit_msg: west along the platform to the flare, facing it; action, and confirm to close the message
+344 left
+349 left up
+367 up
+375 left up
+376 up
+401 left up
+403 up
+405 left up
+406 up
+414 right
+416 action
+417
+486 confirm
+487

@@ -1,0 +1,40 @@
+# s5_claire_501_key: north and west along the platform, then north-west to the key; action until the window opens, and
+# confirm to take it
+344 right up run
+354 up run
+362 right up run
+363 up run
+365 left up run
+366 left
+369 left up run
+381 up run
+425 right up run
+426 up run
+433 left up run
+434 up run
+439 right up
+449 right
+451 right up
+454 right
+456 right up
+458 right
+460 right up
+462 right
+465 right up
+466 left up
+473 up
+474 left up
+475 up
+484 left
+496 action
+497
+508 action
+509
+520 action
+521
+560 confirm
+561
+600 confirm
+601
+640 confirm
+641

@@ -1,0 +1,18 @@
+# s5_claire_501_door1: turns to door 1; action
+344 left
+356 left up run
+358 left
+361 left up run
+362 left
+364 left up run
+365 left
+368 left up run
+373 left
+381 action
+383
+393 action
+395
+405 action
+407
+417 action
+418

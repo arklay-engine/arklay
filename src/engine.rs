@@ -19685,6 +19685,21 @@ fn re2_computer_strings(pack: &Pack) -> Option<game::computer2::Strings> {
     Some(strings)
 }
 
+/// The parts of an RE2 character its draw leaves out. A part off the
+/// skeleton (`detached`) draws though its `Be_flg` says the part isn't
+/// composed, and out of the cut's view only the parts `Parts_down` has
+/// (`flung`) draw. `Be_flg`'s `0x4000` ([`crate::player2::Work::unseen_parts`]) is
+/// tested where `ko_joint_trans2` submits a part's polygons, so it holds for
+/// a part on the skeleton, off it or out of the view alike.
+fn re2_undrawn_parts(work: &crate::player2::Work, detached: u32, flung: u32, in_view: bool) -> u32 {
+    let hidden = if in_view {
+        work.hidden_parts & !detached
+    } else {
+        !flung
+    };
+    hidden | work.unseen_parts
+}
+
 /// The player's shadow in an RE2 room: `Kage_work9_set`'s quad from `Pl_init`.
 /// A licker's tongue while it's out, `Sa_parts_allmv`'s shape of its part as
 /// its own mesh, and where that part hangs.
@@ -25357,7 +25372,7 @@ fn render_frame_on(
         else {
             continue;
         };
-        let mut hidden_parts = character.work.hidden_parts;
+        let mut detached = 0;
         let mut flung = 0;
         for (part, matrix) in character.zombie.iter().flat_map(|zombie| zombie.detached()) {
             let moved = anim::detach_joint(
@@ -25367,7 +25382,7 @@ fn render_frame_on(
                 usize::from(part),
                 matrix,
             );
-            hidden_parts &= !moved;
+            detached |= moved;
             if character
                 .zombie
                 .as_ref()
@@ -25381,9 +25396,7 @@ fn render_frame_on(
         let [at_x, _, at_z] = character.body.pos;
         let in_view = debug_view::unculled()
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
-        if !in_view {
-            hidden_parts = !flung;
-        }
+        let mut hidden_parts = re2_undrawn_parts(&character.work, detached, flung, in_view);
         tween.joints(
             tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
             &mut joints,
@@ -26934,6 +26947,22 @@ fn capture_bmp(image: &Image, path: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use crate::model::{ClipFrame, Emw, Keyframe, Skeleton, Texture8, Tmd};
+
+    /// Room 500's claw: shot off G2's arm (parts 7 and 8, `Parts_down`'s) it
+    /// draws while it falls, though off the skeleton and out of the view; once
+    /// the strike's end makes the arm unseen again (`Be_flg`'s `0x4000` on
+    /// parts 4 to 8) it draws no more, as no unseen part does.
+    #[test]
+    fn an_unseen_part_isnt_drawn_on_the_skeleton_or_off_it() {
+        let claw = 1 << 7 | 1 << 8;
+        let mut work = crate::player2::Work::default();
+        work.hidden_parts = 1 << 2 | 1 << 7;
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, true), 1 << 2);
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, false), !claw);
+        work.unseen_parts = 0x1F0;
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, true), 1 << 2 | 0x1F0);
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, false), u32::MAX);
+    }
     use crate::pack::PackWriter;
     use sdl3_sys::scancode::{
         SDL_SCANCODE_0, SDL_SCANCODE_1, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_C, SDL_SCANCODE_DOWN,

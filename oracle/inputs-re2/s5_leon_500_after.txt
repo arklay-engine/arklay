@@ -1,0 +1,26 @@
+# s5_leon_500_after: east to the console, facing it; action, and confirm to close the message; back west to door 0;
+# action
+344 left up
+352 up
+360 left up
+361 up
+379 left up
+380 right
+383 action
+384
+453 confirm
+454
+513 left
+530 left up
+548 up
+555 left up
+556 up
+576 right
+590 action
+592
+602 action
+604
+614 action
+616
+626 action
+627
