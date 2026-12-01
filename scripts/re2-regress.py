@@ -1477,9 +1477,12 @@ def self_test_base_pack() -> str | None:
             if again != first or len(converted) != 1 or edited == build:
                 return "an edit to games/re2 converts a pack, or leaves the results' key as it was"
             # Another converter that writes the same bytes: a second name for the one file.
+            os.utime(first, (0, 0))
             twin, _ = ensure_pack(args, out, "converter b\n", "scripts 2\n", cache)
             if twin == first or len(converted) != 2 or not os.path.samefile(twin, first):
                 return "two converters that write the same pack don't share one file"
+            if twin.stat().st_mtime == 0:
+                return "a pack linked to an idle one isn't marked as in use"
             arklay.write_bytes(b"a pack another converter writes")
             third, _ = ensure_pack(args, out, "converter c\n", "scripts 2\n", cache)
             if len(converted) != 3 or os.path.samefile(third, first) or third.read_bytes() == first.read_bytes():
@@ -3085,6 +3088,8 @@ def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None, 
                 raise SystemExit(f"re2-regress: {args.arklay} changed while it converted the pack: run the runner "
                                  "again")
             place_base(part, shared)
+            # A hard link has its file's time, which may be an idle pack's.
+            os.utime(shared)
         finally:
             part.unlink(missing_ok=True)
     prune_packs(shared.parent, shared)
