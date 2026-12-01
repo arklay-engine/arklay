@@ -958,11 +958,12 @@ pub struct Neck {
     pub target: Option<usize>,
     /// The second joint's yaw, when the neck has two (`DOG_NECK`).
     pub turn_two: Option<i16>,
-    /// `FUN_0045f5b0` turned the two joints this tick. `Joint_move` makes
-    /// each part's matrix from its pose alone, and `Rot_neck_em` then makes
-    /// the joint's again with its turn: on a tick the dog's routine doesn't
-    /// run it (a hit, its death), the head is drawn without its turn, which
-    /// is kept.
+    /// `FUN_0045f5b0` turned the two joints since the last `Joint_move`.
+    /// `Joint_move` makes each part's matrix from its pose alone, and
+    /// `Rot_neck_em` then makes the joint's again with its turn: once a
+    /// routine plays a frame without running it (a hit, its death), the head
+    /// is drawn without its turn, which is kept. A tick that does neither
+    /// (stopped, or rising at `Move_cnt` 0) leaves the matrices as they were.
     pub two_turned: bool,
     /// The alligator's jaws (`Em_23`'s `+0x22a` and `+0x228`): the roll of
     /// parts 6 and 7 on top of their pose.
@@ -6069,6 +6070,7 @@ impl Mover<'_, '_> {
 
     pub(crate) fn joint_move_late_reversed(&mut self, late: u16, reverse: bool) -> bool {
         self.work.part0_y = None;
+        self.work.neck.two_turned = false;
         let (clips, keyframes) = self.tick.banks.get(self.work.bank);
         let Some(clip) = clips.get(usize::from(self.work.move_no)) else {
             return true;
@@ -10102,6 +10104,16 @@ mod tests {
     /// `FUN_0045f5b0` on `calls` ticks for a dog at the origin facing along
     /// x, its two neck joints last drawn at `drawn`: the neck it leaves.
     fn dog_neck(calls: usize, drawn: [Option<[i32; 3]>; 2], target: [i32; 3]) -> Neck {
+        dog_neck_then(calls, drawn, target, |_| {})
+    }
+
+    /// [`dog_neck`], and then what `after` has its routine do.
+    fn dog_neck_then(
+        calls: usize,
+        drawn: [Option<[i32; 3]>; 2],
+        target: [i32; 3],
+        after: impl FnOnce(&mut Mover<'_, '_>),
+    ) -> Neck {
         let mut setup = Setup::new(0);
         for keyframe in &mut setup.keyframes {
             keyframe.rotations = vec![[0; 3]; 5];
@@ -10139,6 +10151,7 @@ mod tests {
         for _ in 0..calls {
             mover.rot_neck_dog(Some(target), drawn);
         }
+        after(&mut mover);
         mover.work.neck
     }
 
@@ -10174,13 +10187,33 @@ mod tests {
     }
 
     /// `Joint_move` makes a part's matrix from its pose, and `Rot_neck_em`
-    /// makes the neck joints' again with their turns: on a tick the dog's
-    /// routine doesn't run `FUN_0045f5b0` (a hit's, its death's) the head is
-    /// drawn without the turns, which are kept for the next tick it does.
+    /// makes the neck joints' again with their turns: once the dog's routine
+    /// plays a frame without running `FUN_0045f5b0` (a hit's, its death's)
+    /// the head is drawn without the turns, which are kept for the next tick
+    /// it does. A tick that runs neither leaves the head as it was drawn.
     #[test]
-    fn the_dogs_head_is_drawn_turned_only_on_a_tick_its_neck_ran() {
-        let mut neck = dog_neck(3, [Some([0, -1000, 0]); 2], [0, -1000, -3000]);
+    fn the_dogs_head_is_drawn_turned_until_its_next_joint_move() {
+        let (at, aside) = ([Some([0, -1000, 0]); 2], [0, -1000, -3000]);
+        let neck = dog_neck(3, at, aside);
         assert!(neck.two_turned);
+        // Its neck's flag 1 holds the turn, and nothing makes the matrices again.
+        let held = dog_neck_then(3, at, aside, |mover| {
+            mover.work.neck.flags |= 1;
+            mover.rot_neck_dog(Some(aside), at);
+        });
+        assert!(held.two_turned);
+        assert_eq!((held.turn[0], held.turn_two), (0x60, Some(0x60)));
+        // A frame played and then the neck, as the routines that turn it do.
+        let turned = dog_neck_then(3, at, aside, |mover| {
+            mover.joint_move_late(BLEND_STEP);
+            mover.rot_neck_dog(Some(aside), at);
+        });
+        assert!(turned.two_turned);
+        let played = dog_neck_then(3, at, aside, |mover| {
+            mover.joint_move_late(BLEND_STEP);
+        });
+        assert!(!played.two_turned);
+        assert_eq!((played.turn[0], played.turn_two), (0x60, Some(0x60)));
         let rest = Keyframe {
             offset: [0; 3],
             vertex: [0; 3],
@@ -10190,8 +10223,7 @@ mod tests {
         neck.apply(&mut pose);
         let turned: Vec<i16> = pose.rotations.iter().map(|rotation| rotation[1]).collect();
         assert_eq!(turned, [5, 5, 0x65, 0x65, 5]);
-        // `Em_20`'s next tick, in a routine that leaves the neck alone.
-        neck.two_turned = false;
+        let neck = played;
         let mut pose = rest.clone();
         neck.apply(&mut pose);
         assert_eq!(pose, rest);
