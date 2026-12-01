@@ -6494,39 +6494,47 @@ mod tests {
     }
 
     /// Room 604's script moves Mr. X (`pos_set`) and bleeds his part 9 in
-    /// one pass: `Get_matrix` gives the part's `Workm`, which is still the
-    /// last draw's, so the blood starts where he stood (`mrx_604_leon`,
-    /// tick 1032).
+    /// one pass, and later Ada the same way: `Get_matrix` gives the part's
+    /// `Workm`, which is still the last draw's, so the blood starts where
+    /// the body stood (`mrx_604_leon`, ticks 1032 and 1349).
     #[test]
     fn an_effect_on_an_enemys_part_starts_where_the_part_was_last_drawn() {
-        let mut game = GameState::default();
-        game.id = crate::state::RoomId::parse("1020").unwrap();
-        let zombie = [
-            0, 2, 0x1F, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
-        ];
-        exec(&mut game, "sce_em_set", &zombie);
-        game.re2.effects.test_enter_room_with(7, 0);
-        let character = game.re2.characters.0[2].as_deref_mut().unwrap();
-        character.zombie.as_mut().unwrap().drawn = vec![Some(crate::player2::Matrix {
+        let drawn = vec![Some(crate::player2::Matrix {
             m: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
             t: [100, -1000, 200],
         })];
-        exec(&mut game, "work_set", &[WK_ENEMY, 2]);
-        exec(&mut game, "pos_set", &[0, -9000, 0, -9000]);
-        // Enemy 2's part 0, 50 along `z`.
-        exec(&mut game, "sce_espr_on", &[0, 7, 0x2C0, 0x800, 0, 0, 50, 0]);
-        assert_eq!(game.re2.pending_esprs.len(), 1);
-        crate::character2::run_esprs(
-            &mut game,
-            &crate::state::RoomState::default(),
-            &crate::pack::Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap())
-                .unwrap(),
-            &mut crate::enemy::EntityModelCache::default(),
-            &[],
-        );
-        game.re2.effects.tick(&mut Default::default(), None);
-        let trace = game.re2.effects.trace_field();
-        assert!(trace.ends_with(",100,-1000,250"), "{trace}");
+        // A zombie, and Ada as a scene's character.
+        for id in [0x1F, 0x43] {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("1020").unwrap();
+            let set = [
+                0, 2, id, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+            ];
+            exec(&mut game, "sce_em_set", &set);
+            game.re2.effects.test_enter_room_with(7, 0);
+            let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+            assert_eq!(character.zombie.is_some(), id == 0x1F);
+            match character.zombie.as_mut() {
+                Some(zombie) => zombie.drawn = drawn.clone(),
+                None => character.work.parts = drawn.clone(),
+            }
+            exec(&mut game, "work_set", &[WK_ENEMY, 2]);
+            exec(&mut game, "pos_set", &[0, -9000, 0, -9000]);
+            // Enemy 2's part 0, 50 along `z`.
+            exec(&mut game, "sce_espr_on", &[0, 7, 0x2C0, 0x800, 0, 0, 50, 0]);
+            assert_eq!(game.re2.pending_esprs.len(), 1);
+            crate::character2::run_esprs(
+                &mut game,
+                &crate::state::RoomState::default(),
+                &crate::pack::Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap())
+                    .unwrap(),
+                &mut crate::enemy::EntityModelCache::default(),
+                &[],
+            );
+            game.re2.effects.tick(&mut Default::default(), None);
+            let trace = game.re2.effects.trace_field();
+            assert!(trace.ends_with(",100,-1000,250"), "{id:#x}: {trace}");
+        }
     }
 
     /// Room 202's scene with Marvin reads the player's `Type & 0xFF` to choose

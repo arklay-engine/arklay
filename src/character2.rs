@@ -832,10 +832,12 @@ pub(crate) fn run_esprs(
                 .get_mut(slot)
                 .and_then(Option::take)
                 .map(|mut character| {
-                    // An enemy's `Workm` is the last draw's, where it stood
+                    // `Workm` is the last draw's, where the body stood
                     // then: a `pos_set` earlier in the pass hasn't moved it.
-                    let drawn = character.zombie.as_ref().zip(matrix.part);
-                    let drawn = drawn.and_then(|(zombie, part)| zombie.drawn_part(part));
+                    let drawn = matrix.part.and_then(|part| match &character.zombie {
+                        Some(zombie) => zombie.drawn_part(part),
+                        None => character.work.workm(part),
+                    });
                     let model = match drawn {
                         Some(_) => None,
                         None => npc_models.get(pack, character.model, scenario),
