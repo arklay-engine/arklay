@@ -974,10 +974,19 @@ impl Work {
         self.neck.apply(pose);
     }
 
-    /// The draw's locals from the work: `J_seq2`'s matrices for a body that
-    /// plays through it (the first `len()` parts, with y flipped as the draw
-    /// has them), then the lean.
+    /// The draw's locals from the work: each part's own place under its
+    /// parent where the work has one (`joint_offsets`; part 0's is the
+    /// clip's), `J_seq2`'s matrices for a body that plays through it (the
+    /// first `len()` parts, with y flipped as the draw has them), then the
+    /// lean.
     pub fn pose_locals(&self, local: &mut [crate::anim::Mat4x3]) {
+        for &(part, at) in &self.joint_offsets {
+            if part != 0
+                && let Some(joint) = local.get_mut(usize::from(part))
+            {
+                joint.t = at.map(i32::from);
+            }
+        }
         if let Some(parts) = &self.jseq2 {
             for (joint, m) in local.iter_mut().zip(parts) {
                 joint.r = flip_y(m.map(|row| row.map(i32::from)));
@@ -3998,6 +4007,13 @@ impl Mover<'_, '_> {
             m: self.part_rotation(part, *pose.rotations.get(part)?),
             t: self.relative(part)?.map(i32::from),
         })
+    }
+
+    /// Where every part sits under its parent ([`Self::relative`]).
+    pub(crate) fn part_places(&self) -> Vec<[i16; 3]> {
+        (0..self.tick.skeleton.relative.len())
+            .filter_map(|part| self.relative(part))
+            .collect()
     }
 
     /// Where a part sits under its parent: the skeleton's, or what the work
@@ -13918,6 +13934,28 @@ mod tests {
         assert_eq!(blood(part), [18386, -2519, 2637]);
         let upright = tree(0).compose(&[])[0].unwrap();
         assert_ne!(blood(upright), [18386, -2519, 2637]);
+    }
+
+    /// The draw composes a part from where the work has put it under its
+    /// parent (`Em_3F`'s parts as it shuts, a morph's children), not from
+    /// the skeleton's place; part 0's place is the clip's, whatever the work
+    /// holds for it, and a part the model doesn't have is passed by.
+    #[test]
+    fn a_part_is_drawn_where_the_work_has_put_it() {
+        let rest = |part: i32| crate::anim::Mat4x3 {
+            r: crate::anim::rotation_matrix(0x100, 0x200, -0x80),
+            t: [part, -249, 6],
+        };
+        let mut local: Vec<_> = (0..3).map(rest).collect();
+        let work = Work {
+            joint_offsets: vec![(0, [9, 9, 9]), (1, [5, 94, 6]), (7, [1, 2, 3])],
+            ..Work::default()
+        };
+        work.pose_locals(&mut local);
+        assert_eq!(local[0], rest(0), "the root's place is the clip's");
+        assert_eq!(local[1].t, [5, 94, 6]);
+        assert_eq!(local[1].r, rest(1).r, "its turn is the pose's");
+        assert_eq!(local[2], rest(2), "a part the work hasn't moved");
     }
 
     /// A `J_seq2` body is drawn from its eased matrices, not from the

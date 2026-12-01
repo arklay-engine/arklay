@@ -738,6 +738,7 @@ pub fn run_with_options(
                         re2_partner_climb: None,
                         re2_zombies: None,
                         re2_zombie_parts: None,
+                        re2_zombie_offsets: None,
                         re2_zombie_dests: None,
                         re2_root_turns: None,
                         re2_effects: None,
@@ -11035,6 +11036,10 @@ impl GameSession {
                 .game
                 .is_re2_room
                 .then(|| self.game.re2.zombie_parts_trace()),
+            re2_zombie_offsets: self
+                .game
+                .is_re2_room
+                .then(|| self.game.re2.zombie_offsets_trace()),
             re2_zombie_dests: self
                 .game
                 .is_re2_room

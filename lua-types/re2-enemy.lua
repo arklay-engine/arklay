@@ -446,8 +446,9 @@ function Re2EnemyApi:part_offset(part) end
 
 ---Set where a part hangs from its parent, in place of the skeleton's: the
 ---pose and the draw place it and its children from there until it is set
----again. Does nothing for a part the skeleton doesn't have.
----@param part integer The part index.
+---again. Does nothing for a part the skeleton doesn't have, and is an error
+---for part 0, whose place is the clip's on every frame.
+---@param part integer The part index, 1 or more.
 ---@param x integer Each truncated to 16 bits.
 ---@param y integer
 ---@param z integer

@@ -174,6 +174,7 @@ OPT_IN_FIELDS = {
     "tx",
     "xavol",
     "zd",
+    "zo",
     "zp",
 }
 # A screen's own fields, compared only when named. `gm` (the game mode) is the original's `gi`
@@ -229,6 +230,7 @@ SCREEN_FIELDS = (
     "tsel",
     "tw",
     "tx",
+    "zo",
 )
 
 

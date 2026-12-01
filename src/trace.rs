@@ -87,6 +87,9 @@ pub struct TraceTick<'a> {
     pub re2_zombies: Option<String>,
     /// Their hidden and coloured parts, as the oracle's `zp` field writes them.
     pub re2_zombie_parts: Option<String>,
+    /// Where the parts of those that place their own hang from their
+    /// parents, as the oracle's `zo` field writes them.
+    pub re2_zombie_offsets: Option<String>,
     /// Where each of them is heading (`Dest`), as the oracle's `zd` field
     /// writes it.
     pub re2_zombie_dests: Option<String>,
@@ -361,6 +364,9 @@ impl TraceWriter {
         if let Some(parts) = &tick.re2_zombie_parts {
             write!(self.out, " zp={parts}")?;
         }
+        if let Some(offsets) = &tick.re2_zombie_offsets {
+            write!(self.out, " zo={offsets}")?;
+        }
         if let Some(dests) = &tick.re2_zombie_dests {
             write!(self.out, " zd={dests}")?;
         }
@@ -575,6 +581,7 @@ mod tests {
             re2_partner_climb: None,
             re2_zombies: None,
             re2_zombie_parts: None,
+            re2_zombie_offsets: None,
             re2_zombie_dests: None,
             re2_root_turns: None,
             re2_effects: None,
@@ -655,6 +662,7 @@ mod tests {
                 re2_partner_climb: None,
                 re2_zombies: None,
                 re2_zombie_parts: None,
+                re2_zombie_offsets: None,
                 re2_zombie_dests: None,
                 re2_root_turns: None,
                 re2_effects: None,
@@ -731,6 +739,7 @@ mod tests {
                 re2_partner_climb: None,
                 re2_zombies: None,
                 re2_zombie_parts: None,
+                re2_zombie_offsets: None,
                 re2_zombie_dests: None,
                 re2_root_turns: None,
                 re2_effects: effects,
@@ -805,6 +814,7 @@ mod tests {
                 re2_partner_climb: None,
                 re2_zombies: None,
                 re2_zombie_parts: None,
+                re2_zombie_offsets: None,
                 re2_zombie_dests: None,
                 re2_root_turns: None,
                 re2_effects: None,
@@ -879,6 +889,7 @@ mod tests {
             re2_partner_climb: None,
             re2_zombies: None,
             re2_zombie_parts: None,
+            re2_zombie_offsets: None,
             re2_zombie_dests: None,
             re2_root_turns: None,
             re2_effects: None,
@@ -964,6 +975,7 @@ mod tests {
             re2_partner_climb: None,
             re2_zombies: None,
             re2_zombie_parts: None,
+            re2_zombie_offsets: None,
             re2_zombie_dests: None,
             re2_root_turns: None,
             re2_effects: None,
@@ -1059,6 +1071,7 @@ mod tests {
             re2_partner_climb: None,
             re2_zombies: None,
             re2_zombie_parts: None,
+            re2_zombie_offsets: None,
             re2_zombie_dests: None,
             re2_root_turns: None,
             re2_effects: None,
@@ -1134,6 +1147,7 @@ mod tests {
             re2_partner_climb: None,
             re2_zombies: Some("-".to_string()),
             re2_zombie_parts: None,
+            re2_zombie_offsets: None,
             re2_zombie_dests: None,
             re2_root_turns: None,
             re2_effects: None,

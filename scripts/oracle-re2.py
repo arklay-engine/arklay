@@ -1135,6 +1135,28 @@ def root_turn_trace(game: Game) -> str:
     return "rc=" + (";".join(rows) or "-")
 
 
+def places_parts(entity_id: int) -> bool:
+    """The enemies whose routine puts its own parts somewhere else under their parents (`Em_3F`'s shutting), which `zo` lists."""
+    return entity_id == 0x3F
+
+
+def zombie_offsets_trace(game: Game) -> str:
+    """Where the parts of each enemy `places_parts` names hang from their parents: slot, then `M.t` (`+0x2C` of a part, three words) of every part from part 1 on, x, y and z in turn. Part 0's is the clip's, which `Joint_move` writes."""
+    rows = []
+    count = max(16, min(32, (game.u32(ENEMIES_END) - ENEMIES) // 4))
+    for slot, pointer in enumerate(struct.unpack(f"<{count}I", game.read(ENEMIES, count * 4))):
+        if pointer == 0 or game.u32(pointer) & 1 == 0 or not places_parts(game.u8(pointer + ENTITY_ID)):
+            continue
+        number = min(32, game.u8(pointer + ENTITY_PARTS_NUM))
+        parts = game.u32(pointer + ENTITY_PARTS)
+        if parts == 0 or number < 2:
+            continue
+        block = game.read(parts, number * 0xAC)
+        places = [value for part in range(1, number) for value in struct.unpack_from("<3i", block, part * 0xAC + 0x2C)]
+        rows.append(f"{slot}:" + ",".join(str(value) for value in places))
+    return "zo=" + (";".join(rows) or "-")
+
+
 def zombie_parts_trace(game: Game) -> str:
     """The parts of each enemy `zombie_trace` lists, when any is hidden or coloured: slot, the mask of parts `0..Parts_num` whose `Be_flg` bit 0 is clear, part 0's `Poly_rgb` and the wrapping sum of every part's."""
     rows = []
@@ -1475,6 +1497,7 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
     fields.append(partner_climb_trace(game))
     fields.append(zombie_trace(game))
     fields.append(zombie_parts_trace(game))
+    fields.append(zombie_offsets_trace(game))
     fields.append(zombie_dest_trace(game))
     fields.append(root_turn_trace(game))
     fields.append(esp_trace(game))

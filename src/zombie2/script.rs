@@ -1087,7 +1087,8 @@ impl UserData for Api {
             Ok((x, y, z))
         });
         // `pSin_parts_ptr[part].Pos`: the place under its parent, which the
-        // pose and the draw compose from then on.
+        // pose and the draw compose from then on. Part 0's is the clip's,
+        // which `Joint_move` writes each frame.
         methods.add_method_mut(
             "set_part_offset",
             |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
@@ -1097,7 +1098,8 @@ impl UserData for Api {
                         &mut em.work().joint_offsets,
                         part as u8,
                         [x as i16, y as i16, z as i16],
-                    );
+                    )
+                    .map_err(|error| mlua::Error::RuntimeError(error.to_owned()))?;
                 }
                 Ok(())
             },
@@ -2153,11 +2155,21 @@ fn part_offset(skeleton: &[[i16; 3]], own: &[(u8, [i16; 3])], part: usize) -> Op
 }
 
 /// Put `part` at `at` under its parent, in place of what the work had there.
-fn set_part_offset(own: &mut Vec<(u8, [i16; 3])>, part: u8, at: [i16; 3]) {
+/// Part 0 has no place to put: its is the clip's, which `Joint_move` writes
+/// each frame.
+fn set_part_offset(
+    own: &mut Vec<(u8, [i16; 3])>,
+    part: u8,
+    at: [i16; 3],
+) -> Result<(), &'static str> {
+    if part == 0 {
+        return Err("part 0's place is the clip's");
+    }
     match own.iter_mut().find(|(index, _)| *index == part) {
         Some((_, place)) => *place = at,
         None => own.push((part, at)),
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -9693,9 +9705,13 @@ mod tests {
         let mut own = Vec::new();
         assert_eq!(super::part_offset(&skeleton, &own, 1), Some([5, -249, 6]));
         assert_eq!(super::part_offset(&skeleton, &own, 3), None);
-        super::set_part_offset(&mut own, 1, [5, -238, 6]);
-        super::set_part_offset(&mut own, 2, [0, -12, 0]);
-        super::set_part_offset(&mut own, 1, [5, -227, 6]);
+        super::set_part_offset(&mut own, 1, [5, -238, 6]).unwrap();
+        super::set_part_offset(&mut own, 2, [0, -12, 0]).unwrap();
+        super::set_part_offset(&mut own, 1, [5, -227, 6]).unwrap();
+        assert!(
+            super::set_part_offset(&mut own, 0, [1, 2, 3]).is_err(),
+            "the root's place is the clip's"
+        );
         assert_eq!(own, [(1, [5, -227, 6]), (2, [0, -12, 0])]);
         assert_eq!(super::part_offset(&skeleton, &own, 0), Some([0, -100, 0]));
         assert_eq!(super::part_offset(&skeleton, &own, 1), Some([5, -227, 6]));

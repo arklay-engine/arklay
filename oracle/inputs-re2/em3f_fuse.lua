@@ -1,4 +1,4 @@
--- arklay's start for the `fuse` runs of rooms 608 and 611 (oracle/re2-regress.d/em3f.toml): where
+-- arklay's start for the `shut` runs of rooms 608 and 611 (oracle/re2-regress.d/em3f.toml): where
 -- --warp ROOM:-8895:0:-7650:1024:7 --give 2:76:1 leaves the player, pushed out of
 -- the machine's box into its area, with the main fuse in slot 2.
 local api = ...
