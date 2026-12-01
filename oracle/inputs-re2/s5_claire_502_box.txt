@@ -1,0 +1,34 @@
+# s5_claire_502_box: east from door 0, north up the west corridor and east to the box; action until the window opens,
+# and confirm to take it
+344 up run
+395 right up run
+396 up run
+399 right up run
+400 left
+407 left up run
+419 up run
+443 right up run
+444 up run
+452 left up run
+453 up run
+459 right up run
+460 up run
+461 right
+465 right up run
+479 up run
+498 left up
+500 up
+504 left up
+505 up
+508 action
+509
+520 action
+521
+532 action
+533
+572 confirm
+573
+612 confirm
+613
+652 confirm
+653

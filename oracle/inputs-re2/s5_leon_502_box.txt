@@ -1,0 +1,40 @@
+# s5_leon_502_box: east from door 0, north up the west corridor and east to the box; action until the window opens,
+# and confirm to take it
+344 up run
+394 right up run
+395 up run
+399 right up run
+400 left
+407 left up run
+418 up run
+427 left up run
+428 up run
+448 right up run
+449 up run
+453 left up run
+454 up run
+458 right up run
+459 up run
+461 right
+465 right up run
+479 up run
+490 left up run
+491 up run
+496 right up run
+497 up run
+498 left up
+500 up
+507 left up
+508 up
+509 action
+510
+521 action
+522
+533 action
+534
+573 confirm
+574
+613 confirm
+614
+653 confirm
+654

@@ -1,0 +1,10 @@
+# s5_claire_508_door0: turns back to door 0; action
+374 left
+400 action
+402
+412 action
+414
+424 action
+426
+436 action
+437

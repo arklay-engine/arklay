@@ -1,0 +1,25 @@
+# s5_claire_508_ladder: a step south and back to the ladder's head; action, and confirm at the question
+344 up
+357 left up
+358 up
+363 left
+381 left up
+393 left
+395 left up
+399 left
+401 left up
+402 left
+404 left up
+406 left
+408 left up
+409 left
+411 left up
+412 left
+415 left up
+416 right
+429 action
+430
+489 confirm
+490
+519 action
+521

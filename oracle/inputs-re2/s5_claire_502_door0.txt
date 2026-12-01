@@ -1,0 +1,20 @@
+# s5_claire_502_door0: a step back to door 0, facing it; action
+374 right
+392 right up
+394 right
+396 right up
+397 right
+399 right up
+401 right
+403 right up
+404 right
+406 right up
+407 left
+409 action
+411
+421 action
+423
+433 action
+435
+445 action
+446
