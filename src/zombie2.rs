@@ -758,6 +758,10 @@ pub struct Zombie {
     /// finds an embryo's `Ground` (`Sca_ck_hit` on `kage->pPos`, part 0's
     /// `Workm.t`) before it draws the body again.
     pub(crate) kage_pos: Option<[i32; 3]>,
+    /// `Old_x`, `Old_y` and `Old_z` as `Game_loop`'s draw pass last wrote
+    /// them: where the body was drawn, which a script's `pos_set` before the
+    /// next move leaves alone. `Oba_ck_hit` reads them.
+    pub(crate) old_drawn: Option<[i32; 3]>,
     /// The pose `drawn` is composed from, for the parts down that move after it.
     pose_tree: player2::PoseTree,
     /// Where each part hangs from its parent, for the trace's `zo`: kept
@@ -923,6 +927,17 @@ impl Zombie {
     /// memory, which arklay doesn't keep: as `nOba` turns 0 it is put where
     /// `Oba_set_ofs` would put it for a body at `pos`, `ahead` its `Ofs_x`
     /// turned, and a later 0 leaves it.
+    /// A part's `Workm` as the last draw left it, if it has drawn one.
+    pub(crate) fn drawn_part(&self, part: usize) -> Option<player2::Matrix> {
+        self.drawn.get(part).copied().flatten()
+    }
+
+    /// `Old_x` to `Old_z` as `Oba_ck_hit` reads them: where the last draw
+    /// left the body, or before any draw where its move `began`.
+    pub(crate) fn oba_old(&self, began: [i32; 3]) -> [i32; 3] {
+        self.old_drawn.unwrap_or(began)
+    }
+
     pub(crate) fn set_oba_count(&mut self, count: u8, pos: [i32; 3], [ahead_x, ahead_z]: [i32; 2]) {
         if count == 0 && !self.no_oba {
             self.atd.at = [
@@ -1593,7 +1608,7 @@ struct Em<'a, 'b, 'c> {
     be_flg: &'a mut u32,
     world: &'a mut World<'c>,
     distance: i32,
-    /// `Old_x`: where the body was when the tick began.
+    /// Where the body was when its move began.
     old_pos: [i32; 3],
     /// `FUN_00458d40`'s two arms, as they stood before its clip.
     kept_arms: [Option<player2::Matrix>; 2],
@@ -2114,7 +2129,7 @@ impl Em<'_, '_, '_> {
         self.work().neck.position = head;
         self.z.more_atd = vec![g4_head_box(pos, head, &self.z.atd)];
         self.z.at_em_no = NO_BODY;
-        let old = Some(self.old_pos);
+        let old = Some(self.oba_old());
         if !self.z.no_oba
             && let Some(player) = self
                 .world
@@ -2718,7 +2733,7 @@ impl Em<'_, '_, '_> {
         if self.z.no_oba {
             return;
         }
-        let old = Some(self.old_pos);
+        let old = Some(self.oba_old());
         for other in self.world.bodies {
             let body = &mut self.mover.player.pos;
             let mut other = *other;
@@ -2732,6 +2747,12 @@ impl Em<'_, '_, '_> {
                 self.z.at_em_no = other.slot;
             }
         }
+    }
+
+    /// `Old_x` to `Old_z` for `Oba_ck_hit`: where the last draw left the
+    /// body, or before any draw where its move began.
+    fn oba_old(&self) -> [i32; 3] {
+        self.z.oba_old(self.old_pos)
     }
 
     /// `Oba_set_ofs`: `Atd[0]` placed on the body.
@@ -4926,6 +4947,46 @@ mod tests {
         let mut pos = [600, 0, 0];
         assert!(oba_hit(&other, 0, &mut atd, &mut pos, None));
         assert_eq!(pos, [1006, 0, 0]);
+    }
+
+    /// Room 602's scene sets Mr. X down behind Leon (`pos_set` from the
+    /// catwalk at `(10324, -7200, -9930)`, where the last draw left
+    /// `Old_x` to `Old_z`) on the tick it moves Leon away, whose box is
+    /// still where he stood: the push out of that box goes through to its
+    /// far side in `z`, the axis on which Leon's new place lies between
+    /// the catwalk and where Mr. X is set down (`mrx_602_leon`, tick 2239).
+    #[test]
+    fn a_body_a_script_set_down_is_pushed_from_where_it_was_drawn() {
+        let leon = Oba {
+            pos: [-10214, 0, -13527],
+            atd: Atd {
+                at_w: 450,
+                at_h: 0x5FA,
+                at: [-10159, -0x5FA, -15180],
+                ..Atd::default()
+            },
+            ..Oba::default()
+        };
+        // `MrX_init`'s box, a tick's rise out of the floor.
+        let set_down = [-10214, -3000, -15119];
+        let pushed = |zombie: &Zombie| {
+            let mut atd = Atd {
+                at_w: 700,
+                at_h: 0x6A4,
+                ofs_y: -0x6A4,
+                at: [set_down[0], set_down[1] - 0x6A4, set_down[2]],
+                ..Atd::default()
+            };
+            let mut pos = set_down;
+            let old = zombie.oba_old(set_down);
+            assert!(oba_hit(&leon, 0, &mut atd, &mut pos, Some(old)));
+            pos
+        };
+        let mut zombie = Zombie::default();
+        assert_eq!(pushed(&zombie), [-10931, -3000, -14324], "before a draw");
+        zombie.old_drawn = Some([10324, -7200, -9930]);
+        // The original's place: Leon's width twice further.
+        assert_eq!(pushed(&zombie), [-10931, -3000, -15224]);
     }
 
     #[test]

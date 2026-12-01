@@ -8140,6 +8140,28 @@ mod tests {
             run(script, &setup, 1, &["pl_life_down"]).1
         }
 
+        /// `FUN_0047e870`: the shove's hit draws `Esp_call(0x2400)` at his
+        /// hand and `Esp_call(0x2b00)` 100 under it.
+        #[test]
+        fn mr_xs_shove_draws_its_second_effect_100_under_the_first() {
+            let setup = "w.r = { [0] = 1, 6, 0, 0 }
+                 function e:move_cnt() return 0x30 end
+                 function e:hand() return 0, -2000, 0 end
+                 function e:pos() return 0, 0, 0 end
+                 function e:player_pos() return 0, 0, 0 end
+                 function e:player_old() return 0, 0 end
+                 function e:joint() return false end";
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            let log = run(script, setup, 1, &["call_effect"]).1;
+            assert_eq!(
+                log,
+                [
+                    "call_effect(0,0,9216,0,0,-2000,0)",
+                    "call_effect(0,0,11008,0,0,-1900,0)"
+                ]
+            );
+        }
+
         /// What each of Mr. X's blows takes: `Routine_1` 3 to 8 at a frame
         /// that hits. HARD (`hard_mode`) raises all but the right hand's
         /// swing (`Routine_1` 4, `0x47e568`), which takes less.

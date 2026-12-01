@@ -537,7 +537,7 @@ local function shove(e)
         e:sound(2)
         e:pl_set_routine(2, e:cdir_player() and 1 or 0, 0, 0)
         local x, y, z = spark(e, 12, true)
-        e:call_effect(0, 0, 0x2B00, 0, x, y, z)
+        e:call_effect(0, 0, 0x2B00, 0, x, i16(y + 100), z)
         hurt_player(e, e:hard_mode() and 0x3C or 0x28)
     end
 end

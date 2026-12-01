@@ -22206,8 +22206,9 @@ fn tick_re2_scripts(context: &mut RoomContext<'_>) {
         .re2
         .pending_esprs
         .iter()
-        .filter(|(_, matrix, _)| matrix.slot.is_none())
-        .filter_map(|(_, matrix, _)| matrix.part)
+        .filter_map(|pending| pending.matrix)
+        .filter(|matrix| matrix.slot.is_none() && matrix.object.is_none())
+        .filter_map(|matrix| matrix.part)
         .collect();
     let mut player_parts: Vec<(usize, crate::player2::Matrix)> = Vec::new();
     for part in parts {

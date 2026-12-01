@@ -799,8 +799,61 @@ pub(crate) fn run_esprs(
     npc_models: &mut EntityModelCache,
     player_parts: &[(usize, player2::Matrix)],
 ) {
+    let pending = std::mem::take(&mut game.re2.pending_esprs);
+    let count = pending.len();
+    // What each call made, and how many calls the pass had asked for when a
+    // kill took it: it goes then, so the calls after it find its slots free.
+    let mut made: Vec<(Vec<usize>, Option<usize>)> = Vec::new();
+    for (index, pending) in pending.into_iter().enumerate() {
+        kill_made(&mut game.re2.effects, &made, index);
+        let args = (room, pack, &mut *npc_models, player_parts);
+        let first = run_espr(game, args, pending.call, pending.matrix, pending.root);
+        let slots = first.map_or(Vec::new(), |first| game.re2.effects.made_by(first));
+        made.push((slots, pending.killed_at));
+    }
+    kill_made(&mut game.re2.effects, &made, count);
+}
+
+/// The kills of [`run_esprs`]'s calls that came when `asked` were waiting.
+fn kill_made(
+    effects: &mut crate::esp2::Effects,
+    made: &[(Vec<usize>, Option<usize>)],
+    asked: usize,
+) {
+    for (slots, killed_at) in made {
+        if *killed_at == Some(asked) {
+            effects.kill_slots(slots);
+        }
+    }
+}
+
+/// One of [`run_esprs`]'s calls: the first slot it made.
+fn run_espr(
+    game: &mut GameState,
+    (room, pack, npc_models, player_parts): (
+        &RoomState,
+        &Pack,
+        &mut EntityModelCache,
+        &[(usize, player2::Matrix)],
+    ),
+    call: EsprCall,
+    matrix: Option<crate::scd2::host::EsprMatrix>,
+    root: Option<player2::Matrix>,
+) -> Option<usize> {
     let scenario = game.id.player_flag & 1;
-    for (call, matrix, root) in std::mem::take(&mut game.re2.pending_esprs) {
+    {
+        // The world's and an object's, which waited behind a character's.
+        let matrix = match matrix {
+            None => return game.re2.effects.call_placed(call),
+            Some(crate::scd2::host::EsprMatrix {
+                object: Some(object),
+                ..
+            }) => {
+                let world = root?;
+                return game.re2.effects.call_placed_on_object(call, object, world);
+            }
+            Some(matrix) => matrix,
+        };
         let world = match matrix.slot {
             None => matrix.part.and_then(|part| {
                 player_parts
@@ -815,7 +868,16 @@ pub(crate) fn run_esprs(
                 .get_mut(slot)
                 .and_then(Option::take)
                 .map(|mut character| {
-                    let model = npc_models.get(pack, character.model, scenario);
+                    // `Workm` is the last draw's, where the body stood
+                    // then: a `pos_set` earlier in the pass hasn't moved it.
+                    let drawn = matrix.part.and_then(|part| match &character.zombie {
+                        Some(zombie) => zombie.drawn_part(part),
+                        None => character.work.workm(part),
+                    });
+                    let model = match drawn {
+                        Some(_) => None,
+                        None => npc_models.get(pack, character.model, scenario),
+                    };
                     let world = model.zip(matrix.part).and_then(|(model, part)| {
                         let held = character.held_bank.clone();
                         let tick = tick_of(room, game, &character, slot, &model, held.as_deref());
@@ -824,7 +886,9 @@ pub(crate) fn run_esprs(
                     });
                     let root = (character.body.pos, character.body.angle);
                     game.re2.characters.0[slot] = Some(character);
-                    world.unwrap_or_else(|| root_matrix(root.0, root.1))
+                    drawn
+                        .or(world)
+                        .unwrap_or_else(|| root_matrix(root.0, root.1))
                 }),
         };
         // The player's `M` as the opcode read it, not where the pass left him.
@@ -832,6 +896,20 @@ pub(crate) fn run_esprs(
             let player = &game.entities[0];
             root_matrix(player.pos, player.angle)
         });
+        if let Some(part) = matrix.part {
+            // A part's `Workm`: the slot keeps the pointer, and one that
+            // follows it reads this tick's draw.
+            let body = match matrix.slot {
+                None => crate::esp2::Body::Player,
+                Some(crate::scd2::host::SPLAYER_SLOT) => crate::esp2::Body::Partner,
+                Some(slot) => crate::esp2::Body::Enemy(slot as u8),
+            };
+            let anchor = crate::esp2::Anchor {
+                body,
+                part: part as u8,
+            };
+            return game.re2.effects.call_placed_on_part(call, anchor, world);
+        }
         let at = place_on(&world, call.at);
         let work = crate::esp2::WorkMatrix {
             slot: matrix.slot,
@@ -839,7 +917,7 @@ pub(crate) fn run_esprs(
         };
         game.re2
             .effects
-            .call_placed_on_work(EsprCall { at, ..call }, work);
+            .call_placed_on_work(EsprCall { at, ..call }, work)
     }
 }
 

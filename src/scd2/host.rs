@@ -236,7 +236,14 @@ pub struct Re2State {
     /// pass's `pos_set` and `add_speed` write at once, and its rotation is the
     /// last `Joint_trans2`'s (the facing on the surface it stands on), which a
     /// `dir_set` doesn't reach until the draw.
-    pub(crate) pending_esprs: Vec<(EsprCall, EsprMatrix, Option<crate::player2::Matrix>)>,
+    ///
+    /// A call on the world's matrix (`None`) or an object's that the pass
+    /// makes after one of those waits behind it, the object's `Work_m` as
+    /// the opcode found it beside it: the pool gives out its slots in the
+    /// order of the calls. A kill later in the pass that takes a waiting
+    /// call notes how many were waiting then (the last field): the call is
+    /// still made, and killed before the call that came after the kill.
+    pub(crate) pending_esprs: Vec<PendingEspr>,
     /// `Sce_fade_set`s and `Sce_fade_adjust`s to fade 0, the session's own,
     /// for the end of the tick.
     pub screen_fades: Vec<FadeWrite>,
@@ -2030,6 +2037,11 @@ impl Re2State {
             let Some(zombie) = character.zombie.as_mut() else {
                 continue;
             };
+            // The draw pass ends a body's turn with `Old_x` to `Old_z`,
+            // which are words.
+            if character.be_flg & 1 != 0 {
+                zombie.old_drawn = Some(character.body.pos.map(|at| i32::from(at as i16)));
+            }
             zombie.compose_pulled(root);
             zombie.parts_down(
                 &mut character.work,
@@ -2039,6 +2051,24 @@ impl Re2State {
                 sca,
             );
         }
+    }
+
+    /// A script's kill of the waiting calls `taken` names: each is noted
+    /// with how many calls wait now ([`Self::pending_esprs`]).
+    fn kill_pending_esprs(&mut self, taken: impl Fn(&EsprCall, Option<EsprMatrix>) -> bool) {
+        let asked = self.pending_esprs.len();
+        for pending in &mut self.pending_esprs {
+            if pending.killed_at.is_none() && taken(&pending.call, pending.matrix) {
+                pending.killed_at = Some(asked);
+            }
+        }
+    }
+
+    /// How many waiting calls no kill has taken, for the tests.
+    #[cfg(test)]
+    fn pending_esprs_left(&self) -> usize {
+        let left = self.pending_esprs.iter();
+        left.filter(|pending| pending.killed_at.is_none()).count()
     }
 
     /// The parts' `Workm` that this tick's `Joint_trans2` leaves, for the
@@ -2066,8 +2096,12 @@ impl Re2State {
                         .0
                         .get(usize::from(slot))
                         .and_then(Option::as_deref)
-                        .and_then(|character| character.zombie.as_ref())
-                        .and_then(|zombie| zombie.drawn.get(part).copied().flatten()),
+                        .and_then(|character| match character.zombie.as_ref() {
+                            Some(zombie) => zombie.drawn.get(part).copied().flatten(),
+                            // A scene's character, which a script's effect
+                            // can be on.
+                            None => character.work.workm(part),
+                        }),
                     Body::Object(slot) => {
                         self.effects.object_worlds.get(usize::from(slot)).copied()
                     }
@@ -2584,6 +2618,18 @@ fn probe_flags(sat: u8) -> u8 {
 }
 
 pub use crate::esp2::EsprCall;
+
+/// A `Sce_espr_on` that waits for [`crate::character2::run_esprs`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PendingEspr {
+    pub call: EsprCall,
+    /// `None` for the world's matrix.
+    pub matrix: Option<EsprMatrix>,
+    /// The player's `M` or an object's `Work_m` as the opcode found it.
+    pub root: Option<crate::player2::Matrix>,
+    /// How many calls were waiting when a kill later in the pass took it.
+    pub killed_at: Option<usize>,
+}
 
 /// `Get_matrix`: whose, and which of its parts, or the work's own `M`, or a
 /// room object's `Work_m`.
@@ -3161,6 +3207,8 @@ impl GameHost<'_> {
                 for (index, value) in vars {
                     zombie.set_var(index, value);
                 }
+                // `Sce_em_set` writes `Old_x` to `Old_z` with the place too.
+                zombie.old_drawn = Some([9, 10, 11].map(|arg| i32::from(at(arg) as i16)));
                 zombie
             }),
         }));
@@ -3927,27 +3975,53 @@ impl Host for GameHost<'_> {
                 };
                 // A character's matrix waits for its pose (`run_esprs`); an
                 // object's `Work_m` and the world's are there now.
+                // Behind a waiting call the others wait too, so the pool's
+                // slots go out in the calls' order.
                 let [matrix, id] = (at(2) as u16).to_le_bytes();
-                match EsprMatrix::of(matrix as i8, id) {
+                let matrix = EsprMatrix::of(matrix as i8, id);
+                let waiting = !self.game.re2.pending_esprs.is_empty();
+                match matrix {
                     Some(EsprMatrix {
                         object: Some(object),
                         ..
                     }) => {
                         let worlds = crate::character2::object_worlds(self.game);
                         if let Some(&world) = worlds.get(usize::from(object)) {
-                            let effects = &mut self.game.re2.effects;
-                            effects.call_placed_on_object(call, object, world);
+                            let re2 = &mut self.game.re2;
+                            if waiting {
+                                re2.pending_esprs.push(PendingEspr {
+                                    call,
+                                    matrix,
+                                    root: Some(world),
+                                    killed_at: None,
+                                });
+                            } else {
+                                re2.effects.call_placed_on_object(call, object, world);
+                            }
                         }
                     }
-                    Some(matrix) => {
-                        let root = (matrix.slot.is_none() && matrix.part.is_none()).then(|| {
+                    Some(on) => {
+                        let root = (on.slot.is_none() && on.part.is_none()).then(|| {
                             let player = &self.game.entities[0];
                             crate::player2::Matrix {
                                 m: self.game.re2.player.body_rotation(player.angle),
                                 t: self.game.re2.pending_player.pos.unwrap_or(player.pos),
                             }
                         });
-                        self.game.re2.pending_esprs.push((call, matrix, root));
+                        self.game.re2.pending_esprs.push(PendingEspr {
+                            call,
+                            matrix,
+                            root,
+                            killed_at: None,
+                        });
+                    }
+                    None if waiting => {
+                        self.game.re2.pending_esprs.push(PendingEspr {
+                            call,
+                            matrix: None,
+                            root: None,
+                            killed_at: None,
+                        });
                     }
                     None => {
                         self.game.re2.effects.call_placed(call);
@@ -3957,7 +4031,7 @@ impl Host for GameHost<'_> {
             "sce_espr_kill2" => {
                 let group = at(0) as u8;
                 let re2 = &mut self.game.re2;
-                re2.pending_esprs.retain(|(call, ..)| call.group != group);
+                re2.kill_pending_esprs(|call, _| call.group == group);
                 re2.effects.kill_group(group);
             }
             // `Sce_82` (`0x4E7160`): 6 kills every effect (room 613's
@@ -3968,13 +4042,12 @@ impl Host for GameHost<'_> {
             "sce_82" => {
                 let re2 = &mut self.game.re2;
                 if at(0) == 6 {
-                    re2.pending_esprs.clear();
+                    re2.kill_pending_esprs(|_, _| true);
                     re2.effects.kill_all();
                 } else {
                     let matrix = EsprMatrix::of(at(0) as i8, at(1) as u8);
                     let key = matrix.map_or(crate::esp2::MatrixKey::Identity, EsprMatrix::key);
-                    re2.pending_esprs
-                        .retain(|(_, pending, _)| Some(*pending) != matrix);
+                    re2.kill_pending_esprs(|_, pending| pending == matrix);
                     re2.effects.kill_matrix(key);
                 }
             }
@@ -4028,8 +4101,8 @@ impl Host for GameHost<'_> {
                 let matrix = EsprMatrix::of(at(2) as i8, at(3) as u8);
                 let key = matrix.map_or(crate::esp2::MatrixKey::Identity, EsprMatrix::key);
                 let re2 = &mut self.game.re2;
-                re2.pending_esprs.retain(|(call, pending, _)| {
-                    (call.kind, call.row, Some(*pending)) != (kind, row, matrix)
+                re2.kill_pending_esprs(|call, pending| {
+                    (call.kind, call.row, pending) == (kind, row, matrix)
                 });
                 re2.effects.kill_on(kind, row, key);
             }
@@ -4917,6 +4990,37 @@ mod tests {
         let [x, y, z] = pos(unmoved);
         assert_eq!(pos(hand), [x + 1000, y, z]);
         assert_eq!(pos(head), [x, y, z + 2000]);
+    }
+
+    /// `Game_loop`'s draw pass ends a body's turn with `Old_x` to `Old_z`:
+    /// a script's `pos_set` on the next tick leaves them where it was drawn,
+    /// which `Oba_ck_hit` then reads as where the body came from.
+    #[test]
+    fn the_draw_pass_keeps_where_an_enemy_was_for_the_next_push() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("1020").unwrap();
+        let zombie = [
+            0, 2, 0x1F, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+        ];
+        exec(&mut game, "sce_em_set", &zombie);
+        let old = |game: &GameState, began| {
+            let character = game.re2.characters.0[2].as_deref().unwrap();
+            character.zombie.as_ref().unwrap().oba_old(began)
+        };
+        assert_eq!(old(&game, [1, 2, 3]), [20000; 3], "`Sce_em_set`'s");
+        let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+        character.body.pos = [70000, 0, -500];
+        game.re2.tick_parts_down(None);
+        assert_eq!(old(&game, [1, 2, 3]), [4464, 0, -500], "as words");
+        let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+        character.body.pos = [300, 0, -500];
+        game.re2.tick_parts_down(None);
+        let drawn = game.re2.characters.0[2].as_deref().unwrap().body.pos;
+        exec(&mut game, "work_set", &[WK_ENEMY, 2]);
+        exec(&mut game, "pos_set", &[0, -10214, 0, -15119]);
+        let character = game.re2.characters.0[2].as_deref().unwrap();
+        assert_eq!(character.body.pos, [-10214, 0, -15119]);
+        assert_eq!(old(&game, character.body.pos), drawn);
     }
 
     #[test]
@@ -6393,14 +6497,116 @@ mod tests {
         let on_hand = [3, 7, 0x8B, 0x800, 0, 0, 0, 0];
         exec(&mut game, "sce_espr_on2", &on_hand);
         exec(&mut game, "sce_espr_kill2", &[2]);
-        assert_eq!(game.re2.pending_esprs.len(), 1, "another group");
+        assert_eq!(game.re2.pending_esprs_left(), 1, "another group");
         exec(&mut game, "sce_espr_kill2", &[3]);
-        assert!(game.re2.pending_esprs.is_empty());
+        assert_eq!(game.re2.pending_esprs_left(), 0);
         exec(&mut game, "sce_espr_on2", &on_hand);
         exec(&mut game, "sce_82", &[0, 0]);
-        assert_eq!(game.re2.pending_esprs.len(), 1, "the world's is another");
+        assert_eq!(game.re2.pending_esprs_left(), 1, "the world's is another");
         exec(&mut game, "sce_82", &[0x8B, 0]);
-        assert!(game.re2.pending_esprs.is_empty());
+        assert_eq!(game.re2.pending_esprs_left(), 0);
+    }
+
+    /// Room 604's scene bleeds Mr. X three times (`sce_espr_on` on his
+    /// part) and then flashes the room (`sce_espr3d_on` on the world) in
+    /// one pass: the pool gives its slots out from the top in the calls'
+    /// order, so the flash, which could start as its opcode runs, waits
+    /// behind the blood (`mrx_604_leon`, tick 1002). A kill later in the
+    /// pass finds it there.
+    #[test]
+    fn a_world_effect_after_one_on_a_character_keeps_its_place_in_the_pool() {
+        let run = |game: &mut GameState| {
+            crate::character2::run_esprs(
+                game,
+                &crate::state::RoomState::default(),
+                &crate::pack::Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap())
+                    .unwrap(),
+                &mut crate::enemy::EntityModelCache::default(),
+                &[],
+            );
+        };
+        let on_hand = [0, 7, 0x8B, 0x800, 0, 0, 0, 0];
+        let on_world = [0, 7, 0, 0x800, 100, 0, 0, 0];
+        let mut game = GameState::default();
+        game.re2.effects.test_enter_room_with(7, 0);
+        exec(&mut game, "sce_espr_on", &on_world);
+        assert!(game.re2.pending_esprs.is_empty(), "nothing to wait behind");
+        exec(&mut game, "sce_espr_on", &on_hand);
+        exec(&mut game, "sce_espr_on", &on_world);
+        assert_eq!(game.re2.pending_esprs.len(), 2);
+        run(&mut game);
+        let keys = game.re2.effects.test_matrix_keys();
+        let hand = crate::esp2::MatrixKey::Work(crate::esp2::WorkMatrix {
+            slot: None,
+            part: Some(11),
+        });
+        let world = crate::esp2::MatrixKey::Identity;
+        assert_eq!(keys, [world, hand, world], "in the calls' order");
+        // A kill between two waiting calls takes the first, whose slot the
+        // second then finds free; one after both leaves the second where
+        // its call put it.
+        for kill_first in [true, false] {
+            let mut game = GameState::default();
+            game.re2.effects.test_enter_room_with(7, 0);
+            exec(&mut game, "sce_espr_on", &on_hand);
+            if kill_first {
+                exec(&mut game, "sce_espr_kill", &[7, 0, 0x8B, 0]);
+            }
+            exec(&mut game, "sce_espr_on", &on_world);
+            if !kill_first {
+                exec(&mut game, "sce_espr_kill", &[7, 0, 0x8B, 0]);
+            }
+            assert_eq!(game.re2.pending_esprs_left(), 1, "the hand's is killed");
+            let top = game.re2.effects.test_free_top();
+            run(&mut game);
+            let slots = game.re2.effects.test_matrix_slots();
+            let below = if kill_first { 0 } else { 1 };
+            assert_eq!(slots, [(top - below, world)], "kill first: {kill_first}");
+        }
+    }
+
+    /// Room 604's script moves Mr. X (`pos_set`) and bleeds his part 9 in
+    /// one pass, and later Ada the same way: `Get_matrix` gives the part's
+    /// `Workm`, which is still the last draw's, so the blood starts where
+    /// the body stood (`mrx_604_leon`, ticks 1032 and 1349).
+    #[test]
+    fn an_effect_on_an_enemys_part_starts_where_the_part_was_last_drawn() {
+        let drawn = vec![Some(crate::player2::Matrix {
+            m: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [100, -1000, 200],
+        })];
+        // A zombie, and Ada as a scene's character.
+        for id in [0x1F, 0x43] {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("1020").unwrap();
+            let set = [
+                0, 2, id, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+            ];
+            exec(&mut game, "sce_em_set", &set);
+            game.re2.effects.test_enter_room_with(7, 0);
+            let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+            assert_eq!(character.zombie.is_some(), id == 0x1F);
+            match character.zombie.as_mut() {
+                Some(zombie) => zombie.drawn = drawn.clone(),
+                None => character.work.parts = drawn.clone(),
+            }
+            exec(&mut game, "work_set", &[WK_ENEMY, 2]);
+            exec(&mut game, "pos_set", &[0, -9000, 0, -9000]);
+            // Enemy 2's part 0, 50 along `z`.
+            exec(&mut game, "sce_espr_on", &[0, 7, 0x2C0, 0x800, 0, 0, 50, 0]);
+            assert_eq!(game.re2.pending_esprs.len(), 1);
+            crate::character2::run_esprs(
+                &mut game,
+                &crate::state::RoomState::default(),
+                &crate::pack::Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap())
+                    .unwrap(),
+                &mut crate::enemy::EntityModelCache::default(),
+                &[],
+            );
+            game.re2.effects.tick(&mut Default::default(), None);
+            let trace = game.re2.effects.trace_field();
+            assert!(trace.ends_with(",100,-1000,250"), "{id:#x}: {trace}");
+        }
     }
 
     /// Room 202's scene with Marvin reads the player's `Type & 0xFF` to choose

@@ -1,0 +1,5 @@
+# room 507: try the power switch, answer Yes, then stand through the scene and the fight
+360 confirm
+364
+420 confirm
+424
