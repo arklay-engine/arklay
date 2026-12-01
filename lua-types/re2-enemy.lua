@@ -1545,6 +1545,11 @@ function Re2EnemyApi:gacha() end
 ---@return integer keys
 function Re2EnemyApi:key_trg() end
 
+---`Key`: every key held this tick, as `Pad_set` maps them
+---(`0x40` is the fire button).
+---@return integer keys
+function Re2EnemyApi:key() end
+
 -- # Acting on the player
 
 ---Set the player's life. A life below 0 starts `Die` (`fg_system`'s

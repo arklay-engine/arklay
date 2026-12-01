@@ -1204,6 +1204,7 @@ impl UserData for Api {
         methods.add_method_mut("player_id", |_, e, ()| Ok(e.em().world.player_id));
         methods.add_method_mut("gacha", |_, e, ()| Ok(e.em().world.gacha));
         methods.add_method_mut("key_trg", |_, e, ()| Ok(e.em().world.key_trg));
+        methods.add_method_mut("key", |_, e, ()| Ok(e.em().world.key));
         methods.add_method_mut("pl_set_damage_cnt", |_, e, value: i64| {
             e.em().world.pl.damage_cnt = value as u8;
             Ok(())
@@ -10066,6 +10067,14 @@ mod tests {
                  function e:goto_ck() return w.off_line or 0 end
                  function e:player_approach() return w.arrived or false end
                  function e:rotate(angle, x, z) return x, z end
+                 function e:restore_routine() w.r = w.last or {{ [0] = 1, 1, 0, 0 }} end
+                 function e:damage_flg() return w.dflg or 0 end
+                 function e:damage_no() return w.dno or 0 end
+                 function e:set_damage_no(v) w.dno = v end
+                 function e:damage_cnt() return w.dc or 0 end
+                 function e:set_damage_cnt(v) w.dc = v end
+                 function e:weapon() return w.weapon or 2 end
+                 function e:key() return w.key or 0 end
                  {}
                  local inner = update
                  TICK = 0
@@ -10363,6 +10372,229 @@ mod tests {
             assert_eq!(weights[18..22], [4076, 4096, 4096, 4076]);
             assert_eq!(weights[29..32], [2438, 1658, 1310]);
             assert_eq!(weights[38..41], [20, 0, 0]);
+        }
+
+        /// A hit (`Routine_0` 2 with the weapon in `Routine_1`) on a tyrant
+        /// that was standing: the effects it drew, the draws, and its
+        /// reaction, flinch counts and routines after `ticks`.
+        fn hit(weapon: i64, setup: &str, ticks: usize) -> (mlua::Lua, Vec<String>) {
+            let setup = format!(
+                "w.r = {{ [0] = 2, {weapon}, 0, 0 }} w.last = {{ [0] = 1, 0, 1, 0 }} {setup}"
+            );
+            run(&tyrant(), &setup, ticks, &["effect", "call_effect"])
+        }
+
+        /// `FUN_00482100`: a handgun's hit is one drop of blood where a part
+        /// was (size `0x2000`, a row of the side's six for where the shot
+        /// landed, `+0x1d2` as `Weapon_at_ck` left it) and never a flinch: it
+        /// goes on with what it was doing, and `+0x234` starts again.
+        #[test]
+        fn a_handguns_hit_bleeds_and_is_shrugged_off() {
+            let (lua, log) = hit(2, "w.vars = { [11] = 50 } w.draws = { 5 }", 1);
+            // Row 5 of the table: 100 off its facing.
+            assert_eq!(log, ["call_effect(0,6,8192,-100,0,0,0)"]);
+            let state: (i64, i64, i64, i64) =
+                eval(&lua, "return w.drawn, w.dno, w.vars[4], w.vars[11]");
+            assert_eq!(state, (1, 0, 2, 1));
+            assert_eq!(routines(&lua), [1, 0, 1, 0]);
+            // From behind: the other half of the table.
+            let (_, log) = hit(2, "w.behind = true w.draws = { 5 }", 1);
+            assert_eq!(log, ["call_effect(0,6,8192,2301,0,0,0)"]);
+            // A shot in the second band's middle (`Damage_no` 4): the second
+            // six, whatever the hit before it left there. Row 6 is 200 the
+            // other way.
+            let (lua, log) = hit(2, "w.dno = 4 w.draws = { 0 }", 1);
+            assert_eq!(log, ["call_effect(0,6,8192,-200,0,0,0)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.dno"), 0);
+            // From behind and low (`Damage_no` 8): the last six, row 31.
+            let (_, log) = hit(2, "w.dno = 8 w.behind = true w.draws = { 1 }", 1);
+            assert_eq!(log, ["call_effect(0,6,8192,-1799,0,0,0)"]);
+            // A hit that found it in a hit already walks.
+            let (lua, _) = hit(2, "w.last = { [0] = 2, 0xFF, 0, 1 }", 1);
+            assert_eq!(routines(&lua), [1, 1, 0, 0]);
+        }
+
+        /// The shotgun's hit is six drops, and one hit in three makes it
+        /// flinch (`FUN_004822f0`), from in front or from behind
+        /// (`Damage_flg`'s `0x20`); the first hit of a session only starts
+        /// the count, and a hit during the charge's run isn't counted.
+        #[test]
+        fn one_shotgun_hit_in_three_makes_it_flinch() {
+            let state = |lua: &mlua::Lua| -> (i64, i64, i64, i64) {
+                eval(lua, "return w.drawn, w.dno, w.vars[30], w.vars[31]")
+            };
+            let (lua, log) = hit(7, "", 1);
+            assert_eq!(log.len(), 6);
+            assert!(
+                log[..4]
+                    .iter()
+                    .all(|call| call.starts_with("call_effect(0,6,9216,"))
+            );
+            assert!(
+                log[4..]
+                    .iter()
+                    .all(|call| call.starts_with("call_effect(0,6,8960,"))
+            );
+            assert_eq!(state(&lua), (6, 0, -1, 0));
+            // The second: a new count of three, the draw's place in it.
+            let second = "w.vars = { [30] = -1 } w.draws = { 0, 0, 0, 0, 0, 0, 3 }";
+            let (lua, _) = hit(7, second, 1);
+            assert_eq!(state(&lua), (8, 1, 3, 0));
+            assert_eq!(routines(&lua), [2, 0xFF, 0, 1]);
+            let (lua, _) = hit(7, &format!("{second} w.dflg = 0x20"), 1);
+            assert_eq!(state(&lua).1, 2);
+            let (lua, _) = hit(
+                7,
+                "w.vars = { [30] = -1 } w.draws = { 0, 0, 0, 0, 0, 0, 4 }",
+                1,
+            );
+            assert_eq!(state(&lua), (7, 0, 3, i64::from(i32::MIN)));
+            // The third of those three flinches without a draw.
+            let (lua, _) = hit(7, "w.vars = { [30] = 2, [31] = -0x80000000 }", 1);
+            assert_eq!(state(&lua), (7, 1, 1, 0));
+            // The charge's run: no count.
+            let (lua, _) = hit(7, "w.vars = { [1] = 1, [30] = 2, [31] = -0x80000000 }", 1);
+            assert_eq!(state(&lua), (6, 0, 2, i64::from(i32::MIN)));
+        }
+
+        /// The magnum's is one hit in four, on its own count; the grenade
+        /// rounds' blood stays on the part.
+        #[test]
+        fn the_magnum_and_the_grenades_have_their_own_blood_and_counts() {
+            let (lua, log) = hit(5, "w.vars = { [28] = -1 } w.draws = { 0, 5 }", 1);
+            assert_eq!(log, ["call_effect(0,6,8192,0,0,0,0)"]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.drawn, w.vars[28], w.vars[29]");
+            assert_eq!(state, (2, 4, i64::from(i32::MIN)));
+            let (_, log) = hit(9, "", 1);
+            assert_eq!(log.len(), 3);
+            assert!(log.iter().all(|call| call.starts_with("effect(4,6,4352,")));
+            let (_, log) = hit(0xB, "", 1);
+            assert_eq!(log.len(), 3);
+            assert!(log.iter().all(|call| call.starts_with("effect(4,9,4352,")));
+            let (_, log) = hit(0xA, "", 1);
+            assert_eq!(log.len(), 5);
+            assert!(log.iter().all(|call| call.starts_with("effect(4,6,4352,")));
+        }
+
+        /// `FUN_00482100`'s switch, weapon by weapon: what each draws on the
+        /// hit's tick, and which count of hits it is one of (the fours',
+        /// `+0x6895e4`, the threes', `+0x6895f4`, or neither). Each count
+        /// here is one hit from a flinch.
+        #[test]
+        fn each_weapon_has_its_blood_and_its_count() {
+            // (weapon, effects, the four's count is used, the three's is).
+            let table: [(i64, usize, bool, bool); 18] = [
+                (1, 0, true, false),
+                (2, 1, false, false),
+                (3, 1, false, false),
+                (4, 1, false, false),
+                (5, 1, true, false),
+                (6, 1, true, false),
+                (7, 6, false, true),
+                (8, 8, false, true),
+                (9, 3, false, true),
+                (0xA, 5, false, false),
+                (0xB, 3, false, true),
+                (0xC, 0, false, false),
+                (0xD, 1, true, false),
+                (0xE, 0, false, true),
+                (0xF, 1, false, false),
+                (0x10, 0, true, false),
+                (0x12, 1, true, false),
+                (0x13, 0, true, false),
+            ];
+            let due = "w.vars = { [28] = 2, [29] = -0x80000000, [30] = 2, [31] = -0x80000000 }";
+            for (weapon, effects, four, three) in table {
+                let (lua, log) = hit(weapon, due, 1);
+                assert_eq!(log.len(), effects, "weapon {weapon:#x}");
+                let state: (i64, i64, i64) = eval(&lua, "return w.vars[28], w.vars[30], w.dno");
+                let expected = (
+                    if four { 1 } else { 2 },
+                    if three { 1 } else { 2 },
+                    i64::from(four || three),
+                );
+                assert_eq!(state, expected, "weapon {weapon:#x}");
+            }
+        }
+
+        /// The flinch from in front (`0x482660`) draws which of clips 6 and
+        /// 7, plays it turning to the player, and walks; the one from behind
+        /// (`0x4826d0`) is clip 5.
+        #[test]
+        fn a_flinch_plays_its_clip_and_walks() {
+            let flinch = |reaction: i64, setup: &str| {
+                let setup = format!("w.r = {{ [0] = 2, 0xFF, 0, 0 }} w.dno = {reaction} {setup}");
+                let (lua, log) = run(&tyrant(), &setup, 1, &["goto_point"]);
+                let state: (i64, i64) = eval(&lua, "return w.no, w.drawn");
+                (routines(&lua), state, log.len())
+            };
+            assert_eq!(flinch(1, ""), (vec![2, 0xFF, 0, 1], (6, 1), 1));
+            assert_eq!(flinch(1, "w.draws = { 3 }").1, (7, 1));
+            assert_eq!(flinch(1, "w.ended = true").0, [2, 0xFF, 0, 2]);
+            let done = "w.r = { [0] = 2, 0xFF, 0, 2 } w.dno = 1";
+            assert_eq!(routines(&run(&tyrant(), done, 1, &[]).0), [1, 1, 0, 0]);
+            assert_eq!(flinch(2, ""), (vec![2, 0xFF, 0, 0], (5, 0), 0));
+            assert_eq!(flinch(2, "w.ended = true").0, [2, 0xFF, 0, 1]);
+            let done = "w.r = { [0] = 2, 0xFF, 0, 1 } w.dno = 2";
+            assert_eq!(routines(&run(&tyrant(), done, 1, &[]).0), [1, 1, 0, 0]);
+        }
+
+        /// The spark shot's hit (`FUN_00482540`) goes on for 21 ticks, a
+        /// record of `0x529988` a tick: eight of them are sparks on a part
+        /// (kind 6, size `Rnd * 2 + 0x1400`), and then it stops.
+        #[test]
+        fn the_spark_shot_sparks_on_for_twenty_one_ticks() {
+            let (lua, log) = hit(0xE, "w.draws = { 9 }", 30);
+            let parts: Vec<&str> = log
+                .iter()
+                .map(|call| call.split(',').nth(4).unwrap())
+                .collect();
+            assert_eq!(parts, ["5", "13", "2", "5", "19", "6", "14", "4"]);
+            assert_eq!(log[0], "effect(6,0,5138,0,5,600,-500,-400)");
+            assert!(
+                log[1..]
+                    .iter()
+                    .all(|call| call.starts_with("effect(6,0,5120,0,"))
+            );
+            let state: (i64, i64, i64) = eval(&lua, "return w.drawn, w.vars[5], w.vars[6]");
+            assert_eq!(state, (8, 0, 0x16));
+        }
+
+        /// The sub-machine gun's hit (`FUN_00482450`) is a drop at once and,
+        /// while fire is held, one more on the third, sixth and ninth tick
+        /// after; a hit meanwhile starts it again.
+        #[test]
+        fn the_smgs_hit_bleeds_on_while_fire_is_held() {
+            let sizes = |log: &[String]| -> Vec<String> {
+                log.iter()
+                    .map(|call| call.split(',').nth(2).unwrap().to_string())
+                    .collect()
+            };
+            let (lua, log) = hit(0xF, "w.key = 0x40", 12);
+            assert_eq!(sizes(&log), ["8192", "6144", "6144", "6144"]);
+            let state: (i64, i64) = eval(&lua, "return w.vars[5], w.vars[6]");
+            assert_eq!(state, (0, 11));
+            let (_, log) = hit(0xF, "", 12);
+            assert_eq!(sizes(&log), ["8192"]);
+            let (lua, log) = hit(0xF, "w.key = 0x40", 5);
+            assert_eq!(sizes(&log), ["8192", "6144"]);
+            lua.load("w.r = { [0] = 2, 15, 0, 0 } update(e)")
+                .exec()
+                .unwrap();
+            let count: i64 = eval(&lua, "return w.vars[6]");
+            assert_eq!(count, 2);
+        }
+
+        /// `Em_2B`: with the rocket launcher in the player's hands
+        /// `Damage_cnt` has `0x80`, and loses it with any other weapon.
+        #[test]
+        fn the_rocket_launcher_in_hand_keeps_shots_off_it() {
+            let cnt = |setup: &str| -> i64 {
+                let setup = format!("w.r = {{ [0] = 1, 0, 1, 0 }} {setup}");
+                eval(&run(&tyrant(), &setup, 1, &[]).0, "return w.dc")
+            };
+            assert_eq!(cnt("w.weapon = 0x11 w.dc = 3"), 0x83);
+            assert_eq!(cnt("w.weapon = 2 w.dc = 0x83"), 3);
         }
     }
 }

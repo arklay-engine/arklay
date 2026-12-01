@@ -509,10 +509,6 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
         .filter(|(slot, _)| *slot != SPLAYER_SLOT)
         .filter_map(|(slot, character)| {
             let character = character.as_deref()?;
-            // The Super Tyrant's hits (`Routine_0` 2 and 3) aren't ported yet.
-            if character.id == crate::zombie2::TYRANT_ID {
-                return None;
-            }
             let zombie = character.zombie.as_ref()?;
             let pos = character.body.pos;
             Some(crate::weapon2::Target {
@@ -962,6 +958,7 @@ fn run_zombie(
         Vec::new()
     };
     let key_trg = re2.key_trg;
+    let key = re2.key;
     let gacha = key_trg & 0x34F != 0;
     let same_id = re2
         .characters
@@ -1027,6 +1024,7 @@ fn run_zombie(
         player_life,
         gacha,
         key_trg,
+        key,
         player_id,
         knocks: Vec::new(),
         player,

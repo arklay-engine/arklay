@@ -939,6 +939,9 @@ pub fn take_hit(
     zombie.life = zombie.life.wrapping_sub(hit.damage);
     zombie.shot_high = hit.high;
     let dead = zombie.life < 0;
+    // `Tmp_routine = Routine` (`0x4D3BA1`), at each hit: a second one before
+    // the body's move saves the first's.
+    zombie.last_routine = character.work.routine;
     character.work.routine = [if dead { 3 } else { 2 }, hit.weapon, 0, 0];
     let region = usize::from(2 - hit.region.min(2));
     let left = zombie.d_life[region].wrapping_sub(hit.stun);
@@ -976,6 +979,8 @@ pub fn take_blast(
     };
     zombie.life = zombie.life.wrapping_sub(hit.damage);
     let dead = zombie.life < 0;
+    // `0x4D810A`: as `Weapon_at_ck`'s.
+    zombie.last_routine = character.work.routine;
     character.work.routine = [if dead { 3 } else { 2 }, hit.weapon, 0, 0];
     zombie.damage_flg = zombie.damage_flg & 0xFF00 | u16::from(hit.flags);
     zombie.damage_no = hit.damage_no;
@@ -1149,6 +1154,8 @@ pub struct World<'a> {
     pub gacha: bool,
     /// `Key_trg` (`0x9885FE`): the keys that rose this tick.
     pub key_trg: u16,
+    /// `Key`: the keys held, as `Pad_set` maps them.
+    pub key: u16,
     /// `Id`, which picks how a crawler's end looks.
     pub player_id: u8,
     /// The slots this zombie's stumble ran into.
@@ -4085,16 +4092,21 @@ mod tests {
             flags: 0,
         };
         let from = character.body.pos;
+        character.work.routine = [1, 4, 1, 0];
         take_hit(&mut character, &mut zombie, &hit, from);
         assert_eq!(zombie.life, 5);
         assert_eq!(character.work.routine, [2, 2, 0, 0]);
         assert_eq!(zombie.d_life, [2, 9, 9]);
         assert_eq!(zombie.damage_no, 5);
         assert_eq!(zombie.damage_cnt, 0x85);
+        // `Tmp_routine`: what the hit took the body out of.
+        assert_eq!(zombie.last_routine, [1, 4, 1, 0]);
 
+        // A second hit before the body moves saves the first's routine.
         take_hit(&mut character, &mut zombie, &hit, from);
         assert_eq!(zombie.life, -10);
         assert_eq!(character.work.routine, [3, 2, 0, 0]);
+        assert_eq!(zombie.last_routine, [2, 2, 0, 0]);
         // A count below nothing stays at its floor.
         assert_eq!(zombie.d_life, [0xFF, 9, 9]);
     }

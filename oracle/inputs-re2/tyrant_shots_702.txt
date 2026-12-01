@@ -1,0 +1,78 @@
+# room 702, in the plugs' area: the plugs as tyrant_plug_702.txt, then aim at the tyrant as it is let go and fire
+# every 30 ticks (a throw or a stagger takes the pad; the aim comes back with the player)
+354 start
+358
+390 down
+394
+410 confirm
+414
+430 confirm
+434
+480 action
+516
+520 action
+556
+560 action
+596
+600 action
+636
+640 action
+676
+680 action
+716
+720 action
+756
+760 action
+796
+1118 aim
+1130 aim fire
+1135 aim
+1160 aim fire
+1165 aim
+1190 aim fire
+1195 aim
+1220 aim fire
+1225 aim
+1250 aim fire
+1255 aim
+1280 aim fire
+1285 aim
+1310 aim fire
+1315 aim
+1340 aim fire
+1345 aim
+1370 aim fire
+1375 aim
+1400 aim fire
+1405 aim
+1430 aim fire
+1435 aim
+1460 aim fire
+1465 aim
+1490 aim fire
+1495 aim
+1520 aim fire
+1525 aim
+1550 aim fire
+1555 aim
+1580 aim fire
+1585 aim
+1610 aim fire
+1615 aim
+1640 aim fire
+1645 aim
+1670 aim fire
+1675 aim
+1700 aim fire
+1705 aim
+1730 aim fire
+1735 aim
+1760 aim fire
+1765 aim
+1790 aim fire
+1795 aim
+1820 aim fire
+1825 aim
+1850 aim fire
+1855 aim
+1890

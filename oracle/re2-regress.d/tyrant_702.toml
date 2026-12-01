@@ -72,3 +72,107 @@ requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 2", "zm0.r1 == 5", "zm0.r1 
 frames = [344, 1899]
 frame_stride = 8
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"
+
+# The handgun, fired every 30 ticks from where the scene leaves the player: each hit bleeds and none makes it flinch
+[[run]]
+name = "tyrant_handgun_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1900
+setup_script = "tyrant_handgun_702.lua"
+input = "tyrant_shots_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.life < 20200"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 2 --give 0:2:200"
+
+# The magnum: one hit in four makes it flinch, and under 20000 life it raises `Sce_free2` for the room
+[[run]]
+name = "tyrant_magnum_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1900
+setup_script = "tyrant_magnum_702.lua"
+input = "tyrant_shots_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.r1 == 255", "zm0.life < 20000"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 5 --give 0:5:200"
+
+# The shotgun: one hit in three makes it flinch
+[[run]]
+name = "tyrant_shotgun_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1900
+setup_script = "tyrant_shotgun_702.lua"
+input = "tyrant_shots_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.r1 == 255", "zm0.life < 20200"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 7 --give 0:7:200"
+
+# The rocket launcher thrown in: its life under 20000 (`Sce_free2`) and a walk more than 2800 from the player
+# (`Sce_free3`) on one tick are the room's scene (`main_0B` to `main_0C`), and the launcher is taken after it
+[[run]]
+name = "tyrant_launcher_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1840
+setup_script = "tyrant_magnum_702.lua"
+input = "tyrant_launcher_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.life < 20000", "cam == 11", "inv has 11"]
+frames = [344, 1839]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 5 --give 0:5:200"
+
+# The sub-machine gun, EQUIPped through the status screen before the plug: no hit makes it flinch, and each bleeds
+# on (`+0x220`'s `FUN_00482450`) while the fire is held
+[[run]]
+name = "tyrant_smg_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1900
+setup_script = "tyrant_smg_702.lua"
+input = "tyrant_burst_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.life < 20100"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0xF:100"
+
+# The flamethrower, EQUIPped the same way: its flames' hits are the one-in-four class, with no blood
+[[run]]
+name = "tyrant_flame_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1900
+setup_script = "tyrant_flame_702.lua"
+input = "tyrant_burst_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.r0 == 2", "zm0.r1 == 255", "zm0.life < 20000"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0x10:100"
