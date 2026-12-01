@@ -1032,9 +1032,9 @@ const SCRIPTS: &[(&str, &str)] = &[
 /// no font the converter can use, and no pack says which it was: a change to
 /// it asks every pack for a rebuild.
 ///
-/// With [`SOURCES_ENV`] set it is [`bare_source_hash`], which is what a
-/// conversion run with it writes: the scripts and the language file's own
-/// lines are then no pack's, but that folder's.
+/// With [`SOURCES_ENV`] set it is the fingerprint of a pack without the
+/// scripts and the language file's own lines, which is what a conversion
+/// run with it writes: they are then no pack's, but that folder's.
 pub fn packed_source_hash() -> String {
     match sources_dir() {
         Some(_) => bare_source_hash(),
@@ -1063,9 +1063,9 @@ fn source_hash(scripts: &[(&str, &str)]) -> String {
 /// game is played from in place of the copies built into this binary, so
 /// that an edit to a script needs no new build and no new pack. With it set
 /// a conversion leaves those files out of the pack, which then depends on
-/// the installation and the converter alone, and [`layer_sources`] takes
-/// them from the folder each time such a pack is opened. Shipped builds read
-/// it like any other; nothing sets it but a developer.
+/// the installation and the converter alone, and such a pack is given the
+/// folder's files each time it is opened. Shipped builds read it like any
+/// other; nothing sets it but a developer.
 pub const SOURCES_ENV: &str = "ARKLAY_RE2_SOURCES";
 
 /// The folder [`SOURCES_ENV`] names, when it is set.
@@ -1079,10 +1079,10 @@ fn sources_dir() -> Option<PathBuf> {
 /// without the checked-in files (by this converter: [`bare_source_hash`])
 /// the files of that folder as they are now, so that it reads entry for
 /// entry as the pack a conversion of those files would write, but for its
-/// manifest's fingerprint. A file there that this build doesn't list, or one
-/// missing, fails the open. Any other pack is left as it is: one that holds
-/// its own scripts is judged by its fingerprint, which with the variable set
-/// is no longer current.
+/// manifest's fingerprint. A file there that this build doesn't list, one
+/// missing, or a language file a conversion would refuse fails the open.
+/// Any other pack is left as it is: one that holds its own scripts is judged
+/// by its fingerprint, which with the variable set is no longer current.
 pub(crate) fn layer_sources(pack: &mut crate::pack::Pack) -> Result<()> {
     match sources_dir() {
         Some(dir) => layer_sources_from(pack, &dir)
@@ -1103,7 +1103,7 @@ fn layer_sources_from(pack: &mut crate::pack::Pack, dir: &Path) -> Result<()> {
     }
     let rest = String::from_utf8(pack.read(LANGUAGE_ENTRY)?.into_owned())
         .context("the pack's language file is not UTF-8")?;
-    pack.set_files(Sources::from_dir(dir)?.files(&rest))
+    pack.set_files(Sources::from_dir(dir)?.files(&rest)?)
 }
 
 /// The checked-in files a pack takes as they are: the scripts and the
@@ -1185,14 +1185,17 @@ impl Sources {
 
     /// The pack entries a conversion writes from these files: each script,
     /// and the language file, whose own lines come before `rest`, the lines
-    /// the converter adds ([`text::language_file`]).
-    fn files(self, rest: &str) -> Vec<(String, Vec<u8>)> {
-        let language = format!("{}{rest}", self.language).into_bytes();
-        self.scripts
+    /// the converter adds ([`text::language_file`]), and which must parse as
+    /// a conversion's does.
+    fn files(self, rest: &str) -> Result<Vec<(String, Vec<u8>)>> {
+        let language = format!("{}{rest}", self.language);
+        crate::language::Language::parse(&language).context("invalid RE2 language file")?;
+        Ok(self
+            .scripts
             .into_iter()
             .map(|(entry, source)| (entry.to_owned(), source.into_owned().into_bytes()))
-            .chain([(LANGUAGE_ENTRY.to_owned(), language)])
-            .collect()
+            .chain([(LANGUAGE_ENTRY.to_owned(), language.into_bytes())])
+            .collect())
     }
 }
 

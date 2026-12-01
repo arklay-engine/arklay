@@ -913,3 +913,141 @@ fn hash_border_rejects_a_texture_smaller_than_the_border_picture() {
     let output = run(&["hash", path.to_str().unwrap(), "--border"]);
     assert_failure(&output, "too small");
 }
+
+/// Run the binary with `args` and `script` on its standard input, with
+/// `ARKLAY_RE2_SOURCES` naming `sources` or unset.
+fn run_with_sources(args: &[&str], sources: Option<&Path>, script: &str) -> Output {
+    use std::io::Write as _;
+    let mut command = Command::new(env!("CARGO_BIN_EXE_arklay"));
+    command
+        .args(args)
+        .env(
+            "ARKLAY_CONFIG_DIR",
+            std::env::temp_dir().join("arklay-cli-no-config"),
+        )
+        .env_remove("ARKLAY_RE2_SOURCES")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    if let Some(sources) = sources {
+        command.env("ARKLAY_RE2_SOURCES", sources);
+    }
+    let mut child = command.spawn().expect("the arklay binary runs");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(script.as_bytes())
+        .unwrap();
+    child.wait_with_output().expect("the arklay binary runs")
+}
+
+/// `ARKLAY_RE2_SOURCES` from the command line: a conversion run with it
+/// writes a pack with no script in it, every command that opens that pack
+/// with the variable set reads the folder's files as they are then, and
+/// `load_game_pack` calls the pack current only with the variable set, and a
+/// pack with scripts of its own current only without it.
+#[test]
+fn an_re2_pack_converted_without_its_scripts_takes_them_from_the_sources_folder() {
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let path = entry.unwrap().path();
+            let dest = to.join(path.file_name().unwrap());
+            if path.is_dir() {
+                copy(&path, &dest);
+            } else {
+                fs::copy(&path, &dest).unwrap();
+            }
+        }
+    }
+    let dir = TempDir::new("re2-sources");
+    // The smallest RE2 install: one room with one camera cut.
+    let mut rdt = vec![0u8; 0x100];
+    rdt[1] = 1;
+    rdt[0x08..0x0C].copy_from_slice(&0x64u32.to_le_bytes());
+    rdt[0x24..0x28].copy_from_slice(&0x64u32.to_le_bytes());
+    let install = dir.join("install");
+    fs::create_dir_all(install.join("Pl0/Rdt")).unwrap();
+    fs::write(install.join("Pl0/Rdt/ROOM1000.RDT"), rdt).unwrap();
+    let sources = dir.join("sources");
+    copy(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("games/re2"),
+        &sources,
+    );
+    let script = sources.join("lib/zombie.lua");
+    let edited = format!("{}-- edited\n", fs::read_to_string(&script).unwrap());
+    fs::write(&script, &edited).unwrap();
+
+    let convert = |name: &str, sources: Option<&Path>| {
+        let pack = dir.join(name);
+        let output = run_with_sources(
+            &[
+                "pack",
+                "convert",
+                "game",
+                install.to_str().unwrap(),
+                "--game",
+                "re2",
+                "--out",
+                pack.to_str().unwrap(),
+            ],
+            sources,
+            "",
+        );
+        assert!(output.status.success(), "{}", stderr(&output));
+        pack
+    };
+    let bare = convert("bare.akpak", Some(&sources));
+    let whole = convert("whole.akpak", None);
+    let list = |pack: &Path, sources: Option<&Path>| {
+        let output = run_with_sources(&["pack", "list", pack.to_str().unwrap()], sources, "");
+        assert!(output.status.success(), "{}", stderr(&output));
+        stdout(&output)
+    };
+    assert!(!list(&bare, None).contains(".lua"));
+    assert!(list(&bare, Some(&sources)).contains(" lib/zombie.lua\n"));
+    assert!(list(&whole, None).contains(" lib/zombie.lua\n"));
+
+    // The folder's files as they are when the pack is opened.
+    let out = dir.join("out");
+    let output = run_with_sources(
+        &[
+            "pack",
+            "extract",
+            bare.to_str().unwrap(),
+            "--out",
+            out.to_str().unwrap(),
+        ],
+        Some(&sources),
+        "",
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        fs::read_to_string(out.join("lib/zombie.lua")).unwrap(),
+        edited
+    );
+
+    let stale = "was converted from other sources than this build's";
+    let load = |pack: &Path, sources: Option<&Path>| {
+        let script = format!("load_game_pack({})\n", lua_path(pack));
+        stderr(&run_with_sources(
+            &["script", "--headless", "-"],
+            sources,
+            &script,
+        ))
+    };
+    assert!(!load(&bare, Some(&sources)).contains(stale));
+    assert!(load(&bare, None).contains(stale));
+    assert!(!load(&whole, None).contains(stale));
+    assert!(load(&whole, Some(&sources)).contains(stale));
+
+    // A file the build doesn't list fails the open, by name.
+    fs::write(sources.join("lib/new.lua"), "return {}\n").unwrap();
+    let output = run_with_sources(
+        &["pack", "list", bare.to_str().unwrap()],
+        Some(&sources),
+        "",
+    );
+    assert_failure(&output, "lib/new.lua is not a file this build packs");
+}

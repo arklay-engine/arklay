@@ -20,6 +20,7 @@ runner" in oracle/re2.md.
 from __future__ import annotations
 
 import argparse
+import atexit
 import concurrent.futures
 import contextlib
 import datetime
@@ -1502,19 +1503,38 @@ def self_test_base_pack() -> str | None:
                 pass
             if len(converted) != 5:
                 return "a pack was converted with no install"
-            # A run fails when games/re2 changed under it, and marks the cache's pack as in use.
-            os.utime(first, (0, 0))
-            real_run = globals()["run_cached"]
-            globals()["run_cached"] = lambda run, ctx: {"name": "a", "problems": [], "notes": [], "text": ""}
+            # A pack isn't kept when the binary changed under its conversion, nor put over one another runner
+            # placed meanwhile.
             try:
-                kept = run_checked({}, {"touch": first, "scripts_changed": lambda: False})
-                failed = run_checked({}, {"touch": None, "scripts_changed": lambda: True})
-            finally:
-                globals()["run_cached"] = real_run
-            if kept["problems"] or failed["problems"] != ["games/re2 changed while the runner played: run it again"]:
-                return f"a run under changed scripts isn't failed, or another is: {kept} {failed}"
-            if first.stat().st_mtime == 0:
-                return "a run doesn't mark the cache's pack as in use"
+                ensure_pack(other_game, out, "converter e\n", "scripts 3\n", cache, lambda: False)
+                return "a pack converted by a binary that changed meanwhile is taken"
+            except SystemExit:
+                pass
+            if len(converted) != 6 or len(list((cache / "packs").glob(f"{BASE_PREFIX}*"))) != 4:
+                return "a pack converted by a binary that changed meanwhile is kept"
+            fresh = root / "fresh.part"
+            fresh.write_bytes(b"late")
+            place_base(fresh, first)
+            if first.read_bytes() == b"late":
+                return "a newly converted pack replaces the one another runner placed"
+            # The runner's copy of games/re2: the files as they were, whatever the checkout holds later.
+            scripts = root / "re2"
+            (scripts / "lib").mkdir(parents=True)
+            (scripts / "lib" / "a.lua").write_text("return 1\n")
+            left = out / f"{SNAPSHOT_PREFIX}999999999"
+            left.mkdir()
+            copy = snapshot_scripts(out, scripts)
+            stamp = pack_stamp("c", copy)
+            if stamp != pack_stamp("c", scripts):
+                return "the copy of games/re2 isn't the folder's files"
+            (scripts / "lib" / "a.lua").write_text("return 2\n")
+            if pack_stamp("c", copy) != stamp or (copy / "lib" / "a.lua").read_text() != "return 1\n":
+                return "the copy of games/re2 follows an edit to the checkout"
+            if left.exists() and Path(f"/proc/{os.getpid()}").exists():
+                return "a dead runner's copy of games/re2 is left in the out folder"
+            shutil.rmtree(copy)
+            if own_lua("     120 bgm/000.wav\n      12 lua/hook.LUA\n       9 manifest.toml\n") != ["lua/hook.LUA"]:
+                return "a pack's own Lua isn't found in its listing"
     finally:
         globals()["convert_pack"] = real
         if root_env is not None:
@@ -3006,14 +3026,15 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
 # ---------------------------------------------------------------- pack
 
 
-def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None) -> tuple[Path, str]:
+def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None, same_binary=lambda: True) -> tuple[Path, str]:
     """The pack the runs play, and what they are built from for the verified results' key: `--pack`; else the base
     pack, one converted from `--game` or ARKLAY_RE2_ROOT without games/re2's files (SOURCES_ENV), which every arklay
     the runner starts takes from the checkout as it opens the pack. A base pack depends on the converter
     (`converter_id`) and the install alone, so it is kept in the shared cache's `packs/` under a name made of the
     two, and any out folder, worktree or runner with the same converter and install takes it as it is, whatever
-    its games/re2; with no cache it is kept in the out folder. `want` is the converter and the checkout's games/re2
-    (`pack_stamp`)."""
+    its games/re2; with no cache it is kept in the out folder. `want` is the converter and the scripts the runs
+    play (`pack_stamp`); `same_binary` says whether arklay is still the binary `converter` was read from, without
+    which a pack it has just converted isn't kept."""
     if args.pack:
         pack = Path(args.pack).expanduser().resolve()
         if not pack.exists():
@@ -3031,14 +3052,19 @@ def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None) 
         if held.startswith(f"{base}game "):
             return local, want + held[len(base):]
         raise SystemExit("re2-regress: no --pack, and no --game or ARKLAY_RE2_ROOT to convert one from")
-    # The install is part of what a pack is made from: its rooms, models and sounds.
-    install = f"game {Path(game).expanduser().resolve()}\n"
+    # The install is part of what a pack is made from: its rooms, models and sounds. Resolved once, here: the
+    # converter runs in another folder, where a relative path would name another install.
+    game = Path(game).expanduser().resolve()
+    install = f"game {game}\n"
     if held == base + install:
         return local, want + install
     if cache is None:
         print(f"converting {game} to {local} (once for this converter)", flush=True)
         stamp.unlink(missing_ok=True)
         convert_pack(args.arklay, game, local)
+        if not same_binary():
+            local.unlink(missing_ok=True)
+            raise SystemExit(f"re2-regress: {args.arklay} changed while it converted the pack: run the runner again")
         stamp.write_text(base + install)
         return local, want + install
     shared = cache / "packs" / f"{BASE_PREFIX}{hashlib.sha256((base + install).encode()).hexdigest()}.akpak"
@@ -3055,6 +3081,9 @@ def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None) 
         part = shared.with_name(f"{shared.name}.{os.getpid()}.part")
         try:
             convert_pack(args.arklay, game, part)
+            if not same_binary():
+                raise SystemExit(f"re2-regress: {args.arklay} changed while it converted the pack: run the runner "
+                                 "again")
             place_base(part, shared)
         finally:
             part.unlink(missing_ok=True)
@@ -3062,9 +3091,9 @@ def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None) 
     return shared, want + install
 
 
-def convert_pack(arklay: Path, game: str, pack: Path) -> None:
+def convert_pack(arklay: Path, game: Path, pack: Path) -> None:
     subprocess.run(
-        [str(arklay), "pack", "convert", "game", game, "--game", "re2", "--out", str(pack)],
+        [str(arklay), "pack", "convert", "game", str(game), "--game", "re2", "--out", str(pack)],
         cwd=ROOT, check=True, stdout=subprocess.DEVNULL,
     )
 
@@ -3073,8 +3102,39 @@ def convert_pack(arklay: Path, game: str, pack: Path) -> None:
 # games/re2's files in it, one for each edit.
 BASE_PREFIX = "base-"
 # A pack of the shared cache, or a part of a conversion, goes once it is unused for PACK_IDLE seconds: a runner
-# touches its pack as it takes it and before each run it plays.
-PACK_IDLE = 3600
+# touches its pack as it takes it and every PACK_TOUCH seconds while it plays.
+PACK_IDLE, PACK_TOUCH = 3600, 300
+
+
+def keep_pack(pack: Path) -> None:
+    """Mark the cache's `pack` as in use for as long as this runner lives, so that no other runner prunes it under
+    a long batch."""
+    def touch():
+        while True:
+            time.sleep(PACK_TOUCH)
+            with contextlib.suppress(OSError):
+                os.utime(pack)
+    threading.Thread(target=touch, daemon=True).start()
+
+
+def snapshot_scripts(out: Path, scripts: Path = GAME_SCRIPTS) -> Path:
+    """A copy of the checkout's games/re2 for this runner alone, which every arklay it starts takes its scripts
+    from (SOURCES_ENV): the files a run plays are then the ones the results' key was made from (`pack_stamp` of the
+    copy), whatever is edited in the checkout while the runner plays. It is removed when the runner ends, and one
+    a killed runner left is removed by the next."""
+    if Path(f"/proc/{os.getpid()}").exists():
+        for left in out.glob(f"{SNAPSHOT_PREFIX}*"):
+            pid = left.name[len(SNAPSHOT_PREFIX):]
+            if not (pid.isdigit() and runner_alive(int(pid))):
+                shutil.rmtree(left, ignore_errors=True)
+    copy = out / f"{SNAPSHOT_PREFIX}{os.getpid()}"
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(scripts, copy)
+    atexit.register(shutil.rmtree, copy, ignore_errors=True)
+    return copy
+
+
+SNAPSHOT_PREFIX = ".games-re2."
 
 
 def base_stamp(converter: str) -> str:
@@ -3083,22 +3143,34 @@ def base_stamp(converter: str) -> str:
 
 
 def place_base(part: Path, shared: Path) -> None:
-    """Put a newly converted base pack in the cache as `shared`. Two converters whose sources differ elsewhere
-    write the same pack, so when the cache already holds these bytes under another name, `shared` becomes a hard
-    link to that file and the new copy is dropped: the cache holds one file for each pack that differs."""
+    """Put a newly converted base pack in the cache as `shared`, unless another runner has put that pack there
+    meanwhile. Two converters whose sources differ elsewhere write the same pack, so when the cache already holds
+    these bytes under another name, `shared` becomes a hard link to that file and the new copy is dropped: the
+    cache holds one file for each pack that differs."""
+    if shared.exists():
+        return
     size = part.stat().st_size
+    link = part.with_name(f"{part.name}.link")
     for other in shared.parent.glob(f"{BASE_PREFIX}*.akpak"):
-        link = part.with_name(f"{part.name}.link")
         try:
-            if other.stat().st_size != size or not filecmp.cmp(part, other, shallow=False):
+            if other.stat().st_size != size:
                 continue
+            # Linked first, so that the file compared is the one `shared` becomes, whatever happens to its name.
             os.link(other, link)
-            os.replace(link, shared)
-            print(f"re2-regress: it is the base pack {other.name}, byte for byte: one file for both", flush=True)
-            return
+            if filecmp.cmp(part, link, shallow=False):
+                os.replace(link, shared)
+                print(f"re2-regress: it is the base pack {other.name}, byte for byte: one file for both", flush=True)
+                return
         except OSError:  # pruned meanwhile, or a file system without hard links
+            pass
+        finally:
             link.unlink(missing_ok=True)
-    os.replace(part, shared)
+    try:
+        os.replace(part, shared)
+    except OSError:
+        # Where an open file can't be replaced, another runner's copy of this pack is in place and in use.
+        if not shared.exists():
+            raise
 
 
 def drop_full_pack(out: Path) -> None:
@@ -3112,13 +3184,15 @@ def drop_full_pack(out: Path) -> None:
 
 
 def prune_packs(folder: Path, keep: Path) -> None:
-    """Remove the shared cache's packs no runner is using (a runner touches its pack as it takes it and before
-    each run): a base pack other than `keep`, an older runner's pack with the scripts in it, and a part of a
-    conversion that died, each once it is unused for PACK_IDLE."""
-    now = time.time()
-    for path in [*folder.glob("*.akpak"), *folder.glob("*.part"), *folder.glob("*.link")]:
+    """Remove the shared cache's packs no runner is using (a runner touches its pack as it takes it and every few
+    minutes while it plays: `keep_pack`): a base pack other than `keep`, an older runner's pack with the scripts in
+    it, and what a conversion that died left (its `.part`, and the converter's own `.tmp`), each once it is unused
+    for PACK_IDLE."""
+    idle = lambda path: time.time() - path.stat().st_mtime > PACK_IDLE
+    for path in (path for kind in ("akpak", "part", "link", "tmp") for path in folder.glob(f"*.{kind}")):
         with contextlib.suppress(OSError):  # another runner may be removing it
-            if path != keep and now - path.stat().st_mtime > PACK_IDLE:
+            # Looked at twice: a runner may have taken it since the listing.
+            if path != keep and idle(path) and idle(path):
                 path.unlink()
 
 
@@ -3213,8 +3287,9 @@ def store_verified(cache: Path, key: str, result: dict) -> None:
 
 
 def pack_stamp(converter: str, scripts: Path = GAME_SCRIPTS) -> str:
-    """What a run plays in this checkout besides the install: the converter (`converter_id`) and every file under
-    games/re2 (read from the checkout as the pack is opened: SOURCES_ENV). The verified results' key holds it."""
+    """What a run plays besides the install: the converter (`converter_id`) and every file of `scripts`, the
+    runner's copy of games/re2 (`snapshot_scripts`), which arklay reads as it opens the pack (SOURCES_ENV). The
+    verified results' key holds it."""
     digest = hashlib.sha256(converter.encode())
     for path in sorted(p for p in scripts.rglob("*") if p.is_file()):
         digest.update(str(path.relative_to(scripts).as_posix()).encode())
@@ -3304,7 +3379,7 @@ def pack_manifest(arklay: Path, pack: Path) -> dict[str, str]:
         if line == "entries:":
             break
         if line.startswith("manifest: "):
-            fields["id"] = line.split()[1]
+            fields["id"], fields["kind"] = (line.split() + [""])[1:3]
         elif line.startswith("  ") and ": " in line:
             key, _, value = line.strip().partition(": ")
             fields[key] = value
@@ -3312,23 +3387,40 @@ def pack_manifest(arklay: Path, pack: Path) -> dict[str, str]:
 
 
 def check_pack(arklay: Path, pack: Path, given: bool) -> None:
-    """Refuse a pack that wouldn't play this checkout's games/re2, whichever way it came (converted, taken from the
-    cache, left in the out folder, or `given` with `--pack`): it must be a file with RE 2's manifest, its
-    conversion revision and fingerprint, and `load_game_pack` must not call it another build's. With SOURCES_ENV
-    set, the only pack that isn't is this converter's base pack, which holds no script and takes the checkout's."""
+    """Refuse a pack that wouldn't play this checkout's games/re2 and nothing else, whichever way it came
+    (converted, taken from the cache, left in the out folder, or `given` with `--pack`): it must be a file with
+    RE 2's base manifest, its conversion revision and fingerprint, hold no Lua of its own as it is on disk, and
+    `load_game_pack` must not call it another build's. With SOURCES_ENV set, the only pack that isn't is this
+    converter's base pack, which takes the scripts from the folder. A pack the runner keeps is removed when it is
+    refused, so that the next runner converts it again."""
     why = None
     if not pack.is_file():
         why = "is not a pack file"
     else:
         fields = pack_manifest(arklay, pack)
         missing = [field for field in ("convert_version", "source_hash") if field not in fields]
-        if fields.get("id") != "re2":
-            why = f"is not an RE 2 pack (manifest {fields.get('id', 'missing')})"
+        if fields.get("id") != "re2" or fields.get("kind") != "(base)":
+            why = f"is not an RE 2 game pack (manifest {fields.get('id', 'missing')} {fields.get('kind', '')})"
         elif missing:
             why = f"has no {' or '.join(missing)} in its manifest, so nothing says which scripts it holds"
         elif "seed" in fields or "generator_version" in fields:
             # `load_game_pack` doesn't compare a generated (seeded) pack's fingerprint.
             why = "is a generated (seeded) pack, whose scripts load_game_pack doesn't check"
+    if why is None:
+        # The entries of the file itself, which only an arklay without SOURCES_ENV lists.
+        env = {name: value for name, value in os.environ.items() if name != SOURCES_ENV}
+        try:
+            proc = subprocess.run([str(arklay), "pack", "list", str(pack)], capture_output=True, cwd=ROOT,
+                                  timeout=300, env=env)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise SystemExit(f"re2-regress: couldn't list {pack} to check it: {error}")
+        if proc.returncode:
+            tail = "\n".join(proc.stderr.decode("utf-8", "replace").strip().splitlines()[-5:])
+            raise SystemExit(f"re2-regress: arklay couldn't list {pack} (exit {proc.returncode}):\n{tail}")
+        lua = own_lua(proc.stdout.decode("utf-8", "replace"))
+        if lua:
+            why = (f"holds Lua of its own ({lua[0]}{f' and {len(lua) - 1} more' if len(lua) > 1 else ''}: a pack "
+                   f"converted without {SOURCES_ENV} set, or by an arklay from before the base pack)")
     if why is None:
         try:
             proc = subprocess.run([str(arklay), "script", "--headless", "-"],
@@ -3338,18 +3430,26 @@ def check_pack(arklay: Path, pack: Path, given: bool) -> None:
             raise SystemExit(f"re2-regress: couldn't open {pack} to check it: {error}")
         err = proc.stderr.decode("utf-8", "replace")
         if STALE_PACK in err:
-            why = ("holds scripts of its own, not the checkout's games/re2 (a pack converted without "
-                   f"{SOURCES_ENV} set, or by an arklay from before the base pack), or is another converter's")
+            why = "is another converter's"
         elif proc.returncode:
             tail = "\n".join(err.strip().splitlines()[-5:])
             raise SystemExit(f"re2-regress: arklay couldn't open {pack} (exit {proc.returncode}):\n{tail}")
     if why is None:
         return
-    fix = ("leave out --pack to have the runner convert one, or convert this one again with "
-           f"{SOURCES_ENV} set to the checkout's games/re2 (`arklay pack convert game INSTALL --game re2 --out PACK`)"
-           if given else "build arklay again if it is older than this runner, then delete the pack so that the "
-           "runner converts it again")
+    if given:
+        fix = ("leave out --pack to have the runner convert one, or convert this one again with "
+               f"{SOURCES_ENV} set to the checkout's games/re2 (`arklay pack convert game INSTALL --game re2 --out "
+               "PACK`)")
+    else:
+        pack.unlink(missing_ok=True)
+        fix = "it is removed; build arklay again if it is older than this runner, and run the runner again"
     raise SystemExit(f"re2-regress: {pack} {why}, so a run of it wouldn't test these scripts: {fix}")
+
+
+def own_lua(listing: str) -> list[str]:
+    """The Lua entries in `arklay pack list`'s lines (a size, then the entry)."""
+    entries = (line.split(None, 1)[-1].strip() for line in listing.splitlines())
+    return [entry for entry in entries if entry.lower().endswith(".lua")]
 
 
 def binary_identity(arklay: Path) -> tuple | None:
@@ -3811,18 +3911,6 @@ def run_cached(run: dict, ctx: dict) -> dict:
     return result
 
 
-def run_checked(run: dict, ctx: dict) -> dict:
-    """`run_cached`, with the cache's pack marked as in use, and a run failed when games/re2 changed under it: its
-    arklay read the files as it opened the pack, before or after the change."""
-    if ctx["touch"] is not None:
-        with contextlib.suppress(OSError):
-            os.utime(ctx["touch"])
-    result = run_cached(run, ctx)
-    if not result.get("cached") and not result.get("missing") and ctx["scripts_changed"]():
-        result["problems"].append("games/re2 changed while the runner played: run it again")
-    return result
-
-
 def start_resource_tracker() -> None:
     """Start multiprocessing's resource tracker with SIGHUP ignored, which it keeps. A hang-up sent to the
     runner's process group otherwise killed the tracker as well as stopping the runner, and the tracker started
@@ -3934,8 +4022,10 @@ def main() -> int:
     if SCRIPTS_INPUT not in (build_inputs(info) or {SCRIPTS_INPUT: ""}):
         raise SystemExit(f"re2-regress: {args.arklay} was built before the base pack (it packs games/re2 into every "
                          "pack, which this runner would keep through an edit): build it again")
-    # Every arklay started from here (the conversion, the check and the runs) takes this checkout's games/re2.
-    os.environ[SOURCES_ENV] = str(GAME_SCRIPTS)
+    # Every arklay started from here (the conversion, the check and the runs) takes this checkout's games/re2, as
+    # it is now.
+    sources = snapshot_scripts(out)
+    os.environ[SOURCES_ENV] = str(sources)
     sweep_capture_roots()
     start_resource_tracker()
     jobs = max(1, args.jobs)
@@ -3949,14 +4039,12 @@ def main() -> int:
         print(f"re2-regress: no cache ({error})", flush=True)
         cache = None
     converter = converter_id(args.arklay, info)
-    scripts = pack_stamp(converter)
-    pack, build = ensure_pack(args, out, converter, scripts, cache)
+    pack, build = ensure_pack(args, out, converter, pack_stamp(converter, sources), cache,
+                              lambda: binary_identity(args.arklay) == binary_stat)
     check_pack(args.arklay, pack.resolve(), bool(args.pack))
     ctx["pack"] = pack.resolve()
-    # The cache's own pack is touched before each run, so that no other runner prunes it under a long batch.
-    ctx["touch"] = pack if cache is not None and cache in pack.parents else None
-    # Each arklay reads games/re2 as it opens the pack, so the files must stay what the results' key says they are.
-    ctx["scripts_changed"] = lambda: pack_stamp(converter) != scripts
+    if cache is not None and cache in pack.parents:
+        keep_pack(pack)
     # Verified results are kept, and taken, for a clean checkout's tree and a binary built from it only (so another
     # worktree's build of the same commit, such as the merge train's, takes them); `--keep` wants the outputs, and
     # `--no-cache` plays every run (and keeps what passes).
@@ -3983,7 +4071,7 @@ def main() -> int:
         if not args.keep and any(run.get("frames") for run in runs):
             ctx["comparers"] = concurrent.futures.ProcessPoolExecutor(
                 ctx["workers"], mp_context=multiprocessing.get_context("spawn"))
-        for result in pool.map(lambda run: run_checked(run, ctx), runs):
+        for result in pool.map(lambda run: run_cached(run, ctx), runs):
             status = "ok" if not result["problems"] else "UNEXPECTED: " + "; ".join(result["problems"])
             if result.get("cached"):
                 status += f", verified before ({result['cached']}) on this tree and build"

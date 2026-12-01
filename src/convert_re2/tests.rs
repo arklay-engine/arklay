@@ -1168,6 +1168,19 @@ fn a_pack_without_the_checked_in_files_takes_them_from_a_sources_folder() {
         "{error}"
     );
 
+    fs::remove_file(dir.path.join("lib/new.lua")).unwrap();
+    // The language file is held to what a conversion accepts: a line of the
+    // folder's that the converter writes too is refused.
+    let twice = rest.lines().next().unwrap();
+    write(
+        &dir.path.join(LANGUAGE_ENTRY),
+        format!("{}{twice}\n", text::SHARED).as_bytes(),
+    );
+    let error = format!("{:#}", layered(&dir.path).err().unwrap());
+    assert!(error.contains("invalid RE2 language file"), "{error}");
+    write(&dir.path.join(LANGUAGE_ENTRY), text::SHARED.as_bytes());
+    layered(&dir.path).unwrap();
+
     // A pack with its own scripts is left as it is, as is a pack without
     // them that another converter wrote.
     let mut whole = open(&packs.path.join("full.akpak"));

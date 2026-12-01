@@ -123,10 +123,11 @@ const GAMES: &str = "games";
 /// would take files that no recorded id stands for.
 fn check_games_listed(root: &Path) {
     println!("cargo:rerun-if-changed={GAMES}");
-    let Ok(entries) = std::fs::read_dir(root.join(GAMES)) else {
-        return;
-    };
-    for entry in entries.flatten() {
+    let folder = root.join(GAMES);
+    let entries = std::fs::read_dir(&folder)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", folder.display()));
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|err| panic!("cannot read {}: {err}", folder.display()));
         let input = format!("{GAMES}/{}", entry.file_name().to_string_lossy());
         assert!(
             BUILD_INPUTS.contains(&input.as_str()),
