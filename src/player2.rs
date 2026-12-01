@@ -2471,6 +2471,13 @@ pub struct Held<'a> {
     pub knocks: u32,
 }
 
+/// How many `Rnd`s a bleeding frame of the player's death by G4's swipe
+/// draws (`0x4a2e1e`): the size and row of the blood at part 8 and at part 0
+/// for arm 0, and of the blood at part 1 for arm 1.
+fn em34_kill_draws(arm: u8) -> usize {
+    if arm == 0 { 4 } else { 2 }
+}
+
 /// A tick of [`player_move`]: the state the original keeps in globals.
 pub(crate) struct Mover<'a, 'b> {
     pub(crate) work: &'a mut Work,
@@ -6177,6 +6184,12 @@ impl Mover<'_, '_> {
             }
             return;
         }
+        if held.holder_id == crate::zombie2::G4_ID {
+            if self.work.routine[0] == MODE_HELD_DIE {
+                self.em34_killed(held);
+            }
+            return;
+        }
         if held.holder_id == crate::zombie2::EM2D_ID {
             self.em2d_held(held);
             return;
@@ -7647,6 +7660,43 @@ impl Mover<'_, '_> {
         self.null_pos_set(0x800);
         let ended = self.joint_move_late(0x100);
         self.work.routine[1] += u8::from(ended);
+    }
+
+    /// `0x4a2b50`, `em_die_table[0x34]`'s `Routine_1` 0 and 1: killed by
+    /// G4's swipe, the `Routine_1` being the arm that struck. The player
+    /// falls on clip 0 of G4's second bank at 0x200, moving by the clip, and
+    /// on each odd frame up to 0x3b bleeds, with four `Rnd`s for arm 0
+    /// (parts 8 and 0) and two for arm 1 (part 1); at the clip's end
+    /// `Routine_2` 2 leaves them lying. The blood itself, the stains, and
+    /// part 8 hung on G4's hand for arm 0 aren't drawn.
+    fn em34_killed(&mut self, held: &mut Held<'_>) {
+        let arm = self.work.routine[1];
+        if arm > 1 {
+            return;
+        }
+        match self.work.routine[2] {
+            0 => {
+                self.work.bank = Bank::Held;
+                self.held_clip(0, 7);
+                self.work.routine[2] = 1;
+                self.work.damage_cnt |= DAMAGE_LOCK;
+                self.work.neck.flags = 1;
+            }
+            1 => {}
+            _ => return,
+        }
+        let count = self.work.move_cnt;
+        if count <= 0x3B && count & 1 != 0 {
+            for _ in 0..em34_kill_draws(arm) {
+                held.rnd.draw();
+            }
+        }
+        self.work.bank = Bank::Held;
+        self.spd_get();
+        if self.joint_move_late(0x200) {
+            self.work.routine[2] = 2;
+        }
+        self.add_speed_xz();
     }
 
     /// `FUN_00496180`, `em_die_table[0x31]`'s `Routine_1` 0: killed in G2's
@@ -10726,6 +10776,18 @@ mod tests {
 
     /// Runs a hold by an enemy of id `holder_id` until `done`, or panics.
     fn run_held_by(setup: &mut Setup, life: &mut i16, holder_id: u8, done: impl Fn(&Work) -> bool) {
+        let mut rnd = crate::zombie2::Rnd::default();
+        run_held_with(setup, life, holder_id, &mut rnd, done);
+    }
+
+    /// [`run_held_by`] drawing from `rnd`.
+    fn run_held_with(
+        setup: &mut Setup,
+        life: &mut i16,
+        holder_id: u8,
+        rnd: &mut crate::zombie2::Rnd,
+        done: impl Fn(&Work) -> bool,
+    ) {
         let bank = (setup.clips.as_slice(), setup.keyframes.as_slice());
         let tick = Tick {
             room: &setup.room,
@@ -10752,7 +10814,6 @@ mod tests {
             objects: &[],
             key_trg: 0,
         };
-        let mut rnd = crate::zombie2::Rnd::default();
         for _ in 0..200 {
             let mut held = Held {
                 holder: [0; 3],
@@ -10762,7 +10823,7 @@ mod tests {
                 holder_move_cnt: 0,
                 holder_grip: None,
                 draw_buffer: 0,
-                rnd: &mut rnd,
+                rnd: &mut *rnd,
                 life,
                 released: false,
                 die: false,
@@ -11177,6 +11238,61 @@ mod tests {
         assert_eq!((setup.work.routine[2], setup.work.move_no), (1, 2));
         assert_ne!(setup.work.be_flg & 8, 0);
         assert_eq!(life, -1);
+    }
+
+    /// `em_die_table[0x34]` (`0x4a2b50`): G4's swipe kills the player on
+    /// clip 0 of its second bank, whichever arm struck (`Routine_1` 0 or 1),
+    /// moving by the clip, to `Routine_2` 2, with the life the swipe left.
+    /// A tick that starts on an odd frame up to 0x3b bleeds: four `Rnd`s
+    /// for arm 0 and two for arm 1, and none on the even frames or past 0x3b.
+    #[test]
+    fn g4s_swipe_kills_the_player_on_its_banks_clip_0() {
+        let g4 = crate::zombie2::G4_ID;
+        for arm in [0, 1] {
+            let mut setup = Setup::new(0);
+            (setup.clips, setup.keyframes) = bank(1, 0x44, 7);
+            setup.work.routine = [MODE_HELD_DIE, arm, 0, 0];
+            let mut life = -15;
+            let mut rnd = crate::zombie2::Rnd::default();
+            let mut expected = crate::zombie2::Rnd::default();
+            let start = setup.player.pos;
+            let mut frames = Vec::new();
+            while setup.work.routine[2] != 2 {
+                // The frame the tick's `Joint_move` starts on; the first tick takes clip 0's first.
+                let frame = match setup.work.routine[2] {
+                    0 => 0,
+                    _ => setup.work.move_cnt,
+                };
+                if frame <= 0x3B && frame & 1 != 0 {
+                    for _ in 0..[4, 2][usize::from(arm)] {
+                        expected.draw();
+                    }
+                }
+                run_held_with(&mut setup, &mut life, g4, &mut rnd, |_| true);
+                assert_eq!(rnd.0, expected.0, "arm {arm} frame {frame:#x}");
+                let work = &setup.work;
+                assert_eq!((work.bank, work.move_no), (Bank::Held, 0));
+                assert_ne!(work.damage_cnt & DAMAGE_LOCK, 0);
+                assert_eq!(work.neck.flags, 1);
+                frames.push(frame);
+                assert!(frames.len() < 200, "arm {arm} never ended");
+            }
+            for frame in [0, 1, 0x3A, 0x3B, 0x3C, 0x3D] {
+                assert!(
+                    frames.contains(&frame),
+                    "arm {arm} frame {frame:#x} {frames:?}"
+                );
+            }
+            assert_ne!(setup.player.pos, start, "the clip moves them");
+            assert_eq!(life, -15);
+        }
+        assert_eq!((em34_kill_draws(0), em34_kill_draws(1)), (4, 2));
+        // Its other `Routine_1`s aren't the swipe's.
+        let mut setup = Setup::new(0);
+        setup.work.routine = [MODE_HELD_DIE, 2, 0, 0];
+        let mut life = -15;
+        run_held_by(&mut setup, &mut life, g4, |_| true);
+        assert_eq!(setup.work.routine, [MODE_HELD_DIE, 2, 0, 0]);
     }
 
     #[test]

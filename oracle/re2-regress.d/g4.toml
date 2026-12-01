@@ -1,0 +1,56 @@
+# G4 (Em_34) in room 617, the platform before the train: the room places it out of sight above the platform
+# (`-13676, -10800, -7598`) for both players in both scenarios, and it waits there on clip 0x17 until the room's scene
+# sets `Sce_free0`'s bit 0 (oracle/re2.md, "G4"). The player stands clear of every area
+[[run]]
+name = "g4_wait_617"
+room = "617"
+character = 0
+sound = false
+ticks = 1400
+setup = { pos = [-13500, 0, -14000], angle = 1024, health = 200, rnd = 6114, camera = 0 }
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
+expect = "match"
+requires = ["zm0.id == 0x34", "zm0.r1 == 13", "zm0.y == -10800"]
+frames = [344, 1399]
+frame_stride = 8
+frame_max_mean = 0.20
+record = "--warp 617:-13500:0:-14000:1024:0 --life 200"
+
+# G4 in room 617: at the gate's panel (aot 2) the player answers Yes to its question, and the room's scene (`main_07`)
+# plays: the gate opens, G4 drops onto the platform (`Sce_free0`'s bit 0) and the fight starts
+[[run]]
+name = "g4_scene_617"
+room = "617"
+character = 0
+sound = false
+ticks = 2000
+setup = { pos = [-9600, 0, -5400], angle = 0, health = 2000, rnd = 6114, camera = 0 }
+input = "g4_scene_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.r1 == 1", "zm0.y == 0"]
+frames = [344, 1999]
+frame_stride = 8
+frame_max_mean = 3.67
+record = "--warp 617:-9600:0:-5400:0:0 --life 2000"
+
+# G4 in room 617: as g4_scene_617 on 20 life: the first swipes leave the player on 0, and the next that lands kills
+# them in G4's arm (`em_die_table[0x34]`); the run ends at the game over
+[[run]]
+name = "g4_kill_617"
+room = "617"
+character = 0
+sound = false
+ticks = 1560
+setup = { pos = [-9600, 0, -5400], angle = 0, health = 20, rnd = 6114, camera = 0 }
+input = "g4_scene_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.r1 == 2", "p.hp < 0", "die"]
+frames = [344, 1559]
+frame_stride = 8
+frame_max_mean = 1.98
+record = "--warp 617:-9600:0:-5400:0:0 --life 20"

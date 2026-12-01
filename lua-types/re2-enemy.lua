@@ -990,6 +990,16 @@ function Re2EnemyApi:floor() end
 ---Put the body on the player's floor level.
 function Re2EnemyApi:take_player_floor() end
 
+---Set `Floor` (`nFloor`): a body that leaps between levels writes its own.
+---@param floor integer Truncated to a byte.
+function Re2EnemyApi:set_floor(floor) end
+
+---Where the body box `Atd[0]` stood when the last tick's pushes were done
+---(`Oba_set_ofs` and `Sca_ck_em`).
+---@return integer x
+---@return integer z
+function Re2EnemyApi:box_pos() end
+
 ---`Ground`, the floor height the engine found under the body before the call
 ---(spare field 20).
 ---@return integer y
@@ -1056,7 +1066,8 @@ function Re2EnemyApi:set_body_ofs_x(ofs) end
 ---Size the body's shadow (`pKage_work`'s `Half_x` and `Half_z`) for a body
 ---that sizes its own.
 ---@param half integer The half-size; 0 hides it.
-function Re2EnemyApi:set_shadow(half) end
+---@param half_z? integer `Half_z` where it isn't `Half_x`.
+function Re2EnemyApi:set_shadow(half, half_z) end
 
 ---How far the blood pool under a dead body has grown.
 ---@return integer pool
@@ -2071,6 +2082,20 @@ function Re2EnemyApi:rnd() end
 ---@param y integer
 ---@param z integer
 function Re2EnemyApi:effect(kind, row, size, dir, part, x, y, z) end
+
+---`Esp_call` on a part whose matrix the routine has just written over with
+---this tick's pose of another part: the effect starts on that pose and keeps
+---`part`.
+---@param kind integer The effect.
+---@param row integer Its row of the effect table.
+---@param size integer
+---@param dir integer Its direction.
+---@param part integer The part the effect keeps.
+---@param from integer The part whose pose it starts on.
+---@param x integer Where on the part.
+---@param y integer
+---@param z integer
+function Re2EnemyApi:effect_posed(kind, row, size, dir, part, from, x, y, z) end
 
 ---`Esp_call` at a world point.
 ---@param kind integer
