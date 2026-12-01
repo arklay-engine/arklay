@@ -93,6 +93,10 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
         stride = run.get("frame_stride", 1)
         if not isinstance(stride, int) or isinstance(stride, bool) or stride < 1:
             raise SystemExit(f"re2-regress: {run['name']}: frame_stride {stride!r} is not a whole number of 1 or more")
+        expect = run.get("expect", "match")
+        if isinstance(expect, dict) and "exit" in expect and "ticks" not in expect:
+            # Where arklay stops is part of what is expected: any other failure with the same status is not it.
+            raise SystemExit(f"re2-regress: {run['name']}: expect's exit needs ticks, the ticks compared before arklay stops")
         for text in run.get("requires", []):
             try:
                 parse_requirement(text)
@@ -922,7 +926,9 @@ class TraceWatch:
         tick, differences = self.judge.first
         if judge_trace(self.run, {"tick": tick, "fields": [d[0] for d in differences]}):
             return True
-        if self.run.get("saves"):
+        expect = self.run.get("expect")
+        if self.run.get("saves") or (isinstance(expect, dict) and ("ticks" in expect or "exit" in expect)):
+            # Judged at the end: the saves, or where arklay's trace ends and how arklay exits.
             return False
         return self.hold is None or (self.judge.last_ref is not None and self.judge.last_ref > self.hold)
 
@@ -1508,8 +1514,16 @@ def self_test_expect_forms() -> str | None:
             return finish_run(run, ctx, result, command, root / "frames", False, False, 10, 10, 10, ref_dir, ref, ark, root / "saves")
 
         cases = [
-            ({"exit": 3}, 3, 5, None, None), ("match", 3, 5, None, "arklay failed"),
-            ({"exit": 3}, 0, 10, None, "expected arklay to exit 3"),
+            ({"exit": 3, "ticks": 5}, 3, 5, None, None), ("match", 3, 5, None, "arklay failed"),
+            # The same status somewhere else: before any tick, later, or once the trace is whole.
+            ({"exit": 3, "ticks": 5}, 3, 0, None, "no ticks compared"),
+            ({"exit": 3, "ticks": 5}, 3, 7, None, "only 7 of 10 ticks compared"),
+            ({"exit": 3, "ticks": 5}, 3, 10, None, "expected the trace to end after 5 ticks"),
+            ({"exit": 3, "ticks": 0}, 3, 0, None, None),
+            ({"exit": 3, "ticks": 5}, 0, 10, None, "expected arklay to exit 3"),
+            ({"exit": 3, "ticks": 5}, 4, 5, None, "arklay failed"),
+            ({"tick": 12, "fields": ["rng"], "exit": 3, "ticks": 5}, 3, 5, 2, None),
+            ({"exit": 3, "ticks": 5}, 3, 5, 2, "expected a match"),
             ({"ticks": 5}, 0, 5, None, None), ("match", 0, 5, None, "only 5 of 10 ticks compared"),
             ({"ticks": 5}, 0, 10, None, "expected the trace to end after 5 ticks"),
             ({"tick": 12, "fields": ["rng"], "ticks": 5}, 0, 5, 2, None),
@@ -1522,11 +1536,37 @@ def self_test_expect_forms() -> str | None:
             if (want is None and said) or (want is not None and want not in said):
                 return f"expect {expect} with an arklay that exits {code} after {ticks} ticks: {said or 'no problem'} ({result['text']})"
         failed = play("match", 3, 5)
-        if failed.get("exit", {}).get("code") != 3 or failed["exit"]["tick"] != 14:
-            return f"a failed arklay's result holds {failed.get('exit')}"
+        if failed.get("exit", {}).get("code") != 3 or failed["exit"]["tick"] != 14 or failed["trace"]["ticks"] != 5:
+            return f"a failed arklay's result holds {failed.get('exit')} {failed.get('trace')}"
         told = play("match", 0, 10, 2)["trace"]
-        if (told["tick"], told["counts"], told["first"]) != (12, {"rng": 1}, [["rng", "12", "99"]]):
+        if (told["tick"], told["counts"], told["first"], told["short"]) != (12, {"rng": 1}, [["rng", "12", "99"]], False):
             return f"a difference's result holds {told}"
+        # A short trace says so whether or not the manifest expects it, and a reference that is short itself
+        # doesn't make arklay's whole trace an early end.
+        if not play({"ticks": 5}, 0, 5)["trace"]["short"] or not play("match", 0, 5)["trace"]["short"]:
+            return "a short trace's result doesn't say so"
+        whole = ref.read_text()
+        ref.write_text("".join(whole.splitlines(keepends=True)[:16]))
+        cut = play({"ticks": 5}, 0, 10)
+        ref.write_text(whole)
+        if not any("only 5 of 10" in problem for problem in cut["problems"]):
+            return f"a reference cut short passed as an early end: {cut}"
+        # Fail-fast leaves a run alone whose expectation is about its end: only an unexpected difference stops it.
+        watch = TraceWatch(root / "none.trace", TraceJudge(oracle.parse_trace(str(ref)), 10, "room,rng"),
+                           {"expect": {"tick": 12, "fields": ["rng"], "ticks": 5}}, lambda text: text, True, None)
+        watch.judge.first = (12, [("rng", "12", "99")])
+        if watch.stop_now():
+            return "fail-fast would stop a run whose expected end is still to come"
+        watch.judge.first = (11, [("rng", "11", "99")])
+        if not watch.stop_now():
+            return "fail-fast doesn't stop a run with a difference its expectation doesn't name"
+        try:
+            load_manifest_text = root / "bad.toml"
+            load_manifest_text.write_text('[[run]]\nname = "x"\nfields = "room"\nexpect = { exit = 3 }\n')
+            load_manifest(load_manifest_text)
+            return "an exit expectation without ticks was accepted"
+        except SystemExit:
+            pass
         skipped = run_one({"name": "x", "ref": "x", "unrecordable": "the original hangs"}, ctx)
         if skipped["problems"] or "the original hangs" not in skipped["text"]:
             return f"an unrecordable run gave {skipped}"
@@ -2684,33 +2724,37 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
         return result
     expect = run.get("expect", "match")
     expect = expect if isinstance(expect, dict) else {}
-    if proc.returncode and not stopped:
+    failed = bool(proc.returncode) and not stopped
+    cmp = judge.result()
+    wanted = ticks - (compare_from - offset)
+    # What `--results` tells: `short` for a trace of arklay's that ends early, whatever the manifest expects.
+    result["trace"] = {key: cmp[key] for key in ("ticks", "matched", "tick", "fields", "counts", "first")}
+    result["trace"] |= {"wanted": wanted, "short": not stopped and cmp["ticks"] < wanted and len(ref) >= run["ticks"]}
+    if failed:
         result["exit"] = {"code": proc.returncode, "tick": judge.last_ref, "error": err_text.strip()[-2000:]}
-        if expect.get("exit") == proc.returncode:
-            # `expect = { exit = CODE }`: arklay is known to stop here, and a fix shows as a run that plays on.
-            result["text"] = f"arklay exited {proc.returncode} after tick {judge.last_ref}, as the manifest expects"
+        if expect.get("exit") != proc.returncode:
+            result["text"] = f"arklay exited {proc.returncode}: {err_text.strip()[-200:]}"
+            result["problems"].append("arklay failed")
             return result
-        result["text"] = f"arklay exited {proc.returncode}: {err_text.strip()[-200:]}"
-        result["problems"].append("arklay failed")
-        return result
-    if "exit" in expect:
+        # `expect = { exit = CODE, ticks = N }`: arklay is known to stop with that status after N compared ticks.
+        # The ticks, and the trace up to them, are judged below; a fix shows as a run that plays on.
+    elif "exit" in expect and not stopped:
         result["problems"].append(f"expected arklay to exit {expect['exit']}, and it played on (update the manifest)")
 
-    cmp = judge.result()
-    result["trace"] = {key: cmp[key] for key in ("ticks", "matched", "tick", "fields", "counts", "first")}
     text = trace_text(cmp)
     if compare_from != offset:
         text += f" from tick {compare_from}"
     why = judge_trace(run, cmp)
     if stopped:
         text += f" (stopped at tick {judge.last_ref}{', the run failed' if why else ''}; --no-fail-fast plays it out)"
-    if cmp["ticks"] == 0:
+    if failed:
+        text = f"arklay exited {proc.returncode} after {cmp['ticks']} ticks; " + text
+    if cmp["ticks"] == 0 and not (failed and expect.get("ticks") == 0):
         result["problems"].append("no ticks compared")
-    elif cmp["ticks"] < ticks - (compare_from - offset) and not stopped:
-        # compare_pair stops at the shorter trace, so a short one would otherwise pass.
-        wanted = ticks - (compare_from - offset)
-        if expect.get("ticks") != cmp["ticks"]:
-            # `expect = { ticks = N }`: arklay's trace is known to end after N compared ticks.
+    elif cmp["ticks"] < wanted and not stopped:
+        # compare_pair stops at the shorter trace, so a short one would otherwise pass. `expect`'s `ticks = N`:
+        # arklay's own trace is known to end after N compared ticks, which only a whole reference shows.
+        if expect.get("ticks") != cmp["ticks"] or len(ref) < run["ticks"]:
             result["problems"].append(f"only {cmp['ticks']} of {wanted} ticks compared (a trace ended early)")
     elif "ticks" in expect and not stopped:
         result["problems"].append(f"expected the trace to end after {expect['ticks']} ticks, and it went on (update the manifest)")
@@ -2722,7 +2766,7 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
     if why:
         result["problems"].append(why)
         result["notes"] += cmp["detail"]
-    if stopped and why:
+    if (stopped and why) or failed:
         # The rest wasn't played: the frames and saves it would have judged aren't.
         if not ctx["keep"]:
             ark_trace.unlink(missing_ok=True)
@@ -3602,7 +3646,7 @@ def main() -> int:
     parser.add_argument("--results", default=None, metavar="FILE",
                         help="also write each run's result to FILE, a JSON object a line: the first difference in "
                         "full, the ticks each field differs on, the frames' mean, or how arklay failed "
-                        "(scripts/re2-sweep.py reads it)")
+                        "(scripts/re2-sweep.py reads it); every run is then played, none taken from the cache")
     parser.add_argument("--cache", default=None,
                         help="the shared cache of verified results and converted packs (else ARKLAY_RE2_CACHE, else "
                         "~/.cache/arklay/re2-regress)")
@@ -3682,7 +3726,8 @@ def main() -> int:
         elif why is not None:
             print(f"re2-regress: {why}; every run is played, and none is cached", flush=True)
         else:
-            ctx["verified"] = (cache, tree, build, not args.no_cache)
+            # `--results` wants each run's details, which a result taken from the cache doesn't hold.
+            ctx["verified"] = (cache, tree, build, not args.no_cache and not args.results)
             ctx["still"] = lambda: still_verified(args.arklay, binary_stat, commit, tree)
 
     results = []

@@ -2134,8 +2134,8 @@ class Rush:
             self.on = False
 
     def pictures(self, tick: int) -> bool:
-        """Whether traced tick `tick` (-1: a boot tick) is one a picture may be taken of."""
-        return self.until is None or tick >= self.until + RUSH_SETTLE
+        """Whether traced tick `tick` (-1: a boot tick, all of which are rushed) is one a picture may be taken of."""
+        return self.until is None or (tick >= 0 and tick >= self.until + RUSH_SETTLE)
 
 
 def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: float = 0.0) -> None:
@@ -2830,6 +2830,9 @@ def record_command(args: argparse.Namespace) -> int:
     if args.rush is not None and (args.boot or args.sound or args.pace):
         # A voice line ends by DirectSound's clock, so a record with sound keeps the game's pace.
         raise SystemExit("--rush is for a silent record of play: not with --boot, --sound or --pace")
+    if args.rush is not None and not 0 <= args.rush <= args.ticks:
+        # Past the last tick the frame periods would never be put back before the record ends.
+        raise SystemExit(f"--rush {args.rush} is not a tick of the record (0 to {args.ticks})")
     if args.boot:
         record_boot(args, Path(args.trace), Path(args.work).resolve())
         return 0

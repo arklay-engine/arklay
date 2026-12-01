@@ -25,6 +25,8 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import contextlib
+import functools
+import hashlib
 import json
 import os
 import re
@@ -287,17 +289,23 @@ def batch_path(batch: str) -> Path:
     return FOLDER / f"{batch}.toml"
 
 
+def write_batch(batch: str, runs: list[dict]) -> None:
+    """Replace a batch's file whole: a runner or a sweep command that loads it meanwhile reads the old or the new."""
+    path = batch_path(batch)
+    scratch = path.with_name(f".{path.name}.{os.getpid()}")
+    try:
+        scratch.write_text(batch_text(batch, runs))
+        os.replace(scratch, path)
+    finally:
+        scratch.unlink(missing_ok=True)
+
+
 def read_batch(batch: str) -> list[dict]:
     path = batch_path(batch)
     if not path.exists():
         return []
     with open(path, "rb") as handle:
         return tomllib.load(handle).get("run", [])
-
-
-def defaults() -> dict:
-    with open(MANIFEST, "rb") as handle:
-        return tomllib.load(handle)["defaults"]
 
 
 WRITE = threading.Lock()
@@ -334,7 +342,7 @@ def update_runs(changes: dict[str, dict]) -> None:
                         run.pop(key, None)
                     else:
                         run[key] = value
-            batch_path(batch).write_text(batch_text(batch, runs))
+            write_batch(batch, runs)
         if left:
             die(f"not in the sweep's manifest: {', '.join(sorted(left))}")
 
@@ -381,26 +389,28 @@ def generate(args) -> int:
     (INPUTS / PROBE_INPUT).write_text(probe_text())
     for batch in expand_batches(args.batches):
         sweep, scenario, stage = batch.split("_")
-        before = {run["name"]: run for run in read_batch(batch)}
-        runs = []
-        for room in sorted({room for rooms in entries.values() for room in rooms if room[0] == stage}):
-            for character in CHARACTERS:
-                if room not in entries[character]:
-                    continue
-                run = make_run(room, character, scenario, sweep, entries[character][room])
-                old = before.get(run["name"])
-                if old is not None:
-                    # A recorded run's setup is its reference's: never moved under it.
-                    same = all(old.get(key) == run.get(key) for key in ("record", "input")) and all(
-                        old["setup"].get(key) == value for key, value in run["setup"].items())
-                    if not same and not args.force:
-                        print(f"{run['name']}: the room files now give another entry; the run's is kept (--force replaces it and drops its result)")
-                        run = old
-                    elif same:
-                        run |= {key: old[key] for key in ("setup", *RESULT_KEYS) if key in old}
-                runs.append(run)
+        # Held from the read: a `record` that marks a run meanwhile isn't written over.
         with manifest_lock():
-            batch_path(batch).write_text(batch_text(batch, runs))
+            before = {run["name"]: run for run in read_batch(batch)}
+            runs = []
+            for room in sorted({room for rooms in entries.values() for room in rooms if room[0] == stage}):
+                for character in CHARACTERS:
+                    if room not in entries[character]:
+                        continue
+                    run = make_run(room, character, scenario, sweep, entries[character][room])
+                    old = before.get(run["name"])
+                    if old is not None:
+                        # A recorded run's setup is its reference's: never moved under it.
+                        same = all(old.get(key) == run.get(key) for key in ("record", "input")) and all(
+                            old["setup"].get(key) == value for key, value in run["setup"].items())
+                        if not same and not args.force:
+                            print(f"{run['name']}: the room files now give another entry; the run's is kept (--force "
+                                  "replaces it and drops its result; its reference then has to be recorded again)")
+                            run = old
+                        elif same:
+                            run |= {key: old[key] for key in ("setup", *RESULT_KEYS) if key in old}
+                    runs.append(run)
+            write_batch(batch, runs)
         print(f"{batch}: {len(runs)} runs ({len(runs) - len(before.keys() & {run['name'] for run in runs})} new)")
     return 0
 
@@ -412,19 +422,59 @@ def refs_dir(args) -> Path:
     return Path(args.refs or os.environ.get("ARKLAY_RE2_REFS") or DEFAULT_REFS).expanduser().resolve()
 
 
+@functools.cache
+def default_input() -> str:
+    with open(MANIFEST, "rb") as handle:
+        return tomllib.load(handle)["defaults"]["input"]
+
+
+def reference_state(run: dict, refs: Path) -> str | None:
+    """None for a run with no reference, "ok" for one whose reference was recorded with the run's own `record`
+    arguments and input, else what it was recorded with: a run whose entry was replaced (`generate --force`) must
+    not be judged against the recording of its old one."""
+    folder = refs / run["name"]
+    if not (folder / "ref.trace").exists():
+        return None
+    meta = dict(line.partition(": ")[::2] for line in (folder / "meta.txt").read_text().splitlines()) \
+        if (folder / "meta.txt").is_file() else {}
+    wanted = shlex.split(run["record"])
+    recorded = shlex.split(meta.get("command", ""))
+    if recorded[-len(wanted):] != wanted:
+        return f"recorded with `{' '.join(recorded[recorded.index('--shot-events') + 1:] if '--shot-events' in recorded else recorded)}`"
+    source = INPUTS / run.get("input", default_input())
+    if meta.get("input") != source.name or meta.get("input_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
+        return f"recorded with another {source.name}"
+    return "ok"
+
+
+def group_alive(group: int) -> bool:
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def stop_group(proc: subprocess.Popen, grace: float = 30.0) -> None:
-    """End a recording that is past its time: Ctrl-C to its group, so that the recorder stops Wine and its display,
-    then a kill if that isn't enough."""
+    """End a recording: Ctrl-C to its process group, so that the recorder stops Wine and its display, then a kill
+    for what is left of the group once the grace is spent. The group, not its leader, is waited for: a `--via`
+    wrapper can exit before the recorder it started."""
     for signum, wait in ((signal.SIGINT, grace), (signal.SIGKILL, 10.0)):
+        if not group_alive(proc.pid):
+            break
         try:
             os.killpg(proc.pid, signum)
         except ProcessLookupError:
-            return
-        try:
-            proc.wait(wait)
-            return
-        except subprocess.TimeoutExpired:
-            continue
+            break
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            # The leader is reaped here, or it would count as alive for as long as it is a zombie.
+            if proc.poll() is not None and not group_alive(proc.pid):
+                break
+            time.sleep(0.2)
+    proc.wait()
 
 
 def last_traced(recording: Path) -> tuple[int | None, str | None]:
@@ -442,94 +492,170 @@ def last_traced(recording: Path) -> tuple[int | None, str | None]:
     return int(last[2:].split(" ", 1)[0]), (re.search(r" room=(\S+)", last) or [None, None])[1]
 
 
-def record_once(run: dict, args, work: Path, log: Path) -> tuple[str, str]:
-    """One recording of `run`: ("recorded", ""), ("unrecordable", why), ("launch", why) for a record that died before
-    play began (the machine's, so it is tried again) or ("failed", why)."""
-    refs = refs_dir(args)
-    recording = refs / (run["name"] + ".recording")
-    command = shlex.split(args.via) + [
-        sys.executable, str(RUNNER), "--manifest", str(MANIFEST), "--jobs", "1", "--out", str(args.out),
-        "--work", str(work), "--refs", str(refs), "record", run["name"]]
-    if args.game:
-        command[-2:-2] = ["--game", args.game]
-    started = time.monotonic()
-    with open(log, "w") as handle:
-        proc = subprocess.Popen(command, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
+def progress(recording: Path) -> tuple:
+    """What a recording has written so far: it goes on for as long as this changes."""
+    marks = []
+    for name in ("ref.log", "ref.trace"):
         try:
-            proc.wait(args.timeout)
-            timed_out = False
-        except subprocess.TimeoutExpired:
-            timed_out = True
+            marks.append((recording / name).stat().st_size)
+        except OSError:
+            marks.append(-1)
+    return tuple(marks)
+
+
+# How long a recording may wait in a machine's queue (`--via`) before its recorder starts.
+QUEUE_WAIT = 3600.0
+
+
+class Recorder:
+    """The sweep's recordings: `jobs` at a time, each in a Wine prefix of its own, stopped together on Ctrl-C."""
+
+    def __init__(self, args, out: Path) -> None:
+        self.args, self.out = args, out
+        self.refs = refs_dir(args)
+        self.free = [Path(f"{Path(args.work).expanduser()}-{index + 1}") for index in reversed(range(args.jobs))]
+        self.lock = threading.Lock()
+        self.live: set[subprocess.Popen] = set()
+        self.stopping = threading.Event()
+        self.counts: dict[str, int] = {}
+        self.journal = open(out / "record.jsonl", "a")
+
+    def once(self, run: dict, work: Path, log: Path) -> tuple[str, str]:
+        """One recording of `run`: ("recorded", how long), ("unrecordable", why) when the original itself doesn't
+        get there, or ("failed", why) for anything that is the machine's: a launch that dies, a queue that never
+        lets it start, a record stopped from outside. Only the first two are written to the manifest."""
+        args = self.args
+        recording = self.refs / (run["name"] + ".recording")
+        # An earlier attempt's log must not be read as this one's.
+        shutil.rmtree(recording, ignore_errors=True)
+        command = shlex.split(args.via) + [
+            sys.executable, str(RUNNER), "--manifest", str(MANIFEST), "--jobs", "1", "--out", str(self.out),
+            "--work", str(work), "--refs", str(self.refs), *(["--game", args.game] if args.game else []),
+            "record", run["name"]]
+        started = time.monotonic()
+        stalled = False
+        with open(log, "w") as handle:
+            with self.lock:
+                if self.stopping.is_set():
+                    return "failed", "stopped"
+                proc = subprocess.Popen(command, cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
+                self.live.add(proc)
+            try:
+                # A recording is hung when it has written nothing for `--timeout` seconds, however long it has run:
+                # a busy machine or a queue slows a record without stopping its ticks.
+                seen, since = progress(recording), time.monotonic()
+                while proc.poll() is None and not self.stopping.is_set():
+                    time.sleep(1.0)
+                    now = progress(recording)
+                    if now != seen:
+                        seen, since = now, time.monotonic()
+                    elif time.monotonic() - since > (args.timeout if recording.is_dir() else QUEUE_WAIT):
+                        # Until the recorder has made its folder the call is still waiting for its turn.
+                        stalled = True
+                        break
+                if proc.poll() is None:
+                    stop_group(proc)
+            finally:
+                with self.lock:
+                    self.live.discard(proc)
+        if self.stopping.is_set():
+            return "failed", "stopped"
+        said = log.read_text(errors="replace")
+        if proc.returncode == 0 and not stalled:
+            return "recorded", f"{time.monotonic() - started:.0f} s"
+        record_log = (recording / "ref.log").read_text(errors="replace") if (recording / "ref.log").is_file() else ""
+        tick, room = last_traced(recording)
+        began = "play begins" in record_log
+        if "NOT WHAT THE RUN IS FOR" in said:
+            return "unrecordable", f"the warp doesn't leave the player in the room: at tick {tick} the original is in room {traced_room(room)}"
+        if stalled and began:
+            return "unrecordable", f"the original hangs after tick {tick}: no tick in {args.timeout} s"
+        if "the game exited" in record_log and began:
+            return "unrecordable", f"the original exits after tick {tick}"
+        why = (record_log.strip().splitlines() or said.strip().splitlines() or ["no output"])[-1]
+        return "failed", f"nothing in {args.timeout} s before play ({why})" if stalled else why
+
+    def one(self, run: dict) -> None:
+        if self.stopping.is_set():
+            return
+        with self.lock:
+            work = self.free.pop()
+        try:
+            name = run["name"]
+            # A prefix takes one recording at a time, another sweep's too.
+            with prefix_lease(work):
+                if run.get("unrecordable"):
+                    update_runs({name: {"unrecordable": None}})  # `--again`: the runner refuses a run that holds it
+                # A launch that dies is the machine's, and a hang or an exit in play is what a stalled machine
+                # looks like too, so either has to be seen twice. A warp that ends elsewhere is the game's own
+                # doing, the same every time.
+                seen: dict[str, int] = {}
+                for attempt in (1, 2, 3):
+                    verdict, why = self.once(run, work, self.out / f"{name}.record.log")
+                    seen[verdict] = seen.get(verdict, 0) + 1
+                    if verdict == "recorded" or self.stopping.is_set() or seen[verdict] == 2 \
+                            or (verdict == "unrecordable" and "the warp doesn't" in why):
+                        break
+            if verdict == "unrecordable":
+                update_runs({name: {"unrecordable": why}})
+            with self.lock:
+                self.counts[verdict] = self.counts.get(verdict, 0) + 1
+                self.journal.write(json.dumps({"name": name, "verdict": verdict, "why": why, "attempts": attempt, "at": time.time()}) + "\n")
+                self.journal.flush()
+                print(f"{name:34} {verdict} ({why}{', attempt ' + str(attempt) if attempt > 1 else ''})", flush=True)
+        finally:
+            with self.lock:
+                self.free.append(work)
+
+    def stop(self) -> None:
+        """Stop every recording under way, from the thread that was interrupted: the workers only wait."""
+        self.stopping.set()
+        with self.lock:
+            live = list(self.live)
+        for proc in live:
             stop_group(proc)
-        except BaseException:
-            stop_group(proc)
-            raise
-    took = time.monotonic() - started
-    said = log.read_text(errors="replace")
-    if proc.returncode == 0 and not timed_out:
-        return "recorded", f"{took:.0f} s"
-    record_log = (recording / "ref.log").read_text(errors="replace") if (recording / "ref.log").is_file() else ""
-    tick, room = last_traced(recording)
-    began = "play begins" in record_log
-    if "NOT WHAT THE RUN IS FOR" in said:
-        return "unrecordable", f"the warp doesn't leave the player in the room: at tick {tick} the original is in room {traced_room(room)}"
-    if timed_out and began:
-        return "unrecordable", f"the original hangs after tick {tick}: no tick in {args.timeout} s of recording"
-    if "the game exited" in record_log and began:
-        return "unrecordable", f"the original exits after tick {tick}"
-    why = (record_log.strip().splitlines() or said.strip().splitlines() or ["no output"])[-1]
-    if timed_out:
-        return "launch", f"no play after {args.timeout} s ({why})"
-    if "exists (--force" in said:
-        return "recorded", "already there"
-    return ("launch" if not began else "failed"), why
+
+
+@contextlib.contextmanager
+def prefix_lease(work: Path):
+    """Hold a Wine prefix for one recording, against another sweep given the same `--work`."""
+    work.parent.mkdir(parents=True, exist_ok=True)
+    with open(f"{work}.lease", "w") as handle:
+        if fcntl is not None:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+def on_signal(signum, frame):
+    raise KeyboardInterrupt(f"signal {signum}")
 
 
 def record(args) -> int:
     runs = selected_runs(args.names)
-    refs = refs_dir(args)
     out = Path(args.out).expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
-    args.out = out
-    todo = [run for run in runs if not (refs / run["name"] / "ref.trace").exists() and (args.again or not run.get("unrecordable"))]
+    recorder = Recorder(args, out)
+    states = {run["name"]: reference_state(run, recorder.refs) for run in runs}
+    stale = {name: state for name, state in states.items() if state not in (None, "ok")}
+    for name, state in stale.items():
+        print(f"{name}: its reference was {state}, not the run's `record`: move it away, or record the run again "
+              "with `re2-regress.py --manifest oracle/re2-sweep.toml record --force`")
+    todo = [run for run in runs if states[run["name"]] is None and (args.again or not run.get("unrecordable"))]
     print(f"{len(runs)} runs: {len(runs) - len(todo)} recorded or not recordable, {len(todo)} to record, {args.jobs} at a time", flush=True)
-    works = [Path(f"{Path(args.work).expanduser()}-{index + 1}") for index in range(args.jobs)]
-    free = list(works)
-    lock = threading.Lock()
-    counts: dict[str, int] = {}
-    journal = open(out / "record.jsonl", "a")
-
-    def one(run: dict) -> None:
-        with lock:
-            work = free.pop()
-        try:
-            name = run["name"]
-            if run.get("unrecordable"):
-                update_runs({name: {"unrecordable": None}})  # `--again`: the runner refuses a run that holds it
-            # Twice at most: a launch that dies is the machine's, and a hang or an exit in play is what a stalled
-            # machine looks like too. A warp that ends elsewhere is the game's own doing, the same every time.
-            for attempt in (1, 2):
-                verdict, why = record_once(run, args, work, out / f"{name}.record.log")
-                if verdict == "recorded" or (verdict == "unrecordable" and "the warp doesn't" in why):
-                    break
-            if verdict == "unrecordable":
-                update_runs({name: {"unrecordable": why}})
-            elif verdict == "recorded" and run.get("unrecordable"):
-                update_runs({name: {"unrecordable": None}})
-            with lock:
-                counts[verdict] = counts.get(verdict, 0) + 1
-                journal.write(json.dumps({"name": name, "verdict": verdict, "why": why, "attempts": attempt, "at": time.time()}) + "\n")
-                journal.flush()
-                print(f"{name:34} {verdict} ({why}{', attempt ' + str(attempt) if attempt > 1 else ''})", flush=True)
-        finally:
-            with lock:
-                free.append(work)
-
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        list(pool.map(one, todo))
-    journal.close()
-    print("; ".join(f"{count} {verdict}" for verdict, count in sorted(counts.items())) or "nothing to record")
-    return 1 if counts.get("launch") or counts.get("failed") else 0
+    for signum in (signal.SIGTERM, getattr(signal, "SIGHUP", None)):
+        if signum is not None:
+            signal.signal(signum, on_signal)
+    pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
+    try:
+        list(pool.map(recorder.one, todo))
+    except BaseException:
+        recorder.stop()
+        pool.shutdown(wait=True, cancel_futures=True)
+        raise
+    pool.shutdown()
+    recorder.journal.close()
+    print("; ".join(f"{count} {verdict}" for verdict, count in sorted(recorder.counts.items())) or "nothing to record")
+    return 1 if recorder.counts.get("failed") or stale else 0
 
 
 # ---------------------------------------------------------------- judge
@@ -584,32 +710,34 @@ def short(value: str, limit: int = 72) -> str:
     return value if len(value) <= limit else value[:limit - 3] + "..."
 
 
-def expectation(result: dict) -> dict:
-    """The manifest keys a replay's result gives a run: `expect` as the runner judges it, and what the table shows."""
-    keys: dict = {"expect": None, "matched": None, "differs": None, "frame_mean": None}
-    if result.get("exit"):
-        failed = result["exit"]
-        error = short(" ".join(failed["error"].split()[-40:]), 300)
-        keys["expect"] = {"exit": failed["code"], "note": f"arklay stops after tick {failed['tick']}: {error}"}
-        return keys
+# The problems a replay's result may hold that are the result itself: what the manifest expected and didn't get.
+VERDICT_PROBLEMS = ("expected ", "only ", "arklay failed")
+
+
+def expectation(result: dict) -> dict | None:
+    """The manifest keys a replay's result gives a run: `expect` as the runner judges it, and what the table shows.
+    None for a result that is no verdict on the room (a frame that couldn't be compared, a reference cut short)."""
     trace = result.get("trace")
-    if trace is None:
-        die(f"{result['name']}: no result to write ({result['text']}; {'; '.join(result['problems'])})")
+    if trace is None or any(not problem.startswith(VERDICT_PROBLEMS) for problem in result["problems"]):
+        return None
+    keys: dict = {"expect": "match", "matched": None, "differs": None, "frame_mean": None}
     if result.get("frames"):
         keys["frame_mean"] = round(result["frames"]["mean"], 2)
-    short_trace = next((problem for problem in result["problems"] if "ticks compared" in problem), None)
-    if trace["tick"] is None and not short_trace:
-        keys["expect"] = "match"
-        return keys
-    keys["matched"] = f"{trace['matched']}/{trace['ticks']}"
-    if trace["tick"] is None:
-        keys["expect"] = {"ticks": trace["ticks"], "note": "arklay's trace ends there: " + short_trace}
-        return keys
-    keys["differs"] = ", ".join(f"{field} {count}" for field, count in trace["counts"].items())
-    note = "; ".join(f"{field}: ref={short(ref)} ark={short(ark)}" for field, ref, ark in trace["first"][:4])
-    keys["expect"] = {"tick": trace["tick"], "fields": trace["fields"], "note": note}
-    if short_trace:
-        keys["expect"]["ticks"] = trace["ticks"]
+    expect, notes = {}, []
+    if trace["tick"] is not None:
+        expect |= {"tick": trace["tick"], "fields": trace["fields"]}
+        notes.append("; ".join(f"{field}: ref={short(ref)} ark={short(ark)}" for field, ref, ark in trace["first"][:4]))
+        keys["differs"] = ", ".join(f"{field} {count}" for field, count in trace["counts"].items())
+    if result.get("exit"):
+        # Where it stops is part of what is expected: the same status anywhere else is another failure.
+        expect |= {"exit": result["exit"]["code"], "ticks": trace["ticks"]}
+        notes.append("arklay stops: " + short(" ".join(result["exit"]["error"].split()[-40:]), 300))
+    elif trace["short"]:
+        expect["ticks"] = trace["ticks"]
+        notes.append("arklay's trace ends there")
+    if expect:
+        keys["expect"] = expect | {"note": "; ".join(notes)}
+        keys["matched"] = f"{trace['matched']}/{trace['ticks']}"
     return keys
 
 
@@ -632,37 +760,50 @@ def judge(args) -> int:
     out = Path(args.out).expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     args.out = out
-    names = [run["name"] for run in runs if (refs / run["name"] / "ref.trace").exists()]
+    states = {run["name"]: reference_state(run, refs) for run in runs}
+    stale = [f"{name} ({state})" for name, state in states.items() if state not in (None, "ok")]
+    if stale:
+        die("a reference that isn't its run's: " + "; ".join(stale))
+    runs = [run for run in runs if states[run["name"]] == "ok"]
+    names = [run["name"] for run in runs]
     if not names:
         die("none of these runs has a reference yet")
     seed_memory(runs, refs)
     tag = time.strftime("%Y%m%d-%H%M%S")
     # Played to the end, whatever the manifest expects, so that the result holds every tick's differences.
     results = replay(args, names, out / f"judge-{tag}.jsonl", ["--no-fail-fast", "--no-cache"])
-    changes = {}
+    changes, unjudged = {}, {}
     for name in names:
         result = results.get(name)
-        if result is None or result.get("missing") or "stale pack" in result["problems"]:
-            die(f"{name}: not played ({result and result['text']}); see {out / f'judge-{tag}.log'}")
-        changes[name] = expectation(result)
+        keys = expectation(result) if result is not None else None
+        if keys is None:
+            unjudged[name] = f"{result['text']} [{'; '.join(result['problems'])}]" if result else "not played"
+        else:
+            changes[name] = keys
     update_runs(changes)
     for name in names:
         # The first pass's differing runs leave their worst frames: the manifest holds what is kept of them.
         shutil.rmtree(out / f"{name}.frames", ignore_errors=True)
+    # Once more against what was written: every run is now as the manifest expects, or its result isn't stable
+    # and is taken out again, so that the manifest holds only results a replay confirms.
+    checked = {} if args.no_check else replay(args, list(changes), out / f"check-{tag}.jsonl", ["--no-cache"])
+    for name in changes if not args.no_check else ():
+        if name not in checked or checked[name]["problems"]:
+            unjudged[name] = "NOT STABLE: " + (checked[name]["text"] if name in checked else "not played")
+    dropped = {name: dict.fromkeys(RESULT_KEYS[:4]) for name in unjudged if name in changes}
+    if dropped:
+        update_runs(dropped)
     tally: dict[str, int] = {}
-    for keys in changes.values():
-        kind = "match" if keys["expect"] == "match" else "arklay stops" if "exit" in keys["expect"] else "differ"
-        tally[kind] = tally.get(kind, 0) + 1
-    print(f"{len(names)} runs judged: " + ", ".join(f"{count} {kind}" for kind, count in sorted(tally.items())))
-    if args.no_check:
-        return 0
-    # Once more against what was written: every run is now as the manifest expects, or the result isn't stable.
-    checked = replay(args, names, out / f"check-{tag}.jsonl", ["--no-cache"])
-    unstable = [name for name in names if name not in checked or checked[name]["problems"]]
-    for name in unstable:
-        print(f"{name}: NOT STABLE: {checked[name]['text'] if name in checked else 'not played'}")
-    print(f"checked again: {len(names) - len(unstable)} of {len(names)} as written")
-    return 1 if unstable else 0
+    for name, keys in changes.items():
+        if name not in unjudged:
+            expect = keys["expect"]
+            kind = "match" if expect == "match" else "arklay stops" if "exit" in expect else "differ"
+            tally[kind] = tally.get(kind, 0) + 1
+    print(f"{len(names)} runs: " + (", ".join(f"{count} {kind}" for kind, count in sorted(tally.items())) or "none judged")
+          + ("" if args.no_check else ", each confirmed by a second replay"))
+    for name, why in unjudged.items():
+        print(f"{name}: no result written: {why} (see {out / f'judge-{tag}.log'})")
+    return 1 if unjudged else 0
 
 
 # ---------------------------------------------------------------- table
@@ -758,18 +899,24 @@ def self_test() -> int:
     if ticks != sorted(set(ticks)) or ticks[0] != OFFSET or ticks[-1] >= PROBE_TICKS or read[0]["ticks"] != PROBE_TICKS or "ticks" in read[1]:
         print(f"re2-sweep self-test FAILED: the probe's ticks {ticks}", file=sys.stderr)
         return 1
+    whole = {"tick": None, "ticks": 300, "matched": 300, "fields": [], "counts": {}, "first": [], "wanted": 300, "short": False}
+    differs = whole | {"tick": 350, "matched": 290, "fields": ["rng"], "counts": {"rng": 10}, "first": [["rng", "1", "2"]]}
+    cut = whole | {"ticks": 20, "matched": 20, "short": True}
+    crash = {"code": 101, "tick": 363, "error": "thread panicked at x"}
+    none = {"matched": None, "differs": None, "frame_mean": None}
     cases = [
-        ({"trace": {"tick": None, "ticks": 300, "matched": 300, "fields": [], "counts": {}, "first": []}, "problems": [],
-          "frames": {"mean": 0.126}}, {"expect": "match", "matched": None, "differs": None, "frame_mean": 0.13}),
-        ({"trace": {"tick": 350, "ticks": 300, "matched": 290, "fields": ["rng"], "counts": {"rng": 10}, "first": [["rng", "1", "2"]]},
-          "problems": ["expected a match"]},
-         {"expect": {"tick": 350, "fields": ["rng"], "note": "rng: ref=1 ark=2"}, "matched": "290/300", "differs": "rng 10", "frame_mean": None}),
-        ({"exit": {"code": 101, "tick": 360, "error": "thread panicked at x"}, "problems": ["arklay failed"]},
-         {"expect": {"exit": 101, "note": "arklay stops after tick 360: thread panicked at x"}, "matched": None, "differs": None, "frame_mean": None}),
-        ({"trace": {"tick": None, "ticks": 20, "matched": 20, "fields": [], "counts": {}, "first": []},
-          "problems": ["only 20 of 300 ticks compared (a trace ended early)"]},
-         {"expect": {"ticks": 20, "note": "arklay's trace ends there: only 20 of 300 ticks compared (a trace ended early)"},
-          "matched": "20/20", "differs": None, "frame_mean": None}),
+        ({"trace": whole, "problems": [], "frames": {"mean": 0.126}}, none | {"expect": "match", "frame_mean": 0.13}),
+        ({"trace": differs, "problems": ["expected a match"]},
+         none | {"expect": {"tick": 350, "fields": ["rng"], "note": "rng: ref=1 ark=2"}, "matched": "290/300", "differs": "rng 10"}),
+        ({"trace": cut, "exit": crash, "problems": ["arklay failed"]},
+         none | {"expect": {"exit": 101, "ticks": 20, "note": "arklay stops: thread panicked at x"}, "matched": "20/20"}),
+        # A short trace the manifest already expects comes with no problem, and stays a short trace.
+        ({"trace": cut, "problems": []}, none | {"expect": {"ticks": 20, "note": "arklay's trace ends there"}, "matched": "20/20"}),
+        ({"trace": differs | {"ticks": 20, "matched": 10, "short": True}, "problems": ["expected a match", "only 20 of 300 ticks compared (a trace ended early)"]},
+         none | {"expect": {"tick": 350, "fields": ["rng"], "ticks": 20, "note": "rng: ref=1 ark=2; arklay's trace ends there"},
+                 "matched": "10/20", "differs": "rng 10"}),
+        ({"trace": whole, "problems": ["no frames to compare"]}, None),
+        ({"problems": ["stale pack"]}, None),
     ]
     for result, want in cases:
         got = expectation({"name": "x", "text": "", **result})
