@@ -491,6 +491,8 @@ fn eff_at_r(id: u8, kind: u16, licker: Option<&crate::zombie2::licker::Licker>) 
         z::G2_ID => 800,
         // `FUN_00496a80`.
         z::G3_ID => 900,
+        // `FUN_0049b920`.
+        z::G4_ID => 800,
         // `FUN_004acd70`.
         z::MOTH_ID => 0x384,
         // `FUN_004b0660`, for `Type` 0x2003 to 0x2006, on a wall.
@@ -3359,6 +3361,7 @@ mod tests {
             (z::G1_ID, 500),
             (z::G2_ID, 800),
             (z::G3_ID, 900),
+            (z::G4_ID, 800),
             (z::MOTH_ID, 900),
             (z::LARVA_ID, 200),
         ];

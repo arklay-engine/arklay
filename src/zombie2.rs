@@ -428,6 +428,23 @@ pub const G2_ID: u8 = 0x31;
 /// G3, William Birkin's third form, `Em_33`, whose script is
 /// `enemy/33/enemy.lua`.
 pub const G3_ID: u8 = 0x33;
+/// G4, William Birkin's fourth form, `Em_34`, whose script is
+/// `enemy/34/enemy.lua`.
+pub const G4_ID: u8 = 0x34;
+/// `Em_34`'s `Neck_no`, the part its second box (`Atd[1]`) follows.
+const G4_NECK: usize = 0x1A;
+/// `Atd[1]` as `FUN_0049b920` sizes it: `At_w`, `At_d`, `W` and `D` 1000, `At_h`
+/// 2000 and `Ofs_y` -2000.
+const G4_HEAD_BOX: (i16, u16, u16) = (-2000, 1000, 2000);
+/// `Atd[0]`'s `At_w`, `At_d`, `W` and `D` grow by 10 a tick up to this
+/// (`Em_34`, after `Sca_ck_em`).
+const G4_BOX_FULL: u16 = 0x578;
+/// `+0x21a`'s bits that `Em_34` itself reads: `Sca_ck_em` takes `0x600` for a
+/// tick, and the body box stops growing.
+const G4_SCA_WIDE: u16 = 0x40;
+const G4_BOX_HELD: u16 = 0x1000;
+/// `Be_flg`'s `0x400`, which `Em_34` raises while `Ground` isn't 0.
+const BE_OFF_FLOOR: u32 = 0x400;
 /// G3's script field for `+0x225`, which `Em_33` keeps.
 const G3_STUCK: usize = 19;
 /// G3's script field for its frame's grip (`pNow_seq`'s bits 20 to 23),
@@ -1379,6 +1396,47 @@ fn embryo_ground(sca: Option<&crate::state::Sca>, at: [i32; 3]) -> i32 {
     sca.map_or(0, |sca| crate::sca::ground_at(sca, at, 0, MASK).height)
 }
 
+/// `Em_34`'s `Atd[1]`: `FUN_0049b920`'s box, at part 0x1a's `Workm.t` as the
+/// last draw left it (the body's place before any draw), with `Oba_set_ofs`'s
+/// `Y`.
+fn g4_head_box(pos: [i32; 3], head: Option<[i32; 3]>) -> Atd {
+    let (ofs_y, at_w, at_h) = G4_HEAD_BOX;
+    let at = head.unwrap_or(pos);
+    Atd {
+        ofs_x: 0,
+        ofs_y,
+        at_w,
+        at_h,
+        w: at_w,
+        at: [at[0], pos[1] + i32::from(ofs_y), at[2]],
+    }
+}
+
+/// `Em_34`'s `Sca_ck_em`: the zombies' `0x400`, or `0x600` on a tick its
+/// routine raised `+0x21a`'s `0x40`.
+fn g4_sca_mask(flags: u16) -> u16 {
+    if flags & G4_SCA_WIDE != 0 {
+        0x600
+    } else {
+        MASK
+    }
+}
+
+/// `Em_34` after `Sca_ck_em`: `+0x21a`'s `0x40` clears, the body box's
+/// `At_w`, `At_d`, `W` and `D` grow by 10 toward 0x578 unless `+0x21a`'s
+/// `0x1000`, and `Be_flg`'s `0x400` is whether `Ground` isn't 0.
+fn g4_after_sca(z: &mut Zombie, be_flg: &mut u32, ground: i32) {
+    z.flags &= !G4_SCA_WIDE;
+    if z.flags & G4_BOX_HELD == 0 && z.atd.at_w < G4_BOX_FULL {
+        z.atd.at_w += 10;
+        z.atd.w += 10;
+    }
+    *be_flg &= !BE_OFF_FLOOR;
+    if ground as i16 != 0 {
+        *be_flg |= BE_OFF_FLOOR;
+    }
+}
+
 /// One tick's zombie: the state the original keeps in the work and globals.
 struct Em<'a, 'b, 'c> {
     mover: Mover<'a, 'b>,
@@ -1842,6 +1900,62 @@ impl Em<'_, '_, '_> {
         self.z.grip = self.z.g3_grip_from_drawn();
     }
 
+    /// `Em_34`, which leaves the rest to its script: `Root_ck` to the player
+    /// on every tick, with `Dest` the player's place while it stands in no
+    /// guide area, then, unless the room is stopped, `Damage_cnt`, the move,
+    /// `Oba_set_ofs`, its second box on part 0x1a as the last draw left it,
+    /// `Oba_ck_hit` against the player alone and `Sca_ck_em` (`0x400`, or
+    /// `0x600` on a tick `+0x21a`'s `0x40` asks for). Afterwards the body box
+    /// grows by 10 a tick to 0x578 unless `+0x21a`'s `0x1000`, and `Be_flg`'s
+    /// `0x400` follows `Ground`. `Ground` is what `Game_loop`'s draw pass
+    /// found under part 0 (`e:ground`).
+    fn run_g4(&mut self) {
+        self.root_ck();
+        let [x, _, z] = self.mover.player.pos;
+        if guide_check(self.world.guides, x as i16, z as i16).is_none() {
+            let [px, _, pz] = self.world.player;
+            self.mover.work.dest = [px as i16, pz as i16];
+        }
+        let kage = self.z.kage_step(self.mover.player.pos);
+        if self.world.stopped {
+            return;
+        }
+        if self.z.damage_cnt & 0x7F != 0 {
+            self.z.damage_cnt -= 1;
+        }
+        self.old_pos = self.mover.player.pos;
+        let ground = embryo_ground(self.mover.tick.room.sca.as_ref(), kage);
+        self.z.vars[DOG_GROUND] = ground;
+        // The parts' `Workm` as the last draw left them, which its hits and
+        // its blood start from.
+        self.z.parts = self.mover.posed_parts();
+        self.script();
+        // `+0x1fc`, the routines a shot finds, which the hit goes back to.
+        self.z.last_routine = self.work().routine;
+        self.oba_set_ofs();
+        let head = self.z.parts.get(G4_NECK).copied().flatten();
+        let pos = self.mover.player.pos;
+        self.z.more_atd = vec![g4_head_box(pos, head.map(|matrix| matrix.t))];
+        self.z.at_em_no = NO_BODY;
+        let old = Some(self.old_pos);
+        if !self.z.no_oba
+            && let Some(player) = self
+                .world
+                .bodies
+                .iter()
+                .find(|body| body.slot == PLAYER_BODY)
+        {
+            let mut player = *player;
+            player.be_flg = self.world.pl.be_flg;
+            let body = &mut self.mover.player.pos;
+            if oba_hit(&player, *self.be_flg, &mut self.z.atd, body, old) {
+                self.z.at_em_no = player.slot;
+            }
+        }
+        self.sca_ck_masked(g4_sca_mask(self.z.flags));
+        g4_after_sca(self.z, self.be_flg, ground);
+    }
+
     /// `Em_2D`: `Root_ck` even while the room is stopped, then the script and
     /// `Oba_ck_em`. There's no `Damage_cnt` count-down, `Sca_ck_em`,
     /// `Rot_neck_em` or frame sound.
@@ -1983,6 +2097,10 @@ impl Em<'_, '_, '_> {
         }
         if self.mover.tick.id == G3_ID {
             self.run_g3();
+            return;
+        }
+        if self.mover.tick.id == G4_ID {
+            self.run_g4();
             return;
         }
         if is_plant(self.mover.tick.id) {
@@ -3821,6 +3939,52 @@ mod tests {
             pushed([-24000, -12000], [-24000, -12000]),
             [-24000, 0, -12000]
         );
+    }
+
+    /// `Em_34` after `Sca_ck_em` (`0x49b8c0`): the body box grows by 10 a
+    /// tick while its `At_w` is below 0x578, unless `+0x21a`'s `0x1000`
+    /// holds it; the wide wall check's bit lasts one tick; and `Be_flg`'s
+    /// `0x400` follows `Ground`.
+    #[test]
+    fn g4s_box_grows_to_0x578_unless_held() {
+        let mut zombie = Zombie::default();
+        zombie.atd.at_w = 0x44C - 0x32;
+        zombie.atd.w = 0x44C - 0x32;
+        zombie.flags = G4_SCA_WIDE | 0x21;
+        let mut be_flg = 0x1C00_0005;
+        assert_eq!(g4_sca_mask(zombie.flags), 0x600);
+        g4_after_sca(&mut zombie, &mut be_flg, 0);
+        assert_eq!((zombie.atd.at_w, zombie.atd.w), (1060, 1060));
+        assert_eq!(zombie.flags, 0x21);
+        assert_eq!(g4_sca_mask(zombie.flags), MASK);
+        assert_eq!(be_flg, 0x1C00_0005);
+        for _ in 0..40 {
+            g4_after_sca(&mut zombie, &mut be_flg, -3600);
+        }
+        // 1390 is the last below 0x578, so it stops at 1400.
+        assert_eq!((zombie.atd.at_w, zombie.atd.w), (0x578, 0x578));
+        assert_eq!(be_flg, 0x1C00_0405);
+        g4_after_sca(&mut zombie, &mut be_flg, 0);
+        assert_eq!(be_flg, 0x1C00_0005);
+        let mut held = Zombie::default();
+        held.atd.at_w = 0x44C;
+        held.atd.w = 0x44C;
+        held.flags = G4_BOX_HELD;
+        g4_after_sca(&mut held, &mut be_flg, 0);
+        assert_eq!((held.atd.at_w, held.atd.w), (0x44C, 0x44C));
+    }
+
+    /// `Em_34`'s second box (`0x49b86b`): part 0x1a's `Workm.t` across, the
+    /// body's height less 2000, 1000 wide and 2000 high.
+    #[test]
+    fn g4s_second_box_follows_part_0x1a() {
+        let head = g4_head_box([100, -3600, 200], Some([450, -5200, -70]));
+        assert_eq!(head.at, [450, -5600, -70]);
+        assert_eq!(
+            (head.at_w, head.w, head.at_h, head.ofs_y),
+            (1000, 1000, 2000, -2000)
+        );
+        assert_eq!(g4_head_box([100, 0, 200], None).at, [100, -2000, 200]);
     }
 
     /// A room with a box one floor high from x 1000 to 2000, z 1000 to

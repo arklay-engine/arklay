@@ -498,6 +498,17 @@ impl UserData for Api {
 
         // The room's collision records, which scripts name by number from 1.
         methods.add_method_mut("floor", |_, e, ()| Ok(e.em().z.floor));
+        // `nFloor`, which a body that leaps between levels writes itself.
+        methods.add_method_mut("set_floor", |_, e, floor: i64| {
+            e.em().z.floor = floor as u8;
+            Ok(())
+        });
+        // `Atd[0]`'s `X` and `Z` as the last `Oba_set_ofs` and `Sca_ck_em`
+        // left them.
+        methods.add_method_mut("box_pos", |_, e, ()| {
+            let [x, _, z] = e.em().z.atd.at;
+            Ok((x, z))
+        });
         methods.add_method_mut(
             "sca_list",
             |_, e, (x, z, floor, mask, radius): (i32, i32, i32, i64, Option<i32>)| {
@@ -2154,7 +2165,7 @@ mod tests {
         assert_eq!(repeated_names(&names), ["pos"]);
     }
 
-    const SCRIPTS: [&str; 14] = [
+    const SCRIPTS: [&str; 15] = [
         include_str!("../../games/re2/enemy/20/enemy.lua"),
         include_str!("../../games/re2/enemy/21/enemy.lua"),
         include_str!("../../games/re2/enemy/23/enemy.lua"),
@@ -2166,6 +2177,7 @@ mod tests {
         include_str!("../../games/re2/enemy/2a/enemy.lua"),
         include_str!("../../games/re2/enemy/2d/enemy.lua"),
         include_str!("../../games/re2/enemy/2f/enemy.lua"),
+        include_str!("../../games/re2/enemy/34/enemy.lua"),
         include_str!("../../games/re2/lib/ivy.lua"),
         include_str!("../../games/re2/lib/licker.lua"),
         include_str!("../../games/re2/lib/zombie.lua"),
@@ -10363,6 +10375,453 @@ mod tests {
             assert_eq!(weights[18..22], [4076, 4096, 4096, 4076]);
             assert_eq!(weights[29..32], [2438, 1658, 1310]);
             assert_eq!(weights[38..41], [20, 0, 0]);
+        }
+    }
+
+    /// G4 (`Em_34`, `enemy/34/enemy.lua`).
+    mod g4 {
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        const SCRIPT: &str = include_str!("../../games/re2/enemy/34/enemy.lua");
+
+        /// What G4's tick reads of its work and the room, on the stub's
+        /// fields: `KIND`, `FLAGS` (`+0x21a`), `FREE` (`Sce_free0`), where it
+        /// and the player stand, `FAR` (`L_pl`), `OFF` (how far it faces
+        /// from any point, for `Goto00_ck`), its speed, `GROUND`, `MOVE_CNT`
+        /// and `INFO` (`Sca_info`). `JOINTS` lists `Joint_move`'s rates, and
+        /// a clip ends when `ENDS`.
+        const WORLD: &str = "
+            KIND = 0 FLAGS = 0 FREE = 0 POS = { 0, 0, 0 } PLAYER = { 0, 0, 0 } FAR = 9000 OFF = 0
+            SPEED = { 0, 0, 0 } GROUND = 0 MOVE_CNT = 1 INFO = 0 JOINTS = {} ENDS = false
+            function e:kind() return KIND end
+            function e:set_kind(v) KIND = v end
+            function e:flags() return FLAGS end
+            function e:set_flags(v) FLAGS = v end
+            function e:easy() return EASY or false end
+            function e:sce_free(i) return FREE end
+            function e:pos() return POS[1], POS[2], POS[3] end
+            function e:set_pos_y(y) POS[2] = y end
+            function e:player_pos() return PLAYER[1], PLAYER[2], PLAYER[3] end
+            function e:distance() return FAR end
+            function e:goto_ck(x, z, rate) return OFF >= rate and rate or 0 end
+            function e:hypot(dx, dz) return (dx * dx + dz * dz) ^ 0.5 // 1 end
+            function e:dest() return 0, 0 end
+            function e:speed() return SPEED[1], SPEED[2], SPEED[3] end
+            function e:set_speed(x, y, z) SPEED = { x, y, z } end
+            function e:speed_x() return SPEED[1] end
+            function e:set_speed_x(x) SPEED[1] = x end
+            function e:ground() return GROUND end
+            function e:move_cnt() return MOVE_CNT end
+            function e:sca_info() return INFO end
+            function e:box_pos() return POS[1], POS[3] end
+            function e:joint(late) JOINTS[#JOINTS + 1] = late return ENDS end
+            function e:step(ended) if ended then w.r[2] = w.r[2] + 1 end end
+        ";
+
+        fn g4(setup: &str, ticks: usize, names: &[&str]) -> (mlua::Lua, Vec<String>) {
+            run(SCRIPT, &format!("{WORLD} {setup}"), ticks, names)
+        }
+
+        /// `FUN_0049b920`: a life of 1100, 1000 with `fg_system`'s `0x20` and
+        /// 1300 in hard mode, its box, `Be_flg`'s `0x1c000004`, and for
+        /// `Type` 0 every part's first morph weight at 0x1000, `+0x21b`'s
+        /// `0x10`, `Type`'s `0x4000` and routine 13. `FUN_004a4400` draws
+        /// its two `Rnd`s before it.
+        #[test]
+        fn the_init_gives_g4_its_life_its_box_and_the_wait() {
+            let names = ["set_d_life", "set_body", "morph_all", "set_shadow"];
+            let (lua, log) = g4("", 1, &names);
+            let state: (i64, i64, i64, i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.life, w.r[0], w.r[1], KIND, FLAGS, w.drawn, w.be",
+            );
+            assert_eq!(state, (1100, 1, 13, 0x4000, 0x1000, 2, 0x1C00_0004));
+            assert_eq!(
+                log,
+                [
+                    "set_d_life(130)",
+                    "set_body_box(-2000,1100,2000,1100)",
+                    "set_body_ofs_x(400)",
+                    "morph_all(0,4096)",
+                    "set_shadow(0)"
+                ]
+            );
+            let life = |setup: &str| eval::<i64>(&g4(setup, 1, &[]).0, "return w.life");
+            assert_eq!(life("EASY = true"), 1000);
+            assert_eq!(life("EASY = true w.hard = true"), 1300);
+        }
+
+        /// Routine 13's wait (`FUN_0049f330`, `Routine_2` 0): clip 0x17's
+        /// first frame, still, until `Sce_free0`'s bit 0, which clears
+        /// `Type`'s `0x4000` and shows its shadow.
+        #[test]
+        fn g4_waits_for_the_scenes_bit() {
+            let wait = "w.r = { [0] = 1, 13, 0, 0 } KIND = 0x4000 SPEED = { 5, 6, 7 }";
+            for free in [0, 2] {
+                let (lua, log) = g4(&format!("{wait} FREE = {free}"), 3, &["clip", "set_shadow"]);
+                assert_eq!(log, ["clip(23,0,0)"; 3]);
+                let state: (i64, i64, i64, i64) =
+                    eval(&lua, "return w.r[2], KIND, w.drawn, SPEED[2]");
+                assert_eq!(state, (0, 0x4000, 6, 0));
+            }
+            let (lua, log) = g4(&format!("{wait} FREE = 1"), 1, &["set_shadow", "set_floor"]);
+            assert_eq!(log, ["set_shadow(1500)", "set_floor(0)"]);
+            assert_eq!(eval::<(i64, i64)>(&lua, "return w.r[2], KIND"), (1, 0));
+        }
+
+        /// Routine 13's fall (`Routine_2` 1 and 2): `Spd_y` grows by
+        /// `0x1e - Timer0` as `Timer0` counts down from 0, and the tick
+        /// that passes `Ground` lands on clip 0x19 from its frame 5.
+        #[test]
+        fn g4_falls_faster_each_tick_and_lands_on_the_ground() {
+            let fall = "w.r = { [0] = 1, 13, 2, 0 } POS = { 0, -10800, 0 }";
+            let (lua, _) = g4(fall, 3, &[]);
+            let state: (i64, i64, i64) = eval(&lua, "return SPEED[2], POS[2], w.r[2]");
+            assert_eq!(state, (30 + 31 + 32, -10800 + 30 + 61 + 93, 2));
+            let land = "w.r = { [0] = 1, 13, 2, 0 } POS = { 0, -40, 0 } SPEED = { 0, 20, 0 }";
+            let (lua, log) = g4(land, 1, &["clip", "spd"]);
+            assert_eq!(log, ["clip(25,5,3)", "spd()"]);
+            assert_eq!(eval::<(i64, i64)>(&lua, "return POS[2], w.r[2]"), (0, 3));
+            // On the ground exactly it falls a tick more.
+            let on = "w.r = { [0] = 1, 13, 2, 0 } POS = { 0, -50, 0 } SPEED = { 0, 20, 0 }";
+            assert_eq!(eval::<i64>(&g4(on, 1, &[]).0, "return w.r[2]"), 2);
+            // `Routine_2` 1 plays the clip as it falls, and goes on to 2 at its end.
+            let play = "w.r = { [0] = 1, 13, 1, 0 } POS = { 0, -10800, 0 } ENDS = true";
+            let (lua, _) = g4(play, 1, &[]);
+            let state: (i64, i64, i64) = eval(&lua, "return w.r[2], JOINTS[1], POS[2]");
+            assert_eq!(state, (2, 0x100, -10770));
+        }
+
+        /// Routine 13's end: the landing's clip at 0x400, clip 9 at 0x200,
+        /// then routine 1 with 30 ticks before the first attack.
+        #[test]
+        fn g4_stands_up_and_starts_the_fight() {
+            let (lua, log) = g4("w.r = { [0] = 1, 13, 3, 0 } ENDS = true", 3, &["clip"]);
+            assert_eq!(log, ["clip(9,0,7)"]);
+            let state: (i64, i64, i64, i64, i64) = eval(
+                &lua,
+                "return w.r[1], w.r[2], w.vars[2], JOINTS[1], JOINTS[2]",
+            );
+            assert_eq!(state, (1, 0, 0x1E, 0x400, 0x200));
+        }
+
+        /// `FUN_0049c7e0`: the swipe for a player it faces within 0x200 and
+        /// 4000 once `+0x21e` has run out, routine 8 for one within 0x400
+        /// and 2000, and routine 0 below 700 life, each over the one before.
+        #[test]
+        fn the_walk_chooses_by_reach_facing_and_life() {
+            let choose = |setup: &str| {
+                let walk = "w.r = { [0] = 1, 1, 1, 0 } w.life = 1100";
+                let (lua, log) = g4(&format!("{walk} {setup}"), 1, &["set_damage_cnt"]);
+                (eval::<i64>(&lua, "return w.r[1]"), log.len())
+            };
+            assert_eq!(choose("FAR = 3999"), (2, 0));
+            assert_eq!(choose("FAR = 4000"), (1, 0));
+            assert_eq!(choose("FAR = 3999 OFF = 0x200"), (1, 0));
+            // `+0x21e` counts down before the choice.
+            assert_eq!(choose("FAR = 3999 w.vars[2] = 2"), (1, 0));
+            assert_eq!(choose("FAR = 3999 w.vars[2] = 1"), (2, 0));
+            assert_eq!(choose("FAR = 1999 OFF = 0x3FF"), (8, 0));
+            assert_eq!(choose("FAR = 1999 w.vars[2] = 9"), (8, 0));
+            assert_eq!(choose("FAR = 2000 OFF = 0x3FF"), (1, 0));
+            assert_eq!(choose("FAR = 1999 w.life = 699"), (0, 1));
+            assert_eq!(choose("w.life = 700"), (1, 0));
+        }
+
+        /// Routine 1 (`FUN_0049c8a0`): a wall that has held it for more than
+        /// 90 ticks gives it the middle of the first record round its box
+        /// to turn away from for 8 ticks.
+        #[test]
+        fn the_walk_turns_away_from_a_wall_that_holds_it() {
+            let walk = "w.r = { [0] = 1, 1, 1, 0 } w.life = 1100 INFO = 1
+                        function e:sca_ck_info() return 1, { 7 } end
+                        function e:sca_rect(record) return -1000, 2000, 501, 301, 0, 0 end";
+            let names = ["goto_", "sca_"];
+            let (lua, log) = g4(&format!("{walk} w.timers[0] = 0x59"), 1, &names);
+            assert_eq!(log, ["goto_dest(16)"]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.timers[0], w.vars[25] or 0"),
+                (0x5A, 0)
+            );
+            let (lua, log) = g4(&format!("{walk} w.timers[0] = 0x5A"), 2, &names);
+            assert_eq!(log, ["goto_dest(16)", "goto_point(-750,2150,-16)"]);
+            let wall: (i64, i64, i64) = eval(&lua, "return w.vars[23], w.vars[24], w.vars[25]");
+            // The second tick found the wall again, and so starts the 8 again.
+            assert_eq!(wall, (-750, 2150, 8));
+            let (lua, _) = g4(&format!("{walk} w.timers[0] = 0x5A INFO = 0"), 1, &names);
+            assert_eq!(eval::<i64>(&lua, "return w.timers[0]"), 0);
+            // More than 0x338 off its way it turns by 0x20 more.
+            let (_, log) = g4(&format!("{walk} OFF = 0x338"), 1, &names);
+            assert_eq!(log, ["goto_dest(16)", "goto_dest(32)"]);
+        }
+
+        /// `Em_34`'s eyes: six `Rnd`s on every 32nd frame of the clip,
+        /// unless `+0x21a`'s `0x800`, after `FUN_004a4400`'s two.
+        #[test]
+        fn the_eyes_look_somewhere_new_every_32_frames() {
+            let drawn = |setup: &str| {
+                let wait = "w.r = { [0] = 1, 13, 0, 0 }";
+                eval::<i64>(&g4(&format!("{wait} {setup}"), 1, &[]).0, "return w.drawn")
+            };
+            assert_eq!(drawn("MOVE_CNT = 1"), 2);
+            assert_eq!(drawn("MOVE_CNT = 32"), 8);
+            assert_eq!(drawn("MOVE_CNT = 0"), 8);
+            assert_eq!(drawn("MOVE_CNT = 32 FLAGS = 0x800"), 2);
+        }
+
+        /// `Em_34`'s stagger (`0x49b62d`): while `+0x21a`'s bit 0, `+0x21c`
+        /// counts down, and each time it passes 0 it starts at 15 again and
+        /// `+0x21d` loses one, which at 0 clears the bit.
+        #[test]
+        fn the_stagger_runs_down_a_step_every_16_ticks() {
+            let stagger = |setup: &str, ticks: usize| {
+                let wait = "w.r = { [0] = 1, 13, 0, 0 } FLAGS = 1";
+                let (lua, _) = g4(&format!("{wait} {setup}"), ticks, &[]);
+                eval::<(i64, i64, i64)>(&lua, "return w.vars[0] or 0, w.vars[1] or 0, FLAGS")
+            };
+            assert_eq!(stagger("w.vars[0] = 3 w.vars[1] = 2", 1), (2, 2, 1));
+            assert_eq!(stagger("w.vars[0] = 0 w.vars[1] = 2", 1), (15, 1, 1));
+            assert_eq!(stagger("w.vars[0] = 0 w.vars[1] = 2", 17), (15, 0, 0));
+            assert_eq!(stagger("w.vars[0] = 0 w.vars[1] = 0", 1), (15, 0, 0));
+            // Without the bit neither counts.
+            assert_eq!(
+                stagger("FLAGS = 0 w.vars[0] = 3 w.vars[1] = 2", 1),
+                (3, 2, 0)
+            );
+        }
+
+        /// What the swipe reads past [`WORLD`]: the clip's frame word
+        /// (`NOW_SEQ`), where the arm's points are (`ARM`, x and z, whatever
+        /// the part), what `Pl_life_down` answers (`DOWN`) and the player's
+        /// `Damage_cnt` (`PL_CNT`), facing (`PL_ANGLE`) and life (`PL_LIFE`).
+        const SWIPE: &str = "
+            NOW_SEQ = 0 ARM = { 9000, 9000 } DOWN = 0 PL_CNT = 0 PL_ANGLE = 0 PL_LIFE = 100
+            function e:now_seq() return NOW_SEQ end
+            function e:part_point(part, x, y, z) return ARM[1], y, ARM[2] end
+            function e:pl_life_down(n, flag) LOG[#LOG + 1] = 'pl_life_down(' .. n .. ')' return DOWN end
+            function e:pl_damage_cnt() return PL_CNT end
+            function e:pl_set_damage_cnt(v) PL_CNT = v end
+            function e:player_angle() return PL_ANGLE end
+            function e:player_life() return PL_LIFE end
+            function e:sca_struck() return STRUCK or false end
+        ";
+
+        /// Routine 2's start (`FUN_0049ca30`): after `FUN_004a4400`'s two
+        /// `Rnd`s, one gives a shift and the next's bit at it the arm, clip 3
+        /// or 4; within 0x9c4 it is always arm 1.
+        #[test]
+        fn the_swipe_picks_its_arm_by_two_rnds_and_the_distance() {
+            let arm = |setup: &str| {
+                let swipe = "w.r = { [0] = 1, 2, 0, 0 } FLAGS = 2 w.vars[13] = 5";
+                let names = ["clip", "goto_player"];
+                let (lua, log) = g4(&format!("{SWIPE} {swipe} {setup}"), 1, &names);
+                let state: (i64, i64, i64, i64) =
+                    eval(&lua, "return w.r[2], w.timers[2], FLAGS, w.vars[13]");
+                assert_eq!((state.0, state.2, state.3), (1, 0, 0), "{setup}");
+                assert_eq!(log[1], "goto_player(32)");
+                (state.1, log[0].clone())
+            };
+            assert_eq!(arm("w.draws = { 0, 0, 1, 2 }"), (1, "clip(4,0,15)".into()));
+            assert_eq!(arm("w.draws = { 0, 0, 1, 1 }"), (0, "clip(3,0,15)".into()));
+            assert_eq!(arm("w.draws = { 0, 0, 9, 2 }"), (1, "clip(4,0,15)".into()));
+            assert_eq!(
+                arm("w.draws = { 0, 0, 1, 1 } FAR = 0x9C3"),
+                (1, "clip(4,0,15)".into())
+            );
+            assert_eq!(
+                arm("w.draws = { 0, 0, 1, 1 } FAR = 0x9C4"),
+                (0, "clip(3,0,15)".into())
+            );
+        }
+
+        /// The swipe's hit frame: a player within 0x6a4 of the arm's end (or
+        /// 0x5dc of the point 600 along it) who isn't already hit loses 15
+        /// life, 25 in hard mode, and is knocked to a side by the arm and
+        /// their facing (`Pl_damage`'s `Routine_1` 2 or 3), with six ticks of
+        /// blood and sound 3; one it kills dies in that arm (routine 6).
+        #[test]
+        fn the_swipes_hit_frame_knocks_the_player_aside_or_kills_them() {
+            let strike = |setup: &str| {
+                let swipe = "w.r = { [0] = 1, 2, 1, 0 } NOW_SEQ = 0x10000 ARM = { 0x6A3, 0 }";
+                let names = ["pl_", "sound", "set_damage_cnt"];
+                let (lua, log) = g4(&format!("{SWIPE} {swipe} {setup}"), 1, &names);
+                let state: (i64, i64, i64, i64) =
+                    eval(&lua, "return FLAGS, w.timers[3], w.timers[0], PL_CNT");
+                (log, state)
+            };
+            let knocked = |side: u8, life: u8| {
+                [
+                    format!("pl_life_down({life})"),
+                    format!("pl_set_routine(2,{side},0,0)"),
+                    "pl_hold()".into(),
+                    "sound(3)".into(),
+                ]
+            };
+            // The blood's first tick has already taken one of `Timer3`'s six.
+            assert_eq!(strike(""), (knocked(2, 15).to_vec(), (2, 5, 0, 0x80)));
+            assert_eq!(strike("w.timers[2] = 1").0, knocked(3, 15));
+            assert_eq!(strike("PL_ANGLE = 0x800").0, knocked(3, 15));
+            assert_eq!(strike("PL_ANGLE = 0x800 w.timers[2] = 1").0, knocked(2, 15));
+            assert_eq!(strike("w.hard = true").0, knocked(2, 25));
+            // Out of reach, or already hit, nothing happens.
+            assert_eq!(strike("ARM = { 0x6A4, 0 }"), (vec![], (0, 0, 0, 0)));
+            assert_eq!(strike("PL_CNT = 1").0, [] as [&str; 0]);
+            // The kill: the player's routine 6 with the arm, and G4's `Damage_cnt` 0x80.
+            let (log, state) = strike("DOWN = 2 w.timers[2] = 1");
+            assert_eq!(
+                log,
+                [
+                    "pl_life_down(15)",
+                    "pl_set_routine(6,1,0,0)",
+                    "set_damage_cnt(128)",
+                    "pl_held_kill()",
+                    "pl_hold()",
+                    "sound(3)"
+                ]
+            );
+            assert_eq!(state, (2, 5, 1, 0x80));
+        }
+
+        /// A struck wall (`Sca_ck_hit`, 600, `0x8000`) throws four sparks at
+        /// the hand with three `Rnd`s between them, and sound 4 at most every
+        /// seven ticks (`+0x232`).
+        #[test]
+        fn the_swipe_sparks_on_a_wall_it_strikes() {
+            let swipe = "w.r = { [0] = 1, 2, 1, 0 } NOW_SEQ = 0x10000 STRUCK = true";
+            let names = ["effect", "sound"];
+            let (lua, log) = g4(
+                &format!("{SWIPE} {swipe} w.draws = {{ 0, 0, 0x7F, 0x90, 1 }}"),
+                2,
+                &names,
+            );
+            assert_eq!(
+                log,
+                [
+                    "effect(1,6,8096,0,19,0,-500,0)",
+                    "effect(1,6,8096,0,19,-63,-500,0)",
+                    "effect(1,6,8096,0,19,-63,-516,0)",
+                    "effect(1,6,8096,0,19,-63,-516,63)",
+                    "sound(4)",
+                    "effect(1,6,8096,0,19,0,-500,0)",
+                    "effect(1,6,8096,0,19,64,-500,0)",
+                    "effect(1,6,8096,0,19,64,-372,0)",
+                    "effect(1,6,8096,0,19,64,-372,64)",
+                ]
+            );
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.drawn, w.vars[13]"),
+                (10, 4)
+            );
+        }
+
+        /// The swipe's clip ends in the walk with 10 ticks' rest, or, when it
+        /// struck or the player is dead, in clip 9 (`Routine_2` 2 and 3),
+        /// from which it walks again once it is 26 frames in and the player
+        /// is out of its way, and stays over a dead player (4).
+        #[test]
+        fn the_swipe_ends_in_the_walk_or_stands_over_the_player() {
+            let end = |setup: &str| {
+                let (lua, log) = g4(
+                    &format!("{SWIPE} w.r[0] = 1 w.r[1] = 2 {setup}"),
+                    1,
+                    &["clip"],
+                );
+                let state: (i64, i64, i64) = eval(&lua, "return w.r[1], w.r[2], w.vars[2] or 0");
+                (state, log.len())
+            };
+            assert_eq!(end("w.r[2] = 1 ENDS = true"), ((1, 0, 10), 0));
+            assert_eq!(end("w.r[2] = 1 ENDS = true FLAGS = 2"), ((2, 2, 0), 0));
+            assert_eq!(end("w.r[2] = 1 ENDS = true PL_LIFE = -1"), ((2, 2, 0), 0));
+            assert_eq!(end("w.r[2] = 1"), ((2, 1, 0), 0));
+            assert_eq!(end("w.r[2] = 2"), ((2, 3, 0), 1));
+            assert_eq!(
+                end("w.r[2] = 3 MOVE_CNT = 0x1A OFF = 0x338"),
+                ((1, 0, 5), 0)
+            );
+            assert_eq!(
+                end("w.r[2] = 3 MOVE_CNT = 0x19 OFF = 0x338"),
+                ((2, 3, 0), 0)
+            );
+            assert_eq!(end("w.r[2] = 3 MOVE_CNT = 0x1A FAR = 5001"), ((1, 0, 5), 0));
+            assert_eq!(end("w.r[2] = 3 MOVE_CNT = 0x1A FAR = 5000"), ((2, 3, 0), 0));
+            assert_eq!(end("w.r[2] = 3 ENDS = true"), ((1, 0, 10), 0));
+            assert_eq!(end("w.r[2] = 3 ENDS = true PL_LIFE = -1"), ((2, 4, 0), 0));
+            assert_eq!(
+                end("w.r[2] = 3 MOVE_CNT = 0x1A FAR = 5001 PL_LIFE = -1"),
+                ((2, 4, 0), 0)
+            );
+            assert_eq!(end("w.r[2] = 4 ENDS = true"), ((2, 4, 0), 0));
+        }
+
+        /// The swipe's second swing: at frame 0x1e of arm 0's clip (0x13 of
+        /// arm 1's) a living player it faces within 0x200 and 4000 gets the
+        /// other arm from its frame 7 (0x14), once, and may be hit again.
+        #[test]
+        fn the_swipe_swings_the_other_arm_once() {
+            let swing = |setup: &str| {
+                let swipe = "w.r = { [0] = 1, 2, 1, 0 } FAR = 3999 PL_CNT = 0x85";
+                let (lua, log) = g4(&format!("{SWIPE} {swipe} {setup}"), 1, &["clip"]);
+                let state: (i64, i64, i64) = eval(&lua, "return w.timers[2], w.timers[1], PL_CNT");
+                (log, state)
+            };
+            assert_eq!(
+                swing("MOVE_CNT = 0x1E"),
+                (vec!["clip(4,7,15)".into()], (1, 1, 5))
+            );
+            assert_eq!(
+                swing("MOVE_CNT = 0x13 w.timers[2] = 1"),
+                (vec!["clip(3,20,15)".into()], (0, 1, 5))
+            );
+            let none = (vec![], (0, 0, 0x85));
+            assert_eq!(swing("MOVE_CNT = 0x1D"), none);
+            assert_eq!(swing("MOVE_CNT = 0x1E FAR = 4000"), none);
+            assert_eq!(swing("MOVE_CNT = 0x1E OFF = 0x200"), none);
+            assert_eq!(swing("MOVE_CNT = 0x1E PL_LIFE = -1"), none);
+            assert_eq!(
+                swing("MOVE_CNT = 0x1E w.timers[1] = 1"),
+                (vec![], (0, 1, 0x85))
+            );
+        }
+
+        /// `FUN_0049ea50` and routine 8 (`FUN_0049eb00`): it steps back on the
+        /// walk's clip played from its end for 41 ticks, at half pace once
+        /// the blend is past 0x14, and breaks off for the swipe when the
+        /// player is between 0x9c4 and 4000 in front and `+0x21e` has run out.
+        #[test]
+        fn the_step_back_lasts_41_ticks_or_ends_in_the_swipe() {
+            let back = "w.r = { [0] = 1, 8, 0, 0 } w.life = 1100 FAR = 2000 SPEED = { -40, 0, 0 }";
+            let names = ["clip", "spd_reversed", "goto_dest"];
+            let (lua, log) = g4(&format!("{SWIPE} {back}"), 1, &names);
+            assert_eq!(log, ["clip(2,0,31)", "goto_dest(32)", "spd_reversed()"]);
+            let state: (i64, i64, i64, i64) =
+                eval(&lua, "return w.r[1], w.r[2], w.timers[0], JOINTS[1]");
+            assert_eq!(state, (8, 1, 0x27, 0x10080));
+            assert_eq!(eval::<i64>(&lua, "return SPEED[1]"), -40);
+            let (lua, _) = g4(&format!("{SWIPE} {back}"), 40, &[]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.r[1], w.timers[0]"),
+                (8, 0)
+            );
+            let (lua, _) = g4(&format!("{SWIPE} {back}"), 41, &[]);
+            assert_eq!(eval::<(i64, i64)>(&lua, "return w.r[1], w.r[2]"), (1, 0));
+            // Past a blend of 0x14 it moves at half the clip's pace.
+            let slow = "function e:hokan() return 0x15 end";
+            let (lua, _) = g4(&format!("{SWIPE} {back} {slow}"), 1, &[]);
+            assert_eq!(eval::<i64>(&lua, "return SPEED[1]"), -20);
+            let choose = |setup: &str| {
+                let on = "w.r = { [0] = 1, 8, 1, 0 } w.life = 1100 w.timers[0] = 9";
+                eval::<i64>(
+                    &g4(&format!("{SWIPE} {on} {setup}"), 1, &[]).0,
+                    "return w.r[1]",
+                )
+            };
+            assert_eq!(choose("FAR = 3999"), 2);
+            assert_eq!(choose("FAR = 0x9C5"), 2);
+            assert_eq!(choose("FAR = 0x9C4"), 8);
+            assert_eq!(choose("FAR = 4000"), 8);
+            assert_eq!(choose("FAR = 3999 OFF = 0x200"), 8);
+            assert_eq!(choose("FAR = 3999 w.vars[2] = 2"), 8);
+            assert_eq!(choose("FAR = 3999 w.life = 699"), 0);
         }
     }
 }

@@ -990,6 +990,16 @@ function Re2EnemyApi:floor() end
 ---Put the body on the player's floor level.
 function Re2EnemyApi:take_player_floor() end
 
+---Set `Floor` (`nFloor`): a body that leaps between levels writes its own.
+---@param floor integer Truncated to a byte.
+function Re2EnemyApi:set_floor(floor) end
+
+---Where the body box `Atd[0]` stood when the last tick's pushes were done
+---(`Oba_set_ofs` and `Sca_ck_em`).
+---@return integer x
+---@return integer z
+function Re2EnemyApi:box_pos() end
+
 ---`Ground`, the floor height the engine found under the body before the call
 ---(spare field 20).
 ---@return integer y

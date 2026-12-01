@@ -1,0 +1,8 @@
+# room 617: at the gate's panel the player presses the action key, turns the question's page and answers Yes, which
+# starts the scene G4 drops in (oracle/re2.md, "G4")
+364 action
+368
+430 action
+434
+500 action
+504
