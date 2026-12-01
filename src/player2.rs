@@ -565,6 +565,10 @@ pub struct Work {
     pub neck: Neck,
     /// The parts whose `Be_flg` `parts_set` cleared, by bit: they aren't drawn.
     pub hidden_parts: u32,
+    /// The parts whose `Be_flg` has `0x4000`, by bit: `ko_joint_trans2` still
+    /// composes their `Workm` and their children's, and sends none of their
+    /// polygons. G2's body above the cable car is so, but for its arm.
+    pub unseen_parts: u32,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
     /// down every tick, 7 again after 0. A script that makes the work a
@@ -1087,7 +1091,8 @@ pub fn set_part_flags(work: &mut Work, part: u8, flags: u16) {
 /// - Case 2 writes the low word of `Be_flg`, whose bit 0 has `Joint_trans2`
 ///   transform and draw the part. The original writes the whole word, which
 ///   also clears the `0x8`, `0x10`, `0x20` and `0x9000` bits; arklay keeps
-///   only bit 0, as [`Work::hidden_parts`].
+///   bit 0, as [`Work::hidden_parts`], and `0x4000`, as
+///   [`Work::unseen_parts`].
 /// - Case 3 writes `Be_flg`'s high word, which nothing that draws reads
 ///   (`ko_joint_trans2` takes the low word only), so it has no field here.
 /// - Cases 4 to 6 write the part's `Cdir_x/y/z`, which the animated path never
@@ -1118,12 +1123,19 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
             let byte = if room_702 { 5 } else { u32::from(value as u8) };
             *rgb = *rgb & 0x0000_FFFF | byte << 16;
         }
+        // The low word of the part's `Be_flg`: its bit 0 has the part
+        // composed and drawn, and with `0x4000` it is composed and not drawn.
         2 => {
             let bit = 1 << index;
             if value & 1 == 0 {
                 work.hidden_parts |= bit;
             } else {
                 work.hidden_parts &= !bit;
+            }
+            if value & 0x4000 == 0 {
+                work.unseen_parts &= !bit;
+            } else {
+                work.unseen_parts |= bit;
             }
         }
         _ => {}
@@ -1361,6 +1373,7 @@ impl Default for Work {
             hokan: FULL_BLEND - 1,
             bank: Bank::Weapon,
             hidden_parts: 0,
+            unseen_parts: 0,
             root_turn: 0,
             parts_at: None,
             drawn_parts: Vec::new(),
@@ -10331,6 +10344,21 @@ mod tests {
         assert_eq!(work.hidden_parts, 1 << 11);
         set_part_flags(&mut work, 11, 1);
         assert_eq!(work.hidden_parts, 0);
+    }
+
+    /// Case 2 writes the whole low word of `Be_flg`: with `0x4000` the part
+    /// is composed and not drawn, and a write without it shows the part again.
+    #[test]
+    fn parts_set_writes_a_parts_unseen_bit_with_its_first() {
+        let mut work = Work::default();
+        set_part_flags(&mut work, 6, 0x4001);
+        assert_eq!((work.hidden_parts, work.unseen_parts), (0, 1 << 6));
+        set_part_flags(&mut work, 6, 1);
+        assert_eq!((work.hidden_parts, work.unseen_parts), (0, 0));
+        work.unseen_parts = 0x3FFFF;
+        set_part_flags(&mut work, 6, 0);
+        assert_eq!(work.hidden_parts, 1 << 6);
+        assert_eq!(work.unseen_parts, 0x3FFFF & !(1 << 6));
     }
 
     #[test]

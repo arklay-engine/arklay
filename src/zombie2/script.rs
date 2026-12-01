@@ -1003,6 +1003,25 @@ impl UserData for Api {
             e.em().work().hidden_parts = parts as u32;
             Ok(())
         });
+        // The parts' `Be_flg` `0x4000`: posed with the rest, and not drawn.
+        methods.add_method_mut("unseen_parts", |_, e, ()| Ok(e.em().work().unseen_parts));
+        methods.add_method_mut("set_unseen_parts", |_, e, parts: i64| {
+            e.em().work().unseen_parts = parts as u32;
+            Ok(())
+        });
+        // A copy of this tick's pose of a part into its `Workm`, as G2's
+        // `FUN_00490060` makes for its claws before an `Esp_call` on them:
+        // the draw would only write it after the move.
+        methods.add_method_mut("pose_part", |_, e, part: usize| {
+            let em = e.em();
+            if let Some(matrix) = em.mover.part_matrix(part) {
+                if em.z.drawn.len() <= part {
+                    em.z.drawn.resize(part + 1, None);
+                }
+                em.z.drawn[part] = Some(matrix);
+            }
+            Ok(())
+        });
         // A part the original throws away as a part of its own, just no longer
         // drawn.
         methods.add_method_mut("hide_part", |_, e, part: i64| {
@@ -7900,6 +7919,266 @@ mod tests {
 
     /// The spark shot's (0xE) hits on the alligator, the giant spider, Mr. X,
     /// the ivy and G1 to G3.
+    /// G2 over room 500's cable car (`Type` 2): `funcs_49091B` and
+    /// `funcs_490932`.
+    mod g2_roof {
+        /// The enemy API as far as the roof routines use it: `w` is the work
+        /// and `LOG` the calls.
+        const STUB: &str = r#"
+            -- A stub of the enemy API for G2's roof routines: `w` is the work, `LOG` the calls.
+            w = { r = { [0] = 1, 0, 0, 0 }, vars = {}, t = { [0] = 0, 0, 0, 0 }, kind = 2, life = 5000, free = 0, pos = { 0, -5000, 0 },
+                  angle = 0, dc = 0, unseen = 0, cnt = 0, seq = 0, claws = { 0, 0, 0 }, pl = { 0, 0, 0 }, pl_dc = 0, pl_life = 200,
+                  drawn = 0, be = 0, room = 0x500, joint_end = false }
+            LOG = {}
+            local function log(s) LOG[#LOG + 1] = s end
+            e = setmetatable({}, { __index = function() return function() return 0 end end })
+            function e:routine(i) return w.r[i] end
+            function e:set_routine(i, v) w.r[i] = v end
+            function e:routines(a, b, c, d) w.r = { [0] = a, b, c, d } end
+            function e:var(i) return w.vars[i] or 0 end
+            function e:set_var(i, v) w.vars[i] = v end
+            function e:timer(i) return w.t[i] end
+            function e:set_timer(i, v) w.t[i] = v end
+            function e:kind() return w.kind end
+            function e:set_kind(v) w.kind = v end
+            function e:life() return w.life end
+            function e:set_life(v) w.life = v end
+            function e:be_flg() return w.be end
+            function e:set_be_flg(v) w.be = v end
+            function e:easy() return false end
+            function e:hard_mode() return w.hard or false end
+            function e:rnd() w.drawn = w.drawn + 1 return (w.rnds or {})[w.drawn] or 1 end
+            function e:sce_free(i) return w.free end
+            function e:set_sce_free(i, v) w.free = v end
+            function e:pos() return w.pos[1], w.pos[2], w.pos[3] end
+            function e:set_pos(x, y, z) w.pos = { x, y, z } end
+            function e:add_pos(x, y, z) w.pos = { w.pos[1] + x, w.pos[2] + y, w.pos[3] + z } end
+            function e:angle() return w.angle end
+            function e:set_angle(v) w.angle = v & 0xFFFF end
+            function e:goto_player(rate) log("goto_player(" .. rate .. ") at " .. w.angle) end
+            function e:damage_cnt() return w.dc end
+            function e:set_damage_cnt(v) w.dc = v end
+            function e:clip(no, cnt, hokan) w.clip = no w.cnt = cnt log("clip(" .. no .. ")") end
+            function e:joint(rate) w.cnt = w.cnt + 1 return w.joint_end end
+            function e:move_cnt() return w.cnt end
+            function e:now_seq() return w.seq end
+            function e:sound(n) log("sound(" .. n .. ")") end
+            function e:set_part_rgb(part, rgb) log(string.format("set_part_rgb(%d,%x)", part, rgb)) end
+            function e:unseen_parts() return w.unseen end
+            function e:set_unseen_parts(v) w.unseen = v end
+            function e:room_code() return w.room end
+            function e:part_point(part, x, y, z) return w.claws[1] + x, w.claws[2] + y, w.claws[3] + z end
+            function e:drawn_part_point(part, x, y, z) return 0, 0, 0 end
+            function e:rot_apply() return 0, 0, 0 end
+            function e:speed() return 0, 0, 0 end
+            function e:player_pos() return w.pl[1], w.pl[2], w.pl[3] end
+            function e:hypot(x, z)
+                local n, r = x * x + z * z, 0
+                while (r + 1) * (r + 1) <= n do r = r + 1 end
+                return r
+            end
+            function e:pl_damage_cnt() return w.pl_dc end
+            function e:pl_set_damage_cnt(v) w.pl_dc = v end
+            function e:pl_life_down(n, flag)
+                w.pl_life = w.pl_life - n
+                log("pl_life_down(" .. n .. ")")
+                return w.pl_life < 0 and 2 or 0
+            end
+            function e:pl_set_routine(a, b, c, d) log("pl_set_routine(" .. a .. "," .. b .. ")") end
+            function e:pl_set_sub1() log("pl_set_sub1") end
+            function e:pose_part(part) log("pose_part(" .. part .. ")") end
+            function e:set_shadow(half) w.shadow = half end
+            function e:effect(kind, row, size, dir, part, x, y, z)
+                log(string.format("effect(%d,%d,%x,%d)", kind, row, size, part))
+            end
+            function e:player_part_effect(kind, row, size, dir, part, x, y, z)
+                log(string.format("player_part_effect(%d,%d,%x,%d)", kind, row, size, part))
+            end
+        "#;
+
+        /// The script on [`STUB`], then `code`, whose value comes back.
+        fn roof<T: mlua::FromLuaMulti>(code: &str) -> T {
+            let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
+            lua.load(STUB).exec().unwrap();
+            lua.load(include_str!("../../games/re2/enemy/31/enemy.lua"))
+                .exec()
+                .unwrap();
+            lua.load(code).eval().unwrap()
+        }
+
+        /// `FUN_004903f0`'s end: the scene types start with every part's
+        /// `Be_flg` 0x4000 (posed, not drawn), no shadow (`pKage_work`'s
+        /// `Be_flg` 0) and 5000 life, `Type` 2 above the roof on its wait
+        /// (`Routine_2` 3, `Timer0` 0x3C) and `Type` 3 in routine 9.
+        #[test]
+        fn the_scene_types_start_with_every_part_unseen() {
+            let (r1, r2, timer, life, unseen, shadow): (u8, u8, i64, i64, u32, i64) = roof(
+                "w.r = { [0] = 0, 0, 0, 0 } w.kind = 2 update(e)
+                 return w.r[1], w.r[2], w.t[0], w.life, w.unseen, w.shadow",
+            );
+            assert_eq!((r1, r2, timer, life, unseen), (0, 3, 0x3C, 5000, 0x3FFFF));
+            assert_eq!(shadow, 0);
+            let (r1, r2, life, unseen, shadow): (u8, u8, i64, u32, i64) = roof(
+                "w.r = { [0] = 0, 0, 0, 0 } w.kind = 3 update(e)
+                 return w.r[1], w.r[2], w.life, w.unseen, w.shadow",
+            );
+            assert_eq!((r1, r2, life, unseen, shadow), (9, 0, 5000, 0x3FFFF, 0));
+        }
+
+        /// `FUN_00492820`: the script's `Sce_free0` 0x10 sends the claw to
+        /// the roof place its low bits name (`WORD_0052a518`), and the strike
+        /// (`FUN_004929a0`) starts the same tick: clip 0x10, sound 3, the
+        /// arm's colours, and its turn away from the player. The arm's parts
+        /// show from frame 4, and it comes down 300 a tick on frames 5 to 9.
+        #[test]
+        fn the_claw_goes_to_the_place_the_script_names_and_comes_down() {
+            let (r, x, z, log, unseen, shown, y): (Vec<u8>, i64, i64, String, u32, u32, i64) = roof(
+                "w.r = { [0] = 1, 0, 1, 0 } w.unseen = 0x3FFFF w.free = 0x12 update(e)
+                 local r, log, unseen = { w.r[1], w.r[2] }, table.concat(LOG, ' '), w.unseen
+                 w.cnt = 3 update(e)
+                 local shown = w.unseen
+                 for cnt = 4, 9 do w.cnt = cnt update(e) end
+                 return r, w.pos[1], w.pos[3], log, unseen, shown, w.pos[2]",
+            );
+            assert_eq!(r, [1, 1]);
+            assert_eq!((x, z), (-16020, -23040));
+            assert_eq!(
+                log,
+                "clip(16) sound(3) set_part_rgb(4,404040) set_part_rgb(5,606060) goto_player(128) at 63488"
+            );
+            assert_eq!((unseen, shown), (0x3FFFF, 0x3FFFF & !0x1F0));
+            assert_eq!(y, -5000 + 5 * 300, "frames 5 to 9");
+        }
+
+        /// The hit of `FUN_004929a0`'s routine 1: on the clip's hit frames a
+        /// player within 800 of the claws loses 5 and 5 more and staggers;
+        /// then five ticks of blood, each `FUN_00490060`'s pose written to the
+        /// claws' `Workm` before the `Esp_call` on it, one more on the
+        /// player's part 8, and eight `Rnd`s. A player still reeling isn't
+        /// hit, nor one 800 away.
+        #[test]
+        fn the_claws_hit_takes_life_and_bleeds_from_this_ticks_pose() {
+            let hit =
+                "w.r = { [0] = 1, 1, 1, 0 } w.cnt = 9 w.seq = 0x10000 w.claws = { 100, -2400, 0 }";
+            let (log, timer, drawn, life): (String, i64, i64, i64) = roof(&format!(
+                "{hit} w.pl = {{ 899, 0, 0 }} update(e)
+                 return table.concat(LOG, ' '), w.t[2], w.drawn, w.pl_life"
+            ));
+            assert_eq!(
+                log,
+                "goto_player(128) at 63488 pl_life_down(5) pl_life_down(5) pl_set_routine(2,2) sound(2) \
+                 pose_part(6) effect(0,0,c1c,6) player_part_effect(0,0,1004,8)"
+            );
+            assert_eq!((timer, drawn, life), (4, 8, 190));
+            let (ticks, drawn): (i64, i64) = roof(&format!(
+                "{hit} w.pl = {{ 899, 0, 0 }} update(e) w.seq = 0
+                 local ticks = 1
+                 while w.t[2] ~= 0 do update(e) ticks = ticks + 1 end
+                 update(e)
+                 return ticks, w.drawn"
+            ));
+            assert_eq!((ticks, drawn), (5, 40));
+            for miss in ["w.pl = { 900, 0, 0 }", "w.pl = { 899, 0, 0 } w.pl_dc = 1"] {
+                let life: i64 = roof(&format!("{hit} {miss} update(e) return w.pl_life"));
+                assert_eq!(life, 200, "{miss}");
+            }
+            let hard: i64 = roof(&format!(
+                "{hit} w.pl = {{ 899, 0, 0 }} w.hard = true update(e) return w.pl_life"
+            ));
+            assert_eq!(hard, 185);
+        }
+
+        /// The hold on clip 0x12 (`Routine_2` 3) draws back toward the player
+        /// on frames 0x15 to 0x21 and hits within 500 for 5 and 2. A shot
+        /// sends the arm up at once on clip 0x11, 300 a tick for five ticks,
+        /// out of a shot's reach (`Damage_cnt`'s 0x80); at the clip's end the
+        /// script's 0x10 is cleared, the arm is unseen again and the claw
+        /// waits (`Timer0` 0x3C).
+        #[test]
+        fn a_shot_sends_the_arm_back_up_through_the_roof() {
+            let (turned, life, r2, dc, y, log): (String, i64, u8, u8, i64, String) = roof(
+                "w.r = { [0] = 1, 1, 3, 0 } w.unseen = 0x3FE0F w.free = 0x12 w.cnt = 0x15 update(e)
+                 local turned = table.concat(LOG, ' ') LOG = {}
+                 w.seq = 0x20000 w.claws = { 0, 0, 0 } w.pl = { 499, 0, 0 } w.cnt = 0x30 update(e)
+                 local life = w.pl_life LOG = {}
+                 w.seq = 0 w.t[2] = 0 w.dc = 3 update(e)
+                 return turned, life, w.r[2], w.dc, w.pos[2], table.concat(LOG, ' ')",
+            );
+            assert_eq!(turned, "goto_player(8) at 63488");
+            assert_eq!(life, 193);
+            assert_eq!((r2, dc, y, log.as_str()), (5, 0x83, -5300, "clip(17)"));
+            let (y, r, free, unseen, timer): (i64, Vec<u8>, u16, u32, i64) = roof(
+                "w.r = { [0] = 1, 1, 4, 0 } w.unseen = 0x3FE0F w.free = 0x12
+                 for _ = 1, 7 do update(e) end
+                 local y = w.pos[2]
+                 w.joint_end = true update(e) w.joint_end = false update(e)
+                 return y, { w.r[1], w.r[2] }, w.free, w.unseen, w.t[0]",
+            );
+            assert_eq!(y, -5000 - 5 * 300);
+            assert_eq!((r, free, unseen, timer), (vec![0, 0], 2, 0x3FFFF, 0x3C));
+        }
+
+        /// `FUN_00494440` with `Type` 2: a hit's blood is on the arm, two
+        /// drops on part 5 (rows 1 and 0, the second a little higher) and one
+        /// on part 6 at the second's vector, each its own size from a `Rnd`,
+        /// with `Snd_se_enem` 4, whatever the weapon.
+        #[test]
+        fn a_shot_at_the_claw_bleeds_on_the_arm() {
+            let (log, drawn): (String, i64) = roof(
+                "function e:effect(kind, row, size, dir, part, x, y, z)
+                     LOG[#LOG + 1] = string.format('%d:%d:%x on %d at %d,%d,%d', kind, row, size, part, x, y, z)
+                 end
+                 w.rnds = { 2, 4, 1, 3, 1, 2 }
+                 w.r = { [0] = 2, 0xC, 0, 0 } update(e)
+                 return table.concat(LOG, ' '), w.drawn",
+            );
+            assert_eq!(
+                log,
+                "0:1:17d8 on 5 at 63,0,62 0:0:17d8 on 5 at 63,61,62 0:0:17e0 on 6 at 63,61,62 sound(4)"
+            );
+            assert_eq!(drawn, 6);
+        }
+
+        /// ticks more (`Routine_2` 7 and 8), the arm sinks only 10 a tick,
+        /// and the wait it goes back to is `Routine_2` 2, which takes it out
+        /// of play: `Type`'s 0x4000 and no life.
+        #[test]
+        fn the_last_strike_holds_on_and_ends_the_scene() {
+            let (r2, held, y, r, kind, life): (u8, i64, i64, Vec<u8>, u16, i64) = roof(
+                "w.r = { [0] = 1, 1, 3, 0 } w.free = 0x32 w.cnt = 0x30 w.joint_end = true update(e)
+                 local r2 = w.r[2]
+                 w.joint_end = false
+                 local held = 0
+                 while w.r[2] ~= 4 do update(e) held = held + 1 end
+                 for _ = 1, 3 do update(e) end
+                 local y = w.pos[2]
+                 w.joint_end = true update(e) w.joint_end = false update(e)
+                 local r = { w.r[1], w.r[2] }
+                 update(e)
+                 return r2, held, y, r, w.kind, w.life",
+            );
+            assert_eq!((r2, held), (7, 21), "`Timer0` from 0x14 to 0");
+            assert_eq!(y, -5000 - 3 * 10);
+            assert_eq!(r, [0, 2]);
+            assert_eq!((kind, life), (0x4002, -1));
+        }
+
+        /// `FUN_00492860`: after a strike the claw moves between the first
+        /// three roof places, with three `Rnd`s a move for the place, the
+        /// wait (15 to 30 ticks) and its facing, out of a shot's reach.
+        #[test]
+        fn the_claw_moves_between_three_roof_places_as_it_waits() {
+            let (x, z, timer, angle, drawn, dc, kind): (i64, i64, i64, u16, i64, u8, u16) = roof(
+                "w.r = { [0] = 1, 0, 0, 0 } w.kind = 0x4002 w.rnds = { 4, 0x13, 0x21 }
+                 for _ = 1, 6 do update(e) end
+                 return w.pos[1], w.pos[3], w.t[1], w.angle, w.drawn, w.dc, w.kind",
+            );
+            assert_eq!((x, z), (-20574, -23130), "place 4 % 3");
+            assert_eq!((timer, angle, drawn), ((0x13 & 0xF) + 0xF, 0x210, 3));
+            assert_eq!((dc, kind), (0x80, 2));
+        }
+    }
+
     mod spark_others {
         use super::smg_flame_birkin::birkin_tick;
         use super::smg_flame_small::{ALLIGATOR, ZEROS, spider, tick};
