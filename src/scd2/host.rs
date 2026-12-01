@@ -3085,6 +3085,14 @@ impl GameHost<'_> {
                 work.spd = given.remove(index).2;
             }
         }
+        if !zombie {
+            let given = &mut self.game.re2_enemy_life_u;
+            if let Some(index) = given.iter().position(|&(r, s, _)| {
+                r == room && (s == slot || s == SPLAYER_OPERAND as usize && slot == SPLAYER_SLOT)
+            }) {
+                work.d_life_u = given.remove(index).2;
+            }
+        }
         let mut vars = Vec::new();
         self.game.re2_enemy_vars.retain(|&(r, s, index, value)| {
             let ours = zombie && (r, s) == (room, slot);
@@ -4920,6 +4928,37 @@ mod tests {
         let partner = game.re2.characters.0[SPLAYER_SLOT].as_ref().unwrap();
         assert_eq!(partner.work.dest, [3902, -3011]);
         assert!(game.re2_enemy_dest.is_empty());
+    }
+
+    #[test]
+    fn a_setup_scripts_life_u_starts_the_next_character_in_its_slot_and_room() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("3010").unwrap();
+        game.re2_enemy_life_u = vec![(0x301, 0, 234), (0x301, 1, 7), (0x309, 0, 9)];
+        // Slot 0 holds character 0x46, slot 1 a zombie, which the byte isn't for.
+        let character = [
+            0, 0, 0x46, 0, 0, 0, 0, 0, 255, -17950, 0, -24000, 1024, 0, 0,
+        ];
+        let zombie = [0, 1, 0x1F, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &character);
+        exec(&mut game, "sce_em_set", &zombie);
+        let life_u = |game: &GameState, slot: usize| {
+            game.re2.characters.0[slot].as_ref().unwrap().work.d_life_u
+        };
+        assert_eq!(life_u(&game, 0), 234);
+        assert_eq!(
+            game.re2.character_trace(0).unwrap()[12],
+            234,
+            "the `em` row's"
+        );
+        assert_eq!(life_u(&game, 1), 0);
+        assert_eq!(
+            game.re2_enemy_life_u,
+            [(0x301, 1, 7), (0x309, 0, 9)],
+            "used once"
+        );
+        exec(&mut game, "sce_em_set", &character);
+        assert_eq!(life_u(&game, 0), 0, "the room's next load starts it at 0");
     }
 
     #[test]

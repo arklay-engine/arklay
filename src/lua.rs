@@ -908,6 +908,28 @@ mod imp {
                 },
             );
 
+            // `set_re2_enemy_life_u("ROOM:SLOT", value)`: the `D_life_u` the next
+            // character placed in that slot of that room starts with, which the
+            // original takes from whatever its new work's memory held.
+            methods.add_method_mut(
+                "set_re2_enemy_life_u",
+                |_lua, game, (pair, value): (String, u8)| {
+                    let parsed = pair.split_once(':').and_then(|(room, slot)| {
+                        Some((
+                            u16::from_str_radix(room, 16).ok()?,
+                            slot.parse::<usize>().ok()?,
+                        ))
+                    });
+                    let Some((room, slot)) = parsed else {
+                        return Err(mlua::Error::RuntimeError(format!(
+                            "set_re2_enemy_life_u: {pair:?} is not ROOM:SLOT"
+                        )));
+                    };
+                    game.re2_enemy_life_u.push((room, slot, value));
+                    Ok(())
+                },
+            );
+
             // `set_re2_enemy_var("ROOM:SLOT", index, value)`: a script variable
             // of the next zombie placed in that slot of that room.
             methods.add_method_mut(

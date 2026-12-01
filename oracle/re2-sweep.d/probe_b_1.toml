@@ -858,7 +858,7 @@ frames = [344, 775]
 setup = { pos = [15742, 0, 9841], angle = 2432, health = 200, rnd = 6114, camera = 4, flags = [[1, 1]] }
 requires = ["room == 1:40"]
 record = "--rush 328 --warp 11C:15742:0:9841:2432:4 --flag 1:1"
-unrecordable = "the original hangs after tick 343: nothing in 150 s"
+unrecordable = "the room is a scene with no tick of play: its script (main 2) puts the player at its own place whatever the warp's (tried from the room's own door too), tests no flag, and loops at its end"
 
 [[run]]
 name = "sweep_11c_claire_b_probe"
@@ -873,7 +873,7 @@ frames = [344, 775]
 setup = { pos = [15742, 0, 9841], angle = 2432, health = 200, rnd = 6114, camera = 4, flags = [[1, 1]] }
 requires = ["room == 1:40"]
 record = "--start claire --rush 328 --warp 11C:15742:0:9841:2432:4 --flag 1:1"
-unrecordable = "the original hangs after tick 343: nothing in 150 s"
+unrecordable = "the room is a scene with no tick of play: its script (main 2) puts the player at its own place whatever the warp's (tried from the room's own door too), tests no flag, and loops at its end"
 
 [[run]]
 name = "sweep_11d_leon_b_probe"

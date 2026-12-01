@@ -17,12 +17,12 @@ room = "400"
 entry = "room 30A's door"
 character = 1
 player = 1
-setup = { pos = [-7512, -7200, -24259], angle = 2088, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-7512, -7200, -24259], angle = 2088, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-7988:-7200:-25463:2088:0"
-expect = { tick = 344, fields = ["es", "mot"], note = "es: ref=81,-8355,-7200,-25670,1576,4,4,2,0,0,0,7,5 ark=81,-8355,-7200,-25670,1576,4,4,2,0,0,0,7,0; mot: ref=2,0,0,0,7,0,70,0,0 ark=0,0,2,1,6,0,0,0,0" }
+expect = { tick = 344, fields = ["mot"], note = "mot: ref=2,0,0,0,7,0,70,0,0 ark=0,0,2,1,6,0,0,0,0" }
 matched = "0/300"
-differs = "es 300, mot 186, pneck 150, esp81 134, esp83 124, esp84 122, esp90 112, esp80 110, esp82 108, esp88 95, esp79 71, esp78 70, esp76 66, esp87 63, esp77 56, espk 51, espn 51, esp45 42, esp46 42, esp47 42, esp48 42, esp58 42, esp67 42, esp71 42, esp54 41, esp55 41, esp56 41, esp59 41, esp60 41, esp61 41, esp63 41, esp64 41, esp65 41, esp66 41, esp68 41, esp69 41, esp70 41, esp72 41, esp73 41, esp74 41, esp75 41, p.angle 41, esp85 40, esp57 39, esp62 39, p.z 39, esp42 38, esp43 38, esp44 38, esp53 36, esp52 32, esp86 30, esp51 28, p.x 28, esp50 26, esp49 24, esp94 23, esp95 23, om2 22, p.y 22, esp36 18, esp37 18, esp38 18, esp12 17, esp24 17, esp27 17, esp6 17, esp7 17, esp14 16, esp15 16, esp16 16, esp17 16, esp19 16, esp23 16, esp32 16, esp34 16, esp39 16, esp40 16, esp41 16, esp10 15, esp13 15, esp22 15, esp25 15, esp18 14, esp20 14, esp21 14, esp26 14, esp5 14, esp9 14, esp11 13, esp28 13, esp29 13, esp30 13, esp31 13, esp33 13, esp8 13, rng 11, fgroom 5, p.as 4, cam 3, esp91 2, esp92 2, esp93 2, fgstat 2, atsce 1, esp89 1, om3 1, om4 1"
+differs = "mot 186, pneck 150, esp81 134, esp83 124, esp84 122, esp90 112, esp80 110, esp82 108, esp88 95, esp79 71, esp78 70, esp76 66, esp87 63, esp77 56, espk 51, espn 51, esp45 42, esp46 42, esp47 42, esp48 42, esp58 42, esp67 42, esp71 42, esp54 41, esp55 41, esp56 41, esp59 41, esp60 41, esp61 41, esp63 41, esp64 41, esp65 41, esp66 41, esp68 41, esp69 41, esp70 41, esp72 41, esp73 41, esp74 41, esp75 41, p.angle 41, esp85 40, esp57 39, esp62 39, p.z 39, esp42 38, esp43 38, esp44 38, esp53 36, esp52 32, esp86 30, esp51 28, p.x 28, esp50 26, esp49 24, esp94 23, esp95 23, om2 22, p.y 22, esp36 18, esp37 18, esp38 18, esp12 17, esp24 17, esp27 17, esp6 17, esp7 17, esp14 16, esp15 16, esp16 16, esp17 16, esp19 16, esp23 16, esp32 16, esp34 16, esp39 16, esp40 16, esp41 16, esp10 15, esp13 15, esp22 15, esp25 15, esp18 14, esp20 14, esp21 14, esp26 14, esp5 14, esp9 14, esp11 13, esp28 13, esp29 13, esp30 13, esp31 13, esp33 13, esp8 13, rng 11, fgroom 5, p.as 4, cam 3, esp91 2, esp92 2, esp93 2, fgstat 2, atsce 1, es 1, esp89 1, om3 1, om4 1"
 frame_mean = 2.7
 
 [[run]]
@@ -95,12 +95,10 @@ frame_mean = 0.28
 name = "sweep_404_leon_a_idle"
 room = "404"
 entry = "room 401's door"
-setup = { pos = [-12217, 0, -26518], angle = 3056, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-12217, 0, -26518], angle = 3056, health = 200, rnd = 6114, camera = 6, enemy_life_u = [[0, 255]] }
 requires = ["room == 4:4"]
 record = "--rush 328 --warp 404:-12217:0:-26718:3056:6"
-expect = { tick = 344, fields = ["em"], note = "em: ref=80,-11701,0,-931,1296,4,6,1,0,2,1,6,255 ark=80,-11701,0,-931,1296,4,6,1,0,2,1,6,0" }
-matched = "0/300"
-differs = "em 300"
+expect = "match"
 frame_mean = 0.57
 
 [[run]]
@@ -185,12 +183,10 @@ frame_mean = 4.58
 name = "sweep_409_leon_a_idle"
 room = "409"
 entry = "room 40B's door"
-setup = { pos = [9167, -7200, -342], angle = 2680, health = 200, rnd = 6114, camera = 3 }
+setup = { pos = [9167, -7200, -342], angle = 2680, health = 200, rnd = 6114, camera = 3, enemy_life_u = [[0, 171]] }
 requires = ["room == 4:9"]
 record = "--rush 328 --warp 409:9167:-7200:-342:2680:3"
-expect = { tick = 344, fields = ["em"], note = "em: ref=71,20000,20000,20000,0,4,6,1,0,2,1,6,171 ark=71,20000,20000,20000,0,4,6,1,0,2,1,6,0" }
-matched = "0/300"
-differs = "em 300"
+expect = "match"
 frame_mean = 0.07
 
 [[run]]
@@ -343,12 +339,10 @@ frame_mean = 0.36
 name = "sweep_410_leon_a_idle"
 room = "410"
 entry = "room 409's door"
-setup = { pos = [-1695, -1800, -8288], angle = 280, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-1695, -1800, -8288], angle = 280, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[0, 234]] }
 requires = ["room == 4:22"]
 record = "--rush 328 --warp 410:-1630:-1800:-8424:280:0"
-expect = { tick = 344, fields = ["em"], note = "em: ref=84,20000,20000,20000,600,4,0,1,0,17,1,6,234 ark=84,20000,20000,20000,600,4,0,1,0,17,1,6,0" }
-matched = "0/300"
-differs = "em 300"
+expect = "match"
 frame_mean = 1.42
 
 [[run]]
