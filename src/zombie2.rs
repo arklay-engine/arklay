@@ -654,7 +654,8 @@ pub struct Zombie {
     damage_no: u8,
     /// `Damage_flg`: the shot's record and side.
     damage_flg: u16,
-    /// `+0x228`: last tick's routine.
+    /// `+0x1fc`: the routines the last hit found, and until one lands, the
+    /// ones its last update left.
     last_routine: [u8; 4],
     /// `Em_set_flg`: the flag that stops it coming back.
     pub dead_flag: u8,
@@ -1037,6 +1038,11 @@ pub fn take_hit(
     zombie.damage_cnt = (zombie.damage_cnt & 0x80) | hit.count;
 }
 
+/// The routines of a body the bowgun hit (`0xc02`) and killed (`0xc03`),
+/// which a `FUN_004d7e30` doesn't keep.
+const BOLT_HIT: [u8; 4] = [2, 0xC, 0, 0];
+const BOLT_KILL: [u8; 4] = [3, 0xC, 0, 0];
+
 /// What a `FUN_004d7e30` writes to a body it tested or hit.
 pub fn take_blast(
     character: &mut Character,
@@ -1052,8 +1058,13 @@ pub fn take_blast(
     };
     zombie.life = zombie.life.wrapping_sub(hit.damage);
     let dead = zombie.life < 0;
-    // `0x4D810A`: as `Weapon_at_ck`'s.
-    zombie.last_routine = character.work.routine;
+    // `0x4D810A`, as `Weapon_at_ck`'s, unless what the blast found is a
+    // bolt's hit (and, for a search that stops at the first body, a bolt's
+    // kill).
+    let found = character.work.routine;
+    if found != BOLT_HIT && (hit.every || found != BOLT_KILL) {
+        zombie.last_routine = found;
+    }
     character.work.routine = [if dead { 3 } else { 2 }, hit.weapon, 0, 0];
     zombie.damage_flg = zombie.damage_flg & 0xFF00 | u16::from(hit.flags);
     zombie.damage_no = hit.damage_no;
@@ -1638,6 +1649,13 @@ impl Em<'_, '_, '_> {
     /// `Em_2A`, which leaves the rest to its script.
     fn run_mrx(&mut self) {
         self.root_ck();
+        // `Neck_no` 9 (`MrX_init`): the height a shot's `Sca_ck_line` looks
+        // at (`Weapon_at_ck`), over the room's low boxes, where his feet are
+        // behind them. `Em_2A` transforms no part itself, so the `Workm` a
+        // shot reads on a tick is the last draw's: the pose his last update
+        // left, where the player's push after it left him. The draw runs
+        // while the game is stopped too.
+        self.work().neck.position = self.mover.part_point(MRX_NECK, [0, 0, 0]);
         if self.world.stopped {
             return;
         }
@@ -1659,13 +1677,8 @@ impl Em<'_, '_, '_> {
                 self.z.vars[at..at + 3].copy_from_slice(&point);
             }
         }
-        // `Neck_no` 9 (`MrX_init`) as the last draw left it: the height a
-        // shot's `Sca_ck_line` looks at (`Weapon_at_ck`), over the room's low
-        // boxes, where his feet are behind them.
-        self.work().neck.position = self.mover.part_point(MRX_NECK, [0, 0, 0]);
         self.script();
-        // `+0x1fc`, the routines a shot finds, which a hit he doesn't flinch
-        // at goes back to (`FUN_00480560`).
+        // `+0x1fc` for a hit that lands by a way that doesn't keep it.
         self.z.last_routine = self.work().routine;
         self.oba_ck_em();
         self.sca_ck_em();
@@ -4370,9 +4383,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_shot_takes_life_and_starts_the_damage_or_the_dying_state() {
-        let mut character = Character {
+    fn shot_body() -> Character {
+        Character {
             id: 0x10,
             model: 0x10,
             em_set: (0, 0, 0xFF),
@@ -4395,7 +4407,12 @@ mod tests {
             held_bank: None,
             partner: None,
             zombie: None,
-        };
+        }
+    }
+
+    #[test]
+    fn a_shot_takes_life_and_starts_the_damage_or_the_dying_state() {
+        let mut character = shot_body();
         let mut zombie = Zombie {
             life: 20,
             d_life: [5, 9, 9],
@@ -4432,6 +4449,45 @@ mod tests {
         assert_eq!(zombie.last_routine, [2, 2, 0, 0]);
         // A count below nothing stays at its floor.
         assert_eq!(zombie.d_life, [0xFF, 9, 9]);
+    }
+
+    #[test]
+    fn a_blast_keeps_the_routines_it_found_but_not_a_bolts() {
+        let blast = |every| {
+            crate::weapon2::BlastEffect::Hit(crate::weapon2::BlastHit {
+                slot: 0,
+                weapon: 0xA,
+                damage: 1,
+                damage_no: 1,
+                count: 0,
+                flags: 1,
+                every,
+            })
+        };
+        let mut character = shot_body();
+        let mut zombie = Zombie {
+            life: 100,
+            ..Zombie::default()
+        };
+        character.work.routine = [1, 3, 1, 0];
+        take_blast(&mut character, &mut zombie, &blast(true));
+        assert_eq!(zombie.last_routine, [1, 3, 1, 0]);
+        assert_eq!(character.work.routine, [2, 0xA, 0, 0]);
+        // A second blast before its next update finds the first's hit.
+        take_blast(&mut character, &mut zombie, &blast(true));
+        assert_eq!(zombie.last_routine, [2, 0xA, 0, 0]);
+        // A bolt's hit (`0xc02`) is never kept, and a bolt's kill (`0xc03`)
+        // only by a search for every body.
+        character.work.routine = [2, 0xC, 0, 0];
+        take_blast(&mut character, &mut zombie, &blast(true));
+        take_blast(&mut character, &mut zombie, &blast(false));
+        assert_eq!(zombie.last_routine, [2, 0xA, 0, 0]);
+        character.work.routine = [3, 0xC, 0, 0];
+        take_blast(&mut character, &mut zombie, &blast(false));
+        assert_eq!(zombie.last_routine, [2, 0xA, 0, 0]);
+        character.work.routine = [3, 0xC, 0, 0];
+        take_blast(&mut character, &mut zombie, &blast(true));
+        assert_eq!(zombie.last_routine, [3, 0xC, 0, 0]);
     }
 
     #[test]

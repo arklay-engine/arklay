@@ -78,7 +78,7 @@ frames = [344, 899]
 frame_stride = 8
 # 0.16 measured
 frame_max_mean = 0.26
-record = "--difficulty easy --warp 20D:-22400:0:-17500:1024 --flag 1:1 --flag 4:78 --life 200"
+record = "--warp 20D:-22400:0:-17500:1024 --flag 1:1 --flag 4:78 --life 200"
 
 # The weapon runs start 5300 behind him, where he is placed facing away, and EQUIP the weapon from slot 2 through the
 # status screen, as the weapon runs of room 118 do.

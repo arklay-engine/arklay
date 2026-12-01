@@ -30,7 +30,8 @@ local BLEED_COUNT <const> = 10 -- `+0x228`.
 local FLINCH_COUNT <const> = 12 -- `+0x230`.
 local FLINCH_BITS <const> = 13 -- `+0x234`.
 -- `DWORD_006895a0`, a global in the original: `Damage_no` when the SMG's
--- blood began, which its later drops are placed by.
+-- blood began, which its later drops are placed by. Each of him keeps his
+-- own here, which is the same while a room places one (every room does).
 -- Vars 14 to 19 are his hands' places and 20 the ground under him, which
 -- the engine writes each tick.
 local SMG_REACTION <const> = 22

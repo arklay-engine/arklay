@@ -1339,6 +1339,9 @@ pub struct BlastHit {
     pub count: u8,
     /// `Damage_flg`'s low byte.
     pub flags: u8,
+    /// Whether the search was for every body (`0x10000`), which decides the
+    /// routines the hit leaves at `+0x1fc`.
+    pub every: bool,
 }
 
 /// `FUN_004d7e30`. Each body hit loses its life on `targets` at once, as the
@@ -1349,8 +1352,8 @@ pub struct BlastHit {
 /// takes that back: a hit leaves it wider for the bodies after, and for the
 /// caller's next search.
 ///
-/// The routine a hit replaces isn't kept at `+0x1fc`, and the search for the
-/// first body only (no `0x10000`) leaves out `0x40000`'s test of the floor.
+/// The search for the first body only (no `0x10000`) leaves out `0x40000`'s
+/// test of the floor.
 pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> Vec<BlastEffect> {
     let mut effects = Vec::new();
     let band = (blast.word >> 28) as u8;
@@ -1426,6 +1429,7 @@ pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> V
             damage_no: damage_no.wrapping_add(band * 3),
             count,
             flags,
+            every,
         }));
         if !every {
             break;

@@ -7929,7 +7929,7 @@ mod tests {
         }
 
         /// `FUN_0047fac0`, `Routine_1` 0x11 (`Type` 7, room 612): its first
-        /// tick raises `Attribute`'s 0x80 (var 15) and `Be_flg`'s 8, and it
+        /// tick raises `Attribute`'s 0x80 (var 23) and `Be_flg`'s 8, and it
         /// waits for the script's `Sce_free0`.
         #[test]
         fn mr_x_standing_for_a_script_raises_attribute_0x80() {

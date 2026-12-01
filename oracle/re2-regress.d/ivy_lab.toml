@@ -197,11 +197,11 @@ setup_script = "ivy_60e_flame.lua"
 input = "ivy_60e_gl.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
-expect = { tick = 711, fields = ["rng"], note = "effect 65, a flame of the round that killed the ivy, drifting at y -19802 (Esp_13 with Esp_1D): the original's Sca_ck_hit finds a record under it on 711 and lights it (Esp_1B, one Rnd), arklay's finds none and draws twice more; the effects' ground check, as weapon 6's spent case in room 110 (oracle/re2-deviations.md, \"Plants\")" }
+expect = "match"
 requires = ["zm7.life <= 0"]
 frame_stride = 8
 frames = [352, 1599]
-frame_max_mean = 1.55  # measured 1.39
+frame_max_mean = 1.3  # measured 1.19
 record = "--start claire --warp 60E:-26256:-18000:-22254:115 --life 200 --give 2:0x0A:30"
 character = 1
 player = 1
