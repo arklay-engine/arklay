@@ -36,6 +36,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -441,9 +442,9 @@ def generate(args) -> int:
                     run = make_run(room, character, scenario, sweep, entries[character][room])
                     old = before.get(run["name"])
                     if old is not None:
-                        # A recorded run's setup is its reference's: never moved under it.
-                        same = all(old.get(key) == run.get(key) for key in ("record", "input")) and all(
-                            old["setup"].get(key) == value for key, value in run["setup"].items())
+                        # A recorded run's entry is its reference's, never moved under it. The entry is the `record`
+                        # arguments: the setup's place is the reference's once `judge` has seen it.
+                        same = all(old.get(key) == run.get(key) for key in ("record", "input"))
                         if not same and (not args.force or (refs / run["name"]).exists()):
                             # A reference is never replaced, and the run's name is its reference's.
                             print(f"{run['name']}: the room files now give another entry; the run's is kept ("
@@ -769,44 +770,61 @@ def record(args) -> int:
 # ---------------------------------------------------------------- judge
 
 
-def enemy_memory(run: dict, trace: Path) -> dict:
-    """What the room's enemy works held when the original's load placed them, for the run's setup: each listed
-    slot's `Dest` (`zd`) and speeds (`zm`'s last three) two ticks before play: the room is loaded by then, and the
-    tick before play is already a pass over the room's enemies (a zombie's `Root_ck` writes its `Dest` there).
+def handed_over(run: dict, trace: Path) -> dict:
+    """What a run's setup takes from its reference, so that arklay starts play where the original's way in left
+    the room: the state of the ticks just before `OFFSET`, which arklay, starting in the room, never plays.
 
-    Neither is set as an enemy is placed: the work starts as whatever lay at `Mem_top`, which after a warp is what
-    the new game's room 100 and the way from it left there. arklay follows that memory from a new game's rooms, but
-    its run starts in the room, so the setup hands it over (`set_re2_enemy_dest`, `set_re2_enemy_speed`)."""
+    The player's place and turn are the last tick's before play (`OFFSET - 1`). The warp sets the player at the
+    door's place, and on that tick the original already makes a pass over the room, which pushes the player out
+    of what the door's place stands in (room 102's: 270 units west, and 3 more on the first tick of play). The
+    hand-made warp runs give arklay that place too. The cut stays the door record's: where the original shows
+    another by then, a script of the room's has set it (room 200's entry scene, cut 11), and arklay's does too.
+
+    Each enemy work's `Dest` (`zd`) and speeds (`zm`'s last three) are those of two ticks before play: the room is
+    loaded by then, and the tick before play is already a pass over the room's enemies (a zombie's `Root_ck`
+    writes its `Dest` there). Neither is set as an enemy is placed: the work starts as whatever lay at `Mem_top`,
+    which after a warp is what the new game's room 100 and the way from it left there. arklay follows that memory
+    from a new game's rooms, but its run starts in the room, so the setup hands it over (`set_re2_enemy_dest`,
+    `set_re2_enemy_speed`)."""
     room = "{}:{}".format(int(run["room"][0]), int(run["room"][1:], 16))
+    setup: dict = {}
     with open(trace, encoding="utf-8", errors="replace") as handle:
         for line in handle:
             fields = dict(token.partition("=")[::2] for token in line.split(" "))
-            if fields.get("t") != str(OFFSET - 2):
-                continue
-            if fields.get("room") != room or fields.get("zm", "-") in ("-", ""):
-                return {}
-            dests = {slot: values.split(",") for slot, _, values in (row.partition(":") for row in fields.get("zd", "-").split(";")) if values}
-            memory: dict = {"enemy_dest": [], "enemy_speed": []}
-            for row in fields["zm"].split(";"):
-                slot, _, values = row.partition(":")
-                values = values.split(",")
-                if slot in dests:
-                    memory["enemy_dest"].append([int(slot), *map(int, dests[slot])])
-                if len(values) >= 17:
-                    memory["enemy_speed"].append([int(slot), *map(int, values[14:17])])
-            return {key: rows for key, rows in memory.items() if rows}
-    return {}
+            tick = fields.get("t")
+            if tick == str(OFFSET - 2) and fields.get("room") == room and fields.get("zm", "-") not in ("-", ""):
+                dests = {slot: values.split(",") for slot, _, values in (row.partition(":") for row in fields.get("zd", "-").split(";")) if values}
+                memory: dict = {"enemy_dest": [], "enemy_speed": []}
+                for row in fields["zm"].split(";"):
+                    slot, _, values = row.partition(":")
+                    values = values.split(",")
+                    if slot in dests:
+                        memory["enemy_dest"].append([int(slot), *map(int, dests[slot])])
+                    if len(values) >= 17:
+                        memory["enemy_speed"].append([int(slot), *map(int, values[14:17])])
+                setup |= {key: rows for key, rows in memory.items() if rows}
+            elif tick == str(OFFSET - 1):
+                player = fields.get("p", "").split(",")
+                if fields.get("room") == room and len(player) >= 4:
+                    setup |= {"pos": [int(value) for value in player[:3]], "angle": int(player[3])}
+                break
+    return setup
+
+
+HANDED_OVER = ("pos", "angle", "enemy_dest", "enemy_speed")
 
 
 def seed_memory(runs: list[dict], refs: Path) -> None:
-    """Write each recorded run's enemy memory into its setup, where the manifest doesn't hold it yet."""
+    """Write into each recorded run's setup what its reference hands over, where the manifest doesn't hold it yet."""
     changes = {}
     for run in runs:
         trace = refs / run["name"] / "ref.trace"
         if not trace.exists():
             continue
-        entry = {key: value for key, value in run["setup"].items() if key not in ("enemy_dest", "enemy_speed")}
-        setup = entry | enemy_memory(run, trace)
+        kept = {key: value for key, value in run["setup"].items() if key not in ("enemy_dest", "enemy_speed")}
+        setup = kept | handed_over(run, trace)
+        # In the order every run's setup is written in.
+        setup = {key: setup[key] for key in (*run["setup"], *HANDED_OVER) if key in setup}
         if setup != run["setup"]:
             changes[run["name"]] = {"setup": setup}
             run["setup"] = setup
@@ -1065,6 +1083,17 @@ def self_test() -> int:
         got = expectation({"name": "x", "text": "", **result})
         if got != want:
             print(f"re2-sweep self-test FAILED: {result} gives {got}", file=sys.stderr)
+            return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        trace = Path(tmp) / "ref.trace"
+        trace.write_text(
+            "t=342 room=5:10 cam=3 p=10,0,20,512,1,0,200 zm=0:31,1,0,2,87,1,1,1,0,0,30,14,6,65,-7,8,9;2:31,1,0,2,87,1,1,1,0,0,30,14,6,65,1,2,3 zd=0:100,-200\n"
+            "t=343 room=5:10 cam=4 p=-260,0,25,500,1,0,200 zm=0:31,1,0,2,103,1,1,1,0,0,30,14,6,65,0,0,0 zd=0:1,1\n"
+            "t=344 room=5:10 cam=4 p=-263,0,26,500,1,0,200 zm=- zd=-\n")
+        want = {"enemy_dest": [[0, 100, -200]], "enemy_speed": [[0, -7, 8, 9], [2, 1, 2, 3]], "pos": [-260, 0, 25], "angle": 500}
+        got = handed_over({"room": "50A"}, trace)
+        if got != want or handed_over({"room": "500"}, trace):
+            print(f"re2-sweep self-test FAILED: a reference hands over {got}", file=sys.stderr)
             return 1
     if expand_batches(["idle_a"])[:3] != ["idle_a_5", "idle_a_6", "idle_a_7"] or len(batch_names()) != 28:
         print(f"re2-sweep self-test FAILED: the batches {batch_names()}", file=sys.stderr)

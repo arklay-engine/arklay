@@ -95,7 +95,7 @@ frame_mean = 0.3
 name = "sweep_504_leon_a_idle"
 room = "504"
 entry = "room 503's door"
-setup = { pos = [-15093, 0, -20758], angle = 3168, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-15093, 0, -20412], angle = 3168, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 5:4"]
 record = "--rush 328 --warp 504:-15093:0:-20758:3168:0"
 expect = "match"
@@ -107,7 +107,7 @@ room = "504"
 entry = "room 503's door"
 character = 1
 player = 1
-setup = { pos = [-15093, 0, -20758], angle = 3168, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-15093, 0, -20512], angle = 3168, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 5:4"]
 record = "--start claire --rush 328 --warp 504:-15093:0:-20758:3168:0"
 expect = "match"
@@ -117,7 +117,7 @@ frame_mean = 0.3
 name = "sweep_505_leon_a_idle"
 room = "505"
 entry = "room 504's door"
-setup = { pos = [-12007, 0, -25230], angle = 2040, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-12036, 0, -25230], angle = 2040, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 5:5"]
 record = "--rush 328 --warp 505:-12007:0:-25230:2040:0"
 expect = "match"
@@ -139,7 +139,7 @@ frame_mean = 0.2
 name = "sweep_506_leon_a_idle"
 room = "506"
 entry = "room 503's door"
-setup = { pos = [-15293, -19800, -20675], angle = 3168, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-15293, -19800, -20102], angle = 3168, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 5:6"]
 record = "--rush 328 --warp 506:-15293:-19800:-20675:3168:0"
 expect = "match"
@@ -151,7 +151,7 @@ room = "506"
 entry = "room 503's door"
 character = 1
 player = 1
-setup = { pos = [-15293, -19800, -20675], angle = 3168, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-15293, -19800, -20202], angle = 3168, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 5:6"]
 record = "--start claire --rush 328 --warp 506:-15293:-19800:-20675:3168:0"
 expect = "match"
