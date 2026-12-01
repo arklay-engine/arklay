@@ -7347,6 +7347,7 @@ mod tests {
             function e:set_timer(i, v) w.timers[i] = v end
             function e:rnd() w.drawn = w.drawn + 1 return w.draws[w.drawn] or 0 end
             function e:damage_no() return w.damage_no end
+            function e:set_damage_no(v) w.damage_no = v end
             function e:be_flg() return w.be end
             function e:set_be_flg(v) w.be = v end
             function e:room_enemy() return w.room_enemy end
@@ -7727,8 +7728,8 @@ mod tests {
 
         /// `FUN_0047fea0`'s 0xF case, `FUN_00480130`: a drop of the
         /// handguns' blood, and `+0x220` keeps it running each tick, the hit's
-        /// too, until `+0x228` reaches 10. Its drops on 4, 7 and 10 need fire
-        /// held, which the script can't read, so they don't come.
+        /// too, until `+0x228` reaches 10. Its drops on 4, 7 and 10 come only
+        /// while fire is held (`Key & 0x40`).
         #[test]
         fn the_smg_keeps_mr_x_bleeding_for_ten_ticks() {
             let (log, bleeding, count) = mr_x(0xF, "", 1);
@@ -7737,6 +7738,166 @@ mod tests {
             assert_eq!(mr_x(0xF, "", 9).1, 0xF);
             let (log, bleeding, count) = mr_x(0xF, "", 10);
             assert_eq!((log.len(), bleeding, count), (1, 0, 11));
+        }
+
+        /// With fire held the SMG's callback draws a drop on each of its
+        /// counts 4, 7 and 10, by the reaction the first drop was placed by;
+        /// another key held draws none.
+        #[test]
+        fn the_smgs_later_drops_come_while_fire_is_held() {
+            let held = "function e:key() return 0x140 end";
+            assert_eq!(mr_x(0xF, held, 3).0.len(), 1);
+            assert_eq!(mr_x(0xF, held, 4).0.len(), 2);
+            assert_eq!(mr_x(0xF, held, 7).0.len(), 3);
+            let (log, bleeding, count) = mr_x(0xF, held, 10);
+            assert_eq!(log, ["0,6,4096"; 4]);
+            assert_eq!((bleeding, count), (0, 11));
+            let aimed = "function e:key() return 0x100 end";
+            assert_eq!(mr_x(0xF, aimed, 10).0.len(), 1);
+        }
+
+        /// `FUN_00480010` places a hit's blood by `Damage_no` (`+0x1d2`), which
+        /// `Weapon_at_ck` wrote as the band times 3 plus the height's third:
+        /// the third picks six of the table's points, on the back half when
+        /// the player faces as he does. `FUN_00480370` then writes how he
+        /// takes the hit over it: 4, a hit that is not the one in four.
+        #[test]
+        fn mr_xs_blood_is_placed_by_the_hits_height() {
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            let hit = |damage_no: u8, behind: bool| -> (Vec<String>, u8) {
+                let setup = format!(
+                    "w.r = {{ [0] = 2, 2, 0, 0 }} w.life = 20100 w.damage_no = {damage_no}
+                     w.draws = {{ 1, 0 }} w.vars[12] = 4 w.vars[13] = 0
+                     function e:cdir_player() return {behind} end"
+                );
+                let (lua, log) = run(script, &setup, 1, &["effect("]);
+                (log, eval(&lua, "return w.damage_no"))
+            };
+            // The low, middle and high thirds of the front, by the second
+            // point of each (`Rnd` draws 1).
+            assert_eq!(hit(0, false).0, ["effect(0,6,4096,16384,0,200,600,300)"]);
+            assert_eq!(hit(1, false).0, ["effect(0,6,4096,16384,0,200,200,-100)"]);
+            assert_eq!(hit(2, false).0, ["effect(0,6,4096,16384,8,200,-300,-100)"]);
+            // The band doesn't move it, and the back half is 18 points on.
+            assert_eq!(hit(7, false).0, hit(1, false).0);
+            assert_eq!(hit(1, true).0, ["effect(0,6,4096,18500,8,-300,0,200)"]);
+            assert_eq!(hit(5, false).1, 4);
+        }
+
+        /// `FUN_0047fea0`'s 0xA case, `FUN_00480220`: seven flames of kind 5's
+        /// row 4 on `DAT_00529420`'s parts, turned as he is, with no `Rnd`
+        /// draw and no callback.
+        #[test]
+        fn the_flame_rounds_set_seven_flames_on_mr_x() {
+            let setup = "w.r = { [0] = 2, 0xA, 0, 0 } w.life = 20100
+                         function e:angle() return 0x9000 end";
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            let (lua, log) = run(script, setup, 1, &["effect("]);
+            assert_eq!(
+                log,
+                [
+                    "effect(5,4,6834,-28672,8,330,100,200)",
+                    "effect(5,4,5734,-28672,8,290,-300,-300)",
+                    "effect(5,4,6476,-28672,2,300,0,0)",
+                    "effect(5,4,6476,-28672,2,-400,0,0)",
+                    "effect(5,4,6476,-28672,6,-300,-400,0)",
+                    "effect(5,4,6476,-28672,5,300,-100,0)",
+                    "effect(5,4,5256,-28672,13,100,100,0)",
+                ]
+            );
+            let state: (i64, i64, i64) =
+                eval(&lua, "return w.vars[9] or 0, w.vars[10] or 0, w.drawn");
+            assert_eq!(state, (0, 0, 0));
+        }
+
+        /// Mr. X's stub for a blow: the clip on `frame`, his hand and the
+        /// player at the same place, and the player standing free.
+        fn mr_x_blow(one: u8, frame: u8, hard: bool) -> Vec<String> {
+            let setup = format!(
+                "w.r = {{ [0] = 1, {one}, 0, 0 }} w.hard = {hard}
+                 function e:move_cnt() return {frame} end
+                 function e:hand() return 0, 0, 0 end
+                 function e:pos() return 0, 0, 0 end
+                 function e:player_pos() return 0, 0, 0 end
+                 function e:player_old() return 0, 0 end
+                 function e:joint() return false end"
+            );
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            run(script, &setup, 1, &["pl_life_down"]).1
+        }
+
+        /// What each of Mr. X's blows takes: `Routine_1` 3 to 8 at a frame
+        /// that hits. HARD (`hard_mode`) raises all but the right hand's
+        /// swing (`Routine_1` 4, `0x47e568`), which takes less.
+        #[test]
+        fn hard_mode_changes_what_mr_xs_blows_take() {
+            let blows = [
+                (3, 0x38, 0x32, 0x50),
+                (4, 5, 0x1E, 0x14),
+                (5, 5, 0x14, 0x1E),
+                (6, 0x30, 0x28, 0x3C),
+                (7, 0xE, 10, 0x14),
+                (8, 0x15, 0x1E, 0x28),
+            ];
+            for (one, frame, normal, hard) in blows {
+                assert_eq!(
+                    mr_x_blow(one, frame, false),
+                    [format!("pl_life_down({normal})")],
+                    "Routine_1 {one}"
+                );
+                assert_eq!(
+                    mr_x_blow(one, frame, true),
+                    [format!("pl_life_down({hard})")],
+                    "Routine_1 {one} on HARD"
+                );
+            }
+        }
+
+        /// `MrX_init`: HARD adds 0x96 to the life, the room's too, and
+        /// `FUN_0047dbf0` starts the big swing on a player with under 0x51
+        /// life whatever they are doing, where NORMAL waits for under 0x33
+        /// and a player not already hit.
+        #[test]
+        fn hard_mode_gives_mr_x_more_life_and_an_earlier_big_swing() {
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            let life = |hard: bool, room: u16| -> i64 {
+                let setup = format!(
+                    "w.hard = {hard}
+                     function e:easy() return false end
+                     function e:room_code() return {room} end"
+                );
+                eval(&run(script, &setup, 1, &[]).0, "return w.life")
+            };
+            assert_eq!(life(false, 0), 0x4F1A);
+            assert_eq!(life(true, 0), 0x4F1A + 0x96);
+            assert_eq!(life(false, 0x20D), 20300);
+            assert_eq!(life(true, 0x20D), 20450);
+            let looked = |hard: bool| -> (u8, u8) {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 1, 0, 0 }} w.hard = {hard}
+                     function e:player_life() return 0x48 end
+                     function e:pl_damage_cnt() return 5 end
+                     function e:pos() return 0, 0, 0 end
+                     function e:player_pos() return 0, 0, 0 end
+                     function e:hit_side() return nil end
+                     function e:joint() return false end"
+                );
+                eval(&run(script, &setup, 1, &[]).0, "return w.r[0], w.r[1]")
+            };
+            assert_eq!(looked(false), (1, 1));
+            assert_eq!(looked(true), (1, 3));
+        }
+
+        /// `FUN_0047fac0`, `Routine_1` 0x11 (`Type` 7, room 612): its first
+        /// tick raises `Attribute`'s 0x80 (var 15) and `Be_flg`'s 8, and it
+        /// waits for the script's `Sce_free0`.
+        #[test]
+        fn mr_x_standing_for_a_script_raises_attribute_0x80() {
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            let setup = "w.r = { [0] = 1, 0x11, 0, 0 } function e:joint() return false end";
+            let (lua, _) = run(script, setup, 3, &[]);
+            let state: (i64, i64, u8) = eval(&lua, "return w.vars[15], w.be, w.r[2]");
+            assert_eq!(state, (0x80, 8, 1));
         }
 
         /// A hit while the SMG's callback runs sets `+0x228` back to 0, and

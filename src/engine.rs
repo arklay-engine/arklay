@@ -10508,6 +10508,20 @@ impl GameSession {
         // it once before the first inner-loop tick, so tick 0's in-tick
         // accumulator is `0x7FFF - 0x1800` (26623).
         self.arm_room_entry_fade();
+        // An RE 2 room boot stands for a door of the recorder's own, and its
+        // first tick is the one after the door's hand-back: `Game_loop`'s
+        // tail sets the fade on that tick (`Fade_set(0x200, -0x1800)`), under
+        // `fg_stop`'s `0xEF000000`, and `System_trans` steps it once before
+        // the first free tick draws. The fade is over a tick sooner than a
+        // new game's, which is what START pressed under it waits for. Two of
+        // the four frames the room's first `Bg_loadPC` skips are still to
+        // come (`Movie_idx` is 2 after the hand-back), so the first two
+        // ticks keep the door's black.
+        if self.game.is_re2_room && self.room_boot_respawn {
+            self.room_fade_draw = self.room_fade.overlay();
+            self.room_fade.tick();
+            self.present_skip.movie_set_black(2);
+        }
     }
 
     /// Step the room-entry fade once per fixed tick. Every arming path captures
@@ -32025,6 +32039,55 @@ mod tests {
         session.present_held = !session.present_skip.present();
         session.render(&pack);
         assert!(!lit(&session), "nothing of the room is drawn");
+    }
+
+    /// An RE 2 room boot starts on the tick after a door's hand-back, which
+    /// set the entry fade and stepped it once: its first tick is at the
+    /// fade's second level, under two more of the door's black frames, and
+    /// START pressed on its third tick waits one tick for the fade, where a
+    /// new game's first tick is the one that sets it.
+    #[test]
+    fn an_re2_room_boots_entry_fade_is_a_step_past_a_new_games() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let boot = |re2: bool, room: bool| {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = re2;
+            session.room_boot_respawn = room;
+            session.arm_new_game_boot();
+            session
+        };
+        let session = boot(true, true);
+        assert_eq!(session.room_fade.state(), 0x5000 - 1);
+        assert_eq!(session.room_fade_draw_alpha(), Some(0xCF));
+        // And two of the door's four black frames are still to come.
+        assert!(session.present_skip.black());
+        assert_eq!(session.present_skip.left(), 2);
+        for (re2, room) in [(true, false), (false, true), (false, false)] {
+            let session = boot(re2, room);
+            assert_eq!(session.room_fade.state(), 0x6800 - 1, "{re2} {room}");
+            assert_eq!(session.room_fade_draw_alpha(), Some(0xFF), "{re2} {room}");
+            assert_eq!(session.present_skip.left(), 0, "{re2} {room}");
+        }
+
+        // START on the third tick: the fade is over on the fourth, so the
+        // request waits that one tick and the open starts on the fifth.
+        let mut session = boot(true, true);
+        let idle = |session: &mut GameSession| {
+            session
+                .tick(&pack, UiInput::default(), player::Input::default(), false)
+                .unwrap();
+        };
+        idle(&mut session);
+        idle(&mut session);
+        idle(&mut session);
+        assert_eq!(session.room_fade.state(), 0x800 - 1);
+        session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
+        idle(&mut session);
+        assert!(session.menu_request.is_some(), "the fade's last step");
+        assert_eq!(session.room_fade.state(), -0x1001);
+        idle(&mut session);
+        assert_eq!(session.re2_status_open, Some(1));
     }
 
     /// The item box's five-row jump reads the raw pad's `0x8` and `0x4`: the

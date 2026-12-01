@@ -1,0 +1,64 @@
+# room 20D behind Mr. X as Claire: aim her handgun at once and fire every 24 ticks
+346 aim
+355 aim fire
+357 aim
+379 aim fire
+381 aim
+403 aim fire
+405 aim
+427 aim fire
+429 aim
+451 aim fire
+453 aim
+475 aim fire
+477 aim
+499 aim fire
+501 aim
+523 aim fire
+525 aim
+547 aim fire
+549 aim
+571 aim fire
+573 aim
+595 aim fire
+597 aim
+619 aim fire
+621 aim
+643 aim fire
+645 aim
+667 aim fire
+669 aim
+691 aim fire
+693 aim
+715 aim fire
+717 aim
+739 aim fire
+741 aim
+763 aim fire
+765 aim
+787 aim fire
+789 aim
+811 aim fire
+813 aim
+835 aim fire
+837 aim
+859 aim fire
+861 aim
+883 aim fire
+885 aim
+907 aim fire
+909 aim
+931 aim fire
+933 aim
+955 aim fire
+957 aim
+979 aim fire
+981 aim
+1003 aim fire
+1005 aim
+1027 aim fire
+1029 aim
+1051 aim fire
+1053 aim
+1075 aim fire
+1077 aim

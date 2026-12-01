@@ -1,0 +1,32 @@
+# room 20D behind Mr. X: EQUIP the custom handgun from slot 2, aim and hold fire for 40 ticks with 20 between
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+470 aim
+490 aim fire
+530 aim
+550 aim fire
+590 aim
+610 aim fire
+650 aim
+670 aim fire
+710 aim
+730 aim fire
+770 aim
+790 aim fire
+830 aim
+850 aim fire
+890 aim
+910 aim fire
+950 aim
+970 aim fire
+1010 aim
+1030 aim fire
+1070 aim

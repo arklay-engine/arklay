@@ -1,0 +1,48 @@
+# room 20D, behind Mr. X: aim at once with fire held, so the handgun fires on the hold's first tick (357), then a shot every 24 ticks
+346 aim
+350 aim fire
+360 aim
+381 aim fire
+383 aim
+405 aim fire
+407 aim
+429 aim fire
+431 aim
+453 aim fire
+455 aim
+477 aim fire
+479 aim
+501 aim fire
+503 aim
+525 aim fire
+527 aim
+549 aim fire
+551 aim
+573 aim fire
+575 aim
+597 aim fire
+599 aim
+621 aim fire
+623 aim
+645 aim fire
+647 aim
+669 aim fire
+671 aim
+693 aim fire
+695 aim
+717 aim fire
+719 aim
+741 aim fire
+743 aim
+765 aim fire
+767 aim
+789 aim fire
+791 aim
+813 aim fire
+815 aim
+837 aim fire
+839 aim
+861 aim fire
+863 aim
+885 aim fire
+887 aim

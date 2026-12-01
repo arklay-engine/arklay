@@ -5,8 +5,9 @@
 -- first sub banks, but for `Type` 7, and the engine's bank 0 is the swapped
 -- one. The player's side of his blows, `FUN_004805e0`, is in the engine.
 --
--- `hard_mode` is the title menu's and stays 0 here, as it does for the
--- zombies.
+-- `hard_mode` (HARD) adds 150 to his life, lets the big swing start on a
+-- player with up to 80 life whatever they are doing, and changes each blow's
+-- damage.
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't
@@ -23,12 +24,16 @@ local HAND_Z <const> = 7 -- `+0x21e`.
 local WEAPON <const> = 8 -- `+0x229`: the weapon that last hit him.
 local BLEEDING <const> = 9 -- `+0x220`: the blood still to come, by weapon.
 local BLEED_COUNT <const> = 10 -- `+0x228`.
-local REACTION <const> = 11 -- `+0x1d2`: how he took the last hit.
+-- `Damage_no` (`+0x1d2`, `e:damage_no()`) is both where the last hit landed
+-- (`Weapon_at_ck`: the band times 3 plus the height's third), which places
+-- its blood, and, from `FUN_00480370` on, how he takes it.
 local FLINCH_COUNT <const> = 12 -- `+0x230`.
 local FLINCH_BITS <const> = 13 -- `+0x234`.
--- `DWORD_006895a0`, a global in the original: the reaction when the SMG's
+-- `DWORD_006895a0`, a global in the original: `Damage_no` when the SMG's
 -- blood began, which its later drops are placed by.
 local SMG_REACTION <const> = 14
+-- `Attribute` (`+0x10`), which only `Routine_1` 0x11 writes.
+local ATTRIBUTE <const> = 15
 
 local BE_NO_OBA <const> = 2
 local BE_SCENE <const> = 8
@@ -321,7 +326,12 @@ local function look(e)
             return
         end
     end
-    if life < 0x33 and e:var(PUNCHED) == 0 and off < 0x2AA and away < 0x898 then
+    if e:hard_mode() then
+        if life < 0x51 and e:var(PUNCHED) == 0 and off < 0x2AA and away < 0x898 then
+            go(e, 3)
+            return
+        end
+    elseif life < 0x33 and e:var(PUNCHED) == 0 and off < 0x2AA and away < 0x898 then
         if free then
             go(e, 3)
         end
@@ -452,7 +462,7 @@ local function big_swing(e)
             e:sound(2)
             throw_player(e, old_x, old_z)
             spark(e, 12, true)
-            hurt_player(e, 0x32)
+            hurt_player(e, e:hard_mode() and 0x50 or 0x32)
             if e:player_life() < 0 then
                 e:set_player_life(-1)
                 e:pl_held_kill()
@@ -491,7 +501,12 @@ local function swing(e, clip, part)
         e:sound(2)
         throw_player(e, old_x, old_z)
         spark(e, part, true)
-        hurt_player(e, part == 12 and 0x1E or 0x14)
+        -- The right hand's takes less on HARD (`0x47e568`), the left's more.
+        if part == 12 then
+            hurt_player(e, e:hard_mode() and 0x14 or 0x1E)
+        else
+            hurt_player(e, e:hard_mode() and 0x1E or 0x14)
+        end
     end
     if part == 12 then
         e:set_speed_z(100)
@@ -520,7 +535,7 @@ local function shove(e)
         e:pl_set_routine(2, e:cdir_player() and 1 or 0, 0, 0)
         local x, y, z = spark(e, 12, true)
         e:call_effect(0, 0, 0x2B00, 0, x, y, z)
-        hurt_player(e, 0x28)
+        hurt_player(e, e:hard_mode() and 0x3C or 0x28)
     end
 end
 
@@ -547,7 +562,7 @@ local function backhand(e)
         stagger_player(e)
         local hx, hy, hz = hand(e, 15)
         e:call_effect(0, 0, 0x2400, 0, hx, hy, hz)
-        hurt_player(e, 10)
+        hurt_player(e, e:hard_mode() and 0x14 or 10)
         return
     elseif two ~= 1 then
         return
@@ -562,7 +577,7 @@ local function backhand(e)
         e:player_goto_point(x, z, 0x100)
         e:pl_set_routine(2, 0, 0, 0)
         spark(e, 15, true)
-        hurt_player(e, 10)
+        hurt_player(e, e:hard_mode() and 0x14 or 10)
         e:set_var(SOUNDS, e:var(SOUNDS) | 0x20)
     end
 end
@@ -587,7 +602,7 @@ local function charge(e)
         e:sound(2)
         throw_player(e, old_x, old_z)
         spark(e, 12, false)
-        hurt_player(e, 0x1E)
+        hurt_player(e, e:hard_mode() and 0x28 or 0x1E)
     end
 end
 
@@ -1078,7 +1093,7 @@ end
 local function scene_still(e)
     local two = sub(e)
     if two == 0 then
-        -- `Attribute |= 0x80` (`+0x10`), which nothing here reads.
+        e:set_var(ATTRIBUTE, e:var(ATTRIBUTE) | 0x80)
         e:set_sce_free(0, 0)
         set_sub(e, 1)
         mot_play_sp(e, 0, 0)
@@ -1139,8 +1154,8 @@ local NORMAL <const> = {
 }
 
 -- `FUN_00480010`: `count` drops of blood at the table's points, from the
--- front or back half when `flags` has 2, and from a third of it by the last
--- reaction when it has 1.
+-- front or back half when `flags` has 2, and from a third of it by the hit's
+-- height (`Damage_no`) when it has 1.
 local function blood(e, count, kind, row, size, flags)
     local base, range = 0, 0x24
     if flags & 2 ~= 0 then
@@ -1151,7 +1166,7 @@ local function blood(e, count, kind, row, size, flags)
     end
     if flags & 1 ~= 0 then
         range = 6
-        base = base + (e:var(REACTION) % 3) * 6
+        base = base + (e:damage_no() % 3) * 6
     end
     for _ = 1, count do
         local point = BLOOD[e:rnd() % range + base]
@@ -1160,34 +1175,32 @@ local function blood(e, count, kind, row, size, flags)
     end
 end
 
--- `Key & 0x40`, the fire button held. The script can't read the player's
--- keys, so this is always false: the SMG's burst goes on while fire is held,
--- so its last hit's later drops mostly come after the button is let go.
-local function fire_held(_e)
-    return false
+-- `Key & 0x40`, the fire button held.
+local function fire_held(e)
+    return e:key() & 0x40 ~= 0
 end
 
 -- `FUN_00480130`, the SMG's (and 0x12's) blood, which `+0x220` keeps calling
 -- each tick after the hit: a drop at once, then one more on each of the
--- `+0x228` counts 4, 7 and 10 while fire is held, placed by the reaction it
--- began with. At 10 it stops calling itself; a hit by any weapon while it runs
+-- `+0x228` counts 4, 7 and 10 while fire is held, placed by the `Damage_no`
+-- it began with. At 10 it stops calling itself; a hit by any weapon while it runs
 -- sets the count back to 0, so it draws its first drop again.
 local function bleed_smg(e)
     local count = e:var(BLEED_COUNT)
     if count == 0 then
-        e:set_var(SMG_REACTION, e:var(REACTION))
+        e:set_var(SMG_REACTION, e:damage_no())
         blood(e, 1, 0, 6, 0x1000, 3)
         e:set_var(BLEEDING, 0xF)
         e:set_var(BLEED_COUNT, 1)
         return
     end
     if count == 4 or count == 7 or count == 10 then
-        local reaction = e:var(REACTION)
-        e:set_var(REACTION, e:var(SMG_REACTION))
+        local reaction = e:damage_no()
+        e:set_damage_no(e:var(SMG_REACTION))
         if fire_held(e) then
             blood(e, 1, 0, 6, 0x1000, 3)
         end
-        e:set_var(REACTION, reaction)
+        e:set_damage_no(reaction)
         if count == 10 then
             e:set_var(BLEEDING, 0)
         end
@@ -1233,12 +1246,31 @@ local function sparks(e)
     e:set_var(BLEED_COUNT, (count + 1) & 0xFF)
 end
 
--- `+0x220`'s callbacks, by the weapon that set them. 0xa's (`FUN_00480220`)
--- isn't ported.
+-- `+0x220`'s callbacks, by the weapon that set them.
 local BLEEDS <const> = { [0xE] = sparks, [0xF] = bleed_smg }
 
--- `FUN_0047fea0`: the blood each weapon draws. The flame rounds' (0xA,
--- `FUN_00480220`), which keep bleeding over the ticks after, isn't ported.
+-- `DAT_00529420`: where the flame rounds' flames start, `x, y, z` on the
+-- part, their size and the part.
+local FLAMES <const> = {
+    { 330, 100, 200, 0x1AB2, 8 },
+    { 290, -300, -300, 0x1666, 8 },
+    { 300, 0, 0, 0x194C, 2 },
+    { -400, 0, 0, 0x194C, 2 },
+    { -300, -400, 0, 0x194C, 6 },
+    { 300, -100, 0, 0x194C, 5 },
+    { 100, 100, 0, 0x1488, 13 },
+}
+
+-- `FUN_00480220`, the flame rounds' (0xA): seven flames (kind 5, row 4) at
+-- once on the table's parts, turned as he is, with no `Rnd` and no callback.
+local function flames(e)
+    local dir = i16(e:angle())
+    for _, flame in ipairs(FLAMES) do
+        e:effect(5, 4, flame[4], dir, flame[5], flame[1], flame[2], flame[3])
+    end
+end
+
+-- `FUN_0047fea0`: the blood each weapon draws.
 local function bleed(e)
     e:set_var(BLEED_COUNT, 0)
     local weapon = e:var(WEAPON)
@@ -1254,6 +1286,8 @@ local function bleed(e)
         blood(e, 4, 0, 6, 0x1400, 2)
     elseif weapon == 9 then
         blood(e, 5, 5, 4, 0x1000, 3)
+    elseif weapon == 0xA then
+        flames(e)
     elseif weapon == 0xB then
         blood(e, 5, 4, 9, 0x1500, 3)
     elseif weapon == 0xE then
@@ -1283,13 +1317,13 @@ end
 -- `FUN_00480370`.
 local function react(e)
     if e:life() < 20000 then
-        e:set_var(REACTION, 3)
+        e:set_damage_no(3)
     elseif not flinch_ck(e) then
-        e:set_var(REACTION, 4)
+        e:set_damage_no(4)
     elseif e:damage_flg() & 0x20 == 0 then
-        e:set_var(REACTION, 0)
+        e:set_damage_no(0)
     else
-        e:set_var(REACTION, 1)
+        e:set_damage_no(1)
     end
 end
 
@@ -1380,7 +1414,7 @@ local function hurt(e)
         e:set_routine(1, 0xFF)
         react(e)
     end
-    local reaction = REACTIONS[e:var(REACTION)]
+    local reaction = REACTIONS[e:damage_no()]
     if reaction then
         reaction(e)
     end
@@ -1414,6 +1448,9 @@ local function init(e)
         local other = room[3] == KIND_FAR and KIND_NEAR or KIND_FAR
         e:set_kind((kind & ~other) | room[3])
     end
+    if e:hard_mode() then
+        life = i16(life + 0x96)
+    end
     e:set_life(life)
     e:set_be_flg(1 | 0x1C000000)
     e:set_damage_flg(0)
@@ -1425,10 +1462,9 @@ local function init(e)
     e:set_var(CHARGED, 0)
     e:set_var(SHOVED, 0)
     e:set_var(PUNCHED, 0)
-    -- Neither `MrX_init` nor `Sce_em_set` clears `+0x230` or `+0x1d2`: they
-    -- hold what the slot's last body left. That is nearly always past 0x20
-    -- for the count, so the first hit draws a new order, as here. The
-    -- reaction stays 0, which only moves the first hit's blood.
+    -- Neither `MrX_init` nor `Sce_em_set` clears `+0x230`: it holds what the
+    -- slot's last body left. That is nearly always past 0x20, so the first
+    -- hit draws a new order, as here.
     e:set_var(FLINCH_COUNT, -1)
     e:clip(1, 0, 0)
     e:joint(0x100)

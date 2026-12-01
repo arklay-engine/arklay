@@ -1271,9 +1271,10 @@ impl Effects {
                 this.countdown = count;
             }
             // `Esp_1C`: a fire goes out in water above it, stops sliding
-            // back, and runs the behaviour `+2` names with the floor more than
-            // 900 above it or changed under it, else the one `+3` names (on a
-            // floor that is a record's).
+            // back, and runs the behaviour `+2` names with the floor above it
+            // (`Sca_ck_hit` from 900 over it, and the 900 added back to the
+            // probe's height for the test) or changed under it, else the one
+            // `+3` names (on a floor that is a record's).
             0x1c => {
                 let level = crate::zombie2::water_ck(
                     &self.water,
@@ -1293,7 +1294,7 @@ impl Effects {
                 let slot = self.slots[index];
                 let above = [slot.pos[0], slot.pos[1].wrapping_sub(0x384), slot.pos[2]];
                 let ground = Self::ground(sca, above);
-                if ground.height < i32::from(slot.pos[1]) + 0x384 {
+                if ground.height < i32::from(slot.pos[1]) {
                     self.behave(index, slot.start, sca);
                     return;
                 }
@@ -4558,6 +4559,34 @@ pub(crate) mod tests {
         effects.behave(0, 0x46, None);
         let slot = effects.slots[0];
         assert_eq!((slot.count, slot.size), (1, 700));
+    }
+
+    /// `Esp_1C` runs the behaviour `+2` names only with the floor above the
+    /// fire: one burning on a body within 900 of the floor (Mr. X's, from the
+    /// flame rounds) is left alone, and keeps the floor's height.
+    #[test]
+    fn a_fire_over_the_floor_is_left_to_burn() {
+        let fire = |y: i16| {
+            let mut effects = Effects::default();
+            effects.slots[0] = Slot {
+                flags: FLAG_LIVE | FLAG_ANIMATE,
+                kind: 5,
+                row: 4,
+                update: 0x1C,
+                // Behaviour 3 counts `+3` down: the sign that `+2` ran.
+                start: 3,
+                count: 5,
+                ground: 77,
+                pos: [0, y, 0],
+                ..Slot::default()
+            };
+            effects.behave(0, 0x1C, None);
+            (effects.slots[0].count, effects.slots[0].ground)
+        };
+        assert_eq!(fire(-818), (5, 0));
+        assert_eq!(fire(-1), (5, 0));
+        assert_eq!(fire(0), (5, 0));
+        assert_eq!(fire(1).0, 4, "under the floor");
     }
 
     #[test]
