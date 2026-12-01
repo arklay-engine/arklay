@@ -1,0 +1,113 @@
+# room 617: as g4_scene_617, then from the fight's start the player aims at G4 and fires the rocket launcher every
+# 80 ticks, through the change and at the second form until it dies (oracle/re2.md, "G4")
+364 action
+368
+430 action
+434
+500 action
+504
+945 aim
+960 aim fire
+965 aim
+1020
+1024 aim
+1040 aim fire
+1045 aim
+1100
+1104 aim
+1120 aim fire
+1125 aim
+1180
+1184 aim
+1200 aim fire
+1205 aim
+1260
+1264 aim
+1280 aim fire
+1285 aim
+1340
+1344 aim
+1360 aim fire
+1365 aim
+1420
+1424 aim
+1440 aim fire
+1445 aim
+1500
+1504 aim
+1520 aim fire
+1525 aim
+1580
+1584 aim
+1600 aim fire
+1605 aim
+1660
+1664 aim
+1680 aim fire
+1685 aim
+1740
+1744 aim
+1760 aim fire
+1765 aim
+1820
+1824 aim
+1840 aim fire
+1845 aim
+1900
+1904 aim
+1920 aim fire
+1925 aim
+1980
+1984 aim
+2000 aim fire
+2005 aim
+2060
+2064 aim
+2080 aim fire
+2085 aim
+2140
+2144 aim
+2160 aim fire
+2165 aim
+2220
+2224 aim
+2240 aim fire
+2245 aim
+2300
+2304 aim
+2320 aim fire
+2325 aim
+2380
+2384 aim
+2400 aim fire
+2405 aim
+2460
+2464 aim
+2480 aim fire
+2485 aim
+2540
+2544 aim
+2560 aim fire
+2565 aim
+2620
+2624 aim
+2640 aim fire
+2645 aim
+2700
+2704 aim
+2720 aim fire
+2725 aim
+2780
+2784 aim
+2800 aim fire
+2805 aim
+2860
+2864 aim
+2880 aim fire
+2885 aim
+2940
+2944 aim
+2960 aim fire
+2965 aim
+3020
+3024 aim
