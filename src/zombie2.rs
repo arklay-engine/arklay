@@ -3132,8 +3132,9 @@ pub(crate) struct RootCk {
 /// links (room 212's walkway, its areas 2 and 3) or to an area none lead to,
 /// writes none of them and still reads them: they hold what the stack held,
 /// which is what the frame's drawing left there (under Wine a window's
-/// width and height, a float and two heap pointers), the same on every tick
-/// of a session and not from one session to the next.
+/// width and height, a float and two heap pointers). In the recordings
+/// looked at a dog reads the same nine at every look of one recording, and
+/// others in the next recording.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RootStack {
     /// `[esp + 0x3f]`: the edge runs along z.
@@ -3177,7 +3178,9 @@ impl RootStack {
     /// to it is steeper than 10000 in 4096, and `Dest` is the point after it
     /// when the edge's corners, each brought in by 800, lie on either side of
     /// the way there. Every step is the original's 32-bit one, and `Dest`
-    /// keeps the low halves.
+    /// keeps the low halves. The one input the original doesn't survive, a
+    /// slope of `i32::MIN` over -1 (its `IDIV` faults), leaves the point where
+    /// it is here.
     pub fn dest(&self, body: [i32; 2]) -> [i16; 2] {
         let aim = |own: i32, other: i32, own_body: i32, other_body: i32| -> i32 {
             let delta = own.wrapping_sub(own_body);
@@ -4837,7 +4840,7 @@ mod tests {
     }
 
     #[test]
-    fn the_frames_words_are_read_as_the_original_reads_them() {
+    fn dest_is_worked_out_from_the_frames_nine_words() {
         let stack = RootStack::from_words([0, 6000, 2000, 5000, 9000, 1000, 2000, 9000, 2000]);
         // The corners, brought in by 800, lie on either side of the way to
         // the next point: straight on.
@@ -4849,12 +4852,14 @@ mod tests {
         assert_eq!(stack.dest([0, 1999]), [6000, 1200]);
         assert_eq!(stack.dest([0, 2001]), [6000, 2800]);
         assert_eq!(stack.dest([0, 2000]), [6000, 1200]);
-        // An edge along z steps and brings its corners in along x.
+        // An edge along z steps its point along x and brings its corners in
+        // along z.
         let along = RootStack::from_words([1, 2000, 6000, 9000, 5000, 2000, 1000, 2000, 9000]);
         assert_eq!(along.dest([0, 5000]), [9000, 5000]);
         assert_eq!(along.dest([1999, 0]), [1200, 6000]);
-        // The words are whole: `Dest` keeps the low halves, and the one
-        // division the original would trap on leaves the point where it is.
+        // The words are whole, and `Dest` keeps the low halves. Both words
+        // here make the slope `i32::MIN` over -1, which the original's `IDIV`
+        // faults on: arklay goes on, with the point where it is.
         let wild = RootStack::from_words([0, 0x80000, -1, 0x12345, 0x6789A, 0, 0, 0, 0]);
         assert_eq!(wild.dest([0, 0]), [0x2345, 0x789A]);
         let wild = RootStack {
