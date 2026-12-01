@@ -1119,6 +1119,10 @@ def main() -> int:
     command.set_defaults(func=batches)
 
     args = parser.parse_args()
+    if getattr(args, "game", None):
+        # Resolved here: the runner and the recorder start in the checkout, where a relative path would name
+        # another install.
+        args.game = str(Path(args.game).expanduser().resolve())
     for signum in STOP_SIGNALS[1:]:
         signal.signal(signum, on_signal)
     return args.func(args)

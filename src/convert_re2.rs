@@ -1080,9 +1080,11 @@ fn sources_dir() -> Option<PathBuf> {
 /// the files of that folder as they are now, so that it reads entry for
 /// entry as the pack a conversion of those files would write, but for its
 /// manifest's fingerprint. A file there that this build doesn't list, one
-/// missing, or a language file a conversion would refuse fails the open.
-/// Any other pack is left as it is: one that holds its own scripts is judged
-/// by its fingerprint, which with the variable set is no longer current.
+/// missing, or a language file a conversion would refuse fails the open, as
+/// does Lua of the pack's own, which no conversion puts there: the scripts
+/// played are the folder's alone. Any other pack is left as it is: one that
+/// holds its own scripts is judged by its fingerprint, which with the
+/// variable set is no longer current.
 pub(crate) fn layer_sources(pack: &mut crate::pack::Pack) -> Result<()> {
     match sources_dir() {
         Some(dir) => layer_sources_from(pack, &dir)
@@ -1101,6 +1103,21 @@ fn layer_sources_from(pack: &mut crate::pack::Pack, dir: &Path) -> Result<()> {
     if !bare {
         return Ok(());
     }
+    let hooks = pack
+        .manifest()
+        .is_some_and(|manifest| !manifest.lua.is_empty());
+    if let Some(own) = pack
+        .own_paths()
+        .find(|path| crate::pack::extension_of(path) == "lua")
+    {
+        bail!(
+            "the pack holds Lua of its own ({own}), which no conversion without the checked-in files writes"
+        );
+    }
+    ensure!(
+        !hooks,
+        "the pack's manifest lists Lua hooks, which no conversion without the checked-in files writes"
+    );
     let rest = String::from_utf8(pack.read(LANGUAGE_ENTRY)?.into_owned())
         .context("the pack's language file is not UTF-8")?;
     pack.set_files(Sources::from_dir(dir)?.files(&rest)?)

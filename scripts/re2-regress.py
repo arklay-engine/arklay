@@ -1538,6 +1538,25 @@ def self_test_base_pack() -> str | None:
             shutil.rmtree(copy)
             if own_lua("     120 bgm/000.wav\n      12 lua/hook.LUA\n       9 manifest.toml\n") != ["lua/hook.LUA"]:
                 return "a pack's own Lua isn't found in its listing"
+            fields = pack_manifest("pack: p\nmanifest: re2 (base)\n  convert_version: 34\nentries:\n  9 a: b\n")
+            if fields != {"id": "re2", "kind": "(base)", "convert_version": "34"}:
+                return f"a pack's manifest isn't read from its info: {fields}"
+            # A pack of the cache that arklay can't read is removed, so that the next runner converts it again;
+            # one given with --pack is left.
+            fake = root / "fake-arklay"
+            fake.write_text("#!/bin/sh\necho 'pack magic is not APAK' >&2\nexit 1\n")
+            fake.chmod(0o755)
+            if os.name != "nt":
+                for given in (False, True):
+                    broken = old(cache / "packs" / f"{BASE_PREFIX}{'4' * 64}.akpak")
+                    try:
+                        check_pack(fake, broken, given)
+                        return "a pack arklay can't read is taken"
+                    except SystemExit as refusal:
+                        if "can't be read (pack magic is not APAK)" not in str(refusal):
+                            return f"a pack arklay can't read is refused for another reason: {refusal}"
+                    if broken.exists() != given:
+                        return "a cache pack arklay can't read is left, or one given with --pack is removed"
     finally:
         globals()["convert_pack"] = real
         if root_env is not None:
@@ -3029,7 +3048,8 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
 # ---------------------------------------------------------------- pack
 
 
-def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None, same_binary=lambda: True) -> tuple[Path, str]:
+def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None,
+                same_binary=lambda: True) -> tuple[Path, str]:
     """The pack the runs play, and what they are built from for the verified results' key: `--pack`; else the base
     pack, one converted from `--game` or ARKLAY_RE2_ROOT without games/re2's files (SOURCES_ENV), which every arklay
     the runner starts takes from the checkout as it opens the pack. A base pack depends on the converter
@@ -3126,7 +3146,7 @@ def snapshot_scripts(out: Path, scripts: Path = GAME_SCRIPTS) -> Path:
     """A copy of the checkout's games/re2 for this runner alone, which every arklay it starts takes its scripts
     from (SOURCES_ENV): the files a run plays are then the ones the results' key was made from (`pack_stamp` of the
     copy), whatever is edited in the checkout while the runner plays. It is removed when the runner ends, and one
-    a killed runner left is removed by the next."""
+    a killed runner left is removed by the next where the system says which runners live (`/proc`)."""
     if Path(f"/proc/{os.getpid()}").exists():
         for left in out.glob(f"{SNAPSHOT_PREFIX}*"):
             pid = left.name[len(SNAPSHOT_PREFIX):]
@@ -3134,8 +3154,9 @@ def snapshot_scripts(out: Path, scripts: Path = GAME_SCRIPTS) -> Path:
                 shutil.rmtree(left, ignore_errors=True)
     copy = out / f"{SNAPSHOT_PREFIX}{os.getpid()}"
     shutil.rmtree(copy, ignore_errors=True)
-    shutil.copytree(scripts, copy)
+    # Before the copy, so that one cut short is removed too.
     atexit.register(shutil.rmtree, copy, ignore_errors=True)
+    shutil.copytree(scripts, copy)
     return copy
 
 
@@ -3148,12 +3169,10 @@ def base_stamp(converter: str) -> str:
 
 
 def place_base(part: Path, shared: Path) -> None:
-    """Put a newly converted base pack in the cache as `shared`, unless another runner has put that pack there
-    meanwhile. Two converters whose sources differ elsewhere write the same pack, so when the cache already holds
-    these bytes under another name, `shared` becomes a hard link to that file and the new copy is dropped: the
-    cache holds one file for each pack that differs."""
-    if shared.exists():
-        return
+    """Put a newly converted base pack in the cache as `shared`, never over one another runner has placed there
+    meanwhile (a hard link fails where the name exists). Two converters whose sources differ elsewhere write the
+    same pack, so when the cache already holds these bytes under another name, `shared` becomes a hard link to
+    that file and the new copy is dropped: the cache holds one file for each pack that differs."""
     size = part.stat().st_size
     link = part.with_name(f"{part.name}.link")
     for other in shared.parent.glob(f"{BASE_PREFIX}*.akpak"):
@@ -3163,19 +3182,27 @@ def place_base(part: Path, shared: Path) -> None:
             # Linked first, so that the file compared is the one `shared` becomes, whatever happens to its name.
             os.link(other, link)
             if filecmp.cmp(part, link, shallow=False):
-                os.replace(link, shared)
-                print(f"re2-regress: it is the base pack {other.name}, byte for byte: one file for both", flush=True)
+                with contextlib.suppress(FileExistsError):
+                    os.link(link, shared)
+                    print(f"re2-regress: it is the base pack {other.name}, byte for byte: one file for both",
+                          flush=True)
                 return
         except OSError:  # pruned meanwhile, or a file system without hard links
             pass
         finally:
             link.unlink(missing_ok=True)
     try:
-        os.replace(part, shared)
+        os.link(part, shared)
+    except FileExistsError:
+        pass
     except OSError:
-        # Where an open file can't be replaced, another runner's copy of this pack is in place and in use.
-        if not shared.exists():
-            raise
+        # No hard links here. Where an open file can't be replaced either, another runner's copy of this pack is
+        # in place and in use.
+        try:
+            os.replace(part, shared)
+        except OSError:
+            if not shared.exists():
+                raise
 
 
 def drop_full_pack(out: Path) -> None:
@@ -3372,15 +3399,28 @@ def built_from(info: dict[str, str] | None, root: Path = ROOT, commit: str = "HE
     return None
 
 
-def pack_manifest(arklay: Path, pack: Path) -> dict[str, str]:
-    """`arklay pack info`: the pack's manifest fields (`id` for the manifest line's id)."""
-    proc = subprocess.run([str(arklay), "pack", "info", str(pack)], capture_output=True, cwd=ROOT, timeout=300)
-    text = proc.stdout.decode("utf-8", "replace")
+class Unreadable(Exception):
+    """arklay couldn't read a pack file."""
+
+
+def pack_text(arklay: Path, pack: Path, command: str) -> str:
+    """What `arklay pack <command>` prints of the pack file itself: without SOURCES_ENV, so that the manifest and
+    the entries are the file's own and a failure is the file's, not the scripts'."""
+    env = {name: value for name, value in os.environ.items() if name != SOURCES_ENV}
+    try:
+        proc = subprocess.run([str(arklay), "pack", command, str(pack)], capture_output=True, cwd=ROOT, timeout=300,
+                              env=env)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise SystemExit(f"re2-regress: couldn't run arklay on {pack} to check it: {error}")
     if proc.returncode:
-        tail = "\n".join(proc.stderr.decode("utf-8", "replace").strip().splitlines()[-5:])
-        raise SystemExit(f"re2-regress: arklay couldn't read {pack} (exit {proc.returncode}):\n{tail}")
+        raise Unreadable(" ".join(proc.stderr.decode("utf-8", "replace").strip().splitlines()[-2:]))
+    return proc.stdout.decode("utf-8", "replace")
+
+
+def pack_manifest(info: str) -> dict[str, str]:
+    """The manifest fields in `arklay pack info`'s lines (`id` and `kind` from the manifest line)."""
     fields = {}
-    for line in text.splitlines():
+    for line in info.splitlines():
         if line == "entries:":
             break
         if line.startswith("manifest: "):
@@ -3393,37 +3433,33 @@ def pack_manifest(arklay: Path, pack: Path) -> dict[str, str]:
 
 def check_pack(arklay: Path, pack: Path, given: bool) -> None:
     """Refuse a pack that wouldn't play this checkout's games/re2 and nothing else, whichever way it came
-    (converted, taken from the cache, left in the out folder, or `given` with `--pack`): it must be a file with
-    RE 2's base manifest, its conversion revision and fingerprint, hold no Lua of its own as it is on disk, and
-    `load_game_pack` must not call it another build's. With SOURCES_ENV set, the only pack that isn't is this
-    converter's base pack, which takes the scripts from the folder. A pack the runner keeps is removed when it is
-    refused, so that the next runner converts it again."""
+    (converted, taken from the cache, left in the out folder, or `given` with `--pack`): it must be a file arklay
+    reads, with RE 2's base manifest, its conversion revision and fingerprint, hold no Lua of its own as it is on
+    disk, and `load_game_pack` must not call it another build's. With SOURCES_ENV set, the only pack that isn't is
+    this converter's base pack, which takes the scripts from the folder. A pack the runner keeps is removed when
+    the file is refused, so that the next runner converts it again; a fault in the scripts (a file the build
+    doesn't list, a language line it refuses) stops the runner and leaves the pack."""
     why = None
+    seen = binary_identity(pack)
     if not pack.is_file():
         why = "is not a pack file"
     else:
-        fields = pack_manifest(arklay, pack)
+        try:
+            fields = pack_manifest(pack_text(arklay, pack, "info"))
+            lua = own_lua(pack_text(arklay, pack, "list"))
+        except Unreadable as error:
+            fields, lua, why = {}, [], f"can't be read ({error})"
         missing = [field for field in ("convert_version", "source_hash") if field not in fields]
-        if fields.get("id") != "re2" or fields.get("kind") != "(base)":
+        if why:
+            pass
+        elif fields.get("id") != "re2" or fields.get("kind") != "(base)":
             why = f"is not an RE 2 game pack (manifest {fields.get('id', 'missing')} {fields.get('kind', '')})"
         elif missing:
             why = f"has no {' or '.join(missing)} in its manifest, so nothing says which scripts it holds"
         elif "seed" in fields or "generator_version" in fields:
             # `load_game_pack` doesn't compare a generated (seeded) pack's fingerprint.
             why = "is a generated (seeded) pack, whose scripts load_game_pack doesn't check"
-    if why is None:
-        # The entries of the file itself, which only an arklay without SOURCES_ENV lists.
-        env = {name: value for name, value in os.environ.items() if name != SOURCES_ENV}
-        try:
-            proc = subprocess.run([str(arklay), "pack", "list", str(pack)], capture_output=True, cwd=ROOT,
-                                  timeout=300, env=env)
-        except (OSError, subprocess.SubprocessError) as error:
-            raise SystemExit(f"re2-regress: couldn't list {pack} to check it: {error}")
-        if proc.returncode:
-            tail = "\n".join(proc.stderr.decode("utf-8", "replace").strip().splitlines()[-5:])
-            raise SystemExit(f"re2-regress: arklay couldn't list {pack} (exit {proc.returncode}):\n{tail}")
-        lua = own_lua(proc.stdout.decode("utf-8", "replace"))
-        if lua:
+        elif lua:
             why = (f"holds Lua of its own ({lua[0]}{f' and {len(lua) - 1} more' if len(lua) > 1 else ''}: a pack "
                    f"converted without {SOURCES_ENV} set, or by an arklay from before the base pack)")
     if why is None:
@@ -3438,7 +3474,8 @@ def check_pack(arklay: Path, pack: Path, given: bool) -> None:
             why = "is another converter's"
         elif proc.returncode:
             tail = "\n".join(err.strip().splitlines()[-5:])
-            raise SystemExit(f"re2-regress: arklay couldn't open {pack} (exit {proc.returncode}):\n{tail}")
+            raise SystemExit(f"re2-regress: arklay couldn't open {pack} with games/re2 (exit {proc.returncode}):\n"
+                             f"{tail}")
     if why is None:
         return
     if given:
@@ -3446,7 +3483,10 @@ def check_pack(arklay: Path, pack: Path, given: bool) -> None:
                f"{SOURCES_ENV} set to the checkout's games/re2 (`arklay pack convert game INSTALL --game re2 --out "
                "PACK`)")
     else:
-        pack.unlink(missing_ok=True)
+        # Only the file looked at: another runner may have put a good one in its place since.
+        if binary_identity(pack) == seen:
+            with contextlib.suppress(OSError):
+                pack.unlink()
         fix = "it is removed; build arklay again if it is older than this runner, and run the runner again"
     raise SystemExit(f"re2-regress: {pack} {why}, so a run of it wouldn't test these scripts: {fix}")
 
@@ -3458,6 +3498,7 @@ def own_lua(listing: str) -> list[str]:
 
 
 def binary_identity(arklay: Path) -> tuple | None:
+    """A file as it is now: which one, how long and of when (the binary's, and a pack's)."""
     try:
         stat = Path(arklay).stat()
     except OSError:

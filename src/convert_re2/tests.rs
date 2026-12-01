@@ -1197,6 +1197,32 @@ fn a_pack_without_the_checked_in_files_takes_them_from_a_sources_folder() {
         .unwrap();
     layer_sources_from(&mut other, &dir.path).unwrap();
     assert!(!other.contains(entry));
+
+    // Lua of the pack's own, by its name or by the manifest's list of
+    // hooks, fails the open: the scripts played are the folder's alone.
+    let mut hooked = open(&bare_path);
+    hooked
+        .set_files(vec![("lua/hook.lua".to_owned(), b"return {}".to_vec())])
+        .unwrap();
+    let error = format!(
+        "{:#}",
+        layer_sources_from(&mut hooked, &dir.path).err().unwrap()
+    );
+    assert!(error.contains("Lua of its own (lua/hook.lua)"), "{error}");
+    let mut listed = open(&bare_path);
+    let mut manifest = listed.manifest().unwrap().clone();
+    manifest.lua = vec!["hook/start.txt".to_owned()];
+    listed
+        .set_files(vec![
+            (manifest::ENTRY.to_owned(), manifest.render().into_bytes()),
+            ("hook/start.txt".to_owned(), b"return {}".to_vec()),
+        ])
+        .unwrap();
+    let error = format!(
+        "{:#}",
+        layer_sources_from(&mut listed, &dir.path).err().unwrap()
+    );
+    assert!(error.contains("lists Lua hooks"), "{error}");
 }
 
 #[test]

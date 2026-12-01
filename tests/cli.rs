@@ -1028,19 +1028,19 @@ fn an_re2_pack_converted_without_its_scripts_takes_them_from_the_sources_folder(
         edited
     );
 
+    // A pack that loads is current when it loads without the warning.
     let stale = "was converted from other sources than this build's";
     let load = |pack: &Path, sources: Option<&Path>| {
         let script = format!("load_game_pack({})\n", lua_path(pack));
-        stderr(&run_with_sources(
-            &["script", "--headless", "-"],
-            sources,
-            &script,
-        ))
+        let output = run_with_sources(&["script", "--headless", "-"], sources, &script);
+        (output.status.success(), stderr(&output))
     };
-    assert!(!load(&bare, Some(&sources)).contains(stale));
-    assert!(load(&bare, None).contains(stale));
-    assert!(!load(&whole, None).contains(stale));
-    assert!(load(&whole, Some(&sources)).contains(stale));
+    let (loaded, warnings) = load(&bare, Some(&sources));
+    assert!(loaded && !warnings.contains(stale), "{warnings}");
+    assert!(load(&bare, None).1.contains(stale));
+    let (loaded, warnings) = load(&whole, None);
+    assert!(loaded && !warnings.contains(stale), "{warnings}");
+    assert!(load(&whole, Some(&sources)).1.contains(stale));
 
     // A file the build doesn't list fails the open, by name.
     fs::write(sources.join("lib/new.lua"), "return {}\n").unwrap();
