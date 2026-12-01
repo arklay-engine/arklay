@@ -1,0 +1,36 @@
+# s5_leon_502_door0: west from door 1, north up the west corridor and west to door 0; action
+344 right up run
+347 up run
+375 right up run
+376 up run
+387 right
+391 right up run
+404 up run
+423 right up run
+424 up run
+438 left up run
+439 up run
+442 right up run
+443 up run
+446 left
+452 left up run
+464 up run
+472 left up run
+473 up run
+500 right up run
+501 up run
+508 right up run
+509 up run
+510 up
+512 left up
+513 up
+516 action
+518
+528 action
+530
+540 action
+542
+552 action
+554
+564 action
+565

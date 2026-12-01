@@ -1,0 +1,80 @@
+# s5_claire_508_herbs: south down the west corridor, east along the middle one and north to the herbs; action and
+# confirm at each
+344 left up run
+347 up run
+352 left up run
+353 up run
+382 right up run
+383 up run
+393 left up run
+394 up run
+400 right up run
+401 up run
+407 left up run
+408 up run
+411 left
+416 left up run
+428 up run
+444 left up run
+445 up run
+474 right up run
+475 up run
+495 left up run
+496 up run
+502 left up run
+503 up run
+504 left
+508 left up
+525 up
+581 left up
+582 up
+619 right up
+620 up
+621 left
+634 action
+635
+646 action
+647
+658 action
+659
+698 confirm
+699
+738 confirm
+739
+778 confirm
+779
+858 confirm
+859
+898 confirm
+899
+938 right
+954 right up
+958 right
+960 right up
+963 right
+965 right up
+967 right
+969 right up
+970 right
+972 right up
+974 right
+977 right up
+978 right
+981 right up
+982 left up
+987 up
+989 left up
+990 up
+992 left
+1011 action
+1012
+1023 action
+1024
+1035 action
+1036
+1075 confirm
+1076
+1115 confirm
+1116
+1155 confirm
+1156

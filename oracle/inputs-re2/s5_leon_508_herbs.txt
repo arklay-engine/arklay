@@ -1,0 +1,66 @@
+# s5_leon_508_herbs: south down the west corridor, east along the middle one and north to the herbs; action and
+# confirm at each
+344 left up run
+347 up run
+352 left up run
+353 up run
+382 right up run
+383 up run
+403 left up run
+404 up run
+410 left up run
+411 left
+416 left up run
+427 up run
+460 left up run
+461 up run
+488 right up run
+489 up run
+501 left up run
+502 up run
+503 left up run
+504 left
+508 left up
+525 up
+556 left up
+557 up
+616 right up
+617 up
+620 left
+633 action
+634
+645 action
+646
+657 action
+658
+697 confirm
+698
+737 confirm
+738
+777 confirm
+778
+857 confirm
+858
+897 confirm
+898
+937 right
+953 right up
+958 right
+960 right up
+964 right
+966 right up
+968 right
+971 right up
+984 left
+1005 action
+1006
+1017 action
+1018
+1029 action
+1030
+1069 confirm
+1070
+1109 confirm
+1110
+1149 confirm
+1150

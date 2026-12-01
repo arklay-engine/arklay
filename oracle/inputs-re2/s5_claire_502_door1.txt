@@ -1,0 +1,25 @@
+# s5_claire_502_door1: east from door 0, south down the west corridor and east to door 1; action
+344 up run
+395 right up run
+396 up run
+399 right up run
+400 right
+404 right up run
+416 up run
+457 right up run
+458 left
+464 left up run
+477 up run
+506 up
+510 right up
+511 up
+514 action
+516
+526 action
+528
+538 action
+540
+550 action
+552
+562 action
+563
