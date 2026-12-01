@@ -1140,7 +1140,8 @@ function Re2EnemyApi:set_part_rgb(part, rgb) end
 ---@param x integer Where on the part.
 ---@param y integer
 ---@param z integer
-function Re2EnemyApi:light_flame(size, part, x, y, z) end
+---@param group? integer `Esp_call2`'s id for the flame.
+function Re2EnemyApi:light_flame(size, part, x, y, z, group) end
 
 -- # Room collision
 
@@ -1156,6 +1157,17 @@ function Re2EnemyApi:light_flame(size, part, x, y, z) end
 ---@return integer? width
 ---@return integer? depth
 function Re2EnemyApi:first_wall(x, y, z, radius) end
+
+---`Sca_ck_info` with no reach and no push, asked about a point that isn't
+---the body's: whether a collision record of the zombie mask (`0x400`) on the
+---body's floor holds it. A box counts by its outline. A diagonal, a diamond
+---or a circle whose outline holds the point is tested where the body itself
+---stands, as the original does.
+---@param x integer
+---@param y integer
+---@param z integer
+---@return boolean hit
+function Re2EnemyApi:wall_at(x, y, z) end
 
 ---`Sca_ck_info`'s list: the records of `mask` on a floor whose outline, grown
 ---by `radius`, holds the point.
@@ -1592,6 +1604,23 @@ function Re2EnemyApi:key_trg() end
 ---@return integer keys
 function Re2EnemyApi:key() end
 
+---Write `Key`: `Player_move`, which the game runs after the enemies, finds
+---`raise` held down and `drop` let go on this tick only, whatever the pad
+---says and even with the pad stopped, and `e:key()` reads it so from here
+---on. Only the aim (`0x100`) and the fire (`0x40`) can be written; any other
+---bit, or one bit both raised and dropped, is an error. A raised bit is held,
+---not pressed. Dropping the fire lets go of the whole button, the action and
+---the confirm with it, and of its press.
+---@param raise integer The bits to hold.
+---@param drop? integer The bits to let go. Defaults to 0.
+function Re2EnemyApi:force_key(raise, drop) end
+
+---`Tama_ck_i` of the weapon in the player's hands: it has a round to fire.
+---As the original's does, it raises `fg_status`'s `0x800000` when the
+---weapon's count never runs out.
+---@return boolean loaded
+function Re2EnemyApi:loaded() end
+
 -- # Acting on the player
 
 ---Set the player's life. A life below 0 starts `Die` (`fg_system`'s
@@ -1643,6 +1672,12 @@ function Re2EnemyApi:player_goto_point(x, z, rate) end
 ---@param x integer
 ---@param z integer
 function Re2EnemyApi:set_player_xz(x, z) end
+
+---Move the player, height and all.
+---@param x integer
+---@param y integer
+---@param z integer
+function Re2EnemyApi:set_player_pos(x, y, z) end
 
 ---`Approach` on the player: move them `rate` toward a point, landing on it
 ---when the step would pass it.
@@ -1755,6 +1790,37 @@ function Re2EnemyApi:blow_part(part, dir, speed, up, gravity, rgb, slowing) end
 ---@param gravity integer
 ---@param rest integer Its yaw once down.
 function Re2EnemyApi:fling_part(part, dir, along, gravity, rest) end
+
+---Take a part off the skeleton for the script to place (`Be_flg`'s `0x40`):
+---it stays where the last draw left it until `e:set_loose_part` moves it, and
+---the parts under it follow it unless they are off the skeleton themselves.
+---It is drawn or not as its `Be_flg` says (`e:hide_part`), and an effect
+---made on it starts from where it is now. Returns its place and the angles its turn
+---is made of (`Rot_add_matrix`); asked again, where it is now. All 0 without
+---a pose of the part.
+---@param part integer
+---@return integer x
+---@return integer y
+---@return integer z
+---@return integer rx
+---@return integer ry
+---@return integer rz
+function Re2EnemyApi:loose_part(part) end
+
+---Place a part `e:loose_part` took off: `RotMatrix` of the angles, there.
+---@param part integer
+---@param x integer Each kept within `0xFFFFFF` of the origin.
+---@param y integer
+---@param z integer
+---@param rx integer Each truncated to 16 bits.
+---@param ry integer
+---@param rz integer
+function Re2EnemyApi:set_loose_part(part, x, y, z, rx, ry, rz) end
+
+---A part's `Be_flg = 0`: it is no longer drawn, a part `e:blow_part` threw
+---stops flying, and one `e:loose_part` took off is no longer kept apart.
+---@param part integer
+function Re2EnemyApi:drop_part(part) end
 
 ---Keep both arms (parts 9 and 12) as they stand, before a clip that throws
 ---one moves them.
@@ -2102,11 +2168,21 @@ function Re2EnemyApi:sound(slot) end
 ---next, `1` in the low byte for a sound placed in the room), from where the
 ---body stands now, after the tick's enemy-bank sounds.
 ---@param word integer The sound's word, such as `0x20F0001`.
-function Re2EnemyApi:se_on(word) end
+---@param at_player? boolean From where the player stands instead. Defaults to `false`.
+function Re2EnemyApi:se_on(word, at_player) end
+
+---`Xa_play(0, no)`: start a voice line of the room's stage, as a room
+---script's `xa_on` does; `fg_status`'s `0x20` is up while it sounds.
+---@param no integer
+function Re2EnemyApi:xa_play(no) end
 
 ---`Rnd`: the next draw of the stream everything random in the game shares.
 ---@return integer value 0 to 255.
 function Re2EnemyApi:rnd() end
+
+---Set `Rnd`'s state (`0x988610`), which the Super Tyrant's end does.
+---@param seed integer Truncated to 16 bits.
+function Re2EnemyApi:set_rnd(seed) end
 
 ---`Esp_call` at a point on a part: start an effect (blood, sparks, acid).
 ---@param kind integer The effect.
@@ -2117,7 +2193,17 @@ function Re2EnemyApi:rnd() end
 ---@param x integer Where on the part.
 ---@param y integer
 ---@param z integer
-function Re2EnemyApi:effect(kind, row, size, dir, part, x, y, z) end
+---@param group? integer `Esp_call2`'s id for the effect, which `e:kill_effect_group` puts out.
+function Re2EnemyApi:effect(kind, row, size, dir, part, x, y, z, group) end
+
+---`Esp_kill` with no matrix: every live effect of a kind and row goes.
+---@param kind integer
+---@param row integer
+function Re2EnemyApi:kill_effects(kind, row) end
+
+---`Esp_kill2`: every live effect an `Esp_call2` gave this id goes.
+---@param group integer
+function Re2EnemyApi:kill_effect_group(group) end
 
 ---`Esp_call` on a part whose matrix the routine has just written over with
 ---this tick's pose of another part: the effect starts on that pose and keeps
@@ -2154,4 +2240,5 @@ function Re2EnemyApi:call_effect(kind, row, size, dir, x, y, z) end
 ---@param x integer
 ---@param y integer
 ---@param z integer
-function Re2EnemyApi:player_part_effect(kind, row, size, dir, part, x, y, z) end
+---@param group? integer `Esp_call2`'s id for the effect.
+function Re2EnemyApi:player_part_effect(kind, row, size, dir, part, x, y, z, group) end

@@ -170,6 +170,17 @@ fn square_root0(value: i32) -> i32 {
     crate::sca::square_root0(value)
 }
 
+/// A part with `Be_flg`'s `0x40` and nothing else of `ko_joint_trans2`'s:
+/// its `Workm` is no longer composed from the skeleton, and stays what its
+/// owner's move writes there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LoosePart {
+    pub part: u8,
+    pub(crate) matrix: player2::Matrix,
+    /// `+0x68`: the angles `matrix` is `RotMatrix` of, once the owner turns it.
+    angles: [i16; 3],
+}
+
 /// A part off the body. `Joint_trans2` gives it to `Parts_down` every tick: it
 /// takes its children with it, turns to lie flat, and bleeds where it lands. It
 /// isn't drawn after its second landing.
@@ -411,7 +422,7 @@ fn joint_matrix(matrix: &player2::Matrix) -> crate::anim::Mat4x3 {
 const PARTS_MASK: u16 = 0x2000;
 
 /// How many of the work's fields the script keeps for itself.
-const VARS: usize = 40;
+const VARS: usize = 160;
 /// The dog, whose script is `enemy/20/enemy.lua`.
 pub const DOG_ID: u8 = 0x20;
 /// The crow, whose script is `enemy/21/enemy.lua`.
@@ -633,6 +644,9 @@ pub struct Zombie {
     pub more_atd: Vec<Atd>,
     /// Parts it has thrown that are still falling.
     pub thrown: Vec<ThrownPart>,
+    /// Parts off the skeleton that a script places itself (`Be_flg`'s
+    /// `0x40` alone): the Super Tyrant's, blown apart.
+    pub loose: Vec<LoosePart>,
     /// `Sce_parts_down`s since it last ran.
     pub script_drops: Vec<ScriptDrop>,
     pulled: Option<PulledArm>,
@@ -870,7 +884,8 @@ impl Zombie {
         let pulled = self.pulled.iter().map(|arm| (arm.part, arm.world));
         let thrown = self.thrown.iter().map(|part| (part.part, part.matrix));
         let head = self.head.iter().map(|head| (HEAD_PART, head.matrix));
-        let detached: Vec<_> = pulled.chain(thrown).chain(head).collect();
+        let loose = self.loose.iter().map(|part| (part.part, part.matrix));
+        let detached: Vec<_> = pulled.chain(thrown).chain(head).chain(loose).collect();
         let drawn = self.pose_tree.compose_drawn(&detached, hidden, &self.drawn);
         // A hung part is off the skeleton: [`Self::draw_hung`] draws it.
         let hung = self.hung.and_then(|hung| {
@@ -970,6 +985,14 @@ impl Zombie {
             .iter()
             .map(|head| (HEAD_PART, joint_matrix(&head.matrix)));
         pulled.chain(thrown).chain(head)
+    }
+
+    /// The parts that left the skeleton with a `Workm` of their own
+    /// (`Be_flg`'s `0x40`), and where they are.
+    pub fn loose_parts(&self) -> impl Iterator<Item = (u8, crate::anim::Mat4x3)> + '_ {
+        self.loose
+            .iter()
+            .map(|part| (part.part, joint_matrix(&part.matrix)))
     }
 }
 
@@ -1290,6 +1313,19 @@ pub struct World<'a> {
     pub room_code: u16,
     /// A script moved `player` along the floor.
     pub player_moved: bool,
+    /// A script set the height of `player` too.
+    pub player_lifted: bool,
+    /// `Key`'s bits an enemy's move raised and dropped: `Player_move`, which
+    /// `Game_loop` runs after the enemies, reads them so.
+    pub key_or: u16,
+    pub key_clear: u16,
+    /// `Tama_ck_i` of the weapon in hand: it has a round.
+    pub loaded: bool,
+    /// `Tama_ck_i` also raises `fg_status`'s `0x800000` for it: a count that
+    /// never runs out.
+    pub endless: bool,
+    /// `Xa_play(0, no)`: the stage's voice an enemy's move started.
+    pub xa: Option<u8>,
     /// Bits a script set in `fg_status`'s first word.
     pub status_or: u32,
     /// Where the body a script's `Sce_free3` names stands.
@@ -2412,8 +2448,23 @@ impl Em<'_, '_, '_> {
 
     /// `Esp_call` on a part's `Workm`, which is where the last draw left it:
     /// the slot keeps the part, and follows it if its blocks say so.
-    fn effect(&mut self, kind: u8, row: u8, size: u16, dir: i16, part: usize, point: [i32; 3]) {
-        let drawn = self.z.drawn.get(part).copied().flatten();
+    fn effect(
+        &mut self,
+        kind: u8,
+        row: u8,
+        size: u16,
+        dir: i16,
+        part: usize,
+        point: [i32; 3],
+    ) -> Option<usize> {
+        // A part with a `Workm` of its own is where this tick's move put it.
+        let own = self
+            .z
+            .loose
+            .iter()
+            .find(|loose| usize::from(loose.part) == part)
+            .map(|loose| loose.matrix);
+        let drawn = own.or_else(|| self.z.drawn.get(part).copied().flatten());
         let matrix = drawn.or_else(|| self.mover.part_matrix(part));
         let anchor = self.anchor(part);
         let body = self.mover.player.pos;
@@ -2423,7 +2474,7 @@ impl Em<'_, '_, '_> {
             size,
             dir,
         };
-        part_effect(self.world.effects, call, anchor, matrix, point, body);
+        part_effect(self.world.effects, call, anchor, matrix, point, body)
     }
 
     /// `Esp_call` on a part's `Workm` that the routine has just written
@@ -2559,9 +2610,57 @@ impl Em<'_, '_, '_> {
     }
 
     /// `FUN_00456780`'s fire on a part's `Workm`, which it follows.
-    fn light_flame(&mut self, size: u16, part: u8, point: [i32; 3]) {
+    /// With `group` it is `Esp_call2`'s, for `Esp_kill2`.
+    fn light_flame(&mut self, size: u16, part: u8, point: [i32; 3], group: Option<u8>) {
         let dir = self.mover.player.angle as i16;
-        self.effect(5, 3, size, dir, usize::from(part), point);
+        let first = self.effect(5, 3, size, dir, usize::from(part), point);
+        if let (Some(first), Some(group)) = (first, group) {
+            self.world.effects.set_group(first, group);
+        }
+    }
+
+    /// A part's `Be_flg |= 0x40`: it leaves the skeleton where the last draw
+    /// left it, and `Rot_add_matrix` with no turn gives the angles its
+    /// `Workm` is made of (`+0x68`).
+    /// Asked again, it is where the part is now.
+    fn loose_part(&mut self, part: usize) -> Option<([i32; 3], [i16; 3])> {
+        let found = |loose: &&LoosePart| usize::from(loose.part) == part;
+        if let Some(loose) = self.z.loose.iter().find(found) {
+            return Some((loose.matrix.t, loose.angles));
+        }
+        let pose = self.mover.part_matrix(part);
+        let matrix = self.z.bomb_start(part, pose)?;
+        let (_, angles) = crate::game::objects2::rot_add_matrix(&matrix.m, [0; 3]);
+        self.z.loose.push(LoosePart {
+            part: part as u8,
+            matrix,
+            angles,
+        });
+        Some((matrix.t, angles))
+    }
+
+    /// A part's `Be_flg = 0`: it isn't drawn, `Parts_down` no longer flies
+    /// it, and it has no `Workm` of its own.
+    fn drop_part(&mut self, part: u8) {
+        player2::set_part_flags(self.work(), part, 0);
+        self.z.thrown.retain(|thrown| thrown.part != part);
+        self.z.loose.retain(|loose| loose.part != part);
+    }
+
+    /// A loose part's `Workm`: `RotMatrix` of its angles, at its place.
+    fn set_loose_part(&mut self, part: usize, at: [i32; 3], angles: [i16; 3]) {
+        if let Some(loose) = self
+            .z
+            .loose
+            .iter_mut()
+            .find(|loose| usize::from(loose.part) == part)
+        {
+            loose.matrix = player2::Matrix {
+                m: player2::rot_matrix(angles),
+                t: at,
+            };
+            loose.angles = angles;
+        }
     }
 
     /// `FUN_00453510`'s arm coming off in the shove.
@@ -3412,7 +3511,7 @@ fn part_effect(
     matrix: Option<player2::Matrix>,
     point: [i32; 3],
     body: [i32; 3],
-) {
+) -> Option<usize> {
     let EffectCall {
         kind,
         row,
@@ -3421,11 +3520,10 @@ fn part_effect(
     } = call;
     let Some(matrix) = matrix else {
         let at = body.map(|axis| axis as i16);
-        effects.call(kind, row, size, dir, at, false);
-        return;
+        return effects.call(kind, row, size, dir, at, false);
     };
     let point = point.map(|axis| axis as i16);
-    effects.call_on_part(kind, row, size, dir, anchor, matrix, point);
+    effects.call_on_part(kind, row, size, dir, anchor, matrix, point)
 }
 
 /// `Pl_life_down` (0x4DCA40): the life left, the near-death bit, and 1 for

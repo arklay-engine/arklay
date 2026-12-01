@@ -1,0 +1,38 @@
+# room 702, in the plugs' area: the rocket launcher EQUIPped from slot 4 and the plug used as tyrant_burst_702.txt,
+# then the aim as the tyrant is let go (1204) and the fire held ten ticks from 1225, with the tyrant in front
+354 start
+358
+390 down
+394
+410 down
+414
+430 confirm
+434
+450 confirm
+454
+480 up
+484
+500 confirm
+504
+520 confirm
+524
+570 action
+606
+610 action
+646
+650 action
+686
+690 action
+726
+730 action
+766
+770 action
+806
+810 action
+846
+850 action
+886
+1208 aim
+1225 aim fire
+1235 aim
+1330

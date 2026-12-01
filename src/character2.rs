@@ -18,6 +18,10 @@ pub fn tick(
     mut lua: Option<&mut crate::enemy::LuaEnemyHost>,
 ) {
     init(game, room, pack, npc_models, lua.as_deref_mut());
+    // `Pad_set` writes `Key` afresh each frame: what an enemy wrote to it
+    // lasts until this frame's `Player_move`, taken or not.
+    game.re2.player.key_or = 0;
+    game.re2.player.key_clear = 0;
     // A door's load ends behind its animation, and `fg_stop` stays up a tick more.
     if std::mem::take(&mut game.re2.door_stop) {
         run_load_stop(game, room, pack, npc_models, lua.as_deref_mut());
@@ -923,9 +927,12 @@ fn run_zombie(
     let player_neck = game.re2.player.neck.position;
     let origin = game.origin();
     let stage = origin.stage;
+    let xa_stage = origin.re2_stage();
     let room_code = u16::from(stage) << 8 | u16::from(origin.room);
     let player_id = game.re2.pl_id;
     let weapon = game.re2_weapon().id;
+    let loaded = game.re2_weapon().loaded;
+    let endless = game.re2_weapon().endless_flag();
     let common_a4 = game.re2.flag(FG_COMMON, FG_COMMON_LICKER);
     let claire = game.re2.flag(
         crate::scd2::host::STATUS_BANK,
@@ -953,12 +960,13 @@ fn run_zombie(
         Vec::new()
     };
     let re2 = &mut game.re2;
-    // The alligator's scene flags, and an ivy shut in until flag 4:95 lets it
-    // out (state 11, `0x486ee0`).
+    // The alligator's scene flags, an ivy shut in until flag 4:95 lets it
+    // out (state 11, `0x486ee0`), and the Super Tyrant's test of the rocket
+    // launcher held up (`fg_status`'s `0x40000`).
     let reads_flags = alligator
         || matches!(
             character.id,
-            crate::zombie2::IVY_ID | crate::zombie2::POISON_IVY_ID
+            crate::zombie2::IVY_ID | crate::zombie2::POISON_IVY_ID | crate::zombie2::TYRANT_ID
         );
     let banks = if reads_flags {
         re2.banks.to_vec()
@@ -966,7 +974,8 @@ fn run_zombie(
         Vec::new()
     };
     let key_trg = re2.key_trg;
-    let key = re2.key;
+    // `Key` as the enemies before this one left it.
+    let key = (re2.key | re2.player.key_or) & !re2.player.key_clear;
     let gacha = key_trg & 0x34F != 0;
     let same_id = re2
         .characters
@@ -1059,6 +1068,12 @@ fn run_zombie(
         draw_buffer: re2.draw_buffer,
         room_code,
         player_moved: false,
+        player_lifted: false,
+        key_or: 0,
+        key_clear: 0,
+        loaded,
+        endless,
+        xa: None,
         status_or: 0,
         scene_target,
         pack,
@@ -1095,6 +1110,9 @@ fn run_zombie(
     let killed = world.killed;
     let kills = world.kills;
     let moved = world.player_moved.then_some(world.player);
+    let lifted = world.player_lifted;
+    let (key_or, key_clear) = (world.key_or, world.key_clear);
+    let xa = world.xa;
     let status_or = world.status_or;
     let status_and_not = world.status_and_not;
     let flag_ops = std::mem::take(&mut world.flag_ops);
@@ -1110,10 +1128,19 @@ fn run_zombie(
     if let Some(angle) = world.turn_player {
         re2.player.turn_to = Some(angle);
     }
-    if let Some([x, _, z]) = moved {
+    if let Some([x, y, z]) = moved {
         game.entities[0].pos[0] = x;
         game.entities[0].pos[2] = z;
         re2.player.move_to = Some([x, z]);
+        if lifted {
+            game.entities[0].pos[1] = y;
+            re2.player.lift_to = Some(y);
+        }
+    }
+    re2.player.key_or = (re2.player.key_or | key_or) & !key_clear;
+    re2.player.key_clear = (re2.player.key_clear | key_clear) & !key_or;
+    if let Some(no) = xa {
+        re2.xa_play(xa_stage, no);
     }
     for bit in (0..32u8).filter(|bit| status_or & (0x8000_0000u32 >> bit) != 0) {
         re2.set_flag(crate::scd2::host::STATUS_BANK, bit, 1);

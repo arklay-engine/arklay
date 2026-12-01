@@ -240,6 +240,37 @@ pub fn joint_matrices_from_locals(
     world
 }
 
+/// How far each joint is from a root of the skeleton: 0 for one no other
+/// joint lists as its child.
+pub fn joint_depths(skeleton: &model::Skeleton) -> Vec<u8> {
+    let count = skeleton.children.len();
+    let mut is_child = vec![false; count];
+    for (parent, children) in skeleton.children.iter().enumerate() {
+        for &child in children {
+            if usize::from(child) != parent && usize::from(child) < count {
+                is_child[usize::from(child)] = true;
+            }
+        }
+    }
+    let mut depths = vec![0u8; count];
+    let mut seen = vec![false; count];
+    let mut pending: Vec<usize> = (0..count).filter(|&joint| !is_child[joint]).collect();
+    for &root in &pending {
+        seen[root] = true;
+    }
+    while let Some(parent) = pending.pop() {
+        for &child in &skeleton.children[parent] {
+            let child = usize::from(child);
+            if child < count && !seen[child] {
+                seen[child] = true;
+                depths[child] = depths[parent].saturating_add(1);
+                pending.push(child);
+            }
+        }
+    }
+    depths
+}
+
 /// Move joint `part` to `matrix`, off its parent, taking the joints under it
 /// along, each composed from its `local` (the draw's locals, as the body's
 /// work has them). Returns a bit for each joint it moved.
@@ -976,6 +1007,17 @@ mod tests {
             detach_joint(&skeleton, &local, &mut world, 9, at([1, 2, 3])),
             0
         );
+    }
+
+    /// A joint's depth is its distance from a joint that is no one's child;
+    /// a joint listed under itself isn't its own child.
+    #[test]
+    fn joint_depths_count_from_the_roots() {
+        let skeleton = Skeleton {
+            relative: vec![[0; 3]; 5],
+            children: vec![vec![1, 3], vec![2], vec![2], vec![], vec![]],
+        };
+        assert_eq!(joint_depths(&skeleton), [0, 1, 2, 1, 0]);
     }
 
     #[test]

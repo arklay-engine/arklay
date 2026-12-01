@@ -97,6 +97,32 @@ pub fn first_hit(sca: &Sca, mask: u16, pos: [i32; 3], radius: i32, floor: u8) ->
         .find(|record| applies(record, mask, area, pos, radius, floor))
 }
 
+/// `Sca_ck_info` asked about a point that isn't the running body's, with no
+/// push: whether a record of `floor` for `mask` whose outline holds `point`
+/// counts. A box, an oval and a step count by the outline; a diagonal, a
+/// diamond and a circle are then tested where the *body* is (`body`, its
+/// `Atd`), as the original hands `Sca_ck_naname_a` to `Sca_ck_circle` the
+/// running work's `+0x84`, not the point.
+pub fn info_hit(sca: &Sca, mask: u16, point: [i32; 3], floor: u8, body: [i32; 3]) -> bool {
+    let area = area(sca, point[0], point[2]);
+    sca.records
+        .iter()
+        .filter(|record| applies(record, mask, area, point, 0, floor))
+        .any(|record| {
+            let mut at = body;
+            match record.shape() {
+                0 | 7..=12 => true,
+                1 => push_naname_a(record, body, &mut at, 0),
+                2 => push_naname_b(record, body, &mut at, 0),
+                3 => push_naname_c(record, body, &mut at, 0),
+                4 => push_naname_d(record, body, &mut at, 0),
+                5 => push_hishi(record, body, &mut at, 0, [0, 0]),
+                6 => push_circle(record, &mut at, 0),
+                _ => false,
+            }
+        })
+}
+
 /// Move a body from `prev` to `proposed`, pushing it out of the records.
 pub fn resolve(sca: &Sca, prev: [i32; 3], proposed: [i32; 3], radius: i32) -> Resolved {
     resolve_masked(sca, PLAYER_MASK, prev, proposed, radius)

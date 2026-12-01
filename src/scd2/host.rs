@@ -1465,6 +1465,14 @@ impl Re2State {
 
     /// Whether a script holds the player's input, or a door has just handed
     /// back: the original's first tick of play after a door still has
+    /// `Xa_play`: voice `no` of bank `stage` (a room's stage, or 0), for the
+    /// character in play, and `fg_status`'s `0x20` while it sounds.
+    pub fn xa_play(&mut self, stage: u8, no: u8) {
+        let player = u8::from(self.flag(STATUS_BANK, STATUS_PLAYER));
+        self.voice.request = Some(format!("voice/{player}/{stage:02}_{no:02x}.wav"));
+        self.set_flag(STATUS_BANK, STATUS_VOICE, 1);
+    }
+
     /// `fg_stop` at `0xEF000000`, input bit included, when `Pad_set` maps the
     /// pad, so a direction held through the door moves the player a tick
     /// later ([`Self::door_key_stop`]).
@@ -3830,10 +3838,7 @@ impl Host for GameHost<'_> {
                 } else {
                     0
                 };
-                let player = u8::from(self.game.re2.flag(STATUS_BANK, STATUS_PLAYER));
-                self.game.re2.voice.request =
-                    Some(format!("voice/{player}/{stage:02}_{:02x}.wav", at(1)));
-                self.game.re2.set_flag(STATUS_BANK, STATUS_VOICE, 1);
+                self.game.re2.xa_play(stage, at(1) as u8);
             }
             "pos_set" if self.task_character(task).is_some() => {
                 let pos = [at(1) as i32, at(2) as i32, at(3) as i32];

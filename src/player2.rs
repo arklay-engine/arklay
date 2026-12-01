@@ -26,9 +26,9 @@ const KEY_RUN: u16 = 0x0200;
 /// The aim tilts: the up and down pad bits have a `Key` bit of their own too.
 const KEY_TILT_UP: u16 = 0x0010;
 const KEY_TILT_DOWN: u16 = 0x0020;
-const KEY_FIRE: u16 = 0x0040;
+pub(crate) const KEY_FIRE: u16 = 0x0040;
 const KEY_ACTION: u16 = 0x0080;
-const KEY_AIM: u16 = 0x0100;
+pub(crate) const KEY_AIM: u16 = 0x0100;
 const KEY_SIDE_LEFT: u16 = 0x0400;
 const KEY_SIDE_RIGHT: u16 = 0x0800;
 pub(crate) const KEY_CONFIRM: u16 = 0x1000;
@@ -633,6 +633,13 @@ pub struct Work {
     pub turn_to: Option<u16>,
     /// Where an enemy's `Approach` moved the player this tick, `x` and `z`.
     pub move_to: Option<[i32; 2]>,
+    /// The height an enemy's move put the player at this tick.
+    pub lift_to: Option<i32>,
+    /// `Key`'s bits the enemies' moves raised and dropped this tick, which
+    /// `Player_move` reads after them (`Em_2B`'s end holds the aim and the
+    /// fire down, and takes the fire that started it).
+    pub key_or: u16,
+    pub key_clear: u16,
     /// `+0x164`, which `Null_pos_set` adds a clip's movement to.
     pub base: [i16; 3],
     /// `Timer0`, `Timer1` and `Timer2` of the held states.
@@ -1432,6 +1439,9 @@ impl Default for Work {
             die_after_effects: false,
             turn_to: None,
             move_to: None,
+            lift_to: None,
+            key_or: 0,
+            key_clear: 0,
             base: [0; 3],
             timers: [0; 3],
             at_em_flg: 0,
@@ -1821,7 +1831,7 @@ impl Weapon {
     /// `Tama_ck_i`'s `fg_status |= 0x800000`: the sub-machine gun and the
     /// rocket launcher at a count of `0xFF`, and the gatling gun, whose flag
     /// is always up.
-    fn endless_flag(&self) -> bool {
+    pub(crate) fn endless_flag(&self) -> bool {
         (matches!(self.id, SMG | ROCKET) && self.rounds == ENDLESS) || self.id == GATLING
     }
 
@@ -2568,6 +2578,31 @@ pub fn key_word(input: &Input) -> u16 {
         | bit(action || input.fire, KEY_CONFIRM | KEY_FIRE | KEY_ACTION)
         | bit(input.aim, KEY_AIM)
         | bit(input.map_held, KEY_MAP)
+}
+
+/// The pad as `Player_move` finds `Key` after the enemies' moves: the bits
+/// they raised (`Work::key_or`) held down and the ones they dropped
+/// (`Work::key_clear`) let go, for this move only. Only the aim and the fire
+/// are carried. A raised bit is held, not pressed (`Key_trg` is `Pad_set`'s).
+/// The pad's fire is one button with the action and the confirm
+/// ([`key_word`]), so the fire is dropped by letting all of it go, its press
+/// with it, where the original clears `Key`'s `0x40` alone: the one caller
+/// (`Em_2B`) does it on a tick it also stops `Player_move`.
+pub fn forced_keys(work: &mut Work, mut pad: Input) -> Input {
+    let raise = std::mem::take(&mut work.key_or);
+    let drop = std::mem::take(&mut work.key_clear);
+    if drop & KEY_FIRE != 0 {
+        pad.fire = false;
+        pad.fire_pressed = false;
+        pad.action_held = false;
+        pad.action_pressed = false;
+    }
+    if drop & KEY_AIM != 0 {
+        pad.aim = false;
+    }
+    pad.fire |= raise & KEY_FIRE != 0;
+    pad.aim |= raise & KEY_AIM != 0;
+    pad
 }
 
 impl<'a, 'b> Mover<'a, 'b> {
@@ -9396,6 +9431,37 @@ mod weapon_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `forced_keys`: an enemy's write of `Key` reaches this move's pad and
+    /// no later one; a dropped fire takes the action with it (one bit in
+    /// `Key`), and a raised bit is held, not pressed.
+    #[test]
+    fn an_enemys_keys_are_this_moves_only() {
+        let mut work = Work {
+            key_or: KEY_AIM | KEY_FIRE,
+            ..Work::default()
+        };
+        let pad = forced_keys(&mut work, Input::default());
+        assert!(pad.aim && pad.fire && !pad.fire_pressed);
+        assert_eq!((work.key_or, work.key_clear), (0, 0));
+        let pad = forced_keys(&mut work, Input::default());
+        assert!(!pad.aim && !pad.fire);
+        work.key_clear = KEY_FIRE;
+        let held = Input {
+            aim: true,
+            fire: true,
+            fire_pressed: true,
+            action_held: true,
+            action_pressed: true,
+            ..Input::default()
+        };
+        let pad = forced_keys(&mut work, held);
+        assert!(pad.aim && !pad.fire && !pad.fire_pressed);
+        assert!(!pad.action_held && !pad.action_pressed);
+        work.key_clear = KEY_AIM;
+        let pad = forced_keys(&mut work, held);
+        assert!(!pad.aim && pad.fire && pad.action_held);
+    }
     use crate::model::{Clip, ClipFrame, Keyframe};
     use crate::state::RoomId;
 
