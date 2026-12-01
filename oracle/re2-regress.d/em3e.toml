@@ -1,0 +1,51 @@
+# The arm of room 60D's fuse machine, `Em_3E` (id 0x3E, #1055). The room's `main_02` places it in slot 0 far off, at
+# 32000, 0, 32000, for both characters, and it stays there but for one scene: with the fuse case (item 0x4D) used at
+# the machine (aot 6), `main_03` starts `main_06`, which sets 4:119, moves to cut 4, puts the arm at the machine
+# (-19080, -1926, -20340) and plays it by setting its `Routine_0` to 1 with a clip's number in `Routine_1` (`main_07`,
+# with `main_08` waiting while `Routine_0` is 1), turning it between the clips: 10 (clips 0 and 1 forward, 513 to
+# 551), 8 (clip 4, 552 to 741), 11 (clips 1 and 0 backward, 742 to 780) and 5 (clip 2 backward, 835 to 1024). Then
+# it takes the case, parks the arm again and offers the main fuse.
+#
+# The runs stand in the machine's area with the fuse case in slot 2 and use it from the status screen (the fuse
+# runs' input, `em3f_fuse.txt`). The warp is given inside the machine's box, and the room's walls leave Leon at
+# -19000, 0, -18521 and Claire at -19000, 0, -18621.
+#
+# The `requires` name the scene's later requests too: clip 4, and the turn to 1670 and clip 2 of the last one, which
+# the script reaches only after the pair backward has ended.
+#
+# The frames are compared from 360: the two before the status screen opens show the room's mist planes, which
+# arklay draws grey (#1008).
+
+[[run]]
+name = "em3e_fuse_60d"
+room = "60D"
+sound = false
+ticks = 1300
+setup_script = "em3e_fuse.lua"
+input = "em3f_fuse.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x3E", "zm0.r0 == 1", "zm0.r1 == 12", "zm0.r1 == 13", "zm0.m0 == 4", "zm0.dir == 1670", "zm0.m0 == 2"]
+frames = [360, 1299]
+frame_stride = 8
+frame_max_mean = 1.5
+record = "--warp 60D:-19000:0:-19000:1024:0 --give 2:77:1"
+
+[[run]]
+name = "em3e_fuse_60d_claire"
+room = "60D"
+player = 1
+character = 1
+sound = false
+ticks = 1300
+setup_script = "em3e_fuse_claire.lua"
+input = "em3f_fuse.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
+expect = "match"
+requires = ["zm0.id == 0x3E", "zm0.r0 == 1", "zm0.r1 == 12", "zm0.r1 == 13", "zm0.m0 == 4", "zm0.dir == 1670", "zm0.m0 == 2"]
+frames = [360, 1299]
+frame_stride = 8
+frame_max_mean = 1.5
+record = "--start claire --warp 60D:-19000:0:-19000:1024:0 --give 2:77:1"

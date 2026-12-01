@@ -631,11 +631,11 @@ fn relocate_rdt(image: &mut Image, rdt: &[u8]) {
 /// Whether the id's init leaves `Mem_top` as `Sce_em_set` left it: the zombies (`Em10_Init`), the
 /// dog (`Em20_Init`), the crow, the licker (`Em22_Init`), `Em_2C` (`FUN_00483ce0`: a pose, its
 /// flames and `Kage_work_set`, as `Em10_Init` has), `Em_2D` (room 205's ten, which replays
-/// show allocate nothing between them), `Em_3F` (`FUN_004b1410`: a pose and `Kage_work_set`), and
-/// the people other than Ada (`Spl_in41`) and Leon (`Spl_in5a`). The spider (0x25) calls
-/// `Set_enemy_work`, so it isn't one.
+/// show allocate nothing between them), `Em_3E` and `Em_3F` (`FUN_004b1240` and `FUN_004b1410`:
+/// a pose and `Kage_work_set`), and the people other than Ada (`Spl_in41`) and Leon (`Spl_in5a`).
+/// The spider (0x25) calls `Set_enemy_work`, so it isn't one.
 fn plain_init(id: u8) -> bool {
-    matches!(id, 0x10..=0x22 | 0x2C | 0x2D | 0x3F | 0x40 | 0x42..=0x4F)
+    matches!(id, 0x10..=0x22 | 0x2C | 0x2D | 0x3E | 0x3F | 0x40 | 0x42..=0x4F)
 }
 
 #[cfg(test)]

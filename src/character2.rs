@@ -3059,14 +3059,14 @@ mod tests {
 
     /// `Em_2C` has no `fg_stop` test: on a stopped pass its script still runs
     /// (here the move, which starts its clip once `Sce_free0` is set), where a
-    /// family that tests it (the ivy and `Em_3F`, each given the same script)
-    /// holds.
+    /// family that tests it (the ivy, `Em_3F` and `Em_3E`, each given the same
+    /// script) holds.
     #[test]
     fn a_stopped_pass_still_runs_an_em2c() {
         let model = std::sync::Arc::new(posable_model());
         let script = include_str!("../games/re2/enemy/2c/enemy.lua");
         let mut writer = crate::pack::PackWriter::new();
-        for id in ["2c", "2e", "3f"] {
+        for id in ["2c", "2e", "3f", "3e"] {
             let path = format!("enemy/{id}/enemy.lua");
             writer.add(&path, script.as_bytes().to_vec()).unwrap();
         }
@@ -3080,13 +3080,16 @@ mod tests {
             character.partner = None;
             character.work.routine = [1, 0, 0, 0];
             character.work.sce_free[0] = 1;
-            character.zombie = Some(crate::zombie2::Zombie::default());
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.set_sight_turn(3);
+            character.zombie = Some(zombie);
             Some(Box::new(character))
         };
         game.re2.characters.0 = vec![
             placed(crate::zombie2::EM2C_ID),
             placed(crate::zombie2::IVY_ID),
             placed(crate::zombie2::EM3F_ID),
+            placed(crate::zombie2::EM3E_ID),
         ];
         run_load_stop_with(
             &mut game,
@@ -3099,6 +3102,13 @@ mod tests {
         assert_ne!(routine(0)[1], 0, "the arm started its clip");
         assert_eq!(routine(1), [1, 0, 0, 0], "the ivy held");
         assert_eq!(routine(2), [1, 0, 0, 0], "the machine held");
+        assert_eq!(routine(3), [1, 0, 0, 0], "the arm of room 60D held");
+        // None of the props has a `Root_ck`, stopped or not: its turn stays.
+        for slot in [0, 2, 3] {
+            let character = game.re2.characters.0[slot].as_deref().unwrap();
+            let turn = character.zombie.as_ref().unwrap().sight_turn();
+            assert_eq!(turn, 3, "slot {slot}");
+        }
     }
 
     /// A prop the room placed with `Type`'s not-moved bit is in play but

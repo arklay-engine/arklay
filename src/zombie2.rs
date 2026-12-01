@@ -526,6 +526,9 @@ pub const EM2C_ID: u8 = 0x2C;
 /// The bodies in room 205's walls, `Em_2D`, whose script is
 /// `enemy/2d/enemy.lua`.
 pub const EM2D_ID: u8 = 0x2D;
+/// The arm of room 60D's fuse machine, `Em_3E`, whose script is
+/// `enemy/3e/enemy.lua`: a prop the room's script moves, turns and plays.
+pub const EM3E_ID: u8 = 0x3E;
 /// The machine in the middle of rooms 608 and 611, `Em_3F`, whose script is
 /// `enemy/3f/enemy.lua`: the power unit that takes the main fuse, a prop the
 /// rooms' scripts shut.
@@ -2094,12 +2097,12 @@ impl Em<'_, '_, '_> {
         self.work().neck.position = self.z.parts.first().copied().flatten().map(|m| m.t);
     }
 
-    /// `Em_2C` and `Em_3F`: props a room's script moves and plays, each its
-    /// script alone. There's no `Root_ck`, `Damage_cnt` count-down,
-    /// `Oba_ck_em` or `Sca_ck_em`. `Em_3F` does nothing under `fg_stop`'s
-    /// 0x20000000; `Em_2C` has no such test, and runs while the room's
-    /// enemies are stopped. `Em_3F`'s init sets `Neck_no` 0, the part the
-    /// player's head would turn to.
+    /// `Em_2C`, `Em_3E` and `Em_3F`: props a room's script moves and plays,
+    /// each its script alone. There's no `Root_ck`, `Damage_cnt` count-down,
+    /// `Oba_ck_em` or `Sca_ck_em`. `Em_3E` and `Em_3F` do nothing under
+    /// `fg_stop`'s 0x20000000; `Em_2C` has no such test, and runs while the
+    /// room's enemies are stopped. The inits of `Em_3E` and `Em_3F` set
+    /// `Neck_no` 0, the part the player's head would turn to.
     fn run_prop(&mut self) {
         let id = self.mover.tick.id;
         if places_own_parts(id) {
@@ -2237,7 +2240,7 @@ impl Em<'_, '_, '_> {
             self.run_moth();
             return;
         }
-        if matches!(self.mover.tick.id, EM2C_ID | EM3F_ID) {
+        if matches!(self.mover.tick.id, EM2C_ID | EM3E_ID | EM3F_ID) {
             self.run_prop();
             return;
         }
