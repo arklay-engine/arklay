@@ -2846,7 +2846,8 @@ local function mv_rise_again(e, v)
     e:reset_part_colours()
 end
 
--- `FUN_00455620`: `Esp_call`'s spit isn't ported.
+-- `FUN_00455620`: the vomit (`Esp_call` of kind 0xA on the head, part 8) and
+-- its sound on frame 10 of clip 0x11.
 local function mv_vomit(e)
     if e:routine(2) == 0 then
         e:clip(0x11, 0, 0xF)
@@ -2856,6 +2857,7 @@ local function mv_vomit(e)
         return
     end
     if e:move_cnt() == 10 then
+        e:effect(0xA, 0, 0x1000, i16(e:angle()), 8, 0, 0, 0)
         e:sound(5)
     end
     if e:joint_bank(WEAPON, 0x100) then

@@ -60,10 +60,10 @@ pub fn ported(id: u8) -> bool {
             | 0x0b..=0x0e
             | 0x19
             | 0x1D
+            | 0x1F
             | 0x20
             | 0x2B
-            | 0x34
-            | 0x36..=0x39
+            | 0x33..=0x39
             | 0x3C
             | 0x3D
             | 0x3E
@@ -577,6 +577,10 @@ pub struct Effects {
     /// The player, for what `Esp_20` hits: the caller sets it before a tick
     /// and takes back what the hits left.
     pub target: Option<Target>,
+    /// The partner as `FUN_004d8260` tests her after the player, when one
+    /// follows (`fg_status`'s `0x10000000`): the caller sets her before a
+    /// tick and reads her back after it, as it does [`Self::target`].
+    pub partner: Option<Target>,
     /// The room's water areas, for `Esp_05`'s `Water_ck`: the caller sets them
     /// before a tick.
     pub water: Vec<crate::zombie2::WaterArea>,
@@ -640,6 +644,8 @@ pub struct Target {
     pub poisoned: bool,
     /// The new game's choice, which `Pl_life_down` reads.
     pub difficulty: crate::zombie2::Difficulty,
+    /// `Be_flg`, whose `0x2000` `Esp_35` reads of the body it hit.
+    pub be_flg: u32,
 }
 
 impl Target {
@@ -647,17 +653,12 @@ impl Target {
     /// in reach of `pos` across, and inside their height range, and still
     /// alive, and no hit reaction is running (`+0x1d3`).
     ///
-    /// `+0x10f`'s `0xC0`, which also stops the hit, isn't modelled.
+    /// A body out of play (`Be_flg`'s bit 0 clear) or held (`Type`'s
+    /// `0xC000`, `+0x10f`) isn't tested at all: the caller gives no target
+    /// for one. The test also clears the body's `+0x1d0`, which nothing
+    /// ported reads of the player or the partner.
     fn hit(&mut self, pos: [i16; 3], reach: u32, down: i32) -> bool {
-        let [x, y, z] = pos.map(i32::from);
-        let h = u32::from(self.at_h);
-        let above = (i32::from(self.ofs_y) - y + self.pos[1]) as u32;
-        if self.damage_cnt != 0 || self.life < 0 || above.wrapping_add(h) >= h * 2 {
-            return false;
-        }
-        let (dz, dx) = (z.wrapping_sub(self.pos[2]), x.wrapping_sub(self.pos[0]));
-        let across = dz.wrapping_mul(dz).wrapping_add(dx.wrapping_mul(dx));
-        if crate::sca::square_root0(across) as u32 >= reach {
+        if !self.in_reach(pos, reach) {
             return false;
         }
         self.routine = Some(2);
@@ -670,6 +671,32 @@ impl Target {
             self.routine = Some(3);
             self.died = true;
         }
+        true
+    }
+
+    /// `FUN_004d8260`'s test of a body: alive, no hit reaction running
+    /// (`+0x1d3`), `pos` inside its height range and within `reach` across.
+    fn in_reach(&self, pos: [i16; 3], reach: u32) -> bool {
+        let [x, y, z] = pos.map(i32::from);
+        let h = u32::from(self.at_h);
+        let above = (i32::from(self.ofs_y) - y + self.pos[1]) as u32;
+        if self.damage_cnt != 0 || self.life < 0 || above.wrapping_add(h) >= h * 2 {
+            return false;
+        }
+        let (dz, dx) = (z.wrapping_sub(self.pos[2]), x.wrapping_sub(self.pos[0]));
+        let across = dz.wrapping_mul(dz).wrapping_add(dx.wrapping_mul(dx));
+        (crate::sca::square_root0(across) as u32) < reach
+    }
+
+    /// `FUN_004d8260`'s second body, the partner: the same test, and `down`
+    /// comes off her life as it is (the caller takes it from
+    /// `saved_splayer_health` too), with `Routine_0` 2, or 3 once it's below 0.
+    fn hit_partner(&mut self, pos: [i16; 3], reach: u32, down: i16) -> bool {
+        if !self.in_reach(pos, reach) {
+            return false;
+        }
+        self.life = self.life.wrapping_sub(down);
+        self.routine = Some(if self.life < 0 { 3 } else { 2 });
         true
     }
 }
@@ -1366,6 +1393,85 @@ impl Effects {
                         this.delay = delay;
                     }
                 }
+            }
+            // `Esp_1F`: a zombie's vomit, at its mouth. After three ticks
+            // (`+0x42`, which `Esp_call` leaves at 1) a blob lets go: each of
+            // the first three (`+0x1b`) starts the next, kind 0xA row 0 by
+            // name, on the same matrix and point (`Esp_call3`), and it starts
+            // its fall (`Esp_10`) as `Esp_35`.
+            0x1F => {
+                if slot.sway < 4 {
+                    self.slots[index].sway += 1;
+                    return;
+                }
+                if slot.generation < 3
+                    && let Some(next) = self.call_from(&slot, 0x0A, 0, slot.size, slot.dir)
+                {
+                    let next = &mut self.slots[next];
+                    next.generation = slot.generation + 1;
+                    next.sway = 1;
+                }
+                self.behave(index, 0x10, sca);
+                self.slots[index].update = 0x35;
+            }
+            // `Esp_33`: what's spat lands, with its sound and a splash (kind 3
+            // row 0xF, `Esp_call3`), and stops across and down to play out.
+            0x33 => {
+                self.sounds.push((0x306_0001, slot.pos));
+                self.call(3, 0x0F, 0x1400, 0, slot.pos, true);
+                let this = &mut self.slots[index];
+                this.accel[0] = 0;
+                this.accel[1] = 0;
+                this.velocity[0] = 0;
+                this.velocity[1] = 0;
+                this.anim = 0;
+                this.update = 0;
+                this.start = 0;
+                this.count = 0;
+            }
+            // `Esp_35`: a blob of vomit falls. In water or under the ground it
+            // takes the behaviour `+2` names. A body it reaches within 500,
+            // the player or the partner (`FUN_004d8260`), loses 5, with a
+            // sound when its `Be_flg` has `0x2000`, and the blob goes on.
+            // Against a record `Esp_05`'s way picks `+2` or `+3`.
+            0x35 => {
+                let [x, y, z] = slot.pos.map(i32::from);
+                let level = crate::zombie2::water_ck(&self.water, x, z);
+                if level != 0 && i32::from(level) < y {
+                    self.behave(index, slot.start, sca);
+                    return;
+                }
+                let ground = Self::ground(sca, slot.pos);
+                let mut hit = None;
+                if let Some(player) = self.target.as_mut()
+                    && player.hit(slot.pos, 500, 5)
+                {
+                    hit = Some(player.be_flg);
+                }
+                if let Some(partner) = self.partner.as_mut()
+                    && partner.hit_partner(slot.pos, 500, 5)
+                {
+                    hit = Some(partner.be_flg);
+                }
+                if let Some(be_flg) = hit {
+                    if be_flg & 0x2000 != 0 {
+                        self.sounds.push((0x306_0001, slot.pos));
+                    }
+                    return;
+                }
+                if ground.height < y {
+                    self.behave(index, slot.start, sca);
+                    return;
+                }
+                if ground.blocked || ground.under_record {
+                    let id = if ground.height == slot.ground {
+                        slot.count
+                    } else {
+                        slot.start
+                    };
+                    self.behave(index, id, sca);
+                }
+                self.slots[index].ground = ground.height;
             }
             // `Esp_20`: what's thrown hits the player in reach, and takes the
             // behaviour `+2` names; or swells as it goes.
@@ -3472,8 +3578,31 @@ pub(crate) mod tests {
         bank_rows(kind, &[(0, blocks)])
     }
 
+    /// A kind's rows for a test bank: each row's number and its one group's
+    /// blocks.
+    pub(super) type Rows<'a> = &'a [(u8, &'a [[u8; BLOCK_LEN]])];
+
     /// [`bank_of`] with blocks for several rows, each a group of its own.
-    pub(super) fn bank_rows(kind: u8, rows: &[(u8, &[[u8; BLOCK_LEN]])]) -> Arc<Bank> {
+    pub(super) fn bank_rows(kind: u8, rows: Rows<'_>) -> Arc<Bank> {
+        bank_kinds(&[(kind, rows)])
+    }
+
+    /// [`bank_rows`] for several kinds.
+    pub(super) fn bank_kinds(kinds: &[(u8, Rows<'_>)]) -> Arc<Bank> {
+        let records: Vec<Vec<u8>> = kinds.iter().map(|(_, rows)| record_of(rows)).collect();
+        let parts: Vec<Part<'_>> = kinds
+            .iter()
+            .zip(&records)
+            .map(|((kind, _), record)| Part {
+                id: *kind,
+                record,
+                tim: &[],
+            })
+            .collect();
+        Arc::new(Bank::load(None, Some(&container(&parts))))
+    }
+
+    fn record_of(rows: Rows<'_>) -> Vec<u8> {
         let mut record = Vec::new();
         record.extend_from_slice(&3u16.to_le_bytes());
         record.extend_from_slice(&1u16.to_le_bytes());
@@ -3504,12 +3633,7 @@ pub(crate) mod tests {
                 record.extend_from_slice(block);
             }
         }
-        let data = container(&[Part {
-            id: kind,
-            record: &record,
-            tim: &[],
-        }]);
-        Arc::new(Bank::load(None, Some(&data)))
+        record
     }
 
     pub(super) fn fire_block() -> [u8; BLOCK_LEN] {
@@ -4698,6 +4822,186 @@ pub(crate) mod tests {
         let this = effects.slots[slot];
         assert_eq!((this.anim, this.update, this.flags), (0, 0, 0xB001));
         assert!(effects.sounds.iter().any(|&(id, _)| id == 0x304_0001));
+    }
+
+    /// Kind 0xA row 0 as the rooms with zombies have it: `Esp_01` on to the
+    /// block that waits at the mouth (`Esp_1F`), which falls 0x30 ahead and
+    /// 0xB faster a tick and lands by `Esp_33` (`+2` and `+3`).
+    fn vomit_bank() -> Arc<Bank> {
+        let first = [
+            1, 0, 0, 0, 0, 0x10, 0, 0x10, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0x03, 0xb8, 0, 0, 0, 0,
+        ];
+        let second = [
+            0, 0x1F, 0x33, 0x33, 0, 0x10, 0, 0x10, 0, 0x0B, 0, 0, 0x30, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0,
+        ];
+        // The landing's splash, kind 3 row 0xF: its low three bits name
+        // the group. Kind 7 has the vomit's blocks too, to tell the kind
+        // `Esp_1F` calls from its caller's.
+        let mut splash = [0u8; BLOCK_LEN];
+        splash[18..20].copy_from_slice(&FLAGS_NEW.to_le_bytes());
+        bank_kinds(&[
+            (0x0A, &[(0, &[first, second])]),
+            (7, &[(0, &[first, second])]),
+            (3, &[(7, &[splash])]),
+        ])
+    }
+
+    /// A blob of [`vomit_bank`] that has let go (`Esp_35`), at `at`.
+    pub(crate) fn falling_vomit(effects: &mut Effects, at: [i16; 3]) -> usize {
+        effects.enter_room(vomit_bank());
+        let slot = effects.call(0x0A, 0, 0x1000, 0, at, false).unwrap();
+        let mut rnd = Default::default();
+        for _ in 0..4 {
+            effects.tick(&mut rnd, None);
+        }
+        for (other, made) in effects.slots.iter_mut().enumerate() {
+            if other != slot {
+                made.kill();
+            }
+        }
+        let this = &mut effects.slots[slot];
+        assert_eq!((this.update, this.start, this.count), (0x35, 0x33, 0x33));
+        this.offset = [0; 3];
+        this.velocity = [0; 3];
+        slot
+    }
+
+    /// `Esp_1F`: the call waits three ticks at the mouth and lets go as
+    /// `Esp_35`, starting the next where it was called itself (`Esp_call3`,
+    /// so it shows a tick later), which is kind 0xA row 0 whatever kind
+    /// runs the behaviour; the fourth (`+0x1b` 3) starts none.
+    #[test]
+    fn a_zombies_vomit_is_four_blobs_let_go_four_ticks_apart() {
+        let mut effects = Effects::default();
+        effects.enter_room(vomit_bank());
+        let first = effects.call(7, 0, 0x1000, 0, [0, -2700, 0], false).unwrap();
+        let live = |effects: &Effects| effects.slots.iter().filter(|slot| slot.flags != 0).count();
+        let mut rnd = Default::default();
+        for _ in 0..3 {
+            effects.tick(&mut rnd, None);
+        }
+        let this = effects.slots[first];
+        assert_eq!((this.update, this.flags, live(&effects)), (0x1F, 0xb803, 1));
+        effects.tick(&mut rnd, None);
+        assert_eq!((effects.slots[first].update, live(&effects)), (0x35, 2));
+        for blobs in [3, 4, 4, 4] {
+            for _ in 0..4 {
+                effects.tick(&mut rnd, None);
+            }
+            assert_eq!(live(&effects), blobs);
+        }
+        let mut blobs: Vec<(u8, u8, u8, [i16; 3])> = effects
+            .slots
+            .iter()
+            .filter(|slot| slot.flags != 0)
+            .map(|slot| (slot.generation, slot.update, slot.kind, slot.base))
+            .collect();
+        blobs.sort();
+        let at = [0, -2700, 0];
+        assert_eq!(
+            blobs,
+            [
+                (0, 0x35, 7, at),
+                (1, 0x35, 0x0A, at),
+                (2, 0x35, 0x0A, at),
+                (3, 0x35, 0x0A, at)
+            ]
+        );
+        // It goes ahead from the call on, and down faster each tick.
+        let this = effects.slots[first];
+        assert_eq!(this.velocity, [0x30, 0x0B * 20, 0]);
+    }
+
+    /// `Esp_35`: a blob within 500 of a body takes 5 (`FUN_004d8260`), from
+    /// the player by `Pl_life_down` and from the partner's life as it is,
+    /// with the routine each takes; it sounds by the last body's `Be_flg`
+    /// (`0x2000`) and falls on.
+    #[test]
+    fn vomit_takes_5_from_the_player_and_the_partner_and_falls_on() {
+        let mut effects = Effects::default();
+        let slot = falling_vomit(&mut effects, [0, -500, 0]);
+        effects.target = Some(player_at(300));
+        let partner = Target {
+            pos: [-300, 0, 0],
+            ofs_y: -0x4B0,
+            at_h: 0x4B0,
+            life: 150,
+            be_flg: 0x2001,
+            ..Target::default()
+        };
+        effects.partner = Some(partner);
+        effects.sounds.clear();
+        effects.tick(&mut Default::default(), None);
+        let player = effects.target.unwrap();
+        assert_eq!((player.life, player.routine), (200 - 7, Some(2)));
+        let hurt = effects.partner.unwrap();
+        assert_eq!((hurt.life, hurt.routine), (145, Some(2)));
+        assert_eq!(effects.sounds, [(0x306_0001, [0, -500, 0])]);
+        let this = effects.slots[slot];
+        assert_eq!((this.update, this.flags), (0x35, 0xb803));
+        // Out of reach, or with a hit's reaction running, she isn't hurt; her last 5 kill.
+        for (partner, left, routine) in [
+            (
+                Target {
+                    pos: [-501, 0, 0],
+                    ..partner
+                },
+                150,
+                None,
+            ),
+            (
+                Target {
+                    damage_cnt: 0x80,
+                    ..partner
+                },
+                150,
+                None,
+            ),
+            (Target { life: 3, ..partner }, -2, Some(3)),
+        ] {
+            let mut effects = Effects::default();
+            falling_vomit(&mut effects, [0, -500, 0]);
+            effects.partner = Some(partner);
+            effects.tick(&mut Default::default(), None);
+            let hurt = effects.partner.unwrap();
+            assert_eq!((hurt.life, hurt.routine), (left, routine));
+        }
+    }
+
+    /// `Esp_35` under the ground takes the behaviour `+2` names, `Esp_33`:
+    /// the landing's sound and a splash, and the blob stops across and down
+    /// and plays out where it is.
+    #[test]
+    fn vomit_lands_with_its_sound_and_plays_out() {
+        let mut effects = Effects::default();
+        let slot = falling_vomit(&mut effects, [0, 66, 0]);
+        effects.sounds.clear();
+        // Still going ahead and down as it reaches the ground.
+        effects.slots[slot].velocity = [0x30, 0x20, 0];
+        effects.slots[slot].accel = [2, 0x0B, 0];
+        effects.tick(&mut Default::default(), None);
+        assert_eq!(effects.sounds, [(0x306_0001, [0, 66, 0])]);
+        let splashes: Vec<(u8, u8, u16, [i16; 3])> = (0..POOL_SIZE)
+            .filter(|&other| other != slot && effects.slots[other].flags != 0)
+            .map(|other| effects.slots[other])
+            .map(|made| (made.kind, made.row, made.size, made.base))
+            .collect();
+        assert_eq!(splashes, [(3, 0x0F, 0x1400, [0, 66, 0])]);
+        let this = effects.slots[slot];
+        assert_eq!(
+            (this.anim, this.update, this.start, this.count),
+            (0, 0, 0, 0)
+        );
+        assert_eq!((this.velocity[0], this.velocity[1]), (0, 0));
+        assert_eq!((this.accel[0], this.accel[1]), (0, 0));
+        assert_eq!(this.flags, 0xb803);
+        // It stays where it landed while its frames play.
+        let landed = this.pos;
+        effects.tick(&mut Default::default(), None);
+        let this = effects.slots[slot];
+        assert_eq!(this.pos, landed);
+        assert_ne!(this.flags, 0);
     }
 
     /// `Esp_51` and `Esp_4F`: a larva's bite is three of the call, on to
