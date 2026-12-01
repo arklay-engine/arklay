@@ -363,10 +363,21 @@ fn blood_on(
     part: (u8, &Matrix),
     local: [i32; 3],
 ) {
+    let call = blood_call(word, dir, part, local);
+    world.calls.push(Call::EffectOn { call, slot });
+}
+
+/// [`blood_on`]'s `Esp_call`: at `local` on the part, and following it.
+fn blood_call(
+    word: u32,
+    dir: i16,
+    part: (u8, &Matrix),
+    local: [i32; 3],
+) -> crate::player2::EffectCall {
     let (number, matrix) = part;
     let mut call = effect_call(word, dir, on(matrix, local));
     call.on = Some((number, *matrix, local.map(|axis| axis as i16)));
-    world.calls.push(Call::EffectOn { call, slot });
+    call
 }
 
 /// One bolt's `pl_bow`. False when a bolt let go inside a wall ends the
@@ -655,6 +666,21 @@ mod tests {
         assert_eq!(angles_of([0, 0, 100])[1], angle_of(0, 100));
         assert_eq!(angle_of(0, 1), 0xC00);
         assert_eq!(angle_of(0, -1), 0x400);
+    }
+
+    /// `pl_bow` hands `Esp_call` the stuck part's `Workm` (`0x4D7BC1`,
+    /// `0x4D7CE7`): the blood starts at the bolt's place on the part and is
+    /// called on that part, so it goes where the part goes.
+    #[test]
+    fn a_stuck_bolts_blood_is_called_on_its_part() {
+        let part = Matrix {
+            m: IDENTITY,
+            t: [1000, -1000, 500],
+        };
+        let call = blood_call(0x0003_0000, 0x400, (5, &part), [10, -20, 30]);
+        assert_eq!((call.kind, call.row, call.dir), (0, 3, 0x400));
+        assert_eq!(call.at, [1010, -1020, 530]);
+        assert_eq!(call.on, Some((5, part, [10, -20, 30])));
     }
 
     #[test]

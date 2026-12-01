@@ -7167,6 +7167,32 @@ mod tests {
             let fewer: Vec<i64> = flew.globals().get("R").unwrap();
             assert_eq!(fewer[7], draws[7] - 1);
             assert_eq!(blown(&dog_tick(3, 9, 0, 3, "")), Vec::<Vec<i64>>::new());
+            // Killed in its leap at the player (`caseD_4`): the same seven, and not at `Damage_no` 3.
+            let leap = "w.vars[4] = 1 w.vars[9] = 1";
+            assert_eq!(blown(&dog_tick(3, 7, 0, 2, leap)).len(), parts.len());
+            assert_eq!(blown(&dog_tick(3, 7, 0, 3, leap)), Vec::<Vec<i64>>::new());
+        }
+
+        /// `FUN_0045f9a0`'s row 4, the kill's blood, starts from the player's
+        /// part 8 (`Workm.t`), not the player's root.
+        #[test]
+        fn the_kills_blood_comes_from_the_players_part() {
+            let lua = dog_tick(
+                1,
+                7,
+                0,
+                0,
+                "w.r[3] = 1 w.vars[6] = 9
+                 POINTS, AT = {}, {}
+                 function e:player_part_point(part) POINTS[#POINTS + 1] = part return 11, 22, 33 end
+                 function e:player_root_point() ROOT = true return 1, 2, 3 end
+                 function e:call_effect(kind, row, size, dir, x, y, z) AT[#AT + 1] = { x, y, z } end",
+            );
+            let points: Vec<i64> = lua.globals().get("POINTS").unwrap();
+            let at: Vec<Vec<i64>> = lua.globals().get("AT").unwrap();
+            assert_eq!(points, [8, 8]);
+            assert_eq!(at, [[11, 22, 33], [11, 22, 33]]);
+            assert!(!lua.globals().get::<bool>("ROOT").unwrap_or(false));
         }
     }
 

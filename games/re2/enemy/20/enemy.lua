@@ -1699,7 +1699,8 @@ local function die_burst(e)
     burst_parts(e)
     if e:routine(1) == 9 then
         e:set_var(BLEED, 1)
-        -- A part that flew off (its `Be_flg`'s `0x4A`) doesn't bleed.
+        -- A part that flew off (its `Be_flg`'s `0x4A`) doesn't bleed. Only `burst_parts` gives a
+        -- dog's part those flags: no room's script drops one.
         local part = e:rnd() & 0xF
         if not THROWN[part] then
             bleed(e, part, 7)

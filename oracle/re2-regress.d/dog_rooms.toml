@@ -60,7 +60,7 @@ setup = { pos = [-7483, -5400, -9953], angle = 1100, health = 200, rnd = 6114, c
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1299]
 frame_stride = 8
-requires = ["zm*.r1 == 3", "p.hp < 200"]
+requires = ["zm*.r1 == 3", "p.hp < 200", "inv has 2:17"]
 expect = "match"
 record = "--rush 328 --warp 305:-7483:-5400:-9953:1100:2 --life 200"
 
@@ -112,7 +112,7 @@ setup = { pos = [-24807, 0, -25849], angle = 3137, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1299]
 frame_stride = 8
-requires = ["zm0.r1 == 10", "zm0.r1 == 3", "p.hp < 200"]
+requires = ["zm0.r1 == 10", "zm0.r1 == 3", "p.hp < 200", "inv has 2:17"]
 expect = "match"
 record = "--rush 328 --warp 20F:-24807:0:-26298:3137:0 --flag 1:1 --life 200"
 
@@ -128,7 +128,7 @@ setup = { pos = [12660, 0, -3979], angle = 2065, health = 200, rnd = 6114, camer
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1299]
 frame_stride = 8
-requires = ["zm1.id == 0x20", "zm*.r1 == 3", "p.hp < 200"]
+requires = ["zm1.id == 0x20", "zm*.r1 == 3", "p.hp < 200", "inv has 2:17"]
 expect = "match"
 record = "--rush 328 --warp 216:12660:0:-3979:2065:0 --flag 1:1 --flag 8:124 --life 200"
 
@@ -166,7 +166,7 @@ ticks = 1100
 input = "dog_212_down.txt"
 input_shift = 344
 setup = { pos = [-15329, 0, -9605], angle = 2048, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 0x150000, 0x3f96590, 1, 480, 0, 0x41000800, 2, 0x40973b0] }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat,fgcom"
 frames = [344, 1099]
 frame_stride = 8
 requires = ["zm0.r1 == 16", "zm1.r1 == 16", "p.hp < 200"]
@@ -187,7 +187,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 52295, ca
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0", "inv has 14"]
+requires = ["zm*.life <= 0", "inv has 14:102"]
 expect = "match"
 record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200"
 
@@ -203,7 +203,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has 7:179"]
 expect = "match"
 record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:7:200"
 
@@ -222,7 +222,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,espn,espk,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has c:137"]
 expect = "match"
 record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xC:200"
 
@@ -240,7 +240,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has 9:9"]
 expect = "match"
 record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:9:30"
 
@@ -258,7 +258,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has a:9"]
 expect = "match"
 record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xA:30"
 
@@ -276,7 +276,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has b:9"]
 expect = "match"
 record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xB:30"
 
@@ -294,7 +294,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has e:76"]
 expect = "match"
 record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xE:100"
 
@@ -310,7 +310,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has 10:90"]
 expect = "match"
 record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0x10:100 --give 3:0x17:100"
 
@@ -326,7 +326,7 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has f:58"]
 expect = "match"
 record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xF:100 --give 3:0x1B:100"
 
@@ -342,11 +342,12 @@ setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
-requires = ["zm*.life <= 0"]
+requires = ["zm*.life <= 0", "inv has 11:0"]
 expect = "match"
 record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0x11:4"
 
-# The gatling gun (0x12), in bursts.
+# The gatling gun (0x12), in bursts. Its count doesn't run down, so `requires` can't name a shot of
+# its own: the handgun's 18 rounds stay as they are while the dogs die.
 [[run]]
 name = "dog_212_gatling"
 room = "212"
