@@ -479,6 +479,8 @@ fn eff_at_r(id: u8, kind: u16, licker: Option<&crate::zombie2::licker::Licker>) 
         z::ROACH_ID => 800,
         // `MrX_init`.
         z::MRX_ID => 800,
+        // `FUN_00480ad0`.
+        z::TYRANT_ID => 800,
         // `FUN_00483eb0`.
         z::EM2D_ID => 800,
         // `FUN_00484c90`, which `Em_2E` runs for the poison ivy (0x39) too.
@@ -507,6 +509,10 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
         .filter(|(slot, _)| *slot != SPLAYER_SLOT)
         .filter_map(|(slot, character)| {
             let character = character.as_deref()?;
+            // The Super Tyrant's hits (`Routine_0` 2 and 3) aren't ported yet.
+            if character.id == crate::zombie2::TYRANT_ID {
+                return None;
+            }
             let zombie = character.zombie.as_ref()?;
             let pos = character.body.pos;
             Some(crate::weapon2::Target {
@@ -868,7 +874,7 @@ fn run_zombie(
     let tick = tick_of(room, game, character, slot, model, None);
     zombie.parts_num = parts_num(model);
     let (player, player_angle) = player_at(game, pending_place);
-    let scene_target = body_of(game, character.work.dest[1]).unwrap_or(character.body.pos);
+    let scene_target = body_of(game, character.work.sce_free[3]).unwrap_or(character.body.pos);
     let mut bodies = vec![crate::zombie2::Oba {
         slot: crate::zombie2::PLAYER_BODY,
         be_flg: game.re2.player.be_flg,
@@ -1201,7 +1207,7 @@ fn run_zombie(
         }));
     }
     if let Some(base) = zombie.grabbed.take() {
-        grab(game, character.work.dest[1], base, model);
+        grab(game, character.work.sce_free[3], base, model);
     }
     let re2 = &mut game.re2;
     if std::mem::take(&mut zombie.died) && zombie.dead_flag != NO_ENEMY_FLAG {
@@ -3289,6 +3295,7 @@ mod tests {
             (z::ADULT_ID, 800),
             (z::ROACH_ID, 800),
             (z::MRX_ID, 800),
+            (z::TYRANT_ID, 800),
             (z::EM2D_ID, 800),
             (z::IVY_ID, 800),
             (z::POISON_IVY_ID, 800),

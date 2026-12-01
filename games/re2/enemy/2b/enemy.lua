@@ -1,0 +1,715 @@
+-- The Super Tyrant, `Em_2B` (entity id 0x2b): scenario B's last fight, in
+-- room 702.
+--
+-- The whole state machine. The engine runs `Root_ck`, `Damage_cnt`'s count
+-- and the animation before `update`, and `Oba_ck_em` and `Sca_ck_em` after
+-- it. The player's side of its blows, `FUN_00483410`, is in the engine.
+--
+-- Not ported: the hits (`Routine_0` 2) and the rocket's kill (3), and the
+-- light it gives its cut (`FUN_00481f30`).
+--
+-- Everything that lasts past a tick lives on the entity: `e:var` and
+-- `e:set_var` are the fields of the original's work that the engine doesn't
+-- read, and the routines' globals.
+
+local TMP <const> = 0 -- `+0x218`: the routines `Mot_play_init` last saw.
+-- `+0x21c`: 1 the charge's run, 2 the rocket can end it, 4 no heartbeat, 8 the
+-- kill.
+local FLAGS <const> = 1
+local PULSE <const> = 2 -- `+0x21e`: the heartbeat's step.
+local PULSE_COUNT <const> = 3 -- `DWORD_006895f8`: its count.
+local COOLDOWN <const> = 7 -- `+0x22a`: no blow is chosen until it runs out.
+local LAST_TURN <const> = 8 -- `+0x22b`: the turn to the player a tick ago.
+local HAND_X <const> = 9 -- `+0x22c`: where the claw was last tick.
+local HAND_Z <const> = 10 -- `+0x22e`.
+local TICKS <const> = 11 -- `+0x234`: the ticks since its last blow landed.
+local LIGHT <const> = 12 -- `+0x236`: it lights its cut.
+-- The double slash keeps each claw's last place in globals: the right's
+-- (`DWORD_006895ec`, `DWORD_006895dc`) and the left's (`DWORD_00689604`,
+-- `DWORD_006895fc`).
+local RIGHT_X <const> = 21
+local RIGHT_Z <const> = 22
+local LEFT_X <const> = 23
+local LEFT_Z <const> = 24
+-- `arg4` and `DWORD_006895cc`: where the impale holds the player.
+local HOLD_X <const> = 25
+local HOLD_Z <const> = 26
+
+local FLAG_CHARGING <const> = 1
+local FLAG_ROCKET <const> = 2
+local FLAG_STILL <const> = 4
+local FLAG_KILLING <const> = 8
+
+local KIND_SCENE <const> = 0x4000
+
+local RIGHT_CLAW <const> = 10
+local LEFT_CLAW <const> = 16
+
+-- `0x529aa8`: the fire `FUN_00481cb0` lights on the body, each `x, y, z` on
+-- its part, the size and the part.
+local FIRES <const> = {
+    { 0, -100, 0, 12288, 5 },
+    { -350, -300, 0, 7297, 4 },
+    { 390, -200, 400, 5097, 5 },
+    { 300, -100, -70, 7197, 4 },
+    { 100, 0, 0, 5545, 13 },
+    { 600, -200, -250, 9661, 5 },
+    { -300, -200, -200, 7515, 5 },
+    { -300, -100, 330, 5346, 5 },
+    { -150, 300, 280, 5946, 6 },
+    { 0, 300, -300, 5946, 12 },
+    { 300, 600, 0, 6246, 13 },
+    { -70, 800, -200, 6346, 13 },
+    { 0, 0, 0, 6137, 8 },
+    { -400, -300, 0, 6137, 8 },
+}
+
+local function i16(value)
+    value = value & 0xFFFF
+    return value >= 0x8000 and value - 0x10000 or value
+end
+
+local function i8(value)
+    value = value & 0xFF
+    return value >= 0x80 and value - 0x100 or value
+end
+
+local function abs(value)
+    return value < 0 and -value or value
+end
+
+local function go(e, one)
+    e:routines(1, one, 0, 0)
+end
+
+local function sub(e)
+    return e:routine(2)
+end
+
+local function set_sub(e, two)
+    e:set_routine(2, two)
+end
+
+local function next_sub(e, by)
+    e:set_routine(2, (e:routine(2) + (by or 1)) & 0xFF)
+end
+
+local function timer(e, index)
+    return i16(e:timer(index))
+end
+
+local function has(e, flag)
+    return e:var(FLAGS) & flag ~= 0
+end
+
+local function set_flag(e, flag)
+    e:set_var(FLAGS, e:var(FLAGS) | flag)
+end
+
+local function clear_flag(e, flag)
+    e:set_var(FLAGS, e:var(FLAGS) & ~flag)
+end
+
+-- `Mot_play_sp`: the clip from its start if it isn't playing, the frame's
+-- speed, and the step if the clip hasn't ended.
+local function mot_play_sp(e, clip, hokan)
+    if e:move_no() ~= clip then
+        e:clip(clip, 0, hokan)
+    end
+    e:spd()
+    if e:joint(0x1000 // (hokan + 1)) then
+        return 1
+    end
+    e:add_speed_xz()
+    return 0
+end
+
+-- `Mot_play`: the same without the speed.
+local function mot_play(e, clip, hokan, reverse)
+    if e:move_no() ~= clip then
+        e:clip(clip, 0, hokan)
+    end
+    return e:joint(0x1000 // (hokan + 1), reverse) and 1 or 0
+end
+
+-- `FUN_0047dbb0`, Mr. X's too: the turn to the player, signed.
+local function to_player(e)
+    local turn = (e:direction_to_player() - e:angle()) & 0xFFF
+    if turn > 0x800 then
+        turn = turn - 0x1000
+    end
+    return turn
+end
+
+local function player_xz(e)
+    local x, _, z = e:player_pos()
+    return x, z
+end
+
+local function goto_player(e, rate)
+    local x, z = player_xz(e)
+    e:goto_point(x, z, rate)
+end
+
+-- A part's place as `Game_loop`'s draw left it.
+local function part_at(e, part)
+    local x, y, z = e:drawn_part_point(part, 0, 0, 0)
+    if not x then
+        return e:pos()
+    end
+    return x, y, z
+end
+
+-- `FUN_00481490`: the blow's damage, and the fall if it kills.
+local function hurt_player(e, down)
+    if e:pl_life_down(down) & 2 ~= 0 then
+        e:pl_set_routine(3, 0, 0, 0)
+    end
+end
+
+-- `FUN_00481c00`: `Pl_damage`'s stagger, from in front or behind.
+local function stagger_player(e)
+    e:pl_set_routine(2, e:cdir_player() and 1 or 0, 0, 0)
+    e:pl_hold()
+end
+
+-- `FUN_00481c30`: the blow throws the player, back or round, on its `pSub1`
+-- clips.
+local function throw_player(e)
+    e:pl_set_routine(5, 1, 0, 0)
+    if e:cdir_player() then
+        e:player_goto_angle(e:angle(), 0x200)
+        e:pl_set_routine_at(1, 2)
+    else
+        e:player_goto_angle((e:angle() - 0x800) & 0xFFF, 0x200)
+    end
+    e:pl_hold()
+end
+
+-- `FUN_00481070`: the sweep of a claw since last tick past the player, once
+-- a blow (`Timer0`), with blood where it lands.
+local function claw_hit(e, part, from, to, half, reach)
+    local old_x, old_z = e:var(HAND_X), e:var(HAND_Z)
+    local x, y, z = part_at(e, part)
+    e:set_var(HAND_X, i16(x))
+    e:set_var(HAND_Z, i16(z))
+    local count = e:move_cnt()
+    if count < from or count > to then
+        return false
+    end
+    local bx, _, bz = e:pos()
+    local now = e:hypot(bx - x, bz - z)
+    local before = e:hypot(bx - old_x, bz - old_z)
+    if timer(e, 0) ~= 0 or e:distance() >= (now + before + 500 + reach) >> 1 then
+        return false
+    end
+    local low = i16(e:direction(bx, bz, old_x, old_z))
+    local high = i16(e:direction(bx, bz, x, z))
+    if high < low then
+        low, high = high, low
+    end
+    local span = (high - low) & 0xFFF
+    if span > 0x7FF then
+        low = low - 0x1000 + span
+        span = 0x1000 - span
+    end
+    local at = (e:direction_to_player() + (half - low)) & 0xFFF
+    if at == 0 or at >= span + half * 2 then
+        return false
+    end
+    local px, pz = player_xz(e)
+    e:call_effect(0, 6, 0x2800, e:angle(), px, y, pz)
+    e:set_timer(0, 1)
+    return true
+end
+
+-- `FUN_004817e0` with no point: an effect where a part is.
+local function part_effect(e, kind, row, size, dir, part)
+    local x, y, z = part_at(e, part)
+    e:call_effect(kind, row, size, dir, x, y, z)
+end
+
+-- State 0, which only a hit it shrugs off can come back to.
+local function standing(e)
+    if sub(e) == 0 then
+        e:clip(5, 10, 0)
+        e:joint(0x1000)
+    end
+end
+
+-- `FUN_00480cc0`: walking after the player, and choosing the next blow.
+local function walking(e)
+    local turn = to_player(e)
+    local off = abs(turn)
+    local away = e:distance()
+    if away > 0xAF0 then
+        e:set_sce_free(3, 1)
+    end
+    local life = e:player_life()
+    if life < 0 then
+        go(e, 6)
+        return
+    end
+    local function walk()
+        if sub(e) == 0 then
+            mot_play_sp(e, 1, 0xF)
+            e:goto_dest(0x20)
+        end
+        e:set_var(LAST_TURN, i8(turn))
+    end
+    if e:var(TICKS) > 0xDC and off < 300 and away > 0xDAC then
+        go(e, 4)
+        e:set_var(TICKS, 0)
+        return walk()
+    end
+    if e:var(COOLDOWN) ~= 0 then
+        return walk()
+    end
+    local near = 0x8FC
+    if e:rnd() & 0x3F == 1 then
+        near = 0xA28
+    end
+    if life < 0x51 then
+        near = 0x76C
+    end
+    if away < near then
+        if life < 0x29 then
+            go(e, 3)
+            return walk()
+        end
+        if off < 400 then
+            local swing
+            if e:var(LAST_TURN) < turn then
+                swing = e:rnd() & 3 > 2
+            else
+                swing = true
+            end
+            if swing and turn < 0x8C and e:rnd() & 3 < 3 then
+                go(e, 2)
+            else
+                go(e, 3)
+            end
+            return walk()
+        end
+    end
+    local far = 0x1964
+    if e:rnd() & 0x3F == 0x17 then
+        far = 0x157C
+    end
+    if away > far and away < 0x1D4C and off < 300 then
+        go(e, 4)
+    else
+        e:goto_dest(0x20)
+    end
+    return walk()
+end
+
+-- `FUN_00480e80`: the swing of the right claw, which the impale follows
+-- when it lands on a player close in front.
+local function swing(e)
+    local turn = to_player(e)
+    local two = sub(e)
+    if two == 0 then
+        e:set_timer(0, 0)
+        e:set_move_cnt(0)
+        set_sub(e, 1)
+    elseif two == 2 then
+        go(e, 1)
+        return
+    elseif two ~= 1 then
+        return
+    end
+    if claw_hit(e, RIGHT_CLAW, 0xE, 0x13, 200, e:player_at_w()) then
+        stagger_player(e)
+        e:sound(5)
+        e:set_var(COOLDOWN, 0x1E)
+        if not has(e, FLAG_KILLING) then
+            e:set_var(TICKS, 0)
+            hurt_player(e, e:hard_mode() and 0x1E or 0xF)
+        end
+    end
+    next_sub(e, mot_play_sp(e, 2, 0xF))
+    goto_player(e, 0x10)
+    local close = turn < 300 and turn > -0x96 and e:distance() < 0x708
+    if has(e, FLAG_KILLING) and timer(e, 0) ~= 0 and close then
+        -- `fg_stop |= 0x1000000` (with the flag alone) isn't ported.
+        local bx, _, bz = e:pos()
+        e:player_goto_point(bx, bz, 0x80)
+        local dx, dz = e:rotate(e:angle(), 100, 200)
+        e:player_approach(i16(dx) + bx, i16(dz) + bz, 0x96)
+    end
+    if e:move_cnt() == 0x14 then
+        if timer(e, 0) ~= 0 and e:player_life() >= 0 and close then
+            go(e, 5)
+        end
+        if has(e, FLAG_KILLING) then
+            go(e, 5)
+        end
+    end
+end
+
+-- `FUN_00481250`: the slash with both claws, which throws the player, or
+-- starts the kill when it takes the last of their life.
+local function double_slash(e)
+    local two = sub(e)
+    if two == 0 then
+        e:set_timer(0, 0)
+        e:set_move_cnt(0)
+        set_sub(e, 1)
+    elseif two == 2 then
+        go(e, 1)
+        return
+    elseif two ~= 1 then
+        return
+    end
+    local reach = e:player_at_w() * 3
+    e:set_var(HAND_X, i16(e:var(RIGHT_X)))
+    e:set_var(HAND_Z, i16(e:var(RIGHT_Z)))
+    local right = claw_hit(e, RIGHT_CLAW, 0xF, 0x13, 0xAA, reach)
+    local right_x, right_z = e:var(HAND_X), e:var(HAND_Z)
+    e:set_var(HAND_X, i16(e:var(LEFT_X)))
+    e:set_var(HAND_Z, i16(e:var(LEFT_Z)))
+    local left = claw_hit(e, LEFT_CLAW, 0xF, 0x13, 0xAA, reach)
+    if right or left then
+        hurt_player(e, e:hard_mode() and 0x1E or 0xF)
+        e:sound(5)
+        e:set_var(TICKS, 0)
+        e:set_var(COOLDOWN, 0x30)
+        if e:player_life() < 0 then
+            set_flag(e, FLAG_KILLING)
+            -- `fg_system |= 0x4000100`; `fg_stop |= 0x1000000` isn't ported.
+            e:pl_held_kill()
+            e:pl_start_die()
+            go(e, 7)
+            stagger_player(e)
+        else
+            throw_player(e)
+        end
+    end
+    e:set_var(RIGHT_X, right_x)
+    e:set_var(RIGHT_Z, right_z)
+    e:set_var(LEFT_X, e:var(HAND_X))
+    e:set_var(LEFT_Z, e:var(HAND_Z))
+    local count = e:move_cnt()
+    if e:player_life() > 0x50 and count > 9 and count < 0xD and e:distance() > 0xB54 then
+        go(e, 1)
+        return
+    end
+    if count == 0x1E and timer(e, 0) == 0 then
+        goto_player(e, 0x20)
+        go(e, 1)
+        return
+    end
+    next_sub(e, mot_play_sp(e, 4, 0xF))
+    goto_player(e, 8)
+end
+
+-- `FUN_00481610`: the charge, a run at the player that ends in a slash once
+-- they are out of its way or it has run its length.
+local function charge(e)
+    local two = sub(e)
+    if two == 0 then
+        set_flag(e, FLAG_CHARGING)
+        e:set_timer(0, 0)
+        e:set_move_cnt(0)
+        set_sub(e, 1)
+    elseif two ~= 1 then
+        return
+    end
+    local px, pz = player_xz(e)
+    if e:move_cnt() < 0x1B and e:goto_ck(px, pz, 700) ~= 0 then
+        clear_flag(e, FLAG_CHARGING)
+        e:set_move_cnt(0x1B)
+        e:set_hokan(0)
+        e:spd()
+    end
+    local count = e:move_cnt()
+    if count > 0x15 and count < 0x1A then
+        for part = 9, 11 do
+            part_effect(e, 1, 6, 0x800, i16(e:angle()), part)
+        end
+    end
+    if mot_play_sp(e, 8, 0xF) ~= 0 then
+        clear_flag(e, FLAG_CHARGING)
+        go(e, 1)
+    end
+    if claw_hit(e, RIGHT_CLAW, 0x1B, 0x21, 400, e:player_at_w() * 2) then
+        throw_player(e)
+        e:sound(5)
+        e:set_var(TICKS, 0)
+        hurt_player(e, e:hard_mode() and 0x23 or 0xF)
+    end
+    goto_player(e, e:move_cnt() < 0x14 and 0x40 or 0x10)
+end
+
+-- `FUN_00481b50`: the body moves so that the right claw's joint stays where
+-- the pose's chain from the root would put it.
+local function hold_claw(e)
+    local x, _, z = part_at(e, 3)
+    local cx, _, cz = e:part_point(3, 0, 0, 0)
+    if cx then
+        e:add_pos(x - cx, 0, z - cz)
+    end
+end
+
+-- `FUN_004818a0`: the second slash, and in the kill the impale.
+local function impale(e)
+    local two = sub(e)
+    if two == 0 then
+        e:set_timer(0, 0)
+        local dx, dz = e:rotate(e:angle(), 900, -180)
+        local bx, _, bz = e:pos()
+        e:set_var(HOLD_X, i16(dx) + bx)
+        e:set_var(HOLD_Z, i16(dz) + bz)
+        next_sub(e)
+    elseif two == 2 then
+        if e:move_cnt() == 0xB then
+            e:pl_set_routine(5, 0, 0, 0)
+            e:pl_hold()
+            e:set_player_angle((e:angle() + 0x800) & 0xFFF)
+            e:pl_set_base()
+            for part = 8, 11 do
+                e:set_part_rgb(part, 0x5050D0)
+            end
+        end
+        e:set_move_no(3)
+        if mot_play(e, 3, 3) ~= 0 then
+            go(e, has(e, FLAG_KILLING) and 6 or 1)
+        end
+        if e:move_cnt() < 0xC then
+            hold_claw(e)
+        else
+            e:null_pos_set(0)
+        end
+        return
+    elseif two ~= 1 then
+        return
+    end
+    if claw_hit(e, RIGHT_CLAW, 6, 10, 200, e:player_at_w()) then
+        stagger_player(e)
+        e:sound(5)
+        if not has(e, FLAG_KILLING) then
+            hurt_player(e, e:hard_mode() and 0x14 or 10)
+        end
+    end
+    if e:move_cnt() == 0xF and not has(e, FLAG_KILLING) then
+        go(e, 1)
+        e:set_var(COOLDOWN, 0x1E)
+    end
+    mot_play_sp(e, 9, 3)
+    goto_player(e, 0x20)
+    if has(e, FLAG_KILLING) then
+        e:player_approach(e:var(HOLD_X), e:var(HOLD_Z), 200)
+        if e:move_cnt() == 0x29 then
+            e:set_move_cnt(10)
+            next_sub(e)
+        end
+    end
+end
+
+-- `FUN_00481d20`: the player is dead; it turns away and walks, a frame on
+-- every other draw buffer.
+local function walking_off(e)
+    local px, pz = player_xz(e)
+    local bx, _, bz = e:pos()
+    local away = e:direction(px, pz, bx, bz)
+    if sub(e) == 0 then
+        if e:draw_buffer() ~= 0 then
+            mot_play_sp(e, 1, 3)
+        end
+        e:goto_angle(away, 8)
+    end
+end
+
+-- `FUN_00481d80`: the kill's start, drawing the player in front of it for
+-- the swing.
+local function killing(e)
+    local two = sub(e)
+    if two == 0 then
+        e:set_timer(0, 0)
+        e:set_timer(1, 0)
+        e:set_be_flg(e:be_flg() | 0xA)
+        e:pl_or_be_flg(0xA)
+        next_sub(e)
+    elseif two == 2 then
+        e:set_timer(0, e:timer(0) + 1)
+        if timer(e, 0) == 0xF then
+            go(e, 2)
+        end
+        e:set_move_cnt(0)
+        mot_play(e, 2, 0xF)
+        return
+    elseif two ~= 1 then
+        return
+    end
+    e:set_timer(0, e:timer(0) + 1)
+    if timer(e, 0) == 7 then
+        e:set_timer(0, 0)
+        next_sub(e)
+    end
+    local bx, _, bz = e:pos()
+    if timer(e, 1) == 0 then
+        local dx, dz = e:rotate(e:angle(), 2000, 0)
+        local arrived = e:player_approach(i16(dx) + bx, i16(dz) + bz, 400)
+        e:set_timer(1, arrived and 1 or 0)
+    end
+    goto_player(e, 0x100)
+    e:player_goto_point(bx, bz, 0x100)
+    e:set_move_cnt(0)
+    mot_play(e, 2, 0xF)
+end
+
+-- `FUN_00481fa0`: off the stage until the room's scene (`Sce_free0`) drops
+-- it in, lands it and lets it go.
+local function scene(e)
+    local two = sub(e)
+    if two == 0 then
+        e:set_kind(e:kind() | KIND_SCENE)
+        e:set_move_cnt(0)
+        mot_play_sp(e, 10, 0)
+        e:set_timer(0, 0)
+        set_sub(e, 1)
+        two = 1
+    end
+    if two == 1 then
+        if e:sce_free(0) == 1 then
+            e:set_kind(e:kind() & ~KIND_SCENE)
+            e:set_move_cnt(1)
+            set_sub(e, 2)
+            e:set_var(LIGHT, 1)
+        end
+        return
+    elseif two == 2 then
+        e:set_move_no(10)
+        if e:move_cnt() < 0x10 then
+            mot_play_sp(e, 10, 0)
+        elseif e:sce_free(0) == 2 then
+            set_sub(e, 3)
+        end
+        return
+    elseif two == 3 then
+        e:set_move_no(10)
+        next_sub(e, mot_play_sp(e, 10, 0))
+    elseif two == 4 then
+        e:set_timer(0, e:timer(0) + 1)
+        if timer(e, 0) > 5 then
+            set_sub(e, 5)
+        end
+    elseif two == 5 then
+        mot_play(e, 10, 3, true)
+    else
+        return
+    end
+    if e:sce_free(0) == 3 then
+        go(e, 1)
+    end
+end
+
+local NORMAL <const> = {
+    [0] = standing,
+    [1] = walking,
+    [2] = swing,
+    [3] = double_slash,
+    [4] = charge,
+    [5] = impale,
+    [6] = walking_off,
+    [7] = killing,
+    [8] = scene,
+}
+
+-- `FUN_004814b0`: the heart on part 5 beats, its morph's weight up over ten
+-- ticks and down over ten.
+local function heartbeat(e)
+    local step = e:var(PULSE)
+    local count = e:var(PULSE_COUNT)
+    local function weight()
+        return i16((count * count * 0x800) // 100)
+    end
+    if step == 0 then
+        count = 0
+        step = 1
+    end
+    if step == 1 or step == 3 then
+        e:morph(5, step == 1 and weight() or i16(0x1000 - weight()))
+        count = count + 1
+        if count == 10 then
+            step = step + 1
+        end
+    elseif step == 2 or step == 4 then
+        local down = step == 2
+        count = count - 1
+        if count == 0 then
+            step = down and 3 or 1
+        end
+        e:morph(5, down and i16(0x1000 - weight()) or weight())
+    end
+    e:set_var(PULSE, step)
+    e:set_var(PULSE_COUNT, count)
+end
+
+-- `FUN_00480ad0`.
+local function init(e)
+    e:routines(1, 8, 0, 0)
+    e:clip(0, 0, 0)
+    e:joint(0x1000)
+    e:set_damage_flg(0)
+    e:set_sce_flg(0)
+    e:set_be_flg(e:be_flg() | 0x1C000000)
+    -- 250 with `fg_system`'s `0x20` (`0x529b7c`), 200 without (`0x529b7e`).
+    local life = 20000 + (e:easy() and 250 or 200)
+    if e:hard_mode() then
+        life = life + 1
+    end
+    e:set_life(life)
+    e:set_var(FLAGS, FLAG_ROCKET)
+    e:set_var(PULSE, 0)
+    e:set_var(COOLDOWN, 0)
+    e:set_var(TICKS, 0)
+    e:set_var(LIGHT, 0)
+    for index = 0, 3 do
+        e:set_sce_free(index, 0)
+    end
+    e:set_body_box(-1800, 1000, 1800, 1000)
+    e:set_body_ofs_x(0)
+    for _, fire in ipairs(FIRES) do
+        e:light_flame(fire[4], fire[5], fire[1], fire[2], fire[3])
+    end
+end
+
+local function routine_word(e)
+    return e:routine(0) | e:routine(1) << 8 | e:routine(2) << 16
+end
+
+function update(e)
+    e:set_sce_free(3, 0)
+    local zero = e:routine(0)
+    if zero == 0 then
+        init(e)
+    elseif zero == 1 then
+        local normal = NORMAL[e:routine(1)]
+        if normal then
+            normal(e)
+        end
+        -- `Mot_play_init`: a new state starts its clip afresh.
+        local now = routine_word(e)
+        if now ~= e:var(TMP) then
+            e:set_move_no(0xFF)
+        end
+        e:set_var(TMP, now)
+    end
+    if not has(e, FLAG_STILL) then
+        heartbeat(e)
+    end
+    e:seq_sound()
+    if e:life() < 20000 then
+        e:set_sce_free(2, 1)
+    end
+    if e:life() < 10000 then
+        e:set_life(10000)
+    end
+    local cooldown = i8(e:var(COOLDOWN))
+    if cooldown > 0 then
+        e:set_var(COOLDOWN, cooldown - 1)
+    end
+    e:set_var(TICKS, (e:var(TICKS) + 1) & 0xFFFF)
+end

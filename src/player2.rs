@@ -488,7 +488,7 @@ pub struct Work {
     pub sce_flg: u16,
     pub sce_flg_no: u8,
     /// `Sce_free0` and `Sce_free1`: a turn rate, or a turn at the motion's end.
-    pub sce_free: [i16; 2],
+    pub sce_free: [i16; 4],
     /// `Dest_x` and `Dest_z`.
     pub dest: [i16; 2],
     /// `Plc_stop`'s saved routine.
@@ -697,8 +697,8 @@ pub const fn character_shadow(id: u8) -> (i32, i32) {
         0x20 => (0x4B0, 0x258),
         // `Em22_Init`'s, and `Em_24`'s copy.
         0x22 | 0x24 => (0x44C, 0x352),
-        // `MrX_init`'s.
-        0x2A => (0x226, 0x2EE),
+        // `MrX_init`'s, and the Super Tyrant's (`FUN_00480ad0`).
+        0x2A | 0x2B => (0x226, 0x2EE),
         // The giant moth's and its larvae's (`FUN_004acd70`'s `0x57807D0`,
         // `FUN_004b03d0`'s `0xC801F4`).
         0x3A => (0x7D0, 0x578),
@@ -1421,7 +1421,7 @@ impl Default for Work {
             kind: 0,
             sce_flg: 0,
             sce_flg_no: 0,
-            sce_free: [0; 2],
+            sce_free: [0; 4],
             dest: [0; 2],
             stopped: [0; 4],
             root: None,
@@ -6141,6 +6141,10 @@ impl Mover<'_, '_> {
             self.em2a_held(held);
             return;
         }
+        if held.holder_id == crate::zombie2::TYRANT_ID {
+            self.em2b_held(held);
+            return;
+        }
         if held.holder_id == crate::zombie2::ALLIGATOR_ID {
             self.em23_held(held);
             return;
@@ -6913,6 +6917,268 @@ impl Mover<'_, '_> {
             }
             _ => {}
         }
+    }
+
+    /// `FUN_00483410`, `em_damage_table_real[0x1b]`: the Super Tyrant's
+    /// blows, on its `pSub1` clips. `Routine_1` 0 is the impale, 2 the blow
+    /// from behind that sends the player on round, and any other the blow that
+    /// throws them back.
+    fn em2b_held(&mut self, held: &Held<'_>) {
+        self.work.bank = Bank::Held;
+        match self.work.routine[1] {
+            0 => self.em2b_impaled(),
+            2 => self.em2b_turned(held),
+            _ => self.em2b_thrown(held),
+        }
+    }
+
+    /// `FUN_00483a20`: the speed along the way the Super Tyrant faces, not
+    /// the player's own facing.
+    fn em2b_add_speed(&mut self, held: &Held<'_>) {
+        let (dx, dz) = rotate(
+            held.holder_angle,
+            i32::from(self.work.spd[0]),
+            i32::from(self.work.spd[2]),
+        );
+        self.player.pos[0] += dx;
+        self.player.pos[2] += dz;
+    }
+
+    /// `FUN_00483410`'s `Routine_1` 0 (`0x483430`): on the claw. Clip 0 from
+    /// the base the Super Tyrant set, facing it, with blood from part 0 for
+    /// its first 0x50 frames; it stays on the clip's last frame.
+    ///
+    /// The blood's place on the part swaps sides every other tick. The
+    /// original writes it only on the tick it swaps and reads a stack word
+    /// on the others; here it keeps the side of the last swap.
+    fn em2b_impaled(&mut self) {
+        const LATE: u16 = 0x1000;
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.work.timers[0] = 0;
+                    self.work.timers[1] = 0;
+                    for dir in [0, 0, 0x800, 0x800] {
+                        self.part_effect(0, 6, 0x2300, dir, 0, [250, -300, 0]);
+                    }
+                    self.work.routine[2] = 1;
+                }
+                self.held_clip(0, 0);
+                self.joint_move_late(LATE);
+                self.null_pos_set(0x800);
+                self.work.routine[2] += 1;
+            }
+            2 => {
+                self.joint_move_late(LATE);
+                if self.work.move_cnt == 0x6C {
+                    self.work.routine[2] = 3;
+                }
+                self.work.timers[1] = self.work.timers[1].wrapping_add(1);
+                if self.work.timers[1] == 2 {
+                    self.work.timers[1] = 0;
+                    self.work.timers[0] ^= 1;
+                }
+                if self.work.move_cnt < 0x50 {
+                    let x = if self.work.timers[0] == 0 { 250 } else { -250 };
+                    self.part_effect(0, 3, 0x2000, 0, 0, [x, -300, 0]);
+                    self.part_effect(0, 6, 0x2000, 0, 0, [x, -300, 0]);
+                }
+                self.null_pos_set(0x800);
+            }
+            _ => {}
+        }
+    }
+
+    /// `FUN_00483410`'s `Routine_1` 2: hit from behind, carried on the way
+    /// the Super Tyrant faces while turning to it, and back to the player's
+    /// own clip 6 played backwards.
+    fn em2b_turned(&mut self, held: &Held<'_>) {
+        const LATE: u16 = 0x400;
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.work.sounds.push(0x402_0001);
+                    self.work.routine[2] = 1;
+                    self.work.timers[2] = 1;
+                    self.held_clip(6, 3);
+                    self.work.timers[1] = 10;
+                    self.work.spd[0] = 300;
+                    self.work.spd[2] = 0;
+                    self.work.damage_cnt |= 0x80;
+                    self.work.neck.flags |= 0x12;
+                }
+                self.em2b_add_speed(held);
+                let ended = self.joint_move_late(LATE);
+                self.work.timers[1] = self.work.timers[1].wrapping_sub(1);
+                self.work.routine[2] += u8::from(ended);
+                let slow = if (self.work.timers[1] as i16) < 1 {
+                    0x19
+                } else {
+                    0xF
+                };
+                self.work.spd[0] = self.work.spd[0].wrapping_sub(slow).max(0);
+            }
+            2 | 3 => {
+                if self.work.routine[2] == 2 {
+                    self.held_clip(2, 3);
+                    self.work.routine[2] = 3;
+                    self.work.timers[2] = 0;
+                    self.work.damage_cnt = 0;
+                }
+                let first = self.joint_move_late(LATE);
+                let second = self.joint_move_late(LATE);
+                if first || second {
+                    self.held_clip(6, 3);
+                    self.work.routine[2] += 1;
+                }
+            }
+            4 => {
+                self.work.bank = Bank::Pld;
+                if self.joint_move_late_reversed(LATE, true)
+                    || self.joint_move_late_reversed(LATE, true)
+                {
+                    self.work.routine = [MODE_MOVE, 0, 0, 0];
+                    self.work.damage_cnt = 0;
+                    self.work.neck.flags &= 0xED;
+                }
+            }
+            _ => {}
+        }
+        if self.work.timers[2] != 0 {
+            self.player.angle = goto(self.player.angle, held.holder_angle, 0x20);
+        }
+    }
+
+    /// `FUN_00483410`'s other `Routine_1`s: thrown back the way the Super
+    /// Tyrant faces, turning to it, landing with dust at the feet (parts 4
+    /// and 7) and sliding to a stop; a wall in the way (`Sca_info`'s 1) takes
+    /// the slam instead, the sit against it and the getting up, ending in the
+    /// player's own clip 6 played backwards.
+    fn em2b_thrown(&mut self, held: &Held<'_>) {
+        const LATE: u16 = 0x400;
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.held_clip(3, 3);
+                    self.work.sounds.push(0x401_0001);
+                    self.work.timers = [5, 0, 1];
+                    self.work.spd[0] = 700;
+                    self.work.spd[2] = 0;
+                    self.work.routine[2] = 1;
+                    self.work.damage_cnt |= 0x80;
+                    self.work.neck.flags |= 0x12;
+                }
+                self.em2b_add_speed(held);
+                if self.work.timers[1] == 0 {
+                    let ended = self.joint_move_late(LATE) || self.joint_move_late(LATE);
+                    self.work.timers[1] = u16::from(ended);
+                }
+                self.work.timers[0] = self.work.timers[0].wrapping_sub(1);
+                if self.work.timers[0] == 0 {
+                    self.work.routine[2] += 1;
+                }
+                self.work.spd[0] = self.work.spd[0].wrapping_sub(100);
+                if self.work.sca_hit {
+                    self.work.routine[2] = 5;
+                    self.work.timers[2] = 0;
+                }
+            }
+            2 | 3 => {
+                if self.work.routine[2] == 2 {
+                    self.held_clip(4, 3);
+                    self.work.timers[0] = 0;
+                    self.work.timers[2] = 0;
+                    self.work.sounds.push(0x22A_0001);
+                    self.work.routine[2] = 3;
+                }
+                self.em2b_add_speed(held);
+                let first = self.joint_move_late(LATE);
+                let second = self.joint_move_late(LATE);
+                self.work.timers[0] = self.work.timers[0].wrapping_add(1);
+                self.work.routine[2] += u8::from(first) + u8::from(second);
+                if (6..0xE).contains(&(self.work.timers[0] as i16)) {
+                    for part in [4, 7] {
+                        self.point_effect(4, 0x55, 0x448, 0, part);
+                    }
+                }
+                self.work.spd[0] = self.work.spd[0].wrapping_sub(10).max(0);
+            }
+            4 => {
+                self.work.routine = [MODE_MOVE, 0, 0, 0];
+                self.work.damage_cnt = 0;
+                self.work.neck.flags &= 0xED;
+            }
+            5 | 6 => {
+                if self.work.routine[2] == 5 {
+                    self.held_clip(1, 3);
+                    self.work.routine[2] = 6;
+                    self.work.sounds.push(0x402_0001);
+                    self.work.sounds.push(0x229_0001);
+                }
+                let first = self.joint_move_late(LATE);
+                let second = self.joint_move_late(LATE);
+                if first || second {
+                    self.work.routine[2] += 1;
+                }
+            }
+            7 | 8 => {
+                if self.work.routine[2] == 7 {
+                    self.held_clip(5, 3);
+                    self.work.routine[2] = 8;
+                    self.work.timers[0] = 0;
+                }
+                self.joint_move_late_reversed(LATE, true);
+                let gacha = self.gacha();
+                self.work.timers[0] = self.work.timers[0].wrapping_sub(gacha * 5 + 1);
+                if (self.work.timers[0] as i16) < 0 {
+                    self.work.routine[2] = 9;
+                }
+            }
+            9 | 10 => {
+                if self.work.routine[2] == 9 {
+                    self.held_clip(2, 3);
+                    self.work.routine[2] = 10;
+                    self.work.damage_cnt = 0;
+                }
+                if self.joint_move_late(LATE) {
+                    self.work.routine[2] = 0xB;
+                    self.held_clip(6, 3);
+                }
+            }
+            0xB => {
+                self.work.bank = Bank::Pld;
+                if self.joint_move_late_reversed(LATE, true)
+                    || self.joint_move_late_reversed(LATE, true)
+                {
+                    self.work.routine[2] = 4;
+                }
+            }
+            _ => {}
+        }
+        if self.work.timers[2] != 0 {
+            let [x, _, z] = held.holder;
+            let target = direction_ck(self.player.pos[0], self.player.pos[2], x, z);
+            self.player.angle = goto(self.player.angle, target, 0x20);
+        }
+    }
+
+    /// `FUN_004817e0` with no point: `Esp_call` where a part's `Workm` is,
+    /// which the effect doesn't keep.
+    fn point_effect(&mut self, kind: u8, row: u8, size: u16, dir: i16, part: usize) {
+        let at = self
+            .drawn_part(part)
+            .map_or(self.player.pos, |matrix| matrix.t);
+        self.work.effects.push(EffectCall {
+            kind,
+            row,
+            size,
+            dir,
+            at: at.map(|axis| axis as i16),
+            motion: None,
+            on: None,
+            turn: None,
+            generation: None,
+        });
     }
 
     /// `FUN_004805e0`'s `Routine_1` 2: lifted and killed. It turns to face him,
@@ -8545,7 +8811,7 @@ pub fn plc_motion(work: &mut Work, routine: u8, clip: u8, flags: u8) {
     work.move_no = clip;
     work.move_cnt = 0;
     work.sce_flg = u16::from(flags);
-    work.sce_free = [0; 2];
+    work.sce_free[..2].fill(0);
 }
 
 /// `Spl_Init`'s `Atd[0]` heights in units of 18 (`At_h`, and `-Ofs_y`), by id
@@ -8758,11 +9024,11 @@ pub fn member(work: &Work, member: u8) -> Option<i32> {
         0x0E => i32::from(work.tilt[0]),
         0x10 => i32::from(work.tilt[1]),
         0x11 => i32::from(work.floor),
-        0x14 | 0x19 => i32::from(work.dest[0]),
-        0x15 | 0x1A => i32::from(work.dest[1]),
+        0x14 => i32::from(work.dest[0]),
+        0x15 => i32::from(work.dest[1]),
         0x16 => i32::from(work.sce_flg),
-        0x17 => i32::from(work.sce_free[0]),
-        0x18 => i32::from(work.sce_free[1]),
+        // `Sce_free0` to `Sce_free3` (`+0x1d4` to `+0x1da`).
+        0x17..=0x1A => i32::from(work.sce_free[usize::from(member) - 0x17]),
         0x1B => i32::from(work.spd[0] as u8),
         0x1C => i32::from(work.spd[0]),
         0x1D => i32::from(work.spd[1]),
@@ -8785,11 +9051,10 @@ pub fn set_member(work: &mut Work, member: u8, value: i32) -> bool {
         // `nFloor`: 112's weak floor drops the player a level and its script
         // sets his floor where he lands (`main_11`'s `member_set(17, 0)`).
         0x11 => work.floor = value as u8,
-        0x14 | 0x19 => work.dest[0] = value as i16,
-        0x15 | 0x1A => work.dest[1] = value as i16,
+        0x14 => work.dest[0] = value as i16,
+        0x15 => work.dest[1] = value as i16,
         0x16 => work.sce_flg = value as u16,
-        0x17 => work.sce_free[0] = value as i16,
-        0x18 => work.sce_free[1] = value as i16,
+        0x17..=0x1A => work.sce_free[usize::from(member) - 0x17] = value as i16,
         0x1B => work.spd[0] = (work.spd[0] & !0xFF) | i16::from(value as u8),
         0x1C => work.spd[0] = value as i16,
         0x1D => work.spd[1] = value as i16,
