@@ -96,3 +96,42 @@ frames = [344, 1399]
 frame_stride = 8
 frame_max_mean = 4.40
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 7 --give 0:7:200 --give 1:2:15 --give 2:5:6 --give 3:0x15:30"
+
+# G4 in room 617: as g4_magnum_617 with the magnum fired from the moment G4 stands up, and then the player stands
+# still before the second form, which leaps to a ledge at once (its count of pounces starts as the 16 its memory held),
+# leaps on twice, hops down, charges, bites (the player's routine 5), pounces, lunges, and pounces into the wall
+[[run]]
+name = "g4_second_617"
+room = "617"
+character = 0
+sound = false
+ticks = 2600
+setup_script = "g4_second_617.lua"
+input = "g4_second_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.type == 1", "zm0.r1 == 16", "zm0.r1 == 17", "zm0.r1 == 11", "zm0.r1 == 4", "zm0.r1 == 15", "p.beh == 5", "zm0.r1 == 14", "zm0.r1 == 7"]
+frames = [344, 2599]
+frame_stride = 8
+frame_max_mean = 1.93
+record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
+
+# G4 in room 617: as g4_second_617 to the change, then the player runs from the second form, turning now and then:
+# it leaps round the ledges, hops down, charges and knocks the runner down, pounces into a wall and charges again
+[[run]]
+name = "g4_flee_617"
+room = "617"
+character = 0
+sound = false
+ticks = 2600
+setup_script = "g4_flee_617.lua"
+input = "g4_flee_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.type == 1", "zm0.r1 == 4", "zm0.r1 == 5", "zm0.r1 == 7", "p.hp < 1956"]
+frames = [344, 2599]
+frame_stride = 8
+frame_max_mean = 2.22
+record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"

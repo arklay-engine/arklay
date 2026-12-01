@@ -46,7 +46,17 @@ local WAVE_N <const> = 12
 local WAVE_TURN <const> = 15
 local WAVE_UP <const> = 16
 local WAVE_DOWN <const> = 17
-local HURT <const> = 18 -- `+0x238`: 20 more for each hit on the second form.
+-- `+0x238`: 20 more for each hit on the second form, and one for each tick
+-- its run is off the player's line; what makes it try something else.
+local HURT <const> = 18
+local WALL_DIR <const> = 19 -- `+0x218`: the facing along the wall it clings to.
+local WALL_SIDE <const> = 22 -- `+0x21f`: the side of the wall's record it struck.
+local FALL <const> = 34 -- `+0x224`: what a leap's fall has run up to.
+local LEDGE <const> = 37 -- `+0x236`: the leaps it still makes from ledge to ledge.
+local NEAR_CNT <const> = 38 -- `+0x237`: the ticks its run has kept near the player.
+-- `+0x23a` (the low byte) and `+0x23b` (the high): the lunges before it may
+-- bite again, and the pounces since its last leap to a ledge.
+local COUNTS <const> = 39
 -- `WORD_00689702` to `WORD_00689706`: the middle of the wall that held the
 -- walk, and the ticks it still turns away from it.
 local WALL_X <const> = 23
@@ -72,6 +82,10 @@ local GROUND <const> = 20
 local F_STAGGER <const> = 0x1 -- `STAGGER` runs down.
 local F_HIT <const> = 0x2 -- The attack under way has struck the player.
 local F_NO_DODGE <const> = 0x4 -- A hit doesn't make the second form leap away.
+local F_WALL <const> = 0x8 -- This pounce has clung to a wall.
+local F_FALLING <const> = 0x10 -- A leap is past its top, on clip 14.
+local F_HIGH <const> = 0x20 -- It is on a ledge.
+local F_WIDE <const> = 0x40 -- The engine's next `Sca_ck_em` takes `0x600`.
 local F_LEAP <const> = 0x80 -- A leap is under way, which the death waits for.
 local F_DIE <const> = 0x100 -- The move ends in the death.
 local F_HURT <const> = 0x200 -- The move runs from the second form's hit.
@@ -129,10 +143,11 @@ end
 
 -- C's division, toward 0.
 local function tdiv(value, by)
-    if value < 0 then
-        return -(-value // by)
+    local quotient = value // by
+    if quotient < 0 and quotient * by ~= value then
+        quotient = quotient + 1
     end
-    return value // by
+    return quotient
 end
 
 local function count_down(e, index)
@@ -191,11 +206,15 @@ local function init(e)
     e:set_damage_flg(0)
     e:set_sce_flg(0)
     e:set_damage_cnt(0)
+    -- It sets neither `+0x236` nor `+0x23b`: they start as the memory under
+    -- its work held them, which the engine gives.
+    local held_pounces = e:var(COUNTS) & 0xFF00
     for index = 0, LAST do
-        if index ~= GROUND then
+        if index ~= GROUND and index ~= LEDGE then
             e:set_var(index, 0)
         end
     end
+    e:set_var(COUNTS, held_pounces)
     e:set_flags(0)
     e:set_life(e:hard_mode() and LIFE_HARD or e:easy() and LIFE_EASY or LIFE)
     e:set_neck_flags(0)
@@ -237,7 +256,7 @@ local function look_round(e)
         side = 1
     end
     local leap_side = side
-    if e:flags() & 0x20 ~= 0 then
+    if e:flags() & F_HIGH ~= 0 then
         leap_side = ~side & 1
     end
     local near = {}
@@ -818,9 +837,1031 @@ local function change(e)
     e:add_speed_xz()
 end
 
+local function bites(e)
+    return e:var(COUNTS) & 0xFF
+end
+
+local function set_bites(e, count)
+    e:set_var(COUNTS, (e:var(COUNTS) & 0xFF00) | (count & 0xFF))
+end
+
+local function pounces(e)
+    return (e:var(COUNTS) >> 8) & 0xFF
+end
+
+local function set_pounces(e, count)
+    e:set_var(COUNTS, (e:var(COUNTS) & 0xFF) | ((count & 0xFF) << 8))
+end
+
+-- A signed byte, as the original reads `Timer2` and `Timer3`.
+local function i8(value)
+    value = value & 0xFF
+    return value >= 0x80 and value - 0x100 or value
+end
+
+-- `FUN_004a4020`: the speed that takes it `along` a tick on the facing `dir`,
+-- with `up` for `Spd_y`.
+local function set_speed_on(e, dir, along, up)
+    local x, _, z = e:rot_apply(0, dir, 0, i16(along), 0, 0)
+    e:set_speed(i16(x), i16(up), i16(z))
+end
+
+-- A tick of a leap's arc: `Pos_y` by `Spd_y`, which gains `gain` less what
+-- `FALL` has run up to.
+local function arc(e, gain)
+    local sx, sy, sz = e:speed()
+    local _, y = e:pos()
+    e:set_pos_y(y + sy)
+    local fall = i16(e:var(FALL))
+    e:set_speed(sx, i16(sy - fall + gain), sz)
+    e:set_var(FALL, i16(fall + 2))
+end
+
+-- `Add_speedXZ`'s plain form in the air: `Pos` by `Spd_x` and `Spd_z`.
+local function drift(e)
+    local sx, _, sz = e:speed()
+    e:add_pos(sx, 0, sz)
+end
+
+-- Which way the player faces from the line it struck them along: 1 when
+-- they face within a quarter turn of it.
+local function player_side(e)
+    return ((e:player_angle() - e:direction_to_player() + 0x400) & 0xFFF) < 0x800 and 1 or 0
+end
+
+-- The blood of a blow for the six ticks after it: two drops from part 10
+-- and one at the player's part 0. Seven `Rnd`s a tick.
+local function blow_blood(e, size)
+    local dir = e:angle()
+    local y = i16(e:rnd() * -2 + 0x100)
+    local z = i16(e:rnd() * -2 + 0x100)
+    e:effect(0, 0, e:rnd() * 4 + size, dir, 10, 0x76C, y, z)
+    e:effect(0, 1, e:rnd() * 4 + size, dir, 10, 2000, y, z)
+    local x = i16(e:rnd() * -2 + 0x100)
+    z = i16(e:rnd() * -2 + 0x100)
+    e:player_part_effect(0, 0, e:rnd() * 4 + size, 0, 0, x, -200, z)
+end
+
+-- Whether the player is within `reach` of the point `ahead` along part 10
+-- as the last draw left it (`L_pos_ckXZM`), and not already struck.
+local function body_reaches(e, ahead, reach)
+    local x, _, z = e:drawn_part_point(10, ahead, 0, 0)
+    if not x then
+        return false
+    end
+    local px, _, pz = e:player_pos()
+    return e:hypot(z - pz, x - px) < reach and e:pl_damage_cnt() == 0
+end
+
+-- A blow that knocks the player down or kills them: `Pl_damage`'s
+-- `Routine_1` 2 or 3 by `side`, or `Pl_die` with G4 out of the shots' way.
+local function knock_down(e, life, hard, side)
+    if e:pl_life_down(e:hard_mode() and hard or life, false) == 2 then
+        e:pl_set_routine(3, 0, 0, 0)
+        e:set_damage_cnt(e:damage_cnt() | 0x80)
+    else
+        e:pl_set_routine(2, 2 + side, 0, 0)
+    end
+    e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+    e:pl_hold()
+end
+
+-- `FUN_0049d220`, before routine 3's clip: what the second form does next.
+local function run_choice(e, seen)
+    local far = e:distance()
+    local px, _, pz = e:player_pos()
+    local off_5f4 = e:goto_ck(px, pz, 0x5F4)
+    local off_2c8 = e:goto_ck(px, pz, 0x2C8)
+    local off_338 = e:goto_ck(px, pz, 0x338)
+    local off_100 = e:goto_ck(px, pz, 0x100)
+    local near = #seen.near
+    local function leap_on()
+        e:routines(1, 0x11, 0, 0)
+        e:set_var(HURT, 0)
+        count_down(e, LEDGE)
+    end
+    if e:flags() & F_HIGH ~= 0 then
+        e:set_var(HURT, (e:var(HURT) + 1) & 0xFFFF)
+        if near > 2 then
+            leap_on()
+        end
+        if e:var(LEDGE) == 0 and off_2c8 == 0 then
+            e:routines(1, 5, 0, 0)
+            e:set_var(HURT, 0)
+            if far > 8000 or e:rnd() & 3 == 0 then
+                e:routines(1, 0xB, 0, 0)
+                e:set_var(LEAP, 5)
+            end
+        end
+        if e:var(HURT) > 0x96 then
+            e:routines(1, 5, 0, 0)
+            if far > 8000 then
+                e:routines(1, 0xB, 0, 0)
+                e:set_var(LEAP, 5)
+            end
+            if near ~= 0 then
+                leap_on()
+            end
+        end
+        return
+    end
+    local first = e:kind() & 0xFFF ~= 3
+    if e:pl_damage_cnt() == 0 then
+        if off_338 == 0 and far < 0xCE4 and e:var(REST) == 0 then
+            e:routines(1, 0xE, 0, 0)
+            if bites(e) ~= 0 then
+                set_bites(e, bites(e) - 1)
+            end
+        end
+        if
+            e:var(CNT_23C) == 0
+            and off_100 == 0
+            and far < 0xED8
+            and (bites(e) == 0 or e:player_life() < 0x1E)
+        then
+            e:routines(1, 0xF, 0, 0)
+            set_bites(e, (e:rnd() & 3) + 3)
+            if not first then
+                set_bites(e, (e:rnd() & 1) + 2)
+            end
+            return
+        end
+    end
+    if off_338 ~= 0 then
+        e:set_var(HURT, (e:var(HURT) + 1) & 0xFFFF)
+    end
+    local function to_ledge(mask)
+        e:routines(1, 0x10, 0, 0)
+        e:set_var(LEDGE, (e:rnd() & mask) + 1)
+    end
+    if first and near > 2 and off_338 ~= 0 and e:var(CNT_232) == 0 then
+        to_ledge(1)
+    end
+    if first and near ~= 0 and off_5f4 ~= 0 and e:var(CNT_232) < 0x2D and e:var(HURT) > 100 then
+        to_ledge(1)
+    end
+    if off_2c8 == 0 and far > 3000 and e:var(CNT_232) == 0 and e:in_sight() then
+        e:routines(1, 5, 0, 0)
+        set_pounces(e, pounces(e) + 1)
+        if e:pl_routine(1) == 5 then
+            e:routines(1, 0xC, 0, 0)
+        end
+    end
+    if first and pounces(e) > 4 and near ~= 0 then
+        to_ledge(3)
+    end
+    if e:var(HURT) > 200 then
+        e:routines(1, e:in_sight() and 5 or 4, 0, 0)
+        if first and e:rnd() & 3 ~= 0 and near ~= 0 then
+            to_ledge(1)
+        end
+    end
+    if far > 8000 and e:var(CNT_232) == 0 and not e:in_sight() then
+        e:routines(1, 4, 0, 0)
+    end
+    if off_338 ~= 0 or far > 0x9C3 then
+        return
+    end
+    if e:player_life() < 0 then
+        e:routines(1, 0xA, 0, 0)
+    end
+end
+
+-- Routine 3 (`FUN_0049d5f0`): the second form's run on clip 5 toward
+-- `Dest`, turning the faster the faster it goes. After 150 ticks within
+-- 0xdac of the player with more than one bite still to come it hops back
+-- (routine 11, `LEAP` 4).
+local function run(e)
+    local two = e:routine(2)
+    e:set_flags(e:flags() | F_WIDE)
+    if two == 0 then
+        e:clip(5, 0, 0xF)
+        e:set_routine(2, 1)
+        e:set_timer(0, 0)
+        e:set_timer(2, (e:rnd() & 0xF) + 1)
+        e:set_var(WALL_CNT, 0)
+        e:sound(0)
+    elseif two ~= 1 then
+        return
+    end
+    e:spd()
+    if e:speed_x() > 0x14 then
+        e:goto_dest(4)
+    end
+    if e:speed_x() > 0x1E then
+        e:goto_dest(8)
+    end
+    local high = e:flags() & F_HIGH ~= 0
+    if high then
+        e:goto_dest(8)
+        if e:timer(2) & 0xFF ~= 0 then
+            e:goto_dest(i8(e:timer(2)))
+        end
+    end
+    if e:distance() < 0xDAC and not high then
+        local kept = (e:var(NEAR_CNT) + 1) & 0xFF
+        e:set_var(NEAR_CNT, kept)
+        if kept > 0x96 and bites(e) > 1 then
+            e:routines(1, 0xB, 0, 0)
+            e:set_var(LEAP, 4)
+            e:set_var(NEAR_CNT, 0)
+        end
+    end
+    if e:joint(0x100) then
+        e:sound(0xB)
+    end
+    e:add_speed_xz()
+end
+
+-- `abStack_18` of `FUN_0049d770`: what `Timer3` takes by two `Rnd`s.
+local CHARGE_BY <const> = { [0] = 0x32, 0xCE, 0x28, 0xD8, 0, 0, 0x50, 0xB0 }
+
+local function charge_draw(e)
+    local shift = e:rnd() & 3
+    e:set_timer(3, CHARGE_BY[(e:rnd() >> shift) & 7])
+end
+
+-- Routine 4 (`FUN_0049d770`): the charge on clip 0, gaining 10 a tick,
+-- at a third of its pace while it is more than 0x200 off its way and
+-- two thirds less again past 0x400. At full pace part 10 knocks the player
+-- down for 20 life (30 in hard mode); within 0x1194 of them `Timer2` takes
+-- 0x81 and the clip's next end starts the run again, or the hop back.
+local function charge(e)
+    local two = e:routine(2)
+    e:set_flags(e:flags() | F_WIDE)
+    if two == 0 or two == 1 then
+        if two == 0 then
+            e:clip(0, 0, 7)
+            e:set_routine(2, 1)
+            e:set_timer(2, 0)
+            e:set_timer(0, 0)
+            e:set_timer(1, 0)
+            e:goto_dest(0x40)
+            charge_draw(e)
+            e:set_flags(e:flags() & ~F_HIT)
+            e:set_var(WALL_CNT, 0)
+            if e:rnd() & 1 ~= 0 then
+                e:sound(10)
+            end
+        end
+        if e:flags() & F_HIT == 0 then
+            local wall = e:var(WALL_CNT)
+            if wall == 0 then
+                e:goto_dest(0x40)
+            else
+                e:set_var(WALL_CNT, wall - 1)
+                e:goto_point(i16(e:var(WALL_X)), i16(e:var(WALL_Z)), -0x20)
+            end
+        end
+        e:spd()
+        local dx, dz = e:dest()
+        local slow = e:timer(2) & 0x40 ~= 0
+        if e:goto_ck(dx, dz, 0x200) ~= 0 or slow then
+            local sx, sy, sz = e:speed()
+            local third_x = i16(tdiv(sx * 16, 3) // 16)
+            local third_z = i16(tdiv(sz * 16, 3) // 16)
+            sx, sz = i16(sx - third_x), i16(sz - third_z)
+            if e:goto_ck(dx, dz, 0x400) ~= 0 or slow then
+                sx, sz = i16(sx - third_x), i16(sz - third_z)
+            end
+            e:set_speed(sx, sy, sz)
+        end
+        if e:flags() & F_HURT ~= 0 then
+            e:set_timer(2, 0xC0)
+            e:sound(0xB)
+        end
+        if e:joint(0x100) then
+            charge_draw(e)
+            local left = e:timer(2) & 0xFF
+            if left >= 0x80 then
+                if left & 0xF == 0 then
+                    e:routines(1, 3, 0, 0)
+                    if e:rnd() & 1 ~= 0 then
+                        e:routines(1, 0xB, 0, 0)
+                        e:set_var(LEAP, 4)
+                    end
+                    e:set_var(CNT_232, 0x5A)
+                    if left & 0x40 ~= 0 then
+                        e:set_var(REST, e:player_life() < 0x1E and 0 or 0x1E)
+                    end
+                end
+                e:set_timer(2, (left - 1) & 0xFF)
+            end
+        end
+        e:set_speed_x(e:speed_x() + 10)
+        held_by_wall(e, 4)
+        if e:speed_x() > 200 and e:timer(2) & 0x40 == 0 and body_reaches(e, 0x578, 0x5DC) then
+            local side = player_side(e)
+            e:pl_life_down(e:hard_mode() and 0x1E or 0x14, true)
+            e:pl_set_routine(2, 2 + side, 0, 0)
+            e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+            e:pl_hold()
+            e:set_flags(e:flags() | F_HIT)
+            e:set_timer(1, 6)
+            e:goto_player(-0x80)
+            e:sound(7)
+        end
+        if e:distance() < 0x1194 and e:timer(2) & 0x80 == 0 then
+            e:set_timer(2, 0x81)
+        end
+        e:add_speed_xz()
+    end
+    local left = e:timer(1)
+    if left ~= 0 then
+        e:goto_player(-0x10)
+        e:set_timer(1, left - 1)
+        blow_blood(e, 0xC18)
+    end
+end
+
+-- `WORD_0052a898`: the places round the player it tries when the one it
+-- would land on from a ledge is in a wall.
+local ROUND_PLAYER <const> = {
+    { 0, 0 },
+    { 700, 700 },
+    { 700, -700 },
+    { -700, 700 },
+    { -700, 700 },
+    { 1400, 1400 },
+    { 1400, -1400 },
+    { -1400, 1400 },
+    { -1400, -1400 },
+}
+
+-- `FUN_004a42b0`: where a leap at the player comes down, `reach` short of
+-- them on its side, and how far that is. From a ledge (`clear`) a place in
+-- a wall (`Sca_ck_info`, 0x578, `0x500`) gives way to the first free one of
+-- `ROUND_PLAYER`, or to its last.
+local function leap_target(e, reach, clear)
+    local x, _, z = e:pos()
+    local px, _, pz = e:player_pos()
+    local dir = e:direction(i16(px), i16(pz), i16(x), i16(z))
+    local ox, _, oz = e:rot_apply(0, dir, 0, reach, 0, 0)
+    local tx, tz = px + ox, pz + oz
+    if clear and e:sca_ck_info(tx, tz, 0, 0x500, 0x578) ~= 0 then
+        for _, place in ipairs(ROUND_PLAYER) do
+            tx, tz = px + place[1], pz + place[2]
+            if e:sca_ck_info(tx, tz, 0, 0x500, 0x578) == 0 then
+                break
+            end
+        end
+    end
+    return i16(tx), i16(tz), e:hypot(tz - z, tx - x)
+end
+
+-- `FUN_004a3260`: the facing along a wall whose record it struck on an
+-- even or an odd side, the way that is within a quarter turn of its own.
+local function wall_dir(e, odd)
+    local dir = (~odd & 1) * 0x400
+    if ((dir - e:angle() + 0x400) & 0xFFF) > 0x7FF then
+        dir = dir + 0x800
+    end
+    return dir
+end
+
+-- What a leap finds under it (`Sca_ck_hit` at its box, 0x578, `0x400`):
+-- with nothing there, or once it is lower than -3600, it is on the floor's
+-- level again (and off the ledge, for the hop).
+local function over_floor(e, off_ledge)
+    local _, y = e:pos()
+    local bx, bz, by = e:box_pos()
+    local ground, ceiling = e:sca_ck_hit(bx, by, bz, 0x578, 0x400)
+    if e:sca_struck(bx, by, bz, 0x578, 0x400) then
+        ground = ceiling
+    end
+    if i16(ground) == 0 or y > -0xE10 then
+        if off_ledge then
+            e:set_flags(e:flags() & ~F_HIGH)
+        end
+        e:set_floor(0)
+    end
+end
+
+-- Routine 5 (`FUN_0049dd30`): the pounce.
+local function pounce(e)
+    local two = e:routine(2)
+    e:set_timer(0, (e:timer(0) + 1) & 0xFFFF)
+    if two == 0 then
+        e:set_flags(e:flags() & ~F_HIT)
+        e:clip(6, 0, 7)
+        e:set_routine(2, 1)
+        e:set_var(FALL, 0)
+        e:set_timer(3, 0)
+        e:set_timer(2, 0)
+        e:set_var(HURT, 0)
+        if e:rnd() & 1 ~= 0 then
+            e:set_flags(e:flags() | F_NO_DODGE)
+        end
+        two = 1
+    end
+    if two == 1 then
+        e:spd()
+        e:goto_player(0x10)
+        e:joint(0x200)
+        if e:move_cnt() == 0x13 then
+            e:set_routine(2, 2)
+            local high = e:flags() & F_HIGH ~= 0
+            local tx, tz, far = leap_target(e, 0x5DC, high)
+            local along = i16(far >> 4)
+            if along < 400 and e:rnd() & 1 ~= 0 then
+                along = 400
+            elseif along > 600 then
+                along = 600
+            end
+            local x, _, z = e:pos()
+            if (x > -0x1838 or x < -0x51A4 or z > -0x1E14 or z < -0x5FB4) and e:rnd() & 3 == 0 then
+                along = along + 300
+                e:goto_point(tx, tz, -0x40)
+            end
+            if high then
+                along = i16(far // 0x15)
+            end
+            set_speed_on(e, e:direction(i16(x), i16(z), tx, tz), along, -900)
+            e:set_flags(e:flags() | F_LEAP | F_NO_DODGE)
+            e:goto_point(tx, tz, 0x20)
+            e:set_timer(0, 0)
+            e:sound(2)
+        end
+        local _, y = e:pos()
+        if e:move_cnt() > 0xF and y > -0x5DC and body_reaches(e, 0x578, 0x5DC) then
+            local side = player_side(e)
+            e:pl_life_down(e:hard_mode() and 0x19 or 0xF, true)
+            e:pl_set_routine(2, side, 0, 0)
+            e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+            e:pl_hold()
+            e:set_timer(2, 6)
+            e:sound(7)
+        end
+    elseif two == 2 then
+        e:step(e:joint(0x200))
+        arc(e, 0x78)
+    elseif two == 3 or two == 4 then
+        if two == 3 then
+            e:clip(0xD, 0, 0xF)
+            e:set_routine(2, 4)
+        end
+        e:goto_player(0x20)
+        if e:flags() & F_FALLING ~= 0 then
+            e:goto_player(0x80)
+        end
+        e:joint(0x100)
+        arc(e, 0x78)
+        local _, sy = e:speed()
+        if sy > 0 and e:flags() & F_FALLING == 0 then
+            e:clip(0xE, 0, 0xF)
+            e:set_flags(e:flags() | F_FALLING)
+        end
+        e:sca_ck_em(0x400)
+        local x, y, z = e:pos()
+        local ground = e:ground()
+        if ground < y then
+            e:set_pos_y(ground)
+            local sx, _, sz = e:speed()
+            e:set_speed(sx, 0, sz)
+            e:routines(1, 6, 0, 0)
+            y = ground
+        end
+        local bx, bz = e:box_pos()
+        local _, records = e:sca_ck_info(bx, bz, e:floor(), 0x1100, 0x6A4)
+        local px, _, pz = e:player_pos()
+        if records[1] and e:flags() & F_WALL == 0 and y < -0xC80 and e:goto_ck(px, pz, 0x40) ~= 0 then
+            e:set_flags(e:flags() | F_WALL)
+            e:routines(1, 7, 0, 0)
+            local side = e:sca_side(records[1], x, z)
+            e:set_var(WALL_SIDE, side)
+            e:set_var(WALL_DIR, wall_dir(e, side & 1))
+        end
+        if e:flags() & F_FALLING ~= 0 and y > -2000 and body_reaches(e, 1000, 2000) then
+            knock_down(e, 0x1E, 0x2D, player_side(e))
+            e:set_flags(e:flags() | F_HIT)
+            e:set_timer(2, 6)
+            e:sound(7)
+        end
+        over_floor(e, false)
+    end
+    local left = e:timer(2) & 0xFF
+    if left ~= 0 then
+        e:set_timer(2, left - 1)
+        blow_blood(e, 0x1000)
+    end
+    drift(e)
+end
+
+-- Routine 6 (`FUN_0049e4f0`): the landing on clip 15 from its frame 2 at
+-- 0x400. On a ledge (`Ground` -3600) it takes `+0x21a`'s 0x20 and a box
+-- 500 wide. Then the run, with 90 ticks before it leaps or pounces again,
+-- or after a blow that struck, one time in four, routine 10.
+local function land(e)
+    local two = e:routine(2)
+    if two == 0 then
+        local flags = e:flags()
+        flags = (flags & 0xFF00) | (flags & 0x43)
+        e:clip(0xF, 2, 3)
+        e:set_routine(2, 1)
+        if e:ground() == -3600 then
+            flags = flags | F_HIGH
+            local ofs_y, _, at_h = e:body_box()
+            e:set_body_box(ofs_y, 500, at_h, 500)
+            e:set_flags(flags)
+            e:sound(4)
+        else
+            e:set_flags(flags)
+            e:sound(3)
+        end
+    elseif two == 2 then
+        local struck = e:flags() & F_HIT ~= 0
+        e:routines(1, 3, 0, 0)
+        e:set_var(CNT_232, 0x5A)
+        if struck and e:rnd() & 3 == 0 then
+            e:routines(1, 10, 0, 0)
+        end
+        return
+    elseif two ~= 1 then
+        return
+    end
+    if e:joint(0x400) then
+        e:set_routine(2, 2)
+    end
+end
+
+-- `WORD_0052aab4`: by the side of the record it struck, the facing along
+-- the wall that turns it the other way (clip 0x10 for clip 7).
+local WALL_TURNS <const> = { [0] = 0xC00, 0, 0x400, 0x800 }
+
+-- Routine 7 (`FUN_0049e5d0`): a pounce that met a wall high up clings to
+-- it, slides along it and down, and springs off at the player.
+local function wall(e)
+    local two = e:routine(2)
+    if two == 2 then
+        e:goto_player(0x20)
+        e:joint(0x400)
+        arc(e, 0x78)
+        e:sca_ck_em(0x400)
+        local _, y = e:pos()
+        local ground = e:ground()
+        if ground < y then
+            e:set_pos_y(ground)
+            local sx, _, sz = e:speed()
+            e:set_speed(sx, 0, sz)
+            e:routines(1, 6, 0, 0)
+            y = ground
+        end
+        if y >= -0x5DB and body_reaches(e, 1000, 2000) then
+            knock_down(e, 0x1E, 0x2D, player_side(e))
+            e:set_timer(2, 6)
+            e:sound(6)
+            e:set_flags(e:flags() | F_HIT)
+        end
+    elseif two == 0 or two == 1 then
+        if two == 0 then
+            e:clip(7, 0, 0xF)
+            e:set_timer(3, 0)
+            e:set_routine(2, 1)
+            if e:var(WALL_DIR) & 0xFFFF == WALL_TURNS[e:var(WALL_SIDE)] then
+                e:clip(0x10, 0, 0xF)
+                e:set_timer(3, 1)
+            end
+            local _, sy = e:speed()
+            e:set_speed(400, sy, 0)
+            e:set_floor(0)
+            e:set_timer(2, 0)
+        end
+        local frame = e:move_cnt()
+        if frame < 0xF then
+            e:goto_angle(i16(e:var(WALL_DIR)), 0x80)
+            e:add_speed_xz()
+            local slower = i16(e:speed_x() - 0x28)
+            e:set_speed_x(slower < 0 and 0 or slower)
+        end
+        if frame > 0xD and frame < 0x16 then
+            local _, y = e:pos()
+            e:set_pos_y(y + (e:rnd() & 0x7F) + 0x14)
+        end
+        if frame > 0x15 then
+            local px, _, pz = e:player_pos()
+            local turn = e:goto_ck(px, pz, 0x80)
+            if e:timer(3) & 0xFF == 0 then
+                if turn < 0 then
+                    e:set_angle(e:angle() + turn)
+                end
+            elseif turn > 0 then
+                e:set_angle(e:angle() + turn)
+            end
+            e:set_speed_x(e:speed_x() + 100)
+        end
+        if e:joint(0x100) then
+            e:set_flags(e:flags() & ~F_FALLING)
+            e:set_routine(2, 2)
+            local sx, _, sz = e:speed()
+            e:set_speed(sx, 100, sz)
+            e:clip(0xE, 0, 3)
+        end
+    end
+    local left = e:timer(2) & 0xFF
+    if left ~= 0 then
+        e:set_timer(2, left - 1)
+        blow_blood(e, 0x1000)
+    end
+end
+
+-- Routines 9 and 10 (`FUN_0049ebf0`, `FUN_0049ec50`): clips 10 and 0x12,
+-- then the run; routine 10 again over a dead player.
+local function stand(e)
+    local two = e:routine(2)
+    local over = e:routine(1) == 10
+    if two == 0 then
+        e:clip(over and 0x12 or 10, 0, 0xF)
+        e:set_routine(2, 1)
+    elseif two ~= 1 then
+        return
+    end
+    e:spd()
+    if e:joint(0x100) then
+        e:routines(1, 3, 0, 0)
+        if over and e:player_life() < 0 then
+            e:routines(1, 10, 0, 0)
+        end
+    end
+    e:add_speed_xz()
+end
+
+-- Routine 11 (`FUN_0049ecd0`): the hop on clip 0x13, by `LEAP`: 1 to one
+-- side of the player's line, 2 square to it, 3 away to one side, 4 straight
+-- away, and 5 to one of the three points round the platform past the
+-- player's nearest (`Timer3`), which it then charges from.
+local function hop(e, seen)
+    local two = e:routine(2)
+    if two == 0 then
+        e:set_flags(e:flags() | F_NO_DODGE)
+        e:clip(0x13, 0, 0xF)
+        e:set_routine(2, 1)
+        e:set_var(FALL, 0)
+        e:set_timer(3, 0)
+        two = 1
+    end
+    if two == 1 then
+        e:joint(0x100)
+        if e:move_cnt() ~= 0x12 then
+            return
+        end
+        e:sound(2)
+        e:set_routine(2, 2)
+        local x, _, z = e:pos()
+        local dir = e:direction_to_player()
+        local along, up = 0x226, -400
+        local leap = e:var(LEAP)
+        local function side()
+            local shift = e:rnd() & 3
+            return (e:rnd() >> shift) & 1
+        end
+        if leap == 1 then
+            dir = dir + side() * -0x400 + 0x200
+        elseif leap == 2 then
+            dir = dir + side() * -0x800 + 0x400
+        elseif leap == 3 then
+            dir = dir + side() * -0x400 + 0xA00
+        elseif leap == 4 then
+            dir = dir + 0x800
+        elseif leap == 5 then
+            local round = seen.round
+            local to = (e:rnd() % 3 + round + 3) & 7
+            if round > 7 then
+                to = to + 8
+            end
+            e:set_timer(3, to)
+            local point = ROUND_POINTS[to]
+            along = e:hypot(z - point[2], x - point[1]) // 5
+            up = -600
+            dir = e:direction(i16(x), i16(z), point[1], point[2])
+        end
+        set_speed_on(e, dir, along, up)
+        local sx, _, sz = e:speed()
+        e:set_timer(0, tdiv(sx, -5))
+        e:set_timer(1, tdiv(sz, -5))
+        e:goto_dest(0x80)
+        e:set_flags(e:flags() | F_LEAP)
+        return
+    end
+    if two == 2 or two == 3 then
+        if two == 2 then
+            e:step(e:joint(0x100))
+        end
+        e:goto_player(0x100)
+        arc(e, 0x8C)
+        e:sca_ck_em(0x400)
+        local _, y = e:pos()
+        local ground = e:ground()
+        if ground < y then
+            local flags = e:flags()
+            e:set_flags((flags & 0xFF00) | (flags & 0x7B))
+            e:set_pos_y(ground)
+            local sx, _, sz = e:speed()
+            e:set_speed(sx, 0, sz)
+            e:set_routine(2, 4)
+            e:clip(0x14, 6, 8)
+            e:sound(ground == 0 and 3 or 4)
+        end
+        over_floor(e, true)
+        drift(e)
+    elseif two == 4 then
+        local sx, sy, sz = e:speed()
+        local back_x, back_z = i16(e:timer(0)), i16(e:timer(1))
+        sx = i16(sx + back_x)
+        if i16(sx ~ back_x) >= 0 then
+            sx = 0
+        end
+        sz = i16(sz + back_z)
+        if i16(sz ~ back_z) >= 0 then
+            sz = 0
+        end
+        e:set_speed(sx, sy, sz)
+        if e:joint(0x200) then
+            e:routines(1, 3, 0, 0)
+            e:set_var(CNT_233, 0x3C)
+            e:set_var(REST, 0)
+            if e:var(LEAP) == 5 then
+                e:routines(1, 4, 0, 0)
+            end
+        end
+        drift(e)
+    end
+end
+
+-- Routine 12 (`FUN_0049f1b0`): over a player it has down (their
+-- `Routine_1` 5) it rears on clips 0x15 and 0x16 for 31 ticks and pounces
+-- from the clip's eighth frame, or hops back from one out of its way.
+local function rear(e)
+    local two = e:routine(2)
+    if two == 0 or two == 1 then
+        if two == 0 then
+            e:set_flags(e:flags() & ~F_HIT)
+            e:clip(0x15, 0, 0xF)
+            e:set_routine(2, 1)
+        end
+        e:spd()
+        if e:joint(0x100) then
+            e:set_routine(2, 2)
+            e:clip(0x16, 0, 0xF)
+            e:set_timer(0, 0x1E)
+        end
+        e:add_speed_xz()
+    elseif two == 2 then
+        e:spd()
+        e:joint(0x100)
+        e:add_speed_xz()
+        local left = e:timer(0) & 0xFFFF
+        e:set_timer(0, (left - 1) & 0xFFFF)
+        if left == 0 then
+            e:set_routine(2, 3)
+            local px, _, pz = e:player_pos()
+            if e:goto_ck(px, pz, 0x400) ~= 0 then
+                e:routines(1, 0xB, 0, 0)
+                e:set_var(LEAP, 4)
+            end
+        end
+    elseif two == 3 then
+        e:clip(6, 8, 7)
+        e:spd()
+        e:set_var(FALL, 0)
+        e:goto_player(0x10)
+        e:joint(0x200)
+        e:set_flags(e:flags() | F_LEAP)
+        e:routines(1, 5, 1, 0)
+        e:set_timer(2, 0)
+        e:sound(2)
+    end
+end
+
+-- Routine 14 (`FUN_0049f4d0`): the lunge on clip 0x1a, whose hit frame
+-- knocks down a player within 0x5dc of the point 0x578 along part 10 for
+-- 20 life (30 in hard mode), or kills them.
+local function lunge(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(0x1A, 0, 0xF)
+        e:set_routine(2, 1)
+        e:set_timer(3, 0)
+        e:set_timer(2, 0)
+        e:set_timer(0, 0)
+    elseif two ~= 1 then
+        return
+    end
+    e:spd()
+    if e:joint(0x100) then
+        local struck = e:flags() & F_HIT ~= 0
+        e:routines(1, 3, 0, 0)
+        e:set_var(REST, 0xF)
+        if struck then
+            local rest = (e:rnd() & 0xF) + 0xF
+            e:set_var(CNT_232, 0x5A)
+            e:set_var(REST, rest)
+            if e:rnd() & 1 ~= 0 and e:distance() < 0xE10 and bites(e) > 1 then
+                e:routines(1, 0xB, 0, 0)
+                e:set_var(LEAP, (e:rnd() & 1) + 3)
+            end
+        end
+    end
+    if e:now_seq() & 0x10000 ~= 0 then
+        e:goto_player(0x10)
+        if body_reaches(e, 0x578, 0x5DC) then
+            local side = player_turned(e) and 1 or 0
+            if e:timer(2) & 0xFF ~= 0 then
+                side = side ~ 1
+            end
+            knock_down(e, 0x14, 0x1E, side)
+            e:set_timer(3, 6)
+            e:set_timer(0, i8(e:timer(2)) & 0xFFFF)
+            e:sound(6)
+        end
+    end
+    local left = e:timer(3) & 0xFF
+    if left ~= 0 then
+        e:set_timer(3, left - 1)
+        blow_blood(e, 0x1000)
+    end
+    e:add_speed_xz()
+end
+
+-- Routine 15 (`FUN_0049f830`): the bite, on clip 0x1b at 0x200. It turns
+-- to the player and takes them in its jaws (their routine 5,
+-- `em_damage_table[0x34]`, on its second bank's clips, from the base its
+-- own clip starts at) for 70 life, or for all but 100 of a life above 170;
+-- one it kills dies there (their routine 6 with `Routine_1` 2). Blood at
+-- frame 8 and from part 10 each tick after it (six `Rnd`s), and four more
+-- `Rnd`s at frame 0x1e of a kill. Afterwards the run, with 150 ticks (250
+-- after a kill) before it lunges or leaps, and 150 before it bites again.
+-- `fg_system`'s `0x100` and the stain on part 10 aren't modelled.
+local function bite(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(0x1B, 0, 7)
+        e:set_routine(2, 1)
+        e:goto_player(0x800)
+        e:pl_hold()
+        e:pl_set_base()
+        e:pl_set_routine(5, 0, 0, 0)
+        e:set_timer(3, 0)
+        local life = e:player_life()
+        if e:pl_life_down(life > 0xAA and life - 100 or 0x46, false) == 2 then
+            e:pl_set_routine(6, 2, 0, 0)
+            e:set_damage_cnt(e:damage_cnt() | 0x80)
+            e:set_timer(3, 1)
+        end
+        e:pl_set_sub1()
+        e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+        e:set_damage_cnt(e:damage_cnt() | 0x80)
+        e:set_be_flg(e:be_flg() | 0x1000)
+        e:pl_or_be_flg(0x1000)
+        e:pl_set_timer(1, (e:angle() + 0x800) & 0xFFFF)
+    elseif two ~= 1 then
+        return
+    end
+    local kills = e:timer(3) & 1 ~= 0
+    e:pl_follow_base()
+    e:null_pos_set(0)
+    if e:joint(0x200) then
+        e:routines(1, 3, 0, 0)
+        e:set_var(REST, kills and 0xFA or 0x96)
+        e:set_var(CNT_232, kills and 0xFA or 0x96)
+        e:set_var(CNT_23C, 0x96)
+        e:set_damage_cnt(e:damage_cnt() & 0x7F)
+        e:set_be_flg(e:be_flg() & ~0x1000)
+    end
+    local frame = e:move_cnt()
+    local dir = e:angle()
+    if frame == 8 then
+        e:effect(0, 0, 0x1BB8, dir, 10, 0x76C, 0x100, 0)
+        e:effect(0, 1, 0x1FA0, dir, 10, 2000, 0, 0)
+    end
+    local function spray()
+        local x = i16(e:rnd() * -2 + 0x86C)
+        local y = i16(e:rnd() * -2 + 0x100)
+        local z = i16(e:rnd() * -2 + 0x100)
+        return x, y, z
+    end
+    if kills and frame == 0x1E then
+        local x, y, z = spray()
+        e:effect(0, 0, e:rnd() * 2 + 0x1FA0, dir, 10, x, y, z)
+    end
+    if frame > 8 then
+        local x, y, z = spray()
+        e:effect(0, 0, e:rnd() * 2 + 0x830, dir, 10, x, y, z)
+        x = i16(e:rnd() * -2 + 0x8D0)
+        e:effect(0, 1, e:rnd() * 2 + 0x830, dir, 10, x, y, z)
+    end
+end
+
+-- Routines 16 and 17 (`FUN_0049fbd0`): the leap to one of the ledges'
+-- points it faces (`Timer2`), 18 ticks of flight from the floor and 16
+-- from ledge to ledge, its speed set each tick to arrive on time.
+local function leap(e, seen)
+    local two = e:routine(2)
+    if two == 0 then
+        -- The choice starts a leap only with a point in sight.
+        local count = #seen.near
+        e:set_timer(2, count > 0 and seen.near[e:rnd() % count + 1] or 0)
+    end
+    local point = LEAP_POINTS[i8(e:timer(2))]
+    local tx, tz = point[1], point[2]
+    e:set_timer(0, (e:timer(0) + 1) & 0xFFFF)
+    if two == 0 then
+        e:set_flags(e:flags() & ~F_HIT)
+        e:clip(6, 0, 7)
+        e:set_routine(2, 1)
+        e:set_var(FALL, 0)
+        e:set_timer(3, 0)
+        set_pounces(e, 0)
+        e:set_var(HURT, 0)
+        two = 1
+    end
+    if two == 1 then
+        e:spd()
+        e:goto_point(tx, tz, 0x10)
+        e:joint(0x200)
+        if e:move_cnt() == 0x13 then
+            e:set_routine(2, 2)
+            local sx = e:speed()
+            local ledge = e:routine(1) == 0x11
+            e:set_speed(sx, ledge and -800 or -1100, 0)
+            e:set_timer(3, ledge and 0x10 or 0x12)
+            e:set_timer(0, 0)
+            e:goto_point(tx, tz, 0x20)
+            e:set_flags(e:flags() | F_NO_DODGE | F_LEAP)
+            e:sound(2)
+        end
+    elseif two == 2 then
+        e:goto_point(tx, tz, 0x40)
+        e:step(e:joint(0x200))
+        arc(e, 0x78)
+    elseif two == 3 or two == 4 then
+        if two == 3 then
+            e:clip(0xD, 0, 0xF)
+            e:set_routine(2, 4)
+        end
+        e:goto_player(0x20)
+        if e:flags() & F_FALLING ~= 0 then
+            e:goto_player(0x20)
+        end
+        e:joint(0x100)
+        arc(e, 0x78)
+        local _, sy = e:speed()
+        if sy > 0 and e:flags() & F_FALLING == 0 then
+            e:clip(0xE, 0, 0xF)
+            e:set_flags(e:flags() | F_FALLING)
+        end
+        e:sca_ck_em(0x400)
+        local _, y = e:pos()
+        local ground = e:ground()
+        if ground < y then
+            e:set_pos_y(ground)
+            local sx, _, sz = e:speed()
+            e:set_speed(sx, 0, sz)
+            e:routines(1, 6, 0, 0)
+            if ground == -3600 then
+                e:set_flags(e:flags() | F_HIGH)
+            end
+            y = ground
+        end
+        if y < -0xED8 then
+            e:set_floor(2)
+        end
+        if y > -0xE10 then
+            e:set_floor(0)
+        end
+    end
+    local left = i8(e:timer(3))
+    if left ~= 0 then
+        local x, _, z = e:pos()
+        local _, sy = e:speed()
+        local along = e:hypot(tz - z, tx - x) // left
+        set_speed_on(e, e:direction(i16(x), i16(z), tx, tz), along, sy)
+        drift(e)
+        e:set_timer(3, (left - 1) & 0xFF)
+    end
+end
+
 -- `funcs_49BEDB` and `funcs_49BEF2`.
-local CHOICE <const> = { [1] = walk_choice, [8] = back_choice }
-local ROUTINE <const> = { [0] = change, [1] = walk, [2] = swipe, [8] = back, [0xD] = drop }
+local CHOICE <const> = { [1] = walk_choice, [3] = run_choice, [8] = back_choice }
+local ROUTINE <const> = {
+    [0] = change,
+    [1] = walk,
+    [2] = swipe,
+    [3] = run,
+    [4] = charge,
+    [5] = pounce,
+    [6] = land,
+    [7] = wall,
+    [8] = back,
+    [9] = stand,
+    [10] = stand,
+    [0xB] = hop,
+    [0xC] = rear,
+    [0xD] = drop,
+    [0xE] = lunge,
+    [0xF] = bite,
+    [0x10] = leap,
+    [0x11] = leap,
+}
 
 -- `FUN_0049be90`: the routine's choice, then the routine the choice left,
 -- and the death once a leap that was under way has ended.

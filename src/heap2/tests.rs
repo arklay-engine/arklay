@@ -88,6 +88,38 @@ fn a_work_starts_with_the_rdt_bytes_under_it() {
     assert_eq!(held, Some(word_at(&model, at + DEST)));
 }
 
+/// Room 617's G4 is put in play by a scene, after the load and the room's sprites' works, on its
+/// RDT's section 2: `FUN_0049b920` sets neither `+0x236` nor `+0x23b`, so they are the bytes there.
+#[test]
+fn g4s_counts_are_the_rdt_bytes_under_them() {
+    let mut room = rdt(0x2000, 0x100);
+    room[7] = 3;
+    let files = files(vec![(rdt_entry("1000"), room.clone())]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    heap.after_load(false);
+    let at = 0x100 + 3 * PSP_SIZE;
+    let held = heap.em_set(&files, 0, 0x34, 0, 0, false, false);
+    assert_eq!(
+        held.g4_counts,
+        [Some(room[at + 0x236]), Some(room[at + 0x23B])]
+    );
+    // A byte nothing known wrote isn't given.
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    heap.after_load(false);
+    Arc::make_mut(&mut heap.image).forget(at + 0x23B, 1);
+    let held = heap.em_set(&files, 0, 0x34, 0, 0, false, false);
+    assert_eq!(held.g4_counts, [Some(room[at + 0x236]), None]);
+    // Nor is anything from a memory nobody knows.
+    assert_eq!(
+        Heap::default()
+            .em_set(&files, 0, 0x34, 0, 0, false, false)
+            .g4_counts,
+        [None, None]
+    );
+}
+
 /// Room 20E's licker (neither `Sce_em_set` nor `Em22_Init` writes `Spd`) sits on its RDT's
 /// section 2: its speed is the bytes there.
 #[test]

@@ -461,6 +461,20 @@ pub const G3_ID: u8 = 0x33;
 /// G4, William Birkin's fourth form, `Em_34`, whose script is
 /// `enemy/34/enemy.lua`.
 pub const G4_ID: u8 = 0x34;
+/// The script variables of `enemy/34/enemy.lua` that start as the memory
+/// under G4's work held them (`heap2::Held::g4_counts`): `LEDGE` takes
+/// `+0x236`, and the high byte of `COUNTS` `+0x23b`. A byte nobody knows is 0.
+pub fn g4_held_vars(counts: [Option<u8>; 2]) -> impl Iterator<Item = (usize, i32)> {
+    const LEDGE: usize = 37;
+    const COUNTS: usize = 39;
+    [
+        counts[0].map(|leaps| (LEDGE, i32::from(leaps))),
+        counts[1].map(|pounces| (COUNTS, i32::from(pounces) << 8)),
+    ]
+    .into_iter()
+    .flatten()
+}
+
 /// `Em_34`'s `Neck_no`, the part its second box (`Atd[1]`) follows.
 const G4_NECK: usize = 0x1A;
 /// `Atd[1]`'s `At_w`, `At_d`, `W` and `D`, as `FUN_0049b920` sizes it.
@@ -712,6 +726,10 @@ pub struct Zombie {
     /// `nOba` is 0: `Oba_set_ofs` leaves `Atd[0]` where it was, so
     /// `Sca_ck_em` tests it there, and the others have no box of it.
     pub no_oba: bool,
+    /// `Atd[0]`'s `Atw_x` and `Atw_z`: `Ofs_x` turned with the body, as
+    /// `Oba_set_ofs` last left it, which `Sca_hit_hishi` adds to the point
+    /// it tests (`Em::sca_ck_stored`).
+    pub atw: [i32; 2],
     /// `Model_type`.
     pub model_type: u8,
     /// `Em10_Init`'s skin, from 0: `Texture_Move`'s page.
@@ -2723,6 +2741,7 @@ impl Em<'_, '_, '_> {
         }
         let pos = self.mover.player.pos;
         let [ahead_x, ahead_z] = self.atd_ahead();
+        self.z.atw = [ahead_x, ahead_z];
         self.z.atd.at = [
             pos[0] + ahead_x,
             pos[1] + i32::from(self.z.atd.ofs_y),
@@ -2745,11 +2764,27 @@ impl Em<'_, '_, '_> {
         self.sca_ck_masked(MASK);
     }
 
+    /// `Sca_ck_em` as a routine calls it in the middle of its move, before
+    /// this tick's `Oba_set_ofs`: `Atd[0]` is still where the last tick's
+    /// pushes left it, whatever the routine has done to `Pos` and the facing
+    /// since, with the `Atw_x` and `Atw_z` it had then, and the push moves
+    /// the body by as much.
+    pub(crate) fn sca_ck_stored(&mut self, mask: u16) {
+        let no_oba = std::mem::replace(&mut self.z.no_oba, true);
+        self.sca_ck_ahead(mask, self.z.atw);
+        self.z.no_oba = no_oba;
+    }
+
     /// `Sca_ck_em` with the records of `mask`.
     fn sca_ck_masked(&mut self, mask: u16) {
+        let ahead = self.atd_ahead();
+        self.sca_ck_ahead(mask, ahead);
+    }
+
+    /// [`Em::sca_ck_masked`] for a box `ahead` of the body.
+    fn sca_ck_ahead(&mut self, mask: u16, [ahead_x, ahead_z]: [i32; 2]) {
         self.z.sca_info = 0;
         let radius = i32::from(self.z.atd.w);
-        let [ahead_x, ahead_z] = self.atd_ahead();
         let room = self.mover.tick.room;
         let keeps_hit = matches!(self.mover.tick.id, CROW_ID | MRX_ID);
         let body = &mut *self.mover.player;

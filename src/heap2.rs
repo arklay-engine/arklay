@@ -25,6 +25,8 @@ pub const PART_SIZE: usize = 0xAC;
 pub const DEST: usize = 0x1C4;
 /// `Spd_x`, `Spd_y` and `Spd_z`'s offset in a work.
 pub const SPD: usize = 0x144;
+/// G4's counts' offsets in a work ([`Held::g4_counts`]).
+pub const G4_COUNTS: [usize; 2] = [0x236, 0x23B];
 /// What `Mirror_model_cp` leaves after a player's mirrored parts for the mirrored weapon's.
 const MIRROR_WEAPON_SIZE: usize = 0xD70;
 /// A part's `Poly_rgb`, which `PartsWork_link` sets to 0x808080.
@@ -231,6 +233,19 @@ pub struct Held {
     pub dest: Option<[i16; 2]>,
     /// `Spd_x`, `Spd_y` and `Spd_z`, which the licker keeps until its first move.
     pub spd: Option<[i16; 3]>,
+    /// `+0x236` and `+0x23b`, the two counts of G4's that its init doesn't set: the leaps it has
+    /// left from ledge to ledge, and the pounces it has chosen since its last leap to one.
+    pub g4_counts: [Option<u8>; 2],
+}
+
+/// The byte at `at`, when it's known.
+fn byte(image: &Image, at: usize) -> Option<u8> {
+    image
+        .known
+        .get(at)
+        .copied()
+        .unwrap_or(false)
+        .then(|| image.bytes[at])
 }
 
 /// The `N` signed words at `at`, when every byte is known.
@@ -395,6 +410,7 @@ impl Heap {
         let held = Held {
             dest: start,
             spd: words(image, at + SPD),
+            g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
         };
         self.works.push(Work { slot, at, start });
         image.forget(at, WORK_SIZE);
