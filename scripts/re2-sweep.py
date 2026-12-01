@@ -714,7 +714,8 @@ def table(args) -> int:
         print("|---|" + "---|" * len(columns))
         for room in rooms:
             cells = [cell(runs.get(run_name(room, character, scenario, sweep)), refs) for character, scenario in columns]
-            print(f"| {room} | " + " | ".join(cells) + " |")
+            if any(text not in ("", "-") for text in cells):
+                print(f"| {room} | " + " | ".join(cells) + " |")
         print()
     return 0
 
