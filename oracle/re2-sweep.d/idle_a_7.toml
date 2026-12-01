@@ -31,7 +31,7 @@ setup = { pos = [-5875, 0, -7964], angle = 2048, health = 200, rnd = 6114, camer
 requires = ["room == 7:1"]
 record = "--rush 328 --warp 701:-5875:0:-7964:2048:0"
 expect = "match"
-frame_mean = 0.3
+frame_mean = 0.08
 
 [[run]]
 name = "sweep_701_claire_a_idle"
@@ -43,7 +43,7 @@ setup = { pos = [-5875, 0, -7964], angle = 2048, health = 200, rnd = 6114, camer
 requires = ["room == 7:1"]
 record = "--start claire --rush 328 --warp 701:-5875:0:-7964:2048:0"
 expect = "match"
-frame_mean = 0.29
+frame_mean = 0.07
 
 [[run]]
 name = "sweep_702_leon_a_idle"
@@ -53,7 +53,7 @@ setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, cam
 requires = ["room == 7:2"]
 record = "--rush 328 --warp 702:-10020:0:-13773:2068:0"
 expect = "match"
-frame_mean = 2.19
+frame_mean = 1.97
 
 [[run]]
 name = "sweep_702_claire_a_idle"
@@ -65,7 +65,7 @@ setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, cam
 requires = ["room == 7:2"]
 record = "--start claire --rush 328 --warp 702:-10020:0:-13773:2068:0"
 expect = "match"
-frame_mean = 2.19
+frame_mean = 1.97
 
 [[run]]
 name = "sweep_703_leon_a_idle"
@@ -74,10 +74,8 @@ entry = "room 700's door"
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "208/300"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
-frame_mean = 0.68
+expect = "match"
+frame_mean = 0.31
 
 [[run]]
 name = "sweep_703_claire_a_idle"
@@ -88,9 +86,7 @@ player = 1
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 frame_mean = 0.17
 
 [[run]]

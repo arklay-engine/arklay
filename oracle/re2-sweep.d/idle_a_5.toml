@@ -8,10 +8,8 @@ entry = "room 40E's door"
 setup = { pos = [-19720, 0, -22800], angle = 150, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 5:0"]
 record = "--rush 328 --warp 500:-19720:0:-22800:150:0"
-expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=0" }
-matched = "225/300"
-differs = "zm0 65, zp 65, cam 10"
-frame_mean = 1.6
+expect = "match"
+frame_mean = 0.45
 
 [[run]]
 name = "sweep_500_claire_a_idle"
@@ -55,7 +53,7 @@ setup = { pos = [-25800, 0, -14670], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 5:2"]
 record = "--rush 328 --warp 502:-25800:0:-14670:0:0"
 expect = "match"
-frame_mean = 0.22
+frame_mean = 0.06
 
 [[run]]
 name = "sweep_502_claire_a_idle"
@@ -67,7 +65,7 @@ setup = { pos = [-25800, 0, -14670], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 5:2"]
 record = "--start claire --rush 328 --warp 502:-25800:0:-14670:0:0"
 expect = "match"
-frame_mean = 0.22
+frame_mean = 0.06
 
 [[run]]
 name = "sweep_503_leon_a_idle"
@@ -77,7 +75,7 @@ setup = { pos = [-23882, 0, -19839], angle = 904, health = 200, rnd = 6114, came
 requires = ["room == 5:3"]
 record = "--rush 328 --warp 503:-23882:0:-19839:904:0"
 expect = "match"
-frame_mean = 0.31
+frame_mean = 0.13
 
 [[run]]
 name = "sweep_503_claire_a_idle"
@@ -89,7 +87,7 @@ setup = { pos = [-23882, 0, -19839], angle = 904, health = 200, rnd = 6114, came
 requires = ["room == 5:3"]
 record = "--start claire --rush 328 --warp 503:-23882:0:-19839:904:0"
 expect = "match"
-frame_mean = 0.3
+frame_mean = 0.12
 
 [[run]]
 name = "sweep_504_leon_a_idle"
@@ -99,7 +97,7 @@ setup = { pos = [-15093, 0, -20412], angle = 3168, health = 200, rnd = 6114, cam
 requires = ["room == 5:4"]
 record = "--rush 328 --warp 504:-15093:0:-20758:3168:0"
 expect = "match"
-frame_mean = 0.3
+frame_mean = 0.15
 
 [[run]]
 name = "sweep_504_claire_a_idle"
@@ -111,7 +109,7 @@ setup = { pos = [-15093, 0, -20512], angle = 3168, health = 200, rnd = 6114, cam
 requires = ["room == 5:4"]
 record = "--start claire --rush 328 --warp 504:-15093:0:-20758:3168:0"
 expect = "match"
-frame_mean = 0.3
+frame_mean = 0.14
 
 [[run]]
 name = "sweep_505_leon_a_idle"
@@ -121,7 +119,7 @@ setup = { pos = [-12036, 0, -25230], angle = 2040, health = 200, rnd = 6114, cam
 requires = ["room == 5:5"]
 record = "--rush 328 --warp 505:-12007:0:-25230:2040:0"
 expect = "match"
-frame_mean = 0.21
+frame_mean = 0.07
 
 [[run]]
 name = "sweep_505_claire_a_idle"
@@ -133,7 +131,7 @@ setup = { pos = [-12007, 0, -25230], angle = 2040, health = 200, rnd = 6114, cam
 requires = ["room == 5:5"]
 record = "--start claire --rush 328 --warp 505:-12007:0:-25230:2040:0"
 expect = "match"
-frame_mean = 0.2
+frame_mean = 0.06
 
 [[run]]
 name = "sweep_506_leon_a_idle"
@@ -143,7 +141,7 @@ setup = { pos = [-15293, -19800, -20102], angle = 3168, health = 200, rnd = 6114
 requires = ["room == 5:6"]
 record = "--rush 328 --warp 506:-15293:-19800:-20675:3168:0"
 expect = "match"
-frame_mean = 0.26
+frame_mean = 0.12
 
 [[run]]
 name = "sweep_506_claire_a_idle"
@@ -155,7 +153,7 @@ setup = { pos = [-15293, -19800, -20202], angle = 3168, health = 200, rnd = 6114
 requires = ["room == 5:6"]
 record = "--start claire --rush 328 --warp 506:-15293:-19800:-20675:3168:0"
 expect = "match"
-frame_mean = 0.26
+frame_mean = 0.12
 
 [[run]]
 name = "sweep_507_leon_a_idle"
@@ -165,7 +163,7 @@ setup = { pos = [-18465, -14400, -7887], angle = 1024, health = 200, rnd = 6114,
 requires = ["room == 5:7"]
 record = "--rush 328 --warp 507:-18465:-14400:-7887:1024:0"
 expect = "match"
-frame_mean = 0.71
+frame_mean = 0.44
 
 [[run]]
 name = "sweep_507_claire_a_idle"
@@ -177,7 +175,7 @@ setup = { pos = [-18465, -14400, -7887], angle = 1024, health = 200, rnd = 6114,
 requires = ["room == 5:7"]
 record = "--start claire --rush 328 --warp 507:-18465:-14400:-7887:1024:0"
 expect = "match"
-frame_mean = 0.63
+frame_mean = 0.35
 
 [[run]]
 name = "sweep_508_leon_a_idle"
@@ -187,7 +185,7 @@ setup = { pos = [-26285, 0, -25414], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 5:8"]
 record = "--rush 328 --warp 508:-26285:0:-25414:0:0"
 expect = "match"
-frame_mean = 0.19
+frame_mean = 0.09
 
 [[run]]
 name = "sweep_508_claire_a_idle"
@@ -199,7 +197,7 @@ setup = { pos = [-26285, 0, -25414], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 5:8"]
 record = "--start claire --rush 328 --warp 508:-26285:0:-25414:0:0"
 expect = "match"
-frame_mean = 0.18
+frame_mean = 0.07
 
 [[run]]
 name = "sweep_509_leon_a_idle"
