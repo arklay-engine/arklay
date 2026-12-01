@@ -177,9 +177,12 @@ fn slot_bodies(game: &GameState) -> Vec<crate::zombie2::Oba> {
     re2_slot_bodies(&game.re2)
 }
 
-/// [`slot_bodies`] of the RE 2 state alone.
+/// [`slot_bodies`] of the RE 2 state alone. `player_work`'s order is the
+/// player, `splayer_work` and then `enemy_work`'s slots, so the partner's
+/// box comes before the enemies': a body in both her and an enemy is
+/// pushed out of her first, and out of the enemy from where that left it.
 pub(crate) fn re2_slot_bodies(re2: &crate::scd2::host::Re2State) -> Vec<crate::zombie2::Oba> {
-    let in_play = re2.characters.0.iter().enumerate();
+    let in_play = run_order().filter_map(|slot| Some((slot, re2.characters.0.get(slot)?)));
     in_play
         .filter_map(|(slot, other)| Some((slot, other.as_deref()?)))
         .filter(|(_, other)| other.be_flg & 1 != 0)
@@ -4597,6 +4600,69 @@ mod tests {
         spl(&mut game, &mut character, &tick);
         assert_eq!(character.work.routine[..2], [1, 0]);
         assert!(game.re2.partner_bit());
+    }
+
+    /// `Oba_ck_em2` and `Oba_ck_em` go through `player_work` in its order,
+    /// where `splayer_work` is before the enemies: the player between the
+    /// partner and a zombie is pushed out of her first, and the zombie's
+    /// push starts from there (room 502, Ada beside Leon as a zombie falls
+    /// at him).
+    #[test]
+    fn the_partners_box_is_tested_before_the_enemies() {
+        let mut game = GameState::default();
+        game.id = RoomId::parse("5020").unwrap();
+        let mut zombie = sherry(0);
+        zombie.id = 0x1F;
+        zombie.body.pos = [-700, 0, 0];
+        let mut work = crate::zombie2::Zombie::default();
+        work.atd = crate::zombie2::Atd {
+            ofs_x: 0,
+            ofs_y: -1530,
+            at_w: 500,
+            at_h: 1530,
+            w: 500,
+            at: [-700, -1530, 0],
+        };
+        zombie.zombie = Some(work);
+        let mut ada = sherry(0x400);
+        ada.id = 0x41;
+        ada.body.radius = 350;
+        ada.body.pos = [250, 0, 740];
+        game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
+        game.re2.characters.0[3] = Some(Box::new(zombie));
+        game.re2.characters.0[SPLAYER_SLOT] = Some(Box::new(ada));
+        let slots: Vec<u8> = slot_bodies(&game).iter().map(|body| body.slot).collect();
+        assert_eq!(slots, [SPLAYER_SLOT as u8, 3]);
+        let mut player = crate::player::spawn(game.id, &RoomState::default());
+        player.pos = [0, 0, 0];
+        game.entities[0].pos = player.pos;
+        oba_ck_em2(&mut game, &mut player, [0, 0, 0]);
+        // `Oba_ck_hit`'s push of a body on its own box, out of one other.
+        let one = |pos: [i32; 3], other: [i32; 2], reach: i32| {
+            let (dx, dz) = (pos[0] - other[0], pos[2] - other[1]);
+            let distance = crate::sca::square_root0(dz * dz + dx * dx);
+            let over = reach - distance;
+            [
+                pos[0] + dx * over / (distance + 1),
+                0,
+                pos[2] + dz * over / (distance + 1),
+            ]
+        };
+        let width = i32::from(player_width(game.re2.pl_id));
+        let first = one([0, 0, 0], [250, 740], width + 350);
+        let then = one(first, [-700, 0], width + 500);
+        assert_ne!(first, [0, 0, 0]);
+        assert_ne!(then, first);
+        assert_eq!(player.pos, then);
+        assert_ne!(
+            one(
+                one([0, 0, 0], [-700, 0], width + 500),
+                [250, 740],
+                width + 350
+            ),
+            then,
+            "the other order ends elsewhere"
+        );
     }
 
     #[test]
