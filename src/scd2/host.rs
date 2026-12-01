@@ -3109,6 +3109,11 @@ impl GameHost<'_> {
             }
         }
         let mut vars = Vec::new();
+        if id == crate::zombie2::G4_ID {
+            // `FUN_0049b920` sets neither of its counts, and the second
+            // form's first choice reads one.
+            vars.extend(crate::zombie2::g4_held_vars(held.g4_counts));
+        }
         self.game.re2_enemy_vars.retain(|&(r, s, index, value)| {
             let ours = zombie && (r, s) == (room, slot);
             if ours {
@@ -4989,6 +4994,42 @@ mod tests {
         assert_eq!(vars[1..3], [3335, 264]);
         assert_eq!(game.re2_enemy_speed, [(0x309, 3, [1, 2, 3])], "used once");
         assert_eq!(game.re2_enemy_vars, [(0x303, 2, 1, 7)], "only the slot's");
+    }
+
+    /// Room 617's G4 is put on its RDT's bytes, and its init sets neither
+    /// `+0x236` nor `+0x23b`: its script starts with what was there, unless
+    /// a setup script says otherwise.
+    #[test]
+    fn g4_starts_with_the_counts_its_memory_held() {
+        struct Room(std::sync::Arc<[u8]>);
+        impl crate::heap2::Source for Room {
+            fn read(&self, entry: &str) -> Option<std::sync::Arc<[u8]>> {
+                (entry == crate::heap2::rdt_entry("6170")).then(|| self.0.clone())
+            }
+        }
+        let mut rdt = vec![0u8; 0x1000];
+        rdt[16..20].copy_from_slice(&0x100u32.to_le_bytes());
+        rdt[0x100 + 0x236] = 35;
+        rdt[0x100 + 0x23B] = 16;
+        let g4 = [
+            0, 0, 52, 0, 0, 0, 38, 0, 255, -13676, -10800, -7598, 1024, 0, 0,
+        ];
+        let placed = |given: Vec<(u16, usize, usize, i32)>| {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("6170").unwrap();
+            game.re2_heap_files =
+                crate::heap2::Files(Some(std::sync::Arc::new(Room(rdt.clone().into()))));
+            let files = game.re2_heap_files.clone();
+            game.re2_heap.enter_room(&files, "6170", 0xFFFF, false);
+            game.re2_heap.after_load(false);
+            game.re2_enemy_vars = given;
+            exec(&mut game, "sce_em_set", &g4);
+            let character = game.re2.characters.0[0].as_ref().unwrap();
+            let vars = character.zombie.as_ref().unwrap().vars();
+            (vars[37], vars[39])
+        };
+        assert_eq!(placed(Vec::new()), (35, 16 << 8));
+        assert_eq!(placed(vec![(0x617, 0, 39, 0)]), (35, 0), "a setup's stands");
     }
 
     /// Room 603's slot 0 in scenario B: an `Em_2C` with `zombie` data and the
