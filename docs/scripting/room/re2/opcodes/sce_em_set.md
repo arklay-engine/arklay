@@ -50,8 +50,12 @@ Builds the character in slot `slot`, replacing whatever was there:
   sound type is noted for the room's enemy sound bank.
 - The ids the port models are the zombies (`0x10` to `0x21`, which takes in
   the dogs and crows), the lickers (`0x22`, `0x24`), the alligator (`0x23`),
-  the spiders (`0x25`), the young (`0x26`), Mr. X (`0x2A`), the plants
-  (`0x2E`, `0x2F`, `0x39`), G1 (`0x30`), G2 (`0x31`), and the scene
+  the spiders (`0x25`) and their young (`0x26`), the G embryos and adult
+  (`0x27`, `0x28`), the cockroaches (`0x29`), Mr. X (`0x2A`), the Super Tyrant
+  (`0x2B`), the arm in room 603 (`0x2C`), the bodies in the walls (`0x2D`),
+  the plants (`0x2E`, `0x2F`, `0x39`), G1 to G4 (`0x30`, `0x31`, `0x33`,
+  `0x34`), the moth and its larvae (`0x3A`, `0x3B`), the machines of rooms
+  60D, 608 and 611 (`0x3E`, `0x3F`), and the scene
   characters `0x40` to `0x5B`, which the original's `_Spl` runs and the
   scripts steer. Any other id empties the slot: the enemy is not there in the
   port, and [`work_set`](work_set.md) on the slot selects nothing.
@@ -86,6 +90,6 @@ other set-up for the same enemy.
 ## See also
 
 - [`work_set`](work_set.md): `work_set(3, slot)` acts on the character.
-- [`sce_em_set2`](sce_em_set2.md): a second form, not modelled.
+- [`sce_em_set2`](sce_em_set2.md): the same, with a chance of not being there.
 - [`kage_set`](kage_set.md): the character's shadow or pool.
 - [`plc_dest`](plc_dest.md), [`plc_motion`](plc_motion.md): move it in a scene.

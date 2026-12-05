@@ -64,5 +64,5 @@ From room 702's `main_0C`.
 ## See also
 
 - [`super_reset`](super_reset.md): gives the object back to the world where it was drawn.
-- [`super_on`](super_on.md): not modelled.
+- [`super_on`](super_on.md): places a work on a parent once, without keeping it.
 - [`obj_model_set`](obj_model_set.md): sets the same parent when it builds the object.

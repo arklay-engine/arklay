@@ -405,7 +405,7 @@ The condition opcodes the engine does not model yet (`mizu_div_set`,
 `set(bank, index, op)` clears the bit when `op` is 0, sets it when `op` is 1
 and toggles it when `op` is 7. Any other `op` does nothing.
 
-There are 32 banks of 256 bits each. A bank number from 32 up reads as clear
+There are 40 banks of 256 bits each. A bank number from 40 up reads as clear
 and ignores writes. Bit `index` is `0x80000000 >> (index & 31)` of the
 bank's 32-bit word `index >> 5`, so the bits are numbered from the most
 significant bit of each word, as in the original's `Flg_addr`. Saves keep
@@ -421,6 +421,8 @@ every bank. Some banks have a meaning the engine itself reads or writes:
 | 8 | items picked up (an item area's flag) |
 | 11 | `fg_message`: a question's answer |
 | 13 to 28 | a camera's mask groups: bank `13 + camera`, bit `group`. All are set on every room entry, and a script clears a bit to hide that group. |
+| 30 | the motion banks [`rbj_reset`](opcodes/rbj_reset.md) drops |
+| 38, 39 | the characters [`sce_em_set2`](opcodes/sce_em_set2.md) has placed, beside banks 6 and 7 |
 
 There are 256 script variables of 16 bits each. `cmp` treats them as signed.
 

@@ -20,13 +20,13 @@ set(bank, index, op);
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `bank` | `u8` | The flag bank, `0` to `31` (see [flags and variables](../index.md#flags-and-variables)). |
+| `bank` | `u8` | The flag bank, `0` to `39` (see [flags and variables](../index.md#flags-and-variables)). |
 | `index` | `u8` | The bit in the bank, `0` to `255`. |
 | `op` | `u8` | `0` clears the bit, `1` sets it, `7` toggles it. Any other value does nothing. |
 
 ## Behaviour
 
-`set` changes the bit and goes on. A bank from 32 up ignores the write. The
+`set` changes the bit and goes on. A bank from 40 up ignores the write. The
 bit numbering is the one [`ck`](ck.md) uses: bit `index` is
 `0x80000000 >> (index & 31)` of word `index >> 5`.
 

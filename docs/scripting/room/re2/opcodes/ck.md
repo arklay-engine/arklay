@@ -33,9 +33,9 @@ end of the innermost `if`, in a `while` or `do` condition it makes the
 condition false, and anywhere else it ends the task's tick, the task going
 on after the `ck` at the next tick.
 
-There are 32 banks of 256 bits. Bit `index` is `0x80000000 >> (index & 31)`
+There are 40 banks of 256 bits. Bit `index` is `0x80000000 >> (index & 31)`
 of the bank's 32-bit word `index >> 5`, so bits count from the most
-significant bit of each word, as in the original's `Flg_addr`. A bank from 32
+significant bit of each word, as in the original's `Flg_addr`. A bank from 40
 up reads as clear.
 
 Bank 11 (`fg_message`) also reads the answer to the last question: bit 31 is

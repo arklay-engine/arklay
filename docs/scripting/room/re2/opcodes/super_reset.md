@@ -64,4 +64,4 @@ drawn, turned as its parent was.
 ## See also
 
 - [`super_set`](super_set.md): hangs an object on a parent.
-- [`super_on`](super_on.md): not modelled.
+- [`super_on`](super_on.md): places a work on a parent once.

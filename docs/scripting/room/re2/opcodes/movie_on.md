@@ -1,6 +1,6 @@
 # `movie_on`
 
-Plays one of the game's full-motion movies (not modelled).
+Plays one of the game's full-motion movies.
 
 | | |
 | --- | --- |
@@ -8,7 +8,7 @@ Plays one of the game's full-motion movies (not modelled).
 | Group | Camera, room and screen |
 | Kind | Instruction |
 | Size | 2 bytes |
-| Status | no |
+| Status | yes |
 
 ## Syntax
 
@@ -20,20 +20,22 @@ movie_on(movie);
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `movie` | `u8` | The movie's record in the original's movie table (`0x532C28`). Not read by the port. |
+| `movie` | `u8` | The movie's record in the original's movie table (`0x532C28` for Leon, `0x532D00` for Claire). |
 
 ## Behaviour
 
-Not modelled: the instruction does nothing, and the log notes
-`RE2 script: movie_on is not modelled` once per run.
+In the game window the film plays over the room, which resumes after it. While
+it plays, bit 22 of flag bank 0 is set, so a script can wait for its end with
+`ck(0, 22, 1)`. The script goes on in the same tick.
 
-The original's handler (`0x4E8C40`) calls `0x4CAEC0` with the movie and
-then `0x441870(2)`. Record 5 of its table, for instance, is
-`zmovie\r200.bin`, the four-second clip of the statue in room 200 that the
-Unicorn Medal starts (proc 8, after `cut_chg(14)`). The port has an MPEG-1
-decoder (`--movie`) but does not play movies from scripts, so the scene goes
-on without the clip. How many ticks the original spends in the movie has not
-been measured.
+Traces and captures run with room films off, as recordings of the original
+do: no film plays, the bit is dropped at once, and the screen holds for two
+frames while the sound starts again.
+
+Subtitles for room films aren't drawn. The original's handler is `Movie_on`
+(`0x4E8C40`). Record 5, for instance, is `zmovie\r200.bin`, the clip of the
+statue in room 200 that the Unicorn Medal starts (proc 8, after
+`cut_chg(14)`).
 
 ## Example
 
@@ -46,7 +48,7 @@ proc main_08
 }
 ```
 
-Illustrative, after room 200's scene: in the port only the camera changes.
+Illustrative, after room 200's scene.
 
 ## See also
 

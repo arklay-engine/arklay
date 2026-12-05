@@ -1,6 +1,6 @@
 # `sce_heal`
 
-By its name, heals the player (not modelled).
+Heals the player fully and cures the poison.
 
 | | |
 | --- | --- |
@@ -8,7 +8,7 @@ By its name, heals the player (not modelled).
 | Group | Items and the player's state |
 | Kind | Instruction |
 | Size | 1 byte |
-| Status | no |
+| Status | yes |
 
 ## Syntax
 
@@ -22,12 +22,8 @@ None.
 
 ## Behaviour
 
-Not modelled: the instruction does nothing, and the log notes
-`RE2 script: sce_heal is not modelled` once per run.
-
-Its name is the original handler's, `Sce_heal`; by the name it restores
-the player's health, but how much has not been looked at. The player's
-health does not change in the port.
+The player's life goes back to its maximum, and the poison and its timer are
+cleared. The original's handler is `Sce_heal` (`0x4E8FB0`).
 
 ## Example
 
@@ -39,8 +35,9 @@ proc main_3A
 }
 ```
 
-Illustrative: the instruction's form only.
+Illustrative: the instruction's form only. Room 410's scene uses it as Ada
+takes over.
 
 ## See also
 
-- [`heal_partner`](heal_partner.md): the same for the partner.
+- [`heal_partner`](heal_partner.md): heals the partner.

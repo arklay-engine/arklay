@@ -1,6 +1,6 @@
 # `mirror_set`
 
-By its handler's name, `Mirror_set`, sets up a mirror's reflection (not modelled).
+Sets a mirror's plane. The reflection isn't drawn yet.
 
 | | |
 | --- | --- |
@@ -8,40 +8,37 @@ By its handler's name, `Mirror_set`, sets up a mirror's reflection (not modelled
 | Group | Camera, room and screen |
 | Kind | Instruction |
 | Size | 8 bytes |
-| Status | no |
+| Status | partial |
 
 ## Syntax
 
 ```c
-mirror_set(f0, w0, w1, w2);
+mirror_set(axis, at, from, to);
 ```
 
 ## Parameters
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `f0` | `u8` | Not read by the port. Not known. |
-| `w0` | `u16` | Not read by the port. Not known. |
-| `w1` | `u16` | Not read by the port. Not known. |
-| `w2` | `u16` | Not read by the port. Not known. |
+| `axis` | `u8` | The axis the plane is across: `0` z, `1` x, `2` y. |
+| `at` | `u16` | Where on that axis the plane lies. The coordinates here are signed, written as unsigned words: `45736` is -19800. |
+| `from`, `to` | `u16` | The span of the view's other axis that shows the reflection. |
 
 ## Behaviour
 
-Not modelled: the instruction does nothing, and the log notes
-`RE2 script: mirror_set is not modelled` once per run.
-
-Its name is the original handler's; what it sets, and what its operands
-are, has not been looked at. A room that uses it shows no reflection in the
-port.
+Stores the plane and the span, and sets bit 15 of flag bank 1, which a script
+can clear to end the mirror. A room's load clears the bit. Nothing draws the
+reflection yet, so a room that uses it shows none. The original's handler is
+`Mirror_set` (`0x4E8DB0`).
 
 ## Example
 
 ```c
 proc init_00
 {
-    mirror_set(0, 0, 0, 0);
+    mirror_set(0, 45736, 40536, 46536);
     evt_end(0);
 }
 ```
 
-Illustrative: the instruction's form only.
+Room 20E's window: a mirror across z at -19800, over -25000 to -19000.
