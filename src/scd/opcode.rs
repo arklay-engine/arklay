@@ -347,10 +347,9 @@ pub mod variant {
 /// (`biorand_flags`, [`crate::manifest::Manifest::system_flags`]), and an
 /// ordinary pack leaves the bank alone.
 ///
-/// Only the bits are defined so far: nothing in the engine reads them, and the
-/// script compiler does not know the names yet, so a room script can test one
-/// only by its group and bit (`ck(FG_STATUS, 0xC3, TRUE)`). The engine behaviour each name
-/// describes (doors, locks, enemies, the BioRand patches) is not ported.
+/// A room script tests one by name (`if (RANDOMIZER)`) or by group and bit
+/// (`ck(FG_STATUS, 0xC3, TRUE)`). The engine reads the ones whose behaviour it
+/// has ([`crate::game::GameState::system_flag`]).
 pub mod system {
     /// The flag bank the system flags live in.
     pub const BANK: u8 = 5;

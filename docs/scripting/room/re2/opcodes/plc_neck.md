@@ -45,8 +45,8 @@ neck's limits. The modes, with the `Neck_flg` each one sets:
 | 6 | `0` | is let go: it follows the pose at the default rates |
 | other | `0x80` | the original's bare flag |
 
-Mode 5 aimed at someone the port does not model (a zombie, for instance)
-leaves the head where it was.
+Mode 5 aimed at a slot the port has no head position for leaves the head
+where it was.
 
 It applies to the player and to a character. On a room object or a work the
 engine does not model it does nothing, and the log notes

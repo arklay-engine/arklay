@@ -37,11 +37,10 @@ keeps that world matrix (`+0x54`) on the object.
 
 Arklay does the same, and composes the world matrix each tick at the point
 `Om_trans` runs, for an object in play (`Be_flg` bit 0, without `0x80000`),
-in slot order. For the world, the player, the player's joint and another
-object the matrix is the original's. For the second player's or an enemy's
-work, joint or not, arklay uses the character's own matrix (its position and
-angle), because it doesn't keep their joints between frames. An object hung
-on a joint or a character's matrix isn't drawn yet.
+in slot order. The parent is the world, another object, or the player's, the
+second player's or an enemy's own matrix or a joint of its pose. A joint of a
+character with no pose that tick gives that character's own matrix (its
+position and angle).
 
 On a work that isn't an object, nothing happens, and the log notes
 `RE2 script: super_set is not modelled` once per run.

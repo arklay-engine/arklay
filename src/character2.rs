@@ -2210,8 +2210,8 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
         // which only `splayer_work` has, so the original's test for the
         // scene's routines (the partner bit clear or another work) is the
         // partner bit. With it set, `Oma_Spl_updown_ck` would take
-        // `Spl_Auto`'s routine 8, which isn't ported; anyone else's check
-        // isn't ported either.
+        // `Spl_Auto`'s routine 8; that way into it isn't ported, nor is
+        // anyone else's check.
         match character.partner.as_deref_mut() {
             Some(words) if (sherry || ada) && !game.re2.partner_bit() => {
                 // Neither the check, the climb nor the jump draws `Rnd` or

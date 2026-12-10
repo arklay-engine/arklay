@@ -1,8 +1,8 @@
 -- G2, William Birkin's second form, `Em_31` (entity id 0x31).
 --
 -- `Em_31` runs `Routine_0` from `funcs_49032D` (`0x52a410`): 0 is the init
--- (`FUN_004903f0`) and 1 the move (`FUN_00490890`); the hit (2,
--- `FUN_00494440`) and the death (3, `FUN_00495bc0`) aren't ported yet. The
+-- (`FUN_004903f0`), 1 the move (`FUN_00490890`), 2 the hit (`FUN_00494440`)
+-- and 3 the death (`FUN_00495bc0`). The
 -- move runs by `Type & 0x3f`: 0 and 3 run `funcs_4908BB` (`0x52a480`) before
 -- the clip and `funcs_4908D2` (`0x52a4a8`) after it, by `Routine_1`. Of
 -- those, routine 7 (`0x4930b0`) is the change that room 509's scene starts:
@@ -398,8 +398,8 @@ local function player_ck(e, rate)
     return e:goto_ck(x, z, rate)
 end
 
--- Out of points to regain, or low on life, it goes to routine 6 with `Type`
--- 1, which isn't ported.
+-- Out of points to regain, or low on life, it goes to routine 6 (`mutate`)
+-- with `Type` 1.
 local function spent(e)
     if e:var(REGEN) == 0 or e:life() < 100 then
         e:set_kind(1)

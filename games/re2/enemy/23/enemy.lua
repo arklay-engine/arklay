@@ -2,8 +2,8 @@
 --
 -- `Em_23` runs `Routine_0` from `funcs_4687AE` (`0x527e18`): 0 is the init
 -- (`FUN_00468a10`), 1 the move (`FUN_00468ce0`) and 2 the hit
--- (`FUN_00469cf0`), of which the shrug, the flinch and the gas tank's blast
--- are ported, but not going under at the corridor's end; the death
+-- (`FUN_00469cf0`), of which the shrug, the flinch, the gas tank's blast and
+-- going under at the corridor's end are ported; the death
 -- (3, `FUN_0046a6d0`) isn't ported yet. The
 -- move runs `funcs_468CEB` before its clip and `funcs_468D18` after it, by
 -- `Routine_1`: 0 the entry (`FUN_00468d30`), 1 the rest (`FUN_00469010`), 2
@@ -137,8 +137,8 @@ local function init(e)
     e:set_neck_flags(0)
     e:clip(1, 0, 0)
     e:joint(0x100)
-    -- `Atd[0]`, the head's box, 3000 ahead of the body; `Atd[1]` and
-    -- `Atd[2]`, the body's, aren't modelled.
+    -- `Atd[0]`, the head's box, 3000 ahead of the body; the engine places it,
+    -- with `Atd[1]` and `Atd[2]`, along part 7.
     e:set_body_box(0, 600, 2000, 600)
     e:set_body_ofs_x(3000)
     for index = FLAGS, LAST_VAR do

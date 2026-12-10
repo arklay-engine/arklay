@@ -23,8 +23,8 @@
 -- The menu's rows: ROUGH SKETCH (LEON) or ILLUSTRATION (CLAIRE), MOVIE, 3D
 -- MODEL (CLAIRE only) and EXIT. EXIT ends the gallery and wakes the title.
 -- A button on another row fades the menu out and opens that row's screen:
--- the pictures, the movies, or CLAIRE's 3D models. The models' screen has
--- its panel and its count; the model itself isn't drawn.
+-- the pictures, the movies, or CLAIRE's 3D models. The models' screen draws
+-- the turning model with its panel and its count.
 
 local M = {}
 

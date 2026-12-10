@@ -25,9 +25,8 @@
 -- `Type` 1 takes state 3 (`FUN_00474b80`): it rides in the body in
 -- `enemy_work[0]` (Ben in room 301, the G adult in its birth) until the
 -- scene lets it out.
--- Not ported: the shot's hits,
--- `Routine_0` 3's `Routine_1` 0x13, and the parts'
--- squash and colours as drawn (only their counts are kept, in vars).
+-- Not ported: `Routine_0` 3's `Routine_1` 0x13, and the parts' squash and
+-- colours as drawn (only their counts are kept, in vars).
 
 local HISTORY <const> = 0 -- 0 to 5: `+0x218, +0x21a, +0x21c, +0x21e, +0x224, +0x226`.
 local RGB <const> = 6 -- The parts' `Poly_rgb` (all ten alike).
