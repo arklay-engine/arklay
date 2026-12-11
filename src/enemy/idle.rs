@@ -12,8 +12,7 @@
 //! room collision probe fires, then plays the knock animation; the move uses
 //! the walk layer's pre-checked [`super::walk::try_advance_xz`], which commits
 //! a clear step and rolls a blocked one back. The voice cue the original plays
-//! on the hit is out of M9 scope (no voice), so only the animation state
-//! advances.
+//! on the hit isn't played, so only the animation state advances.
 //!
 //! Behaviours 2 and 3 are the two scripted deaths. Their type-0 blood sprays
 //! now go into the effect pool: the port approximates the original's dead-move
@@ -123,12 +122,11 @@ pub fn init(
     // variant-Wesker overrides, and point the entity at its SCA hit record.
     // The port resolves the shadow through [`data::character_shadow`] where
     // the shadow is queued and derives the SCA volume in the collision layer,
-    // so nothing is stored here. The handlers' remaining work is not
-    // observable in this port: the ambient joint tints and the joint flag bit
-    // wounded Rebecca clears have no joint-colour support ([`super`] documents
-    // that deviation), and Wesker's zeroed tracking-joint yaw/pitch and 0x10
-    // pitch step have no analogue until the renderer slews a real joint (the
-    // port's look-at steps the entity yaw instead).
+    // so nothing is stored here. The handlers' remaining work isn't done: the
+    // ambient joint tints and the joint flag bit wounded Rebecca clears
+    // ([`super`] documents that deviation), and Wesker's zeroed tracking-joint
+    // yaw/pitch and 0x10 pitch step (the look-at instruction writes its own
+    // steps).
     entity.blend_counter = 0;
     clock.advance(entity, clips, false, INIT_BLEND_STEP);
 }
@@ -137,12 +135,13 @@ pub fn init(
 /// Rebecca and Wesker init handlers:
 ///
 /// - Rebecca (and her cutscene alias) with the partner-alive scenario bit set
-///   opens on the wounded clip/frame; the three tinted joints and the resized
-///   shadow are presentation and stay deferred with the shadow stretch.
+///   opens on the wounded clip/frame; the three tinted joints aren't applied.
 /// - Wesker (and his alias) with the variant scenario bit set opens on his
-///   later clip/frame; the enlarged shadow is likewise deferred, and the
-///   tracking joint's zeroed yaw/pitch and 0x10 pitch step have no analogue
-///   until joint-level control exists.
+///   later clip/frame; the tracking joint's zeroed yaw/pitch and 0x10 pitch
+///   step aren't written.
+///
+/// Both variants' shadow overrides are applied by [`data::character_shadow`]
+/// where the shadow is queued.
 /// - Wesker in the lab power room additionally gets status bit 1, the
 ///   original's deactivation bit, which takes him out of the entity/player
 ///   separation pass while he still renders and animates.

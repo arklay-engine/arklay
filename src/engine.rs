@@ -9,12 +9,10 @@
 //!   (flags word bit 0) plays the 0x0c reach animation first through
 //!   [`crate::player::LockedAction::Interact`] and the viewer opens when it
 //!   completes; an ungated entry opens instantly, exactly like the original.
-//!   The document handler (`set_room_event_flag`, mode 8) shows global 0xC6
-//!   and files the entry instead of running the original's file-list screen:
-//!   the state-8 art, layout and navigation are a separate slice;
-//! - no map tab: a map pick-up raises its RoomFlags owned bit, but
-//!   `ITEM_M2`'s `MAP*.TIM` pages and `Map_blue.tim` stay unpacked and the map
-//!   screen is untouched;
+//!   The document handler (`set_room_event_flag`, mode 8) opens the FILE
+//!   reader on the picked entry, then shows global 0xC6 and files it, instead
+//!   of running the original's file-list screen: the state-8 art, layout and
+//!   navigation are a separate slice;
 //! - the crank hex's (item 0x1E) texture-dirty write has no analogue in the
 //!   port's direct-decode design and is a no-op;
 //! - no mirror reflection of item meshes or sparkle billboards: the M11 mirror

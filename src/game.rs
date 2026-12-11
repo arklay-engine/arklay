@@ -1835,8 +1835,8 @@ pub enum ItemViewKind {
     /// then global 0xC1's "you got it" line, with the award when it closes.
     GotItem,
     /// A document (`set_room_event_flag`, `MSF_PICKUP_SCREEN`): the original
-    /// runs its file-list screen; the port shows global 0xC6 and files the
-    /// entry.
+    /// runs its file-list screen; the port opens the FILE reader on the entry,
+    /// then shows global 0xC6 and files it.
     Document,
     /// A door key used down to an empty stack (`use_room_action_item`'s
     /// `MSF_MENU_KEY_DEPLETED`): the selected key's model intro, then global

@@ -16,10 +16,10 @@
 //!   has not been ported yet therefore stays empty until its script lands.
 //! - **Weapon-joint spawns use the entity matrix.** Handler 08's muzzle and
 //!   secondary flash live in the weapon hand's joint space in the original
-//!   (`joints + 0x70C`); the port has no game-layer joint matrices, so it
-//!   attaches them to the character's entity matrix with the original
-//!   per-frame offsets. The death blood sheets use the same approximation, so
-//!   the paint pivots around the body instead of the exact hand/wound.
+//!   (`joints + 0x70C`); the port attaches them to the character's entity
+//!   matrix with the original per-frame offsets. The death blood sheets use the
+//!   same approximation, so the paint pivots around the body instead of the
+//!   exact hand/wound.
 //! - **Flamethrower cues are timing-only.** The two looping enemy-bank 3D cues
 //!   (ids `0x1E`/`0x1F`) have no packed WAV, so handler 08 reproduces their
 //!   countdown loop but queues no audio.
@@ -31,13 +31,8 @@
 //!   variant-Wesker tint/resize overrides, but the original's per-entity quad
 //!   at `entity+0xE4` is not modelled, so the scripted deaths' growing ground
 //!   billboard stays deferred.
-//! - **Joint tints and hiding are not applied.** The wounded Rebecca joint
-//!   tints, the joint flag bit her init clears, Wesker's zeroed tracking-joint
-//!   yaw/pitch and 0x10 pitch step, and the `model_op`/`objs_hide` joint
-//!   colour/visibility writes have no renderer support yet.
-//! - **Look-at is simplified.** The original slews a tracking joint every
-//!   update; this port stores the target and steps the entity yaw in the walk
-//!   layer.
+//! - **Character joint tints are not applied.** The wounded Rebecca joint
+//!   tints and the joint flag bit her init clears aren't modelled.
 //! - **Pathfinding starts from fresh scratch.** [`walk::zone_path_find`] ports
 //!   the original's distance-weighted CW/CCW ring walk over the zone graph,
 //!   including the `to.z == 0` zone-index entry, but seeds each walk's scratch
