@@ -504,8 +504,8 @@ byte-identical.
 | `[`, `]` | Left / right shoulder | L1/R1: page the item box |
 | `Esc`, `Backspace` | East (B / Circle) | Cancel (menus, character select, load screen) |
 | `Shift` | West (X / Square) | Run (hold) |
-| `Shift` + `,` | Previous camera cut |
-| `Shift` + `.` | Next camera cut |
+| `Shift` + `,` | | Previous camera cut |
+| `Shift` + `.` | | Next camera cut |
 | `F4` | Port-only debug render modes: normal, background only, masks only, models only, the AOT overlay, collision wireframe, solid collision, and collision drawn over the scene from the cut camera |
 | `F1` (gamepad Back + Start together) | Port-only debug tools: freeze the room and open the tool list (room select, inventory, player, flags, cheats, save/load, item box, clear game, controls, display); Esc backs out one level, F1 closes |
 | `F2`, `F3` | Port-only game speed: F2 steps down and F3 up, 1x to 3x in 0.5x steps; the new speed shows briefly in the bottom-left corner |
@@ -683,12 +683,11 @@ regression/cross-check, not an independent oracle.
 
 ## Hardening and release
 
-- `AGENTS.md` has the engine's working rules: determinism, untrusted pack
-  input and the decode caps in `src/budget.rs`, and the real-asset tests.
+- Pack input is untrusted; `src/budget.rs` holds the decode caps.
 - `tests/perf_real.rs` holds the frame-time budgets and their last
   measurements; `ARKLAY_PERF_BUDGET_MS` overrides the per-tick p95 budget in
   the ignored performance test.
-- The local check has tiers (`AGENTS.md` has the full policy):
+- The local check has tiers (described at the top of `scripts/check.sh`):
   `./scripts/check.sh` is the session tier, which runs fmt, clippy
   `--all-targets --all-features -D warnings`, the unit and fast integration
   tests and the doc build, in the `fast-release` profile (release code
