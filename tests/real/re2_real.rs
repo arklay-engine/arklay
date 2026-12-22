@@ -1341,6 +1341,7 @@ fn no_event_holds_the_player_for_good() {
                         objects: &[],
                         bodies: &[],
                         key_trg: 0,
+                        player_angle: None,
                     };
                     let arrived = arklay::player2::player_move(
                         &mut game.re2.player,
