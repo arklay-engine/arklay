@@ -1,3 +1,4 @@
 /target
 *.akpak
 __pycache__/
+/oracle/re2-sweep.d/.lock
