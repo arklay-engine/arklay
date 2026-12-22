@@ -33,16 +33,20 @@ if [[ -z "$src" ]]; then
     # costs minutes rather than seconds. So pick the checkout whose build's
     # commit (plus its uncommitted edits) differs from this HEAD by the fewest
     # lines, and among equals the one built last. The build time is the newest `arklay`
-    # artifact: the directory's own mtime only changes when an entry is added.
+    # artifact: the directory's own mtime only changes when an entry is added. Cargo
+    # puts it in the profile's folder, and before 1.100 in `deps/` too, which a test
+    # build alone fills.
     head=$(git rev-parse HEAD)
     while read -r line; do
         [[ "$line" == worktree\ * ]] || continue
         tree=${line#worktree }
         [[ "$(cd "$tree" 2>/dev/null && pwd -P)" == "$here" ]] && continue
-        [[ -d "$tree/target/fast-release/deps" ]] || continue
-        stamp=$(find "$tree/target/fast-release/deps" -maxdepth 1 \
-            \( -name 'arklay-*' -o -name 'libarklay-*' \) -printf '%T@\n' 2>/dev/null |
-            sort -n | tail -n 1)
+        [[ -d "$tree/target/fast-release" ]] || continue
+        stamp=$({
+            find "$tree/target/fast-release" "$tree/target/fast-release/deps" -maxdepth 1 -type f \
+                \( -name arklay -o -name libarklay.rlib -o -name 'arklay-*' -o -name 'libarklay-*' \) \
+                -printf '%T@\n' 2>/dev/null || true
+        } | sort -n | tail -n 1)
         [[ -n "$stamp" ]] || continue
         # What the build was made from: HEAD as of the build, from the reflog
         # (a checkout pulled since its last build still has the old build).
