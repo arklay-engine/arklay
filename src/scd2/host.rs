@@ -718,6 +718,9 @@ const PARTNER_BIT: u8 = 3;
 /// `fg_status`'s `0x10000`: the room has a mirror (`Mirror_set`,
 /// `Sce_mirror_init`). `Set_room`'s mask lowers it on the next load.
 pub const MIRROR_STATUS: u8 = 15;
+/// `fg_status`'s `0x400000` (1:9): a room's load pass raises it for the
+/// room's picture to stay off as the door ends (`Set_door`), which takes it.
+const DOOR_END_NO_PICTURE: u8 = 9;
 
 /// `mirror_set`'s plane: the axis it's across (`DWORD_00989e74`'s second
 /// byte: 0 z, 1 x, 2 y), where on it (the third and fourth bytes), and the
@@ -2433,6 +2436,29 @@ impl Re2State {
             *written |= bit;
             *values = if on { *values | bit } else { *values & !bit };
         }
+    }
+
+    /// The tick a door hands back on, if this is it: `fg_stop`'s `0xEF000000`
+    /// is up through it, for `Om_move`, and into the next tick's `Pad_set`,
+    /// and `Set_door`'s last step has just run.
+    pub fn door_hand_back(&mut self) -> bool {
+        if !std::mem::take(&mut self.door_settling) {
+            return false;
+        }
+        self.door_key_stop = true;
+        self.objects_key_stop = true;
+        self.door_end_status();
+        true
+    }
+
+    /// `Set_door`'s last step (`0x4C0840`, case 0xB), the tick after the
+    /// door's animation ended: `fg_status`'s `0x400000`, which the room's load
+    /// pass raised (`set(1, 9, 1)` ahead of a film: room 505's train leaving,
+    /// room 108's arrival from 107 in scenario B), is taken. The original also
+    /// turns the room's picture off for that tick (`Bg_set_mode(2, 0)`), under
+    /// the black the arrival is still drawn in, so the port doesn't.
+    pub fn door_end_status(&mut self) {
+        self.set_flag(STATUS_BANK, DOOR_END_NO_PICTURE, 0);
     }
 
     /// `Set_room`'s `fg_status &= 0xFFF04000` and `fg_rbj_set = 0`, on every
