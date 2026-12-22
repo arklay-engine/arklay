@@ -137,7 +137,7 @@ impl GameState {
         map.routine = ROUTINE_MAP;
         map.sub = SUB_SHOWN;
         self.re2_file.map_floor = floor;
-        self.trace_re2_key_map();
+        self.keep_re2_key_map();
     }
 
     /// One tick of the screen after its start (`St_main03`): the page's
@@ -159,7 +159,7 @@ impl GameState {
             Drawn::Backdrop
         };
         self.re2_key_map = Some(map);
-        self.trace_re2_key_map();
+        self.keep_re2_key_map();
         Some(out)
     }
 
@@ -199,11 +199,12 @@ impl GameState {
         }
     }
 
-    /// The trace's `ip` while the map key's map is up: `Status`'s start
-    /// clears the work block, and only the sub moves.
-    fn trace_re2_key_map(&mut self) {
+    /// The map's bytes in the status task's work block: its routine and sub.
+    /// `St_menu1_map` leaves the START gate as `Status`'s start raised it.
+    fn keep_re2_key_map(&mut self) {
         if let Some(map) = self.re2_key_map {
-            self.re2_items_trace = format!("{},0,0,0,0,0,0,0", map.sub);
+            self.re2_status_work.routine = map.routine;
+            self.re2_status_work.sub = map.sub;
         }
     }
 
@@ -272,7 +273,8 @@ mod tests {
         game.init_re2_status();
         game.start_re2_key_map();
         assert_eq!(game.re2_map_trace(), "2,50,0");
-        assert_eq!(game.re2_items_trace, "0,0,0,0,0,0,0,0");
+        assert_eq!(game.re2_status_work.items_trace(), "0,0,0,0,0,0,0,0");
+        assert_eq!(game.re2_status_work.routine, ROUTINE_MAP);
         // The start's tick draws nothing; the first tick of `St_main03`
         // steps the blink and draws the map.
         assert_eq!(game.re2_key_map_view(), None);
@@ -291,13 +293,13 @@ mod tests {
         let out = tick(&mut game, UP);
         assert_eq!(out.sounds, vec![Sound::Cursor]);
         assert_eq!(game.re2_map_trace(), "3,54,0");
-        assert_eq!(game.re2_items_trace, "1,0,0,0,0,0,0,0");
+        assert_eq!(game.re2_status_work.items_trace(), "1,0,0,0,0,0,0,0");
         assert_eq!(game.re2_key_map_view(), Some(None));
         // The key still held does nothing on the load's tick.
         let out = tick(&mut game, UP);
         assert!(out.sounds.is_empty());
         assert_eq!(game.re2_map_trace(), "3,2,0");
-        assert_eq!(game.re2_items_trace, "0,0,0,0,0,0,0,0");
+        assert_eq!(game.re2_status_work.items_trace(), "0,0,0,0,0,0,0,0");
         let view = game.re2_key_map_view().unwrap().unwrap();
         assert_eq!((view.floor, view.map), (3, 2));
         assert!(view.marker.is_none());
@@ -330,11 +332,13 @@ mod tests {
         assert_eq!(out.sounds, vec![Sound::Cancel]);
         assert_eq!(game.re2_map_trace(), "2,54,0");
         assert_eq!(game.re2_key_map.unwrap().routine, ROUTINE_FADE_SET);
+        assert_eq!(game.re2_status_work.routine, ROUTINE_FADE_SET);
         for routine in [ROUTINE_FADE_WAIT, ROUTINE_FADE_WAIT] {
             // The keys do nothing any more.
             let out = tick(&mut game, UP);
             assert_eq!(out, KeyMapOutcome::default());
             assert_eq!(game.re2_key_map.unwrap().routine, routine);
+            assert_eq!(game.re2_status_work.routine, routine);
             assert_eq!(game.re2_map_trace(), "2,54,0");
             assert!(matches!(game.re2_key_map_view(), Some(Some(_))));
         }

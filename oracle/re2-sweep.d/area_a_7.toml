@@ -1018,9 +1018,7 @@ frame_stride = 32
 setup = { pos = [-21960, 0, -22080], angle = 3086, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:4"]
 record = "--start claire --rush 328 --warp 704:-21960:0:-22080:3086:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.14
 reached = "yes"
 
@@ -1039,9 +1037,7 @@ frame_stride = 32
 setup = { pos = [-22920, 0, -24480], angle = 657, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:4"]
 record = "--start claire --rush 328 --warp 704:-22920:0:-24480:657:0"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.12
 reached = "yes"
 
@@ -1079,9 +1075,7 @@ frame_stride = 32
 setup = { pos = [-21960, 0, -22080], angle = 3086, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:4"]
 record = "--start claire --rush 328 --warp 704:-21960:0:-22080:3086:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.14
 reached = "yes"
 
@@ -1170,9 +1164,7 @@ frame_stride = 32
 setup = { pos = [-21960, 0, -22200], angle = 3072, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:4"]
 record = "--rush 328 --warp 704:-21960:0:-22200:3072:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.13
 reached = "yes"
 
@@ -1189,9 +1181,7 @@ frame_stride = 32
 setup = { pos = [-22560, 0, -24360], angle = 1049, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:4"]
 record = "--rush 328 --warp 704:-22560:0:-24360:1049:0"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.12
 reached = "yes"
 
@@ -1225,9 +1215,7 @@ frame_stride = 32
 setup = { pos = [-21960, 0, -22200], angle = 3072, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:4"]
 record = "--rush 328 --warp 704:-21960:0:-22200:3072:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.13
 reached = "yes"
 

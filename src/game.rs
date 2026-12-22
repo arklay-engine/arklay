@@ -1066,9 +1066,10 @@ const ITEM_GET_UNCUT_TICK: u8 = 8;
 /// many ticks after the window's sixth.
 const ITEM_GET_FILE_FADE_TICKS: u8 = 5;
 /// `St_main02`'s routines in the page's byte (`0x691F61`): `St_get_check`,
-/// then `St_get_item`.
+/// then `St_get_item`, or a file's `St_get_file`.
 const ITEM_GET_ROUTINE_CHECK: u8 = 2;
 const ITEM_GET_ROUTINE_ITEM: u8 = 3;
+const ITEM_GET_ROUTINE_FILE: u8 = 4;
 /// `St_get_item`'s subs in `0x691F62`: the question, the fly, the take, a
 /// no's count out (from 4, a tick each), and the personal slot's wait and
 /// its last tick.
@@ -1078,8 +1079,6 @@ const ITEM_GET_SUB_TAKE: u8 = 3;
 const ITEM_GET_SUB_REFUSE: u8 = 4;
 const ITEM_GET_SUB_PERSONAL: u8 = 0x13;
 const ITEM_GET_SUB_PERSONAL_FLY: u8 = 0x14;
-/// `St_get_file`'s sub when the reader exits, which the close leaves.
-const ITEM_GET_FILE_SUB_EXIT: u8 = 6;
 
 /// What `room_set` (0x00477904) backs up when the model byte makes the
 /// player Rebecca in Chris's game, and puts back when it makes him Chris
@@ -3748,9 +3747,9 @@ pub struct GameState {
     pub re2_message_stop_raised: bool,
     /// RE2's status screen's item page while the screen is up.
     pub re2_items: Option<status2::ItemPage>,
-    /// The item page's bytes as the trace's `ip` shows them; like the
-    /// original's work block they stay after the screen closes.
-    pub re2_items_trace: String,
+    /// The status task's work block, which every one of its screens writes
+    /// and which stays after the screen closes.
+    pub re2_status_work: status2::work::StatusWork,
     /// The FILE page's work bytes and the screen's shared blink, which
     /// persist across the screen's openings as the original's do.
     pub re2_file: status2::files::FileWork,
@@ -3783,9 +3782,6 @@ pub struct GameState {
     pub re2_hikidashi: hikidashi2::Hikidashi,
     /// RE2's item box page while its screen is up.
     pub re2_box: Option<itembox2::BoxPage>,
-    /// The box page's bytes as the trace shows them; they stay after the
-    /// screen closes, as the original's do.
-    pub re2_box_bytes: itembox2::BoxPage,
     /// The lid's swing ended this tick: the box's screen opens on the next
     /// (game mode 1).
     pub re2_box_open: bool,
@@ -4399,7 +4395,7 @@ impl Default for GameState {
             re2_message_stop_pending: None,
             re2_message_stop_raised: false,
             re2_items: None,
-            re2_items_trace: status2::ItemPage::CLEARED_TRACE.to_string(),
+            re2_status_work: status2::work::StatusWork::default(),
             re2_file: status2::files::FileWork::default(),
             pad_repeat: pad_repeat::PadRepeat::default(),
             re2_items_start: None,
@@ -4411,7 +4407,6 @@ impl Default for GameState {
             re2_save_fired: None,
             re2_hikidashi: hikidashi2::Hikidashi::default(),
             re2_box: None,
-            re2_box_bytes: itembox2::BoxPage::default(),
             re2_box_open: false,
             re2_status_raised: false,
             re2_status_gate_held: false,
@@ -9933,12 +9928,15 @@ impl GameState {
     /// `Status`'s start (`0x501BD0`), whichever screen the task shows: the
     /// Side Pack's item flag gives the inventory its ten slots, and Leon
     /// has his lighter back once the G-Virus is gone (scenario flag 0xA2,
-    /// room 611's), with the slot's count as it was.
+    /// room 611's), with the slot's count as it was. The work block starts
+    /// over: the cursors the last screen left are gone on this tick, the one
+    /// before the screen's first.
     pub(crate) fn start_re2_status_task(&mut self) {
         use crate::scd2::host::{ITEM_BANK, SCENARIO_BANK, STATUS_BANK, STATUS_PLAYER};
         const SIDE_PACK_FLAG: u8 = 0x3F;
         const GVIRUS_GONE_FLAG: u8 = 0xA2;
         const LIGHTER: u8 = 0x2F;
+        self.re2_status_work.start();
         if self.re2.flag(ITEM_BANK, SIDE_PACK_FLAG) {
             self.re2.inventory_size = 10;
             // An open page's slots are the inventory's, padded: the new
@@ -10015,7 +10013,11 @@ impl GameState {
             // 0x60A)`, for every pick-up.
             self.pad_repeat.set(pad_repeat::STATUS_SETTING);
             self.start_re2_status_task();
-            self.re2_item_get_page_open(file_of_item(item).is_none());
+            // `St_init02` (`0x4FD2C0`) starts an item's window in routine 2,
+            // `St_get_check`; a file's routine waits for the fade.
+            if file_of_item(item).is_none() {
+                self.re2_status_work.routine = ITEM_GET_ROUTINE_CHECK;
+            }
             // Game mode's step 5 zeroes `fg_stop` there, which a drawer's
             // open raised.
             self.re2_drawer_window_stop(true);
@@ -10147,30 +10149,29 @@ impl GameState {
         if phase == Re2ItemGetPhase::FileFade && ticks > 0 {
             self.re2_file.page_draws = self.re2_file.page_draws.saturating_add(1);
         }
-        self.re2_item_get_page_tick(phase, ticks, get.file.is_some());
         get.phase = phase;
         get.ticks = ticks;
+        self.re2_item_get_page_tick(&get);
         self.re2_item_get = Some(get);
         cues
     }
 
-    /// The get-item window's `Status` start, whose page bytes the item box's
-    /// page shares; for an item, `St_init02` (`0x4FD2C0`) then sets routine
-    /// 2, `St_get_check`. A file's reader (its routine 4 and `St_get_file`'s
-    /// subs) is not modelled: its routine stays 0 until the close.
-    fn re2_item_get_page_open(&mut self, item: bool) {
-        self.re2_box_bytes.status_start();
-        if item {
-            self.re2_box_bytes.routine = ITEM_GET_ROUTINE_CHECK;
-        }
-    }
-
-    /// The page bytes `St_get_item` (`0x4FD6F0`) and `St_main02` leave on
-    /// this tick of the window's `phase`. A file's reader runs its own
-    /// routines, of which only the sub it exits on is kept.
-    fn re2_item_get_page_tick(&mut self, phase: Re2ItemGetPhase, ticks: u8, file: bool) {
-        let page = &mut self.re2_box_bytes;
-        match phase {
+    /// The page bytes this tick of the window leaves in the status task's
+    /// work: `St_get_item`'s (`0x4FD6F0`), a file's `St_get_file`'s
+    /// (`0x4FDC70`) and `St_main02`'s.
+    fn re2_item_get_page_tick(&mut self, get: &Re2ItemGet) {
+        let ticks = get.ticks;
+        let page = &mut self.re2_status_work;
+        match get.phase {
+            // The fade's end sets the reader's routine, and each of its
+            // ticks its sub and count, to the take's.
+            Re2ItemGetPhase::FileRead => {
+                if let Some(file) = &get.file {
+                    page.routine = ITEM_GET_ROUTINE_FILE;
+                    page.sub = file.sub();
+                    page.count = file.count();
+                }
+            }
             // Sub 0x13 counts `0x691F63` up a tick each, and sub 0x14 takes
             // its last tick.
             Re2ItemGetPhase::Wait if ticks + 1 < ITEM_GET_WAIT_TICKS => page.count = ticks,
@@ -10184,9 +10185,15 @@ impl GameState {
                     page.count = 0;
                 }
                 page.sub = ITEM_GET_SUB_FLY;
+                page.step = get.fly.steps();
             }
             // Sub 3 on the tick before the take, whose end is sub 0.
-            Re2ItemGetPhase::Fly if ticks + 1 == ITEM_GET_TAKE_TICK => page.sub = ITEM_GET_SUB_TAKE,
+            Re2ItemGetPhase::Fly => {
+                page.step = get.fly.steps();
+                if ticks + 1 == ITEM_GET_TAKE_TICK {
+                    page.sub = ITEM_GET_SUB_TAKE;
+                }
+            }
             Re2ItemGetPhase::Shown if ticks == 0 => page.sub = 0,
             // Sub 4 counts up to 0x12, which starts the close.
             Re2ItemGetPhase::Refuse => page.sub = ITEM_GET_SUB_REFUSE + ticks,
@@ -10194,9 +10201,6 @@ impl GameState {
             // for it, to the task's exit.
             Re2ItemGetPhase::Close if ticks == 0 => {
                 page.routine = itembox2::ROUTINE_FADE_SET;
-                if file {
-                    page.sub = ITEM_GET_FILE_SUB_EXIT;
-                }
             }
             Re2ItemGetPhase::Close if ticks == 1 => page.routine = itembox2::ROUTINE_FADE_WAIT,
             _ => {}
@@ -10212,7 +10216,7 @@ impl GameState {
         check: &Result<crate::scd2::host::ItemGetSlot, u8>,
     ) {
         use crate::scd2::host::ItemGetSlot;
-        let page = &mut self.re2_box_bytes;
+        let page = &mut self.re2_status_work;
         page.routine = ITEM_GET_ROUTINE_ITEM;
         let (sub, count) = match check {
             _ if personal => (ITEM_GET_SUB_PERSONAL, 0),

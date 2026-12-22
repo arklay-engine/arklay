@@ -71,6 +71,11 @@ impl Fly {
         self.steps = steps as u8;
     }
 
+    /// How many ticks the picture still moves (`0x691F64`).
+    pub fn steps(&self) -> u8 {
+        self.steps
+    }
+
     /// One tick of sub 2 (`0x4FD7E6`): while steps are left, down by the
     /// step, right by eight more than the steps left, and smaller by 6 and
     /// 4 down to an icon's 45x30.

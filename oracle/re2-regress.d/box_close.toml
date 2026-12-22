@@ -9,8 +9,6 @@ input_shift = 344
 input_drop_early = true
 ticks = 1050
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,box,snd,fgstat"
-# the status screen's item page keeps its routine and cursor in the bytes `ib` reads, from its start to the box's next one; arklay's `ib` is the box's alone
-ignore = [[666, 879, "ib"]]
 frames = [360, 1049]
 frame_max_mean = 0.22
 # the close's black ticks, and the room's fade back in

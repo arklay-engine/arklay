@@ -98,9 +98,7 @@ frame_stride = 32
 setup = { pos = [-10440, -1800, -2280], angle = 1008, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 2:0"]
 record = "--start claire --rush 328 --warp 200:-10440:-1800:-2280:1008:6"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.14
 reached = "yes"
 
@@ -214,9 +212,7 @@ frame_stride = 32
 setup = { pos = [-9960, -1800, 360], angle = 4057, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 2:0"]
 record = "--start claire --rush 328 --warp 200:-9960:-1800:360:4057:6"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.15
 reached = "yes"
 
@@ -305,9 +301,7 @@ frame_stride = 32
 setup = { pos = [-10440, -1800, -2160], angle = 1010, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 2:0"]
 record = "--rush 328 --warp 200:-10440:-1800:-2160:1010:6"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.14
 reached = "yes"
 
@@ -409,9 +403,7 @@ frame_stride = 32
 setup = { pos = [-10080, -1800, 360], angle = 4061, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 2:0"]
 record = "--rush 328 --warp 200:-10080:-1800:360:4061:6"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.16
 reached = "yes"
 
@@ -468,9 +460,7 @@ frame_stride = 32
 setup = { pos = [-18960, 0, -25200], angle = 1024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, -11264, -3598, 1]] }
 requires = ["room == 2:1"]
 record = "--start claire --rush 328 --warp 201:-18960:0:-25200:1024:0"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.04
 reached = "yes"
 
@@ -584,9 +574,7 @@ frame_stride = 32
 setup = { pos = [-24840, 0, -18240], angle = 2743, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, -11264, -3598, 1]] }
 requires = ["room == 2:1"]
 record = "--start claire --rush 328 --warp 201:-24840:0:-18240:2743:2"
-expect = { tick = 548, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "204/300"
-differs = "ip 96"
+expect = "match"
 frame_mean = 0.05
 reached = "yes"
 
@@ -656,9 +644,7 @@ frame_stride = 32
 setup = { pos = [-18960, 0, -25080], angle = 1024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, -11264, -3598, 1]] }
 requires = ["room == 2:1"]
 record = "--rush 328 --warp 201:-18960:0:-25080:1024:0"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.03
 reached = "yes"
 
@@ -1247,9 +1233,7 @@ frame_stride = 32
 setup = { pos = [-25440, 0, -18000], angle = 2012, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 2:3"]
 record = "--start claire --rush 328 --warp 203:-25440:0:-18000:2012:1"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.06
 reached = "yes"
 
@@ -1268,9 +1252,7 @@ frame_stride = 32
 setup = { pos = [-19560, -1800, -25320], angle = 1052, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 2:3"]
 record = "--start claire --rush 328 --warp 203:-19560:-1800:-25320:1052:4"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.16
 reached = "yes"
 
@@ -1289,9 +1271,7 @@ frame_stride = 32
 setup = { pos = [-20280, 0, -21960], angle = 2048, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 2:3"]
 record = "--start claire --rush 328 --warp 203:-20280:0:-21960:2048:3"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.02
 reached = "yes"
 
@@ -1310,9 +1290,7 @@ frame_stride = 32
 setup = { pos = [-20280, 0, -21960], angle = 2048, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 2:3"]
 record = "--start claire --rush 328 --warp 203:-20280:0:-21960:2048:3"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.02
 reached = "no"
 
@@ -1422,9 +1400,7 @@ frame_stride = 32
 setup = { pos = [-18960, 0, -25320], angle = 1024, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 2:3"]
 record = "--rush 328 --warp 203:-18960:0:-25320:1024:4"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.13
 reached = "yes"
 
@@ -1441,9 +1417,7 @@ frame_stride = 32
 setup = { pos = [-25320, 0, -18000], angle = 2017, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 2:3"]
 record = "--rush 328 --warp 203:-25320:0:-18000:2017:1"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.06
 reached = "yes"
 
@@ -1460,9 +1434,7 @@ frame_stride = 32
 setup = { pos = [-19560, -1800, -25320], angle = 1052, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 2:3"]
 record = "--rush 328 --warp 203:-19560:-1800:-25320:1052:4"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.19
 reached = "yes"
 
@@ -1479,9 +1451,7 @@ frame_stride = 32
 setup = { pos = [-23400, 0, -21960], angle = 0, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:3"]
 record = "--rush 328 --warp 203:-23400:0:-21960:0:0"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.0
 reached = "yes"
 
@@ -1498,9 +1468,7 @@ frame_stride = 32
 setup = { pos = [-23400, 0, -21960], angle = 0, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:3"]
 record = "--rush 328 --warp 203:-23400:0:-21960:0:0"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.0
 reached = "no"
 
@@ -2412,9 +2380,7 @@ frame_stride = 32
 setup = { pos = [-17280, 0, -8760], angle = 3089, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 2:6"]
 record = "--start claire --rush 328 --warp 206:-17280:0:-8760:3089:10"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.03
 reached = "yes"
 
@@ -2539,9 +2505,7 @@ frame_stride = 32
 setup = { pos = [-17280, 0, -8880], angle = 3087, health = 200, rnd = 6114, camera = 10 }
 requires = ["room == 2:6"]
 record = "--rush 328 --warp 206:-17280:0:-8880:3087:10"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.03
 reached = "yes"
 
@@ -2558,9 +2522,7 @@ frame_stride = 32
 setup = { pos = [-23640, 0, -18840], angle = 2028, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:6"]
 record = "--rush 328 --warp 206:-23640:0:-18840:2028:2"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.09
 reached = "yes"
 
@@ -2706,9 +2668,7 @@ frame_stride = 32
 setup = { pos = [-14160, 0, -10560], angle = 4069, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 16398, -3603], [1, -14160, -10560], [2, -14160, -10560], [3, 10572, 9548]], enemy_speed = [[0, -8189, 11328, 16160], [1, 24121, 30720, 27173], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 2:7"]
 record = "--start claire --rush 328 --warp 207:-14160:0:-10560:4069:4"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "172/300"
-differs = "ip 128"
+expect = "match"
 frame_mean = 0.14
 reached = "yes"
 
@@ -2727,9 +2687,7 @@ frame_stride = 32
 setup = { pos = [-14160, 0, -10560], angle = 3730, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 16398, -3603], [1, -14160, -10560], [2, -14160, -10560], [3, 10572, 9548]], enemy_speed = [[0, -8189, 11328, 16160], [1, 24121, 30720, 27173], [2, -22461, 0, -19391], [3, 1, 1, 1]] }
 requires = ["room == 2:7"]
 record = "--start claire --rush 328 --warp 207:-14160:0:-10560:3730:4"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "172/300"
-differs = "ip 128"
+expect = "match"
 frame_mean = 0.14
 reached = "yes"
 
@@ -2909,9 +2867,7 @@ frame_stride = 32
 setup = { pos = [-14280, 0, -10680], angle = 4020, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 16398, -3603], [1, -14280, -10680], [2, -14280, -10680], [3, 6376, 9547]], enemy_speed = [[0, -8189, 11328, 16160], [1, 24121, 30720, 27173], [2, -22461, 0, -19391], [3, 2115, 2115, 2115]] }
 requires = ["room == 2:7"]
 record = "--rush 328 --warp 207:-14280:0:-10680:4020:4"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.19
 reached = "yes"
 
@@ -2928,9 +2884,7 @@ frame_stride = 32
 setup = { pos = [-14280, 0, -10680], angle = 3716, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 16398, -3603], [1, -14280, -10680], [2, -14280, -10680], [3, 6376, 9547]], enemy_speed = [[0, -8189, 11328, 16160], [1, 24121, 30720, 27173], [2, -22461, 0, -19391], [3, 2115, 2115, 2115]] }
 requires = ["room == 2:7"]
 record = "--rush 328 --warp 207:-14280:0:-10680:3716:4"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "172/300"
-differs = "ip 128"
+expect = "match"
 frame_mean = 0.14
 reached = "yes"
 
@@ -3110,9 +3064,7 @@ frame_stride = 32
 setup = { pos = [-17160, 0, -19440], angle = 2048, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:8"]
 record = "--start claire --rush 328 --warp 208:-17160:0:-19440:2048:2"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.06
 reached = "yes"
 
@@ -3226,9 +3178,7 @@ frame_stride = 32
 setup = { pos = [-20040, 0, -18240], angle = 0, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:8"]
 record = "--start claire --rush 328 --warp 208:-20040:0:-18240:0:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.1
 reached = "yes"
 
@@ -3313,9 +3263,7 @@ frame_stride = 32
 setup = { pos = [-16920, 0, -19440], angle = 2048, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:8"]
 record = "--rush 328 --warp 208:-16920:0:-19440:2048:2"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.06
 reached = "yes"
 
@@ -3417,9 +3365,7 @@ frame_stride = 32
 setup = { pos = [-20280, 0, -18240], angle = 0, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:8"]
 record = "--rush 328 --warp 208:-20280:0:-18240:0:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.08
 reached = "yes"
 
@@ -3457,9 +3403,7 @@ frame_stride = 32
 setup = { pos = [-21720, 0, -23760], angle = 3117, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -21720, -23760], [1, -21720, -23760], [2, -21720, -23760], [3, 0, 0], [4, 0, 0], [5, 0, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, -1468, -323, 4074], [3, -1468, -323, 4074], [4, -1468, -323, 4074], [5, -1468, -323, 4074]] }
 requires = ["room == 2:9"]
 record = "--start claire --rush 328 --warp 209:-21720:0:-23760:3117:0"
-expect = { tick = 388, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "198/300"
-differs = "ip 102"
+expect = "match"
 frame_mean = 0.57
 reached = "yes"
 
@@ -3478,9 +3422,7 @@ frame_stride = 32
 setup = { pos = [-23520, 0, -20520], angle = 1024, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 3902, -3011], [1, -5586, 128], [2, 0, 0], [3, -23520, -20520], [4, -23520, -20520], [5, -23520, -20520]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, -1468, -323, 4074], [3, -1468, -323, 4074], [4, -1468, -323, 4074], [5, -1468, -323, 4074]] }
 requires = ["room == 2:9"]
 record = "--start claire --rush 328 --warp 209:-23520:0:-20520:1024:3"
-expect = { tick = 388, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "198/300"
-differs = "ip 102"
+expect = "match"
 frame_mean = 0.23
 reached = "yes"
 
@@ -3499,9 +3441,7 @@ frame_stride = 32
 setup = { pos = [-25680, 0, -24240], angle = 2048, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -25680, -24240], [1, -25680, -24240], [2, -25680, -24240], [3, 0, 0], [4, 0, 0], [5, 0, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, -1468, -323, 4074], [3, -1468, -323, 4074], [4, -1468, -323, 4074], [5, -1468, -323, 4074]] }
 requires = ["room == 2:9"]
 record = "--start claire --rush 328 --warp 209:-25680:0:-24240:2048:0"
-expect = { tick = 508, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "198/300"
-differs = "ip 102"
+expect = "match"
 frame_mean = 0.39
 reached = "yes"
 
@@ -3742,9 +3682,7 @@ frame_stride = 32
 setup = { pos = [-15840, 0, 5280], angle = 3109, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, -15840, 5280], [1, -15840, 5280], [2, -15840, 5280], [3, -15840, 5280], [4, -15840, 5280], [5, -15840, 5280]], enemy_speed = [[0, -272, -11488, 8240], [1, -22461, 0, -19391], [2, 23092, 146, 2048], [3, 26600, 146, 0], [4, 30108, 146, 9472], [5, -31920, 146, 1024]] }
 requires = ["room == 2:16"]
 record = "--start claire --rush 328 --warp 20A:-15840:0:5280:3109:6"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.18
 reached = "yes"
 
@@ -3897,9 +3835,7 @@ frame_stride = 32
 setup = { pos = [-15840, 0, 5280], angle = 3109, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, -15840, 5280], [1, -15840, 5280], [2, -15840, 5280], [3, -15840, 5280], [4, -15840, 5280], [5, -15840, 5280]], enemy_speed = [[0, -272, -11488, 8240], [1, -22461, 0, -19391], [2, 22688, 146, 0], [3, 26196, 146, 2048], [4, 29704, 146, 5120], [5, -32324, 146, 0]] }
 requires = ["room == 2:16"]
 record = "--rush 328 --warp 20A:-15840:0:5280:3109:6"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.19
 reached = "yes"
 
@@ -3975,9 +3911,7 @@ frame_stride = 32
 setup = { pos = [-2520, 0, -24840], angle = 3551, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -5586, 128], [2, 13370, 13364], [3, 20044, 19276], [4, 3855, 3599], [5, 0, 0]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391], [2, 14644, 14644, 13369], [3, 19532, 19276, 19532], [4, 3855, 3599, 3084], [5, 0, 0, 0]] }
 requires = ["room == 2:17"]
 record = "--start claire --rush 328 --warp 20B:-2520:0:-24840:3551:2"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.19
 reached = "yes"
 
@@ -3996,9 +3930,7 @@ frame_stride = 32
 setup = { pos = [-15600, 0, -15240], angle = 2020, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 8675, 4355], [1, -5586, 128], [2, -15600, -15240], [3, 20044, 19276], [4, 3855, 3599], [5, 0, 0]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391], [2, 14644, 14644, 13369], [3, 19532, 19276, 19532], [4, 3855, 3599, 3084], [5, 0, 0, 0]] }
 requires = ["room == 2:17"]
 record = "--start claire --rush 328 --warp 20B:-15600:0:-15240:2020:8"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.16
 reached = "yes"
 
@@ -4036,9 +3968,7 @@ frame_stride = 32
 setup = { pos = [-4920, 0, -13440], angle = 3481, health = 200, rnd = 6114, camera = 11, enemy_dest = [[0, 8675, 4355], [1, -5586, 128], [2, 13370, 13364], [3, 20044, 19276], [4, 3855, 3599], [5, 0, 0]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391], [2, 14644, 14644, 13369], [3, 19532, 19276, 19532], [4, 3855, 3599, 3084], [5, 0, 0, 0]] }
 requires = ["room == 2:17"]
 record = "--start claire --rush 328 --warp 20B:-4920:0:-13440:3481:11"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.24
 reached = "yes"
 
@@ -4108,9 +4038,7 @@ frame_stride = 32
 setup = { pos = [-2160, 0, -23760], angle = 964, health = 200, rnd = 6114, camera = 2, enemy_dest = [[0, 8675, 4355], [1, -5586, 128], [2, 6425, 18761], [3, 19532, 20044], [4, 4234, 20649], [5, 24686, 19808]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391], [2, 14105, 17737, 6425], [3, 19534, 19534, 19531], [4, 4137, 20496, 22874], [5, 19256, 19296, 24638]] }
 requires = ["room == 2:17"]
 record = "--rush 328 --warp 20B:-2160:0:-23760:964:2"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.19
 reached = "yes"
 
@@ -4127,9 +4055,7 @@ frame_stride = 32
 setup = { pos = [-15600, 0, -15240], angle = 2020, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 8675, 4355], [1, -5586, 128], [2, -15600, -15240], [3, 19532, 20044], [4, 4234, 20649], [5, 24686, 19808]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391], [2, 14105, 17737, 6425], [3, 19534, 19534, 19531], [4, 4137, 20496, 22874], [5, 19256, 19296, 24638]] }
 requires = ["room == 2:17"]
 record = "--rush 328 --warp 20B:-15600:0:-15240:2020:8"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.17
 reached = "yes"
 
@@ -4163,9 +4089,7 @@ frame_stride = 32
 setup = { pos = [-5040, 0, -13440], angle = 3584, health = 200, rnd = 6114, camera = 11, enemy_dest = [[0, 8675, 4355], [1, -5586, 128], [2, 6425, 18761], [3, 19532, 20044], [4, 4234, 20649], [5, 24686, 19808]], enemy_speed = [[0, -11264, -3598, 1], [1, -22461, 0, -19391], [2, 14105, 17737, 6425], [3, 19534, 19534, 19531], [4, 4137, 20496, 22874], [5, 19256, 19296, 24638]] }
 requires = ["room == 2:17"]
 record = "--rush 328 --warp 20B:-5040:0:-13440:3584:11"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.24
 reached = "yes"
 
@@ -4262,9 +4186,7 @@ frame_stride = 32
 setup = { pos = [-23400, 0, -20640], angle = 198, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, 3809, -3631], [1, -5586, 128], [2, -23400, -20640], [3, -2502, -847]], enemy_speed = [[0, 4912, 8716, 4353], [1, -22461, 0, -19391], [2, 3081, 2148, 4080], [3, 1033, 1058, 4080]] }
 requires = ["room == 2:18"]
 record = "--start claire --rush 328 --warp 20C:-23400:0:-20640:198:6"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.18
 reached = "yes"
 
@@ -4368,9 +4290,7 @@ frame_stride = 32
 setup = { pos = [-23520, 0, -20880], angle = 4041, health = 200, rnd = 6114, camera = 6, enemy_dest = [[0, 3809, -3631], [1, -5586, 128], [2, -23520, -20880], [3, 30424, 146]], enemy_speed = [[0, 4912, 8716, 4353], [1, -22461, 0, -19391], [2, 1057, 1058, 3760], [3, 9548, 10637, 3760]] }
 requires = ["room == 2:18"]
 record = "--rush 328 --warp 20C:-23520:0:-20880:4041:6"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.18
 reached = "yes"
 
@@ -4425,9 +4345,7 @@ frame_stride = 32
 setup = { pos = [-17640, 0, -25560], angle = 3382, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, -11264, -3598, 1]] }
 requires = ["room == 2:19"]
 record = "--start claire --rush 328 --warp 20D:-17640:0:-25560:3382:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.16
 reached = "yes"
 
@@ -4594,9 +4512,7 @@ frame_stride = 32
 setup = { pos = [-17400, 0, -25680], angle = 3155, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:19"]
 record = "--rush 328 --warp 20D:-17400:0:-25680:3155:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.17
 reached = "yes"
 
@@ -4774,9 +4690,7 @@ frame_stride = 32
 setup = { pos = [-25440, 0, -17400], angle = 2048, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 2:20"]
 record = "--start claire --rush 328 --warp 20E:-25440:0:-17400:2048:5"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.3
 reached = "yes"
 
@@ -4795,9 +4709,7 @@ frame_stride = 32
 setup = { pos = [-24840, 0, -21360], angle = 3840, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:20"]
 record = "--start claire --rush 328 --warp 20E:-24840:0:-21360:3840:2"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.75
 reached = "yes"
 
@@ -4816,9 +4728,7 @@ frame_stride = 32
 setup = { pos = [-21000, 0, -12480], angle = 1061, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 2:20"]
 record = "--start claire --rush 328 --warp 20E:-21000:0:-12480:1061:6"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.1
 reached = "yes"
 
@@ -4890,9 +4800,7 @@ frame_stride = 32
 setup = { pos = [-25320, 0, -17400], angle = 2048, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 2:20"]
 record = "--rush 328 --warp 20E:-25320:0:-17400:2048:5"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.32
 reached = "yes"
 
@@ -4909,9 +4817,7 @@ frame_stride = 32
 setup = { pos = [-22800, 0, -23400], angle = 3206, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 2:20"]
 record = "--rush 328 --warp 20E:-22800:0:-23400:3206:1"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.24
 reached = "yes"
 
@@ -4928,9 +4834,7 @@ frame_stride = 32
 setup = { pos = [-21000, 0, -16320], angle = 3042, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 2:20"]
 record = "--rush 328 --warp 20E:-21000:0:-16320:3042:4"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.35
 reached = "yes"
 
@@ -4947,9 +4851,7 @@ frame_stride = 32
 setup = { pos = [-21000, 0, -12480], angle = 1061, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 2:20"]
 record = "--rush 328 --warp 20E:-21000:0:-12480:1061:6"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.11
 reached = "yes"
 
@@ -5080,9 +4982,7 @@ frame_stride = 32
 setup = { pos = [-26160, 0, -22320], angle = 2598, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:21"]
 record = "--start claire --rush 328 --warp 20F:-26160:0:-22320:2598:0"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.1
 reached = "yes"
 
@@ -5184,9 +5084,7 @@ frame_stride = 32
 setup = { pos = [-26160, 0, -22440], angle = 2672, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:21"]
 record = "--rush 328 --warp 20F:-26160:0:-22440:2672:0"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.1
 reached = "yes"
 
@@ -5203,9 +5101,7 @@ frame_stride = 32
 setup = { pos = [-25560, 0, -3600], angle = 2701, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 2:21"]
 record = "--rush 328 --warp 20F:-25560:0:-3600:2701:6"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.16
 reached = "yes"
 
@@ -5243,9 +5139,7 @@ frame_stride = 32
 setup = { pos = [-24600, 0, -24360], angle = 1000, health = 200, rnd = 6114, camera = 3, enemy_dest = [[1, 8675, 4355]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 2:22"]
 record = "--start claire --rush 328 --warp 210:-24600:0:-24360:1000:3"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.03
 reached = "yes"
 
@@ -5264,9 +5158,7 @@ frame_stride = 32
 setup = { pos = [-25560, 0, -24000], angle = 2103, health = 200, rnd = 6114, camera = 3, enemy_dest = [[1, 8675, 4355]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 2:22"]
 record = "--start claire --rush 328 --warp 210:-25560:0:-24000:2103:3"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.12
 reached = "yes"
 
@@ -5376,9 +5268,7 @@ frame_stride = 32
 setup = { pos = [-24600, 0, -24360], angle = 1000, health = 200, rnd = 6114, camera = 3, enemy_dest = [[1, 8675, 4355]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 2:22"]
 record = "--rush 328 --warp 210:-24600:0:-24360:1000:3"
-expect = { tick = 361, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "17/300"
-differs = "ib 283, ip 12"
+expect = "match"
 frame_mean = 0.03
 reached = "yes"
 
@@ -5395,9 +5285,7 @@ frame_stride = 32
 setup = { pos = [-25440, 0, -24000], angle = 2094, health = 200, rnd = 6114, camera = 3, enemy_dest = [[1, 8675, 4355]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 2:22"]
 record = "--rush 328 --warp 210:-25440:0:-24000:2094:3"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.13
 reached = "yes"
 
@@ -5414,9 +5302,7 @@ frame_stride = 32
 setup = { pos = [-25320, 0, -19320], angle = 1024, health = 200, rnd = 6114, camera = 3, enemy_dest = [[1, 8675, 4355]], enemy_speed = [[1, -11264, -3598, 1]] }
 requires = ["room == 2:22"]
 record = "--rush 328 --warp 210:-25320:0:-19320:1024:3"
-expect = { tick = 358, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "208/300"
-differs = "ip 92"
+expect = "match"
 frame_mean = 0.1
 reached = "yes"
 
@@ -5928,7 +5814,7 @@ requires = ["room == 2:24"]
 record = "--start claire --rush 328 --warp 212:-12120:0:-20520:2000:0"
 expect = { tick = 355, fields = ["zm0"], note = "zm0: ref=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88 ark=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88" }
 matched = "11/300"
-differs = "zm0 289, ip 107, esp93 34, esp92 33, esp91 32, esp90 31, esp89 30, esp88 29, esp87 28, esp85 26, esp86 26, esp84 25, esp83 24, esp82 23, esp81 22, espk 22, espn 22, esp80 21, esp79 20, esp78 12, esp77 11, esp76 10, esp75 9, esp74 8"
+differs = "zm0 289, esp93 34, esp92 33, esp91 32, esp90 31, esp89 30, esp88 29, esp87 28, esp85 26, esp86 26, esp84 25, esp83 24, esp82 23, esp81 22, espk 22, espn 22, esp80 21, esp79 20, esp78 12, esp77 11, esp76 10, esp75 9, esp74 8"
 frame_mean = 0.1
 reached = "yes"
 
@@ -6000,7 +5886,7 @@ requires = ["room == 2:24"]
 record = "--rush 328 --warp 212:-12120:0:-20640:2107:0"
 expect = { tick = 355, fields = ["zm0"], note = "zm0: ref=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88 ark=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88" }
 matched = "11/300"
-differs = "zm0 289, ip 107, esp93 34, esp92 33, esp91 32, esp90 31, esp89 30, esp88 29, esp87 28, esp85 26, esp86 26, esp84 25, esp83 24, esp82 23, esp81 22, espk 22, espn 22, esp80 21, esp79 20, esp78 12, esp77 11, esp76 10, esp75 9, esp74 8"
+differs = "zm0 289, esp93 34, esp92 33, esp91 32, esp90 31, esp89 30, esp88 29, esp87 28, esp85 26, esp86 26, esp84 25, esp83 24, esp82 23, esp81 22, espk 22, espn 22, esp80 21, esp79 20, esp78 12, esp77 11, esp76 10, esp75 9, esp74 8"
 frame_mean = 0.1
 reached = "yes"
 
@@ -6078,9 +5964,7 @@ frame_stride = 32
 setup = { pos = [-24360, 0, -25680], angle = 1239, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 2:25"]
 record = "--start claire --rush 328 --warp 213:-24360:0:-25680:1239:5"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.11
 reached = "yes"
 
@@ -6150,9 +6034,7 @@ frame_stride = 32
 setup = { pos = [-24360, 0, -25680], angle = 1239, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 2:25"]
 record = "--rush 328 --warp 213:-24360:0:-25680:1239:5"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.1
 reached = "yes"
 
@@ -6190,9 +6072,7 @@ frame_stride = 32
 setup = { pos = [-12480, 0, -12000], angle = 4067, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 2:32"]
 record = "--start claire --rush 328 --warp 214:-12480:0:-12000:4067:1"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.2
 reached = "yes"
 
@@ -6211,9 +6091,7 @@ frame_stride = 32
 setup = { pos = [-16320, 0, -14280], angle = 2070, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:32"]
 record = "--start claire --rush 328 --warp 214:-16320:0:-14280:2070:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.1
 reached = "yes"
 
@@ -6232,9 +6110,7 @@ frame_stride = 32
 setup = { pos = [-12480, 0, -13800], angle = 0, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:32"]
 record = "--start claire --rush 328 --warp 214:-12480:0:-13800:0:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.08
 reached = "yes"
 
@@ -6253,9 +6129,7 @@ frame_stride = 32
 setup = { pos = [-14400, 0, -6720], angle = 3112, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:32"]
 record = "--start claire --rush 328 --warp 214:-14400:0:-6720:3112:2"
-expect = { tick = 518, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "208/300"
-differs = "ip 92"
+expect = "match"
 frame_mean = 0.16
 reached = "yes"
 
@@ -6289,9 +6163,7 @@ frame_stride = 32
 setup = { pos = [-12720, 0, -11040], angle = 0, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 2:32"]
 record = "--rush 328 --warp 214:-12720:0:-11040:0:1"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.16
 reached = "yes"
 
@@ -6308,9 +6180,7 @@ frame_stride = 32
 setup = { pos = [-12720, 0, -12120], angle = 0, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:32"]
 record = "--rush 328 --warp 214:-12720:0:-12120:0:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.1
 reached = "yes"
 
@@ -6327,9 +6197,7 @@ frame_stride = 32
 setup = { pos = [-12720, 0, -13800], angle = 0, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:32"]
 record = "--rush 328 --warp 214:-12720:0:-13800:0:0"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.06
 reached = "yes"
 
@@ -6346,9 +6214,7 @@ frame_stride = 32
 setup = { pos = [-14400, 0, -6840], angle = 3106, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:32"]
 record = "--rush 328 --warp 214:-14400:0:-6840:3106:2"
-expect = { tick = 518, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "208/300"
-differs = "ip 92"
+expect = "match"
 frame_mean = 0.17
 reached = "yes"
 
@@ -6386,9 +6252,7 @@ frame_stride = 32
 setup = { pos = [-19930, 0, -21720], angle = 0, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 1, 1], [1, 16398, -3603], [2, -8634, 30784], [3, 2147, 3172], [5, 2115, 2115]], enemy_speed = [[0, 2115, 2115, 2115], [1, -8189, 11328, 16160], [2, -11692, 0, -18350], [3, 2115, 2115, 1], [5, 3172, 3172, 3172]] }
 requires = ["room == 2:33"]
 record = "--start claire --rush 328 --warp 215:-19930:0:-21720:0:4"
-expect = { tick = 398, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "208/300"
-differs = "ip 92"
+expect = "match"
 frame_mean = 0.31
 reached = "yes"
 
@@ -6409,7 +6273,7 @@ requires = ["room == 2:33"]
 record = "--start claire --rush 328 --warp 215:-18720:0:-22200:30:4"
 expect = { tick = 344, fields = ["fgcom", "om0"], note = "fgcom: ref=0000000000000000000000400000000000000000000000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000; om0: ref=b,-19992,-1820,-23763,64650,0,255,1 ark=b,-19992,-1820,-23763,64640,0,255,1" }
 matched = "103/300"
-differs = "om0 196, ip 92, om1 7, fgcom 1"
+differs = "om0 196, om1 7, fgcom 1"
 frame_mean = 0.24
 reached = "no"
 
@@ -6430,7 +6294,7 @@ requires = ["room == 2:33"]
 record = "--start claire --rush 328 --warp 215:-18720:0:-22200:30:4"
 expect = { tick = 344, fields = ["fgcom", "om0"], note = "fgcom: ref=0000000000000000000000400000000000000000000000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000; om0: ref=b,-19992,-1820,-23763,64650,0,255,1 ark=b,-19992,-1820,-23763,64640,0,255,1" }
 matched = "103/300"
-differs = "om0 196, ip 92, om1 7, fgcom 1"
+differs = "om0 196, om1 7, fgcom 1"
 frame_mean = 0.24
 reached = "no"
 
@@ -6464,9 +6328,7 @@ frame_stride = 32
 setup = { pos = [-19930, 0, -21720], angle = 0, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 1, 1], [1, 16398, -3603], [2, -8634, 30784], [3, 1090, 2115], [5, 2147, 3172]], enemy_speed = [[0, 3172, 2115, 1058], [1, -8189, 11328, 16160], [2, -11692, 0, -18350], [3, 2115, 2115, 2115], [5, 2115, 3172, 2115]] }
 requires = ["room == 2:33"]
 record = "--rush 328 --warp 215:-19930:0:-21720:0:4"
-expect = { tick = 398, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "208/300"
-differs = "ip 92"
+expect = "match"
 frame_mean = 0.31
 reached = "yes"
 
@@ -6485,7 +6347,7 @@ requires = ["room == 2:33"]
 record = "--rush 328 --warp 215:-18840:0:-22200:26:4"
 expect = { tick = 344, fields = ["fgcom", "om0"], note = "fgcom: ref=0000000000000000000000400000000000000000000000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000; om0: ref=b,-19992,-1820,-23763,64650,0,255,1 ark=b,-19992,-1820,-23763,64640,0,255,1" }
 matched = "103/300"
-differs = "om0 196, ip 92, om1 7, fgcom 1"
+differs = "om0 196, om1 7, fgcom 1"
 frame_mean = 0.24
 reached = "no"
 
@@ -6504,7 +6366,7 @@ requires = ["room == 2:33"]
 record = "--rush 328 --warp 215:-18840:0:-22200:26:4"
 expect = { tick = 344, fields = ["fgcom", "om0"], note = "fgcom: ref=0000000000000000000000400000000000000000000000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000; om0: ref=b,-19992,-1820,-23763,64650,0,255,1 ark=b,-19992,-1820,-23763,64640,0,255,1" }
 matched = "103/300"
-differs = "om0 196, ip 92, om1 7, fgcom 1"
+differs = "om0 196, om1 7, fgcom 1"
 frame_mean = 0.24
 reached = "no"
 
@@ -6542,9 +6404,7 @@ frame_stride = 32
 setup = { pos = [-19320, 0, 15120], angle = 4041, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:34"]
 record = "--start claire --rush 328 --warp 216:-19320:0:15120:4041:0"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.05
 reached = "yes"
 
@@ -6650,9 +6510,7 @@ frame_stride = 32
 setup = { pos = [-19320, 0, 15120], angle = 4041, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:34"]
 record = "--rush 328 --warp 216:-19320:0:15120:4041:0"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.05
 reached = "yes"
 
@@ -6762,9 +6620,7 @@ frame_stride = 32
 setup = { pos = [-26160, 0, -13320], angle = 3072, health = 200, rnd = 6114, camera = 5, enemy_dest = [[0, 16398, -3603], [1, -26160, -13320], [2, -26160, -13320]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 3567, 2013, 0]] }
 requires = ["room == 2:37"]
 record = "--start claire --rush 328 --warp 219:-26160:0:-13320:3072:5"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.19
 reached = "yes"
 
@@ -6851,9 +6707,7 @@ frame_stride = 32
 setup = { pos = [-26160, 0, -13440], angle = 3099, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 2:37"]
 record = "--rush 328 --warp 219:-26160:0:-13440:3099:5"
-expect = { tick = 477, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.19
 reached = "yes"
 
@@ -6927,9 +6781,7 @@ frame_stride = 32
 setup = { pos = [-7800, 0, -2640], angle = 2549, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 3902, -3011], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 2:38"]
 record = "--start claire --rush 328 --warp 21A:-7800:0:-2640:2549:3"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.14
 reached = "yes"
 
@@ -6980,9 +6832,7 @@ frame_stride = 32
 setup = { pos = [-10440, 0, -16800], angle = 1024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 3902, -3011], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 2:38"]
 record = "--rush 328 --warp 21A:-10440:0:-16800:1024:0"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.09
 reached = "yes"
 
@@ -7047,9 +6897,7 @@ frame_stride = 32
 setup = { pos = [-10440, 0, -16800], angle = 1024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 3902, -3011], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
 requires = ["room == 2:38"]
 record = "--rush 328 --warp 21A:-10440:0:-16800:1024:0"
-expect = { tick = 383, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "193/300"
-differs = "ip 107"
+expect = "match"
 frame_mean = 0.09
 reached = "no"
 
@@ -7264,9 +7112,7 @@ frame_stride = 32
 setup = { pos = [-21480, 0, -23520], angle = 3840, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 2:39"]
 record = "--rush 328 --warp 21B:-21480:0:-23520:3840:3"
-expect = { tick = 357, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "207/300"
-differs = "ip 93"
+expect = "match"
 frame_mean = 0.87
 reached = "yes"
 

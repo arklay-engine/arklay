@@ -47,6 +47,9 @@ const NONE: Input = Input {
     held: 0,
 };
 
+/// The work's trace after `Status`'s start.
+const CLEARED: &str = "0,0,0,0,0,0,0,0";
+
 /// Ticks the page through `from..=to` with `presses` on their ticks. A
 /// message the page shows closes on the next press, as the original's does,
 /// with the answer `answer` for a question.
@@ -86,8 +89,11 @@ impl Run {
                 let choice = self.game.message.menu_choice_id() & 1;
                 self.game.message.set_menu_choice_id(choice);
             }
-            let page = self.game.re2_items.unwrap();
-            self.log.push((self.tick, page.trace(), self.inventory()));
+            self.log.push((
+                self.tick,
+                self.game.re2_status_work.items_trace(),
+                self.inventory(),
+            ));
         }
         self
     }
@@ -524,17 +530,17 @@ fn the_screens_start_clears_the_work_the_last_close_left() {
     run.until(24, &[(4, DOWN), (8, RIGHT), (12, CONFIRM), (22, DOWN)]);
     let page = run.game.re2_items.unwrap();
     assert_eq!((page.cursor, page.command_cursor), (3, 2));
-    let left = run.game.re2_items_trace.clone();
-    assert_ne!(left, ItemPage::CLEARED_TRACE);
+    let left = run.game.re2_status_work;
+    assert_eq!(left.items_trace(), "1,0,0,0,3,0,2,0");
     run.game.close_re2_items();
-    assert_eq!(run.game.re2_items_trace, left, "a close leaves the work");
+    assert_eq!(run.game.re2_status_work, left, "a close leaves the work");
     run.game.open_re2_items();
-    assert_eq!(run.game.re2_items_trace, left, "until the screen starts");
+    assert_eq!(run.game.re2_status_work, left, "until the screen starts");
     run.game.init_re2_status();
-    assert_eq!(run.game.re2_items_trace, ItemPage::CLEARED_TRACE);
+    assert_eq!(run.game.re2_status_work.items_trace(), CLEARED);
     // The page's first tick, at the first slot and the first command.
     run.until(25, &[]);
-    assert_eq!(run.at(25).0, ItemPage::CLEARED_TRACE);
+    assert_eq!(run.at(25).0, CLEARED);
     let page = run.game.re2_items.unwrap();
     assert_eq!((page.cursor, page.command_cursor), (0, 0));
 }
@@ -1569,4 +1575,67 @@ fn the_partners_panel_moves_out_for_check_and_file() {
         xs.push(partner_dx(&page(&game)));
     }
     assert_eq!(xs, (1..=13).map(|k| -78 + 6 * k).collect::<Vec<_>>());
+}
+
+/// The page and the START gate (`0x691F61`, `0x691F76`) as each page's
+/// routine leaves them in the work: START's screen starts on the item page
+/// (`St_init00`), whose grid and menu raise the gate, as the tab bar does;
+/// a command, MAP and FILE drop it; the menu's opening and closing leave it.
+#[test]
+fn the_work_holds_the_page_and_the_start_gate() {
+    let mut run = Run::new(game(&[(0x02, 18), (0x26, 1)]), 0);
+    let work = |run: &Run| {
+        let work = run.game.re2_status_work;
+        (work.routine, work.sub, work.gate)
+    };
+    assert_eq!(work(&run), (PAGE_ITEMS, SUB_GRID, 1), "the start");
+    // The menu opens, its top entry (EQUIP) runs a tick later, and its
+    // first tick is the one that drops the gate.
+    run.until(1, &[(1, CONFIRM)]);
+    assert_eq!(work(&run), (PAGE_ITEMS, SUB_OPENING, 1));
+    run.until(8, &[]);
+    assert_eq!(work(&run), (PAGE_ITEMS, SUB_MENU, 1));
+    run.until(9, &[(9, CONFIRM)]);
+    assert_eq!(work(&run), (PAGE_ITEMS, SUB_COMMAND, 1));
+    run.until(10, &[]);
+    assert_eq!(run.game.re2_status_work.gate, 0, "the command's tick");
+
+    for (page, gate) in [(PAGE_TABS, 1), (PAGE_MAP, 0), (PAGE_FILE, 0)] {
+        let mut game = game(&[]);
+        on(&mut game, page, 0);
+        game.re2_status_work.gate = 1 - gate;
+        game.tick_re2_items(NONE);
+        let work = game.re2_status_work;
+        assert_eq!((work.routine, work.gate), (page, gate), "page {page}");
+    }
+
+    // A closing menu's ticks leave the gate as it was.
+    let mut game = game(&[(0x02, 18)]);
+    on(&mut game, PAGE_ITEMS, SUB_CLOSING);
+    game.re2_status_work.gate = 0;
+    game.tick_re2_items(NONE);
+    assert_eq!(game.re2_status_work.gate, 0);
+}
+
+/// START's close leaves page 0, which sets the fade out, and the close's
+/// next tick page 1, which waits for it (`St_fade_out_set`) and outlasts the
+/// screen; a screen that isn't closing keeps its page.
+#[test]
+fn the_close_goes_on_to_the_fades_wait() {
+    let mut run = Run::new(game(&[(0x02, 18)]), 0);
+    run.until(1, &[]);
+    run.game.tick_re2_items_close();
+    assert_eq!(run.game.re2_status_work.routine, PAGE_ITEMS);
+    let start = Input {
+        start: true,
+        ..NONE
+    };
+    run.until(2, &[(2, start)]);
+    assert_eq!(run.game.re2_status_work.routine, 0);
+    for _ in 0..2 {
+        run.game.tick_re2_items_close();
+        assert_eq!(run.game.re2_status_work.routine, 1);
+    }
+    run.game.close_re2_items();
+    assert_eq!(run.game.re2_status_work.routine, 1);
 }

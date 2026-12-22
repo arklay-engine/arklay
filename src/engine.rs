@@ -9574,9 +9574,10 @@ impl GameSession {
             self.game.exit_re2_key_map();
             self.game.put_down_re2_equip();
         }
-        // The box's routines and its draw run through the close's seventh
+        // The screen's routines and its draw run through the close's seventh
         // tick, the last before the screen's task reaches `St_exit`.
         if ticks <= RE2_BOX_CLOSE_DRAWN {
+            self.game.tick_re2_items_close();
             self.game.tick_re2_box_close();
             if let Some(outcome) = self.game.tick_re2_script_map_close() {
                 self.play_re2_script_map(pack, &outcome);
@@ -11126,7 +11127,7 @@ impl GameSession {
             re2_item_page: self
                 .game
                 .is_re2_room
-                .then(|| self.game.re2_items_trace.clone()),
+                .then(|| self.game.re2_status_work.items_trace()),
             re2_file: self
                 .game
                 .is_re2_room
@@ -30510,8 +30511,9 @@ mod tests {
         let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
         session.game.is_re2_room = true;
         session.game.message_flags |= START_MESSAGE_BITS;
-        const LEFT: &str = "0,0,0,0,3,1,0,0";
-        session.game.re2_items_trace = LEFT.to_string();
+        session.game.re2_status_work.cursor = 3;
+        session.game.re2_status_work.target = 1;
+        let left = session.game.re2_status_work.items_trace();
         let start = UiInput {
             start: true,
             any: true,
@@ -30522,11 +30524,11 @@ mod tests {
         for _ in 0..RE2_STATUS_INIT + 1 {
             re2_tick(&mut session, &pack, UiInput::default());
             let open = session.re2_status_open.expect("the screen is opening");
-            let trace = session.game.re2_items_trace.as_str();
+            let trace = session.game.re2_status_work.items_trace();
             if open < RE2_STATUS_INIT {
-                assert_eq!(trace, LEFT, "tick {open}");
+                assert_eq!(trace, left, "tick {open}");
             } else if cleared.is_none() {
-                assert_eq!(trace, game::status2::ItemPage::CLEARED_TRACE);
+                assert_eq!(trace, "0,0,0,0,0,0,0,0");
                 cleared = Some(open);
             }
         }

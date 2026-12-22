@@ -7909,11 +7909,11 @@ mod tests {
             game.is_re2_room = true;
             game.inventory = stacks(held);
             // As a box visit leaves them.
-            game.re2_box_bytes.routine = 1;
-            game.re2_box_bytes.sub = 5;
-            game.re2_box_bytes.count = 3;
-            game.re2_box_bytes.cursor = 2;
-            game.re2_box_bytes.top = 2;
+            game.re2_status_work.routine = 1;
+            game.re2_status_work.sub = 5;
+            game.re2_status_work.count = 3;
+            game.re2_status_work.cursor = 2;
+            game.re2_status_work.top = 2;
             let amount = if item == 0x14 { 15 } else { 1 };
             let ops = [
                 8,
@@ -7938,7 +7938,7 @@ mod tests {
             let mut seen: Vec<(String, usize)> = Vec::new();
             while game.re2_item_get.is_some() {
                 game.tick_re2_item_get(Input::default());
-                let trace = game.re2_box_bytes.trace();
+                let trace = game.re2_status_work.box_trace();
                 let (bytes, rest) = trace
                     .match_indices(',')
                     .nth(2)
@@ -7969,6 +7969,83 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The window writes the work block the status screen's own trace (`ip`)
+    /// reads: the picture's steps left count down through the fly, and
+    /// `St_get_file`'s routine, sub and slide count are there from the fade's
+    /// end (`file_pickup_201`'s `4,3` from 361) to the take, which leaves sub
+    /// 6 behind it.
+    #[test]
+    fn the_get_item_window_writes_the_status_screens_work() {
+        use crate::game::status2::Input;
+        let open = |item: i64| {
+            let mut game = GameState::default();
+            game.is_re2_room = true;
+            game.re2_status_work.cursor = 3;
+            let ops = [8, 2, 49, 0, 0, -100, -100, 200, 200, item, 1, 154, 1, 0];
+            let mut host = GameHost { game: &mut game };
+            host.exec(0, crate::scd2::opcode::lookup(0x4E).unwrap(), &ops);
+            let action = game.room_actions[8].unwrap();
+            game.fire_re2_area(action);
+            game
+        };
+        let run = |game: &mut GameState, input: Input| {
+            let mut seen: Vec<(String, usize)> = Vec::new();
+            for _ in 0..60 {
+                if game.re2_item_get.is_none() {
+                    break;
+                }
+                game.tick_re2_item_get(input);
+                let work = game.re2_status_work;
+                let bytes = format!("{} {}", work.routine, work.items_trace());
+                match seen.last_mut() {
+                    Some((last, ticks)) if *last == bytes => *ticks += 1,
+                    _ => seen.push((bytes, 1)),
+                }
+            }
+            seen
+        };
+        let states = |list: &[(&str, usize)]| -> Vec<(String, usize)> {
+            list.iter().map(|&(b, n)| (b.to_string(), n)).collect()
+        };
+
+        let mut game = open(0x23);
+        let mut seen = Vec::new();
+        for _ in 0..7 {
+            game.tick_re2_item_get(Input::default());
+        }
+        assert_eq!(game.re2_status_work.items_trace(), "1,0,0,0,0,0,0,0");
+        game.message.set_menu_choice_id(0);
+        game.message.active = false;
+        for _ in 0..20 {
+            game.tick_re2_item_get(Input::default());
+            let work = game.re2_status_work;
+            seen.push((work.sub, work.step));
+        }
+        // The first slot's fly is 13 steps of the 18 ticks.
+        let mut want: Vec<(u8, u8)> = (0..=13).rev().map(|step| (2, step)).collect();
+        want.extend([(2, 0); 4]);
+        want.extend([(3, 0), (0, 0)]);
+        assert_eq!(seen, want);
+
+        let mut game = open(0x6B);
+        let mut want = states(&[("0 0,0,0,0,3,0,0,0", 5), ("0 0,0,0,0,0,0,0,0", 5)]);
+        want.push(("4 3,0,0,0,0,0,0,0".to_string(), 1));
+        want.extend((1..=11).map(|count| (format!("4 3,{count},0,0,0,0,0,0"), 1)));
+        want.push(("4 0,0,0,0,0,0,0,0".to_string(), 38));
+        assert_eq!(run(&mut game, Input::default()), want);
+        let cancel = Input {
+            cancel: true,
+            ..Input::default()
+        };
+        game.tick_re2_item_get(cancel);
+        assert_eq!(game.re2_status_work.items_trace(), "6,0,0,0,0,0,0,0");
+        game.message.active = false;
+        assert_eq!(
+            run(&mut game, Input::default()),
+            states(&[("0 6,0,0,0,0,0,0,0", 1), ("1 6,0,0,0,0,0,0,0", 10)])
+        );
     }
 
     /// The get-item window for the item area `ops` sets, run until its

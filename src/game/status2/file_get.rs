@@ -88,6 +88,11 @@ impl FileGet {
         self.sub
     }
 
+    /// The slide's count (`0x691F63`).
+    pub fn count(&self) -> u8 {
+        self.count
+    }
+
     /// Whether the page is on the screen's way out: sub 6 draws only the
     /// message.
     pub fn closing(&self) -> bool {
