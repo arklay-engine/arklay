@@ -24,7 +24,6 @@ import atexit
 import concurrent.futures
 import contextlib
 import datetime
-import filecmp
 import functools
 import hashlib
 import importlib.util
@@ -1265,7 +1264,7 @@ def self_test() -> int:
     if starts != [(344, None), (1818, None)] or None in bad or kept != (1818, None):
         print(f"re2-regress self-test FAILED: compare_from {starts} {bad}", file=sys.stderr)
         return 1
-    problem = (self_test_fields() or self_test_gallery_hold() or self_test_keys() or self_test_pace() or self_test_pictures()
+    problem = (self_test_fields() or self_test_gallery_hold() or self_test_keys() or self_test_pace() or self_test_pictures() or self_test_rush()
                or self_test_save_images() or self_test_title_voice() or self_test_no_enemies()
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
                or self_test_build_proof() or self_test_base_pack() or self_test_warp_from()
@@ -1698,6 +1697,13 @@ def self_test_base_pack() -> str | None:
             place_base(fresh, first)
             if first.read_bytes() == b"late":
                 return "a newly converted pack replaces the one another runner placed"
+            # A cached pack's digest is kept with it, and a new pack's is its bytes', whatever is kept.
+            digest = pack_digest(first)
+            if digest != pack_digest(first, new=True) or digest == pack_digest(fresh, new=True):
+                return "a base pack's digest isn't its bytes'"
+            fresh.write_bytes(first.read_bytes())
+            if pack_digest(fresh, new=True) != digest:
+                return "a new base pack is told by another's digest"
             # The runner's copy of games/re2: the files as they were, whatever the checkout holds later.
             scripts = root / "re2"
             (scripts / "lib").mkdir(parents=True)
@@ -2566,6 +2572,7 @@ def self_test_pictures() -> str | None:
     def writer(script):
         frames = object.__new__(recorder.FrameWriter)
         frames.display, frames.unsettled, frames.errors, frames.last = ":0", [], [], b"old"
+        frames.drawing = None
         frames.last_frame, frames.pool = ("t", 4), None
         frames.room = threading.BoundedSemaphore(4)
         shown = iter(script)
@@ -2581,6 +2588,16 @@ def self_test_pictures() -> str | None:
         return "a tick that draws what the last drew does not wait for a late picture"
     if time.monotonic() - started > recorder.FrameWriter.UNCHANGED + 0.1:
         return "the unchanged wait runs past its time"
+    # Without the frame wait the drawing threads say when the picture is there; when they can't, the wait is as before.
+    told = writer([b"old", b"new"])
+    told.drawing = lambda: True
+    started = time.monotonic()
+    if told.settled("told").tobytes() != b"old" or told.last != b"old" or time.monotonic() - started > recorder.FrameWriter.SETTLE:
+        return "a picture whose drawing is done is waited for"
+    untold = writer([b"old", b"new", b"new", b"new"])
+    untold.drawing = lambda: False
+    if untold.settled("untold").tobytes() != b"new":
+        return "a picture whose drawing isn't known to be done isn't waited for"
     # Under a stored pace the unchanged wait is what the pace leaves, down to the settle and the still.
     paced = writer([b"old"] * 100)
     waits = []
@@ -2628,6 +2645,112 @@ def self_test_pictures() -> str | None:
     except SystemExit:
         return None
     return "a picture that was not written does not fail the record"
+
+
+def self_test_rush() -> str | None:
+    """A silent run is recorded with `--rush` up to its first picture; the recorder's `Rush` finds Classic REbirth's
+    loop by its jump, swaps the frame wait and the draw, and refuses other code; and `drawing_done` waits for the
+    threads that draw."""
+    recorder = load_recorder()
+    warp = {"name": "x", "sound": False, "record": "--warp 500:1:2:3:4:0", "ticks": 1000, "frames": [360, 900]}
+    for changes, want in (({}, ["--rush", "328"]), ({"offset": 500}, ["--rush", "344"]), ({"frames": [340, 900]}, ["--rush", "324"]), ({"sound": True}, []),
+                          ({"record": "--rush 300 --warp 500:1:2:3:4:0"}, []),
+                          ({"record": "--life 40"}, ["--rush", "328"]), ({"frames": []}, ["--rush", "984"]),
+                          ({"record": "--sound --warp 500:1:2:3:4:0"}, []), ({"frames": [15, 900]}, []),
+                          ({"frames": [16, 900]}, ["--rush", "0"]), ({"ui": "title"}, [])):
+        if (got := rush_args(warp | changes)) != want:
+            return f"a run with {changes} is recorded with {got}, not {want}"
+
+    base = 0x79620000
+    wait, draw = base + recorder.FRAME_WAIT, base + recorder.FRAME_DRAW
+
+    class Code:
+        def __init__(self):
+            jump = (base + recorder.REBIRTH_WINMAIN - recorder.WINMAIN - 5) & 0xFFFFFFFF
+            self.at = {recorder.WINMAIN: b"\xe9" + jump.to_bytes(4, "little"),
+                       wait: recorder.FRAME_WAIT_BYTES, draw: recorder.FRAME_DRAW_BYTES}
+
+        def read(self, address, size):
+            return self.at.get(address, bytes(size))[:size]
+
+        def u8(self, address):
+            return self.read(address, 1)[0]
+
+        def write(self, address, data):
+            self.at[address] = data
+
+    code = Code()
+    rush = recorder.Rush(code, 328)
+    if code.at != Code().at:
+        return "--rush patches the game before Classic REbirth's WinMain is in place"
+    seen = []
+    for tick in (None, 327, 328):
+        rush.begin()
+        if tick is not None:
+            rush.reached(tick)
+        seen.append((code.at[wait], code.at[draw]))
+    skipping = (recorder.FRAME_WAIT_NEVER, recorder.FRAME_DRAW_NEVER)
+    if seen != [skipping, skipping, (recorder.FRAME_WAIT_NEVER, recorder.FRAME_DRAW_BYTES)]:
+        return f"--rush left Classic REbirth's loop as {seen}"
+    rush = recorder.Rush(code := Code(), 328)
+    rush.begin()
+    code.at[recorder.CAN_DRAW] = b"\1"
+    try:
+        rush.begin()
+        return "--rush leaves a draw undone that the game waits for"
+    except SystemExit:
+        pass
+    if rush.pictures(-1) or rush.pictures(343) or not rush.pictures(344):
+        return "--rush takes a picture before the drawn ticks have settled"
+    for address in (recorder.WINMAIN, wait, draw):
+        code = Code()
+        code.at[address] = bytes(11)
+        try:
+            recorder.Rush(code, 328).begin()
+        except SystemExit:
+            if any(code.at[at] != Code().at[at] for at in code.at if at != address):
+                return "--rush patched a ddraw.dll it refused"
+        else:
+            return f"--rush took other code at {address:#x} for Classic REbirth's"
+    code = Code()
+    recorder.Rush(code, None).begin()
+    if code.at != Code().at:
+        return "a record without --rush is patched"
+
+    with tempfile.TemporaryDirectory() as folder:
+        threads = [Path(folder, name) for name in ("wined3d_cs", "display")]
+        for thread in threads:
+            thread.mkdir()
+        looks = 0
+
+        def look(states: str, turns: int) -> None:
+            for thread, state in zip(threads, states):
+                (thread / "stat").write_text(f"1 (a (b) c) {state} 0 0")
+                (thread / "schedstat").write_text(f"1 2 {turns}")
+
+        def slept(_) -> None:
+            nonlocal looks
+            looks += 1
+            # Drawing, then the display's turn, then both asleep but with a turn between the looks, then at rest.
+            look(*[("RS", 1), ("SR", 2), ("SS", 3), ("SS", 4), ("SS", 4)][min(looks, 4)])
+
+        look("RS", 1)
+        real_folders, real_sleep = recorder.thread_folders, recorder.time.sleep
+        recorder.thread_folders = lambda pid, names=None: [str(threads[0 if names else 1])]
+        recorder.time.sleep = slept
+        try:
+            if not recorder.drawing_done(1, 2, timeout=5) or looks != 4:
+                return f"the drawing was taken for done after {looks} looks, not 4"
+            look("DS", 1)
+            recorder.time.sleep = lambda _: None
+            if recorder.drawing_done(1, 2, timeout=0.02):
+                return "a thread that never sleeps is taken for idle"
+            recorder.thread_folders = lambda pid, names=None: [] if names and "llvmpipe-" in names else [str(threads[1])]
+            if recorder.drawing_done(1, 2, timeout=0.02):
+                return "a game with no drawing thread is taken for drawn"
+        finally:
+            recorder.thread_folders, recorder.time.sleep = real_folders, real_sleep
+    return None
 
 
 def self_test_fields() -> str | None:
@@ -3307,29 +3430,91 @@ def ensure_pack(args, out: Path, converter: str, want: str, cache: Path | None,
         stamp.write_text(base + install)
         return local, want + install
     shared = cache / "packs" / f"{BASE_PREFIX}{hashlib.sha256((base + install).encode()).hexdigest()}.akpak"
+    if not take_pack(shared):
+        shared.parent.mkdir(parents=True, exist_ok=True)
+        with conversion_lock(shared.parent):
+            if not take_pack(shared):
+                print(f"converting {game} to {shared} (once for this converter: games/re2 is read from the checkout)",
+                      flush=True)
+                # Under a name of its own until it is whole.
+                part = conversion_folder(shared.parent) / f"{shared.name}.{os.getpid()}.part"
+                try:
+                    convert_pack(args.arklay, game, part)
+                    if not same_binary():
+                        raise SystemExit(f"re2-regress: {args.arklay} changed while it converted the pack: run the "
+                                         "runner again")
+                    place_base(part, shared)
+                    # A hard link has its file's time, which may be an idle pack's.
+                    os.utime(shared)
+                finally:
+                    part.unlink(missing_ok=True)
+                    if part.parent != shared.parent:
+                        for left in part.parent.glob(f"{part.name}*"):  # a converter stopped midway leaves its own
+                            left.unlink(missing_ok=True)
+                        with contextlib.suppress(OSError):
+                            part.parent.rmdir()
+    prune_packs(shared.parent, shared)
+    return shared, want + install
+
+
+def take_pack(shared: Path) -> bool:
+    """Whether the cache holds the pack `shared`, marked as in use if it does."""
     try:
         # Not `touch`: a pack another runner has just pruned must not come back as an empty file.
         os.utime(shared)
-        print(f"re2-regress: the base pack converted earlier by this converter from this install: {shared}",
-              flush=True)
     except FileNotFoundError:
-        shared.parent.mkdir(parents=True, exist_ok=True)
-        print(f"converting {game} to {shared} (once for this converter: games/re2 is read from the checkout)",
-              flush=True)
-        # Under a name of its own until it is whole: another runner may be converting the same pack.
-        part = shared.with_name(f"{shared.name}.{os.getpid()}.part")
+        return False
+    print(f"re2-regress: the base pack converted earlier by this converter from this install: {shared}", flush=True)
+    return True
+
+
+@contextlib.contextmanager
+def conversion_lock(packs: Path):
+    """Hold the conversions into the cache's `packs`, waiting while another runner converts: two with the same build
+    often start together, and the second then finds its pack there; two with other builds would each take a pack's
+    size of memory (`conversion_folder`)."""
+    told = False
+    while True:
+        lock = reference_lock(packs / "conversion")
         try:
-            convert_pack(args.arklay, game, part)
-            if not same_binary():
-                raise SystemExit(f"re2-regress: {args.arklay} changed while it converted the pack: run the runner "
-                                 "again")
-            place_base(part, shared)
-            # A hard link has its file's time, which may be an idle pack's.
-            os.utime(shared)
-        finally:
-            part.unlink(missing_ok=True)
-    prune_packs(shared.parent, shared)
-    return shared, want + install
+            lock.__enter__()
+            break
+        except ValueError:
+            if not told:
+                print("re2-regress: waiting for another runner's conversion of a base pack", flush=True)
+            told = True
+            time.sleep(0.5)
+    try:
+        yield
+    finally:
+        lock.__exit__(None, None, None)
+
+
+def conversion_folder(packs: Path) -> Path:
+    """Where a base pack bound for the cache's `packs` is converted: this runner's folder in /dev/shm (RAM) when the
+    cache holds a base pack and there is memory to spare for another. A converter built from other sources nearly
+    always writes the bytes the cache already has (`place_base`), and 1.5 GB written to a disk only to be dropped
+    stalls every other job on it. The folder is one the next runner removes if this one is killed
+    (`sweep_capture_roots`). Else `packs` itself."""
+    shm = Path("/dev/shm")
+    sizes = []
+    for path in packs.glob(f"{BASE_PREFIX}*.akpak"):
+        with contextlib.suppress(OSError):  # another runner pruned it
+            sizes.append(path.stat().st_size)
+    if not sizes or not sys.platform.startswith("linux") or not os.access(shm, os.W_OK):
+        return packs
+    try:
+        available = re.search(r"^MemAvailable:\s+(\d+) kB", Path("/proc/meminfo").read_text(), re.M)
+    except OSError:
+        return packs
+    stat = os.statvfs(shm)
+    need = max(sizes) + (512 << 20)
+    # Twice that of memory: the machine's other jobs need theirs while the pack is made.
+    if stat.f_bavail * stat.f_frsize < need or available is None or int(available[1]) << 10 < 2 * need:
+        return packs
+    folder = shm / f"arklay-regress-{os.getpid()}"
+    folder.mkdir(exist_ok=True)
+    return folder
 
 
 def convert_pack(arklay: Path, game: Path, pack: Path) -> None:
@@ -3384,20 +3569,39 @@ def base_stamp(converter: str) -> str:
     return hashlib.sha256(f"base\n{converter}".encode()).hexdigest() + "\n"
 
 
-def place_base(part: Path, shared: Path) -> None:
+DIGEST_ATTRIBUTE = "user.arklay.blake2b"
+
+
+def pack_digest(pack: Path, new: bool = False) -> bytes:
+    """The digest of a base pack's bytes, kept as an attribute of the file where the file system has them: a pack is
+    never changed once it is in the cache, and reading 1.5 GB again for each new build of the converter held the
+    disk up for everyone. A `new` pack's is always read from its bytes."""
+    kept = getattr(os, "getxattr", None)
+    if kept is not None and not new:
+        with contextlib.suppress(OSError):
+            return kept(pack, DIGEST_ATTRIBUTE)
+    with open(pack, "rb") as file:
+        digest = hashlib.file_digest(file, "blake2b").hexdigest().encode()
+    if kept is not None:
+        with contextlib.suppress(OSError):
+            os.setxattr(pack, DIGEST_ATTRIBUTE, digest)
+    return digest
+
+
+def place_base(part: Path, shared: Path, digest: bytes | None = None) -> None:
     """Put a newly converted base pack in the cache as `shared`, never over one another runner has placed there
     meanwhile (a hard link fails where the name exists). Two converters whose sources differ elsewhere write the
     same pack, so when the cache already holds these bytes under another name, `shared` becomes a hard link to
     that file and the new copy is dropped: the cache holds one file for each pack that differs."""
-    size = part.stat().st_size
-    link = part.with_name(f"{part.name}.link")
+    size, digest = part.stat().st_size, digest or pack_digest(part, new=True)
+    link = shared.with_name(f"{shared.name}.{os.getpid()}.link")
     for other in shared.parent.glob(f"{BASE_PREFIX}*.akpak"):
         try:
             if other.stat().st_size != size:
                 continue
             # Linked first, so that the file compared is the one `shared` becomes, whatever happens to its name.
             os.link(other, link)
-            if filecmp.cmp(part, link, shallow=False):
+            if digest == pack_digest(link):
                 with contextlib.suppress(FileExistsError):
                     os.link(link, shared)
                     print(f"re2-regress: it is the base pack {other.name}, byte for byte: one file for both",
@@ -3407,6 +3611,15 @@ def place_base(part: Path, shared: Path) -> None:
             pass
         finally:
             link.unlink(missing_ok=True)
+    if part.parent != shared.parent:
+        # Converted in RAM (`conversion_folder`): on the cache's own disk first, for the link.
+        local = shared.with_name(f"{shared.name}.{os.getpid()}.part")
+        try:
+            shutil.copyfile(part, local)
+            place_base(local, shared, digest)
+        finally:
+            local.unlink(missing_ok=True)
+        return
     try:
         os.link(part, shared)
     except FileExistsError:
@@ -3868,6 +4081,19 @@ def is_path(part: str) -> bool:
     return part.startswith(("$ARKLAY_RE2_REFS", "$WORK")) or (ROOT / part).exists()
 
 
+def rush_args(run: dict) -> list[str]:
+    """The `--rush` of a silent run of play: it goes by without the game's frame wait, and undrawn up to RUSH_SETTLE
+    ticks before its first picture and before play starts at `offset` (a menu that opens in play may keep the frame it
+    opens over, which must have been drawn). A run whose own `record` arguments give one keeps it."""
+    record = record_args(run)
+    if run.get("sound", True) or run.get("ui", "game") != "game" or record.sound or record.pace \
+            or record.rush is not None:
+        return []
+    first = min(run.get("offset", 344), run["frames"][0]) if run.get("frames") else run["ticks"]
+    until = first - load_recorder().RUSH_SETTLE
+    return ["--rush", str(until)] if until >= 0 else []
+
+
 def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], game: str, dest: Path) -> int:
     """`record_run` once the reference is this record's to replace."""
     name = run["name"]
@@ -3903,7 +4129,7 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
         command += ["--saves", str(source)]
     if run.get("saves"):
         command += ["--keep-saves", str(stage / "saves")]
-    command += choice_args(run) + shlex.split(run["record"])
+    command += choice_args(run) + rush_args(run) + shlex.split(run["record"])
     try:
         pace = pace_source(run, refs, command, manifest)
     except ValueError as error:

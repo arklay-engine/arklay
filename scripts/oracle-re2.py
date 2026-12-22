@@ -675,14 +675,19 @@ def music_trace(game: Game) -> str:
     return f"bgm={game.u16(BGM_CURRENT):04x},{sequences},{','.join(tracks)}"
 
 
-def wine_env(work: Path, display: str) -> dict[str, str]:
-    return dict(
+def wine_env(work: Path, display: str, sound: bool) -> dict[str, str]:
+    env = dict(
         os.environ,
         WINEPREFIX=str(work / "prefix"),
         WINEDLLOVERRIDES="mscoree,mshtml=;ddraw=n,b",
         WINEDEBUG="-all",
         DISPLAY=display,
     )
+    if not sound:
+        # Direct3D's calls run on the game's thread, with no second one to hand them to: a drawn tick takes a third
+        # less processor time, and has the same pixels. A record with sound keeps the ticks' times it was tuned to.
+        env.setdefault("WINE_D3D_CONFIG", "csmt=0")
+    return env
 
 
 def prepare_prefix(work: Path, env: dict[str, str], sound: bool = False) -> None:
@@ -1718,6 +1723,46 @@ def display_grabber():
     return ImageGrab.grab
 
 
+def thread_folders(pid: int, names: tuple[str, ...] | None = None) -> list[str]:
+    """The `/proc` folders of a process's threads, or of those whose names start with one of `names`."""
+    folders = []
+    for tid in os.listdir(f"/proc/{pid}/task"):
+        folder = f"/proc/{pid}/task/{tid}"
+        try:
+            if names is None or Path(folder, "comm").read_text().startswith(names):
+                folders.append(folder)
+        except OSError:  # it ended meanwhile
+            pass
+    return folders
+
+
+def drawing_done(game_pid: int, display_pid: int, timeout: float = 0.5, poll: float = 0.001) -> bool:
+    """Wait until every thread that carries a tick's picture from the game to the display is idle: the workers that
+    rasterise it (`llvmpipe-N`), the X server, and Wine's `wined3d_cs`, which runs the game's Direct3D calls where the
+    game's own thread, stopped in its next tick, doesn't (`wine_env`). Idle is asleep on two looks in a row with no
+    turn on a processor between them. False when they don't come to rest within `timeout`, or nothing rasterises
+    here (a driver that draws another way: a video card, or WINE_D3D_CONFIG's)."""
+    workers = thread_folders(game_pid, ("llvmpipe-",))
+    if not workers:
+        return False
+    threads = workers + thread_folders(game_pid, ("wined3d_cs",)) + thread_folders(display_pid)
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        looks = []
+        try:
+            for folder in threads:
+                state = Path(folder, "stat").read_text().rsplit(")", 1)[1].split()[0]
+                looks.append((state, Path(folder, "schedstat").read_text().split()[2]))
+        except (OSError, IndexError):
+            return False
+        if looks == last and all(state == "S" for state, _ in looks):
+            return True
+        last = looks
+        time.sleep(poll)
+    return False
+
+
 class FrameWriter:
     """Takes the Wine display's pictures in process and writes their PNGs on worker threads.
 
@@ -1745,8 +1790,10 @@ class FrameWriter:
     # faster than they were to catch up.
     UNCHANGED = 0.15
 
-    def __init__(self, display: str) -> None:
+    def __init__(self, display: str, drawing: "Callable[[], bool | None] | None" = None) -> None:
         self.display = display
+        # `drawing_done` of the game's and the display's threads: whether the tick's picture has arrived.
+        self.drawing = drawing
         self.grab = display_grabber()
         self.pool = None
         self.room = threading.BoundedSemaphore(self.BACKLOG)
@@ -1799,10 +1846,11 @@ class FrameWriter:
         pace (`take`).
 
         The game's thread reaches its break before the X server has drawn the picture the
-        tick presented: a picture taken at once is the tick before's on about half the ticks,
-        and one taken 10 ms later was the tick's own on every tick measured. Nothing tells
-        the recorder that the picture has arrived, so it waits as `import` did, but only for
-        as long as the display gives it reason to:
+        tick presented: a picture taken at once is the tick before's on about half the ticks.
+        A record without the frame wait (`--rush`) asks `drawing`, which says when every
+        thread between the game and the display has gone idle: the picture is then the tick's
+        own. Without it, or when they don't come to rest, the recorder waits as `import` did,
+        but only for as long as the display gives it reason to:
 
         - the first picture waits `SETTLE` seconds;
         - the display must then hold still for `STILL` more (two pictures in a row the same);
@@ -1822,6 +1870,10 @@ class FrameWriter:
         ran; `close` names those frames."""
         unchanged = self.UNCHANGED if unchanged is None else unchanged
         start = time.monotonic()
+        if self.drawing is not None and self.drawing():
+            again = self.grab(xdisplay=self.display)
+            self.last = again.tobytes()
+            return again
         time.sleep(self.SETTLE)
         picture = self.grab(xdisplay=self.display).tobytes()
         moved = 0
@@ -1885,6 +1937,8 @@ class WineSession:
         self.sound_capture = None
         self.capture_started = 0.0
         self.frames: FrameWriter | None = None
+        # `record` sets this when the game runs without its frame wait: a picture is then taken as soon as it is drawn.
+        self.unpaced = False
         # The callers' `finally: session.close()` starts only once this returns,
         # so a start that fails stops what it has started itself.
         try:
@@ -1895,8 +1949,8 @@ class WineSession:
 
     def start(self, game_dir: Path, work: Path, sound_out: str | None) -> None:
         self.display_server, self.display = start_display(work / "xvfb.log")
-        self.env = wine_env(work, self.display)
         sound = sound_out is not None
+        self.env = wine_env(work, self.display, sound)
         if sound:
             # A sink of its own: the game is heard by nothing but the recording.
             # Held, so that a module that loads is always one close() unloads.
@@ -1929,7 +1983,10 @@ class WineSession:
 
     def screenshot(self, path: Path, within: float | None = None) -> None:
         if self.frames is None:
-            self.frames = FrameWriter(self.display)
+            drawing = None
+            if self.unpaced:
+                drawing = lambda: drawing_done(self.game.pid, self.display_server.pid)
+            self.frames = FrameWriter(self.display, drawing)
         self.frames.take(path, within)
 
     def idle(self, seconds: float) -> None:
@@ -2206,43 +2263,62 @@ class FilmPads:
                 tick_log.write(f"film {tick} {seconds:.4f}\n")
 
 
-# `WinMain`'s frame periods, in tenths of a millisecond, by `bVSyncRate / 2`: 16.6 ms (the title, a door), 33.3 ms
-# (play) and 66.6 ms. Its loop writes them to its stack on every pass, from these immediates, and then waits until
-# the period since the last frame has passed (`0x442131`).
-FRAME_PERIODS = ((0x004420E8, 0xA6), (0x004420F0, 0x14D), (0x00442109, 0x29A))
-# The ticks `WinMain` takes to find its pace again once the periods are back: behind its clock it skips the draw
-# (`Timer_r1`) until `Timer_frame` passes 14, and then starts its clock again (`GetLastTime`).
+# Classic REbirth puts a jump to a `WinMain` of its own over the executable's, so the frame wait and the draw are its
+# `ddraw.dll`'s: offsets into it, with the bytes they hold in the build the references are recorded with.
+WINMAIN = 0x00441ED0
+REBIRTH_WINMAIN = 0x73A40
+# The loop asks `FrameLimiterCore` (+0x83610) how many frame periods have passed since the last call, goes back to its
+# top while that is 0 (this jump), then runs one `Psx_main`, however many it says.
+FRAME_WAIT, FRAME_WAIT_BYTES = 0x72BBD, bytes.fromhex("0f846dffffff")
+FRAME_WAIT_NEVER = b"\x90" * 6
+# After `Psx_main`, past the hold count (`Movie_idx`) that also skips the draw: the draw, or back to the loop's top.
+FRAME_DRAW, FRAME_DRAW_BYTES = 0x72DEA, bytes.fromhex("803db405680000")
+FRAME_DRAW_NEVER = bytes.fromhex("e941fdffff9090")  # jmp to the loop's top, 0x72B30
+# A script's letter box (`sce_line_main`): while it isn't 0 the tick leaves the objects' passes to the draw, which clears
+# it. Every room's scripts write 0.
+CAN_DRAW = 0x0068058D
+# The first picture comes this many ticks after a rush: 16 drawn ticks, so that nothing of the undrawn ones is left.
 RUSH_SETTLE = 16
 
 
 class Rush:
-    """`--rush TICK`: the game without its frame wait until traced tick `until`.
+    """`--rush TICK`: the game without its frame wait and without drawing until traced tick `until`, and from there
+    without the wait but with every tick drawn.
 
     Ticks are counted, not timed, so what a tick does is the same however long the wait before it (`determinism`
-    holds the game between ticks, this lets it go at once). With a period of 0.1 ms `WinMain` is always behind its
-    clock, so it also skips most draws, as it does on a slow host: a rushed tick's picture may be an older tick's,
-    which is why no picture is taken before `until + RUSH_SETTLE`."""
+    holds the game between ticks, this lets it go at once). No picture is taken before `until + RUSH_SETTLE`.
+    Without the wait, or the undrawn ticks, a dozen pixels along a character model's seams can be others, the same
+    ones in every such record (oracle/re2.md)."""
 
     def __init__(self, game: Game, until: int | None) -> None:
         self.game, self.until = game, until
-        self.on = False
-        if until is None:
-            return
-        for address, period in FRAME_PERIODS:
-            if game.u32(address) != period:
-                raise SystemExit(f"--rush: {address:#x} doesn't hold WinMain's frame period {period:#x}: wrong executable?")
-        self.set(1)
-        self.on = True
+        self.on = until is not None
+        self.rebirth = 0  # Where ddraw.dll is, once `begin` has patched it.
 
-    def set(self, period: int | None) -> None:
-        for address, usual in FRAME_PERIODS:
-            # Never 0: `WinMain` divides by the period when a frame took more than three of them.
-            self.game.write(address, struct.pack("<I", usual if period is None else period))
+    def begin(self) -> None:
+        """At each stop in a tick: Classic REbirth's `WinMain` runs by the first, and isn't there yet as the game
+        starts."""
+        if not self.on:
+            return
+        game = self.game
+        if self.rebirth:
+            if game.u8(CAN_DRAW):
+                raise SystemExit(f"--rush: a script left work to the draw ({CAN_DRAW:#x}), which --rush skips: rush less")
+            return
+        jump = game.read(WINMAIN, 5)
+        self.rebirth = (WINMAIN + 5 + struct.unpack("<i", jump[1:])[0] - REBIRTH_WINMAIN) & 0xFFFFFFFF
+        if jump[0] != 0xE9 or self.rebirth & 0xFFFF:
+            raise SystemExit(f"--rush: {WINMAIN:#x} holds {jump.hex()}, not the jump to this Classic REbirth's WinMain")
+        for offset, usual in ((FRAME_WAIT, FRAME_WAIT_BYTES), (FRAME_DRAW, FRAME_DRAW_BYTES)):
+            if game.read(self.rebirth + offset, len(usual)) != usual:
+                raise SystemExit(f"--rush: ddraw.dll+{offset:#x} doesn't hold {usual.hex()}: another Classic REbirth?")
+        game.write(self.rebirth + FRAME_WAIT, FRAME_WAIT_NEVER)
+        game.write(self.rebirth + FRAME_DRAW, FRAME_DRAW_NEVER)
 
     def reached(self, tick: int) -> None:
         """Before traced tick `tick` runs."""
         if self.on and tick >= self.until:
-            self.set(None)
+            self.game.write(self.rebirth + FRAME_DRAW, FRAME_DRAW_BYTES)
             self.on = False
 
     def pictures(self, tick: int) -> bool:
@@ -2281,6 +2357,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
             game.watch_sounds()
             game.watch_routes()
             rush = Rush(game, getattr(args, "rush", None))
+            session.unpaced = rush.on
 
             started = time.monotonic()
             boot_tick = 0
@@ -2294,6 +2371,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
             films = FilmPads()
             while tick <= args.ticks:
                 tid, regs = game.run_to_break()
+                rush.begin()
                 if films.take(game, regs):
                     game.resume_from_break(tid, regs, original)
                     continue
@@ -2957,7 +3035,7 @@ def record_command(args: argparse.Namespace) -> int:
         # A voice line ends by DirectSound's clock, so a record with sound keeps the game's pace.
         raise SystemExit("--rush is for a silent record of play: not with --boot, --sound or --pace")
     if args.rush is not None and not 0 <= args.rush <= args.ticks:
-        # Past the last tick the frame periods would never be put back before the record ends.
+        # Past the last tick the draw would never be put back before the record ends.
         raise SystemExit(f"--rush {args.rush} is not a tick of the record (0 to {args.ticks})")
     if args.boot and args.areas:
         raise SystemExit("--areas is for a record of play, not --boot's")
@@ -3209,7 +3287,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     command.add_argument(
         "--rush", type=int, default=None, metavar="TICK",
-        help="run the boot and the traced ticks before TICK without the game's frame wait, and take no picture "
+        help="run without the game's frame wait, draw nothing before traced tick TICK and take no picture "
         f"before TICK + {RUSH_SETTLE}: for a run whose first ticks are only its way in (a warp's door). Not with "
         "--sound, --pace or --boot",
     )
