@@ -5,3 +5,6 @@ games/re1/room/**/*.xml text eol=lf
 # An RE 2 pack's scripts and language file are embedded and packed byte for
 # byte, so every platform's build packs the same ones.
 games/re2/** text eol=lf
+# A reference's meta.txt holds its input's checksum, so an input is the same
+# bytes on every platform.
+oracle/inputs-re2/** text eol=lf

@@ -882,6 +882,8 @@ class Game:
         self.watches: dict[int, tuple[int, Callable[[int], None]]] = {}
         self.sounds: list[str] = []  # What's played since `trace_line` last took them.
         self.routes: list[str] = []  # The route searches that found none since then.
+        # On Windows (`patch_rebirth`): the operands changed in Classic REbirth's DLL, to what.
+        self.repointed: dict[int, int] = {}
 
     def read(self, address: int, size: int) -> bytes:
         raise NotImplementedError
@@ -2120,6 +2122,35 @@ class DebugGame(Game):
                 raise SystemExit("a second thread reached Pad_set")
 
 
+# What is changed in Classic REbirth's DLL on Windows as the game's process loads it, before any of its code runs. Room for
+# the mutexes' names, past the record of the warp's door in `SCRATCH`.
+MUTEX_NAMES = SCRATCH + 0x40
+# `OpenMutexA(0x1F0001, 0, name)`'s arguments, the name's address after the 0x68: in `DllMain` for its own mutex and the
+# exe's, and in its `WinMain`.
+MUTEX_OPENED = re.compile(rb"\x68(....)(?:\x6a\x00|\x50)\x68\x01\x00\x1f\x00", re.DOTALL)
+
+
+def patch_rebirth(game: Game, base: int) -> None:
+    """Give this game mutexes of its own in Classic REbirth's DLL at `base`, so that several games run at once: it
+    ends, or stops at a message box, when another holds one of the names. (Under Wine each prefix has names of its
+    own.)"""
+    header = base + game.u32(base + 0x3C)
+    text = base + game.u32(header + 0x2C)  # `BaseOfCode`, and `SizeOfCode`
+    code = game.read(text, game.u32(header + 0x1C))
+    names = sorted({found.group(1) for found in MUTEX_OPENED.finditer(code)})
+    if not 1 <= len(names) <= 4:
+        print("one game at a time: Classic REbirth's mutexes aren't the ones known", file=sys.stderr)
+        names = []
+    for index, name in enumerate(names):
+        # The names are in read-only data, so what pushes their addresses is pointed at others.
+        own = MUTEX_NAMES + 0x20 * index
+        game.write(own, f"arklay-oracle-{os.getpid()}-{index}".encode() + b"\0")
+        for use in re.finditer(re.escape(b"\x68" + name), code):
+            operand = text + use.start() + 1
+            game.write(operand, struct.pack("<I", own))
+            game.repointed[operand] = own
+
+
 class WindowsSession:
     """The game running natively on Windows under the debugger, in its own tree under `work`."""
 
@@ -2138,28 +2169,44 @@ class WindowsSession:
         win.keep_awake(display=False)
         try:
             self.game = DebugGame(self.process)
-            self.game.on_break = self.watch_window
+            self.game.on_break = self.first_break
+            loaded: list[int] = []
+            dll = (tree / "ddraw.dll").resolve()
+            self.process.on_dll = lambda base, path: path == dll and (loaded.append(base) or True)
             if sound_out is not None:
                 try:
                     self.recorder = win.SoundRecorder(self.process.pid, sound_out)
                 except (OSError, RuntimeError) as error:
                     raise SystemExit(f"--sound: {error}") from None
                 self.capture_started = self.recorder.started
-            # The image is mapped before the process's first event; run the game until it's
-            # there, and stop it before any of its code runs a tick.
+            # Run the game until Classic REbirth's DLL is mapped, and leave it stopped there, before any of the DLL's
+            # code or the game's: `record` sets its breakpoint first.
             deadline = time.monotonic() + 60
-            while True:
-                try:
-                    if self.game.read(BREAK_PAD, len(BREAK_PAD_BYTES)) == BREAK_PAD_BYTES:
-                        break
-                except OSError:
-                    pass
+            while not loaded:
                 if time.monotonic() > deadline:
-                    raise SystemExit("Pad_set is not the expected code: wrong executable?")
-                self.idle(0.01)
+                    raise SystemExit("Classic REbirth's ddraw.dll didn't load")
+                try:
+                    event = self.process.next_exception(0.5)
+                except win.GameExited:
+                    raise SystemExit("the game exited") from None
+                if event is not None:
+                    self.game.handle(event)
+            self.process.on_dll = None
+            if self.game.read(BREAK_PAD, len(BREAK_PAD_BYTES)) != BREAK_PAD_BYTES:
+                raise SystemExit("Pad_set is not the expected code: wrong executable?")
+            patch_rebirth(self.game, loaded[0])
         except BaseException:
             self.close()
             raise
+
+    def first_break(self) -> None:
+        """At the first stop: the DLL still pushes the names `patch_rebirth` gave it. Its base is settled before its load is
+        reported, but were it moved after that, each address would be off by the move."""
+        for operand, own in self.game.repointed.items():
+            if self.game.u32(operand) != own:
+                raise SystemExit("Classic REbirth's DLL was moved after its mutexes were renamed")
+        self.game.on_break = self.watch_window
+        self.watch_window()
 
     def watch_window(self) -> None:
         """For pictures: once the game's window is up, capture it, and at every stop keep only

@@ -1267,7 +1267,7 @@ def self_test() -> int:
     problem = (self_test_fields() or self_test_gallery_hold() or self_test_keys() or self_test_pace() or self_test_pictures() or self_test_rush()
                or self_test_save_images() or self_test_title_voice() or self_test_no_enemies()
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
-               or self_test_build_proof() or self_test_base_pack() or self_test_warp_from()
+               or self_test_build_proof() or self_test_base_pack() or self_test_warp_from() or self_test_rebirth()
                or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record()
                or self_test_untraced() or self_test_root_stack())
     if problem:
@@ -1426,6 +1426,43 @@ def self_test_requires() -> str | None:
             return "unmet_requirements doesn't name the one never met"
         if unmet_requirements({"requires": ["p.hp < 0"], "offset": 6}, trace) != ["p.hp < 0"]:
             return "a requirement met before the run's offset counts"
+    return None
+
+
+def input_digest(path: Path) -> str:
+    """An input's SHA-256 with the line ends the repository keeps, whatever a checkout on Windows made of them."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def self_test_rebirth() -> str | None:
+    """What the recorder changes in Classic REbirth's DLL on Windows: each mutex's name wherever its address is pushed."""
+    recorder = load_recorder()
+
+    class Memory(recorder.Game):
+        def __init__(self, code):
+            super().__init__()
+            self.memory = {}
+            self.write(BASE + 0x3C, (0x80).to_bytes(4, "little"))
+            self.write(BASE + 0x80 + 0x1C, len(code).to_bytes(4, "little"))
+            self.write(BASE + 0x80 + 0x2C, (0x1000).to_bytes(4, "little"))
+            self.write(TEXT, code)
+
+        def read(self, address, size):
+            return bytes(self.memory.get(address + n, 0) for n in range(size))
+
+        def write(self, address, data):
+            self.memory.update({address + n: value for n, value in enumerate(data)})
+
+    BASE = 0x72870000
+    TEXT = BASE + 0x1000
+    one, two = bytes.fromhex("0cceb272"), bytes.fromhex("6c9fb272")
+    opened = bytes.fromhex("68") + one + bytes.fromhex("5068 01001f00") + bytes.fromhex("68") + two + bytes.fromhex("6a00 68 01001f00")
+    made = bytes.fromhex("68") + two + bytes.fromhex("6a006a00")
+    game = Memory(opened + made)
+    recorder.patch_rebirth(game, BASE)
+    at = [game.u32(TEXT + offset) for offset in (1, 12, 24)]
+    if at[1] != at[2] or at[0] == at[1] or not all(game.read(address, 14) == b"arklay-oracle-" for address in at):
+        return f"the DLL's mutexes keep their names or share one: {at}"
     return None
 
 
@@ -1837,7 +1874,10 @@ def self_test_same_record() -> str | None:
     with tempfile.TemporaryDirectory() as tmp:
         ref = Path(tmp)
         run = {"name": "x", "record": "--rush 328 --warp 500:1:2:3:4:0", "input": "none.txt"}
-        digest = hashlib.sha256((INPUTS / "none.txt").read_bytes()).hexdigest()
+        digest = input_digest(INPUTS / "none.txt")
+        (ref / "lines.txt").write_bytes(b"10 action\r\n12\r\n")
+        if input_digest(ref / "lines.txt") != hashlib.sha256(b"10 action\n12\n").hexdigest():
+            return "an input's digest depends on its checkout's line ends"
         cases = [
             (None, "recorded with ``"),
             (f"input_sha256: {digest}\ncommand: python3 x record --ticks 644 --rush 328 --warp 500:1:2:3:4:0", None),
@@ -2558,6 +2598,8 @@ def self_test_pictures() -> str | None:
     waited for, a tick that draws what the last drew costs the unchanged wait, a display that never holds still
     is named, and a picture that fails to write fails the record."""
     recorder = load_recorder()
+    if recorder.WINDOWS:
+        return None  # The Wine recorder's: Windows's own takes its pictures otherwise, and sleeps in steps of 15.6 ms.
 
     class Picture:
         def __init__(self, pixels):
@@ -3093,7 +3135,7 @@ def reference_setup(run: dict, ref_dir: Path) -> str | None:
     if recorded[-len(wanted):] != wanted:
         return f"recorded with `{' '.join(recorded[-len(wanted):])}`, not `{run['record']}`"
     source = INPUTS / (run.get("record_input") or run["input"].replace("_arklay", ""))
-    if meta.get("input_sha256") != hashlib.sha256(source.read_bytes()).hexdigest():
+    if meta.get("input_sha256") != input_digest(source):
         return f"recorded with another {source.name}"
     return None
 
@@ -4114,7 +4156,7 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
         command.append("--sound")
     if run.get("ui", "game") != "game":
         command.append("--boot")
-    if run.get("frames"):
+    if run.get("frames") and not getattr(args, "no_frames", False):
         # A strided run's reference is shot on the same rule its replays compare on (`FrameEvents`).
         stride = frame_stride(run, {"frame_stride": getattr(args, "frame_stride", None)})
         command += ["--shot-dir", str(stage / "frames"), "--shot-every", str(stride)]
@@ -4167,7 +4209,7 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
         f"name: {name}",
         f"recorded: {datetime.date.today().isoformat()}",
         f"input: {record_input}",
-        f"input_sha256: {hashlib.sha256(input_file.read_bytes()).hexdigest()}",
+        f"input_sha256: {input_digest(input_file)}",
         f"trace_md5: {hashlib.md5(trace.read_bytes()).hexdigest()}",
         "command: " + " ".join(shlex.quote(part) for part in shown),
     ]
@@ -4453,6 +4495,7 @@ def main() -> int:
     parser.add_argument("--list", action="store_true", help="list the runs and whether their reference exists")
     parser.add_argument("--skip-missing", action="store_true", help="a missing reference is not a failure")
     parser.add_argument("--dry-run", action="store_true", help="record: print the command and stop")
+    parser.add_argument("--no-frames", action="store_true", help="record: take no pictures (a replay then compares the trace alone)")
     parser.add_argument("--force", action="store_true", help="record: replace an existing reference")
     parser.add_argument("--work", default=None, help="record: the Wine prefix dir (default: wine under --out)")
     parser.add_argument("--frame-stride", type=int, default=None, metavar="N",

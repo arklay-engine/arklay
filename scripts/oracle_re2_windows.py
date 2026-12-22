@@ -14,6 +14,7 @@ import ctypes.wintypes as wt
 import os
 import time
 from pathlib import Path
+from typing import Callable
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -200,6 +201,7 @@ Wow64SetThreadContext = _api(kernel32, "Wow64SetThreadContext", wt.BOOL, wt.HAND
 Wow64SuspendThread = _api(kernel32, "Wow64SuspendThread", wt.DWORD, wt.HANDLE)
 ResumeThread = _api(kernel32, "ResumeThread", wt.DWORD, wt.HANDLE)
 TerminateProcess = _api(kernel32, "TerminateProcess", wt.BOOL, wt.HANDLE, wt.UINT)
+GetFinalPathNameByHandleW = _api(kernel32, "GetFinalPathNameByHandleW", wt.DWORD, wt.HANDLE, wt.LPWSTR, wt.DWORD, wt.DWORD)
 CloseHandle = _api(kernel32, "CloseHandle", wt.BOOL, wt.HANDLE)
 
 
@@ -237,12 +239,16 @@ class Debuggee:
         self.threads: dict[int, int] = {}  # Thread id to the handle its debug event gave.
         self.pending: list[int] | None = None  # The event to continue: process, thread, status.
         self.exited = False
+        # Called with the base and the file of each DLL as it is mapped, before any of its code runs. When it returns
+        # true, `next_exception` returns None there and then, with the game still stopped at the load.
+        self.on_dll: Callable[[int, Path], object] | None = None
 
     def next_exception(self, timeout: float | None = None) -> tuple[int, int, int] | None:
         """Let the game run until a thread raises an exception, as (thread, code, address).
 
         The whole game stays stopped until the next call; `pass_exception` hands the exception
-        to the game's own handlers instead of carrying on. None if `timeout` seconds pass first."""
+        to the game's own handlers instead of carrying on. None if `timeout` seconds pass first, or
+        where `on_dll` asks to stop."""
         deadline = None if timeout is None else time.monotonic() + timeout
         event = DEBUG_EVENT()
         while True:
@@ -272,8 +278,13 @@ class Debuggee:
             elif code == EXIT_THREAD_DEBUG_EVENT:
                 self.threads.pop(event.dwThreadId, None)
             elif code == LOAD_DLL_DEBUG_EVENT:
-                if event.u.LoadDll.hFile:
-                    CloseHandle(event.u.LoadDll.hFile)
+                info = event.u.LoadDll
+                if info.hFile:
+                    path = ctypes.create_unicode_buffer(1024)
+                    named = self.on_dll and GetFinalPathNameByHandleW(info.hFile, path, len(path), 0)
+                    CloseHandle(info.hFile)
+                    if named and self.on_dll(info.lpBaseOfDll, Path(path.value.removeprefix("\\\\?\\"))):
+                        return None
             elif code == EXIT_PROCESS_DEBUG_EVENT:
                 self.exited = True
 
