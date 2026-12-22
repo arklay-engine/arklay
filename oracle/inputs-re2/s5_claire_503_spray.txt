@@ -1,0 +1,18 @@
+# s5_claire_503_spray: south-west from door 1 to the spray, facing it; action and confirm
+344 right
+348 right up
+375 right
+377 right up
+378 left
+382 action
+383
+394 action
+395
+406 action
+407
+446 confirm
+447
+486 confirm
+487
+526 confirm
+527
