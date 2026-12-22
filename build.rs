@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 #[path = "src/budget.rs"]
 #[allow(dead_code)]
 mod budget;
+#[path = "build/games.rs"]
+mod games;
 #[path = "build/scd/mod.rs"]
 mod scd;
 // `game/flags.lua` is generated from `inc/flags.akinc`.
@@ -120,9 +122,8 @@ const BUILD_INPUTS: &[&str] = &[
 const GAMES: &str = "games";
 
 /// Every entry of [`GAMES`] must be one of [`BUILD_INPUTS`], or a build
-/// would take files that no recorded id stands for. A game pack is no build
-/// input: the launcher writes its packs there when the checkout is its data
-/// root, and git ignores them.
+/// would take files that no recorded id stands for. The launcher's own files
+/// are no build input ([`games::is_launcher_file`]).
 fn check_games_listed(root: &Path) {
     println!("cargo:rerun-if-changed={GAMES}");
     let folder = root.join(GAMES);
@@ -130,10 +131,11 @@ fn check_games_listed(root: &Path) {
         .unwrap_or_else(|err| panic!("cannot read {}: {err}", folder.display()));
     for entry in entries {
         let entry = entry.unwrap_or_else(|err| panic!("cannot read {}: {err}", folder.display()));
-        let input = format!("{GAMES}/{}", entry.file_name().to_string_lossy());
-        if input.ends_with(".akpak") && !entry.path().is_dir() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if games::is_launcher_file(&name, entry.path().is_dir()) {
             continue;
         }
+        let input = format!("{GAMES}/{name}");
         assert!(
             BUILD_INPUTS.contains(&input.as_str()),
             "{input} is not in build.rs's BUILD_INPUTS: list it there"

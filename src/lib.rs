@@ -13,6 +13,10 @@ pub mod biorand;
 pub mod bmp;
 pub mod bow2;
 pub mod budget;
+// The build script's, for its tests.
+#[cfg(test)]
+#[path = "../build/games.rs"]
+mod build_games;
 pub mod build_info;
 pub mod catalog;
 pub mod character2;
