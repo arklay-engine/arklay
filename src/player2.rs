@@ -8610,7 +8610,8 @@ fn turned(angle: u16, by: i16) -> u16 {
 /// `Sce_Damage`: the player stands in a damage area whose box is
 /// `[x, z, width, depth]`, with its `kind` and `damage` operands. Dying leaves
 /// the player in `Pl_dead`; otherwise it's pushed away from the box's centre
-/// and `Pl_damage` starts.
+/// and `Pl_damage` starts. `Game_loop` draws after `Sce_at`, so the head and
+/// the parts are on the pushed body on the hit's own tick.
 pub fn sce_damage(
     work: &mut Work,
     player: &mut PlayerState,
@@ -8642,6 +8643,7 @@ pub fn sce_damage(
     let (dx, dz) = rotate(away, i32::from(work.spd[0]), i32::from(work.spd[2]));
     player.pos[0] += dx;
     player.pos[2] += dz;
+    follow_pushes(work, player.pos);
 }
 
 /// `rsin`: this executable's sine table, `4096 * sin` rounded to the nearest
@@ -13812,6 +13814,8 @@ mod tests {
     fn a_damage_area_knocks_the_player_away_and_plays_the_hit_once() {
         let mut setup = Setup::new(0);
         setup.player.pos = [0, 0, 0];
+        setup.work.neck.position = Some([60, -2500, 10]);
+        setup.work.neck.body = Some([0, 0, 0]);
         let zone = [-200, -100, 200, 200];
         let mut life = 200;
         let hit = |setup: &mut Setup, life: &mut i16| {
@@ -13820,6 +13824,7 @@ mod tests {
         hit(&mut setup, &mut life);
         assert_eq!(setup.work.routine, [MODE_DAMAGE, 0, 0, 0]);
         assert_eq!(setup.player.pos, [200, 0, 0]);
+        assert_eq!(setup.work.neck.position, Some([260, -2500, 10]));
         assert_eq!(life, 190);
         // It can't hurt again while the clip plays.
         hit(&mut setup, &mut life);
