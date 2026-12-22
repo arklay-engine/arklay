@@ -32,17 +32,21 @@ import io
 import json
 import multiprocessing
 import os
+import random
 import re
 import shlex
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import tomllib
+import zlib
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "oracle" / "re2-regress.toml"
@@ -1090,16 +1094,145 @@ def open_shared_image(path: Path):
     return Image.open(path)
 
 
-def frame_error(ref_png: Path, ark_bmp: Path, boxes_variants) -> list[float] | None:
+# Where the game's 640x480 picture is in a reference's frame, and the size it is compared at, arklay's.
+GAME_AREA, PICTURE_SIZE = (3, 29, 643, 509), (320, 240)
+# The shared cache keeps the references' frames as they are compared (`reference_picture`), 60 to 100 KB each, up to
+# PICTURES_BYTES. All the references' are some thirty times that, so only a runner whose runs fit all together adds
+# any (`pictures_root`), and only on a disk with PICTURES_FREE bytes to spare. The version goes up with what a file
+# holds.
+PICTURES_VERSION, PICTURES_BYTES, PICTURES_FREE, PICTURE_BYTES = 1, 2 << 30, 10 << 30, 100_000
+
+
+class Pictures(NamedTuple):
+    """Where a reference's pictures are kept, and whether to keep those not there yet."""
+    folder: Path
+    add: bool
+
+
+def reference_picture(ref_png: Path, kept: Pictures | None):
+    """A reference's frame as it is compared: the game area boxed down to 320x240. Decoding the 1024x768 PNG is nearly
+    all a frame's comparison costs, so the picture is kept in `kept` under the PNG's name, with the PNG's
+    size and time, and read from there while those are the PNG's. One that can't be read or written is made again."""
+    from PIL import Image
+
+    path = kept and kept.folder / ref_png.stem
+    with open(ref_png, "rb") as png:
+        stat = os.fstat(png.fileno())
+        stamp = struct.pack("<Qq", stat.st_size, stat.st_mtime_ns)
+        if path is not None:
+            try:
+                data = path.read_bytes()
+                if data[: len(stamp)] == stamp:
+                    return Image.frombytes("RGB", PICTURE_SIZE, zlib.decompress(data[len(stamp):]))  # it checks the bytes
+            except (OSError, ValueError, zlib.error):
+                pass
+        image = Image.open(png)
+        if image.mode != "RGB":
+            image = image.convert("RGB")
+        picture = image.resize(PICTURE_SIZE, Image.BOX, box=GAME_AREA)
+    if path is not None and kept.add:
+        part = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.part")
+        try:
+            kept.folder.mkdir(parents=True, exist_ok=True)
+            part.write_bytes(stamp + zlib.compress(picture.tobytes(), 1))
+            os.replace(part, path)
+        except OSError:  # a full disk, or on Windows a picture another runner is reading
+            with contextlib.suppress(OSError):
+                part.unlink(missing_ok=True)
+    return picture
+
+
+def compared_ticks(run: dict, ctx: dict) -> list[int]:
+    """The reference ticks whose frames this runner compares for `run`, none without frames."""
+    ref_dir = ctx["refs"] / run["ref"]
+    if not run.get("frames") or not (ref_dir / "frames").is_dir():
+        return []
+    offset, (first, last) = run.get("offset", 344), run["frames"]
+    return [tick for tick in frame_shots(ref_dir, first, last, frame_stride(run, ctx)) if 0 <= tick - offset < run["ticks"] - offset]
+
+
+def pictures_root(cache: Path, runs: list[dict], ctx: dict, limit: int = PICTURES_BYTES) -> Pictures | None:
+    """Where the shared cache keeps the references' pictures, by what is kept, so that a change to it finds none of
+    the old ones. This runner adds its own when they all fit in `limit` bytes (else each would push out another's),
+    and room is made for them first."""
+    root = cache / "pictures" / f"{PICTURES_VERSION}-{'-'.join(map(str, GAME_AREA + PICTURE_SIZE))}"
+    need, own = 0, {}  # each folder's ticks, which runs may share
+    for run in runs:
+        # A reference that isn't whole is the run's to report.
+        with contextlib.suppress(OSError, ValueError):
+            if need <= limit and (ticks := compared_ticks(run, ctx)):
+                held = own.setdefault(pictures_name(ctx["refs"] / run["ref"] / "frames"), set())
+                need -= len(held) * PICTURE_BYTES
+                held.update(ticks)
+                need += len(held) * PICTURE_BYTES
+    if not need:
+        return None
+    fits = need <= limit
+    prune_pictures(root, limit, set(own) if fits else set(), need if fits else 0)
+    return Pictures(root, fits)
+
+
+def pictures_name(frames: Path) -> str:
+    return f"{frames.parent.name}-{hashlib.sha256(str(frames.resolve()).encode()).hexdigest()[:12]}"
+
+
+def pictures_folder(root: Pictures | None, frames: Path, free: int = PICTURES_FREE) -> Pictures | None:
+    """The folder under `root` that keeps the pictures of the reference folder `frames`, marked as used now. None are
+    added with under `free` bytes free on the disk."""
+    if root is None:
+        return None
+    folder, add = root.folder / pictures_name(frames), False
+    with contextlib.suppress(OSError):
+        if root.add:
+            folder.mkdir(parents=True, exist_ok=True)
+            add = shutil.disk_usage(folder).free >= free
+        os.utime(root.folder)
+        os.utime(folder)
+    return Pictures(folder, add)
+
+
+def prune_pictures(root: Path, limit: int, own: set[str], need: int) -> None:
+    """Make room in `root` for the `need` bytes the folders `own` hold or will: remove the others past `limit` bytes
+    with them, the longest unused first. What a killed runner left (`*.part`) goes too, and another version's root
+    unused for a week."""
+    now, others, held = time.time(), [], 0
+    with contextlib.suppress(OSError):
+        for old in root.parent.iterdir():
+            if old != root and now - old.stat().st_mtime > 7 * 86400:
+                shutil.rmtree(old, ignore_errors=True)
+    with contextlib.suppress(OSError):
+        for folder in list(os.scandir(root)):
+            size = 0
+            with contextlib.suppress(OSError):  # another runner may be removing it
+                for entry in os.scandir(folder.path):
+                    with contextlib.suppress(OSError):  # or have just put a part in its place
+                        stat = entry.stat()
+                        if entry.name.endswith(".part") and now - stat.st_mtime > 3600:
+                            os.unlink(entry.path)
+                        else:
+                            size += stat.st_size
+                if folder.name in own:
+                    held += size
+                else:
+                    others.append((folder.stat().st_mtime, folder.path, size))
+    total = max(need, held)
+    for _, path, size in sorted(others, reverse=True):
+        total += size
+        if total > limit:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+def frame_error(ref_png: Path, ark_bmp: Path, boxes_variants, pictures: Pictures | None = None) -> list[float] | None:
     """Mean error of one tick: the original's 640x480 frame cropped to the game area and boxed down to 320x240, against arklay's.
 
     One error per entry of `boxes_variants`, each a list of rectangles blanked on both sides first (`[]` for the plain error).
-    None when the reference has no frame for this tick. Both the streaming and the post-hoc comparisons use this."""
-    from PIL import Image, ImageChops, ImageDraw, ImageStat
+    None when the reference has no frame for this tick. Both the streaming and the post-hoc comparisons use this.
+    `pictures` is where the reference's pictures are kept (`reference_picture`)."""
+    from PIL import ImageChops, ImageDraw, ImageStat
 
     if not ref_png.exists():
         return None
-    ref0 = Image.open(ref_png).convert("RGB").crop((3, 29, 643, 509)).resize((320, 240), Image.BOX)
+    ref0 = reference_picture(ref_png, pictures)
     ark0 = open_shared_image(ark_bmp).convert("RGB")
     result = []
     for boxes in boxes_variants:
@@ -1114,14 +1247,15 @@ def frame_error(ref_png: Path, ark_bmp: Path, boxes_variants) -> list[float] | N
     return result
 
 
-def frame_errors(ref_dir: Path, ark_dir: Path, first: int, last: int, offset: int, variants) -> list[list[tuple[float, int]]]:
+def frame_errors(ref_dir: Path, ark_dir: Path, first: int, last: int, offset: int, variants,
+                 pictures: Pictures | None = None) -> list[list[tuple[float, int]]]:
     """Per variant of `frame_error`, the (error, tick) of each tick in first..last that both sides have a frame for."""
     errors = [[] for _ in variants]
     for tick in range(first, last + 1):
         ark_bmp = ark_dir / f"f{tick - offset:05d}.bmp"
         if not ark_bmp.exists():
             continue
-        values = frame_error(ref_dir / f"t{tick:06d}.png", ark_bmp, variants)
+        values = frame_error(ref_dir / f"t{tick:06d}.png", ark_bmp, variants, pictures)
         if values is not None:
             for out, value in zip(errors, values):
                 out.append((value, tick))
@@ -3034,7 +3168,7 @@ def set_paused(proc, paused: bool) -> None:
 
 def stream_frames(proc, ref_dir: Path, ark_dir: Path, first: int, last: int, offset: int, variants, ticks: int,
                   comparers=None, workers: int = 1, high: int = BACKLOG_HIGH, low: int = BACKLOG_LOW,
-                  retain: int = RETAIN_FRAMES, poll: float = 0.005, watch=None) -> dict:
+                  retain: int = RETAIN_FRAMES, poll: float = 0.005, watch=None, pictures: Pictures | None = None) -> dict:
     """Like `frame_errors`, but while `proc` (a Popen) runs: each frame is compared as soon as arklay has written it.
 
     arklay writes a frame to a temporary name and renames it, so a frame that is listed is complete. A frame in
@@ -3092,7 +3226,8 @@ def stream_frames(proc, ref_dir: Path, ark_dir: Path, first: int, last: int, off
             for index in [i for i in queue if i not in pending][: max(0, room)]:
                 tick = index + offset
                 ref, path = ref_dir / f"t{tick:06d}.png", ark_dir / f"f{index:05d}.bmp"
-                pending[index] = comparers.submit(frame_error, ref, path, variants) if comparers else frame_error(ref, path, variants)
+                given = (ref, path, variants, pictures)
+                pending[index] = comparers.submit(frame_error, *given) if comparers else frame_error(*given)
             for index in [i for i, f in pending.items() if comparers is None or f.done()]:
                 future = pending.pop(index)
                 values = future if comparers is None else future.result()
@@ -3360,11 +3495,11 @@ def play_run(run: dict, ctx: dict, draw_all: bool) -> dict:
 
     want_frames = bool(run.get("frames")) and (ref_dir / "frames").is_dir()
     stride = frame_stride(run, ctx)
-    shots, drawn = None, None if draw_all else []
+    shots, drawn, pictures = None, None if draw_all else [], None
     if want_frames:
-        first, last = run["frames"]
-        wanted = [tick for tick in frame_shots(ref_dir, first, last, stride) if 0 <= tick - offset < ticks]
+        wanted = compared_ticks(run, ctx)
         shots = tick_ranges([tick - offset for tick in wanted])
+        pictures = pictures_folder(ctx["pictures"], ref_dir / "frames")
         if not draw_all:
             drawn = tick_ranges([tick - offset for tick in drawn_ticks(ref_trace, wanted) if tick >= offset])
     ark_trace = out / f"{name}.ark.trace"
@@ -3393,7 +3528,7 @@ def play_run(run: dict, ctx: dict, draw_all: bool) -> dict:
                 result["problems"].append("stale pack" if why == STALE_PACK_TEXT else why)
                 return result
         return finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks, offset, compare_from,
-                          ref_dir, ref_trace, ark_trace, saves_dir)
+                          ref_dir, ref_trace, ark_trace, saves_dir, pictures)
     finally:
         if not ctx["keep"]:
             shutil.rmtree(saves_dir, ignore_errors=True)
@@ -3434,7 +3569,7 @@ def wait_for(proc, watch=None) -> None:
 
 
 def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks, offset, compare_from, ref_dir,
-               ref_trace, ark_trace, saves_dir) -> dict:
+               ref_trace, ark_trace, saves_dir, pictures: Pictures | None = None) -> dict:
     """The rest of `run_one`: play arklay (capturing frames), then compare the trace and the frames."""
     name = run["name"]
     out: Path = ctx["out"]
@@ -3469,7 +3604,7 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
         try:
             if stream:
                 streamed = stream_frames(proc, ref_dir / "frames", frames_dir, first, last, offset, variants, ticks,
-                                         ctx["comparers"], ctx["workers"], watch=watch)
+                                         ctx["comparers"], ctx["workers"], watch=watch, pictures=pictures)
             else:
                 wait_for(proc, watch)
         except BaseException:
@@ -3564,7 +3699,8 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
                 result["problems"].append(f"the reference has no frames for {' and '.join(limits)}: record it again")
         else:
             if streamed is None:
-                streamed = {"errors": frame_errors(ref_dir / "frames", frames_dir, first, last, offset, variants), "outside": []}
+                errors = frame_errors(ref_dir / "frames", frames_dir, first, last, offset, variants, pictures)
+                streamed = {"errors": errors, "outside": []}
             if streamed["outside"]:
                 result["problems"].append(f"{len(streamed['outside'])} frames this run didn't write (from f{min(streamed['outside']):05d})")
             streamed = streamed["errors"]
@@ -4605,6 +4741,101 @@ def self_test_streaming() -> int:
         got = stream_frames(fake, ref_dir, live, first, last, offset, variants, ticks, None, 1, high, 2, retain, 0.001)
         fake.thread.join()
         check(f"stale frames reported {got['outside']}", got["outside"] == [50, 77])
+        # the kept pictures: the same errors from the PNGs, from the pictures kept, and past a damaged one or a new PNG
+        frames = tmp / "refs" / "a" / "frames"
+        shutil.copytree(ref_dir, frames)
+        for tick, seed in ((offset + 9, 3), (offset + 11, 4)):
+            Image.frombytes("RGB", (1024, 768), random.Random(seed).randbytes(1024 * 768 * 3)).save(frames / f"t{tick:06d}.png")
+        noisy, post, root = frames / f"t{offset + 9:06d}.png", tmp / "post40", tmp / "pictures" / "0"
+        kept = pictures_folder(Pictures(root, True), frames, 0)
+        want = Image.open(noisy).convert("RGB").crop((3, 29, 643, 509)).resize((320, 240), Image.BOX).tobytes()
+        for what in ("made", "kept"):
+            check(f"a picture {what} isn't the frame's", reference_picture(noisy, kept).tobytes() == want)
+        plain = frame_errors(frames, post, first, last, offset, variants)
+        for pool in (comparers, None):  # the first makes them, and the second finds them
+            for index in range(40):
+                write_frame(live, index)
+            prepare_capture(live)
+            fake = FakeArklay(live, 40)
+            got = stream_frames(fake, frames, live, first, last, offset, variants, ticks, pool, 2, high, 2, retain, 0.001, pictures=kept)
+            fake.thread.join()
+            check("other errors with the kept pictures, streamed", got["errors"] == plain)
+            check("not a picture kept for each frame", len(list(kept.folder.iterdir())) == 26)
+        kept_errors = lambda: frame_errors(frames, post, first, last, offset, variants, kept)
+        check("other errors with the kept pictures", kept_errors() == plain)
+        # what is kept is what is used: other pixels under the right stamp give other errors
+        stored = kept.folder / noisy.stem
+        whole = stored.read_bytes()
+        stored.write_bytes(whole[:16] + zlib.compress(bytes(320 * 240 * 3), 1))
+        check("a kept picture isn't used", kept_errors() != plain)
+        for path in kept.folder.iterdir():
+            path.write_bytes(whole[:-3] if path.name == noisy.stem else b"")
+        check("a damaged picture is used", kept_errors() == plain)
+        shutil.copy(frames / f"t{offset + 11:06d}.png", noisy)
+        changed = kept_errors()
+        check("a new frame's old picture is used", changed != plain and changed == frame_errors(frames, post, first, last, offset, variants))
+        check("a new frame's old picture is left", len(list(kept.folder.iterdir())) == 26)
+        # none are added where they aren't to be, and those there are used
+        stored.write_bytes(whole)
+        check("a picture is added where none are to be", frame_errors(frames, post, first, last, offset, variants, Pictures(kept.folder, False)) == changed
+              and stored.read_bytes() == whole)
+        check("pictures are added on a full disk", pictures_folder(Pictures(root, True), frames, 1 << 60) == Pictures(kept.folder, False))
+        # a time before 1970, and the references' other kinds of PNG
+        os.utime(noisy, (-5, -5))
+        check("a PNG from before 1970 changes the errors", kept_errors() == changed)
+        for mode in ("1", "P", "L"):
+            odd = frames / f"odd{mode}.png"
+            Image.open(noisy).convert(mode).save(odd)
+            want = Image.open(odd).convert("RGB").crop((3, 29, 643, 509)).resize((320, 240), Image.BOX).tobytes()
+            check(f"a {mode} PNG's picture is another", reference_picture(odd, None).tobytes() == want)
+        # a picture that can't be put in its place (here a folder has its name) leaves nothing behind
+        stored.unlink()
+        (stored / "x").mkdir(parents=True)
+        check("a picture that can't be kept changes the errors", kept_errors() == changed)
+        check("a write that failed is left", not list(kept.folder.glob("*.part")))
+        shutil.rmtree(stored)
+        # what goes: the longest unused past the limit but never the runner's own, a killed runner's part, another
+        # version's root unused for long
+        def put(path, days):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x" * 1000)
+            for touched in (path,) if path.suffix else (path, path.parent):
+                os.utime(touched, (time.time() - days * 86400,) * 2)
+
+        for path, days in ((root / "old" / "x", 9), (root / "older" / "x", 10), (root / "old" / "a.part", 9),
+                           (root.parent / "9" / "x", 9), (root.parent / "8" / "x", 1)):
+            put(path, days)
+        os.utime(root / "old", (time.time() - 9 * 86400,) * 2)
+        prune_pictures(root, 5000, {"older"}, 3000)
+        check("a killed runner's part is left", not (root / "old" / "a.part").exists())
+        check("the wrong roots are removed", (root.parent / "8").exists() and not (root.parent / "9").exists())
+        check("the runner's own pictures are removed", (root / "older").exists())
+        check("other pictures that fit are removed, or some that don't are left", (root / "old").exists() != kept.folder.exists())
+        prune_pictures(root, 3999, {"older"}, 3000)
+        check("the pictures past the limit are left", [e.name for e in root.iterdir()] == ["older"])
+        # who adds any: a runner whose runs' frames all fit, and it keeps its own the next time
+        runs = [{"ref": "a", "frames": [first, last], "ticks": offset + ticks, "offset": offset}]
+        ctx = {"refs": tmp / "refs"}
+        for path in frames.glob("odd*"):
+            path.unlink()
+        (tmp / "refs" / "a" / "meta.txt").write_text("")
+        (tmp / "refs" / "a" / "ref.trace").write_text("")
+        count = len(compared_ticks(runs[0], ctx))
+        check(f"{count} frames are to be compared", count == 26)
+        for what in ("first", "second"):
+            given = pictures_root(tmp / "cache", runs, ctx, 26 * PICTURE_BYTES)
+            check(f"a {what} runner whose pictures fit adds none", given is not None and given.add)
+            held = pictures_folder(given, frames, 0)
+            check(f"a {what} runner finds {len(list(held.folder.iterdir()))} pictures", len(list(held.folder.iterdir())) == (26 if what == "second" else 0))
+            frame_errors(frames, post, first, last, offset, variants, held)
+        check("a runner whose pictures don't fit adds some", pictures_root(tmp / "cache", runs, ctx, 26 * PICTURE_BYTES - 1).add is False)
+        check("a runner that adds none removes some", len(list(held.folder.iterdir())) == 26)
+        halves = [{**runs[0], "frames": [first, first + 9]}, {**runs[0], "frames": [first + 5, last]}]
+        check("the frames of runs that share a reference are miscounted",
+              [pictures_root(tmp / "cache", halves, ctx, limit * PICTURE_BYTES).add for limit in (26, 25)] == [True, False])
+        # a reference that isn't whole stops no runner: here one with no trace to pick a strided run's frames from
+        (tmp / "refs" / "a" / "ref.trace").unlink()
+        check("a reference with no trace is counted", pictures_root(tmp / "cache", runs, {**ctx, "frame_stride": 8}) is None)
     except AssertionError as error:
         print(f"re2-regress self-test FAILED: frame streaming: {error}", file=sys.stderr)
         return 1
@@ -4712,8 +4943,8 @@ def main() -> int:
                         "full, the ticks each field differs on, the frames' mean, or how arklay failed "
                         "(scripts/re2-sweep.py reads it); every run is then played, none taken from the cache")
     parser.add_argument("--cache", default=None,
-                        help="the shared cache of verified results and converted packs (else ARKLAY_RE2_CACHE, else "
-                        "~/.cache/arklay/re2-regress)")
+                        help="the shared cache of verified results, converted packs and the references' pictures "
+                        "(else ARKLAY_RE2_CACHE, else ~/.cache/arklay/re2-regress)")
     args = parser.parse_args()
     if args.frame_stride is not None and args.frame_stride < 1:
         parser.error("--frame-stride must be 1 or more")
@@ -4771,7 +5002,7 @@ def main() -> int:
     ctx = {"out": out, "refs": refs, "arklay": args.arklay.resolve(), "keep": args.keep, "comparers": None,
            "capture_root": capture_root(out, args.keep, jobs), "workers": compare_workers(jobs),
            "manifest": manifest, "fail_fast": not args.no_fail_fast, "frame_stride": args.frame_stride,
-           "draw_all": args.draw_all}
+           "draw_all": args.draw_all, "pictures": None}
     cache = cache_root(args)
     try:
         cache.mkdir(parents=True, exist_ok=True)
@@ -4785,6 +5016,8 @@ def main() -> int:
     ctx["pack"] = pack.resolve()
     if cache is not None and cache in pack.parents:
         keep_pack(pack)
+    if cache is not None:
+        ctx["pictures"] = pictures_root(cache, runs, ctx)
     # Verified results are kept, and taken, for a clean checkout's tree and a binary built from it only (so another
     # worktree's build of the same commit, such as the merge train's, takes them); `--keep` wants the outputs, and
     # `--no-cache` plays every run (and keeps what passes).
