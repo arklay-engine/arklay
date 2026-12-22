@@ -72,6 +72,7 @@ pub fn ported(id: u8) -> bool {
             | 0x45
             | 0x46
             | 0x47
+            | 0x49
             | 0x4B
             | 0x4C
             | 0x4E
@@ -1322,6 +1323,18 @@ impl Effects {
                 this.velocity[1] = 0;
                 this.update = 0;
                 this.next_flags &= !1;
+            }
+            // `Esp_49` (0x4BD760), the debris Mr. X's way in throws (the core's
+            // kind 4, row 0): on the frame its `+2` names it slows to half its
+            // speed, takes a pull back and upward, and has nothing more to run.
+            0x49 => {
+                if slot.frame == slot.start {
+                    let this = &mut self.slots[index];
+                    this.accel[0] = -3;
+                    this.accel[1] = -1;
+                    this.velocity[0] /= 2;
+                    this.anim = 0;
+                }
             }
             // `Esp_3F`: a spark that meets a wall is hidden.
             0x3f => {
@@ -4874,6 +4887,46 @@ pub(crate) mod tests {
         assert_eq!((slot.pos[1], slot.update, slot.start), (0, 0, 0));
         assert_eq!((slot.accel[1], slot.velocity[1]), (0, 0));
         assert_eq!(slot.next_flags, 2);
+    }
+
+    /// `Esp_49` (0x4BD760) waits for the frame its `+2` names, then writes
+    /// four fields: `+8` and `+9` (the pull along x and y), half the speed
+    /// along x, rounded toward zero as the original's `CDQ; SUB; SAR` does,
+    /// and `+0`, so it doesn't run again. Nothing else of the slot changes.
+    #[test]
+    fn debris_slows_and_stops_its_behaviour_on_its_frame() {
+        let mut effects = Effects::default();
+        let before = Slot {
+            flags: FLAG_LIVE | FLAG_ANIMATE | FLAG_INTEGRATE,
+            kind: 4,
+            anim: 0x49,
+            update: 7,
+            start: 16,
+            frame: 15,
+            accel: [3, 5, 9],
+            velocity: [-21, 40, -7],
+            ..Slot::default()
+        };
+        effects.slots = vec![before];
+        effects.behave(0, 0x49, None);
+        assert_eq!(effects.slots[0], before, "not before its frame");
+
+        effects.slots[0].frame = 16;
+        effects.behave(0, 0x49, None);
+        let after = Slot {
+            frame: 16,
+            anim: 0,
+            accel: [-3, -1, 9],
+            velocity: [-10, 40, -7],
+            ..before
+        };
+        assert_eq!(effects.slots[0], after);
+
+        effects.slots[0].velocity[0] = 21;
+        effects.slots[0].frame = 17;
+        effects.behave(0, 0x49, None);
+        assert_eq!(effects.slots[0].velocity[0], 21, "nor after it");
+        assert_eq!(effects.unported, 0);
     }
 
     /// A room whose floor has a box on it for the effects (`0x2000`),
