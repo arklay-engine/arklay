@@ -36,7 +36,7 @@ input = "none.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
 expect = "match"
-requires = ["zm0.r1 == 2", "p.hp < 0"]
+requires = ["zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1899]
 frame_stride = 8
 # 0.34 measured (#1078)
@@ -56,7 +56,7 @@ input = "none.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
 expect = "match"
-requires = ["zm0.r1 == 2", "p.hp < 0"]
+requires = ["zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1415]
 frame_stride = 8
 # 0.26 measured (#1078)

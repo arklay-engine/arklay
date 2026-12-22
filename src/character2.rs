@@ -3363,6 +3363,27 @@ mod tests {
         assert_eq!(character.work.dest, [3000, 4000]);
     }
 
+    /// `Snd_se_walk` heads a walker's ripples by the player's `Cdir_y`, so a
+    /// character's tick carries it: the player's angle as it stands when the
+    /// character runs, and in the load's pass the one the door, a script's
+    /// `pos_set` or a driver's warp placed them with, never the character's.
+    #[test]
+    fn a_characters_tick_carries_the_players_facing() {
+        let model = posable_model();
+        let mut character = sherry(0);
+        character.body.angle = 0x300;
+        let mut game = GameState::default();
+        game.entities[0].angle = 0x7C5;
+        let room = RoomState::default();
+        let tick = tick_of(&room, &game, &character, 0, &model, None, false);
+        assert_eq!(tick.player_angle, Some(0x7C5));
+        game.re2.pending_player.angle = Some(0xA00);
+        let tick = tick_of(&room, &game, &character, 0, &model, None, false);
+        assert_eq!(tick.player_angle, Some(0x7C5));
+        let tick = tick_of(&room, &game, &character, 0, &model, None, true);
+        assert_eq!(tick.player_angle, Some(0xA00));
+    }
+
     #[test]
     fn keep_joints_poses_the_characters_in_play() {
         let model = std::sync::Arc::new(posable_model());
