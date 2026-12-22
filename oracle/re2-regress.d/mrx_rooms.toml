@@ -1,0 +1,106 @@
+# Mr. X (`Em_2A`, `enemy/2a/enemy.lua`, #391) in the rooms that place him outside the scenes of `mrx_scenes.toml`.
+
+# Room 30A as Claire in scenario B with Sherry beside her (1:3) and 3:99 clear: he waits over the upper walkway
+# (`Type` 0x4001, `Routine_1` 0xA, slot 1). Walking east into the scene's area runs `main_03`, whose `Sce_free0` takes
+# him through his four steps, and the scene ends by taking her out of the room. Sherry wades off through the water
+# meanwhile, and her footfalls' ripples (kind 0x1A) are headed by Claire's angle, not her own (`Snd_se_walk`).
+[[run]]
+name = "mrx_30a_claire"
+room = "30A"
+character = 1
+player = 1
+ticks = 1900
+setup_script = "mrx_30a_claire.lua"
+input = "mrx_scene_step.txt"
+input_shift = 344
+voice_from_ref = true
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm1.r1 == 10", "zm1.r2 == 4"]
+frames = [344, 1899]
+frame_stride = 8
+# 1.07 measured (#1078)
+frame_max_mean = 1.17
+record = "--start claire --warp 30A:-500:-1800:-16000:0:2 --flag 1:1 --flag 1:3 --life 200"
+
+# Room 109 with `fg_status`'s extra-mode bit (1:6, which only the title's extra modes set): he is placed by the north
+# door (`Type` 0x200), strides the length of the yard to the player at the south door and fights to the player's
+# death, with no input.
+[[run]]
+name = "mrx_extra_109"
+room = "109"
+sound = false
+ticks = 1900
+setup_script = "mrx_extra_109.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 2", "p.hp < 0"]
+frames = [344, 1899]
+frame_stride = 8
+# 0.34 measured (#1078)
+frame_max_mean = 0.44
+record = "--warp 109:-13894:0:-25290:2144:5 --flag 1:6 --life 200"
+
+# Room 10C with the same bit: he is placed on the upper floor (`Type` 0x300, `nFloor` 2) and comes for the player at
+# the door.
+[[run]]
+name = "mrx_extra_10c"
+room = "10C"
+sound = false
+# recorded for 1500 ticks; the game over ends on 1416, where the original is back at its title
+ticks = 1416
+setup_script = "mrx_extra_10c.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 2", "p.hp < 0"]
+frames = [344, 1415]
+frame_stride = 8
+# 0.26 measured (#1078)
+frame_max_mean = 0.36
+record = "--warp 10C:-25450:-3600:-15800:0:7 --flag 1:6 --life 200"
+
+# Room 109 in scenario B with the fire out (4:0) and 6:105 clear: the room places him behind the yard's far wall
+# (`Type` 0x8800). A few steps from the north door run `main_17`, the quake, and `main_19` after it, which throws the
+# wall's debris (`main_20`: the core's effect kind 4 row 0, whose second block is `Esp_49`) and gives him `Type` 0x900,
+# and he strides to the player and fights.
+[[run]]
+name = "mrx_burst_109"
+room = "109"
+sound = false
+ticks = 1900
+setup_script = "mrx_burst_109.lua"
+input = "mrx_scene_step.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 2", "p.hp < 0"]
+frames = [344, 1899]
+frame_stride = 8
+# 0.52 measured (#1078)
+frame_max_mean = 0.62
+record = "--warp 109:-4696:0:-1380:560:0 --flag 1:1 --flag 4:0 --life 200"
+
+# Room 20C in scenario B once room 20D's wall has come down (4:78) and with 4:79 clear: he hangs over the corridor
+# (`Type` 0x4306, `Routine_1` 0xF). Walking under him runs `main_05`, which drops him (`Sce_free0` 1) behind the same
+# debris as room 109's, and he lands, rises and fights.
+[[run]]
+name = "mrx_drop_20c"
+room = "20C"
+sound = false
+# recorded for 1400 ticks; the game over ends on 1372, where the original is back at its title
+ticks = 1372
+setup_script = "mrx_drop_20c.lua"
+input = "mrx_scene_step.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm0.r1 == 15", "zm0.r2 == 3", "p.hp < 0"]
+frames = [344, 1371]
+frame_stride = 8
+# 0.10 measured (#1078)
+frame_max_mean = 0.20
+record = "--warp 20C:-10500:0:-17500:3072:10 --flag 1:1 --flag 4:78 --life 200"
