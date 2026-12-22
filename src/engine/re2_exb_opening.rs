@@ -98,8 +98,7 @@ impl GameSession {
         self.re2_exb_view = Some(opening.view());
         let done = opening.done();
         // `Psx_main`'s `Swap_Cbuff` ends every frame, the room's task
-        // suspended or not.
-        self.game.re2.draw_buffer ^= 1;
+        // suspended or not: `tick_session` flips the draw buffer for it.
         self.apply_re2_exb_opening(effects);
         let cut = self.sound_cut();
         play_re2_sounds(
