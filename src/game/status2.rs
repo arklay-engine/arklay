@@ -4,8 +4,9 @@
 //! and the MAP and FILE pages' steps (`0x4FA240`, page 4, and `0x4F95B0`,
 //! page 5; the pages' table is at `0x53D9EC`).
 //!
-//! The work block's bytes are kept under the executable's own numbers, so
-//! the oracle's `gi` field compares one for one:
+//! The page's bytes are kept under the executable's own numbers, and go into
+//! the block every status screen shares ([`work::StatusWork`]) after each
+//! tick, so the oracle's `gi` field compares one for one:
 //!
 //! | byte | field |
 //! |---|---|
@@ -36,6 +37,7 @@ pub mod files;
 pub mod key_map;
 pub mod map;
 pub mod script_map;
+pub mod work;
 
 use crate::scd2::host::NO_FILE;
 use files::{Blink, ST_MV};
@@ -305,25 +307,6 @@ impl Default for ItemPage {
 }
 
 impl ItemPage {
-    /// [`ItemPage::trace`] of the work block before the screen first opens.
-    pub const CLEARED_TRACE: &str = "0,0,0,0,0,0,0,0";
-
-    /// The work block's bytes the oracle's `gi` ends with: `+2` to `+5`, the
-    /// two cursors, the command cursor and the panel's mode.
-    pub fn trace(&self) -> String {
-        format!(
-            "{},{},{},{},{},{},{},{}",
-            self.sub,
-            self.command,
-            self.step,
-            self.count,
-            self.cursor,
-            self.target,
-            self.command_cursor,
-            self.panel.mode
-        )
-    }
-
     /// Hand a command over to its next step, with the step's count cleared.
     fn goto(&mut self, step: u8) {
         self.step = step;
@@ -1021,15 +1004,14 @@ impl GameState {
     pub fn init_re2_status(&mut self) {
         self.start_re2_status_task();
         self.re2_file.blink = Blink::OPEN;
-        // `Status`'s start clears the screen's work: the cursors the last
-        // close left are gone on this tick, the one before the page's
-        // first.
-        self.re2_items_trace = ItemPage::CLEARED_TRACE.to_string();
         // `St_init00` (`0x4F7CD0`), mode 0's alone (START's screen and
-        // `Sce_Status`'s): on EASY, the character's hint file's last page
-        // from the flags.
+        // `Sce_Status`'s): the item page's routine, and on EASY the
+        // character's hint file's last page from the flags.
         let start_screen =
             self.re2_box.is_none() && self.re2_script_map.is_none() && self.re2_key_map.is_none();
+        if start_screen {
+            self.re2_status_work.routine = PAGE_ITEMS;
+        }
         if start_screen && self.re2.easy() {
             let character = self.id.player_flag & 1;
             let re2 = &self.re2;
@@ -1087,6 +1069,14 @@ impl GameState {
         ) {
             self.re2.equip_stash = Some((self.equipped, self.equipped_slot));
             self.set_equipped(None);
+        }
+    }
+
+    /// The close's ticks, while the screen fades out: the page's routines
+    /// run until the screen's task reaches its exit.
+    pub fn tick_re2_items_close(&mut self) {
+        if self.re2_items.is_some_and(|page| page.page == 0) {
+            self.re2_status_work.step_close();
         }
     }
 
@@ -1194,6 +1184,7 @@ impl GameState {
         let mut page = self.re2_items?;
         let mut out = Outcome::default();
         self.re2_items_start = Some(page.page);
+        let ran = (page.page, page.sub, page.command);
         match page.page {
             PAGE_TABS => self.re2_tabs(&mut page, input, &mut out),
             PAGE_MAP => {
@@ -1222,7 +1213,7 @@ impl GameState {
             page.page = 0;
         }
         out.close = page.page == 0;
-        self.re2_items_trace = page.trace();
+        self.re2_status_work.set_page(&page, ran);
         self.re2_items = Some(page);
         Some(out)
     }

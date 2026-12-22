@@ -111,17 +111,6 @@ pub struct BoxPage {
 const NONE: u8 = 0x80;
 
 impl BoxPage {
-    /// `Status`'s start (`0x501D25`), for every status screen: the page's
-    /// bytes (`0x691F60` to `0x691F6D`) cleared and the START gate
-    /// (`0x691F76`) raised.
-    pub fn status_start(&mut self) {
-        self.routine = 0;
-        self.sub = 0;
-        self.count = 0;
-        self.cursor = 0;
-        self.gate = 1;
-    }
-
     /// `St_init01`'s step 0 (`0x4FBEB0`): the page on the inventory's first
     /// slot, the box's rows as they were left, the lines' pulse at 1.
     pub fn new(top: u8, equipped: u8) -> Self {
@@ -159,26 +148,17 @@ impl BoxPage {
         }
     }
 
-    /// The status screen's work as the box leaves it (the oracle's `gi`,
-    /// arklay's `ip`): the box's sub, count and cursor are the item page's
-    /// own bytes (`0x691F62`, `0x691F63` and the slot cursor, `0x691F6C`).
-    pub fn items_trace(&self) -> String {
-        format!("{},{},0,0,{},0,0,0", self.sub, self.count, self.cursor)
-    }
-
-    /// The oracle's `ib` page bytes.
-    pub fn trace(&self) -> String {
-        format!(
-            "{},{},{},{},{},{},{},{}",
-            self.routine,
-            self.sub,
-            self.count,
-            self.cursor,
-            self.gate,
-            self.top,
-            self.scroll,
-            self.pulse
-        )
+    /// The page's bytes in the status task's work block, the item page's own
+    /// sub, count and slot cursor among them (the oracle's `gi`).
+    fn keep(&self, work: &mut super::status2::work::StatusWork) {
+        work.routine = self.routine;
+        work.sub = self.sub;
+        work.count = self.count;
+        work.cursor = self.cursor;
+        work.gate = self.gate;
+        work.top = self.top;
+        work.scroll = self.scroll;
+        work.pulse = self.pulse;
     }
 }
 
@@ -376,7 +356,7 @@ impl GameState {
         self.re2_box = Some(BoxPage {
             equipped: self.re2_box_equipped(),
             started: false,
-            ..self.re2_box_bytes
+            ..BoxPage::default()
         });
     }
 
@@ -398,13 +378,13 @@ impl GameState {
         if let Some(page) = self.re2_box.as_mut() {
             *page = BoxPage::new(0, equipped);
             *self.re2.fg_stop_mut() = self.re2_box_entrance.saved_stop;
+            page.keep(&mut self.re2_status_work);
         }
     }
 
     /// Close the box's page: the inventory compacts again.
     pub fn close_re2_box(&mut self) {
-        if let Some(page) = self.re2_box.take() {
-            self.re2_box_bytes = page;
+        if self.re2_box.take().is_some() {
             self.rebuild_slots();
         }
     }
@@ -484,7 +464,7 @@ impl GameState {
             _ => self.re2_box_page(&mut page, input, &mut out),
         }
         page.step_pulse();
-        self.re2_items_trace = page.items_trace();
+        page.keep(&mut self.re2_status_work);
         self.re2_box = Some(page);
         Some(out)
     }
@@ -500,6 +480,7 @@ impl GameState {
             }
             page.gate = 1;
             page.step_pulse();
+            page.keep(&mut self.re2_status_work);
         }
     }
 
@@ -760,7 +741,7 @@ impl GameState {
             .records
             .get(usize::from(entrance.object))
             .map_or(0, |record| record.rotation[2]);
-        let page = self.re2_box.unwrap_or(self.re2_box_bytes).trace();
+        let page = self.re2_status_work.box_trace();
         let plain: Vec<[u8; 2]> = (0..10)
             .map(|index| {
                 self.inventory
@@ -1198,21 +1179,21 @@ mod tests {
             .map(|&(id, quantity)| InventoryItem { id, quantity })
             .collect();
         game.re2.item_box[0] = [0x14, 15, 0];
-        game.re2_items_trace = "0,0,0,0,3,0,2,0".to_string();
+        game.re2_status_work.cursor = 3;
+        game.re2_status_work.command_cursor = 2;
         game.open_re2_box();
         game.init_re2_status();
-        assert_eq!(game.re2_items_trace, "0,0,0,0,0,0,0,0");
+        assert_eq!(game.re2_status_work.items_trace(), "0,0,0,0,0,0,0,0");
         game.start_re2_box();
         press(&mut game, DOWN);
         let page = game.re2_box.unwrap();
         assert_eq!(page.cursor, 2);
-        assert_eq!(game.re2_items_trace, "0,0,0,0,2,0,0,0");
+        assert_eq!(game.re2_status_work.items_trace(), "0,0,0,0,2,0,0,0");
         press(&mut game, CONFIRM);
         let page = game.re2_box.unwrap();
         assert_ne!(page.sub, 0);
-        assert_eq!(game.re2_items_trace, page.items_trace());
         assert_eq!(
-            page.items_trace(),
+            game.re2_status_work.items_trace(),
             format!("{},{},0,0,2,0,0,0", page.sub, page.count)
         );
     }

@@ -9,7 +9,7 @@ setup_script = "status_start_102.lua"
 input = "status_start_102.txt"
 input_shift = 344
 ticks = 760
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,snd,fgstat"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,fgstat"
 frames = [360, 759]
 # Measured: 0.02. The ten slots' frame drawn as eight's gives 0.60.
 frame_max_mean = 0.10
@@ -23,7 +23,7 @@ setup_script = "status_start_102.lua"
 input = "item_take_102.txt"
 input_shift = 344
 ticks = 1000
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,snd,fgstat,fgitem"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,fgstat,fgitem"
 frames = [360, 999]
 # Measured: 0.02, as item_take.
 frame_max_mean = 0.10
@@ -52,7 +52,7 @@ setup_script = "status_start_102.lua"
 input = "status_konami_102.txt"
 input_shift = 344
 ticks = 1560
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,snd,fgstat"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,fgstat"
 frames = [360, 1559]
 # 0.02 measured
 frame_max_mean = 0.05

@@ -126,12 +126,9 @@ impl GameState {
     }
 
     /// `St_init04`'s step 0, on the open's sixth tick after `Status`'s
-    /// start: the floor, the blink at 10 falling, and one draw. `Status`'s
-    /// start (`0x501D25`) clears the page's bytes (`0x691F60` to
-    /// `0x691F6D`) and raises the START gate (`0x691F76`) first.
+    /// start: the floor, the blink at 10 falling, and one draw.
     pub fn start_re2_script_map(&mut self) -> Option<ScriptMapOutcome> {
         let map = self.re2_script_map.as_mut()?;
-        self.re2_box_bytes.status_start();
         map.floor = floor_for(map.target);
         map.fade_in = Some(0);
         map.drawn = true;
@@ -192,7 +189,7 @@ impl GameState {
     /// the fade in is done.
     fn keep_script_map(&mut self, map: ScriptMap) {
         if map.started {
-            self.re2_box_bytes.routine = map.routine;
+            self.re2_status_work.routine = map.routine;
         }
         self.re2_script_map = Some(map);
     }
@@ -431,23 +428,24 @@ mod tests {
     #[test]
     fn the_page_bytes_follow_the_map() {
         let mut game = game();
-        game.re2_box_bytes.routine = 3;
-        game.re2_box_bytes.cursor = 5;
+        game.re2_status_work.routine = 3;
+        game.re2_status_work.cursor = 5;
         game.request_re2_script_map(4);
+        game.init_re2_status();
         game.start_re2_script_map();
-        let page = game.re2_box_bytes;
+        let page = game.re2_status_work;
         assert_eq!((page.routine, page.cursor, page.gate), (0, 0, 1));
         for _ in 0..4 {
             game.tick_re2_script_map(false);
         }
-        assert_eq!(game.re2_box_bytes.routine, 0);
+        assert_eq!(game.re2_status_work.routine, 0);
         game.tick_re2_script_map(false);
-        assert_eq!(game.re2_box_bytes.routine, ROUTINE_WAIT);
+        assert_eq!(game.re2_status_work.routine, ROUTINE_WAIT);
         game.tick_re2_script_map(true);
-        assert_eq!(game.re2_box_bytes.routine, ROUTINE_FADE_SET);
+        assert_eq!(game.re2_status_work.routine, ROUTINE_FADE_SET);
         game.tick_re2_script_map_close();
-        assert_eq!(game.re2_box_bytes.routine, ROUTINE_FADE_WAIT);
+        assert_eq!(game.re2_status_work.routine, ROUTINE_FADE_WAIT);
         game.re2_script_map = None;
-        assert_eq!(game.re2_box_bytes.trace(), "1,0,0,0,1,0,0,0");
+        assert_eq!(game.re2_status_work.box_trace(), "1,0,0,0,1,0,0,0");
     }
 }
