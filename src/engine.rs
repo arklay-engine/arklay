@@ -8912,7 +8912,15 @@ impl GameSession {
                 rotations: vec![[0; 3]; relative.len()],
             });
         self.player.anim.set_applied_pose(Some(rest));
+        // A place and a turn the load's scripts gave the player are pending
+        // until the first tick's pass, and the pass's draw has the head
+        // there, turned with the body.
+        let pending = self.game.re2.pending_player;
+        let stood = (self.player.pos, self.player.angle);
+        self.player.pos = pending.pos.unwrap_or(stood.0);
+        self.player.angle = pending.angle.unwrap_or(stood.1);
         self.place_re2_door_neck();
+        (self.player.pos, self.player.angle) = stood;
         self.game.re2.player.posed = true;
     }
 
@@ -22291,50 +22299,58 @@ fn re2_room_load_frames(id: crate::state::RoomId) -> u8 {
 /// the pass finds the player, though it lands after the first live pass here.
 /// `Set_door` wrote `Old_x`, `Old_z` and `Sca_ck_em`'s own old place with the
 /// door's, and `pos_set` moves `Pos` alone, so the pushes start from the
-/// door's place (the warp's); the pass leaves both on where it settled, which
-/// is where the first live tick's pushes start from.
+/// door's place: the warp's, or where the start stood before the load's
+/// scripts moved it, which the collision's old place still holds. Afterwards
+/// `Sca_ck_em`'s old place is where its push left the player, and a damage
+/// area's stagger, which comes after it, moves `Pos` alone.
+///
+/// A player whose `Type` has 0x8000 gets no `Player_move` and no push, but
+/// `Sce_at` runs whatever the `Type`.
 pub(crate) fn settle_re2_start(
     room: &RoomState,
     game: &mut game::GameState,
     player: &mut player::PlayerState,
 ) {
-    if game.re2.player.kind & crate::player2::KIND_NOT_MOVED != 0 {
-        return;
-    }
     let (stood, faced) = (player.pos, player.angle);
     let pending = game.re2.pending_player;
-    let old = pending.warp.unwrap_or(stood);
     player.pos = pending.pos.unwrap_or(stood);
     player.angle = pending.angle.unwrap_or(faced);
-    crate::character2::oba_ck_em2(game, player, old);
-    game.re2.player.oba_ran = false;
-    if !re2_walls_skipped(game)
-        && let Some(sca) = room.sca.as_ref()
-    {
-        let pushed = player.pos;
-        let work = &mut game.re2.player;
-        let resolved = crate::sca::resolve_on_floor(
-            sca,
-            crate::sca::PLAYER_MASK,
-            old,
-            pushed,
-            player.radius,
-            work.floor,
-        );
-        if let Some(floor) = resolved.floor {
-            work.floor = floor;
+    if game.re2.player.kind & crate::player2::KIND_NOT_MOVED == 0 {
+        let [old_x, old_z] = player.collision_mirror;
+        let old = pending.warp.unwrap_or([old_x, stood[1], old_z]);
+        crate::character2::oba_ck_em2(game, player, old);
+        game.re2.player.oba_ran = false;
+        if !re2_walls_skipped(game)
+            && let Some(sca) = room.sca.as_ref()
+        {
+            let pushed = player.pos;
+            let work = &mut game.re2.player;
+            let resolved = crate::sca::resolve_on_floor(
+                sca,
+                crate::sca::PLAYER_MASK,
+                old,
+                pushed,
+                player.radius,
+                work.floor,
+            );
+            if let Some(floor) = resolved.floor {
+                work.floor = floor;
+            }
+            work.sca_hit = resolved.hit;
+            // `Sca_ck_em` pushes `Atd[0]` itself.
+            if let Some(atd) = &mut work.atd {
+                atd.at[0] += resolved.pos[0] - pushed[0];
+                atd.at[2] += resolved.pos[2] - pushed[2];
+            }
+            player.pos = resolved.pos;
         }
-        work.sca_hit = resolved.hit;
-        // `Sca_ck_em` pushes `Atd[0]` itself.
-        if let Some(atd) = &mut work.atd {
-            atd.at[0] += resolved.pos[0] - pushed[0];
-            atd.at[2] += resolved.pos[2] - pushed[2];
-        }
-        player.pos = resolved.pos;
     }
+    let walled = player.pos;
     game.re2_stopped_area_pass(player.pos, player.angle);
-    // No status screen follows to read a door's `Game` 1: the first live
-    // tick's `Sce_at` finds the door again.
+    // A door's `Game` 1 is the status screen's to read
+    // ([`crate::scd2::host::Re2State::stopped_door`]), and none follows: an
+    // open door that needs no press is found again by the first live tick's
+    // `Sce_at`. No room has one where a player arrives.
     game.re2.stopped_door = false;
     for (zone, kind, damage) in std::mem::take(&mut game.re2.pending_damage) {
         crate::player2::sce_damage(
@@ -22355,11 +22371,11 @@ pub(crate) fn settle_re2_start(
         (player.pos, player.angle) = (stood, faced);
         let pending = &mut game.re2.pending_player;
         pending.pos = Some(settled);
-        pending.warp = Some(settled);
+        pending.warp = Some(walled);
     } else {
         player.angle = faced;
+        player.collision_mirror = [walled[0], walled[2]];
         if settled != stood {
-            player.collision_mirror = [settled[0], settled[2]];
             game.sync_entity_from_player(player);
         }
     }
@@ -22999,8 +23015,10 @@ fn tick_room_timed(
     if context.game.is_re2_room && !context.game.re2_hikidashi.holds_cut() {
         // A driver's warp (`set_player_pos`) waits for the first pass's
         // moves, but it stands for where the original's player stood before
-        // play began.
-        let pos = (context.game.re2.pending_player.warp).unwrap_or(context.game.entities[0].pos);
+        // play began; so does the place a start's last stopped pass left
+        // ([`settle_re2_start`]), whose `warp` is the collision's old place.
+        let pending = context.game.re2.pending_player;
+        let pos = (pending.pos.or(pending.warp)).unwrap_or(context.game.entities[0].pos);
         re2_cut_check(context.room, context.game, pos);
     }
     tick_re2_scripts(&mut context);
@@ -51918,6 +51936,56 @@ proc main_00 { evt_end(0); }",
         session.game.re2.door_spd = Some([0; 3]);
         session.enter_room(&pack, Some(a), false, RoomBgmHandoff::Now);
         assert!(!session.game.re2.start_settling);
+    }
+
+    /// A start whose load's scripts moved the player (`pos_set` in the
+    /// load's own pass, with no warp pending): `Pos_set` (0x4E6150) writes
+    /// `Pos` alone, so `Sca_ck_em` on the last stopped pass still has the
+    /// start's own place as its old one, which the collision's old place
+    /// holds. `Sca_hit_box` pushes on the axis the old place was clear on:
+    /// from the east of the box the player goes out its east face, where
+    /// the scripted place alone would be nearer the west one. The pass
+    /// leaves the old place on where it put the player.
+    #[test]
+    fn a_starts_last_stopped_pass_pushes_from_where_the_start_stood() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1
+#game re2
+proc init_00 { evt_end(0); }
+proc main_00 { evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.loaded.room.sca = Some(crate::state::Sca {
+            records: vec![crate::state::ScaRect {
+                x: 1000,
+                z: 1000,
+                width: 1000,
+                depth: 1000,
+                id: crate::sca::PLAYER_MASK,
+                kind: 0xF,
+                floor: 1,
+            }],
+            ..Default::default()
+        });
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        let scripted = [1100, 0, 1500];
+        for stood_x in [2600, 400] {
+            session.game.re2.start_settling = true;
+            session.game.re2.pending_player = Default::default();
+            session.player.pos = scripted;
+            session.player.collision_mirror = [stood_x, 1500];
+            session.game.entities[0].pos = scripted;
+            settle_re2_start(&session.loaded.room, &mut session.game, &mut session.player);
+            let [x, _, z] = session.player.pos;
+            assert_eq!(x > 2000, stood_x > 2000, "from {stood_x}: {x}");
+            assert_eq!(x < 1000, stood_x < 1000, "from {stood_x}: {x}");
+            assert_eq!(session.player.collision_mirror, [x, z]);
+            assert_eq!(session.game.entities[0].pos, session.player.pos);
+        }
     }
 
     /// A setup stands for a door's arrival, and `Set_door` ends in

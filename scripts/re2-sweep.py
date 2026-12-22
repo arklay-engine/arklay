@@ -1730,11 +1730,14 @@ def handed_over(run: dict, trace: Path) -> dict:
     """What a run's setup takes from its reference, so that arklay starts play where the original's way in left
     the room: the state of the ticks just before `OFFSET`, which arklay, starting in the room, never plays.
 
-    The player's place and turn are the last tick's before play (`OFFSET - 1`). The warp sets the player at the
-    door's place, and on that tick the original already makes a pass over the room, which pushes the player out
-    of what the door's place stands in (room 102's: 270 units west, and 3 more on the first tick of play). The
-    hand-made warp runs give arklay that place too. The cut stays the door record's: where the original shows
-    another by then, a script of the room's has set it (room 200's entry scene, cut 11), and arklay's does too.
+    The player's place and turn are not handed over: they stay the warp's, the door's place. On the last tick
+    before play (`OFFSET - 1`) the original already makes a pass over the room, which pushes the player out of
+    what the door's place stands in (room 102's: 270 units west, and 3 more on the first tick of play) and runs
+    the areas the player stands in (a damage area hits there). arklay's start makes that pass itself as its
+    first tick begins (oracle/re2.md, "Ticks and input"), from the door's place as the original does, so a setup
+    that gave it the place after the pass would have it pushed, and hit, twice. The cut stays the door record's:
+    where the original shows another by then, a script of the room's has set it (room 200's entry scene, cut
+    11), and arklay's does too.
 
     Each enemy work's `Dest` (`zd`) and speeds (`zm`'s last three) are those of two ticks before play: the room is
     loaded by then, and the tick before play is already a pass over the room's enemies (a zombie's `Root_ck`
@@ -1762,10 +1765,6 @@ def handed_over(run: dict, trace: Path) -> dict:
                     if len(values) >= 17:
                         memory["enemy_speed"].append([int(slot), *map(int, values[14:17])])
                 setup |= {key: rows for key, rows in memory.items() if rows}
-            elif tick == str(OFFSET - 1):
-                player = fields.get("p", "").split(",")
-                if fields.get("room") == room and len(player) >= 4:
-                    setup |= {"pos": [int(value) for value in player[:3]], "angle": int(player[3])}
             # The `Life` of an enemy whose init doesn't set it is the work's memory too, in the run's room and in
             # one a door leads on to from it: as the reference first shows it there.
             arrived = arrived or (tick is not None and tick.isdigit() and int(tick) >= OFFSET - 2 and fields.get("room") == room)
@@ -2188,7 +2187,7 @@ def self_test() -> int:
             "t=410 room=6:8 cam=4 p=-263,0,26,500,1,0,200 zm=- zd=- snd=- rk=0:1,2,3,4,5,6,7,8,9\n")
         words = [0, 0x150000, 0x14373F8, 1, 480, 0, 0x41000800, 2, 0xFFFFFFFF]
         want = {"enemy_dest": [[0, 100, -200]], "enemy_speed": [[0, -7, 8, 9], [2, 1, 2, 3]], "enemy_life_u": [[0, 234]],
-                "pos": [-260, 0, 25], "angle": 500, "enemy_var": [["608:0", 0, 17677]], "root_stack": words}
+                "enemy_var": [["608:0", 0, 17677]], "root_stack": words}
         got = handed_over({"room": "50A"}, trace)
         trace.with_name("late.trace").write_text(
             "t=342 room=1:0 zm=0:63,1,2,3,4,2,0,0,0,0,1,0,16384,9\nt=343 room=6:8 cam=1\n"

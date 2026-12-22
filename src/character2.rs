@@ -4841,6 +4841,31 @@ pub(crate) mod tests {
         assert!(game.re2.pending_damage.is_empty());
         assert!(game.re2.pending_events.is_empty(), "the event waits");
         assert!(!game.re2.areas_stopped && !game.re2.stopped_door);
+        // `Sce_Damage` staggers `Pos` after `Sca_ck_em` has stored its old
+        // place, which stays where the pushes left the player.
+        assert_ne!(player.pos, [500, 0, 500], "staggered");
+        assert_eq!(player.collision_mirror, [500, 500]);
+        assert_eq!(game.entities[0].pos, player.pos);
+
+        // A pending place keeps both: the place for the first live pass,
+        // and the old one as the warp it lands with.
+        let mut waiting = crate::player::spawn(room, &RoomState::default());
+        game.re2.player = Default::default();
+        game.re2.pending_player.pos = Some([500, 0, 500]);
+        game.re2.pending_player.warp = Some([500, 0, 500]);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut waiting);
+        assert_eq!(game.re2.pending_player.pos, Some(player.pos));
+        assert_eq!(game.re2.pending_player.warp, Some([500, 0, 500]));
+
+        // A `Type` of 0x8000 holds `Player_move` and the pushes, not `Sce_at`.
+        let mut held = crate::player::spawn(room, &RoomState::default());
+        held.pos = [500, 0, 500];
+        game.re2.pending_player = Default::default();
+        game.re2.player = Default::default();
+        game.re2.player.kind |= player2::KIND_NOT_MOVED;
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut held);
+        assert_eq!(game.entities[0].health, 70);
+        assert_eq!(game.re2.player.atd, None, "no push");
     }
 
     /// Ben's part 8 at (1000, -500, 2000), turned a quarter round.
