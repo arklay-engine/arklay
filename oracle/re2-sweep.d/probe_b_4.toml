@@ -46,10 +46,8 @@ frames = [344, 775]
 setup = { pos = [-20190, -7200, -22725], angle = 3169, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 4:1"]
 record = "--rush 328 --warp 401:-20190:-7200:-22725:3169:0 --flag 1:1"
-expect = { tick = 765, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "421/432"
-differs = "ip 11"
-frame_mean = 0.22
+expect = "match"
+frame_mean = 0.11
 
 [[run]]
 name = "sweep_401_claire_b_probe"

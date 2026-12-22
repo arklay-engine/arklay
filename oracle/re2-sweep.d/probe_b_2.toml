@@ -106,10 +106,8 @@ frames = [344, 775]
 setup = { pos = [-26443, 0, -21844], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 2:3"]
 record = "--rush 328 --warp 203:-26443:0:-21844:0:0 --flag 1:1"
-expect = { tick = 485, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "141/432"
-differs = "ib 291, ip 60"
-frame_mean = 0.13
+expect = "match"
+frame_mean = 0.02
 
 [[run]]
 name = "sweep_203_claire_b_probe"
@@ -124,10 +122,8 @@ frames = [344, 775]
 setup = { pos = [-26443, 0, -21844], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 2:3"]
 record = "--start claire --rush 328 --warp 203:-26443:0:-21844:0:0 --flag 1:1"
-expect = { tick = 485, fields = ["ib", "ip"], note = "ib: ref=0,0,0,0,4,3,0,0,1,0,0,0 ark=0,0,0,0,0,0,0,0,1,0,0,0; ip: ref=3,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "141/432"
-differs = "ib 291, ip 60"
-frame_mean = 0.13
+expect = "match"
+frame_mean = 0.02
 
 [[run]]
 name = "sweep_204_leon_b_probe"

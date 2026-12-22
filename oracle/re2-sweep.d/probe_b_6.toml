@@ -240,10 +240,8 @@ frames = [344, 775]
 setup = { pos = [-21329, 0, -23624], angle = 2291, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 6:7"]
 record = "--start claire --rush 328 --warp 607:-21329:0:-23624:2291:0 --flag 1:1"
-expect = { tick = 481, fields = ["ip"], note = "ip: ref=1,0,0,0,0,0,0,0 ark=0,0,0,0,0,0,0,0" }
-matched = "325/432"
-differs = "ip 107"
-frame_mean = 0.26
+expect = "match"
+frame_mean = 0.11
 
 [[run]]
 name = "sweep_608_leon_b_probe"
