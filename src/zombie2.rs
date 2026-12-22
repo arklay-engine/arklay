@@ -95,6 +95,22 @@ pub struct Oba {
     pub pos: [i32; 3],
 }
 
+/// `Oba_ck_only` (`0x4CC4C0`): whether the box `atd` of a body, put where it
+/// would go, meets `other`'s.
+pub fn oba_ck_only(other: &Oba, be_flg: u32, atd: &Atd) -> bool {
+    if (be_flg | other.be_flg) & 2 != 0 || be_flg & other.be_flg & 0x1000 != 0 {
+        return false;
+    }
+    let reach = i32::from(atd.at_w) + i32::from(other.atd.at_w);
+    let (dx, dz) = (other.atd.at[0] - atd.at[0], other.atd.at[2] - atd.at[2]);
+    if ((dx + reach) as u32) > (reach * 2) as u32 || ((dz + reach) as u32) > (reach * 2) as u32 {
+        return false;
+    }
+    let height = i32::from(atd.at_h) + i32::from(other.atd.at_h);
+    let dy = other.atd.at[1] - atd.at[1];
+    reach > square_root0(dz * dz + dx * dx) && -height < dy && dy < height
+}
+
 /// `Oba_ck_hit`: the push out of `other`.
 ///
 /// `old` is the body's place before this tick. A body that comes down onto

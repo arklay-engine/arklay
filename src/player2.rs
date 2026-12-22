@@ -1680,6 +1680,9 @@ pub struct Tick<'a> {
     /// The room's objects (`pOm`), as last tick's `Om_move` left them: the
     /// climb onto one, standing on it, and the ground their tops make.
     pub objects: &'a [crate::objects::ObjectRecord],
+    /// The other characters in play, for the climb's and the jump down's
+    /// `Oma_obj_ck_all` ([`crate::character2::first_boxes`]).
+    pub bodies: &'a [crate::zombie2::Oba],
     /// `Key_trg`: the keys `Pad_set` saw go down this tick
     /// ([`crate::scd2::host::Re2State::set_key`]). Under an input stop it
     /// keeps only [`KEYS_IN_A_STOP`], and the tick the stop ends raises
@@ -2786,8 +2789,8 @@ impl Mover<'_, '_> {
 
     /// `Oma_pl_updown_ck` (`0x4CDE00`): a box to climb in front of the
     /// player, a climb record's or a room object's, or a drop, off a drop
-    /// record or off the object the player stands on (`pOn_om`). The other
-    /// characters at the point (`Oma_obj_ck_all`) aren't looked at.
+    /// record or off the object the player stands on (`pOn_om`). Another
+    /// character at the point ([`Self::body_in_the_way`]) stops either.
     fn updown_ck(&mut self) -> bool {
         use crate::sca::{FLOOR_HEIGHT, INFO_DOWN, INFO_UP, PLAYER_MASK};
         let Some(sca) = self.tick.room.sca.as_ref() else {
@@ -2814,7 +2817,10 @@ impl Mover<'_, '_> {
             );
             if info & INFO_UP != 0 || object.is_some() {
                 let ground = self.object_ground(up, radius);
-                if ground.height <= up[1] && !ground.blocked {
+                if ground.height <= up[1]
+                    && !ground.blocked
+                    && !self.body_in_the_way(up, self.work.be_flg)
+                {
                     self.work.routine = [MODE_MOVE, MOVE_CLIMB, 0, 0];
                     self.work.on_object = object;
                     return true;
@@ -2835,7 +2841,7 @@ impl Mover<'_, '_> {
         // player's own height there. `Sca_ck_hit` has just put every
         // object's box on its position (`Oma_set_ofs`).
         down[1] = landing;
-        if self.object_in_the_way(down, y, radius) {
+        if self.object_in_the_way(down, y, radius) || self.body_in_the_way(down, self.work.be_flg) {
             return false;
         }
         self.work.on_object = None;
@@ -2862,6 +2868,27 @@ impl Mover<'_, '_> {
                 crate::objects::omd_in_check(down, &obj, radius, true)
                     || crate::objects::omd_in_check([down[0], y, down[2]], &obj, radius, true)
             })
+    }
+
+    /// `Oma_obj_ck_all` (`0x4CEF90`): another character's box where this
+    /// body's (`be_flg` its `Be_flg`) would be at `at`.
+    pub(crate) fn body_in_the_way(&self, at: [i32; 3], be_flg: u32) -> bool {
+        let height = match self.tick.id {
+            id @ 0x40.. => character_height(id),
+            id => crate::character2::player_height(id),
+        };
+        let own = crate::zombie2::Atd {
+            ofs_x: 0,
+            ofs_y: -(height as i16),
+            at_w: self.player.radius as u16,
+            at_h: height,
+            w: self.player.radius as u16,
+            at: [at[0], at[1] - i32::from(height), at[2]],
+        };
+        self.tick
+            .bodies
+            .iter()
+            .any(|other| crate::zombie2::oba_ck_only(other, be_flg, &own))
     }
 
     /// `Sca_ck_hit` with the room objects' tops (`param_4` 0) at `pos`.
@@ -9638,6 +9665,7 @@ mod tests {
         last_key: u16,
         /// The room's objects.
         objects: Vec<crate::objects::ObjectRecord>,
+        bodies: Vec<crate::zombie2::Oba>,
         /// `Rnd`.
         rnd: crate::zombie2::Rnd,
         /// The character id, `Id`.
@@ -10068,6 +10096,7 @@ mod tests {
             enemies: setup.neck_targets.len() as u8,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -10120,6 +10149,7 @@ mod tests {
             enemies: setup.neck_targets.len() as u8,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         // The last draw faced 0; the door then turned the body to 1024 and
@@ -10175,6 +10205,7 @@ mod tests {
                 enemies: 0,
                 pushing: false,
                 objects: &[],
+                bodies: &[],
                 key_trg: 0,
             };
             let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -10231,6 +10262,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -10411,6 +10443,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         // A turned pose's `Workm`s, as the status screen's open left them.
@@ -10471,6 +10504,7 @@ mod tests {
             enemies: setup.neck_targets.len() as u8,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -10534,6 +10568,7 @@ mod tests {
             enemies: setup.neck_targets.len() as u8,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -10594,6 +10629,7 @@ mod tests {
             enemies: setup.neck_targets.len() as u8,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -10745,6 +10781,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -10929,6 +10966,7 @@ mod tests {
                 pushing: false,
                 last_key: 0,
                 objects: Vec::new(),
+                bodies: Vec::new(),
                 rnd: crate::zombie2::Rnd::default(),
                 id: 0,
             }
@@ -10968,6 +11006,7 @@ mod tests {
                 enemies: 0,
                 pushing: false,
                 objects: &self.objects,
+                bodies: &self.bodies,
                 key_trg: 0,
             };
             f(&mut Mover::new(&mut self.work, &mut self.player, &tick))
@@ -10999,6 +11038,7 @@ mod tests {
                 enemies: self.enemies.unwrap_or(self.neck_targets.len() as u8),
                 pushing: self.pushing,
                 objects: &self.objects,
+                bodies: &self.bodies,
                 key_trg,
             };
             player_move(&mut self.work, &mut self.player, &tick, &mut self.rnd)
@@ -11030,6 +11070,7 @@ mod tests {
                 enemies: 0,
                 pushing: false,
                 objects: &[],
+                bodies: &[],
                 key_trg: 0,
             };
             seed_pose(&mut self.work, &mut self.player, &tick);
@@ -11061,6 +11102,7 @@ mod tests {
                 enemies: 0,
                 pushing: false,
                 objects: &[],
+                bodies: &[],
                 key_trg: 0,
             };
             let mover = Mover {
@@ -11175,6 +11217,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         for _ in 0..200 {
@@ -11775,6 +11818,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let Setup {
@@ -11973,6 +12017,7 @@ mod tests {
                         enemies: 0,
                         pushing: false,
                         objects: &[],
+                        bodies: &[],
                         key_trg: 0,
                     };
                     let mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -12328,6 +12373,32 @@ mod tests {
         setup.tick(action(), 200);
         assert_ne!(setup.work.routine[1], MOVE_CLIMB);
         assert_eq!(setup.work.on_object, Some(0));
+    }
+
+    /// Nor onto another character (`Oma_obj_ck_all`), but by one clear of
+    /// the landing or out of play for the pushes (`Be_flg`'s 2).
+    #[test]
+    fn no_jump_down_onto_another_character() {
+        let jumps = |x: i32, be_flg: u32| {
+            let mut setup = by_the_box([-18574, -1800, -24736], 3120);
+            setup.work.floor = 1;
+            setup.work.on_object = Some(0);
+            setup.bodies.push(crate::zombie2::Oba {
+                be_flg,
+                atd: crate::zombie2::Atd {
+                    at_w: 450,
+                    at_h: 0x5FA,
+                    at: [x, -0x5FA, -23736],
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            setup.tick(action(), 200);
+            setup.work.routine[1] == MOVE_CLIMB
+        };
+        assert!(!jumps(-18574, 1));
+        assert!(jumps(-18574 + 1000, 1));
+        assert!(jumps(-18574, 3));
     }
 
     /// `Sca_ck_em` leaves `Sca_info` empty on an object: no stairs.
@@ -14154,6 +14225,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: KEY_FORWARD | KEY_TILT_UP,
         };
         player_move(
@@ -14420,6 +14492,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -14489,6 +14562,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -14689,6 +14763,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         player_move(
@@ -15005,6 +15080,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
@@ -15094,6 +15170,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);

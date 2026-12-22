@@ -3217,6 +3217,7 @@ impl GameHost<'_> {
                 Box::new(crate::partner2::Partner::placed(
                     at(13) as i16,
                     at(14) as i16,
+                    held.follow.unwrap_or_default(),
                 ))
             }),
             zombie: zombie.then(|| {

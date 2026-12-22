@@ -120,6 +120,22 @@ fn g4s_counts_are_the_rdt_bytes_under_them() {
     );
 }
 
+/// The partner is the first work of most rooms that have her, on the RDT's section 2, and nothing
+/// writes her follow point, its kind or her distance before `_Spl` first reads them.
+#[test]
+fn a_partners_follow_words_are_the_rdt_bytes_under_them() {
+    let room = rdt(0x2000, 0x100);
+    let files = files(vec![(rdt_entry("1000"), room.clone())]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    let held = heap.em_set(&files, 32, 0x41, 0, 0, false, true);
+    let [x, z] = word_at(&room, 0x100 + 0x218);
+    let [state, dist] = word_at(&room, 0x100 + 0x21C);
+    assert_eq!(held.follow, Some([x, z, state, dist]));
+    let held = Heap::default().em_set(&files, 32, 0x41, 0, 0, false, true);
+    assert_eq!(held.follow, None);
+}
+
 /// Room 20E's licker (neither `Sce_em_set` nor `Em22_Init` writes `Spd`) sits on its RDT's
 /// section 2: its speed is the bytes there.
 #[test]

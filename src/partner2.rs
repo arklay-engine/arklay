@@ -380,9 +380,15 @@ pub struct Partner {
 impl Partner {
     /// The words `Sce_em_set` leaves on `splayer_work`: its last two words,
     /// the start a room's load gives a character, also land in `Timer0` and
-    /// `Timer1` (room 216's Ada has 777 and 72 there).
-    pub fn placed(start: i16, start_flags: i16) -> Self {
+    /// `Timer1` (room 216's Ada has 777 and 72 there). It doesn't write the
+    /// follow point, the state word and the distance, which are `follow`,
+    /// what the work's memory held ([`crate::heap2::Held::follow`]).
+    pub fn placed(start: i16, start_flags: i16, follow: [i16; 4]) -> Self {
+        let [x, z, state, dist] = follow;
         Self {
+            soba: [x, z],
+            state: state as u16,
+            dist: dist as u16,
             root_cnt: 1,
             life: -1,
             max_life: -1,
@@ -540,14 +546,32 @@ pub fn root_ck_sys(
     let row = if matches!(id, 0x45 | 0x4F) { 6 } else { 0 };
     let r = |n: usize| SPL_R_POS[row + n];
     let soba = match partner.state & STATE_KIND {
-        0 => soba_pos_set(world.player, world.player_angle, body, r(0), r(1), r(2)),
-        2 => soba_pos_set(world.player, world.player_angle, body, r(3), r(4), r(5)),
-        _ => partner.soba,
+        0 => Some(soba_pos_set(
+            world.player,
+            world.player_angle,
+            body,
+            r(0),
+            r(1),
+            r(2),
+        )),
+        1 => Some(partner.soba),
+        2 => Some(soba_pos_set(
+            world.player,
+            world.player_angle,
+            body,
+            r(3),
+            r(4),
+            r(5),
+        )),
+        // A 3 (what a new work's memory held, or `Ada_St_pos`'s last entry):
+        // the original gives `Guide_check` two words of its stack that nothing
+        // set, which no recording has had on a guide area (the loads of rooms
+        // 503 and 505).
+        _ => None,
     };
-    partner.soba = soba;
-    if crate::zombie2::guide_check(world.guides, soba[0], soba[1]).is_none() {
-        partner.soba = [world.player[0] as i16, world.player[2] as i16];
-    }
+    partner.soba = soba
+        .filter(|soba| crate::zombie2::guide_check(world.guides, soba[0], soba[1]).is_some())
+        .unwrap_or([world.player[0] as i16, world.player[2] as i16]);
     let neck = work.neck.position;
     root_ck(
         &mut state,
@@ -1561,8 +1585,8 @@ impl Auto<'_, '_, '_, '_> {
     /// For the player in a scene ([`Auto::objects`]) the ground takes the
     /// room objects' tops, and an object (other than the one it stands on)
     /// at the landing or at its own height there keeps it from jumping, as
-    /// for the player's own check; `Oma_obj_ck_all` (the other characters)
-    /// and the climb's `DWORD_00695e84` aren't looked at.
+    /// for the player's own check. Another character where the climb or the
+    /// jump would put the body stops either (`Oma_obj_ck_all`).
     fn updown_ck(&mut self) -> bool {
         use crate::sca::{FLOOR_HEIGHT, INFO_DOWN, INFO_UP, PLAYER_MASK};
         let by = climb_by(self.m.tick.id);
@@ -1585,7 +1609,10 @@ impl Auto<'_, '_, '_, '_> {
         };
         if crate::sca::info_at(sca, by.mask, up, floor) & INFO_UP != 0 && floor < 31 {
             let ground = ground_at(self.m, up);
-            if i32::from(ground.height as i16) <= up[1] && !ground.blocked {
+            if i32::from(ground.height as i16) <= up[1]
+                && !ground.blocked
+                && !self.m.body_in_the_way(up, self.w.be_flg)
+            {
                 self.start_climb(0);
                 return true;
             }
@@ -1596,6 +1623,7 @@ impl Auto<'_, '_, '_, '_> {
         if y < down[1]
             && crate::sca::info_at(sca, by.mask, down, floor) & INFO_DOWN != 0
             && !(objects && self.m.object_in_the_way(down, y, radius))
+            && !self.m.body_in_the_way(down, self.w.be_flg)
         {
             self.start_climb(CLIMB_IS_DROP);
             return true;
@@ -2644,6 +2672,8 @@ mod tests {
         player_spd_x: i16,
         /// The room's objects.
         objects: Vec<crate::objects::ObjectRecord>,
+        /// The other characters in play.
+        bodies: Vec<crate::zombie2::Oba>,
         /// The enemy slots her aim sees, the listed ones, the player's lock
         /// and what her shot found.
         targets: Vec<Target>,
@@ -2660,7 +2690,7 @@ mod tests {
             let mut body = crate::player::spawn(RoomId::parse("21B1").unwrap(), &room);
             body.pos = [0; 3];
             body.angle = 0;
-            let mut partner = Partner::placed(0, 0);
+            let mut partner = Partner::placed(0, 0, [0; 4]);
             partner.spl_in45(true, 200);
             let mut work = Work::default();
             work.routine = [1, 0, 0, 0];
@@ -2690,6 +2720,7 @@ mod tests {
                 scene: false,
                 player_spd_x: 0,
                 objects: Vec::new(),
+                bodies: Vec::new(),
                 targets: Vec::new(),
                 listed: [None; 3],
                 player_target: None,
@@ -2738,6 +2769,7 @@ mod tests {
                 enemies: 0,
                 pushing: false,
                 objects: &self.objects,
+                bodies: &self.bodies,
                 key_trg: 0,
             };
             let mut world = PartnerWorld {
@@ -2822,7 +2854,7 @@ mod tests {
             z1: 100,
             links: 0,
         }];
-        let mut partner = Partner::placed(0, 0);
+        let mut partner = Partner::placed(0, 0, [0; 4]);
         let mut work = Work::default();
         let world = RootSys {
             guides: &guides,
@@ -2841,9 +2873,45 @@ mod tests {
         assert_eq!(work.neck.target, Some(0));
     }
 
+    /// `_Spl`'s first `Spl_Root_ck_sys` picks the follow point by the state
+    /// word the work's memory held, before `Spl_in45` clears it: 2 is the
+    /// point behind the player (rooms 501, 504 and 508), 1 the point the
+    /// memory held, and 3 the player's own place (rooms 503 and 505).
+    #[test]
+    fn a_loads_follow_point_is_by_the_kind_the_memory_held() {
+        let guides = [Guide {
+            x0: -5000,
+            z0: -5000,
+            x1: 5000,
+            z1: 5000,
+            links: 0,
+        }];
+        let world = RootSys {
+            guides: &guides,
+            sca: &[],
+            player: [100, 0, 200],
+            player_angle: 0,
+            player_neck: None,
+            partner: true,
+            root_stack: crate::zombie2::RootStack::RECORDED,
+        };
+        let first = |state: i16| {
+            let mut partner = Partner::placed(0, 0, [-300, 400, state, 77]);
+            let mut work = Work::default();
+            root_ck_sys(&mut partner, &mut work, [0; 3], 0x41, 0x400, &world);
+            partner.soba
+        };
+        let [ll, dir, dir2] = [SPL_R_POS[3], SPL_R_POS[4], SPL_R_POS[5]];
+        let behind = soba_pos_set(world.player, 0, [0; 3], ll, dir, dir2);
+        assert_eq!(first(0xF0B2u16 as i16), behind);
+        assert_ne!(first(0), behind);
+        assert_eq!(first(1), [-300, 400]);
+        assert_eq!(first(0x13E7), [100, 200]);
+    }
+
     #[test]
     fn the_root_turn_counts_down_for_a_scene_character_too() {
-        let mut partner = Partner::placed(0, 0);
+        let mut partner = Partner::placed(0, 0, [0; 4]);
         let mut work = Work::default();
         let world = RootSys {
             guides: &[],
@@ -2870,7 +2938,7 @@ mod tests {
     /// moves where a `plc_dest` walk is going.
     #[test]
     fn a_scene_characters_dest_follows_its_scene_words() {
-        let mut partner = Partner::placed(0, 0);
+        let mut partner = Partner::placed(0, 0, [0; 4]);
         let mut work = Work::default();
         let world = RootSys {
             guides: &[],
@@ -3493,7 +3561,7 @@ mod tests {
 
     #[test]
     fn spl_in45_gives_the_partner_her_saved_life() {
-        let mut partner = Partner::placed(0, 0);
+        let mut partner = Partner::placed(0, 0, [0; 4]);
         partner.timer2 = 35;
         partner.spl_in45(false, 150);
         assert_eq!((partner.life, partner.max_life), (-1, -1));
@@ -3598,6 +3666,40 @@ mod tests {
         // isn't below her.
         let mut rig = climb_rig([-18300, -1800, -10000], east, 1);
         assert!(!rig.with_auto(|auto| auto.updown_ck()));
+    }
+
+    /// `Oma_obj_ck_all`: the player standing where she would land, or on the
+    /// box she would climb, holds her: room 504's Ada stays on the step until
+    /// Leon has walked on.
+    #[test]
+    fn the_player_in_her_way_holds_the_climb_and_the_jump() {
+        let leon = |at: [i32; 3]| crate::zombie2::Oba {
+            slot: crate::zombie2::PLAYER_BODY,
+            be_flg: 1,
+            atd: crate::zombie2::Atd {
+                at_w: 450,
+                at_h: 0x5FA,
+                at: [at[0], at[1] - 0x5FA, at[2]],
+                ..Default::default()
+            },
+            pos: at,
+        };
+        let jumps = |player: [i32; 3]| {
+            let mut rig = climb_rig([-18000, -1800, -10000], facing_x(1), 1);
+            rig.bodies = vec![leon(player)];
+            rig.with_auto(|auto| auto.updown_ck())
+        };
+        assert!(!jumps([-17400, 0, -10000]));
+        // Their boxes, 250 and 450 wide, are clear of each other past 700.
+        assert!(!jumps([-17400 + 680, 0, -10000]));
+        assert!(jumps([-17400 + 720, 0, -10000]));
+        let climbs = |player: [i32; 3]| {
+            let mut rig = climb_rig([-17300, 0, -10000], facing_x(-1), 0);
+            rig.bodies = vec![leon(player)];
+            rig.with_auto(|auto| auto.updown_ck())
+        };
+        assert!(!climbs([-17900, -1800, -10000]));
+        assert!(climbs([-19000, -1800, -10000]));
     }
 
     #[test]

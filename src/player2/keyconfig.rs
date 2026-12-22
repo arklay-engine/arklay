@@ -326,6 +326,7 @@ impl PageModel {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         let mut mover = Mover::new(&mut self.work, &mut self.body, &tick);

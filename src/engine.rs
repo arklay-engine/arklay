@@ -9982,13 +9982,16 @@ impl GameSession {
             place_transition_player(&mut session, &mut self.game, &mut self.loaded);
         }
         if frame.clear {
-            // `Set_room`'s case 0 masks `fg_status` on this tick, once `Snd_bgm_ck`'s wait and a
-            // stage change are over; the destination's scripts start on the next.
+            // `Set_room`'s case 0 masks `fg_status` on this tick, once `Snd_bgm_ck`'s wait is over.
+            // The load and its scripts follow a tick later, two on a stage change. (Where the main
+            // music changes, the original's wait comes after the mask, in `Snd_bgm_set`.)
             if session.door.re2.is_some() {
                 self.game.re2.enter_room_status();
             }
             // The source room's characters are gone the tick before `Set_room`.
             self.game.re2.characters = Default::default();
+            // So are the works the partner's list of the nearest enemies names.
+            self.game.re2.nearest_slots = [None; 3];
             // `Set_room`'s case 10 clears the objects' `Be_flg` with a loop
             // that stores to slot 0 each time (`pOm = 0`, 32 times), so only
             // that slot's flag goes now; the load's `Sce_model_init` does the
@@ -10224,6 +10227,7 @@ impl GameSession {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         place(&mut self.game.re2.player, &mut self.player, &tick);
@@ -22477,6 +22481,7 @@ fn re2_player_part_world(
         enemies: context.game.re2.enemies,
         pushing: context.game.re2.pushing(),
         objects: &objects,
+        bodies: &[],
         key_trg: 0,
     };
     crate::player2::part_world(&mut context.game.re2.player, context.player, &tick, part)
@@ -22524,6 +22529,7 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
     let neck_targets = context.game.re2.neck_targets();
     let held_bank = context.game.player_damage.clone();
     let objects = context.game.objects.records.clone();
+    let bodies = crate::character2::first_boxes(context.game);
     let tick = crate::player2::Tick {
         room: context.room,
         skeleton: &assets.emd.skeleton,
@@ -22549,6 +22555,7 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
         enemies: context.game.re2.enemies,
         pushing: context.game.re2.pushing(),
         objects: &objects,
+        bodies: &bodies,
         // Only the keys the pad still holds: a tick whose input a message
         // or a stop blanked starts nothing.
         key_trg: context.game.re2.key_trg & crate::player2::key_word(&pad),

@@ -16,11 +16,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 frames = [360, 2299]
 frame_stride = 8
 requires = ["zm0.r1 == 1", "p.hp < 200", "fgscn bit 192"]
-# Ada is a scene character through the ride (`Type` 0x8480): her follow point, turn and `Dest` are what the
-# recorder's boot left in `splayer_work` until the scene's end gives her to `Spl_Auto` on 2134 (as
-# `leon_a_304_404`'s first span, #987).
 expect = "match"
-ignore = [[344, 2133, "spl"]]
 record = "--warp 500:-19720:0:-22800:150:0 --warp-from 40E --flag 1:3 --life 200"
 
 # Room 500, Leon A: the ride's scene with the handgun fired up at the claw. A shot that finds it while it holds
@@ -41,9 +37,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 frames = [360, 1319]
 frame_stride = 8
 requires = ["zm0.r0 == 2", "inv has 2:14"]
-# As `s5_leon_500_scene`: Ada's words are the boot's through the scene (#987).
 expect = "match"
-ignore = [[344, 1319, "spl"]]
 record = "--warp 500:-19720:0:-22800:150:0 --warp-from 40E --flag 1:3 --life 200"
 
 # Room 500, Leon A, after the ride (3:192): Ada is placed as a partner (`Type` 4) and follows; the console at the
@@ -64,11 +58,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 frames = [360, 899]
 frame_stride = 8
 requires = ["msg != 0", "room == 5:1", "es[0] == 65"]
-# 501's load: the original's first follow point is the one behind the player (`Spl_r_pos`'s second row),
-# with her state word 0, through the 17 ticks the load holds her (as `leon_a_304_404`'s 1790 and 2254,
-# #987).
 expect = "match"
-ignore = [[626, 642, "spl"]]
 record = "--warp 500:-18600:0:-23355:150:1 --warp-from 40E --flag 1:3 --flag 3:192 --life 200"
 
 # Room 500, Claire A: her script has only the door (`init_00` sets 4:103, `main_00` does nothing: no scene, no partner
