@@ -117,6 +117,21 @@ tick begins, before that tick's `Cut_check(0)`, it runs the pass's two pushes
 (`Oba_ck_em2` and `Sca_ck_em`) and moves the head with the body, and nothing
 else of the pass (the enemies' calls under the stop, `Om_move`, `Sce_at` and
 the draw).
+`Psx_main` (`0x4C3C70`) runs `Pad_set` (`0x4D0F30`) before `Game_loop`, and the
+settling tick's `fg_stop` stays up until the first live tick's own pass takes it
+down (game mode 5), so that tick's `Key` holds only what a stop lets through
+(`Key & 0x3C00`): a direction held from the arrival moves the player a tick
+later, and the tick after raises no press for what was held
+(`DWORD_0098860c = Key`). arklay's door has that from its settling tick, and a
+start raises the same one-tick stop at its load (`door_102`, `door_118` and the
+other short door runs hold a direction from their first tick).
+A setup that makes the player another character (`game:re2_change_player`,
+which stands for `Set_room`'s case 10 under `--var 32:N`) has the new body's
+model and clips loaded before the first tick, and its head put on `Pl_init`'s
+pose where the player stands, as the settling tick's draw leaves it (the
+original's `pneck` reads 0 up to tick 342 and the head's place on 343): the
+first `Player_move` blends from that body's pose, not the last one's
+(`leon_a_ada_305`, `claire_a_305_sherry`).
 
 `--no-enemies` clears bit 0 of every enemy's `be_flg` at each stop, so nothing
 runs them or collides with them. That leaves the player alone to compare with

@@ -16,10 +16,6 @@ frame_max_mean = 0.4
 # 305 from the warp's hand back to door 4's press
 frame_windows = [[360, 1303, 0.35]]
 expect = "match"
-ignore = [
-  # the warp's head on its first tick
-  [344, "pneck"],
-]
 record = "--var 32:14 --warp 305:-25951:-5400:-25696:8:5 --flag 3:128 --flag 3:129 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:59 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:89 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:148 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:32 --flag 8:34 --flag 8:57 --flag 8:58 --flag 8:59 --flag 8:93 --flag 8:97 --flag 8:104 --flag 8:113 --flag 8:118 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:3 --flag 31:8 --flag 31:9 --flag 31:16 --flag 31:17 --flag 31:23 --flag 31:27 --flag 31:28 --flag 31:29 --life 90 --give 0:2:0 --give 2:0x1E:3 --give 3:0x33:1 --give 4:0x32:1 --give 5:0x5A:1"
 
 # Room 306 as Ada: the boxes into their row in the drained pit, the water switch, the floated boxes across to the Club Key, and back to door 0 (to 305)
@@ -38,10 +34,6 @@ frame_max_mean = 0.95
 # the drained part, the boxes and the switch, to the water's rise; then the water up, across to the key and back to door 0's press (0.81 measured)
 frame_windows = [[360, 2700, 0.95], [2701, 3686, 0.9]]
 expect = "match"
-ignore = [
-  # the warp's head on its first tick
-  [344, "pneck"],
-]
 record = "--var 32:14 --warp 306:-16547:-5400:-26203:2976:0 --flag 3:128 --flag 3:129 --flag 6:103 --flag 6:104 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:59 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:89 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:148 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:32 --flag 8:34 --flag 8:57 --flag 8:58 --flag 8:59 --flag 8:93 --flag 8:97 --flag 8:104 --flag 8:113 --flag 8:118 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:3 --flag 31:8 --flag 31:9 --flag 31:16 --flag 31:17 --flag 31:23 --flag 31:27 --flag 31:28 --flag 31:29 --life 90 --give 0:2:0 --give 2:0x1E:3 --give 3:0x33:1 --give 4:0x32:1 --give 5:0x5A:1"
 
 # Room 305 as Ada with the Club Key, back to door 6, whose area (main_02: 3:130, save(32, 0)) makes Leon the player again for 30B
@@ -60,10 +52,6 @@ frame_max_mean = 1.3
 # 305 from the warp's hand back to door 6's press
 frame_windows = [[360, 566, 0.55]]
 expect = "match"
-ignore = [
-  # the warp's head on its first tick
-  [344, "pneck"],
-]
 record = "--var 32:14 --warp 305:-7483:-5400:-9953:1100:2 --flag 3:128 --flag 3:129 --flag 4:146 --flag 4:147 --flag 6:103 --flag 6:104 --flag 8:119 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:59 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:89 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:148 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:32 --flag 8:34 --flag 8:57 --flag 8:58 --flag 8:59 --flag 8:93 --flag 8:97 --flag 8:104 --flag 8:113 --flag 8:118 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:3 --flag 31:8 --flag 31:9 --flag 31:16 --flag 31:17 --flag 31:23 --flag 31:27 --flag 31:28 --flag 31:29 --life 90 --give 0:2:0 --give 2:0x1E:3 --give 3:0x33:1 --give 4:0x32:1 --give 5:0x5A:1 --give-at 343:3:0x5C:1"
 
 # Rooms 303 and 30B: Leon presses 303's door 1; 30B loads with Ada as the player (her inventory, 200 life, the reseeded Rnd), Annette shoots, and Ada walks east to door 1 (to 305)

@@ -831,7 +831,7 @@ pub fn run_with_options(
     }
 
     let mut session = GameSession::from_room_with(&pack, id, &save_dir, player_options)?;
-    session.run_setup_script(authoring.setup_script)?;
+    session.run_setup_script(&pack, authoring.setup_script)?;
     if let Some(view) = &authoring.model {
         session.game.model_viewer = Some(view.viewer(&pack)?);
     }
@@ -5902,10 +5902,10 @@ impl GameSession {
     /// ([`crate::game::pl_change2::set_room_change`]): the new character's
     /// `pld` and the PLW of what it holds, and `Pl_init`'s radius for the
     /// room's collision. A pack without the character's files keeps the
-    /// model it has.
-    fn sync_re2_player(&mut self, pack: &Pack) {
+    /// model it has. Returns whether the model changed.
+    fn sync_re2_player(&mut self, pack: &Pack) -> bool {
         if !self.game.is_re2_room {
-            return;
+            return false;
         }
         let character = self.game.re2.pl_id;
         if self.loaded.room.sca.is_some() {
@@ -5914,10 +5914,10 @@ impl GameSession {
         let weapon = self.game.equipped_weapon_id;
         let disc = re2_player_disc(&self.game);
         let Some(assets) = self.loaded.player_assets.as_mut() else {
-            return;
+            return false;
         };
         if assets.re2_weapon.is_none() || assets.re2_character == character {
-            return;
+            return false;
         }
         assets.re2_character = character;
         assets.re2_weapon = Some(weapon);
@@ -5925,10 +5925,26 @@ impl GameSession {
             Some(changed) => {
                 *assets = changed;
                 self.screen_statics.re2_equip(character, weapon);
+                true
             }
             None => {
-                crate::warning!("warning: no RE2 player {character:#x} holding weapon {weapon:#x}")
+                crate::warning!("warning: no RE2 player {character:#x} holding weapon {weapon:#x}");
+                false
             }
+        }
+    }
+
+    /// A setup that made the player another character
+    /// (`game:re2_change_player`) stands for `Set_room`'s case 10, which
+    /// comes before the load's `Pl_init`: the new body's model and clips are
+    /// the ones `Pl_init` poses and the start's first `Player_move` blends
+    /// from, and the last stopped pass's draw puts the head on that pose
+    /// where the player stands (a warp's tick 343; it reads 0 until then).
+    /// Without this the first tick would move the old character's joints,
+    /// the swap coming with that tick's end ([`Self::tick_re2_weapon`]).
+    fn sync_authored_player(&mut self, pack: &Pack) {
+        if self.sync_re2_player(pack) {
+            self.place_re2_start_neck();
         }
     }
 
@@ -8729,10 +8745,13 @@ impl GameSession {
     /// pack's `on_room_load`) and before the first tick, so tick 0 sees the
     /// authored state. This is the CLI's oracle seam, not a mod-facing hook:
     /// the path comes from the host, never from the sandbox.
-    fn run_setup_script(&mut self, script: Option<&Path>) -> Result<()> {
+    fn run_setup_script(&mut self, pack: &Pack, script: Option<&Path>) -> Result<()> {
         let baseline = self.author_baseline();
         run_setup_chunk(self.lua.as_ref(), &mut self.game, script)?;
         self.finish_authoring(baseline, script.is_some());
+        if script.is_some() {
+            self.sync_authored_player(pack);
+        }
         Ok(())
     }
 
@@ -15910,7 +15929,7 @@ fn run_ui_impl(
     app.use_settings_records(&settings);
     app.boot(boot)?;
     if let Mode::Play(session) = &mut app.mode {
-        session.run_setup_script(authoring.setup_script)?;
+        session.run_setup_script(&app.pack, authoring.setup_script)?;
     } else if authoring.setup_script.is_some() {
         bail!("a setup script requires a boot that opens a game session");
     }
@@ -16232,7 +16251,7 @@ fn apply_authoring(app: &mut App, authoring: Authoring<'_>) -> Result<bool> {
     let Mode::Play(session) = &mut app.mode else {
         bail!("a setup script or save-out requires a boot that opens a game session");
     };
-    session.run_setup_script(authoring.setup_script)?;
+    session.run_setup_script(&app.pack, authoring.setup_script)?;
     let Some(path) = authoring.save_out else {
         return Ok(false);
     };
@@ -22002,6 +22021,14 @@ fn run_re2_init(
         // ([`GameSession::rest_re2_player`]).
         if door_spd.is_none() {
             game.re2.player.posed = false;
+            // The pass before a start's first live tick ran under the
+            // load's `fg_stop` (`Game_loop` raises `0xEF000000` as
+            // `Set_door` or the title's `Player_move` ends, and takes it
+            // down in the next pass), and `Psx_main` calls `Pad_set` before
+            // `Game_loop`: the first live tick's key was mapped with the
+            // stop still up, so a direction held from the start moves the
+            // player a tick later, as through a door.
+            game.re2.door_key_stop = true;
         }
         // That `Player_move`'s `Pl_neck` counts the look's wait down, once a
         // door. A start's wait begins with its load's count taken
@@ -51741,6 +51768,52 @@ proc main_00 { evt_end(0); }",
         let work = &session.game.re2.player;
         assert!(work.first_move, "the rerun is the same load");
         assert_eq!((work.routine, work.hokan), (pl_init, 0));
+    }
+
+    /// A started room's first live tick comes after a pass under the load's
+    /// `fg_stop` (`Game_loop` raises `0xEF000000` as `Set_door` ends and
+    /// takes it down a pass later), and `Psx_main` runs `Pad_set` (0x4D0F30)
+    /// before `Game_loop`: that tick's `Key` keeps only what a stop lets
+    /// through, so a direction held from the start moves the player a tick
+    /// later, and the tick the stop ends on raises no press. A door's
+    /// arrival gets the same from its settling tick, not from its load.
+    #[test]
+    fn a_started_rooms_first_tick_reads_no_direction() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1
+#game re2
+proc init_00 { evt_end(0); }
+proc main_00 { evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        assert!(session.game.re2.door_key_stop);
+        // A setup's rerun of the load is the same load.
+        let baseline = session.author_baseline();
+        session.game.re2.set_flag(6, 200, 1);
+        session.finish_authoring(baseline, true);
+        assert!(session.game.re2.door_key_stop);
+        let forward = crate::player2::KEY_FORWARD;
+        let held = player::Input {
+            up: true,
+            ..player::Input::default()
+        };
+        let mut tick = |session: &mut GameSession| {
+            session
+                .tick(&pack, UiInput::default(), held, false)
+                .unwrap();
+            let re2 = &session.game.re2;
+            (re2.door_key_stop, re2.key & forward, re2.key_trg & forward)
+        };
+        assert_eq!(tick(&mut session), (false, 0, 0), "the stop's tick");
+        assert_eq!(tick(&mut session), (false, forward, 0), "held, no press");
+        session.game.re2.door_spd = Some([0; 3]);
+        session.enter_room(&pack, Some(a), false, RoomBgmHandoff::Now);
+        assert!(!session.game.re2.door_key_stop, "a door's load");
     }
 
     /// A start's last stopped pass runs once, as its first tick begins: its

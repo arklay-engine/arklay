@@ -624,9 +624,15 @@ impl Driver {
             return Ok(());
         };
         let edited = std::mem::take(&mut self.edited);
-        let session = self.session()?;
+        let app = self.app()?;
+        let Mode::Play(session) = &mut app.mode else {
+            return Err(mlua::Error::RuntimeError(
+                "no game session is running: call load_room, new_game or load_save first".into(),
+            ));
+        };
         if edited {
             session.finish_authoring(baseline, true);
+            session.sync_authored_player(&app.pack);
         } else {
             session.game.re2.authored_flags = None;
         }
