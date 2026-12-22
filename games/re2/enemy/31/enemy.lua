@@ -543,13 +543,15 @@ end
 
 -- The claws strike a wall (`Sca_ck_hit`, 600, mask `0x8000`, 1000 along
 -- them): four sparks, with a `Rnd` between each, and a clang at most each
--- eight ticks.
+-- eight ticks. The sparks start 1000 along the claws from the point it
+-- checked, which it has written over their `Workm`'s place.
 local function wall(e, x, y, z)
     if x == nil or not e:sca_struck(x, y, z, 600, 0x8000) then
         return
     end
     local dir = i16(e:angle())
     local ox, oy, oz = 0, 1000, 0
+    e:pose_part(CLAWS, ox, oy, oz)
     e:effect(1, 6, 0x1FA0, dir, CLAWS, ox, oy, oz)
     ox = ox + 0x40 - (e:rnd() & 0x7F)
     e:effect(1, 6, 0x1FA0, dir, CLAWS, ox, oy, oz)
@@ -563,12 +565,14 @@ local function wall(e, x, y, z)
     end
 end
 
--- The clang's count (its shake of the screen, `fg_status`' 8, isn't
--- ported) and the blood of a hit: a spurt at the claws and one at the
--- player, three `Rnd`s and two a tick.
+-- The clang's count, while which it shakes the screen (`fg_status`'s 8, and
+-- taken down on a tick without), and the blood of a hit: a spurt at the claws
+-- and one at the player, three `Rnd`s and two a tick.
 local function after_hit(e)
+    e:clear_status(8)
     if e:timer(1) ~= 0 then
         e:set_timer(1, e:timer(1) - 1)
+        e:set_status(8)
     end
     if e:timer(2) == 0 then
         return
@@ -577,15 +581,12 @@ local function after_hit(e)
     local ox = 0x100 - e:rnd() * 2
     local oy = 0x4E8 - e:rnd() * 2
     local oz = 0x100 - e:rnd() * 2
+    e:pose_part(CLAWS)
     e:effect(0, 0, 0x1000 + e:rnd() * 4, i16(e:angle()), CLAWS, ox, oy, oz)
     ox = 0x100 - e:rnd() * 2
     oz = 0x100 - e:rnd() * 2
     local size = 0x1000 + e:rnd() * 4
-    -- At the player's root; the original's at their part 0.
-    local x, y, z = e:player_root_point(ox, 0, oz)
-    if x ~= nil then
-        e:call_effect(0, 0, size, 0, x, y, z)
-    end
+    e:player_part_effect(0, 0, size, 0, 0, ox, 0, oz)
 end
 
 -- Routine 2 (`0x490d50`): the swipe, clip 6 then clip 7, which a hurt
@@ -770,12 +771,8 @@ local function grab_reach(e)
             e:set_player_xz(hx, hz)
         end
         if e:move_cnt() & 3 == 0 then
-            -- At the player's root; the original's at their parts 4 and 7.
-            local px, py, pz = e:player_root_point(0, 0, 0)
-            if px ~= nil then
-                e:call_effect(3, 0xB, 0x17D0, i16(e:angle()), px, py, pz)
-                e:call_effect(3, 0xB, 0x17D0, i16(e:angle()), px, py, pz)
-            end
+            e:player_part_effect(3, 0xB, 0x17D0, i16(e:angle()), 4, 0, 0, 0)
+            e:player_part_effect(3, 0xB, 0x17D0, i16(e:angle()), 7, 0, 0, 0)
         end
     end
     if not hold and e:timer(3) ~= 0 then
@@ -862,6 +859,7 @@ local function kill(e, sub)
             local ox = 0x100 - e:rnd() * 2
             local oy = 0x148 - e:rnd()
             local oz = 0x100 - e:rnd() * 2
+            e:pose_part(CLAWS)
             e:effect(0, 0, 0x1000 + e:rnd() * 4, i16(e:angle()), CLAWS, ox, oy, oz)
         end
     elseif sub == 4 then
@@ -974,6 +972,7 @@ local function mutate(e)
         e:set_neck_flags(e:neck_flags() | 2)
         e:set_timer(1, e:life())
         e:sound(0xC)
+        e:clear_status(8)
     elseif sub ~= 1 then
         e:set_life(9000)
         return
@@ -1193,14 +1192,12 @@ local function weak_strike(e)
         local ox = 0x100 - e:rnd() * 2
         local oy = 0x274 - e:rnd()
         local oz = 0x100 - e:rnd() * 2
+        e:pose_part(CLAWS)
         e:effect(0, 0, 0xC18 + e:rnd() * 4, i16(e:angle()), CLAWS, ox, oy, oz)
         ox = 0x100 - e:rnd() * 2
         oz = 0x100 - e:rnd() * 2
         local size = 0x1000 + e:rnd() * 4
-        local x, y, z = e:player_root_point(ox, 0, oz)
-        if x ~= nil then
-            e:call_effect(0, 0, size, 0, x, y, z)
-        end
+        e:player_part_effect(0, 0, size, 0, 0, ox, 0, oz)
     end
 end
 

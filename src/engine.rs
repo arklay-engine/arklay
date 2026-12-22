@@ -21986,6 +21986,7 @@ fn run_re2_init(
         again,
     );
     game.re2.characters = Default::default();
+    game.re2.nearest_slots = [None; 3];
     game.re2.enemies = 0;
     game.re2.room_enemy = 0;
     game.re2.em2d_groan = 0;
@@ -30475,6 +30476,7 @@ mod tests {
         const CUT_LOCK: u8 = 23;
         session.game.re2.set_flag(1, CUT_LOCK, 1);
         session.game.re2.set_flag(1, 3, 1);
+        session.game.re2.nearest_slots = [Some(1), Some(0), None];
         for _ in 0..300 {
             session.tick_transition(&pack, false);
             let frame = session
@@ -30486,6 +30488,8 @@ mod tests {
                 assert!(!frame.load, "the scripts start on a later tick");
                 assert!(!session.game.re2.flag(1, CUT_LOCK));
                 assert!(session.game.re2.flag(1, 3));
+                // The partner's nearest enemies go with their works.
+                assert_eq!(session.game.re2.nearest_slots, [None; 3]);
                 return;
             }
             assert!(session.game.re2.flag(1, CUT_LOCK), "up until then");

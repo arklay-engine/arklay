@@ -1681,7 +1681,7 @@ pub struct Tick<'a> {
     /// climb onto one, standing on it, and the ground their tops make.
     pub objects: &'a [crate::objects::ObjectRecord],
     /// The other characters in play, for the climb's and the jump down's
-    /// `Oma_obj_ck_all` ([`crate::character2::first_boxes`]).
+    /// `Oma_obj_ck_all` (`character2::first_boxes`).
     pub bodies: &'a [crate::zombie2::Oba],
     /// `Key_trg`: the keys `Pad_set` saw go down this tick
     /// ([`crate::scd2::host::Re2State::set_key`]). Under an input stop it

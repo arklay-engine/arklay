@@ -809,7 +809,10 @@ function Re2EnemyApi:set_unseen_parts(parts) end
 ---draw only writes after the move: an `e:effect` on the part then starts on
 ---this tick's pose. Nothing happens without a pose of the part.
 ---@param part integer
-function Re2EnemyApi:pose_part(part) end
+---@param x? integer A point on the part to put its place at; its own place without one.
+---@param y? integer
+---@param z? integer
+function Re2EnemyApi:pose_part(part, x, y, z) end
 
 ---Scale the pose's root height: what a zombie that crawls or kneels sets.
 ---@param scale integer 4.12 fixed point: `0x1000` keeps the clip's height.

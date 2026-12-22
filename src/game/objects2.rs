@@ -54,6 +54,15 @@ const FALL_BOUNCE_DOWN: u8 = 4;
 /// The tick of the fall that finds the ground.
 const FALL_LOOK: u8 = 13;
 
+/// The character slot of `Super_set`'s work number: 1 is `splayer_work`, and
+/// the enemies' follow.
+fn super_slot(work: u8) -> usize {
+    match work {
+        1 => crate::scd2::host::SPLAYER_SLOT,
+        n => usize::from(n.wrapping_sub(2)),
+    }
+}
+
 impl GameState {
     /// `Om_move`, after the player's move and before `Sce_at`: each object's
     /// box and floor, the characters held out of it, the push, and then the
@@ -378,6 +387,24 @@ impl GameState {
         self.objects.records[index].world = crate::anim::compose(&parent, &local);
     }
 
+    /// The place and yaw of the body whose own matrix `parent` is: the player
+    /// (as `player` gives it) or a character in play. `None` for any other.
+    pub(crate) fn super_body(
+        &self,
+        parent: SuperParent,
+        player: ([i32; 3], u16),
+    ) -> Option<([i32; 3], u16)> {
+        match parent {
+            SuperParent::Player | SuperParent::Work(0) => Some(player),
+            SuperParent::Work(work) => {
+                let slot = super_slot(work);
+                let character = self.re2.characters.0.get(slot)?.as_deref()?;
+                Some((character.body.pos, character.body.angle))
+            }
+            _ => None,
+        }
+    }
+
     /// The matrix an object's `+0x80` points at (`Super_set`, `Super_on`):
     /// the identity, the player's own matrix or a joint of its pose, the
     /// second player's or an enemy's own matrix or a joint of its pose
@@ -397,18 +424,10 @@ impl GameState {
                 .copied()
                 .unwrap_or(player)
         };
-        let character_slot = |work: u8| match work {
-            1 => crate::scd2::host::SPLAYER_SLOT,
-            n => usize::from(n.wrapping_sub(2)),
-        };
         let character = |work: u8| {
-            self.re2
-                .characters
-                .0
-                .get(character_slot(work))
-                .and_then(|character| character.as_deref())
-                .map_or(IDENTITY, |character| {
-                    crate::anim::entity_matrix(character.body.pos, character.body.angle)
+            self.super_body(SuperParent::Work(work), (pos, angle))
+                .map_or(IDENTITY, |(pos, angle)| {
+                    crate::anim::entity_matrix(pos, angle)
                 })
         };
         match parent {
@@ -421,7 +440,7 @@ impl GameState {
             SuperParent::WorkJoint(work, joint) => self
                 .re2
                 .character_joints
-                .get(character_slot(work))
+                .get(super_slot(work))
                 .and_then(|joints| joints.get(usize::from(joint)))
                 .copied()
                 .unwrap_or_else(|| character(work)),

@@ -1072,17 +1072,25 @@ impl UserData for Api {
         });
         // A copy of this tick's pose of a part into its `Workm`, as G2's
         // `FUN_00490060` makes for its claws before an `Esp_call` on them:
-        // the draw would only write it after the move.
-        methods.add_method_mut("pose_part", |_, e, part: usize| {
-            let em = e.em();
-            if let Some(matrix) = em.mover.part_matrix(part) {
-                if em.z.drawn.len() <= part {
-                    em.z.drawn.resize(part + 1, None);
+        // the draw would only write it after the move. With a point, the copy
+        // is moved to it, as the claws' check for a wall moves it.
+        methods.add_method_mut(
+            "pose_part",
+            |_, e, (part, x, y, z): (usize, Option<i32>, Option<i32>, Option<i32>)| {
+                let em = e.em();
+                let point = [x, y, z].map(Option::unwrap_or_default);
+                if let Some(mut matrix) = em.mover.part_matrix(part)
+                    && let Some(at) = em.mover.part_point(part, point)
+                {
+                    matrix.t = at;
+                    if em.z.drawn.len() <= part {
+                        em.z.drawn.resize(part + 1, None);
+                    }
+                    em.z.drawn[part] = Some(matrix);
                 }
-                em.z.drawn[part] = Some(matrix);
-            }
-            Ok(())
-        });
+                Ok(())
+            },
+        );
         // A part the original throws away as a part of its own, just no longer
         // drawn.
         methods.add_method_mut("hide_part", |_, e, part: i64| {
@@ -8534,7 +8542,7 @@ mod tests {
             end
             function e:pl_set_routine(a, b, c, d) log("pl_set_routine(" .. a .. "," .. b .. ")") end
             function e:pl_set_sub1() log("pl_set_sub1") end
-            function e:pose_part(part) log("pose_part(" .. part .. ")") end
+            function e:pose_part(part, ...) log("pose_part(" .. table.concat({ part, ... }, ",") .. ")") end
             function e:set_shadow(half) w.shadow = half end
             function e:effect(kind, row, size, dir, part, x, y, z)
                 log(string.format("effect(%d,%d,%x,%d)", kind, row, size, part))
@@ -8623,6 +8631,55 @@ mod tests {
             ));
             assert_eq!(sub, 2);
             assert_eq!(work, [1, 0, 7, 10, 5, 0x200, 0x200]);
+        }
+
+        /// The swipe's clang (`0x490d50`'s end) shakes the screen: each tick
+        /// `fg_status`'s 8 goes down, and up again while `Timer1` counts. The
+        /// change (`0x492390`) takes it down as it starts.
+        #[test]
+        fn the_claws_clang_shakes_the_screen_while_it_counts() {
+            let any = "setmetatable(e, { __index = function() return function() return 0 end end })
+                 local status = {}
+                 function e:clear_status(bits) w.status = (w.status or 0) & ~bits end
+                 function e:set_status(bits) w.status = (w.status or 0) | bits end";
+            let shakes: Vec<i64> = roof(&format!(
+                "{any} w.kind = 0 w.r = {{ [0] = 1, 2, 1, 0 }} w.t[1] = 2 w.status = 0x108
+                 for _ = 1, 3 do update(e) status[#status + 1] = w.status end
+                 return status"
+            ));
+            assert_eq!(shakes, [0x108, 0x108, 0x100]);
+            let change: i64 = roof(&format!(
+                "{any} w.kind = 0 w.r = {{ [0] = 1, 6, 0, 0 }} w.status = 0x108 update(e)
+                 return w.status"
+            ));
+            assert_eq!(change, 0x100);
+        }
+
+        /// A strike on a wall (`0x490d50`): the claws' `Workm` goes to the point
+        /// 1000 along them that it checked, on this tick's pose, and the four
+        /// sparks start on that. A hit's blood starts on this tick's pose too.
+        #[test]
+        fn the_claws_sparks_and_blood_start_on_this_ticks_pose() {
+            let log: String = roof(
+                "w.kind = 0 w.r = { [0] = 1, 2, 1, 0 } w.seq = 0x10000 w.t[2] = 1
+                 local struck
+                 function e:sca_struck(...) struck = table.concat({ ... }, ',') return true end
+                 function e:hokan() return 0 end
+                 function e:distance() return 5000 end
+                 function e:hypot() return 5000 end
+                 function e:clear_status() end
+                 function e:set_status() end
+                 function e:player_root_point() end
+                 update(e)
+                 LOG[#LOG + 1] = struck
+                 return table.concat(LOG, ' ')",
+            );
+            let sparks = ["effect(1,6,1fa0,6)"; 4].join(" ");
+            let want = format!(
+                "pose_part(6,0,1000,0) {sparks} sound(7) pose_part(6) effect(0,0,1004,6) \
+                 player_part_effect(0,0,1004,0) 0,1000,0,600,32768"
+            );
+            assert!(log.ends_with(&want), "{log}");
         }
 
         /// The shaking: 11 ticks, each `Rnd` twice, the first for x and the
