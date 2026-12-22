@@ -5653,6 +5653,9 @@ impl GameSession {
             re2.effects.water = water;
             re2.effects.objects = objects;
             re2.effects.object_worlds = object_worlds;
+            re2.effects
+                .object_records
+                .clone_from(&self.game.objects.records);
             re2.effects.weapon = weapon;
             let player = self
                 .game
@@ -9795,6 +9798,11 @@ impl GameSession {
         self.re2_stopped_frame_draws.push(stopped);
         self.game.re2.effects.objects = crate::character2::twinkle_points(&self.game);
         self.game.re2.effects.object_worlds = crate::character2::object_worlds(&self.game);
+        self.game
+            .re2
+            .effects
+            .object_records
+            .clone_from(&self.game.objects.records);
         self.game.re2.tick_before();
         if self.game.re2.clock.stopped {
             return;

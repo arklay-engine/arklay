@@ -2466,7 +2466,7 @@ fn operand_word(operands: &[Operand], index: usize) -> u16 {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -2569,7 +2569,7 @@ mod tests {
 
     /// Room 203's box (`Id` 2, `Be_flg` 0x181), turned a quarter, at `z`:
     /// its box is 600 by 675 about `(x, z + 50)`, its top at -1800.
-    fn box_203(z: i32) -> ObjectRecord {
+    pub(crate) fn box_203(z: i32) -> ObjectRecord {
         placed(ObjectRecord {
             flag: OBJECT_FLAG_ACTIVE,
             pos: [-18673, 0, z],
@@ -2588,8 +2588,8 @@ mod tests {
 
     /// Where `box_203.txt`'s push leaves the box: its box's centre at z
     /// -25186.
-    const BOX_Z: i32 = -25236;
-    const BOX_AT_Z: i32 = BOX_Z + 50;
+    pub(crate) const BOX_Z: i32 = -25236;
+    pub(crate) const BOX_AT_Z: i32 = BOX_Z + 50;
 
     #[test]
     fn omd_in_check_takes_both_edges_and_the_box_in_height() {

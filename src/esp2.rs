@@ -604,6 +604,9 @@ pub struct Effects {
     /// Each room object's `Work_m` now, by slot, for the slots started on one
     /// ([`Body::Object`]): the caller sets them before a tick.
     pub(crate) object_worlds: Vec<crate::player2::Matrix>,
+    /// The room's objects as `Om_move` left them this tick, whose boxes
+    /// [`Self::ground`] tests: the caller sets them before a tick.
+    pub(crate) object_records: Vec<crate::objects::ObjectRecord>,
     /// The parts' `Workm` as this tick's `Joint_trans2` left them, for the
     /// slots on a part ([`Self::anchors_in_use`]): the caller sets them before
     /// a tick. `Game_loop` draws every body before `Esp_move`.
@@ -1279,7 +1282,7 @@ impl Effects {
                     }
                     return;
                 }
-                let ground = Self::ground(sca, slot.pos);
+                let ground = self.ground(sca, slot.pos);
                 let y = i32::from(slot.pos[1]);
                 if ground.height < y {
                     self.behave(index, slot.start, sca);
@@ -1348,7 +1351,7 @@ impl Effects {
             }
             // `Esp_3F`: a spark that meets a wall is hidden.
             0x3f => {
-                let ground = Self::ground_masked(sca, slot.pos, 0x80);
+                let ground = Self::ground_records(sca, slot.pos, 0x80);
                 if ground.blocked || ground.under_record {
                     self.slots[index].flags &= !FLAG_VISIBLE;
                 }
@@ -1388,7 +1391,7 @@ impl Effects {
                     .sprites
                     .get(&slot.kind)
                     .map_or(0, |s| s.frame(frame)[2]);
-                let ground = Self::ground(sca, slot.pos).height;
+                let ground = self.ground(sca, slot.pos).height;
                 let count = u16::from(self.rnd() % 3) + 8;
                 let this = &mut self.slots[index];
                 this.flags = 0xB003;
@@ -1424,7 +1427,7 @@ impl Effects {
                 }
                 let slot = self.slots[index];
                 let [x, y, z] = slot.pos.map(i32::from);
-                let ground = Self::ground_wide(sca, [x, y - 0x384, z], 0x2000);
+                let ground = self.ground_wide(sca, [x, y - 0x384, z]);
                 if ground.height < y {
                     self.behave(index, slot.start, sca);
                     return;
@@ -1472,7 +1475,7 @@ impl Effects {
             }
             // `Esp_10`: start falling, on the ground below.
             0x10 => {
-                let ground = Self::ground(sca, slot.pos).height;
+                let ground = self.ground(sca, slot.pos).height;
                 let this = &mut self.slots[index];
                 this.ground = ground;
                 this.anim = this.step;
@@ -1546,7 +1549,7 @@ impl Effects {
                     self.behave(index, slot.start, sca);
                     return;
                 }
-                let ground = Self::ground(sca, slot.pos);
+                let ground = self.ground(sca, slot.pos);
                 if let Some(hit) = self.hit_bodies(slot.pos, 500, 5) {
                     if hit.be_flg & 0x2000 != 0 {
                         self.sounds.push((0x306_0001, slot.pos));
@@ -1605,13 +1608,7 @@ impl Effects {
                     true
                 } else {
                     let probe = [x, y + 700, z];
-                    let ground = sca.map_or_else(
-                        || crate::sca::Ground {
-                            blocked: probe[1] > 0,
-                            ..Default::default()
-                        },
-                        |sca| crate::sca::ground_at(sca, probe, 2, 0x2000),
-                    );
+                    let ground = self.ground_wide(sca, probe);
                     if ground.height < probe[1] {
                         true
                     } else {
@@ -1659,7 +1656,7 @@ impl Effects {
                 }
                 let this = self.slots[index];
                 let y = i32::from(this.pos[1]);
-                let ground = Self::ground(sca, this.pos).height;
+                let ground = self.ground(sca, this.pos).height;
                 let this = &mut self.slots[index];
                 if ground < y {
                     this.accel[1] = 0;
@@ -1686,7 +1683,7 @@ impl Effects {
                 let rest = if level != 0 && level < y {
                     Some(level)
                 } else {
-                    let ground = Self::ground(sca, slot.pos).height;
+                    let ground = Self::ground_records(sca, slot.pos, 0x2000).height;
                     (ground < y).then_some(ground)
                 };
                 if let Some(at) = rest {
@@ -1774,7 +1771,7 @@ impl Effects {
             // `Esp_09`: wider as it falls, gone on touching the ground.
             9 => {
                 self.slots[index].scale[0] = slot.scale[0].wrapping_add(0x100);
-                if Self::ground(sca, slot.pos).blocked {
+                if self.ground(sca, slot.pos).blocked {
                     self.slots[index].kill();
                 }
             }
@@ -1871,7 +1868,7 @@ impl Effects {
             }
             // `Esp_14`: gone on touching the ground.
             0x14 => {
-                if Self::ground(sca, slot.pos).blocked {
+                if self.ground(sca, slot.pos).blocked {
                     self.slots[index].kill();
                 }
             }
@@ -2063,7 +2060,7 @@ impl Effects {
                 let this = &mut self.slots[index];
                 this.start = this.start.wrapping_add(1);
                 let at = [this.pos[0], this.pos[1].wrapping_sub(100), this.pos[2]];
-                let ground = Self::ground_masked(sca, at, 0x2000);
+                let ground = self.ground(sca, at);
                 if ground.blocked || ground.under_record {
                     let count = self.slots[index].count;
                     self.behave(index, count, sca);
@@ -2387,7 +2384,7 @@ impl Effects {
             this.update = 0x44;
             let [x, y, z] = this.pos.map(i32::from);
             let level = crate::zombie2::water_ck(&self.water, x, z);
-            let ground = Self::ground(sca, this.pos).height;
+            let ground = Self::ground_records(sca, this.pos, 0x2000).height;
             let landed = if level != 0 {
                 i32::from(level) < y
             } else {
@@ -2442,7 +2439,7 @@ impl Effects {
             self.land_drop(index, 0x0B);
             self.slots[index].scale[1] = 0x1000;
         }
-        let ground = Self::ground(sca, slot.pos).height;
+        let ground = Self::ground_records(sca, slot.pos, 0x2000).height;
         if ground < y {
             self.land_drop(index, 8);
             self.slots[index].pos[1] = ground as i16;
@@ -2505,25 +2502,21 @@ impl Effects {
         true
     }
 
-    /// `Sca_ck_hit`, at what's being tested for a landing.
-    fn ground(sca: Option<&Sca>, pos: [i16; 3]) -> crate::sca::Ground {
-        Self::ground_masked(sca, pos, 0x2000)
+    /// `Sca_ck_hit(pos, 2, 0x2000, 0)`, what most behaviours test for a
+    /// landing: the room's objects, then its records.
+    fn ground(&self, sca: Option<&Sca>, pos: [i16; 3]) -> crate::sca::Ground {
+        self.ground_wide(sca, pos.map(i32::from))
     }
 
-    /// [`Self::ground`] with `Sca_ck_hit`'s mask.
-    fn ground_masked(sca: Option<&Sca>, pos: [i16; 3], mask: u16) -> crate::sca::Ground {
-        Self::ground_wide(sca, pos.map(i32::from), mask)
+    /// [`Self::ground`] at a point past a `short`'s reach.
+    fn ground_wide(&self, sca: Option<&Sca>, pos: [i32; 3]) -> crate::sca::Ground {
+        crate::objects::sca_ck_hit(sca, &self.object_records, pos, 2, 0x2000)
     }
 
-    /// [`Self::ground_masked`] at a point past a `short`'s reach.
-    fn ground_wide(sca: Option<&Sca>, pos: [i32; 3], mask: u16) -> crate::sca::Ground {
-        sca.map_or_else(
-            || crate::sca::Ground {
-                blocked: pos[1] > 0,
-                ..Default::default()
-            },
-            |sca| crate::sca::ground_at(sca, pos, 2, mask),
-        )
+    /// `Sca_ck_hit` with 1 as its fourth argument, the room's records alone:
+    /// `Esp_3F`, `Esp_44`, `Esp_47` and `Esp_57` fall through an object.
+    fn ground_records(sca: Option<&Sca>, pos: [i16; 3], mask: u16) -> crate::sca::Ground {
+        crate::objects::sca_ck_hit(sca, &[], pos.map(i32::from), 2, mask)
     }
 
     /// `Esp_0F`: a grenade flies on until it reaches the water, hits a body,
@@ -2544,7 +2537,7 @@ impl Effects {
             return;
         }
         let timer = slot.step.wrapping_sub(1);
-        let ground = Self::ground(sca, slot.pos);
+        let ground = self.ground(sca, slot.pos);
         let this = &mut self.slots[index];
         this.step = timer;
         let under = ground.height.wrapping_sub(10) as u32;
@@ -2617,7 +2610,7 @@ impl Effects {
             self.behave(index, slot.start, sca);
             return;
         }
-        let ground = Self::ground(sca, slot.pos);
+        let ground = self.ground(sca, slot.pos);
         let under = ground.height.wrapping_sub(10) as u32;
         let this = &mut self.slots[index];
         this.ground = under as i32;
@@ -2733,7 +2726,7 @@ impl Effects {
             .iter()
             .any(|effect| matches!(effect, crate::weapon2::BlastEffect::Hit(_)));
         self.blasts.extend(effects);
-        let ground = Self::ground(sca, slot.pos);
+        let ground = self.ground(sca, slot.pos);
         stopped |= ground.height < at[1];
         if ground.blocked || ground.under_record {
             let size = &mut self.slots[index].size;
@@ -5435,6 +5428,31 @@ pub(crate) mod tests {
         assert_eq!((partner.life, partner.routine), (145, Some(2)));
         assert!(!effects.slots[slot].live());
         assert_eq!(effects.sounds.len(), 1);
+    }
+
+    /// The behaviours that pass `Sca_ck_hit` 0 land on an object's top, and
+    /// those that pass it 1 don't see it: a fall (`Esp_10`) and a settling
+    /// puff (`Esp_57`) over room 203's box, 1800 high.
+    #[test]
+    fn a_fall_lands_on_an_object_and_steam_settles_through_it() {
+        let run = |anim: u8, y: i16, records: Vec<crate::objects::ObjectRecord>| {
+            let mut effects = Effects::default();
+            effects.enter_room(bank(&[fire_block(), [0; BLOCK_LEN]]));
+            let at = [-18673, y, crate::objects::tests::BOX_AT_Z as i16];
+            let slot = effects.call(7, 0, 0x1000, 0, at, false).unwrap();
+            effects.slots[slot].pos = at;
+            effects.object_records = records;
+            effects.behave(slot, anim, None);
+            effects.slots[slot]
+        };
+        let boxes = || vec![crate::objects::tests::box_203(crate::objects::tests::BOX_Z)];
+        assert_eq!(run(0x10, -2500, boxes()).ground, -1800);
+        assert_eq!(run(0x10, -2500, vec![]).ground, 0);
+        // Inside the box a drop is stopped (`Esp_14`), the puff isn't.
+        assert_eq!(run(0x14, -1000, boxes()).flags, 0);
+        assert_ne!(run(0x14, -1000, vec![]).flags, 0);
+        let (through, alone) = (run(0x57, -1000, boxes()), run(0x57, -1000, vec![]));
+        assert_eq!((through.frame, through.pos), (alone.frame, alone.pos));
     }
 
     /// `Esp_35` under the ground takes the behaviour `+2` names, `Esp_33`:
