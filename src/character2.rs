@@ -4775,6 +4775,72 @@ pub(crate) mod tests {
         settle(&RoomState::default(), &mut game, &mut player);
         assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
         assert_eq!(game.re2.player.atd, None);
+
+        // A head placed with its body (`place_neck`) follows the push once:
+        // the tick's own follow, from the settled place, adds nothing.
+        let (mut game, mut player) = setup();
+        player.pos = [-850, 0, 0];
+        game.re2.player.neck.position = Some([-840, -1500, 20]);
+        game.re2.player.neck.body = Some(player.pos);
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(game.re2.player.neck.body, Some([-901, 0, 0]));
+        player2::follow_pushes(&mut game.re2.player, player.pos);
+        assert_eq!(game.re2.player.neck.position, Some([-891, -1500, 20]));
+
+        // `Set_door` wrote `Old_x`, `Old_y` and `Old_z` with the door's
+        // place, and the load's `pos_set` moved `Pos` alone: the push starts
+        // from the door's. From a door above the body's height and across
+        // it, `Oba_ck_hit` takes the player through to the far side, where a
+        // push from the scripted place itself would put them back out the
+        // near one (-901). Both olds are the settled place afterwards.
+        let (mut game, mut player) = setup();
+        player.pos = [1000, -9000, 0];
+        game.re2.pending_player.pos = Some([-850, 0, 0]);
+        game.re2.pending_player.warp = Some([1000, -9000, 0]);
+        settle(&RoomState::default(), &mut game, &mut player);
+        let settled = game.re2.pending_player.pos.unwrap();
+        assert!(settled[0] > -850, "through to the far side: {settled:?}");
+        assert_eq!(game.re2.pending_player.warp, Some(settled));
+        // With no push, too: the first live tick's old place is the pass's.
+        let (mut game, mut player) = setup();
+        player.pos = [-5000, 0, 300];
+        game.re2.pending_player.pos = Some([-3000, 0, 300]);
+        game.re2.pending_player.warp = Some([-5000, 0, 300]);
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(game.re2.pending_player.pos, Some([-3000, 0, 300]));
+        assert_eq!(game.re2.pending_player.warp, Some([-3000, 0, 300]));
+    }
+
+    /// The pass's `Sce_at` runs with the scheduler off (`fg_stop`'s
+    /// `0x2000000` is in the load's `0xEF000000`): a damage area the player
+    /// starts in hits before play, so the first live `Player_move` plays the
+    /// hit (the original's tick 343 of a warp into room 10A's fire), where an
+    /// event area waits for a pass that isn't stopped (`Sce_Event` alone
+    /// tests the stop).
+    #[test]
+    fn a_starts_last_stopped_pass_runs_the_areas_but_no_event() {
+        use crate::scd2::vm::Host;
+        let room = RoomId::parse("1010").unwrap();
+        let mut game = GameState::default();
+        game.id = room;
+        game.is_re2_room = true;
+        let mut player = crate::player::spawn(room, &RoomState::default());
+        player.pos = [500, 0, 500];
+        game.entities[0].health = 100;
+        let aot_set = crate::scd2::opcode::lookup(0x2C).unwrap();
+        // Slot 3: `Sce_Damage` (kind 0, 10 points) on the body, the player's.
+        let damage = [3, 11, 0x41, 0, 0, 0, 0, 1000, 1000, 0, 0, 10, 0, 0, 0];
+        // Slot 4: `Sce_Event` (script 0, procedure 3) on the same box.
+        let event = [4, 5, 0x41, 0, 0, 0, 0, 1000, 1000, 0, 0, 0, 3, 0, 0];
+        for area in [damage, event] {
+            crate::scd2::host::GameHost { game: &mut game }.exec(0, aot_set, &area);
+        }
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(game.entities[0].health, 90);
+        assert_eq!(game.re2.player.routine[0], 2, "`Pl_damage` is next");
+        assert!(game.re2.pending_damage.is_empty());
+        assert!(game.re2.pending_events.is_empty(), "the event waits");
+        assert!(!game.re2.areas_stopped && !game.re2.stopped_door);
     }
 
     /// Ben's part 8 at (1000, -500, 2000), turned a quarter round.

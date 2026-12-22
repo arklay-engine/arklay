@@ -2221,31 +2221,18 @@ pub fn kami_rot05_neck(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_
     }
 }
 
-/// The pose on screen before the player's first tick of play: the frame its
-/// clip last showed (`Move_cnt - 1`), as the original's joints hold it. A
-/// started room's joints were never posed, and the clip blend its first
-/// `Player_move` starts eases out of this pose: `Pl_init`'s idle frame, which
-/// is still the one on the joints when a script of the first tick has set a
-/// clip of its own (`Move_cnt` 0). Once per player; a door keeps the last
-/// room's pose ([`Work::entering_room`]).
+/// The pose on the joints before the player's first tick of play. A started
+/// room's joints were never posed, and the clip blend its first `Player_move`
+/// starts eases out of this pose: `Pl_init`'s idle frame ([`idle_pose`]),
+/// which is the one on the joints whatever clip and count a script of the
+/// load or of the first tick has set (`plc_motion`, `plc_cnt`). Once per
+/// player; a door keeps the last room's pose ([`Work::entering_room`]).
 pub fn seed_pose(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
     if std::mem::replace(&mut work.posed, true) {
         return;
     }
-    let pose = match work.move_cnt.checked_sub(1) {
-        Some(shown) => {
-            let (clips, keyframes) = tick.banks.get(work.bank);
-            clips
-                .get(usize::from(work.move_no))
-                .and_then(|clip| clip.frames.get(usize::from(shown)))
-                .and_then(|frame| keyframes.get(usize::from(frame.keyframe)))
-        }
-        None => {
-            let (clips, keyframes) = tick.banks.get(Bank::Weapon);
-            idle_pose(clips, keyframes)
-        }
-    };
-    if let Some(pose) = pose {
+    let (clips, keyframes) = tick.banks.get(Bank::Weapon);
+    if let Some(pose) = idle_pose(clips, keyframes) {
         player.anim.set_applied_pose(Some(pose.clone()));
     }
 }
@@ -11423,9 +11410,20 @@ mod tests {
         }
         assert!(setup.player.anim.applied_pose().is_none());
         setup.seed();
-        // `Work::default` has shown the idle clip's first frame (`Move_cnt` 1).
+        // `Pl_init`'s frame, the idle clip's first.
         assert_eq!(
             setup.player.anim.applied_pose(),
+            Some(setup.keyframes[0].clone())
+        );
+        // Whatever clip and count a script has set by then (`plc_motion`,
+        // `plc_cnt`): the joints still hold `Pl_init`'s frame.
+        let mut scripted = Setup::new(0);
+        (scripted.clips, scripted.keyframes) = (setup.clips.clone(), setup.keyframes.clone());
+        scripted.work.move_no = 1;
+        scripted.work.move_cnt = 3;
+        scripted.seed();
+        assert_eq!(
+            scripted.player.anim.applied_pose(),
             Some(setup.keyframes[0].clone())
         );
         // A door keeps the pose the last room left.

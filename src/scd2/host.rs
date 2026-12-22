@@ -123,8 +123,9 @@ pub struct Re2State {
     /// `fg_rbj_set` (bank 30) as this load's `rbj_reset` found it: the room
     /// animation banks `Replace_rdt` dropped before `Rbj_set` chooses.
     pub rbj_dropped: Option<u32>,
-    /// The tick after: `fg_stop` (`0xEF000000`) comes down only after
-    /// `Pad_set` has masked the pad with it.
+    /// The tick after a door's settling tick, a start's load, the title's
+    /// hand-over or a screen's close: `fg_stop` (`0xEF000000`) comes down
+    /// only after `Pad_set` has masked the pad with it.
     pub door_key_stop: bool,
     /// A door's hand-back tick (`door_settling`) still has `fg_stop`'s
     /// `0xEF000000` up for `Om_move` (`0x08000000`), which it skips.

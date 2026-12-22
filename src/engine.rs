@@ -10839,6 +10839,10 @@ impl GameSession {
             return;
         }
         self.re2_title_start = Some(ticks);
+        // `Title_game_init`'s ticks and `Game_loop`'s first read the pad
+        // with `fg_stop` down: the stop is that first tick's to raise
+        // ([`Self::enter_from_re2_title`]), not the load's.
+        self.game.re2.door_key_stop = false;
     }
 
     /// `Game_loop`'s first tick after `Title_game_init`: the entry fade it
@@ -22033,7 +22037,8 @@ fn run_re2_init(
         // That `Player_move`'s `Pl_neck` counts the look's wait down, once a
         // door. A start's wait begins with its load's count taken
         // (`NECK_WAIT_AT_START`: the title's own load is one of the three
-        // `Player_move`s it counts).
+        // `Player_move`s it counts); a jump, which only the port has, keeps
+        // the last room's wait as it stands.
         if let Some(spd) = door_spd {
             game.re2.player.load_pl_neck();
             // And its `Pl_init` keeps the speed the door's last room left.
@@ -22265,20 +22270,29 @@ fn re2_room_load_frames(id: crate::state::RoomId) -> u8 {
 }
 
 /// A start's last stopped pass, before its first live tick: `Game_loop` runs
-/// `Player_move`, `Oba_ck_em2` and `Sca_ck_em` on every pass, and under the
-/// load's `fg_stop` the move returns at once but the pushes don't. So a player
-/// who starts inside a character's box (a partner the load's scripts placed,
-/// rooms 503's and 700's in scenario B) is the one pushed out, before that
-/// character's first move would push itself, and `Atd[0]` stays where the
-/// pass left it when a script of the first live tick moves the player away
-/// (room 113's scene: the character it places is pushed out of that box).
-/// `Sca_ck_em` follows whether or not a body pushed, so a start in a wall is
-/// out of it before the first live pass. The pass's draw comes after its
-/// pushes, so the head is on the pushed body. A door's arrival has the pass
-/// as its settling tick ([`crate::character2::oba_ck_em2_unmoved`]).
+/// `Player_move`, `Oba_ck_em2`, `Sca_ck_em` and `Sce_at` on every pass, and
+/// under the load's `fg_stop` the move returns at once but the pushes and the
+/// areas don't. So a player who starts inside a character's box (a partner
+/// the load's scripts placed, rooms 503's and 700's in scenario B) is the one
+/// pushed out, before that character's first move would push itself, and
+/// `Atd[0]` stays where the pass left it when a script of the first live tick
+/// moves the player away (room 113's scene: the character it places is
+/// pushed out of that box). `Sca_ck_em` follows whether or not a body pushed,
+/// so a start in a wall is out of it before the first live pass. `Sce_at`
+/// then finds the areas the player stands in, with the scheduler off
+/// ([`game::GameState::re2_stopped_area_pass`]): a damage area hits, so the
+/// first live `Player_move` plays the hit (room 10A's fire), and an area's
+/// hit and flag are there for that tick's scripts (room 60E's entry). The
+/// pass's draw comes last, so the head and the parts are on the body where
+/// all of that left it. A door's arrival has the pass as its settling tick
+/// ([`crate::character2::oba_ck_em2_unmoved`]).
 ///
 /// A place the load's scripts or a setup gave the player (`pos_set`) is where
 /// the pass finds the player, though it lands after the first live pass here.
+/// `Set_door` wrote `Old_x`, `Old_z` and `Sca_ck_em`'s own old place with the
+/// door's, and `pos_set` moves `Pos` alone, so the pushes start from the
+/// door's place (the warp's); the pass leaves both on where it settled, which
+/// is where the first live tick's pushes start from.
 pub(crate) fn settle_re2_start(
     room: &RoomState,
     game: &mut game::GameState,
@@ -22287,11 +22301,12 @@ pub(crate) fn settle_re2_start(
     if game.re2.player.kind & crate::player2::KIND_NOT_MOVED != 0 {
         return;
     }
-    let stood = player.pos;
-    let placed = game.re2.pending_player.pos;
-    let from = placed.unwrap_or(stood);
-    player.pos = from;
-    crate::character2::oba_ck_em2(game, player, from);
+    let (stood, faced) = (player.pos, player.angle);
+    let pending = game.re2.pending_player;
+    let old = pending.warp.unwrap_or(stood);
+    player.pos = pending.pos.unwrap_or(stood);
+    player.angle = pending.angle.unwrap_or(faced);
+    crate::character2::oba_ck_em2(game, player, old);
     game.re2.player.oba_ran = false;
     if !re2_walls_skipped(game)
         && let Some(sca) = room.sca.as_ref()
@@ -22301,7 +22316,7 @@ pub(crate) fn settle_re2_start(
         let resolved = crate::sca::resolve_on_floor(
             sca,
             crate::sca::PLAYER_MASK,
-            from,
+            old,
             pushed,
             player.radius,
             work.floor,
@@ -22317,24 +22332,36 @@ pub(crate) fn settle_re2_start(
         }
         player.pos = resolved.pos;
     }
-    let settled = player.pos;
-    if settled != from
-        && let Some(head) = &mut game.re2.player.neck.position
-    {
-        for axis in 0..3 {
-            head[axis] += settled[axis] - from[axis];
-        }
+    game.re2_stopped_area_pass(player.pos, player.angle);
+    // No status screen follows to read a door's `Game` 1: the first live
+    // tick's `Sce_at` finds the door again.
+    game.re2.stopped_door = false;
+    for (zone, kind, damage) in std::mem::take(&mut game.re2.pending_damage) {
+        crate::player2::sce_damage(
+            &mut game.re2.player,
+            player,
+            zone,
+            kind,
+            damage,
+            &mut game.entities[0].health,
+        );
     }
-    if placed.is_some() {
-        player.pos = stood;
-        if settled != from {
-            let pending = &mut game.re2.pending_player;
-            pending.pos = Some(settled);
-            pending.warp = pending.warp.map(|_| settled);
+    let settled = player.pos;
+    // The head was last placed where the player stood, if it was placed.
+    let work = &mut game.re2.player;
+    work.neck.body.get_or_insert(stood);
+    crate::player2::follow_pushes(work, settled);
+    if pending.pos.is_some() {
+        (player.pos, player.angle) = (stood, faced);
+        let pending = &mut game.re2.pending_player;
+        pending.pos = Some(settled);
+        pending.warp = Some(settled);
+    } else {
+        player.angle = faced;
+        if settled != stood {
+            player.collision_mirror = [settled[0], settled[2]];
+            game.sync_entity_from_player(player);
         }
-    } else if settled != from {
-        player.collision_mirror = [settled[0], settled[2]];
-        game.sync_entity_from_player(player);
     }
 }
 
@@ -51802,7 +51829,7 @@ proc main_00 { evt_end(0); }",
             up: true,
             ..player::Input::default()
         };
-        let mut tick = |session: &mut GameSession| {
+        let tick = |session: &mut GameSession| {
             session
                 .tick(&pack, UiInput::default(), held, false)
                 .unwrap();

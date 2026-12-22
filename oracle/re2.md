@@ -97,7 +97,9 @@ step 10 ends it with `Cut_check(1)`, which tests the camera zones whatever
 `fg_status`'s `0x100` lock says. The settling tick comes next, under
 `fg_stop`'s `0xEF000000`: `Cut_check(0)`, no `Sce_scheduler`, the enemies'
 calls, a `Player_move` that returns at once, the pushes (`Oba_ck_em2`,
-`Sca_ck_em`), `Om_move`, `Sce_at` and the draw, which places the head. The
+`Sca_ck_em`), an `Om_move` that returns at once too (the stop has its
+`0x8000000`), `Sce_at`, in which only `Sce_Event` tests the stop, and the
+draw, which places the head. The
 first live tick (a warp's 344) is the same list with nothing held:
 `Cut_check(0)`, `Sce_scheduler`, the enemies, `Player_move`, the pushes,
 `Om_move`, `Sce_at`, the draw. So what a script sets on the player on a room's
@@ -114,9 +116,15 @@ moves the player (room 113's scene in Claire's scenario A: the character it
 places is pushed out of the box where the player stood). arklay runs the
 settling tick for a door. A start has no tick of its own for it: as its first
 tick begins, before that tick's `Cut_check(0)`, it runs the pass's two pushes
-(`Oba_ck_em2` and `Sca_ck_em`) and moves the head with the body, and nothing
-else of the pass (the enemies' calls under the stop, `Om_move`, `Sce_at` and
-the draw).
+(`Oba_ck_em2` and `Sca_ck_em`, from the door's place, which `Set_door` wrote
+to `Old_x` and `Old_z` and a script's `pos_set` leaves alone) and its `Sce_at`
+with the scheduler off, and moves the head and the parts with the body. So a
+start inside a damage area is hit before play, and the first live tick plays
+the hit (room 10A's fire), and an area's hit is there for that tick's scripts
+(room 60E's entry flag). It runs nothing else of the pass: not its own
+`Cut_check(0)` (a start tests the zones once less, which shows only where the
+zones of the cut it lands on lead on from the same place) nor the enemies'
+calls under the stop, whose leftovers a setup hands over.
 `Psx_main` (`0x4C3C70`) runs `Pad_set` (`0x4D0F30`) before `Game_loop`, and the
 settling tick's `fg_stop` stays up until the first live tick's own pass takes it
 down (game mode 5), so that tick's `Key` holds only what a stop lets through
