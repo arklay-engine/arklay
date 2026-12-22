@@ -10233,6 +10233,7 @@ impl GameSession {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         place(&mut self.game.re2.player, &mut self.player, &tick);
     }
@@ -22538,6 +22539,7 @@ fn re2_player_part_world(
         objects: &objects,
         bodies: &[],
         key_trg: 0,
+        player_angle: None,
     };
     crate::player2::part_world(&mut context.game.re2.player, context.player, &tick, part)
 }
@@ -22614,6 +22616,7 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
         // Only the keys the pad still holds: a tick whose input a message
         // or a stop blanked starts nothing.
         key_trg: context.game.re2.key_trg & crate::player2::key_word(&pad),
+        player_angle: None,
     };
     let old = context.player.pos;
     crate::player2::seed_pose(&mut context.game.re2.player, context.player, &tick);
