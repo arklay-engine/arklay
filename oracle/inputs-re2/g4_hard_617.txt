@@ -1,0 +1,78 @@
+# room 617 under HARD: as g4_death_617 to the change (the custom magnum every 20 ticks from 860, six hits), then the
+# player stands still before the second form (oracle/re2.md, "G4")
+364 action
+368
+430 action
+434
+500 action
+504
+850 aim
+860 aim fire
+865 aim
+880 aim fire
+885 aim
+900 aim fire
+905 aim
+920 aim fire
+925 aim
+940 aim fire
+945 aim
+960 aim fire
+965 aim
+980 aim fire
+985 aim
+1000 aim fire
+1005 aim
+1020 aim fire
+1025 aim
+1040 aim fire
+1045 aim
+1060 aim fire
+1065 aim
+1080 aim fire
+1085 aim
+1100 aim fire
+1105 aim
+1120 aim fire
+1125 aim
+1140 aim fire
+1145 aim
+1160 aim fire
+1165 aim
+1180 aim fire
+1185 aim
+1200 aim fire
+1205 aim
+1220 aim fire
+1225 aim
+1240 aim fire
+1245 aim
+1260 aim fire
+1265 aim
+1280 aim fire
+1285 aim
+1300 aim fire
+1305 aim
+1320 aim fire
+1325 aim
+1340 aim fire
+1345 aim
+1360 aim fire
+1365 aim
+1380 aim fire
+1385 aim
+1400 aim fire
+1405 aim
+1420 aim fire
+1425 aim
+1440 aim fire
+1445 aim
+1460 aim fire
+1465 aim
+1480 aim fire
+1485 aim
+1500 aim fire
+1505 aim
+1520 aim fire
+1525 aim
+1528

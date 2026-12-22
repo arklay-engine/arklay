@@ -4459,6 +4459,11 @@ impl Mover<'_, '_> {
         if kicks {
             self.add_speed_xz();
         }
+        // `pl_w06_t2_move` and `pl_w08_t2_move` end by dropping `fg_status`'s
+        // `0x80`: the cut follows a player the shot's kick moves.
+        if matches!(self.tick.weapon.id, 6 | 8) {
+            self.work.view_released = true;
+        }
     }
 
     /// `pl_mv05_w4_t2` (`0x4d8ea0`): the custom handgun's shots. `hit_scan_ck`
@@ -7859,6 +7864,10 @@ impl Mover<'_, '_> {
     /// part 8 hung on G4's hand for arm 0 aren't drawn.
     fn em34_killed(&mut self, held: &mut Held<'_>) {
         let arm = self.work.routine[1];
+        if arm == 2 {
+            self.em34_bitten(held);
+            return;
+        }
         if arm > 1 {
             return;
         }
@@ -7885,6 +7894,91 @@ impl Mover<'_, '_> {
             self.work.routine[2] = 2;
         }
         self.add_speed_xz();
+    }
+
+    /// `0x4a2ec0`, `em_die_table[0x34]`'s `Routine_1` 2: killed in the jaws
+    /// of G4's second form. It starts as the bite's hold does (clip 1 of
+    /// G4's second bank, half the way to the base each tick, turning to
+    /// `Timer1`, to frame 8), with `Be_flg`'s 2 and a first sound; the clip
+    /// then plays out from `Null_pos_set` turned half round (sound
+    /// `0x4000001` at its frame 0x1e, where the stains on seven parts aren't
+    /// drawn). Clip 2 throws them clear at its own speed, with the hold's
+    /// blood on its first ten frames (five `Rnd`s), to its frame 0x23, and
+    /// their own clip 2 from its frame 0x55 leaves them lying.
+    fn em34_bitten(&mut self, held: &mut Held<'_>) {
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.work.bank = Bank::Held;
+                    self.held_clip(1, 7);
+                    self.work.routine[2] = 1;
+                    self.work.neck.flags = 1;
+                    self.work.damage_cnt |= DAMAGE_LOCK;
+                    self.work.sounds.push(0x401_0001);
+                    self.work.be_flg |= 2;
+                }
+                let [base_x, _, base_z] = self.work.base.map(i32::from);
+                let pos = &mut self.player.pos;
+                pos[0] += (base_x - pos[0]) >> 1;
+                pos[2] += (base_z - pos[2]) >> 1;
+                let to = self.work.timers[1];
+                self.player.angle = goto(self.player.angle, to, 0x100);
+                self.work.bank = Bank::Held;
+                self.joint_move_late(0x200);
+                if self.work.move_cnt == 8 {
+                    self.work.routine[2] = 2;
+                    self.player.angle = to;
+                    self.work.sounds.push(0x401_0001);
+                }
+            }
+            2 => {
+                self.work.bank = Bank::Held;
+                self.null_pos_set(0x800);
+                if self.joint_move_late(0x200) {
+                    self.work.routine[2] = 3;
+                }
+                if self.work.move_cnt == 0x1E {
+                    self.work.sounds.push(0x400_0001);
+                }
+            }
+            3 | 4 => {
+                if self.work.routine[2] == 3 {
+                    self.player.angle = self.player.angle.wrapping_add(100);
+                    self.work.bank = Bank::Held;
+                    self.held_clip(2, 0);
+                    self.work.routine[2] = 4;
+                    self.work.be_flg &= !BE_NO_SCA;
+                }
+                if self.work.move_cnt < 10 {
+                    let point: [i32; 3] =
+                        std::array::from_fn(|_| 0x100 - i32::from(held.rnd.draw()) * 2);
+                    let size = u16::from(held.rnd.draw()) * 2 + 0x830;
+                    let row = held.rnd.draw() & 1;
+                    let dir = self.player.angle as i16;
+                    self.part_effect(0, row, size, dir, 0, point);
+                }
+                if self.work.move_cnt == 3 {
+                    self.work.sounds.push(0x402_0001);
+                }
+                self.footstep(2);
+                self.work.bank = Bank::Held;
+                self.spd_get();
+                self.joint_move_late(0x400);
+                self.add_speed_xz_at(0x800);
+                if self.work.move_cnt == 0x23 {
+                    self.work.routine[2] = 5;
+                    self.work.move_no = 2;
+                    self.work.move_cnt = 0x55;
+                    self.work.hokan = 0xF;
+                }
+            }
+            5 => {
+                self.work.bank = Bank::Pld;
+                let ended = self.joint_move_late_reversed(0x100, false);
+                self.work.routine[2] += u8::from(ended);
+            }
+            _ => {}
+        }
     }
 
     /// `FUN_00496180`, `em_die_table[0x31]`'s `Routine_1` 0: killed in G2's
@@ -11650,12 +11744,92 @@ mod tests {
             assert_eq!(life, -15);
         }
         assert_eq!((em34_kill_draws(0), em34_kill_draws(1)), (4, 2));
-        // Its other `Routine_1`s aren't the swipe's.
+        // `Routine_1` 2 is the bite's kill, and the ones past it aren't ported.
         let mut setup = Setup::new(0);
-        setup.work.routine = [MODE_HELD_DIE, 2, 0, 0];
+        setup.work.routine = [MODE_HELD_DIE, 3, 0, 0];
         let mut life = -15;
         run_held_by(&mut setup, &mut life, g4, |_| true);
-        assert_eq!(setup.work.routine, [MODE_HELD_DIE, 2, 0, 0]);
+        assert_eq!(setup.work.routine, [MODE_HELD_DIE, 3, 0, 0]);
+    }
+
+    /// `em_die_table[0x34]`'s `Routine_1` 2 (`0x4a2ec0`): killed in the jaws
+    /// of G4's second form. The player closes on the bite's base on clip 1
+    /// of its second bank as the hold does, with `Be_flg`'s 2 and a sound at
+    /// once and another at frame 8, plays the clip out (sound `0x4000001` at
+    /// frame 0x1e), is thrown clear on clip 2 with five `Rnd`s of blood a
+    /// tick on its first ten frames, to frame 0x23, and lies on their own
+    /// clip 2 from its frame 0x55.
+    #[test]
+    fn g4s_bite_kills_the_player_in_its_jaws() {
+        let g4 = crate::zombie2::G4_ID;
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 0x60, 7);
+        setup.work.routine = [MODE_HELD_DIE, 2, 0, 0];
+        setup.work.base = [1024, 0, -512];
+        setup.work.timers[1] = 0x400;
+        setup.work.be_flg |= BE_NO_SCA;
+        setup.work.sounds.clear();
+        setup.player.pos = [0, 0, 0];
+        setup.player.angle = 0;
+        let mut life = -45;
+        let mut rnd = crate::zombie2::Rnd::default();
+        let mut expected = crate::zombie2::Rnd::default();
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |_| true);
+        let work = &setup.work;
+        assert_eq!(work.routine, [MODE_HELD_DIE, 2, 1, 0]);
+        assert_eq!((work.bank, work.move_no), (Bank::Held, 1));
+        assert_eq!(
+            (
+                work.neck.flags,
+                work.damage_cnt & DAMAGE_LOCK,
+                work.be_flg & 2
+            ),
+            (1, DAMAGE_LOCK, 2)
+        );
+        assert_eq!(work.sounds, [0x401_0001]);
+        assert_eq!(setup.player.pos, [512, 0, -256]);
+        assert_eq!(setup.player.angle, 0x100);
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
+            work.routine[2] == 2
+        });
+        assert_eq!(setup.work.move_cnt, 8);
+        assert_eq!(setup.player.angle, 0x400, "it faces G4's back at once");
+        assert_eq!(setup.work.sounds, [0x401_0001, 0x401_0001]);
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
+            work.routine[2] == 3
+        });
+        assert_eq!(setup.work.sounds.last(), Some(&0x400_0001));
+        assert_eq!(rnd.0, expected.0, "no blood in the jaws");
+        let mut frames = Vec::new();
+        while setup.work.routine[2] != 5 {
+            let frame = match setup.work.routine[2] {
+                3 => 0,
+                _ => setup.work.move_cnt,
+            };
+            if frame < 10 {
+                for _ in 0..5 {
+                    expected.draw();
+                }
+            }
+            run_held_with(&mut setup, &mut life, g4, &mut rnd, |_| true);
+            assert_eq!(rnd.0, expected.0, "frame {frame:#x}");
+            frames.push(frame);
+            assert!(frames.len() < 100, "the throw never ended");
+        }
+        assert_eq!(frames.len(), 0x23, "{frames:?}");
+        assert_eq!(setup.player.angle, 0x400 + 100);
+        assert_eq!(setup.work.be_flg & BE_NO_SCA, 0);
+        assert!(setup.work.sounds.contains(&0x402_0001));
+        let work = &setup.work;
+        assert_eq!((work.move_no, work.move_cnt, work.hokan), (2, 0x55, 0xF));
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
+            work.routine[2] == 6
+        });
+        assert_eq!(setup.work.bank, Bank::Pld);
+        assert_eq!(setup.work.routine, [MODE_HELD_DIE, 2, 6, 0]);
+        assert_eq!(rnd.0, expected.0);
+        assert_eq!(life, -45);
+        assert!(setup.work.holds_game);
     }
 
     /// `em_damage_table[0x34]` (`FUN_004a2860`): in the jaws of G4's second
@@ -12593,6 +12767,37 @@ mod tests {
         setup.skeleton.children = (1..15u8).map(|child| vec![child]).collect();
         setup.skeleton.children.push(Vec::new());
         setup
+    }
+
+    /// `pl_w06_t2_move` (`0x4d5cf0`) and `pl_w08_t2_move` (`0x4d5f80`) drop
+    /// `fg_status`'s `0x80` on every tick of the custom magnum's and the
+    /// custom shotgun's shot, so the cut isn't held while it plays; the
+    /// other weapons of the stance keep it held, and the hold after the shot
+    /// holds it again.
+    #[test]
+    fn the_custom_magnums_and_shotguns_shots_free_the_cut() {
+        for (id, frees) in [(5, false), (6, true), (7, false), (8, true)] {
+            let mut setup = armed_with_hands(true, true);
+            setup.weapon.id = id;
+            setup.work.routine = [MODE_MOVE, MOVE_AIM, 1, 1];
+            setup.work.status_flg = TILT_LEVEL;
+            setup.tick(aiming(false, false), 200);
+            assert!(setup.work.holds_view(), "weapon {id} in the hold");
+            setup.tick(aiming(true, true), 200);
+            assert_eq!(setup.work.routine[2], 2, "weapon {id}");
+            let mut shot = 0;
+            while setup.work.routine[2] == 2 {
+                setup.tick(aiming(true, false), 200);
+                if setup.work.routine[2] == 2 {
+                    assert_eq!(!setup.work.holds_view(), frees, "weapon {id} tick {shot}");
+                }
+                shot += 1;
+                assert!(shot < 100, "weapon {id}'s shot never ended");
+            }
+            assert!(shot > 1, "weapon {id}");
+            setup.tick(aiming(false, false), 200);
+            assert!(setup.work.holds_view(), "weapon {id} after the shot");
+        }
     }
 
     /// The Colt's shot, from the hold: its five calls and `Esp_call3D`'s

@@ -1,0 +1,71 @@
+# room 617 as Claire: from the gate's panel she answers Yes, aims as G4 stands up and fires the grenade launcher every
+# 20 ticks until it changes, and at the second form once it is down from the ledges (oracle/re2.md, "G4")
+364 action
+368
+430 action
+434
+500 action
+504
+850 aim
+860 aim fire
+865 aim
+880 aim fire
+885 aim
+900 aim fire
+905 aim
+920 aim fire
+925 aim
+940 aim fire
+945 aim
+960 aim fire
+965 aim
+980 aim fire
+985 aim
+1000 aim fire
+1005 aim
+1020 aim fire
+1025 aim
+1040 aim fire
+1045 aim
+1060 aim fire
+1065 aim
+1080 aim fire
+1085 aim
+1100 aim fire
+1105 aim
+1120 aim fire
+1125 aim
+1140 aim fire
+1145 aim
+1160 aim fire
+1165 aim
+1169
+2109 aim
+2123 aim fire
+2128 aim
+2158
+2170 aim
+2184 aim fire
+2189 aim
+2219
+2231 aim
+2245 aim fire
+2250 aim
+2280
+2292 aim
+2306 aim fire
+2311 aim
+2341
+2353 aim
+2367 aim fire
+2372 aim
+2402
+2414 aim
+2428 aim fire
+2433 aim
+2463
+2488 aim
+2502 aim fire
+2507 aim
+2537 aim fire
+2542 aim

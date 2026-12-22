@@ -1,0 +1,96 @@
+# room 617: as g4_scene_617, then the player aims as G4 stands up and fires the custom magnum every 20 ticks until it
+# changes; once the second form is down from the ledges they lower the gun, aim again and fire, twice when the first
+# shot lands, until the sixth hit kills it on 2445 (oracle/re2.md, "G4")
+364 action
+368
+430 action
+434
+500 action
+504
+850 aim
+860 aim fire
+865 aim
+880 aim fire
+885 aim
+900 aim fire
+905 aim
+920 aim fire
+925 aim
+940 aim fire
+945 aim
+960 aim fire
+965 aim
+980 aim fire
+985 aim
+1000 aim fire
+1005 aim
+1020 aim fire
+1025 aim
+1040 aim fire
+1045 aim
+1060 aim fire
+1065 aim
+1080 aim fire
+1085 aim
+1100 aim fire
+1105 aim
+1120 aim fire
+1125 aim
+1140 aim fire
+1145 aim
+1148
+1863 aim
+1875 aim fire
+1880 aim
+1895
+1907 aim
+1919 aim fire
+1924 aim
+1939 aim fire
+1944 aim
+1959
+1971 aim
+1983 aim fire
+1988 aim
+2003
+2019 aim
+2031 aim fire
+2036 aim
+2051
+2063 aim
+2075 aim fire
+2080 aim
+2095
+2107 aim
+2119 aim fire
+2124 aim
+2139
+2151 aim
+2163 aim fire
+2168 aim
+2183 aim fire
+2188 aim
+2203
+2215 aim
+2227 aim fire
+2232 aim
+2247 aim fire
+2252 aim
+2267
+2279 aim
+2291 aim fire
+2296 aim
+2311 aim fire
+2316 aim
+2331
+2343 aim
+2355 aim fire
+2360 aim
+2375
+2387 aim
+2399 aim fire
+2404 aim
+2419
+2431 aim
+2443 aim fire
+2445
