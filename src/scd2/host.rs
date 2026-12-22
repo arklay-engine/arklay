@@ -72,9 +72,13 @@ pub struct Re2State {
     pub view_cut: Option<usize>,
     /// Interaction-area events waiting for the VM (`Sce_event`): task, event.
     pub pending_events: Vec<(u8, u8)>,
-    /// `Sce_Damage` areas the player's position probe hit this tick: the box,
-    /// the kind and the damage. The tick applies them to the player.
+    /// `Sce_Damage` areas that fired and haven't acted yet: the box, the kind
+    /// and the damage. `Sce_at`'s walk takes each as its area answers, and
+    /// one a script fired before it starts.
     pub pending_damage: Vec<([i16; 4], u8, i16)>,
+    /// Where `Sce_at`'s damage areas pushed the player to, for the engine's
+    /// own player to take once the walk is over.
+    pub damage_pushed: Option<[i32; 3]>,
     /// `fg_stop & 0x2000000` while `Sce_at` runs: the status screen's open
     /// stops the scheduler. Of the area handlers only `Sce_Event` tests it,
     /// so an event area starts nothing. `Sce_Door` acts through `Game_loop`'s
@@ -1084,6 +1088,7 @@ impl Default for Re2State {
             xa_volume: XA_VOLUME,
             pending_events: Vec::new(),
             pending_damage: Vec::new(),
+            damage_pushed: None,
             areas_stopped: false,
             stopped_door: false,
             var_cut: None,

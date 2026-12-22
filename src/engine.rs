@@ -6782,16 +6782,7 @@ impl GameSession {
     fn re2_stopped_areas(&mut self) {
         self.game
             .re2_stopped_area_pass(self.player.pos, self.player.angle);
-        for (zone, kind, damage) in std::mem::take(&mut self.game.re2.pending_damage) {
-            crate::player2::sce_damage(
-                &mut self.game.re2.player,
-                &mut self.player,
-                zone,
-                kind,
-                damage,
-                &mut self.game.entities[0].health,
-            );
-        }
+        self.game.take_re2_damage(&mut self.player.pos);
     }
 
     /// Open RE2's item box screen, the tick after the lid stopped: the
@@ -21895,6 +21886,7 @@ fn run_re2_init(
     game.re2.reset_xa_volume();
     game.re2.pending_events.clear();
     game.re2.pending_damage.clear();
+    game.re2.damage_pushed = None;
     game.re2.pending_cuts.clear();
     game.re2.pending_sca.clear();
     game.re2.pending_flr.clear();
@@ -23325,16 +23317,7 @@ fn tick_room_timed(
             game::save2::BackRoutine::None => {}
         }
     }
-    for (zone, kind, damage) in std::mem::take(&mut context.game.re2.pending_damage) {
-        crate::player2::sce_damage(
-            &mut context.game.re2.player,
-            context.player,
-            zone,
-            kind,
-            damage,
-            &mut context.game.entities[0].health,
-        );
-    }
+    context.game.take_re2_damage(&mut context.player.pos);
     // The room objects run after the player's physics and the player-side
     // probe: the push probe, the object-side action probe and the climb scan
     // all read the frame's final player state.
