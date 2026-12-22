@@ -1,0 +1,38 @@
+# s5_claire_504_west: east a few steps to area 3, facing it; action and confirm; then north-west across the yard to
+# the rounds, facing them; action and confirm
+344 right
+349 right up
+372 up
+383 left
+387 action
+388
+457 confirm
+458
+485 left
+487
+491 confirm
+492
+519 left
+521
+561 left
+576 left up run
+589 up run
+591 right up run
+596 up run
+635 left up run
+636 up
+637 left up
+638 up
+644 left
+649 action
+650
+661 action
+662
+673 action
+674
+713 confirm
+714
+753 confirm
+754
+793 confirm
+794

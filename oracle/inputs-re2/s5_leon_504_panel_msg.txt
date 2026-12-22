@@ -1,0 +1,35 @@
+# s5_leon_504_panel_msg: off the train's step, north and west to the panel, facing it; action and confirm
+344 left up
+357 up
+359 left up
+360 up
+367 right
+369 action
+370
+381 action
+382
+393 action
+394
+483 left up
+503 up
+505 left up
+506 up
+510 left up
+511 up
+515 left up
+516 up
+520 left up
+521 up
+534 left up
+535 up
+539 left
+541 action
+542
+611 confirm
+612
+639 left
+641
+645 confirm
+646
+673 left
+675

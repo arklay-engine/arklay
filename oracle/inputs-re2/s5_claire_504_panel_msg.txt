@@ -1,0 +1,33 @@
+# s5_claire_504_panel_msg: off the train's step, north and west to the panel, facing it; action and confirm
+344 left up
+357 up
+359 left up
+360 up
+367 right
+369 action
+370
+381 action
+382
+393 action
+394
+483 left up
+502 up
+503 left up
+504 up
+506 left up
+507 up
+510 left up
+511 up
+514 left up
+515 up
+529 left
+532 action
+533
+602 confirm
+603
+630 left
+632
+636 confirm
+637
+664 left
+666
