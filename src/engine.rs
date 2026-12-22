@@ -7092,6 +7092,10 @@ impl GameSession {
             bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
             return true;
         }
+        // `Result_init` puts a header of its own at `rdt` (`0x995BA0`). It
+        // fills four of its pointers and nothing writes its counts, so it
+        // has no room objects.
+        self.game.objects.rdt_count = 0;
         let system = self.game.re2.banks[0][0];
         let place = self.game.re2_music_place();
         let Some(result) = self.game.re2_result.as_mut() else {
@@ -32129,6 +32133,27 @@ mod tests {
         assert_eq!(session.room_fade.state(), -0x1000);
         idle(&mut session);
         assert_eq!(session.re2_status_open, Some(1));
+    }
+
+    /// `Result_init` points `rdt` at a header of its own with no room
+    /// objects, so the trace lists none from the results' first tick, the
+    /// one after `Game_loop` chained them (`sweep_700_leon_a_area_02`, 357).
+    #[test]
+    fn re2s_results_leave_no_room_objects() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.objects.rdt_count = 2;
+        session
+            .game
+            .re2
+            .set_flag(0, crate::scd2::host::FG_SYSTEM_RESULT, 1);
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.game.re2_result.is_some());
+        assert_eq!(session.game.objects.rdt_count, 2, "the chain's tick");
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert_eq!(session.game.objects.rdt_count, 0);
     }
 
     /// The item box's five-row jump reads the raw pad's `0x8` and `0x4`: the
