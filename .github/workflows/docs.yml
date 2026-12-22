@@ -22,7 +22,9 @@ permissions:
 # One run per ref at a time. A deployment already running is left to finish.
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: false
+  # A deployment is never stopped halfway; a pull request's build is once a
+  # newer push has its own.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   MDBOOK_VERSION: "0.5.4"

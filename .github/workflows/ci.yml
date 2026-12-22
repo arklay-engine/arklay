@@ -6,6 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A push to a pull request cancels the run of the push before it: the
+# organisation's runners are shared by every open pull request. Any other run is
+# in a group of its own, so every push to main has its result.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # The Linux checks run as four jobs at once, one build each, so the wait is
   # the slowest build rather than the sum of all of them. Each job keeps its
