@@ -399,6 +399,12 @@ struct Driver {
     arm: bool,
     /// The last tick drew the frame `capture` writes.
     drawn: bool,
+    /// The last tick's frame was left undrawn (`draw_ticks(false)`): one that
+    /// `capture` draws late is not the tick's own.
+    left_undrawn: bool,
+    /// Traced ticks draw their frame; off (`draw_ticks(false)`), only what a
+    /// frame leaves in the game is done.
+    draw_ticks: bool,
     trace: Option<ScriptTrace>,
     window: Option<Window>,
     /// The window's player pressed a host key: an overlay up now is theirs
@@ -427,6 +433,8 @@ impl Driver {
             edited: false,
             arm: false,
             drawn: false,
+            left_undrawn: false,
+            draw_ticks: true,
             trace: None,
             window: None,
             player_overlay: false,
@@ -680,6 +688,7 @@ impl Driver {
         self.edited = false;
         self.arm = arm;
         self.drawn = false;
+        self.left_undrawn = false;
         self.input = InputState::default();
         Ok(())
     }
@@ -763,10 +772,16 @@ impl Driver {
         // A headless bot run draws nothing: no frame is shown, traced or
         // (until `capture` draws its own) written, and a game is long. A
         // window draws the frames it presents itself, on its renderer.
+        self.left_undrawn = false;
         self.drawn = self.trace.is_some()
             || !(self.window.is_some() || (self.headless && app.bot_attached()));
         if self.drawn {
-            app.draw();
+            if self.draw_ticks {
+                app.draw();
+            } else {
+                self.drawn = app.draw_unseen();
+                self.left_undrawn = !self.drawn;
+            }
         }
         // The oracle's `--no-enemies` clears the enemies at its stop in
         // `Pad_set`, before it writes the tick before it: one a script or a
@@ -785,7 +800,9 @@ impl Driver {
                     app.ui_sounds.clear();
                     trace
                         .writer
-                        .write_tick(&session.trace_tick(&app.framebuffer))
+                        .write_tick(
+                            &session.trace_tick(self.draw_ticks.then_some(&app.framebuffer)),
+                        )
                         .map_err(engine_error)?;
                 } else {
                     let sounds = std::mem::take(&mut app.ui_sounds);
@@ -800,7 +817,7 @@ impl Driver {
                 traced = Some(trace.writer.tick_index());
                 trace
                     .writer
-                    .write_tick(&session.trace_tick(&app.framebuffer))
+                    .write_tick(&session.trace_tick(self.draw_ticks.then_some(&app.framebuffer)))
                     .map_err(engine_error)?;
             } else if app.re2_result_title && !matches!(app.mode, Mode::Play(_)) {
                 // A game's trace goes on through the title RE 2's results
@@ -1329,6 +1346,17 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
 
     let shared = Rc::clone(driver);
     globals.set(
+        "draw_ticks",
+        lua.create_function(move |_lua, on: Option<bool>| {
+            with(&shared, |driver| {
+                driver.draw_ticks = on.unwrap_or(true);
+                Ok(())
+            })
+        })?,
+    )?;
+
+    let shared = Rc::clone(driver);
+    globals.set(
         "load_game_pack",
         lua.create_function(move |_lua, (path, table): (String, Option<Table>)| {
             with(&shared, |driver| {
@@ -1422,6 +1450,7 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                 driver.edited = false;
                 driver.arm = false;
                 driver.drawn = false;
+                driver.left_undrawn = false;
                 Ok(())
             })
         })?,
@@ -1554,6 +1583,7 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                 driver.edited = false;
                 driver.arm = false;
                 driver.drawn = false;
+                driver.left_undrawn = false;
                 driver.input = InputState::default();
                 Ok(())
             })
@@ -1586,6 +1616,7 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                 driver.edited = false;
                 driver.arm = false;
                 driver.drawn = false;
+                driver.left_undrawn = false;
                 driver.input = InputState::default();
                 Ok(())
             })
@@ -1717,13 +1748,15 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                 }
                 driver.settle_authoring()?;
                 let drawn = driver.drawn;
+                let late = driver.left_undrawn;
                 let app = driver.app()?;
                 if !drawn {
                     app.draw();
                 }
                 write_capture(app, Path::new(&path)).map_err(engine_error)?;
+                let whole = !late && app.frame_whole();
                 driver.drawn = true;
-                Ok(())
+                Ok(whole)
             })
         })?,
     )?;
@@ -2319,6 +2352,83 @@ mod tests {
         driver.trace = Some(trace(&dir, false, None));
         driver.tick().unwrap();
         assert!(!play_session(&mut driver).voice_cache.unpaced);
+    }
+
+    /// `draw_ticks(false)` leaves the scene out and nothing else: the trace
+    /// is the drawn run's but for the frame hash, and the first frame drawn
+    /// after it is the drawn run's to the pixel.
+    #[test]
+    fn undrawn_ticks_trace_and_play_as_drawn_ones() {
+        let run = |undrawn: std::ops::Range<usize>| {
+            let dir = TempDir::new();
+            let mut driver = playing_driver(&dir, false);
+            driver.trace = Some(trace(&dir, true, None));
+            driver.trace.as_mut().unwrap().all_frames = true;
+            driver.app.as_mut().unwrap().draw();
+            let first = driver.app.as_ref().unwrap().frame().rgba.clone();
+            assert!(first.iter().any(|byte| *byte != first[0]), "a picture");
+            for tick in 0..40 {
+                driver.draw_ticks = !undrawn.contains(&tick);
+                driver.tick().unwrap();
+                assert_eq!(driver.drawn, driver.draw_ticks);
+                assert_eq!(driver.left_undrawn, !driver.draw_ticks);
+                let unseen = play_session(&mut driver).frame_unseen;
+                assert_eq!(unseen, undrawn.contains(&tick));
+            }
+            driver.close_trace().unwrap();
+            let frame = driver.app.as_ref().unwrap().frame().clone();
+            let text = std::fs::read_to_string(dir.0.join("run.trace")).unwrap();
+            let hashes: Vec<bool> = text
+                .lines()
+                .skip(1)
+                .map(|line| line.contains(" f=0"))
+                .collect();
+            let fields: Vec<String> = text
+                .lines()
+                .map(|line| {
+                    let words = line.split(' ').filter(|word| !word.starts_with("f="));
+                    words.collect::<Vec<_>>().join(" ")
+                })
+                .collect();
+            (fields, hashes, frame)
+        };
+        let (drawn, _, drawn_frame) = run(0..0);
+        let (undrawn, hashes, undrawn_frame) = run(3..39);
+        assert!(drawn.len() > 30, "a line a tick");
+        assert_eq!(drawn, undrawn);
+        assert!(hashes[10..30].iter().all(|zero| *zero), "no frame, no hash");
+        assert!(!hashes[hashes.len() - 1]);
+        assert!(drawn_frame.rgba == undrawn_frame.rgba);
+    }
+
+    /// A frame that keeps the one before it is not whole when that one was
+    /// drawn unseen, which `capture` says; the next one drawn anew is.
+    #[test]
+    fn a_held_frame_after_an_undrawn_one_is_not_whole() {
+        let dir = TempDir::new();
+        let mut driver = playing_driver(&dir, false);
+        let app = driver.app.as_mut().unwrap();
+        let hold = |app: &mut App, held| match &mut app.mode {
+            Mode::Play(session) => session.present_held = held,
+            _ => panic!("no session"),
+        };
+        app.draw();
+        assert!(app.frame_whole());
+        hold(app, true);
+        assert!(!app.draw_unseen());
+        assert!(app.frame_whole(), "it keeps a drawn one, looked at or not");
+        hold(app, false);
+        assert!(!app.draw_unseen());
+        assert!(!app.frame_whole());
+        hold(app, true);
+        app.draw();
+        assert!(!app.frame_whole(), "it keeps a frame nobody drew");
+        hold(app, false);
+        app.draw();
+        assert!(app.frame_whole());
+        hold(app, true);
+        app.draw();
+        assert!(app.frame_whole(), "it keeps a drawn one");
     }
 
     /// A script's film ends with nothing held: the next tick takes a key held

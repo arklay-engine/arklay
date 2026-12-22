@@ -305,8 +305,20 @@ function print(...) end
 function json(value) end
 
 ---Write the current frame as a PNG, or a BMP when `path` ends in `.bmp`.
+---Returns whether the picture is whole. It isn't when `draw_ticks(false)` was
+---on for the last tick, or for the tick whose frame this one still shows (the
+---ticks after a camera cut can hold the frame before it).
 ---@param path string
+---@return boolean
 function capture(path) end
+
+---Draw each tick's frame while a trace runs (the default), or leave out the
+---drawing of the ticks that follow, which is most of their time. The game and
+---the trace are the same either way, but for the trace's frame hash (`f`),
+---which is 0 on a tick that isn't drawn. Turn it on again before a tick whose
+---frame `capture` is to write.
+---@param on? boolean Default `true`.
+function draw_ticks(on) end
 
 ---Write the session's state as a save block (`savedatN.dat`), which
 ---`load_save` and `--load` read back.

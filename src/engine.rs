@@ -912,6 +912,7 @@ impl Presentation {
                 render_frame_on(
                     &mut self.framebuffer,
                     None,
+                    false,
                     pack,
                     id,
                     room,
@@ -2252,6 +2253,9 @@ fn re2_item_get_view(opened: u8, closing: Option<u8>, file: bool) -> Re2StatusVi
 enum ScenePass<'g> {
     /// The software rasterizer draws it into the framebuffer.
     Software,
+    /// Nobody will see the frame ([`GameSession::render_unseen`]): all a
+    /// frame does to the game is done, and nothing is rasterized.
+    Unseen,
     /// The GPU records it, and the framebuffer records the frame's 2D pass
     /// ([`Framebuffer::record`]) with the scene an item of it.
     Record(&'g mut GpuRenderer),
@@ -2502,6 +2506,10 @@ struct GameSession {
     /// drawn yet: the next frame draws the room once, through the same
     /// renderer as every other frame, and the menu then keeps it frozen.
     freeze_room_frame: bool,
+    /// Whether the framebuffer lacks the last frame, one drawn unseen
+    /// ([`GameSession::render_unseen`]): a frame that keeps what the one
+    /// before showed then has nothing to keep.
+    frame_unseen: bool,
     /// Whether the GPU backend draws this session ([`GameSession::render_layers`]);
     /// [`GameSession::render`], the software frame, is refused while it does.
     gpu_backend: bool,
@@ -3710,6 +3718,7 @@ impl GameSession {
             view_prev: video::View::default(),
             gpu_scene_visible: false,
             freeze_room_frame: false,
+            frame_unseen: false,
             gpu_backend: false,
             gpu_room: None,
             tick_cut: None,
@@ -10697,11 +10706,11 @@ impl GameSession {
         // The script draws into the presented band (see
         // [`Framebuffer::with_view`]), whose row 0 is the frame's `top`.
         let top = framebuffer.band_top();
-        let software = matches!(pass, ScenePass::Software);
         let mut gpu = match pass {
             ScenePass::Record(gpu) => Some(gpu),
-            ScenePass::Software => None,
+            ScenePass::Software | ScenePass::Unseen => None,
         };
+        let software = gpu.is_none();
         let mut recorded = false;
         let mut failure = None;
         let mut draw_actor = |name: &str, camera: &Camera, framebuffer: &mut Framebuffer| {
@@ -10968,13 +10977,14 @@ impl GameSession {
     }
 
     /// The per-tick oracle-trace snapshot (`oracle/trace-v1.md`): the live
-    /// room, game and room-entry fade state plus the rendered frame's hash.
+    /// room, game and room-entry fade state plus the rendered frame's hash
+    /// (0 with no `frame`, for a tick that drew none).
     ///
     /// The reference's `g_fading_counter`/`g_fading_state` is one global. The
     /// death machine takes it over first; while a pause-menu fade is running
     /// (open, fade-in or close) that menu fade owns it; otherwise it is the
     /// room-entry fade.
-    fn trace_tick<'a>(&'a self, frame: &Framebuffer) -> trace::TraceTick<'a> {
+    fn trace_tick<'a>(&'a self, frame: Option<&Framebuffer>) -> trace::TraceTick<'a> {
         // A running door owns the shared `g_fading_*` pair until the frame
         // its `room_transition_load` returns and arms the room-entry fade.
         let door_fade = self
@@ -11211,7 +11221,7 @@ impl GameSession {
                     .join("/")
             }),
             entities,
-            frame_hash: trace::frame_hash(frame),
+            frame_hash: frame.map_or(0, trace::frame_hash),
         }
     }
 
@@ -11236,9 +11246,34 @@ impl GameSession {
             return;
         }
         self.framebuffer.stop_recording();
+        // A held frame, and a menu over a frozen room, keep the last frame's
+        // pixels; every other frame starts anew.
+        let keeps =
+            self.holds_presented_frame() || (self.menu.is_some() && !self.freeze_room_frame);
         self.render_pass(pack, ScenePass::Software)
             .expect("the software pass cannot fail");
         self.freeze_room_frame = false;
+        self.frame_unseen &= keeps;
+    }
+
+    /// [`GameSession::render`] for a frame nobody looks at (a traced tick no
+    /// `capture` follows): the poses and the rest a frame leaves in the game
+    /// are as `render` leaves them, but the scene, most of a frame's time,
+    /// is not rasterized. A frame of a menu, or of the room it opens over,
+    /// is drawn all the same, since the frames after it keep it: whether this
+    /// one was is returned.
+    fn render_unseen(&mut self, pack: &Pack) -> bool {
+        if self.gpu_backend || self.menu.is_some() || self.freeze_room_frame {
+            self.render(pack);
+            return true;
+        }
+        self.framebuffer.stop_recording();
+        // A held frame leaves the framebuffer as it is.
+        let held = self.holds_presented_frame();
+        self.render_pass(pack, ScenePass::Unseen)
+            .expect("the software pass cannot fail");
+        self.frame_unseen |= !held;
+        false
     }
 
     /// Hand the session to the software backend: the next frames are drawn
@@ -11473,6 +11508,7 @@ impl GameSession {
             self.gpu_scene_visible = false;
         } else if self.menu.is_none() || ((self.freeze_room_frame || re2_room) && !fade_hides_room)
         {
+            let unseen = matches!(pass, ScenePass::Unseen);
             let gpu = if let ScenePass::Record(gpu) = pass {
                 // A new room retires the previous room's uploads.
                 if self.gpu_room.replace(self.loaded.id) != Some(self.loaded.id) {
@@ -11488,6 +11524,7 @@ impl GameSession {
                 render_frame_on(
                     &mut self.framebuffer,
                     gpu,
+                    unseen,
                     pack,
                     self.loaded.id,
                     room,
@@ -15076,6 +15113,25 @@ impl App {
         self.draw_frame();
     }
 
+    /// [`App::draw`] for a frame nobody will see: a game session's leaves its
+    /// scene out ([`GameSession::render_unseen`]); another screen's is drawn.
+    /// Whether the frame was drawn after all is returned.
+    fn draw_unseen(&mut self) -> bool {
+        if let Mode::Play(session) = &mut self.mode {
+            session.use_software();
+            session.render_unseen(&self.pack)
+        } else {
+            self.draw();
+            true
+        }
+    }
+
+    /// Whether the framebuffer shows the frame the app is on: not when that
+    /// frame keeps the one before it, which was drawn unseen.
+    fn frame_whole(&self) -> bool {
+        !matches!(&self.mode, Mode::Play(session) if session.frame_unseen)
+    }
+
     /// [`App::draw`] into the app framebuffer as it is set up: a GPU frame
     /// records its 2D pass.
     fn draw_frame(&mut self) {
@@ -15958,7 +16014,7 @@ fn run_screen_trace(app: &mut App, options: &trace::TraceOptions<'_>) -> Result<
         // choice) writes the game's line from there, a line a tick still.
         if let Mode::Play(session) = &app.mode {
             app.ui_sounds.clear();
-            out.write_tick(&session.trace_tick(&app.framebuffer))?;
+            out.write_tick(&session.trace_tick(Some(&app.framebuffer)))?;
         } else {
             let sounds = std::mem::take(&mut app.ui_sounds);
             out.write_line(&screen_trace_line(app, index, word, &sounds))?;
@@ -16309,7 +16365,7 @@ fn run_game_trace(app: &mut App, options: &trace::TraceOptions<'_>) -> Result<()
             && ((!in_transition && !screen_before) || options.input.is_some())
         {
             let index = writer.tick_index();
-            writer.write_tick(&session.trace_tick(&app.framebuffer))?;
+            writer.write_tick(&session.trace_tick(Some(&app.framebuffer)))?;
             emitted += 1;
             traced = Some(index);
             if options.capture_every > 0 && index % options.capture_every == 0 {
@@ -17931,6 +17987,7 @@ fn render_transition_on(
             render_transition(framebuffer, session);
             return Ok(false);
         }
+        ScenePass::Unseen => return Ok(false),
         ScenePass::Record(gpu) => gpu,
     };
     framebuffer.clear();
@@ -18524,6 +18581,7 @@ pub fn model_view_frames(
         let drawn_on_gpu = render_frame_on(
             &mut framebuffer,
             gpu.as_deref_mut(),
+            false,
             pack,
             loaded.id,
             &loaded.room,
@@ -24900,6 +24958,7 @@ fn render_frame(
     render_frame_on(
         framebuffer,
         None,
+        false,
         pack,
         id,
         room,
@@ -24927,6 +24986,7 @@ fn render_frame(
 fn render_frame_on(
     framebuffer: &mut Framebuffer,
     gpu: Option<&mut GpuRenderer>,
+    unseen: bool,
     pack: &Pack,
     id: RoomId,
     room: &RoomState,
@@ -26330,6 +26390,10 @@ fn render_frame_on(
         mirror: mirror.as_ref(),
         debug: &debug_triangles,
     };
+    if unseen {
+        // The game is as the frame leaves it; nobody will see the pixels.
+        return Ok(false);
+    }
     let on_gpu = draw_gameplay_scene(framebuffer, gpu, pack, &scene)?;
     draw_special_light(framebuffer, game, id, room.current_cut);
     if !on_gpu && !debug_triangles.is_empty() {
@@ -34213,6 +34277,7 @@ mod tests {
                 render_frame_on(
                     &mut overlay,
                     Some(&mut gpu),
+                    false,
                     &pack,
                     session.loaded.id,
                     &session.loaded.room,
@@ -42925,13 +42990,13 @@ off_0010:
             .game
             .re2
             .set_flag(1, crate::scd2::host::STATUS_SCENE, 1);
-        let banks = session.trace_tick(&framebuffer).re2_banks.unwrap();
+        let banks = session.trace_tick(Some(&framebuffer)).re2_banks.unwrap();
         assert!(std::ptr::eq(banks, &session.game.re2.banks));
         assert_eq!(banks[3][3], 0x0800_0000);
         assert_eq!(banks[5][0], 0x0200_0000);
         assert_eq!(banks[8][4], 0x0004_0000);
         session.game.is_re2_room = false;
-        assert!(session.trace_tick(&framebuffer).re2_banks.is_none());
+        assert!(session.trace_tick(Some(&framebuffer)).re2_banks.is_none());
     }
 
     #[test]
