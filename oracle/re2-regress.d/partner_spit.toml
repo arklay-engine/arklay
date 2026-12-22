@@ -1,0 +1,17 @@
+# Room 407, Claire A from 405 with Sherry: no input: a ceiling spider lets two spits (`Esp_38`) fall between them on 1547, the first takes 20 from the player on 1576 and the second 20 from her on 1579, whom it poisons
+[[run]]
+name = "partner_spit_407"
+room = "407"
+player = 1
+character = 1
+sound = false
+setup_script = "partner_spit_407.lua"
+input = "partner_spit_407.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1800
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,pl,es,spl,spe,spc,zm*,espn,espk,esp"
+frame_stride = 8
+requires = ["es[0] == 69", "zm1", "spl[12] < 200"]
+expect = "match"
+record = "--rush 328 --start claire --warp 407:-3800:0:-19832:3052:0 --warp-from 405 --flag 1:3 --life 200"
