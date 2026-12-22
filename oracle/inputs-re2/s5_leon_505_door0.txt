@@ -1,0 +1,10 @@
+# s5_leon_505_door0: turns to door 0; action
+344 left
+371 action
+373
+383 action
+385
+395 action
+397
+407 action
+408

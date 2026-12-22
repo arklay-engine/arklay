@@ -1,0 +1,29 @@
+# s5_leon_505_key: west down the car to its far end and north to the key, facing it; action and confirm
+344 right up run
+348 up run
+366 right up run
+367 up run
+369 left up run
+370 up run
+372 left up run
+373 up run
+390 left up run
+391 up run
+392 right up
+394 up
+395 right up
+396 up
+400 right up
+402 right
+414 action
+415
+426 action
+427
+438 action
+439
+478 confirm
+479
+518 confirm
+519
+558 confirm
+559
