@@ -200,8 +200,8 @@ frame_max_mean = 2.83
 record = "--start claire --warp 617:-9240:0:-6360:3049:7 --life 2000 --equip 9 --give 0:9:200 --give 1:3:13"
 
 # G4 in room 617: as g4_second_617 on 120 life. The first form's swipes leave the player on 90 and the second form's
-# charge on 70; its bite takes 70 and leaves them on 0 (`Pl_life_down` spares them once), thrown clear and up again;
-# a pounce throws them, and the next bite kills them in its jaws (the player's routine 6 with `Routine_1` 2,
+# charge on 70; its bite takes 70 and leaves them on exactly 0, alive, thrown clear and up again;
+# a pounce throws them (`Pl_life_down` spares them its 15), and the next bite kills them in its jaws (the player's routine 6 with `Routine_1` 2,
 # `em_die_table[0x34]`'s `0x4a2ec0`). The run ends 380 ticks into the game over
 [[run]]
 name = "g4_bite_617"

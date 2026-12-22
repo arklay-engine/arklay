@@ -14223,8 +14223,9 @@ mod tests {
         }
 
         /// Lying dead (`Routine_2` 2) on clip 0x1c: two gushes every eighth
-        /// tick and the neck's every fourth for 30 ticks, the root back up
-        /// by 0x10 a tick, the last weight up by 2 a tick and by `THROB`'s
+        /// tick and the neck's every fourth for 30 ticks, a root below
+        /// 0x1000 up by 0x10 a tick (the fall's end leaves it at 0x1000, so
+        /// the test puts it lower), the last weight up by 2 a tick and by `THROB`'s
         /// eight steps each time `Timer3` runs out, and past 0x13e8 it lies
         /// still (`+0x21a`'s `0x800`), where each tick holds the clip's frame.
         #[test]

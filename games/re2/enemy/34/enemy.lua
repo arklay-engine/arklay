@@ -2465,8 +2465,9 @@ end
 -- raises `Sce_free0`'s bit 2 for the room's scene (`main_0E`) and falls on
 -- clip 0x11 at 0x200, bleeding from parts 10 and 0x1a, part 10's last
 -- weight growing by 4 a tick to 0x800 and its root sinking by 4 to 0x800
--- past the clip's frame 0x3c; on clip 0x1c the root rises again by 0x10 a
--- tick, the weight grows by 2 a tick and throbs (`THROB`, every 10 to 41
+-- past the clip's frame 0x3c, and the clip's end puts the root back to
+-- 0x1000 (clip 0x1c's rise of 0x10 a tick is for a root still below it,
+-- which nothing here leaves). On clip 0x1c the weight grows by 2 a tick and throbs (`THROB`, every 10 to 41
 -- ticks by a `Rnd`) until it passes 0x13e8, where it lies still. The extra
 -- modes' `WORD_0098eb22` is taken as the game's 0; the shadow's colour
 -- (`DWORD_00689714`), the parts' shrinking (`Size_x` of parts 0 to 3, 5 to

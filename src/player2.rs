@@ -553,8 +553,9 @@ pub struct Work {
     /// `Sce_free2` and `Sce_free3`: the body the spark shot's last shot
     /// found, by slot, which its strike (`Esp_0E`, `0x98a0c8`) hits.
     pub spark_target: Option<usize>,
-    /// The spark shot's strike dropped `fg_status`'s `0x80` this tick, after
-    /// `pl_mv_05` raised it, so the cut is free to change.
+    /// `fg_status`'s `0x80` was dropped this tick after `pl_mv_05` raised
+    /// it, so the cut is free to change: by the spark shot's strike, and by
+    /// each tick of the custom magnum's and the custom shotgun's shot.
     pub view_released: bool,
     /// `Attw_seq_no` and `Attw_timer`: where a burst is in its
     /// [`Weapon::burst_sequence`].
@@ -11800,6 +11801,11 @@ mod tests {
         });
         assert_eq!(setup.work.sounds.last(), Some(&0x400_0001));
         assert_eq!(rnd.0, expected.0, "no blood in the jaws");
+        // The throw's frames 4 and 9 are footfalls.
+        for frame in [4, 9] {
+            setup.clips[2].frames[frame].flags = FRAME_FOOTSTEP;
+        }
+        setup.player.take_footsteps();
         let mut frames = Vec::new();
         while setup.work.routine[2] != 5 {
             let frame = match setup.work.routine[2] {
@@ -11811,11 +11817,23 @@ mod tests {
                     expected.draw();
                 }
             }
+            let from = setup.player.pos;
             run_held_with(&mut setup, &mut life, g4, &mut rnd, |_| true);
             assert_eq!(rnd.0, expected.0, "frame {frame:#x}");
+            // The clip's own speed (7 a frame), away from the way they face.
+            let spd = setup.work.spd;
+            assert!(matches!(spd, [7 | 14, 0, 0]), "frame {frame:#x}: {spd:?}");
+            let (dx, dz) = rotate(0x400 + 100 + 0x800, i32::from(spd[0]), 0);
+            let pos = setup.player.pos;
+            assert_eq!(
+                [pos[0] - from[0], pos[2] - from[2]],
+                [dx, dz],
+                "frame {frame:#x}"
+            );
             frames.push(frame);
             assert!(frames.len() < 100, "the throw never ended");
         }
+        assert_eq!(setup.player.take_footsteps().len(), 2);
         assert_eq!(frames.len(), 0x23, "{frames:?}");
         assert_eq!(setup.player.angle, 0x400 + 100);
         assert_eq!(setup.work.be_flg & BE_NO_SCA, 0);
@@ -12772,12 +12790,19 @@ mod tests {
     /// `pl_w06_t2_move` (`0x4d5cf0`) and `pl_w08_t2_move` (`0x4d5f80`) drop
     /// `fg_status`'s `0x80` on every tick of the custom magnum's and the
     /// custom shotgun's shot, so the cut isn't held while it plays; the
-    /// other weapons of the stance keep it held, and the hold after the shot
-    /// holds it again.
+    /// other weapons of the stance keep it held, the hold after the shot
+    /// holds it again, and so does the tick a released aim cuts the shot
+    /// short on, which returns before the weapon's move.
     #[test]
     fn the_custom_magnums_and_shotguns_shots_free_the_cut() {
         for (id, frees) in [(5, false), (6, true), (7, false), (8, true)] {
             let mut setup = armed_with_hands(true, true);
+            // Shots long enough to be cut short: the weapons let go from
+            // their frames 25 to 35.
+            for clip in &mut setup.clips {
+                let last = clip.frames[clip.frames.len() - 1];
+                clip.frames.resize(60, last);
+            }
             setup.weapon.id = id;
             setup.work.routine = [MODE_MOVE, MOVE_AIM, 1, 1];
             setup.work.status_flg = TILT_LEVEL;
@@ -12785,18 +12810,34 @@ mod tests {
             assert!(setup.work.holds_view(), "weapon {id} in the hold");
             setup.tick(aiming(true, true), 200);
             assert_eq!(setup.work.routine[2], 2, "weapon {id}");
+            // Every tick of the shot, the one its clip ends on too.
             let mut shot = 0;
             while setup.work.routine[2] == 2 {
                 setup.tick(aiming(true, false), 200);
-                if setup.work.routine[2] == 2 {
-                    assert_eq!(!setup.work.holds_view(), frees, "weapon {id} tick {shot}");
-                }
+                assert_eq!(!setup.work.holds_view(), frees, "weapon {id} tick {shot}");
                 shot += 1;
                 assert!(shot < 100, "weapon {id}'s shot never ended");
             }
             assert!(shot > 1, "weapon {id}");
             setup.tick(aiming(false, false), 200);
             assert!(setup.work.holds_view(), "weapon {id} after the shot");
+            // A shot the released aim cuts short leaves before the weapon's
+            // own move: that tick holds the cut.
+            setup.tick(aiming(true, true), 200);
+            assert_eq!(setup.work.routine[2], 2, "weapon {id}'s second shot");
+            let mut cut = 0;
+            while setup.work.routine[2] == 2 {
+                setup.tick(Input::default(), 200);
+                let left = setup.work.routine[2] != 2;
+                assert_eq!(
+                    !setup.work.holds_view(),
+                    frees && !left,
+                    "weapon {id} tick {cut} of the shot cut short"
+                );
+                cut += 1;
+                assert!(cut < 100, "weapon {id}'s second shot never ended");
+            }
+            assert!(cut < shot, "weapon {id}: {cut} ticks of {shot}");
         }
     }
 
