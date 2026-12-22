@@ -2757,7 +2757,7 @@ pub fn parts_num(model: &Emd) -> u8 {
 }
 
 /// The tick a character's `_Spl` sees: its own model's banks, the room's
-/// animations for its slot, and the player's facing ([`player_at`]).
+/// animations for its slot, and the player's facing (`player_at`).
 pub fn tick_of<'a>(
     room: &'a RoomState,
     game: &GameState,
