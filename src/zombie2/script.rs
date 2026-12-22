@@ -1624,7 +1624,7 @@ impl UserData for Api {
         // The player's `At_em_flg`: a body touched them this tick.
         methods.add_method_mut("player_touched", |_, e, ()| {
             let pl = &e.em().world.pl;
-            Ok(pl.at_em_flg != 0 || pl.at_em_partner)
+            Ok(pl.at_em_flg != 0)
         });
         // The player's place, height and all.
         methods.add_method_mut("set_player_pos", |_, e, (x, y, z): (i32, i32, i32)| {

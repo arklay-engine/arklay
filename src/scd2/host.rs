@@ -2143,7 +2143,8 @@ impl Re2State {
     }
 
     /// What an effect's hit left of the partner: her life, which comes off
-    /// `saved_splayer_health` too, and `Routine_0` 2, or 3 below 0.
+    /// `saved_splayer_health` too, her poison (`BYTE_0098ee7b`'s bit 0), and
+    /// `Routine_0` 2, or 3 below 0.
     fn take_partner_target(&mut self, target: crate::esp2::Target) {
         let Some(routine) = target.routine else {
             return;
@@ -2162,6 +2163,7 @@ impl Re2State {
         let down = words.life.wrapping_sub(target.life);
         words.life = target.life;
         self.partner_life = self.partner_life.wrapping_sub(down);
+        self.partner_poisoned |= target.poisoned;
         character.work.routine = [routine, 0, 0, 0];
     }
 
@@ -6822,6 +6824,15 @@ mod tests {
         partner(&mut game).partner.as_deref_mut().unwrap().life = 3;
         vomit(&mut game);
         assert_eq!(left(&mut game), (-2, 140, [3, 0, 0, 0]));
+        assert!(!game.re2.partner_poisoned, "vomit doesn't poison");
+        let poisoned = crate::esp2::Target {
+            life: 100,
+            routine: Some(2),
+            poisoned: true,
+            ..Default::default()
+        };
+        game.re2.take_partner_target(poisoned);
+        assert!(game.re2.partner_poisoned);
     }
 
     /// `FUN_004d8260` tests the player only in play (`Be_flg`'s bit 0) and

@@ -644,12 +644,9 @@ pub struct Work {
     pub base: [i16; 3],
     /// `Timer0`, `Timer1` and `Timer2` of the held states.
     pub timers: [u16; 3],
-    /// `At_em_flg`: the enemy slots `Oba_ck_em2` found the player touching,
-    /// a bit each.
-    pub at_em_flg: u32,
-    /// `At_em_flg`'s `0x4000`: `Oba_ck_em2` found the player touching the
-    /// body in `splayer_work`, which the enemy slots' shove leaves alone.
-    pub at_em_partner: bool,
+    /// `At_em_flg` (`+0xE`): the bodies `Oba_ck_em2` found the player
+    /// touching, a bit each ([`at_em_bit`]).
+    pub at_em_flg: u16,
     /// `Atd[0]`, as the last `Oba_ck_em2` left it: the box the bodies push
     /// against, which does not follow a hit that moves the player afterwards.
     pub atd: Option<crate::zombie2::Atd>,
@@ -1457,7 +1454,6 @@ impl Default for Work {
             base: [0; 3],
             timers: [0; 3],
             at_em_flg: 0,
-            at_em_partner: false,
             atd: None,
             oba_ran: false,
             old: None,
@@ -7987,9 +7983,8 @@ impl Mover<'_, '_> {
                 let ended = self.joint_move_late(0x200);
                 self.work.routine[2] += u8::from(ended);
                 if (9..0xE).contains(&self.work.move_cnt) {
-                    let flags = self.work.at_em_flg;
-                    held.knocks |= flags & !u32::from(self.work.timers[1]);
-                    self.work.timers[1] |= flags as u16;
+                    held.knocks |= shove_knocks(self.work.at_em_flg, self.work.timers[1]);
+                    self.work.timers[1] |= self.work.at_em_flg;
                 }
             }
             6 => self.held_end(held),
@@ -9536,6 +9531,31 @@ mod weapon_tests {
         assert_eq!(calls(8, 5), 2);
         assert_eq!(calls(2, 5), 0);
     }
+}
+
+/// `At_em_flg`'s bit for the body in `slot`: `Oba_ck_em2` (`0x4CC6D0`) shifts
+/// `0x8000` right once for each entry of `player_work` it passes, hit or
+/// not: the player's own, `splayer_work`'s (`0x4000`), then the enemy slots',
+/// so slot 13 has the last and a slot past it pushes with none.
+pub(crate) fn at_em_bit(slot: usize) -> u16 {
+    if slot == crate::scd2::host::SPLAYER_SLOT {
+        return 0x4000;
+    }
+    u32::try_from(slot)
+        .ok()
+        .and_then(|slot| 0x2000u16.checked_shr(slot))
+        .unwrap_or(0)
+}
+
+/// The enemy slots `FUN_0045a880`'s shove throws back this tick, a bit each:
+/// those in `At_em_flg` that its `Timer1` doesn't have. It keeps the word's
+/// own bits there (slot `s` at `13 - s`) but tests bit `2 + s`, the place in
+/// `player_work`: so a slot touched again isn't left alone, and slot `s` is
+/// where `11 - s` was touched on an earlier tick (12 where the partner was).
+fn shove_knocks(at_em_flg: u16, timer1: u16) -> u32 {
+    (0..14)
+        .filter(|&slot| at_em_flg & at_em_bit(slot) != 0 && timer1 & 1 << (2 + slot) == 0)
+        .fold(0, |knocks, slot| knocks | 1 << slot)
 }
 
 #[cfg(test)]
@@ -11198,6 +11218,40 @@ mod tests {
             }
         }
         panic!("never got there: {:?}", setup.work.routine);
+    }
+
+    /// `FUN_0045a880`'s loop over `At_em_flg` as the original runs it, on
+    /// every pair of a touched slot and one touched before.
+    #[test]
+    fn a_shove_tests_its_timer_by_another_order_than_it_keeps_it() {
+        let original = |flags: u16, timer: u16| {
+            let (mut knocks, mut index, mut mask) = (0u32, 2u32, flags << 2);
+            while mask != 0 {
+                if mask & 0x8000 != 0 && (1i32 << index) & i32::from(timer as i16) == 0 {
+                    knocks |= 1 << (index - 2);
+                }
+                index += 1;
+                mask <<= 1;
+            }
+            knocks
+        };
+        let partner = crate::scd2::host::SPLAYER_SLOT;
+        for now in (0..16).chain([partner]) {
+            for before in (0..16).chain([partner]) {
+                let (flags, timer) = (at_em_bit(now), at_em_bit(before));
+                assert_eq!(
+                    shove_knocks(flags, timer),
+                    original(flags, timer),
+                    "{now} after {before}"
+                );
+            }
+        }
+        // Slot 0 touched again is thrown again; it is left alone after slot 11.
+        assert_eq!(shove_knocks(at_em_bit(0), at_em_bit(0)), 1);
+        assert_eq!(shove_knocks(at_em_bit(0), at_em_bit(11)), 0);
+        assert_eq!(shove_knocks(at_em_bit(12), at_em_bit(partner)), 0);
+        assert_eq!(shove_knocks(at_em_bit(partner), 0), 0);
+        assert_eq!(shove_knocks(at_em_bit(14), 0), 0);
     }
 
     /// `Spl_Damage`'s stagger: `Routine_1` 2 plays the main bank's clip 3
