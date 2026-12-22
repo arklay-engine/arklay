@@ -1298,6 +1298,7 @@ def self_test() -> int:
     problem = (self_test_fields() or self_test_gallery_hold() or self_test_keys() or self_test_pace() or self_test_pictures() or self_test_rush() or self_test_drawn()
                or self_test_save_images() or self_test_title_voice() or self_test_no_enemies()
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
+               or self_test_run_cached()
                or self_test_build_proof() or self_test_base_pack() or self_test_warp_from() or self_test_rebirth()
                or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record()
                or self_test_untraced() or self_test_root_stack())
@@ -1579,8 +1580,27 @@ def self_test_cache() -> str | None:
         others.append(verified_key(run, [ref], 1, "tree", "build"))
         (ref / "ref.log").write_text("a film ran 3 of its own Pad_sets before tick 9\n")
         others.append(verified_key(run, [ref], 1, "tree", "build"))
+        # The files the run plays, and those of the run its saves come from.
+        named = {**run, "input": "a.txt", "setup_script": "a.lua"}
+        seen = [verified_key(named, [ref], 1, "tree", "build", None, root)]
+        for name in ("a.txt", "a.lua"):
+            for text in ("1", "2"):
+                (root / name).write_text(text)
+                seen.append(verified_key(named, [ref], 1, "tree", "build", None, root))
+        same = {**named, "same_record": True, "record_input": "record.txt"}
+        for text in ("1", "2"):
+            (root / "record.txt").write_text(text)
+            seen.append(verified_key(same, [ref], 1, "tree", "build", None, root))
+        seen.append(verified_key(run, [ref], 1, "tree", "build", named, root))
+        seen.append(verified_key(run, [ref], 1, "tree", "build", {**named, "ticks": 401}, root))
+        (root / "a.txt").write_text("3")
+        seen.append(verified_key(run, [ref], 1, "tree", "build", named, root))
+        (root / "other.txt").write_text("another run's input")
+        if verified_key(run, [ref], 1, "tree", "build", named, root) != seen[-1]:
+            return "the verified key changes with another run's input"
+        others += seen
         if base in others or len(set(others)) != len(others):
-            return "the verified key doesn't change with the run, stride, tree, build or a reference file"
+            return "the verified key doesn't change with the run, its files, stride, tree, build or a reference file"
         cache = root / "cache"
         store_verified(cache, base, {"name": "a", "text": "trace MATCH 56 ticks"})
         if (verified_before(cache, [others[1], base]) or {}).get("text") != "trace MATCH 56 ticks":
@@ -1600,6 +1620,23 @@ def self_test_cache() -> str | None:
         tree = checkout_tree(repo)
         if not tree or len(tree) < 40:
             return f"a clean checkout's tree is {tree!r}"
+
+        def commit(name: str) -> str:
+            path = repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"{name}\n")
+            subprocess.run(["git", "add", name], **quiet)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", name], **quiet)
+            return played_tree(repo)
+
+        played = played_tree(repo)
+        for name in ("oracle/re2.md", "oracle/inputs-re2/b.txt", "docs/a.md", ".github/workflows/ci.yml", ".claude/a", "README.md"):
+            if commit(name) != played:
+                return f"a change to {name} changes what a verified result stands for"
+        for name in ("scripts/a.py", "src/a.rs", "games/re2/a.lua", "mods/a/README.md", "Cargo.toml", "new"):
+            if commit(name) == played:
+                return f"a change to {name} leaves what a verified result stands for"
+            played = played_tree(repo)
         (repo / "b").write_text("b\n")
         if checkout_tree(repo) is not None:
             return "a checkout with a file not tracked has a tree to key on"
@@ -1611,6 +1648,51 @@ def self_test_cache() -> str | None:
         if checkout_tree(repo) is not None:
             return "a checkout with a file marked assume-unchanged has a tree to key on"
     return None
+
+
+def self_test_run_cached() -> str | None:
+    """`run_cached` takes a verdict only while the files of the run, and of the run its saves come from, are those it
+    was stored under."""
+    global INPUTS, run_one
+    kept, played = (INPUTS, run_one), []
+
+    def counted(run: dict, ctx: dict) -> dict:
+        played.append(run["name"])
+        return {"name": run["name"], "problems": [], "notes": [], "text": "trace MATCH 56 ticks"}
+
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for name in ("a", "b"):
+            (root / "refs" / name).mkdir(parents=True)
+            (root / "refs" / name / "ref.trace").write_text("oracle-trace v1 engine=ref\n")
+            (root / f"{name}.txt").write_text(name)
+        runs = {"a": {"name": "a", "ref": "a", "input": "a.txt", "saves_from": "b"},
+                "b": {"name": "b", "ref": "b", "input": "b.txt"}}
+        ctx = {"verified": (root / "cache", "tree", "build", True), "still": lambda: None, "refs": root / "refs",
+               "manifest": runs}
+
+        def plays(what: str, wanted: bool) -> str | None:
+            played.clear()
+            run_cached(runs["a"], ctx)
+            return None if bool(played) == wanted else f"{what}: the run was {'' if played else 'not '}played"
+
+        try:
+            INPUTS, run_one = root, counted
+            if problem := plays("a first run", True) or plays("nothing changed", False):
+                return problem
+            (root / "a.txt").write_text("changed")
+            if problem := plays("its input changed", True) or plays("nothing changed since", False):
+                return problem
+            (root / "b.txt").write_text("changed")
+            if problem := plays("the input of the run its saves come from changed", True):
+                return problem
+            runs["b"] = {**runs["b"], "ticks": 401}
+            if problem := plays("the entry of the run its saves come from changed", True):
+                return problem
+            ctx["verified"] = (root / "cache", "tree2", "build", True)
+            return plays("the rest of the checkout changed", True)
+        finally:
+            INPUTS, run_one = kept
 
 
 def self_test_build_proof() -> str | None:
@@ -3107,6 +3189,11 @@ def frame_summary(errors) -> dict:
 # ---------------------------------------------------------------- one run
 
 
+def recorded_input(run: dict) -> str:
+    """The input file the run's reference is recorded with, by its name in INPUTS."""
+    return run.get("record_input") or run["input"].replace("_arklay", "")
+
+
 def run_inputs(run: dict, out: Path, tag: str) -> tuple[Path | None, Path, str | None]:
     """A run's setup chunk and its input as arklay takes them, written under `out` as `tag`'s where they are made;
     and the name of one that is missing."""
@@ -3196,7 +3283,7 @@ def reference_setup(run: dict, ref_dir: Path) -> str | None:
     recorded = shlex.split(meta.get("command", ""))
     if recorded[-len(wanted):] != wanted:
         return f"recorded with `{' '.join(recorded[-len(wanted):])}`, not `{run['record']}`"
-    source = INPUTS / (run.get("record_input") or run["input"].replace("_arklay", ""))
+    source = INPUTS / recorded_input(run)
     if meta.get("input_sha256") != input_digest(source):
         return f"recorded with another {source.name}"
     return None
@@ -3808,6 +3895,35 @@ def checkout_tree(root: Path = ROOT, commit: str = "HEAD") -> str | None:
         return None
 
 
+# What the checkout holds that no replay reads, whatever is in it: the documentation, CI, and `oracle/`, of which a
+# verified result's key takes the files its own run plays (`played_files`).
+NOT_PLAYED = {"oracle", "docs", ".github", ".claude"}
+
+
+def played_tree(root: Path = ROOT, commit: str = "HEAD") -> str:
+    """The commit's top-level entries by their git ids, less NOT_PLAYED and the top level's notes (`*.md`): what of
+    the checkout a verified result stands for, so that a commit that only adds runs, inputs or notes leaves the
+    results of the runs before it."""
+    listed = subprocess.run(["git", "ls-tree", "-z", commit], cwd=root, capture_output=True, text=True, check=True)
+    entries = [entry for entry in listed.stdout.split("\0") if entry]
+    kept = []
+    for entry in entries:  # `mode kind id<TAB>name`
+        about, name = entry.split("\t", 1)
+        if name not in NOT_PLAYED and not (name.endswith(".md") and about.split()[1] == "blob"):
+            kept.append(entry)
+    return hashlib.sha256("\n".join(kept).encode()).hexdigest()
+
+
+def played_files(run: dict, inputs: Path | None = None) -> dict[str, str | None]:
+    """The files under `oracle/` a run's replay reads (`run_inputs`, and the recorded input that `same_record` checks),
+    by the manifest's key for each: its contents' digest, or None when it is missing."""
+    inputs = inputs or INPUTS
+    paths = {key: inputs / run[key] for key in ("input", "setup_script") if run.get(key)}
+    if run.get("same_record"):
+        paths["record_input"] = inputs / recorded_input(run)
+    return {key: file_digest(path) if path.is_file() else None for key, path in paths.items()}
+
+
 def file_digest(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, "rb") as handle:
@@ -3833,14 +3949,18 @@ def reference_digest(ref_dir: Path) -> str:
     return digest.hexdigest()
 
 
-def verified_key(run: dict, ref_dirs: list[Path], stride: int, tree: str, build: str) -> str:
-    """What a verified result stands for: the run's manifest entry (with its defaults and field set), its
-    references' files (its own, and the one `saves_from` names: `reference_digest`), the frame stride, the
-    checkout's tree and the build (`pack_stamp`: what build.rs says the binary was built from and how, not its
-    bytes, so another worktree's build of the same commit shares it, and games/re2's files; the install the pack
-    was converted from; and the pack when it is `--pack`)."""
+def verified_key(run: dict, ref_dirs: list[Path], stride: int, tree: str, build: str, saves_from: dict | None = None,
+                 inputs: Path | None = None) -> str:
+    """What a verified result stands for: the run's manifest entry (with its defaults and field set) and the input
+    and setup files it names, the same of the run `saves_from` names (arklay plays it first), their references' files
+    (`reference_digest`), the frame stride, what else of the checkout a run reads (`played_tree`) and the build
+    (`pack_stamp`: what build.rs says the binary was built from and how, not its bytes, so another worktree's build of
+    the same commit shares it, and games/re2's files; the install the pack was converted from; and the pack when it is
+    `--pack`)."""
     key = {
         "run": run,
+        "files": played_files(run, inputs),
+        "saves_from": saves_from and [saves_from, played_files(saves_from, inputs)],
         "refs": [reference_digest(ref_dir) for ref_dir in ref_dirs],
         "stride": stride,
         "tree": tree,
@@ -4222,7 +4342,7 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
     if (stored_reference(dest) / "ref.trace").exists() and not args.force:
         print(f"{name}: {dest / 'ref.trace'} exists (--force records it again)")
         return 1
-    record_input = run.get("record_input") or run["input"].replace("_arklay", "")
+    record_input = recorded_input(run)
     input_file = INPUTS / record_input
     work = Path(args.work).expanduser() if args.work else check_out(args.out) / "wine"
     command = [
@@ -4496,7 +4616,7 @@ def self_test_streaming() -> int:
 
 
 def run_cached(run: dict, ctx: dict) -> dict:
-    """`run_one`, unless the run was verified on this tree and build before (`ctx["verified"]`); an `ok` result is
+    """`run_one`, unless the run was verified on these files and this build before (`ctx["verified"]`); an `ok` result is
     stored for the next runner."""
     if ctx["verified"] is None:
         return run_one(run, ctx)
@@ -4508,7 +4628,7 @@ def run_cached(run: dict, ctx: dict) -> dict:
     source = ctx["manifest"].get(run.get("saves_from"))
     if source is not None:
         sources.append(ctx["refs"] / source["ref"])
-    key = verified_key(run, sources, frame_stride(run, ctx), tree, build)
+    key = verified_key(run, sources, frame_stride(run, ctx), tree, build, source)
     found = verified_before(cache, [key]) if read else None
     if found is not None and ctx["still"]() is None:
         return {"name": run["name"], "problems": [], "notes": [], "text": found["text"], "cached": found["verified"]}
@@ -4586,7 +4706,7 @@ def main() -> int:
     parser.add_argument("--no-fail-fast", action="store_true",
                         help="play every run to its end (else arklay stops once the trace's verdict can't change)")
     parser.add_argument("--no-cache", action="store_true",
-                        help="replay runs already verified on this tree and build (and verify them again)")
+                        help="replay runs already verified on these files and this build (and verify them again)")
     parser.add_argument("--results", default=None, metavar="FILE",
                         help="also write each run's result to FILE, a JSON object a line: the first difference in "
                         "full, the ticks each field differs on, the frames' mean, or how arklay failed "
@@ -4681,7 +4801,8 @@ def main() -> int:
             print(f"re2-regress: {why}; every run is played, and none is cached", flush=True)
         else:
             # `--results` wants each run's details, which a result taken from the cache doesn't hold.
-            ctx["verified"] = (cache, tree, build, not (args.no_cache or args.results or args.draw_all))
+            read = not (args.no_cache or args.results or args.draw_all)
+            ctx["verified"] = (cache, played_tree(commit=commit), build, read)
             ctx["still"] = lambda: still_verified(args.arklay, binary_stat, commit, tree)
 
     results = []
@@ -4694,7 +4815,7 @@ def main() -> int:
         for result in pool.map(lambda run: run_cached(run, ctx), runs):
             status = "ok" if not result["problems"] else "UNEXPECTED: " + "; ".join(result["problems"])
             if result.get("cached"):
-                status += f", verified before ({result['cached']}) on this tree and build"
+                status += f", verified before ({result['cached']}) on these files and this build"
             print(f"{result['name']:24} {result['text']}  [{status}]", flush=True)
             for note in result["notes"]:
                 print(f"    {note}")
@@ -4717,7 +4838,7 @@ def main() -> int:
     bad = [r for r in results if r["problems"] and not (args.skip_missing and r.get("missing"))]
     cached = sum(1 for r in results if r.get("cached"))
     print(f"\n{len(results) - len(bad)} of {len(results)} runs as expected"
-          + (f" ({cached} verified before on this tree and build, not played again: --no-cache plays them)" if cached else "")
+          + (f" ({cached} verified before on these files and this build, not played again: --no-cache plays them)" if cached else "")
           + (f"; unexpected: {', '.join(r['name'] for r in bad)}" if bad else ""))
     return 1 if bad else 0
 
