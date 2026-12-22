@@ -5314,8 +5314,8 @@ pub(crate) mod tests {
             assert_eq!((player.life, player.routine), (170, Some(2)));
             assert_eq!((player.poisoned, player.damage_cnt), (false, 0));
             assert_eq!((partner.life, partner.poisoned), (130, true));
-            // The player alone in reach is the last.
-            let (player, partner) = run(Some(player_at(300)), partner_at(reach));
+            // The player alone in reach is the last. (The distance rounds down.)
+            let (player, partner) = run(Some(player_at(300)), partner_at(reach + 8));
             let player = player.unwrap();
             assert_eq!((player.poisoned, player.damage_cnt), (true, 0x80));
             assert_eq!(
