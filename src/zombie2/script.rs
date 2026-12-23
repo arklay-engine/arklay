@@ -3196,6 +3196,7 @@ mod tests {
         function e:kind() return w.kind end
         function e:easy() return false end
         function e:set_life(v) w.life = v end
+        function e:hard_mode() return HARD or false end
         function e:clip(n) w.clips[#w.clips + 1] = n; w.frame = 0 end
         function e:joint() w.frame = w.frame + 1; return w.frame >= clip_len end
         function e:angle() return w.angle end
@@ -3278,7 +3279,7 @@ mod tests {
         end
         for _, name in ipairs({ 'set_d_life', 'set_damage_flg', 'set_sce_flg',
             'set_neck_flags', 'set_shadow', 'set_body_ofs_x', 'set_body_box', 'seq_sound',
-            'set_parent' }) do
+            'set_parent', 'set_part_rgb' }) do
             e[name] = function() end
         end
     ";
@@ -3352,6 +3353,17 @@ mod tests {
             Spider(fields, clips)
         })
         .unwrap()
+    }
+
+    /// `FUN_0046f0c0` doubles the life, `Rnd & 3` included, with `hard_mode`,
+    /// and `FUN_00473100`'s bite takes 30 instead of 20.
+    #[test]
+    fn hard_mode_doubles_a_spiders_life_and_raises_its_bite() {
+        let spider = run_spider_with(0, &[4, 2, 0, 0, 0x2E], 1, "HARD = true");
+        assert_eq!(spider.get("life"), 0x79 * 2);
+        let near = "HARD = true DIST = 1200 TARGET = 0 CLIP_LEN = 4";
+        let spider = run_spider_with(0, &[0; 32], 8, near);
+        assert_eq!((spider.get("pl0"), spider.get("pl_life")), (2, 170));
     }
 
     /// `FUN_0046f0c0`: life from the table and `Rnd & 3`, the floor's
@@ -8412,12 +8424,19 @@ mod tests {
 
         const SPIDER: &str = include_str!("../../games/re2/enemy/25/enemy.lua");
 
+        /// A part thrown off, among [`Tick::effects`]: this, how far, its gravity
+        /// and the part.
+        const THROWN: i64 = -1;
+
         /// The giant spider on the floor, `ROUTINES` and `VARS` from `setup`,
         /// the legs' parts shown unless `HIDDEN` has their bits.
         pub(super) fn spider(setup: &str, draws: &[u8]) -> Tick {
             let stub = format!(
                 "{SPIDER_STUB}
-                 function e:hidden_parts() return HIDDEN or 0 end"
+                 function e:hidden_parts() return HIDDEN or 0 end
+                 function e:throw_part(part, along, up, gravity)
+                     CALLED[#CALLED + 1] = {{ {THROWN}, along, gravity, part }}
+                 end"
             );
             tick(SPIDER, &stub, &format!("KIND = 0; {setup}"), draws)
         }
@@ -8441,6 +8460,96 @@ mod tests {
             assert_eq!(
                 (four.effects, four.drawn, four.clips),
                 (smg.effects, 2, smg.clips)
+            );
+        }
+
+        /// The hits of `DWORD_00528694` and the deaths of `DWORD_00528724`
+        /// cover every weapon: one without a routine would leave the spider
+        /// standing in the hit for good.
+        #[test]
+        fn every_weapon_has_a_hit_and_a_death_on_a_spider() {
+            for weapon in 1..=0x13 {
+                for zero in [2, 3] {
+                    let tick = spider(
+                        &format!("ROUTINES = {{ [0] = {zero}, {weapon}, 0, 0 }}"),
+                        &[],
+                    );
+                    let moved = !tick.clips.is_empty() || tick.routines[0] == 1;
+                    assert!(moved, "{weapon:#x} {zero}");
+                }
+            }
+        }
+
+        /// A grenade (`FUN_004718e0`) flinches it as a magnum does, and burns
+        /// two of its legs' parts in the first band, one in the second. A flame
+        /// round (`FUN_00471980`) burns five and flinches it as a handgun does.
+        #[test]
+        fn a_grenade_and_a_flame_round_burn_a_spiders_legs() {
+            let hit = |weapon: u8, damage_no: u8, draws: &[u8]| {
+                spider(
+                    &format!("ROUTINES = {{ [0] = 2, {weapon}, 0, 0 }}; DAMAGE_NO = {damage_no}"),
+                    draws,
+                )
+            };
+            let burn = |part: i64| vec![5, 4, 0x1000, part];
+            let blood = vec![0, 0x19, 0x2800, -1];
+            let near = hit(9, 0, &[0, 0x13, 0x0E]);
+            assert_eq!(near.effects, [blood.clone(), burn(6), burn(17)]);
+            assert_eq!((near.routines[1], near.clips), (7, vec![1]));
+            assert_eq!(hit(9, 3, &[0, 0x13]).effects, [blood.clone(), burn(6)]);
+            assert_eq!(hit(9, 6, &[0]).effects, [blood]);
+            let flame = hit(0xA, 0, &[0, 1, 2, 3, 4]);
+            assert_eq!(flame.effects[..5], [3, 4, 5, 6, 7].map(burn));
+            assert_eq!((flame.routines[1], flame.clips), (2, vec![1]));
+        }
+
+        /// An acid round (`FUN_004719f0`) drops the lower part of a leg while
+        /// more than two are left; the upper stays on, and can still burn.
+        #[test]
+        fn an_acid_round_eats_a_spiders_leg() {
+            let hit = |legs: u8, lost: u8| {
+                let setup = format!(
+                    "ROUTINES = {{ [0] = 2, 0xB, 0, 0 }}; VARS = {{ [12] = {lost}, [13] = {legs} }}"
+                );
+                spider(&setup, &[9]).effects
+            };
+            let (drop, acid) = (vec![THROWN, 100, 0x1E, 6], vec![4, 0xF, 0x1400, 5]);
+            let blood = vec![0, 0x19, 0x2000, -1];
+            assert_eq!(hit(8, 0), [drop, acid.clone(), blood.clone()]);
+            assert_eq!(hit(2, 0), [acid.clone(), blood.clone()]);
+            assert_eq!(hit(8, 2), [acid, blood]);
+            // Leg 1 lost its lower part (6) alone: parts 5, then 6.
+            let burnt = spider(
+                "ROUTINES = { [0] = 2, 0x10, 0, 0 }; VARS = { [12] = 2, [34] = 2 }",
+                &[2, 3, 2, 3, 3],
+            );
+            assert_eq!(
+                burnt.effects,
+                [vec![5, 4, 0x1000, 5], vec![5, 4, 0x1000, 5]]
+            );
+        }
+
+        /// A grenade's death (`FUN_004724e0`) burns the body and three draws
+        /// of its legs' parts before it throws the body off. An acid round's
+        /// (`FUN_00472630`) melts the body, and throws nothing.
+        #[test]
+        fn a_grenade_and_an_acid_round_kill_a_spider() {
+            let grenade = spider("ROUTINES = { [0] = 3, 9, 0, 0 }", &[0, 1, 2]).effects;
+            assert_eq!(grenade[0], [5, 3, 0x1400, 0]);
+            for (index, part) in [3, 4, 5].into_iter().enumerate() {
+                assert_eq!(grenade[1 + 2 * index], [5, 3, 0x1400, part]);
+                assert_eq!(grenade[2 + 2 * index], [5, 4, 0x1000, part]);
+            }
+            assert_eq!(grenade[7], [0, 0x19, 0x2800, -1], "then `FUN_004721a0`'s");
+            let acid = spider("ROUTINES = { [0] = 3, 0xB, 0, 0 }", &[]);
+            assert_eq!(
+                acid.effects,
+                [
+                    [4, 0xF, 0x1400, 0x13],
+                    [4, 0xF, 0xC00, 0],
+                    [4, 0xF, 0xC00, 1],
+                    [0, 0x19, 0x2000, -1]
+                ]
             );
         }
 
@@ -8663,6 +8772,41 @@ mod tests {
 
         pub(super) fn eval<T: mlua::FromLuaMulti>(lua: &mlua::Lua, code: &str) -> T {
             lua.load(code).eval().unwrap()
+        }
+
+        /// The colours (`Poly_rgb`) the rounds leave a spider in: a leg's two
+        /// parts as acid eats it (`0x4719f0`), every part as it dies by acid
+        /// (`0x472630`) or flames (`0x472580`), and the parts a shot blows
+        /// off, a leg's (`0x4731a0`) and the body (`0x472450`).
+        #[test]
+        fn the_rounds_colour_a_spiders_parts() {
+            let script = include_str!("../../games/re2/enemy/25/enemy.lua");
+            let coloured = |setup: &str, name: &str| {
+                let setup = format!("{setup} function e:pos() return 0, 0, 0 end");
+                run(script, &setup, 1, &[name]).1
+            };
+            let hit = coloured(
+                "w.r = { [0] = 2, 0xB, 0, 0 } w.vars[13] = 8",
+                "set_part_rgb",
+            );
+            assert_eq!(hit, ["set_part_rgb(4,1056575)", "set_part_rgb(3,1060687)"]);
+            for (weapon, rgb) in [(0xB, 0x101F3F), (0xA, 0x202F2F), (0x10, 0x202F2F)] {
+                let every: Vec<_> = (0..=0x13)
+                    .map(|part| format!("set_part_rgb({part},{rgb})"))
+                    .collect();
+                let death = format!("w.r = {{ [0] = 3, {weapon}, 0, 0 }}");
+                assert_eq!(coloured(&death, "set_part_rgb"), every, "{weapon:#x}");
+            }
+            let body = coloured("w.r = { [0] = 3, 9, 0, 0 }", "blow_part(19");
+            assert!(body[0].ends_with(&format!(",{})", 0x2F2F2F)), "{body:?}");
+            let legs = coloured("w.r = { [0] = 2, 6, 0, 0 } w.vars[13] = 8", "blow_part");
+            assert!(
+                !legs.is_empty()
+                    && legs
+                        .iter()
+                        .all(|leg| leg.ends_with(&format!(",{})", 0x2F2F2F))),
+                "{legs:?}"
+            );
         }
 
         /// The ivy (`lib/ivy.lua`) as `update`, for [`run`].

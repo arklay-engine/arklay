@@ -2133,8 +2133,14 @@ impl Effects {
                     self.slots[index].kill();
                 }
             }
-            // `Esp_19` puts out a fire in water, which isn't ported.
-            0x19 => {}
+            // `Esp_19`: a fire goes out under the water.
+            0x19 => {
+                let [x, y, z] = slot.pos;
+                let level = crate::zombie2::water_ck(&self.water, i32::from(x), i32::from(z));
+                if level != 0 && level < y {
+                    self.slots[index].kill();
+                }
+            }
             0x52 => self.ripple_ring(index),
             // `Esp_45`: a fire burning for 90 ticks, three flames (kind 0x26,
             // a random one of the three rows from `row & 0xF8`) a tick, each
@@ -4038,7 +4044,7 @@ pub(crate) mod tests {
         let mut at = 4u16;
         let mut table = [0u16; 8];
         for (row, blocks) in rows {
-            table[usize::from(*row)] = at;
+            table[usize::from(*row & 7)] = at;
             at += 2 + blocks.len() as u16 * (BLOCK_LEN / 4) as u16;
         }
         for word in table {
@@ -5525,6 +5531,28 @@ pub(crate) mod tests {
             -50 < y && y <= 0,
             "gone at {y}, under the water but over the floor"
         );
+    }
+
+    /// `Esp_19`: a fire goes out once it's under the water's level.
+    #[test]
+    fn a_fire_goes_out_under_the_water() {
+        let mut block = [0u8; BLOCK_LEN];
+        block[1] = 0x19;
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[block]));
+        effects.water = vec![crate::zombie2::WaterArea {
+            zone: [-1000, -1000, 2000, 2000],
+            quad: None,
+            level: -180,
+        }];
+        let mut burns = |at: [i16; 3]| {
+            let slot = effects.call(7, 0, 0x1000, 0, at, false).unwrap();
+            effects.tick(&mut Default::default(), None);
+            effects.slots[slot].live()
+        };
+        assert!(burns([0, -180, 0]));
+        assert!(!burns([0, -179, 0]));
+        assert!(burns([5000, -179, 0]), "no water there");
     }
 
     #[test]

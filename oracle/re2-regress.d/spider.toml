@@ -30,6 +30,24 @@ frame_max_mean = 0.85
 expect = "match"
 record = "--warp 407:-2700:0:-19832:2028 --life 200"
 
+# spider_407 on HARD, up to the player's death: 180 and 200 life, and bites of 30, which HARD's Pl_life_down raises
+# to 56 and 37
+[[run]]
+name = "spider_hard_407"
+difficulty = "hard"
+room = "407"
+character = 0
+sound = false
+ticks = 1660
+setup = { pos = [-2700, 0, -19832], angle = 2028, health = 200, rnd = 58231, camera = 0 }
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+expect = "match"
+requires = ["zm0.life == 180", "zm1.life == 200", "p.hp == 144", "p.hp <= 0"]
+frames = [344, 1659]
+frame_stride = 8
+record = "--difficulty hard --warp 407:-2700:0:-19832:2028 --life 200"
+
 [[run]]
 name = "esp_spider_302_wall"
 ref = "spider_302_wall"

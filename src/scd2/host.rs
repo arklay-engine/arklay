@@ -2162,7 +2162,7 @@ impl Re2State {
             zombie.compose_pulled(root);
             zombie.parts_down(
                 &mut character.work,
-                slot as u8,
+                (slot as u8, character.be_flg),
                 &mut self.rnd,
                 &mut self.effects,
                 sca,

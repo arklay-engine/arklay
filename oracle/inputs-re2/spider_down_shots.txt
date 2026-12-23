@@ -1,0 +1,68 @@
+# shots aimed down every 30 ticks from where play settles, for the spiders on the floor (oracle/re2.md)
+346 aim down
+360 aim down fire
+365 aim down
+390 aim down fire
+395 aim down
+420 aim down fire
+425 aim down
+450 aim down fire
+455 aim down
+480 aim down fire
+485 aim down
+510 aim down fire
+515 aim down
+540 aim down fire
+545 aim down
+570 aim down fire
+575 aim down
+600 aim down fire
+605 aim down
+630 aim down fire
+635 aim down
+660 aim down fire
+665 aim down
+690 aim down fire
+695 aim down
+720 aim down fire
+725 aim down
+750 aim down fire
+755 aim down
+780 aim down fire
+785 aim down
+810 aim down fire
+815 aim down
+840 aim down fire
+845 aim down
+870 aim down fire
+875 aim down
+900 aim down fire
+905 aim down
+930 aim down fire
+935 aim down
+960 aim down fire
+965 aim down
+990 aim down fire
+995 aim down
+1020 aim down fire
+1025 aim down
+1050 aim down fire
+1055 aim down
+1080 aim down fire
+1085 aim down
+1110 aim down fire
+1115 aim down
+1140 aim down fire
+1145 aim down
+1170 aim down fire
+1175 aim down
+1200 aim down fire
+1205 aim down
+1230 aim down fire
+1235 aim down
+1260 aim down fire
+1265 aim down
+1290 aim down fire
+1295 aim down
+1320 aim down fire
+1325 aim down
