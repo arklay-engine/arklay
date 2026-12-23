@@ -22049,18 +22049,21 @@ fn seed_re2_music_table(pack: &Pack, game: &mut game::GameState, scenario_b: boo
 /// banks the load's `rbj_reset` left ([`RoomState::rbj_drop`]): in an
 /// extra mode's game (`fg_status`'s `0x2000000`, as the pass left it) the
 /// player takes the room's motion bank with mask bit 31, or none when the
-/// room has none, and otherwise the bank with bit 0.
+/// room has none, and otherwise the bank with bit 0. Extreme Battle
+/// (`fg_system`'s `0x1000000`) goes by its character instead
+/// (`WORD_0098EB20`, variable 30): Leon and Chris take the bank with bit 0
+/// and Claire and Ada the one with bit 1.
 fn rbj_set(room: &mut RoomState, game: &game::GameState) {
+    use crate::scd2::host::{FG_STATUS_EXTRA, FG_SYSTEM_EXTREME, STATUS_BANK, VAR_EX_CHARACTER};
+    room.use_second_room_anim(false);
     if game.is_re2_room {
         room.rbj_drop(game.re2.rbj_dropped.unwrap_or(0));
     }
+    let extreme = game.is_re2_room && game.re2.flag(0, FG_SYSTEM_EXTREME);
     room.use_extra_room_anim(
-        game.is_re2_room
-            && game.re2.flag(
-                crate::scd2::host::STATUS_BANK,
-                crate::scd2::host::FG_STATUS_EXTRA,
-            ),
+        game.is_re2_room && !extreme && game.re2.flag(STATUS_BANK, FG_STATUS_EXTRA),
     );
+    room.use_second_room_anim(extreme && matches!(game.re2.vars[VAR_EX_CHARACTER], 1 | 2));
 }
 
 /// Run a room's init script against `game`, then apply the room edits it
@@ -45492,6 +45495,55 @@ off_0010:
                 .map(|anim| anim.clips.len());
             assert_eq!(clips, Some(if extra { 2 } else { 1 }), "extra {extra}");
         }
+    }
+
+    /// `Rbj_set`'s choice of the player's bank. Extreme Battle's test
+    /// (`fg_system`'s `0x1000000`) comes first and goes by the character,
+    /// variable 30: Leon (0) and Chris (3) take the bank with bit 0, Claire
+    /// (1) and Ada (2) the one with bit 1, whatever `fg_status`'s
+    /// `0x2000000` says. Outside it that bit takes the bank with bit 31,
+    /// and the character counts for nothing.
+    #[test]
+    fn rbj_set_goes_by_extreme_battles_character_before_the_extras_bit() {
+        use crate::model::{Clip, RoomAnim};
+        use crate::scd2::host::{
+            FG_STATUS_EXTRA, FG_SYSTEM_EXTREME, SPLAYER_SLOT, STATUS_BANK, VAR_EX_CHARACTER,
+        };
+        let anim = |clips: usize| RoomAnim {
+            clips: vec![Clip::default(); clips],
+            ..RoomAnim::default()
+        };
+        let mut room = RoomState {
+            room_anim: Some(anim(1)),
+            extra_room_anim: Some(anim(2)),
+            character_anims: vec![(SPLAYER_SLOT as u8, anim(3))],
+            ..Default::default()
+        };
+        let mut game = game::GameState::new(RoomId::parse("A01").unwrap(), &RoomState::default());
+        game.is_re2_room = true;
+        let mut clips = |game: &game::GameState| {
+            rbj_set(&mut room, game);
+            room.room_anim.as_ref().map(|anim| anim.clips.len())
+        };
+        assert_eq!(clips(&game), Some(1), "the main game's");
+        game.re2.set_flag(STATUS_BANK, FG_STATUS_EXTRA, 1);
+        assert_eq!(clips(&game), Some(2), "an extra mode's");
+        for extra in [true, false] {
+            game.re2
+                .set_flag(STATUS_BANK, FG_STATUS_EXTRA, u8::from(extra));
+            game.re2.set_flag(0, FG_SYSTEM_EXTREME, 1);
+            for (character, bank) in [(0, 1), (1, 3), (2, 3), (3, 1), (2, 3), (0, 1)] {
+                game.re2.vars[VAR_EX_CHARACTER] = character;
+                assert_eq!(
+                    clips(&game),
+                    Some(bank),
+                    "character {character}, extra {extra}"
+                );
+            }
+            game.re2.set_flag(0, FG_SYSTEM_EXTREME, 0);
+        }
+        game.re2.vars[VAR_EX_CHARACTER] = 1;
+        assert_eq!(clips(&game), Some(1), "only Extreme Battle has characters");
     }
 
     /// The first-move dispatch belongs to a room that was started: a door

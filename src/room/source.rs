@@ -698,6 +698,7 @@ impl RoomSource {
             character_anims,
             extra_room_anim,
             extra_room_anim_used: false,
+            first_room_anim: None,
             rbj_banks,
             model_warnings,
         })

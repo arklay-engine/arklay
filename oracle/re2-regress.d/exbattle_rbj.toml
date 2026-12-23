@@ -1,0 +1,21 @@
+# Extreme Battle's room motions (`Rbj_set`, 0x4B4480; oracle/re2.md, "Extreme Battle's room motions"): under
+# `fg_system`'s 0x1000000 the room's bank with mask bit 0 is Leon's and Chris's and the one with bit 1 Claire's and
+# Ada's, by variable 30. The run warps into its room with the mode's state as `exbattle_door.toml`'s do.
+
+# `exdoor_final_c01` as Claire (variable 30 at 1): room G00's scenes play her own bank's clips.
+[[run]]
+name = "exrbj_final_c01_claire"
+room = "C01"
+character = 1
+player = 1
+sound = false
+ticks = 3314
+setup_script = "exrbj_final_c01_claire.lua"
+input = "exdoor_final_c01.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,exd,ext,esp,spe"
+expect = "match"
+requires = ["exd[4] == 64", "room == 7:0", "ext[2] > 0"]
+frames = [344, 3313]
+frame_stride = 8
+record = "--start claire --no-enemies --flag 0:7 --flag 1:17 --var 30:1 --var 31:1 --flag 8:248 --flag 8:249 --flag 8:250 --flag 8:251 --flag 8:252 --flag 8:253 --flag 8:254 --warp C01:-16600:0:-24998:3072 --life 200"

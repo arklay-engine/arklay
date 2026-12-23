@@ -960,6 +960,11 @@ pub struct RoomState {
     pub extra_room_anim: Option<crate::model::RoomAnim>,
     /// [`Self::room_anim`] is the extra mode's bank.
     pub extra_room_anim_used: bool,
+    /// What [`Self::room_anim`] held before Extreme Battle's Claire or Ada
+    /// took the bank with mask bit 1 in its place
+    /// ([`RoomState::use_second_room_anim`]); `None` while it is the
+    /// room's own.
+    pub first_room_anim: Option<Option<crate::model::RoomAnim>>,
     /// RE2's room animation banks with their index in the RDT's table and
     /// their masks, kept only when two share a bit
     /// ([`crate::rdt2::shared_rbj_banks`]): which of them the room's anims
@@ -976,6 +981,30 @@ impl RoomState {
         if extra != self.extra_room_anim_used {
             std::mem::swap(&mut self.room_anim, &mut self.extra_room_anim);
             self.extra_room_anim_used = extra;
+        }
+    }
+
+    /// `Rbj_set` under `fg_system`'s `0x1000000` (`0x4B44BC`): Extreme
+    /// Battle's Claire and Ada (`second`) take the room's bank with mask
+    /// bit 1, which is `splayer_work`'s in any other game, and Leon and
+    /// Chris the bank with bit 0. In a room with no bank of bit 1 the
+    /// original leaves the player's pointers on the room before's bank;
+    /// here the player keeps this room's bank with bit 0. No game reaches
+    /// the difference: room G03, the one room with a bit 0 bank and none
+    /// of bit 1, has empty scripts.
+    pub fn use_second_room_anim(&mut self, second: bool) {
+        if !second {
+            if let Some(first) = self.first_room_anim.take() {
+                self.room_anim = first;
+            }
+            return;
+        }
+        if self.first_room_anim.is_some() {
+            return;
+        }
+        let slot = crate::scd2::host::SPLAYER_SLOT as u8;
+        if let Some((_, anim)) = self.character_anims.iter().find(|(at, _)| *at == slot) {
+            self.first_room_anim = Some(self.room_anim.replace(anim.clone()));
         }
     }
 
@@ -1104,6 +1133,40 @@ mod tests {
             height: rows.len() as u32,
             rgba: rows.iter().flat_map(|&row| [row, 0, 0, 255]).collect(),
         }
+    }
+
+    /// Extreme Battle's rooms keep two player banks, mask 1 and mask 2:
+    /// Claire and Ada play the second, Leon and Chris the first, and
+    /// going back gives the first again.
+    #[test]
+    fn extreme_battles_claire_takes_the_bank_with_bit_1() {
+        let anim = |clips: usize| crate::model::RoomAnim {
+            clips: vec![crate::model::Clip::default(); clips],
+            ..Default::default()
+        };
+        let clips = |room: &RoomState| room.room_anim.as_ref().map(|anim| anim.clips.len());
+        let slot = crate::scd2::host::SPLAYER_SLOT as u8;
+        let mut room = RoomState {
+            room_anim: Some(anim(6)),
+            character_anims: vec![(0, anim(1)), (slot, anim(4))],
+            ..Default::default()
+        };
+        room.use_second_room_anim(false);
+        assert_eq!(clips(&room), Some(6));
+        room.use_second_room_anim(true);
+        assert_eq!(clips(&room), Some(4));
+        room.use_second_room_anim(true);
+        assert_eq!(clips(&room), Some(4));
+        room.use_second_room_anim(false);
+        assert_eq!(clips(&room), Some(6));
+        // A room with no bank of bit 1 keeps the player's.
+        let mut room = RoomState {
+            room_anim: Some(anim(6)),
+            character_anims: vec![(0, anim(1))],
+            ..Default::default()
+        };
+        room.use_second_room_anim(true);
+        assert_eq!(clips(&room), Some(6));
     }
 
     /// Room 404 has two player banks: `main_02`'s `set(30, 2, 1)` and
