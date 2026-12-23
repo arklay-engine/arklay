@@ -854,8 +854,15 @@ impl Music {
         }
     }
 
-    /// One tick of `Snd_se_call`'s fades.
+    /// One of play's 30 frames a second.
     pub fn tick(&mut self) {
+        self.tick_frame(false);
+    }
+
+    /// One frame of `Snd_se_call`'s fades, which count frames at any rate.
+    /// The buffers play by the clock: `half` is the first of the two frames
+    /// a screen at 60 a second takes for one of play's.
+    pub fn tick_frame(&mut self, half: bool) {
         if let Some((word, system)) = self.ck_next.take() {
             self.leave_room(word, system);
         }
@@ -871,7 +878,9 @@ impl Music {
             return;
         }
         for sequence in 0..SEQUENCES {
-            if let Some(since) = self.sequences[sequence].since.as_mut() {
+            if let Some(since) = self.sequences[sequence].since.as_mut()
+                && !half
+            {
                 *since = since.saturating_add(1);
             }
             if self.sequences[sequence].fade > 0 {

@@ -151,7 +151,6 @@ impl GameSession {
                     self.re2_stopped_frame_draw(true);
                     show_re2_live_cut(&mut self.loaded.room, &self.game);
                     self.re2_stopped_areas();
-                    self.swing_re2_hair_stopped();
                 }
             }
             Re2Config::Open(_) => self.start_re2_config(pack, ui),

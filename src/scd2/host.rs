@@ -305,6 +305,12 @@ pub struct Re2State {
     /// This frame's `Snd_se_call` has run ([`crate::bgm::apply_live`]), as
     /// [`Self::buffer_swapped`].
     pub music_stepped: bool,
+    /// Its `Cd_system_control`, as [`Self::music_stepped`].
+    pub voice_stepped: bool,
+    /// The frame is the first of the two that a screen at 60 a second takes
+    /// for one of play's 30, with sound: what plays by the clock (a voice's
+    /// line, a track) is counted in play's and waits for the second.
+    pub half_frame: bool,
     /// `BYTE_00989eeb`: the room's enemies so far.
     pub enemies: u8,
     /// `Se_tmp0`: the sound types of the room's enemies, as `sce_em_set` saw them.
@@ -1297,6 +1303,8 @@ impl Default for Re2State {
             draw_buffer: 0,
             buffer_swapped: false,
             music_stepped: false,
+            voice_stepped: false,
+            half_frame: false,
             enemies: 0,
             sound_types: [0; 2],
             enemy_bank: None,
