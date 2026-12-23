@@ -26074,9 +26074,9 @@ fn render_frame_on(
                 let scale = licker.shadow_scale();
                 (half_x * scale / 9000, half_z * scale / 9000)
             });
+            let grown = pool.unwrap_or(0) + licker.map_or(0, |licker| licker.shadow_grown);
             // A pool grows from nothing too; with no size there is nothing to
             // draw.
-            let grown = pool.unwrap_or(0);
             if half_x + grown == 0 && half_z + grown == 0 {
                 continue;
             }
@@ -26097,6 +26097,7 @@ fn render_frame_on(
                 continue;
             }
             let own_color = character.zombie.as_ref().and_then(|z| z.shadow_color);
+            let own_color = own_color.or(licker.and_then(|licker| licker.shadow_color));
             let body = pool.is_some() && !character.zombie.as_ref().is_some_and(|z| z.own_pool);
             let color = re2_shadow_color(own_color, body, kage.map(|kage| kage.color));
             // The characters' grounds don't see the room objects yet.

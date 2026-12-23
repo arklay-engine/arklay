@@ -51,8 +51,11 @@ pub struct Licker {
     tongue_shape: Option<TongueWeights>,
     /// `+0x23a`: how far ahead of its chest `Sca_ck_em` checks.
     pub(super) reach: i16,
-    /// `+0x21b`: its colour goes once it's dead.
+    /// `+0x21b`: once it's dead, its shadow becomes its pool of blood.
     pub(super) fading: u8,
+    /// The pool's `Prim`s' colour, and how far each half has grown.
+    pub shadow_color: Option<u32>,
+    pub shadow_grown: i32,
     /// `Timer1`.
     pub(super) timer1: i16,
     /// `Sca_old_x`, `Sca_old_z`.
@@ -92,8 +95,14 @@ impl Licker {
     }
 }
 
+/// The colour `Kage_work_set` gives a shadow, and what a dead licker's gains a
+/// tick: 7 less of red, 4 more of green and blue, which it takes away.
+const KAGE_COLOR: u32 = 0x80_8080;
+const POOL_STEP: u32 = 0x4_03F9;
+
 /// `Em22_before`, which `Game_loop` calls before `Joint_trans2`: its drool is
-/// always a draw while it's alive.
+/// always a draw while it's alive. Dead, its shadow reddens over 15 ticks and
+/// grows by 4 a tick over 0x70.
 pub fn before(
     licker: &mut Licker,
     life: i16,
@@ -105,6 +114,14 @@ pub fn before(
         *be_flg |= BE_NO_OBA | BE_NO_SCA;
         licker.timer1 = 0;
         licker.fading = 2;
+    }
+    if licker.fading == 2 && licker.timer1 < 0x70 {
+        licker.timer1 += 1;
+        if licker.timer1 < 0x10 {
+            let color = licker.shadow_color.unwrap_or(KAGE_COLOR);
+            licker.shadow_color = Some(color + POOL_STEP);
+        }
+        licker.shadow_grown += 4;
     }
     if life > 0 && rnd.draw() & 0x1F == 0 {
         effects.call(0, 0x15, 0x800, 0, licker.drool, false);
@@ -275,7 +292,7 @@ impl Em22<'_, '_, '_, '_> {
         self.em.z.last_routine = self.em.work().routine;
         self.oba_and_sca();
         self.joint_trans();
-        if self.em.work().routine[0] == 1 {
+        if self.l.fading == 0 {
             let above = self.l.part2[1] - self.ground();
             self.l.shadow_scale = Some((above + 9000).max(0));
         }
@@ -568,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fading_body_stops_colliding_once() {
+    fn a_dead_licker_stops_colliding_and_its_shadow_becomes_a_pool() {
         let mut licker = Licker {
             fading: 1,
             timer1: 9,
@@ -579,6 +596,13 @@ mod tests {
         let mut effects = crate::esp2::Effects::default();
         before(&mut licker, 0, &mut be_flg, &mut rnd, &mut effects);
         assert_eq!(be_flg, BE_NO_OBA | BE_NO_SCA);
-        assert_eq!((licker.fading, licker.timer1), (2, 0));
+        assert_eq!((licker.fading, licker.timer1), (2, 1));
+        assert_eq!(licker.shadow_color, Some(0x84_8479));
+        assert_eq!(licker.shadow_grown, 4);
+        for _ in 0..0x100 {
+            before(&mut licker, 0, &mut be_flg, &mut rnd, &mut effects);
+        }
+        assert_eq!(licker.shadow_color, Some(0xBC_BC17));
+        assert_eq!((licker.timer1, licker.shadow_grown), (0x70, 0x1C0));
     }
 }
