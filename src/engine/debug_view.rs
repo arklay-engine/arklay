@@ -317,6 +317,7 @@ fn view_camera(cut_camera: Camera, room: RoomId, collision: bool) -> Camera {
     let mut camera =
         Camera::from_points_rolled(eye.map(|v| v as i32), target.map(|v| v as i32), focal, roll);
     camera.screen = cut_camera.screen;
+    camera.centre_only = cut_camera.centre_only;
     camera
 }
 

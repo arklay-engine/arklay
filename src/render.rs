@@ -2912,14 +2912,16 @@ impl Framebuffer {
             let sz = marni_sz(marni_half?, z? as f32);
             (0.0..=1.0).contains(&sz).then_some(sz)
         };
-        // RE2's alpha queue: its keyed and semi-transparent model triangles
-        // and sprites, drawn after everything opaque.
+        // RE2's alpha queue: its shadows, and its keyed and semi-transparent
+        // model triangles and sprites, drawn after everything opaque.
         let mut queue = MarniQueue::take();
         for (index, item) in items.iter().enumerate() {
             match item {
-                SceneItem::Shadow(poly) => {
-                    self.rasterize_shadow(poly, depth, marni_half);
+                // `TransObjectNgTin3_VinsNins` queues a shadow for its blend.
+                SceneItem::Shadow(poly) if marni_half.is_some() => {
+                    queue.push(poly.queue_key, index, PageFlags::default());
                 }
+                SceneItem::Shadow(poly) => self.rasterize_shadow(poly, depth, None),
                 SceneItem::Triangle(triangle) => {
                     if let Some(texture) = textures.get(triangle.texture) {
                         let page = twins.get(texture, triangle);
@@ -2991,7 +2993,7 @@ impl Framebuffer {
                         self.rasterize_mask(page, quad, Some(depth));
                     }
                 }
-                SceneItem::Shadow(_) => {}
+                SceneItem::Shadow(poly) => self.rasterize_shadow(poly, depth, marni_half),
             }
         }
         queue.recycle();
@@ -4396,8 +4398,7 @@ fn re2_mask_quads(layer: &MaskLayer<'_>, offset: [i32; 2]) -> Vec<MaskQuad> {
 pub(crate) fn shadow_polys<'a>(shadows: &[Shadow<'a>], camera: &Camera) -> Vec<ShadowPoly<'a>> {
     let mut items = Vec::new();
     for (layer, &index) in shadow_order(shadows, camera).iter().enumerate() {
-        let layer = if camera.centre_only { 0 } else { layer as i32 };
-        collect_shadow(&shadows[index], layer, camera, &mut items);
+        collect_shadow(&shadows[index], layer as i32, camera, &mut items);
     }
     items
         .into_iter()
@@ -4505,6 +4506,7 @@ pub(crate) fn ribbon_polys(
         let sum: i64 = view.iter().map(|corner| i64::from(corner[2])).sum();
         polys.push(ShadowPoly {
             key: triangle_depth_key((sum / 4).max(i64::from(RIBBON_NEAR)) as f64),
+            queue_key: 0.0,
             triangles,
             texture: page,
         });
@@ -4673,6 +4675,7 @@ fn collect_shadow<'a>(
     let sort_z = (cvz[0] + cvz[1] + cvz[2] + cvz[3]) / 4;
     items.push(SceneItem::Shadow(ShadowPoly {
         key: triangle_depth_key(f64::from(sort_z.max(0))),
+        queue_key: 0.0,
         triangles: shadow_fans(&ring),
         texture: shadow.texture,
     }));
@@ -4699,7 +4702,8 @@ fn shadow_fans(ring: &[crate::raster::GlVertex]) -> Vec<[crate::raster::GlVertex
 /// transforms and projects as it does a model (`TransObjectNgTin3_VinsNins`),
 /// in floating point ([`RefProjection`]), about the same centre and with the
 /// same near plane. No corner is rounded to a whole pixel, as RE1's are. Each
-/// cell maps its own part of the page (`shadow::re2_cells`).
+/// cell maps its own part of the page (`shadow::re2_cells`), and each of its
+/// two triangles is an item of its own, as Marni's queue has them.
 fn collect_re2_shadow<'a>(
     shadow: &Shadow<'a>,
     [half_w, half_h]: [i32; 2],
@@ -4708,7 +4712,7 @@ fn collect_re2_shadow<'a>(
 ) {
     let near = re2_near_clip(camera.fov);
     let local = anim::Mat4x3 {
-        r: crate::player::rot_matrix_y(shadow.angle),
+        r: crate::player2::rot_matrix_y(i32::from(shadow.angle)),
         t: shadow.pos,
     };
     let projection = RefProjection::new(camera, &local);
@@ -4724,7 +4728,7 @@ fn collect_re2_shadow<'a>(
     };
     let vertex = |[vx, vy, vz, u, v]: [f64; 5]| {
         let [x, y] = projection.screen([vx, vy, vz]);
-        let w = vz.min(30000.0) as f32;
+        let w = vz as f32;
         crate::raster::GlVertex {
             x,
             y,
@@ -4737,41 +4741,43 @@ fn collect_re2_shadow<'a>(
     };
     let [columns, rows] =
         [shadow.texture.width, shadow.texture.height].map(crate::shadow::re2_cells);
-    let mut triangles = Vec::with_capacity(18);
+    let key = triangle_depth_key(place(0.5, 0.5)[2].max(0.0));
     for (row, down) in rows.iter().enumerate() {
         for (column, along) in columns.iter().enumerate() {
-            let cell = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(x, y)| {
+            let cell = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(x, y)| {
                 let [px, py, pz] = place((column + x) as f64 / 3.0, (row + y) as f64 / 3.0);
                 [px, py, pz, along[x], down[y]]
             });
-            let mut ring = Vec::with_capacity(5);
-            for (index, a) in cell.iter().enumerate() {
-                let b = &cell[(index + 1) & 3];
-                let a_in = a[2] >= near;
-                if a_in {
-                    ring.push(vertex(*a));
+            for corners in [[0, 1, 2], [1, 3, 2]].map(|side| side.map(|index| cell[index])) {
+                let mut ring = Vec::with_capacity(4);
+                for (index, a) in corners.iter().enumerate() {
+                    let b = &corners[(index + 1) % 3];
+                    let a_in = a[2] >= near;
+                    if a_in {
+                        ring.push(vertex(*a));
+                    }
+                    if a_in != (b[2] >= near) {
+                        let t = (near - a[2]) / (b[2] - a[2]);
+                        ring.push(vertex(std::array::from_fn(|axis| {
+                            a[axis] + (b[axis] - a[axis]) * t
+                        })));
+                    }
                 }
-                if a_in != (b[2] >= near) {
-                    let t = (near - a[2]) / (b[2] - a[2]);
-                    ring.push(vertex(std::array::from_fn(|axis| {
-                        a[axis] + (b[axis] - a[axis]) * t
-                    })));
+                if ring.is_empty() {
+                    continue;
                 }
-            }
-            if !ring.is_empty() {
-                triangles.extend(shadow_fans(&ring));
+                let sz = corners.map(|corner| marni_sz(near as f32, corner[2] as f32));
+                items.push(SceneItem::Shadow(ShadowPoly {
+                    key,
+                    queue_key: marni_mean_sz(sz),
+                    triangles: (2..ring.len())
+                        .map(|last| [ring[0], ring[last - 1], ring[last]])
+                        .collect(),
+                    texture: shadow.texture,
+                }));
             }
         }
     }
-    if triangles.is_empty() {
-        return;
-    }
-    let sort_z = place(0.5, 0.5)[2];
-    items.push(SceneItem::Shadow(ShadowPoly {
-        key: triangle_depth_key(sort_z.max(0.0)),
-        triangles,
-        texture: shadow.texture,
-    }));
 }
 
 /// A cut camera: a 4.12 view rotation, a world-unit translation and the cut's
@@ -5534,6 +5540,9 @@ struct Triangle {
 pub(crate) struct ShadowPoly<'a> {
     /// Painter's key from [`triangle_depth_key`].
     pub(crate) key: u32,
+    /// Its place in Marni's alpha queue ([`marni_mean_sz`]), where RE2's
+    /// shadows are drawn, a triangle of the grid at a time.
+    pub(crate) queue_key: f32,
     /// The commands' triangles in draw order.
     pub(crate) triangles: Vec<[crate::raster::GlVertex; 3]>,
     /// The baked coverage page this polygon samples.
@@ -8596,6 +8605,7 @@ mod tests {
         let page = solid_image(1, 1, [0; 4]);
         let shadow = SceneItem::Shadow(ShadowPoly {
             key: 1000,
+            queue_key: 0.0,
             triangles: Vec::new(),
             texture: &page,
         });
@@ -8852,12 +8862,7 @@ mod tests {
         let re2 = |screen| {
             camera.centre_only = true;
             camera.screen = screen;
-            let mut items = Vec::new();
-            collect_shadow(&shadow, 0, &camera, &mut items);
-            let Some(SceneItem::Shadow(poly)) = items.pop() else {
-                panic!("expected one shadow");
-            };
-            poly.triangles.concat()
+            re2_shadow_vertices(&shadow, &camera)
         };
         let [plain, shifted] = [[0, 0], [4, -3]].map(re2);
         for (plain, shifted) in plain.iter().zip(&shifted) {
@@ -9403,8 +9408,9 @@ mod tests {
         let mut camera = straight_camera();
         let rows = |camera: &Camera| {
             let polys = shadow_polys(&[shadow; 9], camera);
-            [&polys[0], &polys[8]].map(|poly| {
-                let corners = poly.triangles.iter().flatten();
+            let each = polys.len() / 9;
+            [&polys[..each], &polys[8 * each..]].map(|polys| {
+                let corners = polys.iter().flat_map(|poly| &poly.triangles).flatten();
                 corners.map(|corner| corner.y).collect::<Vec<_>>()
             })
         };
@@ -9423,17 +9429,18 @@ mod tests {
         let texture = solid_image(64, 64, [255, 255, 255, 128]);
         let shadow = shadow_at([30, 100, 1000], 450, 300, &texture);
         let camera = Camera::from_re2_view([0; 3], [0, 0, 1000], 200);
-        let poly = &shadow_polys(&[shadow], &camera)[0];
-        assert_eq!(poly.triangles.len(), 18);
+        let polys = shadow_polys(&[shadow], &camera);
+        assert_eq!(polys.len(), 18);
         let local = anim::Mat4x3 {
-            r: crate::player::rot_matrix_y(shadow.angle),
+            r: crate::player2::rot_matrix_y(0),
             t: shadow.pos,
         };
         let projection = RefProjection::new(&camera, &local);
-        for (cell, fans) in poly.triangles.chunks(2).enumerate() {
+        for (cell, pair) in polys.chunks(2).enumerate() {
             let (column, row) = ((cell % 3) as f64, (cell / 3) as f64);
-            // The cell's low corner and its high one, across the fans.
-            for (corner, end) in [(fans[0][0], 0.0), (fans[0][2], 1.0)] {
+            // The first triangle's low corner and the second's high one.
+            let (low, high) = (pair[0].triangles[0][0], pair[1].triangles[0][1]);
+            for (corner, end) in [(low, 0.0), (high, 1.0)] {
                 let x = -450.0 + 300.0 * (column + end);
                 let z = 300.0 - 200.0 * (row + end);
                 let (at, depth) = projection.project([x, 0.0, z]).unwrap();
@@ -9442,9 +9449,23 @@ mod tests {
                 let byte = |cell: f64| ((16.0 + 10.0 * cell + 9.0 * end) / 63.0) as f32;
                 assert_eq!((corner.u, corner.v), (byte(column), byte(row)));
             }
+            // Each is queued under its own corners' mean `sz`.
+            for poly in pair {
+                let sz = poly.triangles[0].map(|corner| marni_sz(100.0, corner.w));
+                assert!((poly.queue_key - marni_mean_sz(sz)).abs() < 1e-6);
+            }
         }
-        let mut corners = poly.triangles.iter().flatten();
+        let mut corners = polys.iter().flat_map(|poly| &poly.triangles).flatten();
         assert!(corners.any(|corner| corner.y.fract() != 0.0));
+    }
+
+    /// Every vertex of an RE2 shadow's triangles.
+    fn re2_shadow_vertices(shadow: &Shadow<'_>, camera: &Camera) -> Vec<crate::raster::GlVertex> {
+        let polys = shadow_polys(std::slice::from_ref(shadow), camera);
+        polys
+            .iter()
+            .flat_map(|poly| poly.triangles.concat())
+            .collect()
     }
 
     /// The ring corners of a single-command shadow: the fan (0,1,2) + (0,2,3).
@@ -9582,6 +9603,18 @@ mod tests {
         assert_eq!(corners[2].v, 1672.0 / 4096.0);
     }
 
+    /// A lift below 0, the RE2 player's, is up the screen.
+    #[test]
+    fn an_re2_shadow_is_lifted_up() {
+        let texture = solid_image(1, 1, [255, 255, 255, 128]);
+        let shadow = shadow_at([0, 100, 1000], 100, 100, &texture);
+        let camera = Camera::from_re2_view([0; 3], [0, 0, 1000], 200);
+        let at = |lift| re2_shadow_vertices(&Shadow { lift, ..shadow }, &camera)[0];
+        let (flat, lifted) = (at(0), at(-2));
+        let moved = 2.0 * 200.0 / flat.w;
+        assert!((flat.y - lifted.y - moved).abs() < 1e-3);
+    }
+
     /// RE2's goes through the models' transform, whose near plane is `H / 2`.
     #[test]
     fn an_re2_shadow_is_clipped_where_a_model_is() {
@@ -9591,7 +9624,7 @@ mod tests {
             centre_only: true,
             ..straight_camera()
         };
-        let corners = shadow_polys(&[shadow], &camera)[0].triangles.concat();
+        let corners = re2_shadow_vertices(&shadow, &camera);
         assert!(corners.iter().any(|corner| corner.w == 100.0));
         assert!(corners.iter().all(|corner| corner.w >= 100.0));
     }
@@ -9641,6 +9674,7 @@ mod tests {
         ];
         ShadowPoly {
             key: 1000,
+            queue_key: 0.0,
             triangles: vec![[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]],
             texture,
         }
@@ -9666,6 +9700,7 @@ mod tests {
         ];
         ShadowPoly {
             key: 1000,
+            queue_key: 0.0,
             triangles: vec![[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]],
             texture,
         }
@@ -10803,6 +10838,42 @@ mod tests {
         let (frame, depth) = re2_frame(&items, &opaque, HALF);
         assert_eq!(framebuffer_pixel(&frame, 5, 5), [0, 255, 0, 255]);
         assert_eq!(at(&depth), sz_depth(marni_sz(HALF, 200.0)));
+    }
+
+    /// Marni queues a shadow, so it goes over an opaque body collected after
+    /// it, wherever the body lies behind the shadow's plane.
+    #[test]
+    fn an_re2_shadow_is_queued_over_what_is_below_its_plane() {
+        let page = effect_image(&[[0; 4]; 4]);
+        let cover = solid_image(1, 1, [255, 255, 255, 255]);
+        let shadow = |z: f32| {
+            let corner = |x: f32, y: f32| crate::raster::GlVertex {
+                x,
+                y,
+                depth: depth_ndc(z),
+                w: z,
+                u: 0.0,
+                v: 0.0,
+                color: [0.0, 0.0, 0.0, 1.0],
+            };
+            SceneItem::Shadow(ShadowPoly {
+                key: z as u32,
+                queue_key: marni_mean_sz([marni_sz(HALF, z); 3]),
+                triangles: vec![[corner(0.0, 0.0), corner(40.0, 0.0), corner(0.0, 40.0)]],
+                texture: &cover,
+            })
+        };
+        let at = |depth: &[u32]| depth[11 * 640 + 11];
+        // The body is at 400: a nearer shadow blackens it and leaves its
+        // depth, and a farther one is behind it.
+        let bare = framebuffer_pixel(&re2_frame(&[re2_body(400.0, HALF, 1)], &page, HALF).0, 5, 5);
+        for (z, shown) in [(200.0, [0, 0, 0, 255]), (600.0, bare)] {
+            let items = [shadow(z), re2_body(400.0, HALF, 1)];
+            let (frame, depth) = re2_frame(&items, &page, HALF);
+            assert_eq!(framebuffer_pixel(&frame, 5, 5), shown, "{z}");
+            assert_eq!(at(&depth), sz_depth(marni_sz(HALF, 400.0)));
+        }
+        assert_ne!(bare, [0, 0, 0, 255]);
     }
 
     #[test]

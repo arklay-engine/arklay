@@ -9850,6 +9850,12 @@ pub(crate) fn rcos(angle: i32) -> i32 {
     rsin(angle + 0x400)
 }
 
+/// `RotMatrixY` of an identity matrix.
+pub(crate) fn rot_matrix_y(angle: i32) -> [[i32; 3]; 3] {
+    let (sin, cos) = (rsin(angle), rcos(angle));
+    [[cos, 0, sin], [0, 0x1000, 0], [-sin, 0, cos]]
+}
+
 /// `MulMatrix0`: every element is narrowed to a `short`.
 pub(crate) fn mul_matrix(a: &[[i16; 3]; 3], b: &[[i16; 3]; 3]) -> [[i16; 3]; 3] {
     std::array::from_fn(|row| {
