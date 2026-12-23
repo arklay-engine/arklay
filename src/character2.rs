@@ -6528,25 +6528,26 @@ pub(crate) mod tests {
                 loading,
                 true,
             );
-            zombie.licker.as_ref().unwrap().test_drool()
+            let mut ran = character.clone();
+            ran.zombie = Some(zombie.clone());
+            (zombie.licker.as_ref().unwrap().test_drool(), ran)
         };
         run(true);
-        assert_eq!(run(true), [0; 3], "a start's second run, still in the load");
-        assert_eq!(run(false), [0; 3], "the load's last pass");
-        let drawn = run(false);
+        let (mouth, loaded) = run(true);
+        assert_eq!(mouth, [0; 3], "a start's second run, still in the load");
+        assert_eq!(run(false).0, [0; 3], "the load's last pass");
+        let (drawn, live) = run(false);
         assert_ne!(drawn, [0; 3], "drawn by then");
         // From here on it isn't run and is still drawn, frozen by `Type`'s
         // 0x8000 or on a tick that runs no one (START's, as the status screen
         // opens): its mouth is where the last draw left it.
-        zombie.licker.as_mut().unwrap().not_drawn();
-        zombie.life = 100;
-        character.work.routine[0] = 1;
-        character.zombie = Some(zombie);
-        let mut before = |kind: u16, routine: u8| {
+        let before = |ran: &Character, kind: u16, routine: u8| {
+            let mut character = ran.clone();
             character.work.kind = kind;
             character.work.routine[0] = routine;
+            character.zombie.as_mut().unwrap().life = 100;
             let mut re2 = crate::scd2::host::Re2State::default();
-            re2.characters.0 = vec![Some(Box::new(character.clone()))];
+            re2.characters.0 = vec![Some(Box::new(character))];
             [(); 3].map(|()| {
                 let rng = re2.rnd;
                 re2.tick_before();
@@ -6556,13 +6557,14 @@ pub(crate) mod tests {
             })
         };
         for kind in [player2::KIND_NOT_MOVED, 0] {
-            let mouths = before(kind, 1);
-            assert_eq!(mouths[0], (drawn, true), "the tick that ran it");
-            assert_eq!(mouths[1], ([0; 3], true), "the load's last pass");
-            assert_ne!(mouths[2], ([0; 3], true), "drawn by then");
+            // The load's last pass, the first to draw it, doesn't run it.
+            let mouths = before(&loaded, kind, 1);
+            assert_eq!(mouths, [([0; 3], true), (drawn, true), (drawn, true)]);
+            // The tick that ran it, and two that don't.
+            assert_eq!(before(&live, kind, 1), [(drawn, true); 3]);
         }
         // Before its init nothing drools, and nothing is drawn from `Rnd`.
-        assert!(before(0, 0).iter().all(|&(_, drew)| !drew));
+        assert!(before(&loaded, 0, 0).iter().all(|&(_, drew)| !drew));
     }
 
     /// `run_zombie` on the G1 in slot 1 composes its hung part 0x12 on Ben's

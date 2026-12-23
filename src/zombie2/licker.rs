@@ -158,9 +158,11 @@ impl Licker {
         self.drool
     }
 
-    /// The run was `Em_init_move`'s, which no draw follows.
+    /// The run was `Em_init_move`'s, which no draw follows: the first is the
+    /// load's last pass's, whether that runs the licker or not.
     pub(crate) fn not_drawn(&mut self) {
         self.undrawn = true;
+        self.ran = false;
     }
 
     /// `tongue_move`'s states and shapes, and whether it has just gone in.
