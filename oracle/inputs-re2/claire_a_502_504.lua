@@ -1,6 +1,6 @@
 -- arklay start for claire_a_502_504: where --start claire --warp 502:-6300:0:-25500:0:5 puts the player: Claire as
 -- claire_a_40d_508 puts her, put back in 502 by door 1 to 508 (502, so that 508's main_04 places Sherry by var 27),
--- with zombie 3 dead (7:48); where the original settles her after the warp from -6300, -25500
+-- with zombie 3 dead (7:48); the load then pushes her to -6360, -25637
 local api = ...
 api:set_health(90)
 api:set_re2_rnd(6114)
