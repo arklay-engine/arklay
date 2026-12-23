@@ -4391,11 +4391,13 @@ fn re2_mask_quads(layer: &MaskLayer<'_>, offset: [i32; 2]) -> Vec<MaskQuad> {
 }
 
 /// Every ground shadow's projected commands in `DrawFadeSpr`'s queue order,
-/// the items [`collect_shadow`] submits to the painter's sort.
+/// the items [`collect_shadow`] submits to the painter's sort. RE2's
+/// (`Kage_work_sort`) lie on their grounds, with no step from one to the next.
 pub(crate) fn shadow_polys<'a>(shadows: &[Shadow<'a>], camera: &Camera) -> Vec<ShadowPoly<'a>> {
     let mut items = Vec::new();
     for (layer, &index) in shadow_order(shadows, camera).iter().enumerate() {
-        collect_shadow(&shadows[index], layer as i32, camera, &mut items);
+        let layer = if camera.centre_only { 0 } else { layer as i32 };
+        collect_shadow(&shadows[index], layer, camera, &mut items);
     }
     items
         .into_iter()
@@ -9296,6 +9298,28 @@ mod tests {
         let [first, second] = [1.0f32, 2.0].map(|byte| byte * (1.0 / 255.0));
         assert_eq!(blue(&[enemy, player]), [first, second]);
         assert_eq!(blue(&[player, enemy]), [second, first]);
+    }
+
+    /// RE1 lifts each queued shadow 2 above the last; RE2 draws each where its
+    /// body's `Ground` is, however many there are.
+    #[test]
+    fn re2_shadows_share_a_plane() {
+        let texture = solid_image(1, 1, [255, 255, 255, 128]);
+        let shadow = shadow_at([0, 100, 1000], 400, 400, &texture);
+        let mut camera = straight_camera();
+        let rows = |camera: &Camera| {
+            let polys = shadow_polys(&[shadow; 9], camera);
+            [&polys[0], &polys[8]].map(|poly| {
+                shadow_corners(poly)
+                    .iter()
+                    .map(|corner| corner.y)
+                    .collect::<Vec<_>>()
+            })
+        };
+        let [first, last] = rows(&camera);
+        assert_ne!(first, last);
+        camera.centre_only = true;
+        assert_eq!(rows(&camera), [first.clone(), first]);
     }
 
     /// The ring corners of a single-command shadow: the fan (0,1,2) + (0,2,3).

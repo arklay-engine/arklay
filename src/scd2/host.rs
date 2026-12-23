@@ -1681,10 +1681,12 @@ impl Re2State {
     /// game EASY's hint file: on EASY, without `fg_system`'s `0x200000`, and
     /// not in scenario B (`fg_status`'s `0x40000000`).
     pub fn gets_hint_file(&self) -> bool {
-        self.easy()
-            && !self.flag(0, FG_SYSTEM_RESULT)
-            && !self.scenario_b
-            && !self.flag(STATUS_BANK, FG_STATUS_SCENARIO_B)
+        self.easy() && !self.flag(0, FG_SYSTEM_RESULT) && !self.in_scenario_b()
+    }
+
+    /// `fg_status`'s `0x40000000`: scenario B's game.
+    pub fn in_scenario_b(&self) -> bool {
+        self.scenario_b || self.flag(STATUS_BANK, FG_STATUS_SCENARIO_B)
     }
 
     /// The choice's two bytes, and Extreme Battle's level at 3, as the

@@ -21383,12 +21383,24 @@ fn re2_torn_legs_shadow<'a>(
 /// draw bit when `Be_flg` has 0x400: a body in water, or a spider on a wall
 /// or the ceiling (`FUN_004727e0`). And a nine-piece shadow after the
 /// player's never shows ([`crate::player2::shadow_unset`]), nor does
-/// Marvin's: `Spl_in4a` gives back the shadow `Spl_Init` took for him
+/// Marvin's: `Spl_in4a` frees the shadow `Spl_Init` took for him
 /// (`pKage_work`'s `Be_flg` 0).
 fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
     be_flg & crate::zombie2::BE_NO_SHADOW == 0
         && !crate::player2::shadow_unset(id)
         && id != crate::character2::MARVIN
+}
+
+/// Whether `Kage_work_sort` leaves without drawing anyone's shadow (the
+/// player's nine-piece one is `Kage_work9_sort`'s): Claire's room 404 in
+/// scenario B, and cut 3 of her room 410.
+fn re2_no_shadows_but_the_players(game: &game::GameState, cut: usize) -> bool {
+    game.re2.flag(1, crate::scd2::host::STATUS_PLAYER)
+        && match (game.id.stage, game.id.room) {
+            (4, 0x04) => game.re2.in_scenario_b(),
+            (4, 0x10) => cut == 3,
+            _ => false,
+        }
 }
 
 /// A character's shadow's half sizes, `grown` by its pool of blood: its own,
@@ -21483,7 +21495,7 @@ fn re2_kage_places(
         .or(licker.map(|licker| licker.kage_pos(held)))
         .or(place.map(|_| at))
         // No draw has placed its parts yet: `Workm` is 0.
-        .or((on_root.is_some() || character.id >= 0x40).then_some([0; 3]))
+        .or(on_root.map(|_| [0; 3]))
         .unwrap_or(body.pos);
     let at = off.map_or(at, |off| kage_at(at, off, body.angle));
     (at, probe)
@@ -27271,8 +27283,10 @@ fn render_frame_on(
         if let Some(shadow) = re2_player_shadow(game, room, player_state, tween, texture) {
             shadow_list.push(shadow);
         }
+        let hidden = re2_no_shadows_but_the_players(game, room.current_cut);
         for (slot, character) in game.re2.characters.0.iter().enumerate() {
-            let Some(character) = character.as_deref().filter(|c| c.be_flg & 1 != 0) else {
+            let shown = |c: &&crate::scd2::host::Character| !hidden && c.be_flg & 1 != 0;
+            let Some(character) = character.as_deref().filter(shown) else {
                 continue;
             };
             // `Em10_Scenario` turns a body's shadow into its pool of blood.
@@ -56669,9 +56683,28 @@ end
         assert_eq!(re2_shadow_half(&body, 0), Some((0, 9)));
     }
 
-    /// `Spl_in4a` leaves Marvin's `pKage_work->Be_flg` 0, so `MulKage` and
-    /// `Kage_work_sort` pass his shadow over. No other scene character's init
-    /// touches it.
+    /// `Kage_work_sort`'s two early ways out: `0x404` with `fg_status`'s
+    /// `0x40000000`, and `0x30410` whatever the scenario, both Claire's.
+    #[test]
+    fn claires_room_404_in_scenario_b_and_a_cut_of_410_have_no_shadows() {
+        use crate::scd2::host::STATUS_PLAYER;
+        let hidden = |claire: bool, b: bool, stage, room, cut| {
+            let mut game = game::GameState::default();
+            game.re2.set_flag(1, STATUS_PLAYER, u8::from(claire));
+            game.re2.scenario_b = b;
+            (game.id.stage, game.id.room) = (stage, room);
+            re2_no_shadows_but_the_players(&game, cut)
+        };
+        assert!(hidden(true, true, 4, 0x04, 0));
+        assert!(!hidden(true, false, 4, 0x04, 0) && !hidden(false, true, 4, 0x04, 0));
+        assert!(hidden(true, true, 4, 0x10, 3) && hidden(true, false, 4, 0x10, 3));
+        assert!(!hidden(true, true, 4, 0x10, 2) && !hidden(false, true, 4, 0x10, 3));
+        assert!(!hidden(true, true, 3, 0x04, 3));
+    }
+
+    /// `Spl_in4a` frees Marvin's shadow (`pKage_work->Be_flg` 0): what is
+    /// drawn of the work after that is the next body's to take it. No other
+    /// scene character's init touches its own.
     #[test]
     fn marvin_has_no_shadow() {
         assert!(!re2_shadow_drawn(0x4A, 0));
@@ -57857,9 +57890,6 @@ end
             body.work.kind = kind;
             assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [55, 0, 0]));
         }
-        // Its first draw.
-        body.work.kage_probe = None;
-        assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [0, 0, 0]));
     }
 
     /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body
