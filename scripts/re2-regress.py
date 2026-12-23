@@ -874,7 +874,8 @@ def voice_ticks(trace: Path) -> list[int]:
 # A run that names one of them against such a reference would compare `absent` with arklay's value on
 # every tick; the runner says why instead. Only these keys are checked: others (`em`, `hk`) are
 # legitimately absent from some ticks.
-BANK_FIELDS = ("fgitem", "fgroom", "fgscn", "fgstat")
+# `fglock` is a bit of `fgstat`: a reference has it where it has `fgstat`.
+BANK_FIELDS = ("fgitem", "fgroom", "fgscn", "fgstat", "fglock")
 
 
 def missing_bank_fields(ref: list, offset: int, fields: str) -> list[str]:

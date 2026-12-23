@@ -289,9 +289,10 @@ def message_state(fields: dict[str, str]) -> str | None:
 # `fg_status`'s bits `fgstat` leaves out: those arklay keeps outside its bank, 0x40 (a message or a hit
 # holds the game), 0x80 (`pl_mv_05`'s 0xc0), 0x100 (the camera's lock, `camera.locked`) and 0x8000 (the
 # get-item window, the status screen or the box); and 0x100000 (the cut change), which the runs' references
-# have never been compared on. `fglock` compares 0x100 for the runs that name it.
+# have never been compared on. `fglock` compares 0x100 for the runs that name it: arklay's bank holds that bit
+# as the scripts write it and as `Set_room` masks it, but not as the death, the drawer or an enemy locks the camera.
 FGSTAT_COMPARED = 0xFFEF7E3F
-# `fg_status`'s 0x100, the camera's lock: `Cut_chg` and `Cut_auto` write it and `Set_room` clears it.
+# `fg_status`'s 0x100, the camera's lock.
 FGSTAT_CUT_LOCK = 0x100
 
 

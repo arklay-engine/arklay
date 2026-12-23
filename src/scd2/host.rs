@@ -2562,12 +2562,18 @@ impl Re2State {
         self.set_flag(STATUS_BANK, DOOR_END_NO_PICTURE, 0);
     }
 
-    /// `Set_room`'s `fg_status &= 0xFFF04000` and `fg_rbj_set = 0`, on every
-    /// room load. Only word 0 of each bank is the global.
+    /// `Set_room`'s case 0 (`0x4DE931`), on every room load, ahead of the
+    /// clear: `fg_status &= 0xFFF04000`, `fg_rbj_set = 0`, the background's
+    /// scroll (`0x98E78C`) at 0, and the player off any object (`pOn_om`,
+    /// `+0x1E4`, and `Status_flg`'s `0x0600`). Only word 0 of each bank is
+    /// the global.
     pub fn enter_room_status(&mut self) {
         self.banks[usize::from(STATUS_BANK)][0] &= SET_ROOM_STATUS_KEEP;
         self.banks[usize::from(RBJ_BANK)][0] = 0;
         self.rbj_dropped = None;
+        self.scroll = 0;
+        self.player.on_object = None;
+        self.player.leave_object();
     }
 }
 

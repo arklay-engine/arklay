@@ -494,7 +494,7 @@ pub struct TransitionFrame {
     /// RE2: `Set_room`'s case 0 ran this frame (the `fg_status` mask and
     /// what goes with it): with the clear, or with sound and another main
     /// music on the placement's own pass
-    /// ([`Transition::with_re2_music_change`]).
+    /// ([`Transition::set_re2_music_change`]).
     pub status: bool,
     /// `room_transition_load` returned this frame: the engine runs its tail
     /// (camera, close SE, entry fade) now and gameplay resumes on the next
@@ -618,7 +618,7 @@ pub struct Transition<S> {
     /// RE2: the destination is on another stage.
     re2_stage_change: bool,
     /// RE2: the held door leads to another main music
-    /// ([`Transition::with_re2_music_change`]).
+    /// ([`Transition::set_re2_music_change`]).
     re2_music_change: bool,
     /// RE2's `Door_move` has made its first pass and `Door_exit` has not
     /// run: the door's frames are sixtieths of a second.
@@ -703,9 +703,13 @@ impl<S: DoorStepper> Transition<S> {
     /// rest until the fade is over: the clear and the load come on the same
     /// ticks as on the other kind of door. [`TransitionFrame::status`] is
     /// case 0's pass.
-    pub fn with_re2_music_change(mut self, changes: bool) -> Self {
+    ///
+    /// `Snd_bgm_ck` reads the table's word on the placement's pass, so the
+    /// caller says which kind the door is before each frame up to it: the
+    /// word may change after the door starts (`Door_snd_trans`, on `Set_door`'s
+    /// first pass).
+    pub fn set_re2_music_change(&mut self, changes: bool) {
         self.re2_music_change = changes;
-        self
     }
 
     /// RE2, Extreme Battle's door: `Set_door` under `fg_zapping`'s 63 loads
@@ -1427,8 +1431,8 @@ mod tests {
             .with_fade(2, -6144, -4097)
             .with_load(false, true)
             .with_timing(Timing::Re2)
-            .with_re2_load(stage_change, hold)
-            .with_re2_music_change(music_change);
+            .with_re2_load(stage_change, hold);
+        transition.set_re2_music_change(music_change);
         let mut ticks = [None; 2];
         let mut placed = None;
         for tick in 0..400 {
