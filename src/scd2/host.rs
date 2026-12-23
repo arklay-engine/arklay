@@ -1553,11 +1553,13 @@ impl Re2State {
             && !self.flag(STATUS_BANK, FG_STATUS_SCENARIO_B)
     }
 
-    /// The choice's two bytes, as the routines that read them see them.
+    /// The choice's two bytes, and Extreme Battle's level at 3, as the
+    /// routines that read them see them.
     pub fn difficulty(&self) -> crate::zombie2::Difficulty {
         crate::zombie2::Difficulty {
             hard: self.hard_mode,
             uncensored: self.censorship_off,
+            level3: self.vars[VAR_EX_LEVEL] == 3,
         }
     }
 
@@ -7769,16 +7771,33 @@ mod tests {
         assert_eq!(game.room_actions[8].unwrap().handler, 0);
     }
 
+    /// `WORD_0098EB22`, script variable 31, at 3 is Extreme Battle's level 3
+    /// for the routines that read it (`Pl_life_down`, the zombie's
+    /// shove-off); no other level is, nor another variable at 3.
+    #[test]
+    fn variable_31_at_3_is_level_3() {
+        let mut re2 = Re2State::default();
+        for level in 0..=4 {
+            re2.vars[VAR_EX_LEVEL] = level;
+            assert_eq!(re2.difficulty().level3, level == 3, "level {level}");
+        }
+        re2.vars[VAR_EX_LEVEL] = 0;
+        re2.vars[VAR_EX_CHARACTER] = 3;
+        assert!(!re2.difficulty().level3);
+    }
+
     #[test]
     fn the_difficulty_rewrites_the_item_counts() {
         use crate::zombie2::Difficulty;
         let hard = Difficulty {
             hard: true,
             uncensored: false,
+            level3: false,
         };
         let uncensored = Difficulty {
             hard: false,
             uncensored: true,
+            level3: false,
         };
         assert_eq!(sce_item_count(0x14, 15, hard), 10);
         assert_eq!(sce_item_count(0x14, 30, hard), 20);

@@ -2286,9 +2286,20 @@ local function mv_grab(e, v)
         e:set_speed_x(e:speed_x() - 0x1E)
         e:step(ended)
         e:add_speed_xz()
-        if e:move_cnt() == 0x16 and shifted(e) & 0xF ~= 2 then
-            falls_after_shove(e)
-            return
+        if e:move_cnt() == 0x16 then
+            -- Extreme Battle's level 3 (`WORD_0098eb22`) draws once and falls
+            -- one time in four; every other game draws twice and nearly
+            -- always falls.
+            local falls
+            if e:level3() then
+                falls = e:rnd() & 3 == 0
+            else
+                falls = shifted(e) & 0xF ~= 2
+            end
+            if falls then
+                falls_after_shove(e)
+                return
+            end
         end
         local count = e:move_cnt()
         if count > 6 and count < 0x19 and e:at_em_no() ~= NO_BODY then

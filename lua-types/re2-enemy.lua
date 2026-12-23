@@ -2126,6 +2126,11 @@ function Re2EnemyApi:easy() end
 ---@return boolean hard
 function Re2EnemyApi:hard_mode() end
 
+---Whether the game is Extreme Battle's at level 3 (`WORD_0098EB22`, script
+---variable 31).
+---@return boolean level3
+function Re2EnemyApi:level3() end
+
 ---Whether the new game is ARRANGE MODE (`censorship_off`, `0x6805B3`).
 ---@return boolean uncensored
 function Re2EnemyApi:censorship_off() end

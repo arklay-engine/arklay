@@ -1,0 +1,24 @@
+# Extreme Battle's level 3 (`Pl_life_down`, 0x4DCA40; oracle/re2.md, "Extreme Battle's level 3"): with variable 31
+# at 3 a hit under 30 takes five times its damage and one under 60 twice. The run warps into its room with the
+# mode's state as `exbattle_door.toml`'s do, with the room's enemies on.
+
+# Room A18 as Leon at level 3, at its door from room A19, with nothing pressed: the nearest of the level's four
+# zombies comes and bites twice, 60 each (489, 527), and Leon shoves it off. At level 3 a shoved zombie falls on one
+# draw in four (`FUN_00453510`, one `Rnd` in place of two): this one staggers on (570), comes back, and its next bite,
+# 20 at 80 life, takes 100 and kills (760). The run goes on through the death and the game over to its end, where
+# the title takes the task (1306).
+[[run]]
+name = "exlevel3_a18"
+room = "A18"
+character = 0
+sound = false
+ticks = 1306
+setup_script = "exlevel3_a18.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,zm0,zm1,zm2,zm3,esp,spe"
+expect = "match"
+requires = ["p.hp == 80", "p.hp < 0"]
+frames = [344, 1305]
+frame_stride = 8
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --warp A18:-24907:0:-25508:3064 --life 200"

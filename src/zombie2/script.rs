@@ -861,6 +861,7 @@ impl UserData for Api {
         methods.add_method_mut("noise", |_, e, ()| Ok(e.em().world.noise));
         methods.add_method_mut("easy", |_, e, ()| Ok(e.em().world.easy));
         methods.add_method_mut("hard_mode", |_, e, ()| Ok(e.em().world.difficulty.hard));
+        methods.add_method_mut("level3", |_, e, ()| Ok(e.em().world.difficulty.level3));
         methods.add_method_mut("censorship_off", |_, e, ()| {
             Ok(e.em().world.difficulty.uncensored)
         });
@@ -3911,6 +3912,57 @@ mod tests {
         };
         assert_eq!(walk(0), [1, 3]);
         assert_ne!(walk(0x80)[1], 3);
+    }
+
+    /// `FUN_00453510`'s shove-off on its frame 0x16: one draw at Extreme
+    /// Battle's level 3, where the zombie falls only when its low two bits
+    /// are clear, and two draws in every other game, where it falls unless
+    /// the second shifted by the first's low two bits is 2 in its low four.
+    /// The fall draws twice more (its `At_sce_no` and its sound).
+    #[test]
+    fn a_shoved_zombie_falls_by_one_draw_at_level_3() {
+        let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
+        let library = include_str!("../../games/re2/lib/zombie.lua");
+        let shove = |level3: bool, draws: &[u8]| -> (Vec<u8>, usize) {
+            lua.globals().set("LEVEL3", level3).unwrap();
+            lua.globals().set("DRAWS", draws.to_vec()).unwrap();
+            lua.load(format!(
+                "local w = {{ r = {{ [0] = 1, 3, 8, 0 }}, drawn = 0 }}
+                 local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
+                 function e:routine(i) return w.r[i] end
+                 function e:set_routine(i, v) w.r[i] = v end
+                 function e:routines(a, b, c, d) w.r = {{ [0] = a, b, c, d }} end
+                 function e:kind() return 6 end
+                 function e:move_cnt() return 0x16 end
+                 function e:joint_bank() return false end
+                 function e:speed() return 0, 0, 0 end
+                 function e:same_floor() return true end
+                 function e:step() end
+                 function e:at_em_no() return 0xFF end
+                 function e:level3() return LEVEL3 end
+                 function e:rnd() w.drawn = w.drawn + 1 return DRAWS[w.drawn] or 0 end
+                 local zombie = (function() {library} end)()
+                 zombie.run(e, {{}})
+                 R = {{ w.r[0], w.r[1] }}
+                 DRAWN = w.drawn"
+            ))
+            .exec()
+            .unwrap();
+            (
+                lua.globals().get("R").unwrap(),
+                lua.globals().get("DRAWN").unwrap(),
+            )
+        };
+        // Level 3: one draw decides.
+        assert_eq!(
+            shove(true, &[4, 0xFF, 0xFF]),
+            (vec![1, 5], 3),
+            "low bits clear"
+        );
+        assert_eq!(shove(true, &[203]), (vec![1, 3], 1), "it holds on");
+        // Any other game: two draws.
+        assert_eq!(shove(false, &[1, 4]), (vec![1, 3], 2), "4 >> 1 is 2");
+        assert_eq!(shove(false, &[4, 0, 0, 0]), (vec![1, 5], 4));
     }
 
     /// `Em10Dm00` takes the Colt's 20 from `At_sce_no` (`0x5271c7 + 0xD`),
