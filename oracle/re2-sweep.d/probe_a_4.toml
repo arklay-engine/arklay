@@ -13,7 +13,7 @@ setup = { pos = [-7988, -7200, -25463], angle = 2088, health = 200, rnd = 6114, 
 requires = ["room == 4:0"]
 record = "--rush 328 --warp 400:-7988:-7200:-25463:2088:0"
 expect = "match"
-frame_mean = 3.46
+frame_mean = 3.38
 
 [[run]]
 name = "sweep_400_claire_a_probe"
@@ -25,13 +25,11 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-7512, -7200, -24259], angle = 2088, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[32, 5]] }
+setup = { pos = [-7988, -7200, -25463], angle = 2088, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-7988:-7200:-25463:2088:0"
-expect = { tick = 344, fields = ["mot"], note = "mot: ref=2,0,0,0,7,0,70,0,0 ark=0,0,2,1,6,0,0,0,0" }
-matched = "0/432"
-differs = "esp81 263, esp83 253, esp84 251, esp90 244, esp80 239, esp82 237, mot 236, esp88 227, esp79 200, esp78 199, esp76 195, esp87 192, esp77 185, pneck 174, esp71 172, esp58 171, esp63 171, esp65 171, esp69 171, esp70 171, esp54 170, esp55 170, esp56 170, esp59 170, esp60 170, esp61 170, esp66 170, esp67 170, esp68 170, esp72 170, esp73 170, esp74 170, esp75 170, esp85 169, esp64 168, esp57 167, esp62 167, esp53 163, esp52 160, esp86 159, esp51 152, esp50 150, esp49 148, esp46 147, esp47 147, esp48 147, espk 130, espn 126, esp45 94, esp44 93, esp94 89, esp95 89, esp43 87, esp42 85, esp38 81, esp37 59, esp40 58, esp41 51, esp39 49, esp36 43, p.angle 42, p.z 39, rng 38, p.x 28, om2 22, p.y 22, esp12 17, esp24 17, esp27 17, esp6 17, esp7 17, esp14 16, esp15 16, esp16 16, esp17 16, esp19 16, esp23 16, esp32 16, esp34 16, esp10 15, esp13 15, esp22 15, esp25 15, esp18 14, esp20 14, esp21 14, esp26 14, esp5 14, esp9 14, esp11 13, esp28 13, esp29 13, esp30 13, esp31 13, esp33 13, esp8 13, fgroom 5, p.as 5, cam 4, fgstat 4, atsce 2, esp91 2, esp92 2, esp93 2, msg 2, es 1, esp89 1, om3 1, om4 1"
-frame_mean = 3.09
+expect = "match"
+frame_mean = 2.3
 
 [[run]]
 name = "sweep_401_leon_a_probe"
@@ -61,7 +59,7 @@ setup = { pos = [-20190, -7200, -22725], angle = 3169, health = 200, rnd = 6114,
 requires = ["room == 4:1"]
 record = "--start claire --rush 328 --warp 401:-20190:-7200:-22725:3169:0"
 expect = "match"
-frame_mean = 0.2
+frame_mean = 0.1
 
 [[run]]
 name = "sweep_402_leon_a_probe"
@@ -75,7 +73,7 @@ setup = { pos = [-16210, 0, -26018], angle = 3008, health = 200, rnd = 6114, cam
 requires = ["room == 4:2"]
 record = "--rush 328 --warp 402:-16210:0:-26018:3008:0"
 expect = "match"
-frame_mean = 1.06
+frame_mean = 0.98
 
 [[run]]
 name = "sweep_402_claire_a_probe"
@@ -91,7 +89,7 @@ setup = { pos = [-16210, 0, -26018], angle = 3008, health = 200, rnd = 6114, cam
 requires = ["room == 4:2"]
 record = "--start claire --rush 328 --warp 402:-16210:0:-26018:3008:0"
 expect = "match"
-frame_mean = 1.08
+frame_mean = 1.0
 
 [[run]]
 name = "sweep_403_leon_a_probe"
@@ -105,7 +103,7 @@ setup = { pos = [-20143, -7200, -22770], angle = 3120, health = 200, rnd = 6114,
 requires = ["room == 4:3"]
 record = "--rush 328 --warp 403:-20143:-7200:-22770:3120:0"
 expect = "match"
-frame_mean = 0.28
+frame_mean = 0.16
 
 [[run]]
 name = "sweep_403_claire_a_probe"
@@ -121,7 +119,7 @@ setup = { pos = [-20143, -7200, -22770], angle = 3120, health = 200, rnd = 6114,
 requires = ["room == 4:3"]
 record = "--start claire --rush 328 --warp 403:-20143:-7200:-22770:3120:0"
 expect = "match"
-frame_mean = 0.24
+frame_mean = 0.13
 
 [[run]]
 name = "sweep_404_leon_a_probe"
@@ -131,7 +129,7 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-12217, 0, -26518], angle = 3056, health = 200, rnd = 6114, camera = 6, enemy_life_u = [[0, 255]] }
+setup = { pos = [-12217, 0, -26718], angle = 3056, health = 200, rnd = 6114, camera = 6, enemy_life_u = [[0, 255]] }
 requires = ["room == 4:4"]
 record = "--rush 328 --warp 404:-12217:0:-26718:3056:6"
 expect = "match"
@@ -147,11 +145,11 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-12217, 0, -26618], angle = 3056, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-12217, 0, -26718], angle = 3056, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 4:4"]
 record = "--start claire --rush 328 --warp 404:-12217:0:-26718:3056:6"
 expect = "match"
-frame_mean = 0.39
+frame_mean = 0.37
 
 [[run]]
 name = "sweep_405_leon_a_probe"
@@ -225,7 +223,7 @@ setup = { pos = [451, -1800, 12611], angle = 896, health = 200, rnd = 6114, came
 requires = ["room == 4:8"]
 record = "--rush 328 --warp 408:451:-1800:12611:896:0"
 expect = "match"
-frame_mean = 1.11
+frame_mean = 1.04
 
 [[run]]
 name = "sweep_408_claire_a_probe"
@@ -241,7 +239,7 @@ setup = { pos = [451, -1800, 12611], angle = 896, health = 200, rnd = 6114, came
 requires = ["room == 4:8"]
 record = "--start claire --rush 328 --warp 408:451:-1800:12611:896:0"
 expect = "match"
-frame_mean = 4.6
+frame_mean = 4.52
 
 [[run]]
 name = "sweep_409_leon_a_probe"
@@ -315,7 +313,7 @@ setup = { pos = [-7824, 0, -25140], angle = 2000, health = 200, rnd = 6114, came
 requires = ["room == 4:17"]
 record = "--rush 328 --warp 40B:-7824:0:-25140:2000:0"
 expect = "match"
-frame_mean = 0.42
+frame_mean = 0.32
 
 [[run]]
 name = "sweep_40b_claire_a_probe"
@@ -331,7 +329,7 @@ setup = { pos = [-7824, 0, -25140], angle = 2000, health = 200, rnd = 6114, came
 requires = ["room == 4:17"]
 record = "--start claire --rush 328 --warp 40B:-7824:0:-25140:2000:0"
 expect = "match"
-frame_mean = 0.41
+frame_mean = 0.31
 
 [[run]]
 name = "sweep_40c_leon_a_probe"
@@ -341,11 +339,11 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-21165, 0, -22428], angle = 0, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-20808, 0, -22428], angle = 0, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 4:18"]
 record = "--rush 328 --warp 40C:-20808:0:-22428:0:0"
 expect = "match"
-frame_mean = 0.41
+frame_mean = 0.35
 
 [[run]]
 name = "sweep_40c_claire_a_probe"
@@ -363,7 +361,7 @@ record = "--start claire --rush 328 --warp 40C:-21165:0:-22505:2048:0"
 expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
 matched = "0/432"
 differs = "zp 432"
-frame_mean = 1.55
+frame_mean = 1.47
 
 [[run]]
 name = "sweep_40d_leon_a_probe"
@@ -407,7 +405,7 @@ setup = { pos = [-24251, 0, -25677], angle = 3040, health = 200, rnd = 6114, cam
 requires = ["room == 4:20"]
 record = "--rush 328 --warp 40E:-24251:0:-25677:3040:0"
 expect = "match"
-frame_mean = 0.22
+frame_mean = 0.1
 
 [[run]]
 name = "sweep_40e_claire_a_probe"
@@ -423,7 +421,7 @@ setup = { pos = [-24251, 0, -25677], angle = 3040, health = 200, rnd = 6114, cam
 requires = ["room == 4:20"]
 record = "--start claire --rush 328 --warp 40E:-24251:0:-25677:3040:0"
 expect = "match"
-frame_mean = 0.22
+frame_mean = 0.1
 
 [[run]]
 name = "sweep_40f_leon_a_probe"
@@ -433,11 +431,11 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-7827, -10, -25065], angle = 2192, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-7827, 0, -25064], angle = 2192, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 4:21"]
 record = "--rush 328 --warp 40F:-7827:0:-25064:2192:0"
 expect = "match"
-frame_mean = 0.19
+frame_mean = 0.13
 
 [[run]]
 name = "sweep_40f_claire_a_probe"
@@ -449,11 +447,11 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-7827, -10, -25065], angle = 2192, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, 9399, -17884], [2, -30257, 28043], [3, -337, -20561], [4, 4112, 23901], [5, 2313, 23901], [6, 6425, -27111], [7, -25365, 29340], [8, 12816, -17372], [9, 23479, -27015], [10, -4286, 17124], [11, 27756, 3948], [12, 0, 0], [13, 0, 49], [14, 0, 23703], [15, 15934, 15934], [16, 15934, 15934], [17, 15934, 15934], [18, 15934, 15934], [19, -20223, 188], [20, 0, 24], [21, 16336, -465], [22, 16548, -26119], [23, 0, -379]], enemy_speed = [[0, -8189, 11328, 16160], [1, -26986, -26986, -26986], [2, -20017, -29815, 28043], [3, -337, -20482, 15919], [4, -27120, -27043, 7575], [5, 23824, 23901, 16925], [6, -27120, 4121, 12694], [7, 27001, 17953, 30510], [8, 9232, -28351, -17518], [9, 10423, 16945, 12733], [10, 17046, 4285, 12850], [11, 6425, 6416, -27120], [12, 0, 0, 0], [13, 0, 0, 0], [14, 0, 9282, 16599], [15, 15934, 15934, 0], [16, 15934, 15934, 15934], [17, 15934, 15934, 15934], [18, 15934, 15934, 15934], [19, -26372, 13, 0], [20, 4007, 3328, 14], [21, -111, 28319, 208], [22, 15352, -7632, 12419], [23, 8183, 245, 0]] }
+setup = { pos = [-7827, 0, -25064], angle = 2192, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, 9399, -17884], [2, -30257, 28043], [3, -337, -20561], [4, 4112, 23901], [5, 2313, 23901], [6, 6425, -27111], [7, -25365, 29340], [8, 12816, -17372], [9, 23479, -27015], [10, -4286, 17124], [11, 27756, 3948], [12, 0, 0], [13, 0, 49], [14, 0, 23703], [15, 15934, 15934], [16, 15934, 15934], [17, 15934, 15934], [18, 15934, 15934], [19, -20223, 188], [20, 0, 24], [21, 16336, -465], [22, 16548, -26119], [23, 0, -379]], enemy_speed = [[0, -8189, 11328, 16160], [1, -26986, -26986, -26986], [2, -20017, -29815, 28043], [3, -337, -20482, 15919], [4, -27120, -27043, 7575], [5, 23824, 23901, 16925], [6, -27120, 4121, 12694], [7, 27001, 17953, 30510], [8, 9232, -28351, -17518], [9, 10423, 16945, 12733], [10, 17046, 4285, 12850], [11, 6425, 6416, -27120], [12, 0, 0, 0], [13, 0, 0, 0], [14, 0, 9282, 16599], [15, 15934, 15934, 0], [16, 15934, 15934, 15934], [17, 15934, 15934, 15934], [18, 15934, 15934, 15934], [19, -26372, 13, 0], [20, 4007, 3328, 14], [21, -111, 28319, 208], [22, 15352, -7632, 12419], [23, 8183, 245, 0]] }
 requires = ["room == 4:21"]
 record = "--start claire --rush 328 --warp 40F:-7827:0:-25064:2192:0"
 expect = "match"
-frame_mean = 0.18
+frame_mean = 0.14
 
 [[run]]
 name = "sweep_410_leon_a_probe"
@@ -463,11 +461,11 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-1695, -1800, -8288], angle = 280, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[0, 234]] }
+setup = { pos = [-1630, -1800, -8424], angle = 280, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[0, 234]] }
 requires = ["room == 4:22"]
 record = "--rush 328 --warp 410:-1630:-1800:-8424:280:0"
 expect = "match"
-frame_mean = 0.89
+frame_mean = 0.81
 
 [[run]]
 name = "sweep_410_claire_a_probe"
@@ -479,10 +477,10 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-1630, -1800, -8388], angle = 280, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -13215, 129]], enemy_speed = [[0, -8420, 0, -11749]] }
+setup = { pos = [-1630, -1800, -8424], angle = 280, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -13215, 129]], enemy_speed = [[0, -8420, 0, -11749]] }
 requires = ["room == 4:22"]
 record = "--start claire --rush 328 --warp 410:-1630:-1800:-8424:280:0"
 expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:20000,808080,9898980 ark=-" }
 matched = "0/432"
 differs = "zp 432"
-frame_mean = 1.35
+frame_mean = 1.27

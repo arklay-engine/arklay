@@ -115,13 +115,17 @@ pub struct Re2State {
     pub pending_flr: Vec<(u8, u8)>,
     /// A door has just handed back, and `fg_stop` hasn't come down yet.
     pub door_settling: bool,
+    /// A start's load has just ended: its last stopped pass, the push out of
+    /// the bodies in play, hasn't run yet.
+    pub start_settling: bool,
     /// The same tick, as the enemy slots see it.
     pub door_stop: bool,
     /// `fg_rbj_set` (bank 30) as this load's `rbj_reset` found it: the room
     /// animation banks `Replace_rdt` dropped before `Rbj_set` chooses.
     pub rbj_dropped: Option<u32>,
-    /// The tick after: `fg_stop` (`0xEF000000`) comes down only after
-    /// `Pad_set` has masked the pad with it.
+    /// The tick after a door's settling tick, a start's load, the title's
+    /// hand-over or a screen's close: `fg_stop` (`0xEF000000`) comes down
+    /// only after `Pad_set` has masked the pad with it.
     pub door_key_stop: bool,
     /// A door's hand-back tick (`door_settling`) still has `fg_stop`'s
     /// `0xEF000000` up for `Om_move` (`0x08000000`), which it skips.
@@ -1141,6 +1145,7 @@ impl Default for Re2State {
             pending_sca: Vec::new(),
             pending_flr: Vec::new(),
             door_settling: false,
+            start_settling: false,
             door_stop: false,
             rbj_dropped: None,
             door_key_stop: false,
@@ -4302,7 +4307,7 @@ impl Host for GameHost<'_> {
                 self.game.re2.player.kind = plc_ret_kind(0, self.game.re2.player.kind);
             }
             "plc_stop" if self.work_is_player(task) => {
-                crate::player2::plc_stop_player(&mut self.game.re2.player);
+                crate::player2::plc_stop(&mut self.game.re2.player);
             }
             "plc_rot" if self.task_character(task).is_some() => {
                 let by = at(1) as i16;

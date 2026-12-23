@@ -624,9 +624,15 @@ impl Driver {
             return Ok(());
         };
         let edited = std::mem::take(&mut self.edited);
-        let session = self.session()?;
+        let app = self.app()?;
+        let Mode::Play(session) = &mut app.mode else {
+            return Err(mlua::Error::RuntimeError(
+                "no game session is running: call load_room, new_game or load_save first".into(),
+            ));
+        };
         if edited {
             session.finish_authoring(baseline, true);
+            session.sync_authored_player(&app.pack);
         } else {
             session.game.re2.authored_flags = None;
         }
@@ -1532,9 +1538,7 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
             with(&shared, |driver| {
                 let app = driver.app()?;
                 let file = save::load_file(Path::new(&path)).map_err(engine_error)?;
-                let session = app
-                    .continue_session(&file, false, false)
-                    .map_err(engine_error)?;
+                let session = app.continue_session(&file, false).map_err(engine_error)?;
                 driver.start(session, true)?;
                 Ok(())
             })

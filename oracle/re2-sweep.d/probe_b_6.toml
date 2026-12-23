@@ -9,7 +9,7 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [13378, -1800, -16378], angle = 3480, health = 200, rnd = 6114, camera = 5, flags = [[1, 1]] }
+setup = { pos = [13248, -1800, -16378], angle = 3480, health = 200, rnd = 6114, camera = 5, flags = [[1, 1]] }
 requires = ["room == 6:0"]
 record = "--rush 328 --warp 600:13248:-1800:-16378:3480:5 --flag 1:1"
 expect = "match"
@@ -25,7 +25,7 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [13278, -1800, -16378], angle = 3480, health = 200, rnd = 6114, camera = 5, flags = [[1, 1]] }
+setup = { pos = [13248, -1800, -16378], angle = 3480, health = 200, rnd = 6114, camera = 5, flags = [[1, 1]] }
 requires = ["room == 6:0"]
 record = "--start claire --rush 328 --warp 600:13248:-1800:-16378:3480:5 --flag 1:1"
 expect = "match"
@@ -43,7 +43,7 @@ setup = { pos = [-21113, 0, -23396], angle = 2048, health = 200, rnd = 6114, cam
 requires = ["room == 6:1"]
 record = "--rush 328 --warp 601:-21113:0:-23396:2048:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.6
+frame_mean = 0.39
 
 [[run]]
 name = "sweep_601_claire_b_probe"
@@ -59,7 +59,7 @@ setup = { pos = [-21113, 0, -23396], angle = 2048, health = 200, rnd = 6114, cam
 requires = ["room == 6:1"]
 record = "--start claire --rush 328 --warp 601:-21113:0:-23396:2048:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.61
+frame_mean = 0.39
 
 [[run]]
 name = "sweep_602_leon_b_probe"
@@ -103,7 +103,7 @@ setup = { pos = [-23437, -5400, -4400], angle = 616, health = 200, rnd = 6114, c
 requires = ["room == 6:3"]
 record = "--rush 328 --warp 603:-23437:-5400:-4400:616:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.38
+frame_mean = 0.2
 
 [[run]]
 name = "sweep_603_claire_b_probe"
@@ -119,7 +119,7 @@ setup = { pos = [-23437, -5400, -4400], angle = 616, health = 200, rnd = 6114, c
 requires = ["room == 6:3"]
 record = "--start claire --rush 328 --warp 603:-23437:-5400:-4400:616:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.38
+frame_mean = 0.19
 
 [[run]]
 name = "sweep_604_leon_b_probe"
@@ -133,7 +133,7 @@ setup = { pos = [-25346, -18000, -14052], angle = 0, health = 200, rnd = 6114, c
 requires = ["room == 6:4"]
 record = "--rush 328 --warp 604:-25346:-18000:-14052:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.16
+frame_mean = 0.07
 
 [[run]]
 name = "sweep_604_claire_b_probe"
@@ -149,7 +149,7 @@ setup = { pos = [-25346, -18000, -14052], angle = 0, health = 200, rnd = 6114, c
 requires = ["room == 6:4"]
 record = "--start claire --rush 328 --warp 604:-25346:-18000:-14052:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.16
+frame_mean = 0.07
 
 [[run]]
 name = "sweep_605_leon_b_probe"
@@ -163,7 +163,7 @@ setup = { pos = [-24500, 0, -24000], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 6:5"]
 record = "--rush 328 --warp 605:-24500:0:-24000:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.17
+frame_mean = 0.11
 
 [[run]]
 name = "sweep_605_claire_b_probe"
@@ -179,7 +179,7 @@ setup = { pos = [-24500, 0, -24000], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 6:5"]
 record = "--start claire --rush 328 --warp 605:-24500:0:-24000:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.17
+frame_mean = 0.1
 
 [[run]]
 name = "sweep_606_leon_b_probe"
@@ -219,7 +219,7 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-21305, 0, -23400], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
+setup = { pos = [-21329, 0, -23624], angle = 2291, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 6:7"]
 record = "--rush 328 --warp 607:-21329:0:-23624:2291:0 --flag 1:1"
 expect = "match"
@@ -253,7 +253,7 @@ setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera
 requires = ["room == 6:8"]
 record = "--rush 328 --warp 608:-8895:0:7625:1024:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.33
+frame_mean = 0.16
 
 [[run]]
 name = "sweep_608_claire_b_probe"
@@ -269,7 +269,7 @@ setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera
 requires = ["room == 6:8"]
 record = "--start claire --rush 328 --warp 608:-8895:0:7625:1024:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.32
+frame_mean = 0.15
 
 [[run]]
 name = "sweep_609_leon_b_probe"
@@ -313,7 +313,7 @@ setup = { pos = [-9505, 0, -17209], angle = 2728, health = 200, rnd = 6114, came
 requires = ["room == 6:16"]
 record = "--rush 328 --warp 60A:-9505:0:-17209:2728:0 --flag 1:1"
 expect = "match"
-frame_mean = 1.19
+frame_mean = 0.96
 
 [[run]]
 name = "sweep_60a_claire_b_probe"
@@ -329,7 +329,7 @@ setup = { pos = [-9505, 0, -17209], angle = 2728, health = 200, rnd = 6114, came
 requires = ["room == 6:16"]
 record = "--start claire --rush 328 --warp 60A:-9505:0:-17209:2728:0 --flag 1:1"
 expect = "match"
-frame_mean = 1.17
+frame_mean = 0.94
 
 [[run]]
 name = "sweep_60b_leon_b_probe"
@@ -403,7 +403,7 @@ setup = { pos = [-20729, 0, -24149], angle = 2160, health = 200, rnd = 6114, cam
 requires = ["room == 6:19"]
 record = "--rush 328 --warp 60D:-20729:0:-24149:2160:0 --flag 1:1"
 expect = "match"
-frame_mean = 16.2
+frame_mean = 15.34
 
 [[run]]
 name = "sweep_60d_claire_b_probe"
@@ -419,7 +419,7 @@ setup = { pos = [-20729, 0, -24149], angle = 2160, health = 200, rnd = 6114, cam
 requires = ["room == 6:19"]
 record = "--start claire --rush 328 --warp 60D:-20729:0:-24149:2160:0 --flag 1:1"
 expect = "match"
-frame_mean = 16.45
+frame_mean = 15.58
 
 [[run]]
 name = "sweep_60e_leon_b_probe"
@@ -432,9 +432,7 @@ frames = [344, 775]
 setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 11278, 740], [1, -20566, -32124], [2, -14135, -13880], [3, -14393, -14393], [4, -13908, -14135], [5, -17716, -25427], [6, -18762, -19000], [7, -5913, -7480], [8, 6948, 30720], [9, -13108, -13108], [10, -14104, -13880], [11, -13359, -6458], [12, -14104, -14136]], enemy_speed = [[0, -3894, 4109, -7967], [1, -20566, -32124, -31609], [2, -14110, -14136, -8247], [3, -14393, -14393, -7480], [4, -13879, -14135, -14645], [5, -21044, -21075, -25417], [6, -18743, -14392, -17472], [7, 0, 0, 0], [8, 16204, 128, 16973], [9, -13108, -13108, -13876], [10, -14104, -13880, -7454], [11, -13359, -6458, -13365], [12, -14136, -7454, -7480]] }
 requires = ["room == 6:20"]
 record = "--rush 328 --warp 60E:-26256:-18000:-22254:115:0 --flag 1:1"
-expect = { tick = 344, fields = ["fgcom"], note = "fgcom: ref=0000000000000000000000000000000000000000004000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000" }
-matched = "431/432"
-differs = "fgcom 1"
+expect = "match"
 frame_mean = 0.77
 
 [[run]]
@@ -450,9 +448,7 @@ frames = [344, 775]
 setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 11278, 740], [1, -20566, -32124], [2, -14135, -13880], [3, -14393, -14393], [4, -13908, -14135], [5, -17716, -25427], [6, -18762, -19000], [7, -5913, -7480], [8, 6948, 30720], [9, -13108, -13108], [10, -14104, -13880], [11, -13359, -6458], [12, -14104, -14136]], enemy_speed = [[0, -3894, 4109, -7967], [1, -20566, -32124, -31609], [2, -14110, -14136, -8247], [3, -14393, -14393, -7480], [4, -13879, -14135, -14645], [5, -21044, -21075, -25417], [6, -18743, -14392, -17472], [7, 0, 0, 0], [8, 16204, 128, 16973], [9, -13108, -13108, -13876], [10, -14104, -13880, -7454], [11, -13359, -6458, -13365], [12, -14136, -7454, -7480]] }
 requires = ["room == 6:20"]
 record = "--start claire --rush 328 --warp 60E:-26256:-18000:-22254:115:0 --flag 1:1"
-expect = { tick = 344, fields = ["fgcom"], note = "fgcom: ref=0000000000000000000000000000000000000000004000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000" }
-matched = "431/432"
-differs = "fgcom 1"
+expect = "match"
 frame_mean = 0.77
 
 [[run]]
@@ -497,7 +493,7 @@ setup = { pos = [-24424, 0, -14288], angle = 4017, health = 200, rnd = 6114, cam
 requires = ["room == 6:22"]
 record = "--rush 328 --warp 610:-24424:0:-14288:4017:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.63
+frame_mean = 0.53
 
 [[run]]
 name = "sweep_610_claire_b_probe"
@@ -513,7 +509,7 @@ setup = { pos = [-24424, 0, -14288], angle = 4017, health = 200, rnd = 6114, cam
 requires = ["room == 6:22"]
 record = "--start claire --rush 328 --warp 610:-24424:0:-14288:4017:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.72
+frame_mean = 0.62
 
 [[run]]
 name = "sweep_611_leon_b_probe"
@@ -527,7 +523,7 @@ setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera
 requires = ["room == 6:23"]
 record = "--rush 328 --warp 611:-8895:0:7625:1024:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.33
+frame_mean = 0.16
 
 [[run]]
 name = "sweep_611_claire_b_probe"
@@ -543,7 +539,7 @@ setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera
 requires = ["room == 6:23"]
 record = "--start claire --rush 328 --warp 611:-8895:0:7625:1024:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.32
+frame_mean = 0.15
 
 [[run]]
 name = "sweep_612_leon_b_probe"
@@ -553,11 +549,11 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-24932, 0, -15200], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
+setup = { pos = [-25000, 0, -15200], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 6:24"]
 record = "--rush 328 --warp 612:-25000:0:-15200:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.47
+frame_mean = 0.22
 
 [[run]]
 name = "sweep_612_claire_b_probe"
@@ -573,7 +569,7 @@ setup = { pos = [-25000, 0, -15200], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 6:24"]
 record = "--start claire --rush 328 --warp 612:-25000:0:-15200:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.51
+frame_mean = 0.25
 
 [[run]]
 name = "sweep_613_leon_b_probe"
@@ -587,7 +583,7 @@ setup = { pos = [-26300, 0, -18000], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 6:25"]
 record = "--rush 328 --warp 613:-26300:0:-18000:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.32
+frame_mean = 0.27
 
 [[run]]
 name = "sweep_613_claire_b_probe"
@@ -603,7 +599,7 @@ setup = { pos = [-26300, 0, -18000], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 6:25"]
 record = "--start claire --rush 328 --warp 613:-26300:0:-18000:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.32
+frame_mean = 0.26
 
 [[run]]
 name = "sweep_614_leon_b_probe"
@@ -617,7 +613,7 @@ setup = { pos = [1772, 0, -14819], angle = 2048, health = 200, rnd = 6114, camer
 requires = ["room == 6:32"]
 record = "--rush 328 --warp 614:1772:0:-14819:2048:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.3
+frame_mean = 0.09
 
 [[run]]
 name = "sweep_614_claire_b_probe"
@@ -633,7 +629,7 @@ setup = { pos = [1772, 0, -14819], angle = 2048, health = 200, rnd = 6114, camer
 requires = ["room == 6:32"]
 record = "--start claire --rush 328 --warp 614:1772:0:-14819:2048:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.3
+frame_mean = 0.08
 
 [[run]]
 name = "sweep_615_leon_b_probe"
@@ -643,11 +639,11 @@ input = "sweep_probe.txt"
 input_shift = 344
 ticks = 776
 frames = [344, 775]
-setup = { pos = [-25526, 0, -12110], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -3568, 19947], [1, 25872, 0], [2, 257, 257], [3, -12594, -12594], [4, 0, 0]], enemy_speed = [[0, -12013, -1557, 11559], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 6425, 6425, 6425], [4, 0, 0, 0]] }
+setup = { pos = [-25600, 0, -12110], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -3568, 19947], [1, 25872, 0], [2, 257, 257], [3, -12594, -12594], [4, 0, 0]], enemy_speed = [[0, -12013, -1557, 11559], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 6425, 6425, 6425], [4, 0, 0, 0]] }
 requires = ["room == 6:33"]
 record = "--rush 328 --warp 615:-25600:0:-12110:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.35
+frame_mean = 0.24
 
 [[run]]
 name = "sweep_615_claire_b_probe"
@@ -663,7 +659,7 @@ setup = { pos = [-25600, 0, -12110], angle = 0, health = 200, rnd = 6114, camera
 requires = ["room == 6:33"]
 record = "--start claire --rush 328 --warp 615:-25600:0:-12110:0:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.35
+frame_mean = 0.24
 
 [[run]]
 name = "sweep_616_leon_b_probe"
@@ -677,7 +673,7 @@ setup = { pos = [-25212, 0, -16284], angle = 1832, health = 200, rnd = 6114, cam
 requires = ["room == 6:34"]
 record = "--rush 328 --warp 616:-25212:0:-16284:1832:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.31
+frame_mean = 0.19
 
 [[run]]
 name = "sweep_616_claire_b_probe"
@@ -693,7 +689,7 @@ setup = { pos = [-25212, 0, -16284], angle = 1832, health = 200, rnd = 6114, cam
 requires = ["room == 6:34"]
 record = "--start claire --rush 328 --warp 616:-25212:0:-16284:1832:0 --flag 1:1"
 expect = "match"
-frame_mean = 0.29
+frame_mean = 0.17
 
 [[run]]
 name = "sweep_617_leon_b_probe"

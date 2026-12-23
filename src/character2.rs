@@ -135,11 +135,28 @@ fn player_atd(game: &GameState, pos: [i32; 3]) -> crate::zombie2::Atd {
     }
 }
 
+/// The player's `Atd[0]` before any `Oba_ck_em2` has placed it. `Pl_init`
+/// writes its sizes, and neither it, `Player_set`, `Set_room` nor `Set_door`
+/// its `X`, `Y` and `Z`: they hold what the work's memory did, which for a
+/// game the title starts is nothing (`Init_global`, `0x4C4D70`, clears the
+/// work before every one). The first to place it is the last stopped pass's
+/// `Oba_ck_em2`, or a later one for a player whose `Type` has 0x8000, whom
+/// `Game_loop` gives none. Until then the other bodies check the box there
+/// and not on the player: a zombie whose box the door's place is in stays
+/// put through the load, the pass's `Oba_ck_em2` pushes the player out of
+/// it, and the zombie's own `Oba_ck_em` pushes it out of the player on its
+/// first live tick.
+fn unplaced_player_atd(game: &GameState) -> crate::zombie2::Atd {
+    crate::zombie2::Atd {
+        at: [0; 3],
+        ..player_atd(game, [0; 3])
+    }
+}
+
 /// `Pl_init`'s `Atd[0]`: the sizes of the player it makes (`Ofs_y`, `At_w`,
 /// `At_h`, `W`), at the place the last room left the box, which it doesn't
 /// write. With none before (a new game, a load, a warp) there is none to
-/// keep: the load's first move takes a box on the player's own place
-/// (`player_atd`), where the original's holds whatever its memory did.
+/// keep ([`unplaced_player_atd`]).
 pub(crate) fn pl_init_atd(game: &mut GameState) {
     let Some(kept) = game.re2.player.atd else {
         return;
@@ -238,7 +255,8 @@ pub(crate) fn first_boxes(game: &GameState) -> Vec<crate::zombie2::Oba> {
         .collect()
 }
 
-/// The player's body as its last `Oba_ck_em2` left its box.
+/// The player's body as its last `Oba_ck_em2` left its box, or with the box
+/// where none has placed it yet ([`unplaced_player_atd`]).
 fn player_oba(game: &GameState) -> crate::zombie2::Oba {
     let player = game.entities.first().map_or([0; 3], |p| p.pos);
     crate::zombie2::Oba {
@@ -248,7 +266,7 @@ fn player_oba(game: &GameState) -> crate::zombie2::Oba {
             .re2
             .player
             .atd
-            .unwrap_or_else(|| player_atd(game, player)),
+            .unwrap_or_else(|| unplaced_player_atd(game)),
         pos: player,
     }
 }
@@ -994,7 +1012,7 @@ fn run_zombie(
             .re2
             .player
             .atd
-            .unwrap_or_else(|| player_atd(game, player)),
+            .unwrap_or_else(|| unplaced_player_atd(game)),
         pos: player,
     }];
     bodies.extend(slot_bodies(game));
@@ -4743,12 +4761,8 @@ pub(crate) mod tests {
         assert_eq!(game.re2.player.atd, None, "none before: none yet");
     }
 
-    /// `Game_loop` runs `Oba_ck_em2` once a tick, a held one too: where the
-    /// player's own tick didn't push, the push runs from where the player
-    /// stands; where it did, it doesn't run twice; a player whose `Type` has
-    /// 0x8000 isn't pushed.
-    #[test]
-    fn the_push_runs_once_a_tick_with_the_player_held_too() {
+    /// Kendo standing at the origin of room 101, with a body 450 wide.
+    fn kendo_at_origin() -> (RoomId, Character) {
         let room = RoomId::parse("1010").unwrap();
         let mut body = crate::player::spawn(room, &RoomState::default());
         body.pos = [0, 0, 0];
@@ -4774,6 +4788,16 @@ pub(crate) mod tests {
             partner: None,
             zombie: None,
         };
+        (room, kendo)
+    }
+
+    /// `Game_loop` runs `Oba_ck_em2` once a tick, a held one too: where the
+    /// player's own tick didn't push, the push runs from where the player
+    /// stands; where it did, it doesn't run twice; a player whose `Type` has
+    /// 0x8000 isn't pushed.
+    #[test]
+    fn the_push_runs_once_a_tick_with_the_player_held_too() {
+        let (room, kendo) = kendo_at_origin();
         let setup = || {
             let mut game = GameState::default();
             game.id = room;
@@ -4806,6 +4830,165 @@ pub(crate) mod tests {
         oba_ck_em2_unmoved(&mut game, &mut player);
         assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
         assert_eq!(game.re2.player.atd, None);
+    }
+
+    /// A start's last stopped pass pushes the player out of a character's box
+    /// before the first live tick (the original's tick 343 of a warp: rooms
+    /// 503's and 700's partner in scenario B), so the character's own first
+    /// move finds nothing to push itself out of; and it leaves `Atd[0]` where
+    /// the player stood, for a script of that tick that moves the player away
+    /// (room 113's). A place the load's scripts gave is where the pass finds
+    /// the player, and the pushed place lands with it; a player whose `Type`
+    /// has 0x8000 isn't pushed.
+    #[test]
+    fn a_starts_last_stopped_pass_pushes_the_player_out_of_a_character() {
+        let (room, kendo) = kendo_at_origin();
+        let setup = || {
+            let mut game = GameState::default();
+            game.id = room;
+            game.is_re2_room = true;
+            game.re2.characters.0 = vec![Some(Box::new(kendo.clone()))];
+            let player = crate::player::spawn(room, &RoomState::default());
+            (game, player)
+        };
+        let settle = crate::engine::settle_re2_start;
+
+        let (mut game, mut player) = setup();
+        player.pos = [-850, 0, 0];
+        game.entities[0].pos = player.pos;
+        game.re2.player.neck.position = Some([-840, -1500, 20]);
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(player.pos, [-901, 0, 0], "the player is the one pushed");
+        assert_eq!(
+            game.re2.player.neck.position,
+            Some([-891, -1500, 20]),
+            "the pass's draw has the head on the pushed body"
+        );
+        assert_eq!(game.entities[0].pos, [-901, 0, 0]);
+        assert_eq!(player.collision_mirror, [-901, 0]);
+        let kendo_at = |game: &GameState| game.re2.characters.0[0].as_ref().unwrap().body.pos;
+        assert_eq!(kendo_at(&game), [0, 0, 0]);
+        assert_eq!(game.re2.player.atd.map(|atd| atd.at[0]), Some(-901));
+        assert!(!game.re2.player.oba_ran, "the first live tick pushes too");
+
+        // Clear of every box: nothing moves, and `Atd[0]` is where the player stands.
+        let (mut game, mut player) = setup();
+        player.pos = [-5000, 0, 300];
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(player.pos, [-5000, 0, 300]);
+        let atd = game.re2.player.atd.unwrap();
+        assert_eq!([atd.at[0], atd.at[2]], [-5000, 300]);
+
+        // The load's `pos_set` waits for the first live pass, but the pass
+        // pushes from it.
+        let (mut game, mut player) = setup();
+        player.pos = [-5000, 0, 300];
+        game.re2.pending_player.pos = Some([-850, 0, 0]);
+        game.re2.pending_player.warp = Some([-850, 0, 0]);
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(player.pos, [-5000, 0, 300], "not moved yet");
+        assert_eq!(game.re2.pending_player.pos, Some([-901, 0, 0]));
+        assert_eq!(game.re2.pending_player.warp, Some([-901, 0, 0]));
+
+        let (mut game, mut player) = setup();
+        player.pos = [-850, 0, 0];
+        game.re2.player.kind |= player2::KIND_NOT_MOVED;
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
+        assert_eq!(game.re2.player.atd, None);
+
+        // A head placed with its body (`place_neck`) follows the push once:
+        // the tick's own follow, from the settled place, adds nothing.
+        let (mut game, mut player) = setup();
+        player.pos = [-850, 0, 0];
+        game.re2.player.neck.position = Some([-840, -1500, 20]);
+        game.re2.player.neck.body = Some(player.pos);
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(game.re2.player.neck.body, Some([-901, 0, 0]));
+        player2::follow_pushes(&mut game.re2.player, player.pos);
+        assert_eq!(game.re2.player.neck.position, Some([-891, -1500, 20]));
+
+        // `Set_door` wrote `Old_x`, `Old_y` and `Old_z` with the door's
+        // place, and the load's `pos_set` moved `Pos` alone: the push starts
+        // from the door's. From a door above the body's height and across
+        // it, `Oba_ck_hit` takes the player through to the far side, where a
+        // push from the scripted place itself would put them back out the
+        // near one (-901). Both olds are the settled place afterwards.
+        let (mut game, mut player) = setup();
+        player.pos = [1000, -9000, 0];
+        game.re2.pending_player.pos = Some([-850, 0, 0]);
+        game.re2.pending_player.warp = Some([1000, -9000, 0]);
+        settle(&RoomState::default(), &mut game, &mut player);
+        let settled = game.re2.pending_player.pos.unwrap();
+        assert!(settled[0] > -850, "through to the far side: {settled:?}");
+        assert_eq!(game.re2.pending_player.warp, Some(settled));
+        // With no push, too: the first live tick's old place is the pass's.
+        let (mut game, mut player) = setup();
+        player.pos = [-5000, 0, 300];
+        game.re2.pending_player.pos = Some([-3000, 0, 300]);
+        game.re2.pending_player.warp = Some([-5000, 0, 300]);
+        settle(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(game.re2.pending_player.pos, Some([-3000, 0, 300]));
+        assert_eq!(game.re2.pending_player.warp, Some([-3000, 0, 300]));
+    }
+
+    /// The pass's `Sce_at` runs with the scheduler off (`fg_stop`'s
+    /// `0x2000000` is in the load's `0xEF000000`): a damage area the player
+    /// starts in hits before play, so the first live `Player_move` plays the
+    /// hit (the original's tick 343 of a warp into room 10A's fire), where an
+    /// event area waits for a pass that isn't stopped (`Sce_Event` alone
+    /// tests the stop).
+    #[test]
+    fn a_starts_last_stopped_pass_runs_the_areas_but_no_event() {
+        use crate::scd2::vm::Host;
+        let room = RoomId::parse("1010").unwrap();
+        let mut game = GameState::default();
+        game.id = room;
+        game.is_re2_room = true;
+        let mut player = crate::player::spawn(room, &RoomState::default());
+        player.pos = [500, 0, 500];
+        game.entities[0].health = 100;
+        let aot_set = crate::scd2::opcode::lookup(0x2C).unwrap();
+        // Slot 3: `Sce_Damage` (kind 0, 10 points) on the body, the player's.
+        let damage = [3, 11, 0x41, 0, 0, 0, 0, 1000, 1000, 0, 0, 10, 0, 0, 0];
+        // Slot 4: `Sce_Event` (script 0, procedure 3) on the same box.
+        let event = [4, 5, 0x41, 0, 0, 0, 0, 1000, 1000, 0, 0, 0, 3, 0, 0];
+        for area in [damage, event] {
+            crate::scd2::host::GameHost { game: &mut game }.exec(0, aot_set, &area);
+        }
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut player);
+        assert_eq!(game.entities[0].health, 90);
+        assert_eq!(game.re2.player.routine[0], 2, "`Pl_damage` is next");
+        assert!(game.re2.pending_damage.is_empty());
+        assert!(game.re2.pending_events.is_empty(), "the event waits");
+        assert!(!game.re2.areas_stopped && !game.re2.stopped_door);
+        // `Sce_Damage` staggers `Pos` after `Sca_ck_em` has stored its old
+        // place, which stays where the pushes left the player.
+        assert_ne!(player.pos, [500, 0, 500], "staggered");
+        assert_eq!(player.collision_mirror, [500, 500]);
+        assert_eq!(game.entities[0].pos, player.pos);
+
+        // A pending place keeps both: the place for the first live pass,
+        // and the old one as the warp it lands with.
+        let mut waiting = crate::player::spawn(room, &RoomState::default());
+        game.re2.player = Default::default();
+        game.re2.pending_player.pos = Some([500, 0, 500]);
+        game.re2.pending_player.warp = Some([500, 0, 500]);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut waiting);
+        assert_eq!(game.re2.pending_player.pos, Some(player.pos));
+        assert_eq!(game.re2.pending_player.warp, Some([500, 0, 500]));
+
+        // A `Type` of 0x8000 holds `Player_move` and the pushes, not `Sce_at`.
+        let mut held = crate::player::spawn(room, &RoomState::default());
+        held.pos = [500, 0, 500];
+        game.re2.pending_player = Default::default();
+        game.re2.player = Default::default();
+        game.re2.player.kind |= player2::KIND_NOT_MOVED;
+        held.collision_mirror = [400, 450];
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut held);
+        assert_eq!(game.entities[0].health, 70);
+        assert_eq!(game.re2.player.atd, None, "no push");
+        assert_eq!(held.collision_mirror, [400, 450], "nor `Sca_ck_em`");
     }
 
     /// Ben's part 8 at (1000, -500, 2000), turned a quarter round.
@@ -4944,6 +5127,65 @@ pub(crate) mod tests {
         assert_ne!(spider.body.pos[0], 300, "the body was pushed");
         assert_eq!([neck[0], neck[2]], [spider.body.pos[0], spider.body.pos[2]]);
         assert_eq!(spider.work.neck.joint, Some(8));
+    }
+
+    /// Until an `Oba_ck_em2` places the player's box, the other bodies check
+    /// it where the work's memory has it, the origin, and not on the player:
+    /// an enemy the door's place is inside stays there through the load, and
+    /// one by the origin is pushed out of the box. A box a last room left is
+    /// checked where it is.
+    #[test]
+    fn an_enemy_checks_the_players_unplaced_box_at_the_origin() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let room = RoomState::default();
+        let door = [5200, 0, 300];
+        let run = |from: i32, kept: Option<[i32; 3]>, loading: bool| {
+            let mut spider = sherry(0);
+            spider.id = crate::zombie2::SPIDER_ID;
+            spider.model = crate::zombie2::SPIDER_ID;
+            spider.partner = None;
+            spider.work.routine = [1, 0, 0, 0];
+            spider.work.bank = player2::Bank::Pld;
+            spider.body.pos = [from, 0, 300];
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.atd = crate::zombie2::Atd {
+                ofs_y: -1000,
+                at_w: 300,
+                at_h: 1000,
+                w: 300,
+                ..Default::default()
+            };
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![None, None];
+            game.re2.pending_player.pos = Some(door);
+            game.re2.player.atd = kept.map(|at| player_atd(&game, at));
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                None,
+                &mut spider,
+                &mut zombie,
+                1,
+                &model,
+                loading,
+                true,
+            );
+            spider.body.pos[0]
+        };
+        let far = Some([90000, 0, 90000]);
+        for loading in [true, false] {
+            let clear = run(5000, far, loading);
+            assert_eq!(
+                run(5000, None, loading),
+                clear,
+                "not out of the door's place"
+            );
+            assert!(run(5000, Some(door), loading) < clear - 100, "a kept box");
+            let clear = run(100, far, loading);
+            assert!(run(100, None, loading) > clear + 100, "out of the origin's");
+        }
     }
 
     /// `Game_loop` runs `splayer_work`, then the enemy slots from 0: slot 0's

@@ -43,7 +43,7 @@ setup = { pos = [-5875, 0, -7964], angle = 2048, health = 200, rnd = 6114, camer
 requires = ["room == 7:1"]
 record = "--rush 328 --warp 701:-5875:0:-7964:2048:0"
 expect = "match"
-frame_mean = 1.25
+frame_mean = 1.09
 
 [[run]]
 name = "sweep_701_claire_a_probe"
@@ -59,7 +59,7 @@ setup = { pos = [-5875, 0, -7964], angle = 2048, health = 200, rnd = 6114, camer
 requires = ["room == 7:1"]
 record = "--start claire --rush 328 --warp 701:-5875:0:-7964:2048:0"
 expect = "match"
-frame_mean = 1.24
+frame_mean = 1.08
 
 [[run]]
 name = "sweep_702_leon_a_probe"
@@ -102,10 +102,8 @@ frames = [344, 775]
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "340/432"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
-frame_mean = 0.54
+expect = "match"
+frame_mean = 0.28
 
 [[run]]
 name = "sweep_703_claire_a_probe"
@@ -120,9 +118,7 @@ frames = [344, 775]
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "431/432"
-differs = "pneck 1"
+expect = "match"
 frame_mean = 0.17
 
 [[run]]

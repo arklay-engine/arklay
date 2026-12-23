@@ -13,13 +13,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7512, -7200, -24259], angle = 0, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[32, 5]] }
+setup = { pos = [-7680, -7200, -25200], angle = 0, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-7680:-7200:-25200:0:0"
-expect = { tick = 344, fields = ["mot", "p.angle", "pneck"], note = "mot: ref=1,0,0,1,6,0,70,0,0 ark=0,0,2,1,6,0,0,0,0; p.angle: ref=4048 ark=0; pneck: ref=-7546,-9547,-24262 ark=-7552,-9546,-24259" }
-matched = "0/300"
-differs = "esp90 279, esp88 263, mot 218, pneck 170, esp86 149, esp82 133, esp83 127, esp89 115, esp84 108, esp81 90, p.angle 74, esp80 67, esp79 48, esp78 46, esp85 46, espk 45, espn 45, p.z 39, p.x 28, esp77 26, esp87 25, om2 22, rng 11, esp49 10, esp50 10, esp51 10, esp52 10, esp53 10, esp54 10, esp55 10, esp56 10, esp57 10, esp58 10, esp59 10, esp60 10, esp61 10, esp62 10, esp63 10, esp64 10, esp65 10, esp66 10, esp67 10, esp68 10, esp69 10, esp70 10, esp71 10, esp72 10, esp73 10, esp74 10, esp75 10, esp76 10, esp45 9, esp46 9, esp47 9, esp48 9, p.y 8, esp94 6, esp95 6, esp42 5, esp43 5, esp44 5, fgroom 5, p.as 4, cam 3, esp91 2, esp92 2, esp93 2, atsce 1, es 1, fgstat 1, om3 1, om4 1"
-frame_mean = 2.47
+expect = "match"
+frame_mean = 2.23
 reached = "no"
 
 [[run]]
@@ -34,13 +32,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7512, -7200, -24259], angle = 3052, health = 200, rnd = 6114, camera = 9, enemy_life_u = [[32, 5]] }
+setup = { pos = [-25800, -9000, -14760], angle = 3052, health = 200, rnd = 6114, camera = 9, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-25800:-9000:-14760:3052:9"
-expect = { tick = 344, fields = ["atsce", "mot", "p.angle", "pneck"], note = "atsce: ref=ff ark=03; mot: ref=1,0,0,1,6,0,70,0,0 ark=0,0,2,1,6,0,0,0,0; p.angle: ref=3004 ark=3052; pneck: ref=-7509,-9547,-24293 ark=-7511,-9546,-24298" }
-matched = "0/300"
-differs = "rng 292, esp88 239, esp86 221, esp85 219, atsce 203, mot 198, pneck 163, esp81 108, esp83 102, esp84 102, espk 93, espn 93, esp80 85, esp82 84, esp79 81, p.angle 58, esp78 57, esp76 54, esp77 44, p.z 39, esp90 37, esp55 31, esp56 31, esp57 31, esp64 31, esp65 31, esp66 31, esp73 31, esp74 31, esp75 31, esp45 30, esp46 30, esp47 30, esp48 30, esp53 30, esp58 30, esp62 30, esp67 30, esp71 30, esp54 29, esp59 29, esp60 29, esp61 29, esp63 29, esp68 29, esp69 29, esp70 29, esp72 29, p.x 28, esp42 26, esp43 26, esp44 26, esp52 26, esp87 24, esp51 22, om2 22, p.y 22, esp50 18, esp89 18, esp94 17, esp95 17, esp49 15, esp39 7, esp40 7, esp41 7, esp36 6, esp37 6, esp38 6, esp10 5, esp11 5, esp12 5, esp13 5, esp14 5, esp15 5, esp16 5, esp17 5, esp18 5, esp19 5, esp20 5, esp21 5, esp22 5, esp23 5, esp24 5, esp25 5, esp26 5, esp27 5, esp28 5, esp29 5, esp30 5, esp31 5, esp32 5, esp33 5, esp34 5, esp5 5, esp6 5, esp7 5, esp8 5, esp9 5, fgroom 5, p.as 4, cam 3, esp91 2, esp92 2, esp93 2, es 1, fgstat 1, om3 1, om4 1"
-frame_mean = 3.61
+expect = "match"
+frame_mean = 2.27
 reached = "no"
 
 [[run]]
@@ -55,13 +51,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-13837, -7200, -22748], angle = 3072, health = 200, rnd = 6114, camera = 9, enemy_life_u = [[32, 5]] }
+setup = { pos = [-23040, -1800, -15000], angle = 3072, health = 200, rnd = 6114, camera = 9, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-23040:-1800:-15000:3072:9"
-expect = { tick = 344, fields = ["atsce", "esp54", "esp55", "esp56", "esp57", "esp58", "esp59", "esp60", "esp61", "esp62", "esp63", "esp64", "esp65", "esp66", "esp67", "esp68", "esp69", "esp70", "esp71", "esp72", "esp73", "esp74", "esp75", "esp76", "esp77", "esp78", "esp79", "esp80", "esp81", "esp82", "esp83", "esp84", "esp85", "esp86", "esp87", "esp88", "esp89", "esp90", "esp91", "esp92", "esp93", "esp94", "esp95", "espk", "espn", "hk", "mot", "om3", "om4", "p.angle", "p.x", "p.z", "pneck", "rng"], note = "atsce: ref=ff ark=03; esp54: ref=0,0,1c,2,b003,b,-9200,-830,-22298 ark=absent; esp55: ref=0,44,1c,2,b003,a,-9200,-1916,-22426 ark=absent; esp56: ref=0,44,1c,2,b003,6,-9200,-3224,-22554 ark=absent" }
-matched = "0/300"
-differs = "esp90 300, esp94 300, esp95 300, hk 300, mot 300, om3 300, om4 300, p.angle 300, p.x 300, p.z 300, pneck 300, rng 300, esp85 298, esp87 298, esp89 298, esp88 296, espk 296, espn 296, esp86 295, esp78 292, esp82 292, esp84 292, esp79 291, esp81 290, esp83 290, esp77 289, esp80 289, esp54 288, esp53 287, esp55 287, esp56 287, esp57 287, esp61 287, esp62 287, esp64 287, esp65 287, esp66 287, esp68 287, esp69 287, esp70 287, esp71 287, esp73 287, esp74 287, esp75 287, esp76 287, esp72 285, esp49 283, esp50 283, esp51 283, esp52 283, esp67 283, esp46 281, esp47 281, esp48 281, esp63 276, esp60 275, esp59 271, esp91 270, esp92 270, esp93 270, esp58 267, p.as 262, cam 261, atsce 203, om2 170, fgroom 105, p.y 87, esp45 71, esp43 67, esp44 67, es 60, fgstat 27, esp42 25, esp39 6, esp40 6, esp41 6, esp36 5, esp37 5, esp38 5, esp10 4, esp11 4, esp12 4, esp13 4, esp14 4, esp15 4, esp16 4, esp17 4, esp18 4, esp19 4, esp20 4, esp21 4, esp22 4, esp23 4, esp24 4, esp25 4, esp26 4, esp27 4, esp28 4, esp29 4, esp30 4, esp31 4, esp32 4, esp33 4, esp34 4, esp5 4, esp6 4, esp7 4, esp8 4, esp9 4"
-frame_mean = 14.64
+expect = "match"
+frame_mean = 0.18
 reached = "no"
 
 [[run]]
@@ -76,13 +70,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7512, -7200, -24259], angle = 0, health = 200, rnd = 6114, camera = 2, enemy_life_u = [[32, 5]] }
+setup = { pos = [-17040, -7200, -25320], angle = 0, health = 200, rnd = 6114, camera = 2, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-17040:-7200:-25320:0:2"
-expect = { tick = 344, fields = ["mot", "p.angle", "pneck"], note = "mot: ref=1,0,0,1,6,0,70,0,0 ark=0,0,2,1,6,0,0,0,0; p.angle: ref=4048 ark=0; pneck: ref=-7546,-9547,-24262 ark=-7552,-9546,-24259" }
-matched = "0/300"
-differs = "esp90 279, esp88 263, mot 218, pneck 170, esp86 149, esp82 133, esp83 127, esp89 115, esp84 108, esp81 90, p.angle 74, esp80 67, esp79 48, esp78 46, esp85 46, espk 45, espn 45, p.z 39, p.x 28, esp77 26, esp87 25, om2 22, rng 11, esp49 10, esp50 10, esp51 10, esp52 10, esp53 10, esp54 10, esp55 10, esp56 10, esp57 10, esp58 10, esp59 10, esp60 10, esp61 10, esp62 10, esp63 10, esp64 10, esp65 10, esp66 10, esp67 10, esp68 10, esp69 10, esp70 10, esp71 10, esp72 10, esp73 10, esp74 10, esp75 10, esp76 10, esp45 9, esp46 9, esp47 9, esp48 9, p.y 8, esp94 6, esp95 6, esp42 5, esp43 5, esp44 5, fgroom 5, cam 4, p.as 4, esp91 2, esp92 2, esp93 2, atsce 1, es 1, fgstat 1, om3 1, om4 1"
-frame_mean = 2.49
+expect = "match"
+frame_mean = 2.28
 reached = "yes"
 
 [[run]]
@@ -97,13 +89,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7797, -7200, -22748], angle = 0, health = 200, rnd = 6114, camera = 6, enemy_life_u = [[32, 5]] }
+setup = { pos = [-9000, 0, -18960], angle = 0, health = 200, rnd = 6114, camera = 6, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-9000:0:-18960:0:6"
-expect = { tick = 344, fields = ["atsce", "esp54", "esp55", "esp56", "esp57", "esp58", "esp59", "esp60", "esp61", "esp62", "esp63", "esp64", "esp65", "esp66", "esp67", "esp68", "esp69", "esp70", "esp71", "esp72", "esp73", "esp74", "esp75", "esp76", "esp77", "esp78", "esp79", "esp80", "esp81", "esp82", "esp83", "esp84", "esp85", "esp86", "esp87", "esp88", "esp89", "esp90", "esp91", "esp92", "esp93", "esp94", "esp95", "espk", "espn", "hk", "mot", "om3", "om4", "p.angle", "p.x", "p.z", "pneck", "rng"], note = "atsce: ref=04 ark=03; esp54: ref=0,0,1c,2,b003,b,-9200,-830,-22298 ark=absent; esp55: ref=0,44,1c,2,b003,a,-9200,-1916,-22426 ark=absent; esp56: ref=0,44,1c,2,b003,6,-9200,-3224,-22554 ark=absent" }
-matched = "0/300"
-differs = "atsce 300, esp90 300, esp95 300, espk 300, hk 300, mot 300, om3 300, om4 300, p.angle 300, p.z 300, pneck 300, rng 300, espn 299, esp89 298, esp85 297, esp87 297, esp88 297, esp86 295, esp94 295, esp91 291, esp92 291, esp93 291, esp80 288, esp68 287, esp73 287, esp74 287, esp84 287, esp65 286, esp69 286, esp71 286, esp75 286, esp76 286, esp81 286, esp56 285, esp60 285, esp78 285, esp82 285, esp83 285, esp63 284, esp70 284, esp79 284, esp66 283, esp77 283, esp62 282, esp72 282, esp64 281, esp52 280, esp61 280, esp67 280, esp55 278, esp57 276, esp54 275, esp53 272, esp45 271, esp47 270, esp49 269, esp50 269, esp58 266, esp59 265, esp46 262, esp48 262, esp51 261, p.as 241, cam 240, esp44 231, esp42 217, esp43 189, p.x 186, om2 149, esp41 99, fgroom 84, esp40 75, p.y 66, esp39 56, esp36 42, es 39, esp31 17, esp33 17, esp34 17, esp32 16, esp35 14, esp37 14, esp38 13, fgstat 6"
-frame_mean = 16.51
+expect = "match"
+frame_mean = 2.12
 reached = "yes"
 
 [[run]]
@@ -118,13 +108,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7512, -7200, -24259], angle = 3990, health = 200, rnd = 6114, camera = 9, enemy_life_u = [[32, 5]] }
+setup = { pos = [-25080, -9000, -17040], angle = 3990, health = 200, rnd = 6114, camera = 9, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-25080:-9000:-17040:3990:9"
-expect = { tick = 344, fields = ["atsce", "mot", "p.angle", "pneck"], note = "atsce: ref=ff ark=03; mot: ref=1,0,0,1,6,0,70,0,0 ark=0,0,2,1,6,0,0,0,0; p.angle: ref=3942 ark=3990; pneck: ref=-7545,-9547,-24267 ark=-7551,-9546,-24266" }
-matched = "0/300"
-differs = "rng 292, atsce 222, mot 216, pneck 170, esp82 131, espk 106, espn 106, esp83 100, esp87 97, esp84 94, esp85 90, esp81 89, esp79 84, esp80 83, p.angle 74, esp78 39, p.z 39, esp86 29, p.x 28, esp76 27, esp77 25, om2 22, esp89 17, esp94 13, esp51 12, esp52 12, esp53 12, esp54 12, esp55 12, esp56 12, esp57 12, esp60 12, esp61 12, esp62 12, esp63 12, esp64 12, esp65 12, esp66 12, esp69 12, esp70 12, esp71 12, esp72 12, esp73 12, esp74 12, esp75 12, esp45 11, esp46 11, esp47 11, esp48 11, esp50 11, esp58 11, esp59 11, esp67 11, esp68 11, p.y 10, esp49 8, esp42 7, esp43 7, esp44 7, esp95 7, fgroom 5, p.as 4, cam 3, esp91 2, esp92 2, esp93 2, es 1, fgstat 1, om3 1, om4 1"
-frame_mean = 2.06
+expect = "match"
+frame_mean = 1.81
 reached = "no"
 
 [[run]]
@@ -139,13 +127,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7512, -7200, -24259], angle = 83, health = 200, rnd = 6114, camera = 9, enemy_life_u = [[32, 5]] }
+setup = { pos = [-25080, -9000, -18360], angle = 83, health = 200, rnd = 6114, camera = 9, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-25080:-9000:-18360:83:9"
-expect = { tick = 344, fields = ["atsce", "mot", "p.angle", "pneck"], note = "atsce: ref=ff ark=03; mot: ref=1,0,0,1,6,0,70,0,0 ark=0,0,2,1,6,0,0,0,0; p.angle: ref=35 ark=83; pneck: ref=-7546,-9547,-24257 ark=-7551,-9546,-24254" }
-matched = "0/300"
-differs = "rng 292, esp86 245, atsce 226, mot 220, esp88 216, esp85 195, pneck 170, esp83 117, esp82 114, espk 107, espn 107, esp84 105, esp81 85, p.angle 78, esp80 67, esp79 66, p.z 39, esp78 35, p.x 28, esp76 24, esp77 22, om2 22, esp87 14, esp90 14, esp94 9, esp49 8, esp50 8, esp51 8, esp52 8, esp53 8, esp54 8, esp55 8, esp56 8, esp57 8, esp58 8, esp59 8, esp60 8, esp61 8, esp62 8, esp63 8, esp64 8, esp65 8, esp66 8, esp67 8, esp68 8, esp69 8, esp70 8, esp71 8, esp72 8, esp73 8, esp74 8, esp75 8, esp45 7, esp46 7, esp47 7, esp48 7, p.y 6, esp95 5, fgroom 5, p.as 4, cam 3, esp42 3, esp43 3, esp44 3, esp91 2, esp92 2, esp93 2, es 1, fgstat 1, om3 1, om4 1"
-frame_mean = 2.02
+expect = "match"
+frame_mean = 1.85
 reached = "no"
 
 [[run]]
@@ -178,13 +164,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7512, -7200, -24259], angle = 2149, health = 200, rnd = 6114, camera = 3, enemy_life_u = [[32, 5]] }
+setup = { pos = [-26400, -7200, -24120], angle = 2149, health = 200, rnd = 6114, camera = 3, enemy_life_u = [[32, 5]] }
 requires = ["room == 4:0"]
 record = "--start claire --rush 328 --warp 400:-26400:-7200:-24120:2149:3"
-expect = { tick = 344, fields = ["mot"], note = "mot: ref=2,0,0,0,7,0,70,0,0 ark=0,0,2,1,6,0,0,0,0" }
-matched = "0/300"
-differs = "mot 186, pneck 151, esp81 134, esp83 124, esp84 122, esp90 112, esp80 110, esp82 108, esp88 95, esp79 71, esp78 70, esp76 66, esp87 63, esp77 56, espk 51, espn 51, esp45 42, esp46 42, esp47 42, esp48 42, esp58 42, esp67 42, esp71 42, esp54 41, esp55 41, esp56 41, esp59 41, esp60 41, esp61 41, esp63 41, esp64 41, esp65 41, esp66 41, esp68 41, esp69 41, esp70 41, esp72 41, esp73 41, esp74 41, esp75 41, p.angle 41, esp85 40, esp57 39, esp62 39, p.z 39, esp42 38, esp43 38, esp44 38, esp53 36, esp52 32, esp86 30, esp51 28, p.x 28, esp50 26, esp49 24, esp94 23, esp95 23, om2 22, p.y 22, esp36 18, esp37 18, esp38 18, esp12 17, esp24 17, esp27 17, esp6 17, esp7 17, esp14 16, esp15 16, esp16 16, esp17 16, esp19 16, esp23 16, esp32 16, esp34 16, esp39 16, esp40 16, esp41 16, esp10 15, esp13 15, esp22 15, esp25 15, esp18 14, esp20 14, esp21 14, esp26 14, esp5 14, esp9 14, esp11 13, esp28 13, esp29 13, esp30 13, esp31 13, esp33 13, esp8 13, rng 11, fgroom 5, p.as 4, cam 3, esp91 2, esp92 2, esp93 2, fgstat 2, atsce 1, es 1, esp89 1, om3 1, om4 1"
-frame_mean = 2.6
+expect = "match"
+frame_mean = 2.18
 reached = "no"
 
 [[run]]
@@ -323,9 +307,7 @@ frame_stride = 32
 setup = { pos = [-17520, 0, -22800], angle = 1024, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, -17520, -22800]], enemy_speed = [[0, -8189, 11328, 16160]], enemy_life_u = [["400:32", 5]] }
 requires = ["room == 4:1"]
 record = "--start claire --rush 328 --warp 401:-17520:0:-22800:1024:8"
-expect = { tick = 413, fields = ["esp63", "esp72", "esp81"], note = "esp63: ref=0,0,1a,0,b003,4,-8834,-8189,-25824 ark=0,0,1a,0,b003,4,-8826,-8189,-25877; esp72: ref=0,0,1a,0,b003,2,-8861,-8189,-25883 ark=0,0,1a,0,b003,2,-8869,-8189,-25830; esp81: ref=0,0,1a,0,b003,4,-8945,-8195,-26019 ark=0,0,1a,0,b003,4,-9008,-8195,-26029" }
-matched = "286/300"
-differs = "esp72 14, esp63 12, esp81 12"
+expect = "match"
 frame_mean = 0.03
 reached = "room 400"
 
@@ -362,9 +344,7 @@ frame_stride = 32
 setup = { pos = [-20160, -7200, -22800], angle = 1041, health = 200, rnd = 6114, camera = 8, enemy_life_u = [["400:32", 5]] }
 requires = ["room == 4:1"]
 record = "--start claire --rush 328 --warp 401:-20160:-7200:-22800:1041:8"
-expect = { tick = 413, fields = ["esp83", "esp84", "esp87"], note = "esp83: ref=0,0,1a,0,b003,4,-8822,-8189,-25872 ark=0,0,1a,0,b003,4,-8826,-8189,-25877; esp84: ref=0,0,1a,0,b003,5,-8873,-8189,-25835 ark=0,0,1a,0,b003,5,-8869,-8189,-25830; esp87: ref=0,0,1a,0,b003,2,-9002,-8195,-26034 ark=0,0,1a,0,b003,2,-9008,-8195,-26029" }
-matched = "286/300"
-differs = "esp87 14, esp83 12, esp84 11"
+expect = "match"
 frame_mean = 1.4
 reached = "room 400"
 
@@ -571,7 +551,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-13075, -7200, -18600], angle = 3990, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-12480, -7200, -18600], angle = 3990, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 4:1"]
 record = "--start claire --rush 328 --warp 401:-12480:-7200:-18600:3990:2"
 expect = "match"
@@ -978,7 +958,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-13175, -7200, -18600], angle = 3990, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-12480, -7200, -18600], angle = 3990, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 4:1"]
 record = "--rush 328 --warp 401:-12480:-7200:-18600:3990:2"
 expect = "match"
@@ -2927,7 +2907,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [6351, -1800, 4080], angle = 2548, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [5760, -1800, 4080], angle = 2548, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 4:8"]
 record = "--start claire --rush 328 --warp 408:5760:-1800:4080:2548:1"
 expect = "match"
@@ -3184,7 +3164,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [6451, -1800, 4560], angle = 47, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [4680, -1800, 4560], angle = 47, health = 200, rnd = 6114, camera = 1 }
 requires = ["room == 4:8"]
 record = "--rush 328 --warp 408:4680:-1800:4560:47:1"
 expect = "match"
@@ -3808,7 +3788,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7800, -34, -25553], angle = 3543, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, 9399, -17884], [2, -30257, 28043], [3, -337, -20561], [4, 4112, 23901], [5, 2313, 23901], [6, 6425, -27111], [7, -25365, 29340], [8, 12816, -17372], [9, 23479, -27015], [10, -4286, 17124], [11, 27756, 3948], [12, 0, 0], [13, 0, 49], [14, 0, 23703], [15, 15934, 15934], [16, 15934, 15934], [17, 15934, 15934], [18, 15934, 15934], [19, 9252, 9252], [20, 9252, 9252], [21, 9252, 9252], [22, 9252, 9252], [23, 4883, 6435], ["405:0", -18688, 28592], ["405:1", 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, -26986, -26986, -26986], [2, -20017, -29815, 28043], [3, -337, -20482, 15919], [4, -27120, -27043, 7575], [5, 23824, 23901, 16925], [6, -27120, 4121, 12694], [7, 27001, 17953, 30510], [8, 9232, -28351, -17518], [9, 10423, 16945, 12733], [10, 17046, 4285, 12850], [11, 6425, 6416, -27120], [12, 0, 0, 0], [13, 0, 0, 0], [14, 0, 9282, 16599], [15, 15934, 15934, 0], [16, 15934, 15934, 15934], [17, 15934, 15934, 15934], [18, 15934, 15934, 15934], [19, 9252, 9252, 9252], [20, 9252, 9252, 9252], [21, 9252, 9252, 9252], [22, 9252, 9252, 9252], [23, 4883, 6435, 6420], ["405:0", 3, 12288, -292], ["405:1", 4384, 128, -5095]] }
+setup = { pos = [-7800, 0, -25560], angle = 3543, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, 9399, -17884], [2, -30257, 28043], [3, -337, -20561], [4, 4112, 23901], [5, 2313, 23901], [6, 6425, -27111], [7, -25365, 29340], [8, 12816, -17372], [9, 23479, -27015], [10, -4286, 17124], [11, 27756, 3948], [12, 0, 0], [13, 0, 49], [14, 0, 23703], [15, 15934, 15934], [16, 15934, 15934], [17, 15934, 15934], [18, 15934, 15934], [19, 9252, 9252], [20, 9252, 9252], [21, 9252, 9252], [22, 9252, 9252], [23, 4883, 6435], ["405:0", -18688, 28592], ["405:1", 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, -26986, -26986, -26986], [2, -20017, -29815, 28043], [3, -337, -20482, 15919], [4, -27120, -27043, 7575], [5, 23824, 23901, 16925], [6, -27120, 4121, 12694], [7, 27001, 17953, 30510], [8, 9232, -28351, -17518], [9, 10423, 16945, 12733], [10, 17046, 4285, 12850], [11, 6425, 6416, -27120], [12, 0, 0, 0], [13, 0, 0, 0], [14, 0, 9282, 16599], [15, 15934, 15934, 0], [16, 15934, 15934, 15934], [17, 15934, 15934, 15934], [18, 15934, 15934, 15934], [19, 9252, 9252, 9252], [20, 9252, 9252, 9252], [21, 9252, 9252, 9252], [22, 9252, 9252, 9252], [23, 4883, 6435, 6420], ["405:0", 3, 12288, -292], ["405:1", 4384, 128, -5095]] }
 requires = ["room == 4:17"]
 record = "--start claire --rush 328 --warp 40B:-7800:0:-25560:3543:0"
 expect = "match"
@@ -3961,7 +3941,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-25920, -83, -14400], angle = 3098, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-25920, -129, -14400], angle = 3098, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 4:19"]
 record = "--start claire --rush 328 --warp 40D:-25920:-129:-14400:3098:4"
 expect = "match"
@@ -4014,7 +3994,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-25920, -103, -14520], angle = 3096, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [-25920, -129, -14520], angle = 3096, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 4:19"]
 record = "--rush 328 --warp 40D:-25920:-129:-14520:3096:4"
 expect = "match"
@@ -4314,7 +4294,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7800, -50, -24854], angle = 276, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, 9399, -17884], [2, -30257, 28043], [3, -337, -20561], [4, 4112, 23901], [5, 2313, 23901], [6, 6425, -27111], [7, -25365, 29340], [8, 12816, -17372], [9, 23479, -27015], [10, -4286, 17124], [11, 27756, 3948], [12, 0, 0], [13, 0, 49], [14, 0, 23703], [15, 15934, 15934], [16, 15934, 15934], [17, 15934, 15934], [18, 15934, 15934], [19, -20223, 188], [20, 0, 24], [21, 16336, -465], [22, 16548, -26119], [23, 0, -379], ["401:0", -26488, -14819]], enemy_speed = [[0, -8189, 11328, 16160], [1, -26986, -26986, -26986], [2, -20017, -29815, 28043], [3, -337, -20482, 15919], [4, -27120, -27043, 7575], [5, 23824, 23901, 16925], [6, -27120, 4121, 12694], [7, 27001, 17953, 30510], [8, 9232, -28351, -17518], [9, 10423, 16945, 12733], [10, 17046, 4285, 12850], [11, 6425, 6416, -27120], [12, 0, 0, 0], [13, 0, 0, 0], [14, 0, 9282, 16599], [15, 15934, 15934, 0], [16, 15934, 15934, 15934], [17, 15934, 15934, 15934], [18, 15934, 15934, 15934], [19, -26372, 13, 0], [20, 4007, 3328, 14], [21, -111, 28319, 208], [22, 15352, -7632, 12419], [23, 8183, 245, 0], ["401:0", -8189, 11328, 16160]] }
+setup = { pos = [-7800, 0, -24840], angle = 276, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, 9399, -17884], [2, -30257, 28043], [3, -337, -20561], [4, 4112, 23901], [5, 2313, 23901], [6, 6425, -27111], [7, -25365, 29340], [8, 12816, -17372], [9, 23479, -27015], [10, -4286, 17124], [11, 27756, 3948], [12, 0, 0], [13, 0, 49], [14, 0, 23703], [15, 15934, 15934], [16, 15934, 15934], [17, 15934, 15934], [18, 15934, 15934], [19, -20223, 188], [20, 0, 24], [21, 16336, -465], [22, 16548, -26119], [23, 0, -379], ["401:0", -26488, -14819]], enemy_speed = [[0, -8189, 11328, 16160], [1, -26986, -26986, -26986], [2, -20017, -29815, 28043], [3, -337, -20482, 15919], [4, -27120, -27043, 7575], [5, 23824, 23901, 16925], [6, -27120, 4121, 12694], [7, 27001, 17953, 30510], [8, 9232, -28351, -17518], [9, 10423, 16945, 12733], [10, 17046, 4285, 12850], [11, 6425, 6416, -27120], [12, 0, 0, 0], [13, 0, 0, 0], [14, 0, 9282, 16599], [15, 15934, 15934, 0], [16, 15934, 15934, 15934], [17, 15934, 15934, 15934], [18, 15934, 15934, 15934], [19, -26372, 13, 0], [20, 4007, 3328, 14], [21, -111, 28319, 208], [22, 15352, -7632, 12419], [23, 8183, 245, 0], ["401:0", -8189, 11328, 16160]] }
 requires = ["room == 4:21"]
 record = "--start claire --rush 328 --warp 40F:-7800:0:-24840:276:0"
 expect = "match"
@@ -4333,7 +4313,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26520, -10, -25439], angle = 2480, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 16398, -3603], [1, 9399, -17884], [2, -30257, 28043], [3, -337, -20561], [4, 4112, 23901], [5, 2313, 23901], [6, 6425, -27111], [7, -25365, 29340], [8, 12816, -17372], [9, 23479, -27015], [10, -4286, 17124], [11, 27756, 3948], [12, 0, 0], [13, 0, 49], [14, 0, 23703], [15, 15934, 15934], [16, 15934, 15934], [17, 15934, 15934], [18, 15934, 15934], [19, -20223, 188], [20, 0, 24], [21, 16336, -465], [22, 16548, -26119], [23, 0, -379], ["40C:0", 16398, -3603]], enemy_speed = [[0, -8189, 11328, 16160], [1, -26986, -26986, -26986], [2, -20017, -29815, 28043], [3, -337, -20482, 15919], [4, -27120, -27043, 7575], [5, 23824, 23901, 16925], [6, -27120, 4121, 12694], [7, 27001, 17953, 30510], [8, 9232, -28351, -17518], [9, 10423, 16945, 12733], [10, 17046, 4285, 12850], [11, 6425, 6416, -27120], [12, 0, 0, 0], [13, 0, 0, 0], [14, 0, 9282, 16599], [15, 15934, 15934, 0], [16, 15934, 15934, 15934], [17, 15934, 15934, 15934], [18, 15934, 15934, 15934], [19, -26372, 13, 0], [20, 4007, 3328, 14], [21, -111, 28319, 208], [22, 15352, -7632, 12419], [23, 8183, 245, 0], ["40C:0", -8189, 11328, 16160]] }
+setup = { pos = [-26520, 0, -25440], angle = 2480, health = 200, rnd = 6114, camera = 3, enemy_dest = [[0, 16398, -3603], [1, 9399, -17884], [2, -30257, 28043], [3, -337, -20561], [4, 4112, 23901], [5, 2313, 23901], [6, 6425, -27111], [7, -25365, 29340], [8, 12816, -17372], [9, 23479, -27015], [10, -4286, 17124], [11, 27756, 3948], [12, 0, 0], [13, 0, 49], [14, 0, 23703], [15, 15934, 15934], [16, 15934, 15934], [17, 15934, 15934], [18, 15934, 15934], [19, -20223, 188], [20, 0, 24], [21, 16336, -465], [22, 16548, -26119], [23, 0, -379], ["40C:0", 16398, -3603]], enemy_speed = [[0, -8189, 11328, 16160], [1, -26986, -26986, -26986], [2, -20017, -29815, 28043], [3, -337, -20482, 15919], [4, -27120, -27043, 7575], [5, 23824, 23901, 16925], [6, -27120, 4121, 12694], [7, 27001, 17953, 30510], [8, 9232, -28351, -17518], [9, 10423, 16945, 12733], [10, 17046, 4285, 12850], [11, 6425, 6416, -27120], [12, 0, 0, 0], [13, 0, 0, 0], [14, 0, 9282, 16599], [15, 15934, 15934, 0], [16, 15934, 15934, 15934], [17, 15934, 15934, 15934], [18, 15934, 15934, 15934], [19, -26372, 13, 0], [20, 4007, 3328, 14], [21, -111, 28319, 208], [22, 15352, -7632, 12419], [23, 8183, 245, 0], ["40C:0", -8189, 11328, 16160]] }
 requires = ["room == 4:21"]
 record = "--start claire --rush 328 --warp 40F:-26520:0:-25440:2480:3"
 expect = { tick = 386, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
@@ -4554,7 +4534,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-1787, -1800, -8289], angle = 0, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[0, 234]] }
+setup = { pos = [-1570, -1800, -8160], angle = 0, health = 200, rnd = 6114, camera = 0, enemy_life_u = [[0, 234]] }
 requires = ["room == 4:22"]
 record = "--rush 328 --warp 410:-1570:-1800:-8160:0:0"
 expect = "match"
