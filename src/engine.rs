@@ -55650,6 +55650,14 @@ end
         let drawn = re2_drawn_mesh(&work, &model, None, None, &[]).unwrap();
         assert_eq!(drawn.objects[1].vertices, [[0x100, 0, 0]]);
         assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
+        // And over a part at its size.
+        let mut sizes = crate::zombie2::PartSizes::default();
+        sizes.set(1, [0x800, 0x1000, 0x1000]);
+        sizes.drawn = 0b10;
+        let places = [anim::Mat4x3::default(); 3];
+        let drawn = re2_drawn_mesh(&work, &model, None, Some(&sizes), &places).unwrap();
+        assert_eq!(drawn.objects[1].vertices, [[0x80, 0, 0]]);
+        assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
     }
 
     /// A drawer's open overwrites the close-up's view quad, the first zone
@@ -56177,8 +56185,7 @@ end
     }
 
     /// A body's shadow lies on `Game_loop`'s `Ground`: the records its `Sc_id`
-    /// takes, at the point under it with no reach, and the objects' tops. The
-    /// G adult is born on room 303's walkway, which only the enemies' bit has.
+    /// takes, at the point under it with no reach, and the objects' tops.
     #[test]
     fn re2_a_bodys_shadow_lies_on_its_own_ground() {
         use crate::objects::tests::{BOX_AT_Z, BOX_Z, box_203};
