@@ -1,4 +1,4 @@
--- arklay's start for bow_box_203: the state of the original's tick 344 after
+-- arklay's start for bow_object_203: the state of the original's tick 344 after
 -- --start claire --no-enemies --warp 203:-18700:0:-19000:1024 --life 200
 -- --give 2:0xC:60, facing room 203's box (oracle/re2.md, "Climbing onto an
 -- object"). The inputs EQUIP slot 2 through the status screen.

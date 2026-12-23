@@ -2,32 +2,34 @@
 
 # Claire's bowgun: the bolts fired level go over the box to the wall, those aimed down from the aisle stop in the floor, and those aimed down from against the box stop in it as they are let go (the first ends the tick's bolts, so the second is still let go, `bolt` `1:0`)
 [[run]]
-name = "bow_box_203"
+name = "bow_object_203"
 room = "203"
 character = 1
 player = 1
 sound = false
-setup_script = "bow_box_203.lua"
-input = "bow_box_203.txt"
+setup_script = "bow_object_203.lua"
+input = "bow_object_203.txt"
 input_shift = 344
 ticks = 1050
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,om0,bolt,esp"
 frame_stride = 8
+frames = [360, 1049]
 requires = ["bolt has 1:0"]
 expect = "match"
 record = "--start claire --no-enemies --rush 328 --warp 203:-18700:0:-19000:1024 --life 200 --give 2:0xC:60"
 
 # Leon's knife: the level and the low slash bounce off the box (`pl_mv05_w0`'s `Routine_2` 6, clip 0x10), and the high one goes over it
 [[run]]
-name = "knife_box_203"
+name = "knife_object_203"
 room = "203"
 sound = false
-setup_script = "knife_box_203.lua"
-input = "knife_box_203.txt"
+setup_script = "knife_object_203.lua"
+input = "knife_object_203.txt"
 input_shift = 344
 ticks = 880
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,om0,esp"
 frame_stride = 8
+frames = [360, 879]
 requires = ["mot[2] == 16"]
 expect = "match"
 record = "--no-enemies --rush 328 --warp 203:-18700:0:-19000:1024 --life 200"

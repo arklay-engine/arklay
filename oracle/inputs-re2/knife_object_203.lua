@@ -1,4 +1,4 @@
--- arklay's start for knife_box_203: the state of the original's tick 344
+-- arklay's start for knife_object_203: the state of the original's tick 344
 -- after --no-enemies --warp 203:-18700:0:-19000:1024 --life 200, facing room
 -- 203's box (oracle/re2.md, "Climbing onto an object"). The inputs EQUIP the
 -- knife through the status screen.
