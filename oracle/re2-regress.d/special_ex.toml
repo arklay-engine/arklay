@@ -136,7 +136,7 @@ frames = [1407, 3599]
 voice_from_ref = true
 expect = "match"
 
-# The character's choice (`ExBattle`), right to Claire; level 1: its fade in, the turns, the text and the confirm's flash and fade, to the tick the choice ends (1365).
+# The character's choice (`ExBattle`), right to Claire; level 1: its fade in, the turns, the text and the confirm's flash and fade, to the tick the choice ends (1365). The frame window is the flash's end on her raised gun, which hangs from her hand's part (0xB): on the next part along it is 3.7.
 [[run]]
 name = "special_ex_claire"
 ui = "title"
@@ -149,6 +149,7 @@ input_drop_early = true
 fields = "ti,tlogo,tfade,tx,tfade2,tfade3,snd,exb,exbm"
 frames = [189, 1365]
 frame_max_mean = 0.30
+frame_windows = [[1348, 1353, 2.9]]
 expect = "match"
 record = ""
 
