@@ -91,6 +91,23 @@ fn bank(index: i64) -> mlua::Result<Bank> {
     }
 }
 
+/// `Sca_ck_hit`'s two answers `FUN_004654f0` reads: the surface over the
+/// point, a room object's among them (`param_4` 0), and the one under it.
+fn sca_hit(
+    sca: Option<&crate::state::Sca>,
+    objects: &[crate::objects::ObjectRecord],
+    pos: [i32; 3],
+    mask: u16,
+) -> (i32, i32) {
+    let ground = crate::objects::sca_ck_hit(sca, objects, pos, 0, mask);
+    let over = if ground.blocked || ground.under_record {
+        ground.ceiling
+    } else {
+        ground.height
+    };
+    (over, ground.below.max(ground.above))
+}
+
 /// A collision record a script names, from 1.
 fn sca_record(e: &mut Api, record: i64) -> mlua::Result<&'static crate::state::ScaRect> {
     let room = e.em().mover.tick.room;
@@ -607,19 +624,10 @@ impl UserData for Api {
                 Ok((x, y, z))
             },
         );
-        // `Sca_ck_hit`'s two answers `FUN_004654f0` reads: the surface over the
-        // point and the one under it.
         methods.add_method_mut("sca_hit", |_, e, (x, y, z, mask): (i32, i32, i32, i64)| {
-            let room = e.em().mover.tick.room;
-            Ok(room.sca.as_ref().map_or((0, 0), |sca| {
-                let ground = crate::sca::ground_at(sca, [x, y, z], 0, mask as u16);
-                let over = if ground.blocked || ground.under_record {
-                    ground.ceiling
-                } else {
-                    ground.height
-                };
-                (over, ground.below.max(ground.above))
-            }))
+            let tick = &e.em().mover.tick;
+            let sca = tick.room.sca.as_ref();
+            Ok(sca_hit(sca, tick.objects, [x, y, z], mask as u16))
         });
         // `Sca_ck_hit` of a point grown by `radius`, with the room's objects
         // (`param_4` 0): its return and `DWORD_00695e74`, the lowest top that
@@ -2410,6 +2418,19 @@ mod tests {
         assert!(point_within([0, 0], [0, -701], 700));
         assert!(!point_within([0, 0], [703, 0], 700));
         assert!(!point_within([5, 5], [5, 5], 0));
+    }
+
+    /// `FUN_004654f0`'s look from inside room 203's box finds its top over the
+    /// point; without the box, and beside it, there's only the floor.
+    #[test]
+    fn sca_hit_finds_an_objects_top() {
+        use crate::objects::tests::{BOX_AT_Z, BOX_Z, box_203};
+        let objects = [box_203(BOX_Z)];
+        let inside = [-18673, -1000, BOX_AT_Z];
+        assert_eq!(sca_hit(None, &objects, inside, 0x600).0, -1800);
+        assert_eq!(sca_hit(None, &[], inside, 0x600).0, 0);
+        let beside = [-18673 + 601, -1000, BOX_AT_Z];
+        assert_eq!(sca_hit(None, &objects, beside, 0x600).0, 0);
     }
 
     /// The names a source registers through `add_method`, `add_function` or

@@ -1,0 +1,27 @@
+# room 203, facing the box: EQUIP the knife from slot 1 (as knife_118), slash at the box, walk up against it and slash level, down and up
+360 start
+364
+396 right
+400
+416 confirm
+420
+436 confirm
+440
+476 start
+480
+520 aim
+540 aim fire
+545 aim
+580
+600 up
+622
+640 aim
+660 aim fire
+665 aim
+710 aim down
+730 aim down fire
+735 aim down
+780 aim up
+800 aim up fire
+805 aim up
+850

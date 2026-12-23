@@ -1256,8 +1256,8 @@ function Re2EnemyApi:sca_face(record, x, y, z) end
 ---@return integer z
 function Re2EnemyApi:sca_onto_edge(record, x, y, z) end
 
----`Sca_ck_hit`'s two answers at a point, without the room's objects: the
----surface over it and the one under it.
+---`Sca_ck_hit`'s two answers at a point: the surface over it, a room object's
+---top among them, and the one under it.
 ---@param x integer
 ---@param y integer
 ---@param z integer

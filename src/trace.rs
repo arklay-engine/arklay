@@ -180,6 +180,9 @@ pub struct TraceTick<'a> {
     /// RE2: the slot of the room object the player stands on (`pOn_om`),
     /// the oracle's `pon` (`-` for none).
     pub re2_on_object: Option<Option<u8>>,
+    /// RE2: the bowgun's bolts off the bow ([`crate::bow2::Quiver::trace`]),
+    /// the oracle's `bolt`, while there is one.
+    pub re2_bolts: Option<String>,
     /// RE2: the script work `Sce_work_clr` resets, as the oracle's `fguse`
     /// (`fg_use`'s four words as their bytes) and `scv` (variables 0 to 3).
     pub re2_script_work: Option<String>,
@@ -473,6 +476,9 @@ impl TraceWriter {
             Some(None) => write!(self.out, " pon=-")?,
             None => {}
         }
+        if let Some(bolts) = &tick.re2_bolts {
+            write!(self.out, " bolt={bolts}")?;
+        }
         if let Some(fields) = &tick.re2_script_work {
             write!(self.out, " {fields}")?;
         }
@@ -617,6 +623,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: None,
             frame_hash: 0xDEAD_BEEF,
@@ -698,6 +705,7 @@ mod tests {
                 re2_hikidashi: None,
                 re2_objects: None,
                 re2_on_object: None,
+                re2_bolts: None,
                 re2_script_work: None,
                 re2_sounds: None,
                 frame_hash: 0,
@@ -775,6 +783,7 @@ mod tests {
                 re2_hikidashi: None,
                 re2_objects: None,
                 re2_on_object: None,
+                re2_bolts: None,
                 re2_script_work: None,
                 re2_sounds: None,
                 frame_hash: 0,
@@ -791,11 +800,15 @@ mod tests {
     }
 
     #[test]
-    fn an_re2_tick_writes_the_object_stood_on() {
+    fn an_re2_tick_writes_the_object_stood_on_and_the_bolts() {
         let game = GameState::default();
         let path = temp_path("re2-on-object");
         let mut writer = TraceWriter::create(&path).unwrap();
-        for on_object in [Some(Some(2)), Some(None), None] {
+        for (on_object, bolts) in [
+            (Some(Some(2)), Some("0:1,-5,6,7;1:0,1,2,3")),
+            (Some(None), None),
+            (None, None),
+        ] {
             let tick = TraceTick {
                 room: RoomId {
                     stage: 2,
@@ -850,6 +863,7 @@ mod tests {
                 re2_hikidashi: None,
                 re2_objects: None,
                 re2_on_object: on_object,
+                re2_bolts: bolts.map(str::to_owned),
                 re2_script_work: None,
                 re2_sounds: None,
                 frame_hash: 0,
@@ -861,7 +875,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let lines: Vec<&str> = text.lines().skip(1).collect();
         assert_eq!(lines.len(), 3);
-        assert!(lines[0].ends_with(" pon=2"));
+        assert!(lines[0].ends_with(" pon=2 bolt=0:1,-5,6,7;1:0,1,2,3"));
         assert!(lines[1].ends_with(" pon=-"));
         assert!(!lines[2].contains("pon="));
     }
@@ -925,6 +939,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: None,
             frame_hash: 0,
@@ -1012,6 +1027,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: Some(String::new()),
             frame_hash: 0,
@@ -1110,6 +1126,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: Some(String::new()),
             frame_hash: 0,
@@ -1186,6 +1203,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: None,
             frame_hash: 0,

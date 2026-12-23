@@ -1,0 +1,31 @@
+# room 203 as Claire, facing the box: EQUIP the bowgun from slot 2 (as bowgun_118), fire level over the box and twice down into it, then again from against it
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+500 aim
+530 aim fire
+534 aim
+590 aim down
+620 aim down fire
+624 aim down
+680 aim down fire
+684 aim down
+740
+770 up
+784
+800 aim
+830 aim fire
+834 aim
+880 aim down
+900 aim down fire
+904 aim down
+960 aim down fire
+964 aim down
+1020

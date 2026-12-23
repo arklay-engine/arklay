@@ -117,6 +117,32 @@ impl Quiver {
         self.last = 0;
     }
 
+    /// `ko_joint_trans2`'s `CompM`: the draw puts a bolt let go that hasn't
+    /// flown yet (one that `pl_bow` left for the next tick) on the hand as it
+    /// is drawn, unless its `Be_flg` has 0x40, as one of the three that take
+    /// turns has.
+    pub(crate) fn follow(&mut self, hand: &Matrix) {
+        for bolt in &mut self.bolts {
+            if bolt.state == 0 && bolt.flags & (DRAWN | FREE) == DRAWN {
+                bolt.world = hand.comp(&bolt.local);
+            }
+        }
+    }
+
+    /// Each bolt off the bow, for the trace: `n:state,x,y,z` (`+0x98`, and
+    /// its place in the world), joined with `;`, or nothing.
+    pub fn trace(&self) -> Option<String> {
+        let off = self.bolts.iter().enumerate();
+        let off = off.filter(|(_, bolt)| bolt.state != READY);
+        let rows: Vec<String> = off
+            .map(|(n, bolt)| {
+                let [x, y, z] = bolt.world.t;
+                format!("{n}:{},{x},{y},{z}", bolt.state)
+            })
+            .collect();
+        (!rows.is_empty()).then(|| rows.join(";"))
+    }
+
     /// `FUN_004d6e50`: let go of a bolt from the hand's `hand` matrix, on
     /// `side` 0, 1 (100 to the side) or 2 (-100). With none left on the bow,
     /// the first three take turns.
@@ -212,6 +238,8 @@ pub enum Call {
 pub struct World<'a> {
     pub bodies: &'a mut [Body],
     pub sca: Option<&'a crate::state::Sca>,
+    /// The room's objects, which stop a bolt as a wall does.
+    pub objects: &'a [crate::objects::ObjectRecord],
     pub water: &'a [crate::zombie2::WaterArea],
     pub rnd: &'a mut crate::zombie2::Rnd,
     /// `scd_var_stage` 4, room 9: a bolt's wobble there drops it 0xB4 off the
@@ -324,14 +352,10 @@ fn nearest_part(body: &Body, at: [i32; 3]) -> Option<(u8, Matrix)> {
     found
 }
 
-fn ground(sca: Option<&crate::state::Sca>, at: [i32; 3], radius: i32) -> crate::sca::Ground {
-    sca.map_or_else(
-        || crate::sca::Ground {
-            blocked: at[1] > 0,
-            ..Default::default()
-        },
-        |sca| crate::sca::ground_at(sca, at, radius, 0x2000),
-    )
+/// `Sca_ck_hit` with its object pass (`pl_bow` passes `param_4` 0 at both its
+/// calls, `0x4D7349` and `0x4D750A`): an object the bolt is in stops it.
+fn ground(world: &World<'_>, at: [i32; 3], radius: i32) -> crate::sca::Ground {
+    crate::objects::sca_ck_hit(world.sca, world.objects, at, radius, 0x2000)
 }
 
 fn effect(world: &mut World<'_>, word: u32, dir: i16, at: [i16; 3]) {
@@ -405,7 +429,7 @@ fn tick_bolt(
             turn[2] = i16::from(world.rnd.draw() & 1) * -0x3C + 0x1E;
         }
         bolt.world.m = mul_matrix(&bolt.world.m, &rot_matrix(turn));
-        let found = ground(world.sca, bolt.world.t, 200);
+        let found = ground(world, bolt.world.t, 200);
         if found.blocked || found.under_record {
             bolt.state = 2;
             return false;
@@ -467,7 +491,7 @@ fn fly(bolt: &mut Bolt, world: &mut World<'_>, reach: &mut [i16; 4], moving: boo
         bolt.world.m = rot_matrix(turn);
         bolt.count -= 1;
     }
-    let found = ground(world.sca, at, 100);
+    let found = ground(world, at, 100);
     if found.blocked || found.under_record || at[1] < found.below {
         bolt.state = 2;
     }
@@ -668,6 +692,44 @@ mod tests {
         assert_eq!(angle_of(0, -1), 0x400);
     }
 
+    /// A bolt flying down room 203's aisle into its box, 1800 high: the box
+    /// stops it as a wall does, and one over its top goes on.
+    #[test]
+    fn a_bolt_stops_in_a_room_object() {
+        use crate::objects::tests::{BOX_AT_Z, BOX_Z, box_203};
+        let objects = [box_203(BOX_Z)];
+        // `y`, the way it flies, along -z.
+        let hand = Matrix {
+            m: [[0x1000, 0, 0], [0, 0, 0x1000], [0, -0x1000, 0]],
+            t: [-18700, 0, BOX_AT_Z + 4000],
+        };
+        let sca = crate::state::Sca {
+            ceiling: -30000,
+            ..Default::default()
+        };
+        let fly = |height: i32, objects: &[crate::objects::ObjectRecord]| {
+            let mut quiver = Quiver::default();
+            quiver.launch(0, &hand, 1024);
+            quiver.bolts[0].world.t[1] = height;
+            let mut rnd = crate::zombie2::Rnd::default();
+            for _ in 0..7 {
+                let mut world = World {
+                    bodies: &mut [],
+                    sca: Some(&sca),
+                    objects,
+                    water: &[],
+                    rnd: &mut rnd,
+                    calls: Vec::new(),
+                };
+                pl_bow(&mut quiver, &mut world);
+            }
+            quiver.bolts[0].state
+        };
+        assert_eq!(fly(-1000, &objects), 3, "stopped, and wobbling");
+        assert_eq!(fly(-1000, &[]), 1, "nothing there");
+        assert_eq!(fly(-2300, &objects), 1, "over the box");
+    }
+
     /// `pl_bow` hands `Esp_call` the stuck part's `Workm` (`0x4D7BC1`,
     /// `0x4D7CE7`): the blood starts at the bolt's place on the part and is
     /// called on that part, so it goes where the part goes.
@@ -698,10 +760,22 @@ mod tests {
         assert!(quiver.bolts.iter().all(|bolt| bolt.state == 0));
         assert_eq!(quiver.bolts[1].local.t, [200, 0x390, 100]);
         assert_eq!(quiver.bolts[0].world.t, [1200, -1000 + 0x390, 0]);
+        let trace = quiver.trace().unwrap();
+        assert!(trace.starts_with("0:0,1200,-88,0;1:0,"), "{trace}");
+        assert_eq!(Quiver::default().trace(), None);
+        // The hand's draw takes the ones that haven't flown along.
+        let moved = Matrix {
+            t: [1003, -1000, 1],
+            ..hand
+        };
+        quiver.follow(&moved);
+        assert_eq!(quiver.bolts[0].world.t, [1203, -1000 + 0x390, 1]);
         // `+0x7e8` was left at the sixth (5); stepped past 2, it wraps to the first.
         quiver.launch(0, &hand, 0);
         assert_eq!(quiver.last, 0);
         assert_eq!(quiver.bolts[0].flags, DRAWN | FREE);
+        quiver.follow(&moved);
+        assert_eq!(quiver.bolts[0].world.t, [1200, -1000 + 0x390, 0], "free");
         quiver.launch(0, &hand, 0);
         assert_eq!(quiver.last, 1);
     }

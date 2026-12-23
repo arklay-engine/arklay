@@ -461,6 +461,7 @@ pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
     let mut world = crate::bow2::World {
         bodies: &mut bodies,
         sca,
+        objects: &game.objects.records,
         water: &water,
         rnd: &mut re2.rnd,
         calls: Vec::new(),
