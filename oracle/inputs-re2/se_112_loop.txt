@@ -1,0 +1,2 @@
+# Room 112's scene plays by itself (oracle/re2-regress.d/se_on_rooms.toml): Leon stands.
+360
