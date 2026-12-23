@@ -11,8 +11,7 @@
 --
 -- The giant spider's death (`FUN_004732a0`) sends them: it runs each one's
 -- init at once, so it draws the init's `Rnd` itself and leaves it in `DRAWN`.
--- The player's partner (`splayer_work`, `fg_status`'s `0x10000000`) as a
--- target and the shadow's flags at the death aren't ported.
+-- The shadow's flags at the death aren't ported.
 
 local T21C <const> = 0 -- `+0x21c`: the wait before it can jump again.
 local WOBBLE <const> = 1 -- `+0x21e`: the turn it sways by, which changes sign each tick.
@@ -21,6 +20,7 @@ local AIR <const> = 3 -- `+0x222`: it is in the air.
 local RATE <const> = 4 -- `+0x223`: the run's turn toward the player, 0x40, or 0xC0 to run away.
 local WATER <const> = 5 -- `Water` (`+0x10c`): `Sce_em_set`'s, or the work's before it was sent.
 local DRAWN <const> = 6 -- The init's `Rnd` that the giant spider drew, plus 0x100, or 0.
+local TO_PARTNER <const> = 7 -- `+0x218`: 1 when it holds `splayer_work`, not `pPl`.
 local GROUND <const> = 30 -- `Ground`, which the engine finds under it before the tick.
 
 -- `BYTE_00528870`: `Routine_1` by `Type`'s low byte.
@@ -90,8 +90,26 @@ local function sway(e, more)
     e:set_var(WOBBLE, i8(-wobble))
 end
 
-local function bite_ready(e)
-    return e:pl_damage_cnt() & 0x80 == 0
+-- `+0x218`'s place, `pPl` or `splayer_work`.
+local function target_pos(e)
+    if e:var(TO_PARTNER) ~= 0 then
+        local x, y, z = e:splayer_work_pos()
+        if x then
+            return x, y, z
+        end
+    end
+    return e:player_pos()
+end
+
+-- Whether it can jump at its target: within 2000 and not hurt. The partner's
+-- is the whole of `L_spl`, signed, so one it's second or third nearest to
+-- (`0x80000000`) always is, and one it's nearest to (`0x40000000`) never.
+local function in_reach(e)
+    if e:var(TO_PARTNER) ~= 0 then
+        local l_spl = e:l_spl()
+        return (l_spl < 2000 or l_spl >= 0x80000000) and e:splayer_damage_cnt() & 0x80 == 0
+    end
+    return e:distance() < 2000 and e:pl_damage_cnt() & 0x80 == 0
 end
 
 -- `FUN_004736a0`.
@@ -101,7 +119,7 @@ local function init(e)
     e:set_damage_flg(0)
     e:set_sce_flg(0)
     -- `+0x218` to `+0x247`.
-    for index = T21C, DRAWN do
+    for index = T21C, TO_PARTNER do
         if index ~= WATER then
             e:set_var(index, 0)
         end
@@ -140,7 +158,8 @@ local function init(e)
     end
 end
 
--- `0x4739d0`: a wait, and the run's way toward the player or away.
+-- `0x4739d0`: a wait, the nearer of the player and the partner with them, and
+-- the run's way toward them or away.
 local function wait(e)
     local sub = e:routine(3)
     if sub == 0 then
@@ -151,6 +170,9 @@ local function wait(e)
         e:set_timer(0, (draw + 0x1E) & (bit * 0x1E + 0x3F))
         local away = (1 << (e:rnd() & 0xF)) & 0x1111 ~= 0
         e:set_var(RATE, away and 0xC0 or 0x40)
+        if e:splayer_pos() then
+            e:set_var(TO_PARTNER, e:distance() < e:l_spl() & 0x3FFFFFFF and 0 or 1)
+        end
     end
     if sub <= 1 then
         local left = e:timer(0)
@@ -176,7 +198,7 @@ local function run(e)
         e:set_timer(0, e:rnd() & 0x4E)
     end
     if sub <= 1 then
-        local px, _, pz = e:player_pos()
+        local px, _, pz = target_pos(e)
         e:goto_point(px, pz, i8(e:var(RATE)))
         sway(e, 0)
         local left = e:timer(0)
@@ -201,29 +223,39 @@ end
 -- `funcs_473888`, by `Routine_2`.
 local WALKS <const> = { [0] = wait, run }
 
--- `Routine_1` 1: the walk, the jump at the player once it faces them, and
--- the death under a player who steps on it.
+-- Whether `Routine_0` and `Routine_1` are a walk, a run or a turn.
+local function on_foot(zero, one)
+    return zero == 1 and one >= 1 and one <= 4
+end
+
+-- `Routine_1` 1: the walk, the jump at its target once it faces them, and
+-- the death under a player or a partner who steps on it.
 local function walk(e)
     local step = WALKS[e:routine(2)]
     if step then
         step(e)
     end
-    local px, _, pz = e:player_pos()
+    local px, _, pz = target_pos(e)
     local turn = e:goto_ck(px, pz, 0x100)
     local wait_left = e:var(T21C)
     if wait_left ~= 0 then
         wait_left = wait_left - 1
         e:set_var(T21C, wait_left)
     end
-    if e:distance() < 2000 and turn == 0 and wait_left == 0 and bite_ready(e) then
+    if in_reach(e) and turn == 0 and wait_left == 0 then
         e:routines(1, 3, 0, 0)
     end
-    local moving = e:pl_routine(1)
     if e:distance() < 500
         and e:noise() & 6 ~= 0
         and e:floor() == e:player_floor()
-        and e:pl_routine(0) == 1
-        and moving >= 1 and moving <= 4
+        and on_foot(e:pl_routine(0), e:pl_routine(1))
+    then
+        e:routines(3, 0, 0, 0)
+    end
+    if e:splayer_pos()
+        and e:floor() == e:splayer_floor()
+        and e:l_spl() & 0x3FFFFFFF < 500
+        and on_foot(e:splayer_routine(0), e:splayer_routine(1))
     then
         e:routines(3, 0, 0, 0)
     end
@@ -264,6 +296,15 @@ local function fall(e)
     e:joint(0x400)
 end
 
+-- `FUN_00474050`'s end: the blood, and it turns round.
+local function bitten(e)
+    effect(e, 1)
+    e:set_var(BIT, 1)
+    e:set_angle((e:angle() + 0x800) & 0xFFFF)
+    local _, sy, sz = e:speed()
+    e:set_speed(0x5A, sy, sz)
+end
+
 -- `FUN_00474050(e, 0)`: the bite on a player within its reach and up to 2999
 -- below it, once a jump. `FUN_0048a140` starts the player's hit reaction
 -- (`Routine` 2, by `Cdir_ck`), and `Pl_life_down(1, 1)` never kills.
@@ -275,7 +316,7 @@ local function bite(e)
         or below < 0
         or below > 2999
         or e:var(BIT) ~= 0
-        or not bite_ready(e)
+        or e:pl_damage_cnt() & 0x80 ~= 0
     then
         return false
     end
@@ -283,12 +324,26 @@ local function bite(e)
     e:pl_set_routine(2, behind and 1 or 0, 0, 0)
     e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
     e:pl_life_down(1, true)
-    effect(e, 1)
-    e:set_var(BIT, 1)
-    e:set_angle((e:angle() + 0x800) & 0xFFFF)
-    local _, sy, sz = e:speed()
-    e:set_speed(0x5A, sy, sz)
+    bitten(e)
     return true
+end
+
+-- `FUN_00474050(e, 1)`: the same on the partner, whose stagger is
+-- `Spl_life_down`'s own, without `+0x1d3`'s 0x80.
+local function bite_partner(e)
+    local _, y = e:pos()
+    local _, sy = e:splayer_pos()
+    local below = sy - y
+    if e:splayer_at_w() + 10 <= e:l_spl() & 0x3FFFFFFF
+        or below < 0
+        or below > 2999
+        or e:var(BIT) ~= 0
+        or e:splayer_damage_cnt() & 0x80 ~= 0
+    then
+        return
+    end
+    e:splayer_life_down(1, 1)
+    bitten(e)
 end
 
 -- `Routine_1` 3: the jump, which bites, and lands on `Ground` or drowns.
@@ -305,7 +360,9 @@ local function jump(e)
     add_speed_xyz(e)
     local sx, sy, sz = e:speed()
     e:set_speed(sx, sy + 0x28, sz)
-    bite(e)
+    if not bite(e) and e:splayer_pos() then
+        bite_partner(e)
+    end
     local landed = under(e)
     if landed == 0 then
         return
@@ -336,7 +393,7 @@ local function swim(e)
         e:set_timer(2, e:rnd() & 0x1F)
         e:set_be_flg(e:be_flg() | 0xC000000)
     end
-    local px, _, pz = e:player_pos()
+    local px, _, pz = target_pos(e)
     local turn = e:goto_ck(px, pz, 0x100)
     sway(e, i16(e:timer(1)))
     e:joint(0x400)
@@ -346,7 +403,7 @@ local function swim(e)
         effect(e, 0x82)
         e:set_timer(2, (e:timer(2) + (e:rnd() & 7)) & 0xFF)
     end
-    if e:distance() < 2000 and turn == 0 and bite_ready(e) then
+    if in_reach(e) and turn == 0 then
         e:routines(1, 3, 0, 0)
     end
     e:set_pos_y(i16(e:var(WATER)) + 10)

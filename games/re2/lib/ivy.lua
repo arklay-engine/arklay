@@ -24,14 +24,12 @@
 -- (state 6). `hard_mode` doubles its life, its lash and halves its squeeze,
 -- and with `censorship_off` it takes the second hurt table. State 8 hangs
 -- and drops, state 9 stays rooted, and state 11 shuts it in until flag 4:95
--- (room 60B's ivies until the panel). Only the player as the target is
--- ported (`FUN_004881c0` can pick the partner too), and neither are the
--- head's twist on parts 11 to 13 (`FUN_004883d0`), `Size` and the dead
--- ivy's shadow.
+-- (room 60B's ivies until the panel). The head's twist on parts 11 to 13
+-- (`FUN_004883d0`), `Size` and the dead ivy's shadow aren't ported.
 
 local M = {}
 
-local TARGET <const> = 0 -- `+0x218`: 0 for the player.
+local TARGET <const> = 0 -- `+0x218`: 0 for the player, 1 for the partner.
 local PARTNERS <const> = 1 -- `+0x219`: another ivy is in play.
 local HELD <const> = 2 -- `+0x21c`.
 local TWIST <const> = 3 -- `+0x21e`: the head's twist, which only the spit uses.
@@ -129,6 +127,62 @@ local function player_xz(e)
     return x, z
 end
 
+-- `FUN_004881c0`: who it's after, the partner when they're with the player,
+-- it's first on their list and nearer them than the player, and either is
+-- over 6000 away.
+local function choose_target(e)
+    local l_spl = e:l_spl()
+    local near, player = l_spl & 0x3FFFFFFF, e:distance()
+    local partner = e:splayer_pos()
+        and (player > 6000 or near > 6000)
+        and l_spl >> 30 == 1
+        and near < player
+    e:set_var(TARGET, partner and 1 or 0)
+end
+
+-- The place, distance, life and routines of its target: `pPl`, or
+-- `splayer_work` with `+0x218` set.
+local function target_xz(e)
+    if e:var(TARGET) ~= 0 then
+        local x, _, z = e:splayer_work_pos()
+        if x then
+            return x, z
+        end
+    end
+    return player_xz(e)
+end
+
+local function target_distance(e)
+    if e:var(TARGET) ~= 0 then
+        return e:l_spl() & 0x3FFFFFFF
+    end
+    return e:distance()
+end
+
+local function target_life(e)
+    if e:var(TARGET) ~= 0 then
+        return e:splayer_life()
+    end
+    return e:player_life()
+end
+
+local function target_routine(e, index)
+    if e:var(TARGET) ~= 0 then
+        return e:splayer_routine(index)
+    end
+    return e:pl_routine(index)
+end
+
+-- `Direction_ck` from the ivy to its target.
+local function target_direction(e)
+    if e:var(TARGET) ~= 0 then
+        local bx, _, bz = e:pos()
+        local tx, tz = target_xz(e)
+        return e:direction(bx, bz, tx, tz)
+    end
+    return e:direction_to_player()
+end
+
 -- `FUN_004886b0`: `Goto00_ck`, facing its side.
 local function goto_side(e, x, z, rate)
     local bx, _, bz = e:pos()
@@ -161,11 +215,11 @@ local BLOOD_PARTS <const> = { [0] = 0, 1, 9, 14, 5, 10, 20, 17, 2, 21, 10, 0, 7,
 local HIT_PARTS <const> = { [0] = 11, 10, 14, 20, 0, 1, 5, 21 }
 
 -- `FUN_00488570`: a row's effect at a part, facing from the ivy to its
--- target (`+0x218`, only the player here).
+-- target.
 local function blood(e, part, row)
     local effect = BLOOD_ROWS[row]
     local x, y, z = e:own_part(part)
-    e:call_effect(effect[1], effect[2], effect[3], e:direction_to_player(), x, y, z)
+    e:call_effect(effect[1], effect[2], effect[3], target_direction(e), x, y, z)
 end
 
 -- `FUN_00487450`: `count` parts in a row of `BLOOD_PARTS` from a random one.
@@ -218,10 +272,10 @@ local function turn_from_part(e, part, rate)
     return e:goto_ck_at(x, z, angle + side(e) * 0x800, px, pz, rate), distance
 end
 
--- `FUN_00485690`: what to do next, from how near the player is.
+-- `FUN_00485690`: what to do next, from how near its target is.
 local function choose(e)
-    local distance = e:distance()
-    if e:player_life() < 0 then
+    local distance = target_distance(e)
+    if target_life(e) < 0 then
         return
     end
     local room = e:room_enemy()
@@ -258,12 +312,12 @@ local function choose(e)
             return
         end
     end
-    local px, pz = player_xz(e)
+    local px, pz = target_xz(e)
     e:set_angle((e:angle() + neck) & 0xFFFF)
     local turn = goto_side(e, px, pz, 0x100)
     e:set_angle((e:angle() - neck) & 0xFFFF)
     if distance < 0xFA1 and turn == 0 and e:var(T220) == 0 and room & ROOM_LASHING == 0
-        and e:pl_routine(0) == 1 and e:pl_routine(1) ~= 2 then
+        and target_routine(e, 0) == 1 and target_routine(e, 1) ~= 2 then
         routines(e, 4)
         return
     end
@@ -279,10 +333,10 @@ end
 
 -- `FUN_004855c0`: after each step of the walk.
 local function after_step(e)
-    local distance = e:distance()
+    local distance = target_distance(e)
     e:seq_sound()
-    -- The player behind its side: it turns round.
-    local px, pz = player_xz(e)
+    -- Its target behind its side: it turns round.
+    local px, pz = target_xz(e)
     local bx, _, bz = e:pos()
     local turn = e:goto_ck_at(bx, bz, e:angle() + (side(e) + 1) * 0x800, px, pz, 0x200)
     if distance < 3000 and turn == 0 and e:var(T232) == 0 then
@@ -290,7 +344,7 @@ local function after_step(e)
         e:set_routine(2, 0)
         e:set_routine(3, 0)
     end
-    if e:player_life() < 0 then
+    if target_life(e) < 0 then
         routines(e, 0)
     end
     choose(e)
@@ -307,7 +361,7 @@ local function turned(e)
     routines(e, 1)
     e:set_neck_flags(e:neck_flags() & ~2)
     backs_off(e)
-    if e:pl_routine(0) == 1 and e:pl_routine(1) == 2 then
+    if target_routine(e, 0) == 1 and target_routine(e, 1) == 2 then
         if (1 << (e:rnd() & 0xF)) & 0xBD0 ~= 0 then
             e:set_routine(1, 5)
             e:set_var(HOLDS, 1)
@@ -318,7 +372,7 @@ local function turned(e)
     e:set_var(T221, 0)
 end
 
--- State 0, `FUN_00485250`: waits for the player to come near.
+-- State 0, `FUN_00485250`: waits for its target to come near.
 local function wait(e)
     local two = e:routine(2)
     if two == 0 then
@@ -344,7 +398,7 @@ local function wait(e)
             e:set_var(STUCK, 0)
         end
     end
-    if two == 1 and e:distance() < 10000 and e:player_life() >= 0 then
+    if two == 1 and target_distance(e) < 10000 and target_life(e) >= 0 then
         e:set_routine(2, 2)
         e:set_timer(0, 0x1E)
         e:set_neck_flags(e:neck_flags() & ~2)
@@ -356,9 +410,9 @@ local function wait(e)
     hit_hard(e)
 end
 
--- State 1, `FUN_004853d0`: the walk toward the player.
+-- State 1, `FUN_004853d0`: the walk toward its target.
 local function walk(e)
-    local px, pz = player_xz(e)
+    local px, pz = target_xz(e)
     local two = e:routine(2)
     if two == 0 then
         if e:kind() == 0x6002 then
@@ -461,7 +515,7 @@ end
 local function stuck(e)
     if e:routine(2) == 0 then
         e:set_routine(2, 1)
-        local px, pz = player_xz(e)
+        local px, pz = target_xz(e)
         local by = -goto_side(e, px, pz, 1)
         if by == 0 then
             by = (e:rnd() & 1) ~= 0 and 1 or -1
@@ -505,10 +559,33 @@ local function whip_hits(e, part, within)
     return true
 end
 
--- `FUN_00488230`.
+-- `FUN_004882a0` with `splayer_work`: the same on the partner.
+local function whip_hits_partner(e, part, within)
+    local x, _, z = e:own_part(part)
+    local px, _, pz = e:splayer_pos()
+    if not e:point_within(px, pz, x, z, within) or e:splayer_damage_cnt() & 0x80 ~= 0
+        or e:splayer_floor() ~= e:floor() then
+        return false
+    end
+    if e:splayer_life() >= 0 then
+        local result = e:splayer_life_down(e:var(WHIP), e:var(F238) < 0 and 1 or 0)
+        if result == 2 then
+            e:splayer_set_routine(3, 0, 0, 0)
+        else
+            local behind = e:cdir_splayer() and 1 or 0
+            e:splayer_set_routine(2, (behind ~ side(e)) + 2, 0, 0)
+            e:splayer_set_damage_cnt(e:splayer_damage_cnt() | 0x80)
+        end
+    end
+    e:sound(1)
+    return true
+end
+
+-- `FUN_00488230`: each point on the player, then on the partner with them.
 local function whip_hit(e)
     for _, point in ipairs(WHIP_POINTS) do
-        if whip_hits(e, point[1], point[2]) then
+        if whip_hits(e, point[1], point[2])
+            or (e:splayer_pos() and whip_hits_partner(e, point[1], point[2])) then
             return 1
         end
     end
@@ -1029,9 +1106,9 @@ local function shut(e)
     end
 end
 
--- State 8's wait (`FUN_004866b0`), kind 4 or 5, high above: facing the
--- player, its vines on command 8, until they come within 4000 (kind 0x6005:
--- until the scene's `+0x1d4`). The partner as its target isn't ported.
+-- State 8's wait (`FUN_004866b0`), kind 4 or 5, high above: facing its
+-- target, its vines on command 8, until they come within 4000 (kind 0x6005:
+-- until the scene's `+0x1d4`).
 local function hang_wait(e)
     e:set_var(NECK_ZERO, 1)
     e:set_neck_flags(1)
@@ -1040,11 +1117,11 @@ local function hang_wait(e)
             e:set_routine(2, 1)
             e:set_routine(3, 0)
         end
-    elseif e:distance() < 4000 and e:player_life() >= 0 then
+    elseif target_distance(e) < 4000 and target_life(e) >= 0 then
         e:set_routine(2, 1)
         e:set_routine(3, 0)
     end
-    e:set_angle(e:direction_to_player())
+    e:set_angle(target_direction(e))
     e:set_var(COMMAND, 8)
     e:set_var(COMMAND_TO, 3)
 end
@@ -1192,14 +1269,14 @@ local function twist_step(e)
     end
 end
 
--- `FUN_00488490`: sends a vine at the player when it's near.
+-- `FUN_00488490`: sends a vine at its target when it's near.
 local function send_vine(e)
-    local px, pz = player_xz(e)
+    local px, pz = target_xz(e)
     local by = e:goto_ck(px, pz, 0x100)
-    if e:player_life() < 0 then
+    if target_life(e) < 0 then
         return
     end
-    if e:distance() > 0x5DC then
+    if target_distance(e) > 0x5DC then
         e:set_var(T223, 0x5A)
         return
     end
@@ -1758,7 +1835,7 @@ local function main(e)
     for _, index in ipairs({ T220, T221, T222, T23A, T23B, T232 }) do
         dec(e, index)
     end
-    e:set_var(TARGET, 0)
+    choose_target(e)
     local state = STATES[e:routine(1)]
     if state then
         state(e)

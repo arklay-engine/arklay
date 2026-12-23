@@ -142,6 +142,26 @@ local function rest(e)
     place(e)
 end
 
+-- Where its ivy's target (`+0x218`) stands: `pPl`, or `splayer_work`.
+local function target_xz(e)
+    local x, _, z
+    if e:parent_var(IVY_TARGET) ~= 0 then
+        x, _, z = e:splayer_work_pos()
+    end
+    if not x then
+        x, _, z = e:player_pos()
+    end
+    return x, z
+end
+
+-- How far from it that target is.
+local function target_distance(e)
+    if e:parent_var(IVY_TARGET) ~= 0 then
+        return e:l_spl() & 0x3FFFFFFF
+    end
+    return e:distance()
+end
+
 -- `FUN_00489030`: `Routine_1` 4, wrapped round the player the ivy holds.
 local function wrap(e)
     local sub = e:routine(2)
@@ -150,8 +170,9 @@ local function wrap(e)
         local a = e:rnd()
         local b = e:rnd()
         set_clip(e, (a & 7) * 0x100 + 0x70005 + (b & 1))
-        -- The ivy's target `+0x218`: only the player (0) is ported.
-        e:set_timer(0, e:direction_to_player())
+        local bx, _, bz = e:pos()
+        local tx, tz = target_xz(e)
+        e:set_timer(0, e:direction(bx, bz, tx, tz))
         sub = 1
     end
     if sub == 1 then
@@ -230,12 +251,11 @@ end
 -- `fg_room_enemy`'s bit for a hit that left the player on their last legs.
 local ROOM_SPAT <const> = 0x20
 
--- `FUN_0048a050`, at the player (the ivy's target `+0x218` 0; the partner,
--- 1, isn't ported): the vine's parts 1 and 2 within 700 of the player, on
+-- `FUN_0048a050(e, 0)`: the vine's parts 1 and 2 within 700 of the player, on
 -- the player's floor, take `down` (`Pl_life_down` that can't kill) and send
 -- them into their hit, front or back (`FUN_004b2670`). -1 when the player is
 -- already reeling (`+0x1d3`'s 0x80).
-local function lash_hits(e, down)
+local function lash_hits_player(e, down)
     local px, _, pz = e:player_pos()
     for part = 1, 2 do
         local x, _, z = e:own_part(part)
@@ -258,6 +278,36 @@ local function lash_hits(e, down)
         end
     end
     return 0
+end
+
+-- `FUN_0048a050(e, 1)`: the same on the partner. `Spl_life_down` with 1 only
+-- gives 0.
+local function lash_hits_partner(e, down)
+    local px, _, pz = e:splayer_pos()
+    for part = 1, 2 do
+        local x, _, z = e:own_part(part)
+        if e:splayer_life() >= 0 and e:point_within(px, pz, x, z, 700)
+            and e:splayer_floor() == e:floor() then
+            if e:splayer_damage_cnt() & 0x80 ~= 0 then
+                return -1
+            end
+            e:splayer_life_down(down, 1)
+            e:splayer_set_routine(2, e:cdir_splayer() and 1 or 0, 0, 0)
+            e:splayer_set_damage_cnt(e:splayer_damage_cnt() | 0x80)
+            e:sound(0)
+            return 1
+        end
+    end
+    return 0
+end
+
+-- `FUN_0048a010`: the player, then the partner with them.
+local function lash_hits(e, down)
+    local hit = lash_hits_player(e, down)
+    if hit == 0 and e:splayer_pos() then
+        hit = lash_hits_partner(e, down)
+    end
+    return hit
 end
 
 -- `FUN_00488db0`: `Routine_1` 3, the vine's own lash, by `Routine_2`.
@@ -283,7 +333,7 @@ local function lash(e)
             else
                 aim = (bits & 2 ~= 0 and 0x800 or 0) - 0x400 + aim
             end
-            local px, _, pz = e:player_pos()
+            local px, pz = target_xz(e)
             e:set_timer(1, (aim + e:goto_ck(px, pz, 0x100)) & 0xFFFF)
         end
         e:joint(0x200)
@@ -309,7 +359,13 @@ local function lash(e)
             e:set_var(CHOSEN, e:var(CHOSEN) & 0x7F)
         end
     end
-    if e:pl_damage_cnt() & 0x80 ~= 0 then
+    local damage_cnt
+    if e:parent_var(IVY_TARGET) ~= 0 then
+        damage_cnt = e:splayer_damage_cnt()
+    else
+        damage_cnt = e:pl_damage_cnt()
+    end
+    if damage_cnt & 0x80 ~= 0 then
         e:set_var(HIT, 1)
     end
     place(e)
@@ -448,8 +504,7 @@ local function idle(e)
             e:set_routine(3, 0)
         end
     end
-    -- The ivy's target `+0x218`: only the player (0) is ported.
-    if e:distance() < 1000 and e:var(WAIT) == 0 then
+    if target_distance(e) < 1000 and e:var(WAIT) == 0 then
         e:set_routine(2, 1)
         e:set_routine(3, 0)
     end

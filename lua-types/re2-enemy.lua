@@ -1584,6 +1584,15 @@ function Re2EnemyApi:turn_to_player(rate) end
 ---@return boolean inside
 function Re2EnemyApi:player_within(angle, within) end
 
+---`Dir_pos_ck` on any place: `player_within` for the partner, or whoever the
+---enemy is after.
+---@param x integer
+---@param z integer
+---@param angle integer
+---@param within integer Half the arc.
+---@return boolean inside
+function Re2EnemyApi:place_within(x, z, angle, within) end
+
 ---`Cdir_ck` on the player: whether they face within a quarter turn of the
 ---way the body faces (the body is behind them).
 ---@return boolean same
@@ -2109,12 +2118,66 @@ function Re2EnemyApi:dir_spl() end
 ---@return integer? z
 function Re2EnemyApi:splayer_pos() end
 
+---`splayer_work`'s place whether or not the partner is with the player (an
+---enemy goes on after one who stopped following), or nothing with nobody in
+---it.
+---@return integer? x
+---@return integer? y
+---@return integer? z
+function Re2EnemyApi:splayer_work_pos() end
+
 ---`splayer_work`'s `+0x1D3`, whose `0x80` holds off another bite.
 ---@return integer damage_cnt
 function Re2EnemyApi:splayer_damage_cnt() end
 
+---`splayer_work`'s `Life`.
+---@return integer life
+function Re2EnemyApi:splayer_life() end
+
+---`splayer_work`'s `nFloor`.
+---@return integer floor
+function Re2EnemyApi:splayer_floor() end
+
+---`splayer_work`'s `Atd[0].At_w`.
+---@return integer at_w
+function Re2EnemyApi:splayer_at_w() end
+
+---`splayer_work`'s `Routine_0` to `Routine_3`.
+---@param index integer
+---@return integer value
+function Re2EnemyApi:splayer_routine(index) end
+
+---`Cdir_ck` on the partner: whether this body is behind them.
+---@return boolean behind
+function Re2EnemyApi:cdir_splayer() end
+
+---`Spl_life_down`: nothing while the partner's `+0x1D3` is set at all, else
+---`down` off their life and the saved one, and their stagger. `mode`'s 1
+---stops the life at 0, and its 2 takes the low staggers and returns
+---`Cdir_ck`. With neither, a life below 0 starts their death and returns 2.
+---@param down integer
+---@param mode integer
+---@return integer result
+function Re2EnemyApi:splayer_life_down(down, mode) end
+
+---Sets all four of `splayer_work`'s routines.
+---@param r0 integer
+---@param r1 integer
+---@param r2 integer
+---@param r3 integer
+function Re2EnemyApi:splayer_set_routine(r0, r1, r2, r3) end
+
+---@param value integer `splayer_work`'s `+0x1D3`.
+function Re2EnemyApi:splayer_set_damage_cnt(value) end
+
+---@param bits integer Added to `splayer_work`'s `Be_flg`.
+function Re2EnemyApi:splayer_or_be_flg(bits) end
+
+---@param angle integer `splayer_work`'s `Cdir_y`.
+function Re2EnemyApi:set_splayer_angle(angle) end
+
 ---`FUN_00473100(w, 1, reach)` past its tests: the partner is bitten
----(`Spl_life_down`, then her stagger or `Routine_0` 3), with this body's
+---(`Spl_life_down`, then their stagger or `Routine_0` 3), with this body's
 ---facing for `Cdir_ck`. `down` is the life it takes, when not a zombie's 20
 ---(30 under `hard_mode`).
 ---@param down? integer
