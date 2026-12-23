@@ -22317,6 +22317,12 @@ fn run_re2_init(
     // `Pl_init`, so a scene the load pass starts on the player (`plc_motion`,
     // `plc_dest`) stands, and the room's first live `Player_move` runs from
     // there (the routines `1, 0, 0, 0` on clip 2's first frame, unblended).
+    if !again && let Some(player) = game.entities.first() {
+        // TO-FU's colour comes before the routine, by the last room's
+        // `Move_cnt`.
+        let (id, max) = (game.re2.pl_id, game.max_health);
+        crate::player2::tofu_colour(&mut game.re2.player, id, player.health, max);
+    }
     game.re2.player = game.re2.player.entering_room();
     // A door's load, or a start's: the title's game, a room a driver starts
     // on its own (which stands for a warp's door, or a new game, as its last
@@ -23076,7 +23082,8 @@ fn re2_return_player_move(game: &mut game::GameState) {
     if !game.re2.player_stopped()
         && let Some(player) = game.entities.first_mut()
     {
-        crate::player2::return_move(&mut game.re2.player, &mut player.health);
+        let (id, max) = (game.re2.pl_id, game.max_health);
+        crate::player2::return_move(&mut game.re2.player, id, &mut player.health, max);
     } else {
         crate::player2::pl_init(&mut game.re2.player);
     }
@@ -23091,6 +23098,8 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
     }
     let stopped = context.game.re2.player_move_stopped();
     if !stopped && let Some(player) = context.game.entities.first_mut() {
+        let (id, max) = (context.game.re2.pl_id, context.game.max_health);
+        crate::player2::tofu_colour(&mut context.game.re2.player, id, player.health, max);
         crate::player2::poison_tick(&mut context.game.re2.player, &mut player.health);
     }
     let empty: (&[Clip], &[crate::model::Keyframe]) = (&[], &[]);
@@ -26680,25 +26689,41 @@ fn render_frame_on(
             && re2_player_out_of_view(room, game.entities[0].pos, game.re2.player.be_flg);
         let hidden = if out_of_view { u32::MAX } else { hidden };
         let weapon_slot = weapon_joint_mask(game, player_state, assets);
-        meshes.push(EntityMesh {
-            mesh: player_skin.as_ref().unwrap_or(&assets.emd.mesh),
-            texture: &assets.emd.texture,
-            joints,
-            tint: game.player_tint,
-            blend_weight: None,
-            joint_blend: !game.is_re2_room,
-            hidden_joints: hidden | game.re2.player.hidden_parts | weapon_slot,
-            light_pos: Some(player_light_pos),
-            per_joint_light: false,
-            complex_object: None,
-            view_z_shift: 0,
-            light_rotation: None,
-            fixed_light: None,
-            joint_colours: game.entities[0].mesh_joint_colours(),
-            hd_name: None,
-            marni: assets.emd.marni,
-            nearest: false,
-        });
+        let hidden = hidden | game.re2.player.hidden_parts | weapon_slot;
+        // RE2's parts' colours (`Poly_rgb`), a draw for each as a character's:
+        // TO-FU's body ([`crate::player2::tofu_colour`]), or what a script
+        // sets (`Parts_set`).
+        let mut draws = vec![(hidden, game.player_tint)];
+        if game.is_re2_room {
+            for (part, &rgb) in game.re2.player.part_rgb.iter().enumerate() {
+                if hidden & (1 << part) != 0 || rgb == crate::player2::DEFAULT_PART_RGB {
+                    continue;
+                }
+                draws[0].0 |= 1 << part;
+                draws.push((!(1 << part), crate::player2::part_tint(rgb)));
+            }
+        }
+        for (hidden_joints, tint) in draws {
+            meshes.push(EntityMesh {
+                mesh: player_skin.as_ref().unwrap_or(&assets.emd.mesh),
+                texture: &assets.emd.texture,
+                joints,
+                tint,
+                blend_weight: None,
+                joint_blend: !game.is_re2_room,
+                hidden_joints,
+                light_pos: Some(player_light_pos),
+                per_joint_light: false,
+                complex_object: None,
+                view_z_shift: 0,
+                light_rotation: None,
+                fixed_light: None,
+                joint_colours: game.entities[0].mesh_joint_colours(),
+                hd_name: None,
+                marni: assets.emd.marni,
+                nearest: false,
+            });
+        }
     }
 
     // The held weapon's mesh draws at the hand joint while the weapon bank
