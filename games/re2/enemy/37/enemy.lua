@@ -23,8 +23,11 @@
 -- four boxes (`Em37_ob_at`, `0x4ac350`), which the player is pushed out
 -- of, and the `Type` 8 work its init makes (`Em37_Set_enemy_work`,
 -- `0x4ac570`), whose four boxes further out push the player in its own
--- run (`Em37_ob_at1`, `0x4ac450`) and tell the tentacle so. The strike and
--- the stab aren't ported, nor what a lash does to a player it touches.
+-- run (`Em37_ob_at1`, `0x4ac450`) and tell the tentacle so, and the two
+-- attacks the idling body sends it into, which those boxes land: the
+-- strike (3, `Em37_mv03_br`, `0x4a9570`) and the stab (13, `Em37_mv0d_br`,
+-- `0x4aae30`). Routines 1, 2, 4, 5, 7 and 12, which nothing found starts,
+-- aren't ported.
 --
 -- A tentacle is four parts in a row. The draw (`ko_joint_trans2`) scales
 -- each part's place on the one before by that one's size, so a tentacle
@@ -443,6 +446,22 @@ local function whip(e)
     end
 end
 
+-- A blow lands: the player is the tentacle's (`pEnemy_ptr`, for
+-- `Pldamage_Em37`, on its second bank's clips) in routine 5 with `one`,
+-- with `Damage_cnt`'s 0x80 until that lets them go: no strike and no lash
+-- lands on them meanwhile, though a stab does, for less.
+local function hold_player(e, one)
+    e:pl_set_routine(5, one, 0, 0)
+    e:pl_hold()
+    e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+end
+
+-- A strike's or a lash's blow: the stagger, forward for a player who faces
+-- the way the tentacle does (`Cdir_ck`) and back for one who doesn't.
+local function stagger_player(e)
+    hold_player(e, e:cdir_player() and 0 or 1)
+end
+
 -- `0x52b3e8`: the way a tentacle points for the volley's lash, one of four
 -- for each (`K + (Rnd & 3) * 4`).
 local LASH_DIR <const> = {
@@ -465,9 +484,10 @@ end
 -- stays (steps 6 to 8), stretched as the body walks on, shaking from the
 -- body's step 7; the body's step 9 lets it out to its length again, and it
 -- draws back in. Stuck, its first part is drawn its whole way out and the
--- other three keep the length it struck at. What a lash does to a player
--- it touches while it swings (`TOUCH`'s 2: 15 off their life and a hold)
--- isn't ported.
+-- other three keep the length it struck at. A lash that touches a player
+-- no blow holds, on a tick it swings on clip 2 (steps 2 and 3, the ones it
+-- strikes the car on too), takes 15 off their life, to no less than 0, and
+-- staggers them as a strike does.
 local function lash(e)
     local two = e:routine(2)
     if two == 0 then
@@ -486,6 +506,10 @@ local function lash(e)
     end
     if two >= 1 and two <= 3 then
         swing_out(e, two)
+        if two ~= 1 and e:var(TOUCH) & 2 ~= 0 and e:pl_damage_cnt() == 0 then
+            e:pl_life_down(0xF, true)
+            stagger_player(e)
+        end
         return
     end
     if two == 4 then
@@ -560,6 +584,209 @@ local function lash(e)
         if len < 0 then
             len = 0
             e:routines(1, 0, 0, 0)
+        end
+        e:set_var(LEN, len)
+    end
+end
+
+-- `0x52b3b0`: the way a strike points (`Cdir_x`), by tentacle.
+local STRIKE_DIR <const> = { [0] = 896, 1088, 2976, 3200 }
+
+-- `0x52b3a8`, for a strike on clip 7 and on clip 8: the frames between
+-- which it swings down by 8 a tick, and those between which it swings by 4
+-- more and lands.
+local STRIKE_FRAMES <const> = { [0] = { 30, 55, 60, 70 }, { 38, 50, 52, 60 } }
+
+-- `Em37_mv03_br`, the strike the idling body sends a free tentacle into.
+-- It comes out pointing its own way by 0x40 a tick on clip 0, levelling
+-- off past 0x7e8; past 0xc00 a `Rnd` chooses clip 7 or 8, and full out
+-- another the ticks it would wait (which nothing reads). The clip swings it
+-- down through its frames, and on the last of them a player its outer
+-- boxes touched on the tick before (`TOUCH`'s 4), whom no blow holds, is
+-- struck while the body lives: 15 off their life, the stagger, or from
+-- more than 6000 off the throw, turned to 0x280 by the first two tentacles
+-- and 0xd80 by the others; a player it kills dies their own death. Then
+-- clip 0 draws it back in by 0x40 a tick and the body has it back.
+local function strike(e)
+    local two = e:routine(2)
+    local k = e:var(K)
+    if two == 0 then
+        e:clip(0, 0, 0)
+        e:set_routine(2, 1)
+        e:set_neck_flags(e:neck_flags() & 0xFD)
+        e:set_hidden_parts(e:hidden_parts() & ~1)
+        e:set_cdir(STRIKE_DIR[k], -0x240)
+        e:set_angle(0)
+        e:slot_var_bits(0, BODY_BUSY, 0, 0x10 << k)
+        e:sound(0)
+        two = 1
+    end
+    if two == 1 then
+        e:joint(0x40)
+        local len = i16(e:var(LEN) + 0x40)
+        e:set_var(LEN, len)
+        if len > 0xC00 then
+            e:set_routine(2, 2)
+            local clip = e:rnd() & 1
+            e:set_timer(3, clip)
+            e:clip(7 + clip, 0, 0x1F)
+        end
+        if len > 0x7E8 then
+            local pitch, roll = e:cdir()
+            roll = i16(roll + 0x20)
+            e:set_cdir(pitch, roll > 0x20 and 0x20 or roll)
+        end
+    elseif two == 2 then
+        e:joint(0x80)
+        local len = i16(e:var(LEN) + 0x40)
+        if len > 0x1000 then
+            len = 0x1000
+            e:set_routine(2, 3)
+            e:set_timer(0, (e:rnd() & 0xF) + 10)
+        end
+        e:set_var(LEN, len)
+        local frames = STRIKE_FRAMES[e:timer(3)]
+        local frame = e:move_cnt()
+        if frames[1] < frame and frame < frames[2] then
+            local pitch, roll = e:cdir()
+            e:set_cdir(pitch, i16(roll + 8))
+        end
+    elseif two == 3 then
+        -- The table is the clip's that began the swing, whichever clip
+        -- the end of that one has just started.
+        local frames = STRIKE_FRAMES[e:timer(3)]
+        if e:joint(0x80) then
+            e:set_routine(2, 4)
+            e:clip(0, 0, 0x1F)
+        end
+        local frame = e:move_cnt()
+        local pitch, roll = e:cdir()
+        if frames[1] < frame and frame < frames[2] then
+            roll = i16(roll + 8)
+        end
+        local lands = frames[3] < frame and frame < frames[4]
+        if lands then
+            roll = i16(roll + 4)
+        end
+        e:set_cdir(pitch, roll)
+        if lands and e:var(TOUCH) & 4 ~= 0 and e:pl_damage_cnt() == 0 and (e:work0_life() or 0) >= 0 then
+            if e:pl_life_down(0xF, false) == 2 then
+                e:pl_set_routine(3, 0, 0, 0)
+                e:pl_hold()
+                e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+            elseif e:distance() > 6000 then
+                hold_player(e, 2)
+                e:set_player_angle(k < 2 and 0x280 or 0xD80)
+            else
+                stagger_player(e)
+            end
+            e:sound(3)
+        end
+    elseif two == 4 then
+        e:joint(0x80)
+        local len = i16(e:var(LEN) - 0x40)
+        if len < 0 then
+            len = 0
+            e:routines(1, 0, 0, 0)
+            e:slot_var_bits(0, BODY_BUSY, 0x10 << k, 0)
+        end
+        e:set_var(LEN, len)
+    end
+end
+
+-- `0x52b468`, by tentacle: the clip a stab swings on and the way it starts
+-- tilted (`Cdir_z`).
+local STAB <const> = { [0] = { 23, -128 }, { 21, -256 }, { 21, -256 }, { 23, -128 } }
+
+-- `Em37_mv0d_br`, the stab the idling body sends a free tentacle into from
+-- further off. It turns to the player by 16 a tick as it comes out on clip
+-- 0, tilting up by 8 a tick, and until it is back in its work with the
+-- outer boxes pushes under `Be_flg`'s 0x100000 (`Oba_ck_hit`: no more than
+-- 100 a box along z or towards -x; a push of more than 100 towards +x is
+-- left as it is, with 100 towards +z for its z). Past 0xdf4 its own clip
+-- plays; from that clip's frame 21 it swings down faster by 8 a tick, to
+-- level, and on frames 26 to 32 a player its outer boxes touched on the
+-- tick before is stabbed, once a stab: 15 off their life for one no blow
+-- holds (`Damage_cnt` 0), or 10 for one another blow still holds, who has
+-- life left, never to less than 0. Clip 0 then draws it back in by 0x80 a
+-- tick.
+local function stab(e)
+    local two = e:routine(2)
+    local k = e:var(K)
+    if two == 0 then
+        e:clip(0, 0, 0)
+        e:set_routine(2, 1)
+        e:set_hidden_parts(e:hidden_parts() & ~1)
+        e:goto_player(0x10)
+        e:set_cdir(0, STAB[k][2])
+        e:slot_var_bits(0, BODY_BUSY, 0, 0x10 << k)
+        e:sound(0)
+        e:set_be_flg(e:be_flg() | 0x100000)
+        two = 1
+    end
+    if two == 1 then
+        e:goto_player(0x10)
+        e:joint(0x40)
+        local len = i16(e:var(LEN) + 0x40)
+        e:set_var(LEN, len)
+        if len > 0xDF4 then
+            e:set_routine(2, 2)
+            e:set_timer(1, 0)
+            e:clip(STAB[k][1], 0, 0x1F)
+        end
+        local pitch, roll = e:cdir()
+        e:set_cdir(pitch, i16(roll - 8))
+        return
+    end
+    if two == 2 then
+        local len = i16(e:var(LEN) + 0x40)
+        if len > 0x1000 then
+            len = 0x1000
+            e:set_routine(2, 3)
+        end
+        e:set_var(LEN, len)
+        e:set_timer(3, 0)
+    end
+    if two == 2 or two == 3 then
+        local frame = e:move_cnt()
+        if frame > 0x14 then
+            local swing = i16(e:timer(1))
+            local pitch, roll = e:cdir()
+            roll = i16(roll + swing)
+            e:set_cdir(pitch, roll > 0 and 0 or roll)
+            e:set_timer(1, (swing + 8) & 0xFFFF)
+        end
+        if frame > 0x19 and frame < 0x21 and e:var(TOUCH) & 4 ~= 0 then
+            if e:pl_damage_cnt() == 0 then
+                e:pl_life_down(0xF, true)
+                hold_player(e, 3)
+                e:sound(3)
+                e:set_timer(3, 1)
+            elseif e:timer(3) == 0 and e:player_life() >= 0 then
+                e:pl_life_down(10, true)
+                hold_player(e, 4)
+                e:sound(3)
+                e:set_timer(3, 1)
+            end
+        end
+        if e:joint(0x80) then
+            e:set_routine(2, e:routine(2) + 1)
+        end
+        return
+    end
+    if two == 4 then
+        e:set_routine(2, 5)
+        e:clip(0, 0, 0x3F)
+        two = 5
+    end
+    if two == 5 then
+        e:joint(0x40)
+        local len = i16(e:var(LEN) - 0x80)
+        if len < 0 then
+            len = 0
+            e:routines(1, 0, 0, 0)
+            e:slot_var_bits(0, BODY_BUSY, 0x10 << k, 0)
+            e:set_be_flg(e:be_flg() & ~0x100000)
         end
         e:set_var(LEN, len)
     end
@@ -842,11 +1069,13 @@ end
 
 local ROUTINE <const> = {
     [0] = hidden,
+    [3] = strike,
     [6] = draw_in,
     [8] = rise,
     [9] = whip,
     [10] = hang,
     [11] = lash,
+    [0xD] = stab,
     [0xE] = die,
     [0xF] = held,
 }

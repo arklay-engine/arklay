@@ -2151,6 +2151,10 @@ impl UserData for Api {
         methods.add_method_mut("work0_angle", |_, e, ()| {
             Ok(e.em().world.work0.as_ref().map(|work0| work0.angle))
         });
+        // `enemy_work[0]`'s `Life`.
+        methods.add_method_mut("work0_life", |_, e, ()| {
+            Ok(e.em().world.work0.as_ref().map(|work0| work0.life))
+        });
         // Writes in another work, done when this run is over.
         methods.add_method_mut(
             "set_slot_routines",
@@ -18023,7 +18027,8 @@ mod tests {
         const ARM: &str = include_str!("../../games/re2/enemy/37/enemy.lua");
 
         /// What the two scripts read of their works and the room, on the
-        /// stub's fields: `KIND`, `FLAGS` (the body's `+0x226`), `FREE`
+        /// stub's fields (`BODY_LIFE` is the first work's life, `FACED`
+        /// `Cdir_ck` on the player and `DOWN` what `Pl_life_down` answers): `KIND`, `FLAGS` (the body's `+0x226`), `FREE`
         /// (`Sce_free0`), `POS`, `ANGLE` and `CDIR` (`Cdir_x` and `Cdir_z`),
         /// `MOVE_CNT`, `SPEED_X`, `ROOT_Y`, `SLOT`, the parts' `HIDDEN` and
         /// `UNSEEN` masks, `NECK`, `PART_Z` (the parts' `Cdir_z`, to which
@@ -18096,6 +18101,13 @@ mod tests {
             function e:point_within(x0, z0, x1, z1, within)
                 LOG[#LOG + 1] = 'point_within(' .. x0 .. ',' .. z0 .. ',' .. within .. ')'
                 return NEAR
+            end
+            BODY_LIFE = 600 FACED = true DOWN = 0
+            function e:work0_life() return BODY_LIFE end
+            function e:cdir_player() return FACED end
+            function e:pl_life_down(n, low)
+                LOG[#LOG + 1] = 'pl_life_down(' .. n .. ',' .. tostring(low) .. ')'
+                return DOWN
             end
         ";
 
@@ -19801,6 +19813,400 @@ mod tests {
             assert_eq!(lash(out)[10], 8);
             let back = "w.r = { [0] = 1, 11, 10, 0 } w.vars[4] = 0x100 w.timers[0] = 4";
             assert_eq!(lash(back)[10], 8);
+        }
+
+        /// A lash that touches the player on a tick it swings full out
+        /// (`+0x220`'s 2, step 3) takes 15 off their life, to no less than
+        /// 0, and staggers them, forward if they face its way and back if
+        /// not; not while it grows out, nor a player a blow already holds.
+        #[test]
+        fn a_swinging_lash_strikes_a_player_it_touches() {
+            let names = ["pl_life_down", "pl_set_routine", "pl_hold", "sound"];
+            let swing = "w.r = { [0] = 1, 11, 3, 0 } w.vars[1] = 1 w.vars[4] = 0x1000
+                         w.timers[2] = 1 w.vars[2] = 6 ";
+            let (lua, log) = arm(swing, 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "pl_life_down(15,true)",
+                    "pl_set_routine(5,0,0,0)",
+                    "pl_hold()"
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return PL_DC"), 0x80);
+            let (_, log) = arm(&[swing, "FACED = false"].concat(), 1, &names);
+            assert_eq!(log[1], "pl_set_routine(5,1,0,0)");
+            // The outer boxes' 4 alone isn't the lash's bit.
+            assert!(
+                arm(&[swing, "w.vars[2] = 4"].concat(), 1, &names)
+                    .1
+                    .is_empty()
+            );
+            assert!(arm(&[swing, "PL_DC = 1"].concat(), 1, &names).1.is_empty());
+            // On clip 2, still growing, it strikes as well (`Routine_2` 2 runs on into 3).
+            let growing =
+                "w.r = { [0] = 1, 11, 2, 0 } w.vars[1] = 1 w.vars[4] = 0x800 w.vars[2] = 6";
+            assert_eq!(arm(growing, 1, &names).1[0], "pl_life_down(15,true)");
+            // On clip 0, coming out, it doesn't.
+            let out = "w.r = { [0] = 1, 11, 1, 0 } w.vars[1] = 1 w.vars[4] = 0x800 w.vars[2] = 6";
+            assert!(arm(out, 1, &names).1.is_empty());
+        }
+
+        /// `Em37_mv03_br`'s way out: it shows, pointing its own way
+        /// (`0x52b3b0`) tilted up by 0x240, marked in the body's field, and
+        /// grows by 0x40 a tick on clip 0, levelling by 0x20 a tick past
+        /// 0x7e8 to no more than 0x20; past 0xc00 a `Rnd` chooses clip 7 or
+        /// 8, and on that clip it swings down by 8 on the frames inside its
+        /// first window (`0x52b3a8`: 30 to 55, or 38 to 50), full out at
+        /// 0x1000 with a `Rnd` for `Timer0`.
+        #[test]
+        fn the_strike_comes_out_pointing_its_own_way() {
+            let names = ["clip", "joint", "sound", "slot_var_bits(0,10"];
+            for (k, dir) in [(0, 896), (1, 1088), (2, 2976), (3, 3200)] {
+                let start = format!(
+                    "w.r = {{ [0] = 1, 3, 0, 0 }} w.vars[0] = {k} w.vars[4] = 9 NECK = 3 ANGLE = 5"
+                );
+                let (lua, log) = arm(&start, 1, &names);
+                assert_eq!(
+                    log,
+                    [
+                        "clip(0,0,0)".to_string(),
+                        format!("slot_var_bits(0,10,0,{})", 0x10 << k),
+                        "sound(0)".to_string(),
+                        "joint(64)".to_string()
+                    ]
+                );
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], NECK, HIDDEN, CDIR[1], CDIR[2], ANGLE, w.vars[4] }",
+                );
+                assert_eq!(state, [1, 1, 0, dir, -0x240, 0, 0x49]);
+            }
+            let out = |setup: &str| {
+                let grow = "w.r = { [0] = 1, 3, 1, 0 } w.vars[1] = 1 CDIR = { 7, -0x30 } ";
+                let (lua, log) = arm(&[grow, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], w.vars[4], CDIR[2], w.timers[3], w.drawn }",
+                );
+                (log, state)
+            };
+            assert_eq!(out("w.vars[4] = 0x7A8").1, [1, 0x7E8, -0x30, 0, 0]);
+            assert_eq!(out("w.vars[4] = 0x7A9").1, [1, 0x7E9, -0x10, 0, 0]);
+            assert_eq!(out("w.vars[4] = 0x900 CDIR = { 7, 0x10 }").1[2], 0x20);
+            let (log, state) = out("w.vars[4] = 0xBC1 w.draws = { 3 }");
+            assert_eq!(log, ["joint(64)", "clip(8,0,31)"]);
+            assert_eq!(state, [2, 0xC01, -0x10, 1, 1]);
+            assert_eq!(
+                out("w.vars[4] = 0xBC1 w.draws = { 2 }").0[1],
+                "clip(7,0,31)"
+            );
+            assert_eq!(out("w.vars[4] = 0xBC0").1[0], 1);
+            let swing = |setup: &str| {
+                let two = "w.r = { [0] = 1, 3, 2, 0 } w.vars[1] = 1 CDIR = { 7, 0x20 } ";
+                let (lua, log) = arm(&[two, setup].concat(), 1, &names);
+                assert_eq!(log, ["joint(128)"]);
+                eval::<Vec<i64>>(
+                    &lua,
+                    "return { w.r[2], w.vars[4], CDIR[2], w.timers[0], w.drawn }",
+                )
+            };
+            assert_eq!(
+                swing("w.vars[4] = 0xF00 MOVE_CNT = 30"),
+                [2, 0xF40, 0x20, 0, 0]
+            );
+            assert_eq!(
+                swing("w.vars[4] = 0xF00 MOVE_CNT = 31"),
+                [2, 0xF40, 0x28, 0, 0]
+            );
+            assert_eq!(swing("w.vars[4] = 0xF00 MOVE_CNT = 54")[2], 0x28);
+            assert_eq!(swing("w.vars[4] = 0xF00 MOVE_CNT = 55")[2], 0x20);
+            // Clip 8's window is 38 to 50.
+            assert_eq!(
+                swing("w.timers[3] = 1 w.vars[4] = 0xF00 MOVE_CNT = 38")[2],
+                0x20
+            );
+            assert_eq!(
+                swing("w.timers[3] = 1 w.vars[4] = 0xF00 MOVE_CNT = 39")[2],
+                0x28
+            );
+            assert_eq!(
+                swing("w.timers[3] = 1 w.vars[4] = 0xF00 MOVE_CNT = 49")[2],
+                0x28
+            );
+            assert_eq!(
+                swing("w.timers[3] = 1 w.vars[4] = 0xF00 MOVE_CNT = 50")[2],
+                0x20
+            );
+            assert_eq!(
+                swing("w.vars[4] = 0xFC1 MOVE_CNT = 1 w.draws = { 0x35 }"),
+                [3, 0x1000, 0x20, 15, 1]
+            );
+            assert_eq!(swing("w.vars[4] = 0xFC0 MOVE_CNT = 1")[..2], [2, 0x1000]);
+        }
+
+        /// The strike lands on the frames inside its clip's second window
+        /// (60 to 70, or 52 to 60), swinging by 4 more: a player its outer
+        /// boxes touched (`+0x220`'s 4), whom no blow holds, while the body
+        /// lives, loses 15 and staggers by which way they face, or is
+        /// thrown from more than 6000 off, turned to 0x280 by tentacles 0
+        /// and 1 and to 0xd80 by 2 and 3; one it kills dies their own
+        /// death. The clip's end starts clip 0, which draws it back in.
+        #[test]
+        fn the_strike_lands_on_a_player_its_outer_boxes_touched() {
+            let names = [
+                "pl_life_down",
+                "pl_set_routine",
+                "pl_hold",
+                "set_player_angle",
+                "sound",
+                "clip",
+                "joint",
+            ];
+            let at = |setup: &str| {
+                let three = "w.r = { [0] = 1, 3, 3, 0 } w.vars[1] = 1 w.vars[4] = 0x1000
+                             w.vars[2] = 6 MOVE_CNT = 61 CDIR = { 7, 0x20 } DIST = 3000 ";
+                let (lua, log) = arm(&[three, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(&lua, "return { w.r[2], CDIR[2], PL_DC }");
+                (log, state)
+            };
+            let (log, state) = at("");
+            assert_eq!(
+                log,
+                [
+                    "joint(128)",
+                    "pl_life_down(15,false)",
+                    "pl_set_routine(5,0,0,0)",
+                    "pl_hold()",
+                    "sound(3)"
+                ]
+            );
+            assert_eq!(state, [3, 0x24, 0x80]);
+            assert_eq!(at("FACED = false").0[2], "pl_set_routine(5,1,0,0)");
+            let (log, _) = at("DIST = 6001");
+            assert_eq!(
+                log[2..5],
+                [
+                    "pl_set_routine(5,2,0,0)",
+                    "pl_hold()",
+                    "set_player_angle(640)"
+                ]
+            );
+            assert_eq!(
+                at("DIST = 6001 w.vars[0] = 1").0[4],
+                "set_player_angle(640)"
+            );
+            assert_eq!(
+                at("DIST = 6001 w.vars[0] = 2").0[4],
+                "set_player_angle(3456)"
+            );
+            assert_eq!(at("DIST = 6000").0[2], "pl_set_routine(5,0,0,0)");
+            let (log, state) = at("DOWN = 2 DIST = 6001");
+            assert_eq!(
+                log[1..],
+                [
+                    "pl_life_down(15,false)",
+                    "pl_set_routine(3,0,0,0)",
+                    "pl_hold()",
+                    "sound(3)"
+                ]
+            );
+            assert_eq!(state[2], 0x80);
+            // What keeps it from landing: no touch of the outer boxes, a
+            // blow that still holds the player, a dead body, and the frames
+            // at and outside the window's ends.
+            for (miss, roll) in [
+                ("w.vars[2] = 2", 0x24),
+                ("PL_DC = 0x80", 0x24),
+                ("PL_DC = 1", 0x24),
+                ("BODY_LIFE = -1", 0x24),
+                ("MOVE_CNT = 60", 0x20),
+                ("MOVE_CNT = 70", 0x20),
+                ("MOVE_CNT = 40", 0x28),
+                ("w.timers[3] = 1 MOVE_CNT = 61", 0x20),
+                ("w.timers[3] = 1 MOVE_CNT = 60", 0x20),
+                ("w.timers[3] = 1 MOVE_CNT = 52", 0x20),
+            ] {
+                let (log, state) = at(miss);
+                assert_eq!(log, ["joint(128)"], "{miss}");
+                assert_eq!(state[1], roll, "{miss}");
+            }
+            assert_eq!(at("BODY_LIFE = 0").0.len(), 5);
+            // The last frame inside each clip's window.
+            assert_eq!(at("MOVE_CNT = 69").0.len(), 5);
+            assert_eq!(at("w.timers[3] = 1 MOVE_CNT = 53").0.len(), 5);
+            assert_eq!(at("w.timers[3] = 1 MOVE_CNT = 59").0.len(), 5);
+            let (log, state) = at("ENDS = true MOVE_CNT = 0");
+            assert_eq!(log, ["joint(128)", "clip(0,0,31)"]);
+            assert_eq!(state[0], 4);
+            let back = |len: u16| {
+                let four = format!(
+                    "w.r = {{ [0] = 1, 3, 4, 0 }} w.vars[0] = 2 w.vars[1] = 1 w.vars[4] = {len}"
+                );
+                let (lua, log) = arm(&four, 1, &["joint", "slot_var_bits(0,10"]);
+                (
+                    log,
+                    eval::<Vec<i64>>(&lua, "return { w.r[1], w.r[2], w.vars[4] }"),
+                )
+            };
+            assert_eq!(back(0x40), (vec!["joint(128)".to_string()], vec![3, 4, 0]));
+            let (log, state) = back(0x3F);
+            assert_eq!(log, ["joint(128)", "slot_var_bits(0,10,64,0)"]);
+            assert_eq!(state, [0, 0, 0]);
+        }
+
+        /// `Em37_mv0d_br`'s way out: it shows, tilted its own way
+        /// (`0x52b46a`), marked in the body's field with `Be_flg`'s
+        /// 0x100000, and turns to the player by 16 twice on its first tick
+        /// and once a tick after, growing by 0x40 and tilting up by 8 a
+        /// tick; past 0xdf4 its own clip (23 or 21) starts.
+        #[test]
+        fn the_stab_comes_out_turning_to_the_player() {
+            let names = [
+                "clip",
+                "joint",
+                "sound",
+                "goto_player",
+                "slot_var_bits(0,10",
+            ];
+            for (k, clip, tilt) in [(0, 23, -128), (1, 21, -256), (2, 21, -256), (3, 23, -128)] {
+                let start = format!(
+                    "w.r = {{ [0] = 1, 13, 0, 0 }} w.vars[0] = {k} w.be = 0xC CDIR = {{ 9, 9 }}"
+                );
+                let (lua, log) = arm(&start, 1, &names);
+                assert_eq!(
+                    log,
+                    [
+                        "clip(0,0,0)".to_string(),
+                        "goto_player(16)".to_string(),
+                        format!("slot_var_bits(0,10,0,{})", 0x10 << k),
+                        "sound(0)".to_string(),
+                        "goto_player(16)".to_string(),
+                        "joint(64)".to_string()
+                    ]
+                );
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], w.be, HIDDEN, CDIR[1], CDIR[2], w.vars[4] }",
+                );
+                assert_eq!(state, [1, 0x10000C, 0, 0, tilt - 8, 0x40]);
+                let full = format!(
+                    "w.r = {{ [0] = 1, 13, 1, 0 }} w.vars[0] = {k} w.vars[1] = 1 w.vars[4] = 0xDB5
+                     w.timers[1] = 7"
+                );
+                let (lua, log) = arm(&full, 1, &names);
+                assert_eq!(
+                    log,
+                    [
+                        "goto_player(16)".to_string(),
+                        "joint(64)".to_string(),
+                        format!("clip({clip},0,31)")
+                    ]
+                );
+                let state: Vec<i64> = eval(&lua, "return { w.r[2], w.vars[4], w.timers[1] }");
+                assert_eq!(state, [2, 0xDF5, 0]);
+            }
+            let short = "w.r = { [0] = 1, 13, 1, 0 } w.vars[1] = 1 w.vars[4] = 0xDB4";
+            assert_eq!(eval::<i64>(&arm(short, 1, &[]).0, "return w.r[2]"), 1);
+        }
+
+        /// The stab on its own clip: full out at 0x1000, past the clip's
+        /// frame 20 it swings down faster by 8 a tick, to level, and on
+        /// frames 26 to 32 a player its outer boxes touched is stabbed,
+        /// once: 15 off their life, to no less than 0, for one no blow
+        /// holds, or 10 for one a blow still holds who has life left. The
+        /// clip's end starts clip 0, which draws it back in by 0x80 a tick
+        /// and drops `Be_flg`'s 0x100000.
+        #[test]
+        fn the_stab_lands_once_on_a_player_its_outer_boxes_touched() {
+            let names = [
+                "pl_life_down",
+                "pl_set_routine",
+                "pl_hold",
+                "sound",
+                "clip",
+                "joint",
+            ];
+            let at = |setup: &str| {
+                let three = "w.r = { [0] = 1, 13, 3, 0 } w.vars[1] = 1 w.vars[4] = 0x1000
+                             w.vars[2] = 6 MOVE_CNT = 26 CDIR = { 0, -0x100 } w.timers[1] = 0x18 ";
+                let (lua, log) = arm(&[three, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], CDIR[2], w.timers[1], w.timers[3], PL_DC, w.vars[4] }",
+                );
+                (log, state)
+            };
+            let (log, state) = at("");
+            assert_eq!(
+                log,
+                [
+                    "pl_life_down(15,true)",
+                    "pl_set_routine(5,3,0,0)",
+                    "pl_hold()",
+                    "sound(3)",
+                    "joint(128)"
+                ]
+            );
+            assert_eq!(state, [3, -0xE8, 0x20, 1, 0x80, 0x1000]);
+            // A player a blow holds, with life left, is stabbed where they
+            // lie, for 10.
+            let (log, state) = at("PL_DC = 0x80");
+            assert_eq!(
+                log[..2],
+                ["pl_life_down(10,true)", "pl_set_routine(5,4,0,0)"]
+            );
+            assert_eq!(state[3], 1);
+            assert_eq!(at("PL_DC = 0x80 PL_LIFE = 0").0.len(), 5);
+            // Not twice in a stab, not one with no life left, not without
+            // the outer boxes' touch, and only on frames 26 to 32.
+            for miss in [
+                "PL_DC = 0x80 w.timers[3] = 1",
+                "PL_DC = 0x80 PL_LIFE = -1",
+                "w.vars[2] = 2",
+                "MOVE_CNT = 25",
+                "MOVE_CNT = 33",
+            ] {
+                assert_eq!(at(miss).0, ["joint(128)"], "{miss}");
+            }
+            assert_eq!(at("MOVE_CNT = 32").0.len(), 5);
+            // The swing: none up to frame 20, and never past level.
+            assert_eq!(at("MOVE_CNT = 20 w.vars[2] = 0").1[1..3], [-0x100, 0x18]);
+            assert_eq!(at("MOVE_CNT = 21 w.vars[2] = 0").1[1..3], [-0xE8, 0x20]);
+            assert_eq!(
+                at("MOVE_CNT = 21 w.vars[2] = 0 CDIR = { 0, -8 }").1[1..3],
+                [0, 0x20]
+            );
+            assert_eq!(at("ENDS = true w.vars[2] = 0").1[0], 4);
+            // Still growing (step 2), it does all of step 3 too, and starts
+            // each stab with its count clear.
+            let growing = |len: u16| {
+                let two = format!(
+                    "w.r = {{ [0] = 1, 13, 2, 0 }} w.vars[1] = 1 w.vars[4] = {len} w.vars[2] = 6
+                     MOVE_CNT = 26 w.timers[3] = 1"
+                );
+                let (lua, log) = arm(&two, 1, &names);
+                (
+                    log.len(),
+                    eval::<Vec<i64>>(&lua, "return { w.r[2], w.vars[4], w.timers[3] }"),
+                )
+            };
+            assert_eq!(growing(0xF00), (5, vec![2, 0xF40, 1]));
+            assert_eq!(growing(0xFC1), (5, vec![3, 0x1000, 1]));
+            let back = |setup: &str| {
+                let four =
+                    "w.r = { [0] = 1, 13, 4, 0 } w.vars[0] = 1 w.vars[1] = 1 w.be = 0x10000C ";
+                let names = ["clip", "joint", "slot_var_bits(0,10"];
+                let (lua, log) = arm(&[four, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(&lua, "return { w.r[1], w.r[2], w.vars[4], w.be }");
+                (log, state)
+            };
+            let (log, state) = back("w.vars[4] = 0x1000");
+            assert_eq!(log, ["clip(0,0,63)", "joint(64)"]);
+            assert_eq!(state, [13, 5, 0xF80, 0x10000C]);
+            let (log, state) = back("w.r[2] = 5 w.vars[4] = 0x7F");
+            assert_eq!(log, ["joint(64)", "slot_var_bits(0,10,32,0)"]);
+            assert_eq!(state, [0, 0, 0, 0xC]);
         }
 
         /// Every row of the lash's directions (`0x52b3e8`), and each of
