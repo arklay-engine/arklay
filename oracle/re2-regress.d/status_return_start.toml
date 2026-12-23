@@ -117,3 +117,39 @@ frame_max_mean = 0.08
 requires = ["ib[4] == 3", "opt"]
 expect = "match"
 record = "--no-enemies --warp 201:-14471:0:-24100:1024 --life 200"
+
+# A door under the same fade (#1175): `Sce_Door` sets `Game` to 1 as START does, so mode 1 holds it until R+5 too, with the room stopped. A press can't ask for one before R+3, since `Key_trg`'s edge is lost under the stop R leaves (`status_return_map_102`)
+
+# `door_102`'s walk up to 11B's door in room 102, then the status screen closed with START on 560, so the room is back on 570 (R): action on 573 (R+3) asks for the door, which waits on 574 and starts on 575
+[[run]]
+name = "status_door_r3_102"
+room = "102"
+sound = false
+setup = { pos = [-25067, 0, 15229], angle = 2048, health = 200, rnd = 6114, camera = 0 }
+input = "status_door_r3_102.txt"
+input_shift = 344
+ticks = 960
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,zm*,fgstat,fgitem,esp,spe"
+frames = [360, 959]
+frame_stride = 8
+frame_max_mean = 0.1
+requires = ["room == 1:36"]
+expect = "match"
+record = "--warp 102:-25067:0:15229:2048 --life 200"
+
+# Action at room 60A's door 0 starts its event (`main_11`), which sleeps five ticks and opens the door with `aot_on(0)`. START on 369, the tick before it would, and again on 560, so the room is back on 570 (R) and the script asks for the door on 571 (R+1): it waits on 572, 573 and 574 and starts on 575
+[[run]]
+name = "status_door_r1_60a"
+room = "60A"
+sound = false
+setup = { pos = [-9505, 0, -17400], angle = 1024, health = 200, rnd = 6114, camera = 0 }
+input = "status_door_r1_60a.txt"
+input_shift = 344
+ticks = 960
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,fgstat,fgitem,esp,spe"
+frames = [360, 959]
+frame_stride = 8
+frame_max_mean = 0.42
+requires = ["room == 6:17"]
+expect = "match"
+record = "--no-enemies --warp 60A:-9505:0:-17400:1024:0 --life 200"

@@ -1,0 +1,7 @@
+# status_door_r1_60a: action at room 60A's door 0 starts its event (`main_11`), which sleeps five ticks and opens the door with `aot_on(0)`; START on 369, the tick before it would, and again on 560 to close the status screen, so the room is back on 570 (R) and the script opens the door on 571 (R+1): the door waits for the return's fade on 572 to 574 and starts on 575
+364 action
+368
+369 start
+373
+560 start
+564

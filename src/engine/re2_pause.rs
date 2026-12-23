@@ -53,7 +53,7 @@ impl GameSession {
             && !game.re2_status_request
             && !game.re2.bg_load
             && !game.re2.input_stopped()
-            && self.transition.is_none()
+            && !self.door_taken()
             && self.movie.is_none()
             && !game.re2.flag(0, FG_SYSTEM_MOVIE)
             && !self.in_demo()
