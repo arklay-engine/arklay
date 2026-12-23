@@ -131,8 +131,8 @@ pub struct Re2State {
     /// A start's load has just ended: its last stopped pass, the push out of
     /// the bodies in play, hasn't run yet.
     pub start_settling: bool,
-    /// The cut a start's last stopped pass left on screen, and whether the
-    /// load pass's scripts had a view pending, until the first live tick's
+    /// The cut a start's last stopped pass left on screen, and whether that
+    /// pass (an enemy's init) had a view pending, until the first live tick's
     /// `Swap_Cbuff`. The stopped passes loaded that view, so its
     /// [`STATUS_CUT_CHANGED`] is down again by the second live tick.
     pub start_view: Option<(usize, bool)>,

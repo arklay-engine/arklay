@@ -1773,6 +1773,7 @@ def handed_over(run: dict, trace: Path) -> dict:
             if now not in ("none", shown):
                 # The room's number changes ahead of its works: until they do, they are the last room's.
                 shown, entered, left = now, int(tick or 0), before
+            last_zm = before.get("zm") or "-"
             before = {field: fields.get(field) for field in ("zm", "em", "es")}
             if arrived and now != "none":
                 # A scene character's `D_life_u` (`em`: enemy slot 0, `es`: the partner's work, slot 32) is such
@@ -1798,8 +1799,9 @@ def handed_over(run: dict, trace: Path) -> dict:
                     for slot, turn in vine_turns(rows):
                         setup.setdefault("enemy_var", []).append([f"{now}:{slot}", VINE_YAW, turn])
             if arrived and now == run["room"] and tick == str(OFFSET):
-                # A vine the start's last load pass grew has not moved yet either (room 60B's script, 7:21).
-                for slot, turn in vine_turns(fields.get("zm", "-")):
+                # A vine the start's last load pass grew has not moved yet either (room 60B's script, 7:21). One in a
+                # slot below its ivy's is placed before the ivy's own first move, so from the ivy of the tick before.
+                for slot, turn in vine_turns(fields.get("zm", "-"), last_zm):
                     setup.setdefault("enemy_var", []).append([f"{now}:{slot}", VINE_YAW, turn])
             if arrived and now != "none" and "zm=" in line:
                 for row in fields.get("zm", "-").split(";"):
@@ -1817,13 +1819,18 @@ def handed_over(run: dict, trace: Path) -> dict:
     return setup
 
 
-def vine_turns(rows: str) -> list[tuple[str, int]]:
+def vine_turns(rows: str, ivy_rows: str | None = None) -> list[tuple[str, int]]:
     """Each ivy's vine (`Em_2F`) of a load's `zm` rows, and its turn from its ivy's, unless it is 0: the vine's
     init places it by a turn (`+0x220`) that only its first move sets, so a load shows what its memory held. Its
-    ivy is the nearest, as the vine hangs on it; with another ivy close to that one there is no telling."""
+    ivy is the nearest, as the vine hangs on it; with another ivy close to that one there is no telling. The ivies
+    are those of `ivy_rows` where a move may have turned them after the vine was placed."""
     split = ((slot, values.split(",")) for slot, _, values in (row.partition(":") for row in rows.split(";")))
     works = [(slot, [int(value) for value in values]) for slot, values in split if len(values) >= 14]
-    ivies = [values for _, values in works if values[0] in (0x2E, 0x39)]
+    if ivy_rows is None:
+        ivies = [values for _, values in works if values[0] in (0x2E, 0x39)]
+    else:
+        split = (row.partition(":")[2].split(",") for row in ivy_rows.split(";"))
+        ivies = [[int(value) for value in values] for values in split if len(values) >= 14 and values[0] in ("46", "57")]
     turns = []
     for slot, (kind, x, _, z, turn, *rest) in works:
         if kind == 0x2F and 0 < rest[7] & 0xFF < 0x20 and rest[:4] == [1, 0, 0, 0] and ivies:
@@ -2292,8 +2299,10 @@ def self_test() -> int:
         if vines != [("3", 1355)] or any(unsure):
             print(f"re2-sweep self-test FAILED: the vines a load shows are handed over as {vines}", file=sys.stderr)
             return 1
-        # A vine the run's own start grew, still to move on the first tick of play.
-        trace.with_name("vine.trace").write_text("".join(f"t={tick} room=6:11 zm={ivy};{vine}\n" for tick in (344, 345)))
+        # A vine the run's own start grew, still to move on the first tick of play, on which its ivy turns.
+        turned = ivy.replace(",2648,", ",2700,")
+        trace.with_name("vine.trace").write_text(f"t=343 room=6:11 zm={ivy}\n" + "".join(
+            f"t={tick} room=6:11 zm={turned};{vine}\n" for tick in (344, 345)))
         grown = handed_over({"room": "60B"}, trace.with_name("vine.trace"))
         if grown != {"enemy_var": [["60B:3", VINE_YAW, 1355]]}:
             print(f"re2-sweep self-test FAILED: a start with a grown vine hands over {grown}", file=sys.stderr)

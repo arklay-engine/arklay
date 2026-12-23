@@ -1661,9 +1661,10 @@ fn set_enemy_work(
         character.zombie = Some(zombie);
         character
     };
-    // `Em_init_move`'s pass goes up the slots once: a work grown under its
-    // maker's has missed it, and starts in the first live tick.
-    character.with_room = loading && spawn.slot > parent_slot;
+    // `Em_init_move`'s pass goes up the slots once, after the partner's work
+    // (`0x4DF1B0`): a work grown under its maker's has missed it, and starts
+    // in the first live tick.
+    character.with_room = loading && (parent_slot == SPLAYER_SLOT || spawn.slot > parent_slot);
     character.work.kind = spawn.kind;
     character.kind = spawn.kind;
     character.be_flg |= spawn.be_flg;
@@ -7275,6 +7276,9 @@ pub(crate) mod tests {
         };
         assert!(started(11));
         assert!(!started(6));
+        // The partner's work, slot 32, runs before them all.
+        set_enemy_work(&mut game.re2, &template, SPLAYER_SLOT, spawn(5, None), true);
+        assert!(game.re2.characters.0[5].as_deref().unwrap().with_room);
     }
 
     /// `Set_enemy_work` on a work of the id that is out of play (the G

@@ -9006,9 +9006,10 @@ impl GameSession {
             // `Cut_check(1)` whatever locks the cut: a scene the load pass
             // started under `fg_status`'s `0x100` (room 500's) still has the
             // zones' cut put up for where the player stands. Unlocked, the
-            // first tick's own `Cut_check(0)` finds the same cut, unless the
-            // load's `cut_replace` left the walk on another list, which only
-            // the door's `Cut_change` takes it off.
+            // first tick tests them for every start as it begins
+            // ([`begin_re2_var_cut`]), unless the load's `cut_replace` left
+            // the walk on another list, which only the door's `Cut_change`
+            // takes it off.
             let held = self.game.camera.locked || self.game.re2.cut_list.is_some();
             if self.game.is_re2_room && held {
                 // Where a `pos_set` of the load pass left the player (rooms
@@ -22885,9 +22886,15 @@ fn tick_re2_scripts(context: &mut RoomContext<'_>) {
         &player_parts,
     );
     apply_re2_room_data(context.room, context.game);
-    let pending = &context.game.re2.pending_player;
-    context.game.re2.player.neck.moved = pending.pos.is_some() || pending.angle.is_some();
-    apply_re2_pending_player(context.game, context.player);
+    apply_re2_scripts_player(context.game, context.player);
+}
+
+/// What a tick's scripts did to the player's place and turn, which the head
+/// follows even under the player's stop ([`crate::player2::Neck::moved`]).
+fn apply_re2_scripts_player(game: &mut game::GameState, player: &mut player::PlayerState) {
+    let pending = &game.re2.pending_player;
+    game.re2.player.neck.moved = pending.pos.is_some() || pending.angle.is_some();
+    apply_re2_pending_player(game, player);
 }
 
 /// A driver's warp (`set_player_pos`) with no scheduler pass to wait for:
@@ -24275,7 +24282,22 @@ fn re2_cut_check(room: &RoomState, game: &mut game::GameState, pos: [i32; 3]) {
 /// `scd_var_cut` as a tick begins: the cut the last frame's `Swap_Cbuff`
 /// left on screen, or a setup's cut until a script pass has read it
 /// ([`crate::scd2::host::Re2State::authored_var_cut`]).
+///
+/// A start's load ended in `Cut_check(1)` where its scripts left the player
+/// (`Set_door`, `0x4C0AEE`; the title's games too, `0x506750`), before the
+/// last stopped pass's pushes, and its view was loaded in that pass. So a cut
+/// a zone moves here is a start's own: the first live pass reads it, and it
+/// raises no cut-changed bit. A camera the load locked is tested as the
+/// setup ends ([`GameSession::finish_authoring`]).
 fn begin_re2_var_cut(game: &mut game::GameState, room: &RoomState) {
+    if game.is_re2_room && game.re2.start_settling {
+        let cut = game.camera.current_cut;
+        let pos = game.re2.pending_player.pos;
+        re2_cut_check(room, game, pos.unwrap_or(game.entities[0].pos));
+        if game.camera.current_cut != cut {
+            game.re2.authored_var_cut = u8::try_from(game.camera.current_cut).ok();
+        }
+    }
     game.re2.var_cut = game
         .re2
         .authored_var_cut
@@ -53812,9 +53834,9 @@ proc main_00 { evt_end(0); }",
 
     /// A start's last stopped pass runs once, as its first tick begins: its
     /// `Sca_ck_em` takes the player out of a wall with no body near, and the
-    /// first live tick's `Cut_check(0)` sees the pushed place. Here the wall's
-    /// box is also the zone of cut 1: the player starts in both and is out of
-    /// both before the zones are tested, so the cut stays.
+    /// first live tick's `Cut_check(0)` sees the pushed place. Here the zone
+    /// of cut 1 is beside the wall's box: the player starts outside it, where
+    /// the load's `Cut_check(1)` leaves the cut, and is pushed into it.
     #[test]
     fn a_starts_last_stopped_pass_comes_before_its_first_cut_check() {
         use crate::state::{Zone, ZoneGate};
@@ -53852,7 +53874,7 @@ proc main_00 { evt_end(0); }",
             Zone {
                 cam_to: 1,
                 cam_from: 0,
-                corners: [[1000, 1000], [1000, 2000], [2000, 2000], [2000, 1000]],
+                corners: [[0, 1000], [0, 2000], [1000, 2000], [1000, 1000]],
             },
         ];
         session.loaded.room.zone_gates = vec![
@@ -53878,13 +53900,99 @@ proc main_00 { evt_end(0); }",
         let pushed = session.player.pos;
         assert!(pushed[0] < 1000, "out of the box's -x face: {pushed:?}");
         assert_eq!(session.game.entities[0].pos, pushed);
-        assert_eq!(session.game.camera.current_cut, 0, "tested where pushed");
+        assert_eq!(session.game.camera.current_cut, 1, "tested where pushed");
         let head = session.game.re2.player.neck.position.unwrap();
         assert_eq!(head[0] - 1100, pushed[0] - start[0], "the head follows");
         // A door's arrival has the pass as its settling tick instead.
         session.game.re2.door_spd = Some([0; 3]);
         session.enter_room(&pack, Some(a), false, RoomBgmHandoff::Now);
         assert!(!session.game.re2.start_settling);
+    }
+
+    /// Every start's load ends in `Cut_check(1)` (`Set_door`, 0x4C0AEE) and a
+    /// stopped pass that loads the view: a start whose place is in a zone of
+    /// its own cut is on the zone's cut before the first live pass, whose
+    /// scripts read it as variable 26 and find no cut-changed bit after it.
+    /// The next cut the walk comes to raises the bit.
+    #[test]
+    fn a_starts_own_zone_cut_is_not_one_changed_in_play() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_CUT_CHANGED};
+        use crate::state::{Zone, ZoneGate};
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1
+#game re2
+proc init_00 { evt_end(0); }
+proc main_00 { evt_end(0); }
+proc main_01 { copy(10, 26); evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        let zone = |from, to, near: i16| Zone {
+            cam_to: to,
+            cam_from: from,
+            corners: [
+                [near, 1000],
+                [near, 2000],
+                [near + 1000, 2000],
+                [near + 1000, 1000],
+            ],
+        };
+        let head = |cut| Zone {
+            cam_to: cut,
+            cam_from: cut,
+            corners: [[0; 2]; 4],
+        };
+        session.loaded.room.cuts = vec![Default::default(); 3];
+        session.loaded.room.zones = vec![head(0), zone(0, 1, 1000), head(1), zone(1, 2, 5000)];
+        session.loaded.room.zone_gates = vec![
+            ZoneGate {
+                flag: 1,
+                floor: 0xFF
+            };
+            4
+        ];
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        session.loaded.room.current_cut = 0;
+        session.game.set_camera_cut(0);
+        session.player.pos = [1500, 0, 1500];
+        session.player.collision_mirror = [1500, 1500];
+        session.game.sync_entity_from_player(&session.player);
+        let tick = |session: &mut GameSession| {
+            session
+                .tick(&pack, UiInput::default(), player::Input::default(), false)
+                .unwrap();
+            let changed = session.game.re2.flag(STATUS_BANK, STATUS_CUT_CHANGED);
+            (session.game.camera.current_cut, changed)
+        };
+        assert_eq!(tick(&mut session), (1, false));
+        assert_eq!(session.game.re2.vars[10], 1, "variable 26");
+        session.player.pos = [5500, 0, 1500];
+        session.game.sync_entity_from_player(&session.player);
+        assert_eq!(tick(&mut session), (2, true));
+    }
+
+    /// A `pos_set` or a `dir_set` of a tick's scripts takes the head along on
+    /// that tick, and a tick with neither doesn't.
+    #[test]
+    fn only_a_scripts_own_move_of_the_player_takes_the_head_along() {
+        let mut game = game::GameState::default();
+        let mut player = player::spawn(game.id, &RoomState::default());
+        for (pos, angle) in [
+            (Some([3500, 0, -2500]), None),
+            (None, None),
+            (None, Some(2048)),
+            (None, None),
+        ] {
+            game.re2.pending_player.pos = pos;
+            game.re2.pending_player.angle = angle;
+            apply_re2_scripts_player(&mut game, &mut player);
+            let moved = game.re2.player.neck.moved;
+            assert_eq!(moved, pos.is_some() || angle.is_some(), "{pos:?} {angle:?}");
+        }
+        assert_eq!(player.pos, [3500, 0, -2500]);
     }
 
     /// A start whose load's scripts moved the player (`pos_set` in the
@@ -54376,6 +54484,8 @@ proc main_01 { save(10, 9); copy(10, 26); cut_auto(0); evt_end(0); }",
         room.current_cut = 0;
         session.game.set_camera_cut(0);
         session.game.camera.locked = false;
+        // A zone the player walks into: a start's own is its load's.
+        session.game.re2.start_settling = false;
         session.player.pos = [50, 0, 50];
         session.game.sync_entity_from_player(&session.player);
         session

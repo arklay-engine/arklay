@@ -1914,7 +1914,6 @@ fn apply_position_overrides(pos: &mut [i32; 3], slot: usize, id: RoomId) {
     }
 }
 
-/// The object's 4.12 rotation matrix.
 /// The twinkle `Sce_kirakira_set` gives RE2's item object: the row of type 5,
 /// and where on the object's own matrix it sits.
 pub fn twinkle(object: &ObjectRecord) -> Option<(u8, [i16; 3])> {
@@ -1927,6 +1926,7 @@ pub fn twinkle(object: &ObjectRecord) -> Option<(u8, [i16; 3])> {
     Some((size * 8 + 7, [at(0), at(1), at(2)]))
 }
 
+/// The object's 4.12 rotation matrix.
 pub fn rotation(object: &ObjectRecord) -> [[i32; 3]; 3] {
     anim::rotation_matrix(
         i32::from(object.rotation[0]),
