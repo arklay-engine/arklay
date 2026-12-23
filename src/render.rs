@@ -6885,15 +6885,26 @@ impl MarniSurface {
 /// normalised coordinate falls between and the second's weight in 256ths,
 /// from the coordinate in 8.8 fixed point centred on the texels,
 /// `round(c * size * 256) - 128`, as llvmpipe forms it.
-#[inline]
+///
+/// Inlined always, with [`MarniTexels::sample`]: compiled for the
+/// rasterizer's FMA it rounds in one instruction, on its own by a call.
+#[inline(always)]
 fn wrapped_axis(coordinate: f32, size: u32) -> (usize, usize, u16) {
     let scaled = (coordinate * (size as f32 * 256.0)).round_ties_even();
     let fixed = scaled.clamp(-(1 << 24) as f32, (1 << 24) as f32) as i32 - 128;
     let whole = fixed >> 8;
     let size = size as i32;
+    // Nearly every texel is on the texture already, and a division is slow.
+    let wrap = |texel: i32| {
+        if (0..size).contains(&texel) {
+            texel
+        } else {
+            texel.rem_euclid(size)
+        }
+    };
     (
-        whole.rem_euclid(size) as usize,
-        (whole + 1).rem_euclid(size) as usize,
+        wrap(whole) as usize,
+        wrap(whole + 1) as usize,
         (fixed & 0xFF) as u16,
     )
 }
@@ -6941,7 +6952,7 @@ impl MarniTexels {
     }
 
     /// The surface's texel at `(x, y)`, as [`MarniSurface::texel`] gives it.
-    #[inline]
+    #[inline(always)]
     fn texel(
         &self,
         texture: &Texture8,
@@ -6972,7 +6983,7 @@ impl MarniTexels {
 
     /// The texel at a normalised `(u, v)` of `surface` ([`sample_marni`]'s
     /// rules).
-    #[inline]
+    #[inline(always)]
     fn sample(&self, texture: &Texture8, surface: MarniSurface, u: f32, v: f32) -> ([u8; 4], bool) {
         if texture.width == 0 || texture.height == 0 {
             return ([0; 4], false);
@@ -9541,6 +9552,32 @@ mod tests {
         assert_eq!(wrapped_axis(0.0, 2), (1, 0, 128));
         assert_eq!(wrapped_axis(0.25, 2), (0, 1, 0));
         assert_eq!(wrapped_axis(0.999, 2), (1, 0, 127));
+    }
+
+    /// The texels of a coordinate on the texture, off either end of it and
+    /// far off it are the plain modulo's.
+    #[test]
+    fn a_wrapped_texel_is_the_modulo_of_its_place() {
+        for size in [1u32, 2, 3, 128, 256] {
+            for step in -5000..5000 {
+                let coordinate = step as f32 / 1000.0;
+                let fixed = (coordinate * (size as f32 * 256.0)).round_ties_even() as i32 - 128;
+                let texel = |place: i32| place.rem_euclid(size as i32) as usize;
+                assert_eq!(
+                    wrapped_axis(coordinate, size),
+                    (
+                        texel(fixed >> 8),
+                        texel((fixed >> 8) + 1),
+                        (fixed & 0xFF) as u16
+                    ),
+                    "{coordinate} of {size}"
+                );
+            }
+        }
+        // What isn't a place, and what the clamp holds.
+        for coordinate in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert_eq!(wrapped_axis(coordinate, 4), (3, 0, 128), "{coordinate}");
+        }
     }
 
     #[test]
