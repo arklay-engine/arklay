@@ -700,6 +700,9 @@ pub struct Work {
     pub noise: u8,
     /// `Esp_call`s this tick made, in order.
     pub effects: Vec<EffectCall>,
+    /// The flamethrower burnt this tick, which lights the bodies as a shot
+    /// does ([`crate::esp2::GunLight`]).
+    pub flame_light: bool,
     /// The `Rnd` draws the aim's splashes (`Pl_water` and the hands') still
     /// owe their `effects`, made by [`Work::water_draws`] after the move.
     water_draws: Vec<WaterDraw>,
@@ -1506,6 +1509,7 @@ impl Default for Work {
             slash_splashed: false,
             noise: 0,
             effects: Vec::new(),
+            flame_light: false,
             water_draws: Vec::new(),
             water: 0,
             at_sce: crate::scd2::host::NO_AREA,
@@ -5007,6 +5011,7 @@ impl Mover<'_, '_> {
             }
         } else {
             if frame % 3 == 1 {
+                self.work.flame_light = true;
                 let (word, point) = FLAME;
                 calls.push((word, angle, point));
             }
@@ -13693,8 +13698,8 @@ mod tests {
     }
 
     /// `pl_mv05_w2_t2` with the flamethrower: `Tama_decrease_i` on every
-    /// tick, `pl_w10_t2_move`'s flame along the body on every third frame,
-    /// and its sounds on the first and the eleventh.
+    /// tick, `pl_w10_t2_move`'s flame along the body and its light on every
+    /// third frame, and its sounds on the first and the eleventh.
     #[test]
     fn the_flamethrower_spends_every_tick_and_throws_a_flame_every_third() {
         let mut setup = bursting(FLAMETHROWER, 50);
@@ -13709,6 +13714,8 @@ mod tests {
                 Vec::new()
             };
             assert_eq!(burst_calls(&mut setup), expected, "frame {frame}");
+            let lit = std::mem::take(&mut setup.work.flame_light);
+            assert_eq!(lit, frame % 3 == 1, "frame {frame}");
             sounds.extend(
                 setup
                     .player
