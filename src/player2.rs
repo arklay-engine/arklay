@@ -7911,14 +7911,17 @@ impl Mover<'_, '_> {
     }
 
     /// `Pldamage_Em37` (`0x4ab9a0`), `em_damage_table[0x37]`: struck by one
-    /// of G5's tentacles, by `Routine_1`. 0 and 1 (a strike or a lash from
-    /// in front or from behind) and anything past 4 stagger the player on
-    /// their own clip 3 or 4, knocked 800 towards the body
-    /// (`enemy_work[0]`) and half as far each tick after. 2 is a strike
-    /// from far off, which throws them ([`Self::em37_thrown`]); 3 and 4 are
-    /// the stab ([`Self::em37_stabbed`]). `em_die_table[0x37]`
-    /// (`Pldie_Em37`, `0x4ac160`) jumps through a table nothing fills
-    /// (`0x689778`), and nothing of G5's sends the player there.
+    /// of G5's tentacles, by `Routine_1`. 0 and 1 (a strike or a lash at a
+    /// player who faces the tentacle's way, so from behind, or at one who
+    /// doesn't) stagger the player on their own clip 3 or 4, knocked 800
+    /// towards the body (`enemy_work[0]`) and half as far each tick after.
+    /// 2 is a strike from far off, which throws them
+    /// ([`Self::em37_thrown`]); 3 and 4 are the stab
+    /// ([`Self::em37_stabbed`]). The original jumps through five entries
+    /// (`0x52b4a4`) with no test of `Routine_1`, and nothing sends a sixth:
+    /// here one staggers. `em_die_table[0x37]` (`Pldie_Em37`, `0x4ac160`)
+    /// jumps through a table nothing fills (`0x689778`), and nothing of
+    /// G5's sends the player there.
     fn em37_held(&mut self, held: &mut Held<'_>) {
         match self.work.routine[1] {
             2 => return self.em37_thrown(),
@@ -8053,9 +8056,9 @@ impl Mover<'_, '_> {
         self.work.holds_game = false;
     }
 
-    /// `Pldamage_Em37`'s `Routine_1` 3 and 4: stabbed, for the first time
-    /// (clip 4 of the tentacle's second bank from its frame 7) or again
-    /// while down (clip 5). Knocked 600 towards the body and half as far
+    /// `Pldamage_Em37`'s `Routine_1` 3 and 4: stabbed while no blow held
+    /// them (clip 4 of the tentacle's second bank from its frame 7) or
+    /// while one did (clip 5). Knocked 600 towards the body and half as far
     /// each tick after while that clip plays, with a footfall on frames 3
     /// and 11 of the second; then clip 3 for sixteen ticks, clip 1, and
     /// their own clip 6 played backwards.
@@ -11239,6 +11242,7 @@ mod tests {
             holder_id: crate::zombie2::ALLIGATOR_ID,
             holder_move_cnt: 0,
             holder_grip: None,
+            work0: [0; 3],
             draw_buffer: 0,
             rnd: &mut rnd,
             life: &mut life,
@@ -11945,6 +11949,28 @@ mod tests {
         rnd: &mut crate::zombie2::Rnd,
         done: impl Fn(&Work) -> bool,
     ) {
+        run_held_at(setup, life, holder_id, [[0; 3]; 2], rnd, done);
+    }
+
+    /// A hold by one of G5's tentacles, which stands at `9000, 0, 9000`
+    /// with the body (`enemy_work[0]`) at the room's origin.
+    fn run_held_by_arm(setup: &mut Setup, life: &mut i16, done: impl Fn(&Work) -> bool) {
+        let mut rnd = crate::zombie2::Rnd::default();
+        let places = [[9000, 0, 9000], [0; 3]];
+        let arm = crate::zombie2::G5_ARM_ID;
+        run_held_at(setup, life, arm, places, &mut rnd, done);
+    }
+
+    /// [`run_held_with`] with the holder at `places[0]` and `enemy_work[0]`
+    /// at `places[1]`.
+    fn run_held_at(
+        setup: &mut Setup,
+        life: &mut i16,
+        holder_id: u8,
+        places: [[i32; 3]; 2],
+        rnd: &mut crate::zombie2::Rnd,
+        done: impl Fn(&Work) -> bool,
+    ) {
         let bank = (setup.clips.as_slice(), setup.keyframes.as_slice());
         let tick = Tick {
             room: &setup.room,
@@ -11975,13 +12001,13 @@ mod tests {
         };
         for _ in 0..200 {
             let mut held = Held {
-                holder: [0; 3],
+                holder: places[0],
                 holder_angle: 0,
                 holder_aim: 0,
                 holder_id,
                 holder_move_cnt: 0,
                 holder_grip: None,
-                work0: [0; 3],
+                work0: places[1],
                 draw_buffer: 0,
                 rnd: &mut *rnd,
                 life,
@@ -12793,36 +12819,34 @@ mod tests {
     }
 
     /// `Pldamage_Em37`'s `Routine_1` 0 and 1: a tentacle's blow staggers
-    /// the player on their own clip 3 (from in front) or 4, with its sound,
-    /// knocked 800 towards G5's body and half as far on each tick after,
-    /// until the clip's end lets them go.
+    /// the player on their own clip 3 (from behind: they face the
+    /// tentacle's way) or 4, at 0x200, with its sound,
+    /// knocked 800 towards G5's body, wherever the tentacle is, and half as
+    /// far on each tick after, until the clip's end lets them go.
     #[test]
     fn g5s_tentacle_staggers_the_player_towards_the_body() {
-        let arm = crate::zombie2::G5_ARM_ID;
         for side in [0u8, 1] {
             let mut setup = Setup::new(0);
             (setup.clips, setup.keyframes) = bank(7, 6, 0);
             setup.work.routine = [MODE_HELD, side, 0, 0];
             setup.work.sounds.clear();
             setup.work.neck.flags = 0;
-            // The body is at 0, 0, 0 in these runs.
             setup.player.pos = [3000, 0, 0];
             let mut life = 100;
-            run_held_by(&mut setup, &mut life, arm, |_| true);
+            run_held_by_arm(&mut setup, &mut life, |_| true);
             let work = &setup.work;
             assert_eq!(work.routine, [MODE_HELD, side, 1, 0]);
             assert_eq!((work.bank, work.move_no), (Bank::Pld, 3 + side));
+            assert_eq!(setup.player.anim.blend_step, 0x200);
             assert_eq!(work.sounds, [0x400_0001 | (u32::from(side) + 1) << 16]);
             assert_eq!(
                 (work.neck.flags, work.damage_cnt & DAMAGE_LOCK),
                 (0x12, DAMAGE_LOCK)
             );
             assert_eq!((setup.player.pos, work.spd), ([2200, 0, 0], [-400, 0, 0]));
-            run_held_by(&mut setup, &mut life, arm, |_| true);
+            run_held_by_arm(&mut setup, &mut life, |_| true);
             assert_eq!(setup.player.pos, [1800, 0, 0]);
-            run_held_by(&mut setup, &mut life, arm, |work| {
-                work.routine[0] == MODE_MOVE
-            });
+            run_held_by_arm(&mut setup, &mut life, |work| work.routine[0] == MODE_MOVE);
             let work = &setup.work;
             assert_eq!(work.routine, [MODE_MOVE, 0, 0, 0]);
             assert_eq!((work.damage_cnt, work.neck.flags), (0, 0));
@@ -12835,29 +12859,33 @@ mod tests {
         setup.work.routine = [MODE_HELD, 0, 0, 0];
         setup.player.pos = [0, 0, -3000];
         let mut life = 100;
-        run_held_by(&mut setup, &mut life, arm, |_| true);
+        run_held_by_arm(&mut setup, &mut life, |_| true);
         assert_eq!(setup.player.pos, [0, 0, -2200]);
     }
 
     /// `Pldamage_Em37`'s `Routine_1` 2: a strike from far off throws the
-    /// player on clip 2 of the tentacle's bank from its frame 6, out of the
-    /// pushes, back the way they face at 800 and 100 along -x a tick, for
-    /// five ticks at least and then until a wall stops them; clips 0 and 1
-    /// against it, and their own clip 6 stands them up.
+    /// player on clip 2 of the tentacle's bank from its frame 6 (at 0x400),
+    /// out of the pushes, back from the way they face at
+    /// 800 and 100 along the room's -x a tick, for five ticks at least and
+    /// then until a wall stops them, during the clip or after it; clips 0
+    /// and 1 against it, and their own clip 6, played backwards at 0x200,
+    /// stands them up.
     #[test]
     fn g5s_far_strike_throws_the_player_until_a_wall() {
-        let arm = crate::zombie2::G5_ARM_ID;
         let mut setup = Setup::new(0);
         (setup.clips, setup.keyframes) = bank(7, 0x18, 0);
         setup.work.routine = [MODE_HELD, 2, 0, 0];
         setup.work.sounds.clear();
         setup.player.pos = [9000, 0, 0];
         setup.player.angle = 0;
+        // The last frame of their own clip 6, which standing up starts on.
+        setup.clips[6].frames[0x17].flags = 1;
         let mut life = 100;
-        run_held_by(&mut setup, &mut life, arm, |_| true);
+        run_held_by_arm(&mut setup, &mut life, |_| true);
         let work = &setup.work;
         assert_eq!(work.routine, [MODE_HELD, 2, 1, 0]);
         assert_eq!((work.bank, work.move_no, work.move_cnt), (Bank::Held, 2, 7));
+        assert_eq!(setup.player.anim.blend_step, 0x400);
         assert_eq!(work.sounds, [0x401_0001]);
         assert_eq!((work.neck.flags, work.be_flg & 2), (1, 2));
         assert_eq!(
@@ -12869,88 +12897,113 @@ mod tests {
         // A wall in the first five ticks doesn't stop them.
         setup.work.sca_hit = true;
         for tick in 2..=4 {
-            run_held_by(&mut setup, &mut life, arm, |_| true);
+            run_held_by_arm(&mut setup, &mut life, |_| true);
             assert!(setup.work.routine[2] < 3, "tick {tick}");
             assert_eq!(setup.player.pos[0], 9000 - 900 * tick);
         }
         // On the fifth it does: they stop where the tick's 100 leaves them.
-        run_held_by(&mut setup, &mut life, arm, |_| true);
+        run_held_by_arm(&mut setup, &mut life, |_| true);
         let work = &setup.work;
         assert_eq!(work.routine, [MODE_HELD, 2, 3, 0]);
         assert_eq!((work.move_no, work.move_cnt, work.spd[0]), (0, 0, 0));
         assert_eq!(work.sounds[1..], [0x402_0001, 0x229_0001]);
         assert_eq!(setup.player.pos, [9000 - 3600 - 100, 0, 0]);
         let stopped = setup.player.pos;
-        run_held_by(&mut setup, &mut life, arm, |work| work.routine[2] == 4);
+        run_held_by_arm(&mut setup, &mut life, |work| work.routine[2] == 4);
         assert_eq!((setup.work.bank, setup.work.move_no), (Bank::Held, 1));
         assert_eq!(setup.work.be_flg & 2, 2);
-        run_held_by(&mut setup, &mut life, arm, |work| work.routine[2] == 5);
+        run_held_by_arm(&mut setup, &mut life, |work| work.routine[2] == 5);
         let work = &setup.work;
         assert_eq!((work.move_no, work.be_flg & 2), (6, 0));
         assert_eq!((work.damage_cnt & DAMAGE_LOCK, work.neck.flags), (0, 0));
         assert!(!work.holds_game, "it drops fg_status's 0x40 itself");
-        run_held_by(&mut setup, &mut life, arm, |work| {
-            work.routine[0] == MODE_MOVE
-        });
+        run_held_by_arm(&mut setup, &mut life, |_| true);
+        let work = &setup.work;
+        assert_eq!((work.bank, work.move_cnt, work.now_seq), (Bank::Pld, 1, 1));
+        assert_eq!(setup.player.anim.blend_step, 0x200);
+        run_held_by_arm(&mut setup, &mut life, |work| work.routine[0] == MODE_MOVE);
         assert_eq!(setup.work.bank, Bank::Weapon);
         assert_eq!(setup.player.pos, stopped);
-        // With no wall they fly on.
+        // With no wall they fly on, past the clip's end, and the next wall
+        // stops them all the same.
         let mut setup = Setup::new(0);
         (setup.clips, setup.keyframes) = bank(7, 0x18, 0);
         setup.work.routine = [MODE_HELD, 2, 0, 0];
         setup.player.pos = [9000, 0, 0];
         setup.player.angle = 0;
         for _ in 0..40 {
-            run_held_by(&mut setup, &mut life, arm, |_| true);
+            run_held_by_arm(&mut setup, &mut life, |_| true);
         }
         assert_eq!(setup.work.routine[2], 2);
         assert_eq!(setup.player.pos, [9000 - 900 * 40, 0, 0]);
+        setup.work.sca_hit = true;
+        run_held_by_arm(&mut setup, &mut life, |_| true);
+        assert_eq!((setup.work.routine[2], setup.work.move_no), (3, 0));
+        // Facing along z they fly back along z, and still 100 along -x.
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 0x18, 0);
+        setup.work.routine = [MODE_HELD, 2, 0, 0];
+        setup.player.pos = [9000, 0, 0];
+        setup.player.angle = 0x400;
+        run_held_by_arm(&mut setup, &mut life, |_| true);
+        let (_, back) = rotate(0xC00, 800, 0);
+        assert_eq!(back.abs(), 800);
+        assert_eq!(setup.player.pos, [9000 - 100, 0, back]);
     }
 
     /// `Pldamage_Em37`'s `Routine_1` 3 and 4: a stab knocks the player 600
-    /// towards the body on clip 4 of the tentacle's bank from its frame 7,
-    /// or on clip 5 for one stabbed again; then clip 3 for sixteen ticks,
-    /// clip 1, and their own clip 6.
+    /// towards the body, wherever the tentacle is, on clip 4 of the
+    /// tentacle's bank from its frame 7, or on clip 5 for one another blow
+    /// held, whose feet come down on its frames 3 and 11 (at 0x100); then
+    /// clip 3 for sixteen ticks and clip 1 (at 0x400),
+    /// and their own clip 6 played backwards.
     #[test]
     fn g5s_stab_knocks_the_player_down() {
-        let arm = crate::zombie2::G5_ARM_ID;
         for (one, clip, frame) in [(3u8, 4u8, 8u8), (4, 5, 1)] {
             let mut setup = Setup::new(0);
             (setup.clips, setup.keyframes) = bank(7, 0x10, 0);
+            setup.clips[6].frames[0xF].flags = 1;
             setup.work.routine = [MODE_HELD, one, 0, 0];
             setup.work.sounds.clear();
             setup.work.neck.flags = 0;
             setup.player.pos = [3000, 0, 0];
             let mut life = 100;
-            run_held_by(&mut setup, &mut life, arm, |_| true);
+            run_held_by_arm(&mut setup, &mut life, |_| true);
             let work = &setup.work;
             assert_eq!(work.routine, [MODE_HELD, one, 1, 0]);
             assert_eq!(
                 (work.bank, work.move_no, work.move_cnt),
                 (Bank::Held, clip, frame)
             );
+            assert_eq!(setup.player.anim.blend_step, 0x100);
             assert_eq!(work.sounds, [0x402_0001]);
             assert_eq!(
                 (work.neck.flags, work.damage_cnt & DAMAGE_LOCK),
                 (0x12, DAMAGE_LOCK)
             );
             assert_eq!((setup.player.pos, work.spd), ([2400, 0, 0], [-300, 0, 0]));
-            run_held_by(&mut setup, &mut life, arm, |work| work.routine[2] == 2);
+            setup.player.take_footsteps();
+            run_held_by_arm(&mut setup, &mut life, |work| work.routine[2] == 2);
             assert_eq!((setup.work.move_no, setup.work.timers[0]), (3, 0xF));
+            // Both clips pass frame 11; only the second's has the footfalls.
+            let steps = setup.player.take_footsteps().len();
+            assert_eq!(steps, if one == 4 { 2 } else { 0 });
             for left in (0..0xF).rev() {
-                run_held_by(&mut setup, &mut life, arm, |_| true);
+                run_held_by_arm(&mut setup, &mut life, |_| true);
                 assert_eq!((setup.work.routine[2], setup.work.timers[0]), (2, left));
             }
-            run_held_by(&mut setup, &mut life, arm, |_| true);
+            run_held_by_arm(&mut setup, &mut life, |_| true);
             assert_eq!((setup.work.routine[2], setup.work.move_no), (3, 1));
-            run_held_by(&mut setup, &mut life, arm, |work| work.routine[2] == 4);
+            run_held_by_arm(&mut setup, &mut life, |work| work.routine[2] == 4);
             let work = &setup.work;
             assert_eq!((work.move_no, work.neck.flags), (6, 0));
             assert_eq!(work.damage_cnt & DAMAGE_LOCK, 0);
             assert!(!work.holds_game);
-            run_held_by(&mut setup, &mut life, arm, |work| {
-                work.routine[0] == MODE_MOVE
-            });
+            run_held_by_arm(&mut setup, &mut life, |_| true);
+            let work = &setup.work;
+            assert_eq!((work.bank, work.move_cnt, work.now_seq), (Bank::Pld, 1, 1));
+            assert_eq!(setup.player.anim.blend_step, 0x200);
+            run_held_by_arm(&mut setup, &mut life, |work| work.routine[0] == MODE_MOVE);
             assert_eq!(setup.work.bank, Bank::Weapon);
             assert_eq!(life, 100);
         }

@@ -18443,6 +18443,14 @@ mod tests {
                 0x28
             );
             assert_eq!(
+                swing("w.timers[3] = 1 w.vars[4] = 0xF00 MOVE_CNT = 49")[2],
+                0x28
+            );
+            assert_eq!(
+                swing("w.timers[3] = 1 w.vars[4] = 0xF00 MOVE_CNT = 50")[2],
+                0x20
+            );
+            assert_eq!(
                 swing("w.vars[4] = 0xFC1 MOVE_CNT = 1 w.draws = { 0x35 }"),
                 [3, 0x1000, 0x20, 15, 1]
             );
@@ -18528,13 +18536,18 @@ mod tests {
                 ("MOVE_CNT = 70", 0x20),
                 ("MOVE_CNT = 40", 0x28),
                 ("w.timers[3] = 1 MOVE_CNT = 61", 0x20),
+                ("w.timers[3] = 1 MOVE_CNT = 60", 0x20),
+                ("w.timers[3] = 1 MOVE_CNT = 52", 0x20),
             ] {
                 let (log, state) = at(miss);
                 assert_eq!(log, ["joint(128)"], "{miss}");
                 assert_eq!(state[1], roll, "{miss}");
             }
             assert_eq!(at("BODY_LIFE = 0").0.len(), 5);
+            // The last frame inside each clip's window.
+            assert_eq!(at("MOVE_CNT = 69").0.len(), 5);
             assert_eq!(at("w.timers[3] = 1 MOVE_CNT = 53").0.len(), 5);
+            assert_eq!(at("w.timers[3] = 1 MOVE_CNT = 59").0.len(), 5);
             let (log, state) = at("ENDS = true MOVE_CNT = 0");
             assert_eq!(log, ["joint(128)", "clip(0,0,31)"]);
             assert_eq!(state[0], 4);

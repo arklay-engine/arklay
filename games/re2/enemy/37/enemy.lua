@@ -447,8 +447,9 @@ local function whip(e)
 end
 
 -- A blow lands: the player is the tentacle's (`pEnemy_ptr`, for
--- `Pldamage_Em37`, on its second bank's clips) in routine 5 with `one`, and
--- no other blow lands until that lets them go (`Damage_cnt`'s 0x80).
+-- `Pldamage_Em37`, on its second bank's clips) in routine 5 with `one`,
+-- with `Damage_cnt`'s 0x80 until that lets them go: no strike and no lash
+-- lands on them meanwhile, though a stab does, for less.
 local function hold_player(e, one)
     e:pl_set_routine(5, one, 0, 0)
     e:pl_hold()
@@ -699,14 +700,16 @@ local STAB <const> = { [0] = { 23, -128 }, { 21, -256 }, { 21, -256 }, { 23, -12
 
 -- `Em37_mv0d_br`, the stab the idling body sends a free tentacle into from
 -- further off. It turns to the player by 16 a tick as it comes out on clip
--- 0, tilting up by 8 a tick, and its work with the outer boxes pushes by
--- no more than 100 a box until it is back in (`Be_flg`'s 0x100000). Past
--- 0xdf4 its own clip plays; from that clip's frame 21 it swings down
--- faster by 8 a tick, to level, and on frames 26 to 32 a player its outer
--- boxes touched on the tick before is stabbed, once a stab: 15 off their
--- life for one no blow holds, or 10 for one still down from another blow
--- with life left, never to less than 0. Clip 0 then draws it back in by
--- 0x80 a tick.
+-- 0, tilting up by 8 a tick, and until it is back in its work with the
+-- outer boxes pushes under `Be_flg`'s 0x100000 (`Oba_ck_hit`: no more than
+-- 100 a box along z or towards -x; a push of more than 100 towards +x is
+-- left as it is, with 100 towards +z for its z). Past 0xdf4 its own clip
+-- plays; from that clip's frame 21 it swings down faster by 8 a tick, to
+-- level, and on frames 26 to 32 a player its outer boxes touched on the
+-- tick before is stabbed, once a stab: 15 off their life for one no blow
+-- holds (`Damage_cnt` 0), or 10 for one another blow still holds, who has
+-- life left, never to less than 0. Clip 0 then draws it back in by 0x80 a
+-- tick.
 local function stab(e)
     local two = e:routine(2)
     local k = e:var(K)

@@ -326,6 +326,15 @@ fn knock(game: &mut GameState, slot: usize, back: bool) -> bool {
     true
 }
 
+/// Where `enemy_work[0]` stands: G5's body, which a blow of one of its
+/// tentacles knocks the player towards.
+fn work0_place(characters: &[Option<Box<Character>>]) -> [i32; 3] {
+    characters
+        .first()
+        .and_then(|character| character.as_deref())
+        .map_or([0; 3], |character| character.body.pos)
+}
+
 /// `Player_move` while an enemy holds the player. `FUN_0045a880`'s shove throws
 /// back the slots the player touched.
 pub fn player_held(
@@ -378,13 +387,7 @@ pub fn player_held(
         .filter(|character| character.id == crate::zombie2::G3_ID)
         .and_then(|character| character.zombie.as_ref())
         .and_then(|zombie| zombie.g3_grip());
-    let work0 = game
-        .re2
-        .characters
-        .0
-        .first()
-        .and_then(|character| character.as_deref())
-        .map_or([0; 3], |character| character.body.pos);
+    let work0 = work0_place(&game.re2.characters.0);
     let re2 = &mut game.re2;
     let mut held = player2::Held {
         holder,
@@ -3796,6 +3799,63 @@ pub(crate) mod tests {
         // The tick's end leaves the parts for the draw as they are posed,
         // bend and all, which the next tick reads.
         assert_eq!(read(&mut arm, &mut zombie, 0), bent);
+    }
+
+    /// A tentacle's script sees `enemy_work[0]`, G5's body, as it stands now:
+    /// its place and its life, which a strike asks before it lands. The
+    /// player's side reads that place too, whichever work holds them.
+    #[test]
+    fn a_tentacles_script_sees_the_bodys_place_and_life() {
+        use crate::zombie2::{G5_ARM_ID, G5_ID, Zombie};
+        let model = posable_model();
+        let script = "
+            function update(e)
+                local x, y, z = e:work0_pos()
+                e:set_var(1, x) e:set_var(2, y) e:set_var(3, z)
+                e:set_var(4, e:work0_life())
+            end";
+        let mut writer = crate::pack::PackWriter::new();
+        writer
+            .add("enemy/37/enemy.lua", script.as_bytes().to_vec())
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let placed = |id: u8, pos: [i32; 3]| {
+            let mut character = sherry(0);
+            character.id = id;
+            character.model = id;
+            character.partner = None;
+            character.body.pos = pos;
+            character.work.routine = [1, 0, 0, 0];
+            character.zombie = Some(Zombie::default());
+            character
+        };
+        let room = RoomState::default();
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(placed(G5_ID, [9172, 0, -23400]))), None];
+        assert_eq!(work0_place(&game.re2.characters.0), [9172, 0, -23400]);
+        assert_eq!(work0_place(&[]), [0; 3]);
+        let mut arm = placed(G5_ARM_ID, [10137, -2243, -25333]);
+        for life in [600, 0, -1] {
+            let body = game.re2.characters.0[0].as_mut().unwrap();
+            body.zombie.as_mut().unwrap().life = life;
+            let mut zombie = arm.zombie.take().unwrap();
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                lua,
+                &mut arm,
+                &mut zombie,
+                1,
+                &model,
+                false,
+                false,
+            );
+            assert_eq!(zombie.vars()[1..5], [9172, 0, -23400, i32::from(life)]);
+            arm.zombie = Some(zombie);
+        }
     }
 
     /// The body runs before the player's bolts fly, and is drawn after: they

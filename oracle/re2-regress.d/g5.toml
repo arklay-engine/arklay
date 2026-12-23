@@ -137,6 +137,49 @@ frame_stride = 8
 frame_max_mean = 2.60
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
+# G5's stab on a player no blow holds, under HARD: as g5_stab_704, but the player stops sooner, at x 16589. The
+# strike that staggers them on 2365 lets them go on 2387, and the stab finds them free on 2395: 27 off (15, half as
+# much again above 120 life and a quarter more under HARD), and they are knocked down on the stab's first clip
+# (their routine 5, 3) until 2465. The core bites on 2524
+[[run]]
+name = "g5_stab_free_704"
+difficulty = "hard"
+room = "704"
+character = 0
+sound = false
+ticks = 2600
+setup_script = "g5_stab_704.lua"
+input = "g5_stab_free_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.x == 16589", "zm4.r1 == 13", "p.hp == 173", "p.hp == 146", "p.beh == 5", "p.hp == 86"]
+frames = [344, 2599]
+frame_stride = 8
+frame_max_mean = 2.80
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
+# A strike's throw: g5_stab_704's input in the normal game, whose idle sends all four tentacles to strike from
+# 2260. The player stands at x 19560, more than 6000 from the tentacles' roots, and the strike that lands on 2394
+# throws them (their routine 5, 2: 22 off), turned to 0x280 by one of the first two tentacles, across the car until
+# the wall at z -20321 stops them; they are up on 2468
+[[run]]
+name = "g5_throw_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2600
+setup_script = "g5_stand_704.lua"
+input = "g5_stab_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.x == 19560", "zm1.r1 == 3", "p.beh == 5", "p.angle == 640", "p.z == -20321", "p.hp == 178"]
+frames = [344, 2599]
+frame_stride = 8
+frame_max_mean = 2.60
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
 # G5 shot dead in room 704 with the custom magnum: as g5_stand_704 up to the volley, then the trigger from 1810. The
 # rounds land on 1811 and every 60 ticks after, each in the volley, a move a hit doesn't break: it bleeds and goes on
 # (`Em36_Damage`). Six take its life to 0 and the seventh, on 2171, under it: it is marked and bleeds from its parts
