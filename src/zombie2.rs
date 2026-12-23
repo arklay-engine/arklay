@@ -1019,6 +1019,41 @@ impl Zombie {
         self.drawn.get(part).copied().flatten().or(pose)
     }
 
+    /// `FUN_0045b870`'s first tick: the head leaves the body at
+    /// `(300, -300, 0)` turned by the facing and a half turn, with two
+    /// bounces left. It leaves from its `Workm` as it is then, which
+    /// `Be_flg`'s `0x40` stops `Joint_trans2` composing from there on: where
+    /// the last draw left it ([`Self::bomb_start`]), not this tick's `pose`.
+    /// `false` with no head to kick.
+    fn kick_head(&mut self, pose: Option<player2::Matrix>, angle: u16) -> bool {
+        let Some(matrix) = self.bomb_start(usize::from(HEAD_PART), pose) else {
+            return false;
+        };
+        let (x, z) = player2::rotate(angle.wrapping_add(0x800), 300, 0);
+        self.head = Some(KickedHead {
+            matrix,
+            speed: [x as i16, -300, z as i16],
+            bounces: 2,
+        });
+        true
+    }
+
+    /// `FUN_0045b870`'s end: the part goes out of play (`Be_flg` 0) with its
+    /// `Workm` where this last move left it, and no draw composes it again.
+    /// That is turned, moved and set on the ground after its last bounce, or
+    /// turned and back where it was when a wall ends the flight. The blood
+    /// that follows the part (the bounce's own too) is on that matrix from
+    /// then on, not on the one the tick before drew.
+    fn rest_head(&mut self, head: &KickedHead) {
+        self.flags &= !FLAG_HEAD_FLYING;
+        self.head = None;
+        let part = usize::from(HEAD_PART);
+        if self.drawn.len() <= part {
+            self.drawn.resize(part + 1, None);
+        }
+        self.drawn[part] = Some(head.matrix);
+    }
+
     /// The parts no longer on the skeleton, and where they are.
     pub fn detached(&self) -> impl Iterator<Item = (u8, crate::anim::Mat4x3)> + '_ {
         let pulled = self
@@ -2990,9 +3025,12 @@ impl Em<'_, '_, '_> {
     /// bleeds (`Esp_call` of size 1000, a `Rnd` direction) and the ground's
     /// also knocks (sound 7). After its third the part is turned off.
     ///
-    /// The original also writes `1` to the work's `+0x1C0`, which nothing
-    /// ported reads, and on the end takes the blood that follows the part
-    /// away (`FUN_004b9260`); here the blood stays where it starts.
+    /// The blood is on the head's matrix and follows it. The end, by a wall
+    /// or by the ground, puts out the fire on the head (`Esp_kill(5, 3)` on
+    /// the part's `Workm`, the flame `FUN_00456780` lights there).
+    ///
+    /// Not ported: the `1` the first tick writes to `+0x1C0` (`Neck_flg`),
+    /// after which `Rot_neck_em` no longer turns the neck (#1112).
     fn kicked_head(&mut self) {
         const GRAVITY: i16 = 0x32;
         const RADIUS: i32 = 100;
@@ -3002,15 +3040,10 @@ impl Em<'_, '_, '_> {
         }
         if self.z.flags & FLAG_HEAD_LEFT != 0 {
             self.z.flags = (self.z.flags & !FLAG_HEAD_LEFT) | FLAG_HEAD_FLYING;
-            let Some(matrix) = self.mover.part_matrix(usize::from(HEAD_PART)) else {
+            let pose = self.mover.part_matrix(usize::from(HEAD_PART));
+            if !self.z.kick_head(pose, self.mover.player.angle) {
                 return;
-            };
-            let (x, z) = player2::rotate(self.mover.player.angle.wrapping_add(0x800), 300, 0);
-            self.z.head = Some(KickedHead {
-                matrix,
-                speed: [x as i16, -300, z as i16],
-                bounces: 2,
-            });
+            }
         }
         let Some(mut head) = self.z.head.take() else {
             return;
@@ -3039,7 +3072,7 @@ impl Em<'_, '_, '_> {
             let left = head.bounces;
             head.bounces = left.wrapping_sub(1);
             if left == 0 || hits(old, old) {
-                self.head_gone();
+                self.head_gone(&head);
                 return;
             }
         }
@@ -3054,7 +3087,7 @@ impl Em<'_, '_, '_> {
             let left = head.bounces;
             head.bounces = left.wrapping_sub(1);
             if left == 0 {
-                self.head_gone();
+                self.head_gone(&head);
                 return;
             }
         }
@@ -3079,11 +3112,16 @@ impl Em<'_, '_, '_> {
         }
     }
 
-    /// `FUN_0045b870`'s end: the head is turned off.
-    fn head_gone(&mut self) {
-        self.z.flags &= !FLAG_HEAD_FLYING;
-        self.z.head = None;
+    /// `FUN_0045b870`'s end: the head is turned off, and the fire on it
+    /// (kind 5 row 3 on the part's `Workm`) is put out.
+    fn head_gone(&mut self, head: &KickedHead) {
+        self.z.rest_head(head);
         player2::set_part_flags(self.mover.work, HEAD_PART, 0);
+        let on_head = crate::esp2::MatrixKey::Work(crate::esp2::WorkMatrix {
+            slot: Some(self.world.slot),
+            part: Some(usize::from(HEAD_PART)),
+        });
+        self.world.effects.kill_on(5, 3, on_head);
     }
 
     /// `FUN_0045bd20`, the arm the shove's end took off.
@@ -3907,6 +3945,69 @@ mod tests {
             assert_eq!(head.matrix.t, drawn.t);
         }
         assert!(!head.blow(head.blown.unwrap()), "gone after 0x1D ticks");
+    }
+
+    /// Claire's stomp (`FUN_00453510` at 0x1B, then `FUN_0045b870` the same
+    /// tick): the kicked head starts from the `Workm` the last draw left,
+    /// not from this tick's pose, so the bloods that follow it do too
+    /// (`sweep_11a_claire_a_probe`, tick 544: they were (-4, -27, 3) off,
+    /// one frame of the crawl).
+    #[test]
+    fn a_kicked_head_leaves_from_where_it_was_last_drawn() {
+        let at = |t| player2::Matrix {
+            m: player2::rot_matrix([0, 0x300, 0]),
+            t,
+        };
+        let drawn = at([-4505, -175, 391]);
+        let pose = at([-4509, -202, 394]);
+        let mut zombie = Zombie {
+            drawn: vec![None; 9],
+            ..Zombie::default()
+        };
+        assert!(!zombie.kick_head(None, 0), "no head");
+        assert!(zombie.kick_head(Some(pose), 0));
+        assert_eq!(zombie.head.as_ref().unwrap().matrix, pose, "never drawn");
+        zombie.drawn[8] = Some(drawn);
+        assert!(zombie.kick_head(Some(pose), 0));
+        let head = zombie.head.as_ref().unwrap();
+        assert_eq!(head.matrix, drawn);
+        // Facing 0, it flies back along -x and up.
+        assert_eq!((head.speed, head.bounces), ([-300, -300, 0], 2));
+        // Facing a quarter turn, back is along z (`RotY(Cdir_y + 0x800)`).
+        assert!(zombie.kick_head(Some(pose), 0x400));
+        assert_eq!(zombie.head.as_ref().unwrap().speed, [0, -300, 300]);
+    }
+
+    /// The head's last bounce (`FUN_0045b870`'s end) takes the part out of
+    /// play where that tick's move left it: the draw keeps that `Workm` for
+    /// the blood on the part, not the one the tick before drew
+    /// (`sweep_11a_claire_a_probe`, tick 563: the bloods were a step of the
+    /// head's flight behind).
+    #[test]
+    fn a_kicked_heads_last_bounce_leaves_it_where_it_landed() {
+        let at = |t| player2::Matrix {
+            m: player2::rot_matrix([0x40, 0, 0x80]),
+            t,
+        };
+        let mut zombie = Zombie {
+            drawn: vec![None; 9],
+            flags: FLAG_HEAD_FLYING,
+            pose_tree: player2::PoseTree::chain(9),
+            ..Zombie::default()
+        };
+        zombie.drawn[8] = Some(at([-2884, -260, -281]));
+        let landed = KickedHead {
+            matrix: at([-3019, -200, -216]),
+            speed: [-67, -3, 32],
+            bounces: 0,
+        };
+        zombie.head = Some(landed.clone());
+        zombie.rest_head(&landed);
+        assert_eq!(zombie.flags & FLAG_HEAD_FLYING, 0);
+        assert_eq!(zombie.head, None);
+        // The part is out of play (bit 8 hidden), so the draw keeps its `Workm`.
+        zombie.redraw(1 << 8);
+        assert_eq!(zombie.drawn[8], Some(landed.matrix));
     }
 
     #[test]
