@@ -1,0 +1,26 @@
+# `tyrant_plug_702.txt` with USE (and every press after it) one tick later, so the status screen is up for one frame
+# more: the frames under it flip the draw buffer too, and the Super Tyrant's walk away steps on the other one
+354 start
+358
+390 down
+394
+410 confirm
+414
+431 confirm
+435
+481 action
+517
+521 action
+557
+561 action
+597
+601 action
+637
+641 action
+677
+681 action
+717
+721 action
+757
+761 action
+797
