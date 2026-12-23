@@ -3572,15 +3572,20 @@ impl GameHost<'_> {
         let origin = self.game.origin();
         let stage_room = (origin.stage, origin.room);
         let attr = at(8) as u16;
-        // `Om_trans` draws a water object (`Type` 1) with `Mizu_trans`
+        // `Om_trans` draws a water object (`Id` 1) with `Mizu_trans`
         // (0x4C7DE0), which blends all of it as Marni's `0x700000`
         // (0x43DAE0) whatever its attribute; the others with `Om_disp`
         // (0x43D5D0), which blends one with attribute 2 as `0x100000`, but
-        // as `0x700000` in rooms 302 and 30A.
+        // as `0x700000` in rooms 302 and 30A and, by the mode
+        // `ObjTexture_set_tmd` (0x43D190) gives every object of room 60D, as
+        // `0x300000` there, which adds a quarter. The attribute's bits 2 and
+        // 3, the PlayStation's blend rate, aren't read.
         let water = at(1) == i64::from(crate::objects::WATER_OBJECT);
         if water || attr & 2 != 0 {
             let mix = if water || matches!(stage_room, (3, 0x02 | 0x0A)) {
                 crate::model::PacketMix::SourceColour
+            } else if stage_room == (6, 0x0D) {
+                crate::model::PacketMix::AddQuarter
             } else {
                 crate::model::PacketMix::Weighted
             };
@@ -6433,6 +6438,30 @@ mod tests {
             assert_eq!(
                 game.re2.pending_cuts,
                 vec![CutEdit::BlendObject { slot: 3, mix }]
+            );
+        }
+    }
+
+    /// Room 60D's mist (attribute 0xE) adds a quarter of itself.
+    #[test]
+    fn a_blended_object_of_room_60d_adds_a_quarter() {
+        use crate::model::PacketMix;
+        // By the room, not by the attribute's blend rate.
+        for (room, attr, mix) in [
+            (0x0D, 0xE, PacketMix::AddQuarter),
+            (0x0D, 0x2, PacketMix::AddQuarter),
+            (0x0C, 0xE, PacketMix::Weighted),
+        ] {
+            let mut game = GameState::default();
+            game.id.stage = 6;
+            game.id.room = room;
+            game.objects = crate::objects::ObjectTable::new(5);
+            let call = [4, 0, 0, 0, 0, 0, 0, 0, attr, 0, 0, 0, 0, 0, 0];
+            exec(&mut game, "obj_model_set", &call);
+            assert_eq!(
+                game.re2.pending_cuts,
+                vec![CutEdit::BlendObject { slot: 4, mix }],
+                "{room:X} {attr:X}"
             );
         }
     }

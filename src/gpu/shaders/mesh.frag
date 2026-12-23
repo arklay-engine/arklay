@@ -89,7 +89,8 @@ void main() {
     }
     // An additive packet's blending texels draw in the additive pass alone,
     // at alpha 0 so the premultiplied blend adds them; a source-colour
-    // packet's in the source-colour pass alone.
+    // packet's in the source-colour pass alone. A packet marked both adds a
+    // quarter of its colour, in the additive pass.
     bool additive = ((in_packed >> 31) & 1u) != 0u;
     bool source_colour = ((in_packed >> 23) & 1u) != 0u;
     float packet_pass = additive ? 2.0 : (source_colour ? 3.0 : 1.0);
@@ -98,5 +99,8 @@ void main() {
     }
     // The target's unorm conversion rounds `texel * shade` like `unorm8`.
     vec3 rgb = clamp(texel * (1.0 / 255.0) * in_shade, 0.0, 1.0);
+    if (blend && additive && source_colour) {
+        rgb *= 64.0 / 255.0;
+    }
     out_colour = vec4(rgb, blend ? (additive ? 0.0 : params.x) : 1.0);
 }

@@ -58,7 +58,8 @@ const PACKED_NUDGE_SHIFT: u32 = 26;
 /// `in_packed` bits 29..31: which of `MeshVertex::corners` the vertex is.
 const PACKED_CORNER_SHIFT: u32 = 29;
 /// `in_packed` bit: a blending packet adds to the background
-/// ([`PacketMix::Add`]), drawn lit in the additive pass.
+/// ([`PacketMix::Add`]), drawn lit in the additive pass; with
+/// [`PACKED_SOURCE_COLOUR`] too, a quarter of it ([`PacketMix::AddQuarter`]).
 pub const PACKED_ADDITIVE: u32 = 1 << 31;
 
 /// One mesh corner in the static vertex buffer (84 bytes).
@@ -185,6 +186,7 @@ pub fn mesh_vertices(mesh: &Tmd) -> MeshVertices {
                 packed |= match prim.mix {
                     PacketMix::Weighted => 0,
                     PacketMix::Add => PACKED_ADDITIVE,
+                    PacketMix::AddQuarter => PACKED_ADDITIVE | PACKED_SOURCE_COLOUR,
                     PacketMix::SourceColour => PACKED_SOURCE_COLOUR,
                 };
             }

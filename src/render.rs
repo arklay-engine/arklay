@@ -2728,15 +2728,19 @@ impl Framebuffer {
                     // Marni's packet modes: an additive part's texels are
                     // scaled by their alpha (`SRCALPHA`, `ONE`); `SRCCOLOR` on
                     // both sides reads no alpha at all.
-                    *destination = match triangle.mix {
-                        PacketMix::Add if blend => {
-                            destination.saturating_add(mul_unorm8(source, coverage) as u8)
-                        }
-                        PacketMix::SourceColour if blend => {
-                            source_colour_unorm8(source, *destination)
-                        }
-                        _ => blend_unorm8(source, *destination, source_alpha),
-                    };
+                    *destination =
+                        match triangle.mix {
+                            PacketMix::Add if blend => {
+                                destination.saturating_add(mul_unorm8(source, coverage) as u8)
+                            }
+                            PacketMix::AddQuarter if blend => destination.saturating_add(
+                                mul_unorm8(mul_unorm8(source, 0x40) as u8, coverage) as u8,
+                            ),
+                            PacketMix::SourceColour if blend => {
+                                source_colour_unorm8(source, *destination)
+                            }
+                            _ => blend_unorm8(source, *destination, source_alpha),
+                        };
                 }
                 slot[3] = 255;
             },
@@ -11555,7 +11559,12 @@ mod tests {
             near_clip: true,
             ..straight_camera()
         };
-        let mixes = [PacketMix::Weighted, PacketMix::Add, PacketMix::SourceColour];
+        let mixes = [
+            PacketMix::Weighted,
+            PacketMix::Add,
+            PacketMix::AddQuarter,
+            PacketMix::SourceColour,
+        ];
         for (camera, lighting, mix) in mixes
             .into_iter()
             .flat_map(|mix| [(straight_camera(), &lighting, mix), (door, &unlit, mix)])
@@ -11937,6 +11946,49 @@ mod tests {
         assert_eq!(
             framebuffer_pixel(&framebuffer, 11, 11),
             [200, 160, 120, 255]
+        );
+    }
+
+    #[test]
+    fn a_quarter_packet_adds_a_quarter_of_its_shaded_texel() {
+        let mut texture = solid_texture([200, 120, 40, 255]);
+        texture.stp = vec![false, true];
+        let raster_vertex = |position: [f32; 2], u: f32, v: f32| RasterVertex {
+            position,
+            w: 1000.0,
+            u,
+            v,
+            shade: [0.5; 3],
+        };
+        let triangle = Triangle {
+            raster: [
+                raster_vertex([10.0, 10.0], 0.0, 0.0),
+                raster_vertex([20.0, 10.0], 2.0, 0.0),
+                raster_vertex([10.0, 20.0], 0.0, 0.0),
+            ],
+            depth: 1000.0,
+            key: 1000,
+            texture: 0,
+            palette_row: 0,
+            flat: None,
+            blend: true,
+            blend_weight: None,
+            mix: PacketMix::AddQuarter,
+            uv_nudge: [0; 3],
+            view_depth: false,
+            filtered: false,
+            page_x: 0,
+            marni: None,
+            queue_key: 0.0,
+            marni_half: 0.0,
+        };
+        let mut framebuffer = Framebuffer::new();
+        framebuffer.blit(&solid_image(320, 240, [100, 100, 100, 255]));
+        rasterize_alone(&mut framebuffer, &texture, &triangle);
+        // Alpha 0x40 of half the texel (100, 60, 20) on top of the background.
+        assert_eq!(
+            framebuffer_pixel(&framebuffer, 11, 11),
+            [125, 115, 105, 255]
         );
     }
 
