@@ -35,10 +35,11 @@
 -- follow that (`e:stretch_part`), for the blood that starts on them and
 -- for the boxes, which are on the parts as the last draw left them, or as
 -- the routine has composed them whole since (`Em37_trans`, `0x4ac180`: the
--- whip and the lash, to find their tip). The tentacle itself isn't drawn:
--- the original draws part 0's mesh by its skin pass (`Em37_after`,
--- `0x4a8dd0`: `MulJh` and `Jh_sort`), which bends it with its four parts,
--- and there is none here. The draw doesn't scale a tentacle whose root is
+-- whip and the lash, to find their tip). It is drawn as part 0's mesh by
+-- the skin pass (`Em37_after`, `0x4a8dd0`: `MulJh` and `Jh_sort`; the
+-- engine's `joint_skin`), which bends it with its four parts and then draws
+-- it at part 0's size: along the part's own axes, or, for a lash stuck in
+-- the car, along the room's. The draw doesn't scale a tentacle whose root is
 -- outside the camera's first zone (`Joint_trans2`'s `Hit_ck_point4`), which isn't
 -- modelled: the zones of room 704's cuts cover the car.
 --
@@ -56,7 +57,9 @@ local REACH_LEN <const> = 10 -- `+0x21c`: how far out it was when it struck.
 local STRUCK <const> = 11 -- `+0x223`: the lash has struck.
 local RGB <const> = 12 -- Part 0's `Poly_rgb` once its death darkens it (0 before).
 local REST <const> = 13 -- `Size_x` of parts 1 to 3: `LEN`, but for a tentacle stuck in the car.
-local WHOLE <const> = 14 -- Part 1 is its whole way from part 0 (its `Be_flg` without 0x800).
+-- Part 1 is its whole way from part 0 (its `Be_flg` without 0x800), and part
+-- 0 is drawn at its size along the room's axes (its with 0x2000 for 0x400).
+local WHOLE <const> = 14
 -- What its death has taken off part 0's `Size_y` and added to its `Size_z`.
 local FLAT_Y <const> = 15
 local FLAT_Z <const> = 16
@@ -1197,11 +1200,18 @@ function update(e)
         e:set_var(REST, e:var(LEN))
     end
     local len, rest = i16(e:var(LEN)), i16(e:var(REST))
-    if e:var(WHOLE) ~= 0 then
+    local y, z = i16(0x1000 - e:var(FLAT_Y)), i16(0x1000 + e:var(FLAT_Z))
+    local whole = e:var(WHOLE) ~= 0
+    if whole then
         e:stretch_part(1, 0x1000, 0x1000, 0x1000)
     else
-        e:stretch_part(1, len, i16(0x1000 - e:var(FLAT_Y)), i16(0x1000 + e:var(FLAT_Z)))
+        e:stretch_part(1, len, y, z)
     end
+    -- Part 0's own, for the skin (`Jh_sort`): the stuck lash's step 6 takes
+    -- its `Be_flg`'s 0x400 for 0x2000, and step 9 gives it back.
+    e:set_part_size(0, len, y, z)
+    e:size_parts(0x400, 1, not whole)
+    e:size_parts(0x2000, 1, whole)
     e:stretch_part(2, rest, 0x1000, 0x1000)
     e:stretch_part(3, rest, 0x1000, 0x1000)
     e:seq_sound()

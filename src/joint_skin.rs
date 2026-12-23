@@ -11,7 +11,8 @@
 //! are a triangle each. G4's second form bends its part 0x1a between that
 //! part and part 10.
 //!
-//! `Em_36`'s and `Em_37`'s (`G5a_Jh_init`, `G5s_Jh_init`) aren't here.
+//! G5 (`Em_36`) is its part 0's mesh over its neck and a part hung on it, and
+//! a tentacle (`Em_37`) its part 0's over its four parts.
 
 use crate::anim::Mat4x3;
 use crate::model::{Tmd, mul_div_4096};
@@ -261,6 +262,91 @@ static G4: [Joint; 1] = [
     },
 ];
 
+/// `G5a_Jh_init` (`0x4A7270`): G5's body, over its neck (part 1) and the part 3
+/// its init hangs on it. Every vertex of part 0's is in one or the other.
+static G5: [Joint; 2] = [
+    // 0x52B0D0
+    Joint {
+        parts: [1, 0],
+        offsets: [[-2146, -807, 0], [0, 0, 0]],
+        points: &[
+            (
+                0x1000,
+                &[
+                    43, 44, 161, 183, 157, 158, 159, 180, 178, 179, 177, 176, 175, 122, 123, 124,
+                    181, 125, 182, 142, 141, 140, 191, 187, 186, 189, 190, 188, 184, 185,
+                ],
+            ),
+            (0xD56, &[121, 156, 42, 174, 139]),
+            (0xAAA, &[120, 155, 41, 173, 138]),
+            (0x800, &[85, 119, 154, 40, 172, 137, 103]),
+            (0x556, &[84, 118, 153, 39, 171, 136, 102]),
+            (0x402, &[196, 195, 194]),
+            (0x2AA, &[83, 117, 152, 38, 170, 135, 101]),
+            (
+                0x0,
+                &[
+                    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+                    22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 45, 46, 47, 48,
+                    49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68,
+                    69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 92, 93, 94, 95, 96, 97,
+                    98, 99, 100, 109, 110, 111, 112, 113, 114, 115, 116, 126, 127, 128, 129, 130,
+                    131, 132, 133, 134, 143, 144, 145, 146, 147, 148, 149, 150, 151, 160, 162, 163,
+                    164, 165, 166, 167, 168, 169, 197, 198,
+                ],
+            ),
+        ],
+    },
+    // 0x52B13C
+    Joint {
+        parts: [1, 3],
+        offsets: [[-2146, -807, 0], [-800, -500, 0]],
+        points: &[(
+            0x0,
+            &[86, 87, 88, 89, 90, 91, 104, 105, 106, 107, 108, 193, 192],
+        )],
+    },
+];
+
+/// `G5s_Jh_init` (`0x4AC240`): a tentacle of G5's, over its four parts.
+static G5_ARM: [Joint; 3] = [
+    // 0x52B530
+    Joint {
+        parts: [0, 1],
+        offsets: [[0, 0, 0], [-3750, 0, 0]],
+        points: &[
+            (0x1000, &[1, 13, 25, 37, 49]),
+            (0xCE0, &[2, 14, 26, 38, 50]),
+            (0x9C0, &[3, 15, 27, 39, 51]),
+            (0x640, &[4, 16, 28, 40, 52]),
+            (0x320, &[5, 17, 29, 41, 53]),
+            (0x0, &[6, 18, 30, 42, 54]),
+        ],
+    },
+    // 0x52B5B8
+    Joint {
+        parts: [1, 2],
+        offsets: [[-3750, 0, 0], [-6753, 0, 0]],
+        points: &[
+            (0xC00, &[7, 19, 31, 43, 55]),
+            (0x800, &[8, 20, 32, 44, 56]),
+            (0x400, &[9, 21, 33, 45, 57]),
+            (0x0, &[10, 22, 34, 46, 58]),
+        ],
+    },
+    // 0x52B630
+    Joint {
+        parts: [2, 3],
+        offsets: [[-6753, 0, 0], [-8261, 0, 0]],
+        points: &[
+            (0xC00, &[11, 23, 35, 47, 59]),
+            (0x800, &[12, 24, 36, 48, 60]),
+            (0x400, &[61, 62, 63, 64, 65]),
+            (0x0, &[0]),
+        ],
+    },
+];
+
 impl Skin {
     /// The skin of the character of enemy id `id` and `Type` `kind`, whose
     /// init sets it up. G4 draws its own only in its second form
@@ -271,6 +357,8 @@ impl Skin {
             0x2A => (0, &MR_X),
             0x2F => (0, &VINE),
             0x34 if kind & 1 != 0 => (0x1A, &G4),
+            crate::zombie2::G5_ID => (0, &G5),
+            crate::zombie2::G5_ARM_ID => (0, &G5_ARM),
             // `Spl_in41`, for both of her: 0x43 has a wounded Ada's texture.
             0x41 | 0x43 => (0, &ADA),
             // `Spl_in5a`.
@@ -379,8 +467,8 @@ mod tests {
         let mut mesh = Tmd {
             objects: vec![TmdObject::default(); count],
         };
-        mesh.objects[skin].vertices = (0..151).map(|x| [x, -100, 40]).collect();
-        mesh.objects[skin].normals = vec![[0x1000, 0, 0]; 151];
+        mesh.objects[skin].vertices = (0..199).map(|x| [x, -100, 40]).collect();
+        mesh.objects[skin].normals = vec![[0x1000, 0, 0]; 199];
         let still = |t| Mat4x3 {
             r: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
             t,
@@ -411,6 +499,11 @@ mod tests {
     const VINES: &[(usize, [i32; 3])] = &[(1, [0, -883, 0]), (2, [0, -1766, 0])];
     /// G4's part 10, which its part 0x1a hangs from.
     const G4S: &[(usize, [i32; 3])] = &[(10, [1160, 127, 0])];
+    /// G5's neck, and the part 3 that hangs on its part 0.
+    const G5S: &[(usize, [i32; 3])] = &[(1, [-2146, -807, 0]), (3, [-800, -500, 0])];
+    /// The parts of a tentacle of G5's, along its length.
+    const G5_ARMS: &[(usize, [i32; 3])] =
+        &[(1, [-3750, 0, 0]), (2, [-6753, 0, 0]), (3, [-8261, 0, 0])];
 
     /// (Two halves of an odd number both round up, so some are 1 out.)
     #[track_caller]
@@ -435,6 +528,61 @@ mod tests {
         rests(0x2A, MR_XS);
         rests(0x2F, VINES);
         rests(0x34, G4S);
+        rests(0x36, G5S);
+        rests(0x37, G5_ARMS);
+    }
+
+    /// Nothing else draws part 0 of G5 or of a tentacle, so each of its
+    /// vertices (199 and 66 in the models) is in one joint, and only one.
+    #[test]
+    fn g5s_joints_hold_every_vertex_once() {
+        for (id, vertices) in [(0x36, 199), (0x37, 66)] {
+            let skin = Skin::of_character(id, 0).unwrap();
+            assert_eq!(skin.part_bit(), 1);
+            let joints = skin.joints.iter().flat_map(|joint| joint.points);
+            let mut held: Vec<u8> = joints.flat_map(|&(_, points)| points).copied().collect();
+            held.sort_unstable();
+            assert!(held.iter().copied().eq(0..vertices), "{id:#x}: {held:?}");
+        }
+    }
+
+    /// G5's head (vertex 43) goes with its neck and its back (0) stays with
+    /// part 0; half way along the neck (85) goes half as far. The points 86
+    /// and on are the part 3's hung on part 0.
+    #[test]
+    fn g5s_body_bends_with_its_neck() {
+        let (mesh, mut parts) = body(G5S);
+        parts[1].t[2] += 300;
+        parts[3].t[1] += 50;
+        let bent = Skin::of_character(0x36, 0x8000)
+            .and_then(|skin| skin.bent(&mesh, &parts))
+            .unwrap();
+        let object = &bent.objects[0];
+        assert_eq!(object.vertices[43], [43, -100, 340]);
+        assert_eq!(object.vertices[0], [0, -100, 40]);
+        // Two halves of 85, each rounded up.
+        assert_eq!(object.vertices[85], [86, -100, 190]);
+        assert_eq!(object.vertices[86], [86, -50, 40]);
+    }
+
+    /// A tentacle's foot (vertex 1) stays with its part 0 and its tip (0)
+    /// goes with part 3. One not out yet has every part at its root: the
+    /// tip's own places along it all fall there.
+    #[test]
+    fn a_tentacle_of_g5s_bends_over_its_parts() {
+        let (mesh, mut parts) = body(G5_ARMS);
+        parts[3].t[1] -= 400;
+        let skin = Skin::of_character(0x37, 1).unwrap();
+        let bent = skin.bent(&mesh, &parts).unwrap();
+        let object = &bent.objects[0];
+        assert_eq!(object.vertices[1], [1, -100, 40]);
+        assert_eq!(object.vertices[0], [0, -500, 40]);
+        // 0x400 of part 2 and the rest of part 3 (rounded away from zero).
+        assert_eq!(object.vertices[61], [61, -400, 40]);
+        let root = parts[0];
+        parts[1..4].fill(root);
+        let bent = skin.bent(&mesh, &parts).unwrap();
+        assert_eq!(bent.objects[0].vertices[0], [-8261, -100, 40]);
     }
 
     /// A vine is its part 0's mesh bent over its three parts: the foot

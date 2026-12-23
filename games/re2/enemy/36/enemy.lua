@@ -26,14 +26,14 @@
 -- body that has to end its move first (`Em36_die_wait`, `0x4a8560`).
 -- Routines 3 and 4 (the charge and the kill of a player with no life left,
 -- which the idle's choice and the sway start) and the core's modes 2 and 4
--- aren't ported. Nor is its drawing: the original draws part 0's mesh by
--- its skin pass (`G5a_Jh_move`, `0x4a72b0`: `MulJh` and `Jh_sort`), which
--- moves the mesh's points with the other parts, and with none here nothing
--- of the body shows. The parts' places are kept as the original's (the
--- neck's turn on part 1, and parts 2 to 6 where the init hangs them on
--- parts 0 and 2) for the blood that starts on them. The core's shape
--- (`pSa_dat_head` of part 2, kept here in `CORE_*`) and the eyes' textures
--- (`Em36_core_me_mv`, `0x4a83b0`) aren't modelled either.
+-- aren't ported.
+--
+-- It is drawn as part 0's mesh by the skin pass (`G5a_Jh_move`, `0x4a72b0`:
+-- `MulJh` and `Jh_sort`; the engine's `joint_skin`), which moves the mesh's
+-- points with parts 0, 1 and 3, and as the core, part 2, in the shape its
+-- mode gives it. The neck turns part 1, and parts 2 to 6 are where the init
+-- hangs them, on parts 0 and 2. The eyes' textures (`Em36_core_me_mv`,
+-- `0x4a83b0`) aren't modelled.
 --
 -- `e:flags` is the word at `+0x226`, and `e:var` and `e:set_var` are the
 -- other fields of the original's work from `+0x218` on.
@@ -50,7 +50,8 @@ local QUAKE_BIG <const> = 8 -- `+0x224`
 local QUAKE_CNT <const> = 9 -- `+0x225`: the ticks a hit's quake lasts.
 local BUSY <const> = 10 -- `+0x228`: the tentacles that are out.
 local BITE_WAIT <const> = 11 -- `+0x229`: the ticks before the core may lunge again.
--- The four words of part 2's `pSa_dat_head` the core moves, from `+0xc`.
+-- The four words of part 2's `pSa_dat_head` the core moves, from `+0xc`: the
+-- weights of its shapes.
 local CORE_OUT <const> = 12
 local CORE_10 <const> = 13
 local CORE_14 <const> = 14
@@ -1328,13 +1329,14 @@ local function die_wait(e)
     end
 end
 
--- `Em37_K`: the core's mode. `FUN_004e01c0`, which shapes part 2 from the
--- words the modes move, isn't modelled.
+-- `Em37_K`: the core's mode, and the core in the shape its words give it
+-- (`FUN_004e01c0`), which nothing but the draw reads.
 local function core(e)
     local mode = CORE[e:var(K_MODE)]
     if mode then
         mode(e)
     end
+    e:morph(2, i16(e:var(CORE_OUT)), i16(e:var(CORE_10)), i16(e:var(CORE_14)), i16(e:var(CORE_18)))
 end
 
 -- The neck, at `Em_36`'s end: part 1 turns toward the player's head
