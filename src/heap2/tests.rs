@@ -300,6 +300,30 @@ fn an_init_that_allocates_ends_what_is_known_after_the_load() {
     );
 }
 
+/// `Psp_init0` and `Psp_init1` write over what was there all the same, for the next room's works.
+#[test]
+fn an_init_that_allocates_leaves_the_sprites_memory_forgotten() {
+    let mut room = rdt(0x2000, 0x100);
+    room[7] = 8;
+    let files = files(vec![
+        (rdt_entry("1000"), room),
+        (emd_entry(0x2A, 0), zombie_model()),
+    ]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    heap.em_set(&files, 0, 0x2A, 0, 0, false, true);
+    let top = heap.top.unwrap();
+    let end = top + 8 * (PSP_POINTER_SIZE + PSP_PACKETS_SIZE);
+    let known = |heap: &Heap| heap.image.known[top..end + 1].to_vec();
+    assert_eq!(known(&heap), vec![true; end + 1 - top]);
+    heap.after_load(false);
+    heap.after_inits();
+    assert_eq!(heap.top, None);
+    let mut left = vec![false; end - top];
+    left.push(true);
+    assert_eq!(known(&heap), left);
+}
+
 #[test]
 fn an_init_run_again_starts_from_the_loads_image() {
     let vb = 0x100;
@@ -571,6 +595,18 @@ const VINE: u8 = 0x2F;
 
 /// Room 60E: a vine whose init takes memory in slot 0, the plant in slot 1 and the vine it copies in
 /// slot 2. The plant's init grows two more, on what the vine's file left past its model.
+/// A room of 8 sprites with a vine's model, for the tests of what calls the image.
+pub(crate) fn vine_room() -> Files {
+    let mut room = rdt(0x2000, 0x100);
+    room[7] = 8;
+    let tim: Vec<u8> = (0..0x4000usize).map(|at| (at / 2 * 5) as u8).collect();
+    files(vec![
+        (rdt_entry("1000"), room),
+        (emd_entry(VINE, 0), emd(0x400, 0x100, 0x200, 0x100, 3, 0x11)),
+        (tim_entry(VINE, 0), tim),
+    ])
+}
+
 #[test]
 fn a_grown_vine_turns_as_the_memory_under_it() {
     let vb = 0x100;

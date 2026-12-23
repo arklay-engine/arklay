@@ -543,8 +543,8 @@ impl Heap {
     }
 
     /// The load's scripts put the vine in `slot` in play with its `Type`'s low byte 0: its init
-    /// takes [`VINE_JOINTS_SIZE`] at `Mem_top`. One put there in play takes it at its first move,
-    /// which isn't followed.
+    /// takes the 0x508 bytes of its joints at `Mem_top`. One put there in play takes them at its
+    /// first move, which isn't followed.
     pub fn vine_joints(&mut self, slot: usize, loading: bool) {
         if loading {
             self.vine_inits.push(slot);
@@ -604,10 +604,17 @@ impl Heap {
     /// followed; then a pointer for each of the RDT's `rdt[7]` sprites. The enemies' inits
     /// (`Em_init_move`) are next, and [`Self::after_inits`] what follows them.
     pub fn after_load(&mut self, mirror: bool) {
-        if mirror || std::mem::take(&mut self.pending_init) {
+        if mirror {
             self.top = None;
         }
-        self.take(usize::from(self.sprites) * PSP_POINTER_SIZE);
+        let sprites = usize::from(self.sprites);
+        self.take(sprites * PSP_POINTER_SIZE);
+        if std::mem::take(&mut self.pending_init) {
+            // How much the inits take isn't known, so nor is where the packets go; what they are
+            // written over holds none of what it held.
+            self.take(sprites * PSP_PACKETS_SIZE);
+            self.top = None;
+        }
         self.in_inits = true;
     }
 
@@ -788,4 +795,4 @@ fn plain_init(id: u8) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

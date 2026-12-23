@@ -7208,6 +7208,55 @@ pub(crate) mod tests {
         assert_eq!(game.re2_enemy_vars, [(room, 3, 5, 7)]);
     }
 
+    /// A vine another grows starts with the turn its memory held, under a
+    /// setup's and what its maker writes; the joints `Sce_em_set`'s vine takes
+    /// and the sprites' packets lie before it.
+    #[test]
+    fn a_grown_vine_starts_with_the_turn_its_memory_held() {
+        use crate::scd2::vm::Host;
+        const VINE: u8 = crate::zombie2::VINE_ID;
+        let files = crate::heap2::tests::vine_room();
+        let grown = |given: &[(usize, i32)], script: &str| {
+            let mut game = GameState::default();
+            let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
+            game.re2_enemy_vars = given.iter().map(|&(var, to)| (room, 0, var, to)).collect();
+            game.re2_heap_files = files.clone();
+            game.re2_heap.enter_room(&files, "1000", 0xFFFF, false);
+            let mut heap = game.re2_heap.clone();
+            // The room's own vine, whose `Type`'s low byte is 0.
+            let operands = [0, 2, 0x2F, 0, 0x2000, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0];
+            let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
+            game.re2.room_loading = true;
+            crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
+            game.re2.room_loading = false;
+            game.re2_heap.after_load(false);
+            heap.em_set(&files, 2, VINE, 0, 0, false, true);
+            heap.vine_joints(2, true);
+            heap.after_load(false);
+            // `Em_init_move`'s end.
+            let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap());
+            game.re2.characters = Default::default();
+            let room = RoomState::default();
+            init_with(&mut game, &room, &pack.unwrap(), None, |_| None);
+            heap.after_inits();
+            let under = heap.top_byte(0);
+            assert!(under.is_some());
+            assert_eq!(game.re2_heap.top_byte(0), under, "past the packets");
+            let turn = heap.grow(0, VINE, 1, false).vine_turn.unwrap();
+            assert_ne!(turn, 0);
+            let mut zombie = crate::zombie2::Zombie::default();
+            tick_in(&mut game, VINE, script, &mut zombie);
+            let made = game.re2.characters.0[0].as_deref().unwrap();
+            (made.zombie.as_ref().unwrap().vars()[5], i32::from(turn))
+        };
+        let script = "function update(e) e:spawn(0x2F, 1, { [6] = 2 }) end";
+        let (yaw, turn) = grown(&[], script);
+        assert_eq!(yaw, turn);
+        assert_eq!(grown(&[(5, 1355)], script).0, 1355, "a setup's stands");
+        let script = "function update(e) e:spawn(0x2F, 1, { [5] = 7 }) end";
+        assert_eq!(grown(&[], script).0, 7, "and what its maker writes");
+    }
+
     /// One tick of an enemy that is only `id`, with `script` as its `update`'s
     /// file, and the game after it.
     fn tick_of_id(id: u8, script: &str, zombie: &mut crate::zombie2::Zombie) -> GameState {
