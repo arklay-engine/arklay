@@ -427,11 +427,15 @@ impl TraceWriter {
         if let Some(banks) = tick.re2_banks {
             write!(
                 self.out,
-                " fgstat={:08x} fgscn={} fgroom={:08x} fgitem={}",
+                " fgstat={:08x} fgscn={} fgroom={:08x} fgitem={} fgitem2={}{}",
                 banks[1][0],
                 bank_bytes(&banks[3]),
                 banks[5][0],
-                bank_bytes(&banks[8])
+                bank_bytes(&banks[8]),
+                // `fg_item_2` runs eleven words in the original, to bank
+                // 35's; no item's flag is past the eight kept here.
+                bank_bytes(&banks[usize::from(crate::scd2::host::ITEM_BANK_2)]),
+                "00".repeat(12)
             )?;
         }
         if let Some(fields) = &tick.re2_typewriter {
@@ -953,6 +957,7 @@ mod tests {
         banks[5][0] = 0x0200_2000; // 5:6 and 5:18
         banks[5][1] = 1; // `fg_tick`, which isn't traced
         banks[8][4] = 0x0004_0000; // 8:141
+        banks[34][0] = 0x0400_0000; // 34:5
         let mut tick = TraceTick {
             room: RoomId {
                 stage: 1,
@@ -1040,7 +1045,9 @@ mod tests {
             "00000080".to_owned() + &zeros(12)
         );
         let item = format!("{}00000400{}", zeros(16), zeros(12));
-        let expected = format!(" fgstat=80000010 fgscn={scn} fgroom=02002000 fgitem={item}");
+        let item2 = format!("00000004{}", zeros(40));
+        let expected =
+            format!(" fgstat=80000010 fgscn={scn} fgroom=02002000 fgitem={item} fgitem2={item2}");
         assert!(lines[4].contains(&expected), "{}", lines[4]);
     }
 

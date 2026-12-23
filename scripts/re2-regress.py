@@ -142,7 +142,7 @@ def refs_dir(args) -> Path:
 ENEMY_COLUMNS = ("id", "x", "y", "z", "dir", "r0", "r1", "r2", "r3", "m0", "m1", "m2", "type", "life")
 REQUIREMENT = re.compile(r"\s*([A-Za-z0-9_.*-]+?)(?:\.([a-z0-9]+)|\[(\d+)\])?(?:\s+(==|!=|<=|>=|<|>|has|bit)\s+(\S+))?\s*")
 # The banks `bit` reads: those traced as their bytes in memory's order, and those traced as one word.
-BYTE_BANKS, WORD_BANKS = ("fgscn", "fgcom", "fgitem"), ("fgstat", "fgroom")
+BYTE_BANKS, WORD_BANKS = ("fgscn", "fgcom", "fgitem", "fgitem2"), ("fgstat", "fgroom")
 
 
 def bank_bit(key: str, value: str, index: int) -> bool:
