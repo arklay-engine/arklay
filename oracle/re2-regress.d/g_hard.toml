@@ -1,0 +1,86 @@
+# William Birkin's first three forms on HARD (oracle/re2-deviations.md, "G1", "G2" and "G3"): the life each starts
+# with, the life under which G1 speeds up (350, not 200), and what their blows take. Pl_life_down raises them on
+# HARD: with this much life 10, 20, 25, 30 and 45 come off as 18, 37, 46, 56 and 56.
+
+# G1 as g1_magnum_303, with the custom magnum: 800 life, down to 100, its fast clips from the fifth hit (300) on, and
+# two slashes that take 45 each
+[[run]]
+name = "g1_hard_303"
+difficulty = "hard"
+room = "303"
+character = 2
+sound = false
+ticks = 1700
+setup = { pos = [-16852, -5400, -19090], angle = 552, health = 2000, rnd = 58231, camera = 3, flags = [[1, 1], [4, 55]], items = [[0, 6, 200], [1, 2, 15]], equip = 6 }
+input = "g1_hard_303.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
+expect = "match"
+requires = ["zm0.life == 800", "zm0.life < 350", "p.hp == 1888"]
+frames = [344, 1699]
+# 0.65 measured: the scene draws G1 without its blood at 794 to 808 (#1158)
+frame_max_mean = 0.7
+frame_stride = 8
+record = "--difficulty hard --warp 303:-16852:-5400:-19090:552:3 --flag 1:1 --flag 4:55 --life 2000 --equip 6 --give 0:6:200 --give 1:2:15"
+
+# G2 as g2_magnum_509: 1200 life, swipes of 20 and throws of 25, the change at 1859 on 69 life, and the changed form's
+# strikes (10 and 5) on a player who has stopped shooting
+[[run]]
+name = "g2_hard_509"
+difficulty = "hard"
+room = "509"
+character = 0
+sound = false
+ticks = 2250
+setup = { pos = [8430, 0, -10000], angle = 2048, health = 2000, rnd = 58231, camera = 2, flags = [[4, 99]], items = [[0, 5, 200], [1, 2, 15]], equip = 5 }
+input = "g2_hard_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
+expect = "match"
+requires = ["zm0.life == 1200", "zm0.r1 == 6", "zm0.life == 69", "p.hp == 1422"]
+frames = [344, 2249]
+# 0.88 measured, most of it the change in the scene, which is drawn without its part sizes (#702)
+frame_max_mean = 0.95
+frame_stride = 8
+record = "--difficulty hard --warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15"
+
+# G2 and a player who runs into the hall's wall and on: its swing at a runner within reach (routine 8), 45 a hit, and
+# its walk on the tick the cut changes, which still tests the old cut's view
+[[run]]
+name = "g2_run_hard_509"
+difficulty = "hard"
+room = "509"
+character = 0
+sound = false
+ticks = 2350
+setup = { pos = [8430, 0, -10000], angle = 2048, health = 2000, rnd = 58231, camera = 2, flags = [[4, 99]] }
+input = "g2_run_hard_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
+expect = "match"
+requires = ["zm0.life == 1200", "zm0.r1 == 8", "p.hp == 1870", "cam == 5"]
+frames = [344, 2349]
+# 1.03 measured, for the same change
+frame_max_mean = 1.1
+frame_stride = 8
+record = "--difficulty hard --warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 2000"
+
+# G3 as g3_magnum_509: 1400 life to its death, swipes of 30, and the second swipes' 10 and 25
+[[run]]
+name = "g3_hard_509"
+difficulty = "hard"
+room = "509"
+character = 0
+sound = false
+ticks = 1800
+setup = { pos = [-3670, 0, -14172], angle = 2048, health = 2000, rnd = 58231, camera = 0, flags = [[1, 1], [4, 99]], items = [[0, 5, 200], [1, 2, 15]], equip = 5 }
+input = "g3_hard_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
+expect = "match"
+requires = ["zm0.life == 1400", "zm0.r1 == 5", "zm0.r0 == 3", "p.hp == 1646", "p.hp == 1536"]
+frames = [344, 1799]
+# 1.51 measured, most of it the rise in the scene, which is drawn without G3's `Size` (#702)
+frame_max_mean = 1.6
+frame_stride = 8
+record = "--difficulty hard --warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15"

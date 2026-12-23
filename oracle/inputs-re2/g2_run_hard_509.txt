@@ -1,0 +1,5 @@
+# room 509 in scenario A under HARD: after the scene the player runs past G2 and round it (oracle/re2.md, "G2")
+912 right
+938
+940 up run
+3000

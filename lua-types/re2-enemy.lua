@@ -1477,8 +1477,9 @@ function Re2EnemyApi:guide_at(x, z) end
 ---@return boolean has
 function Re2EnemyApi:has_guides() end
 
----`Hit_ck_point4` of the body's place on the current cut's view: whether the
----camera sees where it stands.
+---`Hit_ck_point4` of the body's place on the view of the cut on screen: whether
+---the camera sees where it stands. On the tick the cut changes that is still
+---the old one.
 ---@return boolean seen True when the cut has no view area.
 function Re2EnemyApi:in_cut_view() end
 

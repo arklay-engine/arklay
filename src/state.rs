@@ -1057,6 +1057,11 @@ impl RoomState {
     /// `Hit_ck_point4` on the view quad `Ccut_searc` finds for the current cut.
     /// `None` if the cut has none.
     pub fn in_cut_view(&self, x: i32, z: i32) -> Option<bool> {
+        self.in_view_of_cut(self.current_cut, x, z)
+    }
+
+    /// [`RoomState::in_cut_view`] for `cut`.
+    pub fn in_view_of_cut(&self, cut: usize, x: i32, z: i32) -> Option<bool> {
         if self.die_view && self.die_view_all {
             return Some(true);
         }
@@ -1072,7 +1077,7 @@ impl RoomState {
         let zone = self
             .zones
             .iter()
-            .find(|zone| i32::from(zone.cam_from) == self.current_cut as i32)?;
+            .find(|zone| i32::from(zone.cam_from) == cut as i32)?;
         Some(zone.contains_signed(x, z))
     }
 
@@ -1217,6 +1222,8 @@ mod tests {
         };
         assert_eq!(room.in_cut_view(50, 50), Some(true));
         assert_eq!(room.in_cut_view(500, 500), Some(false));
+        assert_eq!(room.in_view_of_cut(1, 5, 5), Some(true));
+        assert_eq!(room.in_view_of_cut(1, 50, 50), Some(false));
         let room = RoomState {
             current_cut: 3,
             ..room

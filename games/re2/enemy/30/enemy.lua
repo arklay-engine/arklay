@@ -70,6 +70,7 @@ local SPRAY_PART <const> = 0x12
 -- The init's life: normal, with `fg_system`'s `0x20`, and in hard mode.
 local LIFE <const> = 500
 local LIFE_EASY <const> = 400
+local LIFE_HARD <const> = 800
 
 -- `Type`'s bit that the first encounter's scene holds until it's done.
 local TYPE_SCENE <const> = 0x4000
@@ -161,7 +162,7 @@ local function init(e)
     e:set_damage_flg(0)
     e:set_sce_flg(0)
     e:set_damage_cnt(0)
-    e:set_life(e:easy() and LIFE_EASY or LIFE)
+    e:set_life(e:hard_mode() and LIFE_HARD or e:easy() and LIFE_EASY or LIFE)
     e:set_neck_flags(0)
     e:set_d_life(0x82)
     for index = CNT_218, EYE_COUNT do
@@ -517,7 +518,7 @@ local function hit_player(e)
         front = not front
         dir = (dir - 0x800) & 0xFFFF
     end
-    e:pl_life_down(0x1E, true)
+    e:pl_life_down(e:hard_mode() and 0x2D or 0x1E, true)
     local one = front and 5 or 4
     e:pl_set_routine(2, one, 0, 0)
     local turn = not front
@@ -686,7 +687,7 @@ local function step_in(e)
     if e:pl_damage_cnt() ~= 0 then
         return
     end
-    e:pl_life_down(0xF, true)
+    e:pl_life_down((e:hard_mode() or e:censorship_off()) and 0x14 or 0xF, true)
     e:pl_set_motion(5, 5, 3, 0x96, 0, 0, 0x12)
     e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
     e:pl_set_routine(2, 5, 1, 0)
@@ -1245,9 +1246,9 @@ local FLINCH_ADD <const> = {
     0, -- 0x13 (`0x52a3c6`): the Beretta adds nothing.
 }
 
--- Routine 0 2 (`FUN_0048dc70`): a hit. Below 200 life it raises `FLAGS`' 4
--- (and from the next tick its fast clips) and starts `CNT_219` at 0x32. Each
--- hit adds the weapon's share to `CNT_219`, which `CNT_218` takes down by one
+-- Routine 0 2 (`FUN_0048dc70`): a hit. Below 200 life (350 in hard mode)
+-- it raises `FLAGS`' 4 (and from the next tick its fast clips) and starts
+-- `CNT_219` at 0x32. Each hit adds the weapon's share to `CNT_219`, which `CNT_218` takes down by one
 -- every 15 ticks; at 12 or more it flinches, and otherwise it goes on with
 -- what it was doing on this tick. A hit during the flinch goes on with it.
 local function hurt(e)
@@ -1268,8 +1269,7 @@ local function hurt(e)
         sparks(e)
     end
     local flags = e:var(FLAGS)
-    -- Hard mode's 350 isn't modelled.
-    if flags & 4 == 0 and e:life() < 200 then
+    if flags & 4 == 0 and e:life() < (e:hard_mode() and 350 or 200) then
         e:set_var(CNT_219, 0x32)
         flags = flags | 4
         e:set_var(FLAGS, flags)
@@ -1323,7 +1323,7 @@ local function rise_hit(e)
         front = not front
         dir = (to - 0xC00) & 0xFFFF
     end
-    e:pl_life_down(0x1E, true)
+    e:pl_life_down(e:hard_mode() and 0x2D or 0x1E, true)
     e:pl_set_routine(2, front and 5 or 4, 0, 0)
     if not front then
         e:set_player_angle((dir + 0x800) & 0xFFFF)

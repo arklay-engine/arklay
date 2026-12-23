@@ -9,7 +9,7 @@
 -- it waits on clip 19 until the room's script raises `Sce_free0`'s bit 0,
 -- then changes and climbs down to the floor for the fight: routine 1 walks
 -- and picks what to do next, 2 swipes, 3 dodges, 4 grabs, carries and
--- throws, and 5 steps back. Routine 9 (`0x494140`) is `Type` 3's alone: the arm
+-- throws, 5 steps back and 8 swings at a player who runs by. Routine 9 (`0x494140`) is `Type` 3's alone: the arm
 -- that comes through the train's wall in room 505's scene.
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
@@ -51,9 +51,11 @@ local SPURT_DIR <const> = 26
 -- `Atd[0]`'s `At_w`, `At_d`, `W` and `D`, which routine 6 grows.
 local BOX <const> = 24
 
--- The init's life: normal, with `fg_system`'s `0x20`, and for the scene types.
+-- The init's life: normal, with `fg_system`'s `0x20`, in hard mode, and for the
+-- scene types.
 local LIFE <const> = 700
 local LIFE_EASY <const> = 600
+local LIFE_HARD <const> = 1200
 local LIFE_SCENE <const> = 5000
 
 -- The life it regains up to, by `Type`'s 1.
@@ -105,7 +107,7 @@ local function init(e)
     e:set_damage_flg(0)
     e:set_sce_flg(0)
     e:set_damage_cnt(0)
-    e:set_life(e:easy() and LIFE_EASY or LIFE)
+    e:set_life(e:hard_mode() and LIFE_HARD or e:easy() and LIFE_EASY or LIFE)
     e:set_d_life(0)
     e:set_neck_flags(0)
     for index = CNT_218, SPURT_DIR do
@@ -413,8 +415,7 @@ end
 -- Routine 1 before the clip (`0x4909a0`): the fight's choice, by the
 -- player's distance (`L_pl`) and whether it faces them. Close, it steps back
 -- (5); from 0x9c4 to 0xd48 it swipes (2) once `CNT_21A` has run out; closer
--- it grabs (4); and a running player in reach may make it dodge (8, not
--- ported). With the player near death, two choices in three become 3's.
+-- it grabs (4); and it may swing at a running player in reach (8). With the player near death, two choices in three become 3's.
 local function fight_ck(e)
     local far = e:distance()
     local grab = player_ck(e, 0x4C8)
@@ -529,7 +530,7 @@ end
 
 -- The player's hit: `life` taken, a stagger (`Routine_1` 2 from the front, 3
 -- from behind) on G2's clips, and the blood for `blood` ticks.
-local function strike(e, life, back, sound, blood)
+local function stagger(e, life, back, sound, blood)
     e:pl_life_down(life, true)
     e:pl_or_neck_flags(0x12)
     e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
@@ -538,6 +539,11 @@ local function strike(e, life, back, sound, blood)
     e:set_var(FLAGS, e:var(FLAGS) & 0xFFFE)
     e:set_timer(2, blood)
     e:sound(sound)
+end
+
+-- `stagger`, marked.
+local function strike(e, life, back, sound, blood)
+    stagger(e, life, back, sound, blood)
     mark(e)
 end
 
@@ -592,7 +598,8 @@ end
 -- Routine 2 (`0x490d50`): the swipe, clip 6 then clip 7, which a hurt
 -- player starts in on. Early on it breaks off if the player gets away or out
 -- of its arc; on the clips' hit frames (`0x30000`) it turns to them and hits
--- them with its claws (15 life), or strikes a wall.
+-- them with its claws (15 life, or 20 in hard mode or uncensored), or strikes
+-- a wall.
 local function swipe(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -649,8 +656,8 @@ local function swipe(e)
             if e:timer(3) ~= 0 then
                 front = not front
             end
-            -- 20 in hard mode or uncensored.
-            strike(e, 0xF, front and 1 or 0, 3, 6)
+            local life = (e:hard_mode() or e:censorship_off()) and 0x14 or 0xF
+            strike(e, life, front and 1 or 0, 3, 6)
         end
         wall(e, e:part_point(CLAWS, 0, 1000, 0))
     end
@@ -788,7 +795,7 @@ end
 
 -- `Routine_2` 6 of routine 4: the throw, clip 9 from frame 1 and clip 11
 -- from its frame 10 unless it has hit; on the hit frames its claws hit the
--- player within 800 (15 life) or strike a wall.
+-- player within 800 (15 life, 25 in hard mode) or strike a wall.
 local function throw(e)
     e:spd()
     if e:joint(0x200) then
@@ -809,9 +816,54 @@ local function throw(e)
     if e:now_seq() & 0x30000 ~= 0 then
         e:goto_player(0x20)
         if (near(e, ax, az, 800) or near(e, bx, bz, 800)) and e:pl_damage_cnt() == 0 then
-            -- 25 in hard mode.
-            strike(e, 0xF, 0, 4, 5)
+            strike(e, e:hard_mode() and 0x19 or 0xF, 0, 4, 5)
             e:set_timer(3, 1)
+        end
+        wall(e, wx, wy, wz)
+    end
+    after_hit(e)
+    if e:move_cnt() == 10 and e:timer(3) == 0 then
+        e:clip(0xB, 0, 7)
+        e:set_timer(3, 1)
+    end
+end
+
+-- Routine 8 (`0x493c90`): the throw's swing at a player who runs by within
+-- reach, clip 9 from frame 1 and clip 11 from its frame 10, turning to them
+-- by 0x20 a tick on clip 9 and 0x20 more on the hit frames. The claws, as
+-- they are before that last turn, hit the player within 800 (30 life, 45 in
+-- hard mode) or strike a wall. It doesn't mark the player (`FUN_004943b0`).
+local function swing_at_runner(e)
+    local sub = e:routine(2)
+    if sub == 0 then
+        e:clip(9, 1, 7)
+        e:set_routine(2, 1)
+        e:set_timer(3, 0)
+        e:spd()
+        e:goto_player(0x20)
+        e:set_timer(2, 0)
+        e:set_timer(1, 0)
+    elseif sub ~= 1 then
+        return
+    end
+    e:spd()
+    if e:joint(0x200) then
+        e:set_var(FLAGS, e:var(FLAGS) & 0xFF7F)
+        e:routines(1, 1, 0, 0)
+        e:set_var(CNT_21A, 10)
+    end
+    e:add_speed_xz()
+    if e:timer(3) == 0 then
+        e:goto_player(0x20)
+    end
+    local ax, _, az = e:part_point(CLAWS, 0, 0, 0)
+    local bx, _, bz = e:part_point(CLAWS, 0, 500, 0)
+    local wx, wy, wz = e:part_point(CLAWS, 0, 1000, 0)
+    if e:now_seq() & 0x30000 ~= 0 then
+        e:set_var(FLAGS, e:var(FLAGS) | 0x80)
+        e:goto_player(0x20)
+        if (near(e, ax, az, 800) or near(e, bx, bz, 800)) and e:pl_damage_cnt() == 0 then
+            stagger(e, e:hard_mode() and 0x2D or 0x1E, 0, 4, 5)
         end
         wall(e, wx, wy, wz)
     end
@@ -1121,6 +1173,7 @@ local AFTER <const> = {
     [5] = back_off,
     [6] = mutate,
     [7] = change,
+    [8] = swing_at_runner,
     [9] = train_arm,
 }
 
@@ -1151,8 +1204,8 @@ end
 
 -- Routines 2 and 4 with `Type` 1 (`FUN_004920e0`): a strike, clip 0xc or
 -- 0xd, turning slowly to the player. On its hit frames the claws (part 6 as
--- its last draw left it) hit a player within 800 for twice 5 life (10 in
--- hard mode), a plain hit, or their death; with blood for two ticks.
+-- its last draw left it) hit a player within 800 for 5 life (10 in hard
+-- mode) and 5 more, a plain hit, or their death; with blood for two ticks.
 local function weak_strike(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -1177,7 +1230,7 @@ local function weak_strike(e)
         local ax, _, az = e:drawn_part_point(CLAWS, 0, 0, 0)
         local bx, _, bz = e:drawn_part_point(CLAWS, 0, 500, 0)
         if (near(e, ax, az, 800) or near(e, bx, bz, 800)) and e:pl_damage_cnt() == 0 then
-            e:pl_life_down(5, false)
+            e:pl_life_down(e:hard_mode() and 10 or 5, false)
             local killed = e:pl_life_down(5, false) == 2
             e:pl_set_routine(killed and 3 or 2, 0, 0, 0)
             e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)

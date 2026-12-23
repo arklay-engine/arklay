@@ -1195,6 +1195,7 @@ fn run_zombie(
         em2d_groan: &mut re2.em2d_groan,
         swarm: &mut re2.swarm,
         common_a4,
+        shown_cut: (re2.view_cut).unwrap_or(usize::from(re2.shown_cut)),
         draw_buffer: re2.draw_buffer,
         room_code,
         player_moved: false,
@@ -3649,6 +3650,59 @@ pub(crate) mod tests {
             let weight = count * count * 0x800 / 100;
             assert_eq!(body.work.morphs, [(5, vec![weight])]);
         }
+    }
+
+    /// `e:in_cut_view` tests the view of the cut on screen, which on the tick
+    /// the cut changes is still the old one, not the cut the room is in; a cut
+    /// `cut_chg`'s bit 7 leaves on screen comes first.
+    #[test]
+    fn a_script_sees_the_view_of_the_cut_on_screen() {
+        use crate::state::Zone;
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        let script = b"function update(e) e:set_var(0, e:in_cut_view() and 1 or 2) end";
+        writer.add("enemy/2b/enemy.lua", script.to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut body = sherry(0);
+        body.id = crate::zombie2::TYRANT_ID;
+        body.model = body.id;
+        body.partner = None;
+        body.body.pos = [50, 0, 50];
+        body.work.routine = [1, 0, 0, 0];
+        let zone = |cam_from, far| Zone {
+            cam_to: 0,
+            cam_from,
+            corners: [[0, 0], [0, far], [far, far], [far, 0]],
+        };
+        let mut seen = |shown: u8, view: Option<usize>, live: usize| {
+            let mut game = GameState::default();
+            game.re2.shown_cut = shown;
+            game.re2.view_cut = view;
+            game.camera.current_cut = live;
+            let room = RoomState {
+                zones: vec![zone(1, 10), zone(2, 100)],
+                current_cut: live,
+                ..Default::default()
+            };
+            let mut zombie = crate::zombie2::Zombie::default();
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                Some(&mut lua),
+                &mut body.clone(),
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            zombie.vars()[0] == 1
+        };
+        assert!(seen(2, None, 1), "the old cut's");
+        assert!(!seen(1, None, 2), "not yet the new cut's");
+        assert!(seen(1, Some(2), 1), "the cut left on screen");
     }
 
     /// `Em_2C` has no `fg_stop` test: on a stopped pass its script still runs

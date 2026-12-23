@@ -62,9 +62,10 @@ local SPURT_DIR <const> = 30
 -- knock-back reads (the engine's `G3_GRIP`).
 local GRIP <const> = 31
 
--- The init's life: normal and with `fg_system`'s `0x20`.
+-- The init's life: normal, with `fg_system`'s `0x20`, and in hard mode.
 local LIFE <const> = 900
 local LIFE_EASY <const> = 750
+local LIFE_HARD <const> = 1400
 
 -- `BYTE_0052a5e8`: the parts whose first morph routine 0 sets.
 local SCENE_PARTS <const> = { 2, 3, 6, 9, 0xA, 0x11, 0x12, 0x13 }
@@ -141,7 +142,7 @@ local function init(e)
         e:set_var(index, 0)
     end
     e:set_speed(0, 0, 0)
-    e:set_life(e:easy() and LIFE_EASY or LIFE)
+    e:set_life(e:hard_mode() and LIFE_HARD or e:easy() and LIFE_EASY or LIFE)
     e:set_var(AT_EM_FLG, 0x28)
     e:set_be_flg(e:be_flg() | 0x1C000000)
     e:set_neck_flags(0)
@@ -685,15 +686,15 @@ local function arm_reaches(e, side)
     return dx * dx + dz * dz < reach * reach and abs(my - y) < 0xCE4
 end
 
--- `FUN_0049b130`: the swipe's hit, 20 life; the player is knocked back on
--- G3's clips (`em_damage_table[0x33]`, `Routine_1` by whether they face its
--- way), or falls if `B221`. A kill sends them to routine 3. 1 on a hit, -1
--- on a kill.
+-- `FUN_0049b130`: the swipe's hit, 20 life (30 in hard mode); the player is
+-- knocked back on G3's clips (`em_damage_table[0x33]`, `Routine_1` by whether
+-- they face its way), or falls if `B221`. A kill sends them to routine 3. 1 on
+-- a hit, -1 on a kill.
 local function swipe_hit(e, side)
     if not arm_reaches(e, side) then
         return 0
     end
-    if e:pl_life_down(0x14, false) == 2 then
+    if e:pl_life_down(e:hard_mode() and 0x1E or 0x14, false) == 2 then
         e:pl_set_routine(3, 0, 0, 0)
         return -1
     end
@@ -707,15 +708,19 @@ local function swipe_hit(e, side)
     return 1
 end
 
--- `FUN_0049b230`: routine 5's hits, 15 life (5 for reaches 2 and 3). The
--- first (0) knocks the player down (routine 2, 4 or 5); the others knock
--- them back in G3's grip (`em_damage_table[0x33]`'s `Routine_1` 2 or 3),
+-- `FUN_0049b230`: routine 5's hits, 15 life (5 for reaches 2 and 3; 25 and
+-- 10 in hard mode). The first (0) knocks the player down (routine 2, 4 or 5);
+-- the others knock them back in G3's grip (`em_damage_table[0x33]`'s `Routine_1` 2 or 3),
 -- with `Timer0` by the reach's side. 1 on a hit, -1 on a kill.
 local function grip_hit(e, reach)
     if not arm_reaches(e, reach) then
         return 0
     end
-    if e:pl_life_down(reach & 2 ~= 0 and 5 or 15, false) == 2 then
+    local life = e:hard_mode() and 0x19 or 0xF
+    if reach & 2 ~= 0 then
+        life = e:hard_mode() and 10 or 5
+    end
+    if e:pl_life_down(life, false) == 2 then
         e:pl_set_routine(3, 0, 0, 0)
         return -1
     end
@@ -986,9 +991,9 @@ end
 
 -- Routine 6's `Routine_2` 0: the lunge at a player near death (clip 6,
 -- turning by up to 0x10 a tick until it faces them within 0x40, then clip
--- 11 and clip 12). Its hit frame within 0x4b0 of part 6 takes 5 life and
--- knocks them down (2, 2 or 3), or grabs a player below 20 who doesn't face
--- its way for the kill.
+-- 11 and clip 12). Its hit frame within 0x4b0 of part 6 takes 5 life
+-- (10 in hard mode) and knocks them down (2, 2 or 3), or grabs a player below
+-- 20 who doesn't face its way for the kill.
 local function lunge(e)
     local three = e:routine(3)
     if three == 0 then
@@ -1025,7 +1030,7 @@ local function lunge(e)
                 e:sound(4)
                 return
             end
-            if e:pl_life_down(5, false) == 2 then
+            if e:pl_life_down(e:hard_mode() and 10 or 5, false) == 2 then
                 e:pl_set_routine(3, 0, 0, 0)
             else
                 e:pl_set_routine(2, (e:cdir_player() and 1 or 0) + 2, 0, 0)
