@@ -31,12 +31,23 @@ pub fn temp_path(path: &Path) -> Result<PathBuf> {
 
 /// Write `contents` to `path` atomically: temporary sibling, then rename.
 pub fn write(path: &Path, contents: &[u8]) -> Result<()> {
+    replace(path, contents, true)
+}
+
+/// [`write`] without waiting for the disk: a reader still finds the whole file
+/// or none, but a power cut may lose it. For captures, which a regression run
+/// takes thousands of and deletes once compared.
+pub fn write_unsynced(path: &Path, contents: &[u8]) -> Result<()> {
+    replace(path, contents, false)
+}
+
+fn replace(path: &Path, contents: &[u8], sync: bool) -> Result<()> {
     let temp = temp_path(path)?;
     let mut file = std::fs::File::create(&temp)
         .with_context(|| format!("failed to create {}", temp.display()))?;
     let result = file
         .write_all(contents)
-        .and_then(|()| file.sync_all())
+        .and_then(|()| if sync { file.sync_all() } else { Ok(()) })
         .with_context(|| format!("failed to write {}", temp.display()));
     drop(file);
     if let Err(err) = result {
@@ -79,11 +90,13 @@ mod tests {
     fn write_replaces_the_destination_and_leaves_no_temporary() {
         let dir = TempDir::new("write");
         let path = dir.0.join("out.bin");
-        std::fs::write(&path, b"old").unwrap();
+        for write in [write, write_unsynced] {
+            std::fs::write(&path, b"old").unwrap();
 
-        write(&path, b"new contents").unwrap();
+            write(&path, b"new contents").unwrap();
 
-        assert_eq!(std::fs::read(&path).unwrap(), b"new contents");
+            assert_eq!(std::fs::read(&path).unwrap(), b"new contents");
+        }
         let leftovers: Vec<_> = std::fs::read_dir(&dir.0)
             .unwrap()
             .map(|entry| entry.unwrap().file_name())

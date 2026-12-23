@@ -1216,7 +1216,7 @@ fn write_capture(app: &App, path: &Path) -> Result<()> {
         return capture_bmp(&image, path);
     }
     let png = crate::screenshot::Image::new(image.width, image.height, image.rgba)?.encode_png()?;
-    crate::atomic::write(path, &png)
+    crate::atomic::write_unsynced(path, &png)
 }
 
 /// The `game` global: forwards each method call to the running session's
