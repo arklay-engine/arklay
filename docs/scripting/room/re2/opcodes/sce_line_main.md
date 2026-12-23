@@ -27,11 +27,13 @@ sce_line_main(y, w0, w1);
 
 ## Behaviour
 
-The next frame drawn shows seven rows of the background, from `y` down, moved
-2, 3, 4, 4, 4, 3 and 2 pixels to the left. The characters, the objects and
-the text are drawn over them, unmoved. The line is gone on the frame after,
-so call it once a tick for one that stays, with another `y` for one that
-moves. When a tick calls it more than once, the last call counts.
+The next frame drawn shows seven rows of the picture, from `y` down, moved 2,
+3, 4, 4, 4, 3 and 2 pixels to the left. The background, the characters, their
+shadows and the effects move. The room's objects, the masks and the text are
+drawn over them, unmoved. The GPU renderer moves the background alone. The line
+is gone on the frame after, so call it once a tick for one that stays, with
+another `y` for one that moves. When a tick calls it more than once, the last
+call counts.
 
 While a line waits for its frame, so does the message on screen: it types its
 next letter, or takes a press, when that frame is drawn. The two frames that a

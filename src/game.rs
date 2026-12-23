@@ -11349,6 +11349,9 @@ impl GameState {
         let selected = self.state_bytes[usize::from(STATE_BYTE_SELECTED_ITEM)];
         self.message.re2_names = self.is_re2_room;
         self.message.update(input, text, selected);
+        if self.is_re2_room && self.message.took_press {
+            self.re2.forget_presses();
+        }
         // A dismissal (input, timer or an empty source) releases the pause
         // mask before any replacement the post-actions request. The original
         // blanks the held d-pad direction bits on a state-5/6 dismissal unless
@@ -13925,6 +13928,39 @@ mod tests {
         assert!(!state.message.active);
         assert_eq!(state.state_bytes[usize::from(STATE_BYTE_MENU_CHOICE)], 0);
         assert!(state.compare_byte(STATE_BYTE_MENU_CHOICE, 0, 0));
+    }
+
+    /// `Mess_disp` writes `Key` for a press it takes, confirm or cancel, and
+    /// not when state 6 closes the message on its own time under a held key.
+    #[test]
+    fn an_re2_message_spends_the_press_it_takes_in_the_key_word() {
+        let room = room_with_messages(&[&[0x0C, 0x01, 0x00], &[0x0C, 0x01, 0x03]]);
+        let text = Text::default();
+        let confirm = MessageInput {
+            action: true,
+            ..MessageInput::default()
+        };
+        let cancel = MessageInput {
+            cancel: true,
+            ..MessageInput::default()
+        };
+        for (message, press, key) in [(0, confirm, 0xFFFF), (0, cancel, 0xFFFF), (1, confirm, 1)] {
+            let mut state = game();
+            state.is_re2_room = true;
+            state.show_message(message, 0);
+            state.re2.key = 1;
+            if message == 0 {
+                for _ in 0..4 {
+                    state.update_message(MessageInput::default(), &room, &text);
+                }
+                assert_eq!(state.re2.key, 1);
+            }
+            for _ in 0..20 {
+                state.update_message(press, &room, &text);
+            }
+            assert!(!state.message.active);
+            assert_eq!(state.re2.key, key);
+        }
     }
 
     #[test]

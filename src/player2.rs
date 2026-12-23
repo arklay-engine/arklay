@@ -17717,6 +17717,13 @@ mod tests {
         assert!(!mover.joint_move_late_reversed(0x400, false));
         assert_eq!(mover.work.move_cnt, 1);
         assert_eq!(mover.work.now_seq, 0, "then the clip from its start");
+        // Clip 3 of these three is the word after the table: one frame, from
+        // offset 0, which is clip 0's own entry.
+        mover.work.move_no = 3;
+        mover.work.move_cnt = 0;
+        assert!(mover.joint_move_late_reversed(0x400, false));
+        assert_eq!(mover.work.now_seq, 12 << 16);
+        assert_eq!(mover.player.anim.clip, 3);
     }
 
     /// `J_seq2` eases the matrices: from the identity toward a quarter turn

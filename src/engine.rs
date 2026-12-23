@@ -4357,12 +4357,9 @@ impl GameSession {
         // press that dismissed a window this tick latches the swallow until
         // the key is released.
         let dismissed = was_active && !self.game.message.active;
-        if dismissed && input.action {
-            if self.game.is_re2_room {
-                self.game.re2.forget_presses();
-            } else {
-                self.swallow_action = true;
-            }
+        // RE 2's press is spent in `Key` instead ([`game::GameState::update_message`]).
+        if dismissed && input.action && !self.game.is_re2_room {
+            self.swallow_action = true;
         }
         dismissed
     }
@@ -5279,10 +5276,6 @@ impl GameSession {
             }
         }
         if self.game.re2_computer.is_some() {
-            if !action {
-                self.swallow_action = false;
-            }
-            let was_active = self.game.message.active;
             // `Psx_main`'s `Pad_set` reads the pad before the task runs: the
             // computers read `Key` (fire raises its confirm too) and
             // `Key_trg`, and the keyboard the repeat. The original's run and
@@ -5321,9 +5314,6 @@ impl GameSession {
                 &mut self.player,
                 cut,
             );
-            if was_active && !self.game.message.active && action {
-                self.swallow_action = true;
-            }
             // `Psx_main` runs `System_trans` outside the suspended game task:
             // `Windows`' `Fade_off(0)` lands, and fades 1 to 3 step on.
             self.tick_re2_fades();
@@ -5334,10 +5324,11 @@ impl GameSession {
         // its scripts and the random draws hold, and only the window and its
         // message run (`0x4FD560`, game mode 2).
         if re2_item_window {
-            if !action {
-                self.swallow_action = false;
+            // `Psx_main`'s `Pad_set` comes before the message, whose press
+            // writes `Key`.
+            if !std::mem::replace(&mut self.game.re2.key_read, true) {
+                self.game.re2.set_key(crate::player2::key_word(&input));
             }
-            let was_active = self.game.message.active;
             self.open_re2_item_screen(pack);
             if self.game.re2_item_get_stopped_frame() {
                 self.re2_stopped_enemy_pass(pack);
@@ -5380,9 +5371,6 @@ impl GameSession {
                 &self.text,
             );
             self.play_re2_choice_cue(pack);
-            if was_active && !self.game.message.active && action {
-                self.swallow_action = true;
-            }
             return Ok(());
         }
 
@@ -23841,6 +23829,7 @@ pub(crate) fn settle_re2_start(
 /// start, every task runs, then what they asked of the room and the player
 /// applies.
 fn tick_re2_scripts(context: &mut RoomContext<'_>) {
+    context.game.re2.player.neck.moved = false;
     // The load's `Em_init_move` comes first: its fires are the pool's top slots.
     crate::character2::init(
         context.game,
@@ -47328,26 +47317,45 @@ off_0010:
     fn the_press_that_closes_an_re2_message_leaves_the_directions() {
         use crate::player2::{KEY_CONFIRM, KEY_FORWARD};
         let (_dir, pack, mut session) = re2_film_session(&[]);
-        let held = player::Input {
+        // One message that waits for the button.
+        session.loaded.room.messages = Some(vec![2, 0, 0x0C, 0x01, 0x00]);
+        let confirm = player::Input {
             up: true,
             action_held: true,
             ..player::Input::default()
         };
-        let pressed = player::Input {
-            action_pressed: true,
-            ..held
+        let cancel = player::Input {
+            up: true,
+            run: true,
+            ..player::Input::default()
         };
-        session.game.show_message(0, 0);
-        session
-            .tick(&pack, UiInput::default(), pressed, true)
-            .unwrap();
-        assert!(!session.game.message.active);
-        assert!(!session.swallow_action);
-        session.tick(&pack, UiInput::default(), held, true).unwrap();
-        let key = session.game.re2.key;
-        assert_eq!(key & KEY_FORWARD, KEY_FORWARD, "the direction is read");
-        assert_eq!(key & KEY_CONFIRM, KEY_CONFIRM, "and the key still held");
-        assert_eq!(session.game.re2.key_trg, 0, "nothing is newly down");
+        for (held, action) in [(confirm, true), (cancel, false)] {
+            let tick = |session: &mut GameSession, input, action| {
+                session
+                    .tick(&pack, UiInput::default(), input, action)
+                    .unwrap();
+            };
+            session.game.show_message(0, 0);
+            for _ in 0..4 {
+                tick(&mut session, player::Input::default(), false);
+            }
+            assert!(session.game.message.active, "it waits");
+            let pressed = player::Input {
+                action_pressed: action,
+                ..held
+            };
+            tick(&mut session, pressed, action);
+            assert!(!session.game.message.active);
+            assert!(!session.swallow_action);
+            assert_eq!(session.game.re2.key, 0xFFFF);
+            tick(&mut session, held, action);
+            let key = session.game.re2.key;
+            assert_eq!(key & KEY_FORWARD, KEY_FORWARD, "the direction is read");
+            if action {
+                assert_eq!(key & KEY_CONFIRM, KEY_CONFIRM, "and the key still held");
+            }
+            assert_eq!(session.game.re2.key_trg, 0, "nothing is newly down");
+        }
     }
 
     /// While a script's `sce_line_main` has `Can_draw` up, the message and

@@ -2056,8 +2056,9 @@ impl Re2State {
         self.key_was_stopped = stopped;
     }
 
-    /// `Key = 0xFFFF`, as the press that closes a message leaves it
-    /// (`0x4C8DCE`): the next `Pad_set` finds no key newly down, and what is
+    /// `Key = 0xFFFF`, as the press that turns a message's page, answers it or
+    /// closes it leaves it (`Mess_disp`, `0x4C8DCE`; `Branch_disp`,
+    /// `0x4C9593`): the next `Pad_set` finds no key newly down, and what is
     /// held keeps working.
     pub fn forget_presses(&mut self) {
         self.key = 0xFFFF;
@@ -3445,7 +3446,6 @@ impl GameHost<'_> {
         self.game.re2.cut_old = self.game.re2.scd_var_cut();
         self.game.re2.var_cut = Some(cut & 0x7F);
         self.lock_cut(true);
-        self.game.re2.can_draw = 0;
         self.game.set_camera_cut(usize::from(cut & 0x7F));
         self.game.re2.bg_load = cut & 0x80 == 0;
         self.game.re2.cut_no_load = cut & 0x80 != 0;
