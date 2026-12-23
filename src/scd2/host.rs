@@ -2140,13 +2140,12 @@ impl Re2State {
             if let Some(licker) = zombie.licker.as_mut() {
                 if character.work.routine[0] == 0 {
                     // `Em22_Init` sets the function, and hasn't run: its
-                    // first tick was a stopped one.
+                    // first tick was a stopped one. (The draw that tick, with
+                    // its parts not posed yet, isn't kept: its first drool
+                    // after it is at 0.)
                     continue;
                 }
-                if character.work.kind & crate::player2::KIND_NOT_MOVED != 0 {
-                    // `Game_loop` draws it still, though it doesn't move it.
-                    licker.latch_drool();
-                }
+                licker.latch_undriven();
                 crate::zombie2::licker::before(
                     licker,
                     zombie.life,
@@ -5138,6 +5137,21 @@ mod tests {
         game.re2_heap.enter_room(&files, "2020", 0xFFFF, false);
         spawn_character(&mut game, 0x1F, 255);
         assert_eq!(model_types(&game), [0]);
+    }
+
+    /// `Sce_em_set` places a scene character with its head's rates, by the
+    /// clothes `fg_zapping` has then, before anything runs it.
+    #[test]
+    fn a_scene_character_is_placed_with_its_necks_rates() {
+        let mut game = GameState::default();
+        let rates = |game: &mut GameState| {
+            spawn_character(game, 0x50, 255);
+            let leon = game.re2.characters.0[0].take().unwrap();
+            leon.work.neck.rates
+        };
+        assert_eq!(rates(&mut game), [0x68, 0xEC]);
+        game.re2.set_flag(ZAPPING_BANK, 5, 1);
+        assert_eq!(rates(&mut game), [0x10, 0xA9]);
     }
 
     /// Room 206's event 2: `cut_chg(11)` then `se_on(2, 267, 1, ...)`. The

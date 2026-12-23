@@ -11893,7 +11893,12 @@ mod tests {
             };
             setup.work.neck.rates = character_neck_rates(id, |_| false);
             spl_init(&mut setup.work, &mut setup.player, &tick, 0x5000, false);
-            setup.work.neck.turn
+            let turned = setup.work.neck.turn;
+            // `Spl_Init` leaves the rates a `plc_neck` gave before it.
+            setup.work.neck.rates = [1, 2];
+            spl_init(&mut setup.work, &mut setup.player, &tick, 0x5000, false);
+            assert_eq!(setup.work.neck.rates, [1, 2]);
+            turned
         };
         assert_eq!(turn(0x40, 350), [0, 0x138 - 350]);
         assert_eq!(turn(0x40, -350), [0, 350 - 0x138]);

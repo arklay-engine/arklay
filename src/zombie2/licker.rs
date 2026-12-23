@@ -70,6 +70,8 @@ pub struct Licker {
     /// `Workm.t` of part 9 as the last draw left it, where `Em22_before`
     /// starts its drool.
     drool: [i16; 3],
+    /// It ran this tick, so `drool` is this tick's.
+    ran: bool,
     /// Every part's `Workm` from the last `Joint_trans2`, which a part the
     /// script hides keeps.
     parts: Vec<Option<player2::Matrix>>,
@@ -126,8 +128,8 @@ impl Licker {
     /// `Em22_before` runs after the move and before this tick's
     /// `Joint_trans2`: its drool is on part 9 as the last draw left it. A new
     /// work's parts are at 0 (`PartsWork_link`) until its first draw.
-    /// Its run does this; [`crate::scd2::host::Re2State`] does for one that
-    /// `Type`'s `0x8000` keeps from running.
+    /// Its run does this, and [`Licker::latch_undriven`] on a tick that
+    /// doesn't run it.
     pub(crate) fn latch_drool(&mut self) {
         let drawn = !std::mem::take(&mut self.undrawn);
         self.drool = self
@@ -138,6 +140,17 @@ impl Licker {
             .filter(|_| drawn)
             .map_or([0; 3], |part| part.t)
             .map(|axis| axis as i16);
+        self.ran = true;
+    }
+
+    /// `Game_loop` draws it on a tick that doesn't run it too: `Type`'s
+    /// `0x8000`, the tick START opens the status screen on, the countdown's
+    /// end.
+    pub(crate) fn latch_undriven(&mut self) {
+        if !self.ran {
+            self.latch_drool();
+        }
+        self.ran = false;
     }
 
     #[cfg(test)]
