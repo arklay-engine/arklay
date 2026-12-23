@@ -167,6 +167,22 @@ fn a_herb_used_at_full_life_is_used_up() {
     assert_eq!(run.at(496).0, "0,0,0,0,2,2,3,0");
 }
 
+/// `St_com_use_equip` (`0x4F8620`) ends the poison and leaves its timer where
+/// it stood. The timer is what `pl`'s last word shows after a cure.
+#[test]
+fn a_cure_leaves_the_poisons_timer() {
+    for item in [0x28, 0x2B] {
+        let mut start = game(&[(0x02, 18), (0x01, 1), (item, 1), (0x27, 1)]);
+        start.re2.player.poisoned = true;
+        start.re2.player.poison_timer = 24;
+        let mut run = Run::new(start, 399);
+        run.until(500, &[(400, DOWN), (420, CONFIRM), (440, CONFIRM)]);
+        let player = &run.game.re2.player;
+        assert!(!player.poisoned, "item {item:#x}");
+        assert_eq!(player.poison_timer, 24, "item {item:#x}");
+    }
+}
+
 /// USE of a key item reads `fg_use` (bank 10), not `fg_system`, and gives
 /// the scripts the item in variable 2.
 #[test]
