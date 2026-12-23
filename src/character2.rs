@@ -412,6 +412,22 @@ pub fn mag_down(game: &mut GameState, player: &mut crate::player::PlayerState) {
 /// `Snd_se_on(0x10e0001)`.
 const MAGAZINE_SOUND: u16 = 0xE;
 
+/// The bodies as the player's bolts find them: where their run has put them
+/// this tick, with the parts still as the last draw left them.
+fn bow_bodies(re2: &crate::scd2::host::Re2State) -> Vec<crate::bow2::Body> {
+    let body = |target: crate::weapon2::Target| {
+        let zombie = re2.characters.0[target.slot]
+            .as_deref()
+            .and_then(|character| character.zombie.as_ref());
+        let parts = crate::bow2::aim_parts(target.id).map(|part| {
+            let matrix = zombie.and_then(|zombie| zombie.last_draw(usize::from(part)));
+            matrix.map(|matrix| (part, matrix))
+        });
+        crate::bow2::Body { target, parts }
+    };
+    targets_of(re2).into_iter().map(body).collect()
+}
+
 /// `pl_bow`, `Player_move`'s call after `Rot_neck` while the bowgun is held:
 /// its bolts fly, and what they hit takes it at once. Any other weapon puts
 /// the bolts away, for `Plw_init_tbl` to set up again.
@@ -422,19 +438,7 @@ pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
     }
     let water = water_areas(game);
     let re2 = &mut game.re2;
-    let mut bodies: Vec<_> = targets_of(re2)
-        .into_iter()
-        .map(|target| {
-            let zombie = re2.characters.0[target.slot]
-                .as_deref()
-                .and_then(|character| character.zombie.as_ref());
-            let parts = crate::bow2::aim_parts(target.id).map(|part| {
-                let matrix = zombie.and_then(|zombie| zombie.drawn.get(usize::from(part)));
-                matrix.copied().flatten().map(|matrix| (part, matrix))
-            });
-            crate::bow2::Body { target, parts }
-        })
-        .collect();
+    let mut bodies = bow_bodies(re2);
     let quiver = re2.player.quiver.get_or_insert_with(Default::default);
     let mut world = crate::bow2::World {
         bodies: &mut bodies,
@@ -1201,6 +1205,7 @@ fn run_zombie(
         status_and_not: 0,
         cut: None,
         cut_load: false,
+        lights: Vec::new(),
         objects,
         sub1: false,
         camera_cut,
@@ -1226,6 +1231,7 @@ fn run_zombie(
     let flag_ops = std::mem::take(&mut world.flag_ops);
     let cut = world.cut;
     let cut_load = world.cut_load;
+    let lights = std::mem::take(&mut world.lights);
     let sub1 = world.sub1;
     let objects = std::mem::take(&mut world.objects);
     let hidden_objects = std::mem::take(&mut world.hidden_objects);
@@ -1275,6 +1281,17 @@ fn run_zombie(
     if let Some(cut) = cut {
         // `Cut_change`: the cut changes, and the zones carry on from it.
         game.set_camera_cut(usize::from(cut & 0x7F));
+    }
+    // `Bg_loadPC` moves `scd_var_cut` between two ticks, so the first frame
+    // of a cut has the light its enemy wrote there on that tick. The live
+    // cut is on screen a tick sooner here.
+    let live = game.camera.current_cut as u8;
+    let cuts = [Some(camera_cut), (live != camera_cut).then_some(live)];
+    for cut in cuts.into_iter().flatten() {
+        let edits = lights
+            .iter()
+            .map(|&(index, change)| crate::scd2::host::CutEdit::Light { cut, index, change });
+        game.re2.pending_cuts.extend(edits);
     }
     if cut_load {
         game.re2.bg_load = true;
@@ -3445,6 +3462,92 @@ pub(crate) mod tests {
         tick(&mut game, &mut arm, &mut arm_zombie);
         tick(&mut game, &mut arm, &mut arm_zombie);
         assert_eq!((quake(&game), arm_zombie.vars()[3]), (0, 0));
+    }
+
+    /// The body runs before the player's bolts fly, and is drawn after: they
+    /// have its place from this tick and its parts from the last.
+    #[test]
+    fn the_bolts_find_a_body_with_the_parts_of_its_last_draw() {
+        let part = crate::bow2::aim_parts(0x1F)[0];
+        let at = |x| player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [x, 0, 0],
+        };
+        let mut character = sherry(0);
+        character.id = 0x1F;
+        let mut game = GameState::default();
+        let mut run = |character: &mut Character, x: i32, drawn: bool| {
+            character.body.pos = [x, 0, 0];
+            let zombie = character.zombie.get_or_insert_default();
+            zombie.drawn = vec![Some(at(x)); usize::from(part) + 1];
+            game.re2.characters.0 = vec![Some(Box::new(character.clone()))];
+            let bodies = bow_bodies(&game.re2);
+            if drawn {
+                character.zombie.as_mut().unwrap().keep_draw();
+            }
+            (bodies[0].target.pos[0], bodies[0].parts[0])
+        };
+        assert_eq!(run(&mut character, 100, true), (100, None), "not drawn");
+        let first = Some((part, at(100)));
+        assert_eq!(run(&mut character, 200, false), (200, first));
+    }
+
+    /// `FUN_00481f30`: the Super Tyrant's fire writes the third light of the
+    /// camera in use, 4500 over it, by the draw buffer.
+    #[test]
+    fn the_super_tyrant_lights_its_cut() {
+        use crate::scd2::host::{CutEdit, LightChange};
+        use crate::zombie2::Zombie;
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        let script = include_str!("../games/re2/enemy/2b/enemy.lua");
+        let path = "enemy/2b/enemy.lua";
+        writer.add(path, script.as_bytes().to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut body = sherry(0);
+        body.id = crate::zombie2::TYRANT_ID;
+        body.model = body.id;
+        body.partner = None;
+        body.body.pos = [100, -200, 300];
+        body.work.routine = [1, 8, 1, 0];
+        let mut zombie = Zombie::default();
+        let mut game = GameState::default();
+        game.re2.var_cut = Some(4);
+        let mut lit = |lights: i32, buffer: u8, live: usize| {
+            game.camera.current_cut = live;
+            zombie.set_var(12, lights);
+            game.re2.draw_buffer = buffer;
+            let (room, lua) = (RoomState::default(), Some(&mut lua));
+            let (body, zombie) = (&mut body, &mut zombie);
+            let _ = run_zombie(
+                &mut game, &room, &pack, lua, body, zombie, 0, &model, false, false,
+            );
+            (std::mem::take(&mut game.re2.pending_cuts), body.body.pos)
+        };
+        let light = |cut, [x, y, z]: [i32; 3], radius, color| {
+            let pos = |axis, value: i32| LightChange::Pos {
+                axis,
+                value: value as i16,
+            };
+            let changes = [
+                pos(0, x),
+                pos(1, y - 4500),
+                pos(2, z),
+                LightChange::Point,
+                LightChange::Radius(radius),
+                LightChange::Color(color),
+            ];
+            let index = 2;
+            changes.map(|change| CutEdit::Light { cut, index, change })
+        };
+        assert_eq!(lit(0, 0, 4).0, []);
+        let (dim, at) = lit(1, 0, 4);
+        assert_eq!(dim, light(4, at, 7000, [0xAA, 0x46, 0]));
+        // On a tick that changes the cut, the one that comes on screen too.
+        let (bright, at) = lit(1, 1, 5);
+        let on = |cut| light(cut, at, 10000, [200, 0x5F, 0]);
+        assert_eq!(bright, [on(4), on(5)].concat());
     }
 
     /// `Em_2C` has no `fg_stop` test: on a stopped pass its script still runs

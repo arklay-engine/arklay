@@ -2183,6 +2183,18 @@ function Re2EnemyApi:cut() end
 ---@param cut integer
 function Re2EnemyApi:cut_change(cut) end
 
+---Make one of the camera's cut's three lights a point light, from this tick's
+---draw until the room is loaded again.
+---@param index integer 0 to 2
+---@param x integer
+---@param y integer
+---@param z integer
+---@param radius integer
+---@param red integer 0 to 255, as are the other two
+---@param green integer
+---@param blue integer
+function Re2EnemyApi:light_cut(index, x, y, z, radius, red, green, blue) end
+
 ---`BYTE_0098f07b = 1`: load the cut's background at the frame's end, even
 ---while the player's aim holds the view.
 function Re2EnemyApi:cut_load() end

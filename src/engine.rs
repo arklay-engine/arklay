@@ -22618,6 +22618,7 @@ fn apply_re2_cut_edit(room: &mut RoomState, edit: crate::scd2::host::CutEdit) {
                         }
                     }
                     LightChange::Radius(radius) => light.radius = radius,
+                    LightChange::Point => light.kind = 0,
                     LightChange::Color(color) => {
                         light.color = color.map(crate::rdt2::light_colour);
                     }
@@ -23318,6 +23319,8 @@ fn tick_room_timed(
             context.npc_models,
             context.enemy_lua.as_deref_mut(),
         );
+        // What an enemy wrote to its cut's lights is in this tick's draw.
+        apply_re2_room_data(context.room, context.game);
         // A scene character's `Kami_rot05` wrote the player's head, which the
         // frame's draw writes again before anything but `Rot_neck`'s aim
         // reads it.
@@ -51980,6 +51983,40 @@ end
         assert!(session.game.re2.pending_cuts.is_empty());
         assert_eq!(session.loaded.room.zone_gates[1].flag, 1, "the gate is set");
         assert_eq!(session.loaded.room.zone_gates[0].flag, 0);
+    }
+
+    /// What an enemy writes to a light of a camera, in the room's own data.
+    #[test]
+    fn re2_a_light_edit_writes_its_cameras_light() {
+        use crate::scd2::host::{CutEdit, LightChange};
+        let mut light = crate::state::CameraLight::default();
+        light.lights[2].kind = 1;
+        let cut = crate::state::Cut {
+            light: Some(light),
+            ..Default::default()
+        };
+        let mut room = RoomState {
+            cuts: vec![cut.clone(), cut],
+            ..RoomState::default()
+        };
+        for change in [
+            LightChange::Point,
+            LightChange::Pos { axis: 1, value: -5 },
+            LightChange::Radius(7000),
+            LightChange::Color([255, 0, 0]),
+        ] {
+            let (cut, index) = (1, 2);
+            apply_re2_cut_edit(&mut room, CutEdit::Light { cut, index, change });
+        }
+        assert_eq!(room.cuts[0].light, Some(light));
+        light.lights[2] = crate::state::Light {
+            pos: [0, -5, 0],
+            color: [0x80, 0, 0],
+            kind: 0,
+            radius: 7000,
+            ..light.lights[2]
+        };
+        assert_eq!(room.cuts[1].light, Some(light));
     }
 
     /// `Joint_trans2`'s cull of the player: in the shown cut's view quad it

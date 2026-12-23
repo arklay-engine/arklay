@@ -778,9 +778,12 @@ pub struct Zombie {
     /// The parts' own rotations on that pose (`+0x68`).
     pub rotations: Vec<[i16; 3]>,
     /// The parts' `Workm` as this tick's move left them for the draw, which
-    /// the player's bolts read on the next tick, and the effects on a part
-    /// (`Esp_call`'s matrix) on this tick's `Esp_move` and the next tick's calls.
+    /// the effects on a part (`Esp_call`'s matrix) read on this tick's
+    /// `Esp_move` and the next tick's calls.
     pub(crate) drawn: Vec<Option<player2::Matrix>>,
+    /// `drawn` as the last draw pass left it, which the player's bolts read:
+    /// they fly after the bodies have run and before the draw.
+    last_draw: Vec<Option<player2::Matrix>>,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds an embryo's `Ground` (`Sca_ck_hit` on `kage->pPos`, part 0's
     /// `Workm.t`) before it draws the body again.
@@ -790,7 +793,7 @@ pub struct Zombie {
     /// next move leaves alone. `Oba_ck_hit` reads them.
     pub(crate) old_drawn: Option<[i32; 3]>,
     /// The pose `drawn` is composed from, for the parts down that move after it.
-    pose_tree: player2::PoseTree,
+    pub(crate) pose_tree: player2::PoseTree,
     /// Where each part hangs from its parent, for the trace's `zo`: kept
     /// for the ids [`places_own_parts`] names.
     pub(crate) part_places: Vec<[i16; 3]>,
@@ -848,6 +851,21 @@ impl Zombie {
     #[cfg(test)]
     pub(crate) fn test_pulled_world(&self) -> Option<player2::Matrix> {
         self.pulled.as_ref().map(|arm| arm.world)
+    }
+
+    /// The body's turn as it's drawn: `Cdir_x` and `Cdir_z` are the tilt a
+    /// crow turns.
+    fn drawn_turn(&self, angle: u16, surface: Option<[[i16; 3]; 3]>) -> [[i16; 3]; 3] {
+        let [pitch, roll] = self.tilt.map(|axis| axis as i16);
+        let turn = player2::rot_matrix([pitch, angle as i16, roll]);
+        surface.map_or(turn, |surface| player2::mul_matrix(&surface, &turn))
+    }
+
+    /// The draw's `RotMatrix` and `M.t`: the pose goes where the body is now,
+    /// which a script may have moved since its run.
+    pub(crate) fn place_drawn(&mut self, body: &crate::player::PlayerState, work: &player2::Work) {
+        let turn = self.drawn_turn(body.angle, work.super_matrix);
+        self.pose_tree.place(turn, body.pos);
     }
 
     /// `Parts_down` on each thrown part, then the redraw. A part that
@@ -964,6 +982,19 @@ impl Zombie {
     /// A part's `Workm` as the last draw left it, if it has drawn one.
     pub(crate) fn drawn_part(&self, part: usize) -> Option<player2::Matrix> {
         self.drawn.get(part).copied().flatten()
+    }
+
+    /// The draw pass is done with the body: what [`Self::last_draw`] has until
+    /// the next one.
+    pub(crate) fn keep_draw(&mut self) {
+        self.last_draw.clone_from(&self.drawn);
+    }
+
+    /// A part's `Workm` for what runs after the bodies and before the draw,
+    /// which is still last tick's: [`Self::drawn`] is this tick's once the
+    /// body has run.
+    pub(crate) fn last_draw(&self, part: usize) -> Option<player2::Matrix> {
+        self.last_draw.get(part).copied().flatten()
     }
 
     /// `Old_x` to `Old_z` as `Oba_ck_hit` reads them: where the last draw
@@ -1566,6 +1597,9 @@ pub struct World<'a> {
     /// `BYTE_0098f07b = 1`: the cut's load, which `Swap_Cbuff` runs even
     /// while the aim holds the view.
     pub cut_load: bool,
+    /// What a script wrote to a light of the camera in use: the light's index
+    /// and the change.
+    pub lights: Vec<(u8, crate::scd2::host::LightChange)>,
     /// The room's objects' places (`obj_model_set`). Only the alligator's
     /// world has them.
     pub objects: Vec<[i32; 3]>,
@@ -1834,14 +1868,8 @@ pub fn em_zombie(
     } else {
         em.run();
     }
-    // As it's drawn: `Cdir_x` and `Cdir_z` are the tilt a crow turns.
-    let [pitch, roll] = em.z.tilt.map(|axis| axis as i16);
-    let turn = player2::rot_matrix([pitch, em.mover.player.angle as i16, roll]);
-    let turn = em
-        .mover
-        .work
-        .super_matrix
-        .map_or(turn, |surface| player2::mul_matrix(&surface, &turn));
+    let turn =
+        em.z.drawn_turn(em.mover.player.angle, em.mover.work.super_matrix);
     em.z.pose_tree = em.mover.pose_tree(turn);
     let hidden = em.mover.work.hidden_parts;
     em.z.redraw(hidden);
