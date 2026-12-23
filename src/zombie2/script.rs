@@ -18828,6 +18828,21 @@ mod tests {
                 ]
             );
             assert_eq!(fall("MOVE_CNT = 0x5B").0, (1, 2, 4, 0xFFC));
+            // Every part is placed by part 10's weights from then on, before
+            // the breathing wave's own morph.
+            let falling = "w.r = { [0] = 3, 6, 1, 0 } w.vars[40] = 0x1000 MOVE_CNT =";
+            let morphs = ["morph"];
+            let (_, log) = second(&format!("{falling} 0x3C"), 1, &morphs);
+            assert_eq!(log, ["morph(10,0,0,0,192,0)"]);
+            let (_, log) = second(&format!("{falling} 0x3D"), 1, &morphs);
+            assert_eq!(
+                log,
+                [
+                    "morph(10,0,0,0,0,4)",
+                    "morph_all(10,0,0,0,0,4)",
+                    "morph(10,0,0,0,192,4)"
+                ]
+            );
             // Both stop at 0x800.
             let (state, _) = fall("MOVE_CNT = 0x5B w.vars[32] = 0x7FE w.vars[40] = 0x802");
             assert_eq!(state, (1, 2, 0x800, 0x800));
@@ -18880,6 +18895,17 @@ mod tests {
             );
             assert_eq!(lie("w.timers[1] = 4").0[1], 7, "the neck's alone");
             assert_eq!(lie("w.timers[1] = 0x20").0[1], 14, "the neck's are over");
+            let lying =
+                "w.r = { [0] = 3, 6, 2, 0 } w.vars[32] = 0x800 w.timers = { [0] = 0, 5, 0, 5 }";
+            let (_, log) = second(lying, 1, &["morph"]);
+            assert_eq!(
+                log,
+                [
+                    "morph(10,0,0,0,0,2050)",
+                    "morph_all(10,0,0,0,0,2050)",
+                    "morph(10,0,0,0,192,2050)"
+                ]
+            );
             // The root is back at 0x1000.
             let (state, log) = lie("w.vars[40] = 0x1000");
             assert_eq!((state[3], log.len()), (0x1000, 0));

@@ -173,16 +173,25 @@ local function set_weight(e, part, weight)
     e:morph(part, table.unpack(weights, 1, weights.n))
 end
 
--- `Sa_parts_allmv` on part 10 from its five weights.
-local function morph_10(e)
-    e:morph(
-        10,
-        i16(e:var(W_10)),
+-- Part 10's five weights.
+local function weights_10(e)
+    return i16(e:var(W_10)),
         i16(e:var(W_10_REST)),
         i16(e:var(W_10_REST + 1)),
         i16(e:var(W_10_REST + 2)),
         i16(e:var(W_10_REST + 3))
-    )
+end
+
+-- `Sa_parts_allmv` on part 10.
+local function morph_10(e)
+    e:morph(10, weights_10(e))
+end
+
+-- The death's: every part's place moves by part 10's weights too
+-- (`FUN_004e0070`).
+local function morph_body(e)
+    morph_10(e)
+    e:morph_all(10, weights_10(e))
 end
 
 -- The first weight of every part but 10 and 0x1a, part 15's being its own.
@@ -2569,7 +2578,7 @@ local function death(e, seen)
             e:set_var(ROOT_Y, root < 0x800 and 0x800 or root)
             e:set_parts0_y(e:var(ROOT_Y))
             e:set_var(W_10_REST + 3, weight > 0x800 and 0x800 or weight)
-            morph_10(e)
+            morph_body(e)
         end
     elseif two == 2 then
         local ticks = e:timer(1)
@@ -2606,7 +2615,7 @@ local function death(e, seen)
             e:set_flags(e:flags() | F_EYES_STILL)
             e:set_routine(2, 3)
         end
-        morph_10(e)
+        morph_body(e)
     elseif two == 3 then
         e:set_move_cnt(1)
     end
