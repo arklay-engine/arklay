@@ -83,7 +83,12 @@ muzzle flashes and hits, in the same layout as a room's sprites, and
 
 A pack whose rooms are in the RE 2 format keeps its effects as one file per
 set instead: each room's is `room/<id>/esp.bin`, and the shared set is
-`esp/core.bin`.
+`esp/core.bin`. The PC version draws both from pages of 256 x 256 texels,
+`room/<id>/esp-pages.bin` and `esp/core-pages.bin`: a count, then each page as
+a little-endian `u32` length and that many bytes of ADT stream. The stream
+unpacks to a 16-bit TIM with a colour for each palette row after it, which a
+tile of that row is multiplied by. Without the pages the sprites draw from the
+sheets in `esp.bin`.
 
 ## HD effects
 

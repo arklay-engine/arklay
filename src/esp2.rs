@@ -6,6 +6,13 @@
 //! `Common/Data/espcore.bin`. `pack convert game` writes each set as one
 //! [`container`] entry.
 //!
+//! On Direct3D (`Graphicsprdata` 2) the PC version draws them from other
+//! sheets, 256 x 256 pages of 16-bit colour in which a tile has one picture
+//! whatever its clut row, and the row picks a colour the tile is drawn in:
+//! `espdat2.bin`'s for a room and `tex216.adt` and `tex316.adt` for the shared
+//! set ([`pages_entry`]). The TIMs still say how a room's sheets share its
+//! pages, and are drawn from when a pack has no pages.
+//!
 //! A slot of the pool runs two behaviours a tick, picked from `Esp_tbl` by the
 //! motion block it has reached (`Esp_move`). [`ported`] names the ones here; a
 //! slot on any other id still animates and draws, and moves no further.
@@ -25,6 +32,10 @@ pub const POOL_SIZE: usize = 0x60;
 pub const ROOM_ENTRY: &str = "esp.bin";
 /// The shared effect types' entry.
 pub const CORE_ENTRY: &str = "esp/core.bin";
+/// The room's [`pages_entry`], beside [`ROOM_ENTRY`].
+pub const ROOM_PAGES_ENTRY: &str = "esp-pages.bin";
+/// The shared effect types' [`pages_entry`].
+pub const CORE_PAGES_ENTRY: &str = "esp/core-pages.bin";
 
 /// The size of a motion block, the part of a slot `Esp_01` overwrites.
 pub(crate) const BLOCK_LEN: usize = 24;
@@ -93,6 +104,71 @@ pub enum Sheet {
     Room(u8),
     /// The n-th TIM of `espcore.bin`, the original's texture page `10 + n`.
     Core(u8),
+    /// The original's texture page `n` on Direct3D: a room's from 0 and the
+    /// shared set's 10 and 11.
+    Colour(u8),
+}
+
+/// The first of the shared set's pages on Direct3D.
+const CORE_COLOUR_PAGE: u8 = 10;
+/// The clut rows a page has a colour for.
+const PAGE_ROWS: usize = 32;
+
+/// A page of [`pages_entry`].
+#[derive(Debug, PartialEq, Eq)]
+struct ColourPage {
+    image: Image,
+    /// What each clut row's tiles are multiplied by, out of 255.
+    tints: [[u8; 3]; PAGE_ROWS],
+}
+
+impl ColourPage {
+    const SIDE: usize = 256;
+    /// The page's texels, after a TIM's header.
+    const TEXELS_AT: usize = 0x14;
+    /// Its rows' colours, which `Esp_data_set1` and `Init_main` copy out.
+    const TINTS_AT: usize = 0x20014;
+    const TINTS_LEN: usize = 0x5C;
+
+    fn decode(stream: &[u8]) -> Result<Self> {
+        let page = crate::adt::decode(stream)?;
+        let texels = page
+            .get(Self::TEXELS_AT..Self::TINTS_AT)
+            .context("effect page is truncated")?;
+        let mut rgba = Vec::with_capacity(Self::SIDE * Self::SIDE * 4);
+        for &texel in texels.as_chunks::<2>().0 {
+            let texel = u16::from_le_bytes(texel);
+            let channel = |shift: u16| ((texel >> shift & 0x1F) * 255 / 31) as u8;
+            // Colour 0 draws nothing.
+            let alpha = if texel == 0 { 0 } else { 0xFF };
+            rgba.extend_from_slice(&[channel(0), channel(5), channel(10), alpha]);
+        }
+        // Marni draws a sprite's colour doubled.
+        let mut tints = [[0; 3]; PAGE_ROWS];
+        let colours = &page[Self::TINTS_AT..];
+        let colours = &colours[..colours.len().min(Self::TINTS_LEN)];
+        for (tint, &byte) in tints.as_flattened_mut().iter_mut().zip(colours) {
+            *tint = byte.saturating_mul(2);
+        }
+        Ok(Self {
+            image: Image {
+                width: Self::SIDE as u32,
+                height: Self::SIDE as u32,
+                rgba,
+            },
+            tints,
+        })
+    }
+}
+
+/// The part of the room's pages a type's TIM stands for on Direct3D.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PagePlace {
+    page: u8,
+    /// Its first row of texels.
+    v: u8,
+    /// Its first clut row.
+    row: u8,
 }
 
 /// One effect type: `pEspdt` and `pEspmv` of an id.
@@ -105,6 +181,8 @@ pub struct Sprite {
     /// The tpage word (`puVar10[3]`), whose low byte chose the sheet.
     tpage: u16,
     sheet: Option<Sheet>,
+    /// Where a room's tiles are on its pages.
+    place: Option<PagePlace>,
     /// The motion table, from its eight row offsets on.
     motion: Vec<u8>,
 }
@@ -138,6 +216,7 @@ impl Sprite {
             clut: word(4)?,
             tpage: word(6)?,
             sheet,
+            place: None,
             motion: data
                 .get(motion_at..)
                 .context("effect motion is truncated")?
@@ -186,6 +265,7 @@ impl Sprite {
 pub struct Bank {
     sprites: HashMap<u8, Sprite>,
     sheets: Vec<(Sheet, Texture8)>,
+    colour_pages: HashMap<u8, ColourPage>,
 }
 
 impl Bank {
@@ -203,6 +283,51 @@ impl Bank {
         bank
     }
 
+    /// Read [`pages_entry`]s: the shared set's and the room's.
+    pub fn with_pages(mut self, core: Option<&[u8]>, room: Option<&[u8]>) -> Self {
+        for (data, first) in [(core, CORE_COLOUR_PAGE), (room, 0)] {
+            let streams = data.map(page_streams).unwrap_or_default();
+            for (page, stream) in (first..).zip(streams) {
+                match ColourPage::decode(stream) {
+                    Ok(colours) => {
+                        self.colour_pages.insert(page, colours);
+                    }
+                    Err(error) => crate::warning!("warning: invalid effect page: {error:#}"),
+                }
+            }
+        }
+        self
+    }
+
+    /// The page a tile of `sprite` at `v` samples, its `v` there and what it is
+    /// multiplied by. `sheet` carries over between a frame's tiles as
+    /// [`core_tile`] says.
+    fn tile(&self, sprite: &Sprite, sheet: &mut Sheet, clut: u16, v: u8) -> (Page, u8, [u8; 3]) {
+        let row = clut >> 6;
+        // `Esp_trans_main`'s and `Esp_trans_3d`'s `Graphicsprdata == 2` case.
+        let place = match (sprite.sheet, sprite.place) {
+            (Some(Sheet::Core(page)), _) => {
+                let row = row.wrapping_sub(if page == 0 { 0x1E0 } else { 0x1E8 });
+                Some((CORE_COLOUR_PAGE + page, v, usize::from(row)))
+            }
+            (_, Some(place)) => Some((
+                place.page,
+                v.wrapping_add(place.v),
+                usize::from(place.row) + usize::from(row),
+            )),
+            _ => None,
+        };
+        if let Some((page, v, row)) = place
+            && let Some(colours) = self.colour_pages.get(&page)
+        {
+            let tint = colours.tints.get(row).copied().unwrap_or([0xFF; 3]);
+            let sheet = Sheet::Colour(page);
+            return (Page { sheet, row: 0 }, v, tint);
+        }
+        let (row, v) = core_tile(sheet, clut, v);
+        (Page { sheet: *sheet, row }, v, [0xFF; 3])
+    }
+
     fn add(&mut self, data: &[u8], is_core: bool) -> Result<()> {
         let mut at = 0;
         let mut take = |len: usize| -> Result<&[u8]> {
@@ -214,6 +339,12 @@ impl Bank {
         };
         let count = take(1)?[0];
         let mut tims = Vec::new();
+        let mut next = PagePlace {
+            page: 0,
+            v: 0,
+            row: 0,
+        };
+        let mut used = 0;
         for slot in 0..count {
             let id = take(1)?[0];
             let len = take(4)?;
@@ -240,6 +371,22 @@ impl Bank {
             // `Esp_data_set1`: a room's own colours start at row 0 of its TIM.
             if !is_core {
                 sprite.clut = 0;
+                // On Direct3D the TIMs lie one below another on the pages, a
+                // new page for one that doesn't fit, and their clut rows one
+                // after another.
+                let (height, rows) = tim_size(tim).unwrap_or_default();
+                if used + height > ColourPage::SIDE {
+                    used = 0;
+                    next = PagePlace {
+                        page: next.page + 1,
+                        v: 0,
+                        row: 0,
+                    };
+                }
+                sprite.place = Some(next);
+                used += height;
+                next.v = used as u8;
+                next.row = next.row.wrapping_add(rows as u8);
             }
             self.sprites.insert(id, sprite);
         }
@@ -276,6 +423,9 @@ impl Bank {
 
     /// A sheet with a clut row's colours.
     pub fn page(&self, page: Page) -> Option<Image> {
+        if let Sheet::Colour(index) = page.sheet {
+            return Some(self.colour_pages.get(&index)?.image.clone());
+        }
         let texture = self.sheet(page.sheet)?;
         let (width, height) = (texture.width, texture.height);
         let row = usize::from(page.row);
@@ -3311,8 +3461,7 @@ impl Effects {
             let frame = sprite.frame(slot.frame);
             let (first, count) = (usize::from(frame[0]), usize::from(frame[1]));
             for tile in sprite.tiles.iter().skip(first).take(count) {
-                let (row, _) = core_tile(&mut sheet, slot.clut, tile[1]);
-                let page = Page { sheet, row };
+                let (page, _, _) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
                 if !pages.contains(&page) {
                     pages.push(page);
                 }
@@ -3371,17 +3520,17 @@ impl Effects {
                     else {
                         break;
                     };
-                    let (row, v) = core_tile(&mut sheet, slot.clut, tile[1]);
+                    let (page, v, tint) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
                     quads.push(EffectQuad {
                         key,
-                        page: page_index(&mut pages, Page { sheet, row }),
+                        page: page_index(&mut pages, page),
                         uv: [tile[0], v, 0, 0],
                         source: [(size - 1) as u8; 2],
                         pos: corners[0],
                         size: [1, 1],
                         corners: Some(corners),
                         mirror: [false; 2],
-                        tint: [0xff; 3],
+                        tint,
                         blend,
                         op,
                         sheet: [0, 0xffff],
@@ -3409,8 +3558,8 @@ impl Effects {
                 size - u32::from(texel[1] > 0x1ffff),
             ];
             for tile in sprite.tiles.iter().skip(first).take(count) {
-                let (row, v) = core_tile(&mut sheet, slot.clut, tile[1]);
-                let page = page_index(&mut pages, Page { sheet, row });
+                let (page, v, tint) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
+                let page = page_index(&mut pages, page);
                 let left = (i64::from(screen_x) << 16) + i64::from(tile[2] as i8) * texel[0];
                 let top = (i64::from(screen_y) << 16) + i64::from(tile[3] as i8) * texel[1];
                 let (x0, y0) = ((left >> 16) as i32, (top >> 16) as i32);
@@ -3423,7 +3572,7 @@ impl Effects {
                     pos: [x0, y0],
                     size: [x1 - x0, y1 - y0],
                     corners: None,
-                    tint: [0xff; 3],
+                    tint,
                     blend,
                     op,
                     sheet: [0, 0xffff],
@@ -3581,6 +3730,76 @@ fn tim_len(data: &[u8]) -> Option<usize> {
     let flags = word(4)?;
     let clut = if flags & 8 != 0 { word(8)? } else { 0 };
     Some(8 + clut + word(8 + clut)?)
+}
+
+/// A TIM's height in texels and its clut rows (`FUN_004415E0`).
+fn tim_size(data: &[u8]) -> Option<(usize, usize)> {
+    let half = |at: usize| -> Option<usize> {
+        let bytes = data.get(at..at + 2)?;
+        Some(usize::from(u16::from_le_bytes([bytes[0], bytes[1]])))
+    };
+    let clut = data.get(8..12)?;
+    let clut = u32::from_le_bytes(clut.try_into().ok()?) as usize;
+    Some((half(8 + clut + 10)?, half(0x12)?))
+}
+
+/// A set's pages: a count, then each page's ADT stream with its length.
+pub fn pages_entry(streams: &[&[u8]]) -> Vec<u8> {
+    let mut out = vec![streams.len() as u8];
+    for stream in streams {
+        out.extend_from_slice(&(stream.len() as u32).to_le_bytes());
+        out.extend_from_slice(stream);
+    }
+    out
+}
+
+/// The streams of a [`pages_entry`], up to one that is cut short.
+fn page_streams(data: &[u8]) -> Vec<&[u8]> {
+    let Some((&count, mut rest)) = data.split_first() else {
+        return Vec::new();
+    };
+    let mut streams = Vec::new();
+    for _ in 0..count {
+        let Some((len, tail)) = rest.split_first_chunk::<4>() else {
+            break;
+        };
+        let Some((stream, tail)) = tail.split_at_checked(u32::from_le_bytes(*len) as usize) else {
+            break;
+        };
+        streams.push(stream);
+        rest = tail;
+    }
+    streams
+}
+
+/// A room's streams in `Common/bin/espdat2.bin`: a table of eight offsets a
+/// room, 32 rooms a stage, the stages 1 to 7 and then their lettered
+/// counterparts, `stage` counting them all from 0. Each runs up to the next
+/// in the file.
+pub fn room_streams(data: &[u8], stage: usize, room: usize) -> Vec<&[u8]> {
+    const STAGES: usize = 14;
+    const ROOMS: usize = 32;
+    const PAGES: usize = 8;
+    let word = |index: usize| {
+        let bytes = data.get(index * 4..index * 4 + 4)?;
+        Some(u32::from_le_bytes(bytes.try_into().ok()?) as usize)
+    };
+    let table = STAGES * ROOMS * PAGES;
+    if stage >= STAGES || room >= ROOMS {
+        return Vec::new();
+    }
+    let first = (stage * ROOMS + room) * PAGES;
+    (first..first + PAGES)
+        .map_while(|index| {
+            let start = word(index).filter(|&start| start != 0)?;
+            let end = (0..table)
+                .filter_map(word)
+                .filter(|&other| other > start)
+                .min()
+                .unwrap_or(data.len());
+            data.get(start..end.min(data.len()))
+        })
+        .collect()
 }
 
 /// One entry of [`container`].
@@ -6309,6 +6528,123 @@ pub(crate) mod tests {
         assert_eq!(colour(0)[2], 0);
         assert_eq!(colour(1)[0], 0);
         assert_ne!(colour(1)[2], 0);
+    }
+
+    /// A TIM of 4-bit texels `height` high with `rows` clut rows, its data
+    /// left out.
+    fn tim_header(rows: u16, height: u16) -> Vec<u8> {
+        let clut = 12 + 32 * usize::from(rows);
+        let mut tim = Vec::new();
+        for word in [0x10, 8, clut as u32] {
+            tim.extend_from_slice(&word.to_le_bytes());
+        }
+        for word in [0, 0, 16, rows] {
+            tim.extend_from_slice(&word.to_le_bytes());
+        }
+        tim.resize(8 + clut, 0);
+        tim.extend_from_slice(&12u32.to_le_bytes());
+        for word in [0, 0, 64, height] {
+            tim.extend_from_slice(&word.to_le_bytes());
+        }
+        tim
+    }
+
+    fn colour_page(tints: &[(usize, [u8; 3])]) -> ColourPage {
+        let mut page = ColourPage {
+            image: Image {
+                width: 1,
+                height: 1,
+                rgba: vec![0xFF; 4],
+            },
+            tints: [[0xFF; 3]; PAGE_ROWS],
+        };
+        for &(row, tint) in tints {
+            page.tints[row] = tint;
+        }
+        page
+    }
+
+    /// `Esp_data_set1` on Direct3D: a room's TIMs lie one below another on
+    /// its pages with their clut rows in turn, the next page starts where one
+    /// doesn't fit, and a tile's row is only the colour it is drawn in.
+    #[test]
+    fn a_rooms_tiles_draw_from_its_pages_in_their_rows_colours() {
+        let mut record = vec![0u8; 8];
+        record.extend_from_slice(&[0u8; 16]);
+        let tims = [tim_header(3, 160), tim_header(2, 80), tim_header(1, 80)];
+        let parts: Vec<_> = tims
+            .iter()
+            .zip(7..)
+            .map(|(tim, id)| Part {
+                id,
+                record: &record,
+                tim,
+            })
+            .collect();
+        let mut bank = Bank::load(None, Some(&container(&parts)));
+        let tile = |bank: &Bank, id: u8, row: u16, v: u8| {
+            let sprite = &bank.sprites[&id];
+            let mut sheet = sprite.sheet.unwrap();
+            bank.tile(sprite, &mut sheet, row << 6, v)
+        };
+        let page = |sheet, row| Page { sheet, row };
+        // A pack without the pages draws the TIM by its row, untinted.
+        assert_eq!(
+            tile(&bank, 8, 1, 10),
+            (page(Sheet::Room(1), 1), 10, [0xFF; 3])
+        );
+        let red = [0xFF, 80, 80];
+        bank.colour_pages
+            .insert(0, colour_page(&[(1, red), (4, [1, 2, 3])]));
+        bank.colour_pages.insert(1, colour_page(&[(0, [4, 5, 6])]));
+        assert_eq!(tile(&bank, 7, 1, 10), (page(Sheet::Colour(0), 0), 10, red));
+        assert_eq!(
+            tile(&bank, 8, 1, 10),
+            (page(Sheet::Colour(0), 0), 170, [1, 2, 3])
+        );
+        assert_eq!(
+            tile(&bank, 9, 0, 10),
+            (page(Sheet::Colour(1), 0), 10, [4, 5, 6])
+        );
+    }
+
+    #[test]
+    fn a_shared_tile_draws_from_the_shared_pages() {
+        let mut bank = Bank::default();
+        bank.colour_pages
+            .insert(10, colour_page(&[(3, [184, 20, 0])]));
+        bank.colour_pages
+            .insert(11, colour_page(&[(0, [190, 0, 0])]));
+        let sprite = |page| Sprite::parse(&[0; 8], Some(Sheet::Core(page))).unwrap();
+        let tile =
+            |page, clut: u16| bank.tile(&sprite(page), &mut Sheet::Core(page), clut << 6, 0xB0);
+        let page = |index| Page {
+            sheet: Sheet::Colour(index),
+            row: 0,
+        };
+        assert_eq!(tile(0, 0x1E3), (page(10), 0xB0, [184, 20, 0]));
+        assert_eq!(tile(1, 0x1E8), (page(11), 0xB0, [190, 0, 0]));
+    }
+
+    #[test]
+    fn a_rooms_streams_run_up_to_the_next_in_the_file() {
+        let table = 14 * 32 * 8 * 4;
+        let mut data = vec![0u8; table];
+        let mut put = |slot: usize, offset: usize| {
+            data[slot * 4..slot * 4 + 4].copy_from_slice(&(offset as u32).to_le_bytes());
+        };
+        // Room 1 of the first stage has two, room 2 of the last one.
+        put(8, table);
+        put(9, table + 3);
+        put((13 * 32 + 2) * 8, table + 5);
+        data.extend_from_slice(b"abcdefgh");
+        assert_eq!(room_streams(&data, 0, 1), [&b"abc"[..], b"de"]);
+        assert_eq!(room_streams(&data, 13, 2), [&b"fgh"[..]]);
+        assert!(room_streams(&data, 0, 0).is_empty());
+        assert!(room_streams(&[], 0, 1).is_empty());
+        let entry = pages_entry(&room_streams(&data, 0, 1));
+        assert_eq!(page_streams(&entry), [&b"abc"[..], b"de"]);
+        assert_eq!(page_streams(&entry[..entry.len() - 1]), [&b"abc"[..]]);
     }
 
     #[test]

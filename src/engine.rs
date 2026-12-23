@@ -21707,6 +21707,12 @@ fn load_room(pack: &Pack, id: RoomId) -> Result<LoadedRoom> {
                 .ok()
                 .as_deref(),
         )
+        .with_pages(
+            pack.read(crate::esp2::CORE_PAGES_ENTRY).ok().as_deref(),
+            pack.read(&folder.entry(crate::esp2::ROOM_PAGES_ENTRY))
+                .ok()
+                .as_deref(),
+        )
     } else {
         Default::default()
     });

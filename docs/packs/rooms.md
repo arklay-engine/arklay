@@ -52,6 +52,7 @@ camera 10.
 | `anim/extra.emr`, `.edd` | RE 2 only: the player's animations for the room's own actions in an extra mode's game (The 4th Survivor, To-fu), in place of `anim/00`. `<slots>` does not bind it | EMR, EDD |
 | `sound.edh`, `sound.vb` | the room's sound table and sound bank | EDH, VB |
 | `esp.bin` | the room's effect sprites, in the RE 2 format | |
+| `esp-pages.bin` | the 256 x 256 colour pages those sprites are drawn from | |
 
 A camera background may be any size: it is stretched over the 320x240
 frame, so a 640x480 image is a 2x background. A mask page keeps its size.

@@ -528,6 +528,14 @@ fn convert_with(
             .filter(|(_, extension)| extension == "SAP")
             .map(|(stem, _)| stem.to_ascii_lowercase())
             .collect();
+    let effect_pages = files_in(layout.common(&["bin"]))?
+        .iter()
+        .find(|path| upper_parts(path).is_some_and(|(stem, _)| stem == "ESPDAT2"))
+        .map(|path| read(path))
+        .transpose()?;
+    if effect_pages.is_none() && layout.common.is_some() {
+        warnings.push("no Common/bin/espdat2.bin; effects draw from the RDTs' TIMs".into());
+    }
     for room in &rooms {
         let folder = room.id.folder();
         let id = RoomId::parse(&folder)?;
@@ -561,6 +569,18 @@ fn convert_with(
             Ok(Some(body)) => {
                 let entry = format!("room/{folder}/{}", crate::esp2::ROOM_ENTRY);
                 tally.add(&mut writer, "effect", &entry, body)?;
+                // The letter stages' pages follow the others'.
+                let letters = if room.id.stage.is_ascii_digit() { 0 } else { 7 };
+                let streams = crate::esp2::room_streams(
+                    effect_pages.as_deref().unwrap_or_default(),
+                    room.id.stage_group() + letters,
+                    usize::from(room.id.room),
+                );
+                if !streams.is_empty() {
+                    let entry = format!("room/{folder}/{}", crate::esp2::ROOM_PAGES_ENTRY);
+                    let body = crate::esp2::pages_entry(&streams);
+                    tally.add(&mut writer, "effect", &entry, body)?;
+                }
             }
             Ok(None) => {}
             Err(error) => warnings.push(format!("{}: no room effects: {error:#}", id.rdt_entry())),
@@ -2771,7 +2791,8 @@ fn copy_shadow(
     Ok(())
 }
 
-/// `Common/Data/CORE00.ESP` and `espcore.bin`, the effects every room shares.
+/// `Common/Data/CORE00.ESP`, `espcore.bin` and the Direct3D pages `tex216.adt`
+/// and `tex316.adt`, the effects every room shares.
 fn copy_core_effects(
     layout: &Layout,
     writer: &mut PackWriter,
@@ -2793,6 +2814,14 @@ fn copy_core_effects(
     let body = crate::esp2::core_container(&read(esp)?, &read(sheet)?)
         .with_context(|| format!("{}", esp.display()))?;
     tally.add(writer, "effect", crate::esp2::CORE_ENTRY, body)?;
+    let (Some(first), Some(second)) = (find("TEX216"), find("TEX316")) else {
+        warnings.push(
+            "no Common/Data/tex216.adt or tex316.adt; shared effects draw from espcore.bin".into(),
+        );
+        return Ok(());
+    };
+    let body = crate::esp2::pages_entry(&[&read(first)?, &read(second)?]);
+    tally.add(writer, "effect", crate::esp2::CORE_PAGES_ENTRY, body)?;
     Ok(())
 }
 
