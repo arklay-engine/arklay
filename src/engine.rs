@@ -21194,7 +21194,7 @@ fn re2_shadow_place(
 /// `Ground` reads it before `Joint_trans2` draws the body, and `MulKage`
 /// after.
 fn re2_kage_places(
-    character: &crate::character2::Character,
+    character: &crate::scd2::host::Character,
     joints: Option<&Vec<crate::anim::Mat4x3>>,
 ) -> ([i32; 3], [i32; 3]) {
     let body = &character.body;
@@ -55272,7 +55272,7 @@ end
                 &[],
                 &player,
                 at,
-                (body, 0),
+                body,
                 (500, 600),
                 0,
                 0,
