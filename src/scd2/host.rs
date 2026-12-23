@@ -4485,7 +4485,11 @@ impl Host for GameHost<'_> {
                             (None, None) => {
                                 let player = &self.game.entities[0];
                                 Some(crate::player2::Matrix {
-                                    m: self.game.re2.player.body_rotation(player.angle),
+                                    // As the last draw's `Joint_trans2` left it: a
+                                    // turn this pass is in `Cdir` alone.
+                                    m: (self.game.re2.player.drawn_turn).unwrap_or_else(|| {
+                                        self.game.re2.player.body_rotation(player.angle)
+                                    }),
                                     t: self.game.re2.pending_player.pos.unwrap_or(player.pos),
                                 })
                             }
@@ -5435,6 +5439,26 @@ mod tests {
             exec(&mut game, "super_on", &[0, 0, 0, 0, 0, 0, 0, 0, 0x400]);
             assert_eq!(cdir(&game, work), [0, 0x400, 0x400], "{work:?}");
         }
+    }
+
+    /// `Get_matrix` gives an effect the player's `M` as the last draw's
+    /// `Joint_trans2` left it: none of the words the same pass turns are in
+    /// it yet.
+    #[test]
+    fn an_effect_on_the_players_m_starts_on_the_drawn_turn() {
+        let mut game = GameState::default();
+        let drawn = crate::player2::rot_matrix([0, 0x200, 0]);
+        game.entities[0].angle = 0x200;
+        game.re2.player.drawn_turn = Some(drawn);
+        exec(&mut game, "work_set", &[WK_PLAYER, 0]);
+        exec(&mut game, "dir_set", &[0, 0x100, 0x800, 0x300]);
+        exec(
+            &mut game,
+            "sce_espr_on",
+            &[0, 24, 1, 8192, -800, -200, 800, 0],
+        );
+        let root = game.re2.pending_esprs[0].root.unwrap();
+        assert_eq!(root.m, drawn);
     }
 
     /// Room 21B's character 0x40, 90 along object 0, which is turned half
