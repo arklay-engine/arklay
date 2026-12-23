@@ -2453,7 +2453,8 @@ function Re2EnemyApi:kill_effect_group(group) end
 ---@param x integer Where on the part.
 ---@param y integer
 ---@param z integer
-function Re2EnemyApi:effect_posed(kind, row, size, dir, part, from, x, y, z) end
+---@param at? integer[] The x, y and z the routine has moved the pose to first.
+function Re2EnemyApi:effect_posed(kind, row, size, dir, part, from, x, y, z, at) end
 
 ---`Esp_call` at a world point.
 ---@param kind integer

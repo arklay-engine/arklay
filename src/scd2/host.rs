@@ -2133,6 +2133,18 @@ impl Re2State {
         self.tick_esp_move(sca, player);
     }
 
+    /// `Eff_sprt_trans`, the frame's draw of the effects after `Esp_move`, for
+    /// what it does to them: [`crate::esp2::Effects::drop_past_buffer`]. It
+    /// tests the view of the cut on screen (`DWORD_00988630`), which only
+    /// `Swap_Cbuff` moves on, after the draw.
+    pub(crate) fn draw_effects(&mut self, room: &crate::state::RoomState) {
+        let mirror = self.flag(STATUS_BANK, MIRROR_STATUS);
+        let cut = self.view_cut.unwrap_or(usize::from(self.shown_cut));
+        self.effects.drop_past_buffer(mirror, |x, z| {
+            room.in_view_of_cut(cut, x, z).unwrap_or(false)
+        });
+    }
+
     /// `Joint_trans2`, which comes just before `Esp_move` in the draw pass,
     /// makes `Parts_down`'s calls: the zombies' thrown parts fall.
     pub fn tick_parts_down(&mut self, sca: Option<&crate::state::Sca>) {
@@ -2199,15 +2211,33 @@ impl Re2State {
     /// effects on a part ([`crate::esp2::Effects::anchors`]): the player's as
     /// its move and the pushes left them, an enemy's as its run and
     /// `Parts_down` did. A part that has none keeps the last matrix its slots
-    /// took, as the original's pointer does.
-    fn anchor_matrices(&self) -> Vec<(crate::esp2::Anchor, crate::player2::Matrix)> {
-        use crate::esp2::Body;
+    /// took, as the original's pointer does. A body's own `M` is where the
+    /// body is now, `M`'s place being `Pos` itself; `player` is the player's.
+    fn anchor_matrices(
+        &self,
+        player: Option<[i32; 3]>,
+    ) -> Vec<(crate::esp2::Anchor, crate::player2::Matrix)> {
+        use crate::esp2::{Body, OWN_M};
+        let own_m = |slot: usize| {
+            let character = self.characters.0.get(slot)?.as_deref()?;
+            Some(crate::player2::Matrix {
+                m: character.work.body_rotation(character.body.angle),
+                t: character.body.pos,
+            })
+        };
         self.effects
             .anchors_in_use()
             .into_iter()
             .filter_map(|anchor| {
                 let part = usize::from(anchor.part);
                 let matrix = match anchor.body {
+                    Body::Player if anchor.part == OWN_M => self
+                        .player
+                        .drawn_turn
+                        .zip(player)
+                        .map(|(m, t)| crate::player2::Matrix { m, t }),
+                    Body::Partner if anchor.part == OWN_M => own_m(SPLAYER_SLOT),
+                    Body::Enemy(slot) if anchor.part == OWN_M => own_m(usize::from(slot)),
                     Body::Player => self.player.parts.get(part).copied().flatten(),
                     Body::Partner => self
                         .characters
@@ -2347,7 +2377,7 @@ impl Re2State {
         if let Some((pos, angle, _)) = &player {
             crate::player2::move_parts(&mut self.player, *pos, *angle);
         }
-        self.effects.anchors = self.anchor_matrices();
+        self.effects.anchors = self.anchor_matrices(player.as_ref().map(|(pos, ..)| *pos));
         if std::mem::take(&mut self.player.flame_light) {
             self.effects.gun_light.raise();
         }
@@ -2788,7 +2818,7 @@ pub(crate) struct PendingEspr {
     pub call: EsprCall,
     /// `None` for the world's matrix.
     pub matrix: Option<EsprMatrix>,
-    /// The player's `M` or an object's `Work_m` as the opcode found it.
+    /// A body's `M` or an object's `Work_m` as the opcode found it.
     pub root: Option<crate::player2::Matrix>,
     /// How many calls were waiting when a kill later in the pass took it.
     pub killed_at: Option<usize>,
@@ -4226,13 +4256,21 @@ impl Host for GameHost<'_> {
                         }
                     }
                     Some(on) => {
-                        let root = (on.slot.is_none() && on.part.is_none()).then(|| {
-                            let player = &self.game.entities[0];
-                            crate::player2::Matrix {
-                                m: self.game.re2.player.body_rotation(player.angle),
-                                t: self.game.re2.pending_player.pos.unwrap_or(player.pos),
+                        let root = match (on.slot, on.part) {
+                            (None, None) => {
+                                let player = &self.game.entities[0];
+                                Some(crate::player2::Matrix {
+                                    m: self.game.re2.player.body_rotation(player.angle),
+                                    t: self.game.re2.pending_player.pos.unwrap_or(player.pos),
+                                })
                             }
-                        });
+                            (Some(slot), None) => {
+                                let body = self.game.re2.characters.0.get(slot);
+                                body.and_then(Option::as_deref)
+                                    .map(crate::character2::own_matrix)
+                            }
+                            (_, Some(_)) => None,
+                        };
                         self.game.re2.pending_esprs.push(PendingEspr {
                             call,
                             matrix,
@@ -7090,6 +7128,106 @@ mod tests {
             let trace = game.re2.effects.trace_field();
             assert!(trace.ends_with(",100,-1000,250"), "{id:#x}: {trace}");
         }
+    }
+
+    /// Room 219's scene puts Ben where he dies (`pos_set`) and bleeds him on
+    /// his `M` (`Get_matrix`'s case 3) in one pass, before his clip moves him
+    /// (`g1_ben_219`, tick 555): `Esp_call` copies the `M` as the opcode runs.
+    #[test]
+    fn an_effect_on_an_enemys_matrix_starts_where_the_script_put_the_body() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("1020").unwrap();
+        let set = [0, 2, 0x44, 0, 0, 0, 0, 0, 255, 20000, 0, 20000, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &set);
+        game.re2.effects.test_enter_room_with(7, 0);
+        let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+        character.work.drawn_turn = Some(crate::player2::rot_matrix([0; 3]));
+        exec(&mut game, "work_set", &[WK_ENEMY, 2]);
+        exec(&mut game, "pos_set", &[0, -9000, 0, -8000]);
+        // `M` keeps the turn of the last draw's `RotMatrix`.
+        exec(&mut game, "dir_set", &[0, 0, 0x400, 0]);
+        // Enemy 2's `M`, 500 along `x` and 1800 up.
+        let blood = [0, 7, 0x203, 0x800, 500, -1800, 0, 0];
+        exec(&mut game, "sce_espr_on", &blood);
+        // The body's own move, which comes after the scripts.
+        let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+        character.body.pos = [-9020, -20, -8000];
+        crate::character2::run_esprs(
+            &mut game,
+            &crate::state::RoomState::default(),
+            &crate::pack::Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap())
+                .unwrap(),
+            &mut crate::enemy::EntityModelCache::default(),
+            &[],
+        );
+        game.re2.effects.tick(&mut Default::default(), None);
+        let trace = game.re2.effects.trace_field();
+        assert!(trace.ends_with(",-8500,-1800,-8000"), "{trace}");
+    }
+
+    /// The draw's billboard limit counts the effects in the view of the cut
+    /// on screen, not of the one the room has moved on to this tick, and a
+    /// mirror's room asks for twice as many.
+    #[test]
+    fn the_draws_effect_limit_goes_by_the_cut_on_screen() {
+        use crate::state::Zone;
+        let zone = |cam_from, far| Zone {
+            cam_to: 0,
+            cam_from,
+            corners: [[0, 0], [0, far], [far, far], [far, 0]],
+        };
+        let left = |shown: u8, view: Option<usize>, live: usize, mirror: bool| {
+            let mut game = GameState::default();
+            let room = crate::state::RoomState {
+                zones: vec![zone(1, 10), zone(2, 100)],
+                current_cut: live,
+                ..Default::default()
+            };
+            let re2 = &mut game.re2;
+            re2.shown_cut = shown;
+            re2.view_cut = view;
+            re2.set_flag(STATUS_BANK, MIRROR_STATUS, u8::from(mirror));
+            re2.effects.test_crowd(20, 30, [50, 0, 50]);
+            re2.draw_effects(&room);
+            re2.effects.test_live_count()
+        };
+        assert_eq!(left(2, None, 1, false), 19, "the old cut's view");
+        assert_eq!(left(1, None, 2, false), 30, "not yet the new cut's");
+        assert_eq!(left(1, Some(2), 1, false), 19, "the cut left on screen");
+        assert_eq!(left(2, None, 2, true), 18);
+    }
+
+    /// A block with `0x0800` on a body's `M` goes with the body, whose `Pos`
+    /// is `M`'s place: Ben's blood on the way up (`g1_ben_219`, tick 557) is
+    /// off where he is once his clip has moved him.
+    #[test]
+    fn an_effect_on_a_bodys_own_matrix_goes_with_the_body() {
+        use crate::esp2::{Anchor, Body, OWN_M};
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("1020").unwrap();
+        let set = [0, 2, 0x44, 0, 0, 0, 0, 0, 255, 20000, 0, 20000, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &set);
+        let state = &mut game.re2;
+        state.effects.enter_room(crate::esp2::test_following_bank());
+        let start = crate::character2::root_matrix([-9000, 0, -8000], 0);
+        for (body, up) in [(Body::Enemy(2), 0), (Body::Player, -500)] {
+            let on = Anchor { body, part: OWN_M };
+            state
+                .effects
+                .call_on_part(7, 0, 0xe00, 0, on, start, [500, up, 0])
+                .unwrap();
+        }
+        state.player.drawn_turn = Some(start.m);
+        let mut life = 200;
+        // The first tick keeps the call's matrix, as on a part.
+        for (body, player) in [(-9000, -9000), (-9020, -9100), (-9040, -9200)] {
+            let character = state.characters.0[2].as_deref_mut().unwrap();
+            character.body.pos = [body, -20, -8000];
+            state.tick_esp_move(None, Some(([player, 0, -8000], 0, &mut life)));
+        }
+        let trace = state.effects.trace_field();
+        assert!(trace.contains(",-8540,-20,-8000"), "{trace}");
+        assert!(trace.contains(",-8700,-500,-8000"), "{trace}");
     }
 
     /// Room 202's scene with Marvin reads the player's `Type & 0xFF` to choose

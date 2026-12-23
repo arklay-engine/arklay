@@ -1,0 +1,35 @@
+# room 309 as Claire in scenario B: a launcher's round at G1 every 40 ticks, then nothing while it gets up and limps to its fall
+360 aim
+380 aim fire
+385 aim
+420 aim fire
+425 aim
+460 aim fire
+465 aim
+500 aim fire
+505 aim
+540 aim fire
+545 aim
+580 aim fire
+585 aim
+620 aim fire
+625 aim
+660 aim fire
+665 aim
+700 aim fire
+705 aim
+740 aim fire
+745 aim
+780 aim fire
+785 aim
+820 aim fire
+825 aim
+860 aim fire
+865 aim
+900 aim fire
+905 aim
+940 aim fire
+945 aim
+980 aim fire
+985 aim
+1000

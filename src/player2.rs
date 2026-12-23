@@ -7823,9 +7823,10 @@ impl Mover<'_, '_> {
     }
 
     /// `em_die_table[0x30]`'s `Routine_1` 0 (`0x48f7d0`): killed by G1's
-    /// charge, on its clip 7. Its blood at the player's parts (two effects a
-    /// frame below frame 10, each with a `Rnd`) and the parts its frame 5
-    /// hides aren't drawn, but their `Rnd`s are. Its `Routine_1` 2 and 3,
+    /// charge, on its clip 7, with blood at the player's chest (part 8) at
+    /// once and, below frame 10, at parts 0 and 8 on each frame, a `Rnd` for
+    /// the row of each. Its frame 5 also swells and darkens those two parts
+    /// (`Be_flg`'s 0x80, `Free`), which isn't drawn. Its `Routine_1` 2 and 3,
     /// which the charge doesn't start, aren't ported.
     fn em30_killed(&mut self, held: &mut Held<'_>) {
         const LATE: u16 = 0x400;
@@ -7842,6 +7843,7 @@ impl Mover<'_, '_> {
                 self.work.neck.flags = 1;
                 self.work.damage_cnt |= DAMAGE_LOCK;
                 *held.life = -1;
+                self.part_effect(0, 2, 0x1000, self.player.angle as i16, 8, [0; 3]);
                 self.work.sounds.push(0x402_0001);
             }
             1 => {}
@@ -7851,8 +7853,10 @@ impl Mover<'_, '_> {
             self.work.sounds.push(0x403_0001);
         }
         if self.work.move_cnt < 10 {
-            held.rnd.draw();
-            held.rnd.draw();
+            for part in [0, 8] {
+                let row = held.rnd.draw() & 1;
+                self.part_effect(0, row, 0x1000, self.player.angle as i16, part, [0; 3]);
+            }
         }
         self.work.bank = Bank::Held;
         if self.joint_move_late(LATE) {
@@ -9163,6 +9167,11 @@ impl PoseTree {
     /// The same pose on a body turned by `turn` at `pos`.
     pub(crate) fn place(&mut self, turn: [[i16; 3]; 3], pos: [i32; 3]) {
         self.root = Matrix { m: turn, t: pos };
+    }
+
+    /// The root's turn.
+    pub(crate) fn turn(&self) -> [[i16; 3]; 3] {
+        self.root.m
     }
 
     /// `ko_joint_trans2` for a part with `Be_flg`'s `0x800`: its place on its
@@ -12354,6 +12363,62 @@ mod tests {
         assert_eq!((setup.work.routine[2], setup.work.move_no), (1, 2));
         assert_ne!(setup.work.be_flg & 8, 0);
         assert_eq!(life, -1);
+    }
+
+    /// `em_die_table[0x30]`'s `Routine_1` 0 (`0x48f7d0`): G1's charge bleeds
+    /// the player at the chest (part 8, row 2) as it kills them, and on each
+    /// frame below 10 at parts 0 and 8, each on row 0 or 1 by a `Rnd` of its
+    /// own.
+    #[test]
+    fn g1s_charge_bleeds_the_player_it_kills() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(8, 0x20, 0);
+        setup.skeleton.relative = vec![[0; 3]; 9];
+        setup.skeleton.children = vec![Vec::new(); 9];
+        setup.skeleton.children[0] = (1..9).collect();
+        for keyframe in &mut setup.keyframes {
+            keyframe.rotations = vec![[0; 3]; 9];
+        }
+        setup.work.routine = [MODE_HELD_DIE, 0, 0, 0];
+        setup.player.angle = 0x300;
+        let mut life = -1;
+        let mut rnd = crate::zombie2::Rnd::default();
+        let mut expected = crate::zombie2::Rnd::default();
+        for tick in 0..14 {
+            let frame = match tick {
+                0 => 0,
+                _ => setup.work.move_cnt,
+            };
+            let mut blood = Vec::new();
+            if tick == 0 {
+                blood.push((0, 2, 0x1000, 0x300, 8));
+            }
+            if frame < 10 {
+                for part in [0, 8] {
+                    blood.push((0, expected.draw() & 1, 0x1000, 0x300, part));
+                }
+            }
+            setup.work.effects.clear();
+            run_held_with(
+                &mut setup,
+                &mut life,
+                crate::zombie2::G1_ID,
+                &mut rnd,
+                |_| true,
+            );
+            let made: Vec<_> = setup
+                .work
+                .effects
+                .iter()
+                .map(|call| {
+                    let part = call.on.expect("follows its part").0;
+                    (call.kind, call.row, call.size, call.dir, part)
+                })
+                .collect();
+            assert_eq!(made, blood, "frame {frame}");
+            assert_eq!(rnd.0, expected.0, "frame {frame}");
+        }
+        assert!(setup.work.move_cnt >= 10);
     }
 
     /// `em_die_table[0x34]` (`0x4a2b50`): G4's swipe kills the player on

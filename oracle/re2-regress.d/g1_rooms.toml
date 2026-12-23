@@ -1,0 +1,109 @@
+# G1 outside room 303 (oracle/re2-deviations.md, "G1"): room 309, where Claire meets it in scenario B, and Ben's death
+# in room 219 in scenario B. In 309 the player stands and fires a launcher every 40 ticks from 380 to 980.
+
+# Flame rounds (weapon 0xA): seven hits, two more as it lies (863), and it limps off (941) to the wall by the first point,
+# turns to heading 0 and falls (991)
+[[run]]
+name = "g1_flame_309"
+room = "309"
+character = 1
+player = 1
+sound = false
+ticks = 1200
+setup = { pos = [-8900, -5400, -14500], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1], [4, 57]], items = [[0, 10, 200], [1, 3, 13]], equip = 10 }
+input = "g1_launcher_309.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 9", "zm0.r2 == 5", "zm0.life == -1", "p.hp < 2000"]
+frames = [344, 1199]
+frame_stride = 8
+record = "--start claire --warp 309:-8900:-5400:-14500:3072:0 --flag 1:1 --flag 4:57 --life 2000 --equip 10 --give 0:10:200 --give 1:3:13"
+
+# Acid rounds (weapon 0xB): five hits, two on the body, and the fall (704)
+[[run]]
+name = "g1_acid_309"
+room = "309"
+character = 1
+player = 1
+sound = false
+ticks = 900
+setup = { pos = [-8900, -5400, -14500], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1], [4, 57]], items = [[0, 11, 200], [1, 3, 13]], equip = 11 }
+input = "g1_launcher_309.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 9", "zm0.r2 == 5", "zm0.life == -1", "p.hp < 2000"]
+frames = [344, 899]
+frame_stride = 8
+record = "--start claire --warp 309:-8900:-5400:-14500:3072:0 --flag 1:1 --flag 4:57 --life 2000 --equip 11 --give 0:11:200 --give 1:3:13"
+
+# Rockets (weapon 0x11): three hits, two on the body, and the fall (618)
+[[run]]
+name = "g1_rocket_309"
+room = "309"
+character = 1
+player = 1
+sound = false
+ticks = 900
+setup = { pos = [-8900, -5400, -14500], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1], [4, 57]], items = [[0, 17, 200], [1, 3, 13]], equip = 17 }
+input = "g1_launcher_309.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 9", "zm0.r2 == 5", "zm0.life == -1"]
+frames = [344, 899]
+frame_stride = 8
+record = "--start claire --warp 309:-8900:-5400:-14500:3072:0 --flag 1:1 --flag 4:57 --life 2000 --equip 17 --give 0:17:200 --give 1:3:13"
+
+# Grenades (weapon 9): five hits, and the charge's pin, which kills the player (656)
+[[run]]
+name = "g1_grenade_309"
+room = "309"
+character = 1
+player = 1
+sound = false
+ticks = 1000
+setup = { pos = [-8900, -5400, -14500], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1], [4, 57]], items = [[0, 9, 200], [1, 3, 13]], equip = 9 }
+input = "g1_launcher_309.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 4", "zm0.life == 200", "p.hp < 0"]
+frames = [344, 999]
+frame_stride = 8
+record = "--start claire --warp 309:-8900:-5400:-14500:3072:0 --flag 1:1 --flag 4:57 --life 2000 --equip 9 --give 0:9:200 --give 1:3:13"
+
+# As Leon with Ben's cell open (3:67) and G about (4:55): the script drops the player in and Ben's death starts. G1 (slot 1)
+# is its Type 4, which goes by the script's Sce_free0 (routine 13's Routine_2 0 to 6, from 519 to 703).
+# The frames differ most on Ben's shirt, which arklay leaves clean (#1215)
+[[run]]
+name = "g1_ben_219"
+room = "219"
+character = 0
+sound = false
+ticks = 1100
+setup = { pos = [1624, 0, -22023], angle = 1981, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [3, 67], [4, 55]] }
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,zm1,fgroom,esp,espn"
+expect = "match"
+requires = ["zm1.r1 == 13", "zm1.r2 == 6"]
+frames = [344, 1099]
+frame_stride = 8
+record = "--warp 219:1624:0:-22023:1981:1 --flag 1:1 --flag 3:67 --flag 4:55 --life 200"
+
+# As g1_second_303, with its effects: the first lunge strikes the wall (497) and throws four sparks off it
+[[run]]
+name = "g1_wall_303"
+room = "303"
+character = 2
+sound = false
+ticks = 720
+setup = { pos = [-16852, -5400, -19090], angle = 552, health = 2000, rnd = 6114, camera = 3, flags = [[1, 1], [4, 55], [4, 57]] }
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgscn,fgroom,esp,espn,espk"
+expect = "match"
+requires = ["zm0.r1 == 6"]
+frames = [344, 719]
+frame_stride = 8
+record = "--warp 303:-16852:-5400:-19090:552:3 --flag 1:1 --flag 4:55 --flag 4:57 --life 2000"
