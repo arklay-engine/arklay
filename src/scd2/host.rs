@@ -2209,12 +2209,17 @@ impl Re2State {
         // held (`Type`'s `0xC000`).
         let in_play = self.player.be_flg & 1 != 0 && self.player.kind & 0xC000 == 0;
         let tested = player.as_ref().filter(|_| in_play);
+        let ofs_y = atd.map_or(
+            -(crate::character2::player_height(self.pl_id) as i16),
+            |atd| atd.ofs_y,
+        );
+        // `Esp_42` reads the player's work itself, in play or held.
+        if let Some((pos, _)) = &player {
+            self.effects.player_y = (pos[1], ofs_y);
+        }
         self.effects.target = tested.map(|(pos, life)| crate::esp2::Target {
             pos: *pos,
-            ofs_y: atd.map_or(
-                -(crate::character2::player_height(self.pl_id) as i16),
-                |atd| atd.ofs_y,
-            ),
+            ofs_y,
             at_h: atd.map_or(crate::character2::player_height(self.pl_id), |atd| atd.at_h),
             life: **life,
             near_death: self.player.near_death,
@@ -5048,6 +5053,30 @@ mod tests {
         state.tick_effects(None, None);
         assert!(state.player.die_start);
         assert!(!state.player.die_after_effects);
+    }
+
+    /// `Esp_42` reads the player's `Pos_y` and `Atd[0].Ofs_y` off the work
+    /// whatever its state: the pool has them for a held player (`Type`'s
+    /// `0xC000`) too, whom nothing thrown is tested against.
+    #[test]
+    fn the_effects_know_a_held_players_height() {
+        let mut game = GameState::default();
+        let state = &mut game.re2;
+        state.player.be_flg = 1;
+        state.player.kind = 0x4000;
+        state.player.atd = Some(crate::zombie2::Atd {
+            ofs_y: -1530,
+            at_h: 1530,
+            ..Default::default()
+        });
+        let mut life = 200;
+        state.tick_effects(None, Some(([-24000, -18000, -23000], &mut life)));
+        assert_eq!(state.effects.player_y, (-18000, -1530));
+        // With no box yet, the character's height.
+        state.player.atd = None;
+        state.tick_effects(None, Some(([0, -5400, 0], &mut life)));
+        let height = crate::character2::player_height(state.pl_id) as i16;
+        assert_eq!(state.effects.player_y, (-5400, -height));
     }
 
     /// A part with no drawn matrix keeps the one the slot last took.

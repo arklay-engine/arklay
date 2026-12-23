@@ -68,6 +68,7 @@ pub fn ported(id: u8) -> bool {
             | 0x3D
             | 0x3E
             | 0x3F
+            | 0x42
             | 0x44
             | 0x45
             | 0x46
@@ -582,6 +583,11 @@ pub struct Effects {
     /// follows (`fg_status`'s `0x10000000`): the caller sets her before a
     /// tick and reads her back after it, as it does [`Self::target`].
     pub partner: Option<Target>,
+    /// The player's `Pos_y` and `Atd[0]`'s `Ofs_y` (`pPl + 0x3c` and
+    /// `+0x98`), which `Esp_42` reads whatever state the player is in: the
+    /// caller sets them before a tick, for a held player too, whom
+    /// [`Self::target`] leaves out.
+    pub player_y: (i32, i16),
     /// The room's water areas, for `Esp_05`'s `Water_ck`: the caller sets them
     /// before a tick.
     pub water: Vec<crate::zombie2::WaterArea>,
@@ -1582,6 +1588,27 @@ impl Effects {
                     let grow = (u32::from(this.scale[0]) * 0x26 / 1000) as u16;
                     this.scale[0] = this.scale[0].wrapping_add(grow);
                     this.generation += 1;
+                }
+                let grow = (u32::from(this.scale[1]) * 5 / 1000) as u16;
+                this.scale[1] = this.scale[1].wrapping_add(grow);
+            }
+            // `Esp_42` (`0x4bcd00`): what's spat at a held player swells as
+            // `Esp_20`'s does until it is below a line 1000 over the top of
+            // the player's box (`Pos_y + Atd[0].Ofs_y - 1000`, with y down),
+            // and there takes the behaviour `+2` names. It tests no hit and
+            // no ground.
+            0x42 => {
+                let (feet, ofs_y) = self.player_y;
+                let line = i32::from(ofs_y).wrapping_add(feet).wrapping_sub(1000);
+                if line < i32::from(slot.pos[1]) {
+                    self.behave(index, slot.start, sca);
+                    return;
+                }
+                let this = &mut self.slots[index];
+                if (this.generation as i8) < 0x14 {
+                    let grow = (u32::from(this.scale[0]) * 0x26 / 1000) as u16;
+                    this.scale[0] = this.scale[0].wrapping_add(grow);
+                    this.generation = this.generation.wrapping_add(1);
                 }
                 let grow = (u32::from(this.scale[1]) * 5 / 1000) as u16;
                 this.scale[1] = this.scale[1].wrapping_add(grow);
@@ -5875,6 +5902,87 @@ pub(crate) mod tests {
         let this = effects.slots[drop];
         assert_eq!((this.frame, this.update, this.scale[1]), (0x0B, 0, 0x1000));
         assert_eq!(effects.slots.iter().filter(|s| s.kind == 0x1A).count(), 2);
+    }
+
+    /// `Esp_42` (`0x4bcd00`): a spit at a held player swells until it is
+    /// under the line 1000 over the top of the player's box, then takes the
+    /// behaviour `+2` names in the same pass. The line is the player's own
+    /// work's, read with no target to hit (a held player is none).
+    #[test]
+    fn a_spit_at_a_held_player_swells_down_to_the_line_over_the_head() {
+        let mut effects = Effects::default();
+        let slot = spit(&mut effects, player_at(0));
+        effects.target = None;
+        effects.player_y = (-18000, -1530);
+        effects.slots[slot].pos = [0, -20530, 0];
+        // On the line (`line >= y`) it is still above.
+        effects.behave(slot, 0x42, None);
+        let this = effects.slots[slot];
+        assert_eq!(
+            (this.scale, this.generation),
+            ([0x1000 + 0x9B, 0x1000 + 0x14], 1)
+        );
+        assert!(effects.sounds.is_empty(), "nothing landed");
+        // The fast swell ends after 20 ticks (`+0x1b`); the slow one goes on.
+        effects.slots[slot].scale = [0x1000, 0x1000];
+        effects.slots[slot].generation = 0x14;
+        effects.behave(slot, 0x42, None);
+        let this = effects.slots[slot];
+        assert_eq!(
+            (this.scale, this.generation),
+            ([0x1000, 0x1000 + 0x14], 0x14)
+        );
+        // One unit under the line it lands as `+2` says (`Esp_34`): its
+        // sound, and it stops (this bank has no kind 3 for the splash).
+        effects.slots[slot].pos[1] = -20529;
+        effects.behave(slot, 0x42, None);
+        let this = effects.slots[slot];
+        assert_eq!(
+            (this.frame, this.flags, this.scale[1]),
+            (0x0D, 0xB001, 0x1014)
+        );
+        assert_eq!((this.anim, this.update), (0, 0));
+        assert!(effects.sounds.iter().any(|&(id, _)| id == 0x304_0001));
+        assert!(ported(0x42));
+    }
+
+    /// `Esp_move` runs every slot's first behaviour before `Esp_pos` and the
+    /// step that moves it, so `Esp_42` tests where the last tick left the
+    /// blob: one that crosses the line this tick lands on the next, and the
+    /// landing's own tick still places it one step further (room 60E as
+    /// Leon: over the line at tick 638, landed at 639).
+    #[test]
+    fn a_spit_lands_the_tick_after_it_crosses_the_line() {
+        let mut effects = Effects::default();
+        let slot = spit(&mut effects, player_at(0));
+        effects.target = None;
+        effects.player_y = (-18000, -1530);
+        let this = &mut effects.slots[slot];
+        this.anim = 0x42;
+        this.flags = FLAG_LIVE | FLAG_INTEGRATE;
+        this.base = [0, -20600, 0];
+        this.offset = [0; 3];
+        this.pos = [0, -20600, 0];
+        this.velocity = [0, 100, 0];
+        this.accel = [0; 3];
+        // 70 above the line, and still there when the tick's first pass looks.
+        effects.tick(&mut Default::default(), None);
+        let this = effects.slots[slot];
+        assert_eq!((this.pos[1], this.generation), (-20600, 1));
+        // It crosses the line (-20530) as this tick places it: not seen yet.
+        effects.tick(&mut Default::default(), None);
+        let this = effects.slots[slot];
+        assert_eq!((this.pos[1], this.generation, this.anim), (-20500, 2, 0x42));
+        assert!(effects.sounds.is_empty());
+        // The next first pass finds it under the line and lands it; the
+        // tick's `Esp_pos` then shows the step it had already taken.
+        effects.tick(&mut Default::default(), None);
+        let this = effects.slots[slot];
+        assert_eq!((this.pos[1], this.generation), (-20400, 2));
+        assert_eq!((this.anim, this.update, this.flags), (0, 0, 0xB001));
+        assert!(effects.sounds.iter().any(|&(id, _)| id == 0x304_0001));
+        effects.tick(&mut Default::default(), None);
+        assert_eq!(effects.slots[slot].pos[1], -20400, "it stays");
     }
 
     #[test]
