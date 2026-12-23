@@ -1159,6 +1159,15 @@ function Re2EnemyApi:set_body_ofs_x(ofs) end
 ---@param half_z? integer `Half_z` where it isn't `Half_x`.
 function Re2EnemyApi:set_shadow(half, half_z) end
 
+---Say where the body's shadow lies (`Kage_work_set`'s `pPos` and `Off`), for
+---a body whose init doesn't put it under its place: under one of its parts,
+---where the last draw left it, and off it by an offset that turns with the
+---body. It stays until it is set again.
+---@param part integer|nil The part it lies under; `nil` for the body's place.
+---@param off_x integer `Off_x`, signed 16-bit.
+---@param off_z integer `Off_z`.
+function Re2EnemyApi:set_shadow_place(part, off_x, off_z) end
+
 ---How far the blood pool under a dead body has grown.
 ---@return integer pool
 function Re2EnemyApi:pool() end

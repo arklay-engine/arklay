@@ -20334,6 +20334,25 @@ fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
     be_flg & crate::zombie2::BE_NO_SHADOW == 0 && !crate::player2::shadow_unset(id)
 }
 
+/// Where `MulKage` reads a shadow's place (`pKage_work->pPos`) and the
+/// offset its init gave it: the body's own (`at`), or for a body whose init
+/// names a part (`place`) that part's `Workm.t` as the last draw left it
+/// (`joints`; `MulKage` runs before the frame's `Joint_trans2`).
+fn re2_shadow_place(
+    at: [i32; 3],
+    place: Option<(Option<u8>, i16, i16)>,
+    joints: Option<&Vec<crate::anim::Mat4x3>>,
+) -> ([i32; 3], Option<(i32, i32)>) {
+    let Some((part, off_x, off_z)) = place else {
+        return (at, None);
+    };
+    let part = part.and_then(|part| joints?.get(usize::from(part)));
+    (
+        part.map_or(at, |part| part.t),
+        Some((i32::from(off_x), i32::from(off_z))),
+    )
+}
+
 /// `MulKage`'s offset of a shadow from its body, turned with the body.
 fn kage_at(at: [i32; 3], (off_x, off_z): (i32, i32), angle: u16) -> [i32; 3] {
     let turn = crate::player2::rot_matrix([0, angle as i16, 0]);
@@ -25968,7 +25987,12 @@ fn render_frame_on(
                 .map_or(character.body.pos, |licker| {
                     licker.shadow_at(character.body.angle)
                 });
-            let at = kage.map_or(at, |kage| kage_at(at, kage.off, character.body.angle));
+            // A body's own `pPos` and `Off` (`e:set_shadow_place`); a script's
+            // `kage_set` writes `Off` over, and leaves `pPos`.
+            let place = character.zombie.as_ref().and_then(|z| z.shadow_place);
+            let (at, own_off) = re2_shadow_place(at, place, game.re2.character_joints.get(slot));
+            let off = kage.map(|kage| kage.off).or(own_off);
+            let at = off.map_or(at, |off| kage_at(at, off, character.body.angle));
             // `Kage_work_sort`.
             if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
                 continue;
@@ -53344,6 +53368,33 @@ end
         }
         assert!(!re2_shadow_drawn(0x10, crate::zombie2::BE_NO_SHADOW));
         assert!(re2_shadow_drawn(0x10, !crate::zombie2::BE_NO_SHADOW));
+    }
+
+    /// An ivy's shadow lies under its part 10, off it by `Off_x` (`MulKage`
+    /// reads the part's `Workm.t`); a body with no place of its own, or
+    /// before a frame has posed it, has it under itself.
+    #[test]
+    fn a_shadow_lies_under_the_part_its_init_named() {
+        let part = |t| crate::anim::Mat4x3 { r: [[0; 3]; 3], t };
+        let joints: Vec<_> = (0..11).map(|n| part([n * 100, -1500, -n * 10])).collect();
+        let body = [5, 0, 7];
+        assert_eq!(
+            re2_shadow_place(body, Some((Some(10), -400, 0)), Some(&joints)),
+            ([1000, -1500, -100], Some((-400, 0)))
+        );
+        assert_eq!(
+            re2_shadow_place(body, Some((None, 0, -700)), Some(&joints)),
+            (body, Some((0, -700)))
+        );
+        assert_eq!(
+            re2_shadow_place(body, Some((Some(10), -400, 0)), None),
+            (body, Some((-400, 0)))
+        );
+        assert_eq!(
+            re2_shadow_place(body, Some((Some(11), -400, 0)), Some(&joints)),
+            (body, Some((-400, 0)))
+        );
+        assert_eq!(re2_shadow_place(body, None, Some(&joints)), (body, None));
     }
 
     /// One camera-table edit on `room`, as the end of a pass applies it.

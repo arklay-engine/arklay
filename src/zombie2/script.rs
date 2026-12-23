@@ -2533,6 +2533,13 @@ impl UserData for Api {
             z.shadow_half_z = half_z;
             Ok(())
         });
+        methods.add_method_mut(
+            "set_shadow_place",
+            |_, e, (part, off_x, off_z): (Option<u8>, i64, i64)| {
+                e.em().z.shadow_place = Some((part, off_x as i16, off_z as i16));
+                Ok(())
+            },
+        );
         // The player's `Ground`, which `Game_loop` finds at the shadow's
         // probe.
         methods.add_method_mut("player_ground", |_, e, ()| {

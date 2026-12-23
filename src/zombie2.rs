@@ -811,6 +811,10 @@ pub struct Zombie {
     pub shadow_half: Option<i32>,
     /// `Half_z` where it isn't `Half_x`.
     pub shadow_half_z: Option<i32>,
+    /// Where `Kage_work_set` put the shadow, for a body whose init doesn't
+    /// put it under `Pos`: the part whose `Workm.t` `MulKage` reads (`pPos`;
+    /// none is `Pos`), and `Off_x` and `Off_z`, turned with the body.
+    pub shadow_place: Option<(Option<u8>, i16, i16)>,
     /// The shadow's colour, once something has changed it: a dead spider's
     /// pool ([`SPIDER_POOL_COLOR`]).
     pub shadow_color: Option<u32>,
