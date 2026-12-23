@@ -326,7 +326,7 @@ local function look(e)
         local x, z = i16(dx) + px, i16(dz) + pz
         -- `Sca_ck_info` tests a triangle, the diamond or a circle where he
         -- stands (`+0x84`), not at the point: such a record's outline holding
-        -- the point is no wall behind the player (room 20D's burners).
+        -- the point is no wall behind the player (room 20D's one circle).
         if free and e:sca_touch(x, 0, z, 0, 0x8000, e:player_floor()) then
             go(e, 6)
             return

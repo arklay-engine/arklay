@@ -131,10 +131,10 @@ record = "--warp 10E:-24200:0:-25000:2048:0 --flag 1:1 --flag 8:106 --life 200"
 # (`Type` 0x4306, `Routine_1` 0xF). Lighting the three burners in their order (areas 4, 5 and 6: `main_06`, `main_07`
 # and `main_08`, which count the order in variable 4) runs `main_0A`, which lowers the cog, sets 4:75 and arms areas 9
 # and 10. Walking into one runs `main_0F`: the wall's debris (effect kind 4 rows 0 and 5 and kind 0x2A), 4:78, and
-# `Sce_free0` 1, which brings him through, and he strides to the player and fights. The player stands at a burner:
-# his look for a wall behind a player below 71 life (`FUN_0047dbf0`'s `Sca_ck_info`) finds a record there that
-# `Sca_ck_info` tests where he stands himself (a triangle, the diamond or a circle), not at the point behind the
-# player, so he takes the big swing (3), not the shove (6).
+# `Sce_free0` 1, which brings him through, and he strides to the player and fights. On tick 1634 the point his look
+# for a wall behind a player below 71 life asks about (`FUN_0047dbf0`'s `Sca_ck_info`) is in the outline of the
+# room's one circle (record 7, by area 3), which `Sca_ck_info` tests where he stands himself, not at the point: he
+# is outside it, so he takes the big swing (3) there, and the shove (6) on 1726, where the point is in a box.
 [[run]]
 name = "mrx_wall_20d"
 room = "20D"

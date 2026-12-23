@@ -117,6 +117,13 @@ fn point_within([x0, z0]: [i32; 2], [x1, z1]: [i32; 2], within: i32) -> bool {
     (root as u32) < within as u32
 }
 
+/// The floor `e:sca_touch` asks `Sca_ck_info` on: the body's own, or the one
+/// the script names, by its low five bits as `Sca_ck_info`'s callers shift
+/// by them (`1 << (nFloor & 0x1f)`).
+fn touch_floor(own: u8, asked: Option<i32>) -> u8 {
+    asked.map_or(own, |floor| (floor & 0x1F) as u8)
+}
+
 fn routine_index(index: i64) -> mlua::Result<usize> {
     usize::try_from(index)
         .ok()
@@ -1730,7 +1737,7 @@ impl UserData for Api {
             "sca_touch",
             |_, e, (x, _y, z, radius, mask, floor): (i32, i32, i32, i32, u16, Option<i32>)| {
                 let em = e.em();
-                let floor = floor.map_or(em.z.floor, |floor| (floor & 0x1F) as u8);
+                let floor = touch_floor(em.z.floor, floor);
                 let [bx, _, bz] = em.z.atd.at;
                 Ok(em.mover.tick.room.sca.as_ref().is_some_and(|sca| {
                     crate::sca::info_flags_for(sca, mask, [x, z], [bx, bz], radius, floor) != 0
@@ -8105,13 +8112,25 @@ mod tests {
             assert_eq!(mr_x(0xF, aimed, 10).0.len(), 1);
         }
 
+        /// `e:sca_touch` asks on the body's own floor unless the script names
+        /// one (Mr. X's look names the player's), and takes its low five
+        /// bits.
+        #[test]
+        fn sca_touch_asks_on_the_floor_the_script_names() {
+            use super::super::touch_floor;
+            assert_eq!(touch_floor(3, None), 3);
+            assert_eq!(touch_floor(3, Some(2)), 2);
+            assert_eq!(touch_floor(3, Some(0x22)), 2);
+            assert_eq!(touch_floor(3, Some(0)), 0);
+        }
+
         /// `FUN_0047dbf0`'s first look: a player below 71 life, in front and
         /// within 2000, is shoved (`Routine_1` 6) when `Sca_ck_info` finds a
         /// wall behind them: asked at the point `At_w + 300` past the player,
         /// on the player's floor, with mask 0x8000 and no reach.
         /// `Sca_ck_info` tests a triangle, the diamond or a circle where the
         /// running work stands, not at the point, so a record whose outline
-        /// holds the point is not a wall by that alone (room 20D's burners):
+        /// holds the point is not a wall by that alone (room 20D's circle):
         /// he goes on to the next look, the big swing below 51 life (3).
         #[test]
         fn mr_x_shoves_only_against_a_wall_sca_ck_info_counts() {
