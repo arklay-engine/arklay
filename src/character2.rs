@@ -663,6 +663,7 @@ pub fn take_hit(game: &mut GameState) {
     }
     let calls = std::mem::take(&mut game.re2.player.effects);
     esp_calls(game, calls, crate::esp2::Body::Player);
+    take_slash(game);
     let Some(hit) = game.re2.player.hit.take() else {
         return;
     };
@@ -678,6 +679,33 @@ pub fn take_hit(game: &mut GameState) {
     };
     if let Some(mut zombie) = character.zombie.take() {
         crate::zombie2::take_hit(character, &mut zombie, &hit, from);
+        character.zombie = Some(zombie);
+    }
+}
+
+/// What the knife's search did to the bodies it tested and hit.
+fn take_slash(game: &mut GameState) {
+    use crate::weapon2::BlastEffect;
+    let re2 = &mut game.re2;
+    let slash = std::mem::take(&mut re2.player.slash);
+    for mut effect in slash.effects {
+        let slot = match &effect {
+            BlastEffect::Tested(slot) => *slot,
+            BlastEffect::Hit(hit) => hit.slot,
+        };
+        let Some(character) = re2.characters.0.get_mut(slot).and_then(Option::as_mut) else {
+            continue;
+        };
+        let Some(mut zombie) = character.zombie.take() else {
+            continue;
+        };
+        if let BlastEffect::Hit(hit) = &mut effect
+            && slash.low
+            && zombie.floor == re2.player.floor
+        {
+            hit.damage_no = 0;
+        }
+        crate::zombie2::take_blast(character, &mut zombie, &effect);
         character.zombie = Some(zombie);
     }
 }

@@ -1,0 +1,39 @@
+# The knife's slash (`pl_mv05_w0_t2`) and what it hits: from the seventh frame to the eleventh it searches for the first
+# body in a box ahead of the hand (`FUN_004d7e30` with row 1 of the body's `Wp_dmg_tbl`), which takes the hit there and
+# then, with the hit's sound and two ticks of blood off the hand. Each run equips it from the status screen, for its clips
+
+# Room 118, Leon among the zombies: the ordinary enemies' row, their flinches and falls
+[[run]]
+name = "knife_118"
+room = "118"
+character = 0
+sound = false
+ticks = 1760
+setup_script = "knife_118.lua"
+input = "knife_118.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm1.r0 == 2", "zm1.life == 71"]
+frames = [344, 1759]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--warp 118:-24617:0:-24996:1024 --life 2000"
+
+# Room 702, the Super Tyrant: the plugs' scene lets it go, and the slashes reach it as it stands before the player
+[[run]]
+name = "knife_702"
+room = "702"
+character = 0
+sound = false
+ticks = 2000
+setup_script = "knife_702.lua"
+input = "knife_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+expect = "match"
+requires = ["zm0.life < 20200"]
+frames = [344, 1999]
+frame_stride = 8
+frame_max_mean = 0.99
+record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 2000 --give 2:84:1 --give 3:85:1"

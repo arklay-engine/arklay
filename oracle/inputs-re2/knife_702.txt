@@ -1,0 +1,72 @@
+# room 702, in the plugs' area: EQUIP the knife from slot 1, the plugs as tyrant_plug_702.txt, then aim at the tyrant as
+# it is let go and slash every 40 ticks
+354 start
+358
+390 right
+394
+410 confirm
+414
+430 confirm
+434
+470 left
+474
+490 down
+494
+510 confirm
+514
+530 confirm
+534
+580 action
+616
+620 action
+656
+660 action
+696
+700 action
+736
+740 action
+776
+780 action
+816
+820 action
+856
+860 action
+896
+1218 aim
+1240 aim fire
+1245 aim
+1280 aim fire
+1285 aim
+1320 aim fire
+1325 aim
+1360 aim fire
+1365 aim
+1400 aim fire
+1405 aim
+1440 aim fire
+1445 aim
+1480 aim fire
+1485 aim
+1520 aim fire
+1525 aim
+1560 aim fire
+1565 aim
+1600 aim fire
+1605 aim
+1640 aim fire
+1645 aim
+1680 aim fire
+1685 aim
+1720 aim fire
+1725 aim
+1760 aim fire
+1765 aim
+1800 aim fire
+1805 aim
+1840 aim fire
+1845 aim
+1880 aim fire
+1885 aim
+1920 aim fire
+1925 aim
+1990
