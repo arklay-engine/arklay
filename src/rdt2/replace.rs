@@ -284,6 +284,50 @@ pub(crate) mod tests {
         assert_eq!(replaced.flags, 0);
     }
 
+    /// A kept bank between two dropped ones: its copy runs to the next
+    /// bank's second word (`[ESI + 0xC]` at `0x4DF04C`), not to its first, so
+    /// half of the dropped bank after it comes down too, and that is what
+    /// the pointers are left on.
+    #[test]
+    fn a_banks_copy_runs_on_to_the_next_banks_second_word() {
+        let (mut image, _) = rdt(&[0x40, 0x20, 0x40]);
+        let replaced = replace_rdt(&mut image, 0xA000_0000).unwrap();
+        let rbj = RBJ_AT;
+        // The kept bank, then the first half of the third, the table over
+        // that half's first 8 bytes.
+        assert_eq!(image[rbj + 8..rbj + 0x28], [0x11; 0x20]);
+        assert_eq!(word(&image, rbj), Some(0x28));
+        assert_eq!(word(&image, rbj + 4), Some(1));
+        assert_eq!(word(&image, rbj + 0x28), Some(8));
+        assert_eq!(word(&image, rbj + 0x2C), Some(8 + 0x10));
+        assert_eq!(replaced.edt, rbj + 0x30);
+        assert_eq!(image[rbj + 0x30..rbj + 0x48], [0x12; 0x18]);
+        // Past the copy, the banks' bytes are where they were.
+        assert_eq!(image[rbj + 0x48..rbj + 0x68], [0x11; 0x20]);
+        assert_eq!(image[rbj + 0x68..rbj + 0xA8], [0x12; 0x40]);
+    }
+
+    /// A second `rbj_reset` works on what the first left: the table it
+    /// wrote, and `rdt + 8` and `rdt + 0xC` where it put them, but
+    /// `rdt + 0x10`, which it never moves, so its copy is longer and the
+    /// pointers move again.
+    #[test]
+    fn a_second_pass_starts_from_what_the_first_left() {
+        let (mut image, edt) = rdt(&[0x40, 0x40, 0x100]);
+        let first = replace_rdt(&mut image, 0x8000_0000 >> 2).unwrap();
+        let rbj = RBJ_AT;
+        // Two banks are left; the second pass drops the first of them.
+        let second = replace_rdt(&mut image, 0x8000_0000).unwrap();
+        assert_eq!(word(&image, rbj + 4), Some(1));
+        assert_eq!(image[rbj + 8..rbj + 0x48], [0x11; 0x40]);
+        // One bank and its entry: the pointers are 0x48 further down.
+        assert_eq!(second.edt, rbj + 8 + 0x40 + 8);
+        assert_eq!(first.edt - second.edt, 0x48);
+        assert_eq!(second.vh - second.edt, first.vh - first.edt);
+        // `Mem_top` is `rdt + 0x10` less the second pass's move alone.
+        assert_eq!(second.top, edt + 0x30 - 0x48);
+    }
+
     #[test]
     fn an_rdt_without_banks_is_left_alone() {
         let (mut image, _) = rdt(&[0x40]);

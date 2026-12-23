@@ -53574,6 +53574,42 @@ proc main_00 { evt_end(0); }",
         }
     }
 
+    /// A room's `rbj_reset` leaves the room bank's sound pointers off its
+    /// sound sections until the next load, whose `Snd_room_load` sets them
+    /// again: the next room starts without the last one's, and a load whose
+    /// init runs a second time (a setup's flags) compacts the file's bytes
+    /// again, not what the first pass left.
+    #[test]
+    fn a_rooms_load_forgets_what_the_last_rbj_reset_left() {
+        struct Room(std::sync::Arc<[u8]>);
+        impl crate::heap2::Source for Room {
+            fn read(&self, entry: &str) -> Option<std::sync::Arc<[u8]>> {
+                (entry == crate::heap2::rdt_entry("4040")).then(|| self.0.clone())
+            }
+        }
+        let (rdt, _) = crate::se2::tests::dropped_bank_room();
+        let (first, _) = crate::se2::RoomSound::replace(&rdt, 0x4000_0000).unwrap();
+        let reset = crate::scd2::akscr::compile(
+            "#version 1\n#game re2\nproc init_00 { evt_end(0); }\n\
+             proc main_00 { set(30, 1, 1); rbj_reset(); evt_end(0); }",
+        )
+        .unwrap();
+        let plain = crate::scd2::Scripts::default();
+        let mut game = game::GameState::default();
+        game.id = RoomId::parse("4040").unwrap();
+        game.re2_heap_files = crate::heap2::Files(Some(Arc::new(Room(rdt.into()))));
+        let mut vm = crate::scd2::vm::Vm::new(&reset);
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert_eq!(game.re2.room_sound.as_deref(), Some(&first));
+        // The same load's init again: the same result, from the file.
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, true);
+        assert_eq!(game.re2.room_sound.as_deref(), Some(&first));
+        // The next room has no `rbj_reset`.
+        let mut vm = crate::scd2::vm::Vm::new(&plain);
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert_eq!(game.re2.room_sound, None);
+    }
+
     /// Room 505's `main_13` raises `fg_status`'s `0x400000` (`set(1, 9, 1)`)
     /// in the load's pass as the train leaves. It stays up behind the door
     /// (ticks 41 to 342 of `s5_leon_505_depart`'s reference) and `Set_door`'s
