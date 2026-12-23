@@ -725,15 +725,21 @@ pub(crate) fn twinkle_points(game: &GameState) -> Vec<Option<[i16; 3]>> {
 /// `Pos` on the world or on another object, it is composed again as the
 /// original does it, with `RotMatrix` and `CompM` ([`pc_work_m`]).
 pub(crate) fn object_worlds(game: &GameState) -> Vec<player2::Matrix> {
-    let records = &game.objects.records;
-    (0..records.len())
-        .map(|index| {
-            pc_work_m(records, index, 0).unwrap_or_else(|| player2::Matrix {
-                m: player2::flip_y(records[index].world.r).map(|row| row.map(|v| v as i16)),
-                t: records[index].world.t,
-            })
-        })
+    (0..game.objects.records.len())
+        .filter_map(|index| object_world(game, index))
         .collect()
+}
+
+/// One object's of [`object_worlds`].
+pub(crate) fn object_world(game: &GameState, index: usize) -> Option<player2::Matrix> {
+    let records = &game.objects.records;
+    let record = records.get(index)?;
+    Some(
+        pc_work_m(records, index, 0).unwrap_or_else(|| player2::Matrix {
+            m: player2::flip_y(record.world.r).map(|row| row.map(|v| v as i16)),
+            t: record.world.t,
+        }),
+    )
 }
 
 /// `CompM(+0x80, RotMatrix(Cdir) at Pos)` for an object on the world or on
@@ -2725,23 +2731,21 @@ fn spl_sca_ck_em(room: &RoomState, character: &mut Character) {
     let [old_x, old_z] = body.collision_mirror;
     let prev = [old_x, body.pos[1], old_z];
     let mask = sca_mask(character.id);
-    // `1 << nFloor`: the partner keeps hers through the climb and the jump.
-    let floor = if character.partner.is_some() {
-        character.work.floor
-    } else {
-        crate::sca::floor_of(body.pos[1])
-    };
+    // `1 << (nFloor & 0x1F)`: the floor `Sce_em_set` was given, whatever the
+    // body's height. Room 408's `main` places character 0x47 on floor 31,
+    // whose bit no wall there has, so its scene can stand the body inside one.
+    let floor = character.work.floor;
     let resolved = crate::sca::resolve_on_floor(sca, mask, prev, body.pos, body.radius, floor);
     body.pos = resolved.pos;
     body.collision_mirror = [body.pos[0], body.pos[2]];
+    // `Sca_hit_slope` (`0x4E24C0`) writes the checked work's `nFloor`: a
+    // partner walking a slope steps hers with the height, as room 409's ramp
+    // shows (the trace's `spc`).
+    if let Some(floor) = resolved.floor {
+        character.work.floor = floor;
+    }
     if let Some(partner) = character.partner.as_deref_mut() {
         partner.sca_hit = resolved.hit;
-        // `Sca_hit_slope` (`0x4E24C0`) writes the checked work's `nFloor`:
-        // a partner walking a slope steps hers with the height, as room
-        // 409's ramp shows (the trace's `spc`).
-        if let Some(floor) = resolved.floor {
-            character.work.floor = floor;
-        }
     }
 }
 
@@ -4434,6 +4438,15 @@ mod tests {
         };
         let (pushed, _) = placed(1);
         assert_ne!(pushed, [-17950, 0, -24000], "pushed out of the box");
+        // Placed on a floor the box isn't on, whatever the height: room 408's
+        // scene in scenario B, on floor 31.
+        let mut character = ada(0);
+        character.work.floor = 31;
+        character.body.pos = [-17950, 0, -24000];
+        character.body.collision_mirror = [0, 0];
+        spl_sca_ck_em(&room, &mut character);
+        assert_eq!(character.body.pos, [-17950, 0, -24000]);
+        assert_eq!(character.body.collision_mirror, [-17950, -24000]);
         let (kept, mirror) = placed(1 | crate::zombie2::BE_NO_SCA);
         assert_eq!(kept, [-17950, 0, -24000]);
         assert_eq!(mirror, [-17950, -24000]);

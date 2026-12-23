@@ -56,7 +56,7 @@ const FALL_LOOK: u8 = 13;
 
 /// The character slot of `Super_set`'s work number: 1 is `splayer_work`, and
 /// the enemies' follow.
-fn super_slot(work: u8) -> usize {
+pub(crate) fn super_slot(work: u8) -> usize {
     match work {
         1 => crate::scd2::host::SPLAYER_SLOT,
         n => usize::from(n.wrapping_sub(2)),

@@ -3326,7 +3326,9 @@ impl GameHost<'_> {
             .pos
             .unwrap_or(self.game.entities[0].pos);
         let player = (pos, self.game.entities[0].angle);
-        let parent = if let Some((t, angle)) = self.game.super_body(parent, player) {
+        let parent = if let Some(matrix) = self.drawn_super(parent) {
+            matrix
+        } else if let Some((t, angle)) = self.game.super_body(parent, player) {
             // The work's own matrix: `RotMatrix` of its turn at its place.
             crate::player2::Matrix {
                 m: crate::player2::rot_matrix([0, angle as i16, 0]),
@@ -3369,6 +3371,32 @@ impl GameHost<'_> {
         } else if self.work_is_player(task) {
             self.game.re2.pending_player.pos = Some(world.t);
             self.game.re2.pending_player.angle = Some(yaw as u16 & 0x0FFF);
+        }
+    }
+
+    /// The matrix of a parent the last draw composed, as the original did: a
+    /// part's `Workm` of the player's or of an enemy's or scene character's
+    /// (`Joint_trans2`), or an object's `Work_m` (`Om_trans`). `None` for any
+    /// other parent, and for a part that hasn't been drawn.
+    fn drawn_super(&self, parent: crate::objects::SuperParent) -> Option<crate::player2::Matrix> {
+        use crate::objects::SuperParent;
+        let part = |parts: &[Option<crate::player2::Matrix>], joint: u8| {
+            parts.get(usize::from(joint)).copied().flatten()
+        };
+        match parent {
+            SuperParent::PlayerJoint(joint) | SuperParent::WorkJoint(0, joint) => {
+                part(&self.game.re2.player.parts, joint)
+            }
+            SuperParent::WorkJoint(work, joint) => {
+                let slot = crate::game::objects2::super_slot(work);
+                let character = self.game.re2.characters.0.get(slot)?.as_deref()?;
+                match &character.zombie {
+                    Some(zombie) => part(&zombie.drawn, joint),
+                    None => part(&character.work.parts, joint),
+                }
+            }
+            SuperParent::Object(n) => crate::character2::object_world(self.game, usize::from(n)),
+            _ => None,
         }
     }
 
@@ -4817,6 +4845,52 @@ mod tests {
         exec(&mut game, "work_set", &[WK_OBJECT, 2]);
         exec(&mut game, "super_on", &[0, 64, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(game.objects.record(2).unwrap().pos, [3000, -50, 4000]);
+    }
+
+    /// Room 21B's character 0x40, 90 along object 0, which is turned half
+    /// round: the object's `Work_m` has 0x1000 for 1, so nothing
+    /// is lost to `rotation_matrix`'s 4095.
+    #[test]
+    fn super_on_an_object_uses_the_matrix_the_original_composed() {
+        let mut game = GameState::default();
+        game.objects.records = vec![crate::objects::ObjectRecord::default(); 3];
+        game.objects.records[0].pos = [-21900, -180, -21801];
+        game.objects.records[0].rotation = [0, 2048, 0];
+        game.compose_object_world(0, ([0; 3], 0));
+        exec(&mut game, "work_set", &[WK_OBJECT, 2]);
+        exec(&mut game, "super_on", &[0, 0xC0, 0, 90, 0, 0, 0, 0, 0]);
+        let object = game.objects.record(2).unwrap();
+        assert_eq!(object.pos, [-21990, -180, -21801]);
+        assert_eq!(object.rotation[1], 2048);
+    }
+
+    /// Room 409's object 10 is thrown from the player's hand, from where the last draw's
+    /// `Joint_trans2` had it, and an enemy's or a character's part likewise.
+    #[test]
+    fn super_on_a_part_uses_the_last_draws_workm() {
+        let hand = |t| {
+            Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0, 1024, 0]),
+                t,
+            })
+        };
+        let mut game = GameState::default();
+        game.objects.records = vec![crate::objects::ObjectRecord::default(); 3];
+        game.joint_worlds[0] = vec![crate::anim::entity_matrix([9, 9, 9], 0); 15];
+        game.re2.player.parts = vec![None; 15];
+        game.re2.player.parts[11] = hand([1000, -2000, 3000]);
+        exec(&mut game, "work_set", &[WK_OBJECT, 2]);
+        exec(&mut game, "super_on", &[0, 64, 139, 20, 270, -10, 0, 0, 0]);
+        // A quarter turn takes +x to -z, and +z to +x.
+        assert_eq!(game.objects.record(2).unwrap().pos, [990, -1730, 2980]);
+        // Work 2 is enemy slot 0.
+        let ada = [0, 0, 0x41, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &ada);
+        let character = game.re2.characters.0[0].as_deref_mut().unwrap();
+        character.work.parts = vec![None, hand([-500, -100, 700])];
+        exec(&mut game, "work_set", &[WK_OBJECT, 2]);
+        exec(&mut game, "super_on", &[0, 0x82, 0x81, 20, 0, 0, 0, 0, 0]);
+        assert_eq!(game.objects.record(2).unwrap().pos, [-500, -100, 680]);
     }
 
     #[test]
