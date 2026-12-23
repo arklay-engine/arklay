@@ -10984,6 +10984,10 @@ impl GameSession {
             self.game.re2.door_end_status();
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
+        }
+        // A new game's first tick is as far past its room's `Bg_loadPC`:
+        // `Movie_idx` is 1 after it (`route_200_spade`'s `movie`).
+        if self.game.is_re2_room {
             let id = self.game.origins.of(self.loaded.id);
             self.present_skip
                 .movie_set_black(re2_room_load_frames(id) - 2);
@@ -36606,7 +36610,7 @@ proc main_00 { evt_end(0); }",
         let session = boot(true, false, None);
         assert_eq!(session.room_fade.state(), 0x6800);
         assert_eq!(session.room_fade_draw_alpha(), Some(0xFF));
-        assert_eq!(session.present_skip.left(), 0);
+        assert_eq!(session.present_skip.left(), 2);
         for room in [true, false] {
             let session = boot(false, room, None);
             assert_eq!(session.room_fade.state(), 0x6800 - 1, "{room}");
