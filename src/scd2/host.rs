@@ -4598,7 +4598,9 @@ impl Host for GameHost<'_> {
                 }
             }
             // `Sce_85` (`0x4E9030`): no record of the mask stands between the
-            // two bodies, named by their places in `player_work`.
+            // two bodies, named by their places in `player_work`. An empty
+            // slot is a dummy work in the original (`0x98E544`), whose place
+            // isn't known here: the condition passes, which no room meets.
             "sce_85" => {
                 let body = |index| crate::character2::body_of(self.game, at(index) as i16);
                 if let (Some(from), Some(to)) = (body(0), body(1)) {
@@ -7327,7 +7329,8 @@ mod tests {
     }
 
     /// `Sce_85` in room 109, where the player hears the licker's music once no
-    /// wall (`0x8400`) is between them: body 2 is the enemies' slot 0.
+    /// wall (`0x8400`) is between them: body 2 is the enemies' slot 0. With
+    /// the third operand the records' heights count too.
     #[test]
     fn sce_85_asks_whether_a_wall_stands_between_two_bodies() {
         let mut game = GameState::default();
@@ -7336,28 +7339,42 @@ mod tests {
         slot.body.pos = [4000, 0, 0];
         game.entities[0].pos = [0, 0, 0];
         let op = crate::scd2::opcode::by_mnemonic("sce_85").unwrap();
-        let sees = |game: &mut GameState, mask: i64| {
-            GameHost { game }.exec(0, op, &[0, 2, 0, mask]) != Step::False
+        let looks = |game: &mut GameState, height: i64, mask: i64| {
+            GameHost { game }.exec(0, op, &[0, 2, height, mask]) != Step::False
         };
+        let sees = |game: &mut GameState, mask: i64| looks(game, 0, mask);
         assert!(sees(&mut game, 0x8400));
         let mut wall = crate::state::ScaRect {
             x: 1500,
             z: -500,
             width: 500,
             depth: 1000,
+            kind: 0x40,
+            floor: 1,
             ..Default::default()
         };
         wall.set_id(0x8000);
         game.re2.sca = vec![wall];
         assert!(!sees(&mut game, 0x8400));
         assert!(sees(&mut game, 0x0400));
+        // Both above the wall, which is 1,800 tall.
+        game.entities[0].pos[1] = -9000;
+        game.re2.characters.0[0].as_deref_mut().unwrap().body.pos[1] = -9000;
+        assert!(!sees(&mut game, 0x8400));
+        assert!(looks(&mut game, 1, 0x8400));
         game.entities[0].pos = [0, 0, 5000];
         game.re2.characters.0[0].as_deref_mut().unwrap().body.pos = [4000, 0, 5000];
+        assert!(sees(&mut game, 0x8400));
+        // No such body: it passes.
+        game.entities[0].pos = [0, 0, 0];
+        game.re2.characters.0[0].as_deref_mut().unwrap().body.pos = [4000, 0, 0];
+        assert!(!sees(&mut game, 0x8400));
+        game.re2.characters.0[0] = None;
         assert!(sees(&mut game, 0x8400));
     }
 
     /// `Spcl_ret` raises `fg_status`'s partner bit and `Splc_sce` lowers it,
-    /// with no partner in the room too (room 608's `main_19`).
+    /// with no partner in the room too (Claire's room 608, `main_13`).
     #[test]
     fn splc_ret_and_splc_sce_write_the_partner_bit_with_no_partner() {
         let mut game = GameState::default();

@@ -487,7 +487,7 @@ mod imp {
             // banks (the scripts' `ck` numbering), else of RE 1's.
             methods.add_method("flag_get", |_lua, game, (bank, bit): (u8, u8)| {
                 if game.is_re2_room {
-                    return Ok(game.re2.flag(bank, bit));
+                    return Ok(game.re2_flag(bank, bit));
                 }
                 Ok(game
                     .flags
@@ -503,7 +503,7 @@ mod imp {
                 |_lua, game, (bank, bit, value): (u8, u8, Option<bool>)| {
                     let value = value.unwrap_or(true);
                     if game.is_re2_room {
-                        game.re2.set_flag(bank, bit, u8::from(value));
+                        game.set_re2_flag(bank, bit, u8::from(value));
                         if bank == 1 && bit == 1 {
                             game.re2.scenario_b = value;
                         }
@@ -1748,6 +1748,11 @@ function on_room_load(api)
     assert(api:flag_get(4, 0) == false)
     api:flag_set(4, 0, true)
     assert(api:flag_get(4, 0) == true)
+    -- The message's own state, bank 11's 24 to 31.
+    api:set_re2_flag(11, 31)
+    assert(api:flag_get(11, 31) == true)
+    api:flag_set(11, 31, false)
+    assert(api:flag_get(11, 31) == false)
     api:flag_set(8, 9)
     api:flag_set(4, 3, false)
 end

@@ -29,10 +29,12 @@ sce_85(from, to, height, mask);
 
 Draws a line between the two bodies' positions and looks for a collision
 record in its way, as the original's `Sca_ck_line` does. The condition
-passes when no record with a bit of `mask` is on the line. A failure works
-as for any [condition](../index.md#conditions).
+passes when no record with a bit of `mask` is on the line. Records of
+shapes 1 to 5 and 13 never count. A failure works as for any
+[condition](../index.md#conditions).
 
-If the room has no such body, the condition passes.
+If the room has no such body, the condition passes. The original looks from
+wherever its stand-in for an empty slot is; no room of the game asks.
 
 The opcode has no name in biohazard-utils and none from the original's
 handler, so its mnemonic is its number.
@@ -50,7 +52,7 @@ proc main_03
 }
 ```
 
-After room 109, where the licker's music starts once no wall is between the
+After Claire's room 109, where the licker's music starts once no wall is between the
 player and the enemy in slot 0.
 
 ## See also
