@@ -610,8 +610,8 @@ impl Heap {
         let sprites = usize::from(self.sprites);
         self.take(sprites * PSP_POINTER_SIZE);
         if std::mem::take(&mut self.pending_init) {
-            // How much the inits take isn't known, so nor is where the packets go; what they are
-            // written over holds none of what it held.
+            // How much the inits take isn't known, so nor is where the packets go: at least their
+            // length past the pointers is written, by the inits or by them.
             self.take(sprites * PSP_PACKETS_SIZE);
             self.top = None;
         }

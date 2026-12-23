@@ -7224,7 +7224,7 @@ pub(crate) mod tests {
             game.re2_heap.enter_room(&files, "1000", 0xFFFF, false);
             let mut heap = game.re2_heap.clone();
             // The room's own vine, whose `Type`'s low byte is 0.
-            let operands = [0, 2, 0x2F, 0, 0x2000, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0];
+            let operands = [0, 2, 0x2F, 0, 0x20, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0];
             let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
             game.re2.room_loading = true;
             crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);

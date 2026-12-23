@@ -300,7 +300,8 @@ fn an_init_that_allocates_ends_what_is_known_after_the_load() {
     );
 }
 
-/// `Psp_init0` and `Psp_init1` write over what was there all the same, for the next room's works.
+/// `Psp_init0` and `Psp_init1` write over what was there all the same, for the next room's works: the
+/// least they and the init write, so the byte past it is still known.
 #[test]
 fn an_init_that_allocates_leaves_the_sprites_memory_forgotten() {
     let mut room = rdt(0x2000, 0x100);
@@ -593,8 +594,6 @@ fn nothing_past_the_cap_is_kept() {
 const IVY: u8 = 0x2E;
 const VINE: u8 = 0x2F;
 
-/// Room 60E: a vine whose init takes memory in slot 0, the plant in slot 1 and the vine it copies in
-/// slot 2. The plant's init grows two more, on what the vine's file left past its model.
 /// A room of 8 sprites with a vine's model, for the tests of what calls the image.
 pub(crate) fn vine_room() -> Files {
     let mut room = rdt(0x2000, 0x100);
@@ -607,6 +606,8 @@ pub(crate) fn vine_room() -> Files {
     ])
 }
 
+/// Room 60E: a vine whose init takes memory in slot 0, the plant in slot 1 and the vine it copies in
+/// slot 2. The plant's init grows two more, on what the vine's file left past its model.
 #[test]
 fn a_grown_vine_turns_as_the_memory_under_it() {
     let vb = 0x100;
