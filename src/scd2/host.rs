@@ -6832,6 +6832,13 @@ mod tests {
         assert!(ask(&mut game, 6) == Step::Next);
         game.draw_re2_water(&room);
         assert_eq!(divided(&game, &room), [0, 1, 3, 2]);
+        // Room 40A's overhead cut draws cells 3, 4 and 10 as flat quads.
+        let in_40a = |cut| {
+            game.re2_water_cells((4, 0x0A), cut, 6, &|_| true)[0]
+                .divided
+                .clone()
+        };
+        assert_eq!((in_40a(9), in_40a(10)), (vec![0, 1, 3, 2], vec![0, 1, 2]));
         // No pass of the scripts since: two are left, then none.
         game.draw_re2_water(&room);
         assert_eq!(divided(&game, &room), [0, 1]);

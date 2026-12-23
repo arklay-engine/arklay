@@ -25555,6 +25555,16 @@ fn show_colour_changes(room: &mut RoomState, game: &game::GameState) {
     }
 }
 
+/// `Esp_trans_3d`'s two cuts that want their effects moved in depth, by
+/// `scd_var_stage` (`0x508650`).
+fn re2_effect_depth_bias(origin: RoomId, cut: usize) -> i32 {
+    match (origin.re2_stage(), origin.room, cut) {
+        (4, 0x0e, 0x0b) => 2000,
+        (7, 0x03, 0x0b) => -300,
+        _ => 0,
+    }
+}
+
 /// `Mizu_trans` on the room's water: the cells of each surface to draw
 /// ([`crate::water2`]), by the view quad of the cut on screen (`0x988630`,
 /// which the picture's load writes) and, in the rooms that leave some out, by
@@ -28360,13 +28370,7 @@ fn render_frame_on(
     let hd_refs: Vec<Option<&crate::hires::Replacement>> =
         pages.hd.iter().map(Option::as_ref).collect();
     if game.is_re2_room {
-        // `Esp_trans_3d`'s two cuts that want their effects moved in depth.
-        let origin = game.origin();
-        let depth_bias = match (origin.stage, origin.room, room.current_cut) {
-            (4, 0x0e, 0x0b) => 2000,
-            (7, 0x03, 0x0b) => -300,
-            _ => 0,
-        };
+        let depth_bias = re2_effect_depth_bias(game.origin(), room.current_cut);
         let (re2_quads, re2_pages) = game.re2.effects.quads(&camera, depth_bias, |x, z| {
             debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(false)
         });
@@ -35699,6 +35703,60 @@ mod tests {
         // the stopped kinds only under the open's 0xFF, every kind under
         // mode 3's 0xEF.
         assert_eq!(session.re2_stopped_frame_draws, [true, true, true, false]);
+    }
+
+    /// `Esp_trans_3d` goes by `scd_var_stage`, which stays the original room's
+    /// in Extreme Battle: room D0E's cut 11 is 40E's.
+    #[test]
+    fn re2_effects_move_in_depth_in_two_cuts() {
+        for (stage, room, cut, bias) in [
+            (4, 0x0E, 11, 2000),
+            (13, 0x0E, 11, 2000),
+            (4, 0x0E, 10, 0),
+            (7, 0x03, 11, -300),
+            (6, 0x03, 11, 0),
+        ] {
+            let room = RoomId {
+                stage,
+                room,
+                ..RoomId::default()
+            };
+            assert_eq!(re2_effect_depth_bias(room, cut), bias, "{room:?} {cut}");
+        }
+    }
+
+    /// `Om_trans` draws the room's water on every frame that shows the room,
+    /// so each allows the cells `mizu_div_set` asked for: the load's last
+    /// pass, play's, and those of the status screen's open under `fg_stop`.
+    #[test]
+    fn re2_every_frame_of_the_room_draws_its_divided_water() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1
+#game re2
+proc init_00 { mizu_div_set(2); evt_end(0); }
+proc main_00 { evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        assert_eq!(session.game.re2.water_div.left, 2, "the load");
+        let step = |session: &mut GameSession| {
+            session.game.re2.water_div.left = 0;
+            let held = session.re2_stopped_frame_draws.len();
+            session
+                .tick(&pack, UiInput::default(), player::Input::default(), false)
+                .unwrap();
+            let held = session.re2_stopped_frame_draws.len() - held;
+            (held, session.game.re2.water_div.left)
+        };
+        assert_eq!(step(&mut session), (0, 2), "play");
+        session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
+        let open: Vec<_> = (0..5).map(|_| step(&mut session)).collect();
+        assert_eq!(open, [(1, 2), (1, 2), (1, 2), (0, 0), (0, 0)], "the open");
     }
 
     /// START taken under a fade (a loaded game's entry): `Game_loop`'s mode 1

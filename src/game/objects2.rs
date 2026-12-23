@@ -106,6 +106,7 @@ impl GameState {
             .chain((0..SPLAYER_SLOT).filter_map(body))
             .collect();
         let mut left = usize::from(left);
+        let flat = crate::water2::flat_cells(room, cut);
         (self.objects.records.iter())
             .filter(|record| record.id == crate::objects::WATER_OBJECT && record.active())
             .filter_map(|record| {
@@ -117,6 +118,7 @@ impl GameState {
                     if let Some(cell) = cell
                         && left > 0
                         && hidden & 1 << cell == 0
+                        && !flat.contains(&cell)
                         && !divided.contains(&cell)
                     {
                         divided.push(cell);

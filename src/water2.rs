@@ -92,7 +92,7 @@ pub fn cell_of(kind: u16, pos: [i32; 3], turn: i16, body: [i32; 3]) -> Option<us
 /// The cells of a surface `Mizu_trans` leaves out, a bit each in the order
 /// its model has them, for an object of `kind` at `pos`, turned by `turn`,
 /// in the room and the live cut. The cells it draws as flat quads of the
-/// screen instead (`Mizu_sub0`, in rooms 408 and 40A) stay in the model.
+/// screen instead ([`flat_cells`]) stay in the model.
 pub fn hidden_cells(
     kind: u16,
     pos: [i32; 3],
@@ -143,6 +143,19 @@ pub fn hidden_cells(
         _ => &[],
     };
     always.iter().fold(hidden, |bits, cell| bits | 1 << cell)
+}
+
+/// The cells `Mizu_trans` draws as flat quads of the screen in the room and
+/// the live cut (`Mizu_sub0`, 0x43E4C0). arklay draws them as they are, but a
+/// body in one doesn't divide it: `Mizu_sub0` has turned the cell away before
+/// `Mizu_div_main` asks.
+pub fn flat_cells(room: (u8, u8), cut: usize) -> &'static [usize] {
+    match (room.0, room.1, cut) {
+        (4, 0x08, 3) => &[0x20, 0x27, 0x28, 0x3B, 0x3E],
+        (4, 0x08, 2 | 4 | 10) => &[0x3B, 0x3E],
+        (4, 0x0A, 10) => &[3, 4, 10],
+        _ => &[],
+    }
 }
 
 /// `Mizu_sub1` and `Mizu_sub2` on each cell whose bit in `turned` isn't as
