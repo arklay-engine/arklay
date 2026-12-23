@@ -12006,6 +12006,27 @@ mod tests {
             );
         }
 
+        /// `FUN_004af640`'s head: part 2 drops dark (0x101010) from where it
+        /// was, after an explosive has darkened the body's 13 parts; 9's low
+        /// hit leaves both.
+        #[test]
+        fn a_heavy_kill_knocks_the_head_off() {
+            let death = |weapon: u8, damage_no: u8| {
+                let setup = format!(
+                    "w.r = {{ [0] = 3, {weapon}, 0, 0 }} w.damage_no = {damage_no} w.angle = 7"
+                );
+                run(&moth(), &setup, 1, &["blow_part", "set_part_rgb"]).1
+            };
+            let head = "blow_part(2,7,-30,-20,2,1052688,5)";
+            assert_eq!(death(6, 0), [head]);
+            let grenade = death(9, 0);
+            assert_eq!(grenade.len(), 14);
+            assert_eq!(grenade[0], "set_part_rgb(0,5251136)");
+            assert_eq!(grenade[12], "set_part_rgb(12,5251136)");
+            assert_eq!(grenade[13], head);
+            assert!(death(9, 3).is_empty());
+        }
+
         /// `FUN_004add20`: it turns its back on the target to the nearest
         /// quarter (from 0x100, facing away at 0x200, to 0x400) at 0x30 a
         /// tick, then hops (`Routine_1` 11, `HOP` 1) to climb (`B228`).

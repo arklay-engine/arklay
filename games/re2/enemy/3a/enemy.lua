@@ -19,10 +19,10 @@
 -- partner, with the player and nearer, is the target.
 --
 -- Not ported: the wings' beat (`0x52bdf8`), their shrinking and their burnt
--- stumps (parts 13 to 16), and the parts' sizes; the head's flight as a heavy
--- weapon kills it; the body's shadow fade (`FUN_004afa50`) but for its count;
--- and the parts' draw words the init sets (part 0's from `+0x98`, and parts 13
--- to 16's `0x4000`).
+-- stumps (parts 13 to 16), and the parts' sizes (the head's too, three
+-- quarters as a heavy weapon knocks it off); the body's shadow fade
+-- (`FUN_004afa50`) but for its count; and the parts' draw words the init sets
+-- (part 0's from `+0x98`, and parts 13 to 16's `0x4000`).
 
 local TARGET <const> = 0 -- `+0x218`: 1 while the partner is the target.
 local WINGS <const> = 1 -- `+0x21e`: the wings' beat, by `FUN_004afbf0`'s table.
@@ -1646,8 +1646,8 @@ local function die_light(e)
 end
 
 -- `FUN_004af640`, for 5 to 9, 0x11 and 0x13: more blood, and unless 9's hit
--- was low (`Damage_no` 3 or more) the head goes. The parts' burn and the
--- head's flight aren't ported.
+-- was low (`Damage_no` 3 or more) the head, part 2, goes: it drops where it
+-- was, dark, and the blasts' darken the body's 13 parts first.
 local function die_heavy(e)
     if e:routine(2) ~= 0 then
         die_light(e)
@@ -1660,8 +1660,10 @@ local function die_heavy(e)
     effect_at_part(e, 2, 1)
     if weapon ~= 9 or e:damage_no() < 3 then
         if weapon == 9 or weapon == 0x11 or weapon == 0x13 then
+            colour_parts(e, 0, 12, 0x502040)
             effect_at_part(e, 0, 0xD)
         end
+        e:blow_part(2, e:angle(), -30, -20, 2, 0x101010, 5)
         for point = 0xE, 0x11 do
             effect_at_point(e, 1, point)
             effect_at_point(e, 0xC, point)
