@@ -543,9 +543,11 @@ pub struct AnimPlayer {
     /// `J_seq` scales each frame's root height by it before it blends, and
     /// keeps the scaled result (`+0x38`) as the next blend's source.
     pub y_scale: i32,
-    /// That scaled root height, as `J_seq` left it, when `y_scale` isn't
-    /// 0x1000: [`Self::scaled_root_y`].
+    /// That scaled root height, as `J_seq` left it; `None` when no scale but
+    /// 0x1000 is in it: [`Self::scaled_root_y`].
     scaled_y: std::cell::Cell<Option<i16>>,
+    /// The `y_scale` of the last `J_seq` step in the pose on screen.
+    posed_scale: std::cell::Cell<Option<i32>>,
 }
 
 impl AnimPlayer {
@@ -567,6 +569,7 @@ impl AnimPlayer {
             pending_pose: RefCell::new(Vec::new()),
             y_scale: 0x1000,
             scaled_y: std::cell::Cell::new(None),
+            posed_scale: std::cell::Cell::new(None),
         }
     }
 
@@ -802,22 +805,23 @@ impl AnimPlayer {
         // (`enemy::custom_anim`) sets a pose, and no body it drives has a
         // height scale, so the difference can't arise.
         self.scaled_y.set(None);
+        self.posed_scale.set(None);
         *self.applied.borrow_mut() = pose;
     }
 
-    /// The root's height as `J_seq` leaves it on a body scaled by `scale`:
-    /// each frame's height scaled (`* scale >> 12`), then blended with the
-    /// last scaled height. `None` when the pose isn't kept that way (no scale,
-    /// or another scale), and the height is the pose's, scaled.
-    pub fn scaled_root_y(&self, scale: i32) -> Option<i16> {
-        if scale == 0x1000 || scale != self.y_scale {
-            return None;
-        }
-        self.scaled_y.get()
+    /// The root's height as `J_seq` left it, on a pose whose unscaled height
+    /// is `height`: each frame's height scaled (`* +0x1de >> 12`), then
+    /// blended with the last scaled height. A scale set since then (`scale`)
+    /// waits for the next step; only a body no `J_seq` has posed takes it.
+    pub fn scaled_root_y(&self, height: i16, scale: i32) -> i16 {
+        self.scaled_y
+            .get()
+            .unwrap_or_else(|| scale_y(height, self.posed_scale.get().unwrap_or(scale)))
     }
 
     /// One step of [`Self::scaled_root_y`]: `J_seq`'s `LoadAverage12` of the
-    /// scaled new height and the last, by the same weights as the angles.
+    /// scaled new height and the last, by the same weights as the angles. The
+    /// last is as its own scale left it, whatever the scale is now.
     fn fold_scaled_y(
         &self,
         source: Option<&model::Keyframe>,
@@ -825,26 +829,39 @@ impl AnimPlayer {
         blend: u16,
         step: u16,
     ) {
-        if self.y_scale == 0x1000 || !self.re2_blend {
+        if !self.re2_blend {
+            self.scaled_y.set(None);
+            self.posed_scale.set(None);
+            return;
+        }
+        let source = source.filter(|_| blend != 0 && step != 0);
+        let last_scale = self.posed_scale.replace(Some(self.y_scale));
+        let last_scale = last_scale.unwrap_or(self.y_scale);
+        let unscaled = source.is_none() || (self.scaled_y.get().is_none() && last_scale == 0x1000);
+        if self.y_scale == 0x1000 && unscaled {
             self.scaled_y.set(None);
             return;
         }
-        let scale = |y: i16| ((i32::from(y) * self.y_scale) >> 12) as i16;
-        let new = scale(target.offset[1]);
+        let new = scale_y(target.offset[1], self.y_scale);
         let folded = match source {
-            Some(source) if blend != 0 && step != 0 => {
+            Some(source) => {
                 let last = self
                     .scaled_y
                     .get()
-                    .unwrap_or_else(|| scale(source.offset[1]));
+                    .unwrap_or_else(|| scale_y(source.offset[1], last_scale));
                 let kept = i32::from(blend) * i32::from(step);
                 (mul_div_12(i32::from(last), kept) + mul_div_12(i32::from(new), 0x1000 - kept))
                     as i16
             }
-            _ => new,
+            None => new,
         };
         self.scaled_y.set(Some(folded));
     }
+}
+
+/// A root's height at the scale `+0x1de`.
+fn scale_y(height: i16, scale: i32) -> i16 {
+    ((i32::from(height) * scale) >> 12) as i16
 }
 
 /// Interpolate `current` towards `target` with the original's fixed-point
@@ -1054,17 +1071,43 @@ mod tests {
         anim.re2_blend = true;
         anim.y_scale = 0xE66;
         anim.fold_scaled_y(None, &keyframe(-1681), 0, 0);
-        assert_eq!(anim.scaled_root_y(0xE66), Some(-1513));
+        assert_eq!(anim.scaled_root_y(-1681, 0xE66), -1513);
         anim.fold_scaled_y(Some(&keyframe(-1681)), &keyframe(-1700), 31, 0x80);
-        assert_eq!(anim.scaled_root_y(0xE66), Some(-1514));
+        assert_eq!(anim.scaled_root_y(-1682, 0xE66), -1514);
         let unscaled = blend_keyframes_re2(&keyframe(-1681), &keyframe(-1700), 31, 0x80);
         assert_eq!(
             (i32::from(unscaled.offset[1]) * 0xE66) >> 12,
             -1513,
             "scaled after"
         );
-        assert_eq!(anim.scaled_root_y(0x1000), None, "not scaled");
-        assert_eq!(anim.scaled_root_y(0xEB8), None, "another scale");
+    }
+
+    /// `J_seq` alone reads `+0x1de`: a scale a routine sets after its
+    /// `Joint_move` shows from the next step, and a blend across the change
+    /// starts from the height the last scale left. The dying G4 sinks by its
+    /// scale, then gets 0x1000 back as it starts a clip with a blend.
+    #[test]
+    fn a_new_scale_waits_for_the_next_step_and_blends_from_the_last() {
+        let keyframe = |y| Keyframe {
+            offset: [0, y, 0],
+            vertex: [0; 3],
+            rotations: vec![[0; 3]],
+        };
+        let mut anim = AnimPlayer::new(0);
+        assert_eq!(anim.scaled_root_y(-1000, 0x800), -500, "not posed yet");
+        anim.re2_blend = true;
+        anim.fold_scaled_y(None, &keyframe(-1000), 0, 0);
+        assert_eq!(anim.scaled_root_y(-1000, 0x800), -1000);
+        anim.y_scale = 0x800;
+        anim.fold_scaled_y(Some(&keyframe(-1000)), &keyframe(-1000), 4, 0x200);
+        assert_eq!(anim.scaled_root_y(-1000, 0x800), -750);
+        anim.fold_scaled_y(None, &keyframe(-1000), 0, 0);
+        assert_eq!(anim.scaled_root_y(-1000, 0x1000), -500);
+        anim.y_scale = 0x1000;
+        anim.fold_scaled_y(Some(&keyframe(-1000)), &keyframe(-1000), 4, 0x200);
+        assert_eq!(anim.scaled_root_y(-1000, 0x1000), -750);
+        anim.fold_scaled_y(None, &keyframe(-1000), 0, 0);
+        assert_eq!(anim.scaled_root_y(-1000, 0x1000), -1000);
     }
 
     #[test]

@@ -1263,19 +1263,11 @@ impl Work {
             .map(|&(_, m)| m)
     }
 
-    fn scaled_height(&self, height: i16) -> i16 {
-        ((i32::from(height) * self.parts0_y) >> 12) as i16
-    }
-
-    /// The root's height on `anim`'s pose: the scaled height `J_seq` kept
-    /// ([`crate::anim::AnimPlayer::scaled_root_y`]) when the body is scaled,
-    /// or `height` scaled.
+    /// The root's height on `anim`'s pose, as `J_seq` scaled it
+    /// ([`crate::anim::AnimPlayer::scaled_root_y`]).
     pub(crate) fn root_height(&self, anim: &crate::anim::AnimPlayer, height: i16) -> i16 {
-        if let Some(height) = self.part0_y {
-            return height;
-        }
-        anim.scaled_root_y(self.parts0_y)
-            .unwrap_or_else(|| self.scaled_height(height))
+        self.part0_y
+            .unwrap_or_else(|| anim.scaled_root_y(height, self.parts0_y))
     }
 }
 
@@ -17942,14 +17934,18 @@ mod tests {
     /// scales the root's height on the pose; `Load_member_branch`'s reads it.
     #[test]
     fn member_0x26_sets_the_scale_of_the_root_s_height() {
+        let anim = crate::anim::AnimPlayer::new(0);
         let mut work = Work::default();
         work.set_parts0_y(0x107B);
         assert_eq!(member(&work, 0x26), Some(0x107B));
         assert!(set_member(&mut work, 0x26, 0xF38));
         assert_eq!(member(&work, 0x26), Some(0xF38));
-        assert_eq!(work.scaled_height(-1000), ((-1000 * 0xF38) >> 12) as i16);
+        assert_eq!(
+            work.root_height(&anim, -1000),
+            ((-1000 * 0xF38) >> 12) as i16
+        );
         assert!(set_member(&mut work, 0x26, 0x1000));
-        assert_eq!(work.scaled_height(-1000), -1000);
+        assert_eq!(work.root_height(&anim, -1000), -1000);
         assert!(set_member(&mut work, 0x26, 0x1_8000));
         assert_eq!(work.parts0_y, -0x8000);
     }
