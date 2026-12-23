@@ -2189,7 +2189,7 @@ impl Re2State {
 
     /// The cut on screen, whose view (`DWORD_00988630`) the draw pass tests:
     /// only `Swap_Cbuff` moves it on, after the draw.
-    fn drawn_cut(&self) -> usize {
+    pub(crate) fn drawn_cut(&self) -> usize {
         self.view_cut.unwrap_or(usize::from(self.shown_cut))
     }
 

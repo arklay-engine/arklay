@@ -1731,6 +1731,11 @@ impl UserData for Api {
             e.em().free_object(index);
             Ok(())
         });
+        // `Om_explosion_set`: its polygons fly apart.
+        methods.add_method_mut("blow_up_object", |_, e, index: usize| {
+            e.em().blow_up_object(index);
+            Ok(())
+        });
         // `Esp_call` on object `index`'s `Work_m` as the last draw left it, at
         // a vector on it.
         methods.add_method_mut(
@@ -9233,6 +9238,8 @@ mod tests {
                  function e:blow_part(...) HEAD = {{ ... }} end
                  function e:se_on(word) SE[#SE + 1] = word end
                  function e:free_object() PLACED = PLACED + 1 end
+                 BLOWN = {{}}
+                 function e:blow_up_object(index) BLOWN[#BLOWN + 1] = index end
                  function e:hide_object() HIDDEN = HIDDEN + 1 end
                  function e:timer() return TIMER end
                  function e:set_timer(_, v) TIMER = v end
@@ -9266,6 +9273,8 @@ mod tests {
             assert_eq!(blasts.len(), 6, "once");
             assert_eq!(blasts[0], "1,3,15,8192,0,0,-2800,0");
             assert_eq!(blasts[5], "1,3,15,12288,0,-500,-400,200");
+            let blown: Vec<i64> = lua.load("return BLOWN").eval().unwrap();
+            assert_eq!(blown, [1], "the tank bursts, once");
             let sizes: Vec<i64> = lua.load("return SIZES").eval().unwrap();
             let shrinking: Vec<i64> = (1..=10).map(|tick| 0xE5E - 0x14 * tick).collect();
             assert_eq!(sizes, shrinking);

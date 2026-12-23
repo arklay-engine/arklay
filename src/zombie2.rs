@@ -563,6 +563,8 @@ pub struct RoomObject {
     pub parent: SuperParent,
     /// `Workm`, as the last draw left it.
     pub(crate) work_m: player2::Matrix,
+    /// `Parts.Be_flg`'s 8: it is blown up.
+    pub blown_up: bool,
 }
 
 impl RoomObject {
@@ -2835,6 +2837,14 @@ impl Em<'_, '_, '_> {
     fn free_object(&mut self, index: usize) {
         if let Some(object) = self.world.objects.get_mut(index) {
             object.free();
+        }
+    }
+
+    /// `Om_explosion_set` on a room object: `Parts.Be_flg |= 8` and `Free[4]`
+    /// of 0x8000, by which `Om_trans` draws it bursting.
+    fn blow_up_object(&mut self, index: usize) {
+        if let Some(object) = self.world.objects.get_mut(index) {
+            object.blown_up = true;
         }
     }
 

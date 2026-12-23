@@ -1021,10 +1021,11 @@ local function explode(e)
         e:set_be_flg(e:be_flg() | 0x80A)
         e:set_var(SIZE, 0xE5E)
         e:set_damage_cnt(e:damage_cnt() | 0x80)
-        -- The tank is back in the world, and its `Om_explosion_set`, which
-        -- has its polygons fly apart, isn't ported. The head rises off the
-        -- body and is gone after 30 frames (`FUN_0046b700`, `Parts_bomb`).
+        -- The tank is back in the world, its polygons flying apart
+        -- (`Om_explosion_set`). The head rises off the body and is gone
+        -- after 30 frames (`FUN_0046b700`, `Parts_bomb`).
         e:free_object(TANK_OBJECT)
+        e:blow_up_object(TANK_OBJECT)
         e:blow_part(7, (e:angle() + 0x800) & 0xFFFF, 0, -10, 0, 0x202038, 0, true)
         blast_blood(e)
         tank_blasts(e)

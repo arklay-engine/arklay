@@ -2464,6 +2464,11 @@ function Re2EnemyApi:hang_object(index, part) end
 ---@param index integer
 function Re2EnemyApi:free_object(index) end
 
+---Blow one of the room's objects up: from its next draw its polygons fly
+---apart (`Om_explosion_set`).
+---@param index integer
+function Re2EnemyApi:blow_up_object(index) end
+
 ---Take one of the room's objects away (its `Be_flg` cleared, as
 ---`Om_explosion_set` ends).
 ---@param index integer

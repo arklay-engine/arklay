@@ -294,6 +294,38 @@ impl SuperParent {
 /// (`Mizu_trans`, 0x4C7DE0) rather than with `Om_disp`.
 pub const WATER_OBJECT: u8 = 1;
 
+/// A room object `Om_explosion_set` has blown up: `Free[4]`'s count of its
+/// draws, and what they have done to its polygons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct BlownUp {
+    pub count: u8,
+    pub burst: crate::zombie2::Burst,
+}
+
+impl Default for BlownUp {
+    /// `Om_explosion_set` starts it on the wider row (`Free[4]`'s 0x8000).
+    fn default() -> Self {
+        Self {
+            count: 0,
+            burst: crate::zombie2::Burst {
+                pushes: 0,
+                wide: true,
+            },
+        }
+    }
+}
+
+impl BlownUp {
+    /// `SortGT_lno` (`0x4C51F0`): a draw pushes the polygons apart by the
+    /// count's step, and counts. The count can go past the row's end, which
+    /// the original reads on from; the alligator takes the only object blown
+    /// up away long before (nine draws).
+    pub fn draw(&mut self) {
+        self.burst.pushes |= 1u32.checked_shl(self.count.into()).unwrap_or(0);
+        self.count = self.count.saturating_add(1);
+    }
+}
+
 /// One runtime object record. The original reuses a 0xA4-byte `Entity` head
 /// for these; the port keeps a named struct with only the fields the opcodes
 /// and the collision helpers address.
@@ -405,6 +437,9 @@ pub struct ObjectRecord {
     /// The matrix's translation is `Pos` itself, so a script's `pos_set` is in
     /// it at once and a `dir_set` only from the next draw.
     pub(crate) matrix_turn: [i16; 3],
+    /// RE2's `Parts.Be_flg` 8, from `Om_explosion_set`: `Om_trans` draws it
+    /// flying apart.
+    pub(crate) blown_up: Option<BlownUp>,
     /// RE2's `Sca_old_x` and `Sca_old_z` (`+0x118`): `Atd X` and `Z` as the
     /// end of the last `Om_move` left them, which `Sca_hit_box` pushes from.
     pub sca_old: [i16; 2],
@@ -453,6 +488,7 @@ impl Default for ObjectRecord {
             world: Mat4x3::default(),
             work_m: Default::default(),
             matrix_turn: [0; 3],
+            blown_up: None,
             sca_old: [0; 2],
         }
     }
@@ -1506,6 +1542,7 @@ impl ObjectTable {
             world: Mat4x3::default(),
             work_m: Default::default(),
             matrix_turn: [0; 3],
+            blown_up: None,
             sca_old: [0; 2],
         };
         self.built = self.built.wrapping_add(1);
