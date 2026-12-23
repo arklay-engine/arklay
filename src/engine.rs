@@ -10822,6 +10822,25 @@ impl GameSession {
         }
     }
 
+    /// The fades over the status screen's `view`. `System_trans` adds a
+    /// script's over whatever the task shows, its black frames too, and the
+    /// task's own, fade 0, over those ([`Self::draw_room_fade`]). The room's
+    /// draw has the script's already.
+    fn draw_re2_status_fades(&mut self, view: Re2StatusView) {
+        if !matches!(view, Re2StatusView::Room(_)) {
+            for overlay in self.game.re2.fades_drawn.into_iter().rev().flatten() {
+                self.draw_fade(overlay);
+            }
+        }
+        if let Re2StatusView::Room(Some(alpha))
+        | Re2StatusView::Screen(Some(alpha))
+        | Re2StatusView::File(Some(alpha)) = view
+        {
+            self.framebuffer
+                .fade_to_color(crate::transition::FadeColor::Black, alpha);
+        }
+    }
+
     fn draw_fade(&mut self, overlay: transition::Overlay) {
         let color = match overlay.color {
             // The engine's own white fades of RE2 are type 1 in every channel.
@@ -12069,21 +12088,7 @@ impl GameSession {
         if let Some(view) = re2_status {
             // RE2's status screen fades on its own ticks, not RE 1's.
             self.menu_fade_draw = None;
-            if let Re2StatusView::Room(Some(alpha))
-            | Re2StatusView::Screen(Some(alpha))
-            | Re2StatusView::File(Some(alpha)) = view
-            {
-                self.framebuffer
-                    .fade_to_color(crate::transition::FadeColor::Black, alpha);
-            }
-            // `System_trans` adds a script's fades as it adds fade 0, over
-            // whatever the task shows, its black frames too. The room's
-            // draw has them already.
-            if !matches!(view, Re2StatusView::Room(_)) {
-                for overlay in self.game.re2.fades_drawn.into_iter().rev().flatten() {
-                    self.draw_fade(overlay);
-                }
-            }
+            self.draw_re2_status_fades(view);
         }
         self.draw_menu_fade();
         if let (Some(hud), Some(font)) = (&self.game.countdown_hud, &self.font) {
@@ -33333,6 +33338,35 @@ mod tests {
         assert_eq!(drawn(None, Some(black), Some(white)), 0);
         assert!(drawn(None, Some(white), Some(black)) > 0);
         assert_eq!(drawn(Some(black), Some(white), None), 0);
+    }
+
+    /// The status screen's fade is fade 0 too (`St_fade_out_set`), so it
+    /// darkens a script's white fade, which the room's draw already has.
+    #[test]
+    fn the_status_screens_fade_goes_over_a_scripts() {
+        use transition::{FadeColor, FadeTile, Overlay};
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_status_open_session(&pack, a);
+        session.game.re2.fades_drawn = [
+            Some(Overlay {
+                alpha: 0x80,
+                color: FadeColor::Tile(FadeTile { kind: 1, mask: 7 }),
+            }),
+            None,
+            None,
+        ];
+        let mut drawn = |view| {
+            session
+                .framebuffer
+                .fill_rect([0, 0, 320, 240], [90, 90, 90, 255]);
+            session.draw_re2_status_fades(view);
+            session.framebuffer.rgba[0]
+        };
+        assert_eq!(drawn(Re2StatusView::Screen(Some(255))), 0);
+        assert_eq!(drawn(Re2StatusView::File(Some(255))), 0);
+        assert!(drawn(Re2StatusView::Screen(None)) > 90);
+        assert_eq!(drawn(Re2StatusView::Room(None)), 90);
     }
 
     /// `Psx_main` runs `System_trans` outside the suspended game task, so a

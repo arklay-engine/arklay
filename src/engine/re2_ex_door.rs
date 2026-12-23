@@ -298,7 +298,7 @@ impl GameSession {
                         assets::decode_picture(&asset, assets::Geometry::Shipped, None).ok()
                     };
                     run.picture = picture(PICTURES[usize::from(stage_f)]);
-                    run.banner = picture(BANNER);
+                    run.banner = picture(BANNER).map(shown_banner);
                 }
                 Effect::Clip { clip, blend } => {
                     crate::player2::ex_door_clip(&mut self.game.re2.player, clip, blend);
@@ -421,7 +421,7 @@ impl GameSession {
                 });
             }
             if let (Some(passes), Some(picture)) = (view.revealed, run.picture.as_ref()) {
-                let veil = 0x7FFFu32.saturating_sub(u32::from(passes) * REVEAL_STEP) >> 7;
+                let veil = reveal_veil(passes);
                 self.framebuffer.with_screen(|screen| {
                     screen.draw_rgba_sprite_scaled(
                         picture,
@@ -430,7 +430,7 @@ impl GameSession {
                         255,
                     );
                 });
-                self.framebuffer.fade_to_black(veil.min(255) as u8);
+                self.framebuffer.fade_to_black(veil);
                 run.fades.draw_over(&mut self.framebuffer);
                 if let (Some(place), Some(banner)) = (view.banner, run.banner.as_ref()) {
                     self.framebuffer
@@ -474,6 +474,24 @@ impl GameSession {
         let (seconds, count) = self.game.re2_play_clock();
         format!("{f},{other},{last},{seconds},{count}")
     }
+}
+
+/// Fade 3 over the clear picture on the `passes`th pass that draws it.
+fn reveal_veil(passes: u16) -> u8 {
+    (0x8000u32.saturating_sub(u32::from(passes) * REVEAL_STEP) >> 7).min(255) as u8
+}
+
+/// The banner as the original shows it: Marni draws a texel's level as
+/// `c * 8 + 7`.
+fn shown_banner(mut banner: Image) -> Image {
+    for texel in banner.rgba.as_chunks_mut::<4>().0 {
+        for channel in &mut texel[..3] {
+            if *channel != 0 {
+                *channel |= 7;
+            }
+        }
+    }
+    banner
 }
 
 /// The banner at `place` (left, top, right, bottom). `MarniDrawPolyFT4`
@@ -550,6 +568,27 @@ mod tests {
         };
         assert_eq!(light.lights, [first, dark, dark]);
         assert_eq!(light.ambient, [5; 3]);
+    }
+
+    /// `Fade_set(0x203, -0x100, 7, 3)` starts at `0x7F00`, which the first
+    /// pass draws.
+    #[test]
+    fn the_clear_picture_comes_up_from_254() {
+        assert_eq!(
+            [1, 2, 64, 127, 128, 200].map(reveal_veil),
+            [254, 252, 128, 2, 0, 0]
+        );
+    }
+
+    /// The recordings show the banner's level 3 as 31 and 18 as 151.
+    #[test]
+    fn the_banners_levels_are_shown_as_marni_draws_them() {
+        let banner = shown_banner(Image {
+            width: 2,
+            height: 1,
+            rgba: vec![24, 148, 0, 0xFF, 255, 8, 123, 0],
+        });
+        assert_eq!(banner.rgba, [31, 151, 0, 0xFF, 255, 15, 127, 0]);
     }
 
     /// `Ex_trans_mv01`'s two fades over the kept frame, as the pictures of

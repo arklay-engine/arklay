@@ -615,7 +615,7 @@ impl ExDoor {
             camera: (self.sub < 3 && !self.done).then_some((self.eye, self.target, self.screen)),
             banner: self.banner,
             lines: [line(&self.typed[0]), line(&self.typed[1])],
-            press: self.press && !self.done,
+            press: self.press,
             revealed: self.revealed,
         }
     }
@@ -803,6 +803,29 @@ mod tests {
         );
         assert!(door.done());
         assert_eq!(door.trace(), "-");
+    }
+
+    /// `Ex_trans_mv04` prints PRESS ANY BUTTON before it tests the key, and
+    /// the picture it leaves is held: the text stays if it was lit.
+    #[test]
+    fn the_key_leaves_press_any_button_as_it_was() {
+        for lit in [true, false] {
+            let mut door = ExDoor::new();
+            let mut input = input(0x0F, 5);
+            run_to(&mut door, &input, 4);
+            let mut passes = 0;
+            // The key's pass counts on, so the text must be steady over it.
+            while door.left != [0; 2] || (door.wait & 0x1F) != if lit { 4 } else { 0x14 } {
+                door.tick(&input);
+                passes += 1;
+                assert!(passes < 2000, "the text never came");
+            }
+            assert_eq!(door.view().press, lit);
+            input.trigger = 0x80;
+            door.tick(&input);
+            assert!(door.done());
+            assert_eq!(door.view().press, lit);
+        }
     }
 
     /// The other stages' goal ends on its own end code, which leaves one
