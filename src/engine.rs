@@ -11418,7 +11418,7 @@ impl GameSession {
                 return;
             };
             let active = cut.mask_active & game.re2.mask_groups(room.current_cut);
-            let pieces = re2_masks_over_bars(&cut.masks, active);
+            let pieces = re2_masks_over_bars(&cut.masks, active, game.screen_offset());
             if !pieces.is_empty()
                 && let Some(page) = masks.page_for(pack, id, room.current_cut)
             {
@@ -23401,10 +23401,12 @@ fn swap_cbuff_view(
 const RE2_BARS: [[i32; 4]; 2] = [[0, 0, 320, 24], [0, 216, 320, 24]];
 
 /// The parts of a cut's active masks that lie inside [`RE2_BARS`], far to
-/// near: where each is on the mask page and on the screen.
+/// near: where each is on the mask page and on the screen, which has moved by
+/// `offset` (`sce_shake_on`).
 fn re2_masks_over_bars(
     masks: &[crate::mask::MaskSprite],
     active: u32,
+    offset: [i32; 2],
 ) -> Vec<([i32; 4], [i32; 4])> {
     let mut shown: Vec<_> = (masks.iter())
         .filter(|sprite| crate::mask::group_active(active, sprite.group))
@@ -23412,7 +23414,8 @@ fn re2_masks_over_bars(
     shown.sort_by_key(|sprite| std::cmp::Reverse(sprite.pos_data));
     (shown.into_iter())
         .flat_map(|sprite| {
-            let ((x, y), (w, h)) = (sprite.pos, sprite.size);
+            let (w, h) = sprite.size;
+            let (x, y) = (sprite.pos.0 + offset[0], sprite.pos.1 + offset[1]);
             let [u, v] = [sprite.uv.0, sprite.uv.1].map(i32::from);
             RE2_BARS.iter().filter_map(move |&[_, top, _, height]| {
                 let from = y.max(top);
@@ -43882,7 +43885,7 @@ mod tests {
     /// Room 612's monitor (`mrx_612_claire`): of the active masks only the
     /// rows inside a scene's bars are drawn again, the nearest last.
     #[test]
-    fn a_torn_frames_masks_lie_over_the_bars() {
+    fn only_the_masks_rows_inside_the_bars_are_drawn_again() {
         let mask = |pos, size, pos_data, group| crate::mask::MaskSprite {
             uv: (8, 16),
             pos,
@@ -43898,13 +43901,59 @@ mod tests {
             mask((0, 0), (40, 40), 0, 2),
         ];
         assert_eq!(
-            re2_masks_over_bars(&masks, 0b01),
+            re2_masks_over_bars(&masks, 0b01, [0; 2]),
             [
                 ([8, 32, 40, 16], [40, 216, 40, 16]),
                 ([8, 16, 40, 24], [0, 0, 40, 24]),
             ]
         );
-        assert_eq!(re2_masks_over_bars(&masks, 0b11).len(), 3);
+        assert_eq!(re2_masks_over_bars(&masks, 0b11, [0; 2]).len(), 3);
+        // A shaken screen moves them with the rest of the picture.
+        assert_eq!(
+            re2_masks_over_bars(&masks[..1], 0b01, [2, -4]),
+            [([8, 20, 40, 24], [2, 0, 40, 24])]
+        );
+    }
+
+    /// A torn frame's masks lie over the bars, and any other frame's under
+    /// them, as room 408's railing does.
+    #[test]
+    fn a_torn_frames_masks_lie_over_the_bars() {
+        let dir = TempDir::new();
+        let (pack, a, _b) = two_room_door_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.re2.reset_mask_groups();
+        session.sprite_anim_intensity = 0xF0;
+        let cut = session.loaded.room.current_cut;
+        session.game.re2.shown_cut = cut as u8;
+        session.loaded.room.cuts[cut].mask_active = u32::MAX;
+        session.loaded.room.cuts[cut].masks = vec![crate::mask::MaskSprite {
+            uv: (0, 0),
+            pos: (0, 0),
+            size: (40, 40),
+            pos_data: 0,
+            flags: 0,
+            group: 1,
+        }];
+        let page = Image {
+            width: 256,
+            height: 256,
+            rgba: [200, 100, 50, 255].repeat(256 * 256),
+        };
+        session.masks.room = Some(session.loaded.id);
+        session.masks.pages.insert(cut, page);
+        for (line, shown) in [(0, [0, 0, 0]), (74, [200, 100, 50]), (0, [0, 0, 0])] {
+            session.game.re2.torn_line = line;
+            session.render(&pack);
+            let pixel = |x: usize, y: usize| {
+                let at = (y * session.framebuffer.width as usize + x) * 4;
+                <[u8; 3]>::try_from(&session.framebuffer.rgba[at..at + 3]).unwrap()
+            };
+            assert_eq!(pixel(10, 10), shown, "line {line}");
+            assert_eq!(pixel(160, 10), [0; 3], "the bar beside it, line {line}");
+            assert_eq!(pixel(10, 30), [200, 100, 50], "below the bar, line {line}");
+        }
     }
 
     /// The cutscene letterbox bars ramp in while the bank-5 intensity flag is
