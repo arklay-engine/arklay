@@ -6708,6 +6708,13 @@ impl Mover<'_, '_> {
             *turned = [false; 2];
         }
         let (clips, keyframes) = self.tick.banks.get(self.work.bank);
+        let stray;
+        let clips = if usize::from(self.work.move_no) < clips.len() {
+            clips
+        } else {
+            stray = stray_clips(clips, self.work.move_no);
+            &stray
+        };
         let Some(clip) = clips.get(usize::from(self.work.move_no)) else {
             return true;
         };
@@ -9915,29 +9922,59 @@ fn frame_past_end(clips: &[Clip], clip: usize, count: u8) -> Option<(usize, usiz
     None
 }
 
+/// Word `index` of the EDD the clips were parsed from: a clip's count and
+/// offset within the table, a frame's word after it. The parsed clips stand in
+/// for the bytes, laid end to end after their table as the shipped models have
+/// them. `None` past the last frame.
+fn clip_word(clips: &[Clip], index: usize) -> Option<u32> {
+    let table = clips.len();
+    if index < table {
+        let before: usize = clips[..index].iter().map(|clip| clip.frames.len()).sum();
+        let offset = (table + before) * 4;
+        return Some(clips[index].frames.len() as u32 | (offset as u32) << 16);
+    }
+    let frame = clips
+        .iter()
+        .flat_map(|clip| &clip.frames)
+        .nth(index - table)?;
+    Some((u32::from(frame.keyframe) | frame.flags) | u32::from(frame.timing) << 16)
+}
+
 /// `get_null_pos` on a clip past the table (`Mot_play_init`'s `0xFF`): the
 /// original reads the EDD's bytes as they lie, so a frame's word is taken as
-/// the clip's count and offset. The parsed clips stand in for those bytes,
-/// laid end to end after their table as the shipped models have them.
+/// the clip's count and offset ([`clip_word`]).
 fn stray_keyframe(clips: &[Clip], move_no: u8, move_cnt: u8) -> Option<u16> {
-    let table = clips.len();
-    let word = |index: usize| -> Option<u32> {
-        if index < table {
-            let before: usize = clips[..index].iter().map(|clip| clip.frames.len()).sum();
-            let offset = (table + before) * 4;
-            return Some(clips[index].frames.len() as u32 | (offset as u32) << 16);
-        }
-        let frame = clips
-            .iter()
-            .flat_map(|clip| &clip.frames)
-            .nth(index - table)?;
-        Some((u32::from(frame.keyframe) | frame.flags) | u32::from(frame.timing) << 16)
-    };
+    let word = |index| clip_word(clips, index);
     let mut at = (word(usize::from(move_no))? >> 16) as usize / 4 + usize::from(move_cnt);
     while word(at)? & FRAME_SKIPPED != 0 {
         at += 1;
     }
     Some(word(at)? as u16 & 0xFFF)
+}
+
+/// The clips up to `move_no`, a clip past the table, with only that one in
+/// them, as `Joint_move` and `J_seq` read it: a frame's word is its count and
+/// offset ([`clip_word`]), and the frames there may be the table's own words.
+/// Room 601's `main_17` has Sherry play clip 15 of a room bank of two: word
+/// 15 is 13 frames from offset 0. No clips when the word is past the bytes.
+fn stray_clips(clips: &[Clip], move_no: u8) -> Vec<Clip> {
+    let Some(header) = clip_word(clips, usize::from(move_no)) else {
+        return Vec::new();
+    };
+    let first = (header >> 16) as usize / 4;
+    // `J_seq` poses a frame before it tests the count.
+    let count = (header & 0xFFFF).max(1) as usize;
+    let frames = (first..first + count)
+        .map_while(|at| clip_word(clips, at))
+        .map(|word| ClipFrame {
+            keyframe: (word & 0xFFF) as u16,
+            timing: (word >> 16) as u16,
+            flags: word & !0xFFF,
+        })
+        .collect();
+    let mut stray = vec![Clip::default(); usize::from(move_no)];
+    stray.push(Clip { frames });
+    stray
 }
 
 pub(crate) fn rotate(angle: u16, x: i32, z: i32) -> (i32, i32) {
@@ -17607,6 +17644,32 @@ mod tests {
         assert_eq!(stray_keyframe(&clips, 3, 1), Some(42));
         assert_eq!(stray_keyframe(&clips, 3, 0), Some(12));
         assert_eq!(stray_keyframe(&clips, 0xFF, 0), None, "past the bytes");
+    }
+
+    /// Room 601's `main_17` gives Sherry clip 15 of a room bank of two: the
+    /// word there is a frame of clip 0, whose index is the count (13) and whose
+    /// upper half the offset (0), so she plays the table's own words and the
+    /// frames after it.
+    #[test]
+    fn a_clip_past_the_table_plays_what_lies_there() {
+        let frames = |count: u16| {
+            let frame = |keyframe| ClipFrame {
+                keyframe,
+                timing: 0,
+                flags: 0,
+            };
+            Clip {
+                frames: (0..count).map(frame).collect(),
+            }
+        };
+        let clips = vec![frames(30), frames(40)];
+        let stray = stray_clips(&clips, 15);
+        assert_eq!(stray.len(), 16);
+        assert!(stray[..15].iter().all(|clip| clip.frames.is_empty()));
+        let played: Vec<u16> = stray[15].frames.iter().map(|f| f.keyframe).collect();
+        assert_eq!(played, [30, 40, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        assert!(stray_clips(&clips, 0xFF).is_empty(), "past the bytes");
+        assert!(stray_clips(&[], 3).is_empty(), "a bank with no clips");
     }
 
     /// `Em_25`'s death on a wall starts its 8-frame clip 1 at `Move_cnt` 9:
