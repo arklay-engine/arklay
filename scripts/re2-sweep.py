@@ -1283,15 +1283,18 @@ def recorded(refs: Path, run: dict, held: contextlib.ExitStack) -> bool:
     can't start on the old run meanwhile. (A runner that had read the old run before then records it all the
     same; its reference says another `record` than the run's, and `same_record` has it refused.) What a failed
     recording left beside the reference (`<name>.recording`) is no reference."""
-    dest = reference_of(run, refs)
-    try:
-        held.enter_context(runner().reference_lock(dest))
-    except ValueError:
-        return True
-    except OSError:
-        # No folder to lock in: no reference either.
-        return False
-    return dest.exists() or dest.with_name(dest.name + ".replaced").exists()
+    found = False
+    # The one its `ref` names and its own name's: the run made in its place would be on that one.
+    for dest in sorted({reference_of(run, refs), refs / run["name"]}):
+        try:
+            held.enter_context(runner().reference_lock(dest))
+        except ValueError:
+            return True
+        except OSError:
+            # No folder to lock in: no reference either.
+            return False
+        found |= dest.exists() or dest.with_name(dest.name + ".replaced").exists()
+    return found
 
 
 def generate(args) -> int:
@@ -1336,9 +1339,9 @@ def generate(args) -> int:
                     # arguments: the setup's place is the reference's once `judge` has seen it.
                     same = all(old.get(key) == run.get(key) for key in ("record", "input", "ticks"))
                     if not same and (not args.force or recorded(refs, old, held)):
-                        # A reference is never replaced, and the run's name, or its `ref`, is its reference's.
+                        # A reference is never replaced, and the run's name is its reference's, with its `ref`'s beside it.
                         print(f"{run['name']}: the room files now give another entry; the run's is kept ("
-                              + (f"it has a reference, {reference_of(old, refs)}, recorded from the old one: only once "
+                              + (f"it has a reference, {' or '.join(str(path) for path in sorted({reference_of(old, refs), refs / old['name']}))}, recorded from the old one: only once "
                                  "that is removed, here and wherever it was sent, does --force replace the run"
                                  if args.force else "--force replaces it and drops its result") + ")")
                         run = old
@@ -2209,8 +2212,9 @@ def self_test() -> int:
         refs = Path(tmp) / "refs"
         (refs / "y").mkdir(parents=True)
         with contextlib.ExitStack() as held:
-            if not recorded(refs, {"name": "x", "ref": "y"}, held) or recorded(refs, {"name": "x"}, held):
-                print("re2-sweep self-test FAILED: a run's second reference isn't counted as its recording", file=sys.stderr)
+            seen = [recorded(refs, run, held) for run in ({"name": "x", "ref": "y"}, {"name": "y", "ref": "z"}, {"name": "v"})]
+            if seen != [True, True, False]:
+                print(f"re2-sweep self-test FAILED: a run's two references count as its recording: {seen}", file=sys.stderr)
                 return 1
         if reference_of({"name": "x"}, Path("r")) != Path("r/x") or reference_of({"name": "x", "ref": "y"}, Path("r")) != Path("r/y"):
             print("re2-sweep self-test FAILED: a run's reference", file=sys.stderr)
