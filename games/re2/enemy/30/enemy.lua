@@ -64,6 +64,10 @@ local PULSE_W4 <const> = 31
 
 -- Part 4, the eye.
 local EYE_PART <const> = 4
+
+-- The arm, and the part, never drawn, whose mesh is the arm before it grows.
+local ARM <const> = 6
+local SPARE_ARM <const> = 0x10
 -- Part 0x12, hung on `enemy_work[0]`'s part 8, which room 219's landing sprays.
 local SPRAY_PART <const> = 0x12
 
@@ -197,6 +201,9 @@ local function init(e)
     -- The parts start smaller (`Size_x` to `_z` 0xc28, 0xeb8 and 0xc28) and
     -- grow in the scene; arklay draws them at their own size.
     e:set_parts0_y(0xEB8)
+    -- The arm (part 6) and the spare part 0x10, which isn't drawn, have each
+    -- other's meshes until routine 10's arm grows.
+    e:draw_mesh(ARM, SPARE_ARM)
     -- Parts 1, 2, 4 (with `FUN_004e0070`, every part by 4's) and 5 on their
     -- first weights, 0x1000, and 4's second 0.
     for _, index in ipairs({ W1, W2, W4, W5 }) do
@@ -273,7 +280,7 @@ local SCENE_BLOOD <const> = {
 -- 14 until the room's event raises `Sce_free0`'s bit 0, plays clip 18, holds
 -- clip 15's first frame for 90 ticks, plays it, holds clip 19's first frame
 -- for 90 ticks and plays it, and goes on to routine 1. What it does to its
--- parts (their growth, its arm's model, the eye's texture) isn't drawn.
+-- parts' sizes and to the eye's texture isn't drawn.
 local function scene(e)
     local sub = e:routine(2)
     -- Until it changes, parts 1 and 2 swell by `BYTE_0052a350`.
@@ -310,6 +317,9 @@ local function scene(e)
             e:set_timer(2, 1)
         end
         e:add_speed_xz()
+        if e:move_cnt() == 0x76 then
+            e:draw_mesh(ARM, ARM)
+        end
     elseif sub == 3 then
         local was_zero, now = timer0_down(e)
         if was_zero then

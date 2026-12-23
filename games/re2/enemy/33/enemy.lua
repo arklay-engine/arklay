@@ -152,6 +152,8 @@ local function init(e)
     e:set_var(AT_EM_FLG, 0x28)
     e:set_be_flg(e:be_flg() | 0x1C000000)
     e:set_neck_flags(0)
+    -- All 29 parts are drawn by their own place (`Be_flg |= 0x8000`).
+    e:view_parts_alone((1 << 29) - 1)
     -- `Atd[0]`: `W` and `D` 1200, `Ofs_y` -2000, `At_w` and `At_d` 1100 and
     -- `At_h` 2000.
     e:set_body_box(-2000, 0x44C, 2000, 0x4B0)

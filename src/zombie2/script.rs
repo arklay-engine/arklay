@@ -13517,6 +13517,14 @@ mod tests {
             function e:sca_struck() return false end
             function e:sca_info() return 0 end";
 
+        /// `FUN_00496a80` raises `Be_flg`'s 0x8000 on its 29 parts: each is
+        /// drawn by its own place.
+        #[test]
+        fn the_init_has_every_part_of_g3_drawn_by_its_own_place() {
+            let (_, log) = run(&g3(), BODY, 1, &["view_parts"]);
+            assert_eq!(log, [format!("view_parts_alone({})", 0x1FFF_FFFF)]);
+        }
+
         /// Every routine G3 starts (`FUN_00496c90`'s 1 to 9) moves it: one
         /// without a branch would leave it standing until it's killed.
         #[test]
@@ -14642,6 +14650,28 @@ mod tests {
                 eval::<(i64, i64)>(&lua, "return w.vars[26], w.vars[27]"),
                 (3796, 3796)
             );
+        }
+
+        /// The init of every type but 1 and 3 swaps the arm's mesh with part
+        /// 0x10's (`0x48a540`), and the scene's clip 18 swaps them back at
+        /// its frame 0x76 (`0x48c625`).
+        #[test]
+        fn the_arm_has_the_spare_parts_mesh_until_the_scene_grows_it() {
+            for (low, swapped) in [(0, true), (1, false), (2, true), (3, false), (4, true)] {
+                let setup = format!("w.kind = 0x4000 | {low}");
+                let (_, log) = run(&g1(), &setup, 1, &["draw_mesh"]);
+                let swap: &[&str] = if swapped { &["draw_mesh(6,16)"] } else { &[] };
+                assert_eq!(log, swap, "Type {low}");
+            }
+            for (at, back) in [(0x75, false), (0x76, true), (0x77, false)] {
+                let setup = format!(
+                    "w.kind = 0x4000 w.r = {{ [0] = 1, 10, 2, 0 }}
+                     function e:move_cnt() return {at} end"
+                );
+                let (_, log) = run(&g1(), &setup, 1, &["draw_mesh"]);
+                let swap: &[&str] = if back { &["draw_mesh(6,6)"] } else { &[] };
+                assert_eq!(log, swap, "{at:#x}");
+            }
         }
 
         /// Sub 3 shakes part 2 from under 0x28 ticks left: `Timer2` (a
