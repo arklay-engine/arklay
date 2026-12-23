@@ -9995,9 +9995,7 @@ impl GameState {
         // hand-back tick too: an area someone or something arrives in starts
         // its event from the next tick's pass. An open door only sets `Game`
         // to 1 ([`Re2State::stopped_door`]); the rest test nothing.
-        if (self.re2.areas_stopped || self.re2.objects_key_stop)
-            && action.sce == crate::scd2::host::SCE_EVENT
-        {
+        if self.re2.events_stopped() && action.sce == crate::scd2::host::SCE_EVENT {
             return;
         }
         if action.sce == crate::scd2::host::SCE_WINDOWS {

@@ -1627,6 +1627,12 @@ impl UserData for Api {
             world.status_or &= !(bits as u32);
             Ok(())
         });
+        // `BYTE_0098f07a`: 4 or 5 for frames of twice play's length, 2 for
+        // play's own again.
+        methods.add_method_mut("slow_frames", |_, e, on: bool| {
+            e.em().world.slow_frames = Some(on);
+            Ok(())
+        });
         // Whether any of `bits` is set in `fg_status`'s first word.
         methods.add_method_mut("status", |_, e, bits: i64| {
             let world = &e.em().world;
@@ -16649,6 +16655,10 @@ mod tests {
             assert_eq!(fires.len(), 15);
             assert_eq!(fires[0], "call_effect(3,31,20480,0,0,-1800,0)");
             assert_eq!(fires[1], "call_effect(3,31,20480,0,0,-2500,0)");
+            // The frames last twice as long from the burst to the last step.
+            let slowed = |ticks| scene(ticks, "", &["slow_frames"]).2;
+            assert_eq!(slowed(179), ["slow_frames(true)"]);
+            assert_eq!(slowed(180), ["slow_frames(true)", "slow_frames(false)"]);
             assert_eq!(scene(174, "", &[]).0, 8);
             let (step, _, log) = scene(175, "", &["set_died", "set_player_pos"]);
             assert_eq!(step, 9);
@@ -21395,7 +21405,7 @@ mod tests {
 
         /// `Em36_Init` leaves the stagger and `+0x226` as the work's memory
         /// held them. For a Leon who comes to him through scenario B
-        /// (`story_route_606_leon_b`'s recording) that is 0xF3 and 0xF212,
+        /// (recorded on the way there from room 606) that is 0xF3 and 0xF212,
         /// whose 2 has no hit break the scene's walk.
         #[test]
         fn the_init_keeps_the_stagger_and_the_flags_a_setup_hands_over() {
@@ -21409,6 +21419,9 @@ mod tests {
             assert_eq!(state(""), [0, 0, 0, 0]);
             let held = "w.vars[6] = 0xF3 w.vars[24] = 0xF212 w.vars[7] = 9";
             assert_eq!(state(held), [0, 0xF3, 0xF212, 0], "the quake's is its own");
+            // `Em_36` counts the stagger down on the init's tick too.
+            let counts = "w.vars[6] = 1 w.vars[24] = 1";
+            assert_eq!(state(counts), [15, 0, 0, 0]);
             // The magnum's second hit in the scene's walk.
             let routine = |setup: &str| -> Vec<i64> {
                 let setup = format!("{HIT} w.r = {{ [0] = 2, 5, 0, 0 }} {setup}");

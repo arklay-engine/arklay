@@ -1297,6 +1297,7 @@ fn run_zombie(
         banks,
         flag_ops: Vec::new(),
         status_and_not: 0,
+        slow_frames: None,
         cut: None,
         cut_load: false,
         lights: Vec::new(),
@@ -1323,6 +1324,7 @@ fn run_zombie(
     let flag_ops = std::mem::take(&mut world.flag_ops);
     let cut = world.cut;
     let cut_load = world.cut_load;
+    let slow_frames = world.slow_frames;
     let lights = std::mem::take(&mut world.lights);
     let sub1 = world.sub1;
     let objects = std::mem::take(&mut world.objects);
@@ -1358,6 +1360,7 @@ fn run_zombie(
     for (bank, index, op) in flag_ops {
         re2.set_flag(bank, index, op);
     }
+    re2.slow_frames = slow_frames.unwrap_or(re2.slow_frames);
     re2.kills = re2.kills.wrapping_add(kills);
     // The alligator moves the gas tank it bites and takes it in its jaws
     // (`FUN_004697f0`).

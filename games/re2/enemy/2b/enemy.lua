@@ -1292,6 +1292,7 @@ local function ending(e)
     end
     if step == 7 then
         e:kill_effect_group(0x82)
+        e:slow_frames(true)
         e:set_status(STATUS_QUAKE)
         local x, _, z = e:pos()
         e:set_be_flg(e:be_flg() | 0x400)
@@ -1340,6 +1341,7 @@ local function ending(e)
         return
     end
     if step == 9 and e:sce_free(1) == 4 then
+        e:slow_frames(false)
         settle(e)
         local _, y = e:pos()
         e:set_pos(e:var(DIED_X), y, e:var(DIED_Z))

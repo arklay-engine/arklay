@@ -138,7 +138,6 @@ local function init(e)
             e:set_var(index, 0)
         end
     end
-    e:set_flags(e:var(HELD_FLAGS))
     -- `Atd[0]`: `Ofs_x` -2000, `Ofs_y` -1500, `At_w`, `At_d`, `W` and `D`
     -- 6000 and `At_h` 1500.
     e:set_body_box(-1500, 6000, 1500, 6000)
@@ -1356,6 +1355,10 @@ local function neck(e)
 end
 
 function update(e)
+    -- The init's tick counts the memory's stagger down before it runs.
+    if e:routine(0) == 0 then
+        e:set_flags(e:var(HELD_FLAGS))
+    end
     -- The stagger runs down a step every 16 ticks, and ends at 0.
     if e:flags() & F_STAGGER ~= 0 then
         local count = e:var(STAGGER_CNT)

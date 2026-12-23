@@ -1127,7 +1127,7 @@ pub struct Neck {
     /// Where the player's body was when `position` was last placed, so the
     /// head can follow the tick's pushes ([`follow_pushes`]).
     pub body: Option<[i32; 3]>,
-    /// A script of this tick moved or turned the body in play: a stopped
+    /// A script or an enemy of this tick moved or turned the body: a stopped
     /// tick's draw puts the head there ([`player_move`]).
     pub moved: bool,
 }
@@ -2493,9 +2493,10 @@ pub(crate) fn player_move_with<'a>(
         // tick's pushes move (`Die`'s slow motion, which stops two ticks in
         // three while an enemy's boxes still push the dead player). What
         // moved the body before the tick (a door's new position, for one)
-        // it doesn't follow, but for this tick's scripts: `Joint_trans2` draws
-        // the player where their `pos_set` puts it (room 213's scene, which
-        // raises the stop on the same pass).
+        // it doesn't follow, but for this tick's scripts and enemies:
+        // `Joint_trans2` draws the player where a `pos_set` puts it (room
+        // 213's scene, which raises the stop on the same pass) or an enemy's
+        // move does (Mr. X's end in room 702, likewise).
         if moved {
             place_neck(work, player, tick);
         }

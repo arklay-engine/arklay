@@ -999,6 +999,7 @@ local function explode(e)
         e:set_var(JAW_A, 0)
         e:set_var(SNAP, 0)
         e:clear_status(0x100)
+        e:slow_frames(false)
         return
     elseif sub == 0 then
         e:sound(4)
@@ -1032,6 +1033,7 @@ local function explode(e)
         e:blow_part(7, (e:angle() + 0x800) & 0xFFFF, 0, -10, 0, 0x202038, 0, true)
         blast_blood(e)
         tank_blasts(e)
+        e:slow_frames(true)
         e:se_on(0x20F0001)
         e:set_var(BLAST_DIR, (e:angle() + 0xA0) & 0xFFFF)
         -- `Timer3`: the ticks the burst tank is still drawn.

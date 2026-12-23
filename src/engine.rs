@@ -1154,10 +1154,13 @@ fn run_lua_tick_hooks(lua: Option<&lua::LuaVm>, game: &mut game::GameState, mess
 /// or a pause-menu screen (menu, item box, pickup viewer, map, file, save
 /// screen or gameplay modal) owns the screen the original clears its
 /// game-active flag and runs on the 16 ms non-gameplay limiter, so the port
-/// steps those at the same wall-clock rate.
-fn session_tick_interval(door_active: bool, menu_active: bool) -> f64 {
+/// steps those at the same wall-clock rate. RE 2 slows its frames to twice
+/// play's length for a moment ([`crate::scd2::host::Re2State::slow_frames`]).
+fn session_tick_interval(door_active: bool, menu_active: bool, slow: bool) -> f64 {
     if door_active || menu_active {
         UI_TICK_MS
+    } else if slow {
+        TICK_MS * 2.0
     } else {
         TICK_MS
     }
@@ -6427,6 +6430,15 @@ impl GameSession {
         }
     }
 
+    /// The wall time of the session's next tick.
+    fn tick_interval(&self) -> f64 {
+        session_tick_interval(
+            self.door_tick_rate(),
+            self.ui_tick_rate(),
+            self.game.is_re2_room && self.game.re2.slow_frames,
+        )
+    }
+
     /// Whether the interactive loop ticks at the screens' 60 Hz: a frozen
     /// room's screen, except RE 2's typewriter save screen, whose
     /// `Card_access` runs at the game's 30 Hz (`Cardaccess_init` keeps
@@ -7606,9 +7618,10 @@ impl GameSession {
     /// ([`game::GameState::step_re2_play_clock`]), by the rate the frame leaves
     /// in `BYTE_0098F07A`: `Status` (`0x501BD0`) sets 0, 60 frames a
     /// second, as it starts and `St_exit` 2 as it ends, and `Door_move`
-    /// (`0x450120`) sets 0 on its first pass and `Door_exit` 2. The
-    /// original's other writers of the rate (the computer, the results, the
-    /// slowed frames of `0x469E90` and `0x482630`) are not followed here.
+    /// (`0x450120`) sets 0 on its first pass and `Door_exit` 2. Two enemies'
+    /// ends slow it ([`crate::scd2::host::Re2State::slow_frames`]). The
+    /// original's other writers of the rate (the computer, the results) are
+    /// not followed here.
     fn step_re2_play_clock(&mut self) {
         // A host overlay's ticks are arklay's own: the game's frames stand.
         if !self.game.is_re2_room || self.host_overlay() {
@@ -7627,8 +7640,12 @@ impl GameSession {
             .transition
             .as_ref()
             .is_some_and(|session| session.transition.re2_door_moves());
+        let fast = status || door;
+        self.game.re2.slow_frames &= !fast;
+        // `WinMain`'s table by the rate over two: 1, 2 and 4 sixtieths.
+        let slow = self.game.re2.slow_frames;
         self.game
-            .step_re2_play_clock(if status || door { 1 } else { 2 });
+            .step_re2_play_clock(if fast { 1 } else { 2 << u32::from(slow) });
     }
 
     /// Whether the status screen (or the item box on it) has `Cut_no` at 0
@@ -13686,9 +13703,7 @@ impl App {
                 TICK_MS
             }
             Mode::Boot | Mode::Load(_) | Mode::Save(_) => UI_TICK_MS,
-            Mode::Play(session) => {
-                session_tick_interval(session.door_tick_rate(), session.ui_tick_rate())
-            }
+            Mode::Play(session) => session.tick_interval(),
             Mode::Movie(_) => TICK_MS,
             // The RESULT/epilogue state machines step once per 30 Hz frame,
             // exactly like the reference's `Task_sleep(1)` loop.
@@ -16786,9 +16801,7 @@ fn run_game_trace(app: &mut App, options: &trace::TraceOptions<'_>) -> Result<()
         // The wall time this frame takes when played: a door's frames run on
         // the 16 ms limiter, and the sound WAV mixes that much sound for it.
         let frame_ms = match &app.mode {
-            Mode::Play(session) => {
-                session_tick_interval(session.door_tick_rate(), session.ui_tick_rate())
-            }
+            Mode::Play(session) => session.tick_interval(),
             _ => TICK_MS,
         };
         // The reference's `game_loop` hook emits no line while the DIED screen
@@ -23936,6 +23949,30 @@ fn apply_re2_scripts_player(game: &mut game::GameState, player: &mut player::Pla
     apply_re2_pending_player(game, player);
 }
 
+/// What a tick's enemies and scene characters did to the player's place and
+/// turn, before `Player_move`: the head follows as it does the scripts'
+/// ([`apply_re2_scripts_player`]).
+fn apply_re2_enemies_player(game: &mut game::GameState, player: &mut player::PlayerState) {
+    let work = &mut game.re2.player;
+    let (turn, place, height) = (
+        work.turn_to.take(),
+        work.move_to.take(),
+        work.lift_to.take(),
+    );
+    work.neck.moved |= turn.is_some() || place.is_some() || height.is_some();
+    if let Some(angle) = turn {
+        player.angle = angle;
+        game.entities[0].angle = angle;
+    }
+    if let Some([x, z]) = place {
+        player.pos[0] = x;
+        player.pos[2] = z;
+    }
+    if let Some(y) = height {
+        player.pos[1] = y;
+    }
+}
+
 /// A driver's warp (`set_player_pos`) with no scheduler pass to wait for:
 /// the player is there now.
 fn apply_re2_driver_warp(game: &mut game::GameState, player: &mut player::PlayerState) {
@@ -24795,17 +24832,7 @@ fn tick_room_timed(
         // frame's draw writes again before anything but `Rot_neck`'s aim
         // reads it.
         context.game.re2.player.kami_rot05 = false;
-        if let Some(angle) = context.game.re2.player.turn_to.take() {
-            context.player.angle = angle;
-            context.game.entities[0].angle = angle;
-        }
-        if let Some([x, z]) = context.game.re2.player.move_to.take() {
-            context.player.pos[0] = x;
-            context.player.pos[2] = z;
-        }
-        if let Some(y) = context.game.re2.player.lift_to.take() {
-            context.player.pos[1] = y;
-        }
+        apply_re2_enemies_player(context.game, context.player);
     }
     // A started room has no spawn state: its first live tick runs
     // `Player_move` from `Pl_init`'s routines after the scripts, as
@@ -33502,6 +33529,21 @@ mod tests {
         }
         assert!(session.debug_menu.is_none(), "opened and closed");
         assert_eq!(session.game.re2_play_clock(), (3, 19));
+
+        // Mr. X's end: frames of twice the length, until something else
+        // writes the rate.
+        session.game.re2.slow_frames = true;
+        assert_eq!(session.tick_interval(), TICK_MS * 2.0);
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 23));
+        session.game.re2_item_get = Some(window);
+        session.re2_item_ticks = RE2_STATUS_INIT;
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 24));
+        session.game.re2_item_get = None;
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 26));
+        assert_eq!(session.tick_interval(), TICK_MS);
     }
 
     /// `Sce_Status` sets `Game` to 1: the status screen opens on the next
@@ -48082,9 +48124,11 @@ off_0010:
 
     #[test]
     fn the_session_step_switches_to_the_door_interval() {
-        assert_eq!(session_tick_interval(false, false), TICK_MS);
-        assert_eq!(session_tick_interval(true, false), UI_TICK_MS);
-        assert_eq!(session_tick_interval(false, true), UI_TICK_MS);
+        assert_eq!(session_tick_interval(false, false, false), TICK_MS);
+        assert_eq!(session_tick_interval(true, false, false), UI_TICK_MS);
+        assert_eq!(session_tick_interval(false, true, false), UI_TICK_MS);
+        assert_eq!(session_tick_interval(false, false, true), TICK_MS * 2.0);
+        assert_eq!(session_tick_interval(false, true, true), UI_TICK_MS);
         // The original's door pass runs on the 16 ms non-gameplay limiter, so
         // a 300-pass door file takes about 4.8 s rather than the 10 s the
         // 30 Hz gameplay step would give.
@@ -57107,6 +57151,32 @@ proc main_01 { copy(10, 26); evt_end(0); }",
             assert_eq!(moved, pos.is_some() || angle.is_some(), "{pos:?} {angle:?}");
         }
         assert_eq!(player.pos, [3500, 0, -2500]);
+    }
+
+    /// An enemy that stands the player elsewhere and stops the tick takes the
+    /// head along: Mr. X's end in room 702.
+    #[test]
+    fn an_enemys_move_of_the_player_takes_the_head_along() {
+        let mut game = game::GameState::default();
+        let mut player = player::spawn(game.id, &RoomState::default());
+        player.pos = [-16230, 0, -22252];
+        apply_re2_enemies_player(&mut game, &mut player);
+        assert!(!game.re2.player.neck.moved, "none did");
+        game.re2.player.turn_to = Some(337);
+        game.re2.player.move_to = Some([-19025, -20861]);
+        game.re2.player.lift_to = Some(200);
+        apply_re2_enemies_player(&mut game, &mut player);
+        assert_eq!((player.pos, player.angle), ([-19025, 200, -20861], 337));
+        assert!(game.re2.player.neck.moved);
+        for of in [
+            |work: &mut crate::player2::Work| work.turn_to = Some(338),
+            |work: &mut crate::player2::Work| work.move_to = Some([0, 0]),
+        ] {
+            game.re2.player.neck.moved = false;
+            of(&mut game.re2.player);
+            apply_re2_enemies_player(&mut game, &mut player);
+            assert!(game.re2.player.neck.moved);
+        }
     }
 
     /// A start whose load's scripts moved the player (`pos_set` in the
