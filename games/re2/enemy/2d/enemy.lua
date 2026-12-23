@@ -15,8 +15,8 @@
 --
 -- The grab (`Routine_1` 4, `FUN_00484640`) puts the player in routine 5 on
 -- this body's second bank; the player's side is `em_damage_table_real[0x1d]`
--- (`FUN_00484a80`, `Mover::em2d_held`). Not ported yet: the shadow
--- (`Kage_work_set`).
+-- (`FUN_00484a80`, `Mover::em2d_held`). The init's shadow (`Kage_work_set`)
+-- never shows: `Be_flg` has 0x400.
 
 local HOME_ANGLE <const> = 0 -- `+0x218`: `Cdir_y` at the init.
 local HOME_X <const> = 1 -- `+0x21c`: `Pos_x` at the init.

@@ -1108,6 +1108,7 @@ impl Zombie {
         self.running.clear();
         self.sizes = PartSizes::default();
         self.drawn.clear();
+        self.last_draw.clear();
         self.kage_pos = None;
         self.shadow_half = None;
         self.shadow_half_z = None;
@@ -6636,6 +6637,7 @@ mod tests {
         };
         // Nothing drawn yet: under the body.
         assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
+        assert!(zombie.kage_on_root);
         draw(&mut zombie, [1500, high, 1500]);
         assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
         draw(&mut zombie, [500, high, 500]);

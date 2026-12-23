@@ -299,6 +299,8 @@ impl Em22<'_, '_, '_, '_> {
         }
         self.em.root_ck();
         if self.em.world.stopped {
+            // Drawn where it is.
+            self.l.last_part2 = self.l.part2;
             return;
         }
         if self.em.z.damage_cnt & 0x7F != 0 {

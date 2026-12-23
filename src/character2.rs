@@ -7184,6 +7184,27 @@ pub(crate) mod tests {
         }
     }
 
+    /// `Game_loop` reads a licker's `Ground` under its third part before the
+    /// draw places that again: a draw behind while it runs, and where it
+    /// stands once it is stopped.
+    #[test]
+    fn a_lickers_ground_is_sought_a_draw_behind() {
+        let places = |zombie: &crate::zombie2::Zombie| {
+            let licker = zombie.licker.as_ref().unwrap();
+            [false, true].map(|held| licker.kage_pos(held))
+        };
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.licker = Some(Box::default());
+        tick_of_id(0x22, "", &mut zombie);
+        let [last, now] = places(&zombie);
+        assert_eq!(last, [0; 3]);
+        assert_ne!(now, [0; 3]);
+        let mut game = GameState::default();
+        game.re2.set_enemies_stopped(true);
+        tick_in(&mut game, 0x22, "", &mut zombie);
+        assert_eq!(places(&zombie), [now; 2]);
+    }
+
     /// `FUN_00461f90` and the spider's `FUN_004719f0` set a flung part's
     /// `Be_flg` 0x40, which stops the draw composing it: it leaves from where
     /// the last draw left it, not from this tick's pose.
@@ -7221,7 +7242,11 @@ pub(crate) mod tests {
 
     /// One tick of an enemy that is only `id`, with `script` as its `update`'s
     /// file, and the game after it.
-    fn tick_of_id(id: u8, script: &str, zombie: &mut crate::zombie2::Zombie) -> GameState {
+    pub(crate) fn tick_of_id(
+        id: u8,
+        script: &str,
+        zombie: &mut crate::zombie2::Zombie,
+    ) -> GameState {
         let mut game = GameState::default();
         tick_in(&mut game, id, script, zombie);
         game
