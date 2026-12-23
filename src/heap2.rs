@@ -64,7 +64,7 @@ pub trait Source: Send + Sync {
 pub struct Files(pub Option<Arc<dyn Source>>);
 
 impl Files {
-    fn read(&self, entry: &str) -> Option<Arc<[u8]>> {
+    pub(crate) fn read(&self, entry: &str) -> Option<Arc<[u8]>> {
         self.0.as_ref()?.read(entry)
     }
 }

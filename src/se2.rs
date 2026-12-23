@@ -272,6 +272,91 @@ impl Edh {
     }
 }
 
+/// The room bank's table and tones as `Snd_se_on` and `Snd_se_walk` read them
+/// after the room's `rbj_reset`: `Replace_rdt` leaves their pointers on what
+/// its compaction left after the kept animation banks, not on the sound
+/// sections ([`crate::rdt2::replace`]). The samples aren't affected: `SsPlay`
+/// plays the slot's buffer, which `SsLoadBanks` made at the load.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoomSound {
+    /// The RDT as `Replace_rdt` left it.
+    image: Vec<u8>,
+    /// `pEdt_adr[2]`, `0x6934A8` and `Mem_top`, as offsets in it.
+    edt: usize,
+    vh: usize,
+    top: usize,
+}
+
+impl RoomSound {
+    /// `Replace_rdt` with `fg_rbj_set` as `flags` on a room's RDT, the file
+    /// as the original loads it; returns `fg_rbj_set` as it leaves it too.
+    /// `None` for an RDT it does nothing to, or one it can't be followed on.
+    pub fn replace(rdt: &[u8], flags: u32) -> Option<(Self, u32)> {
+        Self {
+            image: rdt.to_vec(),
+            edt: 0,
+            vh: 0,
+            top: 0,
+        }
+        .replace_again(flags)
+    }
+
+    /// A second `rbj_reset` in the same load, on what the first left.
+    pub fn replace_again(mut self, flags: u32) -> Option<(Self, u32)> {
+        let replaced = crate::rdt2::replace::replace_rdt(&mut self.image, flags)?;
+        self.edt = replaced.edt;
+        self.vh = replaced.vh;
+        self.top = replaced.top;
+        Some((self, replaced.flags))
+    }
+
+    /// Whether `Snd_se_on` and `Snd_se_walk` play `slot`: its table word
+    /// isn't `ffffffff`. The table is always below `Mem_top`.
+    pub fn plays(&self, slot: u8) -> bool {
+        let at = self.edt + usize::from(slot) * 4;
+        self.image
+            .get(at..at + 4)
+            .is_some_and(|word| word != [0xff; 4])
+    }
+
+    /// Where `slot`'s tone's volume byte is read: the table's byte 1 picks
+    /// the program and byte 2's high nibble its tone, as [`Edh::volume`].
+    fn volume_at(&self, slot: u8) -> Option<usize> {
+        let at = self.edt + usize::from(slot) * 4;
+        let entry = self.image.get(at..at + 4)?;
+        let tone = usize::from(entry[1] & 0x7f) * 16 + usize::from(entry[2] >> 4);
+        Some(self.vh + VH_HEADER + VH_PROGRAMS + tone * VH_TONE + TONE_VOLUME)
+    }
+
+    /// `slot`'s tone's volume byte, when it is below `Mem_top`: from there
+    /// on the room's later allocations decide it, which this doesn't hold.
+    pub fn volume(&self, slot: u8) -> Option<u8> {
+        let at = self.volume_at(slot).filter(|&at| at < self.top)?;
+        self.image.get(at).copied()
+    }
+
+    /// `Snd_se_on` writes a level into `slot`'s tone (its 0x6E cases), where
+    /// every slot that reads that byte finds it afterwards.
+    pub fn set_volume(&mut self, slot: u8, volume: u8) {
+        if let Some(byte) = self
+            .volume_at(slot)
+            .filter(|&at| at < self.top)
+            .and_then(|at| self.image.get_mut(at))
+        {
+            *byte = volume;
+        }
+    }
+}
+
+/// `Snd_se_on`'s level for a sound it doesn't place (`0x4EDB31`): the tone's
+/// volume byte as a signed char, in `Vol_3D_l` and `Vol_3D_r`. A real tone's
+/// is at most 0x7F; a byte from 0x80 up, which only the pointers
+/// [`RoomSound`] follows find, reads as 0xFF80 and up, and `SsSetVol` plays
+/// that at full volume.
+pub fn unplaced_level(volume: u8) -> u16 {
+    volume as i8 as u16
+}
+
 /// The DirectSound attenuation in millibels of an SE volume (0-127), as
 /// `SsSetVol` converts it: full scale at 127, -100 dB at 0.
 pub fn volume_millibels(volume: i32) -> i32 {
@@ -568,6 +653,12 @@ impl Banks {
         self.tables[Kind::Room.index()] = table;
     }
 
+    /// Whether `kind` has a table (`pEdt_adr`'s and the VH's pointers are
+    /// set).
+    pub fn has_table(&self, kind: Kind) -> bool {
+        self.tables[kind.index()].is_some()
+    }
+
     /// What `kind`'s table says of `slot`: `None` for a kind with a table that
     /// leaves it out, so that `Snd_se_on` plays nothing, or else its volume.
     pub fn volume(&self, kind: Kind, slot: u8) -> Option<u8> {
@@ -847,8 +938,96 @@ const FOOTSTEPS: [[i8; 3]; 7 * FOOTSTEP_ROOMS] = [
 ];
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// A room's RDT whose second animation bank `rbj_reset` drops, and its
+    /// sound sections as the bank's table.
+    ///
+    /// The real table has slot 1 (tone 0 of program 0, volume 70), slot 2
+    /// (tone 1, volume 90) and slot 3 (tone 0). With the bank dropped the
+    /// pointers are on its bytes, where the table reads: slot 0 on tone 0
+    /// (volume 0xDB there), slot 1 `ffffffff`, slot 2 on tone 2, which is
+    /// past `Mem_top`, and slots 3 and 0x14 on tone 1 (volume 0x46).
+    pub(crate) fn dropped_bank_room() -> (Vec<u8>, Edh) {
+        const SLOTS: usize = 48;
+        let tone = |index: usize| VH_HEADER + VH_PROGRAMS + index * VH_TONE + TONE_VOLUME;
+        let mut table = vec![0xff; SLOTS * 4];
+        table[4..8].copy_from_slice(&[0, 0, 0x00, 0]);
+        table[8..12].copy_from_slice(&[0, 0, 0x10, 0]);
+        table[12..16].copy_from_slice(&[0, 0, 0x00, 0]);
+        let mut header = vec![0; VH_HEADER + VH_PROGRAMS + 2 * VH_TONE];
+        header[..4].copy_from_slice(b"pBAV");
+        header[tone(0)] = 70;
+        header[tone(1)] = 90;
+        // `Replace_rdt` puts the one kept bank's table over the dropped
+        // bank's first 8 bytes and leaves the table's pointer after it.
+        let mut dropped = vec![0; 0x1000];
+        let edt = 8;
+        let vh = edt + table.len();
+        dropped[edt + 4..edt + 8].copy_from_slice(&[0xff; 4]);
+        dropped[edt + 8..edt + 12].copy_from_slice(&[0, 0, 0x20, 0]);
+        dropped[edt + 12..edt + 16].copy_from_slice(&[0, 0, 0x10, 0]);
+        dropped[edt + 0x14 * 4..edt + 0x14 * 4 + 4].copy_from_slice(&[0, 0, 0x10, 0]);
+        dropped[vh + tone(0)] = 0xDB;
+        dropped[vh + tone(1)] = 0x46;
+        dropped[vh + tone(2)] = 0x55;
+        // The kept bank is long enough for the misplaced copy of the sound
+        // sections (four times the kept banks' length from the RBJ's start)
+        // to land past what the pointers claim.
+        let banks = [vec![0x10; 0x400], dropped];
+        let (rdt, _) = crate::rdt2::replace::tests::rdt_of(&banks, &table, &header, 0x2000);
+        (rdt, Edh::new(&table, &header).unwrap())
+    }
+
+    /// After `rbj_reset` the room bank's table and tones are the bytes
+    /// `Replace_rdt` left the pointers on: a slot the real table has may not
+    /// play, one it lacks may, and a tone's volume is whatever byte is
+    /// there, known only below `Mem_top`.
+    #[test]
+    fn the_room_bank_reads_what_replace_rdt_left() {
+        let (rdt, real) = dropped_bank_room();
+        assert_eq!(real.entry(0), None);
+        assert_eq!(real.volume(1), Some(70));
+        // No bank dropped: the pointers stay on the sound sections.
+        let (kept, flags) = RoomSound::replace(&rdt, 0).unwrap();
+        assert_eq!(flags, 0);
+        for slot in 0..4 {
+            assert_eq!(kept.plays(slot), real.entry(slot).is_some(), "slot {slot}");
+            if kept.plays(slot) {
+                assert_eq!(kept.volume(slot), real.volume(slot), "slot {slot}");
+            }
+        }
+        // The second bank dropped (bit 30): its bytes are the table.
+        let (mut sound, flags) = RoomSound::replace(&rdt, 0x4000_0000).unwrap();
+        assert_eq!(flags, 0, "shifted out, once for each of the two banks");
+        assert!(sound.plays(0));
+        assert_eq!(sound.volume(0), Some(0xDB));
+        assert!(!sound.plays(1));
+        assert!(sound.plays(2));
+        assert_eq!(sound.volume(2), None, "its tone is past `Mem_top`");
+        assert_eq!(sound.volume(3), Some(0x46));
+        // `Snd_se_on`'s write for slot 0x14 lands in the tone slot 3 reads.
+        sound.set_volume(0x14, 0x6e);
+        assert_eq!(sound.volume(3), Some(0x6e));
+        assert_eq!(sound.volume(0), Some(0xDB));
+        // A write past `Mem_top` isn't kept.
+        sound.set_volume(2, 0x6e);
+        assert_eq!(sound.volume(2), None);
+        // A room without animation banks has nothing to follow.
+        let mut none = rdt.clone();
+        none[0x60..0x64].fill(0);
+        assert_eq!(RoomSound::replace(&none, 0x4000_0000), None);
+    }
+
+    #[test]
+    fn an_unplaced_level_is_the_tones_byte_sign_extended() {
+        assert_eq!(unplaced_level(0x46), 0x46);
+        assert_eq!(unplaced_level(0x7f), 0x7f);
+        assert_eq!(unplaced_level(0xDB), 0xFFDB);
+        // `SsSetVol` takes it as a large volume: no attenuation.
+        assert_eq!(volume_millibels(i32::from(unplaced_level(0xDB))), 0);
+    }
 
     #[test]
     fn a_footstep_plays_its_zones_slot_or_the_waters() {

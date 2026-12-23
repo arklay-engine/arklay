@@ -133,6 +133,11 @@ pub struct Re2State {
     /// `fg_rbj_set` (bank 30) as this load's `rbj_reset` found it: the room
     /// animation banks `Replace_rdt` dropped before `Rbj_set` chooses.
     pub rbj_dropped: Option<u32>,
+    /// The room bank's table and tones as the sound code reads them after
+    /// this load's `rbj_reset`, whose `Replace_rdt` leaves their pointers off
+    /// the sound sections ([`crate::se2::RoomSound`]); none in a room that
+    /// ran none, or without the room's RDT.
+    pub room_sound: Option<std::sync::Arc<crate::se2::RoomSound>>,
     /// The tick after a door's settling tick, a start's load, the title's
     /// hand-over or a screen's close: `fg_stop` (`0xEF000000`) comes down
     /// only after `Pad_set` has masked the pad with it.
@@ -1169,6 +1174,7 @@ impl Default for Re2State {
             start_settling: false,
             door_stop: false,
             rbj_dropped: None,
+            room_sound: None,
             door_key_stop: false,
             objects_key_stop: false,
             script_door: false,
@@ -4011,11 +4017,28 @@ impl Host for GameHost<'_> {
             }
             "sce_em_set" => self.sce_em_set(at),
             // `Replace_rdt` drops the banks `fg_rbj_set` names, for the load's
-            // `Rbj_set` to choose from what is left. The RDT's own compaction
-            // isn't modelled; `Mem_top` stops being known (`crate::heap2`).
+            // `Rbj_set` to choose from what is left. Its compaction is
+            // followed on the RDT's own bytes for the room bank's sound
+            // pointers, which it leaves off the sound sections
+            // (`crate::rdt2::replace`), and its loop shifts `fg_rbj_set` left
+            // once for each bank. The heap's image doesn't follow it:
+            // `Mem_top` stops being known (`crate::heap2`).
             "rbj_reset" => {
+                let flags = self.game.re2.banks[usize::from(RBJ_BANK)][0];
                 self.game.re2_heap.rbj_reset();
-                self.game.re2.rbj_dropped = Some(self.game.re2.banks[usize::from(RBJ_BANK)][0]);
+                self.game.re2.rbj_dropped = Some(flags);
+                let replaced = match self.game.re2.room_sound.take() {
+                    Some(sound) => std::sync::Arc::unwrap_or_clone(sound).replace_again(flags),
+                    None => self
+                        .game
+                        .re2_heap_files
+                        .read(&crate::heap2::rdt_entry(&self.game.id.code()))
+                        .and_then(|rdt| crate::se2::RoomSound::replace(&rdt, flags)),
+                };
+                if let Some((sound, flags)) = replaced {
+                    self.game.re2.room_sound = Some(std::sync::Arc::new(sound));
+                    self.game.re2.banks[usize::from(RBJ_BANK)][0] = flags;
+                }
             }
             "sce_em_set2" => self.sce_em_set2(at),
             "obj_model_set" => self.obj_model_set(at),
@@ -5501,6 +5524,41 @@ mod tests {
         assert_eq!(vars[1..3], [3335, 264]);
         assert_eq!(game.re2_enemy_speed, [(0x309, 3, [1, 2, 3])], "used once");
         assert_eq!(game.re2_enemy_vars, [(0x303, 2, 1, 7)], "only the slot's");
+    }
+
+    /// `rbj_reset` runs `Replace_rdt` on the room's RDT: the room bank's
+    /// sound pointers are left on the dropped bank's bytes, and
+    /// `fg_rbj_set` is shifted left once for each bank. Without the RDT's
+    /// bytes neither is followed.
+    #[test]
+    fn rbj_reset_leaves_the_room_bank_on_the_dropped_banks_bytes() {
+        struct Room(std::sync::Arc<[u8]>);
+        impl crate::heap2::Source for Room {
+            fn read(&self, entry: &str) -> Option<std::sync::Arc<[u8]>> {
+                (entry == crate::heap2::rdt_entry("4040")).then(|| self.0.clone())
+            }
+        }
+        let (rdt, _) = crate::se2::tests::dropped_bank_room();
+        let reset = |files: crate::heap2::Files| {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("4040").unwrap();
+            game.re2_heap_files = files;
+            // The room's second bank of two.
+            game.re2.set_flag(RBJ_BANK, 1, 1);
+            exec(&mut game, "rbj_reset", &[]);
+            assert_eq!(game.re2.rbj_dropped, Some(0x4000_0000));
+            game
+        };
+        let game = reset(crate::heap2::Files(Some(std::sync::Arc::new(Room(
+            rdt.into(),
+        )))));
+        assert_eq!(game.re2.banks[usize::from(RBJ_BANK)][0], 0);
+        let sound = game.re2.room_sound.as_deref().expect("the bank's view");
+        assert!(sound.plays(0) && !sound.plays(1));
+        assert_eq!(sound.volume(0), Some(0xDB));
+        let game = reset(Default::default());
+        assert_eq!(game.re2.banks[usize::from(RBJ_BANK)][0], 0x4000_0000);
+        assert_eq!(game.re2.room_sound, None);
     }
 
     /// Room 617's G4 is put on its RDT's bytes, and its init sets neither
