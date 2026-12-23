@@ -34,6 +34,7 @@ proc main_13
 {
     if (poison_ck())
     {
+        nop();
         message_on(0, 44, 0, 0, 255);
         evt_next();
         poison_clr();
@@ -50,7 +51,8 @@ proc main_13
 
 Room 408's blue herbs: a poisoned player is told they used the herb and is
 cured as the message closes, and a healthy one is told there is no need.
-Room 60A's work the same way.
+Room 60A's work the same way, and so do the ones in the extra-mode rooms
+B00, B16, D01, D08, F07 and F08.
 
 ## See also
 

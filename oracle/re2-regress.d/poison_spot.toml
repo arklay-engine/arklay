@@ -1,10 +1,12 @@
-# The blue herbs growing at rooms 408 and 60A (#1153): the area's event asks whether to use them, and on yes `poison_ck` (0x86) picks
-# the message and `poison_clr` (0x87) cures: `poison_status` and `poison_timer` go (`pl`'s last two) and the player's
-# routines are written 1, 0, 0, 0, so the idle starts again as the healthy clip (`mot`). A poisoned run starts with
-# `--var=-9454:5400`: `poison_status` lies 9454 words before the script variables, and 5400 (0x1518) is what every
-# poisoning hit writes; its timer is 0, so the warp's load takes a life and starts it at 30. A healthy player is told
-# there is no need and nothing changes: the trace is the same whichever message shows, so those runs hold the
-# frames of the answer (ticks 431 to 470) to a window of their own. 60A's runs set 4:131, the vines dead.
+# The blue herbs growing at rooms 408 and 60A (#1153): the area's event asks whether to use them, and on yes `poison_ck`
+# (0x86) picks the message and `poison_clr` (0x87) cures: `poison_status` and `poison_timer` go (`pl`'s last two) and
+# the player's routines are written 1, 0, 0, 0, so the idle starts again as the healthy clip (`mot`). A poisoned run
+# starts with `--var=-9454:5400`: `poison_status` lies 9454 words before the script variables, and 5400 (0x1518) is what
+# every poisoning hit writes; its timer is 0, so the warp's load takes a life and starts it at 30. A healthy player is
+# told there is no need and nothing changes. Before the two opcodes ran, the trace was the same whichever message
+# showed, so those runs also hold the frames of the answer (ticks 431 to 470) to a window of their own; a `poison_ck`
+# that passed for them now would restart the idle on tick 471 as well. 60A's runs set 4:131, the vines dead. The
+# extra-mode rooms B00, B16, D01, D08, F07 and F08 hold the same event and have no run.
 
 # Room 408, Leon, poisoned
 [[run]]

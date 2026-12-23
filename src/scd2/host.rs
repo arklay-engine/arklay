@@ -4368,7 +4368,8 @@ impl Host for GameHost<'_> {
                 self.game.re2.player.poison_timer = 0;
             }
             // `Sce_poison_ck` (opcode 0x86, `0x4E90C0`): whether
-            // `poison_status` is set (the blue herbs growing at rooms 408 and 60A).
+            // `poison_status` is set (the blue herbs growing at rooms 408 and
+            // 60A, and in the extra modes' B00, B16, D01, D08, F07 and F08).
             "poison_ck" => {
                 if !self.game.re2.player.poisoned {
                     return Step::False;

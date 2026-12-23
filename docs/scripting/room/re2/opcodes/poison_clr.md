@@ -42,7 +42,8 @@ proc main_39
 }
 ```
 
-Illustrative: the instruction's form only. Rooms 408 and 60A run it after
+Illustrative: the instruction's form only. Rooms 408 and 60A, and the
+extra-mode rooms B00, B16, D01, D08, F07 and F08, run it after
 [`poison_ck`](poison_ck.md) passes.
 
 ## See also

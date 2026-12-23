@@ -810,7 +810,7 @@ mod imp {
             });
 
             // `set_re2_poison(poisoned, timer)`: RE2's `poison_status`, and
-            // `poison_timer`, the ticks to the next life it takes.
+            // `poison_timer`: the move that finds it at 0 takes a life.
             methods.add_method_mut(
                 "set_re2_poison",
                 |_lua, game, (poisoned, timer): (bool, Option<u8>)| {
