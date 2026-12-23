@@ -1951,6 +1951,26 @@ function Re2EnemyApi:slot_in_play(slot) end
 ---@param in_play boolean bit 0 of the part's `Be_flg`.
 function Re2EnemyApi:hang_part(part, slot, on_part, x, y, z, in_play) end
 
+---Scale a part's place on its parent, as the draw does for a part with
+---`Be_flg`'s `0x800` by its parent's `Size_x`, `Size_y` and `Size_z`. It
+---stays until it is set again; the pose a routine reads (`e:part_point`) is
+---the whole one.
+---@param part integer
+---@param x integer 0x1000 is the whole of it.
+---@param y integer
+---@param z integer
+function Re2EnemyApi:stretch_part(part, x, y, z) end
+
+---Hang `part` (off the skeleton) on this body's own part `on`, unturned, at a
+---place there: the draw composes it from then on, after the parts hung
+---before it, and an effect on `part` starts there. Hanging it again moves it.
+---@param part integer
+---@param on integer The part it hangs on: one of the skeleton's, or one hung before it.
+---@param x integer Its place on that part.
+---@param y integer
+---@param z integer
+function Re2EnemyApi:hang_own_part(part, on, x, y, z) end
+
 ---`Ck_em_id(work, 0, id, 0)`: how many other bodies in play have an id.
 ---@param id integer
 ---@return integer count

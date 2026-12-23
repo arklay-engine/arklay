@@ -9068,6 +9068,16 @@ impl PoseTree {
         self.root = Matrix { m: turn, t: pos };
     }
 
+    /// `ko_joint_trans2` for a part with `Be_flg`'s `0x800`: its place on its
+    /// parent is scaled `by` (0x1000 the whole of it) before it is composed.
+    pub(crate) fn stretch(&mut self, part: usize, by: [i32; 3]) {
+        if let Some(Some(local)) = self.local.get_mut(part) {
+            for (axis, by) in local.t.iter_mut().zip(by) {
+                *axis = by.wrapping_mul(*axis) >> 12;
+            }
+        }
+    }
+
     /// A tree of `parts` parts, each the child of the one before, unturned
     /// and in place, for other modules' tests.
     #[cfg(test)]
@@ -15603,6 +15613,42 @@ mod tests {
         assert_eq!(kept[0].map(|part| part.t), Some([1000, -500, 0]));
         assert_eq!(kept[1], Some(old));
         assert_eq!(kept[2].map(|part| part.t), Some([900, -900, 50]));
+    }
+
+    /// `ko_joint_trans2` scales the place of a part with `Be_flg`'s `0x800`
+    /// by its parent's sizes (`Size * Pos >> 12`, a shift that floors), and
+    /// the parts under it are composed from where that leaves it; a part the
+    /// pose doesn't reach, or one past the tree, has nothing to scale.
+    #[test]
+    fn a_stretched_parts_place_is_scaled_on_its_parent() {
+        let local = |t: [i32; 3]| {
+            Some(Matrix {
+                m: rot_matrix([0; 3]),
+                t,
+            })
+        };
+        let mut tree = PoseTree {
+            root: Matrix {
+                m: rot_matrix([0; 3]),
+                t: [1000, 0, 0],
+            },
+            local: vec![
+                local([0; 3]),
+                local([400, -101, 30]),
+                local([100, 0, 0]),
+                None,
+            ],
+            children: vec![vec![1], vec![2], vec![3], vec![]],
+        };
+        tree.stretch(1, [0x1100, 0x800, 0x1000]);
+        tree.stretch(3, [0x800; 3]);
+        tree.stretch(9, [0x800; 3]);
+        let drawn = tree.compose(&[]);
+        let at = |part: usize| drawn[part].map(|part| part.t);
+        assert_eq!(at(0), Some([1000, 0, 0]));
+        assert_eq!(at(1), Some([1000 + 425, -51, 30]));
+        assert_eq!(at(2), Some([1000 + 525, -51, 30]));
+        assert_eq!(at(3), None);
     }
 
     /// A body with no pose yet (no clip: `local` empty) draws nothing, so its

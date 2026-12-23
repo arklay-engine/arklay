@@ -19,14 +19,21 @@
 -- tick; the volley (routine 1, `Em36_mv01_br`, `0x4a4f20`), which walks
 -- forward lashing all four; the quake; and three of the core's modes: the
 -- sway (`Em37_K_mv00`, `0x4a7380`), the lunge and bite (`Em37_K_mv01`,
--- `0x4a75e0`) and the scene's (`Em37_K_mv03`, `0x4a7b00`). Routines 3 and 4
--- (the charge and the kill of a player with no life left, which the idle's
--- choice and the sway start), the hit, the death and the core's other
--- modes aren't ported. Its drawing isn't modelled either: the parts 2 to 6
--- the init hangs on parts 0 and 2 (the lunge's blood starts on part 4, so
--- here at the body's place), the core's shape (`pSa_dat_head` of part 2,
--- kept here in `CORE_*`) and the eyes' textures (`Em36_core_me_mv`,
--- `0x4a83b0`).
+-- `0x4a75e0`) and the scene's (`Em37_K_mv03`, `0x4a7b00`); the hit
+-- (`Routine_0` 2, `Em36_Damage`, `0x4a5ca0`) with its flinch (`Em36_dm00`,
+-- `0x4a67c0`); and the death (`Routine_0` 3, `Em36_die00`, `0x4a6860`),
+-- with the core's thrash (`Em37_K_mv05`, `0x4a8050`) and the blood of a
+-- body that has to end its move first (`Em36_die_wait`, `0x4a8560`).
+-- Routines 3 and 4 (the charge and the kill of a player with no life left,
+-- which the idle's choice and the sway start) and the core's modes 2 and 4
+-- aren't ported. Nor is its drawing: the original draws part 0's mesh by
+-- its skin pass (`G5a_Jh_move`, `0x4a72b0`: `MulJh` and `Jh_sort`), which
+-- moves the mesh's points with the other parts, and with none here nothing
+-- of the body shows. The parts' places are kept as the original's (the
+-- neck's turn on part 1, and parts 2 to 6 where the init hangs them on
+-- parts 0 and 2) for the blood that starts on them. The core's shape
+-- (`pSa_dat_head` of part 2, kept here in `CORE_*`) and the eyes' textures
+-- (`Em36_core_me_mv`, `0x4a83b0`) aren't modelled either.
 --
 -- `e:flags` is the word at `+0x226`, and `e:var` and `e:set_var` are the
 -- other fields of the original's work from `+0x218` on.
@@ -51,12 +58,20 @@ local CORE_18 <const> = 15
 local K_INDEX <const> = 16 -- `+0x220`: where the scene's sway is in `SCENE_SWAY`.
 local ROOT_REF <const> = 17 -- `WORD_0068971c`: the root's height as the scene began.
 local LAST <const> = 17
+-- `Poly_rgb` of parts 0 and 2 once the death darkens them (0 before).
+local RGB_0 <const> = 18
+local RGB_2 <const> = 19
+local NECK_TURN <const> = 20 -- Part 1's `+0x98`: how far the neck has turned.
 -- The core's box, `Atd[1]`: its `Ofs_x` (`+0xb4`), and the `X` and `Z`
 -- (`+0xa4`, `+0xac`) the engine's `Oba_set_ofs` left it as the last tick
 -- ended.
 local CORE_OFS <const> = 21
 local CORE_X <const> = 22
 local CORE_Z <const> = 23
+
+-- The core's place on part 0 (part 2's `Pos_x` and `Pos_y`).
+local CORE_AT_X <const> = 0x708
+local CORE_AT_Y <const> = 0x1194
 
 -- The tentacles' fields (`enemy/37/enemy.lua`) the body writes.
 local ARM_LEN <const> = 4
@@ -76,6 +91,15 @@ local function i16(value)
     return value >= 0x8000 and value - 0x10000 or value
 end
 
+-- C's division, toward 0.
+local function tdiv(value, by)
+    local quotient = value // by
+    if quotient < 0 and quotient * by ~= value then
+        quotient = quotient + 1
+    end
+    return quotient
+end
+
 local function count_down(e, index)
     local value = e:var(index)
     if value ~= 0 then
@@ -86,8 +110,9 @@ end
 -- `Em36_Init`. It leaves `+0x21e` to `+0x222` and `+0x226` as they were,
 -- which is taken as 0 here. Its second box (`Atd[1]`, the core's: 1300 wide
 -- and deep, 1500 high, at 2200, -1500, 0) is the engine's, by `CORE_OFS`.
--- Its neck on part 1 and the player's side (`Pldamage_Em136` and
--- `Pldie_Em136`) aren't modelled yet.
+-- Its neck is part 1, which turns by 8 a tick to 0xd4 either way; `Neck_flg`
+-- holds it until the scene is over. The player's side (`Pldamage_Em136`
+-- and `Pldie_Em136`) isn't modelled yet.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
@@ -119,6 +144,13 @@ local function init(e)
     e:set_be_flg(e:be_flg() | 4)
     e:set_shadow(4000, 4000)
     e:set_unseen_parts(e:unseen_parts() | 1)
+    -- Parts 2 (the core) and 3 hang on part 0, and parts 4 to 6 on the
+    -- core.
+    e:hang_own_part(2, 0, CORE_AT_X, CORE_AT_Y, 0)
+    e:hang_own_part(3, 0, 800, 500, 0)
+    e:hang_own_part(4, 2, 0x6A2, -0x576, 0)
+    e:hang_own_part(5, 2, 0x598, -0xA83, 0x3FF)
+    e:hang_own_part(6, 2, 0x596, -0x8EC, -0x81E)
     e:set_routine(1, 2)
 end
 
@@ -514,11 +546,367 @@ local ROUTINE <const> = { [0] = idle, [1] = volley, [2] = scene }
 
 -- `Em36_Move`, for `Type & 0x3f` 0: `Routine_1`'s routine after its choice
 -- (`0x52ad40`, routine 0's alone: `Em36_Move_type00`, `0x4a4bc0`, which
--- starts the kill of a player with no life left and isn't ported).
+-- starts the kill of a player with no life left and isn't ported). A body
+-- out of life whose move has ended starts its death instead, on the next
+-- tick.
 local function move(e)
+    local flags = e:flags()
+    if flags & F_DYING ~= 0 and flags & F_BUSY == 0 then
+        e:routines(3, 0, 0, 0)
+        return
+    end
     local routine = ROUTINE[e:routine(1)]
     if routine then
         routine(e)
+    end
+end
+
+-- `HITBLOOD`: a shot's blood where its line meets the body's front, from a
+-- player who faces it (not for the flamethrower, weapon 0x10, nor the
+-- rounds, 9 to 12): two drops, the second 500 further in, 1400 up (the
+-- heights by `Damage_no`'s third go to a vector nothing reads), between the
+-- car's sides; the knife's are at the player's part 11. Five `Rnd`s.
+-- Whether the shot was at the core, in the middle of the car.
+local function shot_blood(e, weapon)
+    local ahead, _, across = e:rot_apply(0, e:player_angle(), 0, 0x1000, 0, 0)
+    ahead, across = i16(ahead), i16(across)
+    if ahead >= -0x40 or weapon == 0x10 or (weapon >= 9 and weapon <= 0xC) then
+        return false
+    end
+    local body_x = e:pos()
+    local px, _, pz = e:player_pos()
+    local y = -1400
+    local x = i16(body_x + 0xC6F)
+    local z = i16(tdiv((body_x - px + 0xC6F) * across, ahead) + pz)
+    if z > -20500 then
+        z = -20500
+    elseif z < -26000 then
+        z = -26000
+    end
+    if weapon == 1 then
+        local _, _, hand = e:player_part_point(11, 0, 0, 0)
+        z = i16(hand or 0)
+    end
+    local row = e:rnd() & 1
+    e:call_effect(0, row, e:rnd() * 8 + 0x1FA0, 0, x, y, z)
+    x = i16(x + 500)
+    z = i16(z + 0x80 - e:rnd())
+    row = e:rnd() & 1
+    e:call_effect(0, row, e:rnd() * 4 + 0x1FA0, 0, x, y, z)
+    return z > -24000 and z < -22500
+end
+
+-- A hit's place on the body, for the rounds' bursts. The original starts
+-- them where the round burst (`DWORD_00989e80`, which the effects' own
+-- routines leave), seen from part 2; that place isn't kept here, so they
+-- start on the part itself.
+local function burst(e, part, kind, row, size, x, y, z)
+    e:effect(kind, row, size, e:angle(), part, x, y, z)
+end
+
+-- `n - 2 * Rnd`.
+local function jitter(e, n)
+    return n - 2 * e:rnd()
+end
+
+-- `Em36_bomdm`: an explosive round's or a rocket's burst.
+local function blast_burst(e)
+    burst(e, 2, 5, 4, 0x2710, 0, 0, 0)
+    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1000, 0, 0, 0)
+end
+
+-- `Em36_firedm`: a flame round's fires, eight over the core. Ten `Rnd`s.
+local function flame_burst(e)
+    local y, z = 0, 0
+    burst(e, 2, 5, 4, 0x2710, 0, y, z)
+    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1000, 0, y, z)
+    burst(e, 2, 5, 4, 0x2710, 800, y, z)
+    burst(e, 2, 5, 4, e:rnd() * 4 + 0x1F40, 0, y, z)
+    for _, fire in ipairs({ { -812, 0x1F40 }, { -412, 0xFA0 }, { 2036, 0x1F40 }, { 412, 0xFA0 } }) do
+        z = z + fire[1]
+        y = y + jitter(e, 0x100)
+        burst(e, 2, 5, 4, e:rnd() * 4 + fire[2], 0, y, z)
+    end
+end
+
+-- `Em36_ryudm`: an acid round's splashes, six over the core. Eleven `Rnd`s.
+local function acid_burst(e)
+    local y, z = 0, 0
+    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x2770, 0, y, z)
+    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x2710, 800, y, z)
+    z = z - 612
+    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1F40, 0, y, z)
+    z = z + 1224
+    y = y + jitter(e, 0x100)
+    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1F40, 0, y, z)
+    z = z + 2 * e:rnd() - 868
+    y = y + jitter(e, 0x100)
+    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1770, 0, y, z)
+    z = z + jitter(e, 0x100)
+    y = y + jitter(e, 0x100)
+    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1770, 0, y, z)
+end
+
+-- `Em36_spdm`: the spark shot's sparks, five places on parts 0 and 1, three
+-- of them with smoke. 23 `Rnd`s.
+local SPARKS <const> = {
+    { 0, 0x1091, 0x934, 0x100, 0x2838, 0x1770 },
+    { 0, 0x1091, 0xEAC, 0x510, 0x2838 },
+    { 0, 0xD71, 0xB28, -0x450, 0x2838, 0x1770 },
+    { 0, 0x6CD, 0x2F4, 0xC4, 0x2838 },
+    { 1, 0x6B8, 0x2F4, 0xC4, 0x1A28, 0xFA0 },
+}
+local function spark_burst(e)
+    local dir = e:angle()
+    for _, spark in ipairs(SPARKS) do
+        local x = jitter(e, spark[2])
+        local y = jitter(e, spark[3])
+        local z = jitter(e, spark[4])
+        e:effect(6, 0, e:rnd() * 4 + spark[5], dir, spark[1], x, y, z)
+        if spark[6] then
+            e:effect(4, 0xF, e:rnd() * 4 + spark[6], dir, spark[1], x, y, z)
+        end
+    end
+end
+
+-- What a hit shows (`Em36_Damage`'s start, and the death's): the shot's
+-- blood; two more drops 500 ahead of the core's box, toward the player,
+-- and sound 8 (but for the knife), when the shot was at the core;
+-- and the burst of a round or the spark shot.
+local function hit_effects(e, weapon)
+    local core = shot_blood(e, weapon)
+    local dir = e:direction_to_player()
+    if core then
+        local _, y = e:pos()
+        local x, z = i16(e:var(CORE_X) + 500), i16(e:var(CORE_Z))
+        y = i16(y - 1500)
+        e:call_effect(0, 0, e:rnd() * 8 + 0x1FA0, dir, x, y, z)
+        e:call_effect(0, 1, e:rnd() * 8 + 0x1FA0, dir, x, y, z)
+        if weapon ~= 1 then
+            e:sound(8)
+        end
+    end
+    if weapon == 9 or weapon == 0x11 then
+        blast_burst(e)
+    elseif weapon == 10 then
+        flame_burst(e)
+    elseif weapon == 11 then
+        acid_burst(e)
+    elseif weapon == 14 then
+        spark_burst(e)
+    end
+end
+
+-- `0x52ada7`: what a hit adds to `STAGGER`, by its weapon.
+local STAGGER_BY <const> = { [0] = 0, 5, 5, 5, 5, 14, 20, 14, 20, 14, 14, 14, 5, 5, 20, 1, 1, 20, 1 }
+
+-- `Em36_dm00`, the flinch: clip 8, moving by the clip's speed, with no hit
+-- breaking it; then the idle.
+local function flinch(e)
+    e:set_flags(e:flags() | F_BUSY)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(8, 0, 0x1F)
+        e:set_routine(2, 1)
+        e:sound(0xC)
+    elseif two ~= 1 then
+        return
+    end
+    if e:move_cnt() == 0xF then
+        e:sound(9)
+    end
+    e:spd()
+    if e:joint(0x80) then
+        e:set_flags(e:flags() & ~F_BUSY)
+        e:routines(1, 0, 0, 0)
+    end
+    e:add_speed_xz()
+end
+
+-- `Routine_0` 2 (`Em36_Damage`): a hit, whose `Routine_1` is the weapon.
+-- It bleeds, and a weapon worth more than 10 shakes the room for 7 ticks.
+-- In a move a hit doesn't break (`F_BUSY`) it goes on with the routines the
+-- shot found. Otherwise the weapon's share goes on `STAGGER`, which runs
+-- down by one every 16 ticks: under 15 it goes on with its move, and at 15
+-- it flinches.
+local function hurt(e)
+    if e:routine(2) ~= 0 then
+        flinch(e)
+        return
+    end
+    local weapon = e:routine(1)
+    hit_effects(e, weapon)
+    local share = STAGGER_BY[weapon] or 0
+    if share > 10 then
+        e:set_var(QUAKE_CNT, 7)
+    end
+    local flags = e:flags()
+    if flags & F_BUSY ~= 0 then
+        e:restore_routine()
+        if e:routine(0) == 1 then
+            move(e)
+        else
+            flinch(e)
+        end
+        return
+    end
+    e:set_var(STAGGER, (e:var(STAGGER) + share) & 0xFF)
+    if flags & F_STAGGER == 0 then
+        e:set_var(STAGGER_CNT, 0xF)
+        e:set_flags(flags | F_STAGGER)
+    end
+    if e:var(STAGGER) < 0xF then
+        e:restore_routine()
+        move(e)
+        return
+    end
+    e:set_flags(e:flags() & ~F_STAGGER)
+    e:set_var(STAGGER, 0)
+    e:set_var(STAGGER_CNT, 0)
+    flinch(e)
+end
+
+-- A free tentacle is sent to die (its routine 14), on every fourth frame of
+-- the body's clip.
+local function arm_dies(e)
+    if e:move_cnt() & 3 ~= 0 then
+        return
+    end
+    local list = free_arms(e)
+    if #list ~= 0 then
+        arm_set(e, list[e:rnd() % #list + 1], 0xE, 0)
+    end
+end
+
+-- One step of a dying part's `Poly_rgb`: each byte down by one, to its own
+-- floor.
+local function darken(e, part, index)
+    local rgb = e:var(index)
+    if rgb == 0 then
+        rgb = 0x808080
+    end
+    if rgb & 0xFF ~= 0x30 then
+        rgb = rgb - 1
+    end
+    if rgb & 0xFF00 ~= 0x3000 then
+        rgb = rgb - 0x100
+    end
+    if rgb & 0xFF0000 ~= 0x400000 then
+        rgb = rgb - 0x10000
+    end
+    e:set_var(index, rgb)
+    e:set_part_rgb(part, rgb)
+end
+
+-- `0x52adbc`: the places on part 2 the death's first blood runs between.
+local GASH <const> = {
+    [0] = { 1903, -1046, -2310 },
+    { 1703, -2646, -750 },
+    { 2393, -546, 1410 },
+    { 1443, -2266, 1410 },
+}
+
+-- `Routine_0` 3 (`Em36_die00`): out of life. It bleeds as for a hit and the
+-- room shakes for 240 ticks. In a move a hit doesn't break, it is only
+-- marked (`F_DYING`), its life 0, and goes on with the move, bleeding
+-- (`die_wait`), until `move` finds the move over. Then the death proper:
+-- `Sce_free0`'s bit 1 for the room's script, no more hits, blood on parts 0
+-- to 6, the core's thrash, and clip 6 with blood along part 2's gash (step
+-- 1); clip 7 and then 6 or 8 for 500 ticks (step 2), every fourth frame of
+-- both sending a free tentacle to die; and on clip 10 the eyes stop and
+-- the core swells (part 2's third word, to 0x1000) as the body sinks 2950
+-- and darkens (steps 3 and 4).
+local function die(e)
+    local two = e:routine(2)
+    if two == 0 then
+        hit_effects(e, e:routine(1))
+        e:set_var(QUAKE_CNT, 0xF0)
+        if e:flags() & F_BUSY ~= 0 then
+            e:set_flags(e:flags() | F_DYING)
+            e:restore_routine()
+            e:set_life(0)
+            if e:routine(0) == 1 then
+                move(e)
+            else
+                flinch(e)
+            end
+            return
+        end
+        e:set_sce_free(0, e:sce_free(0) | 2)
+        e:set_life(-1)
+        e:clip(6, 0, 0x1F)
+        e:set_routine(2, 1)
+        e:sound(10)
+        e:set_damage_cnt(e:damage_cnt() | 0x80)
+        local dir = e:angle()
+        for part = 0, 6 do
+            local row = e:rnd() & 1
+            e:effect(0, row, e:rnd() * 4 + 0x1FA0, dir, part, 0, 0, 0)
+        end
+        e:set_var(K_MODE, 5)
+        e:set_var(K_STEP, 0)
+        e:set_neck_flags(e:neck_flags() | 2)
+        e:set_timer(3, 0)
+        two = 1
+    end
+    if two == 1 then
+        if e:joint(0x80) then
+            e:set_routine(2, 2)
+            e:clip(7, 0, 0x1F)
+            e:set_timer(0, 500)
+        end
+        local count = e:timer(3) & 0xFF
+        local leg = count >> 4
+        if leg < 3 then
+            local from, to = GASH[leg], GASH[leg + 1]
+            local at = {}
+            for axis = 1, 3 do
+                at[axis] = i16(from[axis] + i16(tdiv(i16(to[axis] - from[axis]), 16)) * (count & 0xF))
+            end
+            local row = e:rnd() & 1
+            e:effect(0, row, e:rnd() * 8 + 0x1FA0, e:angle(), 2, at[1], at[2], at[3])
+            e:set_timer(3, count + 1)
+        end
+        if e:move_cnt() == 0x3C then
+            e:set_timer(3, 0)
+        end
+        arm_dies(e)
+    elseif two == 2 then
+        if e:joint(0x80) then
+            e:clip(6, 0, 0x1F)
+            if e:rnd() & 3 == 0 then
+                e:clip(8, 0, 0x1F)
+            end
+        end
+        local left = e:timer(0)
+        e:set_timer(0, (left - 1) & 0xFFFF)
+        if left == 0 then
+            e:set_flags(e:flags() | F_EYES_STILL)
+            e:set_routine(2, 3)
+            e:clip(10, 0, 0x1F)
+        end
+        arm_dies(e)
+    elseif two == 3 or two == 4 then
+        local ticks = e:timer(0)
+        if two == 3 and ticks & 1 == 0 and e:joint(0x80) then
+            e:set_routine(2, 4)
+        end
+        ticks = (ticks + 1) & 0xFFFF
+        e:set_timer(0, ticks)
+        if ticks & 1 ~= 0 then
+            darken(e, 0, RGB_0)
+            darken(e, 2, RGB_2)
+        end
+        local swell = i16(e:var(CORE_14))
+        local by = swell > 0xC00 and 4 or swell > 0x800 and 8 or swell > 0x400 and 0xC or 0x10
+        swell = i16(swell + by)
+        e:set_var(CORE_14, swell)
+        if swell > 0x1000 then
+            e:set_routine(2, 5)
+        end
+        local sunk = tdiv(swell * 0xB86, 0x1000)
+        e:hang_own_part(2, 0, CORE_AT_X, CORE_AT_Y - sunk, 0)
+        e:set_pos_y(sunk)
     end
 end
 
@@ -836,7 +1224,103 @@ local function scene_sway(e)
     e:set_var(K_SPEED, speed)
 end
 
-local CORE <const> = { [0] = sway, [1] = lunge, [3] = scene_sway }
+-- `Em37_K_mv05`, the core's thrash as the body dies. It draws back,
+-- faster by 0x20 a tick, to -4048 (step 1); for 301 ticks it jerks out and
+-- in by a `Rnd`, between -5000 and 8000, bleeding from part 4 every other
+-- tick, less as it goes (step 2); then out to 12000 and in to 0 (steps 3
+-- and 4), and still.
+local function thrash(e)
+    local step = e:var(K_STEP)
+    if step == 0 then
+        e:set_var(K_STEP, 1)
+        e:set_var(K_WAIT, 0)
+        e:set_var(K_SPEED, 0)
+        e:set_var(K_TOP, 0)
+        step = 1
+    end
+    local out = i16(e:var(CORE_OUT))
+    if step == 1 then
+        local rest = i16(e:var(CORE_18))
+        if rest ~= 0 then
+            e:set_var(CORE_18, rest // 2)
+        end
+        local speed = i16(e:var(K_WAIT))
+        out = i16(out - speed)
+        if out < -4048 then
+            e:set_var(K_STEP, 2)
+        end
+        e:set_var(K_WAIT, i16(speed + 0x20))
+    elseif step == 2 then
+        local count = i16(e:var(K_SPEED))
+        local way = count & 1 ~= 0 and -1 or 1
+        out = i16(out + i16(e:rnd() * 4 * way + 0x20))
+        if out > 8000 then
+            out = 8000
+        end
+        if out < -5000 then
+            out = -5000
+        end
+        count = i16(count + 1)
+        e:set_var(K_SPEED, count)
+        if count > 300 then
+            e:set_var(K_STEP, 3)
+        end
+        local size = count > 250 and 0xFD0 or count > 150 and 0x17D0 or 0x1FA0
+        if count & 1 ~= 0 then
+            local x = 0x80 - e:rnd()
+            local y = 0x80 - e:rnd()
+            local z = 0x80 - e:rnd()
+            local row = e:rnd() & 0x10
+            row = row + (e:rnd() & 1)
+            e:effect(0, row, size + e:rnd() * 4, e:angle(), 4, x, y, z)
+        end
+    elseif step == 3 then
+        out = i16(out + 0x40)
+        if out > 12000 then
+            e:set_var(K_STEP, 4)
+        end
+    elseif step == 4 then
+        out = i16(out - 0x80)
+        if out < 0 then
+            e:set_var(K_STEP, 5)
+        end
+    else
+        return
+    end
+    e:set_var(CORE_OUT, out)
+end
+
+local CORE <const> = { [0] = sway, [1] = lunge, [3] = scene_sway, [5] = thrash }
+
+-- `Em36_die_wait`: a body out of life that is still in its move bleeds:
+-- three `Rnd`s a tick for a place, and on frames 0 and 4 of every 8 of its
+-- clip drops there on parts 0, 4 and 5, or on part 6 and, 1200 further
+-- and 400 lower, part 1.
+local function die_wait(e)
+    local flags = e:flags()
+    if flags & F_DYING == 0 or flags & F_BUSY == 0 then
+        return
+    end
+    local x = 0x80 - e:rnd()
+    local y = 0x80 - e:rnd()
+    local z = 0x80 - e:rnd()
+    local dir = e:angle()
+    local function drop(part)
+        local row = e:rnd() & 1
+        e:effect(0, row, e:rnd() * 4 + 0x1FA0, dir, part, x, y, z)
+    end
+    local frame = e:move_cnt() & 7
+    if frame == 0 then
+        drop(0)
+        drop(4)
+        drop(5)
+    elseif frame == 4 then
+        drop(6)
+        x = x + 0x4B0
+        y = y + 400
+        drop(1)
+    end
+end
 
 -- `Em37_K`: the core's mode. `FUN_004e01c0`, which shapes part 2 from the
 -- words the modes move, isn't modelled.
@@ -845,6 +1329,23 @@ local function core(e)
     if mode then
         mode(e)
     end
+end
+
+-- The neck, at `Em_36`'s end: part 1 turns toward the player's head
+-- (`Rot_neck_em_n`), or back to its pose under `Neck_flg`'s 2, and is
+-- turned for the draw by what is left of the turn in twelve bits, less
+-- 0xfff (not 0x1000) past 0x800, so a turn the other way draws one short.
+-- Under `Neck_flg`'s 1 nothing turns and the part is drawn on its pose.
+local function neck(e)
+    e:set_neck_turn(i16(e:var(NECK_TURN)))
+    e:rot_neck_part(1, 8, 0xD4)
+    local turn = e:neck_turn()
+    e:set_var(NECK_TURN, turn)
+    local drawn = turn & 0xFFF
+    if drawn > 0x800 then
+        drawn = drawn - 0xFFF
+    end
+    e:set_neck_turn(drawn)
 end
 
 function update(e)
@@ -861,18 +1362,14 @@ function update(e)
         end
     end
     local zero = e:routine(0)
-    -- The hit (`Em36_Damage`, `0x4a5ca0`) and the death (`Em36_die00`,
-    -- `0x4a6860`) aren't ported: a shot that lands is shrugged off as the
-    -- original shrugs off one that doesn't stagger it, the routines it
-    -- found (`+0x1fc`) put back and the move run.
-    if zero == 2 or zero == 3 then
-        e:restore_routine()
-        zero = e:routine(0)
-    end
     if zero == 0 then
         init(e)
     elseif zero == 1 then
         move(e)
+    elseif zero == 2 then
+        hurt(e)
+    elseif zero == 3 then
+        die(e)
     end
     count_down(e, BITE_WAIT)
     -- Each eye looks somewhere new, by two `Rnd`s (`Em36_core_set_dest`).
@@ -884,6 +1381,8 @@ function update(e)
         end
     end
     quake(e)
+    die_wait(e)
     e:seq_sound()
     core(e)
+    neck(e)
 end

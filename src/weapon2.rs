@@ -370,6 +370,7 @@ fn damage_table(id: u8, weapon: u8) -> Option<&'static Damage> {
         G2_ID => &G2_DAMAGE,
         G3_ID => &G3_DAMAGE,
         G4_ID => &G4_DAMAGE,
+        G5_ID => &G5_DAMAGE,
         crate::zombie2::EMBRYO_ID | crate::zombie2::ADULT_ID => &ADULT_DAMAGE,
         // `Em_26` points at `Em_25`'s rows.
         SPIDER_ID | YOUNG_ID => &SPIDER_DAMAGE,
@@ -635,6 +636,7 @@ fn smg_damage(id: u8) -> Option<&'static Damage> {
         G2_ID => &G2,
         G3_ID => &G3,
         G4_ID => &G4_SMG,
+        G5_ID => &G5_SMG,
         SPIDER_ID | YOUNG_ID => &SPIDER,
         ALLIGATOR_ID => &ALLIGATOR,
         IVY_ID | VINE_ID | POISON_IVY_ID => &PLANT,
@@ -727,6 +729,7 @@ fn gatling_damage(id: u8) -> Option<&'static Damage> {
         G2_ID => &G2,
         G3_ID => &G3,
         G4_ID => &G4_GATLING,
+        G5_ID => &G5_GATLING,
         SPIDER_ID | YOUNG_ID => &SPIDER,
         ALLIGATOR_ID => &ALLIGATOR,
         IVY_ID | VINE_ID | POISON_IVY_ID => &PLANT,
@@ -774,10 +777,45 @@ fn spark_damage(id: u8) -> Option<&'static Damage> {
         MOTH_ID => &MOTH,
         LARVA_ID => &LARVA,
         // The zombies', the alligator's, the embryo's, room 205's bodies',
-        // the plants', G1's and G3's.
+        // the plants', G1's, G3's and G5's.
         _ => &ZOMBIE,
     })
 }
+
+const G5_ID: u8 = crate::zombie2::G5_ID;
+/// The same rows for `Em_36` (`0x537150`): the handguns take 15 to 17 off
+/// it by the band, the magnum 70 to 75 and the custom one 100, the shotgun
+/// 45 to 50 and the custom one 65 to 70.
+const G5_DAMAGE: [Damage; 7] = {
+    const fn row(damage: u32, stun: u32, heights: [i32; 6]) -> Damage {
+        Damage {
+            damage,
+            stun,
+            heights,
+        }
+    }
+    [
+        row(0x00F0_4011, 0x0285_0A14, HANDGUN_HEIGHTS),
+        row(0x00F0_4011, 0x0285_0A14, HANDGUN_HEIGHTS),
+        row(0x00F0_4011, 0x0285_0A14, HANDGUN_HEIGHTS),
+        row(0x0461_244B, 0x078F_1E0A, HANDGUN_HEIGHTS),
+        row(0x0641_9064, 0x078F_1E0A, HANDGUN_HEIGHTS),
+        row(0x02D0_C032, 0x078F_1E0A, SHOTGUN_HEIGHTS),
+        row(0x0411_1046, 0x078F_1E0A, SHOTGUN_HEIGHTS),
+    ]
+};
+/// Its fifteenth and eighteenth rows, the sub-machine gun's and the gatling
+/// gun's.
+const G5_SMG: Damage = Damage {
+    damage: 0x00A0_280A,
+    stun: 0x0285_0A0A,
+    heights: SHOTGUN_HEIGHTS,
+};
+const G5_GATLING: Damage = Damage {
+    damage: 0x0110_4411,
+    stun: 0x0285_0A0A,
+    heights: SHOTGUN_HEIGHTS,
+};
 
 const MOTH_ID: u8 = crate::zombie2::MOTH_ID;
 const MOTH_HEIGHTS: [i32; 6] = [-5000, -2000, -4000, 500, -500, 2000];
@@ -2387,6 +2425,36 @@ mod tests {
             })
             .collect();
         assert_eq!(differs, [5]);
+    }
+
+    /// `Em_36`'s rows (`0x537150`): the damage's three bands for the bullets,
+    /// its own rows for the sub-machine gun and the gatling gun, and the
+    /// zombies' heights but the shotguns' second.
+    #[test]
+    fn g5_has_its_own_rows() {
+        let bands = |weapon| {
+            let damage = damage_table(G5_ID, weapon).unwrap().damage;
+            [damage & 0x3FF, (damage >> 10) & 0x3FF, damage >> 20]
+        };
+        for handgun in [2, 3, 4, COLT, BERETTA] {
+            assert_eq!(bands(handgun), [17, 16, 15]);
+        }
+        assert_eq!(bands(5), [75, 73, 70]);
+        assert_eq!(bands(6), [100, 100, 100]);
+        assert_eq!(bands(7), [50, 48, 45]);
+        assert_eq!(bands(8), [70, 68, 65]);
+        assert_eq!(bands(SMG), [10, 10, 10]);
+        assert_eq!(bands(GATLING), [17, 17, 17]);
+        assert_eq!(damage_table(G5_ID, 4).unwrap().stun, 0x0285_0A14);
+        assert_eq!(damage_table(G5_ID, 6).unwrap().stun, 0x078F_1E0A);
+        assert_eq!(damage_table(G5_ID, 6).unwrap().heights, HANDGUN_HEIGHTS);
+        for shotgun in [7, 8, SMG, GATLING] {
+            assert_eq!(
+                damage_table(G5_ID, shotgun).unwrap().heights,
+                SHOTGUN_HEIGHTS
+            );
+        }
+        assert_eq!(heavy_rows(G5_ID).unwrap()[0][0], 0x0501_4050);
     }
 
     /// `Em_34`'s rows (`0x536e50`): the handguns' 29, the magnum's 101 and

@@ -3430,6 +3430,18 @@ pub(crate) mod tests {
         tick(&mut game, &mut body, &mut zombie);
         assert_eq!((body.work.routine, zombie.life), ([1, 2, 0, 0], 600));
         assert_eq!(zombie.atd.at, [1160 - 2000, -1500, -23400]);
+        // The parts `Em36_Init` takes off the skeleton and hangs on the
+        // body's own: the core on part 0, and its three on the core.
+        assert_eq!(
+            zombie.own_hung,
+            [
+                (2, 0, [0x708, 0x1194, 0]),
+                (3, 0, [800, 500, 0]),
+                (4, 2, [0x6A2, -0x576, 0]),
+                (5, 2, [0x598, -0xA83, 0x3FF]),
+                (6, 2, [0x596, -0x8EC, -0x81E]),
+            ]
+        );
         // The core's box, 2200 ahead by the init, and where the script reads
         // it back; it follows the offset the script's lunge gives it.
         let core = |zombie: &Zombie| (zombie.more_atd[0].at, zombie.vars()[22], zombie.vars()[23]);
@@ -3476,6 +3488,30 @@ pub(crate) mod tests {
         tick(&mut game, &mut arm, &mut arm_zombie);
         assert_eq!(arm.work.routine, [1, 8, 0, 0]);
         assert_eq!(arm.body.pos, [1160 + 965, -2243, -23400 - 1933]);
+        // Its parts' sizes scale the next part's place in the draw: all of
+        // it is in its root while it waits, and at its whole length nothing
+        // is scaled.
+        let none = [0, 0x1000, 0x1000];
+        assert_eq!(arm_zombie.stretch, [(1, none), (2, none), (3, none)]);
+        arm.work.routine[1] = 5;
+        arm_zombie.set_var(4, 0x1100);
+        arm_zombie.set_var(15, 0x20);
+        arm_zombie.set_var(16, 0x10);
+        tick(&mut game, &mut arm, &mut arm_zombie);
+        assert_eq!(
+            arm_zombie.stretch,
+            [
+                (1, [0x1100, 0xFE0, 0x1010]),
+                (2, [0x1100, 0x1000, 0x1000]),
+                (3, [0x1100, 0x1000, 0x1000]),
+            ]
+        );
+        arm_zombie.set_var(4, 0x1000);
+        arm_zombie.set_var(15, 0);
+        arm_zombie.set_var(16, 0);
+        tick(&mut game, &mut arm, &mut arm_zombie);
+        assert_eq!(arm_zombie.stretch, []);
+        arm.work.routine[1] = 8;
         let quake = |game: &GameState| {
             let body = game.re2.characters.0[0].as_deref().unwrap();
             body.zombie.as_ref().unwrap().vars()[7]
