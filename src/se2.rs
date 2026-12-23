@@ -743,7 +743,8 @@ pub fn muffled(volume: u8, mono: bool) -> u8 {
 }
 
 /// What `Snd_se_on` (`0x4ED950`) adds to `Snd_se_3D`'s volume of a
-/// positional sound in room `stage`/`room` (`stage` as the room id's digit):
+/// positional sound in room `stage`/`room` (`stage` is `scd_var_stage` plus
+/// one, [`crate::state::RoomId::re2_stage`]):
 /// 10 for the weapon's own sounds of its first program (`louder`), and 0x14
 /// for slot 10 of any bank in room 10A (`Bgm_ck_room(0, 10, -1)`, which
 /// leaves the type unchecked). The level is clamped to 0x7F after both. An
@@ -766,12 +767,33 @@ pub fn positional_volume(
     volume.min(0x7f) as u8
 }
 
-/// `Snd_se_on`'s own cases for sound `id` in room `stage`/`room` (`stage` as
-/// the room id's digit) with player `player`: the sound as it plays, and the
-/// level it plays at unplaced in place of its tone's. The room bank's slot
-/// 0x14 is 0x6E everywhere; in room 404 with Ada the player (`0x4EDA8C`) the
-/// bank's slots 10 to 14 are placed, and 15 to 17 are 0x6E too.
-pub fn room_case(stage: u8, room: u8, player: u8, id: SoundId) -> (SoundId, Option<u8>) {
+/// `Snd_se_on`'s own cases for sound `id` in room `stage`/`room` with player
+/// `player`: the sound as it plays, and the level it plays at unplaced in
+/// place of its tone's. The room bank's slot 0x14 is 0x6E everywhere; in
+/// room 404 with Ada the player (`0x4EDA8C`) the bank's slots 10 to 14 are
+/// placed, and 15 to 17 are 0x6E too.
+///
+/// `stage` is `scd_var_stage` plus one ([`crate::state::RoomId::re2_stage`]),
+/// which is what the original tests: Extreme Battle's letter stages count
+/// as the stages their rooms are files of, so room D04 with Ada is a "404".
+///
+/// `extreme_cut` is `scd_var_cut` in a game with `fg_system`'s `0x1000000`
+/// (Extreme Battle). There the door bank's sounds are 0x6E in three places
+/// (`Bgm_ck_room` from `0x4EDA1B`): stage 5's room 4 at cut 7, and stage 3's
+/// room 0xA at cut 5 and room 4 at cut 3. The room bank's cases are the
+/// same in both kinds of game.
+pub fn room_case(
+    stage: u8,
+    room: u8,
+    extreme_cut: Option<usize>,
+    player: u8,
+    id: SoundId,
+) -> (SoundId, Option<u8>) {
+    if id.kind == Kind::Door {
+        let forced = extreme_cut
+            .is_some_and(|cut| matches!((stage, room, cut), (5, 4, 7) | (3, 0xA, 5) | (3, 4, 3)));
+        return (id, forced.then_some(0x6e));
+    }
     if id.kind != Kind::Room {
         return (id, None);
     }
@@ -786,6 +808,57 @@ pub fn room_case(stage: u8, room: u8, player: u8, id: SoundId) -> (SoundId, Opti
     }
     let forced = id.slot == 0x14 || ada_404 && (15..18).contains(&id.slot);
     (id, forced.then_some(0x6e))
+}
+
+/// What `Snd_se_on` (`0x4ED950`) does around a room bank sound's own `SsPlay`
+/// in the rooms it names, after the sound's level and pan are set
+/// (`0x4EDB8E` on).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RoomPlay {
+    /// A slot it starts as a loop first (`SsPlay(2, slot, 1)`), at the level
+    /// and pan that slot's buffer holds: nothing sets them.
+    pub before: Option<u8>,
+    /// The sound's own `SsPlay` loops.
+    pub looped: bool,
+    /// A slot it plays after it, and whether at full level (`SsSetVol` with
+    /// 0x7F) or at the sound's own; from the centre either way.
+    pub after: Option<(u8, bool)>,
+    /// A slot it stops after it (`SsStopGroup`).
+    pub stop: Option<u8>,
+}
+
+/// [`RoomPlay`] for sound `id` in room `stage`/`room` (`stage` is
+/// `scd_var_stage` plus one, as [`room_case`]'s). Only the room bank has any.
+///
+/// - Room 112: slot 7 starts as a loop and then plays again without one
+///   (`0x4EDBBE`, `0x4EDC40`), which restarts it; slot 8 stops it.
+/// - Room 408: slot 0xF starts slot 0x2F as a loop; slots 0xE and 0x10 stop
+///   it.
+/// - Room 601: slot 0xD starts slot 0x2F as a loop; slot 0xE stops it.
+/// - Room 60C: slot 0xD loops; slot 0xE stops it.
+/// - Room 200: slot 0x12 plays slot 0x13 too, at 0x7F.
+/// - Room 21A: slot 0xE plays slot 10 too, at its own level
+///   (`max(Vol_3D_l, Vol_3D_r)`), panned by `Vol_3D_r - Vol_3D_l`, which is
+///   0: `Snd_se_3D` and the unplaced path both give the two the same level.
+pub fn room_play(stage: u8, room: u8, id: SoundId) -> RoomPlay {
+    let mut play = RoomPlay::default();
+    if id.kind != Kind::Room {
+        return play;
+    }
+    match (stage, room, id.slot) {
+        (1, 0x12, 7) => play.before = Some(7),
+        (1, 0x12, 8) => play.stop = Some(7),
+        (4, 8, 0xF) => play.before = Some(0x2F),
+        (4, 8, 0xE | 0x10) => play.stop = Some(0x2F),
+        (6, 1, 0xD) => play.before = Some(0x2F),
+        (6, 1, 0xE) => play.stop = Some(0x2F),
+        (6, 0xC, 0xD) => play.looped = true,
+        (6, 0xC, 0xE) => play.stop = Some(0xD),
+        (2, 0, 0x12) => play.after = Some((0x13, true)),
+        (2, 0x1A, 0xE) => play.after = Some((10, false)),
+        _ => {}
+    }
+    play
 }
 
 /// `Snd_se_dir_ck`: the 12-bit yaw from one point to another.
@@ -1020,6 +1093,46 @@ pub(crate) mod tests {
         assert_eq!(RoomSound::replace(&none, 0x4000_0000), None);
     }
 
+    /// `Snd_se_on`'s cases by room and slot, from `0x4EDB8E` on.
+    #[test]
+    fn snd_se_ons_room_cases() {
+        let play = |stage: u8, room: u8, slot: u8| {
+            let id = SoundId::decode(0x0200_0000 | u32::from(slot) << 16).unwrap();
+            room_play(stage, room, id)
+        };
+        let none = RoomPlay::default();
+        // Room 601: slot 0xD starts 0x2F as a loop, slot 0xE stops it.
+        assert_eq!(play(6, 1, 0xD).before, Some(0x2F));
+        assert_eq!(play(6, 1, 0xE).stop, Some(0x2F));
+        // Room 408: slot 0xF starts it, slots 0xE and 0x10 stop it.
+        assert_eq!(play(4, 8, 0xF).before, Some(0x2F));
+        assert_eq!(play(4, 8, 0xE).stop, Some(0x2F));
+        assert_eq!(play(4, 8, 0x10).stop, Some(0x2F));
+        // Room 60C: slot 0xD itself loops, and slot 0xE stops it.
+        assert_eq!(
+            play(6, 0xC, 0xD),
+            RoomPlay {
+                looped: true,
+                ..none
+            }
+        );
+        assert_eq!(play(6, 0xC, 0xE).stop, Some(0xD));
+        // Room 112: slot 7 starts as a loop before its own play, slot 8
+        // stops it.
+        assert_eq!(play(1, 0x12, 7).before, Some(7));
+        assert_eq!(play(1, 0x12, 8).stop, Some(7));
+        // Rooms 200 and 21A: a second slot, at full level and at the
+        // sound's own.
+        assert_eq!(play(2, 0, 0x12).after, Some((0x13, true)));
+        assert_eq!(play(2, 0x1A, 0xE).after, Some((10, false)));
+        // The same slots elsewhere, and the other banks' there, have none.
+        for (stage, room, slot) in [(6, 2, 0xD), (4, 7, 0xF), (2, 1, 0x12), (6, 1, 0xF)] {
+            assert_eq!(play(stage, room, slot), none, "{stage}{room:02x} {slot:#x}");
+        }
+        let arms = SoundId::decode(0x010D_0000).unwrap();
+        assert_eq!(room_play(6, 1, arms), none);
+    }
+
     #[test]
     fn an_unplaced_level_is_the_tones_byte_sign_extended() {
         assert_eq!(unplaced_level(0x46), 0x46);
@@ -1121,12 +1234,58 @@ pub(crate) mod tests {
             muffled: false,
         };
         let ada = crate::game::pl_change2::ADA;
-        assert_eq!(room_case(4, 4, ada, room(0x11)), (room(0x11), Some(0x6e)));
-        let (placed, level) = room_case(4, 4, ada, room(12));
+        assert_eq!(
+            room_case(4, 4, None, ada, room(0x11)),
+            (room(0x11), Some(0x6e))
+        );
+        let (placed, level) = room_case(4, 4, None, ada, room(12));
         assert!(placed.positional && placed.muffled && level.is_none());
-        assert_eq!(room_case(4, 4, 0, room(0x11)), (room(0x11), None), "Leon");
-        assert_eq!(room_case(4, 5, ada, room(0x11)), (room(0x11), None));
-        assert_eq!(room_case(1, 0, 0, room(0x14)), (room(0x14), Some(0x6e)));
+        assert_eq!(
+            room_case(4, 4, None, 0, room(0x11)),
+            (room(0x11), None),
+            "Leon"
+        );
+        assert_eq!(room_case(4, 5, None, ada, room(0x11)), (room(0x11), None));
+        assert_eq!(
+            room_case(1, 0, None, 0, room(0x14)),
+            (room(0x14), Some(0x6e))
+        );
+        // Under Extreme Battle too: only the door bank takes the other
+        // branch.
+        assert_eq!(
+            room_case(1, 0, Some(0), 0, room(0x14)),
+            (room(0x14), Some(0x6e))
+        );
+    }
+
+    /// Under Extreme Battle (`fg_system`'s `0x1000000`) `Snd_se_on` levels
+    /// the door bank's sounds at 0x6E in three rooms at one cut each
+    /// (`Bgm_ck_room(4, 4, 7)`, `(2, 10, 5)` and `(2, 4, 3)`, whose stages
+    /// count from 0), and nowhere in a main game.
+    #[test]
+    fn extreme_battle_levels_the_door_bank_in_three_places() {
+        let door = SoundId {
+            kind: Kind::Door,
+            slot: 1,
+            positional: false,
+            muffled: false,
+        };
+        for (stage, room, cut) in [(5, 4, 7), (3, 0xA, 5), (3, 4, 3)] {
+            assert_eq!(
+                room_case(stage, room, Some(cut), 0, door),
+                (door, Some(0x6e)),
+                "{stage}{room:02x} cut {cut}"
+            );
+            assert_eq!(room_case(stage, room, Some(cut + 1), 0, door), (door, None));
+            assert_eq!(room_case(stage, room, None, 0, door), (door, None));
+        }
+        assert_eq!(room_case(5, 7, Some(7), 0, door), (door, None));
+        // The arms bank is neither's.
+        let arms = SoundId {
+            kind: Kind::Arms,
+            ..door
+        };
+        assert_eq!(room_case(5, 4, Some(7), 0, arms), (arms, None));
     }
 
     #[test]

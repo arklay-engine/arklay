@@ -141,6 +141,11 @@ pub struct Re2State {
     /// the sound sections ([`crate::se2::RoomSound`]); none in a room that
     /// ran none, or without the room's RDT.
     pub room_sound: Option<std::sync::Arc<crate::se2::RoomSound>>,
+    /// A room has loaded since the last sounds played: its `Snd_room_load`
+    /// (`0x4EC7D0`) released the room's and the enemies' buffers
+    /// (`SsUnloadGroup(2)` and `(3)`), whatever room it was, so what still
+    /// plays of them is to stop.
+    pub release_room_sounds: bool,
     /// The tick after a door's settling tick, a start's load, the title's
     /// hand-over or a screen's close: `fg_stop` (`0xEF000000`) comes down
     /// only after `Pad_set` has masked the pad with it.
@@ -1185,6 +1190,7 @@ impl Default for Re2State {
             door_stop: false,
             rbj_dropped: None,
             room_sound: None,
+            release_room_sounds: false,
             door_key_stop: false,
             objects_key_stop: false,
             script_door: false,
