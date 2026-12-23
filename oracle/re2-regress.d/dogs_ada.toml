@@ -16,6 +16,7 @@ ticks = 1500
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,fgstat,pl,es,spl,spc,zm*,zd,espn,espk,esp"
 frames = [360, 1499]
 frame_stride = 8
+frame_max_mean = 0.4
 requires = ["es[0] == 65", "spl[12] < 160", "p.hp < 200", "zm0.life < 0"]
 expect = "match"
 record = "--rush 328 --warp 216:-15500:0:-1500:0:3 --warp-from 217 --flag 1:1 --flag 1:3 --flag 3:33 --flag 4:89 --flag 8:124 --life 200"
@@ -37,6 +38,7 @@ ticks = 1230
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,fgstat,pl,es,spl,spc,zm*,zd,die,dieview,espn,espk,esp"
 frames = [360, 1229]
 frame_stride = 8
+frame_max_mean = 0.4
 requires = ["es[0] == 65", "spl[12] < 0", "es[5] == 3", "es[5] == 7", "die"]
 expect = "match"
 record = "--rush 328 --warp 216:-15500:0:-1500:0:3 --warp-from 217 --flag 1:1 --flag 1:3 --flag 3:33 --flag 4:89 --flag 8:124 --var 460:4 --life 200"

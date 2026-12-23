@@ -10590,22 +10590,24 @@ mod tests {
 
         /// `FUN_004aff20`: the flight's blow, missing the player, lands on the
         /// partner in reach, taking nothing; with her out of the player's
-        /// company (no `splayer_pos`) it misses.
+        /// company (no `splayer_pos`), or dead, it misses.
         #[test]
         fn the_flights_blow_falls_on_the_partner() {
-            let blow = |with: bool| {
+            let blow = |with: bool, life: i32| {
                 let setup = format!(
                     "w.r = {{ [0] = 1, 2, 1, 0 }} w.vars = {{ [24] = 1 }} w.draws = {{ 0 }}
                      function e:l_spl() return 0x40000000 | 1000 end
                      function e:splayer_pos() if {with} then return 0, 0, 0 end end
+                     function e:splayer_life() return {life} end
                      function e:splayer_damage_cnt() return 0 end"
                 );
                 let (lua, log) = run(&moth(), &setup, 1, &["bite_splayer", "sound"]);
                 (log, eval::<i64>(&lua, "return w.timers[3]"))
             };
             let bit = vec!["sound(4)".to_string(), "bite_splayer(0)".to_string()];
-            assert_eq!(blow(true), (bit, 1));
-            assert_eq!(blow(false), (vec![], 0));
+            assert_eq!(blow(true, 0), (bit, 1));
+            assert_eq!(blow(true, -1), (vec![], 0));
+            assert_eq!(blow(false, 0), (vec![], 0));
         }
 
         /// `FUN_004aef60` and `FUN_004af080`: a flame round on the floor
