@@ -230,6 +230,16 @@ const RE2_TITLE_EXBATTLE_SILENT_TICKS: u8 = 2;
 /// sixth tick (`title_demo_abort`'s 2119 to 2123), room 203's from the
 /// seventh (`title_demo_play`).
 const RE2_TITLE_DEMO_TICKS: u8 = 4;
+/// What `WinMain` counts over `Title_game_init`'s ticks, whose last step sets
+/// the clock's seconds and the game's limiter (`0x506E2E`).
+#[derive(Clone, Copy)]
+struct Re2TitleClock {
+    /// A frame's sixtieths by the limiter the title left: 1 after a
+    /// prologue, whose load takes it off (`0x4CF2C1`), 2 after a load.
+    sixtieths: u32,
+    /// The save work's seconds.
+    seconds: u32,
+}
 /// The step of the fade out RE 2's attract demo ends with
 /// (`Fade_set(0x200, 0x200)`: 64 ticks), and of the one a key ends it with
 /// (`0x800`: 16).
@@ -2598,6 +2608,8 @@ struct GameSession {
     /// under [`GameSession::boot_message`]. `None` for a session the title
     /// didn't start.
     re2_title_start: Option<u8>,
+    /// The play clock over [`Self::re2_title_start`]'s ticks.
+    re2_title_clock: Option<Re2TitleClock>,
     /// Whether the action button may skip the loading narration and the
     /// letterboxed cutscenes. Only the interactive loops turn it on, so a
     /// scripted input or trace run plays every scene out like the
@@ -3728,6 +3740,7 @@ impl GameSession {
             swallow_action: false,
             boot_message: None,
             re2_title_start: None,
+            re2_title_clock: None,
             skips_enabled: false,
             subtitles_off: false,
             native_subtitle: false,
@@ -4081,6 +4094,8 @@ impl GameSession {
     fn tick(&mut self, pack: &Pack, ui: UiInput, input: player::Input, action: bool) -> Result<()> {
         let (ui, input, action) = self.re2_demo_pad(ui, input, action);
         if self.tick_re2_demo_end() {
+            // `WinMain` counts the black ticks too.
+            self.step_re2_play_clock();
             return Ok(());
         }
         if let Some(ticks) = self.re2_status_open.as_mut() {
@@ -7671,6 +7686,16 @@ impl GameSession {
         // A host overlay's ticks are arklay's own: the game's frames stand.
         if !self.game.is_re2_room || self.host_overlay() {
             return;
+        }
+        if let Some(clock) = self.re2_title_clock {
+            if self.re2_title_start.is_some_and(|left| left > 0) {
+                self.game.step_re2_play_clock(clock.sixtieths);
+                return;
+            }
+            // `Title_game_init`'s last step: the seconds are the save's
+            // from here on, whatever its own ticks have counted.
+            self.re2_title_clock = None;
+            self.game.set_re2_game_seconds(clock.seconds);
         }
         let status = self.menu.is_some()
             && self
@@ -13399,6 +13424,9 @@ struct App {
     /// game's limiter. A game the title starts has its play clock on what is
     /// left over of a second.
     re2_frame_count: u32,
+    /// The sixtieths a frame of the title, or of its load screen, last
+    /// counted there: the limiter a game it starts begins under.
+    re2_frame_rate: u32,
     /// The run's music and effects volumes in percent, the original's
     /// `Bgm_vol` and `Sfx_vol`: what a title whose own option screen shows
     /// and sets them is told (its `on_volumes`), what a game's saves keep
@@ -13584,6 +13612,7 @@ impl App {
             re2_result_title: false,
             re2_stage: 1,
             re2_frame_count: 0,
+            re2_frame_rate: 1,
             pending_voice_ticks: None,
             pending_sound: false,
             screen_volumes: [100; 2],
@@ -14197,6 +14226,7 @@ impl App {
     fn open_title_from(&mut self, boot: bool, after: Option<&str>, rnd: Option<u16>) -> Result<()> {
         if boot {
             self.re2_frame_count = 0;
+            self.re2_frame_rate = 1;
         }
         // A registration that names a missing entry falls back to the ported
         // screen when it opens, which only lists the eight slots, so the
@@ -15436,12 +15466,19 @@ impl App {
     /// step 3 then loads the stage's font and sleeps a tick. Its last step
     /// gives the clock the save work's seconds (`SetGameSeconds`), and only
     /// `WinMain` writes `FrameCurrent`: the count to the next goes on from
-    /// the title's frames, a loaded game's too.
+    /// the title's frames, a loaded game's too. Another game's session has
+    /// no such start.
     fn start_from_re2_title(&mut self, ticks: u8) {
         let count = self.re2_frame_count % game::RE2_PLAY_CLOCK_SECOND;
-        if let Mode::Play(session) = &mut self.mode {
+        if let Mode::Play(session) = &mut self.mode
+            && session.game.is_re2_room
+        {
             let (seconds, _) = session.game.re2_play_clock();
             session.game.set_re2_play_clock(seconds, count);
+            session.re2_title_clock = Some(Re2TitleClock {
+                sixtieths: self.re2_frame_rate,
+                seconds,
+            });
             let stage = session.loaded.id.stage;
             session.start_from_re2_title(ticks + u8::from(stage != self.re2_stage));
         }
@@ -15536,6 +15573,7 @@ impl App {
                 ticks,
                 statics,
                 re2_frame_count,
+                re2_frame_rate,
                 ..
             } = self;
             let cx = UiContext {
@@ -15566,7 +15604,8 @@ impl App {
                 _ => None,
             };
             if let Some(game_rate) = game_rate {
-                *re2_frame_count += if game_rate { 2 } else { 1 };
+                *re2_frame_rate = if game_rate { 2 } else { 1 };
+                *re2_frame_count += *re2_frame_rate;
             }
             (result, cx.cues.into_inner())
         };
@@ -50339,10 +50378,20 @@ off_0010:
         );
         // The start's ticks, the reel's 20, the tick after, the fade's 63
         // more and the two black ones; the title opens on the next.
-        for _ in 0..usize::from(RE2_TITLE_DEMO_TICKS) + 20 + 1 + 63 + 2 {
+        let start = app.re2_frame_count;
+        for _ in 0..usize::from(RE2_TITLE_DEMO_TICKS) + 20 + 1 + 63 {
             assert!(matches!(app.mode, Mode::Play(_)));
             idle(&mut app);
         }
+        // The start's ticks but the last at the title's rate.
+        let held = u32::from(RE2_TITLE_DEMO_TICKS) - 1;
+        let count = (start + held + (1 + 20 + 1 + 63) * 2) % 60;
+        assert_eq!(app.re2_frame_count, count);
+        for _ in 0..2 {
+            assert!(matches!(app.mode, Mode::Play(_)));
+            idle(&mut app);
+        }
+        assert_eq!(app.re2_frame_count, count + 4, "the black ticks' too");
         let over = |app: &App| match &app.mode {
             Mode::Play(session) => session.re2_demo_over,
             _ => panic!("the demo's last tick is the game's"),
@@ -50726,6 +50775,14 @@ off_0010:
         ("room/F120/room.rdt", rdt)
     }
 
+    /// The ticks left of the title's hand-over.
+    fn started(app: &App) -> u32 {
+        match &app.mode {
+            Mode::Play(session) => session.re2_title_start.map_or(0, u32::from),
+            _ => panic!("the game started"),
+        }
+    }
+
     fn play_clock(app: &App) -> (u32, u32) {
         match &app.mode {
             Mode::Play(session) => session.game.re2_play_clock(),
@@ -50763,9 +50820,10 @@ off_0010:
             return M";
         const EXBATTLE: &str =
             "{ exbattle = 0, exbattle_level = 1, exbattle_levels = 2, exbattle_bits = 0 }";
-        for (choice, start) in [
-            (EXBATTLE, RE2_TITLE_EXBATTLE_SILENT_TICKS + 1),
-            ("{}", RE2_TITLE_NEW_GAME_TICKS),
+        // Extreme Battle's opening takes the limiter off on the game's first.
+        for (choice, start, first) in [
+            (EXBATTLE, RE2_TITLE_EXBATTLE_SILENT_TICKS + 1, 1),
+            ("{}", RE2_TITLE_NEW_GAME_TICKS, 2),
         ] {
             let dir = TempDir::new();
             let title = TITLE.replace("EXBATTLE", choice);
@@ -50804,11 +50862,64 @@ off_0010:
                 panic!("the game started");
             };
             assert_eq!(session.re2_title_start, Some(start));
-            // A load's too: only the seconds are the save's.
-            session.game.set_re2_play_clock(500, 12);
-            app.start_from_re2_title(RE2_TITLE_START_TICKS);
-            assert_eq!(play_clock(&app), (500, 95 % 60));
+            // `Title_game_init`'s ticks count by the title's last limiter,
+            // but for the last, which puts the game's on; so does the
+            // game's first tick after them.
+            for tick in 1..u32::from(start) {
+                idle(&mut app);
+                assert_eq!(play_clock(&app), (0, 35 + tick));
+            }
+            idle(&mut app);
+            assert_eq!(play_clock(&app), (0, 36 + u32::from(start)));
+            idle(&mut app);
+            assert_eq!(play_clock(&app), (0, 36 + u32::from(start) + first));
+
+            // A load's too: only the seconds are the save's, and they are
+            // set on the last of the ticks, so a second that passed in them
+            // is gone.
+            for (rate, count) in [(1, 57), (2, 53)] {
+                let Mode::Play(session) = &mut app.mode else {
+                    panic!("the game goes on");
+                };
+                session.request_boot_message(game::MESSAGE_BOOT_CONTINUE);
+                session.game.set_re2_play_clock(500, 12);
+                app.re2_frame_count = 60 + count;
+                app.re2_frame_rate = rate;
+                app.start_from_re2_title(RE2_TITLE_START_TICKS);
+                assert_eq!(play_clock(&app), (500, count));
+                let held = started(&app);
+                for _ in 1..held {
+                    idle(&mut app);
+                }
+                let count = count + rate * (held - 1);
+                assert_eq!(play_clock(&app), (501, count - 60), "a second passes");
+                idle(&mut app);
+                assert_eq!(play_clock(&app), (500, count - 60 + 2));
+            }
         }
+    }
+
+    /// RE 1's games are no part of RE 2's count: a new one starts with
+    /// nothing on its play timer, however long the title ran.
+    #[test]
+    fn another_games_play_timer_takes_nothing_from_its_title() {
+        let dir = TempDir::new();
+        let pack = Pack::open(&new_game_pack(&dir)).unwrap();
+        let mut app = App::new(pack, dir.0.join("saves"), false);
+        app.boot(AppBoot::Title).unwrap();
+        for _ in 0..47 {
+            idle(&mut app);
+        }
+        app.apply(ScreenAction::NewGame {
+            character: 0,
+            choice: Default::default(),
+        })
+        .unwrap();
+        let Mode::Play(session) = &app.mode else {
+            panic!("the game started");
+        };
+        assert!(!session.game.is_re2_room && session.re2_title_clock.is_none());
+        assert_eq!(session.game.play_timer(), 0);
     }
 
     /// The title a game goes back to counts on from the game's frames.
