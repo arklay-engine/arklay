@@ -26450,7 +26450,7 @@ fn render_frame_on(
                 unplaced |= 1 << part;
                 joints.push(anim::Mat4x3::default());
             }
-            joints.push(crate::zombie2::joint_matrix(&magazine.matrix));
+            joints.push(magazine.matrix.drawn());
         }
     }
 

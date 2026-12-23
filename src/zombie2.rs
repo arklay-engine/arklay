@@ -523,14 +523,6 @@ impl ThrownPart {
     }
 }
 
-/// A `Workm` as the draw has it, its turn with Y flipped.
-pub(crate) fn joint_matrix(matrix: &player2::Matrix) -> crate::anim::Mat4x3 {
-    crate::anim::Mat4x3 {
-        r: player2::flip_y(matrix.m.map(|row| row.map(i32::from))),
-        t: matrix.t,
-    }
-}
-
 /// What `Parts_down` looks for in the room's collision records.
 const PARTS_MASK: u16 = 0x2000;
 
@@ -1562,20 +1554,18 @@ impl Zombie {
             .pulled
             .iter()
             .filter(|arm| !arm.torn)
-            .map(|arm| (arm.part, joint_matrix(&arm.world)));
+            .map(|arm| (arm.part, arm.world.drawn()));
         let last = &self.thrown_draws;
         let thrown = self
             .thrown
             .iter()
             .filter(|thrown| last.iter().all(|draw| draw.part != thrown.part))
-            .map(|part| (part.part, joint_matrix(&part.matrix)));
-        let last = last
-            .iter()
-            .map(|draw| (draw.part, joint_matrix(&draw.matrix)));
+            .map(|part| (part.part, part.matrix.drawn()));
+        let last = last.iter().map(|draw| (draw.part, draw.matrix.drawn()));
         let head = self
             .head
             .iter()
-            .map(|head| (HEAD_PART, joint_matrix(&head.matrix)));
+            .map(|head| (HEAD_PART, head.matrix.drawn()));
         pulled.chain(thrown).chain(last).chain(head)
     }
 
@@ -1651,7 +1641,7 @@ impl Zombie {
     pub fn loose_parts(&self) -> impl Iterator<Item = (u8, crate::anim::Mat4x3)> + '_ {
         self.loose
             .iter()
-            .map(|part| (part.part, joint_matrix(&part.matrix)))
+            .map(|part| (part.part, part.matrix.drawn()))
     }
 }
 
@@ -5358,7 +5348,7 @@ mod tests {
         };
         let [x, y, z] = tilt.map(i32::from);
         let on_it = crate::anim::rotation_matrix(x, y, z);
-        let drawn = joint_matrix(&from);
+        let drawn = from.drawn();
         assert_eq!(drawn.t, from.t);
         for (drawn, on_it) in drawn.r.iter().flatten().zip(on_it.iter().flatten()) {
             assert!((drawn - on_it).abs() <= 4, "{drawn} {on_it}");
