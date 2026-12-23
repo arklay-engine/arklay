@@ -6626,6 +6626,10 @@ impl Mover<'_, '_> {
             self.em2d_held(held);
             return;
         }
+        if held.holder_id == crate::zombie2::G5_ID {
+            self.em36_killed();
+            return;
+        }
         if held.holder_id == crate::zombie2::G5_ARM_ID {
             self.em37_held(held);
             return;
@@ -7905,6 +7909,56 @@ impl Mover<'_, '_> {
             }
             2 => {
                 self.joint_move_late(LATE);
+            }
+            _ => {}
+        }
+    }
+
+    /// `Em36_pldie00` (`0x4a7140`): killed by G5's body, which
+    /// `em_die_table[0x36]` (`Pldie_Em136`, `0x4a7120`) runs for `Routine_1`
+    /// 0, the one the body sends. On clip 0 of the body's second bank at
+    /// 0x200 the player goes half the way to the base each tick, turning to
+    /// `Timer1` (the body's facing turned half round) by 0x100, to the
+    /// clip's frame 8, with a sound at the start and one there; from there
+    /// the clip places them from the base (`Null_pos_set` turned half
+    /// round) until it ends, and they are left as it leaves them.
+    /// `em_damage_table[0x36]` (`Pldamage_Em136`, `0x4a7100`) has the same
+    /// routine for a `Routine_1` of 1 and none for 0; nothing sends the
+    /// player there.
+    fn em36_killed(&mut self) {
+        if self.work.routine[0] != MODE_HELD_DIE || self.work.routine[1] != 0 {
+            return;
+        }
+        match self.work.routine[2] {
+            0 | 1 => {
+                if self.work.routine[2] == 0 {
+                    self.work.bank = Bank::Held;
+                    self.held_clip(0, 7);
+                    self.work.routine[2] = 1;
+                    self.work.neck.flags = 1;
+                    self.work.damage_cnt |= DAMAGE_LOCK;
+                    self.work.sounds.push(0x401_0001);
+                }
+                let [base_x, _, base_z] = self.work.base.map(i32::from);
+                let pos = &mut self.player.pos;
+                pos[0] += (base_x - pos[0]) >> 1;
+                pos[2] += (base_z - pos[2]) >> 1;
+                let to = self.work.timers[1];
+                self.player.angle = goto(self.player.angle, to, 0x100);
+                self.work.bank = Bank::Held;
+                self.joint_move_late(0x200);
+                if self.work.move_cnt == 8 {
+                    self.work.routine[2] = 2;
+                    self.player.angle = to;
+                    self.work.sounds.push(0x401_0001);
+                }
+            }
+            2 => {
+                self.work.bank = Bank::Held;
+                self.null_pos_set(0x800);
+                if self.joint_move_late(0x200) {
+                    self.work.routine[2] = 3;
+                }
             }
             _ => {}
         }
@@ -12816,6 +12870,62 @@ mod tests {
         assert!(!work.holds_game, "it drops fg_status's 0x40 itself");
         assert_ne!(setup.player.pos, thrown_from, "the clip throws them");
         assert_eq!(life, 100);
+    }
+
+    /// `Em36_pldie00`: killed by G5's body. The player closes on the kill's
+    /// base on clip 0 of its second bank at 0x200, half the way a tick,
+    /// turning by 0x100 to the facing the body gave them, with a sound at
+    /// once and another on frame 8, where they face that way at once; then
+    /// the clip places them from the base, turned half round, to its end,
+    /// and they lie as it leaves them. Only `Routine_1` 0 has a routine.
+    #[test]
+    fn g5s_body_kills_the_player_on_its_clip() {
+        let g5 = crate::zombie2::G5_ID;
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 0x20, 7);
+        setup.work.routine = [MODE_HELD_DIE, 0, 0, 0];
+        setup.work.base = [1024, 0, -512];
+        setup.work.timers[1] = 0x400;
+        setup.work.sounds.clear();
+        setup.work.neck.flags = 0;
+        setup.player.pos = [0, 0, 0];
+        setup.player.angle = 0;
+        let mut life = -500;
+        run_held_by(&mut setup, &mut life, g5, |_| true);
+        let work = &setup.work;
+        assert_eq!(work.routine, [MODE_HELD_DIE, 0, 1, 0]);
+        assert_eq!((work.bank, work.move_no), (Bank::Held, 0));
+        assert_eq!(
+            (work.neck.flags, work.damage_cnt & DAMAGE_LOCK),
+            (1, DAMAGE_LOCK)
+        );
+        assert_eq!(work.sounds, [0x401_0001]);
+        assert_eq!(setup.player.pos, [512, 0, -256]);
+        assert_eq!(setup.player.angle, 0x100);
+        assert_eq!(setup.player.anim.blend_step, 0x200);
+        run_held_by(&mut setup, &mut life, g5, |work| work.routine[2] == 2);
+        assert_eq!(setup.work.move_cnt, 8);
+        assert_eq!(setup.player.angle, 0x400);
+        assert_eq!(setup.work.sounds, [0x401_0001, 0x401_0001]);
+        // Frame 8 of the clip is 63 along its own x.
+        run_held_by(&mut setup, &mut life, g5, |_| true);
+        let (x, z) = rotate(0x400 + 0x800, 63, 0);
+        assert_eq!(setup.player.pos, [1024 + x, 0, -512 + z]);
+        assert_eq!(setup.work.bank, Bank::Held);
+        run_held_by(&mut setup, &mut life, g5, |work| work.routine[2] == 3);
+        let lying = (setup.player.pos, setup.work.move_cnt);
+        run_held_by(&mut setup, &mut life, g5, |_| true);
+        assert_eq!((setup.player.pos, setup.work.move_cnt), lying);
+        assert_eq!(setup.work.sounds.len(), 2);
+        assert_eq!(life, -500);
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(7, 0x20, 7);
+        setup.work.routine = [MODE_HELD_DIE, 1, 0, 0];
+        run_held_by(&mut setup, &mut life, g5, |_| true);
+        assert_eq!(setup.work.routine, [MODE_HELD_DIE, 1, 0, 0]);
+        setup.work.routine = [MODE_HELD, 0, 0, 0];
+        run_held_by(&mut setup, &mut life, g5, |_| true);
+        assert_eq!(setup.work.routine, [MODE_HELD, 0, 0, 0]);
     }
 
     /// `Pldamage_Em37`'s `Routine_1` 0 and 1: a tentacle's blow staggers

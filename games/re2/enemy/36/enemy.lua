@@ -23,10 +23,14 @@
 -- (`Routine_0` 2, `Em36_Damage`, `0x4a5ca0`) with its flinch (`Em36_dm00`,
 -- `0x4a67c0`); and the death (`Routine_0` 3, `Em36_die00`, `0x4a6860`),
 -- with the core's thrash (`Em37_K_mv05`, `0x4a8050`) and the blood of a
--- body that has to end its move first (`Em36_die_wait`, `0x4a8560`).
--- Routines 3 and 4 (the charge and the kill of a player with no life left,
--- which the idle's choice and the sway start) and the core's modes 2 and 4
--- aren't ported. Nor is its drawing: the original draws part 0's mesh by
+-- body that has to end its move first (`Em36_die_wait`, `0x4a8560`);
+-- routine 3 (`Em36_mv03_br`, `0x4a5880`), which backs off down the car
+-- sending tentacles as the idle does; routine 4 (`Em36_mv04_br`,
+-- `0x4a5a60`), the kill of a player with no life left, which the move's
+-- choice (`Em36_Move_type00`, `0x4a4bc0`) and the sway start, with the
+-- core's mode for it (`Em37_K_mv04`, `0x4a7dd0`); and the core's shudder
+-- (`Em37_K_mv02`, `0x4a7a40`), a mode nothing starts.
+-- Its drawing isn't ported: the original draws part 0's mesh by
 -- its skin pass (`G5a_Jh_move`, `0x4a72b0`: `MulJh` and `Jh_sort`), which
 -- moves the mesh's points with the other parts, and with none here nothing
 -- of the body shows. The parts' places are kept as the original's (the
@@ -111,8 +115,7 @@ end
 -- which is taken as 0 here. Its second box (`Atd[1]`, the core's: 1300 wide
 -- and deep, 1500 high, at 2200, -1500, 0) is the engine's, by `CORE_OFS`.
 -- Its neck is part 1, which turns by 8 a tick to 0xd4 either way; `Neck_flg`
--- holds it until the scene is over. The player's side (`Pldamage_Em136`
--- and `Pldie_Em136`) isn't modelled yet.
+-- holds it until the scene is over.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
@@ -354,6 +357,11 @@ local function scene(e)
 end
 
 -- `Em36_set_em37_1set`: the routines of tentacle `k`, and of all four.
+-- `n - 2 * Rnd`.
+local function jitter(e, n)
+    return n - 2 * e:rnd()
+end
+
 local function arm_set(e, k, one, two)
     e:set_slot_routines(k + 1, 1, one, two, 0)
 end
@@ -385,9 +393,8 @@ local ATTACK <const> = { [0] = 3, 3, 0xD, 0xD, 3, 3, 0xD, 3, 0xD, 3, 0xD, 0xD, 0
 -- four tentacles are free, and otherwise sends none for 10 ticks. Each
 -- 16th tick it sends a free tentacle, chosen by a `Rnd`, to strike or stab
 -- by two more and its mood (always mood 0 within 7000). When its time is
--- up and no tentacle is still out it starts the charge (routine 3, not
--- ported) or the volley, by where it stands, how far the player is and one
--- or two `Rnd`s.
+-- up and no tentacle is still out it backs off (routine 3) or starts the
+-- volley, by where it stands, how far the player is and one or two `Rnd`s.
 local function idle(e)
     local two = e:routine(2)
     local x = e:pos()
@@ -542,18 +549,176 @@ local function volley(e)
     end
 end
 
-local ROUTINE <const> = { [0] = idle, [1] = volley, [2] = scene }
+-- `Em36_mv03_br`: it backs off. On clip 2, a move a hit doesn't break, its
+-- speed grows by one a tick to 49 and falls again to 0 (`Timer0`, with
+-- sounds at the turn and the end), and it goes back along x by that much a
+-- tick, to no further than 4000. Every 32nd tick it sends a free tentacle,
+-- chosen by a `Rnd`, to strike or stab by two more and a mood drawn at its
+-- start (`Timer3`; always mood 0 within 7000), as the idle does. The
+-- clip's end is the idle.
+local function back_off(e)
+    e:set_flags(e:flags() | F_BUSY)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(2, 0, 0x1F)
+        e:set_routine(2, 1)
+        e:set_timer(0, 0)
+        e:set_timer(2, 0)
+        e:sound(0xB)
+        e:set_timer(1, 0)
+        local shift = e:rnd() & 3
+        e:set_timer(3, (e:rnd() >> shift) & 7)
+    elseif two ~= 1 then
+        return
+    end
+    local speed = e:timer(0)
+    if e:timer(2) == 0 then
+        speed = speed + 1
+        if speed == 0x32 then
+            e:set_timer(2, 1)
+            e:sound(0xB)
+        end
+    end
+    if e:timer(2) == 1 then
+        speed = speed - 1
+        if speed == 0 then
+            e:set_timer(2, 2)
+            e:sound(10)
+        end
+    end
+    e:set_timer(0, speed)
+    e:set_speed_x(speed)
+    local x, y, z = e:pos()
+    if x > 4000 then
+        e:set_pos(x - speed, y, z)
+    end
+    if e:joint(0x80) then
+        e:set_flags(e:flags() & ~F_BUSY)
+        e:routines(1, 0, 0, 0)
+    end
+    local ticks = e:timer(1)
+    if ticks & 0x1F == 0 then
+        local list = free_arms(e)
+        if #list ~= 0 then
+            if e:distance() < 7000 then
+                e:set_timer(3, 0)
+            end
+            local shift = e:rnd() & 3
+            local attack = ATTACK[((e:rnd() >> shift) & 1) + e:timer(3) * 2]
+            arm_set(e, list[e:rnd() % #list + 1], attack, 0)
+        end
+    end
+    e:set_timer(1, (ticks + 1) & 0xFFFF)
+end
+
+-- The kill starts: the body's routine 4, 500 off a player with no life
+-- left, who dies (`Pl_life_down`), no other blow for them, the core's mode
+-- 4 and `fg_system`'s `0x100`.
+local function start_kill(e)
+    e:routines(1, 4, 0, 0)
+    e:pl_life_down(500, false)
+    e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+    e:set_var(K_MODE, 4)
+    e:set_var(K_STEP, 0)
+    e:pl_held_kill()
+end
+
+-- `Em36_mv04_br`, the kill. On clip 9 the player is the body's
+-- (`pEnemy_ptr`, their routine 6 on its second bank's clips: `Pldie_Em136`,
+-- from the base the clip starts at), out of the pushes and the walls, to be
+-- turned to face it; the body stands where its clip puts it
+-- (`Null_pos_set`), with sounds at the start and on frame 10, and blood on
+-- its part 4 on frames 16 to 29 (five `Rnd`s each). Then clip 2 for 150
+-- ticks, after which the core, once it is in under 6000, sways again.
+local function kill(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(9, 0, 7)
+        e:set_routine(2, 1)
+        e:pl_hold()
+        e:pl_set_base()
+        e:pl_set_routine(6, 0, 0, 0)
+        e:pl_set_sub1()
+        e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
+        e:set_damage_cnt(e:damage_cnt() | 0x80)
+        e:set_be_flg(e:be_flg() | 0x1000)
+        e:pl_or_be_flg(0x1002)
+        e:pl_set_timer(1, (e:angle() + 0x800) & 0xFFFF)
+        e:sound(6)
+        two = 1
+    end
+    if two == 1 then
+        local frame = e:move_cnt()
+        if frame == 10 then
+            e:sound(7)
+        end
+        if frame > 0xF and frame < 0x1E then
+            local x = jitter(e, 0x100)
+            local y = jitter(e, 0x100)
+            local z = jitter(e, 0x100)
+            local size = e:rnd() * 8 + 0x17D0
+            e:effect(0, e:rnd() & 1, size, e:angle(), 4, x, y, z)
+        end
+        e:null_pos_set(0)
+        if e:joint(0x200) then
+            e:set_routine(2, 2)
+        end
+        return
+    end
+    if two == 2 then
+        e:clip(2, 0, 7)
+        e:set_routine(2, 3)
+        e:sound(10)
+        e:set_timer(1, 0x96)
+        two = 3
+    end
+    if two == 3 then
+        e:joint(0x200)
+        local left = e:timer(1)
+        if left ~= 0 then
+            left = left - 1
+            e:set_timer(1, left)
+        end
+        if left == 0 and i16(e:var(CORE_OUT)) < 6000 then
+            e:set_var(K_MODE, 0)
+            e:set_var(K_STEP, 0)
+        end
+    end
+end
+
+local ROUTINE <const> = { [0] = idle, [1] = volley, [2] = scene, [3] = back_off, [4] = kill }
+
+-- `Em36_Move_type00`, the idle's choice before it runs: past 9000, within
+-- 6000 of a player it faces (to 0x80) who has no life left and whom no
+-- blow holds, and not dying itself, it starts the kill, which runs on this
+-- tick.
+local function idle_choice(e)
+    local x = e:pos()
+    local px, _, pz = e:player_pos()
+    local faced = e:goto_ck(px, pz, 0x80) == 0
+    if
+        x > 9000
+        and e:distance() < 6000
+        and faced
+        and e:pl_damage_cnt() == 0
+        and e:player_life() < 1
+        and e:flags() & F_DYING == 0
+    then
+        start_kill(e)
+    end
+end
 
 -- `Em36_Move`, for `Type & 0x3f` 0: `Routine_1`'s routine after its choice
--- (`0x52ad40`, routine 0's alone: `Em36_Move_type00`, `0x4a4bc0`, which
--- starts the kill of a player with no life left and isn't ported). A body
--- out of life whose move has ended starts its death instead, on the next
--- tick.
+-- (`0x52ad40`: routine 0's alone has one, `idle_choice`). A body out of
+-- life whose move has ended starts its death instead, on the next tick.
 local function move(e)
     local flags = e:flags()
     if flags & F_DYING ~= 0 and flags & F_BUSY == 0 then
         e:routines(3, 0, 0, 0)
         return
+    end
+    if e:routine(1) == 0 then
+        idle_choice(e)
     end
     local routine = ROUTINE[e:routine(1)]
     if routine then
@@ -602,11 +767,6 @@ end
 -- start on the part itself.
 local function burst(e, part, kind, row, size, x, y, z)
     e:effect(kind, row, size, e:angle(), part, x, y, z)
-end
-
--- `n - 2 * Rnd`.
-local function jitter(e, n)
-    return n - 2 * e:rnd()
 end
 
 -- `Em36_bomdm`: an explosive round's or a rocket's burst.
@@ -946,8 +1106,8 @@ end
 -- 0xa2 and, past 8000, falls again until it turns; back by one that grows
 -- by 8 to 0xc0 and falls past -0x224. Its first tick draws a `Rnd` for a
 -- wait. Within 6000 of a player it faces, who isn't being struck, with the
--- lunge's wait over, it lunges (mode 1); at a player with no life left it
--- would start the kill instead, which isn't ported.
+-- lunge's wait over, it lunges (mode 1); at a player with no life left,
+-- while the body has life, it starts the kill instead.
 local function sway(e)
     local step = e:var(K_STEP)
     if step == 0 then
@@ -1007,6 +1167,9 @@ local function sway(e)
         if e:goto_ck(px, pz, 0x80) == 0 and e:pl_damage_cnt() == 0 then
             e:set_var(K_STEP, 0)
             e:set_var(K_MODE, 1)
+            if e:player_life() < 1 and e:life() >= 0 then
+                start_kill(e)
+            end
         end
     end
 end
@@ -1290,7 +1453,99 @@ local function thrash(e)
     e:set_var(CORE_OUT, out)
 end
 
-local CORE <const> = { [0] = sway, [1] = lunge, [3] = scene_sway, [5] = thrash }
+-- `Em37_K_mv02`, a shudder nothing starts: the core's `+0x10` word swings
+-- by a speed that starts at 0x24 and changes by 4 a tick, the other way
+-- after 11 ticks, then 10, and one fewer each time, to the sway.
+local function shudder(e)
+    local step = e:var(K_STEP)
+    if step == 0 then
+        e:set_var(K_STEP, 1)
+        e:set_var(K_WAIT, 0x24)
+        e:set_var(K_TOP, 10)
+        e:set_var(K_INDEX, 10)
+        e:set_var(K_SPEED, 1)
+    elseif step ~= 1 then
+        return
+    end
+    local speed = i16(e:var(K_WAIT))
+    local way = i16(e:var(K_SPEED))
+    e:set_var(CORE_10, i16(e:var(CORE_10) + speed))
+    e:set_var(K_WAIT, i16(speed - way * 4))
+    local left = e:var(K_TOP)
+    e:set_var(K_TOP, (left - 1) & 0xFF)
+    if left == 0 then
+        local turns = e:var(K_INDEX)
+        e:set_var(K_TOP, turns)
+        e:set_var(K_SPEED, i16(-way))
+        e:set_var(K_INDEX, (turns - 1) & 0xFF)
+        if turns == 0 then
+            e:set_var(K_MODE, 0)
+            e:set_var(K_STEP, 0)
+        end
+    end
+end
+
+-- `Em37_K_mv04`, the core as the body kills. It draws back, faster by 0x20
+-- a tick (from 0x400 if it was shaking), to -4048 (step 1). Then it jerks
+-- out past 10000 (step 2), where it bleeds twice from part 4 with a sound
+-- (thirteen `Rnd`s), and in again, faster by a `Rnd` each tick, to a depth
+-- five `Rnd`s choose (step 3), from which a `Rnd` sends it out again.
+local function gorge(e)
+    local step = e:var(K_STEP)
+    if step == 0 then
+        e:set_var(K_STEP, 1)
+        e:set_var(K_WAIT, 0)
+        e:set_var(K_SPEED, 0)
+        e:set_var(K_TOP, 0)
+        step = 1
+    end
+    local out = i16(e:var(CORE_OUT))
+    local speed = i16(e:var(K_WAIT))
+    if step == 1 then
+        local rest = i16(e:var(CORE_18))
+        if rest ~= 0 then
+            e:set_var(CORE_18, rest // 2)
+            speed = 0x400
+        end
+        out = i16(out - speed)
+        e:set_var(CORE_OUT, out)
+        if out < -0xFD0 then
+            e:set_var(K_STEP, 2)
+        end
+        e:set_var(K_WAIT, i16(speed + 0x20))
+    elseif step == 2 then
+        out = i16(out + speed)
+        e:set_var(CORE_OUT, out)
+        if out <= 10000 then
+            return
+        end
+        e:set_var(K_STEP, 3)
+        e:set_var(K_WAIT, 0)
+        e:set_var(K_TOP, (e:rnd() & 0x3F) + 0x40)
+        local depth = e:rnd()
+        for _ = 1, 4 do
+            depth = depth * 2 + e:rnd()
+        end
+        e:set_var(K_SPEED, depth & 0xFFFF)
+        e:sound(e:rnd() & 1 == 0 and 0xE or 6)
+        local dir = e:angle()
+        for row = 0, 1 do
+            local y = jitter(e, 0x100)
+            local z = jitter(e, 0x100)
+            e:effect(0, row, e:rnd() * 4 + 0x1FA0, dir, 4, 0, y, z)
+        end
+    elseif step == 3 then
+        out = i16(out - speed)
+        e:set_var(CORE_OUT, out)
+        if out < i16(e:var(K_SPEED)) then
+            e:set_var(K_STEP, 2)
+            speed = e:rnd() * 4 + 0x800
+        end
+        e:set_var(K_WAIT, i16(speed + e:var(K_TOP)))
+    end
+end
+
+local CORE <const> = { [0] = sway, [1] = lunge, [2] = shudder, [3] = scene_sway, [4] = gorge, [5] = thrash }
 
 -- `Em36_die_wait`: a body out of life that is still in its move bleeds:
 -- three `Rnd`s a tick for a place, and on frames 0 and 4 of every 8 of its
