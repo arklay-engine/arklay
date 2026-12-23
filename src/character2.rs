@@ -42,16 +42,18 @@ pub fn tick(
             .0
             .get(slot)
             .is_some_and(|character| character.as_deref().is_some_and(|c| c.zombie.is_some()));
-        if stopped && !zombie {
-            let character = game.re2.characters.0.get_mut(slot);
-            if let Some(character) = character.and_then(Option::as_deref_mut) {
-                draw_stopped(character);
-            }
-            continue;
-        }
         let Some(mut character) = game.re2.characters.0.get_mut(slot).and_then(Option::take) else {
             continue;
         };
+        if stopped && !zombie {
+            // The pass a script's door stops still ends in the draw.
+            match npc_models.get(pack, character.model, scenario) {
+                Some(model) => draw_held(room, game, &mut character, slot, &model),
+                None => draw_stopped(&mut character),
+            }
+            game.re2.characters.0[slot] = Some(character);
+            continue;
+        }
         if moves(&character) {
             let (dx, dz) = (
                 character.body.pos[0] - game.entities[0].pos[0],
@@ -88,6 +90,9 @@ pub fn tick(
             game.re2.characters.0[slot] = Some(character);
             run_spawned(game, room, pack, npc_models, lua.as_deref_mut(), sent);
             continue;
+        }
+        if let Some(model) = model.as_deref().filter(|_| !moves(&character)) {
+            draw_held(room, game, &mut character, slot, model);
         }
         if let Some(model) = model.filter(|_| moves(&character)) {
             let held = character.held_bank.clone();
@@ -128,6 +133,39 @@ pub fn tick(
         }
         game.re2.characters.0[slot] = Some(character);
     }
+}
+
+/// [`draw_stopped`] with the body's model at hand: the draw poses it from its
+/// clip, so one that has had no draw gets its parts, and its head and its
+/// `M`'s turn are where the body stands too, for what follows them (an effect
+/// on a part, a work hung on one) and for whoever looks at its head
+/// (`Rot_neck` reads the part's `Workm.t`).
+fn draw_held(
+    room: &RoomState,
+    game: &GameState,
+    character: &mut Character,
+    slot: usize,
+    model: &Emd,
+) {
+    if character.be_flg & 1 == 0 {
+        return;
+    }
+    let held = character.held_bank.clone();
+    let objects = &game.objects.records;
+    let tick = tick_of(
+        room,
+        game,
+        character,
+        slot,
+        model,
+        held.as_deref(),
+        objects,
+        false,
+    );
+    character.work.drawn_parts.clone_from(&character.work.parts);
+    latch_kage(&mut character.work);
+    player2::place_neck(&mut character.work, &mut character.body, &tick);
+    player2::latch_drawn(&mut character.work, &mut character.body, &tick);
 }
 
 /// The player's `Atd[0]` at `pos`, as `Oba_set_ofs` leaves it.
@@ -2593,11 +2631,12 @@ fn latch_kage(work: &mut player2::Work) {
     }
 }
 
-/// `Game_loop`'s draw of a character it doesn't run: the shadow goes under
+/// `Game_loop`'s draw of a character it doesn't run, `fg_stop` or its `Type`
+/// holding it (the draw tests `Be_flg`'s bit 0 alone): the shadow goes under
 /// the part 0 the draw before left, and the parts go to the body, which a
 /// script may have moved since.
 fn draw_stopped(character: &mut Character) {
-    if !moves(character) {
+    if character.be_flg & 1 == 0 {
         return;
     }
     let work = &mut character.work;
@@ -4890,6 +4929,50 @@ pub(crate) mod tests {
         // No model: nothing kept.
         keep_joints_with(&mut game, &RoomState::default(), |_| None);
         assert!(game.re2.character_joints.iter().all(Vec::is_empty));
+    }
+
+    /// `Game_loop`'s draw calls `Joint_trans2` on every body whose `Be_flg`
+    /// has bit 0, whatever holds its routine: a scene character a script
+    /// moves and turns while its `Type` keeps it from running, or while
+    /// `fg_stop` stops the enemies, has its parts where it stands on that
+    /// tick, and one out of play keeps what it had (#921).
+    #[test]
+    fn a_held_scene_characters_parts_are_drawn_where_it_stands() {
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut models = EntityModelCache::default();
+        models
+            .models
+            .insert((0x45, 0), std::sync::Arc::new(posable_model()));
+        let mut character = sherry(0);
+        character.partner = None;
+        character.with_room = false;
+        character.work.bank = player2::Bank::Pld;
+        character.work.kind |= player2::KIND_NOT_MOVED;
+        assert!(!moves(&character));
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(character))];
+        let mut drawn = |game: &mut GameState, x: i32, angle: u16| {
+            let body = game.re2.characters.0[0].as_deref_mut().unwrap();
+            body.body.pos = [x, 0, 0];
+            body.body.angle = angle;
+            tick(game, &RoomState::default(), &pack, &mut models, None);
+            let work = &game.re2.characters.0[0].as_deref().unwrap().work;
+            let head = work.neck.position.map(|at| at[0]);
+            (work.workm(0).map(|part| part.t[0]), head, work.drawn_turn)
+        };
+        let faces = |angle| Some(player2::rot_matrix([0, angle, 0]));
+        // Part 0, the head and `M`'s turn.
+        let at = |x, angle| (Some(x), Some(x), faces(angle));
+        assert_eq!(drawn(&mut game, 1000, 0), at(1000, 0));
+        assert_eq!(drawn(&mut game, 3000, 0x400), at(3000, 0x400));
+        // Stopped with the enemies, a script's door's pass included.
+        game.re2.set_enemies_stopped(true);
+        game.re2.script_door = true;
+        let stopped = drawn(&mut game, 5000, 0x800);
+        assert_eq!(stopped, at(5000, 0x800));
+        // Out of play, nothing draws it.
+        game.re2.characters.0[0].as_deref_mut().unwrap().be_flg = 0;
+        assert_eq!(drawn(&mut game, 7000, 0), stopped);
     }
 
     #[test]

@@ -10803,18 +10803,23 @@ impl GameState {
         self.re2.vars[crate::scd2::host::VAR_TAKEN_ITEM] = u16::from(item);
         self.re2
             .set_flag(crate::scd2::host::item_bank(self.id.re2_stage()), flag, 1);
-        // `St_get_item`: its object goes, and the twinkle with it.
-        let model = usize::from(action.params[3]);
-        if model < 0x20
-            && let Some(record) = self.objects.record_mut(model)
-        {
-            if let Some((row, _)) = crate::objects::twinkle(record) {
+        // `St_get_item` (`0x4FD6F0`): its object goes, and the twinkle with
+        // it, `Esp_kill(5, n * 8 + 7, object)` with `n` the two bits (0x60,
+        // the twinkle's colour, 0 being 1) of the taken area's own action
+        // byte, not of the object's, which the last `item_aot_set` on that
+        // object wrote and `Sce_kirakira_set` started it by.
+        let [_, _, _, model, flags, ..] = action.params;
+        if model < 0x20 {
+            if let Some(record) = self.objects.record_mut(usize::from(model)) {
+                record.be_flg = 0;
+                record.flag = 0;
+            }
+            if flags & 0x80 != 0 {
+                let row = ((flags >> 5) & 3).max(1) * 8 + 7;
                 self.re2
                     .effects
-                    .kill_on(5, row, crate::esp2::MatrixKey::Twinkle(model as u8));
+                    .kill_on(5, row, crate::esp2::MatrixKey::Twinkle(model));
             }
-            record.be_flg = 0;
-            record.flag = 0;
         }
         if let Some(entry) = self.room_actions[usize::from(action.slot)].as_mut() {
             entry.sce = crate::scd2::host::SCE_AUTO;
@@ -22380,6 +22385,84 @@ mod tests {
         state.sce_at_check(player, PLAYER_AREA_MASK, false);
         assert_eq!(state.state_bytes[usize::from(STATE_BYTE_ENT_ACTION)], 3);
         assert_eq!(state.re2.player.water, -180);
+    }
+
+    /// `St_get_item` (`0x4FD6F0`) kills the twinkle whose row is the taken
+    /// area's own size (its action byte's bits 5 and 6, 0 being 1), on its
+    /// object's matrix: with two item areas of different sizes on one object,
+    /// the object's byte (`+0x145`) holds the last one's, and taking the
+    /// first must kill its own twinkle, not the row the other gave (#921).
+    #[test]
+    fn an_item_take_kills_the_twinkle_of_its_own_areas_size() {
+        let mut state = game();
+        state.is_re2_room = true;
+        state.objects.records = vec![
+            crate::objects::ObjectRecord {
+                flag: 1,
+                be_flg: 0x11,
+                // Colour 1 (row 15), as a later area on the object left it.
+                item_flags: 0xA0,
+                ..Default::default()
+            };
+            4
+        ];
+        // The taken area's colour is 2: row 23.
+        let action = RoomAction {
+            slot: 8,
+            kind: RoomActionKind::Other,
+            zone: [-100, -100, 200, 200],
+            sce: crate::scd2::host::SCE_AUTO,
+            handler: 1,
+            flags: 0x31,
+            params: [0x14, 15, 25, 3, 0xC0, 0, 0, 0],
+            item_data: None,
+            room_items_flag: 0xFF,
+            reach_animation: false,
+        };
+        state.room_actions[8] = Some(action);
+        state.re2.effects.test_enter_room_with(5, 23);
+        let on_3 = state
+            .re2
+            .effects
+            .call_on_object(5, 23, 0x2800, 3, [0; 3])
+            .unwrap();
+        let on_2 = state
+            .re2
+            .effects
+            .call_on_object(5, 23, 0x2800, 2, [0; 3])
+            .unwrap();
+        // What `Sce_kirakira_set` started by the object's own byte.
+        let other_row = state
+            .re2
+            .effects
+            .call_on_object(5, 15, 0x2800, 3, [0; 3])
+            .unwrap();
+        state.take_re2_item(action, None);
+        assert!(!state.re2.effects.test_live(on_3), "its own row's goes");
+        assert!(state.re2.effects.test_live(on_2), "another object's stays");
+        assert!(
+            state.re2.effects.test_live(other_row),
+            "another row's stays"
+        );
+        assert_eq!(state.objects.record(3).unwrap().be_flg, 0);
+
+        // No colour bits is colour 1, and an area with no twinkle kills none.
+        for (flags, dies) in [(0x80, true), (0x20, false)] {
+            let mut state = game();
+            state.is_re2_room = true;
+            state.re2.effects.test_enter_room_with(5, 15);
+            let twinkle = state
+                .re2
+                .effects
+                .call_on_object(5, 15, 0x2800, 3, [0; 3])
+                .unwrap();
+            let action = RoomAction {
+                params: [0x14, 15, 25, 3, flags, 0, 0, 0],
+                ..action
+            };
+            state.take_re2_item(action, None);
+            assert_eq!(!state.re2.effects.test_live(twinkle), dies, "{flags:#x}");
+        }
     }
 
     /// `Sce_Water` sets a script character's `Water` from the enemies'
