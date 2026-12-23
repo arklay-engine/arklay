@@ -5668,7 +5668,7 @@ impl GameSession {
             re2.effects.water = water;
             re2.effects.objects = objects;
             re2.effects.object_worlds = object_worlds;
-            re2.shown_view = self.loaded.room.shown_view();
+            re2.set_shown_view(&self.loaded.room);
             re2.effects
                 .object_records
                 .clone_from(&self.game.objects.records);
@@ -9893,7 +9893,7 @@ impl GameSession {
         self.re2_stopped_frame_draws.push(stopped);
         self.game.re2.effects.objects = crate::character2::twinkle_points(&self.game);
         self.game.re2.effects.object_worlds = crate::character2::object_worlds(&self.game);
-        self.game.re2.shown_view = self.loaded.room.shown_view();
+        self.game.re2.set_shown_view(&self.loaded.room);
         self.game
             .re2
             .effects
@@ -20301,10 +20301,14 @@ fn re2_shape_loose_parts(
             continue;
         };
         let (start, turned) = re2_burst_page(own, worn);
+        let rows = re2_burst_rows(worn);
         let mut object = re2_burst(mesh, burst_by);
-        for prim in &mut object.prims {
+        for (at, prim) in object.prims.iter_mut().enumerate() {
             let page = start + (prim.tsb & 1 ^ turned);
             prim.tsb = prim.tsb & !0xF | page;
+            if let Some(row) = rows.get(at).or(rows.last()) {
+                prim.clut = prim.clut & !CLUT_ROW | row;
+            }
         }
         let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
         Arc::make_mut(mesh).objects[at] = object;
@@ -20342,6 +20346,30 @@ fn re2_burst_page(own: &crate::model::TmdObject, worn: &crate::model::TmdObject)
         0b100 | 0b1000 | 0b1100 => (2, 0),
         _ => (0, 0),
     }
+}
+
+/// A CLUT word's y: which row of the texture's palette it is.
+const CLUT_ROW: u16 = 0x1FF << 6;
+
+/// The palette row of each triangle a burst draws: the packet's, as its
+/// texture is, so the blown part's. `TMDFile::CountsVariation` puts a part's
+/// triangles together by their row and page, in the order each first comes
+/// up, and the packet has a row for each of those runs (`+0x54`) and its
+/// length (`+0x58`). Most parts have one.
+fn re2_burst_rows(worn: &crate::model::TmdObject) -> Vec<u16> {
+    let mut seen = Vec::new();
+    let mut runs: Vec<(usize, u16)> = (worn.prims.iter())
+        .map(|prim| {
+            let kind = (prim.clut, prim.tsb);
+            let run = seen.iter().position(|&of| of == kind).unwrap_or_else(|| {
+                seen.push(kind);
+                seen.len() - 1
+            });
+            (run, prim.clut & CLUT_ROW)
+        })
+        .collect();
+    runs.sort_by_key(|&(run, _)| run);
+    runs.into_iter().map(|(_, row)| row).collect()
 }
 
 /// The part whose mesh a blown part of enemy `id` bursts as: the last of its
@@ -26345,10 +26373,7 @@ fn render_frame_on(
         tween.joints(tween::Key::Player, joints);
         // `with_weapon` keeps the magazine's mesh just past the skeleton's parts.
         if let Some(magazine) = game.re2.player.magazine {
-            joints.push(anim::Mat4x3 {
-                r: crate::player2::flip_y(magazine.matrix.m.map(|row| row.map(i32::from))),
-                t: magazine.matrix.t,
-            });
+            joints.push(crate::zombie2::joint_matrix(&magazine.matrix));
         }
     }
 
@@ -54402,7 +54427,8 @@ end
 
     /// A blown or melting part's mesh goes where its joint draws from:
     /// Marvin's right arm, once it has swapped, draws other meshes. A blown
-    /// one is the body's one burst mesh, on the texture page of the part.
+    /// one is the body's one burst mesh, on the texture page and the palette
+    /// row of the part.
     #[test]
     fn re2_a_loose_parts_mesh_is_the_one_its_joint_draws() {
         let object = |x: i16, page: u16| crate::model::TmdObject {
@@ -54412,7 +54438,7 @@ end
                 vertices: [0, 1, 2],
                 normals: [0; 3],
                 uv: [[0; 2]; 3],
-                clut: 0,
+                clut: (480 + page) << 6,
                 tsb: 0x80 | page,
                 textured: true,
                 blend: false,
@@ -54469,6 +54495,7 @@ end
         let mesh = shape(&blown, 0x4A).unwrap();
         assert_eq!(mesh.objects[3].vertices[0], [2307, 0, 0]);
         assert_eq!(mesh.objects[3].prims[0].tsb, 0x82);
+        assert_eq!(mesh.objects[3].prims[0].clut, 483 << 6, "the part's row");
         let mesh = shape(&blown, 0x10).unwrap();
         assert_eq!(mesh.objects[3].vertices[0], [807, 0, 0], "a zombie's head");
         assert_eq!(mesh.objects[3].prims[0].tsb, 0x83);
@@ -54500,6 +54527,29 @@ end
         assert_eq!(same(&[2, 3]), (2, 0));
         assert_eq!(re2_burst_page(&on(&[1]), &on(&[2])), (2, 1));
         assert_eq!(re2_burst_page(&on(&[1]), &on(&[3])), (2, 0));
+    }
+
+    /// `TMDFile::CountsVariation`: the Super Tyrant's part 5 has triangles of
+    /// two rows among each other, which its packet has as two runs.
+    #[test]
+    fn re2_a_burst_draws_in_the_palette_rows_of_the_part() {
+        let prim = synthetic_npc_model().mesh.objects[0].prims[0].clone();
+        let of = |rows: &[u16]| crate::model::TmdObject {
+            prims: (rows.iter())
+                .map(|&row| crate::model::TmdPrim {
+                    clut: 0x8000 | (480 + row) << 6 | 5,
+                    tsb: 0x80 | row,
+                    ..prim.clone()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let rows = |of_part: &[u16]| {
+            let rows = re2_burst_rows(&of(of_part)).into_iter();
+            rows.map(|row| (row >> 6) - 480).collect::<Vec<_>>()
+        };
+        assert_eq!(rows(&[1, 1]), [1, 1]);
+        assert_eq!(rows(&[2, 0, 0, 2, 1, 0]), [2, 2, 0, 0, 0, 1]);
     }
 
     /// The table at `0x5251d8`, by its last part that the model has: a crow's

@@ -236,8 +236,8 @@ pub struct Re2State {
     pub music_set: bool,
     /// `Esp_`: the effect sprites.
     pub effects: crate::esp2::Effects,
-    /// The view of the cut on screen ([`crate::state::RoomState::shown_view`]),
-    /// as the engine leaves it for the bodies' draw.
+    /// The view of the cut on screen ([`Self::set_shown_view`]), as the engine
+    /// leaves it for the bodies' draw.
     pub shown_view: Option<crate::state::Zone>,
     /// `se_on`'s sounds, not yet played.
     pub sounds: Vec<SoundRequest>,
@@ -2187,13 +2187,24 @@ impl Re2State {
         self.tick_esp_move(sca, player);
     }
 
+    /// The cut on screen, whose view (`DWORD_00988630`) the draw pass tests:
+    /// only `Swap_Cbuff` moves it on, after the draw.
+    fn drawn_cut(&self) -> usize {
+        self.view_cut.unwrap_or(usize::from(self.shown_cut))
+    }
+
+    /// Before [`Self::tick_effects`]: the view its bodies are drawn through.
+    pub(crate) fn set_shown_view(&mut self, room: &crate::state::RoomState) {
+        self.shown_view = room.shown_view(self.drawn_cut());
+    }
+
     /// `Eff_sprt_trans`, the frame's draw of the effects after `Esp_move`, for
     /// what it does to them: [`crate::esp2::Effects::drop_past_buffer`]. It
-    /// tests the view of the cut on screen (`DWORD_00988630`), which only
-    /// `Swap_Cbuff` moves on, after the draw, and what the room's mirror
-    /// shows from the camera of the script's cut (`scd_var_cut`).
+    /// tests the view of the cut on screen ([`Self::drawn_cut`]) and what the
+    /// room's mirror shows from the camera of the script's cut
+    /// (`scd_var_cut`).
     pub(crate) fn draw_effects(&mut self, room: &crate::state::RoomState) {
-        let cut = self.view_cut.unwrap_or(usize::from(self.shown_cut));
+        let cut = self.drawn_cut();
         let mirror = self.flag(STATUS_BANK, MIRROR_STATUS).then_some(self.mirror);
         let camera = (room.cuts.get(usize::from(self.scd_var_cut()))).map(|cut| cut.pos);
         let reflected = |at: [i32; 3]| match (mirror, camera) {
@@ -5743,6 +5754,48 @@ mod tests {
         assert_eq!(zombie.last_draw(1), Some(on));
         zombie.keep_draw();
         assert_eq!(zombie.last_draw(1).unwrap().t, [900, 0, 0]);
+    }
+
+    /// `Joint_trans2` asks whether a body is in the view of the cut on screen,
+    /// which on the tick a zone switches the cut is still the old one's: a
+    /// head blown off in it is pushed apart, and one out of it isn't.
+    #[test]
+    fn a_blown_part_bursts_in_the_view_of_the_cut_on_screen() {
+        use crate::state::Zone;
+        let zone = |cam_from, far| Zone {
+            cam_to: 0,
+            cam_from,
+            corners: [[0, 0], [0, far], [far, far], [far, 0]],
+        };
+        let pushes = |shown: u8, view: Option<usize>, live: usize, be_flg: u32| {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("1020").unwrap();
+            let zombie = [
+                0, 2, 0x1F, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+            ];
+            exec(&mut game, "sce_em_set", &zombie);
+            let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+            character.body.pos = [50, 0, 50];
+            character.be_flg |= be_flg;
+            character.zombie.as_mut().unwrap().test_blow(8);
+            let room = crate::state::RoomState {
+                zones: vec![zone(1, 10), zone(2, 100)],
+                current_cut: live,
+                ..Default::default()
+            };
+            let re2 = &mut game.re2;
+            re2.shown_cut = shown;
+            re2.view_cut = view;
+            re2.set_shown_view(&room);
+            re2.tick_parts_down(None);
+            let zombie = re2.characters.0[2].as_deref().unwrap().zombie.as_ref();
+            let (_, burst) = zombie.unwrap().bursting_parts().next().unwrap();
+            burst.pushes
+        };
+        assert_eq!(pushes(2, None, 1, 0), 1, "the old cut's view");
+        assert_eq!(pushes(1, None, 2, 0), 0, "not yet the new cut's");
+        assert_eq!(pushes(1, Some(2), 1, 0), 1, "the cut left on screen");
+        assert_eq!(pushes(2, None, 2, 0x80000), 0, "a body not drawn");
     }
 
     #[test]

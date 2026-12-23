@@ -1081,13 +1081,13 @@ impl RoomState {
         self.in_view_of_cut(self.current_cut, x, z)
     }
 
-    /// The quad [`RoomState::in_cut_view`] looks in, `None` when it finds
-    /// every place in view.
-    pub fn shown_view(&self) -> Option<Zone> {
+    /// The quad [`RoomState::in_view_of_cut`] looks in for `cut`, `None` when
+    /// it finds every place in view.
+    pub fn shown_view(&self, cut: usize) -> Option<Zone> {
         if self.die_view {
             (!self.die_view_all).then_some(DIE_VIEW)
         } else {
-            self.view_quad().copied()
+            self.view_quad_of(cut).copied()
         }
     }
 

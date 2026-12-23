@@ -1780,7 +1780,7 @@ pub fn init(
         game.re2.effects.water = water_areas(game);
         game.re2.effects.objects = twinkle_points(game);
         game.re2.effects.object_worlds = object_worlds(game);
-        game.re2.shown_view = room.shown_view();
+        game.re2.set_shown_view(room);
         game.re2
             .effects
             .object_records

@@ -297,6 +297,8 @@ pub struct DrawnBody {
 impl DrawnBody {
     /// Whether `ko_joint_trans2` gets as far as drawing the part, whose
     /// `Workm` is at `at`: one with `Be_flg`'s `0x8000` goes by its own place.
+    /// (`0x1000`, a part already falling, has it drawn wherever the body is,
+    /// but no script blows one of those.)
     fn shows(&self, work: &player2::Work, part: u8, at: [i32; 3]) -> bool {
         let bit = 1 << part;
         if work.unseen_parts & bit != 0 {
@@ -518,7 +520,7 @@ impl ThrownPart {
 }
 
 /// A `Workm` as the draw has it, its turn with Y flipped.
-fn joint_matrix(matrix: &player2::Matrix) -> crate::anim::Mat4x3 {
+pub(crate) fn joint_matrix(matrix: &player2::Matrix) -> crate::anim::Mat4x3 {
     crate::anim::Mat4x3 {
         r: player2::flip_y(matrix.m.map(|row| row.map(i32::from))),
         t: matrix.t,
@@ -1605,6 +1607,17 @@ impl Zombie {
             thrown_draws: last.into_iter().collect(),
             ..Self::default()
         }
+    }
+
+    /// `part` is blown off, where it stands.
+    #[cfg(test)]
+    pub(crate) fn test_blow(&mut self, part: u8) {
+        let from = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [0; 3],
+        };
+        self.pose_tree = player2::PoseTree::chain(usize::from(part) + 1);
+        self.throw(ThrownPart::blown(part, from, 0, 0, 0));
     }
 
     /// The parts that left the skeleton with a `Workm` of their own
