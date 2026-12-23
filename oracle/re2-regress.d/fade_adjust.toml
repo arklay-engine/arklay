@@ -14,6 +14,6 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,snd,msg
 frames = [360, 699]
 # 0.42 measured, the mist planes (objects 4 to 6, which the room's procedure 4 shows by the cut each time flag 1:11
 # rises) adding a quarter of themselves (#1008)
-frame_max_mean = 0.55
+frame_max_mean = 0.5
 expect = "match"
 record = "--no-enemies --life 200 --warp 60D:-20729:0:-24149:2160"

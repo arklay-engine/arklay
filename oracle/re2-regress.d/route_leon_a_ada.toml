@@ -11,8 +11,8 @@ input_drop_early = true
 ticks = 1400
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,pl,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 1399]
-# 0.33 measured, door 4's frames included (14.4 on 1340, 306's load)
-frame_max_mean = 0.4
+# 0.20 measured, door 4's frames included
+frame_max_mean = 0.3
 # 305 from the warp's hand back to door 4's press
 frame_windows = [[360, 1303, 0.35]]
 expect = "match"
@@ -33,10 +33,10 @@ input_drop_early = true
 ticks = 3740
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,om0,om1,om2,pon,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 3739]
-# 0.53 measured; 306's pit view (cut 4), with Ada and the boxes, is about 1.5 at worst
-frame_max_mean = 0.65
+# 0.51 measured; 306's pit view (cut 4), with Ada and the boxes, is about 1.5 at worst
+frame_max_mean = 0.6
 # the drained part, the boxes and the switch, to the water's rise; then the water up, across to the key and back to door 0's press (0.42 measured)
-frame_windows = [[360, 2700, 0.70], [2701, 3686, 0.50]]
+frame_windows = [[360, 2700, 0.65], [2701, 3686, 0.50]]
 expect = "match"
 ignore = [
   # the warp's head on its first tick

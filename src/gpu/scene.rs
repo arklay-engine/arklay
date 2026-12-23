@@ -959,7 +959,8 @@ pub fn fingerprint(parts: &[u64], chunks: &[&[u8]]) -> u64 {
 }
 
 /// [`fingerprint`] of a TMD's geometry: its vertices, packet layout and each
-/// packet's blend flags (a door's script can switch a part to additive).
+/// packet's blend flags (a door's script can switch a part to additive) and
+/// first corner (a water surface's cells turn away).
 pub fn mesh_fingerprint(mesh: &Tmd) -> u64 {
     let mut parts = vec![mesh.objects.len() as u64, mesh.objects.as_ptr() as u64];
     for object in &mesh.objects {
@@ -967,12 +968,9 @@ pub fn mesh_fingerprint(mesh: &Tmd) -> u64 {
         parts.push(object.prims.as_ptr() as u64);
         parts.push(object.vertices.len() as u64);
         parts.push(object.vertices.as_ptr() as u64);
-        parts.extend(
-            object
-                .prims
-                .iter()
-                .map(|prim| u64::from(prim.blend) | (prim.mix as u64) << 1),
-        );
+        parts.extend(object.prims.iter().map(|prim| {
+            u64::from(prim.blend) | (prim.mix as u64) << 1 | u64::from(prim.vertices[0]) << 8
+        }));
         for vertex in &object.vertices {
             parts.push(
                 u64::from(vertex[0] as u16)
@@ -1120,6 +1118,38 @@ mod tests {
         assert_ne!(stp, before);
         texture.palettes[200][2] = 9;
         assert_ne!(texture_fingerprint(&texture), stp);
+    }
+
+    /// A water surface's cell that turns away is uploaded again.
+    #[test]
+    fn a_meshs_fingerprint_sees_a_cell_turn() {
+        let prim = |vertices| crate::model::TmdPrim {
+            vertices,
+            normals: [0; 3],
+            uv: [[0; 2]; 3],
+            clut: 0,
+            tsb: 0,
+            textured: true,
+            blend: true,
+            mix: crate::model::PacketMix::SourceColour,
+            raw_y: false,
+            flat_color: None,
+            quad: None,
+            uv_nudge: [0; 3],
+        };
+        let mut mesh = Tmd {
+            objects: vec![crate::model::TmdObject {
+                vertices: vec![[0; 3], [1800, 0, 0], [0, 0, 1800], [1800, 0, 1800]],
+                normals: vec![[0, -4096, 0]],
+                prims: vec![prim([0, 1, 3]), prim([0, 3, 2])],
+            }],
+        };
+        let before = mesh_fingerprint(&mesh);
+        let mut turned = 0;
+        crate::water2::turn_cells(&mut mesh.objects[0], &mut turned, 1);
+        assert_ne!(mesh_fingerprint(&mesh), before);
+        crate::water2::turn_cells(&mut mesh.objects[0], &mut turned, 0);
+        assert_eq!(mesh_fingerprint(&mesh), before);
     }
     use crate::model::{TmdObject, TmdPrim};
     use crate::render::{EntityLightSource, Lighting};

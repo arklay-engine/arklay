@@ -12,7 +12,7 @@ ticks = 1960
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,em,zm0,zm1,zm2,zd"
 frames = [360, 1959]
 # the doors' frames count only in the whole run's mean: 10C's door 0 is the stairs door (type 4)
-frame_max_mean = 1.4
+frame_max_mean = 0.25
 # each room on its own, from its hand back to its door's press: 115, 114, 10C, and 207 from its hand back
 frame_windows = [[360, 421, 0.45], [763, 863, 0.5], [1205, 1597, 0.35], [1803, 1959, 0.3]]
 expect = "match"

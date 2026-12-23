@@ -39,7 +39,7 @@ requires = ["zm*.life < -1", "zm*.r1 == 255"]
 frames = [344, 1199]
 frame_stride = 8
 # mean 1.37 (#1042)
-frame_max_mean = 1.8
+frame_max_mean = 0.55
 record = "--warp 40B:-7824:0:-25140:2000:0 --life 200 --equip 2 --give 0:2:200"
 
 # The flamethrower (0x10), EQUIPped from slot 2, in bursts of 30 ticks with 20 between: kind 5, row 4 on each roach

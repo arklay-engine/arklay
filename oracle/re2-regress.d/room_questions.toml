@@ -26,8 +26,8 @@ input_shift = 344
 ticks = 1400
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,snd,msg,fgstat"
 frames = [360, 1399]
-# 0.43 measured, the question and its choices on the original's pixels
-frame_max_mean = 0.50
+# 0.30 measured, the question and its choices on the original's pixels
+frame_max_mean = 0.4
 # The questions on screen (365 to 520 and 601 to 720): 0.24 each; a choice row or page drawn wrong adds about 0.4
 frame_windows = [[365, 520, 0.30], [601, 720, 0.30]]
 expect = "match"

@@ -706,16 +706,15 @@ pub fn run_with_options(
                 if let Some(writer) = trace_writer.as_mut() {
                     let index = writer.tick_index();
                     {
-                        let view_cut = game.re2.view_cut;
                         let (id, assets) = (loaded.id, loaded.player_assets.as_ref());
-                        on_screen_cut(&mut loaded.room, view_cut, |room| {
+                        on_screen_cut(&mut loaded.room, &mut game, |room, game| {
                             render_frame(
                                 &mut framebuffer,
                                 &pack,
                                 id,
                                 room,
                                 &player_state,
-                                &mut game,
+                                game,
                                 assets,
                                 &mut npc_models,
                                 &mut masks,
@@ -796,16 +795,15 @@ pub fn run_with_options(
 
         let render_start = Instant::now();
         {
-            let view_cut = game.re2.view_cut;
             let (id, assets) = (loaded.id, loaded.player_assets.as_ref());
-            on_screen_cut(&mut loaded.room, view_cut, |room| {
+            on_screen_cut(&mut loaded.room, &mut game, |room, game| {
                 render_frame(
                     &mut framebuffer,
                     &pack,
                     id,
                     room,
                     &player_state,
-                    &mut game,
+                    game,
                     assets,
                     &mut npc_models,
                     &mut masks,
@@ -911,9 +909,8 @@ impl Presentation {
         for alpha in Self::alphas(self.render.frame_rate, self.ticks) {
             self.tween.set_alpha(alpha);
             let start = Instant::now();
-            let view_cut = game.re2.view_cut;
             let (id, assets) = (loaded.id, loaded.player_assets.as_ref());
-            on_screen_cut(&mut loaded.room, view_cut, |room| {
+            on_screen_cut(&mut loaded.room, game, |room, game| {
                 render_frame_on(
                     &mut self.framebuffer,
                     None,
@@ -11691,8 +11688,7 @@ impl GameSession {
                 None
             };
             // A `cut_chg` with bit 7 may have left the old cut on screen.
-            let view_cut = self.game.re2.view_cut;
-            let visible = on_screen_cut(&mut self.loaded.room, view_cut, |room| {
+            let visible = on_screen_cut(&mut self.loaded.room, &mut self.game, |room, game| {
                 render_frame_on(
                     &mut self.framebuffer,
                     gpu,
@@ -11701,7 +11697,7 @@ impl GameSession {
                     self.loaded.id,
                     room,
                     &self.player,
-                    &mut self.game,
+                    game,
                     self.loaded.player_assets.as_ref(),
                     &mut self.npc_models,
                     &mut self.masks,
@@ -19184,15 +19180,15 @@ fn simulate_loaded_with(
         }
     }
 
-    let (id, assets, view_cut) = (loaded.id, loaded.player_assets.as_ref(), game.re2.view_cut);
-    on_screen_cut(&mut loaded.room, view_cut, |room| {
+    let (id, assets) = (loaded.id, loaded.player_assets.as_ref());
+    on_screen_cut(&mut loaded.room, &mut game, |room, game| {
         render_frame(
             &mut framebuffer,
             pack,
             id,
             room,
             &player_state,
-            &mut game,
+            game,
             assets,
             &mut npc_models,
             &mut masks,
@@ -19214,15 +19210,15 @@ fn simulate_loaded_with(
         entity.set_active(false);
     }
     let mut baseline_framebuffer = Framebuffer::new();
-    let (id, assets, view_cut) = (loaded.id, loaded.player_assets.as_ref(), game.re2.view_cut);
-    on_screen_cut(&mut loaded.room, view_cut, |room| {
+    let (id, assets) = (loaded.id, loaded.player_assets.as_ref());
+    on_screen_cut(&mut loaded.room, &mut game, |room, game| {
         render_frame(
             &mut baseline_framebuffer,
             pack,
             id,
             room,
             &player_state,
-            &mut game,
+            game,
             assets,
             &mut npc_models,
             &mut masks,
@@ -22172,17 +22168,21 @@ fn swap_cbuff_view(
 /// masks, lights and culls). The live cut is put back afterwards whatever
 /// `draw` returns. A parameter of the draw would have to reach every helper
 /// that reads `RoomState::current_cut` (`Lighting::from_room`,
-/// `RoomState::in_cut_view` and others), so the room is lent with it set.
+/// `RoomState::in_cut_view` and others), so the room is lent with it set, and
+/// with its water as `Mizu_trans` draws it.
 fn on_screen_cut<R>(
     room: &mut RoomState,
-    view_cut: Option<usize>,
-    draw: impl FnOnce(&RoomState) -> R,
+    game: &mut game::GameState,
+    draw: impl FnOnce(&RoomState, &mut game::GameState) -> R,
 ) -> R {
     let live = room.current_cut;
-    if let Some(cut) = view_cut.filter(|&cut| cut < room.cuts.len()) {
+    if let Some(cut) = game.re2.view_cut.filter(|&cut| cut < room.cuts.len()) {
         room.current_cut = cut;
     }
-    let result = draw(room);
+    if game.is_re2_room {
+        turn_water_cells(room, &game.objects, live);
+    }
+    let result = draw(room, game);
     room.current_cut = live;
     result
 }
@@ -23891,6 +23891,40 @@ fn show_re2_live_cut(room: &mut RoomState, game: &game::GameState) {
     }
 }
 
+/// `Mizu_trans` on the room's water: the cells of each surface to draw
+/// ([`crate::water2`]), by the view quad of the cut on screen (`0x988630`,
+/// which the picture's load writes) and, in the rooms that leave some out, by
+/// the `live` one (`Get_room_id(1)`).
+fn turn_water_cells(room: &mut RoomState, objects: &objects::ObjectTable, live: usize) {
+    let origin = room.origin();
+    let in_view = |room: &RoomState, at: [i32; 3]| {
+        // A game over has a quad of its own.
+        let die_view = room.die_view.then(|| room.in_cut_view(at[0], at[2]));
+        (die_view.flatten()).unwrap_or_else(|| enemy::in_camera_zone(room, room.current_cut, at))
+    };
+    for record in &objects.records {
+        if record.id != objects::WATER_OBJECT || !record.active() {
+            continue;
+        }
+        let hidden = crate::water2::hidden_cells(
+            record.kind,
+            record.pos,
+            record.rotation[1],
+            (origin.stage, origin.room),
+            live,
+            |at| in_view(room, at),
+        );
+        let asset = record.asset.and_then(|pair| {
+            (room.object_models.iter_mut()).find(|asset| asset.pair_index == usize::from(pair))
+        });
+        if let Some(asset) = asset
+            && let Some(object) = asset.model.objects.first_mut()
+        {
+            crate::water2::turn_cells(object, &mut asset.turned_cells, hidden);
+        }
+    }
+}
+
 /// The latched input words carry one bit per logical action
 /// ([`controls::Action::bit`]) plus the fixed port-only F1/F9 bits.
 const KEY_UP: u64 = Action::Up.bit();
@@ -24933,8 +24967,12 @@ fn visible_objects<'a>(
         } else {
             objects::world_matrix(objects, slot, player_pos, player_angle)
         };
+        // `Om_trans` leaves water to `Mizu_trans`, which culls it by the cell
+        // ([`turn_water_cells`]).
+        let water = re2 && record.id == objects::WATER_OBJECT;
         if !debug_view::unculled()
             && record.be_flg & 0x10 == 0
+            && !water
             && !enemy::in_camera_zone(room, camera, world.t)
         {
             continue;
@@ -24947,8 +24985,10 @@ fn visible_objects<'a>(
         }
         // `FUN_00483270` drops the whole object when its origin sits behind
         // the eye (GTE `t[2] < 0`), unless the room pins it to the fixed
-        // ordering-table slot instead of sorting by depth.
-        if !object_fixed_depth(room, record)
+        // ordering-table slot instead of sorting by depth. RE 2 has no such
+        // test (`Om_disp` queues it whatever its depth).
+        if !re2
+            && !object_fixed_depth(room, record)
             && !debug_view::unculled()
             && view.as_ref().is_some_and(|view| {
                 view.view_position(world.t)[2] + object_view_z_shift(room, record) < 0
@@ -27910,6 +27950,7 @@ mod tests {
             object_models: vec![ObjectAsset {
                 pair_index: 0,
                 hd_name: None,
+                turned_cells: 0,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
                     width: 0,
@@ -27961,6 +28002,99 @@ mod tests {
         );
     }
 
+    /// `Mizu_trans` draws a surface's cells by the shown cut's view quad,
+    /// wherever the surface's own corner is.
+    #[test]
+    fn a_water_surface_is_culled_by_the_cell() {
+        use crate::objects::{OBJECT_FLAG_ACTIVE, ObjectAsset, ObjectTable, WATER_OBJECT};
+
+        let quad = |first: u16| {
+            let ring = [first, first + 1, first + 2, first + 3];
+            [[0, 1, 3], [0, 3, 2]].map(|fan| crate::model::TmdPrim {
+                vertices: fan.map(|corner: usize| ring[corner]),
+                normals: [0; 3],
+                uv: [[0; 2]; 3],
+                clut: 0,
+                tsb: 0,
+                textured: true,
+                blend: true,
+                mix: crate::model::PacketMix::SourceColour,
+                raw_y: false,
+                flat_color: None,
+                quad: Some(ring),
+                uv_nudge: [0; 3],
+            })
+        };
+        let zone = |cam_from, z: [i16; 2]| crate::state::Zone {
+            cam_to: cam_from,
+            cam_from,
+            corners: [[0, z[0]], [0, z[1]], [5000, z[1]], [5000, z[0]]],
+        };
+        let mut room = RoomState {
+            object_models: vec![ObjectAsset {
+                pair_index: 0,
+                hd_name: None,
+                turned_cells: 0,
+                model: crate::model::Tmd {
+                    objects: vec![crate::model::TmdObject {
+                        prims: [quad(0), quad(4)].concat(),
+                        ..crate::model::TmdObject::default()
+                    }],
+                },
+                texture: crate::model::Texture8 {
+                    width: 0,
+                    height: 0,
+                    indices: Vec::new(),
+                    palettes: Vec::new(),
+                    stp: Vec::new(),
+                },
+            }],
+            cuts: vec![
+                crate::state::Cut {
+                    pos: [900, 0, 5000],
+                    look_at: [900, 0, 9000],
+                    fov: 500,
+                    ..crate::state::Cut::default()
+                };
+                2
+            ],
+            // The surface's corner (0, 100) is in neither cut's view, its
+            // first cell's middle in the first's alone.
+            zones: vec![zone(0, [500, 5000]), zone(1, [2000, 5000])],
+            ..RoomState::default()
+        };
+        let mut game = game::GameState::default();
+        game.is_re2_room = true;
+        game.objects = ObjectTable::new(1);
+        {
+            let record = game.objects.record_mut(0).unwrap();
+            record.flag = OBJECT_FLAG_ACTIVE;
+            record.asset = Some(0);
+            record.id = WATER_OBJECT;
+            record.kind = 10;
+            record.pos = [0, 0, 100];
+            record.world.t = record.pos;
+        }
+        // The last has moved the live cut and kept the first on screen.
+        for (live, kept, turned) in [(0, None, 0), (1, None, 1), (0, None, 0), (1, Some(0), 0)] {
+            room.current_cut = live;
+            game.re2.view_cut = kept;
+            on_screen_cut(&mut room, &mut game, |room, game| {
+                assert_eq!(room.object_models[0].turned_cells, turned, "cut {live}");
+                let cut = room.current_cut;
+                let visible = visible_objects(room, &game.objects, cut, [0, 0, 0], 0, true);
+                assert_eq!(visible.len(), 1, "cut {live}");
+            });
+        }
+        // A game over that shows everything has every cell.
+        room.die_view = true;
+        room.die_view_all = true;
+        game.re2.view_cut = None;
+        on_screen_cut(&mut room, &mut game, |room, _| {
+            assert_eq!(room.object_models[0].turned_cells, 0);
+        });
+    }
+
     #[test]
     fn a_super_set_object_is_drawn_where_om_trans_composed_it() {
         use crate::objects::{OBJECT_FLAG_ACTIVE, ObjectAsset, ObjectTable, SuperParent};
@@ -27969,6 +28103,7 @@ mod tests {
             object_models: vec![ObjectAsset {
                 pair_index: 0,
                 hd_name: None,
+                turned_cells: 0,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
                     width: 0,
@@ -28052,6 +28187,7 @@ mod tests {
         let asset = |pair: usize| ObjectAsset {
             pair_index: pair,
             hd_name: None,
+            turned_cells: 0,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
                 width: 0,
@@ -28113,6 +28249,7 @@ mod tests {
         let asset = |pair: usize| ObjectAsset {
             pair_index: pair,
             hd_name: None,
+            turned_cells: 0,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
                 width: 0,
@@ -28248,6 +28385,7 @@ mod tests {
         let asset = ObjectAsset {
             pair_index: 0,
             hd_name: None,
+            turned_cells: 0,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
                 width: 0,
@@ -51916,6 +52054,7 @@ end
             object_models: vec![crate::objects::ObjectAsset {
                 pair_index: 0,
                 hd_name: None,
+                turned_cells: 0,
                 model: Tmd {
                     objects: vec![TmdObject {
                         prims: vec![prim.clone()],
