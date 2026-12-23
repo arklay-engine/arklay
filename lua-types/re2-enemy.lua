@@ -140,7 +140,7 @@
 ---
 ---| Family | Before `update` | After `update` |
 ---| --- | --- | --- |
----| Zombies (`0x10`-`0x1F`) | the parts dropped by room scripts, `Root_ck` | the arm a shove pulls off, the neck, the frame's sound, pushes (`Oba_ck_em`), walls (`Sca_ck_em`), thrown parts |
+---| Zombies (`0x10`-`0x1F`) | the parts dropped by room scripts, the ground into its field, `Root_ck` | the arm a shove pulls off, the neck, the frame's sound, pushes (`Oba_ck_em`), walls (`Sca_ck_em`), thrown parts |
 ---| Lickers (`0x22`, `0x24`) | `Root_ck`, the ground under it | the surface turn asked with `e:super_add`, the tongue, the frame's sound, pushes and walls from its three boxes, the joints |
 ---| Dog (`0x20`) | the ground and the jaw's place into its fields | pushes, walls, the stuck counter |
 ---| Crow (`0x21`) | the ground into its field | pushes, walls |
@@ -200,7 +200,7 @@
 ---
 ---| Family | Field | What the engine writes |
 ---| --- | --- | --- |
----| Dog, crow, Mr. X, G adult, giant moth | 20 | `Ground`, the floor height under the body ([`e:ground`](#Re2EnemyApi.ground); a licker's is there too, outside its own 20 fields, and `e:ground` is how it reads it) |
+---| Zombie, dog, crow, Mr. X, G adult, giant moth | 20 | `Ground`, the floor height under the body ([`e:ground`](#Re2EnemyApi.ground); a licker's is there too, outside its own 20 fields, and `e:ground` is how it reads it) |
 ---| Dog | 21, 22 | the jaw's (part 4's) x and z as the last tick left it ([`e:jaw`](#Re2EnemyApi.jaw)) |
 ---| Dog | 18 | counted up after `update` on every tick the dog didn't move or touched a body, else cleared |
 ---| Mr. X | 14 to 19 | parts 12 and 15's x, y and z ([`e:hand`](#Re2EnemyApi.hand)) |

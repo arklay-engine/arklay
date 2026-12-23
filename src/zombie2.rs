@@ -267,6 +267,9 @@ pub struct PulledArm {
     /// `M` under the player's first part, and where the hand is kept there.
     local: player2::Matrix,
     hold: [i32; 3],
+    /// Its `Be_flg` has 0x1062 from elsewhere (`FUN_00458d40`): `Parts_down`
+    /// has its `Workm`, and the hands' `M` places it no more.
+    torn: bool,
 }
 
 impl PulledArm {
@@ -898,8 +901,41 @@ impl Zombie {
     /// the player's move left it and the arm's `M` as this tick's hold and
     /// shake left it. The arm's blood and the draw read it.
     pub(crate) fn compose_pulled(&mut self, root: Option<player2::Matrix>) {
-        if let (Some(arm), Some(root)) = (self.pulled.as_mut(), root) {
+        if let (Some(arm), Some(root)) = (self.pulled.as_mut(), root)
+            && !arm.torn
+        {
             arm.world = root.comp(&arm.local);
+        }
+    }
+
+    /// `Be_flg |= 0x1062` on a part, with the fall's words written: a part
+    /// has one of each, so one already falling starts again from where it
+    /// is, and an arm in the player's hands falls from there.
+    fn throw(&mut self, mut thrown: ThrownPart) {
+        let falls = |other: &&mut ThrownPart| {
+            other.part == thrown.part && other.blown.is_none() && thrown.blown.is_none()
+        };
+        if let Some(falling) = self.thrown.iter_mut().find(falls) {
+            thrown.matrix = falling.matrix;
+            thrown.melted = falling.melted;
+            *falling = thrown;
+            return;
+        }
+        if let Some(arm) = self.pulled.as_mut()
+            && arm.part == thrown.part
+        {
+            arm.torn = true;
+            thrown.matrix = arm.world;
+        }
+        self.thrown.push(thrown);
+    }
+
+    /// `FUN_0045bd20`'s 3: the hands let the arm go, by the same flags and
+    /// words. An arm that has gone from them already (`hidden`: `Be_flg`'s
+    /// bit 0 is clear) doesn't fall again.
+    fn let_arm_go(&mut self, thrown: ThrownPart, hidden: u32) {
+        if hidden & (1 << thrown.part) == 0 {
+            self.throw(thrown);
         }
     }
 
@@ -917,6 +953,7 @@ impl Zombie {
             below: None,
             local,
             hold: [0; 3],
+            torn: false,
         });
     }
 
@@ -987,6 +1024,12 @@ impl Zombie {
                         off.push(part);
                     }
                 }
+            }
+            if let Some(arm) = self.pulled.as_mut()
+                && arm.torn
+                && arm.part == thrown.part
+            {
+                arm.world = thrown.matrix;
             }
             kept.push(falling);
         }
@@ -1329,11 +1372,13 @@ impl Zombie {
         drawn.map(|head| head.t)
     }
 
-    /// The parts no longer on the skeleton, and where they are.
+    /// The parts no longer on the skeleton, and where they are. An arm torn
+    /// from the player's hands is `Parts_down`'s, and gone once it has landed.
     pub fn detached(&self) -> impl Iterator<Item = (u8, crate::anim::Mat4x3)> + '_ {
         let pulled = self
             .pulled
             .iter()
+            .filter(|arm| !arm.torn)
             .map(|arm| (arm.part, joint_matrix(&arm.world)));
         let thrown = self
             .thrown
@@ -3001,6 +3046,12 @@ impl Em<'_, '_, '_> {
             return;
         }
         self.root_ck_zombie();
+        // `Em10_Init` puts the shadow under part 0's `Workm`, for `Em10Dm02`'s
+        // `Ground`.
+        if (0x10..=0x1F).contains(&self.mover.tick.id) {
+            let kage = self.z.kage_step(self.mover.player.pos);
+            self.z.vars[DOG_GROUND] = self.ground_at(kage);
+        }
         if self.world.stopped {
             return;
         }
@@ -3265,7 +3316,7 @@ impl Em<'_, '_, '_> {
 
     fn push_thrown(&mut self, mut thrown: ThrownPart) {
         thrown.take_below(&self.mover.tick.skeleton.children);
-        self.z.thrown.push(thrown);
+        self.z.throw(thrown);
     }
 
     /// A part's `Be_flg |= 0x10` with `+0x9e` of `0x8000 | ticks`: `Parts_ryu`
@@ -3374,6 +3425,9 @@ impl Em<'_, '_, '_> {
         self.z.thrown.retain(|thrown| thrown.part != part);
         self.z.melting.retain(|melting| melting.part != part);
         self.z.loose.retain(|loose| loose.part != part);
+        if let Some(arm) = self.z.pulled.as_mut().filter(|arm| arm.part == part) {
+            arm.torn = true;
+        }
     }
 
     /// A loose part's `Workm`: `RotMatrix` of its angles, at its place.
@@ -3407,6 +3461,7 @@ impl Em<'_, '_, '_> {
                 below: None,
                 local: world,
                 hold: [0; 3],
+                torn: false,
             });
         }
     }
@@ -3813,14 +3868,10 @@ impl Em<'_, '_, '_> {
             let facing = self.mover.player.angle;
             // `Parts_down` starts from `Workm` as the last draw left it.
             let world = arm.world;
-            self.push_thrown(ThrownPart::new(
-                arm.part,
-                world,
-                facing,
-                (0, -20),
-                0x1E,
-                rest,
-            ));
+            let mut thrown = ThrownPart::new(arm.part, world, facing, (0, -20), 0x1E, rest);
+            thrown.take_below(&self.mover.tick.skeleton.children);
+            let hidden = self.work().hidden_parts;
+            self.z.let_arm_go(thrown, hidden);
             return;
         }
         let hand = match arm.below {
@@ -4686,6 +4737,7 @@ mod tests {
                 below: None,
                 local,
                 hold: [100, 200, 50],
+                torn: false,
             }),
             ..Zombie::default()
         };
@@ -5320,6 +5372,73 @@ mod tests {
         );
         assert_eq!(part.matrix.t[1], -5000 - 50 + 0x32);
         assert!(part.melted);
+    }
+
+    /// `FUN_00458d40` on an arm that is off the body but not gone. In the
+    /// player's hands, `Be_flg |= 0x1062` has it fall from there, where the
+    /// hands' `M` holds it no more, and `FUN_0045bd20`'s end starts the fall
+    /// again (or does nothing, once the arm has gone). Falling, it starts
+    /// again from where it is.
+    #[test]
+    fn an_arm_torn_from_the_players_hands_falls_once() {
+        let at = |t: [i32; 3]| player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t,
+        };
+        let torn = |up: i16| {
+            let shoulder = at([7000, -2500, 7000]);
+            ThrownPart::new(10, shoulder, 0, (100, up), 0x1E, [0, 0, 0x400])
+        };
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(12),
+            ..Zombie::default()
+        };
+        zombie.test_pull(10, at([0, 0, 0]));
+        let root = Some(at([1000, -900, 2000]));
+        zombie.compose_pulled(root);
+        zombie.throw(torn(0));
+        assert_eq!(zombie.thrown[0].matrix.t, [1000, -900, 2000]);
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let mut draw = |zombie: &mut Zombie, work: &mut player2::Work| {
+            zombie.compose_pulled(root);
+            zombie.parts_down(work, (0, 0), 0, &mut rnd, &mut effects, None);
+        };
+        draw(&mut zombie, &mut work);
+        let fallen = zombie.thrown[0].matrix;
+        assert_eq!(fallen.t[1], -900 + 0x1E);
+        assert_eq!(zombie.test_pulled_world(), Some(fallen), "the arm's blood");
+        draw(&mut zombie, &mut work);
+        assert_eq!(zombie.thrown[0].matrix.t[1], -900 + 0x1E + 0x3C);
+        // The hands let go of it in the air: the same part, from there.
+        let from = zombie.thrown[0].matrix;
+        zombie.let_arm_go(torn(-20), work.hidden_parts);
+        assert_eq!(zombie.thrown.len(), 1);
+        let part = &zombie.thrown[0];
+        assert_eq!((part.matrix, part.bounces), (from, 3));
+        assert_eq!(part.velocity[1], -20);
+        while !zombie.thrown.is_empty() {
+            draw(&mut zombie, &mut work);
+        }
+        assert_ne!(work.hidden_parts & 1 << 10, 0);
+        // Gone, it doesn't fall again.
+        zombie.let_arm_go(torn(-20), work.hidden_parts);
+        assert!(zombie.thrown.is_empty());
+
+        // Landed for the last time while the hands still count: it is drawn
+        // neither where it lay nor in them.
+        work.hidden_parts = 0;
+        zombie.test_pull(10, at([0, 0, 0]));
+        draw(&mut zombie, &mut work);
+        assert_eq!(zombie.detached().count(), 1, "in the hands");
+        zombie.throw(torn(0));
+        while !zombie.thrown.is_empty() {
+            assert!(zombie.detached().all(|(part, _)| part == 10));
+            draw(&mut zombie, &mut work);
+        }
+        assert!(zombie.test_pulled_world().is_some());
+        assert_eq!(zombie.detached().count(), 0);
     }
 
     /// A part's last landing leaves its `Workm` on the ground, where the

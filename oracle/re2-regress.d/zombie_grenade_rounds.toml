@@ -1,0 +1,157 @@
+# The grenade launcher's grenade rounds (9) on the zombies (#343): `Em10_Damage`'s row `0x527018` (`Em10Dm05` for
+# `Damage_no` 0, `Em10Dm01` for 1 and 2, `Em10Dm00` for the blast's six cells), `funcs_458795`'s row (`Em10Dm05`,
+# `FUN_00458d40` twice, then `FUN_004587b0`), and `FUN_00456a00`'s smoke and darker parts on the kills of a body that
+# isn't burnt in every cell but 0 (`Em10Dm05` doesn't call it), a crawling body's (`FUN_00458bf0`) and one getting up's
+# (`FUN_00459b60`) included. Claire EQUIPs the launcher through the status screen, as in the flame rounds' runs. A
+# round does 200 to the zombie it hits and its blast 50.
+
+# NORMAL: a blast flinches the standing zombie (`Em10Dm00`, 100 life to 50) and a round kills it (`Em10Dm05`, the
+# death row's cell 0); one is hit on the floor and killed as it gets up; the first gets up crawling with 10 life,
+# and a blast kills it there
+[[run]]
+name = "grenade_rounds_118"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 1100
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 9, 30]], equip = 3 }
+input = "grenade_rounds_118.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm2.life == 50", "zm2.life == -150", "zm1.life == 30", "zm1.life == -170", "zm2.type == 0x2001", "zm2.life == -40"]
+frames = [344, 1099]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --warp 118:-24617:0:-24996:1024 --life 200 --give 2:9:30"
+
+# HARD: a round throws the standing zombie down (`Em10Dm05`, the damage row's cell 0, 300 life to 100); another is
+# hit on the floor, again as it gets up (`FUN_00457e60`, 275 to 75) and killed there
+[[run]]
+name = "grenade_rounds_118_hard"
+difficulty = "hard"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 900
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 9, 100]], equip = 3 }
+input = "grenade_rounds_118_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm2.life == 300", "zm2.life == 100", "zm2.type == 0x2001", "zm1.life == 275", "zm1.life == 75", "zm1.life == -125"]
+frames = [344, 899]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --difficulty hard --warp 118:-24617:0:-24996:1024 --life 2000 --give 2:9:100"
+
+# Room 11A, the rounds fired at the floor: a blast kills the crawler (49 life to -1), another staggers the standing
+# zombie into the knock-back (`Em10Dm00` handing over to `Em10Dm01`, 80 to 30) and a third kills it (`FUN_004587b0`)
+[[run]]
+name = "grenade_rounds_11a"
+room = "11A"
+character = 1
+player = 1
+sound = false
+ticks = 1320
+setup = { pos = [-7258, 0, -649], angle = 3520, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 9, 100]], equip = 3 }
+input = "grenade_rounds_11a.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm1.life == -1", "zm0.life == 30", "zm0.life == -20"]
+frames = [344, 1319]
+frame_stride = 8
+frame_max_mean = 0.25
+record = "--start claire --warp 11A:-7258:0:-652:3520:0 --life 200 --give 2:9:100"
+
+# The same on HARD: two blasts hit the crawler (`FUN_00457d10`, 175 life to 125, then 75), and one the standing
+# zombie on the floor (325 to 275)
+[[run]]
+name = "grenade_rounds_11a_hard"
+difficulty = "hard"
+room = "11A"
+character = 1
+player = 1
+sound = false
+ticks = 1100
+setup = { pos = [-7258, 0, -649], angle = 3520, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 9, 100]], equip = 3 }
+input = "grenade_rounds_11a_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm1.life == 125", "zm1.life == 75", "zm1.type == 0x1", "zm0.life == 275"]
+frames = [344, 1099]
+frame_stride = 8
+frame_max_mean = 0.30
+record = "--start claire --difficulty hard --warp 11A:-7258:0:-652:3520:0 --life 2000 --give 2:9:100"
+
+# Room 610 on HARD (three times the life), five zombies: a round in cell 1 knocks one back (`Em10Dm01`, 304 life to
+# 104), a blast staggers it again (54), and the death row's cell 1 throws two bodies down whole (`FUN_00458d40`'s
+# exit to `FUN_00459780`, -100 and -146); one dies as it gets up and one on the floor
+[[run]]
+name = "grenade_rounds_610_hard"
+difficulty = "hard"
+room = "610"
+character = 1
+player = 1
+sound = false
+ticks = 1500
+setup = { pos = [-19771, 0, -26129], angle = 0, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 9, 100]], equip = 3 }
+input = "grenade_rounds_610_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm3.life == -5", "zm4.life == -50", "zm0.life == 100", "zm0.life == -100", "zm1.life == 304", "zm1.life == 104", "zm1.life == 54", "zm1.life == -146", "zm2.life == 16"]
+frames = [344, 1499]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --difficulty hard --warp 610:-19771:0:-26129:0 --life 2000 --give 2:9:100"
+
+# The same with every shot 13 ticks later: a round in cell 0 throws a standing zombie down (`Em10Dm05`, 304 life to
+# 104) and bursts its legs. Parts 4 and 7 go at once (`zp`'s mask 18090), parts 3, 5 and 6 go to `Parts_bomb` in
+# `0x10104f` and are drawn for 30 more draws (180f8 from tick 829), and it crawls on, grabs
+# the player at 857 and is stomped (life -1 at 981, its head gone at 983)
+[[run]]
+name = "grenade_legs_610_hard"
+difficulty = "hard"
+room = "610"
+character = 1
+player = 1
+sound = false
+ticks = 1513
+setup = { pos = [-19771, 0, -26129], angle = 0, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 9, 100]], equip = 3 }
+input = "grenade_legs_610_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm1.life == 304", "zm1.life == 104", "zp has 1:18090", "zp has 1:180f8", "zm1.life == -1"]
+frames = [344, 1512]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --difficulty hard --warp 610:-19771:0:-26129:0 --life 2000 --give 2:9:100"
+
+# The same with every shot 29 ticks later: the death row's cell 1 tears a body (`FUN_00458d40`, 150 life to -50) that
+# `FUN_00453510` had pulled an arm off, which counts as the other one lost. Its head bursts off (gone 30 draws on,
+# `zp`'s mask 1ff00), the arm it has goes at once as the lost one (1fe00), and the arm already gone, given the fall's
+# flags, stays gone. Two more die thrown down whole (-100 and -96)
+[[run]]
+name = "grenade_torn_610_hard"
+difficulty = "hard"
+room = "610"
+character = 1
+player = 1
+sound = false
+ticks = 1529
+setup = { pos = [-19771, 0, -26129], angle = 0, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 9, 100]], equip = 3 }
+input = "grenade_torn_610_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm0.life == 150", "zp has 0:1f000", "zm0.life == -50", "zp has 0:1fe00", "zp has 0:1ff00", "zm4.life == -100", "zm1.life == -96"]
+frames = [344, 1528]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --difficulty hard --warp 610:-19771:0:-26129:0 --life 2000 --give 2:9:100"

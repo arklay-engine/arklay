@@ -1,0 +1,53 @@
+# room 610 on HARD, Claire: as grenade_rounds_610_hard with every shot 29 ticks later, which has a round tear a body that has lost an arm (#343)
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+629 aim
+649 aim fire
+654 aim
+689 aim fire
+694 aim
+729 aim fire
+734 aim
+769 aim fire
+774 aim
+809 aim fire
+814 aim
+849 aim fire
+854 aim
+889 aim fire
+894 aim
+929 aim fire
+934 aim
+969 aim fire
+974 aim
+1009 aim fire
+1014 aim
+1049 aim fire
+1054 aim
+1089 aim fire
+1094 aim
+1129 aim fire
+1134 aim
+1169 aim fire
+1174 aim
+1209 aim fire
+1214 aim
+1249 aim fire
+1254 aim
+1289 aim fire
+1294 aim
+1329 aim fire
+1334 aim
+1369 aim fire
+1374 aim
+1409 aim fire
+1414 aim
+1429
