@@ -91,6 +91,8 @@ FG_COMMON = 0x0098EB4C
 FG_ROOM = 0x0098EB6C
 FG_USE = 0x00989ED8  # `fg_use`: the key items the areas under the player want, four words
 PL_AT_SCE = 0x00989EFB  # the player's `At_sce_no` (`+0xB`, script member 9): the last area `Sce_at_check` found it in
+CLOCK_PASS = 0x006897C4
+CLOCK_DIGIT = 0x006897DC
 SCD_VARIABLES = 0x0098EAE4  # `scd_variables`: the scripts' variables, 0 the forward area, 1 the body area, 2 the used item
 FG_ITEM = 0x0098EBB4  # bank 8, `fg_item`: the pick-ups taken in rooms 1xx-4xx (`scd_var_stage` 0-3; `St_get_item`, `St_get_file`)
 FG_ITEM_2 = 0x0098EBD4  # bank 34, `fg_item_2`: rooms 5xx-7xx (`scd_var_stage` 4 up), 44 bytes to bank 35's 0x98EC00
@@ -1589,6 +1591,8 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
     fields.append(on_object_trace(game))
     fields.append(f"fguse={game.read(FG_USE, 16).hex()}")
     fields.append("scv=" + ",".join(f"{game.u16(SCD_VARIABLES + 2 * n):04x}" for n in range(4)))
+    # The self-destruct clock: variable 35, the pass in the second (`WORD_006897C4`) and the last digit (`WORD_006897DC`).
+    fields.append(f"clk={game.i16(SCD_VARIABLES + 2 * 35)},{game.i16(CLOCK_PASS)},{game.i16(CLOCK_DIGIT)}")
     fields.append(player_trace(game))
     fields.append(f"atsce={game.u8(PL_AT_SCE):02x}")
     fields.append(result_trace(game))

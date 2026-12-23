@@ -1892,6 +1892,7 @@ pub struct ScaVolume {
     pub offset: [i16; 3],
 }
 
+pub mod clock2;
 pub mod computer2;
 pub mod door2;
 mod entity;
@@ -3615,6 +3616,16 @@ pub struct CountdownHud {
 }
 
 impl CountdownHud {
+    /// The text in the bytes a message is drawn from, whose cells start two
+    /// rows (36 cells) into the font's grid where `Prim14` counts from its
+    /// top: RE 2's clock is drawn at the messages' own widths.
+    pub fn message_text(&self) -> Vec<u8> {
+        self.text
+            .bytes()
+            .map(|byte| byte.saturating_sub(36))
+            .collect()
+    }
+
     fn new(seconds: i16, frame: i32) -> Self {
         let seconds = i32::from(seconds);
         Self {
@@ -12678,6 +12689,17 @@ mod tests {
         assert!(!game.flags[5].bit(MSF2_COUNTDOWN_ACTIVE));
         assert_eq!(game.take_fmv_request(), Some(2));
         assert!(game.countdown_at_explosion());
+    }
+
+    /// `Prim14` counts its cells from the top of the grid, where a space is
+    /// 0x20 and a digit 0x30; a message's bytes start two rows further on.
+    #[test]
+    fn re2_clock_text_is_drawn_from_a_messages_bytes() {
+        let hud = CountdownHud {
+            text: " 1^09=8".to_string(),
+            red: false,
+        };
+        assert_eq!(hud.message_text(), [0, 13, 58, 12, 21, 25, 20]);
     }
 
     #[test]

@@ -111,6 +111,7 @@ PLAYER_FIELDS = ["x", "y", "z", "angle", "beh", "as", "hp"]
 # Fields compared only when `--fields` names them.
 OPT_IN_FIELDS = {
     "atsce",
+    "clk",
     "die",
     "dieview",
     "box",
@@ -183,6 +184,7 @@ OPT_IN_FIELDS = {
 # runs name it.
 SCREEN_FIELDS = (
     "atsce",
+    "clk",
     "die",
     "dieview",
     "box",

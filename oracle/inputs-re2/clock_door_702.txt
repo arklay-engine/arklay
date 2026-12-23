@@ -1,0 +1,3 @@
+# room 702, facing the door to 701 where the warp leaves the player: the door, and nothing more
+400 action
+404

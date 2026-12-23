@@ -208,9 +208,9 @@ impl GameState {
                     out.sounds.push(Sound::Cancel);
                     map.routine = ROUTINE_FADE_SET;
                     out.close = true;
-                    use crate::scd2::host::{FG_STATUS_EXTRA_MAP, FG_SYSTEM_EXTRA, STATUS_BANK};
+                    use crate::scd2::host::{FG_STATUS_CLOCK, FG_SYSTEM_EXTRA, STATUS_BANK};
                     if self.re2.flag(0, FG_SYSTEM_EXTRA) {
-                        self.re2.set_flag(STATUS_BANK, FG_STATUS_EXTRA_MAP, 1);
+                        self.re2.set_flag(STATUS_BANK, FG_STATUS_CLOCK, 1);
                     }
                 }
             }
@@ -404,7 +404,7 @@ mod tests {
     /// close; in the story's it doesn't.
     #[test]
     fn an_extra_modes_cancel_raises_its_status_bit() {
-        use crate::scd2::host::{FG_STATUS_EXTRA_MAP, FG_SYSTEM_EXTRA, STATUS_BANK};
+        use crate::scd2::host::{FG_STATUS_CLOCK, FG_SYSTEM_EXTRA, STATUS_BANK};
         for extra in [false, true] {
             let mut game = game();
             if extra {
@@ -415,9 +415,9 @@ mod tests {
             for _ in 0..5 {
                 game.tick_re2_script_map(false);
             }
-            assert!(!game.re2.flag(STATUS_BANK, FG_STATUS_EXTRA_MAP));
+            assert!(!game.re2.flag(STATUS_BANK, FG_STATUS_CLOCK));
             game.tick_re2_script_map(true);
-            assert_eq!(game.re2.flag(STATUS_BANK, FG_STATUS_EXTRA_MAP), extra);
+            assert_eq!(game.re2.flag(STATUS_BANK, FG_STATUS_CLOCK), extra);
         }
     }
 

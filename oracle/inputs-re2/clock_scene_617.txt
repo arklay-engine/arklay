@@ -1,0 +1,3 @@
+# room 617: from the door, west into the area that starts the scene, which then holds the player
+364 up run
+404
