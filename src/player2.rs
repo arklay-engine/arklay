@@ -748,6 +748,21 @@ pub const fn character_shadow(id: u8) -> (i32, i32) {
     }
 }
 
+/// Whether id `id`'s shadow is one the original never shows: the second
+/// nine-piece shadow of a room. `Kage_work9_set` sets up the drawn primitive
+/// (`FUN_0043b4f0`: its type word and its texture) numbered by the works
+/// *and* the pieces in use before the one it takes, while `Kage_work9_sort`
+/// hands `Marni_kage9_disp` the work's own number. The two agree only for
+/// the first in the pool, the player's (`Pl_init`, taken with nothing in
+/// use), so G3's (`FUN_00496a80`) and G4's (`FUN_0049b920`), which come
+/// after it, are placed each tick while they are live and queued as a
+/// primitive whose type is still 0, which `Marni::TransPriorityList`
+/// (`0x40C840`) passes over. A script's `kage_set` writes the same work, so
+/// it shows nothing either.
+pub const fn shadow_unset(id: u8) -> bool {
+    matches!(id, 0x33 | 0x34)
+}
+
 fn sca_records<'a>(tick: &Tick<'a>) -> &'a [ScaRect] {
     tick.room
         .sca

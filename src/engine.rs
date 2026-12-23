@@ -20123,6 +20123,15 @@ fn re2_player_shadow<'a>(
     )
 }
 
+/// Whether the original draws the shadow of a character of id `id` at all.
+/// `MulKage` (called from `Game_loop` for every enemy) clears the shadow's
+/// draw bit when `Be_flg` has 0x400: a body in water, or a spider on a wall
+/// or the ceiling (`FUN_004727e0`). And a nine-piece shadow after the
+/// player's never shows ([`crate::player2::shadow_unset`]).
+fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
+    be_flg & crate::zombie2::BE_NO_SHADOW == 0 && !crate::player2::shadow_unset(id)
+}
+
 /// `MulKage`'s offset of a shadow from its body, turned with the body.
 fn kage_at(at: [i32; 3], (off_x, off_z): (i32, i32), angle: u16) -> [i32; 3] {
     let turn = crate::player2::rot_matrix([0, angle as i16, 0]);
@@ -25658,10 +25667,7 @@ fn render_frame_on(
                 .as_ref()
                 .filter(|_| character.work.routine[0] == 7)
                 .map(|zombie| i32::from(zombie.pool));
-            // `MulKage` (called from `Game_loop` for every enemy) clears the
-            // shadow's draw bit when `Be_flg` has 0x400: a body in water, or
-            // a spider on a wall or the ceiling (`FUN_004727e0`).
-            if character.be_flg & crate::zombie2::BE_NO_SHADOW != 0 {
+            if !re2_shadow_drawn(character.id, character.be_flg) {
                 continue;
             }
             let kage = character.kage;
@@ -52563,6 +52569,20 @@ end
             trailing: Vec::new(),
         });
         assert!(scripts_raise_screen_border(&event));
+    }
+
+    /// G3's and G4's shadows are nine-piece ones taken after the player's,
+    /// which the original places every tick and never shows; a zombie's shows
+    /// unless `Be_flg`'s 0x400 takes it away.
+    #[test]
+    fn a_nine_piece_shadow_after_the_players_isnt_drawn() {
+        assert!(!re2_shadow_drawn(0x33, 0));
+        assert!(!re2_shadow_drawn(0x34, 0));
+        for id in (0x10..0x33).chain(0x35..0x60) {
+            assert!(re2_shadow_drawn(id, 0), "{id:#x}");
+        }
+        assert!(!re2_shadow_drawn(0x10, crate::zombie2::BE_NO_SHADOW));
+        assert!(re2_shadow_drawn(0x10, !crate::zombie2::BE_NO_SHADOW));
     }
 
     /// One camera-table edit on `room`, as the end of a pass applies it.

@@ -33,7 +33,8 @@ expect = "match"
 requires = ["zm0.r1 == 1", "zm0.y == 0"]
 frames = [344, 1999]
 frame_stride = 8
-frame_max_mean = 0.75
+# 0.27 measured
+frame_max_mean = 0.37
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000"
 
 # G4 in room 617: as g4_scene_617 on 20 life: the first swipes leave the player on 0, and the next that lands kills
@@ -52,7 +53,8 @@ expect = "match"
 requires = ["zm0.r1 == 2", "p.hp < 0", "die"]
 frames = [344, 1559]
 frame_stride = 8
-frame_max_mean = 0.61
+# 0.26 measured
+frame_max_mean = 0.36
 record = "--warp 617:-9600:0:-5400:0:0 --life 20"
 
 # G4 in room 617: as g4_scene_617, then the player aims and fires the magnum every 20 ticks from the fight's start.
@@ -73,7 +75,8 @@ expect = "match"
 requires = ["zm0.life < 700", "zm0.r1 == 0", "zm0.type == 1", "zm0.r1 == 3"]
 frames = [344, 1706]
 frame_stride = 8
-frame_max_mean = 1.05
+# 0.55 measured
+frame_max_mean = 0.65
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
 
 # G4 in room 617: as g4_scene_617 with the answer ten ticks later, then the player aims and fires the shotgun every 30
@@ -94,7 +97,8 @@ expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 900"]
 frames = [344, 1399]
 frame_stride = 8
-frame_max_mean = 0.82
+# 0.34 measured
+frame_max_mean = 0.44
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 7 --give 0:7:200 --give 1:2:15 --give 2:5:6 --give 3:0x15:30"
 
 # G4 in room 617: as g4_magnum_617 with the magnum fired from the moment G4 stands up, and then the player stands
@@ -114,7 +118,8 @@ expect = "match"
 requires = ["zm0.type == 1", "zm0.r1 == 16", "zm0.r1 == 17", "zm0.r1 == 11", "zm0.r1 == 4", "zm0.r1 == 15", "p.beh == 5", "zm0.r1 == 14", "zm0.r1 == 7"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 0.91
+# 0.44 measured
+frame_max_mean = 0.54
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
 
 # G4 in room 617: as g4_second_617 to the change, then the player runs from the second form, turning now and then:
@@ -133,7 +138,8 @@ expect = "match"
 requires = ["zm0.type == 1", "zm0.r1 == 4", "zm0.r1 == 5", "zm0.r1 == 7", "p.hp < 1956"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 0.94
+# 0.42 measured
+frame_max_mean = 0.52
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
 
 # G4 in room 617: as g4_second_617 with the custom magnum (120 a hit, and every hit flinches the first form), fired
@@ -154,7 +160,8 @@ expect = "match"
 requires = ["zm0.type == 1", "zm0.life < 0", "zm0.r0 == 3", "zm0.r2 == 2", "cam == 14", "cam == 3"]
 frames = [344, 2959]
 frame_stride = 8
-frame_max_mean = 1.08
+# 0.61 measured
+frame_max_mean = 0.71
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 6 --give 0:6:200 --give 1:2:15"
 
 # G4 in room 617 under HARD: its init gives it 1300 life, so the custom magnum's sixth hit starts the change, which
@@ -175,7 +182,8 @@ expect = "match"
 requires = ["zm0.life == 1300", "zm0.life == 1100", "zm0.type == 1", "zm0.r1 == 5", "zm0.r1 == 14", "p.hp < 1500"]
 frames = [344, 2499]
 frame_stride = 8
-frame_max_mean = 1.15
+# 0.49 measured
+frame_max_mean = 0.59
 record = "--difficulty hard --warp 617:-9600:0:-5400:0:0 --life 2000 --equip 6 --give 0:6:200 --give 1:2:15"
 
 # G4 in room 617 as Claire, from in front of the gate's panel: the scene as Leon's, then the grenade launcher every 20
@@ -196,7 +204,8 @@ expect = "match"
 requires = ["zm0.r1 == 13", "zm0.life < 700", "zm0.type == 1", "zm0.life < 601", "p.hp < 1900"]
 frames = [344, 2559]
 frame_stride = 8
-frame_max_mean = 1.38
+# 0.54 measured
+frame_max_mean = 0.64
 record = "--start claire --warp 617:-9240:0:-6360:3049:7 --life 2000 --equip 9 --give 0:9:200 --give 1:3:13"
 
 # G4 in room 617: as g4_second_617 on 120 life. The first form's swipes leave the player on 90 and the second form's
@@ -217,5 +226,6 @@ expect = "match"
 requires = ["zm0.r1 == 15", "p.beh == 5", "p.hp == 0", "p.beh == 6", "p.hp < 0", "die"]
 frames = [344, 2799]
 frame_stride = 8
-frame_max_mean = 0.89
+# 0.44 measured
+frame_max_mean = 0.54
 record = "--warp 617:-9600:0:-5400:0:0 --life 120 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
