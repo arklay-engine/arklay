@@ -1056,6 +1056,32 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        // The same part at another place, turned as its `Workm` is: a write
+        // of the matrix's `t` alone.
+        methods.add_method_mut(
+            "move_loose_part",
+            |_, e, (part, x, y, z): (usize, i32, i32, i32)| {
+                let at = [x, y, z].map(|axis| axis.clamp(-LOOSE_REACH, LOOSE_REACH));
+                e.em().z.move_loose(part, at);
+                Ok(())
+            },
+        );
+        // `MulMatrix0` of another part's `Workm` and the loose part's own
+        // `M`: it turns as it would on that part, where it is.
+        methods.add_method_mut("turn_loose_part", |_, e, (part, on): (usize, usize)| {
+            e.em().turn_loose_part(part, on);
+            Ok(())
+        });
+        // `Be_flg &= ~0x40` on a part: the skeleton places it again.
+        methods.add_method_mut("join_part", |_, e, part: usize| {
+            e.em().z.join_loose(part);
+            Ok(())
+        });
+        // `Be_flg`'s 0x200 on a part: `J_seq` leaves its `M` as it is.
+        methods.add_method_mut("hold_part_turn", |_, e, (part, held): (usize, bool)| {
+            e.em().mover.hold_part_turn(part, held);
+            Ok(())
+        });
         // `Be_flg = 0` on a part: not drawn, not flown, no `Workm` of its own.
         methods.add_method_mut("drop_part", |_, e, part: u8| {
             e.em().drop_part(part);
@@ -1128,6 +1154,11 @@ impl UserData for Api {
         methods.add_method_mut("unseen_parts", |_, e, ()| Ok(e.em().work().unseen_parts));
         methods.add_method_mut("set_unseen_parts", |_, e, parts: i64| {
             e.em().work().unseen_parts = parts as u32;
+            Ok(())
+        });
+        // A part's `Attribute` 2, by bit: drawn as light added to the frame.
+        methods.add_method_mut("set_added_parts", |_, e, parts: i64| {
+            e.em().work().added_parts = parts as u32;
             Ok(())
         });
         // A copy of this tick's pose of a part into its `Workm`, as G2's
@@ -5214,6 +5245,7 @@ mod tests {
         w.spd = SPEED or w.spd
         w.move_no, w.move_cnt, w.hokan, w.xz, w.hidden, w.shadow = 0, 0, 0, 0, 0, -1
         w.unseen = UNSEEN or 0
+        function e:set_added_parts() end
         w.be = BE or w.be
         w.rot_by = -1
         w.oba = -1
@@ -11630,6 +11662,7 @@ mod tests {
                  function e:part_rot() return 0, 0, 0 end
                  function e:drawn_part_point() return 10, 20, 30 end
                  function e:part_offset(p) return 100, 200, 300 end
+                 e.loose_part = rawget(e, 'loose_part') or function() return 0, 0, 0 end
                  {}",
                 include_str!("../../games/re2/enemy/28/enemy.lua")
             )
@@ -11701,6 +11734,164 @@ mod tests {
                     [args[0], args[1], args[2], args[4]]
                 })
                 .collect()
+        }
+
+        /// `FUN_0047ab00` writes the `Poly_rgb` of parts 9 to 0xc: 0x10001 a
+        /// tick off as they shrink (3), 0x2000 off as the fade starts (4) and
+        /// 0x10101 a tick until they're black (5), 0x508050 (6), and 0x80008
+        /// a tick back to 0x808080 once state 8's `Timer0` is past 0x3C.
+        #[test]
+        fn the_break_up_fades_four_parts_and_brings_them_back() {
+            let step = |state: u8, t0: u8, rgb: u32| -> (Vec<i64>, i64) {
+                let setup = format!(
+                    "w.r = {{ [0] = 4, 0, 0, 0 }} w.vars[4] = 2 w.vars[11] = {state}
+                     w.vars[13] = 4 w.vars[14] = {t0} w.vars[15] = 0x800
+                     w.rgb = {{}} for part = 8, 13 do w.rgb[part] = {rgb} end"
+                );
+                let (lua, _) = run(&adult(), &setup, 1, &[]);
+                let parts = "{ e:part_rgb(9), e:part_rgb(10), e:part_rgb(11), e:part_rgb(12) }";
+                assert_eq!(
+                    eval::<(u32, u32)>(&lua, "return e:part_rgb(8), e:part_rgb(13)"),
+                    (rgb, rgb),
+                    "only those four"
+                );
+                eval(&lua, &format!("return {parts}, w.vars[11]"))
+            };
+            let four = |rgb: i64, state: i64| (vec![rgb; 4], state);
+            assert_eq!(step(2, 0, 0x80_8080), four(0x7F_807F, 3));
+            assert_eq!(step(3, 7, 0x7F_807F), four(0x7E_807E, 3));
+            assert_eq!(step(4, 0, 0x1A_801A), four(0x19_5F19, 5));
+            assert_eq!(step(5, 0, 0x19_5F19), four(0x18_5E18, 5));
+            assert_eq!(step(5, 0, 0x4500), four(0x4400, 5));
+            assert_eq!(step(5, 0, 0), four(0, 6));
+            assert_eq!(step(6, 0, 0), four(0x50_8050, 7));
+            assert_eq!(step(8, 0x3B, 0x50_8050), four(0x50_8050, 8));
+            assert_eq!(step(8, 0x3C, 0x50_8050), four(0x58_8058, 8));
+            assert_eq!(step(8, 0x70, 0x80_8080), four(0x80_8080, 8));
+        }
+
+        /// The arm (part 9) falls in the break-up's state 1, 30 faster each
+        /// tick, and stops 200 over the floor, bleeding as it lands; it
+        /// sinks by 2 a tick as it shrinks (3), and state 6 gives it back to
+        /// the skeleton, the parts under it at no length.
+        #[test]
+        fn the_broken_arm_falls_and_goes_back_to_the_skeleton() {
+            let names = [
+                "loose_part",
+                "move_loose_part",
+                "join_part",
+                "stretch_part",
+                "hold_part_turn",
+            ];
+            let step = |state: u8, y: i32| {
+                let setup = format!(
+                    "w.r = {{ [0] = 4, 0, 0, 0 }} w.vars[4] = 2 w.vars[11] = {state}
+                     w.vars[13] = 4 w.vars[14] = 100 w.vars[15] = 0x800
+                     function e:ground() return 0 end
+                     function e:loose_part() return 7, {y}, 9 end"
+                );
+                run(&adult(), &setup, 1, &names).1
+            };
+            assert_eq!(step(1, -2000), ["move_loose_part(9,7,-1870,9)"]);
+            assert_eq!(step(1, -300), ["move_loose_part(9,7,-200,9)"]);
+            assert_eq!(step(3, -200), ["move_loose_part(9,7,-198,9)"]);
+            assert_eq!(
+                step(6, -100),
+                [
+                    "join_part(9)",
+                    "hold_part_turn(10,false)",
+                    "stretch_part(10,4096,0,4096)",
+                    "hold_part_turn(11,false)",
+                    "stretch_part(11,4096,0,4096)",
+                    "hold_part_turn(12,false)",
+                    "stretch_part(12,4096,0,4096)",
+                ]
+            );
+            // Its fourth part grows first, which has none under it here.
+            assert_eq!(step(8, -100), [""; 0]);
+            // A new break-up's arm starts whole.
+            assert_eq!(
+                step(2, -200),
+                [
+                    "stretch_part(10,4096,4096,4096)",
+                    "stretch_part(11,4096,4096,4096)",
+                    "stretch_part(12,4096,4096,4096)",
+                    "move_loose_part(9,7,-198,9)",
+                ]
+            );
+        }
+
+        /// Each part that grows back (state 8) puts the next out by its
+        /// `Size_y`: part 11 (var 13 at 3) puts part 12 out by 0x168 and 0x78
+        /// in turn, all the way once it passes 0x1000, and part 10 is next.
+        #[test]
+        fn a_part_growing_back_puts_the_next_one_out() {
+            let step = |size: i64, ticks: usize| {
+                let setup = format!(
+                    "w.r = {{ [0] = 4, 0, 0, 0 }} w.vars[4] = 2 w.vars[11] = 8
+                     w.vars[12] = 1 w.vars[13] = 3 w.vars[17] = {size}"
+                );
+                let (lua, log) = run(&adult(), &setup, ticks, &["stretch_part"]);
+                (
+                    log,
+                    eval::<(i64, i64)>(&lua, "return w.vars[13], w.vars[17]"),
+                )
+            };
+            let out = |part: u8, y: i64| format!("stretch_part({part},4096,{y},4096)");
+            assert_eq!(
+                step(0, 3),
+                (
+                    vec![out(12, 0x168), out(12, 0x1E0), out(12, 0x348)],
+                    (3, 0x348)
+                )
+            );
+            assert_eq!(
+                step(0xF00, 2),
+                (vec![out(12, 0x1000), out(11, 0x78)], (2, 0x78))
+            );
+        }
+
+        /// The arm fades out as added light (`Attribute` 2, `0x47af3c`), from
+        /// its first step of colour on the floor (4) until it is back on the
+        /// body (6).
+        #[test]
+        fn the_broken_arm_fades_out_as_added_light() {
+            let step = |state: u8| {
+                let setup =
+                    format!("w.r = {{ [0] = 4, 0, 0, 0 }} w.vars[4] = 2 w.vars[11] = {state}");
+                run(&adult(), &setup, 1, &["set_added_parts"]).1
+            };
+            assert_eq!(step(3), [""; 0]);
+            assert_eq!(step(4), ["set_added_parts(7680)"]);
+            assert_eq!(step(5), [""; 0]);
+            assert_eq!(step(6), ["set_added_parts(0)"]);
+            assert_eq!(step(7), [""; 0]);
+        }
+
+        /// `FUN_0047a790`'s fall (`Routine_2` 1) turns the loose arm with
+        /// part 1 each tick, and its clip's end holds the turns of the three
+        /// parts under it (`Be_flg` 0x200).
+        #[test]
+        fn the_reels_arm_turns_with_the_body_until_the_fall_ends() {
+            let names = ["turn_loose_part", "hold_part_turn"];
+            let step = |sub: u8, ended: bool| {
+                let setup = format!(
+                    "w.r = {{ [0] = 2, 5, {sub}, 0 }}
+                     function e:joint() return {ended} end"
+                );
+                run(&adult(), &setup, 1, &names).1
+            };
+            assert_eq!(step(1, false), ["turn_loose_part(9,1)"]);
+            assert_eq!(
+                step(1, true),
+                [
+                    "hold_part_turn(10,true)",
+                    "hold_part_turn(11,true)",
+                    "hold_part_turn(12,true)",
+                    "turn_loose_part(9,1)",
+                ]
+            );
+            assert_eq!(step(2, false), [""; 0]);
         }
 
         /// `0x477cf0`: a claw that lands trails blood (kind 0, row 1) from
@@ -14229,6 +14420,24 @@ mod tests {
                 eval::<(i64, i64, i64)>(&lua, "return w.r[2], w.unseen, w.hidden"),
                 (2, 0x1F, 0)
             );
+        }
+
+        /// The fade (`0x476af0`) turns its ten parts to added light
+        /// (`Attribute` 2) on its 31st tick, as their colour starts down.
+        #[test]
+        fn a_dead_embryo_fades_out_as_added_light() {
+            let fade = |ticks: usize| {
+                run(
+                    &embryo(),
+                    "w.r = { [0] = 7, 0, 0, 0 } w.vars[6] = 0x808080",
+                    ticks,
+                    &["set_added_parts"],
+                )
+                .1
+            };
+            assert_eq!(fade(30), [""; 0]);
+            assert_eq!(fade(31), ["set_added_parts(1023)"]);
+            assert_eq!(fade(40), ["set_added_parts(1023)"]);
         }
 
         /// It twitches on its host's part 0, 400 up and 200 back, facing as

@@ -830,6 +830,11 @@ function Re2EnemyApi:unseen_parts() end
 ---@param parts integer A 32-bit mask, bit `n` for part `n`.
 function Re2EnemyApi:set_unseen_parts(parts) end
 
+---Set which parts are drawn as light added to the frame (their `Attribute`'s
+---2), so that one whose `Poly_rgb` is 0 doesn't show.
+---@param parts integer A 32-bit mask, bit `n` for part `n`.
+function Re2EnemyApi:set_added_parts(parts) end
+
 ---Write this tick's pose of a part as its drawn place (`Workm`), which the
 ---draw only writes after the move: an `e:effect` on the part then starts on
 ---this tick's pose. Nothing happens without a pose of the part.
@@ -1918,6 +1923,31 @@ function Re2EnemyApi:loose_part(part) end
 ---@param ry integer
 ---@param rz integer
 function Re2EnemyApi:set_loose_part(part, x, y, z, rx, ry, rz) end
+
+---Move a part `e:loose_part` took off, turned as it left.
+---@param part integer
+---@param x integer Each kept within `0xFFFFFF` of the origin.
+---@param y integer
+---@param z integer
+function Re2EnemyApi:move_loose_part(part, x, y, z) end
+
+---Turn a part `e:loose_part` took off as it would be on another part
+---(`MulMatrix0`): by the other's turn at the last draw and its own on this
+---tick's pose. It stays where it is.
+---@param part integer
+---@param on integer
+function Re2EnemyApi:turn_loose_part(part, on) end
+
+---Give a part `e:loose_part` took off back to the skeleton (`Be_flg &=
+---~0x40`): the next draw places it, and the parts under it, as before.
+---@param part integer
+function Re2EnemyApi:join_part(part) end
+
+---Hold a part's own turn (`Be_flg`'s 0x200): it stays as this tick's pose has
+---it, whatever clip plays, until `held` is false.
+---@param part integer
+---@param held boolean
+function Re2EnemyApi:hold_part_turn(part, held) end
 
 ---A part's `Be_flg = 0`: it is no longer drawn, a part `e:blow_part` threw
 ---stops flying, and one `e:loose_part` took off is no longer kept apart.

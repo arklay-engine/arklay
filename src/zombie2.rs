@@ -898,6 +898,40 @@ pub struct Hung {
 }
 
 impl Zombie {
+    fn loose_mut(&mut self, part: usize) -> Option<&mut LoosePart> {
+        let mut loose = self.loose.iter_mut();
+        loose.find(|loose| usize::from(loose.part) == part)
+    }
+
+    /// A loose part's `Workm.t`, its turn left as it was.
+    fn move_loose(&mut self, part: usize, at: [i32; 3]) {
+        if let Some(loose) = self.loose_mut(part) {
+            loose.matrix.t = at;
+        }
+    }
+
+    /// `MulMatrix0(&parts[on].Workm, parts[part].M, &parts[part].Workm)` on a
+    /// loose part: its turn alone, from where the last draw left `on`, and
+    /// `own`, the part's `M`.
+    fn turn_loose(&mut self, part: usize, on: usize, own: &[[i16; 3]; 3]) {
+        let on = self.drawn.get(on).copied().flatten();
+        if let (Some(on), Some(loose)) = (on, self.loose_mut(part)) {
+            loose.matrix.m = player2::mul_matrix(&on.m, own);
+        }
+    }
+
+    /// A loose part's `Be_flg &= ~0x40`: the skeleton composes it again.
+    fn join_loose(&mut self, part: usize) {
+        self.loose.retain(|loose| usize::from(loose.part) != part);
+    }
+
+    /// `Init_Parts_work`'s `Be_flg` of 1 on every part, for what this keeps
+    /// of it: none is loose, or placed by its parent's size.
+    pub(crate) fn start_parts_again(&mut self) {
+        self.loose.clear();
+        self.stretch.clear();
+    }
+
     /// `Joint_trans2`'s `CompM` for a pulled arm, whose `Super` is the
     /// player's part 0: its `Workm` this tick, from the player's part 0 as
     /// the player's move left it and the arm's `M` as this tick's hold and
@@ -3485,6 +3519,13 @@ impl Em<'_, '_, '_> {
         }
     }
 
+    /// [`Zombie::turn_loose`] by the part's own turn on this tick's pose.
+    fn turn_loose_part(&mut self, part: usize, on: usize) {
+        if let Some(own) = self.mover.part_local(part) {
+            self.z.turn_loose(part, on, &own.m);
+        }
+    }
+
     /// `FUN_00453510`'s arm coming off in the shove.
     fn start_pull(&mut self, part: usize, behind: bool) {
         let world = self.mover.part_matrix(part);
@@ -4567,6 +4608,50 @@ mod tests {
             assert_eq!(i32::from(*drawn), scaled);
         }
         assert_eq!(drawn.t, [100, 0, 0]);
+    }
+
+    /// The G adult's arm (`FUN_0047a790`, `FUN_0047ab00`): off the skeleton
+    /// it turns as `Workm` of the part it is on times its own `M`, in that
+    /// order, without moving; it moves without turning; and back on the
+    /// skeleton it has no `Workm` of its own.
+    #[test]
+    fn a_loose_part_turns_with_another_and_moves_apart_from_it() {
+        let own = player2::rot_matrix([0x400, 0, 0]);
+        let on = player2::Matrix {
+            m: player2::rot_matrix([0, 0x400, 0]),
+            t: [9000, 9000, 9000],
+        };
+        let mut zombie = Zombie::default();
+        let start = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [1, 2, 3],
+        };
+        for part in [9, 4] {
+            zombie.loose.push(LoosePart {
+                part,
+                matrix: start,
+                angles: [0; 3],
+            });
+        }
+        zombie.turn_loose(9, 1, &own);
+        assert_eq!(zombie.loose[0].matrix, start, "part 1 isn't drawn yet");
+        zombie.drawn = vec![None, Some(on)];
+        zombie.turn_loose(9, 1, &own);
+        let turned = player2::mul_matrix(&on.m, &own);
+        assert_ne!(turned, player2::mul_matrix(&own, &on.m));
+        zombie.move_loose(9, [4, 5, 6]);
+        let placed = player2::Matrix {
+            m: turned,
+            t: [4, 5, 6],
+        };
+        assert_eq!(zombie.loose[0].matrix, placed);
+        assert_eq!(zombie.loose[1].matrix, start);
+        zombie.join_loose(9);
+        let left: Vec<u8> = zombie.loose.iter().map(|loose| loose.part).collect();
+        assert_eq!(left, [4]);
+        // `Init_Parts_work`, for a work taken again.
+        zombie.start_parts_again();
+        assert_eq!(zombie.loose, []);
     }
 
     /// The gas tank's `Workm`, composed on the alligator's jaw, is a little

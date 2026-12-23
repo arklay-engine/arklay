@@ -20158,6 +20158,47 @@ fn re2_tongue(
     Some((mesh, vec![joint]))
 }
 
+/// The mesh a character is drawn with at `joints`, where it isn't the
+/// model's own: its shaped parts, its skin bent over the joints, and the
+/// parts added to the frame.
+fn re2_drawn_mesh(
+    work: &crate::player2::Work,
+    model: &Emd,
+    skin: Option<&crate::joint_skin::Skin>,
+    joints: &[anim::Mat4x3],
+) -> Option<Arc<crate::model::Tmd>> {
+    let mut shaped = re2_morphed(work, model);
+    if let Some(skin) = skin {
+        let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+        if let Some(bent) = skin.bent(mesh, joints) {
+            shaped = Some(Arc::new(bent));
+        }
+    }
+    let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+    re2_added(mesh, work.added_parts).map(Arc::new).or(shaped)
+}
+
+/// A character's mesh with the packets of `parts`, by bit, added to the frame
+/// (`Attribute` 2); none where there are none.
+fn re2_added(mesh: &crate::model::Tmd, parts: u32) -> Option<crate::model::Tmd> {
+    if parts == 0 {
+        return None;
+    }
+    let mut mesh = mesh.clone();
+    for (part, object) in mesh.objects.iter_mut().enumerate().take(32) {
+        if parts & 1 << part != 0 {
+            object.prims.iter_mut().for_each(add_to_the_frame);
+        }
+    }
+    Some(mesh)
+}
+
+/// `MarniSortEmdGallery`'s `0x200000`.
+fn add_to_the_frame(prim: &mut crate::model::TmdPrim) {
+    prim.blend = true;
+    prim.mix = crate::model::PacketMix::Add;
+}
+
 /// The parts `Spl_chenge00`'s fade adds to Marvin's: the other set of meshes
 /// at their joints, in the model's own places (its texture layout goes by the
 /// object).
@@ -20180,10 +20221,7 @@ fn re2_marvin_added(
             continue;
         }
         let mut object = object.clone();
-        for prim in &mut object.prims {
-            prim.blend = true;
-            prim.mix = crate::model::PacketMix::Add;
-        }
+        object.prims.iter_mut().for_each(add_to_the_frame);
         objects[mesh] = object;
         places[mesh] = place;
     }
@@ -26201,13 +26239,7 @@ fn render_frame_on(
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
             npc_tongues.push((models.len(), tongue.0, tongue.1));
         }
-        let mut shaped = re2_morphed(&character.work, &model);
-        if let Some(skin) = skin {
-            let mesh = shaped.as_deref().unwrap_or(&model.mesh);
-            if let Some(bent) = skin.bent(mesh, &joints) {
-                shaped = Some(Arc::new(bent));
-            }
-        }
+        let shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
@@ -53340,6 +53372,68 @@ end
         assert_eq!(edited.mix, mix);
         loaded.restore(&mut room);
         assert_eq!(room.object_models[0].model.objects[0].prims[0], prim);
+    }
+
+    /// `Attribute` 2 on a part has every packet of it, and of no other, added
+    /// to the frame: the G adult's broken arm and a dead embryo fade so.
+    #[test]
+    fn a_parts_attribute_2_adds_its_packets_to_the_frame() {
+        use crate::model::{PacketMix, Tmd, TmdObject, TmdPrim};
+        let prim = TmdPrim {
+            vertices: [0; 3],
+            normals: [0; 3],
+            uv: [[0; 2]; 3],
+            clut: 0,
+            tsb: 0,
+            textured: true,
+            blend: false,
+            mix: PacketMix::Weighted,
+            raw_y: false,
+            flat_color: None,
+            quad: None,
+            uv_nudge: [0; 3],
+        };
+        let object = TmdObject {
+            prims: vec![prim; 2],
+            ..TmdObject::default()
+        };
+        let mesh = Tmd {
+            objects: vec![object; 3],
+        };
+        assert_eq!(re2_added(&mesh, 0), None);
+        let added = re2_added(&mesh, 0b10).unwrap();
+        for (part, object) in added.objects.iter().enumerate() {
+            let mix = if part == 1 {
+                (true, PacketMix::Add)
+            } else {
+                (false, PacketMix::Weighted)
+            };
+            assert_eq!(object.prims.len(), 2);
+            assert!(
+                object
+                    .prims
+                    .iter()
+                    .all(|prim| (prim.blend, prim.mix) == mix)
+            );
+        }
+        // The mesh drawn takes them from the work, over a shaped part.
+        let mut model = synthetic_npc_model();
+        model.mesh = mesh;
+        model.morphs = vec![crate::model::PartMorph {
+            part: 1,
+            base: vec![[2, 0, 0]],
+            targets: vec![vec![[0x100, 0, 0]]],
+            ..Default::default()
+        }];
+        let mut work = crate::player2::Work::default();
+        assert_eq!(re2_drawn_mesh(&work, &model, None, &[]), None);
+        work.added_parts = 0b10;
+        let drawn = re2_drawn_mesh(&work, &model, None, &[]);
+        assert_eq!(drawn.as_deref(), Some(&added));
+        work.set_morph(1, &[0x1000]);
+        let drawn = re2_drawn_mesh(&work, &model, None, &[]).unwrap();
+        assert_eq!(drawn.objects[1].vertices, [[0x100, 0, 0]]);
+        assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
     }
 
     /// A drawer's open overwrites the close-up's view quad, the first zone
