@@ -462,6 +462,20 @@ function Re2EnemyApi:set_part_offset(part, x, y, z) end
 ---@return integer z
 function Re2EnemyApi:part_rot(part) end
 
+---Add to a part's own rotation (`+0x68`). It stays until a frame of the
+---body's clip writes the part again, and a blend eases out of it.
+---@param part integer The part index.
+---@param x integer Each truncated to 16 bits.
+---@param y integer
+---@param z integer
+function Re2EnemyApi:turn_part(part, x, y, z) end
+
+---Compose every part's `Workm` from the root on this tick's pose, whole,
+---whatever the draw scales or hides (as `Em37_trans` does for a tentacle of
+---G5 before the draw). `e:drawn_part_point` and `e:part_local` read them
+---for the rest of the tick.
+function Re2EnemyApi:compose_parts() end
+
 ---`Sa_parts_allmv`: shape a part and place its children by the weights of its
 ---morph, as the model's morph data has them. The part keeps the shape until
 ---the next call. Does nothing for a part with no morph.
@@ -753,7 +767,8 @@ function Re2EnemyApi:goto_ck_at(x0, z0, angle, x, z, rate) end
 function Re2EnemyApi:part_point(part, x, y, z) end
 
 ---A point given on a part, in the world, as the last draw left the part
----(`Workm`); `e:part_point` poses it on this tick's frame instead.
+---(`Workm`), or as `e:compose_parts` has composed it since on this tick;
+---`e:part_point` poses it on this tick's frame instead.
 ---@param part integer
 ---@param x integer
 ---@param y integer
@@ -1070,6 +1085,25 @@ function Re2EnemyApi:distance_now() end
 ---@param at_h integer Its height.
 ---@param w integer Its half-width for the walls.
 function Re2EnemyApi:set_atd(which, ofs_x, ofs_y, at_w, at_h, w) end
+
+---Put one of the body's boxes (`Atd[which]`) at a place in the world, with
+---a half-width (`At_w`, `At_d`, `W` and `D`) and a height (`At_h`), for a
+---body whose routine places its boxes itself in place of `Oba_set_ofs`.
+---Boxes up to `which` are made if the body had fewer.
+---@param which integer 0 for `Atd[0]`.
+---@param x integer
+---@param y integer
+---@param z integer
+---@param width integer
+---@param height integer
+function Re2EnemyApi:set_box(which, x, y, z, width, height) end
+
+---`Oba_ck_hit(em, &pPl)`: push the player out of each of this body's boxes
+---in turn, each from where the last left them, by no more than 100 a box
+---when this body's `Be_flg` has `0x100000`. Nothing with `Be_flg`'s 2 on
+---either or 4 on the player.
+---@return boolean touched Whether any box touched the player.
+function Re2EnemyApi:push_player() end
 
 ---Set `nOba`, how many boxes the body has (`Atd[0]` and on); only 0 and
 ---any other count differ. At 0 `Oba_set_ofs` leaves `Atd[0]` where it
@@ -1930,6 +1964,14 @@ function Re2EnemyApi:set_slot_var(slot, index, value) end
 ---@param clear integer The bits to drop first.
 ---@param set integer The bits to raise then.
 function Re2EnemyApi:slot_var_bits(slot, index, clear, set) end
+
+---Drop and raise bits of `enemy_work[slot]`'s `Be_flg`. Like the other
+---writes in another work it is done when this run is over, and dropped
+---when the slot holds no work then.
+---@param slot integer
+---@param clear integer The bits to drop first.
+---@param set integer The bits to raise then.
+function Re2EnemyApi:slot_be_bits(slot, clear, set) end
 
 ---Write `enemy_work[0]`'s `Routine_0` to `Routine_2`, which it reads on its next run.
 ---@param zero integer

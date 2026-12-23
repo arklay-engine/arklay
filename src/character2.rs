@@ -1349,16 +1349,21 @@ fn run_zombie(
     }
     for write in slot_writes {
         if write.slot() == slot {
-            write.apply(&mut character.work, zombie);
+            write.apply(&mut character.be_flg, &mut character.work, zombie);
         } else if let Some(other) = re2
             .characters
             .0
             .get_mut(write.slot())
             .and_then(Option::as_deref_mut)
         {
-            let Character { work, zombie, .. } = other;
+            let Character {
+                work,
+                zombie,
+                be_flg,
+                ..
+            } = other;
             if let Some(zombie) = zombie.as_mut() {
-                write.apply(work, zombie);
+                write.apply(be_flg, work, zombie);
             }
         }
     }
@@ -3501,6 +3506,218 @@ pub(crate) mod tests {
         tick(&mut game, &mut arm, &mut arm_zombie);
         tick(&mut game, &mut arm, &mut arm_zombie);
         assert_eq!((quake(&game), arm_zombie.vars()[3]), (0, 0));
+    }
+
+    /// A tentacle's init makes a second work in the first free slot, an
+    /// `Em_37` of `Type` 8 in play with `Be_flg`'s 8, where the tentacle
+    /// stands, and keeps its slot. That work's run (`Em37_ob_at1`) puts its
+    /// four boxes where the tentacle said its parts are, pushes the player
+    /// out of each in turn (by no more than 100 a box with `Be_flg`'s
+    /// 0x100000), raises `+0x220`'s 2 and 4 in the tentacle for a touch and
+    /// drops them for none, and takes itself out of play. Its `Damage_cnt`
+    /// doesn't count down as a tentacle's does.
+    #[test]
+    fn g5s_tentacle_makes_a_work_whose_boxes_push_the_player() {
+        use crate::zombie2::{G5_ARM_ID, G5_ID, Zombie};
+        let model = posable_model();
+        let pack = g5_pack();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let placed = |id: u8| {
+            let mut character = sherry(0);
+            character.id = id;
+            character.model = id;
+            character.partner = None;
+            character.zombie = Some(Zombie::default());
+            character
+        };
+        let room = RoomState::default();
+        let mut body = placed(G5_ID);
+        body.body.pos = [1160, 0, -23400];
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body)), None];
+        for _ in 2..=4 {
+            game.re2
+                .characters
+                .0
+                .push(Some(Box::new(placed(G5_ARM_ID))));
+        }
+        let mut tick = |game: &mut GameState, character: &mut Character, slot: usize| {
+            let mut zombie = character.zombie.take().unwrap();
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                game,
+                &room,
+                &pack,
+                lua,
+                character,
+                &mut zombie,
+                slot,
+                &model,
+                false,
+                false,
+            );
+            character.zombie = Some(zombie);
+        };
+        let mut arm = placed(G5_ARM_ID);
+        tick(&mut game, &mut arm, 1);
+        let at = arm.body.pos;
+        assert_eq!(at, [1160 + 965, -2243, -23400 - 1933]);
+        assert_eq!(arm.zombie.as_ref().unwrap().vars()[6], 5);
+        arm.zombie.as_mut().unwrap().damage_cnt = 5;
+        tick(&mut game, &mut arm, 1);
+        assert_eq!(arm.zombie.as_ref().unwrap().damage_cnt, 4);
+        game.re2.characters.0[1] = Some(Box::new(arm));
+        let mut boxes = game.re2.characters.0[5].take().expect("the work it made");
+        assert_eq!((boxes.id, boxes.kind, boxes.be_flg), (G5_ARM_ID, 8, 9));
+        assert_eq!(boxes.body.pos, at);
+        assert_eq!(boxes.zombie.as_ref().unwrap().vars()[0], 0);
+        // The tentacle's part 3 300 short of the player, at their middle's
+        // height; parts 2 and 1 and the point between them far off.
+        let stand = |game: &mut GameState| {
+            let pos = [5000, 0, -23000];
+            game.entities[0].pos = pos;
+            game.re2.player.atd = Some(player_atd(game, pos));
+            game.re2.player.old_box = Some(player_atd(game, pos).at);
+        };
+        let parts = [5300, -500, -23000, 0, 0, 0, 0, 0, 0];
+        let tell = |boxes: &mut Character| {
+            let zombie = boxes.zombie.as_mut().unwrap();
+            for (index, value) in parts.into_iter().enumerate() {
+                zombie.set_var(1 + index, value);
+            }
+        };
+        let touch = |game: &GameState| {
+            let arm = game.re2.characters.0[1].as_deref().unwrap();
+            arm.zombie.as_ref().unwrap().vars()[2]
+        };
+        stand(&mut game);
+        tell(&mut boxes);
+        boxes.zombie.as_mut().unwrap().damage_cnt = 5;
+        tick(&mut game, &mut boxes, 5);
+        // 800 and 450 wide and 300 apart, as `SquareRoot0` measures it:
+        // out by what they overlap, over the distance and one.
+        let apart = crate::sca::square_root0(300 * 300);
+        let pushed = 5000 - 300 * (800 + 450 - apart) / (apart + 1);
+        assert_eq!(game.entities[0].pos, [pushed, 0, -23000]);
+        assert_eq!(game.re2.player.move_to, Some([pushed, -23000]));
+        assert_eq!(game.re2.player.atd.unwrap().at[0], pushed);
+        assert_eq!(touch(&game), 6);
+        let zombie = boxes.zombie.as_ref().unwrap();
+        assert_eq!((boxes.be_flg, zombie.damage_cnt), (8, 5));
+        assert_eq!((boxes.work.routine, zombie.life), ([1, 0, 0, 0], -1));
+        assert_eq!(zombie.atd.at, [5300, -500, -23000]);
+        assert_eq!((zombie.atd.at_w, zombie.atd.at_h), (800, 500));
+        assert_eq!(zombie.more_atd.len(), 3);
+        assert!(
+            zombie
+                .more_atd
+                .iter()
+                .all(|atd| (atd.at_w, atd.at_h) == (600, 500))
+        );
+        // Clear of them, nothing moves and the tentacle is told so.
+        boxes.be_flg |= 1;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [pushed, 0, -23000]);
+        assert_eq!(touch(&game), 0);
+        // A stab's tentacle hands its work 0x100000: 100 at most.
+        stand(&mut game);
+        boxes.be_flg |= 0x10_0001;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [4900, 0, -23000]);
+        assert_eq!((touch(&game), boxes.be_flg), (6, 0x10_0008));
+        // With `Be_flg`'s 2 (the held tentacle's work) it pushes nothing.
+        stand(&mut game);
+        boxes.be_flg = 0xB;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [5000, 0, -23000]);
+        assert_eq!((touch(&game), boxes.be_flg), (0, 0xA));
+    }
+
+    /// What a tentacle's script reads of its parts and writes of its boxes.
+    /// `e:drawn_part_point` gives a part where the last draw left it, until
+    /// `e:compose_parts` composes the parts whole from this tick's pose,
+    /// which `e:turn_part`'s turn of a part bends and keeps bent while no
+    /// frame writes the part. `e:set_box` puts a box at a place with its
+    /// width and height, and makes the boxes up to it.
+    #[test]
+    fn a_tentacles_script_reads_its_drawn_parts_until_it_composes_them() {
+        use crate::zombie2::{G5_ARM_ID, Zombie};
+        let model = posable_model();
+        let script = "
+            function update(e)
+                local step = e:var(0)
+                if step == -1 then
+                    e:clip(0, 0, 0)
+                    e:joint(0x100)
+                    return
+                end
+                if step == 2 then e:turn_part(1, 0, 0, 0x400) end
+                if step >= 1 then e:compose_parts() end
+                local x, y, z = e:drawn_part_point(2, 0, 0, 0)
+                e:set_var(1, x) e:set_var(2, y) e:set_var(3, z)
+                e:set_box(0, x, y, z, 500, 400)
+                e:set_box(2, 1, 2, 3, 600, 700)
+            end";
+        let mut writer = crate::pack::PackWriter::new();
+        writer
+            .add("enemy/37/enemy.lua", script.as_bytes().to_vec())
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut arm = sherry(0);
+        arm.id = G5_ARM_ID;
+        arm.model = G5_ARM_ID;
+        arm.partner = None;
+        arm.body.pos = [1000, 0, 2000];
+        arm.body.angle = 0;
+        arm.work.routine = [1, 0, 0, 0];
+        let mut zombie = Zombie::default();
+        let room = RoomState::default();
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None, None];
+        let mut read = |arm: &mut Character, zombie: &mut Zombie, step: i32| {
+            zombie.set_var(0, step);
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                &mut game, &room, &pack, lua, arm, zombie, 1, &model, false, false,
+            );
+            [zombie.vars()[1], zombie.vars()[2], zombie.vars()[3]]
+        };
+        // Its clip's first frame poses it. Then it reads the parts as the
+        // draw left them, wherever that was.
+        read(&mut arm, &mut zombie, -1);
+        zombie.drawn = (0..4)
+            .map(|part| {
+                Some(player2::Matrix {
+                    m: player2::rot_matrix([0; 3]),
+                    t: [5000 + part, -40, 60],
+                })
+            })
+            .collect();
+        assert_eq!(read(&mut arm, &mut zombie, 0), [5002, -40, 60]);
+        assert_eq!(zombie.atd.at, [5002, -40, 60]);
+        assert_eq!(
+            (zombie.atd.at_w, zombie.atd.at_h, zombie.atd.w),
+            (500, 400, 500)
+        );
+        assert_eq!(zombie.more_atd.len(), 2);
+        let third = zombie.more_atd[1];
+        assert_eq!((third.at, third.at_w, third.at_h), ([1, 2, 3], 600, 700));
+        // Composed: straight up from where it stands, each part 100 on.
+        let straight = read(&mut arm, &mut zombie, 1);
+        assert_eq!((straight[0], straight[2]), (1000, 2000));
+        assert!(straight[1] <= -200, "{straight:?}");
+        // Part 1 turned a quarter about z: part 2 is 100 to its side.
+        let bent = read(&mut arm, &mut zombie, 2);
+        assert_eq!(
+            ((bent[0] - 1000).abs(), bent[1], bent[2]),
+            (100, straight[1] + 100, 2000)
+        );
+        // The turn stays while no frame of a clip writes the part.
+        assert_eq!(read(&mut arm, &mut zombie, 1), bent);
+        // The tick's end leaves the parts for the draw as they are posed,
+        // bend and all, which the next tick reads.
+        assert_eq!(read(&mut arm, &mut zombie, 0), bent);
     }
 
     /// The body runs before the player's bolts fly, and is drawn after: they
