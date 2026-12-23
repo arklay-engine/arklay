@@ -1228,8 +1228,8 @@ end
 local function over_floor(e, off_ledge)
     local _, y = e:pos()
     local bx, bz, by = e:box_pos()
-    local ground, ceiling = e:sca_ck_hit(bx, by, bz, 0x578, 0x400)
-    if e:sca_struck(bx, by, bz, 0x578, 0x400) then
+    local ground, ceiling, struck = e:sca_ck_hit(bx, by, bz, 0x578, 0x400)
+    if struck then
         ground = ceiling
     end
     if i16(ground) == 0 or y > -0xE10 then

@@ -615,7 +615,6 @@ pub(crate) fn spl_auto(
         w: world,
         ada,
         scene: false,
-        objects: false,
     };
     auto.sherry_move();
 }
@@ -639,7 +638,6 @@ impl<'w> SceneClimb<'_, 'w> {
             w: self.world,
             ada: false,
             scene: true,
-            objects: false,
         }
     }
 }
@@ -711,7 +709,6 @@ impl PlayerSceneClimb {
             w: &mut world,
             ada: false,
             scene: true,
-            objects: true,
         });
         mover.work.climb_dir = partner.climb_dir;
         mover.work.timer0 = partner.timer0 as u16;
@@ -746,9 +743,6 @@ struct Auto<'r, 'a, 'b, 'w> {
     /// than the partner's: `fg_status`'s partner bit is clear, or the body
     /// isn't `splayer_work` (the player's).
     scene: bool,
-    /// The player's: `Oma_Spl_updown_ck`'s ground probes take the room
-    /// objects' tops and its jump down looks for objects in the way.
-    objects: bool,
 }
 
 impl Auto<'_, '_, '_, '_> {
@@ -1576,19 +1570,19 @@ impl Auto<'_, '_, '_, '_> {
         self.m.footstep(0);
     }
 
-    /// `Oma_Spl_updown_ck` (`0x4ce0c0`), without the object models: a box to
-    /// climb a quarter turn ahead of her, her up reach on and a floor up, or
-    /// an edge her down reach on to jump down from ([`ClimbBy`]). The climb's
-    /// and the edge's records are those of her `ClimbBy::mask`, and the ground under the points is `Sc_id`'s `0x8000`, as the
-    /// player's. The edge's ground isn't held under the ceiling, as the
+    /// `Oma_Spl_updown_ck` (`0x4ce0c0`): a box to climb a quarter turn ahead
+    /// of her, her up reach on and a floor up, or an edge her down reach on
+    /// to jump down from ([`ClimbBy`]). The climb's and the edge's records
+    /// are those of her `ClimbBy::mask`, and the ground under the points is
+    /// `Sc_id`'s `0x8000`, as the player's. The edge's ground isn't held under the ceiling, as the
     /// player's is. Either sends her to `Aida_mv08` and keeps her facing.
-    /// For the player in a scene ([`Auto::objects`]) the ground takes the
-    /// room objects' tops, and an object (other than the one it stands on)
-    /// at the landing or at its own height there keeps it from jumping, as
-    /// for the player's own check. Another character where the climb or the
-    /// jump would put the body stops either (`Oma_obj_ck_all`).
+    /// The ground takes the room objects' tops, and an object (other than the
+    /// one the body stands on) at the landing or at its own height there
+    /// keeps it from jumping, as for the player's own check. Another
+    /// character where the climb or the jump would put the body stops either
+    /// (`Oma_obj_ck_all`).
     fn updown_ck(&mut self) -> bool {
-        use crate::sca::{FLOOR_HEIGHT, INFO_DOWN, INFO_UP, PLAYER_MASK};
+        use crate::sca::{FLOOR_HEIGHT, INFO_DOWN, INFO_UP};
         let by = climb_by(self.m.tick.id);
         let Some(sca) = self.m.tick.room.sca.as_ref() else {
             return false;
@@ -1599,16 +1593,8 @@ impl Auto<'_, '_, '_, '_> {
         let radius = self.m.player.radius;
         let (dx, dz) = crate::player2::rotate(facing, by.up, 0);
         let up = [x + dx, y - FLOOR_HEIGHT, z + dz];
-        let objects = self.objects;
-        let ground_at = |m: &Mover<'_, '_>, at: [i32; 3]| {
-            if objects {
-                m.object_ground(at, radius)
-            } else {
-                crate::sca::ground_at(sca, at, radius, PLAYER_MASK)
-            }
-        };
         if crate::sca::info_at(sca, by.mask, up, floor) & INFO_UP != 0 && floor < 31 {
-            let ground = ground_at(self.m, up);
+            let ground = self.m.object_ground(up, radius);
             if i32::from(ground.height as i16) <= up[1]
                 && !ground.blocked
                 && !self.m.body_in_the_way(up, self.w.be_flg)
@@ -1619,10 +1605,10 @@ impl Auto<'_, '_, '_, '_> {
         }
         let (dx, dz) = crate::player2::rotate(facing, by.down, 0);
         let mut down = [x + dx, y, z + dz];
-        down[1] = i32::from(ground_at(self.m, down).height as i16);
+        down[1] = i32::from(self.m.object_ground(down, radius).height as i16);
         if y < down[1]
             && crate::sca::info_at(sca, by.mask, down, floor) & INFO_DOWN != 0
-            && !(objects && self.m.object_in_the_way(down, y, radius))
+            && !self.m.object_in_the_way(down, y, radius)
             && !self.m.body_in_the_way(down, self.w.be_flg)
         {
             self.start_climb(CLIMB_IS_DROP);
@@ -2805,7 +2791,6 @@ mod tests {
                 w: &mut world,
                 ada: self.ada,
                 scene: self.scene,
-                objects: false,
             };
             let answer = f(&mut auto);
             self.be_flg = world.be_flg;
@@ -3864,11 +3849,13 @@ mod tests {
         rig.objects = vec![pillar];
         assert!(!rig.with_auto(|auto| climb.updown_ck(auto.m)));
         assert_eq!(rig.routine(), [4, 4, 2, 0]);
-        // A scene's Sherry doesn't look at the objects.
+        // So does a scene's Sherry's (`Oma_Spl_updown_ck` is the same), and
+        // with the pillar out of play she jumps.
         rig.id = 0x45;
         rig.scene = true;
         rig.body.pos = [-18000 + 400, -1800, -10000];
-        rig.objects[0].pos = [-17000, 0, -10000];
+        assert!(!rig.with_auto(|auto| auto.updown_ck()));
+        rig.objects[0].be_flg = 0;
         assert!(rig.with_auto(|auto| auto.updown_ck()));
     }
 

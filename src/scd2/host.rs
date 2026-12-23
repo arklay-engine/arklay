@@ -751,7 +751,7 @@ pub const FG_SYSTEM_RESULT: u8 = 10;
 /// The script's task slots.
 const TASK_SLOTS: usize = super::vm::TASKS;
 /// `set 2, 7`: `FG_STOP_DISABLE_INPUT`, a cutscene holding the player's input.
-const STOP_BANK: u8 = 2;
+pub(crate) const STOP_BANK: u8 = 2;
 /// `fg_stop`'s `0x10000000`, which holds `Esp_move`.
 const STOP_EFFECTS: u8 = 3;
 /// `fg_common`.

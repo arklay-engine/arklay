@@ -2529,6 +2529,20 @@ pub fn idle_pose<'k>(clips: &[Clip], keyframes: &'k [Keyframe]) -> Option<&'k Ke
     keyframes.get(usize::from(frame.keyframe))
 }
 
+/// The `Ground` of a character with the player's `Sc_id`, as `Game_loop` left
+/// it after the last tick: `Sca_ck_hit` with the room's objects and no reach
+/// at the shadow's place ([`Work::kage_probe`]); at the body's before any
+/// draw.
+pub(crate) fn kage_ground(
+    sca: Option<&crate::state::Sca>,
+    objects: &[crate::objects::ObjectRecord],
+    work: &Work,
+    pos: [i32; 3],
+) -> i16 {
+    let at = work.kage_probe.unwrap_or(pos);
+    crate::objects::sca_ck_hit(sca, objects, at, 0, crate::sca::PLAYER_MASK).height as i16
+}
+
 /// `Player_move` (`0x4D97B0`) from `Pl_init`'s routines, as game mode 3 runs
 /// it on a screen's return: the noise's low bits go, `Damage_cnt` counts
 /// down, TO-FU takes his colour, the poison its step, and routine 0, 0 is
@@ -3238,26 +3252,15 @@ impl Mover<'_, '_> {
         }
     }
 
-    /// The ground under the player.
-    fn ground(&self) -> i32 {
-        self.tick.room.sca.as_ref().map_or(0, |sca| {
-            crate::sca::ground_at(
-                sca,
-                self.player.pos,
-                self.player.radius,
-                crate::sca::PLAYER_MASK,
-            )
-            .height
-        })
-    }
-
-    /// `Ground` as `Game_loop` left it after the last tick: `Sca_ck_hit`
-    /// with no reach at the shadow's probe, `Kage_ofs` along the body.
+    /// `Ground` as `Game_loop` left it after the last tick ([`kage_ground`]).
     pub(crate) fn drawn_ground(&self) -> i32 {
-        let (Some(_), Some(probe)) = (self.tick.room.sca.as_ref(), self.work.kage_probe) else {
-            return self.ground();
-        };
-        i32::from(self.object_ground(probe, 0).height as i16)
+        let sca = self.tick.room.sca.as_ref();
+        i32::from(kage_ground(
+            sca,
+            self.tick.objects,
+            self.work,
+            self.player.pos,
+        ))
     }
 
     fn jump_step(&mut self) {
@@ -4754,7 +4757,7 @@ impl Mover<'_, '_> {
         // `Pl_water` comes before `pl_w04_t2_move`'s calls in the original.
         let water = self.work.water;
         if water != 0
-            && i32::from(water) < self.ground()
+            && i32::from(water) < self.drawn_ground()
             && self.work.move_cnt < 6
             && self.work.move_cnt & 1 != 0
         {
@@ -4838,7 +4841,10 @@ impl Mover<'_, '_> {
                     return;
                 }
                 let water = self.work.water;
-                if water != 0 && i32::from(water) < self.ground() && self.work.move_cnt & 3 == 0 {
+                if water != 0
+                    && i32::from(water) < self.drawn_ground()
+                    && self.work.move_cnt & 3 == 0
+                {
                     self.pl_water(drawn[0]);
                 }
             }
@@ -4911,7 +4917,10 @@ impl Mover<'_, '_> {
                     return;
                 }
                 let water = self.work.water;
-                if water != 0 && i32::from(water) < self.ground() && self.work.move_cnt & 3 == 0 {
+                if water != 0
+                    && i32::from(water) < self.drawn_ground()
+                    && self.work.move_cnt & 3 == 0
+                {
                     self.pl_water(drawn[0]);
                 }
             }
@@ -5067,7 +5076,7 @@ impl Mover<'_, '_> {
     fn spark_rings(&mut self, drawn: &DrawnParts) {
         let water = self.work.water;
         if water != 0
-            && i32::from(water) < self.ground()
+            && i32::from(water) < self.drawn_ground()
             && self.work.move_cnt < 6
             && self.work.move_cnt & 1 != 0
         {
@@ -5302,7 +5311,7 @@ impl Mover<'_, '_> {
         if water == 0 {
             return;
         }
-        if i32::from(water) < self.ground() && frame < 6 && frame & 1 != 0 {
+        if i32::from(water) < self.drawn_ground() && frame < 6 && frame & 1 != 0 {
             let root = self.part_matrix(0);
             self.pl_water(root);
         }
@@ -5409,7 +5418,9 @@ impl Mover<'_, '_> {
         if water == 0 {
             return;
         }
-        if i32::from(water) < self.ground() && self.work.move_cnt < 6 && self.work.move_cnt & 1 != 0
+        if i32::from(water) < self.drawn_ground()
+            && self.work.move_cnt < 6
+            && self.work.move_cnt & 1 != 0
         {
             self.pl_water(drawn[0]);
         }
@@ -5683,7 +5694,7 @@ impl Mover<'_, '_> {
                 t: [0, MAGAZINE_OFFSET, 0],
             }),
             speed: [x as i16, z as i16],
-            ground: self.ground() as i16,
+            ground: self.drawn_ground() as i16,
             fall: 0,
             bounces: 1,
         });
@@ -7773,11 +7784,7 @@ impl Mover<'_, '_> {
             }
             1 => {
                 self.null_pos_set(0x800);
-                if let Some(sca) = &self.tick.room.sca {
-                    let at = self.player.pos;
-                    let ground = crate::sca::ground_at(sca, at, 0, crate::sca::PLAYER_MASK);
-                    self.player.pos[1] = ground.height;
-                }
+                self.player.pos[1] = self.drawn_ground();
                 if self.joint_move_late(0x80) {
                     self.work.routine[1] = 2;
                 }
@@ -10654,6 +10661,34 @@ mod tests {
             mover.work.neck.position,
             Some([before[0] + 18 - 100, before[1], before[2] - 14 - 100])
         );
+    }
+
+    /// `Game_loop`'s `Ground` of a character with the player's `Sc_id` takes
+    /// the top of an object under its shadow's place, which isn't the body's
+    /// once it is drawn.
+    #[test]
+    fn a_grounds_probe_takes_the_objects_under_the_shadows_place() {
+        let mut pillar = crate::objects::ObjectRecord {
+            pos: [1000, 0, 0],
+            be_flg: 1,
+            atd2: crate::objects::ObjectAtd {
+                ofs: [0, 0, 0],
+                at_w: 300,
+                at_h: 900,
+                at_d: 300,
+            },
+            ..crate::objects::ObjectRecord::default()
+        };
+        pillar.set_ofs();
+        let top = crate::objects::object_top(&pillar);
+        let sca = crate::state::Sca::default();
+        let mut work = Work::default();
+        let ground = |work: &Work, pos| kage_ground(Some(&sca), &[pillar], work, pos);
+        assert_eq!(i32::from(ground(&work, [1000, top, 0])), top);
+        work.kage_probe = Some([3000, top, 0]);
+        assert_ne!(i32::from(ground(&work, [1000, top, 0])), top);
+        work.kage_probe = Some([1000, top, 0]);
+        assert_eq!(i32::from(ground(&work, [3000, top, 0])), top);
     }
 
     /// Room 400's load: `Kami_rot05` puts the head on the pose where the

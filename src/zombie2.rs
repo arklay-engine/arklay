@@ -1931,9 +1931,14 @@ fn sca_point(z: &Zombie, pos: [i32; 3], [ahead_x, ahead_z]: [i32; 2]) -> [i32; 2
     }
 }
 
-/// An embryo's `Ground`: `Sca_ck_hit` at `at` with `0x400`, radius 0.
-fn embryo_ground(sca: Option<&crate::state::Sca>, at: [i32; 3]) -> i32 {
-    sca.map_or(0, |sca| crate::sca::ground_at(sca, at, 0, MASK).height)
+/// An enemy's `Ground`, as `Game_loop` finds it: `Sca_ck_hit` with the room's
+/// objects at `at` (`pKage_work->pPos`) with `0x400`, radius 0.
+fn enemy_ground(
+    sca: Option<&crate::state::Sca>,
+    objects: &[crate::objects::ObjectRecord],
+    at: [i32; 3],
+) -> i32 {
+    crate::objects::sca_ck_hit(sca, objects, at, 0, MASK).height
 }
 
 /// `Em_34`'s `Atd[1]`: `FUN_0049b920`'s box, 1000 wide, at part 0x1a's
@@ -2068,6 +2073,13 @@ pub fn em_zombie(
 }
 
 impl Em<'_, '_, '_> {
+    /// `Ground` as the last tick's draw pass found it at `at`
+    /// ([`enemy_ground`]).
+    fn ground_at(&self, at: [i32; 3]) -> i32 {
+        let tick = &self.mover.tick;
+        enemy_ground(tick.room.sca.as_ref(), tick.objects, at)
+    }
+
     fn work(&mut self) -> &mut Work {
         self.mover.work
     }
@@ -2082,13 +2094,7 @@ impl Em<'_, '_, '_> {
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
-        self.z.vars[DOG_GROUND] = self
-            .mover
-            .tick
-            .room
-            .sca
-            .as_ref()
-            .map_or(0, |sca| crate::sca::ground_at(sca, before, 0, MASK).height);
+        self.z.vars[DOG_GROUND] = self.ground_at(before);
         if let Some([x, _, z]) = self.mover.part_point(4, [0, 0, 0]) {
             self.z.vars[DOG_JAW] = x;
             self.z.vars[DOG_JAW + 1] = z;
@@ -2114,13 +2120,7 @@ impl Em<'_, '_, '_> {
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
-        self.z.vars[DOG_GROUND] = self
-            .mover
-            .tick
-            .room
-            .sca
-            .as_ref()
-            .map_or(0, |sca| crate::sca::ground_at(sca, before, 0, MASK).height);
+        self.z.vars[DOG_GROUND] = self.ground_at(before);
         self.script();
         self.oba_ck_em();
         self.sca_ck_em();
@@ -2144,13 +2144,7 @@ impl Em<'_, '_, '_> {
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
-        self.z.vars[DOG_GROUND] = self
-            .mover
-            .tick
-            .room
-            .sca
-            .as_ref()
-            .map_or(0, |sca| crate::sca::ground_at(sca, before, 0, MASK).height);
+        self.z.vars[DOG_GROUND] = self.ground_at(before);
         for (hand, part) in [12, 15].into_iter().enumerate() {
             if let Some(point) = self.mover.part_point(part, [0, 0, 0]) {
                 let at = MRX_HANDS + hand * 3;
@@ -2202,9 +2196,7 @@ impl Em<'_, '_, '_> {
             self.z.vars[SPIDER_FOOT] = x;
             self.z.vars[SPIDER_FOOT + 1] = z;
         }
-        self.z.vars[SPIDER_GROUND] = self.mover.tick.room.sca.as_ref().map_or(0, |sca| {
-            crate::sca::ground_at(sca, self.old_pos, 0, MASK).height
-        });
+        self.z.vars[SPIDER_GROUND] = self.ground_at(self.old_pos);
         // The parts' `+0x5C` that `Game_loop`'s `Joint_trans` left, which a
         // hit's and a death's blood (`FUN_00472df0`) and the ceiling's spit
         // (`FUN_00472f70`) start from.
@@ -2240,9 +2232,7 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
-        self.z.vars[YOUNG_GROUND] = self.mover.tick.room.sca.as_ref().map_or(0, |sca| {
-            crate::sca::ground_at(sca, self.old_pos, 0, MASK).height
-        });
+        self.z.vars[YOUNG_GROUND] = self.ground_at(self.old_pos);
         // Part 0's `+0x5C` as `Game_loop`'s `Joint_trans` left it, which
         // `FUN_00474110`'s effects start from.
         self.z.parts = self.mover.posed_parts();
@@ -2305,7 +2295,7 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
-        self.z.vars[EMBRYO_GROUND] = embryo_ground(self.mover.tick.room.sca.as_ref(), kage);
+        self.z.vars[EMBRYO_GROUND] = self.ground_at(kage);
         self.z.parts = self.mover.posed_parts();
         self.script();
         if *self.be_flg != 0 {
@@ -2327,9 +2317,7 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
-        self.z.vars[DOG_GROUND] = self.mover.tick.room.sca.as_ref().map_or(0, |sca| {
-            crate::sca::ground_at(sca, self.old_pos, 0, MASK).height
-        });
+        self.z.vars[DOG_GROUND] = self.ground_at(self.old_pos);
         self.z.parts = self.mover.posed_parts();
         self.work().neck.joint = Some(ADULT_NECK as u8);
         self.work().neck.thirds = true;
@@ -2671,7 +2659,7 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
-        let ground = embryo_ground(self.mover.tick.room.sca.as_ref(), kage);
+        let ground = self.ground_at(kage);
         self.z.vars[DOG_GROUND] = ground;
         // The parts' `Workm` as the last draw left them, which the hit's
         // blood and the spurt start from (`e:drawn_part_point`): the pose
@@ -2748,9 +2736,7 @@ impl Em<'_, '_, '_> {
             self.z.parts = self.mover.posed_parts();
         }
         self.old_pos = self.mover.player.pos;
-        self.z.vars[DOG_GROUND] = self.mover.tick.room.sca.as_ref().map_or(0, |sca| {
-            crate::sca::ground_at(sca, self.old_pos, 0, MASK).height
-        });
+        self.z.vars[DOG_GROUND] = self.ground_at(self.old_pos);
         self.script();
         self.oba_ck_em();
         self.sca_ck_em();
@@ -5480,6 +5466,32 @@ mod tests {
         }
     }
 
+    /// `Game_loop` passes `Sca_ck_hit` a 0, so an enemy's `Ground` takes the
+    /// top of an object under it, and just over the point inside one.
+    #[test]
+    fn an_enemys_ground_takes_the_objects() {
+        let sca = embryo_room();
+        let mut crate_ = crate::objects::ObjectRecord {
+            pos: [1500, 0, 1500],
+            be_flg: 1,
+            atd2: crate::objects::ObjectAtd {
+                ofs: [0, 0, 0],
+                at_w: 300,
+                at_h: 900,
+                at_d: 300,
+            },
+            ..crate::objects::ObjectRecord::default()
+        };
+        crate_.set_ofs();
+        let top = crate::objects::object_top(&crate_);
+        let ground = |objects: &[_], y| enemy_ground(Some(&sca), objects, [1500, y, 1500]);
+        assert_eq!(ground(&[], top), 0);
+        assert_eq!(ground(&[crate_], top), top);
+        assert_eq!(ground(&[crate_], top + 100), top + 99);
+        crate_.be_flg = 0;
+        assert_eq!(ground(&[crate_], top), 0);
+    }
+
     /// An embryo's `Ground` is under part 0 as the draw before last left
     /// it, not under the body: the body is on the street, the part was drawn
     /// on the box two draws ago and has left it since.
@@ -5499,13 +5511,13 @@ mod tests {
             })];
         };
         // Nothing drawn yet: under the body.
-        assert_eq!(embryo_ground(Some(&sca), zombie.kage_step(body)), 0);
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
         draw(&mut zombie, [1500, high, 1500]);
-        assert_eq!(embryo_ground(Some(&sca), zombie.kage_step(body)), 0);
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
         draw(&mut zombie, [500, high, 500]);
-        assert_eq!(embryo_ground(Some(&sca), zombie.kage_step(body)), high);
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), high);
         draw(&mut zombie, [500, high, 500]);
-        assert_eq!(embryo_ground(Some(&sca), zombie.kage_step(body)), 0);
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
     }
 
     /// `Joint_trans2` leaves a hidden part's `Workm` as it was, so a hidden
@@ -5527,10 +5539,13 @@ mod tests {
         zombie.redraw(1);
         zombie.kage_step([0; 3]);
         zombie.redraw(1);
-        assert_eq!(embryo_ground(Some(&sca), zombie.kage_step([0; 3])), high);
+        assert_eq!(
+            enemy_ground(Some(&sca), &[], zombie.kage_step([0; 3])),
+            high
+        );
         zombie.redraw(0);
         zombie.kage_step([0; 3]);
-        assert_eq!(embryo_ground(Some(&sca), zombie.kage_step([0; 3])), 0);
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step([0; 3])), 0);
     }
 
     /// `FUN_00458d40`'s head slows by 50 a tick (`+0xa4`), not 100.
