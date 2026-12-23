@@ -34,7 +34,7 @@ pub fn write(path: &Path, contents: &[u8]) -> Result<()> {
     replace(path, contents, true)
 }
 
-/// [`write`] without waiting for the disk: a reader still finds the whole file
+/// [`write()`] without waiting for the disk: a reader still finds the whole file
 /// or none, but a power cut may lose or empty it. For captures, which a
 /// regression run takes thousands of and deletes once compared.
 pub fn write_unsynced(path: &Path, contents: &[u8]) -> Result<()> {
