@@ -4483,6 +4483,9 @@ impl GameSession {
         // arklay's owns, the frame that opens it included.
         let other_frame = self.movie.is_some() || self.host_overlay();
         self.game.re2.buffer_swapped = false;
+        // The title's steps come before the room's music is there.
+        let sounds = !other_frame && self.boot_message.is_none();
+        self.begin_re2_sound_frame(self.ui_tick_rate());
         let result = self.tick_inner(pack, ui, input, action);
         // `Psx_main` (0x4C3C70) runs `Pad_set` on every frame, whichever
         // task owns it: a frame of the status screen, the map, the box or
@@ -4502,6 +4505,9 @@ impl GameSession {
         {
             self.game.re2.swap_draw_buffer();
         }
+        if sounds && !self.host_overlay() {
+            self.end_re2_sound_frame(pack);
+        }
         // `main_loop` ramps the cutscene screen intensity in its draw phase,
         // after this frame's scripts, entities and message window have run, so
         // the ramp sees a flag a script raised on the same frame. Stepping it
@@ -4514,6 +4520,38 @@ impl GameSession {
         self.follow_view();
         self.step_cutscene_skip_fade();
         result
+    }
+
+    /// The start of one of `Psx_main`'s frames, for
+    /// [`GameSession::end_re2_sound_frame`]. `screen_rate`: it is one of the
+    /// 60 a second a screen runs at.
+    fn begin_re2_sound_frame(&mut self, screen_rate: bool) {
+        let sound = self.music.is_some();
+        let re2 = &mut self.game.re2;
+        re2.music_stepped = false;
+        re2.voice_stepped = false;
+        // Without a device nothing sounds, and a frame is a step at any rate.
+        re2.half_frame = screen_rate && sound && !re2.half_frame;
+    }
+
+    /// The end of the frame: `Swap_Cbuff` calls `Snd_se_call` (`0x4EE350`)
+    /// and `Psx_main` `Cd_system_control` on every one, whichever task owns
+    /// it, so the music's fades and a voice's line go on under every screen
+    /// and door. A frame whose own tick has run them is left alone.
+    fn end_re2_sound_frame(&mut self, pack: &Pack) {
+        if !self.game.is_re2_room {
+            return;
+        }
+        if !self.game.re2.music_stepped {
+            bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
+            self.re2_hold_sub_full();
+            if let Some(mixer) = self.cutscene_skip_music.as_mut() {
+                bgm::apply_levels(mixer, &self.game);
+            }
+        }
+        if !self.game.re2.voice_stepped {
+            tick_voice(&mut self.music, &mut self.voice_cache, &mut self.game, pack);
+        }
     }
 
     /// Whether the action button may start a cutscene skip now: a letterboxed
@@ -4707,12 +4745,16 @@ impl GameSession {
             }
             ran = true;
             self.tween.advance();
+            self.begin_re2_sound_frame(false);
             if let Err(err) =
                 self.tick_inner(pack, UiInput::default(), player::Input::default(), false)
             {
                 result = Err(err);
                 self.end_cutscene_skip(false);
                 break;
+            }
+            if self.movie.is_none() {
+                self.end_re2_sound_frame(pack);
             }
             self.tick_screen_intensity();
             if let Some(skip) = self.cutscene_skip.as_mut() {
@@ -5333,12 +5375,11 @@ impl GameSession {
                 self.game.re2.set_key(crate::player2::key_word(&input));
             }
             self.open_re2_item_screen(pack);
-            if self.game.re2_item_get_stopped_frame() {
-                self.re2_stopped_enemy_pass(pack);
-            }
             let drawn = self.game.re2_item_get_effects_frame();
             if let Some(stopped) = drawn {
+                self.re2_stopped_enemy_pass(pack);
                 self.re2_stopped_frame_draw(stopped);
+                show_re2_live_cut(&mut self.loaded.room, &self.game);
             }
             let window_input = {
                 use game::status2::Input;
@@ -6912,13 +6953,7 @@ impl GameSession {
             return false;
         }
         self.game.re2.shown_cut = self.loaded.room.current_cut as u8;
-        if self.begin_re2_stopped_pass() {
-            if !self.game.re2_hikidashi.holds_cut() {
-                let pos = self.game.entities[0].pos;
-                re2_cut_check(&self.loaded.room, &mut self.game, pos);
-            }
-            self.re2_stopped_enemies(pack);
-        }
+        self.re2_stopped_enemy_pass(pack);
         self.re2_stopped_frame_draw(true);
         self.re2_stopped_areas();
         true
@@ -9929,6 +9964,7 @@ impl GameSession {
         if self.game.is_re2_room {
             self.re2_stopped_enemy_pass(pack);
             self.re2_stopped_frame_draw(false);
+            show_re2_live_cut(&mut self.loaded.room, &self.game);
             // Mode 3 falls into the room pass, `Sce_at` included, under
             // `fg_stop`'s 0xEF; mode 5 puts `fg_stop` back on the next tick.
             self.re2_stopped_areas();
@@ -9960,6 +9996,7 @@ impl GameSession {
                 if save.stopped_frame() {
                     self.re2_stopped_enemy_pass(pack);
                     self.re2_stopped_frame_draw(true);
+                    show_re2_live_cut(&mut self.loaded.room, &self.game);
                     self.swing_re2_hair_stopped();
                 }
             }
@@ -10075,13 +10112,28 @@ impl GameSession {
         swing_player_hair(&mut self.game, &self.player, true);
     }
 
-    /// A `Game_loop` pass under `fg_stop` outside the room's own tick: each
-    /// enemy does its `Root_ck`, which counts its turn on
-    /// ([`GameSession::re2_stopped_frame_draw`] does the frame's draw pass
-    /// and effects).
+    /// A `Game_loop` pass under `fg_stop` outside the room's own tick:
+    /// `Cut_check(0)` moves the live cut where the tick before left the player
+    /// in another zone, and each enemy does its `Root_ck`, which counts its
+    /// turn on. The frame's draw pass and effects
+    /// ([`GameSession::re2_stopped_frame_draw`]) still run under the cut on
+    /// screen; [`show_re2_live_cut`] then stands for the frame's `Swap_Cbuff`.
     fn re2_stopped_enemy_pass(&mut self, pack: &Pack) {
         if self.begin_re2_stopped_pass() {
-            self.re2_stopped_enemies(pack);
+            // The window's last pass closes a drawer ahead of `Cut_check`: its
+            // hook (`Hikidashi_entrance`'s case 4) comes first.
+            let closes = self.game.re2_item_get_effects_frame() == Some(false);
+            if closes || !self.game.re2_hikidashi.holds_cut() {
+                let pos = self.game.entities[0].pos;
+                re2_cut_check(&self.loaded.room, &mut self.game, pos);
+            }
+            crate::character2::tick_stopped(
+                &mut self.game,
+                &self.loaded.room,
+                pack,
+                &mut self.npc_models,
+                Some(&mut self.enemy_lua),
+            );
         }
     }
 
@@ -10100,16 +10152,6 @@ impl GameSession {
         self.game.re2.clock.counts = false;
         self.game.re2.clock.stopped = self.game.tick_re2_clock();
         !self.game.re2.clock.stopped
-    }
-
-    fn re2_stopped_enemies(&mut self, pack: &Pack) {
-        crate::character2::tick_stopped(
-            &mut self.game,
-            &self.loaded.room,
-            pack,
-            &mut self.npc_models,
-            Some(&mut self.enemy_lua),
-        );
     }
 
     /// Apply one completed menu event.
@@ -10262,7 +10304,9 @@ impl GameSession {
         if self.game.is_re2_room {
             self.present_held = !self.present_skip.present();
         }
+        self.begin_re2_sound_frame(self.door_tick_rate());
         self.tick_transition_frame(pack, skip);
+        self.end_re2_sound_frame(pack);
         // `WinMain` counts a door's frames too.
         self.step_re2_play_clock();
     }
@@ -22050,14 +22094,11 @@ fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameStat
         });
         // The recording's own length, where the oracle gave it: the voice
         // bit is up from `xa_on`'s tick to the tick it comes down.
-        let ticks = game
-            .re2
-            .voice_ticks
-            .pop_front()
-            .map_or(line as u32 + 3, |held| held + 1);
+        let held = game.re2.voice_ticks.pop_front();
         game.re2.voice = VoiceLine {
             request: None,
-            ticks,
+            ticks: held.map_or(line as u32 + 3, |held| held + 1),
+            frames: held.is_some(),
             ended: false,
         };
         game.voice.request = Some(game::VoiceRequest {
@@ -22066,7 +22107,12 @@ fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameStat
             pan: 0,
         });
     }
-    game.re2.voice.ended = game.re2.voice.ticks == 1;
+    game.re2.voice_stepped = true;
+    let half = game.re2.half_frame && !game.re2.voice.frames;
+    game.re2.voice.ended = game.re2.voice.ticks == 1 && !half;
+    if half {
+        return;
+    }
     game.re2.voice.ticks = game.re2.voice.ticks.saturating_sub(1);
     if game.re2.voice.ticks == 0 {
         game.re2.set_flag(STATUS_BANK, STATUS_VOICE, 0);
@@ -35908,6 +35954,259 @@ mod tests {
         re2_tick(&mut session, &pack, UiInput::default());
         assert_eq!(session.game.re2_item_get.unwrap().ticks, 1, "it opens");
         assert_eq!(session.game.re2.effects.trace_field(), before, "stopped");
+    }
+
+    /// `Sce_Item` on an area with handgun rounds.
+    fn re2_open_item_window(session: &mut GameSession) {
+        use crate::scd2::vm::Host as _;
+        let item = crate::scd2::opcode::lookup(0x4E).unwrap();
+        let ops = [8, 2, 49, 0, 0, -100, -100, 200, 200, 0x14, 30, 154, 1, 0];
+        let mut host = crate::scd2::host::GameHost {
+            game: &mut session.game,
+        };
+        host.exec(0, item, &ops);
+        let action = session.game.room_actions[8].unwrap();
+        session.game.fire_re2_area(action);
+        assert!(session.game.re2_item_get.is_some());
+    }
+
+    /// The other screens' room ticks are the same passes: the get-item
+    /// window's, the save screen's and the option screen's opens, and the
+    /// return from any of them.
+    #[test]
+    fn re2_every_screens_room_ticks_check_the_cut() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let tick = |session: &mut GameSession| re2_tick(session, &pack, UiInput::default());
+        type Pass<'a> = (&'a str, &'a dyn Fn(&mut GameSession));
+        let passes: [Pass<'_>; 5] = [
+            ("get-item window", &|session| {
+                re2_open_item_window(session);
+                tick(session);
+            }),
+            ("save screen", &|session| {
+                session.re2_save = Some(Re2Save::Requested);
+                tick(session);
+            }),
+            ("option screen", &|session| {
+                session.begin_re2_config_open();
+                tick(session);
+            }),
+            ("a drawer's close", &|session| {
+                use crate::game::hikidashi2::{CLOSE, Hikidashi};
+                re2_open_item_window(session);
+                let get = session.game.re2_item_get.as_mut().unwrap();
+                get.phase = game::Re2ItemGetPhase::Close;
+                get.ticks = 0;
+                session.game.re2_hikidashi = Hikidashi {
+                    active: true,
+                    state: CLOSE,
+                    ..Hikidashi::default()
+                };
+                while session.game.re2_item_get_effects_frame().is_none() {
+                    tick(session);
+                    assert_eq!(session.loaded.room.current_cut, 2);
+                }
+                tick(session);
+                assert!(!session.game.re2_hikidashi.active);
+            }),
+            ("return", &|session| session.return_re2_room(&pack)),
+        ];
+        for (name, pass) in passes {
+            for (locked, cut) in [(false, 1), (true, 2)] {
+                let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+                session.game.is_re2_room = true;
+                let (room, _) = re2_two_zone_room();
+                session.loaded.room.cuts = room.cuts;
+                session.loaded.room.zones = room.zones;
+                session.loaded.room.zone_gates = room.zone_gates;
+                session.loaded.room.current_cut = 2;
+                session.game.set_camera_cut(2);
+                session.game.camera.locked = locked;
+                session.game.entities[0].pos = [50, 0, 50];
+                let passes = session.re2_stopped_enemy_passes;
+                pass(&mut session);
+                assert_eq!(session.re2_stopped_enemy_passes - passes, 1, "{name}");
+                assert_eq!(session.loaded.room.current_cut, cut, "{name}, {locked}");
+                // The frame's draws ran under the cut that was on screen.
+                assert_eq!(session.game.re2.shown_cut, 2, "{name}, {locked}");
+            }
+        }
+    }
+
+    /// `Snd_se_call` and `Cd_system_control` run on every frame, whichever
+    /// task owns it: a music fade and a voice's line go on under the screens
+    /// as they do in the room, one step a tick. Neither moves under a host
+    /// overlay, nor before the title has put the player in the room.
+    #[test]
+    fn re2_the_music_and_the_voice_go_on_under_the_screens() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        type Open<'a> = (&'a str, bool, &'a dyn Fn(&mut GameSession));
+        let opens: [Open<'_>; 7] = [
+            ("the room", true, &|_| {}),
+            ("status screen", true, &|session| {
+                session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
+            }),
+            ("get-item window", true, &|session| {
+                re2_open_item_window(session);
+            }),
+            ("save screen", true, &|session| {
+                session.re2_save = Some(Re2Save::Requested);
+            }),
+            // The pack has no option screen, so its open goes on to the return.
+            ("option screen's open and return", true, &|session| {
+                session.begin_re2_config_open();
+            }),
+            ("debug menu", false, &|session| {
+                session.open_debug_menu(&pack)
+            }),
+            ("the title's steps", false, &|session| {
+                session.boot_message = Some(0);
+                session.re2_title_start = Some(60);
+            }),
+        ];
+        for (name, runs, open) in opens {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            open(&mut session);
+            session.game.re2.music.fade_on(100, 0);
+            session.game.re2.voice.ticks = 100;
+            for tick in 1..=30 {
+                re2_tick(&mut session, &pack, UiInput::default());
+                let left = if runs { 100 - tick } else { 100 };
+                assert_eq!(
+                    session.game.re2.music.fade_rtn(),
+                    (1, left),
+                    "{name}, {tick}"
+                );
+                assert_eq!(
+                    session.game.re2.voice.ticks,
+                    u32::from(left),
+                    "{name}, {tick}"
+                );
+            }
+        }
+    }
+
+    /// A line plays by the clock, so with sound it takes two of a screen's 60
+    /// frames a second to count one of its 30. Without, every frame counts,
+    /// as for a recording's own length, which is in frames.
+    #[test]
+    fn re2_a_voices_line_keeps_its_length_under_a_60_hz_screen() {
+        let _sdl = crate::audio::test_lock::sdl();
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        for (sound, screen, recorded, held) in [
+            (true, false, false, 20),
+            (true, true, false, 40),
+            (true, true, true, 20),
+            (false, false, false, 20),
+            (false, true, false, 20),
+        ] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.music = if sound { dummy_mixer() } else { None };
+            if sound && session.music.is_none() {
+                return;
+            }
+            if recorded {
+                session.game.re2.voice.request = Some("missing".to_owned());
+                session.game.re2.voice_ticks.push_back(19);
+            } else {
+                session.game.re2.voice.ticks = 20;
+            }
+            session.game.re2.music.fade_on(100, 0);
+            let mut ended = 0;
+            for frame in 1..=held {
+                session.begin_re2_sound_frame(screen);
+                session.end_re2_sound_frame(&pack);
+                let over = session.game.re2.voice.ticks == 0;
+                assert_eq!(over, frame == held, "{sound} {screen} {recorded} {frame}");
+                ended += u32::from(session.game.re2.voice.ended);
+            }
+            assert_eq!(ended, 1);
+            // The fade is a step a frame, whatever the rate.
+            assert_eq!(session.game.re2.music.fade_rtn(), (1, 100 - held as u8));
+        }
+    }
+
+    /// A frame of a cutscene skip under a screen still hands the music's
+    /// levels to the parked mixer.
+    #[test]
+    fn re2_a_skips_parked_mixer_follows_the_music_under_a_screen() {
+        let _sdl = crate::audio::test_lock::sdl();
+        let Some(mut mixer) = dummy_mixer() else {
+            return;
+        };
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let wav = crate::audio::parse_wav(&voice_wav_bytes(&[1000; 6000])).unwrap();
+        mixer.play_bgm_channel(0, wav, true);
+        session.cutscene_skip_music = Some(mixer);
+        session.game.re2.music.channels[0].volume = 60;
+        let gain = |session: &GameSession| {
+            let mixer = session.cutscene_skip_music.as_ref().unwrap();
+            mixer.bgm_channel_gain(0).unwrap()
+        };
+        let level = crate::se2::volume_gain(60);
+        assert_ne!(gain(&session), level);
+        session.begin_re2_sound_frame(true);
+        session.end_re2_sound_frame(&pack);
+        assert_eq!(gain(&session), level);
+    }
+
+    /// The option screen's open swings the hair once a tick, as START's does.
+    #[test]
+    fn re2_the_option_screens_open_swings_the_hair_once() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        hang_player_parts(&mut session.game);
+        session.game.re2.pl_id = 0xF;
+        session.game.re2.player.be_flg |= 1;
+        let waist = crate::scd2::host::COMMON_BANK;
+        session.game.re2.set_flag(waist, 0xFF, 1);
+        session.begin_re2_config_open();
+        let mut swung = session.game.clone();
+        swing_player_hair(&mut swung, &session.player, true);
+        let once = swung.re2.player.hair.clone();
+        swing_player_hair(&mut swung, &session.player, true);
+        assert_ne!(once, swung.re2.player.hair);
+        assert!(session.tick_re2_config(&pack, UiInput::default()));
+        assert_eq!(session.game.re2.player.hair, once);
+    }
+
+    /// A door's frames and a cutscene skip's step the voice too, and each
+    /// frame of the skip steps the music under a screen that opened in it.
+    #[test]
+    fn re2_the_voice_goes_on_under_a_door_and_a_skip() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.re2.voice.ticks = 20;
+        session.tick_transition(&pack, false);
+        assert_eq!(session.game.re2.voice.ticks, 19);
+
+        re2_open_item_window(&mut session);
+        let (bank, scene) = (
+            crate::scd2::host::STATUS_BANK,
+            crate::scd2::host::STATUS_SCENE,
+        );
+        session.game.re2.set_flag(bank, scene, 1);
+        session.game.re2.music.fade_on(100, 0);
+        session.cutscene_skip = Some(CutsceneSkip {
+            phase: CutsceneSkipPhase::FastForward,
+            ticks: CUTSCENE_SKIP_MAX_TICKS - 10,
+        });
+        session.cutscene_skip_burst = None;
+        session.tick_cutscene_fast_forward(&pack).unwrap();
+        assert_eq!(session.game.re2.music.fade_rtn(), (1, 90));
+        assert_eq!(session.game.re2.voice.ticks, 9);
     }
 
     /// An RE 2 room boot starts on the tick after a door's hand-back, which

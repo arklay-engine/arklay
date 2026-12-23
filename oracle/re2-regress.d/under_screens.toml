@@ -1,0 +1,34 @@
+# What goes on while a screen opens and is up. `Game_loop` (`0x4BF810`) runs the same passes for every screen's first ticks, `Cut_check(0)` with them, and `Psx_main` steps the music on every frame, whichever task owns it (`Snd_se_call`, `0x4EE350`)
+
+# A walk over a camera zone's edge in front of room 102's handgun rounds, action on the tick the player crosses it: the get-item window's first tick still shows the room, and changes the cut
+[[run]]
+name = "item_cut_102"
+room = "102"
+sound = false
+setup = { pos = [-11405, 0, -2600], angle = 1280, health = 200, rnd = 6114, camera = 4 }
+input = "item_cut_102.txt"
+input_shift = 344
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,esp,spe"
+frames = [344, 999]
+frame_stride = 8
+frame_max_mean = 0.1
+requires = ["cam == 5", "inv has 14:30"]
+expect = "match"
+record = "--no-enemies --warp 102:-11405:0:-2600:1280:4 --life 200"
+
+# Room 20E with its ribbon and grenade rounds' event done (6:108): its script fades the sub on the first tick (`sce_bgm_control`'s 5, 45 ticks), and the status screen opens over the fade, which ends under it on 388
+[[run]]
+name = "status_bgm_fade_20e"
+room = "20E"
+setup = { pos = [-17300, 0, -13000], angle = 2048, health = 200, rnd = 6114, camera = 3, flags = [[6, 108]] }
+input = "status_bgm_fade_20e.txt"
+input_shift = 344
+ticks = 700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,fgstat,fgitem,esp,spe"
+frames = [344, 699]
+frame_stride = 8
+frame_max_mean = 0.1
+requires = ["bgm has 3101"]
+expect = "match"
+record = "--no-enemies --warp 20E:-17300:0:-13000:2048:3 --life 200 --flag 6:108"

@@ -302,6 +302,15 @@ pub struct Re2State {
     /// session clears it before a frame and runs the flip itself for a frame
     /// of `Psx_main`'s that ran no room tick.
     pub buffer_swapped: bool,
+    /// This frame's `Snd_se_call` has run ([`crate::bgm::apply_live`]), as
+    /// [`Self::buffer_swapped`].
+    pub music_stepped: bool,
+    /// Its `Cd_system_control`, as [`Self::music_stepped`].
+    pub voice_stepped: bool,
+    /// The frame is the first of the two that a screen at 60 a second takes
+    /// for one of play's 30, with sound: what plays by the clock (a voice's
+    /// line, a track) is counted in play's and waits for the second.
+    pub half_frame: bool,
     /// `BYTE_00989eeb`: the room's enemies so far.
     pub enemies: u8,
     /// `Se_tmp0`: the sound types of the room's enemies, as `sce_em_set` saw them.
@@ -664,6 +673,9 @@ pub struct VoiceLine {
     pub request: Option<String>,
     /// Ticks of `Xa_control` left: its two steps either side of the count.
     pub ticks: u32,
+    /// `ticks` is a recording's own count, of frames at any rate, and not the
+    /// line's length by the clock ([`Re2State::half_frame`]).
+    pub frames: bool,
     /// The bit came down on this tick. `Xa_control` runs after the tasks, so
     /// `Die` sees it up until the next.
     pub ended: bool,
@@ -1293,6 +1305,9 @@ impl Default for Re2State {
             root_stack: crate::zombie2::RootStack::RECORDED,
             draw_buffer: 0,
             buffer_swapped: false,
+            music_stepped: false,
+            voice_stepped: false,
+            half_frame: false,
             enemies: 0,
             sound_types: [0; 2],
             enemy_bank: None,
@@ -10095,11 +10110,6 @@ mod tests {
         let mut frames = Vec::new();
         while game.re2_item_get.is_some() {
             frames.push(game.re2_item_get_effects_frame());
-            assert_eq!(
-                frames.last().unwrap().is_some(),
-                game.re2_item_get_stopped_frame(),
-                "the effects run on the window's game frames, and only there"
-            );
             game.tick_re2_item_get(crate::game::status2::Input::default());
             game.message.active = false;
         }

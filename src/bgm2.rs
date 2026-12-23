@@ -854,8 +854,15 @@ impl Music {
         }
     }
 
-    /// One tick of `Snd_se_call`'s fades.
+    /// One of play's 30 frames a second.
     pub fn tick(&mut self) {
+        self.tick_frame(false);
+    }
+
+    /// One frame of `Snd_se_call`'s fades, which count frames at any rate.
+    /// The buffers play by the clock: `half` is the first of the two frames
+    /// a screen at 60 a second takes for one of play's.
+    pub fn tick_frame(&mut self, half: bool) {
         if let Some((word, system)) = self.ck_next.take() {
             self.leave_room(word, system);
         }
@@ -871,7 +878,9 @@ impl Music {
             return;
         }
         for sequence in 0..SEQUENCES {
-            if let Some(since) = self.sequences[sequence].since.as_mut() {
+            if let Some(since) = self.sequences[sequence].since.as_mut()
+                && !half
+            {
                 *since = since.saturating_add(1);
             }
             if self.sequences[sequence].fade > 0 {
@@ -1548,6 +1557,28 @@ mod tests {
                 }
             );
         }
+    }
+
+    /// The track plays by the clock, so the first of two frames at 60 a
+    /// second doesn't bring its end nearer; a fade steps on both.
+    #[test]
+    fn a_track_keeps_its_length_under_a_60_hz_screen() {
+        let mut music = Music::default();
+        let room_107 = Place {
+            stage: 0,
+            room: 7,
+            ..Place::default()
+        };
+        music.enter_room(RoomMusic::from_word(0x0500), room_107);
+        music.control([1, 3, 0, 0, 0], room_107);
+        music.channels[3].ticks = Some(5);
+        music.fade_on(100, 0);
+        for frame in 1..=10 {
+            assert!(music.sub_playing(1), "frame {frame}");
+            music.tick_frame(frame % 2 == 1);
+        }
+        assert!(!music.sub_playing(1));
+        assert_eq!(music.fade_rtn(), (1, 90));
     }
 
     /// `SsPlay` on a sub that plays already only turns its loop off: it goes

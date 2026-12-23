@@ -1,0 +1,5 @@
+# status_bgm_fade_20e: room 20E, whose script fades the sub from the first tick, 344: START on 360 with the fade a third through, and again on 560
+360 start
+364
+560 start
+564
