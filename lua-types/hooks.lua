@@ -397,6 +397,13 @@ function HookApi:set_re2_var(n, value) end
 ---@param life integer
 function HookApi:set_re2_partner_life(life) end
 
+---Poison or cure RE 2's player (`poison_status`). While poisoned, each of the
+---player's moves counts the timer down, and the move that finds it at 0 takes
+---a life (never the last one) and starts it again at 30.
+---@param poisoned boolean
+---@param timer? integer `poison_timer`, 30 by default: a life goes on the move after that many. Not used when curing.
+function HookApi:set_re2_poison(poisoned, timer) end
+
 ---RE 2's player character (`pPl.Id`): 0 Leon, 1 Claire, 0xE Ada, 0xF
 ---Sherry. A new game and a load set it from the scenario or the save.
 ---@return integer

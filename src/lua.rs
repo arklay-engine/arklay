@@ -809,6 +809,17 @@ mod imp {
                 Ok(())
             });
 
+            // `set_re2_poison(poisoned, timer)`: RE2's `poison_status`, and
+            // `poison_timer`: the move that finds it at 0 takes a life.
+            methods.add_method_mut(
+                "set_re2_poison",
+                |_lua, game, (poisoned, timer): (bool, Option<u8>)| {
+                    game.re2.player.poisoned = poisoned;
+                    game.re2.player.poison_timer = if poisoned { timer.unwrap_or(0x1E) } else { 0 };
+                    Ok(())
+                },
+            );
+
             // `re2_player()`: RE2's player character, `pPl.Id`.
             methods.add_method("re2_player", |_lua, game, ()| Ok(game.re2.pl_id));
 

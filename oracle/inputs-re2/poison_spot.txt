@@ -1,0 +1,9 @@
+# The blue herbs at rooms 408 and 60A: the action button at the area, on through the question's page, yes, and the answer's message
+350 action
+352
+390 action
+392
+430 action
+432
+470 action
+472

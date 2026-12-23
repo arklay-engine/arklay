@@ -2472,6 +2472,15 @@ pub fn poison_tick(work: &mut Work, life: &mut i16) {
     }
 }
 
+/// `Sce_poison_clr` (`0x4E90E0`): `poison_status` and `poison_timer` go, and
+/// the work's four routines are written as one word, 1: the idle starts
+/// again from its first state, whatever the player was doing.
+pub fn poison_clr(work: &mut Work) {
+    work.poisoned = false;
+    work.poison_timer = 0;
+    work.routine = [MODE_MOVE, MOVE_IDLE, 0, 0];
+}
+
 /// `Player_move` while an enemy has hold of the player (`Pl_Em_damage`,
 /// `Pl_Em_die`), whose states draw `Rnd`.
 pub fn player_held(
@@ -9986,6 +9995,25 @@ mod tests {
             life: 100,
             angle: 0,
         }
+    }
+
+    #[test]
+    fn poison_clr_ends_the_poison_and_restarts_the_idle() {
+        let mut work = Work {
+            poisoned: true,
+            poison_timer: 7,
+            routine: [MODE_MOVE, 3, 1, 2],
+            ..Work::default()
+        };
+        poison_clr(&mut work);
+        assert!(!work.poisoned);
+        assert_eq!(work.poison_timer, 0);
+        assert_eq!(work.routine, [1, 0, 0, 0]);
+        let mut life = 50;
+        for _ in 0..64 {
+            poison_tick(&mut work, &mut life);
+        }
+        assert_eq!(life, 50, "cured: no life is taken");
     }
 
     #[test]

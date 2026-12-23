@@ -396,7 +396,7 @@ These opcodes can fail: `ck`, `cmp`, `dir_ck`, `member_cmp`, `sce_key_ck`,
   the instruction after the condition.
 
 The condition opcodes the engine does not model yet (`mizu_div_set`,
-`sce_81`, `sce_85`, `poison_ck`) always pass, and so does `sce_item_get`.
+`sce_81`, `sce_85`) always pass, and so does `sce_item_get`.
 
 ## Flags and variables
 
