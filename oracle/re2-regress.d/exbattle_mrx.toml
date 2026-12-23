@@ -1,0 +1,103 @@
+# Mr. X in Extreme Battle's rooms (#1130; oracle/re2.md, "Extreme Battle's level 3"): id 0x2A is placed by
+# `sce_em_set` in rooms E08 and F11 and by `sce_em_set2` in A10 and B11 (two of him each) and E02. Each run warps
+# into its room with the mode's state as `exbattle_level3.toml`'s does, Leon at level 3 on a first visit, and stands
+# through the fight to his death and the game over's end, where the title takes the task.
+
+# Room E08, at its door from room E02: at levels 2 and 3 a first visit places him (`Type` 0x200) in place of the
+# room's seven zombies when the script's random number has bit 0 up, as this record's has (0x11), and raises 4:23.
+# The visit's two chance items are drawn too: item 3 is left out (`fg_item_2`'s 3) and item 38 placed. He charges
+# (515), swings (571) and shoves (639): 90, 100 and 80.
+[[run]]
+name = "exmrx_e08"
+room = "E08"
+character = 0
+sound = false
+ticks = 1023
+setup_script = "exmrx_e08.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgroom,fgitem,fgitem2,zm*,om*,esp"
+expect = "match"
+requires = ["zm0.id == 42", "zm0.type == 512", "zm0.r1 == 8", "p.hp == 110", "zm0.r1 == 5", "p.hp == 10", "p.hp < 0", "fgitem2 bit 3"]
+frames = [344, 1022]
+frame_stride = 8
+frame_max_mean = 0.5
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --warp E08:-26285:0:-25414:0:0 --life 200"
+
+# Room F11, which no door of the mode leads to (it is the lab's room 611 with Mr. X placed by its init, whatever
+# the level, `Type` 0x300, and the power unit), at the place room 611's door from 606 leaves the player.
+[[run]]
+name = "exmrx_f11"
+room = "F11"
+character = 0
+sound = false
+ticks = 1080
+setup_script = "exmrx_f11.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgroom,fgitem,fgitem2,zm*,om*,esp"
+expect = "match"
+requires = ["zm1.id == 42", "zm1.type == 768", "zm1.r1 == 8", "p.hp == 110", "zm1.r1 == 5", "p.hp == 10", "p.hp < 0"]
+frames = [344, 1079]
+frame_stride = 8
+frame_max_mean = 0.8
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --warp F11:-8895:0:7625:1024:0 --life 200"
+
+# Room A10, at its door from room A0F: two of him, each at a chance of 100 at every level. The nearer charges
+# (382) and swings (480), then lifts Leon by the neck (`Routine_1` 16, the kill, 650) while the other is still
+# on his way down the corridor.
+[[run]]
+name = "exmrx_a10"
+room = "A10"
+character = 0
+sound = false
+ticks = 1093
+setup_script = "exmrx_a10.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgroom,fgitem,fgitem2,zm*,om*,esp"
+expect = "match"
+requires = ["zm0.id == 42", "zm1.id == 42", "zm0.r1 == 8", "p.hp == 110", "zm0.r1 == 5", "p.hp == 10", "zm0.r1 == 16", "p.hp < 0"]
+frames = [344, 1092]
+frame_stride = 8
+frame_max_mean = 0.3
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --warp A10:445:-7200:-22634:2496:1 --life 200"
+
+# Room B11, at its door from room B0F: two of him again, both far off. Slot 1's arrives first and charges (877),
+# swings (953) and shoves (1021) with slot 0's beside him by then.
+[[run]]
+name = "exmrx_b11"
+room = "B11"
+character = 0
+sound = false
+ticks = 1405
+setup_script = "exmrx_b11.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgroom,fgitem,fgitem2,zm*,om*,esp"
+expect = "match"
+requires = ["zm0.id == 42", "zm1.id == 42", "zm1.r1 == 8", "p.hp == 110", "zm1.r1 == 5", "p.hp == 10", "zm1.r1 == 6", "p.hp < 0"]
+frames = [344, 1404]
+frame_stride = 8
+frame_max_mean = 0.5
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --warp B11:383:0:5858:2088:0 --life 200"
+
+# Room E02, at its door from room E01: E08's script again on 4:22, with him placed by `sce_em_set2` at a chance of
+# 100 and the visit's chance items drawn (item 37 left out, `fg_item_2`'s 37). He walks up and swings (766),
+# shoves (840) and swings again (902): 60, 60 and 100.
+[[run]]
+name = "exmrx_e02"
+room = "E02"
+character = 0
+sound = false
+ticks = 1286
+setup_script = "exmrx_e02.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,fgstat,fgroom,fgitem,fgitem2,zm*,om*,esp"
+expect = "match"
+requires = ["zm0.id == 42", "zm0.r1 == 5", "p.hp == 140", "zm0.r1 == 6", "p.hp == 80", "p.hp < 0", "fgitem2 bit 37"]
+frames = [344, 1285]
+frame_stride = 8
+frame_max_mean = 0.4
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --warp E02:-25800:0:-14670:0:0 --life 200"
