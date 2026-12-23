@@ -1249,6 +1249,10 @@ function Re2EnemyApi:char_parts() end
 ---waist and its legs included. `set_hidden_parts` says which are drawn.
 function Re2EnemyApi:reset_parts() end
 
+---Puts every part back at rest (no turn at all, the root at its clip's height), where the next clip's blend
+---starts. The head turns toward nobody after it.
+function Re2EnemyApi:rest_parts() end
+
 ---Set one part's `Poly_rgb` (`0xBBGGRR`, `0x808080` unlit).
 ---@param part integer
 ---@param rgb integer

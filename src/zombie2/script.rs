@@ -1134,6 +1134,10 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("neck_flags", |_, e, ()| Ok(e.em().work().neck.flags));
+        methods.add_method_mut("rest_parts", |_, e, ()| {
+            e.em().mover.rest_parts();
+            Ok(())
+        });
         methods.add_method_mut("set_neck_flags", |_, e, flags: i64| {
             e.em().work().neck.flags = flags as _;
             Ok(())
@@ -4857,16 +4861,20 @@ mod tests {
              function e:set_var(i, v) w.vars[i] = v end
              function e:set_d_life(v) w.d_life = v end
              function e:kind() return 6 end
+             function e:joint_bank() w.posed = true return false end
+             function e:rest_parts() w.rested = w.posed end
              function e:rnd() w.drawn = w.drawn + 1 return DRAWS[w.drawn] or 0 end
              local zombie = (function() {library} end)()
              zombie.run(e, {{}})
-             R = {{ w.vars[3], w.vars[4], w.vars[11], w.d_life, w.vars[0], w.drawn }}"
+             R = {{ w.vars[3], w.vars[4], w.vars[11], w.d_life, w.vars[0], w.drawn,
+                 w.rested and 1 or 0 }}"
         ))
         .exec()
         .unwrap();
         let r: Vec<i64> = lua.globals().get("R").unwrap();
-        // 0x2B & 0xF + 0x10; the walk is clip 2 by the second draw's odd.
-        assert_eq!(r, [0, 0x1B, 0, 0xD, 2, 3]);
+        // 0x2B & 0xF + 0x10; the walk is clip 2 by the second draw's odd. Its
+        // parts end at rest, after the clip's frame.
+        assert_eq!(r, [0, 0x1B, 0, 0xD, 2, 3, 1]);
         // What the counter decides two Browning hits (15 each) later: with 1
         // left, the third staggers (`Em10Dm00`, its walk's clip 0); with 0 or
         // under, it knocks back (`Em10Dm01`, clip 4).

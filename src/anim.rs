@@ -837,6 +837,11 @@ impl AnimPlayer {
         self.applied.borrow().clone()
     }
 
+    /// Whether any clip has posed the body yet.
+    pub(crate) fn posed(&self) -> bool {
+        self.applied.borrow().is_some()
+    }
+
     /// Store the pose on screen for the custom clock. The standard clock's
     /// pending blend queue names keyframes of a clip it is not playing here,
     /// so it is cleared with the store.
