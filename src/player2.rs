@@ -737,6 +737,34 @@ const CHARACTER_PARTS0_Y: [u16; 28] = [
     0x1000, 0x1000, 0x1000,
 ];
 
+/// What a scene character's head turns by, yaw then pitch, by id from 0x40,
+/// until a script's `plc_neck` says: `Spl_Init`'s `Neck_flg` 0x92 has
+/// `Rot_neck` read the rates `Plc_neck` writes (part 8's `+0xA4` and
+/// `+0xA5`), and nothing has written them. `Emd_load` reads the character's
+/// EMD to where its work ends and `PartsWork_set` puts its parts over what
+/// follows the TMD's primitives, so they are two bytes of that file, the same
+/// in both scenarios' (`Init_Parts_work` clears only up to `+0xA2`). The head
+/// keeps to its pose at any rate; the rates show where the pose goes past
+/// [`NECK_LIMITS`].
+const CHARACTER_NECK_RATES: [[u8; 2]; 16] = [
+    [0x0D, 0x86],
+    [0x1E, 0x10],
+    [0x33, 0x87],
+    [0x1E, 0x10],
+    [0x36, 0xA3],
+    [0x0B, 0xC9],
+    [0x36, 0xA3],
+    [0x79, 0x70],
+    [0x7A, 0x43],
+    [0x79, 0x70],
+    [0x7B, 0x62],
+    [0x0A, 0xE4],
+    [0; 2],
+    [0; 2],
+    [0; 2],
+    [0x06, 0xD8],
+];
+
 /// `Spl_Init`'s `Kage_work_set` half sizes for id `id`: odd ids are smaller,
 /// and the children 0x45 and 0x4F smaller still.
 pub const fn character_shadow(id: u8) -> (i32, i32) {
@@ -9926,10 +9954,13 @@ pub fn spl_init(
         work.neck.flags = 0;
         work.neck.target = Some(0);
     }
-    work.parts0_y = tick
-        .id
-        .checked_sub(0x40)
-        .and_then(|index| CHARACTER_PARTS0_Y.get(usize::from(index)))
+    let index = tick.id.checked_sub(0x40).map(usize::from);
+    work.neck.rates = index
+        .and_then(|index| CHARACTER_NECK_RATES.get(index))
+        .copied()
+        .unwrap_or_default();
+    work.parts0_y = index
+        .and_then(|index| CHARACTER_PARTS0_Y.get(index))
         .map_or(0x1000, |&scale| i32::from(scale));
     let mut mover = Mover {
         work,
@@ -11793,6 +11824,55 @@ mod tests {
         mover.joint_move_late(0x80);
         // -1700 scaled is -1530; 31 * 0x80 of -1513 and the rest of -1530.
         assert_eq!(mover.root_y(), -1514);
+    }
+
+    /// A scene character's head follows its pose only up to `Neck_no`'s limits
+    /// (0x138 of pitch), at the rate its part's memory held: Irons's 0x86
+    /// takes a pose of 350 (room 308's clip 2) back at once, Ada's 0x10 in
+    /// steps.
+    #[test]
+    fn a_scene_characters_head_is_held_to_its_limits() {
+        let turn = |id: u8, pitch: i16| {
+            let mut setup = Setup::new(0);
+            for keyframe in &mut setup.keyframes {
+                keyframe.rotations = vec![[0; 3]; NECK_JOINT + 1];
+                keyframe.rotations[NECK_JOINT][2] = pitch;
+            }
+            let bank = (setup.clips.as_slice(), setup.keyframes.as_slice());
+            let tick = Tick {
+                room: &setup.room,
+                skeleton: &setup.skeleton,
+                morphs: &[],
+                banks: Banks {
+                    pld: bank,
+                    weapon: bank,
+                    room: bank,
+                    held: bank,
+                },
+                input: Input::default(),
+                options: Options::default(),
+                id,
+                life: 200,
+                poisoned: false,
+                stopped: false,
+                weapon: setup.weapon,
+                necks: [None; NECK_WORKS],
+                targets: &[],
+                neck_targets: &[],
+                enemies: 0,
+                pushing: false,
+                objects: &[],
+                bodies: &[],
+                key_trg: 0,
+                player_angle: None,
+            };
+            spl_init(&mut setup.work, &mut setup.player, &tick, 0x5000, false);
+            setup.work.neck.turn
+        };
+        assert_eq!(turn(0x40, 350), [0, 0x138 - 350]);
+        assert_eq!(turn(0x40, -350), [0, 350 - 0x138]);
+        assert_eq!(turn(0x40, 300), [0, 0], "within its limits");
+        assert_eq!(turn(0x41, 350), [0, -0x10]);
     }
 
     /// `pl_mv05_w1_t2` runs `Weapon_at_ck` before `Pl_water`, so a Beretta
