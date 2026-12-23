@@ -6,7 +6,8 @@
 # ride out to the end of the results. He starts with scenario B's flag alone, ten times his life and 200 magnum rounds, and only the
 # enemies the scenes need are there. Recorded for 39263 ticks: `Result_exit` chains the title on 39031. `ignore`: the two flames on
 # 603's arm, which stands far off in a pose of its own until its scene (em2c_603.toml). The pictures differ most in 704, where G
-# isn't drawn (#1149)
+# isn't drawn (#1149). 602's scene plays without Ada and Mr. X (`mrx_602_leon` has them): it turns the player's head to her, so the
+# original's aims at what her slot's memory held, and `neck` isn't compared
 [[run]]
 name = "story_route_606_leon_b"
 room = "606"
