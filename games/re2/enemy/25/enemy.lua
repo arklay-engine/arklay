@@ -16,7 +16,7 @@
 -- others; on a wall (kinds 2 and 3) the way down (1), the wait (2), the
 -- crawl (3), the climb (4), the way onto the ceiling (5), the lunge (6) and
 -- the spit (7). A hit (`Routine_0` 2), the death (3) and the body (7), for
--- weapons 2 to 8, 0xD to 0x10, 0x12 and 0x13, on each kind. Another spider in play is its partner
+-- every weapon, on each kind. Another spider in play is its partner
 -- (`Ck_em_id`, `+0x240`), and its hits and deaths send young spiders
 -- (`Em_26`, `send_young`). The engine runs `FUN_004727e0` (the shadow, by
 -- `+0x225`) after the tick's collision checks, as `Em_25` does.
@@ -54,6 +54,8 @@ local RISE <const> = 29 -- `+0x244`: how far a body has sunk into water.
 local GROUND <const> = 30 -- `Ground`, which the engine finds under it before the tick.
 local SPARKS <const> = 31 -- `+0x23b`: the spark shot's ticks of sparks left (`FUN_00473530`).
 local FOOT <const> = 32 -- x and z of part 12 (leg 1's foot) as the last tick ended.
+local HALF_LEGS <const> = 34 -- The lost legs an acid round left the upper part of.
+local MELT <const> = 35 -- `+0x9e` of part 19: the ticks left of its melting.
 
 -- `PTR_DAT_005284ac` and, with `fg_system`'s `0x20`, `PTR_DAT_005284cc`.
 local LIFE <const> = {
@@ -1417,7 +1419,8 @@ local BLOOD_ROWS <const> = {
     { 0, 0x09, 0x1000 },
     { 5, 0x03, 0x1400, true },
     { 5, 0x04, 0x1000, true },
-    [7] = { 4, 0x0F, 0x1400, true },
+    { 4, 0x0F, 0x0C00, true },
+    { 4, 0x0F, 0x1400, true },
     [9] = { 6, 0x00, 0x1000, true },
     [10] = { 4, 0x0C, 0x1000, true },
 }
@@ -1470,7 +1473,7 @@ local function lose_leg(e)
         e:set_var(T221, e:var(T221) - 1)
         e:set_var(LOST_LEGS, e:var(LOST_LEGS) | (1 << leg))
         for part = first, first + 1 do
-            e:blow_part(part, (e:angle() + 0x800) & 0xFFFF, 600, -120, 10)
+            e:blow_part(part, (e:angle() + 0x800) & 0xFFFF, 600, -120, 10, 0x2F2F2F)
         end
         blood(e, first, 1)
         return
@@ -1481,7 +1484,7 @@ end
 -- `FUN_00472450`: the body, part 19, falls away, with blood.
 local function lose_body(e)
     e:set_neck_flags(e:neck_flags() | 1)
-    e:blow_part(0x13, (e:angle() + 0x800) & 0xFFFF, 0, -240, 0xF)
+    e:blow_part(0x13, (e:angle() + 0x800) & 0xFFFF, 0, -240, 0xF, 0x2F2F2F)
     blood(e, 0x13, 1)
     for _ = 1, 4 do
         blood(e, 0x13, 2)
@@ -1775,10 +1778,15 @@ local function leg_part_on(e, part)
     if e:hidden_parts() & (1 << part) ~= 0 then
         return false
     end
-    return e:var(LOST_LEGS) & (1 << ((part - 3) >> 1)) == 0
+    local leg = 1 << ((part - 3) >> 1)
+    if e:var(HALF_LEGS) & leg ~= 0 then
+        return part & 1 ~= 0
+    end
+    return e:var(LOST_LEGS) & leg == 0
 end
 
--- The flames' draws of `FUN_00471b10` and `FUN_00472580`: `count` legs'
+-- The draws of `FUN_004718e0`, `FUN_00471980`, `FUN_00471b10`,
+-- `FUN_004724e0` and `FUN_00472580`: `count` legs'
 -- parts by `(Rnd & 0xF) + 3`, each still on the body bleeding `rows`.
 local function burn_legs(e, count, rows)
     for _ = 1, count do
@@ -1813,7 +1821,43 @@ local function hurt_spark(e)
     flinch_hard_by_kind(e)
 end
 
--- `DWORD_00528694`, by weapon: only the weapons arklay fires.
+-- `FUN_004718e0`: a grenade's hit is the hard flinch, as `Routine_1` 7. In
+-- the first band two of its legs' parts burn (row 5), in the second one.
+local function hurt_grenade(e)
+    e:set_routine(1, 7)
+    flinch_hard_by_kind(e)
+    burn_legs(e, 2 - e:damage_no() // 3, { 5 })
+end
+
+-- `FUN_00471980`: a flame round's burns five of its legs' parts (row 5) and
+-- flinches it as a handgun's, as `Routine_1` 2.
+local function hurt_flame_round(e)
+    burn_legs(e, 5, { 5 })
+    e:set_routine(1, 2)
+    flinch_by_kind(e)
+end
+
+-- `FUN_004719f0`: an acid round eats a leg, with blood (row 7). While more
+-- than two are left its lower part drops, and the leg counts as lost. Then the
+-- handgun's flinch, as `Routine_1` 2.
+local function hurt_acid(e)
+    local leg = e:rnd() & 7
+    local first = leg * 2 + 3
+    local bit = 1 << leg
+    if e:var(T221) > 2 and e:var(LOST_LEGS) & bit == 0 then
+        e:set_var(T221, e:var(T221) - 1)
+        e:set_var(LOST_LEGS, e:var(LOST_LEGS) | bit)
+        e:set_var(HALF_LEGS, e:var(HALF_LEGS) | bit)
+        e:throw_part(first + 1, 100, 0, 0x1E)
+        e:set_part_rgb(first + 1, 0x101F3F)
+    end
+    blood(e, first, 7)
+    e:set_part_rgb(first, 0x102F4F)
+    e:set_routine(1, 2)
+    flinch_by_kind(e)
+end
+
+-- `DWORD_00528694`, by weapon.
 local HURTS <const> = {
     [1] = flinch_by_kind, -- `0x528698`: the knife's, the handguns'.
     [2] = flinch_by_kind,
@@ -1823,10 +1867,15 @@ local HURTS <const> = {
     [6] = flinch_hard_by_kind,
     [7] = flinch_hard_by_kind,
     [8] = flinch_hard_by_kind,
+    [9] = hurt_grenade, -- `0x5286b8`.
+    [0xA] = hurt_flame_round, -- `0x5286bc`.
+    [0xB] = hurt_acid, -- `0x5286c0`.
+    [0xC] = flinch_by_kind, -- `0x5286c4`: the bowgun's, the handguns'.
     [0xD] = flinch_by_kind, -- `0x5286c8`: the Colt's, the handguns'.
     [0xE] = hurt_spark, -- `0x5286cc`: the spark shot's `FUN_00471ae0`.
     [0xF] = flinch_bleeding, -- `0x5286d0`: the SMG's, weapon 4's `FUN_00471840`.
     [0x10] = hurt_flame, -- `0x5286d4`: the flamethrower's `FUN_00471b10`.
+    [0x11] = flinch_hard_by_kind, -- `0x5286d8`: the rocket's, the magnums'.
     [0x12] = flinch_bleeding, -- `0x5286dc`: the gatling gun's, weapon 4's `FUN_00471840`.
     [0x13] = flinch_by_kind, -- `0x5286e0`: the Beretta's, the table's last.
 }
@@ -2126,27 +2175,63 @@ local function die_blown(e)
     e:routines(7, 0, 0, 0)
 end
 
--- `FUN_00472580`: weapon 0xA's and the flamethrower's death. On its first
--- tick, unless its body is being shot again, it burns: row 4 (5 in water) on
--- the body, part 0, then four draws of its legs' parts, each still on it
--- taking that row and row 5. Then it dies as the handguns' do. Its
--- `FUN_00473490(e, 0x202f2f)`, the 20 parts' `Poly_rgb` charred, isn't
--- ported.
+-- `FUN_00473490`: every part's `Poly_rgb`.
+local function colour_parts(e, rgb)
+    for part = 0, 0x13 do
+        e:set_part_rgb(part, rgb)
+    end
+end
+
+-- A death by fire on its first tick, unless its body is being shot again: row
+-- 4 (5 in water) on the body, part 0, then `count` draws of its legs' parts,
+-- each still on it taking that row and row 5. Whether it was that tick.
+local function burn_to_death(e, count)
+    if e:routine(2) ~= 0 or e:var(REVIVED) ~= 0 then
+        return false
+    end
+    local row = e:var(WATER) & 0xFFFF ~= 0 and 5 or 4
+    blood(e, 0, row)
+    burn_legs(e, count, { row, 5 })
+    return true
+end
+
+-- `FUN_004724e0`: a grenade's death burns it, then throws its body off as the
+-- magnums' does.
+local function die_grenade(e)
+    burn_to_death(e, 3)
+    die_blown(e)
+end
+
+-- `FUN_00472580`: the flame rounds' and the flamethrower's death burns and
+-- chars it, then it dies as the handguns' do.
 local function die_flame(e)
+    if burn_to_death(e, 4) then
+        colour_parts(e, 0x202F2F)
+    end
+    die_plain(e)
+end
+
+-- `FUN_00472630`: an acid round's death. Its body, part 19, melts for 90 ticks
+-- (`melt_body`), with blood there (row 7) and on parts 0 and 1 (row 6). It
+-- then dies as the handguns' do, and can't be shot again (`+0x239`).
+local function die_acid(e)
     if e:routine(2) == 0 and e:var(REVIVED) == 0 then
-        local row = e:var(WATER) & 0xFFFF ~= 0 and 5 or 4
-        blood(e, 0, row)
-        burn_legs(e, 4, { row, 5 })
+        e:set_var(MELT, 0x5A + 1)
+        colour_parts(e, 0x101F3F)
+        blood(e, 0x13, 7)
+        blood(e, 0, 6)
+        blood(e, 1, 6)
+        e:set_var(T239, 1)
     end
     die_plain(e)
 end
 
 -- `FUN_004726d0`: the spark shot's death. Unless the body has died once,
 -- sparks on the body and on part 19 (row 10) and thirty ticks of
--- `FUN_00473530`'s; then the handguns' death, as `Routine_1` 2. The colour
--- 0x3F3F3F it gives every part (`FUN_00473490`) isn't ported.
+-- `FUN_00473530`'s; then the handguns' death, as `Routine_1` 2.
 local function die_spark(e)
     if e:var(REVIVED) == 0 then
+        colour_parts(e, 0x3F3F3F)
         e:set_var(SPARKS, 0x1E)
         blood(e, 0x13, 10)
         blood(e, 0, 10)
@@ -2155,7 +2240,7 @@ local function die_spark(e)
     die_plain(e)
 end
 
--- `DWORD_00528724`, by weapon: only the weapons arklay fires.
+-- `DWORD_00528724`, by weapon.
 local DIES <const> = {
     [1] = die_plain, -- `0x528728`: the knife's, the handguns'.
     [2] = die_plain,
@@ -2165,10 +2250,15 @@ local DIES <const> = {
     [6] = die_blown,
     [7] = die_blown,
     [8] = die_blown,
+    [9] = die_grenade, -- `0x528748`.
+    [0xA] = die_flame, -- `0x52874c`.
+    [0xB] = die_acid, -- `0x528750`.
+    [0xC] = die_plain, -- `0x528754`: the bowgun's, the handguns'.
     [0xD] = die_plain, -- `0x528758`: the Colt's, the handguns'.
     [0xE] = die_spark, -- `0x52875c`: the spark shot's `FUN_004726d0`.
     [0xF] = die_plain, -- `0x528760`: the SMG's, the handguns'.
     [0x10] = die_flame, -- `0x528764`: the flamethrower's, weapon 0xA's.
+    [0x11] = die_blown, -- `0x528768`: the rocket's, the magnums'.
     [0x12] = die_plain, -- `0x52876c`: the gatling gun's, the handguns'.
     [0x13] = die_plain, -- `0x528770`: the Beretta's, the table's last.
 }
@@ -2302,6 +2392,20 @@ local function spark_on(e)
     end
 end
 
+-- `Parts_ryu` on the acid's melting body, part 19: the draw counts 90 ticks,
+-- and `Parts_down` has the part from the next, down to where it lands. The
+-- way it spreads as it melts (`Ryu_Parts_SortGT`) isn't drawn.
+local function melt_body(e)
+    local left = e:var(MELT)
+    if left == 0 then
+        return
+    end
+    e:set_var(MELT, left - 1)
+    if left == 1 then
+        e:throw_part(0x13, 0, 0, 0x1E, true)
+    end
+end
+
 function update(e)
     if e:var(T23D) ~= 0 then
         e:set_var(T23D, e:var(T23D) - 1)
@@ -2320,4 +2424,5 @@ function update(e)
     end
     -- 4 is `nullsub_1`; 5 and 6 are empty.
     spark_on(e)
+    melt_body(e)
 end

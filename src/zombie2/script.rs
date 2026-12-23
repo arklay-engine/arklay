@@ -1308,8 +1308,9 @@ impl UserData for Api {
         // Parts leaving the body.
         methods.add_method_mut(
             "throw_part",
-            |_, e, (part, along, up, gravity): (usize, i16, i16, i16)| {
-                e.em().throw_part(part, along, up, gravity);
+            |_, e, (part, along, up, gravity, flat): (usize, i16, i16, i16, Option<bool>)| {
+                e.em()
+                    .throw_part(part, along, up, gravity, flat.unwrap_or(false));
                 Ok(())
             },
         );
@@ -3239,7 +3240,7 @@ mod tests {
         end
         for _, name in ipairs({ 'set_d_life', 'set_damage_flg', 'set_sce_flg',
             'set_neck_flags', 'set_shadow', 'set_body_ofs_x', 'set_body_box', 'seq_sound',
-            'set_parent' }) do
+            'set_parent', 'set_part_rgb' }) do
             e[name] = function() end
         end
     ";
@@ -8260,12 +8261,19 @@ mod tests {
 
         const SPIDER: &str = include_str!("../../games/re2/enemy/25/enemy.lua");
 
+        /// A part thrown off, among [`Tick::effects`]: this, how far, its gravity
+        /// and the part.
+        const THROWN: i64 = -1;
+
         /// The giant spider on the floor, `ROUTINES` and `VARS` from `setup`,
         /// the legs' parts shown unless `HIDDEN` has their bits.
         pub(super) fn spider(setup: &str, draws: &[u8]) -> Tick {
             let stub = format!(
                 "{SPIDER_STUB}
-                 function e:hidden_parts() return HIDDEN or 0 end"
+                 function e:hidden_parts() return HIDDEN or 0 end
+                 function e:throw_part(part, along, up, gravity)
+                     CALLED[#CALLED + 1] = {{ {THROWN}, along, gravity, part }}
+                 end"
             );
             tick(SPIDER, &stub, &format!("KIND = 0; {setup}"), draws)
         }
@@ -8290,6 +8298,106 @@ mod tests {
                 (four.effects, four.drawn, four.clips),
                 (smg.effects, 2, smg.clips)
             );
+        }
+
+        /// The hits of `DWORD_00528694` and the deaths of `DWORD_00528724`
+        /// cover every weapon: one without a routine would leave the spider
+        /// standing in the hit for good.
+        #[test]
+        fn every_weapon_has_a_hit_and_a_death_on_a_spider() {
+            for weapon in 1..=0x13 {
+                for zero in [2, 3] {
+                    let tick = spider(
+                        &format!("ROUTINES = {{ [0] = {zero}, {weapon}, 0, 0 }}"),
+                        &[],
+                    );
+                    let moved = !tick.clips.is_empty() || tick.routines[0] == 1;
+                    assert!(moved, "{weapon:#x} {zero}");
+                }
+            }
+        }
+
+        /// A grenade (`FUN_004718e0`) flinches it as a magnum does, and burns
+        /// two of its legs' parts in the first band, one in the second. A flame
+        /// round (`FUN_00471980`) burns five and flinches it as a handgun does.
+        #[test]
+        fn a_grenade_and_a_flame_round_burn_a_spiders_legs() {
+            let hit = |weapon: u8, damage_no: u8, draws: &[u8]| {
+                spider(
+                    &format!("ROUTINES = {{ [0] = 2, {weapon}, 0, 0 }}; DAMAGE_NO = {damage_no}"),
+                    draws,
+                )
+            };
+            let burn = |part: i64| vec![5, 4, 0x1000, part];
+            let blood = vec![0, 0x19, 0x2800, -1];
+            let near = hit(9, 0, &[0, 0x13, 0x0E]);
+            assert_eq!(near.effects, [blood.clone(), burn(6), burn(17)]);
+            assert_eq!((near.routines[1], near.clips), (7, vec![1]));
+            assert_eq!(hit(9, 3, &[0, 0x13]).effects, [blood.clone(), burn(6)]);
+            assert_eq!(hit(9, 6, &[0]).effects, [blood]);
+            let flame = hit(0xA, 0, &[0, 1, 2, 3, 4]);
+            assert_eq!(flame.effects[..5], [3, 4, 5, 6, 7].map(burn));
+            assert_eq!((flame.routines[1], flame.clips), (2, vec![1]));
+        }
+
+        /// An acid round (`FUN_004719f0`) drops the lower part of a leg while
+        /// more than two are left; the upper stays on, and can still burn.
+        #[test]
+        fn an_acid_round_eats_a_spiders_leg() {
+            let hit = |legs: u8, lost: u8| {
+                let setup = format!(
+                    "ROUTINES = {{ [0] = 2, 0xB, 0, 0 }}; VARS = {{ [12] = {lost}, [13] = {legs} }}"
+                );
+                spider(&setup, &[9]).effects
+            };
+            let (drop, acid) = (vec![THROWN, 100, 0x1E, 6], vec![4, 0xF, 0x1400, 5]);
+            let blood = vec![0, 0x19, 0x2000, -1];
+            assert_eq!(hit(8, 0), [drop, acid.clone(), blood.clone()]);
+            assert_eq!(hit(2, 0), [acid.clone(), blood.clone()]);
+            assert_eq!(hit(8, 2), [acid, blood]);
+            // Leg 1 lost its lower part (6) alone: parts 5, then 6.
+            let burnt = spider(
+                "ROUTINES = { [0] = 2, 0x10, 0, 0 }; VARS = { [12] = 2, [34] = 2 }",
+                &[2, 3, 2, 3, 3],
+            );
+            assert_eq!(
+                burnt.effects,
+                [vec![5, 4, 0x1000, 5], vec![5, 4, 0x1000, 5]]
+            );
+        }
+
+        /// A grenade's death (`FUN_004724e0`) burns the body and three draws
+        /// of its legs' parts before it throws the body off. An acid round's
+        /// (`FUN_00472630`) melts the body for 90 ticks, after which it drops
+        /// where it is.
+        #[test]
+        fn a_grenade_and_an_acid_round_kill_a_spider() {
+            let grenade = spider("ROUTINES = { [0] = 3, 9, 0, 0 }", &[0, 1, 2]).effects;
+            assert_eq!(grenade[0], [5, 3, 0x1400, 0]);
+            for (index, part) in [3, 4, 5].into_iter().enumerate() {
+                assert_eq!(grenade[1 + 2 * index], [5, 3, 0x1400, part]);
+                assert_eq!(grenade[2 + 2 * index], [5, 4, 0x1000, part]);
+            }
+            assert_eq!(grenade[7], [0, 0x19, 0x2800, -1], "then `FUN_004721a0`'s");
+            let acid = spider("ROUTINES = { [0] = 3, 0xB, 0, 0 }", &[]);
+            assert_eq!(
+                acid.effects,
+                [
+                    [4, 0xF, 0x1400, 0x13],
+                    [4, 0xF, 0xC00, 0],
+                    [4, 0xF, 0xC00, 1],
+                    [0, 0x19, 0x2000, -1]
+                ]
+            );
+            let melting = |left: u8| {
+                spider(
+                    &format!("ROUTINES = {{ [0] = 7, 0, 0, 0 }}; VARS = {{ [35] = {left} }}"),
+                    &[],
+                )
+                .effects
+            };
+            assert!(melting(0).is_empty() && melting(2).is_empty());
+            assert_eq!(melting(1), [[THROWN, 0, 0x1E, 0x13]]);
         }
 
         /// The knife's entries are the handguns': the flinch, without its
