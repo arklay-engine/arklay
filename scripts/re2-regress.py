@@ -1272,17 +1272,19 @@ def prune_pictures(root: Path, limit: int, own: set[str], need: int) -> None:
         for folder in list(os.scandir(root)):
             size = 0
             with contextlib.suppress(OSError):  # another runner may be removing it
+                used = os.stat(folder.path).st_mtime
                 for entry in os.scandir(folder.path):
                     with contextlib.suppress(OSError):  # or have just put a part in its place
                         stat = entry.stat()
                         if entry.name.endswith(".part") and now - stat.st_mtime > 3600:
                             os.unlink(entry.path)
+                            os.utime(folder.path, (used, used))  # which made it look just used
                         else:
                             size += stat.st_size
                 if folder.name in own:
                     held += size
                 else:
-                    others.append((folder.stat().st_mtime, folder.path, size))
+                    others.append((used, folder.path, size))
     total = max(need, held)
     for _, path, size in sorted(others, reverse=True):
         total += size
@@ -3474,8 +3476,7 @@ def stream_frames(proc, ref_dir: Path, ark_dir: Path, first: int, last: int, off
                     kept.add(index)
                     newest = max(newest, index)
             peak = max(peak, len(queue))
-            if exited and not queue:
-                break
+            over = exited and not queue  # the frames listed last may still push older ones out below
             if not exited and not paused and len(queue) > high:
                 set_paused(proc, True)
                 paused = True
@@ -3501,6 +3502,8 @@ def stream_frames(proc, ref_dir: Path, ark_dir: Path, first: int, last: int, off
             for index in [i for i in kept if i <= newest - retain and i not in spare]:
                 kept.discard(index)
                 (ark_dir / f"f{index:05d}.bmp").unlink(missing_ok=True)
+            if over:
+                break
             time.sleep(poll)
     finally:
         if paused:
@@ -4996,6 +4999,17 @@ def self_test_streaming() -> int:
                 check(f"{count} frames: left {sorted(left)}", left == set(range(max(0, count - retain), count)) | worst)
                 check(f"{count} frames: {len(want[0])} compared", len(want[0]) == {40: 26, 12: 7, 0: 0}[count])
                 prepare_capture(live)
+        # every frame there at the first look: what follows the window goes too, but for the last ones
+        for index in range(first - offset):
+            write_frame(live, index)
+        for index in range(last - offset + 1, 40):
+            write_frame(live, index)
+        fake = FakeArklay(live, 0)
+        fake.thread.join()
+        stream_frames(fake, ref_dir, live, first, last, offset, variants, ticks, None, 1, high, 2, retain, 0.001)
+        left = sorted(int(m.group(1)) for e in live.iterdir() if (m := FRAME_RE.fullmatch(e.name)))
+        check(f"frames listed on the last pass left {left}", left == list(range(40 - retain, 40)))
+        prepare_capture(live)
         # the guard: frames this run can't have written (past its last tick) fail it, even in a folder not emptied
         for index in (3, 50, 77):
             write_frame(live, index)
@@ -5068,11 +5082,16 @@ def self_test_streaming() -> int:
                            (root.parent / "9" / "x", 9), (root.parent / "8" / "x", 1)):
             put(path, days)
         os.utime(root / "old", (time.time() - 9 * 86400,) * 2)
-        prune_pictures(root, 5000, {"older"}, 3000)
+        fits = 3000 + sum(path.stat().st_size for path in kept.folder.iterdir())
+        prune_pictures(root, fits + 1000, {"older"}, 3000)
+        check("other pictures that fit are removed", kept.folder.exists() and (root / "old").exists())
+        # the part's going hasn't made its folder the one used last
+        prune_pictures(root, fits, {"older"}, 3000)
         check("a killed runner's part is left", not (root / "old" / "a.part").exists())
         check("the wrong roots are removed", (root.parent / "8").exists() and not (root.parent / "9").exists())
         check("the runner's own pictures are removed", (root / "older").exists())
-        check("other pictures that fit are removed, or some that don't are left", (root / "old").exists() != kept.folder.exists())
+        check("the pictures used last are removed", kept.folder.exists())
+        check("the longest unused past the limit are left", not (root / "old").exists())
         prune_pictures(root, 3999, {"older"}, 3000)
         check("the pictures past the limit are left", [e.name for e in root.iterdir()] == ["older"])
         # who adds any: a runner whose runs' frames all fit, and it keeps its own the next time
