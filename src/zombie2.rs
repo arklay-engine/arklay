@@ -1004,11 +1004,16 @@ impl Zombie {
         self.loose.retain(|loose| usize::from(loose.part) != part);
     }
 
-    /// `Init_Parts_work`'s `Be_flg` of 1 on every part, for what this keeps
-    /// of it: none is loose, or placed by its parent's size.
+    /// `Init_Parts_work`'s `Be_flg` of 1 on every part, and 0 in the words of
+    /// its fall and melting (`+0x98` to `+0xa2`), for what this keeps of it:
+    /// none is loose, falls or melts, or is placed by its parent's size.
     pub(crate) fn start_parts_again(&mut self) {
         self.loose.clear();
         self.stretch.clear();
+        self.thrown.clear();
+        self.thrown_draws.clear();
+        self.melting.clear();
+        self.running.clear();
     }
 
     /// `Joint_trans2`'s `CompM` for a pulled arm, whose `Super` is the
@@ -4843,6 +4848,32 @@ mod tests {
         // `Init_Parts_work`, for a work taken again.
         zombie.start_parts_again();
         assert_eq!(zombie.loose, []);
+    }
+
+    /// `Init_Parts_work` puts 1 in a part's `Be_flg` and 0 in its `+0x98` to
+    /// `+0xa2`, so a work taken again has none of its last life's parts still
+    /// bursting, falling, melting or run down.
+    #[test]
+    fn a_work_taken_again_has_no_part_falling_or_melting() {
+        let burst = Burst {
+            pushes: 1,
+            wide: false,
+        };
+        let mut zombie = Zombie::test_loose(Some((10, 40)), Some((8, burst)));
+        zombie.melting = vec![MeltingPart {
+            part: 10,
+            left: 5,
+            below: Vec::new(),
+        }];
+        zombie.test_blow(8);
+        assert_eq!(zombie.thrown.len(), 1);
+        assert_eq!(zombie.running_parts().count(), 1);
+        assert_eq!(zombie.bursting_parts().count(), 1);
+        zombie.start_parts_again();
+        assert_eq!(zombie.thrown, []);
+        assert_eq!(zombie.melting, []);
+        assert_eq!(zombie.running_parts().count(), 0);
+        assert_eq!(zombie.bursting_parts().count(), 0);
     }
 
     /// The gas tank's `Workm`, composed on the alligator's jaw, is a little
