@@ -1,8 +1,8 @@
 //! Atomic single-file output.
 //!
-//! A command that writes one artifact (a capture, an assembled script, a
-//! pack) writes a sibling temporary file and renames it over the destination
-//! once the bytes are synced to disk. A failure mid-write removes the
+//! A command that writes one artifact (an assembled script, a save, a pack)
+//! writes a sibling temporary file and renames it over the destination once
+//! the bytes are synced to disk. A failure mid-write removes the
 //! temporary file and leaves any previous destination untouched, so a failed
 //! run never leaves a partial artifact behind.
 //!
@@ -35,8 +35,8 @@ pub fn write(path: &Path, contents: &[u8]) -> Result<()> {
 }
 
 /// [`write`] without waiting for the disk: a reader still finds the whole file
-/// or none, but a power cut may lose it. For captures, which a regression run
-/// takes thousands of and deletes once compared.
+/// or none, but a power cut may lose or empty it. For captures, which a
+/// regression run takes thousands of and deletes once compared.
 pub fn write_unsynced(path: &Path, contents: &[u8]) -> Result<()> {
     replace(path, contents, false)
 }

@@ -5173,10 +5173,10 @@ def main() -> int:
         if not args.keep and any(run.get("frames") for run in runs):
             ctx["comparers"] = concurrent.futures.ProcessPoolExecutor(
                 ctx["workers"], mp_context=multiprocessing.get_context("spawn"))
-        # The longest runs start first: one begun near the end would play on alone. They print in the order asked for.
-        started = {run["name"]: pool.submit(run_cached, run, ctx) for run in sorted(runs, key=lambda run: -run["ticks"])}
-        for run in runs:
-            result = started[run["name"]].result()
+        # The longest runs start first: one begun near the end would play on alone. Each prints as it ends.
+        started = [pool.submit(run_cached, run, ctx) for run in sorted(runs, key=lambda run: -run["ticks"])]
+        for ended in concurrent.futures.as_completed(started):
+            result = ended.result()
             status = "ok" if not result["problems"] else "UNEXPECTED: " + "; ".join(result["problems"])
             if result.get("cached"):
                 status += f", verified before ({result['cached']}) on these files and this build"
@@ -5188,6 +5188,7 @@ def main() -> int:
                 results_file.flush()
             results.append(result)
     except BaseException:
+        pool.shutdown(wait=False, cancel_futures=True)
         stop_runs()
         raise
     finally:
@@ -5199,6 +5200,8 @@ def main() -> int:
         if results_file:
             results_file.close()
 
+    order = {run["name"]: at for at, run in enumerate(runs)}
+    results.sort(key=lambda r: order[r["name"]])
     bad = [r for r in results if r["problems"] and not (args.skip_missing and r.get("missing"))]
     cached = sum(1 for r in results if r.get("cached"))
     print(f"\n{len(results) - len(bad)} of {len(results)} runs as expected"
