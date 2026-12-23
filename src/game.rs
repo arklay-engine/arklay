@@ -7615,11 +7615,13 @@ impl GameState {
                     return None;
                 }
                 let pos = character.body.pos;
-                let floor = match (&character.zombie, &character.partner) {
-                    (Some(zombie), _) => zombie.floor,
-                    // The partner's `nFloor`, which her climb and jump keep.
-                    (None, Some(_)) => character.work.floor,
-                    (None, None) => crate::sca::floor_of(pos[1]),
+                let floor = match &character.zombie {
+                    Some(zombie) => zombie.floor,
+                    // The work's `nFloor` (`+0x106`), whatever its height:
+                    // the partner's, which her climb and jump keep, and a
+                    // scene character's, which `Sce_em_set` writes, a script
+                    // sets (member 17) and only a slope steps.
+                    None => character.work.floor,
                 };
                 Some((pos, character.body.angle, floor))
             }
@@ -22425,6 +22427,67 @@ mod tests {
         assert_eq!(leon.area, 4);
         assert_eq!(leon.work.water, -1040);
         assert_eq!(state.re2.player.water, 0, "the caller's, not the player's");
+    }
+
+    /// `Sce_at_check` (`0x4E9150`) takes an area's floor against the
+    /// caller's `nFloor`, not its height: a scene character whose work is on
+    /// another floor sets off no area of the floor it stands at the height
+    /// of (#920). `Sce_em_set`'s operand and member 17 writing that byte is
+    /// `scd2::host`'s `a_scene_characters_floor_is_sce_em_sets_or_member_17s`.
+    #[test]
+    fn a_scene_characters_areas_go_by_its_floor_not_its_height() {
+        let mut state = game();
+        state.is_re2_room = true;
+        // An enemies' area (`Sat` 0x42, by body) on floor 0, round the origin.
+        state.room_actions[4] = Some(RoomAction {
+            slot: 4,
+            kind: RoomActionKind::Other,
+            zone: [-1000, -1000, 2000, 2000],
+            sce: crate::scd2::host::SCE_FLAG_CHANGE,
+            handler: 1,
+            flags: 0x42,
+            params: [5, 0, 8, 0, 1, 0, 0, 0],
+            item_data: None,
+            room_items_flag: 0xFF,
+            reach_animation: false,
+        });
+        state.re2.gates[4].floor = Some(0);
+        let body = crate::player::spawn(crate::state::RoomId::default(), &RoomState::default());
+        assert_eq!(body.pos[1], 0, "at floor 0's height");
+        let mut work = crate::player2::Work::default();
+        work.floor = 10;
+        let marvin = crate::scd2::host::Character {
+            id: 0x4A,
+            model: 0x4A,
+            em_set: (0, 0, crate::scd2::host::NO_ENEMY_FLAG),
+            arms: crate::scd2::host::Arms::default(),
+            be_flg: 1,
+            work,
+            body,
+            kind: 0,
+            kage: None,
+            l_spl: 0,
+            dir_spl: 0,
+            start: (0, 0),
+            sound_type: 0,
+            distance: 0,
+            area: crate::scd2::host::NO_AREA,
+            with_room: false,
+            held_bank: None,
+            partner: None,
+            zombie: None,
+        };
+        state.re2.characters.0 = vec![Some(Box::new(marvin))];
+        state.sce_at_check(AreaCaller::Character(0), ENEMY_AREA_MASK, false);
+        let marvin = state.re2.characters.0[0].as_mut().unwrap();
+        assert_eq!(marvin.area, crate::scd2::host::NO_AREA, "floor 10");
+        assert!(!state.re2.flag(5, 8));
+
+        let marvin = state.re2.characters.0[0].as_mut().unwrap();
+        marvin.work.floor = 0;
+        state.sce_at_check(AreaCaller::Character(0), ENEMY_AREA_MASK, false);
+        assert_eq!(state.re2.characters.0[0].as_ref().unwrap().area, 4);
+        assert!(state.re2.flag(5, 8), "floor 0");
     }
 
     #[test]

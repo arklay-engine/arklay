@@ -105,15 +105,9 @@ pub fn tick(
                 game.re2.raise_room_flag(flag);
             }
             spl_after_routine(game, &mut character, old);
-            // `Snd_se_walk` from the character's own walk. Their `Floor` isn't
-            // modelled, so the zone is the one at the step's height.
-            for step in character.body.take_footsteps() {
-                let floor = crate::sca::floor_of(step.pos[1]);
-                game.re2.sounds.push(crate::scd2::host::SoundRequest::new(
-                    crate::se2::footstep_sound(&room.footstep_zones, &step, floor, false),
-                    step.pos,
-                ));
-            }
+            game.re2
+                .sounds
+                .extend(footfall_sounds(room, &mut character));
             spl_sca_ck_em(room, &mut character);
             player2::latch_drawn(&mut character.work, &mut character.body, &tick);
         }
@@ -2686,6 +2680,29 @@ fn player_at(game: &GameState, pending_place: bool) -> ([i32; 3], u16) {
     )
 }
 
+/// `Snd_se_walk` (`0x4EDF40`) for the footfalls of a character's own walk.
+/// Its `Floor_check` takes the work's `nFloor` (`+0x106`), not the step's
+/// height, and `_Spl` (`0x4EF110`) runs the walk before `Sca_ck_em` steps
+/// that floor on a slope: half way up one the walker still sounds the floor
+/// it came from.
+fn footfall_sounds(
+    room: &RoomState,
+    character: &mut Character,
+) -> Vec<crate::scd2::host::SoundRequest> {
+    let floor = character.work.floor;
+    character
+        .body
+        .take_footsteps()
+        .into_iter()
+        .map(|step| {
+            crate::scd2::host::SoundRequest::new(
+                crate::se2::footstep_sound(&room.footstep_zones, &step, floor, false),
+                step.pos,
+            )
+        })
+        .collect()
+}
+
 /// `loading`: the room's load (see [`player_at`]).
 fn root_ck_sys(game: &GameState, room: &RoomState, character: &mut Character, loading: bool) {
     let Some(partner) = character.partner.as_deref_mut() else {
@@ -4062,6 +4079,38 @@ pub(crate) mod tests {
             let turn = character.zombie.as_ref().unwrap().sight_turn();
             assert_eq!(turn, 3, "slot {slot}");
         }
+    }
+
+    /// `Snd_se_walk` (`0x4EDF40`) asks `Floor_check` for the zone on the
+    /// walker's `nFloor`, not on the floor of its height: on a slope
+    /// (`Sca_hit_slope` keeps `nFloor` until the top) the upper half still
+    /// sounds the lower floor's zone (#920).
+    #[test]
+    fn a_characters_footfall_sounds_its_floors_zone_not_its_heights() {
+        let zone = |sound_data, flags| crate::state::FootstepZone {
+            base_x: -1000i16 as u16,
+            base_z: -1000i16 as u16,
+            width: 2000,
+            height: 2000,
+            sound_data,
+            flags,
+        };
+        let room = RoomState {
+            footstep_zones: vec![zone(23, 0), zone(29, 1)],
+            ..Default::default()
+        };
+        let mut character = sherry(0);
+        character.body.pos = [0, -1000, 0];
+        assert_eq!(crate::sca::floor_of(character.body.pos[1]), 1);
+        character.work.floor = 0;
+        character.body.emit_footstep(8, 0);
+        let sounds = footfall_sounds(&room, &mut character);
+        assert_eq!(sounds.len(), 1);
+        assert_eq!(sounds[0].id.slot, 23, "floor 0's zone");
+        assert_eq!(sounds[0].pos, [0, -1000, 0]);
+        character.work.floor = 1;
+        character.body.emit_footstep(8, 0);
+        assert_eq!(footfall_sounds(&room, &mut character)[0].id.slot, 29);
     }
 
     /// A prop the room placed with `Type`'s not-moved bit is in play but
