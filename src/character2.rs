@@ -4375,6 +4375,77 @@ pub(crate) mod tests {
         // `Spl_life_down` takes nothing while `+0x1D3` is set at all.
         assert_eq!(bitten(200, 0x800, 3), (200, 200, [2, 2, 0, 0], 0x83));
         assert_eq!(bitten(10, 0x800, 0), (-10, -10, [3, 0, 0, 0], 0));
+        // Which is what kills her, not the life below 0 on its own.
+        assert_eq!(bitten(-10, 0x800, 3), (-10, -10, [2, 2, 0, 0], 0x83));
+    }
+
+    /// The partner's script calls on a real `splayer_work`: a dog's hold
+    /// writes her angle, `+0x1D3` and `Be_flg`, and they reach her character
+    /// with her life and routines. With nobody there the reads give 0, the
+    /// writes go nowhere, and there is still no place to go after.
+    #[test]
+    fn a_scripts_writes_to_the_partner_reach_her_character() {
+        let script = "function update(e)
+            e:set_var(0, e:splayer_life())
+            e:set_var(1, e:splayer_floor())
+            e:set_var(2, e:splayer_routine(1))
+            e:set_var(3, e:splayer_life_down(30, 0))
+            e:splayer_or_be_flg(10)
+            e:set_splayer_angle(e:angle() + 0x800)
+            e:splayer_set_damage_cnt(0xFF)
+            e:set_var(4, e:splayer_damage_cnt())
+            e:set_var(5, e:splayer_work_pos() or -1)
+        end";
+        let mut writer = crate::pack::PackWriter::new();
+        let path = "enemy/20/enemy.lua";
+        writer.add(path, script.as_bytes().to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let model = posable_model();
+        let run = |partner: Option<Character>| {
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut dog = sherry(0);
+            dog.id = crate::zombie2::DOG_ID;
+            dog.model = dog.id;
+            dog.partner = None;
+            dog.body.angle = 0x900;
+            dog.work.routine = [1, 0, 0, 0];
+            let mut zombie = crate::zombie2::Zombie::default();
+            let mut game = GameState::default();
+            game.re2.partner_life = 20;
+            game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
+            game.re2.characters.0[SPLAYER_SLOT] = partner.map(Box::new);
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                Some(&mut lua),
+                &mut dog,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            let vars = [0, 1, 2, 3, 4, 5].map(|index| zombie.vars()[index]);
+            let partner = game.re2.characters.0[SPLAYER_SLOT].take();
+            (vars, partner, game.re2.partner_life)
+        };
+        let mut her = sherry(0x400);
+        her.partner.as_deref_mut().unwrap().life = 20;
+        her.body.pos = [700, 0, 0];
+        her.work.floor = 2;
+        her.work.routine = [1, 4, 0, 0];
+        let (vars, partner, saved) = run(Some(her));
+        assert_eq!(vars, [20, 2, 4, 2, 0xFF, 700]);
+        let her = partner.unwrap();
+        assert_eq!(her.partner.as_deref().unwrap().life, -10);
+        assert_eq!((saved, her.work.routine), (-10, [3, 0, 0, 0]));
+        assert_eq!((her.body.angle, her.work.damage_cnt), (0x100, 0xFF));
+        assert_eq!(her.be_flg, 1 | 10);
+        let (vars, partner, saved) = run(None);
+        assert_eq!(vars, [0, 0, 0, 2, 0, -1]);
+        assert!(partner.is_none());
+        assert_eq!(saved, 20);
     }
 
     pub(crate) fn sherry(kind: u16) -> Character {

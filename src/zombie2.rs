@@ -1728,11 +1728,10 @@ impl Splayer {
 
     /// The end of `FUN_00473100` with 1 (the giant spider's bite) and of
     /// `FUN_004AFF20` (the moth's blow, whose `down` is 0): `Spl_life_down`,
-    /// then `Routine_0` 3 (`FUN_004B0050`) for a life below 0, or the low
-    /// stagger and `+0x1D3`'s `0x80` (`FUN_0045FB00`).
+    /// then `Routine_0` 3 (`FUN_004B0050`) if it gives 2, or the low stagger
+    /// and `+0x1D3`'s `0x80` (`FUN_0045FB00`).
     pub fn bitten(&mut self, angle: u16, down: i16) {
-        self.life_down(angle, down, 0);
-        if self.life < 0 {
+        if self.life_down(angle, down, 0) == 2 {
             self.routine = [3, 0, 0, 0];
         } else {
             self.routine = [2, 2 + u8::from(self.cdir_ck(angle)), 0, 0];
@@ -3290,9 +3289,18 @@ impl Em<'_, '_, '_> {
         (i32::from(direction) + within - i32::from(angle)) & 0xFFF < within * 2
     }
 
-    /// `splayer_work`; with nobody in it, one that nothing comes back from.
-    fn splayer(&mut self) -> &mut Splayer {
-        self.world.splayer.get_or_insert_default()
+    /// `splayer_work`, or an empty one with nobody in it.
+    fn splayer(&self) -> Splayer {
+        self.world.splayer.clone().unwrap_or_default()
+    }
+
+    /// Writes `splayer_work`; with nobody in it, nothing keeps what `write`
+    /// does.
+    fn write_splayer<T>(&mut self, write: impl FnOnce(&mut Splayer) -> T) -> T {
+        match self.world.splayer.as_mut() {
+            Some(splayer) => write(splayer),
+            None => write(&mut Splayer::default()),
+        }
     }
 
     /// `Cdir_ck` on the player: they face the same way as this body.

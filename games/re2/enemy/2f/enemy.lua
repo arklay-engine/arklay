@@ -154,6 +154,14 @@ local function target_xz(e)
     return x, z
 end
 
+-- How far from it that target is.
+local function target_distance(e)
+    if e:parent_var(IVY_TARGET) ~= 0 then
+        return e:l_spl() & 0x3FFFFFFF
+    end
+    return e:distance()
+end
+
 -- `FUN_00489030`: `Routine_1` 4, wrapped round the player the ivy holds.
 local function wrap(e)
     local sub = e:routine(2)
@@ -496,8 +504,7 @@ local function idle(e)
             e:set_routine(3, 0)
         end
     end
-    -- The ivy's target `+0x218`: only the player (0) is ported.
-    if e:distance() < 1000 and e:var(WAIT) == 0 then
+    if target_distance(e) < 1000 and e:var(WAIT) == 0 then
         e:set_routine(2, 1)
         e:set_routine(3, 0)
     end

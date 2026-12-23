@@ -2233,22 +2233,23 @@ impl UserData for Api {
         methods.add_method_mut("splayer_life_down", |_, e, (down, mode): (i16, u8)| {
             let em = e.em();
             let angle = em.mover.player.angle;
-            Ok(em.splayer().life_down(angle, down, mode))
+            Ok(em.write_splayer(|s| s.life_down(angle, down, mode)))
         });
         methods.add_method_mut("splayer_set_routine", |_, e, r: (i64, i64, i64, i64)| {
-            e.em().splayer().routine = [r.0 as u8, r.1 as u8, r.2 as u8, r.3 as u8];
+            let routine = [r.0 as u8, r.1 as u8, r.2 as u8, r.3 as u8];
+            e.em().write_splayer(|s| s.routine = routine);
             Ok(())
         });
         methods.add_method_mut("splayer_set_damage_cnt", |_, e, value: i64| {
-            e.em().splayer().damage_cnt = value as u8;
+            e.em().write_splayer(|s| s.damage_cnt = value as u8);
             Ok(())
         });
         methods.add_method_mut("splayer_or_be_flg", |_, e, bits: i64| {
-            e.em().splayer().be_flg |= bits as u32;
+            e.em().write_splayer(|s| s.be_flg |= bits as u32);
             Ok(())
         });
         methods.add_method_mut("set_splayer_angle", |_, e, angle: i64| {
-            e.em().splayer().angle = angle as u16 & 0xFFF;
+            e.em().write_splayer(|s| s.angle = angle as u16 & 0xFFF);
             Ok(())
         });
         // `FUN_00473100(w, 1, reach)` past its tests: the partner is bitten
@@ -2258,7 +2259,7 @@ impl UserData for Api {
             let hard = em.world.difficulty.hard;
             let down = down.unwrap_or(if hard { 30 } else { 20 });
             let angle = em.mover.player.angle;
-            em.splayer().bitten(angle, down);
+            em.write_splayer(|s| s.bitten(angle, down));
             Ok(())
         });
         methods.add_method_mut("enemies", |_, e, ()| Ok(e.em().world.enemies));
@@ -7439,6 +7440,48 @@ mod tests {
             }
         }
 
+        /// `normal_0B` (0x45DA10) goes to the partner with the player when
+        /// their life is 0 exactly, and to the player otherwise.
+        #[test]
+        fn a_restless_dog_goes_to_a_partner_with_no_life_left() {
+            let goal = |life: i32, with: bool| {
+                let at = if with { "return 44, 55, 66" } else { "" };
+                let body = format!(
+                    "w.vars, w.r[2] = {{}}, 1
+                     function e:var(i) return w.vars[i] or 0 end
+                     function e:player_pos() return 11, 22, 33 end
+                     function e:splayer_pos() {at} end
+                     function e:splayer_life() return {life} end
+                     function e:root_ck(x, z) R = {{ x, z }} end
+                     normal_0b(e)"
+                );
+                dog_locals(false, &body)
+            };
+            assert_eq!(goal(0, true), [44, 66]);
+            assert_eq!(goal(1, true), [11, 33]);
+            assert_eq!(goal(-1, true), [11, 33]);
+            assert_eq!(goal(0, false), [11, 33]);
+        }
+
+        /// A dog that dies in its leap staggers the player it was after
+        /// (0x45EFA0), and nobody when it was after the partner.
+        #[test]
+        fn a_dog_that_dies_in_its_leap_staggers_only_the_player() {
+            for (partner, staggers) in [(0, 1), (1, 0)] {
+                let body = format!(
+                    "w.vars = {{ [AIR] = 1, [LEAPT] = 1, [TO_PARTNER] = {partner} }} w.hurt = 0
+                     function e:var(i) return w.vars[i] or 0 end
+                     function e:set_var(i, v) w.vars[i] = v end
+                     function e:rnd() return 1 end
+                     function e:pl_set_routine() w.hurt = w.hurt + 1 end
+                     function e:splayer_set_routine() w.hurt = w.hurt + 10 end
+                     die_leap(e)
+                     R = {{ w.r[2], w.hurt }}"
+                );
+                assert_eq!(dog_locals(false, &body), [1, staggers], "{partner}");
+            }
+        }
+
         /// The run's speed up to the top (0x45C9C5 and the others), the
         /// landing's slow down to it (0x45D09D) and the circling's set
         /// (0x45DE47) all take HARD's 0x118 for 0xF0.
@@ -12054,6 +12097,255 @@ mod tests {
                 let (lua, _) = run(&embryo(), &setup, 1, &[]);
                 assert_eq!(eval::<i64>(&lua, "return w.sx"), after, "{speed:#x}");
             }
+        }
+    }
+
+    /// The dogs, the young spiders, the ivies and the vines after the partner
+    /// (`splayer_work`): each reads the partner wherever it would read the
+    /// player it's after.
+    mod after_the_partner {
+        use super::smg_flame_tyrant_ivy::{STUB, ivy};
+
+        /// On [`STUB`]: `A` is who the enemy is after, the player with `AFTER`
+        /// 0 and the partner with 1, and `B` the other of the two, somewhere
+        /// else and in another state. With `ALIKE` they differ only in place,
+        /// life and `+0x1D3`, for the dog, which reads the player's distance,
+        /// floor and routine whoever it is after.
+        const TARGETS: &str = "
+            local A, B
+            local function player() return AFTER == 0 and A or B end
+            local function partner() return AFTER == 0 and B or A end
+            local function way(x, z) return (x // 8 * 3 + z // 8 * 5) & 0xFFF end
+            function STATE(after, zero, one, two, three, kind, distance, life, moves, damage_cnt)
+                AFTER = after
+                A = { x = 500, y = -40, z = 700, distance = distance, life = life,
+                    r = { [0] = 1, moves, 0, 0 }, damage_cnt = damage_cnt, floor = 0 }
+                B = { x = -9000, y = -2000, z = -8000, distance = ALIKE and distance or 20000, life = 77,
+                    r = ALIKE and A.r or { [0] = 6, 5, 4, 3 }, damage_cnt = 0, floor = ALIKE and 0 or 3 }
+                LOG = {}
+                w = { r = { [0] = zero, one, two, three }, vars = {}, timers = { [0] = 1, 0, 0, 0 },
+                    draws = { 5, 1, 9, 77 }, drawn = 0, damage_no = 1, be = 0, room_enemy = 0, life = 100,
+                    speed = { 0, 0, 0 }, damage_cnt = 0, angle = 0x345 }
+                function e:kind() return kind end
+                SETUP()
+            end
+            getmetatable(e).__index = function(_, name)
+                return function(_, ...)
+                    LOG[#LOG + 1] = name
+                    for i = 1, select('#', ...) do LOG[#LOG + 1] = tostring((select(i, ...))) end
+                    return 0, 0, 0
+                end
+            end
+            function e:player_pos() local at = player() return at.x, at.y, at.z end
+            function e:distance() return player().distance end
+            function e:player_life() return player().life end
+            function e:pl_routine(i) return player().r[i] end
+            function e:pl_damage_cnt() return player().damage_cnt end
+            function e:player_floor() return player().floor end
+            function e:same_floor() return player().floor == 0 end
+            function e:cdir_player() return player().life < 5 end
+            function e:direction_to_player() return way(player().x, player().z) end
+            function e:splayer_pos() if AFTER == 1 then return A.x, A.y, A.z end end
+            function e:splayer_work_pos() return e:splayer_pos() end
+            function e:splayer_life() return partner().life end
+            function e:splayer_routine(i) return partner().r[i] end
+            function e:splayer_damage_cnt() return partner().damage_cnt end
+            function e:splayer_floor() return partner().floor end
+            function e:cdir_splayer() return partner().life < 5 end
+            function e:l_spl() return (LIST or 1) << 30 | partner().distance end
+            function e:floor() return 0 end
+            function e:pos() return 0, 0, 0 end
+            function e:angle() return w.angle end
+            function e:set_angle(v) w.angle = v end
+            function e:speed() return w.speed[1], w.speed[2], w.speed[3] end
+            function e:set_speed(x, y, z) w.speed = { x, y, z } end
+            function e:speed_x() return w.speed[1] end
+            function e:set_speed_x(v) w.speed[1] = v end
+            function e:damage_cnt() return w.damage_cnt end
+            function e:set_damage_cnt(v) w.damage_cnt = v end
+            function e:joint() return JOINT or false end
+            function e:own_part(part) return OWN_X or part * 300, 0, OWN_Z or part * 200 end
+            function e:direction(x, z, to_x, to_z) return way(to_x - x, to_z - z) end
+            function e:goto_ck(x) return x == A.x and 0 or 1 end
+            function e:goto_ck_at(_, _, _, x) return x == A.x and 0 or 1 end
+            -- Too far for the ivy's grab and squeeze, which only the player is in.
+            function e:hypot() return 9999 end
+            function e:point_within(x, z, to_x, to_z, within)
+                return (to_x - x) ^ 2 + (to_z - z) ^ 2 < within ^ 2
+            end
+            function e:place_within(x, z, angle, within)
+                return (way(x, z) + within - angle) & 0xFFF < within * 2
+            end
+            function e:player_within(angle, within)
+                return e:place_within(player().x, player().z, angle, within)
+            end
+            local function sorted(t)
+                local keys = {}
+                for key, value in pairs(t) do
+                    if value ~= 0 then keys[#keys + 1] = key end
+                end
+                table.sort(keys)
+                for i, key in ipairs(keys) do keys[i] = key .. '=' .. tostring(t[key]) end
+                return table.concat(keys, ' ')
+            end
+            -- A tick from a state: what it left and called.
+            function TICK(...)
+                STATE(...)
+                update(e)
+                if TARGET then w.vars[TARGET] = nil end
+                return table.concat({ sorted(w.r), sorted(w.vars), sorted(w.timers), sorted(w.speed), w.angle,
+                    w.be, w.damage_cnt, w.drawn, table.concat(LOG, ' ') }, ' | ')
+            end";
+
+        /// The states to run a script from: every mix of these, as `STATE`
+        /// takes them.
+        struct States<'a> {
+            routines: &'a [(i32, i32)],
+            twos: i32,
+            threes: i32,
+            kinds: &'a [i32],
+            distances: &'a [i32],
+            lives: &'a [i32],
+            moves: &'a [i32],
+            damage_cnts: &'a [i32],
+        }
+
+        /// Runs `script` a tick from each of `states` after the player, then
+        /// after the partner in the same place and state, and holds the two
+        /// to the same calls and the same state after. At least `kinds` of
+        /// the ticks must differ from each other, so that it says something.
+        fn same_after_both(script: &str, setup: &str, states: &States<'_>, kinds: usize) {
+            let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+            lua.load(STUB).exec().unwrap();
+            lua.load(TARGETS).exec().unwrap();
+            lua.load("function SETUP() end").exec().unwrap();
+            lua.load(setup).exec().unwrap();
+            budget.begin();
+            lua.load(script).exec().unwrap();
+            let tick: mlua::Function = lua.globals().get("TICK").unwrap();
+            let mut seen = std::collections::HashSet::new();
+            for &(zero, one) in states.routines {
+                for step in 0..states.twos * states.threes {
+                    let (two, three) = (step / states.threes, step % states.threes);
+                    for &kind in states.kinds {
+                        for &distance in states.distances {
+                            for &life in states.lives {
+                                for &moves in states.moves {
+                                    for &damage_cnt in states.damage_cnts {
+                                        let state = (
+                                            zero, one, two, three, kind, distance, life, moves,
+                                            damage_cnt,
+                                        );
+                                        let after = |who: i32| -> String {
+                                            budget.begin();
+                                            tick.call((
+                                                who, zero, one, two, three, kind, distance, life,
+                                                moves, damage_cnt,
+                                            ))
+                                            .unwrap()
+                                        };
+                                        let player = after(0);
+                                        assert_eq!(after(1), player, "{state:?}");
+                                        seen.insert(player);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(seen.len() >= kinds, "only {} ticks differ", seen.len());
+        }
+
+        fn routines(zero: i32, ones: &[i32]) -> Vec<(i32, i32)> {
+            ones.iter().map(|&one| (zero, one)).collect()
+        }
+
+        /// The ivy (`+0x218`, which `FUN_004881c0` sets each tick), but for
+        /// states 6 and 10, in which it holds the player.
+        #[test]
+        fn an_ivy_reads_the_partner_as_it_would_the_player() {
+            let states = States {
+                routines: &routines(1, &[0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 12]),
+                twos: 4,
+                threes: 4,
+                kinds: &[0, 4],
+                distances: &[400, 1400, 3000, 5000, 9000],
+                lives: &[200, -1],
+                moves: &[1, 2],
+                damage_cnts: &[0],
+            };
+            same_after_both(&ivy(), "TARGET = 0", &states, 300);
+        }
+
+        /// A vine reads its ivy's `+0x218`, alive (`Routine_0` 1) or fallen
+        /// with it (2); one alone (`Routine_1` 9) has no ivy. Its parts are
+        /// away from both, as the lash has its own test.
+        #[test]
+        fn a_vine_reads_its_ivys_target() {
+            let script = include_str!("../../games/re2/enemy/2f/enemy.lua");
+            let ones = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11];
+            let states = States {
+                routines: &[routines(1, &ones), routines(2, &ones)].concat(),
+                twos: 4,
+                threes: 4,
+                kinds: &[1],
+                distances: &[400, 900, 1500, 3000],
+                lives: &[200],
+                moves: &[1],
+                damage_cnts: &[0, 0x80],
+            };
+            let setup = "OWN_X, OWN_Z, JOINT = -9000, 9000, true
+                -- Its `+0x218`, and its command to the vines (`+0x220`).
+                function e:parent_var(i) return i == 0 and AFTER or i == 8 and w.r[1] or 0 end";
+            same_after_both(script, setup, &states, 200);
+        }
+
+        /// The young spider (`+0x218`, which its wait sets), second on the
+        /// partner's list, but for the jump, which has its own test.
+        #[test]
+        fn a_young_spider_reads_the_partner_as_it_would_the_player() {
+            let script = include_str!("../../games/re2/enemy/26/enemy.lua");
+            let states = States {
+                routines: &routines(1, &[0, 1, 2, 4, 5, 6]),
+                twos: 3,
+                threes: 4,
+                kinds: &[0x2002, 0x2003],
+                distances: &[600, 1400],
+                lives: &[200, -1],
+                moves: &[0],
+                damage_cnts: &[0, 0x80],
+            };
+            let setup = "TARGET, LIST = 7, 2
+                -- One that swims (4) is over the ground, in the water.
+                function SETUP()
+                    w.vars[7] = AFTER
+                    if w.r[1] == 4 then w.vars[30] = 100 end
+                end
+                function e:water_ck() return w.r[1] == 4 and -20 or 0 end";
+            same_after_both(script, setup, &states, 40);
+        }
+
+        /// The dog (`+0x227`), moving and hurt, but for the leap (3), which
+        /// has its own tests, and states 0xB and 0xC, which look at the
+        /// player.
+        #[test]
+        fn a_dog_reads_the_partner_as_it_would_the_player() {
+            let script = include_str!("../../games/re2/enemy/20/enemy.lua");
+            let ones = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15];
+            let states = States {
+                routines: &[routines(1, &ones), routines(2, &ones)].concat(),
+                twos: 4,
+                threes: 3,
+                kinds: &[0, 1],
+                distances: &[400, 1400, 3000, 5000],
+                lives: &[200, 10, -1],
+                moves: &[1, 2],
+                damage_cnts: &[0, 0x80],
+            };
+            let setup = "TARGET, ALIKE = 24, true
+                function SETUP() w.vars[24] = AFTER end";
+            same_after_both(script, setup, &states, 200);
         }
     }
 
