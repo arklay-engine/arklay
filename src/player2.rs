@@ -722,7 +722,7 @@ pub struct Work {
     /// `poison_timer`: the ticks to the next life poison takes.
     pub poison_timer: u8,
     /// `Snd_se_on`s of the held states, for the caller.
-    pub sounds: Vec<u32>,
+    pub sounds: Vec<PlacedSound>,
     /// What `Weapon_at_ck` found this tick, for the enemy to take.
     pub hit: Option<crate::weapon2::Hit>,
     /// What the knife's search did this tick, for the enemies to take.
@@ -871,6 +871,20 @@ pub struct Slash {
     /// `0x40000`: aimed down, it hits a body on the player's own floor low
     /// (`Damage_no` 0) whatever the height.
     pub low: bool,
+}
+
+/// A `Snd_se_on` for the tick's owner to play: its word, and where the sound
+/// was at the call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlacedSound {
+    pub word: u32,
+    pub pos: [i32; 3],
+}
+
+impl PartialEq<u32> for PlacedSound {
+    fn eq(&self, word: &u32) -> bool {
+        self.word == *word
+    }
 }
 
 /// An `Esp_call` for the tick's owner to make, at a point worked out already.
@@ -3817,7 +3831,7 @@ impl Mover<'_, '_> {
             self.work.move_no = PUSH_BRACE_CLIP;
             self.work.move_cnt = 0;
             self.work.hokan = FULL_BLEND;
-            self.work.sounds.push(PUSH_END_SOUND);
+            self.snd_se_on(PUSH_END_SOUND);
         }
     }
 
@@ -3857,7 +3871,7 @@ impl Mover<'_, '_> {
                     self.push_clip(PUSH_CLIP);
                 }
                 if self.work.move_cnt == 1 {
-                    self.work.sounds.push(PUSH_SOUND);
+                    self.snd_se_on(PUSH_SOUND);
                 }
                 // `Foot_set_pl`'s second mode: the step is how far the foot
                 // moved, from last tick's pose to this one's.
@@ -5559,7 +5573,7 @@ impl Mover<'_, '_> {
                 return;
             }
             if hit {
-                self.work.sounds.push(SOUND_KNIFE_HIT);
+                self.snd_se_on(SOUND_KNIFE_HIT);
                 self.work.slash_blood = KNIFE_BLOOD_TICKS;
             }
         }
@@ -5606,7 +5620,7 @@ impl Mover<'_, '_> {
             generation: None,
         });
         if !std::mem::replace(&mut self.work.slash_splashed, true) {
-            self.work.sounds.push(SOUND_KNIFE_WATER);
+            self.snd_se_on(SOUND_KNIFE_WATER);
         }
     }
 
@@ -6468,7 +6482,7 @@ impl Mover<'_, '_> {
             self.work.neck.flags |= 0x12;
             self.work.routine[2] = 1;
             self.work.damage_cnt |= DAMAGE_LOCK;
-            self.work.sounds.push(0x401_0001);
+            self.snd_se_on(0x401_0001);
             self.work.be_flg &= !4;
             sub = 1;
         }
@@ -6489,7 +6503,7 @@ impl Mover<'_, '_> {
                 if sub == 2 {
                     self.sub1_clip(3);
                     self.work.routine[2] = 3;
-                    self.work.sounds.push(0x22A_0001);
+                    self.snd_se_on(0x22A_0001);
                 }
                 self.add_speed_xz();
                 self.work.bank = Bank::Held;
@@ -6509,8 +6523,8 @@ impl Mover<'_, '_> {
                 if sub == 5 {
                     self.sub1_clip(0);
                     self.work.routine[2] = 6;
-                    self.work.sounds.push(0x229_0001);
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x229_0001);
+                    self.snd_se_on(0x402_0001);
                 }
                 self.work.bank = Bank::Held;
                 let ended = self.joint_move_late(LATE);
@@ -6568,14 +6582,14 @@ impl Mover<'_, '_> {
             self.work.routine[2] = 1;
             self.work.spd = [400, 0, 0];
             self.work.neck.flags |= 0x12;
-            self.work.sounds.push(0x402_0001);
+            self.snd_se_on(0x402_0001);
             self.work.be_flg &= !4;
             sub = 1;
         }
         match sub {
             1 => {
                 if self.work.move_cnt == 5 && self.work.hokan == 3 {
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x402_0001);
                 }
                 self.add_speed_xz();
                 self.work.bank = Bank::Held;
@@ -6644,7 +6658,7 @@ impl Mover<'_, '_> {
                 self.work.damage_cnt |= DAMAGE_LOCK;
                 self.work.spd = [0; 3];
                 self.work.neck.flags = 1;
-                self.work.sounds.push(0x403_0001);
+                self.snd_se_on(0x403_0001);
                 self.damage_joint(BLEND_STEP);
             }
             1 => self.damage_joint(BLEND_STEP),
@@ -6684,7 +6698,7 @@ impl Mover<'_, '_> {
                 self.work.damage_cnt |= DAMAGE_LOCK;
                 self.work.neck.flags |= 0x12;
                 self.work.be_flg &= !4;
-                self.work.sounds.push(sound);
+                self.snd_se_on(sound);
                 true
             }
             1 => true,
@@ -7056,7 +7070,7 @@ impl Mover<'_, '_> {
             });
         }
         if dying {
-            self.work.sounds.push(0x202_0001);
+            self.snd_se_on(0x202_0001);
         }
     }
 
@@ -7074,7 +7088,7 @@ impl Mover<'_, '_> {
                     self.held_clip(0, 0xF);
                     self.work.routine[2] = 1;
                     let side = u32::from(held.rnd.draw() & 1) + 1;
-                    self.work.sounds.push(side << 16 | 0x400_0001);
+                    self.snd_se_on(side << 16 | 0x400_0001);
                     // `Cdir_ck(player, body)`, then `Goto00` at 0x800, which
                     // always lands on the way to the body; the half turn after
                     // it is left unmasked.
@@ -7173,7 +7187,7 @@ impl Mover<'_, '_> {
                     );
                     self.work.timers[1] = (distance as i16).wrapping_sub(0x5BF) as u16;
                     self.work.timers[2] = 7;
-                    self.work.sounds.push(0x401_0001);
+                    self.snd_se_on(0x401_0001);
                 }
                 let left = self.work.timers[2] as u8;
                 let reach = if left == 0 {
@@ -7198,7 +7212,7 @@ impl Mover<'_, '_> {
                     // `Timer3` starts at 1, so the squeeze shows this tick.
                     self.work.routine[2] = 1;
                     self.work.routine[3] = 0;
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x402_0001);
                     self.em2e_blood();
                 }
                 let left = self.work.timers[2] as u8;
@@ -7331,7 +7345,7 @@ impl Mover<'_, '_> {
                 } else {
                     0x401_0001
                 };
-                self.work.sounds.push(sound);
+                self.snd_se_on(sound);
             }
             1 => {}
             _ => return,
@@ -7360,7 +7374,7 @@ impl Mover<'_, '_> {
                 if self.work.routine[2] == 0 {
                     self.held_clip(0, 7);
                     self.work.routine[2] = 1;
-                    self.work.sounds.push(0x400_0001);
+                    self.snd_se_on(0x400_0001);
                 }
                 self.joint_move_late(0x200);
             }
@@ -7455,7 +7469,7 @@ impl Mover<'_, '_> {
                 self.work.bank = Bank::Held;
                 self.null_pos_set(0);
                 if self.work.move_cnt == 3 {
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x402_0001);
                 }
                 let ended = self.joint_move_late(0x1000);
                 self.work.routine[2] += u8::from(ended);
@@ -7500,7 +7514,7 @@ impl Mover<'_, '_> {
     /// `fg_system`'s `0x4000000` isn't ported.
     fn em23_dragged(&mut self, held: &mut Held<'_>) {
         if self.work.routine[2] == 0 {
-            self.work.sounds.push(0x403_0001);
+            self.snd_se_on(0x403_0001);
             self.work.move_no = 0;
             self.work.move_cnt = 3;
             self.work.hokan = 0;
@@ -7528,7 +7542,7 @@ impl Mover<'_, '_> {
         match self.work.routine[2] {
             0 | 1 => {
                 if self.work.routine[2] == 0 {
-                    self.work.sounds.push(0x401_0001);
+                    self.snd_se_on(0x401_0001);
                     self.work.spd = [-800, 0, 0];
                     self.work.move_no = 0x12;
                     self.work.move_cnt = 0;
@@ -7577,7 +7591,7 @@ impl Mover<'_, '_> {
             0 | 1 => {
                 self.work.bank = Bank::Room;
                 if self.work.routine[2] == 0 {
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x402_0001);
                     self.work.move_no = 0x14;
                     self.work.move_cnt = 0;
                     self.work.hokan = 3;
@@ -7630,7 +7644,7 @@ impl Mover<'_, '_> {
         match self.work.routine[2] {
             0 | 1 => {
                 if self.work.routine[2] == 0 {
-                    self.work.sounds.push(0x401_0001);
+                    self.snd_se_on(0x401_0001);
                     self.work.spd = [-0x258, 0, 0];
                     self.work.move_no = 2;
                     self.work.move_cnt = 0;
@@ -7678,7 +7692,7 @@ impl Mover<'_, '_> {
         match self.work.routine[2] {
             0 | 1 => {
                 if self.work.routine[2] == 0 {
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x402_0001);
                     self.work.move_no = 4;
                     self.work.move_cnt = 0;
                     self.work.hokan = 3;
@@ -7806,7 +7820,7 @@ impl Mover<'_, '_> {
         match self.work.routine[2] {
             0 | 1 => {
                 if self.work.routine[2] == 0 {
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x402_0001);
                     self.work.routine[2] = 1;
                     self.work.timers[2] = 1;
                     self.held_clip(6, 3);
@@ -7869,7 +7883,7 @@ impl Mover<'_, '_> {
             0 | 1 => {
                 if self.work.routine[2] == 0 {
                     self.held_clip(3, 3);
-                    self.work.sounds.push(0x401_0001);
+                    self.snd_se_on(0x401_0001);
                     self.work.timers = [5, 0, 1];
                     self.work.spd[0] = 700;
                     self.work.spd[2] = 0;
@@ -7897,7 +7911,7 @@ impl Mover<'_, '_> {
                     self.held_clip(4, 3);
                     self.work.timers[0] = 0;
                     self.work.timers[2] = 0;
-                    self.work.sounds.push(0x22A_0001);
+                    self.snd_se_on(0x22A_0001);
                     self.work.routine[2] = 3;
                 }
                 self.em2b_add_speed(held);
@@ -7921,8 +7935,8 @@ impl Mover<'_, '_> {
                 if self.work.routine[2] == 5 {
                     self.held_clip(1, 3);
                     self.work.routine[2] = 6;
-                    self.work.sounds.push(0x402_0001);
-                    self.work.sounds.push(0x229_0001);
+                    self.snd_se_on(0x402_0001);
+                    self.snd_se_on(0x229_0001);
                 }
                 let first = self.joint_move_late(LATE);
                 let second = self.joint_move_late(LATE);
@@ -8027,7 +8041,7 @@ impl Mover<'_, '_> {
                     self.work.hokan = 3;
                     self.work.be_flg |= 0xA;
                     self.work.timers[0] = 0;
-                    self.work.sounds.push(sound);
+                    self.snd_se_on(sound);
                     self.work.neck.flags |= 0x12;
                 }
                 turn(self, 0x40);
@@ -8040,7 +8054,7 @@ impl Mover<'_, '_> {
             }
             2 | 3 => {
                 if self.work.routine[2] == 2 {
-                    self.work.sounds.push(sound);
+                    self.snd_se_on(sound);
                     self.work.move_no = 0;
                     self.work.move_cnt = 0x10;
                     self.work.hokan = 3;
@@ -8058,7 +8072,7 @@ impl Mover<'_, '_> {
             }
             5 | 6 => {
                 if self.work.routine[2] == 5 {
-                    self.work.sounds.push(sound);
+                    self.snd_se_on(sound);
                     self.work.move_no = 5;
                     self.work.move_cnt = 0;
                     self.work.hokan = 3;
@@ -8205,13 +8219,13 @@ impl Mover<'_, '_> {
                 self.work.damage_cnt |= DAMAGE_LOCK;
                 *held.life = -1;
                 self.part_effect(0, 2, 0x1000, self.player.angle as i16, 8, [0; 3]);
-                self.work.sounds.push(0x402_0001);
+                self.snd_se_on(0x402_0001);
             }
             1 => {}
             _ => return,
         }
         if self.work.move_cnt == 0x17 {
-            self.work.sounds.push(0x403_0001);
+            self.snd_se_on(0x403_0001);
         }
         if self.work.move_cnt < 10 {
             for part in [0, 8] {
@@ -8239,7 +8253,7 @@ impl Mover<'_, '_> {
                 0 => {
                     self.work.bank = Bank::Room;
                     self.held_clip(ROOM_CLIP, 0);
-                    self.work.sounds.push(0x400_0001);
+                    self.snd_se_on(0x400_0001);
                     self.work.routine[2] = 1;
                 }
                 1 => {}
@@ -8253,7 +8267,7 @@ impl Mover<'_, '_> {
             0 | 1 => {
                 if self.work.routine[2] == 0 {
                     self.held_clip(0, 0);
-                    self.work.sounds.push(0x400_0001);
+                    self.snd_se_on(0x400_0001);
                     self.work.routine[2] = 1;
                 }
                 if self.joint_move_late(LATE) {
@@ -8293,9 +8307,7 @@ impl Mover<'_, '_> {
                 self.work.bank = Bank::Pld;
                 self.held_clip(3 + side, 3);
                 self.work.damage_cnt |= DAMAGE_LOCK;
-                self.work
-                    .sounds
-                    .push(0x400_0001 | (u32::from(side) + 1) << 16);
+                self.snd_se_on(0x400_0001 | (u32::from(side) + 1) << 16);
                 self.work.neck.flags |= 0x12;
                 self.em37_knocked(held, 800);
             }
@@ -8354,7 +8366,7 @@ impl Mover<'_, '_> {
             self.work.damage_cnt |= DAMAGE_LOCK;
             self.work.neck.flags = 1;
             self.work.be_flg |= 2;
-            self.work.sounds.push(0x401_0001);
+            self.snd_se_on(0x401_0001);
             self.work.timers[2] = 5;
         }
         match two {
@@ -8373,8 +8385,8 @@ impl Mover<'_, '_> {
                     self.work.bank = Bank::Held;
                     self.held_clip(0, 3);
                     self.work.spd[0] = 0;
-                    self.work.sounds.push(0x402_0001);
-                    self.work.sounds.push(0x229_0001);
+                    self.snd_se_on(0x402_0001);
+                    self.snd_se_on(0x229_0001);
                 }
             }
             3 => {
@@ -8433,7 +8445,7 @@ impl Mover<'_, '_> {
             }
             self.work.routine[2] = 1;
             self.work.damage_cnt |= DAMAGE_LOCK;
-            self.work.sounds.push(0x402_0001);
+            self.snd_se_on(0x402_0001);
             self.work.neck.flags |= 0x12;
             self.em37_knocked(held, 600);
         }
@@ -8539,7 +8551,7 @@ impl Mover<'_, '_> {
         }
         if self.work.routine[2] != 0 {
             self.work.routine[2] = 0;
-            self.work.sounds.push(0x402_0001);
+            self.snd_se_on(0x402_0001);
         }
     }
 
@@ -8556,7 +8568,7 @@ impl Mover<'_, '_> {
                 self.held_clip(0, 3);
                 self.work.routine[2] = 1;
                 self.work.neck.flags = 1;
-                self.work.sounds.push(0x400_0001);
+                self.snd_se_on(0x400_0001);
             }
             1 => {}
             _ => return,
@@ -8591,9 +8603,7 @@ impl Mover<'_, '_> {
                 self.held_clip(3 + side, 0xF);
                 self.work.timers[0] = if side == 0 { 0x800 } else { 0 };
                 self.work.spd[0] = 600;
-                self.work
-                    .sounds
-                    .push(0x400_0001 | (u32::from(side & 1) + 1) << 16);
+                self.snd_se_on(0x400_0001 | (u32::from(side & 1) + 1) << 16);
             }
             1 => {}
             _ => return,
@@ -8623,7 +8633,7 @@ impl Mover<'_, '_> {
                 self.held_clip(self.work.routine[1] + 1, 0xF);
                 self.joint_move_late(0x100);
                 let side = u32::from(self.work.timers[0].wrapping_add(1));
-                self.work.sounds.push(0x400_0001 | side << 16);
+                self.snd_se_on(0x400_0001 | side << 16);
             }
             1 => {
                 self.work.bank = Bank::Pld;
@@ -8697,7 +8707,7 @@ impl Mover<'_, '_> {
                 if self.work.move_cnt == 8 {
                     self.work.routine[2] = 2;
                     self.player.angle = to;
-                    self.work.sounds.push(0x401_0001);
+                    self.snd_se_on(0x401_0001);
                 }
             }
             2 => {
@@ -8730,7 +8740,7 @@ impl Mover<'_, '_> {
                 self.work.routine[2] += u8::from(ended);
                 self.add_speed_xz_at(0x800);
                 if self.work.move_cnt == 3 {
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x402_0001);
                 }
                 self.throw_footfall();
             }
@@ -8812,7 +8822,7 @@ impl Mover<'_, '_> {
                     self.work.routine[2] = 1;
                     self.work.neck.flags = 1;
                     self.work.damage_cnt |= DAMAGE_LOCK;
-                    self.work.sounds.push(0x401_0001);
+                    self.snd_se_on(0x401_0001);
                     self.work.be_flg |= 2;
                 }
                 let [base_x, _, base_z] = self.work.base.map(i32::from);
@@ -8826,7 +8836,7 @@ impl Mover<'_, '_> {
                 if self.work.move_cnt == 8 {
                     self.work.routine[2] = 2;
                     self.player.angle = to;
-                    self.work.sounds.push(0x401_0001);
+                    self.snd_se_on(0x401_0001);
                 }
             }
             2 => {
@@ -8836,7 +8846,7 @@ impl Mover<'_, '_> {
                     self.work.routine[2] = 3;
                 }
                 if self.work.move_cnt == 0x1E {
-                    self.work.sounds.push(0x400_0001);
+                    self.snd_se_on(0x400_0001);
                 }
             }
             3 | 4 => {
@@ -8856,7 +8866,7 @@ impl Mover<'_, '_> {
                     self.part_effect(0, row, size, dir, 0, point);
                 }
                 if self.work.move_cnt == 3 {
-                    self.work.sounds.push(0x402_0001);
+                    self.snd_se_on(0x402_0001);
                 }
                 self.throw_footfall();
                 self.work.bank = Bank::Held;
@@ -8899,7 +8909,7 @@ impl Mover<'_, '_> {
                     self.work.routine[2] = 1;
                 }
                 if self.work.move_cnt == 10 {
-                    self.work.sounds.push(0x403_0001);
+                    self.snd_se_on(0x403_0001);
                 }
                 self.work.bank = Bank::Held;
                 self.null_pos_set(0x800);
@@ -8943,7 +8953,7 @@ impl Mover<'_, '_> {
             self.held_start(held, clip);
             self.work.timers[2] = 0;
             let rnd = held.rnd.draw();
-            self.work.sounds.push(u32::from(rnd & 1) << 17 | 0x400_0001);
+            self.snd_se_on(u32::from(rnd & 1) << 17 | 0x400_0001);
             self.work.timers[1] = 0;
             self.work.neck.flags |= 0x12;
         }
@@ -8997,7 +9007,7 @@ impl Mover<'_, '_> {
         self.work.be_flg |= 4;
         if self.work.routine[2] == 0 {
             self.held_start(held, clip);
-            self.work.sounds.push(0x400_0001);
+            self.snd_se_on(0x400_0001);
             self.work.neck.flags |= 0x12;
         }
         match self.work.routine[2] {
@@ -9060,7 +9070,7 @@ impl Mover<'_, '_> {
                     self.work.timers[0] = if back != 0 { 0 } else { 0x800 };
                     self.work.bank = Bank::Held;
                     self.held_clip(CLIPS[back], 0xF);
-                    self.work.sounds.push(0x403_0001);
+                    self.snd_se_on(0x403_0001);
                     self.work.neck.flags |= 0x13;
                 }
                 self.held_null_pos();
@@ -9126,6 +9136,13 @@ impl Mover<'_, '_> {
             let right = self.work.now_seq & FRAME_FOOTSTEP_ALT != 0;
             self.foot_down(sound_type, right);
         }
+    }
+
+    /// `Snd_se_on(word, &w->Pos_x)`: it is panned here, before the tick's walls
+    /// push the player back.
+    fn snd_se_on(&mut self, word: u32) {
+        let pos = self.player.pos;
+        self.work.sounds.push(PlacedSound { word, pos });
     }
 
     /// `Snd_se_walk(2, 0, w)` on a frame of the throw's clip with
@@ -12408,14 +12425,14 @@ mod tests {
         setup.tick(up, 200);
         assert_eq!(setup.work.routine[2], 5);
         assert_eq!(setup.work.move_no, PUSH_CLIP);
-        assert!(!setup.work.sounds.contains(&PUSH_SOUND));
+        assert!(!setup.work.sounds.iter().any(|s| *s == PUSH_SOUND));
         setup.tick(up, 200);
-        assert!(setup.work.sounds.contains(&PUSH_SOUND));
+        assert!(setup.work.sounds.iter().any(|s| *s == PUSH_SOUND));
         // Forward let go: motion 7 backward and sound 0, then the stand.
         setup.work.sounds.clear();
         setup.tick(Input::default(), 200);
         assert_eq!(setup.work.routine[2], 6);
-        assert!(setup.work.sounds.contains(&PUSH_END_SOUND));
+        assert!(setup.work.sounds.iter().any(|s| *s == PUSH_END_SOUND));
         assert_eq!(setup.work.move_no, PUSH_BRACE_CLIP);
         let mut ticks = 0;
         while setup.work.routine[1] == MOVE_PUSH {
@@ -13550,7 +13567,7 @@ mod tests {
         run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
             work.routine[2] == 3
         });
-        assert_eq!(setup.work.sounds.last(), Some(&0x400_0001));
+        assert_eq!(setup.work.sounds.last().unwrap(), &0x400_0001);
         assert_eq!(rnd.0, expected.0, "no blood in the jaws");
         // The throw's frames 4 and 9 are footfalls, of the right foot; the
         // walks' mark, on frame 6, isn't one here.
@@ -13591,7 +13608,7 @@ mod tests {
         assert_eq!(frames.len(), 0x23, "{frames:?}");
         assert_eq!(setup.player.angle, 0x400 + 100);
         assert_eq!(setup.work.be_flg & BE_NO_SCA, 0);
-        assert!(setup.work.sounds.contains(&0x402_0001));
+        assert!(setup.work.sounds.iter().any(|s| *s == 0x402_0001));
         let work = &setup.work;
         assert_eq!((work.move_no, work.move_cnt, work.hokan), (2, 0x55, 0xF));
         run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
@@ -13674,7 +13691,7 @@ mod tests {
         assert_eq!(work.routine, [MODE_MOVE, 0, 0, 0]);
         assert_eq!((work.bank, work.neck.flags), (Bank::Weapon, 0));
         assert_eq!(work.damage_cnt & DAMAGE_LOCK, 0);
-        assert!(work.sounds.contains(&0x402_0001));
+        assert!(work.sounds.iter().any(|s| *s == 0x402_0001));
         assert!(!work.holds_game, "it drops fg_status's 0x40 itself");
         assert_ne!(setup.player.pos, thrown_from, "the clip throws them");
         assert_eq!(life, 100);
@@ -15711,7 +15728,10 @@ mod tests {
                 }
             }
             let sounded = std::mem::take(&mut setup.work.sounds);
-            assert_eq!(sounded.contains(&SOUND_KNIFE_HIT), hits.contains(&frame));
+            assert_eq!(
+                sounded.iter().any(|s| *s == SOUND_KNIFE_HIT),
+                hits.contains(&frame)
+            );
             for call in std::mem::take(&mut setup.work.effects) {
                 assert_eq!((call.kind, call.row, call.size), (0, 0x10, 0xF38));
                 let on = call.on.map(|(part, _, at)| (part, at));
@@ -15822,7 +15842,7 @@ mod tests {
                 calls.push((setup.work.move_cnt, made.len()));
                 sounds += std::mem::take(&mut setup.work.sounds)
                     .iter()
-                    .filter(|&&sound| sound == SOUND_KNIFE_WATER)
+                    .filter(|&sound| *sound == SOUND_KNIFE_WATER)
                     .count();
             }
             (calls, sounds)
@@ -15887,7 +15907,7 @@ mod tests {
         assert_eq!(setup.work.routine[2], 6, "bounced");
         let hit = |effect: &crate::weapon2::BlastEffect| matches!(effect, crate::weapon2::BlastEffect::Hit(hit) if hit.slot == 3);
         assert!(setup.work.slash.effects.iter().any(hit));
-        assert!(!setup.work.sounds.contains(&SOUND_KNIFE_HIT));
+        assert!(!setup.work.sounds.iter().any(|s| *s == SOUND_KNIFE_HIT));
         assert!(setup.work.effects.is_empty());
     }
 

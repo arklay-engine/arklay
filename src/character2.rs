@@ -740,12 +740,11 @@ fn esp_calls(game: &mut GameState, calls: Vec<player2::EffectCall>, body: crate:
 /// What the player's tick asked of the effects and the slots: the shot's
 /// `Esp_call`s, and what it found goes to who it hit.
 pub fn take_hit(game: &mut GameState) {
-    let pos = game.entities[0].pos;
     for sound in std::mem::take(&mut game.re2.player.sounds) {
-        if let Some(id) = crate::se2::SoundId::decode(sound) {
+        if let Some(id) = crate::se2::SoundId::decode(sound.word) {
             game.re2
                 .sounds
-                .push(crate::scd2::host::SoundRequest::new(id, pos));
+                .push(crate::scd2::host::SoundRequest::new(id, sound.pos));
         }
     }
     let calls = std::mem::take(&mut game.re2.player.effects);
@@ -8117,6 +8116,21 @@ pub(crate) mod tests {
         // The partner's work, slot 32, runs before them all.
         set_enemy_work(&mut game.re2, &template, SPLAYER_SLOT, spawn(5, None), true);
         assert!(game.re2.characters.0[5].as_deref().unwrap().with_room);
+    }
+
+    /// The player's `Snd_se_on` pans from where they were at the call, not
+    /// from where the tick's walls left them (G4's throw at room 617's edge).
+    #[test]
+    fn a_players_sound_is_placed_where_it_was_called() {
+        let mut game = GameState::default();
+        game.entities[0].pos = [-11631, 0, -11394];
+        let pos = [-11331, 0, -11394];
+        let word = 0x402_0001;
+        game.re2.player.sounds = vec![player2::PlacedSound { word, pos }];
+        take_hit(&mut game);
+        assert!(game.re2.player.sounds.is_empty());
+        let placed: Vec<_> = game.re2.sounds.iter().map(|s| (s.id, s.pos)).collect();
+        assert_eq!(placed, [(crate::se2::SoundId::decode(word).unwrap(), pos)]);
     }
 
     /// `Set_enemy_work` on a work of the id that is out of play (the G
