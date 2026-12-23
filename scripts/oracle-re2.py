@@ -2113,18 +2113,21 @@ class DebugGame(Game):
     def call(self, method: int, *arguments: int) -> int:
         """Call a stdcall function of the game's process in the thread held at `BREAK_PAD`, and return its result.
 
-        The thread is left held with the registers it had; the other threads run, as during any stop's work."""
+        The thread is left held with the registers it had, and its stack as it was: below its pointer too, since the
+        game reads what earlier calls left there (`kara_rootck2`, traced as `rk`). The other threads run, as during
+        any stop's work. A call that doesn't return ends the record: the thread can't be taken out of it."""
         tid = self.held
-        if not self.stub:
-            self.stub = self.process.allocate(0x2000)
         # push each argument, mov eax, method; call eax; int3
         code = b"".join(b"\x68" + struct.pack("<I", value) for value in reversed(arguments))
         code += b"\xb8" + struct.pack("<I", method) + b"\xff\xd0\xcc"
-        self.write(self.stub, code)
-        end = self.stub + len(code) - 1
+        stub = self.memory()
+        self.write(stub, code)
+        end = stub + len(code) - 1
         kept = self.process.get_all(tid)
+        low = self.process.stack_bottom(kept.Esp)
+        stack = self.read(low, kept.Esp - low)
         context = self.process.get_all(tid)
-        context.Eip = self.stub
+        context.Eip = stub
         context.Esp = (kept.Esp - 0x400) & ~0xF  # clear of the stack in use
         self.process.set_context(tid, context)
         self.process.resume(tid)
@@ -2134,18 +2137,26 @@ class DebugGame(Game):
                 event = self.process.next_exception(1)
             except win.GameExited:
                 raise SystemExit("the game exited") from None
-            if event is None:
-                if time.monotonic() > deadline:
-                    raise RuntimeError(f"the call of {method:#x} in the game doesn't return")
-                continue
-            if event[0] == tid and event[1] in win.BREAKPOINTS and event[2] == end:
-                break
-            self.handle(event)
+            if event is not None:
+                if event[0] == tid and event[1] in win.BREAKPOINTS and event[2] == end:
+                    break
+                if self.handle(event):
+                    raise SystemExit("a second thread reached Pad_set")
+            if time.monotonic() > deadline:
+                raise SystemExit(f"the call of {method:#x} in the game doesn't return")
         result = self.process.get_context(tid).Eax
         self.process.suspend(tid)
         self.process.set_context(tid, kept)
+        # The call may have made the stack grow: new pages were zero.
+        grown = low - self.process.stack_bottom(kept.Esp)
+        self.write(low - grown, bytes(grown) + stack)
         self.process.release()
         return result
+
+    def memory(self) -> int:
+        if not self.stub:
+            self.stub = self.process.allocate(0x2000)
+        return self.stub
 
     def back_buffer(self) -> tuple[int, bytes]:
         """The picture the game drew last, as (bytes a row, 480 rows of 640 BGRX pixels).
@@ -2157,22 +2168,21 @@ class DebugGame(Game):
         if not surface:
             raise RuntimeError("the game has no back buffer yet")
         methods = self.u32(surface)
-        if not self.stub:
-            self.stub = self.process.allocate(0x2000)
-        desc = self.stub + STUB_DATA
+        desc = self.memory() + STUB_DATA
         self.write(desc, struct.pack("<I", DDSURFACEDESC_SIZE) + bytes(DDSURFACEDESC_SIZE - 4))
         error = self.call(self.u32(methods + SURFACE_LOCK), surface, 0, desc, DDLOCK_WAIT | DDLOCK_READONLY, 0)
         if error:
             raise RuntimeError(f"the back buffer can't be read (DirectDraw error {error:#x})")
-        try:
-            _, _, height, width, pitch = struct.unpack("<5I", self.read(desc, 20))
-            bits, red = self.u32(desc + 0x54), self.u32(desc + 0x58)
-            if (width, height, bits, red) != (640, 480, 32, 0xFF0000):
-                raise RuntimeError(f"the back buffer is {width}x{height} with {bits} bits (red {red:#x}), not 640x480 "
-                                   "with 32: check config.ini's DisplayMode and ColorMode")
-            return pitch, self.read(self.u32(desc + 0x24), pitch * height)
-        finally:
-            self.call(self.u32(methods + SURFACE_UNLOCK), surface, 0)
+        _, _, height, width, pitch = struct.unpack("<5I", self.read(desc, 20))
+        bits, red = self.u32(desc + 0x54), self.u32(desc + 0x58)
+        right = (width, height, bits, red) == (640, 480, 32, 0xFF0000)
+        pixels = self.read(self.u32(desc + 0x24), pitch * height) if right else b""
+        if error := self.call(self.u32(methods + SURFACE_UNLOCK), surface, 0):
+            raise SystemExit(f"the back buffer can't be given back (DirectDraw error {error:#x})")
+        if not right:
+            raise RuntimeError(f"the back buffer is {width}x{height} with {bits} bits (red {red:#x}), not 640x480 "
+                               "with 32: check config.ini's DisplayMode and ColorMode")
+        return pitch, pixels
 
     def run_to_break(self) -> tuple[int, "win.WOW64_CONTEXT"]:
         """Run every thread until one stops on the breakpoint; the game stays stopped."""
@@ -2255,8 +2265,8 @@ class WindowsSession:
         work.mkdir(parents=True, exist_ok=True)
         tree = prepare_game_windows(game_dir, work, sound_out is not None)
         self.capture_started = 0.0
-        # `record` sets this when it takes pictures, for the Linux session.
-        self.wants_pictures = False
+        self.last_picture = b""
+        self.same = 0  # Pictures in a row with the last one's pixels.
         self.recorder: "win.SoundRecorder | None" = None
         self.process = win.Debuggee(tree / "bio2 1.10.exe", tree)
         win.keep_awake()
@@ -2314,6 +2324,11 @@ class WindowsSession:
             if path.stem.startswith("boot"):
                 return
             raise SystemExit(f"no picture of tick {path.stem}: {error}") from None
+        self.same = self.same + 1 if pixels == self.last_picture else 0
+        self.last_picture = pixels
+        if self.same == 300:
+            # Right on a still screen, wrong in play: the recorder can't tell.
+            print(f"note: 300 pictures in a row, up to tick {path.stem}, are the same", file=sys.stderr)
         screen = Image.new("RGB", (1024, 768))
         screen.paste(Image.frombuffer("RGB", (640, 480), pixels, "raw", "BGRX", pitch, 1), FRAME_ORIGIN)
         screen.save(path, compress_level=1)
@@ -2338,7 +2353,10 @@ class WindowsSession:
         if self.recorder:
             self.recorder.close()
             if self.recorder.error:
-                print(f"--sound: the capture stopped early: {self.recorder.error}", file=sys.stderr)
+                text = f"--sound: the capture stopped early: {self.recorder.error}"
+                if sys.exc_info()[0] is None:
+                    raise SystemExit(text)
+                print(text, file=sys.stderr)  # What is already on its way out says why.
 
 
 Session = WindowsSession if WINDOWS else WineSession
@@ -2452,7 +2470,6 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
     # A prefix keeps the audio driver it was made with.
     work = work.with_name(work.name + "-sound") if args.sound else work
     session = Session(game_root(args), work, sound_out)
-    session.wants_pictures = bool(args.shot_dir and args.shot_every)
     shots = FrameEvents(args.shot_every, args.shot_events)
     # Newlines as on Linux, so that the files are the same byte for byte.
     music_log = open(trace_path.with_suffix(".music"), "w", newline="\n") if args.sound else None
@@ -3106,7 +3123,6 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
     sound_out = str(trace_path.with_suffix(".wav")) if args.sound else None
     trace_path.parent.mkdir(parents=True, exist_ok=True)
     session = Session(game_root(args), work.with_name(work.name + "-sound") if args.sound else work, sound_out)
-    session.wants_pictures = bool(args.shot_dir and args.shot_every)
     shots = FrameEvents(args.shot_every, args.shot_events)
     tick_log = open(trace_path.with_suffix(".ticks"), "w", newline="\n") if args.sound else None
     try:

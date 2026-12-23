@@ -49,7 +49,8 @@ WOW64_CONTEXT_CONTROL = 0x00010001
 WOW64_CONTEXT_INTEGER = 0x00010002
 WOW64_CONTEXT_ALL = 0x0001003F
 
-MEM_COMMIT_RESERVE = 0x3000
+MEM_COMMIT, MEM_COMMIT_RESERVE = 0x1000, 0x3000
+PAGE_READWRITE = 0x04
 PAGE_EXECUTE_READWRITE = 0x40
 
 
@@ -215,6 +216,20 @@ VirtualAllocEx = _api(
 )
 
 
+class MEMORY_BASIC_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p), ("AllocationProtect", wt.DWORD),
+        ("PartitionId", wt.WORD), ("RegionSize", ctypes.c_size_t), ("State", wt.DWORD), ("Protect", wt.DWORD),
+        ("Type", wt.DWORD),
+    ]
+
+
+VirtualQueryEx = _api(
+    kernel32, "VirtualQueryEx", ctypes.c_size_t, wt.HANDLE, ctypes.c_void_p, ctypes.POINTER(MEMORY_BASIC_INFORMATION),
+    ctypes.c_size_t,
+)
+
+
 def _fail(what: str) -> OSError:
     error = ctypes.get_last_error()
     return OSError(error, f"{what}: {ctypes.FormatError(error).strip()}")
@@ -234,9 +249,8 @@ class Debuggee:
         startup.dwX = startup.dwY = OFF_SCREEN & 0xFFFFFFFF
         info = PROCESS_INFORMATION()
         command = ctypes.create_unicode_buffer(f'"{exe}"')
-        # The game isn't DPI-aware, so on a scaled display Windows would stretch its window
-        # and a picture of it would no longer be the game's own 640x480. Running it as if it
-        # were aware keeps it at one pixel per pixel.
+        # The game isn't DPI-aware: run as if it were, so that on a scaled display Windows
+        # leaves its window at 640x480, one pixel per pixel.
         variables = dict(os.environ, __COMPAT_LAYER="HighDpiAware")
         block = ctypes.create_unicode_buffer("".join(f"{k}={v}\0" for k, v in sorted(variables.items())) + "\0")
         if not CreateProcessW(
@@ -355,6 +369,22 @@ class Debuggee:
         if not address:
             raise _fail("VirtualAllocEx")
         return address
+
+    def stack_bottom(self, pointer: int) -> int:
+        """The lowest address in use of the stack `pointer` is in: above its guard page and what is only reserved."""
+        info = MEMORY_BASIC_INFORMATION()
+        address = pointer
+        while True:
+            if not VirtualQueryEx(self.process, address, ctypes.byref(info), ctypes.sizeof(info)):
+                raise _fail(f"VirtualQueryEx({address:#x})")
+            if address == pointer:
+                address = info.AllocationBase or 0
+            elif info.State == MEM_COMMIT and info.Protect == PAGE_READWRITE:
+                return address
+            else:
+                address += info.RegionSize
+            if address > pointer:
+                raise OSError(f"no stack at {pointer:#x}")
 
     def suspend(self, tid: int) -> None:
         if Wow64SuspendThread(self.threads[tid]) == 0xFFFFFFFF:
@@ -535,8 +565,9 @@ WAVE_FORMAT_IEEE_FLOAT = 3
 QUIET = 1 / 4096  # The game's volume while it is recorded, 72 dB down: a power of two, so floats lose nothing.
 
 
-def quieten(pid: int) -> bool:
-    """Set the volume the default output plays the process's sound at to `QUIET`; whether it has any sound yet."""
+def quieten(pid: int) -> float | None:
+    """Set the volume the default output plays the process's sound at to `QUIET`, and return what it was (the
+    loudest, of several); None while it has no sound there."""
     pointer = ctypes.POINTER(ctypes.c_void_p)
     held = []
 
@@ -558,7 +589,7 @@ def quieten(pid: int) -> bool:
         _method(manager, 5, pointer)(ctypes.byref(sessions))
         count = ctypes.c_int()
         _method(sessions, 3, ctypes.POINTER(ctypes.c_int))(ctypes.byref(count))
-        found = False
+        found = None
         for index in range(count.value):
             session = got(ctypes.c_void_p())
             _method(sessions, 4, ctypes.c_int, pointer)(index, ctypes.byref(session))
@@ -567,25 +598,22 @@ def quieten(pid: int) -> bool:
             _method(control, 14, ctypes.POINTER(wt.DWORD))(ctypes.byref(owner))
             if owner.value == pid:
                 volume = got(_query(control, IID_ISimpleAudioVolume))
+                was = ctypes.c_float()
+                _method(volume, 4, ctypes.POINTER(ctypes.c_float))(ctypes.byref(was))
                 _method(volume, 3, ctypes.c_float, ctypes.c_void_p)(QUIET, None)
-                found = True
+                found = max(found or 0.0, was.value)
         return found
     finally:
         for interface in reversed(held):
             _release(interface)
 
 
-def restored(data: bytes) -> bytes:
-    """32-bit float samples played at `QUIET`, as 16-bit ones at the game's own volume.
-
-    What was played before the volume was set is louder than `QUIET` lets anything be, and is taken as it is."""
+def restored(data: bytes, volume: float) -> bytes:
+    """32-bit float samples played at `volume`, as 16-bit ones at the game's own."""
     import array
 
     samples = array.array("f", data)
-    if not samples:
-        return b""
-    loudest = max(max(samples), -min(samples))
-    scale = 32768 / QUIET if loudest <= 1.5 * QUIET else 32768
+    scale = 32768 / volume
     return array.array("h", [max(-32768, min(32767, round(sample * scale))) for sample in samples]).tobytes()
 
 
@@ -611,6 +639,7 @@ class SoundRecorder:
         self.wav.setframerate(self.RATE)
         self.pid = pid
         self.written = 0  # Frames written.
+        self.quiet_from: float | None = None  # When (`time.perf_counter`) the game's volume became `QUIET`.
         self.origin = time.perf_counter()
         self.started = time.monotonic()
         self.error: BaseException | None = None
@@ -653,6 +682,33 @@ class SoundRecorder:
         finally:
             _release(operation)
 
+    def _look(self) -> bool:
+        """Keep the game's volume down; whether it has any sound yet."""
+        try:
+            was = quieten(self.pid)
+        except OSError:  # No default output just now, or it is changing: the capture doesn't need one.
+            return self.quiet_from is not None
+        if was is None:
+            return False
+        if self.quiet_from is None:
+            # Windows remembers an executable's volume, so it may have been down from the start.
+            self.quiet_from = 0.0 if was == QUIET else time.perf_counter()
+        elif was != QUIET:
+            raise RuntimeError(f"something set the game's volume to {was:.4f} while it was recorded")
+        return True
+
+    def _volume(self, when: float, data: bytes) -> float:
+        """The volume a packet of `when` was played at."""
+        if self.quiet_from is None or when < self.quiet_from:
+            return 1.0
+        if when < self.quiet_from + 0.1:
+            # The change isn't at once: what is louder than `QUIET` lets anything be was before it.
+            import array
+
+            samples = array.array("f", data)
+            return QUIET if max(max(samples), -min(samples)) <= 1.5 * QUIET else 1.0
+        return QUIET
+
     def _run(self, ready) -> None:
         client = capture = ctypes.c_void_p()
         try:
@@ -687,16 +743,17 @@ class SoundRecorder:
             look = 0.0  # When to look for the game's sound next: soon until it has some, for its first note.
             while self.running:
                 if time.monotonic() >= look:
-                    look = time.monotonic() + (1.0 if quieten(self.pid) else 0.02)
+                    look = time.monotonic() + (1.0 if self._look() else 0.02)
                 next_packet(ctypes.byref(size))
                 while size.value:
                     get_buffer(ctypes.byref(data), ctypes.byref(frames), ctypes.byref(flags),
                                ctypes.byref(position), ctypes.byref(when))
                     count = frames.value
-                    if flags.value & AUDCLNT_BUFFERFLAGS_SILENT or not data:
+                    if flags.value & AUDCLNT_BUFFERFLAGS_SILENT or not data or not count:
                         chunk = bytes(count * 4)
                     else:
-                        chunk = restored(ctypes.string_at(data, count * 8))
+                        samples = ctypes.string_at(data, count * 8)
+                        chunk = restored(samples, self._volume(when.value / 1e7, samples))
                     release_buffer(count)
                     # `when` is in 100 ns units of the performance counter, which
                     # `time.perf_counter` reads.
