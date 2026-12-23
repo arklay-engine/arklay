@@ -20011,12 +20011,25 @@ fn play_re2_sounds(
             played.push((kind, slot, volume, pan));
         }
         played.push((kind, id.slot, volume, pan));
-        if let Some((slot, _)) = cases.after {
+        let last_scene = se2::last_scene_play(stage, scd.room, extreme_cut, id);
+        if let Some((slot, _)) = cases.after.or(last_scene
+            .and_then(|play| play.also)
+            .map(|(slot, _)| (slot, false)))
+        {
             played.push((kind, slot, volume, pan));
         }
         let Some(mixer) = music.as_mut() else {
             return;
         };
+        if let Some(play) = last_scene {
+            let also = play.also.map(|(_, buffer)| buffer);
+            for slot in also.into_iter().chain([play.buffer]) {
+                if let Some(wav) = sounds.wav(cache, pack, id.kind, slot) {
+                    mixer.play_bank_cue(sfx_bank_key(kind, slot), wav, None, None);
+                }
+            }
+            return;
+        }
         // A slot started as a loop first plays at what its buffer holds:
         // nothing sets its level or pan.
         if let Some(slot) = cases.before
@@ -31815,6 +31828,7 @@ mod tests {
                     if door.expect("still in the door").frame.load {
                         break;
                     }
+                    assert_eq!(sounding(&session), 1, "{what}: up to the load");
                 }
                 assert_eq!(sounding(&session), 0, "{what}: on the load");
             }
@@ -40520,6 +40534,10 @@ mod tests {
             "sound/room/601/2f.wav",
             "sound/room/21a/0e.wav",
             "sound/room/21a/0a.wav",
+            "sound/room/700/0b.wav",
+            "sound/room/700/11.wav",
+            "sound/room/700/12.wav",
+            "sound/room/700/23.wav",
         ]
         .into_iter()
         .map(|name| (name, wav.clone()))
@@ -40648,6 +40666,50 @@ mod tests {
         assert_eq!(play(&mut session, "5040", 0, 0, false), [(0, 0, 0x6E, 0)]);
         assert_eq!(play(&mut session, "E040", 0, 0, false), [(0, 0, 0x6E, 0)]);
         assert_eq!(play(&mut session, "E050", 0, 0, false), [(0, 0, 0x7F, 0)]);
+        // The mode's last scene: room G00's flash at cut 10 plays two of its
+        // buffers, neither of them its own slot's.
+        let own = |session: &GameSession, slot| {
+            let mixer = session.music.as_ref().unwrap();
+            mixer.state().sfx_bank_gain(sfx_bank_key(2, slot)).is_some()
+        };
+        assert_eq!(
+            play(&mut session, "G000", 2, 0xB, false),
+            [(2, 0xB, 0x7F, 0)]
+        );
+        sounding(&mut session);
+        session.game.re2.var_cut = Some(10);
+        assert_eq!(
+            play(&mut session, "G000", 2, 0xB, false),
+            [(2, 0xB, 0x7F, 0), (2, 0xC, 0x7F, 0)]
+        );
+        let sounds = [0xB, 0xC, 0x11, 0x12].map(|slot| own(&session, slot));
+        assert_eq!(sounds, [false, false, true, true]);
+        // A footfall there (slot 0x1B, buffer 0x21) sounds at full level and
+        // from the centre, while the log has its own.
+        sounding(&mut session);
+        session.game.re2.pl_id = 0;
+        session.loaded.room.footstep_zones.clear();
+        session.player.pos = [20000, 0, 30000];
+        session.player.emit_footstep_in(0, 0, false, false);
+        session.re2_sounds.played.clear();
+        play_re2_sounds(
+            &mut session.music,
+            &mut session.sfx_cache,
+            &mut session.re2_sounds,
+            &pack,
+            &session.loaded,
+            &mut session.game,
+            &mut session.player,
+            0,
+        );
+        let &(kind, slot, level, _) = session.re2_sounds.played.first().unwrap();
+        assert_eq!((kind, slot), (2, 0x1D));
+        assert!(level < 0x7F, "placed far off: {level}");
+        assert_eq!(session.re2_sounds.played.len(), 1);
+        let state = session.music.as_ref().unwrap().state();
+        assert_eq!(state.sfx_bank_gain(sfx_bank_key(2, 0x1D)), None);
+        assert_eq!(state.sfx_bank_gain(sfx_bank_key(2, 0x23)), Some(1.0));
+        assert_eq!(state.sfx_bank_pan(sfx_bank_key(2, 0x23)), Some(0.0));
     }
 
     /// A script's `se_vol` holds `Sfx_vol` down until its next call (room

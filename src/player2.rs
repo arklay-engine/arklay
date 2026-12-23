@@ -11530,7 +11530,18 @@ mod tests {
         mover.work.water = 0;
         mover.footstep(0);
         assert!(mover.work.effects.is_empty());
-        assert!(!mover.player.take_footsteps()[0].water);
+        let left = mover.player.take_footsteps()[0];
+        assert!(!left.water && !left.right);
+        // The frame's other bit is the right foot, and a landing's second
+        // step is the right foot's.
+        mover.work.now_seq = FRAME_FOOTSTEP | FRAME_FOOTSTEP_ALT;
+        mover.footstep(0);
+        assert!(mover.player.take_footsteps()[0].right);
+        mover.work.move_cnt = 6;
+        mover.land();
+        let landed = mover.player.take_footsteps();
+        assert_eq!(landed.len(), 1);
+        assert!(landed[0].right && landed[0].sound_type == 1);
         // A walker who isn't the player (a partner, a scene's character) has
         // its ripples headed by the player's angle, not its own.
         let tick = Tick {

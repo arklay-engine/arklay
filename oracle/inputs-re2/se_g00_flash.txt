@@ -1,0 +1,2 @@
+# Extreme Battle's last scene plays by itself (oracle/re2-regress.d/se_on_rooms.toml).
+360
