@@ -769,21 +769,30 @@ fn copy_text(
             Err(error) => warnings.push(format!("{}: no text: {error:#}", room.id.folder())),
         }
     }
-    let places = match ddraw
-        .and_then(sevenz::find)
-        .map(|archive| sevenz::extract(archive, |name| name.eq_ignore_ascii_case(SYS_TEX_7Z)))
-    {
-        Some(Ok(mut files)) if !files.is_empty() => text::save_places(&files.remove(0).1, &sources),
-        Some(Err(error)) => {
-            warnings.push(format!("ddraw.dll: no save places: {error:#}"));
-            std::collections::HashMap::new()
+    let mut places = std::collections::HashMap::new();
+    let mut extreme = std::collections::HashMap::new();
+    match ddraw.and_then(sevenz::find).map(|archive| {
+        sevenz::extract(archive, |name| {
+            name.eq_ignore_ascii_case(SYS_TEX_7Z) || text::extreme_room(name).is_some()
+        })
+    }) {
+        Some(Ok(files)) => {
+            for (name, bytes) in files {
+                match text::extreme_room(&name) {
+                    Some(room) => drop(extreme.insert(room, bytes)),
+                    None => places = text::save_places(&bytes, &sources),
+                }
+            }
         }
-        _ => std::collections::HashMap::new(),
-    };
+        Some(Err(error)) => warnings.push(format!(
+            "ddraw.dll: no save places or Extreme Battle messages: {error:#}"
+        )),
+        None => {}
+    }
     // The checked-in lines come first and the rest follows them as it is, so
     // a pack without them holds the rest alone ([`Sources::files`]).
     let shared = checked_in.map_or("", |sources| &sources.language);
-    let language = text::language_file(shared, &sources, exe, &places);
+    let language = text::language_file(shared, &sources, exe, &places, &extreme);
     crate::language::Language::parse(&language).context("invalid RE2 language file")?;
     tally.add(writer, "text", LANGUAGE_ENTRY, language.into_bytes())?;
     if let Some(exe) = exe {

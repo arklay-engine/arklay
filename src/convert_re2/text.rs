@@ -158,13 +158,16 @@ pub(super) fn interface_lines() -> impl Iterator<Item = &'static str> {
 
 /// The language file: `shared` is its checked-in lines ([`SHARED`]),
 /// `rooms` lists each room's id and RDT, `exe` holds the executable's English
-/// strings and `places` the save screen's name of each room with a
-/// typewriter.
+/// strings, `places` the save screen's name of each room with a typewriter
+/// and `extreme` the message tables Classic REbirth has for Extreme Battle's
+/// rooms ([`extreme_room`]), which it shows in place of the room's own: some
+/// of those rooms have only Japanese text.
 pub(super) fn language_file(
     shared: &str,
     rooms: &[(RoomId, &[u8])],
     exe: Option<&super::exe::ExeText>,
     places: &HashMap<RoomId, String>,
+    extreme: &HashMap<String, Vec<u8>>,
 ) -> String {
     let mut text = shared.to_owned();
     if let Some(exe) = exe {
@@ -177,7 +180,12 @@ pub(super) fn language_file(
     let mut lines = BTreeMap::new();
     for (id, rdt) in rooms {
         let tag = crate::room::xml::string_variants(*id).remove(0);
-        for (index, stream) in rdt2::messages(rdt).unwrap_or_default().iter().enumerate() {
+        let own = || rdt2::messages(rdt).unwrap_or_default();
+        let messages = match extreme.get(&format!("{:X}{:02X}", id.stage, id.room)) {
+            Some(table) => rdt2::message_table(table).unwrap_or_else(|_| own()),
+            None => own(),
+        };
+        for (index, stream) in messages.iter().enumerate() {
             let key = format!("ROOM_{:X}{:02X}_{tag}_TEXT_{index:02X}", id.stage, id.room);
             lines.insert(key, decode_message(stream));
         }
@@ -194,6 +202,14 @@ pub(super) fn language_file(
         let _ = writeln!(text, "{key} = \"{value}\"");
     }
     text
+}
+
+/// The room (`F0E`) whose messages a file of `ddraw.dll`'s archive holds
+/// (`extreme/ROOMF0E0.tex`), for either player.
+pub(super) fn extreme_room(name: &str) -> Option<String> {
+    let name = name.to_ascii_uppercase();
+    let room = name.strip_prefix("EXTREME/ROOM")?.strip_suffix("0.TEX")?;
+    (room.len() == 3).then(|| room.to_owned())
 }
 
 /// Where `sys.tex`, Classic REbirth's save-screen strings, keeps its table of
@@ -445,8 +461,58 @@ mod tests {
     #[test]
     fn the_shared_strings_parse() {
         let rooms: [(RoomId, &[u8]); 0] = [];
-        crate::language::Language::parse(&language_file(SHARED, &rooms, None, &HashMap::new()))
-            .unwrap();
+        crate::language::Language::parse(&language_file(
+            SHARED,
+            &rooms,
+            None,
+            &HashMap::new(),
+            &HashMap::new(),
+        ))
+        .unwrap();
+    }
+
+    /// A room's text is its own but where Classic REbirth's archive has a
+    /// table for it: room F0E's own is Japanese alone, so without the table
+    /// its lifts' questions go unasked.
+    #[test]
+    fn an_extreme_battle_rooms_messages_are_classic_rebirths() {
+        assert_eq!(extreme_room("extreme/ROOMF0E0.tex").as_deref(), Some("F0E"));
+        for other in ["exe/sys.tex", "extreme/ROOMF0E1.tex", "extreme/"] {
+            assert_eq!(extreme_room(other), None);
+        }
+        // Two streams, `Hi` and `Up?` with its choice.
+        let table = [
+            4, 0, 10, 0, 0xFA, 2, 0x24, 0x45, 0xFE, 0, 0xFA, 2, 0x31, 0x4C, 0x1B, 0xFB, 0x64,
+        ];
+        let mut own = vec![0; 100];
+        let at = own.len() as u32;
+        own[8 + 4 * 14..12 + 4 * 14].copy_from_slice(&at.to_le_bytes());
+        own.extend([2, 0, 0xFA, 2, 0x29, 0x4B, 0xFE, 0]);
+        let id = |text: &str| RoomId::parse(text).unwrap();
+        let rooms = [
+            (id("F0E0"), own.as_slice()),
+            (id("F0E1"), &own),
+            (id("F0F0"), &own),
+        ];
+        let extreme = HashMap::from([("F0E".to_owned(), table.to_vec())]);
+        let file = language_file(SHARED, &rooms, None, &HashMap::new(), &extreme);
+        let texts: Vec<&str> = file
+            .lines()
+            .filter(|line| line.contains("_TEXT_"))
+            .map(|line| line.split_once(" = ").unwrap().1)
+            .collect();
+        let shown = |stream: &[u8]| format!("\"{}\"", decode_message(stream));
+        let (hi, up, no) = (
+            shown(&table[4..10]),
+            shown(&table[10..]),
+            shown(&own[102..]),
+        );
+        assert_eq!(texts, [&hi, &up, &hi, &up, &no]);
+        // A table that isn't one leaves the room its own.
+        let broken = HashMap::from([("F0E".to_owned(), vec![3, 0])]);
+        let file = language_file(SHARED, &rooms, None, &HashMap::new(), &broken);
+        assert_eq!(file.matches("_TEXT_00").count(), 3);
+        assert_eq!(file.matches("_TEXT_01").count(), 0);
     }
 
     #[test]
@@ -498,7 +564,7 @@ mod tests {
     #[test]
     fn the_language_file_has_no_loading_narration() {
         let exe = super::super::exe::ExeText::read(&super::super::exe::readable_image()).unwrap();
-        let file = language_file(SHARED, &[], Some(&exe), &HashMap::new());
+        let file = language_file(SHARED, &[], Some(&exe), &HashMap::new(), &HashMap::new());
         let mut writer = crate::pack::PackWriter::new();
         let manifest = crate::manifest::Manifest::base(crate::convert_re2::BASE_PACK_ID);
         writer

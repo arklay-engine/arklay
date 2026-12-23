@@ -120,7 +120,12 @@ pub fn messages(data: &[u8]) -> Result<Vec<&[u8]>> {
     if start == 0 {
         return Ok(Vec::new());
     }
-    let list = &data[start..];
+    message_table(&data[start..])
+}
+
+/// The messages of a table alone: the section's, or a file of Classic
+/// REbirth's that stands in for one.
+pub fn message_table(list: &[u8]) -> Result<Vec<&[u8]>> {
     let first = usize::from(u16_at(list, 0)? as u16);
     if first % 2 != 0 || first > list.len() {
         bail!("message table length {first} does not fit the section");
