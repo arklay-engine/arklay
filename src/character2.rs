@@ -3610,6 +3610,66 @@ pub(crate) mod tests {
         assert_eq!(bright, [on(4), on(5)].concat());
     }
 
+    /// `e:sca_ck_info` counts a circle by the body's `Atd[0]`, which is where
+    /// the last push left it: neither the point asked nor `Pos`.
+    #[test]
+    fn a_scripts_sca_ck_info_counts_a_circle_by_the_bodys_box() {
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        let script = b"function update(e)
+            local flags, list = e:sca_ck_info(-21200, -23090, 0, 0x400, 800)
+            e:set_var(0, flags) e:set_var(1, #list)
+        end";
+        writer.add("enemy/2b/enemy.lua", script.to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        // Room 201's pillar, whose grown outline the point is in, off its
+        // grown circle.
+        let room = RoomState {
+            sca: Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: -20510,
+                    z: -22400,
+                    width: 1762,
+                    depth: 1762,
+                    id: 0xFC06,
+                    kind: 0xFFFF,
+                    floor: 1,
+                }],
+                ..crate::state::Sca::default()
+            }),
+            ..RoomState::default()
+        };
+        let middle = [-19629, 0, -21519];
+        let away = [-9000, 0, -9000];
+        let mut asked = |pos, boxed| {
+            let mut body = sherry(0);
+            body.id = crate::zombie2::TYRANT_ID;
+            body.model = body.id;
+            body.partner = None;
+            body.body.pos = pos;
+            body.work.routine = [1, 0, 0, 0];
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.atd.at = boxed;
+            let mut game = GameState::default();
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                Some(&mut lua),
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            [zombie.vars()[0], zombie.vars()[1]]
+        };
+        assert_eq!(asked(away, middle), [1, 1]);
+        assert_eq!(asked(middle, away), [0, 1]);
+    }
+
     /// `FUN_004814b0`: the Super Tyrant's heart sets part 5's weight on each
     /// tick, and only the last one stays.
     #[test]
