@@ -1,0 +1,25 @@
+# room 204: licker_204_kill to its first shotgun hit (598), then one shot aimed up at 825 at the wounded licker on the wall, which kills it and brings it down
+360 up
+420
+490 right
+506
+506 up run
+522
+522 left
+537
+538 aim down
+546 aim down fire
+550 aim down
+558 aim down fire
+562 aim down
+570 aim down fire
+574 aim down
+582 aim down fire
+586 aim down
+594 aim down fire
+598 aim down
+600
+800 aim up
+825 aim up fire
+829 aim up
+855
