@@ -2378,7 +2378,7 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("set_splayer_angle", |_, e, angle: i64| {
-            e.em().write_splayer(|s| s.angle = angle as u16 & 0xFFF);
+            e.em().write_splayer(|s| s.angle = angle as u16);
             Ok(())
         });
         // `FUN_00473100(w, 1, reach)` past its tests: the partner is bitten
