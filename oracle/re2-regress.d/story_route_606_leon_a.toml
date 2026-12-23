@@ -1,0 +1,26 @@
+# Leon's run from stage 6's first room to scenario A's ending (#255).
+
+# Leon A plays from 606 to scenario A's results in one input: Ada hurt in 607, the Main Fuse (60D, 608), the way through 60E, the
+# Lab Card Key (615), the MO Disk (610), Annette's scene in 60C, Ada's in 611, the disk in 616's reader, G's fourth form in 617, the
+# clock, and the train in 700 to the results' last fade. He starts with none of the story's flags, ten times his life and 200 magnum
+# rounds, and only the enemies the scenes need are there. The ignored tick is the recorder's, not the game's: `--no-enemies` goes by
+# the room, which on the train's door is 700 a tick before 617's dead G4 leaves the list, and `--keep-enemy-in` doesn't name G4's
+# slot there; a recording that names it matches with nothing ignored
+[[run]]
+name = "story_route_606_leon_a"
+room = "606"
+character = 0
+sound = false
+ticks = 24591
+setup_script = "story_route_606_leon_a.lua"
+input = "story_route_606_leon_a.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
+requires = ["fgcom bit 130", "fgcom bit 106", "fgitem2 bit 43", "fgitem2 bit 14", "fgscn bit 36", "fgcom bit 133", "fgcom bit 149", "fgstat bit 4", "zm0.life < 0", "res[3] == 7"]
+frames = [344, 24590]
+frame_stride = 8
+frame_max_mean = 0.4
+expect = "match"
+ignore = [[23418, 23418, "spe"], [23418, 23418, "zm0"]]
+record = "--no-enemies --keep-enemy-in 608:0 --keep-enemy-in 60D:0 --keep-enemy-in 614:0 --keep-enemy-in 614:1 --keep-enemy-in 617:0 --keep-enemy-in 617:1 --keep-enemy-in 611:0 --warp 606:13050:-1800:-16579:288:8 --warp-from 505 --life 2000 --give 0:5:200 --give 1:3:13 --equip-load 5"
