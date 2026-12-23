@@ -17,6 +17,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 5a:2"]
 frames = [344, 823]
 frame_stride = 8
+frame_max_mean = 0.15
 expect = "match"
 record = "--start claire --no-enemies --warp 115:-26470:0:-18700:0:2 --warp-from 114 --flag 1:1 --flag 4:15 --life 200"
 
@@ -35,6 +36,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 34:1"]
 frames = [344, 1043]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--no-enemies --warp 215:-22727:0:-11215:1128:0 --warp-from 211 --flag 1:1 --life 200"
 
@@ -54,6 +56,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 34:1"]
 frames = [344, 1043]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--start claire --no-enemies --warp 215:-22727:0:-11215:1128:0 --warp-from 211 --flag 1:1 --life 200"
 
@@ -72,10 +75,12 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 58:1", "room == 1:6"]
 frames = [344, 1443]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--no-enemies --warp 105:12210:0:-11899:1120:0 --warp-from 104 --flag 1:1 --life 200"
 
-# Leon B comes from 107 into 108's yard with the helicopter burning on the roof above (`main_02`, 4:179)
+# Leon B comes from 107 into 108's yard with the helicopter burning on the roof above (`main_02`, 4:179): the scene is a
+# film, which is off, and its fade
 [[run]]
 name = "story_b_108_scene_leon"
 room = "108"
@@ -90,6 +95,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 179"]
 frames = [344, 1243]
 frame_stride = 8
+frame_max_mean = 0.2
 expect = "match"
 record = "--warp 108:-4847:0:-2857:2016:0 --warp-from 107 --flag 1:1 --life 200"
 
@@ -108,6 +114,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 0", "fgcom bit 181"]
 frames = [344, 2243]
 frame_stride = 8
+frame_max_mean = 0.2
 expect = "match"
 record = "--no-enemies --warp 108:-11736:0:-16400:2496:4 --warp-from 109 --flag 1:1 --flag 4:179 --life 200 --give 2:50:1"
 
@@ -126,6 +133,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 32"]
 frames = [344, 1243]
 frame_stride = 8
+frame_max_mean = 0.05
 expect = "match"
 record = "--no-enemies --warp 409:9167:-7200:-342:2680:3 --warp-from 40B --flag 1:1 --flag 4:30 --flag 4:31 --life 200 --give 2:50:1"
 
@@ -144,6 +152,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 98"]
 frames = [344, 1243]
 frame_stride = 8
+frame_max_mean = 0.25
 expect = "match"
 record = "--no-enemies --warp 503:-24344:0:-25795:3904:0 --warp-from 508 --flag 1:1 --flag 4:63 --flag 4:64 --life 200 --give 2:94:1"
 
@@ -162,6 +171,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 84"]
 frames = [344, 843]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--no-enemies --warp 20D:-26510:0:-24891:3752:6 --warp-from 20C --flag 1:1 --flag 4:78 --flag 4:79 --life 200 --give 2:47:1"
 
@@ -181,10 +191,12 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 58:1", "room == 1:6"]
 frames = [344, 1443]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--start claire --no-enemies --warp 105:12210:0:-11899:1120:0 --warp-from 104 --flag 1:1 --life 200"
 
-# Claire B comes from 107 into 108's yard with the helicopter burning on the roof above (`main_02`, 4:179)
+# Claire B comes from 107 into 108's yard with the helicopter burning on the roof above (`main_02`, 4:179): the scene is a
+# film, which is off, and its fade
 [[run]]
 name = "story_b_108_scene_claire"
 room = "108"
@@ -200,6 +212,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 179"]
 frames = [344, 1243]
 frame_stride = 8
+frame_max_mean = 0.2
 expect = "match"
 record = "--start claire --warp 108:-4847:0:-2857:2016:0 --warp-from 107 --flag 1:1 --life 200"
 
@@ -219,6 +232,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 0", "fgcom bit 181"]
 frames = [344, 2243]
 frame_stride = 8
+frame_max_mean = 0.25
 expect = "match"
 record = "--start claire --no-enemies --warp 108:-11736:0:-16400:2496:4 --warp-from 109 --flag 1:1 --flag 4:179 --life 200 --give 2:50:1"
 
@@ -238,6 +252,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 32"]
 frames = [344, 1243]
 frame_stride = 8
+frame_max_mean = 0.05
 expect = "match"
 record = "--start claire --no-enemies --warp 409:9167:-7200:-342:2680:3 --warp-from 40B --flag 1:1 --flag 4:30 --flag 4:31 --life 200 --give 2:50:1"
 
@@ -257,6 +272,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 98"]
 frames = [344, 1243]
 frame_stride = 8
+frame_max_mean = 0.2
 expect = "match"
 record = "--start claire --no-enemies --warp 503:-24344:0:-25795:3904:0 --warp-from 508 --flag 1:1 --flag 4:63 --flag 4:64 --life 200 --give 2:94:1"
 
@@ -276,5 +292,6 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 84"]
 frames = [344, 843]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--start claire --no-enemies --warp 20D:-26510:0:-24891:3752:6 --warp-from 20C --flag 1:1 --flag 4:78 --flag 4:79 --life 200 --give 2:47:1"

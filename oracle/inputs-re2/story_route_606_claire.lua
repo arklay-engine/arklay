@@ -15,3 +15,4 @@ api:set_equipped(9)
 -- `Life`, which neither the arm's init nor the machine's sets, as their work's memory held it: once for each visit.
 api:set_re2_enemy_var("60D:0", 0, 108)
 for _ = 1, 4 do api:set_re2_enemy_var("608:0", 0, 17677) end
+api:set_re2_play_clock(6, 35)

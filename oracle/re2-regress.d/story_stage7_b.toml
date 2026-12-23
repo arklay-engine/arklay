@@ -19,6 +19,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["room == 7:3", "fgcom bit 141"]
 frames = [344, 1343]
 frame_stride = 8
+frame_max_mean = 0.15
 expect = "match"
 ignore = [[344, "es"]]
 record = "--warp 700:-1430:0:-6160:1024:5 --warp-from 601 --flag 1:1 --life 200"
@@ -40,6 +41,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["room == 7:3", "fgcom bit 141"]
 frames = [344, 1343]
 frame_stride = 8
+frame_max_mean = 0.15
 expect = "match"
 record = "--start claire --warp 700:-1430:0:-6160:1024:5 --warp-from 601 --flag 1:1 --life 200"
 
@@ -59,6 +61,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 63:1"]
 frames = [344, 763]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--warp 704:20066:0:-23376:2120:12 --warp-from 703 --flag 1:1 --flag 4:138 --flag 4:141 --life 200"
 
@@ -79,6 +82,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 63:1"]
 frames = [344, 763]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--start claire --warp 704:20066:0:-23376:2120:12 --warp-from 703 --flag 1:1 --flag 4:138 --flag 4:141 --life 200"
 
@@ -99,6 +103,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 183", "fgcom bit 144", "inv has 54:1", "inv has 55:1"]
 frames = [344, 1793]
 frame_stride = 8
+frame_max_mean = 0.1
 expect = "match"
 record = "--warp 701:-5875:0:-7964:2048:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 34:79 --life 200"
 
@@ -120,6 +125,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 183", "fgcom bit 144", "inv has 54:1", "inv has 55:1"]
 frames = [344, 1793]
 frame_stride = 8
+frame_max_mean = 0.15
 expect = "match"
 record = "--start claire --warp 701:-5875:0:-7964:2048:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 34:79 --life 200"
 
@@ -139,6 +145,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 140", "zm0.id == 23"]
 frames = [344, 863]
 frame_stride = 8
+frame_max_mean = 0.25
 expect = "match"
 record = "--warp 700:-4168:0:-8105:0:5 --warp-from 701 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --var 35:280 --life 200"
 
@@ -159,6 +166,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 140", "zm0.id == 23"]
 frames = [344, 863]
 frame_stride = 8
+frame_max_mean = 0.25
 expect = "match"
 record = "--start claire --warp 700:-4168:0:-8105:0:5 --warp-from 701 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --var 35:280 --life 200"
 
@@ -178,6 +186,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 137", "fgcom bit 184"]
 frames = [344, 963]
 frame_stride = 8
+frame_max_mean = 0.4
 expect = "match"
 record = "--warp 703:-13568:0:-20536:1296:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --var 35:240 --life 200"
 
@@ -198,6 +207,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 137", "fgcom bit 184"]
 frames = [344, 963]
 frame_stride = 8
+frame_max_mean = 0.2
 expect = "match"
 record = "--start claire --warp 703:-13568:0:-20536:1296:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --var 35:240 --life 200"
 
@@ -217,6 +227,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgstat bit 4", "res"]
 frames = [344, 843]
 frame_stride = 8
+frame_max_mean = 0.05
 expect = "match"
 record = "--warp 703:-26380:0:-23095:0:4 --warp-from 704 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --flag 4:137 --flag 4:184 --flag 4:169 --flag 4:191 --var 35:100 --life 200"
 
@@ -237,11 +248,15 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgstat bit 4", "res"]
 frames = [344, 843]
 frame_stride = 8
+frame_max_mean = 0.05
 expect = "match"
 record = "--start claire --warp 703:-26380:0:-23095:0:4 --warp-from 704 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --flag 4:137 --flag 4:184 --flag 4:169 --flag 4:191 --var 35:100 --life 200"
 
 # Claire kills G's last form in 704 with the grenade launcher: down the train into the room's scene, then she aims
-# down the car and fires until the room's `main_07` ends the fight. Leon's fights are `g5.toml`'s
+# down the car and fires until the room's `main_07` ends the fight. Leon's fights are `g5.toml`'s. She has ten times her life
+# and 200 grenades, and scenario B's flag (1:1), which 704's script never asks for, is off. The grenades' bursts are ignored while
+# they last, by their slots: they start where the round burst (`DWORD_00989e80`) in the original and on part 2 in arklay (`Em36_bomdm`,
+# 0x4a6440; #702). The fight itself is compared throughout
 [[run]]
 name = "story_b_704_g5_claire"
 room = "704"
@@ -257,5 +272,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["zm0.id == 0x36", "zm0.life < 0", "cam == 11", "cam == 7"]
 frames = [344, 3343]
 frame_stride = 8
-expect = { tick = 1827, fields = ["esp72", "esp73"], note = "the first grenade's burst on G5 (Em36_bomdm, 0x4a6440) starts where the round burst (DWORD_00989e80) in the original and on part 2 in arklay (#702)" }
+frame_max_mean = 4.4
+expect = "match"
+ignore = [[2258, 2280, "esp4"], [2258, 2280, "esp5"], [2181, 2203, "esp26"], [2221, 2243, "esp28"], [2218, 2240, "esp36"], [2178, 2200, "esp37"], [2178, 2284, "esp38"], [2218, 2240, "esp42"], [1945, 1967, "esp46"], [1945, 2043, "esp47"], [2157, 2179, "esp51"], [2141, 2163, "esp53"], [2141, 2249, "esp54"], [2176, 2198, "esp55"], [2197, 2219, "esp57"], [2149, 2195, "esp58"], [2242, 2264, "esp59"], [2242, 2264, "esp60"], [2226, 2272, "esp63"], [1979, 2235, "esp64"], [1907, 2318, "esp66"], [1859, 2272, "esp67"], [1907, 1929, "esp68"], [1827, 2119, "esp72"], [1827, 2227, "esp73"], [1985, 2039, "esp74"], [2025, 2126, "esp75"], [2104, 2126, "esp76"], [2096, 2158, "esp77"], [2104, 2207, "esp78"], [2136, 2158, "esp79"], [2160, 2206, "esp80"], [2189, 2256, "esp84"], [2081, 2256, "esp86"], [2072, 2094, "esp87"], [2009, 2150, "esp88"], [1969, 2174, "esp89"], [1963, 2166, "esp90"], [1961, 2134, "esp91"], [1931, 2166, "esp92"], [1851, 2134, "esp93"], [1843, 2190, "esp94"], [1835, 2132, "esp95"]]
 record = "--start claire --warp 704:20066:0:-23376:2048:12 --flag 4:137 --var 35:300 --life 2000 --give 0:9:200 --give 1:3:13 --equip 9"

@@ -1,4 +1,4 @@
-# Leon B opens 606's door 1 with the Master Key (4:172), the room's enemies off, and Ada's scene in 607 begins (`main_08`,
+# Leon B opens 606's door 1 with the Master Key (4:172), the room's enemies off, and Sherry's scene in 607 begins (`main_08`,
 # 4:130, 3:193)
 349 up run left
 351 up run
