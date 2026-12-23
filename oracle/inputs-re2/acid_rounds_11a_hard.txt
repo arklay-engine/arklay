@@ -1,0 +1,30 @@
+# room 11A on HARD, Claire: EQUIP the grenade launcher (acid rounds) from slot 2, aim down and fire at the floor every 60 ticks from tick 640, when the first round bursts just short of the crawler (#343)
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+470 aim
+476 aim down
+640 aim down fire
+645 aim down
+700 aim down fire
+705 aim down
+760 aim down fire
+765 aim down
+820 aim down fire
+825 aim down
+880 aim down fire
+885 aim down
+940 aim down fire
+945 aim down
+1000 aim down fire
+1005 aim down
+1060 aim down fire
+1065 aim down
+1080

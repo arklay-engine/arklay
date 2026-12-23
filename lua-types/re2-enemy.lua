@@ -1850,6 +1850,12 @@ function Re2EnemyApi:knock(slot) end
 ---@param gravity integer
 function Re2EnemyApi:throw_part(part, along, up, gravity) end
 
+---`Be_flg |= 0x10`: melt a part for `ticks` draws (`Parts_ryu`), after which
+---it (and the parts below it) falls off the body where it is.
+---@param part integer
+---@param ticks integer
+function Re2EnemyApi:melt_part(part, ticks) end
+
 ---Blow a part off in a direction.
 ---@param part integer
 ---@param dir integer The direction it flies.

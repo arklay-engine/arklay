@@ -1,0 +1,37 @@
+# room 118 on HARD, Claire: EQUIP the grenade launcher (acid rounds) from slot 2 as play begins, aim at the zombies and fire at ticks 620 and 660, then every 40 ticks from 732, so that a round reaches the lying zombie as it gets up (#343)
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+600 aim
+620 aim fire
+625 aim
+660 aim fire
+665 aim
+692 aim fire
+697 aim
+732 aim fire
+737 aim
+772 aim fire
+777 aim
+812 aim fire
+817 aim
+852 aim fire
+857 aim
+892 aim fire
+897 aim
+932 aim fire
+937 aim
+972 aim fire
+977 aim
+1012 aim fire
+1017 aim
+1052 aim fire
+1057 aim
+1072

@@ -215,8 +215,23 @@ pub struct ThrownPart {
     turning: i8,
     /// `Be_flg`'s `0x4A`: it goes to `Parts_bomb` instead.
     blown: Option<BlownPart>,
+    /// `Be_flg`'s `0x10`, which `Parts_ryu` leaves on a part it drops: it
+    /// has gone at its first landing.
+    melted: bool,
     /// The parts under it, which `ko_joint_trans2` turns off when it has gone.
     pub(crate) below: Vec<u8>,
+}
+
+/// A part `Parts_ryu` has (`Be_flg`'s 0x10, the acid rounds'): it runs down
+/// for as many draws as `+0x9e`'s low 15 bits count, then falls where it is.
+/// `Ryu_Parts_SortGT`'s drawing of it running isn't ported.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeltingPart {
+    pub part: u8,
+    /// `+0x9e & 0x7fff`: the draws left.
+    left: u16,
+    /// The parts under it, which go with it when it falls.
+    below: Vec<u8>,
 }
 
 /// What `Parts_bomb` reads: `FUN_00461f40`'s fields.
@@ -321,6 +336,7 @@ impl ThrownPart {
             rest: player2::rot_matrix(rest),
             turning: 0xF,
             blown: None,
+            melted: false,
             below: Vec::new(),
         }
     }
@@ -341,6 +357,7 @@ impl ThrownPart {
                 slowing: 100,
                 count: 0,
             }),
+            melted: false,
             below: Vec::new(),
         }
     }
@@ -404,6 +421,9 @@ impl ThrownPart {
                 part: self.part,
             };
             effects.call_on_part(0, row, 2000, dir as i16, anchor, self.matrix, [0; 3]);
+            if self.melted {
+                self.bounces = 1;
+            }
         }
         // The last landing still checks the walls and turns the part on to
         // its rest this tick.
@@ -722,6 +742,8 @@ pub struct Zombie {
     pub more_atd: Vec<Atd>,
     /// Parts it has thrown that are still falling.
     pub thrown: Vec<ThrownPart>,
+    /// Parts an acid round is melting off it.
+    pub melting: Vec<MeltingPart>,
     /// Parts off the skeleton that a script places itself (`Be_flg`'s
     /// `0x40` alone): the Super Tyrant's, blown apart.
     pub loose: Vec<LoosePart>,
@@ -932,10 +954,16 @@ impl Zombie {
     /// original leaves its `Workm` where it landed, for the blood that
     /// follows it, as `Be_flg` hides it. `be_flg` is the body's, whose
     /// `0xC00000` picks the row of the landings' blood.
+    ///
+    /// `Parts_ryu` comes after `Parts_down` in `ko_joint_trans2`, on each
+    /// part that is drawn: a part whose count ends this tick gets `Be_flg |=
+    /// 0x1062` there, with no speed, a fall of `0x1e` and the body's `facing`
+    /// to turn to, so `Parts_down` first moves it on the next tick.
     pub fn parts_down(
         &mut self,
         work: &mut player2::Work,
         (slot, be_flg): (u8, u32),
+        facing: u16,
         rnd: &mut Rnd,
         effects: &mut crate::esp2::Effects,
         sca: Option<&crate::state::Sca>,
@@ -965,6 +993,66 @@ impl Zombie {
         self.redraw(hidden);
         let mut kept = kept.into_iter();
         self.thrown.retain(|_| kept.next().unwrap_or(true));
+        self.parts_ryu(work.hidden_parts, facing);
+    }
+
+    /// `Be_flg |= 0x10` on a part, with `+0x9e` of `0x8000 | ticks`. A part
+    /// already off the body keeps falling with the flag, so it too is gone
+    /// at its first landing.
+    fn melt(&mut self, part: u8, ticks: u16, below: Vec<u8>) {
+        self.melting.retain(|melting| melting.part != part);
+        if ticks == 0 {
+            return;
+        }
+        self.melting.push(MeltingPart {
+            part,
+            left: ticks,
+            below,
+        });
+        for thrown in &mut self.thrown {
+            if thrown.part == part && thrown.blown.is_none() {
+                thrown.melted = true;
+            }
+        }
+    }
+
+    /// `Parts_ryu` on each melting part that is drawn. A part still falling
+    /// when its count ends starts its fall again from where it is, as the
+    /// same words of the part are written again.
+    fn parts_ryu(&mut self, hidden: u32, facing: u16) {
+        let mut fallen = Vec::new();
+        self.melting.retain_mut(|melting| {
+            if hidden & (1 << melting.part) != 0 {
+                return true;
+            }
+            melting.left -= 1;
+            if melting.left != 0 {
+                return true;
+            }
+            fallen.push((melting.part, std::mem::take(&mut melting.below)));
+            false
+        });
+        for (part, below) in fallen {
+            let rest = [0, facing as i16, 0x400];
+            let falling = self.thrown.iter().position(|thrown| thrown.part == part);
+            if falling.is_some_and(|at| self.thrown[at].blown.is_some()) {
+                continue;
+            }
+            let matrix = match falling {
+                Some(at) => self.thrown[at].matrix,
+                None => match self.drawn.get(usize::from(part)).copied().flatten() {
+                    Some(matrix) => matrix,
+                    None => continue,
+                },
+            };
+            let mut thrown = ThrownPart::new(part, matrix, facing, (0, 0), 0x1E, rest);
+            thrown.melted = true;
+            thrown.below = below;
+            match falling {
+                Some(at) => self.thrown[at] = thrown,
+                None => self.thrown.push(thrown),
+            }
+        }
     }
 
     /// `Sce_parts_down`'s parts, which the scripts asked for since the last
@@ -3173,6 +3261,29 @@ impl Em<'_, '_, '_> {
         self.z.thrown.push(thrown);
     }
 
+    /// A part's `Be_flg |= 0x10` with `+0x9e` of `0x8000 | ticks`: `Parts_ryu`
+    /// melts it for that many draws, then lets it fall. Asked again for a
+    /// part still melting, the count starts again.
+    fn melt_part(&mut self, part: usize, ticks: u16) {
+        let mut below = Vec::new();
+        let mut next = vec![part];
+        while let Some(at) = next.pop() {
+            for &child in self
+                .mover
+                .tick
+                .skeleton
+                .children
+                .get(at)
+                .into_iter()
+                .flatten()
+            {
+                below.push(child);
+                next.push(usize::from(child));
+            }
+        }
+        self.z.melt(part as u8, ticks, below);
+    }
+
     /// `FUN_00461f40` sends it at 800 and level, `Em_2E`'s `FUN_00487800`
     /// at 300 and up at 150, both slowing by 100 a tick; `FUN_00458d40`
     /// sends a zombie's head at 400 and up at 100, slowing by 50.
@@ -3254,6 +3365,7 @@ impl Em<'_, '_, '_> {
     fn drop_part(&mut self, part: u8) {
         player2::set_part_flags(self.work(), part, 0);
         self.z.thrown.retain(|thrown| thrown.part != part);
+        self.z.melting.retain(|melting| melting.part != part);
         self.z.loose.retain(|loose| loose.part != part);
     }
 
@@ -5086,6 +5198,7 @@ mod tests {
             zombie.parts_down(
                 &mut player2::Work::default(),
                 (0, be_flg),
+                0,
                 &mut Rnd::default(),
                 &mut effects,
                 None,
@@ -5109,6 +5222,95 @@ mod tests {
         assert_eq!(part.turning, turning - 1);
     }
 
+    /// `Parts_ryu` (`0x4C1B40`) counts a part's draws down (`+0x9e`'s low 15
+    /// bits), and at the last sets `Be_flg |= 0x1062` with no speed, a fall
+    /// of `0x1e` and the body's facing to turn to. `Parts_down` then moves
+    /// it from the next tick, and has a part with `Be_flg`'s 0x10 gone at
+    /// its first landing, the parts under it too. A part that isn't drawn
+    /// isn't counted.
+    #[test]
+    fn a_melting_part_falls_when_its_count_ends_and_lands_once() {
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(12),
+            ..Zombie::default()
+        };
+        zombie.melting.push(MeltingPart {
+            part: 10,
+            left: 2,
+            below: vec![11],
+        });
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let mut draw = |zombie: &mut Zombie, work: &mut player2::Work| {
+            zombie.parts_down(work, (0, 0), 0x300, &mut rnd, &mut effects, None);
+        };
+        draw(&mut zombie, &mut work);
+        work.hidden_parts |= 1 << 10;
+        draw(&mut zombie, &mut work);
+        assert_eq!(zombie.melting[0].left, 1, "not drawn, not counted");
+        work.hidden_parts = 0;
+        draw(&mut zombie, &mut work);
+        assert!(zombie.melting.is_empty());
+        let at = zombie.drawn[10].expect("drawn").t;
+        let thrown = zombie.thrown[0].clone();
+        assert_eq!((thrown.part, thrown.matrix.t), (10, at));
+        assert_eq!((thrown.velocity, thrown.gravity), ([0; 3], 0x1E));
+        assert_eq!(thrown.rest, player2::rot_matrix([0, 0x300, 0x400]));
+        assert_eq!(thrown.below, [11]);
+        // It starts above the ground: two ticks of falling, then the landing.
+        zombie.thrown[0].matrix.t[1] = -100;
+        draw(&mut zombie, &mut work);
+        draw(&mut zombie, &mut work);
+        assert_eq!(zombie.thrown[0].matrix.t[1], -100 + 0x1E + 0x3C);
+        assert_eq!(work.hidden_parts, 0);
+        draw(&mut zombie, &mut work);
+        assert!(zombie.thrown.is_empty(), "gone at its first landing");
+        assert_eq!(work.hidden_parts, 1 << 10 | 1 << 11);
+    }
+
+    /// A part already thrown off the body (an arm `Em10_Damage` takes on
+    /// the same tick `Em10Dm01` picks it) gets `Be_flg |= 0x10` as it falls:
+    /// `Parts_down` has it gone at its first landing, with one `Rnd`, and
+    /// `Parts_ryu` doesn't start a second fall beside it when its count ends
+    /// in the air.
+    #[test]
+    fn a_part_already_falling_that_melts_lands_once() {
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(12),
+            ..Zombie::default()
+        };
+        zombie.thrown.push(thrown(-10, 50));
+        zombie.melt(10, 0x32, Vec::new());
+        assert!(zombie.thrown[0].melted);
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        zombie.parts_down(&mut work, (0, 0), 0, &mut rnd, &mut effects, None);
+        assert!(zombie.thrown.is_empty(), "gone at its first landing");
+        let mut once = Rnd::default();
+        once.draw();
+        assert_eq!(rnd, once, "one draw, for the one landing");
+
+        // Its count ends while it is still in the air.
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(12),
+            ..Zombie::default()
+        };
+        zombie.thrown.push(thrown(-5000, -50));
+        zombie.melt(10, 1, Vec::new());
+        let mut work = player2::Work::default();
+        zombie.parts_down(&mut work, (0, 0), 0x300, &mut rnd, &mut effects, None);
+        assert_eq!(zombie.thrown.len(), 1);
+        let part = &zombie.thrown[0];
+        assert_eq!(
+            (part.velocity, part.gravity, part.bounces),
+            ([0; 3], 0x1E, 3)
+        );
+        assert_eq!(part.matrix.t[1], -5000 - 50 + 0x32);
+        assert!(part.melted);
+    }
+
     /// A part's last landing leaves its `Workm` on the ground, where the
     /// blood that follows it stays, and then it isn't drawn.
     #[test]
@@ -5123,7 +5325,7 @@ mod tests {
         let mut work = player2::Work::default();
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
-        zombie.parts_down(&mut work, (0, 0), &mut rnd, &mut effects, None);
+        zombie.parts_down(&mut work, (0, 0), 0, &mut rnd, &mut effects, None);
         assert!(zombie.thrown.is_empty());
         assert_ne!(work.hidden_parts & 1 << 10, 0);
         let drawn = zombie.drawn[10].expect("drawn");
