@@ -1982,7 +1982,7 @@ pub fn init_for_draw(
 }
 
 /// Marvin's id: his init (`0x4f00e0`) gives his arms two sets of meshes.
-const MARVIN: u8 = 0x4A;
+pub(crate) const MARVIN: u8 = 0x4A;
 
 /// Ada's ids, which `Spl_Init`'s table (`0x53cbc8`) gives `Spl_in41`.
 const ADA_IDS: [u8; 2] = [0x41, 0x43];
@@ -7946,6 +7946,28 @@ pub(crate) mod tests {
         assert_eq!(grown(&[(5, 1355)], script).0, 1355, "a setup's stands");
         let script = "function update(e) e:spawn(0x2F, 1, { [5] = 7 }) end";
         assert_eq!(grown(&[], script).0, 7, "and what its maker writes");
+    }
+
+    /// `set_shadow` is a new `Kage_work_set`: it brings back a shadow that
+    /// `set_shadow_off` took away, and one with no size is still on.
+    #[test]
+    fn a_script_turns_its_shadow_off_and_on() {
+        let mut zombie = crate::zombie2::Zombie::default();
+        for (call, off, half) in [
+            ("e:set_shadow_off()", true, None),
+            ("e:set_shadow(0)", false, Some(0)),
+            ("e:set_shadow_off()", true, Some(0)),
+            ("e:set_shadow(400, 300)", false, Some(400)),
+        ] {
+            let script = format!("function update(e) {call} end");
+            tick_of_id(0x27, &script, &mut zombie);
+            assert_eq!(
+                (zombie.shadow_off, zombie.shadow_half),
+                (off, half),
+                "{call}"
+            );
+        }
+        assert_eq!(zombie.shadow_half_z, Some(300));
     }
 
     /// One tick of an enemy that is only `id`, with `script` as its `update`'s

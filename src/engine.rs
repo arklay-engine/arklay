@@ -21382,9 +21382,39 @@ fn re2_torn_legs_shadow<'a>(
 /// `MulKage` (called from `Game_loop` for every enemy) clears the shadow's
 /// draw bit when `Be_flg` has 0x400: a body in water, or a spider on a wall
 /// or the ceiling (`FUN_004727e0`). And a nine-piece shadow after the
-/// player's never shows ([`crate::player2::shadow_unset`]).
+/// player's never shows ([`crate::player2::shadow_unset`]), nor does
+/// Marvin's: `Spl_in4a` gives back the shadow `Spl_Init` took for him
+/// (`pKage_work`'s `Be_flg` 0).
 fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
-    be_flg & crate::zombie2::BE_NO_SHADOW == 0 && !crate::player2::shadow_unset(id)
+    be_flg & crate::zombie2::BE_NO_SHADOW == 0
+        && !crate::player2::shadow_unset(id)
+        && id != crate::character2::MARVIN
+}
+
+/// A character's shadow's half sizes, `grown` by its pool of blood: its own,
+/// or a script's `kage_set`, or its id's. None if its body switched it off,
+/// or it has no size at all.
+fn re2_shadow_half(character: &crate::scd2::host::Character, grown: i32) -> Option<(i32, i32)> {
+    let zombie = character.zombie.as_ref();
+    if zombie.is_some_and(|z| z.shadow_off) {
+        return None;
+    }
+    let (half_x, half_z) = match (zombie.and_then(|z| z.shadow_half), character.kage) {
+        (Some(half), _) => {
+            let half_z = zombie.and_then(|z| z.shadow_half_z);
+            (half, half_z.unwrap_or(half))
+        }
+        (None, Some(kage)) => kage.half,
+        (None, None) => crate::player2::character_shadow(character.id),
+    };
+    let licker = zombie.and_then(|z| z.licker.as_ref());
+    let (half_x, half_z) = licker.map_or((half_x, half_z), |licker| {
+        let scale = licker.shadow_scale();
+        (half_x * scale / 9000, half_z * scale / 9000)
+    });
+    let grown = grown + licker.map_or(0, |licker| licker.shadow_grown);
+    // A pool grows from nothing too.
+    Some((half_x + grown, half_z + grown)).filter(|&half| half != (0, 0))
 }
 
 /// The skin a character's draw stretches (`pTafter_func`'s `MulJh`), by its
@@ -21453,7 +21483,7 @@ fn re2_kage_places(
         .or(licker.map(|licker| licker.kage_pos(held)))
         .or(place.map(|_| at))
         // No draw has placed its parts yet: `Workm` is 0.
-        .or(on_root.map(|_| [0; 3]))
+        .or((on_root.is_some() || character.id >= 0x40).then_some([0; 3]))
         .unwrap_or(body.pos);
     let at = off.map_or(at, |off| kage_at(at, off, body.angle));
     (at, probe)
@@ -27255,33 +27285,10 @@ fn render_frame_on(
                 continue;
             }
             let kage = character.kage;
-            if character.zombie.as_ref().is_some_and(|z| z.shadow_off) {
+            let Some(half) = re2_shadow_half(character, pool.unwrap_or(0)) else {
                 continue;
-            }
-            let own = character.zombie.as_ref().and_then(|z| z.shadow_half);
-            let (half_x, half_z) = own.map_or_else(
-                || {
-                    kage.map_or_else(
-                        || crate::player2::character_shadow(character.id),
-                        |kage| kage.half,
-                    )
-                },
-                |half| {
-                    let half_z = character.zombie.as_ref().and_then(|z| z.shadow_half_z);
-                    (half, half_z.unwrap_or(half))
-                },
-            );
+            };
             let licker = character.zombie.as_ref().and_then(|z| z.licker.as_ref());
-            let (half_x, half_z) = licker.map_or((half_x, half_z), |licker| {
-                let scale = licker.shadow_scale();
-                (half_x * scale / 9000, half_z * scale / 9000)
-            });
-            let grown = pool.unwrap_or(0) + licker.map_or(0, |licker| licker.shadow_grown);
-            // A pool grows from nothing too; with no size there is nothing to
-            // draw.
-            if half_x + grown == 0 && half_z + grown == 0 {
-                continue;
-            }
             let joints = game.re2.character_joints.get(slot);
             let (at, probe) = re2_kage_places(character, joints);
             // `Kage_work_sort`.
@@ -27298,7 +27305,7 @@ fn render_frame_on(
                 &character.body,
                 at,
                 probe,
-                (half_x + grown, half_z + grown),
+                half,
                 crate::character2::ground_mask(character.id),
                 color,
                 tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
@@ -56633,11 +56640,42 @@ end
     fn a_nine_piece_shadow_after_the_players_isnt_drawn() {
         assert!(!re2_shadow_drawn(0x33, 0));
         assert!(!re2_shadow_drawn(0x34, 0));
-        for id in (0x10..0x33).chain(0x35..0x60) {
+        for id in (0x10..0x33).chain(0x35..0x4A).chain(0x4B..0x60) {
             assert!(re2_shadow_drawn(id, 0), "{id:#x}");
         }
         assert!(!re2_shadow_drawn(0x10, crate::zombie2::BE_NO_SHADOW));
         assert!(re2_shadow_drawn(0x10, !crate::zombie2::BE_NO_SHADOW));
+    }
+
+    /// A shadow its body switched off isn't drawn, whatever size it has, nor
+    /// one with no size either way; a pool gives it one.
+    #[test]
+    fn a_shadow_that_is_off_or_has_no_size_isnt_drawn() {
+        let mut body = crate::character2::tests::ada(0);
+        body.id = 0x27;
+        body.zombie = Some(crate::zombie2::Zombie::default());
+        assert_eq!(re2_shadow_half(&body, 0), Some((400, 300)), "its id's");
+        body.zombie.as_mut().unwrap().shadow_off = true;
+        assert_eq!(re2_shadow_half(&body, 0), None);
+        body.zombie.as_mut().unwrap().shadow_half = Some(640);
+        assert_eq!(re2_shadow_half(&body, 5), None);
+        let zombie = body.zombie.as_mut().unwrap();
+        zombie.shadow_off = false;
+        assert_eq!(re2_shadow_half(&body, 5), Some((645, 645)));
+        body.zombie.as_mut().unwrap().shadow_half = Some(0);
+        assert_eq!(re2_shadow_half(&body, 0), None);
+        assert_eq!(re2_shadow_half(&body, 5), Some((5, 5)));
+        body.zombie.as_mut().unwrap().shadow_half_z = Some(9);
+        assert_eq!(re2_shadow_half(&body, 0), Some((0, 9)));
+    }
+
+    /// `Spl_in4a` leaves Marvin's `pKage_work->Be_flg` 0, so `MulKage` and
+    /// `Kage_work_sort` pass his shadow over. No other scene character's init
+    /// touches it.
+    #[test]
+    fn marvin_has_no_shadow() {
+        assert!(!re2_shadow_drawn(0x4A, 0));
+        assert!(re2_shadow_drawn(0x49, 0) && re2_shadow_drawn(0x4B, 0));
     }
 
     /// A vine's skin is on its part 0, which a grenade blows off the
@@ -57819,6 +57857,9 @@ end
             body.work.kind = kind;
             assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [55, 0, 0]));
         }
+        // Its first draw.
+        body.work.kage_probe = None;
+        assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [0, 0, 0]));
     }
 
     /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body

@@ -5557,7 +5557,7 @@ mod tests {
         function e:set_kind(v) w.kind = v end
         function e:set_hidden_parts(v) w.hidden = v end
         function e:set_shadow(v) w.shadow = v end
-        function e:set_shadow_off() w.shadow = 0 end
+        function e:set_shadow_off() w.shadow = -2 end
         function e:set_shadow_color() end
         function e:dest() return 7, 7 end
         function e:goto_ck(x, z, rate)
@@ -5699,13 +5699,15 @@ mod tests {
     /// embryo doesn't keep the last one's 0.
     #[test]
     fn an_embryos_init() {
+        /// The stub's `set_shadow_off`.
+        const OFF: i64 = -2;
         let embryo = run_embryo(3, &[1, 0], 1, "");
         assert_eq!(routines(&embryo), (1, 1, 0, 0));
         assert_eq!(embryo.get("oba"), 1);
         let spat = run_embryo(2, &[1], 1, "");
         // It keeps its shadow, unlike the other two.
         assert_eq!((spat.get("oba"), spat.get("shadow")), (1, 400));
-        assert_eq!(run_embryo(1, &[1], 1, "").get("shadow"), 0);
+        assert_eq!(run_embryo(1, &[1], 1, "").get("shadow"), OFF);
         assert_eq!(run_embryo(1, &[1], 1, "").get("oba"), 0);
         assert_eq!((embryo.get("life"), embryo.get("kind")), (2, 0x2003));
         assert_eq!(embryo.get("be") & 0x440_0002, 0x440_0002);
@@ -5716,7 +5718,10 @@ mod tests {
         assert_eq!(template.get("oba"), 0);
         assert_eq!((template.get("life"), template.get("kind")), (2, 0x6000));
         assert_eq!(template.get("be") & 0x400_0000, 0);
-        assert_eq!((template.get("unseen"), template.get("shadow")), (0x3FF, 0));
+        assert_eq!(
+            (template.get("unseen"), template.get("shadow")),
+            (0x3FF, OFF)
+        );
         assert_eq!(template.get("hidden"), 0, "every part stays in play");
         assert_eq!((embryo.get("unseen"), embryo.get("hidden")), (0, 0));
         assert_eq!(template.get("drawn"), 1);
@@ -6049,6 +6054,8 @@ mod tests {
             'pl_clear_be_flg', 'set_kind', 'set_died', 'restore_routine' }) do
             e[name] = e[name] or function() end
         end
+        w.shadow = -1
+        function e:set_shadow(half, half_z) w.shadow = half + (half_z or half) end
         function e:hard_mode() return HARD or false end
         function e:censorship_off() return ARRANGE or false end
     ";
@@ -6079,7 +6086,7 @@ mod tests {
         }
         budget.begin();
         lua.load(
-            "return { r0 = w.r[0], r1 = w.r[1], r2 = w.r[2], life = w.life, be = w.be,
+            "return { r0 = w.r[0], r1 = w.r[1], r2 = w.r[2], life = w.life, be = w.be, shadow = w.shadow,
                  cuts = w.cuts, angle = w.angle, z = w.pos[3], move_no = w.move_no,
                  status = w.status, cleared = w.cleared, rest = w.vars[15] or 0,
                  moved = w.moved, draws = w.draws, effects = w.effects,
@@ -6097,7 +6104,7 @@ mod tests {
             let fields = [
                 "r0", "r1", "r2", "life", "be", "angle", "z", "move_no", "status", "cleared",
                 "rest", "moved", "draws", "effects", "pl1", "down", "downs", "jaw",
-                "alone",
+                "alone", "shadow",
             ]
             .into_iter()
             .map(|name| (name.to_string(), table.get::<i64>(name).unwrap()))
@@ -6107,8 +6114,10 @@ mod tests {
         .unwrap()
     }
 
-    /// `FUN_00468a10`: a life of 25300, `Be_flg`'s `0x1c00004c` and its 22
-    /// parts' `0x8000` (each in the view by itself); then the entry waits for the room's scene, with `Mot_play_init`'s `Move_no`
+    /// `FUN_00468a10`: a life of 25300, `Be_flg`'s `0x1c00004c`, its 22
+    /// parts' `0x8000` (each in the view by itself) and a shadow with no size
+    /// (its `Kage_work_set` has a `Half` of 0); then the entry waits for the
+    /// room's scene, with `Mot_play_init`'s `Move_no`
     /// 0xFF from the init's change of routines.
     #[test]
     fn an_alligator_waits_for_the_scene() {
@@ -6116,6 +6125,7 @@ mod tests {
         assert_eq!(alligator.get("life"), 25300);
         assert_eq!(alligator.get("be"), 0x1C00_004D);
         assert_eq!(alligator.get("alone"), 0x3F_FFFF);
+        assert_eq!(alligator.get("shadow"), 0);
         assert_eq!(alligator.get("move_no"), 0xFF);
         let alligator = run_alligator(50, "");
         assert_eq!(
@@ -10924,7 +10934,7 @@ mod tests {
             function e:pl_set_sub1() log("pl_set_sub1") end
             function e:pose_part(part, ...) log("pose_part(" .. table.concat({ part, ... }, ",") .. ")") end
             function e:set_shadow(half) w.shadow = half end
-            function e:set_shadow_off() w.shadow = 0 end
+            function e:set_shadow_off() w.shadow = -2 end
             function e:effect(kind, row, size, dir, part, x, y, z)
                 log(string.format("effect(%d,%d,%x,%d)", kind, row, size, part))
             end
@@ -10955,12 +10965,12 @@ mod tests {
                  return w.r[1], w.r[2], w.t[0], w.life, w.unseen, w.shadow",
             );
             assert_eq!((r1, r2, timer, life, unseen), (0, 3, 0x3C, 5000, 0x3FFFF));
-            assert_eq!(shadow, 0);
+            assert_eq!(shadow, -2, "off");
             let (r1, r2, life, unseen, shadow): (u8, u8, i64, u32, i64) = roof(
                 "w.r = { [0] = 0, 0, 0, 0 } w.kind = 3 update(e)
                  return w.r[1], w.r[2], w.life, w.unseen, w.shadow",
             );
-            assert_eq!((r1, r2, life, unseen, shadow), (9, 0, 5000, 0x3FFFF, 0));
+            assert_eq!((r1, r2, life, unseen, shadow), (9, 0, 5000, 0x3FFFF, -2));
         }
 
         /// `funcs_4908D2`'s routine 9 (`0x494140`), room 505's arm: it waits
@@ -15093,9 +15103,12 @@ mod tests {
                 (5, 0x20000, 0x1FFFF),
             ] {
                 let setup = format!("w.kind = 0x4000 | {low}");
-                let (lua, _) = run(&g1(), &setup, 1, &[]);
+                let (lua, log) = run(&g1(), &setup, 1, &["set_shadow"]);
                 let parts: (i64, i64) = eval(&lua, "return w.hidden, w.unseen");
                 assert_eq!(parts, (hidden, unseen), "Type {low}");
+                // Only `Type` 5 puts out its shadow (`pKage_work`'s `Be_flg`).
+                let off: &[&str] = if low == 5 { &["set_shadow_off()"] } else { &[] };
+                assert_eq!(log, off, "Type {low}");
             }
         }
 

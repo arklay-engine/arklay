@@ -7791,7 +7791,12 @@ mod tests {
             &[3, 0, 16, 191, 191, 2000, 1500, 0, 0],
         );
         let character = game.re2.characters.0[0].as_deref().unwrap();
-        assert!(character.zombie.as_ref().unwrap().shadow_off);
+        let zombie = character.zombie.as_ref().unwrap();
+        assert!(zombie.shadow_off);
+        assert_eq!(
+            (zombie.shadow_half, zombie.shadow_half_z),
+            (Some(2000), Some(1500))
+        );
     }
 
     /// Sizes of 0 aren't off: a later `kage_set` is seen.
