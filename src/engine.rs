@@ -20336,8 +20336,8 @@ fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
 
 /// Where `MulKage` reads a shadow's place (`pKage_work->pPos`) and the
 /// offset its init gave it: the body's own (`at`), or for a body whose init
-/// names a part (`place`) that part's `Workm.t` as the last draw left it
-/// (`joints`; `MulKage` runs before the frame's `Joint_trans2`).
+/// names a part (`place`) that part's `Workm.t` as this frame poses it
+/// (`joints`; `Game_loop` calls `MulKage` after the body's `Joint_trans2`).
 fn re2_shadow_place(
     at: [i32; 3],
     place: Option<(Option<u8>, i16, i16)>,
