@@ -17,3 +17,21 @@ setup = { pos = [-20880, 0, -25920], angle = 4064, health = 200, rnd = 6114, cam
 requires = ["snd has 2:2f", "snd has 2:d", "snd has 2:e"]
 expect = "match"
 record = "--warp 601:-20880:0:-25920:4064:0 --life 200"
+
+# TO-FU's footsteps (`Snd_se_walk`, 0x4EDF40, `Id` 0xD): the core bank's slots 0xB (walk) and 0xC (run), 2 more for
+# the right foot, in place of the floor's. Room 10A's corridor with no enemies: a walk, a run and a turn on the spot.
+[[run]]
+name = "tofu_steps_10a"
+room = "10A"
+player = 0
+character = 0
+setup_script = "tofu_steps_10a.lua"
+input = "tofu_steps_10a.txt"
+input_shift = 344
+ticks = 640
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,spe"
+frames = [360, 639]
+frame_stride = 8
+requires = ["pl[0] == 13", "snd has 4:b", "snd has 4:c", "snd has 4:d", "snd has 4:e"]
+expect = "match"
+record = "--no-enemies --flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:340 --warp 10A:-25854:0:-19443:4016:1 --warp-from 10F --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"

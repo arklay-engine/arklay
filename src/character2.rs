@@ -2845,7 +2845,7 @@ fn footfall_sounds(
         .into_iter()
         .map(|step| {
             crate::scd2::host::SoundRequest::new(
-                crate::se2::footstep_sound(&room.footstep_zones, &step, floor, false),
+                crate::se2::footstep_sound(&room.footstep_zones, &step, floor, false, character.id),
                 step.pos,
             )
         })

@@ -8621,7 +8621,7 @@ impl Mover<'_, '_> {
     pub(crate) fn foot_down(&mut self, sound_type: u8, right: bool) {
         let water = self.work.water != 0;
         self.player
-            .emit_footstep_in(self.work.move_cnt, sound_type, water);
+            .emit_footstep_in(self.work.move_cnt, sound_type, water, right);
         if water {
             self.water_ripples(sound_type, right);
         }
