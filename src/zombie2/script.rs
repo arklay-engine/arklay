@@ -7782,7 +7782,7 @@ mod tests {
 
         /// `Esp_kill(5, 3)` puts out the fire on every part that comes off:
         /// `Em10Dm05`'s legs, a blown-off head and, on a torn body, an arm
-        /// lost before it. Each follows the blood on its part.
+        /// lost before it.
         #[test]
         fn the_fire_goes_out_on_what_comes_off() {
             let out = |setup: &str| {

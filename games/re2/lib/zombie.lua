@@ -894,8 +894,8 @@ local function die_head_walks(e)
     walk_on(e, PLD)
 end
 
--- `FUN_00459460`: the head blown off, which flies away from the player as the torn
--- body's does. One in two walks on first.
+-- `FUN_00459460`: the head blown off, which flies away from the player (the torn
+-- body's goes behind the body). One in two walks on first.
 local function die_head(e)
     local routine = e:routine(2)
     if routine == 0 then

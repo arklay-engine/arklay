@@ -1,0 +1,8 @@
+# room 207, Leon: turn north, step up and shoot the zombie ahead (slot 3) with the magnum, which takes its head off
+350 left
+372 up
+380
+382 aim
+450 aim fire
+454 aim
+560

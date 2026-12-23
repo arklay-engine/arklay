@@ -20270,6 +20270,72 @@ fn re2_melted(
     melted
 }
 
+/// The part whose mesh a blown part of enemy `id` bursts as: the last of its
+/// parts that `FUN_00445ae0` lists (the table at `0x5251d8`).
+/// `Marni_mapping_tmd` makes a mesh of loose triangles of each of them, but a
+/// body has one place for it, so whichever part is blown off it is that one:
+/// a zombie's legs burst as its head. `parts` is how many the model has.
+fn re2_burst_mesh(id: u8, parts: usize) -> Option<usize> {
+    let last = match id {
+        0x10..=0x1F => 8,
+        0x20 => 10,
+        0x21 | 0x4A => usize::MAX,
+        0x23 => 7,
+        0x25 => 18,
+        0x2B => 20,
+        0x2E | 0x39 => 26,
+        0x2F | 0x3A => 2,
+        _ => return None,
+    };
+    Some(last.min(parts.checked_sub(1)?))
+}
+
+/// `Bomb_Parts_SortGT` (`0x4c5230`): a blown part's mesh after `draws` draws.
+/// Its triangles share no corner, and in each draw all three of one's go out
+/// along its first corner's normal, by a quarter of the draw's word at
+/// `0x52da48`, and stay there. They are whole numbers: what is under one is
+/// cut off every time.
+fn re2_burst(object: &crate::model::TmdObject, draws: u16) -> crate::model::TmdObject {
+    const PUSH: [u16; 30] = [
+        30, 59, 87, 114, 140, 165, 189, 212, 234, 255, 275, 294, 312, 329, 345, 360, 374, 387, 399,
+        410, 420, 429, 437, 444, 450, 455, 459, 462, 464, 465,
+    ];
+    let mut burst = crate::model::TmdObject::default();
+    for prim in &object.prims {
+        let corners = prim
+            .vertices
+            .map(|index| object.vertices.get(usize::from(index)).copied());
+        let [Some(first), Some(second), Some(third)] = corners else {
+            continue;
+        };
+        let normals = prim.normals.map(|index| {
+            let normal = object.normals.get(usize::from(index)).copied();
+            normal.unwrap_or_default()
+        });
+        let mut triangle = [first, second, third];
+        for push in PUSH.into_iter().take(usize::from(draws)) {
+            let out = normals[0].map(|axis| f32::from(axis) / 4096.0 * f32::from(push) * 0.25);
+            for corner in &mut triangle {
+                for (at, out) in corner.iter_mut().zip(out) {
+                    // `__ftol`, whose low word is kept.
+                    *at = (f32::from(*at) + out) as i32 as i16;
+                }
+            }
+        }
+        let at = burst.vertices.len() as u16;
+        let indices = [at, at + 1, at + 2];
+        burst.vertices.extend(triangle);
+        burst.normals.extend(normals);
+        burst.prims.push(crate::model::TmdPrim {
+            vertices: indices,
+            normals: indices,
+            quad: None,
+            ..prim.clone()
+        });
+    }
+    burst
+}
+
 /// The player's shadow in an RE2 room: `Kage_work9_set`'s quad from `Pl_init`.
 /// A licker's tongue while it's out, `Sa_parts_allmv`'s shape of its part as
 /// its own mesh, and where that part hangs.
@@ -26430,6 +26496,8 @@ fn render_frame_on(
             if loose {
                 continue;
             }
+            // One under it that is gone isn't drawn, wherever this one goes.
+            let moved = moved & !character.work.hidden_parts | 1 << part.min(31);
             detached |= moved;
             if character
                 .zombie
@@ -26475,6 +26543,17 @@ fn render_frame_on(
                 let melted = re2_melted(object, joint, run, ground);
                 let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
                 Arc::make_mut(mesh).objects[part] = melted;
+            }
+            for (part, draws) in zombie.bursting_parts() {
+                let mesh = re2_burst_mesh(character.id, model.mesh.objects.len());
+                let Some(object) = mesh.and_then(|mesh| model.mesh.objects.get(mesh)) else {
+                    continue;
+                };
+                let burst = re2_burst(object, draws);
+                let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
+                if let Some(object) = Arc::make_mut(mesh).objects.get_mut(usize::from(part)) {
+                    *object = burst;
+                }
             }
         }
         // The draw pairs mesh object k with joint k, so a joint drawing
@@ -54169,6 +54248,74 @@ end
         assert_eq!(melted.normals, [[-4096, 0, 0]; 3]);
         assert_eq!(melted.prims[0].vertices, [0, 1, 2]);
         assert_eq!(melted.prims[0].quad, None);
+    }
+
+    /// `Bomb_Parts_SortGT` moves the vertices themselves, so each draw goes on
+    /// from the last and what is under a whole unit is lost every time, and
+    /// each triangle has corners of its own: two that share an edge part.
+    #[test]
+    fn re2_a_blown_part_bursts_draw_by_draw() {
+        let prim = |vertices, normal| crate::model::TmdPrim {
+            vertices,
+            normals: [normal, 1, 1],
+            uv: [[0; 2]; 3],
+            clut: 0,
+            tsb: 0,
+            textured: true,
+            blend: false,
+            mix: crate::model::PacketMix::Weighted,
+            raw_y: false,
+            flat_color: None,
+            quad: None,
+            uv_nudge: [0; 3],
+        };
+        let object = crate::model::TmdObject {
+            vertices: vec![[0; 3], [100, 0, 0], [0, 100, 0], [-1000, 0, 0]],
+            normals: vec![[4096, 0, 0], [0, -4096, 0]],
+            prims: vec![prim([0, 1, 2], 0), prim([1, 2, 3], 1)],
+        };
+        let after = |draws| re2_burst(&object, draws).vertices;
+        let still = [
+            [0, 0, 0],
+            [100, 0, 0],
+            [0, 100, 0],
+            [100, 0, 0],
+            [0, 100, 0],
+            [-1000, 0, 0],
+        ];
+        assert_eq!(after(0), still);
+        // 30 / 4 is 7.5, 59 / 4 is 14.75.
+        let once = [
+            [7, 0, 0],
+            [107, 0, 0],
+            [7, 100, 0],
+            [100, -7, 0],
+            [0, 92, 0],
+            [-1000, -7, 0],
+        ];
+        assert_eq!(after(1), once);
+        assert_eq!(after(2)[0], [21, 0, 0]);
+        assert_eq!(after(2)[5], [-1000, -21, 0]);
+        assert_eq!(after(30), after(40), "the table's end");
+        let burst = re2_burst(&object, 1);
+        assert_eq!(burst.prims[1].vertices, [3, 4, 5]);
+        assert_eq!(burst.prims[1].normals, [3, 4, 5]);
+        assert_eq!(
+            burst.normals[..3],
+            [[4096, 0, 0], [0, -4096, 0], [0, -4096, 0]]
+        );
+    }
+
+    /// The table at `0x5251d8`, by its last part that the model has: a crow's
+    /// takes any part, and the ivies' models end before their row does.
+    #[test]
+    fn re2_a_body_has_one_mesh_to_burst() {
+        assert_eq!(re2_burst_mesh(0x10, 17), Some(8));
+        assert_eq!(re2_burst_mesh(0x20, 13), Some(10));
+        assert_eq!(re2_burst_mesh(0x21, 13), Some(12));
+        assert_eq!(re2_burst_mesh(0x2E, 26), Some(25));
+        assert_eq!(re2_burst_mesh(0x22, 20), None);
+        assert_eq!(re2_burst_mesh(0x10, 0), None);
     }
 
     /// What an enemy writes to a light of a camera, in the room's own data.

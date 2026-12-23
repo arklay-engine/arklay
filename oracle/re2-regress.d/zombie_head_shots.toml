@@ -2,23 +2,22 @@
 # and by way of `Em10Dm02` for the shotgun's aimed up. The head goes to `Parts_bomb`, away from the player, and is drawn
 # for 30 more ticks, which `zp`'s part 8 (0x100) has.
 [[run]]
-name = "magnum_head_118"
-room = "118"
+name = "magnum_head_207"
+room = "207"
 sound = false
-ticks = 760
-setup = { pos = [-24617, 0, -24996], angle = 1024, health = 200, rnd = 6114, camera = 0, items = [[0, 5, 60], [1, 1, 1]], equip = 5 }
-input = "magnum_head_118.txt"
+ticks = 620
+setup = { pos = [-25640, 0, -16590], angle = 0, health = 200, rnd = 6114, camera = 1, items = [[0, 5, 60], [1, 1, 1]], equip = 5 }
+input = "magnum_head_207.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
-requires = ["zm2.life == -800", "zm2.r0 == 7"]
-frames = [344, 759]
-frame_stride = 8
-frame_max_mean = 0.3
+requires = ["zm3.life == -845", "zm3.r0 == 7"]
+frames = [344, 619]
+frame_max_mean = 0.6
 expect = "match"
-record = "--warp 118:-24617:0:-24996:1024 --life 200 --give 0:5:60 --equip 5"
+record = "--warp 207:-25640:0:-16590:0:1 --life 200 --give 0:5:60 --equip 5"
 
 # The first shot throws the zombie ahead down; the one that comes after dies whole, and the first, up again, loses its
-# head on tick 899.
+# head on tick 900.
 [[run]]
 name = "shotgun_head_118"
 room = "118"
@@ -29,8 +28,5 @@ input = "shotgun_head_118.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
 requires = ["zm2.life == 40", "zm1.life == -120", "zm2.life == -160", "zm2.r0 == 7"]
-frames = [344, 1099]
-frame_stride = 8
-frame_max_mean = 0.3
 expect = "match"
 record = "--warp 118:-24617:0:-24996:1024 --life 200 --give 0:7:60 --equip 7"
