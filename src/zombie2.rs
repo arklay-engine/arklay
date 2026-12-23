@@ -1779,6 +1779,9 @@ pub struct World<'a> {
     pub kin: Vec<KinCall>,
     /// `DWORD_006894f8`: the `Work_no` of the licker whose tongue is out.
     pub tongue_owner: &'a mut u8,
+    /// The weights in the data of the lickers' two models, `Em_22`'s and
+    /// `Em_24`'s.
+    pub tongue_weights: &'a mut [licker::TongueWeights; 2],
     /// `BYTE_00689610`: `Em_2D`'s wait before the next wake groan.
     pub em2d_groan: &'a mut u8,
     /// The cockroaches' globals (`Re2State::swarm`).

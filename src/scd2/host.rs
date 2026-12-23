@@ -247,6 +247,9 @@ pub struct Re2State {
     pub root_stack: crate::zombie2::RootStack,
     /// `DWORD_006894f8`: the `Work_no` of the licker whose tongue is out.
     pub tongue_owner: u8,
+    /// How far the tongue's shapes are blended in in the data of the lickers'
+    /// two models, `Em_22`'s and `Em_24`'s, which a room loads afresh.
+    pub tongue_weights: [crate::zombie2::licker::TongueWeights; 2],
     /// `BYTE_00689610`: `Em_2D`'s wait before the next wake groan.
     pub em2d_groan: u8,
     /// The cockroaches' swarm (`Em_29`): `DWORD_00689590`, the ticks with
@@ -1227,6 +1230,7 @@ impl Default for Re2State {
             mirror: Mirror::default(),
             rnd: Default::default(),
             tongue_owner: 0,
+            tongue_weights: Default::default(),
             em2d_groan: 0,
             swarm: [0; 4],
             root_stack: crate::zombie2::RootStack::RECORDED,

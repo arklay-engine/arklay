@@ -1249,6 +1249,7 @@ fn run_zombie(
         claire,
         kin: Vec::new(),
         tongue_owner: &mut re2.tongue_owner,
+        tongue_weights: &mut re2.tongue_weights,
         em2d_groan: &mut re2.em2d_groan,
         swarm: &mut re2.swarm,
         common_a4,
