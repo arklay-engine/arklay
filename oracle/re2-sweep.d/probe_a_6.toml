@@ -437,9 +437,9 @@ setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114,
 requires = ["room == 6:20"]
 record = "--rush 328 --warp 60E:-26256:-18000:-22254:115:0"
 expect = { tick = 344, fields = ["fgcom"], note = "fgcom: ref=0000000000000000000000000000000000000000004000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000" }
-matched = "303/432"
-differs = "esp94 126, esp93 125, esp92 99, esp90 95, esp81 77, esp88 75, espk 72, esp82 71, espn 71, esp86 69, esp78 65, esp89 64, esp74 61, esp79 61, esp80 59, esp91 57, esp85 53, esp84 52, esp68 49, esp77 47, esp83 44, esp65 40, esp71 39, esp66 37, esp72 37, esp75 37, esp76 36, esp67 35, esp73 35, esp87 24, esp69 13, esp70 13, fgcom 1"
-frame_mean = 0.93
+matched = "431/432"
+differs = "fgcom 1"
+frame_mean = 0.77
 
 [[run]]
 name = "sweep_60e_claire_a_probe"
@@ -455,9 +455,9 @@ setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114,
 requires = ["room == 6:20"]
 record = "--start claire --rush 328 --warp 60E:-26256:-18000:-22254:115:0"
 expect = { tick = 344, fields = ["fgcom"], note = "fgcom: ref=0000000000000000000000000000000000000000004000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000" }
-matched = "307/432"
-differs = "esp93 122, esp92 119, esp94 90, esp81 76, esp88 73, espk 71, espn 71, esp82 68, esp86 67, esp78 65, esp85 65, esp79 62, esp74 61, esp89 61, esp90 60, esp80 59, esp84 50, esp68 49, esp77 46, esp83 46, esp73 44, esp65 40, esp71 39, esp76 38, esp66 37, esp72 37, esp75 36, esp67 35, esp87 26, esp91 26, esp69 13, esp70 13, fgcom 1"
-frame_mean = 0.91
+matched = "431/432"
+differs = "fgcom 1"
+frame_mean = 0.77
 
 [[run]]
 name = "sweep_60f_leon_a_probe"

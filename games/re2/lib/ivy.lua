@@ -13,8 +13,11 @@
 -- enemies but not the player. Then it runs `Sca_ck_em`, poses the parts and
 -- counts the ticks it didn't move in `vars[31]` (`+0x22d`).
 --
--- State 5's spit and the squeeze's are `Esp_call` kind 0x1D, whose `Esp_20`
--- hits and poisons the player (`esp2.rs`). A hit (`Routine_0` 2) and the
+-- State 5's spit and the squeeze's are `Esp_call` kind 0x1D. The spit from
+-- range flies on `Esp_20`, which hits and poisons the player (`esp2.rs`);
+-- the squeeze's (row 3) falls on `Esp_42`, which hits nothing and lands at
+-- a line over the held player's head, its damage being the squeeze's own.
+-- A hit (`Routine_0` 2) and the
 -- death (3, then 7) are ported for weapons 1 to 0x13, and so is the retreat
 -- at half its life (state 7). A lash or a squeeze that takes the last life
 -- kills, and it eats a player left at 0, or on their last legs in its hold
