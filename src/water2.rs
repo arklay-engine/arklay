@@ -319,6 +319,23 @@ mod tests {
         }
     }
 
+    /// `Mizu_trans`' calls of `Mizu_sub0`, by the room and the cut.
+    #[test]
+    fn rooms_408_and_40a_draw_some_cells_flat() {
+        for (room, cut, flat) in [
+            (0x08, 1, &[][..]),
+            (0x08, 2, &[0x3B, 0x3E]),
+            (0x08, 3, &[0x20, 0x27, 0x28, 0x3B, 0x3E]),
+            (0x08, 4, &[0x3B, 0x3E]),
+            (0x08, 10, &[0x3B, 0x3E]),
+            (0x0A, 9, &[]),
+            (0x0A, 10, &[3, 4, 10]),
+        ] {
+            assert_eq!(flat_cells((4, room), cut), flat, "{room:x} cut {cut}");
+        }
+        assert!(flat_cells((3, 0x0A), 10).is_empty());
+    }
+
     /// The pieces cover their cell once, facing as the model's quads do, with
     /// the whole texture over it, and go when the body leaves the cell.
     #[test]
