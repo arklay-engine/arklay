@@ -784,7 +784,7 @@ frames = [344, 775]
 setup = { pos = [-9798, 0, -20111], angle = 1953, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-9798:0:-20111:1953:0 --flag 1:1"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "0/432"
-differs = "em 432"
-frame_mean = 1.21
+expect = { tick = 537, fields = ["em"], note = "em: ref=64,-21989,-180,-21819,1920,4,0,2,0,2,0,0,0 ark=64,-21989,-180,-21819,1921,4,0,2,0,2,0,0,0" }
+matched = "421/432"
+differs = "em 11"
+frame_mean = 1.15

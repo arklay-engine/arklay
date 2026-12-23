@@ -2577,9 +2577,7 @@ frame_stride = 32
 setup = { pos = [-19920, 0, 9240], angle = 2020, health = 200, rnd = 6114, camera = 15, enemy_dest = [[0, 4592, 4336], [1, 21108, 30720]], enemy_speed = [[0, 13295, -2, -8401], [1, 838, 30720, 3429]] }
 requires = ["room == 1:16"]
 record = "--start claire --rush 328 --warp 10A:-19920:0:9240:2020:15"
-expect = { tick = 388, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,3,5,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,3,5,0" }
-matched = "44/300"
-differs = "em 256"
+expect = "match"
 frame_mean = 0.09
 reached = "room 21B"
 
@@ -3572,9 +3570,7 @@ frame_stride = 32
 setup = { pos = [-10920, 0, -9840], angle = 3101, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 1:19"]
 record = "--start claire --rush 328 --warp 10D:-10920:0:-9840:3101:0"
-expect = { tick = 388, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,3,5,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,3,5,0" }
-matched = "44/300"
-differs = "em 256"
+expect = "match"
 frame_mean = 0.11
 reached = "room 21B"
 

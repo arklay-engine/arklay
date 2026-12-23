@@ -6923,12 +6923,10 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-9600, 0, -19920], angle = 23, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-9600, 0, -19920], angle = 23, health = 200, rnd = 6114, camera = 0, enemy_dest = [["10A:0", 4592, 4336], ["10A:1", 21108, 30720]], enemy_speed = [["10A:0", 13295, -2, -8401], ["10A:1", 838, 30720, 3429]] }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-9600:0:-19920:23:0"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "258/300"
-differs = "em 42"
+expect = "match"
 frame_mean = 0.14
 reached = "room 10A"
 
@@ -6947,9 +6945,7 @@ frame_stride = 32
 setup = { pos = [-10680, 0, -26400], angle = 895, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-10680:0:-26400:895:4"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "258/300"
-differs = "em 42"
+expect = "match"
 frame_mean = 0.14
 reached = "room 10D"
 
@@ -6968,10 +6964,10 @@ frame_stride = 32
 setup = { pos = [-18240, 0, -21960], angle = 2048, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-18240:0:-21960:2048:2"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "0/300"
-differs = "em 300"
-frame_mean = 1.52
+expect = { tick = 413, fields = ["em"], note = "em: ref=64,-21989,-180,-21819,1920,4,0,2,0,2,0,0,0 ark=64,-21989,-180,-21819,1921,4,0,2,0,2,0,0,0" }
+matched = "289/300"
+differs = "em 11"
+frame_mean = 1.51
 reached = "yes"
 
 [[run]]
@@ -6989,9 +6985,9 @@ frame_stride = 32
 setup = { pos = [-21970, 0, -23400], angle = 0, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-21970:0:-23400:0:3"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "0/300"
-differs = "em 300"
+expect = { tick = 355, fields = ["em"], note = "em: ref=64,-21989,-180,-21819,1920,4,0,1,0,2,27,0,0 ark=64,-21989,-180,-21819,1921,4,0,1,0,2,27,0,0" }
+matched = "292/300"
+differs = "em 8"
 frame_mean = 2.28
 reached = "yes"
 
@@ -7010,10 +7006,8 @@ frame_stride = 32
 setup = { pos = [-21960, 0, -23280], angle = 3098, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-21960:0:-23280:3098:3"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "0/300"
-differs = "em 300"
-frame_mean = 2.1
+expect = "match"
+frame_mean = 2.09
 reached = "yes"
 
 [[run]]
@@ -7031,9 +7025,9 @@ frame_stride = 32
 setup = { pos = [-16210, 0, -24360], angle = 0, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-16210:0:-24360:0:2"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "0/300"
-differs = "em 300"
+expect = { tick = 355, fields = ["em"], note = "em: ref=64,-21989,-180,-21819,1920,4,0,1,0,2,27,0,0 ark=64,-21989,-180,-21819,1921,4,0,1,0,2,27,0,0" }
+matched = "291/300"
+differs = "em 9"
 frame_mean = 0.65
 reached = "yes"
 
@@ -7052,9 +7046,7 @@ frame_stride = 32
 setup = { pos = [-18240, 0, -20400], angle = 3014, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-18240:0:-20400:3014:2"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "0/300"
-differs = "em 300"
+expect = "match"
 frame_mean = 0.54
 reached = "yes"
 
