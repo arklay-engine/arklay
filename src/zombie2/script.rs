@@ -16910,7 +16910,7 @@ mod tests {
         }
 
         /// `FUN_004a3f30`: the neck keeps its turn, and is drawn with it in
-        /// twelve bits, one short the other way; none under `Neck_flg`'s 1.
+        /// twelve bits, one short the other way.
         /// Part 10's weights tip it back on the second form alone, by 0x2c8
         /// at most.
         #[test]
@@ -16919,7 +16919,6 @@ mod tests {
                 let setup = format!(
                     "w.r = {{ [0] = 1, 13, 0, 0 }} w.vars[8] = 99 w.vars[41] = 0 DRAWN = 99
                      {setup}
-                     function e:neck_flags() return NECK or 0 end
                      function e:set_neck_turn(v) DRAWN = v end
                      function e:neck_turn() return DRAWN end
                      function e:set_neck_pitch(v) PITCH = v end
@@ -16934,7 +16933,6 @@ mod tests {
             };
             assert_eq!(neck("w.vars[41] = 5 BY = 16"), (21, 21, 0));
             assert_eq!(neck("w.vars[41] = 5 BY = -16"), (-11, -10, 0));
-            assert_eq!(neck("w.vars[41] = 5 NECK = 1"), (5, 0, 0));
             assert_eq!(neck("w.vars[29] = 0x1000"), (0, 0, 0), "the first form");
             assert_eq!(neck("KIND = 1 w.vars[29] = 0x1000"), (0, 0, -358));
             assert_eq!(neck("KIND = 1 w.vars[27] = 9 w.vars[30] = 9"), (0, 0, -2));

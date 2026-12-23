@@ -2443,18 +2443,14 @@ local TIPS <const> = { [0] = -128, -358, -412, -512 }
 -- (`Rot_neck_em_n`), or back to its pose under `Neck_flg`'s 2, and is
 -- turned for the draw by what is left of the turn in twelve bits, less
 -- 0xfff (not 0x1000) past 0x800, as G5's. The second form's swelling part
--- 10 tips it back too, by 0x2c8 at most. Under `Neck_flg`'s 1 (the bite)
--- the original draws the low bits of its work's address as the turn, which
--- is taken as none here.
+-- 10 tips it back too, by 0x2c8 at most.
 local function neck(e)
     e:set_neck_turn(i16(e:var(NECK_TURN)))
     e:rot_neck_part(0x1A, 0x10, 0xE4)
     local turn = e:neck_turn()
     e:set_var(NECK_TURN, turn)
     local drawn = turn & 0xFFF
-    if e:neck_flags() & 1 ~= 0 then
-        drawn = 0
-    elseif drawn > 0x800 then
+    if drawn > 0x800 then
         drawn = drawn - 0xFFF
     end
     e:set_neck_turn(drawn)
