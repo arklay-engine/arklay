@@ -6,6 +6,8 @@
 //! end, and outside any `if` it just ends the task's tick. Everything that is
 //! not control flow, flags or variables goes to the [`Host`].
 
+use std::collections::BTreeSet;
+
 use super::opcode::{self, Op};
 use super::{ProcList, Scripts};
 
@@ -96,6 +98,11 @@ enum Active {
     Main,
 }
 
+/// The flags (bank and index) that take the game from the player while they
+/// are up: `fg_stop`'s top bit, under which `Player_move` returns at once, and
+/// its `0x1000000`, which stops the input.
+pub const PLAYER_STOPS: [(u8, u8); 2] = [(2, 0), (2, 7)];
+
 /// A room's script run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Vm {
@@ -103,6 +110,11 @@ pub struct Vm {
     main: Vec<Vec<u8>>,
     active: Active,
     tasks: [Task; TASKS],
+    /// The main procedures that have been started or called so far.
+    started: Vec<bool>,
+    /// Where one of the [`PLAYER_STOPS`] has been raised so far: the main
+    /// procedure, and the instruction's offset in it.
+    stopped: BTreeSet<(u8, usize)>,
 }
 
 fn procedures(list: &ProcList) -> Vec<Vec<u8>> {
@@ -120,6 +132,8 @@ impl Vm {
             main: procedures(&scripts.main),
             active: Active::Main,
             tasks: std::array::from_fn(|_| Task::default()),
+            started: vec![false; scripts.main.procs.len()],
+            stopped: BTreeSet::new(),
         }
     }
 
@@ -147,6 +161,28 @@ impl Vm {
             calls: Vec::new(),
             running: proc < procs,
         };
+        if !matches!(self.active, Active::Init) || task != 0 {
+            self.mark_started(proc);
+        }
+    }
+
+    fn mark_started(&mut self, proc: usize) {
+        if let Some(started) = self.started.get_mut(proc) {
+            *started = true;
+        }
+    }
+
+    /// The main procedures that have been started or called so far, for the
+    /// checks over every room's events.
+    pub fn started(&self) -> impl Iterator<Item = u8> + '_ {
+        let started = self.started.iter().enumerate();
+        started.filter_map(|(proc, started)| started.then_some(proc as u8))
+    }
+
+    /// Where one of the [`PLAYER_STOPS`] has been raised so far: the main
+    /// procedure, and the instruction's offset in it.
+    pub fn stopped(&self) -> &BTreeSet<(u8, usize)> {
+        &self.stopped
     }
 
     /// Run the room's init procedure to its end: the original runs it inside
@@ -522,6 +558,9 @@ impl Vm {
                     },
                 );
                 self.tasks[index].calls.push(caller);
+                if self.active == Active::Main {
+                    self.mark_started(target);
+                }
             }
             0x19 => {
                 self.leave(index);
@@ -568,6 +607,12 @@ impl Vm {
             0x22 => {
                 frame.pc = next;
                 host.set_flag(byte(1), byte(2), byte(3));
+                if PLAYER_STOPS.contains(&(byte(1), byte(2)))
+                    && byte(3) == 1
+                    && (index != 0 || !matches!(self.active, Active::Init))
+                {
+                    self.stopped.insert((proc as u8, pc));
+                }
             }
             0x23 => {
                 frame.pc = next;
@@ -727,6 +772,8 @@ mod tests {
     fn vm(main: Vec<Vec<u8>>) -> Vm {
         Vm {
             init: Vec::new(),
+            started: vec![false; main.len()],
+            stopped: BTreeSet::new(),
             main,
             active: Active::Main,
             tasks: std::array::from_fn(|_| Task::default()),
