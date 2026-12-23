@@ -5548,7 +5548,7 @@ mod tests {
         zombie.thrown[0].matrix.t[1] = -100;
         assert_eq!(draw(&mut zombie), [(10, 15, -1800)]);
         assert_eq!(draw(&mut zombie), [(10, 15, -1800)]);
-        assert_eq!(draw(&mut zombie), [], "gone at its landing");
+        assert!(draw(&mut zombie).is_empty(), "gone at its landing");
     }
 
     /// A part already thrown off the body (an arm `Em10_Damage` takes on

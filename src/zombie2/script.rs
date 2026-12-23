@@ -8369,7 +8369,7 @@ mod tests {
                     };
                     assert_eq!(rgb(weapon, 0x808080), expected, "weapon {weapon:#x}");
                 }
-                assert_eq!(rgb(0xB, 0x484848), [], "acid on a burnt one");
+                assert!(rgb(0xB, 0x484848).is_empty(), "acid on a burnt one");
                 let dead = licker_tick(script, 3, 2, 0x808080).globals();
                 assert_eq!(dead.get::<u32>("ALONE").unwrap(), 0x3F_FFFF);
             }
