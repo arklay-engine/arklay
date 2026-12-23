@@ -4391,8 +4391,8 @@ fn re2_mask_quads(layer: &MaskLayer<'_>, offset: [i32; 2]) -> Vec<MaskQuad> {
 }
 
 /// Every ground shadow's projected commands in `DrawFadeSpr`'s queue order,
-/// the items [`collect_shadow`] submits to the painter's sort. RE2's
-/// (`Kage_work_sort`) lie on their grounds, with no step from one to the next.
+/// the items [`collect_shadow`] submits to the painter's sort. RE2
+/// (`Kage_work_sort`) has no step from one to the next.
 pub(crate) fn shadow_polys<'a>(shadows: &[Shadow<'a>], camera: &Camera) -> Vec<ShadowPoly<'a>> {
     let mut items = Vec::new();
     for (layer, &index) in shadow_order(shadows, camera).iter().enumerate() {
@@ -4590,6 +4590,10 @@ fn collect_shadow<'a>(
     if half_w <= 0 || half_h <= 0 {
         return;
     }
+    if camera.centre_only {
+        collect_re2_shadow(shadow, [half_w, half_h], camera, items);
+        return;
+    }
     let (rotation, t) = shadow_matrix(shadow, layer, camera);
     let mut cvx = [0i32; 4];
     let mut cvy = [0i32; 4];
@@ -4648,18 +4652,12 @@ fn collect_shadow<'a>(
     let lift = shadow.lift;
     let t1 = t[1];
     let color = shadow.tint.map(|byte| f32::from(byte) * (1.0 / 255.0));
-    // RE1's `DrawFadeSpr` projects about the fixed 160/120 centre: the shadow
-    // never follows the screen offset or shake the models and masks do. RE2's
-    // (`Marni_kage_disp`) goes with them.
-    let offset = if camera.centre_only {
-        camera.screen
-    } else {
-        [0, 0]
-    };
+    // `DrawFadeSpr` projects about the fixed 160/120 centre: the shadow never
+    // follows the screen offset or shake the models and masks do.
     let corner = |k: usize| {
         let [vx, vy, vz, u, v] = ring[k];
-        let px = (vx * focal) / vz + CENTER_X + offset[0];
-        let py = ((t1 + lift - (vy - t1)) * focal) / vz + CENTER_Y + offset[1];
+        let px = (vx * focal) / vz + CENTER_X;
+        let py = ((t1 + lift - (vy - t1)) * focal) / vz + CENTER_Y;
         let wz = f32::from(vz.min(30000) as i16);
         crate::raster::GlVertex {
             x: f32::from(px as i16),
@@ -4671,7 +4669,18 @@ fn collect_shadow<'a>(
             color: [color[0], color[1], color[2], 1.0],
         }
     };
-    let last = ring.len() - 1;
+    let ring: Vec<_> = (0..ring.len()).map(corner).collect();
+    let sort_z = (cvz[0] + cvz[1] + cvz[2] + cvz[3]) / 4;
+    items.push(SceneItem::Shadow(ShadowPoly {
+        key: triangle_depth_key(f64::from(sort_z.max(0))),
+        triangles: shadow_fans(&ring),
+        texture: shadow.texture,
+    }));
+}
+
+/// A clipped shadow's two-triangle fans, one for up to four corners and two
+/// for the fifth.
+fn shadow_fans(ring: &[crate::raster::GlVertex]) -> Vec<[crate::raster::GlVertex; 3]> {
     let commands: &[[usize; 4]] = if ring.len() > 4 {
         &[[0, 1, 2, 3], [0, 3, 4, 4]]
     } else {
@@ -4679,15 +4688,76 @@ fn collect_shadow<'a>(
     };
     let mut triangles = Vec::with_capacity(4);
     for command in commands {
-        let quad = command.map(|k| corner(k.min(last)));
+        let quad = command.map(|k| ring[k.min(ring.len() - 1)]);
         triangles.push([quad[0], quad[1], quad[2]]);
         triangles.push([quad[0], quad[2], quad[3]]);
     }
+    triangles
+}
 
-    let sort_z = (cvz[0] + cvz[1] + cvz[2] + cvz[3]) / 4;
+/// RE2's shadow (`Marni_kage_disp`): a quad that Marni transforms and
+/// projects as it does a model (`TransObjectNgTin3_VinsNins`), in floating
+/// point ([`RefProjection`]), about the same centre and with the same near
+/// plane. No corner is rounded to a whole pixel, as RE1's are.
+fn collect_re2_shadow<'a>(
+    shadow: &Shadow<'a>,
+    [half_w, half_h]: [i32; 2],
+    camera: &Camera,
+    items: &mut Vec<SceneItem<'a>>,
+) {
+    let near = re2_near_clip(camera.fov);
+    let local = anim::Mat4x3 {
+        r: crate::player::rot_matrix_y(shadow.angle),
+        t: shadow.pos,
+    };
+    let projection = RefProjection::new(camera, &local);
+    let lift = f64::from(shadow.lift);
+    // Each corner's view-space place and its texture coordinates, around the
+    // quad's edge.
+    let edge = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(u, v)| {
+        let x = f64::from(half_w) * (2.0 * u - 1.0);
+        let z = f64::from(half_h) * (1.0 - 2.0 * v);
+        let [x, y, z] = projection.view([x, 0.0, z]);
+        [x, y - lift, z, u, v]
+    });
+    let mut ring: Vec<[f64; 5]> = Vec::with_capacity(5);
+    for (index, a) in edge.iter().enumerate() {
+        let b = &edge[(index + 1) & 3];
+        let a_in = a[2] >= near;
+        if a_in {
+            ring.push(*a);
+        }
+        if a_in != (b[2] >= near) {
+            let t = (near - a[2]) / (b[2] - a[2]);
+            ring.push(std::array::from_fn(|axis| {
+                a[axis] + (b[axis] - a[axis]) * t
+            }));
+        }
+    }
+    if ring.is_empty() {
+        return;
+    }
+    let color = shadow.tint.map(|byte| f32::from(byte) * (1.0 / 255.0));
+    let ring: Vec<_> = ring
+        .into_iter()
+        .map(|[vx, vy, vz, u, v]| {
+            let [x, y] = projection.screen([vx, vy, vz]);
+            let w = vz.min(30000.0) as f32;
+            crate::raster::GlVertex {
+                x,
+                y,
+                depth: depth_ndc(w),
+                w,
+                u: u as f32,
+                v: v as f32,
+                color: [color[0], color[1], color[2], 1.0],
+            }
+        })
+        .collect();
+    let sort_z = edge.iter().map(|corner| corner[2]).sum::<f64>() / 4.0;
     items.push(SceneItem::Shadow(ShadowPoly {
-        key: triangle_depth_key(f64::from(sort_z.max(0))),
-        triangles,
+        key: triangle_depth_key(sort_z.max(0.0)),
+        triangles: shadow_fans(&ring),
         texture: shadow.texture,
     }));
 }
@@ -4924,9 +4994,15 @@ impl Camera {
     /// matrix everything in the room is drawn through ([`Camera::stored`]).
     /// Its screen offset is the projection centre's alone.
     pub fn from_re2_cut(cut: &Cut) -> Self {
+        Self::from_re2_view(cut.pos, cut.look_at, cut.fov)
+    }
+
+    /// [`Camera::from_re2_cut`] for a view that is no cut's: a game over's or
+    /// a door's own `Set_view`.
+    pub fn from_re2_view(from: [i32; 3], to: [i32; 3], fov: i32) -> Self {
         Self {
             centre_only: true,
-            ..Self::from_set_view(cut.pos, cut.look_at, cut.fov)
+            ..Self::from_set_view(from, to, fov)
         }
     }
 
@@ -8761,13 +8837,18 @@ mod tests {
             assert_eq!((shifted.x, shifted.y), (plain.x, plain.y));
         }
         // RE2's go with the models.
-        camera.centre_only = true;
-        let mut shaken = Vec::new();
-        collect_shadow(&shadow, 0, &camera, &mut shaken);
-        let [SceneItem::Shadow(shifted)] = &shaken[..] else {
-            panic!("expected one shaken shadow");
+        let re2 = |screen| {
+            camera.centre_only = true;
+            camera.screen = screen;
+            let mut items = Vec::new();
+            collect_shadow(&shadow, 0, &camera, &mut items);
+            let Some(SceneItem::Shadow(poly)) = items.pop() else {
+                panic!("expected one shadow");
+            };
+            shadow_corners(&poly)
         };
-        for (plain, shifted) in shadow_corners(plain).iter().zip(&shadow_corners(shifted)) {
+        let [plain, shifted] = [[0, 0], [4, -3]].map(re2);
+        for (plain, shifted) in plain.iter().zip(&shifted) {
             assert_eq!((shifted.x, shifted.y), (plain.x + 4.0, plain.y - 3.0));
         }
 
@@ -9319,7 +9400,34 @@ mod tests {
         let [first, last] = rows(&camera);
         assert_ne!(first, last);
         camera.centre_only = true;
-        assert_eq!(rows(&camera), [first.clone(), first]);
+        let [first, last] = rows(&camera);
+        assert_eq!(first, last);
+    }
+
+    /// `Marni_kage_disp`'s quad goes through the models' float projection:
+    /// each corner is where a model's vertex there would be, between pixels.
+    #[test]
+    fn an_re2_shadows_corners_are_projected_as_a_models_are() {
+        let texture = solid_image(1, 1, [255, 255, 255, 128]);
+        let shadow = shadow_at([30, 100, 1000], 410, 290, &texture);
+        let camera = Camera::from_re2_view([0; 3], [0, 0, 1000], 200);
+        let corners = shadow_corners(&shadow_polys(&[shadow], &camera)[0]);
+        let local = anim::Mat4x3 {
+            r: crate::player::rot_matrix_y(shadow.angle),
+            t: shadow.pos,
+        };
+        let projection = RefProjection::new(&camera, &local);
+        let quad = [
+            (-410.0, 290.0),
+            (410.0, 290.0),
+            (410.0, -290.0),
+            (-410.0, -290.0),
+        ];
+        for (corner, (x, z)) in corners.iter().zip(quad) {
+            let (at, depth) = projection.project([x, 0.0, z]).unwrap();
+            assert_eq!(([corner.x, corner.y], corner.w), (at, depth));
+        }
+        assert!(corners.iter().any(|corner| corner.y.fract() != 0.0));
     }
 
     /// The ring corners of a single-command shadow: the fan (0,1,2) + (0,2,3).
@@ -9455,6 +9563,21 @@ mod tests {
         assert_eq!([corners[2].x, corners[2].w], [939.0, 128.0]);
         assert_eq!([corners[3].x, corners[3].w], [-619.0, 128.0]);
         assert_eq!(corners[2].v, 1672.0 / 4096.0);
+    }
+
+    /// RE2's goes through the models' transform, whose near plane is `H / 2`.
+    #[test]
+    fn an_re2_shadow_is_clipped_where_a_model_is() {
+        let texture = solid_image(1, 1, [255, 255, 255, 128]);
+        let shadow = shadow_at([0, 0, 0], 500, 700, &texture);
+        let camera = Camera {
+            centre_only: true,
+            ..straight_camera()
+        };
+        let corners = shadow_corners(&shadow_polys(&[shadow], &camera)[0]);
+        let clipped = corners.iter().filter(|corner| corner.w == 100.0);
+        assert_eq!(clipped.count(), 2);
+        assert!(corners.iter().all(|corner| corner.w >= 100.0));
     }
 
     #[test]

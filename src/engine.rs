@@ -21337,7 +21337,7 @@ fn re2_player_shadow<'a>(
     if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
         return None;
     }
-    re2_shadow(
+    let shadow = re2_shadow(
         room,
         &game.objects.records,
         player_state,
@@ -21349,7 +21349,10 @@ fn re2_player_shadow<'a>(
         tween::Key::Player,
         tween,
         texture,
-    )
+    )?;
+    // `Marni_kage9_disp` (`0x43b873`) takes 2 off the view-space Y, which
+    // `Marni_kage_disp` leaves for the others.
+    Some(render::Shadow { lift: -2, ..shadow })
 }
 
 /// The shadow of the legs a zombie in `slot` left behind (`+0x224`), which goes
@@ -21395,12 +21398,27 @@ fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
 /// player's nine-piece one is `Kage_work9_sort`'s): Claire's room 404 in
 /// scenario B, and cut 3 of her room 410.
 fn re2_no_shadows_but_the_players(game: &game::GameState, cut: usize) -> bool {
+    let origin = game.origin();
     game.re2.flag(1, crate::scd2::host::STATUS_PLAYER)
-        && match (game.id.stage, game.id.room) {
+        && match (origin.stage, origin.room) {
             (4, 0x04) => game.re2.in_scenario_b(),
             (4, 0x10) => cut == 3,
             _ => false,
         }
+}
+
+/// The characters whose shadows a frame draws in `cut`, by slot: those in
+/// play whose shadow shows at all, and none where `Kage_work_sort` leaves
+/// first.
+fn re2_shadowed_characters(
+    game: &game::GameState,
+    cut: usize,
+) -> impl Iterator<Item = (usize, &crate::scd2::host::Character)> {
+    let hidden = re2_no_shadows_but_the_players(game, cut);
+    let characters = game.re2.characters.0.iter().enumerate();
+    characters
+        .filter_map(|(slot, character)| Some((slot, character.as_deref()?)))
+        .filter(move |(_, c)| !hidden && c.be_flg & 1 != 0 && re2_shadow_drawn(c.id, c.be_flg))
 }
 
 /// A character's shadow's half sizes, `grown` by its pool of blood: its own,
@@ -27200,7 +27218,7 @@ fn render_frame_on(
     // ARRANGE MODE's game over: `Spiral_move`'s `Set_view` and
     // `SetGeomScreen(0xD0)`.
     let camera = match game.re2_die_camera {
-        Some((eye, target)) => Camera::from_set_view(eye, target, 0xD0),
+        Some((eye, target)) => Camera::from_re2_view(eye, target, 0xD0),
         None => camera,
     };
     // Extreme Battle's door: `FUN_004CBCA0`'s `Set_view` and
@@ -27209,7 +27227,7 @@ fn render_frame_on(
     let camera = match &ex_door {
         Some(view) => {
             let (eye, target, screen) = view.camera;
-            Camera::from_set_view(eye, target, screen)
+            Camera::from_re2_view(eye, target, screen)
         }
         None => camera,
     };
@@ -27283,21 +27301,13 @@ fn render_frame_on(
         if let Some(shadow) = re2_player_shadow(game, room, player_state, tween, texture) {
             shadow_list.push(shadow);
         }
-        let hidden = re2_no_shadows_but_the_players(game, room.current_cut);
-        for (slot, character) in game.re2.characters.0.iter().enumerate() {
-            let shown = |c: &&crate::scd2::host::Character| !hidden && c.be_flg & 1 != 0;
-            let Some(character) = character.as_deref().filter(shown) else {
-                continue;
-            };
+        for (slot, character) in re2_shadowed_characters(game, room.current_cut) {
             // `Em10_Scenario` turns a body's shadow into its pool of blood.
             let pool = character
                 .zombie
                 .as_ref()
                 .filter(|_| character.work.routine[0] == 7)
                 .map(|zombie| i32::from(zombie.pool));
-            if !re2_shadow_drawn(character.id, character.be_flg) {
-                continue;
-            }
             let kage = character.kage;
             let Some(half) = re2_shadow_half(character, pool.unwrap_or(0)) else {
                 continue;
@@ -56700,6 +56710,32 @@ end
         assert!(hidden(true, true, 4, 0x10, 3) && hidden(true, false, 4, 0x10, 3));
         assert!(!hidden(true, true, 4, 0x10, 2) && !hidden(false, true, 4, 0x10, 3));
         assert!(!hidden(true, true, 3, 0x04, 3));
+
+        // The draw's own list: Sherry's goes in Claire's cut 3 of 410, and
+        // those not in play or with no shadow of their own go anywhere.
+        let mut game = game::GameState::default();
+        game.re2.set_flag(1, STATUS_PLAYER, 1);
+        (game.id.stage, game.id.room) = (4, 0x10);
+        let body = |id, be_flg| {
+            let mut body = crate::character2::tests::ada(0);
+            (body.id, body.be_flg) = (id, be_flg);
+            Some(Box::new(body))
+        };
+        game.re2.characters.0 = vec![None, body(0x45, 1), body(0x4A, 1), body(0x10, 0)];
+        let slots = |game: &game::GameState, cut| -> Vec<_> {
+            re2_shadowed_characters(game, cut)
+                .map(|(slot, _)| slot)
+                .collect()
+        };
+        assert_eq!(slots(&game, 2), [1]);
+        assert!(slots(&game, 3).is_empty());
+        // A copy of the room under another number plays as 410 does.
+        let origin = game.id;
+        game.id.room = 0x20;
+        assert_eq!(slots(&game, 3), [1]);
+        let copy = ((4, 0x20), (origin.stage, origin.room));
+        game.origins = crate::state::RoomOrigins::new([copy]);
+        assert!(slots(&game, 3).is_empty());
     }
 
     /// `Spl_in4a` frees Marvin's shadow (`pKage_work->Be_flg` 0): what is
@@ -57770,10 +57806,11 @@ end
             game.re2.player.be_flg = be_flg;
             let room = &session.loaded.room;
             let mut tween = tween::Tween::default();
-            re2_player_shadow(&game, room, &session.player, &mut tween, &texture).is_some()
+            re2_player_shadow(&game, room, &session.player, &mut tween, &texture)
+                .map(|shadow| shadow.lift)
         };
-        assert!(drawn(1));
-        assert!(!drawn(1 | crate::zombie2::BE_NO_SHADOW));
+        assert_eq!(drawn(1), Some(-2), "`Marni_kage9_disp` draws it 2 higher");
+        assert_eq!(drawn(1 | crate::zombie2::BE_NO_SHADOW), None);
     }
 
     /// A body's shadow lies on `Game_loop`'s `Ground`: the records its `Sc_id`
@@ -57890,6 +57927,9 @@ end
             body.work.kind = kind;
             assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [55, 0, 0]));
         }
+        // With no draw latched: under the body.
+        body.work.kage_probe = None;
+        assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [7, 0, 0]));
     }
 
     /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body
