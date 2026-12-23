@@ -248,7 +248,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26280, 0, -22920], angle = 2084, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-26280, 0, -22920], angle = 2084, health = 200, rnd = 6114, camera = 0, enemy_dest = [["702:0", -22482, 128]], enemy_speed = [["702:0", -2258, 129, -451]] }
 requires = ["room == 7:1"]
 record = "--start claire --rush 328 --warp 701:-26280:0:-22920:2084:0"
 expect = "match"
@@ -377,7 +377,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26160, 0, -22920], angle = 2079, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [-26160, 0, -22920], angle = 2079, health = 200, rnd = 6114, camera = 6, enemy_dest = [["702:0", -22482, 128]], enemy_speed = [["702:0", -2258, 129, -451]] }
 requires = ["room == 7:1"]
 record = "--rush 328 --warp 701:-26160:0:-22920:2079:6"
 expect = "match"
