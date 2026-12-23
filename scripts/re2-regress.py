@@ -357,8 +357,8 @@ def setup_place(run: dict) -> dict[str, tuple[int, ...] | str]:
         given = {key: run.get("setup", {}).get(key) for key in calls}
         return {key: tuple(value) if key == "pos" else (value,) for key, value in given.items() if value is not None}
     path = INPUTS / run["setup_script"]
-    text = path.read_text(encoding="utf-8") if path.is_file() else ""
-    text = re.sub(r"--\[\[.*?\]\]|--[^\n]*", "", text, flags=re.DOTALL)
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"--\[(=*)\[.*?\]\1\]|--[^\n]*", "", text, flags=re.DOTALL)
     place = {}
     for key, call in calls.items():
         if found := re.findall(rf"\b{call}\s*\(([^)]*)\)", text):
@@ -376,10 +376,15 @@ def start_place_fault(run: dict) -> str | None:
     setup that gives where the push left them has the first test find the pushed place's cut (#1281)."""
     if "--w" not in run.get("record", "") or run.get("offset", 344) != 344 or run.get("ui", "game") != "game":
         return None
+    if run.get("setup_script") and not (INPUTS / run["setup_script"]).is_file():
+        return None  # the run says that the script is missing
     warp = record_args(run).warp
     if not warp:
         return None
-    x, y, z, angle, *cut = (int(part, 0) for part in warp.split(":")[1:])
+    try:
+        x, y, z, angle, *cut = (int(part, 0) for part in warp.split(":")[1:])
+    except ValueError:
+        return f"its record's --warp {warp} isn't ROOM:X:Y:Z:ANGLE[:CUT]"
     wanted = {"pos": (x, y, z), "angle": (angle & 0xFFF,), "camera": (cut[0] if cut else 0,)}
     given = {"pos": "none", "angle": (0,), "camera": (0,), **setup_place(run)}
     if not isinstance(given["angle"], str):
@@ -2485,17 +2490,21 @@ def self_test_start_place() -> str | None:
             return f"start place: a run that starts at its warp, or isn't compared from it, is refused: {fault}"
     for run, said in [(table(camera=1), "camera 1 (the warp's is 0)"), (table(warp + ":2"), "camera 0 (the warp's is 2)"),
                       ({**table(), "setup": {"pos": good["pos"]}}, "angle 0 (the warp's is 1024)"),
-                      ({**table(), "setup": {"angle": 1024}}, "pos none")]:
+                      ({**table(), "setup": {"angle": 1024}}, "pos none"),
+                      (table("--warp 103:1:2:3"), "--warp 103:1:2:3 isn't ROOM:"), (table("--warp 103:a:2:3:0"), "--warp 103:a:2:3:0 isn't ROOM:")]:
         if said not in (start_place_fault(run) or ""):
             return f"start place: {said!r} is not said of {run['setup']}: {start_place_fault(run)!r}"
     with tempfile.TemporaryDirectory() as folder:
         script = Path(folder) / "x.lua"
         for place, said in [("-21400, -5400, -13317", ""), ("-21456, -5400, -13317", "pos -21456"), ("x, -5400, -13317", "pos x, -5400")]:
             script.write_text(f"local api = ...\napi:set_player_pos ({place})\n--[[ api:set_player_angle(1)\n"
-                              "api:set_player_pos(9, 9, 9) ]]\napi:set_player_angle(0x400) -- api:set_player_angle(9)\n")
+                              "api:set_player_pos(9, 9, 9) ]]\n--[==[\napi:set_player_pos(9, 9, 9)\n]] ]==]\n"
+                              "api:set_player_angle(0x400) -- api:set_player_angle(9)\n")
             fault = start_place_fault({"name": "x", "setup_script": str(script), "record": warp}) or ""
             if said not in fault or bool(said) != bool(fault):
                 return f"start place: a setup script at {place} gives {fault!r}"
+        if fault := start_place_fault({"name": "x", "setup_script": str(Path(folder) / "gone.lua"), "record": warp}):
+            return f"start place: a missing setup script gives {fault!r}"
     for run in load_manifest(MANIFEST)[1]:
         if fault := start_place_fault(run):
             return f"{run['name']}: {fault}"
