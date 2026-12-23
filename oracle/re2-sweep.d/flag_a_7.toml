@@ -333,9 +333,9 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg", "pneck"], note = "msg: ref=1 ark=0; pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
+expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
 matched = "219/300"
-differs = "msg 81, pneck 1"
+differs = "msg 81"
 
 [[run]]
 name = "sweep_703_claire_a_flag_4_136"
@@ -349,9 +349,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 136]] }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:136 --areas"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 
 [[run]]
 name = "sweep_703_claire_a_flag_4_137"
@@ -365,9 +363,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 137]] }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:137 --areas"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 
 [[run]]
 name = "sweep_703_claire_a_flag_4_140"
@@ -381,9 +377,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 140]] }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:140 --areas"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 
 [[run]]
 name = "sweep_703_claire_a_flag_4_141"
@@ -411,9 +405,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 169]] }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:169 --areas"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 
 [[run]]
 name = "sweep_703_claire_a_flag_4_186"
@@ -427,9 +419,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 186]] }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:186 --areas"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 
 [[run]]
 name = "sweep_703_claire_a_flag_4_191"
@@ -443,9 +433,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 191]] }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:191 --areas"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 
 [[run]]
 name = "sweep_703_claire_a_flag_4_254"
@@ -459,9 +447,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 254]] }
 requires = ["room == 7:3"]
 record = "--start claire --rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:254 --areas"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13894,-2346,-21122 ark=-13902,-2346,-21118" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 
 [[run]]
 name = "sweep_703_leon_a_flag_11_31"
@@ -473,9 +459,9 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["mot", "msg", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; msg: ref=1 ark=0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831" }
+expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
 matched = "208/300"
-differs = "mot 92, msg 92, pneck 92, p.x 91, p.z 91"
+differs = "msg 92"
 
 [[run]]
 name = "sweep_703_leon_a_flag_4_136"
@@ -487,9 +473,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 136]] }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:136 --areas"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "208/300"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
+expect = "match"
 
 [[run]]
 name = "sweep_703_leon_a_flag_4_137"
@@ -501,9 +485,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 137]] }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:137 --areas"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "208/300"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
+expect = "match"
 
 [[run]]
 name = "sweep_703_leon_a_flag_4_140"
@@ -515,9 +497,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 140]] }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:140 --areas"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "208/300"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
+expect = "match"
 
 [[run]]
 name = "sweep_703_leon_a_flag_4_141"
@@ -541,9 +521,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 169]] }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:169 --areas"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "208/300"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
+expect = "match"
 
 [[run]]
 name = "sweep_703_leon_a_flag_4_186"
@@ -555,9 +533,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 186]] }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:186 --areas"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "208/300"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
+expect = "match"
 
 [[run]]
 name = "sweep_703_leon_a_flag_4_191"
@@ -569,9 +545,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 191]] }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:191 --areas"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "208/300"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
+expect = "match"
 
 [[run]]
 name = "sweep_703_leon_a_flag_4_254"
@@ -583,9 +557,7 @@ frame_stride = 32
 setup = { pos = [-13568, 0, -20536], angle = 1296, health = 200, rnd = 6114, camera = 0, flags = [[4, 254]] }
 requires = ["room == 7:3"]
 record = "--rush 328 --warp 703:-13568:0:-20536:1296:0 --flag 4:254 --areas"
-expect = { tick = 344, fields = ["mot", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,19,1,0,0,82,0,0 ark=0,0,19,0,6,0,0,0,0; p.x: ref=-13884 ark=-13836; p.z: ref=-20899 ark=-20831; pneck: ref=-13785,-2490,-20760 ark=-13797,-2514,-20742" }
-matched = "208/300"
-differs = "mot 92, pneck 92, p.x 91, p.z 91"
+expect = "match"
 
 [[run]]
 name = "sweep_704_claire_a_flag_4_137"

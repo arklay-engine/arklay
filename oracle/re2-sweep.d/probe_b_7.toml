@@ -12,10 +12,10 @@ frames = [344, 775]
 setup = { pos = [-1430, 0, -6160], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[1, 1]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:-1430:0:-6160:1024:5 --flag 1:1"
-expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1110,0,-6087,0,4,0,1,0,0,1,0,0" }
-matched = "103/432"
-differs = "es 329"
-frame_mean = 0.17
+expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
+matched = "431/432"
+differs = "es 1"
+frame_mean = 0.1
 
 [[run]]
 name = "sweep_700_claire_b_probe"

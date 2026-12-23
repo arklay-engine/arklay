@@ -30,7 +30,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-20822, 0, -22428], angle = 3072, health = 200, rnd = 6114, camera = 1, flags = [[3, 192]] }
+setup = { pos = [-20760, 0, -22560], angle = 3072, health = 200, rnd = 6114, camera = 1, flags = [[3, 192]] }
 requires = ["room == 5:0"]
 record = "--rush 328 --warp 500:-20760:0:-22560:3072:1 --flag 3:192"
 expect = "match"
@@ -52,7 +52,7 @@ record = "--rush 328 --warp 500:-15960:0:-22800:0:0"
 expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=0" }
 matched = "290/300"
 differs = "cam 10"
-frame_mean = 3.9
+frame_mean = 3.74
 reached = "no"
 
 [[run]]
