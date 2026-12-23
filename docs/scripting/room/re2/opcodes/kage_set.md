@@ -35,9 +35,10 @@ kage_set(kind, slot, r, g, b, half_x, half_z, off_x, off_z);
 With `kind` 3, the character in enemy slot `slot` gets this shadow in place
 of the one its own init gave it: the shadow texture, tinted with the colour,
 `2 * half_x` by `2 * half_z`, on the ground at the offset, which turns as the
-body does. A later `kage_set` replaces it. A zombie whose own routines size
-its shadow keeps their size, and a zombie lying in its pool of blood draws it
-in the pool's colour. An empty slot, or one whose enemy the port does not
+body does. A later `kage_set` replaces it, and so does the body when its own
+routine sizes, colours or places its shadow again. A shadow the body has
+switched off stays off, and a zombie lying in its pool of blood draws it in
+the pool's colour. An empty slot, or one whose enemy the port does not
 model, is left alone. The third and fourth forms of G (ids `0x33` and `0x34`)
 never show their shadow in the original, and a `kage_set` on them shows
 nothing here either.

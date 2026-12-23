@@ -297,8 +297,11 @@ impl Skin {
     /// `mesh` with the skin's part bent to the pose `parts` are in, or `None`
     /// for a mesh that isn't the character's own.
     ///
-    /// `MulJh` puts each vertex and normal in the world by both parts, mixes
-    /// the two, and brings them back into the skin's part, all in shorts.
+    /// `MulJh` puts each vertex in the world by both parts, mixes the two,
+    /// and brings them back into the skin's part, all in shorts. It bends the
+    /// normals too, but nothing draws those: `Jh_sort` and `Aida_Jh_sort`
+    /// give the renderer the places alone (`FUN_00445330`: `ModifyVertex`,
+    /// never `ModifyNormal`), so a skin is lit by its normals at rest.
     pub fn bent(&self, mesh: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
         self.bent_from(mesh, mesh, parts)
     }
@@ -353,11 +356,6 @@ impl Skin {
                     let from_base =
                         std::array::from_fn(|axis| world[axis].wrapping_sub(base.t[axis] as i16));
                     *object.vertices.get_mut(point)? = turn(&back, from_base);
-                    // The original's normals are the vertices', one each.
-                    if let Some(&normal) = rest.normals.get(point) {
-                        let turned = mix(turn(&first.m, normal), turn(&second.m, normal));
-                        *object.normals.get_mut(point)? = turn(&back, turned);
-                    }
                 }
             }
         }
@@ -514,7 +512,6 @@ mod tests {
             .unwrap();
         // (122, -299, 180) from the part turns to (-299, -122, 180).
         assert_eq!(bent.objects[0].vertices[97], [-324, 77, 40]);
-        assert_eq!(bent.objects[0].normals[97], [0, -0x1000, 0]);
     }
 
     /// Ada's upper arm (vertex 97) goes with part 2 whole, a hip's (140) half
@@ -532,10 +529,25 @@ mod tests {
         // (97 + 25, -100 - 199, 40 + 140) turned is (180, -299, -122) from
         // the part, which is (-25, 199, -140) from the body.
         assert_eq!(object.vertices[97], [155, -100, -262]);
-        assert_eq!(object.normals[97], [0, 0, -0x1000]);
         assert_eq!(object.vertices[140], [140, 200, 40]);
-        assert_eq!(object.normals[140], [0x1000, 0, 0]);
         assert_eq!(object.vertices[47], [47, -100, 40]);
+    }
+
+    /// `FUN_00445330` hands on a skin's places and not its normals: however
+    /// far it bends, and however small `Size` draws it, its light is the
+    /// model's own.
+    #[test]
+    fn a_bent_skin_is_lit_by_its_normals_at_rest() {
+        let (mesh, mut parts) = body(ADAS);
+        parts[2].r = [[0, 0, 0x1000], [0, 0x1000, 0], [-0x1000, 0, 0]];
+        for part in &mut parts {
+            part.r = part.r.map(|row| row.map(|entry| entry / 2));
+        }
+        let bent = Skin::of_character(0x41, 0)
+            .and_then(|skin| skin.bent(&mesh, &parts))
+            .unwrap();
+        assert_ne!(bent.objects[0].vertices, mesh.objects[0].vertices);
+        assert_eq!(bent.objects[0].normals, mesh.objects[0].normals);
     }
 
     #[test]

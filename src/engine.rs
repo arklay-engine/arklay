@@ -20348,13 +20348,16 @@ fn re2_character_skin(id: u8, kind: u16, detached: u32) -> Option<crate::joint_s
 /// offset its init gave it: the body's own (`at`), or for a body whose init
 /// names a part (`place`) that part's `Workm.t` as this frame poses it
 /// (`joints`; `Game_loop` calls `MulKage` after the body's `Joint_trans2`).
+/// The body's own offset holds what a script's `kage_set` wrote over it, so
+/// the script's (`kage`) is for a body without one.
 fn re2_shadow_place(
     at: [i32; 3],
     place: Option<(Option<u8>, i16, i16)>,
     joints: Option<&Vec<crate::anim::Mat4x3>>,
+    kage: Option<(i32, i32)>,
 ) -> ([i32; 3], Option<(i32, i32)>) {
     let Some((part, off_x, off_z)) = place else {
-        return (at, None);
+        return (at, kage);
     };
     let part = part.and_then(|part| joints?.get(usize::from(part)));
     (
@@ -25998,11 +26001,10 @@ fn render_frame_on(
                 .map_or(character.body.pos, |licker| {
                     licker.shadow_at(character.body.angle)
                 });
-            // A body's own `pPos` and `Off` (`e:set_shadow_place`), which
-            // hold the offset a script's `kage_set` wrote since.
+            // A body's own `pPos` and `Off` (`e:set_shadow_place`).
             let place = character.zombie.as_ref().and_then(|z| z.shadow_place);
-            let (at, own_off) = re2_shadow_place(at, place, game.re2.character_joints.get(slot));
-            let off = own_off.or(kage.map(|kage| kage.off));
+            let joints = game.re2.character_joints.get(slot);
+            let (at, off) = re2_shadow_place(at, place, joints, kage.map(|kage| kage.off));
             let at = off.map_or(at, |off| kage_at(at, off, character.body.angle));
             // `Kage_work_sort`.
             if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
@@ -53402,22 +53404,74 @@ end
         let joints: Vec<_> = (0..11).map(|n| part([n * 100, -1500, -n * 10])).collect();
         let body = [5, 0, 7];
         assert_eq!(
-            re2_shadow_place(body, Some((Some(10), -400, 0)), Some(&joints)),
+            re2_shadow_place(body, Some((Some(10), -400, 0)), Some(&joints), None),
             ([1000, -1500, -100], Some((-400, 0)))
         );
         assert_eq!(
-            re2_shadow_place(body, Some((None, 0, -700)), Some(&joints)),
+            re2_shadow_place(body, Some((None, 0, -700)), Some(&joints), None),
             (body, Some((0, -700)))
         );
         assert_eq!(
-            re2_shadow_place(body, Some((Some(10), -400, 0)), None),
+            re2_shadow_place(body, Some((Some(10), -400, 0)), None, None),
             (body, Some((-400, 0)))
         );
         assert_eq!(
-            re2_shadow_place(body, Some((Some(11), -400, 0)), Some(&joints)),
+            re2_shadow_place(body, Some((Some(11), -400, 0)), Some(&joints), None),
             (body, Some((-400, 0)))
         );
-        assert_eq!(re2_shadow_place(body, None, Some(&joints)), (body, None));
+        assert_eq!(
+            re2_shadow_place(body, None, Some(&joints), None),
+            (body, None)
+        );
+        // A script's offset is for a body with none of its own: the body's
+        // was written since.
+        let kage = Some((7, 9));
+        assert_eq!(re2_shadow_place(body, None, None, kage), (body, kage));
+        assert_eq!(
+            re2_shadow_place(body, Some((None, 0, -700)), None, kage),
+            (body, Some((0, -700)))
+        );
+    }
+
+    /// `Kage_work_sort` tests the shadow's own place against the view quad:
+    /// one that lies in view of a body that doesn't is drawn, and the other
+    /// way round it isn't.
+    #[test]
+    fn a_shadow_is_culled_by_its_own_place() {
+        let room = RoomState {
+            zones: vec![crate::state::Zone {
+                cam_from: 0,
+                cam_to: 0,
+                corners: [[-1000, -1000], [-1000, 1000], [1000, 1000], [1000, -1000]],
+            }],
+            ..RoomState::default()
+        };
+        let texture = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+        };
+        let drawn = |body: [i32; 3], at: [i32; 3]| {
+            let mut player = player::spawn(RoomId::parse("1000").unwrap(), &room);
+            player.pos = body;
+            re2_shadow(
+                &room,
+                &[],
+                &player,
+                at,
+                (body, 0),
+                (500, 600),
+                0,
+                0,
+                tween::Key::Npc(0, 0),
+                &mut tween::Tween::default(),
+                &texture,
+            )
+            .is_some()
+        };
+        assert!(drawn([0; 3], [0; 3]));
+        assert!(drawn([1300, 0, 0], [900, 0, 0]));
+        assert!(!drawn([900, 0, 0], [1300, 0, 0]));
     }
 
     /// One camera-table edit on `room`, as the end of a pass applies it.

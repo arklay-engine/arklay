@@ -4245,10 +4245,14 @@ impl Host for GameHost<'_> {
                     character.kage = Some(kage);
                     // `Sce_Kage_set` writes the one `KAGE_WORK` the body's own
                     // routine writes: its colour, sizes and offset stand until
-                    // the body writes them again, and `pPos` stays.
+                    // the body writes them again, and `pPos` stays. So does
+                    // its `Be_flg`: a shadow the body has switched off (sizes
+                    // of 0 here) stays off.
                     if let Some(zombie) = character.zombie.as_mut() {
-                        zombie.shadow_half = None;
-                        zombie.shadow_half_z = None;
+                        if zombie.shadow_half != Some(0) {
+                            zombie.shadow_half = Some(kage.half.0);
+                            zombie.shadow_half_z = Some(kage.half.1);
+                        }
                         zombie.shadow_color = None;
                         if let Some(place) = zombie.shadow_place.as_mut() {
                             (place.1, place.2) = (kage.off.0 as i16, kage.off.1 as i16);
@@ -7148,10 +7152,30 @@ mod tests {
         );
         let character = game.re2.characters.0[0].as_deref().unwrap();
         let zombie = character.zombie.as_ref().unwrap();
-        assert_eq!((zombie.shadow_half, zombie.shadow_half_z), (None, None));
+        assert_eq!(
+            (zombie.shadow_half, zombie.shadow_half_z),
+            (Some(2000), Some(1500))
+        );
         assert_eq!(zombie.shadow_color, None);
         assert_eq!(zombie.shadow_place, Some((Some(10), 7, 9)));
         assert_eq!(character.kage.map(|kage| kage.half), Some((2000, 1500)));
+    }
+
+    /// `Sce_Kage_set` leaves `KAGE_WORK.Be_flg`: a shadow its body switched
+    /// off (a crow's in its death, an embryo's) isn't brought back.
+    #[test]
+    fn kage_set_leaves_a_shadow_that_is_off() {
+        let mut game = GameState::default();
+        spawn_character(&mut game, 0x31, 255);
+        let character = game.re2.characters.0[0].as_deref_mut().unwrap();
+        character.zombie.get_or_insert_default().shadow_half = Some(0);
+        exec(
+            &mut game,
+            "kage_set",
+            &[3, 0, 16, 191, 191, 2000, 1500, 0, 0],
+        );
+        let character = game.re2.characters.0[0].as_deref().unwrap();
+        assert_eq!(character.zombie.as_ref().unwrap().shadow_half, Some(0));
     }
 
     #[test]

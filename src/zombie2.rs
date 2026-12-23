@@ -2049,7 +2049,10 @@ fn spider_shadow(z: &mut Zombie, be_flg: &mut u32, wet: bool) {
 /// `FUN_004727e0`'s state 3: the pool's halves grow by 8, and `Timer3`
 /// counts down to the state's end.
 fn spider_pool_grow(z: &mut Zombie) {
-    if let Some(half) = &mut z.shadow_half {
+    for half in [&mut z.shadow_half, &mut z.shadow_half_z]
+        .into_iter()
+        .flatten()
+    {
         *half += 8;
     }
     z.timers.3 = z.timers.3.wrapping_sub(1);
@@ -5243,6 +5246,20 @@ mod tests {
         spider_shadow(&mut z, &mut be_flg, true);
         assert_eq!(z.shadow_half, Some(0x320 + 8 * 0x5A));
         assert_eq!(be_flg, 1);
+    }
+
+    /// The pool grows in both halves, whoever set them (a script's
+    /// `kage_set` gives two).
+    #[test]
+    fn a_dead_spiders_pool_grows_both_ways() {
+        let mut z = Zombie {
+            shadow_half: Some(900),
+            shadow_half_z: Some(700),
+            ..Zombie::default()
+        };
+        z.vars[SPIDER_SHADOW] = 2;
+        spider_shadow(&mut z, &mut 1, false);
+        assert_eq!((z.shadow_half, z.shadow_half_z), (Some(908), Some(708)));
     }
 
     /// `Em_25`'s `nFloor`: a floor for each 1800 units up, from where it
