@@ -20213,15 +20213,16 @@ fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::mo
 /// not below its own place, or, once `run` under its own place is under the
 /// ground, as far below the origin as that place is above the ground. The
 /// normals come out turned by the part's matrix, and the light turns them by
-/// it again.
+/// it again. The mesh has Y down, as the game's matrices do.
 fn re2_melted(
     object: &crate::model::TmdObject,
     joint: &anim::Mat4x3,
     run: i32,
     ground: i32,
 ) -> crate::model::TmdObject {
+    let matrix = crate::player2::flip_y(joint.r);
     let turn = |v: [i16; 3]| {
-        joint.r.map(|row| {
+        matrix.map(|row| {
             let sum: f64 = row
                 .iter()
                 .zip(v)
@@ -20233,7 +20234,7 @@ fn re2_melted(
     let back = |v: [f64; 3]| -> [i16; 3] {
         std::array::from_fn(|axis| {
             let sum: f64 = (0..3)
-                .map(|row| f64::from(joint.r[row][axis]) * v[row])
+                .map(|row| f64::from(matrix[row][axis]) * v[row])
                 .sum();
             (sum / 4096.0).round() as i16
         })
@@ -26533,16 +26534,27 @@ fn render_frame_on(
             npc_tongues.push((models.len(), tongue.0, tongue.1));
         }
         let mut shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
+        // The draw pairs mesh object k with joint k, so a joint drawing
+        // another mesh moves its matrix to that object's place.
+        let meshes = model.mesh.objects.len();
+        let joint_meshes = crate::character2::joint_meshes(character, joints.len(), meshes);
         if let Some(zombie) = &character.zombie {
-            for (part, run, ground) in zombie.running_parts() {
+            let drawn_mesh = |part: u8| {
                 let part = usize::from(part);
-                let (Some(object), Some(joint)) = (model.mesh.objects.get(part), joints.get(part))
+                let other = joint_meshes.as_ref().and_then(|meshes| meshes.get(part));
+                other.copied().unwrap_or(part)
+            };
+            for (part, run, ground) in zombie.running_parts() {
+                let drawn = drawn_mesh(part);
+                let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+                let (Some(object), Some(joint)) =
+                    (mesh.objects.get(drawn), joints.get(usize::from(part)))
                 else {
                     continue;
                 };
                 let melted = re2_melted(object, joint, run, ground);
                 let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
-                Arc::make_mut(mesh).objects[part] = melted;
+                Arc::make_mut(mesh).objects[drawn] = melted;
             }
             for (part, draws) in zombie.bursting_parts() {
                 let mesh = re2_burst_mesh(character.id, model.mesh.objects.len());
@@ -26551,14 +26563,11 @@ fn render_frame_on(
                 };
                 let burst = re2_burst(object, draws);
                 let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
-                if let Some(object) = Arc::make_mut(mesh).objects.get_mut(usize::from(part)) {
+                if let Some(object) = Arc::make_mut(mesh).objects.get_mut(drawn_mesh(part)) {
                     *object = burst;
                 }
             }
         }
-        // The draw pairs mesh object k with joint k, so a joint drawing
-        // another mesh moves its matrix to that object's place.
-        let meshes = model.mesh.objects.len();
         // Each part's `Poly_rgb`, by mesh object.
         let mut part_rgb = character.work.part_rgb;
         if let Some(fade) = crate::character2::marvin_fade(character) {
@@ -26570,8 +26579,7 @@ fn render_frame_on(
                 part_rgb[joint] = fade.solid;
             }
         }
-        if let Some(joint_meshes) = crate::character2::joint_meshes(character, joints.len(), meshes)
-        {
+        if let Some(joint_meshes) = joint_meshes {
             let mut by_mesh = vec![anim::Mat4x3::default(); meshes];
             let mut rgb_by_mesh = [crate::player2::DEFAULT_PART_RGB; 32];
             let mut hidden = u32::MAX;
@@ -54238,14 +54246,23 @@ end
         assert_eq!(at(&straight, 0, 0), [[10, 0, 0], [0, 20, 0], [30, 0, 5]]);
         assert_eq!(at(&straight, 250, 0)[2], [30, 250, 5]);
         assert_eq!(at(&straight, 250, -900)[2], [30, 60, 5], "past the ground");
-        // A quarter turn about z: `x` is down, so the corner runs along it.
+        // However the part is turned, that corner hangs straight down from
+        // its joint: (30, 40, 5) by a quarter about z is over (-40, 0, 5).
+        let game = crate::player2::rot_matrix([0, 0, 0x400]).map(|row| row.map(i32::from));
         let turned = anim::Mat4x3 {
-            r: [[0, -4096, 0], [4096, 0, 0], [0, 0, 4096]],
+            r: crate::player2::flip_y(game),
             t: [0, -1000, 0],
         };
-        assert_eq!(at(&turned, 250, 0), [[10, 0, 0], [0, 20, 0], [250, 40, 5]]);
+        let corner = at(&turned, 250, 0)[2];
+        let hangs = game.map(|row| {
+            let sum: i32 = row.iter().zip(corner).map(|(m, v)| m * i32::from(v)).sum();
+            (f64::from(sum) / 4096.0).round() as i32
+        });
+        assert_eq!(hangs, [-40, 250, 5]);
+        assert_eq!(at(&turned, 250, 0)[..2], [[10, 0, 0], [0, 20, 0]]);
         let melted = re2_melted(&object, &turned, 250, 0);
-        assert_eq!(melted.normals, [[-4096, 0, 0]; 3]);
+        let normal = game.map(|row| row[1] as i16);
+        assert_eq!(melted.normals, [normal; 3]);
         assert_eq!(melted.prims[0].vertices, [0, 1, 2]);
         assert_eq!(melted.prims[0].quad, None);
     }

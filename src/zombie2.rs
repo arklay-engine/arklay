@@ -475,9 +475,10 @@ impl ThrownPart {
     }
 }
 
+/// A `Workm` as the draw has it, its turn with Y flipped.
 fn joint_matrix(matrix: &player2::Matrix) -> crate::anim::Mat4x3 {
     crate::anim::Mat4x3 {
-        r: matrix.m.map(|row| row.map(i32::from)),
+        r: player2::flip_y(matrix.m.map(|row| row.map(i32::from))),
         t: matrix.t,
     }
 }
@@ -5111,6 +5112,27 @@ mod tests {
         zombie.parts_down(&mut work, (0, 0), 0, &mut rnd, &mut effects, None);
         assert_eq!(zombie.detached().count(), 0);
         assert_eq!(zombie.bursting_parts().count(), 0);
+    }
+
+    /// The draw turns with Y up and `Workm` has it down: a part leaves the
+    /// skeleton without its tilt turning over.
+    #[test]
+    fn a_part_off_the_body_keeps_the_tilt_it_had_on_it() {
+        let tilt = [0x180u16, 0x300, 0x90];
+        let from = player2::Matrix {
+            m: player2::rot_matrix(tilt.map(|axis| axis as i16)),
+            t: [0, -1500, 0],
+        };
+        let on_it = crate::anim::rotation_matrix(
+            0x1000 - i32::from(tilt[0]),
+            i32::from(tilt[1]),
+            0x1000 - i32::from(tilt[2]),
+        );
+        let drawn = joint_matrix(&from);
+        assert_eq!(drawn.t, from.t);
+        for (drawn, on_it) in drawn.r.iter().flatten().zip(on_it.iter().flatten()) {
+            assert!((drawn - on_it).abs() <= 4, "{drawn} {on_it}");
+        }
     }
 
     /// Claire's stomp (`FUN_00453510` at 0x1B, then `FUN_0045b870` the same
