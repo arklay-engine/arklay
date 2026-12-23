@@ -3693,7 +3693,11 @@ impl Em<'_, '_, '_> {
         };
         if arm.done {
             let turn = if arm.behind { 0 } else { 0x800u16 };
-            let rest = [0, self.world.player_angle.wrapping_add(turn) as i16, -0x400];
+            let rest = [
+                0,
+                self.world.player_facing().wrapping_add(turn) as i16,
+                -0x400,
+            ];
             let facing = self.mover.player.angle;
             // `Parts_down` starts from `Workm` as the last draw left it.
             let world = arm.world;
