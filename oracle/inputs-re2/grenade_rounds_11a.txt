@@ -1,0 +1,42 @@
+# room 11A, Claire: EQUIP the grenade launcher (grenade rounds) from slot 2, aim down and fire at the floor before the crawler every 60 ticks (#343)
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+470 aim
+476 aim down
+490 aim down fire
+495 aim down
+550 aim down fire
+555 aim down
+610 aim down fire
+615 aim down
+670 aim down fire
+675 aim down
+730 aim down fire
+735 aim down
+790 aim down fire
+795 aim down
+850 aim down fire
+855 aim down
+910 aim down fire
+915 aim down
+970 aim down fire
+975 aim down
+1030 aim down fire
+1035 aim down
+1090 aim down fire
+1095 aim down
+1150 aim down fire
+1155 aim down
+1210 aim down fire
+1215 aim down
+1270 aim down fire
+1275 aim down
+1290

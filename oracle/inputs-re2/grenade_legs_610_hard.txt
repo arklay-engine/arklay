@@ -1,0 +1,53 @@
+# room 610 on HARD, Claire: as grenade_rounds_610_hard with every shot 13 ticks later, which has a round burst a standing zombie's legs off (#343)
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+613 aim
+633 aim fire
+638 aim
+673 aim fire
+678 aim
+713 aim fire
+718 aim
+753 aim fire
+758 aim
+793 aim fire
+798 aim
+833 aim fire
+838 aim
+873 aim fire
+878 aim
+913 aim fire
+918 aim
+953 aim fire
+958 aim
+993 aim fire
+998 aim
+1033 aim fire
+1038 aim
+1073 aim fire
+1078 aim
+1113 aim fire
+1118 aim
+1153 aim fire
+1158 aim
+1193 aim fire
+1198 aim
+1233 aim fire
+1238 aim
+1273 aim fire
+1278 aim
+1313 aim fire
+1318 aim
+1353 aim fire
+1358 aim
+1393 aim fire
+1398 aim
+1413

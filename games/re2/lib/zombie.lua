@@ -117,6 +117,9 @@ local SPARK <const> = 0xE
 -- `Em10Dm00` for its blast, and `FUN_004587b0` for every kill.
 local FLAME_ROUNDS <const> = 0xA
 
+-- Its grenade rounds: `Em10Dm05` and `Em10Dm01` for the round itself.
+local GRENADE_ROUNDS <const> = 9
+
 -- Its acid rounds, whose cells in both tables are the flame rounds'.
 local ACID_ROUNDS <const> = 0xB
 
@@ -780,20 +783,28 @@ local function become_crawler(e)
     e:set_kind(0x2001)
 end
 
--- `Em10Dm05`'s legs: torn off, and sometimes the hips with them.
+-- `Em10Dm05`'s burst part: `Be_flg |= 0x4a` with no speed, a rise of 10 a
+-- tick and `Poly_rgb` of `0x10104f`, so `Parts_bomb` draws it for 30 more
+-- draws. `Esp_kill(5, 3)` on its `Workm` isn't ported.
+local function dm05_burst(e, part)
+    e:blow_part(part, angle(e) + 0x800, 0, -10, 0, 0x10104F, 0)
+end
+
+-- `Em10Dm05`'s legs: one bursts and the part under it goes at once, and
+-- sometimes the other and the hips with them.
 local function dm05_torn(e)
     local legs = e:rnd() & 1
     e:set_timer(3, legs)
     if legs ~= 0 then
-        e:hide_part(3)
+        dm05_burst(e, 3)
         e:hide_part(4)
         e:sound(2)
         if e:rnd() & 1 ~= 0 then
+            dm05_burst(e, 5)
             blood(e, 0, 6000, 0, 5, 0, 0, 0)
             effect(e, 8, 0, 0x1000, rnd_dir(e), 5, 0, 0, 0)
+            dm05_burst(e, 6)
             blood(e, 0, 6000, 0, 6, 0, 0, 0)
-            e:hide_part(5)
-            e:hide_part(6)
             e:hide_part(7)
         end
     end
@@ -916,12 +927,21 @@ local function die_head(e)
     end
 end
 
+-- `FUN_00456a00`'s `Poly_rgb`s, by part.
+local BLAST_COLOURS <const> = {
+    { 0, 0x404040 }, { 1, 0x484848 }, { 2, 0x707070 }, { 5, 0x707070 }, { 9, 0x505050 },
+    { 10, 0x484848 }, { 11, 0x404040 }, { 12, 0x505050 }, { 13, 0x404040 }, { 14, 0x404040 },
+}
+
 -- `FUN_00456a00`: a grenade's smoke off the body, and off the head's part 3
--- while it's drawn. The darker colours it gives ten of the parts aren't ported.
+-- while it's drawn, and ten parts' darker colours.
 local function blast_smoke(e)
     effect(e, 5, 3, 0x2710, angle(e), 0, 0, 200, 0)
     if e:hidden_parts() & (1 << 3) == 0 then
         effect(e, 5, 3, 0x13E8, angle(e), 3, 0, 200, 0)
+    end
+    for _, colour in ipairs(BLAST_COLOURS) do
+        e:set_part_rgb(colour[1], colour[2])
     end
 end
 
@@ -1186,8 +1206,7 @@ local function dm08(e)
     joint_step(e, WEAPON, 0x200)
 end
 
--- `Em10_Damage`, by `DWORD_00526ed4`. The grenade rounds' row (9: `Em10Dm05`, then
--- `Em10Dm01` twice) is read as `Em10Dm00` in every cell.
+-- `Em10_Damage`, by `DWORD_00526ed4`.
 local function em10_damage(e)
     e:let_go()
     if e:kind() & 1 ~= 0 then
@@ -1259,6 +1278,12 @@ local function em10_damage(e)
     elseif blast and no == 1 then
         dm02(e)
     elseif (blast and no == 4) or (weapon == 8 and no == 7) then
+        dm01(e)
+    elseif weapon == GRENADE_ROUNDS and no == 0 then
+        -- `0x527018`: the round itself throws it down or knocks it back, and its
+        -- blast is `Em10Dm00`'s.
+        dm05(e)
+    elseif weapon == GRENADE_ROUNDS and no < 3 then
         dm01(e)
     elseif (weapon == FLAME_ROUNDS or weapon == ACID_ROUNDS) and no < 3 then
         -- `0x52703c` and `0x527060`: the round itself knocks it back, and its blast is
@@ -1362,7 +1387,9 @@ local function die_crawling(e)
         if e:routine(WEAPON) == ACID_ROUNDS and not has_flag(e, FLAG_BURNING) then
             acid_hit(e)
         end
-        -- The grenade rounds' call isn't ported.
+        if blasted(e) then
+            blast_smoke(e)
+        end
         if e:routine(WEAPON) == SPARK then
             spark_hit(e)
         end
@@ -1405,6 +1432,16 @@ local function die_torn_walks(e)
     end
     e:goto_dest(8)
     walk_on(e, PLD)
+end
+
+-- `FUN_00458d40`'s `Be_flg |= 0x1062` on an arm: it falls. The arm the shove
+-- pulled off counts as the other one lost (`FUN_00453510`), so the arm asked
+-- for here may have gone already: its `Be_flg` is 0, the flags leave bit 0
+-- clear, and `Joint_trans2` passes it by.
+local function die_torn_arm(e, part)
+    if e:hidden_parts() & (1 << part) == 0 then
+        e:throw_kept_arm(part, 100, 0, 0x1E)
+    end
 end
 
 -- `FUN_00458d40`: the custom shotgun takes the head and arms off and tears the
@@ -1452,14 +1489,14 @@ local function die_torn(e)
         e:blow_part(8, angle(e) + 0x800, 400, -100, 10, 0x101030, 50)
         blood(e, 0, 3000, rnd_dir(e), 8, 0, 0, 0)
         if not has_flag(e, FLAG_LOST_ARM) then
-            e:throw_kept_arm(9, 100, 0, 0x1E)
+            die_torn_arm(e, 9)
         else
             e:hide_part(9)
             e:hide_part(10)
             e:hide_part(11)
         end
         if not has_flag(e, FLAG_LOST_OTHER_ARM) and e:rnd() & 1 == 0 then
-            e:throw_kept_arm(12, 100, 0, 0x1E)
+            die_torn_arm(e, 12)
         end
         blood(e, 0, 8000, blast_turn(e), 0, 0, -500, 0)
         local dir = rnd_dir(e)
@@ -1528,7 +1565,9 @@ local function die_rising(e)
             acid_hit(e)
             acid_melt_head(e)
         end
-        -- The grenade rounds' call isn't ported.
+        if blasted(e) then
+            blast_smoke(e)
+        end
         if e:routine(WEAPON) == SPARK then
             spark_hit(e)
         end

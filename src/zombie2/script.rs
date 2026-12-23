@@ -7888,6 +7888,145 @@ mod tests {
         }
     }
 
+    /// The grenade launcher's grenade rounds (9) on the zombies.
+    mod grenade_rounds_zombie {
+        use super::smg_flame_zombie::{effects, tick};
+
+        /// `0x527018`, the grenade rounds' row of `Em10_Damage`'s table:
+        /// `Em10Dm05` for `Damage_no` 0 (clip 1, thrown down), `Em10Dm01`
+        /// for 1 and 2 (clip 4, knocked back), and `Em10Dm00` for the blast's
+        /// six cells, which keeps the walk's clip.
+        #[test]
+        fn a_grenade_round_throws_a_zombie_down_or_knocks_it_back() {
+            for no in 0..9 {
+                let clip = tick(&format!("w.r[1] = 9; w.no = {no}"), "w.clip[1]");
+                let expected = match no {
+                    0 => 1,
+                    1 | 2 => 4,
+                    _ => 0,
+                };
+                assert_eq!(clip, [expected], "Damage_no {no}");
+            }
+            // The handgun's row has `Em10Dm00` in every cell.
+            assert_eq!(tick("w.r[1] = 2; w.no = 0", "w.clip[1]"), [0]);
+        }
+
+        /// `FUN_00456a00`, on a kill by the grenade rounds (9) or the rocket
+        /// (0x11) of a body that isn't burnt: smoke of 10000 off the body and
+        /// 5096 off part 3 while it's drawn, 200 up, and ten parts' darker
+        /// colours. `FUN_004587b0` calls it, and so do `FUN_00458bf0`
+        /// (crawling) and `FUN_00459b60` (getting up).
+        #[test]
+        fn a_blasts_kill_smokes_and_darkens_the_body_standing_or_not() {
+            let log = "RGB = {}
+                function e:set_part_rgb(part, rgb) RGB[#RGB + 1] = part << 24 | rgb end";
+            for weapon in [9, 0x11] {
+                for setup in ["", "w.kind = 1", "w.flags = 0x10"] {
+                    // Cell 7 is `FUN_004587b0` in both rows.
+                    let dying = format!("w.r = {{ [0] = 3, {weapon}, 0, 0 }}; w.no = 7; {setup}");
+                    let smoke = |setup: &str| -> Vec<Vec<i64>> {
+                        let (all, _) = effects(setup);
+                        all.into_iter().filter(|e| e[0] == 5).collect()
+                    };
+                    let at = format!("{weapon:#x}, {setup}");
+                    assert_eq!(
+                        smoke(&dying),
+                        [
+                            vec![5, 3, 10000, 0x100, 0, 0, 200, 0],
+                            vec![5, 3, 5096, 0x100, 3, 0, 200, 0]
+                        ],
+                        "{at}"
+                    );
+                    let colours = tick(&format!("{log}; {dying}"), "table.unpack(RGB)");
+                    assert_eq!(
+                        colours,
+                        [
+                            0x404040, 0x1484848, 0x2707070, 0x5707070, 0x9505050, 0xA484848,
+                            0xB404040, 0xC505050, 0xD404040, 0xE404040
+                        ],
+                        "{at}"
+                    );
+                    let hidden = format!("{dying}; w.hidden = 1 << 3");
+                    assert_eq!(smoke(&hidden).len(), 1, "{at}");
+                    let burnt = format!("{log}; {dying}; w.kind = w.kind | 0x80");
+                    assert!(smoke(&burnt).is_empty(), "{at}");
+                    assert_eq!(tick(&burnt, "#RGB"), [0], "{at}");
+                }
+            }
+        }
+
+        /// `Em10Dm05`'s legs (`0x457a30`): on an odd draw part 3 bursts
+        /// (`Be_flg |= 0x4a`, away from the facing with no speed, a rise of
+        /// 10, `Poly_rgb` `0x10104f`) and part 4's `Be_flg` is cleared; on a
+        /// second odd draw parts 5 and 6 burst too and part 7 is cleared.
+        #[test]
+        fn em10dm05_bursts_the_legs_it_tears_off() {
+            let log = "BLOWN, HID = {}, {}
+                function e:blow_part(part, dir, speed, up, gravity, rgb, slowing)
+                    for _, v in ipairs({ part, dir, speed, up, gravity, rgb, slowing }) do
+                        BLOWN[#BLOWN + 1] = v
+                    end
+                end
+                function e:hide_part(part) HID[#HID + 1] = part end
+                w.r[1] = 9; w.no = 0";
+            let burst = |part: i64| [part, 0x900, 0, -10, 0, 0x10104F, 0];
+            // The first draw is the clip's start (`speed_at_random`).
+            let torn = |rnds: &str, result: &str| tick(&format!("{log}; w.rnds = {rnds}"), result);
+            assert!(torn("{ 0, 0 }", "table.unpack(BLOWN)").is_empty());
+            assert!(torn("{ 0, 0 }", "table.unpack(HID)").is_empty());
+            assert_eq!(torn("{ 0, 1, 0 }", "table.unpack(BLOWN)"), burst(3));
+            assert_eq!(torn("{ 0, 1, 0 }", "table.unpack(HID)"), [4]);
+            let both = [burst(3), burst(5), burst(6)].concat();
+            assert_eq!(torn("{ 0, 1, 1 }", "table.unpack(BLOWN)"), both);
+            assert_eq!(torn("{ 0, 1, 1 }", "table.unpack(HID)"), [4, 7]);
+        }
+
+        /// `funcs_458795`'s row for the grenade rounds (`0x527300`) has
+        /// `FUN_00458d40` in cells 1 and 2. A blast always passes its first
+        /// exit, and the rounds alone have a second: thrown down whole
+        /// (`FUN_00459780`, `+0x219` 1) unless `Rnd >> (Rnd & 7) & 3` is 0,
+        /// and torn then. Both exits come after `FUN_00456a00`'s smoke, which
+        /// cell 0's `Em10Dm05` never calls.
+        #[test]
+        fn a_grenade_rounds_kill_tears_the_body_or_throws_it_down() {
+            let smoke = |setup: &str| effects(setup).0.iter().filter(|e| e[0] == 5).count();
+            let result = "w.clip[1], w.clip[2], w.clip[3], w.vars[5] or 0, w.r[2]";
+            for no in [1, 2] {
+                let dying = format!("w.r = {{ [0] = 3, 9, 0, 0 }}; w.no = {no}");
+                assert_eq!(tick(&dying, result), [4, 0, 3, 0, 1], "cell {no}");
+                assert_eq!(smoke(&dying), 2, "cell {no}");
+                let thrown = format!("{dying}; w.rnds = {{ 0, 0, 1 }}");
+                assert_eq!(tick(&thrown, result), [1, 0xF, 0xF, 1, 1], "cell {no}");
+                assert_eq!(smoke(&thrown), 2, "cell {no}");
+                // A shift that takes the draw's low bits away tears it too.
+                let shifted = format!("{dying}; w.rnds = {{ 0, 2, 3 }}");
+                assert_eq!(tick(&shifted, result), [4, 0, 3, 0, 1], "cell {no}");
+            }
+            assert_eq!(smoke("w.r = { [0] = 3, 9, 0, 0 }; w.no = 0"), 0);
+        }
+
+        /// `FUN_00458d40` gives each arm it still counts the fall's flags
+        /// (`Be_flg |= 0x1062`). The arm `FUN_00453510` pulled off (parts 12
+        /// to 14) is counted as the other one lost (`0x200000`), so the torn
+        /// body clears parts 9 to 11 and sets part 12's flags: its `Be_flg`
+        /// was 0, bit 0 stays clear and no arm falls.
+        #[test]
+        fn a_torn_body_leaves_an_arm_that_has_gone() {
+            let log = "THROWN, HID = {}, {}
+                function e:throw_kept_arm(part, ...) THROWN[#THROWN + 1] = part end
+                function e:hide_part(part) HID[#HID + 1] = part end
+                w.r = { [0] = 3, 9, 0, 0 }; w.no = 1";
+            let arms = |setup: &str, result: &str| tick(&format!("{log}; {setup}"), result);
+            assert_eq!(arms("", "table.unpack(THROWN)"), [9, 12]);
+            let pulled = "w.flags = 0x20; w.hidden = 7 << 12";
+            assert!(arms(pulled, "table.unpack(THROWN)").is_empty());
+            assert_eq!(arms(pulled, "table.unpack(HID)"), [9, 10, 11]);
+            // The other arm, when `Em10_Damage` took the first.
+            assert_eq!(arms("w.flags = 0x20", "table.unpack(THROWN)"), [12]);
+            assert_eq!(arms("w.hidden = 7 << 9", "table.unpack(THROWN)"), [12]);
+        }
+    }
+
     /// The sub-machine gun's (0xF) and the flamethrower's (0x10) hits on the lickers and the dog.
     mod smg_flame_licker_dog {
         // SMG_FLAME_LICKER_DOG_TESTS
