@@ -1,0 +1,21 @@
+# One of room 605's two second lickers (`Em_24`) kills the player (#1195). Leon at 79 life runs from the room's drop to
+# the wall ahead, turns round and runs on up the room. The licker in slot 1 slashes him on tick 914 (79 to 64), and its
+# jump (`Routine_1` 10) bites on tick 1039, which takes the life to -1 and puts the player in `Pl_die` (`Routine_0` 3,
+# then 7 from tick 1168), never in `Pl_Em_damage` or `Pl_Em_die`, so `em_damage_table`'s entry for the licker
+# (`FUN_0046efe0`) isn't run. The bite's `fg_system |= 0x4000100` starts `Die` on its own tick, which hides the room on
+# tick 1071 and shows the game over. The run stops the tick before the title: a script session started in a room has no
+# title to go back to. Only the bite leaves the life at exactly -1 (a slash's kill leaves what it took).
+[[run]]
+name = "licker24_kill_605"
+room = "605"
+sound = false
+ticks = 1505
+setup = { pos = [-24500, 0, -24000], angle = 0, health = 79, rnd = 6114, camera = 0 }
+input = "licker24_kill_605.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,fgstat,esp,die,dieview"
+requires = ["zm0.id == 0x24", "zm1.id == 0x24", "zm1.r1 == 9", "zm1.r1 == 10", "p.hp == 64", "p.hp == -1", "p.beh == 3", "p.beh == 7", "die"]
+frames = [344, 1504]
+frame_max_mean = 0.15
+expect = "match"
+record = "--warp 605:-24500:0:-24000:0 --life 79"
