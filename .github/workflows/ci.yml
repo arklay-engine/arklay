@@ -7,10 +7,15 @@ on:
   workflow_dispatch:
 
 # A push to a pull request cancels the run of the push before it: the
-# organisation's runners are shared by every open pull request. Any other run is
-# in a group of its own, so every push to main has its result.
+# organisation's runners are shared by every open pull request. Pushes to main
+# share one group that is never cancelled once started, so the run in progress
+# finishes and only the newest push waiting behind it is kept: when merges land
+# faster than a run takes, the ones in between are covered by the next run
+# instead of each queueing ahead of the pull requests. Re-running an old run
+# of main replaces the push that waits, so re-run the newest instead. A manual
+# run is in a group of its own.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || (github.event_name == 'push' && 'main' || github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
