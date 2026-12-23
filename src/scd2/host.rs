@@ -157,8 +157,14 @@ pub struct Re2State {
     /// only after `Pad_set` has masked the pad with it.
     pub door_key_stop: bool,
     /// A door's hand-back tick (`door_settling`) still has `fg_stop`'s
-    /// `0xEF000000` up for `Om_move` (`0x08000000`), which it skips.
+    /// `0xEF000000` up for `Om_move` (`0x08000000`), which it skips, and for
+    /// `Sce_Event` (`0x02000000`), which starts nothing.
     pub objects_key_stop: bool,
+    /// `BYTE_0098F07A` at 4 or 5: `WinMain` holds each frame twice as long as
+    /// play's, and counts it so. Mr. X's end and the alligator's have it, and
+    /// `Status` and the doors, which write the rate as they start and end,
+    /// put it down.
+    pub slow_frames: bool,
     /// The scripts opened a door this tick (`aot_on` on a door's area). The
     /// original's scripts run after `Player_move` and its cut check, and
     /// `Sce_Door` stops both from the next tick; the port runs the scripts
@@ -813,6 +819,8 @@ const MASK_BANK: usize = 13;
 /// How many cameras `Pri_be_flg` has a bank for.
 const MASK_BANKS: usize = 16;
 const STOP_INPUT: u8 = 7;
+/// `fg_stop`'s `0x02000000`, which holds `Sce_scheduler` and `Sce_Event`.
+const STOP_SCHEDULER: u8 = 6;
 /// `Spl_Init`'s `Atd[0].W`, by id from 0x40.
 const CHARACTER_SIZES: [u16; 28] = [
     500, 350, 500, 350, 86, 250, 86, 350, 450, 350, 450, 350, 0, 0, 0, 250, 450, 350, 450, 350,
@@ -1238,6 +1246,7 @@ impl Default for Re2State {
             release_room_sounds: false,
             door_key_stop: false,
             objects_key_stop: false,
+            slow_frames: false,
             script_door: false,
             door_stops_lowered: 0,
             door_spd: None,
@@ -2072,6 +2081,13 @@ impl Re2State {
     /// move under a stop move.
     pub fn effects_stopped(&self) -> bool {
         self.flag(STOP_BANK, STOP_EFFECTS)
+    }
+
+    /// `fg_stop & 0x2000000` where `Sce_Event` (`0x4E9800`) tests it, whoever
+    /// raised it: a script's message, the status screen's room ticks or a
+    /// door's hand-back.
+    pub(crate) fn events_stopped(&self) -> bool {
+        self.areas_stopped || self.objects_key_stop || self.flag(STOP_BANK, STOP_SCHEDULER)
     }
 
     /// `fg_stop`, for `Die`.
@@ -8836,6 +8852,28 @@ mod tests {
         assert!(!game.re2.areas_stopped);
         game.interact(STATUE_POS, STATUE_ANGLE, false);
         assert_eq!(game.re2.pending_events, [(0, 3)], "play's pass starts it");
+    }
+
+    /// Room 603's crate comes back in with its area under it: its `At_sce_no`
+    /// and the variable have the hit on the hand-back tick, and the event
+    /// waits for the next.
+    #[test]
+    fn an_area_starts_no_event_on_a_doors_hand_back_tick() {
+        let mut game = statue_200();
+        game.re2.door_settling = true;
+        assert!(game.re2.door_hand_back());
+        game.interact(STATUE_POS, STATUE_ANGLE, false);
+        assert_eq!(game.re2.vars[VAR_FORWARD_AREA], 13, "the hit is recorded");
+        assert!(game.re2.pending_events.is_empty());
+        // The next tick's `Pad_set` is past, and the stop with it.
+        game.re2.objects_key_stop = false;
+        // A message's stop word can hold it too.
+        *game.re2.fg_stop_mut() = 0x0200_0000;
+        game.interact(STATUE_POS, STATUE_ANGLE, false);
+        assert!(game.re2.pending_events.is_empty());
+        *game.re2.fg_stop_mut() = 0;
+        game.interact(STATUE_POS, STATUE_ANGLE, false);
+        assert_eq!(game.re2.pending_events, [(0, 3)]);
     }
 
     /// Only `Sce_Event` tests the scheduler's stop: a `Sce_Windows` area

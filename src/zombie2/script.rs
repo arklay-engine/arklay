@@ -1627,6 +1627,12 @@ impl UserData for Api {
             world.status_or &= !(bits as u32);
             Ok(())
         });
+        // `BYTE_0098f07a`: 4 or 5 for frames of twice play's length, 2 for
+        // play's own again.
+        methods.add_method_mut("slow_frames", |_, e, on: bool| {
+            e.em().world.slow_frames = Some(on);
+            Ok(())
+        });
         // Whether any of `bits` is set in `fg_status`'s first word.
         methods.add_method_mut("status", |_, e, bits: i64| {
             let world = &e.em().world;
@@ -9312,6 +9318,7 @@ mod tests {
                  end
                  function e:set_size(v) SIZES[#SIZES + 1] = v end
                  function e:blow_part(...) HEAD = {{ ... }} end
+                 function e:slow_frames(on) SLOW = on end
                  function e:se_on(word) SE[#SE + 1] = word end
                  function e:free_object() PLACED = PLACED + 1 end
                  BLOWN = {{}}
@@ -9354,6 +9361,12 @@ mod tests {
             let sizes: Vec<i64> = lua.load("return SIZES").eval().unwrap();
             let shrinking: Vec<i64> = (1..=10).map(|tick| 0xE5E - 0x14 * tick).collect();
             assert_eq!(sizes, shrinking);
+            // The frames last twice as long from the blast until it lies dead.
+            let slow = |lua: &mlua::Lua| lua.load("return SLOW").eval::<bool>().unwrap();
+            assert!(slow(&lua));
+            lua.load("ROUTINES[2] = 3").exec().unwrap();
+            update();
+            assert!(!slow(&lua));
         }
 
         const SPIDER: &str = include_str!("../../games/re2/enemy/25/enemy.lua");
@@ -16649,6 +16662,10 @@ mod tests {
             assert_eq!(fires.len(), 15);
             assert_eq!(fires[0], "call_effect(3,31,20480,0,0,-1800,0)");
             assert_eq!(fires[1], "call_effect(3,31,20480,0,0,-2500,0)");
+            // The frames last twice as long from the burst to the last step.
+            let slowed = |ticks| scene(ticks, "", &["slow_frames"]).2;
+            assert_eq!(slowed(179), ["slow_frames(true)"]);
+            assert_eq!(slowed(180), ["slow_frames(true)", "slow_frames(false)"]);
             assert_eq!(scene(174, "", &[]).0, 8);
             let (step, _, log) = scene(175, "", &["set_died", "set_player_pos"]);
             assert_eq!(step, 9);
@@ -21391,6 +21408,35 @@ mod tests {
             // gun's is 1.
             assert_eq!(hit(6, "").1, [2, 6, 1, 2, 0, 0]);
             assert_eq!(hit(0xF, "").1, [1, 2, 12, 1, 0xF, 1]);
+        }
+
+        /// `Em36_Init` leaves the stagger and `+0x226` as the work's memory
+        /// held them. For a Leon who comes to him through scenario B
+        /// (recorded on the way there from room 606) that is 0xF3 and 0xF212,
+        /// whose 2 has no hit break the scene's walk.
+        #[test]
+        fn the_init_keeps_the_stagger_and_the_flags_a_setup_hands_over() {
+            let state = |setup: &str| -> Vec<i64> {
+                let (lua, _) = body(setup, 1, &[]);
+                eval(
+                    &lua,
+                    "return { w.vars[5] or 0, w.vars[6] or 0, FLAGS, w.vars[7] or 0 }",
+                )
+            };
+            assert_eq!(state(""), [0, 0, 0, 0]);
+            let held = "w.vars[6] = 0xF3 w.vars[24] = 0xF212 w.vars[7] = 9";
+            assert_eq!(state(held), [0, 0xF3, 0xF212, 0], "the quake's is its own");
+            // `Em_36` counts the stagger down on the init's tick too.
+            let counts = "w.vars[6] = 1 w.vars[24] = 1";
+            assert_eq!(state(counts), [15, 0, 0, 0]);
+            // The magnum's second hit in the scene's walk.
+            let routine = |setup: &str| -> Vec<i64> {
+                let setup = format!("{HIT} w.r = {{ [0] = 2, 5, 0, 0 }} {setup}");
+                let (lua, _) = body(&setup, 1, &[]);
+                eval(&lua, "return { w.r[0], w.r[1], w.r[2] }")
+            };
+            assert_eq!(routine("FLAGS = 0xF212 w.vars[6] = 0xF3"), [1, 2, 12]);
+            assert_eq!(routine("FLAGS = 1 w.vars[6] = 9"), [2, 5, 1]);
         }
 
         /// The flinch has sound 9 on its clip's frame 15 and ends in the

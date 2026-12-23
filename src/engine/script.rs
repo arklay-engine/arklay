@@ -730,9 +730,7 @@ impl Driver {
         // The wall time this tick takes when played, which the audio capture
         // mixes for it.
         let frame_ms = match &app.mode {
-            Mode::Play(session) => {
-                session_tick_interval(session.door_tick_rate(), session.ui_tick_rate())
-            }
+            Mode::Play(session) => session.tick_interval(),
             _ => TICK_MS,
         };
         let mut traced = None;

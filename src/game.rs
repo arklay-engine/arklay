@@ -9991,9 +9991,11 @@ impl GameState {
     pub fn fire_re2_area(&mut self, action: RoomAction) {
         let slot = action.slot;
         // Of the handlers, only `Sce_Event` (`0x4E9800`) tests the
-        // scheduler's stop (`fg_stop & 0x2000000`). An open door only sets
-        // `Game` to 1 ([`Re2State::stopped_door`]); the rest test nothing.
-        if self.re2.areas_stopped && action.sce == crate::scd2::host::SCE_EVENT {
+        // scheduler's stop (`fg_stop & 0x2000000`), which is up on a door's
+        // hand-back tick too: an area someone or something arrives in starts
+        // its event from the next tick's pass. An open door only sets `Game`
+        // to 1 ([`Re2State::stopped_door`]); the rest test nothing.
+        if self.re2.events_stopped() && action.sce == crate::scd2::host::SCE_EVENT {
             return;
         }
         if action.sce == crate::scd2::host::SCE_WINDOWS {

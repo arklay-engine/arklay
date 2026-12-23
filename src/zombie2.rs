@@ -2230,6 +2230,9 @@ pub struct World<'a> {
     pub flag_ops: Vec<(u8, u8, u8)>,
     /// Bits a script cleared in `fg_status`'s first word.
     pub status_and_not: u32,
+    /// `BYTE_0098F07A`, the frames' rate, as a script set it: slowed or back
+    /// at play's.
+    pub slow_frames: Option<bool>,
     /// `Cut_change`: the camera cut a script switched to.
     pub cut: Option<u8>,
     /// `BYTE_0098f07b = 1`: the cut's load, which `Swap_Cbuff` runs even

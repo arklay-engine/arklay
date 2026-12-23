@@ -68,6 +68,7 @@ local NECK_TURN <const> = 20 -- Part 1's `+0x98`: how far the neck has turned.
 local CORE_OFS <const> = 21
 local CORE_X <const> = 22
 local CORE_Z <const> = 23
+local HELD_FLAGS <const> = 24 -- `+0x226` as the work's memory held it.
 
 -- The core's place on part 0 (part 2's `Pos_x` and `Pos_y`).
 local CORE_AT_X <const> = 0x708
@@ -107,9 +108,12 @@ local function count_down(e, index)
     end
 end
 
--- `Em36_Init`. It leaves `+0x21e` to `+0x222` and `+0x226` as they were,
--- which is taken as 0 here. Its second box (`Atd[1]`, the core's: 1300 wide
--- and deep, 1500 high, at 2200, -1500, 0) is the engine's, by `CORE_OFS`.
+-- `Em36_Init`. It leaves `+0x21e` to `+0x222` and `+0x226` as the work's
+-- memory held them, which is 0 here unless a run's setup hands them over in
+-- their vars (`HELD_FLAGS` for the last): one with `F_BUSY` up lets no hit
+-- break the body's moves until its first volley ends. Its second box
+-- (`Atd[1]`, the core's: 1300 wide and deep, 1500 high, at 2200, -1500, 0) is
+-- the engine's, by `CORE_OFS`.
 -- Its neck is part 1, which turns by 8 a tick to 0xd4 either way; `Neck_flg`
 -- holds it until the scene is over. The player's side (`Pldamage_Em136`
 -- and `Pldie_Em136`) isn't modelled yet.
@@ -130,7 +134,9 @@ local function init(e)
     e:set_angle(0)
     e:set_neck_flags(1)
     for index = 0, LAST do
-        e:set_var(index, 0)
+        if index ~= K_SPEED and index ~= STAGGER_CNT and index ~= STAGGER and index ~= K_INDEX then
+            e:set_var(index, 0)
+        end
     end
     -- `Atd[0]`: `Ofs_x` -2000, `Ofs_y` -1500, `At_w`, `At_d`, `W` and `D`
     -- 6000 and `At_h` 1500.
@@ -1349,6 +1355,10 @@ local function neck(e)
 end
 
 function update(e)
+    -- The init's tick counts the memory's stagger down before it runs.
+    if e:routine(0) == 0 then
+        e:set_flags(e:var(HELD_FLAGS))
+    end
     -- The stagger runs down a step every 16 ticks, and ends at 0.
     if e:flags() & F_STAGGER ~= 0 then
         local count = e:var(STAGGER_CNT)

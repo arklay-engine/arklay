@@ -2437,6 +2437,11 @@ function Re2EnemyApi:set_status(bits) end
 ---@param bits integer
 function Re2EnemyApi:clear_status(bits) end
 
+---Slow the game's frames down to half of play's speed, or have them at play's
+---again (`BYTE_0098f07a`). A door or the status screen ends it too.
+---@param on boolean
+function Re2EnemyApi:slow_frames(on) end
+
 ---`Flg_ck` of a flag bank, counting what scripts changed this tick. Only the
 ---alligator's tick has the banks; elsewhere a flag reads unset unless a
 ---script set it this tick.
