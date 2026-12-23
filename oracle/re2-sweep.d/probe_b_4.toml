@@ -12,10 +12,8 @@ frames = [344, 775]
 setup = { pos = [-7988, -7200, -25463], angle = 2088, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -7988, -25463], [1, -7988, -25463], [2, -7988, -25463]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 2056, 10280, 17739]] }
 requires = ["room == 4:0"]
 record = "--rush 328 --warp 400:-7988:-7200:-25463:2088:0 --flag 1:1"
-expect = { tick = 353, fields = ["esp82", "esp83", "esp84", "esp87"], note = "esp82: ref=0,0,1a,0,b003,4,-19494,-8100,-24243 ark=0,0,1a,0,b003,4,-19492,-8100,-24230; esp83: ref=0,0,1a,0,b003,1,-19494,-8100,-24243 ark=0,0,1a,0,b003,1,-19492,-8100,-24230; esp84: ref=0,0,1a,0,b003,1,-19512,-8100,-24543 ark=0,0,1a,0,b003,1,-19510,-8100,-24530; esp87: ref=0,0,1a,0,b003,1,-19512,-8100,-24543 ark=0,0,1a,0,b003,1,-19510,-8100,-24530" }
-matched = "22/432"
-differs = "esp84 223, esp82 211, esp86 185, esp83 166, esp81 165, esp73 143, esp76 140, esp77 139, esp79 135, esp80 133, esp85 132, esp75 126, esp72 125, esp89 118, esp74 116, esp71 107, esp78 100, esp70 99, esp87 85, esp88 73, esp69 58, esp67 48, esp90 43, esp65 40, esp64 39, esp63 30, esp60 29, esp66 29, esp59 27, esp62 26, esp68 26, esp61 14, esp58 13"
-frame_mean = 3.48
+expect = "match"
+frame_mean = 3.4
 
 [[run]]
 name = "sweep_400_claire_b_probe"
@@ -92,10 +90,8 @@ frames = [344, 775]
 setup = { pos = [-16210, 0, -26018], angle = 3008, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -16210, -26018], [1, -16210, -26018], [2, -16210, -26018]], enemy_speed = [[0, -8189, 11328, 16160], [1, -22461, 0, -19391], [2, 1057, 1, 1]] }
 requires = ["room == 4:2"]
 record = "--start claire --rush 328 --warp 402:-16210:0:-26018:3008:0 --flag 1:1"
-expect = { tick = 355, fields = ["esp75", "esp76", "esp77", "esp82"], note = "esp75: ref=0,0,1a,0,b003,4,-16265,-700,-6081 ark=0,0,1a,0,b003,4,-16263,-700,-6079; esp76: ref=0,0,1a,0,b003,4,-16265,-700,-6081 ark=0,0,1a,0,b003,4,-16263,-700,-6079; esp77: ref=0,0,1a,0,b003,1,-16236,-700,-6380 ark=0,0,1a,0,b003,1,-16234,-700,-6378; esp82: ref=0,0,1a,0,b003,0,-16236,-700,-6380 ark=0,0,1a,0,b003,0,-16234,-700,-6378" }
-matched = "11/432"
-differs = "esp61 249, esp62 233, esp64 219, esp63 208, esp65 205, esp70 189, esp69 187, esp78 184, esp58 178, esp83 174, esp75 172, esp67 144, esp57 139, esp66 139, esp68 138, esp76 136, esp73 134, esp74 130, esp55 126, esp81 125, esp77 118, esp59 116, esp60 115, esp71 115, esp54 108, esp52 100, esp56 91, esp72 88, esp49 73, esp82 72, esp51 71, esp80 70, esp79 68, esp53 57, esp50 55, esp84 54, esp47 42, esp48 31, esp46 28, esp45 15"
-frame_mean = 1.05
+expect = "match"
+frame_mean = 0.96
 
 [[run]]
 name = "sweep_403_leon_b_probe"
@@ -198,10 +194,8 @@ frames = [344, 775]
 setup = { pos = [-2700, 0, -19832], angle = 2028, health = 200, rnd = 6114, camera = 4, flags = [[1, 1]], enemy_dest = [[0, 16398, -3603], [1, 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, 4384, 128, -5095]] }
 requires = ["room == 4:7"]
 record = "--rush 328 --warp 407:-2700:0:-19832:2028:4 --flag 1:1"
-expect = { tick = 648, fields = ["esp87", "esp91", "espk", "espn", "rng"], note = "esp87: ref=0,57,28,1,b803,0,-25400,-7100,-20300 ark=absent; esp91: ref=0,0,1a,0,b003,4,-7282,-1609,-19438 ark=0,57,28,1,b803,0,-25400,-7100,-20300; espk: ref=16:4,1a:0,1a:1,28:0,28:1,28:1,28:1,28:1,28:1,28:1,28:1 ark=16:4,1a:1,28:0,28:1,28:1,28:1,28:1,28:1,28:1,28:1; espn: ref=11 ark=10" }
-matched = "304/432"
-differs = "rng 128, esp87 116, esp90 108, esp86 105, esp88 105, esp92 104, zm1 103, esp84 100, esp89 92, esp78 85, espk 83, espn 82, esp91 79, esp74 78, esp76 69, esp79 68, esp80 67, zm0 65, esp81 64, esp85 63, esp93 60, esp83 59, esp73 57, esp75 38, esp82 38, esp77 35, esp71 16, esp72 14, mot 14, p.beh 14, p.hp 14, pl 14, esp70 13, pneck 13"
-frame_mean = 5.02
+expect = "match"
+frame_mean = 4.79
 
 [[run]]
 name = "sweep_407_claire_b_probe"
@@ -216,10 +210,8 @@ frames = [344, 775]
 setup = { pos = [-2700, 0, -19832], angle = 2028, health = 200, rnd = 6114, camera = 4, flags = [[1, 1]], enemy_dest = [[0, 16398, -3603], [1, 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, 4384, 128, -5095]] }
 requires = ["room == 4:7"]
 record = "--start claire --rush 328 --warp 407:-2700:0:-19832:2028:4 --flag 1:1"
-expect = { tick = 647, fields = ["esp91", "espk", "espn", "rng"], note = "esp91: ref=0,0,1a,0,b003,2,-6948,-1576,-20340 ark=absent; espk: ref=16:4,1a:0,1a:1,28:0,28:1,28:1,28:1,28:1,28:1,28:1 ark=16:4,1a:1,28:0,28:1,28:1,28:1,28:1,28:1,28:1; espn: ref=10 ark=9; rng: ref=25255 ark=22676" }
-matched = "303/432"
-differs = "rng 129, esp88 118, esp92 116, esp86 107, esp87 107, esp93 106, zm1 102, esp79 96, esp89 96, esp90 95, esp72 86, esp84 84, esp82 83, esp80 82, esp91 79, esp81 76, esp78 75, esp75 73, esp76 70, espk 70, espn 70, zm0 69, esp85 68, esp77 66, esp74 62, esp71 46, esp83 44, esp73 43, esp67 35, esp63 33, esp65 33, esp70 28, esp68 25, esp66 21, esp64 18, esp69 16"
-frame_mean = 5.02
+expect = "match"
+frame_mean = 4.95
 
 [[run]]
 name = "sweep_408_leon_b_probe"

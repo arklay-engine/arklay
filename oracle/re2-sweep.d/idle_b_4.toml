@@ -8,10 +8,8 @@ entry = "room 30A's door"
 setup = { pos = [-7988, -7200, -25463], angle = 2088, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -7988, -25463], [1, -7988, -25463], [2, -7988, -25463]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 2056, 10280, 17739]] }
 requires = ["room == 4:0"]
 record = "--rush 328 --warp 400:-7988:-7200:-25463:2088:0 --flag 1:1"
-expect = { tick = 353, fields = ["esp82", "esp83", "esp84", "esp87"], note = "esp82: ref=0,0,1a,0,b003,4,-19494,-8100,-24243 ark=0,0,1a,0,b003,4,-19492,-8100,-24230; esp83: ref=0,0,1a,0,b003,1,-19494,-8100,-24243 ark=0,0,1a,0,b003,1,-19492,-8100,-24230; esp84: ref=0,0,1a,0,b003,1,-19512,-8100,-24543 ark=0,0,1a,0,b003,1,-19510,-8100,-24530; esp87: ref=0,0,1a,0,b003,1,-19512,-8100,-24543 ark=0,0,1a,0,b003,1,-19510,-8100,-24530" }
-matched = "15/300"
-differs = "esp87 188, esp86 148, esp84 144, esp85 144, esp80 123, esp81 122, esp79 118, esp83 116, esp75 93, esp76 84, esp74 82, esp82 82, esp77 65, esp90 57, esp78 54, esp88 52, esp73 42, esp89 38, esp70 27, esp71 27, esp72 25, esp69 12"
-frame_mean = 2.3
+expect = "match"
+frame_mean = 2.18
 
 [[run]]
 name = "sweep_400_claire_b_idle"
@@ -68,10 +66,8 @@ player = 1
 setup = { pos = [-16210, 0, -26018], angle = 3008, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -16210, -26018], [1, -16210, -26018], [2, -16210, -26018]], enemy_speed = [[0, -8189, 11328, 16160], [1, -22461, 0, -19391], [2, 1057, 1, 1]] }
 requires = ["room == 4:2"]
 record = "--start claire --rush 328 --warp 402:-16210:0:-26018:3008:0 --flag 1:1"
-expect = { tick = 355, fields = ["esp75", "esp76", "esp77", "esp82"], note = "esp75: ref=0,0,1a,0,b003,4,-16265,-700,-6081 ark=0,0,1a,0,b003,4,-16263,-700,-6079; esp76: ref=0,0,1a,0,b003,4,-16265,-700,-6081 ark=0,0,1a,0,b003,4,-16263,-700,-6079; esp77: ref=0,0,1a,0,b003,1,-16236,-700,-6380 ark=0,0,1a,0,b003,1,-16234,-700,-6378; esp82: ref=0,0,1a,0,b003,0,-16236,-700,-6380 ark=0,0,1a,0,b003,0,-16234,-700,-6378" }
-matched = "11/300"
-differs = "esp68 198, esp71 181, esp67 178, esp64 131, esp78 118, esp75 107, esp63 97, esp70 91, esp66 81, esp69 81, esp65 80, esp73 80, esp83 74, esp76 71, esp77 70, esp62 68, esp74 64, esp61 57, esp81 57, esp82 56, esp80 54, esp72 42, esp84 29, esp79 28"
-frame_mean = 1.12
+expect = "match"
+frame_mean = 0.97
 
 [[run]]
 name = "sweep_403_leon_b_idle"

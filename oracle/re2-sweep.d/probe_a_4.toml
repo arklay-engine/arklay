@@ -194,10 +194,8 @@ frames = [344, 775]
 setup = { pos = [-2700, 0, -19832], angle = 2028, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 16398, -3603], [1, 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, 4384, 128, -5095]] }
 requires = ["room == 4:7"]
 record = "--rush 328 --warp 407:-2700:0:-19832:2028:4"
-expect = { tick = 648, fields = ["esp87", "esp91", "espk", "espn", "rng"], note = "esp87: ref=0,57,28,1,b803,0,-25400,-7100,-20300 ark=absent; esp91: ref=0,0,1a,0,b003,4,-7282,-1609,-19438 ark=0,57,28,1,b803,0,-25400,-7100,-20300; espk: ref=16:4,1a:0,1a:1,28:0,28:1,28:1,28:1,28:1,28:1,28:1,28:1 ark=16:4,1a:1,28:0,28:1,28:1,28:1,28:1,28:1,28:1,28:1; espn: ref=11 ark=10" }
-matched = "304/432"
-differs = "rng 128, esp87 116, esp90 108, esp86 105, esp88 105, esp92 104, zm1 103, esp84 100, esp89 92, esp78 85, espk 83, espn 82, esp91 79, esp74 78, esp76 69, esp79 68, esp80 67, zm0 65, esp81 64, esp85 63, esp93 60, esp83 59, esp73 57, esp75 38, esp82 38, esp77 35, esp71 16, esp72 14, mot 14, p.beh 14, p.hp 14, pl 14, esp70 13, pneck 13"
-frame_mean = 5.02
+expect = "match"
+frame_mean = 4.79
 
 [[run]]
 name = "sweep_407_claire_a_probe"
@@ -212,10 +210,8 @@ frames = [344, 775]
 setup = { pos = [-2700, 0, -19832], angle = 2028, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 16398, -3603], [1, 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, 4384, 128, -5095]] }
 requires = ["room == 4:7"]
 record = "--start claire --rush 328 --warp 407:-2700:0:-19832:2028:4"
-expect = { tick = 647, fields = ["esp91", "espk", "espn", "rng"], note = "esp91: ref=0,0,1a,0,b003,2,-6948,-1576,-20340 ark=absent; espk: ref=16:4,1a:0,1a:1,28:0,28:1,28:1,28:1,28:1,28:1,28:1 ark=16:4,1a:1,28:0,28:1,28:1,28:1,28:1,28:1,28:1; espn: ref=10 ark=9; rng: ref=25255 ark=22676" }
-matched = "303/432"
-differs = "rng 129, esp88 118, esp92 116, esp86 107, esp87 107, esp93 106, zm1 102, esp79 96, esp89 96, esp90 95, esp72 86, esp84 84, esp82 83, esp80 82, esp91 79, esp81 76, esp78 75, esp75 73, esp76 70, espk 70, espn 70, zm0 69, esp85 68, esp77 66, esp74 62, esp71 46, esp83 44, esp73 43, esp67 35, esp63 33, esp65 33, esp70 28, esp68 25, esp66 21, esp64 18, esp69 16"
-frame_mean = 5.02
+expect = "match"
+frame_mean = 4.95
 
 [[run]]
 name = "sweep_408_leon_a_probe"
