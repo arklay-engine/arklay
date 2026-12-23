@@ -5466,21 +5466,28 @@ pub(crate) mod tests {
             effects.enter_room(bank(&[fire_block(), [0; BLOCK_LEN]]));
             let at = [-18673, -1000, crate::objects::tests::BOX_AT_Z as i16];
             let slot = effects.call(7, 0, 0x1000, 0, at, false).unwrap();
-            effects.slots[slot].pos = at;
-            effects.slots[slot].step = 10;
+            // `+2` and `+3` name `Esp_14`, which the box kills: landing shows.
+            let this = &mut effects.slots[slot];
+            this.pos = at;
+            this.step = 10;
+            this.start = 0x14;
+            this.count = if anim == 0x46 { 0 } else { 0x14 };
+            this.ground = 123;
+            this.velocity = [100; 3];
+            // A blob still tall, which `Esp_39` flattens and leaves its speed.
+            this.scale = [0x1000, 0x2000];
             effects.object_records = records;
             effects.behave(slot, anim, None);
             format!("{:?}", effects.slots)
         };
         let boxes = || vec![crate::objects::tests::box_203(crate::objects::tests::BOX_Z)];
-        for anim in [
+        let mut all = vec![
             5, 9, 0x0F, 0x10, 0x14, 0x18, 0x1B, 0x1C, 0x1D, 0x35, 0x38, 0x39, 0x46,
-        ] {
-            assert_ne!(run(anim, boxes()), run(anim, vec![]), "Esp_{anim:02X}");
-        }
-        for anim in [0x3F, 0x44, 0x47, 0x57] {
-            assert_eq!(run(anim, boxes()), run(anim, vec![]), "Esp_{anim:02X}");
-        }
+        ];
+        let stopped = all.clone();
+        all.extend([0x3F, 0x44, 0x47, 0x57]);
+        all.retain(|&anim| run(anim, boxes()) != run(anim, vec![]));
+        assert_eq!(all, stopped);
     }
 
     /// At exactly the top of a raised record only `DWORD_00695E84`'s bit 1 is
