@@ -1,6 +1,6 @@
 # What hits room 203's box (boxes_203.toml): `Sca_ck_hit` tests the room's objects for the callers that pass it 0 for its fourth argument, the bowgun's bolts and the knife among them. The enemies are off.
 
-# Claire's bowgun: the bolts fired level go over the box to the wall, those aimed down from the aisle stop in the floor, and those aimed down from against the box stop in it as they are let go (the first ends the tick's bolts, so the second is still let go, `bolt` `1:0`)
+# Claire's bowgun: the bolts fired level go over the box to the wall, those aimed down from the aisle fly into it (`bolt[2]`, the first bolt's height as it stops, on 623), and those aimed down from against it stop in it as they are let go (the first ends the tick's bolts, so the second is still let go, `bolt` `1:0`)
 [[run]]
 name = "bow_object_203"
 room = "203"
@@ -15,11 +15,11 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,om0,bol
 frame_stride = 8
 frames = [360, 1049]
 frame_max_mean = 0.05
-requires = ["bolt has 1:0"]
+requires = ["bolt has 1:0", "bolt[2] == 29"]
 expect = "match"
 record = "--start claire --no-enemies --rush 328 --warp 203:-18700:0:-19000:1024 --life 200 --give 2:0xC:60"
 
-# Leon's knife: the level and the low slash bounce off the box (`pl_mv05_w0`'s `Routine_2` 6, clip 0x10), and the high one goes over it
+# Leon's knife: the level and the low slash from against the box bounce off it (`pl_mv05_w0`'s `Routine_2` 6, clip 0x10), as the first from the aisle does on 549, and the high one goes over it
 [[run]]
 name = "knife_object_203"
 room = "203"

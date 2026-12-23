@@ -796,11 +796,15 @@ mod tests {
     }
 
     #[test]
-    fn an_re2_tick_writes_the_object_stood_on() {
+    fn an_re2_tick_writes_the_object_stood_on_and_the_bolts() {
         let game = GameState::default();
         let path = temp_path("re2-on-object");
         let mut writer = TraceWriter::create(&path).unwrap();
-        for on_object in [Some(Some(2)), Some(None), None] {
+        for (on_object, bolts) in [
+            (Some(Some(2)), Some("0:1,-5,6,7;1:0,1,2,3")),
+            (Some(None), None),
+            (None, None),
+        ] {
             let tick = TraceTick {
                 room: RoomId {
                     stage: 2,
@@ -855,7 +859,7 @@ mod tests {
                 re2_hikidashi: None,
                 re2_objects: None,
                 re2_on_object: on_object,
-                re2_bolts: None,
+                re2_bolts: bolts.map(str::to_owned),
                 re2_script_work: None,
                 re2_sounds: None,
                 frame_hash: 0,
@@ -867,7 +871,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let lines: Vec<&str> = text.lines().skip(1).collect();
         assert_eq!(lines.len(), 3);
-        assert!(lines[0].ends_with(" pon=2"));
+        assert!(lines[0].ends_with(" pon=2 bolt=0:1,-5,6,7;1:0,1,2,3"));
         assert!(lines[1].ends_with(" pon=-"));
         assert!(!lines[2].contains("pon="));
     }
