@@ -116,6 +116,14 @@ fn a_new_model_stands_in_its_place_with_the_executables_statics() {
     );
 }
 
+/// Play with the player's `work`.
+fn re2(work: &Work) -> crate::scd2::host::Re2State {
+    crate::scd2::host::Re2State {
+        player: work.clone(),
+        ..Default::default()
+    }
+}
+
 /// From play the model is `pPl`: the player's routines and motion, in the
 /// page's place with the handgun (option_from_play_key_201's 406).
 #[test]
@@ -135,8 +143,7 @@ fn a_model_from_play_is_the_players_work_in_the_place() {
         2,
         Statics::default(),
         HandgunFrame::default(),
-        &player,
-        false,
+        &re2(&player),
     );
     assert_eq!(
         model.trace(),
@@ -738,8 +745,13 @@ fn claires_ponytail_swings_once_for_each_pose_drawn() {
             2 | 3 => model.face(&assets),
             _ => model.demonstrate(&assets, ROW_FORWARD),
         }
-        assert_ne!(model.work.hair, last, "{step}");
-        last = model.work.hair.clone();
+        // One swing on from the last pose's, on this pose's head.
+        let mut once = model.clone();
+        once.work.hair = last.clone();
+        once.with(&assets, |mover, _| mover.swing_hair(Some(Hair::Ponytail)));
+        assert_ne!(once.work.hair, last, "{step}");
+        assert_eq!(model.work.hair, once.work.hair, "{step}");
+        last = once.work.hair;
         let joints = model.joints(&assets);
         assert_eq!(joints.len(), 19);
         assert_eq!(joints[15..], last.worlds().collect::<Vec<_>>());
@@ -773,24 +785,42 @@ fn the_hair_from_play_swings_on_from_where_it_hung() {
     let mut before = claire();
     before.walk(&assets);
     let from = |id, player: &Work, waist| {
-        PageModel::from_play(
-            id,
-            3,
-            Statics::default(),
-            HandgunFrame::default(),
-            player,
-            waist,
-        )
+        let mut re2 = re2(player);
+        re2.set_flag(crate::scd2::host::COMMON_BANK, 0xFF, waist);
+        PageModel::from_play(id, 3, Statics::default(), HandgunFrame::default(), &re2)
     };
-    let mut model = from(1, &before.work, false);
+    let mut model = from(1, &before.work, 0);
     assert_eq!(model.work.hair, before.work.hair);
     model.walk(&assets);
     let mut fresh = claire();
     fresh.walk(&assets);
     assert_ne!(model.work.hair, fresh.work.hair);
-    for (waist, parts) in [(false, 15), (true, 16)] {
+    for (waist, parts) in [(0, 15), (1, 16)] {
         let mut sherry = from(SHERRY, &Work::default(), waist);
         sherry.walk(&assets);
         assert_eq!(sherry.joints(&assets).len(), parts);
     }
+}
+
+/// `pPl` is the page's model while the screen is up, so its motion and its
+/// hair are the player's.
+#[test]
+fn the_player_moves_as_the_page_does() {
+    let assets = whole_assets();
+    let mut model = claire();
+    model.start(&assets);
+    model.walk(&assets);
+    model.walk_on();
+    let mut work = Work {
+        kind: 7,
+        ..Work::default()
+    };
+    model.to_play(&mut work);
+    assert_eq!(work.routine, model.work.routine);
+    assert_ne!(work.routine, Work::default().routine);
+    assert_eq!(work.move_cnt, model.work.move_cnt);
+    assert_eq!(work.spd, model.work.spd);
+    assert_ne!(work.hair, Work::default().hair);
+    assert_eq!(work.hair, model.work.hair);
+    assert_eq!(work.kind, 7, "the weapon isn't the page's to give");
 }

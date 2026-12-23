@@ -4,8 +4,8 @@
 
 use mlua::{IntoLuaMulti, UserDataMethods};
 
+use crate::player2::HandgunFrame;
 use crate::player2::keyconfig::{PageAssets, PageModel, Statics};
-use crate::player2::{HandgunFrame, Work};
 use crate::render::{Camera, CharacterShade, EntityLight, Framebuffer, Lighting, Slots};
 use crate::state::Image;
 use crate::state::Light;
@@ -86,15 +86,15 @@ pub(super) struct OptionModel {
     model: Option<(PageModel, PageAssets, (u8, u8, u8))>,
     /// The pack's shadow page (`shadow/kage`), once looked for.
     kage: Option<Option<Image>>,
-    /// The player's work when the screen is play's (`Config`): the next
-    /// `make` is `pPl` as play left it ([`PageModel::from_play`]).
-    player: Option<Box<Work>>,
+    /// The screen is play's (`Config`): its first `make` is `pPl` as play
+    /// left it ([`PageModel::from_play`]).
+    from_play: bool,
 }
 
 impl OptionModel {
-    /// The screen is play's: the page's model will be the player's `work`.
-    pub(super) fn set_player(&mut self, work: &Work) {
-        self.player = Some(Box::new(work.clone()));
+    /// The screen is play's: the page's model will be the player.
+    pub(super) fn set_from_play(&mut self) {
+        self.from_play = true;
     }
 
     /// The model, once made.
@@ -256,17 +256,14 @@ pub(super) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(methods: &mut M) {
                     Some(statics) => statics.re2_equip(id, weapon),
                     None => HandgunFrame::default().equip(id, weapon),
                 };
-                let model = match (&last, page.player.as_deref()) {
+                let model = match (&last, cx.game.filter(|_| page.from_play)) {
                     (Some(model), _) => model.again(id, kind, handgun),
-                    (None, Some(player)) => PageModel::from_play(
+                    (None, Some(game)) => PageModel::from_play(
                         id,
                         kind,
                         kept(cx.statics, entry).unwrap_or_default(),
                         handgun,
-                        player,
-                        cx.game.is_some_and(|game| {
-                            game.re2.flag(crate::scd2::host::COMMON_BANK, 0xFF)
-                        }),
+                        &game.re2,
                     ),
                     (None, None) => PageModel::new(
                         id,

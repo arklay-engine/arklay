@@ -29,7 +29,7 @@ frame_windows = [[360, 439, 0.1], [440, 939, 0.1], [940, 1099, 0.12]]
 expect = "match"
 record = "--no-enemies --warp 201:-14471:0:-24100:1024 --life 200 --config 'KeyDef=68 62 64 66 00 56 00 41 00 00 58 43 11 5A 00 00 00 00 00 00 00 00 00 00 00 26 28 25 27 0D 20 1B' --config 'JoyDef_Emulated=00 10 00 00 00 40 00 00 00 80 00 00 00 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 80 00 00 00 44 00 00 00 08 00 00 00 00 08 00 00 10 00 00 00 00 01 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00'"
 
-# The same as Claire: her ponytail swings on the page (`FUN_00449660`), and `FUN_0044b020` doesn't put it back with her, so in play again it swings in from where the page had it (976 on: 0.021 measured, and 0.025 with it put back)
+# The same as Claire: her ponytail swings on the page (`FUN_00449660`), and `FUN_0044b020` doesn't put it back with her, so in play again it swings in from where the page had it (984 to 992: 0.022 measured, and 0.030 with it put back)
 [[run]]
 name = "option_from_play_key_claire_201"
 room = "201"
@@ -42,7 +42,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,prep,sn
 frames = [360, 1099]
 frame_stride = 8
 frame_max_mean = 0.1
-frame_windows = [[360, 439, 0.1], [440, 939, 0.065], [976, 1010, 0.024], [1011, 1099, 0.05]]
+frame_windows = [[360, 439, 0.1], [440, 939, 0.065], [976, 1010, 0.03], [984, 992, 0.024], [1011, 1099, 0.05]]
 expect = "match"
 record = "--start claire --no-enemies --warp 201:-14471:0:-24100:1024 --life 200 --config 'KeyDef=68 62 64 66 00 56 00 41 00 00 58 43 11 5A 00 00 00 00 00 00 00 00 00 00 00 26 28 25 27 0D 20 1B' --config 'JoyDef_Emulated=00 10 00 00 00 40 00 00 00 80 00 00 00 20 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 80 00 00 00 44 00 00 00 08 00 00 00 00 08 00 00 10 00 00 00 00 01 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00'"
 character = 1

@@ -191,14 +191,13 @@ impl GameSession {
         ];
         let volumes = self.game.re2.volumes.unwrap_or([100, 100]);
         let [speaker, quality] = self.screen_sound;
-        let work = self.game.re2.player.clone();
         let opened = {
             let mut cx = self.ui_context(pack);
             LuaScreen::open_screen("title", &args, ScreenAction::Resume, &mut cx).map(
                 |mut screen| {
                     // KEYCONFIG's model is `pPl`: the player as play left
                     // them.
-                    screen.set_option_player(&work);
+                    screen.set_option_from_play();
                     screen.signal_with(
                         "on_volumes",
                         (
@@ -308,14 +307,7 @@ impl GameSession {
         let player = &mut self.game.entities[0];
         player.pos = model.body.pos;
         player.angle = model.body.angle;
-        let work = &mut self.game.re2.player;
-        work.routine = model.work.routine;
-        work.move_no = model.work.move_no;
-        work.move_cnt = model.work.move_cnt;
-        work.hokan = model.work.hokan;
-        work.d_life_u = model.work.d_life_u;
-        work.spd = model.work.spd;
-        work.hair = model.work.hair.clone();
+        model.to_play(&mut self.game.re2.player);
     }
 
     /// The SOUND page's volumes as the screen publishes them: a change is

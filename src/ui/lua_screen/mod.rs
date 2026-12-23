@@ -365,9 +365,9 @@ impl LuaScreen {
     }
 
     /// RE 2's option screen opened from play: KEYCONFIG's model is the
-    /// player, `work` as play left it.
-    pub fn set_option_player(&mut self, work: &crate::player2::Work) {
-        self.host.option_model.set_player(work);
+    /// player, as play left them.
+    pub fn set_option_from_play(&mut self) {
+        self.host.option_model.set_from_play();
     }
 
     /// KEYCONFIG's model, once the page made it.

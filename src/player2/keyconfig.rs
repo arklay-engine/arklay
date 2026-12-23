@@ -270,15 +270,15 @@ impl PageModel {
     /// model is `pPl` itself, so its routine and motion bytes, its
     /// `D_life_u` and its speed are the player's as play left them, which
     /// `Config_set_data` doesn't write either, and so is their hair, where
-    /// it hung last. `waist` is `fg_common`'s 0xFF.
+    /// it hung last, with Sherry's part while `fg_common`'s 0xFF is up.
     pub fn from_play(
         id: u8,
         weapon: u16,
         statics: Statics,
         handgun: HandgunFrame,
-        player: &Work,
-        waist: bool,
+        re2: &crate::scd2::host::Re2State,
     ) -> Self {
+        let player = &re2.player;
         let mut model = Self::new(id, weapon, statics, handgun);
         model.work.routine = player.routine;
         model.work.move_no = player.move_no;
@@ -287,8 +287,20 @@ impl PageModel {
         model.work.d_life_u = player.d_life_u;
         model.work.spd = player.spd;
         model.work.hair = player.hair.clone();
-        model.hair = Hair::of_player(id, waist);
+        model.hair = Hair::of_player(id, re2.flag(crate::scd2::host::COMMON_BANK, 0xFF));
         model
+    }
+
+    /// The other way round: the player's `work` has the routines, the
+    /// motion and the hair the page gave `pPl`.
+    pub fn to_play(&self, work: &mut Work) {
+        work.routine = self.work.routine;
+        work.move_no = self.work.move_no;
+        work.move_cnt = self.work.move_cnt;
+        work.hokan = self.work.hokan;
+        work.d_life_u = self.work.d_life_u;
+        work.spd = self.work.spd;
+        work.hair = self.work.hair.clone();
     }
 
     /// A pass computing part 0 at `root`: the root the pass's lights are
