@@ -3203,6 +3203,73 @@ pub(crate) mod tests {
         assert!(!game.re2.enemies_stopped(), "the room's stop as it was");
     }
 
+    /// A pack with G5's two scripts.
+    fn g5_pack() -> Pack {
+        let mut writer = crate::pack::PackWriter::new();
+        for (id, script) in [
+            ("36", include_str!("../games/re2/enemy/36/enemy.lua")),
+            ("37", include_str!("../games/re2/enemy/37/enemy.lua")),
+        ] {
+            let path = format!("enemy/{id}/enemy.lua");
+            writer.add(&path, script.as_bytes().to_vec()).unwrap();
+        }
+        Pack::from_bytes(writer.to_bytes().unwrap()).unwrap()
+    }
+
+    /// The core's lunge through the script's own calls: as it shoots out, a
+    /// player within 1500 of the point 900 ahead of the core's box, where
+    /// the last tick left it, is struck for 40, which their life above 120
+    /// makes 60, and staggers; the body goes an eighth as fast as the core.
+    /// One further off isn't touched.
+    #[test]
+    fn g5s_lunge_bites_a_player_ahead_of_the_cores_box() {
+        use crate::zombie2::{G5_ID, Zombie};
+        let model = posable_model();
+        let pack = g5_pack();
+        let room = RoomState::default();
+        for (player_x, bitten) in [(4300 + 1400, true), (4300 + 1600, false)] {
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut body = sherry(0);
+            body.id = G5_ID;
+            body.model = G5_ID;
+            body.partner = None;
+            body.body.pos = [1160, 0, -23400];
+            body.body.angle = 0;
+            let mut zombie = Zombie::default();
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![None; 5];
+            game.entities[0].pos = [player_x, 0, -23400];
+            game.entities[0].health = 200;
+            let mut tick = |game: &mut GameState, body: &mut Character, zombie: &mut Zombie| {
+                let lua = Some(&mut lua);
+                let _ = run_zombie(
+                    game, &room, &pack, lua, body, zombie, 0, &model, false, false,
+                );
+            };
+            // The init, which leaves the core's box 2200 ahead: its point
+            // is at 1160 + 2200 + 900.
+            tick(&mut game, &mut body, &mut zombie);
+            assert_eq!(zombie.vars()[22], 1160 + 2200);
+            // The lunge's second step, at a speed of 0x300.
+            zombie.set_var(0, 1);
+            zombie.set_var(1, 2);
+            zombie.set_var(3, 0x300);
+            tick(&mut game, &mut body, &mut zombie);
+            assert_eq!(body.body.pos[0], 1160 + 0x60, "{player_x}");
+            assert_eq!(zombie.vars()[21], 2200 + 500, "{player_x}");
+            let player = &game.re2.player;
+            if bitten {
+                assert_eq!(game.entities[0].health, 140);
+                assert_eq!(player.routine, [2, 2, 0, 0]);
+                assert_eq!(zombie.vars()[2], 9, "the bite bleeds for ten ticks");
+            } else {
+                assert_eq!(game.entities[0].health, 200);
+                assert_ne!(player.routine[0], 2);
+                assert_eq!(zombie.vars()[2], 0);
+            }
+        }
+    }
+
     /// `Em_36`'s tick with its own script: nothing while the room is stopped;
     /// otherwise `Damage_cnt` counts down, the script runs and `Oba_set_ofs`
     /// puts the box 2000 behind the body and 1500 up. What the script writes
@@ -3213,15 +3280,7 @@ pub(crate) mod tests {
     fn g5s_tick_places_its_box_and_writes_in_the_other_works() {
         use crate::zombie2::{G5_ARM_ID, G5_ID, Zombie};
         let model = posable_model();
-        let mut writer = crate::pack::PackWriter::new();
-        for (id, script) in [
-            ("36", include_str!("../games/re2/enemy/36/enemy.lua")),
-            ("37", include_str!("../games/re2/enemy/37/enemy.lua")),
-        ] {
-            let path = format!("enemy/{id}/enemy.lua");
-            writer.add(&path, script.as_bytes().to_vec()).unwrap();
-        }
-        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let pack = g5_pack();
         let mut lua = crate::enemy::LuaEnemyHost::new();
         let placed = |id: u8| {
             let mut character = sherry(0);
@@ -3259,6 +3318,15 @@ pub(crate) mod tests {
         tick(&mut game, &mut body, &mut zombie);
         assert_eq!((body.work.routine, zombie.life), ([1, 2, 0, 0], 600));
         assert_eq!(zombie.atd.at, [1160 - 2000, -1500, -23400]);
+        // The core's box, 2200 ahead by the init, and where the script reads
+        // it back; it follows the offset the script's lunge gives it.
+        let core = |zombie: &Zombie| (zombie.more_atd[0].at, zombie.vars()[22], zombie.vars()[23]);
+        assert_eq!(zombie.more_atd.len(), 1);
+        assert_eq!(core(&zombie), ([1160 + 2200, -1500, -23400], 3360, -23400));
+        zombie.set_var(21, 3700);
+        tick(&mut game, &mut body, &mut zombie);
+        assert_eq!(core(&zombie), ([1160 + 3700, -1500, -23400], 4860, -23400));
+        zombie.set_var(21, 2200);
         zombie.damage_cnt = 5;
         tick(&mut game, &mut body, &mut zombie);
         assert_eq!(zombie.damage_cnt, 4);
