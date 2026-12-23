@@ -28,4 +28,15 @@ fields = "sweep"
 # them, which after a warp is the way from room 100: the setup hands over the `Dest` of the enemies the load
 # places, which their walk reads, but not that of the works an enemy makes itself, a plant's vines); `bgm`, `snd`
 # and `xavol` (a silent record has none); and the screens' own fields.
+#
+# Compared, and known to differ: a grown vine's turn (`zm` rows of id 47) until its first move, which in the
+# original is the ivy's turn plus a word of the vine's work that no code has written yet, so it is whatever the
+# memory under the work held (oracle/re2-deviations.md, "Plants"; #1046, group 16). It shows where a run loads room
+# 60B or 60E in play (a door, a reload, an event that changes the room), which holds the vines for 18 or 43 ticks,
+# in `zm3` to `zm12`. Room 60B's value is what earlier rooms left there, which a warp's run can't know:
+# sweep_608_{leon,claire}_a_area_01, sweep_611_leon_a_area_01, sweep_60a_{leon,claire}_a_area_00 and
+# sweep_60e_{leon,claire}_a_area_02. Room 60E's is the leftover of the vine's own texture file, which arklay's
+# memory image could give and doesn't yet: sweep_60b_{leon,claire}_a_area_03, sweep_60e_claire_a_area_10 and
+# sweep_60e_{leon,claire}_a_area_12. Room 60E's area 2 and area 12 runs differ first in `fgcom` on tick 344 (the
+# flag a warp sets a tick late), so their `expect` is that flag and the vines are in their `differs`.
 sweep = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,zm*,zp,om*,esp,em,es,spc,pl,fgstat,fgcom,fgscn,fgroom,fgitem,fgkey,scene,hk,pon,atsce,fguse,scv,tw,ib,box"
