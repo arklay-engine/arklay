@@ -324,7 +324,10 @@ local function look(e)
         local dx, dz = e:rotate(dir, e:player_at_w() + 300, 0)
         local px, pz = player_xz(e)
         local x, z = i16(dx) + px, i16(dz) + pz
-        if free and #e:sca_list(x, z, e:player_floor(), 0x8000, 0) ~= 0 then
+        -- `Sca_ck_info` tests a triangle, the diamond or a circle where he
+        -- stands (`+0x84`), not at the point: such a record's outline holding
+        -- the point is no wall behind the player (room 20D's burners).
+        if free and e:sca_touch(x, 0, z, 0, 0x8000, e:player_floor()) then
             go(e, 6)
             return
         end
