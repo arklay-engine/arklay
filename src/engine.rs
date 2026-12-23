@@ -34133,6 +34133,22 @@ mod tests {
             let blown = session.game.objects.records[0].blown_up.unwrap();
             assert_eq!(blown.count, count);
         }
+        // Under `Can_draw` the frame's own draw takes the step, and the only
+        // one, on a tick of the room's and on START's.
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..UiInput::default()
+        };
+        session.game.message_flags |= START_MESSAGE_BITS;
+        for (count, ui) in [(4, UiInput::default()), (5, start)] {
+            session.game.re2.can_draw = 74;
+            re2_tick(&mut session, &pack, ui);
+            assert_eq!(session.game.re2.can_draw, 0);
+            let blown = session.game.objects.records[0].blown_up.unwrap();
+            assert_eq!(blown.count, count);
+        }
+        assert!(session.re2_status_open.is_some() || session.menu_request.is_some());
     }
 
     /// The quake takes its next step on every pass, one past the clock's end
