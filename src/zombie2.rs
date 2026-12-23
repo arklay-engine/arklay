@@ -3968,11 +3968,16 @@ impl Em<'_, '_, '_> {
     fn head_gone(&mut self, head: &KickedHead) {
         self.z.rest_head(head);
         player2::set_part_flags(self.mover.work, HEAD_PART, 0);
-        let on_head = crate::esp2::MatrixKey::Work(crate::esp2::WorkMatrix {
+        self.kill_part_effects(5, 3, HEAD_PART.into());
+    }
+
+    /// `Esp_kill` on a part's `Workm`: the effects of a kind and row there go.
+    fn kill_part_effects(&mut self, kind: u8, row: u8, part: usize) {
+        let on_part = crate::esp2::MatrixKey::Work(crate::esp2::WorkMatrix {
             slot: Some(self.world.slot),
-            part: Some(usize::from(HEAD_PART)),
+            part: Some(part),
         });
-        self.world.effects.kill_on(5, 3, on_head);
+        self.world.effects.kill_on(kind, row, on_part);
     }
 
     /// `FUN_0045bd20`, the arm the shove's end took off.

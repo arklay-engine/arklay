@@ -1035,6 +1035,14 @@ impl UserData for Api {
             e.em().world.effects.kill(kind, row);
             Ok(())
         });
+        // `Esp_kill` on one of its parts' `Workm`.
+        methods.add_method_mut(
+            "kill_part_effects",
+            |_, e, (kind, row, part): (u8, u8, usize)| {
+                e.em().kill_part_effects(kind, row, part);
+                Ok(())
+            },
+        );
         methods.add_method_mut("kill_effect_group", |_, e, group: u8| {
             e.em().world.effects.kill_group(group);
             Ok(())
@@ -7770,6 +7778,26 @@ mod tests {
                 let wet = format!("{setup}; function e:water() return -300 end");
                 assert_eq!(tick(&wet, "w.r[0], w.r[1]"), [7, 0], "{die}");
             }
+        }
+
+        /// `Esp_kill(5, 3)` puts out the fire on every part that comes off:
+        /// `Em10Dm05`'s legs, a blown-off head and, on a torn body, an arm
+        /// lost before it. Each follows the blood on its part.
+        #[test]
+        fn the_fire_goes_out_on_what_comes_off() {
+            let out = |setup: &str| {
+                let log = "OUT = {}; function e:kill_part_effects(kind, row, part)
+                    OUT[#OUT + 1] = kind << 16 | row << 8 | part end";
+                let killed = tick(&format!("{log}; {setup}"), "table.unpack(OUT)");
+                assert!(killed.iter().all(|on| on >> 8 == 0x503), "{killed:x?}");
+                killed.iter().map(|on| on & 0xFF).collect::<Vec<i64>>()
+            };
+            let legs = "w.r = { [0] = 2, 9, 0, 0 }; w.no = 0; w.rnds = { 1, 1, 1, 1, 1, 1, 1, 1 }";
+            assert_eq!(out(legs), [3, 5, 6]);
+            assert_eq!(out("w.r = { [0] = 3, 5, 0, 0 }; w.no = 1"), [8]);
+            let torn = "w.r = { [0] = 3, 0x11, 0, 0 }; w.no = 1";
+            assert_eq!(out(torn), [8]);
+            assert_eq!(out(&format!("{torn}; w.flags = 0x20")), [8, 10, 11]);
         }
 
         /// `Em10Dm00` sparks again as its step 1 ends (step 2, `Timer0`

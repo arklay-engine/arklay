@@ -2525,6 +2525,13 @@ function Re2EnemyApi:effect(kind, row, size, dir, part, x, y, z, group) end
 ---@param row integer
 function Re2EnemyApi:kill_effects(kind, row) end
 
+---`Esp_kill` on one of this body's parts: every live effect of a kind and row
+---that was started on it goes, such as the fire on a head that comes off.
+---@param kind integer
+---@param row integer
+---@param part integer
+function Re2EnemyApi:kill_part_effects(kind, row, part) end
+
 ---`Esp_kill2`: every live effect an `Esp_call2` gave this id goes.
 ---@param group integer
 function Re2EnemyApi:kill_effect_group(group) end
