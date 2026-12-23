@@ -3535,7 +3535,7 @@ pub struct PlayerDamageBank {
     pub clips: std::sync::Arc<Vec<crate::model::Clip>>,
 }
 
-/// The state the oracle trace sees on the frame a door fires.
+/// The state the oracle trace sees on the frame an RE 1 door fires.
 ///
 /// The original's `door_begin_transition` draws its black rect and sleeps a
 /// frame in the middle of the gameplay pass, so the rest of that pass (the
@@ -9876,7 +9876,8 @@ impl GameState {
             };
             target
         };
-        self.door_yield = Some(DoorYield {
+        // RE 2's `Sce_Door` only sets `Game` to 1: its tick runs on to the end.
+        self.door_yield = door.re2.is_none().then(|| DoorYield {
             entities: self.entities.clone(),
             rand_state: self.rand_state,
             rand_seed: self.rand_seed,
@@ -22770,6 +22771,9 @@ mod tests {
                 state.re2.flag(5, 8),
                 "the flag area answers (press {press})"
             );
+            // The tick runs to its end, which is what the trace shows (room
+            // 606's door before the player has a place).
+            assert_eq!(state.door_yield, None);
         }
     }
 

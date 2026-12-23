@@ -11573,18 +11573,8 @@ impl GameSession {
             .transition
             .as_ref()
             .and_then(|session| session.door_yield.as_ref());
-        // The view holds RE 1's generator; an RE 2 room's `Rnd` and `Sce_rnd`
-        // state is read live (the original's trace shows both as the tick
-        // leaves them, the door's tick included).
         let (rng, rseed, entities) = match door_yield {
-            Some(view) if !self.game.is_re2_room => {
-                (view.rand_state, view.rand_seed, &view.entities[..])
-            }
-            Some(view) => (
-                u32::from(self.game.re2.rnd.0),
-                self.game.re2.random as u16,
-                &view.entities[..],
-            ),
+            Some(view) => (view.rand_state, view.rand_seed, &view.entities[..]),
             None => (
                 if self.game.is_re2_room {
                     u32::from(self.game.re2.rnd.0)
