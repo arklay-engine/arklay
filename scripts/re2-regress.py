@@ -1272,6 +1272,7 @@ def prune_pictures(root: Path, limit: int, own: set[str], need: int) -> None:
         for folder in list(os.scandir(root)):
             size = 0
             with contextlib.suppress(OSError):  # another runner may be removing it
+                used = os.stat(folder.path).st_mtime  # before a part goes, which would make it just used
                 for entry in os.scandir(folder.path):
                     with contextlib.suppress(OSError):  # or have just put a part in its place
                         stat = entry.stat()
@@ -1282,7 +1283,7 @@ def prune_pictures(root: Path, limit: int, own: set[str], need: int) -> None:
                 if folder.name in own:
                     held += size
                 else:
-                    others.append((folder.stat().st_mtime, folder.path, size))
+                    others.append((used, folder.path, size))
     total = max(need, held)
     for _, path, size in sorted(others, reverse=True):
         total += size
@@ -5068,11 +5069,13 @@ def self_test_streaming() -> int:
                            (root.parent / "9" / "x", 9), (root.parent / "8" / "x", 1)):
             put(path, days)
         os.utime(root / "old", (time.time() - 9 * 86400,) * 2)
-        prune_pictures(root, 5000, {"older"}, 3000)
+        fits = 3000 + sum(path.stat().st_size for path in kept.folder.iterdir())
+        prune_pictures(root, fits, {"older"}, 3000)
         check("a killed runner's part is left", not (root / "old" / "a.part").exists())
         check("the wrong roots are removed", (root.parent / "8").exists() and not (root.parent / "9").exists())
         check("the runner's own pictures are removed", (root / "older").exists())
-        check("other pictures that fit are removed, or some that don't are left", (root / "old").exists() != kept.folder.exists())
+        check("other pictures that fit are removed", kept.folder.exists())
+        check("the longest unused past the limit are left", not (root / "old").exists())
         prune_pictures(root, 3999, {"older"}, 3000)
         check("the pictures past the limit are left", [e.name for e in root.iterdir()] == ["older"])
         # who adds any: a runner whose runs' frames all fit, and it keeps its own the next time
