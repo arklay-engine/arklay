@@ -1797,6 +1797,10 @@ def handed_over(run: dict, trace: Path) -> dict:
                             setup.setdefault("enemy_speed", []).append([f"{now}:{slot}", *map(int, values[14:17])])
                     for slot, turn in vine_turns(rows):
                         setup.setdefault("enemy_var", []).append([f"{now}:{slot}", VINE_YAW, turn])
+            if arrived and now == run["room"] and tick == str(OFFSET):
+                # A vine the start's last load pass grew has not moved yet either (room 60B's script, 7:21).
+                for slot, turn in vine_turns(fields.get("zm", "-")):
+                    setup.setdefault("enemy_var", []).append([f"{now}:{slot}", VINE_YAW, turn])
             if arrived and now != "none" and "zm=" in line:
                 for row in fields.get("zm", "-").split(";"):
                     slot, _, values = row.partition(":")
@@ -2287,6 +2291,12 @@ def self_test() -> int:
                                                           [ivy, ivy.replace("1:46,-10215", "2:46,-9715"), vine], [ivy, "3:47,1"])]
         if vines != [("3", 1355)] or any(unsure):
             print(f"re2-sweep self-test FAILED: the vines a load shows are handed over as {vines}", file=sys.stderr)
+            return 1
+        # A vine the run's own start grew, still to move on the first tick of play.
+        trace.with_name("vine.trace").write_text("".join(f"t={tick} room=6:11 zm={ivy};{vine}\n" for tick in (344, 345)))
+        grown = handed_over({"room": "60B"}, trace.with_name("vine.trace"))
+        if grown != {"enemy_var": [["60B:3", VINE_YAW, 1355]]}:
+            print(f"re2-sweep self-test FAILED: a start with a grown vine hands over {grown}", file=sys.stderr)
             return 1
         refs = Path(tmp) / "refs"
         (refs / "y").mkdir(parents=True)
