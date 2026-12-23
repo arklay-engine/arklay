@@ -1,9 +1,0 @@
-# status_return_r1_102: room 102's status screen (`status_start_102`'s setup) closed with START on 560, so the room is back on 570 (R): START again on 571 (R+1: mode 1 waits on 572, 573 and 574; the open starts on 575), and START closes the screen on 660
-364 start
-368
-560 start
-564
-571 start
-575
-660 start
-664

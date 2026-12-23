@@ -4824,11 +4824,13 @@ impl GameSession {
             return Ok(());
         }
         // START's mode 1 under a fade: everyone is stopped and the fade goes
-        // on over the room.
+        // on over the room, as the scripts' fades do (`System_trans` steps
+        // all four whatever the mode).
         if self.re2_start_waits() {
             self.step_sound_fade();
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
+            self.step_re2_script_fades();
             return Ok(());
         }
         // The item box's menu handshake: the frame after the lid settles the
@@ -5976,6 +5978,12 @@ impl GameSession {
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
         }
+        self.step_re2_script_fades();
+    }
+
+    /// `System_trans` on fades 1 to 3, the scripts' own: each draws, then
+    /// steps.
+    fn step_re2_script_fades(&mut self) {
         let re2 = &mut self.game.re2;
         for (fade, drawn) in re2.fades.iter_mut().zip(&mut re2.fades_drawn) {
             *drawn = fade.overlay();
@@ -7594,8 +7602,9 @@ impl GameSession {
     /// Whether START's request waits this tick: `Game_loop`'s mode 1 leaves
     /// for the status screen (`Fade_set`, mode 2) only once fade 0 is idle
     /// (`Fade_status(0)`, `0x4BFB36`'s case 1), with `fg_stop` all up since
-    /// the press. START is taken with a fade on only under the one a game
-    /// started from the title enters through. Only a fade that is clearing
+    /// the press. START is taken with a fade on under the one a game started
+    /// from the title enters through and under the one a screen's return
+    /// sets ([`Self::arm_re2_return_fade`]). Only a fade that is clearing
     /// is waited for: one a script holds or darkens would never end with the
     /// scripts stopped, and a request the next tick drops (a door, a film,
     /// a death) holds nothing.
@@ -33001,6 +33010,8 @@ mod tests {
         session.game.is_re2_room = true;
         // The entry fade as START's own tick left it, three steps from over.
         session.room_fade.set(2, -0x1800, 0x3800 - 1);
+        // A script's fade on slot 1, which the wait doesn't hold.
+        session.game.re2.fades[0].set(2, -0x800, 0x3000);
         session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
         let idle = |session: &mut GameSession| {
             session
@@ -33016,6 +33027,12 @@ mod tests {
             assert_eq!(session.room_fade.state(), left);
             assert_eq!(session.re2_stopped_enemy_passes, passes + 1);
         }
+        assert_eq!(session.game.re2.fades[0].state(), 0x3000 - 3 * 0x800);
+        assert_eq!(
+            session.game.re2.fades_drawn[0].map(|drawn| drawn.alpha),
+            Some(0x40),
+            "drawn at the level before the third step"
+        );
         idle(&mut session);
         assert!(session.menu.is_some() && session.menu_request.is_none());
         assert_eq!(session.re2_status_open, Some(1), "the fade is over");

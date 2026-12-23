@@ -1,9 +1,0 @@
-# status_return_r4_102: room 102's status screen (`status_start_102`'s setup) closed with START on 560, so the room is back on 570 (R): START again on 574 (R+4: the fade's last step, so no wait; the open starts on 575), and START closes the screen on 660
-364 start
-368
-560 start
-564
-574 start
-578
-660 start
-664
