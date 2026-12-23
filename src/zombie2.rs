@@ -1006,6 +1006,30 @@ impl Zombie {
         self.drawn[part] = Some(parent.comp(&local));
     }
 
+    /// `FUN_0045bb80`'s `CompM` and the two places it rings the water at.
+    /// It composes part 0 on `M` as they are then: `M`'s place is where the
+    /// routine has just moved the body and part 0's `M` is this tick's
+    /// `Joint_move`'s, while `M`'s turn is what the last draw's `RotMatrix`
+    /// left ([`Mover::root_on_drawn_turn`]). The `Workm` it writes stays
+    /// until the next draw. The last draw's part 0 isn't read here: rooms 400
+    /// and 402 rang a tick's move behind while it was.
+    ///
+    /// Not modelled: a routine that has rebuilt `M`'s turn since the draw.
+    /// `Em10Dm02` runs `RotMatrix(Cdir, M)` itself from `Move_cnt` 0x14 of
+    /// `Routine_2` 1, before the rings; that state doesn't turn the body, so
+    /// the last draw's turn is the same one.
+    pub(crate) fn ring_places(
+        &mut self,
+        mover: &Mover<'_, '_>,
+        water: i16,
+    ) -> ([i16; 3], [i16; 3]) {
+        let (root, turn) = mover.root_on_drawn_turn();
+        if let Some(part) = self.drawn.first_mut() {
+            *part = Some(root);
+        }
+        player2::ring_places(&root, &turn, water)
+    }
+
     /// Where an embryo's `Ground` is read this tick, and part 0 as `redraw`
     /// last left it for the next tick's. `Game_loop`'s draw pass reads
     /// `Sca_ck_hit` on `kage->pPos` (part 0's `Workm.t`) before
@@ -2564,8 +2588,9 @@ impl Em<'_, '_, '_> {
 
     /// `Em_Zombie`'s water: in a water area (`Water`, which `Sce_at`'s
     /// `Sce_Water` sets) and while the player's `Life` isn't below 0, a step
-    /// of a walk with the body down near the surface (part 0's `Workm` under
-    /// 500 above it, `Move_cnt` at 1 of every 16 and `Spd_x` over 10) rings
+    /// of a walk with the body down near the surface (part 0's `Workm` less
+    /// than 500 below it, y pointing down: `Workm.t[1] - 500 < Water`;
+    /// `Move_cnt` at 1 of every 16 and `Spd_x` over 10) rings
     /// the water, and so does each frame whose `pNow_seq` top bits are `0x08`
     /// or `0x48` (`FUN_0045bb80`).
     fn water_rings(&mut self) {
@@ -2593,25 +2618,10 @@ impl Em<'_, '_, '_> {
     /// `FUN_0045bb80`: four ripples (kind 0x1A) at the water's level, two 300
     /// ahead of part 0 along `M` and two under it, each a quarter turn on from
     /// the last with up to 0x3FC taken off `Cdir_y`, and a size of 0xC00 and
-    /// up to 0x3FC more. Its `CompM` puts part 0 on `M` as the last draw left
-    /// them, which is the drawn part's place.
+    /// up to 0x3FC more, around part 0 as the function's own `CompM` puts it
+    /// ([`Zombie::ring_places`]).
     fn ring_water(&mut self, water: i16) {
-        let part = self
-            .z
-            .drawn
-            .first()
-            .copied()
-            .flatten()
-            .map_or(self.mover.player.pos, |part| part.t);
-        let under = [part[0] as i16, water, part[2] as i16];
-        let turn = self
-            .work()
-            .drawn_turn
-            .unwrap_or_else(|| self.mover.work.body_rotation(self.mover.player.angle));
-        let ahead: [i16; 3] = std::array::from_fn(|axis| {
-            let along = (i32::from(turn[axis][0]) * 300) >> 12;
-            under[axis].wrapping_add(along as i16)
-        });
+        let (under, ahead) = self.z.ring_places(&self.mover, water);
         let angle = self.angle();
         for (quarter, at) in [(0, ahead), (0x400, ahead), (0x800, under), (0xC00, under)] {
             let dir = angle

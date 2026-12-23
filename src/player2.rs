@@ -3618,7 +3618,7 @@ impl Mover<'_, '_> {
             2 if self.tick.weapon.id == GATLING => self.aim_gatling(key, &drawn),
             2 if self.tick.weapon.id == CUSTOM_HANDGUN => self.aim_custom(key, &drawn),
             2 => self.aim_fire(key, &drawn),
-            3 => self.aim_lower(key),
+            3 => self.aim_lower(key, &drawn),
             4 => self.aim_reload(),
             5 => {
                 // `pl_mv05_w1_t5`: a lock on nothing goes straight back.
@@ -4056,6 +4056,24 @@ impl Mover<'_, '_> {
         const IDENTITY: [[i16; 3]; 3] = [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]];
         let tree = self.pose_tree(IDENTITY);
         tree.local.first().copied().flatten().map(|local| local.t)
+    }
+
+    /// `CompM(M, part 0's M)` between two draws, as `FUN_0045bb80` runs it:
+    /// part 0's `Workm` on the body where it stands now (`M`'s place is
+    /// `Pos`) with this tick's pose under it, and `M` still turned as the
+    /// last draw's `RotMatrix` left it ([`Work::drawn_turn`]). The second
+    /// value is that turn. The body's own matrix with no pose.
+    pub(crate) fn root_on_drawn_turn(&self) -> (Matrix, [[i16; 3]; 3]) {
+        let turn = self
+            .work
+            .drawn_turn
+            .unwrap_or_else(|| self.work.body_rotation(self.player.angle));
+        let tree = self.pose_tree(turn);
+        let root = match tree.local.first().copied().flatten() {
+            Some(local) => tree.root.comp(&local),
+            None => tree.root,
+        };
+        (root, turn)
     }
 
     /// [`Self::posed_parts`] from a root turned by `turn`.
@@ -5122,7 +5140,7 @@ impl Mover<'_, '_> {
         {
             self.pl_water(drawn[0]);
         }
-        self.hand_splashes(hand14, drawn);
+        self.hand_splashes(hand14, 300, drawn);
     }
 
     /// [`Self::pl_water`] on part 0 as the pose before the move has it, for
@@ -5164,12 +5182,12 @@ impl Mover<'_, '_> {
     }
 
     /// The splashes off the hands (parts 11 and 14) the water reaches: one
-    /// `Esp_call` kind 0x1a, row 0, 300 along each hand's matrix, while
+    /// `Esp_call` kind 0x1a, row 0, `along` each hand's matrix (its y), while
     /// `Water` is within 300 of part 11 and `hand14` of part 14. Each one's
     /// size is a `Rnd` (`* 4 + 0x60C`), which waits for
     /// [`Work::water_draws`]. `drawn` is [`Mover::drawn_parts`] from before
     /// the move, since the original reads the parts' `Workm`.
-    fn hand_splashes(&mut self, hand14: i32, drawn: &DrawnParts) {
+    fn hand_splashes(&mut self, hand14: i32, along: i32, drawn: &DrawnParts) {
         let water = self.work.water;
         let dir = self.player.angle as i16;
         for (hand, reach) in [(drawn[1], 300), (drawn[2], hand14)] {
@@ -5180,7 +5198,7 @@ impl Mover<'_, '_> {
                 let at = hand
                     .comp(&Matrix {
                         m: rot_matrix([0; 3]),
-                        t: [0, 300, 0],
+                        t: [0, along, 0],
                     })
                     .t;
                 self.work.water_draws.push(WaterDraw {
@@ -5306,12 +5324,19 @@ impl Mover<'_, '_> {
         }
     }
 
-    /// `pl_mv05_w1_t3`: the raising clip backwards, back to the pad.
-    fn aim_lower(&mut self, key: u16) {
+    /// `pl_mv05_w1_t3` (`0x4d69f0`), every weapon's third phase: the raising
+    /// clip backwards, back to the pad. In water each hand within 300 of it
+    /// splashes on every tick, the first too, 200 along the hand (the other
+    /// phases' are 300 along) and with the facing from before the turn; it
+    /// makes none of `Pl_water`'s rings.
+    fn aim_lower(&mut self, key: u16, drawn: &DrawnParts) {
         if self.work.routine[3] == 0 {
             self.aim_clip(AIM_RAISE_CLIP);
             self.work.move_cnt = 1;
             self.work.hokan = AIM_LOWER_BLEND;
+        }
+        if self.work.water != 0 {
+            self.hand_splashes(300, 200, drawn);
         }
         self.aim_turn(key, AIM_HOLD_TURN);
         if self.joint_move_late_reversed(AIM_LOWER_STEP, true) {
@@ -5611,7 +5636,7 @@ impl Mover<'_, '_> {
         if let Some(drawn) = drawn
             && self.work.move_cnt & 1 != 0
         {
-            self.hand_splashes(300, drawn);
+            self.hand_splashes(300, 300, drawn);
         }
     }
 
@@ -6365,26 +6390,25 @@ impl Mover<'_, '_> {
     }
 
     /// The end of `FUN_0045a820` (the hold) and `FUN_0045b000` (the kill): in
-    /// water, with part 0's `Workm` under 500 above it, every 16th frame
-    /// rings the water around the player as a zombie's walk does
-    /// (`FUN_0045bb80`, [`crate::zombie2`]'s `ring_water`), and the kill's
-    /// plays the splash (`Snd_se_on(0x2020001)`). `root` is part 0 as the
-    /// last draw left it.
+    /// water, with part 0's `Workm` less than 500 below its level (y points
+    /// down: `Workm.t[1] - 500 < Water`), every 16th frame rings the water
+    /// around the player as a zombie's walk does (`FUN_0045bb80`,
+    /// [`crate::zombie2`]'s `ring_water`), and the kill's plays the splash
+    /// (`Snd_se_on(0x2020001)`). `root` is part 0 as the last draw left it,
+    /// which the test reads; the rings are around part 0 as `FUN_0045bb80`'s
+    /// own `CompM` then puts it ([`Self::root_on_drawn_turn`]). That `CompM`
+    /// writes part 0's `Workm`, where `Game_loop` then probes the shadow's
+    /// ground (`pKage_work->pPos`) before the draw composes it again, so on
+    /// a ring's tick [`Work::root`] is this tick's part 0.
     fn held_water(&mut self, held: &mut Held<'_>, root: Option<Matrix>, dying: bool) {
         let water = self.work.water;
         let root = root.map_or(self.player.pos, |part| part.t);
         if water == 0 || root[1] - 500 >= i32::from(water) || self.work.move_cnt & 0xF != 1 {
             return;
         }
-        let under = [root[0] as i16, water, root[2] as i16];
-        let turn = self
-            .work
-            .drawn_turn
-            .unwrap_or_else(|| self.work.body_rotation(self.player.angle));
-        let ahead: [i16; 3] = std::array::from_fn(|axis| {
-            let along = (i32::from(turn[axis][0]) * 300) >> 12;
-            under[axis].wrapping_add(along as i16)
-        });
+        let (root, turn) = self.root_on_drawn_turn();
+        self.work.root = Some(root);
+        let (under, ahead) = ring_places(&root, &turn, water);
         let angle = self.player.angle as i16;
         for (quarter, at) in [(0, ahead), (0x400, ahead), (0x800, under), (0xC00, under)] {
             let dir = angle
@@ -8984,6 +9008,20 @@ impl Matrix {
     }
 }
 
+/// Where `FUN_0045bb80` rings the water around a body: `under` part 0 (its
+/// `Workm` after the function's `CompM`, `root`) at the water's level, and
+/// 300 `ahead` of that along the body's `M` (`ApplyMatrixSV` of `(300, 0, 0)`
+/// on `turn`, which leaves `M`'s place out). Shorts, as the original's
+/// `SVECTOR`s.
+pub(crate) fn ring_places(root: &Matrix, turn: &[[i16; 3]; 3], water: i16) -> ([i16; 3], [i16; 3]) {
+    let under = [root.t[0] as i16, water, root.t[2] as i16];
+    let ahead = std::array::from_fn(|axis| {
+        let along = (i32::from(turn[axis][0]) * 300) >> 12;
+        under[axis].wrapping_add(along as i16)
+    });
+    (under, ahead)
+}
+
 /// `HMatrix` and its `NormalMatrix_0`: `from`, `weight` of 0x1000 of the way to
 /// `to`.
 pub(crate) fn blend_matrix(from: &[[i16; 3]; 3], to: &[[i16; 3]; 3], weight: i32) -> [[i16; 3]; 3] {
@@ -11540,6 +11578,79 @@ mod tests {
         assert_eq!(rnd.0, 0x1234);
     }
 
+    /// `FUN_0045bb80`'s `CompM(M, part 0's M)` runs between two draws: the
+    /// rings are around part 0 where the body stands now, on this tick's
+    /// pose, with `M` turned as the last draw left it, and not where the last
+    /// draw left part 0 (`sweep_400_leon_b_idle`, tick 353: a zombie's rings
+    /// were at the place of the tick before).
+    #[test]
+    fn the_water_rings_are_around_part_0_on_the_body_as_it_stands_now() {
+        let mut setup = Setup::new(0);
+        for keyframe in &mut setup.keyframes {
+            keyframe.rotations = vec![[0; 3]; 1];
+            keyframe.offset = [40, -900, 12];
+        }
+        setup.skeleton.relative = vec![[0; 3]; 1];
+        setup.work.water = -100;
+        setup.work.move_cnt = 0x11;
+        // The last draw faced a quarter turn at another place; the routine
+        // has since turned the body to 0 and moved it here.
+        setup.work.drawn_turn = Some(rot_matrix([0, 0x400, 0]));
+        setup.player.angle = 0;
+        setup.player.pos = [1000, 0, 2000];
+        let (root, turn) = setup.with_mover(|mover| mover.root_on_drawn_turn());
+        assert_eq!(turn, rot_matrix([0, 0x400, 0]));
+        assert_eq!(root.t, [1012, -900, 1960]);
+        let (under, ahead) = ring_places(&root, &turn, -100);
+        assert_eq!((under, ahead), ([1012, -100, 1960], [1012, -100, 1660]));
+
+        let drawn = Matrix {
+            m: rot_matrix([0, 0x400, 0]),
+            t: [900, -900, 1900],
+        };
+        let mut rnd = crate::zombie2::Rnd(0x1234);
+        let mut life = 100;
+        let mut held = Held {
+            holder: [0; 3],
+            holder_angle: 0,
+            holder_aim: 0,
+            holder_id: 0x10,
+            holder_move_cnt: 0,
+            holder_grip: None,
+            draw_buffer: 0,
+            rnd: &mut rnd,
+            life: &mut life,
+            released: false,
+            die: false,
+            knocks: 0,
+        };
+        setup.with_mover(|mover| mover.held_water(&mut held, Some(drawn), false));
+        let rings: Vec<_> = setup.work.effects.iter().map(|call| call.at).collect();
+        assert_eq!(rings, [ahead, ahead, under, under]);
+        // The `CompM` wrote part 0's `Workm`: the shadow's probe reads it.
+        assert_eq!(setup.work.root, Some(root));
+        // The test for the water's depth still reads the drawn part: one
+        // drawn 500 or more under the water's level (y points down) rings
+        // nothing, and leaves part 0 alone.
+        setup.work.effects.clear();
+        setup.work.root = None;
+        let deep = Matrix {
+            t: [900, 400, 1900],
+            ..drawn
+        };
+        setup.with_mover(|mover| mover.held_water(&mut held, Some(deep), false));
+        assert!(setup.work.effects.is_empty());
+        assert_eq!(setup.work.root, None);
+
+        // A zombie's rings (`Em_Zombie`'s calls) are placed the same way,
+        // whatever its part 0 was last drawn at, and leave it the `Workm`.
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.drawn = vec![Some(drawn)];
+        let places = setup.with_mover(|mover| zombie.ring_places(mover, -100));
+        assert_eq!(places, (under, ahead));
+        assert_eq!(zombie.drawn[0], Some(root));
+    }
+
     /// `FUN_0045a820`'s end: a zombie's hold in water rings it four times
     /// (`FUN_0045bb80`) on a frame with `Move_cnt & 0xF` 1, two draws each;
     /// out of the water it never does.
@@ -12360,6 +12471,65 @@ mod tests {
                 }
             }
             assert!(odd >= 5, "{routine}: {odd} odd frames");
+        }
+    }
+
+    /// `pl_mv05_w1_t3` (`0x4d69f0`), lowering the gun: in water each hand
+    /// within 300 of it splashes on every tick, the first with the clip's
+    /// start, 200 along the hand's matrix as the last tick drew it (not the
+    /// other phases' 300), facing as before the turn, one `Rnd` each. Room
+    /// 407's probe runs differed from tick 647 for want of these.
+    #[test]
+    fn lowering_the_gun_in_water_splashes_off_both_hands_every_tick() {
+        // Part 14 at -950 is within 300 of the water but not within the
+        // fire's 200.
+        let mut setup = wading(-700, -900, -950);
+        setup.player.pos = [1000, 0, 2000];
+        setup.player.angle = 0x100;
+        setup.work.routine = [MODE_MOVE, MOVE_AIM, 3, 0];
+        let mut rnd = crate::zombie2::Rnd::default();
+        for tick in 0..3 {
+            let facing = setup.player.angle;
+            let hands = setup.with_mover(|mover| {
+                let hands = [11, 14].map(|part| mover.part_point(part, [0, 200, 0]));
+                let drawn = mover.drawn_parts();
+                mover.aim_lower(KEY_LEFT, &drawn);
+                hands
+            });
+            assert_eq!(
+                setup.player.angle,
+                facing.wrapping_sub(AIM_HOLD_TURN) & 0xFFF,
+                "it turns"
+            );
+            let before = rnd;
+            setup.work.water_draws(&mut rnd);
+            let mut expected = before;
+            let sizes = [0; 2].map(|_: i32| u16::from(expected.draw()) * 4 + 0x60C);
+            assert_eq!(rnd, expected, "tick {tick}: one draw a hand");
+            let calls: Vec<_> = std::mem::take(&mut setup.work.effects)
+                .into_iter()
+                .map(|call| (call.kind, call.row, call.size, call.dir, call.at))
+                .collect();
+            let want: Vec<_> = (0..2)
+                .map(|hand| {
+                    let at = hands[hand].expect("a drawn hand");
+                    (0x1A, 0, sizes[hand], facing as i16, at.map(|v| v as i16))
+                })
+                .collect();
+            assert_eq!(calls, want, "tick {tick}");
+        }
+        assert_eq!(setup.work.move_no, AIM_RAISE_CLIP);
+
+        // Out of the water, and with the water more than 300 under a hand,
+        // nothing splashes and nothing is drawn.
+        for (water, splashes) in [(0, 0), (-500, 0), (-620, 1)] {
+            let mut setup = wading(water, -900, -950);
+            setup.work.routine = [MODE_MOVE, MOVE_AIM, 3, 0];
+            setup.with_mover(|mover| {
+                let drawn = mover.drawn_parts();
+                mover.aim_lower(0, &drawn);
+            });
+            assert_eq!(setup.work.effects.len(), splashes, "water {water}");
         }
     }
 
