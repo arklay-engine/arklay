@@ -2941,10 +2941,16 @@ impl Em<'_, '_, '_> {
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
+        let vine = self.mover.tick.id == VINE_ID;
+        if !vine && !self.z.drawn.is_empty() {
+            // What it bleeds from: every part's `Workm` is the draw's until
+            // `FUN_004886f0` writes its nine.
+            self.z.parts.clone_from(&self.z.drawn);
+        }
         self.script();
         self.oba_ck(self.z.vars[PLANT_OBA] == 0);
         self.sca_ck_em();
-        if self.mover.tick.id == VINE_ID {
+        if vine {
             // A vine falling with its dead ivy reads its own part 2, turned
             // as it's drawn.
             let [pitch, roll] = self.z.tilt;
@@ -2956,11 +2962,14 @@ impl Em<'_, '_, '_> {
             ]));
             return;
         }
-        self.z.parts = self.mover.posed_parts();
+        let posed = self.mover.posed_parts();
         self.z.rotations = self.mover.posed_rotations();
+        self.z.parts.resize(posed.len(), None);
         for part in IVY_COMPOSED {
-            let matrix = self.z.parts.get(part).copied().flatten();
-            self.z.write_workm(part, matrix);
+            if let Some(&matrix) = posed.get(part) {
+                self.z.parts[part] = matrix;
+                self.z.write_workm(part, matrix);
+            }
         }
         self.work().neck.joint = Some(IVY_NECK as u8);
         self.work().neck.position = self.z.parts.get(IVY_NECK).copied().flatten().map(|m| m.t);

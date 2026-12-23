@@ -6415,6 +6415,28 @@ pub(crate) mod tests {
         assert!(written(0x10, 0).is_empty(), "out of the water");
     }
 
+    /// The ivy bleeds (`FUN_00488570`) from its parts' `Workm`s, which are the
+    /// last draw's until `FUN_004886f0` composes nine of them for its vines.
+    #[test]
+    fn an_ivy_bleeds_from_its_parts_as_they_were_drawn() {
+        let old = crate::player2::Matrix {
+            t: [7, 7, 7],
+            ..bens_part_8()
+        };
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.drawn = vec![Some(old); 15];
+        zombie.parts = vec![None; 15];
+        let script = "function update(e) e:set_var(40, (e:own_part(1))) end";
+        tick_of_id(0x2E, script, &mut zombie);
+        assert_eq!(zombie.vars()[40], 7);
+        assert_ne!(
+            zombie.parts[1],
+            Some(old),
+            "its vines hang from this tick's"
+        );
+        assert_eq!(zombie.parts[2], Some(old));
+    }
+
     /// The tongue's shapes are `Em_22`'s own and `Em_24`'s own.
     #[test]
     fn each_kind_of_licker_steps_its_own_models_tongue() {
