@@ -57,8 +57,8 @@ expect = "match"
 requires = ["zm*.life < -1", "zm*.r1 == 255"]
 frames = [344, 1199]
 frame_stride = 8
-# mean 4.95, the flamethrower's flames drawn brighter (#1042)
-frame_max_mean = 6.5
+# mean 1.46
+frame_max_mean = 1.65
 record = "--warp 40B:-7824:0:-25140:2000:0 --life 200 --give 2:0x10:100 --give 3:0x17:100"
 
 # As Claire, acid rounds (0xB) EQUIPped from slot 2 and fired every 40 ticks: kind 4, row 9
@@ -77,8 +77,8 @@ expect = "match"
 requires = ["zm*.life < -1", "zm*.r1 == 255"]
 frames = [344, 1199]
 frame_stride = 8
-# mean 2.61, the bursts drawn brighter (#1042)
-frame_max_mean = 3.4
+# mean 1.46
+frame_max_mean = 1.65
 record = "--start claire --warp 40B:-7824:0:-25140:2000:0 --life 200 --give 2:0xB:30"
 
 # As Claire, the spark shot (0xE) EQUIPped from slot 2 and fired every 40 ticks: a roach it kills sets its flame count
