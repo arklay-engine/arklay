@@ -139,11 +139,11 @@ cargo run -- pack convert game /path/to/steam/4249100_Biohazard --out re1.akpak
 # lickers, dogs, crows, Mr. X, the plants, the spiders, the cockroaches, room
 # 205's bodies, the alligator, the giant moth and its larvae, the Super Tyrant,
 # G's first four forms, its embryos and the G adult are ported, with some gaps.
-# G's last form, scenario B's last boss, attacks, but can't be beaten yet (issue
-# #702) and isn't drawn (issue #1149). Pictures still differ in places, most in
-# water, in some rooms' and doors' light, and in the G forms. Issue #244 and
-# oracle/re2-deviations.md list what is left. The engine also plays RE2 doors
-# with --door, and plays its sounds and films; --game re2 skips detection
+# G's last form, scenario B's last boss, isn't drawn yet (issue #1149). Pictures
+# still differ in places, most in water, in some rooms' and doors' light, and in
+# the G forms. Issue #244 and oracle/re2-deviations.md list what is left. The
+# engine also plays RE2 doors with --door, and plays its sounds and films;
+# --game re2 skips detection
 cargo run -- pack convert game /path/to/re2
 
 # Convert a Classic REbirth mod (.zip or directory: HD texture packs, BioRand
