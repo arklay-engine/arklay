@@ -19861,6 +19861,38 @@ fn re2_tongue(
     Some((mesh, vec![joint]))
 }
 
+/// The parts `Spl_chenge00`'s fade adds to Marvin's: the other set of meshes
+/// at their joints, in the model's own places (its texture layout goes by the
+/// object).
+fn re2_marvin_added(
+    fade: crate::character2::MarvinFade,
+    pairs: [(usize, usize, usize); 7],
+    model: &Emd,
+    joints: &[anim::Mat4x3],
+    hidden_parts: u32,
+) -> (crate::model::Tmd, Vec<anim::Mat4x3>) {
+    let count = model.mesh.objects.len();
+    let mut objects = vec![crate::model::TmdObject::default(); count];
+    let mut places = vec![anim::Mat4x3::default(); count];
+    for (joint, own, spare) in pairs {
+        let mesh = if fade.turned { own } else { spare };
+        let (Some(object), Some(&place)) = (model.mesh.objects.get(mesh), joints.get(joint)) else {
+            continue;
+        };
+        if hidden_parts & (1 << joint) != 0 {
+            continue;
+        }
+        let mut object = object.clone();
+        for prim in &mut object.prims {
+            prim.blend = true;
+            prim.mix = crate::model::PacketMix::Add;
+        }
+        objects[mesh] = object;
+        places[mesh] = place;
+    }
+    (crate::model::Tmd { objects }, places)
+}
+
 /// RE2's `Game_loop` draws the player through `Joint_trans2`, as every
 /// work: out of the shown cut's view quad (`Hit_ck_point4` on `Pos`,
 /// `0x988630`), or with `Be_flg`'s not-drawn `0x80000`, only the parts with
@@ -25335,6 +25367,8 @@ fn render_frame_on(
     // below stay alive for the draw call.
     let mut models: Vec<Arc<Emd>> = Vec::new();
     let mut npc_tongues: Vec<(usize, crate::model::Tmd, Vec<anim::Mat4x3>)> = Vec::new();
+    // A mesh added to a character's own, each with its colour.
+    let mut npc_added: Vec<(usize, crate::model::Tmd, Vec<anim::Mat4x3>, [u8; 3])> = Vec::new();
     let mut npc_joints: Vec<Vec<anim::Mat4x3>> = Vec::new();
     let mut npc_hidden: Vec<u32> = Vec::new();
     let mut npc_tints: Vec<[u8; 3]> = Vec::new();
@@ -25591,6 +25625,15 @@ fn render_frame_on(
         let meshes = model.mesh.objects.len();
         // Each part's `Poly_rgb`, by mesh object.
         let mut part_rgb = character.work.part_rgb;
+        if let Some(fade) = crate::character2::marvin_fade(character) {
+            let pairs = crate::character2::marvin_fade_joints(character);
+            let (mesh, places) = re2_marvin_added(fade, pairs, &model, &joints, hidden_parts);
+            let tint = crate::player2::part_tint(fade.added);
+            npc_added.push((models.len(), mesh, places, tint));
+            for (joint, ..) in pairs {
+                part_rgb[joint] = fade.solid;
+            }
+        }
         if let Some(joint_meshes) = crate::character2::joint_meshes(character, joints.len(), meshes)
         {
             let mut by_mesh = vec![anim::Mat4x3::default(); meshes];
@@ -25913,6 +25956,28 @@ fn render_frame_on(
             tint: npc_tints[*index],
             blend_weight: None,
             joint_blend: !game.is_re2_room,
+            hidden_joints: 0,
+            light_pos: Some(light_pos),
+            per_joint_light,
+            complex_object: None,
+            view_z_shift: 0,
+            light_rotation: None,
+            fixed_light: None,
+            joint_colours: crate::render::NO_JOINT_COLOURS,
+            hd_name: None,
+            marni: models[*index].marni,
+            nearest: false,
+        });
+    }
+    for (index, added, joints, tint) in &npc_added {
+        let (light_pos, per_joint_light) = npc_lights[*index];
+        meshes.push(EntityMesh {
+            mesh: added,
+            texture: &models[*index].texture,
+            joints,
+            tint: *tint,
+            blend_weight: None,
+            joint_blend: false,
             hidden_joints: 0,
             light_pos: Some(light_pos),
             per_joint_light,
