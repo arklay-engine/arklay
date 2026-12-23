@@ -3908,6 +3908,55 @@ pub(crate) mod tests {
         }
     }
 
+    /// `Em_Zombie`'s kicked head: its first tick stores 1 in `Neck_flg`, over
+    /// the 2 a held zombie's has, and each tick leaves the neck where the
+    /// head flies, not on the body.
+    #[test]
+    fn a_zombies_tick_leaves_its_neck_with_the_kicked_head() {
+        const HEAD_LEFT: u16 = 0x80;
+        const HELD: u16 = 0x4000;
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let ticks = |flags: u16| {
+            let mut body = sherry(0);
+            body.id = 0x10;
+            body.model = 0x10;
+            body.partner = None;
+            body.work.kind = HELD;
+            body.work.routine = [1, 0, 0, 0];
+            body.work.bank = player2::Bank::Pld;
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.flags = flags;
+            let mut game = GameState::default();
+            [(); 3].map(|()| {
+                let _ = run_zombie(
+                    &mut game,
+                    &RoomState::default(),
+                    &pack,
+                    None,
+                    &mut body,
+                    &mut zombie,
+                    0,
+                    &model,
+                    false,
+                    false,
+                );
+                let neck = &body.work.neck;
+                (neck.flags, neck.position.unwrap(), zombie.head_off(0))
+            })
+        };
+        let on = ticks(0);
+        assert_eq!(on.map(|(flags, _, _)| flags), [2; 3]);
+        assert_eq!(on.map(|(_, _, off)| off), [None; 3]);
+        let off = ticks(HEAD_LEFT);
+        assert_eq!(off.map(|(flags, _, _)| flags), [1, 3, 3]);
+        for (tick, (_, neck, head)) in off.into_iter().enumerate() {
+            assert_eq!(Some(neck), head, "tick {tick}");
+            assert_ne!(neck, on[tick].1, "tick {tick}");
+        }
+        assert_ne!(off[0].1, off[1].1, "it flies");
+    }
+
     /// `e:in_cut_view` tests the view of the cut on screen, which on the tick
     /// the cut changes is still the old one, not the cut the room is in; a cut
     /// `cut_chg`'s bit 7 leaves on screen comes first.

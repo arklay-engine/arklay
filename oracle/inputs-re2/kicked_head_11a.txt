@@ -1,0 +1,51 @@
+# Claire stamps the crawler that takes hold of her by door 1 of 11A (kicked on 470), shoots the other zombie dead and stands by the headless body
+350 action
+352
+390 action
+392
+530 aim
+550 aim fire
+554 aim
+560 aim
+580 aim fire
+584 aim
+590 aim
+610 aim fire
+614 aim
+620 aim
+640 aim fire
+644 aim
+650 aim
+670 aim fire
+674 aim
+680 aim
+700 aim fire
+704 aim
+710 aim
+730 aim fire
+734 aim
+740 aim
+760 aim fire
+764 aim
+770 aim
+790 aim fire
+794 aim
+800 aim
+820 aim fire
+824 aim
+830 aim
+850 aim fire
+854 aim
+860 aim
+880 aim fire
+884 aim
+890 aim
+910 aim fire
+914 aim
+920 aim
+940 aim fire
+944 aim
+950 aim
+970 aim fire
+974 aim
+980

@@ -2160,6 +2160,12 @@ impl Re2State {
                 &mut self.effects,
                 sca,
             );
+            // Who looks at a zombie looks at its head, on the body or off it.
+            if (0x10..=0x1F).contains(&character.id)
+                && let Some(head) = zombie.head_off(character.work.hidden_parts)
+            {
+                character.work.neck.position = Some(head);
+            }
             zombie.keep_draw();
         }
     }
@@ -5352,6 +5358,35 @@ mod tests {
         let character = game.re2.characters.0[2].as_deref().unwrap();
         assert_eq!(character.body.pos, [-10214, 0, -15119]);
         assert_eq!(old(&game, character.body.pos), drawn);
+    }
+
+    /// `Pl_neck` and `Root_ck` read a zombie's neck from its head's `Workm`:
+    /// the draw leaves it where the head lies, not on the body.
+    #[test]
+    fn a_zombies_neck_stays_with_a_head_that_left_the_body() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("1020").unwrap();
+        let zombie = [
+            0, 2, 0x1F, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+        ];
+        exec(&mut game, "sce_em_set", &zombie);
+        let mut drawn = |hidden: u32| {
+            let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+            character.work.neck.position = Some([300, -1500, 0]);
+            character.work.hidden_parts = hidden;
+            let zombie = character.zombie.as_mut().unwrap();
+            zombie.drawn = vec![None; 9];
+            zombie.drawn[8] = Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [-2884, -200, -281],
+            });
+            zombie.pose_tree = crate::player2::PoseTree::chain(9);
+            game.re2.tick_parts_down(None);
+            let necks = game.re2.neck_targets();
+            necks.iter().find(|neck| neck.index == 4).unwrap().neck
+        };
+        assert_eq!(drawn(0), [300, -1500, 0]);
+        assert_eq!(drawn(1 << 8), [-2884, -200, -281]);
     }
 
     /// The draw composes a body's parts where a script has just put it, run

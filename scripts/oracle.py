@@ -79,6 +79,8 @@ class Tick:
     zombie_dests: str | None = None
     # RE2's `esp` field: `Esp_`'s live count and taken slots.
     effects: str | None = None
+    # RE2's `neck` field: the first `NECK_VALUES` of the player's neck, those both engines write.
+    neck: str | None = None
     # RE2's `pneck` field: where the player's head is in the world.
     neck_position: str | None = None
     # RE2's `xavol` field: `xa_vol`'s level for the voice channel.
@@ -146,6 +148,7 @@ OPT_IN_FIELDS = {
     "mapfg",
     "movie",
     "msg",
+    "neck",
     "om",
     "opt",
     "pc",
@@ -253,6 +256,20 @@ def normalize_room(stage: str, room: str) -> str:
     if value > 255:
         value &= 0xFF
     return f"{int(stage)}:{value}"
+
+
+# `neck`'s flags, joint, whether it aims at another work, and the joint's turn: arklay writes no more. A turn is
+# compared within a full turn, which is all `Rot_neck` and the joint's matrix read of it: the original's keeps the full
+# turns of the pose it blended from.
+NECK_VALUES = 5
+
+
+def neck_values(text: str | None) -> str | None:
+    """The values of a `neck` field both engines write."""
+    if text is None or text == "-":
+        return text
+    values = text.split(",")[:NECK_VALUES]
+    return ",".join(values[:3] + [str(int(turn) & 0xFFF) for turn in values[3:]])
 
 
 def normalize_fade(text: str) -> str:
@@ -382,6 +399,7 @@ def parse_tick(line: str) -> Tick:
         zombie_parts=fields.get("zp"),
         zombie_dests=fields.get("zd"),
         effects=fields.get("esp"),
+        neck=neck_values(fields.get("neck")),
         neck_position=fields.get("pneck"),
         xa_volume=fields.get("xavol"),
         movie=fields.get("movie"),
@@ -434,6 +452,8 @@ def tick_fields(tick: Tick) -> list[tuple[str, str]]:
         items.append(("spc", tick.partner_climb))
     if tick.music is not None:
         items.append(("bgm", tick.music))
+    if tick.neck is not None:
+        items.append(("neck", tick.neck))
     if tick.neck_position is not None:
         items.append(("pneck", tick.neck_position))
     if tick.xa_volume is not None:
@@ -493,9 +513,9 @@ def tick_fields(tick: Tick) -> list[tuple[str, str]]:
 
 # The other names `--fields` may hold: a tick's own fields, and the patterns `selected` reads.
 NAMED_FIELDS = {
-    "room", "rng", "rseed", "fade", "cam", "mot", "em", "es", "spl", "spe", "spc", "bgm", "pneck", "xavol", "movie",
-    "snd", "inv", "ip", "msg", "fgkey", "fgstat", "fglock", "scene", "zp", "zd", "esp", "espn", "espk", "zm*", "om*",
-    "e*", "plmax",
+    "room", "rng", "rseed", "fade", "cam", "mot", "em", "es", "spl", "spe", "spc", "bgm", "neck", "pneck", "xavol",
+    "movie", "snd", "inv", "ip", "msg", "fgkey", "fgstat", "fglock", "scene", "zp", "zd", "esp", "espn", "espk", "zm*",
+    "om*", "e*", "plmax",
 }
 # A slot as a trace's key spells it: `tick_fields` writes an entity's from the number it parsed, so `e01.x` names
 # nothing.
