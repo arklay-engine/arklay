@@ -319,6 +319,7 @@ impl Emd {
             .iter()
             .map(|morph| {
                 size_of::<PartMorph>()
+                    + morph.base.len() * VECTOR
                     + shapes(&morph.targets)
                     + shapes(&morph.joint_targets)
                     + shapes(&morph.all_targets)
@@ -345,7 +346,9 @@ impl Emd {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PartMorph {
     pub part: u8,
-    /// Each target's vertices, in the part's order.
+    /// The part's vertices at rest, in the part's order.
+    pub base: Vec<[i16; 3]>,
+    /// Each target's vertices, in the same order.
     pub targets: Vec<Vec<[i16; 3]>>,
     /// The part's children and where they sit under it at rest: the first
     /// of the chunk's tables of joint positions.
@@ -373,18 +376,20 @@ fn mul_div_4096(value: i32, factor: i32) -> i32 {
 }
 
 impl PartMorph {
-    /// The vertices of `base` blended through each target in turn by its
+    /// The part's vertices blended through each target in turn by its
     /// weight, where 0x1000 is all of it (`LoadAverageShort12`).
-    pub fn shape(&self, base: &[[i16; 3]], weights: &[i16]) -> Vec<[i16; 3]> {
-        let mut shape = base.to_vec();
+    pub fn shape(&self, weights: &[i16]) -> Vec<[i16; 3]> {
+        let mut shape = self.base.clone();
         for (target, &weight) in self.targets.iter().zip(weights) {
             if weight == 0 {
                 continue;
             }
             for (vertex, to) in shape.iter_mut().zip(target) {
                 *vertex = std::array::from_fn(|axis| {
-                    let keep = i32::from(vertex[axis]) * (0xFFF - i32::from(weight));
-                    ((keep + i32::from(to[axis]) * i32::from(weight)) >> 12) as i16
+                    let keep = 0xFFF - i32::from(weight);
+                    let kept = mul_div_4096(i32::from(vertex[axis]), keep) as i16;
+                    let moved = mul_div_4096(i32::from(to[axis]), i32::from(weight)) as i16;
+                    kept.wrapping_add(moved)
                 });
             }
         }

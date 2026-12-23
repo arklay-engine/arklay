@@ -592,6 +592,11 @@ pub struct Work {
     /// Parts placed under their parent other than the skeleton says: the
     /// `Pos` that `Sa_parts_allmv` blends for a morphing part's children.
     pub joint_offsets: Vec<(u8, [i16; 3])>,
+    /// The weights `Sa_parts_allmv` last blended each morphing part's own
+    /// vertices by. They stay in the part's mesh until the next blend.
+    pub morphs: Vec<(u8, Vec<i16>)>,
+    /// The model's mesh in those shapes, once it has been drawn in them.
+    pub(crate) morphed: std::sync::OnceLock<std::sync::Arc<crate::model::Tmd>>,
     /// `Parts0_pos_y`: the scale of the first part's height, `0x1000` being 1.
     pub(crate) parts0_y: i32,
     /// The first part's `Pos_y` as a routine wrote it over the pose, until the
@@ -1029,6 +1034,17 @@ pub(crate) fn part_places(skeleton: &[[i16; 3]], own: &[(u8, [i16; 3])]) -> Vec<
 }
 
 impl Work {
+    /// `Sa_parts_allmv` on `part`: its vertices take the shape of `weights`.
+    pub(crate) fn set_morph(&mut self, part: u8, weights: &[i16]) {
+        let last = self.morphs.iter_mut().find(|(index, _)| *index == part);
+        match last {
+            Some((_, last)) if last == weights => return,
+            Some((_, last)) => *last = weights.to_vec(),
+            None => self.morphs.push((part, weights.to_vec())),
+        }
+        self.morphed = std::sync::OnceLock::new();
+    }
+
     /// What the work adds to a body's `pose`: its height and its head.
     pub fn set_parts0_y(&mut self, scale: i32) {
         self.parts0_y = scale;
@@ -1449,6 +1465,8 @@ impl Default for Work {
             sp_timer3: 0,
             part_rgb: [DEFAULT_PART_RGB; 32],
             joint_offsets: Vec::new(),
+            morphs: Vec::new(),
+            morphed: std::sync::OnceLock::new(),
             parts0_y: 0x1000,
             part0_y: None,
             lean: 0,
@@ -1670,7 +1688,7 @@ pub struct Tick<'a> {
     pub room: &'a RoomState,
     pub banks: Banks<'a>,
     pub skeleton: &'a Skeleton,
-    /// The model's `pSa_dat` morphs, which move a part's children.
+    /// The model's `pSa_dat` morphs, which shape a part and move its children.
     pub morphs: &'a [crate::model::PartMorph],
     pub input: Input,
     pub options: Options,

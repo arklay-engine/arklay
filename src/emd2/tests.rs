@@ -591,11 +591,16 @@ fn a_part_blends_through_the_shapes_it_is_given() {
         [vec![[0x1000, 0x2000, 0x3000], [0, -1, 6]]]
     );
 
-    let base = [[0x100, 0, 0], [0, 0, 0x100]];
-    assert_eq!(morphs[0].shape(&base, &[0]), base);
-    // `LoadAverageShort12`: 0x800 of the target, and 0x7FF of what was there.
-    let half = morphs[0].shape(&base, &[0x800]);
-    assert_eq!(half[0], [0x87F, 0x1000, 0x1800]);
+    let mut morph = morphs[0].clone();
+    assert_eq!(morph.base, [[1, 2, 3], [4, 5, 6]]);
+    morph.base = vec![[0x100, 0, 0], [0, 0, 0x100]];
+    assert_eq!(morph.shape(&[0]), morph.base);
+    // `LoadAverageShort12`: 0x800 of the target, and 0x7FF of what was there,
+    // each to the nearest.
+    let half = morph.shape(&[0x800]);
+    assert_eq!(half[0], [0x880, 0x1000, 0x1800]);
+    // All of the target is the target.
+    assert_eq!(morph.shape(&[0x1000]), morph.targets[0]);
     // A table that runs off the chunk gives no shapes rather than a wrong one.
     assert!(parse_morphs(&chunk[..50], &mesh, &Skeleton::default()).is_empty());
 }

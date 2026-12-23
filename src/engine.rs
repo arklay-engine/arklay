@@ -19942,6 +19942,25 @@ fn re2_undrawn_parts(work: &crate::player2::Work, detached: u32, flung: u32, in_
     hidden | work.unseen_parts
 }
 
+/// A character's mesh with the parts its script has shaped (`e:morph`), as
+/// `Sa_parts_allmv` writes their vertices; none for one with no such part.
+/// It is kept on the work until a weight changes.
+fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::model::Tmd>> {
+    if let Some(mesh) = work.morphed.get() {
+        return Some(Arc::clone(mesh));
+    }
+    let mut mesh = None;
+    for (part, weights) in &work.morphs {
+        let morph = model.morphs.iter().find(|morph| morph.part == *part);
+        let Some(morph) = morph.filter(|_| usize::from(*part) < model.mesh.objects.len()) else {
+            continue;
+        };
+        let mesh = mesh.get_or_insert_with(|| model.mesh.clone());
+        mesh.objects[usize::from(*part)].vertices = morph.shape(weights);
+    }
+    mesh.map(|mesh| Arc::clone(work.morphed.get_or_init(|| Arc::new(mesh))))
+}
+
 /// The player's shadow in an RE2 room: `Kage_work9_set`'s quad from `Pl_init`.
 /// A licker's tongue while it's out, `Sa_parts_allmv`'s shape of its part as
 /// its own mesh, and where that part hangs.
@@ -19962,7 +19981,7 @@ fn re2_tongue(
         .iter()
         .find(|morph| morph.part == TONGUE_PART)?;
     let mut object = model.mesh.objects.get(usize::from(TONGUE_PART))?.clone();
-    object.vertices = morph.shape(&object.vertices, weights);
+    object.vertices = morph.shape(weights);
     let turn = anim::Mat4x3 {
         r: crate::player2::rot_matrix(TONGUE_TURN).map(|row| row.map(i32::from)),
         t: [0; 3],
@@ -25648,6 +25667,8 @@ fn render_frame_on(
     let mut npc_tongues: Vec<(usize, crate::model::Tmd, Vec<anim::Mat4x3>)> = Vec::new();
     // A mesh added to a character's own, each with its colour.
     let mut npc_added: Vec<(usize, crate::model::Tmd, Vec<anim::Mat4x3>, [u8; 3])> = Vec::new();
+    let mut npc_morphed: std::collections::BTreeMap<usize, Arc<crate::model::Tmd>> =
+        std::collections::BTreeMap::new();
     let mut npc_joints: Vec<Vec<anim::Mat4x3>> = Vec::new();
     let mut npc_hidden: Vec<u32> = Vec::new();
     let mut npc_tints: Vec<[u8; 3]> = Vec::new();
@@ -25946,7 +25967,11 @@ fn render_frame_on(
             .last()
             .copied()
             .unwrap_or((character.body.pos, false));
+        let morphed = re2_morphed(&character.work, &model);
         for (index, &rgb) in colours.iter().enumerate() {
+            if let Some(morphed) = &morphed {
+                npc_morphed.insert(models.len(), Arc::clone(morphed));
+            }
             let mut hidden = hidden_parts;
             if colours.len() > 1 {
                 for (object, &other) in part_rgb.iter().enumerate() {
@@ -26166,10 +26191,14 @@ fn render_frame_on(
     // built together in entity-slot order above; do not re-walk the slots,
     // because a model whose keyframe lookup failed is absent from all three.
     for (
-        (((((model, joints), hidden), tint), &(light_pos, per_joint_light)), joint_colours),
+        (
+            (((((index, model), joints), hidden), tint), &(light_pos, per_joint_light)),
+            joint_colours,
+        ),
         weapon,
     ) in models
         .iter()
+        .enumerate()
         .zip(&npc_joints)
         .zip(&npc_hidden)
         .zip(&npc_tints)
@@ -26186,7 +26215,7 @@ fn render_frame_on(
             0
         };
         meshes.push(EntityMesh {
-            mesh: &model.mesh,
+            mesh: npc_morphed.get(&index).map_or(&model.mesh, Arc::as_ref),
             texture: &model.texture,
             joints,
             tint: *tint,
@@ -52084,6 +52113,40 @@ end
         assert!(session.game.re2.pending_cuts.is_empty());
         assert_eq!(session.loaded.room.zone_gates[1].flag, 1, "the gate is set");
         assert_eq!(session.loaded.room.zone_gates[0].flag, 0);
+    }
+
+    /// The mesh a body is drawn with has the vertices of the parts its script
+    /// has shaped, by the last weights; the rest of it, and a part with no
+    /// morph, as the model's.
+    #[test]
+    fn re2_a_shaped_parts_vertices_replace_the_models() {
+        let object = |x| crate::model::TmdObject {
+            vertices: vec![[x, 0, 0]],
+            ..Default::default()
+        };
+        let mut model = synthetic_npc_model();
+        model.mesh.objects = vec![object(1), object(2)];
+        model.morphs = vec![crate::model::PartMorph {
+            part: 1,
+            base: vec![[2, 0, 0]],
+            targets: vec![vec![[0x100, 0, 0]]],
+            ..Default::default()
+        }];
+        let mut work = crate::player2::Work::default();
+        assert_eq!(re2_morphed(&work, &model), None);
+        work.set_morph(0, &[0x1000]);
+        assert_eq!(re2_morphed(&work, &model), None);
+        work.set_morph(1, &[0x1000]);
+        let mesh = re2_morphed(&work, &model).unwrap();
+        assert_eq!(mesh.objects[0].vertices, [[1, 0, 0]]);
+        assert_eq!(mesh.objects[1].vertices, [[0x100, 0, 0]]);
+        assert_eq!(model.mesh.objects[1].vertices, [[2, 0, 0]]);
+        // The same weights again keep the mesh, and others make a new one.
+        work.set_morph(1, &[0x1000]);
+        assert!(Arc::ptr_eq(&re2_morphed(&work, &model).unwrap(), &mesh));
+        work.set_morph(1, &[0x800]);
+        let half = re2_morphed(&work, &model).unwrap();
+        assert_eq!(half.objects[1].vertices, [[0x81, 0, 0]]);
     }
 
     /// What an enemy writes to a light of a camera, in the room's own data.

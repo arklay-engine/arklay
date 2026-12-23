@@ -247,8 +247,8 @@ end
 -- 14 until the room's event raises `Sce_free0`'s bit 0, plays clip 18, holds
 -- clip 15's first frame for 90 ticks, plays it, holds clip 19's first frame
 -- for 90 ticks and plays it, and goes on to routine 1. What it does to its
--- parts (their swell, their growth, its arm's model, the eye's texture) and
--- its blood at clip 15's frame 15 aren't drawn.
+-- parts (their growth, its arm's model, the eye's texture) and its blood at
+-- clip 15's frame 15 aren't drawn.
 local function scene(e)
     local sub = e:routine(2)
     -- Until it changes, parts 1 and 2 swell by `BYTE_0052a350`.
@@ -1129,8 +1129,7 @@ end
 
 -- `Sa_parts_allmv` on part 4, the eye: its child, part 5, which carries the
 -- arm, moves toward its place under the swollen eye by the eye's weight (the
--- second of its three targets), which shortens the arm's reach. The eye's
--- own shape isn't drawn swollen.
+-- second of its three targets), which shortens the arm's reach.
 
 local function eye_morph(e, weight)
     e:morph(EYE_PART, 0, weight, 0)
@@ -1506,7 +1505,7 @@ local LANDING_HIDDEN <const> = 0xFFFF & ~(0x70 | 0xFC00)
 -- Bits 1 and 8 shrink and swell the eye (part 4); 0x20, 0x40 and 0x80 move
 -- its pupil (`Em30_me_yoko_a`, `Em30_me_tate_d`), which isn't drawn. Every
 -- tick ends with part 0x12 (`FUN_0048d4a0`). The dropped part's own matrix,
--- its turn and its width, and parts 1's and 2's swell, aren't drawn.
+-- its turn and its width aren't drawn.
 local function landing(e)
     local sub = e:routine(2)
     local free = e:sce_free(0)
