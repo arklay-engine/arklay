@@ -13576,6 +13576,7 @@ mod tests {
         }
         setup.player.take_footsteps();
         let mut frames = Vec::new();
+        let mut cried_at = None;
         while setup.work.routine[2] != 5 {
             let frame = match setup.work.routine[2] {
                 3 => 0,
@@ -13599,6 +13600,10 @@ mod tests {
                 [dx, dz],
                 "frame {frame:#x}"
             );
+            // They cry out before that tick's move.
+            if frame == 3 {
+                cried_at = Some(from);
+            }
             frames.push(frame);
             assert!(frames.len() < 100, "the throw never ended");
         }
@@ -13608,7 +13613,9 @@ mod tests {
         assert_eq!(frames.len(), 0x23, "{frames:?}");
         assert_eq!(setup.player.angle, 0x400 + 100);
         assert_eq!(setup.work.be_flg & BE_NO_SCA, 0);
-        assert!(setup.work.sounds.iter().any(|s| *s == 0x402_0001));
+        let mut sounds = setup.work.sounds.iter();
+        let cry = sounds.find(|s| **s == 0x402_0001).unwrap();
+        assert_eq!(Some(cry.pos), cried_at);
         let work = &setup.work;
         assert_eq!((work.move_no, work.move_cnt, work.hokan), (2, 0x55, 0xF));
         run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
@@ -13678,6 +13685,11 @@ mod tests {
         }
         setup.player.take_footsteps();
         let thrown_from = setup.player.pos;
+        // They cry out after that tick's move.
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
+            work.move_cnt == 3
+        });
+        let cried_at = setup.player.pos;
         run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
             work.routine[2] == 5
         });
@@ -13691,7 +13703,8 @@ mod tests {
         assert_eq!(work.routine, [MODE_MOVE, 0, 0, 0]);
         assert_eq!((work.bank, work.neck.flags), (Bank::Weapon, 0));
         assert_eq!(work.damage_cnt & DAMAGE_LOCK, 0);
-        assert!(work.sounds.iter().any(|s| *s == 0x402_0001));
+        let cry = work.sounds.iter().find(|s| **s == 0x402_0001).unwrap();
+        assert_eq!(cry.pos, cried_at);
         assert!(!work.holds_game, "it drops fg_status's 0x40 itself");
         assert_ne!(setup.player.pos, thrown_from, "the clip throws them");
         assert_eq!(life, 100);

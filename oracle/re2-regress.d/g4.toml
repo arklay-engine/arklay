@@ -246,5 +246,5 @@ input = "g4_second_617.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,snd,esp,spe"
 expect = "match"
-requires = ["zm0.type == 1", "zm0.r1 == 15", "p.beh == 5", "snd has 4:2"]
+requires = ["zm0.type == 1", "zm0.r1 == 15", "p.beh == 5", "snd has 2:1c", "snd has 4:2"]
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
