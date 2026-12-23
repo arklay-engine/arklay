@@ -1,4 +1,4 @@
-# Room 407, Claire A from 405 with Sherry: no input: a ceiling spider lets two spits (`Esp_38`) fall between them on 1547, the first takes 20 from the player on 1576 and the second 20 from her on 1579, whom it poisons
+# Room 407, Claire A from 405 with Sherry, with no input. A ceiling spider lets two spits (`Esp_38`) fall between them on 1547: the first takes the player from 170 to 140 on 1576 (20, and half again above 120 of life), the second takes 20 from Sherry on 1579. Each poisons the one it hits.
 [[run]]
 name = "partner_spit_407"
 room = "407"
