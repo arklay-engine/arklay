@@ -30904,7 +30904,7 @@ mod tests {
     /// A two-room pack (`100` and `101`) whose rooms block the origin and
     /// whose doors pair: A's door arrives in B at `[777, 0, 888]` and B's door
     /// arrives in A at `[555, 0, 666]`.
-    fn debug_menu_pack(dir: &TempDir) -> (Pack, RoomId, RoomId) {
+    pub(super) fn debug_menu_pack(dir: &TempDir) -> (Pack, RoomId, RoomId) {
         let pack_path = dir.0.join("game.akpak");
         let a = RoomId {
             stage: 1,

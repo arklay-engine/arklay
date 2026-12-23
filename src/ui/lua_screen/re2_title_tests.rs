@@ -1237,6 +1237,11 @@ fn choose_extreme(
     assert!(exb(screen).unwrap().starts_with("1,0,1,"));
     run(screen, cx, UiInput::default(), 1);
     assert!(exb(screen).unwrap().starts_with("1,0,2,"));
+    assert_eq!(
+        choice_sprites(screen, "sprite.y == 115"),
+        ["40,115,88,0", "170,115,88,0"],
+        "the arrows on the pulse's eleventh step, half and half"
+    );
     let mut first = None;
     for direction in moves {
         cx.cues.borrow_mut().clear();
@@ -1258,6 +1263,42 @@ fn choose_extreme(
         }
     }
     (None, first)
+}
+
+/// The choice's sprites `which` picks, each as `x,y,colour,blend`.
+fn choice_sprites(screen: &LuaScreen, which: &str) -> Vec<String> {
+    screen.test_eval(&format!(
+        "local out = {{}}
+        for _, sprite in ipairs(M.state.exb.sprites) do
+            if {which} then
+                out[#out + 1] = string.format('%d,%d,%d,%s', sprite.x, sprite.y, sprite.colour, sprite.blend)
+            end
+        end
+        return out"
+    ))
+}
+
+#[test]
+fn extreme_battles_choice_lists_the_items_two_rows_under_the_name() {
+    let dir = std::env::temp_dir().join(format!("arklay-re2-ex-text-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cx = context(&dir);
+    let mut screen = extreme_rows(&cx, &dir);
+    let lines: Vec<i64> = screen.test_eval(
+        "local ExBattle = require('ui/exbattle')
+        local fx = setmetatable({}, { __index = function() return function() end end })
+        local api = setmetatable({}, { __index = function() return function() end end })
+        local choice, rows = ExBattle.new(fx, 0), {}
+        for _ = 1, 400 do ExBattle.tick(api, choice, { raw = 0 }) end
+        for _, sprite in ipairs(choice.sprites) do
+            if sprite.x == 14 and sprite.w == 8 and sprite.u ~= 0xE0 then rows[#rows + 1] = sprite.y end
+        end
+        return rows",
+    );
+    // `0x53B588`'s first column: the name, then the six items.
+    assert_eq!(lines, [166, 178, 188, 198, 208, 218, 228]);
+    screen.update(&cx, UiInput::default());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

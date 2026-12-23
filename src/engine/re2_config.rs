@@ -296,7 +296,7 @@ impl GameSession {
 
     /// KEYCONFIG's model is `pPl` in the original, so the player is where
     /// the page moved it, with its routines and motion, until
-    /// `FUN_0044b020` puts the player back.
+    /// `FUN_0044b020` puts the player back, and its hair for good.
     fn mirror_re2_config_model(&mut self) {
         let Some(model) = self
             .re2_config_screen
@@ -315,6 +315,7 @@ impl GameSession {
         work.hokan = model.work.hokan;
         work.d_life_u = model.work.d_life_u;
         work.spd = model.work.spd;
+        work.hair = model.work.hair.clone();
     }
 
     /// The SOUND page's volumes as the screen publishes them: a change is
@@ -367,7 +368,11 @@ impl GameSession {
             let player = &mut self.game.entities[0];
             player.pos = kept.pos;
             player.angle = kept.angle;
+            // `pPl`'s own bytes only: the parts stay as the page left them,
+            // and the hair swings on from there.
+            let hair = std::mem::take(&mut self.game.re2.player.hair);
             self.game.re2.player = *kept.work;
+            self.game.re2.player.hair = hair;
             let id = self.game.re2.pl_id;
             if u16::from(kept.weapon) != page_weapon(id) {
                 self.screen_statics.re2_equip(id, kept.weapon);
@@ -465,4 +470,47 @@ pub(super) fn option_trace_fields(screen: &LuaScreen) -> String {
         None => line.push_str(" kcm=-"),
     }
     line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::tests::{TempDir, debug_menu_pack};
+    use crate::hair2::Hair;
+
+    /// `FUN_0044b020` puts back `pPl` and not the parts: the place and the
+    /// motion are play's again, and the hair is where the page left it.
+    #[test]
+    fn the_hair_stays_where_the_page_left_it() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.re2.pl_id = 1;
+        let hung = |x: i32| {
+            let mut hair = crate::hair2::Strands::default();
+            let head = crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [x, -2600, 3000],
+            };
+            hair.swing(Some(Hair::Ponytail), Some(head), 0);
+            hair
+        };
+        session.game.re2.player.hair = hung(9000);
+        session.game.re2.player.move_no = 7;
+        let kept = KeptPlayer {
+            pos: [9000, 0, 3000],
+            angle: 0x200,
+            work: Box::new(session.game.re2.player.clone()),
+            weapon: page_weapon(1) as u8,
+        };
+        session.re2_config_player = Some(kept);
+        session.game.entities[0].pos = PAGE_PLACE;
+        session.game.re2.player.hair = hung(PAGE_PLACE[0]);
+        session.game.re2.player.move_no = 1;
+        session.end_re2_config();
+        assert_eq!(session.game.entities[0].pos, [9000, 0, 3000]);
+        assert_eq!(session.game.re2.player.move_no, 7);
+        assert_eq!(session.game.re2.player.hair, hung(PAGE_PLACE[0]));
+    }
 }

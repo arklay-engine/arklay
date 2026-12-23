@@ -207,6 +207,8 @@ pub struct PageModel {
     /// `DAT_0053A305`'s row for the weapon, as this visit's `Pl_weapon_ch`
     /// left it.
     frames: [u8; 3],
+    /// The parts `FUN_00449660` swings before each draw.
+    hair: Option<Hair>,
 }
 
 /// What the page's routines read beyond `pPl`: the feet the last draw left
@@ -248,6 +250,7 @@ impl PageModel {
             drawn_feet: [None; 2],
             drawn_root: None,
             frames: page_frames((weapon & 0xFFF) as u8, handgun),
+            hair: Hair::of_player(id, false),
         }
     }
 
@@ -266,13 +269,15 @@ impl PageModel {
     /// From play (`FUN_0044af00` in `FUN_0044b100`'s place): the page's
     /// model is `pPl` itself, so its routine and motion bytes, its
     /// `D_life_u` and its speed are the player's as play left them, which
-    /// `Config_set_data` doesn't write either.
+    /// `Config_set_data` doesn't write either, and so is their hair, where
+    /// it hung last. `waist` is `fg_common`'s 0xFF.
     pub fn from_play(
         id: u8,
         weapon: u16,
         statics: Statics,
         handgun: HandgunFrame,
         player: &Work,
+        waist: bool,
     ) -> Self {
         let mut model = Self::new(id, weapon, statics, handgun);
         model.work.routine = player.routine;
@@ -281,6 +286,8 @@ impl PageModel {
         model.work.hokan = player.hokan;
         model.work.d_life_u = player.d_life_u;
         model.work.spd = player.spd;
+        model.work.hair = player.hair.clone();
+        model.hair = Hair::of_player(id, waist);
         model
     }
 
@@ -337,6 +344,16 @@ impl PageModel {
         result
     }
 
+    /// [`Self::with`] for a pose the page draws: `FUN_0044db30` follows each
+    /// on the same tick, and swings the hair (`FUN_00449660`) first.
+    fn drawn(&mut self, assets: &PageAssets, f: impl FnOnce(&mut Mover<'_, '_>, &mut Statics)) {
+        let hair = self.hair;
+        self.with(assets, |mover, statics| {
+            f(mover, statics);
+            mover.swing_hair(hair);
+        });
+    }
+
     /// `FUN_0044d990(0)`, state 2's: the model starts again off to the left
     /// (`FUN_00447a20`), and takes its first step in.
     pub fn start(&mut self, assets: &PageAssets) {
@@ -347,7 +364,7 @@ impl PageModel {
     /// State 9's draw: `0x6893D4` cleared and `FUN_0044d990(1)`, a step in.
     pub fn walk(&mut self, assets: &PageAssets) {
         let id = self.id;
-        self.with(assets, |mover, statics| {
+        self.drawn(assets, |mover, statics| {
             statics.turned = false;
             mover.page_walk_in(id, false);
         });
@@ -365,7 +382,7 @@ impl PageModel {
 
     /// State 10's draw: turn to face the viewer, then idle.
     pub fn face(&mut self, assets: &PageAssets) {
-        self.with(assets, |mover, statics| {
+        self.drawn(assets, |mover, statics| {
             if mover.player.angle == FACING {
                 if !statics.turned {
                     mover.work.routine = [MODE_MOVE, MOVE_IDLE, 0, 0];
@@ -391,21 +408,26 @@ impl PageModel {
             feet: self.drawn_feet,
             frames: self.frames,
         };
-        self.with(assets, |mover, statics| {
+        self.drawn(assets, |mover, statics| {
             mover.page_demonstrate(id, row, statics, page);
         });
     }
 
     /// The parts' world matrices the draw poses the model by: `FUN_0044d890`'s
-    /// `Workm`s, each part on its parent's from the place and the turn. Both
-    /// passes draw these; only their views differ.
+    /// `Workm`s, each part on its parent's from the place and the turn, then
+    /// the hair as it last swung. Both passes draw these; only their views
+    /// differ.
     pub fn joints(&self, assets: &PageAssets) -> Vec<crate::anim::Mat4x3> {
         let mut model = self.clone();
-        model
+        let mut joints: Vec<_> = model
             .with(assets, |mover, _| mover.posed_parts())
             .into_iter()
             .map(|part| part.map_or_else(crate::anim::Mat4x3::default, |part| part.drawn()))
-            .collect()
+            .collect();
+        if joints.len() == crate::hair2::FIRST_PART {
+            joints.extend(self.work.hair.worlds());
+        }
+        joints
     }
 
     /// The reflection's shadow (`MulKage` then `FUN_00449c90`, through the
@@ -565,6 +587,7 @@ impl Mover<'_, '_> {
         self.page_joint(Bank::Weapon, INIT_STEP);
         self.work.neck.flags = 0;
         self.work.neck.joint = None;
+        self.work.hair.init();
     }
 
     /// `FUN_0044b3c0(row)` (0x44B3C0, read from its assembly): the model put

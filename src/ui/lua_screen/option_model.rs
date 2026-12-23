@@ -264,6 +264,9 @@ pub(super) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(methods: &mut M) {
                         kept(cx.statics, entry).unwrap_or_default(),
                         handgun,
                         player,
+                        cx.game.is_some_and(|game| {
+                            game.re2.flag(crate::scd2::host::COMMON_BANK, 0xFF)
+                        }),
                     ),
                     (None, None) => PageModel::new(
                         id,
@@ -352,9 +355,8 @@ pub(super) fn views() -> (Camera, Camera, Camera) {
 /// model's, drawn first, at the last draw's root, and the reflection's at
 /// this draw's, unreflected, since only its view is mirrored. `background` is where the screen
 /// drew the room's picture, for the patch; `redraw` draws the frame's
-/// rect of it again where the frame keeps no pixels (the GPU's). Claire's
-/// hair swing (`Kami_rot05`) and the other characters' extra parts aren't
-/// drawn.
+/// rect of it again where the frame keeps no pixels (the GPU's). The extra
+/// parts of the characters other than Claire and Sherry aren't drawn.
 fn draw(
     framebuffer: &mut Framebuffer,
     model: &mut PageModel,

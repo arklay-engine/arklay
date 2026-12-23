@@ -130,7 +130,14 @@ fn a_model_from_play_is_the_players_work_in_the_place() {
         kind: 1,
         ..Work::default()
     };
-    let model = PageModel::from_play(0, 2, Statics::default(), HandgunFrame::default(), &player);
+    let model = PageModel::from_play(
+        0,
+        2,
+        Statics::default(),
+        HandgunFrame::default(),
+        &player,
+        false,
+    );
     assert_eq!(
         model.trace(),
         "01000100,-1530,2020,2700,3072,02060000,2,0,0,0,0,0,0,99"
@@ -696,5 +703,94 @@ fn the_joints_lean_as_the_draw_turns_them() {
                 joints[child].t
             );
         }
+    }
+}
+
+/// [`assets`] on a skeleton with every part a character has, the head
+/// (part 8) on the root and nodding through a clip.
+fn whole_assets() -> PageAssets {
+    let parts = crate::hair2::FIRST_PART;
+    let mut skeleton = Skeleton {
+        relative: vec![[0, -100, 0]; parts],
+        children: vec![vec![]; parts],
+    };
+    skeleton.children[0] = (1..parts as u8).collect();
+    banks(16, 30, 0, skeleton, move |index| {
+        let mut rotations = vec![[0; 3]; parts];
+        rotations[NECK_JOINT] = [index as i16 * 0x20, 0, 0];
+        rotations
+    })
+}
+
+/// `FUN_00449660` before each of the page's draws: Claire's ponytail swings
+/// once for each pose drawn, on her head, and a draw doesn't swing it.
+#[test]
+fn claires_ponytail_swings_once_for_each_pose_drawn() {
+    let assets = whole_assets();
+    let mut model = claire();
+    assert_eq!(model.joints(&assets).len(), crate::hair2::FIRST_PART);
+    model.start(&assets);
+    assert_eq!(model.work.hair.worlds().count(), 0, "state 2 draws nothing");
+    let mut last = model.work.hair.clone();
+    for step in 0..6 {
+        match step {
+            0 | 1 => model.walk(&assets),
+            2 | 3 => model.face(&assets),
+            _ => model.demonstrate(&assets, ROW_FORWARD),
+        }
+        assert_ne!(model.work.hair, last, "{step}");
+        last = model.work.hair.clone();
+        let joints = model.joints(&assets);
+        assert_eq!(joints.len(), 19);
+        assert_eq!(joints[15..], last.worlds().collect::<Vec<_>>());
+        assert_eq!(model.work.hair, last, "a draw doesn't swing it");
+        // The first part's place on the head as this tick has it.
+        let at = crate::anim::Mat4x3 {
+            r: crate::anim::IDENTITY_MATRIX,
+            t: [-40, -0x170, 0],
+        };
+        let hung = crate::anim::compose(&joints[NECK_JOINT], &at).t;
+        for axis in 0..3 {
+            assert!((joints[15].t[axis] - hung[axis]).abs() <= 2, "{step}");
+        }
+    }
+    // The page again (`FUN_00447a20`): the parts stop where they hang.
+    let mut stopped = last.clone();
+    stopped.init();
+    model.start(&assets);
+    assert_eq!(model.work.hair, stopped);
+    // Leon has none.
+    let mut leon = PageModel::new(0, 2, Statics::default(), HandgunFrame::default());
+    leon.walk(&assets);
+    assert_eq!(leon.joints(&assets).len(), crate::hair2::FIRST_PART);
+}
+
+/// From play the hair hangs where play left it, and Sherry's part is there
+/// while `fg_common`'s 0xFF is up.
+#[test]
+fn the_hair_from_play_swings_on_from_where_it_hung() {
+    let assets = whole_assets();
+    let mut before = claire();
+    before.walk(&assets);
+    let from = |id, player: &Work, waist| {
+        PageModel::from_play(
+            id,
+            3,
+            Statics::default(),
+            HandgunFrame::default(),
+            player,
+            waist,
+        )
+    };
+    let mut model = from(1, &before.work, false);
+    assert_eq!(model.work.hair, before.work.hair);
+    model.walk(&assets);
+    let mut fresh = claire();
+    fresh.walk(&assets);
+    assert_ne!(model.work.hair, fresh.work.hair);
+    for (waist, parts) in [(false, 15), (true, 16)] {
+        let mut sherry = from(SHERRY, &Work::default(), waist);
+        sherry.walk(&assets);
+        assert_eq!(sherry.joints(&assets).len(), parts);
     }
 }

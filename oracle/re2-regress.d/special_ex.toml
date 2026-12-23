@@ -12,7 +12,7 @@ input_shift = 189
 input_drop_early = true
 fields = "ti,tlogo,tfade,tx,tfade2,tfade3,snd"
 frames = [189, 1345]
-frame_max_mean = 0.40
+frame_max_mean = 0.1  # measured 0.04
 expect = "match"
 record = ""
 
@@ -116,7 +116,7 @@ input_shift = 189
 input_drop_early = true
 fields = "ti,tlogo,tfade,tx,tfade2,tfade3,snd,exb,exbm"
 frames = [189, 1375]
-frame_max_mean = 0.25
+frame_max_mean = 0.08  # measured 0.04
 expect = "match"
 record = ""
 
@@ -148,8 +148,8 @@ input_shift = 189
 input_drop_early = true
 fields = "ti,tlogo,tfade,tx,tfade2,tfade3,snd,exb,exbm"
 frames = [189, 1365]
-frame_max_mean = 0.30
-frame_windows = [[1348, 1353, 2.9]]
+frame_max_mean = 0.08  # measured 0.04
+frame_windows = [[1348, 1353, 0.3]]  # measured 0.18
 expect = "match"
 record = ""
 
@@ -181,7 +181,7 @@ input_shift = 189
 input_drop_early = true
 fields = "ti,tlogo,tfade,tx,tfade2,tfade3,snd,exb,exbm"
 frames = [189, 1365]
-frame_max_mean = 0.35
+frame_max_mean = 0.13  # measured 0.09
 expect = "match"
 record = ""
 
@@ -213,7 +213,7 @@ input_shift = 189
 input_drop_early = true
 fields = "ti,tlogo,tfade,tx,tfade2,tfade3,snd,exb,exbm"
 frames = [189, 1395]
-frame_max_mean = 0.35
+frame_max_mean = 0.12  # measured 0.07
 expect = "match"
 record = ""
 
