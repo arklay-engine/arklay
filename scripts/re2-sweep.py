@@ -767,7 +767,7 @@ def toml_value(value) -> str:
 
 
 RUN_KEYS = ("name", "room", "entry", "area", "character", "player", "input", "input_shift", "ticks", "frames", "frame_stride",
-            "setup", "requires", "record", *RESULT_KEYS)
+            "setup", "requires", "ref", "record", *RESULT_KEYS)
 
 
 def run_text(run: dict) -> str:
@@ -1341,7 +1341,7 @@ def generate(args) -> int:
                                  if args.force else "--force replaces it and drops its result") + ")")
                         run = old
                     elif same:
-                        run |= {key: old[key] for key in ("setup", *RESULT_KEYS) if key in old}
+                        run |= {key: old[key] for key in ("setup", "ref", *RESULT_KEYS) if key in old}
                 runs.append(run)
             # A run the room no longer gives stays while it has a reference.
             # So does one of a room this `generate` had nothing to make runs from.
@@ -1380,11 +1380,17 @@ def runner():
     return module
 
 
+def reference_of(run: dict, refs: Path) -> Path:
+    """A run's reference: its own name's, or the one its `ref` names. A reference is never replaced, so one recorded
+    again for a field its first recording didn't write yet is another beside it."""
+    return refs / run.get("ref", run["name"])
+
+
 def reference_state(run: dict, refs: Path) -> str | None:
     """None for a run with no reference, "ok" for one whose reference was recorded with the run's own `record`
     arguments and input, else what it was recorded with (the runner's `same_record` check): a run must not be
     judged against the recording of another entry."""
-    folder = refs / run["name"]
+    folder = reference_of(run, refs)
     if not (folder / "ref.trace").exists():
         return None
     return runner().reference_setup(manifest_defaults() | run, folder) or "ok"
@@ -1394,7 +1400,7 @@ def reference_whole(run: dict, refs: Path) -> bool:
     """Whether a reference's trace ends with the run's last tick, on a whole line: a copy cut short would be
     judged as an arklay that differs or stops there."""
     last = manifest_defaults()["ticks"] if "ticks" not in run else run["ticks"]
-    with open(refs / run["name"] / "ref.trace", "rb") as handle:
+    with open(reference_of(run, refs) / "ref.trace", "rb") as handle:
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - 262144))
         tail = handle.read()
@@ -1551,7 +1557,7 @@ class Recorder:
         lets it start, a recorder that stalls once its ticks are traced, a record stopped from outside. Only the
         first two are written to the manifest."""
         args = self.args
-        attempt = Attempt(self.refs / (run["name"] + ".recording"))
+        attempt = Attempt(self.refs / (run.get("ref", run["name"]) + ".recording"))
         alone = self.out / f"{run['name']}.record.toml"
         alone.write_text(record_text(run), encoding="utf-8")
         command = shlex.split(args.via) + [
@@ -1730,10 +1736,12 @@ def handed_over(run: dict, trace: Path) -> dict:
     writes its `Dest` there). Neither is set as an enemy is placed: the work starts as whatever lay at `Mem_top`,
     which after a warp is what the new game's room 100 and the way from it left there. arklay follows that memory
     from a new game's rooms, but its run starts in the room, so the setup hands it over (`set_re2_enemy_dest`,
-    `set_re2_enemy_speed`)."""
+    `set_re2_enemy_speed`). What a door on from there loads is placed over that same memory, so its works' are handed
+    over too, under the room's name, as the first tick of its load that shows them has them."""
     room = "{}:{}".format(int(run["room"][0]), int(run["room"][1:], 16))
     setup: dict = {}
     arrived = False
+    shown, entered, left, before, lives, loaded = "none", 0, {}, {}, set(), set()
     with open(trace, encoding="utf-8", errors="replace") as handle:
         for line in handle:
             fields = dict(token.partition("=")[::2] for token in line.split(" "))
@@ -1748,12 +1756,6 @@ def handed_over(run: dict, trace: Path) -> dict:
                         memory["enemy_dest"].append([int(slot), *map(int, dests[slot])])
                     if len(values) >= 17:
                         memory["enemy_speed"].append([int(slot), *map(int, values[14:17])])
-                # A scene character's `D_life_u` (`em`: enemy slot 0, `es`: the partner's work, slot 32) is such
-                # memory too: nothing of a character that isn't the partner writes it.
-                for field, slot in (("em", 0), ("es", 32)):
-                    values = fields.get(field, "").split(",")
-                    if len(values) > 12 and values[12].isdigit() and int(values[12]):
-                        memory.setdefault("enemy_life_u", []).append([slot, int(values[12])])
                 setup |= {key: rows for key, rows in memory.items() if rows}
             elif tick == str(OFFSET - 1):
                 player = fields.get("p", "").split(",")
@@ -1763,6 +1765,31 @@ def handed_over(run: dict, trace: Path) -> dict:
             # one a door leads on to from it: as the reference first shows it there.
             arrived = arrived or (tick is not None and tick.isdigit() and int(tick) >= OFFSET - 2 and fields.get("room") == room)
             now = traced_room(fields.get("room"))
+            if now not in ("none", shown):
+                # The room's number changes ahead of its works: until they do, they are the last room's.
+                shown, entered, left = now, int(tick or 0), before
+            before = {field: fields.get(field) for field in ("zm", "em", "es")}
+            if arrived and now != "none":
+                # A scene character's `D_life_u` (`em`: enemy slot 0, `es`: the partner's work, slot 32) is such
+                # memory too: nothing of a character that isn't the partner writes it. So the first tick that shows
+                # one in a slot has it, whether the room's load placed it or an event later.
+                for field, slot in (("em", 0), ("es", 32)):
+                    values = (fields.get(field) or "").split(",")
+                    if len(values) > 12 and values[12].isdigit() and (now, slot) not in lives and before[field] != left.get(field):
+                        lives.add((now, slot))
+                        if int(values[12]):
+                            setup.setdefault("enemy_life_u", []).append([slot if now == run["room"] else f"{now}:{slot}", int(values[12])])
+                rows = fields.get("zm", "-")
+                if now != run["room"] and now not in loaded and int(tick) < entered + LOAD_TICKS and rows not in ("-", left.get("zm")):
+                    loaded.add(now)
+                    dests = dict(row.partition(":")[::2] for row in fields.get("zd", "-").split(";") if ":" in row)
+                    for row in rows.split(";"):
+                        slot, _, values = row.partition(":")
+                        values = values.split(",")
+                        if slot in dests:
+                            setup.setdefault("enemy_dest", []).append([f"{now}:{slot}", *map(int, dests[slot].split(","))])
+                        if len(values) >= 17:
+                            setup.setdefault("enemy_speed", []).append([f"{now}:{slot}", *map(int, values[14:17])])
             if arrived and now != "none" and "zm=" in line:
                 for row in fields.get("zm", "-").split(";"):
                     slot, _, values = row.partition(":")
@@ -1782,6 +1809,8 @@ def handed_over(run: dict, trace: Path) -> dict:
 # The enemies whose init leaves `Life` as the work's memory held it, and the script variable their port keeps it
 # in: the lab's power unit (`Em_3F`, rooms 608 and 611).
 LIFE_VARS = {0x3F: 0}
+# A door's load shows its room's enemies a tick or two after the room's number, and they stand still for 18 more.
+LOAD_TICKS = 8
 HANDED_OVER = ("pos", "angle", "enemy_dest", "enemy_speed", "enemy_life_u", "enemy_var", "root_stack")
 
 
@@ -1796,7 +1825,7 @@ def seed_memory(runs: list[dict], refs: Path) -> set[str]:
     A run whose setup changes loses its results with it: they were another start's. Returns those runs' names."""
     changes = {}
     for run in runs:
-        trace = refs / run["name"] / "ref.trace"
+        trace = reference_of(run, refs) / "ref.trace"
         if not trace.exists():
             continue
         # From the door's place each time, so that nothing a reference no longer hands over stays.
@@ -1934,8 +1963,8 @@ def judge(args) -> int:
         die("none of these runs has a reference yet")
     records = {run["name"]: run["record"] for run in runs}
     before = {run["name"]: {key: run.get(key) for key in EXPECT_KEYS} for run in runs}
-    reached = {run["name"]: area_reached(run, refs / run["name"] / "ref.trace") for run in runs if "area" in run}
-    reached |= {run["name"]: armed_reached(run, refs / run["name"] / "ref.trace") for run in runs if "_armed_" in run["name"]}
+    reached = {run["name"]: area_reached(run, reference_of(run, refs) / "ref.trace") for run in runs if "area" in run}
+    reached |= {run["name"]: armed_reached(run, reference_of(run, refs) / "ref.trace") for run in runs if "_armed_" in run["name"]}
     for name in seed_memory(runs, refs):
         before[name] = dict.fromkeys(EXPECT_KEYS)
     tag = time.strftime("%Y%m%d-%H%M%S")
@@ -1995,7 +2024,7 @@ def cell(run: dict | None, refs: Path | None) -> str:
         return "no reference"
     expect = run.get("expect")
     if expect is None:
-        return "recorded" if refs is not None and (refs / run["name"] / "ref.trace").exists() else "-"
+        return "recorded" if refs is not None and (reference_of(run, refs) / "ref.trace").exists() else "-"
     if expect == "match":
         return "match"
     if "exit" in expect:
@@ -2162,6 +2191,21 @@ def self_test() -> int:
         late = handed_over({"room": "608"}, trace.with_name("late.trace"))
         if late != {"enemy_var": [["608:0", 0, 17677]]}:
             print(f"re2-sweep self-test FAILED: a reference with no player on the tick before play hands over {late}", file=sys.stderr)
+            return 1
+        # Through a door: the works its load places, not the last room's still shown under the new number, and a
+        # character an event places later.
+        trace.with_name("door.trace").write_text(
+            "t=342 room=4:1 em=71,1,0,2,0,4,6,0,0,0,1,0,9 zm=1:31,1,0,2,87,1,1,1,0,0,30,14,6,65,1,2,3 zd=1:7,8\n"
+            "t=385 room=2:10 em=71,1,0,2,0,4,6,0,0,0,1,0,9 zm=1:31,1,0,2,87,1,1,1,0,0,30,14,6,65,1,2,3 zd=1:7,8\n"
+            "t=386 room=2:10 zm=2:31,1,0,2,87,1,1,1,0,0,30,14,6,65,4,5,6 zd=2:97,-5\n"
+            "t=404 room=2:10 em=80,1,0,2,0,4,6,0,0,0,1,0,255 zm=2:31,1,0,2,87,1,1,1,0,0,30,14,6,65,0,0,0 zd=2:0,0\n")
+        through = handed_over({"room": "401"}, trace.with_name("door.trace"))
+        if through != {"enemy_dest": [[1, 7, 8], ["20A:2", 97, -5]], "enemy_speed": [[1, 1, 2, 3], ["20A:2", 4, 5, 6]],
+                       "enemy_life_u": [[0, 9], ["20A:0", 255]]}:
+            print(f"re2-sweep self-test FAILED: a reference through a door hands over {through}", file=sys.stderr)
+            return 1
+        if reference_of({"name": "x"}, Path("r")) != Path("r/x") or reference_of({"name": "x", "ref": "y"}, Path("r")) != Path("r/y"):
+            print("re2-sweep self-test FAILED: a run's reference", file=sys.stderr)
             return 1
         if door_place(run) != {"pos": [-1200, -1800, 3400], "angle": 3680} or got != want \
                 or handed_over({"room": "500"}, trace) != {"root_stack": words}:

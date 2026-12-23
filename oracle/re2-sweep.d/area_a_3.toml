@@ -1258,12 +1258,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-2880, -12600, -17880], angle = 311, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-2880, -12600, -17880], angle = 311, health = 200, rnd = 6114, camera = 0, enemy_dest = [["212:0", 16398, -3603], ["212:1", -22763, 128]], enemy_speed = [["212:0", 0, 0, 0], ["212:1", 0, 0, 0]], root_stack = [0, 1376256, 21196280, 1, 480, 0, 1090521088, 2, 23161488] }
 requires = ["room == 3:7"]
+ref = "sweep_307_claire_a_area_01_rk"
 record = "--start claire --rush 328 --warp 307:-2880:-12600:-17880:311:0"
-expect = { tick = 415, fields = ["zm0"], note = "zm0: ref=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88 ark=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88" }
-matched = "71/300"
-differs = "zm0 229, esp92 116, esp93 116, esp88 109, esp89 109, esp90 109, esp87 108, esp91 94, espk 90, espn 90, esp86 68, esp81 51, esp82 51, esp83 51, esp84 51, esp85 51, esp64 26, esp65 26, esp66 26, esp67 26, esp68 26, esp69 26, esp70 26, esp71 26, esp72 26, esp79 26, esp80 26, esp73 25, esp74 25, esp75 25, esp76 25, esp77 25, esp78 25"
+expect = "match"
 frame_mean = 0.06
 reached = "room 212"
 
@@ -1336,12 +1335,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-2280, 0, -17280], angle = 1059, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-2280, 0, -17280], angle = 1059, health = 200, rnd = 6114, camera = 0, enemy_dest = [["212:0", 16398, -3603], ["212:1", -22763, 128]], enemy_speed = [["212:0", 0, 0, 0], ["212:1", 0, 0, 0]], root_stack = [0, 1376256, 21196280, 1, 480, 0, 1090521088, 2, 23161488] }
 requires = ["room == 3:7"]
+ref = "sweep_307_claire_a_area_08_rk"
 record = "--start claire --rush 328 --warp 307:-2280:0:-17280:1059:0"
-expect = { tick = 456, fields = ["zm0"], note = "zm0: ref=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88 ark=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88" }
-matched = "112/300"
-differs = "zm0 188, esp92 91, esp93 91, esp88 84, esp89 84, esp90 84, esp87 83, espk 71, espn 71, esp91 69, esp86 68, esp81 51, esp82 51, esp83 51, esp84 51, esp85 51, esp64 26, esp65 26, esp66 26, esp67 26, esp68 26, esp69 26, esp70 26, esp71 26, esp72 26, esp79 26, esp80 26, esp73 25, esp74 25, esp75 25, esp76 25, esp77 25, esp78 25"
+expect = "match"
 frame_mean = 0.06
 reached = "yes"
 
@@ -1372,12 +1370,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-2880, -12600, -17880], angle = 311, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-2880, -12600, -17880], angle = 311, health = 200, rnd = 6114, camera = 0, enemy_dest = [["212:0", 16398, -3603], ["212:1", -22763, 128]], enemy_speed = [["212:0", 0, 0, 0], ["212:1", 0, 0, 0]], root_stack = [0, 1376256, 21196280, 1, 480, 0, 1090521088, 2, 23161488] }
 requires = ["room == 3:7"]
+ref = "sweep_307_leon_a_area_01_rk"
 record = "--rush 328 --warp 307:-2880:-12600:-17880:311:0"
-expect = { tick = 415, fields = ["zm0"], note = "zm0: ref=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88 ark=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88" }
-matched = "71/300"
-differs = "zm0 229, esp92 116, esp93 116, esp88 109, esp89 109, esp90 109, esp87 108, esp91 94, espk 90, espn 90, esp86 68, esp81 51, esp82 51, esp83 51, esp84 51, esp85 51, esp64 26, esp65 26, esp66 26, esp67 26, esp68 26, esp69 26, esp70 26, esp71 26, esp72 26, esp79 26, esp80 26, esp73 25, esp74 25, esp75 25, esp76 25, esp77 25, esp78 25"
+expect = "match"
 frame_mean = 0.08
 reached = "room 212"
 
@@ -1459,12 +1456,11 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-2280, 0, -17280], angle = 1059, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-2280, 0, -17280], angle = 1059, health = 200, rnd = 6114, camera = 0, enemy_dest = [["212:0", 16398, -3603], ["212:1", -22763, 128]], enemy_speed = [["212:0", 0, 0, 0], ["212:1", 0, 0, 0]], root_stack = [0, 1376256, 21196280, 1, 480, 0, 1090521088, 2, 23161488] }
 requires = ["room == 3:7"]
+ref = "sweep_307_leon_a_area_08_rk"
 record = "--rush 328 --warp 307:-2280:0:-17280:1059:0"
-expect = { tick = 456, fields = ["zm0"], note = "zm0: ref=32,-7140,-5400,-9394,3216,1,0,3,0,1,56,2,0,88 ark=32,-7141,-5400,-9398,3190,1,0,3,0,1,56,2,0,88" }
-matched = "112/300"
-differs = "zm0 188, esp92 91, esp93 91, esp88 84, esp89 84, esp90 84, esp87 83, espk 71, espn 71, esp91 69, esp86 68, esp81 51, esp82 51, esp83 51, esp84 51, esp85 51, esp64 26, esp65 26, esp66 26, esp67 26, esp68 26, esp69 26, esp70 26, esp71 26, esp72 26, esp79 26, esp80 26, esp73 25, esp74 25, esp75 25, esp76 25, esp77 25, esp78 25"
+expect = "match"
 frame_mean = 0.08
 reached = "yes"
 
