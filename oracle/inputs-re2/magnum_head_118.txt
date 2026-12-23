@@ -1,0 +1,5 @@
+# room 118, Leon: aim the magnum up and fire twice; the first shot takes the head off the zombie ahead
+460
+480 aim up
+482 aim up fire
+550 aim up

@@ -1,0 +1,27 @@
+# room 118, Leon: aim the shotgun up and fire every 60 ticks; two zombies die, the second with its head off
+460
+480 aim up
+482 aim up fire
+540 aim up
+542 aim up fire
+600 aim up
+602 aim up fire
+660 aim up
+662 aim up fire
+720 aim up
+722 aim up fire
+780 aim up
+782 aim up fire
+840 aim up
+842 aim up fire
+900 aim up
+902 aim up fire
+960 aim up
+962 aim up fire
+1020 aim up
+1022 aim up fire
+1080 aim up
+1082 aim up fire
+1140 aim up
+1142 aim up fire
+1200 aim up
