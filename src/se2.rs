@@ -542,6 +542,14 @@ impl Banks {
         self.tables[kind.index()] = None;
     }
 
+    /// `Snd_load_em` in a room whose enemies have no bank (`0x98E543` is
+    /// 0xFF): `SsUnloadGroup(3)`, with the last bank's table left where
+    /// `pEdt_adr[3]` points. A slot it leaves out still plays nothing, and one
+    /// it has is asked for and plays an empty buffer.
+    pub fn release_enemy(&mut self) {
+        self.slots[Kind::Enemy.index()].fill(None);
+    }
+
     /// Fill `kind`'s slots from bank folder `dir`, its slot `n` going to slot
     /// `base + n`; slots the bank leaves empty keep what they hold. Returns
     /// whether the folder held any sound.
@@ -1555,6 +1563,32 @@ pub(crate) mod tests {
 
     fn wav() -> Vec<u8> {
         b"RIFF\x04\0\0\0WAVE".to_vec()
+    }
+
+    /// Room 112's zombies have no bank: the last room's sounds are gone, and
+    /// its table still says which slots are asked for (`route_200_club`'s
+    /// risers on 88856, whose moan 0xB the ivies' bank before them leaves
+    /// out).
+    #[test]
+    fn a_room_without_an_enemy_bank_keeps_the_last_ones_table() {
+        let mut writer = PackWriter::new();
+        let mut table = vec![0xff; 48 * 4];
+        table[4..8].copy_from_slice(&[0, 1, 0x20, 0]);
+        writer.add("sound/enemy/2e/01.wav", wav()).unwrap();
+        writer
+            .add(
+                &format!("sound/enemy/2e/{EDH_NAME}"),
+                Edh::new(&table, &vh(64)).unwrap().to_bytes(),
+            )
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut banks = Banks::new();
+        banks.load_enemy(&pack, 0x2E, 0);
+        assert_eq!(banks.stem(Kind::Enemy, 1), Some("sound/enemy/2e/01"));
+        banks.release_enemy();
+        assert_eq!(banks.stem(Kind::Enemy, 1), None);
+        assert_eq!(banks.volume(Kind::Enemy, 1), Some(64));
+        assert_eq!(banks.volume(Kind::Enemy, 0xB), None);
     }
 
     #[test]

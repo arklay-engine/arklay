@@ -20442,7 +20442,7 @@ impl Re2Sounds {
         self.banks.load_core(pack, player);
         // `Snd_load_arms`: bare hands use the first bank.
         self.banks.load_arms(pack, weapon.max(1));
-        self.banks.unload(se2::Kind::Enemy);
+        self.banks.release_enemy();
         if let Some(enemy) = enemy {
             let reverb = pack
                 .read(&id.rdt_entry())
