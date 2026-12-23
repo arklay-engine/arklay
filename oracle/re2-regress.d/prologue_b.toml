@@ -34,10 +34,10 @@ input = "title_load_b.txt"
 input_shift = 189
 input_drop_early = true
 saves_from = "result_leon_a_save"
-fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,msg,fgstat,fgroom,zm0,zm1,zm2,zm3,zm4,zm5,zd,esp"
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,msg,fgstat,fgroom,zm0,zm1,zm2,zm3,zm4,zm5,zd,esp,mapfg"
 frames = [4768, 5999]
-# The room from 4768: 1.90 measured before the effects were placed as the original's (#817).
-frame_max_mean = 2.0
+# The room from 4768: 0.14 measured
+frame_max_mean = 0.25
 expect = "match"
 record = ""
 

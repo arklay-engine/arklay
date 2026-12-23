@@ -301,7 +301,8 @@ ticks = 2400
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,scene,res,rest,rfade,rmus"
 frames = [360, 2399]
 frame_stride = 8
-frame_max_mean = 1.6
+# 0.05 measured
+frame_max_mean = 0.1
 requires = ["pl[0] == 12", "res", "clk[1] == 29"]
 expect = "match"
 record = "--flag 0:28 --flag 1:6 --flag 1:4 --var 32:12 --var 35:390 --warp 11C:15742:0:9841:2432:4 --warp-from 109 --give 0:2:18 --give 1:7:5 --give 2:5:8 --give 3:20:150 --give 4:21:15 --give 5:22:8 --give 6:43:1 --give 7:43:1 --life 200"
@@ -527,7 +528,7 @@ input = "extras_tofu_110.txt"
 input_shift = 344
 input_drop_early = true
 ticks = 1000
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,espn,espk"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
 frames = [360, 999]
 frame_stride = 8
 # 0.46 measured

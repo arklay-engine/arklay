@@ -222,7 +222,7 @@ impl MapContext {
     /// Whether `0x5018B0` takes its branch for the extra modes: an extra
     /// mode's game (`fg_status`'s `0x2000000`), Extreme Battle's, or
     /// Claire's B scenario.
-    fn opens_lab(&self) -> bool {
+    fn opens_station_floors(&self) -> bool {
         self.extreme || self.status & 0x0200_0000 != 0 || self.status & 0xC000_0000 == 0xC000_0000
     }
 }
@@ -596,7 +596,7 @@ impl GameState {
             return;
         }
         let context = self.re2_map_context();
-        if context.opens_lab() {
+        if context.opens_station_floors() {
             self.re2.set_flag(FILL_BANK, 4, 1);
         }
         if context.extreme {
@@ -808,7 +808,7 @@ pub(super) fn patched(floor: u8, index: usize, record: &MapRoom, context: &MapCo
     let mut record = *record;
     let scenario_b = context.status & 0x4000_0000 != 0;
     let claire = context.status & 0x8000_0000 != 0;
-    let opened = context.opens_lab();
+    let opened = context.opens_station_floors();
     match (floor, index) {
         (17, 4) => record.w = if scenario_b { 0x2C } else { 0x5F },
         (6, 8) if claire && opened => {
@@ -1060,7 +1060,7 @@ mod tests {
     }
 
     #[test]
-    fn the_extra_modes_open_the_labs_records() {
+    fn the_extra_modes_open_the_stations_lower_floors() {
         // Held and not visited, these records are hidden from an odd `pld`
         // in a scenario A but shown in these games.
         let shown = |floor: u8, context: MapContext| {

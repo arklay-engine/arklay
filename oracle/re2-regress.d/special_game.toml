@@ -78,7 +78,7 @@ input = "special_tofu_game.txt"
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,mapfg,res,rest,rfade,rmus"
 # `Result` runs in `Game_loop`'s place from 10425.
 late_fields = [10425, "room,rng,res,rest,rfade,rmus"]
-# The vines' `dir` over the load into 205, 207 and 110, as in HUNK's.
+# The vines' `dir` over the load into 205, 207 and 110, as in HUNK's: their whole rows, for the 18 held ticks of each.
 ignore = [
     [5677, 5694, "zm3"], [5677, 5694, "zm4"], [5677, 5694, "zm5"], [5677, 5694, "zm6"], [5677, 5694, "zm7"], [5677, 5694, "zm8"], [5677, 5694, "zm9"], [5677, 5694, "zm10"],
     [6109, 6126, "zm3"], [6109, 6126, "zm4"], [6109, 6126, "zm5"], [6109, 6126, "zm6"], [6109, 6126, "zm7"], [6109, 6126, "zm8"],
@@ -86,8 +86,37 @@ ignore = [
 ]
 frames = [1316, 11350]
 frame_stride = 32
-# 0.28 measured
-frame_max_mean = 0.4
+# 0.25 measured
+frame_max_mean = 0.35
+# Each room on its own, about 0.1 above what was measured.
+frame_windows = [
+    [1317, 2585, 0.33], # 404
+    [2586, 2859, 0.29], # 403
+    [2860, 2997, 0.37], # 40B
+    [2998, 3300, 0.33], # 402
+    [3301, 3440, 0.28], # 31A
+    [3441, 3636, 0.31], # 319
+    [3637, 3894, 0.2], # 316
+    [3895, 4254, 0.27], # 311
+    [4255, 4475, 0.31], # 30F
+    [4476, 4876, 0.23], # 30B
+    [4877, 4985, 0.33], # 30A
+    [4986, 5209, 0.19], # 300
+    [5210, 5386, 0.37], # 301
+    [5387, 5675, 0.32], # 304
+    [5676, 6107, 1.57], # 305 and 307: the plants, as in HUNK's (#876)
+    [6108, 6303, 1.36], # 307
+    [6304, 6703, 0.19], # 20C
+    [6704, 7059, 0.24], # 214
+    [7060, 7222, 0.28], # 213
+    [7223, 7355, 0.16], # 212
+    [7356, 7926, 0.25], # 210
+    [7927, 8131, 0.3], # 20F
+    [8132, 8370, 0.18], # 20A
+    [8371, 8749, 0.29], # 209
+    [8750, 10424, 0.16], # 21C
+    [10425, 11350, 0.1], # the results
+]
 requires = ["pl[0] == 13", "res", "clk[1] == 24"]
 expect = "match"
 record = ""
