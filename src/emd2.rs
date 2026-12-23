@@ -248,14 +248,15 @@ fn parse_morphs(chunk: &[u8], mesh: &Tmd, skeleton: &Skeleton) -> Vec<PartMorph>
         if weights_end.is_none_or(|end| end > chunk.len()) {
             break;
         }
-        // A target's vertices, its part's children and every joint.
+        // The rest's and each target's vertices, its part's children and every
+        // joint.
         let children = skeleton.children.get(part).map_or(&[][..], Vec::as_slice);
         let each = count + children.len() + skeleton.relative.len();
-        vectors = vectors.saturating_add(targets.saturating_mul(each));
+        vectors = vectors.saturating_add((targets + 1).saturating_mul(each));
         if vectors > budget::MAX_TMD_VERTICES {
             break;
         }
-        let shapes = (1..=targets)
+        let shapes = (0..=targets)
             .map(|target| {
                 let start = base.checked_add(target.checked_mul(stride)?)?;
                 let bytes = chunk.get(start..start.checked_add(count * 6)?)?;
@@ -273,9 +274,10 @@ fn parse_morphs(chunk: &[u8], mesh: &Tmd, skeleton: &Skeleton) -> Vec<PartMorph>
                 )
             })
             .collect::<Option<Vec<_>>>();
-        let Some(shapes) = shapes else {
+        let Some(mut shapes) = shapes else {
             break;
         };
+        let base = shapes.remove(0);
         let joints = children
             .iter()
             .filter_map(|&child| Some((child, joint_at(0, child)?)))
@@ -309,6 +311,7 @@ fn parse_morphs(chunk: &[u8], mesh: &Tmd, skeleton: &Skeleton) -> Vec<PartMorph>
             all_joints,
             all_targets,
             part: part as u8,
+            base,
             targets: shapes,
             joints,
             joint_targets,

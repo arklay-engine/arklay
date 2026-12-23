@@ -5,10 +5,8 @@
 -- and the animation before `update`, and `Oba_ck_em` and `Sca_ck_em` after
 -- it. The player's side of its blows, `FUN_00483410`, is in the engine.
 --
--- Not ported: the heartbeat's blend of part 5's own vertices (the parts
--- hanging from it move), and the slow frames of its end (`BYTE_0098f07a`, the
--- game's frames a tick, is 5 from the blast until the room's script ends the
--- scene).
+-- Not ported: the slow frames of its end (`BYTE_0098f07a`, the game's frames a
+-- tick, is 5 from the blast until the room's script ends the scene).
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't

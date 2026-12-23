@@ -462,8 +462,9 @@ function Re2EnemyApi:set_part_offset(part, x, y, z) end
 ---@return integer z
 function Re2EnemyApi:part_rot(part) end
 
----`Sa_parts_allmv`: place a part's children by the weights of its morph, as
----the model's morph data has them. Does nothing for a part with no morph.
+---`Sa_parts_allmv`: shape a part and place its children by the weights of its
+---morph, as the model's morph data has them. The part keeps the shape until
+---the next call. Does nothing for a part with no morph.
 ---@param part integer The morphing part.
 ---@param ... integer The weight of each shape.
 function Re2EnemyApi:morph(part, ...) end

@@ -1442,6 +1442,7 @@ function update(e)
         if e:var(SWOLLEN) ~= 0 then
             weights[2] = e:var(SWELL)
         end
+        e:morph(1, table.unpack(weights))
         e:morph_all(1, table.unpack(weights))
         e:set_var(PHASE, (phase + 1) & 0x3F)
     end

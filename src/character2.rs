@@ -3568,6 +3568,48 @@ pub(crate) mod tests {
         assert_eq!(bright, [on(4), on(5)].concat());
     }
 
+    /// `FUN_004814b0`: the Super Tyrant's heart sets part 5's weight on each
+    /// tick, and only the last one stays.
+    #[test]
+    fn the_super_tyrants_heart_sets_its_parts_weight() {
+        let mut model = posable_model();
+        model.morphs = vec![crate::model::PartMorph {
+            part: 5,
+            ..Default::default()
+        }];
+        let mut writer = crate::pack::PackWriter::new();
+        let script = include_str!("../games/re2/enemy/2b/enemy.lua");
+        let path = "enemy/2b/enemy.lua";
+        writer.add(path, script.as_bytes().to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut body = sherry(0);
+        body.id = crate::zombie2::TYRANT_ID;
+        body.model = body.id;
+        body.partner = None;
+        body.work.routine = [1, 8, 1, 0];
+        let mut zombie = crate::zombie2::Zombie::default();
+        let mut game = GameState::default();
+        let room = RoomState::default();
+        for count in 0..4 {
+            let (lua, body) = (Some(&mut lua), &mut body);
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                lua,
+                body,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            let weight = count * count * 0x800 / 100;
+            assert_eq!(body.work.morphs, [(5, vec![weight])]);
+        }
+    }
+
     /// `Em_2C` has no `fg_stop` test: on a stopped pass its script still runs
     /// (here the move, which starts its clip once `Sce_free0` is set), where a
     /// family that tests it (the ivy, `Em_3F` and `Em_3E`, each given the same
