@@ -135,3 +135,87 @@ frames = [344, 2599]
 frame_stride = 8
 frame_max_mean = 2.22
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
+
+# G4 in room 617: as g4_second_617 with the custom magnum (120 a hit, and every hit flinches the first form), fired
+# again at the second form once it is down from the ledges: the sixth hit on it kills it (`Routine_0` 3). It falls on
+# clip 0x11, the room's `main_03` sees `Sce_free0`'s bit 2 and runs `main_0E` (camera 14, G4 at `-12921, 0, -13488`),
+# it lies throbbing on clip 0x1c, and `main_0F` opens the gates (cameras 12 and 3) and unlocks the door to room 700
+[[run]]
+name = "g4_death_617"
+room = "617"
+character = 0
+sound = false
+ticks = 2960
+setup_script = "g4_death_617.lua"
+input = "g4_death_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.type == 1", "zm0.life < 0", "zm0.r0 == 3", "zm0.r2 == 2", "cam == 14", "cam == 3"]
+frames = [344, 2959]
+frame_stride = 8
+frame_max_mean = 2.55
+record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 6 --give 0:6:200 --give 1:2:15"
+
+# G4 in room 617 under HARD: its init gives it 1300 life, so the custom magnum's sixth hit starts the change, which
+# leaves the second form on 1100. Its swipes take 25 (46 from a player above 120 life), and the second form's blows on a player who stands still take
+# HARD's values: the pounce's throw and its fall, the lunge twice and a pounce again
+[[run]]
+name = "g4_hard_617"
+difficulty = "hard"
+room = "617"
+character = 0
+sound = false
+ticks = 2500
+setup_script = "g4_hard_617.lua"
+input = "g4_hard_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.life == 1300", "zm0.life == 1100", "zm0.type == 1", "zm0.r1 == 5", "zm0.r1 == 14", "p.hp < 1500"]
+frames = [344, 2499]
+frame_stride = 8
+frame_max_mean = 3.35
+record = "--difficulty hard --warp 617:-9600:0:-5400:0:0 --life 2000 --equip 6 --give 0:6:200 --give 1:2:15"
+
+# G4 in room 617 as Claire, from in front of the gate's panel: the scene as Leon's, then the grenade launcher every 20
+# ticks from the moment G4 stands up (90 a round on the first form, whose sixth starts the change) and again at the
+# second form once it is down from the ledges, which throws her with a pounce and knocks her down with a lunge
+[[run]]
+name = "g4_claire_617"
+room = "617"
+character = 1
+player = 1
+sound = false
+ticks = 2560
+setup_script = "g4_claire_617.lua"
+input = "g4_claire_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.r1 == 13", "zm0.life < 700", "zm0.type == 1", "zm0.life < 601", "p.hp < 1900"]
+frames = [344, 2559]
+frame_stride = 8
+frame_max_mean = 2.95
+record = "--start claire --warp 617:-9240:0:-6360:3049:7 --life 2000 --equip 9 --give 0:9:200 --give 1:3:13"
+
+# G4 in room 617: as g4_second_617 on 120 life. The first form's swipes leave the player on 90 and the second form's
+# charge on 70; its bite takes 70 and leaves them on exactly 0, alive, thrown clear and up again;
+# a pounce throws them (`Pl_life_down` spares them its 15), and the next bite kills them in its jaws (the player's routine 6 with `Routine_1` 2,
+# `em_die_table[0x34]`'s `0x4a2ec0`). The run ends 380 ticks into the game over
+[[run]]
+name = "g4_bite_617"
+room = "617"
+character = 0
+sound = false
+ticks = 2800
+setup_script = "g4_bite_617.lua"
+input = "g4_second_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+expect = "match"
+requires = ["zm0.r1 == 15", "p.beh == 5", "p.hp == 0", "p.beh == 6", "p.hp < 0", "die"]
+frames = [344, 2799]
+frame_stride = 8
+frame_max_mean = 1.88
+record = "--warp 617:-9600:0:-5400:0:0 --life 120 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"

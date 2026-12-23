@@ -14258,5 +14258,196 @@ mod tests {
             let (state, _) = fly("FLAGS = 0x94 POS = { 0, -10, 0 } SPEED = { 0, 20, 0 }");
             assert_eq!(state, (vec![6, 0], 0, 0, 0x94, 0));
         }
+
+        /// `Routine_0` 3's start (`FUN_004a1a20`, `Routine_2` 0): the dead
+        /// flag, the hit's blood for its weapon (six `Rnd`s and sound 13),
+        /// `Sce_free0`'s bit 2, clip 0x11, `Damage_cnt`'s `0x80`, the neck's
+        /// 2, `Be_flg`'s 2 and `+0x21a`'s `0x40` and `0x1000`; the clip's
+        /// first frame plays on the same tick.
+        #[test]
+        fn the_last_hit_starts_the_death() {
+            let names = [
+                "set_died",
+                "sound",
+                "clip",
+                "set_damage_cnt",
+                "set_neck_flags",
+            ];
+            let (lua, log) = second("w.r = { [0] = 3, 7, 0, 0 } w.life = -20", 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "set_died()",
+                    "sound(13)",
+                    "clip(17,0,7)",
+                    "set_damage_cnt(128)",
+                    "set_neck_flags(2)"
+                ]
+            );
+            let state: (Vec<i64>, i64, i64, i64, i64, i64, i64) = eval(
+                &lua,
+                "return { w.r[0], w.r[1], w.r[2] }, FREE, FLAGS, w.be, w.vars[40], w.drawn, JOINTS[1]",
+            );
+            assert_eq!(state, (vec![3, 7, 1], 4, 0x1040, 2, 0x1000, 8, 0x200));
+            // The magnums start the spurt, as on any hit.
+            let (lua, _) = second("w.r = { [0] = 3, 6, 0, 0 } w.life = -20", 1, &[]);
+            assert_ne!(eval::<i64>(&lua, "return w.vars[3] or 0"), 0);
+            // The knife's is silent, and the scene's bits that are up stay up.
+            let (lua, log) = second("w.r = { [0] = 3, 1, 0, 0 } FREE = 0x18", 1, &["sound"]);
+            assert!(log.is_empty(), "{log:?}");
+            assert_eq!(eval::<i64>(&lua, "return FREE"), 0x1C);
+        }
+
+        /// A leap under way (`+0x21a`'s `0x80`) is played out first: the
+        /// death hands back to the routine the hit broke into with `0x100`
+        /// up, and the move starts the death again once the leap is over.
+        #[test]
+        fn the_death_waits_for_a_leap_to_land() {
+            let leaping = "w.r = { [0] = 3, 7, 0, 0 } FLAGS = 0x80 LAST_R = { 1, 9, 1, 0 }";
+            let (lua, log) = second(leaping, 1, &["set_died", "clip", "sound"]);
+            assert_eq!(log, ["set_died()", "sound(13)"]);
+            let state: (Vec<i64>, i64, i64) =
+                eval(&lua, "return { w.r[0], w.r[1], w.r[2] }, FREE, FLAGS");
+            assert_eq!(state, (vec![1, 9, 1], 0, 0x1C0));
+            // Still in the air, the move goes on.
+            let (lua, _) = second("w.r = { [0] = 1, 9, 1, 0 } FLAGS = 0x180", 1, &[]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[0]"), 1);
+            // Landed, it dies: the death's start runs on the next tick, as weapon 0's.
+            let landed = "w.r = { [0] = 1, 9, 1, 0 } FLAGS = 0x100";
+            let (lua, _) = second(landed, 1, &[]);
+            let state: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], FREE }");
+            assert_eq!(state, [3, 0, 0, 0]);
+            let (lua, log) = second(landed, 2, &["set_died", "clip(17"]);
+            assert_eq!(log, ["set_died()", "clip(17,0,7)"]);
+            let state: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], FREE }");
+            assert_eq!(state, [3, 0, 1, 4]);
+        }
+
+        /// The fall (`Routine_2` 1) on clip 0x11 at 0x200: by the clip's
+        /// frame, two gushes at part 10 (six `Rnd`s each) and one or two at
+        /// part 0x1a (five each); past frame 0x3c part 10's last weight
+        /// grows by 4 to 0x800 and `Parts0_pos_y` sinks by 4 to 0x800; the
+        /// clip's end starts clip 0x1c with a `Rnd` for the first throb's wait.
+        #[test]
+        fn the_dying_form_bleeds_and_sinks_as_it_falls() {
+            let fall = |setup: &str| {
+                let falling = "w.r = { [0] = 3, 6, 1, 0 } w.vars[40] = 0x1000";
+                let names = ["effect", "set_parts0_y", "clip"];
+                let (lua, log) = second(&format!("{falling} {setup}"), 1, &names);
+                let state: (i64, i64, i64, i64) =
+                    eval(&lua, "return w.r[2], w.drawn, w.vars[32] or 0, w.vars[40]");
+                (state, log)
+            };
+            let (state, log) = fall("MOVE_CNT = 5");
+            assert_eq!(state, (1, 2, 0, 0x1000));
+            assert!(log.is_empty(), "{log:?}");
+            let (state, log) = fall("MOVE_CNT = 8");
+            assert_eq!(state, (1, 12, 0, 0x1000));
+            assert_eq!(
+                log,
+                [
+                    "effect(0,16,6096,0,26,300,414,64)",
+                    "effect(0,16,4096,0,26,200,414,64)"
+                ]
+            );
+            let (state, log) = fall("MOVE_CNT = 11");
+            assert_eq!(state, (1, 19, 0, 0x1000));
+            assert_eq!(
+                log,
+                [
+                    "effect(0,0,5096,0,10,925,125,125)",
+                    "effect(0,0,3096,0,10,925,125,125)",
+                    "effect(0,16,6096,0,26,300,414,64)"
+                ]
+            );
+            // Between the neck's two spells only the gushes of part 10.
+            assert_eq!(fall("MOVE_CNT = 0x25").0, (1, 14, 0, 0x1000));
+            let (state, log) = fall("MOVE_CNT = 0x3D");
+            assert_eq!(state, (1, 19, 4, 0xFFC));
+            assert_eq!(log.last().map(String::as_str), Some("set_parts0_y(4092)"));
+            let (state, log) = fall("MOVE_CNT = 0x5C");
+            assert_eq!(state, (1, 19, 4, 0xFFC));
+            assert_eq!(
+                log,
+                [
+                    "effect(0,0,4096,0,10,925,125,125)",
+                    "effect(0,0,2096,0,10,925,125,125)",
+                    "effect(0,16,4096,0,26,200,414,64)",
+                    "set_parts0_y(4092)"
+                ]
+            );
+            assert_eq!(fall("MOVE_CNT = 0x5B").0, (1, 2, 4, 0xFFC));
+            // Both stop at 0x800.
+            let (state, _) = fall("MOVE_CNT = 0x5B w.vars[32] = 0x7FE w.vars[40] = 0x802");
+            assert_eq!(state, (1, 2, 0x800, 0x800));
+            let (state, log) = fall("MOVE_CNT = 3 ENDS = true w.draws = { 0, 0, 0x25 }");
+            assert_eq!(state, (2, 3, 0, 0x1000));
+            assert_eq!(log, ["set_parts0_y(4096)", "clip(28,0,7)"]);
+            let (lua, _) = second(
+                "w.r = { [0] = 3, 6, 1, 0 } MOVE_CNT = 3 ENDS = true w.draws = { 0, 0, 0x25 }
+                 w.timers = { [0] = 0, 9, 9, 9 }",
+                1,
+                &[],
+            );
+            let timers: Vec<i64> = eval(&lua, "return { w.timers[1], w.timers[2], w.timers[3] }");
+            assert_eq!(timers, [0, 0, 15]);
+        }
+
+        /// Lying dead (`Routine_2` 2) on clip 0x1c: two gushes every eighth
+        /// tick and the neck's every fourth for 30 ticks, a root below
+        /// 0x1000 up by 0x10 a tick (the fall's end leaves it at 0x1000, so
+        /// the test puts it lower), the last weight up by 2 a tick and by `THROB`'s
+        /// eight steps each time `Timer3` runs out, and past 0x13e8 it lies
+        /// still (`+0x21a`'s `0x800`), where each tick holds the clip's frame.
+        #[test]
+        fn the_dead_form_throbs_until_it_is_spent() {
+            let lie = |setup: &str| {
+                let lying = "w.r = { [0] = 3, 6, 2, 0 } w.vars[40] = 0x800 w.vars[32] = 0x800
+                             w.timers = { [0] = 0, 5, 0, 5 }";
+                let names = ["effect", "set_parts0_y", "set_move_cnt"];
+                let (lua, log) = second(&format!("{lying} {setup}"), 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], w.drawn, w.vars[32], w.vars[40], w.timers[1], w.timers[2],
+                              w.timers[3], FLAGS, JOINTS[1] or 0 }",
+                );
+                (state, log)
+            };
+            let (state, log) = lie("");
+            assert_eq!(state, [2, 2, 0x802, 0x810, 6, 0, 4, 0x40, 0x200]);
+            assert_eq!(log, ["set_parts0_y(2064)"]);
+            let (state, log) = lie("w.timers[1] = 0");
+            assert_eq!(state[..5], [2, 19, 0x802, 0x810, 1]);
+            assert_eq!(
+                log,
+                [
+                    "effect(0,0,4096,0,10,925,125,125)",
+                    "effect(0,0,4096,0,10,325,125,125)",
+                    "effect(0,16,4096,0,26,200,364,64)",
+                    "set_parts0_y(2064)"
+                ]
+            );
+            assert_eq!(lie("w.timers[1] = 4").0[1], 7, "the neck's alone");
+            assert_eq!(lie("w.timers[1] = 0x20").0[1], 14, "the neck's are over");
+            // The root is back at 0x1000.
+            let (state, log) = lie("w.vars[40] = 0x1000");
+            assert_eq!((state[3], log.len()), (0x1000, 0));
+            // A throb's steps, and after the eighth a `Rnd` for the next wait.
+            let (state, _) = lie("w.timers[3] = 0 w.timers[2] = 1");
+            assert_eq!(state[..7], [2, 2, 0x802 + 0x50, 0x810, 6, 2, 0]);
+            let (state, _) = lie("w.timers[3] = 0 w.timers[2] = 3");
+            assert_eq!(state[2], 0x802 - 0x28);
+            let (state, _) = lie("w.timers[3] = 0 w.timers[2] = 7 w.draws = { 0, 0, 0x3F }");
+            assert_eq!(state[..7], [2, 3, 0x802, 0x810, 6, 0, 0x29]);
+            // Spent.
+            let (state, _) = lie("w.vars[32] = 0x13E6");
+            assert_eq!((state[0], state[7]), (2, 0x40));
+            let (state, _) = lie("w.vars[32] = 0x13E7");
+            assert_eq!((state[0], state[2], state[7]), (3, 0x13E9, 0x840));
+            let still = "w.r = { [0] = 3, 6, 3, 0 } FLAGS = 0x800 MOVE_CNT = 0x20";
+            let (lua, log) = second(still, 1, &["set_move_cnt", "effect"]);
+            assert_eq!(log, ["set_move_cnt(1)"]);
+            assert_eq!(eval::<(i64, i64)>(&lua, "return w.r[2], w.drawn"), (3, 2));
+        }
     }
 }

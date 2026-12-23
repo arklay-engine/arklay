@@ -8,7 +8,8 @@
 -- is room 617's scene: it waits out of sight above the platform until the
 -- room's script raises `Sce_free0`'s bit 0, drops, lands and starts the
 -- fight in routine 1 (`FUN_0049c8a0`), the walk. `Routine_0` 2 is the hit
--- (`FUN_004a0640`). Below 700 life the walk goes to routine 0
+-- (`FUN_004a0640`) and 3 the death (`FUN_004a1a20`), which raises
+-- `Sce_free0`'s bit 2 for the room's ending. Below 700 life the walk goes to routine 0
 -- (`FUN_0049bf30`), the change into the second form (`Type`'s bit 0), which
 -- the room's script frames (`Sce_free0`'s bits 1, 3 and 4).
 --
@@ -74,7 +75,9 @@ local W_F <const> = 33
 -- `pKage_work`'s `Half_x` and `Half_z`.
 local SHADOW_X <const> = 35
 local SHADOW_Z <const> = 36
-local LAST <const> = 39
+-- `Parts0_pos_y` as the death moves it (`e:set_parts0_y`).
+local ROOT_Y <const> = 40
+local LAST <const> = 40
 -- Field 20 is `Ground`, which the engine writes (`e:ground`).
 local GROUND <const> = 20
 
@@ -1690,7 +1693,8 @@ end
 -- frame 8 and from part 10 each tick after it (six `Rnd`s), and four more
 -- `Rnd`s at frame 0x1e of a kill. Afterwards the run, with 150 ticks (250
 -- after a kill) before it lunges or leaps, and 150 before it bites again.
--- `fg_system`'s `0x100` and the stain on part 10 aren't modelled.
+-- A kill raises `fg_system`'s `0x100` (`e:pl_held_kill`); the stain on part
+-- 10 isn't modelled.
 local function bite(e)
     local two = e:routine(2)
     if two == 0 then
@@ -1705,6 +1709,7 @@ local function bite(e)
         if e:pl_life_down(life > 0xAA and life - 100 or 0x46, false) == 2 then
             e:pl_set_routine(6, 2, 0, 0)
             e:set_damage_cnt(e:damage_cnt() | 0x80)
+            e:pl_held_kill()
             e:set_timer(3, 1)
         end
         e:pl_set_sub1()
@@ -2431,6 +2436,142 @@ local function eyes(e)
     end
 end
 
+-- `asStack_30` of `FUN_004a1a20`: what the dead form's last weight takes,
+-- twice over, on each of the eight ticks of a throb.
+local THROB <const> = { [0] = 0x1F, 0x28, 0x16, -0x14, -0x1E, 10, 0x16, 0 }
+
+-- Blood from the dying form: a gush at a point of part 10 (six `Rnd`s: the
+-- point, the direction, the row and the size) or of part 0x1a (five).
+local function gush(e, x, by, size)
+    x = i16(e:rnd() * -2 + x)
+    local y = i16(e:rnd() * -2 + 0x7D)
+    local z = i16(e:rnd() * -2 + 0x7D)
+    local dir = e:rnd() << 4
+    local row = e:rnd() & 1
+    e:effect(0, row, e:rnd() * by + size, dir, 10, x, y, z)
+end
+
+local function neck_gush(e, x, y, size)
+    y = y - e:rnd()
+    local z = 0x40 - e:rnd()
+    local dir = e:rnd() << 4
+    local row = 0x10 + (e:rnd() & 1)
+    e:effect(0, row, e:rnd() * 4 + size, dir, 0x1A, x, y, z)
+end
+
+-- `Routine_0` 3 (`FUN_004a1a20`): the death. The last hit bleeds as any on
+-- the second form; a leap under way is played out first (`+0x21a`'s `0x80`
+-- and `0x100`), and the death starts again once it has landed. Then it
+-- raises `Sce_free0`'s bit 2 for the room's scene (`main_0E`) and falls on
+-- clip 0x11 at 0x200, bleeding from parts 10 and 0x1a, part 10's last
+-- weight growing by 4 a tick to 0x800 and its root sinking by 4 to 0x800
+-- past the clip's frame 0x3c, and the clip's end puts the root back to
+-- 0x1000 (clip 0x1c's rise of 0x10 a tick is for a root still below it,
+-- which nothing here leaves). On clip 0x1c the weight grows by 2 a tick and throbs (`THROB`, every 10 to 41
+-- ticks by a `Rnd`) until it passes 0x13e8, where it lies still. The extra
+-- modes' `WORD_0098eb22` is taken as the game's 0; the shadow's colour
+-- (`DWORD_00689714`), the parts' shrinking (`Size_x` of parts 0 to 3, 5 to
+-- 7 and 9), the stain on part 10 and the eyes' last look aren't modelled
+-- (#1047).
+local function death(e, seen)
+    local two = e:routine(2)
+    e:set_flags(e:flags() | F_WIDE)
+    if two == 0 then
+        local weapon = e:routine(1)
+        e:set_died()
+        hit_blood(e, weapon, true)
+        weapon_blood(e, weapon)
+        if e:flags() & F_LEAP ~= 0 then
+            e:restore_routine()
+            move(e, seen)
+            e:set_flags(e:flags() | F_DIE)
+            return
+        end
+        e:set_sce_free(0, e:sce_free(0) | 4)
+        e:clip(0x11, 0, 7)
+        e:set_routine(2, 1)
+        e:set_damage_cnt(e:damage_cnt() | 0x80)
+        e:set_flags(e:flags() | F_BOX_HELD)
+        e:set_neck_flags(e:neck_flags() | 2)
+        e:set_be_flg(e:be_flg() | 2)
+        e:set_var(ROOT_Y, 0x1000)
+        two = 1
+    end
+    if two == 1 then
+        local frame = e:move_cnt()
+        if frame > 10 and frame < 0x5A then
+            gush(e, 0x39D, 4, 0x13E8)
+            gush(e, 0x39D, 4, 0xC18)
+        end
+        if frame > 0x5A and frame & 3 == 0 then
+            gush(e, 0x39D, 8, 0x1000)
+            gush(e, 0x39D, 8, 0x830)
+        end
+        if (frame > 5 and frame < 0x23) or (frame > 0x3C and frame < 0x5A) then
+            neck_gush(e, 300, 0x19E, 0x17D0)
+        end
+        if frame > 5 and frame & 3 == 0 then
+            neck_gush(e, 200, 0x19E, 0x1000)
+        end
+        if e:joint(0x200) then
+            e:set_routine(2, 2)
+            e:set_var(ROOT_Y, 0x1000)
+            e:set_parts0_y(0x1000)
+            e:set_timer(2, 0)
+            local wait = e:rnd()
+            e:clip(0x1C, 0, 7)
+            e:set_timer(1, 0)
+            e:set_timer(3, (wait & 0x1F) + 10)
+        end
+        if e:move_cnt() > 0x3C then
+            local weight = i16(e:var(W_10_REST + 3) + 4)
+            local root = i16(e:var(ROOT_Y) - 4)
+            e:set_var(ROOT_Y, root < 0x800 and 0x800 or root)
+            e:set_parts0_y(e:var(ROOT_Y))
+            e:set_var(W_10_REST + 3, weight > 0x800 and 0x800 or weight)
+            morph_10(e)
+        end
+    elseif two == 2 then
+        local ticks = e:timer(1)
+        if ticks & 7 == 0 then
+            gush(e, 0x39D, 8, 0x1000)
+            gush(e, 0x145, 8, 0x1000)
+        end
+        if i16(ticks) < 0x1E and ticks & 3 == 0 then
+            neck_gush(e, 200, 0x16C, 0x1000)
+        end
+        e:set_timer(1, (ticks + 1) & 0xFFFF)
+        e:joint(0x200)
+        local weight = i16(e:var(W_10_REST + 3) + 2)
+        local root = i16(e:var(ROOT_Y))
+        if root < 0x1000 then
+            e:set_var(ROOT_Y, root + 0x10)
+            e:set_parts0_y(root + 0x10)
+        end
+        local wait = e:timer(3) & 0xFF
+        if wait == 0 then
+            local step = i8(e:timer(2))
+            weight = i16(weight + THROB[step] * 2)
+            if step + 1 < 8 then
+                e:set_timer(2, step + 1)
+            else
+                e:set_timer(2, 0)
+                e:set_timer(3, (e:rnd() & 0x1F) + 10)
+            end
+        else
+            e:set_timer(3, wait - 1)
+        end
+        e:set_var(W_10_REST + 3, weight)
+        if weight > 0x13E8 then
+            e:set_flags(e:flags() | F_EYES_STILL)
+            e:set_routine(2, 3)
+        end
+        morph_10(e)
+    elseif two == 3 then
+        e:set_move_cnt(1)
+    end
+end
+
 function update(e)
     -- The stagger runs down a step every 16 ticks, and ends at 0.
     if e:flags() & F_STAGGER ~= 0 then
@@ -2461,6 +2602,8 @@ function update(e)
         move(e, seen)
     elseif zero == 2 then
         hurt(e, seen)
+    elseif zero == 3 then
+        death(e, seen)
     end
     spurt.run(e, SPURT, SPURT_N, SPURT_DIR)
     wave(e)
