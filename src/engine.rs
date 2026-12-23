@@ -10168,6 +10168,11 @@ impl GameSession {
     }
 
     fn tick_transition(&mut self, pack: &Pack, skip: bool) {
+        // `WinMain` counts the frames a cut's load skips down on a door's
+        // frames too: one that changed as the door started holds two of them.
+        if self.game.is_re2_room {
+            self.present_held = !self.present_skip.present();
+        }
         self.tick_transition_frame(pack, skip);
         // `WinMain` counts a door's frames too.
         self.step_re2_play_clock();
@@ -10950,6 +10955,23 @@ impl GameSession {
         if let Some(overlay) = self.tween.fade(self.room_fade_draw) {
             self.draw_fade(overlay);
         }
+        if let Some(overlay) = self.re2_door_tile() {
+            self.draw_fade(overlay);
+        }
+    }
+
+    /// What `Psx_main` (`0x4C3C70`) puts on the screen while it darkens the
+    /// room a door leaves (`fg_system`'s `0x10000`): nothing but fade 0's
+    /// tile, in 0x080808 and in the type of the last fade set there. A black
+    /// fade's takes it from the cleared screen, so it shows only after a
+    /// flash, whose type adds it.
+    fn re2_door_tile(&self) -> Option<transition::Overlay> {
+        self.transition.as_ref()?.frame.room_veil?;
+        let kind = self.room_fade.fade_type();
+        matches!(kind, 1 | 3).then_some(transition::Overlay {
+            alpha: 8,
+            color: transition::FadeColor::Tile(transition::FadeTile { kind, mask: 7 }),
+        })
     }
 
     /// The fades over the status screen's `view`. `System_trans` adds a
@@ -34181,6 +34203,53 @@ mod tests {
         session.game.re2.player.die_start = true;
         re2_tick(&mut session, &pack, UiInput::default());
         assert!(session.re2_die.is_some() && session.transition.is_some());
+    }
+
+    /// A door's darkening frames: the frames a cut's load skips count down on
+    /// them, so a cut that changed as the door started holds the screen for
+    /// two frames, not for all of them, and the tile over the cleared screen
+    /// shows in the type of the last fade 0.
+    #[test]
+    fn re2_a_doors_darkening_frames_present() {
+        let dir = TempDir::new();
+        let (pack, a, b) = debug_menu_pack(&dir);
+        for (kind, level) in [(2, 0), (1, 8)] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.game.message_flags |= START_MESSAGE_BITS;
+            session.room_fade.set(kind, 0, -1);
+            let pos = session.player.pos;
+            re2_area_at(&mut session, pos, true);
+            let door = session.game.doors[1].as_mut().unwrap();
+            door.next_room = b.room;
+            door.re2 = Some(crate::scd2::host::Re2Door {
+                stage: 1,
+                room: b.room,
+                cut: 0,
+                floor: 0,
+            });
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.transition.is_some());
+            // The load skips this frame and the next.
+            session
+                .present_skip
+                .movie_set(transition::RE2_CUT_LOAD_FRAMES);
+            session.present_held = !session.present_skip.present();
+            for held in [true, false, false] {
+                session.tick_transition(&pack, false);
+                assert!(!session.door_on_screen());
+                assert_eq!(session.holds_presented_frame(), held);
+            }
+            session.render(&pack);
+            let (pixels, _) = session.framebuffer.rgba.as_chunks::<4>();
+            let [red, green, blue, _] = pixels[0];
+            assert_eq!(
+                [red, green, blue],
+                [level; 3],
+                "after a fade of type {kind}"
+            );
+            assert!(pixels.iter().all(|pixel| *pixel == pixels[0]));
+        }
     }
 
     /// `Cut_check(0)` on the open's room ticks, START's wait among them: a
