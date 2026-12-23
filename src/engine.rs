@@ -25120,11 +25120,55 @@ fn player_weapon_item(game: &game::GameState, player: &player::PlayerState) -> O
     })
 }
 
+/// The bank the player's clip plays from and the bones it poses.
+fn player_clip_bank<'a>(
+    game: &'a game::GameState,
+    player: &player::PlayerState,
+    assets: &'a PlayerAssets,
+    room: &'a RoomState,
+) -> (
+    &'a crate::model::Skeleton,
+    &'a [crate::model::Keyframe],
+    &'a [crate::model::Clip],
+) {
+    let emd = &assets.emd;
+    let character = (&emd.skeleton, &emd.keyframes[..], &emd.clips[..]);
+    match player.clip_source {
+        player::ClipSource::Emd => character,
+        player::ClipSource::Emw => {
+            let locomotion = assets.locomotion(player_weapon_item(game, player));
+            (&emd.skeleton, &locomotion.keyframes, &locomotion.clips)
+        }
+        // The room's own animation pair drives the push/vault/ladder poses; a
+        // room without it falls back to the EMD settle stance (documented).
+        player::ClipSource::Room => match &room.room_anim {
+            Some(anim) if !anim.clips.is_empty() => {
+                // An RE2 room's pair has no bones of its own: it plays on the
+                // model's.
+                let skeleton = if anim.skeleton.relative.is_empty() {
+                    &emd.skeleton
+                } else {
+                    &anim.skeleton
+                };
+                (skeleton, &anim.keyframes, &anim.clips)
+            }
+            _ => character,
+        },
+        player::ClipSource::Weapon => match assets.weapon(player.weapon.weapon_item) {
+            Some(weapon) => (&weapon.skeleton, &weapon.keyframes, &weapon.clips),
+            None => character,
+        },
+        player::ClipSource::Damage => match &game.player_damage {
+            Some(bank) => (&emd.skeleton, &bank.keyframes, &bank.clips),
+            None => character,
+        },
+    }
+}
+
 /// The player's `EntityComputeJointWorldMatrices` pass: compose the displayed
 /// pose's joint worlds into `joint_worlds[0]` at the end of every tick, exactly
 /// like the original's render loop, so the next tick's state-8 held-weapon
-/// anchor (and the effect pass) reads the previous frame's hand. The bank
-/// selection mirrors the renderer's.
+/// anchor (and the effect pass) reads the previous frame's hand.
 fn store_player_joint_worlds(
     game: &mut game::GameState,
     player: &player::PlayerState,
@@ -25134,47 +25178,7 @@ fn store_player_joint_worlds(
     let Some(assets) = assets else {
         return;
     };
-    let locomotion = assets.locomotion(player_weapon_item(game, player));
-    let (skeleton, keyframes, clips) = match player.clip_source {
-        player::ClipSource::Emd => (
-            &assets.emd.skeleton,
-            &assets.emd.keyframes,
-            &assets.emd.clips,
-        ),
-        player::ClipSource::Emw => (
-            &assets.emd.skeleton,
-            &locomotion.keyframes,
-            &locomotion.clips,
-        ),
-        player::ClipSource::Room => match &room.room_anim {
-            Some(anim) if !anim.clips.is_empty() => (&anim.skeleton, &anim.keyframes, &anim.clips),
-            _ => (
-                &assets.emd.skeleton,
-                &assets.emd.keyframes,
-                &assets.emd.clips,
-            ),
-        },
-        player::ClipSource::Weapon => match assets.weapon(player.weapon.weapon_item) {
-            Some(weapon) => (&weapon.skeleton, &weapon.keyframes, &weapon.clips),
-            None => (
-                &assets.emd.skeleton,
-                &assets.emd.keyframes,
-                &assets.emd.clips,
-            ),
-        },
-        player::ClipSource::Damage => match &game.player_damage {
-            Some(bank) => (
-                &assets.emd.skeleton,
-                bank.keyframes.as_ref(),
-                bank.clips.as_ref(),
-            ),
-            None => (
-                &assets.emd.skeleton,
-                &assets.emd.keyframes,
-                &assets.emd.clips,
-            ),
-        },
-    };
+    let (skeleton, keyframes, clips) = player_clip_bank(game, player, assets, room);
     // Materialize the pose on the live clock, the one the render pass poses
     // from: the clock's `applied` pose is the port's `joints[].transform`,
     // which persists until the next consuming tick exactly like the original's
@@ -25814,58 +25818,7 @@ fn render_frame_on(
     // tracking joint's look-at aim composed on, and the switch-zone member
     // gate folded into `hidden_joints` below.
     let player_joints = assets.and_then(|assets| {
-        // The room's own animation pair drives the push/vault/ladder poses; a
-        // room without it falls back to the EMD settle stance (documented).
-        let locomotion = assets.locomotion(player_weapon_item(game, player_state));
-        let (skeleton, keyframes, clips) = match player_state.clip_source {
-            player::ClipSource::Emd => (
-                &assets.emd.skeleton,
-                &assets.emd.keyframes,
-                &assets.emd.clips,
-            ),
-            player::ClipSource::Emw => (
-                &assets.emd.skeleton,
-                &locomotion.keyframes,
-                &locomotion.clips,
-            ),
-            player::ClipSource::Room => match &room.room_anim {
-                // An RE2 room's pair has no bones of its own: it plays on the
-                // model's.
-                Some(anim) if !anim.clips.is_empty() => {
-                    let skeleton = if anim.skeleton.relative.is_empty() {
-                        &assets.emd.skeleton
-                    } else {
-                        &anim.skeleton
-                    };
-                    (skeleton, &anim.keyframes, &anim.clips)
-                }
-                _ => (
-                    &assets.emd.skeleton,
-                    &assets.emd.keyframes,
-                    &assets.emd.clips,
-                ),
-            },
-            player::ClipSource::Weapon => match assets.weapon(player_state.weapon.weapon_item) {
-                Some(weapon) => (&weapon.skeleton, &weapon.keyframes, &weapon.clips),
-                None => (
-                    &assets.emd.skeleton,
-                    &assets.emd.keyframes,
-                    &assets.emd.clips,
-                ),
-            },
-            player::ClipSource::Damage => match &game.player_damage {
-                Some(bank) => (
-                    &assets.emd.skeleton,
-                    bank.keyframes.as_ref(),
-                    bank.clips.as_ref(),
-                ),
-                None => (
-                    &assets.emd.skeleton,
-                    &assets.emd.keyframes,
-                    &assets.emd.clips,
-                ),
-            },
-        };
+        let (skeleton, keyframes, clips) = player_clip_bank(game, player_state, assets, room);
         // The blended pose the clock shows for the applied frame, then the
         // tracking joint's aim composed onto it.
         let mut keyframe = player_state.anim.pose_keyframe(clips, keyframes)?;
@@ -42357,6 +42310,52 @@ return M
         assert_eq!(weapon_joint_mask(&game, &player_state, &assets), hand);
         player_state.weapon.weapon_item = Some(0x02);
         assert_eq!(weapon_joint_mask(&game, &player_state, &assets), 0);
+    }
+
+    /// An RE 2 room's clips have no bones of their own and pose the model's:
+    /// the joints an object hangs on follow them, as the drawn ones do. Room
+    /// 409's Leon throws object 10 from his hand on the room's clip 28.
+    #[test]
+    fn a_room_clip_without_bones_poses_the_models_joints() {
+        let (_pack, _id, mut room, mut game, mut player_state, mut assets) =
+            scripted_room_fixture();
+        assets.emd.skeleton = Skeleton {
+            relative: vec![[0, 0, 0]],
+            children: vec![vec![]],
+        };
+        let pose = |x: i16| Keyframe {
+            rotations: vec![[x, 0, 0]],
+            ..Keyframe::default()
+        };
+        let clips = vec![Clip {
+            frames: vec![ClipFrame {
+                keyframe: 0,
+                timing: 1,
+                flags: 0,
+            }],
+        }];
+        assets.emd.keyframes = vec![pose(0)];
+        assets.emd.clips = clips.clone();
+        let mut stored = |game: &mut game::GameState, assets: &PlayerAssets, source, room: &_| {
+            player_state.clip_source = source;
+            player_state.anim.set_clip(0);
+            player_state.anim.set_applied_pose(None);
+            store_player_joint_worlds(game, &player_state, Some(assets), room);
+            game.joint_worlds[0].clone()
+        };
+        let standing = stored(&mut game, &assets, player::ClipSource::Emd, &room);
+        room.room_anim = Some(crate::model::RoomAnim {
+            skeleton: Skeleton::default(),
+            keyframes: vec![pose(0x400)],
+            clips,
+        });
+        let thrown = stored(&mut game, &assets, player::ClipSource::Room, &room);
+        assert_eq!(thrown.len(), 1);
+        assert_ne!(thrown[0].r, standing[0].r);
+        // They are where the same pose puts them as a clip of the model's own.
+        assets.emd.keyframes = vec![pose(0x400)];
+        let own = stored(&mut game, &assets, player::ClipSource::Emd, &room);
+        assert_eq!((thrown[0].r, thrown[0].t), (own[0].r, own[0].t));
     }
 
     /// The locomotion clips follow the equipped weapon's EMW, as the
