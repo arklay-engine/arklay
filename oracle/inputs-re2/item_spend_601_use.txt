@@ -1,0 +1,11 @@
+# Room 601's area 6: START, down to slot 2, the menu, USE, and after the scene its message
+354 start
+358
+390 down
+394
+430 confirm
+434
+450 confirm
+454
+710 action
+712

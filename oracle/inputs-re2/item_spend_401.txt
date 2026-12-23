@@ -1,0 +1,9 @@
+# Room 401's area 23: the action button, on through the question's page, yes, and the answer's message
+350 action
+352
+390 action
+392
+430 action
+432
+470 action
+472

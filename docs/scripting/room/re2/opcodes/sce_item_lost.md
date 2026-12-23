@@ -1,6 +1,6 @@
 # `sce_item_lost`
 
-Takes one of an item away from the player.
+Takes an item away from the player, whatever its count.
 
 | | |
 | --- | --- |
@@ -24,14 +24,15 @@ sce_item_lost(item);
 
 ## Behaviour
 
-Takes one off the first inventory stack of `item` that has a count above
-0, and frees the slot when its count reaches 0. If no stack of `item` has a
-count above 0 (including an item the player does not have) nothing changes.
-For an item that does not stack, whose count is 1, that takes the item away.
+Empties the first inventory slot that holds `item`, whatever its count: a
+stack goes whole. The inventory is then closed up: the slots after the first
+empty one move up by one, and the equipped slot moves with its weapon. That
+closing up happens even when the player does not hold `item`, so a gap that
+was already there (the EASY start has one) is closed too.
 
-The port takes one unit, as its other uses of an item do. Whether the
-original's handler clears the whole slot instead has not been checked; the
-difference shows only for a stack.
+The original's handler is `Sce_Item_lost` (`0x4E8700`).
+[`sce_item_ck_lost`](sce_item_ck_lost.md) takes a number off the count
+instead.
 
 ## Example
 
@@ -49,4 +50,5 @@ Illustrative, after room 200's statue.
 ## See also
 
 - [`keep_item_ck`](keep_item_ck.md): tests for an item first.
+- [`sce_item_ck_lost`](sce_item_ck_lost.md): uses up part of a stack.
 - [`sce_item_get`](sce_item_get.md): gives one.
