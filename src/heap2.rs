@@ -27,6 +27,8 @@ pub const PART_SIZE: usize = 0xAC;
 pub const DEST: usize = 0x1C4;
 /// `Spd_x`, `Spd_y` and `Spd_z`'s offset in a work.
 pub const SPD: usize = 0x144;
+/// `D_life_u`'s offset in a work.
+pub const D_LIFE_U: usize = 0x151;
 /// The offset in a work of a partner's follow point, its state word and its distance
 /// ([`Held::follow`]).
 pub const FOLLOW: usize = 0x218;
@@ -245,8 +247,10 @@ pub struct Held {
     pub model_type: u8,
     /// `Dest`, which neither `Sce_em_set` nor the zombies' inits set.
     pub dest: Option<[i16; 2]>,
-    /// `Spd_x`, `Spd_y` and `Spd_z`, which the licker keeps until its first move.
+    /// `Spd_x`, `Spd_y` and `Spd_z`, which a licker and a character keep until their first move.
     pub spd: Option<[i16; 3]>,
+    /// `D_life_u`, which nothing writes for a character until a hit.
+    pub d_life_u: Option<u8>,
     /// `+0x236` and `+0x23b`, the two counts of G4's that its init doesn't set: the leaps it has
     /// left from ledge to ledge, and the pounces it has chosen since its last leap to one.
     pub g4_counts: [Option<u8>; 2],
@@ -265,6 +269,7 @@ impl Held {
             model_type,
             dest: words(image, at + DEST),
             spd: words(image, at + SPD),
+            d_life_u: byte(image, at + D_LIFE_U),
             g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
             follow: words(image, at + FOLLOW),
             vine_turn: words(image, at + VINE_TURN).map(|[turn]| turn),

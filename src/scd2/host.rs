@@ -3664,6 +3664,13 @@ impl GameHost<'_> {
             // `Type` is one word: `Game_loop` doesn't move a scene character
             // placed with its `0x8000` either.
             work.kind = kind & crate::player2::KIND_NOT_MOVED;
+            // `Spl_Init` sets neither `Spd` nor `D_life_u`.
+            if let Some(spd) = held.spd {
+                work.spd = spd;
+            }
+            if let Some(life) = held.d_life_u {
+                work.d_life_u = life;
+            }
         }
         if zombie {
             work.kind = kind;
@@ -6306,6 +6313,42 @@ mod tests {
         };
         assert_eq!(placed(Vec::new()), (35, 16 << 8));
         assert_eq!(placed(vec![(0x617, 0, 39, 0)]), (35, 0), "a setup's stands");
+    }
+
+    /// Room 301's Ben: `Spl_Init` sets neither `Spd` nor `D_life_u`, so they
+    /// start as the memory under his work held them, unless a setup script
+    /// says otherwise; a zombie's aren't followed.
+    #[test]
+    fn a_character_starts_with_the_speed_its_memory_held() {
+        struct Room(std::sync::Arc<[u8]>);
+        impl crate::heap2::Source for Room {
+            fn read(&self, entry: &str) -> Option<std::sync::Arc<[u8]>> {
+                (entry == crate::heap2::rdt_entry("3010")).then(|| self.0.clone())
+            }
+        }
+        let mut rdt = vec![0u8; 0x1000];
+        rdt[16..20].copy_from_slice(&0x100u32.to_le_bytes());
+        for (i, word) in [-2258i16, 129, -451].into_iter().enumerate() {
+            let at = 0x100 + crate::heap2::SPD + 2 * i;
+            rdt[at..at + 2].copy_from_slice(&word.to_le_bytes());
+        }
+        rdt[0x100 + crate::heap2::D_LIFE_U] = 234;
+        let placed = |id: i64, given: Vec<(u16, usize, u8)>| {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("3010").unwrap();
+            game.re2_heap_files =
+                crate::heap2::Files(Some(std::sync::Arc::new(Room(rdt.clone().into()))));
+            let files = game.re2_heap_files.clone();
+            game.re2_heap.enter_room(&files, "3010", 0xFFFF, false);
+            game.re2_enemy_life_u = given;
+            let em = [0, 0, id, 0, 0, 0, 0, 0, 255, -17950, 0, -24000, 1024, 0, 0];
+            exec(&mut game, "sce_em_set", &em);
+            let work = &game.re2.characters.0[0].as_ref().unwrap().work;
+            (work.d_life_u, work.spd)
+        };
+        assert_eq!(placed(0x46, Vec::new()), (234, [-2258, 129, -451]));
+        assert_eq!(placed(0x46, vec![(0x301, 0, 7)]).0, 7, "a setup's stands");
+        assert_eq!(placed(0x1F, Vec::new()), (0, [0, 0, 0]));
     }
 
     /// Room 603's slot 0 in scenario B: an `Em_2C` with `zombie` data and the
