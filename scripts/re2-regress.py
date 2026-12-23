@@ -107,6 +107,11 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
             # Where arklay stops is part of what is expected: any other failure with the same status is not it,
             # and one before the first tick can't be told from any other failure to start.
             raise SystemExit(f"re2-regress: {run['name']}: expect's exit needs ticks, the ticks (1 or more) compared before arklay stops")
+        windows = run.get("frame_windows", [])
+        for window in windows if isinstance(windows, list) else [windows]:
+            if not (isinstance(window, list) and [type(value) for value in window[:2]] == [int, int] and len(window) == 3
+                    and type(window[2]) in (int, float) and window[0] <= window[1]):
+                raise SystemExit(f"re2-regress: {run['name']}: frame_windows {window!r} isn't [first tick, last tick, limit]")
         for text in run.get("requires", []):
             try:
                 parse_requirement(text)
@@ -1148,7 +1153,8 @@ def compared_ticks(run: dict, ctx: dict) -> list[int]:
     if not run.get("frames") or not (ref_dir / "frames").is_dir():
         return []
     offset, (first, last) = run.get("offset", 344), run["frames"]
-    return [tick for tick in frame_shots(ref_dir, first, last, frame_stride(run, ctx)) if 0 <= tick - offset < run["ticks"] - offset]
+    shots = frame_shots(ref_dir, first, last, frame_stride(run, ctx), run.get("frame_windows", ()))
+    return [tick for tick in shots if 0 <= tick - offset < run["ticks"] - offset]
 
 
 def pictures_root(cache: Path, runs: list[dict], ctx: dict, limit: int = PICTURES_BYTES) -> Pictures | None:
@@ -1284,16 +1290,44 @@ def judge_means(run: dict, plain: float, boxed: float | None) -> list[str]:
     return problems
 
 
-def judge_windows(windows, errors) -> tuple[list[str], list[str]]:
+def every_tick(errors: list[tuple[float, int]], stride: int) -> list[tuple[float, int]]:
+    """A strided replay's errors as if it had compared every tick. The compared ones hold every frame of the event
+    windows and one in `stride` of the rest, so a mean of theirs leans to the windows'. A tick between two compared
+    ones at most a stride apart has the error on the line between theirs, but the earlier one's when the later starts
+    a window (is off the stride, or has the tick after it compared too), as that is the event itself, and the later
+    one's when only the earlier ends one."""
+    compared = {tick for _, tick in errors}
+    filled = errors[:1]
+    for (before, start), (after, end) in zip(errors, errors[1:]):
+        if 1 < end - start <= stride:
+            left, right = before, after
+            if end % stride != 0 or end + 1 in compared:
+                right = before
+            elif start % stride != 0 or start - 1 in compared:
+                left = after
+            filled += [(left + (right - left) * (tick - start) / (end - start), tick) for tick in range(start + 1, end)]
+        filled.append((after, end))
+    return filled
+
+
+def tick_mean(errors: list[tuple[float, int]], stride: int = 1) -> float:
+    """The mean error over every tick (`every_tick`): what is printed and what a limit is held to, so that a limit
+    means the same whether it was taken from a replay of every frame or a strided one, and whichever it judges. The
+    ticks before the first compared one and after the last, fewer than a stride each, count for nothing."""
+    filled = every_tick(errors, stride)
+    return sum(e for e, _ in filled) / len(filled)
+
+
+def judge_windows(windows, errors, stride: int = 1) -> tuple[list[str], list[str]]:
     """`frame_windows`: each `[first, last, max_mean]` judged on the frames of
-    its own ticks. Returns the text for each window and the problems."""
+    its own ticks (`tick_mean`). Returns the text for each window and the problems."""
     texts, problems = [], []
     for first, last, limit in windows:
-        inside = [e for e, tick in errors if first <= tick <= last]
+        inside = [(e, tick) for e, tick in errors if first <= tick <= last]
         if not inside:
             problems.append(f"no frames in the window {first}-{last}")
             continue
-        mean = sum(inside) / len(inside)
+        mean = tick_mean(inside, stride)
         texts.append(f"{first}-{last} {mean:.2f}")
         if over(mean, limit):
             problems.append(f"frame mean {mean:.2f} in {first}-{last} is over {limit}")
@@ -1311,17 +1345,22 @@ def strided_reference(ref_dir: Path) -> bool:
     return "--shot-events" in words or any(number(value) not in (None, 0, 1) for value in every)
 
 
-def frame_shots(ref_dir: Path, first: int, last: int, stride: int) -> list[int]:
+# The longest of a run's `frame_windows` a strided replay compares every frame of: sampled, a short one has too few
+# frames for its mean, or none.
+WHOLE_WINDOW = 256
+
+
+def frame_shots(ref_dir: Path, first: int, last: int, stride: int, windows=()) -> list[int]:
     """The reference ticks of first..last whose frames a run compares, in order: those the reference has a frame
     of, and against a reference with every frame and a `stride` above 1 only those the recorder's rule picks
-    (`FrameEvents`: every `stride`th tick and the event windows of the reference's trace). Against a strided
-    reference, every frame it has."""
+    (`FrameEvents`: every `stride`th tick and the event windows of the reference's trace), and those of the run's
+    short `windows` (WHOLE_WINDOW). Against a strided reference, every frame it has."""
     present = sorted(tick for entry in os.scandir(ref_dir / "frames")
                      if (found := REF_FRAME_RE.fullmatch(entry.name)) and first <= (tick := int(found.group(1))) <= last)
     if stride <= 1 or strided_reference(ref_dir):
         return present
     rule = load_recorder().FrameEvents(stride, True)
-    picked = set()
+    picked = {tick for start, end, _ in windows if end - start < WHOLE_WINDOW for tick in range(start, end + 1)}
     with open(ref_dir / "ref.trace", encoding="utf-8") as trace:
         next(trace, None)
         for line in trace:
@@ -1394,6 +1433,25 @@ def self_test() -> int:
     want_problems = ["frame mean 0.30 in 20-21 is over 0.25", "no frames in the window 40-50"]
     if texts != want_texts or problems != want_problems:
         print(f"re2-regress self-test FAILED: {texts} {problems}", file=sys.stderr)
+        return 1
+    # A strided replay: 49 ticks at 0.1 but for two event windows of 8 at 0.9, one starting off the stride and one on
+    # it, of which it compares those and every 8th. Their mean is 0.71 and the ticks' 0.36, which what is filled gives;
+    # the gap after 48 is longer than a stride, and nothing fills it.
+    truth = [(0.9 if 10 <= tick < 18 or 40 <= tick < 48 else 0.1, tick) for tick in range(49)]
+    strided = [(e, tick) for e, tick in truth if tick % 8 == 0 or e == 0.9]
+    filled = every_tick([*strided, (0.1, 60)], 8)
+    if filled != [*truth, (0.1, 60)] or every_tick(truth, 1) != truth or every_tick([], 8) != []:
+        print(f"re2-regress self-test FAILED: every_tick {filled}", file=sys.stderr)
+        return 1
+    # An event every 15 ticks, one tick of 3.0 in a window of 8: a gap between two windows isn't drawn up to the event.
+    ticks = [(3.0 if tick % 15 == 11 else 0.1, tick) for tick in range(1001)]
+    shot = [(e, tick) for e, tick in ticks if tick % 8 == 0 or (tick - 11) % 15 < 8 and tick >= 11]
+    if every_tick(shot, 8) != ticks:
+        print(f"re2-regress self-test FAILED: every_tick over close events {tick_mean(shot, 8)}, not {tick_mean(ticks)}", file=sys.stderr)
+        return 1
+    judged = [judge_windows([[0, 48, 0.36]], errors, stride) for errors, stride in ((truth, 1), (strided, 8), (strided, 1))]
+    if judged != [(["0-48 0.36"], []), (["0-48 0.36"], []), (["0-48 0.71"], ["frame mean 0.71 in 0-48 is over 0.36"])]:
+        print(f"re2-regress self-test FAILED: strided limits {judged}", file=sys.stderr)
         return 1
     # The means' limits: the plain one, and the one with the boxes blanked.
     means = [
@@ -1497,6 +1555,8 @@ def self_test_frame_stride() -> str | None:
         want = sorted((set(range(352, 401, 8)) | set(range(352, 360))) - {356})
         if picked != want:
             return f"frame_shots(stride 8) picked {picked}, not {want}"
+        if frame_shots(ref, 350, 400, 8, [[353, 358, 1.0], [360, 360 + WHOLE_WINDOW, 1.0]]) != sorted({*want, 353, 354, 355, 357, 358}):
+            return "frame_shots(stride 8) didn't pick a short window's frames, or picked a long one's"
         if frame_shots(ref, 350, 400, 1) != [tick for tick in range(350, 401) if tick != 356]:
             return "frame_shots(stride 1) didn't pick every frame the reference has"
         ranges = tick_ranges([tick - offset for tick in picked])
@@ -2219,6 +2279,40 @@ def self_test_expect_forms() -> str | None:
             said = "; ".join(result["problems"])
             if (want is None and said) or (want is not None and want not in said):
                 return f"expect {expect} with an arklay that exits {code} after {ticks} ticks: {said or 'no problem'} ({result['text']})"
+        # Frames: arklay's are black, and the reference's too but for ticks 13 and 14, which are white. Of 12 to 16 a replay at stride 4 compares all but 15; it is judged as if it had that too, unless 15
+        # is what the reference lacks. The box covers half the picture.
+        try:
+            from PIL import Image
+        except ImportError:
+            return "the frame limits' check needs Pillow (pip install Pillow)"
+
+        for kept, name, size in ((ref_dir / "frames", "t{:06d}.png", (1024, 768)), (root / "frames", "f{:05d}.bmp", (320, 240))):
+            kept.mkdir()
+            for tick in range(12, 17):
+                white = name[0] == "t" and tick in (13, 14)
+                Image.new("RGB", size, (255 if white else 0,) * 3).save(kept / name.format(tick if name[0] == "t" else tick - 10))
+        run = {"name": "x", "ref": "x", "fields": "room", "ticks": 20, "offset": 10, "frames": [12, 16], "frame_max_mean": 102,
+               "boxes": [[0, 0, 160, 240]], "boxed_max_mean": 51, "frame_windows": [[12, 16, 102]]}
+        over_all = ["frame mean 127.50 is over 102", "frame mean 63.75 with the boxes blanked is over 51",
+                    "frame mean 127.50 in 12-16 is over 102"]
+        play("match", 0, 10)
+        for every, stride, compared, want in ((1, 1, (12, 13, 14, 15, 16), []), (1, 4, (12, 13, 14, 16), []),
+                                              (4, 4, (12, 13, 14, 16), over_all)):
+            (ref_dir / "meta.txt").write_text(f"command: record --shot-every {every}\n")
+            if every > 1:
+                (ref_dir / "frames" / "t000015.png").unlink()
+            shown = root / f"shown{every}-{stride}"
+            shown.mkdir()
+            pictures = [str(root / "frames" / f"f{tick - 10:05d}.bmp") for tick in compared]
+            copy = f"import shutil\nfor picture in {pictures!r}: shutil.copy(picture, {str(shown)!r})\nshutil.copy({str(source)!r}, {str(ark)!r})"
+            result = finish_run(run, {**ctx, "keep": True, "frame_stride": stride}, {"name": "x", "problems": [], "notes": [], "text": ""},
+                                [sys.executable, "-c", copy], shown, True, False, 10, 10, 10, ref_dir, ref, ark, root / "saves")
+            if result["problems"] != want:
+                return f"frames shot every {every} and compared at stride {stride}: {result['problems']} ({result['text']})"
+        (ref_dir / "meta.txt").write_text("command: record --shot-every 1\n")
+        for windows, want in (([], [12, 16]), ([[13, 14, 1.0]], [12, 13, 14, 16])):
+            if (got := compared_ticks({**run, "frame_windows": windows}, {**ctx, "frame_stride": 4})) != want:
+                return f"a replay at stride 4 with the windows {windows} compares {got}, not {want}"
         failed = play("match", 3, 5)
         if failed.get("exit", {}).get("code") != 3 or failed["exit"]["tick"] != 14 or failed["trace"]["ticks"] != 5:
             return f"a failed arklay's result holds {failed.get('exit')} {failed.get('trace')}"
@@ -2269,6 +2363,16 @@ def self_test_expect_forms() -> str | None:
             return "an exit expectation with ticks below zero was accepted"
         except SystemExit:
             pass
+        for windows, good in (("[[1, 2, 0.5]]", True), ("[1, 2, 0.5]", False), ("5", False), ("[[1.0, 2, 0.5]]", False), ("[[2, 1, 0.5]]", False),
+                              ("[[1, 2]]", False), ("[[1, 2, \"0.5\"]]", False)):
+            load_manifest_text.write_text(f'[[run]]\nname = "x"\nfields = "room"\nframe_windows = {windows}\n')
+            try:
+                load_manifest(load_manifest_text)
+                refused = False
+            except SystemExit:
+                refused = True
+            if refused == good:
+                return f"frame_windows = {windows} was {'refused' if refused else 'accepted'}"
     lua = setup_lua({"pos": [1, 2, 3], "enemy_dest": [[2, 5, -6]], "enemy_speed": [[2, 7, 8, -9]]}, "10C")
     if 'api:set_re2_enemy_dest("10C:2", 5, -6)' not in lua or 'api:set_re2_enemy_speed("10C:2", 7, 8, -9)' not in lua:
         return f"a setup's enemy memory gave {lua}"
@@ -3319,12 +3423,12 @@ def compare_workers(jobs: int) -> int:
     return max(1, min(jobs, 4, (os.cpu_count() or 2) // 2))
 
 
-def frame_summary(errors) -> dict:
+def frame_summary(errors, stride: int = 1) -> dict:
     if not errors:
         return {"count": 0, "mean": 0.0, "worst": []}
     return {
         "count": len(errors),
-        "mean": sum(e for e, _ in errors) / len(errors),
+        "mean": tick_mean(errors, stride),
         "worst": sorted(errors, reverse=True)[:3],
     }
 
@@ -3712,21 +3816,20 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
                 result["problems"].append(f"{len(streamed['outside'])} frames this run didn't write (from f{min(streamed['outside']):05d})")
             streamed = streamed["errors"]
             per_tick = streamed[0]  # (error, tick) for every compared tick of first..last, plain; what frame_windows is judged on
-            plain = frame_summary(per_tick)
+            stride = 1 if strided_reference(ref_dir) else frame_stride(run, ctx)
+            plain = frame_summary(per_tick, stride)
             if plain["count"] == 0:
                 result["problems"].append("no frames to compare")
             worst = " ".join(f"t{t}:{e:.2f}" for e, t in plain["worst"])
-            stride = frame_stride(run, ctx)
-            shown = f" (stride {stride})" if stride > 1 and not strided_reference(ref_dir) else \
-                " (a strided reference's)" if strided_reference(ref_dir) else ""
+            shown = f" (stride {stride})" if stride > 1 else " (a strided reference's)" if strided_reference(ref_dir) else ""
             text += f"; frames {plain['count']}{shown} mean {plain['mean']:.2f} worst {worst}"
             result["frames"] = {"count": plain["count"], "mean": plain["mean"], "worst": [[t, e] for e, t in plain["worst"]]}
             if boxes:
-                boxed = frame_summary(streamed[1])
+                boxed = frame_summary(streamed[1], stride)
                 text += f" (box blanked {boxed['mean']:.2f})"
             result["problems"].extend(judge_means(run, plain["mean"], boxed["mean"] if boxes else None))
             if run.get("frame_windows"):
-                texts, problems = judge_windows(run["frame_windows"], per_tick)
+                texts, problems = judge_windows(run["frame_windows"], per_tick, stride)
                 text += "; windows " + ", ".join(texts)
                 result["problems"].extend(problems)
     if not ctx["keep"]:
