@@ -783,6 +783,11 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("pl_damage_cnt", |_, e, ()| Ok(e.em().world.pl.damage_cnt));
+        methods.add_method_mut("pl_timer0", |_, e, ()| Ok(e.em().world.pl.timer0));
+        methods.add_method_mut("pl_set_timer0", |_, e, value: i64| {
+            e.em().world.pl.timer0 = value as u16;
+            Ok(())
+        });
         // The player's `Spd_x` and `Spd_z`.
         methods.add_method_mut("pl_set_speed_xz", |_, e, (x, z): (i16, i16)| {
             let spd = &mut e.em().world.pl.spd;
@@ -2888,6 +2893,7 @@ mod tests {
         function e:set_atd() w.atd = w.atd + 1 end
         function e:weapon() return 2 end
         function e:player_life() return 200 end
+        function e:pl_timer0() return 0 end
         function e:touching() return SEES end
         function e:noise() return 0 end
         function e:distance() return 20000 end
@@ -3067,6 +3073,44 @@ mod tests {
                      w.vars = {{}}
                      tick()
                      assert(w.downs[2] == {bite}, tostring(w.downs[2]))"
+                ),
+            );
+        }
+    }
+
+    /// The bite's blood (`FUN_00466100`) is turned about the player by their
+    /// own `Timer0 << 0xb` (`0x98A048`, read at 0x466187): what their last
+    /// routine left there, and the side of a killing bite, which writes it
+    /// (0x465FED).
+    #[test]
+    fn the_bites_blood_turns_by_the_players_timer0() {
+        for (timer0, life, behind, turn) in [
+            (8, 200, false, 0),
+            (9, 200, false, 0x800),
+            (9, 200, true, 0x800),
+            (9, -5, false, 0),
+            (8, -5, true, 0x800),
+        ] {
+            run_licker(
+                "",
+                &format!(
+                    "tick()
+                     w.timer0 = {timer0}
+                     function e:pl_timer0() return w.timer0 end
+                     function e:pl_set_timer0(v) w.timer0 = v end
+                     function e:player_life() return {life} end
+                     function e:cdir_player() return {behind} end
+                     function e:pl_life_down() return 0 end
+                     function e:pl_damage_cnt() return 0 end
+                     function e:angle_to_player() return 0 end
+                     function e:move_cnt() return w.move_cnt end
+                     function e:distance() return 0x800 end
+                     function e:rotate(turn) w.turn = turn return 0, 0 end
+                     w.r = {{ [0] = 1, 0xA, 5, 0 }}
+                     w.move_no = VARIANT.clips.flight w.move_cnt = 0xA w.frame = 0
+                     w.vars = {{}}
+                     tick()
+                     assert(w.turn == {turn}, tostring(w.turn))"
                 ),
             );
         }

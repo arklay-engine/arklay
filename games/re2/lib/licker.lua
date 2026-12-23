@@ -26,7 +26,6 @@ local SLOWING <const> = 8 -- `+0x241`: the jump's slowing.
 local GRAVITY <const> = 9 -- `+0x242`.
 local LEFT_Y <const> = 10 -- `+0x244`: the height it left from.
 local TIMER0 <const> = 11 -- `Timer0`.
-local BITE_BEHIND <const> = 12 -- `FUN_00466100`'s turn: the side the bite came from.
 local TIMER2 <const> = 13 -- `Timer2`: the side of the room it's heading for.
 local TIMER3 <const> = 14 -- `Timer3`: the side of the room its wall faces.
 local NEXT_SIDE <const> = 15 -- `+0x218`: the side it's going over to.
@@ -284,7 +283,9 @@ local function bite_blood(e)
     local count = e:var(COUNT)
     if count & 1 == 0 then
         local point = BITE_POINTS[count >> 1]
-        local turn = e:var(BITE_BEHIND) ~= 0 and 0x800 or 0
+        -- The player's own `Timer0 << 0xb`: the side a killing bite came from,
+        -- and otherwise what their last routine left there.
+        local turn = e:pl_timer0() << 0xB & 0xFFF
         local x, z = e:rotate(turn, 0x15E, point[2])
         -- On the player's part 0 as the last draw left it, after the
         -- pushes, and kept on it (`FUN_00468710`).
@@ -794,7 +795,7 @@ local function bite(e)
     e:sound(10)
     local behind = e:cdir_player()
     if e:player_life() < 0 then
-        e:set_var(BITE_BEHIND, behind and 1 or 0)
+        e:pl_set_timer0(behind and 1 or 0)
         e:pl_set_routine(3, 0, 0, 0)
         e:pl_held_kill()
         e:set_player_life(-1)
