@@ -372,7 +372,7 @@ pub struct PartMorph {
 
 /// Win32 `MulDiv(value, factor, 0x1000)`: rounded to the nearest, halves away
 /// from zero.
-fn mul_div_4096(value: i32, factor: i32) -> i32 {
+pub(crate) fn mul_div_4096(value: i32, factor: i32) -> i32 {
     let product = i64::from(value) * i64::from(factor);
     let half = if product < 0 { -2048 } else { 2048 };
     ((product + half) / 4096) as i32

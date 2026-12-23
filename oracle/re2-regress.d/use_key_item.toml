@@ -20,6 +20,6 @@ input_shift = 344
 ticks = 1044
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,msg,fguse,scv,atsce"
 frames = [344, 1043]
-frame_max_mean = 0.5
+frame_max_mean = 0.1
 expect = "match"
 record = "--warp 206:-22050:0:-25600:1024:0 --life 200 --give 0:2:13 --give 2:0x14:20 --give 3:0x1E:3 --give 4:0x2F:1"

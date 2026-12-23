@@ -20,8 +20,8 @@ expect = "match"
 requires = ["zm0.r1 == 9", "zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1399]
 frame_stride = 8
-# 0.35 measured (#1078)
-frame_max_mean = 0.45
+# 0.12 measured (#1078)
+frame_max_mean = 0.2
 record = "--start claire --warp 117:-26500:-14400:-692:2048 --flag 1:1 --flag 4:55 --life 200"
 
 # Room 507 in scenario B: the room places him out of sight (`Type` 0x4103, `Routine_1` 0xC). Yes at the power switch

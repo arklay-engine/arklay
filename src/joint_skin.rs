@@ -1,0 +1,407 @@
+//! The skins RE 2 stretches over some characters' joints (`Jh_set`,
+//! `0x4B4970`, and `MulJh`, `0x4B4AC0`).
+//!
+//! One part's mesh reaches over the joints with its neighbours: Ada's body has
+//! her upper arms and her skirt, Mr. X's his coat. Before it draws, each of the
+//! mesh's vertices goes where two parts' matrices put it, by a weight, so the
+//! mesh bends with the pose.
+//!
+//! `Em_36`'s and `Em_37`'s (`G5a_Jh_init`, `G5s_Jh_init`) aren't here.
+
+use crate::anim::Mat4x3;
+use crate::model::{Tmd, mul_div_4096};
+use crate::player2::{Matrix, flip_y};
+
+/// A `JH_HEAD`: the vertices of the skin around one joint.
+struct Joint {
+    /// The two parts the vertices follow.
+    parts: [u8; 2],
+    /// Where the skin's part is from each of them, at rest (`+0x14` and
+    /// `+0x2C`).
+    offsets: [[i16; 3]; 2],
+    /// The vertices by the first part's weight, where 0x1000 is all of it.
+    points: &'static [(u16, &'static [u8])],
+}
+
+/// A character's skin: the part whose mesh it is, and its joints.
+pub struct Skin {
+    part: usize,
+    joints: &'static [Joint],
+}
+
+/// `Aida_Jh_init` (`0x4B4610`): the waist, the shoulders and the hips.
+static ADA: [Joint; 5] = [
+    // 0x52C5EC
+    Joint {
+        parts: [0, 1],
+        offsets: [[0, 0, 0], [0, 0, 0]],
+        points: &[
+            (
+                0x1000,
+                &[
+                    0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24,
+                    25, 26, 27, 28, 29, 30, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 103, 104,
+                ],
+            ),
+            (0xC00, &[47, 48, 49, 53, 54, 55, 105]),
+            (0x800, &[65, 66, 67, 68, 69, 70, 106]),
+            (0x400, &[59, 63, 64, 74, 75, 76, 77, 78, 79]),
+            (0x0, &[58, 61, 62, 82, 83, 85, 86, 87, 110, 117]),
+        ],
+    },
+    // 0x52C684
+    Joint {
+        parts: [1, 2],
+        offsets: [[0, 0, 0], [25, -199, 140]],
+        points: &[(
+            0x0,
+            &[
+                73, 81, 84, 88, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 108, 109,
+                112, 118, 120, 122,
+            ],
+        )],
+    },
+    // 0x52C71C
+    Joint {
+        parts: [1, 5],
+        offsets: [[0, 0, 0], [25, -199, -139]],
+        points: &[(
+            0x0,
+            &[
+                2, 16, 21, 32, 42, 43, 44, 45, 46, 50, 51, 52, 57, 71, 72, 80, 89, 107, 111, 115,
+                119, 121, 123,
+            ],
+        )],
+    },
+    // 0x52C7E8
+    Joint {
+        parts: [0, 9],
+        offsets: [[0, 0, 0], [40, 571, 285]],
+        points: &[
+            (0xDF4, &[8, 9]),
+            (0x800, &[124, 125, 134, 140]),
+            (
+                0x0,
+                &[128, 129, 130, 131, 132, 133, 135, 138, 139, 141, 147, 148],
+            ),
+        ],
+    },
+    // 0x52C868
+    Joint {
+        parts: [0, 12],
+        offsets: [[0, 0, 0], [40, 571, -285]],
+        points: &[
+            (0xDF4, &[6, 7]),
+            (0x800, &[56, 126, 127, 146]),
+            (
+                0x0,
+                &[60, 113, 114, 116, 136, 137, 142, 143, 144, 145, 149, 150],
+            ),
+        ],
+    },
+];
+
+/// `Leon_Jh_init` (`0x4B4890`): the waist.
+static LEON: [Joint; 1] = [
+    // 0x52CACC
+    Joint {
+        parts: [0, 1],
+        offsets: [[0, 0, 0], [29, 19, 0]],
+        points: &[
+            (
+                0x1000,
+                &[
+                    4, 5, 6, 7, 8, 9, 11, 13, 14, 20, 21, 22, 23, 28, 34, 38, 39, 40, 41, 42, 43,
+                    44, 45, 46, 65, 66, 67, 68, 69, 70, 71, 72,
+                ],
+            ),
+            (0xE00, &[10, 16, 17]),
+            (0xC00, &[3, 24, 26, 32, 33, 35, 36]),
+            (0x800, &[12, 15, 18, 19, 30, 31, 37]),
+            (0x400, &[0, 1, 2, 25, 27, 29, 47, 48, 49, 50, 56, 57]),
+            (0x200, &[51, 58]),
+            (0x0, &[52, 53, 54, 55, 59, 60, 61, 62, 63, 64]),
+        ],
+    },
+];
+
+/// `Kg_Jh_init` (`0x4B4830`): the neck.
+static PARENT: [Joint; 1] = [
+    // 0x52C970
+    Joint {
+        parts: [2, 3],
+        offsets: [[0, 0, 0], [-504, 0, 0]],
+        points: &[
+            (0x1000, &[2, 4, 5, 12, 15]),
+            (0xE00, &[34, 37, 40, 43, 46, 49]),
+            (0xC00, &[0, 1, 3, 6, 7, 13, 26]),
+            (0x800, &[8, 22, 23, 24, 25, 27, 31, 35, 38, 41, 44, 47, 50]),
+            (0x400, &[9, 11, 28, 29, 30, 32, 33]),
+            (
+                0x0,
+                &[10, 14, 16, 17, 18, 19, 20, 21, 36, 39, 42, 45, 48, 51],
+            ),
+        ],
+    },
+];
+
+/// `Em2A_Kg_Jh_init` (`0x47D920`): the waist, the shoulders and between them.
+static MR_X: [Joint; 5] = [
+    // 0x529018
+    Joint {
+        parts: [0, 1],
+        offsets: [[0, 0, 0], [26, -42, 335]],
+        points: &[(
+            0x1000,
+            &[
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 24, 28, 29, 36, 37, 40, 41, 42, 46,
+                47, 50, 55, 84, 85, 86, 87, 88, 89, 90, 91,
+            ],
+        )],
+    },
+    // 0x5290E8
+    Joint {
+        parts: [1, 2],
+        offsets: [[26, -42, 335], [17, -994, 315]],
+        points: &[
+            (0x1000, &[21, 22, 23, 31, 34, 48, 54, 74, 75, 76]),
+            (0x800, &[65, 66, 67, 68, 69, 70, 71]),
+            (
+                0x0,
+                &[
+                    14, 17, 19, 32, 38, 49, 53, 72, 73, 77, 92, 93, 94, 95, 96, 97, 98, 99, 100,
+                    101, 102,
+                ],
+            ),
+        ],
+    },
+    // 0x5291B8
+    Joint {
+        parts: [4, 5],
+        offsets: [[26, -42, -335], [17, -994, -315]],
+        points: &[
+            (0x1000, &[25, 26, 27, 30, 35, 45, 51, 78, 79, 80]),
+            (0x800, &[58, 59, 60, 61, 62, 63, 64]),
+            (
+                0x0,
+                &[
+                    16, 18, 20, 33, 39, 44, 52, 81, 82, 83, 103, 104, 105, 106, 107, 108, 109, 110,
+                    111, 112, 113,
+                ],
+            ),
+        ],
+    },
+    // 0x5291F8
+    Joint {
+        parts: [1, 4],
+        offsets: [[26, -42, 335], [26, -42, -335]],
+        points: &[(0x800, &[56, 57])],
+    },
+    // 0x529238
+    Joint {
+        parts: [2, 5],
+        offsets: [[17, -994, 315], [17, -994, -315]],
+        points: &[(0x800, &[15, 43])],
+    },
+];
+
+impl Skin {
+    /// The skin of the character of enemy id `id`, whose init sets it up.
+    pub fn of_character(id: u8) -> Option<Self> {
+        let (part, joints): (_, &[Joint]) = match id {
+            0x28 => (2, &PARENT),
+            0x2A => (0, &MR_X),
+            // `Spl_in41`.
+            0x41 => (0, &ADA),
+            // `Spl_in5a`.
+            0x5A => (0, &LEON),
+            _ => return None,
+        };
+        Some(Self { part, joints })
+    }
+
+    /// The skin of the player `id` (`Player_set`).
+    pub fn of_player(id: u8) -> Option<Self> {
+        match id {
+            0x0A => Self::of_character(0x5A),
+            0x0E => Self::of_character(0x41),
+            _ => None,
+        }
+    }
+
+    /// The skin's part, as a bit of a character's part masks.
+    pub fn part_bit(&self) -> u32 {
+        1 << self.part
+    }
+
+    /// `mesh` with the skin's part bent to the pose `parts` are in, or `None`
+    /// for a mesh that isn't the character's own.
+    ///
+    /// `MulJh` puts each vertex and normal in the world by both parts, mixes
+    /// the two, and brings them back into the skin's part, all in shorts.
+    pub fn bent(&self, mesh: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
+        let matrix = |part: usize| {
+            let joint = parts.get(part)?;
+            Some(Matrix {
+                m: flip_y(joint.r).map(|row| row.map(|entry| entry as i16)),
+                t: joint.t,
+            })
+        };
+        // `ApplyMatrixSV`, and the matrix's place added after it.
+        let turn = |m: &[[i16; 3]; 3], v: [i16; 3]| -> [i16; 3] {
+            m.map(|row| {
+                let sum: i32 = (0..3).map(|k| i32::from(row[k]) * i32::from(v[k])).sum();
+                (sum >> 12) as i16
+            })
+        };
+        let place = |part: &Matrix, v: [i16; 3]| -> [i16; 3] {
+            let turned = turn(&part.m, v);
+            std::array::from_fn(|axis| turned[axis].wrapping_add(part.t[axis] as i16))
+        };
+        let base = matrix(self.part)?;
+        let back: [[i16; 3]; 3] =
+            std::array::from_fn(|row| std::array::from_fn(|column| base.m[column][row]));
+        let rest = mesh.objects.get(self.part)?;
+        let mut bent = mesh.clone();
+        let object = &mut bent.objects[self.part];
+        for joint in self.joints {
+            let [first, second] = joint.parts.map(|part| matrix(usize::from(part)));
+            let (first, second) = (first?, second?);
+            for &(weight, points) in joint.points {
+                let mix = |a: [i16; 3], b: [i16; 3]| -> [i16; 3] {
+                    let weight = i32::from(weight);
+                    std::array::from_fn(|axis| {
+                        let a = mul_div_4096(i32::from(a[axis]), weight) as i16;
+                        a.wrapping_add(mul_div_4096(i32::from(b[axis]), 0x1000 - weight) as i16)
+                    })
+                };
+                for &point in points {
+                    let point = usize::from(point);
+                    let vertex = *rest.vertices.get(point)?;
+                    let [by_first, by_second] = joint.offsets.map(|offset| {
+                        std::array::from_fn(|axis| vertex[axis].wrapping_add(offset[axis]))
+                    });
+                    let world = mix(place(&first, by_first), place(&second, by_second));
+                    let from_base =
+                        std::array::from_fn(|axis| world[axis].wrapping_sub(base.t[axis] as i16));
+                    *object.vertices.get_mut(point)? = turn(&back, from_base);
+                    // The original's normals are the vertices', one each.
+                    if let Some(&normal) = rest.normals.get(point) {
+                        let turned = mix(turn(&first.m, normal), turn(&second.m, normal));
+                        *object.normals.get_mut(point)? = turn(&back, turned);
+                    }
+                }
+            }
+        }
+        Some(bent)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::TmdObject;
+
+    /// A body of parts standing apart, the skin on the first and the parts at
+    /// `places` from it, negated.
+    fn body(places: &[(usize, [i32; 3])]) -> (Tmd, Vec<Mat4x3>) {
+        let mut mesh = Tmd {
+            objects: vec![TmdObject::default(); 13],
+        };
+        mesh.objects[0].vertices = (0..151).map(|x| [x, -100, 40]).collect();
+        mesh.objects[0].normals = vec![[0x1000, 0, 0]; 151];
+        let still = |t| Mat4x3 {
+            r: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
+            t,
+        };
+        // At rest, where the tables say the parts are.
+        let mut parts = vec![still([5000, -1000, 200]); 13];
+        for &(part, [x, y, z]) in places {
+            parts[part] = still([5000 - x, -1000 - y, 200 - z]);
+        }
+        (mesh, parts)
+    }
+
+    const ADAS: &[(usize, [i32; 3])] = &[
+        (2, [25, -199, 140]),
+        (5, [25, -199, -139]),
+        (9, [40, 571, 285]),
+        (12, [40, 571, -285]),
+    ];
+    /// Mr. X's shoulders and upper arms: the coat's sleeves follow both.
+    const MR_XS: &[(usize, [i32; 3])] = &[
+        (1, [26, -42, 335]),
+        (4, [26, -42, -335]),
+        (2, [17, -994, 315]),
+        (5, [17, -994, -315]),
+    ];
+
+    /// (Two halves of an odd number both round up, so some are 1 out.)
+    #[track_caller]
+    fn rests(id: u8, places: &[(usize, [i32; 3])]) {
+        let (mesh, parts) = body(places);
+        let skin = Skin::of_character(id).unwrap();
+        let bent = skin.bent(&mesh, &parts).unwrap();
+        for (bent, rest) in bent.objects.iter().zip(&mesh.objects) {
+            assert_eq!(bent.vertices.len(), rest.vertices.len());
+            for (bent, rest) in bent.vertices.iter().zip(&rest.vertices) {
+                let near = (0..3).all(|axis| bent[axis].abs_diff(rest[axis]) <= 1);
+                assert!(near, "{bent:?} {rest:?}");
+            }
+            assert_eq!(bent.normals, rest.normals);
+        }
+    }
+
+    #[test]
+    fn a_skin_at_rest_is_the_mesh_as_it_is() {
+        rests(0x41, ADAS);
+        rests(0x2A, MR_XS);
+    }
+
+    /// The matrices are Y up and the vertices Y down: a turn about z shows a
+    /// sign that a turn about y doesn't.
+    #[test]
+    fn a_skin_turns_with_y_down() {
+        let (mesh, mut parts) = body(ADAS);
+        // Y up, a quarter turn from x to y; Y down, from x to -y.
+        parts[2].r = [[0, -0x1000, 0], [0x1000, 0, 0], [0, 0, 0x1000]];
+        let bent = Skin::of_player(0x0E)
+            .and_then(|skin| skin.bent(&mesh, &parts))
+            .unwrap();
+        // (122, -299, 180) from the part turns to (-299, -122, 180).
+        assert_eq!(bent.objects[0].vertices[97], [-324, 77, 40]);
+        assert_eq!(bent.objects[0].normals[97], [0, -0x1000, 0]);
+    }
+
+    /// Ada's upper arm (vertex 97) goes with part 2 whole, a hip's (140) half
+    /// way with part 9, and the waist's (47) stays.
+    #[test]
+    fn a_skins_vertices_follow_their_parts() {
+        let (mesh, mut parts) = body(ADAS);
+        // A quarter turn about y, and 600 down.
+        parts[2].r = [[0, 0, 0x1000], [0, 0x1000, 0], [-0x1000, 0, 0]];
+        parts[9].t[1] += 600;
+        let bent = Skin::of_character(0x41)
+            .and_then(|skin| skin.bent(&mesh, &parts))
+            .unwrap();
+        let object = &bent.objects[0];
+        // (97 + 25, -100 - 199, 40 + 140) turned is (180, -299, -122) from
+        // the part, which is (-25, 199, -140) from the body.
+        assert_eq!(object.vertices[97], [155, -100, -262]);
+        assert_eq!(object.normals[97], [0, 0, -0x1000]);
+        assert_eq!(object.vertices[140], [140, 200, 40]);
+        assert_eq!(object.normals[140], [0x1000, 0, 0]);
+        assert_eq!(object.vertices[47], [47, -100, 40]);
+    }
+
+    #[test]
+    fn a_mesh_without_the_skins_vertices_is_left() {
+        let (mut mesh, parts) = body(ADAS);
+        let skin = Skin::of_character(0x41).unwrap();
+        assert_eq!(skin.bent(&mesh, &parts[..3]), None);
+        mesh.objects[0].vertices.truncate(100);
+        assert_eq!(skin.bent(&mesh, &parts), None);
+        assert!(Skin::of_character(0x10).is_none());
+        assert!(Skin::of_player(0).is_none());
+    }
+}

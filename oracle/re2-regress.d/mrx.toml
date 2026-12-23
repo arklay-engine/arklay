@@ -159,8 +159,8 @@ expect = "match"
 requires = ["zm0.r1 == 10", "zm0.life < 20100"]
 frames = [344, 1099]
 frame_stride = 8
-# 0.12 measured
-frame_max_mean = 0.15
+# 0.04 measured
+frame_max_mean = 0.1
 record = "--start claire --warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 2:0xA:30"
 
 # The sub-machine gun (weapon 0xF) in bursts of 30 ticks with 30 between: `FUN_00480130`'s drop on each hit, and its
