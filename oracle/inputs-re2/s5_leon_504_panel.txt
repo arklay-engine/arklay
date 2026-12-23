@@ -1,0 +1,59 @@
+# s5_leon_504_panel: off the train's step, north and west to the panel; START, down to slot 2, the menu and USE;
+# confirm every 30 ticks through the panel's messages and its question, until the train's door has taken them
+344 left up
+357 up
+359 left up
+360 up
+367 right
+369 action
+370
+381 action
+382
+393 action
+394
+483 left up
+503 up
+505 left up
+506 up
+510 left up
+511 up
+515 left up
+516 up
+520 left up
+521 up
+534 left up
+535 up
+539 left
+541
+551 start
+552
+587 down
+588
+607 confirm
+608
+627 confirm
+628
+647 confirm
+649
+677 confirm
+679
+707 confirm
+709
+737 confirm
+739
+767 confirm
+769
+797 confirm
+799
+827 confirm
+829
+857 confirm
+859
+887 confirm
+889
+917 confirm
+919
+947 confirm
+949
+977 confirm
+979

@@ -1,0 +1,57 @@
+# s5_claire_504_panel: off the train's step, north and west to the panel; START, down to slot 2, the menu and USE;
+# confirm every 30 ticks through the panel's messages and its question, until the train's door has taken them
+344 left up
+357 up
+359 left up
+360 up
+367 right
+369 action
+370
+381 action
+382
+393 action
+394
+483 left up
+502 up
+503 left up
+504 up
+506 left up
+507 up
+510 left up
+511 up
+514 left up
+515 up
+529 left
+532
+542 start
+543
+578 down
+579
+598 confirm
+599
+618 confirm
+619
+638 confirm
+640
+668 confirm
+670
+698 confirm
+700
+728 confirm
+730
+758 confirm
+760
+788 confirm
+790
+818 confirm
+820
+848 confirm
+850
+878 confirm
+880
+908 confirm
+910
+938 confirm
+940
+968 confirm
+970

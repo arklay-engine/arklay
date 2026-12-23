@@ -1,0 +1,281 @@
+# Room 504, Leon A: the arrival from 503 with Ada (1:3; `--warp-from 503` for variable 27). Ada (`Type` 4) is placed
+# by door 0; the music by the cut (`main_02`). No input
+[[run]]
+name = "s5_leon_504_from_503"
+room = "504"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_504_from_503.lua"
+input = "s5_leon_504_from_503.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 599]
+frame_stride = 8
+requires = ["es[0] == 65", "es[1] == -16057"]
+expect = "match"
+record = "--warp 504:-15093:0:-20758:3168:0 --warp-from 503 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 504, Leon A: the arrival from 505 with Ada (1:3; `--warp-from 505` for variable 27). Off the train, on floor 1:
+# Ada is put beside the door on the train's step (`member_set(17, 1)`). No input
+[[run]]
+name = "s5_leon_504_from_505"
+room = "504"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_504_from_505.lua"
+input = "s5_leon_504_from_505.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 599]
+frame_stride = 8
+requires = ["es[0] == 65", "es[1] == 13328"]
+expect = "match"
+record = "--warp 504:13248:-1800:-16378:3480:7 --warp-from 505 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 504, Claire A: the arrival from 503 with Sherry (1:3; `--warp-from 503` for variable 27). Sherry is placed by
+# door 0; the music by the cut. No input
+[[run]]
+name = "s5_claire_504_from_503"
+room = "504"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_504_from_503.lua"
+input = "s5_claire_504_from_503.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 599]
+frame_stride = 8
+requires = ["es[0] == 69", "es[1] == -16057"]
+expect = "match"
+record = "--start claire --warp 504:-15093:0:-20758:3168:0 --warp-from 503 --flag 1:3 --flag 4:103 --life 200"
+
+# Room 504, Claire A: the arrival from 505 with Sherry (1:3; `--warp-from 505` for variable 27). Off the train, on
+# floor 1: Sherry is put beside the door on the train's step. No input
+[[run]]
+name = "s5_claire_504_from_505"
+room = "504"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_504_from_505.lua"
+input = "s5_claire_504_from_505.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 599]
+frame_stride = 8
+requires = ["es[0] == 69", "es[1] == 13328"]
+expect = "match"
+record = "--start claire --warp 504:13248:-1800:-16378:3480:7 --warp-from 505 --flag 1:3 --flag 4:103 --life 200"
+
+# Room 504, Leon A, from 503 with Ada: the thing to read by door 0 (area 3, event `main_0D`, message 3) and the
+# handgun rounds at the west end (area 2, item 0x14, 34:68)
+[[run]]
+name = "s5_leon_504_west"
+room = "504"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_504_west.lua"
+input = "s5_leon_504_west.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1500
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 1499]
+frame_stride = 8
+requires = ["msg != 0", "inv has 14"]
+expect = "match"
+record = "--warp 504:-15093:0:-20758:3168:0 --warp-from 503 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 504, Leon A, from 503 with Ada: back through door 0 and 503's arrival, where Ada is placed by door 1
+[[run]]
+name = "s5_leon_504_door0"
+room = "504"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_504_door0.lua"
+input = "s5_leon_504_door0.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 699]
+frame_stride = 8
+requires = ["room == 5:3", "es[1] == -24729"]
+expect = "match"
+record = "--warp 504:-15093:0:-20758:3168:0 --warp-from 503 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 504, Leon A, from 505 with Ada: the control panel without its key (area 4, event `main_03`, 4:101 clear):
+# message 1
+[[run]]
+name = "s5_leon_504_panel_msg"
+room = "504"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_504_panel_msg.lua"
+input = "s5_leon_504_panel_msg.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 900
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 899]
+frame_stride = 8
+requires = ["msg != 0"]
+expect = "match"
+record = "--warp 504:13248:-1800:-16378:3480:7 --warp-from 505 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 504, Leon A, from 505 with Ada: the C. Panel Key used on the control panel (area 5 wants item 0x5D: `main_01`,
+# `main_05`): 4:101, the panel's four lights, then its question (`main_04`): the answer sets 4:99, the lights go over,
+# and Leon and Ada walk to the train (`main_08`, `main_09`), whose door takes them (`aot_on(1)`) into 505. The key is
+# in slot 2. It goes on past the door's end, where `Set_door` takes the 1:9 that 505's load raised
+[[run]]
+name = "s5_leon_504_panel"
+room = "504"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_504_panel.lua"
+input = "s5_leon_504_panel.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1400
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 1399]
+frame_stride = 8
+requires = ["fgcom bit 101", "fgcom bit 99", "room == 5:5"]
+expect = "match"
+record = "--warp 504:13248:-1800:-16378:3480:7 --warp-from 505 --flag 1:3 --flag 3:192 --flag 4:103 --life 200 --give 2:0x5D:1"
+
+# Room 504, Leon A, from 505 with Ada: the train's door (door 1, on the step) before the panel is used (4:99 clear),
+# and 505's arrival
+[[run]]
+name = "s5_leon_504_door1"
+room = "504"
+player = 0
+character = 0
+sound = false
+setup_script = "s5_leon_504_door1.lua"
+input = "s5_leon_504_door1.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 699]
+frame_stride = 8
+requires = ["room == 5:5", "es[1] == -12245"]
+expect = "match"
+record = "--warp 504:13248:-1800:-16378:3480:7 --warp-from 505 --flag 1:3 --flag 3:192 --flag 4:103 --life 200"
+
+# Room 504, Claire A, from 503 with Sherry: the thing to read by door 0 (area 3, event `main_0D`, message 3) and the
+# handgun rounds at the west end (area 2, item 0x14, 34:68)
+[[run]]
+name = "s5_claire_504_west"
+room = "504"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_504_west.lua"
+input = "s5_claire_504_west.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1500
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 1499]
+frame_stride = 8
+requires = ["msg != 0", "inv has 14"]
+expect = "match"
+record = "--start claire --warp 504:-15093:0:-20758:3168:0 --warp-from 503 --flag 1:3 --flag 4:103 --life 200"
+
+# Room 504, Claire A, from 503 with Sherry: back through door 0 and 503's arrival, where Sherry is placed by door 1
+[[run]]
+name = "s5_claire_504_door0"
+room = "504"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_504_door0.lua"
+input = "s5_claire_504_door0.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 699]
+frame_stride = 8
+requires = ["room == 5:3", "es[1] == -24729"]
+expect = "match"
+record = "--start claire --warp 504:-15093:0:-20758:3168:0 --warp-from 503 --flag 1:3 --flag 4:103 --life 200"
+
+# Room 504, Claire A, from 505 with Sherry: the control panel without its key (area 4, event `main_03`, 4:101 clear):
+# message 1
+[[run]]
+name = "s5_claire_504_panel_msg"
+room = "504"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_504_panel_msg.lua"
+input = "s5_claire_504_panel_msg.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 900
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 899]
+frame_stride = 8
+requires = ["msg != 0"]
+expect = "match"
+record = "--start claire --warp 504:13248:-1800:-16378:3480:7 --warp-from 505 --flag 1:3 --flag 4:103 --life 200"
+
+# Room 504, Claire A, from 505 with Sherry: the C. Panel Key used on the control panel (area 5 wants item 0x5D:
+# `main_01`, `main_05`): 4:101, the panel's four lights, then its question (`main_04`): the answer sets 4:99, the
+# lights go over, and Claire and Sherry walk to the train (`main_08`, `main_09`), whose door takes them (`aot_on(1)`)
+# into 505. The key is in slot 2
+[[run]]
+name = "s5_claire_504_panel"
+room = "504"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_504_panel.lua"
+input = "s5_claire_504_panel.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1060
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 1059]
+frame_stride = 8
+requires = ["fgcom bit 101", "fgcom bit 99", "room == 5:5"]
+expect = "match"
+record = "--start claire --warp 504:13248:-1800:-16378:3480:7 --warp-from 505 --flag 1:3 --flag 4:103 --life 200 --give 2:0x5D:1"
+
+# Room 504, Claire A, from 505 with Sherry: the train's door (door 1, on the step) before the panel is used (4:99
+# clear), and 505's arrival
+[[run]]
+name = "s5_claire_504_door1"
+room = "504"
+player = 1
+character = 1
+sound = false
+setup_script = "s5_claire_504_door1.lua"
+input = "s5_claire_504_door1.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*"
+frames = [360, 699]
+frame_stride = 8
+requires = ["room == 5:5", "es[1] == -12245"]
+expect = "match"
+record = "--start claire --warp 504:13248:-1800:-16378:3480:7 --warp-from 505 --flag 1:3 --flag 4:103 --life 200"
