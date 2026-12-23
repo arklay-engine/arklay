@@ -14881,7 +14881,7 @@ mod tests {
         /// own, whatever the last embryo in it died with.
         #[test]
         fn a_reborn_embryo_has_a_new_shadow() {
-            let setup = "w.r = { [0] = 0, 0, 0, 0 } w.kind = 3
+            let setup = "w.r = { [0] = 0, 0, 0, 0 } function e:kind() return 3 end
                  w.vars[7] = 24 w.vars[12] = 0xC820C8 w.vars[13] = 1";
             let (lua, log) = run(&embryo(), setup, 1, &["set_shadow"]);
             assert_eq!(log, ["set_shadow(400,300)"]);
