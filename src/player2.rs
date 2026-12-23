@@ -8610,10 +8610,11 @@ fn turned(angle: u16, by: i16) -> u16 {
 /// `Sce_Damage`: the player stands in a damage area whose box is
 /// `[x, z, width, depth]`, with its `kind` and `damage` operands. Dying leaves
 /// the player in `Pl_dead`; otherwise it's pushed away from the box's centre
-/// and `Pl_damage` starts.
+/// and `Pl_damage` starts. `Game_loop` draws after `Sce_at`, so the head and
+/// the parts are on the pushed body on the hit's own tick.
 pub fn sce_damage(
     work: &mut Work,
-    player: &mut PlayerState,
+    pos: &mut [i32; 3],
     zone: [i16; 4],
     kind: u8,
     damage: i16,
@@ -8637,11 +8638,12 @@ pub fn sce_damage(
     work.routine = [MODE_DAMAGE, kind, 0, 0];
     let centre_x = i32::from((zone[2] as u16) >> 1) + i32::from(zone[0]);
     let centre_z = i32::from((zone[3] as u16) >> 1) + i32::from(zone[1]);
-    let away = direction_ck(centre_x, centre_z, player.pos[0], player.pos[2]);
+    let away = direction_ck(centre_x, centre_z, pos[0], pos[2]);
     work.spd[0] = STAGGER_SPEED;
     let (dx, dz) = rotate(away, i32::from(work.spd[0]), i32::from(work.spd[2]));
-    player.pos[0] += dx;
-    player.pos[2] += dz;
+    pos[0] += dx;
+    pos[2] += dz;
+    follow_pushes(work, *pos);
 }
 
 /// `rsin`: this executable's sine table, `4096 * sin` rounded to the nearest
@@ -13812,14 +13814,17 @@ mod tests {
     fn a_damage_area_knocks_the_player_away_and_plays_the_hit_once() {
         let mut setup = Setup::new(0);
         setup.player.pos = [0, 0, 0];
+        setup.work.neck.position = Some([60, -2500, 10]);
+        setup.work.neck.body = Some([0, 0, 0]);
         let zone = [-200, -100, 200, 200];
         let mut life = 200;
         let hit = |setup: &mut Setup, life: &mut i16| {
-            sce_damage(&mut setup.work, &mut setup.player, zone, 0, 10, life);
+            sce_damage(&mut setup.work, &mut setup.player.pos, zone, 0, 10, life);
         };
         hit(&mut setup, &mut life);
         assert_eq!(setup.work.routine, [MODE_DAMAGE, 0, 0, 0]);
         assert_eq!(setup.player.pos, [200, 0, 0]);
+        assert_eq!(setup.work.neck.position, Some([260, -2500, 10]));
         assert_eq!(life, 190);
         // It can't hurt again while the clip plays.
         hit(&mut setup, &mut life);
@@ -13937,7 +13942,7 @@ mod tests {
         let mut life = 5;
         sce_damage(
             &mut setup.work,
-            &mut setup.player,
+            &mut setup.player.pos,
             [-200, -100, 200, 200],
             0,
             10,

@@ -7336,6 +7336,12 @@ impl GameState {
             self.probe_actions(pos, angle, 1, pos, action_press);
             return;
         }
+        // An area a script fired acted in the scheduler, before `Sce_at`.
+        let mut pos = pos;
+        if !self.re2.pending_damage.is_empty() {
+            self.apply_re2_damage(&mut pos);
+            self.re2.damage_pushed = Some(pos);
+        }
         // `Sce_at` (`0x4EA0D0`) runs only while the player's `Life` is not
         // below 0.
         if self.entities[0].health < 0 {
@@ -7347,9 +7353,12 @@ impl GameState {
         // The action areas first, the first that answers
         // (`Sce_at_check(pPl, 1, 0x10)`), then every other area
         // (`Sce_at_check(pPl, 1, 0)`).
-        let player = AreaCaller::Player { pos, angle };
+        let mut player = AreaCaller::Player { pos, angle };
         if action_press {
             self.sce_at_check(player, PLAYER_AREA_MASK, true);
+            // The next pass starts from where a damage area pushed the player.
+            let pos = self.re2.damage_pushed.unwrap_or(pos);
+            player = AreaCaller::Player { pos, angle };
             // `Sce_at` runs after `Player_move`: a crouching pick-up's
             // `Sce_Item` sets the routine there and then.
             if self.re2_crouch_start {
@@ -7428,7 +7437,7 @@ impl GameState {
         let index = usize::from(parent & 0x3F);
         let pos = if parent & 0x40 != 0 {
             match index {
-                0 => Some(self.entities[0].pos),
+                0 => Some(self.re2.damage_pushed.unwrap_or(self.entities[0].pos)),
                 1 => self.re2.characters.0[crate::scd2::host::SPLAYER_SLOT]
                     .as_deref()
                     .map(|character| character.body.pos),
@@ -7497,7 +7506,7 @@ impl GameState {
         use crate::scd2::host::{
             SCE_AUTO, SCE_DAMAGE, SCE_MOVE, SCE_WATER, VAR_BODY_AREA, VAR_FORWARD_AREA,
         };
-        let Some((pos, angle, floor)) = self.area_caller_at(caller) else {
+        let Some((mut pos, angle, floor)) = self.area_caller_at(caller) else {
             return false;
         };
         let (dx, dz) = crate::player::reach_offset_re2(angle);
@@ -7557,6 +7566,13 @@ impl GameState {
             let on_caller = matches!(room_action.sce, SCE_WATER | SCE_DAMAGE | SCE_MOVE);
             if is_player || !on_caller {
                 self.fire_re2_area(room_action);
+                // `Sce_Damage` pushes the player there and then: the walk
+                // tests the areas after it with the body where that put it,
+                // but the point ahead from where the walk started.
+                if is_player && !self.re2.pending_damage.is_empty() {
+                    self.apply_re2_damage(&mut pos);
+                    self.re2.damage_pushed = Some(pos);
+                }
             } else if room_action.sce == SCE_WATER
                 && let AreaCaller::Character(index) = caller
                 && let Some(character) = self.re2.characters.0[index].as_deref_mut()
@@ -7574,6 +7590,30 @@ impl GameState {
             }
         }
         false
+    }
+
+    /// `Sce_Damage` for each area that fired and hasn't acted yet, on the
+    /// player at `pos`.
+    fn apply_re2_damage(&mut self, pos: &mut [i32; 3]) {
+        for (zone, kind, damage) in std::mem::take(&mut self.re2.pending_damage) {
+            crate::player2::sce_damage(
+                &mut self.re2.player,
+                pos,
+                zone,
+                kind,
+                damage,
+                &mut self.entities[0].health,
+            );
+        }
+    }
+
+    /// After `Sce_at`: the player goes where the damage areas pushed them,
+    /// and an area fired since acts.
+    pub fn take_re2_damage(&mut self, pos: &mut [i32; 3]) {
+        if let Some(pushed) = self.re2.damage_pushed.take() {
+            *pos = pushed;
+        }
+        self.apply_re2_damage(pos);
     }
 
     /// `check_action_object` (0x0041c150): the action-key probe
@@ -21988,6 +22028,114 @@ mod tests {
                 "the flag area answers (press {press})"
             );
         }
+    }
+
+    /// An RE2 area whose handler raises flag `5:bit` (`Sce_Flg_chg`), or
+    /// does `bit` points of damage (`Sce_Damage`).
+    fn push_area(slot: u8, sce: u8, flags: u8, zone: [i16; 4], bit: u8) -> RoomAction {
+        RoomAction {
+            slot,
+            kind: RoomActionKind::Other,
+            zone,
+            sce,
+            handler: 1,
+            flags,
+            params: [5, 0, bit, 0, 1, 0, 0, 0],
+            item_data: None,
+            room_items_flag: 0xFF,
+            reach_animation: false,
+        }
+    }
+
+    /// The areas after a push see it whoever's walk they are in and wherever
+    /// it was made: `Sce_at`'s second pass works its point ahead out again
+    /// from the pushed `Pos`, an area on the player's own work (`Super`
+    /// 0xC0) has moved with it, and a script's area pushed before `Sce_at`.
+    #[test]
+    fn a_damage_areas_push_carries_over_to_the_next_pass() {
+        use crate::scd2::host::{SCE_DAMAGE, SCE_FLAG_CHANGE};
+        let fire = |flags| push_area(6, SCE_DAMAGE, flags, [-110, -100, 200, 200], 0);
+        // The body from 0 to 200, the point ahead from 620 to 820.
+        let left = push_area(1, SCE_FLAG_CHANGE, 0x41, [-1000, -1000, 1010, 2000], 1);
+        let ahead = push_area(2, SCE_FLAG_CHANGE, 0x21, [700, -1000, 500, 2000], 2);
+        let room = |actions: &[RoomAction]| {
+            let mut state = game();
+            state.is_re2_room = true;
+            state.entities[0].health = 200;
+            for action in actions {
+                state.room_actions[usize::from(action.slot)] = Some(*action);
+            }
+            state
+        };
+
+        // Pushed in the action areas' pass.
+        let mut state = room(&[left, ahead, fire(0xC1)]);
+        state.interact([0, 0, 0], 0, true);
+        assert!(!state.re2.flag(5, 1));
+        assert!(state.re2.flag(5, 2));
+
+        // Pushed by a script, once, before either pass.
+        let mut state = room(&[left, ahead]);
+        state
+            .re2
+            .pending_damage
+            .push(([-110, -100, 200, 200], 0, 10));
+        let mut pos = [0, 0, 0];
+        state.interact(pos, 0, false);
+        assert!(!state.re2.flag(5, 1));
+        assert!(state.re2.flag(5, 2));
+        assert_eq!(state.entities[0].health, 190);
+        state.take_re2_damage(&mut pos);
+        assert_eq!(pos, [200, 0, 0]);
+        assert_eq!(state.entities[0].health, 190);
+
+        // An area the player's work carries.
+        let mut state = room(&[]);
+        state.re2.gates[3].parent = Some(0xC0);
+        let zone = [-10, -10, 20, 20];
+        assert_eq!(state.re2_area_gate(3, zone).1, zone);
+        state.re2.damage_pushed = Some([200, 0, 0]);
+        assert_eq!(state.re2_area_gate(3, zone).1, [190, -10, 20, 20]);
+    }
+
+    /// `Sce_at_check` (0x4E9150) tests each area with the live `Pos`, which
+    /// `Sce_Damage` has pushed by then, but with the point ahead it worked
+    /// out before its walk.
+    #[test]
+    fn a_damage_areas_push_moves_the_body_the_later_areas_test() {
+        let area = push_area;
+        let flag = crate::scd2::host::SCE_FLAG_CHANGE;
+        let mut state = game();
+        state.is_re2_room = true;
+        state.entities[0].health = 200;
+        // The player stands at 0 facing +X, just past the fire's centre, so
+        // the push is along +X.
+        let fire = area(
+            1,
+            crate::scd2::host::SCE_DAMAGE,
+            0x41,
+            [-110, -100, 200, 200],
+            0,
+        );
+        state.room_actions[1] = Some(fire);
+        // Left by the push, entered by it, and one only the point ahead of
+        // the pushed body would reach.
+        state.room_actions[2] = Some(area(2, flag, 0x41, [-1000, -1000, 1010, 2000], 1));
+        state.room_actions[3] = Some(area(3, flag, 0x41, [10, -1000, 500, 2000], 2));
+        state.room_actions[4] = Some(area(4, flag, 0x21, [630, -1000, 2000, 2000], 3));
+        state.room_actions[5] = Some(area(5, flag, 0x21, [610, -1000, 20, 2000], 4));
+
+        let mut pos = [0, 0, 0];
+        state.interact(pos, 0, false);
+        assert!(!state.re2.flag(5, 1), "the push took the body out of it");
+        assert!(state.re2.flag(5, 2), "and into this one");
+        assert!(!state.re2.flag(5, 3), "the point ahead isn't pushed");
+        assert!(state.re2.flag(5, 4));
+        state.take_re2_damage(&mut pos);
+        assert!(pos[0] > 10, "the player takes the push: {pos:?}");
+        let pushed = pos;
+        state.take_re2_damage(&mut pos);
+        assert_eq!(pos, pushed, "once");
     }
 
     /// `Sce_Door` (0x4E9460) in a stopped pass (the status open's room
