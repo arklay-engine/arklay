@@ -4503,12 +4503,18 @@ fn collect_shadow<'a>(
     let lift = shadow.lift;
     let t1 = t[1];
     let color = shadow.tint.map(|byte| f32::from(byte) * (1.0 / 255.0));
+    // RE1's `DrawFadeSpr` projects about the fixed 160/120 centre: the shadow
+    // never follows the screen offset or shake the models and masks do. RE2's
+    // (`Marni_kage_disp`) goes with them.
+    let offset = if camera.centre_only {
+        camera.screen
+    } else {
+        [0, 0]
+    };
     let corner = |k: usize| {
         let [vx, vy, vz, u, v] = ring[k];
-        // `DrawFadeSpr` projects about the fixed 160/120 centre: the shadow
-        // never follows the screen offset or shake the models and masks do.
-        let px = (vx * focal) / vz + CENTER_X;
-        let py = ((t1 + lift - (vy - t1)) * focal) / vz + CENTER_Y;
+        let px = (vx * focal) / vz + CENTER_X + offset[0];
+        let py = ((t1 + lift - (vy - t1)) * focal) / vz + CENTER_Y + offset[1];
         let wz = f32::from(vz.min(30000) as i16);
         crate::raster::GlVertex {
             x: f32::from(px as i16),
@@ -4575,6 +4581,10 @@ pub struct Camera {
     /// (`re2_near_clip`), lit or not: an RE2 door's camera. An RE2-lit
     /// draw is clipped whatever its camera.
     pub near_clip: bool,
+    /// RE2's screen offset: it is the projection centre alone, a shadow's
+    /// too (`Marni::TransMatrix`'s flag `0x400`), where RE1 tilts the models
+    /// on top of it and leaves the shadows where they are.
+    pub centre_only: bool,
     /// The game's own view matrix, in the Y-up form, and its translation,
     /// for a camera given as those ([`Camera::from_view`]): a model's
     /// projection takes them as they are, where it otherwise rebuilds the
@@ -4675,6 +4685,7 @@ impl Camera {
             mirrored: false,
             view_z_shift: 0,
             near_clip: false,
+            centre_only: false,
             stored: None,
         }
     }
@@ -4708,6 +4719,7 @@ impl Camera {
             mirrored: false,
             view_z_shift: 0,
             near_clip: false,
+            centre_only: false,
         }
     }
 
@@ -6089,7 +6101,7 @@ pub(crate) fn object_view(camera: &Camera, joint: &anim::Mat4x3) -> ([[f64; 3]; 
 /// reference folds into every TMD object's matrix on top of the shifted
 /// projection centre. At rest it is the identity and is skipped.
 fn shake_tilt(camera: &Camera) -> Option<[[f32; 3]; 3]> {
-    if camera.screen == [0, 0] {
+    if camera.screen == [0, 0] || camera.centre_only {
         return None;
     }
     let dx = -camera.screen[0] as f32;
@@ -7328,6 +7340,7 @@ mod tests {
             mirrored: false,
             view_z_shift: 0,
             near_clip: false,
+            centre_only: false,
             stored: None,
         }
     }
@@ -8315,6 +8328,26 @@ mod tests {
         }
     }
 
+    /// RE2's offset moves every point of a model by just itself.
+    #[test]
+    fn re2_screen_shake_only_moves_the_projection_centre() {
+        let joint = anim::Mat4x3 {
+            r: anim::IDENTITY_MATRIX,
+            t: [300, -200, 2000],
+        };
+        let mut camera = straight_camera();
+        let still = RefProjection::new(&camera, &joint);
+        camera.centre_only = true;
+        camera.screen = [2, -3];
+        let shaken = RefProjection::new(&camera, &joint);
+        assert_eq!(shaken.rotation, still.rotation);
+        assert_eq!(shaken.translation, still.translation);
+        assert_eq!(
+            shaken.center,
+            [still.center[0] + 2.0, still.center[1] - 3.0]
+        );
+    }
+
     #[test]
     fn screen_shake_shifts_masks_but_not_shadows() {
         let texture = solid_image(1, 1, [255, 255, 255, 128]);
@@ -8333,6 +8366,16 @@ mod tests {
         };
         for (plain, shifted) in shadow_corners(plain).iter().zip(&shadow_corners(shifted)) {
             assert_eq!((shifted.x, shifted.y), (plain.x, plain.y));
+        }
+        // RE2's go with the models.
+        camera.centre_only = true;
+        let mut shaken = Vec::new();
+        collect_shadow(&shadow, 0, &camera, &mut shaken);
+        let [SceneItem::Shadow(shifted)] = &shaken[..] else {
+            panic!("expected one shaken shadow");
+        };
+        for (plain, shifted) in shadow_corners(plain).iter().zip(&shadow_corners(shifted)) {
+            assert_eq!((shifted.x, shifted.y), (plain.x + 4.0, plain.y - 3.0));
         }
 
         let cut = Cut {

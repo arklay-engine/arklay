@@ -1,0 +1,3 @@
+# room 701: along the platform, east into the area that starts the scene, which then holds the player
+364 up run
+404
