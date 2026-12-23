@@ -3535,11 +3535,17 @@ pub(crate) const FULL_BRIGHT_LIGHT: EntityLight = EntityLight {
 };
 
 fn door_camera(frame: &crate::door::vm::Frame<'_>) -> Camera {
-    let mut camera = Camera::from_points(frame.camera.from, frame.camera.to, frame.camera.focal);
+    let door = &frame.camera;
+    if !door.near_clip {
+        return Camera::from_points(door.from, door.to, door.focal);
+    }
     // RE2's doors go through `MarniSortEmdGallery`'s prims (`Door_model_init`
-    // types them 0x158) and `TransObject`, as its bodies do.
-    camera.near_clip = frame.camera.near_clip;
-    camera
+    // types them 0x158) and `TransObject`, as its bodies do, and `Door_init`
+    // (`0x44FEF0`) sets their view with `Set_view`.
+    Camera {
+        near_clip: true,
+        ..Camera::from_set_view(door.from, door.to, door.focal)
+    }
 }
 
 /// The orders of a door frame that submit a draw (bit `0x8000` plus a low
@@ -4782,7 +4788,7 @@ impl Camera {
         }
     }
 
-    /// RE 2's `Set_view` (0x502DB0), the camera of its gallery's models: the
+    /// RE 2's `Set_view` (0x502DB0), its rooms' and gallery's camera: the
     /// view from `from` towards `to`, a pitch about X times a yaw about Y.
     ///
     /// Each sine and cosine is a 4.12 quotient by a length from the table
@@ -4834,6 +4840,16 @@ impl Camera {
         }
     }
 
+    /// The camera of an RE 2 room's cut: `Cut_change`'s `Set_view`, whose
+    /// matrix everything in the room is drawn through ([`Camera::stored`]).
+    /// Its screen offset is the projection centre's alone.
+    pub fn from_re2_cut(cut: &Cut) -> Self {
+        Self {
+            centre_only: true,
+            ..Self::from_set_view(cut.pos, cut.look_at, cut.fov)
+        }
+    }
+
     /// Build the view rotation and translation from the cut's position and
     /// look-at point, composing its roll. The focal length is `cut.fov`.
     pub fn from_cut(cut: &Cut) -> Self {
@@ -4870,12 +4886,16 @@ impl Camera {
                 [point[0], point[1], fold.wrapping_sub(point[2])]
             }
         };
-        let mut camera = Camera::from_points_rolled(
-            mirror(self.from),
-            mirror(self.look_at),
-            self.fov,
-            self.roll,
-        );
+        // RE 2's `Mirror_matrix_set` (`0x4C5720`) runs `Set_view` on the
+        // reflected points.
+        let mut camera = if self.stored.is_some() {
+            Camera {
+                centre_only: self.centre_only,
+                ..Camera::from_set_view(mirror(self.from), mirror(self.look_at), self.fov)
+            }
+        } else {
+            Camera::from_points_rolled(mirror(self.from), mirror(self.look_at), self.fov, self.roll)
+        };
         camera.screen = self.screen;
         camera.view[0] = camera.view[0].map(|entry| -entry);
         camera.trans[0] = -camera.trans[0];
@@ -6267,6 +6287,17 @@ pub(crate) fn ref_camera(camera: &Camera) -> ([[i32; 3]; 3], [i32; 3]) {
 /// as the 4.12 short rotation and the integer translation.
 fn ref_composed(camera: &Camera, joint: &anim::Mat4x3) -> ([[i16; 3]; 3], [i32; 3]) {
     let (view, view_t) = ref_camera(camera);
+    if camera.stored.is_some() {
+        // RE 2's `CompMatrix` (`0x450E10`) floors each sum of three products,
+        // with the Y down that both matrices have there.
+        let y_down = |m: [[i32; 3]; 3], t| crate::player2::Matrix {
+            m: crate::player2::flip_y(m).map(|row| row.map(|entry| entry as i16)),
+            t,
+        };
+        let composed = y_down(view, view_t).comp(&y_down(joint.r, joint.t));
+        let rotation = y_down(composed.m.map(|row| row.map(i32::from)), [0; 3]).m;
+        return (rotation, composed.t);
+    }
     // `MulMatrix0` stores shorts.
     let rotation = mul_matrix0(&view, &joint.r).map(|row| row.map(|entry| entry as i16));
     let moved = apply_matrix_lv(&view, joint.t);
@@ -7653,6 +7684,25 @@ mod tests {
         assert!(!crate::door::vm::DoorCamera::default().near_clip);
     }
 
+    /// `Door_init` sets an RE2 door's view with `Set_view`; RE1's keeps its
+    /// own.
+    #[test]
+    fn an_re2_doors_camera_is_set_views() {
+        let object = TmdObject::default();
+        let frame = |near_clip: bool| {
+            let mut frame = door_frame(&object, near_clip, crate::door::vm::DoorShading::default());
+            frame.camera.from = [10000, 0, 0];
+            frame.camera.to = [0; 3];
+            frame
+        };
+        let camera = door_camera(&frame(true));
+        // Its coarse root of 10000 is 9980.
+        let view = camera.set_view();
+        assert_eq!((view.m[2][0].abs(), view.t[2]), (4104, 10019));
+        assert!(camera.near_clip && camera.stored.is_some());
+        assert!(door_camera(&frame(false)).stored.is_none());
+    }
+
     /// A corner behind the eye has no screen place; the packet's facing in
     /// view space decides whether it is culled, and the clip keeps what is
     /// past the plane. Taking a corner behind the eye moves the eye to the
@@ -7773,6 +7823,42 @@ mod tests {
         // What it looks at is in the middle, and a little too far away.
         let place = camera.rot_trans_pers(&view, camera.look_at);
         assert_eq!(place, ([160, 119], 13004));
+    }
+
+    /// An RE 2 cut's models go through `Set_view`'s matrix, as its effects
+    /// do, and `CompMatrix` floors each sum with the Y down.
+    #[test]
+    fn an_re2_cuts_models_go_through_set_views_matrix() {
+        let cut = Cut {
+            pos: [100, 200, 300],
+            look_at: [3100, 12200, 4300],
+            fov: 208,
+            ..Cut::default()
+        };
+        let camera = Camera::from_re2_cut(&cut);
+        assert!(camera.centre_only);
+        let view = camera.set_view();
+        let part = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0x123, 0x456, -0x321]),
+            t: [1234, 5678, 910],
+        };
+        let y_up = |m: [[i16; 3]; 3]| crate::player2::flip_y(m.map(|row| row.map(i32::from)));
+        let joint = anim::Mat4x3 {
+            r: y_up(part.m),
+            t: part.t,
+        };
+        let expected = view.comp(&part);
+        let (rotation, translation) = ref_composed(&camera, &joint);
+        assert_eq!(rotation.map(|row| row.map(i32::from)), y_up(expected.m));
+        assert_eq!(translation, expected.t);
+        // Its reflection is `Set_view`'s of the reflected points, the X row
+        // turned over (`Mirror_matrix_set`).
+        let mirrored = camera.mirrored(true, 50);
+        let mut turned = Camera::from_set_view([0, 200, 300], [-3000, 12200, 4300], 208).set_view();
+        turned.m[0] = turned.m[0].map(i16::wrapping_neg);
+        turned.t[0] = -turned.t[0];
+        assert_eq!(ref_composed(&mirrored, &joint).1, turned.comp(&part).t);
+        assert!(mirrored.centre_only);
     }
 
     #[test]
@@ -10854,12 +10940,20 @@ mod tests {
             };
             let (_, moved) = ref_composed(&negated, &joint);
             let (_, plain) = ref_composed(&camera, &joint);
-            assert_eq!(
-                moved[0],
-                apply_matrix_lv(&turned, point)[0].wrapping_add(kept[0])
-            );
+            let placed = crate::player2::Matrix {
+                m: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
+                t: point,
+            };
+            // A camera with no matrix of its own rounds each product.
+            let through = negated.set_view().comp(&placed).t;
+            let slack = if camera.stored.is_some() { 0 } else { 2 };
+            for axis in 0..3 {
+                assert!(moved[axis].abs_diff(through[axis]) <= slack);
+            }
             assert_ne!(moved[0], plain[0]);
-            assert_eq!(moved[1..], plain[1..]);
+            for axis in 1..3 {
+                assert!(moved[axis].abs_diff(plain[axis]) <= slack);
+            }
         }
     }
 

@@ -25445,9 +25445,12 @@ fn render_frame_on(
     // live shake the background's display origin; the room's view matrix
     // stays untouched.
     let shake = game.screen_shake();
-    let mut camera = Camera::from_cut(cut);
+    let mut camera = if game.is_re2_room {
+        Camera::from_re2_cut(cut)
+    } else {
+        Camera::from_cut(cut)
+    };
     camera.screen = game.screen_offset();
-    camera.centre_only = game.is_re2_room;
     let camera = debug_view::camera(camera, id);
     // ARRANGE MODE's game over: `Spiral_move`'s `Set_view` and
     // `SetGeomScreen(0xD0)`.
