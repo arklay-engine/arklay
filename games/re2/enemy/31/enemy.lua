@@ -36,9 +36,8 @@ local W1 <const> = 12
 local W2A <const> = 13
 local W2B <const> = 14
 local W4 <const> = 15
--- The `Size_y` of parts 3, 6, 7 and 8, which grow during the change, and
--- which of them still grow (their `Be_flg`'s 0x400), as a bit per part.
-local SIZE <const> = { [3] = 16, [6] = 17, [7] = 18, [8] = 19 }
+-- Which of parts 3, 6, 7 and 8, which grow during the change, still do
+-- (their `Be_flg`'s 0x400), as a bit per part.
 local GROWING <const> = 20
 -- The eye's swell's step (`+0x222`) and its count of throbs (`+0x21f`).
 local EYE_STEP <const> = 21
@@ -48,8 +47,17 @@ local EYE_COUNT <const> = 22
 local SPURT <const> = 23
 local SPURT_N <const> = 25
 local SPURT_DIR <const> = 26
+-- 1 once the init has put its shadow out (`pKage_work`'s `Be_flg` 0).
+local SHADOWLESS <const> = 27
 -- `Atd[0]`'s `At_w`, `At_d`, `W` and `D`, which routine 6 grows.
 local BOX <const> = 24
+
+-- `Kage_work_set`'s `Half_x` and `Half_z`, its colour, and the ticks a dead
+-- G2's shadow spreads for.
+local SHADOW_X <const> = 900
+local SHADOW_Z <const> = 800
+local SHADOW_RGB <const> = 0x808080
+local LIES <const> = 0xD2
 
 -- The init's life: normal, with `fg_system`'s `0x20`, in hard mode, and for the
 -- scene types.
@@ -100,8 +108,22 @@ end
 local ARM <const> = 0x1F0
 local ALL_PARTS <const> = 0x3FFFF
 
--- `FUN_004903f0`. What it does to the parts' drawing (their colours, the
--- sizes but parts 3, 6, 7 and 8's `Size_y`) and its shadow aren't modelled.
+-- The sizes the parts that grow start at.
+local SPROUTS <const> = {
+    [3] = { 0x1000, 0x200, 0x1000 },
+    [6] = { 0x800, 0x200, 0x800 },
+    [7] = { 0x800, 0x200, 0x800 },
+    [8] = { 0x800, 0x200, 0x800 },
+}
+
+-- The parts whose size the draw reads still grow.
+local function set_growing(e, parts)
+    e:size_parts(0x400, e:var(GROWING) & ~parts, false)
+    e:set_var(GROWING, parts)
+    e:size_parts(0x400, parts, true)
+end
+
+-- `FUN_004903f0`.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
@@ -114,10 +136,10 @@ local function init(e)
         e:set_var(index, 0)
     end
     e:set_var(BOX, 900)
-    for part, index in pairs(SIZE) do
-        e:set_var(index, 0x200)
-        e:set_var(GROWING, e:var(GROWING) | (1 << part))
+    for part, size in pairs(SPROUTS) do
+        e:set_part_size(part, size[1], size[2], size[3])
     end
+    set_growing(e, 1 << 3 | 0x1C0)
     e:set_var(CNT_21B, 5)
     e:set_var(REGEN, 0x7D0)
     -- `Atd[0]`: `W` and `D` 900, `Ofs_y` -1500, `At_w` and `At_d` 900 and
@@ -141,32 +163,39 @@ local function init(e)
         e:set_timer(0, 0x3C)
         e:set_life(LIFE_SCENE)
         e:set_be_flg(e:be_flg() | 2)
-        e:set_var(GROWING, e:var(GROWING) & ~0x1C0)
+        set_growing(e, 1 << 3)
         e:set_var(B227, (e:rnd() & 1) << 4)
         e:set_shadow_off()
+        e:set_var(SHADOWLESS, 1)
         e:routines(1, 0, 3, 0)
         e:set_unseen_parts(ALL_PARTS)
     elseif low == 3 then
         e:set_life(LIFE_SCENE)
         e:set_be_flg(e:be_flg() | 10)
-        e:set_var(GROWING, e:var(GROWING) & ~0x1C0)
+        set_growing(e, 1 << 3)
         e:set_shadow_off()
+        e:set_var(SHADOWLESS, 1)
         e:routines(1, 9, 0, 0)
         e:set_unseen_parts(ALL_PARTS)
     end
 end
 
--- Grow a part's `Size_y` by `step` while it still grows; it stops past
--- 0xfff. Whether it grew.
+-- Grow a part's `Size_y` by `step` while it still grows, and all but part 3's
+-- `Size_x` and `Size_z` with it; it stops past 0xfff. Whether it grew.
 local function grow(e, part, step)
     if e:var(GROWING) & (1 << part) == 0 then
         return false
     end
-    local size = i16(e:var(SIZE[part]) + step)
-    e:set_var(SIZE[part], size)
-    if size > 0xFFF then
-        e:set_var(GROWING, e:var(GROWING) & ~(1 << part))
+    local x, y, z = e:part_size(part)
+    y = i16(y + step)
+    if part ~= 3 then
+        x, z = x + step, z + step
     end
+    if y > 0xFFF then
+        set_growing(e, e:var(GROWING) & ~(1 << part))
+        x, z = 0x1000, 0x1000
+    end
+    e:set_part_size(part, x, y, z)
     return true
 end
 
@@ -247,6 +276,9 @@ local function change_grow(e)
         -- `blood_censor` is taken as off.
         e:effect(0, 3, 0x1FA0, i16(e:angle()), 3, 0, 0, 0)
     end
+    if timer > 0x2D and e:var(GROWING) & (1 << 3) ~= 0 then
+        e:set_unseen_parts(e:unseen_parts() & ~(1 << 3))
+    end
     if timer > 0x2D and grow(e, 3, (timer - 0x2D) * 2) and e:var(GROWING) & (1 << 3) == 0 then
         e:clip(0x15, 0, 0xF)
         e:set_routine(2, 4)
@@ -309,6 +341,11 @@ local function change_sprout(e)
     e:add_speed_xz()
 end
 
+-- The parts that throb until it steps off, and the ones whose place on those
+-- goes by their size.
+local THROBBING <const> = 7
+local ON_THROBBING <const> = 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 9
+
 -- `Routine_2` 7: the scene's wait for `Sce_free0`'s bit 2, after which it
 -- steps off on clip 15.
 local function change_wait(e)
@@ -323,6 +360,9 @@ local function change_wait(e)
         e:set_timer(0, 0)
         e:clip(0xF, 0, 0)
         e:joint(0x100)
+        e:size_parts(0x400, THROBBING, false)
+        e:size_parts(0x800, ON_THROBBING, false)
+        e:set_unseen_parts(e:unseen_parts() & ~(1 << 3))
         e:sound(9)
     end
 end
@@ -342,10 +382,8 @@ end
 -- the room's script raises `Sce_free0`'s bit 0, then changes (2 to 6), waits
 -- for the script again (7), falls to the floor (8 and 9) and starts the
 -- fight (10). Until it falls, parts 0 to 2 throb by `THROB`, and with them
--- the places of the parts on them that have `Be_flg`'s 0x800 (`THROBBING`).
--- The parts' own sizes and what else it does to their drawing aren't
--- modelled.
-local THROBBING <const> = { 1, 2, 3, 4, 9 }
+-- the places of the parts on them that have `Be_flg`'s 0x800 (`ON_THROBBING`).
+-- Part 3 isn't drawn until it grows.
 local function change(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -355,6 +393,9 @@ local function change(e)
         e:set_timer(3, 0)
         e:set_timer(0, 0x96)
         e:set_timer(2, 0)
+        e:size_parts(0x400, THROBBING, true)
+        e:size_parts(0x800, ON_THROBBING, true)
+        e:set_unseen_parts(e:unseen_parts() | 1 << 3)
         sub = 1
     end
     if sub == 1 then
@@ -395,11 +436,9 @@ local function change(e)
         e:set_neck_flags(e:neck_flags() & 0xFD)
     end
     local wave = e:timer(2)
-    if sub < 8 then
-        local size = e:routine(2) < 8 and 0x1000 - THROB[wave] or 0x1000
-        for _, part in ipairs(THROBBING) do
-            e:stretch_part(part, size, size, size)
-        end
+    local size = 0x1000 - THROB[wave]
+    for part = 0, 2 do
+        e:set_part_size(part, size, size, size)
     end
     e:set_timer(2, (wave + 1) & 0x3F)
 end
@@ -1865,8 +1904,8 @@ end
 -- Routine 0 3 (`FUN_00495bc0`): a shot that takes its life below zero.
 -- Before routine 6 has raised `FLAGS`' 0x100 it only leaves it 10 life and
 -- goes on. After, it bleeds, raises its dead flag, falls (clip 10) with blood
--- from part 3 and, from frame 0x51, from part 2 as well, and lies. Its
--- shadow's fade isn't modelled.
+-- from part 3 and, from frame 0x51, from part 2 as well, and lies, and
+-- its shadow spreads and turns red under it.
 local function death(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -1935,12 +1974,21 @@ local function death(e)
             e:set_be_flg(e:be_flg() | 2)
             e:set_var(HURT, 0)
             e:set_var(HURT_221, 0)
-            e:set_timer(0, 0xD2)
+            e:set_timer(0, LIES)
         end
         e:add_speed_xz()
     elseif sub == 2 then
         if e:timer(0) ~= 0 then
             e:set_timer(0, e:timer(0) - 1)
+            -- 5 a tick wider, its red down to 0x10, and the rest up on each
+            -- tick that leaves the red odd.
+            local ticks = LIES - e:timer(0)
+            if e:var(SHADOWLESS) == 0 then
+                e:set_shadow(SHADOW_X + ticks * 5, SHADOW_Z + ticks * 5)
+            end
+            if ticks <= 0x70 then
+                e:set_shadow_color(SHADOW_RGB - ticks + (ticks + 1) // 2 * 0x10100)
+            end
         end
     end
 end

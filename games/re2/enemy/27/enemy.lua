@@ -27,24 +27,31 @@
 -- scene lets it out.
 -- The death's `Routine_1` goes up to 0x12: the word past its jump table
 -- (0x476c80) is the first of the player's, in 0x476c60.
--- Not ported: the parts' squash as drawn (only its count is kept, in a
--- var). The parts' colour is kept in `RGB` and written to all ten parts'
+-- The parts' colour is kept in `RGB` and written to all ten parts'
 -- `Poly_rgb`.
 
 local HISTORY <const> = 0 -- 0 to 5: `+0x218, +0x21a, +0x21c, +0x21e, +0x224, +0x226`.
 local RGB <const> = 6 -- The parts' `Poly_rgb` (all ten alike).
-local SIZE_Y <const> = 7 -- The parts' `Size_y` (all ten alike), from the squash on.
+local STAIN <const> = 7 -- How many times the squash has grown the shadow.
 local GROUND <const> = 30 -- `Ground`, which the engine finds under it before the tick.
 local AROUND <const> = 8 -- `+0x228`: the latch's turn about the player, from their facing.
 local STRUGGLE <const> = 9 -- `+0x22a`: what the player's presses have left to shake it off.
 local DIE_AFTER <const> = 10 -- `+0x22c`'s bit 0: its life ran out on the bite, so it dies once off.
 local SIZE <const> = 11 -- `Size`, from the way in on.
+local SHADE <const> = 12 -- The shadow's colour.
+local SHADOWLESS <const> = 13 -- 1 once the init has put its shadow out (`pKage_work`'s `Be_flg` 0).
 
 -- `abStack_c`: the latch's sounds, by `Rnd & 3`.
 local CHEW_SOUNDS <const> = { [0] = 0, 8, 10, 11 }
 
--- The parts' `Poly_rgb` as the model loads.
+-- The parts' `Poly_rgb` as the model loads, and the shadow's colour.
 local RGB_LOADED <const> = 0x808080
+
+-- `Kage_work_set`'s `Half_x` and `Half_z`.
+local SHADOW_X <const> = 400
+local SHADOW_Z <const> = 300
+
+local PARTS <const> = 0x3FF
 
 local function i16(value)
     value = value & 0xFFFF
@@ -108,9 +115,12 @@ local function init(e)
     e:set_be_flg(e:be_flg() | 0x4400002)
     e:clip(0, 0, 0)
     e:joint(0x100)
-    -- `Kage_work_set`'s half-size is 400 by 300; arklay's is square.
-    e:set_shadow(400)
+    e:set_shadow(SHADOW_X, SHADOW_Z)
     e:set_var(RGB, RGB_LOADED)
+    -- A work taken again has its last life's.
+    e:set_var(SHADE, RGB_LOADED)
+    e:set_var(STAIN, 0)
+    e:set_var(SHADOWLESS, 0)
     local low = e:kind() & 0xFFF
     if low == 0 or low == 1 or low == 2 then
         -- The template, the one inside a host (`Type` 1), and the ones the G
@@ -127,9 +137,10 @@ local function init(e)
             e:set_oba_count(0)
         end
         e:set_be_flg(e:be_flg() & ~0x4000000)
-        e:set_shadow_off()
         if low ~= 2 then
-            unsee(e, 0x3FF)
+            e:set_shadow_off()
+            e:set_var(SHADOWLESS, 1)
+            unsee(e, PARTS)
         else
             -- Parts 1 and 4 to 9 (part 0, the one whose place the shadow and
             -- `Ground` follow, is drawn).
@@ -1093,7 +1104,10 @@ local function squash(e)
         if speed_x(e) < 0 then
             e:set_routine(2, 2)
             e:set_timer(0, e:rnd() & 7)
-            e:set_var(SIZE_Y, 0x1000)
+            for part = 0, 9 do
+                e:set_part_size(part, 0x1000, 0x1000, 0x1000)
+            end
+            e:size_parts(0x2000, PARTS, true)
         end
     elseif sub == 2 then
         local t = e:timer(0)
@@ -1107,11 +1121,26 @@ local function squash(e)
             local oz = 0x40 - (e:rnd() >> 1)
             e:effect(0, 8, 0x5F4, e:rnd() << 4, 0, ox, 200, oz)
         end
-        local size = i16(e:var(SIZE_Y) - 0x28)
-        e:set_var(SIZE_Y, size)
+        -- It goes flat, spreading: its height along the room's.
+        for part = 0, 9 do
+            local x, y, z = e:part_size(part)
+            e:set_part_size(part, x + 10, y - 0x28, z + 10)
+        end
         if e:var(RGB) & 0xFF ~= 0x20 then
             rgb_sub(e, 0x10001)
         end
+        -- Its shadow turns into its stain, until the green is 0x20.
+        local shade = e:var(SHADE)
+        if shade & 0xFF00 ~= 0x2000 then
+            local stain = e:var(STAIN) + 1
+            e:set_var(STAIN, stain)
+            if e:var(SHADOWLESS) == 0 then
+                e:set_shadow(SHADOW_X + stain * 10, SHADOW_Z + stain * 10)
+            end
+            e:set_var(SHADE, shade + 0x2FC03)
+            e:set_shadow_color(shade + 0x2FC03)
+        end
+        local _, size = e:part_size(9)
         if size < 0 then
             e:set_routine(2, 3)
         end
@@ -1160,6 +1189,16 @@ local function fade(e)
         if e:var(RGB) & 0xFFFFFF == 0 then
             e:set_routine(1, 2)
         end
+        -- The stain pales, its green by 1 a tick and the rest by 2.
+        local shade = e:var(SHADE)
+        if shade & 0xFF00 ~= 0 then
+            shade = shade - 0x100
+        end
+        if shade & 0xFF ~= 0 then
+            shade = shade - 0x20002
+        end
+        e:set_var(SHADE, shade)
+        e:set_shadow_color(shade)
     elseif sub == 2 then
         e:kill()
     end

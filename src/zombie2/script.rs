@@ -1994,6 +1994,35 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        // A part's `Size_x`, `Size_y` and `Size_z`.
+        methods.add_method_mut("part_size", |_, e, part: u8| {
+            let [x, y, z] = e.em().z.sizes.of(part);
+            Ok((x, y, z))
+        });
+        methods.add_method_mut(
+            "set_part_size",
+            |_, e, (part, x, y, z): (u8, i64, i64, i64)| {
+                e.em().z.sizes.set(part, [x, y, z].map(|size| size as i16));
+                Ok(())
+            },
+        );
+        // The parts' `Be_flg` that have the draw read their sizes: `0x400`,
+        // `0x2000` and `0x800`.
+        methods.add_method_mut("size_parts", |_, e, (flag, parts, on): (u32, i64, bool)| {
+            let sizes = &mut e.em().z.sizes;
+            let flags = match flag {
+                0x400 => &mut sizes.drawn,
+                0x2000 => &mut sizes.squashed,
+                0x800 => &mut sizes.placed,
+                _ => return Err(mlua::Error::runtime(format!("{flag:#x} is no size flag"))),
+            };
+            if on {
+                *flags |= parts as u32;
+            } else {
+                *flags &= !(parts as u32);
+            }
+            Ok(())
+        });
         // Hang `part` (off the skeleton) on this body's own part `on` at
         // (x, y, z) there, unturned: the draw composes it from then on,
         // after the parts hung before it.
@@ -5288,6 +5317,23 @@ mod tests {
         assert_eq!((young.get("died"), young.get("be")), (1, 0));
     }
 
+    /// The parts' sizes and their flags for a stub `e` on `w`: `w.sizes` by
+    /// part, `w.size_flags` by flag, and `w.resize` to set several.
+    const PART_SIZES: &str = "
+        w.sizes, w.size_flags = {}, { [0x400] = 0, [0x800] = 0, [0x2000] = 0 }
+        function w.resize(first, last, x, y, z)
+            for part = first, last do w.sizes[part] = { x, y, z } end
+        end
+        function e:part_size(part)
+            return table.unpack(w.sizes[part] or { 0x1000, 0x1000, 0x1000 })
+        end
+        function e:set_part_size(part, x, y, z) w.sizes[part] = { x, y, z } end
+        function e:size_parts(flag, parts, on)
+            local flags = w.size_flags[flag]
+            w.size_flags[flag] = on and flags | parts or flags & ~parts
+        end
+    ";
+
     /// `SPIDER_STUB`'s work with what `enemy/27/enemy.lua` needs on top:
     /// `Goto00` and `Goto00_ck` as the engine's (toward `TARGET`, or toward
     /// `DEST_TARGET` for `Dest`), `Add_speedXYZ` along x, the clip's fields,
@@ -5320,6 +5366,7 @@ mod tests {
         function e:set_hidden_parts(v) w.hidden = v end
         function e:set_shadow(v) w.shadow = v end
         function e:set_shadow_off() w.shadow = 0 end
+        function e:set_shadow_color() end
         function e:dest() return 7, 7 end
         function e:goto_ck(x, z, rate)
             local to = (x == 7 and z == 7) and (DEST_TARGET or target) or target
@@ -5381,6 +5428,7 @@ mod tests {
         lua.load(format!(
             "{SPIDER_STUB}
              {EMBRYO_STUB}
+             {PART_SIZES}
              {LATCH_STUB}
              {script}
              for _ = 1, {ticks} do refill(); update(e) end
@@ -5462,7 +5510,10 @@ mod tests {
         let embryo = run_embryo(3, &[1, 0], 1, "");
         assert_eq!(routines(&embryo), (1, 1, 0, 0));
         assert_eq!(embryo.get("oba"), 1);
-        assert_eq!(run_embryo(2, &[1], 1, "").get("oba"), 1);
+        let spat = run_embryo(2, &[1], 1, "");
+        // It keeps its shadow, unlike the other two.
+        assert_eq!((spat.get("oba"), spat.get("shadow")), (1, 400));
+        assert_eq!(run_embryo(1, &[1], 1, "").get("shadow"), 0);
         assert_eq!(run_embryo(1, &[1], 1, "").get("oba"), 0);
         assert_eq!((embryo.get("life"), embryo.get("kind")), (2, 0x2003));
         assert_eq!(embryo.get("be") & 0x440_0002, 0x440_0002);
@@ -9630,6 +9681,7 @@ mod tests {
         ) -> (mlua::Lua, Vec<String>) {
             let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
             lua.load(STUB).exec().unwrap();
+            lua.load(super::PART_SIZES).exec().unwrap();
             lua.load(setup).exec().unwrap();
             lua.load(script).exec().unwrap();
             for _ in 0..ticks {
@@ -10687,6 +10739,7 @@ mod tests {
         fn roof<T: mlua::FromLuaMulti>(code: &str) -> T {
             let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
             lua.load(STUB).exec().unwrap();
+            lua.load(super::PART_SIZES).exec().unwrap();
             lua.load(include_str!("../../games/re2/enemy/31/enemy.lua"))
                 .exec()
                 .unwrap();
@@ -11448,6 +11501,58 @@ mod tests {
             )
         }
 
+        /// `FUN_0047b5b0`'s squash: its fall's end flags every part but 1
+        /// with 0x2000, and but the arm that was off, and each tick after
+        /// takes 7 off their height and 4 off the rest, until part 0's is
+        /// under 0x15. The shadow grows by 5 and turns green by 0xFF01 until its
+        /// green is 0x10.
+        #[test]
+        fn the_death_squashes_the_body_and_stains_the_floor() {
+            type Sizes = (i64, i64, i64);
+            let names = ["set_shadow"];
+            let dying = |arm_off: bool, ticks: usize| {
+                let setup = format!(
+                    "w.r = {{ [0] = 3, 2, 1, 0 }} w.ended = true w.vars[26] = 1
+                     w.timers = {{ [0] = 0, 0, 0, {} }}
+                     w.size_flags = {{ [0x400] = 0x1E00, [0x800] = 0x1C00, [0x2000] = 0 }}
+                     w.resize(9, 12, 0x1000, 0x200, 0x1000)",
+                    i64::from(arm_off)
+                );
+                let (lua, log) = run(&adult(), &setup, ticks, &names);
+                let size =
+                    |part: u8| -> Sizes { eval(&lua, &format!("return e:part_size({part})")) };
+                let flags = "local f = w.size_flags return f[0x400], f[0x800], f[0x2000]";
+                let flags: (u32, u32, u32) = eval(&lua, flags);
+                ([0, 1, 9, 22].map(size), flags, log)
+            };
+            let whole = (0x1000, 0x1000, 0x1000);
+            let (sizes, flags, log) = dying(false, 1);
+            assert_eq!(sizes, [whole; 4]);
+            assert_eq!((flags, log), ((0x1E00, 0x1C00, 0x7F_FFFD), vec![]));
+            let (sizes, _, log) = dying(false, 3);
+            assert_eq!(sizes, [(0xFF8, 0xFF2, 0xFF8); 4]);
+            assert_eq!(
+                log,
+                [
+                    "set_shadow(1305)",
+                    "set_shadow_color(8486785)",
+                    "set_shadow(1310)",
+                    "set_shadow_color(8552066)",
+                ]
+            );
+            // The arm keeps what it had grown to, and shrinks from there.
+            let (sizes, flags, _) = dying(true, 3);
+            assert_eq!(sizes[2], (0xFF8, 0x200 - 14, 0xFF8));
+            assert_eq!(flags.2, 0x7F_FFFD & !0x1E00);
+            // 0x70 steps of green, the last at 0x514 + 560.
+            let (_, _, log) = dying(false, 150);
+            assert_eq!(log.len(), 2 * 0x70);
+            assert_eq!(
+                log[2 * 0x6F..],
+                ["set_shadow(1860)", "set_shadow_color(15732976)"]
+            );
+        }
+
         /// `FUN_0047b5b0`'s case 2, every third tick: parts 1, 2 and 4 go
         /// toward 0x406040, red and blue a step while red isn't 0x40 and
         /// green a step while it isn't 0x60. Case 3 takes every part but
@@ -11628,9 +11733,20 @@ mod tests {
         /// The birth state's vars as `FUN_004771d0` leaves a `Type` 0: part
         /// 1's first weight full and the parts at their first sizes.
         const BORN: &str = "w.r = { [0] = 1, 8, 0, 0 } w.vars[28] = 1 w.vars[10] = 0x1000
-            w.vars[26] = 1 w.vars[25] = 0 w.vars[29] = 0x200 w.vars[30] = 0 w.vars[31] = 0
-            w.vars[32] = 0 w.vars[33] = 0xC00 w.vars[34] = 0x400 w.vars[35] = 0xC00
-            w.vars[36] = 0x800";
+            w.vars[26] = 1 w.vars[25] = 0 w.resize(2, 3, 0, 0x1000, 0x1000)
+            w.resize(4, 4, 0x200, 0x1000, 0x1000) w.resize(9, 15, 0x1000, 0, 0x1000)
+            w.resize(16, 17, 0x400, 0xC00, 0x400) w.resize(18, 22, 0x800, 0xC00, 0x800)";
+
+        /// The sizes of `parts`, each as `x,y,z`.
+        fn sizes<const N: usize>(lua: &mlua::Lua, parts: [u8; N]) -> [(i64, i64, i64); N] {
+            parts.map(|part| eval(lua, &format!("return e:part_size({part})")))
+        }
+
+        /// The parts with `Be_flg`'s 0x400, 0x800 and 0x2000.
+        fn size_flags(lua: &mlua::Lua) -> (u32, u32, u32) {
+            let flags = "local f = w.size_flags return f[0x400], f[0x800], f[0x2000]";
+            eval(lua, flags)
+        }
 
         /// `Type` 0's init: the body's `Type` 0x4000, part 1's first weight
         /// full, clip 0xc's first frame backwards, and the birth (state 8).
@@ -11649,11 +11765,77 @@ mod tests {
                     "clip(12,0,0)",
                 ]
             );
-            let sizes: (i64, i64, i64, i64) = eval(
-                &lua,
-                "return w.vars[33], w.vars[34], w.vars[35], w.vars[36]",
+            // The parts it grows out (`0x4775b0` on), each at its first size.
+            let (flat, short) = ((0, 0x1000, 0x1000), (0x1000, 0, 0x1000));
+            let (thin, small) = ((0x400, 0xC00, 0x400), (0x800, 0xC00, 0x800));
+            let first = [1, 2, 3, 4, 8, 9, 12, 13, 15, 16, 17, 18, 22];
+            let whole = (0x1000, 0x1000, 0x1000);
+            assert_eq!(
+                sizes(&lua, first),
+                [
+                    whole, flat, flat, flat, whole, short, short, short, short, thin, thin, small,
+                    small
+                ]
             );
-            assert_eq!(sizes, (0xC00, 0x400, 0xC00, 0x800));
+            assert_eq!(size_flags(&lua), (0x7F_FE1C, 0x7E_DC18, 0));
+        }
+
+        /// The growth's sizes (`0x478760` on), a tick at a time: each group
+        /// starts at its own `Timer0` and grows along its own axes, and one
+        /// that is full size loses its flags.
+        #[test]
+        fn the_birth_grows_its_parts_to_full_size() {
+            let grow = |timer: i64, setup: &str| {
+                let flags =
+                    "w.size_flags = { [0x400] = 0x7FFE1C, [0x800] = 0x7EDC18, [0x2000] = 0 }";
+                let setup = format!(
+                    "{BORN} {flags} w.r[2] = 3 w.vars[4] = 8 {setup}
+                     w.timers = {{ [0] = {}, 1, 5, 5 }}",
+                    timer - 1
+                );
+                run(&adult(), &setup, 1, &[]).0
+            };
+            // `GROW[5] * 3`.
+            let step = 3 * 48;
+            // 60: only parts 0x10 to 0x16. An even tick, which adds less.
+            let lua = grow(0x3C, "");
+            assert_eq!(
+                sizes(&lua, [2, 4, 9, 13, 16, 17, 18, 22]),
+                [
+                    (0, 0x1000, 0x1000),
+                    (0x200, 0x1000, 0x1000),
+                    (0x1000, 0, 0x1000),
+                    (0x1000, 0, 0x1000),
+                    (0x400 + step, 0xC00 + step, 0x400 + step),
+                    (0x400 + step, 0xC00 + step, 0x400 + step),
+                    (0x80A, 0xC00 + step, 0x80A),
+                    (0x80A, 0xC00 + step, 0x80A),
+                ]
+            );
+            assert_eq!(size_flags(&lua), (0x7F_FE1C, 0x7E_DC18, 0));
+            // 231, an odd tick: every group.
+            let lua = grow(0xE7, "");
+            assert_eq!(
+                sizes(&lua, [2, 3, 4, 9, 12, 13, 15, 18]),
+                [
+                    (80, 0x1000, 0x1000),
+                    (80, 0x1000, 0x1000),
+                    (0x200 + 90, 0x1000, 0x1000),
+                    (0x1000, step, 0x1000),
+                    (0x1000, step, 0x1000),
+                    (0x1000, 100, 0x1000),
+                    (0x1000, 100, 0x1000),
+                    (0x81E, 0xC00 + step, 0x81E),
+                ]
+            );
+            // Parts 0x12 to 0x16 lose the flags with their height alone.
+            let lua = grow(2, "w.resize(18, 22, 0x900, 0x1000, 0x900)");
+            assert_eq!(sizes(&lua, [18]), [(0x90A, 0x1000, 0x90A)]);
+            assert_eq!(size_flags(&lua), (0x03_FE1C, 0x02_DC18, 0));
+            // Full size, all of them.
+            let lua = grow(0xE7, "w.resize(2, 22, 0x1010, 0x1010, 0x1010)");
+            assert_eq!(size_flags(&lua), (0, 0, 0));
+            assert_eq!(sizes(&lua, [16, 22]), [(0x1000, 0x1000, 0x1000); 2]);
         }
 
         /// Sub 0 draws once a tick for `Timer3` until the scene sets
@@ -11726,7 +11908,8 @@ mod tests {
             assert_eq!((rgb, unseen), (vec![dim; 8], 0x14));
             // 0xa1: part 4 is drawn. Full size, 9 to 0xc and 0xd to 0xf
             // brighten; 0x10 and 0x11 wait for 200.
-            let full = "w.vars[31] = 0x1000 w.vars[32] = 0x1000 w.vars[33] = 0x1000";
+            let full =
+                "w.resize(9, 15, 0x1000, 0x1000, 0x1000) w.resize(16, 17, 0x400, 0x1000, 0x400)";
             let (rgb, unseen) = colours(&format!("{full} w.timers = {{ [0] = 0xA0, 1, 0x10, 5 }}"));
             assert_eq!(unseen, 0x4);
             assert_eq!(rgb, [dim, dim, lit, lit, lit, lit, dim, dim]);
@@ -11735,7 +11918,7 @@ mod tests {
             // 0xe7: parts 2 and 4 brighten while part 4 grows, not after.
             let (rgb, _) = colours("w.timers = { [0] = 0xE6, 1, 0x10, 5 }");
             assert_eq!(rgb, [lit, lit, dim, dim, dim, dim, dim, dim]);
-            let (rgb, _) = colours("w.vars[29] = 0x1000 w.timers = { [0] = 0xE6, 1, 0x10, 5 }");
+            let (rgb, _) = colours("w.sizes[4] = nil w.timers = { [0] = 0xE6, 1, 0x10, 5 }");
             assert_eq!(rgb, vec![dim; 8]);
             // A group whose first part is at 0x80 is done, whatever the rest hold.
             let done = "w.rgb[9] = 0x808080 w.rgb[12] = 0x7F807F";
@@ -11785,7 +11968,8 @@ mod tests {
             assert_eq!(log[0], "effect(0,8,6128,48,1,1008,-200,504)");
             assert!(log[1].starts_with("effect(0,16,6096,0,1,"), "{log:?}");
             assert!(log[2].starts_with("effect(0,8,3096,0,16,"), "{log:?}");
-            let (size10y, size12y): (i64, i64) = eval(&lua, "return w.vars[33], w.vars[35]");
+            let (size10y, size12y): (i64, i64) =
+                eval(&lua, "return w.sizes[16][2], w.sizes[18][2]");
             // Parts 0x10 and 0x12 grow by `GROW[1] * 3`, after part 1's step.
             assert_eq!((size10y, size12y), (0xC00 + 42, 0xC00 + 42));
         }
@@ -11814,8 +11998,8 @@ mod tests {
         #[test]
         fn full_size_parts_stop_drawing() {
             let setup = format!(
-                "{BORN} w.r[2] = 3 w.vars[4] = 8 w.vars[33] = 0x1000 w.vars[34] = 0x1000
-                 w.vars[35] = 0x1000 w.vars[36] = 0x1000 w.timers = {{ [0] = 0x20, 1, 0x10, 5 }}"
+                "{BORN} w.r[2] = 3 w.vars[4] = 8 w.resize(16, 22, 0x1000, 0x1000, 0x1000)
+                 w.timers = {{ [0] = 0x20, 1, 0x10, 5 }}"
             );
             let (lua, log) = run(&adult(), &setup, 1, &["effect"]);
             let (drawn, b21e): (i64, i64) = eval(&lua, "return w.drawn, w.vars[4]");
@@ -11932,7 +12116,7 @@ mod tests {
             let step = |state: u8, t0: u8, rgb: u32| -> (Vec<i64>, i64) {
                 let setup = format!(
                     "w.r = {{ [0] = 4, 0, 0, 0 }} w.vars[4] = 2 w.vars[11] = {state}
-                     w.vars[13] = 4 w.vars[14] = {t0} w.vars[15] = 0x800
+                     w.vars[13] = 4 w.vars[14] = {t0} w.resize(9, 12, 0x1000, 0x800, 0x1000)
                      w.rgb = {{}} for part = 8, 13 do w.rgb[part] = {rgb} end"
                 );
                 let (lua, _) = run(&adult(), &setup, 1, &[]);
@@ -11960,20 +12144,19 @@ mod tests {
         /// The arm (part 9) falls in the break-up's state 1, 30 faster each
         /// tick, and stops 200 over the floor, bleeding as it lands; it
         /// sinks by 2 a tick as it shrinks (3), and state 6 gives it back to
-        /// the skeleton, the parts under it at no length.
+        /// the skeleton.
         #[test]
         fn the_broken_arm_falls_and_goes_back_to_the_skeleton() {
             let names = [
                 "loose_part",
                 "move_loose_part",
                 "join_part",
-                "stretch_part",
                 "hold_part_turn",
             ];
             let step = |state: u8, y: i32| {
                 let setup = format!(
                     "w.r = {{ [0] = 4, 0, 0, 0 }} w.vars[4] = 2 w.vars[11] = {state}
-                     w.vars[13] = 4 w.vars[14] = 100 w.vars[15] = 0x800
+                     w.vars[13] = 4 w.vars[14] = 100 w.resize(9, 12, 0x1000, 0x800, 0x1000)
                      function e:ground() return 0 end
                      function e:loose_part() return 7, {y}, 9 end"
                 );
@@ -11986,56 +12169,13 @@ mod tests {
                 step(6, -100),
                 [
                     "join_part(9)",
+                    "hold_part_turn(9,false)",
                     "hold_part_turn(10,false)",
-                    "stretch_part(10,4096,0,4096)",
                     "hold_part_turn(11,false)",
-                    "stretch_part(11,4096,0,4096)",
                     "hold_part_turn(12,false)",
-                    "stretch_part(12,4096,0,4096)",
                 ]
             );
-            // Its fourth part grows first, which has none under it here.
             assert_eq!(step(8, -100), [""; 0]);
-            // A new break-up's arm starts whole.
-            assert_eq!(
-                step(2, -200),
-                [
-                    "stretch_part(10,4096,4096,4096)",
-                    "stretch_part(11,4096,4096,4096)",
-                    "stretch_part(12,4096,4096,4096)",
-                    "move_loose_part(9,7,-198,9)",
-                ]
-            );
-        }
-
-        /// Each part that grows back (state 8) puts the next out by its
-        /// `Size_y`: part 11 (var 13 at 3) puts part 12 out by 0x168 and 0x78
-        /// in turn, all the way once it passes 0x1000, and part 10 is next.
-        #[test]
-        fn a_part_growing_back_puts_the_next_one_out() {
-            let step = |size: i64, ticks: usize| {
-                let setup = format!(
-                    "w.r = {{ [0] = 4, 0, 0, 0 }} w.vars[4] = 2 w.vars[11] = 8
-                     w.vars[12] = 1 w.vars[13] = 3 w.vars[17] = {size}"
-                );
-                let (lua, log) = run(&adult(), &setup, ticks, &["stretch_part"]);
-                (
-                    log,
-                    eval::<(i64, i64)>(&lua, "return w.vars[13], w.vars[17]"),
-                )
-            };
-            let out = |part: u8, y: i64| format!("stretch_part({part},4096,{y},4096)");
-            assert_eq!(
-                step(0, 3),
-                (
-                    vec![out(12, 0x168), out(12, 0x1E0), out(12, 0x348)],
-                    (3, 0x348)
-                )
-            );
-            assert_eq!(
-                step(0xF00, 2),
-                (vec![out(12, 0x1000), out(11, 0x78)], (2, 0x78))
-            );
         }
 
         /// The arm fades out as added light (`Attribute` 2, `0x47af3c`), from
@@ -12053,6 +12193,58 @@ mod tests {
             assert_eq!(step(5), [""; 0]);
             assert_eq!(step(6), ["set_added_parts(0)"]);
             assert_eq!(step(7), [""; 0]);
+        }
+
+        /// The broken arm's sizes: flat along the room's axes in 40 a tick,
+        /// spreading by 20 (2 and 3), until its height is under 40; then the
+        /// new one's parts at no height, on one another (6), and the last
+        /// grown first, by 0x168 and 0x78 in turn (8), each losing its own
+        /// flag and its child's place as it is done.
+        #[test]
+        fn the_broken_arm_goes_flat_and_grows_back_part_by_part() {
+            type Sizes = (i64, i64, i64);
+            let step = |state: u8, ticks: usize, setup: &str| {
+                let setup = format!(
+                    "w.r = {{ [0] = 4, 0, 0, 0 }} w.vars[4] = 2 w.vars[11] = {state}
+                     w.vars[12] = 1 w.vars[13] = 4 {setup}"
+                );
+                let (lua, _) = run(&adult(), &setup, ticks, &[]);
+                let size =
+                    |part: u8| -> Sizes { eval(&lua, &format!("return e:part_size({part})")) };
+                let flags =
+                    "local f = w.size_flags return f[0x400], f[0x800], f[0x2000], w.vars[11]";
+                let flags: (u32, u32, u32, i64) = eval(&lua, flags);
+                ([9, 10, 11, 12].map(size), flags)
+            };
+            let arm = 0x1E00;
+            // Whole first, whatever the last break-up left.
+            assert_eq!(
+                step(2, 1, "w.resize(9, 12, 0x1000, 0x200, 0x1000)"),
+                ([(0x1014, 0xFD8, 0x1014); 4], (0, 0, arm, 3))
+            );
+            // 0x1000 less 102 times 40 is 16.
+            assert_eq!(step(2, 101, "").1.3, 3);
+            assert_eq!(
+                step(2, 102, ""),
+                (
+                    [(0x1000 + 102 * 20, 16, 0x1000 + 102 * 20); 4],
+                    (0, 0, arm, 4)
+                )
+            );
+            let none = (0x1000, 0, 0x1000);
+            let squashed = "w.size_flags[0x2000] = 0x1E00";
+            assert_eq!(step(6, 1, squashed), ([none; 4], (arm, 0x1C00, 0, 7)));
+            let grown = "w.resize(9, 12, 0x1000, 0, 0x1000) w.size_flags = \
+                { [0x400] = 0x1E00, [0x800] = 0x1C00, [0x2000] = 0 }";
+            let (sizes, flags) = step(8, 3, grown);
+            assert_eq!(sizes[3], (0x1000, 0x168 + 0x78 + 0x168, 0x1000));
+            assert_eq!((sizes[2], flags), (none, (arm, 0x1C00, 0, 8)));
+            // 0x1E0 every other tick: past 0x1000 on the 17th.
+            let (sizes, flags) = step(8, 17, grown);
+            assert_eq!(sizes[2..], [none, (0x1000, 0x1000, 0x1000)]);
+            assert_eq!(flags, (0xE00, 0x1C00, 0, 8));
+            let (_, flags) = step(8, 4 * 18, grown);
+            assert_eq!(flags, (0, 0, 0, 9));
         }
 
         /// `FUN_0047a790`'s fall (`Routine_2` 1) turns the loose arm with
@@ -13760,33 +13952,137 @@ mod tests {
             }
         }
 
-        /// The change (routine 7, `0x4930b0`) throbs the parts' places by
-        /// `BYTE_0052a430` a tick, so its blood hangs where the original's
-        /// does, until the script drops it to the floor (`Routine_2` 8).
+        /// The change (routine 7, `0x4930b0`) throbs parts 0 to 2 by
+        /// `BYTE_0052a430` a tick, and the places of the parts on them, so
+        /// its blood hangs where the original's does, until the script drops
+        /// it to the floor (`Routine_2` 8). Part 3 is unseen (0x4000) until
+        /// it grows.
         #[test]
-        fn g2s_change_throbs_its_parts_places() {
-            let start = |sub: i64, free: i64, ticks: usize| {
+        fn g2s_change_throbs_its_parts() {
+            let start = |sub: i64, free: i64, ticks: usize, flags: &str| {
                 let setup = format!(
-                    "{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 7, {sub}, 0 }}
+                    "{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 7, {sub}, 0 }} w.vars[20] = 0x1C8
+                     w.size_flags = {{ {flags} [0x2000] = 0 }} w.resize(3, 3, 0x1000, 0x200, 0x1000)
                      function e:sce_free() return {free} end"
                 );
-                run(G2, &setup, ticks, &["stretch_part"]).1
+                let (lua, _) = run(G2, &setup, ticks, &[]);
+                let sizes: Vec<i64> = eval(&lua, "return { e:part_size(0), e:part_size(2) }");
+                let flags = "local f = w.size_flags return f[0x400], f[0x800], e:unseen_parts()";
+                (sizes[0], sizes[3], eval::<(u32, u32, u32)>(&lua, flags))
             };
-            let throbs = |sizes: &[i64]| -> Vec<String> {
-                let parts = [1, 2, 3, 4, 9];
-                sizes
-                    .iter()
-                    .flat_map(|size| {
-                        parts.map(|part| format!("stretch_part({part},{size},{size},{size})"))
-                    })
-                    .collect()
+            let (none, on) = (
+                "[0x400] = 0x1C8, [0x800] = 0,",
+                "[0x400] = 0x1CF, [0x800] = 0x21E,",
+            );
+            let throbbing = (0x1CF, 0x21E, 8);
+            assert_eq!(start(0, 0, 1, none), (0xFF4, 0xFF4, throbbing));
+            assert_eq!(start(0, 0, 3, none), (0xFDD, 0xFDD, throbbing));
+            let (_, _, still) = start(7, 0, 1, on);
+            assert_eq!(still, (0x1CF, 0x21E, 0));
+            let (_, _, dropped) = start(7, 4, 1, on);
+            assert_eq!(dropped, (0x1C8, 0, 0));
+            // Part 3 shows with its first growth, on `Timer0` 0x2E.
+            let grow = |timer: i64| {
+                let setup = format!(
+                    "{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 7, 3, 0 }} w.vars[20] = 0x1C8
+                     w.unseen = 8 w.timers[0] = {timer} w.resize(3, 3, 0x1000, 0x200, 0x1000)"
+                );
+                let (lua, _) = run(G2, &setup, 1, &[]);
+                eval::<(u32, i64, i64, i64)>(&lua, "return e:unseen_parts(), e:part_size(3)")
             };
-            assert_eq!(start(0, 0, 3), throbs(&[0xFF4, 0xFE9, 0xFDD]));
-            assert_eq!(start(7, 4, 1), throbs(&[0x1000]));
-            // The last step has gone on to the fight's routines by its end.
-            for sub in 8..=10 {
-                assert!(start(sub, 4, 1).is_empty(), "{sub}");
-            }
+            assert_eq!(grow(0x2D), (8, 0x1000, 0x200, 0x1000));
+            assert_eq!(grow(0x2E), (0, 0x1000, 0x202, 0x1000));
+        }
+
+        /// A dead G2's shadow (900 by 800) spreads by 5 a tick for 0xD2 ticks
+        /// and turns red: its own red goes down to 0x10, and the rest up on
+        /// each tick that leaves it odd (`0x495bee`). One whose init put its
+        /// shadow out (`Type` 2 and 3) has none.
+        #[test]
+        fn a_dead_g2s_shadow_becomes_its_pool() {
+            let pool = |ticks: usize, vars: &str| {
+                let setup =
+                    format!("{IN_REACH} w.r = {{ [0] = 3, 2, 2, 0 }} w.timers[0] = 0xD2 {vars}");
+                run(G2, &setup, ticks, &["set_shadow"]).1
+            };
+            assert_eq!(
+                pool(2, ""),
+                [
+                    "set_shadow(905,805)".to_string(),
+                    format!("set_shadow_color({})", 0x81_817F),
+                    "set_shadow(910,810)".to_string(),
+                    format!("set_shadow_color({})", 0x81_817E),
+                ]
+            );
+            let whole = pool(0xD4, "");
+            assert_eq!(whole.len(), 0xD2 + 0x70);
+            assert_eq!(whole.last().unwrap(), "set_shadow(1950,1850)");
+            assert_eq!(
+                whole[2 * 0x70 - 1],
+                format!("set_shadow_color({})", 0xB8_B810)
+            );
+            let shadowless = pool(1, "w.vars[27] = 1");
+            assert_eq!(shadowless, [format!("set_shadow_color({})", 0x81_817F)]);
+        }
+
+        /// The arms (parts 6 to 8) grow along all three axes from 0x800 by
+        /// 0x200, and are whole once their height is.
+        #[test]
+        fn g2s_new_arms_grow_whole() {
+            let grow = |count: i64, size: &str| {
+                let setup = format!(
+                    "{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 7, 6, 0 }} w.vars[20] = 0x1C0
+                     w.size_flags = {{ [0x400] = 0x1C0, [0x800] = 0, [0x2000] = 0 }}
+                     w.resize(6, 8, {size}) function e:move_cnt() return {count} end"
+                );
+                let (lua, _) = run(G2, &setup, 1, &[]);
+                let part = |part: u8| -> (i64, i64, i64) {
+                    eval(&lua, &format!("return e:part_size({part})"))
+                };
+                (
+                    [6, 7, 8].map(part),
+                    eval::<u32>(&lua, "return w.size_flags[0x400] & 0x1C0"),
+                )
+            };
+            let first = (0x800, 0x200, 0x800);
+            assert_eq!(
+                grow(0x10, "0x800, 0x200, 0x800"),
+                ([first, first, (0x820, 0x220, 0x820)], 0x1C0)
+            );
+            let last = (0x1580, 0xF80, 0x1580);
+            let (sizes, still) = grow(0x14, "0x1580, 0xF80, 0x1580");
+            assert_eq!((sizes[0], sizes[1], still), (last, last, 0xC0));
+            assert_eq!(sizes[2], (0x1000, 0x1020, 0x1000));
+        }
+
+        /// Room 509's scene draws G3 at `Size` (0xD98 as it starts) with
+        /// parts 0x14 to 0x16 flat, grows those by 0x100 a tick at its end
+        /// (`Routine_3` 0xB), and gives the size and the flag up
+        /// (`Routine_2` 3).
+        #[test]
+        fn g3s_scene_draws_it_small_and_grows_its_last_parts() {
+            let g3 = g3();
+            let scene = |r2: i64, r3: i64, setup: &str| {
+                let setup =
+                    format!("{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 0, {r2}, {r3} }} {setup}");
+                let (lua, log) = run(&g3, &setup, 1, &["set_size"]);
+                let size: (i64, i64, i64) = eval(&lua, "return e:part_size(0x15)");
+                (log, size, eval::<u32>(&lua, "return w.size_flags[0x400]"))
+            };
+            let sprouts = 0x70_0000;
+            let flat = "w.size_flags[0x400] = 0x700000 w.resize(0x14, 0x16, 0x1000, 0, 0x1000)";
+            assert_eq!(
+                scene(0, 0, ""),
+                (vec!["set_size(3480)".into()], (0x1000, 0, 0x1000), sprouts)
+            );
+            assert_eq!(
+                scene(2, 0xB, flat),
+                (vec![], (0x1000, 0x100, 0x1000), sprouts)
+            );
+            let nearly = "w.resize(0x14, 0x16, 0x1000, 0xF80, 0x1000)";
+            assert_eq!(scene(2, 0xB, nearly).1, (0x1000, 0xFFF, 0x1000));
+            let (log, _, flags) = scene(3, 1, flat);
+            assert_eq!((log, flags), (vec!["set_size(4096)".to_string()], 0));
         }
 
         /// `Em_31` ends every tick's routine with `Rot_neck_em_n` on part 3
@@ -14625,6 +14921,71 @@ mod tests {
             assert_eq!(fade(30), [""; 0]);
             assert_eq!(fade(31), ["set_added_parts(1023)"]);
             assert_eq!(fade(40), ["set_added_parts(1023)"]);
+        }
+
+        /// A slot taken again (the adult's spit) starts with a shadow of its
+        /// own, whatever the last embryo in it died with.
+        #[test]
+        fn a_reborn_embryo_has_a_new_shadow() {
+            let setup = "w.r = { [0] = 0, 0, 0, 0 } function e:kind() return 3 end
+                 w.vars[7] = 24 w.vars[12] = 0xC820C8 w.vars[13] = 1";
+            let (lua, log) = run(&embryo(), setup, 1, &["set_shadow"]);
+            assert_eq!(log, ["set_shadow(400,300)"]);
+            let vars: (i64, i64, i64) = eval(&lua, "return w.vars[7], w.vars[12], w.vars[13]");
+            assert_eq!(vars, (0, 0x80_8080, 0));
+        }
+
+        /// The fade takes the stain's colour down with it, its green by 1 a
+        /// tick and the rest by 2, each to 0 (`0x476c1b`).
+        #[test]
+        fn a_fading_embryos_stain_pales() {
+            let shade = |ticks: usize| -> u32 {
+                let setup = "w.r = { [0] = 7, 0, 0, 0 } w.vars[6] = 0x808080
+                     w.vars[12] = 0xC820C8";
+                let (lua, log) = run(&embryo(), setup, ticks, &["set_shadow_color"]);
+                let shade = eval(&lua, "return w.vars[12]");
+                assert_eq!(log.last(), Some(&format!("set_shadow_color({shade})")));
+                shade
+            };
+            assert_eq!(shade(1), 0xC6_1FC6);
+            assert_eq!(shade(32), 0x88_0088);
+            assert_eq!(shade(101), 0);
+        }
+
+        /// The squash (`0x4767c0`'s `Routine_2` 2) flattens all ten parts
+        /// along the room's axes, 40 a tick, as they spread by 10, and its
+        /// shadow (400 by 300) spreads by 10 and turns green by 0x2FC03 until its
+        /// green is 0x20, 24 ticks on.
+        #[test]
+        fn a_dying_embryo_goes_flat_on_its_stain() {
+            let step = |setup: &str, ticks: usize| {
+                let setup = format!("w.vars[12] = 0x808080 w.r = {{ [0] = 3, 1, {setup}");
+                let (lua, log) = run(&embryo(), &setup, ticks, &["set_shadow"]);
+                let sizes = [0, 9].map(|part| -> (i64, i64, i64) {
+                    eval(&lua, &format!("return e:part_size({part})"))
+                });
+                let state: (u32, i64) = eval(&lua, "return w.size_flags[0x2000], w.r[2]");
+                (sizes, state, log)
+            };
+            // The slide's last tick.
+            let (sizes, state, log) = step("1, 0 } w.timers[0] = 5 w.sx = 10", 1);
+            assert_eq!((sizes, state), ([(0x1000, 0x1000, 0x1000); 2], (0x3FF, 2)));
+            assert!(log.is_empty(), "{log:?}");
+            let (sizes, state, log) = step("2, 0 }", 2);
+            assert_eq!((sizes, state), ([(0x1014, 0xFB0, 0x1014); 2], (0, 2)));
+            assert_eq!(
+                log,
+                [
+                    "set_shadow(410,310)",
+                    "set_shadow_color(8617091)",
+                    "set_shadow(420,320)",
+                    "set_shadow_color(8812678)",
+                ]
+            );
+            let (_, state, log) = step("2, 0 }", 102);
+            assert_eq!((state.1, log.len()), (2, 48));
+            assert_eq!(log[46], "set_shadow(640,540)");
+            assert_eq!(step("2, 0 }", 103).1.1, 3);
         }
 
         /// It twitches on its host's part 0, 400 up and 200 back, facing as

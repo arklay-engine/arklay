@@ -21010,12 +21010,13 @@ fn re2_tongue(
 }
 
 /// The mesh a character is drawn with at `joints`, where it isn't the
-/// model's own: its shaped parts, its skin bent over the joints, and the
-/// parts added to the frame.
+/// model's own: its shaped parts, its skin bent over the joints, the parts
+/// at their own sizes, and the ones added to the frame.
 fn re2_drawn_mesh(
     work: &crate::player2::Work,
     model: &Emd,
     skin: Option<&crate::joint_skin::Skin>,
+    sizes: Option<&crate::zombie2::PartSizes>,
     joints: &[anim::Mat4x3],
 ) -> Option<Arc<crate::model::Tmd>> {
     let mut shaped = re2_morphed(work, model);
@@ -21025,6 +21026,12 @@ fn re2_drawn_mesh(
         let mesh = shaped.as_deref().unwrap_or(&model.mesh);
         if let Some(bent) = skin.bent_from(mesh, &model.mesh, joints) {
             shaped = Some(Arc::new(bent));
+        }
+    }
+    if let Some(sizes) = sizes {
+        let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+        if let Some(sized) = sizes.sized(mesh, joints) {
+            shaped = Some(Arc::new(sized));
         }
     }
     let mesh = shaped.as_deref().unwrap_or(&model.mesh);
@@ -21133,7 +21140,7 @@ fn re2_player_shadow<'a>(
         &game.objects.records,
         player_state,
         at,
-        (work.kage_probe.unwrap_or(at), 0),
+        work.kage_probe.unwrap_or(at),
         if claire { (0x1a4, 0x208) } else { (500, 600) },
         crate::sca::PLAYER_MASK,
         shadow::PLAYER_COLOR,
@@ -21182,6 +21189,48 @@ fn re2_shadow_place(
     )
 }
 
+/// Where a character's shadow lies, and where `Game_loop` finds its `Ground`.
+/// Both are the shadow's `pPos`, which for most bodies is a part's `Workm`:
+/// `Ground` reads it before `Joint_trans2` draws the body, and `MulKage`
+/// after. (Under a part a script names, an ivy's, the ground is this draw's
+/// too: nothing keeps where the last one left it.)
+fn re2_kage_places(
+    character: &crate::scd2::host::Character,
+    joints: Option<&Vec<crate::anim::Mat4x3>>,
+) -> ([i32; 3], [i32; 3]) {
+    let body = &character.body;
+    let zombie = character.zombie.as_ref();
+    let licker = zombie.and_then(|z| z.licker.as_ref());
+    let on_root = zombie.filter(|z| z.kage_on_root);
+    // Part 0: some enemies' (`Zombie::kage_pos`), and everyone's from id 0x40
+    // on (`Spl_Init`).
+    let (root, latched) = if character.id >= 0x40 {
+        let work = &character.work;
+        (work.parts.first().copied().flatten(), work.kage_probe)
+    } else {
+        let part = on_root.and_then(|z| z.drawn.first().copied().flatten());
+        (part, on_root.and_then(|z| z.kage_pos))
+    };
+    let root = root.map(|part| part.t);
+    let under = root
+        .or(licker.map(|licker| licker.shadow_at(body.angle)))
+        .unwrap_or(body.pos);
+    let place = zombie.and_then(|z| z.shadow_place);
+    let off = character.kage.map(|kage| kage.off);
+    let (at, off) = re2_shadow_place(under, place, joints, off);
+    // Nothing latches an enemy that isn't run, and a script may move it.
+    // (`draw_held` latches a scene character.)
+    let held = character.id < 0x40 && character.work.kind & crate::player2::KIND_NOT_MOVED != 0;
+    let probe = if held { root } else { latched }
+        .or(licker.map(|licker| licker.kage_pos(held)))
+        .or(place.map(|_| at))
+        // No draw has placed its parts yet: `Workm` is 0.
+        .or(on_root.map(|_| [0; 3]))
+        .unwrap_or(body.pos);
+    let at = off.map_or(at, |off| kage_at(at, off, body.angle));
+    (at, probe)
+}
+
 /// `MulKage`'s offset of a shadow from its body, turned with the body.
 fn kage_at(at: [i32; 3], (off_x, off_z): (i32, i32), angle: u16) -> [i32; 3] {
     let turn = crate::player2::rot_matrix([0, angle as i16, 0]);
@@ -21207,7 +21256,7 @@ fn re2_shadow<'a>(
     objects: &[crate::objects::ObjectRecord],
     body: &player::PlayerState,
     at: [i32; 3],
-    (probe, radius): ([i32; 3], i32),
+    probe: [i32; 3],
     (half_x, half_z): (i32, i32),
     mask: u16,
     color: u32,
@@ -21220,7 +21269,7 @@ fn re2_shadow<'a>(
     room.view_quad()
         .filter(|zone| zone.contains_signed(pos[0], pos[2]))?;
     let ground = match room.sca.as_ref() {
-        Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, radius, mask).height,
+        Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, 0, mask).height,
         None => pos[1],
     };
     let mut shadow_pos = [pos[0], ground, pos[2]];
@@ -26869,18 +26918,8 @@ fn render_frame_on(
             if half_x + grown == 0 && half_z + grown == 0 {
                 continue;
             }
-            let at = character
-                .zombie
-                .as_ref()
-                .and_then(|zombie| zombie.licker.as_ref())
-                .map_or(character.body.pos, |licker| {
-                    licker.shadow_at(character.body.angle)
-                });
-            // A body's own `pPos` and `Off` (`e:set_shadow_place`).
-            let place = character.zombie.as_ref().and_then(|z| z.shadow_place);
             let joints = game.re2.character_joints.get(slot);
-            let (at, off) = re2_shadow_place(at, place, joints, kage.map(|kage| kage.off));
-            let at = off.map_or(at, |off| kage_at(at, off, character.body.angle));
+            let (at, probe) = re2_kage_places(character, joints);
             // `Kage_work_sort`.
             if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
                 continue;
@@ -26889,15 +26928,14 @@ fn render_frame_on(
             let own_color = own_color.or(licker.and_then(|licker| licker.shadow_color));
             let body = pool.is_some() && !character.zombie.as_ref().is_some_and(|z| z.own_pool);
             let color = re2_shadow_color(own_color, body, kage.map(|kage| kage.color));
-            // The characters' grounds don't see the room objects yet.
             let shadow = re2_shadow(
                 room,
-                &[],
+                &game.objects.records,
                 &character.body,
                 at,
-                (character.body.pos, character.body.radius),
+                probe,
                 (half_x + grown, half_z + grown),
-                crate::character2::sca_mask(character.id),
+                crate::character2::ground_mask(character.id),
                 color,
                 tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
                 tween,
@@ -27201,6 +27239,9 @@ fn render_frame_on(
             if local.is_empty() {
                 local = anim::joint_local_transforms(&model.skeleton, &keyframe);
                 character.work.pose_locals(&mut local);
+                if let Some(zombie) = &character.zombie {
+                    zombie.stretch_locals(&model.skeleton.children, &mut local);
+                }
             }
             let moved = anim::detach_joint(
                 &model.skeleton,
@@ -27257,7 +27298,8 @@ fn render_frame_on(
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
             npc_tongues.push((models.len(), tongue.0, tongue.1));
         }
-        let mut shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
+        let sizes = character.zombie.as_ref().map(|zombie| &zombie.sizes);
+        let mut shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), sizes, &joints);
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
@@ -55400,7 +55442,7 @@ end
                 &[],
                 &player,
                 at,
-                (body, 0),
+                body,
                 (500, 600),
                 0,
                 0,
@@ -55785,13 +55827,21 @@ end
             ..Default::default()
         }];
         let mut work = crate::player2::Work::default();
-        assert_eq!(re2_drawn_mesh(&work, &model, None, &[]), None);
+        assert_eq!(re2_drawn_mesh(&work, &model, None, None, &[]), None);
         work.added_parts = 0b10;
-        let drawn = re2_drawn_mesh(&work, &model, None, &[]);
+        let drawn = re2_drawn_mesh(&work, &model, None, None, &[]);
         assert_eq!(drawn.as_deref(), Some(&added));
         work.set_morph(1, &[0x1000]);
-        let drawn = re2_drawn_mesh(&work, &model, None, &[]).unwrap();
+        let drawn = re2_drawn_mesh(&work, &model, None, None, &[]).unwrap();
         assert_eq!(drawn.objects[1].vertices, [[0x100, 0, 0]]);
+        assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
+        // And over a part at its size.
+        let mut sizes = crate::zombie2::PartSizes::default();
+        sizes.set(1, [0x800, 0x1000, 0x1000]);
+        sizes.drawn = 0b10;
+        let places = [anim::Mat4x3::default(); 3];
+        let drawn = re2_drawn_mesh(&work, &model, None, Some(&sizes), &places).unwrap();
+        assert_eq!(drawn.objects[1].vertices, [[0x80, 0, 0]]);
         assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
     }
 
@@ -56317,6 +56367,122 @@ end
         };
         assert!(drawn(1));
         assert!(!drawn(1 | crate::zombie2::BE_NO_SHADOW));
+    }
+
+    /// A body's shadow lies on `Game_loop`'s `Ground`: the records its `Sc_id`
+    /// takes, at the point under it with no reach, and the objects' tops.
+    #[test]
+    fn re2_a_bodys_shadow_lies_on_its_own_ground() {
+        use crate::objects::tests::{BOX_AT_Z, BOX_Z, box_203};
+        let walkway = crate::state::ScaRect {
+            x: 0,
+            z: 0,
+            width: 2000,
+            depth: 2000,
+            id: 0x400,
+            kind: 3 << 6 | 0x3F,
+            floor: 1 << 3,
+        };
+        let far = 30000;
+        let mut room = RoomState {
+            zones: vec![crate::state::Zone {
+                corners: [[-far, -far], [-far, far], [far, far], [far, -far]],
+                ..Default::default()
+            }],
+            sca: Some(crate::state::Sca {
+                records: vec![walkway],
+                ..Default::default()
+            }),
+            ..RoomState::default()
+        };
+        let texture = Image {
+            width: 0,
+            height: 0,
+            rgba: Vec::new(),
+        };
+        let height = |room: &RoomState, objects: &[_], id, pos| {
+            let mut body = player::spawn(RoomId::parse("3030").unwrap(), room);
+            (body.pos, body.radius) = (pos, 450);
+            let mask = crate::character2::ground_mask(id);
+            let key = tween::Key::Npc(0, id);
+            let tween = &mut tween::Tween::default();
+            let half = (0x514, 0x514);
+            re2_shadow(
+                room, objects, &body, pos, pos, half, mask, 0x80_8080, key, tween, &texture,
+            )
+            .unwrap()
+            .pos[1]
+        };
+        let on = [1000, -5400, 1000];
+        assert_eq!(height(&room, &[], 0x28, on), -5400);
+        assert_eq!(height(&room, &[], 0x25, on), 0, "a spider's 8");
+        assert_eq!(height(&room, &[], 0x40, on), 0, "a character's 0x80");
+        let beside = [2200, -5400, 1000];
+        assert_eq!(height(&room, &[], 0x28, beside), 0, "no reach");
+        room.sca.as_mut().unwrap().records.clear();
+        let over = [-18673, -1800, BOX_AT_Z];
+        assert_eq!(height(&room, &[box_203(BOX_Z)], 0x10, over), -1800);
+        assert_eq!(height(&room, &[], 0x10, over), 0);
+    }
+
+    /// A shoved zombie's shadow is under its feet as this frame draws them,
+    /// on the ground `Game_loop` read a draw earlier (`zombies_207_fight`,
+    /// tick 874). A held one is only drawn, so both are where it is now.
+    #[test]
+    fn re2_a_shadow_follows_the_draw_and_its_ground_the_one_before() {
+        use crate::zombie2::Zombie;
+        let part = |x| crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [x, 0, 0],
+        };
+        let mut body = crate::character2::tests::ada(0);
+        body.id = 0x10;
+        body.body.pos = [7, 0, 0];
+        let mut zombie = Zombie::default();
+        zombie.kage_on_root = true;
+        zombie.kage_pos = Some([100, 0, 0]);
+        zombie.drawn = vec![Some(part(430))];
+        body.zombie = Some(zombie);
+        assert_eq!(re2_kage_places(&body, None), ([430, 0, 0], [100, 0, 0]));
+        body.work.kind |= crate::player2::KIND_NOT_MOVED;
+        assert_eq!(re2_kage_places(&body, None), ([430, 0, 0], [430, 0, 0]));
+        body.work.kind = 0;
+        // Its first draw, with no draw before it.
+        body.zombie.as_mut().unwrap().kage_pos = None;
+        assert_eq!(re2_kage_places(&body, None), ([430, 0, 0], [0, 0, 0]));
+        // A body whose shadow is on none of its parts.
+        body.zombie.as_mut().unwrap().kage_on_root = false;
+        assert_eq!(re2_kage_places(&body, None), ([7, 0, 0], [7, 0, 0]));
+        // An ivy's, on part 1 and 50 off it.
+        let joints = [20, 900].map(|x| crate::anim::Mat4x3 {
+            r: [[0; 3]; 3],
+            t: [x, 0, 0],
+        });
+        body.zombie.as_mut().unwrap().shadow_place = Some((Some(1), 50, 0));
+        let places = re2_kage_places(&body, Some(&joints.to_vec()));
+        assert_eq!(places, ([950, 0, 0], [900, 0, 0]));
+        // A licker's, under its third part.
+        let mut licker = Zombie::default();
+        licker.licker = Some(Box::default());
+        crate::character2::tests::tick_of_id(0x22, "", &mut licker);
+        let state = licker.licker.clone().unwrap();
+        body.id = 0x22;
+        body.zombie = Some(licker);
+        for (kind, held) in [(0, false), (crate::player2::KIND_NOT_MOVED, true)] {
+            body.work.kind = kind;
+            let places = (state.shadow_at(body.body.angle), state.kage_pos(held));
+            assert_eq!(re2_kage_places(&body, None), places);
+        }
+        assert_ne!(state.kage_pos(false), state.kage_pos(true));
+        // A scene character's, whose clip carries part 0 off the body.
+        body.id = 0x45;
+        body.zombie = None;
+        body.work.parts = vec![Some(part(60))];
+        body.work.kage_probe = Some([55, 0, 0]);
+        for kind in [0, crate::player2::KIND_NOT_MOVED] {
+            body.work.kind = kind;
+            assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [55, 0, 0]));
+        }
     }
 
     /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body

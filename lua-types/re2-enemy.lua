@@ -2117,6 +2117,33 @@ function Re2EnemyApi:hang_part(part, slot, on_part, x, y, z, in_play) end
 ---@param z integer
 function Re2EnemyApi:stretch_part(part, x, y, z) end
 
+---A part's `Size_x`, `Size_y` and `Size_z`: 0x1000 each unless
+---`e:set_part_size` has set them.
+---@param part integer
+---@return integer x
+---@return integer y
+---@return integer z
+function Re2EnemyApi:part_size(part) end
+
+---Set a part's `Size_x`, `Size_y` and `Size_z`. Nothing reads them until
+---`e:size_parts` says so.
+---@param part integer
+---@param x integer 0x1000 is the part's own size; signed 16-bit, each.
+---@param y integer
+---@param z integer
+function Re2EnemyApi:set_part_size(part, x, y, z) end
+
+---Raise or lower the flag of some parts' `Be_flg` that has the draw read
+---sizes (`ko_joint_trans2`). `0x400` draws a part at its size along its own
+---axes, and `0x2000` along the room's instead, however it is turned; neither
+---moves anything. `0x800` scales a part's place on its parent by the parent's
+---size, which moves it, the parts under it and the effects on them. The pose
+---a routine reads (`e:part_point`) is the whole one.
+---@param flag integer 0x400, 0x2000 or 0x800.
+---@param parts integer A bit for each part.
+---@param on boolean
+function Re2EnemyApi:size_parts(flag, parts, on) end
+
 ---Hang `part` (off the skeleton) on this body's own part `on`, unturned, at a
 ---place there: the draw composes it from then on, after the parts hung
 ---before it, and an effect on `part` starts there. Hanging it again moves it.

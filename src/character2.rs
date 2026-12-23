@@ -1657,6 +1657,7 @@ fn set_enemy_work(
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
+                character.kage = None;
                 if let Some(zombie) = character.zombie.as_mut() {
                     zombie.start_parts_again();
                 }
@@ -1740,6 +1741,17 @@ const FG_SYSTEM_EASY: u8 = 26;
 /// `fg_common`'s `0xa4`, which `Em22_Init` reads.
 const FG_COMMON: u8 = 4;
 const FG_COMMON_LICKER: u8 = 0xA4;
+
+/// The mask `Game_loop` finds a body's `Ground` with, `Sc_id << 8`:
+/// `Sce_em_set` gives every id from 0x40 the player's 0x80 and the ones below
+/// 4, which the giant spider's init (`FUN_0046f0c0`) makes 8.
+pub fn ground_mask(id: u8) -> u16 {
+    match id {
+        0x40.. => crate::sca::PLAYER_MASK,
+        crate::zombie2::SPIDER_ID => 0x800,
+        _ => crate::zombie2::MASK,
+    }
+}
 
 /// `Sca_ck_em`'s mask: the children's is lower, and a zombie's its own.
 pub fn sca_mask(id: u8) -> u16 {
@@ -3352,6 +3364,9 @@ pub fn pose_joints(
         matrix.t = character.body.pos;
         let mut local = crate::anim::joint_local_transforms(&model.skeleton, &keyframe);
         character.work.pose_locals(&mut local);
+        if let Some(zombie) = &character.zombie {
+            zombie.stretch_locals(&model.skeleton.children, &mut local);
+        }
         let joints = crate::anim::joint_matrices_from_locals(&model.skeleton, &local, &matrix, &[]);
         return Some((joints, keyframe));
     }
@@ -3379,6 +3394,9 @@ pub fn pose_joints(
     }
     let mut local = crate::anim::joint_local_transforms(&model.skeleton, &keyframe);
     character.work.pose_locals(&mut local);
+    if let Some(zombie) = &character.zombie {
+        zombie.stretch_locals(&model.skeleton.children, &mut local);
+    }
     let joints = crate::anim::joint_matrices_from_locals(&model.skeleton, &local, &matrix, &[]);
     Some((joints, keyframe))
 }
@@ -6420,7 +6438,7 @@ pub(crate) mod tests {
         );
     }
 
-    fn ada(kind: u16) -> Character {
+    pub(crate) fn ada(kind: u16) -> Character {
         Character {
             id: 0x41,
             model: 0x41,
@@ -7240,6 +7258,27 @@ pub(crate) mod tests {
         }
     }
 
+    /// `Game_loop` reads a licker's `Ground` under its third part before the
+    /// draw places that again: a draw behind while it runs, and where it
+    /// stands once it is stopped.
+    #[test]
+    fn a_lickers_ground_is_sought_a_draw_behind() {
+        let places = |zombie: &crate::zombie2::Zombie| {
+            let licker = zombie.licker.as_ref().unwrap();
+            [false, true].map(|held| licker.kage_pos(held))
+        };
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.licker = Some(Box::default());
+        tick_of_id(0x22, "", &mut zombie);
+        let [last, now] = places(&zombie);
+        assert_eq!(last, [0; 3]);
+        assert_ne!(now, [0; 3]);
+        let mut game = GameState::default();
+        game.re2.set_enemies_stopped(true);
+        tick_in(&mut game, 0x22, "", &mut zombie);
+        assert_eq!(places(&zombie), [now; 2]);
+    }
+
     /// `FUN_00461f90` and the spider's `FUN_004719f0` set a flung part's
     /// `Be_flg` 0x40, which stops the draw composing it: it leaves from where
     /// the last draw left it, not from this tick's pose.
@@ -7277,7 +7316,11 @@ pub(crate) mod tests {
 
     /// One tick of an enemy that is only `id`, with `script` as its `update`'s
     /// file, and the game after it.
-    fn tick_of_id(id: u8, script: &str, zombie: &mut crate::zombie2::Zombie) -> GameState {
+    pub(crate) fn tick_of_id(
+        id: u8,
+        script: &str,
+        zombie: &mut crate::zombie2::Zombie,
+    ) -> GameState {
         let mut game = GameState::default();
         tick_in(&mut game, id, script, zombie);
         game
@@ -7980,6 +8023,8 @@ pub(crate) mod tests {
         template.work.held_turns = vec![(2, [[0; 3]; 3])];
         let zombie = template.zombie.as_mut().unwrap();
         zombie.stretch = vec![(3, [0; 3])];
+        zombie.sizes.set(4, [0; 3]);
+        zombie.sizes.squashed = 0x3FF;
         let parent = template.clone();
         let spawn = crate::zombie2::Spawn {
             slot: 1,
@@ -8003,6 +8048,7 @@ pub(crate) mod tests {
         assert_eq!(embryo.work.held_turns, []);
         let zombie = embryo.zombie.as_ref().unwrap();
         assert_eq!(zombie.stretch, []);
+        assert_eq!(zombie.sizes, crate::zombie2::PartSizes::default());
     }
 
     /// `Sce_em_set` seeds the turn with the work's number plus 2 (in 0 to

@@ -70,6 +70,8 @@ pub struct Licker {
     pub(super) part1: [i32; 3],
     /// `Workm.t` of the part `Kage_work_set` follows.
     part2: [i32; 3],
+    /// `part2` a draw earlier.
+    last_part2: [i32; 3],
     /// `Workm.t` of part 9 as the last draw left it, where `Em22_before`
     /// starts its drool.
     drool: [i16; 3],
@@ -252,6 +254,13 @@ impl Licker {
         self.shadow_scale.unwrap_or(9000)
     }
 
+    /// The shadow's `pPos`, the third part, as `Game_loop` finds `Ground` at
+    /// it: before the draw, so where the last one left it. A licker that isn't
+    /// run (`held`) is where it was.
+    pub fn kage_pos(&self, held: bool) -> [i32; 3] {
+        if held { self.part2 } else { self.last_part2 }
+    }
+
     /// Where `MulKage` puts the shadow, `Off_x` ahead of the third part.
     pub fn shadow_at(&self, angle: u16) -> [i32; 3] {
         let (x, z) = player2::rotate(angle, 0xFA, 0);
@@ -290,6 +299,9 @@ impl Em22<'_, '_, '_, '_> {
         }
         self.em.root_ck();
         if self.em.world.stopped {
+            // Drawn again where it stands (nothing places its parts anew
+            // here, so a script that moves it leaves its shadow behind).
+            self.l.last_part2 = self.l.part2;
             return;
         }
         if self.em.z.damage_cnt & 0x7F != 0 {
@@ -431,6 +443,7 @@ impl Em22<'_, '_, '_, '_> {
         let pos = self.em.mover.player.pos;
         self.l.part0 = t(0).unwrap_or(pos);
         self.l.part1 = t(1).unwrap_or(pos);
+        self.l.last_part2 = self.l.part2;
         self.l.part2 = t(2).unwrap_or(pos);
         self.em.work().neck.position = t(8);
     }
@@ -478,8 +491,12 @@ mod tests {
     fn its_shadow_lies_ahead_of_the_third_part() {
         let licker = Licker {
             part2: [1000, -50, 2000],
+            last_part2: [900, -50, 2000],
             ..Licker::default()
         };
+        // Its ground is found where the draw before left the part.
+        assert_eq!(licker.kage_pos(false), [900, -50, 2000]);
+        assert_eq!(licker.kage_pos(true), [1000, -50, 2000]);
         // Angle 0 faces +x.
         assert_eq!(licker.shadow_at(0), [1000 + 0xFA, -50, 2000]);
         assert_eq!(licker.shadow_at(0x800), [1000 - 0xFA, -50, 2000]);

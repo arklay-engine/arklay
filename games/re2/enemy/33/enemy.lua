@@ -33,7 +33,7 @@ local PULSE_W <const> = 10
 -- to 15.
 local EYE_X <const> = 11
 local EYE_Y <const> = 12
-local SIZE <const> = 13 -- `Size` (`+0x176`), which isn't drawn.
+local SIZE <const> = 13 -- `Size` (`+0x176`), in room 509's scene.
 local AT_EM_FLG <const> = 14 -- `+0x226`.
 -- The first weights of the morphs (`pSa_dat_head`'s words from 0xc) of
 -- part 0xb and part 2.
@@ -167,6 +167,15 @@ local function init(e)
     set_weight(e, 0xB, 0)
 end
 
+-- Parts 0x14 to 0x16, which the scene grows out of it at its end.
+local SPROUTS <const> = 7 << 0x14
+
+-- `Size`, which the draw scales it by (`Be_flg`'s `0x800`).
+local function set_size(e, size)
+    e:set_var(SIZE, size)
+    e:set_size(size)
+end
+
 -- Routine 0's `Routine_2` 0: off the stage on clip 10 until the room's
 -- script raises `Sce_free0` to 1.
 local function scene_wait(e)
@@ -178,7 +187,11 @@ local function scene_wait(e)
         e:joint(0x100)
         e:set_var(PULSE_OFF, 1)
         e:set_be_flg(e:be_flg() | 0x800)
-        e:set_var(SIZE, 0xD98)
+        set_size(e, 0xD98)
+        for part = 0x14, 0x16 do
+            e:set_part_size(part, 0x1000, 0, 0x1000)
+        end
+        e:size_parts(0x400, SPROUTS, true)
         for _, part in ipairs(SCENE_PARTS) do
             set_weight(e, part, 0xFFF)
         end
@@ -234,7 +247,7 @@ end
 local function wobble(e)
     local tick = (e:timer(2) + 1) & 0xFF
     e:set_timer(2, tick)
-    e:set_var(SIZE, i16(e:var(SIZE) + (tick & 1 ~= 0 and 0x1E or -0x1E)))
+    set_size(e, i16(e:var(SIZE) + (tick & 1 ~= 0 and 0x1E or -0x1E)))
 end
 
 -- `Routine_2` 2: the rise. It waits for `Sce_free0` 3, then holds clip 5's
@@ -313,7 +326,7 @@ local function scene_rise(e)
         local tick = (e:timer(2) + 1) & 0xFF
         e:set_timer(2, tick)
         local timer = i16(e:timer(1) - 0x400)
-        e:set_var(SIZE, i16(e:var(SIZE) + (tick & 1 ~= 0 and 0x1E or -0x1E)))
+        set_size(e, i16(e:var(SIZE) + (tick & 1 ~= 0 and 0x1E or -0x1E)))
         if timer < 0 then
             timer = 0
         end
@@ -341,12 +354,12 @@ local function scene_rise(e)
             size = 0x11FF
             e:set_routine(3, 10)
         end
-        e:set_var(SIZE, size)
+        set_size(e, size)
         fade_9_6(e)
         e:joint(0x100)
     elseif three == 10 then
         local size = i16(e:var(SIZE) - 5)
-        e:set_var(SIZE, size < 0xFFF and 0xFFF or size)
+        set_size(e, size < 0xFFF and 0xFFF or size)
         fade_9_6(e)
         if e:joint(0x100) then
             e:set_routine(3, 0xB)
@@ -355,6 +368,11 @@ local function scene_rise(e)
             e:sound(0xB)
         end
     elseif three == 0xB then
+        for part = 0x14, 0x16 do
+            local x, y, z = e:part_size(part)
+            y = y + 0x100
+            e:set_part_size(part, x, y > 0xFFF and 0xFFF or y, z)
+        end
         if e:joint(0x100) then
             e:set_routine(3, 0xC)
             e:set_timer(0, 0x1E)
@@ -380,6 +398,8 @@ local function scene_end(e)
     end
     e:set_kind(e:kind() & 0xFF)
     e:set_be_flg(e:be_flg() & ~0x800)
+    e:set_size(0x1000)
+    e:size_parts(0x400, SPROUTS, false)
     e:set_neck_flags(e:neck_flags() & ~1)
     for _, part in ipairs(SCENE_PARTS) do
         set_weight(e, part, 0)
