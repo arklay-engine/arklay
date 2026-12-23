@@ -3854,6 +3854,7 @@ impl GameSession {
             .is_some()
             .then_some((self.game.re2.banks, self.game.re2.door_locks));
         self.re2_boot_vars = self.loaded.re2_vm.is_some().then_some(self.game.re2.vars);
+        keep_re2_sca(&self.loaded.room, &mut self.game);
         run_re2_init(
             self.loaded.re2_vm.as_mut(),
             &self.loaded.re2_effects,
@@ -8937,6 +8938,7 @@ impl GameSession {
                 let written = authored.as_deref().map_or([false; 256], |log| log.vars);
                 self.game.re2.vars = authored_vars(boot_vars, vars, self.game.re2.vars, &written);
             }
+            keep_re2_sca(&self.loaded.room, &mut self.game);
             run_re2_init(
                 self.loaded.re2_vm.as_mut(),
                 &self.loaded.re2_effects,
@@ -22161,6 +22163,7 @@ fn run_room_init(loaded: &mut LoadedRoom, game: &mut game::GameState) {
     let mut command_vm = scd::vm::CommandVm::new(&loaded.scripts);
     let mut host = game::ScdGameHost::new(game);
     command_vm.run_init(&mut host);
+    keep_re2_sca(&loaded.room, game);
     run_re2_init(loaded.re2_vm.as_mut(), &loaded.re2_effects, game, false);
     rbj_set(&mut loaded.room, game);
     // The load's own passes wrote the zones and the collision and floor
@@ -22545,6 +22548,14 @@ impl Re2RoomData {
     }
 }
 
+/// The room's collision records, where the scripts' next pass reads them
+/// (`Sce_85`).
+fn keep_re2_sca(room: &RoomState, game: &mut game::GameState) {
+    let records = room.sca.as_ref().map_or(&[][..], |sca| &sca.records);
+    game.re2.sca.clear();
+    game.re2.sca.extend_from_slice(records);
+}
+
 /// The cut edits (`Cut_be_set`, `Cut_replace`, and the `light_*_set` changes
 /// and `obj_model_set`'s blend that ride with them), `Sca_id_set` and
 /// `Flr_set` write the room's zones and lights, its objects' models and its
@@ -22739,6 +22750,7 @@ fn tick_re2_scripts(context: &mut RoomContext<'_>) {
     for (task, event) in std::mem::take(&mut context.game.re2.pending_events) {
         vm.exec_event(usize::from(task), usize::from(event));
     }
+    keep_re2_sca(context.room, context.game);
     {
         let mut host = crate::scd2::host::GameHost {
             game: &mut *context.game,

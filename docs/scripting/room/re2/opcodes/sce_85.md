@@ -1,6 +1,6 @@
 # `sce_85`
 
-An unnamed condition that always passes, because the port does not model it.
+Tests whether nothing stands between two bodies.
 
 | | |
 | --- | --- |
@@ -8,52 +8,54 @@ An unnamed condition that always passes, because the port does not model it.
 | Group | Unnamed and unused |
 | Kind | Condition |
 | Size | 6 bytes |
-| Status | no |
+| Status | yes |
 
 ## Syntax
 
 ```c
-sce_85(f0, f1, f2, w0);
+sce_85(from, to, height, mask);
 ```
 
 ## Parameters
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `f0` | `u8` | Not read by the port. Not known. |
-| `f1` | `u8` | Not read by the port. Not known. |
-| `f2` | `u8` | Not read by the port. Not known. |
-| `w0` | `u16` | Not read by the port. Not known. |
+| `from` | `u8` | A body: 0 the player, 1 the partner, 2 and up the enemies' slots from 0. |
+| `to` | `u8` | The other body, numbered the same way. |
+| `height` | `u8` | 0 looks at the room from above. Anything else also tests the records' heights. |
+| `mask` | `u16` | Which of the room's collision records count, by their id bits. |
 
 ## Behaviour
 
-Not modelled: the condition always passes, and the log notes
-`RE2 script: sce_85 is not modelled` once per run.
+Draws a line between the two bodies' positions and looks for a collision
+record in its way, as the original's `Sca_ck_line` does. The condition
+passes when no record with a bit of `mask` is on the line. Records of
+shapes 1 to 5 and 13 never count. A failure works as for any
+[condition](../index.md#conditions).
+
+If the room has no such body, the condition passes. The original looks from
+wherever its stand-in for an empty slot is; no room of the game asks.
 
 The opcode has no name in biohazard-utils and none from the original's
-handler, so its mnemonic is its number. What the handler does has not been
-looked at, and the operands' meanings are not known.
-
-The opcode table marks it a condition, so the original's handler can fail;
-the port never fails it.
+handler, so its mnemonic is its number.
 
 ## Example
 
 ```c
-proc main_43
+proc main_03
 {
-    while (sce_85(0, 0, 0, 0))
+    if (sce_85(0, 2, 0, 33792))
     {
-        evt_next();
+        sce_bgm_control(0, 1, 90, 0, 22);
     }
     evt_end(0);
 }
 ```
 
-Illustrative: in the port this loop never ends by itself, since the
-condition always holds, and the task waits a tick at a time for ever. Do not
-wait on an unmodelled condition.
+After Claire's room 109, where the licker's music starts once no wall is between the
+player and the enemy in slot 0.
 
 ## See also
 
+- [`dir_ck`](dir_ck.md): whether a body faces a point.
 - [`sce_81`](sce_81.md): the other unnamed condition.

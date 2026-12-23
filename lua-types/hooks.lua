@@ -373,7 +373,8 @@ function HookApi:set_room_music_state(stage, room, state, options) end
 
 ---Set one bit of RE 2's flag banks, numbered as `ck` and `set` number them.
 ---Between a driver script's boot and its first tick, the room's scripts start
----again if any bit changed.
+---again if any bit changed, but for bank 11's 24 to 31: those are the message
+---window's own state, and are only written.
 ---@param bank integer
 ---@param index integer
 ---@param value? boolean Defaults to `true`.

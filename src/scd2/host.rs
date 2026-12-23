@@ -123,6 +123,9 @@ pub struct Re2State {
     /// Floor-zone switches waiting for the room (`flr_set`): the zone and
     /// whether it goes on.
     pub pending_flr: Vec<(u8, u8)>,
+    /// The room's collision records as the scripts' pass began, which
+    /// `Sce_85` looks through.
+    pub sca: Vec<crate::state::ScaRect>,
     /// A door has just handed back, and `fg_stop` hasn't come down yet.
     pub door_settling: bool,
     /// A start's load has just ended: its last stopped pass, the push out of
@@ -886,6 +889,12 @@ pub(crate) const CHARACTER_SLOTS: usize = SPLAYER_SLOT + 1;
 const SPLAYER_OPERAND: i64 = 255;
 /// `FlagGroup::Message`, `fg_message`: bit 31 is a question's answer, `no`.
 const MESSAGE_BANK: u8 = 11;
+
+/// The bit of `fg_message`'s last byte, the message's state, that a flag of
+/// its bank is. The other banks' flags, and the word's other bytes, have none.
+pub(crate) fn message_bit(bank: u8, index: u8) -> Option<u8> {
+    (bank == MESSAGE_BANK && (24..32).contains(&index)).then(|| 0x80 >> (index - 24))
+}
 /// The item-collected flag bank (`FlagGroup::Item`).
 pub const ITEM_BANK: u8 = 8;
 /// `fg_scenario` (`0x98EB2C`).
@@ -1170,6 +1179,7 @@ impl Default for Re2State {
             cut_changes: 0,
             pending_sca: Vec::new(),
             pending_flr: Vec::new(),
+            sca: Vec::new(),
             door_settling: false,
             start_settling: false,
             door_stop: false,
@@ -3868,18 +3878,13 @@ impl GameHost<'_> {
 
 impl Host for GameHost<'_> {
     fn flag(&self, bank: u8, index: u8) -> bool {
-        if bank == MESSAGE_BANK
-            && u32::from(self.game.message.menu_choice_id()) & (0x8000_0000 >> (index & 31)) != 0
-        {
-            return true;
-        }
         // A status task's bit is its screen's own state, not the bank's: a
         // scene that gives an item waits on it (room 60C's `aot_on`, then
         // `ck(1, 16, 1)`).
         if bank == STATUS_BANK && index == STATUS_WINDOW {
             return self.game.re2_status_task_up();
         }
-        self.game.re2.flag(bank, index)
+        self.game.re2_flag(bank, index)
     }
 
     fn set_flag(&mut self, bank: u8, index: u8, op: u8) {
@@ -3905,7 +3910,7 @@ impl Host for GameHost<'_> {
             self.game.re2_status_raised = raise && !self.game.re2_status_task_owned();
             return;
         }
-        self.game.re2.set_flag(bank, index, op);
+        self.game.set_re2_flag(bank, index, op);
     }
 
     fn var(&self, index: u8) -> u16 {
@@ -4509,13 +4514,14 @@ impl Host for GameHost<'_> {
                     character.work.kind = plc_ret_kind(character.id, character.work.kind);
                 }
             }
-            "splc_sce" if self.task_character(task).is_some() => {
+            // Both write `fg_status` whether or not a partner is in play.
+            "splc_sce" => {
                 if let Some(character) = self.task_character(task) {
                     splc_sce(character);
                 }
                 self.game.re2.set_partner_bit(false);
             }
-            "splc_ret" if self.task_character(task).is_some() => {
+            "splc_ret" => {
                 let life = self.game.re2.partner_life;
                 if let Some(character) = self.task_character(task) {
                     splc_ret(character, life);
@@ -4603,6 +4609,24 @@ impl Host for GameHost<'_> {
                     let range = at(3) as i32;
                     let off = (i32::from(to) - angle + range) & 0xFFF;
                     if off >= range * 2 {
+                        return Step::False;
+                    }
+                }
+            }
+            // `Sce_85` (`0x4E9030`): no record of the mask stands between the
+            // two bodies, named by their places in `player_work`. An empty
+            // slot is a dummy work in the original (`0x98E544`), whose place
+            // isn't known here: the condition passes, which no room meets.
+            "sce_85" => {
+                let body = |index| crate::character2::body_of(self.game, at(index) as i16);
+                if let (Some(from), Some(to)) = (body(0), body(1)) {
+                    let (sca, mask) = (&self.game.re2.sca, at(3) as u16);
+                    let blocked = if at(2) == 0 {
+                        crate::zombie2::sca_ck_line_plan(sca, from, to, mask)
+                    } else {
+                        crate::zombie2::sca_ck_line(sca, from, to, mask)
+                    };
+                    if blocked {
                         return Step::False;
                     }
                 }
@@ -7421,6 +7445,63 @@ mod tests {
         assert!(check(&mut host, behind) == Step::False);
     }
 
+    /// `Sce_85` in room 109, where the player hears the licker's music once no
+    /// wall (`0x8400`) is between them: body 2 is the enemies' slot 0. With
+    /// the third operand the records' heights count too.
+    #[test]
+    fn sce_85_asks_whether_a_wall_stands_between_two_bodies() {
+        let mut game = GameState::default();
+        spawn_character(&mut game, 42, 0);
+        let slot = game.re2.characters.0[0].as_deref_mut().unwrap();
+        slot.body.pos = [4000, 0, 0];
+        game.entities[0].pos = [0, 0, 0];
+        let op = crate::scd2::opcode::by_mnemonic("sce_85").unwrap();
+        let looks = |game: &mut GameState, height: i64, mask: i64| {
+            GameHost { game }.exec(0, op, &[0, 2, height, mask]) != Step::False
+        };
+        let sees = |game: &mut GameState, mask: i64| looks(game, 0, mask);
+        assert!(sees(&mut game, 0x8400));
+        let mut wall = crate::state::ScaRect {
+            x: 1500,
+            z: -500,
+            width: 500,
+            depth: 1000,
+            kind: 0x40,
+            floor: 1,
+            ..Default::default()
+        };
+        wall.set_id(0x8000);
+        game.re2.sca = vec![wall];
+        assert!(!sees(&mut game, 0x8400));
+        assert!(sees(&mut game, 0x0400));
+        // Both above the wall, which is 1,800 tall.
+        game.entities[0].pos[1] = -9000;
+        game.re2.characters.0[0].as_deref_mut().unwrap().body.pos[1] = -9000;
+        assert!(!sees(&mut game, 0x8400));
+        assert!(looks(&mut game, 1, 0x8400));
+        game.entities[0].pos = [0, 0, 5000];
+        game.re2.characters.0[0].as_deref_mut().unwrap().body.pos = [4000, 0, 5000];
+        assert!(sees(&mut game, 0x8400));
+        // No such body: it passes.
+        game.entities[0].pos = [0, 0, 0];
+        game.re2.characters.0[0].as_deref_mut().unwrap().body.pos = [4000, 0, 0];
+        assert!(!sees(&mut game, 0x8400));
+        game.re2.characters.0[0] = None;
+        assert!(sees(&mut game, 0x8400));
+    }
+
+    /// `Spcl_ret` raises `fg_status`'s partner bit and `Splc_sce` lowers it,
+    /// with no partner in the room too (Claire's room 608, `main_13`).
+    #[test]
+    fn splc_ret_and_splc_sce_write_the_partner_bit_with_no_partner() {
+        let mut game = GameState::default();
+        exec(&mut game, "work_set", &[3, 255]);
+        exec(&mut game, "splc_ret", &[]);
+        assert!(game.re2.partner_bit());
+        exec(&mut game, "splc_sce", &[]);
+        assert!(!game.re2.partner_bit());
+    }
+
     /// `Sce_em_set2` in Extreme Battle's F14 (`init_00`'s zombie in slot 0,
     /// flag 64): on the first visit a draw of `Rnd` against the chance
     /// puts the flag in bank 39 (placed) or in `fg_enemy_1` (left out);
@@ -7954,6 +8035,21 @@ mod tests {
         assert!(host.flag(MESSAGE_BANK, 31));
         assert!(host.flag(MESSAGE_BANK, 24));
         assert!(!host.flag(MESSAGE_BANK, 30));
+    }
+
+    /// The message's flags are its state: one raised is in `fg_message`, and
+    /// one taken away doesn't read on.
+    #[test]
+    fn a_script_s_message_flag_is_the_message_s_state() {
+        let mut game = GameState::default();
+        game.message.set_menu_choice_id(0x01);
+        let mut host = GameHost { game: &mut game };
+        host.set_flag(MESSAGE_BANK, 31, 0);
+        assert!(!host.flag(MESSAGE_BANK, 31));
+        host.set_flag(MESSAGE_BANK, 30, 1);
+        host.set_flag(MESSAGE_BANK, 25, 7);
+        assert!(host.flag(MESSAGE_BANK, 30) && host.flag(MESSAGE_BANK, 25));
+        assert_eq!(game.message.message_state(), 0x42);
     }
 
     #[test]
