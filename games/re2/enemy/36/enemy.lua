@@ -32,11 +32,14 @@
 -- `MulJh` and `Jh_sort`; the engine's `joint_skin`), which moves the mesh's
 -- points with parts 0, 1 and 3, and as the core, part 2, in the shape its
 -- mode gives it. The neck turns part 1, and parts 2 to 6 are where the init
--- hangs them, on parts 0 and 2. The eyes' textures (`Em36_core_me_mv`,
--- `0x4a83b0`) aren't modelled.
+-- hangs them, on parts 0 and 2. Its two eyes are polygons of the core's,
+-- which look about by their texture (`Em36_core_me_mv`, `0x4a83b0`,
+-- `lib/eyes.lua`).
 --
 -- `e:flags` is the word at `+0x226`, and `e:var` and `e:set_var` are the
 -- other fields of the original's work from `+0x218` on.
+
+local eyes = require("/lib/eyes")
 
 local K_MODE <const> = 0 -- `+0x218`: the core's mode.
 local K_STEP <const> = 1 -- `+0x219`: the step of that mode.
@@ -70,6 +73,16 @@ local CORE_OFS <const> = 21
 local CORE_X <const> = 22
 local CORE_Z <const> = 23
 local HELD_FLAGS <const> = 24 -- `+0x226` as the work's memory held it.
+-- `Em36_Me` (`0x52ad04`), the two eyes' own.
+local EYES <const> = { 25, 25 + eyes.FIELDS }
+
+-- Each eye's polygons on part 2, from 0: triangles and quads (`0x52ace0` to
+-- `0x52acfc`). Either looks 15 texels away from the middle and no more.
+local EYE_POLYGONS <const> = {
+    { { 3, 4, 122, 123, 133, 150, 194, 201, 205 }, { 218, 219 } },
+    { { 0, 1, 2, 59, 60, 97, 189, 190 }, { 39, 53, 91, 92 } },
+}
+local EYE_MOST <const> = 15
 
 -- The core's place on part 0 (part 2's `Pos_x` and `Pos_y`).
 local CORE_AT_X <const> = 0x708
@@ -139,6 +152,8 @@ local function init(e)
             e:set_var(index, 0)
         end
     end
+    eyes.reset(e, EYES[1])
+    eyes.reset(e, EYES[2])
     -- `Atd[0]`: `Ofs_x` -2000, `Ofs_y` -1500, `At_w`, `At_d`, `W` and `D`
     -- 6000 and `At_h` 1500.
     e:set_body_box(-1500, 6000, 1500, 6000)
@@ -889,6 +904,8 @@ local function die(e)
         e:set_timer(0, (left - 1) & 0xFFFF)
         if left == 0 then
             e:set_flags(e:flags() | F_EYES_STILL)
+            eyes.look(e, EYES[1], 0, 0)
+            eyes.look(e, EYES[2], 0, 0)
             e:set_routine(2, 3)
             e:clip(10, 0, 0x1F)
         end
@@ -1384,13 +1401,19 @@ function update(e)
         die(e)
     end
     count_down(e, BITE_WAIT)
-    -- Each eye looks somewhere new, by two `Rnd`s (`Em36_core_set_dest`).
+    -- Each eye looks somewhere new, by two `Rnd`s (`Em36_core_set_dest`),
+    -- the first of them across.
     if e:flags() & F_EYES_STILL == 0 then
         local frame = e:move_cnt() & 0xF
         if frame == 0 or frame == 7 then
-            e:rnd()
-            e:rnd()
+            local across = 15 - e:rnd() % 30
+            local down = 15 - e:rnd() % 30
+            eyes.look(e, EYES[frame == 0 and 1 or 2], down, across)
         end
+    end
+    for eye = 1, 2 do
+        local polygons = EYE_POLYGONS[eye]
+        eyes.move(e, EYES[eye], 2, polygons[1], polygons[2], EYE_MOST)
     end
     quake(e)
     die_wait(e)

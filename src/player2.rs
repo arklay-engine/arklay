@@ -620,7 +620,10 @@ pub struct Work {
     /// The parts that draw another of the model's meshes, and which: what a
     /// script gave their `pTmd` and `pPacket`.
     pub meshes: Vec<(u8, u8)>,
-    /// The model's mesh with those shapes and meshes, once it has been drawn.
+    /// The polygons whose texture a script has moved (`Texture_Move_GTx`).
+    pub texture_shifts: Vec<crate::model::TextureShift>,
+    /// The model's mesh with those shapes, meshes and textures, once it has
+    /// been drawn.
     pub(crate) morphed: std::sync::OnceLock<std::sync::Arc<crate::model::Tmd>>,
     /// `Parts0_pos_y`: the scale of the first part's height, `0x1000` being 1.
     pub(crate) parts0_y: i32,
@@ -1198,6 +1201,21 @@ impl Work {
         self.morphed = std::sync::OnceLock::new();
     }
 
+    /// Some polygons of a part take the texels `shift` moves them to from now
+    /// on, in place of where the last shift of the same ones had them.
+    pub(crate) fn shift_texture(&mut self, shift: crate::model::TextureShift) {
+        let same = |other: &&mut crate::model::TextureShift| {
+            (other.part, &other.triangles, &other.quads)
+                == (shift.part, &shift.triangles, &shift.quads)
+        };
+        match self.texture_shifts.iter_mut().find(same) {
+            Some(last) if last.by == shift.by => return,
+            Some(last) => last.by = shift.by,
+            None => self.texture_shifts.push(shift),
+        }
+        self.morphed = std::sync::OnceLock::new();
+    }
+
     /// What the work adds to a body's `pose`: its height and its head.
     pub fn set_parts0_y(&mut self, scale: i32) {
         self.parts0_y = scale;
@@ -1665,6 +1683,7 @@ impl Default for Work {
             joint_offsets: Vec::new(),
             morphs: Vec::new(),
             meshes: Vec::new(),
+            texture_shifts: Vec::new(),
             morphed: std::sync::OnceLock::new(),
             parts0_y: 0x1000,
             part0_y: None,

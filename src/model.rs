@@ -105,6 +105,40 @@ impl TmdObject {
     }
 }
 
+/// What `Texture_Move_GTx` has moved some of a part's polygons to: texels
+/// `by` across and down from the model's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextureShift {
+    pub part: u8,
+    /// The part's triangles and quads, each by its place among its kind.
+    pub triangles: Vec<u8>,
+    pub quads: Vec<u8>,
+    pub by: [u8; 2],
+}
+
+impl TextureShift {
+    /// The shift on its part's `object`, whose first `triangles` primitives
+    /// are its triangles and the rest its quads' halves. One the part hasn't
+    /// is left out, and a coordinate wraps in its byte.
+    pub fn apply(&self, object: &mut TmdObject, triangles: usize) {
+        let halves = self.quads.iter().flat_map(|&quad| {
+            let first = triangles + usize::from(quad) * 2;
+            [first, first + 1]
+        });
+        let own = self.triangles.iter().map(|&index| usize::from(index));
+        for index in own.filter(|&index| index < triangles).chain(halves) {
+            let Some(prim) = object.prims.get_mut(index) else {
+                continue;
+            };
+            for corner in &mut prim.uv {
+                for (at, by) in corner.iter_mut().zip(self.by) {
+                    *at = at.wrapping_add(by);
+                }
+            }
+        }
+    }
+}
+
 /// A parsed TMD mesh, usually one animated body part per object.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Tmd {
@@ -233,6 +267,9 @@ pub struct Emd {
     pub texture: Texture8,
     /// An RE2 EMD's vertex animations (`pSa_dat`), from its first chunk.
     pub morphs: Vec<PartMorph>,
+    /// How many of each part's primitives are the triangles of an RE2 EMD's
+    /// MD1: the rest are the halves of its quads, two by two.
+    pub triangles: Vec<u16>,
     /// How RE 2 lays a character's texture out for Direct3D; `None` for a
     /// model of any other kind.
     pub marni: Option<MarniLayout>,
@@ -338,6 +375,7 @@ impl Emd {
             + mesh
             + banks
             + morphs
+            + self.triangles.len() * size_of::<u16>()
             + texture
             + keyframes(&self.keyframes)
             + keyframes(&self.damage_keyframes)
@@ -502,6 +540,29 @@ mod tests {
             quad: None,
             uv_nudge: [0; 3],
         }
+    }
+
+    /// `Texture_Move_GTx`: the numbers are within the triangles and within the
+    /// quads, whose two halves move together, the others stay, a coordinate
+    /// wraps in its byte, and one the part hasn't moves nothing.
+    #[test]
+    fn a_texture_shift_moves_its_own_triangles_and_quads() {
+        let mut object = TmdObject {
+            prims: vec![prim(0, 0, true); 2 + 2 * 2],
+            ..Default::default()
+        };
+        object.prims[1].uv = [[250, 3], [0, 0], [10, 20]];
+        let shift = TextureShift {
+            part: 0,
+            triangles: vec![1, 2, 9],
+            quads: vec![1, 9],
+            by: [8, 0xFC],
+        };
+        shift.apply(&mut object, 2);
+        let uv: Vec<_> = object.prims.iter().map(|prim| prim.uv).collect();
+        let (still, moved) = ([[0; 2]; 3], [[8, 0xFC]; 3]);
+        let own = [[2, 0xFF], [8, 0xFC], [18, 16]];
+        assert_eq!(uv, [still, own, still, still, moved, moved]);
     }
 
     /// A zombie's part on page 1 (palette row 0x1E1) moved to page 3 takes

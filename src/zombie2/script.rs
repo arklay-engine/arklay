@@ -1212,6 +1212,20 @@ impl UserData for Api {
             e.em().work().set_mesh(part, mesh);
             Ok(())
         });
+        // `Texture_Move_GTx`, by where the polygons' texture is from the
+        // model's own and not by the step to it.
+        methods.add_method_mut(
+            "shift_texture",
+            |_, e, (part, triangles, quads, u, v): (u8, Vec<u8>, Vec<u8>, i64, i64)| {
+                e.em().work().shift_texture(crate::model::TextureShift {
+                    part,
+                    triangles,
+                    quads,
+                    by: [u as u8, v as u8],
+                });
+                Ok(())
+            },
+        );
         // `Sa_parts_allmv`: the part's own vertices and its children's places
         // by its morph's weights, as the model's morph data has them.
         methods.add_method_mut(
@@ -2885,22 +2899,33 @@ mod tests {
         assert_eq!(repeated_names(&names), ["pos"]);
     }
 
-    /// `script` under the `require` that hands it `lib/spurt.lua`, as the
-    /// pack's loader does.
-    fn with_spurt(script: &str) -> String {
+    /// `script` under a `require` that hands it the library `name`, which is
+    /// `library`, as the pack's loader does.
+    fn with_library(script: &str, name: &str, library: &str) -> String {
         format!(
             "local function require(name)
-                 assert(name == '/lib/spurt')
+                 assert(name == '{name}')
                  return (function()
-                     {}
+                     {library}
                  end)()
              end
-             {script}",
-            include_str!("../../games/re2/lib/spurt.lua")
+             {script}"
         )
     }
 
-    const SCRIPTS: [&str; 16] = [
+    /// `script` with `lib/spurt.lua`.
+    fn with_spurt(script: &str) -> String {
+        let library = include_str!("../../games/re2/lib/spurt.lua");
+        with_library(script, "/lib/spurt", library)
+    }
+
+    /// `script` with `lib/eyes.lua`.
+    fn with_eyes(script: &str) -> String {
+        let library = include_str!("../../games/re2/lib/eyes.lua");
+        with_library(script, "/lib/eyes", library)
+    }
+
+    const SCRIPTS: [&str; 19] = [
         include_str!("../../games/re2/enemy/20/enemy.lua"),
         include_str!("../../games/re2/enemy/21/enemy.lua"),
         include_str!("../../games/re2/enemy/23/enemy.lua"),
@@ -2913,6 +2938,9 @@ mod tests {
         include_str!("../../games/re2/enemy/2d/enemy.lua"),
         include_str!("../../games/re2/enemy/2f/enemy.lua"),
         include_str!("../../games/re2/enemy/34/enemy.lua"),
+        include_str!("../../games/re2/enemy/36/enemy.lua"),
+        include_str!("../../games/re2/enemy/37/enemy.lua"),
+        include_str!("../../games/re2/lib/eyes.lua"),
         include_str!("../../games/re2/lib/ivy.lua"),
         include_str!("../../games/re2/lib/spurt.lua"),
         include_str!("../../games/re2/lib/licker.lua"),
@@ -4935,9 +4963,11 @@ mod tests {
             for library in ["math.", "os.", "io.", "utf8.", "debug.", "coroutine."] {
                 assert!(!script.contains(library), "{library} isn't in the sandbox");
             }
-            // The pack's `require`, for the scripts that share `lib/spurt.lua`.
+            // The pack's `require`, for the scripts that share a library.
             if script.contains("require(\"/lib/spurt\")") {
                 lua.load(with_spurt(script)).exec().unwrap();
+            } else if script.contains("require(\"/lib/eyes\")") {
+                lua.load(with_eyes(script)).exec().unwrap();
             } else {
                 lua.load(script).exec().unwrap();
             }
@@ -19039,7 +19069,7 @@ mod tests {
         }
 
         fn body(setup: &str, ticks: usize, names: &[&str]) -> (mlua::Lua, Vec<String>) {
-            g5(BODY, setup, ticks, names)
+            g5(&super::with_eyes(BODY), setup, ticks, names)
         }
 
         fn arm(setup: &str, ticks: usize, names: &[&str]) -> (mlua::Lua, Vec<String>) {
@@ -19344,6 +19374,69 @@ mod tests {
                 );
             }
             assert_eq!(draws("MOVE_CNT = 0 FLAGS = 8"), 0);
+        }
+
+        /// `Em36_core_me_mv`: an eye starts faster by a texel a tick toward
+        /// where it is to look (15 less each `Rnd`'s remainder by 30, the
+        /// first across and the second down), slows by a third as it passes
+        /// it, stops on it, and goes no further than 15 texels. The move's
+        /// own frames 0 and 7 are the first eye's and the second's.
+        #[test]
+        fn an_eye_turns_to_where_it_is_to_look() {
+            let looks = |setup: &str, ticks: usize, polygons: &str| -> Vec<String> {
+                // Both eyes have been drawn (the last of their fields).
+                let still = "w.r = { [0] = 1, 0, 5, 0 } w.vars[1] = 1
+                    w.vars[35], w.vars[46] = 1, 1
+                    function e:shift_texture(part, triangles, quads, u, v)
+                        LOG[#LOG + 1] = 'eye' .. table.concat(quads, '/') .. ' '
+                            .. part .. ' ' .. #triangles .. ' ' .. u .. ' ' .. v
+                    end ";
+                let name = format!("eye{polygons} ");
+                let (_, log) = body(&[still, setup].concat(), ticks, &[&name]);
+                log.iter()
+                    .map(|call| call.strip_prefix(&name).unwrap().to_owned())
+                    .collect()
+            };
+            let (first, second) = ("218/219", "39/53/91/92");
+            // 5 across and 4 up, on the first eye, from the move's frame 0.
+            let turn = "MOVE_CNT = 0 w.draws = { 10, 19 } ";
+            let mut log = looks(turn, 1, first);
+            assert_eq!(log, ["2 9 1 -1"]);
+            assert_eq!(looks(turn, 1, second), ["2 8 0 0"]);
+            let later = "w.vars[25 + 2], w.vars[25 + 3] = -4, 5 MOVE_CNT = 1 ";
+            log = looks(later, 9, first);
+            let across = [1, 3, 6, 7, 7, 6, 4, 4, 5];
+            let down = [-1, -3, -6, -7, -7, -6, -4, -4, -4];
+            let course: Vec<String> = across
+                .iter()
+                .zip(down)
+                .map(|(across, down)| format!("2 9 {across} {down}"))
+                .collect();
+            assert_eq!(log, course);
+            // Past the edge it stays on it, and comes back from there.
+            let edge = "w.vars[36 + 2], w.vars[36 + 3] = -14, 15 MOVE_CNT = 1 ";
+            log = looks(edge, 9, second);
+            assert_eq!(log[3..5], ["2 8 10 -10", "2 8 15 -15"]);
+            assert_eq!(log[8], "2 8 15 -14");
+            // The second eye is told on the move's frame 7, and neither
+            // moves while `+0x226`'s 8 is up and they look ahead.
+            let seventh = "MOVE_CNT = 7 w.draws = { 0, 29 } ";
+            assert_eq!(looks(seventh, 1, second), ["2 8 1 -1"]);
+            assert_eq!(looks(seventh, 1, first), ["2 9 0 0"]);
+            assert_eq!(looks("MOVE_CNT = 0 FLAGS = 8", 1, first), ["2 9 0 0"]);
+            // The steps before the core's first draw turn the eye and not its
+            // texture (`0x6806b0`'s object): one here, in view at once, and
+            // all while it stands out of the cut's view or is hidden.
+            let undrawn = [later, "w.vars[35] = 0 "].concat();
+            let seen = [&undrawn, "function e:in_cut_view() return true end "].concat();
+            assert_eq!(
+                looks(&seen, 4, first),
+                ["2 9 0 0", "2 9 2 -2", "2 9 5 -5", "2 9 6 -6"]
+            );
+            let away = [&undrawn, "function e:in_cut_view() return false end "].concat();
+            assert_eq!(looks(&away, 4, first), ["2 9 0 0"; 4]);
+            let hidden = [&seen, "HIDDEN = 4 "].concat();
+            assert_eq!(looks(&hidden, 4, first), ["2 9 0 0"; 4]);
         }
 
         /// `Em36_mv_quake`: `fg_status`'s 8 while a hit's count runs, while

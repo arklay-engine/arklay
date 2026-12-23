@@ -393,6 +393,7 @@ mod tests {
                 stp: Vec::new(),
             },
             morphs: Vec::new(),
+            triangles: Vec::new(),
             marni: None,
         }
     }

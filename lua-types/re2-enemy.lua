@@ -497,6 +497,16 @@ function Re2EnemyApi:morph(part, ...) end
 ---@param mesh integer The mesh, by its place in the model (part `n`'s own is `n`).
 function Re2EnemyApi:draw_mesh(part, mesh) end
 
+---`Texture_Move_GTx`: have some polygons of a part show the texels `u` across
+---and `v` down from the model's own, until the next call for the same ones.
+---Each coordinate wraps at 256.
+---@param part integer
+---@param triangles integer[] The part's triangles, by number from 0.
+---@param quads integer[] Its quads, by theirs.
+---@param u integer
+---@param v integer
+function Re2EnemyApi:shift_texture(part, triangles, quads, u, v) end
+
 ---`FUN_004e0070`: every part's place blended by the weights of `part`'s morph.
 ---@param part integer The morphing part.
 ---@param ... integer The weight of each shape.

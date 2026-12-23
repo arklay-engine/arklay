@@ -20836,8 +20836,9 @@ fn re2_parts_left_out(
 }
 
 /// A character's mesh with the parts its script has shaped (`e:morph`), as
-/// `Sa_parts_allmv` writes their vertices, and those it has given another
-/// mesh (`e:draw_mesh`); none for one with no such part. It is kept on the
+/// `Sa_parts_allmv` writes their vertices, those it has given another mesh
+/// (`e:draw_mesh`) and the polygons whose texture it has moved
+/// (`e:shift_texture`); none for one with no such part. It is kept on the
 /// work until one of them changes.
 fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::model::Tmd>> {
     if let Some(mesh) = work.morphed.get() {
@@ -20860,6 +20861,16 @@ fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::mo
         if usize::from(part) < objects.len() {
             let mesh = mesh.get_or_insert_with(|| model.mesh.clone());
             mesh.objects[usize::from(part)] = object.clone();
+        }
+    }
+    for shift in &work.texture_shifts {
+        let part = usize::from(shift.part);
+        let Some(&triangles) = model.triangles.get(part) else {
+            continue;
+        };
+        if part < model.mesh.objects.len() {
+            let mesh = mesh.get_or_insert_with(|| model.mesh.clone());
+            shift.apply(&mut mesh.objects[part], usize::from(triangles));
         }
     }
     mesh.map(|mesh| Arc::clone(work.morphed.get_or_init(|| Arc::new(mesh))))
@@ -45414,6 +45425,7 @@ return M
                     stp: Vec::new(),
                 },
                 morphs: Vec::new(),
+                triangles: Vec::new(),
                 marni: None,
             },
             emw: Emw {
@@ -55281,6 +55293,7 @@ end
                 stp: Vec::new(),
             },
             morphs: Vec::new(),
+            triangles: Vec::new(),
             marni: None,
         }
     }
@@ -56722,6 +56735,57 @@ end
         work.set_morph(1, &[0x800]);
         let half = re2_morphed(&work, &model).unwrap();
         assert_eq!(half.objects[1].vertices, [[0x81, 0, 0]]);
+    }
+
+    /// The polygons a script moved the texture of are drawn with it moved from
+    /// the model's own, and not from where the last call had them.
+    #[test]
+    fn re2_a_shifted_texture_counts_from_the_models_own() {
+        let object = || crate::model::TmdObject {
+            prims: vec![
+                crate::model::TmdPrim {
+                    vertices: [0; 3],
+                    normals: [0; 3],
+                    uv: [[10, 20]; 3],
+                    clut: 0,
+                    tsb: 0,
+                    textured: true,
+                    blend: false,
+                    mix: crate::model::PacketMix::Weighted,
+                    raw_y: false,
+                    flat_color: None,
+                    quad: None,
+                    uv_nudge: [0; 3],
+                };
+                3
+            ],
+            ..Default::default()
+        };
+        let mut model = synthetic_npc_model();
+        model.mesh.objects = vec![object(), object()];
+        model.triangles = vec![1, 1];
+        let mut work = crate::player2::Work::default();
+        let shift = |part, quad: &[u8], u| crate::model::TextureShift {
+            part,
+            triangles: vec![],
+            quads: quad.to_vec(),
+            by: [u, 0],
+        };
+        let drawn = |work: &crate::player2::Work| -> Vec<Vec<u8>> {
+            let mesh = re2_morphed(work, &model).unwrap();
+            let across = |o: &crate::model::TmdObject| o.prims.iter().map(|p| p.uv[0][0]).collect();
+            mesh.objects.iter().map(across).collect()
+        };
+        work.shift_texture(shift(1, &[0], 5));
+        assert_eq!(drawn(&work), [[10, 10, 10], [10, 15, 15]]);
+        work.shift_texture(shift(1, &[0], 0xFF));
+        assert_eq!(drawn(&work), [[10, 10, 10], [10, 9, 9]]);
+        // The same again keeps the mesh, and a part the model hasn't is left.
+        let mesh = re2_morphed(&work, &model).unwrap();
+        work.shift_texture(shift(1, &[0], 0xFF));
+        assert!(Arc::ptr_eq(&re2_morphed(&work, &model).unwrap(), &mesh));
+        work.shift_texture(shift(7, &[0], 1));
+        assert_eq!(drawn(&work), [[10, 10, 10], [10, 9, 9]]);
     }
 
     /// A part whose script gave it another mesh's `pTmd` and `pPacket` draws
