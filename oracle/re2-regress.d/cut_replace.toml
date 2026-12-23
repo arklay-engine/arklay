@@ -17,8 +17,8 @@ expect = "match"
 requires = ["zm0.r1 == 15", "zm0.r2 == 3", "cam == 1"]
 frames = [344, 1371]
 frame_stride = 8
-# 0.11 measured (0.13 while Mr. X was drawn outside camera 1's quad); the worst, 0.63 on 408, is the dust at his feet
-frame_max_mean = 0.21
+# 0.09 measured (0.14 while Mr. X was drawn outside camera 1's quad, with 1.25 on 384)
+frame_max_mean = 0.19
 record = "--warp 20C:-10500:0:-17500:3072:1 --flag 1:1 --flag 4:78 --life 200"
 
 # The same, and then on up the corridor past camera 1's zone to camera 8 (z above -13397), which the swap has made
@@ -36,6 +36,6 @@ expect = "match"
 requires = ["zm0.r1 == 15", "zm0.r2 == 3", "cam == 1", "p.z > -13397"]
 frames = [344, 1399]
 frame_stride = 8
-# 0.10 measured (0.13 before, with 1.25 on 384)
-frame_max_mean = 0.20
+# 0.08 measured (0.13 before, with 1.25 on 384)
+frame_max_mean = 0.18
 record = "--warp 20C:-10500:0:-17500:3072:1 --flag 1:1 --flag 4:78 --life 200"
