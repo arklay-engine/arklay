@@ -8931,10 +8931,13 @@ impl GameSession {
                 .as_deref()
                 .map_or(changed, |log| log.apply(changed))
         });
+        // An edit that leaves a variable as the first pass did is one too when
+        // the boot had it otherwise: the first pass read the boot's.
+        let boot_vars = self.re2_boot_vars.unwrap_or(vars);
         let written = |log: &crate::scd2::host::AuthoredFlags| {
-            let now = self.game.re2.vars.iter().zip(vars);
+            let now = self.game.re2.vars.iter().zip(vars.iter().zip(boot_vars));
             let mut edits = log.vars.iter().zip(now);
-            edits.any(|(&written, (&now, before))| written && now != before)
+            edits.any(|(&written, (now, (first, boot)))| written && (now != first || *now != boot))
         };
         // A room's scripts read the flags, the variables and the stream as
         // they start.
@@ -19448,6 +19451,11 @@ const RE2_GAME_CLEAR: u8 = 10;
 const RE2_GOSUB: u8 = 0x18;
 /// How long [`simulate_re2_event`] plays the event.
 const RE2_EVENT_TICKS: usize = 7200;
+/// How long the player has to keep the input before an event counts as over
+/// while a task it may have started still runs: a scene can hand it over and
+/// take it again. The longest any does is 1,466 ticks (room 1021's `main_12`),
+/// and room 500's `main_02` does for 880 while the arm reaches in.
+const RE2_EVENT_FREE_TICKS: usize = 1800;
 
 /// The result of [`simulate_re2_event`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19463,15 +19471,17 @@ pub struct SimulatedRe2Event {
 pub enum Re2EventEnd {
     /// The player had the input back after this many ticks of the event.
     Ended(usize),
-    /// The room's entry had played the event itself, and handed the input
-    /// over.
+    /// The room's entry had played the event itself, and the player had the
+    /// input back for `RE2_EVENT_FREE_TICKS`.
     Entered,
     /// The room was left by a door.
     Left(RoomId),
     /// The event ended the game: its results.
     Finished,
-    /// The event killed the player.
+    /// The player died, with the input theirs.
     Died,
+    /// The player died in a scene that still held the input.
+    DiedHeld,
     /// The input was still held when the ticks ran out: where, and each
     /// running task.
     Held(String),
@@ -19617,13 +19627,19 @@ pub fn simulate_re2_event(
         let who = who.join("; ");
         format!("by {up}; fg_stop {stop:08x}; {running}; {who}")
     };
-    let over = |session: &GameSession| {
+    // `held` is whether the tick found the input stopped.
+    let over = |session: &GameSession, held: bool| {
         if session.loaded.id != id {
             Some(Re2EventEnd::Left(session.loaded.id))
         } else if session.game.re2_result.is_some() || session.game.re2.flag(0, RE2_GAME_CLEAR) {
             Some(Re2EventEnd::Finished)
         } else {
-            session.re2_die.is_some().then_some(Re2EventEnd::Died)
+            let end = if held {
+                Re2EventEnd::DiedHeld
+            } else {
+                Re2EventEnd::Died
+            };
+            session.re2_die.is_some().then_some(end)
         }
     };
     let mut started = std::collections::BTreeSet::new();
@@ -19639,7 +19655,11 @@ pub fn simulate_re2_event(
     let end = 'play: {
         let mut entered = 0;
         let mut played = false;
-        for tick in 0..RE2_EVENT_ENTRY_TICKS {
+        for tick in 0..RE2_EVENT_ENTRY_TICKS + RE2_EVENT_TICKS {
+            if tick >= RE2_EVENT_ENTRY_TICKS && !played {
+                break;
+            }
+            let held = session.game.re2.input_stopped();
             play(&mut session, tick)?;
             played = note(&session);
             entered = if up(&session).is_empty() {
@@ -19647,18 +19667,21 @@ pub fn simulate_re2_event(
             } else {
                 0
             };
-            if let Some(over) = over(&session) {
+            if let Some(over) = over(&session, held) {
                 break 'play over;
             }
-            if entered == 10 {
+            if entered >= if played { RE2_EVENT_FREE_TICKS } else { 10 } {
                 break;
             }
         }
+        if played {
+            break 'play match entered {
+                0 => Re2EventEnd::Held(tasks(&mut session)),
+                _ => Re2EventEnd::Entered,
+            };
+        }
         if entered < 10 {
             break 'play Re2EventEnd::EntryHeld(tasks(&mut session));
-        }
-        if played {
-            break 'play Re2EventEnd::Entered;
         }
         // A room marks what it has shown as it comes in (`if (ck(4, 26, 0)) {
         // set(4, 26, 1); ... }`): the areas it put down with that are there,
@@ -19700,13 +19723,14 @@ pub fn simulate_re2_event(
         session.game.re2.pending_events.push((10, setup.event));
         let mut back = 0;
         for tick in 0..RE2_EVENT_TICKS {
+            let held = session.game.re2.input_stopped();
             play(&mut session, tick)?;
             note(&session);
-            if let Some(over) = over(&session) {
+            if let Some(over) = over(&session, held) {
                 break 'play over;
             }
             back = if up(&session).is_empty() { back + 1 } else { 0 };
-            if back >= 300 || (back >= 30 && running(&session).len() <= idle) {
+            if back >= RE2_EVENT_FREE_TICKS || (back >= 30 && running(&session).len() <= idle) {
                 break 'play Re2EventEnd::Ended(tick + 1);
             }
         }
@@ -55418,6 +55442,22 @@ proc main_00 { evt_end(0); }",
         session.finish_authoring(baseline, false);
         assert!(session.game.re2.flag(4, 7));
         assert_eq!(session.game.re2.vars[32], 14);
+        // And one written as the first pass left it, which that pass read
+        // otherwise.
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1\n#game re2\nproc init_00 { evt_end(0); }\nproc main_00 { if (cmp(0, 32, 0, 14)) { set(4, 7, 1); } save(32, 14); evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.game.re2.vars[32] = 0;
+        session.game.re2.set_flag(4, 7, 0);
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        assert_eq!(session.game.re2.vars[32], 14, "the first pass's write");
+        assert!(!session.game.re2.flag(4, 7));
+        let baseline = session.author_baseline();
+        session.game.re2.author_var(32, 14);
+        session.finish_authoring(baseline, false);
+        assert!(session.game.re2.flag(4, 7));
     }
 
     /// The room's script set-up clears `fg_room`'s first word before the

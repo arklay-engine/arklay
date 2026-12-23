@@ -1282,8 +1282,20 @@ struct Re2Start {
 }
 
 impl Re2Start {
-    /// This one, reached by `way`.
+    /// This one, reached by `way`. When the two can't both hold, the way
+    /// changes a flag it has asked for before it comes here (room 10B's
+    /// `main_05` asks for 4:18 down, raises it, and starts `main_0A`, which
+    /// asks for it up), so this one's own hold.
     fn after(&self, way: &Self) -> Self {
+        let start = self.with(way);
+        if start.contradicts() {
+            return self.clone();
+        }
+        start
+    }
+
+    /// This one under `way`'s flags and variables too.
+    fn with(&self, way: &Self) -> Self {
         let mut start = self.clone();
         start.flags.extend(&way.flags);
         start.vars.extend(&way.vars);
@@ -1301,6 +1313,17 @@ impl Re2Start {
             .iter()
             .any(|flag| self.flags.contains(&opposite(flag)))
     }
+
+    /// What it asks for, as `4:52 !4:26 v27=1545`.
+    fn asked(&self) -> String {
+        let flags = self.flags.iter().map(|&(bank, index, raised)| {
+            let not = if raised { "" } else { "!" };
+            format!(" {not}{bank}:{index}")
+        });
+        let vars = self.vars.iter();
+        let vars = vars.map(|(var, value)| format!(" v{var}={value}"));
+        flags.chain(vars).collect()
+    }
 }
 
 /// What a room's main procedures start.
@@ -1311,6 +1334,8 @@ struct Re2Events {
     /// The other procedures that raise the input stop and that something
     /// starts or calls: parts of an event, most of them.
     parts: Vec<Re2Start>,
+    /// The procedures that raise the input stop and that something reaches.
+    stops: Vec<u8>,
 }
 
 /// The events a room's scripts start, each with the flags the `if`s around
@@ -1326,8 +1351,9 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
     /// The variables that hold more than the room's own play: the last room,
     /// and who the player is.
     const KEPT_VARS: [i64; 2] = [27, 32];
-    /// The most ways to one procedure that are followed.
-    const WAYS: usize = 8;
+    /// The most ways to one procedure that are followed: more than any room
+    /// has.
+    const WAYS: usize = 64;
     /// An `if` or an `else`: where it ends, and the tests it passes on.
     struct Block {
         end: usize,
@@ -1414,7 +1440,8 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
                     [_, _, GOSUB, event, ..] if values[1] == EVENT_AREA => (By::Area, event),
                     _ => continue,
                 },
-                "evt_exec" => (By::Start, values[2]),
+                // `evt_chain` starts it on the task's own place.
+                "evt_exec" | "evt_chain" => (By::Start, values[2]),
                 "gosub" => (By::Call, values[0]),
                 _ => continue,
             };
@@ -1446,6 +1473,7 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
     let mut events = Re2Events {
         first: Vec::new(),
         parts: Vec::new(),
+        stops: Vec::new(),
     };
     let mut grown = true;
     while grown {
@@ -1458,7 +1486,8 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
             }
             for way in ways[*from].clone() {
                 let start = lead.after(&way);
-                if !start.contradicts() && ways[to].len() < WAYS && !ways[to].contains(&start) {
+                if !start.contradicts() && !ways[to].contains(&start) {
+                    assert!(ways[to].len() < WAYS, "main_{to:02X} has more ways");
                     ways[to].push(start);
                     grown = true;
                 }
@@ -1483,6 +1512,8 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
             }
         }
     }
+    let reached = (2..count).filter(|&index| stops[index] && !ways[index].is_empty());
+    events.stops = reached.map(|index| index as u8).collect();
     events
 }
 
@@ -1515,7 +1546,7 @@ fn re2_doors(scripts: &arklay::scd2::Scripts) -> Vec<([u8; 2], arklay::engine::R
 /// event's own scripts don't ask for it: the event's room and procedure, and
 /// the flag. In each the room's arrival scene, which the flag marks as shown,
 /// leads the player out before they could walk to the event: Marvin's in 202,
-/// Ada's in 607 and scenario B's lift ride into 700.
+/// Ada's (scenario B: Sherry's) in 607 and scenario B's lift ride into 700.
 const STORY_FLAGS: [(&str, u8, (u8, u8, bool)); 6] = [
     ("2021", 0x02, (4, 7, true)),
     ("6070", 0x0B, (4, 130, true)),
@@ -1525,25 +1556,42 @@ const STORY_FLAGS: [(&str, u8, (u8, u8, bool)); 6] = [
     ("7001", 0x04, (4, 138, true)),
 ];
 
-/// The events that only play to their end from some of the places the walk
-/// tries, each looked at. Room 216's scene with Ada holds a Leon who stands
-/// where her body and the fence push him out of the area, which the original
-/// does too, so nobody can start it there.
-const SOME_PLACES: [&str; 2] = ["2160 A main_02", "2160 B main_02"];
+/// The events that fail in a place the walk tries before one they play to
+/// their end from, each looked at, with what comes of the tries that fail.
+/// The walk stops at the first place that works, so this isn't every event
+/// that can hold the player somewhere: room 30A's `main_03` and room 614's do
+/// from places it doesn't come to, and so they do in the original. Room 216's
+/// scene with Ada holds a Leon who starts it where her body and the fence push
+/// him out of its area. The original pushes him out too, so nobody can start
+/// it there.
+const SOME_PLACES: [(&str, &str); 2] = [
+    ("2160 A main_02 !4:89", "held: by the input stop"),
+    ("2160 B main_02 !4:89", "held: by the input stop"),
+];
 
 /// The events the walk can't play. Ada's scene in room 410 starts as she
 /// comes in, and leaves the room before she can walk to the area of
 /// `main_0F`. She comes from room 409: from the room's other door, which she
 /// never uses, the scene would wait for a walk that the ledge stops. Room
 /// 617's `main_0D` starts as G changes in the fight and waits for a mark he
-/// sets while he does; the oracle's `g4_second_617` plays it.
-const NEVER_PLAYED: [&str; 6] = [
-    "4100 A main_0F",
-    "4100 B main_0F",
-    "6170 A main_0D",
-    "6170 B main_0D",
-    "6171 A main_0D",
-    "6171 B main_0D",
+/// sets while he does, so here, where he hasn't been fought, it waits for
+/// ever; the oracle's `g4_second_617` plays it.
+///
+/// With each, what its tries may come to, separated by `|`.
+const NEVER_PLAYED: [(&str, &str); 7] = [
+    ("4100 A main_0F !1:1 v32=14", "never ran|the entry holds"),
+    (
+        "4100 B main_0F 1:1 !29:3 v32=14",
+        "never ran|the entry holds",
+    ),
+    (
+        "4100 B main_0F 1:1 29:3 v32=14",
+        "never ran|the entry holds",
+    ),
+    ("6170 A main_0D", "held: by the input stop"),
+    ("6170 B main_0D", "held: by the input stop"),
+    ("6171 A main_0D", "held: by the input stop"),
+    ("6171 B main_0D", "held: by the input stop"),
 ];
 
 /// Every event of the game's rooms hands the player their input back: one that
@@ -1553,10 +1601,12 @@ const NEVER_PLAYED: [&str; 6] = [
 /// two procedures start. A part of an event that raises the input stop and
 /// that none of those reached is then started by itself.
 ///
-/// Every one of them has to run, but for [`NEVER_PLAYED`], or the walk fails
-/// too. What it doesn't show:
-/// the questions are all answered yes, the player holds no item and can't die,
-/// and an event sees no more of the story than its own scripts ask for.
+/// Every one of them has to run, and so has every procedure that raises the
+/// stop, but for [`NEVER_PLAYED`], or the walk fails too. What it doesn't show:
+/// a procedure that ran needn't have come to its own stop (some wait for an
+/// item or a camera first), the questions are all answered yes, the player
+/// holds no item, no blow kills them but a hold that does by itself, and an
+/// event sees no more of the story than its own scripts ask for.
 ///
 /// `ARKLAY_RE2_ROOMS` names the rooms to walk, by prefix and separated by
 /// commas (`6,70`), so the walk can be shared out over several processes.
@@ -1578,6 +1628,10 @@ fn no_event_holds_the_player_for_good() {
     // Where the doors of the game put the player down, by room.
     let mut entrances = HashMap::<_, Vec<Re2Entrance>>::new();
     let (mut first, mut parts) = (Vec::<Job>::new(), Vec::<Job>::new());
+    // The procedures that raise the input stop, each of which has to run, and
+    // the entries of `STORY_FLAGS` that a start takes.
+    let mut wanted = HashSet::new();
+    let mut story_used = HashSet::new();
     for id in ids {
         let loaded = arklay::room::load(pack, id).unwrap();
         let Some(scripts) = loaded.re2_scripts(pack).unwrap() else {
@@ -1592,17 +1646,23 @@ fn no_event_holds_the_player_for_good() {
             continue;
         }
         let events = re2_events(&scripts);
+        let (mut asked_for, mut others) = (HashSet::new(), HashSet::new());
         for (jobs, starts) in [(&mut first, events.first), (&mut parts, events.parts)] {
             for mut start in starts {
                 let story = STORY_FLAGS.iter();
                 let story = story.filter(|(room, event, _)| *room == code && *event == start.event);
-                start.flags.extend(story.map(|(.., flag)| *flag));
+                start.flags.extend(story.map(|entry| {
+                    story_used.insert(entry);
+                    entry.2
+                }));
                 // `fg_status`'s index 0 is the character, 1 scenario B and 6
                 // Extreme Battle.
                 let asks = |index, raised| start.flags.contains(&(1, index, raised));
                 if asks(0, id.player_flag == 0) || asks(6, true) {
+                    others.insert(start.event);
                     continue;
                 }
+                asked_for.insert(start.event);
                 for b in [false, true] {
                     if !asks(1, !b) {
                         jobs.push((id, start.clone(), b));
@@ -1610,13 +1670,19 @@ fn no_event_holds_the_player_for_good() {
                 }
             }
         }
+        // One that only the other character or Extreme Battle starts isn't
+        // this player's.
+        let stops = events.stops.into_iter();
+        let stops = stops.filter(|event| asked_for.contains(event) || !others.contains(event));
+        wanted.extend(stops.map(|event| (id, event)));
     }
     let saves = std::env::temp_dir().join(format!("arklay-re2-events-{}", std::process::id()));
     /// What came of a job's tries.
     #[derive(Default)]
     struct Played {
-        /// The tries that didn't get the event played to its end.
-        tries: Vec<String>,
+        /// The tries that didn't get the event played to its end: where, and
+        /// what came of it.
+        tries: Vec<(String, String)>,
         /// One did.
         ended: bool,
         /// The procedures that ran.
@@ -1646,6 +1712,7 @@ fn no_event_holds_the_player_for_good() {
                     played.started.extend(run.started);
                     match run.end {
                         Re2EventEnd::Held(how) => format!("held: {how}"),
+                        Re2EventEnd::DiedHeld => "died in it".into(),
                         Re2EventEnd::EntryHeld(how) => format!("the entry holds: {how}"),
                         end if !ran => format!("never ran: {end:?}"),
                         _ => {
@@ -1657,9 +1724,8 @@ fn no_event_holds_the_player_for_good() {
                 Err(err) => format!("failed: {err:#}"),
             };
             let with = if partner { "with" } else { "without" };
-            played
-                .tries
-                .push(format!("spot {spot} {with} a partner {how}"));
+            let place = format!("spot {spot} {with} a partner");
+            played.tries.push((place, how));
         }
         played
     };
@@ -1686,11 +1752,8 @@ fn no_event_holds_the_player_for_good() {
     };
     let named = |(id, start, b): &Job| {
         let scenario = if *b { "B" } else { "A" };
-        format!("{} {scenario} main_{:02X}", id.code(), start.event)
-    };
-    let told = |(_, start, _): &Job, played: &Played| {
-        let Re2Start { flags, vars, .. } = start;
-        format!("under {flags:?} {vars:?}: {:#?}", played.tries)
+        let (event, asked) = (start.event, start.asked());
+        format!("{} {scenario} main_{event:02X}{asked}", id.code())
     };
     let mut ran = HashSet::new();
     let (mut held, mut in_places) = (BTreeMap::new(), BTreeMap::new());
@@ -1698,39 +1761,59 @@ fn no_event_holds_the_player_for_good() {
         for (job, played) in jobs.iter().zip(walk(jobs)) {
             ran.extend(played.started.iter().map(|&proc| (job.0, proc)));
             if !played.ended {
-                held.insert(named(job), told(job, &played));
+                held.insert(named(job), played.tries);
             } else if !played.tries.is_empty() {
-                in_places.insert(named(job), told(job, &played));
+                in_places.insert(named(job), played.tries);
             }
         }
         ran.clone()
     };
     let reached = take(&first);
     parts.retain(|(id, start, _)| !reached.contains(&(*id, start.event)));
-    take(&parts);
+    let ran = take(&parts);
     println!("{} events and {} parts of events", first.len(), parts.len());
     assert!(!first.is_empty(), "no event ran");
+    let mut failures = Vec::new();
+    let in_walk = |name: &str| chosen.split(',').any(|prefix| name.starts_with(prefix));
     // The known ones have to be what they were too.
     for (what, found, known) in [
         ("don't play to their end", held, &NEVER_PLAYED[..]),
         ("only play from some places", in_places, &SOME_PLACES[..]),
     ] {
-        let known: BTreeSet<_> = known.iter().map(|name| name.to_string()).collect();
-        let walked = |name: &&String| chosen.split(',').any(|prefix| name.starts_with(prefix));
-        let gone: Vec<_> = known.iter().filter(walked).collect();
-        let gone: Vec<_> = gone
-            .iter()
-            .filter(|name| !found.contains_key(**name))
-            .collect();
-        let new: Vec<_> = found
-            .iter()
-            .filter(|(name, _)| !known.contains(*name))
-            .collect();
-        for (name, how) in &new {
-            println!("{name} {how}");
+        let known: BTreeMap<_, _> = known.iter().copied().collect();
+        let as_known = |name: &str, tries: &[(String, String)]| {
+            let why = known.get(name);
+            why.is_some_and(|why| {
+                let mut ends = tries.iter().map(|(_, how)| how);
+                ends.all(|how| why.split('|').any(|why| how.starts_with(why)))
+            })
+        };
+        let new = found.iter();
+        let new = new.filter(|(name, tries)| !as_known(name, tries));
+        let new: Vec<_> = new.collect();
+        for (name, tries) in &new {
+            println!("{name}: {tries:#?}");
         }
         let new: Vec<_> = new.iter().map(|(name, _)| name).collect();
-        assert!(new.is_empty(), "{what}: {new:?}");
-        assert!(gone.is_empty(), "no longer {what}: {gone:?}");
+        let gone = known.keys();
+        let gone = gone.filter(|name| in_walk(name) && !found.contains_key(**name));
+        let gone: Vec<_> = gone.collect();
+        failures.extend((!new.is_empty()).then(|| format!("{what}: {new:#?}")));
+        failures.extend((!gone.is_empty()).then(|| format!("no longer {what}: {gone:#?}")));
     }
+    // Each procedure that raises the input stop ran, started or on the way.
+    let silent = wanted.iter().filter(|(id, event)| {
+        let (room, event_name) = (id.code(), format!(" main_{event:02X}"));
+        let mut known = NEVER_PLAYED.iter();
+        !ran.contains(&(*id, *event))
+            && !known.any(|(name, _)| name.starts_with(&room) && name.contains(&event_name))
+    });
+    let silent = silent.map(|(id, event)| format!("{} main_{event:02X}", id.code()));
+    let silent: BTreeSet<_> = silent.collect();
+    failures.extend((!silent.is_empty()).then(|| format!("never ran: {silent:?}")));
+    let stale = STORY_FLAGS.iter();
+    let stale = stale.filter(|entry| in_walk(entry.0) && !story_used.contains(entry));
+    let stale: Vec<_> = stale.collect();
+    failures.extend((!stale.is_empty()).then(|| format!("no start takes: {stale:?}")));
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
