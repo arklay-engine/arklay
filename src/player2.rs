@@ -1035,6 +1035,9 @@ pub struct Neck {
     /// `Em_28`'s turn: a third of the yaw on each of parts 2 to 4, not all of
     /// it on `joint`.
     pub thirds: bool,
+    /// `joint`'s yaw is drawn as `Rot_neck_em_n`'s callers add it: a turn to
+    /// the left is a unit short.
+    pub folded: bool,
     /// Where the player's body was when `position` was last placed, so the
     /// head can follow the tick's pushes ([`follow_pushes`]).
     pub body: Option<[i32; 3]>,
@@ -1143,6 +1146,13 @@ impl Work {
     }
 }
 
+/// `Rot_neck_em_n`'s turn as its callers add it to a part: 12 bits of it, less
+/// 0xfff (not 0x1000) above 0x800, so one to the left is a unit short.
+fn fold(turn: i16) -> i16 {
+    let turn = turn & 0xFFF;
+    if turn > 0x800 { turn - 0xFFF } else { turn }
+}
+
 impl Neck {
     /// Add the turn to `pose`, as `Rot_neck` does around its `RotMatrix`.
     /// With `Neck_flg`'s bit 1 up, `Rot_neck` and `Rot_neck_em` do nothing,
@@ -1160,13 +1170,9 @@ impl Neck {
             return;
         }
         if self.thirds {
-            // `Em_28`: `(turn & 0xfff) / 3`, less 0xfff above 0x800, added to
-            // `Cdir_y` of parts 2 to 4 for their `RotMatrix`.
-            let mut turn = i32::from(self.turn[0]) & 0xFFF;
-            if turn > 0x800 {
-                turn -= 0xFFF;
-            }
-            let third = (turn / 3) as i16;
+            // `Em_28`: a third of it is added to `Cdir_y` of parts 2 to 4 for
+            // their `RotMatrix`.
+            let third = fold(self.turn[0]) / 3;
             for joint in 2..=4 {
                 if let Some(rotation) = pose.rotations.get_mut(joint) {
                     rotation[1] = rotation[1].wrapping_add(third);
@@ -1187,7 +1193,9 @@ impl Neck {
             let [yaw, pitch] = self.joint_turned.unwrap_or([true, false]);
             if let Some(rotation) = pose.rotations.get_mut(usize::from(joint)) {
                 if yaw {
-                    rotation[1] = rotation[1].wrapping_add(self.turn[0]);
+                    let turn = self.turn[0];
+                    let turn = if self.folded { fold(turn) } else { turn };
+                    rotation[1] = rotation[1].wrapping_add(turn);
                 }
                 if pitch {
                     rotation[2] = rotation[2].wrapping_add(self.turn[1]);
@@ -10810,6 +10818,28 @@ mod tests {
         }
         after(&mut mover);
         mover.work.neck
+    }
+
+    /// `Em_31` adds `Rot_neck_em_n`'s turn to part 3 as `turn & 0xfff`, less
+    /// 0xfff above 0x800.
+    #[test]
+    fn a_folded_turn_to_the_left_is_a_unit_short() {
+        let drawn = |turn, folded| {
+            let mut pose = Keyframe {
+                rotations: vec![[0; 3]; 4],
+                ..Keyframe::default()
+            };
+            let neck = Neck {
+                joint: Some(3),
+                turn: [turn, 0],
+                folded,
+                ..Neck::default()
+            };
+            neck.apply(&mut pose);
+            pose.rotations[3][1]
+        };
+        assert_eq!((drawn(100, true), drawn(-100, true)), (100, -99));
+        assert_eq!((drawn(100, false), drawn(-100, false)), (100, -100));
     }
 
     /// `Rot_neck`'s pitch toward a point, at the alligator's rate of 20 to its

@@ -1,0 +1,92 @@
+# G2 and G3 on room 509's lift against Claire's launchers (oracle/re2-deviations.md, "G2" and "G3"): each round sets off
+# its own effects on their parts. After the scene the player turns to them and fires every 40 ticks.
+
+# Grenades (weapon 9)
+[[run]]
+name = "g2_grenade_509"
+room = "509"
+character = 1
+player = 1
+sound = false
+ticks = 1400
+setup = { pos = [8430, 0, -10000], angle = 2048, health = 2000, rnd = 6114, camera = 2, flags = [[4, 99]], items = [[0, 9, 200], [1, 3, 13]], equip = 9 }
+input = "g2_launcher_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 9", "zm0.life < 480"]
+frames = [344, 1399]
+frame_stride = 8
+record = "--start claire --warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 2000 --equip 9 --give 0:9:200 --give 1:3:13"
+
+# Flame rounds (weapon 0xA)
+[[run]]
+name = "g2_flame_509"
+room = "509"
+character = 1
+player = 1
+sound = false
+ticks = 1400
+setup = { pos = [8430, 0, -10000], angle = 2048, health = 2000, rnd = 6114, camera = 2, flags = [[4, 99]], items = [[0, 10, 200], [1, 3, 13]], equip = 10 }
+input = "g2_launcher_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 10", "zm0.life < 480"]
+frames = [344, 1399]
+frame_stride = 8
+record = "--start claire --warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 2000 --equip 10 --give 0:10:200 --give 1:3:13"
+
+# Acid rounds (weapon 0xB)
+[[run]]
+name = "g2_acid_509"
+room = "509"
+character = 1
+player = 1
+sound = false
+ticks = 1400
+setup = { pos = [8430, 0, -10000], angle = 2048, health = 2000, rnd = 6114, camera = 2, flags = [[4, 99]], items = [[0, 11, 200], [1, 3, 13]], equip = 11 }
+input = "g2_launcher_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 11", "zm0.life < 480"]
+frames = [344, 1399]
+frame_stride = 8
+record = "--start claire --warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 2000 --equip 11 --give 0:11:200 --give 1:3:13"
+
+# Rockets (weapon 0x11): the third hit starts its change, and the sixth kills the changed form (1281)
+[[run]]
+name = "g2_rocket_509"
+room = "509"
+character = 1
+player = 1
+sound = false
+ticks = 1500
+setup = { pos = [8430, 0, -10000], angle = 2048, health = 2000, rnd = 6114, camera = 2, flags = [[4, 99]], items = [[0, 17, 200], [1, 3, 13]], equip = 17 }
+input = "g2_launcher_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 17", "zm0.life < 480", "zm0.life < 0", "zm0.r0 == 3"]
+frames = [344, 1499]
+frame_stride = 8
+record = "--start claire --warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 2000 --equip 17 --give 0:17:200 --give 1:3:13"
+
+# G3 and acid rounds: twelve hits, the last its death (1656)
+[[run]]
+name = "g3_acid_509"
+room = "509"
+character = 1
+player = 1
+sound = false
+ticks = 2300
+setup = { pos = [-3670, 0, -14172], angle = 2048, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1], [4, 99]], items = [[0, 11, 200], [1, 3, 13]], equip = 11 }
+input = "g3_launcher_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 11", "zm0.life < 0", "zm0.r0 == 3"]
+frames = [344, 2299]
+frame_stride = 8
+record = "--start claire --warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000 --equip 11 --give 0:11:200 --give 1:3:13"

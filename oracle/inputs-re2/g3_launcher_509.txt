@@ -1,0 +1,55 @@
+# room 509 as Claire in scenario B: once G3 fights the player turns to it and fires a launcher every 40 ticks
+780 right
+793
+795 aim
+815 aim fire
+820 aim
+855 aim fire
+860 aim
+895 aim fire
+900 aim
+935 aim fire
+940 aim
+975 aim fire
+980 aim
+1015 aim fire
+1020 aim
+1055 aim fire
+1060 aim
+1095 aim fire
+1100 aim
+1135 aim fire
+1140 aim
+1175 aim fire
+1180 aim
+1215 aim fire
+1220 aim
+1255 aim fire
+1260 aim
+1295 aim fire
+1300 aim
+1335 aim fire
+1340 aim
+1375 aim fire
+1380 aim
+1415 aim fire
+1420 aim
+1455 aim fire
+1460 aim
+1495 aim fire
+1500 aim
+1535 aim fire
+1540 aim
+1575 aim fire
+1580 aim
+1615 aim fire
+1620 aim
+1655 aim fire
+1660 aim
+1695 aim fire
+1700 aim
+1735 aim fire
+1740 aim
+1775 aim fire
+1780 aim
+1800

@@ -384,7 +384,7 @@ record = "--start claire --warp 509:13248:-1800:-16378:3480:5 --warp-from 505 --
 
 # Room 509, Claire A: the room's scene from the ground floor's area (area 1, `main_04`; a warp, since the train
 # arrives on floor 1), where G2 changes and climbs down, and the fight's first moments (Leon's is `g2_scene_509`). The
-# change's blood starts up to 30 units off: G2's parts aren't placed by their parent's throbbing size (#702). No input
+# change's blood hangs on parts placed by their parent's throbbing size. No input
 [[run]]
 name = "s5_claire_509_scene"
 room = "509"
@@ -401,7 +401,6 @@ frames = [360, 1099]
 frame_stride = 8
 requires = ["zm0.r0 != 0"]
 expect = "match"
-ignore = [[746, 754, "esp86"], [586, 752, "esp87"], [586, 750, "esp88"], [586, 750, "esp89"], [586, 748, "esp90"], [586, 774, "esp91"], [586, 772, "esp92"], [586, 780, "esp93"], [586, 778, "esp94"], [586, 775, "esp95"]]
 record = "--start claire --warp 509:8430:0:-10000:2048:2 --warp-from 505 --flag 1:3 --flag 4:103 --flag 4:101 --flag 4:99 --flag 4:97 --life 200"
 
 # Room 509, Claire A, from 505 with G2 not yet met: the action key beside the step over area 3, which is floor 0's and

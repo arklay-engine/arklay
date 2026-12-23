@@ -341,8 +341,11 @@ end
 -- holds clip 19's first frame (its `Routine_2` 0 and 1 don't play it) until
 -- the room's script raises `Sce_free0`'s bit 0, then changes (2 to 6), waits
 -- for the script again (7), falls to the floor (8 and 9) and starts the
--- fight (10). What it does to the parts' drawing (their sizes but the four
--- in `SIZE`, and their `Be_flg`) isn't modelled.
+-- fight (10). Until it falls, parts 0 to 2 throb by `THROB`, and with them
+-- the places of the parts on them that have `Be_flg`'s 0x800 (`THROBBING`).
+-- The parts' own sizes and what else it does to their drawing aren't
+-- modelled.
+local THROBBING <const> = { 1, 2, 3, 4, 9 }
 local function change(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -391,8 +394,14 @@ local function change(e)
         e:set_var(CNT_21A, 10)
         e:set_neck_flags(e:neck_flags() & 0xFD)
     end
-    -- The throb of parts 0 to 2's sizes isn't modelled, only its place.
-    e:set_timer(2, (e:timer(2) + 1) & 0x3F)
+    local wave = e:timer(2)
+    if sub < 8 then
+        local size = e:routine(2) < 8 and 0x1000 - THROB[wave] or 0x1000
+        for _, part in ipairs(THROBBING) do
+            e:stretch_part(part, size, size, size)
+        end
+    end
+    e:set_timer(2, (wave + 1) & 0x3F)
 end
 
 -- `Goto00_ck` toward the player: 0 once facing them within `rate`.
@@ -1685,25 +1694,49 @@ local function hit_blood(e, weapon)
     end
 end
 
--- `FUN_00494940`, a flame's (and 0xa's) blood at parts 2, 0, 5, 15, 13,
--- 10 and 3 (`+0x1a0` to `+0x24c` into the parts, which are 0xac long): six
--- of kind 5, row 4 and one of kind 4, row 0xf, each its own size from a
--- `Rnd`, turned as G2 faces.
-local FLAME_BLOOD <const> = {
-    { 2, 5, 4, 0x3AF8 },
-    { 0, 5, 4, 0x2770 },
-    { 5, 5, 4, 0x1000 },
-    { 15, 5, 4, 0x1FA0 },
-    { 13, 5, 4, 0x17D0 },
-    { 10, 5, 4, 0x1000 },
-    { 3, 4, 0xF, 0x17D0 },
+-- What the launchers' rounds and the flamethrower set off on it: effects on
+-- the parts' `Workm`s, each its part, kind, row and size, to which a `Rnd`
+-- adds up to 0x3fc.
+local WEAPON_EFFECTS <const> = {
+    -- `FUN_00494c10`: a grenade.
+    [9] = {
+        { 2, 5, 4, 0x17D0 }, { 0, 5, 4, 0x1BB8 }, { 15, 5, 4, 0x1000 }, { 4, 5, 4, 0x1000 },
+        { 2, 4, 0xF, 0x1000 }, { 0, 4, 0xF, 0x830 }, { 15, 4, 0xF, 0x448 }, { 4, 4, 0xF, 0x448 },
+    },
+    -- `FUN_00494940`: a flame round, and the flamethrower (0x10).
+    [0xA] = {
+        { 2, 5, 4, 0x3AF8 }, { 0, 5, 4, 0x2770 }, { 5, 5, 4, 0x1000 }, { 15, 5, 4, 0x1FA0 },
+        { 13, 5, 4, 0x17D0 }, { 10, 5, 4, 0x1000 }, { 3, 4, 0xF, 0x17D0 },
+    },
+    -- `FUN_00494ac0`: an acid round.
+    [0xB] = {
+        { 2, 4, 0xF, 0x17D0 }, { 0, 4, 0xF, 0x1FA0 }, { 5, 4, 0xF, 0x1000 },
+        { 15, 4, 0xF, 0x1000 }, { 4, 4, 0xF, 0x1000 }, { 10, 4, 0xF, 0x1000 },
+    },
+    -- `FUN_00494dc0`: a rocket.
+    [0x11] = {
+        { 2, 5, 4, 0x3AF8 }, { 0, 5, 4, 0x2770 }, { 1, 5, 4, 0x1FA0 }, { 3, 5, 4, 0x1FA0 },
+        { 5, 5, 4, 0x1FA0 }, { 10, 5, 4, 0x1FA0 }, { 2, 4, 0xF, 0x17D0 }, { 0, 4, 0xF, 0x17D0 },
+    },
 }
 
-local function flame_blood(e)
+local function weapon_effects(e, weapon)
     local dir = i16(e:angle())
-    for _, at in ipairs(FLAME_BLOOD) do
-        e:effect(at[2], at[3], e:rnd() * 4 + at[4], dir, at[1], 0, 0, 0)
+    for _, effect in ipairs(WEAPON_EFFECTS[weapon] or {}) do
+        e:effect(effect[2], effect[3], e:rnd() * 4 + effect[4], dir, effect[1], 0, 0, 0)
     end
+end
+
+-- A launcher's round sets its off in the first band only (`Damage_no` below
+-- 3), as it hits and as it kills.
+local function round_effects(e, weapon)
+    if e:damage_no() < 3 then
+        weapon_effects(e, weapon)
+    end
+end
+
+local function flame_blood(e)
+    weapon_effects(e, 0xA)
 end
 
 -- `FUN_00494f70`, the spark shot's (0xE) sparks, turned as G2 faces: nine
@@ -1772,7 +1805,6 @@ local FLINCH_ADD <const> = {
 -- it flinches, and otherwise it goes on with what it was doing on this tick,
 -- as it does during an attack (`FLAGS`' 0x80). A hit during a flinch goes on
 -- with it. A flame (0x10) bleeds at most once in 0x2d ticks (`+0x22e`).
--- The other weapons' effects (9, 0xa, 0xb and 0x11) aren't ported.
 local function hurt(e)
     if e:routine(2) ~= 0 then
         flinch(e)
@@ -1785,6 +1817,7 @@ local function hurt(e)
     if weapon == 5 or weapon == 6 then
         e:set_var(SPURT, 1)
     end
+    round_effects(e, weapon)
     if weapon == 0xE then
         sparks(e)
     end
@@ -1853,6 +1886,7 @@ local function death(e)
         if weapon == 5 or weapon == 6 then
             e:set_var(SPURT, 1)
         end
+        round_effects(e, weapon)
         if weapon == 0xE then
             sparks(e)
         end
@@ -1961,6 +1995,7 @@ function update(e)
         death(e)
     end
     spurt(e)
+    e:rot_neck_part(3, 0x20, 0x264, true)
     eye(e)
     e:seq_sound()
 end

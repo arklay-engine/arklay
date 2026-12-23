@@ -2059,12 +2059,7 @@ pub fn em_zombie(
     } else {
         em.run();
     }
-    let turn =
-        em.z.drawn_turn(em.mover.player.angle, em.mover.work.super_matrix);
-    em.z.pose_tree = em.mover.pose_tree(turn);
-    for &(part, by) in &em.z.stretch {
-        em.z.pose_tree.stretch(usize::from(part), by);
-    }
+    em.z.pose_tree = em.drawn_tree();
     let hidden = em.mover.work.hidden_parts;
     em.z.redraw(hidden);
     let own = em.world.slot;
@@ -2499,8 +2494,21 @@ impl Em<'_, '_, '_> {
         self.oba_ck_em();
         self.sca_ck_em();
         // The parts as this tick's draw leaves them, which the step in's hit
-        // (`Workm` of part 6) reads on the next.
-        self.z.parts = self.mover.posed_parts();
+        // (`Workm` of part 6) and G2's neck (part 3's) read on the next.
+        self.z.parts = self.drawn_tree().compose(&[]);
+    }
+
+    /// The pose as the draw places it: turned as the body is drawn, its parts
+    /// where their parents' sizes put them ([`Zombie::stretch`]).
+    fn drawn_tree(&self) -> player2::PoseTree {
+        let turn = self
+            .z
+            .drawn_turn(self.mover.player.angle, self.mover.work.super_matrix);
+        let mut tree = self.mover.pose_tree(turn);
+        for &(part, by) in &self.z.stretch {
+            tree.stretch(usize::from(part), by);
+        }
+        tree
     }
 
     /// `Em_33`, which leaves the rest to its script: unless the room is
