@@ -1,0 +1,16 @@
+# room 60A in one of the vines' areas: EQUIP the weapon in slot 2, aim level and fire, and only then hold down as well
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim
+500 aim fire
+503 aim fire down
+560 aim
+570
