@@ -18,7 +18,6 @@ local WOBBLE <const> = 1 -- `+0x21e`: the turn it sways by, which changes sign e
 local BIT <const> = 2 -- `+0x221`: it has bitten in this jump.
 local AIR <const> = 3 -- `+0x222`: it is in the air.
 local RATE <const> = 4 -- `+0x223`: the run's turn toward the player, 0x40, or 0xC0 to run away.
-local WATER <const> = 5 -- `Water` (`+0x10c`): `Sce_em_set`'s, or the work's before it was sent.
 local DRAWN <const> = 6 -- The init's `Rnd` that the giant spider drew, plus 0x100, or 0.
 local TO_PARTNER <const> = 7 -- `+0x218`: 1 when it holds `splayer_work`, not `pPl`.
 local GROUND <const> = 30 -- `Ground`, which the engine finds under it before the tick.
@@ -55,7 +54,7 @@ end
 local function effect(e, row)
     local entry = EFFECTS[row & 0x7F]
     local x, y, z = e:own_part(0)
-    local water = i16(e:var(WATER))
+    local water = e:water()
     if row & 0x80 ~= 0 and water < i16(e:var(GROUND)) then
         y = water + 10
     end
@@ -120,9 +119,7 @@ local function init(e)
     e:set_sce_flg(0)
     -- `+0x218` to `+0x247`.
     for index = T21C, TO_PARTNER do
-        if index ~= WATER then
-            e:set_var(index, 0)
-        end
+        e:set_var(index, 0)
     end
     e:clip(0, 0, 0xF)
     e:set_be_flg(e:be_flg() | 0x4C00000)
@@ -148,12 +145,7 @@ local function init(e)
     end
     e:set_shadow(200)
     local x, _, z = e:pos()
-    local water = e:water_ck(x, z)
-    if drawn == 0 then
-        -- `Sce_em_set` found it there.
-        e:set_var(WATER, water)
-    end
-    if water ~= 0 then
+    if e:water_ck(x, z) ~= 0 then
         e:set_be_flg(e:be_flg() | 0x400)
     end
 end
@@ -406,7 +398,7 @@ local function swim(e)
     if in_reach(e) and turn == 0 then
         e:routines(1, 3, 0, 0)
     end
-    e:set_pos_y(i16(e:var(WATER)) + 10)
+    e:set_pos_y(e:water() + 10)
     if under(e) >= 0 then
         e:routines(1, 1, 0, 0)
         return
@@ -440,7 +432,7 @@ local function sink(e)
     y = y + 0x1E
     e:set_pos_y(y)
     e:joint(0x400)
-    if i16(e:var(GROUND)) <= y or y < i16(e:var(WATER)) then
+    if i16(e:var(GROUND)) <= y or y < e:water() then
         e:kill()
     end
 end

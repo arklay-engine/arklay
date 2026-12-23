@@ -296,6 +296,10 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("water", |_, e, ()| Ok(e.em().mover.work.water));
+        methods.add_method_mut("set_water", |_, e, level: i64| {
+            e.em().mover.work.water = level as i16;
+            Ok(())
+        });
         methods.add_method_mut("set_pos_y", |_, e, y: i32| {
             e.em().mover.player.pos[1] = y;
             Ok(())
@@ -3435,7 +3439,8 @@ mod tests {
     /// `CLIP_LEN` and `NOISE` change that. `Goto00_ck` gives `rate` the way to
     /// the player's angle, `TARGET`, or 0 within `rate` of it. `ROUTINES` and
     /// `VARS` start it past its init, `DAMAGE_NO` and `D_LIFE` are the last
-    /// hit's, `WATER_LEVEL` is `Water_ck`'s, and a clip's end shows `SEQ_END`.
+    /// hit's, `WATER_LEVEL` is `Water_ck`'s, `STANDS_IN` the `Water` the areas gave
+    /// it, and a clip's end shows `SEQ_END`.
     /// For the ceiling and the walls, `Sca_ck_info` with mask 0x400 gives
     /// `SCA_FLAGS` and `SCA_LIST`, every record faces `SCA_SIDE` with its
     /// sides' edges at `EDGES`, and nothing else is a spider. `POS` places it.
@@ -3443,6 +3448,7 @@ mod tests {
         local draws, drawn = DRAWS, 0
         local dist, target, clip_len = DIST or 20000, TARGET or 0x800, CLIP_LEN or 1000
         local w = { r = ROUTINES or { [0] = 0, 0, 0, 0 }, vars = VARS or {},
+            water = STANDS_IN or 0,
             timers = { [0] = 0, 0, 0 }, bloods = 0, blown = 0, died = 0, y = 0, life = 0,
             be = 1, kind = KIND, angle = 0, spd = { 0, 0, 0 }, moved = 0,
             clips = {}, frame = 0, add_dir = -1, pl = { [0] = 1, 0, 0, 0 },
@@ -3519,6 +3525,8 @@ mod tests {
         function e:damage_no() return DAMAGE_NO or 0 end
         function e:d_life() return D_LIFE or 6 end
         function e:water_ck() return WATER_LEVEL or 0 end
+        function e:water() return w.water end
+        function e:set_water(v) w.water = v end
         function e:own_part(part) return part, 0, 0 end
         function e:call_effect() w.bloods = w.bloods + 1 end
         function e:blow_part() w.blown = w.blown + 1 end
@@ -5178,6 +5186,24 @@ mod tests {
         assert_eq!(spider.get("be") & 0x0400_0042, 0x0400_0042);
     }
 
+    /// `FUN_00473430`: the walk's steps sound 0, 8 and 9 in turn, and every
+    /// one of them 10 in a water area (`Sce_at` keeps `Water` for an enemy as
+    /// for the player), where the turn still counts them (room 302's floor
+    /// spider, `route_200_302` from tick 74364).
+    #[test]
+    fn a_spider_splashes_at_each_step_through_water() {
+        let step = |water: i32, step: i32| {
+            let setup = format!(
+                "ROUTINES = {{ [0] = 1, 1, 1, 0 }}; VARS = {{ [4] = {step} }};
+                 STANDS_IN = {water}; CLIP_LEN = 1; SEQ_END = 0x100000"
+            );
+            let spider = run_spider_with(0, &[0; 8], 1, &setup);
+            (spider.get("sounds"), spider.get("bite_sound"))
+        };
+        assert_eq!([0, 1, 2].map(|n| step(0, n)), [(1, 0), (1, 8), (1, 9)]);
+        assert_eq!([0, 1, 2].map(|n| step(-180, n)), [(1, 10); 3]);
+    }
+
     /// A handgun's death in water: it falls on its back, its body floats
     /// at the water's level, and it gets a life of 1 for one more shot.
     #[test]
@@ -5255,7 +5281,7 @@ mod tests {
         );
         assert!(sent.is_empty());
         // In water, bit 0 picks the swim.
-        let (sent, _) = sent_young(&format!("{setup}; VARS = {{ [14] = -180 }}"), &draws);
+        let (sent, _) = sent_young(&format!("{setup}; STANDS_IN = -180"), &draws);
         assert_eq!(sent[0].0, 0x2003);
     }
 
@@ -9677,9 +9703,8 @@ mod tests {
         /// place; a body shot again doesn't burn.
         #[test]
         fn the_flamethrower_kills_a_spider_burning() {
-            let death = |weapon: u8, vars: &str| {
-                let setup =
-                    format!("ROUTINES = {{ [0] = 3, {weapon}, 0, 0 }}; VARS = {{ {vars} }}");
+            let death = |weapon: u8, state: &str| {
+                let setup = format!("ROUTINES = {{ [0] = 3, {weapon}, 0, 0 }}; {state}");
                 spider(&setup, &[0x00, 0x13, 0x0E, 0x01])
             };
             let smg = death(SMG, "");
@@ -9694,10 +9719,10 @@ mod tests {
             expected.push(vec![0, 0x19, 0x2000, -1]);
             assert_eq!(flame.effects, expected);
             assert_eq!((flame.drawn, flame.clips), (4, smg.clips));
-            let in_water = death(FLAMETHROWER, "[14] = -180");
+            let in_water = death(FLAMETHROWER, "STANDS_IN = -180");
             assert_eq!(in_water.effects[0], [5, 4, 0x1000, 0]);
             assert_eq!(in_water.effects[1], [5, 4, 0x1000, 3]);
-            let again = death(FLAMETHROWER, "[16] = 1");
+            let again = death(FLAMETHROWER, "VARS = { [16] = 1 }");
             assert!(again.effects.iter().all(|call| call[..2] != [5, 3]));
         }
 
@@ -9708,7 +9733,7 @@ mod tests {
         fn a_burning_spider_that_dies_in_water_puts_out_its_flames() {
             let death = |weapon: u8| {
                 let setup = format!(
-                    "ROUTINES = {{ [0] = 3, {weapon}, 0, 0 }}; VARS = {{ [14] = -180 }};
+                    "ROUTINES = {{ [0] = 3, {weapon}, 0, 0 }}; STANDS_IN = -180;
                      CLIP_LEN = 1; SEQ_END = 0x80000"
                 );
                 spider(&setup, &[])
