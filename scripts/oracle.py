@@ -110,6 +110,7 @@ class Tick:
 PLAYER_FIELDS = ["x", "y", "z", "angle", "beh", "as", "hp"]
 # Fields compared only when `--fields` names them.
 OPT_IN_FIELDS = {
+    "fglock",
     "atsce",
     "clk",
     "die",
@@ -290,8 +291,11 @@ def message_state(fields: dict[str, str]) -> str | None:
 # `fg_status`'s bits `fgstat` leaves out: those arklay keeps outside its bank, 0x40 (a message or a hit
 # holds the game), 0x80 (`pl_mv_05`'s 0xc0), 0x100 (the camera's lock, `camera.locked`) and 0x8000 (the
 # get-item window, the status screen or the box); and 0x100000 (the cut change), which the runs' references
-# have never been compared on.
+# have never been compared on. `fglock` compares 0x100 for the runs that name it: arklay's bank holds that bit
+# as the scripts write it and as `Set_room` masks it, but not as the death, the drawer or an enemy locks the camera.
 FGSTAT_COMPARED = 0xFFEF7E3F
+# `fg_status`'s 0x100, the camera's lock.
+FGSTAT_CUT_LOCK = 0x100
 
 
 def status_flags(fields: dict[str, str]) -> str | None:
@@ -299,6 +303,13 @@ def status_flags(fields: dict[str, str]) -> str | None:
     if "fgstat" not in fields:
         return None
     return f"{int(fields['fgstat'], 16) & FGSTAT_COMPARED:08x}"
+
+
+def cut_lock(fields: dict[str, str]) -> str | None:
+    """RE2's `fglock`: `fgstat`'s `FGSTAT_CUT_LOCK` on both sides, 1 or 0."""
+    if "fgstat" not in fields:
+        return None
+    return str(int(int(fields["fgstat"], 16) & FGSTAT_CUT_LOCK != 0))
 
 
 def scene(fields: dict[str, str]) -> str | None:
@@ -383,7 +394,7 @@ def parse_tick(line: str) -> Tick:
         objects=fields.get("om"),
         screen={
             **{key: fields[key] for key in SCREEN_FIELDS if key in fields},
-            **({"fgstat": status_flags(fields)} if "fgstat" in fields else {}),
+            **({"fgstat": status_flags(fields), "fglock": cut_lock(fields)} if "fgstat" in fields else {}),
             # `Spiral_move`'s eye and target: the original's field goes on with the `Be_flg`s.
             **({"dieview": ",".join(fields["dieview"].split(",")[:6])} if "dieview" in fields else {}),
         },
@@ -483,8 +494,8 @@ def tick_fields(tick: Tick) -> list[tuple[str, str]]:
 # The other names `--fields` may hold: a tick's own fields, and the patterns `selected` reads.
 NAMED_FIELDS = {
     "room", "rng", "rseed", "fade", "cam", "mot", "em", "es", "spl", "spe", "spc", "bgm", "pneck", "xavol", "movie",
-    "snd", "inv", "ip", "msg", "fgkey", "fgstat", "scene", "zp", "zd", "esp", "espn", "espk", "zm*", "om*", "e*",
-    "plmax",
+    "snd", "inv", "ip", "msg", "fgkey", "fgstat", "fglock", "scene", "zp", "zd", "esp", "espn", "espk", "zm*", "om*",
+    "e*", "plmax",
 }
 # A slot as a trace's key spells it: `tick_fields` writes an entity's from the number it parsed, so `e01.x` names
 # nothing.

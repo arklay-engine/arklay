@@ -491,6 +491,11 @@ pub struct TransitionFrame {
     /// RE2's door took the source room's enemies down this frame, the tick
     /// before the destination's `Set_room` (see [`Transition::with_re2_load`]).
     pub clear: bool,
+    /// RE2: `Set_room`'s case 0 ran this frame (the `fg_status` mask and
+    /// what goes with it): with the clear, or with sound and another main
+    /// music on the placement's own pass
+    /// ([`Transition::set_re2_music_change`]).
+    pub status: bool,
     /// `room_transition_load` returned this frame: the engine runs its tail
     /// (camera, close SE, entry fade) now and gameplay resumes on the next
     /// tick.
@@ -511,6 +516,7 @@ struct FrameOut {
     place: bool,
     load: bool,
     clear: bool,
+    status: bool,
     finished: bool,
 }
 
@@ -611,6 +617,9 @@ pub struct Transition<S> {
     re2_hold: u8,
     /// RE2: the destination is on another stage.
     re2_stage_change: bool,
+    /// RE2: the held door leads to another main music
+    /// ([`Transition::set_re2_music_change`]).
+    re2_music_change: bool,
     /// RE2's `Door_move` has made its first pass and `Door_exit` has not
     /// run: the door's frames are sixtieths of a second.
     re2_moving: bool,
@@ -644,6 +653,7 @@ impl<S: DoorStepper> Transition<S> {
             room_fade: 0,
             re2_hold: 0,
             re2_stage_change: false,
+            re2_music_change: false,
             re2_moving: false,
         }
     }
@@ -681,6 +691,25 @@ impl<S: DoorStepper> Transition<S> {
         self.re2_stage_change = stage_change;
         self.re2_hold = hold;
         self
+    }
+
+    /// RE2, a door held for sound into a room with another main music.
+    /// `Snd_bgm_ck` (`0x4ECBE0`) has two ways out. Where the main stays it
+    /// sleeps the hold's 90 ticks, and `Set_room` (`0x4DE7B0`) starts after
+    /// them: its case 0 (the `fg_status` mask) and its case 10 (the clear)
+    /// run in one pass. Where the main changes it starts the fade and returns
+    /// at once, so case 0 runs on the pass that placed the player (the one
+    /// after, across a stage change), and case 10's `Snd_bgm_set` holds the
+    /// rest until the fade is over: the clear and the load come on the same
+    /// ticks as on the other kind of door. [`TransitionFrame::status`] is
+    /// case 0's pass.
+    ///
+    /// `Snd_bgm_ck` reads the table's word on the placement's pass, so the
+    /// caller says which kind the door is before each frame up to it: the
+    /// word may change after the door starts (`Door_snd_trans`, on `Set_door`'s
+    /// first pass).
+    pub fn set_re2_music_change(&mut self, changes: bool) {
+        self.re2_music_change = changes;
     }
 
     /// RE2, Extreme Battle's door: `Set_door` under `fg_zapping`'s 63 loads
@@ -856,7 +885,15 @@ impl<S: DoorStepper> Transition<S> {
     }
 
     /// RE2: `ticks` more to the clear, which is followed by the load.
+    /// `Set_room`'s case 0 runs with the clear, or where `Snd_bgm_ck` started
+    /// a fade and didn't sleep, with the whole hold still to go.
     fn re2_clear(&mut self, ticks: u8, out: &mut FrameOut) {
+        let status = if self.re2_music_change {
+            self.re2_hold
+        } else {
+            0
+        };
+        out.status = ticks == status;
         if ticks > 0 {
             self.main = MainTask::Re2Clear(ticks);
         } else {
@@ -1032,6 +1069,7 @@ impl<S: DoorStepper> Transition<S> {
             place: out.place,
             load: out.load,
             clear: out.clear,
+            status: out.status,
             finished: out.finished,
             room_veil: out.room_veil,
             ..self.output_with()
@@ -1384,6 +1422,56 @@ mod tests {
         assert_eq!(ticks, [0, 0, 1]);
         assert_eq!(re2_load(false, 90), ([0, 90, 91], steps + 90));
         assert_eq!(re2_load(true, 90).0, [0, 91, 93]);
+    }
+
+    /// The tick of `Set_room`'s case 0 and of the clear, counted from the
+    /// placement, on an RE2 door.
+    fn re2_status(stage_change: bool, hold: u8, music_change: bool) -> [u32; 2] {
+        let mut transition = Transition::new(FakeStepper::default())
+            .with_fade(2, -6144, -4097)
+            .with_load(false, true)
+            .with_timing(Timing::Re2)
+            .with_re2_load(stage_change, hold);
+        transition.set_re2_music_change(music_change);
+        let mut ticks = [None; 2];
+        let mut placed = None;
+        for tick in 0..400 {
+            let frame = transition.tick(false);
+            if frame.place {
+                placed = Some(tick);
+            }
+            assert!(placed.is_some() || !frame.status, "before the placement");
+            let Some(start) = placed else { continue };
+            for (slot, seen) in [frame.status, frame.clear].into_iter().enumerate() {
+                if seen {
+                    assert!(ticks[slot].is_none(), "event {slot} twice");
+                    ticks[slot] = Some(tick - start);
+                }
+            }
+            if frame.load {
+                break;
+            }
+        }
+        ticks.map(|tick| tick.expect("both events"))
+    }
+
+    /// `Snd_bgm_ck`'s two ways out. Where the main music stays it sleeps the
+    /// 90 ticks and `Set_room`'s case 0 (the `fg_status` mask) runs after
+    /// them, with the clear. Where it changes it returns at once, and case 0
+    /// runs on the placement's pass (the next one across a stage change,
+    /// whose `Set_stage` yields first), 90 ticks before the clear
+    /// `Snd_bgm_set` holds.
+    #[test]
+    fn a_held_door_into_other_music_runs_set_rooms_case_0_on_the_placement() {
+        assert_eq!(re2_status(false, 90, false), [90, 90]);
+        assert_eq!(re2_status(true, 90, false), [91, 91]);
+        assert_eq!(re2_status(false, 90, true), [0, 90]);
+        assert_eq!(re2_status(true, 90, true), [1, 91]);
+        // Without sound `Snd_bgm_ck` does nothing: both run in one pass.
+        for music_change in [false, true] {
+            assert_eq!(re2_status(false, 0, music_change), [0, 0]);
+            assert_eq!(re2_status(true, 0, music_change), [1, 1]);
+        }
     }
 
     #[test]
