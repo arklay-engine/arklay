@@ -2561,6 +2561,13 @@ pub(crate) mod tests {
         object.matrix_turn = [3072, 0, 0];
         object.rotation = [0; 3];
         assert_eq!(twinkle(&object), Some((23, [-22100, -2400, -26765])));
+        // Room 610's vaccine cart as it's laid in the machine: out of play, so
+        // turned by its script and not on the matrix.
+        object.pos = [-13456, -1750, -18950];
+        object.matrix_turn = [0; 3];
+        object.rotation = [-576, 0, 0];
+        object.item_flags = 0xA0;
+        assert_eq!(twinkle(&object), Some((15, [-13456, -1840, -18950])));
         let plain = ObjectRecord::default();
         assert_eq!(twinkle(&plain), None);
     }

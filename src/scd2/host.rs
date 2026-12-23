@@ -3291,7 +3291,13 @@ impl GameHost<'_> {
                 record.flag = 0;
             }
         }
-        let params = [item, amount, flag, model, action, 0, 0, 0];
+        let mut params = [item, amount, flag, model, action, 0, 0, 0];
+        // An area set as another kind keeps the item's object and action
+        // where a later `Aot_reset` to an item looks for them
+        // ([`Self::reset_area`]): room 610's Base Vaccine starts as none.
+        if sce != SCE_ITEM {
+            params[6..].copy_from_slice(&[model, action]);
+        }
         self.write_area(
             at(0) as usize,
             sce,
@@ -10424,6 +10430,26 @@ mod tests {
         assert_eq!(action.kind, RoomActionKind::Item);
         assert_eq!(action.params[..5], [83, 1, 156, 255, 1]);
         assert_eq!(game.re2.gates[8].parent, Some(0xC2));
+    }
+
+    /// Room 610's Base Vaccine: `item_aot_set` with no kind, then `aot_reset`
+    /// makes it the item, whose object and action are still the first's, so
+    /// the take clears object 2 and not object 0.
+    #[test]
+    fn an_item_set_with_no_kind_keeps_its_object_for_the_reset() {
+        let mut game = GameState::default();
+        let mut run = |mnemonic: &str, ops: &[i64]| run_op_for_test(&mut game, mnemonic, ops);
+        run(
+            "item_aot_set",
+            &[
+                5, 0, 49, 0, 0, -14924, -18934, 1690, 1170, 81, 1, 17, 2, 160,
+            ],
+        );
+        run("aot_reset", &[5, 0, 0, 0, 0, 0, 0, 0, 0]);
+        run("aot_reset", &[5, 2, 49, 81, 0, 1, 0, 17, 0]);
+        let area = game.room_actions[5].unwrap();
+        assert_eq!(area.kind, RoomActionKind::Item);
+        assert_eq!(area.params[..5], [81, 1, 17, 2, 160]);
     }
 
     #[test]
