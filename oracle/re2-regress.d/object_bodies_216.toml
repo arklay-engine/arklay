@@ -1,0 +1,21 @@
+# Bodies beside an object with a box: room 216's van (object 0) where the scene that pushes it off the manhole starts.
+
+[[run]]
+name = "van_dogs_ada_216"
+room = "216"
+player = 0
+character = 0
+sound = false
+setup_script = "van_dogs_ada_216.lua"
+input = "van_dogs_ada_216.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1300
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,fgstat,pl,es,spl,spc,zm*,zd,om0,espn,espk,esp"
+frames = [360, 1299]
+frame_stride = 8
+requires = ["es[0] == 65", "om0"]
+expect = "match"
+# 0.09 measured
+frame_max_mean = 0.15
+record = "--rush 328 --warp 216:-14800:0:-1500:1024:3 --warp-from 217 --flag 1:1 --flag 1:3 --flag 3:33 --flag 8:124 --life 200"

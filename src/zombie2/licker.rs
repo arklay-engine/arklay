@@ -262,11 +262,7 @@ impl Em22<'_, '_, '_, '_> {
 
     /// `Ground`, which `Game_loop` finds under the part the shadow follows.
     fn ground(&mut self) -> i32 {
-        let at = self.l.part2;
-        let room = self.em.mover.tick.room;
-        room.sca.as_ref().map_or(0, |sca| {
-            crate::sca::ground_at(sca, at, 0, super::MASK).height
-        })
+        self.em.ground_at(self.l.part2)
     }
 
     /// `update` of `enemy/22/enemy.lua` or `enemy/24/enemy.lua`. A pack without it leaves the licker

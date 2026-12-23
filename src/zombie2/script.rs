@@ -657,8 +657,9 @@ impl UserData for Api {
             Ok(sca_hit(sca, tick.objects, [x, y, z], mask as u16))
         });
         // `Sca_ck_hit` of a point grown by `radius`, with the room's objects
-        // (`param_4` 0): its return and `DWORD_00695e74`, the lowest top that
-        // rises past the point (0 when none does).
+        // (`param_4` 0): its return, `DWORD_00695e74`, the lowest top that
+        // rises past the point (0 when none does), and whether
+        // `DWORD_00695e84` is raised (`sca_struck`, an object's box included).
         methods.add_method_mut(
             "sca_ck_hit",
             |_, e, (x, y, z, radius, mask): (i32, i32, i32, i32, i64)| {
@@ -670,7 +671,11 @@ impl UserData for Api {
                     radius,
                     mask as u16,
                 );
-                Ok((ground.height, ground.ceiling))
+                Ok((
+                    ground.height,
+                    ground.ceiling,
+                    ground.blocked || ground.under_record,
+                ))
             },
         );
         // `Sca_ck_hit` of a point grown by `radius` without the room's
@@ -1818,10 +1823,7 @@ impl UserData for Api {
         methods.add_method_mut("ground", |_, e, ()| Ok(e.em().z.vars[super::DOG_GROUND]));
         methods.add_method_mut("ground_under", |_, e, ()| {
             let em = e.em();
-            let at = em.mover.player.pos;
-            Ok(em.mover.tick.room.sca.as_ref().map_or(0, |sca| {
-                crate::sca::ground_at(sca, at, 0, super::MASK).height
-            }))
+            Ok(em.ground_at(em.mover.player.pos))
         });
         methods.add_method_mut("set_dest", |_, e, (x, z): (i64, i64)| {
             e.em().work().dest = [x as i16, z as i16];
@@ -2027,9 +2029,7 @@ impl UserData for Api {
         // The ivy's `Ground`, which `Game_loop` finds under its body.
         methods.add_method_mut("parent_ground", |_, e, ()| {
             let at = parent(e)?.pos;
-            Ok(e.em().mover.tick.room.sca.as_ref().map_or(0, |sca| {
-                crate::sca::ground_at(sca, at, 0, super::MASK).height
-            }))
+            Ok(e.em().ground_at(at))
         });
         methods.add_method_mut("parent_life", |_, e, ()| Ok(parent(e)?.life));
         methods.add_method_mut("parent_kind", |_, e, ()| Ok(parent(e)?.kind));
@@ -2477,13 +2477,17 @@ impl UserData for Api {
             z.shadow_half_z = half_z;
             Ok(())
         });
-        // The player's `Ground`.
+        // The player's `Ground`, which `Game_loop` finds at the shadow's
+        // probe.
         methods.add_method_mut("player_ground", |_, e, ()| {
             let em = e.em();
-            let at = em.world.player;
-            Ok(em.mover.tick.room.sca.as_ref().map_or(0, |sca| {
-                crate::sca::ground_at(sca, at, 0, crate::sca::PLAYER_MASK).height
-            }))
+            let tick = &em.mover.tick;
+            Ok(i32::from(player2::kage_ground(
+                tick.room.sca.as_ref(),
+                tick.objects,
+                em.world.pl,
+                em.world.player,
+            )))
         });
         methods.add_method_mut("direction_from_player", |_, e, ()| {
             let em = e.em();
@@ -15991,7 +15995,7 @@ mod tests {
             function e:set_angle(v) ANGLE = v & 0xFFF end
             function e:sca_ck_info(x, z, floor, mask, radius) return #RECORDS, RECORDS end
             function e:sca_side(record, x, z) return SIDE end
-            function e:sca_ck_hit(x, y, z, radius, mask) return UNDER[1], UNDER[2] end
+            function e:sca_ck_hit(x, y, z, radius, mask) return UNDER[1], UNDER[2], UNDER[3] or false end
             function e:sca_struck(x, y, z, radius, mask) return false end
             function e:floor() return FLOOR end
             function e:set_floor(v) FLOOR = v end
@@ -16716,6 +16720,11 @@ mod tests {
             let (state, log) = fly(ledge);
             assert_eq!((state.0, state.1[1], state.3, state.4), (4, -3600, 0x20, 2));
             assert_eq!(log[3], "sound(4)");
+            // Struck by what is over it, a record's or an object's box, it
+            // goes by the lowest top past it instead.
+            let struck = |under: &str| fly(&format!("{ledge} UNDER = {under}")).0;
+            assert_eq!(struck("{ -3600, 0, true }").4, 0);
+            assert_eq!(struck("{ 0, -3600, true }").4, 2);
             let slow = |setup: &str| {
                 let on = "w.r = { [0] = 1, 11, 4, 0 } FAR = 5000";
                 let (lua, _) = second(&format!("{on} {setup}"), 1, &[]);
