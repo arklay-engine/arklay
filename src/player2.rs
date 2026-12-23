@@ -1131,7 +1131,7 @@ pub struct Neck {
     /// `Em_28`'s turn: a third of the yaw on each of parts 2 to 4, not all of
     /// it on `joint`.
     pub thirds: bool,
-    /// The joint's rate and limit are 0, as [`Mover::rest_parts`] leaves them:
+    /// The joint's rate and limit are 0, as `Mover::rest_parts` leaves them:
     /// `Rot_neck_em` turns it no more.
     pub fixed: bool,
     /// `joint`'s yaw is drawn as `Rot_neck_em_n`'s callers add it: a turn to
