@@ -28,6 +28,7 @@ import concurrent.futures
 import contextlib
 import functools
 import importlib.util
+import io
 import json
 import math
 import os
@@ -1989,8 +1990,7 @@ def judge(args) -> int:
         for name in names:
             # The first pass's differing runs leave their worst frames: the manifest holds what is kept of them.
             shutil.rmtree(out / f"{name}.frames", ignore_errors=True)
-        # A run that came out as the manifest already had it, on the same setup, has repeated its result.
-        fresh = [name for name, keys in changes.items() if {key: keys.get(key) for key in EXPECT_KEYS} != before[name]]
+        fresh = came_out_new(changes, before)
         if fresh and not args.no_check:
             # Once more against what was written: every run is now as the manifest expects, or its result isn't
             # stable and is taken out again, so that the manifest holds only results a replay confirms.
@@ -2014,7 +2014,7 @@ def judge(args) -> int:
             kind = "match" if expect == "match" else "arklay stops" if "exit" in expect else "differ"
             tally[kind] = tally.get(kind, 0) + 1
     print(f"{len(names)} runs: " + (", ".join(f"{count} {kind}" for kind, count in sorted(tally.items())) or "none judged")
-          + ("" if args.no_check else f"; {len(fresh)} not as the manifest had them, each replayed again"))
+          + (f"; {len(fresh)} not as the manifest had them, each replayed again" if fresh and not args.no_check else ""))
     for name, why in unjudged.items():
         print(f"{name}: no result written: {why} (see {out / f'judge-{tag}.log'})")
     return 1 if unjudged else 0
@@ -2093,6 +2093,12 @@ def batches(args) -> int:
     return 0
 
 
+def came_out_new(changes: dict[str, dict], before: dict[str, dict]) -> list[str]:
+    """The judged runs that need a second replay. A run that came out as the manifest already had it, on the same
+    setup, has repeated its result."""
+    return [name for name, keys in changes.items() if {key: keys.get(key) for key in EXPECT_KEYS} != before[name]]
+
+
 def merge_runs(base: list[dict], ours: list[dict], theirs: list[dict]) -> tuple[list[dict], list[str]]:
     """Two versions of a batch that come from `base`, merged a run at a time: the runs, and the names of those both
     changed, each its own way. A run is one thing here: a result goes with the setup it was judged on. What both
@@ -2101,9 +2107,13 @@ def merge_runs(base: list[dict], ours: list[dict], theirs: list[dict]) -> tuple[
     merged, both = {}, []
     for name in left.keys() | right.keys():
         was, mine, other = old.get(name), left.get(name), right.get(name)
-        if mine != other and mine != was and other != was:
+        if mine == was:
+            merged[name] = other
+        elif other in (was, mine):
+            merged[name] = mine
+        else:
             both.append(name)
-        merged[name] = other if mine == was else mine or (other if name in both else None)
+            merged[name] = mine or other
     # In their order, each run only `ours` has after the one it follows there.
     order = [run["name"] for run in theirs]
     for index, run in enumerate(ours):
@@ -2113,11 +2123,17 @@ def merge_runs(base: list[dict], ours: list[dict], theirs: list[dict]) -> tuple[
 
 
 def merge(args) -> int:
-    """`git merge`'s driver for a batch's file: the result goes into `ours`."""
-    texts = [Path(path).read_text(encoding="utf-8") for path in (args.base, args.ours, args.theirs)]
-    runs, both = merge_runs(*(tomllib.loads(text).get("run", []) for text in texts))
-    head = texts[1].split("\n[[run]]", 1)[0].rstrip("\n")
-    Path(args.ours).write_text("\n".join([head] + [run_text(run) for run in runs]) + "\n", encoding="utf-8", newline="\n")
+    """`git merge`'s driver for a batch's file: the result goes into `ours`. Its status is 1 for runs both sides
+    changed, and 129 when it can't merge: git takes 1 to 128 for a conflict, and stops the merge on more."""
+    try:
+        texts = [Path(path).read_text(encoding="utf-8") for path in (args.base, args.ours, args.theirs)]
+        runs, both = merge_runs(*(tomllib.loads(text).get("run", []) for text in texts))
+        head = texts[1].split("\n[[run]]", 1)[0].rstrip("\n")
+        text = "\n".join([head] + [run_text(run) for run in runs]) + "\n"
+        Path(args.ours).write_text(text, encoding="utf-8", newline="\n")
+    except (Exception, SystemExit) as error:
+        print(f"re2-sweep: can't merge {args.ours}: {error}", file=sys.stderr)
+        return 129
     if both:
         print(f"re2-sweep: both sides changed {len(both)} runs, left as ours; judge them again: {' '.join(both)}", file=sys.stderr)
     return 1 if both else 0
@@ -2321,6 +2337,35 @@ def self_test() -> int:
     if ({run["name"]: run["expect"] for run in got[0]}, got[1]) != ({"a": 2, "b": 2, "e": 1, "c": 2, "f": 1}, ["c"]) \
             or [run["name"] for run in got[0]] != ["a", "b", "e", "c", "f"]:
         print(f"re2-sweep self-test FAILED: two versions of a batch merge as {got}", file=sys.stderr)
+        return 1
+    # A run one side took out and the other judged is kept as judged, and named.
+    kept, gone = {"name": "a", "expect": 1}, {"name": "a", "expect": 2}
+    for sides in ([kept], [gone], []), ([kept], [], [gone]):
+        if merge_runs(*sides) != ([gone], ["a"]):
+            print(f"re2-sweep self-test FAILED: a run judged and taken out merges as {merge_runs(*sides)}", file=sys.stderr)
+            return 1
+    with tempfile.TemporaryDirectory() as folder:
+        def merged(*sides: str) -> tuple[int, str]:
+            paths = [Path(folder, name) for name in ("base", "ours", "theirs")]
+            for path, text in zip(paths, sides):
+                path.write_text(text, encoding="utf-8", newline="\n")
+            with contextlib.redirect_stderr(io.StringIO()):
+                status = merge(argparse.Namespace(**dict(zip(("base", "ours", "theirs"), map(str, paths)))))
+            return status, paths[1].read_bytes().decode()
+
+        def batch(*expects: str) -> str:
+            return "\n".join(["# A batch."] + [run_text({"name": name, "room": "100", "expect": expect})
+                                               for name, expect in zip("ab", expects)]) + "\n"
+
+        old, mine, other = batch("match", "match"), batch("x", "match"), batch("match", "y")
+        got = [merged(old, old, other), merged(old, mine, other), merged(old, mine, batch("z", "y")), merged(old, mine, "[")]
+        if got != [(0, other), (0, batch("x", "y")), (1, batch("x", "y")), (129, mine)]:
+            print(f"re2-sweep self-test FAILED: a batch's files merge as {got}", file=sys.stderr)
+            return 1
+    same = {"expect": "match", "matched": "300/300"}
+    held = dict.fromkeys(EXPECT_KEYS) | same
+    if came_out_new({"a": same, "b": same | {"matched": "1/300"}, "c": same}, {"a": held, "b": held, "c": dict.fromkeys(EXPECT_KEYS)}) != ["b", "c"]:
+        print("re2-sweep self-test FAILED: which judged runs are played again", file=sys.stderr)
         return 1
     print("re2-sweep self-test ok")
     return 0
