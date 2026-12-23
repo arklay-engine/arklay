@@ -71,7 +71,7 @@ record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200
 # strikes swing past them (tentacle 2 lands nothing from 2327 to 2411), the core bites twice more (2277 and 2370,
 # to 40 life), and on 2428 a strike lands: 15 off, and the player staggers back towards the body (their routine 5,
 # 1: `Pldamage_Em37`). The core's fourth bite, on 2470, leaves them no life. The run stops on 2492: on 2493 the body
-# starts its kill of a player with no life left (its routine 4), which isn't ported yet
+# starts its kill of a player with no life left (g5_kill_704)
 [[run]]
 name = "g5_strike_704"
 ref = "g5_stand_704"
@@ -180,13 +180,82 @@ frame_stride = 8
 frame_max_mean = 0.35
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
+# The body's kill of a player with no life left, on g5_stand_704's recording: as g5_strike_704 to 2492, where the
+# core's fourth bite has left the player no life. On 2493 the idle's choice (`Em36_Move_type00`) starts the kill
+# (the body's routine 4): 500 off the player, who is the body's from that tick (their routine 6, `Pldie_Em136`),
+# drawn to the base of its clip 9 and turned to face it, while the core jerks out and in (its mode 4). The recording
+# ends on 2599 with the clip still playing
+[[run]]
+name = "g5_kill_704"
+ref = "g5_stand_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2600
+setup_script = "g5_stand_704.lua"
+input = "g5_stand_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe,die,dieview"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.hp == 0", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
+frames = [344, 2599]
+frame_stride = 8
+frame_max_mean = 3.40
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
+# The kill from its start to the game's end: g5_stand_704's input with 20 life, which the core's first bite, on 2344
+# in this run, takes. The idle that follows the volley starts the kill on its first tick, 2429: clip 9 plays to
+# 2594 with the player drawn in and placed by the body's clip (to 11487, -23400), the core gorging, and clip 2 from
+# 2595. The game over (`Die`, on G5's row: its strobe from 2531, the camera circling the body's part 0) leaves the
+# room for the title on 2974, where the run stops: a session started in a room has no title
+[[run]]
+name = "g5_kill_low_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2974
+setup_script = "g5_kill_low_704.lua"
+input = "g5_stand_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe,die,dieview"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.hp == 0", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
+frames = [344, 2973]
+frame_stride = 8
+frame_max_mean = 2.10
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 20"
+
+# The body backs off (its routine 3), under HARD: as g5_stab_704, but the player stops at x 17551. The stab lands
+# on 2395 and the core bites on 2502; the idle's end, on 2507, chooses routine 3: from 2508 the body goes back
+# along x, faster by one a tick to 49 and slower again, from 9972 to 7522 by 2604, sending a tentacle to strike
+# every 32 ticks (2508, 2540, 2572 and 2604; one lands on 2612), and its clip ends on 2657. The idle's core bites
+# on 2662, which leaves the player no life, and on 2749 the core's sway, where it would lunge, starts the kill
+# instead (the body stands at 8322, short of the 9000 its own choice needs): clip 9 from 2750 to 2915, then clip 2
+[[run]]
+name = "g5_back_704"
+difficulty = "hard"
+room = "704"
+character = 0
+sound = false
+ticks = 3200
+setup_script = "g5_stab_704.lua"
+input = "g5_back_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe,die,dieview"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.x == 17551", "zm0.r1 == 3", "zm0.x == 7522", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
+frames = [344, 3199]
+frame_stride = 8
+frame_max_mean = 2.50
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
 # G5 shot dead in room 704 with the custom magnum: as g5_stand_704 up to the volley, then the trigger from 1810. The
 # rounds land on 1811 and every 60 ticks after, each in the volley, a move a hit doesn't break: it bleeds and goes on
 # (`Em36_Damage`). Six take its life to 0 and the seventh, on 2171, under it: it is marked and bleeds from its parts
 # (`Em36_die_wait`) until the volley ends, and its death (`Em36_die00`) starts on 2256: the tentacles grow out, let
 # go, fall and darken (their routine 14), the core thrashes (its mode 5), the body sinks, and the room's `main_07`,
 # which waits for `Sce_free0`'s bit 1, plays the fight's ending (cameras 11, 6 and 7) and hands the player back on
-# 3014. Nothing of G5 is drawn yet (#1149), which is most of the frames' difference
+# 3014
 [[run]]
 name = "g5_death_704"
 room = "704"
