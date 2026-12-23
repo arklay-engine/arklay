@@ -114,6 +114,10 @@ local function init(e)
         return
     end
     e:set_var(ALONE, 0)
+    -- Its part 0's `Be_flg` takes `0x4000`: the part is the vine's whole
+    -- length, which the draw bends over its three parts (`FUN_0048a2e0`) and
+    -- doesn't draw as it is.
+    e:set_unseen_parts(1)
     if e:kind() & 0xFF < 0x20 then
         e:set_kind(e:kind() | KIND_TEMPLATE)
         local turn = e:rnd() * 2

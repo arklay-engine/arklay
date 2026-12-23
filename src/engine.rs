@@ -26309,7 +26309,10 @@ fn render_frame_on(
         let [at_x, _, at_z] = character.body.pos;
         let in_view = debug_view::unculled()
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
-        let skin = crate::joint_skin::Skin::of_character(character.id);
+        // A skin whose part is off the skeleton isn't stretched: a vine
+        // blown off (`FUN_0048a2e0` tests `+0x230`) is its parts alone.
+        let skin = crate::joint_skin::Skin::of_character(character.id, character.work.kind)
+            .filter(|skin| detached & skin.part_bit() == 0);
         let skin_part = skin.as_ref().map_or(0, crate::joint_skin::Skin::part_bit);
         let mut hidden_parts =
             re2_undrawn_parts(&character.work, detached, flung, skin_part, in_view);
