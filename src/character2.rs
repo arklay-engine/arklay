@@ -5026,19 +5026,19 @@ pub(crate) mod tests {
         let live = |kills: &str| {
             let script = format!(
                 "function update(e)
-                    e:effect(0, 0, 0x1000, 0, 0, 0, 0, 0)
-                    e:effect(0, 0, 0x1000, 0, 1, 0, 0, 0)
+                    e:effect(7, 0, 0x1000, 0, 0, 0, 0, 0)
+                    e:effect(7, 0, 0x1000, 0, 1, 0, 0, 0)
                     {kills}
                 end"
             );
             scripted_tick(&script, 0).re2.effects.test_live_count()
         };
         assert_eq!(live(""), 2);
-        assert_eq!(live("e:kill_part_effects(0, 0, 1)"), 1);
-        assert_eq!(live("e:kill_part_effects(0, 0, 2)"), 2);
-        assert_eq!(live("e:kill_part_effects(0, 1, 1)"), 2);
-        assert_eq!(live("e:kill_part_effects(1, 0, 1)"), 2);
-        let both = "e:kill_part_effects(0, 0, 0) e:kill_part_effects(0, 0, 1)";
+        assert_eq!(live("e:kill_part_effects(7, 0, 1)"), 1);
+        assert_eq!(live("e:kill_part_effects(7, 0, 2)"), 2);
+        assert_eq!(live("e:kill_part_effects(7, 1, 1)"), 2);
+        assert_eq!(live("e:kill_part_effects(5, 0, 1)"), 2);
+        let both = "e:kill_part_effects(7, 0, 0) e:kill_part_effects(7, 0, 1)";
         assert_eq!(live(both), 0);
     }
 

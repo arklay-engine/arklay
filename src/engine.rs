@@ -20313,6 +20313,7 @@ fn re2_shape_loose_parts(
                 prim.clut = prim.clut & !CLUT_ROW | row;
             }
         }
+        re2_add_backs(&mut object);
         let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
         Arc::make_mut(mesh).objects[at] = object;
     }
@@ -20327,6 +20328,24 @@ fn re2_shape_loose_parts(
         let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
         Arc::make_mut(mesh).objects[at] = melted;
     }
+}
+
+/// `FUN_00445840` puts `0x40000000` in the packet it gives the burst mesh to,
+/// and the draw (`0x407690`) drops none of its triangles for facing away:
+/// each is there from behind too, lit as in front.
+fn re2_add_backs(object: &mut crate::model::TmdObject) {
+    let back = |prim: &crate::model::TmdPrim| {
+        let turned = |[first, second, third]: [u16; 3]| [first, third, second];
+        crate::model::TmdPrim {
+            vertices: turned(prim.vertices),
+            normals: turned(prim.normals),
+            uv: [prim.uv[0], prim.uv[2], prim.uv[1]],
+            uv_nudge: [prim.uv_nudge[0], prim.uv_nudge[2], prim.uv_nudge[1]],
+            ..prim.clone()
+        }
+    };
+    let backs: Vec<_> = object.prims.iter().map(back).collect();
+    object.prims.extend(backs);
 }
 
 /// Where a burst mesh finds its texels: `FUN_00445840` puts it in the packet
@@ -54466,7 +54485,7 @@ end
             prims: vec![crate::model::TmdPrim {
                 vertices: [0, 1, 2],
                 normals: [0; 3],
-                uv: [[0; 2]; 3],
+                uv: [[1; 2], [2; 2], [3; 2]],
                 clut: (480 + page) << 6,
                 tsb: 0x80 | page,
                 textured: true,
@@ -54525,6 +54544,15 @@ end
         assert_eq!(mesh.objects[3].vertices[0], [2307, 0, 0]);
         assert_eq!(mesh.objects[3].prims[0].tsb, 0x82);
         assert_eq!(mesh.objects[3].prims[0].clut, 483 << 6, "the part's row");
+        let [front, back] = &mesh.objects[3].prims[..] else {
+            panic!("a triangle and its back");
+        };
+        assert_eq!((front.vertices, back.vertices), ([0, 1, 2], [0, 2, 1]));
+        assert_eq!(
+            (front.uv, back.uv),
+            ([[1; 2], [2; 2], [3; 2]], [[1; 2], [3; 2], [2; 2]])
+        );
+        assert_eq!((back.tsb, back.clut), (front.tsb, front.clut));
         let mesh = shape(&blown, 0x10).unwrap();
         assert_eq!(mesh.objects[3].vertices[0], [807, 0, 0], "a zombie's head");
         assert_eq!(mesh.objects[3].prims[0].tsb, 0x83);

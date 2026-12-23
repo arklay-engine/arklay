@@ -8348,7 +8348,8 @@ mod tests {
         /// a licker on the floor, hit by `weapon`: `(Damage_no, the draws,
         /// the effects' kind, row and size, +0x233 and +0x23c's callback)`.
         fn licker_hit(script: &str, weapon: u8) -> (i64, i64, Vec<Vec<i64>>, i64, i64) {
-            let globals = licker_tick(script, 2, weapon, 0x808080).globals();
+            let lua = licker_tick(script, 2, weapon, 0x808080);
+            let globals = lua.globals();
             let r: Vec<i64> = globals.get("R").unwrap();
             (r[0], r[1], globals.get("E").unwrap(), r[2], r[3])
         }
@@ -8425,8 +8426,9 @@ mod tests {
                     assert_eq!(rgb(weapon, 0x808080), expected, "weapon {weapon:#x}");
                 }
                 assert!(rgb(0xB, 0x484848).is_empty(), "acid on a burnt one");
-                let dead = licker_tick(script, 3, 2, 0x808080).globals();
-                assert_eq!(dead.get::<u32>("ALONE").unwrap(), 0x3F_FFFF);
+                let dead = licker_tick(script, 3, 2, 0x808080);
+                let alone: u32 = dead.globals().get("ALONE").unwrap();
+                assert_eq!(alone, 0x3F_FFFF);
             }
         }
 

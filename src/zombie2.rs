@@ -5242,8 +5242,8 @@ mod tests {
         let mut rnd = Rnd::default();
         let square = |x: i16| crate::state::Zone {
             corners: [
-                [x - 100, 100],
                 [x - 100, -100],
+                [x - 100, 100],
                 [x + 100, 100],
                 [x + 100, -100],
             ],
@@ -5274,16 +5274,13 @@ mod tests {
     /// skeleton without its tilt turning over.
     #[test]
     fn a_part_off_the_body_keeps_the_tilt_it_had_on_it() {
-        let tilt = [0x180u16, 0x300, 0x90];
+        let tilt = [0x180, 0x300, 0x90];
         let from = player2::Matrix {
-            m: player2::rot_matrix(tilt.map(|axis| axis as i16)),
+            m: player2::rot_matrix(tilt),
             t: [0, -1500, 0],
         };
-        let on_it = crate::anim::rotation_matrix(
-            0x1000 - i32::from(tilt[0]),
-            i32::from(tilt[1]),
-            0x1000 - i32::from(tilt[2]),
-        );
+        let [x, y, z] = tilt.map(i32::from);
+        let on_it = crate::anim::rotation_matrix(x, y, z);
         let drawn = joint_matrix(&from);
         assert_eq!(drawn.t, from.t);
         for (drawn, on_it) in drawn.r.iter().flatten().zip(on_it.iter().flatten()) {
