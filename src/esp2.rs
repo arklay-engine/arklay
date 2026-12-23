@@ -1286,7 +1286,7 @@ impl Effects {
                 let y = i32::from(slot.pos[1]);
                 if ground.height < y {
                     self.behave(index, slot.start, sca);
-                } else if ground.blocked {
+                } else if ground.blocked || ground.under_record {
                     let id = if ground.height == slot.ground {
                         slot.count
                     } else {
@@ -1771,7 +1771,8 @@ impl Effects {
             // `Esp_09`: wider as it falls, gone on touching the ground.
             9 => {
                 self.slots[index].scale[0] = slot.scale[0].wrapping_add(0x100);
-                if self.ground(sca, slot.pos).blocked {
+                let ground = self.ground(sca, slot.pos);
+                if ground.blocked || ground.under_record {
                     self.slots[index].kill();
                 }
             }
@@ -1868,7 +1869,8 @@ impl Effects {
             }
             // `Esp_14`: gone on touching the ground.
             0x14 => {
-                if self.ground(sca, slot.pos).blocked {
+                let ground = self.ground(sca, slot.pos);
+                if ground.blocked || ground.under_record {
                     self.slots[index].kill();
                 }
             }
@@ -5453,6 +5455,55 @@ pub(crate) mod tests {
         assert_ne!(run(0x14, -1000, vec![]).flags, 0);
         let (through, alone) = (run(0x57, -1000, boxes()), run(0x57, -1000, vec![]));
         assert_eq!((through.frame, through.pos), (alone.frame, alone.pos));
+    }
+
+    /// Which behaviours an object's box makes a difference to, inside it: the
+    /// 13 that pass `Sca_ck_hit` 0, and none of the 4 that pass it 1.
+    #[test]
+    fn an_object_stops_the_behaviours_that_test_objects() {
+        let run = |anim: u8, records: Vec<crate::objects::ObjectRecord>| {
+            let mut effects = Effects::default();
+            effects.enter_room(bank(&[fire_block(), [0; BLOCK_LEN]]));
+            let at = [-18673, -1000, crate::objects::tests::BOX_AT_Z as i16];
+            let slot = effects.call(7, 0, 0x1000, 0, at, false).unwrap();
+            effects.slots[slot].pos = at;
+            effects.slots[slot].step = 10;
+            effects.object_records = records;
+            effects.behave(slot, anim, None);
+            format!("{:?}", effects.slots)
+        };
+        let boxes = || vec![crate::objects::tests::box_203(crate::objects::tests::BOX_Z)];
+        for anim in [
+            5, 9, 0x0F, 0x10, 0x14, 0x18, 0x1B, 0x1C, 0x1D, 0x35, 0x38, 0x39, 0x46,
+        ] {
+            assert_ne!(run(anim, boxes()), run(anim, vec![]), "Esp_{anim:02X}");
+        }
+        for anim in [0x3F, 0x44, 0x47, 0x57] {
+            assert_eq!(run(anim, boxes()), run(anim, vec![]), "Esp_{anim:02X}");
+        }
+    }
+
+    /// At exactly the top of a raised record only `DWORD_00695E84`'s bit 1 is
+    /// set, and `Esp_05`, `Esp_09` and `Esp_14` test the whole of it.
+    #[test]
+    fn a_drop_at_a_records_very_top_has_touched_it() {
+        let sca = boxed_floor(3);
+        let top = crate::sca::ground_at(&sca, [0, -5000, 0], 2, 0x2000).height as i16;
+        let at_top = crate::sca::ground_at(&sca, [0, i32::from(top), 0], 2, 0x2000);
+        assert!(top < 0 && !at_top.blocked && at_top.under_record);
+        for (anim, y, live) in [
+            (9, top, false),
+            (0x14, top, false),
+            (9, -5000, true),
+            (0x14, -5000, true),
+        ] {
+            let mut effects = Effects::default();
+            effects.enter_room(bank(&[fire_block(), [0; BLOCK_LEN]]));
+            let slot = effects.call(7, 0, 0x1000, 0, [0, y, 0], false).unwrap();
+            effects.slots[slot].pos = [0, y, 0];
+            effects.behave(slot, anim, Some(&sca));
+            assert_eq!(effects.slots[slot].live(), live, "Esp_{anim:02X} at {y}");
+        }
     }
 
     /// `Esp_35` under the ground takes the behaviour `+2` names, `Esp_33`:

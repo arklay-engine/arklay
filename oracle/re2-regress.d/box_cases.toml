@@ -1,4 +1,4 @@
-# Room 203's box, climbed (boxes_203.toml), and the handgun fired from its top: the spent cases (`Esp_05`) fall on the box, which `Sca_ck_hit` answers with the room's objects. The enemies are off.
+# Room 203's box, climbed (boxes_203.toml), and the handgun fired from its top: the first two spent cases (`Esp_05`) bounce off the wall and land on the box's top, on 763 and 806, where `Sca_ck_hit` answers with the room's objects; the third falls just past its edge. The enemies are off.
 [[run]]
 name = "box_cases_203"
 room = "203"
