@@ -44469,6 +44469,17 @@ proc main_00 { evt_end(0); }",
             assert_eq!(pixel(160, 10), [0; 3], "the bar beside it, line {line}");
             assert_eq!(pixel(10, 30), [200, 100, 50], "below the bar, line {line}");
         }
+        // A shaken screen moves them over the bars as it does below.
+        session.game.re2.torn_line = 74;
+        session.game.screen_shake = [4, -4];
+        session.render(&pack);
+        let shown = |x: usize, y: usize| {
+            let at = (y * session.framebuffer.width as usize + x) * 4;
+            session.framebuffer.rgba[at] == 200
+        };
+        for y in [10, 30] {
+            assert_eq!([2, 6, 42].map(|x| shown(x, y)), [false, true, true], "{y}");
+        }
     }
 
     /// The cutscene letterbox bars ramp in while the bank-5 intensity flag is
