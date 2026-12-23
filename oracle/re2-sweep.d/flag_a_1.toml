@@ -1795,9 +1795,7 @@ frame_stride = 32
 setup = { pos = [-24200, 0, -25000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 1:20"]
 record = "--start claire --rush 328 --warp 10E:-24200:0:-25000:0:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_10e_claire_a_flag_3_64"
@@ -1877,9 +1875,7 @@ frame_stride = 32
 setup = { pos = [445, -7200, -22634], angle = 2496, health = 200, rnd = 6114, camera = 1, flags = [[11, 31]], enemy_dest = [[0, 8675, 4355], [1, 445, -22634], [2, 3172, 3172]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 1, 1, 1]] }
 requires = ["room == 1:22"]
 record = "--start claire --rush 328 --warp 110:445:-7200:-22634:2496:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_110_claire_a_flag_4_148"
@@ -2017,9 +2013,7 @@ frame_stride = 32
 setup = { pos = [445, -7200, -22634], angle = 2496, health = 200, rnd = 6114, camera = 1, flags = [[11, 31]], enemy_dest = [[0, 8675, 4355], [1, 445, -22634], [2, 2115, 2115]], enemy_speed = [[0, -11264, -3598, 1], [1, 838, 30720, 3429], [2, 3172, 3172, 2147]] }
 requires = ["room == 1:22"]
 record = "--rush 328 --warp 110:445:-7200:-22634:2496:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_110_leon_a_flag_4_148"
@@ -2141,9 +2135,7 @@ frame_stride = 32
 setup = { pos = [-19575, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[11, 31]] }
 requires = ["room == 1:23"]
 record = "--start claire --rush 328 --warp 111:-19575:0:-22685:2056:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_111_claire_a_flag_4_55"
@@ -2211,9 +2203,7 @@ frame_stride = 32
 setup = { pos = [-19575, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[11, 31]] }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-19575:0:-22685:2056:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_111_leon_a_flag_4_55"
@@ -2275,9 +2265,7 @@ frame_stride = 32
 setup = { pos = [-8304, 0, -18865], angle = 2096, health = 200, rnd = 6114, camera = 0, flags = [[11, 30]] }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-8304:0:-18865:2096:0 --flag 11:30 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=2 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_112_claire_a_flag_11_31"
@@ -2291,9 +2279,7 @@ frame_stride = 32
 setup = { pos = [-8304, 0, -18865], angle = 2096, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 1:24"]
 record = "--start claire --rush 328 --warp 112:-8304:0:-18865:2096:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_112_claire_a_flag_29_10"
@@ -2417,9 +2403,7 @@ frame_stride = 32
 setup = { pos = [-8304, 0, -18865], angle = 2096, health = 200, rnd = 6114, camera = 0, flags = [[11, 30]] }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-8304:0:-18865:2096:0 --flag 11:30 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=2 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_112_leon_a_flag_11_31"
@@ -2431,9 +2415,7 @@ frame_stride = 32
 setup = { pos = [-8304, 0, -18865], angle = 2096, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 1:24"]
 record = "--rush 328 --warp 112:-8304:0:-18865:2096:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_112_leon_a_flag_29_10"

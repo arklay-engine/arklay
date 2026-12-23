@@ -73,9 +73,7 @@ frame_stride = 32
 setup = { pos = [-23437, -5400, -4400], angle = 616, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[1, 11278, 740]], enemy_speed = [[1, -3894, 4109, -7967]] }
 requires = ["room == 6:3"]
 record = "--start claire --rush 328 --warp 603:-23437:-5400:-4400:616:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_603_claire_b_flag_4_107"
@@ -161,9 +159,7 @@ frame_stride = 32
 setup = { pos = [-23437, -5400, -4400], angle = 616, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[1, 11278, 740]], enemy_speed = [[1, -3894, 4109, -7967]] }
 requires = ["room == 6:3"]
 record = "--rush 328 --warp 603:-23437:-5400:-4400:616:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_603_leon_b_flag_4_107"
@@ -417,9 +413,9 @@ frame_stride = 32
 setup = { pos = [13050, -1800, -16579], angle = 288, health = 200, rnd = 6114, camera = 8, flags = [[1, 1], [31, 24]], enemy_dest = [[0, 3902, -3011], [1, 25872, 0], [2, 2115, 3172], [3, 1058, 4229], [4, 3172, 3172]], enemy_speed = [[0, -27, 724, -465], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 2115, 2115, 2115], [4, 2115, 1090, 1058]] }
 requires = ["room == 6:6"]
 record = "--rush 328 --warp 606:13050:-1800:-16579:288:8 --flag 1:1 --flag 31:24 --areas"
-expect = { tick = 344, fields = ["p.angle", "p.x", "p.y", "p.z"], note = "p.angle: ref=288 ark=0; p.x: ref=13050 ark=0; p.y: ref=-1800 ark=0; p.z: ref=-16579 ark=0" }
+expect = { tick = 344, fields = ["p.x", "p.y", "p.z"], note = "p.x: ref=13050 ark=0; p.y: ref=-1800 ark=0; p.z: ref=-16579 ark=0" }
 matched = "295/300"
-differs = "p.x 5, p.z 5, p.angle 4, p.y 4, cam 3, es 3, fgcom 3, fgscn 3, fgstat 3, hk 3, om0 3, om1 3, om2 3, om3 3, om4 3, room 3, rseed 3, scene 3, spc 3, zm0 3, zm1 3, zm2 3, zm3 3, zm4 3, zp 3"
+differs = "p.x 5, p.z 5, p.y 4, cam 3, es 3, fgcom 3, fgscn 3, fgstat 3, hk 3, om0 3, om1 3, om2 3, om3 3, om4 3, p.angle 3, room 3, rseed 3, scene 3, spc 3, zm0 3, zm1 3, zm2 3, zm3 3, zm4 3, zp 3"
 
 [[run]]
 name = "sweep_606_leon_b_flag_3_36"
@@ -589,9 +585,7 @@ frame_stride = 32
 setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [34, 29]], enemy_dest = [[0, -4620, 545]], enemy_speed = [[0, -814, -7871, 4110]], enemy_var = [["608:0", 0, 17677]] }
 requires = ["room == 6:8"]
 record = "--start claire --rush 328 --warp 608:-8895:0:7625:1024:0 --flag 1:1 --flag 34:29 --areas"
-expect = { tick = 344, fields = ["fgstat"], note = "fgstat: ref=d0000000 ark=c0000000" }
-matched = "0/300"
-differs = "fgstat 300"
+expect = "match"
 
 [[run]]
 name = "sweep_608_claire_b_flag_4_106"
@@ -699,9 +693,7 @@ frame_stride = 32
 setup = { pos = [-9505, 0, -17209], angle = 2728, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[0, 4814, -3618], [1, -20566, -32124], [2, -14135, -13880], [3, -14393, -14393], [4, -13908, -14135], [5, -17716, -25427]], enemy_speed = [[0, 16115, 16079, -6720], [1, -20566, -32124, -31609], [2, -14110, -14136, -8247], [3, -14393, -14393, -7480], [4, -13879, -14135, -14645], [5, -21044, -21075, -25417]] }
 requires = ["room == 6:16"]
 record = "--start claire --rush 328 --warp 60A:-9505:0:-17209:2728:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_60a_claire_b_flag_29_13"
@@ -811,9 +803,7 @@ frame_stride = 32
 setup = { pos = [-9505, 0, -17209], angle = 2728, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[0, 4814, -3618], [1, -20566, -32124], [2, -14135, -13880], [3, -14393, -14393], [4, -13908, -14135], [5, -17716, -25427]], enemy_speed = [[0, 16115, 16079, -6720], [1, -20566, -32124, -31609], [2, -14110, -14136, -8247], [3, -14393, -14393, -7480], [4, -13879, -14135, -14645], [5, -21044, -21075, -25417]] }
 requires = ["room == 6:16"]
 record = "--rush 328 --warp 60A:-9505:0:-17209:2728:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_60a_leon_b_flag_29_13"
@@ -911,9 +901,7 @@ frame_stride = 32
 setup = { pos = [-8893, 0, -12514], angle = 1576, health = 200, rnd = 6114, camera = 6, flags = [[1, 1], [11, 31]], enemy_dest = [[0, 11278, 740], [1, -20566, -32124], [2, 6948, 30720], [3, 5287, 5319], [4, 6376, 6343], [5, 10572, 10572], [6, 8458, 8458], [7, 9547, 10572], [8, 6343, 5286]], enemy_speed = [[0, -3894, 4109, -7967], [1, 0, 0, 0], [2, 0, 0, 0], [3, 4229, 6343, 6376], [4, 7433, 8458, 8458], [5, 5319, 6343, 6343], [6, 6376, 6376, 7401], [7, 10605, 10605, 10604], [8, 9515, 9515, 9515]] }
 requires = ["room == 6:17"]
 record = "--start claire --rush 328 --warp 60B:-8893:0:-12514:1576:6 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_60b_claire_b_flag_29_14"
@@ -1008,12 +996,10 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-8893, 0, -12514], angle = 1576, health = 200, rnd = 6114, camera = 6, flags = [[1, 1], [7, 21]], enemy_dest = [[0, 11278, 740], [1, 11525, 0], [2, -20566, -32124], [3, -14820, 30784], [4, 19494, 30784]], enemy_speed = [[0, -3894, 4109, -7967], [1, 6478, 0, 6729], [2, 0, 0, 0], [3, -17861, 129, -28874], [4, -29891, 30784, 27455]] }
+setup = { pos = [-8893, 0, -12514], angle = 1576, health = 200, rnd = 6114, camera = 6, flags = [[1, 1], [7, 21]], enemy_dest = [[0, 11278, 740], [1, 11525, 0], [2, -20566, -32124], [3, -14820, 30784], [4, 19494, 30784]], enemy_speed = [[0, -3894, 4109, -7967], [1, 6478, 0, 6729], [2, 0, 0, 0], [3, -17861, 129, -28874], [4, -29891, 30784, 27455]], enemy_var = [["60B:1", 5, 2578]] }
 requires = ["room == 6:17"]
 record = "--start claire --rush 328 --warp 60B:-8893:0:-12514:1576:6 --flag 1:1 --flag 7:21 --areas"
-expect = { tick = 344, fields = ["zm1"], note = "zm1: ref=47,-9890,-1106,-23089,3946,1,0,0,0,0,5,7,24592,-1 ark=47,-9890,-1106,-23089,1614,1,0,1,0,0,1,6,24592,-1" }
-matched = "0/300"
-differs = "zm1 300"
+expect = "match"
 
 [[run]]
 name = "sweep_60b_claire_b_flag_7_22"
@@ -1039,9 +1025,7 @@ frame_stride = 32
 setup = { pos = [-8893, 0, -12514], angle = 1576, health = 200, rnd = 6114, camera = 6, flags = [[1, 1], [11, 31]], enemy_dest = [[0, 11278, 740], [1, -20566, -32124], [2, 6948, 30720], [3, 6376, 6376], [4, 7401, 6376], [5, 9515, 8490], [6, 8490, 8490], [7, 13776, 13776], [8, 4262, 5319]], enemy_speed = [[0, -3894, 4109, -7967], [1, 0, 0, 0], [2, 0, 0, 0], [3, 3205, 1, 4229], [4, 4229, 5286, 5286], [5, 7433, 7433, 7433], [6, 9548, 9547, 9547], [7, 8458, 8458, 7434], [8, 10604, 10604, 10604]] }
 requires = ["room == 6:17"]
 record = "--rush 328 --warp 60B:-8893:0:-12514:1576:6 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_60b_leon_b_flag_29_14"
@@ -1122,12 +1106,10 @@ entry = "room 608's door; flag 7:21 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-8893, 0, -12514], angle = 1576, health = 200, rnd = 6114, camera = 6, flags = [[1, 1], [7, 21]], enemy_dest = [[0, 11278, 740], [1, 11525, 0], [2, -20566, -32124], [3, -14820, 30784], [4, 19494, 30784]], enemy_speed = [[0, -3894, 4109, -7967], [1, 6478, 0, 6729], [2, 0, 0, 0], [3, -17861, 129, -28874], [4, -29891, 30784, 27455]] }
+setup = { pos = [-8893, 0, -12514], angle = 1576, health = 200, rnd = 6114, camera = 6, flags = [[1, 1], [7, 21]], enemy_dest = [[0, 11278, 740], [1, 11525, 0], [2, -20566, -32124], [3, -14820, 30784], [4, 19494, 30784]], enemy_speed = [[0, -3894, 4109, -7967], [1, 6478, 0, 6729], [2, 0, 0, 0], [3, -17861, 129, -28874], [4, -29891, 30784, 27455]], enemy_var = [["60B:1", 5, 2578]] }
 requires = ["room == 6:17"]
 record = "--rush 328 --warp 60B:-8893:0:-12514:1576:6 --flag 1:1 --flag 7:21 --areas"
-expect = { tick = 344, fields = ["zm1"], note = "zm1: ref=47,-9890,-1106,-23089,3946,1,0,0,0,0,5,7,24592,-1 ark=47,-9890,-1106,-23089,1614,1,0,1,0,0,1,6,24592,-1" }
-matched = "0/300"
-differs = "zm1 300"
+expect = "match"
 
 [[run]]
 name = "sweep_60b_leon_b_flag_7_22"
@@ -1153,9 +1135,7 @@ frame_stride = 32
 setup = { pos = [8890, 0, -12464], angle = 512, health = 200, rnd = 6114, camera = 6, flags = [[1, 1], [11, 31]] }
 requires = ["room == 6:18"]
 record = "--start claire --rush 328 --warp 60C:8890:0:-12464:512:6 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_60c_claire_b_flag_29_2"
@@ -1265,9 +1245,7 @@ frame_stride = 32
 setup = { pos = [8890, 0, -12464], angle = 512, health = 200, rnd = 6114, camera = 6, flags = [[1, 1], [11, 31]] }
 requires = ["room == 6:18"]
 record = "--rush 328 --warp 60C:8890:0:-12464:512:6 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_60c_leon_b_flag_29_2"
@@ -1493,9 +1471,7 @@ frame_stride = 32
 setup = { pos = [-24424, 0, -14288], angle = 4017, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[0, -8208, 8672], [1, 6948, 30720], [2, 5286, 5286], [3, -20566, -32124], [4, -5431, -5153], [5, -7480, -13879], [6, -14645, -14651], [7, -26441, -27752], [8, -14908, -14645], [9, -13879, -13879]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 1, 1, 5319], [3, -20566, -32124, -31609], [4, -5431, -16673, -16706], [5, -7480, -13879, -14135], [6, -14645, -13370, -13365], [7, -18505, 26264, -27757], [8, -17472, -14655, -13370], [9, -13879, -13879, -7454]] }
 requires = ["room == 6:22"]
 record = "--start claire --rush 328 --warp 610:-24424:0:-14288:4017:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_610_claire_b_flag_29_14"
@@ -1605,9 +1581,7 @@ frame_stride = 32
 setup = { pos = [-24424, 0, -14288], angle = 4017, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[0, -8208, 8672], [1, 6948, 30720], [2, 15890, 14833], [3, -20566, -32124], [4, -5431, -5153], [5, -7480, -13879], [6, -14645, -14651], [7, -26441, -27752], [8, -14908, -14645], [9, -13879, -13879]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0], [2, 6376, 6376, 6376], [3, -20566, -32124, -31609], [4, -5431, -16673, -16706], [5, -7480, -13879, -14135], [6, -14645, -13370, -13365], [7, -18505, 26264, -27757], [8, -17472, -14655, -13370], [9, -13879, -13879, -7454]] }
 requires = ["room == 6:22"]
 record = "--rush 328 --warp 610:-24424:0:-14288:4017:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_610_leon_b_flag_29_14"
@@ -1753,9 +1727,7 @@ frame_stride = 32
 setup = { pos = [-25000, 0, -15200], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]] }
 requires = ["room == 6:24"]
 record = "--start claire --rush 328 --warp 612:-25000:0:-15200:0:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_612_claire_b_flag_34_43"
@@ -1837,9 +1809,7 @@ frame_stride = 32
 setup = { pos = [-25000, 0, -15200], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]] }
 requires = ["room == 6:24"]
 record = "--rush 328 --warp 612:-25000:0:-15200:0:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_614_claire_b_flag_34_43"
@@ -1909,9 +1879,7 @@ frame_stride = 32
 setup = { pos = [-25600, 0, -12110], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[0, -3568, 19947], [1, 25872, 0], [2, 803, 24323], [3, -21846, -21846], [4, 0, 0]], enemy_speed = [[0, -12013, -1557, 11559], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, -21846, -21846, -21846], [4, 0, 0, 3868]] }
 requires = ["room == 6:33"]
 record = "--start claire --rush 328 --warp 615:-25600:0:-12110:0:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_615_claire_b_flag_34_43"
@@ -2007,9 +1975,7 @@ frame_stride = 32
 setup = { pos = [-25600, 0, -12110], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[0, -3568, 19947], [1, 25872, 0], [2, 257, 257], [3, -12594, -12594], [4, 0, 0]], enemy_speed = [[0, -12013, -1557, 11559], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 6425, 6425, 6425], [4, 0, 0, 0]] }
 requires = ["room == 6:33"]
 record = "--rush 328 --warp 615:-25600:0:-12110:0:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_615_leon_b_flag_34_43"

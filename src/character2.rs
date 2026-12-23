@@ -1678,7 +1678,10 @@ fn set_enemy_work(
         character.zombie = Some(zombie);
         character
     };
-    character.with_room = loading;
+    // `Em_init_move`'s pass goes up the slots once, after the partner's work
+    // (`0x4DF1B0`): a work grown under its maker's has missed it, and starts
+    // in the first live tick.
+    character.with_room = loading && (parent_slot == SPLAYER_SLOT || spawn.slot > parent_slot);
     character.work.kind = spawn.kind;
     character.kind = spawn.kind;
     character.be_flg |= spawn.be_flg;
@@ -1766,12 +1769,53 @@ pub fn init(
     mut lua: Option<&mut crate::enemy::LuaEnemyHost>,
 ) {
     let scenario = game.id.player_flag & 1;
+    init_with(game, room, pack, lua.as_deref_mut(), |model| {
+        npc_models.get(pack, model, scenario)
+    });
+    // The pass of `Game_loop` that ends a load runs `pTbefore_func` and `Esp_move`,
+    // and little else.
+    if std::mem::take(&mut game.re2.load_pass) {
+        game.re2.tick_before();
+        game.re2.effects.water = water_areas(game);
+        game.re2.effects.objects = twinkle_points(game);
+        game.re2.effects.object_worlds = object_worlds(game);
+        game.re2
+            .effects
+            .object_records
+            .clone_from(&game.objects.records);
+        game.re2.effects.weapon = game.equipped_weapon_id;
+        let player = game
+            .entities
+            .first_mut()
+            .map(|player| (player.pos, player.angle, &mut player.health));
+        game.re2.tick_effects(room.sca.as_ref(), player);
+        game.re2.draw_effects(room);
+        run_load_stop(game, room, pack, npc_models, lua);
+    }
+}
+
+/// `fg_stop`'s bit that holds the enemies' moves.
+const ENEMY_STOP: u32 = 0x2000_0000;
+
+/// [`init`]'s `Em_init_move`, with each character's model from `model`.
+fn init_with(
+    game: &mut GameState,
+    room: &RoomState,
+    pack: &Pack,
+    mut lua: Option<&mut crate::enemy::LuaEnemyHost>,
+    mut model: impl FnMut(u8) -> Option<std::sync::Arc<Emd>>,
+) {
+    // It takes `fg_stop`'s 0x20000000 down for the inits: a scene the load's
+    // scripts start (room 609's from room 60A) has raised it by then. No
+    // script lowers it, so `door_stops_lowered` isn't told.
+    let held = *game.re2.fg_stop_mut() & ENEMY_STOP;
+    *game.re2.fg_stop_mut() &= !ENEMY_STOP;
     for slot in run_order() {
         let Some(mut character) = game.re2.characters.0.get_mut(slot).and_then(Option::take) else {
             continue;
         };
         if character.with_room
-            && let Some(model) = npc_models.get(pack, character.model, scenario)
+            && let Some(model) = model(character.model)
         {
             if let Some(mut zombie) = character.zombie.take() {
                 character.with_room = false;
@@ -1825,26 +1869,7 @@ pub fn init(
         }
         game.re2.characters.0[slot] = Some(character);
     }
-    // The pass of `Game_loop` that ends a load runs `pTbefore_func` and `Esp_move`,
-    // and little else.
-    if std::mem::take(&mut game.re2.load_pass) {
-        game.re2.tick_before();
-        game.re2.effects.water = water_areas(game);
-        game.re2.effects.objects = twinkle_points(game);
-        game.re2.effects.object_worlds = object_worlds(game);
-        game.re2
-            .effects
-            .object_records
-            .clone_from(&game.objects.records);
-        game.re2.effects.weapon = game.equipped_weapon_id;
-        let player = game
-            .entities
-            .first_mut()
-            .map(|player| (player.pos, player.angle, &mut player.health));
-        game.re2.tick_effects(room.sca.as_ref(), player);
-        game.re2.draw_effects(room);
-        run_load_stop(game, room, pack, npc_models, lua);
-    }
+    *game.re2.fg_stop_mut() |= held;
 }
 
 /// A zombie's first run is a script, and a frame has no VM to run it with.
@@ -3570,6 +3595,37 @@ pub(crate) mod tests {
             writer.add(&path, script.as_bytes().to_vec()).unwrap();
         }
         Pack::from_bytes(writer.to_bytes().unwrap()).unwrap()
+    }
+
+    /// `Em_init_move` takes `fg_stop`'s 0x20000000 down for the inits and puts
+    /// it back: room 609's lickers start under the scene that stops them.
+    #[test]
+    fn the_loads_inits_run_under_the_enemies_stop() {
+        use crate::zombie2::{G5_ID, Zombie};
+        let model = std::sync::Arc::new(posable_model());
+        let mut body = sherry(0);
+        body.id = G5_ID;
+        body.model = G5_ID;
+        body.partner = None;
+        body.with_room = true;
+        body.zombie = Some(Zombie::default());
+        for stopped in [true, false] {
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![Some(Box::new(body.clone()))];
+            game.re2.set_enemies_stopped(stopped);
+            game.re2.door_stops_lowered = 0;
+            let room = RoomState::default();
+            init_with(&mut game, &room, &g5_pack(), Some(&mut lua), |_| {
+                Some(model.clone())
+            });
+            let started = game.re2.characters.0[0].as_deref().unwrap();
+            assert_eq!(started.work.routine, [1, 2, 0, 0], "{stopped}");
+            assert!(!started.with_room);
+            assert_eq!(game.re2.enemies_stopped(), stopped);
+            // A door a script opens still holds them.
+            assert_eq!(game.re2.door_stops_lowered, 0);
+        }
     }
 
     /// The core's lunge through the script's own calls: as it shoots out, a
@@ -6352,6 +6408,29 @@ pub(crate) mod tests {
         assert_eq!(game.re2.pending_player.pos, Some(player.pos));
         assert_eq!(game.re2.pending_player.warp, Some([500, 0, 500]));
 
+        // A pending turn waits too, but the pass drew the player at it: a
+        // `Super_on` in the first live pass finds the matrix turned.
+        let mut turned = crate::player::spawn(room, &RoomState::default());
+        turned.angle = 0;
+        game.entities[0].angle = 0;
+        game.re2.player = Default::default();
+        game.re2.pending_player = Default::default();
+        game.re2.pending_player.pos = Some([5000, 0, 5000]);
+        game.re2.pending_player.angle = Some(611);
+        // An object a script of the load moved is drawn there too.
+        game.objects.records = vec![crate::objects::ObjectRecord {
+            be_flg: 1,
+            pos: [-21500, -180, -20500],
+            rotation: [0, 64, 0],
+            ..Default::default()
+        }];
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut turned);
+        assert_eq!(game.re2.pending_player.angle, Some(611));
+        assert_eq!((turned.angle, game.entities[0].angle), (0, 611));
+        let object = game.objects.record(0).unwrap();
+        assert_eq!(object.work_m.t, object.pos);
+        assert_eq!(object.work_m.m, player2::rot_matrix([0, 64, 0]));
+
         // A `Type` of 0x8000 holds `Player_move` and the pushes, not `Sce_at`.
         let mut held = crate::player::spawn(room, &RoomState::default());
         held.pos = [500, 0, 500];
@@ -7264,6 +7343,18 @@ pub(crate) mod tests {
         let vine = game.re2.characters.0[10].as_deref().unwrap();
         assert_eq!(vine.zombie.as_ref().unwrap().floor, 10);
         assert_eq!(vine.work.floor, 10);
+        // Grown in the load, `Em_init_move`'s pass still comes to a work above
+        // its maker's; room 60B's ivy in slot 2 grows one in slot 1 too.
+        let mut started = |slot| {
+            set_enemy_work(&mut game.re2, &template, 7, spawn(slot, None), true);
+            let vine = game.re2.characters.0[slot].as_deref().unwrap();
+            vine.with_room
+        };
+        assert!(started(11));
+        assert!(!started(6));
+        // The partner's work, slot 32, runs before them all.
+        set_enemy_work(&mut game.re2, &template, SPLAYER_SLOT, spawn(5, None), true);
+        assert!(game.re2.characters.0[5].as_deref().unwrap().with_room);
     }
 
     /// `Set_enemy_work` on a work of the id that is out of play (the G

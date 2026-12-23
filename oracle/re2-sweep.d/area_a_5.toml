@@ -49,10 +49,8 @@ frame_stride = 32
 setup = { pos = [-15960, 0, -22800], angle = 0, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 5:0"]
 record = "--rush 328 --warp 500:-15960:0:-22800:0:0"
-expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=0" }
-matched = "290/300"
-differs = "cam 10"
-frame_mean = 3.74
+expect = "match"
+frame_mean = 0.6
 reached = "no"
 
 [[run]]

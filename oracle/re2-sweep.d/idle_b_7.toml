@@ -8,9 +8,7 @@ entry = "room 601's door"
 setup = { pos = [-1430, 0, -6160], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[1, 1]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:-1430:0:-6160:1024:5 --flag 1:1"
-expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
-matched = "299/300"
-differs = "es 1"
+expect = "match"
 
 [[run]]
 name = "sweep_700_claire_b_idle"
@@ -50,11 +48,10 @@ frame_mean = 0.07
 name = "sweep_702_leon_b_idle"
 room = "702"
 entry = "room 701's door"
-setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
+setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -22482, 128]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 7:2"]
 record = "--rush 328 --warp 702:-10020:0:-13773:2068:0 --flag 1:1"
 expect = "match"
-frame_mean = 1.97
 
 [[run]]
 name = "sweep_702_claire_b_idle"
@@ -62,11 +59,10 @@ room = "702"
 entry = "room 701's door"
 character = 1
 player = 1
-setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
+setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -22482, 128]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 7:2"]
 record = "--start claire --rush 328 --warp 702:-10020:0:-13773:2068:0 --flag 1:1"
 expect = "match"
-frame_mean = 1.97
 
 [[run]]
 name = "sweep_703_leon_b_idle"

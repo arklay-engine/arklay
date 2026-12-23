@@ -157,9 +157,7 @@ frame_stride = 32
 setup = { pos = [-23882, 0, -19839], angle = 904, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 5:3"]
 record = "--start claire --rush 328 --warp 503:-23882:0:-19839:904:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_503_claire_a_flag_1_3"
@@ -255,9 +253,7 @@ frame_stride = 32
 setup = { pos = [-23882, 0, -19839], angle = 904, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 5:3"]
 record = "--rush 328 --warp 503:-23882:0:-19839:904:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_503_leon_a_flag_1_3"
@@ -331,9 +327,7 @@ frame_stride = 32
 setup = { pos = [-15093, 0, -20758], angle = 3168, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 5:4"]
 record = "--start claire --rush 328 --warp 504:-15093:0:-20758:3168:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_504_claire_a_flag_1_3"
@@ -373,9 +367,7 @@ frame_stride = 32
 setup = { pos = [-15093, 0, -20758], angle = 3168, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 5:4"]
 record = "--rush 328 --warp 504:-15093:0:-20758:3168:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_504_leon_a_flag_1_3"
@@ -595,9 +587,7 @@ frame_stride = 32
 setup = { pos = [-15293, -19800, -20675], angle = 3168, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 5:6"]
 record = "--start claire --rush 328 --warp 506:-15293:-19800:-20675:3168:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_506_leon_a_flag_11_31"
@@ -609,9 +599,7 @@ frame_stride = 32
 setup = { pos = [-15293, -19800, -20675], angle = 3168, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 5:6"]
 record = "--rush 328 --warp 506:-15293:-19800:-20675:3168:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_507_claire_a_flag_11_31"
@@ -625,9 +613,7 @@ frame_stride = 32
 setup = { pos = [-18465, -14400, -7887], angle = 1024, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]], enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, -11264, -3598, 1]] }
 requires = ["room == 5:7"]
 record = "--start claire --rush 328 --warp 507:-18465:-14400:-7887:1024:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_507_claire_a_flag_34_9"
@@ -695,9 +681,7 @@ frame_stride = 32
 setup = { pos = [-18465, -14400, -7887], angle = 1024, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]], enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, -11264, -3598, 1]] }
 requires = ["room == 5:7"]
 record = "--rush 328 --warp 507:-18465:-14400:-7887:1024:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_507_leon_a_flag_34_9"

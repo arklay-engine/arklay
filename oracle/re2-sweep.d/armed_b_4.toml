@@ -13,9 +13,7 @@ frame_stride = 32
 setup = { pos = [-7988, -7200, -25463], angle = 1950, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], items = [[0, 2, 200], [1, 20, 60]], equip = 2, enemy_dest = [[0, -7988, -25463], [1, -7988, -25463], [2, -7988, -25463]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 2056, 10280, 17739]] }
 requires = ["room == 4:0"]
 record = "--rush 328 --warp 400:-7988:-7200:-25463:1950:0 --flag 1:1 --equip 2 --give 0:2:200 --give 1:20:60"
-expect = { tick = 703, fields = ["zm0"], note = "zm0: ref=18,-15572,-7205,-26262,4039,7,8,0,0,22,0,7,0,-1 ark=18,-15572,-7200,-26262,4039,7,8,0,0,22,0,7,0,-1" }
-matched = "359/600"
-differs = "zm0 241"
+expect = "match"
 reached = "hit, down"
 
 [[run]]
@@ -30,9 +28,7 @@ frame_stride = 32
 setup = { pos = [-7988, -7200, -25463], angle = 1950, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], items = [[0, 5, 200], [1, 22, 60]], equip = 5, enemy_dest = [[0, -7988, -25463], [1, -7988, -25463], [2, -7988, -25463]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 2056, 10280, 17739]] }
 requires = ["room == 4:0"]
 record = "--rush 328 --warp 400:-7988:-7200:-25463:1950:0 --flag 1:1 --equip 5 --give 0:5:200 --give 1:22:60"
-expect = { tick = 371, fields = ["zp"], note = "zp: ref=0:18000,808080,8181840;1:18000,808080,8888880;2:18000,808080,8888880 ark=0:18100,808080,8888880;1:18000,808080,8888880;2:18000,808080,8888880" }
-matched = "27/600"
-differs = "zp 573, zm0 439, zm2 398, zm1 285"
+expect = "match"
 reached = "hit, down"
 
 [[run]]
@@ -47,9 +43,7 @@ frame_stride = 32
 setup = { pos = [-7988, -7200, -25463], angle = 1950, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], items = [[0, 7, 200], [1, 21, 60]], equip = 7, enemy_dest = [[0, -7988, -25463], [1, -7988, -25463], [2, -7988, -25463]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 2056, 10280, 17739]] }
 requires = ["room == 4:0"]
 record = "--rush 328 --warp 400:-7988:-7200:-25463:1950:0 --flag 1:1 --equip 7 --give 0:7:200 --give 1:21:60"
-expect = { tick = 503, fields = ["rng", "zm0", "zm2"], note = "rng: ref=40332 ark=15303; zm0: ref=18,-14800,-7205,-24997,3496,7,8,0,0,23,0,7,0,-1 ark=18,-14800,-7200,-24997,3496,7,8,0,0,23,0,7,0,-1; zm2: ref=18,-16815,-7200,-25618,5,7,0,0,0,1,0,0,6,-10 ark=18,-16815,-7200,-25618,5,1,2,0,0,1,0,0,8193,1" }
-matched = "159/600"
-differs = "zm0 441, zm2 441, zm1 361, rng 1"
+expect = "match"
 reached = "hit, down"
 
 [[run]]
@@ -66,9 +60,7 @@ frame_stride = 32
 setup = { pos = [-16210, 0, -26018], angle = 3355, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], items = [[0, 12, 200], [1, 29, 60]], equip = 12, enemy_dest = [[0, -16210, -26018], [1, -16210, -26018], [2, -16210, -26018]], enemy_speed = [[0, -8189, 11328, 16160], [1, -22461, 0, -19391], [2, 1057, 1, 1]] }
 requires = ["room == 4:2"]
 record = "--start claire --rush 328 --warp 402:-16210:0:-26018:3355:0 --flag 1:1 --equip 12 --give 0:12:200 --give 1:29:60"
-expect = { tick = 382, fields = ["esp37", "esp38", "esp39", "esp40", "esp41", "esp42", "esp43", "esp44", "esp45", "esp46", "esp47", "esp48", "esp49"], note = "esp37: ref=0,0,0,0,b803,5,-15027,-2720,-23081 ark=0,0,1a,0,b003,0,-16221,-700,-26205; esp38: ref=0,0,0,0,b803,5,-15027,-2720,-23081 ark=0,0,1a,0,b003,3,-16221,-700,-26205; esp39: ref=0,0,0,0,b803,5,-15027,-2720,-23081 ark=0,0,1a,0,b003,3,-16221,-700,-26205; esp40: ref=0,0,0,0,b803,5,-15034,-2721,-23082 ark=0,0,1a,0,b003,4,-16221,-700,-26205" }
-matched = "38/600"
-differs = "zm1 483, esp71 242, esp73 226, esp80 217, esp61 216, esp62 215, esp72 211, esp65 199, esp68 198, esp70 191, esp69 189, esp75 174, esp77 171, esp79 169, esp67 168, esp59 163, esp56 156, esp66 155, esp64 154, esp55 149, esp63 148, esp74 148, esp54 146, esp78 145, esp60 143, esp57 142, esp53 131, esp52 112, esp48 111, esp47 98, esp58 94, esp50 87, zm2 86, esp41 85, esp42 83, esp51 83, esp40 78, esp45 75, esp76 72, esp31 65, esp39 64, esp46 63, esp33 61, esp83 57, esp37 55, esp49 55, esp32 54, esp81 54, esp35 51, esp38 49, esp43 49, esp30 48, esp36 48, esp44 48, esp34 47, esp84 46, esp82 30, esp28 12, esp29 12, esp14 10, esp20 10"
+expect = "match"
 reached = "hit, down, hurt"
 
 [[run]]
@@ -85,9 +77,7 @@ frame_stride = 32
 setup = { pos = [-16210, 0, -26018], angle = 3355, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], items = [[0, 9, 200], [1, 24, 60]], equip = 9, enemy_dest = [[0, -16210, -26018], [1, -16210, -26018], [2, -16210, -26018]], enemy_speed = [[0, -8189, 11328, 16160], [1, -22461, 0, -19391], [2, 1057, 1, 1]] }
 requires = ["room == 4:2"]
 record = "--start claire --rush 328 --warp 402:-16210:0:-26018:3355:0 --flag 1:1 --equip 9 --give 0:9:200 --give 1:24:60"
-expect = { tick = 384, fields = ["zp"], note = "zp: ref=0:18000,808080,8888880;1:18000,404040,6969690;2:18000,808080,8888880 ark=0:18000,808080,8888880;1:18000,808080,8888880;2:18000,808080,8888880" }
-matched = "40/600"
-differs = "zp 560, esp67 558, espk 558, esp74 531, espn 515, zm1 513, esp4 498, esp5 498, esp82 475, esp73 470, rng 470, esp78 464, esp71 458, esp69 455, esp83 451, esp79 449, esp77 447, esp70 443, zm0 437, esp80 434, esp68 431, esp76 430, esp75 427, esp84 390, esp72 383, esp66 333, esp65 283, esp81 248, esp60 233, esp62 229, esp64 227, esp45 218, esp43 217, esp58 217, esp44 215, esp53 202, esp48 200, esp46 199, esp49 197, esp56 196, esp61 196, esp30 193, esp47 193, esp52 190, esp59 190, esp17 189, esp50 189, esp55 188, esp54 187, esp35 186, esp28 183, esp40 183, esp51 183, esp14 182, esp15 182, esp36 182, esp16 181, esp33 177, esp63 177, esp34 174, esp41 173, esp57 172, esp22 171, esp24 171, esp38 171, esp18 170, esp25 169, esp31 169, esp1 168, esp20 167, esp42 165, esp19 164, esp39 164, esp23 162, esp27 162, esp26 161, esp32 158, esp21 156, esp7 147, esp9 134, esp29 128, esp8 128, esp12 125, esp13 125, esp11 124, esp2 123, esp10 117, esp37 117, esp3 116, esp6 116, esp0 112"
+expect = "match"
 reached = "hit, down"
 
 [[run]]
@@ -104,9 +94,7 @@ frame_stride = 32
 setup = { pos = [-16210, 0, -26018], angle = 3355, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], items = [[0, 3, 200], [1, 20, 60]], equip = 3, enemy_dest = [[0, -16210, -26018], [1, -16210, -26018], [2, -16210, -26018]], enemy_speed = [[0, -8189, 11328, 16160], [1, -22461, 0, -19391], [2, 1057, 1, 1]] }
 requires = ["room == 4:2"]
 record = "--start claire --rush 328 --warp 402:-16210:0:-26018:3355:0 --flag 1:1 --equip 3 --give 0:3:200 --give 1:20:60"
-expect = { tick = 891, fields = ["rng", "zm1"], note = "rng: ref=18572 ark=37149; zm1: ref=31,-16076,0,-25430,1167,7,0,0,0,1,0,0,8192,-12 ark=31,-16076,0,-25430,1167,1,2,0,0,1,0,0,8193,1" }
-matched = "547/600"
-differs = "rng 53, zm1 53, esp79 52, espk 52, mot 52, p.angle 52, p.as 52, p.beh 52, p.x 52, p.z 52, pneck 52, espn 49, esp66 48, esp55 45, esp84 45, esp73 43, esp69 42, esp76 42, p.hp 42, esp61 40, esp63 39, esp67 39, esp75 39, esp68 37, esp78 37, esp64 36, esp65 36, esp53 35, esp60 35, esp62 35, esp57 34, esp52 33, esp56 33, esp59 31, esp70 31, zm0 31, esp48 26, esp44 24, esp80 24, inv 24, esp45 23, esp46 23, esp47 23, esp58 22, esp54 20, esp72 20, esp74 20, esp49 16, esp77 16, esp82 16, esp36 15, esp37 15, esp38 15, esp39 14, esp51 14, esp43 12, esp50 12, esp71 12, esp40 10, esp41 10, esp42 10"
+expect = "match"
 reached = "hit, down"
 
 [[run]]

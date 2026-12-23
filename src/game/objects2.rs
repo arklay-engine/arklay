@@ -402,6 +402,7 @@ impl GameState {
             m: crate::player2::rot_matrix(record.rotation),
             t: record.pos,
         });
+        record.matrix_turn = record.rotation;
     }
 
     /// [`Self::super_matrix`] as the original composed it: a body's own matrix
@@ -955,6 +956,11 @@ mod tests {
         game.om_trans_old(([907, 0, 2895], 0));
         assert_eq!(game.objects.records[0].work_m.t, [1027, -1730, 2985]);
         assert_eq!(game.objects.records[1].work_m.t, [100, -1100, 300]);
+        // The turn its own matrix has is the last draw's.
+        game.objects.records[1].rotation = [0, 0x400, 0];
+        assert_eq!(game.objects.records[1].matrix_turn, [0; 3]);
+        game.om_trans_old(([907, 0, 2895], 0));
+        assert_eq!(game.objects.records[1].matrix_turn, [0, 0x400, 0]);
     }
 
     #[test]

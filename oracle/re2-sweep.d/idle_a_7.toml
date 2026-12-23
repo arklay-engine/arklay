@@ -49,11 +49,10 @@ frame_mean = 0.07
 name = "sweep_702_leon_a_idle"
 room = "702"
 entry = "room 701's door"
-setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -22482, 128]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 7:2"]
 record = "--rush 328 --warp 702:-10020:0:-13773:2068:0"
 expect = "match"
-frame_mean = 1.97
 
 [[run]]
 name = "sweep_702_claire_a_idle"
@@ -61,11 +60,10 @@ room = "702"
 entry = "room 701's door"
 character = 1
 player = 1
-setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -22482, 128]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 7:2"]
 record = "--start claire --rush 328 --warp 702:-10020:0:-13773:2068:0"
 expect = "match"
-frame_mean = 1.97
 
 [[run]]
 name = "sweep_703_leon_a_idle"
