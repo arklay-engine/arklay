@@ -230,6 +230,10 @@ pub struct Re2State {
     /// `DWORD_009888d8`'s low byte: the draw buffer, which `Swap_Cbuff` flips
     /// once a frame ([`Self::swap_draw_buffer`]).
     pub draw_buffer: u8,
+    /// This frame's [`Self::swap_draw_buffer`] has run: the room tick's. The
+    /// session clears it before a frame and runs the flip itself for a frame
+    /// of `Psx_main`'s that ran no room tick.
+    pub buffer_swapped: bool,
     /// `BYTE_00989eeb`: the room's enemies so far.
     pub enemies: u8,
     /// `Se_tmp0`: the sound types of the room's enemies, as `sce_em_set` saw them.
@@ -1161,6 +1165,7 @@ impl Default for Re2State {
             swarm: [0; 4],
             root_stack: crate::zombie2::RootStack::RECORDED,
             draw_buffer: 0,
+            buffer_swapped: false,
             enemies: 0,
             sound_types: [0; 2],
             enemy_bank: None,
@@ -1202,10 +1207,13 @@ impl Re2State {
     /// end of every frame, whichever task the frame ran (the room's, a
     /// door's, the status screen's), but for the 32 frames on which it
     /// darkens the room a door leaves instead (`fg_system`'s `0x10000`) and
-    /// the frames of the pause, which return before it. A frame here flips it
-    /// before it runs, so what a frame reads is what the frame before left.
+    /// the frames of the pause, which return before it. A film is `WinMain`'s
+    /// `Movie` in `Psx_main`'s place, so its frames flip nothing. A room tick
+    /// here flips it before it runs, so what a frame reads is what the frame
+    /// before left.
     pub fn swap_draw_buffer(&mut self) {
         self.draw_buffer ^= 1;
+        self.buffer_swapped = true;
     }
 
     /// `scd_var_cut` (variable 26) as it stands: [`Self::var_cut`], else the
