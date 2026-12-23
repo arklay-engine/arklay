@@ -268,10 +268,8 @@ frames = [344, 775]
 setup = { pos = [1528, 0, -15137], angle = 1472, health = 200, rnd = 6114, camera = 0, enemy_dest = [[1, 16409, 30784]], enemy_speed = [[1, 32348, 129, -29097]] }
 requires = ["room == 3:8"]
 record = "--start claire --rush 328 --warp 308:1528:0:-15137:1472:0"
-expect = { tick = 564, fields = ["esp89"], note = "esp89: ref=0,0,0,14,b803,f,-11728,-2477,-16833 ark=0,0,0,14,b803,f,-11727,-2466,-16834" }
-matched = "426/432"
-differs = "esp89 5, esp84 3, esp85 3, esp86 2, esp87 2, esp88 2"
-frame_mean = 1.93
+expect = "match"
+frame_mean = 1.92
 
 [[run]]
 name = "sweep_309_leon_a_probe"

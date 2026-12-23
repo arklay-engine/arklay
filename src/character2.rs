@@ -1455,6 +1455,9 @@ fn run_zombie(
             }
         }
     }
+    if loading && let Some(licker) = zombie.licker.as_mut() {
+        licker.not_drawn();
+    }
     let mut run_now = Vec::new();
     for mut spawn in spawns {
         if spawn.run_now {
@@ -6491,6 +6494,74 @@ pub(crate) mod tests {
             Some(bens_part_8()),
             "a zombie's drawn part"
         );
+    }
+
+    /// `Em_init_move` poses a licker as its room loads and nothing draws it, so
+    /// the load's last pass finds its mouth at 0 and the tick after has it on
+    /// the body (room 616, `sweep_60e_leon_a_area_03`, tick 403).
+    #[test]
+    fn a_licker_drools_at_0_until_the_loads_last_pass_draws_it() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut character = sherry(0);
+        character.id = 0x24;
+        character.model = 0x24;
+        character.partner = None;
+        character.body.pos = [-9511, 0, -22824];
+        character.work.bank = player2::Bank::Pld;
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.licker = Some(Box::default());
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None; 4];
+        let mut run = |loading: bool| {
+            let room = RoomState::default();
+            game.re2.set_enemies_stopped(!loading);
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                None,
+                &mut character,
+                &mut zombie,
+                3,
+                &model,
+                loading,
+                true,
+            );
+            let mut ran = character.clone();
+            ran.zombie = Some(zombie.clone());
+            (zombie.licker.as_ref().unwrap().test_drool(), ran)
+        };
+        run(true);
+        let (mouth, loaded) = run(true);
+        assert_eq!(mouth, [0; 3], "a start's second run, still in the load");
+        assert_eq!(run(false).0, [0; 3], "the load's last pass");
+        let (drawn, live) = run(false);
+        assert_ne!(drawn, [0; 3], "drawn by then");
+        // From here on it isn't run and is still drawn, frozen by `Type`'s
+        // 0x8000 or on a tick that runs no one (START's, as the status screen
+        // opens): its mouth is where the last draw left it.
+        let before = |ran: &Character, routine: u8| {
+            let mut character = ran.clone();
+            character.work.routine[0] = routine;
+            character.zombie.as_mut().unwrap().life = 100;
+            let mut re2 = crate::scd2::host::Re2State::default();
+            re2.characters.0 = vec![Some(Box::new(character))];
+            [(); 3].map(|()| {
+                let rng = re2.rnd;
+                re2.tick_before();
+                let zombie = re2.characters.0[0].as_ref().unwrap().zombie.as_ref();
+                let licker = zombie.unwrap().licker.as_ref().unwrap();
+                (licker.test_drool(), re2.rnd != rng)
+            })
+        };
+        // The load's last pass, the first to draw it, doesn't run it.
+        let mouths = before(&loaded, 1);
+        assert_eq!(mouths, [([0; 3], true), (drawn, true), (drawn, true)]);
+        // The tick that ran it, and two that don't.
+        assert_eq!(before(&live, 1), [(drawn, true); 3]);
+        // Before its init nothing drools, and nothing is drawn from `Rnd`.
+        assert!(before(&loaded, 0).iter().all(|&(_, drew)| !drew));
     }
 
     /// `run_zombie` on the G1 in slot 1 composes its hung part 0x12 on Ben's

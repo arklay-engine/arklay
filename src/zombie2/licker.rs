@@ -70,9 +70,13 @@ pub struct Licker {
     /// `Workm.t` of part 9 as the last draw left it, where `Em22_before`
     /// starts its drool.
     drool: [i16; 3],
+    /// It ran this tick, so `drool` is this tick's.
+    ran: bool,
     /// Every part's `Workm` from the last `Joint_trans2`, which a part the
     /// script hides keeps.
     parts: Vec<Option<player2::Matrix>>,
+    /// `parts` are from the room's load, whose `Em_init_move` draws nothing.
+    undrawn: bool,
 }
 
 impl Licker {
@@ -122,16 +126,43 @@ impl Licker {
     }
 
     /// `Em22_before` runs after the move and before this tick's
-    /// `Joint_trans2`: its drool is on part 9 as the last draw left it, or
-    /// the body before it has been drawn.
-    fn latch_drool(&mut self, pos: [i32; 3]) {
+    /// `Joint_trans2`: its drool is on part 9 as the last draw left it. A new
+    /// work's parts are at 0 (`PartsWork_link`) until its first draw.
+    /// Its run does this, and [`Licker::latch_undriven`] on a tick that
+    /// doesn't run it.
+    pub(crate) fn latch_drool(&mut self) {
+        let drawn = !std::mem::take(&mut self.undrawn);
         self.drool = self
             .parts
             .get(9)
             .copied()
             .flatten()
-            .map_or(pos, |part| part.t)
+            .filter(|_| drawn)
+            .map_or([0; 3], |part| part.t)
             .map(|axis| axis as i16);
+        self.ran = true;
+    }
+
+    /// `Game_loop` draws it on a tick that doesn't run it too: `Type`'s
+    /// `0x8000`, the tick START opens the status screen on, the countdown's
+    /// end.
+    pub(crate) fn latch_undriven(&mut self) {
+        if !self.ran {
+            self.latch_drool();
+        }
+        self.ran = false;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_drool(&self) -> [i16; 3] {
+        self.drool
+    }
+
+    /// The run was `Em_init_move`'s, which no draw follows: the first is the
+    /// load's last pass's, whether that runs the licker or not.
+    pub(crate) fn not_drawn(&mut self) {
+        self.undrawn = true;
+        self.ran = false;
     }
 
     /// `tongue_move`'s states and shapes, and whether it has just gone in.
@@ -235,7 +266,7 @@ struct Em22<'e, 'a, 'b, 'c> {
 
 impl Em22<'_, '_, '_, '_> {
     fn run(&mut self) {
-        self.l.latch_drool(self.em.mover.player.pos);
+        self.l.latch_drool();
         let id = self.em.mover.tick.id;
         if jseq2_from_the_start(id, self.em.work().routine[0]) {
             self.em.work().jseq2.get_or_insert_with(Vec::new);
@@ -439,18 +470,27 @@ mod tests {
 
     /// The drool starts on part 9's `Workm.t` from the last draw: in
     /// `esp_licker24_fight` the tick's own pose put it up to 70 units off
-    /// in a long blend.
+    /// in a long blend. On its first tick in room 616 (`sweep_60e_leon_a_area_03`,
+    /// tick 403) the drool starts at 0, the place of a part never drawn.
     #[test]
     fn its_drool_is_on_the_last_draws_ninth_part() {
-        let mut licker = Licker::default();
-        licker.latch_drool([10, 20, 30]);
-        assert_eq!(licker.drool, [10, 20, 30], "not drawn yet: the body");
+        let mut licker = Licker {
+            drool: [10, 20, 30],
+            ..Licker::default()
+        };
+        licker.latch_drool();
+        assert_eq!(licker.drool, [0; 3], "not drawn yet");
         licker.parts = vec![None; 10];
         licker.parts[9] = Some(player2::Matrix {
             m: player2::rot_matrix([0; 3]),
             t: [-11827, -282, -15767],
         });
-        licker.latch_drool([10, 20, 30]);
+        // Posed as the room loads, which draws nothing: the next tick's
+        // drool is still at 0.
+        licker.not_drawn();
+        licker.latch_drool();
+        assert_eq!(licker.drool, [0; 3], "only posed");
+        licker.latch_drool();
         assert_eq!(licker.drool, [-11827, -282, -15767]);
     }
 

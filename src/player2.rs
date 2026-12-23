@@ -737,6 +737,61 @@ const CHARACTER_PARTS0_Y: [u16; 28] = [
     0x1000, 0x1000, 0x1000,
 ];
 
+/// What a scene character's head turns by, yaw then pitch, by its EMD's number
+/// from 0x40, until a script's `plc_neck` says: `Spl_Init`'s `Neck_flg` 0x92 has
+/// `Rot_neck` read the rates `Plc_neck` writes (part 8's `+0xA4` and
+/// `+0xA5`), and nothing has written them. `Emd_load` reads the character's
+/// EMD to where its work ends and `PartsWork_set` puts its parts over what
+/// follows the TMD's primitives, so they are two bytes of that file, the same
+/// in both scenarios' (`Init_Parts_work` clears only up to `+0xA2`). The head
+/// keeps to its pose at any rate; the rates show where the pose goes past
+/// [`NECK_LIMITS`].
+const CHARACTER_NECK_RATES: [[u8; 2]; 27] = [
+    [0x0D, 0x86],
+    [0x1E, 0x10],
+    [0x33, 0x87],
+    [0x1E, 0x10],
+    [0x36, 0xA3],
+    [0x0B, 0xC9],
+    [0x36, 0xA3],
+    [0x79, 0x70],
+    [0x7A, 0x43],
+    [0x79, 0x70],
+    [0x7B, 0x62],
+    [0x0A, 0xE4],
+    [0; 2],
+    [0; 2],
+    [0; 2],
+    [0x06, 0xD8],
+    [0x68, 0xEC],
+    [0x31, 0xCE],
+    [0; 2],
+    [0; 2],
+    [0x68, 0xEC],
+    [0x18, 0xDF],
+    [0; 2],
+    [0; 2],
+    [0x10, 0xA9],
+    [0x1C, 0xCA],
+    [0x37, 0x7F],
+];
+
+/// [`CHARACTER_NECK_RATES`] of the character placed as `id`. `Emd_load` reads
+/// Leon (the even ids from 0x50) and Claire (the odd ones) from the files of
+/// the clothes `fg_zapping`'s flags (`zapping`) dress them in.
+pub(crate) fn character_neck_rates(id: u8, zapping: impl Fn(u8) -> bool) -> [u8; 2] {
+    let file = match id {
+        0x50..=0x5A if id & 1 == 0 && zapping(15) => 0x5A,
+        0x50..=0x5A if id & 1 == 0 && zapping(5) => 0x58,
+        0x50..=0x5A if id & 1 != 0 && zapping(6) => 0x59,
+        id => id,
+    };
+    file.checked_sub(0x40)
+        .and_then(|index| CHARACTER_NECK_RATES.get(usize::from(index)))
+        .copied()
+        .unwrap_or_default()
+}
+
 /// `Spl_Init`'s `Kage_work_set` half sizes for id `id`: odd ids are smaller,
 /// and the children 0x45 and 0x4F smaller still.
 pub const fn character_shadow(id: u8) -> (i32, i32) {
@@ -9932,10 +9987,11 @@ pub fn spl_init(
         work.neck.flags = 0;
         work.neck.target = Some(0);
     }
-    work.parts0_y = tick
-        .id
-        .checked_sub(0x40)
-        .and_then(|index| CHARACTER_PARTS0_Y.get(usize::from(index)))
+    // The rates stay as they are: the ones `Emd_load` left the work with
+    // ([`character_neck_rates`]), or a `plc_neck`'s before this.
+    let index = tick.id.checked_sub(0x40).map(usize::from);
+    work.parts0_y = index
+        .and_then(|index| CHARACTER_PARTS0_Y.get(index))
         .map_or(0x1000, |&scale| i32::from(scale));
     let mut mover = Mover {
         work,
@@ -11799,6 +11855,89 @@ mod tests {
         mover.joint_move_late(0x80);
         // -1700 scaled is -1530; 31 * 0x80 of -1513 and the rest of -1530.
         assert_eq!(mover.root_y(), -1514);
+    }
+
+    /// A scene character's head follows its pose only up to `Neck_no`'s limits
+    /// (0x138 of pitch), at the rate its part's memory held: Irons's 0x86
+    /// takes a pose of 350 (room 308's clip 2) back at once, Ada's 0x10 in
+    /// steps.
+    #[test]
+    fn a_scene_characters_head_is_held_to_its_limits() {
+        let turn = |id: u8, pitch: i16| {
+            let mut setup = Setup::new(0);
+            for keyframe in &mut setup.keyframes {
+                keyframe.rotations = vec![[0; 3]; NECK_JOINT + 1];
+                keyframe.rotations[NECK_JOINT][2] = pitch;
+            }
+            let bank = (setup.clips.as_slice(), setup.keyframes.as_slice());
+            let tick = Tick {
+                room: &setup.room,
+                skeleton: &setup.skeleton,
+                morphs: &[],
+                banks: Banks {
+                    pld: bank,
+                    weapon: bank,
+                    room: bank,
+                    held: bank,
+                },
+                input: Input::default(),
+                options: Options::default(),
+                id,
+                life: 200,
+                poisoned: false,
+                stopped: false,
+                weapon: setup.weapon,
+                necks: [None; NECK_WORKS],
+                targets: &[],
+                neck_targets: &[],
+                enemies: 0,
+                pushing: false,
+                objects: &[],
+                bodies: &[],
+                key_trg: 0,
+                player_angle: None,
+            };
+            setup.work.neck.rates = character_neck_rates(id, |_| false);
+            spl_init(&mut setup.work, &mut setup.player, &tick, 0x5000, false);
+            let turned = setup.work.neck.turn;
+            // `Spl_Init` leaves the rates a `plc_neck` gave before it.
+            setup.work.neck.rates = [1, 2];
+            spl_init(&mut setup.work, &mut setup.player, &tick, 0x5000, false);
+            assert_eq!(setup.work.neck.rates, [1, 2]);
+            turned
+        };
+        assert_eq!(turn(0x40, 350), [0, 0x138 - 350]);
+        assert_eq!(turn(0x40, -350), [0, 350 - 0x138]);
+        assert_eq!(turn(0x40, 300), [0, 0], "within its limits");
+        assert_eq!(turn(0x41, 350), [0, -0x10]);
+        // Leon's on the floor of room 404 (clip 0x11).
+        assert_eq!(turn(0x50, 388), [0, 0x138 - 388]);
+    }
+
+    /// Part 8's `+0xA4` and `+0xA5` as `Emd_load` leaves them, which are bytes
+    /// of the EMD it reads: Leon's and Claire's go by their clothes too.
+    #[test]
+    fn a_scene_characters_neck_rates_are_its_files() {
+        let plain = |id: u8| character_neck_rates(id, |_| false);
+        let rates: Vec<u16> = (0x40..=0x5A)
+            .map(|id| u16::from_be_bytes(plain(id)))
+            .collect();
+        assert_eq!(
+            rates,
+            [
+                0x0D86, 0x1E10, 0x3387, 0x1E10, 0x36A3, 0x0BC9, 0x36A3, 0x7970, 0x7A43, 0x7970,
+                0x7B62, 0x0AE4, 0, 0, 0, 0x06D8, 0x68EC, 0x31CE, 0, 0, 0x68EC, 0x18DF, 0, 0,
+                0x10A9, 0x1CCA, 0x377F
+            ]
+        );
+        assert_eq!((plain(0x3F), plain(0x5B)), ([0; 2], [0; 2]));
+        let dressed = |id: u8, flags: &[u8]| character_neck_rates(id, |flag| flags.contains(&flag));
+        assert_eq!(dressed(0x50, &[5]), [0x10, 0xA9]);
+        assert_eq!(dressed(0x54, &[5, 15]), [0x37, 0x7F], "15 is read after 5");
+        assert_eq!(dressed(0x51, &[5, 15]), [0x31, 0xCE]);
+        assert_eq!(dressed(0x55, &[6]), [0x1C, 0xCA]);
+        assert_eq!(dressed(0x50, &[6]), [0x68, 0xEC]);
+        assert_eq!(dressed(0x40, &[5, 6, 15]), [0x0D, 0x86]);
     }
 
     /// `pl_mv05_w1_t2` runs `Weapon_at_ck` before `Pl_water`, so a Beretta

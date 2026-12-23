@@ -2139,6 +2139,14 @@ impl Re2State {
                 continue;
             };
             if let Some(licker) = zombie.licker.as_mut() {
+                if character.work.routine[0] == 0 {
+                    // `Em22_Init` sets the function, and hasn't run: its
+                    // first tick was a stopped one. (The draw that tick, with
+                    // its parts not posed yet, isn't kept: its first drool
+                    // after it is at 0.)
+                    continue;
+                }
+                licker.latch_undriven();
                 crate::zombie2::licker::before(
                     licker,
                     zombie.life,
@@ -3517,6 +3525,8 @@ impl GameHost<'_> {
             work.floor = at(5) as u8;
             // `Root_ck`'s turn starts at the work's number plus 2, in 0 to 7.
             work.root_turn = ((at(1) + 2) & 7) as u8;
+            let zapping = |flag| self.game.re2.flag(ZAPPING_BANK, flag);
+            work.neck.rates = crate::player2::character_neck_rates(id, zapping);
         }
         let kind = (at(3) as u16) | (at(4) as u16) << 8;
         // `Dest` is the memory's for anyone: `Spl_Init` doesn't set it
@@ -5153,6 +5163,21 @@ mod tests {
         game.re2_heap.enter_room(&files, "2020", 0xFFFF, false);
         spawn_character(&mut game, 0x1F, 255);
         assert_eq!(model_types(&game), [0]);
+    }
+
+    /// `Sce_em_set` places a scene character with its head's rates, by the
+    /// clothes `fg_zapping` has then, before anything runs it.
+    #[test]
+    fn a_scene_character_is_placed_with_its_necks_rates() {
+        let mut game = GameState::default();
+        let rates = |game: &mut GameState| {
+            spawn_character(game, 0x50, 255);
+            let leon = game.re2.characters.0[0].take().unwrap();
+            leon.work.neck.rates
+        };
+        assert_eq!(rates(&mut game), [0x68, 0xEC]);
+        game.re2.set_flag(ZAPPING_BANK, 5, 1);
+        assert_eq!(rates(&mut game), [0x10, 0xA9]);
     }
 
     /// Room 206's event 2: `cut_chg(11)` then `se_on(2, 267, 1, ...)`. The
