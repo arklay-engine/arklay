@@ -712,65 +712,10 @@ pub(crate) fn twinkle_points(game: &GameState) -> Vec<Option<[i16; 3]>> {
 }
 
 /// Each room object's `Work_m` (`+0x54`), by slot, for the effects started on
-/// one: the matrix `Obj_model_set` composed and `Om_trans` composes again each
-/// frame it draws the object, kept as it was while the object isn't drawn.
-/// [`crate::objects::ObjectRecord::world`] keeps it with the draw's builder
-/// and its turn with Y flipped. While that is still the object's `Cdir` and
-/// `Pos` on the world or on another object, it is composed again as the
-/// original does it, with `RotMatrix` and `CompM` ([`pc_work_m`]).
+/// one ([`crate::objects::ObjectRecord::work_m`]).
 pub(crate) fn object_worlds(game: &GameState) -> Vec<player2::Matrix> {
-    let records = &game.objects.records;
-    (0..records.len())
-        .map(|index| {
-            pc_work_m(records, index, 0).unwrap_or_else(|| player2::Matrix {
-                m: player2::flip_y(records[index].world.r).map(|row| row.map(|v| v as i16)),
-                t: records[index].world.t,
-            })
-        })
-        .collect()
-}
-
-/// `CompM(+0x80, RotMatrix(Cdir) at Pos)` for an object on the world or on
-/// another object, when [`crate::objects::ObjectRecord::world`] shows it is
-/// what `Om_trans` last composed: `None` for one on a character, or one
-/// whose `Pos`, `Cdir` or parent has changed since (a hidden object keeps
-/// its old `Work_m`) or that `Om_trans` changed after (a box's lift).
-fn pc_work_m(
-    records: &[crate::objects::ObjectRecord],
-    index: usize,
-    depth: usize,
-) -> Option<player2::Matrix> {
-    use crate::objects::SuperParent;
-    let record = records.get(index)?;
-    let identity = crate::anim::Mat4x3 {
-        r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
-        t: [0; 3],
-    };
-    let (drawn_parent, parent) = match record.super_parent {
-        SuperParent::World => (
-            identity,
-            player2::Matrix {
-                m: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
-                t: [0; 3],
-            },
-        ),
-        SuperParent::Object(of) if depth < 0x14 => {
-            let of = usize::from(of);
-            (records.get(of)?.world, pc_work_m(records, of, depth + 1)?)
-        }
-        _ => return None,
-    };
-    let own = crate::anim::Mat4x3 {
-        r: crate::objects::rotation(record),
-        t: record.pos,
-    };
-    if crate::anim::compose(&drawn_parent, &own) != record.world {
-        return None;
-    }
-    Some(parent.comp(&player2::Matrix {
-        m: player2::rot_matrix(record.rotation),
-        t: record.pos,
-    }))
+    let records = game.objects.records.iter();
+    records.map(|record| record.work_m).collect()
 }
 
 /// The water areas (`aot_set` kind 7) in `aot_table`'s order, for `Water_ck`.
@@ -2720,23 +2665,21 @@ fn spl_sca_ck_em(room: &RoomState, character: &mut Character) {
     let [old_x, old_z] = body.collision_mirror;
     let prev = [old_x, body.pos[1], old_z];
     let mask = sca_mask(character.id);
-    // `1 << nFloor`: the partner keeps hers through the climb and the jump.
-    let floor = if character.partner.is_some() {
-        character.work.floor
-    } else {
-        crate::sca::floor_of(body.pos[1])
-    };
+    // `1 << (nFloor & 0x1F)`: the floor `Sce_em_set` was given, whatever the
+    // body's height. Room 408's `main` places character 0x47 on floor 31,
+    // whose bit no wall there has, so its scene can stand the body inside one.
+    let floor = character.work.floor;
     let resolved = crate::sca::resolve_on_floor(sca, mask, prev, body.pos, body.radius, floor);
     body.pos = resolved.pos;
     body.collision_mirror = [body.pos[0], body.pos[2]];
+    // `Sca_hit_slope` (`0x4E24C0`) writes the checked work's `nFloor`: a
+    // partner walking a slope steps hers with the height, as room 409's ramp
+    // shows (the trace's `spc`).
+    if let Some(floor) = resolved.floor {
+        character.work.floor = floor;
+    }
     if let Some(partner) = character.partner.as_deref_mut() {
         partner.sca_hit = resolved.hit;
-        // `Sca_hit_slope` (`0x4E24C0`) writes the checked work's `nFloor`:
-        // a partner walking a slope steps hers with the height, as room
-        // 409's ramp shows (the trace's `spc`).
-        if let Some(floor) = resolved.floor {
-            character.work.floor = floor;
-        }
     }
 }
 
@@ -4459,6 +4402,15 @@ mod tests {
         };
         let (pushed, _) = placed(1);
         assert_ne!(pushed, [-17950, 0, -24000], "pushed out of the box");
+        // Placed on a floor the box isn't on, whatever the height: room 408's
+        // scene in scenario B, on floor 31.
+        let mut character = ada(0);
+        character.work.floor = 31;
+        character.body.pos = [-17950, 0, -24000];
+        character.body.collision_mirror = [0, 0];
+        spl_sca_ck_em(&room, &mut character);
+        assert_eq!(character.body.pos, [-17950, 0, -24000]);
+        assert_eq!(character.body.collision_mirror, [-17950, -24000]);
         let (kept, mirror) = placed(1 | crate::zombie2::BE_NO_SCA);
         assert_eq!(kept, [-17950, 0, -24000]);
         assert_eq!(mirror, [-17950, -24000]);

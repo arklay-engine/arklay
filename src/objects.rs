@@ -390,8 +390,13 @@ pub struct ObjectRecord {
     /// RE2's world matrix (`+0x54`, its translation `+0x68..+0x70`): the
     /// parent's matrix composed with the object's own, which `Obj_model_set`
     /// writes and `Om_trans` writes again each frame it draws the object.
-    /// `Super_reset` takes the position from it.
+    /// The draw's, in its arithmetic; `work_m` is the original's.
     pub world: Mat4x3,
+    /// That matrix as the original composes it, with `RotMatrix` and `CompM`:
+    /// what an effect or a script's `super_on` finds there until the next
+    /// draw, whatever moves the object meanwhile. `Super_reset` takes the
+    /// position from it.
+    pub(crate) work_m: crate::player2::Matrix,
     /// RE2's `Sca_old_x` and `Sca_old_z` (`+0x118`): `Atd X` and `Z` as the
     /// end of the last `Om_move` left them, which `Sca_hit_box` pushes from.
     pub sca_old: [i16; 2],
@@ -438,6 +443,7 @@ impl Default for ObjectRecord {
             tween: TweenScratch::default(),
             super_parent: SuperParent::World,
             world: Mat4x3::default(),
+            work_m: Default::default(),
             sca_old: [0; 2],
         }
     }
@@ -1489,6 +1495,7 @@ impl ObjectTable {
             tween: TweenScratch::default(),
             super_parent: SuperParent::World,
             world: Mat4x3::default(),
+            work_m: Default::default(),
             sca_old: [0; 2],
         };
         self.built = self.built.wrapping_add(1);

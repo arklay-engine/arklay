@@ -409,12 +409,11 @@ frame_mean = 0.04
 name = "sweep_212_leon_a_idle"
 room = "212"
 entry = "room 211's door"
-setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 1376256, 21196280, 1, 480, 0, 1090521088, 2, 23161488] }
 requires = ["room == 2:24"]
+ref = "sweep_212_leon_a_idle_rk"
 record = "--rush 328 --warp 212:-11250:0:-25692:3024:0"
-expect = { tick = 358, fields = ["zm0"], note = "zm0: ref=32,-7126,-5400,-9398,3189,1,0,3,0,1,59,0,0,88 ark=32,-7126,-5400,-9398,3190,1,0,3,0,1,59,0,0,88" }
-matched = "39/300"
-differs = "zm0 261, esp92 98, esp91 89, esp89 88, esp90 88, esp88 87, esp93 87, esp87 73, esp86 51, espk 44, espn 44, esp81 36, esp82 36, esp83 36, esp84 36, esp85 36, esp74 29, esp75 28, esp76 28, esp77 27, esp78 27, esp69 26, esp70 26, esp72 26, esp79 26, esp71 12, esp73 12"
+expect = "match"
 frame_mean = 0.08
 
 [[run]]
@@ -423,12 +422,11 @@ room = "212"
 entry = "room 211's door"
 character = 1
 player = 1
-setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 1376256, 21196280, 1, 480, 0, 1090521088, 2, 23161488] }
 requires = ["room == 2:24"]
+ref = "sweep_212_claire_a_idle_rk"
 record = "--start claire --rush 328 --warp 212:-11250:0:-25692:3024:0"
-expect = { tick = 358, fields = ["zm0"], note = "zm0: ref=32,-7126,-5400,-9398,3189,1,0,3,0,1,59,0,0,88 ark=32,-7126,-5400,-9398,3190,1,0,3,0,1,59,0,0,88" }
-matched = "39/300"
-differs = "zm0 261, esp92 98, esp91 89, esp89 88, esp90 88, esp88 87, esp93 87, esp87 73, esp86 51, espk 44, espn 44, esp81 36, esp82 36, esp83 36, esp84 36, esp85 36, esp74 29, esp75 28, esp76 28, esp77 27, esp78 27, esp69 26, esp70 26, esp72 26, esp79 26, esp71 12, esp73 12"
+expect = "match"
 frame_mean = 0.08
 
 [[run]]
@@ -582,7 +580,5 @@ player = 1
 setup = { pos = [-9798, 0, -20111], angle = 1953, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 2:39"]
 record = "--start claire --rush 328 --warp 21B:-9798:0:-20111:1953:0"
-expect = { tick = 344, fields = ["em"], note = "em: ref=64,-21990,-180,-21801,2048,4,0,1,0,2,5,3,0 ark=64,-21989,-180,-21801,2048,4,0,1,0,2,5,3,0" }
-matched = "0/300"
-differs = "em 300"
-frame_mean = 0.18
+expect = "match"
+frame_mean = 0.11

@@ -180,10 +180,8 @@ player = 1
 setup = { pos = [828, -1800, 12000], angle = 896, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 4:8"]
 record = "--start claire --rush 328 --warp 408:451:-1800:12611:896:0 --flag 1:1"
-expect = { tick = 404, fields = ["em"], note = "em: ref=71,5140,-1800,10665,3072,4,10,1,0,27,1,0,0 ark=71,7001,-1800,11553,3072,4,10,1,0,27,1,0,0" }
-matched = "60/300"
-differs = "em 240"
-frame_mean = 7.0
+expect = "match"
+frame_mean = 1.32
 
 [[run]]
 name = "sweep_409_leon_b_idle"

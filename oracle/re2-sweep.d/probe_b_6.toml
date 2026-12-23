@@ -222,10 +222,8 @@ frames = [344, 775]
 setup = { pos = [-21305, 0, -23400], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 6:7"]
 record = "--rush 328 --warp 607:-21329:0:-23624:2291:0 --flag 1:1"
-expect = { tick = 582, fields = ["es"], note = "es: ref=79,-11124,0,-13948,1248,4,0,1,0,1,1,6,0 ark=79,-11123,0,-13947,1248,4,0,1,0,1,1,6,0" }
-matched = "262/432"
-differs = "es 169, fgstat 1, scene 1"
-frame_mean = 0.65
+expect = "match"
+frame_mean = 0.51
 
 [[run]]
 name = "sweep_607_claire_b_probe"

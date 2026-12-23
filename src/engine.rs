@@ -23490,7 +23490,6 @@ fn tick_room_timed(
             context.pack,
             context.npc_models,
         );
-        // `Om_trans`, as the frame draws the objects.
         context
             .game
             .om_trans_old((context.player.pos, context.player.angle));

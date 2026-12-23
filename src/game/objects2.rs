@@ -333,9 +333,17 @@ impl GameState {
             if oma_ck_oba(&mut chr, record, mode) {
                 touched += 1;
             }
+            // `Joint_trans2` draws the parts after this, where the push left
+            // the body.
+            let by: [i32; 3] = std::array::from_fn(|axis| chr.pos[axis] - character.body.pos[axis]);
             character.body.pos = chr.pos;
             if let Some(zombie) = character.zombie.as_mut() {
                 zombie.atd.at = chr.at;
+                if by != [0; 3] {
+                    zombie.move_parts(by, character.work.hidden_parts);
+                }
+            } else {
+                crate::player2::move_parts(&mut character.work, chr.pos);
             }
         }
         touched
@@ -345,12 +353,14 @@ impl GameState {
     /// matrix (`+0x54`, composed with the parent's), then the copies `Old`
     /// and `Old2`. An `Id` 2 box's world y is lifted 900 after the compose.
     /// An object's parent of a later slot gives last frame's matrix, as in
-    /// the original. `player` is the player's position and angle.
+    /// the original. `player` is the player's position and angle, which their
+    /// parts' `Workm` move to first: `Joint_trans2` drew them there.
     ///
     /// `Game_loop` runs it while `Can_draw` is 0, and `WinMain` runs it after
     /// the frame's draw when a script's `sce_line_main` has set `Can_draw`
     /// (and clears it), so it composes every frame either way.
     pub fn om_trans_old(&mut self, player: ([i32; 3], u16)) {
+        crate::player2::move_parts(&mut self.re2.player, player.0);
         // Room 409's cut 12 turns slot 4 to -40 about z each frame it draws
         // (`Get_room_id(1) == 0xC0409`, with `scd_var_cut` at `0x5033DC`).
         let room_409_cut_12 = self.is_re2_room
@@ -366,6 +376,7 @@ impl GameState {
                 let record = &mut self.objects.records[index];
                 if record.id == ID_BOX {
                     record.world.t[1] -= 900;
+                    record.work_m.t[1] -= 900;
                 }
                 record.om_trans_old();
             }
@@ -384,7 +395,63 @@ impl GameState {
             r: crate::objects::rotation(&record),
             t: record.pos,
         };
-        self.objects.records[index].world = crate::anim::compose(&parent, &local);
+        let parent_pc = self.super_matrix_pc(record.super_parent, player);
+        let record = &mut self.objects.records[index];
+        record.world = crate::anim::compose(&parent, &local);
+        record.work_m = parent_pc.comp(&crate::player2::Matrix {
+            m: crate::player2::rot_matrix(record.rotation),
+            t: record.pos,
+        });
+    }
+
+    /// [`Self::super_matrix`] as the original composed it: a body's own matrix
+    /// is `RotMatrix` of its turn at its place, a part's its `Workm` as
+    /// `Joint_trans2` last left it, an object's its `Work_m`. A part with no
+    /// `Workm` yet has the draw's.
+    pub(crate) fn super_matrix_pc(
+        &self,
+        parent: SuperParent,
+        player: ([i32; 3], u16),
+    ) -> crate::player2::Matrix {
+        use crate::player2::{Matrix, flip_y, rot_matrix};
+        let part =
+            |parts: &[Option<Matrix>], joint: u8| parts.get(usize::from(joint)).copied().flatten();
+        let known = match parent {
+            SuperParent::World => Some(Matrix {
+                m: rot_matrix([0; 3]),
+                t: [0; 3],
+            }),
+            SuperParent::Player | SuperParent::Work(_) => {
+                self.super_body(parent, player).map(|(t, angle)| Matrix {
+                    m: rot_matrix([0, angle as i16, 0]),
+                    t,
+                })
+            }
+            SuperParent::PlayerJoint(joint) | SuperParent::WorkJoint(0, joint) => {
+                part(&self.re2.player.parts, joint)
+            }
+            SuperParent::WorkJoint(work, joint) => {
+                let slot = self.re2.characters.0.get(super_slot(work));
+                slot.and_then(|character| character.as_deref())
+                    .and_then(|character| match &character.zombie {
+                        Some(zombie) => part(&zombie.drawn, joint),
+                        None => part(&character.work.parts, joint),
+                    })
+            }
+            SuperParent::Object(n) => {
+                let record = self.objects.records.get(usize::from(n));
+                record.map(|record| record.work_m)
+            }
+        };
+        known.unwrap_or_else(|| {
+            // The port's composed matrices hold the original's with y flipped
+            // (`D R D`).
+            let drawn = self.super_matrix(parent, player);
+            Matrix {
+                m: flip_y(drawn.r).map(|row| row.map(|v| v as i16)),
+                t: drawn.t,
+            }
+        })
     }
 
     /// The place and yaw of the body whose own matrix `parent` is: the player
@@ -846,6 +913,48 @@ mod tests {
             [-22900 + 720, -4600, -13000 - 432 - 300 - 1]
         );
         assert_eq!(body.body.pos[2], -13000 - 432 - 300 - 1 + 672);
+    }
+
+    #[test]
+    fn a_pushed_characters_parts_go_with_the_body() {
+        // An object hung on a part composes after `Om_move`'s pushes.
+        let (mut game, room, mut player) = hall(&[statue(-13000)]);
+        player.pos[0] += 3000;
+        let mut body = offset_body([-22900, -4600, -13800], [0; 3]);
+        body.zombie = None;
+        body.body.radius = 450;
+        // It came in from -z, and goes out that way.
+        let mut old = crate::character2::body_atd(&body).at;
+        old[2] -= 100;
+        body.work.old_box = Some(old);
+        body.work.parts = vec![Some(crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [-22920, -5000, -13790],
+        })];
+        body.work.parts_at = Some(body.body.pos);
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        assert_eq!(game.om_move(&room, &mut player), None);
+        let body = game.re2.characters.0[0].as_ref().unwrap();
+        assert_eq!(body.body.pos, [-22900, -3600, -13000 - 432 - 450 - 1]);
+        assert_eq!(body.work.parts[0].unwrap().t, [-22920, -5000, -13790 - 83]);
+    }
+
+    #[test]
+    fn om_trans_keeps_the_matrix_the_original_composes() {
+        // An object on the player's part 11, drawn where the pushes left the
+        // player since the pose, and an `Id` 2 box, lifted 900.
+        let mut lifted = hung(SuperParent::World, [100, -200, 300]);
+        lifted.id = ID_BOX;
+        let mut game = objects(&[hung(SuperParent::PlayerJoint(11), [20, 270, -10]), lifted]);
+        game.re2.player.parts = vec![None; 15];
+        game.re2.player.parts[11] = Some(crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [1000, -2000, 3000],
+        });
+        game.re2.player.parts_at = Some([900, 0, 2900]);
+        game.om_trans_old(([907, 0, 2895], 0));
+        assert_eq!(game.objects.records[0].work_m.t, [1027, -1730, 2985]);
+        assert_eq!(game.objects.records[1].work_m.t, [100, -1100, 300]);
     }
 
     #[test]
