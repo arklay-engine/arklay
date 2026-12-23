@@ -4682,6 +4682,9 @@ impl Host for GameHost<'_> {
                                 gravity: at(9) as i16,
                             },
                         ));
+                    } else {
+                        // Only an enemy's parts fly here; anyone else's is gone.
+                        crate::player2::set_part_flags(&mut character.work, part, 0);
                     }
                 }
             }
@@ -5258,7 +5261,7 @@ mod tests {
             t: [-15000, -2300, -16000],
         };
         let zombie = character.zombie.as_mut().unwrap();
-        zombie.take_script_drops(&[], |_| Some(at));
+        zombie.take_script_drops(&[], 0, |_| Some(at));
         let (mut speed, mut fall, mut t) = (100, 0, at.t);
         for draw in 1..30 {
             game.re2.tick_parts_down(None);
@@ -5274,6 +5277,12 @@ mod tests {
         let character = game.re2.characters.0[4].as_deref().unwrap();
         assert_ne!(character.work.hidden_parts & 1 << 12, 0, "gone");
         assert_eq!(character.zombie.as_ref().unwrap().thrown, []);
+        // Nothing here flies the part of a character that isn't an enemy.
+        game.re2.characters.0[4].as_deref_mut().unwrap().zombie = None;
+        exec(&mut game, "sce_parts_bomb", &[0, 9, 1, 2, 3, 0, 0, 0, 0, 0]);
+        let work = &game.re2.characters.0[4].as_deref().unwrap().work;
+        assert_eq!(work.part_rgb[9], 0x03_0201);
+        assert_ne!(work.hidden_parts & 1 << 9, 0, "gone at once");
     }
 
     /// Room 20E's window (`mirror_set(0, -19800, -25000, -19000)`): the flag
