@@ -259,19 +259,13 @@ fn player_oba(game: &GameState) -> crate::zombie2::Oba {
 pub fn oba_ck_em2(game: &mut GameState, player: &mut crate::player::PlayerState, old: [i32; 3]) {
     let mut atd = player_atd(game, player.pos);
     let be_flg = game.re2.player.be_flg;
-    let mut touching = 0u32;
-    let mut partner = false;
+    let mut touching = 0;
     for other in slot_bodies(game) {
         if crate::zombie2::oba_hit(&other, be_flg, &mut atd, &mut player.pos, Some(old)) {
-            if usize::from(other.slot) == SPLAYER_SLOT {
-                partner = true;
-            } else {
-                touching |= 1u32.checked_shl(u32::from(other.slot)).unwrap_or(0);
-            }
+            touching |= player2::at_em_bit(usize::from(other.slot));
         }
     }
     game.re2.player.at_em_flg = touching;
-    game.re2.player.at_em_partner = partner;
     game.re2.player.atd = Some(atd);
     game.re2.player.old = Some(old);
     game.re2.player.oba_ran = true;
@@ -3732,7 +3726,8 @@ mod tests {
             player.pos = [-850, 0, 0];
             oba_ck_em2(&mut game, &mut player, [-850, 0, 0]);
             assert_eq!(player.pos, [x, 0, 0], "player {player_flag}");
-            assert_eq!(game.re2.player.at_em_flg, u32::from(player_flag == 0));
+            let touched = if player_flag == 0 { 0x2000 } else { 0 };
+            assert_eq!(game.re2.player.at_em_flg, touched);
         }
     }
 
@@ -3968,7 +3963,7 @@ mod tests {
             player.pos = at;
             oba_ck_em2(&mut game, &mut player, at);
             assert_eq!(player.pos != at, pushed, "player {player_flag}");
-            assert_eq!(game.re2.player.at_em_flg, u32::from(pushed));
+            assert_eq!(game.re2.player.at_em_flg, if pushed { 0x2000 } else { 0 });
             assert_eq!(
                 game.re2
                     .player
@@ -3984,21 +3979,25 @@ mod tests {
     }
 
     #[test]
-    fn touching_the_partner_is_not_a_touch_of_enemy_slot_0() {
+    fn at_em_flg_has_a_bit_by_the_bodys_place_in_player_work() {
         let room = RoomId::parse("5021").unwrap();
-        let mut partner = sherry(0x400);
-        partner.be_flg = 0x2005;
-        let mut game = GameState::default();
-        game.id = room;
-        game.id.player_flag = 1;
-        game.re2.pl_id = 1;
-        game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
-        game.re2.characters.0[SPLAYER_SLOT] = Some(Box::new(partner));
-        let mut player = crate::player::spawn(room, &RoomState::default());
-        player.pos = [-400, 0, 0];
-        oba_ck_em2(&mut game, &mut player, [-400, 0, 0]);
-        assert_eq!(game.re2.player.at_em_flg, 0);
-        assert!(game.re2.player.at_em_partner);
+        // The partner's place, the first and the last enemy slot with a bit,
+        // and a slot that pushes with none.
+        for (slot, bit) in [(SPLAYER_SLOT, 0x4000), (0, 0x2000), (13, 1), (14, 0)] {
+            let mut body = sherry(0x400);
+            body.be_flg = 0x2005;
+            let mut game = GameState::default();
+            game.id = room;
+            game.id.player_flag = 1;
+            game.re2.pl_id = 1;
+            game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
+            game.re2.characters.0[slot] = Some(Box::new(body));
+            let mut player = crate::player::spawn(room, &RoomState::default());
+            player.pos = [-400, 0, 0];
+            oba_ck_em2(&mut game, &mut player, [-400, 0, 0]);
+            assert_ne!(player.pos, [-400, 0, 0], "slot {slot} pushes");
+            assert_eq!(game.re2.player.at_em_flg, bit, "slot {slot}");
+        }
     }
 
     /// A spider's bite on the partner (`FUN_00473100` with 1): 20 off her
@@ -4541,7 +4540,7 @@ mod tests {
             [-901, 0, 0],
             "held: pushed from where it stands"
         );
-        assert_eq!(game.re2.player.at_em_flg, 1);
+        assert_eq!(game.re2.player.at_em_flg, 0x2000);
         assert_eq!(game.re2.player.atd.map(|atd| atd.at[0]), Some(-901));
         assert!(!game.re2.player.oba_ran);
 

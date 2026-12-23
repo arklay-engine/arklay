@@ -640,8 +640,8 @@ pub struct Target {
     /// `+0x1d3`, `Damage_cnt`: a hit waits until it's 0 again. A killing
     /// hit, and a poisoning one, set its `0x80`.
     pub damage_cnt: u8,
-    /// A hit by an effect whose row has bit 8: `poison_status` 0x1518,
-    /// `poison_timer` 0x1E.
+    /// An effect poisoned the body: the player's `poison_status` 0x1518 and
+    /// `poison_timer` 0x1E, or the partner's `BYTE_0098ee7b` bit 0.
     pub poisoned: bool,
     /// The new game's choice, which `Pl_life_down` reads.
     pub difficulty: crate::zombie2::Difficulty,
@@ -649,8 +649,18 @@ pub struct Target {
     pub be_flg: u32,
 }
 
+/// The body `FUN_004d8260` returns: the last one it hit, which is what a
+/// behaviour poisons or sounds by when it hit both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct BodyHit {
+    /// It is the partner (its `Id` is 0x10 or more), not the player.
+    partner: bool,
+    /// Its `Be_flg`.
+    be_flg: u32,
+}
+
 impl Target {
-    /// `FUN_004d8260(pos, reach, down)` for the player alone: the player's
+    /// `FUN_004d8260`'s first body, the player ([`Effects::hit_bodies`]): it's
     /// in reach of `pos` across, and inside their height range, and still
     /// alive, and no hit reaction is running (`+0x1d3`).
     ///
@@ -1537,19 +1547,8 @@ impl Effects {
                     return;
                 }
                 let ground = Self::ground(sca, slot.pos);
-                let mut hit = None;
-                if let Some(player) = self.target.as_mut()
-                    && player.hit(slot.pos, 500, 5)
-                {
-                    hit = Some(player.be_flg);
-                }
-                if let Some(partner) = self.partner.as_mut()
-                    && partner.hit_partner(slot.pos, 500, 5)
-                {
-                    hit = Some(partner.be_flg);
-                }
-                if let Some(be_flg) = hit {
-                    if be_flg & 0x2000 != 0 {
+                if let Some(hit) = self.hit_bodies(slot.pos, 500, 5) {
+                    if hit.be_flg & 0x2000 != 0 {
                         self.sounds.push((0x306_0001, slot.pos));
                     }
                     return;
@@ -1568,7 +1567,7 @@ impl Effects {
                 }
                 self.slots[index].ground = ground.height;
             }
-            // `Esp_20`: what's thrown hits the player in reach, and takes the
+            // `Esp_20`: what's thrown hits a body in reach, and takes the
             // behaviour `+2` names; or swells as it goes.
             0x20 => {
                 if self.thrown_hit(&slot, 800) {
@@ -1591,7 +1590,7 @@ impl Effects {
                 this.update = 0x38;
                 this.rotation[1] = this.next_flags as i16;
             }
-            // `Esp_38`: what's spat down hits the player in reach and takes
+            // `Esp_38`: what's spat down hits a body in reach and takes
             // the behaviour `+2` names; in water, or near the ground 700
             // below it, it splashes (kind 3 row 0xF, `Esp_call3`) and does the
             // same; against a record `Esp_05`'s way picks `+2` or `+3`.
@@ -2000,18 +1999,13 @@ impl Effects {
                 let this = &mut self.slots[index];
                 this.size = this.size.wrapping_add(0x87);
             }
-            // `Esp_3D`: from its sixth frame the blood burns a player within 500
-            // (`FUN_004d8260(pos, 500, 5)`), and a hit splashes (kind 3 row
-            // 0xF, `Esp_call3`).
+            // `Esp_3D`: from its sixth frame the blood burns a body within 500
+            // (`FUN_004d8260(pos, 500, 5)`), and a hit sounds and splashes
+            // (kind 3 row 0xF, `Esp_call3`).
             0x3D => {
-                if slot.frame > 5 {
-                    let hit = self
-                        .target
-                        .as_mut()
-                        .is_some_and(|target| target.hit(slot.pos, 500, 5));
-                    if hit {
-                        self.call(3, 0x0F, 0x2000, slot.dir, slot.pos, true);
-                    }
+                if slot.frame > 5 && self.hit_bodies(slot.pos, 500, 5).is_some() {
+                    self.sounds.push((0x31D_0001, slot.pos));
+                    self.call(3, 0x0F, 0x2000, slot.dir, slot.pos, true);
                 }
             }
             // `Esp_51`: a larva's bite, on to its next block, turned, with two
@@ -2084,15 +2078,12 @@ impl Effects {
                 this.accel[0] = 0;
                 this.next_flags &= !2;
             }
-            // `Esp_4C`: the moth's scales poison a player they reach within 300
-            // (`FUN_004d8260(pos, 300, 5)`), with a splash (kind 3 row 0xF).
+            // `Esp_4C`: the moth's scales poison the last body they reach within
+            // 300 (`FUN_004d8260(pos, 300, 5)`), whatever the row, with a
+            // splash (kind 3 row 0xF).
             0x4C => {
-                let hit = self.target.as_mut().is_some_and(|target| {
-                    let hit = target.hit(slot.pos, 300, 5);
-                    target.poisoned |= hit;
-                    hit
-                });
-                if hit {
+                if let Some(hit) = self.hit_bodies(slot.pos, 300, 5) {
+                    self.poison(hit);
                     self.call(3, 0x0F, 0x2000, slot.dir, slot.pos, true);
                 }
             }
@@ -2133,11 +2124,11 @@ impl Effects {
                     _ => {}
                 }
             }
-            // `Esp_4F`: the bite narrows as it flies; a player it reaches
+            // `Esp_4F`: the bite narrows as it flies; a body it reaches
             // within 600 loses 5 (`FUN_004d8260`) and it goes, the first of
             // the three (`+0x1b` 0) with a sound and a splash of blood
             // (`Esp_call3`, kind 3 row 0xF). Its `+0x1b` 3 only shrinks. The
-            // original starts the splash on the player's `M` (`+0x24`) at
+            // original starts the splash on the last body's `M` (`+0x24`) at
             // the bite's offset from them, which turns it by their facing;
             // here it's at the bite.
             0x4F => {
@@ -2149,11 +2140,7 @@ impl Effects {
                 }
                 let this = &mut self.slots[index];
                 this.scale[0] = (u32::from(this.scale[0]) * 0x67 / 100) as u16;
-                let hit = self
-                    .target
-                    .as_mut()
-                    .is_some_and(|target| target.hit(slot.last_pos, 600, 5));
-                if hit {
+                if self.hit_bodies(slot.last_pos, 600, 5).is_some() {
                     if slot.generation == 0 {
                         self.slots[index].generation = 0x80;
                         self.sounds.push((0x31D_0001, slot.pos));
@@ -2462,21 +2449,58 @@ impl Effects {
         }
     }
 
+    /// `FUN_004d8260(pos, reach, down)`: the player, then the partner while
+    /// one follows, each hit where they are in reach. The answer is the last
+    /// one hit.
+    fn hit_bodies(&mut self, pos: [i16; 3], reach: u32, down: i16) -> Option<BodyHit> {
+        let mut last = None;
+        if let Some(player) = self.target.as_mut()
+            && player.hit(pos, reach, i32::from(down))
+        {
+            last = Some(BodyHit {
+                partner: false,
+                be_flg: player.be_flg,
+            });
+        }
+        if let Some(partner) = self.partner.as_mut()
+            && partner.hit_partner(pos, reach, down)
+        {
+            last = Some(BodyHit {
+                partner: true,
+                be_flg: partner.be_flg,
+            });
+        }
+        last
+    }
+
+    /// The poison a behaviour gives the body [`Self::hit_bodies`] answers:
+    /// the player's (`poison_status` 0x1518, `poison_timer` 0x1E) or the
+    /// partner's (`BYTE_0098ee7b`'s bit 0).
+    fn poison(&mut self, hit: BodyHit) {
+        let body = if hit.partner {
+            self.partner.as_mut()
+        } else {
+            self.target.as_mut()
+        };
+        if let Some(body) = body {
+            body.poisoned = true;
+        }
+    }
+
     /// `FUN_004d8260(pos, reach, 20)` for what's thrown or spat (`Esp_20`,
-    /// `Esp_38`): the hit on the player, and a row with bit 8 poisons
-    /// (`poison_status` 0x1518, `poison_timer` 0x1E, `Damage_cnt`'s `0x80`).
-    ///
-    /// The search's enemies (its `0x98ee7b` case) aren't targets here.
+    /// `Esp_38`): a row with bit 8 poisons the last body hit, and sets the
+    /// player's `Damage_cnt`'s `0x80` when that's the player.
     fn thrown_hit(&mut self, slot: &Slot, reach: u32) -> bool {
-        let Some(target) = self.target.as_mut() else {
+        let Some(hit) = self.hit_bodies(slot.pos, reach, 20) else {
             return false;
         };
-        if !target.hit(slot.pos, reach, 20) {
-            return false;
-        }
         if slot.row & 8 != 0 {
-            target.poisoned = true;
-            target.damage_cnt |= 0x80;
+            self.poison(hit);
+            if !hit.partner
+                && let Some(player) = self.target.as_mut()
+            {
+                player.damage_cnt |= 0x80;
+            }
         }
         true
     }
@@ -5298,6 +5322,119 @@ pub(crate) mod tests {
             let hurt = effects.partner.unwrap();
             assert_eq!((hurt.life, hurt.routine), (left, routine));
         }
+    }
+
+    /// [`player_at`]'s partner: 150 of life.
+    fn partner_at(x: i32) -> Target {
+        Target {
+            ofs_y: -0x4B0,
+            at_h: 0x4B0,
+            life: 150,
+            ..player_at(x)
+        }
+    }
+
+    /// `Esp_20` and `Esp_38` test the partner after the player, whether the
+    /// player is a target or not, and a row with bit 8 poisons only the last
+    /// body hit: with both in reach the player loses the life alone.
+    #[test]
+    fn a_spit_takes_20_from_both_bodies_and_poisons_the_last() {
+        type Start = fn(&mut Effects, Target) -> usize;
+        let starts: [(Start, i32); 2] = [
+            (|effects, target| spit(effects, target), 800),
+            (|effects, target| ceiling_spit(effects, target, -1000), 600),
+        ];
+        for (start, reach) in starts {
+            let run = |player: Option<Target>, partner: Target| {
+                let mut effects = Effects::default();
+                let slot = start(&mut effects, player_at(0));
+                effects.target = player;
+                effects.partner = Some(partner);
+                let row = effects.slots[slot].row;
+                effects.tick(&mut Default::default(), None);
+                assert_eq!(row & 8, 8);
+                (effects.target, effects.partner.unwrap())
+            };
+            // Alone, the player out of play.
+            let (_, partner) = run(None, partner_at(reach - 1));
+            assert_eq!(
+                (partner.life, partner.routine, partner.poisoned),
+                (130, Some(2), true)
+            );
+            assert_eq!(partner.damage_cnt, 0, "`+0x1D3` is the reaction's");
+            let (player, partner) = run(Some(player_at(300)), partner_at(-300));
+            let player = player.unwrap();
+            assert_eq!((player.life, player.routine), (170, Some(2)));
+            assert_eq!((player.poisoned, player.damage_cnt), (false, 0));
+            assert_eq!((partner.life, partner.poisoned), (130, true));
+            // The player alone in reach is the last. (The distance rounds down.)
+            let (player, partner) = run(Some(player_at(300)), partner_at(reach + 8));
+            let player = player.unwrap();
+            assert_eq!((player.poisoned, player.damage_cnt), (true, 0x80));
+            assert_eq!(
+                (partner.life, partner.routine, partner.poisoned),
+                (150, None, false)
+            );
+            let weak = Target {
+                life: 19,
+                ..partner_at(0)
+            };
+            let (_, partner) = run(None, weak);
+            assert_eq!((partner.life, partner.routine), (-1, Some(3)));
+        }
+    }
+
+    /// `Esp_3D` from its sixth frame and `Esp_4C` take 5 from the partner
+    /// within reach, as from the player; the first sounds, the second
+    /// poisons the last body hit whatever the row.
+    #[test]
+    fn burning_blood_and_the_moths_scales_reach_the_partner() {
+        let run = |anim: u8, frame: u8, player: Option<Target>, partner: Target| {
+            let mut effects = Effects::default();
+            effects.enter_room(bank(&[fire_block(), [0; BLOCK_LEN]]));
+            let slot = effects.call(7, 0, 0x1000, 0, [0, -500, 0], false).unwrap();
+            effects.target = player;
+            effects.partner = Some(partner);
+            effects.slots[slot].anim = anim;
+            effects.slots[slot].frame = frame;
+            effects.slots[slot].pos = [0, -500, 0];
+            effects.sounds.clear();
+            effects.behave(slot, anim, None);
+            (effects.target, effects.partner.unwrap(), effects.sounds)
+        };
+        let burn = (0x31D_0001, [0, -500, 0]);
+        let (_, partner, sounds) = run(0x3D, 6, None, partner_at(499));
+        assert_eq!((partner.life, partner.routine), (145, Some(2)));
+        assert_eq!((partner.poisoned, sounds), (false, vec![burn]));
+        let (_, partner, sounds) = run(0x3D, 5, None, partner_at(499));
+        assert_eq!((partner.life, sounds), (150, vec![]));
+        let (player, _, sounds) = run(0x3D, 6, Some(player_at(0)), partner_at(501));
+        assert_eq!((player.unwrap().life, sounds), (193, vec![burn]));
+
+        let (_, partner, _) = run(0x4C, 0, None, partner_at(299));
+        assert_eq!((partner.life, partner.poisoned), (145, true));
+        let (player, partner, _) = run(0x4C, 0, Some(player_at(100)), partner_at(-100));
+        let player = player.unwrap();
+        assert_eq!((player.life, player.poisoned), (193, false));
+        assert_eq!((partner.life, partner.poisoned), (145, true));
+    }
+
+    /// `Esp_4F` on the partner alone: she loses 5 and the bite goes, the
+    /// first of the three with its sound.
+    #[test]
+    fn a_larva_bite_reaches_the_partner() {
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[fire_block(), [0; BLOCK_LEN]]));
+        let slot = effects.call(7, 0, 0x1000, 0, [0, -500, 0], false).unwrap();
+        effects.slots[slot].last_pos = [0, -500, 0];
+        effects.slots[slot].generation = 0;
+        effects.partner = Some(partner_at(599));
+        effects.sounds.clear();
+        effects.behave(slot, 0x4F, None);
+        let partner = effects.partner.unwrap();
+        assert_eq!((partner.life, partner.routine), (145, Some(2)));
+        assert!(!effects.slots[slot].live());
+        assert_eq!(effects.sounds.len(), 1);
     }
 
     /// `Esp_35` under the ground takes the behaviour `+2` names, `Esp_33`:

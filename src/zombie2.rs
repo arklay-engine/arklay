@@ -1216,10 +1216,15 @@ impl Zombie {
     }
 
     /// What `FUN_00453510` and `FUN_0045a880` check of a zombie before they throw
-    /// it back: alive, standing, not thrown already. `Type`'s `0x2000` is a
-    /// zombie on the floor.
+    /// it back: alive, standing, with no hit's count or lock running
+    /// (`+0x1D3`), not thrown already. `Type`'s `0x2000` is a zombie on the
+    /// floor.
     pub fn can_be_knocked(&self, kind: u16) -> bool {
-        self.life >= 0 && kind & 1 == 0 && kind & 0x2000 == 0 && self.flags & FLAG_THROWN == 0
+        self.life >= 0
+            && kind & 1 == 0
+            && self.damage_cnt == 0
+            && self.flags & FLAG_THROWN == 0
+            && kind & 0x2000 == 0
     }
 
     /// `+0x16b`: which way the zombie goes.
@@ -3895,6 +3900,16 @@ mod tests {
         };
         none.apply(&mut work, &mut zombie);
         assert_eq!(work.routine, [1, 9, 7, 0]);
+    }
+
+    #[test]
+    fn a_zombie_with_its_1d3_set_is_not_thrown_back() {
+        let mut zombie = Zombie::default();
+        assert!(zombie.can_be_knocked(0));
+        zombie.damage_cnt = 0xF;
+        assert!(!zombie.can_be_knocked(0));
+        zombie.damage_cnt = 0x80;
+        assert!(!zombie.can_be_knocked(0));
     }
 
     #[test]
