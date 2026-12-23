@@ -4884,9 +4884,11 @@ impl GameSession {
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
             self.step_re2_script_fades();
-            // `Swap_Cbuff` calls `Snd_se_call` on these frames too.
+            // `Swap_Cbuff` calls `Snd_se_call` on these frames too, and
+            // `Psx_main` `Cd_system_control`.
             bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
             self.re2_hold_sub_full();
+            tick_voice(&mut self.music, &mut self.voice_cache, &mut self.game, pack);
             return self.start_re2_door(pack);
         }
         // The item box's menu handshake: the frame after the lid settles the
@@ -10960,13 +10962,26 @@ impl GameSession {
         }
     }
 
-    /// What `Psx_main` (`0x4C3C70`) puts on the screen while it darkens the
-    /// room a door leaves (`fg_system`'s `0x10000`): nothing but fade 0's
-    /// tile, in 0x080808 and in the type of the last fade set there. A black
-    /// fade's takes it from the cleared screen, so it shows only after a
-    /// flash, whose type adds it.
+    /// Whether `Psx_main` (`0x4C3C70`) darkens the room a door leaves on this
+    /// tick (`fg_system`'s `0x10000`), from the one after the door's own,
+    /// which still shows the room. It draws nothing then but fade 0's tile
+    /// ([`Self::re2_door_tile`]): no `Curtain`, and no text.
+    fn re2_door_darkens(&self) -> bool {
+        self.transition
+            .as_ref()
+            .and_then(|session| session.frame.room_veil)
+            .is_some_and(|veil| veil.alpha > 0)
+    }
+
+    /// The tile `Psx_main` draws while it darkens a door's room, in 0x080808
+    /// and in the type of the last fade set in fade 0. A black fade's takes
+    /// it from the cleared screen, so it shows only after a flash, whose type
+    /// adds it. Type 0, which would add half of it, is left out: here it is
+    /// also a fade never set, and no script of the game sets one in fade 0.
     fn re2_door_tile(&self) -> Option<transition::Overlay> {
-        self.transition.as_ref()?.frame.room_veil?;
+        if !self.re2_door_darkens() {
+            return None;
+        }
         let kind = self.room_fade.fade_type();
         matches!(kind, 1 | 3).then_some(transition::Overlay {
             alpha: 8,
@@ -11271,7 +11286,7 @@ impl GameSession {
     /// to a band, and bars over it would only eat into the scene.
     fn draw_screen_intensity_bars(&mut self) {
         let byte = self.sprite_anim_intensity as u8;
-        if byte == 0 || !video::aspect().is_standard() {
+        if byte == 0 || !video::aspect().is_standard() || self.re2_door_darkens() {
             return;
         }
         let alpha = if byte == 0xF0 { 255 } else { byte };
@@ -12243,7 +12258,8 @@ impl GameSession {
             self.draw_re2_status_fades(view);
         }
         self.draw_menu_fade();
-        if let (Some(hud), Some(font)) = (&self.game.countdown_hud, &self.font) {
+        let clock = (self.game.countdown_hud.as_ref()).filter(|_| !self.re2_door_darkens());
+        if let (Some(hud), Some(font)) = (clock, &self.font) {
             let tint = if hud.red {
                 font::Tint::Red
             } else {
@@ -34186,15 +34202,18 @@ mod tests {
         assert!(session.re2_door_waits());
         assert_eq!(session.loaded.room.current_cut, 1);
 
-        // `Snd_se_call` goes on under it: a script's fade of the music counts
-        // on every tick, up to the door's own frames.
+        // `Snd_se_call` and `Cd_system_control` go on under it: a script's
+        // fade of the music and a voice's line count on every tick, up to the
+        // door's own frames.
         let mut session = at_door(-0x1800, 0x5000);
         re2_tick(&mut session, &pack, UiInput::default());
         session.game.re2.music.fade_on(20, 0);
+        session.game.re2.voice.ticks = 20;
         for left in [19, 18, 17] {
             assert!(session.re2_door_waits());
             re2_tick(&mut session, &pack, UiInput::default());
             assert_eq!(session.game.re2.music.fade_rtn(), (1, left));
+            assert_eq!(session.game.re2.voice.ticks, u32::from(left));
         }
         assert!(session.transition.is_some());
 
@@ -34208,7 +34227,8 @@ mod tests {
     /// A door's darkening frames: the frames a cut's load skips count down on
     /// them, so a cut that changed as the door started holds the screen for
     /// two frames, not for all of them, and the tile over the cleared screen
-    /// shows in the type of the last fade 0.
+    /// shows in the type of the last fade 0, with no bars over it. The door's
+    /// own tick shows the room as it is.
     #[test]
     fn re2_a_doors_darkening_frames_present() {
         let dir = TempDir::new();
@@ -34230,6 +34250,10 @@ mod tests {
             });
             re2_tick(&mut session, &pack, UiInput::default());
             assert!(session.transition.is_some());
+            session.render(&pack);
+            // The test room's own colour, nothing added.
+            assert_eq!(session.framebuffer.rgba[..3], [0, 85, 0], "type {kind}");
+            session.sprite_anim_intensity = 0xF0;
             // The load skips this frame and the next.
             session
                 .present_skip
