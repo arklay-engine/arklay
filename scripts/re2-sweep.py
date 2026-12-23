@@ -1833,8 +1833,8 @@ def vine_turns(rows: str) -> list[tuple[str, int]]:
 # The script variable `enemy/2f/enemy.lua` keeps a vine's turn from its ivy's in.
 VINE_YAW = 5
 # The enemies whose init leaves `Life` as the work's memory held it, and the script variable their port keeps it
-# in: the lab's power unit (`Em_3F`, rooms 608 and 611).
-LIFE_VARS = {0x3F: 0}
+# in: the lab's power unit (`Em_3F`, rooms 608 and 611) and the arm of its fuse machine (`Em_3E`, room 60D).
+LIFE_VARS = {0x3E: 0, 0x3F: 0}
 # A door's load shows its room's enemies a tick or two after the room's number, and they stand still for 18 more.
 LOAD_TICKS = 8
 HANDED_OVER = ("pos", "angle", "enemy_dest", "enemy_speed", "enemy_life_u", "enemy_var", "root_stack")
@@ -2260,9 +2260,9 @@ def self_test() -> int:
         got = handed_over({"room": "50A"}, trace)
         trace.with_name("late.trace").write_text(
             "t=342 room=1:0 zm=0:63,1,2,3,4,2,0,0,0,0,1,0,16384,9\nt=343 room=6:8 cam=1\n"
-            "t=344 room=6:8 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,17677\n")
+            "t=344 room=6:8 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,17677;1:62,32000,0,32000,1024,2,0,0,0,0,1,0,16384,108\n")
         late = handed_over({"room": "608"}, trace.with_name("late.trace"))
-        if late != {"enemy_var": [["608:0", 0, 17677]]}:
+        if late != {"enemy_var": [["608:0", 0, 17677], ["608:1", 0, 108]]}:
             print(f"re2-sweep self-test FAILED: a reference with no player on the tick before play hands over {late}", file=sys.stderr)
             return 1
         # Through a door: the works its load places, not the last room's still shown under the new number, and a
