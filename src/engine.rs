@@ -10677,27 +10677,14 @@ impl GameSession {
     }
 
     fn draw_fade(&mut self, overlay: transition::Overlay) {
-        // RE2's `AddTile` adds in any mode but the veil's.
-        if self.game.is_re2_room && overlay.color == transition::FadeColor::White {
-            let (width, height) = (
-                self.framebuffer.width as i32,
-                self.framebuffer.height as i32,
-            );
-            let white = Image {
-                width: 1,
-                height: 1,
-                rgba: vec![overlay.alpha, overlay.alpha, overlay.alpha, 0xFF],
-            };
-            self.framebuffer.draw_rgba_sprite_blended(
-                &white,
-                [0, 0, 1, 1],
-                [0, 0, width, height],
-                0,
-                render::SpriteBlend::Add,
-            );
-            return;
-        }
-        self.framebuffer.fade_to_color(overlay.color, overlay.alpha);
+        let color = match overlay.color {
+            // The engine's own white fades of RE2 are type 1 in every channel.
+            transition::FadeColor::White if self.game.is_re2_room => {
+                transition::FadeColor::Tile(transition::FadeTile { kind: 1, mask: 7 })
+            }
+            color => color,
+        };
+        self.framebuffer.fade_to_color(color, overlay.alpha);
     }
 
     /// Blend the death fade (the white-out or the screen's final fade) over
@@ -18016,7 +18003,7 @@ fn timeline_frame<'a>(
         Some(overlay) => {
             frame.fade = door::vm::Fade {
                 fade_type: match overlay.color {
-                    transition::FadeColor::White => 1,
+                    transition::FadeColor::White | transition::FadeColor::Tile(_) => 1,
                     transition::FadeColor::Black => 2,
                 },
                 counter: 0,
@@ -32114,7 +32101,7 @@ mod tests {
         let dir = TempDir::new();
         let (pack, a, _) = debug_menu_pack(&dir);
         let mut session = re2_status_open_session(&pack, a);
-        session.game.re2.fades[1].set_scripted(2, -0x1800);
+        session.game.re2.fades[1].set_scripted(2, 7, -0x1800);
         let alpha = |session: &GameSession| session.game.re2.fades[1].overlay().map(|o| o.alpha);
         let mut drawn = Vec::new();
         for _ in 0..4 {

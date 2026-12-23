@@ -165,6 +165,43 @@ pub enum FadeColor {
     /// Fade type 2: an opaque-as-`alpha` black veil.
     #[default]
     Black,
+    /// An RE2 fade as the original's tile blends it: a script's, or the
+    /// engine's own in white. A black one is [`FadeColor::Black`].
+    Tile(FadeTile),
+}
+
+/// The tile `System_trans` (`0x4C4AF0`) adds for a script's fade: `alpha` in
+/// the channels of the fade's mask, over the picture as `AddTile`
+/// (`0x441270`) blends the fade's type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FadeTile {
+    /// The fade's type, 0 to 3.
+    pub kind: u8,
+    /// Bits 4, 2 and 1 are red, green and blue.
+    pub mask: u8,
+}
+
+impl FadeTile {
+    /// What the tile leaves of the picture and what it adds to it, each
+    /// channel out of 255. `DWORD_00524E5C` has each type's Marni blend, whose
+    /// alpha `FUN_0040dd90` makes and whose factors `TransSprPoly`
+    /// (`0x40DF70`) sets.
+    pub fn blend(self, level: u8) -> (u8, [u8; 3]) {
+        // Types 0 and 2 are source and inverse source alpha, the others source
+        // alpha and one. Type 2's colour is black and its alpha the tile's red.
+        let (source, keep) = match self.kind {
+            0 => (0x80, 0x7F),
+            2 if self.mask & 4 != 0 => (0, 0xFF - level),
+            2 => (0, 0xFF),
+            3 => (0x40, 0xFF),
+            _ => (0xFF, 0xFF),
+        };
+        let add = ((u32::from(level) * source + 127) / 255) as u8;
+        (
+            keep,
+            [4, 2, 1].map(|bit| if self.mask & bit != 0 { add } else { 0 }),
+        )
+    }
 }
 
 impl FadeColor {
@@ -200,6 +237,8 @@ pub struct Overlay {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Fade {
     fade_type: u8,
+    /// The colour mask of a fade an RE2 script set.
+    mask: Option<u8>,
     counter: i32,
     state: i16,
 }
@@ -216,6 +255,7 @@ impl Fade {
     pub const fn inactive() -> Self {
         Self {
             fade_type: 0,
+            mask: None,
             counter: 0,
             state: -1,
         }
@@ -226,6 +266,7 @@ impl Fade {
     pub fn fade_out(value: i16, state: i16, fade_type: u8) -> Self {
         Self {
             fade_type,
+            mask: None,
             counter: i32::from(value) << 7,
             state,
         }
@@ -236,6 +277,7 @@ impl Fade {
     pub fn fade_in(value: i16, state: i16, fade_type: u8) -> Self {
         Self {
             fade_type,
+            mask: None,
             counter: -(i32::from(value) << 7),
             state,
         }
@@ -248,6 +290,7 @@ impl Fade {
     /// matching the original's `short` counter.
     pub fn set(&mut self, fade_type: u8, counter: i32, state: i16) {
         self.fade_type = fade_type;
+        self.mask = None;
         self.counter = counter;
         self.state = state;
     }
@@ -257,15 +300,27 @@ impl Fade {
         self.state = state;
     }
 
-    /// `Sce_fade_set`: a fade by a script, from black or white if `add` takes
+    /// `Sce_fade_set`: a fade by a script, from the full colour if `add` takes
     /// the accumulator down and from nothing otherwise.
-    pub fn set_scripted(&mut self, fade_type: u8, add: i16) {
+    pub fn set_scripted(&mut self, fade_type: u8, mask: u8, add: i16) {
         let state = if add < 0 {
             add.wrapping_add(i16::MIN)
         } else {
             0
         };
-        self.set(fade_type, i32::from(add), state);
+        self.set(fade_type & 3, i32::from(add), state);
+        self.mask = Some(mask);
+    }
+
+    /// The colour the fade draws in.
+    fn color(&self) -> FadeColor {
+        match self.mask {
+            Some(mask) if self.fade_type != 2 || mask & 4 == 0 => FadeColor::Tile(FadeTile {
+                kind: self.fade_type,
+                mask,
+            }),
+            _ => FadeColor::from_id(self.fade_type),
+        }
     }
 
     /// Advance the accumulator by one 30 Hz tick.
@@ -286,7 +341,7 @@ impl Fade {
         }
         Some(Overlay {
             alpha: (i32::from(self.state) >> 7).clamp(0, 255) as u8,
-            color: FadeColor::from_id(self.fade_type),
+            color: self.color(),
         })
     }
 
@@ -302,7 +357,7 @@ impl Fade {
         }
         Some(Overlay {
             alpha: (i32::from(previous) >> 7).clamp(0, 255) as u8,
-            color: FadeColor::from_id(self.fade_type),
+            color: self.color(),
         })
     }
 
@@ -1065,11 +1120,11 @@ mod tests {
     #[test]
     fn a_scripted_fade_starts_where_its_direction_needs() {
         let mut fade = Fade::inactive();
-        fade.set_scripted(2, -2048);
+        fade.set_scripted(2, 7, -2048);
         assert_eq!(fade.state(), 30720);
-        fade.set_scripted(2, 2048);
+        fade.set_scripted(2, 7, 2048);
         assert_eq!(fade.state(), 0);
-        fade.set_scripted(1, i16::MIN);
+        fade.set_scripted(1, 7, i16::MIN);
         assert_eq!(fade.state(), 0);
         fade.set_state(4096);
         assert_eq!(fade.overlay().map(|overlay| overlay.alpha), Some(32));

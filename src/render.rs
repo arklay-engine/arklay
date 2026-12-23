@@ -1445,9 +1445,10 @@ impl Framebuffer {
     /// This is the screens' fade overlay: `0` leaves the frame untouched and
     /// `255` paints it the overlay colour. Alpha is preserved.
     pub fn fade_to_color(&mut self, color: crate::transition::FadeColor, alpha: u8) {
-        if color == crate::transition::FadeColor::Black {
-            self.fade_to_black_weighted(alpha);
-            return;
+        match color {
+            crate::transition::FadeColor::Black => return self.fade_to_black_weighted(alpha),
+            crate::transition::FadeColor::Tile(tile) => return self.fade_tile(tile, alpha),
+            crate::transition::FadeColor::White => {}
         }
         if alpha == 0 {
             return;
@@ -1473,6 +1474,26 @@ impl Framebuffer {
                 *channel = ((u32::from(*channel) * keep + add) / 255) as u8;
             }
         }
+    }
+
+    /// Draw an RE2 script's fade over the whole frame at `level`.
+    fn fade_tile(&mut self, tile: crate::transition::FadeTile, level: u8) {
+        // `System_trans` adds no tile at level 0.
+        if level == 0 {
+            return;
+        }
+        let (keep, [red, green, blue]) = tile.blend(level);
+        self.fade_to_black_weighted(255 - keep);
+        if [red, green, blue] == [0; 3] {
+            return;
+        }
+        let colour = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![red, green, blue, 0xFF],
+        };
+        let whole = [0, 0, self.width as i32, self.height as i32];
+        self.draw_rgba_sprite_blended(&colour, [0, 0, 1, 1], whole, 0, SpriteBlend::Add);
     }
 
     /// Blend the whole frame towards black by `alpha`/255 with the reference's
@@ -12720,5 +12741,33 @@ mod tests {
         assert_eq!(&clear.rgba[..4], &[1, 2, 3, 255]);
         clear.fade_overlay(Some((FadeColor::White, 255)));
         assert_eq!(&clear.rgba[..4], &[255, 255, 255, 255]);
+    }
+
+    /// `System_trans`'s tile in each type of `Sce_fade_set`, over one pixel.
+    /// Room 501's flare is type 3 at level 32, which adds 8 to the original's
+    /// frames (`s5_leon_501_flare`, tick 728).
+    #[test]
+    fn an_re2_scripts_fade_blends_by_its_type_and_mask() {
+        let drawn = |kind, mask, level: i16| {
+            let mut fade = crate::transition::Fade::inactive();
+            fade.set_scripted(kind, mask, 0);
+            fade.set_state(level << 7);
+            let overlay = fade.overlay().unwrap();
+            let mut frame = Framebuffer::new();
+            frame.fill_rect([0, 0, 1, 1], [100, 200, 40, 255]);
+            frame.fade_to_color(overlay.color, overlay.alpha);
+            [frame.rgba[0], frame.rgba[1], frame.rgba[2], frame.rgba[3]]
+        };
+        assert_eq!(drawn(3, 7, 32), [108, 208, 48, 255], "a quarter added");
+        assert_eq!(drawn(1, 7, 32), [132, 232, 72, 255], "added whole");
+        assert_eq!(drawn(1, 7, 255), [255; 4]);
+        assert_eq!(drawn(0, 7, 200), [150, 200, 120, 255], "half and half");
+        assert_eq!(drawn(0, 7, 0), [100, 200, 40, 255], "no tile at level 0");
+        assert_eq!(drawn(2, 7, 128), [50, 100, 20, 255], "black");
+        assert_eq!(drawn(2, 7, 255), [0, 0, 0, 255]);
+        assert_eq!(drawn(6, 7, 128), [50, 100, 20, 255], "the type is `& 3`");
+        assert_eq!(drawn(1, 4, 32), [132, 200, 40, 255], "red alone");
+        assert_eq!(drawn(1, 1, 32), [100, 200, 72, 255], "blue alone");
+        assert_eq!(drawn(2, 3, 128), [100, 200, 40, 255], "no red, no veil");
     }
 }

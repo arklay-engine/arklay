@@ -1,6 +1,6 @@
 # `sce_fade_adjust`
 
-Sets a fade's accumulator, and so its opacity, directly.
+Sets a fade's accumulator, and so its level, directly.
 
 | | |
 | --- | --- |
@@ -21,7 +21,7 @@ sce_fade_adjust(fade, value);
 | Parameter | Width | Description |
 | --- | --- | --- |
 | `fade` | `u8` | Which fade, as for [`sce_fade_set`](sce_fade_set.md): `0` the screen's own, `1` to `3` the overlays. Others do nothing. |
-| `value` | `i16` | The new accumulator. Its value divided by 128 is the opacity; a negative value ends the fade. |
+| `value` | `i16` | The new accumulator. Its value divided by 128 is the level, `0` to `255`; a negative value ends the fade. |
 
 ## Behaviour
 
@@ -38,8 +38,8 @@ tick, and a write to fades 1 to 3 at once.
 ```c
 proc main_2A
 {
-    sce_fade_set(2, 0, 0, 0);       // white, not stepping
-    sce_fade_adjust(2, 16384);      // half covered
+    sce_fade_set(2, 1, 7, 0);       // white, not stepping
+    sce_fade_adjust(2, 16384);      // at half level
     sleep(10, 15);
     sce_fade_adjust(2, -1);         // and gone
     evt_end(0);
@@ -47,7 +47,7 @@ proc main_2A
 ```
 
 Illustrative: a white flash at half strength for half a second. A step of 0
-holds the opacity where `sce_fade_adjust` puts it.
+holds the level where `sce_fade_adjust` puts it.
 
 ## See also
 
