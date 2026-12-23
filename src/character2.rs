@@ -1779,7 +1779,7 @@ fn spl_in4b(character: &mut Character) {
 /// `Spl_mv4a`'s `Spl_chenge00`: with `Type`'s `0x200`, the fade to the other
 /// set of arms, which clears the bit at its end. Room 202's script waits for
 /// that before it makes Marvin a zombie. A fade that has run doesn't run again.
-/// The fade's light on the arms isn't drawn: the joints swap at its end.
+/// [`marvin_fade`] is what it draws.
 fn spl_mv4a(character: &mut Character) {
     if marvin_kind(character) & 0x200 == 0 || character.arms.faded {
         return;
@@ -1794,6 +1794,48 @@ fn spl_mv4a(character: &mut Character) {
         hide_spare_arms(character, true);
         clear_kind(character, 0x200);
     }
+}
+
+/// What the draw makes of `Spl_chenge00`'s fade: each arm joint has two parts
+/// at its place, one solid and one semi-transparent, which Marni adds to it
+/// (`MarniSortEmdGallery`'s `0x200000`). Their `Poly_rgb`s always make `0x80`
+/// between them, so his face and arms turn from one set of meshes to the
+/// other. The solid one is the brighter: the two trade meshes half way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MarvinFade {
+    /// Whether the solid parts have the zombie's meshes, and the added ones
+    /// his own.
+    pub turned: bool,
+    /// The solid parts' `Poly_rgb`.
+    pub solid: u32,
+    /// The added parts'.
+    pub added: u32,
+}
+
+/// [`MarvinFade`] while it runs.
+pub fn marvin_fade(character: &Character) -> Option<MarvinFade> {
+    let step = u32::from(character.arms.fade);
+    if character.model != MARVIN || character.arms.swapped || step == 0 {
+        return None;
+    }
+    let turned = step >= 0x40;
+    // The tick that trades the meshes also takes the second half's first step.
+    let solid = if turned { step + 1 } else { 0x80 - step };
+    Some(MarvinFade {
+        turned,
+        solid: solid * 0x01_0101,
+        added: (0x80 - solid) * 0x01_0101,
+    })
+}
+
+/// The joints [`marvin_fade`] draws twice, each with its two meshes: his own
+/// and the zombie's.
+pub fn marvin_fade_joints(character: &Character) -> [(usize, usize, usize); 7] {
+    let armed = marvin_kind(character) & 0x800 != 0;
+    MARVIN_ARMS.map(|(joint, spare)| match joint {
+        11 if armed => (joint, MARVIN_GUN_HAND, spare),
+        _ => (joint, joint, spare),
+    })
 }
 
 /// Once the arms swap, the spare parts are off (`Be_flg` bit 0 clear), as the
@@ -1830,7 +1872,7 @@ pub fn joint_meshes(character: &Character, joints: usize, meshes: usize) -> Opti
         return None;
     }
     let mut joint_meshes: Vec<usize> = (0..joints).collect();
-    if character.arms.swapped {
+    if character.arms.swapped || marvin_fade(character).is_some_and(|fade| fade.turned) {
         for (joint, spare) in MARVIN_ARMS {
             joint_meshes[joint] = spare;
         }
@@ -5327,11 +5369,33 @@ pub(crate) mod tests {
         };
         spl_in4a(&mut character);
         assert!(!character.arms.swapped);
+        assert_eq!(marvin_fade(&character), None);
         // Room 202's script sets the bit in the work's `Type`.
         character.work.kind = 0x200;
+        // The two parts of a joint always make 0x80, the solid one the more
+        // of it, and the joint's solid mesh turns half way.
+        let mut fades = Vec::new();
         for _ in 1..MARVIN_FADE_TICKS {
             spl_mv4a(&mut character);
+            let fade = marvin_fade(&character).unwrap();
+            assert_eq!(fade.solid + fade.added, 0x80_8080);
+            let mesh = joint_meshes(&character, 15, 24).unwrap()[8];
+            assert_eq!(mesh, if fade.turned { 17 } else { 8 });
+            fades.push((fade.turned, fade.solid));
         }
+        // His gun hand is the one of his own he fades from when he holds it.
+        let hand = |character: &Character| {
+            let pairs = marvin_fade_joints(character);
+            pairs.into_iter().find(|&(joint, ..)| joint == 11).unwrap()
+        };
+        assert_eq!(hand(&character), (11, 11, 22));
+        let mut armed = character.clone();
+        armed.work.kind |= 0x800;
+        assert_eq!(hand(&armed), (11, MARVIN_GUN_HAND, 22));
+        assert_eq!(fades[0], (false, 0x7F_7F7F));
+        assert_eq!(fades[62], (false, 0x41_4141));
+        assert_eq!(fades[63], (true, 0x41_4141));
+        assert_eq!(fades[125], (true, 0x7F_7F7F));
         assert!(!character.arms.swapped);
         assert_eq!(character.work.kind, 0x200);
         assert_eq!(
@@ -5341,6 +5405,7 @@ pub(crate) mod tests {
         );
         spl_mv4a(&mut character);
         assert!(character.arms.swapped);
+        assert_eq!(marvin_fade(&character), None);
         // The spares (15, 17 to 22) and the gun hand (23) go off, the spares
         // black: with `Em10_Init`'s 16 that's the original's `zp` for him.
         assert_eq!(character.work.hidden_parts, 0xFE8000);
