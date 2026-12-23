@@ -1155,9 +1155,15 @@ function Re2EnemyApi:set_body_ofs_x(ofs) end
 ---Size the body's shadow (`pKage_work`'s `Half_x` and `Half_z`) for a body
 ---that sizes its own. The shadows of ids 0x33 and 0x34 never show in the
 ---original: theirs keeps the size and nothing is drawn.
----@param half integer The half-size; 0 hides it.
+---It brings back a shadow `set_shadow_off` took away.
+---@param half integer The half-size; with 0 there is nothing to draw until
+---something (a script's `kage_set`) sizes it.
 ---@param half_z? integer `Half_z` where it isn't `Half_x`.
 function Re2EnemyApi:set_shadow(half, half_z) end
+
+---Switch the body's shadow off (`pKage_work`'s `Be_flg`): it isn't drawn,
+---whatever a script's `kage_set` makes of it, until the next `set_shadow`.
+function Re2EnemyApi:set_shadow_off() end
 
 ---Say where the body's shadow lies (`Kage_work_set`'s `pPos` and `Off`), for
 ---a body whose init doesn't put it under its place: under one of its parts,

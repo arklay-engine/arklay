@@ -2531,6 +2531,11 @@ impl UserData for Api {
             let z = &mut *e.em().z;
             z.shadow_half = Some(half);
             z.shadow_half_z = half_z;
+            z.shadow_off = false;
+            Ok(())
+        });
+        methods.add_method_mut("set_shadow_off", |_, e, ()| {
+            e.em().z.shadow_off = true;
             Ok(())
         });
         methods.add_method_mut(
@@ -3434,7 +3439,7 @@ mod tests {
             spawn.angle, spawn.drawn = angle, vars[6]
         end
         for _, name in ipairs({ 'set_d_life', 'set_damage_flg', 'set_sce_flg',
-            'set_neck_flags', 'set_shadow', 'set_body_ofs_x', 'set_body_box', 'seq_sound',
+            'set_neck_flags', 'set_shadow', 'set_shadow_off', 'set_body_ofs_x', 'set_body_box', 'seq_sound',
             'set_parent', 'set_part_rgb' }) do
             e[name] = function() end
         end
@@ -5274,6 +5279,7 @@ mod tests {
         function e:set_kind(v) w.kind = v end
         function e:set_hidden_parts(v) w.hidden = v end
         function e:set_shadow(v) w.shadow = v end
+        function e:set_shadow_off() w.shadow = 0 end
         function e:dest() return 7, 7 end
         function e:goto_ck(x, z, rate)
             local to = (x == 7 and z == 7) and (DEST_TARGET or target) or target
@@ -6619,7 +6625,7 @@ mod tests {
             local dx, dz = rs_rotate(w.angle, w.spd[1], w.spd[3])
             w.pos = { w.pos[1] + dx, w.pos[2], w.pos[3] + dz }
         end
-        for _, name in ipairs({ 'set_damage_flg', 'set_sce_flg', 'set_body_box', 'set_shadow',
+        for _, name in ipairs({ 'set_damage_flg', 'set_sce_flg', 'set_body_box', 'set_shadow', 'set_shadow_off',
             'seq_sound' }) do
             e[name] = function() end
         end
@@ -10495,6 +10501,7 @@ mod tests {
             function e:pl_set_sub1() log("pl_set_sub1") end
             function e:pose_part(part, ...) log("pose_part(" .. table.concat({ part, ... }, ",") .. ")") end
             function e:set_shadow(half) w.shadow = half end
+            function e:set_shadow_off() w.shadow = 0 end
             function e:effect(kind, row, size, dir, part, x, y, z)
                 log(string.format("effect(%d,%d,%x,%d)", kind, row, size, part))
             end
@@ -12766,7 +12773,7 @@ mod tests {
         fn the_init_leaves_it_waiting_as_a_prop() {
             let names = ["joint", "set_oba_count", "set_shadow"];
             let (lua, log) = run(&em3f(), "w.vars = { [0] = 17677 } w.be = 1", 1, &names);
-            assert_eq!(log, ["joint(0)", "set_oba_count(0)", "set_shadow(0)"]);
+            assert_eq!(log, ["joint(0)", "set_oba_count(0)", "set_shadow_off()"]);
             assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
             let state: (i64, i64, i64, i64) = eval(&lua, "return w.life, w.kind, w.be, w.cnt");
             assert_eq!(state, (17677, 0x4000, 0xB, 1));
@@ -12908,7 +12915,7 @@ mod tests {
             let setup = "w.vars = { [0] = 108, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 } w.be = 1";
             let names = ["set_oba_count", "set_shadow"];
             let (lua, log) = run(&em3e(), setup, 1, &names);
-            assert_eq!(log, ["set_oba_count(0)", "set_shadow(0)"]);
+            assert_eq!(log, ["set_oba_count(0)", "set_shadow_off()"]);
             assert_eq!(eval::<Vec<String>>(&lua, PLAYS), ["clip 0 0 0", "joint 0"]);
             assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
             let state: (i64, i64, i64) = eval(&lua, "return w.life, w.kind, w.be");
@@ -16214,7 +16221,7 @@ mod tests {
                     "set_body_box(-2000,1100,2000,1100)",
                     "set_body_ofs_x(400)",
                     "morph_all(0,4096)",
-                    "set_shadow(0)"
+                    "set_shadow_off()"
                 ]
             );
             let life = |setup: &str| eval::<i64>(&g4(setup, 1, &[]).0, "return w.life");

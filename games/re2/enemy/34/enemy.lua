@@ -239,7 +239,7 @@ local function init(e)
         morph_10(e)
         e:set_flags(F_BOX_HELD)
         e:set_routine(1, 0xD)
-        e:set_shadow(0)
+        e:set_shadow_off()
         e:set_kind(0x4000)
     end
 end

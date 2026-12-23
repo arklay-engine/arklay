@@ -56,8 +56,8 @@ local function init(e)
     e:clip(0, 0, 0)
     e:joint(0)
     e:set_oba_count(0)
-    -- `Kage_work_set` with no size.
-    e:set_shadow(0)
+    -- `Kage_work_set` with no size, and its `Be_flg` down.
+    e:set_shadow_off()
     e:set_kind(e:kind() | TYPE_PROP)
     e:set_be_flg(e:be_flg() | BE_PROP)
 end

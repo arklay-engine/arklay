@@ -127,7 +127,7 @@ local function init(e)
             e:set_oba_count(0)
         end
         e:set_be_flg(e:be_flg() & ~0x4000000)
-        e:set_shadow(0)
+        e:set_shadow_off()
         if low ~= 2 then
             unsee(e, 0x3FF)
         else

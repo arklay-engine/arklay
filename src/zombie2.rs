@@ -807,8 +807,11 @@ pub struct Zombie {
     /// (0x1000 the whole of it).
     pub size: Option<i16>,
     /// `pKage_work`'s `Half_x` and `Half_z` for a body that sizes its own
-    /// shadow, 0 being `Be_flg`'s off.
+    /// shadow, or one a script's `kage_set` has.
     pub shadow_half: Option<i32>,
+    /// `pKage_work`'s `Be_flg` taken down (or its bit 8 raised): the shadow
+    /// isn't drawn, whatever its sizes, until the body sizes it again.
+    pub shadow_off: bool,
     /// `Half_z` where it isn't `Half_x`.
     pub shadow_half_z: Option<i32>,
     /// Where `Kage_work_set` put the shadow, for a body whose init doesn't

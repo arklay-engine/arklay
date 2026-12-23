@@ -25972,10 +25972,10 @@ fn render_frame_on(
                 continue;
             }
             let kage = character.kage;
-            let own = character.zombie.as_ref().and_then(|z| z.shadow_half);
-            if own == Some(0) {
+            if character.zombie.as_ref().is_some_and(|z| z.shadow_off) {
                 continue;
             }
+            let own = character.zombie.as_ref().and_then(|z| z.shadow_half);
             let (half_x, half_z) = own.map_or_else(
                 || {
                     kage.map_or_else(
@@ -25993,7 +25993,12 @@ fn render_frame_on(
                 let scale = licker.shadow_scale();
                 (half_x * scale / 9000, half_z * scale / 9000)
             });
+            // A pool grows from nothing too; with no size there is nothing to
+            // draw.
             let grown = pool.unwrap_or(0);
+            if half_x + grown == 0 && half_z + grown == 0 {
+                continue;
+            }
             let at = character
                 .zombie
                 .as_ref()
