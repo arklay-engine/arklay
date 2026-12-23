@@ -59,5 +59,5 @@ picked up), with a message the room provides.
 ## See also
 
 - [`keep_item_ck`](keep_item_ck.md): tests for an item.
-- [`sce_item_lost`](sce_item_lost.md): takes one away.
+- [`sce_item_lost`](sce_item_lost.md): takes an item away.
 - [`item_aot_set`](item_aot_set.md): an item to pick up, with the get-item window.

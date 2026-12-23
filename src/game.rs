@@ -10707,7 +10707,8 @@ impl GameState {
     }
 
     /// `Sort_item` (`0x502690`): the slots after the first empty one move
-    /// up one, and the equipped slot with its item.
+    /// up one, and with its item the equipped slot (`0x691F68`) and the slot
+    /// `St_exit` put down (`0x692D64`, [`crate::scd2::host::Re2State::equip_stash`]).
     pub(crate) fn sort_re2_items(&mut self) {
         let Some(hole) = self.inventory.iter().position(|slot| slot.id == 0) else {
             return;
@@ -10716,12 +10717,33 @@ impl GameState {
         if let Some(slot) = self.equipped_slot.filter(|&slot| slot > hole) {
             self.equipped_slot = Some(slot - 1);
         }
+        if let Some((_, Some(slot))) = self.re2.equip_stash.as_mut()
+            && *slot > hole
+        {
+            *slot -= 1;
+        }
     }
 
     /// `Sce_Item_lost` (`0x4E8700`): the first slot that holds `item` is
     /// cleared, whatever its count, and `Sort_item` runs, held or not.
     pub(crate) fn lose_re2_item(&mut self, item: u8) {
         if let Some(slot) = self.inventory.iter_mut().find(|slot| slot.id == item) {
+            *slot = InventoryItem::default();
+        }
+        self.sort_re2_items();
+        self.sync_slot_bytes();
+    }
+
+    /// `Sce_item_ck_lost` (`0x4E8750`): the first slot that holds `item`
+    /// loses `uses` of its count, a byte subtraction that wraps, and is
+    /// cleared when that leaves none; then `Sort_item` runs. With the item
+    /// not held nothing happens, the sort included.
+    pub(crate) fn spend_re2_item(&mut self, item: u8, uses: u8) {
+        let Some(slot) = self.inventory.iter_mut().find(|slot| slot.id == item) else {
+            return;
+        };
+        slot.quantity = slot.quantity.wrapping_sub(uses);
+        if slot.quantity == 0 {
             *slot = InventoryItem::default();
         }
         self.sort_re2_items();
@@ -12982,6 +13004,83 @@ mod tests {
         // The whole slot goes, whatever its count.
         game.lose_re2_item(RE2_HANDGUN_BULLETS);
         assert_eq!(game.inventory, [stack(3, 7)]);
+    }
+
+    /// `Sce_item_ck_lost`: rooms 401 and 601 take one use of an item.
+    #[test]
+    fn spending_an_item_takes_uses_and_frees_the_slot_at_none() {
+        let stack = |id, quantity| InventoryItem { id, quantity };
+        let mut game = GameState {
+            is_re2_room: true,
+            equipped: Some(2),
+            equipped_weapon_id: 2,
+            equipped_slot: Some(1),
+            inventory: vec![stack(0x1F, 2), stack(2, 18), stack(1, 1)],
+            ..Default::default()
+        };
+        // Uses left: the count alone changes.
+        game.spend_re2_item(0x1F, 1);
+        assert_eq!(game.inventory, [stack(0x1F, 1), stack(2, 18), stack(1, 1)]);
+        assert_eq!(game.equipped_slot, Some(1));
+        // The last one: the slot goes and `Sort_item` moves the rest up,
+        // the held slot with its weapon.
+        game.spend_re2_item(0x1F, 1);
+        assert_eq!(game.inventory, [stack(2, 18), stack(1, 1)]);
+        assert_eq!(game.equipped_slot, Some(0));
+    }
+
+    /// With the item not held `Sce_item_ck_lost` doesn't reach `Sort_item`
+    /// (`Sce_Item_lost` does); held, it sorts whether or not its slot went;
+    /// and the count is a byte, so more uses than are held wrap it.
+    #[test]
+    fn spending_an_item_sorts_only_when_it_is_held() {
+        let stack = |id, quantity| InventoryItem { id, quantity };
+        // EASY's start: a gap before the handgun.
+        let easy = || GameState {
+            is_re2_room: true,
+            equipped_slot: Some(3),
+            inventory: vec![stack(1, 1), stack(0x62, 2), stack(0, 0), stack(2, 18)],
+            ..Default::default()
+        };
+        let mut game = easy();
+        game.spend_re2_item(0x1F, 1);
+        assert_eq!(game.inventory, easy().inventory, "not held: nothing");
+        assert_eq!(game.equipped_slot, Some(3));
+
+        game.spend_re2_item(0x62, 1);
+        assert_eq!(game.inventory, [stack(1, 1), stack(0x62, 1), stack(2, 18)]);
+        assert_eq!(game.equipped_slot, Some(2));
+
+        game.spend_re2_item(0x62, 3);
+        assert_eq!(game.inventory[1], stack(0x62, 254), "1 - 3 as a byte");
+    }
+
+    /// `Sort_item` moves the slot `St_exit` put down as it moves the held
+    /// one: the handgun put down in slot 1 for a used Valve Handle is taken
+    /// up again from slot 0 once the item before it has gone.
+    #[test]
+    fn sort_item_moves_the_slot_that_was_put_down() {
+        let stack = |id, quantity| InventoryItem { id, quantity };
+        let mut game = GameState {
+            is_re2_room: true,
+            equipped: Some(2),
+            equipped_weapon_id: 2,
+            equipped_slot: Some(1),
+            inventory: vec![stack(0x1F, 1), stack(2, 18), stack(1, 1)],
+            ..Default::default()
+        };
+        game.re2.vars[crate::scd2::host::VAR_USED_ITEM] = 0x32;
+        game.put_down_re2_equip();
+        assert_eq!(game.re2.equip_stash, Some((Some(2), Some(1))));
+        assert_eq!(game.equipped, None);
+
+        game.spend_re2_item(0x1F, 1);
+        assert_eq!(game.inventory, [stack(2, 18), stack(1, 1)]);
+        assert_eq!(game.re2.equip_stash, Some((Some(2), Some(0))));
+
+        // A gap after the slot that was put down leaves it.
+        game.lose_re2_item(1);
+        assert_eq!(game.re2.equip_stash, Some((Some(2), Some(0))));
     }
 
     /// `Sort_item` closes the first gap, not the one just made: an item

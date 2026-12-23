@@ -1,0 +1,11 @@
+# Room 601's area 4: the action button, on through the two pages, yes, and after the scene its message
+350 action
+352
+390 action
+392
+430 action
+432
+470 action
+472
+710 action
+712

@@ -1,0 +1,111 @@
+# `sce_item_ck_lost` (0x88, `Sce_item_ck_lost` at 0x4E8750; #1153): an event uses an item up. The first slot that holds
+# the item loses the uses, is cleared when none are left, and `Sort_item` closes the gap. Room 401's event (area 23,
+# `main_06`) takes one of item 0x1F from Leon as its question is answered yes; room 601's (area 4's question, `main_1A`,
+# or USE at area 6, `main_1B`) takes one of item 0x62 and plays its scene. Each is recorded with one of the item (the
+# slot empties) and with two (one is left), which no pick-up gives but the count's arithmetic shows.
+
+# Room 401, Leon with one of item 0x1F: the slot empties
+[[run]]
+name = "item_spend_401_last"
+room = "401"
+sound = false
+setup_script = "item_spend_401_last.lua"
+input = "item_spend_401.txt"
+input_shift = 344
+ticks = 620
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 619]
+frame_stride = 8
+frame_max_mean = 0.7  # measured 0.56
+requires = ["inv[2] == 1f:1", "inv[2] == 0:0", "fgcom bit 34"]
+expect = "match"
+record = "--warp 401:-12480:-7200:-18600:3990:2 --life 200 --give 2:0x1F:1"
+
+# Room 401, Leon with two: one is left
+[[run]]
+name = "item_spend_401_left"
+room = "401"
+sound = false
+setup_script = "item_spend_401_left.lua"
+input = "item_spend_401.txt"
+input_shift = 344
+ticks = 620
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 619]
+frame_stride = 8
+frame_max_mean = 0.7  # measured 0.56
+requires = ["inv[2] == 1f:2", "inv[2] == 1f:1", "fgcom bit 34"]
+expect = "match"
+record = "--warp 401:-12480:-7200:-18600:3990:2 --life 200 --give 2:0x1F:2"
+
+# Room 401, Leon with the item in slot 0 and the handgun held in slot 1: `Sort_item` moves the slots up and the held slot with them
+[[run]]
+name = "item_spend_401_slot"
+room = "401"
+sound = false
+setup_script = "item_spend_401_slot.lua"
+input = "item_spend_401.txt"
+input_shift = 344
+ticks = 620
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 619]
+frame_stride = 8
+frame_max_mean = 0.7  # measured 0.56
+requires = ["inv[0] == 1f:1", "inv[0] == 2:18", "pl[2] == 1", "pl[2] == 0"]
+expect = "match"
+record = "--warp 401:-12480:-7200:-18600:3990:2 --life 200 --equip-load 2 --give 0:0x1F:1 --give 1:2:18 --give 2:1:1"
+
+# Room 601, Leon with one of item 0x62, by the area's question: the slot empties. The question's first page starts a
+# tick later in the original (`msg` 0x80 on tick 352): the monitor's event (`main_0E`) runs `sce_line_main` every tick,
+# which sets `Can_draw` and so leaves the message's task (`Moji_trans_main`) to `WinMain`'s draw, and the two frames after
+# the cut's load (`Movie_idx`) aren't drawn. arklay doesn't run `sce_line_main` (#1153), so the one tick is ignored
+[[run]]
+name = "item_spend_601_ask"
+room = "601"
+sound = false
+setup_script = "item_spend_601_one.lua"
+input = "item_spend_601.txt"
+input_shift = 344
+ticks = 780
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 779]
+frame_stride = 8
+frame_max_mean = 0.45  # measured 0.33
+requires = ["inv[2] == 62:1", "inv[2] == 0:0", "fgcom bit 139"]
+ignore = [[352, "msg"]]
+expect = "match"
+record = "--rush 328 --warp 601:-25680:0:-23520:2061:4 --life 200 --give 2:0x62:1"
+
+# Room 601, Leon with two, by USE from the status screen (`main_1B`'s wait on variable 2): one is left
+[[run]]
+name = "item_spend_601_use_left"
+room = "601"
+sound = false
+setup_script = "item_spend_601_use_left.lua"
+input = "item_spend_601_use.txt"
+input_shift = 344
+ticks = 780
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 779]
+frame_stride = 8
+frame_max_mean = 0.35  # measured 0.23
+requires = ["scv[2] == 0062", "inv[2] == 62:2", "inv[2] == 62:1", "fgcom bit 139"]
+expect = "match"
+record = "--rush 328 --warp 601:-25680:0:-23520:2061:4 --life 200 --give 2:0x62:2"
+
+# Room 601, Leon with one, by USE: the slot empties
+[[run]]
+name = "item_spend_601_use"
+room = "601"
+sound = false
+setup_script = "item_spend_601_one.lua"
+input = "item_spend_601_use.txt"
+input_shift = 344
+ticks = 780
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 779]
+frame_stride = 8
+frame_max_mean = 0.35  # measured 0.23
+requires = ["scv[2] == 0062", "inv[2] == 62:1", "inv[2] == 0:0", "fgcom bit 139"]
+expect = "match"
+record = "--rush 328 --warp 601:-25680:0:-23520:2061:4 --life 200 --give 2:0x62:1"

@@ -4526,6 +4526,7 @@ impl Host for GameHost<'_> {
                 }
             }
             "sce_item_lost" => self.game.lose_re2_item(at(0) as u8),
+            "sce_item_ck_lost" => self.game.spend_re2_item(at(0) as u8, at(1) as u8),
             "movie_on" => self.movie_on(at(0) as u8),
             _ => log_unmodelled(op.mnemonic),
         }
@@ -9536,6 +9537,22 @@ mod tests {
         assert_eq!(game.re2.player.routine, [1, 0, 0, 0]);
         assert_eq!(game.entities[0].health, 111, "the life stays");
         assert!(GameHost { game: &mut game }.exec(0, ck, &[]) == Step::False);
+    }
+
+    /// Room 401's `sce_item_ck_lost(31, 1)` and room 601's `(98, 1)`.
+    #[test]
+    fn sce_item_ck_lost_takes_its_uses_from_the_item() {
+        use crate::game::InventoryItem;
+        let stack = |id, quantity| InventoryItem { id, quantity };
+        let mut game = GameState::default();
+        game.is_re2_room = true;
+        game.inventory = vec![stack(2, 18), stack(31, 2), stack(98, 1)];
+        exec(&mut game, "sce_item_ck_lost", &[31, 1]);
+        assert_eq!(game.inventory, [stack(2, 18), stack(31, 1), stack(98, 1)]);
+        exec(&mut game, "sce_item_ck_lost", &[31, 1]);
+        assert_eq!(game.inventory, [stack(2, 18), stack(98, 1)]);
+        exec(&mut game, "sce_item_ck_lost", &[31, 1]);
+        assert_eq!(game.inventory, [stack(2, 18), stack(98, 1)], "not held");
     }
 
     #[test]
