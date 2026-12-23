@@ -1436,6 +1436,17 @@ def self_test() -> int:
     if texts != want_texts or problems != want_problems:
         print(f"re2-regress self-test FAILED: {texts} {problems}", file=sys.stderr)
         return 1
+    if sys.platform == "win32":
+        # The recorder's sound: a quietened packet comes back at the game's level, a loud one is taken as it is.
+        import array
+
+        import oracle_re2_windows as win
+
+        played = array.array("f", [0.5 * win.QUIET, -win.QUIET]).tobytes(), array.array("f", [0.5, -1.0]).tobytes()
+        levels = [array.array("h", win.restored(data)).tolist() for data in (*played, b"")]
+        if levels != [[16384, -32768], [16384, -32768], []]:
+            print(f"re2-regress self-test FAILED: restored {levels}", file=sys.stderr)
+            return 1
     # A strided replay: 49 ticks at 0.1 but for two event windows of 8 at 0.9, one starting off the stride and one on
     # it, of which it compares those and every 8th. Their mean is 0.71 and the ticks' 0.36, which what is filled gives;
     # the gap after 48 is longer than a stride, and nothing fills it.
