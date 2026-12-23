@@ -27,10 +27,12 @@
 //! `SetLightMatrix(door_ll * M)` with `M` the part's view matrix
 //! (`Sp_matrix` times its world matrix), and a back colour of `0x44`
 //! (`0x88` with attribute bit `0x1000`). The PC port hands Marni the light
-//! and colour matrices (`FUN_004462e0`) but never reads the back colour, and
-//! no code feeds Marni's own ambient, so a part's corner colour is
-//! `min(255, sum_i (door_lc >> 4) * max(0, (door_ll * M)_i . n))`; see
-//! [`crate::render::re2_door_light`]. The attribute bit `0x100` pulse writes
+//! and colour matrices (`FUN_004462e0`) but never reads the back colour.
+//! Marni's own ambient is the room's from before the door: `Game_loop` hands
+//! it over (`Set_clear_color` at `0x4C05AD`), and waits in `Set_door` while
+//! the door plays. So a part's corner colour is
+//! `min(255, ambient + sum_i (door_lc >> 4) * max(0, (door_ll * M)_i . n))`;
+//! see [`crate::render::re2_door_light`]. The attribute bit `0x100` pulse writes
 //! a part colour that nothing on the PC reads, so it is not run. Attribute
 //! `0x4000` draws the part in Marni's additive mode (`0x200000`), and door
 //! `0x2D` draws its parts with `attribute & 0xC0 == 0x40` through
@@ -131,6 +133,8 @@ pub struct DoorParams {
     pub kind: u8,
     /// The DO2 id (variable `0x0F`).
     pub door: u8,
+    /// The ambient the door is lit over ([`Frame::ambient`]).
+    pub ambient: [u8; 3],
 }
 
 /// What a handler tells the scheduler.
@@ -174,6 +178,8 @@ struct Part {
     position: [i32; 3],
     rotation: [i16; 3],
     world: Mat4x3,
+    /// `world`'s turn before the last `Door_Trans`.
+    light_turn: [[i32; 3]; 3],
 }
 
 /// A step of the script went wrong; the task ends.
@@ -187,6 +193,8 @@ pub struct Vm {
     procedures: Vec<usize>,
     mesh: Tmd,
     door: u8,
+    /// [`DoorParams::ambient`].
+    ambient: [u8; 3],
     tasks: [Task; TASK_COUNT],
     parts: [Part; PART_COUNT],
     vars: [i16; VARIABLE_COUNT],
@@ -217,6 +225,7 @@ impl Vm {
             procedures: do2.procedures.clone(),
             mesh: do2.mesh.clone(),
             door: params.door,
+            ambient: params.ambient,
             tasks: Default::default(),
             parts: [Part::default(); PART_COUNT],
             vars: [0; VARIABLE_COUNT],
@@ -304,6 +313,7 @@ impl Vm {
                 mesh: self.mesh.objects.get(usize::from(part.model)),
                 vertex_writes: Vec::new(),
                 shading: self.shading(part.attribute),
+                light_turn: part.light_turn,
             })
             .collect();
         Frame {
@@ -322,6 +332,7 @@ impl Vm {
             frame: self.frame,
             hold: 0,
             black: !self.drawn,
+            ambient: self.ambient,
         }
     }
 
@@ -429,7 +440,8 @@ impl Vm {
         task.loops[0] = -1;
     }
 
-    /// `Door_Trans`: each visible part's matrix, in part order.
+    /// `Door_Trans`: each visible part's matrix, in part order. It makes the
+    /// part's light matrix first, from the matrix of the frame before.
     fn transform(&mut self) {
         for index in 0..PART_COUNT {
             let part = self.parts[index];
@@ -444,6 +456,7 @@ impl Vm {
                 ),
                 t: part.position,
             };
+            self.parts[index].light_turn = part.world.r;
             self.parts[index].world = match parent(part.attribute) {
                 Some(parent) => anim::compose(&self.parts[parent].world, &local),
                 None => local,
@@ -812,6 +825,7 @@ impl Vm {
                     position,
                     rotation,
                     world: slot.world,
+                    light_turn: slot.light_turn,
                 };
                 if attribute & ATTR_EXIT_SOUND != 0 {
                     self.exit_sound = true;
@@ -1074,7 +1088,14 @@ mod tests {
         let first = [model_set(0, 0x800, [10, 0, 0]), vec![0x01, 0x00]].concat();
         let second = [model_set(1, 0, [20, 0, 0]), vec![0x01, 0x00]].concat();
         for (kind, part) in [(0u8, 0usize), (1, 1)] {
-            let mut vm = Vm::new(&do2(&[main, &first, &second]), DoorParams { kind, door: 3 });
+            let mut vm = Vm::new(
+                &do2(&[main, &first, &second]),
+                DoorParams {
+                    kind,
+                    door: 3,
+                    ..DoorParams::default()
+                },
+            );
             let frame = vm.step();
             assert_eq!(frame.orders[part].flags, 0x8001, "variant {kind}");
             assert_eq!(frame.orders[1 - part].flags, 0);
@@ -1094,7 +1115,14 @@ mod tests {
         ]
         .concat();
         let shading = |door| {
-            let mut vm = Vm::new(&do2(&[&main]), DoorParams { kind: 0, door });
+            let mut vm = Vm::new(
+                &do2(&[&main]),
+                DoorParams {
+                    kind: 0,
+                    door,
+                    ..DoorParams::default()
+                },
+            );
             vm.step().orders[..3]
                 .iter()
                 .map(|order| order.shading)
@@ -1115,6 +1143,22 @@ mod tests {
         );
     }
 
+    /// `Door_Trans` makes a part's light matrix from the `Workm` of the frame
+    /// before, which `Door_init` zeroed.
+    #[test]
+    fn a_parts_light_is_a_frame_behind_it() {
+        let main = [model_set(0, 0x80, [0; 3]), vec![0x02, 0x00]].concat();
+        let mut vm = Vm::new(&do2(&[&main]), DoorParams::default());
+        vm.step();
+        assert_eq!(vm.frame().orders[0].light_turn, [[0; 3]; 3]);
+        let first = vm.frame().orders[0].matrix.r;
+        vm.parts[0].rotation = [0, 0x200, 0];
+        vm.transform();
+        let order = &vm.frame().orders[0];
+        assert_eq!(order.light_turn, first);
+        assert_ne!(order.matrix.r, first);
+    }
+
     /// Every RE2 door frame, its full-bright parts included, is drawn
     /// through `TransObject` and clipped at the near plane as a body is.
     #[test]
@@ -1125,6 +1169,7 @@ mod tests {
             DoorParams {
                 kind: 0,
                 door: 0x2D,
+                ..DoorParams::default()
             },
         );
         assert!(vm.step().camera.near_clip);
@@ -1235,7 +1280,14 @@ mod tests {
             (0x34, Some(WaitLine::SidePack)),
             (0x33, None),
         ] {
-            let mut vm = Vm::new(&do2(&[&script]), DoorParams { kind: 0, door });
+            let mut vm = Vm::new(
+                &do2(&[&script]),
+                DoorParams {
+                    kind: 0,
+                    door,
+                    ..DoorParams::default()
+                },
+            );
             let printed: Vec<_> = (0..300)
                 .map(|_| {
                     vm.step();
@@ -1256,6 +1308,7 @@ mod tests {
             DoorParams {
                 kind: 0,
                 door: 0x32,
+                ..DoorParams::default()
             },
         );
         for _ in 0..0x30 {
@@ -1274,6 +1327,7 @@ mod tests {
             DoorParams {
                 kind: 0,
                 door: 0x32,
+                ..DoorParams::default()
             },
         );
         while !vm.ended {

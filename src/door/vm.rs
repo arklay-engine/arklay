@@ -178,6 +178,9 @@ pub struct OrderFrame<'a> {
     pub vertex_writes: Vec<VertexWrite>,
     /// How the order is shaded: RE1 draws every door full-bright.
     pub shading: DoorShading,
+    /// The turn a lit order meets the door's light in: `matrix`'s on the
+    /// frame before (`Door_Trans`), and zero on its first.
+    pub light_turn: [[i32; 3]; 3],
 }
 
 /// How a door order is shaded.
@@ -218,6 +221,9 @@ pub struct Frame<'a> {
     pub hold: u8,
     /// The original draws the screen black for the first three frames.
     pub black: bool,
+    /// The ambient an RE2 door's lit parts are drawn over, out of 255
+    /// ([`crate::render::re2_door_light`]); RE1's doors draw full-bright.
+    pub ambient: [u8; 3],
 }
 
 /// A script cursor: which script and byte offset.
@@ -517,6 +523,7 @@ impl Vm {
                 mesh: state.mesh.as_ref(),
                 vertex_writes: std::mem::take(&mut writes[index]),
                 shading: DoorShading::FullBright,
+                light_turn: worlds[index].r,
             });
         }
         Frame {
@@ -530,6 +537,7 @@ impl Vm {
             frame,
             hold,
             black: frame < 3,
+            ambient: [0; 3],
         }
     }
 

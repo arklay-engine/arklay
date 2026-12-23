@@ -661,6 +661,7 @@ pub fn run_with_options(
                             &record,
                             &request,
                             loaded.id,
+                            render::re2_door_ambient(&loaded.room),
                             &transition::Fade::inactive(),
                         )?);
                     }
@@ -5791,8 +5792,14 @@ impl GameSession {
                 // Extreme Battle's own door (`Ex_door`), which may lead to
                 // the final room in place of the door's.
                 let ex_door = self.re2_ex_door_starts(&mut record, &mut transition);
-                let mut mode =
-                    start_transition(pack, &record, &transition, self.loaded.id, &self.room_fade)?;
+                let mut mode = start_transition(
+                    pack,
+                    &record,
+                    &transition,
+                    self.loaded.id,
+                    render::re2_door_ambient(&self.loaded.room),
+                    &self.room_fade,
+                )?;
                 // `room_transition_load` runs `load_room_sfx` (DoorSystem.cpp,
                 // before `door_system_load_data`) ahead of the animation's
                 // first cue, on either kind of record.
@@ -17992,18 +17999,20 @@ fn re2_door_changes_stage(door: crate::scd2::host::Re2Door, source: RoomId) -> b
 
 /// Start a transition for `record`'s destination: resolve and parse its
 /// `.dor`, create the VM and load the destination room behind the black.
+/// `ambient` is the light an RE2 door is over ([`render::re2_door_ambient`]).
 fn start_transition(
     pack: &Pack,
     record: &game::Door,
     transition: &game::RoomTransition,
     source: RoomId,
+    ambient: [u8; 3],
     fade: &transition::Fade,
 ) -> Result<TransitionMode> {
     let camera_only = record.camera & 0x80 != 0;
     let silent = record.camera & 0x40 != 0;
     let entry_camera = record.camera & 0x3F;
     let animation = if record.re2.is_some() {
-        load_re2_door_animation(pack, record)
+        load_re2_door_animation(pack, record, ambient)
     } else {
         load_door_animation(pack, record, entry_camera)
     };
@@ -18088,7 +18097,7 @@ fn load_door_animation(pack: &Pack, record: &game::Door, entry_camera: u8) -> Do
 
 /// An RE2 door's DO2 from the pack: its `door_type` holds the file, its
 /// `direction` the door type its script reads.
-fn load_re2_door_animation(pack: &Pack, record: &game::Door) -> DoorAnimation {
+fn load_re2_door_animation(pack: &Pack, record: &game::Door, ambient: [u8; 3]) -> DoorAnimation {
     let path = door2::entry(record.door_type);
     let bytes = match pack.read(&path) {
         Ok(bytes) => bytes,
@@ -18109,6 +18118,7 @@ fn load_re2_door_animation(pack: &Pack, record: &game::Door) -> DoorAnimation {
         door2::vm::DoorParams {
             kind: record.direction,
             door: record.door_type,
+            ambient,
         },
     );
     DoorAnimation::new_re2(do2, vm, door_bank(pack, record.door_type))
@@ -18379,7 +18389,14 @@ pub fn simulate_do2(
         .read(&path)
         .with_context(|| format!("reading {path}"))?;
     let do2 = door2::parse(&bytes).with_context(|| format!("parsing {path}"))?;
-    let vm = door2::vm::Vm::new(&do2, door2::vm::DoorParams { kind, door: id });
+    let vm = door2::vm::Vm::new(
+        &do2,
+        door2::vm::DoorParams {
+            kind,
+            door: id,
+            ..Default::default()
+        },
+    );
     let mut transition =
         transition::Transition::new(DoorAnimation::new_re2(do2, vm, door_bank(pack, id)))
             .with_load(true, false)
@@ -18547,6 +18564,7 @@ fn simulate_door_with(
         &record,
         &request,
         loaded.id,
+        render::re2_door_ambient(&loaded.room),
         &transition::Fade::inactive(),
     )?;
     let mut mixer: Option<Mixer> = None;
@@ -19132,6 +19150,7 @@ fn simulate_loaded_with(
                 &record,
                 &request,
                 loaded.id,
+                render::re2_door_ambient(&loaded.room),
                 &transition::Fade::inactive(),
             )?);
         }
