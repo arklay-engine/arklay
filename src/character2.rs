@@ -1760,11 +1760,9 @@ const ADA_PART_16_FLAG: u8 = 0x50;
 /// routine whatever `Type`'s `0x4000` chose.
 ///
 /// Not ported: part 16's hanging from part 0 (the port's parts keep the
-/// model's tree, so with flag 80 its mesh isn't drawn), part 0's `Be_flg`
-/// `0x4000`, and `Aida_Jh_init` with its `Aida_before`, `Aida_Jh_move`
-/// (`0x4b4680`), which every tick moves the vertices at five joints (parts
-/// 1, 2, 5, 9 and 12, the tables at `0x52c5ec` to `0x52c868`) to close the
-/// skin's seams.
+/// model's tree, so with flag 80 its mesh isn't drawn), and part 0's `Be_flg`
+/// `0x4000`. Its `Aida_before`, `Aida_Jh_move` (`0x4b4680`), is the draw's
+/// ([`crate::joint_skin`]).
 fn spl_in41(character: &mut Character, flag_80: bool) {
     if character.kind & 0x400 != 0 {
         character.kind |= 0x800;

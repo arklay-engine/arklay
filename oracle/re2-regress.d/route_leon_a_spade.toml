@@ -14,7 +14,7 @@ frames = [360, 1959]
 # the doors' frames count only in the whole run's mean: 10C's door 0 is the stairs door (type 4)
 frame_max_mean = 0.25
 # each room on its own, from its hand back to its door's press: 115, 114, 10C, and 207 from its hand back
-frame_windows = [[360, 421, 0.45], [763, 863, 0.5], [1205, 1597, 0.35], [1803, 1959, 0.3]]
+frame_windows = [[360, 421, 0.25], [763, 863, 0.20], [1205, 1597, 0.15], [1803, 1959, 0.15]]
 expect = "match"
 record = "--warp 115:-23037:0:-19397:2107:2 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:115 --flag 6:116 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:48 --flag 4:70 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:20 --flag 8:32 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --life 156 --give 0:2:2 --give 2:0x14:38 --give 3:0x1E:3 --give 4:0x33:1 --give 5:0x47:1"
 
@@ -46,10 +46,10 @@ input_drop_early = true
 ticks = 1500
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,movie,fguse,scv,atsce"
 frames = [360, 1499]
-# the door's frames count only in the whole run's mean: room 201's door 0 into the main hall is 0.89 over its 367 ticks
-frame_max_mean = 1.6
+# the door's frames count only in the whole run's mean: room 201's door 0 into the main hall is the most of it, at most 1.4 a frame
+frame_max_mean = 0.4
 # 201 from the warp to its door's press, then 200 from the hand back to START, the status screen to USE's close, event 8 (film 5 off), and event 7 with the key's window
-frame_windows = [[360, 469, 0.4], [837, 925, 0.25], [926, 1054, 0.85], [1055, 1160, 0.4], [1161, 1499, 0.7]]
+frame_windows = [[360, 469, 0.20], [837, 925, 0.25], [926, 1054, 0.85], [1055, 1160, 0.10], [1161, 1499, 0.7]]
 expect = "match"
 record = "--warp 201:-26492:0:-25629:0:4 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:115 --flag 6:116 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:48 --flag 4:70 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:20 --flag 8:32 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --life 156 --give 0:2:2 --give 2:0x14:38 --give 3:0x1E:3 --give 4:0x33:1 --give 5:0x47:1"
 

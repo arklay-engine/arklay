@@ -115,7 +115,7 @@ expect = "match"
 requires = ["zm7.id == 0x2E", "zm1.r1 == 9", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1344]
-frame_max_mean = 0.95  # measured 0.78
+frame_max_mean = 0.75  # measured 0.64
 record = "--warp 60E:-26256:-18000:-22254:115 --life 200"
 
 # The player walks at the ivy as it comes: held (state 10), squeezed, and spat at in the hold.

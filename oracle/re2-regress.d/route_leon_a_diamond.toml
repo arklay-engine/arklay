@@ -29,10 +29,10 @@ input_drop_early = true
 ticks = 1750
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 1749]
-# 0.26 measured: the doors' frames count only in the whole run's mean: 207's door 3 is the stairs door
-frame_max_mean = 0.35
+# 0.20 measured: the doors' frames count only in the whole run's mean: 207's door 3 is the stairs door
+frame_max_mean = 0.3
 # each room on its own, from its hand back to its door's press: 204, 205, 207, and 10C from its hand back
-frame_windows = [[360, 419, 0.35], [762, 1059, 0.4], [1402, 1489, 0.3], [1700, 1749, 0.3]]
+frame_windows = [[360, 419, 0.15], [762, 1059, 0.15], [1402, 1489, 0.15], [1700, 1749, 0.10]]
 expect = "match"
 record = "--warp 204:-14423:0:-7289:2024:4 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:115 --flag 6:116 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:20 --flag 8:32 --flag 8:93 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:5 --flag 31:17 --flag 31:27 --life 134 --give 0:2:14 --give 2:0x14:20 --give 3:0x1E:3 --give 4:0x33:1 --give 5:0x59:1"
 
@@ -83,10 +83,10 @@ input_drop_early = true
 ticks = 2590
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,zm0,zm1,zm2,zm3,zm4,zm5"
 frames = [360, 2589]
-# 1.99 measured, most of it the stairs from 108 into 107 (door 14), which the original draws darker
-frame_max_mean = 2.1
+# 0.28 measured
+frame_max_mean = 0.35
 # each room on its own, from its hand back to its door's press: 10A, 109, 108, 107 (from the run's first tick there) and 106 from its hand back
-frame_windows = [[360, 417, 0.2], [758, 1077, 0.4], [1420, 1552, 0.6], [1880, 2234, 0.2], [2572, 2589, 0.1]]
+frame_windows = [[360, 417, 0.2], [758, 1077, 0.25], [1420, 1552, 0.25], [1880, 2234, 0.2], [2572, 2589, 0.1]]
 expect = "match"
 record = "--warp 10A:-25854:0:-19443:4016:1 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:81 --flag 6:115 --flag 6:116 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:20 --flag 8:32 --flag 8:93 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:5 --flag 31:9 --flag 31:17 --flag 31:27 --life 134 --give 0:2:16 --give 2:0x14:2 --give 3:0x1E:3 --give 4:0x33:1"
 

@@ -11,7 +11,7 @@ input_shift = 344
 ticks = 1700
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,snd,fgcom,pc,fgscn,fgstat,prep,msg,esp"
 frames = [344, 1699]
-frame_max_mean = 0.4
+frame_max_mean = 0.2
 expect = "match"
 record = "--warp 613:-11300:0:-17300:0 --flag 7:16 --flag 7:33 --flag 7:34 --flag 7:35 --flag 7:36 --flag 7:37 --flag 7:46 --life 200"
 

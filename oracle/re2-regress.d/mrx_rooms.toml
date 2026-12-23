@@ -19,8 +19,8 @@ expect = "match"
 requires = ["zm1.r1 == 10", "zm1.r2 == 4"]
 frames = [344, 1899]
 frame_stride = 8
-# 0.39 measured (#1078)
-frame_max_mean = 0.5
+# 0.28 measured (#1078)
+frame_max_mean = 0.35
 record = "--start claire --warp 30A:-500:-1800:-16000:0:2 --flag 1:1 --flag 1:3 --life 200"
 
 # Room 109 with `fg_status`'s extra-mode bit (1:6, which only the title's extra modes set): he is placed by the north

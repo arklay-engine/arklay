@@ -19955,14 +19955,21 @@ fn re2_computer_strings(pack: &Pack) -> Option<game::computer2::Strings> {
 /// composed, and out of the cut's view only the parts `Parts_down` has
 /// (`flung`) draw. `Be_flg`'s `0x4000` ([`crate::player2::Work::unseen_parts`]) is
 /// tested where `ko_joint_trans2` submits a part's polygons, so it holds for
-/// a part on the skeleton, off it or out of the view alike.
-fn re2_undrawn_parts(work: &crate::player2::Work, detached: u32, flung: u32, in_view: bool) -> u32 {
+/// a part on the skeleton, off it or out of the view alike; but `Jh_sort`
+/// draws a skin's part (`skin`), which has it, all the same.
+fn re2_undrawn_parts(
+    work: &crate::player2::Work,
+    detached: u32,
+    flung: u32,
+    skin: u32,
+    in_view: bool,
+) -> u32 {
     let hidden = if in_view {
         work.hidden_parts & !detached
     } else {
         !flung
     };
-    hidden | work.unseen_parts
+    hidden | (work.unseen_parts & !skin)
 }
 
 /// A character's mesh with the parts its script has shaped (`e:morph`), as
@@ -25740,7 +25747,9 @@ fn render_frame_on(
     let mut npc_tongues: Vec<(usize, crate::model::Tmd, Vec<anim::Mat4x3>)> = Vec::new();
     // A mesh added to a character's own, each with its colour.
     let mut npc_added: Vec<(usize, crate::model::Tmd, Vec<anim::Mat4x3>, [u8; 3])> = Vec::new();
-    let mut npc_morphed: std::collections::BTreeMap<usize, Arc<crate::model::Tmd>> =
+    // The meshes RE 2 draws in place of a character's own: parts shaped by a
+    // script, and a skin bent over its joints.
+    let mut npc_shaped: std::collections::BTreeMap<usize, Arc<crate::model::Tmd>> =
         std::collections::BTreeMap::new();
     let mut npc_joints: Vec<Vec<anim::Mat4x3>> = Vec::new();
     let mut npc_hidden: Vec<u32> = Vec::new();
@@ -25980,7 +25989,10 @@ fn render_frame_on(
         let [at_x, _, at_z] = character.body.pos;
         let in_view = debug_view::unculled()
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
-        let mut hidden_parts = re2_undrawn_parts(&character.work, detached, flung, in_view);
+        let skin = crate::joint_skin::Skin::of_character(character.id);
+        let skin_part = skin.as_ref().map_or(0, crate::joint_skin::Skin::part_bit);
+        let mut hidden_parts =
+            re2_undrawn_parts(&character.work, detached, flung, skin_part, in_view);
         tween.joints(
             tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
             &mut joints,
@@ -25992,6 +26004,13 @@ fn render_frame_on(
         ));
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
             npc_tongues.push((models.len(), tongue.0, tongue.1));
+        }
+        let mut shaped = re2_morphed(&character.work, &model);
+        if let Some(skin) = skin {
+            let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+            if let Some(bent) = skin.bent(mesh, &joints) {
+                shaped = Some(Arc::new(bent));
+            }
         }
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
@@ -26040,10 +26059,9 @@ fn render_frame_on(
             .last()
             .copied()
             .unwrap_or((character.body.pos, false));
-        let morphed = re2_morphed(&character.work, &model);
         for (index, &rgb) in colours.iter().enumerate() {
-            if let Some(morphed) = &morphed {
-                npc_morphed.insert(models.len(), Arc::clone(morphed));
+            if let Some(shaped) = &shaped {
+                npc_shaped.insert(models.len(), Arc::clone(shaped));
             }
             let mut hidden = hidden_parts;
             if colours.len() > 1 {
@@ -26293,7 +26311,7 @@ fn render_frame_on(
             0
         };
         meshes.push(EntityMesh {
-            mesh: npc_morphed.get(&index).map_or(&model.mesh, Arc::as_ref),
+            mesh: npc_shaped.get(&index).map_or(&model.mesh, Arc::as_ref),
             texture: &model.texture,
             joints,
             tint: *tint,
@@ -26492,6 +26510,13 @@ fn render_frame_on(
         }
         _ => game.entities[0].pos,
     };
+    let player_skin = match (assets, &player_joints) {
+        (Some(assets), Some(joints)) if game.is_re2_room => {
+            crate::joint_skin::Skin::of_player(game.re2.pl_id)
+                .and_then(|skin| skin.bent(&assets.emd.mesh, joints))
+        }
+        _ => None,
+    };
     if let (Some(assets), Some(joints)) = (assets, &player_joints) {
         // The player's whole-entity gate reads the live `zoneFlags` low byte
         // (the camera-zone bit plus the interaction bits the scripts raise),
@@ -26510,7 +26535,7 @@ fn render_frame_on(
         let hidden = if out_of_view { u32::MAX } else { hidden };
         let weapon_slot = weapon_joint_mask(game, player_state, assets);
         meshes.push(EntityMesh {
-            mesh: &assets.emd.mesh,
+            mesh: player_skin.as_ref().unwrap_or(&assets.emd.mesh),
             texture: &assets.emd.texture,
             joints,
             tint: game.player_tint,
@@ -27612,11 +27637,20 @@ mod tests {
         let claw = 1 << 7 | 1 << 8;
         let mut work = crate::player2::Work::default();
         work.hidden_parts = 1 << 2 | 1 << 7;
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, true), 1 << 2);
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, false), !claw);
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, true), 1 << 2);
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, false), !claw);
         work.unseen_parts = 0x1F0;
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, true), 1 << 2 | 0x1F0);
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, false), u32::MAX);
+        assert_eq!(
+            re2_undrawn_parts(&work, claw, claw, 0, true),
+            1 << 2 | 0x1F0
+        );
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, false), u32::MAX);
+        // A skin's part draws though it is unseen, when it isn't off.
+        let skin = 1 << 4 | 1 << 2;
+        assert_eq!(
+            re2_undrawn_parts(&work, claw, claw, skin, true),
+            1 << 2 | 0x1E0
+        );
     }
     use crate::pack::PackWriter;
     use sdl3_sys::scancode::{
