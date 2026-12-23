@@ -1,4 +1,4 @@
-# Leon B takes the Master Key (item 98) in 604 after the big licker's scene (4:92)
+# Leon B takes the Master Key (item 98) in 604 after Mr. X's scene (4:92)
 349 left
 355 up run left
 363 up run

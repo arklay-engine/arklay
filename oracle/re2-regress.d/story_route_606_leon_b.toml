@@ -1,7 +1,7 @@
 # Leon's run from stage 6's first room to scenario B's ending (#255).
 
-# Leon B plays from 606 to scenario B's results in one input: the Main Fuse (60D, 608), the Power Room Key (615), the crates, the
-# lift and its power (603, 605), the licker's scene and the Master Key (604), Ada in 607, the train's platform key (704) and
+# Leon B plays from 606 to scenario B's results in one input: the Main Fuse (60D, 608), the Power Room Key (615), 603's
+# crates, Mr. X's scene and the Master Key (604), the lift's power (605), Ada in 607, the train's platform key (704) and
 # plugs (701, 702), Mr. X's last form in 702 and the rocket launcher Ada throws for it, the train, G's fifth form in 704, and the
 # ride out to the end of the results. He starts with scenario B's flag alone, ten times his life and 200 magnum rounds, and only the
 # enemies the scenes need are there. Recorded for 39263 ticks: `Result_exit` chains the title on 39031. `ignore`: the two flames on
@@ -18,7 +18,7 @@ input = "story_route_606_leon_b.txt"
 input_shift = 344
 input_drop_early = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
-requires = ["fgcom bit 106", "fgcom bit 92", "fgcom bit 145", "fgcom bit 151", "fgcom bit 137", "fgcom bit 191", "zm0.id == 43", "zm0.id == 54", "res[3] == 7"]
+requires = ["fgcom bit 106", "fgitem2 bit 43", "fgcom bit 107", "fgcom bit 92", "fgitem2 bit 20", "fgcom bit 145", "fgscn bit 193", "fgitem2 bit 79", "fgitem2 bit 34", "fgitem2 bit 39", "fgitem2 bit 40", "fgcom bit 151", "fgcom bit 137", "fgcom bit 191", "zm0.id == 43", "zm0.id == 54", "res[3] == 7"]
 frames = [344, 39030]
 frame_stride = 8
 frame_max_mean = 0.55

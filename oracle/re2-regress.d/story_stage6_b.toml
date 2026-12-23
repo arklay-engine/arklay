@@ -97,7 +97,7 @@ frame_max_mean = 0.15
 expect = "match"
 record = "--no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --flag 1:1 --life 200"
 
-# Leon opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where the big licker's scene waits
+# Leon opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where Mr. X's scene waits
 # (`main_01` with the cut 6, 4:92)
 [[run]]
 name = "story_b_603_door_leon"
@@ -238,7 +238,7 @@ frame_max_mean = 0.2
 expect = "match"
 record = "--start claire --no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --flag 1:1 --life 200"
 
-# Claire opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where the big licker's scene waits
+# Claire opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where Mr. X's scene waits
 # (`main_01` with the cut 6, 4:92)
 [[run]]
 name = "story_b_603_door_claire"
@@ -299,7 +299,7 @@ frame_max_mean = 0.3
 expect = "match"
 record = "--warp 611:3801:0:-21601:2703:11 --warp-from 60C --flag 3:36 --flag 3:161 --flag 34:14 --flag 4:106 --flag 4:130 --life 200"
 
-# Leon B takes the Master Key (item 98) in 604 after the big licker's scene (4:92).
+# Leon B takes the Master Key (item 98) in 604 after Mr. X's scene (4:92).
 # The room quakes (1:28), and the original's quake is a step ahead: it has counted since before the warp's tick 344. So
 # its picture is a pixel off on some ticks (frame mean 1.21)
 [[run]]

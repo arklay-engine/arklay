@@ -1,5 +1,5 @@
-# Leon B plays from 606 to scenario B's results in one input: the Main Fuse (60D, 608), the Power Room Key (615), the crates, the
-# lift and its power (603, 605), the licker's scene and the Master Key (604), Ada in 607, the train's platform key (704) and
+# Leon B plays from 606 to scenario B's results in one input: the Main Fuse (60D, 608), the Power Room Key (615), 603's
+# crates, Mr. X's scene and the Master Key (604), the lift's power (605), Ada in 607, the train's platform key (704) and
 # plugs (701, 702), Mr. X's last form in 702 and the rocket launcher Ada throws for it, the train, G's fifth form in 704, and the
 # ride out to the results' last page. He starts with scenario B's flag alone, ten times his life and 200 magnum rounds, and only the
 # enemies the scenes need are there
