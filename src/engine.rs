@@ -28346,7 +28346,7 @@ mod tests {
 
         let quad = |first: u16| {
             let ring = [first, first + 1, first + 2, first + 3];
-            [[0, 1, 3], [0, 3, 2]].map(|fan| crate::model::TmdPrim {
+            [[0, 1, 2], [1, 3, 2]].map(|fan| crate::model::TmdPrim {
                 vertices: fan.map(|corner: usize| ring[corner]),
                 normals: [0; 3],
                 uv: [[0; 2]; 3],
@@ -28357,7 +28357,7 @@ mod tests {
                 mix: crate::model::PacketMix::SourceColour,
                 raw_y: false,
                 flat_color: None,
-                quad: Some(ring),
+                quad: None,
                 uv_nudge: [0; 3],
             })
         };

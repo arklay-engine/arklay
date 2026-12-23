@@ -255,11 +255,13 @@ fn an_md1_part_becomes_one_tmd_object_with_split_quads() {
     assert_eq!(triangle.uv, [[1, 2], [3, 4], [5, 6]]);
     assert_eq!((triangle.clut, triangle.tsb), (0x7840, 0x81));
     assert_eq!(triangle.quad, None);
-    // Cut from corner 1 to corner 2 (0x445F6D and 0x445FEB), each half its
+    // Cut from corner 1 to corner 2 (0x43012A and 0x43015B), each half its
     // own packet.
     let (first, second) = (&object.prims[1], &object.prims[2]);
     assert_eq!(first.vertices, [0, 1, 2]);
     assert_eq!(second.vertices, [1, 3, 2]);
+    assert_eq!(first.normals, [0, 1, 2]);
+    assert_eq!(second.normals, [1, 3, 2]);
     assert_eq!(first.uv, [[0, 1], [10, 11], [20, 21]]);
     assert_eq!(second.uv, [[10, 11], [30, 31], [20, 21]]);
     assert_eq!((first.clut, first.tsb), (0x7800, 0x80));
