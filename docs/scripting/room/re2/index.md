@@ -395,8 +395,7 @@ These opcodes can fail: `ck`, `cmp`, `dir_ck`, `member_cmp`, `sce_key_ck`,
 - Anywhere else, a failure ends the task's tick. The next tick goes on with
   the instruction after the condition.
 
-The condition opcode the engine does not model yet, `mizu_div_set`, always
-passes, and so does `sce_item_get`.
+`sce_item_get` always passes.
 
 ## Flags and variables
 

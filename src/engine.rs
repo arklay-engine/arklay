@@ -5785,7 +5785,8 @@ impl GameSession {
             } else {
                 re2.tick_effects_as(effects_stopped, self.loaded.room.sca.as_ref(), player);
             }
-            re2.draw_effects(&self.loaded.room);
+            self.game.draw_re2_water(&self.loaded.room);
+            self.game.re2.draw_effects(&self.loaded.room);
             // `Esp_0E`'s flash: `Fade_set(0x100, 0)` and `Fade_adjust` on fade
             // 0, as the game over's white, or `Fade_off`.
             if let Some(level) = self.game.re2.effects.fade.take() {
@@ -10103,6 +10104,7 @@ impl GameSession {
         self.game
             .re2
             .tick_effects_as(stopped, self.loaded.room.sca.as_ref(), player);
+        self.game.draw_re2_water(&self.loaded.room);
         self.game.re2.draw_effects(&self.loaded.room);
     }
 
@@ -23523,7 +23525,7 @@ fn on_screen_cut<R>(
         room.current_cut = cut;
     }
     if game.is_re2_room {
-        turn_water_cells(room, &game.objects, live);
+        turn_water_cells(room, game, live);
         show_colour_changes(room, game);
     }
     let result = draw(room, game);
@@ -25557,32 +25559,22 @@ fn show_colour_changes(room: &mut RoomState, game: &game::GameState) {
 /// ([`crate::water2`]), by the view quad of the cut on screen (`0x988630`,
 /// which the picture's load writes) and, in the rooms that leave some out, by
 /// the `live` one (`Get_room_id(1)`).
-fn turn_water_cells(room: &mut RoomState, objects: &objects::ObjectTable, live: usize) {
-    let origin = room.origin();
-    let in_view = |room: &RoomState, at: [i32; 3]| {
+fn turn_water_cells(room: &mut RoomState, game: &game::GameState, live: usize) {
+    let in_view = |at: [i32; 3]| {
         // A game over has a quad of its own.
         let die_view = room.die_view.then(|| room.in_cut_view(at[0], at[2]));
         (die_view.flatten()).unwrap_or_else(|| enemy::in_camera_zone(room, room.current_cut, at))
     };
-    for record in &objects.records {
-        if record.id != objects::WATER_OBJECT || !record.active() {
-            continue;
-        }
-        let hidden = crate::water2::hidden_cells(
-            record.kind,
-            record.pos,
-            record.rotation[1],
-            (origin.stage, origin.room),
-            live,
-            |at| in_view(room, at),
-        );
-        let asset = record.asset.and_then(|pair| {
-            (room.object_models.iter_mut()).find(|asset| asset.pair_index == usize::from(pair))
-        });
+    let origin = room.origin();
+    let left = game.re2.water_div.left;
+    for cells in game.re2_water_cells((origin.re2_stage(), origin.room), live, left, &in_view) {
+        let asset = (room.object_models.iter_mut()).find(|asset| asset.pair_index == cells.asset);
         if let Some(asset) = asset
             && let Some(object) = asset.model.objects.first_mut()
         {
+            let hidden = (cells.divided.iter()).fold(cells.hidden, |bits, &cell| bits | 1 << cell);
             crate::water2::turn_cells(object, &mut asset.turned_cells, hidden);
+            crate::water2::divide(object, &mut asset.divided_cells, cells.kind, &cells.divided);
         }
     }
 }
@@ -29831,6 +29823,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
@@ -29928,6 +29921,7 @@ mod tests {
             pair_index,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd {
                 objects: vec![crate::model::TmdObject {
@@ -29998,6 +29992,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd {
                     objects: vec![crate::model::TmdObject {
@@ -30050,7 +30045,47 @@ mod tests {
                 assert_eq!(visible.len(), 1, "cut {live}");
             });
         }
+        // The player's cell, the second, is drawn in pieces while the room
+        // allows one, but not where the view leaves it out.
+        room.current_cut = 0;
+        game.re2.view_cut = None;
+        for (left, z, divided, turned) in [
+            (1, 2000, vec![1], 0b10),
+            (1, 1900, vec![1], 0b10),
+            (0, 2000, vec![], 0),
+            (1, 1899, vec![0], 0b01),
+            (1, 99, vec![], 0),
+        ] {
+            game.entities[0].pos = [900, 0, z];
+            game.re2.water_div.left = left;
+            on_screen_cut(&mut room, &mut game, |room, _| {
+                let asset = &room.object_models[0];
+                assert_eq!(
+                    (&asset.divided_cells, asset.turned_cells),
+                    (&divided, turned)
+                );
+                let polygons = asset.model.objects[0].prims.len();
+                assert_eq!(polygons, 4 + 26 * divided.len());
+            });
+        }
+        room.current_cut = 1;
+        game.entities[0].pos = [900, 0, 1000];
+        game.re2.water_div.left = 1;
+        on_screen_cut(&mut room, &mut game, |room, _| {
+            let asset = &room.object_models[0];
+            assert!(asset.divided_cells.is_empty() && asset.turned_cells == 1);
+        });
+        // Room 408 leaves out its 64th cell in cut 4, and so does Extreme
+        // Battle's D08, which is 408 to `scd_var_stage`.
+        for (stage, in_cut_4) in [(4, true), (13, true), (3, false)] {
+            (room.stage, room.room) = (stage, 0x08);
+            turn_water_cells(&mut room, &game, 4);
+            let turned = room.object_models[0].turned_cells;
+            assert_eq!(turned >> 0x3F & 1 != 0, in_cut_4, "stage {stage}");
+        }
+        (room.stage, room.room) = (0, 0);
         // A game over that shows everything has every cell.
+        game.re2.water_div.left = 0;
         room.die_view = true;
         room.die_view_all = true;
         game.re2.view_cut = None;
@@ -30068,6 +30103,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
@@ -30153,6 +30189,7 @@ mod tests {
             pair_index: pair,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -30216,6 +30253,7 @@ mod tests {
             pair_index: pair,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -30353,6 +30391,7 @@ mod tests {
             pair_index: 0,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -56517,6 +56556,7 @@ end
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model: Tmd {
                     objects: vec![TmdObject {

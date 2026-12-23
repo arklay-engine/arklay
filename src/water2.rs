@@ -1,6 +1,8 @@
 //! RE 2's water objects (`Mizu_trans`, 0x4C7DE0): a surface is a grid of
 //! square cells, two triangles each, and the original draws only the cells
-//! whose middle is in the shown cut's view quad.
+//! whose middle is in the shown cut's view quad. A cell with a body in it is
+//! drawn again in finer pieces (`Mizu_div_ck`, 0x4C81A0), as many of them as
+//! the room's `mizu_div_set` allows.
 
 use crate::model::TmdObject;
 
@@ -38,6 +40,53 @@ fn row_cells(kind: usize, row: usize) -> u16 {
         4 => JUNCTION[row],
         _ => u16::MAX,
     }
+}
+
+/// The quads of a cell drawn in finer pieces (0x52E410): the four corners of
+/// each, across and along the cell in 18ths of it. They cover it once.
+const PIECES: [[[u8; 2]; 4]; 13] = [
+    [[18, 18], [12, 15], [0, 18], [6, 15]],
+    [[3, 12], [3, 6], [0, 18], [0, 0]],
+    [[12, 3], [18, 0], [6, 3], [0, 0]],
+    [[18, 18], [18, 0], [15, 12], [15, 6]],
+    [[6, 15], [6, 12], [0, 18], [3, 12]],
+    [[6, 6], [6, 3], [3, 6], [0, 0]],
+    [[15, 6], [18, 0], [12, 6], [12, 3]],
+    [[18, 18], [15, 12], [12, 15], [12, 12]],
+    [[12, 15], [12, 12], [6, 15], [6, 12]],
+    [[6, 12], [6, 6], [3, 12], [3, 6]],
+    [[12, 6], [12, 3], [6, 6], [6, 3]],
+    [[15, 12], [15, 6], [12, 12], [12, 6]],
+    [[12, 12], [12, 6], [6, 12], [6, 6]],
+];
+
+/// Each cell of a surface in its model's order: its column and its row.
+fn cells(kind: usize) -> impl Iterator<Item = [usize; 2]> {
+    let [columns, rows] = SIZE.get(kind).copied().unwrap_or_default();
+    (0..usize::from(rows)).flat_map(move |row| {
+        (0..usize::from(columns))
+            .filter(move |&column| row_cells(kind, row) & 0x8000 >> column != 0)
+            .map(move |column| [column, row])
+    })
+}
+
+/// The cell of the surface at `pos` that has `body` in it (`Mizu_div_main`,
+/// 0x4C8260), whatever its height: over a hole of the grid, none.
+pub fn cell_of(kind: u16, pos: [i32; 3], turn: i16, body: [i32; 3]) -> Option<usize> {
+    let (x, z) = (body[0] - pos[0], body[2] - pos[2]);
+    let (across, along) = match turn >> 10 & 3 {
+        0 => (x, z),
+        1 => (-z, x),
+        2 => (-x, -z),
+        _ => (z, -x),
+    };
+    let at = |offset: i32| {
+        usize::try_from(offset)
+            .ok()
+            .map(|offset| offset / CELL as usize)
+    };
+    let cell = [at(across)?, at(along)?];
+    cells(usize::from(kind)).position(|of| of == cell)
 }
 
 /// The cells of a surface `Mizu_trans` leaves out, a bit each in the order
@@ -114,6 +163,55 @@ pub fn turn_cells(object: &mut TmdObject, turned: &mut u128, hidden: u128) {
     *turned = hidden;
 }
 
+/// Draw the cells `now` in `PIECES`, after the surface's own polygons, in
+/// place of those `divided` has. Each piece shows its share of the texture's
+/// first 128 by 127 texels, where a cell of the model shows 64 by 64: the
+/// water under a body is twice as fine.
+pub fn divide(object: &mut TmdObject, divided: &mut Vec<usize>, kind: u16, now: &[usize]) {
+    if divided == now {
+        return;
+    }
+    const CORNERS: usize = PIECES.len() * 4;
+    const TRIANGLES: usize = PIECES.len() * 2;
+    let own = |len: usize, each: usize| len.saturating_sub(divided.len() * each);
+    object
+        .vertices
+        .truncate(own(object.vertices.len(), CORNERS));
+    object.prims.truncate(own(object.prims.len(), TRIANGLES));
+    divided.clear();
+    for &cell in now {
+        let Some([column, row]) = cells(usize::from(kind)).nth(cell) else {
+            continue;
+        };
+        let Some(like) = object.prims.get(cell * 2).cloned() else {
+            continue;
+        };
+        for piece in PIECES {
+            let first = object.vertices.len() as u16;
+            for [across, along] in piece {
+                let at =
+                    |cell: usize, part: u8| (cell as i32 * CELL + i32::from(part) * 100) as i16;
+                object
+                    .vertices
+                    .push([at(column, across), 0, at(row, along)]);
+            }
+            for fan in [[0usize, 1, 2], [1, 3, 2]] {
+                object.prims.push(crate::model::TmdPrim {
+                    vertices: fan.map(|corner| first + corner as u16),
+                    normals: [like.normals[0]; 3],
+                    uv: fan.map(|corner| {
+                        let [across, along] = piece[corner].map(u16::from);
+                        [(across * 127 / 18) as u8, (along * 126 / 18) as u8]
+                    }),
+                    uv_nudge: [0; 3],
+                    ..like.clone()
+                });
+            }
+        }
+        divided.push(cell);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -172,9 +270,27 @@ mod tests {
         assert_eq!(hidden(channel, 5), 0b1111_0000);
     }
 
+    /// A body is in the cell whose middle [`hidden_cells`] asks about, at
+    /// each quarter turn.
     #[test]
-    fn a_turned_cell_turns_back() {
-        let prim = |first| crate::model::TmdPrim {
+    fn a_body_is_in_the_cell_round_it() {
+        for turn in [0, 0x400, 0x800, -0x400] {
+            for (cell, middle) in cells(0, turn).into_iter().enumerate() {
+                for off in [[0, 0], [-899, 899], [899, -899]] {
+                    let body = [middle[0] + off[0], -3000, middle[2] + off[1]];
+                    assert_eq!(cell_of(0, [100, -5, 200], turn, body), Some(cell));
+                }
+            }
+        }
+        // Off the grid on each side, and over the harbour's first hole.
+        let at = |x, z| cell_of(0, [100, -5, 200], 0, [x, 0, z]);
+        assert_eq!([at(3700, 100), at(100 + 8 * 1800, 1100)], [None, None]);
+        assert_eq!([at(3700, 200), at(3699, 200)], [Some(0), None]);
+        assert_eq!(at(4600, 200 + 7 * 1800), None);
+    }
+
+    fn prim(first: u16) -> crate::model::TmdPrim {
+        crate::model::TmdPrim {
             vertices: [first, first + 1, first + 2],
             normals: [0; 3],
             uv: [[0; 2]; 3],
@@ -187,7 +303,55 @@ mod tests {
             flat_color: None,
             quad: None,
             uv_nudge: [0; 3],
+        }
+    }
+
+    /// The pieces cover their cell once, facing as the model's quads do, with
+    /// the whole texture over it, and go when the body leaves the cell.
+    #[test]
+    fn a_divided_cell_is_drawn_in_thirteen_quads() {
+        let mut object = TmdObject {
+            vertices: vec![[0; 3]; 8],
+            prims: (0..16).map(|index| prim(index * 3)).collect(),
+            ..TmdObject::default()
         };
+        object.prims[10].clut = 7;
+        let drawn = object.clone();
+        let mut divided = Vec::new();
+        // Kind 1 has two columns: cell 5 is the second of the third row.
+        divide(&mut object, &mut divided, 1, &[5]);
+        assert_eq!(divided, [5]);
+        assert_eq!(object.prims[..16], drawn.prims);
+        assert_eq!((object.prims.len(), object.vertices.len()), (42, 60));
+        let mut twice_area = 0;
+        for prim in &object.prims[16..] {
+            assert_eq!((prim.clut, prim.mix), (7, drawn.prims[0].mix));
+            let [a, b, c] = prim.vertices.map(|index| {
+                let [x, y, z] = object.vertices[usize::from(index)].map(i32::from);
+                assert_eq!(y, 0);
+                assert!((1800..=3600).contains(&x) && (3600..=5400).contains(&z));
+                [x, z]
+            });
+            let turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            // The model's: from its corner along the rows, then across.
+            assert!(turn <= 0);
+            twice_area -= turn;
+            for (&index, uv) in prim.vertices.iter().zip(prim.uv) {
+                let [x, _, z] = object.vertices[usize::from(index)].map(i32::from);
+                assert_eq!(i32::from(uv[0]), (x - 1800) / 100 * 127 / 18);
+                assert_eq!(i32::from(uv[1]), (z - 3600) / 100 * 7);
+            }
+        }
+        assert_eq!(twice_area, 2 * 1800 * 1800);
+
+        divide(&mut object, &mut divided, 1, &[0, 5]);
+        assert_eq!((object.prims.len(), object.vertices.len()), (68, 112));
+        divide(&mut object, &mut divided, 1, &[]);
+        assert_eq!(object, drawn);
+    }
+
+    #[test]
+    fn a_turned_cell_turns_back() {
         let mut object = TmdObject {
             prims: (0..4).map(|index| prim(index * 3)).collect(),
             ..TmdObject::default()

@@ -63,7 +63,98 @@ fn super_slot(work: u8) -> usize {
     }
 }
 
+/// The `Id` of a box that falls (`Om_move`'s kind 2).
+const FALLING_BOX: u8 = 2;
+
+/// A water surface as [`GameState::re2_water_cells`] has it.
+pub(crate) struct WaterCells {
+    /// The object model pair it draws.
+    pub asset: usize,
+    /// Its object `Type`.
+    pub kind: u16,
+    /// The cells left out, a bit each.
+    pub hidden: u128,
+    /// The cells drawn in finer pieces instead.
+    pub divided: Vec<usize>,
+}
+
 impl GameState {
+    /// Each water surface on show as `Mizu_trans` (`0x4C7DE0`) draws it in
+    /// `room` at the script's cut: the cells `in_view` or the room leaves
+    /// out, and those with a body in them that `Mizu_div_ck` (`0x4C81A0`)
+    /// draws in finer pieces while any of `left` are left: the player's, the
+    /// partner's, a falling box's and the enemies', in that order.
+    pub(crate) fn re2_water_cells(
+        &self,
+        room: (u8, u8),
+        cut: usize,
+        left: u8,
+        in_view: &dyn Fn([i32; 3]) -> bool,
+    ) -> Vec<WaterCells> {
+        use crate::scd2::host::SPLAYER_SLOT;
+        let characters = &self.re2.characters.0;
+        let body = |slot: usize| {
+            let character = characters.get(slot)?.as_deref()?;
+            (character.be_flg & 1 != 0).then_some(character.body.pos)
+        };
+        let boxes = (self.objects.records.iter())
+            .filter(|record| record.id == FALLING_BOX && record.be_flg & 1 != 0)
+            .map(|record| record.pos);
+        let bodies: Vec<[i32; 3]> = (self.entities.first().map(|player| player.pos).into_iter())
+            .chain(body(SPLAYER_SLOT))
+            .chain(boxes)
+            .chain((0..SPLAYER_SLOT).filter_map(body))
+            .collect();
+        let mut left = usize::from(left);
+        (self.objects.records.iter())
+            .filter(|record| record.id == crate::objects::WATER_OBJECT && record.active())
+            .filter_map(|record| {
+                let (kind, pos, turn) = (record.kind, record.pos, record.rotation[1]);
+                let hidden = crate::water2::hidden_cells(kind, pos, turn, room, cut, in_view);
+                let mut divided = Vec::new();
+                for &body in &bodies {
+                    let cell = crate::water2::cell_of(kind, pos, turn, body);
+                    if let Some(cell) = cell
+                        && left > 0
+                        && hidden & 1 << cell == 0
+                        && !divided.contains(&cell)
+                    {
+                        divided.push(cell);
+                        left -= 1;
+                    }
+                }
+                Some(WaterCells {
+                    asset: usize::from(record.asset?),
+                    kind,
+                    hidden,
+                    divided,
+                })
+            })
+            .collect()
+    }
+
+    /// `Om_trans`' water in the tick's draw pass, for what it counts: the
+    /// cells it draws in pieces, of the `mizu_div_set` many between two
+    /// passes of the scripts (`Mizu_div_ctr`).
+    pub(crate) fn draw_re2_water(&mut self, room: &crate::state::RoomState) {
+        let water = &mut self.re2.water_div;
+        water.left = water.max.saturating_sub(water.drawn);
+        let left = water.left;
+        if left == 0 {
+            return;
+        }
+        let view = (self.re2.view_cut).unwrap_or(usize::from(self.re2.shown_cut));
+        let origin = room.origin();
+        let cells = self.re2_water_cells(
+            (origin.re2_stage(), origin.room),
+            usize::from(self.re2.scd_var_cut()),
+            left,
+            &|at| room.in_view_of_cut(view, at[0], at[2]).unwrap_or(false),
+        );
+        let drawn: usize = cells.iter().map(|surface| surface.divided.len()).sum();
+        self.re2.water_div.drawn += drawn as u8;
+    }
+
     /// `Om_move`, after the player's move and before `Sce_at`: each object's
     /// box and floor, the characters held out of it, the push, and then the
     /// player held out of every object.

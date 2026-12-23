@@ -714,6 +714,7 @@ mod tests {
             pair_index: 0,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd {
                 objects: vec![crate::model::TmdObject {
