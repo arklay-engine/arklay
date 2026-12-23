@@ -1590,7 +1590,8 @@ impl UserData for Api {
         });
         // Where object `index` of the room (`obj_model_set`) stands.
         methods.add_method_mut("object_pos", |_, e, index: usize| {
-            let [x, y, z] = e.em().world.objects.get(index).copied().unwrap_or_default();
+            let object = e.em().world.objects.get(index).copied();
+            let [x, y, z] = object.unwrap_or_default().pos;
             Ok((x, y, z))
         });
         methods.add_method_mut("cut", |_, e, ()| Ok(e.em().world.camera_cut));
@@ -1632,16 +1633,49 @@ impl UserData for Api {
         methods.add_method_mut(
             "set_object_pos",
             |_, e, (index, x, y, z): (usize, i32, i32, i32)| {
-                if let Some(pos) = e.em().world.objects.get_mut(index) {
-                    *pos = [x, y, z];
+                if let Some(object) = e.em().world.objects.get_mut(index) {
+                    object.pos = [x, y, z];
                 }
+                Ok(())
+            },
+        );
+        // An object onto a part's `Workm`, and back into the world.
+        methods.add_method_mut("hang_object", |_, e, (index, part): (usize, u8)| {
+            e.em().hang_object(index, part);
+            Ok(())
+        });
+        methods.add_method_mut("free_object", |_, e, index: usize| {
+            e.em().free_object(index);
+            Ok(())
+        });
+        // `Esp_call` on object `index`'s `Work_m` as the last draw left it, at
+        // a vector on it.
+        methods.add_method_mut(
+            "object_effect",
+            |_,
+             e,
+             (index, kind, row, size, dir, x, y, z): (u8, u8, u8, u16, i16, i16, i16, i16)| {
+                let world = &mut e.em().world;
+                let Some(object) = world.objects.get(usize::from(index)) else {
+                    return Ok(());
+                };
+                let call = crate::esp2::EsprCall {
+                    kind,
+                    row,
+                    size,
+                    dir,
+                    at: [x, y, z],
+                    rotation: [0; 3],
+                    group: 0,
+                };
+                let on = object.work_m;
+                world.effects.call_placed_on_object(call, index, on);
                 Ok(())
             },
         );
         // A point given on `part`'s matrix as the last draw left it (`Workm`),
         // in the world (`Rot_add_matrix`'s translation), or nils before the
         // first draw; `part_point` poses the part on this tick's frame instead.
-        // And back (`MulLMatrix`'s).
         methods.add_method_mut(
             "drawn_part_point",
             |_, e, (part, x, y, z): (usize, i32, i32, i32)| {
@@ -1659,33 +1693,21 @@ impl UserData for Api {
                 Ok((Some(wx), Some(wy), Some(wz)))
             },
         );
-        methods.add_method_mut(
-            "part_local",
-            |_, e, (part, x, y, z): (usize, i32, i32, i32)| {
-                let matrix = e.em().z.parts.get(part).copied().flatten();
-                let Some(matrix) = matrix else {
-                    return Ok((x, y, z));
-                };
-                let point = player2::Matrix {
-                    m: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
-                    t: [x, y, z],
-                };
-                let [lx, ly, lz] = point.relative_to(&matrix).t;
-                Ok((lx, ly, lz))
-            },
-        );
         // `Rot_neck` with `Neck_flg`'s 4: `Neck_no` `joint` turns toward
-        // `Neck_point` (`+0x170`) rather than the player's head. Only the
-        // yaw is turned; the pitch (`+0x9A`) isn't ported.
+        // `Neck_point` (`+0x170`) rather than the player's head, in yaw and in
+        // pitch.
         methods.add_method_mut(
             "rot_neck_point",
-            |_, e, (joint, rate, limit, x, y, z): (usize, i32, i32, i32, i32, i32)| {
+            |_, e, (joint, rates, limits, at): (usize, [i32; 2], [i32; 2], [i32; 3])| {
                 let em = e.em();
                 let from = em.z.parts.get(joint).copied().flatten().map(|m| m.t);
                 let angle = em.mover.player.angle as i16;
                 em.work().neck.joint = Some(joint as u8);
+                em.work().neck.joint_turned = Some([true; 2]);
                 em.mover
-                    .rot_neck_joint(joint, from, Some([x, y, z]), angle, rate, limit);
+                    .rot_neck_joint(joint, from, Some(at), angle, rates[0], limits[0]);
+                em.mover
+                    .rot_neck_joint_pitch(joint, from, at, rates[1], limits[1]);
                 Ok(())
             },
         );
@@ -1700,6 +1722,7 @@ impl UserData for Api {
                 let target = em.world.player_neck;
                 let angle = em.mover.player.angle as i16;
                 em.work().neck.joint = Some(joint as u8);
+                em.work().neck.joint_turned = Some([true, false]);
                 em.mover
                     .rot_neck_joint(joint, from, target, angle, rate, limit);
                 Ok(())
@@ -2391,6 +2414,12 @@ impl UserData for Api {
         });
         methods.add_method_mut("set_tilt", |_, e, (pitch, roll): (i64, i64)| {
             e.em().z.tilt = [pitch as u16, roll as u16];
+            Ok(())
+        });
+        // `Size`, which the draw scales the body by from then on (`Be_flg`'s
+        // 0x800).
+        methods.add_method_mut("set_size", |_, e, size: i64| {
+            e.em().z.size = Some(size as i16);
             Ok(())
         });
         // `Cdir_x` and `Cdir_z`, which turn the body as it's posed as well as
@@ -5352,7 +5381,7 @@ mod tests {
         function e:routine(i) return w.r[i] end
         function e:set_routine(i, v) w.r[i] = v end
         function e:routines(a, b, c, d) w.r = { [0] = a, b, c, d } end
-        function e:var(i) return w.vars[i] or 0 end
+        function e:var(i) return (w.vars[i] or 0) | (i == 0 and HURT or 0) end
         function e:set_var(i, v) w.vars[i] = v end
         function e:be_flg() return w.be end
         function e:set_be_flg(v) w.be = v end
@@ -5404,9 +5433,13 @@ mod tests {
         function e:hypot() return 20000 end
         for _, name in ipairs({ 'set_damage_flg', 'set_sce_flg', 'set_neck_flags',
             'set_body_box', 'set_body_ofs_x', 'spd', 'seq_sound', 'sound',
-            'player_goto_angle', 'rot_neck_part' }) do
-            e[name] = function() end
+            'player_goto_angle', 'rot_neck_part', 'se_on', 'cut_load',
+            'clear_status', 'set_damage_cnt', 'set_flag', 'pl_or_be_flg',
+            'pl_clear_be_flg', 'set_kind', 'set_died', 'restore_routine' }) do
+            e[name] = e[name] or function() end
         end
+        function e:hard_mode() return HARD or false end
+        function e:censorship_off() return ARRANGE or false end
     ";
 
     struct Alligator(std::collections::HashMap<String, i64>, Vec<u8>);
@@ -5563,6 +5596,108 @@ mod tests {
         assert_eq!(alligator.get("draws"), 12);
     }
 
+    /// `FUN_00469630`: HARD's snap takes 0x50 and ARRANGE's 0x3C where
+    /// NORMAL's takes 0x28, all halved once a hit has taken its life below
+    /// 25000 (`+0x218`'s 0x20).
+    #[test]
+    fn an_alligators_snap_takes_the_difficultys_life() {
+        for (mode, whole, hurt) in [
+            ("", 0x28, 0x14),
+            ("ARRANGE = true", 0x3C, 0x1E),
+            ("HARD = true", 0x50, 0x28),
+        ] {
+            let setup = format!("SCE = 1 TOUCH = true {mode}");
+            assert_eq!(run_alligator(19, &setup).get("down"), whole, "{mode}");
+            assert_eq!(
+                run_alligator(19, &format!("{setup} HURT = 0x20")).get("down"),
+                hurt,
+                "{mode}, hurt"
+            );
+        }
+    }
+
+    /// `FUN_0046af30`: a blast and the spark shot darken 0x17 parts
+    /// (`FUN_0046b840`), a bullet none.
+    #[test]
+    fn a_blast_darkens_an_alligator() {
+        let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+        let script = include_str!("../../games/re2/enemy/23/enemy.lua");
+        budget.begin();
+        let darkened: Vec<i64> = lua
+            .load(format!(
+                "SCE = 0 DIST = 20000 CLIP_LEN = 1000 TOUCH = false
+                 {ALLIGATOR_STUB}
+                 {script}
+                 function e:set_part_rgb(part, rgb)
+                     assert(rgb == 0x606060)
+                     w.dark = (w.dark or 0) | 1 << part
+                 end
+                 function e:drawn_part_point() return 0, 0, 0 end
+                 function e:effect() end
+                 function e:life() return 25300 end
+                 function e:player_life() return 200 end
+                 function e:set_move_cnt(v) w.move_cnt = v end
+                 update(e)
+                 local out = {{}}
+                 for weapon = 2, 0x13 do
+                     w.dark = 0
+                     w.vars = {{ [28] = 0, [6] = 1 }}
+                     w.r = {{ [0] = 2, weapon, 0, 0 }}
+                     update(e)
+                     out[#out + 1] = w.dark
+                 end
+                 return out"
+            ))
+            .eval()
+            .unwrap();
+        for (index, dark) in darkened.into_iter().enumerate() {
+            let weapon = index + 2;
+            let blast = matches!(weapon, 9..=0xB | 0xE | 0x10 | 0x11 | 0x13);
+            assert_eq!(
+                dark,
+                if blast { 0x7F_FFFF } else { 0 },
+                "weapon {weapon:#x}"
+            );
+        }
+    }
+
+    /// The dives' ends: `FUN_0046a2a0` splashes (`0x20e0001`) as clip 7 ends,
+    /// and `FUN_0046a430` leaves its wider `Atd[1]` once it's gone.
+    #[test]
+    fn the_alligators_dives_splash_and_leave_a_box() {
+        let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+        let script = include_str!("../../games/re2/enemy/23/enemy.lua");
+        budget.begin();
+        let (splashes, boxed, gone): (Vec<i64>, i64, i64) = lua
+            .load(format!(
+                "SCE = 0 DIST = 20000 CLIP_LEN = 3 TOUCH = false
+                 {ALLIGATOR_STUB}
+                 {script}
+                 local splashes = {{}}
+                 function e:se_on(word) splashes[#splashes + 1] = word end
+                 function e:damage_cnt() return 0 end
+                 function e:kind() return 0 end
+                 function e:rot_neck_point() end
+                 update(e)
+                 w.vars = {{ [28] = 2 }}
+                 w.r = {{ [0] = 2, 0xFF, 2, 0 }}
+                 for _ = 1, 6 do update(e) end
+                 w.vars = {{ [28] = 3 }}
+                 w.r = {{ [0] = 2, 0xFF, 2, 0 }}
+                 local boxed = 0
+                 for _ = 1, 6 do
+                     update(e)
+                     boxed = boxed + (w.vars[24] or 0)
+                     if w.r[0] == 1 then break end
+                 end
+                 return splashes, boxed, w.r[1]"
+            ))
+            .eval()
+            .unwrap();
+        assert_eq!(splashes, [0x20E_0001]);
+        assert_eq!((boxed, gone), (1, 6));
+    }
+
     /// `FUN_004697f0`: once its swim reaches the gas tank, it raises
     /// `fg_room`'s 0x1d, opens its jaws over 13 ticks pushing the tank ahead,
     /// takes it in them and settles it 1750 ahead and 210 up on part 6 over
@@ -5582,8 +5717,10 @@ mod tests {
              function e:set_flag(bank, index, on) w.flags[#w.flags + 1] = bank * 0x100 + index end
              function e:object_pos() return w.tank[1], w.tank[2], w.tank[3] end
              function e:set_object_pos(_, x, y, z) w.tank = {{ x, y, z }} end
-             function e:part_local(_, x, y, z) return x - 1000, y, z end
-             function e:drawn_part_point(_, x, y, z) return x, y, z end
+             function e:hang_object(index, part)
+                 w.hung = index * 0x100 + part
+                 w.tank = {{ w.tank[1] - 1000, w.tank[2], -1650 }}
+             end
              update(e)
              w.pos = {{ -24299, -1800, -18000 }}
              w.r = {{ [0] = 1, 1, 0, 0 }}
@@ -5592,21 +5729,22 @@ mod tests {
         .exec()
         .unwrap();
         let state = |lua: &mlua::Lua| -> (i64, i64, i64, i64) {
-            lua.load("return w.vars[7], w.tank[3], w.vars[24] or 0, w.vars[25] or 0")
+            lua.load("return w.vars[7], w.tank[3], w.tank[1], w.tank[2]")
                 .eval()
                 .unwrap()
         };
         budget.begin();
         lua.load("update(e)").exec().unwrap();
         // Pushed to 0x1FA4 ahead of it, and `fg_room`'s 0x1d raised.
-        assert_eq!(state(&lua), (2, -18000 + 0x1FA4, 0, 0));
+        assert_eq!(state(&lua), (2, -18000 + 0x1FA4, -22816, -1984));
         assert_eq!(lua.load("return w.flags[1]").eval::<i64>().unwrap(), 0x51D);
         for _ in 0..12 {
             budget.begin();
             lua.load("update(e)").exec().unwrap();
         }
-        // Taken on part 6 on the 13th tick.
-        assert_eq!(state(&lua), (3, -18000 + 0x1FA4, -22816 - 1000, -1984));
+        // Hung on part 6 on the 13th tick, its place the part's from there.
+        assert_eq!(state(&lua), (3, -1650, -22816 - 1000, -1984));
+        assert_eq!(lua.load("return w.hung").eval::<i64>().unwrap(), 0x106);
         for _ in 0..26 {
             budget.begin();
             lua.load("update(e)").exec().unwrap();
@@ -5614,7 +5752,8 @@ mod tests {
         assert_eq!(state(&lua).0, 7);
         budget.begin();
         lua.load("update(e)").exec().unwrap();
-        let (_, _, x, y) = state(&lua);
+        let (_, z, x, y) = state(&lua);
+        assert_eq!(z, -1650, "only its x and y settle");
         // Settling on 1750 and -210, by 100 and 0x1E a tick.
         assert!(x > -23816 && y > -1984, "{x} {y}");
         // Where the original's jaws (`+0x22a`, `+0x228`) rest with the tank.
@@ -8209,15 +8348,17 @@ mod tests {
             assert_eq!(smg.drawn, 2);
             let flame = hit(FLAMETHROWER);
             assert_eq!(flame.effects.len(), 4);
-            assert_eq!(flame.effects[0], [5, 4, 0x2000, -1]);
-            assert_eq!(flame.effects[3], [5, 4, 0x2800, -1]);
+            assert_eq!(flame.effects[0], [5, 4, 0x2000, 7]);
+            assert_eq!(flame.effects[3], [5, 4, 0x2800, 7]);
             assert_eq!(flame.drawn, 8);
         }
 
         /// `FUN_00469e90`'s blast with the tank held: the room bank's 0xF
         /// (`Snd_se_on(0x20F0001)`), the tank left where it was last drawn
         /// (placed once, on the blast's tick, and not after), and taken out
-        /// (`Be_flg` 0) when `Timer3`'s 9 has counted out.
+        /// (`Be_flg` 0) when `Timer3`'s 9 has counted out. The six blasts are
+        /// on the tank's matrix (`FUN_0046abd0`), and the body shrinks from
+        /// `0xE5E` by 0x14 a tick.
         #[test]
         fn the_alligators_blast_sounds_and_leaves_the_tank_where_it_was() {
             let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
@@ -8228,8 +8369,13 @@ mod tests {
                  for i = 1, 256 do DRAWS[i] = 0 end
                  {ZEROS}
                  SE, PLACED, HIDDEN, TIMER = {{}}, 0, 0, 0
+                 BLASTS, SIZES = {{}}, {{}}
+                 function e:object_effect(...)
+                     BLASTS[#BLASTS + 1] = table.concat({{ ... }}, ',')
+                 end
+                 function e:set_size(v) SIZES[#SIZES + 1] = v end
                  function e:se_on(word) SE[#SE + 1] = word end
-                 function e:set_object_pos() PLACED = PLACED + 1 end
+                 function e:free_object() PLACED = PLACED + 1 end
                  function e:hide_object() HIDDEN = HIDDEN + 1 end
                  function e:timer() return TIMER end
                  function e:set_timer(_, v) TIMER = v end
@@ -8255,6 +8401,13 @@ mod tests {
             }
             // Nine ticks after the blast, it is taken out.
             assert_eq!(update(), (0x20F_0001, 1, 1, 1));
+            let blasts: Vec<String> = lua.load("return BLASTS").eval().unwrap();
+            assert_eq!(blasts.len(), 6, "once");
+            assert_eq!(blasts[0], "1,3,15,8192,0,0,-2800,0");
+            assert_eq!(blasts[5], "1,3,15,12288,0,-500,-400,200");
+            let sizes: Vec<i64> = lua.load("return SIZES").eval().unwrap();
+            let shrinking: Vec<i64> = (1..=10).map(|tick| 0xE5E - 0x14 * tick).collect();
+            assert_eq!(sizes, shrinking);
         }
 
         const SPIDER: &str = include_str!("../../games/re2/enemy/25/enemy.lua");
@@ -9795,7 +9948,7 @@ mod tests {
                 "ROUTINES = { [0] = 2, 0xE, 0, 0 }; VARS = { [12] = 9 }",
                 &[3],
             );
-            assert_eq!(hit.effects, [[6, 0, 0x1800 + 6, -1]]);
+            assert_eq!(hit.effects, [[6, 0, 0x1800 + 6, 0]]);
             assert_eq!(hit.drawn, 1);
         }
 
@@ -9807,11 +9960,10 @@ mod tests {
         fn the_alligators_sparks_follow_dat_00527fc0() {
             let sparks = |count: u8| {
                 let setup = format!(
-                    "w.r = {{ [0] = 3, 0, 0, 0 }} w.vars[0] = 2 w.vars[22] = 4 w.vars[17] = {count}
-                     function e:drawn_part_point(_, x, y, z) return x, y, z end"
+                    "w.r = {{ [0] = 3, 0, 0, 0 }} w.vars[0] = 2 w.vars[22] = 4 w.vars[17] = {count}"
                 );
                 let script = include_str!("../../games/re2/enemy/23/enemy.lua");
-                let (lua, log) = run(script, &setup, 1, &["call_effect"]);
+                let (lua, log) = run(script, &setup, 1, &["effect"]);
                 let state: (i64, i64, i64) =
                     eval(&lua, "return w.vars[22] or 0, w.vars[17] or 0, w.drawn");
                 (log, state)
@@ -9819,18 +9971,18 @@ mod tests {
             assert_eq!(
                 sparks(1),
                 (
-                    vec!["call_effect(6,0,6144,0,3100,-800,0)".to_string()],
+                    vec!["effect(6,0,6144,0,0,3100,-800,0)".to_string()],
                     (4, 2, 1)
                 )
             );
             assert_eq!(sparks(2), (vec![], (4, 3, 0)));
-            assert_eq!(sparks(10).0, ["call_effect(6,0,6144,0,900,600,800)"]);
+            assert_eq!(sparks(10).0, ["effect(6,0,6144,0,5,900,600,800)"]);
             // 22 is the first record again.
-            assert_eq!(sparks(22).0, ["call_effect(6,0,6144,0,3100,-800,0)"]);
+            assert_eq!(sparks(22).0, ["effect(6,0,6144,0,0,3100,-800,0)"]);
             assert_eq!(
                 sparks(0x18),
                 (
-                    vec!["call_effect(6,0,6144,0,2500,-100,-200)".to_string()],
+                    vec!["effect(6,0,6144,0,7,2500,-100,-200)".to_string()],
                     (0, 0x19, 1)
                 )
             );

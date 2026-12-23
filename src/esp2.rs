@@ -708,6 +708,15 @@ impl Slot {
         self.flags = 0;
     }
 
+    /// `+0x2c`: the point on the matrix it was started on, which is the
+    /// world's for a slot on no one's.
+    fn start_point(&mut self) -> &mut [i16; 3] {
+        match self.anchor {
+            Some(_) => &mut self.local,
+            None => &mut self.base,
+        }
+    }
+
     /// Whether `Esp_pos` places it by the matrix it was given, `+0x2c` being
     /// [`Self::local`] on it; otherwise `+0x2c` is the world point
     /// [`Self::base`].
@@ -2147,14 +2156,7 @@ impl Effects {
                     let turn = (u32::from(self.rnd()) % 0x1E * 400) as i16;
                     let row = (self.rnd() % 3).wrapping_add(slot.row & 0xF8);
                     let this = self.slots[index];
-                    self.call(
-                        0x26,
-                        row,
-                        this.size,
-                        turn.wrapping_add(this.dir),
-                        this.base,
-                        true,
-                    );
+                    self.call_from(&this, 0x26, row, this.size, turn.wrapping_add(this.dir));
                 }
                 let this = &mut self.slots[index];
                 if this.count < 0x41 {
@@ -2167,16 +2169,8 @@ impl Effects {
             0x4A => {
                 for _ in 0..10 {
                     let turn = (u32::from(self.rnd()) % 0x1E * 400) as i16;
-                    let call = u32::from(slot.size) | ((u32::from(slot.row & 0xF8) | 0x1A00) << 16);
-                    let at = self.slots[index].base;
-                    self.call(
-                        (call >> 24) as u8,
-                        (call >> 16) as u8,
-                        call as u16,
-                        turn.wrapping_add(slot.dir),
-                        at,
-                        true,
-                    );
+                    let turn = turn.wrapping_add(slot.dir);
+                    self.call_from(&slot, 0x1A, slot.row & 0xF8, slot.size, turn);
                 }
                 self.slots[index].kill();
             }
@@ -2450,30 +2444,24 @@ impl Effects {
         if slot.start == 0 {
             let this = &mut self.slots[index];
             this.flags = 0x8002;
-            this.next_flags = this.base[1] as u16;
+            this.next_flags = this.start_point()[1] as u16;
         }
         let size = u32::from(slot.size);
-        let row = u32::from((slot.row & 0xF8).wrapping_add(1)) << 16;
+        let row = slot.row & 0xF8;
         for step in *steps {
             match *step {
                 Move(by) => {
                     // The original divides toward zero.
                     let by = (size as i32 * by) / 4096;
-                    let base = &mut self.slots[index].base[1];
-                    *base = base.wrapping_add(by as i16);
+                    let y = &mut self.slots[index].start_point()[1];
+                    *y = y.wrapping_add(by as i16);
                 }
                 Ripple(share) => {
                     let turn = (u32::from(self.rnd()) % 0x1E * 400) as i16;
-                    let call = (size * share / 100) | 0x1A00_0000 | row;
-                    let at = self.slots[index].base;
-                    self.call(
-                        (call >> 24) as u8,
-                        (call >> 16) as u8,
-                        call as u16,
-                        turn.wrapping_add(slot.dir),
-                        at,
-                        true,
-                    );
+                    let call = (size * share / 100) | u32::from(row + 1) << 16;
+                    let this = self.slots[index];
+                    let turn = turn.wrapping_add(slot.dir);
+                    self.call_from(&this, 0x1A, (call >> 16) as u8, call as u16, turn);
                 }
             }
         }
@@ -2481,16 +2469,8 @@ impl Effects {
             self.slots[index].start = slot.start + 1;
             return;
         }
-        let call = (u32::from((slot.row & 0xF8).wrapping_add(4)) << 16) | size | 0x1A00_0000;
-        let at = self.slots[index].base;
-        self.call(
-            (call >> 24) as u8,
-            (call >> 16) as u8,
-            call as u16,
-            slot.dir,
-            at,
-            true,
-        );
+        let this = self.slots[index];
+        self.call_from(&this, 0x1A, row + 4, slot.size, slot.dir);
         self.slots[index].kill();
     }
 
@@ -4718,6 +4698,47 @@ pub(crate) mod tests {
         effects.tick(&mut rnd, None);
         assert_eq!(rnd, before);
         assert!(!effects.slots[slot].live());
+    }
+
+    /// The flames of a fire on a part are on the part too (`Esp_call3` with the
+    /// slot's own matrix and point): the alligator's burning jaw in
+    /// `alligator_blast_40a`, from tick 1392.
+    #[test]
+    fn a_fires_flames_go_with_the_part_it_burns_on() {
+        let mut fire = [0u8; BLOCK_LEN];
+        fire[0] = 0x45;
+        let mut flame = fire_block();
+        flame[0] = 0;
+        let rows: &[&[[u8; BLOCK_LEN]]] = &[&[flame], &[fire]];
+        let mut effects = Effects::default();
+        effects.enter_room(bank_rows(
+            0x26,
+            &[(0, rows[0]), (1, rows[0]), (2, rows[0]), (3, rows[1])],
+        ));
+        let jaw = Anchor {
+            body: Body::Enemy(0),
+            part: 6,
+        };
+        let at = |x: i32| crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0, 0x400, 0]),
+            t: [x, -700, 0],
+        };
+        let fire = effects
+            .call_on_part(0x26, 3, 0x2000, 0, jaw, at(1000), [0, 0, 300])
+            .unwrap();
+        effects.anchors = vec![(jaw, at(1200))];
+        effects.tick(&mut Default::default(), None);
+        let flames: Vec<&Slot> = effects
+            .slots
+            .iter()
+            .filter(|slot| slot.live() && slot.kind == 0x26 && slot.row != 3)
+            .collect();
+        assert_eq!(flames.len(), 3);
+        for flame in flames {
+            assert_eq!((flame.anchor, flame.local), (Some(jaw), [0, 0, 300]));
+            assert_eq!(flame.base, [1500, -700, 0]);
+        }
+        assert!(effects.slots[fire].live());
     }
 
     /// `Esp_56`, the Colt's reload: six cases, one on its first tick, two

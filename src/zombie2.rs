@@ -5,6 +5,7 @@
 //! This is what the scripts stand on: the routing and sight of `Root_ck`, the
 //! pushes and walls at the end of a tick, and the parts that come off the body.
 
+use crate::objects::SuperParent;
 use crate::player2::{self, Bank, Mover, Tick, Work, direction_ck, goto};
 use crate::scd2::host::Character;
 use crate::state::{Guide, ScaRect};
@@ -460,9 +461,42 @@ pub(crate) const DOG_JAW: usize = 21;
 pub const ALLIGATOR_ID: u8 = 0x23;
 /// The part `Em_23`'s boxes follow (`pSuper`, `+0x4fc` of its parts).
 const ALLIGATOR_HEAD: usize = 7;
-/// `FUN_00468a10`'s `Atd[0]` to `Atd[2]`: `Ofs_x` and `At_w` (each `W` and
+/// One of the room's objects as an enemy's script moves it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RoomObject {
+    /// `Pos` and `Cdir`, offsets on `parent`'s matrix.
+    pub pos: [i32; 3],
+    pub rotation: [i16; 3],
+    /// `pSuper`.
+    pub parent: SuperParent,
+    /// `Workm`, as the last draw left it.
+    pub(crate) work_m: player2::Matrix,
+}
+
+impl RoomObject {
+    /// Off its parent, where the last draw left it. `Rot_add_matrix` takes its
+    /// `Cdir` from `Workm`, and leaves that normalised for what is placed on
+    /// it before the next draw.
+    fn free(&mut self) {
+        let (turned, cdir) = crate::game::objects2::rot_add_matrix(&self.work_m.m, [0; 3]);
+        self.work_m.m = turned;
+        self.pos = self.work_m.t;
+        self.rotation = cdir;
+        self.parent = SuperParent::World;
+    }
+}
+
+/// `FUN_00468a10`'s `Atd[0]` to `Atd[2]`: `Ofs` and `At_w` (each `W` and
 /// `At_d` the same, `At_h` 2000).
-const ALLIGATOR_BOXES: [(i16, u16); 3] = [(3000, 600), (0x1C2, 0x5AA), (0x76C, 0x3B6)];
+const ALLIGATOR_BOXES: [([i16; 3], u16); 3] = [
+    ([3000, 0, 0], 600),
+    ([0x1C2, 0, 0], 0x5AA),
+    ([0x76C, 0, 0], 0x3B6),
+];
+/// The `Atd[1]` that `FUN_0046a430`'s dive leaves at the corridor's end.
+const ALLIGATOR_END_BOX: ([i16; 3], u16) = ([-150, 0, 0x12C0], 0x157C);
+/// The alligator script's field that says it's gone from there.
+const ALLIGATOR_AT_END: usize = 24;
 /// The giant spider, `Em_25`, whose script is `enemy/25/enemy.lua`.
 pub const SPIDER_ID: u8 = 0x25;
 /// G1, William Birkin's first form, `Em_30`, whose script is
@@ -741,6 +775,9 @@ pub struct Zombie {
     sca_hit: Option<[i32; 4]>,
     /// `Cdir_x` and `Cdir_z`, which only a crow turns.
     pub tilt: [u16; 2],
+    /// `Size` once `Be_flg`'s `0x800` has the draw scale the body by it
+    /// (0x1000 the whole of it).
+    pub size: Option<i16>,
     /// `pKage_work`'s `Half_x` and `Half_z` for a body that sizes its own
     /// shadow, 0 being `Be_flg`'s off.
     pub shadow_half: Option<i32>,
@@ -870,7 +907,10 @@ impl Zombie {
     fn drawn_turn(&self, angle: u16, surface: Option<[[i16; 3]; 3]>) -> [[i16; 3]; 3] {
         let [pitch, roll] = self.tilt.map(|axis| axis as i16);
         let turn = player2::rot_matrix([pitch, angle as i16, roll]);
-        surface.map_or(turn, |surface| player2::mul_matrix(&surface, &turn))
+        let turn = surface.map_or(turn, |surface| player2::mul_matrix(&surface, &turn));
+        // `ScaleMatrix`, which divides toward zero.
+        let size = self.size.map_or(0x1000, i32::from);
+        turn.map(|row| row.map(|value| (i32::from(value) * size / 0x1000) as i16))
     }
 
     /// The draw's `RotMatrix` and `M.t`: the pose goes where the body is now,
@@ -1674,9 +1714,9 @@ pub struct World<'a> {
     /// What a script wrote to a light of the camera in use: the light's index
     /// and the change.
     pub lights: Vec<(u8, crate::scd2::host::LightChange)>,
-    /// The room's objects' places (`obj_model_set`). Only the alligator's
-    /// world has them.
-    pub objects: Vec<[i32; 3]>,
+    /// The room's objects (`obj_model_set`). Only the alligator's world has
+    /// them.
+    pub objects: Vec<RoomObject>,
     /// A script pointed the player's `pSub1_kan_t_ptr` at this body's
     /// model's clips (its second bank), for `Pl_damage`'s falls.
     pub sub1: bool,
@@ -2339,30 +2379,58 @@ impl Em<'_, '_, '_> {
         if self.z.parts.is_empty() {
             self.z.parts = self.mover.posed_parts();
         }
+        // The head its blast throws is where `Parts_bomb` has it, and once
+        // that is done with it, where it last was: the draw passes a hidden
+        // part, whose `Workm` stays.
+        for thrown in &self.z.thrown {
+            if let Some(part) = self.z.parts.get_mut(usize::from(thrown.part)) {
+                *part = Some(thrown.matrix);
+            }
+        }
+        let hidden = self.mover.work.hidden_parts;
+        for (part, kept) in self.z.parts.iter_mut().enumerate().take(32) {
+            if hidden & 1 << part != 0
+                && let Some(drawn) = self.z.drawn.get(part).copied().flatten()
+            {
+                *kept = Some(drawn);
+            }
+        }
         self.script();
         // What a hit that it shrugs off (`FUN_00469e20`) goes back to: the
         // original's `+0x1fc`, the routines as a hit finds them.
         self.z.last_routine = self.work().routine;
         self.alligator_atd();
-        self.z.parts = self.mover.posed_parts();
+        self.z.parts = if self.z.size.is_some() {
+            let turn = self
+                .z
+                .drawn_turn(self.mover.player.angle, self.mover.work.super_matrix);
+            self.mover.pose_tree(turn).compose(&[])
+        } else {
+            self.mover.posed_parts()
+        };
     }
 
-    /// `Em_23`'s `Oba_set_ofs`: its three boxes, each `Ofs_x` ahead along
+    /// `Em_23`'s `Oba_set_ofs`: its three boxes, each `Ofs` off along
     /// part 7 as the last draw left it (`Be_flg`'s `0x2000000`, with `Cdir`
     /// cleared). The init gives them their sizes.
     fn alligator_atd(&mut self) {
         let Some(Some(part)) = self.z.parts.get(ALLIGATOR_HEAD).copied() else {
             return;
         };
-        let boxes = ALLIGATOR_BOXES.map(|(ofs_x, at_w)| {
-            let ofs = [i32::from(ofs_x), 0, 0];
+        let mut boxes = ALLIGATOR_BOXES;
+        if self.z.vars[ALLIGATOR_AT_END] != 0 {
+            boxes[1] = ALLIGATOR_END_BOX;
+        }
+        let boxes = boxes.map(|(ofs, at_w)| {
+            let [ofs_x, ofs_y, _] = ofs;
+            let ofs = ofs.map(i32::from);
             let at = std::array::from_fn(|axis| {
                 let turned: i32 = (0..3).map(|i| i32::from(part.m[axis][i]) * ofs[i]).sum();
                 part.t[axis] + (turned >> 12)
             });
             Atd {
                 ofs_x,
-                ofs_y: 0,
+                ofs_y,
                 at_w,
                 at_h: 2000,
                 w: at_w,
@@ -2372,6 +2440,28 @@ impl Em<'_, '_, '_> {
         let [first, rest @ ..] = boxes;
         self.z.atd = first;
         self.z.more_atd = rest.to_vec();
+    }
+
+    /// `FUN_004697f0`'s bite: object `index` hangs on `part` as the last draw
+    /// left both (`MulLMatrix` of their matrices, `pSuper`), its `Cdir` from
+    /// `Rot_add_matrix`.
+    fn hang_object(&mut self, index: usize, part: u8) {
+        let parent = self.z.parts.get(usize::from(part)).copied().flatten();
+        let work = self.world.slot as u8 + 2;
+        if let (Some(parent), Some(object)) = (parent, self.world.objects.get_mut(index)) {
+            let local = object.work_m.relative_to(&parent);
+            object.pos = local.t;
+            object.rotation = crate::game::objects2::rot_add_matrix(&local.m, [0; 3]).1;
+            object.parent = SuperParent::WorkJoint(work, part);
+        }
+    }
+
+    /// `FUN_00469e90`'s blast: a hung object is back in the world, where the
+    /// last draw left it.
+    fn free_object(&mut self, index: usize) {
+        if let Some(object) = self.world.objects.get_mut(index) {
+            object.free();
+        }
     }
 
     /// `Em_30` and `Em_31`, which leave the rest to their scripts: `Root_ck`
@@ -4215,6 +4305,49 @@ fn low_side_in_sight(be_flg: u32, weapon: u8, status: u16, player_y: i32, y: i32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Joint_trans2` with `Be_flg`'s `0x800`: `M` is scaled by `Size`, each
+    /// value cut toward zero, and what is composed on it with it.
+    #[test]
+    fn a_shrunk_bodys_matrix_is_scaled_by_its_size() {
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(2),
+            size: Some(0xE5E),
+            ..Zombie::default()
+        };
+        let turn = zombie.drawn_turn(0x200, None);
+        zombie.pose_tree.place(turn, [100, 0, 0]);
+        zombie.redraw(0);
+        let whole = player2::rot_matrix([0, 0x200, 0]);
+        let drawn = zombie.drawn[1].unwrap();
+        for (drawn, whole) in drawn.m.iter().flatten().zip(whole.iter().flatten()) {
+            let scaled = i32::from(*whole) * 0xE5E / 0x1000;
+            assert_eq!(i32::from(*drawn), scaled);
+        }
+        assert_eq!(drawn.t, [100, 0, 0]);
+    }
+
+    /// The gas tank's `Workm`, composed on the alligator's jaw, is a little
+    /// short of a turn; freed by the blast it's normalised, and the six blasts
+    /// on it go by that (`alligator_blast_40a`, tick 1392).
+    #[test]
+    fn a_freed_object_keeps_its_place_on_a_normalised_matrix() {
+        let mut object = RoomObject {
+            pos: [1, 2, 3],
+            parent: SuperParent::WorkJoint(2, 6),
+            work_m: player2::Matrix {
+                m: [[0, -4090, 0], [4090, 0, 0], [0, 0, 4096]],
+                t: [100, 200, 300],
+            },
+            ..RoomObject::default()
+        };
+        object.free();
+        assert_eq!(object.pos, [100, 200, 300]);
+        assert_eq!(object.rotation, [0, 0, 0x400]);
+        assert_eq!(object.parent, SuperParent::World);
+        assert_eq!(object.work_m.t, [100, 200, 300]);
+        assert_eq!(object.work_m.m, [[0, -4095, 0], [4095, 0, 0], [0, 0, 4096]]);
+    }
 
     /// The draw composes a part hung on one of the body's own from that
     /// part's `Workm`, unturned, at its place there, and one hung on that

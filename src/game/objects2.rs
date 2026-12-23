@@ -343,7 +343,7 @@ impl GameState {
                     zombie.move_parts(by, character.work.hidden_parts);
                 }
             } else {
-                crate::player2::move_parts(&mut character.work, chr.pos);
+                crate::player2::move_parts(&mut character.work, chr.pos, character.body.angle);
             }
         }
         touched
@@ -360,7 +360,7 @@ impl GameState {
     /// the frame's draw when a script's `sce_line_main` has set `Can_draw`
     /// (and clears it), so it composes every frame either way.
     pub fn om_trans_old(&mut self, player: ([i32; 3], u16)) {
-        crate::player2::move_parts(&mut self.re2.player, player.0);
+        crate::player2::move_parts(&mut self.re2.player, player.0, player.1);
         // Room 409's cut 12 turns slot 4 to -40 about z each frame it draws
         // (`Get_room_id(1) == 0xC0409`, with `scd_var_cut` at `0x5033DC`).
         let room_409_cut_12 = self.is_re2_room

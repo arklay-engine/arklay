@@ -510,6 +510,10 @@ pub struct Work {
     /// Where the body stood when `parts` were composed, so they can follow
     /// what moves it before the draw ([`move_parts`]).
     pub(crate) parts_at: Option<[i32; 3]>,
+    /// The body's angle `parts` were composed on, and the pose they are of,
+    /// for a body another work turns after its own move.
+    parts_angle: u16,
+    parts_pose: PoseTree,
     /// `parts` as the last frame's `Joint_trans2` left them, before this
     /// tick's move: what another work reads at its `pSin_parts_ptr`.
     pub(crate) drawn_parts: Vec<Option<Matrix>>,
@@ -1005,6 +1009,11 @@ pub struct Neck {
     pub wait: u8,
     /// `Neck_no` when it isn't [`NECK_JOINT`]: the joint the yaw turns.
     pub joint: Option<u8>,
+    /// Whether `Rot_neck_em` or `Rot_neck` has turned `joint` since the last
+    /// `Joint_move`, which makes its matrix from its pose alone: its yaw
+    /// (either) and its pitch (`Rot_neck`). `None` where a script doesn't turn
+    /// a part by its number: the yaw is always drawn.
+    pub joint_turned: Option<[bool; 2]>,
     /// `Em_28`'s turn: a third of the yaw on each of parts 2 to 4, not all of
     /// it on `joint`.
     pub thirds: bool,
@@ -1157,8 +1166,14 @@ impl Neck {
             return;
         }
         if let Some(joint) = self.joint {
+            let [yaw, pitch] = self.joint_turned.unwrap_or([true, false]);
             if let Some(rotation) = pose.rotations.get_mut(usize::from(joint)) {
-                rotation[1] = rotation[1].wrapping_add(self.turn[0]);
+                if yaw {
+                    rotation[1] = rotation[1].wrapping_add(self.turn[0]);
+                }
+                if pitch {
+                    rotation[2] = rotation[2].wrapping_add(self.turn[1]);
+                }
             }
             return;
         }
@@ -1461,6 +1476,8 @@ impl Default for Work {
             unseen_parts: 0,
             root_turn: 0,
             parts_at: None,
+            parts_angle: 0,
+            parts_pose: PoseTree::default(),
             drawn_parts: Vec::new(),
             drawn_turn: None,
             kami_rot05: false,
@@ -2348,7 +2365,8 @@ pub fn follow_pushes(work: &mut Work, pos: [i32; 3]) {
         }
     }
     work.neck.body = Some(pos);
-    move_parts(work, pos);
+    let angle = work.parts_angle;
+    move_parts(work, pos, angle);
 }
 
 /// `Joint_trans2` draws the player on a stopped tick too: the pose holds, and
@@ -2395,18 +2413,27 @@ pub fn ex_door_draw(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) 
     latch_stopped(work, player, tick);
 }
 
-/// The parts' `Workm` move with the body to `pos`, as the draw after the
-/// pushes and the scripts composes them there: what an effect on a part
+/// The parts' `Workm` move with the body to `pos` and turn to `angle`, as the
+/// draw after the pushes, the enemies and the scripts composes them there
+/// (the alligator turns the player in its jaws): what an effect on a part
 /// follows (`Effects::anchors`). The bowgun's bolts still on it follow the
 /// hand.
-pub fn move_parts(work: &mut Work, pos: [i32; 3]) {
+pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
     let Some(at) = work.parts_at else {
         return;
     };
-    let by: [i32; 3] = std::array::from_fn(|axis| pos[axis] - at[axis]);
-    for part in work.parts.iter_mut().flatten() {
-        for (axis, by) in part.t.iter_mut().zip(by) {
-            *axis += by;
+    if angle != work.parts_angle && !work.parts_pose.local.is_empty() {
+        let turn = work.body_rotation(angle);
+        work.parts_pose.place(turn, pos);
+        work.parts = work.parts_pose.compose(&[]);
+        work.parts_angle = angle;
+        work.drawn_turn = Some(turn);
+    } else {
+        let by: [i32; 3] = std::array::from_fn(|axis| pos[axis] - at[axis]);
+        for part in work.parts.iter_mut().flatten() {
+            for (axis, by) in part.t.iter_mut().zip(by) {
+                *axis += by;
+            }
         }
     }
     work.parts_at = Some(pos);
@@ -3787,6 +3814,41 @@ impl Mover<'_, '_> {
         }
     }
 
+    /// `Rot_neck`'s pitch on `Neck_no` `joint`, toward a point (`Neck_flg`'s
+    /// 4), given the joint's rate and limit (its `+0x9E` and `+0xA2`).
+    pub(crate) fn rot_neck_joint_pitch(
+        &mut self,
+        joint: usize,
+        from: Option<[i32; 3]>,
+        target: [i32; 3],
+        rate: i32,
+        limit: i32,
+    ) {
+        if self.work.neck.flags & 1 != 0 {
+            return;
+        }
+        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
+        let pose = self.player.anim.pose_keyframe(clips, keyframes);
+        let Some(bone) = pose.and_then(|pose| pose.rotations.get(joint).copied()) else {
+            return;
+        };
+        let bone = i32::from(bone[2]);
+        let mut aim = from.map_or(0, |from| neck_direction(from, target)[1]);
+        if limit * 2 < (aim + limit) & 0xFFF {
+            aim = if aim & 0x800 == 0 { limit } else { -limit };
+        }
+        let old = i32::from(self.work.neck.turn[1]);
+        let error = rate - old - bone + aim;
+        let mut turn = old - rate;
+        if error & 0x800 == 0 {
+            turn += rate * 2;
+        }
+        if error & 0xFFF < rate * 2 {
+            turn = aim - bone;
+        }
+        self.work.neck.turn[1] = turn as i16;
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn rot_joint_with(
         &mut self,
@@ -4068,9 +4130,13 @@ impl Mover<'_, '_> {
     /// `Work::parts`: each part's `Workm` on the current pose, the head on
     /// its neck's turn.
     fn latch_parts(&mut self) {
-        self.work.parts = self.posed_parts();
+        let turn = self.work.body_rotation(self.player.angle);
+        let pose = self.pose_tree(turn);
+        self.work.parts = pose.compose(&[]);
+        self.work.parts_pose = pose;
+        self.work.parts_angle = self.player.angle;
         self.work.parts_at = Some(self.player.pos);
-        self.work.drawn_turn = Some(self.work.body_rotation(self.player.angle));
+        self.work.drawn_turn = Some(turn);
     }
 
     /// Every part's `Workm` on the current pose, with the neck's turn on its
@@ -6312,6 +6378,9 @@ impl Mover<'_, '_> {
     pub(crate) fn joint_move_late_reversed(&mut self, late: u16, reverse: bool) -> bool {
         self.work.part0_y = None;
         self.work.neck.two_turned = false;
+        if let Some(turned) = &mut self.work.neck.joint_turned {
+            *turned = [false; 2];
+        }
         let (clips, keyframes) = self.tick.banks.get(self.work.bank);
         let Some(clip) = clips.get(usize::from(self.work.move_no)) else {
             return true;
@@ -7047,8 +7116,8 @@ impl Mover<'_, '_> {
     }
 
     /// `FUN_0046a710`'s `Routine_1` 1: caught by its reach, and pulled in,
-    /// bleeding over its first three ticks. `fg_system`'s `0x4000000` isn't
-    /// ported.
+    /// bleeding over its first three ticks, on the alligator's clip.
+    /// `fg_system`'s `0x4000000` isn't ported.
     fn em23_dragged(&mut self, held: &mut Held<'_>) {
         if self.work.routine[2] == 0 {
             self.work.sounds.push(0x403_0001);
@@ -7067,7 +7136,7 @@ impl Mover<'_, '_> {
         let [x, _, z] = held.holder;
         let to = direction_ck(x, z, self.player.pos[0], self.player.pos[2]);
         self.player.angle = goto(self.player.angle, to, 0x80);
-        self.work.bank = Bank::Weapon;
+        self.work.bank = Bank::Held;
         let ended = self.joint_move_late(0x400);
         self.work.routine[2] += u8::from(ended);
     }
@@ -10657,6 +10726,52 @@ mod tests {
         mover.work.neck
     }
 
+    /// `Rot_neck`'s pitch toward a point, at the alligator's rate of 20 to its
+    /// limit of 312, and it's drawn with the yaw only until the next
+    /// `Joint_move`: `Rot_neck_em` turns the yaw alone.
+    #[test]
+    fn a_neck_joint_pitches_toward_a_point_within_its_limit() {
+        let pitch = |calls: usize, target: [i32; 3]| {
+            let neck = dog_neck_then(0, [None; 2], [0; 3], |mover| {
+                for _ in 0..calls {
+                    mover.rot_neck_joint_pitch(2, Some([0; 3]), target, 20, 312);
+                }
+            });
+            neck.turn[1]
+        };
+        let below = [1000, 3000, 0];
+        assert_eq!([1, 10, 40].map(|calls| pitch(calls, below)), [20, 200, 312]);
+        assert_eq!(
+            [1, 40].map(|calls| pitch(calls, [1000, -3000, 0])),
+            [-20, -312]
+        );
+        assert_eq!(pitch(40, [3000, 0, 0]), 0);
+
+        let drawn = |joint_turned| {
+            let mut pose = Keyframe {
+                rotations: vec![[0; 3]; 6],
+                ..Keyframe::default()
+            };
+            let neck = Neck {
+                joint: Some(5),
+                turn: [100, 50],
+                joint_turned,
+                ..Neck::default()
+            };
+            neck.apply(&mut pose);
+            pose.rotations[5]
+        };
+        assert_eq!(drawn(None), [0, 100, 0]);
+        assert_eq!(drawn(Some([true, false])), [0, 100, 0]);
+        assert_eq!(drawn(Some([true, true])), [0, 100, 50]);
+        assert_eq!(drawn(Some([false; 2])), [0; 3]);
+        let moved = dog_neck_then(0, [None; 2], [0; 3], |mover| {
+            mover.work.neck.joint_turned = Some([true; 2]);
+            mover.joint_move_late(0);
+        });
+        assert_eq!(moved.joint_turned, Some([false; 2]));
+    }
+
     /// `Em20_Init` gives parts 2 and 3 a turn rate of 0x20 and a limit of
     /// 0x180 (their `+0x9C` and `+0xA0`), not the zombie's 0x60 and 0x200:
     /// toward a player a quarter turn off, each joint goes 0x20 a tick and
@@ -10874,6 +10989,36 @@ mod tests {
         );
         mover.em23_drag_blood(3);
         assert!(mover.work.effects.is_empty());
+    }
+
+    /// `FUN_0046a710`'s drag into the jaws plays the alligator's clip 0 from
+    /// its frame 3 (the banks `FUN_0046a710` is given), not the weapon's: the
+    /// head of `alligator_drag_40a`'s player is thrown about by it.
+    #[test]
+    fn the_alligator_drags_the_player_in_on_its_own_clip() {
+        let mut setup = Setup::new(0);
+        setup.player.pos = [1000, 0, 0];
+        setup.work.bank = Bank::Weapon;
+        setup.work.routine = [5, 1, 0, 0];
+        let mut rnd = crate::zombie2::Rnd(0x1234);
+        let mut life = -1;
+        let mut held = Held {
+            holder: [0; 3],
+            holder_angle: 0,
+            holder_aim: 0,
+            holder_id: crate::zombie2::ALLIGATOR_ID,
+            holder_move_cnt: 0,
+            holder_grip: None,
+            draw_buffer: 0,
+            rnd: &mut rnd,
+            life: &mut life,
+            released: false,
+            die: false,
+            knocks: 0,
+        };
+        setup.with_mover(|mover| mover.em23_held(&mut held));
+        assert_eq!((setup.work.bank, setup.work.move_no), (Bank::Held, 0));
+        assert_eq!(setup.work.sounds, [0x403_0001]);
     }
 
     /// `Snd_se_walk` in water: the footfall plays the water's sound, and three
@@ -15282,6 +15427,8 @@ mod tests {
             Some(setup.work.body_rotation(setup.player.angle))
         );
         setup.work.drawn_turn = before.drawn_turn;
+        setup.work.parts_pose = before.parts_pose.clone();
+        setup.work.parts_angle = before.parts_angle;
         assert_eq!(setup.work, before);
     }
 
@@ -15320,6 +15467,36 @@ mod tests {
             Some([-15203, -2490, -11302])
         );
         assert_eq!(work.parts[1].map(|part| part.m), Some(hand.m));
+    }
+
+    /// An enemy may turn the player after their own move, before
+    /// `Joint_trans2` draws them: the parts, and the blood on them, turn too.
+    /// The alligator turns the player in its jaws by 0x80 a tick
+    /// (`alligator_spark_40a`, tick 1222).
+    #[test]
+    fn the_parts_turn_with_a_body_turned_after_its_move() {
+        let still = Matrix {
+            m: rot_matrix([0; 3]),
+            t: [0; 3],
+        };
+        let mut work = Work {
+            parts_at: Some([0; 3]),
+            parts_pose: PoseTree::chain(2),
+            ..Work::default()
+        };
+        work.parts_pose.local[1] = Some(Matrix {
+            t: [0, -900, 300],
+            ..still
+        });
+        work.parts = work.parts_pose.compose(&[]);
+        move_parts(&mut work, [100, 0, 0], 0);
+        assert_eq!(work.parts[1].unwrap().t, [100, -900, 300]);
+        move_parts(&mut work, [100, 0, 0], 0x400);
+        assert_eq!(work.parts[1].unwrap().t, [400, -900, 0]);
+        assert_eq!(work.drawn_turn, Some(rot_matrix([0, 0x400, 0])));
+        // A push after that goes on from there.
+        move_parts(&mut work, [150, 0, 20], 0x400);
+        assert_eq!(work.parts[1].unwrap().t, [450, -900, 20]);
     }
 
     /// `Em10Dm00` turns the first part by the lean on its own side

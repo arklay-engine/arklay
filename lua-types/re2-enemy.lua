@@ -679,6 +679,11 @@ function Re2EnemyApi:tilt() end
 ---@param roll integer
 function Re2EnemyApi:set_tilt(pitch, roll) end
 
+---Set the size the body is drawn at from now on, with its parts' places and
+---the effects on them (`Size`, with `Be_flg`'s `0x800`).
+---@param size integer `0x1000` is its own size.
+function Re2EnemyApi:set_size(size) end
+
 ---How far a hit has the body leaning: the extra roll `Em10Dm00` gives the
 ---first part and takes from the second, with `yaw` a turn about y in the
 ---same `RotMatrix` (the second part takes its transpose). The engine clears
@@ -783,17 +788,6 @@ function Re2EnemyApi:part_point(part, x, y, z) end
 ---@return integer? z
 function Re2EnemyApi:drawn_part_point(part, x, y, z) end
 
----The reverse of `e:drawn_part_point`: a world point in a part's own space,
----as the last draw left the part.
----@param part integer
----@param x integer
----@param y integer
----@param z integer
----@return integer x The point unchanged before the part's first draw.
----@return integer y
----@return integer z
-function Re2EnemyApi:part_local(part, x, y, z) end
-
 ---A part's place (`Workm.t`) as the last composition of the body's parts left
 ---it.
 ---@param part integer
@@ -871,14 +865,12 @@ function Re2EnemyApi:rot_neck() end
 function Re2EnemyApi:rot_neck_part(joint, rate, limit) end
 
 ---`Rot_neck` with `Neck_flg`'s 4: a joint turns toward a point rather than the
----player's head. Only the yaw turns.
+---player's head, up and down as well as round.
 ---@param joint integer
----@param rate integer
----@param limit integer
----@param x integer The point to look at.
----@param y integer
----@param z integer
-function Re2EnemyApi:rot_neck_point(joint, rate, limit, x, y, z) end
+---@param rates integer[] How far its yaw and its pitch turn per tick.
+---@param limits integer[] How far each may turn from its pose.
+---@param point integer[] The `x`, `y` and `z` to look at.
+function Re2EnemyApi:rot_neck_point(joint, rates, limits, point) end
 
 ---`Rot_neck_em` on a joint as though the body faced `angle`, from where the
 ---joint was last tick toward the player's head (or the player's position
@@ -2371,10 +2363,34 @@ function Re2EnemyApi:object_pos(index) end
 ---@param z integer
 function Re2EnemyApi:set_object_pos(index, x, y, z) end
 
+---Hang one of the room's objects on a part of the body, where the last draw
+---left both: `e:object_pos` and `e:set_object_pos` are then its place on the
+---part. Does nothing for one it doesn't have.
+---@param index integer
+---@param part integer
+function Re2EnemyApi:hang_object(index, part) end
+
+---Take a hung object off its part, leaving it where the last draw put it.
+---@param index integer
+function Re2EnemyApi:free_object(index) end
+
 ---Take one of the room's objects away (its `Be_flg` cleared, as
 ---`Om_explosion_set` ends).
 ---@param index integer
 function Re2EnemyApi:hide_object(index) end
+
+---`Esp_call` at a point on one of the room's objects (its `Work_m`, as the last
+---draw left it): start an effect there, turned as the object is. Does nothing
+---for an object the room doesn't have.
+---@param index integer
+---@param kind integer The effect.
+---@param row integer Its row of the effect table.
+---@param size integer
+---@param dir integer Its direction.
+---@param x integer Where on the object.
+---@param y integer
+---@param z integer
+function Re2EnemyApi:object_effect(index, kind, row, size, dir, x, y, z) end
 
 -- # Sound, effects and randomness
 
