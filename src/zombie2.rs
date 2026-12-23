@@ -913,6 +913,11 @@ impl Zombie {
         turn.map(|row| row.map(|value| (i32::from(value) * size / 0x1000) as i16))
     }
 
+    /// The body's turn as the last draw left it in `M`, if one has.
+    pub(crate) fn last_turn(&self) -> Option<[[i16; 3]; 3]> {
+        (!self.drawn.is_empty()).then(|| self.pose_tree.turn())
+    }
+
     /// The draw's `RotMatrix` and `M.t`: the pose goes where the body is now,
     /// which a script may have moved since its run.
     pub(crate) fn place_drawn(&mut self, body: &crate::player::PlayerState, work: &player2::Work) {
@@ -3061,9 +3066,19 @@ impl Em<'_, '_, '_> {
     /// `Esp_call` on a part's `Workm` that the routine has just written
     /// over with this tick's pose of part `from` (G4's swipe composes its
     /// arm's matrix and copies it into the hand's before the call): the
-    /// effect starts on that matrix, and the slot keeps `part`.
-    fn effect_posed(&mut self, call: EffectCall, part: usize, from: usize, point: [i32; 3]) {
-        let matrix = self.mover.part_matrix(from);
+    /// effect starts on that matrix, and the slot keeps `part`. `at` is where
+    /// the routine had moved the matrix first, if it did.
+    fn effect_posed(
+        &mut self,
+        call: EffectCall,
+        (part, from): (usize, usize),
+        point: [i32; 3],
+        at: Option<[i32; 3]>,
+    ) {
+        let matrix = self.mover.part_matrix(from).map(|pose| player2::Matrix {
+            t: at.unwrap_or(pose.t),
+            ..pose
+        });
         if let Some(matrix) = matrix {
             if self.z.drawn.len() <= part {
                 self.z.drawn.resize(part + 1, None);

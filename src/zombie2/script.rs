@@ -79,6 +79,20 @@ type BlowPartArgs = (
 /// `e:effect`'s and `e:player_part_effect`'s arguments: the kind, the row,
 /// the size, the direction, the part, the point on it, and `Esp_call2`'s id.
 type PartEffectArgs = (u8, u8, u16, i16, usize, i32, i32, i32, Option<u8>);
+/// `e:effect_posed`'s: as `e:effect`'s with the part posed after the part,
+/// and at the end where its matrix was moved to.
+type PosedEffectArgs = (
+    u8,
+    u8,
+    u16,
+    i16,
+    usize,
+    usize,
+    i32,
+    i32,
+    i32,
+    Option<[i32; 3]>,
+);
 /// How far from the origin a script may put a part off the skeleton.
 const LOOSE_REACH: i32 = 0x00FF_FFFF;
 
@@ -2512,29 +2526,17 @@ impl UserData for Api {
             },
         );
         // `Esp_call` on part `part`'s `Workm` once the routine has written
-        // this tick's pose of part `from` over it.
+        // this tick's pose of part `from` over it, moved to `at` if it's given.
         methods.add_method_mut(
             "effect_posed",
-            |_,
-             e,
-             (kind, row, size, dir, part, from, x, y, z): (
-                u8,
-                u8,
-                u16,
-                i16,
-                usize,
-                usize,
-                i32,
-                i32,
-                i32,
-            )| {
+            |_, e, (kind, row, size, dir, part, from, x, y, z, at): PosedEffectArgs| {
                 let call = super::EffectCall {
                     kind,
                     row,
                     size,
                     dir,
                 };
-                e.em().effect_posed(call, part, from, [x, y, z]);
+                e.em().effect_posed(call, (part, from), [x, y, z], at);
                 Ok(())
             },
         );
@@ -12092,6 +12094,177 @@ mod tests {
         }
     }
 
+    /// G1's end outside room 303, and the launchers' rounds on it.
+    mod g1_ends {
+        use super::g1_landing::g1;
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        /// Room 309, G1 at (`AT_X`, `AT_Z`), its box at a wall if `WALL`.
+        const ROOM_309: &str = "
+            w.kind = 1 AT_X, AT_Z = -9000, -9000
+            function e:room_code() return 0x309 end
+            function e:pos() return AT_X, -5400, AT_Z end
+            function e:hypot(x, z) return (x * x + z * z) ^ 0.5 // 1 | 0 end
+            function e:angle() return w.angle or 0 end
+            function e:dest() return 0, 0 end
+            function e:sca_info() return WALL and 1 or 0 end
+            function e:now_seq() return w.seq or 0 end
+            function e:drawn_part_point() return 0, 0, 0 end
+            function e:rot_apply() return 0, 0, 0 end
+            w.r = { [0] = 1, 9, 0, 0 }";
+
+        /// The lunge's, the slash's (`0x48b080`) and the charge's (`0x48b8c0`)
+        /// arm at a wall: four sparks on its pose, the last three each moved
+        /// on from the one before by a `Rnd` along one axis, and routine 6.
+        #[test]
+        fn g1s_arm_strikes_sparks_off_a_wall() {
+            for (routine, sub) in [(2, 1), (7, 1), (4, 3)] {
+                let setup = format!(
+                    "{ROOM_309} w.r = {{ [0] = 1, {routine}, {sub}, 0 }} w.seq = 0x10000
+                     w.draws = {{ 0xFF, 0x20, 0x80 }}
+                     function e:sca_struck() return true end
+                     function e:part_point() return 40, 0, 7 end
+                     function e:player_pos() return 20000, 0, 20000 end
+                     function e:effect_posed(...)
+                         local call = {{ ... }}
+                         call[10] = call[10] and table.concat(call[10], ' ')
+                         LOG[#LOG + 1] = 'posed(' .. table.concat(call, ',') .. ')'
+                     end"
+                );
+                let (lua, log) = run(&g1(), &setup, 1, &["posed"]);
+                // The charge tests the arm itself, and leaves its pose there.
+                let at = if routine == 4 { "" } else { ",40 150 7" };
+                assert_eq!(
+                    log,
+                    [
+                        format!("posed(1,6,8096,0,6,6,800,387,0{at})"),
+                        format!("posed(1,6,8096,0,6,6,737,387,0{at})"),
+                        format!("posed(1,6,8096,0,6,6,737,483,0{at})"),
+                        format!("posed(1,6,8096,0,6,6,737,483,64{at})"),
+                    ],
+                    "routine {routine}"
+                );
+                assert_eq!(eval::<(i64, i64)>(&lua, "return w.r[1], w.drawn"), (6, 3));
+            }
+        }
+
+        /// The first encounter's scene bleeds at part 2 on clip 15's frame 15
+        /// (`0x48c75e`): five of kind 0, each at a height of its own.
+        #[test]
+        fn g1_bleeds_as_it_changes() {
+            for (frame, count) in [(14, 0), (15, 5), (16, 0)] {
+                let setup = format!(
+                    "{ROOM_309} w.r = {{ [0] = 1, 10, 4, 0 }}
+                     function e:move_cnt() return {frame} end"
+                );
+                let (_, log) = run(&g1(), &setup, 1, &["effect"]);
+                assert_eq!(log.len(), count, "frame {frame}");
+                if count != 0 {
+                    assert_eq!(
+                        log,
+                        [
+                            "effect(0,0,4096,0,2,100,0,-200)",
+                            "effect(0,1,4096,0,2,100,-200,-200)",
+                            "effect(0,0,3096,0,2,100,-400,-200)",
+                            "effect(0,0,2096,0,2,100,-600,-200)",
+                            "effect(0,1,2096,0,2,100,200,-200)",
+                        ]
+                    );
+                }
+            }
+        }
+
+        /// The charge's blow at a player it holds (routine 4's 7) draws blood
+        /// at their parts 0 and 8, once.
+        #[test]
+        fn g1s_blow_draws_the_players_blood() {
+            let setup = format!(
+                "{ROOM_309} w.r = {{ [0] = 1, 4, 7, 0 }} w.seq = 0x20000
+                 function e:joint() return false end"
+            );
+            let (_, log) = run(&g1(), &setup, 2, &["player_part_effect"]);
+            assert_eq!(
+                log,
+                [
+                    "player_part_effect(0,2,4096,0,0,0,0,0)",
+                    "player_part_effect(0,2,4096,0,8,0,0,0)",
+                ]
+            );
+        }
+
+        /// Routine 9 (`0x48c1c0`) in a room other than 303 takes the nearer of
+        /// two points (`0x52a268`), and in either of two areas (`0x52a284`)
+        /// turns to heading 0, which it falls at once a wall stops it, from
+        /// -0x2133 up on x (`0x48c3b6`).
+        #[test]
+        fn g1_falls_in_room_309() {
+            let at = |x: i32, z: i32, more: &str, ticks: usize| {
+                let setup = format!("{ROOM_309} AT_X, AT_Z = {x}, {z} {more}");
+                let (lua, _) = run(&g1(), &setup, ticks, &[]);
+                eval::<(i64, i64, i64, i64)>(&lua, "return w.vars[7], w.vars[8], w.r[2], w.life")
+            };
+            // On neither area it limps to its point.
+            assert_eq!(at(-13000, -9000, "", 1), (-8800, -8000, 1, 0));
+            assert_eq!(at(-9000, 6000, "", 1), (-8800, 1200, 1, 0));
+            // On the first (-12000 to -5800, -17000 to 2400) and the second
+            // (-18100 to -12900, -1400 to 4900).
+            assert_eq!(at(-9000, -9000, "", 1).2, 2);
+            assert_eq!(at(-13000, 0, "", 1).2, 2);
+            // No fall without a wall, facing away or too far along x.
+            assert_eq!(at(-8000, -9000, "", 3).2, 2);
+            assert_eq!(at(-8000, -9000, "WALL = true w.angle = 0x400", 3).2, 2);
+            assert_eq!(at(-0x2134, -9000, "WALL = true", 3).2, 2);
+            let fallen = at(-0x2133, -9000, "WALL = true", 3);
+            assert_eq!((fallen.2, fallen.3), (4, -1));
+        }
+
+        /// What each launcher's round adds in the first band (`Damage_no`
+        /// below 3) as it hits (`FUN_0048dc70`), kills (`FUN_0048f2b0`) and
+        /// strikes the body (`FUN_0048f050`): effects of kind 5, row 4, then
+        /// kind 4, row 0xF, with a `Rnd` for the size of each.
+        #[test]
+        fn the_rounds_set_off_their_effects_on_g1() {
+            let effects = |weapon: u8, damage_no: u8, state: &str| {
+                let setup = format!(
+                    "{ROOM_309} w.life = 100 w.damage_no = {damage_no} {state}
+                     w.r[1] = {weapon}
+                     function e:restore_routine() e:routines(1, 9, 5, 0) end"
+                );
+                let (_, log) = run(&g1(), &setup, 1, &["effect"]);
+                [5, 4].map(|kind| {
+                    let kind = format!("effect({kind},");
+                    log.iter().filter(|call| call.starts_with(&kind)).count()
+                })
+            };
+            for (weapon, count) in [(9, [3, 3]), (0xA, [4, 0]), (0xB, [0, 8]), (0x11, [6, 2])] {
+                for state in [
+                    "w.r = { [0] = 2, 0, 0, 0 }",
+                    "w.r = { [0] = 3, 0, 0, 0 }",
+                    "w.r = { [0] = 3, 0, 0, 0 } w.vars[3] = 0x10",
+                ] {
+                    assert_eq!(effects(weapon, 2, state), count, "{weapon} {state}");
+                    assert_eq!(effects(weapon, 3, state), [0, 0], "{weapon} {state}");
+                }
+            }
+            let setup = format!(
+                "{ROOM_309} w.life = 100 w.r = {{ [0] = 2, 9, 0, 0 }}
+                 w.draws = {{ 0, 0, 0, 0, 0, 1, 2, 3 }}
+                 function e:restore_routine() e:routines(1, 9, 5, 0) end"
+            );
+            let (lua, log) = run(&g1(), &setup, 1, &["effect"]);
+            // Five `Rnd`s go on the hit's own blood.
+            assert_eq!(
+                log[..3],
+                [
+                    "effect(5,4,4100,0,2,0,0,0)",
+                    "effect(5,4,5104,0,0,0,0,0)",
+                    "effect(5,4,2108,0,15,0,0,0)"
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.drawn"), 11);
+        }
+    }
+
     mod g1_landing {
         use super::smg_flame_tyrant_ivy::{eval, run};
 
@@ -12099,7 +12272,7 @@ mod tests {
         /// `Sce_free0` in `w.free`, the dropped part's last drawn height in
         /// `w.drop_y` (where part 6 takes it: `(0xc, 0x86, 0x1e)` on the
         /// arm) and slot 0's id in `w.slot0`.
-        fn g1() -> String {
+        pub(super) fn g1() -> String {
             format!(
                 "w.kind = w.kind or 2 w.hidden = w.hidden or 0 w.unseen = w.unseen or 0
                  function e:kind() return w.kind end
@@ -12133,6 +12306,49 @@ mod tests {
                  {}",
                 include_str!("../../games/re2/enemy/30/enemy.lua")
             )
+        }
+
+        /// Routine 13 (`0x48d890`), Ben's death in scenario B: each bit the
+        /// script raises in `Sce_free0` takes it on a step, only parts 4 to 6
+        /// and 10 to 15 of its first sixteen are drawn, and bits 3 and 8
+        /// shrink and swell the eye by 10 more each tick.
+        #[test]
+        fn room_219s_scenario_b_scene_goes_by_sce_free0() {
+            let setup = "w.kind = 0x4000 w.r = { [0] = 1, 13, 0, 0 } w.timers[2] = 9
+                 function e:joint_bank(bank, flags)
+                     LOG[#LOG + 1] = 'joint_bank(' .. bank .. ',' .. flags .. ')'
+                     return w.ended or false
+                 end";
+            let (lua, _) = run(&g1(), setup, 1, &[]);
+            let step = |free: i32, ended: bool| -> i64 {
+                eval(
+                    &lua,
+                    &format!("w.free = {free} w.ended = {ended} update(e) return w.r[2]"),
+                )
+            };
+            assert_eq!(eval::<i64>(&lua, "return w.unseen"), 0x038F);
+            assert_eq!(step(0, true), 0);
+            assert_eq!(step(1, false), 1);
+            assert_eq!(step(1, true), 1);
+            assert_eq!(step(2, false), 2);
+            // The room's own clip, to its end.
+            assert_eq!(step(2, false), 3);
+            assert_eq!(step(2, true), 4);
+            assert!(eval::<bool>(
+                &lua,
+                "return table.concat(LOG):find('joint_bank(2,128)', 1, true) ~= nil"
+            ));
+            assert_eq!(step(2, true), 4);
+            assert_eq!(step(4, false), 5);
+            assert_eq!(step(0x10, false), 6);
+            assert_eq!(eval::<i64>(&lua, "return w.clip"), 0);
+            // The eye (`EYE`), whole at 0x1000.
+            for (free, eyes) in [(8, [0x1000, 0xFF6, 0xFE2]), (0x100, [0xFE2, 0xFEC, 0x1000])] {
+                for eye in eyes {
+                    step(free, false);
+                    assert_eq!(eval::<i64>(&lua, "return w.vars[15]"), eye, "{free:#x}");
+                }
+            }
         }
 
         /// `FUN_0048ff00`, `Type` 5's move (room 410's G1): `Routine_1` 0

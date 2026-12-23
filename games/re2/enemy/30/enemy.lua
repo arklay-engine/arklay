@@ -259,12 +259,21 @@ local function init(e)
     end
 end
 
+-- The scene's blood at part 2 as its body bursts, at clip 15's frame 15: the
+-- row, the size and the height of each. `blood_censor` is taken as off.
+local SCENE_BLOOD <const> = {
+    { 0, 0x1000, 0 },
+    { 1, 0x1000, -200 },
+    { 0, 0xC18, -400 },
+    { 0, 0x830, -600 },
+    { 1, 0x830, 200 },
+}
+
 -- Routine 10 (`0x48c470`): the first encounter's scene. It waits with clip
 -- 14 until the room's event raises `Sce_free0`'s bit 0, plays clip 18, holds
 -- clip 15's first frame for 90 ticks, plays it, holds clip 19's first frame
 -- for 90 ticks and plays it, and goes on to routine 1. What it does to its
--- parts (their growth, its arm's model, the eye's texture) and its blood at
--- clip 15's frame 15 aren't drawn.
+-- parts (their growth, its arm's model, the eye's texture) isn't drawn.
 local function scene(e)
     local sub = e:routine(2)
     -- Until it changes, parts 1 and 2 swell by `BYTE_0052a350`.
@@ -316,6 +325,12 @@ local function scene(e)
         end
     elseif sub == 4 then
         e:set_parts0_y(0x1000)
+        if e:move_cnt() == 0xF then
+            local dir = i16(e:angle())
+            for _, blood in ipairs(SCENE_BLOOD) do
+                e:effect(0, blood[1], blood[2], dir, 2, 100, blood[3], -200)
+            end
+        end
         -- Its body's weights go down to rest, the eye's second to 0x1000.
         if e:move_cnt() > 0x14 then
             for _, index in ipairs({ W1, W2, W4 }) do
@@ -493,6 +508,23 @@ local function arm_point(e, point)
     return e:part_point(ARM, point[1], point[2], point[3])
 end
 
+-- Four sparks where the arm strikes a wall (kind 1, row 6), from `WALL` on
+-- this tick's pose of the arm, which it writes over the part's `Workm`. The
+-- lunge and the slash have moved that pose to the point they tested (`at`) by
+-- then, so theirs are twice as far on. A `Rnd` before each of the last three
+-- moves the point on, along one axis.
+local function wall_sparks(e, at)
+    local dir = i16(e:angle())
+    local x, y, z = table.unpack(WALL)
+    e:effect_posed(1, 6, 0x1FA0, dir, ARM, ARM, x, y, z, at)
+    x = x + 0x40 - (e:rnd() & 0x7F)
+    e:effect_posed(1, 6, 0x1FA0, dir, ARM, ARM, x, y, z, at)
+    y = y + 0x80 - e:rnd()
+    e:effect_posed(1, 6, 0x1FA0, dir, ARM, ARM, x, y, z, at)
+    z = z + 0x40 - (e:rnd() & 0x7F)
+    e:effect_posed(1, 6, 0x1FA0, dir, ARM, ARM, x, y, z, at)
+end
+
 -- `L_pos_ckXZM` on part 6.
 local function arm_reaches_within(e, point, within)
     local x, _, z = arm_point(e, point)
@@ -609,11 +641,7 @@ local function swing(e)
     if x ~= nil and e:sca_struck(x, y + 0x96, z, 400, 0x8000) then
         e:routines(1, 6, 0, 0)
         e:set_var(CNT_21A, 0x1E)
-        -- Four sparks at the arm; their effects aren't ported, but the three
-        -- `Rnd`s between them are drawn.
-        e:rnd()
-        e:rnd()
-        e:rnd()
+        wall_sparks(e, { x, y + 0x96, z })
     end
 end
 
@@ -730,11 +758,7 @@ local function charge_swing(e)
         if x ~= nil and e:sca_struck(x, y, z, 200, 0x8000) then
             e:routines(1, 6, 0, 0)
             e:set_var(CNT_21A, 0x1E)
-            -- Four sparks at the arm, not ported; the three `Rnd`s between
-            -- them are drawn.
-            e:rnd()
-            e:rnd()
-            e:rnd()
+            wall_sparks(e)
             return
         end
     end
@@ -841,9 +865,11 @@ local function charge(e)
             e:set_routine(2, 8)
         end
         if e:now_seq() & 0x20000 ~= 0 and e:timer(3) == 0 then
-            -- Its blood at the player's parts 0 and 8 isn't ported.
             e:sound(1)
             e:set_timer(3, 1)
+            local dir = i16(e:angle())
+            e:player_part_effect(0, 2, 0x1000, dir, 0, 0, 0, 0)
+            e:player_part_effect(0, 2, 0x1000, dir, 8, 0, 0, 0)
         end
         e:add_speed_xz()
     elseif sub == 8 or sub == 9 then
@@ -930,23 +956,29 @@ local function back_off(e)
     end
 end
 
--- Room 303's (`scd_var_room` 3) points for routine 9, where `Root_ck` sends
--- it, and the areas (`Hani_ck`: `x`, `z`, width, depth) where it turns to
--- each one's heading and falls once it meets a wall. The other rooms' tables
--- (two points) aren't here.
-local ESCAPE_POINTS <const> = {
+-- Routine 9's points, where `Root_ck` sends it, and the areas (`Hani_ck`: `x`,
+-- `z`, width, depth) where it turns to each one's heading and falls once it
+-- meets a wall: room 303's (`scd_var_room` 3, `0x52a270` and `0x52a294`), and
+-- the others' (`0x52a268` and `0x52a284`), which are 309's.
+local ESCAPE_POINTS_303 <const> = {
     [0] = { -25000, -25400 },
     { -12200, -25300 },
     { -17800, -19700 },
     { -23600, -14500 },
     { -12300, -14500 },
 }
-local ESCAPE_AREAS <const> = {
+local ESCAPE_AREAS_303 <const> = {
     [0] = { -25500, -26500, 4100, 2700, 0xC00 },
     { -14100, -26600, 3000, 2500, 0xC00 },
     { -19200, -21400, 2700, 3800, 0 },
     { -25300, -15600, 3900, 2400, 0x400 },
     { -14500, -15600, 3400, 2700, 0x400 },
+}
+local ESCAPE_POINTS <const> = { [0] = { -8800, -8000 }, { -8800, 1200 } }
+-- Their headings (`0x689634`) are memory nothing in the original writes.
+local ESCAPE_AREAS <const> = {
+    [0] = { -12000, -17000, 6200, 19400, 0 },
+    { -18100, -1400, 5200, 6300, 0 },
 }
 
 local function in_area(x, z, area)
@@ -956,45 +988,44 @@ end
 
 -- Routine 9 (`0x48c1c0`): after its death it limps (clip 14) toward the
 -- nearest point, and in one of the areas it turns to the area's heading and
--- walks on; when it faces that way and a wall stops it (`Sca_info`'s 1), it
--- falls (clip 16) and its life goes to -1. Its life stays 0 until then.
+-- walks on; when it faces that way and a wall stops it (`Sca_info`'s 1), and
+-- outside 303 it is at -0x2133 or above on x, it falls (clip 16) and its life
+-- goes to -1. Its life stays 0 until then.
 local function escape(e)
     local sub = e:routine(2)
     local room3 = e:room_code() & 0xFF == 3
     if sub == 0 then
         e:clip(0xE, 0, 0x1F)
         e:set_routine(2, 1)
-        if room3 then
-            local x, _, z = e:pos()
-            local best = 0x7FFFFFFF
-            for index = 4, 0, -1 do
-                local point = ESCAPE_POINTS[index]
-                local far = e:hypot(x - point[1], z - point[2])
-                if far < best then
-                    e:set_var(ESCAPE, index)
-                    best = far
-                end
+        local points = room3 and ESCAPE_POINTS_303 or ESCAPE_POINTS
+        local x, _, z = e:pos()
+        local best = 0x7FFFFFFF
+        for index = #points, 0, -1 do
+            local point = points[index]
+            local far = e:hypot(x - point[1], z - point[2])
+            if far < best then
+                e:set_var(ESCAPE, index)
+                best = far
             end
-            local point = ESCAPE_POINTS[e:var(ESCAPE) & 0xF]
-            e:set_var(ROOT_X, point[1])
-            e:set_var(ROOT_Z, point[2])
         end
+        local point = points[e:var(ESCAPE) & 0xF]
+        e:set_var(ROOT_X, point[1])
+        e:set_var(ROOT_Z, point[2])
         e:set_var(FLAGS, e:var(FLAGS) | 8)
         sub = 1
     end
     if sub == 1 then
-        if room3 then
-            local x, _, z = e:pos()
-            for index = 4, 0, -1 do
-                local area = ESCAPE_AREAS[index]
-                if in_area(x, z, area) then
-                    e:set_routine(2, 2)
-                    e:set_timer(1, area[5])
-                end
+        local areas = room3 and ESCAPE_AREAS_303 or ESCAPE_AREAS
+        local x, _, z = e:pos()
+        for index = #areas, 0, -1 do
+            local area = areas[index]
+            if in_area(x, z, area) then
+                e:set_routine(2, 2)
+                e:set_timer(1, area[5])
             end
         end
-        local x, z = e:dest()
-        e:goto_point(x, z, 0x10)
+        local to_x, to_z = e:dest()
+        e:goto_point(to_x, to_z, 0x10)
         play(e)
         e:set_life(0)
     elseif sub == 2 then
@@ -1002,7 +1033,7 @@ local function escape(e)
         e:goto_angle(heading, 0x20)
         -- `Goto01_ck`: whether it faces the heading within 0x10.
         local off = ((heading - e:angle()) + 0x10) & 0xFFF
-        if off < 0x20 and e:sca_info() & 1 ~= 0 then
+        if off < 0x20 and e:sca_info() & 1 ~= 0 and (room3 or e:pos() >= -0x2133) then
             e:set_routine(2, 3)
             e:set_be_flg(e:be_flg() | 8)
         end
@@ -1024,8 +1055,7 @@ end
 
 -- The blood of a hit (`FUN_0048dc70`'s and `FUN_0048f050`'s start): two
 -- drops beside part 1, turned toward the player, higher for a shot at the
--- head, and `Snd_se_enem` 8. The other weapons' blood (9 to 0xb, 0x11) isn't
--- here: arklay's player doesn't fire them yet. A magnum's starts its spurt.
+-- head, and `Snd_se_enem` 8. A magnum's starts its spurt.
 -- The flamethrower's (0x10) draws the place's `Rnd`s but makes no drops.
 local function hit_blood(e, weapon)
     local dir = e:direction_to_player()
@@ -1053,15 +1083,47 @@ local function hit_blood(e, weapon)
     end
 end
 
--- `FUN_0048e060`, a flame's (and 0xa's) blood: four of kind 5, row 4 at
--- parts 2, 0, 5 and 15 (`+0x1a0`, `+0x48`, `+0x3a4` and `+0xa5c` into the
--- parts, which are 0xac long), each its own size from a `Rnd`, turned as
--- G1 faces.
-local function flame_blood(e)
+-- What the launchers' rounds and the flamethrower set off on it: effects on
+-- the parts' `Workm`s, each its part, kind, row and size, to which a `Rnd`
+-- adds up to 0x3fc.
+local WEAPON_EFFECTS <const> = {
+    -- `FUN_0048e2f0`: a grenade.
+    [9] = {
+        { 2, 5, 4, 0x1000 }, { 0, 5, 4, 0x13E8 }, { 15, 5, 4, 0x830 },
+        { 2, 4, 0xF, 0x1000 }, { 0, 4, 0xF, 0x830 }, { 15, 4, 0xF, 0x448 },
+    },
+    -- `FUN_0048e060`: a flame round, and the flamethrower (0x10).
+    [0xA] = { { 2, 5, 4, 0x17D0 }, { 0, 5, 4, 0x1FA0 }, { 5, 5, 4, 0x1000 }, { 15, 5, 4, 0x1000 } },
+    -- `FUN_0048e140`: an acid round.
+    [0xB] = {
+        { 2, 4, 0xF, 0x17D0 }, { 0, 4, 0xF, 0x1FA0 }, { 5, 4, 0xF, 0x1000 },
+        { 15, 4, 0xF, 0x1000 }, { 10, 4, 0xF, 0x17D0 }, { 3, 4, 0xF, 0x1000 },
+        { 3, 4, 0xF, 0x1000 }, { 7, 4, 0xF, 0x1000 },
+    },
+    -- `FUN_0048e430`: a rocket.
+    [0x11] = {
+        { 2, 5, 4, 0x3AF8 }, { 0, 5, 4, 0x2770 }, { 1, 5, 4, 0x1FA0 }, { 3, 5, 4, 0x1FA0 },
+        { 5, 5, 4, 0x1FA0 }, { 8, 5, 4, 0x1FA0 }, { 2, 4, 0xF, 0x17D0 }, { 0, 4, 0xF, 0x17D0 },
+    },
+}
+
+local function weapon_effects(e, weapon)
     local dir = i16(e:angle())
-    for _, part in ipairs({ { 2, 0x17D0 }, { 0, 0x1FA0 }, { 5, 0x1000 }, { 15, 0x1000 } }) do
-        e:effect(5, 4, e:rnd() * 4 + part[2], dir, part[1], 0, 0, 0)
+    for _, effect in ipairs(WEAPON_EFFECTS[weapon] or {}) do
+        e:effect(effect[2], effect[3], e:rnd() * 4 + effect[4], dir, effect[1], 0, 0, 0)
     end
+end
+
+-- A launcher's round sets its off in the first band only (`Damage_no` below
+-- 3), as it hits and as it kills.
+local function round_effects(e, weapon)
+    if e:damage_no() < 3 then
+        weapon_effects(e, weapon)
+    end
+end
+
+local function flame_blood(e)
+    weapon_effects(e, 0xA)
 end
 
 -- `FUN_0048e5e0`, the spark shot's (0xE) sparks, turned as G1 faces: seven
@@ -1260,6 +1322,7 @@ local function hurt(e)
     hit_blood(e, weapon)
     e:set_var(HURT, 1)
     e:set_var(HURT_221, 0)
+    round_effects(e, weapon)
     -- A flame bleeds at most once in 0x2d ticks (`+0x22c`).
     if weapon == 0x10 and e:var(CNT_22C) == 0 then
         flame_blood(e)
@@ -1351,6 +1414,7 @@ local function death(e)
         e:set_var(HURT_221, 0)
         e:set_died()
         local weapon = e:routine(1)
+        round_effects(e, weapon)
         if weapon == 0xE then
             sparks(e)
         end
@@ -1407,6 +1471,7 @@ local function dying(e)
     if e:var(FLAGS) & 0x10 ~= 0 and e:routine(2) == 0 then
         local weapon = e:routine(1)
         hit_blood(e, weapon)
+        round_effects(e, weapon)
         if weapon == 0xE then
             sparks(e)
         end
@@ -1507,9 +1572,54 @@ local function spray(e)
     end
 end
 
--- The parts routine 11's case 0 hides (`0x4000`: posed, not drawn): of the
--- first sixteen, all but 4 to 6 and 10 to 15.
+-- Case 0 of routines 11 and 13: of the first sixteen parts only 4 to 6 and 10
+-- to 15 are drawn (the rest have `0x4000`: posed, not drawn), and the eye is
+-- swollen to 0x1000 (words 3 and 4 only: the model's word 5 stays).
 local LANDING_HIDDEN <const> = 0xFFFF & ~(0x70 | 0xFC00)
+local function show_arm_and_eye(e)
+    e:set_unseen_parts(e:unseen_parts() & ~0xFFFF | LANDING_HIDDEN)
+    e:set_var(W4, 0)
+    e:set_var(EYE, 0x1000)
+    morph_part(e, EYE_PART, 0, 0x1000)
+end
+
+-- `Sce_free0`'s bit 1 in routine 11 and 3 in 13: the eye shrinks by 10 more
+-- each tick (`Timer3`), up to 900, to nothing.
+local function shrink_eye(e)
+    local count = e:timer(3)
+    local weight = i16(e:var(EYE) - count * 10)
+    if count < 0x5A then
+        e:set_timer(3, count + 1)
+    end
+    if weight < 0 then
+        weight = 0
+    end
+    e:set_var(EYE, weight)
+    eye_morph(e, weight)
+end
+
+-- `Sce_free0`'s bit 8 in both: it swells the same way (`Timer2`), to 0x1000.
+local function swell_eye(e)
+    local count = timer2_signed(e)
+    local weight = i16(e:var(EYE) + count * 10)
+    if count < 0x5A then
+        e:set_timer(2, count + 1)
+    end
+    if weight > 0x1000 then
+        weight = 0x1000
+    end
+    e:set_var(EYE, weight)
+    eye_morph(e, weight)
+end
+
+-- Parts 1 and 2 swell by `BYTE_0052a350` on `+0x21e`'s count, as routines 11
+-- to 13 end.
+local function swell_body(e)
+    local weight = 0x1000 - SWELL[e:var(WAVE)] * 5
+    e:set_var(W1, weight)
+    e:set_var(W2, weight)
+    morph_body(e)
+end
 
 -- Routine 11 (`0x48ccb0`): room 219's landing (`Type` 2), which the room's
 -- script drives through `Sce_free0`. It holds clip 20's first frame until
@@ -1533,11 +1643,7 @@ local function landing(e)
         e:set_var(CNT_219, 0)
         e:set_var(SPRAY_T0, 0)
         e:set_var(SPRAY_T1, 0)
-        e:set_unseen_parts(e:unseen_parts() & ~0xFFFF | LANDING_HIDDEN)
-        e:set_var(W4, 0)
-        e:set_var(EYE, 0x1000)
-        -- Words 3 and 4 only: the model's word 5 stays.
-        morph_part(e, EYE_PART, 0, 0x1000)
+        show_arm_and_eye(e)
         sub = 1
     end
     if sub == 1 then
@@ -1650,39 +1756,17 @@ local function landing(e)
         e:set_var(DROP_W4, i16(e:var(DROP_W4) + (sub == 8 and 0x40 or -0x40)))
         drop_morph(e)
         if free & 2 ~= 0 then
-            local count = e:timer(3)
-            local eye_weight = i16(e:var(EYE) - count * 10)
-            if count < 0x5A then
-                e:set_timer(3, count + 1)
-            end
-            if eye_weight < 0 then
-                eye_weight = 0
-            end
-            e:set_var(EYE, eye_weight)
-            eye_morph(e, eye_weight)
+            shrink_eye(e)
         end
         if free & 4 ~= 0 then
             play(e)
         end
     end
     if free & 0x100 ~= 0 then
-        local count = timer2_signed(e)
-        local eye_weight = i16(e:var(EYE) + count * 10)
-        if count < 0x5A then
-            e:set_timer(2, count + 1)
-        end
-        if eye_weight > 0x1000 then
-            eye_weight = 0x1000
-        end
-        e:set_var(EYE, eye_weight)
-        eye_morph(e, eye_weight)
+        swell_eye(e)
     end
     spray(e)
-    -- Parts 1 and 2 swell by `BYTE_0052a350` on `+0x21e`'s count.
-    local weight = 0x1000 - SWELL[e:var(WAVE)] * 5
-    e:set_var(W1, weight)
-    e:set_var(W2, weight)
-    morph_body(e)
+    swell_body(e)
 end
 
 -- Routine 12 (`0x48d710`): room 30A's lift (`Type` 3), as the room's script
@@ -1722,10 +1806,64 @@ local function lift(e)
     if bit and e:sce_free(0) & bit ~= 0 then
         e:set_routine(2, bit)
     end
-    local weight = 0x1000 - SWELL[e:var(WAVE)] * 5
-    e:set_var(W1, weight)
-    e:set_var(W2, weight)
-    morph_body(e)
+    swell_body(e)
+end
+
+-- Routine 13 (`0x48d890`): Ben's death in room 219 in scenario B (`Type` 4),
+-- as the room's script leads it with `Sce_free0`. It holds clip 1 until bit 0,
+-- plays it until bit 1, plays the room's own clip 0 once, holds clip 1 until
+-- bit 2, plays it until bit 4 and then holds clip 0's first frame. Bits 3 and
+-- 8 shrink and swell the eye; 0x20, 0x40 and 0x80 move its pupil
+-- (`Em30_me_yoko_a`, `Em30_me_tate_d`), which isn't drawn.
+local function murder(e)
+    local sub = e:routine(2)
+    local free = e:sce_free(0)
+    if sub == 0 then
+        set_clip(e, 1)
+        e:set_timer(0, 0x3C)
+        e:set_neck_flags(0)
+        e:set_timer(3, 0)
+        e:set_timer(2, 0)
+        if free & 1 ~= 0 then
+            e:set_routine(2, 1)
+        end
+        show_arm_and_eye(e)
+    elseif sub == 1 then
+        play(e)
+        if free & 2 ~= 0 then
+            e:set_routine(2, 2)
+        end
+    elseif sub == 2 or sub == 3 then
+        if sub == 2 then
+            set_clip(e, 0)
+            e:set_routine(2, 3)
+        end
+        e:spd_bank(2)
+        if e:joint_bank(2, 0x80) then
+            e:set_routine(2, 4)
+        end
+        e:add_speed_xz()
+    elseif sub == 4 then
+        set_clip(e, 1)
+        e:set_timer(0, 0x3C)
+        if free & 4 ~= 0 then
+            e:set_routine(2, 5)
+        end
+    elseif sub == 5 then
+        play(e)
+        if free & 0x10 ~= 0 then
+            e:set_routine(2, 6)
+            e:clip(0, 0, 0)
+            e:joint(0x80)
+        end
+    end
+    if free & 8 ~= 0 then
+        shrink_eye(e)
+    end
+    if free & 0x100 ~= 0 then
+        swell_eye(e)
+    end
+    swell_body(e)
 end
 
 -- `funcs_48AB5B` (before the clip) and `funcs_48AB72` (after it), by
@@ -1744,6 +1882,7 @@ local AFTER <const> = {
     [10] = scene,
     [11] = landing,
     [12] = lift,
+    [13] = murder,
 }
 
 -- `FUN_0048ff00`, `Type` 5's move: part 0x12 swells and shrinks by its two

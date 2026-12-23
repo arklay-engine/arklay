@@ -48,6 +48,9 @@ pub(crate) const BLOCK_LEN: usize = 24;
 const FRAME_LEN: usize = 8;
 /// The size of a tile record.
 const TILE_LEN: usize = 4;
+/// The billboards `Eff_sprt_trans`'s buffer holds for a frame: `0x3C00` bytes
+/// of `0x28`. The last one is never used.
+const BILLBOARDS: usize = 0x3C00 / 0x28;
 
 const FLAG_ANIMATE: u16 = 0x0001;
 const FLAG_INTEGRATE: u16 = 0x0002;
@@ -592,9 +595,6 @@ struct Slot {
     /// `+0x6c` when it points at a body's part's `Workm`: whose, which
     /// [`FLAG_FOLLOW`] copies into `hand` on each tick from [`Effects::anchors`].
     anchor: Option<Anchor>,
-    /// `+0x6c` when a script started it on a character's matrix that it
-    /// doesn't follow: whose, for `Esp_kill`.
-    work: Option<WorkMatrix>,
     /// `+0x6c` when `Esp_0E` or `Esp_3E` started it on its parent's copy of
     /// a matrix (`+0x4c`), which no script's `Get_matrix` names.
     on_slot_copy: bool,
@@ -625,11 +625,23 @@ pub enum MatrixKey {
     SlotCopy,
 }
 
-/// A body's part whose `Workm` an effect was started on (`Esp_call`'s matrix).
+/// A body's part whose `Workm` an effect was started on (`Esp_call`'s matrix),
+/// or its own `M` ([`OWN_M`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Anchor {
     pub body: Body,
     pub part: u8,
+}
+
+/// The [`Anchor::part`] of a work's own `M` (`+0x24`), whose place is the
+/// body's `Pos` itself.
+pub const OWN_M: u8 = 0xFF;
+
+impl Anchor {
+    /// The part, as [`WorkMatrix::part`] has it.
+    fn work_part(self) -> Option<usize> {
+        (self.part != OWN_M).then_some(usize::from(self.part))
+    }
 }
 
 /// Whose part an [`Anchor`] is on.
@@ -668,37 +680,19 @@ impl Slot {
         if let Some(object) = self.object {
             return MatrixKey::Twinkle(object);
         }
-        if let Some(work) = self.work {
-            return MatrixKey::Work(work);
-        }
-        match self.anchor {
-            Some(Anchor {
-                body: Body::Object(object),
-                ..
-            }) => MatrixKey::Object(object),
-            Some(Anchor {
-                body: Body::Player,
-                part,
-            }) => MatrixKey::Work(WorkMatrix {
-                slot: None,
-                part: Some(usize::from(part)),
-            }),
-            Some(Anchor {
-                body: Body::Enemy(slot),
-                part,
-            }) => MatrixKey::Work(WorkMatrix {
-                slot: Some(usize::from(slot)),
-                part: Some(usize::from(part)),
-            }),
-            Some(Anchor {
-                body: Body::Partner,
-                part,
-            }) => MatrixKey::Work(WorkMatrix {
-                slot: Some(crate::scd2::host::SPLAYER_SLOT),
-                part: Some(usize::from(part)),
-            }),
-            None => MatrixKey::Identity,
-        }
+        let Some(anchor) = self.anchor else {
+            return MatrixKey::Identity;
+        };
+        let slot = match anchor.body {
+            Body::Object(object) => return MatrixKey::Object(object),
+            Body::Player => None,
+            Body::Enemy(slot) => Some(usize::from(slot)),
+            Body::Partner => Some(crate::scd2::host::SPLAYER_SLOT),
+        };
+        MatrixKey::Work(WorkMatrix {
+            slot,
+            part: anchor.work_part(),
+        })
     }
 
     /// The first half of a slot's death: `Esp_kill`.
@@ -1076,21 +1070,6 @@ impl Effects {
         Some(first)
     }
 
-    /// [`Self::call_placed`] on a character's matrix, the call's point
-    /// already placed on it: the slot and those that die with it keep whose
-    /// matrix it was, for `Esp_kill`.
-    pub(crate) fn call_placed_on_work(
-        &mut self,
-        call: EsprCall,
-        work: WorkMatrix,
-    ) -> Option<usize> {
-        let first = self.call_placed(call)?;
-        self.each_made(first, |slot| {
-            slot.work = Some(work);
-        });
-        Some(first)
-    }
-
     /// `Esp_call2`'s id (`+0x1d`), on a slot `Esp_call` just made and the
     /// slots that die with it.
     pub fn set_group(&mut self, first: usize, group: u8) {
@@ -1240,11 +1219,7 @@ impl Effects {
         dir: i16,
     ) -> Option<usize> {
         let Some(anchor) = parent.anchor else {
-            let first = self.call(kind, row, size, dir, parent.base, true)?;
-            self.each_made(first, |slot| {
-                slot.work = parent.work;
-            });
-            return Some(first);
+            return self.call(kind, row, size, dir, parent.base, true);
         };
         let matrix = self
             .anchors
@@ -1318,6 +1293,23 @@ impl Effects {
         let mut block = [0u8; BLOCK_LEN];
         block[18..20].copy_from_slice(&0x8001u16.to_le_bytes());
         self.enter_room(tests::bank_rows(kind, &[(row, &[block])]));
+    }
+
+    /// `count` effects of `tiles` billboards each at `at`, for other modules'
+    /// tests of the draw.
+    #[cfg(test)]
+    pub(crate) fn test_crowd(&mut self, tiles: u8, count: usize, at: [i16; 3]) {
+        self.enter_room(tests::bank_of_tiles(tiles));
+        for _ in 0..count {
+            let slot = self.call(7, 0, 0x1000, 0, at, false).unwrap();
+            self.slots[slot].pos = at;
+        }
+    }
+
+    /// How many slots are live, for other modules' tests.
+    #[cfg(test)]
+    pub(crate) fn test_live_count(&self) -> usize {
+        self.slots.iter().filter(|slot| slot.live()).count()
     }
 
     /// Whether a slot is live, for other modules' tests.
@@ -3501,6 +3493,36 @@ impl Effects {
         }
     }
 
+    /// `Eff_sprt_trans`'s pass over the slots, from the top of the pool down:
+    /// each effect in view takes a billboard for each of its frame's tiles
+    /// from the draw's buffer, and one that wouldn't fit is gone. In a room
+    /// with a mirror (`fg_status`'s `0x10000`) an effect needs room for its
+    /// reflection too. `Mirror_in_view` isn't ported, so the reflections
+    /// drawn aren't counted.
+    pub(crate) fn drop_past_buffer(&mut self, mirror: bool, in_view: impl Fn(i32, i32) -> bool) {
+        const DRAWN: u16 = FLAG_LIVE | FLAG_VISIBLE;
+        let mut used = 0;
+        for slot in self.slots.iter_mut().rev() {
+            if slot.flags & DRAWN != DRAWN {
+                continue;
+            }
+            let Some(sprite) = self.bank.sprites.get(&slot.kind) else {
+                continue;
+            };
+            let tiles = usize::from(sprite.frame(slot.frame)[1]);
+            let [x, _, z] = slot.pos.map(i32::from);
+            if tiles == 0 || !in_view(x, z) {
+                continue;
+            }
+            let needs = if mirror { tiles * 2 } else { tiles };
+            if used + needs < BILLBOARDS {
+                used += tiles;
+            } else {
+                slot.kill();
+            }
+        }
+    }
+
     /// What the slots that can draw sample.
     pub fn pages(&self) -> Vec<Page> {
         let mut pages = Vec::new();
@@ -3988,6 +4010,14 @@ pub(crate) fn test_following_bank() -> Arc<Bank> {
 pub(crate) mod tests {
     use super::*;
 
+    /// A fire of kind 7 whose first frame is `tiles` billboards.
+    pub(super) fn bank_of_tiles(tiles: u8) -> Arc<Bank> {
+        let mut bank = bank_of(7, &[fire_block()]);
+        let sprites = &mut Arc::get_mut(&mut bank).unwrap().sprites;
+        sprites.get_mut(&7).unwrap().frames[0][1] = tiles;
+        bank
+    }
+
     /// A one-type bank: two frames, one tile, and a row with one group of
     /// `blocks`.
     fn bank(blocks: &[[u8; BLOCK_LEN]]) -> Arc<Bank> {
@@ -4140,6 +4170,37 @@ pub(crate) mod tests {
         assert!(!gone.iter().any(|&slot| effects.slots[slot].live()));
     }
 
+    /// `Eff_sprt_trans`'s buffer: the effects are drawn from the top of the
+    /// pool down, a billboard a tile, and those that don't fit under 384 are
+    /// gone. One out of view takes none and stays. A mirror's room asks for
+    /// twice as many (`g1_acid_309`, tick 468).
+    #[test]
+    fn the_draw_drops_the_effects_past_its_buffer() {
+        let left = |tiles: u8, mirror: bool| {
+            let mut effects = Effects::default();
+            effects.enter_room(bank_of_tiles(tiles));
+            let hidden = effects.call(7, 0, 0x1000, 0, [9000, 0, 0], false).unwrap();
+            effects.slots[hidden].pos = [9000, 0, 0];
+            for _ in 0..30 {
+                effects.call(7, 0, 0x1000, 0, [0; 3], false).unwrap();
+            }
+            effects.drop_past_buffer(mirror, |x, _| x == 0);
+            assert!(effects.slots[hidden].live());
+            let live: Vec<usize> = (0..POOL_SIZE)
+                .filter(|&slot| effects.slots[slot].live())
+                .collect();
+            // Those called first, from the top down.
+            assert_eq!(live.last(), Some(&(POOL_SIZE - 1)));
+            assert_eq!(live.len(), POOL_SIZE - live[0]);
+            live.len() - 1
+        };
+        assert_eq!(left(12, false), 30);
+        assert_eq!(left(20, false), 19);
+        // Exactly 384 is one too many.
+        assert_eq!(left(16, false), 23);
+        assert_eq!(left(20, true), 18);
+    }
+
     /// `Esp_move` under `fg_stop`: only five kinds carry on.
     #[test]
     fn a_stopped_tick_moves_only_the_kinds_that_carry_on() {
@@ -4227,7 +4288,13 @@ pub(crate) mod tests {
             slot: Some(2),
             part: None,
         };
-        let on_zombie = effects.call_placed_on_work(call([0; 3]), zombie).unwrap();
+        let zombies_m = Anchor {
+            body: Body::Enemy(2),
+            part: OWN_M,
+        };
+        let on_zombie = effects
+            .call_placed_on_part(call([0; 3]), zombies_m, shelf)
+            .unwrap();
         // `Esp_0E`'s spark, on the hand effect's copy of the hand (`+0x4c`).
         let parent = effects.slots[on_hand];
         let spark = effects

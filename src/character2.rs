@@ -921,50 +921,46 @@ fn run_espr(
                         .unwrap_or_else(|| root_matrix(root.0, root.1))
                 }),
         };
-        // The player's `M` as the opcode read it, not where the pass left him.
-        let world = world.or(root).unwrap_or_else(|| {
+        // A body's `M` as the opcode read it, not where the pass left it.
+        let world = root.or(world).unwrap_or_else(|| {
             let player = &game.entities[0];
             root_matrix(player.pos, player.angle)
         });
-        if let Some(part) = matrix.part {
-            // A part's `Workm`: the slot keeps the pointer, and one that
-            // follows it reads this tick's draw.
-            let body = match matrix.slot {
-                None => crate::esp2::Body::Player,
-                Some(crate::scd2::host::SPLAYER_SLOT) => crate::esp2::Body::Partner,
-                Some(slot) => crate::esp2::Body::Enemy(slot as u8),
-            };
-            let anchor = crate::esp2::Anchor {
-                body,
-                part: part as u8,
-            };
-            return game.re2.effects.call_placed_on_part(call, anchor, world);
-        }
-        let at = place_on(&world, call.at);
-        let work = crate::esp2::WorkMatrix {
-            slot: matrix.slot,
-            part: matrix.part,
+        // The slot keeps the pointer to the part's `Workm` or the body's `M`,
+        // and one that follows it reads this tick's draw.
+        let body = match matrix.slot {
+            None => crate::esp2::Body::Player,
+            Some(crate::scd2::host::SPLAYER_SLOT) => crate::esp2::Body::Partner,
+            Some(slot) => crate::esp2::Body::Enemy(slot as u8),
         };
-        game.re2
-            .effects
-            .call_placed_on_work(EsprCall { at, ..call }, work)
+        let anchor = crate::esp2::Anchor {
+            body,
+            part: matrix.part.map_or(crate::esp2::OWN_M, |part| part as u8),
+        };
+        game.re2.effects.call_placed_on_part(call, anchor, world)
     }
 }
 
-/// `Get_matrix`'s matrix applied to the call's vector: where in the world
-/// the effect starts.
-fn place_on(world: &player2::Matrix, at: [i16; 3]) -> [i16; 3] {
-    let at = at.map(i32::from);
-    std::array::from_fn(|axis| {
-        let turned: i32 = (0..3).map(|i| i32::from(world.m[axis][i]) * at[i]).sum();
-        (world.t[axis] + (turned >> 12)) as i16
-    })
-}
-
-fn root_matrix(pos: [i32; 3], angle: u16) -> player2::Matrix {
+pub(crate) fn root_matrix(pos: [i32; 3], angle: u16) -> player2::Matrix {
     player2::Matrix {
         m: player2::rot_matrix([0, angle as i16, 0]),
         t: pos,
+    }
+}
+
+/// A body's own `M` before its draw: where it is now, turned as the last
+/// draw's `RotMatrix` left it.
+pub(crate) fn own_matrix(character: &Character) -> player2::Matrix {
+    let work = &character.work;
+    let last = character
+        .zombie
+        .as_ref()
+        .and_then(crate::zombie2::Zombie::last_turn);
+    player2::Matrix {
+        m: last
+            .or(work.drawn_turn)
+            .unwrap_or_else(|| work.body_rotation(character.body.angle)),
+        t: character.body.pos,
     }
 }
 
@@ -1715,6 +1711,7 @@ pub fn init(
             .first_mut()
             .map(|player| (player.pos, player.angle, &mut player.health));
         game.re2.tick_effects(room.sca.as_ref(), player);
+        game.re2.draw_effects(room);
         run_load_stop(game, room, pack, npc_models, lua);
     }
 }
@@ -3110,8 +3107,14 @@ pub(crate) mod tests {
         work.parts[8] = Some(turned);
         let world = work.workm(8).unwrap();
         assert_eq!(world, turned);
-        assert_eq!(place_on(&world, [0, 0, 100]), [200, -1500, 200]);
-        assert_eq!(place_on(&world, [100, 0, 0]), [100, -1500, 100]);
+        assert_eq!(
+            crate::esp2::apply_matrix(&world, [0, 0, 100]),
+            [200, -1500, 200]
+        );
+        assert_eq!(
+            crate::esp2::apply_matrix(&world, [100, 0, 0]),
+            [100, -1500, 100]
+        );
     }
 
     /// `pl_mv05_w1_t2` calls `Shoot_camera` on the shot's first tick, before
@@ -4021,6 +4024,44 @@ pub(crate) mod tests {
             assert_ne!(neck, on[tick].1, "tick {tick}");
         }
         assert_ne!(off[0].1, off[1].1, "it flies");
+    }
+
+    /// `e:effect_posed` starts the effect where the routine moved the part's
+    /// matrix, when it did, as G1's arm at a wall does.
+    #[test]
+    fn a_posed_effect_starts_where_its_matrix_was_moved() {
+        let mut writer = crate::pack::PackWriter::new();
+        let script = b"function update(e)
+            e:clip(0, 0, 0)
+            e:joint(0x100)
+            e:effect_posed(1, 6, 0x1000, 0, 6, 6, 0, 0, 0, { 500, -600, 700 })
+        end";
+        writer.add("enemy/30/enemy.lua", script.to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut body = sherry(0);
+        body.id = crate::zombie2::G1_ID;
+        body.model = body.id;
+        body.partner = None;
+        body.work.routine = [1, 0, 0, 0];
+        let mut game = GameState::default();
+        game.re2.effects.test_enter_room_with(1, 6);
+        let mut zombie = crate::zombie2::Zombie::default();
+        let _ = run_zombie(
+            &mut game,
+            &RoomState::default(),
+            &pack,
+            Some(&mut lua),
+            &mut body,
+            &mut zombie,
+            0,
+            &posable_model(),
+            false,
+            false,
+        );
+        game.re2.effects.tick(&mut Default::default(), None);
+        let trace = game.re2.effects.trace_field();
+        assert!(trace.ends_with(",500,-600,700"), "{trace}");
     }
 
     /// `e:in_cut_view` tests the view of the cut on screen, which on the tick

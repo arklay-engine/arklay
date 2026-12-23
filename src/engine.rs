@@ -5650,6 +5650,7 @@ impl GameSession {
             } else {
                 re2.tick_effects_as(effects_stopped, self.loaded.room.sca.as_ref(), player);
             }
+            re2.draw_effects(&self.loaded.room);
             // `Esp_0E`'s flash: `Fade_set(0x100, 0)` and `Fade_adjust` on fade
             // 0, as the game over's white, or `Fade_off`.
             if let Some(level) = self.game.re2.effects.fade.take() {
@@ -9865,6 +9866,7 @@ impl GameSession {
         self.game
             .re2
             .tick_effects_as(stopped, self.loaded.room.sca.as_ref(), player);
+        self.game.re2.draw_effects(&self.loaded.room);
     }
 
     /// A `Game_loop` pass under `fg_stop` outside the room's own tick: each
