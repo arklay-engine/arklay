@@ -645,7 +645,7 @@ pub struct Work {
     /// `Timer0`, `Timer1` and `Timer2` of the held states.
     pub timers: [u16; 3],
     /// `At_em_flg` (`+0xE`): the bodies `Oba_ck_em2` found the player
-    /// touching, a bit each ([`at_em_bit`]).
+    /// touching, a bit each (`at_em_bit`).
     pub at_em_flg: u16,
     /// `Atd[0]`, as the last `Oba_ck_em2` left it: the box the bodies push
     /// against, which does not follow a hit that moves the player afterwards.
