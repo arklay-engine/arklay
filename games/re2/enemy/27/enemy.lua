@@ -1145,6 +1145,8 @@ local function fade(e)
         local t = (e:timer(0) + 1) & 0xFFFF
         e:set_timer(0, t)
         if t == 0x1F then
+            -- `Attribute` 2: light added to the frame from here on.
+            e:set_added_parts(0x3FF)
             rgb_sub(e, 0x103010)
         end
         if i16(t) > 0x1E then

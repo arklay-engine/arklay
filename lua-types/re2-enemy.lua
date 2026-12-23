@@ -830,6 +830,11 @@ function Re2EnemyApi:unseen_parts() end
 ---@param parts integer A 32-bit mask, bit `n` for part `n`.
 function Re2EnemyApi:set_unseen_parts(parts) end
 
+---Set which parts are drawn as light added to the frame (their `Attribute`'s
+---2), so that one whose `Poly_rgb` is 0 doesn't show.
+---@param parts integer A 32-bit mask, bit `n` for part `n`.
+function Re2EnemyApi:set_added_parts(parts) end
+
 ---Write this tick's pose of a part as its drawn place (`Workm`), which the
 ---draw only writes after the move: an `e:effect` on the part then starts on
 ---this tick's pose. Nothing happens without a pose of the part.

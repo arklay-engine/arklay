@@ -582,6 +582,9 @@ pub struct Work {
     /// composes their `Workm` and their children's, and sends none of their
     /// polygons. G2's body above the cable car is so, but for its arm.
     pub unseen_parts: u32,
+    /// The parts whose `Attribute` has 2, by bit: `MarniSortEmdGallery` adds
+    /// their polygons to the frame (`0x200000`), so a black one doesn't show.
+    pub added_parts: u32,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
     /// down every tick, 7 again after 0. A script that makes the work a
@@ -1520,6 +1523,7 @@ impl Default for Work {
             bank: Bank::Weapon,
             hidden_parts: 0,
             unseen_parts: 0,
+            added_parts: 0,
             root_turn: 0,
             parts_at: None,
             parts_angle: 0,

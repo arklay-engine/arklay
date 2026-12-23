@@ -20158,6 +20158,27 @@ fn re2_tongue(
     Some((mesh, vec![joint]))
 }
 
+/// A character's mesh with the packets of `parts`, by bit, added to the frame
+/// (`Attribute` 2); none where there are none.
+fn re2_added(mesh: &crate::model::Tmd, parts: u32) -> Option<crate::model::Tmd> {
+    if parts == 0 {
+        return None;
+    }
+    let mut mesh = mesh.clone();
+    for (part, object) in mesh.objects.iter_mut().enumerate().take(32) {
+        if parts & 1 << part != 0 {
+            object.prims.iter_mut().for_each(add_to_the_frame);
+        }
+    }
+    Some(mesh)
+}
+
+/// `MarniSortEmdGallery`'s `0x200000`.
+fn add_to_the_frame(prim: &mut crate::model::TmdPrim) {
+    prim.blend = true;
+    prim.mix = crate::model::PacketMix::Add;
+}
+
 /// The parts `Spl_chenge00`'s fade adds to Marvin's: the other set of meshes
 /// at their joints, in the model's own places (its texture layout goes by the
 /// object).
@@ -20180,10 +20201,7 @@ fn re2_marvin_added(
             continue;
         }
         let mut object = object.clone();
-        for prim in &mut object.prims {
-            prim.blend = true;
-            prim.mix = crate::model::PacketMix::Add;
-        }
+        object.prims.iter_mut().for_each(add_to_the_frame);
         objects[mesh] = object;
         places[mesh] = place;
     }
@@ -26207,6 +26225,10 @@ fn render_frame_on(
             if let Some(bent) = skin.bent(mesh, &joints) {
                 shaped = Some(Arc::new(bent));
             }
+        }
+        let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+        if let Some(added) = re2_added(mesh, character.work.added_parts) {
+            shaped = Some(Arc::new(added));
         }
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
@@ -53340,6 +53362,50 @@ end
         assert_eq!(edited.mix, mix);
         loaded.restore(&mut room);
         assert_eq!(room.object_models[0].model.objects[0].prims[0], prim);
+    }
+
+    /// `Attribute` 2 on a part has every packet of it, and of no other, added
+    /// to the frame: the G adult's broken arm and a dead embryo fade so.
+    #[test]
+    fn a_parts_attribute_2_adds_its_packets_to_the_frame() {
+        use crate::model::{PacketMix, Tmd, TmdObject, TmdPrim};
+        let prim = TmdPrim {
+            vertices: [0; 3],
+            normals: [0; 3],
+            uv: [[0; 2]; 3],
+            clut: 0,
+            tsb: 0,
+            textured: true,
+            blend: false,
+            mix: PacketMix::Weighted,
+            raw_y: false,
+            flat_color: None,
+            quad: None,
+            uv_nudge: [0; 3],
+        };
+        let object = TmdObject {
+            prims: vec![prim; 2],
+            ..TmdObject::default()
+        };
+        let mesh = Tmd {
+            objects: vec![object; 3],
+        };
+        assert_eq!(re2_added(&mesh, 0), None);
+        let added = re2_added(&mesh, 0b10).unwrap();
+        for (part, object) in added.objects.iter().enumerate() {
+            let mix = if part == 1 {
+                (true, PacketMix::Add)
+            } else {
+                (false, PacketMix::Weighted)
+            };
+            assert_eq!(object.prims.len(), 2);
+            assert!(
+                object
+                    .prims
+                    .iter()
+                    .all(|prim| (prim.blend, prim.mix) == mix)
+            );
+        }
     }
 
     /// A drawer's open overwrites the close-up's view quad, the first zone

@@ -1633,6 +1633,11 @@ fn set_enemy_work(
                 character.work.hidden_parts = 0;
                 character.work.unseen_parts = 0;
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
+                character.work.added_parts = 0;
+                character.work.held_turns.clear();
+                if let Some(zombie) = character.zombie.as_mut() {
+                    zombie.start_parts_again();
+                }
                 *character
             }
             None => return,
@@ -7207,6 +7212,9 @@ pub(crate) mod tests {
         template.work.unseen_parts = 0x3FF;
         template.work.hidden_parts = 0x4;
         template.work.part_rgb[3] = 0x20_2020;
+        template.work.added_parts = 0x3FF;
+        template.work.held_turns = vec![(2, [[0; 3]; 3])];
+        template.zombie.as_mut().unwrap().stretch = vec![(3, [0; 3])];
         let parent = template.clone();
         let spawn = crate::zombie2::Spawn {
             slot: 1,
@@ -7225,6 +7233,9 @@ pub(crate) mod tests {
         assert_eq!(embryo.work.routine, [0; 4]);
         assert_eq!((embryo.work.unseen_parts, embryo.work.hidden_parts), (0, 0));
         assert_eq!(embryo.work.part_rgb, [player2::DEFAULT_PART_RGB; 32]);
+        assert_eq!(embryo.work.added_parts, 0);
+        assert_eq!(embryo.work.held_turns, []);
+        assert_eq!(embryo.zombie.as_ref().unwrap().stretch, []);
     }
 
     /// `Sce_em_set` seeds the turn with the work's number plus 2 (in 0 to

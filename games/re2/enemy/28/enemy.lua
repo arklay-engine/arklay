@@ -1399,6 +1399,7 @@ end
 
 -- The parts that come off in the break-up: 9, and those under it.
 local BRK_PARTS <const> = { 9, 10, 11, 12 }
+local BRK_BITS <const> = 0x1E00
 
 -- `step` on the `Poly_rgb` of parts 9 to 0xc, whose words are dwords.
 local function break_rgb(e, step)
@@ -1411,8 +1412,9 @@ end
 -- starts it): blood from the head in states 0 to 3, the colour's fade in 4 to
 -- 6, and the regrowth in 8. The draws are the original's. Part 9 leaves
 -- the skeleton (`Be_flg`'s 0x40) until state 6, with the parts under it, and
--- falls to the floor. The parts' sizes, but for where they put the parts
--- under them, only draw and are kept where they steer the states.
+-- falls to the floor, where it fades as light added to the frame. The parts'
+-- sizes, but for where they put the parts under them, only draw, which isn't
+-- ported: they are kept where they steer the states.
 local function breakup(e)
     local flags = e:var(B21E)
     if flags & 1 ~= 0 then
@@ -1478,6 +1480,9 @@ local function breakup(e)
         if state == 2 then
             e:set_var(BRK, 3)
             e:set_var(BRK_SIZE, 0x1000)
+            for part = 10, 12 do
+                e:stretch_part(part, 0x1000, 0x1000, 0x1000)
+            end
             e:set_var(BRK_T0, 0)
         end
         e:set_var(BRK_T0, e:var(BRK_T0) + 1)
@@ -1496,6 +1501,7 @@ local function breakup(e)
     elseif state == 4 or state == 5 then
         e:set_var(BRK, 5)
         if state == 4 then
+            e:set_added_parts(BRK_BITS)
             break_rgb(e, -0x2000)
         end
         if e:part_rgb(9) & 0xFF ~= 0 then
@@ -1511,6 +1517,7 @@ local function breakup(e)
             e:set_var(BRK, 7)
             e:set_var(BRK_T0, 0)
             e:join_part(9)
+            e:set_added_parts(0)
             for _, part in ipairs(BRK_PARTS) do
                 e:set_part_rgb(part, 0x508050)
                 if part ~= 9 then
