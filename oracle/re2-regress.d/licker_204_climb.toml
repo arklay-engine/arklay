@@ -1,0 +1,124 @@
+# Room 204's licker (`Type` 0x0510, so `Em22_Move`'s choice can send it up a wall when it has under 50 life, one draw
+# in four): the wounded climb (`Routine_1` 1, to the nearest wall, up it and on to the ceiling), the walk across the
+# ceiling until it is over the player (0x15) and the drop (0x0B), and the hits and deaths on the way up. `FUN_00467040`
+# and `FUN_00468320` pick the case by where it is: with the flag set as it goes on to the wall (0x40) a hit is the
+# plain one (`Em22_Damage` 0) and a death is `Em22_Die` 3; on the wall after that a hit is `Em22_Damage` 5 and a death
+# `Em22_Die` 4, both through the fall of clip 0x22. `Gunarea_chg`'s area (4 up to y -3470, then 1) and `Weapon_at_ck`'s
+# height bands (level to y -3500, up from -2000 to -7000 at most) decide together what a shot reaches: nothing on this
+# ceiling, at y -7781. The licker is out of the picture while it is up there, so only the trace checks that part
+
+# The handgun fight leaves it 40 life at tick 2259. It takes the climb at 2534, 2917 and 3238, is on the ceiling (y
+# -7781, then -7780) at 2642, 3020 and 3342, crosses it for 1, 1 and 23 ticks and drops; the shots on the way all miss
+[[run]]
+name = "licker_204_climb"
+room = "204"
+ticks = 3400
+sound = false
+setup_script = "licker_204_fight.lua"
+input = "licker_204_climb.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm0,zm1,zp,esp"
+expect = "match"
+requires = ["zm1.life == 40", "zm1.r1 == 1", "zm1.r1 == 21", "zm1.r1 == 11", "zm1.y == -7781", "zm1.y == -7780"]
+frames = [344, 3399]
+frame_stride = 8
+frame_max_mean = 0.30
+# the first climb and drop
+frame_windows = [[2534, 2678, 0.30]]
+record = "--warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 2 --give 0:2:200"
+
+# Aimed down, the handgun hits it twice as it goes on to the wall (2551 and 2581, 40 life to 26 and 12): `Em22_Damage` 0,
+# a tick each, and the climb goes on from where it was
+[[run]]
+name = "licker_204_climb_hits"
+room = "204"
+ticks = 2700
+sound = false
+setup_script = "licker_204_fight.lua"
+input = "licker_204_climb_hits.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm0,zm1,zp,esp"
+expect = "match"
+requires = ["zm1.r1 == 1", "zm1.life == 26", "zm1.life == 12", "zm1.r1 == 21", "zm1.r1 == 11"]
+frames = [344, 2699]
+frame_stride = 8
+frame_max_mean = 0.30
+record = "--warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 2 --give 0:2:200"
+
+# Aimed up, the handgun hits it on the wall at 2601 (y -3662, 40 life to 26): `Em22_Damage` 5 drops it (clip 0x22),
+# it lands, turns over and goes after the player at 2661 (`Routine_1` 0x13), and it climbs again at 2909
+[[run]]
+name = "licker_204_wall_hit"
+room = "204"
+ticks = 3100
+sound = false
+setup_script = "licker_204_fight.lua"
+input = "licker_204_wall_hit.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm0,zm1,zp,esp"
+expect = "match"
+requires = ["zm1.r1 == 1", "zm1.life == 26", "zm1.m0 == 34", "zm1.r1 == 21"]
+frames = [344, 3099]
+frame_stride = 8
+frame_max_mean = 0.30
+# the fall and the turn over
+frame_windows = [[2601, 2661, 0.35]]
+record = "--warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 2 --give 0:2:200"
+
+# The shotgun's first hit leaves it 31 life, and it takes the climb at 735. A level shot kills it as it goes on to the
+# wall (766): `Em22_Die` 3, clip 9 where it is
+[[run]]
+name = "licker_204_climb_kill"
+room = "204"
+ticks = 1100
+sound = false
+setup_script = "licker_204_shotgun.lua"
+input = "licker_204_climb_kill.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm0,zm1,zp,esp"
+expect = "match"
+requires = ["zm1.life == 31", "zm1.r1 == 1", "zm1.life == -19", "zm1.r0 == 3", "zm1.m0 == 11"]
+frames = [344, 1099]
+frame_stride = 8
+frame_max_mean = 0.30
+# the death, close to the camera
+frame_windows = [[766, 820, 0.40]]
+record = "--warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 7 --give 0:7:200"
+
+# A shot aimed up kills it on the wall (826, y -4238): `Em22_Die` 4, the fall of clip 0x22 to the floor (843), where
+# it stays
+[[run]]
+name = "licker_204_wall_kill"
+room = "204"
+ticks = 1200
+sound = false
+setup_script = "licker_204_shotgun.lua"
+input = "licker_204_wall_kill.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm0,zm1,zp,esp"
+expect = "match"
+requires = ["zm1.life == 31", "zm1.r1 == 1", "zm1.y == -4238", "zm1.life == -14", "zm1.r0 == 3", "zm1.m0 == 34", "zm1.m0 == 11"]
+frames = [344, 1199]
+frame_stride = 8
+frame_max_mean = 0.30
+# the fall, close to the camera
+frame_windows = [[826, 862, 0.45]]
+record = "--warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 7 --give 0:7:200"
+
+# Room 215 in scenario B (flag 1:1 has `init_00` set two lickers: slot 6 on the floor, slot 7 on the ceiling at y
+# -7200). The player stands still: the first walks up and slashes, bites and licks (2000 life to 1819), the second
+# hangs (`Routine_1` 0x0B) all through
+[[run]]
+name = "licker_215_stand"
+room = "215"
+ticks = 1500
+sound = false
+setup = { pos = [-25120, 0, -15435], angle = 377, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1]] }
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm6.id == 34", "zm7.id == 34", "zm7.y == -7200", "zm7.r1 == 11", "zm6.r1 == 9", "zm6.r1 == 10", "zm6.r1 == 8", "p.hp == 1878", "p.hp == 1819"]
+frames = [344, 1499]
+frame_stride = 8
+frame_max_mean = 0.15
+record = "--warp 215:-25120:0:-15435:377 --flag 1:1 --life 2000"
