@@ -48,7 +48,7 @@ const fn swing(point: i16, fall: i16, pull: i32, loss: i32, rest: i32) -> Swing 
     }
 }
 
-/// `Pl_init`'s and `Spl_in51`'s places, and `Op_PartsSort05`'s numbers.
+/// `Pl_init`'s places (and `Spl_in51`'s), and `Op_PartsSort05`'s numbers.
 static PONYTAIL: [Part; 4] = [
     Part {
         at: [-40, -0x170, 0],
@@ -128,12 +128,15 @@ pub struct Strands {
 }
 
 impl Strands {
-    /// `Pl_init` (and `Spl_in51`): the parts stop, and lose the way they
-    /// face. Where they hang stays.
+    /// `Pl_init`: the parts stop, and the ponytail's lose the way they face,
+    /// Sherry's its whole turn. Where they hang stays.
     pub fn init(&mut self) {
         for part in &mut self.parts {
             part.step = [0; 2];
-            part.turn[1] = 0;
+            match self.hair {
+                Some(Hair::Waist) => part.turn = [0; 3],
+                _ => part.turn[1] = 0,
+            }
         }
     }
 
@@ -157,10 +160,7 @@ impl Strands {
 
     /// The parts' places for the draw.
     pub fn worlds(&self) -> impl Iterator<Item = Mat4x3> + '_ {
-        self.parts.iter().map(|part| Mat4x3 {
-            r: part.world.m.map(|row| row.map(i32::from)),
-            t: part.world.t,
-        })
+        self.parts.iter().map(|part| part.world.drawn())
     }
 }
 
@@ -380,6 +380,38 @@ mod tests {
             assert_eq!(now.turn, [was.turn[0], 0, was.turn[2]]);
             assert_eq!(now.world, was.world);
         }
+        let mut strands = Strands::default();
+        let (body, yaw) = parent(3);
+        strands.swing(Some(Hair::Waist), Some(body), yaw);
+        let was = strands.parts[0];
+        strands.init();
+        let now = strands.parts[0];
+        assert_eq!((now.step, now.turn), ([0; 2], [0; 3]));
+        assert_eq!(now.world, was.world);
+    }
+
+    /// The draw has a part lean the way the swing did: a joint turned the same
+    /// way composes a place down it where the swing's own matrix puts it.
+    #[test]
+    fn the_draw_leans_as_the_swing_does() {
+        let mut strands = Strands::default();
+        for k in 0..8 {
+            let (parent, yaw) = parent(k);
+            strands.swing(Some(Hair::Ponytail), Some(parent), yaw);
+        }
+        let world = strands.parts[3].world;
+        let down = |t| crate::anim::Mat4x3 {
+            r: crate::anim::IDENTITY_MATRIX,
+            t,
+        };
+        let drawn = strands.worlds().last().unwrap();
+        let tip = crate::anim::compose(&drawn, &down([0, 300, 0])).t;
+        let swung = apply_matrix(&world.m, [0, 300, 0]);
+        for axis in 0..3 {
+            let expected = world.t[axis] + swung[axis];
+            assert!((tip[axis] - expected).abs() <= 1, "{tip:?} {swung:?}");
+        }
+        assert!(swung[0].abs().max(swung[2].abs()) > 100, "it leans");
     }
 
     /// Without hair there are no parts, and hair that comes back starts anew.

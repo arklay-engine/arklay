@@ -1430,6 +1430,20 @@ pub(crate) struct Magazine {
     bounces: u8,
 }
 
+#[cfg(test)]
+impl Magazine {
+    /// One at rest there.
+    pub(crate) fn at(matrix: Matrix) -> Self {
+        Self {
+            matrix,
+            speed: [0; 2],
+            ground: 0,
+            fall: 0,
+            bounces: 0,
+        }
+    }
+}
+
 impl Work {
     /// `Om_move`'s end with no `pOn_om`: `Status_flg` loses `0x0600`, which
     /// `Set_room` clears with `pOn_om` too.
@@ -9723,6 +9737,14 @@ pub(crate) struct Matrix {
 }
 
 impl Matrix {
+    /// The matrix as the draw has its joints, turned with Y flipped.
+    pub(crate) fn drawn(&self) -> crate::anim::Mat4x3 {
+        crate::anim::Mat4x3 {
+            r: flip_y(self.m.map(|row| row.map(i32::from))),
+            t: self.t,
+        }
+    }
+
     /// `MulLMatrix`: `self` as seen from `root`.
     pub(crate) fn relative_to(&self, root: &Matrix) -> Matrix {
         let transposed: [[i16; 3]; 3] =
@@ -11402,6 +11424,89 @@ mod tests {
         neck.apply(&mut pose);
         assert_eq!(pose, rest);
         assert_eq!((neck.turn[0], neck.turn_two), (0x60, Some(0x60)));
+    }
+
+    /// The hair faces the way `Op_PartsSort05` adds up: the body's yaw, part
+    /// 0's, part 8's and, unless `Neck_flg`'s 1 leaves it out, the neck's
+    /// turn. Sherry's leaves part 8 out.
+    #[test]
+    fn the_hair_faces_the_way_of_the_body_and_its_head() {
+        let mut setup = Setup::new(0);
+        setup.skeleton.relative = vec![[0; 3]; NECK_JOINT + 1];
+        setup.skeleton.children = vec![vec![NECK_JOINT as u8]];
+        let mut rotations = vec![[0; 3]; NECK_JOINT + 1];
+        rotations[0] = [7, 100, 0];
+        rotations[NECK_JOINT] = [9, 20, 0];
+        let clip = Clip {
+            frames: vec![ClipFrame::default()],
+        };
+        let pose = Keyframe {
+            offset: [0; 3],
+            vertex: [0; 3],
+            rotations,
+        };
+        setup.player.angle = 1000;
+        setup.work.neck.turn = [3, 0];
+        let clips = vec![clip.clone(), clip.clone(), clip];
+        let keyframes = vec![pose];
+        let bank: (&[Clip], &[Keyframe]) = (&clips, &keyframes);
+        let tick = Tick {
+            room: &setup.room,
+            skeleton: &setup.skeleton,
+            morphs: &[],
+            banks: Banks {
+                pld: bank,
+                weapon: bank,
+                room: bank,
+                held: bank,
+            },
+            input: Input::default(),
+            options: Options::default(),
+            id: 1,
+            life: 200,
+            poisoned: false,
+            stopped: false,
+            weapon: setup.weapon,
+            necks: [None; NECK_WORKS],
+            targets: &[],
+            neck_targets: &[],
+            enemies: 0,
+            pushing: false,
+            objects: &[],
+            bodies: &[],
+            key_trg: 0,
+            player_angle: None,
+        };
+        let mut yaws = |flags: u8| {
+            setup.work.neck.flags = flags;
+            pose_init(&mut setup.work, &mut setup.player, &tick);
+            setup.work.hair_yaws
+        };
+        assert_eq!(yaws(0), [100, 23]);
+        assert_eq!(yaws(1), [100, 20]);
+        assert_eq!(hair_yaw(Some(Hair::Ponytail), [100, 23], 1000), 1123);
+        assert_eq!(hair_yaw(Some(Hair::Waist), [100, 23], 1000), 1100);
+        assert_eq!(hair_yaw(None, [100, 23], 1000), 1100);
+    }
+
+    /// `Pl_init` runs on a door and as the status screen closes: the hair
+    /// stops ([`crate::hair2::Strands::init`]).
+    #[test]
+    fn pl_init_stops_the_hair() {
+        let mut work = Work::default();
+        for at in 0..4 {
+            let parent = Matrix {
+                m: rot_matrix([0; 3]),
+                t: [at * 100, 0, 0],
+            };
+            work.hair.swing(Some(Hair::Ponytail), Some(parent), 50);
+        }
+        let mut stopped = work.hair.clone();
+        stopped.init();
+        assert_ne!(stopped, work.hair);
+        assert_eq!(work.entering_room().hair, stopped);
+        pl_init(&mut work);
+        assert_eq!(work.hair, stopped);
     }
 
     /// `Pl_init` stands the player on the weapon bank's idle, not the body's:

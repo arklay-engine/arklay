@@ -385,12 +385,13 @@ pub fn set_room_change(game: &mut GameState) -> bool {
     game.re2.rnd = crate::zombie2::Rnd::default();
     game.max_health = max_life(next);
     game.re2.vars[VAR_NEXT_PLD] = u16::from(next);
-    // The new body's parts start zeroed: the neck joint's world position
+    // The new body's parts start zeroed, its hair's too: the neck joint's world position
     // (what a partner's `Root_ck` aims at) reads 0 until the player's
     // routine first moves the joints.
     game.re2.player.neck.position = Some([0, 0, 0]);
     game.re2.player.part_rgb = [crate::player2::DEFAULT_PART_RGB; 32];
     game.re2.player.tofu_poison = 0;
+    game.re2.player.hair = Default::default();
     let life = if matches!(next, ADA | SHERRY) {
         let player = &mut game.re2.player;
         let stash = &mut game.re2.pl_stash;
@@ -631,6 +632,24 @@ mod tests {
         assert!(game.re2.player.poisoned);
         assert_eq!(game.re2.player.poison_timer, 12);
         assert_eq!(game.re2.vars[VAR_NEXT_PLD], 0);
+    }
+
+    /// `Player_set` starts the new body's parts at 0, its hair's too: a
+    /// Claire's isn't the last Claire's.
+    #[test]
+    fn set_room_change_starts_the_hair_anew() {
+        let mut game = leon();
+        game.re2.pl_id = 1;
+        let body = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [100, 200, 300],
+        };
+        let ponytail = Some(crate::hair2::Hair::Ponytail);
+        game.re2.player.hair.swing(ponytail, Some(body), 0);
+        game.re2.vars[VAR_NEXT_PLD] = 9;
+        assert!(set_room_change(&mut game));
+        assert_eq!(game.re2.pl_id, 9);
+        assert_eq!(game.re2.player.hair, Default::default());
     }
 
     #[test]
