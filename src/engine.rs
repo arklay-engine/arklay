@@ -20607,8 +20607,10 @@ fn re2_computer_strings(pack: &Pack) -> Option<game::computer2::Strings> {
 
 /// The parts of an RE2 character its draw leaves out. A part off the
 /// skeleton (`detached`) draws though its `Be_flg` says the part isn't
-/// composed, and out of the cut's view only the parts `Parts_down` has
-/// (`flung`) draw. `Be_flg`'s `0x4000` ([`crate::player2::Work::unseen_parts`]) is
+/// composed. Out of the cut's view `Joint_trans2` still sends the parts with
+/// `Be_flg`'s `0x9000` to `ko_joint_trans2`: the ones `Parts_down` has
+/// (`flung`), and the ones that go by their own place, which
+/// [`re2_parts_out_of_view`] tests. `Be_flg`'s `0x4000` ([`crate::player2::Work::unseen_parts`]) is
 /// tested where `ko_joint_trans2` submits a part's polygons, so it holds for
 /// a part on the skeleton, off it or out of the view alike; but `Jh_sort`
 /// draws a skin's part (`skin`), which has it, all the same. A part with
@@ -21051,7 +21053,8 @@ fn re2_marvin_added(
 /// RE2's `Game_loop` draws the player through `Joint_trans2`, as every
 /// work: out of the shown cut's view quad (`Hit_ck_point4` on `Pos`,
 /// `0x988630`), or with `Be_flg`'s not-drawn `0x80000`, only the parts with
-/// `Be_flg & 0x9000` draw, which no part of the player's has. A drawer's
+/// `Be_flg & 0x9000` draw, which no part of the player's has here (what a
+/// script's `parts_set` gives the player of `0x8000` isn't read). A drawer's
 /// close-up, whose quad its open moved far away, shows no player. A cut with
 /// no zone draws it, and so does Extreme Battle's door, which passes no room:
 /// its own quad's corners are all 0 (`FUN_004CBEC0`), which holds every place.
@@ -27050,10 +27053,7 @@ fn render_frame_on(
         else {
             continue;
         };
-        let skin = character
-            .zombie
-            .as_ref()
-            .map_or(0, |zombie| zombie.skin.saturating_sub(1));
+        let skin = crate::enemy::Skin::of(character);
         let Some(model) = npc_models.get_skinned(pack, character.model, id.player_flag & 1, skin)
         else {
             continue;
@@ -27113,8 +27113,9 @@ fn render_frame_on(
                 flung |= moved;
             }
         }
-        // `Joint_trans2`: out of the cut's view, only the parts `Parts_down`
-        // has (`Be_flg`'s `0x1000`) still go to `ko_joint_trans2` and draw.
+        // `Joint_trans2`: out of the cut's view, only the parts with
+        // `Be_flg`'s `0x9000` still go to `ko_joint_trans2`: the ones
+        // `Parts_down` has, and the ones that go by their own place.
         let [at_x, _, at_z] = character.body.pos;
         let in_view = debug_view::unculled()
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
@@ -27147,6 +27148,7 @@ fn render_frame_on(
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
+        crate::character2::place_twin(character, &mut joints, meshes);
         let joint_meshes = crate::character2::joint_meshes(character, joints.len(), meshes);
         if let Some(zombie) = &character.zombie {
             // Before `Em10_Init`'s `Texture_Move`s.
@@ -28831,6 +28833,15 @@ mod tests {
             re2_undrawn_parts(&work, claw, claw, 0, (false, 0)),
             u32::MAX
         );
+        // A part turned off that the arm took off the skeleton is left to its
+        // own place too.
+        work.own_view_parts = 1 << 2 | 1 << 9;
+        assert_eq!(re2_undrawn_parts(&work, 0, 0, 0, (false, 0)), !(1 << 9));
+        assert_eq!(
+            re2_undrawn_parts(&work, 1 << 2, 0, 0, (false, 0)),
+            !(1 << 2 | 1 << 9)
+        );
+        work.own_view_parts = 0;
         // A skin's part draws though it is unseen, when it isn't off.
         let skin = 1 << 4 | 1 << 2;
         assert_eq!(
@@ -53927,6 +53938,73 @@ end
                 .all(|pixel| pixel[..3] == [0, 0, 0]),
             "the off-zone NPC still painted"
         );
+    }
+
+    /// The draw of an RE2 character whose place is out of the cut's view
+    /// leaves out all its parts but one with `Be_flg`'s `0x8000` that is in
+    /// it itself; and Irons's twin of part 0 is drawn while it is on.
+    #[test]
+    fn re2_a_characters_parts_draw_by_their_own_flags() {
+        let id = RoomId::parse("1000").unwrap();
+        let mut room = effect_test_room();
+        room.ambient = [4095; 3];
+        // The view quad's near edge is at 0: the character stands behind it.
+        room.zones[0].corners = [[-3000, 0], [-3000, 3000], [3000, 3000], [3000, 0]];
+        let pack = Pack::from_bytes(PackWriter::new().to_bytes().unwrap()).unwrap();
+        let player_state = player::spawn(id, &room);
+        // Part 1 hangs 1700 in front of part 0; the mesh of the twin, part
+        // 16, is part 0's.
+        let mut model = synthetic_npc_model();
+        let part = model.mesh.objects[0].clone();
+        model.skeleton = Skeleton {
+            relative: vec![[0, 0, 0], [0, 0, 1700]],
+            children: vec![vec![1], Vec::new()],
+        };
+        model.keyframes[0].rotations = vec![[0; 3]; 2];
+        model.mesh.objects = vec![crate::model::TmdObject::default(); 17];
+        model.mesh.objects[1] = part.clone();
+        model.mesh.objects[16] = part;
+        let mut npc_models = enemy::EntityModelCache::default();
+        npc_models.models.insert((0x40, 0), Arc::new(model));
+        let mut paints = |z: i32, hidden: u32, own_view: u32| {
+            let mut game = game::GameState::new(id, &room);
+            game.is_re2_room = true;
+            let mut irons = crate::character2::tests::sherry(0);
+            irons.id = 0x40;
+            irons.model = 0x40;
+            irons.partner = None;
+            irons.kind |= 0x80;
+            irons.body.pos = [0, 0, z];
+            irons.work.bank = crate::player2::Bank::Pld;
+            irons.work.hidden_parts = hidden;
+            irons.work.own_view_parts = own_view;
+            game.re2.characters.0 = vec![Some(Box::new(irons))];
+            let mut framebuffer = Framebuffer::new();
+            render_frame(
+                &mut framebuffer,
+                &pack,
+                id,
+                &room,
+                &player_state,
+                &mut game,
+                None,
+                &mut npc_models,
+                &mut MaskCache::default(),
+                &mut ShadowCache::default(),
+                &mut EffectPageCache::default(),
+            );
+            let pixels = framebuffer.rgba.as_chunks::<4>().0;
+            pixels.iter().any(|pixel| pixel[..3] != [0, 0, 0])
+        };
+        let (one, twin) = (1 << 1, 1 << 16);
+        assert!(paints(1500, twin, 0), "part 1 in the view");
+        assert!(!paints(1500, one | twin, 0), "both off");
+        assert!(paints(1500, one, 0), "the twin alone");
+        assert!(!paints(-100, twin, 0), "out of the view");
+        assert!(paints(-100, twin, one), "but for part 1, in it itself");
+        assert!(!paints(-100, one | twin, one), "part 1 off");
+        // Part 1 at 3200 is in front of the camera, past the quad's far edge.
+        assert!(paints(1500, twin, 0) && !paints(1500, twin, one));
     }
 
     /// A player EMD with the 15 animated body objects left empty and the

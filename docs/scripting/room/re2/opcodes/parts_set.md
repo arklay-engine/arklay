@@ -34,7 +34,7 @@ parts_set(0, part, case, value);
 | --- | --- | --- |
 | 0 | `Poly_rgb`'s first two bytes: red and green | the part's colour |
 | 1 | `Poly_rgb`'s third byte: blue | the part's colour |
-| 2 | `Be_flg`'s low word | bit 0: clear hides the part, set shows it |
+| 2 | `Be_flg`'s low word | bit 0: clear hides the part, set shows it. On a character also `0x4000`, which draws nothing of the part but still moves what hangs from it, and `0x8000`, which draws it by its own place |
 | 3 | `Be_flg`'s high word | nothing: no draw reads it |
 | 4, 5, 6 | `Cdir_x`, `Cdir_y`, `Cdir_z` | nothing: the animated path builds a part's matrix from its `Rot_x/y/z` (`J_seq2`) and never reads them |
 | other | nothing | nothing |
@@ -50,7 +50,11 @@ too. No room script uses cases 3 to 6.
 transformed by `Joint_trans2`: its matrix stays where the last tick left it,
 and so do the things that hang from it, such as a licker's shadow and drool.
 The original writes the whole low word, which also clears the part's other
-flags; the port keeps only bit 0.
+flags; the port keeps bit 0, `0x4000` and `0x8000`.
+
+**Its own place.** A character is drawn while it stands in the cut's view. A
+part with `0x8000` is drawn while the part itself is in that view, whether the
+character is or not.
 
 It works on the player and on a character (kinds 1 to 3 of
 [`work_set`](work_set.md)), for parts 0 to 31. A negative part, one past 31,

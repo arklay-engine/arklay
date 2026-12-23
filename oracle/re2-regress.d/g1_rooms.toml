@@ -76,7 +76,7 @@ record = "--start claire --warp 309:-8900:-5400:-14500:3072:0 --flag 1:1 --flag 
 
 # As Leon with Ben's cell open (3:67) and G about (4:55): the script drops the player in and Ben's death starts. G1 (slot 1)
 # is its Type 4, which goes by the script's Sce_free0 (routine 13's Routine_2 0 to 6, from 519 to 703).
-# The frames differ most on Ben's shirt, which arklay leaves clean (#1215)
+# The frames differ most at 544, on G1's arm in front of the camera: the original leaves it out by its own place (#1247)
 [[run]]
 name = "g1_ben_219"
 room = "219"

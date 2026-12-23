@@ -523,8 +523,8 @@ pub struct Work {
     /// A scene character's `Spl_mv51` ran `Kami_rot05` this pass, which
     /// composes the player's part 8 ([`kami_rot05_neck`]).
     pub kami_rot05: bool,
-    /// `Spl_sp44_00`'s weight of part 0 (its `pSa_dat_head`'s word 3), kept
-    /// for `Timer3` though not drawn.
+    /// `Spl_sp44_00`'s weight of part 0 and its twin (their `pSa_dat_head`'s
+    /// word 3, or `Spl_sp40_00`'s word 4).
     pub(crate) sp_weight: i16,
     /// `Spl_sp44_00`'s `Timer3` (`+0x16b`): part 0 has swollen to 0x1000.
     pub(crate) sp_timer3: u8,
@@ -587,7 +587,8 @@ pub struct Work {
     pub added_parts: u32,
     /// The parts whose `Be_flg` has `0x8000`, by bit: each draws by whether
     /// its own place is in the cut's view, not the body's. A dead zombie's
-    /// legs and head and every part of a dead licker are so.
+    /// legs and head, every part of a dead licker and Irons's arm as he dies
+    /// are so, and what a script's `parts_set` gives the bit.
     pub own_view_parts: u32,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
@@ -1158,6 +1159,24 @@ impl Work {
         self.morphed = std::sync::OnceLock::new();
     }
 
+    /// [`Self::set_morph`], and `part`'s children take the places the part's of
+    /// the model's `morphs` has for `weights`.
+    pub(crate) fn sa_parts_allmv(
+        &mut self,
+        morphs: &[crate::model::PartMorph],
+        part: u8,
+        weights: &[i16],
+    ) {
+        let Some(morph) = morphs.iter().find(|morph| morph.part == part) else {
+            return;
+        };
+        let joints = morph.joint_offsets(weights);
+        self.joint_offsets
+            .retain(|(index, _)| joints.iter().all(|(child, _)| child != index));
+        self.joint_offsets.extend(joints);
+        self.set_morph(part, weights);
+    }
+
     /// `part` draws the model's mesh `mesh` from now on.
     pub(crate) fn set_mesh(&mut self, part: u8, mesh: u8) {
         self.meshes.retain(|&(index, _)| index != part);
@@ -1359,7 +1378,8 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
             *rgb = *rgb & 0x0000_FFFF | byte << 16;
         }
         // The low word of the part's `Be_flg`: its bit 0 has the part
-        // composed and drawn, and with `0x4000` it is composed and not drawn.
+        // composed and drawn, with `0x4000` it is composed and not drawn, and
+        // with `0x8000` drawn while its own place is in the cut's view.
         2 => {
             let bit = 1 << index;
             if value & 1 == 0 {
@@ -11798,7 +11818,8 @@ mod tests {
     }
 
     /// Case 2 writes the whole low word of `Be_flg`: with `0x4000` the part
-    /// is composed and not drawn, and a write without it shows the part again.
+    /// is composed and not drawn, with `0x8000` it is culled by its own place,
+    /// and a write without them shows the part again.
     #[test]
     fn parts_set_writes_a_parts_unseen_bit_with_its_first() {
         let mut work = Work::default();
@@ -11806,8 +11827,11 @@ mod tests {
         assert_eq!((work.hidden_parts, work.unseen_parts), (0, 1 << 6));
         set_part_flags(&mut work, 6, 1);
         assert_eq!((work.hidden_parts, work.unseen_parts), (0, 0));
+        set_part_flags(&mut work, 6, 0x8001);
+        assert_eq!((work.unseen_parts, work.own_view_parts), (0, 1 << 6));
         work.unseen_parts = 0x3FFFF;
         set_part_flags(&mut work, 6, 0);
+        assert_eq!(work.own_view_parts, 0);
         assert_eq!(work.hidden_parts, 1 << 6);
         assert_eq!(work.unseen_parts, 0x3FFFF & !(1 << 6));
     }

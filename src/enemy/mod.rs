@@ -108,8 +108,8 @@ const IDLE_BLEND_STEP: u16 = 0x400;
 #[derive(Default)]
 pub struct EntityModelCache {
     pub(crate) models: HashMap<(u8, u8), Arc<Emd>>,
-    /// RE2's zombies in the skins `Em10_Init` chose: id, scenario and skin.
-    pub(crate) skins: HashMap<(u8, u8, u8), Arc<Emd>>,
+    /// RE2's models in other textures than their own: id, scenario and which.
+    pub(crate) skins: HashMap<(u8, u8, Skin), Arc<Emd>>,
     pub(crate) missing: HashSet<(u8, u8)>,
     /// Keyframe-only views of the loaded models, so every entity's animation
     /// clock can share one table without cloning it each tick.
@@ -143,16 +143,54 @@ fn model_candidates(id: u8, player: u8) -> Vec<String> {
     Vec::new()
 }
 
-/// `Em10_Init`'s `Texture_Move`s on a zombie's parts, whose page's number is
-/// also its palette row's.
+/// The textures an RE2 body's parts have, by `Texture_Move`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Skin {
+    /// The number of a zombie's, which `Em10_Init` chose; 0 is the model's
+    /// own.
+    Zombie(u8),
+    /// A scene character's: a bit for each part on page 2, where it is
+    /// wounded.
+    Wounded(u32),
+}
+
+impl Skin {
+    /// The one `character`'s parts have.
+    pub fn of(character: &crate::scd2::host::Character) -> Self {
+        match (&character.zombie, character.arms.wounded) {
+            (Some(zombie), 0) => Self::Zombie(zombie.skin.saturating_sub(1)),
+            (_, wounded) => Self::Wounded(wounded),
+        }
+    }
+
+    /// Whether every part keeps the model's own textures.
+    fn is_own(self) -> bool {
+        matches!(self, Self::Zombie(0) | Self::Wounded(0))
+    }
+}
+
+/// The `Texture_Move`s of `skin` on a model's parts, whose page's number is
+/// also its palette row's. A wounded character's are on page 2
+/// (`Spl_chenge02` to `08`); `Em10_Init`'s are:
 ///
 /// - Zombie 0x12's `skin` is two bits. Bit 0 is its other head: part 8 on
 ///   page 2. Bit 1 is its other clothes: the hands (11 and 14) on page 2 and
 ///   every other part but the head and the spare 15 on page 3.
 /// - The others' is how many pages past its own the clothes are, which are
 ///   what isn't on page 0, the head and the hands all of them share.
-fn wear_skin(id: u8, skin: u8, model: &mut Emd) -> Result<(), String> {
+fn wear_skin(id: u8, skin: Skin, model: &mut Emd) -> Result<(), String> {
     let objects = &mut model.mesh.objects;
+    let skin = match skin {
+        Skin::Zombie(skin) => skin,
+        Skin::Wounded(parts) => {
+            for (part, object) in objects.iter_mut().enumerate().take(32) {
+                if parts & (1 << part) != 0 {
+                    object.texture_move(2, &model.texture)?;
+                }
+            }
+            return Ok(());
+        }
+    };
     if id == 0x12 {
         for (part, object) in objects.iter_mut().enumerate() {
             let page = match part {
@@ -206,11 +244,10 @@ impl EntityModelCache {
         Some(set)
     }
 
-    /// [`Self::get`] with `Em10_Init`'s `Texture_Move`s for `skin`
-    /// (`wear_skin`).
-    pub fn get_skinned(&mut self, pack: &Pack, id: u8, player: u8, skin: u8) -> Option<Arc<Emd>> {
+    /// [`Self::get`] with the `Texture_Move`s for `skin` (`wear_skin`).
+    pub fn get_skinned(&mut self, pack: &Pack, id: u8, player: u8, skin: Skin) -> Option<Arc<Emd>> {
         let model = self.get(pack, id, player)?;
-        if skin == 0 {
+        if skin.is_own() {
             return Some(model);
         }
         if let Some(skinned) = self.skins.get(&(id, player & 1, skin)) {
@@ -629,7 +666,7 @@ mod tests {
         };
         let pages = |id: u8, skin: u8| -> String {
             let mut worn = model(4);
-            wear_skin(id, skin, &mut worn).unwrap();
+            wear_skin(id, Skin::Zombie(skin), &mut worn).unwrap();
             let part = |object: &crate::model::TmdObject| {
                 let page = object.prims[0].tsb & 0xF;
                 assert_eq!(object.prims[0], prim(page), "the page's own row");
@@ -644,7 +681,16 @@ mod tests {
         assert_eq!(pages(0x1F, 1), "22222222022022002");
         assert_eq!(pages(0x1F, 2), "33333333033033003");
         // A texture without those pages can't be worn.
-        assert!(wear_skin(0x12, 1, &mut model(2)).is_err());
+        assert!(wear_skin(0x12, Skin::Zombie(1), &mut model(2)).is_err());
+        // A wounded character's parts all go to page 2.
+        let mut ben = model(3);
+        wear_skin(0x44, Skin::Wounded(1 | 1 << 9 | 1 << 12), &mut ben).unwrap();
+        let pages: Vec<u16> = (ben.mesh.objects.iter())
+            .map(|object| object.prims[0].tsb & 0xF)
+            .collect();
+        assert_eq!(pages, [2, 1, 1, 1, 1, 1, 1, 1, 0, 2, 1, 0, 2, 1, 0, 0, 1]);
+        assert_eq!(ben.mesh.objects[9].prims[0], prim(2), "the page's own row");
+        assert!(wear_skin(0x54, Skin::Wounded(1), &mut model(2)).is_err());
     }
 
     /// The damage-scratch store: a model with a second bank repoints the
