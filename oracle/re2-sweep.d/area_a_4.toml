@@ -149,6 +149,24 @@ frame_mean = 2.02
 reached = "no"
 
 [[run]]
+name = "sweep_400_claire_a_area_30_3_34"
+room = "400"
+entry = "area 30, message: press; flag 3:34 raised"
+area = 30
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-8640, -7200, -24120], angle = 3032, health = 200, rnd = 6114, camera = 0, flags = [[3, 34]] }
+requires = ["room == 4:0"]
+record = "--start claire --rush 328 --warp 400:-8640:-7200:-24120:3032:0 --flag 3:34"
+expect = "match"
+reached = "no"
+
+[[run]]
 name = "sweep_400_claire_a_area_31"
 room = "400"
 entry = "area 31, message: press"
@@ -312,6 +330,24 @@ frame_mean = 0.03
 reached = "room 400"
 
 [[run]]
+name = "sweep_401_claire_a_area_01_4_52"
+room = "401"
+entry = "area 1, event: press; flag 4:52 raised"
+area = 1
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-17520, 0, -22800], angle = 1024, health = 200, rnd = 6114, camera = 8, flags = [[4, 52]], enemy_dest = [[0, -17520, -22800]], enemy_speed = [[0, -8189, 11328, 16160]], enemy_life_u = [["400:32", 5]] }
+requires = ["room == 4:1"]
+record = "--start claire --rush 328 --warp 401:-17520:0:-22800:1024:8 --flag 4:52"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_401_claire_a_area_02"
 room = "401"
 entry = "area 2, door: press"
@@ -331,6 +367,26 @@ matched = "286/300"
 differs = "esp87 14, esp83 12, esp84 11"
 frame_mean = 1.4
 reached = "room 400"
+
+[[run]]
+name = "sweep_401_claire_a_area_02_4_52"
+room = "401"
+entry = "area 2, event: press; flag 4:52 raised"
+area = 2
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-20160, -7200, -22800], angle = 1041, health = 200, rnd = 6114, camera = 8, flags = [[4, 52]], enemy_life_u = [["400:32", 5]] }
+requires = ["room == 4:1"]
+record = "--start claire --rush 328 --warp 401:-20160:-7200:-22800:1041:8 --flag 4:52"
+expect = { tick = 351, fields = ["es"], note = "es: ref=69,-15265,-7200,-14790,0,1,0,4,0,6,7,0,0 ark=69,-15265,-7200,-14790,0,1,0,4,0,6,6,1,0" }
+matched = "265/300"
+differs = "es 35"
+reached = "yes"
 
 [[run]]
 name = "sweep_401_claire_a_area_03"
@@ -692,6 +748,22 @@ frame_mean = 0.2
 reached = "room 400"
 
 [[run]]
+name = "sweep_401_leon_a_area_01_4_52"
+room = "401"
+entry = "area 1, event: press; flag 4:52 raised"
+area = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-17520, 0, -22800], angle = 1024, health = 200, rnd = 6114, camera = 8, flags = [[4, 52]], enemy_dest = [[0, -17520, -22800]], enemy_speed = [[0, -8189, 11328, 16160]] }
+requires = ["room == 4:1"]
+record = "--rush 328 --warp 401:-17520:0:-22800:1024:8 --flag 4:52"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_401_leon_a_area_02"
 room = "401"
 entry = "area 2, door: press"
@@ -707,6 +779,24 @@ record = "--rush 328 --warp 401:-20160:-7200:-22800:1041:8"
 expect = "match"
 frame_mean = 0.03
 reached = "room 400"
+
+[[run]]
+name = "sweep_401_leon_a_area_02_4_52"
+room = "401"
+entry = "area 2, event: press; flag 4:52 raised"
+area = 2
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-20160, -7200, -22800], angle = 1041, health = 200, rnd = 6114, camera = 8, flags = [[4, 52]] }
+requires = ["room == 4:1"]
+record = "--rush 328 --warp 401:-20160:-7200:-22800:1041:8 --flag 4:52"
+expect = { tick = 351, fields = ["es"], note = "es: ref=65,-15597,-7200,-14748,48,1,12,1,0,0,8,0,0 ark=65,-15530,-7200,-14752,96,1,12,1,0,0,7,0,0" }
+matched = "265/300"
+differs = "es 35"
+reached = "yes"
 
 [[run]]
 name = "sweep_401_leon_a_area_03"
@@ -1269,6 +1359,24 @@ frame_mean = 0.24
 reached = "yes"
 
 [[run]]
+name = "sweep_403_claire_a_area_12_4_161"
+room = "403"
+entry = "area 12, event: press; flag 4:161 raised"
+area = 12
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-26520, -7200, -18480], angle = 2073, health = 200, rnd = 6114, camera = 2, flags = [[4, 161]] }
+requires = ["room == 4:3"]
+record = "--start claire --rush 328 --warp 403:-26520:-7200:-18480:2073:2 --flag 4:161"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_403_claire_a_area_13"
 room = "403"
 entry = "area 13, typewriter: press"
@@ -1383,6 +1491,38 @@ frame_mean = 0.2
 reached = "yes"
 
 [[run]]
+name = "sweep_403_leon_a_area_00_4_62"
+room = "403"
+entry = "area 0, door: press; flag 4:62 raised"
+area = 0
+input = "sweep_door.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-20400, -7200, -22800], angle = 999, health = 200, rnd = 6114, camera = 0, flags = [[4, 62]] }
+requires = ["room == 4:3"]
+record = "--rush 328 --warp 403:-20400:-7200:-22800:999:0 --flag 4:62"
+expect = "match"
+reached = "room 402"
+
+[[run]]
+name = "sweep_403_leon_a_area_01_4_52"
+room = "403"
+entry = "area 1, door: press; flag 4:52 raised"
+area = 1
+input = "sweep_door.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-26280, -7200, -26160], angle = 0, health = 200, rnd = 6114, camera = 3, flags = [[4, 52]], enemy_life_u = [["404:0", 255]] }
+requires = ["room == 4:3"]
+record = "--rush 328 --warp 403:-26280:-7200:-26160:0:3 --flag 4:52"
+expect = "match"
+reached = "room 404"
+
+[[run]]
 name = "sweep_403_leon_a_area_02"
 room = "403"
 entry = "area 2, item box: press"
@@ -1448,6 +1588,38 @@ requires = ["room == 4:3"]
 record = "--rush 328 --warp 403:-26160:-7200:-26160:0:3"
 expect = "match"
 frame_mean = 0.44
+reached = "yes"
+
+[[run]]
+name = "sweep_403_leon_a_area_09_1_3"
+room = "403"
+entry = "area 9, event: press; flag 1:3 raised"
+area = 9
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-26280, -7200, -26160], angle = 0, health = 200, rnd = 6114, camera = 3, flags = [[1, 3]], enemy_life_u = [["404:0", 255]] }
+requires = ["room == 4:3"]
+record = "--rush 328 --warp 403:-26280:-7200:-26160:0:3 --flag 1:3"
+expect = "match"
+reached = "yes"
+
+[[run]]
+name = "sweep_403_leon_a_area_12_4_161"
+room = "403"
+entry = "area 12, event: press; flag 4:161 raised"
+area = 12
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-26400, -7200, -18480], angle = 2071, health = 200, rnd = 6114, camera = 2, flags = [[4, 161]] }
+requires = ["room == 4:3"]
+record = "--rush 328 --warp 403:-26400:-7200:-18480:2071:2 --flag 4:161"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -1625,6 +1797,22 @@ record = "--rush 328 --warp 404:-12120:0:1200:0:2"
 expect = "match"
 frame_mean = 0.65
 reached = "yes"
+
+[[run]]
+name = "sweep_404_leon_a_area_01_4_62"
+room = "404"
+entry = "area 1, door: press; flag 4:62 raised"
+area = 1
+input = "sweep_door.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-12120, 0, 1200], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[4, 62]] }
+requires = ["room == 4:4"]
+record = "--rush 328 --warp 404:-12120:0:1200:0:2 --flag 4:62"
+expect = "match"
+reached = "room 403"
 
 [[run]]
 name = "sweep_404_leon_a_area_02"
@@ -1849,6 +2037,42 @@ frame_mean = 0.75
 reached = "no"
 
 [[run]]
+name = "sweep_405_claire_a_area_12_4_118"
+room = "405"
+entry = "area 12, message: press; flag 4:118 raised"
+area = 12
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-25680, 0, -4080], angle = 768, health = 200, rnd = 6114, camera = 0, flags = [[4, 118]], enemy_dest = [[0, -18688, 28592], [1, 284, 128]], enemy_speed = [[0, 3, 12288, -292], [1, 4384, 128, -5095]] }
+requires = ["room == 4:5"]
+record = "--start claire --rush 328 --warp 405:-25680:0:-4080:768:0 --flag 4:118"
+expect = "match"
+reached = "yes"
+
+[[run]]
+name = "sweep_405_claire_a_area_13_4_118"
+room = "405"
+entry = "area 13, message: press; flag 4:118 raised"
+area = 13
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-15360, 0, -26400], angle = 2048, health = 200, rnd = 6114, camera = 9, flags = [[4, 118]], enemy_dest = [[0, -18688, 28592], [1, 284, 128]], enemy_speed = [[0, 3, 12288, -292], [1, 4384, 128, -5095]] }
+requires = ["room == 4:5"]
+record = "--start claire --rush 328 --warp 405:-15360:0:-26400:2048:9 --flag 4:118"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_405_claire_a_area_17"
 room = "405"
 entry = "area 17, message: press"
@@ -1866,6 +2090,42 @@ record = "--start claire --rush 328 --warp 405:-15480:0:-21960:2048:7"
 expect = "match"
 frame_mean = 0.78
 reached = "no"
+
+[[run]]
+name = "sweep_405_claire_a_area_17_4_32"
+room = "405"
+entry = "area 17, event: press; flag 4:32 raised"
+area = 17
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-15480, 0, -21960], angle = 2048, health = 200, rnd = 6114, camera = 7, flags = [[4, 32]], enemy_dest = [[0, -18688, 28592], [1, 284, 128], ["40B:0", 16398, -3603], ["40B:1", 9399, -17884], ["40B:2", -30257, 28043], ["40B:3", -337, -20561], ["40B:4", 4112, 23901], ["40B:5", 2313, 23901], ["40B:6", 6425, -27111], ["40B:7", -25365, 29340], ["40B:8", 12816, -17372], ["40B:9", 23479, -27015], ["40B:10", -4286, 17124], ["40B:11", 27756, 3948], ["40B:12", 0, 0], ["40B:13", 0, 49], ["40B:14", 0, 23703], ["40B:15", 15934, 15934], ["40B:16", 15934, 15934], ["40B:17", 15934, 15934], ["40B:18", 15934, 15934], ["40B:19", 9252, 9252], ["40B:20", 9252, 9252], ["40B:21", 9252, 9252], ["40B:22", 9252, 9252], ["40B:23", 4883, 6435]], enemy_speed = [[0, 3, 12288, -292], [1, 4384, 128, -5095], ["40B:0", -8189, 11328, 16160], ["40B:1", -26986, -26986, -26986], ["40B:2", -20017, -29815, 28043], ["40B:3", -337, -20482, 15919], ["40B:4", -27120, -27043, 7575], ["40B:5", 23824, 23901, 16925], ["40B:6", -27120, 4121, 12694], ["40B:7", 27001, 17953, 30510], ["40B:8", 9232, -28351, -17518], ["40B:9", 10423, 16945, 12733], ["40B:10", 17046, 4285, 12850], ["40B:11", 6425, 6416, -27120], ["40B:12", 0, 0, 0], ["40B:13", 0, 0, 0], ["40B:14", 0, 9282, 16599], ["40B:15", 15934, 15934, 0], ["40B:16", 15934, 15934, 15934], ["40B:17", 15934, 15934, 15934], ["40B:18", 15934, 15934, 15934], ["40B:19", 9252, 9252, 9252], ["40B:20", 9252, 9252, 9252], ["40B:21", 9252, 9252, 9252], ["40B:22", 9252, 9252, 9252], ["40B:23", 4883, 6435, 6420]] }
+requires = ["room == 4:5"]
+record = "--start claire --rush 328 --warp 405:-15480:0:-21960:2048:7 --flag 4:32"
+expect = "match"
+reached = "no"
+
+[[run]]
+name = "sweep_405_claire_a_area_18_8_184"
+room = "405"
+entry = "area 18, event: walk 250; flag 8:184 raised"
+area = 18
+character = 1
+player = 1
+input = "sweep_walk.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-17530, 0, -720], angle = 0, health = 200, rnd = 6114, camera = 6, flags = [[8, 184]], enemy_dest = [[0, -18688, 28592], [1, -8634, 30784], [2, 1, 1]], enemy_speed = [[0, 3, 12288, -292], [1, -11692, 0, -18350], [2, 2115, 2147, 2115]] }
+requires = ["room == 4:5"]
+record = "--start claire --rush 328 --warp 405:-17530:0:-720:0:6 --flag 8:184"
+expect = "match"
+reached = "yes"
 
 [[run]]
 name = "sweep_405_leon_a_area_00"
@@ -2021,6 +2281,38 @@ frame_mean = 0.74
 reached = "no"
 
 [[run]]
+name = "sweep_405_leon_a_area_12_4_118"
+room = "405"
+entry = "area 12, message: press; flag 4:118 raised"
+area = 12
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-25680, 0, -4080], angle = 768, health = 200, rnd = 6114, camera = 0, flags = [[4, 118]], enemy_dest = [[0, -32741, -4120], [1, 284, 128]], enemy_speed = [[0, 28165, 767, 16144], [1, 4384, 128, -5095]] }
+requires = ["room == 4:5"]
+record = "--rush 328 --warp 405:-25680:0:-4080:768:0 --flag 4:118"
+expect = "match"
+reached = "yes"
+
+[[run]]
+name = "sweep_405_leon_a_area_13_4_118"
+room = "405"
+entry = "area 13, message: press; flag 4:118 raised"
+area = 13
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-15240, 0, -26280], angle = 1951, health = 200, rnd = 6114, camera = 9, flags = [[4, 118]], enemy_dest = [[0, -32741, -4120], [1, 284, 128]], enemy_speed = [[0, 28165, 767, 16144], [1, 4384, 128, -5095]] }
+requires = ["room == 4:5"]
+record = "--rush 328 --warp 405:-15240:0:-26280:1951:9 --flag 4:118"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_405_leon_a_area_17"
 room = "405"
 entry = "area 17, message: press"
@@ -2036,6 +2328,38 @@ record = "--rush 328 --warp 405:-15240:0:-21960:2063:7"
 expect = "match"
 frame_mean = 0.76
 reached = "no"
+
+[[run]]
+name = "sweep_405_leon_a_area_17_4_32"
+room = "405"
+entry = "area 17, event: press; flag 4:32 raised"
+area = 17
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-15240, 0, -21960], angle = 2063, health = 200, rnd = 6114, camera = 7, flags = [[4, 32]], enemy_dest = [[0, -32741, -4120], [1, 284, 128], ["40B:0", 16398, -3603], ["40B:1", 22905, 10280], ["40B:2", 15888, 10331], ["40B:3", 12836, 4104], ["40B:4", 15934, 15934], ["40B:5", 15934, 15934], ["40B:6", 14889, 12079], ["40B:7", 10329, 23129], ["40B:8", -27089, 12950], ["40B:9", 12079, -26986], ["40B:10", 3855, 15934], ["40B:11", 0, 0], ["40B:12", 0, 0], ["40B:13", 0, 0], ["40B:14", -17152, 3990], ["40B:15", 0, 0], ["40B:16", 0, 0], ["40B:17", 0, 15934], ["40B:18", -15935, -15935], ["40B:19", -15935, -15935], ["40B:20", -15935, -15935], ["40B:21", -15935, -15932], ["40B:22", -15167, -15167], ["40B:23", -15164, -15164]], enemy_speed = [[0, 28165, 767, 16144], [1, 4384, 128, -5095], ["40B:0", -8189, 11328, 16160], ["40B:1", 15977, 16424, 9307], ["40B:2", 23358, 10331, 10331], ["40B:3", 9252, 9308, 9252], ["40B:4", 15934, 15934, 15934], ["40B:5", 15934, 15934, 15934], ["40B:6", -20561, 771, 1854], ["40B:7", 16474, 22824, -21045], ["40B:8", -12583, -17480, -12613], ["40B:9", 6425, 6425, 27756], ["40B:10", 6425, 3855, 3847], ["40B:11", 0, 0, 0], ["40B:12", 0, 0, 0], ["40B:13", 0, 0, 0], ["40B:14", 0, -17152, 3990], ["40B:15", 0, 0, 0], ["40B:16", 0, 0, 0], ["40B:17", 0, 0, 0], ["40B:18", -15935, -15935, -15935], ["40B:19", -15935, -15935, -15935], ["40B:20", -15935, -15935, -15935], ["40B:21", -15935, -15932, -15935], ["40B:22", -15167, -15167, -15932], ["40B:23", -15164, -15164, -15164]] }
+requires = ["room == 4:5"]
+record = "--rush 328 --warp 405:-15240:0:-21960:2063:7 --flag 4:32"
+expect = "match"
+reached = "no"
+
+[[run]]
+name = "sweep_405_leon_a_area_18_8_184"
+room = "405"
+entry = "area 18, event: walk 250; flag 8:184 raised"
+area = 18
+input = "sweep_walk.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-17530, 0, -840], angle = 0, health = 200, rnd = 6114, camera = 6, flags = [[8, 184]], enemy_dest = [[0, -32741, -4120], [1, -8634, 30784], [2, 4229, 4229]], enemy_speed = [[0, 28165, 767, 16144], [1, -11692, 0, -18350], [2, 1, 1, 1]] }
+requires = ["room == 4:5"]
+record = "--rush 328 --warp 405:-17530:0:-840:0:6 --flag 8:184"
+expect = "match"
+reached = "yes"
 
 [[run]]
 name = "sweep_407_claire_a_area_00"
@@ -2925,6 +3249,24 @@ frame_mean = 0.07
 reached = "yes"
 
 [[run]]
+name = "sweep_409_claire_a_area_01_4_32"
+room = "409"
+entry = "area 1, event: press; flag 4:32 raised"
+area = 1
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [9120, -7200, -720], angle = 3996, health = 200, rnd = 6114, camera = 3, flags = [[4, 32]], enemy_dest = [["40B:0", 16398, -3603], ["40B:1", 9399, -17884], ["40B:2", -30257, 28043], ["40B:3", -337, -20561], ["40B:4", 4112, 23901], ["40B:5", 2313, 23901], ["40B:6", 6425, -27111], ["40B:7", -25365, 29340], ["40B:8", 12816, -17372], ["40B:9", 23479, -27015], ["40B:10", -4286, 17124], ["40B:11", 27756, 3948], ["40B:12", 0, 0], ["40B:13", 0, 49], ["40B:14", 0, 23703], ["40B:15", 15934, 15934], ["40B:16", 15934, 15934], ["40B:17", 15934, 15934], ["40B:18", 15934, 15934], ["40B:19", 9252, 9252], ["40B:20", 9252, 9252], ["40B:21", 9252, 9252], ["40B:22", 9252, 9252], ["40B:23", 4883, 6435]], enemy_speed = [["40B:0", -8189, 11328, 16160], ["40B:1", -26986, -26986, -26986], ["40B:2", -20017, -29815, 28043], ["40B:3", -337, -20482, 15919], ["40B:4", -27120, -27043, 7575], ["40B:5", 23824, 23901, 16925], ["40B:6", -27120, 4121, 12694], ["40B:7", 27001, 17953, 30510], ["40B:8", 9232, -28351, -17518], ["40B:9", 10423, 16945, 12733], ["40B:10", 17046, 4285, 12850], ["40B:11", 6425, 6416, -27120], ["40B:12", 0, 0, 0], ["40B:13", 0, 0, 0], ["40B:14", 0, 9282, 16599], ["40B:15", 15934, 15934, 0], ["40B:16", 15934, 15934, 15934], ["40B:17", 15934, 15934, 15934], ["40B:18", 15934, 15934, 15934], ["40B:19", 9252, 9252, 9252], ["40B:20", 9252, 9252, 9252], ["40B:21", 9252, 9252, 9252], ["40B:22", 9252, 9252, 9252], ["40B:23", 4883, 6435, 6420]] }
+requires = ["room == 4:9"]
+record = "--start claire --rush 328 --warp 409:9120:-7200:-720:3996:3 --flag 4:32"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_409_claire_a_area_03"
 room = "409"
 entry = "area 3, flag change: walk 250"
@@ -3039,6 +3381,24 @@ frame_mean = 0.1
 reached = "no"
 
 [[run]]
+name = "sweep_409_claire_a_area_29_4_30"
+room = "409"
+entry = "area 29, message: press; flag 4:30 raised"
+area = 29
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [960, -7200, -1054], angle = 2908, health = 200, rnd = 6114, camera = 1, flags = [[4, 30]] }
+requires = ["room == 4:9"]
+record = "--start claire --rush 328 --warp 409:960:-7200:-480:2908:1 --flag 4:30"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_409_leon_a_area_00"
 room = "409"
 entry = "area 0, event: press"
@@ -3073,6 +3433,22 @@ frame_mean = 0.32
 reached = "yes"
 
 [[run]]
+name = "sweep_409_leon_a_area_01_4_31"
+room = "409"
+entry = "area 1, message: press; flag 4:31 raised"
+area = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [9000, -7200, -600], angle = 23, health = 200, rnd = 6114, camera = 3, flags = [[4, 31]] }
+requires = ["room == 4:9"]
+record = "--rush 328 --warp 409:9000:-7200:-600:23:3 --flag 4:31"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_409_leon_a_area_02"
 room = "409"
 entry = "area 2, event: walk 250"
@@ -3087,6 +3463,22 @@ requires = ["room == 4:9"]
 record = "--rush 328 --warp 409:4910:-7200:12840:0:3"
 expect = "match"
 frame_mean = 0.44
+reached = "yes"
+
+[[run]]
+name = "sweep_409_leon_a_area_03_4_31"
+room = "409"
+entry = "area 3, flag change: walk 250; flag 4:31 raised"
+area = 3
+input = "sweep_walk.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [8889, -7200, 6096], angle = 256, health = 200, rnd = 6114, camera = 3, flags = [[4, 31]] }
+requires = ["room == 4:9"]
+record = "--rush 328 --warp 409:8889:-7200:6096:256:3 --flag 4:31"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -3175,6 +3567,22 @@ frame_mean = 0.1
 reached = "yes"
 
 [[run]]
+name = "sweep_409_leon_a_area_29_4_30"
+room = "409"
+entry = "area 29, message: press; flag 4:30 raised"
+area = 29
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [720, -7200, -1154], angle = 3164, health = 200, rnd = 6114, camera = 1, flags = [[4, 30]], enemy_life_u = [[0, 171]] }
+requires = ["room == 4:9"]
+record = "--rush 328 --warp 409:720:-7200:-480:3164:1 --flag 4:30"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_40a_claire_a_area_00"
 room = "40A"
 entry = "area 0, door: press"
@@ -3234,6 +3642,24 @@ frame_mean = 0.03
 reached = "yes"
 
 [[run]]
+name = "sweep_40a_claire_a_area_03_4_155"
+room = "40A"
+entry = "area 3, message: press; flag 4:155 raised"
+area = 3
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-24120, -1800, -8280], angle = 1072, health = 200, rnd = 6114, camera = 8, flags = [[4, 155]], enemy_dest = [[0, -13215, 129]], enemy_speed = [[0, -8420, 0, -11749]] }
+requires = ["room == 4:16"]
+record = "--start claire --rush 328 --warp 40A:-24120:-1800:-8280:1072:8 --flag 4:155"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_40a_claire_a_area_05"
 room = "40A"
 entry = "area 5, event: walk 250"
@@ -3250,6 +3676,24 @@ requires = ["room == 4:16"]
 record = "--start claire --rush 328 --warp 40A:-130:-1800:-22440:0:0"
 expect = "match"
 frame_mean = 1.43
+reached = "yes"
+
+[[run]]
+name = "sweep_40a_claire_a_area_06_29_16"
+room = "40A"
+entry = "area 6, message: press; flag 29:16 raised"
+area = 6
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-23154, -1800, 760], angle = 2816, health = 200, rnd = 6114, camera = 6, flags = [[29, 16]], enemy_dest = [[0, -13215, 129]], enemy_speed = [[0, -8420, 0, -11749]] }
+requires = ["room == 4:16"]
+record = "--start claire --rush 328 --warp 40A:-23280:-1800:960:2816:6 --flag 29:16"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -3304,6 +3748,22 @@ frame_mean = 0.03
 reached = "yes"
 
 [[run]]
+name = "sweep_40a_leon_a_area_03_4_155"
+room = "40A"
+entry = "area 3, message: press; flag 4:155 raised"
+area = 3
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-24120, -1800, -8280], angle = 1072, health = 200, rnd = 6114, camera = 8, flags = [[4, 155]], enemy_dest = [[0, -22482, 128]], enemy_speed = [[0, -2258, 129, -451]] }
+requires = ["room == 4:16"]
+record = "--rush 328 --warp 40A:-24120:-1800:-8280:1072:8 --flag 4:155"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_40a_leon_a_area_05"
 room = "40A"
 entry = "area 5, event: walk 250"
@@ -3319,6 +3779,22 @@ record = "--rush 328 --warp 40A:-130:-1800:-22440:0:0"
 expect = "match"
 frame_mean = 0.85
 reached = "yes"
+
+[[run]]
+name = "sweep_40a_leon_a_area_06_29_16"
+room = "40A"
+entry = "area 6, message: press; flag 29:16 raised"
+area = 6
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-23117, -1800, 703], angle = 2816, health = 200, rnd = 6114, camera = 6, flags = [[29, 16]], enemy_dest = [[0, -22482, 128]], enemy_speed = [[0, -2258, 129, -451]] }
+requires = ["room == 4:16"]
+record = "--rush 328 --warp 40A:-23280:-1800:960:2816:6 --flag 29:16"
+expect = "match"
+reached = "no"
 
 [[run]]
 name = "sweep_40b_claire_a_area_02"
@@ -3412,6 +3888,26 @@ matched = "259/300"
 differs = "zp 41"
 frame_mean = 0.06
 reached = "room 40F"
+
+[[run]]
+name = "sweep_40c_claire_a_area_02_8_45"
+room = "40C"
+entry = "area 2, event: walk 250; flag 8:45 raised"
+area = 2
+character = 1
+player = 1
+input = "sweep_walk.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-21350, 0, -23520], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[8, 45]], enemy_dest = [[0, 16398, -3603]], enemy_speed = [[0, -8189, 11328, 16160]] }
+requires = ["room == 4:18"]
+record = "--start claire --rush 328 --warp 40C:-21350:0:-23520:2048:0 --flag 8:45"
+expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
+matched = "0/300"
+differs = "zp 300"
+reached = "yes"
 
 [[run]]
 name = "sweep_40c_claire_a_area_03"
@@ -3562,6 +4058,24 @@ frame_mean = 0.11
 reached = "yes"
 
 [[run]]
+name = "sweep_40e_claire_a_area_02_4_93"
+room = "40E"
+entry = "area 2, message: press; flag 4:93 raised"
+area = 2
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-11280, 0, -16440], angle = 44, health = 200, rnd = 6114, camera = 4, flags = [[4, 93]] }
+requires = ["room == 4:20"]
+record = "--start claire --rush 328 --warp 40E:-11280:0:-16440:44:4 --flag 4:93"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_40e_claire_a_area_03"
 room = "40E"
 entry = "area 3, message: press"
@@ -3598,6 +4112,24 @@ record = "--start claire --rush 328 --warp 40E:-24360:0:-26400:997:0"
 expect = "match"
 frame_mean = 0.02
 reached = "yes"
+
+[[run]]
+name = "sweep_40e_claire_a_area_05_4_93"
+room = "40E"
+entry = "area 5, door: press; flag 4:93 raised"
+area = 5
+character = 1
+player = 1
+input = "sweep_door.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-7680, 0, -9240], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[4, 93]] }
+requires = ["room == 4:20"]
+record = "--start claire --rush 328 --warp 40E:-7680:0:-9240:1024:5 --flag 4:93"
+expect = "match"
+reached = "room 501"
 
 [[run]]
 name = "sweep_40e_claire_a_area_07"
@@ -3638,6 +4170,22 @@ frame_mean = 0.22
 reached = "yes"
 
 [[run]]
+name = "sweep_40e_leon_a_area_00_4_93"
+room = "40E"
+entry = "area 0, door: press; flag 4:93 raised"
+area = 0
+input = "sweep_door.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-7680, 0, -9240], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[4, 93]], enemy_dest = [["500:0", -19720, -22800]], enemy_speed = [["500:0", -2258, 129, -451]] }
+requires = ["room == 4:20"]
+record = "--rush 328 --warp 40E:-7680:0:-9240:1024:5 --flag 4:93"
+expect = "match"
+reached = "room 500"
+
+[[run]]
 name = "sweep_40e_leon_a_area_02"
 room = "40E"
 entry = "area 2, event: press"
@@ -3652,6 +4200,22 @@ requires = ["room == 4:20"]
 record = "--rush 328 --warp 40E:-11400:0:-16440:38:4"
 expect = "match"
 frame_mean = 0.1
+reached = "yes"
+
+[[run]]
+name = "sweep_40e_leon_a_area_02_4_93"
+room = "40E"
+entry = "area 2, message: press; flag 4:93 raised"
+area = 2
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-11400, 0, -16440], angle = 38, health = 200, rnd = 6114, camera = 4, flags = [[4, 93]] }
+requires = ["room == 4:20"]
+record = "--rush 328 --warp 40E:-11400:0:-16440:38:4 --flag 4:93"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -3687,6 +4251,22 @@ record = "--rush 328 --warp 40E:-24360:0:-26280:1000:0"
 expect = "match"
 frame_mean = 0.03
 reached = "yes"
+
+[[run]]
+name = "sweep_40e_leon_a_area_05_4_103"
+room = "40E"
+entry = "area 5, door: press; flag 4:103 raised"
+area = 5
+input = "sweep_door.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-6720, 0, -9240], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[4, 103]] }
+requires = ["room == 4:20"]
+record = "--rush 328 --warp 40E:-6720:0:-9240:1024:5 --flag 4:103"
+expect = "match"
+reached = "room 501"
 
 [[run]]
 name = "sweep_40e_leon_a_area_07"

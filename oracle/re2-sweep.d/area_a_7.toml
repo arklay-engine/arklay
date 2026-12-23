@@ -1114,6 +1114,24 @@ frame_mean = 0.04
 reached = "yes"
 
 [[run]]
+name = "sweep_704_claire_a_area_10_4_137"
+room = "704"
+entry = "area 10, flag change: inside; flag 4:137 raised"
+area = 10
+character = 1
+player = 1
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-3240, 0, -22560], angle = 0, health = 200, rnd = 6114, camera = 4, flags = [[4, 137]] }
+requires = ["room == 7:4"]
+record = "--start claire --rush 328 --warp 704:-3240:0:-22560:0:4 --flag 4:137"
+expect = "match"
+reached = "yes"
+
+[[run]]
 name = "sweep_704_leon_a_area_00"
 room = "704"
 entry = "area 0, door: press"
@@ -1247,4 +1265,20 @@ requires = ["room == 7:4"]
 record = "--rush 328 --warp 704:-21720:0:-24360:1024:1"
 expect = "match"
 frame_mean = 0.04
+reached = "yes"
+
+[[run]]
+name = "sweep_704_leon_a_area_10_4_137"
+room = "704"
+entry = "area 10, flag change: inside; flag 4:137 raised"
+area = 10
+input = "sweep_press.txt"
+input_shift = 344
+ticks = 644
+frames = [344, 643]
+frame_stride = 32
+setup = { pos = [-3240, 0, -22680], angle = 0, health = 200, rnd = 6114, camera = 4, flags = [[4, 137]] }
+requires = ["room == 7:4"]
+record = "--rush 328 --warp 704:-3240:0:-22680:0:4 --flag 4:137"
+expect = "match"
 reached = "yes"
