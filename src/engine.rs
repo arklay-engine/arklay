@@ -20669,6 +20669,24 @@ fn re2_parts_out_of_view(
         .fold(0, |out, (part, _)| out | 1 << part)
 }
 
+/// [`re2_undrawn_parts`] of a draw whose parts are at `joints`. A part's last
+/// one goes by the `Be_flg` it had (`last`, its `0x4000` and `0x8000` from
+/// [`crate::zombie2::Zombie::last_draw_flags`]): the tick has put 0 in it.
+fn re2_parts_left_out(
+    work: &crate::player2::Work,
+    (last_unseen, last_own_view): (u32, u32),
+    (detached, flung): (u32, u32),
+    skin: u32,
+    in_view: bool,
+    joints: &[anim::Mat4x3],
+    in_cut_view: impl Fn(i32, i32) -> bool,
+) -> u32 {
+    let own_view = work.own_view_parts | last_own_view;
+    let out_of_view = last_unseen | re2_parts_out_of_view(own_view, joints, in_cut_view);
+    let flung = flung | last_own_view;
+    re2_undrawn_parts(work, detached, flung, skin, (in_view, out_of_view))
+}
+
 /// A character's mesh with the parts its script has shaped (`e:morph`), as
 /// `Sa_parts_allmv` writes their vertices, and those it has given another
 /// mesh (`e:draw_mesh`); none for one with no such part. It is kept on the
@@ -27203,17 +27221,16 @@ fn render_frame_on(
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
         let skin = re2_character_skin(character.id, character.work.kind, detached);
         let skin_part = skin.as_ref().map_or(0, crate::joint_skin::Skin::part_bit);
-        // A part's last draw goes by the `Be_flg` it had.
-        let (last_unseen, last_own_view) =
-            (character.zombie.as_ref()).map_or((0, 0), crate::zombie2::Zombie::last_draw_flags);
-        let own_view = character.work.own_view_parts | last_own_view;
-        let out_of_view = re2_parts_out_of_view(own_view, &joints, |x, z| {
-            debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(true)
-        });
-        let flung = flung | last_own_view;
-        let hidden_view = (in_view, out_of_view | last_unseen);
-        let mut hidden_parts =
-            re2_undrawn_parts(&character.work, detached, flung, skin_part, hidden_view);
+        let last = character.zombie.as_ref();
+        let mut hidden_parts = re2_parts_left_out(
+            &character.work,
+            last.map_or((0, 0), crate::zombie2::Zombie::last_draw_flags),
+            (detached, flung),
+            skin_part,
+            in_view,
+            &joints,
+            |x, z| debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(true),
+        );
         if joints.len() == crate::hair2::FIRST_PART {
             joints.extend(character.work.hair.worlds());
         }
@@ -28999,6 +29016,41 @@ mod tests {
             re2_parts_out_of_view(work.own_view_parts, &joints, |x, _| x < 0),
             0
         );
+    }
+
+    /// A part blown off is drawn a 30th time in the tick that puts 0 in its
+    /// `Be_flg`: a head with `0x8000` by its own place, wherever the body is,
+    /// and one with `0x4000` not at all.
+    #[test]
+    fn a_blown_parts_last_draw_goes_by_the_flags_it_had() {
+        let head = 1 << 8;
+        let shown = |flags, in_view, x| {
+            let mut work = crate::player2::Work::default();
+            crate::player2::set_part_flags(&mut work, 8, flags);
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.test_blow(8);
+            let of = crate::zombie2::DrawnBody::default();
+            let mut effects = crate::esp2::Effects::default();
+            let mut joints = [anim::Mat4x3::default(); 9];
+            joints[8].t = [x, 0, 0];
+            let draws = (0..30).map(|_| {
+                let mut rnd = crate::zombie2::Rnd::default();
+                zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+                let last = zombie.last_draw_flags();
+                let off = (head, 0);
+                let out = re2_parts_left_out(&work, last, off, 0, in_view, &joints, |x, _| x < 0);
+                out & head == 0
+            });
+            let draws: Vec<bool> = draws.collect();
+            assert!(draws.iter().all(|&draw| draw == draws[0]), "{draws:?}");
+            assert_ne!(work.hidden_parts & head, 0, "gone by its last draw");
+            draws[0]
+        };
+        assert!(shown(0x8001, false, -1), "the body is out, the head in");
+        assert!(!shown(0x8001, true, 1), "the head is out");
+        assert!(!shown(0x4001, true, -1), "unseen");
+        assert!(shown(1, true, 1));
+        assert!(!shown(1, false, -1));
     }
 
     use crate::pack::PackWriter;
