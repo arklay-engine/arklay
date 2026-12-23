@@ -186,7 +186,11 @@ pub fn parse_emd_with(data: &[u8], texture: Texture8) -> Result<Emd> {
                 .with_context(|| format!("EMD animation bank {bank}"))
         })
         .collect::<Result<Vec<_>>>()?;
-    let mesh = parse_md1(&data[chunks[7]..chunks[8]]).context("EMD mesh")?;
+    let md1 = &data[chunks[7]..chunks[8]];
+    let mesh = parse_md1(md1).context("EMD mesh")?;
+    let triangles = (0..mesh.objects.len())
+        .map(|part| Ok(md1_object(md1, part * 2)?.prim_count as u16))
+        .collect::<Result<_>>()?;
     let first = banks.remove(0);
     let morphs = parse_morphs(&data[chunks[0]..chunks[1]], &mesh, &skeleton);
     Ok(Emd {
@@ -199,6 +203,7 @@ pub fn parse_emd_with(data: &[u8], texture: Texture8) -> Result<Emd> {
         mesh,
         texture,
         morphs,
+        triangles,
         marni: Some(MarniLayout::CHARACTER),
     })
 }
@@ -340,6 +345,7 @@ pub fn parse_pld(data: &[u8]) -> Result<Emd> {
         mesh,
         texture,
         morphs: Vec::new(),
+        triangles: Vec::new(),
         marni: Some(MarniLayout::CHARACTER),
     })
 }
@@ -445,6 +451,7 @@ pub fn with_weapon(pld: &Emd, plw: &Plw) -> Emd {
         mesh,
         texture: weapon_texture(&pld.texture, &plw.texture),
         morphs: Vec::new(),
+        triangles: Vec::new(),
         marni: pld.marni,
     }
 }

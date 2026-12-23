@@ -596,6 +596,7 @@ mod tests {
                 stp: Vec::new(),
             },
             morphs: Vec::new(),
+            triangles: Vec::new(),
         };
         let weapon = crate::model::Emw {
             skeleton,

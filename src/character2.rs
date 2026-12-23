@@ -3675,6 +3675,7 @@ pub(crate) mod tests {
                 stp: Vec::new(),
             },
             morphs: Vec::new(),
+            triangles: Vec::new(),
             marni: None,
         };
         assert_eq!(parts_num(&model), 17);
@@ -3770,6 +3771,7 @@ pub(crate) mod tests {
                 stp: Vec::new(),
             },
             morphs: Vec::new(),
+            triangles: Vec::new(),
             marni: None,
         }
     }
@@ -3824,6 +3826,8 @@ pub(crate) mod tests {
             let path = format!("enemy/{id}/enemy.lua");
             writer.add(&path, script.as_bytes().to_vec()).unwrap();
         }
+        let eyes = include_bytes!("../games/re2/lib/eyes.lua");
+        writer.add("lib/eyes.lua", eyes.to_vec()).unwrap();
         Pack::from_bytes(writer.to_bytes().unwrap()).unwrap()
     }
 

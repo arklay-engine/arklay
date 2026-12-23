@@ -10299,6 +10299,7 @@ mod tests {
             mesh: Tmd { objects: parts },
             texture: character_texture(),
             morphs: Vec::new(),
+            triangles: Vec::new(),
             marni: Some(crate::model::MarniLayout::enemy(0x36)),
         });
         let joints = [identity(); 3];
@@ -11083,6 +11084,7 @@ mod tests {
             },
             texture: solid_texture(pixel),
             morphs: Vec::new(),
+            triangles: Vec::new(),
         })
     }
 

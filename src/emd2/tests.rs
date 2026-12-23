@@ -365,6 +365,9 @@ fn an_emd_has_three_banks_and_takes_its_texture_from_the_tim() {
     // EM020's second bank: four-byte chunks with nothing in them.
     assert_eq!(model.banks[1], AnimBank::default());
     assert_eq!(model.texture.indices[0], 7);
+    // The part's MD1 has one triangle, and its one quad is the other two.
+    assert_eq!(model.triangles, [1]);
+    assert_eq!(model.mesh.objects[0].prims.len(), 3);
 }
 
 /// An MD1 of `parts` parts that all name one pool of four vertices and
