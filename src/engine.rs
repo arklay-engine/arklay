@@ -2205,16 +2205,6 @@ fn re2_status_close_view(ticks: u8) -> Re2StatusView {
     }
 }
 
-/// The fade over the room as RE2's status screen hands it back, by tick
-/// since the room returned: game mode 5 fades it in from `0xD000`, `0x1800`
-/// a tick, as the screen's own fade in does.
-fn re2_status_return_alpha(ticks: u8) -> Option<u8> {
-    match ticks {
-        1..=5 => Some(0xD0 - 0x30 * (ticks - 1)),
-        _ => None,
-    }
-}
-
 /// The colour of an RE 2 character's ground shadow: the one its own code has
 /// given it (`own`: a dead spider's pool, `FUN_004727e0`), else the pool of
 /// blood `Em10_Scenario` turns a body's shadow into (`body`), else its kage
@@ -2349,9 +2339,6 @@ struct GameSession {
     /// RE2's status screen is up: the ticks since START opened it, 1 on the
     /// opening tick (see [`GameSession::re2_status_view`]).
     re2_status_open: Option<u8>,
-    /// RE2's status screen has closed: the ticks since the room came back,
-    /// 1 on the first, while it fades in ([`re2_status_return_alpha`]).
-    re2_status_return: Option<u8>,
     /// RE2's typewriter hand-off to the save screen and back ([`Re2Save`]).
     re2_save: Option<Re2Save>,
     /// The `fg_stop` the hand-off puts back on R+1 (`0x6897C8`): the word
@@ -3726,7 +3713,6 @@ impl GameSession {
             re2_status_close: None,
             re2_status_unfaded: false,
             re2_status_open: None,
-            re2_status_return: None,
             re2_save: None,
             re2_save_stop: 0,
             re2_config: None,
@@ -4086,10 +4072,6 @@ impl GameSession {
         {
             self.game.step_re2_konami_code();
         }
-        self.re2_status_return = self
-            .re2_status_return
-            .map(|ticks| ticks + 1)
-            .filter(|&ticks| re2_status_return_alpha(ticks).is_some());
         self.step_re2_save();
         self.step_re2_config();
         // A film's frames are `WinMain`'s own (`Movie_r0`): no `Psx_main`,
@@ -4841,11 +4823,13 @@ impl GameSession {
             return Ok(());
         }
         // START's mode 1 under a fade: everyone is stopped and the fade goes
-        // on over the room.
+        // on over the room, as the scripts' fades do (`System_trans` steps
+        // all four whatever the mode).
         if self.re2_start_waits() {
             self.step_sound_fade();
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
+            self.step_re2_script_fades();
             return Ok(());
         }
         // The item box's menu handshake: the frame after the lid settles the
@@ -5436,12 +5420,10 @@ impl GameSession {
         }
         let message_before = self.game.message.menu_choice_id() & 0x80 != 0;
         self.game.buffer_half = self.buffer_half;
-        // `Game` is 1 from a script's request of the status screen, and 5
-        // until the fade back from it or the get-item window is over.
-        self.game.re2.clock.counts = re2_fade_over
-            && !self.game.re2_status_request
-            && self.re2_status_return.is_none()
-            && self.re2_save.is_none();
+        // `Game` is 1 from a script's request of the status screen, and the
+        // fade back from a screen or the get-item window is fade 0's.
+        self.game.re2.clock.counts =
+            re2_fade_over && !self.game.re2_status_request && self.re2_save.is_none();
         self.game.re2.clock.task_busy = self.re2_die.is_some();
         let transition = tick_room(
             &mut self.command_vm,
@@ -6001,6 +5983,12 @@ impl GameSession {
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
         }
+        self.step_re2_script_fades();
+    }
+
+    /// `System_trans` on fades 1 to 3, the scripts' own: each draws, then
+    /// steps.
+    fn step_re2_script_fades(&mut self) {
         let re2 = &mut self.game.re2;
         for (fade, drawn) in re2.fades.iter_mut().zip(&mut re2.fades_drawn) {
             *drawn = fade.overlay();
@@ -7465,7 +7453,7 @@ impl GameSession {
     fn animate_re2_item_screen(&mut self, pack: &Pack) {
         if self.game.re2_item_get.is_none() {
             if self.re2_item_screen.take().is_some() {
-                self.re2_status_return = Some(1);
+                self.arm_re2_return_fade();
                 self.game.re2.clock.returned = true;
             }
             // The next window's first tick, the pick-up's, is the room's.
@@ -7623,8 +7611,9 @@ impl GameSession {
     /// Whether START's request waits this tick: `Game_loop`'s mode 1 leaves
     /// for the status screen (`Fade_set`, mode 2) only once fade 0 is idle
     /// (`Fade_status(0)`, `0x4BFB36`'s case 1), with `fg_stop` all up since
-    /// the press. START is taken with a fade on only under the one a game
-    /// started from the title enters through. Only a fade that is clearing
+    /// the press. START is taken with a fade on under the one a game started
+    /// from the title enters through and under the one a screen's return
+    /// sets ([`Self::arm_re2_return_fade`]). Only a fade that is clearing
     /// is waited for: one a script holds or darkens would never end with the
     /// scripts stopped, and a request the next tick drops (a door, a film,
     /// a death) holds nothing.
@@ -9696,7 +9685,6 @@ impl GameSession {
         }
         self.re2_status_close = None;
         self.re2_status_unfaded = false;
-        self.re2_status_return = Some(1);
         self.menu = None;
         self.game.close_re2_items();
         self.game.re2_script_map = None;
@@ -9724,7 +9712,7 @@ impl GameSession {
     /// enemy slots under `fg_stop`'s 0xEF, each doing its `Root_ck`, with
     /// the effects moving, every kind of them.
     fn return_re2_room(&mut self, pack: &Pack) {
-        self.re2_status_return = Some(1);
+        self.arm_re2_return_fade();
         self.game.re2.clock.returned = true;
         // Mode 5 leaves `fg_stop` at `0xEF000000`, input bit included, for
         // the next tick's `Pad_set`, as the get-item window's close and a
@@ -10691,6 +10679,23 @@ impl GameSession {
             self.present_skip
                 .movie_set_black(re2_room_load_frames(id) - 2);
         }
+    }
+
+    /// `Game_loop`'s tail on the tick a screen hands the room back (game mode
+    /// 3, `0x4C000D`: the status screen, the get-item window, the option
+    /// screen, the save screen): `Fade_set(0x200, -0x1800)` on fade 0, the
+    /// fade a door's hand back sets, which starts at `Add + 0x8000`. The
+    /// tick's `System_trans` draws that level and steps it, so the room
+    /// shows under 0xD0, 0xA0, 0x70, 0x40 and 0x10 from this tick, and
+    /// `Fade_status(0)` is up again on the fifth tick after it: what a
+    /// START or a script's request of the status screen on the ticks
+    /// between waits for ([`Self::re2_start_waits`],
+    /// [`Self::re2_status_request_waits`]). Every return arms it after the
+    /// tick's own [`Self::tick_room_fade`].
+    fn arm_re2_return_fade(&mut self) {
+        self.room_fade.set(2, -0x1800, 0x6800);
+        self.room_fade_draw = self.room_fade.overlay();
+        self.room_fade.tick();
     }
 
     /// Step the room-entry fade once per fixed tick. Every arming path captures
@@ -12041,13 +12046,6 @@ impl GameSession {
                     self.draw_fade(overlay);
                 }
             }
-        } else if let Some(alpha) = self
-            .re2_status_return
-            .filter(|_| self.menu.is_none())
-            .and_then(re2_status_return_alpha)
-        {
-            self.framebuffer
-                .fade_to_color(crate::transition::FadeColor::Black, alpha);
         }
         self.draw_menu_fade();
         if let (Some(hud), Some(font)) = (&self.game.countdown_hud, &self.font) {
@@ -31956,12 +31954,15 @@ mod tests {
         session.open_menu(&pack);
         session.re2_status_close = Some(0);
         let mut ticks = 0;
-        while session.menu.is_some() || session.re2_status_return.is_some() {
+        while session.menu.is_some() || session.room_fade.is_active() {
             assert_eq!(session.game.re2_clock_trace(), "99,5,2");
             re2_tick(&mut session, &pack, idle);
             ticks += 1;
             assert!(ticks < 100, "the room never came back");
         }
+        // The fade's last step leaves `Fade_status(0)` up for the next tick.
+        assert_eq!(session.game.re2_clock_trace(), "99,5,2");
+        re2_tick(&mut session, &pack, idle);
         assert_eq!(session.game.re2_clock_trace(), "99,6,8");
         // The request waits for the message to end.
         session.game.message.set_menu_choice_id(0x80);
@@ -32338,10 +32339,13 @@ mod tests {
         assert_eq!(session.re2_status_view(), Some(Re2StatusView::Black));
         re2_tick(&mut session, &pack, UiInput::default());
         assert_eq!(session.re2_config, Some(re2_config::Re2Config::Woken));
-        assert!(session.re2_status_return.is_none(), "step 8");
+        assert!(!session.room_fade.is_active(), "step 8");
         re2_tick(&mut session, &pack, UiInput::default());
         assert_eq!(session.re2_config, Some(re2_config::Re2Config::Return));
-        assert_eq!(session.re2_status_return, Some(1), "game mode 3 fades in");
+        // Game mode 3 sets fade 0 and the tick's `System_trans` steps it
+        // once: the option screen's own tick doesn't step it again.
+        assert_eq!(session.room_fade_draw_alpha(), Some(0xD0));
+        assert_eq!(session.room_fade.state(), 0x5000);
         assert_eq!(re2_config::Re2Config::Return.game_mode(), 5);
         re2_tick(&mut session, &pack, UiInput::default());
         assert!(session.re2_config.is_none());
@@ -33264,6 +33268,8 @@ mod tests {
         session.game.is_re2_room = true;
         // The entry fade as START's own tick left it, three steps from over.
         session.room_fade.set(2, -0x1800, 0x3800 - 1);
+        // A script's fade on slot 1, which the wait doesn't hold.
+        session.game.re2.fades[0].set(2, -0x800, 0x3000);
         session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
         let idle = |session: &mut GameSession| {
             session
@@ -33279,6 +33285,12 @@ mod tests {
             assert_eq!(session.room_fade.state(), left);
             assert_eq!(session.re2_stopped_enemy_passes, passes + 1);
         }
+        assert_eq!(session.game.re2.fades[0].state(), 0x3000 - 3 * 0x800);
+        assert_eq!(
+            session.game.re2.fades_drawn[0].map(|drawn| drawn.alpha),
+            Some(0x40),
+            "drawn at the level before the third step"
+        );
         idle(&mut session);
         assert!(session.menu.is_some() && session.menu_request.is_none());
         assert_eq!(session.re2_status_open, Some(1), "the fade is over");
@@ -33309,6 +33321,87 @@ mod tests {
         session.present_held = !session.present_skip.present();
         session.render(&pack);
         assert!(!lit(&session), "nothing of the room is drawn");
+    }
+
+    /// A screen's return is fade 0's (`Game_loop`'s mode 3 ends in
+    /// `Fade_set(0x200, -0x1800)`), not a fade of its own: the room shows
+    /// under its five levels from the return's tick R, and a START taken on
+    /// any of R+1 to R+4 waits, the room stopped, for `Fade_status(0)`, so
+    /// the open starts on R+5 whichever tick it was pressed on (#1070).
+    #[test]
+    fn re2_start_after_a_screens_return_waits_for_its_fade() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        // The status screen closed, to the tick that hands the room back.
+        let returned = || {
+            let mut session = re2_status_open_session(&pack, a);
+            session.re2_status_close = Some(0);
+            while session.menu.is_some() {
+                re2_tick(&mut session, &pack, UiInput::default());
+            }
+            session
+        };
+        let mut session = returned();
+        let mut drawn = vec![session.room_fade_draw_alpha()];
+        for tick in 1..=5 {
+            // `Fade_status(0)` as the tick's `Game_loop` reads it.
+            assert_eq!(session.room_fade.is_active(), tick < 5, "R+{tick}");
+            re2_tick(&mut session, &pack, UiInput::default());
+            drawn.push(session.room_fade_draw_alpha());
+        }
+        assert_eq!(
+            drawn,
+            [
+                Some(0xD0),
+                Some(0xA0),
+                Some(0x70),
+                Some(0x40),
+                Some(0x10),
+                None
+            ],
+            "R to R+5"
+        );
+        assert!(!session.room_fade.is_active());
+
+        for press in 1..=4 {
+            let mut session = returned();
+            for _ in 0..press {
+                re2_tick(&mut session, &pack, UiInput::default());
+            }
+            // START's own tick, R+press, asked for the screen.
+            session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
+            let passes = session.re2_stopped_enemy_passes;
+            for tick in press + 1..5 {
+                re2_tick(&mut session, &pack, UiInput::default());
+                assert!(
+                    session.menu.is_none() && session.menu_request.is_some(),
+                    "pressed on R+{press}: R+{tick} waits"
+                );
+            }
+            assert_eq!(
+                session.re2_stopped_enemy_passes - passes,
+                4 - press,
+                "a stopped pass each waiting tick"
+            );
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.re2_status_open, Some(1), "pressed on R+{press}");
+            assert!(session.menu.is_some() && session.menu_request.is_none());
+        }
+
+        // A script's request (`Sce_Status`) waits for the same fade, with
+        // the room running under it.
+        let mut session = returned();
+        re2_tick(&mut session, &pack, UiInput::default());
+        session.game.re2_status_request = true;
+        for tick in 2..5 {
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(
+                session.menu.is_none() && session.game.re2_status_request,
+                "R+{tick}"
+            );
+        }
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.menu.is_some() && !session.game.re2_status_request);
     }
 
     /// An RE 2 room boot starts on the tick after a door's hand-back, which
@@ -33542,7 +33635,12 @@ mod tests {
         tick(&mut session, UiInput::default());
         assert!(session.game.re2_box.is_none() && session.menu.is_none());
         assert!(session.re2_status_close.is_none() && !session.re2_status_unfaded);
-        assert_eq!(session.re2_status_return, Some(1), "the room fades in");
+        assert_eq!(
+            session.room_fade_draw_alpha(),
+            Some(0xD0),
+            "the room fades in"
+        );
+        assert_eq!(session.room_fade.state(), 0x5000);
 
         // Under the screen's fade in the wait lasts as long as the fade:
         // START on the page's first tick draws that tick and the next
@@ -34062,7 +34160,8 @@ mod tests {
         assert_eq!(session.re2_save, Some(Re2Save::Return), "R");
         assert_eq!(*session.game.re2.fg_stop_mut(), 0xEF00_0004);
         assert_eq!(session.re2_save_stop, 0x0100_0004);
-        assert_eq!(session.re2_status_return, Some(1));
+        assert_eq!(session.room_fade_draw_alpha(), Some(0xD0));
+        assert_eq!(session.room_fade.state(), 0x5000, "stepped once");
         assert_eq!(session.re2_status_view(), None);
         assert_eq!(session.game.re2.player.move_no, 2, "Pl_init");
 
@@ -52554,11 +52653,6 @@ end
                 Screen(Some(240)),
                 Black,
             ]
-        );
-        let back: Vec<_> = (1..=6).map(re2_status_return_alpha).collect();
-        assert_eq!(
-            back,
-            [Some(208), Some(160), Some(112), Some(64), Some(16), None]
         );
     }
 
