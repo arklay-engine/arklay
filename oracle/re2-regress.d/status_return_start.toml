@@ -149,6 +149,7 @@ ticks = 960
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,fgstat,fgitem,esp,spe"
 frames = [360, 959]
 frame_stride = 8
+# 0.36 measured
 frame_max_mean = 0.42
 requires = ["room == 6:17"]
 expect = "match"
@@ -171,7 +172,7 @@ requires = ["room == 1:38"]
 expect = "match"
 record = "--no-enemies --warp 11B:-8446:0:-20457:3584:2 --life 200"
 
-# Any fade holds a door, a darkening one too: room 604's scripts flash the screen, and action at its door 1 on 523 asks for the door on the tick before a flash's fade is over, so it waits a tick
+# Any fade holds a door, a darkening one too: action on 523 starts the event of room 604's area 0 (`main_18`), whose `aot_on(1)` asks for door 1 on 524, the tick the room's flash is one step from black. The door waits on 525 and starts on 526. (The input's own comment, which the recording's hash holds, takes the press for the door's.)
 [[run]]
 name = "door_flash_604"
 room = "604"
