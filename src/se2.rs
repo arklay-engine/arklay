@@ -906,18 +906,51 @@ pub fn flr_set(zones: &mut [crate::state::FootstepZone], index: u8, on: u8) {
 const WATER_FOOTSTEP: u8 = 0x1A;
 /// `Snd_se_walk`'s sound slot for a footfall on a room object.
 pub const OBJECT_FOOTSTEP: u8 = 6;
+/// TO-FU's `Id`.
+const TOFU: u8 = 0xD;
+/// The core bank's slot of TO-FU's walk, left foot (`0x4EDF93`).
+const TOFU_FOOTSTEP: u8 = 0xB;
+
+/// What `Snd_se_walk` adds to TO-FU's slot for the right foot (part 7) on dry
+/// ground (`0x4EE28F`), once the bank's table has passed the slot without it:
+/// his bank's table has no entry for the two it makes, 0xD and 0xE.
+pub fn right_footstep(step: &crate::player::Footstep, walker: u8) -> u8 {
+    if walker == TOFU && step.right && !step.water {
+        2
+    } else {
+        0
+    }
+}
 
 /// `Snd_se_walk`'s sound for a footfall, the player's or a script
 /// character's: the room bank's slot of the zone on the walker's `Floor`
 /// (`+0x106`) under the foot (or the water's), plus the walk's or run's 0 or
 /// 1, placed in 3D from where it fell. On a room object (`pOn_om`) every
 /// footfall is the slot [`OBJECT_FOOTSTEP`].
+///
+/// TO-FU (`walker` is the work's `Id`) steps from the core bank whatever the
+/// floor: slot 0xB and the walk's or run's 0 or 1, or the object's 6, and
+/// [`right_footstep`] more. In water he has the room's splash.
 pub fn footstep_sound(
     zones: &[crate::state::FootstepZone],
     step: &crate::player::Footstep,
     floor: u8,
     on_object: bool,
+    walker: u8,
 ) -> SoundId {
+    if walker == TOFU && !step.water {
+        let slot = if on_object {
+            OBJECT_FOOTSTEP
+        } else {
+            step.sound_type + TOFU_FOOTSTEP
+        };
+        return SoundId {
+            kind: Kind::Core,
+            slot,
+            positional: true,
+            muffled: true,
+        };
+    }
     let zone = if step.water {
         WATER_FOOTSTEP
     } else {
@@ -1149,17 +1182,51 @@ pub(crate) mod tests {
             frame: 8,
             sound_type: 1,
             water: false,
+            right: false,
         };
-        let id = footstep_sound(&[], &step, 0, false);
+        let id = footstep_sound(&[], &step, 0, false, 0);
         assert_eq!((id.kind, id.slot, id.positional), (Kind::Room, 0x1e, true));
         let water = crate::player::Footstep {
             water: true,
             ..step
         };
-        assert_eq!(footstep_sound(&[], &water, 0, false).slot, 0x1b);
+        assert_eq!(footstep_sound(&[], &water, 0, false, 0).slot, 0x1b);
         // On a room object, the walk, the run and the water alike.
-        assert_eq!(footstep_sound(&[], &step, 0, true).slot, 6);
-        assert_eq!(footstep_sound(&[], &water, 0, true).slot, 6);
+        assert_eq!(footstep_sound(&[], &step, 0, true, 0).slot, 6);
+        assert_eq!(footstep_sound(&[], &water, 0, true, 0).slot, 6);
+        // The other foot sounds the same.
+        let right = crate::player::Footstep {
+            right: true,
+            ..step
+        };
+        assert_eq!(footstep_sound(&[], &right, 0, false, 0).slot, 0x1e);
+        assert_eq!(right_footstep(&right, 0), 0);
+    }
+
+    /// TO-FU's steps come from the core bank: 0xB and 0xD for his walk's two
+    /// feet, 0xC and 0xE for his run's, 6 and 8 on a room object. In water
+    /// he splashes as anyone does, whichever foot.
+    #[test]
+    fn tofus_footsteps_are_the_core_banks() {
+        let slot = |sound_type, right, water, on_object| {
+            let step = crate::player::Footstep {
+                pos: [0, 0, 0],
+                frame: 8,
+                sound_type,
+                water,
+                right,
+            };
+            let id = footstep_sound(&[], &step, 0, on_object, TOFU);
+            assert!(id.positional && id.muffled);
+            (id.kind, id.slot + right_footstep(&step, TOFU))
+        };
+        assert_eq!(slot(0, false, false, false), (Kind::Core, 0xB));
+        assert_eq!(slot(1, false, false, false), (Kind::Core, 0xC));
+        assert_eq!(slot(0, true, false, false), (Kind::Core, 0xD));
+        assert_eq!(slot(1, true, false, false), (Kind::Core, 0xE));
+        assert_eq!(slot(1, false, false, true), (Kind::Core, 6));
+        assert_eq!(slot(0, true, false, true), (Kind::Core, 8));
+        assert_eq!(slot(1, true, true, false), (Kind::Room, 0x1b));
     }
 
     #[test]

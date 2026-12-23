@@ -19847,7 +19847,9 @@ impl Re2Sounds {
 enum SoundBy {
     SeOn,
     Enem,
-    Walk,
+    /// With what it adds to the slot once the table has passed it
+    /// ([`crate::se2::right_footstep`]).
+    Walk(u8),
 }
 
 /// One tick's sounds of an RE2 room: `se_on`'s, the player's footsteps
@@ -19951,6 +19953,13 @@ fn play_re2_sounds(
                 None => return,
             },
         };
+        let id = match by {
+            SoundBy::Walk(more) => SoundId {
+                slot: id.slot + more,
+                ..id
+            },
+            _ => id,
+        };
         let (volume, pan) = if id.positional {
             let (mut volume, pan) = se2::place(cut.pos, cut.look_at, pos, re2.mono);
             let ear = [pos[0], pos[1] - 0x5DC, pos[2]];
@@ -19971,7 +19980,7 @@ fn play_re2_sounds(
                 u16::from(se2::positional_volume(
                     volume,
                     louder,
-                    by == SoundBy::Enem,
+                    by != SoundBy::SeOn,
                     stage,
                     scd.room,
                     id.slot,
@@ -20058,10 +20067,10 @@ fn play_re2_sounds(
     let on_object = game.re2.player.on_object.is_some();
     for footstep in footsteps {
         play(
-            se2::footstep_sound(&room.footstep_zones, &footstep, floor, on_object),
+            se2::footstep_sound(&room.footstep_zones, &footstep, floor, on_object, re2.pl_id),
             footstep.pos,
             None,
-            SoundBy::Walk,
+            SoundBy::Walk(se2::right_footstep(&footstep, re2.pl_id)),
         );
     }
     for sound in weapon {
@@ -40664,10 +40673,48 @@ mod tests {
         );
         enemy.enemy = true;
         session.game.re2.sounds.push(enemy);
-        session.player.emit_footstep_in(0, 0, false);
+        session.player.emit_footstep_in(0, 0, false, false);
         assert_eq!(played(&mut session), []);
         session.game.re2.se_vol.toggle(100);
         assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)]);
+    }
+
+    /// TO-FU's steps on dry ground (`tofu_steps_10a`): the core bank's slot
+    /// 0xB for the walk's left foot and 0xD for its right, whose entry the
+    /// bank's table doesn't have: the table is tested for 0xB. Anyone else's
+    /// are the floor's.
+    #[test]
+    fn re2_tofus_right_foot_plays_past_his_table() {
+        use crate::se2::{self, Kind};
+        let dir = TempDir::new();
+        let (pack, a, _) = two_room_door_pack(&dir);
+        let mut session = fading_door_session(&pack, a);
+        let step = |session: &mut GameSession, right| {
+            session.player.emit_footstep_in(0, 0, false, right);
+            session.re2_sounds.played.clear();
+            play_re2_sounds(
+                &mut session.music,
+                &mut session.sfx_cache,
+                &mut session.re2_sounds,
+                &pack,
+                &session.loaded,
+                &mut session.game,
+                &mut session.player,
+                0,
+            );
+            let played = session.re2_sounds.played.iter();
+            played.map(|sound| (sound.0, sound.1)).collect::<Vec<_>>()
+        };
+        assert_eq!(step(&mut session, true), [(2, 0x1D)]);
+        session.game.re2.pl_id = 0xD;
+        step(&mut session, false);
+        let mut table = [0xff; 16 * 4];
+        table[0xB * 4..0xD * 4].fill(0);
+        let (_, real) = se2::tests::dropped_bank_room();
+        let table = se2::Edh::new(&table, real.vab_header()).unwrap();
+        session.re2_sounds.banks.set_table(Kind::Core, Some(table));
+        assert_eq!(step(&mut session, false), [(4, 0xB)]);
+        assert_eq!(step(&mut session, true), [(4, 0xD)]);
     }
 
     /// After a room's `rbj_reset`, `Snd_se_on` reads the room bank's table

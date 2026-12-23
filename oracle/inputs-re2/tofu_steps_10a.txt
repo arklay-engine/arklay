@@ -1,0 +1,7 @@
+# TO-FU in room 10A's corridor (oracle/re2-regress.d/se_on_rooms.toml): a walk, a run and a turn on the spot.
+360 up
+460
+470 up run
+560
+570 left
+620

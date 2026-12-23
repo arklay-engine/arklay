@@ -397,6 +397,9 @@ pub struct Footstep {
     /// RE2's player stood in water (`Water`), which plays the water's sound
     /// (`Snd_se_walk`'s 0x1a) in place of the floor's.
     pub water: bool,
+    /// RE2's foot is the right one (part 7, not 4), which only TO-FU's steps
+    /// sound different for.
+    pub right: bool,
 }
 
 /// The footstep rule of one locomotion behavior: which clip's frames apply a
@@ -1468,16 +1471,18 @@ fn run_stop_tick(
 impl PlayerState {
     /// Record a footfall of RE2's player, whose frames mark their own.
     pub(crate) fn emit_footstep(&mut self, frame: u8, sound_type: u8) {
-        self.emit_footstep_in(frame, sound_type, false);
+        self.emit_footstep_in(frame, sound_type, false, false);
     }
 
-    /// [`Self::emit_footstep`], in water (`Water`) or not.
-    pub(crate) fn emit_footstep_in(&mut self, frame: u8, sound_type: u8, water: bool) {
+    /// [`Self::emit_footstep`], in water (`Water`) or not, of the left foot
+    /// or the `right`.
+    pub(crate) fn emit_footstep_in(&mut self, frame: u8, sound_type: u8, water: bool, right: bool) {
         self.footsteps.push(Footstep {
             pos: self.pos,
             frame,
             sound_type,
             water,
+            right,
         });
     }
 
@@ -1667,6 +1672,7 @@ impl PlayerState {
                 frame: frame as u8,
                 sound_type: rule.sound_type,
                 water: false,
+                right: false,
             });
         }
     }
