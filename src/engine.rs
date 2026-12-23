@@ -19433,6 +19433,258 @@ pub fn simulate_typewriter(
     })
 }
 
+/// How long [`simulate_re2_event`] plays a room's entry before its event.
+const RE2_EVENT_ENTRY_TICKS: usize = 7200;
+/// `fg_system`'s index an ending raises.
+const RE2_GAME_CLEAR: u8 = 10;
+/// The `gosub` opcode, which an area's event record gives `Evt_exec`.
+const RE2_GOSUB: u8 = 0x18;
+/// How long [`simulate_re2_event`] plays the event.
+const RE2_EVENT_TICKS: usize = 7200;
+
+/// The result of [`simulate_re2_event`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimulatedRe2Event {
+    /// The player had the input back after this many ticks of the event.
+    Ended(usize),
+    /// The room's entry handed the input over, and there is no event to start.
+    Entered,
+    /// The room's entry changed these of the event's flags, so that the event
+    /// can't start any more.
+    Unstarted(Vec<(u8, u8, bool)>),
+    /// The room was left by a door.
+    Left(RoomId),
+    /// The event ended the game: its results.
+    Finished,
+    /// The event killed the player.
+    Died,
+    /// The input was still held when the ticks ran out: where, and each
+    /// running task.
+    Held(String),
+    /// The room's own entry held the input until its ticks ran out, so the
+    /// event never started: each running task.
+    EntryHeld(String),
+}
+
+/// Where a door puts the player down in the room it leads to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Re2Entrance {
+    /// The place.
+    pub pos: [i32; 3],
+    /// The facing.
+    pub angle: u16,
+    /// The camera.
+    pub cut: u8,
+}
+
+/// How [`simulate_re2_event`] finds the room of its event.
+#[derive(Debug, Clone, Default)]
+pub struct Re2EventSetup {
+    /// Scenario B, not A.
+    pub scenario_b: bool,
+    /// The partner is along.
+    pub partner: bool,
+    /// The flags the event's start asks for (bank, index, raised).
+    pub flags: Vec<(u8, u8, bool)>,
+    /// The script variables it asks for (variable, value).
+    pub vars: Vec<(u8, u16)>,
+    /// The door the player comes in by, or `None` for the room file's own
+    /// start.
+    pub entrance: Option<Re2Entrance>,
+    /// The main procedure to start, or `None` when the room's entry starts
+    /// the event itself.
+    pub event: Option<u8>,
+    /// Where the player stands in the event's area: in the middle, or in the
+    /// middle of side 1 to 4.
+    pub spot: usize,
+}
+
+/// Boot RE 2 room `id` as `setup` has it, wait for its entry to hand the
+/// player the input, start the event as an area's `Sce_event` does, and play
+/// on, the action button pressed again and again, until the player has the
+/// input back. The player can't die.
+///
+/// This is the seam for the soft-lock test over every room's events.
+pub fn simulate_re2_event(
+    pack: &Pack,
+    id: RoomId,
+    setup: &Re2EventSetup,
+    save_dir: &Path,
+) -> Result<SimulatedRe2Event> {
+    let mut session = GameSession::from_room_with(pack, id, save_dir, player::Options::default())?;
+    let baseline = session.author_baseline();
+    session.game.re2.scenario_b = setup.scenario_b;
+    let given = [
+        (crate::scd2::host::STATUS_BANK, 1, setup.scenario_b),
+        (crate::scd2::host::STATUS_BANK, 3, setup.partner),
+    ];
+    for &(bank, index, raised) in given.iter().chain(&setup.flags) {
+        session.game.re2.set_flag(bank, index, u8::from(raised));
+    }
+    for &(index, value) in &setup.vars {
+        session.game.re2.author_var(index, value);
+    }
+    if let Some(Re2Entrance { pos, angle, cut }) = setup.entrance {
+        let game = &mut session.game;
+        (game.entities[0].pos, game.entities[0].angle) = (pos, angle);
+        game.re2.pending_player.pos = Some(pos);
+        game.re2.pending_player.warp = Some(pos);
+        game.re2.pending_player.angle = Some(angle);
+        game.re2.player.floor = crate::sca::floor_of(pos[1]);
+        game.camera.current_cut = usize::from(cut);
+    }
+    session.finish_authoring(baseline, true);
+    let life = session.game.entities[0].health;
+    let mut keys = InputState::default();
+    // What has the game in the player's stead, if anything has.
+    let up = |session: &GameSession| {
+        let game = &session.game;
+        let up = [
+            (game.re2.input_stopped(), "the input stop"),
+            (game.message.active, "a message"),
+            (session.menu.is_some(), "a menu"),
+            (session.re2_item_screen.is_some(), "an item's screen"),
+            (game.re2_computer.is_some(), "a computer"),
+            (session.re2_save.is_some(), "the save screen"),
+            (session.movie.is_some(), "a film"),
+            (session.transition.is_some(), "a door"),
+        ];
+        let up = up.iter().filter(|(is_up, _)| *is_up);
+        up.map(|&(_, name)| name).collect::<Vec<_>>()
+    };
+    let mut play = |session: &mut GameSession, tick: usize| {
+        session.game.entities[0].health = life;
+        // Held for two ticks of eight: a press for the messages, the
+        // questions (their cursor starts on yes) and the screens. A screen
+        // that isn't left that way takes the cancel, first every other press
+        // and then alone. A player who has the input presses nothing: it
+        // would start the area they stand in again.
+        let pad = match tick % 8 {
+            _ if up(session).is_empty() => 0,
+            0 | 1 if tick >= 2400 || tick >= 1200 && tick % 16 < 8 => 0x0040,
+            0 | 1 => 0x0080,
+            _ => 0,
+        };
+        let input = keys.tick_scripted(re2_pad_keys(pad, 0));
+        if session.transition.is_none() {
+            return session.tick(pack, input.ui, input.player, input.action);
+        }
+        session.tick_transition(pack, false);
+        if session.transition_finished {
+            session.finish_transition(pack);
+        }
+        Ok(())
+    };
+    let running = |session: &GameSession| {
+        let vm = session.game.re2.vm.as_ref();
+        vm.map(|vm| vm.describe()).unwrap_or_default()
+    };
+    let tasks = |session: &mut GameSession| {
+        let stop = *session.game.re2.fg_stop_mut();
+        let (up, running) = (up(session).join(" and "), running(session).join(", "));
+        // Who a scene moves, and where to: a walk that never arrives is what
+        // most scenes would wait for.
+        let game = &session.game;
+        let moves = |name: String, pos: [i32; 3], work: &crate::player2::Work| {
+            let ([x, y, z], [to_x, to_z]) = (pos, work.dest);
+            let routine = work.routine;
+            format!("{name} at {x},{y},{z} for {to_x},{to_z} in {routine:?}")
+        };
+        let mut who = vec![moves(
+            "the player".into(),
+            session.player.pos,
+            &game.re2.player,
+        )];
+        for (slot, character) in game.re2.characters.0.iter().enumerate() {
+            if let Some(character) = character {
+                let name = format!("character {:#x} in slot {slot}", character.id);
+                who.push(moves(name, character.body.pos, &character.work));
+            }
+        }
+        let who = who.join("; ");
+        format!("by {up}; fg_stop {stop:08x}; {running}; {who}")
+    };
+    let over = |session: &GameSession| {
+        if session.loaded.id != id {
+            Some(SimulatedRe2Event::Left(session.loaded.id))
+        } else if session.game.re2_result.is_some() || session.game.re2.flag(0, RE2_GAME_CLEAR) {
+            Some(SimulatedRe2Event::Finished)
+        } else {
+            session.re2_die.is_some().then_some(SimulatedRe2Event::Died)
+        }
+    };
+    let mut entered = 0;
+    for tick in 0..RE2_EVENT_ENTRY_TICKS {
+        play(&mut session, tick)?;
+        entered = if up(&session).is_empty() {
+            entered + 1
+        } else {
+            0
+        };
+        if let Some(over) = over(&session) {
+            return Ok(over);
+        }
+        if entered == 10 {
+            break;
+        }
+    }
+    if entered < 10 {
+        return Ok(SimulatedRe2Event::EntryHeld(tasks(&mut session)));
+    }
+    let Some(event) = setup.event else {
+        return Ok(SimulatedRe2Event::Entered);
+    };
+    let mut changed = setup.flags.clone();
+    changed.retain(|&(bank, index, raised)| session.game.re2.flag(bank, index) != raised);
+    if !changed.is_empty() {
+        return Ok(SimulatedRe2Event::Unstarted(changed));
+    }
+    let idle = running(&session).len();
+    // An area starts its event with the player in it.
+    let area = session.game.room_actions.iter().flatten().find(|action| {
+        action.kind == game::RoomActionKind::Event && action.params[2..4] == [RE2_GOSUB, event]
+    });
+    if let Some(area) = area {
+        let gate = &session.game.re2.gates[usize::from(area.slot)];
+        let corners = gate.quad.map(|quad| quad.map(|p| p.map(i32::from)));
+        let corners = corners.unwrap_or_else(|| {
+            let [x, z] = [area.zone[0], area.zone[1]].map(i32::from);
+            let [w, d] = [area.zone[2], area.zone[3]].map(|size| i32::from(size as u16));
+            [[x, z], [x + w, z], [x + w, z + d], [x, z + d]]
+        });
+        let middle = |of: &[[i32; 2]]| -> [i32; 2] {
+            std::array::from_fn(|axis| of.iter().map(|p| p[axis]).sum::<i32>() / of.len() as i32)
+        };
+        let [x, z] = match setup.spot {
+            side @ 1..=4 => middle(&[corners[side - 1], corners[side % 4]]),
+            _ => middle(&corners),
+        };
+        let y = match gate.floor {
+            Some(floor) => i32::from(floor) * -1800,
+            None => session.game.entities[0].pos[1],
+        };
+        session.game.re2.player.floor = crate::sca::floor_of(y);
+        session.game.re2.pending_player.warp = Some([x, y, z]);
+        session.game.re2.pending_player.pos = Some([x, y, z]);
+    }
+    session.game.re2.pending_events.push((10, event));
+    let mut back = 0;
+    for tick in 0..RE2_EVENT_TICKS {
+        play(&mut session, tick)?;
+        if let Some(over) = over(&session) {
+            return Ok(over);
+        }
+        back = if up(&session).is_empty() { back + 1 } else { 0 };
+        if back >= 300 || (back >= 30 && running(&session).len() <= idle) {
+            return Ok(SimulatedRe2Event::Ended(tick + 1));
+        }
+    }
+    if back > 0 {
+        return Ok(SimulatedRe2Event::Ended(RE2_EVENT_TICKS));
+    }
+    Ok(SimulatedRe2Event::Held(tasks(&mut session)))
+}
+
 /// The result of [`simulate_death`]: the state after the fixed ticks, the
 /// final rendered frame, and whether the DIED screen was reached and the
 /// sequence returned to the title.

@@ -19,11 +19,15 @@ fn re2_root() -> Option<PathBuf> {
     std::env::var_os("ARKLAY_RE2_ROOT").map(PathBuf::from)
 }
 
-/// The retail tree converted once for the whole module.
+/// The retail tree converted once for the whole module, or the pack
+/// `ARKLAY_RE2_PACK` names, which saves the conversion.
 fn pack() -> Option<&'static Pack> {
     static PACK: OnceLock<Pack> = OnceLock::new();
     let root = re2_root()?;
     Some(PACK.get_or_init(|| {
+        if let Some(pack) = std::env::var_os("ARKLAY_RE2_PACK") {
+            return Pack::open(Path::new(&pack)).unwrap();
+        }
         let dir = std::env::temp_dir().join(format!("arklay-re2-real-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let out = dir.join("re2.akpak");
@@ -1263,123 +1267,311 @@ fn every_packed_door_plays_through_the_transition() {
     assert_eq!(silent, [0x33, 0x35]);
 }
 
-/// Every room's main procedures run to where the player has their input back:
-/// one that kept `FG_STOP_DISABLE_INPUT` raised would soft-lock the game, since the
-/// cutscene's player and enemy actions are not played yet.
+/// Flags of RE 2's scripts: each one's bank, index and whether it's raised.
+type Re2Flags = Vec<(u8, u8, bool)>;
+
+/// How a room starts one of its events.
+#[derive(PartialEq)]
+struct Re2Start {
+    /// The main procedure an area or `main_01` starts, or `None` for one the
+    /// room's entry starts by itself.
+    event: Option<u8>,
+    /// The main procedure's index, for a report.
+    procedure: u8,
+    /// The flags the scripts ask for.
+    flags: Re2Flags,
+    /// The variables they ask for (variable, value).
+    vars: Vec<(u8, u16)>,
+}
+
+/// The events a room's areas and its own two main procedures start, each
+/// with the flags the `if`s around its start ask for. The other procedures
+/// are parts of those, started or called by them.
+fn re2_events(scripts: &arklay::scd2::Scripts) -> Vec<Re2Start> {
+    /// `gosub`, the instruction an event's record holds.
+    const GOSUB: i64 = 0x18;
+    /// The banks a room's own scripts keep while it runs: its flags, and the
+    /// answer to the last question.
+    const LIVE: [i64; 2] = [5, 11];
+    /// The variables that hold more than the room's own play: the last room,
+    /// and who the player is.
+    const KEPT_VARS: [i64; 2] = [27, 32];
+    /// An `if` or an `else`: where it ends, and the tests it passes on.
+    struct Block {
+        end: usize,
+        flags: Re2Flags,
+        vars: Vec<(u8, u16)>,
+        /// Whether it tests anything else than the story's flags.
+        other: bool,
+    }
+    let mut events: Vec<(usize, Re2Start)> = Vec::new();
+    // Each procedure's first caller, and the flags around the call.
+    let mut callers: Vec<Option<(usize, Re2Flags)>> = Vec::new();
+    callers.resize(scripts.main.procs.len(), None);
+    for (index, procedure) in scripts.main.procs.iter().enumerate() {
+        let mut blocks: Vec<Block> = Vec::new();
+        let mut testing = false;
+        let mut closed = None;
+        for insn in &procedure.insns {
+            while blocks.last().is_some_and(|block| insn.offset >= block.end) {
+                closed = blocks.pop();
+            }
+            let values = insn.operands();
+            let mnemonic = insn.op().mnemonic;
+            let was_testing = std::mem::replace(&mut testing, false);
+            let called = match mnemonic {
+                "gosub" => values[0] as usize,
+                "evt_exec" => values[2] as usize,
+                _ => usize::MAX,
+            };
+            if let Some(caller @ None) = callers.get_mut(called)
+                && called > 1
+            {
+                let flags = blocks.iter().flat_map(|block| block.flags.iter().copied());
+                *caller = Some((index, flags.collect()));
+            }
+            let start = match mnemonic {
+                "if" => {
+                    testing = true;
+                    blocks.push(Block {
+                        end: insn.end() + values[1] as usize,
+                        flags: Vec::new(),
+                        vars: Vec::new(),
+                        other: false,
+                    });
+                    continue;
+                }
+                // The `if`'s length takes the `else` in.
+                "else" => {
+                    let mut block = blocks.pop().or(closed.take()).unwrap();
+                    block.end = insn.offset + values[1] as usize;
+                    // One test's opposite is known; of several, any may fail.
+                    block.other |= block.flags.len() != 1 || !block.vars.is_empty();
+                    block.vars.clear();
+                    if block.other {
+                        block.flags.clear();
+                    }
+                    for (_, _, raised) in &mut block.flags {
+                        *raised = !*raised;
+                    }
+                    blocks.push(block);
+                    continue;
+                }
+                "ck" | "cmp" | "member_cmp" | "keep_item_ck" if was_testing => {
+                    testing = true;
+                    let block = blocks.last_mut().unwrap();
+                    if mnemonic == "ck" && !LIVE.contains(&values[0]) {
+                        let [bank, index, raised] = values[..] else {
+                            unreachable!()
+                        };
+                        block.flags.push((bank as u8, index as u8, raised != 0));
+                    } else if let ("cmp", [_, var, 0, value]) = (mnemonic, &values[..])
+                        && KEPT_VARS.contains(var)
+                    {
+                        block.vars.push((*var as u8, *value as u16));
+                    } else {
+                        block.other = true;
+                    }
+                    continue;
+                }
+                "aot_set" | "aot_set_4p" | "aot_reset" => match values[values.len() - 6..] {
+                    [_, _, GOSUB, event, ..] => (event as u8, true),
+                    _ => continue,
+                },
+                "evt_exec" if index < 2 => {
+                    let entry = index == 0 && !blocks.iter().any(|block| block.other);
+                    (values[2] as u8, !entry)
+                }
+                _ => continue,
+            };
+            let (procedure, starts) = start;
+            let flags = blocks.iter().flat_map(|block| block.flags.iter().copied());
+            let start = Re2Start {
+                event: starts.then_some(procedure),
+                procedure,
+                flags: flags.collect(),
+                vars: blocks.iter().flat_map(|block| block.vars.clone()).collect(),
+            };
+            if usize::from(procedure) < scripts.main.procs.len() {
+                events.push((index, start));
+            }
+        }
+    }
+    let mut starts = Vec::new();
+    for (mut index, mut start) in events {
+        // What the callers of the start's own procedure ask for counts too.
+        for _ in 0..4 {
+            let Some((caller, flags)) = &callers[index] else {
+                break;
+            };
+            start.flags.extend(flags);
+            index = *caller;
+        }
+        // Two tests that can't both hold: no play starts it.
+        let asks = |&(bank, index, raised): &(u8, u8, bool)| (bank, index, !raised);
+        if start
+            .flags
+            .iter()
+            .any(|flag| start.flags.contains(&asks(flag)))
+        {
+            continue;
+        }
+        if !starts.contains(&start) {
+            starts.push(start);
+        }
+    }
+    starts
+}
+
+/// The rooms a room's doors lead to, each with where the player comes in.
+fn re2_doors(scripts: &arklay::scd2::Scripts) -> Vec<([u8; 2], arklay::engine::Re2Entrance)> {
+    let procedures = scripts.init.procs.iter().chain(&scripts.main.procs);
+    let insns = procedures.flat_map(|procedure| &procedure.insns);
+    insns
+        .filter_map(|insn| {
+            let next = match insn.op().mnemonic {
+                "door_aot_set" => 9,
+                "door_aot_set_4p" => 13,
+                _ => return None,
+            };
+            let values = insn.operands();
+            let [x, y, z, angle, stage, room, cut] = values[next..next + 7] else {
+                unreachable!()
+            };
+            let entrance = arklay::engine::Re2Entrance {
+                pos: [x, y, z].map(|value| value as i32),
+                angle: angle as u16 & 0x0FFF,
+                cut: cut as u8,
+            };
+            Some(([stage as u8 + 1, room as u8], entrance))
+        })
+        .collect()
+}
+
+/// Every event of every room of the game hands the player their input back:
+/// one that kept it would soft-lock the game. Each starts in its room under
+/// the flags its room's scripts ask for, for each character and scenario, and
+/// with none of the story's others.
+///
+/// `ARKLAY_RE2_ROOMS` names the rooms to walk, by prefix and separated by
+/// commas (`6,70`), so the walk can be shared out over several processes.
 #[test]
 #[ignore]
 fn no_event_holds_the_player_for_good() {
-    use arklay::game::GameState;
-    use arklay::scd2::{host::GameHost, vm::Vm};
+    use arklay::engine::{Re2Entrance, Re2EventSetup, SimulatedRe2Event, simulate_re2_event};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     let Some(pack) = pack() else {
         return;
     };
-    // Scripted walks finish in `Player_move`, so the player has to run too.
-    let banks: Vec<_> = [(0, 2), (1, 3)]
-        .into_iter()
-        .map(|(character, weapon)| {
-            let read = |name: String| {
-                pack.read(&name)
-                    .or_else(|_| pack.read(&name.replace("_0", "_1")))
-            };
-            let pld = read(format!("player/{character:02x}/model_0.pld")).unwrap();
-            let plw = read(format!("player/{character:02x}/weapon/{weapon:02x}_0.plw")).unwrap();
-            arklay::emd2::player_banks(
-                &arklay::emd2::parse_pld(&pld).unwrap(),
-                &arklay::emd2::parse_plw(&plw).unwrap(),
-            )
-            .unwrap()
-        })
-        .collect();
-    let mut events = 0;
-    let mut stuck = Vec::new();
-    for id in arklay::room::ids(pack) {
+    let chosen = std::env::var("ARKLAY_RE2_ROOMS").unwrap_or_default();
+    let mut events = Vec::new();
+    // Where the doors of the game put the player down, by room.
+    let mut entrances = std::collections::HashMap::<_, Vec<Re2Entrance>>::new();
+    // The letter stages are Extreme Battle's.
+    let rooms = || {
+        arklay::room::ids(pack)
+            .into_iter()
+            .filter(|id| id.stage <= 7)
+    };
+    for id in rooms() {
+        let loaded = arklay::room::load(pack, id).unwrap();
+        for (to, entrance) in loaded.re2_scripts(pack).unwrap().iter().flat_map(re2_doors) {
+            let to = (to, id.player_flag);
+            entrances.entry(to).or_default().push(entrance);
+        }
+    }
+    for id in rooms() {
+        let code = id.code();
+        if !chosen.split(',').any(|prefix| code.starts_with(prefix)) {
+            continue;
+        }
         let loaded = arklay::room::load(pack, id).unwrap();
         let Some(scripts) = loaded.re2_scripts(pack).unwrap() else {
             continue;
         };
-        let (emd, emw) = &banks[usize::from(id.player_flag & 1)];
-        let empty: (&[arklay::model::Clip], &[arklay::model::Keyframe]) = (&[], &[]);
-        let room_anim = loaded.state.room_anim.as_ref();
-        let mut npc_models = arklay::enemy::EntityModelCache::default();
-        let mut game = GameState::default();
-        game.is_re2_room = true;
-        game.id = id;
-        let mut vm = Vm::new(&scripts);
-        vm.run_init(&mut GameHost { game: &mut game });
-        vm.start_main();
-        for proc in 0..vm.main_procedures() {
-            events += 1;
-            let mut game = game.clone();
-            let mut vm = vm.clone();
-            let mut player = arklay::player::spawn(id, &loaded.state);
-            vm.exec_event(2, proc);
-            for _ in 0..7200 {
-                game.dpad_pressed = 1;
-                game.dpad_held = 1;
-                vm.tick(&mut GameHost { game: &mut game });
-                game.re2.sce_work_clr();
-                game.message.active = false;
-                game.re2.set_flag(1, arklay::scd2::host::STATUS_VOICE, 0);
-                arklay::character2::tick(&mut game, &loaded.state, pack, &mut npc_models, None);
-                if game.re2.player.kind & arklay::player2::KIND_NOT_MOVED == 0 {
-                    let tick = arklay::player2::Tick {
-                        room: &loaded.state,
-                        skeleton: &emd.skeleton,
-                        morphs: &emd.morphs,
-                        banks: arklay::player2::Banks {
-                            pld: (&emd.clips, &emd.keyframes),
-                            weapon: (&emw.clips, &emw.keyframes),
-                            room: room_anim.map_or(empty, |anim| (&anim.clips, &anim.keyframes)),
-                            held: empty,
-                        },
-                        input: Default::default(),
-                        options: Default::default(),
-                        id: id.player_flag,
-                        life: 200,
-                        poisoned: false,
-                        stopped: game.re2.player_stopped(),
-                        weapon: Default::default(),
-                        necks: [None; arklay::player2::NECK_WORKS],
-                        targets: &[],
-                        neck_targets: &[],
-                        enemies: 0,
-                        pushing: false,
-                        objects: &[],
-                        bodies: &[],
-                        key_trg: 0,
-                        player_angle: None,
-                    };
-                    let arrived = arklay::player2::player_move(
-                        &mut game.re2.player,
-                        &mut player,
-                        &tick,
-                        &mut game.re2.rnd,
-                    );
-                    if let Some(flag) = arrived {
-                        game.re2.raise_room_flag(flag);
-                    }
-                }
+        for start in re2_events(&scripts) {
+            // `fg_status`'s index 0 is the character, 1 scenario B and 6
+            // Extreme Battle.
+            let asks = |index, raised| start.flags.contains(&(1, index, raised));
+            if asks(0, id.player_flag == 0) || asks(6, true) {
+                continue;
             }
-            if game.re2.input_stopped() {
-                stuck.push(format!("{} proc {proc}: {:?}", id.code(), vm.describe()));
+            let start = std::sync::Arc::new(start);
+            for b in [false, true] {
+                if !start.flags.contains(&(1, 1, !b)) {
+                    events.push((id, start.clone(), b));
+                }
             }
         }
     }
+    let saves = std::env::temp_dir().join(format!("arklay-re2-events-{}", std::process::id()));
+    let next = AtomicUsize::new(0);
+    let unstarted = AtomicUsize::new(0);
+    let walk = || {
+        let mut held = Vec::new();
+        while let Some((id, start, b)) = events.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let (id, b) = (*id, *b);
+            let scenario = if b { "B" } else { "A" };
+            // Without a partner, then with one: a scene the two play together
+            // waits for ever without them. And from the middle of the event's
+            // area, then from its sides: what the player walks round as the
+            // scene starts may be in it.
+            let mut how = String::new();
+            let doors = entrances.get(&([id.stage, id.room], id.player_flag));
+            let doors = doors.map_or(&[][..], Vec::as_slice);
+            for (spot, partner) in (0..5).flat_map(|spot| [(spot, false), (spot, true)]) {
+                let setup = Re2EventSetup {
+                    scenario_b: b,
+                    partner,
+                    flags: start.flags.clone(),
+                    vars: start.vars.clone(),
+                    entrance: doors.get(spot % doors.len().max(1)).copied(),
+                    event: start.event,
+                    spot,
+                };
+                let end = simulate_re2_event(pack, id, &setup, &saves);
+                match end {
+                    Ok(SimulatedRe2Event::Held(held)) => how = format!("held: {held}"),
+                    Ok(SimulatedRe2Event::EntryHeld(held)) => {
+                        how = format!("the entry holds: {held}");
+                    }
+                    // It says nothing of the event.
+                    Ok(SimulatedRe2Event::Unstarted(_)) if !how.is_empty() => {}
+                    Ok(SimulatedRe2Event::Unstarted(_)) => {
+                        unstarted.fetch_add(1, Ordering::Relaxed);
+                        break;
+                    }
+                    Ok(_) => {
+                        how.clear();
+                        break;
+                    }
+                    Err(err) => how = format!("failed: {err:#}"),
+                }
+            }
+            if !how.is_empty() {
+                let (room, event, flags) = (id.code(), start.procedure, &start.flags);
+                held.push(format!(
+                    "{room} {scenario} main_{event:02X} under {flags:?} {how}"
+                ));
+            }
+        }
+        held
+    };
+    let mut held: Vec<String> = std::thread::scope(|scope| {
+        let threads = std::thread::available_parallelism().map_or(1, usize::from);
+        let workers: Vec<_> = (0..threads).map(|_| scope.spawn(walk)).collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect()
+    });
+    held.sort();
     println!(
-        "{events} procedures, {} hold the player: {stuck:#?}",
-        stuck.len()
+        "{} events, {} that their room's entry had already played, {} hold the player: {held:#?}",
+        events.len(),
+        unstarted.load(Ordering::Relaxed),
+        held.len()
     );
-    assert!(events > 1000, "only {events} procedures ran");
-    // Scenario A's way from the street to the police station must never hold.
-    // The rest are known and tracked until cutscenes play: they wait on enemies
-    // and objects that aren't simulated yet.
-    let route = [
-        "100", "101", "102", "118", "119", "11a", "11b", "103", "200",
-    ];
-    let on_route: Vec<_> = stuck
-        .iter()
-        .filter(|line| route.iter().any(|room| line.starts_with(room)))
-        .collect();
-    assert!(on_route.is_empty(), "{on_route:#?}");
+    assert!(!events.is_empty(), "no event ran");
+    assert!(held.is_empty());
 }
