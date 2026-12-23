@@ -71,10 +71,10 @@ input_drop_early = true
 ticks = 16620
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,om3,fgstat,fglock,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 16619]
-# Each room from just after its load (90 ticks after its door's room change; the music's word changes with it) to its door's press: 40A with the alligator 0.53, 410 with its scene 0.46, 409 0.07,
-# 410 1.23, 40A 0.17, 408 with the west panel's scene 0.25, 40A 0.18, 410 0.81, 409 0.08, 40B 0.17, 405 0.78 (the water over the zombies down in it), 407 0.28, 40D 0.08 and 40E 0.36; 0.33 measured
-frame_max_mean = 0.4
-frame_windows = [[360, 2330, 0.65],[2465, 3570, 0.55],[3702, 4380, 0.15],[4507, 4680, 1.40],[4804, 6270, 0.25],[6397, 8280, 0.35],[8409, 8800, 0.25],[8928, 9770, 0.95],[9904, 11870, 0.15],[11999, 12620, 0.25],[12747, 14300, 0.90],[14440, 15550, 0.35],[15690, 16160, 0.15],[16300, 16619, 0.45]]
+# Each room from just after its load (90 ticks after its door's room change; the music's word changes with it) to its door's press: 40A with the alligator 0.22, 410 with its scene 0.30, 409 0.06,
+# 410 0.48, 40A 0.17, 408 with the west panel's scene 0.11, 40A 0.17, 410 0.33, 409 0.06, 40B 0.16, 405 0.21, 407 0.15, 40D 0.07 and 40E 0.35; 0.16 measured
+frame_max_mean = 0.3
+frame_windows = [[360, 2330, 0.35],[2465, 3570, 0.4],[3702, 4380, 0.15],[4507, 4680, 0.6],[4804, 6270, 0.25],[6397, 8280, 0.25],[8409, 8800, 0.25],[8928, 9770, 0.45],[9904, 11870, 0.15],[11999, 12620, 0.25],[12747, 14300, 0.35],[14440, 15550, 0.25],[15690, 16160, 0.15],[16300, 16619, 0.45]]
 voice_from_ref = true
 # Ada's `Spl_Auto` words (`spl`) are left out where they start from memory arklay
 # doesn't know: 409 and 410 compact their RDT (`rbj_reset`), which moves her work off the bytes the model holds, so her first follow point after the loads into
