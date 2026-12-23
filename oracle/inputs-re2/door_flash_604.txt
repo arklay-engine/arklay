@@ -1,0 +1,4 @@
+# door_flash_604: room 604, action at the door on 523, the tick before its script's flash sets a fade
+344
+523 action
+527

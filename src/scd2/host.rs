@@ -83,11 +83,12 @@ pub struct Re2State {
     /// Where `Sce_at`'s damage areas pushed the player to, for the engine's
     /// own player to take once the walk is over.
     pub damage_pushed: Option<[i32; 3]>,
-    /// `fg_stop & 0x2000000` while `Sce_at` runs: the status screen's open
-    /// stops the scheduler. Of the area handlers only `Sce_Event` tests it,
-    /// so an event area starts nothing. `Sce_Door` acts through `Game_loop`'s
-    /// mode switch, which on these ticks takes the status path instead
-    /// ([`Self::stopped_door`]); every other kind acts as it would.
+    /// `fg_stop & 0x2000000` while `Sce_at` runs: the status screen's open and
+    /// a door that waits for a fade stop the scheduler. Of the area handlers only
+    /// `Sce_Event` tests it, so an event area starts nothing. `Sce_Door` acts
+    /// through `Game_loop`'s mode switch, which on the open's ticks takes the
+    /// status path instead ([`Self::stopped_door`]); every other kind acts as it
+    /// would.
     pub areas_stopped: bool,
     /// `Sce_Door` (`0x4E9460`) opened a door in a stopped pass: it sets
     /// `Game` to 1, raises `fg_stop` and stores the area in

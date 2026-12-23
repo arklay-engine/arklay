@@ -2680,6 +2680,9 @@ struct GameSession {
     /// A menu the last frame asked for and the message word to restore when
     /// it opens.
     menu_request: Option<(MenuRequest, u16)>,
+    /// An RE 2 door that waits for fade 0 before it starts
+    /// ([`GameSession::re2_door_waits`]).
+    re2_door_request: Option<DoorRequest>,
     /// Whether the native in-game menu ([`gui::SystemMenu`], which the app
     /// owns and draws) is up: the room is frozen and the game sounds are
     /// paused while it is.
@@ -3789,6 +3792,7 @@ impl GameSession {
             return_title: None,
             return_title_requested: false,
             menu_request: None,
+            re2_door_request: None,
             system_menu_open: false,
             system_menu_requested: false,
             load_from_system_menu: false,
@@ -4204,6 +4208,7 @@ impl GameSession {
     /// black ones, which run nothing of the game.
     fn tick_re2_demo_end(&mut self) -> bool {
         let idle = self.menu_request.is_none()
+            && !self.re2_door_waits()
             && self.re2_status_open.is_none()
             && self.re2_die.is_none()
             && self.death.is_idle()
@@ -4388,7 +4393,7 @@ impl GameSession {
             self.begin_re2_box_open(pack);
         }
         if self.game.re2_status_request {
-            if self.transition.is_some() || self.movie.is_some() || !self.death.is_idle() {
+            if self.door_taken() || self.movie.is_some() || !self.death.is_idle() {
                 // A request a door, a film or the death takes the place of
                 // is gone, and its map with it.
                 self.game.re2_status_request = false;
@@ -4402,9 +4407,12 @@ impl GameSession {
                 }
             }
         }
-        self.re2_status_open_areas(pack);
+        let stopped_pass = self.re2_status_open_areas(pack);
         self.tick_cut = Some((self.loaded.id, self.loaded.room.current_cut));
         begin_re2_var_cut(&mut self.game, &self.loaded.room);
+        if stopped_pass {
+            show_re2_live_cut(&mut self.loaded.room, &self.game);
+        }
         self.game.re2.films = self.films;
         self.buffer_half ^= 1;
         if self
@@ -4497,7 +4505,7 @@ impl GameSession {
     /// screen, so even the skip's fade-in gives way at once. A yes/no prompt
     /// is not one: the fade-in that hands it to the player plays out.
     fn cutscene_skip_taken_over(&self) -> bool {
-        self.transition.is_some()
+        self.door_taken()
             || self.movie.is_some()
             || !self.death.is_idle()
             || self.death_screen.is_some()
@@ -4868,15 +4876,20 @@ impl GameSession {
             }
             return Ok(());
         }
-        // START's mode 1 under a fade: everyone is stopped and the fade goes
-        // on over the room, as the scripts' fades do (`System_trans` steps
-        // all four whatever the mode).
-        if self.re2_start_waits() {
+        // START's or a door's mode 1 under a fade: everyone is stopped and
+        // the fade goes on over the room, as the scripts' fades do
+        // (`System_trans` steps all four whatever the mode).
+        if self.re2_start_waits() || self.re2_door_waits() {
             self.step_sound_fade();
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
             self.step_re2_script_fades();
-            return Ok(());
+            // `Swap_Cbuff` calls `Snd_se_call` on these frames too, and
+            // `Psx_main` `Cd_system_control`.
+            bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
+            self.re2_hold_sub_full();
+            tick_voice(&mut self.music, &mut self.voice_cache, &mut self.game, pack);
+            return self.start_re2_door(pack);
         }
         // The item box's menu handshake: the frame after the lid settles the
         // panel fade arms and the frame is owned by the menu (the settle
@@ -5769,48 +5782,18 @@ impl GameSession {
         // A door request raised by the destination's gameplay while its own
         // transition still draws is dropped: the original reads no gameplay
         // during the door task, and the running timeline owns the overlay.
-        if let Some(mut transition) = transition {
-            transition.target = self.pending_player_target(pack, transition.target);
-            let mut record = self.game.transition_door.take().unwrap_or_default();
-            let door_yield = self.game.door_yield.take();
-            if self.transition.is_none() {
-                // Extreme Battle's own door (`Ex_door`), which may lead to
-                // the final room in place of the door's.
-                let ex_door = self.re2_ex_door_starts(&mut record, &mut transition);
-                let mut mode = start_transition(
-                    pack,
-                    &record,
-                    &transition,
-                    self.loaded.id,
-                    render::re2_door_ambient(&self.loaded.room),
-                    &self.room_fade,
-                )?;
-                // `room_transition_load` runs `load_room_sfx` (DoorSystem.cpp,
-                // before `door_system_load_data`) ahead of the animation's
-                // first cue, on either kind of record.
-                self.game.reload_sfx_bank(0);
-                if let Some(mixer) = self.music.as_mut() {
-                    mixer.sync_sfx_bank_loads(self.game.sfx_bank_loads);
-                }
-                if record.re2.is_some() {
-                    // `Snd_bgm_ck` holds the door only with a sound device and
-                    // the music on (`fg_system`'s `0x2000` off).
-                    let music = self.game.re2_music_place().system & 0x2000 == 0;
-                    let hold = if self.sound_device && music {
-                        RE2_SOUND_HOLD_TICKS
-                    } else {
-                        0
-                    };
-                    mode.transition = mode.transition.with_re2_load(mode.stage_change, hold);
-                    if ex_door {
-                        mode.transition = mode.transition.with_ex_door();
-                        mode.ex_door = Some(Box::default());
-                    }
-                }
-                self.transition = Some(mode);
-                if let Some(session) = self.transition.as_mut() {
-                    session.door_yield = door_yield;
-                }
+        if let Some(transition) = transition {
+            let request = DoorRequest {
+                transition,
+                record: self.game.transition_door.take().unwrap_or_default(),
+                door_yield: self.game.door_yield.take(),
+            };
+            if self.game.is_re2_room {
+                // `Game_loop`'s mode 1 takes it, once this tick's fades have
+                // stepped ([`Self::start_re2_door`]).
+                self.re2_door_request = Some(request);
+            } else {
+                self.start_door(pack, request)?;
             }
         } else if let Some(id) = self.game.take_fmv_request() {
             if let Err(err) = self.start_movie(pack, id, self.game.id.player_flag) {
@@ -5843,6 +5826,7 @@ impl GameSession {
         // The death machine runs at the end of the gameplay frame, after the
         // room tick noticed the health drop, exactly like the original.
         self.tick_death(pack, input);
+        self.start_re2_door(pack)?;
         // `Die`'s cry, this tick.
         if self.game.is_re2_room && !self.game.re2.sounds.is_empty() {
             let cut = self.sound_cut();
@@ -6850,28 +6834,38 @@ impl GameSession {
 
     /// `Game_loop`'s modes 1 and 2 of START's open, on the ticks before the
     /// fade is done (the ones that still show the room): the scheduler is
-    /// off, but `def_4BFB36` still runs the enemy slots and `Sce_at`. A
+    /// off, but `def_4BFB36` still runs `Cut_check(0)`, the enemy slots and
+    /// `Sce_at`: the tick before may have left the player in another zone. A
     /// stopped enemy does only its `Root_ck`, which counts its turn
     /// (`+0x150`) on, and the key item an area wants is in `fg_use` again
     /// when the status's USE looks. The item box's open is the same: case 2
     /// of `Item_box_entrance` sets `Game` to 1 and `fg_status`'s `0x8000`
     /// as START does, so from the next tick its modes 1 and 2 run these
     /// passes too, the lid's count among them. So are the ticks mode 1 waits
-    /// for a fade on ([`GameSession::re2_start_waits`]).
-    fn re2_status_open_areas(&mut self, pack: &Pack) {
+    /// for a fade on ([`GameSession::re2_start_waits`],
+    /// [`GameSession::re2_door_waits`]). Returns whether it was such a tick.
+    fn re2_status_open_areas(&mut self, pack: &Pack) -> bool {
         let shows_room = matches!(
             self.re2_status_open.map(re2_status_open_view),
             Some(Re2StatusView::Room(_))
         );
         if !self.game.is_re2_room
-            || !(shows_room || self.re2_start_waits())
+            || !(shows_room || self.re2_start_waits() || self.re2_door_waits())
             || self.game.entities[0].health < 0
         {
-            return;
+            return false;
         }
-        self.re2_stopped_enemy_pass(pack);
+        self.game.re2.shown_cut = self.loaded.room.current_cut as u8;
+        if self.begin_re2_stopped_pass() {
+            if !self.game.re2_hikidashi.holds_cut() {
+                let pos = self.game.entities[0].pos;
+                re2_cut_check(&self.loaded.room, &mut self.game, pos);
+            }
+            self.re2_stopped_enemies(pack);
+        }
         self.re2_stopped_frame_draw(true);
         self.re2_stopped_areas();
+        true
     }
 
     /// `Sce_at` with the scheduler off ([`GameState::re2_stopped_area_pass`]),
@@ -7655,21 +7649,103 @@ impl GameSession {
         self.re2_status_open.map(re2_status_open_view)
     }
 
+    /// Take a requested door: its timeline owns the ticks from the next.
+    fn start_door(&mut self, pack: &Pack, request: DoorRequest) -> Result<()> {
+        if self.transition.is_some() {
+            return Ok(());
+        }
+        let DoorRequest {
+            mut transition,
+            mut record,
+            door_yield,
+        } = request;
+        transition.target = self.pending_player_target(pack, transition.target);
+        // Extreme Battle's own door (`Ex_door`), which may lead to
+        // the final room in place of the door's.
+        let ex_door = self.re2_ex_door_starts(&mut record, &mut transition);
+        let mut mode = start_transition(
+            pack,
+            &record,
+            &transition,
+            self.loaded.id,
+            render::re2_door_ambient(&self.loaded.room),
+            &self.room_fade,
+        )?;
+        // `room_transition_load` runs `load_room_sfx` (DoorSystem.cpp,
+        // before `door_system_load_data`) ahead of the animation's
+        // first cue, on either kind of record.
+        self.game.reload_sfx_bank(0);
+        if let Some(mixer) = self.music.as_mut() {
+            mixer.sync_sfx_bank_loads(self.game.sfx_bank_loads);
+        }
+        if record.re2.is_some() {
+            // `Snd_bgm_ck` holds the door only with a sound device and
+            // the music on (`fg_system`'s `0x2000` off).
+            let music = self.game.re2_music_place().system & 0x2000 == 0;
+            let hold = if self.sound_device && music {
+                RE2_SOUND_HOLD_TICKS
+            } else {
+                0
+            };
+            mode.transition = mode.transition.with_re2_load(mode.stage_change, hold);
+            if ex_door {
+                mode.transition = mode.transition.with_ex_door();
+                mode.ex_door = Some(Box::default());
+            }
+        }
+        mode.door_yield = door_yield;
+        self.transition = Some(mode);
+        Ok(())
+    }
+
+    /// Start the RE 2 door asked for, unless fade 0 still holds it. Mode 1
+    /// tests the fade on the tick after the request, so this runs at a tick's
+    /// end, with what its scripts wrote to the fade in it.
+    fn start_re2_door(&mut self, pack: &Pack) -> Result<()> {
+        if self.re2_fade_runs() {
+            return Ok(());
+        }
+        match self.re2_door_request.take() {
+            Some(request) => self.start_door(pack, request),
+            None => Ok(()),
+        }
+    }
+
+    /// Whether a door waits this tick: `Sce_Door` (`0x4E9460`) sets `Game`
+    /// to 1 as START does, and `Game_loop`'s mode 1 leaves for `Set_door`
+    /// only once fade 0 is over, with `fg_stop` all up since the request.
+    /// A door asked for under the fade a screen's return sets
+    /// ([`Self::arm_re2_return_fade`]) or a room's entry meets it.
+    fn re2_door_waits(&self) -> bool {
+        self.re2_door_request.is_some()
+    }
+
+    /// Whether a door has been taken: its timeline runs, or it waits to.
+    fn door_taken(&self) -> bool {
+        self.transition.is_some() || self.re2_door_waits()
+    }
+
+    /// Whether fade 0 is on and will end. `System_trans` steps it whatever
+    /// the mode, so one that darkens ends too, past 0x7FFF. `Game_loop`'s mode
+    /// 1 waits for any fade 0, but a level held with no step (an effect's
+    /// flash, `Esp_0E`) would hold it for good, as what would lift it is
+    /// stopped too.
+    fn re2_fade_runs(&self) -> bool {
+        self.room_fade.is_active() && self.room_fade.counter() != 0
+    }
+
     /// Whether START's request waits this tick: `Game_loop`'s mode 1 leaves
     /// for the status screen (`Fade_set`, mode 2) only once fade 0 is idle
     /// (`Fade_status(0)`, `0x4BFB36`'s case 1), with `fg_stop` all up since
     /// the press. START is taken with a fade on under the one a game started
     /// from the title enters through and under the one a screen's return
-    /// sets ([`Self::arm_re2_return_fade`]). Only a fade that is clearing
-    /// is waited for: one a script holds or darkens would never end with the
-    /// scripts stopped, and a request the next tick drops (a door, a film,
-    /// a death) holds nothing.
+    /// sets ([`Self::arm_re2_return_fade`]). A held level isn't waited for ([`Self::re2_fade_runs`]), and a request the next tick
+    /// drops (a door, a film, a death) holds nothing.
     fn re2_start_waits(&self) -> bool {
         self.game.is_re2_room
             && self.menu_request.is_some()
-            && self.room_fade.is_active()
-            && self.room_fade.counter() < 0
-            && self.transition.is_none()
+            && self.re2_fade_runs()
+            && !self.door_taken()
             && self.movie.is_none()
             && self.death.is_idle()
     }
@@ -7690,7 +7766,7 @@ impl GameSession {
             return;
         };
         self.game.message_flags = message_flags;
-        if self.transition.is_some() || self.movie.is_some() || !self.death.is_idle() {
+        if self.door_taken() || self.movie.is_some() || !self.death.is_idle() {
             self.game.re2_key_map = None;
             self.game.re2_config_request = false;
             return;
@@ -9917,6 +9993,15 @@ impl GameSession {
     /// ([`GameSession::re2_stopped_frame_draw`] does the frame's draw pass
     /// and effects).
     fn re2_stopped_enemy_pass(&mut self, pack: &Pack) {
+        if self.begin_re2_stopped_pass() {
+            self.re2_stopped_enemies(pack);
+        }
+    }
+
+    /// The start of such a pass, up to the self-destruct's clock. Returns
+    /// whether the rest runs: `Game_loop` goes past `Cut_check` and the
+    /// enemies once the time is up.
+    fn begin_re2_stopped_pass(&mut self) -> bool {
         #[cfg(test)]
         {
             self.re2_stopped_enemy_passes += 1;
@@ -9927,9 +10012,10 @@ impl GameSession {
         // The clock shows, and doesn't count: `Game` isn't 0.
         self.game.re2.clock.counts = false;
         self.game.re2.clock.stopped = self.game.tick_re2_clock();
-        if self.game.re2.clock.stopped {
-            return;
-        }
+        !self.game.re2.clock.stopped
+    }
+
+    fn re2_stopped_enemies(&mut self, pack: &Pack) {
         crate::character2::tick_stopped(
             &mut self.game,
             &self.loaded.room,
@@ -10084,6 +10170,11 @@ impl GameSession {
     }
 
     fn tick_transition(&mut self, pack: &Pack, skip: bool) {
+        // `WinMain` counts the frames a cut's load skips down on a door's
+        // frames too: one that changed as the door started holds two of them.
+        if self.game.is_re2_room {
+            self.present_held = !self.present_skip.present();
+        }
         self.tick_transition_frame(pack, skip);
         // `WinMain` counts a door's frames too.
         self.step_re2_play_clock();
@@ -10866,6 +10957,36 @@ impl GameSession {
         if let Some(overlay) = self.tween.fade(self.room_fade_draw) {
             self.draw_fade(overlay);
         }
+        if let Some(overlay) = self.re2_door_tile() {
+            self.draw_fade(overlay);
+        }
+    }
+
+    /// Whether `Psx_main` (`0x4C3C70`) darkens the room a door leaves on this
+    /// tick (`fg_system`'s `0x10000`), from the one after the door's own,
+    /// which still shows the room. It draws nothing then but fade 0's tile
+    /// ([`Self::re2_door_tile`]): no `Curtain`, and no text.
+    fn re2_door_darkens(&self) -> bool {
+        self.transition
+            .as_ref()
+            .and_then(|session| session.frame.room_veil)
+            .is_some_and(|veil| veil.alpha > 0)
+    }
+
+    /// The tile `Psx_main` draws while it darkens a door's room, in 0x080808
+    /// and in the type of the last fade set in fade 0. A black fade's takes
+    /// it from the cleared screen, so it shows only after a flash, whose type
+    /// adds it. Type 0, which would add half of it, is left out: here it is
+    /// also a fade never set, and no script of the game sets one in fade 0.
+    fn re2_door_tile(&self) -> Option<transition::Overlay> {
+        if !self.re2_door_darkens() {
+            return None;
+        }
+        let kind = self.room_fade.fade_type();
+        matches!(kind, 1 | 3).then_some(transition::Overlay {
+            alpha: 8,
+            color: transition::FadeColor::Tile(transition::FadeTile { kind, mask: 7 }),
+        })
     }
 
     /// The fades over the status screen's `view`. `System_trans` adds a
@@ -11165,7 +11286,7 @@ impl GameSession {
     /// to a band, and bars over it would only eat into the scene.
     fn draw_screen_intensity_bars(&mut self) {
         let byte = self.sprite_anim_intensity as u8;
-        if byte == 0 || !video::aspect().is_standard() {
+        if byte == 0 || !video::aspect().is_standard() || self.re2_door_darkens() {
             return;
         }
         let alpha = if byte == 0xF0 { 255 } else { byte };
@@ -12137,7 +12258,8 @@ impl GameSession {
             self.draw_re2_status_fades(view);
         }
         self.draw_menu_fade();
-        if let (Some(hud), Some(font)) = (&self.game.countdown_hud, &self.font) {
+        let clock = (self.game.countdown_hud.as_ref()).filter(|_| !self.re2_door_darkens());
+        if let (Some(hud), Some(font)) = (clock, &self.font) {
             let tint = if hud.red {
                 font::Tint::Red
             } else {
@@ -17770,6 +17892,14 @@ const SAMPLE_KANJI_BOTTOM: &[u8] = &[0xFA, 0, 0xFA, 18, 0xFA, 36, 0xFA, 54, 0x01
 const SAMPLE_SPACING: &[u8] = &[
     0x0C, 0xFF, 0x0C, 0xFF, 0x0C, 0x00, 0x0D, 0xFB, 0xFB, 0x0E, 0x01,
 ];
+
+/// A door the room asked for, before its timeline starts
+/// ([`GameSession::start_door`]).
+struct DoorRequest {
+    transition: game::RoomTransition,
+    record: game::Door,
+    door_yield: Option<game::DoorYield>,
+}
 
 /// A running door transition.
 ///
@@ -33895,10 +34025,22 @@ mod tests {
         assert!(session.menu.is_some() && session.menu_request.is_none());
         assert_eq!(session.re2_status_open, Some(1), "the fade is over");
 
+        // A fade to black is over once it steps past 0x7FFF.
+        let mut dark = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        dark.game.is_re2_room = true;
+        dark.room_fade.set(2, 0x200, 0x7D00);
+        dark.menu_request = Some((MenuRequest::Menu, dark.game.message_flags));
+        for level in [0x7F00, -0x7F00] {
+            idle(&mut dark);
+            assert!(dark.re2_status_open.is_none() && dark.menu_request.is_some());
+            assert_eq!(dark.room_fade.state(), level);
+        }
+        idle(&mut dark);
+        assert_eq!(dark.re2_status_open, Some(1), "it is black");
+
         // A request with no fade on opens on the next tick, and so does one
-        // under a fade that isn't clearing: a level a script holds, which
-        // the stopped scripts would never take away, or a fade to black.
-        for fade in [None, Some((0, 0x4000)), Some((0x200, 0))] {
+        // under a held level, which nothing would take away under the stop.
+        for fade in [None, Some((0, 0x4000))] {
             let mut plain = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
             plain.game.is_re2_room = true;
             if let Some((counter, state)) = fade {
@@ -34002,6 +34144,220 @@ mod tests {
         }
         re2_tick(&mut session, &pack, UiInput::default());
         assert!(session.menu.is_some() && !session.game.re2_status_request);
+    }
+
+    /// A door asked for under a screen's return fade: `Game_loop`'s mode 1
+    /// leaves for `Set_door` only once `Fade_status(0)` says the fade is
+    /// over, so the door waits with the room stopped, as START does, and a START
+    /// pressed under the wait is dropped.
+    #[test]
+    fn re2_a_door_waits_for_the_return_fade() {
+        let dir = TempDir::new();
+        let (pack, a, b) = debug_menu_pack(&dir);
+        // A room on its first tick, the door to the other room under the
+        // player, with fade 0 as given.
+        let at_door = |counter, level| {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.game.message_flags |= START_MESSAGE_BITS;
+            session.room_fade.set(2, counter, level);
+            let pos = session.player.pos;
+            re2_area_at(&mut session, pos, true);
+            let door = session.game.doors[1].as_mut().unwrap();
+            door.next_room = b.room;
+            door.re2 = Some(crate::scd2::host::Re2Door {
+                stage: 1,
+                room: b.room,
+                cut: 0,
+                floor: 0,
+            });
+            session
+        };
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..UiInput::default()
+        };
+        // The fade before the door's tick, and the ticks the door waits.
+        let clears = [(0x5000, 3), (0x3800, 2), (0x2000, 1), (0x800, 0)];
+        let darkens = [(0x7E00, 0), (0x7C00, 1), (0x7A00, 2)];
+        for (step, level, waits) in (clears.map(|(level, waits)| (-0x1800, level, waits)))
+            .into_iter()
+            .chain(darkens.map(|(level, waits)| (0x200, level, waits)))
+        {
+            let mut session = at_door(step, level);
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.door_taken());
+            let passes = session.re2_stopped_enemy_passes;
+            for waited in 1..=waits {
+                assert!(session.transition.is_none(), "{level:#x}: tick {waited}");
+                assert!(session.re2_door_waits());
+                let now = i32::from(level) + step * waited;
+                assert_eq!(i32::from(session.room_fade.state()), now);
+                re2_tick(&mut session, &pack, start);
+            }
+            assert!(session.transition.is_some(), "{level:#x}: it starts");
+            assert!(!session.re2_door_waits());
+            assert!(session.menu.is_none() && session.menu_request.is_none());
+            assert_eq!(session.re2_stopped_enemy_passes - passes, waits as u32);
+        }
+        // Under a held level it starts at once: nothing would take it away
+        // under the stop.
+        let mut session = at_door(0, 0x4000);
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.transition.is_some(), "under a held level");
+
+        // What the scripts write to the fade on the door's own tick counts,
+        // stepped once: a flash that starts there holds the door (room 10A's
+        // `main_05`), and one taken away there doesn't.
+        use crate::scd2::host::FadeWrite;
+        let mut session = at_door(0, -1);
+        let flash = FadeWrite::Set {
+            kind: 2,
+            mask: 7,
+            add: -0x800,
+        };
+        session.game.re2.screen_fades.push(flash);
+        for tick in 1..=15 {
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.re2_door_waits(), "tick {tick} of the flash");
+        }
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.transition.is_some());
+        let mut session = at_door(-0x1800, 0x5000);
+        (session.game.re2.screen_fades).push(FadeWrite::Adjust(-1));
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.transition.is_some(), "the fade was taken away");
+
+        // `Cut_check` goes on under the wait: a zone the player stepped into
+        // on the door's tick changes the cut on the next.
+        let mut session = at_door(-0x1800, 0x5000);
+        re2_tick(&mut session, &pack, UiInput::default());
+        let (room, _) = re2_two_zone_room();
+        session.loaded.room.cuts = room.cuts;
+        session.loaded.room.zones = room.zones;
+        session.loaded.room.zone_gates = room.zone_gates;
+        session.loaded.room.current_cut = 2;
+        session.game.set_camera_cut(2);
+        session.game.entities[0].pos = [50, 0, 50];
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.re2_door_waits());
+        assert_eq!(session.loaded.room.current_cut, 1);
+
+        // `Snd_se_call` and `Cd_system_control` go on under it: a script's
+        // fade of the music and a voice's line count on every tick, up to the
+        // door's own frames.
+        let mut session = at_door(-0x1800, 0x5000);
+        re2_tick(&mut session, &pack, UiInput::default());
+        session.game.re2.music.fade_on(20, 0);
+        session.game.re2.voice.ticks = 20;
+        for left in [19, 18, 17] {
+            assert!(session.re2_door_waits());
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.game.re2.music.fade_rtn(), (1, left));
+            assert_eq!(session.game.re2.voice.ticks, u32::from(left));
+        }
+        assert!(session.transition.is_some());
+
+        // `Die` started on the door's own tick doesn't take the door away.
+        let mut session = at_door(0, -1);
+        session.game.re2.player.die_start = true;
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.re2_die.is_some() && session.transition.is_some());
+    }
+
+    /// A door's darkening frames: the frames a cut's load skips count down on
+    /// them, so a cut that changed as the door started holds the screen for
+    /// two frames, not for all of them, and the tile over the cleared screen
+    /// shows in the type of the last fade 0, with no bars over it. The door's
+    /// own tick shows the room as it is.
+    #[test]
+    fn re2_a_doors_darkening_frames_present() {
+        let dir = TempDir::new();
+        let (pack, a, b) = debug_menu_pack(&dir);
+        for (kind, level) in [(2, 0), (1, 8)] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.game.message_flags |= START_MESSAGE_BITS;
+            session.room_fade.set(kind, 0, -1);
+            let pos = session.player.pos;
+            re2_area_at(&mut session, pos, true);
+            let door = session.game.doors[1].as_mut().unwrap();
+            door.next_room = b.room;
+            door.re2 = Some(crate::scd2::host::Re2Door {
+                stage: 1,
+                room: b.room,
+                cut: 0,
+                floor: 0,
+            });
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.transition.is_some());
+            session.render(&pack);
+            // The test room's own colour, nothing added.
+            assert_eq!(session.framebuffer.rgba[..3], [0, 85, 0], "type {kind}");
+            session.sprite_anim_intensity = 0xF0;
+            // The load skips this frame and the next.
+            session
+                .present_skip
+                .movie_set(transition::RE2_CUT_LOAD_FRAMES);
+            session.present_held = !session.present_skip.present();
+            for held in [true, false, false] {
+                session.tick_transition(&pack, false);
+                assert!(!session.door_on_screen());
+                assert_eq!(session.holds_presented_frame(), held);
+            }
+            session.render(&pack);
+            let (pixels, _) = session.framebuffer.rgba.as_chunks::<4>();
+            let [red, green, blue, _] = pixels[0];
+            assert_eq!(
+                [red, green, blue],
+                [level; 3],
+                "after a fade of type {kind}"
+            );
+            assert!(pixels.iter().all(|pixel| *pixel == pixels[0]));
+        }
+    }
+
+    /// `Cut_check(0)` on the open's room ticks, START's wait among them: a
+    /// zone the player stands in changes the cut, unless the cut is locked or
+    /// the self-destruct's time is up, which `Game_loop` tests first.
+    #[test]
+    fn re2_the_opens_room_ticks_check_the_cut() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        for (waits, locked, over, cut) in [
+            (true, false, false, 1),
+            (false, false, false, 1),
+            (true, true, false, 2),
+            (false, true, false, 2),
+            (true, false, true, 2),
+        ] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            let (room, _) = re2_two_zone_room();
+            session.loaded.room.cuts = room.cuts;
+            session.loaded.room.zones = room.zones;
+            session.loaded.room.zone_gates = room.zone_gates;
+            session.loaded.room.current_cut = 2;
+            session.game.set_camera_cut(2);
+            session.game.camera.locked = locked;
+            session.game.entities[0].pos = [50, 0, 50];
+            if over {
+                let time_up = crate::scd2::host::FG_SYSTEM_TIME_UP;
+                session.game.re2.set_flag(0, time_up, 1);
+            }
+            if waits {
+                session.room_fade.set(2, -0x1800, 0x5000);
+            }
+            session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.menu_request.is_some(), waits);
+            assert_eq!(session.re2_status_open.is_some(), !waits);
+            let case = (waits, locked, over);
+            assert_eq!(session.loaded.room.current_cut, cut, "{case:?}");
+            // The cut the tick began with is the one its draws ran under.
+            assert_eq!(session.game.re2.shown_cut, 2, "{case:?}");
+        }
     }
 
     /// An RE 2 room boot starts on the tick after a door's hand-back, which
