@@ -11805,7 +11805,7 @@ mod tests {
             );
             // Its fourth part grows first, which has none under it here.
             assert_eq!(step(8, -100), [""; 0]);
-            // A new break-up's arm is whole, whatever the last one left.
+            // A new break-up's arm starts whole.
             assert_eq!(
                 step(2, -200),
                 [

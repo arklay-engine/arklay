@@ -4647,6 +4647,9 @@ mod tests {
         zombie.join_loose(9);
         let left: Vec<u8> = zombie.loose.iter().map(|loose| loose.part).collect();
         assert_eq!(left, [4]);
+        // `Init_Parts_work`, for a work taken again.
+        zombie.start_parts_again();
+        assert_eq!(zombie.loose, []);
     }
 
     /// The gas tank's `Workm`, composed on the alligator's jaw, is a little

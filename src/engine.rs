@@ -20158,6 +20158,26 @@ fn re2_tongue(
     Some((mesh, vec![joint]))
 }
 
+/// The mesh a character is drawn with at `joints`, where it isn't the
+/// model's own: its shaped parts, its skin bent over the joints, and the
+/// parts added to the frame.
+fn re2_drawn_mesh(
+    work: &crate::player2::Work,
+    model: &Emd,
+    skin: Option<&crate::joint_skin::Skin>,
+    joints: &[anim::Mat4x3],
+) -> Option<Arc<crate::model::Tmd>> {
+    let mut shaped = re2_morphed(work, model);
+    if let Some(skin) = skin {
+        let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+        if let Some(bent) = skin.bent(mesh, joints) {
+            shaped = Some(Arc::new(bent));
+        }
+    }
+    let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+    re2_added(mesh, work.added_parts).map(Arc::new).or(shaped)
+}
+
 /// A character's mesh with the packets of `parts`, by bit, added to the frame
 /// (`Attribute` 2); none where there are none.
 fn re2_added(mesh: &crate::model::Tmd, parts: u32) -> Option<crate::model::Tmd> {
@@ -26219,17 +26239,7 @@ fn render_frame_on(
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
             npc_tongues.push((models.len(), tongue.0, tongue.1));
         }
-        let mut shaped = re2_morphed(&character.work, &model);
-        if let Some(skin) = skin {
-            let mesh = shaped.as_deref().unwrap_or(&model.mesh);
-            if let Some(bent) = skin.bent(mesh, &joints) {
-                shaped = Some(Arc::new(bent));
-            }
-        }
-        let mesh = shaped.as_deref().unwrap_or(&model.mesh);
-        if let Some(added) = re2_added(mesh, character.work.added_parts) {
-            shaped = Some(Arc::new(added));
-        }
+        let shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
@@ -53406,6 +53416,24 @@ end
                     .all(|prim| (prim.blend, prim.mix) == mix)
             );
         }
+        // The mesh drawn takes them from the work, over a shaped part.
+        let mut model = synthetic_npc_model();
+        model.mesh = mesh;
+        model.morphs = vec![crate::model::PartMorph {
+            part: 1,
+            base: vec![[2, 0, 0]],
+            targets: vec![vec![[0x100, 0, 0]]],
+            ..Default::default()
+        }];
+        let mut work = crate::player2::Work::default();
+        assert_eq!(re2_drawn_mesh(&work, &model, None, &[]), None);
+        work.added_parts = 0b10;
+        let drawn = re2_drawn_mesh(&work, &model, None, &[]);
+        assert_eq!(drawn.as_deref(), Some(&added));
+        work.set_morph(1, &[0x1000]);
+        let drawn = re2_drawn_mesh(&work, &model, None, &[]).unwrap();
+        assert_eq!(drawn.objects[1].vertices, [[0x100, 0, 0]]);
+        assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
     }
 
     /// A drawer's open overwrites the close-up's view quad, the first zone
