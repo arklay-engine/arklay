@@ -15,7 +15,7 @@ sound = false
 ticks = 18129
 compare_from = 1277
 input = "special_4th_game.txt"
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,res,rest,rfade,rmus"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,mapfg,res,rest,rfade,rmus"
 # `Result` runs in `Game_loop`'s place from 17203: his clock, rank and counts, to the last piece of the text.
 late_fields = [17203, "room,rng,res,rest,rfade,rmus"]
 # The vines' `dir` over the load into each room with ivies (205, 207, 110) is what their memory held (oracle/re2-deviations.md, "Plants"); `ignore`
@@ -59,5 +59,35 @@ frame_windows = [
     [17203, 18128, 0.1], # the results
 ]
 requires = ["pl[0] == 12", "res", "clk[1] == 22"]
+expect = "match"
+record = ""
+
+# TO-FU's: he hardly slashes, and runs through every room to the helipad with 146 life of his 400. The boot's film
+# picks Claire's disc here (`fg_status` bit 31 up), so the rooms are its own files and his memory lies differently.
+# Compared from 1317, the tick after `Game_loop`'s first, as HUNK's is from 1277.
+[[run]]
+name = "special_tofu_game"
+ui = "title"
+boot = true
+seed = 0x80000000
+offset = 0
+sound = false
+ticks = 11351
+compare_from = 1317
+input = "special_tofu_game.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,mapfg,res,rest,rfade,rmus"
+# `Result` runs in `Game_loop`'s place from 10425.
+late_fields = [10425, "room,rng,res,rest,rfade,rmus"]
+# The vines' `dir` over the load into 205, 207 and 110, as in HUNK's.
+ignore = [
+    [5677, 5694, "zm3"], [5677, 5694, "zm4"], [5677, 5694, "zm5"], [5677, 5694, "zm6"], [5677, 5694, "zm7"], [5677, 5694, "zm8"], [5677, 5694, "zm9"], [5677, 5694, "zm10"],
+    [6109, 6126, "zm3"], [6109, 6126, "zm4"], [6109, 6126, "zm5"], [6109, 6126, "zm6"], [6109, 6126, "zm7"], [6109, 6126, "zm8"],
+    [7357, 7374, "zm3"], [7357, 7374, "zm4"], [7357, 7374, "zm5"], [7357, 7374, "zm6"], [7357, 7374, "zm7"], [7357, 7374, "zm8"],
+]
+frames = [1316, 11350]
+frame_stride = 32
+# 0.28 measured
+frame_max_mean = 0.4
+requires = ["pl[0] == 13", "res", "clk[1] == 24"]
 expect = "match"
 record = ""

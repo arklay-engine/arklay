@@ -1,0 +1,947 @@
+# TO-FU's whole game, from the title to his results
+0
+260 down
+263
+290 down
+293
+320 down
+323
+380 confirm
+383
+420 right
+423
+460 confirm
+463
+1040 start
+1043
+2040 confirm
+2043
+2052 up
+2055 confirm
+2058
+2067 up
+2070 confirm
+2073
+2082 up
+2085 run
+2088
+2097 up
+2100 confirm
+2103
+2112 up
+2115 confirm
+2118
+2127 up
+2130 confirm
+2133
+2142 up
+2145 run
+2148
+2157 up
+2160 confirm
+2163
+2172 up
+2175 confirm
+2178
+2187 up
+2190 confirm
+2193
+2202 up
+2205 run
+2208
+2217 up
+2220 confirm
+2223
+2232 up
+2235 confirm
+2238
+2247 up
+2250 confirm
+2253
+2262 up
+2265 run
+2293 up run right
+2296 up run
+2304 up run right
+2305 up run
+2315 up run right
+2316 up run
+2318 right
+2327 up
+2333 action
+2336
+2345 up run
+2364 up run left
+2387 up run
+2388 left
+2390 up run left
+2404 up run
+2409 up run left
+2410 up run
+2414 up run left
+2416 right
+2418 action
+2421
+2494 up run
+2497 up run left
+2498 up run
+2500 up run left
+2501 left
+2504 up run left
+2517 up run
+2531 up run left
+2532 up run
+2540 up run right
+2541 up run
+2543
+2544 up
+2549
+2550 action
+2553
+2588 up run
+2643 up run left
+2645 up run right
+2656 up run
+2658 up run right
+2659 up run
+2660 up run right
+2661 up run
+2662 up run right
+2664 up run
+2667 up run left
+2668 up run
+2670 up run left
+2671 up run
+2681 up run right
+2689 up run
+2696 up run right
+2697 up run
+2698 up run right
+2713 right
+2735 up run right
+2753 right
+2773 left
+2775 up run left
+2783 up run right
+2784 right
+2788 up run right
+2808
+2809 up
+2821
+2822 left
+2825 action
+2828
+2862 up run
+2883 up run right
+2884 up run
+2893 up run right
+2894 up run
+2895 up run right
+2897 up run
+2901 up run left
+2902 up run
+2903 up run left
+2904 up run
+2906 up run left
+2907 up run
+2911 up run left
+2916 up run
+2918 up run right
+2926 up run
+2927 up run right
+2930 up run
+2932 up run left
+2946
+2947 right
+2953 up
+2962
+2963 action
+2966
+3000 up run
+3018 right
+3023 up run right
+3037 up run
+3052 up run right
+3053 up run
+3056 up run right
+3057 left
+3063 up run left
+3075 up run
+3112 up run left
+3113 up run
+3187 up run left
+3188 up run
+3189 left
+3192 up run left
+3205 up run
+3211 up run left
+3212 up run
+3216 right
+3220 up
+3234
+3235 action
+3238
+3250 action
+3253
+3265 action
+3268
+3280 action
+3283
+3295 action
+3298
+3310 up run
+3349 up run left
+3354 up run
+3358 up run left
+3369 up run
+3372 up run left
+3373 up run
+3385
+3386 right
+3389 up
+3403
+3404 left
+3406 action
+3409
+3443 up run
+3462 up run left
+3464 up run
+3467 up run left
+3468 up run
+3474 right
+3483 up run right
+3486 right
+3488 up run right
+3490 right
+3492 up run right
+3493 right
+3494 left
+3503 up run left
+3515 up run
+3516 up run right
+3519 up run left
+3530 up run
+3536 up run left
+3537 up run
+3542 up run left
+3552 left
+3554 right
+3555 up run right
+3567 up run
+3568 up run right
+3569 up run
+3581
+3582 left
+3584 up
+3598
+3599 left
+3602 action
+3605
+3639 up run
+3658
+3664 up run
+3684 left
+3687 up run left
+3688 left
+3690 up run left
+3692 left
+3694 up run left
+3695 left
+3696 up run right
+3706 up run
+3707 up run right
+3708 up run
+3817 up run right
+3818 up run
+3840
+3841 right
+3843 up
+3857
+3858 left
+3860 action
+3863
+3897 up run
+3916 up run left
+3924 up run
+3941 up run left
+3942 up run
+3944 up run right
+3946 up run
+3947 up run left
+3951 up run
+3954 up run right
+3957 up run
+3963 up run right
+3964 up run
+3965 right
+3967 up run right
+3978 up run
+3980 up run right
+3981 up run
+3996 up run left
+4003 up run
+4005 up run right
+4009 up run
+4010 up run right
+4012 up run
+4013 up run right
+4014 up run
+4015 up run right
+4016 up run
+4021 up run right
+4022 up run
+4023 up run right
+4029 up run
+4031 up run left
+4034 up run
+4036 up run left
+4037 up run
+4043 up run left
+4044 up run
+4045 up run left
+4049 up run
+4056 up run right
+4057 up run
+4059 up run right
+4060 up run
+4066 up run left
+4068 up run
+4069 up run left
+4089 up run
+4092 up run left
+4094 up run
+4095 up run right
+4101 up run
+4110 up run left
+4111 up run
+4116 up run left
+4117 up run
+4120 up run right
+4122 up run
+4151 up run right
+4152 up run
+4157 up run right
+4158 up run
+4165 up run right
+4166 up run
+4174 right
+4176 up run right
+4191 up run
+4199
+4200 left
+4205 up
+4219
+4220 action
+4223
+4257 up run
+4278 right
+4285 up run right
+4303 up run left
+4309 up run
+4316 up run right
+4319 up run
+4320 up run right
+4321 up run
+4324 up run left
+4326 up run
+4327 up run left
+4328 up run
+4329 up run left
+4330 up run
+4383 up run right
+4396 up run
+4398 up run right
+4399 up run
+4416 up run right
+4417 up run
+4420 up run right
+4422 up run
+4423
+4424 left
+4437 up
+4440
+4441 action
+4444
+4478 up run
+4528 up run right
+4529 up run
+4530 up run right
+4534 right
+4536 up run right
+4546 up run
+4548 up run right
+4549 up run
+4552 up run right
+4553 left
+4555 up run left
+4569 up run
+4574 up run left
+4575 up run
+4581 up run left
+4582 up run
+4584 right
+4586 up run right
+4599 right
+4600 up run right
+4611 right
+4630 up run right
+4649 right
+4668 up run right
+4674 right
+4675 up run right
+4682 right
+4706 up run right
+4707 right
+4710 up run right
+4711 left
+4715 up run left
+4726 up run
+4740 up run left
+4741 up run
+4743 up run left
+4748 up run
+4749 up run right
+4756 up run
+4772 up run right
+4773 up run
+4778 up run right
+4779 up run
+4790 up run left
+4791 up run
+4795 up run right
+4801 up run
+4810 up run right
+4811 up run
+4818 up run right
+4820 up run
+4821
+4822 right
+4824 up
+4838
+4839 left
+4842 action
+4845
+4879 up run
+4898 left
+4901 up run left
+4918 up run
+4924 up run right
+4925 up run
+4927
+4928 right
+4932 up
+4946
+4947 right
+4951 action
+4954
+4988 up run
+5036 up run right
+5037 up run
+5054 right
+5057 up run right
+5062 right
+5069 action
+5072
+5103 left
+5105 up run left
+5124 up run
+5125 up run right
+5129 up run
+5143 up run right
+5144 up run
+5166 up run left
+5169
+5170 up
+5174
+5175 action
+5178
+5212 up run
+5231 up run right
+5237 up run
+5244 up run right
+5245 up run
+5250 up run left
+5258 up run
+5262 up run left
+5263 up run
+5269 up run right
+5270 up run
+5273 up run right
+5274 up run
+5294 up run left
+5311 up run
+5316 up run left
+5317 up run
+5318 up run left
+5319 up run
+5326 up run right
+5327
+5328 right
+5334 up
+5348
+5349 right
+5352 action
+5355
+5389 up run
+5408 up run right
+5413 up run left
+5418 up run
+5426 up run left
+5427 up run
+5433 up run right
+5437 up run
+5438 up run right
+5439 up run left
+5442 up run
+5467 up run left
+5468 up run
+5470 up run right
+5471 up run
+5479 up run right
+5480 up run
+5499 up run right
+5500 up run
+5502
+5524 up run right
+5532 right
+5534 up run right
+5538 up run
+5540 up run left
+5543 up run
+5546 up run right
+5547 up run
+5548 up run right
+5550 up run
+5551 up run right
+5552 up run
+5559 up run left
+5560 up run
+5561 up run right
+5563 up run
+5605 up run right
+5606 up run
+5611 up run right
+5612 up run
+5616 up run left
+5617
+5618 left
+5623 up
+5637
+5638 right
+5641 action
+5644
+5678 up run
+5757 up run right
+5758 up run
+5780 right
+5785 up run right
+5796 up run
+5800
+5806 right
+5810 up run right
+5814 right
+5816 up run right
+5818 up run left
+5830 up run right
+5839 up run
+5846 up run left
+5847 up run
+5848 up run left
+5849 up run
+5850 up run left
+5860 up run
+5881 up run left
+5882 up run
+5930 up run right
+5931 up run
+5949 up run right
+5950 up run
+5953 up run right
+5954 up run
+5955 up run right
+5957 down
+5963 up run right
+5975 right
+5978 up run right
+5987 left
+5989 up run left
+5999
+6005 up run left
+6013 up run
+6014 up run right
+6019 up run left
+6029 up run
+6033 up run right
+6034 up run
+6041 up run right
+6042 up run
+6051 up run left
+6052 up run
+6054
+6055 up
+6069
+6070 left
+6073 action
+6076
+6110 up run
+6129 left
+6134 up run left
+6141 right
+6147 up run right
+6153 left
+6160 up run left
+6172 up run
+6175 up run left
+6177
+6187 up run left
+6193 up run
+6197 up run right
+6198 up run
+6199 up run right
+6232 up run
+6234 up run right
+6242 up run
+6245 up run right
+6250
+6251 up
+6265
+6266 right
+6269 action
+6272
+6308 up run
+6329 right
+6331 up
+6339 action
+6342
+6394 up run
+6414 up run right
+6415 right
+6418 up run right
+6435 up run left
+6436 up run
+6438 up run left
+6440 up run
+6490 left
+6502
+6522 right
+6525 up run right
+6537 up run
+6547 up run right
+6548 up run
+6582 up run right
+6585 up run
+6588 up run right
+6589 up run
+6591 up run left
+6596 up run
+6609 up run left
+6610 up run
+6611 up run left
+6623 up run
+6624 up run left
+6625 up run
+6631 up run left
+6632 up run
+6641 up run right
+6642
+6643 right
+6651 up
+6665
+6666 right
+6669 action
+6672
+6706 up run
+6725 left
+6731 up run left
+6750 up run right
+6758 up run
+6765 up run left
+6770 up run right
+6775 up run
+6810 up run right
+6811 up run
+6814 up run left
+6819 up run
+6820 up run right
+6822 left
+6824 up run left
+6834 left
+6840 up run left
+6845
+6851 down
+6857 left
+6872 up run left
+6877 left
+6887 up run left
+6889 left
+6891 up run left
+6899 up run
+6902 up run left
+6908 left
+6911 up run left
+6912 left
+6915 up run left
+6916 up run right
+6919 up run
+6920 up run left
+6921 up run
+6934 up run left
+6935 up run
+6940 right
+6952 up run left
+6969 up run
+6976 up run left
+6977 up run
+6998 up run left
+6999 up run
+7001
+7002 right
+7008 up
+7022
+7023 left
+7025 action
+7028
+7062 up run
+7081 up run left
+7093 up run
+7099 up run left
+7100 up run
+7110 up run right
+7115 up run
+7117 up run right
+7118 up run
+7123 up run right
+7126 up run
+7134 up run right
+7135 up run
+7163 up run left
+7164
+7165 left
+7170 up
+7184
+7185 left
+7188 action
+7191
+7225 up run
+7242 up run right
+7259 up run left
+7262 up run
+7267 up run left
+7268 up run
+7301 up run right
+7302
+7303 up
+7317
+7318 right
+7321 action
+7324
+7358 up run
+7377 left
+7380 up run left
+7399 up run right
+7400 up run
+7414 up run right
+7415 up run
+7466 up run left
+7467 up run
+7474 right
+7479 up run right
+7491 up run
+7494 up run left
+7504 left
+7510 up run left
+7511 right
+7518 up run right
+7529 up run
+7570 up run right
+7571 up run
+7606 up run left
+7607 up run
+7613 right
+7617 up run right
+7629 up run
+7645 up run right
+7649 up run
+7652 up run right
+7653 up run
+7659 up run left
+7663 up run
+7671 up run right
+7672 up run
+7673 up run right
+7674 up run
+7675 up run right
+7676 right
+7688 left
+7694 up run left
+7704 up run
+7711 up run right
+7716 up run
+7719 up run left
+7720 up run
+7721 up run left
+7722 up run
+7732 up run left
+7735 up run
+7737 up run left
+7738 up run
+7791 up run left
+7792 up run
+7810 up run right
+7811 up run
+7812 left
+7814 up run left
+7817 left
+7819 up run left
+7821 left
+7823 up run left
+7825 left
+7827 up run left
+7828 left
+7830 up run left
+7831 left
+7834 up run left
+7835 left
+7838 up run left
+7839 left
+7843 up run left
+7844 left
+7850 up run left
+7851
+7852 right
+7874 up
+7888
+7889 left
+7892 action
+7895
+7929 up run
+7948 up run left
+7951 up run
+7960 up run left
+7961 up run
+7963 up run left
+7964 up run
+7968 up run left
+7969 up run right
+7970 up run
+7974 up run right
+7979 up run
+7982 up run left
+7983 up run
+7984 up run left
+7985 up run
+7987 up run right
+7991
+8003 up run right
+8006 up run
+8010 up run right
+8015 down
+8021 right
+8033 down
+8039 up run left
+8059
+8074 up run right
+8075 up run
+8078 up run right
+8079
+8080 up
+8094
+8095 right
+8097 action
+8100
+8134 up run
+8153
+8159 right
+8164 up run right
+8171
+8177 right
+8186 up run right
+8189 down
+8199 up run right
+8203 up run
+8207 up run right
+8208 up run
+8209 left
+8215 up run left
+8221
+8243 up run left
+8246 left
+8247 up run left
+8248 right
+8249 up run right
+8255 down
+8261 up run left
+8266 up run
+8270 up run right
+8273 up run
+8274 up run right
+8275 up run
+8276 up run right
+8277 up run
+8278 up run left
+8279 up run
+8286 up run right
+8287 right
+8289 up run right
+8291 up run left
+8307 up run
+8310 up run left
+8312
+8313 right
+8318 up
+8332
+8333 left
+8336 action
+8339
+8373 up run
+8415 up run left
+8416 up run
+8438 up run left
+8439 up run
+8442 up run left
+8444 up run
+8445 up run left
+8447 up run right
+8448 up run
+8453 left
+8455 up run left
+8466 up run
+8498 up run left
+8499 up run
+8511 right
+8516 up run right
+8528 up run
+8547 up run right
+8548 up run
+8551 up run right
+8559 up run
+8562 left
+8567 up run left
+8574 down
+8580
+8596 left
+8608 right
+8610 up run right
+8622 up run left
+8630 up run
+8632 up run left
+8633 up run
+8637 up run left
+8640 up run
+8650 up run left
+8651 up run
+8666 up run right
+8667 up run
+8671 up run left
+8680 up run
+8684 up run left
+8685 up run
+8689 up run left
+8693
+8694 left
+8697 up
+8711
+8712 left
+8715 action
+8718
+8752 up run
