@@ -373,18 +373,19 @@ class Debuggee:
     def stack_bottom(self, pointer: int) -> int:
         """The lowest address in use of the stack `pointer` is in: above its guard page and what is only reserved."""
         info = MEMORY_BASIC_INFORMATION()
-        address = pointer
-        while True:
+
+        def query(address: int) -> None:
             if not VirtualQueryEx(self.process, address, ctypes.byref(info), ctypes.sizeof(info)):
                 raise _fail(f"VirtualQueryEx({address:#x})")
-            if address == pointer:
-                address = info.AllocationBase or 0
-            elif info.State == MEM_COMMIT and info.Protect == PAGE_READWRITE:
+
+        query(pointer)
+        address = info.AllocationBase or pointer  # None in free memory.
+        while address < pointer:
+            query(address)
+            if info.State == MEM_COMMIT and info.Protect == PAGE_READWRITE:
                 return address
-            else:
-                address += info.RegionSize
-            if address > pointer:
-                raise OSError(f"no stack at {pointer:#x}")
+            address += info.RegionSize
+        raise OSError(f"no stack at {pointer:#x}")
 
     def suspend(self, tid: int) -> None:
         if Wow64SuspendThread(self.threads[tid]) == 0xFFFFFFFF:
@@ -639,7 +640,8 @@ class SoundRecorder:
         self.wav.setframerate(self.RATE)
         self.pid = pid
         self.written = 0  # Frames written.
-        self.quiet_from: float | None = None  # When (`time.perf_counter`) the game's volume became `QUIET`.
+        self.quiet_from: float | None = None  # When (`time.perf_counter`) the game's volume became `QUIET`,
+        self.before = 1.0  # and what it was until then.
         self.origin = time.perf_counter()
         self.started = time.monotonic()
         self.error: BaseException | None = None
@@ -684,6 +686,7 @@ class SoundRecorder:
 
     def _look(self) -> bool:
         """Keep the game's volume down; whether it has any sound yet."""
+        asked = time.perf_counter()
         try:
             was = quieten(self.pid)
         except OSError:  # No default output just now, or it is changing: the capture doesn't need one.
@@ -692,21 +695,22 @@ class SoundRecorder:
             return False
         if self.quiet_from is None:
             # Windows remembers an executable's volume, so it may have been down from the start.
-            self.quiet_from = 0.0 if was == QUIET else time.perf_counter()
+            self.quiet_from, self.before = (0.0, QUIET) if was == QUIET else (asked, max(was, QUIET))
         elif was != QUIET:
-            raise RuntimeError(f"something set the game's volume to {was:.4f} while it was recorded")
+            raise RuntimeError(f"the game's volume became {was:.4f} while it was recorded (another output device, or "
+                               "something set it)")
         return True
 
     def _volume(self, when: float, data: bytes) -> float:
         """The volume a packet of `when` was played at."""
         if self.quiet_from is None or when < self.quiet_from:
-            return 1.0
+            return self.before
         if when < self.quiet_from + 0.1:
             # The change isn't at once: what is louder than `QUIET` lets anything be was before it.
             import array
 
             samples = array.array("f", data)
-            return QUIET if max(max(samples), -min(samples)) <= 1.5 * QUIET else 1.0
+            return QUIET if max(max(samples), -min(samples)) <= 1.5 * QUIET else self.before
         return QUIET
 
     def _run(self, ready) -> None:
@@ -742,9 +746,10 @@ class SoundRecorder:
             when = ctypes.c_uint64()
             look = 0.0  # When to look for the game's sound next: soon until it has some, for its first note.
             while self.running:
-                if time.monotonic() >= look:
-                    look = time.monotonic() + (1.0 if self._look() else 0.02)
                 next_packet(ctypes.byref(size))
+                # (Before the first packet is taken, too: it needs the volume it was played at.)
+                if time.monotonic() >= look or (size.value and self.quiet_from is None):
+                    look = time.monotonic() + (1.0 if self._look() else 0.02)
                 while size.value:
                     get_buffer(ctypes.byref(data), ctypes.byref(frames), ctypes.byref(flags),
                                ctypes.byref(position), ctypes.byref(when))
@@ -776,6 +781,8 @@ class SoundRecorder:
     def close(self) -> None:
         self.running = False
         self.thread.join(5)
+        if self.thread.is_alive() and self.error is None:
+            self.error = RuntimeError("the capture doesn't answer")
         # Silence to the end, so the file covers the whole run.
         end = round((time.perf_counter() - self.origin) * self.RATE)
         if end > self.written:

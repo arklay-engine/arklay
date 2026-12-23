@@ -2144,12 +2144,15 @@ class DebugGame(Game):
                     raise SystemExit("a second thread reached Pad_set")
             if time.monotonic() > deadline:
                 raise SystemExit(f"the call of {method:#x} in the game doesn't return")
-        result = self.process.get_context(tid).Eax
-        self.process.suspend(tid)
-        self.process.set_context(tid, kept)
-        # The call may have made the stack grow: new pages were zero.
-        grown = low - self.process.stack_bottom(kept.Esp)
-        self.write(low - grown, bytes(grown) + stack)
+        try:
+            result = self.process.get_context(tid).Eax
+            self.process.suspend(tid)
+            self.process.set_context(tid, kept)
+            # The call may have made the stack grow: new pages were zero.
+            grown = low - self.process.stack_bottom(kept.Esp)
+            self.write(low - grown, bytes(grown) + stack)
+        except OSError as error:
+            raise SystemExit(f"the game's thread can't be put back as it was: {error}") from None
         self.process.release()
         return result
 
@@ -2173,10 +2176,13 @@ class DebugGame(Game):
         error = self.call(self.u32(methods + SURFACE_LOCK), surface, 0, desc, DDLOCK_WAIT | DDLOCK_READONLY, 0)
         if error:
             raise RuntimeError(f"the back buffer can't be read (DirectDraw error {error:#x})")
-        _, _, height, width, pitch = struct.unpack("<5I", self.read(desc, 20))
-        bits, red = self.u32(desc + 0x54), self.u32(desc + 0x58)
-        right = (width, height, bits, red) == (640, 480, 32, 0xFF0000)
-        pixels = self.read(self.u32(desc + 0x24), pitch * height) if right else b""
+        try:
+            _, _, height, width, pitch = struct.unpack("<5I", self.read(desc, 20))
+            bits, red = self.u32(desc + 0x54), self.u32(desc + 0x58)
+            right = (width, height, bits, red) == (640, 480, 32, 0xFF0000)
+            pixels = self.read(self.u32(desc + 0x24), pitch * height) if right else b""
+        except OSError as error:  # The surface is still locked, so the game can't go on.
+            raise SystemExit(f"the back buffer can't be read: {error}") from None
         if error := self.call(self.u32(methods + SURFACE_UNLOCK), surface, 0):
             raise SystemExit(f"the back buffer can't be given back (DirectDraw error {error:#x})")
         if not right:
@@ -2309,7 +2315,12 @@ class WindowsSession:
             if self.game.u32(operand) != own:
                 raise SystemExit("Classic REbirth's DLL was moved after its mutexes were renamed")
         win.leave_taskbar(self.process.pid)
-        self.game.on_break = lambda: None
+        self.game.on_break = self.check_sound
+
+    def check_sound(self) -> None:
+        """End a record whose sound has stopped being captured."""
+        if self.recorder and self.recorder.error:
+            raise SystemExit(f"--sound: the capture stopped early: {self.recorder.error}")
 
     def screenshot(self, path: Path, within: float | None = None) -> None:
         """The game's 640x480 picture placed on a 1024x768 image at `FRAME_ORIGIN`, as Wine's display has it.
