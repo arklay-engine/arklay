@@ -1,0 +1,5 @@
+# room 215, scenario B: one level handgun shot, whose noise brings the licker on the ceiling down and the one on the floor over, and then nothing
+400 aim
+412 aim fire
+414 aim
+440
