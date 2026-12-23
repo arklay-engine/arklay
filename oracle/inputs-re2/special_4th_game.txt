@@ -1,0 +1,2239 @@
+# The 4th Survivor's whole game, from the title to his results
+0
+260 down
+263
+290 down
+293
+320 down
+323
+380 confirm
+383
+440 confirm
+443
+1000 start
+1003
+2000 confirm
+2003
+2012 up
+2015 confirm
+2018
+2027 up
+2030 confirm
+2033
+2042 up
+2045 run
+2048
+2057 up
+2060 confirm
+2063
+2072 up
+2075 confirm
+2078
+2087 up
+2090 confirm
+2093
+2102 up
+2105 run
+2108
+2117 up
+2120 confirm
+2123
+2132 up
+2135 confirm
+2138
+2147 up
+2150 confirm
+2153
+2162 up
+2165 run
+2168
+2177 up
+2180 confirm
+2183
+2192 up
+2195 confirm
+2198
+2207 up
+2210 confirm
+2213
+2222 up
+2225 run
+2252 up run right
+2255 up run
+2263 up run right
+2264 up run
+2274 up run right
+2275 up run
+2277 right
+2286 up
+2292 action
+2295
+2304 up run
+2323 up run left
+2346 up run
+2347 left
+2349 up run left
+2363 up run
+2368 up run left
+2369 up run
+2373 up run left
+2375 right
+2377 action
+2380
+2453 up run
+2456 up run left
+2457 up run
+2459 up run left
+2460 left
+2463 up run left
+2476 up run
+2490 up run left
+2491 up run
+2499 up run right
+2500 up run
+2502
+2503 action
+2506
+2541 up run
+2560
+2561 start
+2564
+2598 right
+2600
+2606 confirm
+2609
+2626 confirm
+2629
+2651 start
+2654
+2684 up run left
+2692 aim
+2704 aim fire
+2707 aim
+2737 aim fire
+2740 aim
+2770
+2772 up run right
+2774 up run
+2799 up run right
+2800 up run
+2805 up run right
+2806 up run
+2807 right
+2809 up run right
+2811 aim
+2823 aim fire
+2826 aim
+2856 aim fire
+2859 aim
+2889
+2891 up run right
+2893 up run
+2917 up run right
+2918 up run
+2941 up run right
+2942 up run
+2943 aim
+2955 aim fire
+2958 aim
+2988 aim fire
+2991 aim
+3021
+3023 up run left
+3026 up run
+3027 up run left
+3028 up run
+3029 up run left
+3030 up run
+3031 up run left
+3033 up run
+3036 up run right
+3037 up run
+3039 up run right
+3048 up run
+3055 up run right
+3056 up run
+3062 up run left
+3064
+3065 right
+3067 action
+3070
+3104 up run
+3123 aim
+3135 aim fire
+3138 aim
+3158 aim fire
+3161 aim
+3181
+3183 up run right
+3192 up run
+3215 up run right
+3216 up run
+3231 aim
+3243 aim fire
+3246 aim
+3266 aim fire
+3269 aim
+3289
+3291 up run
+3320 up run left
+3321 up run
+3338 up run left
+3339 up run
+3345 up run right
+3347
+3348 left
+3350 action
+3353
+3387 up run
+3404 right
+3410 up run right
+3423 up run
+3424 up run right
+3425 up run
+3446 left
+3451 up run left
+3463 up run
+3467 up run right
+3468 up run
+3469 up run right
+3470 up run
+3471 up run right
+3472 up run
+3474 up run right
+3475 up run
+3481 up run left
+3483 up run
+3484 up run left
+3485 up run
+3486 up run left
+3487 up run
+3490 up run left
+3491 up run
+3550 up run left
+3551 up run
+3553 up run left
+3554 left
+3556 up run left
+3571 up run
+3574 up run left
+3576 up run
+3577 up run right
+3578 up run
+3579 up run right
+3581 up run
+3583 right
+3588 up
+3602
+3603 action
+3606
+3618 action
+3621
+3633 action
+3636
+3648 action
+3651
+3663 action
+3666
+3678 up run
+3696 up run left
+3697 up run
+3708 up run left
+3713 up run
+3714 up run right
+3718 up run
+3719 up run left
+3722 up run right
+3727 left
+3731 up run left
+3744 up run
+3750 up run left
+3751 up run
+3754 up run left
+3755 up run
+3757 up run left
+3758
+3759 right
+3765 action
+3768
+3802 up run
+3821
+3822 start
+3825
+3859 down
+3861
+3867 confirm
+3870
+3887 confirm
+3890
+3912 start
+3915
+3945 up run left
+3949 up run
+3953 up run left
+3954 up run
+3955 right
+3959 up run
+3960 aim
+3972 aim fire
+3975 aim
+4001 aim fire
+4004 aim
+4030
+4031 left
+4039 up run left
+4057 up run
+4061 up run left
+4062 up run
+4066 up run left
+4078 right
+4081 aim
+4093 aim fire
+4096 aim
+4122
+4123 up run left
+4128 up run
+4135 up run left
+4136 up run
+4140 up run left
+4141 up run
+4143 right
+4149 aim
+4161 aim fire
+4164 aim
+4190
+4191 up run left
+4193 up run
+4203 up run left
+4204 up run
+4221 up run left
+4222 up run
+4224 up run left
+4225 up run
+4227 up run left
+4228 up run
+4237 up run right
+4238 up run
+4239 up run right
+4240
+4241 right
+4245 up
+4259
+4260 left
+4264 action
+4267
+4301 up run
+4373 up run left
+4379 up run
+4382 up run right
+4385 up run
+4388 up run left
+4390 up run
+4394 up run left
+4395 up run
+4412 up run right
+4413 up run
+4506 up run left
+4507 up run
+4511 up run right
+4513
+4514 right
+4516 up
+4530
+4531 action
+4534
+4568 up run
+4587 up run left
+4595 up run
+4615 up run right
+4616 up run
+4617 up run left
+4622 up run
+4625 up run right
+4629 up run
+4630 up run right
+4631 up run
+4636 right
+4638 up run right
+4650 up run
+4667 up run left
+4669 up run
+4670 up run left
+4671 up run
+4673 up run right
+4675 up run
+4680 up run right
+4684 up run
+4685 up run right
+4686 up run
+4690 up run left
+4691 up run
+4692 up run left
+4693 up run
+4695 up run left
+4696 up run
+4699 up run left
+4700 up run
+4740 up run left
+4743 up run
+4745 up run right
+4746 left
+4752 up run left
+4762 up run
+4763 up run right
+4765 up run
+4766 up run right
+4767 up run
+4841 up run right
+4842 up run
+4845 up run right
+4846 up run
+4847 right
+4850 up run right
+4866 up run
+4871 up run right
+4872 up run
+4874
+4875 left
+4883 up
+4897
+4898 right
+4901 action
+4904
+4938 up run
+4957
+4975 right
+4977
+4978 start
+4981
+5015 right
+5017
+5018 left
+5021
+5027 right
+5030
+5036 confirm
+5039
+5056 confirm
+5059
+5081 start
+5084
+5110 right
+5112
+5113 aim
+5125 aim fire
+5128 aim
+5137 aim fire
+5140 aim
+5149 aim fire
+5152 aim
+5161 aim fire
+5164 aim
+5173
+5176 up run
+5184 aim
+5192 aim fire
+5194 aim
+5196 aim fire
+5198 aim
+5200 aim fire
+5202 aim
+5204 aim fire
+5206 aim
+5218
+5219 up run
+5263 left
+5265 aim
+5273 aim fire
+5275 aim
+5277 aim fire
+5279 aim
+5281 aim fire
+5283 aim
+5295
+5296 up run right
+5315 up run
+5320 up run left
+5321 up run
+5322 up run left
+5323 up run
+5328 up run right
+5329 up run
+5345 up run left
+5346 up run
+5363 left
+5365 aim
+5373 aim fire
+5375 aim
+5377 aim fire
+5379 aim
+5381 aim fire
+5383 aim
+5395
+5396 up run
+5444 up run right
+5445 up run
+5468 left
+5471 aim
+5479 aim fire
+5481 aim
+5483 aim fire
+5485 aim
+5487 aim fire
+5489 aim
+5501
+5502 up run right
+5521 up run
+5527 up run left
+5528 up run
+5536 up run right
+5548 up run
+5563 up run right
+5564 up run
+5574 up run right
+5575 up run
+5578
+5579 left
+5591 up
+5594
+5595 action
+5598
+5632 up run
+5682 up run right
+5683 left
+5687 aim
+5695 aim fire
+5697 aim
+5699 aim fire
+5701 aim
+5703 aim fire
+5705 aim
+5713
+5714 up run right
+5739 up run
+5742 up run left
+5744 up run
+5745 up run left
+5746 up run
+5748 up run right
+5764 up run
+5766
+5784 right
+5786
+5787 start
+5790
+5824 right
+5826
+5827 left
+5830
+5836 down
+5839
+5845 confirm
+5848
+5865 confirm
+5868
+5890 start
+5893
+5919 right
+5921
+5922 left
+5933 aim
+5941 aim fire
+5943 aim
+5945 aim fire
+5947 aim
+5955
+5956 up run right
+5982 up run
+5988 up run left
+6003 up run
+6006 up run left
+6007 up run
+6008 right
+6013 aim
+6021 aim fire
+6023 aim
+6025 aim fire
+6027 aim
+6035
+6036 up run left
+6057 up run
+6059 up run left
+6060 up run
+6068 up run left
+6069 up run
+6071 up run right
+6090 right
+6092 up run right
+6094 right
+6096 up run right
+6098 right
+6100 up run right
+6101 right
+6104 up run right
+6105 left
+6109 up run left
+6120 up run
+6159 up run left
+6160 up run
+6164 up run right
+6169 up run
+6171 up run right
+6175 up run
+6182 up run right
+6183 up run
+6195
+6213 right
+6215
+6216 start
+6219
+6253 right
+6255
+6256 left
+6259
+6265 right
+6268
+6274 confirm
+6277
+6294 confirm
+6297
+6319 start
+6322
+6348 right
+6350
+6351 aim
+6363 aim fire
+6366 aim
+6375 aim fire
+6378 aim
+6387 aim fire
+6390 aim
+6399 aim fire
+6402 aim
+6411
+6414 up run left
+6452 up run
+6454
+6455 right
+6458 up
+6472
+6473 left
+6475 action
+6478
+6512 up run
+6546 aim
+6554 aim fire
+6556 aim
+6558 aim fire
+6560 aim
+6562 aim fire
+6564 aim
+6576
+6577 up run right
+6589 up run
+6620 up run right
+6621 up run
+6630 up run right
+6631 up run
+6634 up run left
+6635
+6636 right
+6642 up
+6656
+6657 right
+6663 action
+6666
+6700 up run
+6748 up run right
+6749 up run
+6766 right
+6769 up run right
+6774 right
+6781 action
+6784
+6815 left
+6817 up run left
+6837 up run right
+6842 up run
+6860 up run right
+6861 up run
+6874 up run right
+6875 up run
+6877 up run left
+6878 up run
+6881
+6882 left
+6885 up
+6890
+6891 action
+6894
+6928 up run
+7005 right
+7017 up run right
+7028 up run
+7036 up run left
+7037 up run
+7039 up run left
+7040 up run
+7045 up run left
+7046 up run
+7066 up run left
+7067 up run
+7071 up run left
+7072 up run
+7075 up run left
+7076 up run
+7077 up run left
+7078 up run
+7079 up run left
+7080 up run
+7081 up run left
+7082 up run
+7083 up run left
+7084 up run
+7085 up run left
+7087 up run
+7089 up run left
+7090 up run
+7093 left
+7095 up run left
+7109 up run
+7118 up run left
+7119 up run
+7120 up run left
+7121 up run
+7122 up run left
+7124 up run
+7125 up run left
+7127 up run
+7128 up run left
+7130 up run
+7134 up run left
+7139 up run
+7143 up run left
+7144 up run
+7156 up run right
+7157
+7158 right
+7162 up
+7176
+7177 right
+7180 action
+7183
+7217 up run
+7279 right
+7296 up run right
+7309 up run
+7316 up run right
+7317 up run
+7333 up run right
+7334 up run
+7336 right
+7353 up run right
+7367 up run
+7371 up run left
+7374 up run
+7375 up run left
+7376 up run
+7378 up run left
+7379 up run
+7382 up run right
+7383 up run
+7384 up run right
+7385 up run
+7409 up run right
+7410 up run
+7416 up run right
+7417 up run
+7429 up run right
+7430 up run
+7445 up run left
+7446 up run
+7447 up run left
+7448 right
+7451 up run right
+7463 up run
+7495 up run right
+7496 up run
+7536 up run right
+7537 up run
+7572 up run right
+7573 up run
+7574 up run right
+7575
+7576 left
+7582 up
+7596
+7597 right
+7601 action
+7604
+7638 up run
+7668 aim
+7680 aim fire
+7683 aim
+7692 aim fire
+7695 aim
+7704 aim fire
+7707 aim
+7716 aim fire
+7719 aim
+7728 aim fire
+7731 aim
+7740 aim fire
+7743 aim
+7752 aim fire
+7755 aim
+7764 aim fire
+7767 aim
+7776 aim fire
+7779 aim
+7788 aim fire
+7791 aim
+7800 aim fire
+7803 aim
+7812 aim fire
+7815 aim
+7824 aim fire
+7827 aim
+7836 aim fire
+7839 aim
+7848 aim fire
+7851 aim
+7860 aim fire
+7863 aim
+7872
+7875 up run
+7969 up run right
+7971 up run left
+7972 up run
+7977 up run left
+7978 up run
+7984 up run left
+7985 up run
+7988 right
+7993 up run right
+7994 right
+8001 aim
+8009 aim left
+8010 aim
+8011 aim left
+8012 aim
+8013 aim left
+8014 aim
+8015 aim left
+8016 aim
+8017 aim fire
+8019 aim
+8033
+8034 aim
+8042 aim fire
+8044 aim
+8046 aim fire
+8048 aim
+8050 aim fire
+8052 aim
+8054 aim fire
+8056 aim
+8070
+8071 aim
+8079 aim fire
+8081 aim
+8083 aim fire
+8085 aim
+8087 aim fire
+8089 aim
+8091 aim fire
+8093 aim
+8107
+8108 up run right
+8114 aim
+8122 aim left
+8123 aim
+8124 aim left
+8125 aim
+8126 aim fire
+8128 aim
+8142
+8161 right
+8163
+8164 start
+8167
+8201 right
+8203
+8212 start
+8215
+8249 right
+8251
+8252 left
+8255
+8261 down
+8264
+8270 confirm
+8273
+8290 confirm
+8293
+8315 start
+8318
+8344 right
+8346
+8347 up run left
+8352 up run
+8378 up run left
+8379 up run
+8380 up run right
+8381 up run
+8400 up run right
+8401 up run
+8443 up run right
+8444 right
+8446 up run right
+8448 right
+8450 up run right
+8452 right
+8455 up run right
+8457 right
+8460 up run right
+8461 right
+8485 up run right
+8486 up run left
+8491 up run
+8492 aim
+8500 aim fire
+8502 aim
+8504 aim fire
+8506 aim
+8518
+8519 aim
+8527 aim fire
+8529 aim
+8531 aim fire
+8533 aim
+8535 aim fire
+8537 aim
+8539 aim fire
+8541 aim
+8543 aim fire
+8545 aim
+8557
+8558 right
+8590 up run right
+8593 right
+8595 up run right
+8598 right
+8600 up run right
+8601 right
+8603 up run right
+8604 right
+8606 up run right
+8607 right
+8610 up run right
+8611 right
+8623 up run right
+8636 up run
+8671 up run left
+8684 up run
+8686 up run left
+8687 up run
+8707 up run left
+8708
+8709 up
+8723
+8724 action
+8727
+8761 up run
+8790 left
+8801 up run left
+8802 aim
+8810 aim right
+8815 aim fire
+8817 aim
+8829
+8830 up run left
+8852 up run
+8854 right
+8863 aim
+8871 aim right
+8873 aim
+8874 aim right
+8875 aim
+8876 aim fire
+8878 aim
+8880 aim fire
+8882 aim
+8884 aim fire
+8886 aim
+8888 aim fire
+8890 aim
+8892 aim fire
+8894 aim
+8896 aim fire
+8898 aim
+8900 aim fire
+8902 aim
+8904 aim fire
+8906 aim
+8908 aim fire
+8910 aim
+8912 aim fire
+8914 aim
+8916 aim fire
+8918 aim
+8920 aim fire
+8922 aim
+8924 aim fire
+8926 aim
+8928 aim fire
+8930 aim
+8932 aim fire
+8934 aim
+8936
+8937 left
+8945 aim
+8953 aim fire
+8955 aim
+8957 aim fire
+8959 aim
+8971
+8972 aim
+8980 aim fire
+8982 aim
+8984 aim fire
+8986 aim
+8988 aim fire
+8990 aim
+8992 aim fire
+8994 aim
+8996 aim fire
+8998 aim
+9010
+9011 up run right
+9026 up run
+9045 up run right
+9046 up run
+9056 up run left
+9057 up run
+9060 up run left
+9061 up run right
+9063 up run
+9065 up run right
+9066 up run
+9068 up run right
+9069 up run
+9070
+9071 right
+9080 up
+9094
+9095 right
+9097 action
+9100
+9136 up run
+9159 right
+9161 up
+9169 action
+9172
+9224 up run
+9246 right
+9250 up run right
+9270 up run
+9271 up run left
+9277 up run
+9328 up run right
+9333 up run
+9335 up run right
+9358 up run
+9362 up run right
+9363 up run
+9364 up run right
+9366 up run
+9367 up run right
+9369 up run
+9375 up run left
+9376 up run
+9377 up run left
+9378 up run
+9379 up run left
+9380 up run
+9382 up run left
+9383 up run
+9443 up run left
+9444 up run
+9451 up run left
+9470 up run
+9472 up run left
+9473 up run
+9477 up run right
+9487 up run
+9488 up run right
+9498 up run
+9501 up run right
+9502 up run
+9507 up run right
+9508 up run
+9517
+9518 left
+9527 up
+9541
+9542 right
+9550 action
+9553
+9587 up run
+9606
+9624 right
+9626
+9627 start
+9630
+9664 right
+9666
+9667 left
+9670
+9676 confirm
+9679
+9696 confirm
+9699
+9721 start
+9724
+9750 right
+9752
+9753 left
+9760 up run left
+9763 left
+9765 up run left
+9768 left
+9770 up run left
+9771 left
+9773 up run left
+9775 left
+9777 up run left
+9778 left
+9781 up run left
+9782 left
+9784 up run left
+9785 left
+9787 up run left
+9788 left
+9791 up run left
+9792 left
+9795 up run left
+9796 up run right
+9804 right
+9806 aim
+9814 aim down
+9820 aim down fire
+9822 aim down
+9828 aim down fire
+9830 aim down
+9832 aim down fire
+9834 aim down
+9836 aim down fire
+9838 aim down
+9840 aim down fire
+9842 aim down
+9844 aim down fire
+9846 aim down
+9852
+9853 up run
+9881 right
+9886 aim
+9894 aim down
+9900 aim down fire
+9902 aim down
+9908 aim down fire
+9910 aim down
+9912 aim down fire
+9914 aim down
+9916 aim down fire
+9918 aim down
+9920 aim down fire
+9922 aim down
+9924 aim down fire
+9926 aim down
+9932 aim down fire
+9934 aim down
+9936 aim down fire
+9938 aim down
+9940 aim down fire
+9942 aim down
+9944 aim down fire
+9946 aim down
+9948 aim down fire
+9950 aim down
+9952 aim down fire
+9954 aim down
+9960
+9961 up run left
+9967 up run
+9993 up run left
+9994 up run
+9997 up run left
+9998 up run
+10002 right
+10008 aim
+10016 aim down
+10022 aim down fire
+10024 aim down
+10030 aim down fire
+10032 aim down
+10034 aim down fire
+10036 aim down
+10038 aim down fire
+10040 aim down
+10042 aim down fire
+10044 aim down
+10046 aim down fire
+10048 aim down
+10054 aim down fire
+10056 aim down
+10058 aim down fire
+10060 aim down
+10062 aim down fire
+10064 aim down
+10066 aim down fire
+10068 aim down
+10070 aim down fire
+10072 aim down
+10074 aim down fire
+10076 aim down
+10082
+10083 up run left
+10089 up run
+10098 up run left
+10099 up run
+10107 aim
+10115 aim down
+10121 aim down fire
+10123 aim down
+10129 aim down fire
+10131 aim down
+10133 aim down fire
+10135 aim down
+10137 aim down fire
+10139 aim down
+10141 aim down fire
+10143 aim down
+10145 aim down fire
+10147 aim down
+10153 aim down fire
+10155 aim down
+10157 aim down fire
+10159 aim down
+10161 aim down fire
+10163 aim down
+10165 aim down fire
+10167 aim down
+10169 aim down fire
+10171 aim down
+10173 aim down fire
+10175 aim down
+10181
+10182 up run
+10199 up run left
+10200 up run
+10206 right
+10216 aim
+10224 aim down
+10230 aim down fire
+10232 aim down
+10238 aim down fire
+10240 aim down
+10242 aim down fire
+10244 aim down
+10246 aim down fire
+10248 aim down
+10250 aim down fire
+10252 aim down
+10254 aim down fire
+10256 aim down
+10262
+10263 up run left
+10273 up run
+10277 right
+10280 aim
+10288 aim down
+10294 aim down fire
+10296 aim down
+10302 aim down fire
+10304 aim down
+10306 aim down fire
+10308 aim down
+10310 aim down fire
+10312 aim down
+10314 aim down fire
+10316 aim down
+10318 aim down fire
+10320 aim down
+10326 aim down fire
+10328 aim down
+10330 aim down fire
+10332 aim down
+10334 aim down fire
+10336 aim down
+10338 aim down fire
+10340 aim down
+10342 aim down fire
+10344 aim down
+10346 aim down fire
+10348 aim down
+10354
+10355 up run left
+10359 up run
+10371 left
+10375 aim
+10383 aim down
+10389 aim down fire
+10391 aim down
+10397 aim down fire
+10399 aim down
+10401 aim down fire
+10403 aim down
+10405 aim down fire
+10407 aim down
+10409 aim down fire
+10411 aim down
+10413 aim down fire
+10415 aim down
+10421 aim down fire
+10423 aim down
+10425 aim down fire
+10427 aim down
+10429 aim down fire
+10431 aim down
+10433 aim down fire
+10435 aim down
+10437 aim down fire
+10439 aim down
+10441 aim down fire
+10443 aim down
+10445 aim down fire
+10447 aim down
+10449 aim down fire
+10451 aim down
+10453 aim down fire
+10455 aim down
+10457 aim down fire
+10459 aim down
+10461 aim down fire
+10463 aim down
+10465 aim down fire
+10467 aim down
+10469 aim down fire
+10471 aim down
+10473 aim down fire
+10475 aim down
+10477 aim down fire
+10479 aim down
+10481
+10482 aim
+10490 aim down
+10496 aim down fire
+10498 aim down
+10500 aim down fire
+10502 aim down
+10508
+10509 up run right
+10513 up run
+10545 up run left
+10546 up run
+10547 up run left
+10548 left
+10551 up run left
+10566 up run
+10589 up run left
+10590 up run
+10609 up run left
+10610 up run
+10612 up run left
+10613 up run
+10614
+10615 right
+10623 up
+10637
+10638 action
+10641
+10675 up run
+10694 up run left
+10700 left
+10702 up run left
+10703 left
+10706 up run left
+10707 left
+10709 up run left
+10710 left
+10713 up run left
+10725 up run
+10729 up run right
+10730 up run
+10731
+10747 up run right
+10759 up run
+10762 down
+10772 up run right
+10786 up run
+10787 up run right
+10788 up run
+10795 up run right
+10796 up run
+10813 up run right
+10814 up run
+10817 up run left
+10819 up run
+10833 up run left
+10834 up run
+10835 up run left
+10836
+10837 left
+10871 up
+10885
+10886 left
+10891 action
+10894
+10928 up run
+10945 up run right
+10961 up run
+10963 up run right
+10964 up run
+10965 up run left
+10966 up run
+10982 up run left
+10983 up run
+11005 up run left
+11006 up run
+11010 up run left
+11012
+11013 right
+11017 up
+11031
+11032 right
+11037 action
+11040
+11074 up run
+11093 left
+11097 up run left
+11119 up run
+11179 up run right
+11180 up run
+11198 up run right
+11199 up run
+11203 right
+11222 aim
+11230 aim fire
+11232 aim
+11234 aim fire
+11236 aim
+11244 aim fire
+11246 aim
+11248 aim fire
+11250 aim
+11252 aim fire
+11254 aim
+11256 aim fire
+11258 aim
+11260 aim fire
+11262 aim
+11270 aim fire
+11272 aim
+11274 aim fire
+11276 aim
+11278 aim fire
+11280 aim
+11282 aim fire
+11284 aim
+11286 aim fire
+11288 aim
+11296 aim fire
+11298 aim
+11300 aim fire
+11302 aim
+11304 aim fire
+11306 aim
+11308 aim fire
+11310 aim
+11312 aim fire
+11314 aim
+11322 aim fire
+11324 aim
+11326 aim fire
+11328 aim
+11330 aim fire
+11332 aim
+11334 aim fire
+11336 aim
+11338 aim fire
+11340 aim
+11348 aim fire
+11350 aim
+11352 aim fire
+11354 aim
+11356 aim fire
+11358 aim
+11360 aim fire
+11362 aim
+11364 aim fire
+11366 aim
+11374 aim fire
+11376 aim
+11378 aim fire
+11380 aim
+11382 aim fire
+11384 aim
+11386 aim fire
+11388 aim
+11390 aim fire
+11392 aim
+11400 aim fire
+11402 aim
+11404 aim fire
+11406 aim
+11408 aim fire
+11410 aim
+11412 aim fire
+11414 aim
+11416 aim fire
+11418 aim
+11426 aim fire
+11428 aim
+11430 aim fire
+11432 aim
+11434 aim fire
+11436 aim
+11438 aim fire
+11440 aim
+11442 aim fire
+11444 aim
+11452 aim fire
+11454 aim
+11456 aim fire
+11458 aim
+11460 aim fire
+11462 aim
+11464 aim fire
+11466 aim
+11468 aim fire
+11470 aim
+11478 aim fire
+11480 aim
+11482 aim fire
+11484 aim
+11486 aim fire
+11488 aim
+11490 aim fire
+11492 aim
+11494 aim fire
+11496 aim
+11504 aim fire
+11506 aim
+11508 aim fire
+11510 aim
+11512 aim fire
+11514 aim
+11516 aim fire
+11518 aim
+11520 aim fire
+11522 aim
+11530 aim fire
+11532 aim
+11534 aim fire
+11536 aim
+11538 aim fire
+11540 aim
+11542 aim fire
+11544 aim
+11546 aim fire
+11548 aim
+11556 aim fire
+11558 aim
+11560 aim fire
+11562 aim
+11564 aim fire
+11566 aim
+11568 aim fire
+11570 aim
+11572 aim fire
+11574 aim
+11582 aim fire
+11584 aim
+11586 aim fire
+11588 aim
+11590 aim fire
+11592 aim
+11594 aim fire
+11596 aim
+11598 aim fire
+11600 aim
+11608
+11721 aim
+11733
+11736 aim
+11748 aim fire
+11751 aim
+11760 aim fire
+11763 aim
+11772 aim fire
+11775 aim
+11784 aim fire
+11787 aim
+11796 aim fire
+11799 aim
+11808
+11811 up run left
+11822 up run
+11907 up run left
+11908 up run
+11923 up run right
+11924 up run
+11940 up run right
+11941 up run
+11959 up run right
+11960 up run
+11962 right
+11981 aim
+11989 aim fire
+11991 aim
+11993 aim fire
+11995 aim
+12003 aim fire
+12005 aim
+12007 aim fire
+12009 aim
+12011 aim fire
+12013 aim
+12015 aim fire
+12017 aim
+12019 aim fire
+12021 aim
+12029 aim fire
+12031 aim
+12033 aim fire
+12035 aim
+12037 aim fire
+12039 aim
+12041 aim fire
+12043 aim
+12045 aim fire
+12047 aim
+12055 aim fire
+12057 aim
+12059 aim fire
+12061 aim
+12063 aim fire
+12065 aim
+12067 aim fire
+12069 aim
+12071 aim fire
+12073 aim
+12081 aim fire
+12083 aim
+12085 aim fire
+12087 aim
+12089 aim fire
+12091 aim
+12093 aim fire
+12095 aim
+12097 aim fire
+12099 aim
+12107 aim fire
+12109 aim
+12111 aim fire
+12113 aim
+12115 aim fire
+12117 aim
+12119 aim fire
+12121 aim
+12123 aim fire
+12125 aim
+12133 aim fire
+12135 aim
+12137 aim fire
+12139 aim
+12141 aim fire
+12143 aim
+12145 aim fire
+12147 aim
+12149 aim fire
+12151 aim
+12159 aim fire
+12161 aim
+12163 aim fire
+12165 aim
+12167 aim fire
+12169 aim
+12171 aim fire
+12173 aim
+12175 aim fire
+12177 aim
+12185 aim fire
+12187 aim
+12189 aim fire
+12191 aim
+12193 aim fire
+12195 aim
+12197 aim fire
+12199 aim
+12201 aim fire
+12203 aim
+12211 aim fire
+12213 aim
+12215 aim fire
+12217 aim
+12219 aim fire
+12221 aim
+12223 aim fire
+12225 aim
+12227 aim fire
+12229 aim
+12237
+12350 up run
+12430 up run right
+12431 up run
+12504 up run right
+12505 up run
+12519 up run left
+12524 up run
+12530 up run left
+12531 up run
+12533 up run left
+12534 up run
+12535
+12553 right
+12555
+12556 start
+12559
+12593 right
+12595
+12596 left
+12599
+12605 down
+12608
+12614 down
+12617
+12623 confirm
+12626
+12643 confirm
+12646
+12696 start
+12699
+12725 right
+12727
+12736 right
+12738
+12739 start
+12742
+12768 right
+12770
+12795 right
+12797
+12798 start
+12801
+12835 right
+12837
+12838 left
+12841
+12847 down
+12850
+12856 down
+12859
+12865 confirm
+12868
+12885 confirm
+12888
+12938 start
+12941
+12967 right
+12969
+12994 right
+12996
+12997 start
+13000
+13034 right
+13036
+13037 left
+13040
+13046 down
+13049
+13055 confirm
+13058
+13075 confirm
+13078
+13100 start
+13103
+13129 right
+13131
+13133 left
+13146 up
+13160
+13161 action
+13164
+13198 up run
+13233 left
+13235 aim
+13243 aim fire
+13245 aim
+13247 aim fire
+13249 aim
+13261
+13262 right
+13278 aim
+13286 aim right
+13287 aim
+13288 aim right
+13290 aim
+13291 aim right
+13296 aim
+13297 aim right
+13298 aim
+13299 aim right
+13300 aim
+13301 aim right
+13302 aim
+13303 aim right
+13304 aim
+13305 aim right
+13306 aim
+13307 aim right
+13312 aim
+13313 aim right
+13314 aim
+13315 aim fire
+13317 aim
+13319 aim fire
+13321 aim
+13323 aim fire
+13325 aim
+13327 aim fire
+13329 aim
+13331 aim fire
+13333 aim
+13335 aim fire
+13337 aim
+13339 aim fire
+13341 aim
+13343 aim fire
+13345 aim
+13347 aim fire
+13349 aim
+13351 aim fire
+13353 aim
+13355 aim fire
+13357 aim
+13359 aim fire
+13361 aim
+13363 aim fire
+13365 aim
+13367 aim fire
+13369 aim
+13371 aim fire
+13373 aim
+13375
+13376 aim
+13384 aim left
+13387 aim
+13388 aim right
+13389 aim
+13390 aim fire
+13392 aim
+13394 aim fire
+13396 aim
+13398 aim fire
+13400 aim
+13402 aim fire
+13404 aim
+13406 aim fire
+13408 aim
+13410 aim fire
+13412 aim
+13414 aim fire
+13416 aim
+13418 aim fire
+13420 aim
+13422 aim fire
+13424 aim
+13426 aim fire
+13428 aim
+13430 aim fire
+13432 aim
+13434 aim fire
+13436 aim
+13438 aim fire
+13440 aim
+13452
+13453 up run
+13473 up run left
+13474 up run
+13481 up run right
+13482 up run
+13483 up run right
+13484 up run
+13485 up run right
+13499 up run left
+13500 up run
+13501 up run left
+13502 up run
+13513 left
+13516 aim
+13524 aim fire
+13526 aim
+13528 aim fire
+13530 aim
+13542
+13543 up run
+13576 up run left
+13577 up run
+13581 up run right
+13582 up run left
+13585 up run right
+13594 up run
+13597 up run left
+13598 up run
+13600 up run left
+13601 up run
+13611 up run left
+13612
+13613 up
+13614
+13615 action
+13618
+13652 up run
+13671 left
+13676 aim
+13684 aim fire
+13686 aim
+13688 aim fire
+13690 aim
+13698
+13699 up run left
+13723 up run
+13735 up run left
+13736 up run
+13738 up run left
+13739 up run
+13746 up run left
+13747 up run
+13755 up run left
+13756 up run
+13757 right
+13760 aim
+13768 aim fire
+13770 aim
+13772 aim fire
+13774 aim
+13782
+13801 right
+13803
+13804 start
+13807
+13841 right
+13843
+13852 start
+13855
+13889 right
+13891
+13892 left
+13895
+13901 confirm
+13904
+13921 confirm
+13924
+13946 start
+13949
+13975 right
+13977
+13978 up run left
+13986 up run
+13996 up run left
+13997 up run
+14041 up run left
+14042 up run
+14052 up run right
+14053 up run
+14054 up run right
+14055 up run
+14178 right
+14218
+14228 right
+14232
+14292 aim
+14300 aim fire
+14302 aim
+14304 aim fire
+14306 aim
+14312
+14313 right
+14317 aim
+14325 aim fire
+14327 aim
+14329 aim fire
+14331 aim
+14333 aim fire
+14335 aim
+14337 aim fire
+14339 aim
+14345
+14346 right
+14350 aim
+14358 aim fire
+14360 aim
+14362 aim fire
+14364 aim
+14366 aim fire
+14368 aim
+14370 aim fire
+14372 aim
+14378
+14379 aim
+14387 aim fire
+14389 aim
+14391 aim fire
+14393 aim
+14395 aim fire
+14397 aim
+14403
+14404 aim
+14412 aim fire
+14414 aim
+14416 aim fire
+14418 aim
+14420 aim fire
+14422 aim
+14428
+14429 left
+14433 aim
+14441 aim fire
+14443 aim
+14445 aim fire
+14447 aim
+14449 aim fire
+14451 aim
+14453 aim fire
+14455 aim
+14461
+14462 aim
+14470 aim right
+14471 aim
+14472 aim right
+14473 aim
+14474 aim right
+14475 aim
+14476 aim right
+14477 aim
+14478 aim fire
+14480 aim
+14486
+14487 left
+14489 aim
+14497 aim left
+14498 aim fire
+14500 aim
+14506
+14507 right
+14511 aim
+14519 aim fire
+14521 aim
+14523 aim fire
+14525 aim
+14527 aim fire
+14529 aim
+14531 aim fire
+14533 aim
+14535 aim fire
+14537 aim
+14539 aim fire
+14541 aim
+14543 aim fire
+14545 aim
+14547 aim fire
+14549 aim
+14551 aim fire
+14553 aim
+14555 aim fire
+14557 aim
+14559 aim fire
+14561 aim
+14563 aim fire
+14565 aim
+14567 aim fire
+14569 aim
+14571 aim fire
+14573 aim
+14575 aim fire
+14577 aim
+14579
+14580 left
+14582 aim
+14590 aim left
+14591 aim
+14592 aim fire
+14594 aim
+14596 aim fire
+14598 aim
+14600 aim fire
+14602 aim
+14608
+14609 left
+14615 aim
+14623 aim fire
+14625 aim
+14627 aim fire
+14629 aim
+14631 aim fire
+14633 aim
+14635 aim fire
+14637 aim
+14643
+14644 aim
+14652 aim fire
+14654 aim
+14656 aim fire
+14658 aim
+14660 aim fire
+14662 aim
+14668
+14669 aim
+14677 aim fire
+14679 aim
+14681 aim fire
+14683 aim
+14685 aim fire
+14687 aim
+14693
+14694 right
+14701 aim
+14709 aim fire
+14711 aim
+14713 aim fire
+14715 aim
+14717 aim fire
+14719 aim
+14725
+14726 aim
+14734 aim fire
+14736 aim
+14738 aim fire
+14740 aim
+14742 aim fire
+14744 aim
+14750
+14751 aim
+14759 aim fire
+14761 aim
+14763 aim fire
+14765 aim
+14767 aim fire
+14769 aim
+14775
+14776 aim
+14784 aim left
+14785 aim
+14786 aim left
+14787 aim
+14788 aim fire
+14790 aim
+14792 aim fire
+14794 aim
+14800
+14801 aim
+14809 aim fire
+14811 aim
+14813 aim fire
+14815 aim
+14817 aim fire
+14819 aim
+14825
+14826 aim
+14834 aim fire
+14836 aim
+14838 aim fire
+14840 aim
+14842 aim fire
+14844 aim
+14850
+14851 up run left
+14855 up run
+14919 up run left
+14920 up run
+14937 up run left
+14938 up run
+14949 up run left
+14950 up run
+14962 up run left
+14963
+14964 left
+14970 up
+14984
+14985 left
+14989 action
+14992
+15026 up run
+15099 up run left
+15100 up run
+15107 up run left
+15108 up run
+15112 up run left
+15113 up run
+15115 left
+15120 up run left
+15133 up run
+15179 up run right
+15180 up run
+15181 up run right
+15188 up run
+15189 up run right
+15190 up run
+15191 up run right
+15202 up run
+15230 up run right
+15231 up run
+15247 up run left
+15248 up run
+15249 up run left
+15251 up run right
+15275 up run
+15280 up run right
+15281 up run
+15285 up run right
+15286 up run
+15287 up run left
+15295 left
+15298 up run left
+15301 left
+15303 up run left
+15305 left
+15308 up run left
+15309 left
+15312 up run left
+15313 left
+15316 up run left
+15317 left
+15320 up run left
+15321 left
+15325 up run left
+15326 left
+15333 up run left
+15334 left
+15338 up run left
+15342 right
+15358 up run right
+15369 up run
+15388 up run right
+15389 up run
+15393 up run right
+15394 up run
+15395 up run left
+15411 up run
+15421 up run left
+15431 up run
+15433 up run right
+15436 up run
+15441 up run left
+15442 up run
+15449 up run right
+15450 up run
+15458 up run left
+15459 up run
+15469 up run right
+15470 up run
+15475
+15476 right
+15478 up
+15492
+15493 action
+15496
+15530 up run

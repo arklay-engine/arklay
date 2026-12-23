@@ -1001,9 +1001,12 @@ class TraceJudge:
     `offset` (arklay's `ark_offset`), leaving out the (reference tick, field) pairs the manifest says differ for a
     known reason. The live comparison that stops a run early and the one of a finished trace are this one."""
 
-    def __init__(self, ref: list, offset: int, fields: str, ignore=(), ark_offset: int = 0):
+    def __init__(self, ref: list, offset: int, fields: str, ignore=(), ark_offset: int = 0, late=None):
         self.ref, self.offset, self.ark_offset = ref, offset, ark_offset
         self.names = fields.split(",") if fields else None
+        # `late_fields`: [tick, fields], what is compared instead from that reference tick on.
+        self.late_from, late_fields = late or (None, "")
+        self.late_names = late_fields.split(",")
         self.skip = ignore_pairs(ignore)
         self.missing = missing_bank_fields(ref, offset, fields)
         self.seen = self.length = self.divergent = self.ignored = 0
@@ -1018,9 +1021,10 @@ class TraceJudge:
         left = self.ref[self.offset + index - self.ark_offset]
         self.length += 1
         self.last_ref = left.t
-        ours = {key: value for key, value in oracle.tick_fields(left) if oracle.selected(key, self.names)}
+        names = self.names if self.late_from is None or left.t < self.late_from else self.late_names
+        ours = {key: value for key, value in oracle.tick_fields(left) if oracle.selected(key, names)}
         tick = oracle.drop_untraced(left, tick)
-        theirs = {key: value for key, value in oracle.tick_fields(tick) if oracle.selected(key, self.names)}
+        theirs = {key: value for key, value in oracle.tick_fields(tick) if oracle.selected(key, names)}
         differences = [
             (key, ours.get(key, "absent"), theirs.get(key, "absent"))
             for key in sorted(set(ours) | set(theirs))
@@ -2358,6 +2362,16 @@ def self_test_fail_fast() -> str | None:
             want = (pair["length"], pair["length"] - len(divergent), divergent[0][0] if divergent else None, ignored)
             if (got["ticks"], got["matched"], got["tick"], got["ignored"]) != want:
                 return f"TraceJudge with ignore {ignore} gave {got}, compare_pair {want}"
+        # From the late fields' tick on only they are compared: tick 22's `p.hp` isn't one, and 16's `p.x` comes before.
+        for late, want in (([22, "room,p.x"], (17, [16])), ([16, "room,p.hp"], (17, [22])), (None, (16, [16, 22]))):
+            judge = TraceJudge(parsed_ref, 12, "room,p.x,p.hp", (), 2, late)
+            differs = []
+            for tick in parsed_ark:
+                before = judge.divergent
+                judge.feed(tick)
+                differs += [judge.last_ref] * (judge.divergent - before)
+            if (judge.length - judge.divergent, differs) != want:
+                return f"TraceJudge with late fields {late} differs on {differs}, not {want[1]}"
         lines = ark.read_text().splitlines(keepends=True)
 
         def play(run, hold, ignore=()):
@@ -4003,7 +4017,8 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
         ref = [oracle.parse_tick(line) for line in map(str.strip, map(transform, handle)) if line]
     # `compare_from`: a reference tick past `offset` the comparison starts at, for a run whose
     # start isn't comparable yet (a scene not ported) but whose rest is.
-    judge = TraceJudge(ref, compare_from, run["fields"], run.get("ignore", []), compare_from - offset)
+    judge = TraceJudge(ref, compare_from, run["fields"], run.get("ignore", []), compare_from - offset,
+                       run.get("late_fields"))
     watch = TraceWatch(ark_trace, judge, run, transform, ctx["fail_fast"], last + 1 if want_frames else None)
     # The output goes to files, not pipes, so that polling for frames can't leave arklay blocked on a full pipe.
     # arklay writes UTF-8 (a pack's path in a warning, say), whatever the locale's encoding.
