@@ -1,0 +1,112 @@
+# the G embryos shot (oracle/re2-regress.d/em27_weapons.toml): EQUIP slot 2 as play begins, then from 480 one low shot to a raise, since the
+# raise is what turns the player to the nearest body
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim down
+506 aim down fire
+511 aim down
+530
+536 aim down
+562 aim down fire
+567 aim down
+586
+592 aim down
+618 aim down fire
+623 aim down
+642
+648 aim down
+674 aim down fire
+679 aim down
+698
+704 aim down
+730 aim down fire
+735 aim down
+754
+760 aim down
+786 aim down fire
+791 aim down
+810
+816 aim down
+842 aim down fire
+847 aim down
+866
+872 aim down
+898 aim down fire
+903 aim down
+922
+928 aim down
+954 aim down fire
+959 aim down
+978
+984 aim down
+1010 aim down fire
+1015 aim down
+1034
+1040 aim down
+1066 aim down fire
+1071 aim down
+1090
+1096 aim down
+1122 aim down fire
+1127 aim down
+1146
+1152 aim down
+1178 aim down fire
+1183 aim down
+1202
+1208 aim down
+1234 aim down fire
+1239 aim down
+1258
+1264 aim down
+1290 aim down fire
+1295 aim down
+1314
+1320 aim down
+1346 aim down fire
+1351 aim down
+1370
+1376 aim down
+1402 aim down fire
+1407 aim down
+1426
+1432 aim down
+1458 aim down fire
+1463 aim down
+1482
+1488 aim down
+1514 aim down fire
+1519 aim down
+1538
+1544 aim down
+1570 aim down fire
+1575 aim down
+1594
+1600 aim down
+1626 aim down fire
+1631 aim down
+1650
+1656 aim down
+1682 aim down fire
+1687 aim down
+1706
+1712 aim down
+1738 aim down fire
+1743 aim down
+1762
+1768 aim down
+1794 aim down fire
+1799 aim down
+1818
+1824 aim down
+1850 aim down fire
+1855 aim down
+1874

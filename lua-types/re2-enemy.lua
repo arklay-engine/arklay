@@ -2456,6 +2456,18 @@ function Re2EnemyApi:kill_effect_group(group) end
 ---@param at? integer[] The x, y and z the routine has moved the pose to first.
 function Re2EnemyApi:effect_posed(kind, row, size, dir, part, from, x, y, z, at) end
 
+---`Esp_call` on the work's own matrix (`M`, `+0x24`), at the point (x, y, z)
+---on it: from where the body is, turned as it was last drawn. The effect keeps the
+---body, and follows it if its blocks say so.
+---@param kind integer
+---@param row integer
+---@param size integer
+---@param dir integer
+---@param x integer
+---@param y integer
+---@param z integer
+function Re2EnemyApi:body_effect(kind, row, size, dir, x, y, z) end
+
 ---`Esp_call` at a world point.
 ---@param kind integer
 ---@param row integer

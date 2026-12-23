@@ -1,0 +1,57 @@
+# the G embryos shot (oracle/re2-regress.d/em27_weapons.toml): EQUIP slot 2 as play begins, then from 480 aim low and fire every 40 ticks
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim down
+510 aim down fire
+515 aim down
+550 aim down fire
+555 aim down
+590 aim down fire
+595 aim down
+630 aim down fire
+635 aim down
+670 aim down fire
+675 aim down
+710 aim down fire
+715 aim down
+750 aim down fire
+755 aim down
+790 aim down fire
+795 aim down
+830 aim down fire
+835 aim down
+870 aim down fire
+875 aim down
+910 aim down fire
+915 aim down
+950 aim down fire
+955 aim down
+990 aim down fire
+995 aim down
+1030 aim down fire
+1035 aim down
+1070 aim down fire
+1075 aim down
+1110 aim down fire
+1115 aim down
+1150 aim down fire
+1155 aim down
+1190 aim down fire
+1195 aim down
+1230 aim down fire
+1235 aim down
+1270 aim down fire
+1275 aim down
+1310 aim down fire
+1315 aim down
+1350 aim down fire
+1355 aim down
+1380

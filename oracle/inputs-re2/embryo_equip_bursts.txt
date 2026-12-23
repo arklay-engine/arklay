@@ -1,0 +1,72 @@
+# the G embryos in short bursts (oracle/re2-regress.d/em27_weapons.toml): EQUIP slot 2 as play begins, then from 480 aim low and hold the
+# trigger for 6 ticks of every 30
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim down
+510 aim down fire
+516 aim down
+540 aim down fire
+546 aim down
+570 aim down fire
+576 aim down
+600 aim down fire
+606 aim down
+630 aim down fire
+636 aim down
+660 aim down fire
+666 aim down
+690 aim down fire
+696 aim down
+720 aim down fire
+726 aim down
+750 aim down fire
+756 aim down
+780 aim down fire
+786 aim down
+810 aim down fire
+816 aim down
+840 aim down fire
+846 aim down
+870 aim down fire
+876 aim down
+900 aim down fire
+906 aim down
+930 aim down fire
+936 aim down
+960 aim down fire
+966 aim down
+990 aim down fire
+996 aim down
+1020 aim down fire
+1026 aim down
+1050 aim down fire
+1056 aim down
+1080 aim down fire
+1086 aim down
+1110 aim down fire
+1116 aim down
+1140 aim down fire
+1146 aim down
+1170 aim down fire
+1176 aim down
+1200 aim down fire
+1206 aim down
+1230 aim down fire
+1236 aim down
+1260 aim down fire
+1266 aim down
+1290 aim down fire
+1296 aim down
+1320 aim down fire
+1326 aim down
+1350 aim down fire
+1356 aim down
+1380

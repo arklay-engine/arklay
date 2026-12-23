@@ -458,6 +458,9 @@ function HookApi:set_re2_no_enemies(keep, room) end
 ---run that starts from a warp or a save, whose memory isn't known, needs it;
 ---it wins over what arklay's memory holds. Slot 255 is the partner's, as
 ---`sce_em_set` names it: her `Dest` shows the memory's until her first move.
+---An enemy another one makes in the slot during play (`Set_enemy_work`, the
+---G adult's embryos) takes it too, unless it is a dead one taken back, which
+---keeps its own.
 ---@param pair string `"ROOM:SLOT"`, the room in three hex digits.
 ---@param x integer
 ---@param z integer
@@ -475,8 +478,9 @@ function HookApi:set_re2_enemy_dest(pair, x, z) end
 function HookApi:set_re2_clock(pass, digit) end
 
 ---The speeds (`Spd_x`, `Spd_y`, `Spd_z`) the next zombie a room's
----`sce_em_set` places in a slot starts with, which the original takes from
----whatever its new work's memory held.
+---`sce_em_set` places in a slot starts with, or the next one another enemy
+---makes there during play, which the original takes from whatever its new
+---work's memory held.
 ---@param pair string `"ROOM:SLOT"`, the room in three hex digits.
 ---@param x integer
 ---@param y integer
