@@ -7527,6 +7527,21 @@ mod tests {
             );
         }
 
+        /// The knife's entries are the handguns': the flinch, without its
+        /// blood, and the death.
+        #[test]
+        fn the_knife_makes_a_spider_flinch_and_kills_it() {
+            let on = |zero: u8, weapon: u8| {
+                let routines = format!("ROUTINES = {{ [0] = {zero}, {weapon}, 0, 0 }}");
+                spider(&routines, &[1, 2, 3, 4])
+            };
+            let hurt = on(2, 1);
+            assert_eq!((hurt.clips.as_slice(), hurt.effects.len()), (&[1][..], 0));
+            let (knife, handgun) = (on(3, 1), on(3, 2));
+            assert!(!knife.clips.is_empty());
+            assert_eq!(knife.clips, handgun.clips);
+        }
+
         /// `FUN_00471b10`: with `+0x23d` at 0, five draws of a leg's part,
         /// each still on the body burning (row 5: effect 5, row 4 on its
         /// matrix), and `+0x23d` at 30; then it carries on with `+0x233`'s

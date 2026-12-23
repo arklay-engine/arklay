@@ -15,7 +15,7 @@
 --
 -- State 5's spit and the squeeze's are `Esp_call` kind 0x1D, whose `Esp_20`
 -- hits and poisons the player (`esp2.rs`). A hit (`Routine_0` 2) and the
--- death (3, then 7) are ported for weapons 2 to 0x13, and so is the retreat
+-- death (3, then 7) are ported for weapons 1 to 0x13, and so is the retreat
 -- at half its life (state 7). A lash or a squeeze that takes the last life
 -- kills, and it eats a player left at 0, or on their last legs in its hold
 -- (state 6). `hard_mode` doubles its life, its lash and halves its squeeze,

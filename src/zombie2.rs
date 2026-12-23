@@ -4453,6 +4453,55 @@ mod tests {
         }
     }
 
+    /// `FUN_004d7e30`'s `0x40000`: a slash aimed down is low on a body on the
+    /// player's floor alone. A body only tested loses its `Damage_flg`, and
+    /// one that isn't an enemy's takes nothing.
+    #[test]
+    fn a_slash_goes_to_the_bodies_it_found() {
+        use crate::weapon2::{BlastEffect, BlastHit};
+        let hit = |low: bool, floor: u8| {
+            let mut game = crate::game::GameState::default();
+            let body = |life| {
+                Some(Box::new(Character {
+                    zombie: Some(Zombie {
+                        life,
+                        floor,
+                        damage_flg: 0x1FF,
+                        ..Default::default()
+                    }),
+                    ..shot_body()
+                }))
+            };
+            game.re2.characters.0 = vec![body(10), body(2), Some(Box::new(shot_body()))];
+            let found = |slot| {
+                BlastEffect::Hit(BlastHit {
+                    slot,
+                    weapon: 1,
+                    damage: 3,
+                    damage_no: 4,
+                    count: 15,
+                    flags: 1,
+                    every: false,
+                })
+            };
+            game.re2.player.slash = player2::Slash {
+                effects: vec![BlastEffect::Tested(0), found(1), found(2), found(9)],
+                low,
+            };
+            crate::character2::take_hit(&mut game);
+            assert_eq!(game.re2.player.slash, player2::Slash::default());
+            let bodies = game.re2.characters.0;
+            let tested = bodies[0].as_ref().unwrap().zombie.as_ref().unwrap();
+            assert_eq!((tested.life, tested.damage_flg), (10, 0x100));
+            let body = bodies[1].as_ref().unwrap();
+            assert_eq!(body.work.routine, [3, 1, 0, 0]);
+            body.zombie.as_ref().unwrap().damage_no
+        };
+        assert_eq!(hit(false, 0), 4);
+        assert_eq!(hit(true, 0), 0);
+        assert_eq!(hit(true, 1), 4, "on another floor");
+    }
+
     /// `Parts_down` doesn't stop at the last landing: it still turns the
     /// part on toward its rest that tick.
     #[test]

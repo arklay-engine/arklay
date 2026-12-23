@@ -1813,6 +1813,7 @@ end
 
 -- `DWORD_00528694`, by weapon: only the weapons arklay fires.
 local HURTS <const> = {
+    [1] = flinch_by_kind, -- `0x528698`: the knife's, the handguns'.
     [2] = flinch_by_kind,
     [3] = flinch_by_kind,
     [4] = flinch_bleeding,
@@ -2154,6 +2155,7 @@ end
 
 -- `DWORD_00528724`, by weapon: only the weapons arklay fires.
 local DIES <const> = {
+    [1] = die_plain, -- `0x528728`: the knife's, the handguns'.
     [2] = die_plain,
     [3] = die_plain,
     [4] = die_plain,

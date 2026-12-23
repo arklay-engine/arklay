@@ -1450,7 +1450,8 @@ pub struct BlastHit {
 /// caller's next search.
 ///
 /// The search for the first body only (no `0x10000`) leaves out `0x40000`'s
-/// test of the floor.
+/// test of the floor, which is the knife's alone
+/// ([`crate::player2::Slash::low`]).
 pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> Vec<BlastEffect> {
     let mut effects = Vec::new();
     let band = (blast.word >> 28) as u8;
@@ -1483,9 +1484,7 @@ pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> V
             rect[3] = rect[3].wrapping_sub(wide);
             continue;
         }
-        let Some(&[damage, stun]) = target_heavy_rows(target)
-            .and_then(|rows| rows.get(usize::from(weapon).checked_sub(9)?))
-        else {
+        let Some([damage, stun]) = blast_row(target, weapon) else {
             continue;
         };
         let damage = (damage >> (u32::from(band) * 10) & 0x3FF) as i16;
@@ -1538,6 +1537,38 @@ pub fn blast_ck(blast: &Blast, rect: &mut [i16; 4], targets: &mut [Target]) -> V
 /// `Wp_dmg_tbl`'s rows from the grenade launcher on, `Type & 0xFFF` of 9 to
 /// 0x13: each the damage word and the stun word, as [`Damage`] has them.
 type HeavyRows = [[u32; 2]; 11];
+
+/// `Type & 0xFFF` of the knife, the first row.
+const KNIFE: u8 = 1;
+
+/// A body's row of `Wp_dmg_tbl` for what a `FUN_004d7e30` is done with.
+fn blast_row(target: &Target, weapon: u8) -> Option<[u32; 2]> {
+    if weapon == KNIFE {
+        return knife_row(target.id);
+    }
+    let rows = target_heavy_rows(target)?;
+    rows.get(usize::from(weapon).checked_sub(9)?).copied()
+}
+
+/// `Wp_dmg_tbl`'s first row, the knife's: the damage word and the stun word.
+fn knife_row(id: u8) -> Option<[u32; 2]> {
+    Some(match id {
+        0x10..=0x1F | 0x2C | 0x37 | 0x38 | 0x3C..=0x4F | 0x5C => [0x0000_0003, 0x078F_1E14],
+        0x20 | 0x3A | 0x50 => [0x0000_000A, 0x078F_1E0A],
+        0x21 | 0x25 | 0x26 | 0x3B | 0x51 | 0x55 | 0x56 => [0x0000_000F, 0x078F_1E0A],
+        0x22 | 0x24 | 0x52 => [0x0000_0008, 0x078F_1E0A],
+        0x54 => [0x0000_0006, 0x078F_1E0A],
+        0x23 | 0x53 => [0x0000_000A, 0x078F_1E14],
+        0x27 | 0x28 | 0x29 | 0x30 | 0x32 | 0x35 | 0x36 | 0x57..=0x59 => [0x0000_000F, 0x078F_1E14],
+        0x2A | 0x2B | 0x5A | 0x5B => [0x00A0_280A, 0x078F_1E0A],
+        0x2D | 0x5D => [0x0000_0005, 0x078F_1E14],
+        0x5E | 0x5F => [0x0000_0004, 0x078F_1E14],
+        0x2E | 0x2F | 0x39 => [0x0000_0007, 0x078F_1E14],
+        0x31 => [0x0000_0012, 0x078F_1E14],
+        0x33 | 0x34 => [0x0000_0014, 0x078F_1E14],
+        _ => return None,
+    })
+}
 
 /// [`heavy_rows`] for a body in play: `Em_34`'s second form has its own
 /// ([`target_damage`]).
@@ -2777,6 +2808,32 @@ mod tests {
         assert_eq!(hits[0].damage, 50);
         // The second field's `Damage_no`s are 3 to 5.
         assert!((3..=5).contains(&hits[0].damage_no));
+    }
+
+    /// The knife's row, `Wp_dmg_tbl`'s first: the first body in the box alone
+    /// takes it, whichever band its height gives.
+    #[test]
+    fn a_knife_hits_the_first_body_for_its_own_row() {
+        for (id, damage) in [
+            (0x1F, 3),
+            (0x23, 10),
+            (0x2B, 10),
+            (0x31, 18),
+            (0x34, 20),
+            (0x40, 3),
+        ] {
+            let mut targets = [standing(1, 0, 0), standing(2, 100, 0)];
+            targets[0].id = id;
+            let blast = Blast {
+                at: [0, -1000, 0],
+                dir: 0,
+                word: 0x2_0001,
+            };
+            let hits = hits(&blast_ck(&blast, &mut [-200, 0, 250, 125], &mut targets));
+            assert_eq!(hits.len(), 1);
+            assert_eq!((hits[0].slot, hits[0].damage), (1, damage), "{id:#x}");
+            assert!(hits[0].count != 0 && !hits[0].every);
+        }
     }
 
     #[test]

@@ -201,6 +201,23 @@ const KNIFE_WALL_FRAMES: std::ops::RangeInclusive<u8> = 7..=12;
 const KNIFE_BOUNCE_CLIP: u8 = 0x10;
 const KNIFE_BOUNCE_BLEND: u8 = 3;
 const KNIFE_BOUNCE_STEP: u16 = 0x400;
+/// The frames between which the blade finds a body, its height over the hand,
+/// its box (`FUN_004d7e30`'s, ahead of the hand) and its argument: row 1 of
+/// the body's `Wp_dmg_tbl`, for the first body, in bands by the height.
+const KNIFE_HIT_FRAMES: std::ops::RangeInclusive<u8> = 7..=11;
+const KNIFE_HIT_RISE: i32 = 200;
+const KNIFE_HIT_BOX: [i16; 4] = [-200, 0, 250, 125];
+const KNIFE_HIT: u32 = 0x20001;
+/// The hit's sound, and the ticks of blood (kind 0, by the body's floor) off
+/// the hand and where on it.
+const SOUND_KNIFE_HIT: u32 = 0x106_0001;
+const KNIFE_BLOOD_TICKS: u8 = 2;
+const KNIFE_BLOOD: u32 = 0x79C0;
+const KNIFE_BLOOD_AT: [i32; 3] = [200, 200, 0];
+/// `Be_flg`'s bits that pick the blood's row.
+const BE_BLOOD_ROW: u32 = 0xC0_0000;
+/// The splash of the blade in water, once a slash.
+const SOUND_KNIFE_WATER: u32 = 0x107_0001;
 /// `Sca_ck_hit`'s radius and mask for the blade's tip.
 const KNIFE_WALL_RADIUS: i32 = 10;
 const KNIFE_WALL_MASK: u16 = 0x2080;
@@ -674,6 +691,13 @@ pub struct Work {
     pub sounds: Vec<u32>,
     /// What `Weapon_at_ck` found this tick, for the enemy to take.
     pub hit: Option<crate::weapon2::Hit>,
+    /// What the knife's search did this tick, for the enemies to take.
+    pub slash: Slash,
+    /// The slash's `Timer3`, the ticks of blood left, and `Sce_free2`, the
+    /// slot it last hit; and its `Timer2`, whether it has splashed.
+    slash_blood: u8,
+    slash_body: usize,
+    slash_splashed: bool,
     /// `WORD_00989eee`'s low bits: what the player did this tick, for enemies to
     /// hear. A shot is 1, a step 2, a running step 4, and aiming 0x18.
     pub noise: u8,
@@ -725,6 +749,15 @@ fn sca_records<'a>(tick: &Tick<'a>) -> &'a [ScaRect] {
         .sca
         .as_ref()
         .map_or(&[], |sca| sca.records.as_slice())
+}
+
+/// What a tick of the knife's slash did to the bodies (`FUN_004d7e30`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Slash {
+    pub effects: Vec<crate::weapon2::BlastEffect>,
+    /// `0x40000`: aimed down, it hits a body on the player's own floor low
+    /// (`Damage_no` 0) whatever the height.
+    pub low: bool,
 }
 
 /// An `Esp_call` for the tick's owner to make, at a point worked out already.
@@ -1466,6 +1499,10 @@ impl Default for Work {
             poison_timer: 0,
             sounds: Vec::new(),
             hit: None,
+            slash: Slash::default(),
+            slash_blood: 0,
+            slash_body: 0,
+            slash_splashed: false,
             noise: 0,
             effects: Vec::new(),
             water_draws: Vec::new(),
@@ -5045,9 +5082,9 @@ impl Mover<'_, '_> {
     /// `pl_mv05_w0_t2` (`0x4d4b40`): the knife's slash. It doesn't turn, spend
     /// anything or make a noise. From the seventh frame to the twelfth the
     /// blade's tip, ahead of the hand by what's left of the clip's 25 frames,
-    /// finds a wall through `Sca_ck_hit` and bounces off it. Its search for a
-    /// body (`0x4d7e30`), the hit's sound and blood, the splashes in water and
-    /// id 0xD's sparks aren't ported.
+    /// finds a wall through `Sca_ck_hit` and bounces off it. Up to the
+    /// eleventh it searches for a body at the hand (`0x4d7e30`), and the hit
+    /// sounds and bleeds off the hand for two ticks. Id 0xD's drop isn't here.
     fn aim_slash(&mut self, key: u16) {
         if self.work.routine[3] == 0 {
             let clip = match self.work.status_flg >> 13 {
@@ -5057,6 +5094,8 @@ impl Mover<'_, '_> {
                 _ => 0,
             };
             self.aim_clip(clip);
+            self.work.slash_blood = 0;
+            self.work.slash_splashed = false;
             // `Be_flg`'s top bits take the tilt.
             self.work.be_flg = self.work.be_flg & 0x1FFF_FFFF
                 | (u32::from(self.work.status_flg) << 16) & 0xE000_0000;
@@ -5088,6 +5127,8 @@ impl Mover<'_, '_> {
                 hand.t[1],
                 hand.t[2] + i32::from(ahead(2) as i16),
             ];
+            self.slash_splashes(frame, &hand);
+            let hit = self.slash_ck(frame, hand.t);
             let ground = crate::sca::ground_at(sca, tip, KNIFE_WALL_RADIUS, KNIFE_WALL_MASK);
             if KNIFE_WALL_FRAMES.contains(&frame) && (ground.blocked || ground.under_record) {
                 self.work.routine[2] = 6;
@@ -5099,12 +5140,102 @@ impl Mover<'_, '_> {
                 self.player.queue_sound(SOUND_KNIFE_WALL);
                 return;
             }
+            if hit {
+                self.work.sounds.push(SOUND_KNIFE_HIT);
+                self.work.slash_blood = KNIFE_BLOOD_TICKS;
+            }
         }
+        self.slash_blood();
         // `pl_w01_t2_move` (`0x4d5930`): the frame's sound.
         if self.work.now_seq & FRAME_SOUND != 0 {
             self.player
                 .queue_sound(((self.work.now_seq & FRAME_SOUND_SLOT) >> 16) as u16);
         }
+    }
+
+    /// The slash's splashes in water: `Pl_water`'s rings on the pose this
+    /// tick's `Joint_move` left, and one at the hand while it is under the surface, with a sound the first
+    /// time.
+    fn slash_splashes(&mut self, frame: u8, hand: &Matrix) {
+        let water = self.work.water;
+        if water == 0 {
+            return;
+        }
+        if i32::from(water) < self.ground() && frame < 6 && frame & 1 != 0 {
+            let root = self.part_matrix(0);
+            self.pl_water(root);
+        }
+        if i32::from(water) >= hand.t[1] {
+            return;
+        }
+        self.work.water_draws.push(WaterDraw {
+            effect: self.work.effects.len(),
+            kind: Draw::Hand,
+        });
+        self.work.effects.push(EffectCall {
+            kind: 0x1A,
+            row: 0,
+            size: 0,
+            dir: self.player.angle as i16,
+            at: hand.t.map(|axis| axis as i16),
+            motion: None,
+            on: None,
+            turn: None,
+            generation: None,
+        });
+        if !std::mem::replace(&mut self.work.slash_splashed, true) {
+            self.work.sounds.push(SOUND_KNIFE_WATER);
+        }
+    }
+
+    /// The blade's search for the first body in its box, with the hand at
+    /// `hand`. Returns whether it hit one.
+    fn slash_ck(&mut self, frame: u8, hand: [i32; 3]) -> bool {
+        if !KNIFE_HIT_FRAMES.contains(&frame) {
+            return false;
+        }
+        let blast = crate::weapon2::Blast {
+            at: [hand[0], hand[1] + KNIFE_HIT_RISE, hand[2]],
+            dir: self.player.angle as i16,
+            word: KNIFE_HIT,
+        };
+        let mut targets = self.tick.targets.to_vec();
+        let effects = crate::weapon2::blast_ck(&blast, &mut KNIFE_HIT_BOX.clone(), &mut targets);
+        let hit = effects.iter().find_map(|effect| match effect {
+            crate::weapon2::BlastEffect::Hit(hit) => Some(hit.slot),
+            crate::weapon2::BlastEffect::Tested(_) => None,
+        });
+        if let Some(slot) = hit {
+            self.work.slash_body = slot;
+        }
+        self.work.slash = Slash {
+            effects,
+            low: self.work.status_flg & TILT_DOWN != 0,
+        };
+        hit.is_some()
+    }
+
+    /// A tick of the hit's blood, off the hand.
+    fn slash_blood(&mut self) {
+        if self.work.slash_blood == 0 {
+            return;
+        }
+        self.work.slash_blood -= 1;
+        let slot = self.work.slash_body;
+        let Some(body) = self.tick.targets.iter().find(|body| body.slot == slot) else {
+            return;
+        };
+        let call = (body.be_flg & BE_BLOOD_ROW | KNIFE_BLOOD) >> 3;
+        let dir = self.player.angle as i16;
+        let part = KNIFE_CHAIN[3];
+        self.part_effect(
+            0,
+            (call >> 16) as u8,
+            call as u16,
+            dir,
+            part,
+            KNIFE_BLOOD_AT,
+        );
     }
 
     /// A part's `Workm` as the last draw left it, after the last tick's
@@ -14046,6 +14177,127 @@ mod tests {
             ..Default::default()
         }];
         setup
+    }
+
+    /// The knife's slash as it starts, aimed level, with a body at the hand.
+    fn slashing() -> Setup {
+        let mut setup = gatling();
+        setup.weapon = Weapon {
+            id: KNIFE,
+            ..setup.weapon
+        };
+        setup.work.routine = [MODE_MOVE, MOVE_AIM, 2, 0];
+        setup.room.sca = Some(crate::state::Sca::default());
+        let [x, _, z] = setup.player.pos;
+        for target in &mut setup.targets {
+            target.be_flg |= 0x80_0000;
+            target.pos = [x + 50, 0, z];
+            target.at = [x + 50, z];
+            target.at_h = 3000;
+        }
+        setup
+    }
+
+    /// `pl_mv05_w0_t2`: from the seventh frame to the eleventh the blade
+    /// takes a body's row 1 (3 from a zombie's life); each hit sounds, and
+    /// bleeds off the hand on its tick and the next, by the body's floor.
+    #[test]
+    fn the_knifes_slash_finds_a_body_from_its_seventh_frame_to_its_eleventh() {
+        use crate::weapon2::BlastEffect;
+        let mut setup = slashing();
+        let mut hits = Vec::new();
+        let mut bled = Vec::new();
+        for _ in 0..18 {
+            setup.tick(aiming(true, false), 200);
+            let frame = setup.work.move_cnt;
+            for effect in std::mem::take(&mut setup.work.slash).effects {
+                if let BlastEffect::Hit(hit) = effect {
+                    assert_eq!((hit.slot, hit.weapon, hit.damage), (3, KNIFE, 3));
+                    assert!(!hit.every);
+                    hits.push(frame);
+                }
+            }
+            let sounded = std::mem::take(&mut setup.work.sounds);
+            assert_eq!(sounded.contains(&SOUND_KNIFE_HIT), hits.contains(&frame));
+            for call in std::mem::take(&mut setup.work.effects) {
+                assert_eq!((call.kind, call.row, call.size), (0, 0x10, 0xF38));
+                let on = call.on.map(|(part, _, at)| (part, at));
+                assert_eq!(on, Some((11, [200, 200, 0])));
+                bled.push(frame);
+            }
+        }
+        assert_eq!(hits, [7, 8, 9, 10, 11]);
+        assert_eq!(bled, [7, 8, 9, 10, 11, 12]);
+    }
+
+    /// In water the slash rings the surface on its frames 1, 3 and 5, and
+    /// splashes at the hand while it is under it, with a sound once a slash.
+    #[test]
+    fn the_knifes_slash_splashes_in_water() {
+        let slash = |water: i16| {
+            let mut setup = slashing();
+            setup.targets.clear();
+            setup.work.water = water;
+            let mut calls = Vec::new();
+            let mut sounds = 0;
+            for _ in 0..7 {
+                setup.tick(aiming(true, false), 200);
+                let made = std::mem::take(&mut setup.work.effects);
+                assert!(made.iter().all(|call| (call.kind, call.row) == (0x1A, 0)));
+                calls.push((setup.work.move_cnt, made.len()));
+                sounds += std::mem::take(&mut setup.work.sounds)
+                    .iter()
+                    .filter(|&&sound| sound == SOUND_KNIFE_WATER)
+                    .count();
+            }
+            (calls, sounds)
+        };
+        let rings = [(1, 4), (2, 0), (3, 4), (4, 0), (5, 4), (6, 0), (7, 0)];
+        assert_eq!(slash(-1), (rings.to_vec(), 0), "at the feet");
+        let deep = rings.map(|(frame, calls)| (frame, calls + 1));
+        assert_eq!(slash(-9000), (deep.to_vec(), 1), "over the hand");
+    }
+
+    /// A slash that meets a wall as it finds a body takes the body, and
+    /// bounces with no hit's sound or blood.
+    #[test]
+    fn the_knifes_bounce_still_hits_the_body() {
+        let mut setup = slashing();
+        let [x, _, z] = setup.player.pos;
+        setup.room.sca = Some(crate::state::Sca {
+            records: vec![ScaRect {
+                x: (x - 5000) as i16,
+                z: (z - 5000) as i16,
+                width: 10000,
+                depth: 10000,
+                id: KNIFE_WALL_MASK,
+                kind: 0xFFFF,
+                floor: u32::MAX,
+            }],
+            ..Default::default()
+        });
+        while setup.work.routine[2] == 2 && setup.work.move_cnt < 12 {
+            setup.work.slash = Slash::default();
+            setup.tick(aiming(true, false), 200);
+        }
+        assert_eq!(setup.work.routine[2], 6, "bounced");
+        let hit = |effect: &crate::weapon2::BlastEffect| matches!(effect, crate::weapon2::BlastEffect::Hit(hit) if hit.slot == 3);
+        assert!(setup.work.slash.effects.iter().any(hit));
+        assert!(!setup.work.sounds.contains(&SOUND_KNIFE_HIT));
+        assert!(setup.work.effects.is_empty());
+    }
+
+    /// Aimed down, a body on the player's own floor is hit low.
+    #[test]
+    fn the_knifes_slash_aimed_down_is_low() {
+        for (tilt, low) in [(TILT_LEVEL, false), (TILT_DOWN, true)] {
+            let mut setup = slashing();
+            setup.work.status_flg = tilt;
+            while setup.work.move_cnt < 7 {
+                setup.tick(aiming(true, false), 200);
+            }
+            assert_eq!(setup.work.slash.low, low);
+        }
     }
 
     fn sounds(setup: &mut Setup) -> Vec<u16> {
