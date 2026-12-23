@@ -1,0 +1,114 @@
+# The grenade launcher's flame rounds (0xA) on the zombies (#343): `Em10_Damage`'s row `0x52703c` (`Em10Dm01` for the
+# round itself, `Em10Dm00` for its blast), `FUN_00456780`'s fire and `+0x21a`'s 0x800 in `Em10Dm01`, `FUN_00457d10`
+# (crawling) and `FUN_00457e60` (getting up), the fire alone in `Em10_Die`'s routines, and the burns of a body alight:
+# one life every eighth tick of `+0x236` as it walks or chases, and the death they start. Claire EQUIPs the launcher
+# through the status screen, so that it has its own clips. A round does 200 to a zombie it hits and its blast 50 or 5,
+# so only HARD's zombies (five times the life up to stage 4, three times after) and id 0x11, which has 250 life on
+# every difficulty and is in none of these runs, live through the round itself.
+# The frames part most where a round bursts on the floor before the camera (room 11A on HARD: 4.3 at worst, on the
+# ticks of a burst; #1042 has what is left of the bursts' difference).
+
+# NORMAL: the first round kills the standing zombie (`FUN_004587b0`), a later one the zombie getting up (`FUN_00459b60`)
+[[run]]
+name = "flame_rounds_118"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 1000
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xA, 30]], equip = 3 }
+input = "flame_rounds_118.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm2.life == -100", "zm2.type == 0xc0", "zm1.type == 0x20c0"]
+frames = [344, 999]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --warp 118:-24617:0:-24996:1024 --life 200 --give 2:0xa:30"
+
+# HARD: a round knocks a standing zombie back and lights it (`Em10Dm01`, 350 life to 150), and the next round kills it
+# as its chase starts; one is lit as it gets up and killed there; the third burns from 200 life to 196 as it walks and
+# chases before its second round. Both deaths in a chase are a round's, not the burns'
+[[run]]
+name = "flame_rounds_118_hard"
+difficulty = "hard"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 1840
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xA, 100]], equip = 3 }
+input = "flame_rounds_118_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm2.life == 150", "zm2.type == 0xc0", "zm1.type == 0x20c0", "zm3.life == 196", "zm3.life == -4"]
+frames = [344, 1839]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --difficulty hard --warp 118:-24617:0:-24996:1024 --life 2000 --give 2:0xa:100"
+
+# Room 11A, the rounds fired at the floor: the fire they leave hurts the crawler every 15 ticks (5 each), which lights
+# it each time its `Type` is 1 again and kills it (`FUN_00458bf0`); the blast lights the standing zombie once it is
+# staggered (`Em10Dm00` handing over to `Em10Dm01`), it burns as it walks, and dies getting up
+[[run]]
+name = "flame_rounds_11a"
+room = "11A"
+character = 1
+player = 1
+sound = false
+ticks = 1600
+setup = { pos = [-7258, 0, -649], angle = 3520, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xA, 100]], equip = 3 }
+input = "flame_rounds_11a.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm1.type == 0x20c3", "zm1.type == 0x81", "zm1.life == -1", "zm0.type == 0xc6", "zm0.life == 65", "zm0.life == -3"]
+frames = [344, 1599]
+frame_stride = 8
+frame_max_mean = 0.30
+record = "--start claire --warp 11A:-7258:0:-652:3520:0 --life 200 --give 2:0xa:100"
+
+# The same on HARD: the crawler takes 36 of the fire's hits before it dies (`FUN_00458bf0`, 175 life to -5); the
+# standing zombie takes a round itself after the blasts (270 to 70, knocked back alight), and the next kills it
+# standing (-145)
+[[run]]
+name = "flame_rounds_11a_hard"
+difficulty = "hard"
+room = "11A"
+character = 1
+player = 1
+sound = false
+ticks = 1300
+setup = { pos = [-7258, 0, -649], angle = 3520, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xA, 100]], equip = 3 }
+input = "flame_rounds_11a.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm1.type == 0x20c3", "zm1.type == 0x81", "zm1.life == 125", "zm1.life == -5", "zm0.type == 0xc6", "zm0.life == 70", "zm0.life == -145"]
+frames = [344, 1299]
+frame_stride = 8
+frame_max_mean = 0.90
+record = "--start claire --difficulty hard --warp 11A:-7258:0:-652:3520:0 --life 2000 --give 2:0xa:100"
+
+# Room 610 on HARD (three times the life): the last zombie is lit with 16 life left as it gets up, the player turns
+# and runs from it, and it burns out as it walks after them (`3, 0xA` with `Damage_no` 4, falling on its back)
+[[run]]
+name = "flame_burn_610_hard"
+difficulty = "hard"
+room = "610"
+character = 1
+player = 1
+sound = false
+ticks = 1760
+setup = { pos = [-19771, 0, -26129], angle = 0, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xA, 100]], equip = 3 }
+input = "flame_burn_610_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm2.life == 16", "zm2.life == 1", "zm2.r0 == 3"]
+frames = [344, 1759]
+frame_stride = 8
+frame_max_mean = 0.12
+record = "--start claire --difficulty hard --warp 610:-19771:0:-26129:0 --life 2000 --give 2:0xa:100"
