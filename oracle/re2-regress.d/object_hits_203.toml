@@ -14,6 +14,7 @@ ticks = 1050
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,om0,bolt,esp"
 frame_stride = 8
 frames = [360, 1049]
+frame_max_mean = 0.05
 requires = ["bolt has 1:0"]
 expect = "match"
 record = "--start claire --no-enemies --rush 328 --warp 203:-18700:0:-19000:1024 --life 200 --give 2:0xC:60"
@@ -30,6 +31,7 @@ ticks = 880
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,om0,esp"
 frame_stride = 8
 frames = [360, 879]
+frame_max_mean = 0.05
 requires = ["mot[2] == 16"]
 expect = "match"
 record = "--no-enemies --rush 328 --warp 203:-18700:0:-19000:1024 --life 200"
