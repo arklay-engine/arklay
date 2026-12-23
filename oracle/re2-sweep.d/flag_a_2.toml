@@ -2437,9 +2437,7 @@ frame_stride = 32
 setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 0, 17038360, 8, 96, 576, 0, 640, 16910336] }
 requires = ["room == 2:24"]
 record = "--start claire --rush 328 --warp 212:-11250:0:-25692:3024:0 --flag 11:31 --areas"
-expect = { tick = 376, fields = ["zm0"], note = "zm0: ref=32,-6857,-5400,-9292,3523,1,0,3,0,1,8,0,0,88 ark=32,-6858,-5400,-9299,3508,1,0,3,0,1,8,0,0,88" }
-matched = "274/300"
-differs = "zm0 26"
+expect = "match"
 
 [[run]]
 name = "sweep_212_claire_a_flag_4_83"
