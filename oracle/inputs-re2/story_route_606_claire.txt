@@ -1,6 +1,7 @@
-# Claire A plays from 606 to scenario A's results in one input: the Main Fuse (60D, 608), the tram, Annette's scenes and G in
-# 614, the Lab Card Key (615), the MO Disk (610) in 616's reader, G's fourth form in 617, the clock, and the train in 700 to the
-# results' last fade. She starts with what stage 5 leaves her, and only the enemies the scenes need are there
+# Claire A plays from 606 to scenario A's results in one input: the Main Fuse (60D, 608), the way through 60E, Annette's scenes
+# and G in 614, the Lab Card Key (615), the MO Disk (610) in 616's reader, G's fourth form in 617, the clock, and the train in 700
+# to the results' last fade. She starts with three of stage 5's flags, ten times her life and 200 grenades, and only the enemies the
+# scenes need are there
 349 left
 359 up run left
 365 left
