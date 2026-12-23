@@ -277,6 +277,8 @@ compare_from = 1397
 input = "special_ex_claire_door.txt"
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,fgstat,fgroom,fgitem,esp,pl,exo,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zd"
 frames = [1397, 2399]
+# 0.31 with room F12's wall of screens left grey.
+frame_max_mean = 0.28
 voice_from_ref = true
 expect = "match"
 record = ""

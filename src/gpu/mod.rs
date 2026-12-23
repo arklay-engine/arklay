@@ -1742,7 +1742,7 @@ impl GpuRenderer {
             // A palette an RE2 colour change made is no row of the original
             // page: it keeps the first row's replacement, so the object stays
             // in HD (and still) as its palettes go round.
-            let row_drawn = match crate::col_chg2::is_first_row_turned(texture, row) {
+            let row_drawn = match crate::col_chg2::is_round_row(texture, row) {
                 true => 0,
                 false => row,
             };
@@ -1794,7 +1794,7 @@ impl GpuRenderer {
         let layers = [replacement.image.clone()];
         let frame = [replacement.frame[0].max(1), replacement.frame[1].max(1)];
         let rows: Vec<_> = (0..page_row_count(texture))
-            .filter(|&row| row == 0 || crate::col_chg2::is_first_row_turned(texture, row))
+            .filter(|&row| row == 0 || crate::col_chg2::is_round_row(texture, row))
             .map(|row| (row, 0, frame, [0, 0]))
             .collect();
         self.upload_page_layers(copy, page, texture, &layers, &rows)
@@ -4459,6 +4459,31 @@ mod tests {
             None,
         );
         let hardware = draw(&scene, Some(&pack));
+        // A palette an RE2 colour change made keeps the page's replacement.
+        let (mut round, mut round_mesh) = (texture.clone(), mesh.clone());
+        let row = round.palettes.len() / crate::model::PALETTE_ROW_LEN;
+        round
+            .palettes
+            .extend_from_within(16..crate::model::PALETTE_ROW_LEN);
+        round.palettes.extend_from_within(..16);
+        round.stp.resize(round.palettes.len(), false);
+        assert!(crate::col_chg2::is_round_row(&round, row));
+        for prim in round_mesh.objects.iter_mut().flat_map(|o| &mut o.prims) {
+            prim.clut = (480 + row as u16) << 6;
+        }
+        let round_meshes = [EntityMesh {
+            mesh: &round_mesh,
+            texture: &round,
+            ..meshes[0]
+        }];
+        let recoloured = draw(
+            &GameplayScene {
+                meshes: &round_meshes,
+                ..scene
+            },
+            Some(&pack),
+        );
+        assert!(recoloured == hardware, "the replacement goes with the row");
         let (mut cube_pixels, mut grey) = (0, 0);
         for (index, ((hd, original), bare)) in hardware
             .chunks(4)

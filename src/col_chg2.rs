@@ -200,16 +200,20 @@ pub fn make_palettes(changes: &mut [ColourChange], room: StageRoom, owners: &[u8
         .collect()
 }
 
-/// Whether CLUT row `row` of `texture` is its first begun a multiple of 16
-/// entries further on, as [`show`] makes them.
-pub fn is_first_row_turned(texture: &Texture8, row: usize) -> bool {
+/// Whether CLUT row `row` of `texture` is one [`show`] made to go round: its
+/// first begun 16 entries further on, or 32 or 48 with the ones before it
+/// above. Room 615's, 32 apart, are the colour its vial takes instead, and
+/// aren't.
+pub fn is_round_row(texture: &Texture8, row: usize) -> bool {
     let (rows, _) = texture.palettes.as_chunks::<PALETTE_ROW_LEN>();
-    let (Some(first), Some(made)) = (rows.first(), rows.get(row).filter(|_| row > 0)) else {
-        return false;
-    };
-    (16..PALETTE_ROW_LEN).step_by(16).any(|by| {
+    let turned = |row: usize, by: usize| {
+        let (first, made) = (&rows[0], &rows[row]);
         first[by..] == made[..PALETTE_ROW_LEN - by] && first[..by] == made[PALETTE_ROW_LEN - by..]
-    })
+    };
+    row < rows.len()
+        && (1..usize::from(MOST_PALETTES))
+            .filter(|&palette| palette <= row)
+            .any(|palette| turned(row, 16 * palette) && turned(row - palette + 1, 16))
 }
 
 /// The piece of its texture a screen shows.
@@ -521,21 +525,24 @@ mod tests {
         }
     }
 
-    /// A made row is known for the texture's first, turned.
+    /// The rows made to go round are known from the texture's own, and from
+    /// room 615's.
     #[test]
-    fn a_made_row_is_the_first_turned() {
-        let mut asset = asset(2);
-        let palettes = Shown::Palette {
-            palette: 1,
-            palettes: 4,
-            apart: 16,
-            adds: false,
-        };
-        show(&mut asset, palettes);
-        let turned: Vec<bool> = (0..7)
-            .map(|row| is_first_row_turned(&asset.texture, row))
-            .collect();
-        assert_eq!(turned, [false, false, true, true, true, false, false]);
+    fn the_rows_made_to_go_round_are_known() {
+        for (apart, round) in [(16, true), (32, false)] {
+            let mut asset = asset(2);
+            let palettes = Shown::Palette {
+                palette: 1,
+                palettes: 4,
+                apart,
+                adds: false,
+            };
+            show(&mut asset, palettes);
+            let rows: Vec<bool> = (0..7)
+                .map(|row| is_round_row(&asset.texture, row))
+                .collect();
+            assert_eq!(rows, [false, false, round, round, round, false, false]);
+        }
     }
 
     /// A texture change (`0x40`) draws nothing of its own.

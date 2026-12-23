@@ -1451,6 +1451,8 @@ impl ObjectTable {
             .map(|slot| {
                 let mut models = room.object_models.iter();
                 let Some(asset) = models.find(|asset| asset.pair_index == usize::from(slot)) else {
+                    // It is as if its TIM were another: the next starts anew.
+                    last = None;
                     return slot;
                 };
                 let owner = last
@@ -3146,8 +3148,8 @@ pub(crate) mod tests {
         assert_eq!(objects.no_model, 0);
     }
 
-    /// Slots in a row with the same texture have the first's; a slot with no
-    /// model breaks no row, and the same texture further on starts another.
+    /// Slots in a row with the same texture have the first's. A slot with no
+    /// model or another texture ends the row.
     #[test]
     fn slots_in_a_row_with_one_texture_have_the_firsts() {
         let asset = |(pair_index, texel)| ObjectAsset {
@@ -3172,7 +3174,7 @@ pub(crate) mod tests {
         };
         let mut objects = table(32);
         objects.set_no_model(&room);
-        assert_eq!(objects.texture_owners, [0, 0, 2, 0, 4, 5, 5]);
+        assert_eq!(objects.texture_owners, [0, 0, 2, 3, 4, 5, 5]);
     }
 
     #[test]
