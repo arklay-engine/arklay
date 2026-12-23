@@ -113,6 +113,8 @@ PLAYER_FIELDS = ["x", "y", "z", "angle", "beh", "as", "hp"]
 # Fields compared only when `--fields` names them.
 OPT_IN_FIELDS = {
     "fglock",
+    "emspd",
+    "esspd",
     "atsce",
     "clk",
     "die",

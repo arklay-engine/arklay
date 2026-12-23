@@ -249,7 +249,8 @@ pub struct Held {
     pub dest: Option<[i16; 2]>,
     /// `Spd_x`, `Spd_y` and `Spd_z`, which a licker and a character keep until their first move.
     pub spd: Option<[i16; 3]>,
-    /// `D_life_u`, which nothing writes for a character until a hit.
+    /// `D_life_u`, which nothing writes for a character until a hit but the
+    /// inits of five ids (`Spl_in41`, `Spl_in45` and `Spl_in5a`).
     pub d_life_u: Option<u8>,
     /// `+0x236` and `+0x23b`, the two counts of G4's that its init doesn't set: the leaps it has
     /// left from ledge to ledge, and the pounces it has chosen since its last leap to one.

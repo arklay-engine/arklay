@@ -1777,7 +1777,7 @@ def handed_over(run: dict, trace: Path) -> dict:
             before = {field: fields.get(field) for field in ("zm", "em", "es")}
             if arrived and now != "none":
                 # A scene character's `D_life_u` (`em`: enemy slot 0, `es`: the partner's work, slot 32) is such
-                # memory too: nothing of a character that isn't the partner writes it. So the first tick that shows
+                # memory too, but for the five ids whose inits clear it (and which clear what a setup gives). So the first tick that shows
                 # one in a slot has it, whether the room's load placed it or an event later.
                 for field, slot in (("em", 0), ("es", 32)):
                     values = (fields.get(field) or "").split(",")
