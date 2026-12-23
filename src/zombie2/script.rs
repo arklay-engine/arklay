@@ -1988,7 +1988,8 @@ impl UserData for Api {
         methods.add_method_mut("water_ck", |_, e, (x, z): (i32, i32)| {
             Ok(super::water_ck(&e.em().world.water, x, z))
         });
-        // A part's `Workm.t` as this work's last `FUN_004886f0` left it.
+        // A part's `Workm.t` as the body's script finds it: this tick's pose
+        // for most, the last draw's for the ivy (`run_plant`).
         methods.add_method_mut("own_part", |_, e, part: usize| {
             let t = e
                 .em()
@@ -2334,6 +2335,16 @@ impl UserData for Api {
                 .unwrap_or([0; 3]);
             Ok((r[0], r[1], r[2]))
         });
+        // The same set, which the next `Joint_move`'s blend starts from.
+        methods.add_method_mut(
+            "set_part_rot",
+            |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
+                e.em()
+                    .mover
+                    .set_part_rotation(part, [x, y, z].map(|axis| axis as i16));
+                Ok(())
+            },
+        );
         methods.add_method_mut("partner", |_, e, ()| Ok(e.em().world.partner));
         methods.add_method_mut("l_spl", |_, e, ()| Ok(e.em().world.l_spl));
         methods.add_method_mut("dir_spl", |_, e, ()| Ok(e.em().world.dir_spl));
@@ -2903,6 +2914,12 @@ mod tests {
     /// Runs `body` against [`LICKER_STUB`] with room 204's scene licker
     /// (`Type` 0x4510, `KIND`), after `setup`.
     fn run_licker(setup: &str, body: &str) {
+        let script = include_str!("../../games/re2/enemy/22/enemy.lua");
+        run_licker_of(script, setup, body);
+    }
+
+    /// [`run_licker`] with either licker's enemy script.
+    fn run_licker_of(script: &str, setup: &str, body: &str) {
         let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
         budget.begin();
         let licker: mlua::Table = lua
@@ -2910,7 +2927,6 @@ mod tests {
             .eval()
             .unwrap();
         lua.globals().set("LICKER", licker).unwrap();
-        let script = include_str!("../../games/re2/enemy/22/enemy.lua");
         lua.load(format!(
             "local function require() return {{ run = function(e, v) VARIANT = v end }} end
              {script}
@@ -2923,6 +2939,31 @@ mod tests {
         .unwrap();
         budget.begin();
         lua.load(body).exec().unwrap();
+    }
+
+    /// Thrown on its back and alive, a licker gets up on its own form's clip
+    /// once `Timer0` runs out: 0x16 in `Em_22`'s case 0x1B (`0x467a59`), 0x10
+    /// in `Em_24`'s copy (`FUN_0046e600`, `0x46e759`).
+    #[test]
+    fn each_licker_gets_up_from_its_back_on_its_own_clip() {
+        for (script, clip) in [
+            (include_str!("../../games/re2/enemy/22/enemy.lua"), 0x16),
+            (include_str!("../../games/re2/enemy/24/enemy.lua"), 0x10),
+        ] {
+            run_licker_of(
+                script,
+                "",
+                &format!(
+                    "tick()
+                     w.r = {{ [0] = 2, 0xFF, 0, 2 }}
+                     w.vars[11] = 1
+                     function e:damage_no() return 3 end
+                     function e:life() return 10 end
+                     tick()
+                     assert(w.move_no == {clip} and w.r[3] == 3, w.move_no .. ' ' .. w.r[3])"
+                ),
+            );
+        }
     }
 
     /// The slash's hit (`switchD_004651fd::caseD_9`, 0x463db0): its blood
@@ -7551,6 +7592,90 @@ mod tests {
             assert_eq!(blood[4..], [8, 0, 0, 0], "on the head");
         }
 
+        /// What a tick after `setup` does to the parts: each `blow_part`'s
+        /// arguments, the parts hidden and each part given a colour.
+        fn parts(setup: &str, result: &str) -> Vec<i64> {
+            let calls = "BLOWN, HIDDEN, RGB = {}, {}, {}; \
+                         function e:blow_part(...) BLOWN[#BLOWN + 1] = { ... } end; \
+                         function e:hide_part(part) HIDDEN[#HIDDEN + 1] = part end; \
+                         function e:set_part_rgb(part, rgb) RGB[part] = rgb end";
+            tick(&format!("{setup}; {calls}"), result)
+        }
+
+        /// The magnums' `FUN_00459460`: the head flies off away from the
+        /// player (`Be_flg |= 0x4a`, at 400 and up at 100, slowing by 50 a
+        /// tick), dark red, and stays in play.
+        #[test]
+        fn a_magnums_head_shot_throws_the_head() {
+            let setup = "w.r = { [0] = 3, 5, 0, 0 }; w.no = 1";
+            assert_eq!(
+                parts(setup, "#BLOWN, #HIDDEN, table.unpack(BLOWN[1])"),
+                [1, 0, 8, 0xB00, 400, -100, 10, 0x101040, 50]
+            );
+        }
+
+        /// `Em10Dm05` with every draw odd tears off a leg and the hips: parts
+        /// 3, 5 and 6 rise 10 a tick from where they are, dark red, and what
+        /// hangs from them (4 and 7) is gone.
+        #[test]
+        fn torn_legs_rise_off_the_body() {
+            let setup = "w.r = { [0] = 3, 5, 0, 0 }; w.no = 0; \
+                         w.rnds = { 1, 1, 1, 1, 1, 1, 1, 1 }";
+            assert_eq!(
+                parts(
+                    setup,
+                    "#BLOWN, BLOWN[1][1], BLOWN[2][1], BLOWN[3][1], #HIDDEN, HIDDEN[1], HIDDEN[2]"
+                ),
+                [3, 3, 5, 6, 2, 4, 7]
+            );
+            for part in 1..=3 {
+                let blown = parts(setup, &format!("table.unpack(BLOWN[{part}], 2)"));
+                assert_eq!(blown, [0x900, 0, -10, 0, 0x10104F, 0]);
+            }
+        }
+
+        /// `FUN_00456a00`: a grenade's death leaves ten parts darker, however
+        /// the zombie was (`FUN_004587b0`, `FUN_00458bf0` crawling and
+        /// `FUN_00459b60` getting up), and smokes twice; burnt already
+        /// (`Type`'s 0x80), it does neither.
+        #[test]
+        fn a_grenade_leaves_a_dead_zombie_darker() {
+            let colours = "RGB[0], RGB[1], RGB[2], RGB[3] or 0, RGB[5], RGB[8] or 0, RGB[9], \
+                           RGB[10], RGB[11], RGB[12], RGB[13], RGB[14]";
+            for state in ["w.no = 3", "w.kind = 1", "w.flags = 0x10"] {
+                let setup = format!("w.r = {{ [0] = 3, 9, 0, 0 }}; {state}");
+                assert_eq!(
+                    parts(&setup, colours),
+                    [
+                        0x404040, 0x484848, 0x707070, 0, 0x707070, 0, 0x505050, 0x484848, 0x404040,
+                        0x505050, 0x404040, 0x404040
+                    ],
+                    "{state}"
+                );
+                let smoke = |setup: &str| {
+                    let (fx, _) = effects(setup);
+                    fx.iter().filter(|call| call[..2] == [5, 3]).count()
+                };
+                assert_eq!(smoke(&setup), 2, "{state}");
+                let burnt = format!("{setup}; w.kind = w.kind | 0x80");
+                assert_eq!(parts(&burnt, "next(RGB) and 1 or 0"), [0], "{state}");
+                assert_eq!(smoke(&burnt), 0, "{state}");
+            }
+        }
+
+        /// `Water`: `FUN_004587b0` and `Em10Dm05` leave a zombie that falls
+        /// in it dead, where one in four, and every one shot off its legs,
+        /// crawls on out of it.
+        #[test]
+        fn a_zombie_shot_down_in_water_stays_down() {
+            for die in ["w.no = 3", "w.r[1] = 5; w.no = 0"] {
+                let setup = format!("w.r = {{ [0] = 3, 3, 2, 0 }}; {die}");
+                assert_eq!(tick(&setup, "w.r[0]"), [1], "{die}");
+                let wet = format!("{setup}; function e:water() return -300 end");
+                assert_eq!(tick(&wet, "w.r[0], w.r[1]"), [7, 0], "{die}");
+            }
+        }
+
         /// `Em10Dm00` sparks again as its step 1 ends (step 2, `Timer0`
         /// 0x10), and at the top of step 3, before its choices' draws.
         #[test]
@@ -9362,18 +9487,60 @@ mod tests {
         /// The ivy (`lib/ivy.lua`) as `update`, for [`run`].
         pub(super) fn ivy() -> String {
             format!(
-                "IVY = (function() {} end)()
+                "function e:part_rot() return 1, 2, 3 end
+                 IVY = (function() {} end)()
                  function update(e) IVY.update(e) end",
                 include_str!("../../games/re2/lib/ivy.lua")
             )
+        }
+
+        /// `FUN_00487800`: the parts a kill blows off the ivy, its head's (6
+        /// to 8) at every third `Damage_no` and its body's (12 and 13) at
+        /// the others, turn `0x104010`; weapon 0x11's kill takes a side's
+        /// six with them.
+        #[test]
+        fn the_ivys_blown_off_parts_turn_dark_green() {
+            let blown = |weapon: u8, setup: &str| -> Vec<i64> {
+                let setup = format!(
+                    "w.r = {{ [0] = 3, {weapon}, 0, 0 }} {setup}
+                     function e:angle() return 7 end"
+                );
+                let (_, log) = run(&ivy(), &setup, 1, &["blow_part"]);
+                log.iter()
+                    .map(|call| {
+                        let args = call.strip_prefix("blow_part(").unwrap();
+                        let (part, rest) = args.split_once(',').unwrap();
+                        assert_eq!(rest, "7,300,-150,10,1064976)");
+                        part.parse().unwrap()
+                    })
+                    .collect()
+            };
+            assert_eq!(blown(6, "w.damage_no = 3"), [6, 7, 8]);
+            assert_eq!(blown(6, "w.damage_no = 4"), [12, 13]);
+            let torn = blown(0x11, "w.damage_no = 4");
+            assert_eq!(torn[..2], [12, 13]);
+            assert!([14, 20].contains(&torn[2]), "{torn:?}");
+            assert_eq!(torn[2..], (torn[2]..torn[2] + 6).collect::<Vec<_>>());
         }
 
         /// One tick of the ivy's `Routine_0` `zero` for `weapon`: the effects,
         /// sounds and routine sets, and `Rnd`'s draws.
         fn ivy_tick(zero: u8, weapon: u8, setup: &str) -> (Vec<String>, i64) {
             let setup = format!("w.r = {{ [0] = {zero}, {weapon}, 0, 0 }} {setup}");
-            let (lua, log) = run(&ivy(), &setup, 1, &["call_effect", "sound"]);
+            let (lua, log) = run(&ivy(), &setup, 1, &["effect", "call_effect", "sound"]);
             (log, eval(&lua, "return w.drawn"))
+        }
+
+        /// A hit ivy's head keeps its twist too (`FUN_00487010`), and an
+        /// untwisted one's parts are left alone (`FUN_004883d0`).
+        #[test]
+        fn a_hit_ivy_keeps_its_head_twisted() {
+            for (held, turned) in [(1, 3), (0, 0)] {
+                let setup =
+                    format!("w.r = {{ [0] = 2, 2, 0, 0 }} w.vars = {{ [2] = {held}, [3] = 8 }}");
+                let (_, log) = run(&ivy(), &setup, 1, &["set_part_rot"]);
+                assert_eq!(log.len(), turned);
+            }
         }
 
         /// State 11 (`0x486ee0`): the ivy shuts in on clip 0xC played from
@@ -9560,7 +9727,12 @@ mod tests {
                 let setup = format!(
                     "w.r = {{ [0] = 2, {weapon}, 0, 0 }} w.vars[26] = 1 w.vars[27] = 4 {extra}"
                 );
-                let (lua, log) = run(&ivy(), &setup, 1, &["call_effect", "sound", "clip"]);
+                let (lua, log) = run(
+                    &ivy(),
+                    &setup,
+                    1,
+                    &["effect", "call_effect", "sound", "clip"],
+                );
                 (
                     log,
                     eval::<(i64, i64, i64, i64)>(&lua, "return w.r[0], w.r[1], w.r[2], w.r[3]"),
@@ -9600,12 +9772,12 @@ mod tests {
             assert_eq!(
                 parts,
                 [
-                    "call_effect(5,4,4096,0,14,0,0)",
-                    "call_effect(5,4,4096,0,5,0,0)",
-                    "call_effect(5,4,4096,0,10,0,0)",
-                    "call_effect(5,4,4096,0,20,0,0)",
-                    "call_effect(5,4,4096,0,17,0,0)",
-                    "call_effect(5,4,4096,0,2,0,0)",
+                    "effect(5,4,4096,0,14,0,0,0)",
+                    "effect(5,4,4096,0,5,0,0,0)",
+                    "effect(5,4,4096,0,10,0,0,0)",
+                    "effect(5,4,4096,0,20,0,0,0)",
+                    "effect(5,4,4096,0,17,0,0,0)",
+                    "effect(5,4,4096,0,2,0,0,0)",
                     "call_effect(0,17,4096,0,7,0,0)",
                 ]
             );
@@ -9639,9 +9811,9 @@ mod tests {
         #[test]
         fn the_flame_burns_the_ivy_down() {
             let setup = "w.r = { [0] = 3, 0x10, 0, 0 } w.draws = { 0, 5 }";
-            let (lua, log) = run(&ivy(), setup, 1, &["call_effect"]);
-            let rows: Vec<&str> = log.iter().map(|call| &call[..17]).collect();
-            assert_eq!(rows, ["call_effect(5,1,4"; 12]);
+            let (lua, log) = run(&ivy(), setup, 1, &["effect", "call_effect"]);
+            let rows: Vec<&str> = log.iter().map(|call| &call[..12]).collect();
+            assert_eq!(rows, ["effect(5,1,4"; 12]);
             // `0x529e08` from 0 and from 5.
             let parts: Vec<i64> = log
                 .iter()
@@ -9660,12 +9832,12 @@ mod tests {
         #[test]
         fn a_burning_ivy_with_0x23d_stands_0x78_ticks() {
             let setup = "w.r = { [0] = 3, 0x10, 0, 0 } w.vars[21] = 1";
-            let (lua, log) = run(&ivy(), setup, 1, &["call_effect"]);
+            let (lua, log) = run(&ivy(), setup, 1, &["effect", "call_effect"]);
             assert_eq!(log.len(), 12);
             let state: (u8, u8, i64, i64) =
                 eval(&lua, "return w.r[0], w.r[2], w.timers[0], w.vars[8]");
             assert_eq!(state, (3, 1, 0x78, 7));
-            let (lua, log) = run(&ivy(), setup, 0x78, &["call_effect"]);
+            let (lua, log) = run(&ivy(), setup, 0x78, &["effect", "call_effect"]);
             assert_eq!(log.len(), 12);
             assert_eq!(
                 eval::<(u8, i64)>(&lua, "return w.r[0], w.timers[0]"),
@@ -10781,15 +10953,15 @@ mod tests {
         #[test]
         fn a_spark_hit_sets_the_ivy_sparking() {
             let setup = "w.r = { [0] = 2, 0xE, 0, 0 } w.draws = { 3, 5, 7 }";
-            let (lua, log) = run(&ivy(), setup, 1, &["call_effect", "sound"]);
+            let (lua, log) = run(&ivy(), setup, 1, &["effect", "call_effect", "sound"]);
             assert_eq!(
                 log,
                 [
-                    "call_effect(4,12,6144,0,14,0,0)",
-                    "call_effect(4,12,6144,0,10,0,0)",
+                    "effect(4,12,6144,0,14,0,0,0)",
+                    "effect(4,12,6144,0,10,0,0,0)",
                     "call_effect(0,17,4096,0,10,0,0)",
                     "sound(2)",
-                    "call_effect(6,0,4096,0,17,0,0)",
+                    "effect(6,0,4096,0,17,0,0,0)",
                 ]
             );
             assert_eq!(eval::<i64>(&lua, "return w.vars[20]"), 0xE);
@@ -10801,17 +10973,22 @@ mod tests {
         #[test]
         fn a_spark_kills_the_ivy_sparking() {
             let setup = "w.r = { [0] = 3, 0xE, 0, 0 } w.draws = { 1, 2, 4 }";
-            let (lua, log) = run(&ivy(), setup, 1, &["call_effect", "rot_neck_joint"]);
+            let (lua, log) = run(
+                &ivy(),
+                setup,
+                1,
+                &["effect", "call_effect", "rot_neck_joint"],
+            );
             assert_eq!(
                 log[..3],
                 [
-                    "call_effect(4,12,6144,0,1,0,0)",
-                    "call_effect(4,12,6144,0,9,0,0)",
-                    "call_effect(4,12,6144,0,5,0,0)",
+                    "effect(4,12,6144,0,1,0,0,0)",
+                    "effect(4,12,6144,0,9,0,0,0)",
+                    "effect(4,12,6144,0,5,0,0,0)",
                 ]
             );
             assert!(log[3].starts_with("rot_neck_joint(0,"), "{log:?}");
-            assert_eq!(log[4..], ["call_effect(6,0,4096,0,0,0,0)"]);
+            assert_eq!(log[4..], ["effect(6,0,4096,0,0,0,0,0)"]);
             let state: (i64, i64, i64, i64) =
                 eval(&lua, "return w.vars[20], w.vars[8], w.vars[16], w.r[2]");
             assert_eq!(state, (0x2C, 7, 1, 1));
@@ -10961,7 +11138,7 @@ mod tests {
                 "w.r = {{ [0] = {zero}, {weapon}, 0, 0 }} w.draws = {{ {draws} }}
                  w.vars[26] = 1 w.vars[27] = 4"
             );
-            let (lua, log) = run(&ivy(), &setup, 1, &["call_effect", "sound"]);
+            let (lua, log) = run(&ivy(), &setup, 1, &["effect", "call_effect", "sound"]);
             (log, eval(&lua, "return w.drawn"))
         }
 
@@ -11815,6 +11992,7 @@ mod tests {
                  function e:move_no() return w.move_no or 0 end
                  function e:distance() return w.distance or 99999 end
                  function e:rot_apply() return 0, 0, 0 end
+                 function e:part_rot() return 1, 2, 3 end
                  {}",
                 include_str!("../../games/re2/enemy/3a/enemy.lua")
             )
@@ -11881,6 +12059,34 @@ mod tests {
             );
         }
 
+        /// A heavy hit's wings beat for twelve ticks (`FUN_004afc50`), from
+        /// the beat's start whatever step the last hit's left (`+0x21f`):
+        /// `FUN_004afde0`'s angles on parts 3 and 4, the other way on 5 and 6
+        /// (`FUN_004afcb0`), with no yaw and the clip's roll.
+        #[test]
+        fn a_heavy_hit_beats_the_wings_twelve_times() {
+            let setup = "w.r = { [0] = 2, 6, 0, 0 } w.vars = { [3] = 1, [34] = 2 }";
+            let (lua, log) = run(&moth(), setup, 14, &["set_part_rot"]);
+            assert_eq!(
+                log[..4],
+                [
+                    "set_part_rot(3,-256,0,3)",
+                    "set_part_rot(5,256,0,3)",
+                    "set_part_rot(4,-256,0,3)",
+                    "set_part_rot(6,256,0,3)"
+                ]
+            );
+            let angles: Vec<i32> = log
+                .iter()
+                .skip(1)
+                .step_by(4)
+                .map(|call| call.split(',').nth(1).unwrap().parse().unwrap())
+                .collect();
+            let cycle = [0x100, 0x300, 0x100, -0x100];
+            assert_eq!(angles, cycle.repeat(3));
+            assert_eq!(eval::<i64>(&lua, "return w.vars[3]"), 1, "0x80 is down");
+        }
+
         /// `FUN_004af540` on the floor: the blood and sound 6, then clip 7;
         /// at its end the body (`Routine_0` 7), which raises `Be_flg`'s 0x42
         /// on its first tick.
@@ -11933,6 +12139,27 @@ mod tests {
                     "effect(5,4,4096,0,0,0,0,0)"
                 ]
             );
+        }
+
+        /// `FUN_004af640`'s head: part 2 drops dark (0x101010) from where it
+        /// was, after an explosive has darkened the body's 13 parts; 9's low
+        /// hit leaves both.
+        #[test]
+        fn a_heavy_kill_knocks_the_head_off() {
+            let death = |weapon: u8, damage_no: u8| {
+                let setup = format!(
+                    "w.r = {{ [0] = 3, {weapon}, 0, 0 }} w.damage_no = {damage_no} w.angle = 7"
+                );
+                run(&moth(), &setup, 1, &["blow_part", "set_part_rgb"]).1
+            };
+            let head = "blow_part(2,7,-30,-20,2,1052688,5)";
+            assert_eq!(death(6, 0), [head]);
+            let grenade = death(9, 0);
+            assert_eq!(grenade.len(), 14);
+            assert_eq!(grenade[0], "set_part_rgb(0,5251136)");
+            assert_eq!(grenade[12], "set_part_rgb(12,5251136)");
+            assert_eq!(grenade[13], head);
+            assert!(death(9, 3).is_empty());
         }
 
         /// `FUN_004add20`: it turns its back on the target to the nearest
@@ -12054,6 +12281,17 @@ mod tests {
             assert_eq!(folded(24), (vec![2, 2, 1], 0x81));
             assert_eq!(folded(25), (vec![2, 2, 2], 0x81));
             assert_eq!(folded(26), (vec![1, 0, 0], 0));
+        }
+
+        /// The fold's beat (`FUN_004afd30`) goes on until the fold ends, not
+        /// for a hit's twelve ticks, and leaves their count alone.
+        #[test]
+        fn folding_wings_beat_until_they_have_folded() {
+            let setup = "w.r = { [0] = 2, 0xA, 0, 0 } w.vars = { [3] = 1, [9] = 0xF, [31] = 9 }";
+            let (lua, log) = run(&moth(), setup, 25, &["set_part_rot"]);
+            assert_eq!(log.len(), 4 * 24);
+            assert_eq!(log[92], "set_part_rot(3,256,0,3)");
+            assert_eq!(eval::<i64>(&lua, "return w.vars[31]"), 9);
         }
 
         /// `FUN_004af3b0`: a flamethrower's tick burns 6 of the wings, a light
@@ -14672,10 +14910,20 @@ mod tests {
 
         /// State 9 (`FUN_004868d0`), kind 6: it stays with its head twisted
         /// (`+0x21c` 1, `+0x21e` 0x60), its vines on command 9, `+0x23d` up.
+        /// `FUN_004883d0` turns parts 11 to 13 by it.
         #[test]
         fn a_rooted_ivy_twists_its_head_and_stays() {
-            let (lua, log) = run(&ivy(), "w.r = { [0] = 1, 9, 0, 0 }", 1, &["clip"]);
-            assert_eq!(log, ["clip(12,118,0)"]);
+            let names = ["clip", "set_part_rot"];
+            let (lua, log) = run(&ivy(), "w.r = { [0] = 1, 9, 0, 0 }", 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "clip(12,118,0)",
+                    "set_part_rot(11,1,2,-96)",
+                    "set_part_rot(12,1,96,192)",
+                    "set_part_rot(13,1,-96,192)"
+                ]
+            );
             let state: (i64, i64, i64, i64, i64) = eval(
                 &lua,
                 "return w.r[2], w.vars[8], w.vars[2], w.vars[3], w.vars[21]",

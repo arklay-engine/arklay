@@ -16,7 +16,7 @@
 
 local INDEX <const> = 0 -- `+0x218`: which of its ivy's vines, from 0.
 local BITS <const> = 1 -- `+0x219`: the commands `+0x227` that are for it.
-local YAW <const> = 5 -- `+0x220`: its turn from its ivy's.
+local YAW <const> = 5 -- `+0x220`: its turn from its ivy's; its memory's until its first move.
 local WAIT <const> = 6 -- `+0x222`.
 local CHOSEN <const> = 7 -- `+0x223`.
 local SPIN <const> = 8 -- `+0x224`: the turn `Em_2F`'s init chose.

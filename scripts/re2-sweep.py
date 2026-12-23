@@ -1795,6 +1795,8 @@ def handed_over(run: dict, trace: Path) -> dict:
                             setup.setdefault("enemy_dest", []).append([f"{now}:{slot}", *map(int, dests[slot].split(","))])
                         if len(values) >= 17:
                             setup.setdefault("enemy_speed", []).append([f"{now}:{slot}", *map(int, values[14:17])])
+                    for slot, turn in vine_turns(rows):
+                        setup.setdefault("enemy_var", []).append([f"{now}:{slot}", VINE_YAW, turn])
             if arrived and now != "none" and "zm=" in line:
                 for row in fields.get("zm", "-").split(";"):
                     slot, _, values = row.partition(":")
@@ -1811,9 +1813,28 @@ def handed_over(run: dict, trace: Path) -> dict:
     return setup
 
 
+def vine_turns(rows: str) -> list[tuple[str, int]]:
+    """Each ivy's vine (`Em_2F`) of a load's `zm` rows, and its turn from its ivy's, unless it is 0: the vine's
+    init places it by a turn (`+0x220`) that only its first move sets, so a load shows what its memory held. Its
+    ivy is the nearest, as the vine hangs on it; with another ivy close to that one there is no telling."""
+    split = ((slot, values.split(",")) for slot, _, values in (row.partition(":") for row in rows.split(";")))
+    works = [(slot, [int(value) for value in values]) for slot, values in split if len(values) >= 14]
+    ivies = [values for _, values in works if values[0] in (0x2E, 0x39)]
+    turns = []
+    for slot, (kind, x, _, z, turn, *rest) in works:
+        if kind == 0x2F and 0 < rest[7] & 0xFF < 0x20 and rest[:4] == [1, 0, 0, 0] and ivies:
+            ivy = min(ivies, key=lambda other: math.dist((other[1], other[3]), (x, z)))
+            alone = sum(math.dist((other[1], other[3]), (ivy[1], ivy[3])) < 1500 for other in ivies) == 1
+            if alone and (turn - ivy[4]) & 0xFFF:
+                turns.append((slot, (turn - ivy[4]) & 0xFFF))
+    return turns
+
+
+# The script variable `enemy/2f/enemy.lua` keeps a vine's turn from its ivy's in.
+VINE_YAW = 5
 # The enemies whose init leaves `Life` as the work's memory held it, and the script variable their port keeps it
-# in: the lab's power unit (`Em_3F`, rooms 608 and 611).
-LIFE_VARS = {0x3F: 0}
+# in: the lab's power unit (`Em_3F`, rooms 608 and 611) and the arm of its fuse machine (`Em_3E`, room 60D).
+LIFE_VARS = {0x3E: 0, 0x3F: 0}
 # A door's load shows its room's enemies a tick or two after the room's number, and they stand still for 18 more.
 LOAD_TICKS = 8
 HANDED_OVER = ("pos", "angle", "enemy_dest", "enemy_speed", "enemy_life_u", "enemy_var", "root_stack")
@@ -2239,9 +2260,9 @@ def self_test() -> int:
         got = handed_over({"room": "50A"}, trace)
         trace.with_name("late.trace").write_text(
             "t=342 room=1:0 zm=0:63,1,2,3,4,2,0,0,0,0,1,0,16384,9\nt=343 room=6:8 cam=1\n"
-            "t=344 room=6:8 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,17677\n")
+            "t=344 room=6:8 zm=0:63,-9059,-300,-9005,1024,2,0,0,0,0,1,0,16384,17677;1:62,32000,0,32000,1024,2,0,0,0,0,1,0,16384,108\n")
         late = handed_over({"room": "608"}, trace.with_name("late.trace"))
-        if late != {"enemy_var": [["608:0", 0, 17677]]}:
+        if late != {"enemy_var": [["608:0", 0, 17677], ["608:1", 0, 108]]}:
             print(f"re2-sweep self-test FAILED: a reference with no player on the tick before play hands over {late}", file=sys.stderr)
             return 1
         # Through a door: the works its load places, not the last room's still shown under the new number, and a
@@ -2255,6 +2276,17 @@ def self_test() -> int:
         if through != {"enemy_dest": [[1, 7, 8], ["20A:2", 97, -5]], "enemy_speed": [[1, 1, 2, 3], ["20A:2", 4, 5, 6]],
                        "enemy_life_u": [[0, 9], ["20A:0", 255]]}:
             print(f"re2-sweep self-test FAILED: a reference through a door hands over {through}", file=sys.stderr)
+            return 1
+        vines = vine_turns("0:47,8900,0,-24422,3568,1,0,0,0,0,1,7,24576,-1;1:46,-10215,0,-24644,2648,1,0,0,0,0,1,0,24578,122;"
+                           "2:46,-9148,0,-22456,1368,1,0,0,0,0,1,0,24578,98;3:47,-10516,-1106,-23722,4003,1,0,0,0,0,5,7,24592,-1;"
+                           "4:47,-9890,-1106,-23089,1368,1,0,0,0,0,15,7,24592,-1;5:47,-25816,-22000,-30106,2144,1,0,0,0,0,1,7,8225,-1")
+        # Neither one that hasn't run its init yet or has moved, nor one with two ivies about it.
+        ivy, vine = "1:46,-10215,0,-24644,2648,1,0,0,0,0,1,0,24578,122", "3:47,-10516,-1106,-23722,4003,1,0,0,0,0,5,7,24592,-1"
+        unsure = [vine_turns(";".join(rows)) for rows in ([ivy, vine.replace(",1,0,0,0,0,5", ",0,0,0,0,0,5")],
+                                                          [ivy, vine.replace(",1,0,0,0,0,5", ",1,1,0,0,0,5")],
+                                                          [ivy, ivy.replace("1:46,-10215", "2:46,-9715"), vine], [ivy, "3:47,1"])]
+        if vines != [("3", 1355)] or any(unsure):
+            print(f"re2-sweep self-test FAILED: the vines a load shows are handed over as {vines}", file=sys.stderr)
             return 1
         refs = Path(tmp) / "refs"
         (refs / "y").mkdir(parents=True)

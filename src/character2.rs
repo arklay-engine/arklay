@@ -478,7 +478,8 @@ pub fn mag_down(game: &mut GameState, player: &mut crate::player::PlayerState) {
 const MAGAZINE_SOUND: u16 = 0xE;
 
 /// The bodies as the player's bolts find them: where their run has put them
-/// this tick, with the parts still as the last draw left them.
+/// this tick, with the parts still as the last draw left them, but for those
+/// the run composed itself ([`crate::zombie2::Zombie::write_workm`]).
 fn bow_bodies(re2: &crate::scd2::host::Re2State) -> Vec<crate::bow2::Body> {
     let body = |target: crate::weapon2::Target| {
         let zombie = re2.characters.0[target.slot]
@@ -1249,6 +1250,7 @@ fn run_zombie(
         claire,
         kin: Vec::new(),
         tongue_owner: &mut re2.tongue_owner,
+        tongue_weights: &mut re2.tongue_weights,
         em2d_groan: &mut re2.em2d_groan,
         swarm: &mut re2.swarm,
         common_a4,
@@ -1442,9 +1444,16 @@ fn run_zombie(
         }
     }
     let mut run_now = Vec::new();
-    for spawn in spawns {
+    for mut spawn in spawns {
         if spawn.run_now {
             run_now.push(spawn.slot);
+        }
+        if !spawn.reused {
+            // Under what its maker writes in it.
+            let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
+            let given = &mut game.re2_enemy_vars;
+            let vars = crate::scd2::host::take_enemy_vars(given, room, spawn.slot);
+            spawn.vars.splice(0..0, vars);
         }
         let given = (&mut game.re2_enemy_dest, &mut game.re2_enemy_speed);
         spawn_on_memory(re2, character, slot, spawn, loading, room_code, given);
@@ -6363,6 +6372,191 @@ pub(crate) mod tests {
         let drawn = zombie.drawn[0x12].unwrap();
         assert_eq!(drawn.m, bens_part_8().m);
         assert_eq!(drawn.t, [1000, -500 - 0xFB, 2000 - 0xF6]);
+    }
+
+    /// The parts a move composes into their `Workm` itself are this tick's
+    /// for what runs after it, and the rest still the last draw's: the ivy's
+    /// `FUN_004886f0` does nine as `Em_2E` ends, and a wading zombie's rings
+    /// (`FUN_0045bb80`) part 0.
+    #[test]
+    fn a_move_that_writes_a_parts_workm_is_seen_the_same_tick() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let old = crate::player2::Matrix {
+            t: [7, 7, 7],
+            ..bens_part_8()
+        };
+        let written = |id: u8, water: i16| {
+            let mut body = sherry(0);
+            body.id = id;
+            body.model = id;
+            body.partner = None;
+            body.work.routine = [1, 0, 0, 0];
+            body.work.bank = player2::Bank::Pld;
+            body.work.water = water;
+            body.work.move_cnt = 1;
+            body.work.spd[0] = 11;
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.drawn = vec![Some(old); 15];
+            zombie.keep_draw();
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![None, None];
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                None,
+                &mut body,
+                &mut zombie,
+                1,
+                &model,
+                false,
+                false,
+            );
+            (0..15)
+                .filter(|&part| zombie.last_draw(part) != Some(old))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(written(0x2E, 0), [0, 1, 5, 9, 10, 14]);
+        assert_eq!(written(0x10, -100), [0], "it rings the water");
+        assert!(written(0x10, 0).is_empty(), "out of the water");
+    }
+
+    /// The ivy bleeds (`FUN_00488570`) from its parts' `Workm`s, which are the
+    /// last draw's until `FUN_004886f0` composes nine of them for its vines.
+    #[test]
+    fn an_ivy_bleeds_from_its_parts_as_they_were_drawn() {
+        let old = crate::player2::Matrix {
+            t: [7, 7, 7],
+            ..bens_part_8()
+        };
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.drawn = vec![Some(old); 15];
+        zombie.parts = vec![None; 15];
+        let script = "function update(e) e:set_var(40, (e:own_part(1))) end";
+        tick_of_id(0x2E, script, &mut zombie);
+        assert_eq!(zombie.vars()[40], 7);
+        assert_ne!(
+            zombie.parts[1],
+            Some(old),
+            "its vines hang from this tick's"
+        );
+        assert_eq!(zombie.parts[2], Some(old));
+    }
+
+    /// `FUN_004afcb0` and `FUN_004883d0` write a part's `+0x68` and compose
+    /// its `M` from it: the part is posed by the last set, not by their sum,
+    /// and `Joint_move` writes its clip's over it.
+    #[test]
+    fn a_part_is_posed_by_the_last_turn_set_on_it() {
+        let script = "function update(e)
+            e:set_part_rot(0, 100, 0, 7)
+            e:set_part_rot(0, 1024, 0, 0)
+            e:set_var(40, (e:part_rot(0)))
+            e:set_var(41, (e:part_rot(1)))
+        end";
+        let mut zombie = crate::zombie2::Zombie::default();
+        tick_of_id(0x2E, script, &mut zombie);
+        assert_eq!(zombie.vars()[40..42], [1024, 0]);
+        let part = |at: usize| zombie.parts[at].unwrap().t;
+        // The model's parts stand 100 above one another: a quarter turn
+        // about x lays part 1 level with part 0.
+        assert_eq!(part(1)[1], part(0)[1]);
+        assert_eq!((part(1)[2] - part(0)[2]).abs(), 100);
+        let script = "function update(e)
+            e:set_part_rot(0, 1024, 0, 0)
+            e:clip(0, 0, 0)
+            e:joint(0x200)
+            e:set_var(40, (e:part_rot(0)))
+        end";
+        tick_of_id(0x2E, script, &mut zombie);
+        assert_eq!(zombie.vars()[40], 0);
+    }
+
+    /// The tongue's shapes are `Em_22`'s own and `Em_24`'s own.
+    #[test]
+    fn each_kind_of_licker_steps_its_own_models_tongue() {
+        for (id, stepped) in [(0x22, [0x800, 0]), (0x24, [0, 0x800])] {
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.licker = Some(Box::new(crate::zombie2::licker::Licker::tongue_out()));
+            let game = tick_of_id(id, "", &mut zombie);
+            assert_eq!(game.re2.tongue_weights.map(|weights| weights[0]), stepped);
+        }
+    }
+
+    /// `FUN_00461f90` and the spider's `FUN_004719f0` set a flung part's
+    /// `Be_flg` 0x40, which stops the draw composing it: it leaves from where
+    /// the last draw left it, not from this tick's pose.
+    #[test]
+    fn a_flung_part_leaves_from_where_it_was_last_drawn() {
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.drawn = vec![
+            Some(crate::player2::Matrix {
+                t: [20000, 0, 0],
+                ..bens_part_8()
+            });
+            15
+        ];
+        let script = "function update(e) e:fling_part(2, 0, 100, 0x14, 0) end";
+        tick_of_id(0x21, script, &mut zombie);
+        let at = zombie.thrown[0].matrix.t[0];
+        assert!((19000..21000).contains(&at), "{at}");
+    }
+
+    /// `Set_enemy_work` clears no more of a work than `Sce_em_set` does: a
+    /// setup's variables start the enemy another makes too, under what its
+    /// maker writes in it, and only the first one in the slot.
+    #[test]
+    fn a_setup_scripts_vars_start_a_spawn_in_its_slot_and_room() {
+        let mut game = GameState::default();
+        let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
+        game.re2_enemy_vars = vec![(room, 0, 5, 1355), (room, 0, 6, 9), (room, 3, 5, 7)];
+        let script = "function update(e) e:spawn(0x2E, 1, { [6] = 2 }) end";
+        let mut zombie = crate::zombie2::Zombie::default();
+        tick_in(&mut game, 0x2E, script, &mut zombie);
+        let made = game.re2.characters.0[0].as_deref().unwrap();
+        assert_eq!(made.zombie.as_ref().unwrap().vars()[5..7], [1355, 2]);
+        assert_eq!(game.re2_enemy_vars, [(room, 3, 5, 7)]);
+    }
+
+    /// One tick of an enemy that is only `id`, with `script` as its `update`'s
+    /// file, and the game after it.
+    fn tick_of_id(id: u8, script: &str, zombie: &mut crate::zombie2::Zombie) -> GameState {
+        let mut game = GameState::default();
+        tick_in(&mut game, id, script, zombie);
+        game
+    }
+
+    /// [`tick_of_id`] in a game of the test's own.
+    fn tick_in(game: &mut GameState, id: u8, script: &str, zombie: &mut crate::zombie2::Zombie) {
+        let mut writer = crate::pack::PackWriter::new();
+        writer
+            .add(
+                &format!("enemy/{id:02x}/enemy.lua"),
+                script.as_bytes().to_vec(),
+            )
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut body = sherry(0);
+        body.id = id;
+        body.model = id;
+        body.partner = None;
+        body.work.routine = [1, 0, 0, 0];
+        body.work.bank = player2::Bank::Pld;
+        game.re2.characters.0 = vec![None, None];
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let _ = run_zombie(
+            game,
+            &RoomState::default(),
+            &pack,
+            Some(&mut lua),
+            &mut body,
+            zombie,
+            1,
+            &posable_model(),
+            false,
+            false,
+        );
     }
 
     /// `Em_25`'s `Neck_no` 8 is where this tick's draw leaves it, after the

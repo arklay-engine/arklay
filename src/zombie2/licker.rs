@@ -25,6 +25,9 @@ const FLAG_NO_SCA: u16 = 0x100;
 /// How many of the work's fields the script keeps for itself.
 pub(super) const VARS: usize = 20;
 
+/// The blend of each of the tongue's nine shapes, 0x1000 the whole of it.
+pub type TongueWeights = [i16; 9];
+
 /// What `Em_22` keeps at the end of the work, and in its `Timer`s.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Licker {
@@ -43,8 +46,9 @@ pub struct Licker {
     pub(super) tongue: u8,
     /// `+0x240`.
     tongue_count: u8,
-    /// The weights of the tongue's nine shapes (`pSa_dat_head[3..]`).
-    tongue_shape: [i16; 9],
+    /// While the tongue is out (its `Be_flg`), the weights its own
+    /// `Sa_parts_allmv` last blended by.
+    tongue_shape: Option<TongueWeights>,
     /// `+0x23a`: how far ahead of its chest `Sca_ck_em` checks.
     pub(super) reach: i16,
     /// `+0x21b`: its colour goes once it's dead.
@@ -108,6 +112,15 @@ pub fn before(
 }
 
 impl Licker {
+    /// One whose tongue is about to come out through its shapes.
+    #[cfg(test)]
+    pub(crate) fn tongue_out() -> Self {
+        Self {
+            tongue: 3,
+            ..Self::default()
+        }
+    }
+
     /// `Em22_before` runs after the move and before this tick's
     /// `Joint_trans2`: its drool is on part 9 as the last draw left it, or
     /// the body before it has been drawn.
@@ -122,7 +135,10 @@ impl Licker {
     }
 
     /// `tongue_move`'s states and shapes, and whether it has just gone in.
-    fn step_tongue(&mut self) -> bool {
+    /// `weights` are the nine shapes' (`pSa_dat_head[3..]`): they are in the
+    /// model's data (`Sa_dat_set`), so every licker on the model steps the
+    /// same ones, and two tongues out at once go through their shapes sooner.
+    fn step_tongue(&mut self, weights: &mut TongueWeights) -> bool {
         let l = self;
         match l.tongue {
             1 => {
@@ -137,34 +153,39 @@ impl Licker {
                 }
             }
             3 => {
-                l.tongue_shape[0] += 0x800;
-                l.tongue_count += 1;
-                if l.tongue_count == 2 {
+                weights[0] = weights[0].wrapping_add(0x800);
+                l.tongue_shape = Some(*weights);
+                if weights[0] > 0xFFF {
                     l.tongue = 4;
-                    l.tongue_count = 0;
                 }
             }
             4 => {
-                l.tongue_shape[1] += 0x400;
-                l.tongue_count += 1;
-                if l.tongue_count == 4 {
+                weights[1] = weights[1].wrapping_add(0x400);
+                l.tongue_shape = Some(*weights);
+                if weights[1] > 0xFFF {
                     l.tongue = 5;
                     l.tongue_count = 4;
                 }
             }
             5 => {
-                l.tongue_shape[usize::from(l.tongue_count) - 2] += 0x1000;
-                l.tongue_count += 1;
+                let shape = &mut weights[usize::from(l.tongue_count) - 2];
+                *shape = shape.wrapping_add(0x1000);
+                let whole = *shape > 0xFFF;
+                l.tongue_shape = Some(*weights);
+                l.tongue_count += u8::from(whole);
                 if l.tongue_count == 11 {
                     l.tongue = 6;
-                    l.tongue_count = 0;
-                    l.tongue_shape[..8].fill(0);
+                    weights[..8].fill(0);
                 }
             }
             6 => {
-                l.tongue_shape[8] = 0;
-                l.tongue = 0;
-                return true;
+                weights[8] = weights[8].wrapping_sub(0x1000);
+                l.tongue_shape = Some(*weights);
+                if weights[8] < 1 {
+                    l.tongue_shape = None;
+                    l.tongue = 0;
+                    return true;
+                }
             }
             _ => {}
         }
@@ -173,8 +194,8 @@ impl Licker {
 
     /// The tongue's shape while it's out: `Be_flg` is up from the first shape
     /// `tongue_move` blends to its last.
-    pub fn tongue_weights(&self) -> Option<&[i16; 9]> {
-        (self.tongue_shape != [0; 9]).then_some(&self.tongue_shape)
+    pub fn tongue_weights(&self) -> Option<&TongueWeights> {
+        self.tongue_shape.as_ref()
     }
 
     /// `Em22_before`: how much of the shadow's size is left, the higher the
@@ -280,7 +301,8 @@ impl Em22<'_, '_, '_, '_> {
 
     /// `tongue_move`.
     fn tongue_move(&mut self) {
-        if self.l.step_tongue() {
+        let model = usize::from(self.em.mover.tick.id == EM24_ID);
+        if self.l.step_tongue(&mut self.em.world.tongue_weights[model]) {
             *self.em.world.tongue_owner = 0;
         }
     }
@@ -463,10 +485,11 @@ mod tests {
         };
         let mut steps = 0;
         let mut seen = Vec::new();
+        let mut weights = TongueWeights::default();
         assert_eq!(licker.tongue_weights(), None);
         while licker.tongue != 0 {
-            licker.step_tongue();
-            seen.push(licker.tongue_shape);
+            licker.step_tongue(&mut weights);
+            seen.push(weights);
             steps += 1;
             assert!(steps < 20);
         }
@@ -478,6 +501,26 @@ mod tests {
         assert_eq!(seen[6][2], 0x1000);
         assert_eq!(seen[12], [0, 0, 0, 0, 0, 0, 0, 0, 0x1000]);
         assert_eq!(licker.tongue_weights(), None);
+    }
+
+    /// Two lickers' tongues out at once blend the same weights: room 60F's
+    /// third licker, seven ticks behind the first, has its own back in after
+    /// nine ticks and not thirteen.
+    #[test]
+    fn two_tongues_out_at_once_share_their_shapes() {
+        let mut weights = TongueWeights::default();
+        let (mut first, mut second) = (Licker::tongue_out(), Licker::tongue_out());
+        let mut shown = [0; 2];
+        for tick in 0..20 {
+            first.step_tongue(&mut weights);
+            if tick >= 7 {
+                second.step_tongue(&mut weights);
+            }
+            for (shown, licker) in shown.iter_mut().zip([&first, &second]) {
+                *shown += i32::from(licker.tongue_weights().is_some());
+            }
+        }
+        assert_eq!(shown, [13, 9]);
     }
 
     /// `Sca_hit_hishi` tests a diamond at `Atd[0]` plus its `Atw`, so the

@@ -508,8 +508,9 @@ function HookApi:set_re2_root_stack(...) end
 function HookApi:set_re2_enemy_life_u(pair, value) end
 
 ---A script variable of the next zombie a room's `sce_em_set` places in a
----slot, for a work byte the script keeps in a variable and the original
----leaves as the work's memory held it (`Em_27`'s history of `Cdir_y`).
+---slot, or another enemy makes there, for a work byte the script keeps in a
+---variable and the original leaves as the work's memory held it (`Em_27`'s
+---history of `Cdir_y`, the turn of an ivy's vine until its first move).
 ---@param pair string `"ROOM:SLOT"`, the room in three hex digits.
 ---@param index integer The variable.
 ---@param value integer

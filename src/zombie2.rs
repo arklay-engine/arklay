@@ -671,6 +671,8 @@ const EM2D_NECK: [usize; 2] = [1, 8];
 pub const POISON_IVY_ID: u8 = 0x39;
 /// `Em_2E`'s `Neck_no`, whose yaw its `Rot_neck_em` turns.
 const IVY_NECK: usize = 9;
+/// The parts `FUN_004886f0` composes into their `Workm`s as `Em_2E` ends.
+const IVY_COMPOSED: [usize; 9] = [0, 1, 5, 9, 10, 14, 15, 20, 21];
 /// `+0x22d`: the ticks `Em_2E` has ended where it began.
 pub(crate) const PLANT_STUCK: usize = 31;
 /// `+0x21a`: `Em_2E` checks the others with `FUN_00488980`, not `Oba_ck_em`.
@@ -1214,9 +1216,23 @@ impl Zombie {
 
     /// A part's `Workm` for what runs after the bodies and before the draw,
     /// which is still last tick's: [`Self::drawn`] is this tick's once the
-    /// body has run.
+    /// body has run. The parts the body's own move composes there are this
+    /// tick's ([`Self::write_workm`]).
     pub(crate) fn last_draw(&self, part: usize) -> Option<player2::Matrix> {
         self.last_draw.get(part).copied().flatten()
+    }
+
+    /// A move that composes a part into its `Workm` itself, before the draw:
+    /// what runs after it this tick reads `matrix` there. No `matrix` (a part
+    /// the model doesn't have) writes nothing.
+    fn write_workm(&mut self, part: usize, matrix: Option<player2::Matrix>) {
+        if matrix.is_none() {
+            return;
+        }
+        if self.last_draw.len() <= part {
+            self.last_draw.resize(part + 1, None);
+        }
+        self.last_draw[part] = matrix;
     }
 
     /// `Old_x` to `Old_z` as `Oba_ck_hit` reads them: where the last draw
@@ -1285,6 +1301,7 @@ impl Zombie {
         if let Some(part) = self.drawn.first_mut() {
             *part = Some(root);
         }
+        self.write_workm(0, Some(root));
         player2::ring_places(&root, &turn, water)
     }
 
@@ -1779,6 +1796,9 @@ pub struct World<'a> {
     pub kin: Vec<KinCall>,
     /// `DWORD_006894f8`: the `Work_no` of the licker whose tongue is out.
     pub tongue_owner: &'a mut u8,
+    /// The weights in the data of the lickers' two models, `Em_22`'s and
+    /// `Em_24`'s.
+    pub tongue_weights: &'a mut [licker::TongueWeights; 2],
     /// `BYTE_00689610`: `Em_2D`'s wait before the next wake groan.
     pub em2d_groan: &'a mut u8,
     /// The cockroaches' globals (`Re2State::swarm`).
@@ -2912,18 +2932,25 @@ impl Em<'_, '_, '_> {
     }
 
     /// `Em_2E` and `Em_2F`, which leave the rest to their scripts. The ivy's
-    /// `FUN_004886f0` composes its parts for its vines afterwards, and it
-    /// counts the ticks it ends where it began.
+    /// `FUN_004886f0` composes its parts for its vines afterwards, nine of
+    /// them ([`IVY_COMPOSED`]) into the `Workm`s the player's bolts read too,
+    /// and it counts the ticks it ends where it began.
     fn run_plant(&mut self) {
         if self.world.stopped {
             return;
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
+        let vine = self.mover.tick.id == VINE_ID;
+        if !vine && !self.z.drawn.is_empty() {
+            // What it bleeds from: every part's `Workm` is the draw's until
+            // `FUN_004886f0` writes its nine.
+            self.z.parts.clone_from(&self.z.drawn);
+        }
         self.script();
         self.oba_ck(self.z.vars[PLANT_OBA] == 0);
         self.sca_ck_em();
-        if self.mover.tick.id == VINE_ID {
+        if vine {
             // A vine falling with its dead ivy reads its own part 2, turned
             // as it's drawn.
             let [pitch, roll] = self.z.tilt;
@@ -2935,8 +2962,15 @@ impl Em<'_, '_, '_> {
             ]));
             return;
         }
-        self.z.parts = self.mover.posed_parts();
+        let posed = self.mover.posed_parts();
         self.z.rotations = self.mover.posed_rotations();
+        self.z.parts.resize(posed.len(), None);
+        for part in IVY_COMPOSED {
+            if let Some(&matrix) = posed.get(part) {
+                self.z.parts[part] = matrix;
+                self.z.write_workm(part, matrix);
+            }
+        }
         self.work().neck.joint = Some(IVY_NECK as u8);
         self.work().neck.position = self.z.parts.get(IVY_NECK).copied().flatten().map(|m| m.t);
         let after = self.mover.player.pos;
@@ -3375,8 +3409,11 @@ impl Em<'_, '_, '_> {
     }
 
     /// `FUN_00461f90`: what `Parts_down` does with `+0x38` on its first tick.
+    /// Its `Be_flg` 0x40 stops the draw composing it, so it leaves from where the
+    /// last one left it ([`Zombie::bomb_start`]).
     fn fling_part(&mut self, part: usize, dir: u16, along: i16, gravity: i16, rest: i16) {
-        if let Some(matrix) = self.mover.part_matrix(part) {
+        let pose = self.mover.part_matrix(part);
+        if let Some(matrix) = self.z.bomb_start(part, pose) {
             self.push_thrown(ThrownPart::new(
                 part as u8,
                 matrix,

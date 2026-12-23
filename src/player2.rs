@@ -4288,6 +4288,15 @@ impl Mover<'_, '_> {
         tree
     }
 
+    /// A move that writes a part's own rotation (`+0x68`) after its
+    /// `Joint_move`: it's drawn so, and the next `J_seq`'s blend starts there.
+    pub(crate) fn set_part_rotation(&mut self, part: usize, rotation: [i16; 3]) {
+        if let Some(now) = self.posed_rotations().get(part) {
+            let delta = std::array::from_fn(|axis| rotation[axis].wrapping_sub(now[axis]));
+            self.player.anim.rotate_joints(vec![(part, delta)]);
+        }
+    }
+
     /// The parts' own rotations on the current pose: `+0x68`, which
     /// `Rot_neck_em` puts back after it builds the neck's matrix.
     pub(crate) fn posed_rotations(&self) -> Vec<[i16; 3]> {

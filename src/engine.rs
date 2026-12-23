@@ -22485,6 +22485,7 @@ fn run_re2_init(
     game.re2.nearest_slots = [None; 3];
     game.re2.enemies = 0;
     game.re2.room_enemy = 0;
+    game.re2.tongue_weights = Default::default();
     game.re2.em2d_groan = 0;
     game.re2.sound_types = [0; 2];
     game.re2.player.damage_cnt = 0;
@@ -54631,6 +54632,16 @@ proc main_00 { evt_end(0); }",
         let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert!(!game.re2_status_request);
+    }
+
+    #[test]
+    fn a_rooms_load_draws_in_its_lickers_tongues() {
+        // The shapes' weights are in the models' data, which it loads afresh.
+        let mut game = game::GameState::default();
+        game.re2.tongue_weights[1][0] = 0x800;
+        let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert_eq!(game.re2.tongue_weights, [[0; 9]; 2]);
     }
 
     #[test]
