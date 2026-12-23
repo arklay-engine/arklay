@@ -291,7 +291,9 @@ impl SdlHandle {
                 use sdl3_sys::hints::{SDL_HINT_DEFAULT, SDL_SetHintWithPriority};
                 unsafe { SDL_SetHintWithPriority(hint, driver.as_ptr(), SDL_HINT_DEFAULT) };
             }
-            if !unsafe { SDL_Init(SDL_INIT_VIDEO) } {
+            // The tests' device keeps video up, and SDL counts its inits.
+            let up = unsafe { sdl3_sys::init::SDL_WasInit(SDL_INIT_VIDEO) } != 0;
+            if !up && !unsafe { SDL_Init(SDL_INIT_VIDEO) } {
                 bail!("SDL_Init failed: {}", sdl_error());
             }
         }
@@ -322,13 +324,14 @@ impl Drop for SdlHandle {
         if SDL_REFS.fetch_sub(1, Ordering::SeqCst) == 1 {
             #[cfg(test)]
             if crate::gpu::test_device_is_open() {
-                // All but the video the device stands on.
+                // What `SDL_Quit` does, but for the video the device stands on.
                 use sdl3_sys::init::{SDL_INIT_AUDIO, SDL_WasInit};
                 for system in [SDL_INIT_AUDIO, SDL_INIT_GAMEPAD] {
                     while unsafe { SDL_WasInit(system) } != 0 {
                         unsafe { SDL_QuitSubSystem(system) };
                     }
                 }
+                unsafe { sdl3_sys::hints::SDL_ResetHints() };
                 return;
             }
             unsafe { SDL_Quit() };
@@ -28265,7 +28268,7 @@ mod tests {
                 "arklay-engine-{}-{nanos}-{made}",
                 std::process::id()
             ));
-            std::fs::create_dir_all(&path).unwrap();
+            std::fs::create_dir(&path).unwrap();
             Self(path)
         }
     }

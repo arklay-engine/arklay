@@ -232,9 +232,16 @@ fn close_device(device: *mut SDL_GPUDevice) {
     unsafe { SDL_DestroyGPUDevice(device) };
 }
 
-/// The tests' device, once one is open.
+/// The tests' device, or 0 until one is open.
 #[cfg(test)]
-static TEST_DEVICE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+static TEST_DEVICE: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+#[cfg(test)]
+fn test_device() -> std::sync::MutexGuard<'static, usize> {
+    TEST_DEVICE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// In a test, the one device every renderer of the process shares, which
 /// nothing destroys. A graphics driver runs threads of its own beside a
@@ -242,7 +249,11 @@ static TEST_DEVICE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 /// driver has one of them fault (0xC0000005) some tests later.
 #[cfg(test)]
 fn open_device() -> *mut SDL_GPUDevice {
-    *TEST_DEVICE.get_or_init(|| create_device() as usize) as *mut SDL_GPUDevice
+    let mut device = test_device();
+    if *device == 0 {
+        *device = create_device() as usize;
+    }
+    *device as *mut SDL_GPUDevice
 }
 
 #[cfg(test)]
@@ -251,7 +262,7 @@ fn close_device(_: *mut SDL_GPUDevice) {}
 /// Whether the tests' device is open, so SDL's video has to stay up.
 #[cfg(test)]
 pub(crate) fn test_device_is_open() -> bool {
-    TEST_DEVICE.get().is_some_and(|&device| device != 0)
+    *test_device() != 0
 }
 
 /// The number of CLUT rows a page's palette holds, at least one.

@@ -253,7 +253,7 @@ mod tests {
             let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let path = std::env::temp_dir()
                 .join(format!("arklay-view-{}-{nanos}-{made}", std::process::id()));
-            std::fs::create_dir_all(&path).unwrap();
+            std::fs::create_dir(&path).unwrap();
             Self(path)
         }
     }
