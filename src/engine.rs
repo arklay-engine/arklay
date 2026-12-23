@@ -27810,7 +27810,8 @@ mod tests {
                 session.game.re2.difficulty(),
                 crate::zombie2::Difficulty {
                     hard: true,
-                    uncensored: true
+                    uncensored: true,
+                    level3: false,
                 }
             );
             // ARRANGE MODE's `fg_system` bit, which room scripts read.

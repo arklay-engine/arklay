@@ -1467,11 +1467,13 @@ pub struct Spawn {
 }
 
 /// The new game's choice as play reads it: the title's HARD (`hard_mode`,
-/// `0x6805B1`) and ARRANGE MODE's `censorship_off` (`0x6805B3`).
+/// `0x6805B1`) and ARRANGE MODE's `censorship_off` (`0x6805B3`), and
+/// Extreme Battle's level 3 (`WORD_0098EB22`, script variable 31, at 3).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Difficulty {
     pub hard: bool,
     pub uncensored: bool,
+    pub level3: bool,
 }
 
 /// The rest of the game, as a zombie sees it.
@@ -3905,11 +3907,13 @@ fn part_effect(
 /// kills.
 ///
 /// A bite of 40 or less grows by half when the life is over 120, or at any
-/// life under ARRANGE MODE (`censorship_off`). Under HARD, a bite under 60
-/// then grows by a quarter (by half under ARRANGE), both rounded toward 0;
-/// and a player with 50 or more life loses at most what they have, which
-/// leaves them at exactly 0, alive. The debug invincibility
-/// (`FUN_0050aaa0`) and `WORD_0098eb22 == 3`'s scaling aren't modelled.
+/// life under ARRANGE MODE (`censorship_off`). At Extreme Battle's level 3
+/// (`WORD_0098EB22 == 3`) what that leaves under 30 is then taken five
+/// times, and under 60 twice. Under HARD, a bite under 60 then grows by a
+/// quarter (by half under ARRANGE), both rounded toward 0; and a player
+/// with 50 or more life loses at most what they have, which leaves them at
+/// exactly 0, alive. The debug invincibility (`FUN_0050aaa0`) isn't
+/// modelled.
 pub(crate) fn life_down(
     life: i16,
     down: i32,
@@ -3920,6 +3924,13 @@ pub(crate) fn life_down(
     let mut down = down;
     if (difficulty.uncensored || life > 0x78) && down <= 0x28 {
         down += down >> 1;
+    }
+    if difficulty.level3 {
+        if down < 0x1E {
+            down *= 5;
+        } else if down < 0x3C {
+            down *= 2;
+        }
     }
     if difficulty.hard {
         if down < 0x3C {
@@ -5054,15 +5065,46 @@ mod tests {
     const HARD: Difficulty = Difficulty {
         hard: true,
         uncensored: false,
+        level3: false,
     };
     const ARRANGE: Difficulty = Difficulty {
         hard: false,
         uncensored: true,
+        level3: false,
     };
     const ARRANGE_HARD: Difficulty = Difficulty {
         hard: true,
         uncensored: true,
+        level3: false,
     };
+    const LEVEL3: Difficulty = Difficulty {
+        hard: false,
+        uncensored: false,
+        level3: true,
+    };
+
+    /// Extreme Battle's level 3, after the half more a bite of 40 or less
+    /// takes over 120 life: under 30 it is taken five times, under 60
+    /// twice, and from 60 as it is. Room A18's zombie takes 60 with a bite
+    /// of 8 at 200 life (12, five times) and 100 with one of 20 at 80.
+    #[test]
+    fn level_3_takes_a_small_bite_five_times_and_a_middling_one_twice() {
+        assert_eq!(life_down(200, 8, false, false, LEVEL3), (140, false, 0));
+        assert_eq!(life_down(140, 8, false, false, LEVEL3), (80, false, 0));
+        assert_eq!(life_down(80, 20, false, false, LEVEL3), (-20, false, 2));
+        // 19 and a half more is 28, five times; 20's 30 is taken twice.
+        assert_eq!(life_down(200, 19, false, false, LEVEL3), (60, false, 0));
+        assert_eq!(life_down(200, 20, false, false, LEVEL3), (140, false, 0));
+        assert_eq!(life_down(100, 29, false, false, LEVEL3), (-45, false, 2));
+        assert_eq!(life_down(100, 30, false, false, LEVEL3), (40, false, 0));
+        assert_eq!(life_down(200, 59, false, false, LEVEL3), (82, false, 0));
+        assert_eq!(life_down(200, 60, false, false, LEVEL3), (140, false, 0));
+        // The other levels take what the bite is.
+        assert_eq!(
+            life_down(80, 20, false, false, Difficulty::default()),
+            (60, false, 0)
+        );
+    }
 
     #[test]
     fn hard_mode_adds_a_quarter_to_a_bite_under_60() {
