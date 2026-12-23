@@ -330,13 +330,14 @@ def route_changes(run: dict, trace: Path) -> dict[int, list[int]]:
     """Where a reference's searches read other words than the last one did, by arklay's traced tick: `root_stack` is
     what the first read, and the driver hands these over as their tick comes. The stack changes under a session:
     natively a tick now and again finds Windows's own words there (addresses in its libraries). Only for a run
-    whose setup hands over the first. arklay plays the pass before `offset` as its first tick begins, so a change
+    whose setup hands over the first, and for a title run, which has no setup: its first are handed over too. arklay plays the pass before `offset` as its first tick begins, so a change
     from that pass to the next can't be told from one before both: the later words stand for the two."""
-    if "root_stack" not in run.get("setup", {}):
+    title = run.get("ui") == "title"
+    if not title and "root_stack" not in run.get("setup", {}):
         return {}
     offset, changes, last = run.get("offset", 344), {}, None
     for tick, frames in route_searches(trace):
-        if last is not None and frames[0] != last:
+        if frames[0] != last and (title or last is not None):
             changes[max(tick - offset, 0)] = frames[0]
         last = frames[0]
     return changes
@@ -2493,6 +2494,8 @@ def self_test_root_stack() -> str | None:
             return f"root_stack: later searches' words are handed over as {changes}"
         if route_changes({"setup": {}}, trace):
             return "root_stack: a setup with none is handed later ones"
+        if (changes := route_changes({"ui": "title"}, trace)) != {4: first, 11: second, 17: first}:
+            return f"root_stack: a title run's searches' words are handed over as {changes}"
         with open(trace, "a") as handle:
             handle.write("t=362 room=2:24 snd=- rk=0:1,2,3,4,5,6,7,8,9;1:1,2,3,4,5,6,7,8,8\n")
         if "within tick 362" not in (root_stack_fault(run, trace)[1] or ""):
