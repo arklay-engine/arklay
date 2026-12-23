@@ -5870,6 +5870,25 @@ mod tests {
         assert_eq!(character_member(character, MEMBER_FLOOR), Some(10));
     }
 
+    /// A scene character's `nFloor` (`+0x106`) is `Sce_em_set`'s floor
+    /// operand until a script writes member 17, whatever height it stands
+    /// at: its walls and its areas go by it (#920).
+    #[test]
+    fn a_scene_characters_floor_is_sce_em_sets_or_member_17s() {
+        let mut game = GameState::default();
+        let marvin = [0, 3, 0x50, 0, 0x40, 2, 0, 1, 255, 32000, 0, 29000, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &marvin);
+        let character = game.re2.characters.0[3].as_ref().unwrap();
+        assert!(character.zombie.is_none() && character.partner.is_none());
+        assert_eq!(character.body.pos[1], 0, "at floor 0's height");
+        assert_eq!(character.work.floor, 2);
+        exec(&mut game, "work_set", &[WK_ENEMY, 3]);
+        exec(&mut game, "member_set", &[17, 10]);
+        let character = game.re2.characters.0[3].as_ref().unwrap();
+        assert_eq!(character.work.floor, 10);
+        assert_eq!(character_member(character, MEMBER_FLOOR), Some(10));
+    }
+
     /// A scene character a script makes a zombie (room 202's Marvin) is
     /// the same work: its `nFloor` is the one a script set before.
     #[test]
