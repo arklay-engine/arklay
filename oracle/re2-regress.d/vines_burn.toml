@@ -118,7 +118,7 @@ ticks = 1000
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 999]
 frame_stride = 8
-frame_max_mean = 1.15  # measured 0.96
+frame_max_mean = 0.5  # measured 0.40
 frame_windows = [[808, 999, 0.3]]
 requires = ["inv[2] == 10:1", "cam == 2", "zm*.r1 == 10", "zm*.r0 == 7", "fgroom bit 3"]
 expect = "match"
@@ -136,7 +136,7 @@ ticks = 1000
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 999]
 frame_stride = 8
-frame_max_mean = 1.15  # measured 0.97
+frame_max_mean = 0.5  # measured 0.39
 frame_windows = [[808, 999, 0.3]]
 requires = ["inv[2] == 10:98", "cam == 2", "zm*.r1 == 10", "zm*.r0 == 7", "fgroom bit 3"]
 expect = "match"
@@ -154,7 +154,7 @@ ticks = 1000
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 999]
 frame_stride = 8
-frame_max_mean = 1.0  # measured 0.83
+frame_max_mean = 0.35  # measured 0.24
 frame_windows = [[808, 999, 0.3]]
 requires = ["inv[2] == a:1", "cam == 2", "zm*.r1 == 10", "zm*.r0 == 7", "fgroom bit 3"]
 expect = "match"
