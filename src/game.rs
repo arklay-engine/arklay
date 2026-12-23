@@ -4756,8 +4756,18 @@ impl GameState {
     }
 
     /// Store the current room camera id in both the camera state and the
-    /// BioCard byte the scripts read with `setb`/`cmpb`.
+    /// BioCard byte the scripts read with `setb`/`cmpb`. In RE 2 this is
+    /// `Cut_change` (`0x4C4E60`), which also points `Cut_check` at the cut's
+    /// own zones.
     pub fn set_camera_cut(&mut self, cut: usize) {
+        self.re2.cut_list = None;
+        self.re2.cut_changes = self.re2.cut_changes.wrapping_add(1);
+        self.write_camera_cut(cut);
+    }
+
+    /// The live cut alone (RE 2's `0x989EEA`), written with no `Cut_change`:
+    /// `Cut_check` stays on the list it was walking.
+    fn write_camera_cut(&mut self, cut: usize) {
         self.camera.current_cut = cut;
         self.set_byte(STATE_BYTE_ROOM_CAMERA, cut as u8);
     }
@@ -10495,7 +10505,9 @@ impl GameState {
                 Effect::Cut(next) => {
                     // `Bg_loadPC` doesn't touch `Cut_old`. The load is
                     // pending (`BYTE_0098F07B`) even for the cut on screen.
-                    self.set_camera_cut(usize::from(next));
+                    // The computer writes the live cut itself (`0x4D1170`),
+                    // with no `Cut_change`.
+                    self.write_camera_cut(usize::from(next));
                     self.re2.bg_load = true;
                     cut = Some(next);
                 }

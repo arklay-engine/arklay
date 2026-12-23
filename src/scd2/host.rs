@@ -108,6 +108,16 @@ pub struct Re2State {
     pub authored_var_cut: Option<u8>,
     /// Camera-table edits waiting for the room (`cut_be_set`, `cut_replace`).
     pub pending_cuts: Vec<CutEdit>,
+    /// The zone record `Cut_check` walks from (`0x988634`, which only
+    /// `Cut_change` writes) while it isn't the first that reads the live
+    /// cut: `Cut_replace` leaves it where it was when the live cut is its
+    /// first camera, on a list that now reads the second.
+    pub cut_list: Option<usize>,
+    /// How many times `Cut_change` has run ([`GameState::set_camera_cut`]),
+    /// so that a queued `cut_replace` knows whether one came after it.
+    ///
+    /// [`GameState::set_camera_cut`]: crate::game::GameState::set_camera_cut
+    pub cut_changes: u32,
     /// Collision-record edits waiting for the room (`sca_id_set`).
     pub pending_sca: Vec<(u8, u16)>,
     /// Floor-zone switches waiting for the room (`flr_set`): the zone and
@@ -454,8 +464,10 @@ pub enum CutEdit {
     /// `cut_be_set`: entry `index` of camera `cut`'s zones gets gate `value`.
     SetGate { cut: u8, index: u8, value: u8 },
     /// `cut_replace`: swap two camera ids across every zone's `cam_from` and
-    /// `cam_to`.
-    Replace { a: u8, b: u8 },
+    /// `cam_to`. `changes` is [`Re2State::cut_changes`] as the opcode ran:
+    /// its last step looks at the record `Cut_check` walks from, which a
+    /// `Cut_change` later in the same pass points anew.
+    Replace { a: u8, b: u8, changes: u32 },
     /// `Sce_Hikidashi`'s open: the corners of camera `cut`'s view quad
     /// (the first zone `Ccut_searc` finds for it), which the original writes
     /// through `Cut_change`'s pointer (`0x988634`).
@@ -1149,6 +1161,8 @@ impl Default for Re2State {
             var_cut: None,
             authored_var_cut: None,
             pending_cuts: Vec::new(),
+            cut_list: None,
+            cut_changes: 0,
             pending_sca: Vec::new(),
             pending_flr: Vec::new(),
             door_settling: false,
@@ -3956,6 +3970,7 @@ impl Host for GameHost<'_> {
             "cut_replace" => self.game.re2.pending_cuts.push(CutEdit::Replace {
                 a: at(0) as u8,
                 b: at(1) as u8,
+                changes: self.game.re2.cut_changes,
             }),
             "sca_id_set" => self.game.re2.pending_sca.push((at(0) as u8, at(1) as u16)),
             "flr_set" => self.game.re2.pending_flr.push((at(0) as u8, at(1) as u8)),

@@ -680,6 +680,7 @@ impl RoomSource {
             die_view_all: false,
             mask_table_cut: None,
             zone_group: None,
+            view_list: None,
             room_sfx: 0,
             ambient: self.ambient,
             lights: self.lights,
