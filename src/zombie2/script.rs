@@ -1407,12 +1407,13 @@ impl UserData for Api {
             Ok(super::guide_check(guides, x as i16, z as i16).unwrap_or(0xFF))
         });
         // `Goto00_ck`: 0 once within `rate`, or the way to turn.
-        // `Hit_ck_point4` of the body's place on the current cut's view
+        // `Hit_ck_point4` of the body's place on the view of the cut on screen
         // (`DWORD_00988630`); true when the cut has none.
         methods.add_method_mut("in_cut_view", |_, e, ()| {
             let em = e.em();
             let [x, _, z] = em.mover.player.pos;
-            Ok(em.mover.tick.room.in_cut_view(x, z).unwrap_or(true))
+            let cut = em.world.shown_cut;
+            Ok(em.mover.tick.room.in_view_of_cut(cut, x, z).unwrap_or(true))
         });
         methods.add_method_mut("goto_ck", |_, e, (x, z, rate): (i32, i32, i32)| {
             let body = &*e.em().mover.player;
@@ -10759,6 +10760,192 @@ mod tests {
             part_places(&skeleton, &own),
             [[0, -100, 0], [5, -227, 6], [0, -12, 0]]
         );
+    }
+
+    /// What HARD (`hard_mode`, `0x6805B1`) and ARRANGE MODE (`censorship_off`)
+    /// change in G1, G2 and G3.
+    mod g_hard {
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        const G1: &str = include_str!("../../games/re2/enemy/30/enemy.lua");
+        const G2: &str = include_str!("../../games/re2/enemy/31/enemy.lua");
+
+        fn g3() -> String {
+            super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"))
+        }
+
+        /// The inits' lives (`0x48a56a`, `0x490420`, `0x496ac4`): HARD's over
+        /// EASY's, as they write them in turn.
+        #[test]
+        fn the_forms_lives_by_difficulty() {
+            for (script, normal, easy, hard) in [
+                (G1, 500, 400, 800),
+                (G2, 700, 600, 1200),
+                (&g3(), 900, 750, 1400),
+            ] {
+                for (mode, life) in [
+                    ("", normal),
+                    ("EASY = true", easy),
+                    ("w.hard = true", hard),
+                    ("EASY = true w.hard = true", hard),
+                ] {
+                    let setup = format!(
+                        "{mode} w.last = {{}} function e:easy() return EASY or false end
+                         function e:kind() return 0 end
+                         function e:morph_weights() return 0, 0, 0, 0 end"
+                    );
+                    let (lua, _) = run(script, &setup, 1, &[]);
+                    assert_eq!(eval::<i64>(&lua, "return w.life"), life, "{mode}");
+                }
+            }
+        }
+
+        /// A player in reach of every blow, on a clip's hit frame.
+        const IN_REACH: &str = "
+            function e:kind() return w.kind or 0 end
+            function e:easy() return false end
+            function e:joint() return false end
+            function e:now_seq() return w.seq or 0x30000 end
+            function e:pos() return 0, 0, 0 end
+            function e:player_pos() return 0, 0, 0 end
+            function e:part_point() return 0, 0, 0 end
+            function e:drawn_part_point() return 0, 0, 0 end
+            function e:rot_apply() return 0, 0, 0 end
+            function e:rotate() return 0, 0 end
+            function e:speed() return 0, 0, 0 end
+            function e:dest() return 0, 0 end
+            function e:player_life() return 200 end
+            function e:cdir_player() return true end
+            function e:sca_struck() return false end
+            function e:morph_weights() return 0, 0, 0, 0 end
+            function e:sca_info() return nil end";
+
+        /// What each blow takes (`Pl_life_down`) on NORMAL, on HARD and in
+        /// ARRANGE MODE.
+        #[test]
+        fn the_forms_blows_by_difficulty() {
+            let g3 = g3();
+            for (what, script, start, normal, hard, arrange) in [
+                // G1: 0x48b465, 0x48b815 and 0x48f600.
+                ("lunge", G1, "w.r = { [0] = 1, 2, 1, 0 }", 30, 45, 30),
+                ("step in", G1, "w.r = { [0] = 1, 3, 1, 0 }", 15, 20, 20),
+                ("rise", G1, "w.r = { [0] = 3, 2, 3, 0 }", 30, 45, 30),
+                // G2: 0x49100a, 0x491b56, 0x493e00 and 0x492213.
+                ("swipe", G2, "w.r = { [0] = 1, 2, 1, 0 }", 15, 20, 20),
+                ("throw", G2, "w.r = { [0] = 1, 4, 6, 0 }", 15, 25, 15),
+                ("run by", G2, "w.r = { [0] = 1, 8, 1, 0 }", 30, 45, 30),
+                (
+                    "weak strike",
+                    G2,
+                    "w.kind = 1 w.r = { [0] = 1, 2, 1, 0 }",
+                    5,
+                    10,
+                    5,
+                ),
+                // G3: 0x49b14b, 0x49b24c (by the reach) and 0x498510.
+                (
+                    "swipe",
+                    &g3,
+                    "w.seq = 0x10000 w.r = { [0] = 1, 4, 1, 0 }",
+                    20,
+                    30,
+                    20,
+                ),
+                (
+                    "grip, near",
+                    &g3,
+                    "w.seq = 0x20000 w.r = { [0] = 1, 5, 1, 1 }",
+                    15,
+                    25,
+                    15,
+                ),
+                (
+                    "grip, far",
+                    &g3,
+                    "w.seq = 0x40000 w.r = { [0] = 1, 5, 1, 1 }",
+                    5,
+                    10,
+                    5,
+                ),
+                (
+                    "lunge",
+                    &g3,
+                    "w.seq = 0x10000 w.r = { [0] = 1, 6, 0, 3 }",
+                    5,
+                    10,
+                    5,
+                ),
+            ] {
+                for (mode, down) in [
+                    ("", normal),
+                    ("w.hard = true", hard),
+                    ("w.censorship_off = true", arrange),
+                ] {
+                    let setup = format!("{IN_REACH} {start} {mode}");
+                    let (_, log) = run(script, &setup, 1, &["pl_life_down"]);
+                    let first = format!("pl_life_down({down},");
+                    assert!(
+                        log.first().is_some_and(|call| call.starts_with(&first)),
+                        "{what} {mode}: {log:?}, not {down}"
+                    );
+                }
+            }
+        }
+
+        /// The life under which G1 speeds up (`FLAGS`' 4): 200, or 350 under
+        /// HARD (`0x48de9d`).
+        #[test]
+        fn g1_speeds_up_sooner_on_hard() {
+            for (hard, life, fast) in [
+                (false, 200, false),
+                (false, 199, true),
+                (true, 350, false),
+                (true, 349, true),
+            ] {
+                let setup = format!(
+                    "{IN_REACH} w.seq = 0 w.last = {{ [0] = 1, 1, 0, 0 }}
+                     w.r = {{ [0] = 2, 2, 0, 0 }} w.hard = {hard} w.life = {life}"
+                );
+                let (lua, _) = run(G1, &setup, 1, &[]);
+                let flags: i64 = eval(&lua, "return w.vars[3] & 4");
+                assert_eq!(flags != 0, fast, "hard {hard} life {life}");
+            }
+        }
+
+        /// G2's routine 8 (`0x493c90`), the swing at a player who runs by:
+        /// clip 9 from frame 1, clip 11 from its frame 10, 0x20 a tick to the
+        /// player and 0x20 more on the hit frames, and back to the walk with
+        /// `+0x21a` 10.
+        #[test]
+        fn g2_swings_at_a_runner() {
+            let calls = ["clip", "goto_player", "sound"];
+            let start = format!("{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 8, 0, 0 }}");
+            let (lua, log) = run(G2, &start, 1, &calls);
+            assert_eq!(
+                log[..3],
+                ["clip(9,1,7)", "goto_player(32)", "goto_player(32)"]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 1);
+            let swing = format!("{IN_REACH} w.r = {{ [0] = 1, 8, 1, 0 }}");
+            let (lua, log) = run(G2, &swing, 1, &calls);
+            assert_eq!(log[..3], ["goto_player(32)", "goto_player(32)", "sound(4)"]);
+            // `Timer2` counts the blood down from 5 on the hit's own tick.
+            let (blood, flags): (i64, i64) = eval(&lua, "return w.timers[2], w.vars[4]");
+            assert_eq!((blood, flags & 0x80), (4, 0x80));
+            // Unlike the throw, it neither marks the player (`FLAGS`' 0x40)
+            // nor stops its turn to them (`Timer3`).
+            assert_eq!(flags & 0x40, 0);
+            assert_eq!(eval::<i64>(&lua, "return w.timers[3] or 0"), 0);
+            let frame = format!("{swing} w.seq = 0 function e:move_cnt() return 10 end");
+            let (lua, log) = run(G2, &frame, 1, &["clip"]);
+            assert_eq!(log, ["clip(11,0,7)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.timers[3]"), 1);
+            let end = format!("{swing} w.seq = 0 function e:joint() return true end");
+            let (lua, log) = run(G2, &end, 1, &["set_damage_cnt"]);
+            let back: (i64, i64, i64) = eval(&lua, "return w.r[1], w.r[2], w.vars[2]");
+            assert_eq!(back, (1, 0, 10));
+            assert!(log.is_empty(), "its own `Damage_cnt` stays: {log:?}");
+        }
     }
 
     mod g1_landing {

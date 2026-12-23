@@ -1,0 +1,62 @@
+# room 303 in scenario B under HARD: g1_magnum_303, with the custom magnum every 20 ticks (oracle/re2.md, "G1")
+344 up
+380
+1128 right
+1132
+1134 aim
+1150 aim fire
+1155 aim
+1170 aim fire
+1175 aim
+1190 aim fire
+1195 aim
+1210 aim fire
+1215 aim
+1230 aim fire
+1235 aim
+1250 aim fire
+1255 aim
+1270 aim fire
+1275 aim
+1290 aim fire
+1295 aim
+1310 aim fire
+1315 aim
+1330 aim fire
+1335 aim
+1350 aim fire
+1355 aim
+1370 aim fire
+1375 aim
+1390 aim fire
+1395 aim
+1410 aim fire
+1415 aim
+1430 aim fire
+1435 aim
+1450 aim fire
+1455 aim
+1470 aim fire
+1475 aim
+1490 aim fire
+1495 aim
+1510 aim fire
+1515 aim
+1530 aim fire
+1535 aim
+1550 aim fire
+1555 aim
+1570 aim fire
+1575 aim
+1590 aim fire
+1595 aim
+1610 aim fire
+1615 aim
+1630 aim fire
+1635 aim
+1650 aim fire
+1655 aim
+1670 aim fire
+1675 aim
+1690 aim fire
+1695 aim

@@ -1,0 +1,103 @@
+# room 509 in scenario B under HARD: once G3's fight starts the player turns to it and shoots it with the magnum every 20 ticks (oracle/re2.md, "G3")
+780 right
+793
+795 aim
+815 aim fire
+820 aim
+835 aim fire
+840 aim
+855 aim fire
+860 aim
+875 aim fire
+880 aim
+895 aim fire
+900 aim
+915 aim fire
+920 aim
+935 aim fire
+940 aim
+955 aim fire
+960 aim
+975 aim fire
+980 aim
+995 aim fire
+1000 aim
+1015 aim fire
+1020 aim
+1035 aim fire
+1040 aim
+1055 aim fire
+1060 aim
+1075 aim fire
+1080 aim
+1095 aim fire
+1100 aim
+1115 aim fire
+1120 aim
+1135 aim fire
+1140 aim
+1155 aim fire
+1160 aim
+1175 aim fire
+1180 aim
+1195 aim fire
+1200 aim
+1215 aim fire
+1220 aim
+1235 aim fire
+1240 aim
+1255 aim fire
+1260 aim
+1275 aim fire
+1280 aim
+1295 aim fire
+1300 aim
+1315 aim fire
+1320 aim
+1335 aim fire
+1340 aim
+1355 aim fire
+1360 aim
+1375 aim fire
+1380 aim
+1395 aim fire
+1400 aim
+1415 aim fire
+1420 aim
+1435 aim fire
+1440 aim
+1455 aim fire
+1460 aim
+1475 aim fire
+1480 aim
+1495 aim fire
+1500 aim
+1515 aim fire
+1520 aim
+1535 aim fire
+1540 aim
+1555 aim fire
+1560 aim
+1575 aim fire
+1580 aim
+1595 aim fire
+1600 aim
+1615 aim fire
+1620 aim
+1635 aim fire
+1640 aim
+1655 aim fire
+1660 aim
+1675 aim fire
+1680 aim
+1695 aim fire
+1700 aim
+1715 aim fire
+1720 aim
+1735 aim fire
+1740 aim
+1755 aim fire
+1760 aim
+1775 aim fire
+1780 aim
+1795 aim fire

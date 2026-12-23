@@ -1534,6 +1534,9 @@ pub struct World<'a> {
     pub swarm: &'a mut [u32; 4],
     /// `fg_common`'s `0xa4`, which takes some life off a licker.
     pub common_a4: bool,
+    /// The cut whose view quad `DWORD_00988630` holds: the one the last tick's
+    /// `Swap_Cbuff` loaded (`Bg_loadPC`), not one this tick changed to.
+    pub shown_cut: usize,
     /// `DWORD_009888d8`'s low byte: which draw buffer this frame fills.
     pub draw_buffer: u8,
     /// `(scd_var_stage + 1) * 0x100 + scd_var_room`.
