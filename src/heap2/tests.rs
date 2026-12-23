@@ -636,6 +636,26 @@ fn rbj_reset_forgets_a_table_it_cannot_walk() {
     assert_eq!(heap.top, None);
 }
 
+/// The original walks an RDT whose sections lie in another order too and moves `Mem_top`, so where
+/// the next work goes isn't known; a room with no RBJ section keeps its own.
+#[test]
+fn rbj_reset_forgets_mem_top_when_the_sections_are_out_of_order() {
+    for (effects, top) in [(0x700u32, None), (0x880, Some(0x900))] {
+        let mut room = rbj_room();
+        room[8..12].copy_from_slice(&effects.to_le_bytes());
+        if top.is_some() {
+            room[8 + 22 * 4..12 + 22 * 4].fill(0);
+        }
+        let files = files(vec![(rdt_entry("1000"), room)]);
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        assert_eq!(heap.top, Some(0x900));
+        heap.rbj_reset(0x8000_0000);
+        assert_eq!(heap.top, top);
+        assert_eq!(heap.image.word(0x900).is_some(), top.is_some());
+    }
+}
+
 #[test]
 fn the_computers_work_is_unknown() {
     let files = files(vec![(rdt_entry("2000"), rdt(0x8000, 0x100))]);

@@ -311,11 +311,12 @@ struct Model {
     parts: usize,
 }
 
-/// Where a room's RDT has its RBJ section (`rdt + 0x60`) and its section 2 (`rdt + 0x10`), which
-/// `Replace_rdt` leaves alone.
+/// Where a room's RDT has its RBJ section (`rdt + 0x60`), its section 0 (`rdt + 8`) and its section
+/// 2 (`rdt + 0x10`), which `Replace_rdt` leaves alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RbjSections {
     rbj: usize,
+    effects: usize,
     end: usize,
 }
 
@@ -395,8 +396,11 @@ impl Heap {
         self.rbj = section(22)
             .filter(|&rbj| rbj != 0)
             .zip(section(0))
-            .filter(|&(rbj, effects)| rbj < effects && effects <= top)
-            .map(|(rbj, _)| RbjSections { rbj, end: top });
+            .map(|(rbj, effects)| RbjSections {
+                rbj,
+                effects,
+                end: top,
+            });
         self.top = Some(top).filter(|&top| top < CAP);
     }
 
@@ -410,10 +414,15 @@ impl Heap {
             return;
         };
         let image = Arc::make_mut(&mut self.image);
-        self.top = replace_rdt(image, sections, dropped).filter(|&top| top < CAP);
+        let RbjSections { rbj, effects, end } = sections;
+        self.top = if rbj < effects && effects <= end {
+            replace_rdt(image, sections, dropped).filter(|&top| top < CAP)
+        } else {
+            None
+        };
         if self.top.is_none() {
-            // A table no room has: what it would move is unknown.
-            image.forget(sections.rbj, sections.end.saturating_sub(sections.rbj));
+            // A table or an order of the sections no room has: what it would move is unknown.
+            image.forget(rbj, usize::MAX / 2);
         }
     }
 
@@ -706,7 +715,7 @@ fn set_parts(image: &mut Image, at: usize, parts: usize) -> usize {
 /// [`crate::rdt2::replace::replace_rdt`] on the image, whose RDT is at its start with its offsets
 /// made pointers: returns `Mem_top`, or `None` when the RDT isn't one it can walk.
 fn replace_rdt(image: &mut Image, sections: RbjSections, dropped: u32) -> Option<usize> {
-    let RbjSections { rbj, end } = sections;
+    let RbjSections { rbj, end, .. } = sections;
     let raw = |at: usize| Some(image.word(at)?.wrapping_sub(BASE));
     let header = [
         (8, raw(8)?),

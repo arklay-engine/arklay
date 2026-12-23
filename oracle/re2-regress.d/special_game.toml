@@ -18,20 +18,46 @@ input = "special_4th_game.txt"
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,res,rest,rfade,rmus"
 # `Result` runs in `Game_loop`'s place from 17203: his clock, rank and counts, to the last piece of the text.
 late_fields = [17203, "room,rng,res,rest,rfade,rmus"]
-# The vines' `dir` over the load into each room with ivies (205, 207, 110) is what their memory held (oracle/re2-deviations.md, "Plants"),
-# and the blood off an ivy's head starts a few units off, its twist not being modelled (#876), from 207's and 110's three hits to its landing.
+# The vines' `dir` over the load into each room with ivies (205, 207, 110) is what their memory held (oracle/re2-deviations.md, "Plants"); `ignore`
+# takes no column of a row, so the vines' whole rows go for those 18 held ticks, in which nothing of theirs moves.
 ignore = [
     [7637, 7654, "zm3"], [7637, 7654, "zm4"], [7637, 7654, "zm5"], [7637, 7654, "zm6"], [7637, 7654, "zm7"], [7637, 7654, "zm8"], [7637, 7654, "zm9"],
     [7637, 7654, "zm10"], [8760, 8777, "zm3"], [8760, 8777, "zm4"], [8760, 8777, "zm5"], [8760, 8777, "zm6"], [8760, 8777, "zm7"], [8760, 8777, "zm8"],
     [11073, 11090, "zm3"], [11073, 11090, "zm4"], [11073, 11090, "zm5"], [11073, 11090, "zm6"], [11073, 11090, "zm7"], [11073, 11090, "zm8"],
-    [8894, 8937, "esp92"], [8894, 8937, "esp94"], [8894, 8937, "esp95"],
-    [11397, 11447, "esp80"], [11397, 11447, "esp84"], [11397, 11447, "esp89"], [11397, 11447, "esp90"],
-    [12103, 12141, "esp90"], [12103, 12141, "esp94"], [12141, "espn"], [12141, "espk"],
 ]
 frames = [1276, 18128]
 frame_stride = 32
-# 0.28 measured
-frame_max_mean = 0.4
+# 0.23 measured
+frame_max_mean = 0.35
+# Each room on its own, about 0.1 above what was measured.
+frame_windows = [
+    [1277, 2538, 0.25], # 404
+    [2539, 3101, 0.31], # 403
+    [3102, 3384, 0.37], # 40B
+    [3385, 3668, 0.35], # 402
+    [3669, 3799, 0.23], # 31A
+    [3800, 4298, 0.32], # 319
+    [4299, 4565, 0.22], # 316
+    [4566, 4935, 0.21], # 311
+    [4936, 5629, 0.25], # 30F
+    [5630, 6509, 0.23], # 30B
+    [6510, 6697, 0.33], # 30A
+    [6698, 6925, 0.18], # 300
+    [6926, 7214, 0.29], # 301
+    [7215, 7635, 0.24], # 304
+    [7636, 8758, 0.44], # 305
+    [8759, 9131, 2.4], # 307, whose plants stand close to the camera: their skins' bend (#876)
+    [9132, 9584, 0.21], # 20C
+    [9585, 10672, 0.27], # 214
+    [10673, 10925, 0.35], # 213
+    [10926, 11071, 0.22], # 212
+    [11072, 13195, 0.17], # 210
+    [13196, 13649, 0.5], # 20F
+    [13650, 15023, 0.4], # 20A
+    [15024, 15527, 0.31], # 209
+    [15528, 17202, 0.16], # 21C
+    [17203, 18128, 0.1], # the results
+]
 requires = ["pl[0] == 12", "res", "clk[1] == 22"]
 expect = "match"
 record = ""

@@ -1403,8 +1403,8 @@ impl GameState {
                     page.amount = share.map_or(0, |shift| max >> shift);
                     page.panel.mode = mode;
                     if mode != 1 {
-                        // Only the script's `Sce_heal` and `Sce_poison_clr`
-                        // end the timer too.
+                        // Of what cures in play, only the script's `Sce_heal`
+                        // and `Sce_poison_clr` end the timer too, not a herb.
                         self.re2.player.poisoned = false;
                     }
                     page.goto(4);

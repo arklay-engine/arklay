@@ -168,7 +168,7 @@ api:set_player_pos(-5066, -7200, -6005)
 api:set_player_angle(136)
 api:set_room_camera(7)
 -- the speeds the original's zombie works in 405 hold from memory (oracle/re2-deviations.md, "What a zombie's slot held
--- before"): its `rbj_reset` leaves arklay's memory unknown there, and slot 2's `Spd_x`, over 10, rings the water
+-- before"), which arklay follows for a zombie's `Dest` but not its speeds; slot 2's `Spd_x`, over 10, rings the water
 -- under it as it gets up (`Em_Zombie`)
 api:set_re2_enemy_speed("405:0", -8420, 0, -11749)
 api:set_re2_enemy_speed("405:1", -11692, 0, -18350)
