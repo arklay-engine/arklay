@@ -42,8 +42,9 @@ const LIGHT_TOP: u8 = 0xDD;
 const STEP: u16 = 0x200;
 
 /// Claire's part 0x13 (`FUN_004eaae0`), past her ponytail: its place on her
-/// right hand.
+/// right hand, part 0xB.
 const CLAIRE_HAND_PART: [i32; 3] = [0x40, 0x3C0, 0];
+const RIGHT_HAND: usize = 0xB;
 
 /// A work's model: its PLD with the weapon's texels, and an empty room for
 /// the routines' [`Tick`].
@@ -280,7 +281,7 @@ impl ExModel {
             .collect();
         // `Ex_pl_after`'s `Op_PartsSort05`.
         if self.id() == 1
-            && let Some(&hand) = joints.get(crate::weapons::WEAPON_JOINT)
+            && let Some(&hand) = joints.get(RIGHT_HAND)
         {
             self.with(assets, |mover| {
                 mover.swing_hair(Some(crate::hair2::Hair::Ponytail));
@@ -549,7 +550,8 @@ mod tests {
         body.skeleton.relative[8] = [30, -1000, 0];
         body.skeleton.relative[11] = [300, -500, 100];
         for keyframe in &mut body.keyframes {
-            keyframe.rotations = vec![[0x180, 0, 0x90]];
+            keyframe.rotations = vec![[0; 3]; 15];
+            keyframe.rotations[0] = [0x180, 0, 0x90];
         }
         claire.animate(Some(&wide));
         let joints = claire.sort(&wide);

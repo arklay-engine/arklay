@@ -150,6 +150,7 @@ impl GameSession {
                     self.re2_stopped_enemy_pass(pack);
                     self.re2_stopped_frame_draw(true);
                     self.re2_stopped_areas();
+                    self.swing_re2_hair_stopped();
                 }
             }
             Re2Config::Open(_) => self.start_re2_config(pack, ui),

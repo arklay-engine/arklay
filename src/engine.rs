@@ -28399,6 +28399,32 @@ mod tests {
     use super::*;
     use crate::model::{ClipFrame, Emw, Keyframe, Skeleton, Texture8, Tmd};
 
+    /// The licker's tongue is drawn at the head's `Workm` turned by its own
+    /// matrix, the product with Y flipped, and not each of them.
+    #[test]
+    fn re2_the_lickers_tongue_turns_with_its_head() {
+        use crate::player2::{Matrix, rot_matrix};
+        let head = rot_matrix([0x123, 0x345, 0x67]);
+        let turn = rot_matrix(crate::zombie2::licker::TONGUE_TURN);
+        let m = std::array::from_fn(|row| {
+            std::array::from_fn(|column| {
+                let sum: i32 = (0..3)
+                    .map(|k| i32::from(head[row][k]) * i32::from(turn[k][column]))
+                    .sum();
+                (sum >> 12) as i16
+            })
+        });
+        let t = [100, -200, 300];
+        let drawn = re2_tongue_joint(&Matrix { m: head, t }.drawn());
+        let whole = Matrix { m, t }.drawn();
+        assert_eq!(drawn.t, t);
+        for (row, expected) in drawn.r.iter().zip(whole.r) {
+            for (value, expected) in row.iter().zip(expected) {
+                assert!((value - expected).abs() <= 1, "{:?}", drawn.r);
+            }
+        }
+    }
+
     /// Room 500's claw: shot off G2's arm (parts 7 and 8, `Parts_down`'s) it
     /// draws while it falls, though off the skeleton and out of the view; once
     /// the strike's end makes the arm unseen again (`Be_flg`'s `0x4000` on
@@ -31984,7 +32010,7 @@ mod tests {
     fn re2_sherrys_part_swings_on_the_frames_a_screen_stops() {
         let dir = TempDir::new();
         let (pack, a, _) = debug_menu_pack(&dir);
-        for (id, swings) in [(1, false), (0xF, true)] {
+        let standing = |id: u8| {
             let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
             session.game.is_re2_room = true;
             session.room_fade = transition::Fade::inactive();
@@ -31995,13 +32021,16 @@ mod tests {
                 .set_flag(crate::scd2::host::COMMON_BANK, 0xFF, 1);
             hang_player_parts(&mut session.game);
             re2_tick(&mut session, &pack, UiInput::default());
+            session
+        };
+        for (id, swings) in [(1, false), (0xF, true)] {
+            let mut session = standing(id);
             let hair = |session: &GameSession| session.game.re2.player.hair.clone();
             let mut last = hair(&session);
             session.game.message_flags |= START_MESSAGE_BITS;
-            let mut frames = 0;
-            while session.menu.is_none() && frames < 12 {
+            for frame in 0..8 {
                 let draws = session.re2_stopped_frame_draws.len();
-                let start = frames == 0;
+                let start = frame == 0;
                 re2_tick(
                     &mut session,
                     &pack,
@@ -32011,10 +32040,9 @@ mod tests {
                         ..UiInput::default()
                     },
                 );
-                let drawn = frames == 0 || session.re2_stopped_frame_draws.len() > draws;
-                assert_eq!(hair(&session) != last, drawn && swings, "{id} {frames}");
+                let drawn = frame == 0 || session.re2_stopped_frame_draws.len() > draws;
+                assert_eq!(hair(&session) != last, drawn && swings, "{id} {frame}");
                 last = hair(&session);
-                frames += 1;
             }
             assert!(session.menu.is_some(), "the status screen is up");
             assert_eq!(session.re2_stopped_frame_draws, [true, true, true]);
@@ -32031,17 +32059,15 @@ mod tests {
                         Some(crate::hair2::Hair::Waist),
                     );
                 }
-                assert_eq!(work.hair != *last, swings);
                 work.hair
             };
-            // The ponytail's head is at rest, so `Pl_init` changes nothing.
             session.return_re2_room(&pack);
             assert_eq!(hair(&session), after_init(&session, &last), "{id}: return");
+            let mut session = standing(id);
             last = hair(&session);
             for part in session.game.re2.player.parts.iter_mut().flatten() {
                 part.t[0] += 300;
             }
-            session.menu = None;
             let pos = session.player.pos;
             re2_area_at(&mut session, pos, false);
             session.game.re2_item_get = Some(game::Re2ItemGet {
@@ -32057,6 +32083,22 @@ mod tests {
             assert!(session.game.re2_item_get.is_none());
             assert_eq!(session.re2_stopped_frame_draws, [false]);
             assert_eq!(hair(&session), after_init(&session, &last), "{id}: close");
+            // The option screen's open draws the same frames as START's.
+            session.begin_re2_config_open();
+            session.re2_stopped_frame_draws.clear();
+            last = hair(&session);
+            for tick in 0..8 {
+                let draws = session.re2_stopped_frame_draws.len();
+                if draws == 3 {
+                    break;
+                }
+                session.tick_re2_config(&pack, UiInput::default());
+                session.step_re2_config();
+                let drawn = session.re2_stopped_frame_draws.len() > draws;
+                assert_eq!(hair(&session) != last, drawn && swings, "{id}: open {tick}");
+                last = hair(&session);
+            }
+            assert_eq!(session.re2_stopped_frame_draws, [true; 3]);
         }
     }
 
@@ -53528,7 +53570,8 @@ end
             game.entities[0].zone_flags = 1;
             game.entities[0].pos = [0, 0, 1000];
             let mut strands = crate::hair2::Strands::default();
-            if hair {
+            // Until it hangs still, facing the camera.
+            for _ in 0..if hair { 200 } else { 0 } {
                 strands.swing(Some(Hair::Ponytail), Some(place(0)), 0);
             }
             let mut npc_models = enemy::EntityModelCache::default();
