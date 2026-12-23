@@ -262,6 +262,8 @@ const NOISE_STEP: u8 = 2;
 /// A running step's noise: the run, the stairs and the climb.
 const NOISE_RUN: u8 = 4;
 pub const FRAME_FOOTSTEP_ALT: u32 = 0x2000;
+/// The bit of the clip G4's bite throws the player with: a footfall.
+const FRAME_THROWN_STEP: u32 = 0x10000;
 
 /// The scripted walks' constant speeds by character id (`Spl_sce04`..`08`).
 const SCE_WALK_SPEED: [i16; 16] = [
@@ -8445,7 +8447,7 @@ impl Mover<'_, '_> {
                 }
                 self.em37_slide();
                 if again && matches!(self.work.move_cnt, 3 | 0xB) {
-                    self.foot_down(2, false);
+                    self.foot_down(2, true);
                 }
             }
             2 => {
@@ -8730,7 +8732,7 @@ impl Mover<'_, '_> {
                 if self.work.move_cnt == 3 {
                     self.work.sounds.push(0x402_0001);
                 }
-                self.footstep(2);
+                self.throw_footfall();
             }
             5 | 6 => {
                 if self.work.routine[2] == 5 {
@@ -8856,7 +8858,7 @@ impl Mover<'_, '_> {
                 if self.work.move_cnt == 3 {
                     self.work.sounds.push(0x402_0001);
                 }
-                self.footstep(2);
+                self.throw_footfall();
                 self.work.bank = Bank::Held;
                 self.spd_get();
                 self.joint_move_late(0x400);
@@ -9123,6 +9125,15 @@ impl Mover<'_, '_> {
             // The callers' foot: part 4 or 7 by the frame's other bit.
             let right = self.work.now_seq & FRAME_FOOTSTEP_ALT != 0;
             self.foot_down(sound_type, right);
+        }
+    }
+
+    /// `Snd_se_walk(2, 0, w)` on a frame of the throw's clip with
+    /// [`FRAME_THROWN_STEP`] (`0x4A2AB5` and `0x4A31B0`). The foot, 0, isn't
+    /// part 4, which makes it the right one.
+    fn throw_footfall(&mut self) {
+        if self.work.now_seq & FRAME_THROWN_STEP != 0 {
+            self.foot_down(2, true);
         }
     }
 
@@ -13541,9 +13552,10 @@ mod tests {
         });
         assert_eq!(setup.work.sounds.last(), Some(&0x400_0001));
         assert_eq!(rnd.0, expected.0, "no blood in the jaws");
-        // The throw's frames 4 and 9 are footfalls.
-        for frame in [4, 9] {
-            setup.clips[2].frames[frame].flags = FRAME_FOOTSTEP;
+        // The throw's frames 4 and 9 are footfalls, of the right foot; the
+        // walks' mark, on frame 6, isn't one here.
+        for (frame, mark) in [(4, 0x10000), (6, FRAME_FOOTSTEP), (9, 0x10000)] {
+            setup.clips[2].frames[frame].flags = mark;
         }
         setup.player.take_footsteps();
         let mut frames = Vec::new();
@@ -13573,7 +13585,9 @@ mod tests {
             frames.push(frame);
             assert!(frames.len() < 100, "the throw never ended");
         }
-        assert_eq!(setup.player.take_footsteps().len(), 2);
+        let steps = setup.player.take_footsteps();
+        let steps: Vec<_> = steps.iter().map(|s| (s.sound_type, s.right)).collect();
+        assert_eq!(steps, [(2, true); 2]);
         assert_eq!(frames.len(), 0x23, "{frames:?}");
         assert_eq!(setup.player.angle, 0x400 + 100);
         assert_eq!(setup.work.be_flg & BE_NO_SCA, 0);
@@ -13641,7 +13655,18 @@ mod tests {
             expected.draw();
         }
         assert_eq!(rnd.0, expected.0, "the thrown clip's first tick bleeds");
+        // As above: two footfalls, and the walks' mark is none.
+        for (frame, mark) in [(4, 0x10000), (6, FRAME_FOOTSTEP), (9, 0x10000)] {
+            setup.clips[2].frames[frame].flags = mark;
+        }
+        setup.player.take_footsteps();
         let thrown_from = setup.player.pos;
+        run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
+            work.routine[2] == 5
+        });
+        let steps = setup.player.take_footsteps();
+        let steps: Vec<_> = steps.iter().map(|s| (s.sound_type, s.right)).collect();
+        assert_eq!(steps, [(2, true); 2]);
         run_held_with(&mut setup, &mut life, g4, &mut rnd, |work| {
             work.routine[0] == MODE_MOVE
         });
@@ -13823,8 +13848,10 @@ mod tests {
             run_held_by_arm(&mut setup, &mut life, |work| work.routine[2] == 2);
             assert_eq!((setup.work.move_no, setup.work.timers[0]), (3, 0xF));
             // Both clips pass frame 11; only the second's has the footfalls.
-            let steps = setup.player.take_footsteps().len();
-            assert_eq!(steps, if one == 4 { 2 } else { 0 });
+            // Their foot is 0, which counts as the right one.
+            let steps = setup.player.take_footsteps();
+            assert_eq!(steps.len(), if one == 4 { 2 } else { 0 });
+            assert!(steps.iter().all(|step| step.right));
             for left in (0..0xF).rev() {
                 run_held_by_arm(&mut setup, &mut life, |_| true);
                 assert_eq!((setup.work.routine[2], setup.work.timers[0]), (2, left));
