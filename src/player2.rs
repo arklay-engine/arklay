@@ -5974,7 +5974,7 @@ impl Mover<'_, '_> {
         }
         if self.work.timer0 < 8 {
             self.work.timer0 += 1;
-            self.player.angle = self.player.angle.wrapping_add(0x100) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_add(0x100);
         } else {
             self.set_routine(MOVE_IDLE);
         }
@@ -7855,7 +7855,7 @@ impl Mover<'_, '_> {
         let target = direction_ck(self.player.pos[0], self.player.pos[2], x, z);
         self.player.angle = goto(self.player.angle, target, 0x800);
         if self.work.routine[1] & 1 != 0 {
-            self.player.angle = self.player.angle.wrapping_add(0x800) & 0xFFF;
+            self.player.angle = self.player.angle.wrapping_add(0x800);
             self.work.timers[0] = 0;
         }
     }
@@ -8524,7 +8524,7 @@ impl Mover<'_, '_> {
                     self.held_clip(9, 0);
                     self.work.routine[2] = 7;
                     if back != 0 {
-                        self.player.angle = self.player.angle.wrapping_add(0x800) & 0xFFF;
+                        self.player.angle = self.player.angle.wrapping_add(0x800);
                         self.work.timers[0] = 0x800;
                     }
                 }
@@ -9530,8 +9530,11 @@ pub(crate) fn direction_ck(from_x: i32, from_z: i32, to_x: i32, to_z: i32) -> u1
     ((-(catan(dz.wrapping_mul(0x1000) / dx) + half_turn)) & 0x0FFF) as u16
 }
 
-/// The turn in `Goto00` and `Goto01`: step `rate` toward `target`, landing on
-/// it when close. A negative rate faces away from it.
+/// The turn in `Goto00` (`0x4B23C0`) and `Goto01` (`0x4B24A0`): step `rate`
+/// toward `target`, landing on it when close. A negative rate faces away from
+/// it. Only the error is taken to twelve bits: the step is added to or taken
+/// from the whole word, so a body that turns past 0 or 0x1000 keeps a
+/// `Cdir_y` outside them, which a script's `member_cmp` reads.
 pub(crate) fn goto(angle: u16, target: u16, rate: i32) -> u16 {
     let (target, rate) = if rate < 0 {
         (target.wrapping_sub(0x800) & 0x0FFF, -rate)
@@ -9548,7 +9551,7 @@ pub(crate) fn goto(angle: u16, target: u16, rate: i32) -> u16 {
     } else {
         stepped
     };
-    (stepped & 0x0FFF) as u16
+    stepped as u16
 }
 
 /// A value of the tables `Spl_sce*` and `Plc_dest` keep by character.
@@ -16885,5 +16888,23 @@ mod tests {
         assert_eq!(goto(0, 0x100, 0x30), 0x30);
         assert_eq!(goto(0x100, 0, 0x30), 0xD0);
         assert_eq!(goto(0xFF0, 0x10, 0x30), 0x10);
+    }
+
+    /// `Goto00` (`0x4B23C0`) and `Goto01` take only the error to twelve
+    /// bits: the step is added to or taken from the whole word, so a turn
+    /// past 0 leaves `Cdir_y` negative and one past 0x1000 above it, and the
+    /// next turn goes on from there (#1105).
+    #[test]
+    fn goto_steps_the_whole_word() {
+        assert_eq!(goto(0x10, 0xE00, 0x30), 0xFFE0, "left past 0");
+        assert_eq!(goto(0xFFE0, 0xE00, 0x30), 0xFFB0, "and on from there");
+        assert_eq!(goto(0xFF0, 0x200, 0x30), 0x1020, "right past 0x1000");
+        assert_eq!(goto(0x1020, 0x200, 0x30), 0x1050);
+        // Close to the target the word is the target's, whatever it was.
+        assert_eq!(goto(0x1020, 0x30, 0x30), 0x30);
+        assert_eq!(goto(0xFFE0, 0xFD0, 0x30), 0xFD0);
+        // Facing away takes the reversed target to twelve bits and steps
+        // the whole word all the same.
+        assert_eq!(goto(0x10, 0x600, -0x30), 0xFFE0);
     }
 }

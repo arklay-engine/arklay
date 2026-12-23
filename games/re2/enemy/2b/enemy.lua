@@ -238,7 +238,7 @@ local function throw_player(e)
         e:player_goto_angle(e:angle(), 0x200)
         e:pl_set_routine_at(1, 2)
     else
-        e:player_goto_angle((e:angle() - 0x800) & 0xFFF, 0x200)
+        e:player_goto_angle(e:angle() - 0x800, 0x200)
     end
     e:pl_hold()
 end
@@ -526,9 +526,8 @@ local function impale(e)
         if e:move_cnt() == 0xB then
             e:pl_set_routine(5, 0, 0, 0)
             e:pl_hold()
-            -- The original stores the sum as it is; `set_player_angle`
-            -- keeps the player's facing to 12 bits.
-            e:set_player_angle((e:angle() + 0x800) & 0xFFF)
+            -- The original stores the sum as it is.
+            e:set_player_angle(e:angle() + 0x800)
             e:pl_set_base()
             for part = 8, 11 do
                 e:set_part_rgb(part, 0x5050D0)

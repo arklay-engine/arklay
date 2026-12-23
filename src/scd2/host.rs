@@ -2894,6 +2894,9 @@ const WK_OBJECT: i64 = 4;
 const MEMBER_POS_X: usize = 0x0B;
 /// The member that reads and writes `cdir.y`.
 const MEMBER_ANGLE: u8 = 0x0F;
+/// `Cdir_x` and `Cdir_z`, the words either side of it.
+const MEMBER_CDIR_X: u8 = 0x0E;
+const MEMBER_CDIR_Z: u8 = 0x10;
 /// `nFloor` (`+0x106`).
 const MEMBER_FLOOR: u8 = 0x11;
 /// `Sca_old_x` (`+0x118`): where `Sca_ck_em` takes the body to have come from.
@@ -4162,10 +4165,15 @@ impl Host for GameHost<'_> {
                     character.body.pos = pos;
                 }
             }
+            // `Dir_set` (`0x4E61E0`) writes `Cdir_x`, `Cdir_y` and `Cdir_z`.
             "dir_set" if self.task_character(task).is_some() => {
-                let angle = at(2) as u16;
+                let [x, angle, z] = [at(1) as u16, at(2) as u16, at(3) as u16];
                 if let Some(character) = self.task_character(task) {
                     character.body.angle = angle;
+                    character.work.tilt = [x as i16, z as i16];
+                    if let Some(zombie) = character.zombie.as_mut() {
+                        zombie.tilt = [x, z];
+                    }
                 }
             }
             "plc_motion" if self.task_character(task).is_some() => {
@@ -4725,6 +4733,12 @@ fn character_member(character: &Character, member: u8) -> Option<i32> {
             .zombie
             .as_ref()
             .map(|zombie| i32::from(zombie.floor)),
+        // An enemy's `Cdir_x` and `Cdir_z` are the pair its routine turns
+        // and its matrix takes.
+        MEMBER_CDIR_X | MEMBER_CDIR_Z if character.zombie.is_some() => character
+            .zombie
+            .as_ref()
+            .map(|zombie| i32::from(zombie.tilt[usize::from(member - MEMBER_CDIR_X) / 2] as i16)),
         MEMBER_TYPE => Some(i32::from(character_kind(character))),
         _ => crate::player2::member(&character.work, member),
     }
@@ -4757,6 +4771,8 @@ pub(crate) fn become_zombie(character: &mut Character, slot: u8) {
     zombie.dead_flag = dead;
     // The work is the scene character's, so `Root_ck` goes on from its turn.
     zombie.set_sight_turn(character.work.root_turn);
+    // And its `Cdir_x` and `Cdir_z` are what a script left there.
+    zombie.tilt = character.work.tilt.map(|axis| axis as u16);
     character.zombie = Some(zombie);
     character.body.radius = 0x1C2;
 }
@@ -4789,6 +4805,12 @@ fn set_character_member(character: &mut Character, member: u8, value: i32) {
         MEMBER_FLOOR if character.zombie.is_some() => {
             if let Some(zombie) = character.zombie.as_mut() {
                 zombie.floor = value as u8;
+            }
+            crate::player2::set_member(&mut character.work, member, value);
+        }
+        MEMBER_CDIR_X | MEMBER_CDIR_Z if character.zombie.is_some() => {
+            if let Some(zombie) = character.zombie.as_mut() {
+                zombie.tilt[usize::from(member - MEMBER_CDIR_X) / 2] = value as u16;
             }
             crate::player2::set_member(&mut character.work, member, value);
         }
@@ -5865,6 +5887,49 @@ mod tests {
         let character = game.re2.characters.0[0].as_ref().unwrap();
         assert_eq!(character.work.sce_free[3], 5);
         assert_eq!(character.work.dest, [7, 8]);
+    }
+
+    /// `Member_set_branch` (`0x4E62A0`) and `Load_member_branch`
+    /// (`0x4E6700`) write and read `Cdir_x` and `Cdir_z` (members 0x0E and
+    /// 0x10) as signed words on any work. An enemy's are the pair its matrix
+    /// takes; a scene character's are the work's, which it keeps when a
+    /// script makes it a zombie (#1105).
+    #[test]
+    fn members_0e_and_10_are_a_characters_cdir_x_and_z() {
+        let mut game = GameState::default();
+        let zombie = [0, 3, 0x1F, 0, 0x40, 0, 0, 1, 255, 32000, 0, 29000, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &zombie);
+        exec(&mut game, "work_set", &[WK_ENEMY, 3]);
+        exec(&mut game, "member_set", &[i64::from(MEMBER_CDIR_X), -0x100]);
+        exec(&mut game, "member_set", &[i64::from(MEMBER_CDIR_Z), 0x1234]);
+        let character = game.re2.characters.0[3].as_mut().unwrap();
+        assert_eq!(character.zombie.as_ref().unwrap().tilt, [0xFF00, 0x1234]);
+        assert_eq!(character_member(character, MEMBER_CDIR_X), Some(-0x100));
+        assert_eq!(character_member(character, MEMBER_CDIR_Z), Some(0x1234));
+        // What its routine turned since is what a script reads.
+        character.zombie.as_mut().unwrap().tilt = [0x40, 0xFFC0];
+        assert_eq!(character_member(character, MEMBER_CDIR_X), Some(0x40));
+        assert_eq!(character_member(character, MEMBER_CDIR_Z), Some(-0x40));
+
+        let marvin = [0, 4, 0x50, 0, 0x40, 2, 0, 1, 255, 32000, 0, 29000, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &marvin);
+        exec(&mut game, "work_set", &[WK_ENEMY, 4]);
+        exec(&mut game, "member_set", &[i64::from(MEMBER_CDIR_X), 0x80]);
+        exec(&mut game, "member_set", &[i64::from(MEMBER_CDIR_Z), -0x80]);
+        exec(&mut game, "member_set", &[i64::from(MEMBER_ID), 0x10]);
+        let character = game.re2.characters.0[4].as_mut().unwrap();
+        assert_eq!(character.work.tilt, [0x80, -0x80]);
+        assert_eq!(character_member(character, MEMBER_CDIR_Z), Some(-0x80));
+        become_zombie(character, 4);
+        assert_eq!(character.zombie.as_ref().unwrap().tilt, [0x80, 0xFF80]);
+        // `Dir_set` (`0x4E61E0`) writes all three words: room 301's scene
+        // rolls a body a quarter turn with `dir_set(0, 0, 352, 1024)`.
+        exec(&mut game, "work_set", &[WK_ENEMY, 4]);
+        exec(&mut game, "dir_set", &[0, 0, 352, 1024]);
+        let character = game.re2.characters.0[4].as_ref().unwrap();
+        assert_eq!(character.body.angle, 352);
+        assert_eq!(character.work.tilt, [0, 1024]);
+        assert_eq!(character.zombie.as_ref().unwrap().tilt, [0, 1024]);
     }
 
     /// Room 112's window scene (`main_27`, `main_2C`) gives each zombie

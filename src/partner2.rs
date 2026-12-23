@@ -2257,7 +2257,7 @@ impl Auto<'_, '_, '_, '_> {
 
     /// `Aida_mv0b_br_1` (`0x4f4880`): turn to Claire's back, then stand.
     fn aida_mv0b_br_1(&mut self) {
-        let back = self.w.player_angle.wrapping_add(0x800) & 0xFFF;
+        let back = self.w.player_angle.wrapping_add(0x800);
         if turn_within(self.m.player.angle, back, 0x50) == 0 {
             self.set(MV_STAND, 0);
         } else {
@@ -3208,8 +3208,26 @@ mod tests {
         assert!(turn == 0x780 || turn == 0x880, "{turn:#x}");
         rig.with_auto(|auto| auto.ada_mv02_br());
         assert_eq!(rig.partner.stuck, WALL_TURN_TICKS - 1);
+        // `Goto01` steps the whole word: a turn left from 0 goes below it.
         let angle = rig.body.angle;
-        assert!(angle == 0x50 || angle == 0x1000 - 0x50, "{angle:#x}");
+        assert!(
+            angle == 0x50 || angle == 0u16.wrapping_sub(0x50),
+            "{angle:#x}"
+        );
+    }
+
+    /// `Aida_mv0b_br_1` hands `Goto01` Claire's `Cdir_y + 0x800` as it is,
+    /// so the turn that lands on it stores the whole word (#1105).
+    #[test]
+    fn adas_turn_to_claires_back_lands_on_the_whole_word() {
+        let mut rig = Rig::new();
+        rig.ada = true;
+        rig.work.routine = [1, MV_FACE_AHEAD, 0, 0];
+        rig.player_angle = 0x900;
+        rig.body.angle = 0x80;
+        rig.with_auto(|auto| auto.aida_mv0b_br_1());
+        assert_eq!(rig.body.angle, 0x1100);
+        assert_eq!(rig.routine(), [1, MV_FACE_AHEAD, 0, 0], "not there yet");
     }
 
     #[test]
