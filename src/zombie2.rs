@@ -3483,6 +3483,40 @@ impl Em<'_, '_, '_> {
         }
     }
 
+    /// A loose part's `Workm.t`, its turn left as it was.
+    fn move_loose_part(&mut self, part: usize, at: [i32; 3]) {
+        if let Some(loose) = self
+            .z
+            .loose
+            .iter_mut()
+            .find(|loose| usize::from(loose.part) == part)
+        {
+            loose.matrix.t = at;
+        }
+    }
+
+    /// `MulMatrix0(&parts[on].Workm, parts[part].M, &parts[part].Workm)` on a
+    /// loose part: its turn alone, from where the last draw left `on` and the
+    /// part's own turn on this tick's pose.
+    fn turn_loose_part(&mut self, part: usize, on: usize) {
+        let own = self.mover.part_local(part);
+        let on = self.z.drawn.get(on).copied().flatten();
+        if let (Some(own), Some(on)) = (own, on)
+            && let Some(loose) = self
+                .z
+                .loose
+                .iter_mut()
+                .find(|loose| usize::from(loose.part) == part)
+        {
+            loose.matrix.m = player2::mul_matrix(&on.m, &own.m);
+        }
+    }
+
+    /// A loose part's `Be_flg &= ~0x40`: the skeleton composes it again.
+    fn join_part(&mut self, part: usize) {
+        self.z.loose.retain(|loose| usize::from(loose.part) != part);
+    }
+
     /// `FUN_00453510`'s arm coming off in the shove.
     fn start_pull(&mut self, part: usize, behind: bool) {
         let world = self.mover.part_matrix(part);

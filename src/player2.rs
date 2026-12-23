@@ -619,6 +619,10 @@ pub struct Work {
     /// the frame's `RotMatrix` and made unit again, not the matrix of eased
     /// angles. `None` for a body that plays them through `J_seq`.
     pub jseq2: Option<Vec<[[i16; 3]; 3]>>,
+    /// The parts with `Be_flg`'s 0x200, whose `M` `J_seq` leaves as it was:
+    /// each keeps the turn it had when the flag was raised, whatever clip
+    /// plays. `J_seq2` doesn't read the flag.
+    pub(crate) held_turns: Vec<(u8, [[i16; 3]; 3])>,
     /// `pEnemy_ptr`: the enemy slot the aim turns to, or that has taken hold
     /// since. `None` is the player's own work.
     pub aim_target: Option<usize>,
@@ -1093,8 +1097,8 @@ impl Work {
     /// The draw's locals from the work: each part's own place under its
     /// parent where the work has one (`joint_offsets`; part 0's is the
     /// clip's), `J_seq2`'s matrices for a body that plays through it (the
-    /// first `len()` parts, with y flipped as the draw has them), then the
-    /// lean.
+    /// first `len()` parts, with y flipped as the draw has them) or the turns
+    /// `held_turns` keeps, then the lean.
     pub fn pose_locals(&self, local: &mut [crate::anim::Mat4x3]) {
         for &(part, at) in &self.joint_offsets {
             if part != 0
@@ -1106,6 +1110,12 @@ impl Work {
         if let Some(parts) = &self.jseq2 {
             for (joint, m) in local.iter_mut().zip(parts) {
                 joint.r = flip_y(m.map(|row| row.map(i32::from)));
+            }
+        } else {
+            for &(part, m) in &self.held_turns {
+                if let Some(joint) = local.get_mut(usize::from(part)) {
+                    joint.r = flip_y(m.map(|row| row.map(i32::from)));
+                }
             }
         }
         self.lean_locals(local);
@@ -1130,6 +1140,13 @@ impl Work {
         for (joint, part) in local.iter_mut().zip(parts.into_iter().flatten()) {
             joint.r = flip_y(part.m.map(|row| row.map(i32::from)));
         }
+    }
+
+    /// The turn a part keeps while its `Be_flg` has 0x200.
+    fn held_turn(&self, part: usize) -> Option<[[i16; 3]; 3]> {
+        let mut held = self.held_turns.iter();
+        held.find(|&&(at, _)| usize::from(at) == part)
+            .map(|&(_, m)| m)
     }
 
     fn scaled_height(&self, height: i16) -> i16 {
@@ -1522,6 +1539,7 @@ impl Default for Work {
             lean: 0,
             lean_yaw: 0,
             jseq2: None,
+            held_turns: Vec::new(),
             aim_target: None,
             aimed_again: false,
             key_trg: 0,
@@ -6523,7 +6541,8 @@ impl Mover<'_, '_> {
     }
 
     /// A part's `M` before `Joint_trans2` turns it into a `Workm`: `J_seq2`'s
-    /// matrix, or `RotMatrix` of the pose's angles. A `J_seq2` body's
+    /// matrix, the turn a held part keeps ([`Work::held_turns`]), or
+    /// `RotMatrix` of the pose's angles. A `J_seq2` body's
     /// `rotation` is not read, so a turn added to the pose's angles (the
     /// neck's, `Neck::apply`) would be lost: no `J_seq2` body (the lickers)
     /// calls `Rot_neck_em`, and `Em_28`, whose death plays through `J_seq2`,
@@ -6538,7 +6557,28 @@ impl Mover<'_, '_> {
             .as_ref()
             .and_then(|parts| parts.get(part))
             .copied()
+            .or_else(|| match self.work.jseq2 {
+                Some(_) => None,
+                None => self.work.held_turn(part),
+            })
             .unwrap_or_else(|| rot_matrix(rotation))
+    }
+
+    /// A part's `Be_flg` 0x200: raised, the part keeps the turn this tick's
+    /// pose gives it until it is lowered ([`Work::held_turns`]).
+    pub(crate) fn hold_part_turn(&mut self, part: usize, held: bool) {
+        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
+        let pose = self.player.anim.pose_keyframe(clips, keyframes);
+        let rotation = pose.and_then(|pose| pose.rotations.get(part).copied());
+        let own = rotation.map(|rotation| self.part_rotation(part, rotation));
+        let turns = &mut self.work.held_turns;
+        if !held {
+            turns.retain(|&(at, _)| usize::from(at) != part);
+        } else if turns.iter().all(|&(at, _)| usize::from(at) != part)
+            && let (Ok(at), Some(own)) = (u8::try_from(part), own)
+        {
+            turns.push((at, own));
+        }
     }
 
     /// Play through `J_seq2` from the pose `J_seq` left: each part's `M` the
@@ -6561,7 +6601,13 @@ impl Mover<'_, '_> {
             .pose_keyframe(clips, keyframes)
             .map_or_else(Vec::new, |mut pose| {
                 self.work.neck.apply(&mut pose);
-                pose.rotations.into_iter().map(rot_matrix).collect()
+                let turns = pose.rotations.into_iter().enumerate();
+                turns
+                    .map(|(part, rotation)| {
+                        let held = self.work.held_turn(part);
+                        held.unwrap_or_else(|| rot_matrix(rotation))
+                    })
+                    .collect()
             });
         self.work.jseq2 = Some(parts);
     }
@@ -16768,6 +16814,35 @@ mod tests {
             mover.part_rotation(0, [0, 0x200, 0]),
             rot_matrix([0, 0x200, 0]),
             "a `J_seq` body turns by its pose's angles"
+        );
+        mover.hold_part_turn(0, true);
+        let own = mover.part_rotation(0, [0, 0x200, 0]);
+        assert_ne!(
+            own,
+            rot_matrix([0, 0x200, 0]),
+            "a held part keeps the turn its pose had"
+        );
+        let mut local = [crate::anim::Mat4x3 {
+            r: [[0; 3]; 3],
+            t: [0; 3],
+        }];
+        mover.work.pose_locals(&mut local);
+        assert_eq!(
+            local[0].r,
+            flip_y(own.map(|row| row.map(i32::from))),
+            "and is drawn with it"
+        );
+        mover.start_jseq2_turned();
+        assert_eq!(
+            mover.work.jseq2,
+            Some(vec![own]),
+            "`J_seq2` eases on from the held turn"
+        );
+        mover.work.jseq2 = None;
+        mover.hold_part_turn(0, false);
+        assert_eq!(
+            mover.part_rotation(0, [0, 0x200, 0]),
+            rot_matrix([0, 0x200, 0])
         );
     }
 

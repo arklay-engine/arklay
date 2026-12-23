@@ -23,10 +23,10 @@
 -- 1 (0x4778c0, the only other), which the init has made a 0: both call through
 -- tables (0x689588, 0x68955c) that nothing in the game writes.
 --
--- Not ported: the break-up's part colours (`FUN_0047ab00`, parts 9 to 0xc;
--- #1117). The birth's and the death's colours and parts are ported: the
--- trace's `zp` shows them. The part sizes are kept only where they decide the
--- birth's draws. The neck's turn is a third of
+-- The colours and masks of the parts (the birth's, the death's and the
+-- break-up's) are the trace's `zp`. The part sizes are kept only where they
+-- decide the birth's draws or, in the break-up, place the parts under them.
+-- The neck's turn is a third of
 -- `Rot_neck_em_n`'s on each of parts 2 to 4 (`Neck::apply`); the wobble
 -- places every part (`FUN_004e0070`) as well as part 1's children.
 
@@ -46,12 +46,10 @@ local BRK_CNT <const> = 12 -- Part 9's `Timer1` (`+0x79`).
 local BRK_N <const> = 13 -- Part 9's `Timer2` (`+0x7a`).
 local BRK_T0 <const> = 14 -- Part 9's `Timer0` (`+0x84`).
 local BRK_SIZE <const> = 15 -- Part 9's `Size_y` (`+0x8e`) in state 3.
-local BRK_RGB <const> = 16 -- Part 9's `Poly_rgb` (`+0x70`), 0x808080 at first.
 local BRK_PART <const> = 17 -- Size_y of the part state 8 grows.
 local FLAG223 <const> = 18 -- `+0x223`: the magnum's trail, 1 to start it and 2 while it runs.
 local TRAIL <const> = 23 -- `+0x224`: the spray the trail is at.
 local TRAIL_DIR <const> = 24 -- `+0x226`: the way it was sprayed.
-local BRK_Y <const> = 19 -- Part 9's `Workm.t` y (`+0x60`), as the break-up leaves it.
 local SWELL <const> = 25 -- Part 1's second morph weight, once the death moves it.
 local SWOLLEN <const> = 26 -- 1 once `SWELL` holds the weight.
 local SHRINK <const> = 27 -- The ticks the death's boxes have shrunk.
@@ -1074,6 +1072,7 @@ local function reel(e)
         e:set_routine(2, 1)
         e:set_var(B21F, e:var(B21F) | 2)
         e:set_neck_flags(e:neck_flags() & ~2)
+        e:loose_part(9)
         sub = 1
     end
     if sub == 1 then
@@ -1081,10 +1080,15 @@ local function reel(e)
         if e:joint(0x80) then
             e:set_routine(2, 2)
             e:clip(9, 0, 0x1F)
+            for part = 10, 12 do
+                e:hold_part_turn(part, true)
+            end
             e:set_timer(0, 0xB4)
             e:set_timer(3, 0)
         end
         e:add_speed_xz()
+        -- The arm, off the body, still turns with it (`MulMatrix0`).
+        e:turn_loose_part(9, 1)
     elseif sub == 2 then
         local timer = e:timer(3)
         e:set_timer(3, timer - 1)
@@ -1364,7 +1368,7 @@ local function trail(e)
     local x0, _, z0 = e:pos()
     local ax, _, az = e:rot_apply(0, dir, 0, (-1 - n) * 200, 200, 0)
     local bx, _, bz = e:rot_apply(0, dir, 0, -200, 0, 0)
-    local _, y = e:part_point(0, 0, 0, 0)
+    local _, y = e:drawn_part_point(0, 0, 0, 0)
     y = y or 0
     local function size()
         return i8(e:var(TRAIL)) * -0xA0 + 0x1080 - e:rnd()
@@ -1393,17 +1397,29 @@ local function trail(e)
     end
 end
 
+-- The parts that come off in the break-up: 9, and those under it.
+local BRK_PARTS <const> = { 9, 10, 11, 12 }
+
+-- `step` on the `Poly_rgb` of parts 9 to 0xc, whose words are dwords.
+local function break_rgb(e, step)
+    for _, part in ipairs(BRK_PARTS) do
+        e:set_part_rgb(part, (e:part_rgb(part) + step) & 0xFFFFFFFF)
+    end
+end
+
 -- `FUN_0047ab00`: the break-up of part 9 once `B21E` bit 0 is set (the reel
 -- starts it): blood from the head in states 0 to 3, the colour's fade in 4 to
--- 6, and the regrowth in 8. The draws are the original's; the parts' sizes
--- and colours, which only draw, are kept where they steer the states.
+-- 6, and the regrowth in 8. The draws are the original's. Part 9 leaves
+-- the skeleton (`Be_flg`'s 0x40) until state 6, with the parts under it, and
+-- falls to the floor. The parts' sizes, but for where they put the parts
+-- under them, only draw and are kept where they steer the states.
 local function breakup(e)
     local flags = e:var(B21E)
     if flags & 1 ~= 0 then
         flags = (flags & ~1) | 2
         e:set_var(B21E, flags)
         e:set_var(BRK, 0)
-        e:set_var(BRK_RGB, 0x808080)
+        e:loose_part(9)
     end
     if flags & 2 == 0 then
         return
@@ -1445,17 +1461,11 @@ local function breakup(e)
         end
         local t0 = i16(e:var(BRK_T0) + 0x1E)
         e:set_var(BRK_T0, t0 & 0xFFFF)
-        local _, py = e:part_point(9, 0, 0, 0)
-        -- The part's `Workm` keeps what the last tick added: it falls on.
-        local y = e:var(BRK_Y)
-        if state == 0 or e:var(BRK_CNT) == 1 then
-            y = py or 0
-        end
+        local px, y, pz = e:loose_part(9)
         y = y + t0
-        e:set_var(BRK_Y, y)
         local limit = e:ground() - 200
+        e:move_loose_part(9, px, y < limit and y or limit, pz)
         if limit < y then
-            e:set_var(BRK_Y, limit)
             e:set_var(BRK_N, e:var(BRK_N) - 1)
             e:set_var(BRK_T0, (-t0 >> 1) & 0xFFFF)
             local x, vy, z = scatter()
@@ -1471,8 +1481,10 @@ local function breakup(e)
             e:set_var(BRK_T0, 0)
         end
         e:set_var(BRK_T0, e:var(BRK_T0) + 1)
+        local px, py, pz = e:loose_part(9)
+        e:move_loose_part(9, px, py + 2, pz)
         e:set_var(BRK_SIZE, i16(e:var(BRK_SIZE) - 0x28))
-        e:set_var(BRK_RGB, e:var(BRK_RGB) - 0x10001)
+        break_rgb(e, -0x10001)
         if e:var(BRK_T0) & 1 == 0 then
             local vx, vy, vz = 0x80 - e:rnd(), 0x80 - e:rnd(), 0x80 - e:rnd()
             local part = 10 + (e:rnd() & 1)
@@ -1483,23 +1495,29 @@ local function breakup(e)
         end
     elseif state == 4 or state == 5 then
         e:set_var(BRK, 5)
-        local rgb = e:var(BRK_RGB)
         if state == 4 then
-            rgb = rgb - 0x2000
+            break_rgb(e, -0x2000)
         end
-        if rgb & 0xFF ~= 0 then
-            rgb = rgb - 0x10001
+        if e:part_rgb(9) & 0xFF ~= 0 then
+            break_rgb(e, -0x10001)
         end
-        if (rgb >> 8) & 0xFF == 0 then
+        if (e:part_rgb(9) >> 8) & 0xFF == 0 then
             e:set_var(BRK, 6)
         else
-            rgb = rgb - 0x100
+            break_rgb(e, -0x100)
         end
-        e:set_var(BRK_RGB, rgb)
     elseif state == 6 or state == 7 then
         if state == 6 then
             e:set_var(BRK, 7)
             e:set_var(BRK_T0, 0)
+            e:join_part(9)
+            for _, part in ipairs(BRK_PARTS) do
+                e:set_part_rgb(part, 0x508050)
+                if part ~= 9 then
+                    e:hold_part_turn(part, false)
+                    e:stretch_part(part, 0x1000, 0, 0x1000)
+                end
+            end
         end
         if e:var(BRK_T0) == 0xFF then
             e:set_var(BRK, 8)
@@ -1517,9 +1535,17 @@ local function breakup(e)
             vx, vy, vz = 0x80 - e:rnd(), 0x80 - e:rnd(), 0x80 - e:rnd()
             e:effect(0, 17, e:rnd() * 8 + 0x830, dir, 9, vx, vy, vz)
         end
+        if i16(t0) > 0x3C and e:part_rgb(9) & 0xFF ~= 0x80 then
+            break_rgb(e, 0x80008)
+        end
         local cnt = i8(e:var(BRK_CNT))
+        -- The part that grows, and the one it places by its `Size_y`.
+        local below = e:var(BRK_N) + 9
         local size = i16(e:var(BRK_PART) + (cnt + 2) * 0x78)
         e:set_var(BRK_CNT, (-cnt) & 0xFF)
+        if below < 0xD then
+            e:stretch_part(below, 0x1000, size < 0x1000 and size or 0x1000, 0x1000)
+        end
         if size > 0x1000 then
             e:set_var(BRK_PART, 0)
             e:set_var(BRK_N, e:var(BRK_N) - 1)
