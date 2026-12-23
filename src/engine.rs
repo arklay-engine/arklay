@@ -7177,6 +7177,10 @@ impl GameSession {
         };
         let out = result.tick(raw, &mut music);
         let earned = result.next_game();
+        if out.init {
+            use crate::scd2::host::{STATUS_BANK, STATUS_SCENE};
+            self.game.re2.set_flag(STATUS_BANK, STATUS_SCENE, 0);
+        }
         if !out.cues.is_empty() {
             // Extreme Battle's end's `Snd_se_on(0x2NN0000)`s.
             for &slot in &out.cues {
@@ -33373,22 +33377,29 @@ mod tests {
     /// `Result_init` points `rdt` at a header of its own with no room
     /// objects, so the trace lists none from the results' first tick, the
     /// one after `Game_loop` chained them (`sweep_700_leon_a_area_02`, 357).
+    /// It also takes down `fg_status`'s `0x10`, which the scene that ends
+    /// the game leaves up (room 11C's, `extras_4th_11c`, 2001).
     #[test]
-    fn re2s_results_leave_no_room_objects() {
+    fn re2s_results_leave_no_room_objects_and_no_scene_bit() {
+        use crate::scd2::host::{FG_SYSTEM_RESULT, STATUS_BANK, STATUS_SCENE};
         let dir = TempDir::new();
         let (pack, a, _) = debug_menu_pack(&dir);
         let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
         session.game.is_re2_room = true;
         session.game.objects.rdt_count = 2;
-        session
-            .game
-            .re2
-            .set_flag(0, crate::scd2::host::FG_SYSTEM_RESULT, 1);
+        session.game.re2.set_flag(STATUS_BANK, STATUS_SCENE, 1);
+        session.game.re2.set_flag(0, FG_SYSTEM_RESULT, 1);
         re2_tick(&mut session, &pack, UiInput::default());
         assert!(session.game.re2_result.is_some());
         assert_eq!(session.game.objects.rdt_count, 2, "the chain's tick");
+        assert!(session.game.re2.flag(STATUS_BANK, STATUS_SCENE));
         re2_tick(&mut session, &pack, UiInput::default());
         assert_eq!(session.game.objects.rdt_count, 0);
+        assert!(!session.game.re2.flag(STATUS_BANK, STATUS_SCENE));
+        // Only the init's tick: a later one leaves the bit alone.
+        session.game.re2.set_flag(STATUS_BANK, STATUS_SCENE, 1);
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.game.re2.flag(STATUS_BANK, STATUS_SCENE));
     }
 
     /// The item box's five-row jump reads the raw pad's `0x8` and `0x4`: the

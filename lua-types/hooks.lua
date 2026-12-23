@@ -463,6 +463,17 @@ function HookApi:set_re2_no_enemies(keep, room) end
 ---@param z integer
 function HookApi:set_re2_enemy_dest(pair, x, z) end
 
+---The clock's work (the self-destruct count down, or an extra mode's count
+---up) for a start in a room it already runs in, with its seconds in script
+---variable 35: the first pass goes on from here, without starting the second
+---again or taking one back for the room's arrival. The clock's bit
+---(`fg_status`'s `0x8000000`, flag 1:4) has to be up when the room starts:
+---a first pass with it down forgets these, and the bit's next raise begins
+---a second as it always does.
+---@param pass integer the pass in the second, 0 to 30
+---@param digit integer the last place's digit (the count up's counter), 0 to 30
+function HookApi:set_re2_clock(pass, digit) end
+
 ---The speeds (`Spd_x`, `Spd_y`, `Spd_z`) the next zombie a room's
 ---`sce_em_set` places in a slot starts with, which the original takes from
 ---whatever its new work's memory held.

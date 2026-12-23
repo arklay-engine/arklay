@@ -893,6 +893,23 @@ mod imp {
                 },
             );
 
+            // `set_re2_clock(pass, digit)`: the clock's work (the
+            // self-destruct count down, an extra mode's count up) in a room
+            // it already runs in: the pass in the second and the last
+            // place's digit, as a recording's `clk` has them after variable
+            // 35.
+            methods.add_method_mut("set_re2_clock", |_lua, game, (pass, digit): (i16, i16)| {
+                // A recording's pass runs 0 to 30 and its last place's
+                // counter no further.
+                if !(0..=30).contains(&pass) || !(0..=30).contains(&digit) {
+                    return Err(mlua::Error::RuntimeError(format!(
+                        "set_re2_clock: pass {pass} and digit {digit} are not 0 to 30"
+                    )));
+                }
+                game.set_re2_clock(pass, digit);
+                Ok(())
+            });
+
             // `set_re2_enemy_dest("ROOM:SLOT", x, z)`: the `Dest` the next
             // zombie placed in that slot of that room starts with, which the
             // original takes from whatever its new work's memory held, for a
@@ -1459,6 +1476,21 @@ return names",
         assert_eq!(game.item_box[0].id, 0x0B);
         assert_eq!(game.item_box[0].quantity, 15);
         assert_eq!(game.flags[7].bytes()[3], 0xBF);
+    }
+
+    /// A setup hands the count-up clock a pass and a digit of 0 to 30, as a
+    /// recording's `clk` has them; anything else is refused.
+    #[test]
+    fn a_setups_clock_takes_a_pass_and_a_digit_of_0_to_30() {
+        let vm = LuaVm::empty().unwrap();
+        let mut game = GameState::default();
+        let ok = b"local api = ... api:set_re2_clock(30, 30)";
+        vm.run_setup(&mut game, ok, "ok").unwrap();
+        for bad in ["31, 0", "0, 31", "-1, 0", "0, -1"] {
+            let chunk = format!("local api = ... api:set_re2_clock({bad})");
+            let refused = vm.run_setup(&mut game, chunk.as_bytes(), "bad");
+            assert!(refused.is_err(), "{bad}");
+        }
     }
 
     #[test]

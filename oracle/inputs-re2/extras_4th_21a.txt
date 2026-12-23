@@ -1,0 +1,58 @@
+# The 4th Survivor in room 21A: the kennel from 302's door 0. HUNK shoots at what is nearest, then runs on as he faces.
+360 aim fire
+362 aim
+366 aim fire
+368 aim
+372 aim fire
+374 aim
+378 aim fire
+380 aim
+384 aim fire
+386 aim
+390 aim fire
+392 aim
+396 aim fire
+398 aim
+402 aim fire
+404 aim
+408 aim fire
+410 aim
+414 aim fire
+416 aim
+420 aim fire
+422 aim
+426 aim fire
+428 aim
+432 aim fire
+434 aim
+438 aim fire
+440 aim
+444 aim fire
+446 aim
+450 aim fire
+452 aim
+456 aim fire
+458 aim
+462 aim fire
+464 aim
+468 aim fire
+470 aim
+474 aim fire
+476 aim
+480 aim fire
+482 aim
+486 aim fire
+488 aim
+492 aim fire
+494 aim
+498 aim fire
+500 aim
+504 aim fire
+506 aim
+510 aim fire
+512 aim
+516 aim fire
+518 aim
+524
+530 up run
+720

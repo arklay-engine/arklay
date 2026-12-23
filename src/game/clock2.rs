@@ -171,6 +171,21 @@ impl GameState {
         false
     }
 
+    /// A setup's clock work, for a start in a room the clock already runs
+    /// in: the pass in the second and the last place's digit as a recording
+    /// has them on the tick before the start. The first pass then neither
+    /// starts the second again, as the bit's first pass does, nor takes one
+    /// back, as an arrival in the 4th Survivor's last room does: the
+    /// original did both before the recording's start.
+    pub fn set_re2_clock(&mut self, pass: i16, digit: i16) {
+        let room = (self.id.stage, self.id.room);
+        let clock = &mut self.re2.clock;
+        clock.pass = pass;
+        clock.digit = digit;
+        clock.was_up = true;
+        clock.room = Some(room);
+    }
+
     /// The trace's `clk`: variable 35, the pass in the second and the last
     /// place's digit.
     pub fn re2_clock_trace(&self) -> String {
@@ -324,5 +339,32 @@ mod tests {
             pass(&mut game);
         }
         assert_eq!(text(&mut game), "99^59=99");
+    }
+
+    /// A setup's clock goes on from the pass it names: its first pass
+    /// doesn't start the second again, and a start in room 11C doesn't take
+    /// a pass back as an arrival there does.
+    #[test]
+    fn a_setups_clock_goes_on_from_its_pass() {
+        let mut game = game("3020", 66);
+        game.re2.set_flag(0, FG_SYSTEM_EXTRA, 1);
+        game.set_re2_clock(28, 28);
+        assert_eq!(text(&mut game), " 1^06=93");
+        assert_eq!(game.re2_clock_trace(), "66,29,29");
+        pass(&mut game);
+        assert_eq!(game.re2_clock_trace(), "66,30,30");
+        assert_eq!(text(&mut game), " 1^07=00");
+        assert_eq!(game.re2_clock_trace(), "67,1,1");
+
+        let mut game = self::game("11C0", 390);
+        game.re2.set_flag(0, FG_SYSTEM_EXTRA, 1);
+        game.set_re2_clock(29, 29);
+        assert_eq!(text(&mut game), " 6^30=96");
+        assert_eq!(game.re2_clock_trace(), "390,29,29");
+        // Without it the start is an arrival, and the bit's first pass.
+        let mut game = self::game("11C0", 390);
+        game.re2.set_flag(0, FG_SYSTEM_EXTRA, 1);
+        pass(&mut game);
+        assert_eq!(game.re2_clock_trace(), "390,0,0");
     }
 }

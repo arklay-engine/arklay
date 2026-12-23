@@ -859,7 +859,7 @@ impl Mover<'_, '_> {
     }
 
     /// `0x447FF0`: the run on `Sub0`'s clip 1, in place: no `Add_speedXZ`.
-    /// Ada's smoke (`Id` 0xD's `Esp_call`) isn't ported.
+    /// TOFU's drop (`Id` 0xD's `Esp_call`) isn't ported here.
     fn page_mv_run(&mut self) {
         if self.work.routine[2] == 0 {
             self.start_motion(Bank::Weapon, RUN_CLIPS[0]);
