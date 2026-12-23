@@ -13,8 +13,8 @@ input_drop_early = true
 ticks = 1900
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgscn,fgstat,fgitem,fgroom,fgcom,em,zm0"
 frames = [360, 1899]
-# the doors' frames count only in the whole run's mean (1.26 measured): 10C's door 0 is the stairs door (type 4)
-frame_max_mean = 1.4
+# the doors' frames count only in the whole run's mean (0.21 measured): 10C's door 0 is the stairs door (type 4)
+frame_max_mean = 0.3
 # each room on its own, from its hand back to its door's press: 115 (from the warp), 114, 10C, and 207 from its hand back; measured 0.20, 0.12, 0.23 and 0.15
 frame_windows = [[360, 363, 0.35], [705, 805, 0.25], [1147, 1539, 0.35], [1745, 1899, 0.3]]
 expect = "match"
@@ -53,8 +53,8 @@ input_drop_early = true
 ticks = 1500
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgscn,fgstat,fgitem,fgroom,fgcom,movie,fguse,scv,atsce"
 frames = [360, 1499]
-# the door's frames count only in the whole run's mean (1.36 measured): room 201's door 0 into the main hall is 0.89 over its 367 ticks, as on Leon
-frame_max_mean = 1.6
+# the door's frames count only in the whole run's mean (0.35 measured): room 201's door 0 into the main hall is 0.89 over its 367 ticks, as on Leon
+frame_max_mean = 0.45
 # 201 from the warp to its door's press, then 200 from the hand back to START, the status screen to USE's close, event 8 (film 5 off), and event 7 with the key's window; measured 0.25, 0.09, 0.72, 0.25 and 0.57
 frame_windows = [[360, 469, 0.4], [837, 925, 0.25], [926, 1054, 0.85], [1055, 1160, 0.4], [1161, 1499, 0.7]]
 expect = "match"

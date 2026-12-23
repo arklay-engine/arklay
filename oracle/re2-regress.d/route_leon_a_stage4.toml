@@ -11,9 +11,9 @@ input_drop_early = true
 ticks = 3800
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,spl,spe,spc,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 3799]
-frame_max_mean = 1.1
-# Each room from its hand back: 304 and 402, where the water draws lighter (`Mizu_trans`'s per-cell draw, #993); 403 to the lift; 404's ambush
-frame_windows = [[360, 1661, 1.9], [1792, 2127, 1.85], [2256, 2897, 0.45], [3026, 3799, 0.7]]
+frame_max_mean = 0.95
+# Each room from its hand back: 304 and 402; 403 to the lift; 404's ambush
+frame_windows = [[360, 1661, 1.65], [1792, 2127, 1.00], [2256, 2897, 0.30], [3026, 3799, 0.7]]
 voice_from_ref = true
 # 404's four `se_on(2, 29, 259)` in `main_17` play room slot 0x1D unplaced, at its tone's level: the original's room bank pointers still point where `main_02`'s `rbj_reset` (`Replace_rdt`) moved the sections from, and the load's allocations after it overwrote that tone (the level reads 0xFFDB) (#991)
 ignore = [[3394, "snd"], [3406, "snd"], [3418, "snd"], [3430, "snd"]]
@@ -48,9 +48,9 @@ input_drop_early = true
 ticks = 7230
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,spl,spe,spc,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 7229]
-frame_max_mean = 1.05
-# Each room from a tick or two after its load (the music's word changes with it) to its door's press: 404, 403, 404, 405, 407 and 408 (their water, #993), 408 to its bridge scene and from it (the scene's overhead cut 1, 6533 to 6715, is #1009), and 40A
-frame_windows = [[360,429,0.35],[560,3075,0.55],[3200,3447,0.45],[3580,5081,0.9],[5210,6064,1.75],[6190,6530,1.0],[6716,7023,1.25],[7150,7229,1.35]]
+frame_max_mean = 0.5
+# Each room from a tick or two after its load (the music's word changes with it) to its door's press: 404, 403, 404, 405, 407 with its steam (#671), 408 to its bridge scene, the scene (0.97, under its quake), 408 from it, and 40A
+frame_windows = [[360,429,0.35],[560, 3075, 0.45],[3200,3447,0.45],[3580, 5081, 0.50],[5210, 6064, 1.05],[6190, 6530, 0.20],[6533, 6715, 1.10],[6716, 7023, 0.40],[7150, 7229, 0.50]]
 voice_from_ref = true
 # 40A's `main_00` places Ada (0x41) as the partner on 7149, and her `Spl_Auto` words (`spl`) hold what `splayer_work`'s memory held before; nothing has run on them by the run's end
 ignore = [[7149, 7229, "spl"]]
@@ -71,11 +71,10 @@ input_drop_early = true
 ticks = 16620
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 16619]
-# Each room from just after its load (90 ticks after its door's room change; the music's word changes with it) to its door's press: 40A with the alligator 1.11, 410 with its scene 0.81, 409 0.20,
-# 410 1.89, 40A 0.41, 408 with the west panel's scene 1.99 (its overhead cut 1 is #1009), 40A 0.58, 410 1.44, 409 0.23, 40B 1.12, 405 4.01 (its water, #993, drawn over the
-# zombies down in it from 13510: 5.31), 407 0.99, 40D 0.18 and 40E 0.62; 1.15 measured
-frame_max_mean = 1.3
-frame_windows = [[360,2330,1.25],[2465,3570,0.95],[3702,4380,0.35],[4507,4680,2.05],[4804,6270,0.55],[6397,8280,2.15],[8409,8800,0.7],[8928,9770,1.6],[9904,11870,0.35],[11999,12620,1.25],[12747,14300,4.25],[14440,15550,1.2],[15690,16160,0.3],[16300,16619,0.8]]
+# Each room from just after its load (90 ticks after its door's room change; the music's word changes with it) to its door's press: 40A with the alligator 0.67, 410 with its scene 0.64, 409 0.11,
+# 410 1.33, 40A 0.31, 408 with the west panel's scene 0.38, 40A 0.47, 410 0.89, 409 0.14, 40B 0.35, 405 1.13 (the water over the zombies down in it), 407 0.51, 40D 0.17 and 40E 0.39; 0.47 measured
+frame_max_mean = 0.55
+frame_windows = [[360,2330,0.8],[2465,3570,0.75],[3702,4380,0.2],[4507,4680,1.5],[4804,6270,0.4],[6397,8280,0.5],[8409,8800,0.55],[8928,9770,1.05],[9904,11870,0.2],[11999,12620,0.45],[12747,14300,1.3],[14440,15550,0.6],[15690,16160,0.25],[16300,16619,0.5]]
 voice_from_ref = true
 # Ada's `Spl_Auto` words (`spl`) are left out where they start from memory arklay
 # doesn't know: 409 and 410 compact their RDT (`rbj_reset`), which moves her work off the bytes the model holds, so her first follow point after the loads into

@@ -37,7 +37,7 @@ expect = "match"
 requires = ["room == 7:1", "clk[0] == -1", "die"]
 frames = [344, 1369]
 frame_stride = 8
-frame_max_mean = 0.56
+frame_max_mean = 0.45
 record = "--warp 702:-10020:0:-13773:20:0 --flag 1:1 --flag 4:160 --flag 1:4 --var 35:9 --life 200"
 
 # Room 700: a message, which doesn't stop the clock, then the status screen, which does, and the last minute's red

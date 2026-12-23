@@ -26,7 +26,7 @@ expect = "match"
 requires = ["zm0.id == 0x3E", "zm0.r0 == 1", "zm0.r1 == 12", "zm0.r1 == 13", "zm0.m0 == 4", "zm0.dir == 1670", "zm0.m0 == 2"]
 frames = [344, 1299]
 frame_stride = 8
-frame_max_mean = 1.5
+frame_max_mean = 1.2
 record = "--warp 60D:-19000:0:-19000:1024:0 --give 2:77:1"
 
 [[run]]
@@ -44,5 +44,5 @@ expect = "match"
 requires = ["zm0.id == 0x3E", "zm0.r0 == 1", "zm0.r1 == 12", "zm0.r1 == 13", "zm0.m0 == 4", "zm0.dir == 1670", "zm0.m0 == 2"]
 frames = [344, 1299]
 frame_stride = 8
-frame_max_mean = 1.5
+frame_max_mean = 1.2
 record = "--start claire --warp 60D:-19000:0:-19000:1024:0 --give 2:77:1"

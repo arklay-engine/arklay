@@ -18040,12 +18040,14 @@ mod tests {
                 ObjectAsset {
                     pair_index: 0,
                     hd_name: None,
+                    turned_cells: 0,
                     model: Tmd::default(),
                     texture: texture(),
                 },
                 ObjectAsset {
                     pair_index: 1,
                     hd_name: None,
+                    turned_cells: 0,
                     model: Tmd::default(),
                     texture: texture(),
                 },

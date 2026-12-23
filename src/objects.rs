@@ -66,6 +66,9 @@ pub struct ObjectAsset {
     /// which names its HD replacement (`hires/room/<id>/object/00`); `None`
     /// for a pair embedded in an RDT.
     pub hd_name: Option<String>,
+    /// The cells of an RE2 water surface turned away from the camera
+    /// ([`crate::water2::turn_cells`]), a bit each.
+    pub turned_cells: u128,
 }
 
 /// Parse a flat `{TMD*, TIM*}` pair table.
@@ -133,6 +136,7 @@ pub fn parse_assets(data: &[u8], pointer: u32, count: u8) -> (Vec<ObjectAsset>, 
             Ok(ObjectAsset {
                 pair_index: pair,
                 hd_name: None,
+                turned_cells: 0,
                 model,
                 texture,
             })
@@ -3040,6 +3044,7 @@ pub(crate) mod tests {
         let asset = |pair_index| ObjectAsset {
             pair_index,
             hd_name: None,
+            turned_cells: 0,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
                 width: 0,

@@ -23,8 +23,8 @@ requires = ["zm0.id == 0x2C", "zm0.r1 == 2", "cam == 15"]
 ignore = [[344, 447, "esp90"], [344, 447, "esp91"]]
 frames = [344, 759]
 frame_stride = 8
-# 0.51: the worst are ticks 504 (7.55) and 512 (5.11), under the scene's quake (1:29, 1:28)
-frame_max_mean = 0.8
+# 0.31 measured
+frame_max_mean = 0.4
 record = "--warp 603:-2814:-5400:-4592:1968:6 --flag 1:1 --flag 4:92 --flag 4:108"
 
 [[run]]
@@ -42,6 +42,6 @@ requires = ["zm0.id == 0x2C", "zm0.r1 == 2", "cam == 15"]
 ignore = [[344, 447, "esp90"], [344, 447, "esp91"]]
 frames = [344, 759]
 frame_stride = 8
-# 0.51: the worst are ticks 504 (7.55) and 512 (5.11), under the scene's quake (1:29, 1:28)
+# 0.31 measured
 frame_max_mean = 0.8
 record = "--start claire --warp 603:-2814:-5400:-4592:1968:6 --flag 1:1 --flag 4:92 --flag 4:108"
