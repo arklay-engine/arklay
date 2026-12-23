@@ -538,8 +538,8 @@ pub struct Work {
     pub(crate) damage_cnt: u8,
     pub(crate) status_flg: u16,
     /// `FUN_004f6800`'s blood this tick, whose `Rnd` the caller holds: whether
-    /// it's the spray, and where.
-    pub(crate) sce_blood: Option<(bool, [i16; 3])>,
+    /// it's the spray.
+    pub(crate) sce_blood: Option<bool>,
     /// The part `Mag_set` drops.
     pub(crate) magazine: Option<Magazine>,
     /// The bowgun's bolts, while it's held (`Plw_init_tbl` sets them up).
@@ -9267,8 +9267,7 @@ impl Mover<'_, '_> {
             100..=104 => true,
             _ => return,
         };
-        let at = self.part_point(8, [0; 3]).unwrap_or(self.player.pos);
-        self.work.sce_blood = Some((spray, at.map(|axis| axis as i16)));
+        self.work.sce_blood = Some(spray);
     }
 
     /// `Spl_sce_mv00`: a clip on the spot.

@@ -4050,10 +4050,16 @@ pub(crate) fn test_moving_bank() -> Arc<Bank> {
 /// other modules' tests.
 #[cfg(test)]
 pub(crate) fn test_following_bank() -> Arc<Bank> {
+    test_following_bank_of(7)
+}
+
+/// [`test_following_bank`] of another kind.
+#[cfg(test)]
+pub(crate) fn test_following_bank_of(kind: u8) -> Arc<Bank> {
     let mut first = [0u8; BLOCK_LEN];
     first[1] = 1;
     first[18..20].copy_from_slice(&0xb803u16.to_le_bytes());
-    tests::bank_of(7, &[first, [0; BLOCK_LEN]])
+    tests::bank_of(kind, &[first, [0; BLOCK_LEN]])
 }
 
 #[cfg(test)]
