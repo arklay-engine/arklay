@@ -793,9 +793,7 @@ pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
     let ribbon = render::ribbon_polys(scene.ribbon.0, scene.ribbon.1, camera);
     let shadows = render::shadow_polys(scene.shadows, camera);
     let polys: Vec<_> = ribbon.iter().chain(&shadows).collect();
-    // An RE2 shadow's cells are polygons of their own, at one key.
-    let runs = polys.chunk_by(|a, b| a.key == b.key && std::ptr::eq(a.texture, b.texture));
-    for run in runs {
+    for run in render::shadow_runs(&polys) {
         let poly = run[0];
         let first = sprites.vertices.len();
         let depth = key_depth(poly.key);

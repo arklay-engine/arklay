@@ -98,12 +98,11 @@ pub const RE2_PLAYER_LIFT: i32 = -2;
 /// Where RE2's shadow samples its page along one side of its quad, from the
 /// low corner: `Kage_set`'s grid of 16 vertices is three cells to a side, each
 /// mapping ten texels' ends, `0x10 + 10 * n` to `0x19 + 10 * n`, so one is
-/// skipped between two cells. The result is each cell's ends as parts of a
-/// page `size` texels long, a coordinate being its byte over `size - 1`
+/// skipped between two cells. The result is each cell's ends as parts of the
+/// page, which is 64 texels long: a coordinate is its byte over 63
 /// (`TransObjectNgTin3_VinsNins`).
-pub fn re2_cells(size: u32) -> [[f64; 2]; 3] {
-    [0x10, 0x1A, 0x24]
-        .map(|low| [low, low + 9].map(|byte| f64::from(byte) / f64::from(size.max(2) - 1)))
+pub fn re2_cells() -> [[f64; 2]; 3] {
+    [0x10, 0x1A, 0x24].map(|low| [low, low + 9].map(|byte| f64::from(byte) / 63.0))
 }
 
 /// Bake RE2's page, with `re2_alpha`'s darker ramp. An RGBA replacement
@@ -247,11 +246,11 @@ mod tests {
         assert_eq!(re2_alpha(palette_red(31)), 255);
     }
 
-    /// A 64-texel page's three cells, in texels: nine each, stretched by
-    /// 64/63, with one skipped between two.
+    /// The page's three cells, in texels: nine each, with one skipped
+    /// between two.
     #[test]
     fn re2s_shadow_maps_its_page_in_three_cells() {
-        let cells = re2_cells(64).map(|cell| cell.map(|at| at * 63.0));
+        let cells = re2_cells().map(|cell| cell.map(|at| at * 63.0));
         assert_eq!(cells, [[16.0, 25.0], [26.0, 35.0], [36.0, 45.0]]);
     }
 

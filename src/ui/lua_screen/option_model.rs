@@ -334,6 +334,24 @@ fn kage_page(pack: &crate::pack::Pack) -> Option<Image> {
         .ok()
 }
 
+/// The reflection's shadow, drawn as play's player's (`FUN_00449c90` calls
+/// `Marni_kage9_disp`).
+fn kage_quad(
+    shadow: crate::player2::keyconfig::PageShadow,
+    texture: &Image,
+) -> crate::render::Shadow<'_> {
+    crate::render::Shadow {
+        texture,
+        pos: shadow.pos,
+        angle: shadow.angle,
+        half_x: shadow.half.0,
+        half_z: shadow.half.1,
+        shift: [0, 0],
+        lift: crate::shadow::RE2_PLAYER_LIFT,
+        tint: crate::shadow::kage_tint(crate::shadow::PLAYER_COLOR),
+    }
+}
+
 /// The page's two views: the model's, and the reflection's with only its
 /// matrix's `m[0][0]` negated.
 pub(super) fn views() -> (Camera, Camera, Camera) {
@@ -404,17 +422,7 @@ fn draw(
         }
         reflection(framebuffer, SHADOW_SLOT + 1..=PATCH_SLOT);
         if let (Some(texture), Some(shadow)) = (kage, model.shadow(&joints)) {
-            let shadow = crate::render::Shadow {
-                texture,
-                pos: shadow.pos,
-                angle: shadow.angle,
-                half_x: shadow.half.0,
-                half_z: shadow.half.1,
-                shift: [0, 0],
-                lift: crate::shadow::RE2_PLAYER_LIFT,
-                tint: crate::shadow::kage_tint(crate::shadow::PLAYER_COLOR),
-            };
-            framebuffer.draw_shadows(&[shadow], &second, offset, half);
+            framebuffer.draw_shadows(&[kage_quad(shadow, texture)], &second, offset, half);
         }
         reflection(framebuffer, 0..=SHADOW_SLOT);
         framebuffer.release_depth();
@@ -534,6 +542,19 @@ mod tests {
             (second.from, second.look_at),
             ([-100, 80, 8500], [-100, 80, 7500])
         );
+        // RE 2's, so the shadow in the second goes the models' way.
+        assert!(main.centre_only && second.centre_only);
+        let page = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+        };
+        let shadow = crate::player2::keyconfig::PageShadow {
+            pos: [0; 3],
+            angle: 0,
+            half: (500, 600),
+        };
+        assert_eq!(kage_quad(shadow, &page).lift, -2);
         assert_eq!(mirror.view[0][0], -second.view[0][0]);
         assert_eq!(mirror.trans, second.trans);
     }

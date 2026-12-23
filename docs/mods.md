@@ -240,7 +240,7 @@ The film formats and codecs are listed in [Movies](packs/movies.md).
 | room model texture | `room/100/object/00.bmp`; HD replacements use `hires/room/100/object/00` | bmp (8-bit indexed, full 256-entry palette), tim | the shipped page's |
 | room effect sprite | `room/100/effect/00.xml` + `.bmp` | xml; bmp (16-wide CLUT sheet), tim | the shipped sprite's |
 | room player animation | `room/100/anim/00.emr` + `.edd` | emr, edd | — |
-| player shadow | `shadow/kage` | webp, png, bmp, tim | the shipped page's; an RGBA page's alpha is the coverage |
+| player shadow | `shadow/kage` | webp, png, bmp, tim | the shipped page's; an RGBA page's alpha is the coverage. RE2 shows only texels 16 to 45 each way |
 | BGM | `bgm/013`, `bgm/100` | ogg, wav | any |
 | sound effect | `se/a_mcn03`, `se/ft_wda` | ogg, wav | any |
 | voice | `voice/01_09` | ogg, wav | any |

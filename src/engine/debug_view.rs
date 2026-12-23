@@ -1350,3 +1350,29 @@ impl Triangles {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The free view projects as the cut it took over from does.
+    #[test]
+    fn the_free_view_keeps_an_re2_cuts_projection() {
+        let room = RoomId::default();
+        let engaged = |cut: Camera| {
+            free_cam().view = Some(FreeView {
+                eye: [0.0; 3],
+                target: [0.0, 0.0, 1000.0],
+                focal: 200,
+                roll: 0,
+                room,
+            });
+            let camera = view_camera(cut, room, true);
+            free_cam().view = None;
+            camera
+        };
+        let (from, to) = ([0; 3], [0, 0, 1000]);
+        assert!(engaged(Camera::from_re2_view(from, to, 200)).centre_only);
+        assert!(!engaged(Camera::from_set_view(from, to, 200)).centre_only);
+    }
+}
