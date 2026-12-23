@@ -5819,35 +5819,25 @@ impl Mover<'_, '_> {
         let Some(hand) = self.drawn_part(SHOT_PART) else {
             return;
         };
-        let at = crate::esp2::apply_matrix(&hand, GRENADE_MUZZLE.map(|axis| axis as i16));
+        let point = GRENADE_MUZZLE.map(|axis| axis as i16);
         let call = |word: u32, dir: i16, motion| EffectCall {
             kind: (word >> 24) as u8,
             row: (word >> 16) as u8,
             size: word as u16,
             dir,
-            at,
+            at: crate::esp2::apply_matrix(&hand, point),
             motion,
-            on: None,
+            on: Some((SHOT_PART as u8, hand, point)),
             turn: None,
             generation: None,
         };
-        self.work.effects.push(EffectCall {
-            on: Some((
-                SHOT_PART as u8,
-                hand,
-                GRENADE_MUZZLE.map(|axis| axis as i16),
-            )),
-            ..call(0x100_2000, 0, None)
-        });
+        self.work.effects.push(call(0x100_2000, 0, None));
         let across = ACROSS[usize::from(self.work.status_flg & TILT_UP != 0)];
         let angle = self.player.angle as i16;
         for (accel, up, side, column) in SPREAD {
             let motion = crate::esp2::Launch {
                 accel,
                 velocity: [across[column], up, side],
-                matrix: hand.m,
-                t: hand.t,
-                point: GRENADE_MUZZLE.map(|axis| axis as i16),
             };
             self.work
                 .effects
@@ -15506,6 +15496,23 @@ mod tests {
             assert!(spark_calls(&mut setup).is_empty());
         }
         assert_eq!(setup.work.routine[2], 1, "the shot ran its clip");
+    }
+
+    /// `FUN_004d6150` gives `Esp_call` the hand's `Workm` for the five
+    /// grenades as for the flash, so `Sce_82`'s kill of the world's effects
+    /// passes over them.
+    #[test]
+    fn the_grenades_are_started_on_the_hand() {
+        let mut setup = rocket(4);
+        setup.weapon.id = GRENADES;
+        setup.tick(aiming(true, true), 200);
+        setup.tick(aiming(true, false), 200);
+        let calls = &setup.work.effects;
+        assert_eq!(calls.len(), 6);
+        assert_eq!(calls.iter().filter(|call| call.motion.is_some()).count(), 5);
+        let on = calls[0].on;
+        assert_eq!(on.map(|(part, ..)| part), Some(SHOT_PART as u8));
+        assert!(calls.iter().all(|call| call.on == on));
     }
 
     /// `pl_mv05_w1_t1` and `pl_mv05_w1_t0` never tilt the rocket launcher,
