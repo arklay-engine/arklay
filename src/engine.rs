@@ -12546,7 +12546,7 @@ pub fn room_entry_placement(
             });
         if let Some(back) = back {
             let cut = back.re2.map(|re2| usize::from(re2.cut));
-            return Some((back.next_pos, back.next_angle as u16 & 0x0FFF, cut));
+            return Some((back.next_pos, back.facing(), cut));
         }
         // No door leads back, as into the street: stand in this one.
         let [x, z, width, depth] = door.zone.map(i32::from);
@@ -12567,7 +12567,7 @@ pub fn room_entry_placement(
             .iter()
             .flatten()
             .find(|back| game.door_leads_to(dest, back) == Some(target))
-            .map(|back| (back.next_pos, back.next_angle as u16 & 0x0FFF, None))
+            .map(|back| (back.next_pos, back.facing(), None))
     });
     if arrival.is_some() {
         return arrival;
@@ -18518,7 +18518,7 @@ fn place_transition_player(
     let player = &mut game.entities[0];
     player.set_state(0);
     player.pos = session.door.next_pos;
-    player.angle = session.door.next_angle as u16 & 0x0FFF;
+    player.angle = session.door.facing();
 }
 
 /// The destination's `room_set`: boot the room state and spawn the player at
@@ -18540,7 +18540,7 @@ fn load_transition_destination(
     *player_state = player::spawn(session.target, &loaded.room);
     player_state.pos = session.door.next_pos;
     player_state.collision_mirror = [session.door.next_pos[0], session.door.next_pos[2]];
-    player_state.angle = session.door.next_angle as u16 & 0x0FFF;
+    player_state.angle = session.door.facing();
     // `enter_room` clears the source room's stair state and `spawn` starts the
     // fresh player with a clean climb, so the destination cannot inherit a
     // suspended collision pass. The record's point is placed raw; the first
@@ -32693,6 +32693,55 @@ mod tests {
             session.game.re2.vars[var],
             u16::from(a.stage) << 8 | u16::from(a.room)
         );
+    }
+
+    /// `Set_door` (`0x4C0840`) stores the record's facing in `Cdir_y` as the
+    /// word it is: room 102's door 0 leaves the player at -960 (#1208).
+    #[test]
+    fn re2_a_door_leaves_its_whole_facing_word() {
+        let dir = TempDir::new();
+        let (pack, a, b) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let pos = session.player.pos;
+        re2_area_at(&mut session, pos, true);
+        let door = session.game.doors[1].as_mut().unwrap();
+        door.next_room = b.room;
+        door.next_angle = -960;
+        door.re2 = Some(crate::scd2::host::Re2Door {
+            stage: 1,
+            room: b.room,
+            cut: 0,
+            floor: 0,
+        });
+        re2_tick(&mut session, &pack, UiInput::default());
+        let mut placed = false;
+        for _ in 0..1000 {
+            if session.transition.is_none() || session.transition_finished {
+                break;
+            }
+            session.tick_transition(&pack, false);
+            if (session.transition.as_ref()).is_some_and(|door| door.placed) {
+                placed = true;
+                assert_eq!(session.game.entities[0].angle as i16, -960);
+            }
+        }
+        assert!(placed && session.transition_finished, "the door ends");
+        assert_eq!(session.game.id, b);
+        // The test pack's room is one of RE 1's, whose word is twelve bits.
+        assert_eq!(session.player.angle, 0xC40);
+        let mut door = game::Door {
+            next_angle: -960,
+            ..game::Door::default()
+        };
+        assert_eq!(door.facing(), 0xC40);
+        door.re2 = Some(crate::scd2::host::Re2Door {
+            stage: 1,
+            room: b.room,
+            cut: 0,
+            floor: 0,
+        });
+        assert_eq!(door.facing(), 0xFC40);
     }
 
     /// `Psx_main` (0x4C3C70) ends a frame with `Swap_Cbuff`, which flips the

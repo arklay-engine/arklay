@@ -11746,6 +11746,68 @@ mod tests {
         assert_eq!(setup.work.sounds, [0x403_0001]);
     }
 
+    /// The turns that add a half to the player's facing leave the whole word:
+    /// the one a hold from behind starts with, and the one the throw from
+    /// behind (`FUN_0045a880`) ends on; so does arklay's quick turn, eight
+    /// steps of 0x100 (#1208).
+    #[test]
+    fn the_half_turns_and_the_quick_turn_keep_the_whole_word() {
+        let hold = |low: bool, routine: [u8; 4], angle: u16| {
+            let mut setup = Setup::new(0);
+            setup.player.angle = angle;
+            setup.work.bank = Bank::Held;
+            setup.work.routine = routine;
+            let mut rnd = crate::zombie2::Rnd(0x1234);
+            let mut life = 100;
+            let mut held = Held {
+                // Along +x, the way 0 faces.
+                holder: [1000, 0, 0],
+                holder_angle: 0,
+                holder_aim: 0,
+                holder_id: 0x10,
+                holder_move_cnt: 0,
+                holder_grip: None,
+                draw_buffer: 0,
+                rnd: &mut rnd,
+                life: &mut life,
+                released: false,
+                die: false,
+                knocks: 0,
+            };
+            setup.player.pos = [0; 3];
+            setup.with_mover(|mover| match low {
+                true => mover.held_low(&mut held),
+                false => mover.held_standing(&mut held),
+            });
+            setup.player.angle
+        };
+        // The start turns to the holder first; within the turn's reach the
+        // word is the holder's way, 0.
+        assert_eq!(hold(false, [5, 1, 0, 0], 0xFFF0), 0x800);
+        // From a facing a full turn up, the turn lands on 0 as well.
+        assert_eq!(hold(false, [5, 0, 0, 0], 0xFFF0), 0);
+        // Letting go of the legs from behind turns the player round.
+        assert_eq!(hold(true, [5, 1, 6, 0], 0xFD0), 0x17D0);
+        assert_eq!(
+            hold(true, [5, 1, 6, 0], 0xFC40),
+            0x440,
+            "a negative one wraps"
+        );
+        assert_eq!(
+            hold(true, [5, 0, 6, 0], 0xFD0),
+            0xFD0,
+            "from the front, none"
+        );
+
+        let mut setup = Setup::new(0);
+        setup.player.angle = 0xF80;
+        setup.work.routine = [MODE_MOVE, MOVE_QUICK_TURN, 0, 0];
+        for step in 1..=8 {
+            setup.with_mover(|mover| mover.mv_quick_turn());
+            assert_eq!(setup.player.angle, 0xF80 + step * 0x100);
+        }
+    }
+
     /// `Snd_se_walk` in water: the footfall plays the water's sound, and three
     /// ripples (`Esp_call` kind 0x1a) start on part 1 at the water's level.
     #[test]

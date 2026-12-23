@@ -3747,11 +3747,18 @@ impl GameHost<'_> {
             object.rotation = rotation;
         } else if let Some(character) = self.task_character(task) {
             character.body.pos = world.t;
-            character.body.angle = yaw as u16;
+            set_character_cdir(character, rotation.map(|word| word as u16));
         } else if self.work_is_player(task) {
             self.game.re2.pending_player.pos = Some(world.t);
-            self.game.re2.pending_player.angle = Some(yaw as u16 & 0x0FFF);
+            self.set_player_cdir(rotation);
         }
+    }
+
+    /// Write the player's `Cdir`: `Cdir_y` is the engine's, from the end of
+    /// the pass.
+    fn set_player_cdir(&mut self, [x, y, z]: [i16; 3]) {
+        self.game.re2.pending_player.angle = Some(y as u16);
+        self.game.re2.player.tilt = [x, z];
     }
 
     fn work_is_player(&self, task: usize) -> bool {
@@ -3864,7 +3871,13 @@ impl GameHost<'_> {
             for (pos, speed) in character.body.pos.iter_mut().zip(speeds) {
                 *pos = pos.wrapping_add(i32::from(speed));
             }
-            character.body.angle = character.body.angle.wrapping_add(speeds[4] as u16);
+            let [x, y, z] = character_cdir(character);
+            let turned = [
+                x.wrapping_add(speeds[3] as u16),
+                y.wrapping_add(speeds[4] as u16),
+                z.wrapping_add(speeds[5] as u16),
+            ];
+            set_character_cdir(character, turned);
         } else if self.work_is_player(task) {
             let mut pos = self
                 .game
@@ -3876,6 +3889,8 @@ impl GameHost<'_> {
                 *pos = pos.wrapping_add(i32::from(speed));
             }
             self.game.re2.pending_player.pos = Some(pos);
+            let [x, z] = self.game.re2.player.tilt;
+            self.game.re2.player.tilt = [x.wrapping_add(speeds[3]), z.wrapping_add(speeds[5])];
             if speeds[4] != 0 {
                 let angle = self
                     .game
@@ -4373,11 +4388,7 @@ impl Host for GameHost<'_> {
             "dir_set" if self.task_character(task).is_some() => {
                 let [x, angle, z] = [at(1) as u16, at(2) as u16, at(3) as u16];
                 if let Some(character) = self.task_character(task) {
-                    character.body.angle = angle;
-                    character.work.tilt = [x as i16, z as i16];
-                    if let Some(zombie) = character.zombie.as_mut() {
-                        zombie.tilt = [x, z];
-                    }
+                    set_character_cdir(character, [x, angle, z]);
                 }
             }
             "plc_motion" if self.task_character(task).is_some() => {
@@ -4416,7 +4427,7 @@ impl Host for GameHost<'_> {
                 self.game.re2.pending_player.pos = Some([at(1) as i32, at(2) as i32, at(3) as i32]);
             }
             "dir_set" if self.work_is_player(task) => {
-                self.game.re2.pending_player.angle = Some(at(2) as u16);
+                self.set_player_cdir([at(1) as i16, at(2) as i16, at(3) as i16]);
             }
             // `Sce_espr_on`, on the world's matrix: the id's low byte is the
             // type and its high byte the row. `Sce_espr_on2` takes a group for
@@ -5001,6 +5012,24 @@ pub(crate) fn become_zombie(character: &mut Character, slot: u8) {
     character.body.radius = 0x1C2;
 }
 
+/// The three words of a character's `Cdir`: an enemy's outer pair is its
+/// routine's, a scene character's the work's.
+fn character_cdir(character: &Character) -> [u16; 3] {
+    let [x, z] = match &character.zombie {
+        Some(zombie) => zombie.tilt,
+        None => character.work.tilt.map(|axis| axis as u16),
+    };
+    [x, character.body.angle, z]
+}
+
+fn set_character_cdir(character: &mut Character, [x, y, z]: [u16; 3]) {
+    character.body.angle = y;
+    character.work.tilt = [x as i16, z as i16];
+    if let Some(zombie) = character.zombie.as_mut() {
+        zombie.tilt = [x, z];
+    }
+}
+
 fn set_character_member(character: &mut Character, member: u8, value: i32) {
     if let Some(axis) = usize::from(member)
         .checked_sub(MEMBER_POS_X)
@@ -5370,6 +5399,42 @@ mod tests {
         exec(&mut game, "work_set", &[WK_OBJECT, 2]);
         exec(&mut game, "super_on", &[0, 64, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(game.objects.record(2).unwrap().pos, [3000, -50, 4000]);
+    }
+
+    /// `Dir_set`, `Super_on` and `Add_speed` write all three words of a
+    /// work's `Cdir`, the player's, an enemy's and a scene character's alike
+    /// (#1208).
+    #[test]
+    fn the_scripts_turns_write_all_of_cdir() {
+        let mut game = GameState::default();
+        let marvin = [0, 4, 0x50, 0, 0x40, 2, 0, 1, 255, 32000, 0, 29000, 0, 0, 0];
+        let zombie = [0, 3, 0x1F, 0, 0x40, 0, 0, 1, 255, 32000, 0, 29000, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &marvin);
+        exec(&mut game, "sce_em_set", &zombie);
+        let cdir = |game: &GameState, work: [i64; 2]| {
+            if work[0] == WK_PLAYER {
+                let [x, z] = game.re2.player.tilt;
+                let y = game.re2.pending_player.angle.expect("turned");
+                return [x, y as i16, z];
+            }
+            let slot = work[1] as usize;
+            let character = game.re2.characters.0[slot].as_ref().unwrap();
+            character_cdir(character).map(|word| word as i16)
+        };
+        for work in [[WK_PLAYER, 0], [WK_ENEMY, 4], [WK_ENEMY, 3]] {
+            exec(&mut game, "work_set", &work);
+            exec(&mut game, "dir_set", &[0, -0x10, 0x1234, 0x20]);
+            assert_eq!(cdir(&game, work), [-0x10, 0x1234, 0x20], "{work:?}");
+            for (kind, speed) in [(3, 0x40), (4, -0x2000), (5, -0x60)] {
+                exec(&mut game, "speed_set", &[kind, speed]);
+            }
+            exec(&mut game, "add_speed", &[]);
+            assert_eq!(cdir(&game, work), [0x30, -0xDCC, -0x40], "{work:?}");
+            // On the world, a quarter turn about `z`: the x axis goes down,
+            // whose yaw `FUN_004d7de0` gives as 0x400 and pitch as 0.
+            exec(&mut game, "super_on", &[0, 0, 0, 0, 0, 0, 0, 0, 0x400]);
+            assert_eq!(cdir(&game, work), [0, 0x400, 0x400], "{work:?}");
+        }
     }
 
     /// Room 21B's character 0x40, 90 along object 0, which is turned half
