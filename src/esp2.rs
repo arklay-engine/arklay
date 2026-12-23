@@ -3499,6 +3499,7 @@ impl Effects {
     ) -> (Vec<EffectQuad>, Vec<Page>) {
         let mut quads = Vec::new();
         let mut pages = Vec::new();
+        let view = camera.set_view();
         for slot in self.slots.iter().rev() {
             if slot.flags & (FLAG_LIVE | FLAG_VISIBLE) != FLAG_LIVE | FLAG_VISIBLE {
                 continue;
@@ -3534,7 +3535,8 @@ impl Effects {
             };
             if slot.flags & FLAG_3D != 0 {
                 for tile in sprite.tiles.iter().skip(first).take(count) {
-                    let Some((corners, key, z)) = corners_3d(slot, camera, tile, size, depth_bias)
+                    let Some((corners, key, z)) =
+                        corners_3d(slot, camera, &view, tile, size, depth_bias)
                     else {
                         break;
                     };
@@ -3559,7 +3561,7 @@ impl Effects {
                 }
                 continue;
             }
-            let ([screen_x, screen_y], depth) = camera.rot_trans_pers([x, y, z]);
+            let ([screen_x, screen_y], depth) = camera.rot_trans_pers(&view, [x, y, z]);
             let depth = sprite_z(depth);
             if depth < 0x200 {
                 continue;
@@ -3660,12 +3662,13 @@ fn sprite_z(depth: i32) -> i32 {
     ((depth >> 2) << 2).min(0x7fff)
 }
 
-/// `Esp_trans_3d` on one tile: its corners on the screen, its depth key and
-/// the depth it hands `FUN_00440B70`, before that keeps it in a short.
+/// `Esp_trans_3d` on one tile through `view` ([`Camera::set_view`]): its
+/// corners on the screen, its depth key and the depth it hands `FUN_00440B70`, before that keeps it in a short.
 /// `None` where the original stops drawing the slot, too near the camera.
 fn corners_3d(
     slot: &Slot,
     camera: &Camera,
+    view: &crate::player2::Matrix,
     tile: &[u8; 4],
     size: u32,
     depth_bias: i32,
@@ -3700,6 +3703,7 @@ fn corners_3d(
             std::array::from_fn(|axis| i32::from(slot.offset[axis]) + i32::from(slot.base[axis])),
         ),
     };
+    let view = view.comp(&crate::player2::Matrix { m: turn, t: at });
     let mut corners = [[0; 2]; 4];
     let mut depths = 0;
     for (corner, (x, y)) in
@@ -3707,11 +3711,7 @@ fn corners_3d(
             .iter_mut()
             .zip([(left, top), (right, top), (left, bottom), (right, bottom)])
     {
-        let world: [i32; 3] = std::array::from_fn(|axis| {
-            let [ax, ay, _] = turn[axis].map(i32::from);
-            at[axis] + ((ax * i32::from(x) + ay * i32::from(y)) >> 12)
-        });
-        let (place, depth) = camera.rot_trans_pers(world);
+        let (place, depth) = camera.rot_trans_pers(&view, [i32::from(x), i32::from(y), 0]);
         *corner = place;
         depths += depth >> 2;
     }
@@ -4232,14 +4232,14 @@ pub(crate) mod tests {
             size: 0x1000,
             ..Slot::default()
         };
-        let (world, _, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (world, _, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         let width = |c: [[i32; 2]; 4]| (c[0][0] - c[1][0]).abs();
         slot.hand = Some((crate::player2::rot_matrix([0, 0xc00, 0]), [0; 3]));
-        let (shelf, _, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (shelf, _, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         assert!(width(world) > 8);
         assert!(width(shelf) <= 8, "edge-on with the shelf: {shelf:?}");
         slot.hand = Some((crate::player2::rot_matrix([0; 3]), [500, 0, 0]));
-        let (moved, _, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (moved, _, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         assert!(moved[0][0] > world[0][0], "on the matrix's place");
     }
 
@@ -6445,17 +6445,19 @@ pub(crate) mod tests {
             ..Slot::default()
         };
         let tile = [0, 0, 0xf0, 0xf0];
-        let (flat, key, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (flat, key, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         assert_ne!(flat[0][0], flat[1][0]);
         assert_eq!(flat[0][1], flat[1][1]);
         assert!((7990..=8000).contains(&key), "{key}");
-        let (_, biased, _) = corners_3d(&slot, &camera, &tile, 32, 2000).unwrap();
+        let (_, biased, _) =
+            corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 2000).unwrap();
         assert_eq!(biased, key + 2000);
         let edge_on = Slot {
             rotation: [0, 0x400, 0],
             ..slot
         };
-        let (turned, _, _) = corners_3d(&edge_on, &camera, &tile, 32, 0).unwrap();
+        let (turned, _, _) =
+            corners_3d(&edge_on, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         assert!((turned[0][0] - turned[1][0]).abs() <= 8);
         assert!((flat[0][0] - flat[1][0]).abs() > 8);
     }
@@ -6472,7 +6474,7 @@ pub(crate) mod tests {
             ..Slot::default()
         };
         let tile = [0, 0, 0xf0, 0xf0];
-        let (corners, _, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (corners, _, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         let side = |x: i32| x > 160;
         // The far edge and the near one, which its depth turns over.
         assert_eq!(side(corners[0][0]), side(corners[1][0]), "{corners:?}");
@@ -6480,11 +6482,12 @@ pub(crate) mod tests {
             offset: [0, 0, -6000],
             ..slot
         };
-        assert!(corners_3d(&away, &camera, &tile, 32, 0).is_none());
+        assert!(corners_3d(&away, &camera, &camera.set_view(), &tile, 32, 0).is_none());
     }
 
     /// The billboards of `slots`, of a kind with one 16-texel tile, by a
-    /// camera `depth` from the origin.
+    /// camera `depth` from them. (A power of two is one of the few lengths
+    /// `Set_view` takes exactly.)
     fn quads_of(slots: &[Slot], depth: i32) -> Vec<EffectQuad> {
         let mut effects = Effects::default();
         effects.enter_room(bank(&[fire_block()]));
@@ -6492,10 +6495,12 @@ pub(crate) mod tests {
             *into = Slot {
                 kind: 7,
                 flags: slot.flags | FLAG_LIVE | FLAG_VISIBLE,
+                pos: [slot.pos[0], slot.pos[1], (depth - 4096) as i16],
+                offset: [0, 0, (depth - 4096) as i16],
                 ..*slot
             };
         }
-        let camera = Camera::from_points([0, 0, -depth], [0, 0, 0], 208);
+        let camera = Camera::from_points([0, 0, -4096], [0, 0, 0], 208);
         effects.quads(&camera, 0, |_, _| true).0
     }
 
@@ -6562,6 +6567,39 @@ pub(crate) mod tests {
         assert!((722..=723).contains(&size[0]), "{size:?}");
     }
 
+    /// Through an oblique cut, whose lengths `Set_view` rounds down: a
+    /// billboard at the point it looks at, 13000 away, is at 13004, and a
+    /// turned tile there has the corners `RotTransPers` gives.
+    #[test]
+    fn effects_go_through_set_views_own_matrix() {
+        let camera = Camera::from_points([100, 200, 300], [3100, 12200, 4300], 208);
+        let look_at = [3100, 12200, 4300];
+        let slot = Slot {
+            kind: 7,
+            flags: FLAG_LIVE | FLAG_VISIBLE,
+            pos: look_at,
+            offset: look_at,
+            scale: [0x7000, 0x7000],
+            size: 0x1000,
+            ..Slot::default()
+        };
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[fire_block()]));
+        effects.slots[0] = slot;
+        let quads = effects.quads(&camera, 0, |_, _| true).0;
+        assert_eq!(quads[0].z, Some(13004));
+        let turned = Slot {
+            scale: [4096, 4096],
+            size: 0x4000,
+            rotation: [0x100, 0x200, 0x300],
+            ..slot
+        };
+        let tile = [0, 0, 0xf0, 0xf0];
+        let corners = corners_3d(&turned, &camera, &camera.set_view(), &tile, 32, 0);
+        let expected = [[171, 119], [174, 123], [144, 115], [149, 119]];
+        assert_eq!(corners, Some((expected, 13000, 13000)));
+    }
+
     #[test]
     fn a_billboards_depth_is_rot_trans_pers_truncated() {
         // `RotTransPers` returns a quarter of the depth, truncated.
@@ -6579,7 +6617,7 @@ pub(crate) mod tests {
             ..Slot::default()
         };
         let tile = [0, 0, 0xf0, 0xf0];
-        let (_, _, z) = corners_3d(&slot, &camera, &tile, 32, 2000).unwrap();
+        let (_, _, z) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 2000).unwrap();
         assert!(z > 0x7fff, "{z}");
         // `FUN_00440B70`'s short: negative, behind the far plane.
         assert!(i32::from(z as i16) < 0);
@@ -6593,7 +6631,17 @@ pub(crate) mod tests {
             size: 0x100,
             ..Slot::default()
         };
-        assert!(corners_3d(&slot, &camera, &[0, 0, 0xf0, 0xf0], 32, 0).is_none());
+        assert!(
+            corners_3d(
+                &slot,
+                &camera,
+                &camera.set_view(),
+                &[0, 0, 0xf0, 0xf0],
+                32,
+                0
+            )
+            .is_none()
+        );
     }
 
     #[test]

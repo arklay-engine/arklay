@@ -36,7 +36,7 @@ input_drop_early = true
 saves_from = "result_leon_a_save"
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,msg,fgstat,fgroom,zm0,zm1,zm2,zm3,zm4,zm5,zd,esp"
 frames = [4768, 5999]
-# The room from 4768: 1.90 measured, the display's differences (#817).
+# The room from 4768: 1.90 measured before the effects were placed as the original's (#817).
 frame_max_mean = 2.0
 expect = "match"
 record = ""
@@ -73,8 +73,8 @@ input_drop_early = true
 saves_from = "result_leon_a_save"
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,msg,fgstat,fgroom,zm0,zm1,zm2,zm3,zm4,zm5,zd,esp"
 frames = [1641, 3499]
-# As prologue_claire_b_play's: 1.72 measured.
-frame_max_mean = 1.8
+# 0.17 measured.
+frame_max_mean = 0.25
 expect = "match"
 record = ""
 
@@ -110,7 +110,7 @@ input_drop_early = true
 saves_from = "result_claire_a_save"
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,msg,fgstat,fgroom,zm0,zm1,zm2,zm3,zm4,zm5,zd,esp"
 frames = [3394, 4499]
-# As prologue_claire_b_play's: 1.87 measured.
-frame_max_mean = 2.0
+# 0.18 measured.
+frame_max_mean = 0.25
 expect = "match"
 record = ""

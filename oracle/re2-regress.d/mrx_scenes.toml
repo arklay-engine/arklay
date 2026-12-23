@@ -81,8 +81,8 @@ expect = "match"
 requires = ["zm0.r1 == 14", "zm0.r2 == 12"]
 frames = [344, 2799]
 frame_stride = 8
-# 0.30 measured
-frame_max_mean = 0.4
+# 0.19 measured
+frame_max_mean = 0.25
 record = "--start claire --warp 604:-14000:-18000:-15500:3072:6 --flag 1:1 --life 200"
 
 # Room 602 as Leon in scenario B, with 34:43 set and 3:106 clear (`Type` 0x4002, `Routine_1` 0xB, slot 1): walking
