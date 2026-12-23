@@ -2473,8 +2473,8 @@ pub fn idle_pose<'k>(clips: &[Clip], keyframes: &'k [Keyframe]) -> Option<&'k Ke
 /// `Player_move` (`0x4D97B0`) from `Pl_init`'s routines, as game mode 3 runs
 /// it on a screen's return: the noise's low bits go, `Damage_cnt` counts
 /// down, the poison takes its step, and routine 0, 0 is `Pl_init`. Its
-/// `fg_status &= !0x80` and Sherry's colour (`Id` 0xD, `Poly_rgb` by her
-/// life and the poison's fade) aren't modelled here.
+/// `fg_status &= !0x80` and TOFU's colour (`Id` 0xD: part 0's `Poly_rgb` by
+/// its life over `Max_life`, and the poison's fade) aren't modelled here.
 pub fn return_move(work: &mut Work, life: &mut i16) {
     work.noise &= 0xE0;
     if work.damage_cnt & !DAMAGE_LOCK != 0 {
@@ -5077,7 +5077,10 @@ impl Mover<'_, '_> {
     /// blade's tip, ahead of the hand by what's left of the clip's 25 frames,
     /// finds a wall through `Sca_ck_hit` and bounces off it. Up to the
     /// eleventh it searches for a body at the hand (`0x4d7e30`), and the hit
-    /// sounds and bleeds off the hand for two ticks. Id 0xD's drop isn't here.
+    /// sounds and bleeds off the hand for two ticks. Id 0xD drops a bit of
+    /// itself ([`Mover::tofu_drop`]) on the frames whose count is a multiple
+    /// of 8 (8, 16, 24, and the clip's last tick, which puts the count back
+    /// to 0), after the blood.
     fn aim_slash(&mut self, key: u16) {
         if self.work.routine[3] == 0 {
             let clip = match self.work.status_flg >> 13 {
@@ -5146,6 +5149,10 @@ impl Mover<'_, '_> {
             }
         }
         self.slash_blood();
+        // Id 0xD's drop, on every eighth frame of the slash.
+        if self.tick.id == TOFU && self.work.move_cnt & 7 == 0 {
+            self.tofu_drop();
+        }
         // `pl_w01_t2_move` (`0x4d5930`): the frame's sound.
         if self.work.now_seq & FRAME_SOUND != 0 {
             self.player
@@ -5647,10 +5654,11 @@ impl Mover<'_, '_> {
         self.add_speed_xz();
     }
 
-    /// TOFU's run's drop (`pl_mv_02`, `0x4DA440`, on every eighth frame):
+    /// TOFU's drop, on every eighth frame of its run (`pl_mv_02`,
+    /// `0x4DA440`) and of its knife's slash (`pl_mv05_w0_t2`, `0x4D4B40`):
     /// `Esp_call(0x1262000)`, kind 1 (the player's own bank) row 0x26, on
     /// part 0's `Workm` as the last draw left it, at a point and a turn each
-    /// drawn from `Rnd`. The run's splashes draw theirs first, so the ones
+    /// drawn from `Rnd`. The move's splashes draw theirs first, so the ones
     /// [`Work::water_draws`] holds are drawn here.
     fn tofu_drop(&mut self) {
         let rnd = &mut self.rnd;
@@ -14232,6 +14240,88 @@ mod tests {
         }
         assert_eq!(hits, [7, 8, 9, 10, 11]);
         assert_eq!(bled, [7, 8, 9, 10, 11, 12]);
+    }
+
+    /// TOFU's slash drops kind 1's row 0x26 on part 0 on the frames whose
+    /// count is a multiple of 8, the clip's last tick (the count back at 0)
+    /// among them, after the hit's blood, at a point and a turn drawn from
+    /// `Rnd` (four draws); another player's slash draws nothing.
+    #[test]
+    fn tofus_slash_drops_its_own_effect_on_every_eighth_frame() {
+        for (id, drops) in [(TOFU, true), (0xC, false)] {
+            let mut setup = slashing();
+            setup.id = id;
+            let mut dropped = Vec::new();
+            // The slash held to its clip's end, whose last tick puts the
+            // count back to 0.
+            while setup.work.routine[2] == 2 {
+                let part = setup.with_mover(|mover| mover.drawn_part(0));
+                let mut replay = setup.rnd;
+                setup.tick(aiming(true, false), 200);
+                let frame = setup.work.move_cnt;
+                let effects = std::mem::take(&mut setup.work.effects);
+                let (drop, blood): (Vec<&EffectCall>, Vec<&EffectCall>) =
+                    effects.iter().partition(|call| call.kind == 1);
+                if !drops || frame & 7 != 0 {
+                    assert!(drop.is_empty(), "{id:#x}, frame {frame}");
+                    assert_eq!(replay, setup.rnd, "no draw without a drop");
+                    continue;
+                }
+                dropped.push(frame);
+                let mut draw = || u16::from(replay.draw()) * 2;
+                let point = [
+                    0x100u16.wrapping_sub(draw()) as i16,
+                    0xFD18u16.wrapping_sub(draw()) as i16,
+                    0x100u16.wrapping_sub(draw()) as i16,
+                ];
+                let dir = setup.player.angle.wrapping_add(0x900).wrapping_sub(draw()) as i16;
+                assert_eq!(replay, setup.rnd, "four draws");
+                let part = part.expect("part 0");
+                assert_eq!(drop.len(), 1, "one drop on frame {frame}");
+                let drop = drop[0];
+                assert_eq!((drop.row, drop.size, drop.dir), (0x26, 0x2000, dir));
+                assert_eq!(drop.at, crate::esp2::apply_matrix(&part, point));
+                assert_eq!(drop.on, Some((0, part, point)));
+                // The blood of the hit on frame 8 comes before it.
+                assert_eq!(blood.len(), usize::from(frame == 8));
+                assert_eq!(effects.last().map(|call| call.kind), Some(1));
+            }
+            // The test's clip has 24 frames (the game's 30, with a drop on
+            // 24 too): the last is the tick the count goes back to 0 on.
+            assert_eq!(dropped, if drops { vec![8, 16, 0] } else { vec![] });
+        }
+    }
+
+    /// A slash that bounces off a wall ends before the drop: on its eighth
+    /// frame TOFU drops nothing and draws nothing.
+    #[test]
+    fn tofus_slash_that_bounces_on_its_eighth_frame_drops_nothing() {
+        let mut setup = slashing();
+        setup.id = TOFU;
+        setup.targets.clear();
+        for _ in 0..7 {
+            setup.tick(aiming(true, false), 200);
+        }
+        assert_eq!((setup.work.routine[2], setup.work.move_cnt), (2, 7));
+        setup.work.effects.clear();
+        let [x, _, z] = setup.player.pos;
+        setup.room.sca = Some(crate::state::Sca {
+            records: vec![ScaRect {
+                x: (x - 5000) as i16,
+                z: (z - 5000) as i16,
+                width: 10000,
+                depth: 10000,
+                id: KNIFE_WALL_MASK,
+                kind: 0xFFFF,
+                floor: u32::MAX,
+            }],
+            ..Default::default()
+        });
+        let rnd = setup.rnd;
+        setup.tick(aiming(true, false), 200);
+        assert_eq!(setup.work.routine[2], 6, "bounced on frame 8");
+        assert!(setup.work.effects.is_empty());
+        assert_eq!(setup.rnd, rnd);
     }
 
     /// In water the slash rings the surface on its frames 1, 3 and 5, and

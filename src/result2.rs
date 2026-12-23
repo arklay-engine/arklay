@@ -238,6 +238,9 @@ pub struct Output {
     pub save: bool,
     /// Extreme Battle's end's cues, `Snd_se_on(0x2NN0000)`.
     pub cues: Vec<u8>,
+    /// `Result_init` ran this tick: it takes `fg_status`'s `0x10` down
+    /// (`0x4B58C4`), which the game's last scene may have left up.
+    pub init: bool,
 }
 
 /// What `Result_retrieve` and the main game's steps read of the game they
@@ -1257,6 +1260,7 @@ impl Result {
     fn tick_ex_end(&mut self, music: &mut dyn MusicHost, out: &mut Output) {
         if !std::mem::replace(&mut self.started, true) {
             self.init_ex_end(music);
+            out.init = true;
         }
         self.task_step = 1;
         self.drawn = false;
@@ -1304,6 +1308,7 @@ impl Result {
             _ => {
                 if !std::mem::replace(&mut self.started, true) {
                     self.init(music);
+                    out.init = true;
                 }
                 chained = match self.mv {
                     MV_FADE_IN => {
@@ -1520,6 +1525,39 @@ mod tests {
         assert_eq!(main_scores(0, 20, 0, true).1, 2);
         assert_eq!(main_scores(0, 20, 6, false).1, 3);
         assert_eq!(main_scores(99 * 3600, 20, 6, false).1, 4);
+    }
+
+    /// `Result_init` is the task's first tick whatever the game was (the
+    /// main game's, an extra's, Extreme Battle's), and only that tick.
+    #[test]
+    fn result_init_runs_on_the_first_tick_of_every_kind_of_end() {
+        let kinds = [
+            Clear::default(),
+            Clear {
+                extra: true,
+                ..Clear::default()
+            },
+            Clear {
+                extreme: true,
+                ..Clear::default()
+            },
+        ];
+        for clear in kinds {
+            let fade = Fade {
+                level: -1,
+                add: 0,
+                mode: 0,
+            };
+            let mut result = Result::new(clear, COLOURS, fade);
+            let mut music = FakeMusic {
+                left: 0,
+                fade_ticks: 180,
+                calls: Vec::new(),
+                films: Vec::new(),
+            };
+            assert!(result.tick(0, &mut music).init, "{clear:?}");
+            assert!(!result.tick(0, &mut music).init, "{clear:?}");
+        }
     }
 
     #[test]
