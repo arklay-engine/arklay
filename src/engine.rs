@@ -5283,7 +5283,8 @@ impl GameSession {
             if self.game.re2_item_get_stopped_frame() {
                 self.re2_stopped_enemy_pass(pack);
             }
-            if let Some(stopped) = self.game.re2_item_get_effects_frame() {
+            let drawn = self.game.re2_item_get_effects_frame();
+            if let Some(stopped) = drawn {
                 self.re2_stopped_frame_draw(stopped);
             }
             let window_input = {
@@ -5303,6 +5304,10 @@ impl GameSession {
             self.play_re2_status_sounds(pack, &cues);
             if std::mem::take(&mut self.game.re2.player.init_pose) {
                 self.place_re2_neck(true);
+            }
+            // The close's frame draws the player after mode 3's `Pl_init`.
+            if drawn.is_some() {
+                self.swing_re2_hair_stopped();
             }
             self.animate_re2_item_screen(pack);
             self.game.update_message(
@@ -6877,14 +6882,15 @@ impl GameSession {
 
     /// `Sce_at` with the scheduler off ([`GameState::re2_stopped_area_pass`]),
     /// and the damage its `Sce_Damage` areas did to the player. The
-    /// self-destruct's passes past the time's end don't reach it.
+    /// self-destruct's passes past the time's end don't reach it. The frame's
+    /// player, and with them the hair, is drawn after them.
     fn re2_stopped_areas(&mut self) {
-        if self.game.re2.clock.stopped {
-            return;
+        if !self.game.re2.clock.stopped {
+            self.game
+                .re2_stopped_area_pass(self.player.pos, self.player.angle);
+            self.game.take_re2_damage(&mut self.player.pos);
         }
-        self.game
-            .re2_stopped_area_pass(self.player.pos, self.player.angle);
-        self.game.take_re2_damage(&mut self.player.pos);
+        self.swing_re2_hair_stopped();
     }
 
     /// Open RE2's item box screen, the tick after the lid stopped: the
@@ -9813,6 +9819,7 @@ impl GameSession {
                 if save.stopped_frame() {
                     self.re2_stopped_enemy_pass(pack);
                     self.re2_stopped_frame_draw(true);
+                    self.swing_re2_hair_stopped();
                 }
             }
             Re2Save::Open(_) => {
@@ -9884,8 +9891,8 @@ impl GameSession {
 
     /// The rest of a `Game_loop` frame under `fg_stop` that shows the room
     /// (the get-item window's and the status screen's open and close): the
-    /// draw pass runs each body's `pTbefore_func` (`Em22_before`'s `Rnd`,
-    /// the player's `Pl_before`) before `Joint_trans2`, and `Esp_move` runs at the frame's end
+    /// draw pass runs each body's `pTbefore_func` (`Em22_before`'s `Rnd`)
+    /// before `Joint_trans2`, and `Esp_move` runs at the frame's end
     /// (`DWORD_00991fc0 |= 1`), only the kinds that move while stopped when
     /// `stopped`, and none once the self-destruct's time is up.
     fn re2_stopped_frame_draw(&mut self, stopped: bool) {
@@ -9903,7 +9910,6 @@ impl GameSession {
             .object_records
             .clone_from(&self.game.objects.records);
         self.game.re2.tick_before();
-        swing_player_hair(&mut self.game, self.player.angle, true);
         if self.game.re2.clock.stopped {
             return;
         }
@@ -9916,6 +9922,12 @@ impl GameSession {
             .re2
             .tick_effects_as(stopped, self.loaded.room.sca.as_ref(), player);
         self.game.re2.draw_effects(&self.loaded.room);
+    }
+
+    /// `Pl_before` on a frame [`GameSession::re2_stopped_frame_draw`] draws,
+    /// where the pass has put the player by its end.
+    fn swing_re2_hair_stopped(&mut self) {
+        swing_player_hair(&mut self.game, &self.player, true);
     }
 
     /// A `Game_loop` pass under `fg_stop` outside the room's own tick: each
@@ -23875,7 +23887,7 @@ fn tick_room_timed(
             context.game.re2_status_start_dropped =
                 std::mem::take(&mut context.game.re2_status_start);
             // The frame is drawn all the same.
-            swing_player_hair(context.game, context.player.angle, false);
+            swing_player_hair(context.game, context.player, false);
             return None;
         }
         context.game.re2.shown_cut = context.room.current_cut as u8;
@@ -24142,7 +24154,7 @@ fn tick_room_timed(
                     .push(crate::scd2::host::SoundRequest::new(id, [0; 3]));
             }
             // The rest of the tick is its draw, under the stop just raised.
-            swing_player_hair(context.game, context.player.angle, true);
+            swing_player_hair(context.game, context.player, true);
             return context.game.transition.take();
         }
     }
@@ -24507,8 +24519,8 @@ fn tick_room_timed(
         context
             .game
             .om_trans_old((context.player.pos, context.player.angle));
-        swing_player_hair(context.game, context.player.angle, false);
         crate::character2::keep_old_boxes(context.game, context.player.pos);
+        swing_player_hair(context.game, context.player, false);
     }
     context.game.apply_stair_state(context.player);
     // A script that changed the camera id this frame (the desk's close-up, a
@@ -25720,7 +25732,7 @@ fn player_clip_bank<'a>(
 /// top bit holds Claire's ponytail, and not Sherry's part: a script's own stop,
 /// the one a door has up from the tick it is taken to the one it hands back on,
 /// and a screen's (`screen`), from START's tick to the return's.
-fn swing_player_hair(game: &mut game::GameState, angle: u16, screen: bool) {
+fn swing_player_hair(game: &mut game::GameState, player: &player::PlayerState, screen: bool) {
     let door = game.transition_door.is_some();
     let re2 = &mut game.re2;
     let stopped = screen || door || re2.player_move_stopped() || re2.objects_key_stop;
@@ -25729,7 +25741,10 @@ fn swing_player_hair(game: &mut game::GameState, angle: u16, screen: bool) {
     if re2.player.be_flg & 1 == 0 || (stopped && hair != Some(crate::hair2::Hair::Waist)) {
         return;
     }
-    crate::player2::swing_player_hair(&mut re2.player, angle, hair);
+    // It hangs from where the draw composes the parts, the scripts' place for
+    // the player this tick.
+    crate::player2::move_parts(&mut re2.player, player.pos, player.angle);
+    crate::player2::swing_player_hair(&mut re2.player, player.angle, hair);
 }
 
 /// The player's `EntityComputeJointWorldMatrices` pass: compose the displayed
@@ -31935,6 +31950,7 @@ mod tests {
     /// part, and `Game_loop` calls it for a body in play.
     #[test]
     fn re2_a_stop_holds_the_ponytail_and_not_sherrys_part() {
+        let origin = player::spawn(RoomId::default(), &RoomState::default());
         let swings = |id: u8, set: &dyn Fn(&mut game::GameState)| {
             let mut game = game::GameState::default();
             hang_player_parts(&mut game);
@@ -31942,7 +31958,7 @@ mod tests {
             game.re2.player.be_flg |= 1;
             game.re2.set_flag(crate::scd2::host::COMMON_BANK, 0xFF, 1);
             set(&mut game);
-            swing_player_hair(&mut game, 0, false);
+            swing_player_hair(&mut game, &origin, false);
             game.re2.player.hair.worlds().count()
         };
         let stop = |game: &mut game::GameState| *game.re2.fg_stop_mut() = 0x8000_0000;
@@ -32002,11 +32018,71 @@ mod tests {
             }
             assert!(session.menu.is_some(), "the status screen is up");
             assert_eq!(session.re2_stopped_frame_draws, [true, true, true]);
+            // The return and the get-item window's close draw after `Pl_init`.
+            let after_init = |session: &GameSession, last: &crate::hair2::Strands| {
+                let mut work = session.game.re2.player.clone();
+                work.hair = last.clone();
+                work.hair.init();
+                if swings {
+                    let angle = session.player.angle;
+                    crate::player2::swing_player_hair(
+                        &mut work,
+                        angle,
+                        Some(crate::hair2::Hair::Waist),
+                    );
+                }
+                assert_eq!(work.hair != *last, swings);
+                work.hair
+            };
+            // The ponytail's head is at rest, so `Pl_init` changes nothing.
             session.return_re2_room(&pack);
-            let mut stopped = last.clone();
-            stopped.init();
-            assert_eq!(hair(&session) != stopped, swings, "{id}: the return");
+            assert_eq!(hair(&session), after_init(&session, &last), "{id}: return");
+            last = hair(&session);
+            for part in session.game.re2.player.parts.iter_mut().flatten() {
+                part.t[0] += 300;
+            }
+            session.menu = None;
+            let pos = session.player.pos;
+            re2_area_at(&mut session, pos, false);
+            session.game.re2_item_get = Some(game::Re2ItemGet {
+                action: session.game.room_actions[1].expect("the area"),
+                phase: game::Re2ItemGetPhase::Close,
+                ticks: 9,
+                fly: Default::default(),
+                slot: None,
+                file: None,
+            });
+            session.re2_stopped_frame_draws.clear();
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.game.re2_item_get.is_none());
+            assert_eq!(session.re2_stopped_frame_draws, [false]);
+            assert_eq!(hair(&session), after_init(&session, &last), "{id}: close");
         }
+    }
+
+    /// The hair hangs from where a script has put the player this tick.
+    #[test]
+    fn re2_the_hair_swings_where_the_player_is_put() {
+        let mut game = game::GameState::default();
+        hang_player_parts(&mut game);
+        game.re2.pl_id = 1;
+        game.re2.player.be_flg |= 1;
+        game.re2.player.parts_at = Some([0; 3]);
+        let mut there = game.clone();
+        let mut put = player::spawn(RoomId::default(), &RoomState::default());
+        put.pos = [5000, 0, -700];
+        swing_player_hair(&mut game, &put, false);
+        for part in there.re2.player.parts.iter_mut().flatten() {
+            for (axis, by) in part.t.iter_mut().zip(put.pos) {
+                *axis += by;
+            }
+        }
+        crate::player2::swing_player_hair(
+            &mut there.re2.player,
+            put.angle,
+            Some(crate::hair2::Hair::Ponytail),
+        );
+        assert_eq!(game.re2.player.hair, there.re2.player.hair);
     }
 
     /// The self-destruct's time being up stops the room and not its draw.
@@ -53490,7 +53566,7 @@ end
             let pixels = framebuffer.rgba.as_chunks::<4>().0;
             (0..pixels.len())
                 .filter(|&at| pixels[at][..3] != [0, 0, 0])
-                .map(|at| at % framebuffer.width)
+                .map(|at| at % framebuffer.width as usize)
                 .collect::<Vec<_>>()
         };
         let painted = |player: bool, object: usize, count: usize, hair: bool, drop: bool| {
@@ -53521,7 +53597,7 @@ end
         for roll in [0x155, -0x155] {
             let mut leant = place(0);
             leant.m = crate::player2::rot_matrix([0, 0, roll]);
-            let right = crate::player2::apply_matrix(&leant.m, [0, 500, 0])[0] > 0;
+            let right = leant.m[0][1] > 0;
             assert_eq!(middle(leant) > upright, right, "{roll:#x}");
             let side = middle(place(if right { 200 } else { -200 }));
             assert_eq!(side > upright, right, "x is to the right of the screen");
