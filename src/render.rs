@@ -2728,15 +2728,19 @@ impl Framebuffer {
                     // Marni's packet modes: an additive part's texels are
                     // scaled by their alpha (`SRCALPHA`, `ONE`); `SRCCOLOR` on
                     // both sides reads no alpha at all.
-                    *destination = match triangle.mix {
-                        PacketMix::Add if blend => {
-                            destination.saturating_add(mul_unorm8(source, coverage) as u8)
-                        }
-                        PacketMix::SourceColour if blend => {
-                            source_colour_unorm8(source, *destination)
-                        }
-                        _ => blend_unorm8(source, *destination, source_alpha),
-                    };
+                    *destination =
+                        match triangle.mix {
+                            PacketMix::Add if blend => {
+                                destination.saturating_add(mul_unorm8(source, coverage) as u8)
+                            }
+                            PacketMix::AddQuarter if blend => destination.saturating_add(
+                                mul_unorm8(mul_unorm8(source, 0x40) as u8, coverage) as u8,
+                            ),
+                            PacketMix::SourceColour if blend => {
+                                source_colour_unorm8(source, *destination)
+                            }
+                            _ => blend_unorm8(source, *destination, source_alpha),
+                        };
                 }
                 slot[3] = 255;
             },
@@ -5668,8 +5672,12 @@ fn collect_triangles_with(
             Some(weight) => weight != 0,
             None => prim.blend || prim.clut & ABE_BIT != 0,
         };
-        // An additive packet (an RE2 door part) stays lit.
-        let full_bright = blend_weight.is_some() || (blend && prim.mix != PacketMix::Add);
+        // An additive packet stays lit, and so does any of RE2's, a door's
+        // included: Marni leaves the lights out by the packet's bit 31 alone
+        // (0x407690), which the mesh's own light stands for, whatever its
+        // blend.
+        let full_bright =
+            blend_weight.is_some() || (blend && prim.mix != PacketMix::Add && re2_near.is_none());
         let (page_x, page_y, palette_row) = match lighting {
             Some(_) => (
                 f64::from(u32::from(prim.tsb & 0xF) * 128),
@@ -11530,6 +11538,62 @@ mod tests {
         assert_eq!(triangles[0].raster[0].shade, [0.0; 3]);
     }
 
+    /// Marni leaves the lights out by a packet's bit 31 alone: an RE2
+    /// object that blends is lit like any other, and one with attribute
+    /// 0x10 has its full-bright light.
+    #[test]
+    fn an_re2_packet_is_lit_whatever_its_blend() {
+        let mut lights = [Light::default(); 3];
+        lights[0].re2_gain = Some(1);
+        let lighting = Lighting {
+            ambient: [0; 3],
+            lights,
+        };
+        assert!(lighting.is_re2());
+        // A door has its camera's near clip and a scene with no lights.
+        let unlit = Lighting {
+            ambient: [0; 3],
+            lights: [Light::default(); 3],
+        };
+        let door = Camera {
+            near_clip: true,
+            ..straight_camera()
+        };
+        let mixes = [
+            PacketMix::Weighted,
+            PacketMix::Add,
+            PacketMix::AddQuarter,
+            PacketMix::SourceColour,
+        ];
+        for (camera, lighting, mix) in mixes
+            .into_iter()
+            .flat_map(|mix| [(straight_camera(), &lighting, mix), (door, &unlit, mix)])
+        {
+            let mut mesh = mesh_at(1000, false);
+            mesh.objects[0].prims[0].blend = true;
+            mesh.objects[0].prims[0].mix = mix;
+            for (light, shade) in [(dark_entity_light(), 0.0), (FULL_BRIGHT_LIGHT, 1.0)] {
+                let mut triangles = Vec::new();
+                collect_triangles(
+                    &mesh.objects[0],
+                    &identity(),
+                    &camera,
+                    Some(lighting),
+                    Some(light),
+                    true,
+                    0,
+                    [255; 3],
+                    None,
+                    None,
+                    false,
+                    &mut triangles,
+                );
+                assert!(triangles[0].blend, "{mix:?}");
+                assert_eq!(triangles[0].raster[0].shade, [shade; 3], "{mix:?}");
+            }
+        }
+    }
+
     #[test]
     fn the_abe_path_blends_half_over_the_destination() {
         let mut mesh = mesh_at(1000, false);
@@ -11882,6 +11946,49 @@ mod tests {
         assert_eq!(
             framebuffer_pixel(&framebuffer, 11, 11),
             [200, 160, 120, 255]
+        );
+    }
+
+    #[test]
+    fn a_quarter_packet_adds_a_quarter_of_its_shaded_texel() {
+        let mut texture = solid_texture([200, 120, 40, 255]);
+        texture.stp = vec![false, true];
+        let raster_vertex = |position: [f32; 2], u: f32, v: f32| RasterVertex {
+            position,
+            w: 1000.0,
+            u,
+            v,
+            shade: [0.5; 3],
+        };
+        let triangle = Triangle {
+            raster: [
+                raster_vertex([10.0, 10.0], 0.0, 0.0),
+                raster_vertex([20.0, 10.0], 2.0, 0.0),
+                raster_vertex([10.0, 20.0], 0.0, 0.0),
+            ],
+            depth: 1000.0,
+            key: 1000,
+            texture: 0,
+            palette_row: 0,
+            flat: None,
+            blend: true,
+            blend_weight: None,
+            mix: PacketMix::AddQuarter,
+            uv_nudge: [0; 3],
+            view_depth: false,
+            filtered: false,
+            page_x: 0,
+            marni: None,
+            queue_key: 0.0,
+            marni_half: 0.0,
+        };
+        let mut framebuffer = Framebuffer::new();
+        framebuffer.blit(&solid_image(320, 240, [100, 100, 100, 255]));
+        rasterize_alone(&mut framebuffer, &texture, &triangle);
+        // Alpha 0x40 of half the texel (100, 60, 20) on top of the background.
+        assert_eq!(
+            framebuffer_pixel(&framebuffer, 11, 11),
+            [125, 115, 105, 255]
         );
     }
 

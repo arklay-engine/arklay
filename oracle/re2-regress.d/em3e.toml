@@ -12,9 +12,6 @@
 #
 # The `requires` name the scene's later requests too: clip 4, and the turn to 1670 and clip 2 of the last one, which
 # the script reaches only after the pair backward has ended.
-#
-# The frames are compared from 360: the two before the status screen opens show the room's mist planes, which
-# arklay draws grey (#1008).
 
 [[run]]
 name = "em3e_fuse_60d"
@@ -27,7 +24,7 @@ input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
 expect = "match"
 requires = ["zm0.id == 0x3E", "zm0.r0 == 1", "zm0.r1 == 12", "zm0.r1 == 13", "zm0.m0 == 4", "zm0.dir == 1670", "zm0.m0 == 2"]
-frames = [360, 1299]
+frames = [344, 1299]
 frame_stride = 8
 frame_max_mean = 1.5
 record = "--warp 60D:-19000:0:-19000:1024:0 --give 2:77:1"
@@ -45,7 +42,7 @@ input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,om*,esp,fgstat,fgcom,fgscn,fgroom,scene,pl"
 expect = "match"
 requires = ["zm0.id == 0x3E", "zm0.r0 == 1", "zm0.r1 == 12", "zm0.r1 == 13", "zm0.m0 == 4", "zm0.dir == 1670", "zm0.m0 == 2"]
-frames = [360, 1299]
+frames = [344, 1299]
 frame_stride = 8
 frame_max_mean = 1.5
 record = "--start claire --warp 60D:-19000:0:-19000:1024:0 --give 2:77:1"

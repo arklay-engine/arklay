@@ -57,6 +57,9 @@ pub enum PacketMix {
     /// `source + destination`, saturating (`0x200000`): an RE2 door part
     /// with attribute `0x4000`.
     Add,
+    /// `source * 0x40 / 255 + destination`, saturating (`0x300000`): an RE2
+    /// blending object whose attribute's bits 2 and 3 are 3.
+    AddQuarter,
     /// `source * source + destination * source` (`0x700000`, `SRCCOLOR` on
     /// both sides): an RE2 blending object (`Obj_model_set` attribute 2) in
     /// rooms 302 and 30A.

@@ -15,8 +15,9 @@ layout(location = 4) in vec3 in_normal;    // stored normal with Y negated
 layout(location = 5) in vec2 in_uv;        // texel coordinates with the page offset
 layout(location = 6) in vec3 in_colour;    // untextured packet colour / 1024, else 1
 // joint | row << 8 | triangle corners << 16 | source colour << 23 | blend << 24
-// | untextured << 25 | nudge << 26 | corner << 29 | additive << 31 (bit 22 is
-// set here for RE2's near clip: the fragment's depth is its own view Z's)
+// | untextured << 25 | nudge << 26 | corner << 29 | additive << 31 (additive and
+// source colour together: a quarter is added; bit 22 is set here for RE2's near
+// clip: the fragment's depth is its own view Z's)
 layout(location = 7) in uint in_packed;
 
 // Normalised texture coordinates and the shade in 0..1, both interpolated
@@ -165,10 +166,10 @@ void main() {
     if (joints[base + 3u].w >= 0.0) {
         // A `JointSetColorTint` colour replaces the lighting outright.
         shade = vec3(joints[base + 3u].w, joints[base + 4u].w, joints[base + 5u].w);
-    } else if ((blend && !additive) || record) {
+    } else if ((blend && !additive && !re2) || record) {
         // A semi-transparent packet and every packet of a transparent record
         // are full-bright: the mesh tint alone. An additive packet (an RE2
-        // door part) is lit.
+        // door part) is lit, and so is RE2's any other.
         shade = tint.rgb;
     } else {
         shade = ambient.rgb;
