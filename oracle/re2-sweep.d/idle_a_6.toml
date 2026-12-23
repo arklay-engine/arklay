@@ -321,9 +321,9 @@ setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114,
 requires = ["room == 6:20"]
 record = "--rush 328 --warp 60E:-26256:-18000:-22254:115:0"
 expect = { tick = 344, fields = ["fgcom"], note = "fgcom: ref=0000000000000000000000000000000000000000004000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000" }
-matched = "294/300"
-differs = "esp82 5, esp94 5, espk 5, espn 5, esp81 3, esp93 3, esp80 2, esp90 2, esp79 1, fgcom 1"
-frame_mean = 0.95
+matched = "299/300"
+differs = "fgcom 1"
+frame_mean = 0.79
 
 [[run]]
 name = "sweep_60e_claire_a_idle"
@@ -335,9 +335,9 @@ setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114,
 requires = ["room == 6:20"]
 record = "--start claire --rush 328 --warp 60E:-26256:-18000:-22254:115:0"
 expect = { tick = 344, fields = ["fgcom"], note = "fgcom: ref=0000000000000000000000000000000000000000004000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000" }
-matched = "295/300"
-differs = "esp82 4, esp94 4, espk 4, espn 4, esp80 1, esp81 1, esp93 1, fgcom 1"
-frame_mean = 0.94
+matched = "299/300"
+differs = "fgcom 1"
+frame_mean = 0.79
 
 [[run]]
 name = "sweep_60f_leon_a_idle"

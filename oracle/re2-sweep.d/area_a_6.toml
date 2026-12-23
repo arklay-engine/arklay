@@ -3149,9 +3149,9 @@ setup = { pos = [-24360, -18000, -23400], angle = 0, health = 200, rnd = 6114, c
 requires = ["room == 6:20"]
 record = "--start claire --rush 328 --warp 60E:-24360:-18000:-23400:0:0"
 expect = { tick = 344, fields = ["fgcom"], note = "fgcom: ref=0000000000000000000000000000000000000000004000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000" }
-matched = "201/300"
-differs = "esp93 95, esp92 93, esp94 90, esp81 75, esp88 73, espk 71, espn 71, esp82 68, esp86 67, esp78 65, esp85 65, esp79 62, esp74 61, esp89 61, esp90 60, esp80 58, esp84 50, esp68 49, esp77 46, esp83 46, esp73 44, esp65 40, esp71 39, esp76 38, esp66 37, esp72 37, esp75 36, esp67 35, esp87 26, esp91 26, esp69 13, esp70 13, fgcom 1"
-frame_mean = 0.87
+matched = "299/300"
+differs = "fgcom 1"
+frame_mean = 0.75
 reached = "yes"
 
 [[run]]
@@ -3341,9 +3341,9 @@ setup = { pos = [-24360, -18000, -23400], angle = 0, health = 200, rnd = 6114, c
 requires = ["room == 6:20"]
 record = "--rush 328 --warp 60E:-24360:-18000:-23400:0:0"
 expect = { tick = 344, fields = ["fgcom"], note = "fgcom: ref=0000000000000000000000000000000000000000004000000000000000000000 ark=0000000000000000000000000000000000000000000000000000000000000000" }
-matched = "174/300"
-differs = "esp93 123, esp94 123, esp92 96, esp90 93, esp82 76, esp88 75, esp81 73, espk 71, espn 70, esp86 69, esp89 64, esp79 63, esp74 61, esp78 61, esp80 60, esp85 53, esp84 52, esp91 51, esp68 49, esp75 48, esp73 45, esp83 44, esp65 40, esp71 39, esp76 38, esp66 37, esp72 37, esp77 37, esp67 35, esp87 24, esp69 13, esp70 13, fgcom 1"
-frame_mean = 0.92
+matched = "299/300"
+differs = "fgcom 1"
+frame_mean = 0.76
 reached = "yes"
 
 [[run]]
