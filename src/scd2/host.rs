@@ -384,6 +384,9 @@ pub struct Re2State {
     /// `None` when the game wasn't given them, and from a save from before
     /// them, whose load leaves the run's volumes as they are.
     pub volumes: Option<[u8; 2]>,
+    /// What the scripts' `se_vol` has made of the effects volume
+    /// ([`SeVol`]).
+    pub se_vol: SeVol,
     /// The run's speaker mode is MONO (`SpeakerConfig` 1): `Snd_se_3D`
     /// hears a sound by its whole distance, with no pan.
     pub mono: bool,
@@ -1284,6 +1287,7 @@ impl Default for Re2State {
             clears: 0,
             extreme_level: 0,
             volumes: None,
+            se_vol: SeVol::default(),
             mono: false,
         }
     }
@@ -2542,13 +2546,14 @@ impl Re2State {
     /// `Sce_work_clr_set` (`0x4E3E50`): every room starts with all of its mask
     /// groups on, with `fg_room`'s first word (`0x98EB6C`) clear, so a room's
     /// scripts never see the last room's bits, nor those of an earlier pass of
-    /// their own load, and with script variables 33 and 34 (`0x98EB26`,
-    /// `0x98EB28`) at `0xFFFF`.
+    /// their own load, with script variables 33 and 34 (`0x98EB26`,
+    /// `0x98EB28`) at `0xFFFF`, and with `se_vol`'s kept volume gone.
     pub fn reset_mask_groups(&mut self) {
         self.banks[MASK_BANK..MASK_BANK + MASK_BANKS].fill([u32::MAX; 8]);
         self.banks[usize::from(ROOM_BANK)][0] = 0;
         self.vars[ROOM_VARS[0]] = 0xFFFF;
         self.vars[ROOM_VARS[1]] = 0xFFFF;
+        self.se_vol.enter_room();
     }
 
     /// An authored write of script variable `index` (a setup's
@@ -2681,6 +2686,29 @@ impl Re2State {
         self.set_flag(STATUS_BANK, DOOR_END_NO_PICTURE, 0);
     }
 
+    /// The run's own effects volume in percent: 100 where the game was given
+    /// none, as `Init_system` sets it.
+    fn run_sfx_vol(&self) -> u8 {
+        self.volumes.map_or(100, |[_, effects]| effects)
+    }
+
+    /// `Sfx_vol` (`0x693C48`) in percent: the run's effects volume as the
+    /// scripts' `se_vol` has lowered it. `SsSetVol` scales every effect's
+    /// level by it, and `Snd_se_on`, `Snd_se_enem` and `Snd_se_walk` play
+    /// nothing while it is 0.
+    pub fn sfx_vol(&self) -> u8 {
+        (u32::from(self.run_sfx_vol()) * u32::from(self.se_vol.now) / 100) as u8
+    }
+
+    /// What `SsSetVol` (`0x434AB0`) makes of an effect's level `volume`
+    /// under the scripts' `se_vol`, up to 0x7F: the run's own volume isn't
+    /// in it, since the mixer's effects volume applies that. The level is
+    /// scaled before it is held to 0x7F, so one from a stray tone
+    /// ([`crate::se2::unplaced_level`]) stays at full.
+    pub fn se_vol_level(&self, volume: u16) -> u8 {
+        (u32::from(volume) * u32::from(self.se_vol.now) / 100).min(0x7f) as u8
+    }
+
     /// `Set_room`'s case 0 (`0x4DE931`), on every room load, ahead of the
     /// clear: `fg_status &= 0xFFF04000`, `fg_rbj_set = 0`, the background's
     /// scroll (`0x98E78C`) at 0, and the player off any object (`pOn_om`,
@@ -2701,6 +2729,50 @@ impl Re2State {
 /// 31:n` read and raise the bits a door's lock byte names.
 /// The flag banks, then `fg_key` (bank 31).
 pub type FlagWords = ([[u32; 8]; BANKS], [u32; 2]);
+
+/// The scripts' hold on the effects volume, each part in percent of the run's
+/// own, which the player may change meanwhile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeVol {
+    /// `Sfx_vol` now.
+    now: u8,
+    /// `Se_tmp0`'s byte: the volume the next `se_vol` puts back, `None` while
+    /// it is free (0xFF).
+    kept: Option<u8>,
+}
+
+impl Default for SeVol {
+    fn default() -> Self {
+        Self {
+            now: 100,
+            kept: None,
+        }
+    }
+}
+
+impl SeVol {
+    /// `Se_vol` (`0x4E84E0`), the script's `se_vol(percent)`: a toggle. With
+    /// `Se_tmp0`'s byte free it keeps the volume there and makes it `percent`
+    /// of itself; the next call puts the kept volume back and frees the
+    /// byte, whatever its operand. So a script's `se_vol(0); se_vol(0);`
+    /// restores and then silences.
+    pub fn toggle(&mut self, percent: u8) {
+        match self.kept.take() {
+            Some(kept) => self.now = kept,
+            None => {
+                self.kept = Some(self.now);
+                self.now = (u32::from(percent) * u32::from(self.now) / 100).min(0xFF) as u8;
+            }
+        }
+    }
+
+    /// A room's load frees the byte (`Sce_work_clr_set`, `0x4E3EAD`) and
+    /// leaves the volume as it is: one lowered stays lowered, and the next
+    /// room's first `se_vol` lowers it again.
+    pub fn enter_room(&mut self) {
+        self.kept = None;
+    }
+}
 
 /// The flag bits an authored setup wrote ([`Re2State::authored_flags`]) and
 /// the value each was left at.
@@ -4725,6 +4797,7 @@ impl Host for GameHost<'_> {
             // The PC executable has no rumble: both handlers (`0x4E9110`) only
             // step over their operands.
             "vib_set0" | "vib_set1" => {}
+            "se_vol" => self.game.re2.se_vol.toggle(at(0) as u8),
             // `0x4E84B0` keeps a level below 0x80 for the next line's start.
             "xa_vol" => {
                 if let Ok(level) = u8::try_from(at(0))
@@ -7719,6 +7792,52 @@ mod tests {
         game.id.stage = 15;
         exec(&mut game, "xa_on", &[0, 100]);
         assert_eq!(game.re2.voice.request.as_deref(), Some("voice/1/06_64.wav"));
+    }
+
+    /// `se_vol` (`Se_vol`, `0x4E84E0`) is a toggle on `Sfx_vol`: the first
+    /// call makes it its operand's percent of itself, and the next puts it
+    /// back whatever its operand, as room 604's `se_vol(0); se_vol(0);`
+    /// relies on to restore and then silence.
+    #[test]
+    fn se_vol_lowers_the_effects_volume_until_its_next_call() {
+        let mut game = GameState::default();
+        assert_eq!(game.re2.sfx_vol(), 100, "`Init_system`'s");
+        exec(&mut game, "se_vol", &[20]);
+        assert_eq!(game.re2.sfx_vol(), 20);
+        assert_eq!(game.re2.se_vol_level(0x7f), 25, "`SsSetVol`'s 20% of 127");
+        // Room 604's pair: back to the run's, then to nothing.
+        exec(&mut game, "se_vol", &[0]);
+        assert_eq!(game.re2.sfx_vol(), 100, "the second call restores");
+        assert_eq!(game.re2.se_vol_level(0x7f), 0x7f);
+        exec(&mut game, "se_vol", &[0]);
+        assert_eq!(game.re2.sfx_vol(), 0);
+        exec(&mut game, "se_vol", &[100]);
+        assert_eq!(game.re2.sfx_vol(), 100, "restored, not set to 100%");
+        // It is a percent of the run's own volume, which stays the run's.
+        game.re2.volumes = Some([90, 50]);
+        exec(&mut game, "se_vol", &[40]);
+        assert_eq!(game.re2.sfx_vol(), 20);
+        assert_eq!(game.re2.volumes, Some([90, 50]));
+        assert_eq!(game.re2.se_vol_level(100), 40, "of what the run's gives");
+        // The player's setting moves under it.
+        game.re2.volumes = Some([90, 10]);
+        assert_eq!(game.re2.sfx_vol(), 4);
+        assert_eq!(game.re2.se_vol_level(100), 40);
+        game.re2.volumes = Some([90, 50]);
+        exec(&mut game, "se_vol", &[40]);
+        assert_eq!(game.re2.sfx_vol(), 50);
+        // A level past 0x7F is scaled first, as `SsSetVol` does.
+        exec(&mut game, "se_vol", &[20]);
+        assert_eq!(game.re2.se_vol_level(0xFFDB), 0x7f);
+        // A room's load loses the kept volume and not the lowered one: the
+        // next call lowers again, and the one after puts that back.
+        game.re2.volumes = None;
+        game.re2.reset_mask_groups();
+        assert_eq!(game.re2.sfx_vol(), 20);
+        exec(&mut game, "se_vol", &[0]);
+        assert_eq!(game.re2.sfx_vol(), 0);
+        exec(&mut game, "se_vol", &[0]);
+        assert_eq!(game.re2.sfx_vol(), 20);
     }
 
     #[test]

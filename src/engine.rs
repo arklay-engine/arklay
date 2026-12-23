@@ -19913,7 +19913,9 @@ fn play_re2_sounds(
         if id.kind == Kind::Room
             && let Some(level) = sounds.results_room_level(id.slot)
         {
-            played.push((id.kind.index() as u8, id.slot, level, 0));
+            if re2.sfx_vol() != 0 {
+                played.push((id.kind.index() as u8, id.slot, level, 0));
+            }
             return;
         }
         let cut = re2
@@ -19981,6 +19983,12 @@ fn play_re2_sounds(
         } else {
             (tone_volume, 0)
         };
+        // With `Sfx_vol` at 0 (a script's `se_vol(0)`) `Snd_se_on`,
+        // `Snd_se_enem` and `Snd_se_walk` return here, before any `SsPlay`:
+        // nothing sounds and nothing is logged.
+        if re2.sfx_vol() == 0 {
+            return;
+        }
         // `Snd_se_on`'s room cases around the sound's own `SsPlay`
         // (`se2::room_play`). Each `SsPlay` is logged with the level and
         // pan `Vol_3D` holds, the sound's own.
@@ -20007,8 +20015,10 @@ fn play_re2_sounds(
         {
             mixer.play_bank_loop(sfx_bank_key(kind, slot), wav, None, None);
         }
-        // `SsSetVol` plays a level past 0x7F (a sign-extended byte) at full.
-        let gain = se2::volume_gain(volume.min(0x7f) as u8);
+        // `SsSetVol` plays a level past 0x7F (a sign-extended byte) at full,
+        // and scales every level by `Sfx_vol`, which a script's `se_vol`
+        // may hold down.
+        let gain = se2::volume_gain(re2.se_vol_level(volume));
         if let Some(wav) = sounds.wav(cache, pack, id.kind, id.slot) {
             let bank = sfx_bank_key(kind, id.slot);
             let pan = sfx::pan_from_raw(pan * 0x17);
@@ -20023,7 +20033,11 @@ fn play_re2_sounds(
         if let Some((slot, full)) = cases.after
             && let Some(wav) = sounds.wav(cache, pack, id.kind, slot)
         {
-            let gain = if full { se2::volume_gain(0x7f) } else { gain };
+            let gain = if full {
+                se2::volume_gain(re2.se_vol_level(0x7f))
+            } else {
+                gain
+            };
             mixer.play_sfx_on_bank(sfx_bank_key(kind, slot), wav, gain, sfx::pan_from_raw(0));
         }
         if let Some(slot) = cases.stop {
@@ -40594,6 +40608,66 @@ mod tests {
         assert_eq!(play(&mut session, "5040", 0, 0, false), [(0, 0, 0x6E, 0)]);
         assert_eq!(play(&mut session, "E040", 0, 0, false), [(0, 0, 0x6E, 0)]);
         assert_eq!(play(&mut session, "E050", 0, 0, false), [(0, 0, 0x7F, 0)]);
+    }
+
+    /// A script's `se_vol` holds `Sfx_vol` down until its next call (room
+    /// 604's and 612's scenes): `SsSetVol` scales a sound's level by it,
+    /// while the log keeps the level `Vol_3D` holds, and at 0 nothing plays
+    /// and nothing is logged.
+    #[test]
+    fn re2_se_vol_scales_the_effects_and_silences_them_at_zero() {
+        let dir = TempDir::new();
+        let sounds = [("sound/room/604/05.wav", voice_wav_bytes(&[1000; 64]))];
+        let (pack, a, _) = two_room_door_pack_with(&dir, &sounds);
+        let mut session = fading_door_session(&pack, a);
+        session.game.id = RoomId::parse("6040").unwrap();
+        session.loaded.id = session.game.id;
+        let played = |session: &mut GameSession| {
+            let request = crate::scd2::host::SoundRequest::new(
+                crate::se2::SoundId::decode(0x0205_0000).unwrap(),
+                [0; 3],
+            );
+            session.game.re2.sounds.push(request);
+            session.re2_sounds.played.clear();
+            play_re2_sounds(
+                &mut session.music,
+                &mut session.sfx_cache,
+                &mut session.re2_sounds,
+                &pack,
+                &session.loaded,
+                &mut session.game,
+                &mut session.player,
+                0,
+            );
+            session.re2_sounds.played.clone()
+        };
+        assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)]);
+        let full = bank_volume(&session, 2, 5).expect("the slot's bank is set");
+        session.game.re2.se_vol.toggle(20);
+        assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)], "the log's level");
+        let lowered = bank_volume(&session, 2, 5).unwrap();
+        // The mixer keeps a level to a millibel, and full as -1.
+        assert_eq!(full, -1);
+        let want = crate::se2::volume_millibels(25);
+        assert!((lowered - want).abs() <= 1, "20% of 127: {lowered}, {want}");
+        // `se_vol(0); se_vol(0);`: restored, then silenced.
+        session.game.re2.se_vol.toggle(0);
+        assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)]);
+        assert_eq!(bank_volume(&session, 2, 5), Some(full));
+        session.game.re2.se_vol.toggle(0);
+        assert_eq!(played(&mut session), []);
+        assert_eq!(bank_volume(&session, 2, 5), Some(full), "no `SsSetVol`");
+        // Nor an enemy's sound or a footfall.
+        let mut enemy = crate::scd2::host::SoundRequest::new(
+            crate::se2::SoundId::decode(0x0305_0001).unwrap(),
+            [0; 3],
+        );
+        enemy.enemy = true;
+        session.game.re2.sounds.push(enemy);
+        session.player.emit_footstep_in(0, 0, false);
+        assert_eq!(played(&mut session), []);
+        session.game.re2.se_vol.toggle(100);
+        assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)]);
     }
 
     /// After a room's `rbj_reset`, `Snd_se_on` reads the room bank's table
