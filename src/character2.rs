@@ -135,13 +135,15 @@ fn player_atd(game: &GameState, pos: [i32; 3]) -> crate::zombie2::Atd {
     }
 }
 
-/// The player's `Atd[0]` before any `Oba_ck_em2` has placed it (a new game,
-/// a load, a warp): `Pl_init` writes its sizes and neither it nor `Set_door`
-/// its `X`, `Y` and `Z`, which hold what the work's memory did, nothing after
-/// a boot. The enemies' first run, in the room's load, checks that box and
-/// not one on the door's place: a zombie whose box the door's place is in
-/// stays there through the load, the
-/// player's `Oba_ck_em2` of the last stopped pass pushes the player out of
+/// The player's `Atd[0]` before any `Oba_ck_em2` has placed it. `Pl_init`
+/// writes its sizes, and neither it, `Player_set`, `Set_room` nor `Set_door`
+/// its `X`, `Y` and `Z`: they hold what the work's memory did, which for a
+/// game the title starts is nothing (`Init_global`, `0x4C4D70`, clears the
+/// work before every one). The first to place it is the last stopped pass's
+/// `Oba_ck_em2`, or a later one for a player whose `Type` has 0x8000, whom
+/// `Game_loop` gives none. Until then the other bodies check the box there
+/// and not on the player: a zombie whose box the door's place is in stays
+/// put through the load, the pass's `Oba_ck_em2` pushes the player out of
 /// it, and the zombie's own `Oba_ck_em` pushes it out of the player on its
 /// first live tick.
 fn unplaced_player_atd(game: &GameState) -> crate::zombie2::Atd {
@@ -253,7 +255,8 @@ pub(crate) fn first_boxes(game: &GameState) -> Vec<crate::zombie2::Oba> {
         .collect()
 }
 
-/// The player's body as its last `Oba_ck_em2` left its box.
+/// The player's body as its last `Oba_ck_em2` left its box, or with the box
+/// where none has placed it yet ([`unplaced_player_atd`]).
 fn player_oba(game: &GameState) -> crate::zombie2::Oba {
     let player = game.entities.first().map_or([0; 3], |p| p.pos);
     crate::zombie2::Oba {
@@ -263,7 +266,7 @@ fn player_oba(game: &GameState) -> crate::zombie2::Oba {
             .re2
             .player
             .atd
-            .unwrap_or_else(|| player_atd(game, player)),
+            .unwrap_or_else(|| unplaced_player_atd(game)),
         pos: player,
     }
 }
@@ -1001,13 +1004,11 @@ fn run_zombie(
     let mut bodies = vec![crate::zombie2::Oba {
         slot: crate::zombie2::PLAYER_BODY,
         be_flg: game.re2.player.be_flg,
-        atd: game.re2.player.atd.unwrap_or_else(|| {
-            if loading {
-                unplaced_player_atd(game)
-            } else {
-                player_atd(game, player)
-            }
-        }),
+        atd: game
+            .re2
+            .player
+            .atd
+            .unwrap_or_else(|| unplaced_player_atd(game)),
         pos: player,
     }];
     bodies.extend(slot_bodies(game));
@@ -4880,9 +4881,11 @@ pub(crate) mod tests {
         game.re2.pending_player = Default::default();
         game.re2.player = Default::default();
         game.re2.player.kind |= player2::KIND_NOT_MOVED;
+        held.collision_mirror = [400, 450];
         crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut held);
         assert_eq!(game.entities[0].health, 70);
         assert_eq!(game.re2.player.atd, None, "no push");
+        assert_eq!(held.collision_mirror, [400, 450], "nor `Sca_ck_em`");
     }
 
     /// Ben's part 8 at (1000, -500, 2000), turned a quarter round.
@@ -5023,25 +5026,25 @@ pub(crate) mod tests {
         assert_eq!(spider.work.neck.joint, Some(8));
     }
 
-    /// The enemies' first run, in the room's load, checks the player's box
-    /// where the work's memory has it until an `Oba_ck_em2` places it, not on
-    /// the door's place: an enemy the door's place is inside stays there
-    /// through the load. A box a last room left is checked where it is, and
-    /// a live run with none checks the player's own place.
+    /// Until an `Oba_ck_em2` places the player's box, the other bodies check
+    /// it where the work's memory has it, the origin, and not on the player:
+    /// an enemy the door's place is inside stays there through the load, and
+    /// one by the origin is pushed out of the box. A box a last room left is
+    /// checked where it is.
     #[test]
-    fn a_loads_enemy_run_checks_the_players_unplaced_box() {
+    fn an_enemy_checks_the_players_unplaced_box_at_the_origin() {
         let model = posable_model();
         let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
         let room = RoomState::default();
         let door = [5200, 0, 300];
-        let run = |loading: bool, kept: bool| {
+        let run = |from: i32, kept: Option<[i32; 3]>, loading: bool| {
             let mut spider = sherry(0);
             spider.id = crate::zombie2::SPIDER_ID;
             spider.model = crate::zombie2::SPIDER_ID;
             spider.partner = None;
             spider.work.routine = [1, 0, 0, 0];
             spider.work.bank = player2::Bank::Pld;
-            spider.body.pos = [5000, 0, 300];
+            spider.body.pos = [from, 0, 300];
             let mut zombie = crate::zombie2::Zombie::default();
             zombie.atd = crate::zombie2::Atd {
                 ofs_y: -1000,
@@ -5053,9 +5056,7 @@ pub(crate) mod tests {
             let mut game = GameState::default();
             game.re2.characters.0 = vec![None, None];
             game.re2.pending_player.pos = Some(door);
-            if kept {
-                game.re2.player.atd = Some(player_atd(&game, door));
-            }
+            game.re2.player.atd = kept.map(|at| player_atd(&game, at));
             let _ = run_zombie(
                 &mut game,
                 &room,
@@ -5070,9 +5071,18 @@ pub(crate) mod tests {
             );
             spider.body.pos[0]
         };
-        let (loaded, live, kept) = (run(true, false), run(false, false), run(true, true));
-        assert!(live < loaded - 100, "a live run is pushed: {live} {loaded}");
-        assert_eq!(kept, live, "a kept box is checked where it is");
+        let far = Some([90000, 0, 90000]);
+        for loading in [true, false] {
+            let clear = run(5000, far, loading);
+            assert_eq!(
+                run(5000, None, loading),
+                clear,
+                "not out of the door's place"
+            );
+            assert!(run(5000, Some(door), loading) < clear - 100, "a kept box");
+            let clear = run(100, far, loading);
+            assert!(run(100, None, loading) > clear + 100, "out of the origin's");
+        }
     }
 
     /// `Game_loop` runs `splayer_work`, then the enemy slots from 0: slot 0's

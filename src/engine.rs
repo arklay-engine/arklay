@@ -22304,8 +22304,15 @@ fn re2_room_load_frames(id: crate::state::RoomId) -> u8 {
 /// `Sca_ck_em`'s old place is where its push left the player, and a damage
 /// area's stagger, which comes after it, moves `Pos` alone.
 ///
-/// A player whose `Type` has 0x8000 gets no `Player_move` and no push, but
-/// `Sce_at` runs whatever the `Type`.
+/// The title's own starts have no door: `Title_game_init` (`0x506750`) gives
+/// a new game `Old_x` and `Old_z` from its place and writes `Pos_z` to
+/// `Sca_old_x` (`0x5069F9`) and nothing to `Sca_old_z`, and a save's load
+/// leaves all four as `Init_global` cleared them. Here both push from where
+/// they stand, which differs only for a start inside a wall or a body.
+///
+/// A player whose `Type` has 0x8000 gets no `Player_move` and neither push,
+/// so `Sca_ck_em`'s old place stays the door's, but `Sce_at` runs whatever
+/// the `Type`.
 pub(crate) fn settle_re2_start(
     room: &RoomState,
     game: &mut game::GameState,
@@ -22315,9 +22322,11 @@ pub(crate) fn settle_re2_start(
     let pending = game.re2.pending_player;
     player.pos = pending.pos.unwrap_or(stood);
     player.angle = pending.angle.unwrap_or(faced);
+    let [old_x, old_z] = player.collision_mirror;
+    let old = pending.warp.unwrap_or([old_x, stood[1], old_z]);
+    // `Sca_ck_em`'s old place, which stays the door's where it doesn't run.
+    let mut walled = old;
     if game.re2.player.kind & crate::player2::KIND_NOT_MOVED == 0 {
-        let [old_x, old_z] = player.collision_mirror;
-        let old = pending.warp.unwrap_or([old_x, stood[1], old_z]);
         crate::character2::oba_ck_em2(game, player, old);
         game.re2.player.oba_ran = false;
         if !re2_walls_skipped(game)
@@ -22344,8 +22353,8 @@ pub(crate) fn settle_re2_start(
             }
             player.pos = resolved.pos;
         }
+        walled = player.pos;
     }
-    let walled = player.pos;
     game.re2_stopped_area_pass(player.pos, player.angle);
     // A door's `Game` 1 is the status screen's to read
     // ([`crate::scd2::host::Re2State::stopped_door`]), and none follows: an
@@ -22367,6 +22376,9 @@ pub(crate) fn settle_re2_start(
     let work = &mut game.re2.player;
     work.neck.body.get_or_insert(stood);
     crate::player2::follow_pushes(work, settled);
+    // The pass's draw keeps the boxes as `Old_x2`, `Old_y2` and `Old_z2` for
+    // the first live tick's `Om_move`.
+    crate::character2::keep_old_boxes(game, walled);
     if pending.pos.is_some() {
         (player.pos, player.angle) = (stood, faced);
         let pending = &mut game.re2.pending_player;
