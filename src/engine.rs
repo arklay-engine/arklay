@@ -27622,7 +27622,7 @@ fn presented_image(framebuffer: &Framebuffer) -> Image {
 /// capture never leaves a partial artifact behind.
 fn capture_bmp(image: &Image, path: &Path) -> Result<()> {
     let data = bmp::encode_to_vec(image)?;
-    crate::atomic::write(path, &data)
+    crate::atomic::write_unsynced(path, &data)
 }
 
 #[cfg(test)]
