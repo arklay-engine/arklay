@@ -100,6 +100,15 @@ pub const FINAL_ROOM: u8 = 0;
 pub const FINAL_POS: [i16; 3] = [0x17F4, 0, 0x6DB5];
 pub const FINAL_ANGLE: i16 = 0x400;
 
+/// The task's light (`FUN_004CBEF0`): its first source's colour on every
+/// channel, its reach and its height over the player's part 8. The other two
+/// sources go dark. It writes the cut's ambient light too (0x80 a channel),
+/// which nothing reads: `Game_loop` hands that on (`Set_clear_color`) and
+/// draws nothing while the task runs.
+pub const LIGHT_COLOUR: u8 = 0x78;
+pub const LIGHT_REACH: u16 = 4000;
+const LIGHT_RISE: i16 = -400;
+
 /// What a pass reads of the game.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Input {
@@ -118,6 +127,8 @@ pub struct Input {
     pub facing: i16,
     /// The player's part 0 as the last frame drew it (`Workm`'s place).
     pub root: [i32; 3],
+    /// Its part 8 likewise, which the task's light goes over.
+    pub part_8: [i32; 3],
     /// `fg_status`'s 0x20: a voice line plays.
     pub voice: bool,
     /// `Pad_set`'s trigger word (`0x9885FE`).
@@ -145,6 +156,9 @@ pub enum Effect {
     DoorSounds,
     /// `Xa_play(0, 0)` with `scd_var_stage` 7: the eighth stage's line 0.
     Voice,
+    /// `FUN_004CBEF0`: the cut's own light becomes the task's
+    /// ([`LIGHT_COLOUR`]..), its first source at this place.
+    Light([i16; 3]),
     /// `Bg_set_mode(mode, 0)`.
     Background(u8),
     /// `Ex_trans_mv01`'s fades over the kept frame: fade 0 (kind 6) and
@@ -181,12 +195,8 @@ pub struct View {
     /// eye, the point it looks at and `SetGeomScreen`'s value. None once
     /// the lines' screen has the frame.
     pub camera: Option<([i32; 3], [i32; 3], i32)>,
-    /// The passes that have dimmed the kept frame.
-    pub dimmed: u8,
     /// The banner's quad: left, top, right, bottom.
     pub banner: Option<[i32; 4]>,
-    /// Whether the banner is still growing down (drawn half clear).
-    pub banner_grown: bool,
     /// The two lines as typed so far.
     pub lines: [Vec<u8>; 2],
     /// Whether PRESS ANY BUTTON shows.
@@ -234,8 +244,7 @@ pub struct ExDoor {
     rise: [i32; 2],
     /// The clear time (`DWORD_009814A8`).
     time: u32,
-    /// The passes that dimmed the frame, and those since the reveal.
-    dimmed: u8,
+    /// The passes since the reveal.
     revealed: Option<u16>,
     press: bool,
     done: bool,
@@ -275,7 +284,6 @@ impl ExDoor {
             base_y: [0; 2],
             rise: [0; 2],
             time: 0,
-            dimmed: 0,
             revealed: None,
             press: false,
             done: false,
@@ -356,6 +364,13 @@ impl ExDoor {
         }
         self.camera_set(input);
         self.camera_turn(input.root);
+        // The original gives the light part 8's x as its z too.
+        let [x, y, _] = input.part_8;
+        effects.push(Effect::Light([
+            x as i16,
+            (y as i16).wrapping_add(LIGHT_RISE),
+            x as i16,
+        ]));
         effects.push(Effect::Background(1));
         false
     }
@@ -380,7 +395,6 @@ impl ExDoor {
             effects.push(Effect::Joint(if self.count < 10 { 0x200 } else { 0x100 }));
         }
         effects.push(Effect::Dim);
-        self.dimmed = self.dimmed.saturating_add(1);
         self.camera_turn(input.root);
         effects.push(Effect::Draw);
         true
@@ -599,9 +613,7 @@ impl ExDoor {
         };
         View {
             camera: (self.sub < 3 && !self.done).then_some((self.eye, self.target, self.screen)),
-            dimmed: self.dimmed,
             banner: self.banner,
-            banner_grown: self.grow[0] < 0,
             lines: [line(&self.typed[0]), line(&self.typed[1])],
             press: self.press && !self.done,
             revealed: self.revealed,
@@ -655,6 +667,7 @@ mod tests {
             screen: 0xE0,
             facing: 0x800,
             root: [12856, -2900, -17224],
+            part_8: [12860, -4400, -17230],
             voice: false,
             trigger: 0,
         }
@@ -687,6 +700,7 @@ mod tests {
             seconds: 7
         }));
         assert!(first.contains(&Effect::Picture { stage_f: true }));
+        assert!(first.contains(&Effect::Light([12860, -4800, 12860])));
         assert_eq!(
             door.trace().split(',').take(6).collect::<Vec<_>>(),
             ["1", "0", "60", "60", "0", "54"]

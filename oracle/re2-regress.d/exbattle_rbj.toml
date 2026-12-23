@@ -18,4 +18,6 @@ expect = "match"
 requires = ["exd[4] == 64", "room == 7:0", "ext[2] > 0"]
 frames = [344, 3313]
 frame_stride = 8
+# 0.06 measured
+frame_max_mean = 0.12
 record = "--start claire --no-enemies --flag 0:7 --flag 1:17 --var 30:1 --var 31:1 --flag 8:248 --flag 8:249 --flag 8:250 --flag 8:251 --flag 8:252 --flag 8:253 --flag 8:254 --warp C01:-16600:0:-24998:3072 --life 200"

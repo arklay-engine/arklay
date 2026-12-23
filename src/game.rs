@@ -3688,6 +3688,18 @@ impl CountdownHud {
     }
 }
 
+/// What Extreme Battle's door draws the player from and over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExDoorView {
+    /// `FUN_004CBCA0`'s eye, the point it looks at, and its `SetGeomScreen`.
+    pub camera: ([i32; 3], [i32; 3], i32),
+    /// The last frame, as this pass's fades behind the player leave it
+    /// (`Bg_set_mode(1, 0)` draws no background over it).
+    pub kept: std::sync::Arc<crate::state::Image>,
+    /// Whether this pass draws the player (`Joint_trans2`).
+    pub player: bool,
+}
+
 /// The game state the SCD scripts read and write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameState {
@@ -4067,11 +4079,9 @@ pub struct GameState {
     /// ARRANGE MODE's game over: `Spiral_move`'s eye and target, which the
     /// room's models draw from with no background (`Bg_set_mode(2, 0)`).
     pub re2_die_camera: Option<([i32; 3], [i32; 3])>,
-    /// Extreme Battle's door (`Ex_door`): `FUN_004CBCA0`'s eye and target,
-    /// its `SetGeomScreen`, and the passes that have dimmed the frame it
-    /// keeps (`Bg_set_mode(1, 0)` draws no background), which the room's
-    /// models draw from while its camera turns round the player.
-    pub re2_ex_door_view: Option<([i32; 3], [i32; 3], i32, u8)>,
+    /// Extreme Battle's door (`Ex_door`), while its camera turns round the
+    /// player, who alone is drawn, from it, over the frame it keeps.
+    pub re2_ex_door_view: Option<ExDoorView>,
     /// Direction bits a state-5/6 message dismissal cleared from the original's
     /// previous-pad word: the next tick reads a still-held one as a new press.
     pub dpad_blanked: u16,
