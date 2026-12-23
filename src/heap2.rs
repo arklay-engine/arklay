@@ -13,6 +13,8 @@
 //! modelled writer put there (what the title and the prologue left, an enemy's live matrices) is
 //! unknown, and so is everything from a boot that didn't load its rooms in order (a warp, a save).
 //! Where a new zombie's `Dest` sits on an unknown byte, it starts at 0, as before.
+//! A plant's vine grown by `Set_enemy_work` is put at `Mem_top` too, on what the inits before it left
+//! there ([`Heap::grow`]).
 
 use std::fmt;
 use std::sync::Arc;
@@ -47,8 +49,15 @@ const BASE: u32 = 0x8F_F8A0;
 pub const CAP: usize = 0x9800A0 - BASE as usize;
 /// The models and banks [`Files::of_pack`] keeps read at once, at most.
 const CACHE_ENTRIES: usize = 64;
-/// `Psp_init0` and `Psp_init1`'s works for each of the room's `rdt[7]` sprites.
-const PSP_SIZE: usize = 4 + 0x40;
+/// `Psp_init0`'s pointer for each of the room's `rdt[7]` sprites, ahead of the enemies' inits.
+const PSP_POINTER_SIZE: usize = 4;
+/// `Psp_init1`'s two packets for each, after them.
+const PSP_PACKETS_SIZE: usize = 0x40;
+/// A vine's turn from its plant's (`+0x220`), which its first move reads and nothing sets before.
+const VINE_TURN: usize = 0x220;
+/// What `FUN_0048a2a0` takes at the init of a vine whose `Type`'s low byte is 0: `Jh_set`'s seven
+/// vectors for each of the 10 and 13 points of its two joints.
+const VINE_JOINTS_SIZE: usize = 7 * 8 * (10 + 13);
 /// `Computer200`'s work, which it puts at `Mem_top` and takes back on its exit.
 pub const COMPUTER_SIZE: usize = 0x53E0;
 
@@ -245,6 +254,22 @@ pub struct Held {
     /// choose it and her distance from it, which `_Spl`'s first `Spl_Root_ck_sys` reads before
     /// `Spl_Init`.
     pub follow: Option<[i16; 4]>,
+    /// `+0x220`, a grown vine's turn from its plant's until its first move.
+    pub vine_turn: Option<i16>,
+}
+
+impl Held {
+    /// What the memory under a work at `at` holds.
+    fn under(image: &Image, at: usize, model_type: u8) -> Self {
+        Self {
+            model_type,
+            dest: words(image, at + DEST),
+            spd: words(image, at + SPD),
+            g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
+            follow: words(image, at + FOLLOW),
+            vine_turn: words(image, at + VINE_TURN).map(|[turn]| turn),
+        }
+    }
 }
 
 /// The byte at `at`, when it's known.
@@ -272,6 +297,9 @@ fn words<const N: usize>(image: &Image, at: usize) -> Option<[i16; N]> {
 struct Work {
     slot: usize,
     at: usize,
+    id: u8,
+    /// Its parts, 0 while they aren't known.
+    parts: usize,
     /// The `Dest` the work started with, when it was known.
     start: Option<[i16; 2]>,
 }
@@ -304,6 +332,11 @@ pub struct Heap {
     pending_init: bool,
     /// The RDT's sprites (`rdt[7]`), for [`Heap::after_load`].
     sprites: u8,
+    /// Between [`Heap::after_load`] and [`Heap::after_inits`]: `Psp_init1` is still to come.
+    in_inits: bool,
+    /// The slots of the vines the load put in play whose init is still to take
+    /// [`VINE_JOINTS_SIZE`] at `Mem_top`.
+    vine_inits: Vec<usize>,
     /// The RDT's RBJ section (`rdt + 0x60`) and section 2, for [`Heap::rbj_reset`].
     rbj: Option<(usize, usize)>,
     /// The image as the load found it, so that a load whose init runs again (a setup script's flags)
@@ -328,6 +361,8 @@ impl Heap {
         self.before = Some((Arc::clone(&self.image), self.bgm));
         self.works.clear();
         self.pending_init = false;
+        self.in_inits = false;
+        self.vine_inits.clear();
         self.model = None;
         self.id = None;
         self.kind = 0xFF;
@@ -432,6 +467,9 @@ impl Heap {
         mirror: bool,
         loading: bool,
     ) -> Held {
+        if !loading {
+            self.after_inits();
+        }
         let model_type = self.model_type(id, model_type);
         let Some(at) = self.top else {
             return Held {
@@ -440,15 +478,14 @@ impl Heap {
             };
         };
         let image = Arc::make_mut(&mut self.image);
-        let start = words(image, at + DEST);
-        let held = Held {
-            model_type,
-            dest: start,
-            spd: words(image, at + SPD),
-            g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
-            follow: words(image, at + FOLLOW),
-        };
-        self.works.push(Work { slot, at, start });
+        let held = Held::under(image, at, model_type);
+        self.works.push(Work {
+            slot,
+            at,
+            id,
+            parts: 0,
+            start: held.dest,
+        });
         image.forget(at, WORK_SIZE);
         if (0x50..=0x5A).contains(&id) {
             // `Emd_load` picks these models' files by the zapping flags.
@@ -478,14 +515,10 @@ impl Heap {
             self.top = None;
             return held;
         };
-        image.forget(top, parts * PART_SIZE);
-        for part in 0..parts {
-            image.write(
-                top + part * PART_SIZE + PART_POLY_RGB,
-                &0x80_8080u32.to_le_bytes(),
-            );
+        if let Some(work) = self.works.last_mut() {
+            work.parts = parts;
         }
-        let mut end = top + parts * PART_SIZE;
+        let mut end = set_parts(image, top, parts);
         if mirror {
             // `Mirror_model_cp`: the mirror's parts are a copy of the work's, after them, and a
             // player's are followed by its mirrored weapon's (0xD70 bytes).
@@ -509,21 +542,81 @@ impl Heap {
         held
     }
 
-    /// The end of `Sce_scheduler_set`, then `Psp_init0` and `Psp_init1`: with `fg_status`'s
-    /// 0x10000 up (`mirror`), `Sce_mirror_init` copies the player's parts to `Mem_top`
-    /// (`Mirror_model_cp`), which isn't followed; then the RDT's `rdt[7]` works of 0x44 bytes at
-    /// `Mem_top`.
-    pub fn after_load(&mut self, mirror: bool) {
-        if mirror {
+    /// The load's scripts put the vine in `slot` in play with its `Type`'s low byte 0: its init
+    /// takes [`VINE_JOINTS_SIZE`] at `Mem_top`. One put there in play takes it at its first move,
+    /// which isn't followed.
+    pub fn vine_joints(&mut self, slot: usize, loading: bool) {
+        if loading {
+            self.vine_inits.push(slot);
+        } else {
             self.top = None;
         }
-        let sprites = usize::from(self.sprites);
+    }
+
+    /// `Set_enemy_work` puts a work of the last one of its id's model in `slot`, for the work in
+    /// `parent`: at `Mem_top`, its parts after it. `loading` is `Em_init_move`'s pass, which has run
+    /// the inits of the slots under `parent` by then. Returns what the work's memory holds.
+    pub fn grow(&mut self, slot: usize, id: u8, parent: usize, loading: bool) -> Held {
+        if loading {
+            self.run_vine_inits(|vine| vine < parent);
+        } else {
+            self.after_inits();
+        }
+        let Some(at) = self.top else {
+            return Held::default();
+        };
+        let parts = self.works.iter().rev().find(|work| work.id == id);
+        let parts = parts.map_or(0, |work| work.parts);
+        let image = Arc::make_mut(&mut self.image);
+        let held = Held::under(image, at, 0);
+        self.works.push(Work {
+            slot,
+            at,
+            id,
+            parts,
+            start: held.dest,
+        });
+        image.forget(at, WORK_SIZE);
+        // Without its parts' count, where it ends isn't known.
+        self.top = (parts != 0)
+            .then(|| set_parts(image, at + WORK_SIZE, parts))
+            .filter(|&top| top < CAP);
+        held
+    }
+
+    /// The inits of the vines in the slots `run` takes, in their order.
+    fn run_vine_inits(&mut self, run: impl Fn(usize) -> bool) {
+        let before = self.vine_inits.len();
+        self.vine_inits.retain(|&vine| !run(vine));
+        self.take((before - self.vine_inits.len()) * VINE_JOINTS_SIZE);
+    }
+
+    /// `len` bytes at `Mem_top` go to something this doesn't follow, for the rest of the room.
+    fn take(&mut self, len: usize) {
         if let Some(top) = self.top {
-            Arc::make_mut(&mut self.image).forget(top, sprites * PSP_SIZE);
-            self.top = Some(top + sprites * PSP_SIZE).filter(|&top| top < CAP);
+            Arc::make_mut(&mut self.image).forget(top, len);
+            self.top = Some(top + len).filter(|&top| top < CAP);
         }
-        if std::mem::take(&mut self.pending_init) {
+    }
+
+    /// The end of `Sce_scheduler_set`, then `Psp_init0`: with `fg_status`'s 0x10000 up (`mirror`),
+    /// `Sce_mirror_init` copies the player's parts to `Mem_top` (`Mirror_model_cp`), which isn't
+    /// followed; then a pointer for each of the RDT's `rdt[7]` sprites. The enemies' inits
+    /// (`Em_init_move`) are next, and [`Self::after_inits`] what follows them.
+    pub fn after_load(&mut self, mirror: bool) {
+        if mirror || std::mem::take(&mut self.pending_init) {
             self.top = None;
+        }
+        self.take(usize::from(self.sprites) * PSP_POINTER_SIZE);
+        self.in_inits = true;
+    }
+
+    /// `Em_init_move` has run the enemies' inits: `Psp_init1`'s two packets for each sprite. Nothing
+    /// once the load is over.
+    pub fn after_inits(&mut self) {
+        if std::mem::take(&mut self.in_inits) {
+            self.run_vine_inits(|_| true);
+            self.take(usize::from(self.sprites) * PSP_PACKETS_SIZE);
         }
     }
 
@@ -571,6 +664,19 @@ impl Heap {
             image.write(work.at + DEST, &[x[0], x[1], z[0], z[1]]);
         }
     }
+}
+
+/// `PartsWork_set` and `PartsWork_link` for `parts` parts at `at`: their fields are unknown but for
+/// `Poly_rgb`. Returns where they end.
+fn set_parts(image: &mut Image, at: usize, parts: usize) -> usize {
+    image.forget(at, parts * PART_SIZE);
+    for part in 0..parts {
+        image.write(
+            at + part * PART_SIZE + PART_POLY_RGB,
+            &0x80_8080u32.to_le_bytes(),
+        );
+    }
+    at + parts * PART_SIZE
 }
 
 /// `Emd_load` into `buffer`: the TIM, then the EMD over it, the model type's moves (0x80 moves the
@@ -674,9 +780,11 @@ fn relocate_rdt(image: &mut Image, rdt: &[u8]) {
 /// flames and `Kage_work_set`, as `Em10_Init` has), `Em_2D` (room 205's ten, which replays
 /// show allocate nothing between them), `Em_3E` and `Em_3F` (`FUN_004b1240` and `FUN_004b1410`:
 /// a pose and `Kage_work_set`), and the people other than Ada (`Spl_in41`) and Leon (`Spl_in5a`).
-/// The spider (0x25) calls `Set_enemy_work`, so it isn't one.
+/// The plants (`FUN_00484c90`: a pose, `Kage_work_set` and their vines, by [`Heap::grow`]) and the
+/// vines (`FUN_00488a70`: `Kage_work_set`, and [`Heap::vine_joints`]) are followed too. The spider
+/// (0x25) calls `Set_enemy_work` and isn't, so it isn't one.
 fn plain_init(id: u8) -> bool {
-    matches!(id, 0x10..=0x22 | 0x2C | 0x2D | 0x3E | 0x3F | 0x40 | 0x42..=0x4F)
+    matches!(id, 0x10..=0x22 | 0x2C..=0x2F | 0x39 | 0x3E | 0x3F | 0x40 | 0x42..=0x4F)
 }
 
 #[cfg(test)]

@@ -3498,6 +3498,10 @@ impl GameHost<'_> {
             self.game.re2.flag(STATUS_BANK, MIRROR_STATUS),
             self.game.re2.room_loading,
         );
+        if id == crate::zombie2::VINE_ID && at(3) as u8 == 0 {
+            let loading = self.game.re2.room_loading;
+            self.game.re2_heap.vine_joints(slot, loading);
+        }
         if slot != SPLAYER_SLOT {
             self.game.re2.enemies = self.game.re2.enemies.wrapping_add(1);
         }

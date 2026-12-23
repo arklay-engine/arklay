@@ -98,7 +98,7 @@ fn g4s_counts_are_the_rdt_bytes_under_them() {
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
     heap.after_load(false);
-    let at = 0x100 + 3 * PSP_SIZE;
+    let at = 0x100 + 3 * (PSP_POINTER_SIZE + PSP_PACKETS_SIZE);
     let held = heap.em_set(&files, 0, 0x34, 0, 0, false, false);
     assert_eq!(
         held.g4_counts,
@@ -563,4 +563,66 @@ fn nothing_past_the_cap_is_kept() {
     heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
     assert!(heap.image.bytes.len() <= CAP);
     assert_eq!(heap.top, None);
+}
+
+/// A plant's id and its vines'.
+const IVY: u8 = 0x2E;
+const VINE: u8 = 0x2F;
+
+/// Room 60E: a vine whose init takes memory in slot 0, the plant in slot 1 and the vine it copies in
+/// slot 2. The plant's init grows two more, on what the vine's file left past its model.
+#[test]
+fn a_grown_vine_turns_as_the_memory_under_it() {
+    let vb = 0x100;
+    let mut room = rdt(0x2000, vb as u32);
+    room[7] = 8;
+    let vine = emd(0x400, 0x100, 0x200, 0x100, 3, 0x11);
+    let tim: Vec<u8> = (0..0x4000usize).map(|at| (at / 2 * 5) as u8).collect();
+    let files = files(vec![
+        (rdt_entry("1000"), room),
+        (emd_entry(IVY, 0), zombie_model()),
+        (emd_entry(VINE, 0), vine),
+        (tim_entry(VINE, 0), tim.clone()),
+    ]);
+    let grown = || {
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        heap.em_set(&files, 0, VINE, 0, 0, false, true);
+        heap.vine_joints(0, true);
+        heap.em_set(&files, 1, IVY, 0, 0, false, true);
+        heap.em_set(&files, 2, VINE, 0, 0, false, true);
+        heap.vine_joints(2, true);
+        let model = heap.works[2].at + WORK_SIZE;
+        heap.after_load(false);
+        (heap, model)
+    };
+    let (mut heap, model) = grown();
+    // Past the vine's TMD and parts, the sprites' pointers and slot 0's joints; not slot 2's, whose
+    // init is after the plant's, nor the sprites' packets.
+    let first = model + 0x300 + 3 * PART_SIZE + 8 * 4 + 56 * 23;
+    let turn = |at: usize| Some(word_at(&tim, at - model + VINE_TURN)[0]);
+    let held = heap.grow(3, VINE, 1, true);
+    assert_eq!(held.vine_turn, turn(first));
+    let second = first + WORK_SIZE + 3 * PART_SIZE;
+    assert_eq!(heap.grow(4, VINE, 1, true).vine_turn, turn(second));
+    assert_ne!(turn(first), turn(second));
+    let end = second + WORK_SIZE + 3 * PART_SIZE;
+    assert_eq!(heap.top, Some(end));
+    // Slot 2's joints and the packets, once.
+    heap.after_inits();
+    heap.after_inits();
+    let end = end + 56 * 23 + 8 * 0x40;
+    assert_eq!(heap.top, Some(end));
+    // One grown in play goes after them all.
+    assert_eq!(heap.grow(5, VINE, 1, false).vine_turn, turn(end));
+
+    // A copy of nothing known has no end.
+    let (mut heap, _) = grown();
+    heap.grow(3, 0x25, 1, true);
+    assert_eq!(heap.top, None);
+    // Nor is a vine's place known once one's joints were taken in play.
+    let (mut heap, _) = grown();
+    heap.after_inits();
+    heap.vine_joints(6, false);
+    assert_eq!(heap.grow(3, VINE, 1, false), Held::default());
 }

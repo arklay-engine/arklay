@@ -1469,15 +1469,18 @@ fn run_zombie(
         if spawn.run_now {
             run_now.push(spawn.slot);
         }
+        let mut held = crate::heap2::Held::default();
         if !spawn.reused {
+            held = game.re2_heap.grow(spawn.slot, spawn.id, slot, loading);
             // Under what its maker writes in it.
             let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
             let given = &mut game.re2_enemy_vars;
-            let vars = crate::scd2::host::take_enemy_vars(given, room, spawn.slot);
+            let given = crate::scd2::host::take_enemy_vars(given, room, spawn.slot);
+            let vars = crate::zombie2::vine_held_vars(spawn.id, held.vine_turn).chain(given);
             spawn.vars.splice(0..0, vars);
         }
         let given = (&mut game.re2_enemy_dest, &mut game.re2_enemy_speed);
-        spawn_on_memory(re2, character, slot, spawn, loading, room_code, given);
+        spawn_on_memory(re2, character, slot, spawn, loading, room_code, held, given);
     }
     let pos = character.body.pos;
     if player2::is_held(&re2.player)
@@ -1592,8 +1595,10 @@ fn take_given<T>(given: &mut Given<T>, room: u16, slot: usize) -> Option<T> {
 
 /// [`set_enemy_work`], and what the new work's memory held: it is put at
 /// `Mem_top` with neither its `Dest` nor its speeds set, as `Sce_em_set`
-/// doesn't, so a setup script hands them over (`given`) for its slot in
-/// `room`. A dead work taken back stays where it is, with its own.
+/// doesn't, so they are what was there (`held`, where it's known) or what a
+/// setup script hands over (`given`) for its slot in `room`. A dead work taken
+/// back stays where it is, with its own.
+#[allow(clippy::too_many_arguments)]
 fn spawn_on_memory(
     re2: &mut crate::scd2::host::Re2State,
     parent: &Character,
@@ -1601,6 +1606,7 @@ fn spawn_on_memory(
     spawn: crate::zombie2::Spawn,
     loading: bool,
     room: u16,
+    held: crate::heap2::Held,
     given: (&mut Given<[i16; 2]>, &mut Given<[i16; 3]>),
 ) {
     let (slot, reused) = (spawn.slot, spawn.reused);
@@ -1608,8 +1614,8 @@ fn spawn_on_memory(
     if reused {
         return;
     }
-    let dest = take_given(given.0, room, slot);
-    let spd = take_given(given.1, room, slot);
+    let dest = take_given(given.0, room, slot).or(held.dest);
+    let spd = take_given(given.1, room, slot).or(held.spd);
     if let Some(new) = re2.characters.0.get_mut(slot).and_then(Option::as_mut) {
         new.work.dest = dest.unwrap_or(new.work.dest);
         new.work.spd = spd.unwrap_or(new.work.spd);
@@ -1881,6 +1887,7 @@ fn init_with(
         game.re2.characters.0[slot] = Some(character);
     }
     *game.re2.fg_stop_mut() |= held;
+    game.re2_heap.after_inits();
 }
 
 /// A zombie's first run is a script, and a frame has no VM to run it with.
@@ -7827,13 +7834,27 @@ pub(crate) mod tests {
                 floor: None,
             };
             let given = (&mut dests, &mut speeds);
-            spawn_on_memory(&mut game.re2, &template, 7, spawn, false, 0x303, given);
+            let held = crate::heap2::Held {
+                dest: Some([-1, -2]),
+                ..Default::default()
+            };
+            spawn_on_memory(
+                &mut game.re2,
+                &template,
+                7,
+                spawn,
+                false,
+                0x303,
+                held,
+                given,
+            );
             let work = &game.re2.characters.0[4].as_deref().unwrap().work;
             (work.dest, work.spd)
         };
         assert_eq!(spawn(false), ([9547, 9548], [80, 10605, 9547]));
         assert_eq!(spawn(true), ([9547, 9548], [80, 10605, 9547]), "its own");
         assert_eq!(spawn(false), ([7, 8], [3, 4, 5]), "each is used once");
+        assert_eq!(spawn(false), ([-1, -2], [0; 3]), "its memory's");
         assert_eq!(dests, [(0x303, 3, [1, 2]), (0x309, 4, [5, 6])]);
         assert_eq!(speeds, []);
     }
