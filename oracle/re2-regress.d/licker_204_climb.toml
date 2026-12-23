@@ -122,3 +122,23 @@ frames = [344, 1499]
 frame_stride = 8
 frame_max_mean = 0.15
 record = "--warp 215:-25120:0:-15435:377 --flag 1:1 --life 2000"
+
+# The same with a handgun shot fired at the wall on tick 412: its noise brings the second licker down from the ceiling
+# (`Routine_1` 0x0B to its end) and both go for the player, who stands still
+[[run]]
+name = "licker_215_drop"
+room = "215"
+ticks = 1500
+sound = false
+setup = { pos = [-25120, 0, -15435], angle = 377, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1]], items = [[0, 2, 60], [1, 1, 1]], equip = 2 }
+input = "licker_215_drop.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm7.y == -7200", "zm7.y == -4608", "zm7.y == -540", "zm7.r1 == 9", "zm7.r1 == 10", "zm7.r1 == 8", "p.hp == 1897"]
+frames = [344, 1499]
+frame_stride = 8
+frame_max_mean = 0.15
+# the fall
+frame_windows = [[412, 446, 0.20]]
+record = "--warp 215:-25120:0:-15435:377 --flag 1:1 --life 2000 --give 0:2:60 --equip 2"

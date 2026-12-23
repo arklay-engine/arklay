@@ -224,7 +224,6 @@ pub struct ThrownPart {
 
 /// A part `Parts_ryu` has (`Be_flg`'s 0x10, the acid rounds'): it runs down
 /// for as many draws as `+0x9e`'s low 15 bits count, then falls where it is.
-/// `Ryu_Parts_SortGT`'s drawing of it running isn't ported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MeltingPart {
     pub part: u8,
@@ -232,6 +231,19 @@ pub struct MeltingPart {
     left: u16,
     /// The parts under it, which go with it when it falls.
     below: Vec<u8>,
+}
+
+/// How far a part with `Be_flg`'s 0x10 has run down, which `Ryu_Parts_SortGT`
+/// draws it by for as long as it is there, its fall included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RunningPart {
+    part: u8,
+    /// `+0x98`, and what this tick's draw had of it: `Parts_ryu` adds the
+    /// step after the part is drawn.
+    run: i16,
+    drawn: i16,
+    /// `+0x9c`: what it runs in a draw.
+    step: i8,
 }
 
 /// What `Parts_bomb` reads: `FUN_00461f40`'s fields.
@@ -243,8 +255,65 @@ struct BlownPart {
     speed: i16,
     /// `+0xa4`'s fall in the speed a tick.
     slowing: i16,
-    /// `+0xa0`.
+    /// `+0xa0`'s low 15 bits, and its top one: it bursts six times as wide.
     count: u16,
+    wide: bool,
+    /// The counts it was drawn at in the cut's view, a bit for each.
+    pushes: u32,
+}
+
+/// A part as this tick's draw had it, where that isn't as the tick leaves it:
+/// `ko_joint_trans2` draws a part and only then has `Parts_bomb` move it, and
+/// one that `Parts_down` or `Parts_bomb` ends this tick is drawn once more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LastDraw {
+    part: u8,
+    matrix: player2::Matrix,
+    burst: Option<Burst>,
+    /// Its `Be_flg`'s `0x4000` and `0x8000`, which the draw went by, where
+    /// the tick has put 0 in it since.
+    unseen: bool,
+    own_view: bool,
+}
+
+/// What `Bomb_Parts_SortGT` has done to a blown part by this tick's draw.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Burst {
+    /// The counts (`+0xa0`) it has pushed the part's triangles at, a bit for
+    /// each: none in a tick that has the part out of the cut's view.
+    pub pushes: u32,
+    /// It goes by the second row of `0x52da48`.
+    pub wide: bool,
+}
+
+/// What `Joint_trans2` knows of the body whose parts it draws.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DrawnBody {
+    pub slot: u8,
+    pub be_flg: u32,
+    pub facing: u16,
+    /// The body itself is out of the cut's view.
+    pub out_of_view: bool,
+    /// The cut's view, if it has one.
+    pub view: Option<crate::state::Zone>,
+}
+
+impl DrawnBody {
+    /// Whether `ko_joint_trans2` gets as far as drawing the part, whose
+    /// `Workm` is at `at`: one with `Be_flg`'s `0x8000` goes by its own place.
+    /// (`0x1000`, a part already falling, has it drawn wherever the body is,
+    /// but no script blows one of those.)
+    fn shows(&self, work: &player2::Work, part: u8, at: [i32; 3]) -> bool {
+        let bit = 1 << part;
+        if work.unseen_parts & bit != 0 {
+            false
+        } else if work.own_view_parts & bit != 0 {
+            self.view
+                .is_none_or(|view| view.contains_signed(at[0], at[2]))
+        } else {
+            !self.out_of_view
+        }
+    }
 }
 
 /// `FUN_0045bd20`'s arm: the player has pulled it off the zombie that was on
@@ -359,6 +428,8 @@ impl ThrownPart {
                 speed,
                 slowing: 100,
                 count: 0,
+                wide: false,
+                pushes: 0,
             }),
             melted: false,
             below: Vec::new(),
@@ -452,9 +523,10 @@ impl ThrownPart {
     }
 }
 
-fn joint_matrix(matrix: &player2::Matrix) -> crate::anim::Mat4x3 {
+/// A `Workm` as the draw has it, its turn with Y flipped.
+pub(crate) fn joint_matrix(matrix: &player2::Matrix) -> crate::anim::Mat4x3 {
     crate::anim::Mat4x3 {
-        r: matrix.m.map(|row| row.map(i32::from)),
+        r: player2::flip_y(matrix.m.map(|row| row.map(i32::from))),
         t: matrix.t,
     }
 }
@@ -749,6 +821,10 @@ pub struct Zombie {
     pub thrown: Vec<ThrownPart>,
     /// Parts an acid round is melting off it.
     pub melting: Vec<MeltingPart>,
+    /// The parts its acid has had, drawn run down until they have gone.
+    running: Vec<RunningPart>,
+    /// The thrown parts this tick's draw had elsewhere, or for the last time.
+    thrown_draws: Vec<LastDraw>,
     /// Parts off the skeleton that a script places itself (`Be_flg`'s
     /// `0x40` alone): the Super Tyrant's, blown apart.
     pub loose: Vec<LoosePart>,
@@ -932,11 +1008,16 @@ impl Zombie {
         self.loose.retain(|loose| usize::from(loose.part) != part);
     }
 
-    /// `Init_Parts_work`'s `Be_flg` of 1 on every part, for what this keeps
-    /// of it: none is loose, or placed by its parent's size.
+    /// `Init_Parts_work`'s `Be_flg` of 1 on every part, and 0 in the words of
+    /// its fall and melting (`+0x98` to `+0xa2`), for what this keeps of it:
+    /// none is loose, falls or melts, or is placed by its parent's size.
     pub(crate) fn start_parts_again(&mut self) {
         self.loose.clear();
         self.stretch.clear();
+        self.thrown.clear();
+        self.thrown_draws.clear();
+        self.melting.clear();
+        self.running.clear();
     }
 
     /// `Joint_trans2`'s `CompM` for a pulled arm, whose `Super` is the
@@ -1032,33 +1113,55 @@ impl Zombie {
     /// `Parts_down` on each thrown part, then the redraw. A part that
     /// lands for the last time this tick is drawn there once more: the
     /// original leaves its `Workm` where it landed, for the blood that
-    /// follows it, as `Be_flg` hides it. `be_flg` is the body's, whose
+    /// follows it, as `Be_flg` hides it. `of` is the body's, whose `be_flg`'s
     /// `0xC00000` picks the row of the landings' blood.
     ///
     /// `Parts_ryu` comes after `Parts_down` in `ko_joint_trans2`, on each
     /// part that is drawn: a part whose count ends this tick gets `Be_flg |=
-    /// 0x1062` there, with no speed, a fall of `0x1e` and the body's `facing`
+    /// 0x1062` there, with no speed, a fall of `0x1e` and the body's facing
     /// to turn to, so `Parts_down` first moves it on the next tick.
     pub fn parts_down(
         &mut self,
         work: &mut player2::Work,
-        (slot, be_flg): (u8, u32),
-        facing: u16,
+        of: &DrawnBody,
         rnd: &mut Rnd,
         effects: &mut crate::esp2::Effects,
         sca: Option<&crate::state::Sca>,
     ) {
         let hidden = work.hidden_parts;
         let body = [self.atd.at[0], self.atd.at[2]];
-        let row = (be_flg >> 19 & 0x18) as u8;
+        let row = (of.be_flg >> 19 & 0x18) as u8;
         let mut off = Vec::new();
         let mut kept = Vec::with_capacity(self.thrown.len());
+        self.thrown_draws.clear();
         for thrown in &mut self.thrown {
             if off.contains(&thrown.part) {
                 kept.push(false);
                 continue;
             }
-            let falling = thrown.fall(slot, row, rnd, effects, sca, body);
+            let drawn = thrown.matrix;
+            let shown = of.shows(work, thrown.part, drawn.t);
+            let burst = thrown.blown.as_mut().map(|blown| {
+                blown.pushes |= u32::from(shown) << blown.count;
+                Burst {
+                    pushes: blown.pushes,
+                    wide: blown.wide,
+                }
+            });
+            let falling = thrown.fall(of.slot, row, rnd, effects, sca, body);
+            if burst.is_some() || !falling {
+                self.thrown_draws.push(LastDraw {
+                    part: thrown.part,
+                    matrix: if burst.is_some() {
+                        drawn
+                    } else {
+                        thrown.matrix
+                    },
+                    burst,
+                    unseen: !falling && work.unseen_parts & 1 << thrown.part != 0,
+                    own_view: !falling && work.own_view_parts & 1 << thrown.part != 0,
+                });
+            }
             if !falling {
                 player2::set_part_flags(work, thrown.part, 0);
                 if thrown.takes_below() {
@@ -1079,14 +1182,20 @@ impl Zombie {
         self.redraw(hidden);
         let mut kept = kept.into_iter();
         self.thrown.retain(|_| kept.next().unwrap_or(true));
-        self.parts_ryu(work.hidden_parts, facing);
+        self.parts_ryu(work.hidden_parts, of.facing);
+        let last = &self.thrown_draws;
+        self.running.retain(|running| {
+            work.hidden_parts & (1 << running.part) == 0
+                || last.iter().any(|draw| draw.part == running.part)
+        });
     }
 
-    /// `Be_flg |= 0x10` on a part, with `+0x9e` of `0x8000 | ticks`. A part
-    /// already off the body keeps falling with the flag, so it too is gone
-    /// at its first landing.
-    fn melt(&mut self, part: u8, ticks: u16, below: Vec<u8>) {
+    /// `Be_flg |= 0x10` on a part, with `+0x9e` of `0x8000 | ticks`, `+0x98`
+    /// of 0 and `+0x9c` of `step`. A part already off the body keeps falling
+    /// with the flag, so it too is gone at its first landing.
+    fn melt(&mut self, part: u8, (ticks, step): (u16, i8), below: Vec<u8>) {
         self.melting.retain(|melting| melting.part != part);
+        self.running.retain(|running| running.part != part);
         if ticks == 0 {
             return;
         }
@@ -1094,6 +1203,12 @@ impl Zombie {
             part,
             left: ticks,
             below,
+        });
+        self.running.push(RunningPart {
+            part,
+            run: 0,
+            drawn: 0,
+            step,
         });
         for thrown in &mut self.thrown {
             if thrown.part == part && thrown.blown.is_none() {
@@ -1107,9 +1222,19 @@ impl Zombie {
     /// same words of the part are written again.
     fn parts_ryu(&mut self, hidden: u32, facing: u16) {
         let mut fallen = Vec::new();
+        for running in &mut self.running {
+            running.drawn = running.run;
+        }
         self.melting.retain_mut(|melting| {
             if hidden & (1 << melting.part) != 0 {
                 return true;
+            }
+            if let Some(running) = self
+                .running
+                .iter_mut()
+                .find(|running| running.part == melting.part)
+            {
+                running.run = running.run.wrapping_add(i16::from(running.step));
             }
             melting.left -= 1;
             if melting.left != 0 {
@@ -1171,11 +1296,11 @@ impl Zombie {
         }
     }
 
-    /// Whether `Parts_down` has this part.
+    /// Whether `Parts_down` has this part, or had it in this tick's draw.
     pub fn flung(&self, part: u8) -> bool {
-        self.thrown
-            .iter()
-            .any(|thrown| thrown.part == part && thrown.takes_below())
+        let mut falling = self.thrown.iter().filter(|thrown| thrown.takes_below());
+        let mut landed = self.thrown_draws.iter().filter(|d| d.burst.is_none());
+        falling.any(|thrown| thrown.part == part) || landed.any(|draw| draw.part == part)
     }
 
     /// [`Self::drawn`] again, from the run's pose and where the parts off the
@@ -1438,15 +1563,87 @@ impl Zombie {
             .iter()
             .filter(|arm| !arm.torn)
             .map(|arm| (arm.part, joint_matrix(&arm.world)));
+        let last = &self.thrown_draws;
         let thrown = self
             .thrown
             .iter()
+            .filter(|thrown| last.iter().all(|draw| draw.part != thrown.part))
             .map(|part| (part.part, joint_matrix(&part.matrix)));
+        let last = last
+            .iter()
+            .map(|draw| (draw.part, joint_matrix(&draw.matrix)));
         let head = self
             .head
             .iter()
             .map(|head| (HEAD_PART, joint_matrix(&head.matrix)));
-        pulled.chain(thrown).chain(head)
+        pulled.chain(thrown).chain(last).chain(head)
+    }
+
+    /// The parts this tick drew for the last time with `Be_flg`'s `0x4000`,
+    /// and those with its `0x8000`, by bit: the body's work has neither now.
+    pub fn last_draw_flags(&self) -> (u32, u32) {
+        self.thrown_draws
+            .iter()
+            .fold((0, 0), |(unseen, own_view), draw| {
+                (
+                    unseen | u32::from(draw.unseen) << draw.part,
+                    own_view | u32::from(draw.own_view) << draw.part,
+                )
+            })
+    }
+
+    /// `Bomb_Parts_SortGT`'s parts, each with what it has done to it, this
+    /// draw included.
+    pub fn bursting_parts(&self) -> impl Iterator<Item = (u8, Burst)> + '_ {
+        self.thrown_draws
+            .iter()
+            .filter_map(|draw| Some((draw.part, draw.burst?)))
+    }
+
+    /// `Ryu_Parts_SortGT`'s parts: each with how far it has run in this draw,
+    /// and the ground they run to (the body's `Ground`).
+    pub fn running_parts(&self) -> impl Iterator<Item = (u8, i32, i32)> + '_ {
+        let ground = self.vars[DOG_GROUND];
+        self.running
+            .iter()
+            .map(move |running| (running.part, i32::from(running.drawn), ground))
+    }
+
+    /// A body whose last draw had a part run down `run`, or one bursting.
+    #[cfg(test)]
+    pub(crate) fn test_loose(running: Option<(u8, i16)>, bursting: Option<(u8, Burst)>) -> Self {
+        let running = running.map(|(part, run)| RunningPart {
+            part,
+            run,
+            drawn: run,
+            step: 0,
+        });
+        let last = bursting.map(|(part, burst)| LastDraw {
+            part,
+            matrix: player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t: [0; 3],
+            },
+            burst: Some(burst),
+            unseen: false,
+            own_view: false,
+        });
+        Self {
+            running: running.into_iter().collect(),
+            thrown_draws: last.into_iter().collect(),
+            ..Self::default()
+        }
+    }
+
+    /// `part` is blown off, where it stands.
+    #[cfg(test)]
+    pub(crate) fn test_blow(&mut self, part: u8) {
+        let from = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [0; 3],
+        };
+        self.pose_tree = player2::PoseTree::chain(usize::from(part) + 1);
+        self.throw(ThrownPart::blown(part, from, 0, 0, 0));
     }
 
     /// The parts that left the skeleton with a `Workm` of their own
@@ -3400,9 +3597,10 @@ impl Em<'_, '_, '_> {
     }
 
     /// A part's `Be_flg |= 0x10` with `+0x9e` of `0x8000 | ticks`: `Parts_ryu`
-    /// melts it for that many draws, then lets it fall. Asked again for a
-    /// part still melting, the count starts again.
-    fn melt_part(&mut self, part: usize, ticks: u16) {
+    /// melts it for that many draws, running down `step` more in each, then
+    /// lets it fall. Asked again for a part still melting, the count starts
+    /// again.
+    fn melt_part(&mut self, part: usize, ticks: u16, step: i8) {
         let mut below = Vec::new();
         let mut next = vec![part];
         while let Some(at) = next.pop() {
@@ -3419,16 +3617,18 @@ impl Em<'_, '_, '_> {
                 next.push(usize::from(child));
             }
         }
-        self.z.melt(part as u8, ticks, below);
+        self.z.melt(part as u8, (ticks, step), below);
     }
 
     /// `FUN_00461f40` sends it at 800 and level, `Em_2E`'s `FUN_00487800`
-    /// at 300 and up at 150, both slowing by 100 a tick; `FUN_00458d40`
-    /// sends a zombie's head at 400 and up at 100, slowing by 50.
+    /// at 300 and up at 150, both slowing by 100 a tick; `FUN_00458d40` and
+    /// `FUN_00459460` send a zombie's head at 400 and up at 100, slowing by 50.
     /// `Em_25`'s `FUN_00472450` lets its body fall at `0xF`.
-    /// `rgb`, when given, is the part's `Poly_rgb` from then on: `FUN_00461f40`
-    /// and the crawler's stomp make it `0x101040`, `FUN_00458d40` the head's
-    /// `0x101030`.
+    /// `rgb`, when given, is the part's `Poly_rgb` from then on: `FUN_00461f40`,
+    /// the crawler's stomp and `FUN_00459460` make it `0x101040`,
+    /// `FUN_00458d40` the head's `0x101030`. `FUN_0046b700` and
+    /// `FUN_00483310`, the alligator's head and the Super Tyrant's parts, have
+    /// it burst `wide` (`+0xa0` of `0x8000`).
     fn blow_part(
         &mut self,
         part: usize,
@@ -3436,7 +3636,7 @@ impl Em<'_, '_, '_> {
         speed: i16,
         (up, gravity): (i16, i16),
         rgb: Option<u32>,
-        slowing: i16,
+        (slowing, wide): (i16, bool),
     ) {
         let pose = self.mover.part_matrix(part);
         if let Some(matrix) = self.z.bomb_start(part, pose) {
@@ -3444,6 +3644,7 @@ impl Em<'_, '_, '_> {
             thrown.gravity = gravity;
             if let Some(blown) = &mut thrown.blown {
                 blown.slowing = slowing;
+                blown.wide = wide;
             }
             self.push_thrown(thrown);
         }
@@ -3507,6 +3708,7 @@ impl Em<'_, '_, '_> {
         player2::set_part_flags(self.work(), part, 0);
         self.z.thrown.retain(|thrown| thrown.part != part);
         self.z.melting.retain(|melting| melting.part != part);
+        self.z.running.retain(|running| running.part != part);
         self.z.loose.retain(|loose| loose.part != part);
         if let Some(arm) = self.z.pulled.as_mut().filter(|arm| arm.part == part) {
             arm.torn = true;
@@ -3924,11 +4126,16 @@ impl Em<'_, '_, '_> {
     fn head_gone(&mut self, head: &KickedHead) {
         self.z.rest_head(head);
         player2::set_part_flags(self.mover.work, HEAD_PART, 0);
-        let on_head = crate::esp2::MatrixKey::Work(crate::esp2::WorkMatrix {
+        self.kill_part_effects(5, 3, HEAD_PART.into());
+    }
+
+    /// `Esp_kill` on a part's `Workm`: the effects of a kind and row there go.
+    fn kill_part_effects(&mut self, kind: u8, row: u8, part: usize) {
+        let on_part = crate::esp2::MatrixKey::Work(crate::esp2::WorkMatrix {
             slot: Some(self.world.slot),
-            part: Some(usize::from(HEAD_PART)),
+            part: Some(part),
         });
-        self.world.effects.kill_on(5, 3, on_head);
+        self.world.effects.kill_on(kind, row, on_part);
     }
 
     /// `FUN_0045bd20`, the arm the shove's end took off.
@@ -4664,6 +4871,32 @@ mod tests {
         assert_eq!(zombie.loose, []);
     }
 
+    /// `Init_Parts_work` puts 1 in a part's `Be_flg` and 0 in its `+0x98` to
+    /// `+0xa2`, so a work taken again has none of its last life's parts still
+    /// bursting, falling, melting or run down.
+    #[test]
+    fn a_work_taken_again_has_no_part_falling_or_melting() {
+        let burst = Burst {
+            pushes: 1,
+            wide: false,
+        };
+        let mut zombie = Zombie::test_loose(Some((10, 40)), Some((8, burst)));
+        zombie.melting = vec![MeltingPart {
+            part: 10,
+            left: 5,
+            below: Vec::new(),
+        }];
+        zombie.test_blow(8);
+        assert_eq!(zombie.thrown.len(), 1);
+        assert_eq!(zombie.running_parts().count(), 1);
+        assert_eq!(zombie.bursting_parts().count(), 1);
+        zombie.start_parts_again();
+        assert_eq!(zombie.thrown, []);
+        assert_eq!(zombie.melting, []);
+        assert_eq!(zombie.running_parts().count(), 0);
+        assert_eq!(zombie.bursting_parts().count(), 0);
+    }
+
     /// The gas tank's `Workm`, composed on the alligator's jaw, is a little
     /// short of a turn; freed by the blast it's normalised, and the six blasts
     /// on it go by that (`alligator_blast_40a`, tick 1392).
@@ -4986,6 +5219,150 @@ mod tests {
             assert_eq!(head.matrix.t, drawn.t);
         }
         assert!(!head.blow(head.blown.unwrap()), "gone after 0x1D ticks");
+    }
+
+    /// `ko_joint_trans2` draws a blown part, pushed apart by `+0xa0`, before
+    /// `Parts_bomb` moves it and counts, and has it drawn in the tick
+    /// `Parts_bomb` clears its `Be_flg` too: 30 draws in all.
+    #[test]
+    fn a_blown_part_is_drawn_from_where_the_tick_found_it() {
+        let from = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [0, -1500, 0],
+        };
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(9),
+            ..Zombie::default()
+        };
+        zombie.throw(ThrownPart::blown(8, from, 0, 400, -100));
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let mut at = from.t;
+        for draws in 1..=30 {
+            assert!(!zombie.thrown.is_empty(), "draw {draws}");
+            zombie.parts_down(
+                &mut work,
+                &DrawnBody::default(),
+                &mut rnd,
+                &mut effects,
+                None,
+            );
+            let drawn: Vec<_> = zombie.detached().map(|(part, m)| (part, m.t)).collect();
+            assert_eq!(drawn, [(8, at)], "draw {draws}");
+            let burst = Burst {
+                pushes: (1 << draws) - 1,
+                wide: false,
+            };
+            assert_eq!(zombie.bursting_parts().collect::<Vec<_>>(), [(8, burst)]);
+            assert!(!zombie.flung(8), "not `Parts_down`'s");
+            if let Some(thrown) = zombie.thrown.first() {
+                at = thrown.matrix.t;
+            }
+        }
+        assert!(zombie.thrown.is_empty());
+        assert_eq!(work.hidden_parts, 1 << 8);
+        zombie.parts_down(
+            &mut work,
+            &DrawnBody::default(),
+            &mut rnd,
+            &mut effects,
+            None,
+        );
+        assert_eq!(zombie.detached().count(), 0);
+        assert_eq!(zombie.bursting_parts().count(), 0);
+    }
+
+    /// `ko_joint_trans3`, the draw of a body out of the cut's view, moves a
+    /// blown part and counts, but doesn't push it apart. A part with `Be_flg`'s
+    /// `0x8000`, as a dead zombie's head has, goes by its own place.
+    #[test]
+    fn a_blown_part_isnt_pushed_apart_out_of_the_view() {
+        let from = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [500, -1500, 0],
+        };
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(9),
+            ..Zombie::default()
+        };
+        let mut still = ThrownPart::blown(8, from, 0, 0, 0);
+        still.blown.as_mut().unwrap().wide = true;
+        zombie.throw(still);
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let square = |x: i16| crate::state::Zone {
+            corners: [
+                [x - 100, -100],
+                [x - 100, 100],
+                [x + 100, 100],
+                [x + 100, -100],
+            ],
+            ..Default::default()
+        };
+        let mut draw = |work: &mut player2::Work, out_of_view, x| {
+            let of = DrawnBody {
+                out_of_view,
+                view: Some(square(x)),
+                ..DrawnBody::default()
+            };
+            zombie.parts_down(work, &of, &mut rnd, &mut effects, None);
+            let burst = zombie.bursting_parts().next().unwrap().1;
+            assert!(burst.wide);
+            burst.pushes
+        };
+        assert_eq!(draw(&mut work, false, 0), 0b1);
+        assert_eq!(draw(&mut work, true, 0), 0b1);
+        assert_eq!(draw(&mut work, false, 0), 0b101);
+        player2::set_part_flags(&mut work, 8, 0x8001);
+        assert_eq!(draw(&mut work, false, 0), 0b101, "its own place is out");
+        assert_eq!(draw(&mut work, true, 500), 0b1_0101);
+        player2::set_part_flags(&mut work, 8, 0x4001);
+        assert_eq!(draw(&mut work, false, 500), 0b1_0101, "unseen");
+    }
+
+    /// `ko_joint_trans2` has read a part's `Be_flg` when `Parts_bomb` puts 0
+    /// in it, so its last draw goes by the `0x4000` and `0x8000` it had.
+    #[test]
+    fn a_blown_parts_last_draw_keeps_its_flags() {
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let of = DrawnBody::default();
+        for (flags, last) in [(1, (0, 0)), (0x4001, (1 << 8, 0)), (0x8001, (0, 1 << 8))] {
+            let mut zombie = Zombie::default();
+            zombie.test_blow(8);
+            player2::set_part_flags(&mut work, 8, flags);
+            for draw in 1..30 {
+                zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+                assert_eq!(zombie.last_draw_flags(), (0, 0), "draw {draw}");
+            }
+            zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+            assert!(zombie.thrown.is_empty());
+            assert_eq!((work.unseen_parts, work.own_view_parts), (0, 0));
+            assert_eq!(zombie.last_draw_flags(), last);
+            zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+            assert_eq!(zombie.last_draw_flags(), (0, 0));
+        }
+    }
+
+    /// The draw turns with Y up and `Workm` has it down: a part leaves the
+    /// skeleton without its tilt turning over.
+    #[test]
+    fn a_part_off_the_body_keeps_the_tilt_it_had_on_it() {
+        let tilt = [0x180, 0x300, 0x90];
+        let from = player2::Matrix {
+            m: player2::rot_matrix(tilt),
+            t: [0, -1500, 0],
+        };
+        let [x, y, z] = tilt.map(i32::from);
+        let on_it = crate::anim::rotation_matrix(x, y, z);
+        let drawn = joint_matrix(&from);
+        assert_eq!(drawn.t, from.t);
+        for (drawn, on_it) in drawn.r.iter().flatten().zip(on_it.iter().flatten()) {
+            assert!((drawn - on_it).abs() <= 4, "{drawn} {on_it}");
+        }
     }
 
     /// Claire's stomp (`FUN_00453510` at 0x1B, then `FUN_0045b870` the same
@@ -5408,8 +5785,10 @@ mod tests {
             effects.test_enter_room_with(0, row);
             zombie.parts_down(
                 &mut player2::Work::default(),
-                (0, be_flg),
-                0,
+                &DrawnBody {
+                    be_flg,
+                    ..DrawnBody::default()
+                },
                 &mut Rnd::default(),
                 &mut effects,
                 None,
@@ -5453,8 +5832,12 @@ mod tests {
         let mut work = player2::Work::default();
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
+        let turned = DrawnBody {
+            facing: 0x300,
+            ..DrawnBody::default()
+        };
         let mut draw = |zombie: &mut Zombie, work: &mut player2::Work| {
-            zombie.parts_down(work, (0, 0), 0x300, &mut rnd, &mut effects, None);
+            zombie.parts_down(work, &turned, &mut rnd, &mut effects, None);
         };
         draw(&mut zombie, &mut work);
         work.hidden_parts |= 1 << 10;
@@ -5480,6 +5863,41 @@ mod tests {
         assert_eq!(work.hidden_parts, 1 << 10 | 1 << 11);
     }
 
+    /// `Ryu_Parts_SortGT` draws a melting part by its `+0x98` before
+    /// `Parts_ryu` adds `+0x9c` to it, and goes on with where it got to while
+    /// the part falls, until it lands.
+    #[test]
+    fn a_melting_part_runs_down_a_step_a_draw() {
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(12),
+            ..Zombie::default()
+        };
+        zombie.vars[DOG_GROUND] = -1800;
+        zombie.melt(10, (3, 5), Vec::new());
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let mut draw = |zombie: &mut Zombie| {
+            zombie.parts_down(
+                &mut work,
+                &DrawnBody::default(),
+                &mut rnd,
+                &mut effects,
+                None,
+            );
+            zombie.running_parts().collect::<Vec<_>>()
+        };
+        for run in [0, 5, 10] {
+            assert_eq!(draw(&mut zombie), [(10, run, -1800)]);
+        }
+        zombie.thrown[0].matrix.t[1] = -100;
+        assert_eq!(draw(&mut zombie), [(10, 15, -1800)]);
+        assert_eq!(draw(&mut zombie), [(10, 15, -1800)]);
+        assert_eq!(draw(&mut zombie), [(10, 15, -1800)], "its last draw");
+        assert_eq!(zombie.detached().count(), 1);
+        assert!(draw(&mut zombie).is_empty(), "gone");
+    }
+
     /// A part already thrown off the body (an arm `Em10_Damage` takes on
     /// the same tick `Em10Dm01` picks it) gets `Be_flg |= 0x10` as it falls:
     /// `Parts_down` has it gone at its first landing, with one `Rnd`, and
@@ -5492,12 +5910,18 @@ mod tests {
             ..Zombie::default()
         };
         zombie.thrown.push(thrown(-10, 50));
-        zombie.melt(10, 0x32, Vec::new());
+        zombie.melt(10, (0x32, 5), Vec::new());
         assert!(zombie.thrown[0].melted);
         let mut work = player2::Work::default();
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
-        zombie.parts_down(&mut work, (0, 0), 0, &mut rnd, &mut effects, None);
+        zombie.parts_down(
+            &mut work,
+            &DrawnBody::default(),
+            &mut rnd,
+            &mut effects,
+            None,
+        );
         assert!(zombie.thrown.is_empty(), "gone at its first landing");
         let mut once = Rnd::default();
         once.draw();
@@ -5509,9 +5933,13 @@ mod tests {
             ..Zombie::default()
         };
         zombie.thrown.push(thrown(-5000, -50));
-        zombie.melt(10, 1, Vec::new());
+        zombie.melt(10, (1, 5), Vec::new());
         let mut work = player2::Work::default();
-        zombie.parts_down(&mut work, (0, 0), 0x300, &mut rnd, &mut effects, None);
+        let turned = DrawnBody {
+            facing: 0x300,
+            ..DrawnBody::default()
+        };
+        zombie.parts_down(&mut work, &turned, &mut rnd, &mut effects, None);
         assert_eq!(zombie.thrown.len(), 1);
         let part = &zombie.thrown[0];
         assert_eq!(
@@ -5551,7 +5979,7 @@ mod tests {
         let mut rnd = Rnd::default();
         let mut draw = |zombie: &mut Zombie, work: &mut player2::Work| {
             zombie.compose_pulled(root);
-            zombie.parts_down(work, (0, 0), 0, &mut rnd, &mut effects, None);
+            zombie.parts_down(work, &DrawnBody::default(), &mut rnd, &mut effects, None);
         };
         draw(&mut zombie, &mut work);
         let fallen = zombie.thrown[0].matrix;
@@ -5586,7 +6014,12 @@ mod tests {
             draw(&mut zombie, &mut work);
         }
         assert!(zombie.test_pulled_world().is_some());
+        let lay = zombie.detached().collect::<Vec<_>>();
+        assert_eq!((lay.len(), lay[0].1.t[1]), (1, 0), "its last draw");
+        assert!(zombie.flung(10));
+        draw(&mut zombie, &mut work);
         assert_eq!(zombie.detached().count(), 0);
+        assert!(!zombie.flung(10));
     }
 
     /// A part's last landing leaves its `Workm` on the ground, where the
@@ -5603,7 +6036,13 @@ mod tests {
         let mut work = player2::Work::default();
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
-        zombie.parts_down(&mut work, (0, 0), 0, &mut rnd, &mut effects, None);
+        zombie.parts_down(
+            &mut work,
+            &DrawnBody::default(),
+            &mut rnd,
+            &mut effects,
+            None,
+        );
         assert!(zombie.thrown.is_empty());
         assert_ne!(work.hidden_parts & 1 << 10, 0);
         let drawn = zombie.drawn[10].expect("drawn");

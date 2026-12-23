@@ -65,7 +65,8 @@ impl Api {
 
 /// The numbers scripts have for the original's motion tables.
 /// `e:blow_part`'s arguments: the part, the direction, then the speed, the
-/// rise, the gravity, the colour and the slowing, each optional.
+/// rise, the gravity, the colour, the slowing and whether it bursts wide, each
+/// optional.
 type BlowPartArgs = (
     usize,
     i32,
@@ -74,6 +75,7 @@ type BlowPartArgs = (
     Option<i16>,
     Option<u32>,
     Option<i16>,
+    Option<bool>,
 );
 
 /// `e:effect`'s and `e:player_part_effect`'s arguments: the kind, the row,
@@ -1035,6 +1037,14 @@ impl UserData for Api {
             e.em().world.effects.kill(kind, row);
             Ok(())
         });
+        // `Esp_kill` on one of its parts' `Workm`.
+        methods.add_method_mut(
+            "kill_part_effects",
+            |_, e, (kind, row, part): (u8, u8, usize)| {
+                e.em().kill_part_effects(kind, row, part);
+                Ok(())
+            },
+        );
         methods.add_method_mut("kill_effect_group", |_, e, group: u8| {
             e.em().world.effects.kill_group(group);
             Ok(())
@@ -1161,6 +1171,11 @@ impl UserData for Api {
             e.em().work().added_parts = parts as u32;
             Ok(())
         });
+        // The parts' `Be_flg |= 0x8000`: each in the cut's view by itself.
+        methods.add_method_mut("view_parts_alone", |_, e, parts: i64| {
+            e.em().work().own_view_parts |= parts as u32;
+            Ok(())
+        });
         // A copy of this tick's pose of a part into its `Workm`, as G2's
         // `FUN_00490060` makes for its claws before an `Esp_call` on them:
         // the draw would only write it after the move. With a point, the copy
@@ -1186,6 +1201,11 @@ impl UserData for Api {
         // drawn.
         methods.add_method_mut("hide_part", |_, e, part: i64| {
             player2::set_part_flags(e.em().work(), part as u8, 0);
+            Ok(())
+        });
+        // Another part's `pTmd`, `pTmd2`, `pPacket` and `pPacket2`.
+        methods.add_method_mut("draw_mesh", |_, e, (part, mesh): (u8, u8)| {
+            e.em().work().set_mesh(part, mesh);
             Ok(())
         });
         // `Sa_parts_allmv`: the part's own vertices and its children's places
@@ -1369,20 +1389,23 @@ impl UserData for Api {
                 Ok(())
             },
         );
-        methods.add_method_mut("melt_part", |_, e, (part, ticks): (usize, u16)| {
-            e.em().melt_part(part, ticks);
-            Ok(())
-        });
+        methods.add_method_mut(
+            "melt_part",
+            |_, e, (part, ticks, step): (usize, u16, i8)| {
+                e.em().melt_part(part, ticks, step);
+                Ok(())
+            },
+        );
         methods.add_method_mut(
             "blow_part",
-            |_, e, (part, dir, speed, up, gravity, rgb, slowing): BlowPartArgs| {
+            |_, e, (part, dir, speed, up, gravity, rgb, slowing, wide): BlowPartArgs| {
                 e.em().blow_part(
                     part,
                     dir as u16,
                     speed.unwrap_or(800),
                     (up.unwrap_or(0), gravity.unwrap_or(10)),
                     rgb,
-                    slowing.unwrap_or(100),
+                    (slowing.unwrap_or(100), wide.unwrap_or(false)),
                 );
                 Ok(())
             },
@@ -7368,6 +7391,40 @@ mod tests {
             end
         ";
 
+        /// `Em10_Die`'s first tick (`Routine_2` 0) and `Em10_Scenario`'s
+        /// (`Routine_1` 0) give parts 3, 4, 6, 7 and 8 `Be_flg`'s 0x8000.
+        #[test]
+        fn a_dead_zombies_legs_and_head_draw_by_their_own_place() {
+            let alone = |routine: &str| {
+                let log = "w.alone = 0; function e:view_parts_alone(v) w.alone = v end";
+                tick(&format!("{log}; w.r = {{ [0] = {routine} }}"), "w.alone")
+            };
+            assert_eq!(alone("3, 2, 0, 0"), [0x1D8]);
+            assert_eq!(alone("3, 2, 1, 0"), [0]);
+            assert_eq!(alone("7, 0, 0, 0"), [0x1D8]);
+            assert_eq!(alone("7, 1, 0, 0"), [0]);
+        }
+
+        /// `Em10_Damage` takes an arm off below the elbow by the side of the
+        /// shot (`Damage_flg`'s 0x80 or 0x40), and one time in two gives the
+        /// upper arm part 15's mesh (`Rnd & 1`, 0x45584B), but for `Id` 0x1E.
+        /// `FUN_00458d40` gives the body part 16's.
+        #[test]
+        fn a_lost_arm_leaves_a_stump_one_time_in_two_and_a_torn_body_its_own_mesh() {
+            let mesh = |setup: &str| {
+                let log = "MESH = {}; function e:draw_mesh(...) MESH = { ... } end;
+                    function e:d_life() return 0x80 end;
+                    function e:damage_flg() return w.side or 0x80 end";
+                tick(&format!("{log}; {setup}"), "table.unpack(MESH)")
+            };
+            assert_eq!(mesh("w.rnds = { 1 }"), [12, 15]);
+            assert_eq!(mesh("w.rnds = { 1 }; w.side = 0x40"), [9, 15]);
+            assert!(mesh("w.rnds = { 2 }").is_empty());
+            assert!(mesh("w.rnds = { 1 }; w.side = 0").is_empty());
+            assert!(mesh("w.rnds = { 1 }; function e:id() return 0x1E end").is_empty());
+            assert_eq!(mesh("w.r = { [0] = 3, 9, 0, 0 }; w.no = 1"), [0, 16]);
+        }
+
         /// One tick of the script on [`STUB`] after `setup`, then `result`'s
         /// values.
         pub(super) fn tick(setup: &str, result: &str) -> Vec<i64> {
@@ -7725,6 +7782,26 @@ mod tests {
             }
         }
 
+        /// `Esp_kill(5, 3)` puts out the fire on every part that comes off:
+        /// `Em10Dm05`'s legs, a blown-off head and, on a torn body, an arm
+        /// lost before it.
+        #[test]
+        fn the_fire_goes_out_on_what_comes_off() {
+            let out = |setup: &str| {
+                let log = "OUT = {}; function e:kill_part_effects(kind, row, part)
+                    OUT[#OUT + 1] = kind << 16 | row << 8 | part end";
+                let killed = tick(&format!("{log}; {setup}"), "table.unpack(OUT)");
+                assert!(killed.iter().all(|on| on >> 8 == 0x503), "{killed:x?}");
+                killed.iter().map(|on| on & 0xFF).collect::<Vec<i64>>()
+            };
+            let legs = "w.r = { [0] = 2, 9, 0, 0 }; w.no = 0; w.rnds = { 1, 1, 1, 1, 1, 1, 1, 1 }";
+            assert_eq!(out(legs), [3, 5, 6]);
+            assert_eq!(out("w.r = { [0] = 3, 5, 0, 0 }; w.no = 1"), [8]);
+            let torn = "w.r = { [0] = 3, 0x11, 0, 0 }; w.no = 1";
+            assert_eq!(out(torn), [8]);
+            assert_eq!(out(&format!("{torn}; w.flags = 0x20")), [8, 10, 11]);
+        }
+
         /// `Em10Dm00` sparks again as its step 1 ends (step 2, `Timer0`
         /// 0x10), and at the top of step 3, before its choices' draws.
         #[test]
@@ -7945,10 +8022,12 @@ mod tests {
     mod acid_rounds_zombie {
         use super::smg_flame_zombie::{effects, tick};
 
-        /// `MELTS` takes each `melt_part` as `part << 8 | ticks`, and `RGB`
+        /// `MELTS` takes each `melt_part` as `step << 16 | part << 8 | ticks`, and `RGB`
         /// each `set_part_rgb` as `part << 24 | rgb`.
         const LOG: &str = "MELTS, RGB = {}, {}
-            function e:melt_part(part, ticks) MELTS[#MELTS + 1] = part << 8 | ticks end
+            function e:melt_part(part, ticks, step)
+                MELTS[#MELTS + 1] = step << 16 | part << 8 | ticks
+            end
             function e:set_part_rgb(part, rgb) RGB[#RGB + 1] = part << 24 | rgb end";
 
         /// The acid's smoke (`Esp_call` kind 4, row 0xF) of a tick: size and part.
@@ -8000,7 +8079,7 @@ mod tests {
         /// `Em10Dm01` with `+0x21a`'s 0x1000 clear draws `Rnd`: even, and two
         /// more draws (`Rnd >> (Rnd & 3) & 1`) pick the arm, `+0x21a`'s 0x20
         /// for parts 10 and 11 or 0x40 for 13 and 14, which go to `Parts_ryu`
-        /// for 0x32 draws at `0x304040` with smoke of 3000 and 2000. A body
+        /// for 0x32 draws of 5 at `0x304040` with smoke of 3000 and 2000. A body
         /// with 0x1000 draws nothing and keeps its arms.
         #[test]
         fn an_acid_rounds_first_hit_eats_an_arm_one_time_in_two() {
@@ -8009,7 +8088,7 @@ mod tests {
             let near = tick(&format!("{LOG}; w.r[1] = 0xB"), result);
             let draws = near[1];
             assert_eq!(near[0], 0x1820);
-            assert_eq!(near[2..], [10 << 8 | 0x32, 11 << 8 | 0x32]);
+            assert_eq!(near[2..], [0x5_0A32, 0x5_0B32]);
             let mut expected = vec![(3000, 10), (2000, 11)];
             expected.extend(HIT);
             assert_eq!(smoke("w.r[1] = 0xB"), expected);
@@ -8029,7 +8108,7 @@ mod tests {
             // Even, then a shift of 1 of a draw of 2: the other arm.
             let far = tick(&rnds(first, [0, 1, 2]), result);
             assert_eq!((far[0], far[1]), (0x1840, draws));
-            assert_eq!(far[2..], [13 << 8 | 0x32, 14 << 8 | 0x32]);
+            assert_eq!(far[2..], [0x5_0D32, 0x5_0E32]);
             let near = tick(&rnds(first, [0, 2, 2]), result);
             assert_eq!(near[0], 0x1820);
             let again = tick(&format!("{LOG}; w.r[1] = 0xB; w.flags = 0x1000"), result);
@@ -8056,7 +8135,7 @@ mod tests {
 
         /// `0x527348`, the acid rounds' row of `funcs_458795`, is
         /// `FUN_004587b0` in every cell: `FUN_00456920`, then `Rnd & 1` set
-        /// gives the head (part 8) to `Parts_ryu` for 0x1E draws with smoke
+        /// gives the head (part 8) to `Parts_ryu` for 0x1E draws of 10 with smoke
         /// of 4000 and sets `Timer3`, by which the body stays down.
         #[test]
         fn an_acid_rounds_kill_eats_a_standing_zombies_head_one_time_in_two() {
@@ -8067,7 +8146,7 @@ mod tests {
                     &format!("{LOG}; {odd}"),
                     "w.flags & 0x1800, w.timers[3], MELTS[1], #MELTS",
                 );
-                assert_eq!(eaten, [0x1800, 1, 8 << 8 | 0x1E, 1], "Damage_no {no}");
+                assert_eq!(eaten, [0x1800, 1, 0xA_081E, 1], "Damage_no {no}");
                 let mut expected = HIT.to_vec();
                 expected.push((4000, 8));
                 assert_eq!(smoke(&odd), expected, "Damage_no {no}");
@@ -8089,7 +8168,7 @@ mod tests {
             let dying = "w.r = { [0] = 3, 0xB, 0, 0 }";
             let result = "w.flags & 0x1800, #MELTS, MELTS[1] or 0";
             let rising = tick(&format!("{LOG}; {dying}; w.flags = 0x10"), result);
-            assert_eq!(rising, [0x1800, 1, 8 << 8 | 0x1E]);
+            assert_eq!(rising, [0x1800, 1, 0xA_081E]);
             let mut expected = HIT.to_vec();
             expected.push((4000, 8));
             assert_eq!(smoke(&format!("{dying}; w.flags = 0x10")), expected);
@@ -8269,6 +8348,16 @@ mod tests {
         /// a licker on the floor, hit by `weapon`: `(Damage_no, the draws,
         /// the effects' kind, row and size, +0x233 and +0x23c's callback)`.
         fn licker_hit(script: &str, weapon: u8) -> (i64, i64, Vec<Vec<i64>>, i64, i64) {
+            let lua = licker_tick(script, 2, weapon, 0x808080);
+            let globals = lua.globals();
+            let r: Vec<i64> = globals.get("R").unwrap();
+            (r[0], r[1], globals.get("E").unwrap(), r[2], r[3])
+        }
+
+        /// `licker_hit`'s tick in `Routine_0` `zero`, its first part's colour
+        /// `rgb`: `RGB` has each `set_part_rgb` by part, `ALONE` the parts of
+        /// `view_parts_alone`.
+        fn licker_tick(script: &str, zero: u8, weapon: u8, rgb: u32) -> mlua::Lua {
             let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
             let licker: mlua::Table = lua
                 .load(include_str!("../../games/re2/lib/licker.lua"))
@@ -8277,9 +8366,9 @@ mod tests {
             lua.globals().set("LICKER", licker).unwrap();
             lua.globals().set("WEAPON", weapon).unwrap();
             lua.load(format!(
-                "local w = {{ r = {{ [0] = 2, WEAPON, 0, 0 }}, vars = {{}}, be = 0, flags = 0,
+                "local w = {{ r = {{ [0] = {zero}, WEAPON, 0, 0 }}, vars = {{}}, be = 0, flags = 0,
                      damage_no = 0xFF, drawn = 0 }}
-                 E = {{}}
+                 E, RGB, ALONE = {{}}, {{}}, 0
                  local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
                  function e:routine(i) return w.r[i] end
                  function e:set_routine(i, v) w.r[i] = v end
@@ -8300,6 +8389,9 @@ mod tests {
                  function e:joint() return false end
                  function e:cdir_player() return false end
                  function e:tongue_owner() return -1 end
+                 function e:part_rgb() return {rgb} end
+                 function e:set_part_rgb(part, rgb) RGB[part + 1] = rgb end
+                 function e:view_parts_alone(parts) ALONE = parts end
                  local function require() return LICKER end
                  {script}
                  update(e)
@@ -8307,8 +8399,37 @@ mod tests {
             ))
             .exec()
             .unwrap();
-            let r: Vec<i64> = lua.globals().get("R").unwrap();
-            (r[0], r[1], lua.globals().get("E").unwrap(), r[2], r[3])
+            lua
+        }
+
+        /// The end of `FUN_004671f0` and `FUN_0046df50`: `FUN_0046b840` takes
+        /// 0x16 parts to 0x484848 for weapons 0xA, 0xE, 0x10, 0x11 and 0x13,
+        /// and to 0x585858 for 0xB unless the first one's red is 0x48. Death
+        /// (`FUN_0046ed90`) has all of them draw by their own place.
+        #[test]
+        fn fire_sparks_and_acid_darken_a_licker() {
+            for script in [
+                include_str!("../../games/re2/enemy/22/enemy.lua"),
+                include_str!("../../games/re2/enemy/24/enemy.lua"),
+            ] {
+                let rgb = |weapon, first| -> Vec<u32> {
+                    let lua = licker_tick(script, 2, weapon, first);
+                    assert_eq!(lua.globals().get::<u32>("ALONE").unwrap(), 0);
+                    lua.globals().get("RGB").unwrap()
+                };
+                for weapon in 2..=0x13 {
+                    let expected = match weapon {
+                        0xA | 0xE | 0x10 | 0x11 | 0x13 => vec![0x484848; 0x16],
+                        0xB => vec![0x585858; 0x16],
+                        _ => vec![],
+                    };
+                    assert_eq!(rgb(weapon, 0x808080), expected, "weapon {weapon:#x}");
+                }
+                assert!(rgb(0xB, 0x484848).is_empty(), "acid on a burnt one");
+                let dead = licker_tick(script, 3, 2, 0x808080);
+                let alone: u32 = dead.globals().get("ALONE").unwrap();
+                assert_eq!(alone, 0x3F_FFFF);
+            }
         }
 
         /// `FUN_00467040` (and `Em_24`'s `FUN_0046ddc0`) by the bytes of its
@@ -9109,6 +9230,7 @@ mod tests {
                      BLASTS[#BLASTS + 1] = table.concat({{ ... }}, ',')
                  end
                  function e:set_size(v) SIZES[#SIZES + 1] = v end
+                 function e:blow_part(...) HEAD = {{ ... }} end
                  function e:se_on(word) SE[#SE + 1] = word end
                  function e:free_object() PLACED = PLACED + 1 end
                  function e:hide_object() HIDDEN = HIDDEN + 1 end
@@ -9131,6 +9253,10 @@ mod tests {
             };
             // The blast's tick: the sound, and the tank placed once.
             assert_eq!(update(), (0x20F_0001, 1, 1, 0));
+            // `FUN_0046b700`: the head, bursting wide.
+            let head = "return HEAD[1], HEAD[3], HEAD[4], HEAD[5], HEAD[7], HEAD[8]";
+            let head: (i64, i64, i64, i64, i64, bool) = lua.load(head).eval().unwrap();
+            assert_eq!(head, (7, 0, -10, 0, 0, true));
             for _ in 0..8 {
                 assert_eq!(update(), (0x20F_0001, 1, 1, 0), "left where it was");
             }
@@ -16029,7 +16155,7 @@ mod tests {
             expected.extend(["xa_play(3)", "set_rnd(11748)"].map(String::from));
             expected.extend(
                 [0, 3, 5, 7, 13, 20]
-                    .map(|part| format!("blow_part({part},2048,0,-10,0,2105400,0)")),
+                    .map(|part| format!("blow_part({part},2048,0,-10,0,2105400,0,true)")),
             );
             assert_eq!(log, expected);
             assert_eq!(eval::<i64>(&lua, "return w.kind"), 0x4000);

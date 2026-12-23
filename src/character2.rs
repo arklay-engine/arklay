@@ -1647,6 +1647,7 @@ fn set_enemy_work(
                 // last life left them.
                 character.work.hidden_parts = 0;
                 character.work.unseen_parts = 0;
+                character.work.own_view_parts = 0;
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
@@ -1782,6 +1783,7 @@ pub fn init(
         game.re2.effects.water = water_areas(game);
         game.re2.effects.objects = twinkle_points(game);
         game.re2.effects.object_worlds = object_worlds(game);
+        game.re2.set_shown_view(room);
         game.re2
             .effects
             .object_records
@@ -5003,6 +5005,7 @@ pub(crate) mod tests {
         let bank = crate::esp2::test_moving_bank();
         game.re2.effects.enter_room(bank);
         let (room, mut zombie) = (RoomState::default(), crate::zombie2::Zombie::default());
+        zombie.drawn = vec![Some(bens_part_8()); 2];
         let lua = Some(&mut lua);
         let _ = run_zombie(
             &mut game,
@@ -5017,6 +5020,30 @@ pub(crate) mod tests {
             false,
         );
         game
+    }
+
+    /// `Esp_kill` asks for a kind, a row and a matrix: the fire on a part that
+    /// has come off goes out, and what is on another part, or is another
+    /// effect on that one, stays.
+    #[test]
+    fn a_parts_effects_are_killed_by_kind_row_and_part() {
+        let live = |kills: &str| {
+            let script = format!(
+                "function update(e)
+                    e:effect(7, 0, 0x1000, 0, 0, 0, 0, 0)
+                    e:effect(7, 0, 0x1000, 0, 1, 0, 0, 0)
+                    {kills}
+                end"
+            );
+            scripted_tick(&script, 0).re2.effects.test_live_count()
+        };
+        assert_eq!(live(""), 2);
+        assert_eq!(live("e:kill_part_effects(7, 0, 1)"), 1);
+        assert_eq!(live("e:kill_part_effects(7, 0, 2)"), 2);
+        assert_eq!(live("e:kill_part_effects(7, 1, 1)"), 2);
+        assert_eq!(live("e:kill_part_effects(5, 0, 1)"), 2);
+        let both = "e:kill_part_effects(7, 0, 0) e:kill_part_effects(7, 0, 1)";
+        assert_eq!(live(both), 0);
     }
 
     /// An enemy's write of the player's `Cdir_y` is the sum as it stands: the

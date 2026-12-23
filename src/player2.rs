@@ -585,6 +585,10 @@ pub struct Work {
     /// The parts whose `Attribute` has 2, by bit: `MarniSortEmdGallery` adds
     /// their polygons to the frame (`0x200000`), so a black one doesn't show.
     pub added_parts: u32,
+    /// The parts whose `Be_flg` has `0x8000`, by bit: each draws by whether
+    /// its own place is in the cut's view, not the body's. A dead zombie's
+    /// legs and head and every part of a dead licker are so.
+    pub own_view_parts: u32,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
     /// down every tick, 7 again after 0. A script that makes the work a
@@ -604,7 +608,10 @@ pub struct Work {
     /// The weights `Sa_parts_allmv` last blended each morphing part's own
     /// vertices by. They stay in the part's mesh until the next blend.
     pub morphs: Vec<(u8, Vec<i16>)>,
-    /// The model's mesh in those shapes, once it has been drawn in them.
+    /// The parts that draw another of the model's meshes, and which: what a
+    /// script gave their `pTmd` and `pPacket`.
+    pub meshes: Vec<(u8, u8)>,
+    /// The model's mesh with those shapes and meshes, once it has been drawn.
     pub(crate) morphed: std::sync::OnceLock<std::sync::Arc<crate::model::Tmd>>,
     /// `Parts0_pos_y`: the scale of the first part's height, `0x1000` being 1.
     pub(crate) parts0_y: i32,
@@ -1151,6 +1158,13 @@ impl Work {
         self.morphed = std::sync::OnceLock::new();
     }
 
+    /// `part` draws the model's mesh `mesh` from now on.
+    pub(crate) fn set_mesh(&mut self, part: u8, mesh: u8) {
+        self.meshes.retain(|&(index, _)| index != part);
+        self.meshes.push((part, mesh));
+        self.morphed = std::sync::OnceLock::new();
+    }
+
     /// What the work adds to a body's `pose`: its height and its head.
     pub fn set_parts0_y(&mut self, scale: i32) {
         self.parts0_y = scale;
@@ -1311,9 +1325,9 @@ pub fn set_part_flags(work: &mut Work, part: u8, flags: u16) {
 ///   `5` instead, whatever the script says.
 /// - Case 2 writes the low word of `Be_flg`, whose bit 0 has `Joint_trans2`
 ///   transform and draw the part. The original writes the whole word, which
-///   also clears the `0x8`, `0x10`, `0x20` and `0x9000` bits; arklay keeps
-///   bit 0, as [`Work::hidden_parts`], and `0x4000`, as
-///   [`Work::unseen_parts`].
+///   also clears the `0x8`, `0x10`, `0x20` and `0x1000` bits; arklay keeps
+///   bit 0, as [`Work::hidden_parts`], `0x4000`, as [`Work::unseen_parts`],
+///   and `0x8000`, as [`Work::own_view_parts`].
 /// - Case 3 writes `Be_flg`'s high word, which nothing that draws reads
 ///   (`ko_joint_trans2` takes the low word only), so it has no field here.
 /// - Cases 4 to 6 write the part's `Cdir_x/y/z`, which the animated path never
@@ -1357,6 +1371,11 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
                 work.unseen_parts &= !bit;
             } else {
                 work.unseen_parts |= bit;
+            }
+            if value as u16 & 0x8000 == 0 {
+                work.own_view_parts &= !bit;
+            } else {
+                work.own_view_parts |= bit;
             }
         }
         _ => {}
@@ -1588,6 +1607,7 @@ impl Default for Work {
             hidden_parts: 0,
             unseen_parts: 0,
             added_parts: 0,
+            own_view_parts: 0,
             root_turn: 0,
             parts_at: None,
             parts_angle: 0,
@@ -1601,6 +1621,7 @@ impl Default for Work {
             tofu_poison: 0,
             joint_offsets: Vec::new(),
             morphs: Vec::new(),
+            meshes: Vec::new(),
             morphed: std::sync::OnceLock::new(),
             parts0_y: 0x1000,
             part0_y: None,

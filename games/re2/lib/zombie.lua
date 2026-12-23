@@ -317,8 +317,8 @@ local function lean_now(e)
 end
 
 -- `Em10_Damage`'s arm coming off: which of them, by the side of the shot. It comes
--- off at the elbow, and half the time the original also swaps the upper arm's mesh
--- for a stump, which isn't ported.
+-- off at the elbow, and half the time the upper arm draws the model's stump, but for
+-- id 0x1E, whose model is Marvin's.
 local function lose_arm(e)
     e:sound(9)
     local part
@@ -329,8 +329,9 @@ local function lose_arm(e)
         raise_flag(e, FLAG_LOST_ARM)
         part = 9
     end
-    -- `Rnd() & 1` swaps which of the two ends bleed.
-    e:rnd()
+    if e:rnd() & 1 ~= 0 and e:id() ~= 0x1E then
+        e:draw_mesh(part, 15)
+    end
     blood(e, 0, 8000, rnd_dir(e), part, 0, 0, 0)
     blood(e, 0, 7000, rnd_dir(e), part + 1, 0, 0, 0)
     e:throw_part(part + 1, 10, -200, 0x32)
@@ -420,10 +421,10 @@ local function acid_hit(e)
     end
 end
 
--- A part the acid eats: `Parts_ryu` melts it for `ticks` draws and lets it fall, paler
--- and smoking.
-local function acid_melt(e, part, ticks, size)
-    e:melt_part(part, ticks)
+-- A part the acid eats: `Parts_ryu` melts it for `ticks` draws, running down `step` more
+-- in each, and lets it fall, paler and smoking.
+local function acid_melt(e, part, ticks, step, size)
+    e:melt_part(part, ticks, step)
     e:set_part_rgb(part, 0x304040)
     effect(e, 4, 0xF, size, angle(e), part, 0, 0, 0)
 end
@@ -443,15 +444,15 @@ local function acid_round_knock(e)
             raise_flag(e, FLAG_LOST_OTHER_ARM)
         end
         local part = other * 3 + 10
-        acid_melt(e, part, 0x32, 3000)
-        acid_melt(e, part + 1, 0x32, 2000)
+        acid_melt(e, part, 0x32, 5, 3000)
+        acid_melt(e, part + 1, 0x32, 5, 2000)
     end
     acid_hit(e)
 end
 
 -- The head an acid round's kill eats, in `FUN_004587b0` and `FUN_00459b60`.
 local function acid_melt_head(e)
-    acid_melt(e, 8, 0x1E, 4000)
+    acid_melt(e, 8, 0x1E, 10, 4000)
 end
 
 -- A flame round's kill, in `Em10_Die` and the routines it calls: the fire alone.
@@ -783,9 +784,14 @@ local function become_crawler(e)
     e:set_kind(0x2001)
 end
 
+-- `Esp_kill(5, 3)` on a part's `Workm`: the fire or smoke on it goes out.
+local function put_out(e, part)
+    e:kill_part_effects(5, 3, part)
+end
+
 -- `Em10Dm05`'s burst part: `Be_flg |= 0x4a` with no speed, a rise of 10 a
 -- tick and `Poly_rgb` of `0x10104f`, so `Parts_bomb` draws it for 30 more
--- draws. `Esp_kill(5, 3)` on its `Workm` isn't ported.
+-- draws.
 local function dm05_burst(e, part)
     e:blow_part(part, angle(e) + 0x800, 0, -10, 0, 0x10104F, 0)
 end
@@ -797,14 +803,17 @@ local function dm05_torn(e)
     e:set_timer(3, legs)
     if legs ~= 0 then
         dm05_burst(e, 3)
+        put_out(e, 3)
         e:hide_part(4)
         e:sound(2)
         if e:rnd() & 1 ~= 0 then
             dm05_burst(e, 5)
             blood(e, 0, 6000, 0, 5, 0, 0, 0)
             effect(e, 8, 0, 0x1000, rnd_dir(e), 5, 0, 0, 0)
+            put_out(e, 5)
             dm05_burst(e, 6)
             blood(e, 0, 6000, 0, 6, 0, 0, 0)
+            put_out(e, 6)
             e:hide_part(7)
         end
     end
@@ -885,7 +894,8 @@ local function die_head_walks(e)
     walk_on(e, PLD)
 end
 
--- `FUN_00459460`: the head blown off. One in two walks on first.
+-- `FUN_00459460`: the head blown off, which flies away from the player (the torn
+-- body's goes behind the body). One in two walks on first.
 local function die_head(e)
     local routine = e:routine(2)
     if routine == 0 then
@@ -905,10 +915,10 @@ local function die_head(e)
         effect(e, 8, 0, 0x1B58, shot, 0, x, y - 400, z)
         blood(e, 2, 0x1F40, angle(e), 0, x, y - 400, z)
         e:set_neck_flags(1)
-        -- The head flies off away from the player, dark red. Its
-        -- `Esp_kill(5, 3)` on the head isn't ported, nor what it does to part
-        -- 0 (`Be_flg`'s 0x80, with 0x40, 0, 0x1010 and 0x10 in its `Free`).
+        -- The head flies off away from the player, dark red. (Part 0's
+        -- `Be_flg` 0x80, which the original sets here, draws nothing.)
         e:blow_part(8, shot + 0x800, 400, -100, 10, 0x101040, 50)
+        put_out(e, 8)
         e:sound(2)
         e:set_died()
         e:set_speed_x(0xB)
@@ -1450,7 +1460,7 @@ local function die_torn_arm(e, part)
 end
 
 -- `FUN_00458d40`: the custom shotgun takes the head and arms off and tears the
--- body. The torn body's own mesh isn't ported.
+-- body, which draws the model's torn one from then on.
 local function die_torn(e)
     if e:var(BLAST) == 1 then
         die_thrown(e)
@@ -1489,20 +1499,23 @@ local function die_torn(e)
         e:set_neck_flags(1)
         hold_damage(e)
         -- The head flies off behind it, darker (`Poly_rgb` 0x101030) and
-        -- slowing by 50 a tick, and the blood goes with it. Its
-        -- `Esp_kill(5, 3)` on the head isn't ported.
+        -- slowing by 50 a tick, and the blood goes with it.
         e:blow_part(8, angle(e) + 0x800, 400, -100, 10, 0x101030, 50)
         blood(e, 0, 3000, rnd_dir(e), 8, 0, 0, 0)
+        put_out(e, 8)
         if not has_flag(e, FLAG_LOST_ARM) then
             die_torn_arm(e, 9)
         else
             e:drop_part(9)
-            e:drop_part(10)
-            e:drop_part(11)
+            for part = 10, 11 do
+                e:drop_part(part)
+                put_out(e, part)
+            end
         end
         if not has_flag(e, FLAG_LOST_OTHER_ARM) and e:rnd() & 1 == 0 then
             die_torn_arm(e, 12)
         end
+        e:draw_mesh(0, 16)
         blood(e, 0, 8000, blast_turn(e), 0, 0, -500, 0)
         local dir = rnd_dir(e)
         effect(e, 8, 0, e:rnd() * 4 + 16000, dir, 0, 0, -500, 0)
@@ -1612,6 +1625,10 @@ local DIES <const> = (function()
     return rows
 end)()
 
+-- The parts of a dead body the original draws by where they are, not by where the body
+-- is: both legs from the knee down, and the head (`Be_flg |= 0x8000`).
+local DEAD_VIEW_PARTS <const> = 1 << 3 | 1 << 4 | 1 << 6 | 1 << 7 | 1 << 8
+
 -- `Em10_Die`.
 local function em10_die(e)
     if not has_flag(e, FLAG_COUNTED) then
@@ -1620,6 +1637,9 @@ local function em10_die(e)
     end
     e:let_go()
     drop_flag(e, FLAG_NECK_STILL)
+    if e:routine(2) == 0 then
+        e:view_parts_alone(DEAD_VIEW_PARTS)
+    end
     if e:kind() & 1 ~= 0 then
         die_crawling(e)
     elseif has_flag(e, FLAG_RISING) then
@@ -1812,6 +1832,7 @@ local function em10_corpse(e)
         e:set_speed_x(0)
         e:set_var(FLOAT, 0)
         e:set_died()
+        e:view_parts_alone(DEAD_VIEW_PARTS)
         if e:rnd() % 3 ~= 0 then
             e:set_routine(1, 8)
             return

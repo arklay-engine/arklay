@@ -5681,6 +5681,7 @@ impl GameSession {
             re2.effects.water = water;
             re2.effects.objects = objects;
             re2.effects.object_worlds = object_worlds;
+            re2.set_shown_view(&self.loaded.room);
             re2.effects
                 .object_records
                 .clone_from(&self.game.objects.records);
@@ -9981,6 +9982,10 @@ impl GameSession {
         self.re2_stopped_frame_draws.push(stopped);
         self.game.re2.effects.objects = crate::character2::twinkle_points(&self.game);
         self.game.re2.effects.object_worlds = crate::character2::object_worlds(&self.game);
+        // The last room tick's swap has put its cut up, and no room tick has
+        // begun since to say so.
+        self.game.re2.shown_cut = self.loaded.room.current_cut as u8;
+        self.game.re2.set_shown_view(&self.loaded.room);
         self.game
             .re2
             .effects
@@ -20606,25 +20611,45 @@ fn re2_computer_strings(pack: &Pack) -> Option<game::computer2::Strings> {
 /// (`flung`) draw. `Be_flg`'s `0x4000` ([`crate::player2::Work::unseen_parts`]) is
 /// tested where `ko_joint_trans2` submits a part's polygons, so it holds for
 /// a part on the skeleton, off it or out of the view alike; but `Jh_sort`
-/// draws a skin's part (`skin`), which has it, all the same.
+/// draws a skin's part (`skin`), which has it, all the same. A part with
+/// `0x8000` ([`crate::player2::Work::own_view_parts`]) draws whether the body is in the
+/// view or not, unless it is out of it itself (`out_of_view`).
 fn re2_undrawn_parts(
     work: &crate::player2::Work,
     detached: u32,
     flung: u32,
     skin: u32,
-    in_view: bool,
+    (in_view, out_of_view): (bool, u32),
 ) -> u32 {
+    let off = work.hidden_parts & !detached;
     let hidden = if in_view {
-        work.hidden_parts & !detached
+        off
     } else {
-        !flung
+        !(flung | work.own_view_parts & !off)
     };
-    hidden | (work.unseen_parts & !skin)
+    hidden | out_of_view | (work.unseen_parts & !skin)
+}
+
+/// The parts `ko_joint_trans2` finds out of the cut's view by their own place
+/// (`Hit_ck_point4` on the `Workm`), which it asks for those with `Be_flg`'s
+/// `0x8000` (`own_view`) alone.
+fn re2_parts_out_of_view(
+    own_view: u32,
+    joints: &[anim::Mat4x3],
+    in_cut_view: impl Fn(i32, i32) -> bool,
+) -> u32 {
+    let parts = joints.iter().enumerate().take(32);
+    parts
+        .filter(|&(part, joint)| {
+            own_view & (1 << part) != 0 && !in_cut_view(joint.t[0], joint.t[2])
+        })
+        .fold(0, |out, (part, _)| out | 1 << part)
 }
 
 /// A character's mesh with the parts its script has shaped (`e:morph`), as
-/// `Sa_parts_allmv` writes their vertices; none for one with no such part.
-/// It is kept on the work until a weight changes.
+/// `Sa_parts_allmv` writes their vertices, and those it has given another
+/// mesh (`e:draw_mesh`); none for one with no such part. It is kept on the
+/// work until one of them changes.
 fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::model::Tmd>> {
     if let Some(mesh) = work.morphed.get() {
         return Some(Arc::clone(mesh));
@@ -20638,7 +20663,277 @@ fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::mo
         let mesh = mesh.get_or_insert_with(|| model.mesh.clone());
         mesh.objects[usize::from(*part)].vertices = morph.shape(weights);
     }
+    for &(part, other) in &work.meshes {
+        let objects = &model.mesh.objects;
+        let Some(object) = objects.get(usize::from(other)) else {
+            continue;
+        };
+        if usize::from(part) < objects.len() {
+            let mesh = mesh.get_or_insert_with(|| model.mesh.clone());
+            mesh.objects[usize::from(part)] = object.clone();
+        }
+    }
     mesh.map(|mesh| Arc::clone(work.morphed.get_or_init(|| Arc::new(mesh))))
+}
+
+/// `marni_ryu` (`0x4454c0`): a part running down, as a mesh of loose triangles
+/// at its joint. Each one's third corner is `run` below the part's origin,
+/// not below its own place, or, once `run` under its own place is under the
+/// ground, as far below the origin as that place is above the ground. The
+/// normals come out turned by the part's matrix, and the light turns them by
+/// it again. The mesh has Y down, as the game's matrices do.
+fn re2_melted(
+    object: &crate::model::TmdObject,
+    joint: &anim::Mat4x3,
+    run: i32,
+    ground: i32,
+) -> crate::model::TmdObject {
+    let matrix = crate::player2::flip_y(joint.r);
+    let turn = |v: [i16; 3]| {
+        matrix.map(|row| {
+            let sum: f64 = row
+                .iter()
+                .zip(v)
+                .map(|(&m, v)| f64::from(m) * f64::from(v))
+                .sum();
+            sum / 4096.0
+        })
+    };
+    let back = |v: [f64; 3]| -> [i16; 3] {
+        std::array::from_fn(|axis| {
+            let sum: f64 = (0..3)
+                .map(|row| f64::from(matrix[row][axis]) * v[row])
+                .sum();
+            (sum / 4096.0).round() as i16
+        })
+    };
+    let mut melted = crate::model::TmdObject::default();
+    for prim in &object.prims {
+        let corners = prim
+            .vertices
+            .map(|index| object.vertices.get(usize::from(index)).copied());
+        let [Some(first), Some(second), Some(third)] = corners else {
+            continue;
+        };
+        let [x, y, z] = turn(third).map(f64::trunc);
+        let mut hangs = run;
+        if run + joint.t[1] + y as i32 > ground {
+            hangs = ground - y as i32 - joint.t[1];
+        }
+        let at = melted.vertices.len() as u16;
+        let indices = [at, at + 1, at + 2];
+        melted
+            .vertices
+            .extend([first, second, back([x, f64::from(hangs), z])]);
+        melted.normals.extend(prim.normals.map(|index| {
+            let normal = object.normals.get(usize::from(index)).copied();
+            turn(normal.unwrap_or_default()).map(|axis| axis.round() as i16)
+        }));
+        melted.prims.push(crate::model::TmdPrim {
+            vertices: indices,
+            normals: indices,
+            quad: None,
+            ..prim.clone()
+        });
+    }
+    melted
+}
+
+/// The meshes of the parts a zombie's draw rewrites: those its acid has had
+/// (`Ryu_Parts_SortGT`) and those blown off it (`Bomb_Parts_SortGT`), each in
+/// the place of the mesh its joint draws (`joint_meshes`). `plain` is `model`
+/// before its `Texture_Move`s, and `id` the one it was loaded with.
+fn re2_shape_loose_parts(
+    shaped: &mut Option<Arc<crate::model::Tmd>>,
+    zombie: &crate::zombie2::Zombie,
+    id: u8,
+    (plain, model): (&Emd, &Emd),
+    joint_meshes: Option<&[usize]>,
+    joints: &[anim::Mat4x3],
+) {
+    let drawn_mesh = |part: u8| {
+        let part = usize::from(part);
+        let other = joint_meshes.and_then(|meshes| meshes.get(part));
+        other.copied().unwrap_or(part)
+    };
+    let burst = re2_burst_mesh(id, plain.mesh.objects.len());
+    for (part, burst_by) in zombie.bursting_parts() {
+        let at = drawn_mesh(part);
+        let (Some(mesh), Some(own), Some(worn)) = (
+            burst.and_then(|burst| plain.mesh.objects.get(burst)),
+            plain.mesh.objects.get(at),
+            model.mesh.objects.get(at),
+        ) else {
+            continue;
+        };
+        let (start, turned) = re2_burst_page(own, worn);
+        let rows = re2_burst_rows(worn);
+        let mut object = re2_burst(mesh, burst_by);
+        for (at, prim) in object.prims.iter_mut().enumerate() {
+            let page = start + (prim.tsb & 1 ^ turned);
+            prim.tsb = prim.tsb & !0xF | page;
+            if let Some(row) = rows.get(at).or(rows.last()) {
+                prim.clut = prim.clut & !CLUT_ROW | row;
+            }
+        }
+        re2_add_backs(&mut object);
+        let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
+        Arc::make_mut(mesh).objects[at] = object;
+    }
+    for (part, run, ground) in zombie.running_parts() {
+        let at = drawn_mesh(part);
+        let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+        let (Some(object), Some(joint)) = (mesh.objects.get(at), joints.get(usize::from(part)))
+        else {
+            continue;
+        };
+        let melted = re2_melted(object, joint, run, ground);
+        let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
+        Arc::make_mut(mesh).objects[at] = melted;
+    }
+}
+
+/// `FUN_00445840` puts `0x40000000` in the packet it gives the burst mesh to,
+/// and the draw (`0x407690`) drops none of its triangles for facing away:
+/// each is there from behind too, lit as in front.
+fn re2_add_backs(object: &mut crate::model::TmdObject) {
+    let back = |prim: &crate::model::TmdPrim| {
+        let turned = |[first, second, third]: [u16; 3]| [first, third, second];
+        crate::model::TmdPrim {
+            vertices: turned(prim.vertices),
+            normals: turned(prim.normals),
+            uv: [prim.uv[0], prim.uv[2], prim.uv[1]],
+            uv_nudge: [prim.uv_nudge[0], prim.uv_nudge[2], prim.uv_nudge[1]],
+            ..prim.clone()
+        }
+    };
+    let both = |prim: crate::model::TmdPrim| {
+        let back = back(&prim);
+        [prim, back]
+    };
+    let fronts = std::mem::take(&mut object.prims);
+    object.prims = fronts.into_iter().flat_map(both).collect();
+}
+
+/// Where a burst mesh finds its texels: `FUN_00445840` puts it in the packet
+/// of the part blown off and leaves the packet's texture, two pages, and which
+/// of the object's two halves it takes. So the first of the pages, and 1 if
+/// the mesh's odd and even ones change places. `own` is the part as its file
+/// has it (`FUN_00445b30`'s pages) and `worn` after its `Texture_Move`.
+fn re2_burst_page(own: &crate::model::TmdObject, worn: &crate::model::TmdObject) -> (u16, u16) {
+    let page = |object: &crate::model::TmdObject| object.prims.first().map_or(0, |p| p.tsb & 0xF);
+    let (from, to) = (page(own), page(worn));
+    if from != to {
+        return (to & !1, (from ^ to) & 1);
+    }
+    let pages = own
+        .prims
+        .iter()
+        .fold(0u32, |all, p| all | 1 << (p.tsb & 0xF));
+    match pages {
+        0b110 => (1, 1),
+        0b100 | 0b1000 | 0b1100 => (2, 0),
+        _ => (0, 0),
+    }
+}
+
+/// A CLUT word's y: which row of the texture's palette it is.
+const CLUT_ROW: u16 = 0x1FF << 6;
+
+/// The palette row of each triangle a burst draws: the packet's, as its
+/// texture is, so the blown part's. `TMDFile::CountsVariation` puts a part's
+/// triangles together by their row and page, in the order each first comes
+/// up, and the packet has a row for each of those runs (`+0x54`) and its
+/// length (`+0x58`). Most parts have one, and of those with two only
+/// the Super Tyrant's part 5 is blown off, whose burst mesh ends in its first.
+fn re2_burst_rows(worn: &crate::model::TmdObject) -> Vec<u16> {
+    let mut seen = Vec::new();
+    let mut runs: Vec<(usize, u16)> = (worn.prims.iter())
+        .map(|prim| {
+            let kind = (prim.clut, prim.tsb);
+            let run = seen.iter().position(|&of| of == kind).unwrap_or_else(|| {
+                seen.push(kind);
+                seen.len() - 1
+            });
+            (run, prim.clut & CLUT_ROW)
+        })
+        .collect();
+    runs.sort_by_key(|&(run, _)| run);
+    runs.into_iter().map(|(_, row)| row).collect()
+}
+
+/// The part whose mesh a blown part of enemy `id` bursts as: the last of its
+/// parts that `FUN_00445ae0` lists (the table at `0x5251d8`).
+/// `Marni_mapping_tmd` makes a mesh of loose triangles of each of them, but a
+/// body has one place for it, so whichever part is blown off it is that one:
+/// a zombie's legs burst as its head. `parts` is how many the model has, and
+/// `id` what it was loaded with: Marvin's stays `0x4A` once he has turned.
+fn re2_burst_mesh(id: u8, parts: usize) -> Option<usize> {
+    let last = match id {
+        0x10..=0x1F => 8,
+        0x20 => 10,
+        0x21 | 0x4A => usize::MAX,
+        0x23 => 7,
+        0x25 => 18,
+        0x2B => 20,
+        0x2E | 0x39 => 26,
+        0x2F | 0x3A => 2,
+        _ => return None,
+    };
+    Some(last.min(parts.checked_sub(1)?))
+}
+
+/// `Bomb_Parts_SortGT` (`0x4c5230`): a blown part's mesh. Its triangles share
+/// no corner, and in each draw all three of one's go out along its first
+/// corner's normal, by a quarter of the count's word at `0x52da48` (the second
+/// row's, six times the first's, for a `wide` one), and stay there. They are
+/// whole numbers: what is under one is cut off every time.
+fn re2_burst(
+    object: &crate::model::TmdObject,
+    burst: crate::zombie2::Burst,
+) -> crate::model::TmdObject {
+    const PUSH: [u16; 30] = [
+        30, 59, 87, 114, 140, 165, 189, 212, 234, 255, 275, 294, 312, 329, 345, 360, 374, 387, 399,
+        410, 420, 429, 437, 444, 450, 455, 459, 462, 464, 465,
+    ];
+    let pushed: Vec<f32> = (PUSH.into_iter().enumerate())
+        .filter(|&(count, _)| burst.pushes & 1 << count != 0)
+        .map(|(_, push)| f32::from(if burst.wide { push * 6 } else { push }))
+        .collect();
+    let mut burst = crate::model::TmdObject::default();
+    for prim in &object.prims {
+        let corners = prim
+            .vertices
+            .map(|index| object.vertices.get(usize::from(index)).copied());
+        let [Some(first), Some(second), Some(third)] = corners else {
+            continue;
+        };
+        let normals = prim.normals.map(|index| {
+            let normal = object.normals.get(usize::from(index)).copied();
+            normal.unwrap_or_default()
+        });
+        let mut triangle = [first, second, third];
+        for push in &pushed {
+            let out = normals[0].map(|axis| f32::from(axis) / 4096.0 * push * 0.25);
+            for corner in &mut triangle {
+                for (at, out) in corner.iter_mut().zip(out) {
+                    // `__ftol`, whose low word is kept.
+                    *at = (f32::from(*at) + out) as i32 as i16;
+                }
+            }
+        }
+        let at = burst.vertices.len() as u16;
+        let indices = [at, at + 1, at + 2];
+        burst.vertices.extend(triangle);
+        burst.normals.extend(normals);
+        burst.prims.push(crate::model::TmdPrim {
+            vertices: indices,
+            normals: indices,
+            quad: None,
+            ..prim.clone()
+        });
+    }
+    burst
 }
 
 /// The player's shadow in an RE2 room: `Kage_work9_set`'s quad from `Pl_init`.
@@ -20649,7 +20944,7 @@ fn re2_tongue(
     model: &Emd,
     joints: &[anim::Mat4x3],
 ) -> Option<(crate::model::Tmd, Vec<anim::Mat4x3>)> {
-    use crate::zombie2::licker::{TONGUE_PARENT, TONGUE_PART, TONGUE_TURN};
+    use crate::zombie2::licker::{TONGUE_PARENT, TONGUE_PART};
     let weights = character
         .zombie
         .as_ref()?
@@ -20662,11 +20957,7 @@ fn re2_tongue(
         .find(|morph| morph.part == TONGUE_PART)?;
     let mut object = model.mesh.objects.get(usize::from(TONGUE_PART))?.clone();
     object.vertices = morph.shape(weights);
-    let turn = anim::Mat4x3 {
-        r: crate::player2::rot_matrix(TONGUE_TURN).map(|row| row.map(i32::from)),
-        t: [0; 3],
-    };
-    let joint = anim::compose(joints.get(TONGUE_PARENT)?, &turn);
+    let joint = re2_tongue_joint(joints.get(TONGUE_PARENT)?);
     let mesh = crate::model::Tmd {
         objects: vec![object],
     };
@@ -20714,6 +21005,18 @@ fn re2_added(mesh: &crate::model::Tmd, parts: u32) -> Option<crate::model::Tmd> 
 fn add_to_the_frame(prim: &mut crate::model::TmdPrim) {
     prim.blend = true;
     prim.mix = crate::model::PacketMix::Add;
+}
+
+/// Where the tongue hangs from its parent: `Em22_Init`'s turn, which is the
+/// game's, as the draw has it.
+fn re2_tongue_joint(parent: &anim::Mat4x3) -> anim::Mat4x3 {
+    use crate::player2::{flip_y, rot_matrix};
+    let turn = rot_matrix(crate::zombie2::licker::TONGUE_TURN);
+    let turn = anim::Mat4x3 {
+        r: flip_y(turn.map(|row| row.map(i32::from))),
+        t: [0; 3],
+    };
+    anim::compose(parent, &turn)
 }
 
 /// The parts `Spl_chenge00`'s fade adds to Marvin's: the other set of meshes
@@ -26457,9 +26760,9 @@ fn render_frame_on(
                 let scale = licker.shadow_scale();
                 (half_x * scale / 9000, half_z * scale / 9000)
             });
+            let grown = pool.unwrap_or(0) + licker.map_or(0, |licker| licker.shadow_grown);
             // A pool grows from nothing too; with no size there is nothing to
             // draw.
-            let grown = pool.unwrap_or(0);
             if half_x + grown == 0 && half_z + grown == 0 {
                 continue;
             }
@@ -26480,6 +26783,7 @@ fn render_frame_on(
                 continue;
             }
             let own_color = character.zombie.as_ref().and_then(|z| z.shadow_color);
+            let own_color = own_color.or(licker.and_then(|licker| licker.shadow_color));
             let body = pool.is_some() && !character.zombie.as_ref().is_some_and(|z| z.own_pool);
             let color = re2_shadow_color(own_color, body, kage.map(|kage| kage.color));
             // The characters' grounds don't see the room objects yet.
@@ -26560,10 +26864,7 @@ fn render_frame_on(
         tween.joints(tween::Key::Player, joints);
         // `with_weapon` keeps the magazine's mesh just past the skeleton's parts.
         if let Some(magazine) = game.re2.player.magazine {
-            joints.push(anim::Mat4x3 {
-                r: magazine.matrix.m.map(|row| row.map(i32::from)),
-                t: magazine.matrix.t,
-            });
+            joints.push(crate::zombie2::joint_matrix(&magazine.matrix));
         }
     }
 
@@ -26801,6 +27102,8 @@ fn render_frame_on(
             if loose {
                 continue;
             }
+            // One under it that is gone isn't drawn, wherever this one goes.
+            let moved = moved & !character.work.hidden_parts | 1 << part.min(31);
             detached |= moved;
             if character
                 .zombie
@@ -26817,8 +27120,17 @@ fn render_frame_on(
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
         let skin = re2_character_skin(character.id, character.work.kind, detached);
         let skin_part = skin.as_ref().map_or(0, crate::joint_skin::Skin::part_bit);
+        // A part's last draw goes by the `Be_flg` it had.
+        let (last_unseen, last_own_view) =
+            (character.zombie.as_ref()).map_or((0, 0), crate::zombie2::Zombie::last_draw_flags);
+        let own_view = character.work.own_view_parts | last_own_view;
+        let out_of_view = re2_parts_out_of_view(own_view, &joints, |x, z| {
+            debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(true)
+        });
+        let flung = flung | last_own_view;
+        let hidden_view = (in_view, out_of_view | last_unseen);
         let mut hidden_parts =
-            re2_undrawn_parts(&character.work, detached, flung, skin_part, in_view);
+            re2_undrawn_parts(&character.work, detached, flung, skin_part, hidden_view);
         tween.joints(
             tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
             &mut joints,
@@ -26831,10 +27143,23 @@ fn render_frame_on(
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
             npc_tongues.push((models.len(), tongue.0, tongue.1));
         }
-        let shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
+        let mut shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
+        let joint_meshes = crate::character2::joint_meshes(character, joints.len(), meshes);
+        if let Some(zombie) = &character.zombie {
+            // Before `Em10_Init`'s `Texture_Move`s.
+            let plain = npc_models.get(pack, character.model, id.player_flag & 1);
+            re2_shape_loose_parts(
+                &mut shaped,
+                zombie,
+                character.model,
+                (plain.as_deref().unwrap_or(&*model), &*model),
+                joint_meshes.as_deref(),
+                &joints,
+            );
+        }
         // Each part's `Poly_rgb`, by mesh object.
         let mut part_rgb = character.work.part_rgb;
         if let Some(fade) = crate::character2::marvin_fade(character) {
@@ -26846,8 +27171,7 @@ fn render_frame_on(
                 part_rgb[joint] = fade.solid;
             }
         }
-        if let Some(joint_meshes) = crate::character2::joint_meshes(character, joints.len(), meshes)
-        {
+        if let Some(joint_meshes) = joint_meshes {
             let mut by_mesh = vec![anim::Mat4x3::default(); meshes];
             let mut rgb_by_mesh = [crate::player2::DEFAULT_PART_RGB; 32];
             let mut hidden = u32::MAX;
@@ -28496,21 +28820,51 @@ mod tests {
         let claw = 1 << 7 | 1 << 8;
         let mut work = crate::player2::Work::default();
         work.hidden_parts = 1 << 2 | 1 << 7;
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, true), 1 << 2);
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, false), !claw);
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, (true, 0)), 1 << 2);
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, (false, 0)), !claw);
         work.unseen_parts = 0x1F0;
         assert_eq!(
-            re2_undrawn_parts(&work, claw, claw, 0, true),
+            re2_undrawn_parts(&work, claw, claw, 0, (true, 0)),
             1 << 2 | 0x1F0
         );
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, false), u32::MAX);
+        assert_eq!(
+            re2_undrawn_parts(&work, claw, claw, 0, (false, 0)),
+            u32::MAX
+        );
         // A skin's part draws though it is unseen, when it isn't off.
         let skin = 1 << 4 | 1 << 2;
         assert_eq!(
-            re2_undrawn_parts(&work, claw, claw, skin, true),
+            re2_undrawn_parts(&work, claw, claw, skin, (true, 0)),
             1 << 2 | 0x1E0
         );
     }
+
+    /// `Joint_trans2` (0x4C0CE0) sends a part with `Be_flg`'s 0x8000 to
+    /// `ko_joint_trans2` out of the view as in it, and that leaves it out
+    /// when `Hit_ck_point4` has its own `Workm` out of the view.
+    #[test]
+    fn a_dead_bodys_parts_draw_by_their_own_place() {
+        let mut work = crate::player2::Work::default();
+        work.hidden_parts = 1 << 3;
+        crate::player2::set_part_flags(&mut work, 1, 0x8001);
+        crate::player2::set_part_flags(&mut work, 2, 0x8001);
+        work.own_view_parts |= 1 << 3;
+        let at = |x| anim::Mat4x3 {
+            t: [x, 0, 0],
+            ..Default::default()
+        };
+        let joints = [at(100), at(100), at(-100), at(-100)];
+        let out = re2_parts_out_of_view(work.own_view_parts, &joints, |x, _| x < 0);
+        assert_eq!(out, 1 << 1);
+        assert_eq!(re2_undrawn_parts(&work, 0, 0, 0, (true, out)), 0b1010);
+        assert_eq!(re2_undrawn_parts(&work, 0, 0, 0, (false, out)), !(1 << 2));
+        crate::player2::set_part_flags(&mut work, 1, 1);
+        assert_eq!(
+            re2_parts_out_of_view(work.own_view_parts, &joints, |x, _| x < 0),
+            0
+        );
+    }
+
     use crate::pack::PackWriter;
     use sdl3_sys::scancode::{
         SDL_SCANCODE_0, SDL_SCANCODE_1, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_C, SDL_SCANCODE_DOWN,
@@ -33000,6 +33354,30 @@ mod tests {
             let moved = session.game.re2.effects.trace_field() != before;
             assert_eq!(moved, runs, "`Esp_move`");
         }
+    }
+
+    /// The draw pass tests the view of the cut the last swap left on screen
+    /// (`DWORD_00988630`): after a tick that changed the cut that is the new
+    /// one's, in a stopped frame as in a room's.
+    #[test]
+    fn re2_every_draw_pass_takes_the_view_of_the_cut_on_screen() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 100);
+        let zone = |cut: i16, far: i16| crate::state::Zone {
+            cam_to: cut,
+            cam_from: cut,
+            corners: [[-far, -far], [-far, far], [far, far], [far, -far]],
+        };
+        session.loaded.room.zones = vec![zone(0, 100), zone(1, 200)];
+        session.loaded.room.current_cut = 1;
+        session.game.re2.shown_cut = 0;
+        session.re2_stopped_frame_draw(true);
+        assert_eq!(session.game.re2.shown_view, Some(zone(1, 200)));
+        session.game.re2.shown_view = None;
+        session.game.re2.shown_cut = 0;
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert_eq!(session.game.re2.shown_view, Some(zone(1, 200)));
     }
 
     /// The quake takes its next step on every pass, one past the clock's end
@@ -54733,6 +55111,295 @@ end
         assert_eq!(half.objects[1].vertices, [[0x81, 0, 0]]);
     }
 
+    /// A part whose script gave it another mesh's `pTmd` and `pPacket` draws
+    /// that one; the mesh's own part keeps it, and a mesh the model doesn't
+    /// have changes nothing.
+    #[test]
+    fn re2_a_part_draws_the_mesh_it_was_given() {
+        let object = |x| crate::model::TmdObject {
+            vertices: vec![[x, 0, 0]],
+            ..Default::default()
+        };
+        let mut model = synthetic_npc_model();
+        model.mesh.objects = vec![object(1), object(2), object(3)];
+        let mut work = crate::player2::Work::default();
+        work.set_mesh(1, 3);
+        work.set_mesh(3, 1);
+        assert_eq!(re2_morphed(&work, &model), None);
+        work.set_mesh(0, 2);
+        let drawn = |work: &crate::player2::Work| -> Vec<i16> {
+            let mesh = re2_morphed(work, &model).unwrap();
+            mesh.objects.iter().map(|o| o.vertices[0][0]).collect()
+        };
+        assert_eq!(drawn(&work), [3, 2, 3]);
+        work.set_mesh(0, 1);
+        assert_eq!(drawn(&work), [2, 2, 3]);
+    }
+
+    /// `marni_ryu` (`0x4454c0`): each triangle of a part running down has its
+    /// own corners, the third `run` below the part's origin (0x4456A0), or
+    /// `ground - its own height - the part's` once its own place and the run
+    /// are past the ground (0x4456B2), in world axes. Its normals are the
+    /// part's turned by its matrix.
+    #[test]
+    fn re2_a_melting_parts_third_corners_run_to_the_ground() {
+        let object = crate::model::TmdObject {
+            vertices: vec![[10, 0, 0], [0, 20, 0], [30, 40, 5]],
+            normals: vec![[0, 4096, 0]],
+            prims: vec![crate::model::TmdPrim {
+                vertices: [0, 1, 2],
+                normals: [0; 3],
+                uv: [[0; 2]; 3],
+                clut: 0,
+                tsb: 0,
+                textured: true,
+                blend: false,
+                mix: crate::model::PacketMix::Weighted,
+                raw_y: false,
+                flat_color: None,
+                quad: Some([0, 1, 2, 2]),
+                uv_nudge: [0; 3],
+            }],
+        };
+        let straight = anim::Mat4x3 {
+            r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [0, -1000, 0],
+        };
+        let at = |joint, run, ground| re2_melted(&object, joint, run, ground).vertices;
+        assert_eq!(at(&straight, 0, 0), [[10, 0, 0], [0, 20, 0], [30, 0, 5]]);
+        assert_eq!(at(&straight, 250, 0)[2], [30, 250, 5]);
+        assert_eq!(at(&straight, 250, -900)[2], [30, 60, 5], "past the ground");
+        // However the part is turned, that corner hangs straight down from
+        // its joint: (30, 40, 5) by a quarter about z is over (-40, 0, 5).
+        let game = crate::player2::rot_matrix([0, 0, 0x400]).map(|row| row.map(i32::from));
+        let turned = anim::Mat4x3 {
+            r: crate::player2::flip_y(game),
+            t: [0, -1000, 0],
+        };
+        let corner = at(&turned, 250, 0)[2];
+        let hangs = game.map(|row| {
+            let sum: i32 = row.iter().zip(corner).map(|(m, v)| m * i32::from(v)).sum();
+            (f64::from(sum) / 4096.0).round() as i32
+        });
+        assert_eq!(hangs, [-40, 250, 5]);
+        assert_eq!(at(&turned, 250, 0)[..2], [[10, 0, 0], [0, 20, 0]]);
+        let melted = re2_melted(&object, &turned, 250, 0);
+        let normal = game.map(|row| row[1] as i16);
+        assert_eq!(melted.normals, [normal; 3]);
+        assert_eq!(melted.prims[0].vertices, [0, 1, 2]);
+        assert_eq!(melted.prims[0].quad, None);
+    }
+
+    /// `Bomb_Parts_SortGT` moves the vertices themselves, so each draw goes on
+    /// from the last and what is under a whole unit is lost every time, and
+    /// each triangle has corners of its own: two that share an edge part.
+    #[test]
+    fn re2_a_blown_part_bursts_draw_by_draw() {
+        let prim = |vertices, normal| crate::model::TmdPrim {
+            vertices,
+            normals: [normal, 1, 1],
+            uv: [[0; 2]; 3],
+            clut: 0,
+            tsb: 0,
+            textured: true,
+            blend: false,
+            mix: crate::model::PacketMix::Weighted,
+            raw_y: false,
+            flat_color: None,
+            quad: None,
+            uv_nudge: [0; 3],
+        };
+        let object = crate::model::TmdObject {
+            vertices: vec![[0; 3], [100, 0, 0], [0, 100, 0], [-1000, 0, 0]],
+            normals: vec![[4096, 0, 0], [0, -4096, 0]],
+            prims: vec![prim([0, 1, 2], 0), prim([1, 2, 3], 1)],
+        };
+        let by = |pushes, wide| crate::zombie2::Burst { pushes, wide };
+        let after = |draws: u32| re2_burst(&object, by((1 << draws) - 1, false)).vertices;
+        let still = [
+            [0, 0, 0],
+            [100, 0, 0],
+            [0, 100, 0],
+            [100, 0, 0],
+            [0, 100, 0],
+            [-1000, 0, 0],
+        ];
+        assert_eq!(after(0), still);
+        // 30 / 4 is 7.5, 59 / 4 is 14.75.
+        let once = [
+            [7, 0, 0],
+            [107, 0, 0],
+            [7, 100, 0],
+            [100, -7, 0],
+            [0, 92, 0],
+            [-1000, -7, 0],
+        ];
+        assert_eq!(after(1), once);
+        assert_eq!(after(2)[0], [21, 0, 0]);
+        assert_eq!(after(2)[5], [-1000, -21, 0]);
+        // A draw out of the view has no push: only the second's, 14.75.
+        let second = re2_burst(&object, by(0b10, false)).vertices;
+        assert_eq!(second[0], [14, 0, 0]);
+        // The second row's first word is 180.
+        let wide = re2_burst(&object, by(1, true)).vertices;
+        assert_eq!(wide[0], [45, 0, 0]);
+        let burst = re2_burst(&object, by(1, false));
+        assert_eq!(burst.prims[1].vertices, [3, 4, 5]);
+        assert_eq!(burst.prims[1].normals, [3, 4, 5]);
+        assert_eq!(
+            burst.normals[..3],
+            [[4096, 0, 0], [0, -4096, 0], [0, -4096, 0]]
+        );
+    }
+
+    /// A blown or melting part's mesh goes where its joint draws from:
+    /// Marvin's right arm, once it has swapped, draws other meshes. A blown
+    /// one is the body's one burst mesh, on the texture page and the palette
+    /// row of the part.
+    #[test]
+    fn re2_a_loose_parts_mesh_is_the_one_its_joint_draws() {
+        let object = |x: i16, page: u16| crate::model::TmdObject {
+            vertices: vec![[x, 0, 0], [x, 10, 0], [x, 0, 10]],
+            normals: vec![[4096, 0, 0]],
+            prims: vec![crate::model::TmdPrim {
+                vertices: [0, 1, 2],
+                normals: [0; 3],
+                uv: [[1; 2], [2; 2], [3; 2]],
+                clut: (480 + page) << 6,
+                tsb: 0x80 | page,
+                textured: true,
+                blend: false,
+                mix: crate::model::PacketMix::Weighted,
+                raw_y: false,
+                flat_color: None,
+                quad: None,
+                uv_nudge: [0; 3],
+            }],
+        };
+        let mut model = synthetic_npc_model();
+        model.mesh.objects = (0..24).map(|at| object(at * 100, 0)).collect();
+        model.mesh.objects[23] = object(2300, 1);
+        let mut worn = model.clone();
+        worn.mesh.objects[3] = object(300, 3);
+        let joints = vec![anim::Mat4x3::default(); 15];
+        let mut joint_meshes: Vec<usize> = (0..15).collect();
+        joint_meshes[10] = 21;
+        let shape = |zombie: &crate::zombie2::Zombie, id| {
+            let mut shaped = None;
+            let models = (&model, &worn);
+            re2_shape_loose_parts(
+                &mut shaped,
+                zombie,
+                id,
+                models,
+                Some(&joint_meshes),
+                &joints,
+            );
+            shaped
+        };
+        assert_eq!(shape(&Default::default(), 0x4A), None);
+
+        let melting = crate::zombie2::Zombie::test_loose(Some((10, 40)), None);
+        let mesh = shape(&melting, 0x4A).unwrap();
+        assert_eq!(mesh.objects[10], worn.mesh.objects[10]);
+        assert_eq!(
+            mesh.objects[21].vertices[..2],
+            [[2100, 0, 0], [2100, 10, 0]]
+        );
+        assert_ne!(mesh.objects[21], worn.mesh.objects[21]);
+
+        let push = crate::zombie2::Burst {
+            pushes: 1,
+            wide: false,
+        };
+        let blown = crate::zombie2::Zombie::test_loose(None, Some((10, push)));
+        let mesh = shape(&blown, 0x4A).unwrap();
+        assert_eq!(mesh.objects[10], worn.mesh.objects[10]);
+        assert_eq!(mesh.objects[21].vertices[0], [2307, 0, 0], "his last mesh");
+        assert_eq!(mesh.objects[21].prims[0].tsb, 0x81);
+        // On a part whose page moved from 0 to 3, page 1's texels are 2's.
+        let blown = crate::zombie2::Zombie::test_loose(None, Some((3, push)));
+        let mesh = shape(&blown, 0x4A).unwrap();
+        assert_eq!(mesh.objects[3].vertices[0], [2307, 0, 0]);
+        assert_eq!(mesh.objects[3].prims[0].tsb, 0x82);
+        assert_eq!(mesh.objects[3].prims[0].clut, 483 << 6, "the part's row");
+        let [front, back] = &mesh.objects[3].prims[..] else {
+            panic!("a triangle and its back");
+        };
+        assert_eq!((front.vertices, back.vertices), ([0, 1, 2], [0, 2, 1]));
+        assert_eq!(
+            (front.uv, back.uv),
+            ([[1; 2], [2; 2], [3; 2]], [[1; 2], [3; 2], [2; 2]])
+        );
+        assert_eq!((back.tsb, back.clut), (front.tsb, front.clut));
+        let mesh = shape(&blown, 0x10).unwrap();
+        assert_eq!(mesh.objects[3].vertices[0], [807, 0, 0], "a zombie's head");
+        assert_eq!(mesh.objects[3].prims[0].tsb, 0x83);
+        assert_eq!(shape(&blown, 0x22), None);
+    }
+
+    /// `FUN_004444b0` and `FUN_00445b30`: a part on pages 1 and 2 has the
+    /// texture that starts at 1 and the object's other half.
+    #[test]
+    fn re2_a_burst_draws_from_the_pages_of_the_part() {
+        let on = |pages: &[u16]| {
+            let object = &synthetic_npc_model().mesh.objects[0];
+            let prim = object.prims[0].clone();
+            crate::model::TmdObject {
+                prims: (pages.iter())
+                    .map(|&tsb| crate::model::TmdPrim {
+                        tsb,
+                        ..prim.clone()
+                    })
+                    .collect(),
+                ..Default::default()
+            }
+        };
+        let same = |pages: &[u16]| re2_burst_page(&on(pages), &on(pages));
+        assert_eq!(same(&[0]), (0, 0));
+        assert_eq!(same(&[1]), (0, 0));
+        assert_eq!(same(&[1, 2]), (1, 1));
+        assert_eq!(same(&[2]), (2, 0));
+        assert_eq!(same(&[2, 3]), (2, 0));
+        assert_eq!(re2_burst_page(&on(&[1]), &on(&[2])), (2, 1));
+        assert_eq!(re2_burst_page(&on(&[1]), &on(&[3])), (2, 0));
+    }
+
+    /// `TMDFile::CountsVariation`: the Super Tyrant's part 5 has triangles of
+    /// two rows among each other, which its packet has as two runs.
+    #[test]
+    fn re2_a_burst_draws_in_the_palette_rows_of_the_part() {
+        let prim = synthetic_npc_model().mesh.objects[0].prims[0].clone();
+        let of = |rows: &[u16]| crate::model::TmdObject {
+            prims: (rows.iter())
+                .map(|&row| crate::model::TmdPrim {
+                    clut: 0x8000 | (480 + row) << 6 | 5,
+                    tsb: 0x80 | row,
+                    ..prim.clone()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let rows = |of_part: &[u16]| {
+            let rows = re2_burst_rows(&of(of_part)).into_iter();
+            rows.map(|row| (row >> 6) - 480).collect::<Vec<_>>()
+        };
+        assert_eq!(rows(&[1, 1]), [1, 1]);
+        assert_eq!(rows(&[2, 0, 0, 2, 1, 0]), [2, 2, 0, 0, 0, 1]);
+    }
+
+    /// The table at `0x5251d8`, by its last part that the model has: a crow's
+    /// takes any part, and the ivies' models end before their row does.
+    #[test]
+    fn re2_a_body_has_one_mesh_to_burst() {
+        assert_eq!(re2_burst_mesh(0x10, 17), Some(8));
+        assert_eq!(re2_burst_mesh(0x20, 13), Some(10));
+        assert_eq!(re2_burst_mesh(0x21, 13), Some(12));
+        assert_eq!(re2_burst_mesh(0x2E, 26), Some(25));
+        assert_eq!(re2_burst_mesh(0x22, 20), None);
+        assert_eq!(re2_burst_mesh(0x10, 0), None);
+    }
+
     /// What an enemy writes to a light of a camera, in the room's own data.
     #[test]
     fn re2_a_light_edit_writes_its_cameras_light() {
@@ -56071,6 +56738,27 @@ proc main_00 { evt_end(0); }",
         let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert!(!game.re2_status_request);
+    }
+
+    /// `Em22_Init` turns the tongue by `(0x400, 0, 0x400)` on its parent: its
+    /// own up (-Y, as the game has it) is the parent's +X, and its +X, along
+    /// it, the parent's +Z.
+    #[test]
+    fn a_lickers_tongue_curls_up_from_its_head() {
+        let joint = re2_tongue_joint(&anim::Mat4x3 {
+            r: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
+            t: [0; 3],
+        });
+        let drawn = |[x, y, z]: [i32; 3]| {
+            // The draw's matrices have Y up.
+            let [x, y, z] = joint
+                .r
+                .map(|row| (row[0] * x - row[1] * y + row[2] * z) >> 12);
+            [x, -y, z]
+        };
+        assert_eq!(drawn([100, 0, 0]), [0, 0, 100]);
+        assert_eq!(drawn([0, -100, 0]), [100, 0, 0]);
+        assert_eq!(drawn([0, 0, 100]), [0, -100, 0]);
     }
 
     #[test]

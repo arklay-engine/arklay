@@ -317,9 +317,25 @@ local function flames(e)
     e:set_var(COUNT, count + 1)
 end
 
--- `FUN_004671f0`: the blood of a hit. Weapons 0xA, 0xE, 0x10, 0x11 and 0x13
--- also take the colours of 0x16 parts to 0x484848, and 0xB to 0x585858 unless
--- the first part's red is already 0x48 (`FUN_0046b840`), which isn't ported.
+-- The weapons that leave it 0x484848: the flame rounds, the spark shot, the
+-- flamethrower, the rocket and the gatling gun.
+local DARKENS <const> = { [0xA] = true, [0xE] = true, [0x10] = true, [0x11] = true, [0x13] = true }
+
+-- `FUN_0046b840` on its 22 parts: fire, sparks and blasts darken it for good, and
+-- acid less, unless it already is.
+local function darken(e, weapon)
+    local rgb = DARKENS[weapon] and 0x484848
+    if weapon == 0xB and e:part_rgb(0) & 0xFF ~= 0x48 then
+        rgb = 0x585858
+    end
+    if rgb then
+        for part = 0, 0x15 do
+            e:set_part_rgb(part, rgb)
+        end
+    end
+end
+
+-- `FUN_004671f0`, and `Em_24`'s `FUN_0046df50`: the blood of a hit.
 local function hit_blood(e, behind)
     local weapon = e:var(WEAPON)
     local blood = V.blood[weapon] or BLOOD[weapon] or BLOOD[0]
@@ -334,6 +350,7 @@ local function hit_blood(e, behind)
     if weapon == 0xE then
         flames(e)
     end
+    darken(e, weapon)
 end
 
 -- `FUN_00463490`: whether it notices the player, who is the only target.
@@ -2525,6 +2542,8 @@ local function die(e)
         e:set_routine(1, 0xFF)
         e:set_var(TARGET, 1)
         e:set_died()
+        -- `FUN_0046ed90`: each of its 22 parts draws by where it is.
+        e:view_parts_alone((1 << 22) - 1)
         -- `FUN_00468320`, and `Em_24`'s `FUN_0046edc0`: off the floor is the
         -- fall from the air.
         if V.em24 then

@@ -491,6 +491,12 @@ function Re2EnemyApi:compose_parts() end
 ---@param ... integer The weight of each shape.
 function Re2EnemyApi:morph(part, ...) end
 
+---Have a part draw another of the model's meshes from now on (its `pTmd` and
+---`pPacket`), such as a zombie's stump in place of an upper arm.
+---@param part integer
+---@param mesh integer The mesh, by its place in the model (part `n`'s own is `n`).
+function Re2EnemyApi:draw_mesh(part, mesh) end
+
 ---`FUN_004e0070`: every part's place blended by the weights of `part`'s morph.
 ---@param part integer The morphing part.
 ---@param ... integer The weight of each shape.
@@ -834,6 +840,11 @@ function Re2EnemyApi:set_unseen_parts(parts) end
 ---2), so that one whose `Poly_rgb` is 0 doesn't show.
 ---@param parts integer A 32-bit mask, bit `n` for part `n`.
 function Re2EnemyApi:set_added_parts(parts) end
+
+---Have parts drawn by whether their own place is in the camera cut's view
+---(their `Be_flg`'s `0x8000`), whether or not the body's is.
+---@param parts integer A 32-bit mask, bit `n` for part `n`.
+function Re2EnemyApi:view_parts_alone(parts) end
 
 ---Write this tick's pose of a part as its drawn place (`Workm`), which the
 ---draw only writes after the move: an `e:effect` on the part then starts on
@@ -1890,10 +1901,12 @@ function Re2EnemyApi:knock(slot) end
 function Re2EnemyApi:throw_part(part, along, up, gravity) end
 
 ---`Be_flg |= 0x10`: melt a part for `ticks` draws (`Parts_ryu`), after which
----it (and the parts below it) falls off the body where it is.
+---it (and the parts below it) falls off the body where it is. It's drawn
+---running down to the ground (`Ryu_Parts_SortGT`), `step` further in each draw.
 ---@param part integer
 ---@param ticks integer
-function Re2EnemyApi:melt_part(part, ticks) end
+---@param step integer
+function Re2EnemyApi:melt_part(part, ticks, step) end
 
 ---Blow a part off in a direction.
 ---@param part integer
@@ -1901,9 +1914,10 @@ function Re2EnemyApi:melt_part(part, ticks) end
 ---@param speed? integer Defaults to 800.
 ---@param up? integer Defaults to 0.
 ---@param gravity? integer Defaults to 10.
----@param rgb? integer The part's `Poly_rgb` from then on (`FUN_00461f40` and the crawler's stomp make it `0x101040`, `FUN_00458d40`'s head `0x101030`); left as it is when omitted.
+---@param rgb? integer The part's `Poly_rgb` from then on (`FUN_00461f40` and the crawler's stomp make it `0x101040`, as `FUN_00459460`'s head is, `FUN_00458d40`'s head `0x101030`); left as it is when omitted.
 ---@param slowing? integer What the speed loses each tick. Defaults to 100.
-function Re2EnemyApi:blow_part(part, dir, speed, up, gravity, rgb, slowing) end
+---@param wide? boolean It bursts six times as wide (`+0xa0` of `0x8000`), as the alligator's head and the Super Tyrant's parts do.
+function Re2EnemyApi:blow_part(part, dir, speed, up, gravity, rgb, slowing, wide) end
 
 ---`FUN_00461f90`: fling a part off the other way from `dir`, from where it was
 ---last drawn, coming to rest turned `rest`.
@@ -2511,6 +2525,13 @@ function Re2EnemyApi:effect(kind, row, size, dir, part, x, y, z, group) end
 ---@param kind integer
 ---@param row integer
 function Re2EnemyApi:kill_effects(kind, row) end
+
+---`Esp_kill` on one of this body's parts: every live effect of a kind and row
+---that was started on it goes, such as the fire on a head that comes off.
+---@param kind integer
+---@param row integer
+---@param part integer
+function Re2EnemyApi:kill_part_effects(kind, row, part) end
 
 ---`Esp_kill2`: every live effect an `Esp_call2` gave this id goes.
 ---@param group integer
