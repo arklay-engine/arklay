@@ -9443,7 +9443,8 @@ mod tests {
         /// The ivy (`lib/ivy.lua`) as `update`, for [`run`].
         pub(super) fn ivy() -> String {
             format!(
-                "IVY = (function() {} end)()
+                "function e:part_rot() return 1, 2, 3 end
+                 IVY = (function() {} end)()
                  function update(e) IVY.update(e) end",
                 include_str!("../../games/re2/lib/ivy.lua")
             )
@@ -9453,8 +9454,20 @@ mod tests {
         /// sounds and routine sets, and `Rnd`'s draws.
         fn ivy_tick(zero: u8, weapon: u8, setup: &str) -> (Vec<String>, i64) {
             let setup = format!("w.r = {{ [0] = {zero}, {weapon}, 0, 0 }} {setup}");
-            let (lua, log) = run(&ivy(), &setup, 1, &["call_effect", "sound"]);
+            let (lua, log) = run(&ivy(), &setup, 1, &["effect", "call_effect", "sound"]);
             (log, eval(&lua, "return w.drawn"))
+        }
+
+        /// A hit ivy's head keeps its twist too (`FUN_00487010`), and an
+        /// untwisted one's parts are left alone (`FUN_004883d0`).
+        #[test]
+        fn a_hit_ivy_keeps_its_head_twisted() {
+            for (held, turned) in [(1, 3), (0, 0)] {
+                let setup =
+                    format!("w.r = {{ [0] = 2, 2, 0, 0 }} w.vars = {{ [2] = {held}, [3] = 8 }}");
+                let (_, log) = run(&ivy(), &setup, 1, &["set_part_rot"]);
+                assert_eq!(log.len(), turned);
+            }
         }
 
         /// State 11 (`0x486ee0`): the ivy shuts in on clip 0xC played from
@@ -9641,7 +9654,12 @@ mod tests {
                 let setup = format!(
                     "w.r = {{ [0] = 2, {weapon}, 0, 0 }} w.vars[26] = 1 w.vars[27] = 4 {extra}"
                 );
-                let (lua, log) = run(&ivy(), &setup, 1, &["call_effect", "sound", "clip"]);
+                let (lua, log) = run(
+                    &ivy(),
+                    &setup,
+                    1,
+                    &["effect", "call_effect", "sound", "clip"],
+                );
                 (
                     log,
                     eval::<(i64, i64, i64, i64)>(&lua, "return w.r[0], w.r[1], w.r[2], w.r[3]"),
@@ -9681,12 +9699,12 @@ mod tests {
             assert_eq!(
                 parts,
                 [
-                    "call_effect(5,4,4096,0,14,0,0)",
-                    "call_effect(5,4,4096,0,5,0,0)",
-                    "call_effect(5,4,4096,0,10,0,0)",
-                    "call_effect(5,4,4096,0,20,0,0)",
-                    "call_effect(5,4,4096,0,17,0,0)",
-                    "call_effect(5,4,4096,0,2,0,0)",
+                    "effect(5,4,4096,0,14,0,0,0)",
+                    "effect(5,4,4096,0,5,0,0,0)",
+                    "effect(5,4,4096,0,10,0,0,0)",
+                    "effect(5,4,4096,0,20,0,0,0)",
+                    "effect(5,4,4096,0,17,0,0,0)",
+                    "effect(5,4,4096,0,2,0,0,0)",
                     "call_effect(0,17,4096,0,7,0,0)",
                 ]
             );
@@ -9720,9 +9738,9 @@ mod tests {
         #[test]
         fn the_flame_burns_the_ivy_down() {
             let setup = "w.r = { [0] = 3, 0x10, 0, 0 } w.draws = { 0, 5 }";
-            let (lua, log) = run(&ivy(), setup, 1, &["call_effect"]);
-            let rows: Vec<&str> = log.iter().map(|call| &call[..17]).collect();
-            assert_eq!(rows, ["call_effect(5,1,4"; 12]);
+            let (lua, log) = run(&ivy(), setup, 1, &["effect", "call_effect"]);
+            let rows: Vec<&str> = log.iter().map(|call| &call[..12]).collect();
+            assert_eq!(rows, ["effect(5,1,4"; 12]);
             // `0x529e08` from 0 and from 5.
             let parts: Vec<i64> = log
                 .iter()
@@ -9741,12 +9759,12 @@ mod tests {
         #[test]
         fn a_burning_ivy_with_0x23d_stands_0x78_ticks() {
             let setup = "w.r = { [0] = 3, 0x10, 0, 0 } w.vars[21] = 1";
-            let (lua, log) = run(&ivy(), setup, 1, &["call_effect"]);
+            let (lua, log) = run(&ivy(), setup, 1, &["effect", "call_effect"]);
             assert_eq!(log.len(), 12);
             let state: (u8, u8, i64, i64) =
                 eval(&lua, "return w.r[0], w.r[2], w.timers[0], w.vars[8]");
             assert_eq!(state, (3, 1, 0x78, 7));
-            let (lua, log) = run(&ivy(), setup, 0x78, &["call_effect"]);
+            let (lua, log) = run(&ivy(), setup, 0x78, &["effect", "call_effect"]);
             assert_eq!(log.len(), 12);
             assert_eq!(
                 eval::<(u8, i64)>(&lua, "return w.r[0], w.timers[0]"),
@@ -10862,15 +10880,15 @@ mod tests {
         #[test]
         fn a_spark_hit_sets_the_ivy_sparking() {
             let setup = "w.r = { [0] = 2, 0xE, 0, 0 } w.draws = { 3, 5, 7 }";
-            let (lua, log) = run(&ivy(), setup, 1, &["call_effect", "sound"]);
+            let (lua, log) = run(&ivy(), setup, 1, &["effect", "call_effect", "sound"]);
             assert_eq!(
                 log,
                 [
-                    "call_effect(4,12,6144,0,14,0,0)",
-                    "call_effect(4,12,6144,0,10,0,0)",
+                    "effect(4,12,6144,0,14,0,0,0)",
+                    "effect(4,12,6144,0,10,0,0,0)",
                     "call_effect(0,17,4096,0,10,0,0)",
                     "sound(2)",
-                    "call_effect(6,0,4096,0,17,0,0)",
+                    "effect(6,0,4096,0,17,0,0,0)",
                 ]
             );
             assert_eq!(eval::<i64>(&lua, "return w.vars[20]"), 0xE);
@@ -10882,17 +10900,22 @@ mod tests {
         #[test]
         fn a_spark_kills_the_ivy_sparking() {
             let setup = "w.r = { [0] = 3, 0xE, 0, 0 } w.draws = { 1, 2, 4 }";
-            let (lua, log) = run(&ivy(), setup, 1, &["call_effect", "rot_neck_joint"]);
+            let (lua, log) = run(
+                &ivy(),
+                setup,
+                1,
+                &["effect", "call_effect", "rot_neck_joint"],
+            );
             assert_eq!(
                 log[..3],
                 [
-                    "call_effect(4,12,6144,0,1,0,0)",
-                    "call_effect(4,12,6144,0,9,0,0)",
-                    "call_effect(4,12,6144,0,5,0,0)",
+                    "effect(4,12,6144,0,1,0,0,0)",
+                    "effect(4,12,6144,0,9,0,0,0)",
+                    "effect(4,12,6144,0,5,0,0,0)",
                 ]
             );
             assert!(log[3].starts_with("rot_neck_joint(0,"), "{log:?}");
-            assert_eq!(log[4..], ["call_effect(6,0,4096,0,0,0,0)"]);
+            assert_eq!(log[4..], ["effect(6,0,4096,0,0,0,0,0)"]);
             let state: (i64, i64, i64, i64) =
                 eval(&lua, "return w.vars[20], w.vars[8], w.vars[16], w.r[2]");
             assert_eq!(state, (0x2C, 7, 1, 1));
@@ -11042,7 +11065,7 @@ mod tests {
                 "w.r = {{ [0] = {zero}, {weapon}, 0, 0 }} w.draws = {{ {draws} }}
                  w.vars[26] = 1 w.vars[27] = 4"
             );
-            let (lua, log) = run(&ivy(), &setup, 1, &["call_effect", "sound"]);
+            let (lua, log) = run(&ivy(), &setup, 1, &["effect", "call_effect", "sound"]);
             (log, eval(&lua, "return w.drawn"))
         }
 
@@ -14781,10 +14804,20 @@ mod tests {
 
         /// State 9 (`FUN_004868d0`), kind 6: it stays with its head twisted
         /// (`+0x21c` 1, `+0x21e` 0x60), its vines on command 9, `+0x23d` up.
+        /// `FUN_004883d0` turns parts 11 to 13 by it.
         #[test]
         fn a_rooted_ivy_twists_its_head_and_stays() {
-            let (lua, log) = run(&ivy(), "w.r = { [0] = 1, 9, 0, 0 }", 1, &["clip"]);
-            assert_eq!(log, ["clip(12,118,0)"]);
+            let names = ["clip", "set_part_rot"];
+            let (lua, log) = run(&ivy(), "w.r = { [0] = 1, 9, 0, 0 }", 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "clip(12,118,0)",
+                    "set_part_rot(11,1,2,-96)",
+                    "set_part_rot(12,1,96,192)",
+                    "set_part_rot(13,1,-96,192)"
+                ]
+            );
             let state: (i64, i64, i64, i64, i64) = eval(
                 &lua,
                 "return w.r[2], w.vars[8], w.vars[2], w.vars[3], w.vars[21]",

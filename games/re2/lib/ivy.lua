@@ -24,15 +24,15 @@
 -- (state 6). `hard_mode` doubles its life, its lash and halves its squeeze,
 -- and with `censorship_off` it takes the second hurt table. State 8 hangs
 -- and drops, state 9 stays rooted, and state 11 shuts it in until flag 4:95
--- (room 60B's ivies until the panel). The head's twist on parts 11 to 13
--- (`FUN_004883d0`), `Size` and the dead ivy's shadow aren't ported.
+-- (room 60B's ivies until the panel). `Size` and the dead ivy's shadow aren't
+-- ported.
 
 local M = {}
 
 local TARGET <const> = 0 -- `+0x218`: 0 for the player, 1 for the partner.
 local PARTNERS <const> = 1 -- `+0x219`: another ivy is in play.
 local HELD <const> = 2 -- `+0x21c`.
-local TWIST <const> = 3 -- `+0x21e`: the head's twist, which only the spit uses.
+local TWIST <const> = 3 -- `+0x21e`: the head's twist, a word (`twist_head`).
 local T220 <const> = 4 -- `+0x220`: the wait before it may lash.
 local T221 <const> = 5 -- `+0x221`: the wait before it may grab.
 local T222 <const> = 6 -- `+0x222`.
@@ -195,19 +195,20 @@ local function routines(e, one, two, three)
     e:set_routine(3, three or 0)
 end
 
--- `0x529fe0`, `FUN_00488570`'s rows: `Esp_call`'s kind, row and size.
+-- `0x529fe0`, `FUN_00488570`'s rows: `Esp_call`'s kind, row and size, and
+-- whether the kind's byte has the top bit.
 local BLOOD_ROWS <const> = {
     [0] = { 0, 0x11, 0x1800 },
     { 0, 0x11, 0x1000 },
-    { 5, 4, 0x1000 },
-    { 5, 1, 0x1000 },
+    { 5, 4, 0x1000, true },
+    { 5, 1, 0x1000, true },
     { 0, 0x1D, 0x1000 },
     { 0, 5, 0x800 },
     { 0, 0x1D, 0x1800 },
-    { 4, 0xF, 0xC00 },
-    { 4, 0xF, 0x1400 },
-    { 6, 0, 0x1000 },
-    { 4, 0xC, 0x1800 },
+    { 4, 0xF, 0xC00, true },
+    { 4, 0xF, 0x1400, true },
+    { 6, 0, 0x1000, true },
+    { 4, 0xC, 0x1800, true },
 }
 -- `0x529e08`: the parts a spray of blood picks from.
 local BLOOD_PARTS <const> = { [0] = 0, 1, 9, 14, 5, 10, 20, 17, 2, 21, 10, 0, 7, 15, 3, 9 }
@@ -215,9 +216,14 @@ local BLOOD_PARTS <const> = { [0] = 0, 1, 9, 14, 5, 10, 20, 17, 2, 21, 10, 0, 7,
 local HIT_PARTS <const> = { [0] = 11, 10, 14, 20, 0, 1, 5, 21 }
 
 -- `FUN_00488570`: a row's effect at a part, facing from the ivy to its
--- target.
+-- target. A row with the top bit is on the part and follows it; another starts
+-- from where the part was last drawn.
 local function blood(e, part, row)
     local effect = BLOOD_ROWS[row]
+    if effect[4] then
+        e:effect(effect[1], effect[2], effect[3], target_direction(e), part, 0, 0, 0)
+        return
+    end
     local x, y, z = e:own_part(part)
     e:call_effect(effect[1], effect[2], effect[3], target_direction(e), x, y, z)
 end
@@ -1271,6 +1277,19 @@ local function twist_step(e)
     end
 end
 
+-- `FUN_004883d0`: the twist on the head's three parts, after the clip and the
+-- neck, while `HELD` is up.
+local function twist_head(e)
+    if e:var(HELD) == 0 then
+        return
+    end
+    local by = e:var(TWIST)
+    local x, y = e:part_rot(11)
+    e:set_part_rot(11, x, y, -by)
+    e:set_part_rot(12, (e:part_rot(12)), by, by * 2)
+    e:set_part_rot(13, (e:part_rot(13)), -by, by * 2)
+end
+
 -- `FUN_00488490`: sends a vine at its target when it's near.
 local function send_vine(e)
     local px, pz = target_xz(e)
@@ -1487,6 +1506,7 @@ local function hurt(e)
     send_vine(e)
     twist_step(e)
     e:rot_neck_joint(9, (e:angle() + side(e) * 0x800) & 0xFFFF, 0xC, 0x200)
+    twist_head(e)
 end
 
 -- `FUN_00487640`: lets go of the player it holds and starts its fall.
@@ -1845,6 +1865,7 @@ local function main(e)
     send_vine(e)
     twist_step(e)
     e:rot_neck_joint(e:var(NECK_ZERO) ~= 0 and 0 or 9, (e:angle() + side(e) * 0x800) & 0xFFFF, 0xC, 0x200)
+    twist_head(e)
     e:set_var(SAVED, e:routine(1))
     e:set_var(SAVED + 1, e:routine(2))
     e:set_var(SAVED + 2, e:routine(3))
