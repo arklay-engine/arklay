@@ -1,0 +1,5 @@
+# ada_304_start_fade: Leon in 304 by door 3 with Ada placed on the walkway and not following: START on 345, under the entry fade (the tick after the warp's hand back: five stopped passes, 346 to 350), and START again on 440 to close the screen
+345 start
+349
+440 start
+444
