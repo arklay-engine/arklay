@@ -65,8 +65,9 @@ input = "se_g00_flash.txt"
 input_shift = 344
 ticks = 1000
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,snd,bgm,fgstat,fgroom,fgitem"
-# To the flash (774), which arklay draws as thin lines (exdoor_final_c01); the scene before it measures 0.3 or less
-frames = [360, 768]
+# Up to the flash, whose white (767 on) arklay draws as thin lines (exdoor_final_c01). 0.02 measured
+frames = [360, 766]
+frame_max_mean = 0.1
 frame_stride = 8
 requires = ["room == 7:0", "cam == 10", "snd has 2:b", "snd has 2:c"]
 expect = "match"

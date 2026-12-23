@@ -865,7 +865,9 @@ pub fn room_play(stage: u8, room: u8, id: SoundId) -> RoomPlay {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LastScenePlay {
     /// The slot whose buffer sounds, at the level and pan it holds: the ones
-    /// just set are the asked slot's own.
+    /// just set are the asked slot's own. Nothing in the scene sets the
+    /// buffers it reaches, so they sound at full level from the centre, the
+    /// footsteps too, however far off.
     pub buffer: u8,
     /// A second slot it plays, ahead of the first's sound but after its
     /// call, and that one's buffer.

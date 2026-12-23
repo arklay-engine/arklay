@@ -40315,9 +40315,9 @@ mod tests {
             "sound/room/21a/0e.wav",
             "sound/room/21a/0a.wav",
             "sound/room/700/0b.wav",
-            "sound/room/700/0c.wav",
             "sound/room/700/11.wav",
             "sound/room/700/12.wav",
+            "sound/room/700/23.wav",
         ]
         .into_iter()
         .map(|name| (name, wav.clone()))
@@ -40464,6 +40464,32 @@ mod tests {
         );
         let sounds = [0xB, 0xC, 0x11, 0x12].map(|slot| own(&session, slot));
         assert_eq!(sounds, [false, false, true, true]);
+        // A footfall there (slot 0x1B, buffer 0x21) sounds at full level and
+        // from the centre, while the log has its own.
+        sounding(&mut session);
+        session.game.re2.pl_id = 0;
+        session.loaded.room.footstep_zones.clear();
+        session.player.pos = [20000, 0, 30000];
+        session.player.emit_footstep_in(0, 0, false, false);
+        session.re2_sounds.played.clear();
+        play_re2_sounds(
+            &mut session.music,
+            &mut session.sfx_cache,
+            &mut session.re2_sounds,
+            &pack,
+            &session.loaded,
+            &mut session.game,
+            &mut session.player,
+            0,
+        );
+        let &(kind, slot, level, _) = session.re2_sounds.played.first().unwrap();
+        assert_eq!((kind, slot), (2, 0x1D));
+        assert!(level < 0x7F, "placed far off: {level}");
+        assert_eq!(session.re2_sounds.played.len(), 1);
+        let state = session.music.as_ref().unwrap().state();
+        assert_eq!(state.sfx_bank_gain(sfx_bank_key(2, 0x1D)), None);
+        assert_eq!(state.sfx_bank_gain(sfx_bank_key(2, 0x23)), Some(1.0));
+        assert_eq!(state.sfx_bank_pan(sfx_bank_key(2, 0x23)), Some(0.0));
     }
 
     /// A script's `se_vol` holds `Sfx_vol` down until its next call (room
