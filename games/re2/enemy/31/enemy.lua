@@ -47,8 +47,17 @@ local EYE_COUNT <const> = 22
 local SPURT <const> = 23
 local SPURT_N <const> = 25
 local SPURT_DIR <const> = 26
+-- 1 once the init has put its shadow out (`pKage_work`'s `Be_flg` 0).
+local SHADOWLESS <const> = 27
 -- `Atd[0]`'s `At_w`, `At_d`, `W` and `D`, which routine 6 grows.
 local BOX <const> = 24
+
+-- `Kage_work_set`'s `Half_x` and `Half_z`, its colour, and the ticks a dead
+-- G2's shadow spreads for.
+local SHADOW_X <const> = 900
+local SHADOW_Z <const> = 800
+local SHADOW_RGB <const> = 0x808080
+local LIES <const> = 0xD2
 
 -- The init's life: normal, with `fg_system`'s `0x20`, in hard mode, and for the
 -- scene types.
@@ -157,6 +166,7 @@ local function init(e)
         set_growing(e, 1 << 3)
         e:set_var(B227, (e:rnd() & 1) << 4)
         e:set_shadow_off()
+        e:set_var(SHADOWLESS, 1)
         e:routines(1, 0, 3, 0)
         e:set_unseen_parts(ALL_PARTS)
     elseif low == 3 then
@@ -164,6 +174,7 @@ local function init(e)
         e:set_be_flg(e:be_flg() | 10)
         set_growing(e, 1 << 3)
         e:set_shadow_off()
+        e:set_var(SHADOWLESS, 1)
         e:routines(1, 9, 0, 0)
         e:set_unseen_parts(ALL_PARTS)
     end
@@ -1893,8 +1904,8 @@ end
 -- Routine 0 3 (`FUN_00495bc0`): a shot that takes its life below zero.
 -- Before routine 6 has raised `FLAGS`' 0x100 it only leaves it 10 life and
 -- goes on. After, it bleeds, raises its dead flag, falls (clip 10) with blood
--- from part 3 and, from frame 0x51, from part 2 as well, and lies. Its
--- shadow's fade isn't modelled.
+-- from part 3 and, from frame 0x51, from part 2 as well, and lies, and
+-- its shadow spreads and turns red under it.
 local function death(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -1963,12 +1974,21 @@ local function death(e)
             e:set_be_flg(e:be_flg() | 2)
             e:set_var(HURT, 0)
             e:set_var(HURT_221, 0)
-            e:set_timer(0, 0xD2)
+            e:set_timer(0, LIES)
         end
         e:add_speed_xz()
     elseif sub == 2 then
         if e:timer(0) ~= 0 then
             e:set_timer(0, e:timer(0) - 1)
+            -- 5 a tick wider, its red down to 0x10, and the rest up on each
+            -- tick that leaves the red odd.
+            local ticks = LIES - e:timer(0)
+            if e:var(SHADOWLESS) == 0 then
+                e:set_shadow(SHADOW_X + ticks * 5, SHADOW_Z + ticks * 5)
+            end
+            if ticks <= 0x70 then
+                e:set_shadow_color(SHADOW_RGB - ticks + (ticks + 1) // 2 * 0x10100)
+            end
         end
     end
 end

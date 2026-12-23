@@ -1741,6 +1741,17 @@ const FG_SYSTEM_EASY: u8 = 26;
 const FG_COMMON: u8 = 4;
 const FG_COMMON_LICKER: u8 = 0xA4;
 
+/// The mask `Game_loop` finds a body's `Ground` with, `Sc_id << 8`:
+/// `Sce_em_set` gives every id from 0x40 the player's 0x80 and the ones below
+/// 4, which the giant spider's init (`FUN_0046f0c0`) makes 8.
+pub fn ground_mask(id: u8) -> u16 {
+    match id {
+        0x40.. => crate::sca::PLAYER_MASK,
+        crate::zombie2::SPIDER_ID => 0x800,
+        _ => crate::zombie2::MASK,
+    }
+}
+
 /// `Sca_ck_em`'s mask: the children's is lower, and a zombie's its own.
 pub fn sca_mask(id: u8) -> u16 {
     if (0x10..=0x22).contains(&id) || id == 0x24 {

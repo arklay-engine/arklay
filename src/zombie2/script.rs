@@ -11458,7 +11458,7 @@ mod tests {
         /// `FUN_0047b5b0`'s squash: its fall's end flags every part but 1
         /// with 0x2000, and but the arm that was off, and each tick after
         /// takes 7 off their height and 4 off the rest, until part 0's is
-        /// under 0x15. The shadow grows by 5 and reddens by 0xFF01 until its
+        /// under 0x15. The shadow grows by 5 and turns green by 0xFF01 until its
         /// green is 0x10.
         #[test]
         fn the_death_squashes_the_body_and_stains_the_floor() {
@@ -13948,6 +13948,37 @@ mod tests {
             assert_eq!(grow(0x2E), (0, 0x1000, 0x202, 0x1000));
         }
 
+        /// A dead G2's shadow (900 by 800) spreads by 5 a tick for 0xD2 ticks
+        /// and turns red: its own red goes down to 0x10, and the rest up on
+        /// each tick that leaves it odd (`0x495bee`). One whose init put its
+        /// shadow out (`Type` 2 and 3) has none.
+        #[test]
+        fn a_dead_g2s_shadow_becomes_its_pool() {
+            let pool = |ticks: usize, vars: &str| {
+                let setup =
+                    format!("{IN_REACH} w.r = {{ [0] = 3, 2, 2, 0 }} w.timers[0] = 0xD2 {vars}");
+                run(G2, &setup, ticks, &["set_shadow"]).1
+            };
+            assert_eq!(
+                pool(2, ""),
+                [
+                    "set_shadow(905,805)".to_string(),
+                    format!("set_shadow_color({})", 0x81_817F),
+                    "set_shadow(910,810)".to_string(),
+                    format!("set_shadow_color({})", 0x81_817E),
+                ]
+            );
+            let whole = pool(0xD4, "");
+            assert_eq!(whole.len(), 0xD2 + 0x70);
+            assert_eq!(whole.last().unwrap(), "set_shadow(1950,1850)");
+            assert_eq!(
+                whole[2 * 0x70 - 1],
+                format!("set_shadow_color({})", 0xB8_B810)
+            );
+            let shadowless = pool(1, "w.vars[27] = 1");
+            assert_eq!(shadowless, [format!("set_shadow_color({})", 0x81_817F)]);
+        }
+
         /// The arms (parts 6 to 8) grow along all three axes from 0x800 by
         /// 0x200, and are whole once their height is.
         #[test]
@@ -14846,14 +14877,31 @@ mod tests {
             assert_eq!(fade(40), ["set_added_parts(1023)"]);
         }
 
+        /// The fade takes the stain's colour down with it, its green by 1 a
+        /// tick and the rest by 2, each to 0 (`0x476c1b`).
+        #[test]
+        fn a_fading_embryos_stain_pales() {
+            let shade = |ticks: usize| -> u32 {
+                let setup = "w.r = { [0] = 7, 0, 0, 0 } w.vars[6] = 0x808080
+                     w.vars[12] = 0xC820C8";
+                let (lua, log) = run(&embryo(), setup, ticks, &["set_shadow_color"]);
+                let shade = eval(&lua, "return w.vars[12]");
+                assert_eq!(log.last(), Some(&format!("set_shadow_color({shade})")));
+                shade
+            };
+            assert_eq!(shade(1), 0xC6_1FC6);
+            assert_eq!(shade(32), 0x88_0088);
+            assert_eq!(shade(101), 0);
+        }
+
         /// The squash (`0x4767c0`'s `Routine_2` 2) flattens all ten parts
         /// along the room's axes, 40 a tick, as they spread by 10, and its
-        /// shadow (400 by 300) spreads by 10 and reddens by 0x2FC03 until its
+        /// shadow (400 by 300) spreads by 10 and turns green by 0x2FC03 until its
         /// green is 0x20, 24 ticks on.
         #[test]
         fn a_dying_embryo_goes_flat_on_its_stain() {
             let step = |setup: &str, ticks: usize| {
-                let setup = format!("w.r = {{ [0] = 3, 1, {setup}");
+                let setup = format!("w.vars[12] = 0x808080 w.r = {{ [0] = 3, 1, {setup}");
                 let (lua, log) = run(&embryo(), &setup, ticks, &["set_shadow"]);
                 let sizes = [0, 9].map(|part| -> (i64, i64, i64) {
                     eval(&lua, &format!("return e:part_size({part})"))

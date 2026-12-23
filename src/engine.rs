@@ -21140,7 +21140,7 @@ fn re2_player_shadow<'a>(
         &game.objects.records,
         player_state,
         at,
-        (work.kage_probe.unwrap_or(at), 0),
+        work.kage_probe.unwrap_or(at),
         if claire { (0x1a4, 0x208) } else { (500, 600) },
         crate::sca::PLAYER_MASK,
         shadow::PLAYER_COLOR,
@@ -21214,7 +21214,7 @@ fn re2_shadow<'a>(
     objects: &[crate::objects::ObjectRecord],
     body: &player::PlayerState,
     at: [i32; 3],
-    (probe, radius): ([i32; 3], i32),
+    probe: [i32; 3],
     (half_x, half_z): (i32, i32),
     mask: u16,
     color: u32,
@@ -21227,7 +21227,7 @@ fn re2_shadow<'a>(
     room.view_quad()
         .filter(|zone| zone.contains_signed(pos[0], pos[2]))?;
     let ground = match room.sca.as_ref() {
-        Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, radius, mask).height,
+        Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, 0, mask).height,
         None => pos[1],
     };
     let mut shadow_pos = [pos[0], ground, pos[2]];
@@ -26874,18 +26874,21 @@ fn render_frame_on(
             let own_color = own_color.or(licker.and_then(|licker| licker.shadow_color));
             let body = pool.is_some() && !character.zombie.as_ref().is_some_and(|z| z.own_pool);
             let color = re2_shadow_color(own_color, body, kage.map(|kage| kage.color));
-            // The characters' grounds don't see the room objects yet.
+            // `Game_loop`'s `Ground`, at the shadow's `pPos` before this draw
+            // moves it: part 0 from id 0x40 on.
+            let kage_probe = character.work.kage_probe.filter(|_| character.id >= 0x40);
+            let probe = zombie
+                .and_then(|z| z.kage_pos)
+                .or(kage_probe)
+                .or(place.map(|_| ppos));
             let shadow = re2_shadow(
                 room,
-                &[],
+                &game.objects.records,
                 &character.body,
                 at,
-                (
-                    root.map_or(character.body.pos, |part| part.t),
-                    character.body.radius,
-                ),
+                probe.unwrap_or(character.body.pos),
                 (half_x + grown, half_z + grown),
-                crate::character2::sca_mask(character.id),
+                crate::character2::ground_mask(character.id),
                 color,
                 tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
                 tween,
@@ -56171,6 +56174,63 @@ end
         };
         assert!(drawn(1));
         assert!(!drawn(1 | crate::zombie2::BE_NO_SHADOW));
+    }
+
+    /// A body's shadow lies on `Game_loop`'s `Ground`: the records its `Sc_id`
+    /// takes, at the point under it with no reach, and the objects' tops. The
+    /// G adult is born on room 303's walkway, which only the enemies' bit has.
+    #[test]
+    fn re2_a_bodys_shadow_lies_on_its_own_ground() {
+        use crate::objects::tests::{BOX_AT_Z, BOX_Z, box_203};
+        let walkway = crate::state::ScaRect {
+            x: 0,
+            z: 0,
+            width: 2000,
+            depth: 2000,
+            id: 0x400,
+            kind: 3 << 6 | 0x3F,
+            floor: 1 << 3,
+        };
+        let far = 30000;
+        let mut room = RoomState {
+            zones: vec![crate::state::Zone {
+                corners: [[-far, -far], [-far, far], [far, far], [far, -far]],
+                ..Default::default()
+            }],
+            sca: Some(crate::state::Sca {
+                records: vec![walkway],
+                ..Default::default()
+            }),
+            ..RoomState::default()
+        };
+        let texture = Image {
+            width: 0,
+            height: 0,
+            rgba: Vec::new(),
+        };
+        let height = |room: &RoomState, objects: &[_], id, pos| {
+            let mut body = player::spawn(RoomId::parse("3030").unwrap(), room);
+            (body.pos, body.radius) = (pos, 450);
+            let mask = crate::character2::ground_mask(id);
+            let key = tween::Key::Npc(0, id);
+            let tween = &mut tween::Tween::default();
+            let half = (0x514, 0x514);
+            re2_shadow(
+                room, objects, &body, pos, pos, half, mask, 0x80_8080, key, tween, &texture,
+            )
+            .unwrap()
+            .pos[1]
+        };
+        let on = [1000, -5400, 1000];
+        assert_eq!(height(&room, &[], 0x28, on), -5400);
+        assert_eq!(height(&room, &[], 0x25, on), 0, "a spider's 8");
+        assert_eq!(height(&room, &[], 0x40, on), 0, "a character's 0x80");
+        let beside = [2200, -5400, 1000];
+        assert_eq!(height(&room, &[], 0x28, beside), 0, "no reach");
+        room.sca.as_mut().unwrap().records.clear();
+        let over = [-18673, -1800, BOX_AT_Z];
+        assert_eq!(height(&room, &[box_203(BOX_Z)], 0x10, over), -1800);
+        assert_eq!(height(&room, &[], 0x10, over), 0);
     }
 
     /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body

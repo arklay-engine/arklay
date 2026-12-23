@@ -38,6 +38,8 @@ local AROUND <const> = 8 -- `+0x228`: the latch's turn about the player, from th
 local STRUGGLE <const> = 9 -- `+0x22a`: what the player's presses have left to shake it off.
 local DIE_AFTER <const> = 10 -- `+0x22c`'s bit 0: its life ran out on the bite, so it dies once off.
 local SIZE <const> = 11 -- `Size`, from the way in on.
+local SHADE <const> = 12 -- The shadow's colour.
+local SHADOWLESS <const> = 13 -- 1 once the init has put its shadow out (`pKage_work`'s `Be_flg` 0).
 
 -- `abStack_c`: the latch's sounds, by `Rnd & 3`.
 local CHEW_SOUNDS <const> = { [0] = 0, 8, 10, 11 }
@@ -115,6 +117,7 @@ local function init(e)
     e:joint(0x100)
     e:set_shadow(SHADOW_X, SHADOW_Z)
     e:set_var(RGB, RGB_LOADED)
+    e:set_var(SHADE, RGB_LOADED)
     local low = e:kind() & 0xFFF
     if low == 0 or low == 1 or low == 2 then
         -- The template, the one inside a host (`Type` 1), and the ones the G
@@ -133,6 +136,7 @@ local function init(e)
         e:set_be_flg(e:be_flg() & ~0x4000000)
         if low ~= 2 then
             e:set_shadow_off()
+            e:set_var(SHADOWLESS, 1)
             unsee(e, PARTS)
         else
             -- Parts 1 and 4 to 9 (part 0, the one whose place the shadow and
@@ -1123,13 +1127,15 @@ local function squash(e)
             rgb_sub(e, 0x10001)
         end
         -- Its shadow turns into its stain, until the green is 0x20.
-        local stain = e:var(STAIN)
-        local color = RGB_LOADED + stain * 0x2FC03
-        if color & 0xFF00 ~= 0x2000 then
-            stain = stain + 1
+        local shade = e:var(SHADE)
+        if shade & 0xFF00 ~= 0x2000 then
+            local stain = e:var(STAIN) + 1
             e:set_var(STAIN, stain)
-            e:set_shadow(SHADOW_X + stain * 10, SHADOW_Z + stain * 10)
-            e:set_shadow_color(color + 0x2FC03)
+            if e:var(SHADOWLESS) == 0 then
+                e:set_shadow(SHADOW_X + stain * 10, SHADOW_Z + stain * 10)
+            end
+            e:set_var(SHADE, shade + 0x2FC03)
+            e:set_shadow_color(shade + 0x2FC03)
         end
         local _, size = e:part_size(9)
         if size < 0 then
@@ -1180,6 +1186,16 @@ local function fade(e)
         if e:var(RGB) & 0xFFFFFF == 0 then
             e:set_routine(1, 2)
         end
+        -- The stain pales, its green by 1 a tick and the rest by 2.
+        local shade = e:var(SHADE)
+        if shade & 0xFF00 ~= 0 then
+            shade = shade - 0x100
+        end
+        if shade & 0xFF ~= 0 then
+            shade = shade - 0x20002
+        end
+        e:set_var(SHADE, shade)
+        e:set_shadow_color(shade)
     elseif sub == 2 then
         e:kill()
     end

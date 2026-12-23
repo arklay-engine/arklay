@@ -145,3 +145,21 @@ input = "g1_scene_303.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zp,esp,fgscn,fgstat"
 record = "--warp 303:-16852:-5400:-19090:552:3 --flag 4:55 --life 200"
+
+[[run]]
+name = "g_adult_birth_sizes_303"
+room = "303"
+character = 0
+sound = false
+ticks = 2200
+# The birth of g_adult_birth_303, with frames for the sizes its parts grow by (`Be_flg` 0x400 and 0x800), which no trace field has.
+# `spe` isn't compared, as there: with no partner it holds what the works' memory held
+setup = { pos = [-16852, -5400, -19090], angle = 552, health = 200, rnd = 6114, camera = 3, flags = [[4, 55]] }
+input = "g1_scene_303.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zp,esp,fgscn,fgstat"
+expect = "match"
+requires = ["zm*.id == 0x28", "zm*.r1 == 8", "cam == 7", "cam == 2"]
+frames = [800, 2199]
+frame_stride = 8
+record = "--warp 303:-16852:-5400:-19090:552:3 --flag 4:55 --life 200"

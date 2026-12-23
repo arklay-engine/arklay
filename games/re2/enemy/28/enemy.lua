@@ -1194,7 +1194,7 @@ end
 -- boxes shrink and part 1 swells, then it lays the room's young (`Em_27`
 -- `Type` 3, up to four bodies in the room) and throbs for 500 ticks. As it
 -- dies its parts go flat (the arm, if it was off, keeps the size it had
--- grown to) and its shadow spreads and turns red.
+-- grown to) and its shadow spreads and turns green.
 local function death(e)
     if e:var(B21F) & 0x20 ~= 0 then
         e:set_life(0)
