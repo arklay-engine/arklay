@@ -109,10 +109,6 @@ pub fn turn_cells(object: &mut TmdObject, turned: &mut u128, hidden: u128) {
             prim.uv.swap(0, 1);
             prim.normals.swap(0, 1);
             prim.uv_nudge.swap(0, 1);
-            // The ring a quad is culled by.
-            if let Some(quad) = &mut prim.quad {
-                quad.swap(0, 1);
-            }
         }
     }
     *turned = hidden;
@@ -189,7 +185,7 @@ mod tests {
             mix: crate::model::PacketMix::SourceColour,
             raw_y: false,
             flat_color: None,
-            quad: Some([first, first + 1, first + 3, first + 2]),
+            quad: None,
             uv_nudge: [0; 3],
         };
         let mut object = TmdObject {
@@ -203,7 +199,6 @@ mod tests {
         assert_eq!(first, [0, 3, 7, 10]);
         turn_cells(&mut object, &mut turned, 0b10);
         assert_eq!(object.prims[2].vertices, [7, 6, 8]);
-        assert_eq!(object.prims[2].quad, Some([7, 6, 9, 8]));
         turn_cells(&mut object, &mut turned, 0);
         assert_eq!(object, drawn);
     }

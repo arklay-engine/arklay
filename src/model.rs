@@ -36,7 +36,8 @@ pub struct TmdPrim {
     /// The packet colour of an untextured packet, `None` when textured.
     pub flat_color: Option<[u8; 3]>,
     /// For a primitive split out of a textured gouraud quad, the packet's four
-    /// corner vertex indices in ring order; `None` for a real triangle packet.
+    /// corner vertex indices in ring order; `None` for a real triangle packet,
+    /// and for RE 2's halves, which the game keeps as triangles of their own.
     /// The renderer drops the whole quad when any of the four is inside the
     /// near plane, exactly like the original's per-packet clip test.
     pub quad: Option<[u16; 4]>,

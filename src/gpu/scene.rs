@@ -1141,7 +1141,7 @@ mod tests {
             objects: vec![crate::model::TmdObject {
                 vertices: vec![[0; 3], [1800, 0, 0], [0, 0, 1800], [1800, 0, 1800]],
                 normals: vec![[0, -4096, 0]],
-                prims: vec![prim([0, 1, 3]), prim([0, 3, 2])],
+                prims: vec![prim([0, 1, 2]), prim([1, 3, 2])],
             }],
         };
         let before = mesh_fingerprint(&mesh);

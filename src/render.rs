@@ -5549,7 +5549,7 @@ fn triangle_depth_key(depth: f64) -> u32 {
 /// RGB multiplier applied when the triangle is shaded.
 ///
 /// The original decides the near-plane and backface tests once per *packet*,
-/// so a quad never loses only one of its halves; the parser carries the quad's
+/// so a quad never loses only one of its halves; RE 1's parser carries the quad's
 /// four vertex indices in [`TmdPrim::quad`] so this can test all of them.
 /// RE2's lighting draws as RE2's Direct3D path does instead: no packet is
 /// dropped near the eye, and each triangle is clipped where its view Z falls

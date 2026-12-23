@@ -28,8 +28,9 @@
 //!   carries its own `u16` vertex and normal indices and a texture record
 //!   whose CLUT and page words are PlayStation `clut`/`tpage` values (page
 //!   `n` is the texture's `n`th 128-texel column, CLUT row `n` its palette).
-//!   A quad splits into two triangles over the same `(0, 1, 3, 2)` corner
-//!   ring as the TMD quad.
+//!   A quad is two triangles of its own, `(0, 1, 2)` and `(1, 3, 2)`, as both
+//!   of the game's object builders make them (`TM2Object::In`, `0x42ffb0`, and
+//!   `0x445bf0` for some of a character's parts).
 
 use anyhow::{Context, Result, bail};
 
@@ -777,7 +778,6 @@ fn parse_part(data: &[u8], part: usize) -> Result<TmdObject> {
             [word(0), word(2), word(4)],
             [0, 4, 8].map(|at| [texture[at], texture[at + 1]]),
             texture,
-            None,
         ));
     }
     let indices = md1_span(
@@ -804,14 +804,15 @@ fn parse_part(data: &[u8], part: usize) -> Result<TmdObject> {
         let corners = [word(1), word(3), word(5), word(7)];
         let corner_normals = [word(0), word(2), word(4), word(6)];
         let uvs = [0, 4, 8, 12].map(|at| [texture[at], texture[at + 1]]);
-        // The quad's corner ring is (0, 1, 3, 2), fanned like the TMD quad.
-        for fan in [[0usize, 1, 3], [0, 3, 2]] {
+        // Marni's object for the part has two triangles for it (0x43012A and
+        // 0x43015B, or 0x445F6D and 0x445FEB), each culled and clipped by
+        // itself.
+        for fan in [[0usize, 1, 2], [1, 3, 2]] {
             prims.push(prim(
                 fan.map(|corner| corners[corner]),
                 fan.map(|corner| corner_normals[corner]),
                 fan.map(|corner| uvs[corner]),
                 texture,
-                Some(corners),
             ));
         }
     }
@@ -846,13 +847,7 @@ fn parse_part(data: &[u8], part: usize) -> Result<TmdObject> {
 
 /// A textured MD1 primitive; `texture` is its texture record, whose words 1
 /// and 3 are the CLUT and the page.
-fn prim(
-    vertices: [u16; 3],
-    normals: [u16; 3],
-    uv: [[u8; 2]; 3],
-    texture: &[u8],
-    quad: Option<[u16; 4]>,
-) -> TmdPrim {
+fn prim(vertices: [u16; 3], normals: [u16; 3], uv: [[u8; 2]; 3], texture: &[u8]) -> TmdPrim {
     TmdPrim {
         vertices,
         normals,
@@ -864,7 +859,7 @@ fn prim(
         mix: crate::model::PacketMix::Weighted,
         raw_y: false,
         flat_color: None,
-        quad,
+        quad: None,
         uv_nudge: [0; 3],
     }
 }
