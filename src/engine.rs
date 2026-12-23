@@ -5158,10 +5158,12 @@ impl GameSession {
         // under RE 2's status task (the screen, the item box, the get-item
         // window) a script's fades still draw and step: room 111's scene
         // fades back in under the screen's open (`crank_111`).
+        let re2_item_window =
+            self.game.re2_item_get.is_some() && !self.game.re2_item_get_waits(re2_fade_over);
         if self.game.is_re2_room
             && (self.menu.is_some()
                 || self.menu_fade_phase != MenuFadePhase::None
-                || self.game.re2_item_get.is_some())
+                || re2_item_window)
         {
             self.tick_re2_fades();
         }
@@ -5331,7 +5333,7 @@ impl GameSession {
         // RE2's get-item window owns the tick while it is open: the room,
         // its scripts and the random draws hold, and only the window and its
         // message run (`0x4FD560`, game mode 2).
-        if self.game.re2_item_get.is_some() {
+        if re2_item_window {
             if !action {
                 self.swallow_action = false;
             }
@@ -35767,6 +35769,45 @@ mod tests {
             // The cut the tick began with is the one its draws ran under.
             assert_eq!(session.game.re2.shown_cut, 2, "{case:?}");
         }
+    }
+
+    /// A pick-up taken while a script flashes the screen (room 604's sparks,
+    /// on fade 0): `Game_loop`'s mode 1 starts the get-item window only once
+    /// `Fade_status(0)` says the fade is over, and until then the room plays
+    /// on, its effects with it.
+    #[test]
+    fn re2_a_pick_up_waits_for_a_scripts_fade_with_the_room_in_play() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let effects = &mut session.game.re2.effects;
+        effects.enter_room(crate::esp2::test_moving_bank());
+        let at = session.player.pos.map(|axis| axis as i16);
+        effects.call(7, 0, 0x1000, 0, at, false).unwrap();
+        let pos = session.player.pos;
+        re2_area_at(&mut session, pos, false);
+        session.game.re2_item_get = Some(game::Re2ItemGet {
+            action: session.game.room_actions[1].take().expect("the area"),
+            phase: game::Re2ItemGetPhase::Open,
+            ticks: 0,
+            fly: Default::default(),
+            slot: None,
+            file: None,
+        });
+        // Two steps from over.
+        session.room_fade.set(2, -0x1800, 0x2000 - 1);
+        for left in [0x800 - 1, -0x1001] {
+            let before = session.game.re2.effects.trace_field();
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.room_fade.state(), left);
+            assert_eq!(session.game.re2_item_get.unwrap().ticks, 0, "it waits");
+            assert_ne!(session.game.re2.effects.trace_field(), before);
+        }
+        let before = session.game.re2.effects.trace_field();
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert_eq!(session.game.re2_item_get.unwrap().ticks, 1, "it opens");
+        assert_eq!(session.game.re2.effects.trace_field(), before, "stopped");
     }
 
     /// An RE 2 room boot starts on the tick after a door's hand-back, which

@@ -10238,6 +10238,16 @@ impl GameState {
         }
     }
 
+    /// Whether a pick-up that has asked for the get-item window still waits
+    /// to have it: `Game_loop`'s game mode 1 goes on only when no message is
+    /// up and `Fade_status(0)` says the last fade is `over`, and until then
+    /// the room plays on. Room 604's sparks flash the screen with fade 0.
+    pub fn re2_item_get_waits(&self, over: bool) -> bool {
+        self.re2_item_get.is_some_and(|get| {
+            get.phase == Re2ItemGetPhase::Open && get.ticks == 0 && (!over || self.message.active)
+        })
+    }
+
     /// Whether the get-item window's next tick is still a `Game_loop` frame,
     /// with `fg_stop` up so only the enemies' `Root_ck` runs: the three while
     /// game mode 1 starts the fade and mode 2 waits for it (`0x4BFB36`), and
