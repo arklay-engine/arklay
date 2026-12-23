@@ -1989,11 +1989,13 @@ def judge(args) -> int:
         for name in names:
             # The first pass's differing runs leave their worst frames: the manifest holds what is kept of them.
             shutil.rmtree(out / f"{name}.frames", ignore_errors=True)
-        if changes and not args.no_check:
+        # A run that came out as the manifest already had it, on the same setup, has repeated its result.
+        fresh = [name for name, keys in changes.items() if {key: keys.get(key) for key in EXPECT_KEYS} != before[name]]
+        if fresh and not args.no_check:
             # Once more against what was written: every run is now as the manifest expects, or its result isn't
             # stable and is taken out again, so that the manifest holds only results a replay confirms.
-            checked = replay(args, list(changes), out / f"check-{tag}.jsonl", ["--no-cache"])
-            for name in changes:
+            checked = replay(args, fresh, out / f"check-{tag}.jsonl", ["--no-cache"])
+            for name in fresh:
                 if name not in checked or checked[name]["problems"]:
                     unjudged[name] = "NOT STABLE: " + (checked[name]["text"] if name in checked else "not played")
             dropped = {name: dict.fromkeys(EXPECT_KEYS) for name in unjudged if name in changes}
@@ -2012,7 +2014,7 @@ def judge(args) -> int:
             kind = "match" if expect == "match" else "arklay stops" if "exit" in expect else "differ"
             tally[kind] = tally.get(kind, 0) + 1
     print(f"{len(names)} runs: " + (", ".join(f"{count} {kind}" for kind, count in sorted(tally.items())) or "none judged")
-          + ("" if args.no_check else ", each confirmed by a second replay"))
+          + ("" if args.no_check else f"; {len(fresh)} not as the manifest had them, each replayed again"))
     for name, why in unjudged.items():
         print(f"{name}: no result written: {why} (see {out / f'judge-{tag}.log'})")
     return 1 if unjudged else 0
