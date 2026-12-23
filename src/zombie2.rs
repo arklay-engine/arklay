@@ -270,6 +270,10 @@ struct LastDraw {
     part: u8,
     matrix: player2::Matrix,
     burst: Option<Burst>,
+    /// Its `Be_flg`'s `0x4000` and `0x8000`, which the draw went by, where
+    /// the tick has put 0 in it since.
+    unseen: bool,
+    own_view: bool,
 }
 
 /// What `Bomb_Parts_SortGT` has done to a blown part by this tick's draw.
@@ -1154,6 +1158,8 @@ impl Zombie {
                         thrown.matrix
                     },
                     burst,
+                    unseen: !falling && work.unseen_parts & 1 << thrown.part != 0,
+                    own_view: !falling && work.own_view_parts & 1 << thrown.part != 0,
                 });
             }
             if !falling {
@@ -1573,6 +1579,19 @@ impl Zombie {
         pulled.chain(thrown).chain(last).chain(head)
     }
 
+    /// The parts this tick drew for the last time with `Be_flg`'s `0x4000`,
+    /// and those with its `0x8000`, by bit: the body's work has neither now.
+    pub fn last_draw_flags(&self) -> (u32, u32) {
+        self.thrown_draws
+            .iter()
+            .fold((0, 0), |(unseen, own_view), draw| {
+                (
+                    unseen | u32::from(draw.unseen) << draw.part,
+                    own_view | u32::from(draw.own_view) << draw.part,
+                )
+            })
+    }
+
     /// `Bomb_Parts_SortGT`'s parts, each with what it has done to it, this
     /// draw included.
     pub fn bursting_parts(&self) -> impl Iterator<Item = (u8, Burst)> + '_ {
@@ -1606,6 +1625,8 @@ impl Zombie {
                 t: [0; 3],
             },
             burst: Some(burst),
+            unseen: false,
+            own_view: false,
         });
         Self {
             running: running.into_iter().collect(),
@@ -5299,6 +5320,31 @@ mod tests {
         assert_eq!(draw(&mut work, true, 500), 0b1_0101);
         player2::set_part_flags(&mut work, 8, 0x4001);
         assert_eq!(draw(&mut work, false, 500), 0b1_0101, "unseen");
+    }
+
+    /// `ko_joint_trans2` has read a part's `Be_flg` when `Parts_bomb` puts 0
+    /// in it, so its last draw goes by the `0x4000` and `0x8000` it had.
+    #[test]
+    fn a_blown_parts_last_draw_keeps_its_flags() {
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let of = DrawnBody::default();
+        for (flags, last) in [(1, (0, 0)), (0x4001, (1 << 8, 0)), (0x8001, (0, 1 << 8))] {
+            let mut zombie = Zombie::default();
+            zombie.test_blow(8);
+            player2::set_part_flags(&mut work, 8, flags);
+            for draw in 1..30 {
+                zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+                assert_eq!(zombie.last_draw_flags(), (0, 0), "draw {draw}");
+            }
+            zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+            assert!(zombie.thrown.is_empty());
+            assert_eq!((work.unseen_parts, work.own_view_parts), (0, 0));
+            assert_eq!(zombie.last_draw_flags(), last);
+            zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+            assert_eq!(zombie.last_draw_flags(), (0, 0));
+        }
     }
 
     /// The draw turns with Y up and `Workm` has it down: a part leaves the
