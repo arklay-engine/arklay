@@ -1559,6 +1559,28 @@ mod tests {
         }
     }
 
+    /// The track plays by the clock, so the first of two frames at 60 a
+    /// second doesn't bring its end nearer; a fade steps on both.
+    #[test]
+    fn a_track_keeps_its_length_under_a_60_hz_screen() {
+        let mut music = Music::default();
+        let room_107 = Place {
+            stage: 0,
+            room: 7,
+            ..Place::default()
+        };
+        music.enter_room(RoomMusic::from_word(0x0500), room_107);
+        music.control([1, 3, 0, 0, 0], room_107);
+        music.channels[3].ticks = Some(5);
+        music.fade_on(100, 0);
+        for frame in 1..=10 {
+            assert!(music.sub_playing(1), "frame {frame}");
+            music.tick_frame(frame % 2 == 1);
+        }
+        assert!(!music.sub_playing(1));
+        assert_eq!(music.fade_rtn(), (1, 90));
+    }
+
     /// `SsPlay` on a sub that plays already only turns its loop off: it goes
     /// on from where it is and ends at the end of the pass it is in, not a
     /// whole track later.

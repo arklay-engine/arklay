@@ -673,6 +673,9 @@ pub struct VoiceLine {
     pub request: Option<String>,
     /// Ticks of `Xa_control` left: its two steps either side of the count.
     pub ticks: u32,
+    /// `ticks` is a recording's own count, of frames at any rate, and not the
+    /// line's length by the clock ([`Re2State::half_frame`]).
+    pub frames: bool,
     /// The bit came down on this tick. `Xa_control` runs after the tasks, so
     /// `Die` sees it up until the next.
     pub ended: bool,

@@ -22094,14 +22094,11 @@ fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameStat
         });
         // The recording's own length, where the oracle gave it: the voice
         // bit is up from `xa_on`'s tick to the tick it comes down.
-        let ticks = game
-            .re2
-            .voice_ticks
-            .pop_front()
-            .map_or(line as u32 + 3, |held| held + 1);
+        let held = game.re2.voice_ticks.pop_front();
         game.re2.voice = VoiceLine {
             request: None,
-            ticks,
+            ticks: held.map_or(line as u32 + 3, |held| held + 1),
+            frames: held.is_some(),
             ended: false,
         };
         game.voice.request = Some(game::VoiceRequest {
@@ -22111,8 +22108,9 @@ fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameStat
         });
     }
     game.re2.voice_stepped = true;
-    game.re2.voice.ended = game.re2.voice.ticks == 1 && !game.re2.half_frame;
-    if game.re2.half_frame {
+    let half = game.re2.half_frame && !game.re2.voice.frames;
+    game.re2.voice.ended = game.re2.voice.ticks == 1 && !half;
+    if half {
         return;
     }
     game.re2.voice.ticks = game.re2.voice.ticks.saturating_sub(1);
@@ -36092,17 +36090,19 @@ mod tests {
     }
 
     /// A line plays by the clock, so with sound it takes two of a screen's 60
-    /// frames a second to count one of its 30. Without, every frame counts.
+    /// frames a second to count one of its 30. Without, every frame counts,
+    /// as for a recording's own length, which is in frames.
     #[test]
     fn re2_a_voices_line_keeps_its_length_under_a_60_hz_screen() {
         let _sdl = crate::audio::test_lock::sdl();
         let dir = TempDir::new();
         let (pack, a, _) = debug_menu_pack(&dir);
-        for (sound, screen, held) in [
-            (true, false, 20),
-            (true, true, 40),
-            (false, false, 20),
-            (false, true, 20),
+        for (sound, screen, recorded, held) in [
+            (true, false, false, 20),
+            (true, true, false, 40),
+            (true, true, true, 20),
+            (false, false, false, 20),
+            (false, true, false, 20),
         ] {
             let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
             session.game.is_re2_room = true;
@@ -36110,20 +36110,74 @@ mod tests {
             if sound && session.music.is_none() {
                 return;
             }
-            session.game.re2.voice.ticks = 20;
+            if recorded {
+                session.game.re2.voice.request = Some("missing".to_owned());
+                session.game.re2.voice_ticks.push_back(19);
+            } else {
+                session.game.re2.voice.ticks = 20;
+            }
             session.game.re2.music.fade_on(100, 0);
             let mut ended = 0;
             for frame in 1..=held {
                 session.begin_re2_sound_frame(screen);
                 session.end_re2_sound_frame(&pack);
                 let over = session.game.re2.voice.ticks == 0;
-                assert_eq!(over, frame == held, "{sound} {screen} {frame}");
+                assert_eq!(over, frame == held, "{sound} {screen} {recorded} {frame}");
                 ended += u32::from(session.game.re2.voice.ended);
             }
             assert_eq!(ended, 1);
             // The fade is a step a frame, whatever the rate.
             assert_eq!(session.game.re2.music.fade_rtn(), (1, 100 - held as u8));
         }
+    }
+
+    /// A frame of a cutscene skip under a screen still hands the music's
+    /// levels to the parked mixer.
+    #[test]
+    fn re2_a_skips_parked_mixer_follows_the_music_under_a_screen() {
+        let _sdl = crate::audio::test_lock::sdl();
+        let Some(mut mixer) = dummy_mixer() else {
+            return;
+        };
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let wav = crate::audio::parse_wav(&voice_wav_bytes(&[1000; 6000])).unwrap();
+        mixer.play_bgm_channel(0, wav, true);
+        session.cutscene_skip_music = Some(mixer);
+        session.game.re2.music.channels[0].volume = 60;
+        let gain = |session: &GameSession| {
+            let mixer = session.cutscene_skip_music.as_ref().unwrap();
+            mixer.bgm_channel_gain(0).unwrap()
+        };
+        let level = crate::se2::volume_gain(60);
+        assert_ne!(gain(&session), level);
+        session.begin_re2_sound_frame(true);
+        session.end_re2_sound_frame(&pack);
+        assert_eq!(gain(&session), level);
+    }
+
+    /// The option screen's open swings the hair once a tick, as START's does.
+    #[test]
+    fn re2_the_option_screens_open_swings_the_hair_once() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        hang_player_parts(&mut session.game);
+        session.game.re2.pl_id = 0xF;
+        session.game.re2.player.be_flg |= 1;
+        let waist = crate::scd2::host::COMMON_BANK;
+        session.game.re2.set_flag(waist, 0xFF, 1);
+        session.begin_re2_config_open();
+        let mut swung = session.game.clone();
+        swing_player_hair(&mut swung, &session.player, true);
+        let once = swung.re2.player.hair.clone();
+        swing_player_hair(&mut swung, &session.player, true);
+        assert_ne!(once, swung.re2.player.hair);
+        assert!(session.tick_re2_config(&pack, UiInput::default()));
+        assert_eq!(session.game.re2.player.hair, once);
     }
 
     /// A door's frames and a cutscene skip's step the voice too, and each
