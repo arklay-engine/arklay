@@ -3784,13 +3784,25 @@ impl Mover<'_, '_> {
 
     /// Where the head is once `Oba_ck_em` and `Sca_ck_em` have pushed the
     /// body: the neck joint's `+0x5C` that the next tick's `Root_ck` looks
-    /// from. The original's world matrices are made after the pushes, so the
-    /// head moves with them.
+    /// from and a partner's `Spl_enemy_ck` looks to. The original's world
+    /// matrices are made after the pushes, so the head moves with them, and
+    /// with the lean a hit gives part 0 ([`Work::lean`]), which the draw
+    /// composes too.
     pub(crate) fn place_neck(&mut self) {
-        if let Some(position) = self.chain_position(&[0, NECK_JOINT]) {
+        if let Some(position) = self.drawn_neck() {
             self.work.neck.position = Some(position);
         }
         self.work.drawn_turn = Some(self.work.body_rotation(self.player.angle));
+    }
+
+    /// The neck joint's place on this tick's pose, under the lean.
+    fn drawn_neck(&self) -> Option<[i32; 3]> {
+        if self.work.lean == 0 && self.work.lean_yaw == 0 {
+            return self.chain_position(&[0, NECK_JOINT]);
+        }
+        let tree = self.pose_tree(self.work.body_rotation(self.player.angle));
+        let part = |index: usize| tree.local.get(index).copied().flatten();
+        Some(tree.root.comp(&part(0)?).comp(&part(NECK_JOINT)?).t)
     }
 
     /// `FUN_0045f5b0`: `Rot_neck_em` on both of the dog's neck joints, each
@@ -10575,7 +10587,7 @@ mod tests {
             keyframe.rotations = vec![[0; 3]; NECK_JOINT + 1];
         }
         setup.skeleton.relative = vec![[0; 3]; NECK_JOINT + 1];
-        setup.skeleton.relative[NECK_JOINT] = [0, -700, 0];
+        setup.skeleton.relative[NECK_JOINT] = [100, -700, 0];
         setup.player.pos = [1000, 0, 2000];
         setup.player.angle = 0;
         let bank = (setup.clips.as_slice(), setup.keyframes.as_slice());
@@ -10616,6 +10628,23 @@ mod tests {
         assert_eq!(
             mover.work.neck.position,
             Some([before[0] + 18, before[1], before[2] - 14])
+        );
+        // A hit's lean (`Em10Dm00`) turns part 0 about its own z, and the
+        // head on it, 700 up and 100 along, with it: a quarter turn puts it
+        // on the side.
+        mover.work.lean = 0x400;
+        mover.place_neck();
+        assert_eq!(
+            mover.work.neck.position,
+            Some([before[0] + 18 + 600, before[1] + 800, before[2] - 14])
+        );
+        // The yaw alone (`FUN_00457E60`'s first tick) turns it about y.
+        mover.work.lean = 0;
+        mover.work.lean_yaw = 0x400;
+        mover.place_neck();
+        assert_eq!(
+            mover.work.neck.position,
+            Some([before[0] + 18 - 100, before[1], before[2] - 14 - 100])
         );
     }
 
