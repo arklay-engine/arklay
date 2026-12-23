@@ -106,7 +106,7 @@ impl GameSession {
             &mut self.sfx_cache,
             &mut self.re2_sounds,
             pack,
-            &self.loaded.room,
+            &self.loaded,
             &mut self.game,
             &mut self.player,
             cut,

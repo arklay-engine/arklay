@@ -5220,7 +5220,7 @@ impl GameSession {
                 &mut self.sfx_cache,
                 &mut self.re2_sounds,
                 pack,
-                &self.loaded.room,
+                &self.loaded,
                 &mut self.game,
                 &mut self.player,
                 cut,
@@ -5668,7 +5668,7 @@ impl GameSession {
                 &mut self.sfx_cache,
                 &mut self.re2_sounds,
                 pack,
-                &self.loaded.room,
+                &self.loaded,
                 &mut self.game,
                 &mut self.player,
                 cut,
@@ -5814,7 +5814,7 @@ impl GameSession {
                 &mut self.sfx_cache,
                 &mut self.re2_sounds,
                 pack,
-                &self.loaded.room,
+                &self.loaded,
                 &mut self.game,
                 &mut self.player,
                 cut,
@@ -6568,7 +6568,7 @@ impl GameSession {
                 &mut self.sfx_cache,
                 &mut self.re2_sounds,
                 pack,
-                &self.loaded.room,
+                &self.loaded,
                 &mut self.game,
                 &mut self.player,
                 cut,
@@ -6987,7 +6987,7 @@ impl GameSession {
                 &mut self.sfx_cache,
                 &mut self.re2_sounds,
                 pack,
-                &self.loaded.room,
+                &self.loaded,
                 &mut self.game,
                 &mut self.player,
                 cut,
@@ -7195,7 +7195,7 @@ impl GameSession {
                 &mut self.sfx_cache,
                 &mut self.re2_sounds,
                 pack,
-                &self.loaded.room,
+                &self.loaded,
                 &mut self.game,
                 &mut self.player,
                 cut,
@@ -9588,7 +9588,7 @@ impl GameSession {
                 &mut self.sfx_cache,
                 &mut self.re2_sounds,
                 pack,
-                &self.loaded.room,
+                &self.loaded,
                 &mut self.game,
                 &mut self.player,
                 cut,
@@ -9641,7 +9641,7 @@ impl GameSession {
             &mut self.sfx_cache,
             &mut self.re2_sounds,
             pack,
-            &self.loaded.room,
+            &self.loaded,
             &mut self.game,
             &mut self.player,
             cut,
@@ -9831,7 +9831,7 @@ impl GameSession {
             &mut self.sfx_cache,
             &mut self.re2_sounds,
             pack,
-            &self.loaded.room,
+            &self.loaded,
             &mut self.game,
             &mut self.player,
             cut,
@@ -10260,7 +10260,10 @@ impl GameSession {
 
     /// The sounds an RE2 room's load queued, played on the load's tick.
     fn play_re2_load_sounds(&mut self, pack: &Pack) {
-        if !self.game.is_re2_room || self.game.re2.sounds.is_empty() {
+        // Also for a load that plays nothing: `Set_room`'s `Snd_room_load`
+        // releases the last room's buffers here, under the door, and what
+        // still played of them stops.
+        if !self.game.is_re2_room {
             return;
         }
         let cut = self.sound_cut();
@@ -10269,7 +10272,7 @@ impl GameSession {
             &mut self.sfx_cache,
             &mut self.re2_sounds,
             pack,
-            &self.loaded.room,
+            &self.loaded,
             &mut self.game,
             &mut self.player,
             cut,
@@ -18265,6 +18268,11 @@ fn place_transition_player(
         .map(|re2| usize::from(re2.cut))
         .filter(|&cut| cut < loaded.room.cuts.len())
         .unwrap_or(source_cut);
+    // That cut is `scd_var_cut`, which a sound under the door is placed from
+    // and `Snd_se_on`'s cases test.
+    if let Some(re2) = session.door.re2 {
+        game.re2.var_cut = Some(re2.cut);
+    }
     // The original snapshots the outgoing room's live enemies and tears the
     // list down before the destination's `room_set` wipes the slots. The
     // snapshot ages only when the destination room differs from the source.
@@ -19798,12 +19806,17 @@ fn play_re2_sounds(
     cache: &mut SfxCache,
     sounds: &mut Re2Sounds,
     pack: &Pack,
-    room: &RoomState,
+    loaded: &LoadedRoom,
     game: &mut game::GameState,
     player: &mut player::PlayerState,
     cut: usize,
 ) {
     use crate::se2::{self, Kind, SoundId};
+    let room = &loaded.room;
+    // `scd_var_stage` and `scd_var_room`, which `Snd_se_on`'s cases test:
+    // `Set_door` writes the next room's as it places the player, while the
+    // banks stay the last room's until the load.
+    let scd = loaded.id;
     let requests = std::mem::take(&mut game.re2.sounds);
     let footsteps = player.take_footsteps();
     let weapon = player.take_sounds();
@@ -19838,7 +19851,6 @@ fn play_re2_sounds(
     // `Snd_se_3D` places a sound from `scd_var_cut` as it is when the sound
     // starts: a script's `cut_chg` moves it for every sound after it.
     let re2 = &game.re2;
-    let game_id = game.id;
     let mut play = |id: SoundId, pos: [i32; 3], placed: Option<u8>, by: SoundBy| {
         // The results' room: its level is logged, and nothing is heard.
         if id.kind == Kind::Room
@@ -19853,9 +19865,9 @@ fn play_re2_sounds(
             .unwrap_or(cut);
         // `Snd_se_on`'s cases test `scd_var_stage`, which a letter stage's
         // room shares with the stage it is a file of.
-        let stage = game_id.re2_stage();
+        let stage = scd.re2_stage();
         let extreme_cut = extreme.then(|| re2.placement_cut(placed).map_or(cut_index, usize::from));
-        let (id, level) = se2::room_case(stage, game_id.room, extreme_cut, re2.pl_id, id);
+        let (id, level) = se2::room_case(stage, scd.room, extreme_cut, re2.pl_id, id);
         let stale = room_sound.as_mut().filter(|_| id.kind == Kind::Room);
         let tone_volume = match stale {
             Some(stale) => {
@@ -19902,7 +19914,7 @@ fn play_re2_sounds(
                     louder,
                     by == SoundBy::Enem,
                     stage,
-                    game_id.room,
+                    scd.room,
                     id.slot,
                 )),
                 pan,
@@ -19916,7 +19928,7 @@ fn play_re2_sounds(
         // (`se2::room_play`). Each `SsPlay` is logged with the level and
         // pan `Vol_3D` holds, the sound's own.
         let cases = if by == SoundBy::SeOn {
-            se2::room_play(stage, game_id.room, id)
+            se2::room_play(stage, scd.room, id)
         } else {
             se2::RoomPlay::default()
         };
@@ -31607,6 +31619,7 @@ mod tests {
                 session.game.re2.set_flag(1, 3, 1);
                 session.game.re2.scroll = 7;
                 session.game.re2.player.on_object = Some(0);
+                session.game.re2.var_cut = Some(9);
                 let stage = u32::from(stage_change);
                 let mut placed = None;
                 let mut cleared = None;
@@ -31621,6 +31634,10 @@ mod tests {
                         placed = Some(tick);
                     }
                     let since = placed.map(|start| tick - start);
+                    // `Set_door` writes the next room's cut as it places the
+                    // player, ahead of the load.
+                    let cut = if since.is_some() { 0 } else { 9 };
+                    assert_eq!(session.game.re2.var_cut, Some(cut), "{what}: {since:?}");
                     let from = if other_main { stage } else { 90 + stage };
                     let masked = since.is_some_and(|since| since >= from);
                     let re2 = &session.game.re2;
@@ -40229,6 +40246,7 @@ mod tests {
         let mut session = fading_door_session(&pack, a);
         let played = |session: &mut GameSession, room: &str| {
             session.game.id = RoomId::parse(room).unwrap();
+            session.loaded.id = session.game.id;
             let request = crate::scd2::host::SoundRequest::new(
                 crate::se2::SoundId::decode(0x020F_0000).unwrap(),
                 [0; 3],
@@ -40240,7 +40258,7 @@ mod tests {
                 &mut session.sfx_cache,
                 &mut session.re2_sounds,
                 &pack,
-                &session.loaded.room,
+                &session.loaded,
                 &mut session.game,
                 &mut session.player,
                 0,
@@ -40280,12 +40298,16 @@ mod tests {
         let dir = TempDir::new();
         let (pack, a, _) = two_room_door_pack_with(&dir, &sounds);
         let mut session = fading_door_session(&pack, a);
-        let played = |session: &mut GameSession, room: &str, slot: u32| {
+        // `kind`: 2 the room bank, 0 the door bank. `enemy`: by
+        // `Snd_se_enem`.
+        let play = |session: &mut GameSession, room: &str, kind: u32, slot: u32, enemy: bool| {
             session.game.id = RoomId::parse(room).unwrap();
-            let request = crate::scd2::host::SoundRequest::new(
-                crate::se2::SoundId::decode(0x0200_0000 | slot << 16).unwrap(),
+            session.loaded.id = session.game.id;
+            let mut request = crate::scd2::host::SoundRequest::new(
+                crate::se2::SoundId::decode(kind << 24 | slot << 16).unwrap(),
                 [0; 3],
             );
+            request.enemy = enemy;
             session.game.re2.sounds.push(request);
             session.re2_sounds.played.clear();
             play_re2_sounds(
@@ -40293,13 +40315,15 @@ mod tests {
                 &mut session.sfx_cache,
                 &mut session.re2_sounds,
                 &pack,
-                &session.loaded.room,
+                &session.loaded,
                 &mut session.game,
                 &mut session.player,
                 0,
             );
             session.re2_sounds.played.clone()
         };
+        let played =
+            |session: &mut GameSession, room: &str, slot: u32| play(session, room, 2, slot, false);
         // Past every buffer's end: only a loop still sounds.
         let sounding = |session: &mut GameSession| {
             let mixer = session.music.as_mut().unwrap();
@@ -40323,6 +40347,47 @@ mod tests {
         );
         assert_eq!(session.music.as_ref().unwrap().active_sfx(), 2);
         assert_eq!(sounding(&mut session), 0);
+        // `Snd_se_enem` plays its slot without `Snd_se_on`'s cases.
+        assert_eq!(
+            play(&mut session, "6010", 2, 0xD, true),
+            [(2, 0xD, 0x7F, 0)]
+        );
+        assert_eq!(sounding(&mut session), 0, "no loop");
+        // The cases test `scd_var_room`, which `Set_door` writes as it
+        // places the player: under a door the next room's, while the bank
+        // is still the last room's.
+        session.game.id = RoomId::parse("6010").unwrap();
+        session.loaded.id = RoomId::parse("6020").unwrap();
+        let request = crate::scd2::host::SoundRequest::new(
+            crate::se2::SoundId::decode(0x020D_0000).unwrap(),
+            [0; 3],
+        );
+        session.game.re2.sounds.push(request);
+        session.re2_sounds.played.clear();
+        play_re2_sounds(
+            &mut session.music,
+            &mut session.sfx_cache,
+            &mut session.re2_sounds,
+            &pack,
+            &session.loaded,
+            &mut session.game,
+            &mut session.player,
+            0,
+        );
+        assert_eq!(session.re2_sounds.played, [(2, 0xD, 0x7F, 0)]);
+        // Extreme Battle's door bank at 0x6E in stage 5's room 4 at cut 7
+        // (the room an `Ex_door` types its cues into): E04 there, and not
+        // room 504 in a main game.
+        assert_eq!(play(&mut session, "5040", 0, 0, false), [(0, 0, 0x7F, 0)]);
+        session
+            .game
+            .re2
+            .set_flag(0, crate::scd2::host::FG_SYSTEM_EXTREME, 1);
+        assert_eq!(play(&mut session, "5040", 0, 0, false), [(0, 0, 0x7F, 0)]);
+        session.game.re2.var_cut = Some(7);
+        assert_eq!(play(&mut session, "5040", 0, 0, false), [(0, 0, 0x6E, 0)]);
+        assert_eq!(play(&mut session, "E040", 0, 0, false), [(0, 0, 0x6E, 0)]);
+        assert_eq!(play(&mut session, "E050", 0, 0, false), [(0, 0, 0x7F, 0)]);
     }
 
     /// After a room's `rbj_reset`, `Snd_se_on` reads the room bank's table
@@ -40348,7 +40413,7 @@ mod tests {
                 &mut session.sfx_cache,
                 &mut session.re2_sounds,
                 &pack,
-                &session.loaded.room,
+                &session.loaded,
                 &mut session.game,
                 &mut session.player,
                 0,
