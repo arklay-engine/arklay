@@ -5,7 +5,8 @@
 -- Of those, routine 0 (`FUN_00496d00`) is room 509's scene: G3 waits off
 -- the stage, walks in and rises as the room's script steps `Sce_free0`
 -- through 1, 2 and 3, and starts the fight in routine 1. `Routine_0` 2 is the
--- hit (`FUN_00499210`) and 3 the death (`FUN_00499e00`).
+-- hit (`FUN_00499210`), 3 the death (`FUN_00499e00`) and 4 room 614's scene
+-- (`FUN_0049a330`).
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't
@@ -1775,6 +1776,147 @@ local function blink(e)
     set_weight(e, 0xB, count << 9)
 end
 
+-- `Routine_1` 0 of room 614's scene: G3 waits above the room, not drawn and
+-- its clip not played, until the script sets `Sce_free0` to 1.
+local function above(e)
+    if e:routine(2) == 0 then
+        e:set_routine(2, 1)
+        e:set_be_flg(e:be_flg() | 0x400)
+        e:set_sce_free(1, 0)
+        e:clip(0x10, 0x13, 0xF)
+        e:set_var(LOOK, 1)
+        e:set_var(LOOK_STEP, 1)
+        e:set_neck_flags(e:neck_flags() | 1)
+    end
+    if e:sce_free(0) == 1 then
+        e:routines(4, 1, 0, 0)
+    end
+end
+
+-- `Routine_1` 1: it drops to the floor, lands on clip 0xe and stands until
+-- `Sce_free0` is 2.
+local function drop(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:set_routine(2, 1)
+        e:set_speed(0, 0x2EE, 0)
+        e:set_timer(3, 0)
+        e:set_be_flg(e:be_flg() & ~0x400)
+        two = 1
+    end
+    if two == 1 then
+        local ground = e:ground_under()
+        e:add_speed_xyz()
+        local _, y, _ = e:pos()
+        if ground <= y + 0x3B6 and e:timer(3) == 0 then
+            e:sound(8)
+            e:set_timer(3, 1)
+            e:set_var(SHAKE, 10)
+            e:set_var(SHAKE_BIT, 4)
+        end
+        if ground <= y + 200 then
+            e:set_pos_y(ground)
+            e:set_routine(2, 2)
+            e:clip(0xE, 0, 0)
+            e:joint(0x100)
+        end
+    elseif two == 2 then
+        if e:joint(0x100) then
+            e:set_routine(2, 3)
+            e:clip(0, 0, 0xF)
+        end
+    elseif two == 3 then
+        e:joint(0x100)
+        if e:sce_free(0) == 2 then
+            e:routines(4, 2, 0, 0)
+        end
+    end
+    shake(e)
+end
+
+-- `Routine_1` 2: the swipe (clip 7), with fifteen ticks of blood from the
+-- right arm's parts after its sound.
+local function strike(e)
+    if e:routine(2) == 0 then
+        e:set_routine(2, 1)
+        e:clip(7, 0, 0xF)
+        e:spd()
+        e:joint(0x100)
+        e:set_timer(3, 0)
+        return
+    end
+    e:spd()
+    if e:joint(0x100) then
+        e:routines(4, 3, 0, 0)
+    end
+    e:add_speed_xz()
+    e:seq_sound()
+    if e:now_seq() & 0x10000 ~= 0 and e:routine(3) == 0 then
+        e:set_routine(3, 1)
+        e:sound(3)
+        e:set_timer(3, 0xF)
+    end
+    if e:timer(3) ~= 0 then
+        blood(e, ARM[0][1] + 1, 1)
+        blood(e, ARM[0][1] + 3, 1)
+        e:set_timer(3, e:timer(3) - 1)
+    end
+    shake(e)
+end
+
+-- `Routine_1` 3: it stands until `Sce_free0` is 3, then leaps out of the
+-- room (clip 0xd) to -9000.
+local function leap_out(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:set_routine(2, 1)
+        e:clip(0, 0, 0xF)
+        local x, _, z = e:speed()
+        e:set_speed(x, -0x2EE, z)
+        two = 1
+    end
+    if two == 1 then
+        e:joint(0x100)
+        if e:sce_free(0) == 3 then
+            e:set_routine(2, 2)
+            e:clip(0xD, 0, 0xF)
+        end
+    elseif two == 2 then
+        e:joint(0x100)
+        if e:now_seq() & 0x10000 ~= 0 then
+            e:set_routine(2, 3)
+            e:set_timer(3, 0)
+            e:set_var(B221, 1)
+            e:sound(6)
+        end
+    elseif two == 3 then
+        e:add_speed_xyz()
+        if e:timer(3) == 0 and e:joint(0x100) then
+            e:set_timer(3, 1)
+            e:set_be_flg(e:be_flg() | 0x400)
+        end
+        local _, y, _ = e:pos()
+        if y < -9000 then
+            e:routines(4, 4, 0, 0)
+        end
+    end
+    shake(e)
+end
+
+-- `Routine_1` 4: gone, which `Sce_free1` 1 tells the script.
+local function gone(e)
+    if e:routine(2) == 0 then
+        e:set_routine(2, 1)
+        e:clip(0, 0, 0xF)
+    end
+    e:joint(0x100)
+    e:set_sce_free(1, 1)
+end
+
+-- `Routine_0` 4 (`FUN_0049a330`): room 614's scene, of the G3 the script
+-- places with `Type` 0x6002.
+local ROOM_614 <const> = { [0] = above, drop, strike, leap_out, gone }
+
 -- `FUN_0049ad10`: part 2's pulse, up by 0x200 a tick to 0x2800 and down by
 -- 0x800 a tick to 0, while `PULSE_OFF` is clear.
 local function pulse(e)
@@ -1813,6 +1955,11 @@ function update(e)
         hurt(e)
     elseif zero == 3 then
         death(e)
+    elseif zero == 4 then
+        local routine = ROOM_614[e:routine(1)]
+        if routine then
+            routine(e)
+        end
     end
     -- `Em_33` after `Rot_neck_em`: while `+0x219` counts down, two of the
     -- spark shot's sparks (kind 7) a tick at parts of `BYTE_0052a5de`

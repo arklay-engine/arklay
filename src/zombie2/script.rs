@@ -4384,6 +4384,116 @@ mod tests {
         assert_eq!(hit(0x10, 0, 2).0.len(), 2);
     }
 
+    /// G3's entrance in room 614 (`FUN_0049a330`), which the room's script
+    /// steps with `Sce_free0`: it waits undrawn at -9000, drops by 750 a
+    /// tick to the floor under it (here at 100), lands on clip 0xe with ten
+    /// ticks' shake, swipes on clip 7 with fifteen ticks of blood, and leaps
+    /// on clip 0xd until it is above -9000 again.
+    #[test]
+    fn g3_drops_into_room_614_strikes_and_leaps_out() {
+        let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+        let script = &with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
+        lua.load(format!(
+            "local w = {{ r = {{ [0] = 4, 0, 0, 0 }}, vars = {{}}, t = {{ [0] = 0, 0, 0, 0 }}, free = {{ [0] = 0, 0 }},
+                 be = 1, y = -9000, s = {{ 0, 0, 0 }}, status = 0, clip = {{}}, seq = 0, over = false, neck = 0 }}
+             local log = {{}}
+             local idle = {{ spd = 1, add_speed_xz = 1, seq_sound = 1, rnd = 1, morph = 1, direction_to_player = 1 }}
+             local e = setmetatable({{}}, {{ __index = function(_, name)
+                 assert(idle[name], name)
+                 return function() return 0 end
+             end }})
+             function e:routine(i) return w.r[i] end
+             function e:set_routine(i, v) w.r[i] = v end
+             function e:routines(a, b, c, d) w.r = {{ [0] = a, b, c, d }} end
+             function e:var(i) return w.vars[i] or 0 end
+             function e:set_var(i, v) w.vars[i] = v end
+             function e:timer(i) return w.t[i] end
+             function e:set_timer(i, v) w.t[i] = v end
+             function e:sce_free(i) return w.free[i] end
+             function e:set_sce_free(i, v) w.free[i] = v end
+             function e:be_flg() return w.be end
+             function e:set_be_flg(v) w.be = v end
+             function e:neck_flags() return w.neck end
+             function e:set_neck_flags(v) w.neck = v end
+             function e:pos() return 0, w.y, 0 end
+             function e:set_pos_y(y) w.y = y end
+             function e:ground_under() return 100 end
+             function e:speed() return w.s[1], w.s[2], w.s[3] end
+             function e:set_speed(x, y, z) w.s = {{ x, y, z }} end
+             function e:add_speed_xyz() w.y = w.y + w.s[2] end
+             function e:clip(...) w.clip = {{ ... }} end
+             function e:joint() return w.over end
+             function e:now_seq() return w.seq end
+             function e:set_status(bits) w.status = w.status | bits end
+             function e:clear_status(bits) w.status = w.status & ~bits end
+             function e:sound(n) log[#log + 1] = 'sound ' .. n end
+             function e:drawn_part_point(part) return part, 0, 0 end
+             function e:effect(_, _, _, _, part) log[#log + 1] = 'blood ' .. part end
+             function e:call_effect(_, _, _, _, part) log[#log + 1] = 'blood ' .. part end
+             {script}
+             function STEP(ticks, free, over, seq)
+                 w.free[0], w.over, w.seq, log = free, over, seq, {{}}
+                 for _ = 1, ticks do update(e) end
+                 return {{ w.r[1], w.r[2], w.y, w.be & 0x400, w.status, w.free[1] }}, w.clip, log
+             end
+             function SPEED(x, z) w.s[1], w.s[3] = x, z end
+             function ENDS() return {{ w.s[1], w.s[3], w.neck }} end"
+        ))
+        .exec()
+        .unwrap();
+        let globals = lua.globals();
+        let step: mlua::Function = globals.get("STEP").unwrap();
+        let step = |ticks: i64, free: i64, over: bool, seq: i64| {
+            budget.begin();
+            step.call::<(Vec<i64>, Vec<i64>, Vec<String>)>((ticks, free, over, seq))
+                .unwrap()
+        };
+        let check = |got: (Vec<i64>, Vec<i64>, Vec<String>), state, clip, log: &[&str]| {
+            let (got_state, got_clip, got_log) = got;
+            assert_eq!(<[i64; 6]>::try_from(got_state).unwrap(), state);
+            assert_eq!(<[i64; 3]>::try_from(got_clip).unwrap(), clip);
+            assert_eq!(got_log, log);
+        };
+        let wait = [0x10, 0x13, 0xF];
+        check(step(5, 0, false, 0), [0, 1, -9000, 0x400, 0, 0], wait, &[]);
+        check(step(1, 1, false, 0), [1, 0, -9000, 0x400, 0, 0], wait, &[]);
+        check(step(1, 1, false, 0), [1, 1, -8250, 0, 0, 0], wait, &[]);
+        // Within 0x3b6 of the floor on the eleventh tick, on it on the next.
+        check(step(9, 1, false, 0), [1, 1, -1500, 0, 0, 0], wait, &[]);
+        let near = step(1, 1, false, 0);
+        check(near, [1, 1, -750, 0, 4, 0], wait, &["sound 8"]);
+        let land = [0xE, 0, 0];
+        check(step(1, 1, false, 0), [1, 2, 100, 0, 4, 0], land, &[]);
+        check(step(7, 1, false, 0), [1, 2, 100, 0, 4, 0], land, &[]);
+        check(step(1, 1, false, 0), [1, 2, 100, 0, 0, 0], land, &[]);
+        let stand = [0, 0, 0xF];
+        check(step(1, 1, true, 0), [1, 3, 100, 0, 0, 0], stand, &[]);
+        // The swipe's sound comes once, and with it fifteen ticks of blood.
+        let swipe = [7, 0, 0xF];
+        check(step(2, 2, false, 0), [2, 1, 100, 0, 0, 0], swipe, &[]);
+        let struck = step(1, 2, false, 0x10000);
+        let first = ["sound 3", "blood 14", "blood 16"];
+        check(struck, [2, 1, 100, 0, 0, 0], swipe, &first);
+        let (_, _, blood) = step(20, 2, false, 0x10000);
+        assert_eq!(blood, ["blood 14", "blood 16"].repeat(14));
+        check(step(1, 2, true, 0), [3, 0, 100, 0, 0, 0], swipe, &[]);
+        globals
+            .get::<mlua::Function>("SPEED")
+            .unwrap()
+            .call::<()>((30, 40))
+            .unwrap();
+        let leap = [0xD, 0, 0xF];
+        check(step(2, 3, false, 0), [3, 2, 100, 0, 0, 0], leap, &[]);
+        let up = step(1, 3, false, 0x10000);
+        check(up, [3, 3, 100, 0, 0, 0], leap, &["sound 6"]);
+        check(step(1, 3, true, 0), [3, 3, -650, 0x400, 0, 0], leap, &[]);
+        check(step(12, 3, true, 0), [4, 0, -9650, 0x400, 0, 0], leap, &[]);
+        check(step(1, 3, true, 0), [4, 1, -9650, 0x400, 0, 1], stand, &[]);
+        // The leap keeps its speed along the floor; the neck has been set.
+        let ends: Vec<i64> = lua.load("return ENDS()").eval().unwrap();
+        assert_eq!(ends, [30, 40, 1]);
+    }
+
     #[test]
     fn a_zombie_without_0x40_draws_its_stagger_counter_again() {
         // The walk's clip 0, its stagger, one draw: 7 & 0xF + 0x10.
