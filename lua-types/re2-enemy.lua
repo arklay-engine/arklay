@@ -798,7 +798,8 @@ function Re2EnemyApi:part_point(part, x, y, z) end
 function Re2EnemyApi:drawn_part_point(part, x, y, z) end
 
 ---A part's place (`Workm.t`) as the last composition of the body's parts left
----it.
+---it: this tick's pose for most enemies, the last draw's for the ivies (0x2E
+---and 0x39).
 ---@param part integer
 ---@return integer x Each 0 before the part has one.
 ---@return integer y
@@ -1876,8 +1877,8 @@ function Re2EnemyApi:melt_part(part, ticks) end
 ---@param slowing? integer What the speed loses each tick. Defaults to 100.
 function Re2EnemyApi:blow_part(part, dir, speed, up, gravity, rgb, slowing) end
 
----`FUN_00461f90`: fling a part off the other way from `dir`, coming to rest
----turned `rest`.
+---`FUN_00461f90`: fling a part off the other way from `dir`, from where it was
+---last drawn, coming to rest turned `rest`.
 ---@param part integer
 ---@param dir integer
 ---@param along integer

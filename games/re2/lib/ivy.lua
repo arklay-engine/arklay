@@ -1574,6 +1574,13 @@ local function die_plain(e)
     end
 end
 
+-- `FUN_00487800`: parts `first` to `last - 1` fly off, dark green.
+local function blow_off(e, first, last)
+    for part = first, last - 1 do
+        e:blow_part(part, e:angle(), 300, -150, 10, 0x104010)
+    end
+end
+
 -- `FUN_00487740`: the shotguns and magnums blow its head or body apart.
 local function die_blown(e)
     if e:routine(2) ~= 0 then
@@ -1589,18 +1596,10 @@ local function die_blown(e)
     end
     blood(e, first - 1, 0)
     if e:damage_no() < 3 or weapon == 6 or weapon == 8 then
-        -- `FUN_00487800`.
-        for part = first, last - 1 do
-            e:blow_part(part, e:angle(), 300, -150)
-        end
+        blow_off(e, first, last)
     end
 end
 
--- `FUN_00487bf0`: the death of weapons 0x11 and 0x13. `FUN_004878f0` blows
--- its head or body apart as `die_blown` always does, with the second row of
--- blood, then the vines get 0x46 and one side's parts (0x14 to 0x19 or 0xe to
--- 0x13) go too. Both ivies' models (`EM02E`, `EM039`) have 26 parts, so every
--- part named here, and the blood's at the side's first, is there.
 -- `FUN_004878f0`: the fall, and the head or body blown apart with two rows
 -- of blood.
 local function blow_apart(e)
@@ -1612,11 +1611,14 @@ local function blow_apart(e)
     end
     blood(e, first - 1, 0)
     blood(e, first - 1, 3)
-    for part = first, last - 1 do
-        e:blow_part(part, e:angle(), 300, -150)
-    end
+    blow_off(e, first, last)
 end
 
+-- `FUN_00487bf0`: the death of weapons 0x11 and 0x13. `FUN_004878f0` blows
+-- its head or body apart as `die_blown` always does, with the second row of
+-- blood, then the vines get 0x46 and one side's parts (0x14 to 0x19 or 0xe to
+-- 0x13) go too. Both ivies' models (`EM02E`, `EM039`) have 26 parts, so every
+-- part named here, and the blood's at the side's first, is there.
 local function die_torn(e)
     if e:routine(2) ~= 0 then
         dying(e)
@@ -1624,14 +1626,11 @@ local function die_torn(e)
     end
     blow_apart(e)
     command(e, 0x46, 3)
+    local first, last = 0xE, 0x14
     if e:rnd() & 1 == 0 then
         first, last = 0x14, 0x1A
-    else
-        first, last = 0xE, 0x14
     end
-    for part = first, last - 1 do
-        e:blow_part(part, e:angle(), 300, -150)
-    end
+    blow_off(e, first, last)
     blood(e, first, 0)
 end
 

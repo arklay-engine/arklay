@@ -1984,7 +1984,8 @@ impl UserData for Api {
         methods.add_method_mut("water_ck", |_, e, (x, z): (i32, i32)| {
             Ok(super::water_ck(&e.em().world.water, x, z))
         });
-        // A part's `Workm.t` as this work's last `FUN_004886f0` left it.
+        // A part's `Workm.t` as the body's script finds it: this tick's pose
+        // for most, the last draw's for the ivy (`run_plant`).
         methods.add_method_mut("own_part", |_, e, part: usize| {
             let t = e
                 .em()
@@ -9450,6 +9451,35 @@ mod tests {
             )
         }
 
+        /// `FUN_00487800`: the parts a kill blows off the ivy, its head's (6
+        /// to 8) at every third `Damage_no` and its body's (12 and 13) at
+        /// the others, turn `0x104010`; weapon 0x11's kill takes a side's
+        /// six with them.
+        #[test]
+        fn the_ivys_blown_off_parts_turn_dark_green() {
+            let blown = |weapon: u8, setup: &str| -> Vec<i64> {
+                let setup = format!(
+                    "w.r = {{ [0] = 3, {weapon}, 0, 0 }} {setup}
+                     function e:angle() return 7 end"
+                );
+                let (_, log) = run(&ivy(), &setup, 1, &["blow_part"]);
+                log.iter()
+                    .map(|call| {
+                        let args = call.strip_prefix("blow_part(").unwrap();
+                        let (part, rest) = args.split_once(',').unwrap();
+                        assert_eq!(rest, "7,300,-150,10,1064976)");
+                        part.parse().unwrap()
+                    })
+                    .collect()
+            };
+            assert_eq!(blown(6, "w.damage_no = 3"), [6, 7, 8]);
+            assert_eq!(blown(6, "w.damage_no = 4"), [12, 13]);
+            let torn = blown(0x11, "w.damage_no = 4");
+            assert_eq!(torn[..2], [12, 13]);
+            assert!([14, 20].contains(&torn[2]), "{torn:?}");
+            assert_eq!(torn[2..], (torn[2]..torn[2] + 6).collect::<Vec<_>>());
+        }
+
         /// One tick of the ivy's `Routine_0` `zero` for `weapon`: the effects,
         /// sounds and routine sets, and `Rnd`'s draws.
         fn ivy_tick(zero: u8, weapon: u8, setup: &str) -> (Vec<String>, i64) {
@@ -12208,6 +12238,17 @@ mod tests {
             assert_eq!(folded(24), (vec![2, 2, 1], 0x81));
             assert_eq!(folded(25), (vec![2, 2, 2], 0x81));
             assert_eq!(folded(26), (vec![1, 0, 0], 0));
+        }
+
+        /// The fold's beat (`FUN_004afd30`) goes on until the fold ends, not
+        /// for a hit's twelve ticks, and leaves their count alone.
+        #[test]
+        fn folding_wings_beat_until_they_have_folded() {
+            let setup = "w.r = { [0] = 2, 0xA, 0, 0 } w.vars = { [3] = 1, [9] = 0xF, [31] = 9 }";
+            let (lua, log) = run(&moth(), setup, 25, &["set_part_rot"]);
+            assert_eq!(log.len(), 4 * 24);
+            assert_eq!(log[92], "set_part_rot(3,256,0,3)");
+            assert_eq!(eval::<i64>(&lua, "return w.vars[31]"), 9);
         }
 
         /// `FUN_004af3b0`: a flamethrower's tick burns 6 of the wings, a light
