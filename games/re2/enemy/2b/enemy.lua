@@ -1304,7 +1304,7 @@ local function ending(e)
         e:xa_play(3)
         scatter(e)
         for _, part in ipairs(BURST_PARTS) do
-            e:blow_part(part, e:angle() + 0x800, 0, -10, 0, 0x202038, 0)
+            e:blow_part(part, e:angle() + 0x800, 0, -10, 0, 0x202038, 0, true)
         end
         e:set_kind(e:kind() | KIND_SCENE)
         e:set_timer(0, 0)

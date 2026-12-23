@@ -5668,6 +5668,7 @@ impl GameSession {
             re2.effects.water = water;
             re2.effects.objects = objects;
             re2.effects.object_worlds = object_worlds;
+            re2.shown_view = self.loaded.room.shown_view();
             re2.effects
                 .object_records
                 .clone_from(&self.game.objects.records);
@@ -9892,6 +9893,7 @@ impl GameSession {
         self.re2_stopped_frame_draws.push(stopped);
         self.game.re2.effects.objects = crate::character2::twinkle_points(&self.game);
         self.game.re2.effects.object_worlds = crate::character2::object_worlds(&self.game);
+        self.game.re2.shown_view = self.loaded.room.shown_view();
         self.game
             .re2
             .effects
@@ -20271,11 +20273,83 @@ fn re2_melted(
     melted
 }
 
+/// The meshes of the parts a zombie's draw rewrites: those its acid has had
+/// (`Ryu_Parts_SortGT`) and those blown off it (`Bomb_Parts_SortGT`), each in
+/// the place of the mesh its joint draws (`joint_meshes`). `plain` is `model`
+/// before its `Texture_Move`s, and `id` the one it was loaded with.
+fn re2_shape_loose_parts(
+    shaped: &mut Option<Arc<crate::model::Tmd>>,
+    zombie: &crate::zombie2::Zombie,
+    id: u8,
+    (plain, model): (&Emd, &Emd),
+    joint_meshes: Option<&[usize]>,
+    joints: &[anim::Mat4x3],
+) {
+    let drawn_mesh = |part: u8| {
+        let part = usize::from(part);
+        let other = joint_meshes.and_then(|meshes| meshes.get(part));
+        other.copied().unwrap_or(part)
+    };
+    let burst = re2_burst_mesh(id, plain.mesh.objects.len());
+    for (part, burst_by) in zombie.bursting_parts() {
+        let at = drawn_mesh(part);
+        let (Some(mesh), Some(own), Some(worn)) = (
+            burst.and_then(|burst| plain.mesh.objects.get(burst)),
+            plain.mesh.objects.get(at),
+            model.mesh.objects.get(at),
+        ) else {
+            continue;
+        };
+        let (start, turned) = re2_burst_page(own, worn);
+        let mut object = re2_burst(mesh, burst_by);
+        for prim in &mut object.prims {
+            let page = start + (prim.tsb & 1 ^ turned);
+            prim.tsb = prim.tsb & !0xF | page;
+        }
+        let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
+        Arc::make_mut(mesh).objects[at] = object;
+    }
+    for (part, run, ground) in zombie.running_parts() {
+        let at = drawn_mesh(part);
+        let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+        let (Some(object), Some(joint)) = (mesh.objects.get(at), joints.get(usize::from(part)))
+        else {
+            continue;
+        };
+        let melted = re2_melted(object, joint, run, ground);
+        let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
+        Arc::make_mut(mesh).objects[at] = melted;
+    }
+}
+
+/// Where a burst mesh finds its texels: `FUN_00445840` puts it in the packet
+/// of the part blown off and leaves the packet's texture, two pages, and which
+/// of the object's two halves it takes. So the first of the pages, and 1 if
+/// the mesh's odd and even ones change places. `own` is the part as its file
+/// has it (`FUN_00445b30`'s pages) and `worn` after its `Texture_Move`.
+fn re2_burst_page(own: &crate::model::TmdObject, worn: &crate::model::TmdObject) -> (u16, u16) {
+    let page = |object: &crate::model::TmdObject| object.prims.first().map_or(0, |p| p.tsb & 0xF);
+    let (from, to) = (page(own), page(worn));
+    if from != to {
+        return (to & !1, (from ^ to) & 1);
+    }
+    let pages = own
+        .prims
+        .iter()
+        .fold(0u32, |all, p| all | 1 << (p.tsb & 0xF));
+    match pages {
+        0b110 => (1, 1),
+        0b100 | 0b1000 | 0b1100 => (2, 0),
+        _ => (0, 0),
+    }
+}
+
 /// The part whose mesh a blown part of enemy `id` bursts as: the last of its
 /// parts that `FUN_00445ae0` lists (the table at `0x5251d8`).
 /// `Marni_mapping_tmd` makes a mesh of loose triangles of each of them, but a
 /// body has one place for it, so whichever part is blown off it is that one:
-/// a zombie's legs burst as its head. `parts` is how many the model has.
+/// a zombie's legs burst as its head. `parts` is how many the model has, and
+/// `id` what it was loaded with: Marvin's stays `0x4A` once he has turned.
 fn re2_burst_mesh(id: u8, parts: usize) -> Option<usize> {
     let last = match id {
         0x10..=0x1F => 8,
@@ -20291,16 +20365,23 @@ fn re2_burst_mesh(id: u8, parts: usize) -> Option<usize> {
     Some(last.min(parts.checked_sub(1)?))
 }
 
-/// `Bomb_Parts_SortGT` (`0x4c5230`): a blown part's mesh after `draws` draws.
-/// Its triangles share no corner, and in each draw all three of one's go out
-/// along its first corner's normal, by a quarter of the draw's word at
-/// `0x52da48`, and stay there. They are whole numbers: what is under one is
-/// cut off every time.
-fn re2_burst(object: &crate::model::TmdObject, draws: u16) -> crate::model::TmdObject {
+/// `Bomb_Parts_SortGT` (`0x4c5230`): a blown part's mesh. Its triangles share
+/// no corner, and in each draw all three of one's go out along its first
+/// corner's normal, by a quarter of the count's word at `0x52da48` (the second
+/// row's, six times the first's, for a `wide` one), and stay there. They are
+/// whole numbers: what is under one is cut off every time.
+fn re2_burst(
+    object: &crate::model::TmdObject,
+    burst: crate::zombie2::Burst,
+) -> crate::model::TmdObject {
     const PUSH: [u16; 30] = [
         30, 59, 87, 114, 140, 165, 189, 212, 234, 255, 275, 294, 312, 329, 345, 360, 374, 387, 399,
         410, 420, 429, 437, 444, 450, 455, 459, 462, 464, 465,
     ];
+    let pushed: Vec<f32> = (PUSH.into_iter().enumerate())
+        .filter(|&(count, _)| burst.pushes & 1 << count != 0)
+        .map(|(_, push)| f32::from(if burst.wide { push * 6 } else { push }))
+        .collect();
     let mut burst = crate::model::TmdObject::default();
     for prim in &object.prims {
         let corners = prim
@@ -20314,8 +20395,8 @@ fn re2_burst(object: &crate::model::TmdObject, draws: u16) -> crate::model::TmdO
             normal.unwrap_or_default()
         });
         let mut triangle = [first, second, third];
-        for push in PUSH.into_iter().take(usize::from(draws)) {
-            let out = normals[0].map(|axis| f32::from(axis) / 4096.0 * f32::from(push) * 0.25);
+        for push in &pushed {
+            let out = normals[0].map(|axis| f32::from(axis) / 4096.0 * push * 0.25);
             for corner in &mut triangle {
                 for (at, out) in corner.iter_mut().zip(out) {
                     // `__ftol`, whose low word is kept.
@@ -26257,7 +26338,7 @@ fn render_frame_on(
         // `with_weapon` keeps the magazine's mesh just past the skeleton's parts.
         if let Some(magazine) = game.re2.player.magazine {
             joints.push(anim::Mat4x3 {
-                r: magazine.matrix.m.map(|row| row.map(i32::from)),
+                r: crate::player2::flip_y(magazine.matrix.m.map(|row| row.map(i32::from))),
                 t: magazine.matrix.t,
             });
         }
@@ -26539,34 +26620,16 @@ fn render_frame_on(
         let meshes = model.mesh.objects.len();
         let joint_meshes = crate::character2::joint_meshes(character, joints.len(), meshes);
         if let Some(zombie) = &character.zombie {
-            let drawn_mesh = |part: u8| {
-                let part = usize::from(part);
-                let other = joint_meshes.as_ref().and_then(|meshes| meshes.get(part));
-                other.copied().unwrap_or(part)
-            };
-            for (part, run, ground) in zombie.running_parts() {
-                let drawn = drawn_mesh(part);
-                let mesh = shaped.as_deref().unwrap_or(&model.mesh);
-                let (Some(object), Some(joint)) =
-                    (mesh.objects.get(drawn), joints.get(usize::from(part)))
-                else {
-                    continue;
-                };
-                let melted = re2_melted(object, joint, run, ground);
-                let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
-                Arc::make_mut(mesh).objects[drawn] = melted;
-            }
-            for (part, draws) in zombie.bursting_parts() {
-                let mesh = re2_burst_mesh(character.id, model.mesh.objects.len());
-                let Some(object) = mesh.and_then(|mesh| model.mesh.objects.get(mesh)) else {
-                    continue;
-                };
-                let burst = re2_burst(object, draws);
-                let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
-                if let Some(object) = Arc::make_mut(mesh).objects.get_mut(drawn_mesh(part)) {
-                    *object = burst;
-                }
-            }
+            // Before `Em10_Init`'s `Texture_Move`s.
+            let plain = npc_models.get(pack, character.model, id.player_flag & 1);
+            re2_shape_loose_parts(
+                &mut shaped,
+                zombie,
+                character.model,
+                (plain.as_deref().unwrap_or(&*model), &*model),
+                joint_meshes.as_deref(),
+                &joints,
+            );
         }
         // Each part's `Poly_rgb`, by mesh object.
         let mut part_rgb = character.work.part_rgb;
@@ -54291,7 +54354,8 @@ end
             normals: vec![[4096, 0, 0], [0, -4096, 0]],
             prims: vec![prim([0, 1, 2], 0), prim([1, 2, 3], 1)],
         };
-        let after = |draws| re2_burst(&object, draws).vertices;
+        let by = |pushes, wide| crate::zombie2::Burst { pushes, wide };
+        let after = |draws: u32| re2_burst(&object, by((1 << draws) - 1, false)).vertices;
         let still = [
             [0, 0, 0],
             [100, 0, 0],
@@ -54313,14 +54377,121 @@ end
         assert_eq!(after(1), once);
         assert_eq!(after(2)[0], [21, 0, 0]);
         assert_eq!(after(2)[5], [-1000, -21, 0]);
-        assert_eq!(after(30), after(40), "the table's end");
-        let burst = re2_burst(&object, 1);
+        // A draw out of the view has no push: only the second's, 14.75.
+        let second = re2_burst(&object, by(0b10, false)).vertices;
+        assert_eq!(second[0], [14, 0, 0]);
+        // The second row's first word is 180.
+        let wide = re2_burst(&object, by(1, true)).vertices;
+        assert_eq!(wide[0], [45, 0, 0]);
+        let burst = re2_burst(&object, by(1, false));
         assert_eq!(burst.prims[1].vertices, [3, 4, 5]);
         assert_eq!(burst.prims[1].normals, [3, 4, 5]);
         assert_eq!(
             burst.normals[..3],
             [[4096, 0, 0], [0, -4096, 0], [0, -4096, 0]]
         );
+    }
+
+    /// A blown or melting part's mesh goes where its joint draws from:
+    /// Marvin's right arm, once it has swapped, draws other meshes. A blown
+    /// one is the body's one burst mesh, on the texture page of the part.
+    #[test]
+    fn re2_a_loose_parts_mesh_is_the_one_its_joint_draws() {
+        let object = |x: i16, page: u16| crate::model::TmdObject {
+            vertices: vec![[x, 0, 0], [x, 10, 0], [x, 0, 10]],
+            normals: vec![[4096, 0, 0]],
+            prims: vec![crate::model::TmdPrim {
+                vertices: [0, 1, 2],
+                normals: [0; 3],
+                uv: [[0; 2]; 3],
+                clut: 0,
+                tsb: 0x80 | page,
+                textured: true,
+                blend: false,
+                mix: crate::model::PacketMix::Weighted,
+                raw_y: false,
+                flat_color: None,
+                quad: None,
+                uv_nudge: [0; 3],
+            }],
+        };
+        let mut model = synthetic_npc_model();
+        model.mesh.objects = (0..24).map(|at| object(at * 100, 0)).collect();
+        model.mesh.objects[23] = object(2300, 1);
+        let mut worn = model.clone();
+        worn.mesh.objects[3] = object(300, 3);
+        let joints = vec![anim::Mat4x3::default(); 15];
+        let mut joint_meshes: Vec<usize> = (0..15).collect();
+        joint_meshes[10] = 21;
+        let shape = |zombie: &crate::zombie2::Zombie, id| {
+            let mut shaped = None;
+            let models = (&model, &worn);
+            re2_shape_loose_parts(
+                &mut shaped,
+                zombie,
+                id,
+                models,
+                Some(&joint_meshes),
+                &joints,
+            );
+            shaped
+        };
+        assert_eq!(shape(&Default::default(), 0x4A), None);
+
+        let melting = crate::zombie2::Zombie::test_loose(Some((10, 40)), None);
+        let mesh = shape(&melting, 0x4A).unwrap();
+        assert_eq!(mesh.objects[10], worn.mesh.objects[10]);
+        assert_eq!(
+            mesh.objects[21].vertices[..2],
+            [[2100, 0, 0], [2100, 10, 0]]
+        );
+        assert_ne!(mesh.objects[21], worn.mesh.objects[21]);
+
+        let push = crate::zombie2::Burst {
+            pushes: 1,
+            wide: false,
+        };
+        let blown = crate::zombie2::Zombie::test_loose(None, Some((10, push)));
+        let mesh = shape(&blown, 0x4A).unwrap();
+        assert_eq!(mesh.objects[10], worn.mesh.objects[10]);
+        assert_eq!(mesh.objects[21].vertices[0], [2307, 0, 0], "his last mesh");
+        assert_eq!(mesh.objects[21].prims[0].tsb, 0x81);
+        // On a part whose page moved from 0 to 3, page 1's texels are 2's.
+        let blown = crate::zombie2::Zombie::test_loose(None, Some((3, push)));
+        let mesh = shape(&blown, 0x4A).unwrap();
+        assert_eq!(mesh.objects[3].vertices[0], [2307, 0, 0]);
+        assert_eq!(mesh.objects[3].prims[0].tsb, 0x82);
+        let mesh = shape(&blown, 0x10).unwrap();
+        assert_eq!(mesh.objects[3].vertices[0], [807, 0, 0], "a zombie's head");
+        assert_eq!(mesh.objects[3].prims[0].tsb, 0x83);
+        assert_eq!(shape(&blown, 0x22), None);
+    }
+
+    /// `FUN_004444b0` and `FUN_00445b30`: a part on pages 1 and 2 has the
+    /// texture that starts at 1 and the object's other half.
+    #[test]
+    fn re2_a_burst_draws_from_the_pages_of_the_part() {
+        let on = |pages: &[u16]| {
+            let object = &synthetic_npc_model().mesh.objects[0];
+            let prim = object.prims[0].clone();
+            crate::model::TmdObject {
+                prims: (pages.iter())
+                    .map(|&tsb| crate::model::TmdPrim {
+                        tsb,
+                        ..prim.clone()
+                    })
+                    .collect(),
+                ..Default::default()
+            }
+        };
+        let same = |pages: &[u16]| re2_burst_page(&on(pages), &on(pages));
+        assert_eq!(same(&[0]), (0, 0));
+        assert_eq!(same(&[1]), (0, 0));
+        assert_eq!(same(&[1, 2]), (1, 1));
+        assert_eq!(same(&[2]), (2, 0));
+        assert_eq!(same(&[2, 3]), (2, 0));
+        assert_eq!(re2_burst_page(&on(&[1]), &on(&[2])), (2, 1));
+        assert_eq!(re2_burst_page(&on(&[1]), &on(&[3])), (2, 0));
     }
 
     /// The table at `0x5251d8`, by its last part that the model has: a crow's

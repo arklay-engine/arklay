@@ -65,7 +65,8 @@ impl Api {
 
 /// The numbers scripts have for the original's motion tables.
 /// `e:blow_part`'s arguments: the part, the direction, then the speed, the
-/// rise, the gravity, the colour and the slowing, each optional.
+/// rise, the gravity, the colour, the slowing and whether it bursts wide, each
+/// optional.
 type BlowPartArgs = (
     usize,
     i32,
@@ -74,6 +75,7 @@ type BlowPartArgs = (
     Option<i16>,
     Option<u32>,
     Option<i16>,
+    Option<bool>,
 );
 
 /// `e:effect`'s and `e:player_part_effect`'s arguments: the kind, the row,
@@ -1396,14 +1398,14 @@ impl UserData for Api {
         );
         methods.add_method_mut(
             "blow_part",
-            |_, e, (part, dir, speed, up, gravity, rgb, slowing): BlowPartArgs| {
+            |_, e, (part, dir, speed, up, gravity, rgb, slowing, wide): BlowPartArgs| {
                 e.em().blow_part(
                     part,
                     dir as u16,
                     speed.unwrap_or(800),
                     (up.unwrap_or(0), gravity.unwrap_or(10)),
                     rgb,
-                    slowing.unwrap_or(100),
+                    (slowing.unwrap_or(100), wide.unwrap_or(false)),
                 );
                 Ok(())
             },
@@ -9226,6 +9228,7 @@ mod tests {
                      BLASTS[#BLASTS + 1] = table.concat({{ ... }}, ',')
                  end
                  function e:set_size(v) SIZES[#SIZES + 1] = v end
+                 function e:blow_part(...) HEAD = {{ ... }} end
                  function e:se_on(word) SE[#SE + 1] = word end
                  function e:free_object() PLACED = PLACED + 1 end
                  function e:hide_object() HIDDEN = HIDDEN + 1 end
@@ -9248,6 +9251,10 @@ mod tests {
             };
             // The blast's tick: the sound, and the tank placed once.
             assert_eq!(update(), (0x20F_0001, 1, 1, 0));
+            // `FUN_0046b700`: the head, bursting wide.
+            let head = "return HEAD[1], HEAD[3], HEAD[4], HEAD[5], HEAD[7], HEAD[8]";
+            let head: (i64, i64, i64, i64, i64, bool) = lua.load(head).eval().unwrap();
+            assert_eq!(head, (7, 0, -10, 0, 0, true));
             for _ in 0..8 {
                 assert_eq!(update(), (0x20F_0001, 1, 1, 0), "left where it was");
             }
@@ -16146,7 +16153,7 @@ mod tests {
             expected.extend(["xa_play(3)", "set_rnd(11748)"].map(String::from));
             expected.extend(
                 [0, 3, 5, 7, 13, 20]
-                    .map(|part| format!("blow_part({part},2048,0,-10,0,2105400,0)")),
+                    .map(|part| format!("blow_part({part},2048,0,-10,0,2105400,0,true)")),
             );
             assert_eq!(log, expected);
             assert_eq!(eval::<i64>(&lua, "return w.kind"), 0x4000);

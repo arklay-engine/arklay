@@ -1916,7 +1916,8 @@ function Re2EnemyApi:melt_part(part, ticks, step) end
 ---@param gravity? integer Defaults to 10.
 ---@param rgb? integer The part's `Poly_rgb` from then on (`FUN_00461f40` and the crawler's stomp make it `0x101040`, as `FUN_00459460`'s head is, `FUN_00458d40`'s head `0x101030`); left as it is when omitted.
 ---@param slowing? integer What the speed loses each tick. Defaults to 100.
-function Re2EnemyApi:blow_part(part, dir, speed, up, gravity, rgb, slowing) end
+---@param wide? boolean It bursts six times as wide (`+0xa0` of `0x8000`), as the alligator's head and the Super Tyrant's parts do.
+function Re2EnemyApi:blow_part(part, dir, speed, up, gravity, rgb, slowing, wide) end
 
 ---`FUN_00461f90`: fling a part off the other way from `dir`, from where it was
 ---last drawn, coming to rest turned `rest`.

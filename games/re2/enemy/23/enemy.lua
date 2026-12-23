@@ -1025,7 +1025,7 @@ local function explode(e)
         -- has its polygons fly apart, isn't ported. The head rises off the
         -- body and is gone after 30 frames (`FUN_0046b700`, `Parts_bomb`).
         e:free_object(TANK_OBJECT)
-        e:blow_part(7, (e:angle() + 0x800) & 0xFFFF, 0, -10, 0, 0x202038, 0)
+        e:blow_part(7, (e:angle() + 0x800) & 0xFFFF, 0, -10, 0, 0x202038, 0, true)
         blast_blood(e)
         tank_blasts(e)
         e:se_on(0x20F0001)

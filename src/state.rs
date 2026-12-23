@@ -732,6 +732,13 @@ pub struct Zone {
     pub corners: [[i16; 2]; 4],
 }
 
+/// The game over's view, `DAT_0099cf20` with `censorship_off` clear.
+const DIE_VIEW: Zone = Zone {
+    cam_from: 0,
+    cam_to: 0,
+    corners: [[-1, 1], [-1, -1], [1, 1], [1, -1]],
+};
+
 /// The gate on one RE2 camera switch zone: a zone only switches while its
 /// flag is non-zero and the player is on its floor. Scripts rewrite both
 /// (`cut_be_set`, `cut_replace`).
@@ -1074,19 +1081,23 @@ impl RoomState {
         self.in_view_of_cut(self.current_cut, x, z)
     }
 
+    /// The quad [`RoomState::in_cut_view`] looks in, `None` when it finds
+    /// every place in view.
+    pub fn shown_view(&self) -> Option<Zone> {
+        if self.die_view {
+            (!self.die_view_all).then_some(DIE_VIEW)
+        } else {
+            self.view_quad().copied()
+        }
+    }
+
     /// [`RoomState::in_cut_view`] for `cut`.
     pub fn in_view_of_cut(&self, cut: usize, x: i32, z: i32) -> Option<bool> {
         if self.die_view && self.die_view_all {
             return Some(true);
         }
         if self.die_view {
-            // `DAT_0099cf20` with `censorship_off` clear.
-            let quad = Zone {
-                cam_from: 0,
-                cam_to: 0,
-                corners: [[-1, 1], [-1, -1], [1, 1], [1, -1]],
-            };
-            return Some(quad.contains_signed(x, z));
+            return Some(DIE_VIEW.contains_signed(x, z));
         }
         Some(self.view_quad_of(cut)?.contains_signed(x, z))
     }

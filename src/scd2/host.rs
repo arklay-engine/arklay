@@ -236,6 +236,9 @@ pub struct Re2State {
     pub music_set: bool,
     /// `Esp_`: the effect sprites.
     pub effects: crate::esp2::Effects,
+    /// The view of the cut on screen ([`crate::state::RoomState::shown_view`]),
+    /// as the engine leaves it for the bodies' draw.
+    pub shown_view: Option<crate::state::Zone>,
     /// `se_on`'s sounds, not yet played.
     pub sounds: Vec<SoundRequest>,
     /// The effects' sounds, not yet played: `Esp_`'s run after
@@ -1244,6 +1247,7 @@ impl Default for Re2State {
             music: Default::default(),
             music_set: false,
             effects: Default::default(),
+            shown_view: None,
             sounds: Vec::new(),
             effect_sounds: Vec::new(),
             scroll: 0,
@@ -2229,10 +2233,19 @@ impl Re2State {
                 }
             }
             zombie.compose_pulled(root);
+            let [x, _, z] = character.body.pos;
+            let view = self.shown_view;
+            let out_of_view = character.be_flg & 0x80000 != 0
+                || view.is_some_and(|view| !view.contains_signed(x, z));
             zombie.parts_down(
                 &mut character.work,
-                (slot as u8, character.be_flg),
-                character.body.angle,
+                &crate::zombie2::DrawnBody {
+                    slot: slot as u8,
+                    be_flg: character.be_flg,
+                    facing: character.body.angle,
+                    out_of_view,
+                    view,
+                },
                 &mut self.rnd,
                 &mut self.effects,
                 sca,
