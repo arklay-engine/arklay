@@ -101,6 +101,7 @@ frame_windows = [[350, 1799, 0.8]]
 expect = "match"
 record = "--start claire --warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 3 --give 0:3:200"
 
+# licker_204_kill_claire on the effect pool: the bite's blood turns by Claire's own `Timer0`, odd on 534
 [[run]]
 name = "esp_licker_204_kill_claire"
 ref = "licker_204_kill_claire"
@@ -113,7 +114,7 @@ setup_script = "licker_204_kill_claire.lua"
 input = "licker_204_kill.txt"
 input_shift = 344
 fields = "rng,esp"
-expect = { tick = 534, fields = ["esp84", "esp85", "esp86", "esp87", "esp88", "esp89", "esp90", "esp91", "esp92"], note = "the jump's bite's blood (FUN_00466100, kind 4 row 0 on the player's part 0) turns by the global word 0x98A048 << 11 (read at 0x466187); a licker's killing bite (0x465FED, Em_24's 0x46D60D), FUN_0049B130 and FUN_0049B230 and the alligator's FUN_004691C0 (0x469316, a 1) write it, and none of them runs before this bite, Claire's first hit. The original's blood is arklay's turned by 0x800 about her, which implies an odd value there on 534; arklay's per-licker turn is 0" }
+expect = "match"
 record = "--start claire --warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 3 --give 0:3:200"
 
 # Leon's shotgun (weapon 7) at the scene's licker, as licker_204_kill_claire: the shotgun's hits and death

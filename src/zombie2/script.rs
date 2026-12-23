@@ -783,6 +783,10 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("pl_damage_cnt", |_, e, ()| Ok(e.em().world.pl.damage_cnt));
+        methods.add_method_mut("pl_timer", |_, e, index: usize| {
+            let timer = e.em().world.pl.timers.get(index).copied();
+            timer.ok_or_else(|| mlua::Error::RuntimeError(format!("no timer {index}")))
+        });
         // The player's `Spd_x` and `Spd_z`.
         methods.add_method_mut("pl_set_speed_xz", |_, e, (x, z): (i16, i16)| {
             let spd = &mut e.em().world.pl.spd;
@@ -2888,6 +2892,7 @@ mod tests {
         function e:set_atd() w.atd = w.atd + 1 end
         function e:weapon() return 2 end
         function e:player_life() return 200 end
+        function e:pl_timer() return 0 end
         function e:touching() return SEES end
         function e:noise() return 0 end
         function e:distance() return 20000 end
@@ -3067,6 +3072,44 @@ mod tests {
                      w.vars = {{}}
                      tick()
                      assert(w.downs[2] == {bite}, tostring(w.downs[2]))"
+                ),
+            );
+        }
+    }
+
+    /// The bite's blood (`FUN_00466100`) is turned about the player by their
+    /// own `Timer0 << 0xb` (`0x98A048`, read at 0x466187): what their last
+    /// routine left there, and the side of a killing bite, which writes it
+    /// (0x465FED).
+    #[test]
+    fn the_bites_blood_turns_by_the_players_timer0() {
+        for (timer0, life, behind, turn) in [
+            (8, 200, false, 0),
+            (9, 200, false, 0x800),
+            (9, 200, true, 0x800),
+            (9, -5, false, 0),
+            (8, -5, true, 0x800),
+        ] {
+            run_licker(
+                "",
+                &format!(
+                    "tick()
+                     w.pl_timers = {{ [0] = {timer0} }}
+                     function e:pl_timer(i) return w.pl_timers[i] end
+                     function e:pl_set_timer(i, v) w.pl_timers[i] = v end
+                     function e:player_life() return {life} end
+                     function e:cdir_player() return {behind} end
+                     function e:pl_life_down() return 0 end
+                     function e:pl_damage_cnt() return 0 end
+                     function e:angle_to_player() return 0 end
+                     function e:move_cnt() return w.move_cnt end
+                     function e:distance() return 0x800 end
+                     function e:rotate(turn) w.turn = turn return 0, 0 end
+                     w.r = {{ [0] = 1, 0xA, 5, 0 }}
+                     w.move_no = VARIANT.clips.flight w.move_cnt = 0xA w.frame = 0
+                     w.vars = {{}}
+                     tick()
+                     assert(w.turn == {turn}, tostring(w.turn))"
                 ),
             );
         }
@@ -12776,6 +12819,28 @@ mod tests {
                     .any(|call| call.starts_with("call_effect(") && call.ends_with(",8,21,22)")),
                 "{log:?}"
             );
+        }
+
+        /// `FUN_0049b130` leaves the way from its part 3 to the player in the
+        /// player's `Timer0` (0x49B192).
+        #[test]
+        fn g3s_swipe_leaves_its_way_in_the_players_timer0() {
+            let setup = format!(
+                "{BODY} w.r = {{ [0] = 1, 4, 1, 0 }} SEQ = 0x10000
+                 function e:rot_apply() return 5000, 0, 8000 - 0x40D8 end
+                 function e:part_point() return 5000, 0, 8000 - 0x40D8 end
+                 function e:pos() return 5000, 0, 8000 - 0x40D8 end
+                 function e:drawn_part_point(part) return 5000 + part, 0, 8000 - 0x40D8 end
+                 function e:direction(x, z, px, pz) return x * 8 + z * 4 + px * 2 + pz end"
+            );
+            let way = 5003 * 8 + (8000 - 0x40D8) * 4;
+            let swipe = |setup: &str| run(&g3(), setup, 1, &["pl_set_timer"]).1;
+            let (lua, _) = run(&g3(), &setup, 1, &[]);
+            let to: i64 = eval(&lua, "local x, _, z = e:player_pos() return x * 2 + z");
+            assert_eq!(swipe(&setup), [format!("pl_set_timer(0,{})", way + to)]);
+            // A kill leaves it as it was (0x49B163).
+            let kill = format!("{setup} function e:pl_life_down() return 2 end");
+            assert!(swipe(&kill).is_empty());
         }
 
         /// The room shakes on through a hit and the death as in the move

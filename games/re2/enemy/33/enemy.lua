@@ -736,6 +736,12 @@ local function swipe_hit(e, side)
         e:pl_set_routine(3, 0, 0, 0)
         return -1
     end
+    -- The way to them from part 3, as the last draw left it, is left in their `Timer0`.
+    local x, _, z = e:drawn_part_point(3, 0, 0, 0)
+    if x then
+        local px, pz = player_xz(e)
+        e:pl_set_timer(0, e:direction(x, z, px, pz))
+    end
     local same = e:cdir_player() and 1 or 0
     if e:var(B221) == 0 then
         e:pl_set_routine(5, same, 0, 0)
