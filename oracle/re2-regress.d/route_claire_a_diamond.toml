@@ -133,8 +133,9 @@ record = "--start claire --warp 108:-19920:0:-21250:2048:0 --flag 3:100 --flag 4
 # joined on from each room's hand back, with 109's crows, 107 made again for the route's zombies and 108's status screen
 # closed. The voice lines end by the recording's clock, so the run takes their lengths from the reference.
 # The doors' ticks and `hk` and the objects over each load match (the trace reads RE 2's `Rnd` live on a door's
-# tick and the previous room's objects until `Set_room`'s load, #726). The worst frames are 26697 (115) and 46551
-# (10A), two ticks after a window's close (#752), and 41285, 108's stairs door into 107 (#676).
+# tick and the previous room's objects until `Set_room`'s load, #726). The worst frames were 26697 (115) and 46551
+# (10A), two ticks after a window's close: the reference's pictures there are the tick before's, taken late, and the
+# runner leaves them out (#752). Then 41285, 108's stairs door into 107 (#676).
 [[run]]
 name = "route_claire_a_diamond"
 room = "new"
