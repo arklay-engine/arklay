@@ -3,6 +3,7 @@
 
 use crate::enemy::EntityModelCache;
 use crate::game::GameState;
+use crate::hair2::Hair;
 use crate::model::{Clip, Emd, Keyframe};
 use crate::pack::Pack;
 use crate::player2::{self, Banks, Tick};
@@ -116,7 +117,7 @@ pub fn tick(
             character.work.drawn_parts.clone_from(&character.work.parts);
             let arrived = if player2::in_special(&character.work) {
                 spl_sp_move(game, &mut character, &tick, slot);
-                spl_by_id(game, &mut character);
+                spl_by_id(game, &mut character, &tick);
                 None
             } else {
                 spl(game, &mut character, &tick)
@@ -2814,19 +2815,21 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
     } else {
         None
     };
-    spl_by_id(game, character);
+    spl_by_id(game, character, tick);
     arrived
 }
 
 /// The table at `0x53CB58`.
-fn spl_by_id(game: &mut GameState, character: &mut Character) {
+fn spl_by_id(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) {
     // `_Spl`'s call by `Id`, after the routine.
     if character.id == MARVIN {
         spl_mv4a(character);
     }
     let zapping = game.re2.flag(29, 5) || game.re2.flag(29, 15);
     spl_change(character, zapping);
-    if kami_rot05(character.id, game) {
+    let hair = hair_of(character.id, game);
+    player2::swing_character_hair(&mut character.work, &mut character.body, tick, hair);
+    if hair.is_some() {
         game.re2.player.kami_rot05 = true;
     }
 }
@@ -2842,17 +2845,10 @@ fn spl_cry(game: &mut GameState, be_flg: u32, sound: u32, at: [i32; 3]) {
     }
 }
 
-/// Whether `_Spl`'s call by `Id` (the table at `0x53CA58`) swings hair with
-/// `Kami_rot05`, which also composes the player's head
-/// ([`player2::kami_rot05_neck`]): `Spl_mv51`'s `Op_PartsSort05` for the odd
-/// ids from 0x51 to 0x5B (Claire), and Sherry's `Spl_mv45` (0x45 and 0x4F)
-/// when `fg_common`'s 0xFF is up (`Op_PartsSort06`).
-fn kami_rot05(id: u8, game: &GameState) -> bool {
-    match id {
-        0x51..=0x5B => id & 1 == 1,
-        0x45 | 0x4F => game.re2.flag(crate::scd2::host::COMMON_BANK, 0xFF),
-        _ => false,
-    }
+/// The hair `_Spl`'s call by `Id` swings with `Kami_rot05`, which also
+/// composes the player's head ([`player2::kami_rot05_neck`]).
+fn hair_of(id: u8, game: &GameState) -> Option<Hair> {
+    Hair::of_character(id, game.re2.flag(crate::scd2::host::COMMON_BANK, 0xFF))
 }
 
 /// The partner's `Ground`, which `Game_loop` wrote after the last tick's
@@ -3593,16 +3589,16 @@ pub(crate) mod tests {
     #[test]
     fn the_npcs_that_write_the_players_head_on_load() {
         let mut game = GameState::default();
-        assert!(kami_rot05(0x51, &game));
-        assert!(kami_rot05(0x5B, &game));
-        assert!(!kami_rot05(0x50, &game));
-        assert!(!kami_rot05(0x5C, &game));
-        assert!(!kami_rot05(0x45, &game));
-        assert!(!kami_rot05(0x4F, &game));
+        assert_eq!(hair_of(0x51, &game), Some(Hair::Ponytail));
+        assert_eq!(hair_of(0x5B, &game), Some(Hair::Ponytail));
+        assert_eq!(hair_of(0x50, &game), None);
+        assert_eq!(hair_of(0x5C, &game), None);
+        assert_eq!(hair_of(0x45, &game), None);
+        assert_eq!(hair_of(0x4F, &game), None);
         game.re2.set_flag(crate::scd2::host::COMMON_BANK, 0xFF, 1);
-        assert!(kami_rot05(0x45, &game));
-        assert!(kami_rot05(0x4F, &game));
-        assert!(!kami_rot05(0x47, &game));
+        assert_eq!(hair_of(0x45, &game), Some(Hair::Waist));
+        assert_eq!(hair_of(0x4F, &game), Some(Hair::Waist));
+        assert_eq!(hair_of(0x47, &game), None);
     }
 
     #[test]

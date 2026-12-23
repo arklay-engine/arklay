@@ -9,6 +9,7 @@
 //!
 //! What isn't ported is in `oracle/re2-deviations.md`.
 
+use crate::hair2::Hair;
 use crate::model::{Clip, ClipFrame, Keyframe, Skeleton};
 use crate::player::{self, ClipSource, Input, Options, PlayerState};
 use crate::state::{RoomState, ScaRect};
@@ -523,6 +524,11 @@ pub struct Work {
     /// A scene character's `Spl_mv51` ran `Kami_rot05` this pass, which
     /// composes the player's part 8 ([`kami_rot05_neck`]).
     pub kami_rot05: bool,
+    /// The hair that swings behind the body's moves (`Kami_rot05`).
+    pub hair: crate::hair2::Strands,
+    /// `Cdir_y` of part 0 and part 8 as the last draw found them, part 8's
+    /// with the neck's turn: what the hair turns with.
+    pub(crate) hair_yaws: [i16; 2],
     /// `Spl_sp44_00`'s weight of part 0 and its twin (their `pSa_dat_head`'s
     /// word 3, or `Spl_sp40_00`'s word 4).
     pub(crate) sp_weight: i16,
@@ -1485,6 +1491,20 @@ pub(crate) struct Magazine {
     bounces: u8,
 }
 
+#[cfg(test)]
+impl Magazine {
+    /// One at rest there.
+    pub(crate) fn at(matrix: Matrix) -> Self {
+        Self {
+            matrix,
+            speed: [0; 2],
+            ground: 0,
+            fall: 0,
+            bounces: 0,
+        }
+    }
+}
+
 impl Work {
     /// `Om_move`'s end with no `pOn_om`: `Status_flg` loses `0x0600`, which
     /// `Set_room` clears with `pOn_om` too.
@@ -1635,6 +1655,8 @@ impl Default for Work {
             drawn_parts: Vec::new(),
             drawn_turn: None,
             kami_rot05: false,
+            hair: Default::default(),
+            hair_yaws: [0; 2],
             sp_weight: 0,
             sp_timer3: 0,
             part_rgb: [DEFAULT_PART_RGB; 32],
@@ -1757,6 +1779,11 @@ impl Work {
             },
             first_move: self.first_move,
             drawn_turn: self.drawn_turn,
+            hair: {
+                let mut hair = self.hair.clone();
+                hair.init();
+                hair
+            },
             // `Pl_init` clears only the parts' `Cdir`, not the body's.
             tilt: self.tilt,
             // `Pl_init` sizes `Atd[0]` but leaves where it stands: the bodies
@@ -2559,6 +2586,44 @@ pub(crate) fn latch_drawn(work: &mut Work, player: &mut PlayerState, tick: &Tick
     latch_stopped(work, player, tick);
 }
 
+/// `Pl_before`, `Game_loop`'s call before it draws the player: the hair
+/// swings from the parts' places this tick.
+pub fn swing_player_hair(work: &mut Work, angle: u16, hair: Option<Hair>) {
+    let parent = hair.and_then(|hair| work.workm(hair.parent()));
+    let yaw = hair_yaw(hair, work.hair_yaws, angle);
+    work.hair.swing(hair, parent, yaw);
+}
+
+/// `Spl_mv51` or `Spl_mv45` in a scene character's own move: the hair swings
+/// from where its pose has it before the room pushes it.
+pub(crate) fn swing_character_hair(
+    work: &mut Work,
+    player: &mut PlayerState,
+    tick: &Tick<'_>,
+    hair: Option<Hair>,
+) {
+    Mover {
+        work,
+        player,
+        tick,
+        rnd: crate::zombie2::Rnd::default(),
+        arrived: None,
+        stairs: None,
+        scene_climb: None,
+    }
+    .swing_hair(hair);
+}
+
+/// The way the hair faces: `Op_PartsSort05` adds part 8's yaw to part 0's
+/// and the body's, `Op_PartsSort06` doesn't.
+fn hair_yaw(hair: Option<Hair>, [root, head]: [i16; 2], angle: u16) -> i16 {
+    let yaw = root.wrapping_add(angle as i16);
+    match hair {
+        Some(Hair::Ponytail) => yaw.wrapping_add(head),
+        _ => yaw,
+    }
+}
+
 /// Extreme Battle's door (`Ex_door`) starts a clip of the bank the
 /// player's routines play from (`pKan_t_ptr`, the held weapon's):
 /// `Move_no`, `Move_cnt` 0 and `Hokan_flg`, the routines left as they
@@ -2630,6 +2695,7 @@ pub fn pl_init(work: &mut Work) {
     work.neck.joint = None;
     work.neck.turn = [0; 2];
     work.neck.target = None;
+    work.hair.init();
     work.init_pose = true;
 }
 
@@ -4347,6 +4413,27 @@ impl Mover<'_, '_> {
         self.work.parts_angle = self.player.angle;
         self.work.parts_at = Some(self.player.pos);
         self.work.drawn_turn = Some(turn);
+        self.work.hair_yaws = self.hair_yaws();
+    }
+
+    /// `Op_PartsSort05` or `Op_PartsSort06` on the current pose.
+    pub(crate) fn swing_hair(&mut self, hair: Option<Hair>) {
+        let parts = hair.map_or_else(Vec::new, |_| self.posed_parts());
+        let parent = hair.and_then(|hair| parts.get(hair.parent()).copied().flatten());
+        let yaw = hair_yaw(hair, self.hair_yaws(), self.player.angle);
+        self.work.hair.swing(hair, parent, yaw);
+    }
+
+    /// `Cdir_y` of part 0 and part 8, with the turn `Rot_neck` keeps apart
+    /// from part 8's (`Free[0]`) unless `Neck_flg`'s 1 leaves it out.
+    fn hair_yaws(&self) -> [i16; 2] {
+        let rotations = self.posed_rotations();
+        let yaw = |part: usize| rotations.get(part).map_or(0, |turn: &[i16; 3]| turn[1]);
+        let neck = match self.work.neck.flags & 1 {
+            0 => self.work.neck.turn[0],
+            _ => 0,
+        };
+        [yaw(0), yaw(NECK_JOINT).wrapping_add(neck)]
     }
 
     /// Every part's `Workm` on the current pose, with the neck's turn on its
@@ -9711,6 +9798,14 @@ pub(crate) struct Matrix {
 }
 
 impl Matrix {
+    /// The matrix as the draw has its joints, turned with Y flipped.
+    pub(crate) fn drawn(&self) -> crate::anim::Mat4x3 {
+        crate::anim::Mat4x3 {
+            r: flip_y(self.m.map(|row| row.map(i32::from))),
+            t: self.t,
+        }
+    }
+
     /// `MulLMatrix`: `self` as seen from `root`.
     pub(crate) fn relative_to(&self, root: &Matrix) -> Matrix {
         let transposed: [[i16; 3]; 3] =
@@ -11391,6 +11486,89 @@ mod tests {
         neck.apply(&mut pose);
         assert_eq!(pose, rest);
         assert_eq!((neck.turn[0], neck.turn_two), (0x60, Some(0x60)));
+    }
+
+    /// The hair faces the way `Op_PartsSort05` adds up: the body's yaw, part
+    /// 0's, part 8's and, unless `Neck_flg`'s 1 leaves it out, the neck's
+    /// turn. Sherry's leaves part 8 out.
+    #[test]
+    fn the_hair_faces_the_way_of_the_body_and_its_head() {
+        let mut setup = Setup::new(0);
+        setup.skeleton.relative = vec![[0; 3]; NECK_JOINT + 1];
+        setup.skeleton.children = vec![vec![NECK_JOINT as u8]];
+        let mut rotations = vec![[0; 3]; NECK_JOINT + 1];
+        rotations[0] = [7, 100, 0];
+        rotations[NECK_JOINT] = [9, 20, 0];
+        let clip = Clip {
+            frames: vec![ClipFrame::default()],
+        };
+        let pose = Keyframe {
+            offset: [0; 3],
+            vertex: [0; 3],
+            rotations,
+        };
+        setup.player.angle = 1000;
+        setup.work.neck.turn = [3, 0];
+        let clips = vec![clip.clone(), clip.clone(), clip];
+        let keyframes = vec![pose];
+        let bank: (&[Clip], &[Keyframe]) = (&clips, &keyframes);
+        let tick = Tick {
+            room: &setup.room,
+            skeleton: &setup.skeleton,
+            morphs: &[],
+            banks: Banks {
+                pld: bank,
+                weapon: bank,
+                room: bank,
+                held: bank,
+            },
+            input: Input::default(),
+            options: Options::default(),
+            id: 1,
+            life: 200,
+            poisoned: false,
+            stopped: false,
+            weapon: setup.weapon,
+            necks: [None; NECK_WORKS],
+            targets: &[],
+            neck_targets: &[],
+            enemies: 0,
+            pushing: false,
+            objects: &[],
+            bodies: &[],
+            key_trg: 0,
+            player_angle: None,
+        };
+        let mut yaws = |flags: u8| {
+            setup.work.neck.flags = flags;
+            pose_init(&mut setup.work, &mut setup.player, &tick);
+            setup.work.hair_yaws
+        };
+        assert_eq!(yaws(0), [100, 23]);
+        assert_eq!(yaws(1), [100, 20]);
+        assert_eq!(hair_yaw(Some(Hair::Ponytail), [100, 23], 1000), 1123);
+        assert_eq!(hair_yaw(Some(Hair::Waist), [100, 23], 1000), 1100);
+        assert_eq!(hair_yaw(None, [100, 23], 1000), 1100);
+    }
+
+    /// `Pl_init` runs on a door and as the status screen closes: the hair
+    /// stops ([`crate::hair2::Strands::init`]).
+    #[test]
+    fn pl_init_stops_the_hair() {
+        let mut work = Work::default();
+        for at in 0..4 {
+            let parent = Matrix {
+                m: rot_matrix([0; 3]),
+                t: [at * 100, 0, 0],
+            };
+            work.hair.swing(Some(Hair::Ponytail), Some(parent), 50);
+        }
+        let mut stopped = work.hair.clone();
+        stopped.init();
+        assert_ne!(stopped, work.hair);
+        assert_eq!(work.entering_room().hair, stopped);
+        pl_init(&mut work);
+        assert_eq!(work.hair, stopped);
     }
 
     /// `Pl_init` stands the player on the weapon bank's idle, not the body's:

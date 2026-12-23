@@ -404,12 +404,7 @@ impl PageModel {
         model
             .with(assets, |mover, _| mover.posed_parts())
             .into_iter()
-            .map(|part| {
-                part.map_or_else(crate::anim::Mat4x3::default, |part| crate::anim::Mat4x3 {
-                    r: part.m.map(|row| row.map(i32::from)),
-                    t: part.t,
-                })
-            })
+            .map(|part| part.map_or_else(crate::anim::Mat4x3::default, |part| part.drawn()))
             .collect()
     }
 
