@@ -1197,7 +1197,7 @@ impl Zombie {
         stretches
     }
 
-    /// [`Self::stretches`] on the pose a frame draws.
+    /// `Self::stretches` on the pose a frame draws.
     pub fn stretch_locals(&self, children: &[Vec<u8>], local: &mut [Mat4x3]) {
         for (part, by) in self.stretches(children) {
             if let Some(local) = local.get_mut(usize::from(part)) {
