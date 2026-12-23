@@ -1,0 +1,58 @@
+# START pressed under a room's entry fade with a second player in the room who isn't following (#987, part 2): Leon in 304 by door 3 (`leon_a_304_404`'s warp and flags), where `main_00` has placed Ada on the walkway (`Type` 8) and her rejoin (3:97) hasn't run. The warp's hand back sets the entry fade on 343 (`Fade_set(0x200, -0x1800)`), and `System_trans` takes it below zero at the end of 347. The press is taken at once; `Game_loop`'s mode 1 then waits for that fade's end (`Fade_status(0)`) before it sets the screen's own fade out, and mode 2 waits for the fade out, three passes. Every one of those passes runs the room stopped, and her `_Spl` still counts its `Root_ck` turn (`spl`) on each
+
+# START on 345: mode 1 waits on 346 and 347, so five stopped passes, 346 to 350; START closes the screen on 440
+[[run]]
+name = "ada_304_start_fade"
+room = "304"
+sound = false
+setup_script = "leon_a_304_404.lua"
+input = "ada_304_start_fade.txt"
+input_shift = 344
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm*,espn,espk"
+frames = [344, 599]
+frame_stride = 8
+# 0.20 measured
+frame_max_mean = 0.3
+# Ada (id 65) placed and not following (`Type` 0x5080), and the screen opened
+requires = ["es[0] == 65", "spl[0] == 5080", "ib[4] == 3"]
+expect = "match"
+record = "--warp 304:-25115:-7200:-25982:3096:0 --flag 3:33 --flag 3:64 --flag 3:65 --flag 3:66 --flag 3:67 --flag 3:98 --flag 3:101 --flag 3:102 --flag 3:103 --flag 3:104 --flag 3:128 --flag 3:129 --flag 3:130 --flag 3:131 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:18 --flag 4:19 --flag 4:23 --flag 4:24 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:36 --flag 4:38 --flag 4:39 --flag 4:43 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:53 --flag 4:55 --flag 4:57 --flag 4:58 --flag 4:59 --flag 4:69 --flag 4:70 --flag 4:72 --flag 4:74 --flag 4:75 --flag 4:76 --flag 4:84 --flag 4:85 --flag 4:86 --flag 4:89 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:146 --flag 4:147 --flag 4:148 --flag 4:152 --flag 4:153 --flag 4:193 --flag 6:19 --flag 6:51 --flag 6:52 --flag 6:54 --flag 6:55 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:81 --flag 6:82 --flag 6:83 --flag 6:85 --flag 6:91 --flag 6:92 --flag 6:93 --flag 6:98 --flag 6:103 --flag 6:104 --flag 6:112 --flag 6:114 --flag 6:115 --flag 6:116 --flag 6:131 --flag 6:133 --flag 6:148 --flag 6:157 --flag 6:170 --flag 6:171 --flag 6:207 --flag 6:208 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:21 --flag 8:31 --flag 8:32 --flag 8:34 --flag 8:40 --flag 8:44 --flag 8:55 --flag 8:56 --flag 8:57 --flag 8:58 --flag 8:59 --flag 8:85 --flag 8:93 --flag 8:95 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:108 --flag 8:113 --flag 8:117 --flag 8:118 --flag 8:119 --flag 8:124 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:188 --flag 8:195 --flag 31:3 --flag 31:4 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:12 --flag 31:13 --flag 31:15 --flag 31:16 --flag 31:17 --flag 31:19 --flag 31:23 --flag 31:27 --flag 31:28 --flag 31:29 --life 141 --give 0:0x02:10 --give 2:0x5C:1 --give 3:0x05:1 --box 3:0x32:1 --box 4:0x1E:3"
+
+# START on 346: mode 1 waits on 347, so four stopped passes, 347 to 350; START closes the screen on 440
+[[run]]
+name = "ada_304_start_fade_346"
+room = "304"
+sound = false
+setup_script = "leon_a_304_404.lua"
+input = "ada_304_start_fade_346.txt"
+input_shift = 344
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm*,espn,espk"
+frames = [344, 599]
+frame_stride = 8
+# 0.20 measured
+frame_max_mean = 0.3
+# Ada (id 65) placed and not following (`Type` 0x5080), and the screen opened
+requires = ["es[0] == 65", "spl[0] == 5080", "ib[4] == 3"]
+expect = "match"
+record = "--warp 304:-25115:-7200:-25982:3096:0 --flag 3:33 --flag 3:64 --flag 3:65 --flag 3:66 --flag 3:67 --flag 3:98 --flag 3:101 --flag 3:102 --flag 3:103 --flag 3:104 --flag 3:128 --flag 3:129 --flag 3:130 --flag 3:131 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:18 --flag 4:19 --flag 4:23 --flag 4:24 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:36 --flag 4:38 --flag 4:39 --flag 4:43 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:53 --flag 4:55 --flag 4:57 --flag 4:58 --flag 4:59 --flag 4:69 --flag 4:70 --flag 4:72 --flag 4:74 --flag 4:75 --flag 4:76 --flag 4:84 --flag 4:85 --flag 4:86 --flag 4:89 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:146 --flag 4:147 --flag 4:148 --flag 4:152 --flag 4:153 --flag 4:193 --flag 6:19 --flag 6:51 --flag 6:52 --flag 6:54 --flag 6:55 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:81 --flag 6:82 --flag 6:83 --flag 6:85 --flag 6:91 --flag 6:92 --flag 6:93 --flag 6:98 --flag 6:103 --flag 6:104 --flag 6:112 --flag 6:114 --flag 6:115 --flag 6:116 --flag 6:131 --flag 6:133 --flag 6:148 --flag 6:157 --flag 6:170 --flag 6:171 --flag 6:207 --flag 6:208 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:21 --flag 8:31 --flag 8:32 --flag 8:34 --flag 8:40 --flag 8:44 --flag 8:55 --flag 8:56 --flag 8:57 --flag 8:58 --flag 8:59 --flag 8:85 --flag 8:93 --flag 8:95 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:108 --flag 8:113 --flag 8:117 --flag 8:118 --flag 8:119 --flag 8:124 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:188 --flag 8:195 --flag 31:3 --flag 31:4 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:12 --flag 31:13 --flag 31:15 --flag 31:16 --flag 31:17 --flag 31:19 --flag 31:23 --flag 31:27 --flag 31:28 --flag 31:29 --life 141 --give 0:0x02:10 --give 2:0x5C:1 --give 3:0x05:1 --box 3:0x32:1 --box 4:0x1E:3"
+
+# START on 347: the fade's last step, so mode 1 doesn't wait: the three stopped passes of a START outside a fade, 348 to 350; START closes the screen on 440
+[[run]]
+name = "ada_304_start_fade_2"
+room = "304"
+sound = false
+setup_script = "leon_a_304_404.lua"
+input = "ada_304_start_fade_2.txt"
+input_shift = 344
+ticks = 600
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm*,espn,espk"
+frames = [344, 599]
+frame_stride = 8
+# 0.20 measured
+frame_max_mean = 0.3
+# Ada (id 65) placed and not following (`Type` 0x5080), and the screen opened
+requires = ["es[0] == 65", "spl[0] == 5080", "ib[4] == 3"]
+expect = "match"
+record = "--warp 304:-25115:-7200:-25982:3096:0 --flag 3:33 --flag 3:64 --flag 3:65 --flag 3:66 --flag 3:67 --flag 3:98 --flag 3:101 --flag 3:102 --flag 3:103 --flag 3:104 --flag 3:128 --flag 3:129 --flag 3:130 --flag 3:131 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:18 --flag 4:19 --flag 4:23 --flag 4:24 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:36 --flag 4:38 --flag 4:39 --flag 4:43 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:53 --flag 4:55 --flag 4:57 --flag 4:58 --flag 4:59 --flag 4:69 --flag 4:70 --flag 4:72 --flag 4:74 --flag 4:75 --flag 4:76 --flag 4:84 --flag 4:85 --flag 4:86 --flag 4:89 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:146 --flag 4:147 --flag 4:148 --flag 4:152 --flag 4:153 --flag 4:193 --flag 6:19 --flag 6:51 --flag 6:52 --flag 6:54 --flag 6:55 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:81 --flag 6:82 --flag 6:83 --flag 6:85 --flag 6:91 --flag 6:92 --flag 6:93 --flag 6:98 --flag 6:103 --flag 6:104 --flag 6:112 --flag 6:114 --flag 6:115 --flag 6:116 --flag 6:131 --flag 6:133 --flag 6:148 --flag 6:157 --flag 6:170 --flag 6:171 --flag 6:207 --flag 6:208 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:21 --flag 8:31 --flag 8:32 --flag 8:34 --flag 8:40 --flag 8:44 --flag 8:55 --flag 8:56 --flag 8:57 --flag 8:58 --flag 8:59 --flag 8:85 --flag 8:93 --flag 8:95 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:108 --flag 8:113 --flag 8:117 --flag 8:118 --flag 8:119 --flag 8:124 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:188 --flag 8:195 --flag 31:3 --flag 31:4 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:12 --flag 31:13 --flag 31:15 --flag 31:16 --flag 31:17 --flag 31:19 --flag 31:23 --flag 31:27 --flag 31:28 --flag 31:29 --life 141 --give 0:0x02:10 --give 2:0x5C:1 --give 3:0x05:1 --box 3:0x32:1 --box 4:0x1E:3"

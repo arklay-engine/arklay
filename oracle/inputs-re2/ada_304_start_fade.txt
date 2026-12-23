@@ -1,0 +1,5 @@
+# ada_304_start_fade: Leon in 304 by door 3 with Ada placed on the walkway and not following, the entry fade set on 343: START on 345 (mode 1 waits on 346 and 347, so five stopped passes, 346 to 350), and START again on 440 to close the screen
+345 start
+349
+440 start
+444
