@@ -539,23 +539,36 @@ mod tests {
 
     /// `ExPl_sort`'s parts: Claire's five past the skeleton follow it
     /// (15 to 19), and a model with fewer meshes than parts is cut to them
-    /// (Ada's part 15, which isn't drawn).
+    /// (Ada's part 15, which isn't drawn). On a body that leans, each part
+    /// is where the draw's own product puts it.
     #[test]
     fn the_sort_adds_claires_parts_and_cuts_to_the_mesh() {
         let mut claire = ExModel::new(2);
-        let wide = assets(15, 20);
+        let mut wide = assets(15, 20);
+        let body = std::sync::Arc::get_mut(&mut wide.body).unwrap();
+        body.skeleton.relative[8] = [30, -1000, 0];
+        body.skeleton.relative[11] = [300, -500, 100];
+        for keyframe in &mut body.keyframes {
+            keyframe.rotations = vec![[0x180, 0, 0x90]];
+        }
         claire.animate(Some(&wide));
         let joints = claire.sort(&wide);
         assert_eq!(joints.len(), 20);
         assert_eq!(claire.light_root(), joints[0].t);
         // The chain hangs from the head (part 8) and the last part from the
         // right hand (part 11), each at its place on its parent.
-        let on = |parent: usize, at: [i32; 3]| {
-            let p = joints[parent];
-            [0, 1, 2].map(|row| p.t[row] + (0..3).map(|k| (p.r[row][k] * at[k]) >> 12).sum::<i32>())
+        let hangs = |part: usize, parent: usize, t: [i32; 3]| {
+            let r = crate::anim::IDENTITY_MATRIX;
+            let on = crate::anim::compose(&joints[parent], &crate::anim::Mat4x3 { r, t }).t;
+            let off = (0..3).map(|axis| (joints[part].t[axis] - on[axis]).abs());
+            assert!(off.max() <= Some(2), "{part}: {:?} {on:?}", joints[part].t);
         };
-        assert_eq!(joints[15].t, on(8, [-40, -368, 0]));
-        assert_eq!(joints[19].t, on(11, [0x40, 0x3C0, 0]));
+        hangs(8, 0, [30, -1000, 0]);
+        hangs(11, 0, [300, -500, 100]);
+        hangs(15, 8, [-40, -368, 0]);
+        hangs(19, 11, [0x40, 0x3C0, 0]);
+        let lean = joints[0].r[1][2].abs().min(joints[0].r[1][0].abs());
+        assert!(lean > 100, "it leans: {:?}", joints[0].r);
         let mut leon = ExModel::new(1);
         let narrow = assets(15, 14);
         leon.animate(Some(&narrow));

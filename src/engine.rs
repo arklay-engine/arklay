@@ -9884,8 +9884,8 @@ impl GameSession {
 
     /// The rest of a `Game_loop` frame under `fg_stop` that shows the room
     /// (the get-item window's and the status screen's open and close): the
-    /// draw pass runs each body's `pTbefore_func` (`Em22_before`'s `Rnd`)
-    /// before `Joint_trans2`, and `Esp_move` runs at the frame's end
+    /// draw pass runs each body's `pTbefore_func` (`Em22_before`'s `Rnd`,
+    /// the player's `Pl_before`) before `Joint_trans2`, and `Esp_move` runs at the frame's end
     /// (`DWORD_00991fc0 |= 1`), only the kinds that move while stopped when
     /// `stopped`, and none once the self-destruct's time is up.
     fn re2_stopped_frame_draw(&mut self, stopped: bool) {
@@ -9903,6 +9903,7 @@ impl GameSession {
             .object_records
             .clone_from(&self.game.objects.records);
         self.game.re2.tick_before();
+        swing_player_hair(&mut self.game, self.player.angle, true);
         if self.game.re2.clock.stopped {
             return;
         }
@@ -23874,7 +23875,7 @@ fn tick_room_timed(
             context.game.re2_status_start_dropped =
                 std::mem::take(&mut context.game.re2_status_start);
             // The frame is drawn all the same.
-            swing_player_hair(context.game, context.player.angle);
+            swing_player_hair(context.game, context.player.angle, false);
             return None;
         }
         context.game.re2.shown_cut = context.room.current_cut as u8;
@@ -24140,6 +24141,8 @@ fn tick_room_timed(
                     .sounds
                     .push(crate::scd2::host::SoundRequest::new(id, [0; 3]));
             }
+            // The rest of the tick is its draw, under the stop just raised.
+            swing_player_hair(context.game, context.player.angle, true);
             return context.game.transition.take();
         }
     }
@@ -24504,7 +24507,7 @@ fn tick_room_timed(
         context
             .game
             .om_trans_old((context.player.pos, context.player.angle));
-        swing_player_hair(context.game, context.player.angle);
+        swing_player_hair(context.game, context.player.angle, false);
         crate::character2::keep_old_boxes(context.game, context.player.pos);
     }
     context.game.apply_stair_state(context.player);
@@ -25713,13 +25716,14 @@ fn player_clip_bank<'a>(
     }
 }
 
-/// `Game_loop`'s `Pl_before`, for a player in play. `fg_stop`'s top bit holds
-/// Claire's ponytail, and not Sherry's part: a script's own stop, and the one
-/// a door has up from the tick it is taken to the one it hands back on.
-fn swing_player_hair(game: &mut game::GameState, angle: u16) {
+/// `Game_loop`'s `Pl_before`, on every frame that draws the player. `fg_stop`'s
+/// top bit holds Claire's ponytail, and not Sherry's part: a script's own stop,
+/// the one a door has up from the tick it is taken to the one it hands back on,
+/// and a screen's (`screen`), from START's tick to the return's.
+fn swing_player_hair(game: &mut game::GameState, angle: u16, screen: bool) {
     let door = game.transition_door.is_some();
     let re2 = &mut game.re2;
-    let stopped = door || re2.player_move_stopped() || re2.objects_key_stop;
+    let stopped = screen || door || re2.player_move_stopped() || re2.objects_key_stop;
     let waist = re2.flag(crate::scd2::host::COMMON_BANK, 0xFF);
     let hair = crate::hair2::Hair::of_player(re2.pl_id, waist);
     if re2.player.be_flg & 1 == 0 || (stopped && hair != Some(crate::hair2::Hair::Waist)) {
@@ -31938,7 +31942,7 @@ mod tests {
             game.re2.player.be_flg |= 1;
             game.re2.set_flag(crate::scd2::host::COMMON_BANK, 0xFF, 1);
             set(&mut game);
-            swing_player_hair(&mut game, 0);
+            swing_player_hair(&mut game, 0, false);
             game.re2.player.hair.worlds().count()
         };
         let stop = |game: &mut game::GameState| *game.re2.fg_stop_mut() = 0x8000_0000;
@@ -31955,6 +31959,74 @@ mod tests {
         }
         let out: Set<'_> = &|game| game.re2.player.be_flg &= !1;
         assert_eq!((swings(1, out), swings(0xF, out)), (0, 0));
+    }
+
+    /// START's tick, the frames that fade to its screen and the one that
+    /// returns draw the player, so Sherry's part swings on each of them; the
+    /// ponytail is held from START's tick on.
+    #[test]
+    fn re2_sherrys_part_swings_on_the_frames_a_screen_stops() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        for (id, swings) in [(1, false), (0xF, true)] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.room_fade = transition::Fade::inactive();
+            session.game.re2.pl_id = id;
+            session
+                .game
+                .re2
+                .set_flag(crate::scd2::host::COMMON_BANK, 0xFF, 1);
+            hang_player_parts(&mut session.game);
+            re2_tick(&mut session, &pack, UiInput::default());
+            let hair = |session: &GameSession| session.game.re2.player.hair.clone();
+            let mut last = hair(&session);
+            session.game.message_flags |= START_MESSAGE_BITS;
+            let mut frames = 0;
+            while session.menu.is_none() && frames < 12 {
+                let draws = session.re2_stopped_frame_draws.len();
+                let start = frames == 0;
+                re2_tick(
+                    &mut session,
+                    &pack,
+                    UiInput {
+                        start,
+                        any: start,
+                        ..UiInput::default()
+                    },
+                );
+                let drawn = frames == 0 || session.re2_stopped_frame_draws.len() > draws;
+                assert_eq!(hair(&session) != last, drawn && swings, "{id} {frames}");
+                last = hair(&session);
+                frames += 1;
+            }
+            assert!(session.menu.is_some(), "the status screen is up");
+            assert_eq!(session.re2_stopped_frame_draws, [true, true, true]);
+            session.return_re2_room(&pack);
+            let mut stopped = last.clone();
+            stopped.init();
+            assert_eq!(hair(&session) != stopped, swings, "{id}: the return");
+        }
+    }
+
+    /// The self-destruct's time being up stops the room and not its draw.
+    #[test]
+    fn re2_the_hair_swings_on_the_ticks_the_clock_stops() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 0);
+        session.game.re2.pl_id = 1;
+        hang_player_parts(&mut session.game);
+        while !session.game.re2.clock.stopped {
+            re2_tick(&mut session, &pack, UiInput::default());
+        }
+        let mut last = session.game.re2.player.hair.clone();
+        assert_eq!(last.worlds().count(), 4);
+        for _ in 0..3 {
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_ne!(session.game.re2.player.hair, last);
+            last = session.game.re2.player.hair.clone();
+        }
     }
 
     /// `Set_door` keeps the room a door leaves in `scd_var_last_rdt`
@@ -53364,9 +53436,14 @@ end
             m: crate::player2::rot_matrix([0; 3]),
             t: [x, 0, 1500],
         };
-        // The columns painted by `body` with its one mesh at `object` of
-        // `count`, the hair hung on `x`.
-        let painted = |player: bool, object: usize, count: usize, hair: bool, drop: bool| {
+        // The columns painted by `body` with `shape` at `object` of `count`
+        // meshes, `hair` hung on the middle and `drop` the magazine.
+        let columns = |player: bool,
+                       shape: &crate::model::TmdObject,
+                       object: usize,
+                       count: usize,
+                       hair: bool,
+                       drop: Option<crate::player2::Matrix>| {
             let mut body = body.clone();
             body.mesh.objects = vec![crate::model::TmdObject::default(); count];
             body.mesh.objects[object] = shape.clone();
@@ -53383,7 +53460,7 @@ end
             if player {
                 assets.emd = body;
                 game.re2.player.hair = strands;
-                game.re2.player.magazine = drop.then(|| crate::player2::Magazine::at(place(-400)));
+                game.re2.player.magazine = drop.map(crate::player2::Magazine::at);
             } else {
                 npc_models.models.insert((0x51, 0), Arc::new(body));
                 let mut claire = crate::character2::tests::sherry(0);
@@ -53411,7 +53488,14 @@ end
                 &mut EffectPageCache::default(),
             );
             let pixels = framebuffer.rgba.as_chunks::<4>().0;
-            pixels.iter().any(|pixel| pixel[..3] != [0, 0, 0])
+            (0..pixels.len())
+                .filter(|&at| pixels[at][..3] != [0, 0, 0])
+                .map(|at| at % framebuffer.width)
+                .collect::<Vec<_>>()
+        };
+        let painted = |player: bool, object: usize, count: usize, hair: bool, drop: bool| {
+            let drop = drop.then(|| place(-400));
+            !columns(player, &shape, object, count, hair, drop).is_empty()
         };
         for player in [true, false] {
             for part in 15..19 {
@@ -53425,6 +53509,23 @@ end
         assert!(!painted(true, 19, 20, true, false));
         assert!(painted(true, 17, 18, false, true));
         assert!(!painted(true, 16, 18, false, true), "a part not placed");
+        // Rolled, the magazine leans the way its matrix turns it.
+        let mut below = shape.clone();
+        below.vertices = vec![[-100, 400, 0], [100, 400, 0], [0, 600, 0]];
+        let middle = |drop: crate::player2::Matrix| {
+            let columns = columns(true, &below, 17, 18, false, Some(drop));
+            assert!(!columns.is_empty());
+            columns.iter().sum::<usize>() / columns.len()
+        };
+        let upright = middle(place(0));
+        for roll in [0x155, -0x155] {
+            let mut leant = place(0);
+            leant.m = crate::player2::rot_matrix([0, 0, roll]);
+            let right = crate::player2::apply_matrix(&leant.m, [0, 500, 0])[0] > 0;
+            assert_eq!(middle(leant) > upright, right, "{roll:#x}");
+            let side = middle(place(if right { 200 } else { -200 }));
+            assert_eq!(side > upright, right, "x is to the right of the screen");
+        }
     }
 
     /// A player EMD with the 15 animated body objects left empty and the

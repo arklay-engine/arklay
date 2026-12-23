@@ -666,3 +666,35 @@ fn the_joints_are_the_drawn_parts() {
     // Drawing doesn't move the model.
     assert_eq!(model.joints(&assets), joints);
 }
+
+/// Each part of a pose that leans is where the draw's own product puts it.
+#[test]
+fn the_joints_lean_as_the_draw_turns_them() {
+    let flat = posed_assets(1, 1);
+    let skeleton = flat.body.skeleton.clone();
+    let assets = banks(16, 30, 0, skeleton.clone(), |_| {
+        let mut rotations = vec![[0; 3]; 8];
+        rotations[0] = [0x90, 0, 0];
+        rotations[1] = [0x100, 0x80, 0x180];
+        rotations
+    });
+    let joints = settled(&assets).joints(&assets);
+    let lean = joints[1].r[1][2].abs().min(joints[1].r[1][0].abs());
+    assert!(lean > 100, "it leans: {:?}", joints[1].r);
+    for (parent, children) in skeleton.children.iter().enumerate() {
+        for &child in children {
+            let child = usize::from(child);
+            let local = crate::anim::Mat4x3 {
+                r: crate::anim::IDENTITY_MATRIX,
+                t: skeleton.relative[child].map(i32::from),
+            };
+            let on = crate::anim::compose(&joints[parent], &local).t;
+            let off = (0..3).map(|axis| (joints[child].t[axis] - on[axis]).abs());
+            assert!(
+                off.max() <= Some(2),
+                "{child}: {:?} {on:?}",
+                joints[child].t
+            );
+        }
+    }
+}
