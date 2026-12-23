@@ -6152,43 +6152,15 @@ impl GameSession {
         } else if out.set_enemies {
             let ally = bodies.ally.as_ref().filter(|_| die.ally().is_some());
             let player = ally.map_or(self.game.entities[0].pos, |ally| ally.pos);
-            crate::die2::enemy_set(
-                self.game
-                    .re2
-                    .characters
-                    .0
-                    .iter_mut()
-                    .flatten()
-                    .map(|c| &mut **c),
-                player,
-            );
-            // The killer stays whatever else it's been told, and stops colliding;
-            // an ally's death leaves the player's killer alone.
-            let killer = self
-                .game
-                .re2
-                .player
-                .held_by
-                .filter(|_| die.ally().is_none());
-            if let Some(character) = killer
-                .and_then(|slot| self.game.re2.characters.0.get_mut(slot))
-                .and_then(|character| character.as_deref_mut())
-            {
-                character.be_flg = character.be_flg & !crate::die2::BE_HIDDEN | 8;
-            }
-            // An ally's death shows the ally and hides the player.
-            if die.ally().is_some() {
-                self.game.re2.player.be_flg |= crate::die2::BE_HIDDEN;
-                if let Some(ally) = self
-                    .game
-                    .re2
-                    .characters
-                    .0
-                    .get_mut(crate::scd2::host::SPLAYER_SLOT)
-                    .and_then(|character| character.as_deref_mut())
-                {
-                    ally.be_flg &= !crate::die2::BE_HIDDEN;
-                }
+            let re2 = &mut self.game.re2;
+            let faced = crate::die2::faced(re2, ally.is_some());
+            crate::die2::enemy_set(&mut re2.characters.0, player, faced, ally.is_some());
+            // An ally's death hides the player, and a player who faced nobody
+            // loses their own collisions.
+            if ally.is_some() {
+                re2.player.be_flg |= crate::die2::BE_HIDDEN;
+            } else if faced.is_none() {
+                re2.player.be_flg = re2.player.be_flg & !crate::die2::BE_HIDDEN | 8;
             }
         }
         // Only over the room `Die_vcut_set` set its quad on: a room loaded

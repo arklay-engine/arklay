@@ -4472,7 +4472,7 @@ fn character_member(character: &Character, member: u8) -> Option<i32> {
 /// the work's; a scene character's or the partner's live word is `kind`
 /// (`sce_em_set`'s, then `Spl_Init`'s and the scenes' bits), and the work's
 /// keeps what stops it being moved.
-fn character_kind(character: &Character) -> u16 {
+pub(crate) fn character_kind(character: &Character) -> u16 {
     if character.zombie.is_some() {
         character.work.kind
     } else {

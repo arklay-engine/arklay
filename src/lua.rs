@@ -802,6 +802,13 @@ mod imp {
                 Ok(())
             });
 
+            // `set_re2_partner_life(life)`: `saved_splayer_health`, the life
+            // RE2's partner gets as a room places them.
+            methods.add_method_mut("set_re2_partner_life", |_lua, game, life: i16| {
+                game.re2.partner_life = life;
+                Ok(())
+            });
+
             // `re2_player()`: RE2's player character, `pPl.Id`.
             methods.add_method("re2_player", |_lua, game, ()| Ok(game.re2.pl_id));
 
