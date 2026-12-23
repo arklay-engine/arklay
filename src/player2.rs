@@ -587,7 +587,8 @@ pub struct Work {
     pub added_parts: u32,
     /// The parts whose `Be_flg` has `0x8000`, by bit: each draws by whether
     /// its own place is in the cut's view, not the body's. A dead zombie's
-    /// legs and head and every part of a dead licker are so.
+    /// legs and head, every part of a dead licker and Irons's arm as he dies
+    /// are so, and what a script's `parts_set` gives the bit.
     pub own_view_parts: u32,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
@@ -1317,7 +1318,7 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
         }
         // The low word of the part's `Be_flg`: its bit 0 has the part
         // composed and drawn, with `0x4000` it is composed and not drawn, and
-        // with `0x8000` drawn only in the cut's view.
+        // with `0x8000` drawn while its own place is in the cut's view.
         2 => {
             let bit = 1 << index;
             if value & 1 == 0 {
