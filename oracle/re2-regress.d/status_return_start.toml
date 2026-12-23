@@ -172,6 +172,23 @@ requires = ["room == 1:38"]
 expect = "match"
 record = "--no-enemies --warp 11B:-8446:0:-20457:3584:2 --life 200"
 
+# Room 102's handgun rounds from where `item_take` stands, with the status screen closed with START on 560 first, so the room is back on 570 (R): action on 573 (R+3) asks for the rounds, and their window waits for the return's fade on 574 and opens on 575. The question is answered on 809 and the message closed on 1009
+[[run]]
+name = "status_item_r3_102"
+room = "102"
+sound = false
+setup_script = "item_102.lua"
+input = "status_item_r3_102.txt"
+input_shift = 344
+ticks = 1200
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
+frames = [360, 1199]
+frame_stride = 8
+frame_max_mean = 0.05
+requires = ["inv has 14:30"]
+expect = "match"
+record = "--no-enemies --warp 102:-11378:0:-4587:0"
+
 # Any fade holds a door, a darkening one too: action on 523 starts the event of room 604's area 0 (`main_18`), whose `aot_on(1)` asks for door 1 on 524, the tick the room's flash is one step from black. The door waits on 525 and starts on 526. (The input's own comment, which the recording's hash holds, takes the press for the door's.)
 [[run]]
 name = "door_flash_604"
