@@ -93,8 +93,8 @@ frames = [344, 1299]
 frame_stride = 8
 record = "--warp 201:-19000:0:-23000:0 --flag 1:6 --life 1000 --give 0:8:200 --give 1:0x14:60 --equip 8"
 
-# Claire's grenade rounds (weapon 9): two hits, which burn the legs, then a death that burns and throws the body off, for
-# each spider (571, 1051)
+# Claire's grenade rounds (weapon 9): hits that burn the legs, two for one spider and one for the
+# other, then a death that burns and throws the body off for each (571, 1051)
 [[run]]
 name = "spider_grenade_302"
 room = "302"
@@ -105,7 +105,7 @@ ticks = 1200
 setup = { pos = [-13000, 0, -12000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 9, 200], [1, 0x14, 60]], equip = 9 }
 input = "spider_shots.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,esp,espn,espk,fgstat"
 expect = "match"
 requires = ["zm1.r1 == 9", "zm1.r0 == 3", "zm0.r1 == 9", "zm0.r0 == 3", "zm0.life == -18"]
 frames = [344, 1199]
@@ -125,7 +125,7 @@ ticks = 1000
 setup = { pos = [-13000, 0, -12000], angle = 0, health = 1000, rnd = 58231, camera = 0, flags = [[1, 6]], items = [[0, 10, 200], [1, 0x14, 60]], equip = 10 }
 input = "spider_shots.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,esp,espn,espk,fgstat"
 expect = "match"
 requires = ["zm1.life == 70", "zm1.r0 == 3", "zm0.life == 50", "zm0.life == -80", "zm1.life == -129"]
 frames = [344, 999]
@@ -143,7 +143,7 @@ ticks = 900
 setup = { pos = [-13000, 0, -12000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 11, 200], [1, 0x14, 60]], equip = 11 }
 input = "spider_shots.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,esp,espn,espk,fgstat"
 expect = "match"
 requires = ["zm1.life == 32", "zm1.r0 == 3", "zm0.life == 12", "zm0.life == -78"]
 frames = [344, 899]
@@ -162,7 +162,7 @@ ticks = 900
 setup = { pos = [-13000, 0, -12000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 12, 200], [1, 0x14, 60]], equip = 12 }
 input = "spider_down_shots.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,esp,espn,espk,fgstat"
 expect = "match"
 requires = ["zm1.life == 22", "zm1.r0 == 3", "zm1.life == -19", "zm0.life == 42"]
 frames = [344, 899]
@@ -181,7 +181,7 @@ ticks = 900
 setup = { pos = [-13000, 0, -12000], angle = 0, health = 1000, rnd = 58231, camera = 0, flags = [[1, 6]], items = [[0, 17, 200], [1, 0x14, 60]], equip = 17 }
 input = "spider_shots.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,esp,espn,espk,fgstat"
 expect = "match"
 requires = ["zm1.life == 0", "zm1.r0 == 3", "zm0.life == -20"]
 frames = [344, 899]

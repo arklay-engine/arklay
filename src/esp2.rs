@@ -4064,7 +4064,7 @@ pub(crate) mod tests {
         let mut at = 4u16;
         let mut table = [0u16; 8];
         for (row, blocks) in rows {
-            table[usize::from(*row)] = at;
+            table[usize::from(*row & 7)] = at;
             at += 2 + blocks.len() as u16 * (BLOCK_LEN / 4) as u16;
         }
         for word in table {

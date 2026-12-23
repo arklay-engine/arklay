@@ -3024,17 +3024,10 @@ impl Em<'_, '_, '_> {
     }
 
     /// `Be_flg |= 0x1062`: what `Parts_down` then does with the part, moving
-    /// `along` the way the body faces away and `up`. One that lies `flat`
-    /// (`0x10`, a part `Parts_ryu` has melted) stays where it first lands.
-    fn throw_part(&mut self, part: usize, along: i16, up: i16, gravity: i16, flat: bool) {
+    /// `along` the way the body faces away and `up`.
+    fn throw_part(&mut self, part: usize, along: i16, up: i16, gravity: i16) {
         let matrix = self.mover.part_matrix(part);
         self.throw_matrix(part, matrix, along, up, gravity);
-        if flat
-            && let Some(thrown) = self.z.thrown.last_mut()
-            && matrix.is_some()
-        {
-            thrown.bounces = 2;
-        }
     }
 
     fn throw_matrix(

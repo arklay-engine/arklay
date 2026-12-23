@@ -42,7 +42,7 @@ local FLOAT <const> = 17 -- `+0x23a`: below 0 once its body lies in water.
 local BOB <const> = 18 -- `+0x23e`: how the body in water moves (`FUN_004728b0`).
 local F23F <const> = 19 -- `+0x23f`.
 local T225 <const> = 20 -- `+0x225`: `FUN_004727e0`'s state, which the engine reads (`SPIDER_SHADOW`).
-local T239 <const> = 21 -- `+0x239`: no body to shoot again; nothing on the floor sets it.
+local T239 <const> = 21 -- `+0x239`: no body to shoot again; an acid round's death sets it.
 local SCE <const> = 22 -- `+0x223`: a fall from a wall or the ceiling is under way.
 local WALL_DIR <const> = 23 -- `+0x226`: the side of the wall's record it's on, then its turn there.
 local RECORD <const> = 24 -- `+0x228`: the wall's record, from 1, or 0.
@@ -55,7 +55,6 @@ local GROUND <const> = 30 -- `Ground`, which the engine finds under it before th
 local SPARKS <const> = 31 -- `+0x23b`: the spark shot's ticks of sparks left (`FUN_00473530`).
 local FOOT <const> = 32 -- x and z of part 12 (leg 1's foot) as the last tick ended.
 local HALF_LEGS <const> = 34 -- The lost legs an acid round left the upper part of.
-local MELT <const> = 35 -- `+0x9e` of part 19: the ticks left of its melting.
 
 -- `PTR_DAT_005284ac` and, with `fg_system`'s `0x20`, `PTR_DAT_005284cc`.
 local LIFE <const> = {
@@ -1410,7 +1409,7 @@ local function move(e)
 end
 
 -- `DAT_00528800`'s rows that the hits and deaths use: `Esp_call`'s kind, row
--- and size, and whether the kind's byte has the top bit (4, 5 and 7: the
+-- and size, and whether the kind's byte has the top bit (4, 5 and 6: the
 -- flames' and the blasts'), which places it on the part's matrix instead.
 local BLOOD_ROWS <const> = {
     [0] = { 0, 0x19, 0x2000 },
@@ -2212,11 +2211,12 @@ local function die_flame(e)
 end
 
 -- `FUN_00472630`: an acid round's death. Its body, part 19, melts for 90 ticks
--- (`melt_body`), with blood there (row 7) and on parts 0 and 1 (row 6). It
--- then dies as the handguns' do, and can't be shot again (`+0x239`).
+-- (`Parts_ryu`), with blood there (row 7) and on parts 0 and 1 (row 6). It
+-- then dies as the handguns' do, and can't be shot again (`+0x239`). The way
+-- the body spreads (`Ryu_Parts_SortGT`) isn't drawn, and it isn't thrown down
+-- after: its count lacks the zombies' top bit.
 local function die_acid(e)
     if e:routine(2) == 0 and e:var(REVIVED) == 0 then
-        e:set_var(MELT, 0x5A + 1)
         colour_parts(e, 0x101F3F)
         blood(e, 0x13, 7)
         blood(e, 0, 6)
@@ -2392,20 +2392,6 @@ local function spark_on(e)
     end
 end
 
--- `Parts_ryu` on the acid's melting body, part 19: the draw counts 90 ticks,
--- and `Parts_down` has the part from the next, down to where it lands. The
--- way it spreads as it melts (`Ryu_Parts_SortGT`) isn't drawn.
-local function melt_body(e)
-    local left = e:var(MELT)
-    if left == 0 then
-        return
-    end
-    e:set_var(MELT, left - 1)
-    if left == 1 then
-        e:throw_part(0x13, 0, 0, 0x1E, true)
-    end
-end
-
 function update(e)
     if e:var(T23D) ~= 0 then
         e:set_var(T23D, e:var(T23D) - 1)
@@ -2424,5 +2410,4 @@ function update(e)
     end
     -- 4 is `nullsub_1`; 5 and 6 are empty.
     spark_on(e)
-    melt_body(e)
 end

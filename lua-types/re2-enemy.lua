@@ -1843,8 +1843,7 @@ function Re2EnemyApi:knock(slot) end
 ---@param along integer
 ---@param up integer
 ---@param gravity integer
----@param flat? boolean It stays where it first lands (`Be_flg`'s `0x10`, on a part `Parts_ryu` has melted). It bounces twice when omitted.
-function Re2EnemyApi:throw_part(part, along, up, gravity, flat) end
+function Re2EnemyApi:throw_part(part, along, up, gravity) end
 
 ---Blow a part off in a direction.
 ---@param part integer

@@ -1308,9 +1308,8 @@ impl UserData for Api {
         // Parts leaving the body.
         methods.add_method_mut(
             "throw_part",
-            |_, e, (part, along, up, gravity, flat): (usize, i16, i16, i16, Option<bool>)| {
-                e.em()
-                    .throw_part(part, along, up, gravity, flat.unwrap_or(false));
+            |_, e, (part, along, up, gravity): (usize, i16, i16, i16)| {
+                e.em().throw_part(part, along, up, gravity);
                 Ok(())
             },
         );
@@ -8368,8 +8367,7 @@ mod tests {
 
         /// A grenade's death (`FUN_004724e0`) burns the body and three draws
         /// of its legs' parts before it throws the body off. An acid round's
-        /// (`FUN_00472630`) melts the body for 90 ticks, after which it drops
-        /// where it is.
+        /// (`FUN_00472630`) melts the body, and throws nothing.
         #[test]
         fn a_grenade_and_an_acid_round_kill_a_spider() {
             let grenade = spider("ROUTINES = { [0] = 3, 9, 0, 0 }", &[0, 1, 2]).effects;
@@ -8389,15 +8387,6 @@ mod tests {
                     [0, 0x19, 0x2000, -1]
                 ]
             );
-            let melting = |left: u8| {
-                spider(
-                    &format!("ROUTINES = {{ [0] = 7, 0, 0, 0 }}; VARS = {{ [35] = {left} }}"),
-                    &[],
-                )
-                .effects
-            };
-            assert!(melting(0).is_empty() && melting(2).is_empty());
-            assert_eq!(melting(1), [[THROWN, 0, 0x1E, 0x13]]);
         }
 
         /// The knife's entries are the handguns': the flinch, without its
@@ -8619,6 +8608,41 @@ mod tests {
 
         pub(super) fn eval<T: mlua::FromLuaMulti>(lua: &mlua::Lua, code: &str) -> T {
             lua.load(code).eval().unwrap()
+        }
+
+        /// The colours (`Poly_rgb`) the rounds leave a spider in: a leg's two
+        /// parts as acid eats it (`0x4719f0`), every part as it dies by acid
+        /// (`0x472630`) or flames (`0x472580`), and the parts a shot blows
+        /// off, a leg's (`0x4731a0`) and the body (`0x472450`).
+        #[test]
+        fn the_rounds_colour_a_spiders_parts() {
+            let script = include_str!("../../games/re2/enemy/25/enemy.lua");
+            let coloured = |setup: &str, name: &str| {
+                let setup = format!("{setup} function e:pos() return 0, 0, 0 end");
+                run(script, &setup, 1, &[name]).1
+            };
+            let hit = coloured(
+                "w.r = { [0] = 2, 0xB, 0, 0 } w.vars[13] = 8",
+                "set_part_rgb",
+            );
+            assert_eq!(hit, ["set_part_rgb(4,1056575)", "set_part_rgb(3,1060687)"]);
+            for (weapon, rgb) in [(0xB, 0x101F3F), (0xA, 0x202F2F), (0x10, 0x202F2F)] {
+                let every: Vec<_> = (0..=0x13)
+                    .map(|part| format!("set_part_rgb({part},{rgb})"))
+                    .collect();
+                let death = format!("w.r = {{ [0] = 3, {weapon}, 0, 0 }}");
+                assert_eq!(coloured(&death, "set_part_rgb"), every, "{weapon:#x}");
+            }
+            let body = coloured("w.r = { [0] = 3, 9, 0, 0 }", "blow_part(19");
+            assert!(body[0].ends_with(&format!(",{})", 0x2F2F2F)), "{body:?}");
+            let legs = coloured("w.r = { [0] = 2, 6, 0, 0 } w.vars[13] = 8", "blow_part");
+            assert!(
+                !legs.is_empty()
+                    && legs
+                        .iter()
+                        .all(|leg| leg.ends_with(&format!(",{})", 0x2F2F2F))),
+                "{legs:?}"
+            );
         }
 
         /// The ivy (`lib/ivy.lua`) as `update`, for [`run`].
