@@ -1686,6 +1686,14 @@ fn set_enemy_work(
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
                 character.kage = None;
+                // Its `M`s are the identity, and no joint is turned.
+                if let Some(parts) = &mut character.work.jseq2 {
+                    parts.clear();
+                }
+                character.work.neck.turn = [0; 2];
+                if let Some(turn) = &mut character.work.neck.turn_two {
+                    *turn = 0;
+                }
                 character.work.parts_restarted = true;
                 if let Some(zombie) = character.zombie.as_mut() {
                     zombie.start_parts_again();
@@ -1718,6 +1726,7 @@ fn set_enemy_work(
     // Either way every part is at rest, which a first clip that blends (a
     // young spider's) starts from.
     character.body.anim.set_applied_pose(None);
+    character.work.spawned = true;
     // `Em_init_move`'s pass goes up the slots once, after the partner's work
     // (`0x4DF1B0`): a work grown under its maker's has missed it, and starts
     // in the first live tick.
@@ -3388,7 +3397,19 @@ pub fn pose_joints(
         false,
     );
     let (clips, keyframes) = tick.banks.get(character.work.bank);
-    let mut keyframe = character.body.anim.pose_keyframe(clips, keyframes)?;
+    // The drawing pass (`0x4C05C0`) draws a body made this tick that hasn't
+    // run yet (a nest's young in a slot the pass has gone by) by its parts,
+    // which stand at rest.
+    let mut keyframe = if character.work.spawned && character.body.anim.unplayed() {
+        let relative = &model.skeleton.relative;
+        Keyframe {
+            offset: relative.first().copied().unwrap_or_default(),
+            vertex: [0; 3],
+            rotations: vec![[0; 3]; relative.len()],
+        }
+    } else {
+        character.body.anim.pose_keyframe(clips, keyframes)?
+    };
     character
         .work
         .apply_to_pose(&character.body.anim, &mut keyframe);
@@ -5032,6 +5053,33 @@ pub(crate) mod tests {
         enemy.zombie = Some(zombie);
         let (as_enemy, _) = pose_joints(&room, &game, &enemy, 0, &model).unwrap();
         assert_eq!(pitched[0].r, as_enemy[0].r, "as an enemy's pair turns it");
+    }
+
+    /// A body `Set_enemy_work` made after the slots' pass has gone by its slot
+    /// (a nest's young in a dead work below its own) is drawn that tick
+    /// without having run: with its parts at rest, not in its clip's frame.
+    #[test]
+    fn a_new_body_is_drawn_at_rest_until_it_plays() {
+        let mut model = posable_model();
+        for keyframe in &mut model.keyframes {
+            keyframe.offset = [0, -1600, 0];
+            keyframe.rotations.fill([0x100; 3]);
+        }
+        let game = GameState::default();
+        let room = RoomState::default();
+        let mut character = sherry(0);
+        character.work.bank = player2::Bank::Pld;
+        let pose = |character: &Character| {
+            let (_, pose) = pose_joints(&room, &game, character, 0, &model).unwrap();
+            (pose.offset[1], pose.rotations[1])
+        };
+        assert_eq!(pose(&character), (-1600, [0x100; 3]), "the room's own");
+        character.work.spawned = true;
+        let height = model.skeleton.relative[0][1];
+        assert_ne!(height, -1600);
+        assert_eq!(pose(&character), (height, [0; 3]));
+        character.body.anim.update(&model.clips);
+        assert_eq!(pose(&character), (-1600, [0x100; 3]), "its first frame");
     }
 
     /// The draw's pose of a body composes a part, and the parts under it,
@@ -8496,6 +8544,9 @@ pub(crate) mod tests {
         template.work.part_rgb[3] = 0x20_2020;
         template.work.added_parts = 0x3FF;
         template.work.held_turns = vec![(2, [[0; 3]; 3])];
+        template.work.jseq2 = Some(vec![[[0; 3]; 3]]);
+        template.work.neck.turn = [0x80, 0x40];
+        template.work.neck.turn_two = Some(0x80);
         let posed = crate::model::Keyframe::default();
         template.body.anim.set_applied_pose(Some(posed));
         let zombie = template.zombie.as_mut().unwrap();
@@ -8524,9 +8575,11 @@ pub(crate) mod tests {
         set_enemy_work(&mut game.re2, &parent, 0, new, false);
         let linked = game.re2.characters.0[2].as_deref().unwrap();
         assert!(!linked.body.anim.posed() && !linked.work.parts_restarted);
+        assert!(linked.work.spawned);
         set_enemy_work(&mut game.re2, &parent, 0, spawn, false);
         let embryo = game.re2.characters.0[1].as_deref().unwrap();
         assert!(!embryo.body.anim.posed() && embryo.work.parts_restarted);
+        assert!(embryo.work.spawned);
         assert_eq!(embryo.be_flg & 1, 1);
         assert_eq!(embryo.work.routine, [0; 4]);
         assert_eq!((embryo.work.unseen_parts, embryo.work.hidden_parts), (0, 0));
@@ -8534,6 +8587,9 @@ pub(crate) mod tests {
         assert_eq!(embryo.work.part_rgb, [player2::DEFAULT_PART_RGB; 32]);
         assert_eq!(embryo.work.added_parts, 0);
         assert_eq!(embryo.work.held_turns, []);
+        assert_eq!(embryo.work.jseq2, Some(Vec::new()));
+        let neck = &embryo.work.neck;
+        assert_eq!((neck.turn, neck.turn_two), ([0; 2], Some(0)));
         let zombie = embryo.zombie.as_ref().unwrap();
         assert_eq!(zombie.stretch, []);
         assert_eq!(zombie.sizes, crate::zombie2::PartSizes::default());

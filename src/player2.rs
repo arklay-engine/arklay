@@ -596,6 +596,9 @@ pub struct Work {
     /// back, where `PartsWork_link` links a new one's: the root's `Old_z` is
     /// its own z, not its height.
     pub parts_restarted: bool,
+    /// `Set_enemy_work` made this body, whose parts stand at rest until its
+    /// first `J_seq`: it can be drawn before it has run.
+    pub spawned: bool,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
     /// down every tick, 7 again after 0. A script that makes the work a
@@ -1681,6 +1684,7 @@ impl Default for Work {
             added_parts: 0,
             own_view_parts: 0,
             parts_restarted: false,
+            spawned: false,
             root_turn: 0,
             parts_at: None,
             parts_angle: 0,
