@@ -205,6 +205,15 @@ pub struct View {
     pub revealed: Option<u16>,
 }
 
+/// The lines' words, which nothing clears between two doors.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Words {
+    grow: [i16; 2],
+    col: [i16; 2],
+    left: [i16; 2],
+    wait: u16,
+}
+
 /// The task (`DWORD_0098149C` and what its routines keep beside it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExDoor {
@@ -258,9 +267,29 @@ impl Default for ExDoor {
 
 impl ExDoor {
     /// `Set_door`'s `Task_execute(1, Ex_door)` with the routine at 0. The
-    /// words the routines only write later start at 0, as a first door's
-    /// are; the original keeps the last door's until then.
-    pub fn new() -> Self {
+    /// words the routines only write later stand as the last door left them
+    /// (`left`), 0 before the first.
+    pub fn after(left: Words) -> Self {
+        Self {
+            grow: left.grow,
+            col: left.col,
+            left: left.left,
+            wait: left.wait,
+            ..Self::new()
+        }
+    }
+
+    /// The words the next door starts with.
+    pub fn words(&self) -> Words {
+        Words {
+            grow: self.grow,
+            col: self.col,
+            left: self.left,
+            wait: self.wait,
+        }
+    }
+
+    fn new() -> Self {
         Self {
             sub: 0,
             step: 0,
@@ -734,6 +763,22 @@ mod tests {
         // No voice line: the wait hands over at once.
         door.tick(&input);
         assert!(door.released() && !door.done());
+    }
+
+    /// The second stage's door shows the first's last words until its lines'
+    /// routine writes them (`special_ex_game`'s `exd` on 8239).
+    #[test]
+    fn a_door_starts_with_the_lines_words_the_last_one_left() {
+        let mut door = ExDoor::new();
+        door.grow = [-2, -1];
+        door.col = [21, 29];
+        door.wait = 344;
+        let mut next = ExDoor::after(door.words());
+        next.tick(&input(0x01, 4));
+        assert_eq!(
+            next.trace().split(',').skip(4).take(8).collect::<Vec<_>>(),
+            ["1", "54", "-1", "21", "0", "29", "0", "344"]
+        );
     }
 
     /// `Ex_trans_mv03` (`0x4CB770`) holds while the stage's line plays

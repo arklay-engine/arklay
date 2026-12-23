@@ -1214,6 +1214,7 @@ fn choose_extreme(
     // 1, which starts the choice: its init on the same tick.
     assert_eq!(done(screen.update(cx, UiInput::default())), None);
     assert_eq!(exb(screen), None);
+    assert_eq!(screen.value("ti_exb"), 0);
     cx.cues.borrow_mut().clear();
     assert_eq!(done(screen.update(cx, UiInput::default())), None);
     // Core bank 0x15 and the music table's stub, main 0x39.
@@ -1222,6 +1223,7 @@ fn choose_extreme(
         [UiCue::CoreBank(0x15), UiCue::Music(0x39)]
     );
     assert_eq!((screen.value("ti_init"), screen.value("ti_sub")), (0, 2));
+    assert_eq!(screen.value("ti_exb"), 1, "30 frames a second");
     assert_eq!(
         exb(screen).as_deref(),
         Some(

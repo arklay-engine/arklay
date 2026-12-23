@@ -3857,6 +3857,8 @@ local function publish(api)
     api:set("ti_add", s.add)
     api:set("ti_fgsys", s.fg_system)
     api:set("ti_se_live", s.se_live)
+    -- `ExBattle_init`'s rate (`0x98F07A` 2), 30 frames a second to the title's 60.
+    api:set("ti_exb", s.exb and 1 or 0)
     -- The frame limiter (`0x98F07A`): the title's own 60 ticks a second, or
     -- the game's 30 under the option screen and the load screen, until
     -- `Title_init` runs again.

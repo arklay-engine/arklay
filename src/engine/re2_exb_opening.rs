@@ -51,6 +51,10 @@ impl GameSession {
     /// `Task_execute(1, Exbtl_Opening)`: the task's first pass, after the
     /// room's tick has run its fades and its voice.
     pub(super) fn start_re2_exb_opening(&mut self, pack: &Pack) {
+        self.voice_cache.re2_fast = true;
+        // The room's tick has drawn the player on `Pl_init`'s pose: the head
+        // stands there for as long as the opening holds the room.
+        self.place_re2_neck(true);
         let mut opening = Box::new(Opening::new());
         let effects = opening.tick(self.game.pad_repeat.trigger);
         self.re2_exb_static = Some(STATIC_PAGES.map(|stem| {
@@ -115,6 +119,7 @@ impl GameSession {
         tick_voice(&mut self.music, &mut self.voice_cache, &mut self.game, pack);
         self.tick_re2_fades();
         if done {
+            self.voice_cache.re2_fast = false;
             self.re2_exb_opening = None;
             self.re2_exb_static = None;
         }
@@ -135,7 +140,11 @@ impl GameSession {
                 }
                 Effect::Voice { line, stage } => {
                     // `Xa_play(0, line)`: the bank of `scd_var_stage` + 1, by
-                    // `fg_status`'s bit 31.
+                    // `fg_status`'s bit 31. It raises the line's bit only with
+                    // a sound device.
+                    if !self.sound_device {
+                        continue;
+                    }
                     let stage = stage.map_or(self.game.origin().re2_stage(), |stage| stage + 1);
                     let re2 = &mut self.game.re2;
                     let player = u8::from(re2.flag(STATUS_BANK, STATUS_PLAYER));
