@@ -54,9 +54,7 @@ frame_stride = 32
 setup = { pos = [-25200, 0, -17160], angle = 2073, health = 200, rnd = 6114, camera = 0, flags = [[4, 70]] }
 requires = ["room == 2:0"]
 record = "--start claire --rush 328 --warp 200:-25200:0:-17160:2073:0 --flag 4:70"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-17359,-4146,-21798 ark=-17326,-4146,-21761" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -93,9 +91,7 @@ frame_stride = 32
 setup = { pos = [-24840, -1800, -2520], angle = 2092, health = 200, rnd = 6114, camera = 4, flags = [[4, 254]] }
 requires = ["room == 2:0"]
 record = "--start claire --rush 328 --warp 200:-24840:-1800:-2520:2092:4 --flag 4:254"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-24140,-4146,-1569 ark=-24078,-4146,-1603" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -132,9 +128,7 @@ frame_stride = 32
 setup = { pos = [-2520, -1800, -24360], angle = 4070, health = 200, rnd = 6114, camera = 0, flags = [[4, 70]] }
 requires = ["room == 2:0"]
 record = "--start claire --rush 328 --warp 200:-2520:-1800:-24360:4070:0 --flag 4:70"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-13879,-4146,-23366 ark=-13924,-4146,-23329" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -317,9 +311,7 @@ frame_stride = 32
 setup = { pos = [-25080, 0, -17160], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[4, 70]] }
 requires = ["room == 2:0"]
 record = "--rush 328 --warp 200:-25080:0:-17160:2048:0 --flag 4:70"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-17449,-4314,-21756 ark=-17367,-4314,-21659" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -352,9 +344,7 @@ frame_stride = 32
 setup = { pos = [-24720, -1800, -2520], angle = 2087, health = 200, rnd = 6114, camera = 4, flags = [[4, 254]] }
 requires = ["room == 2:0"]
 record = "--rush 328 --warp 200:-24720:-1800:-2520:2087:4 --flag 4:254"
-expect = { tick = 344, fields = ["pneck"], note = "pneck: ref=-24175,-4314,-1521 ark=-24020,-4314,-1606" }
-matched = "299/300"
-differs = "pneck 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -919,7 +909,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-21818, 0, -24311], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[4, 7]], enemy_dest = [[1, 2381, 30784]], enemy_speed = [[1, 2657, 30784, 2657]] }
+setup = { pos = [-21960, 0, -24370], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[4, 7]], enemy_dest = [[1, 2381, 30784]], enemy_speed = [[1, 2657, 30784, 2657]] }
 requires = ["room == 2:2"]
 record = "--start claire --rush 328 --warp 202:-21960:0:-24370:3072:0 --flag 4:7"
 expect = "match"
@@ -1159,7 +1149,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-21748, 0, -24281], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[4, 7]], enemy_dest = [[1, 2381, 30784]], enemy_speed = [[1, 2657, 30784, 2657]] }
+setup = { pos = [-21960, 0, -24370], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[4, 7]], enemy_dest = [[1, 2381, 30784]], enemy_speed = [[1, 2657, 30784, 2657]] }
 requires = ["room == 2:2"]
 record = "--rush 328 --warp 202:-21960:0:-24370:3072:0 --flag 4:7"
 expect = "match"
@@ -6329,7 +6319,7 @@ record = "--start claire --rush 328 --warp 213:-23880:0:-11400:3062:4"
 expect = { tick = 551, fields = ["pneck"], note = "pneck: ref=0,-4346,-31 ark=-23880,-2346,-11431" }
 matched = "260/300"
 differs = "pneck 40"
-frame_mean = 0.07
+frame_mean = 0.02
 reached = "yes"
 
 [[run]]
@@ -6421,7 +6411,7 @@ record = "--rush 328 --warp 213:-23880:0:-11400:3062:4"
 expect = { tick = 551, fields = ["pneck"], note = "pneck: ref=1,-4514,-86 ark=-23879,-2514,-11486" }
 matched = "260/300"
 differs = "pneck 40"
-frame_mean = 0.08
+frame_mean = 0.03
 reached = "yes"
 
 [[run]]

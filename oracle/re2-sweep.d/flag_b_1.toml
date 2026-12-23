@@ -92,7 +92,7 @@ entry = "room 11B's door; flag 29:17 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-24371, -5400, -20395], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [29, 17]], enemy_dest = [[0, -24371, -20441], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
+setup = { pos = [-24371, -5400, -20441], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [29, 17]], enemy_dest = [[0, -24371, -20441], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-24371:-5400:-20441:3072:0 --flag 1:1 --flag 29:17 --areas"
 expect = "match"
@@ -104,7 +104,7 @@ entry = "room 11B's door; flag 34:0 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-24371, -5400, -20395], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [34, 0]], enemy_dest = [[0, 5286, 4262], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441], [4, -24371, -20441], [5, 2147, 2147], [6, 5319, 2115], [7, 9870, -21780], [8, 3172, 3172]], enemy_speed = [[0, 5286, 2115, 5286], [1, 7697, 7697, 224], [2, -22461, 0, -19391], [3, 2115, 2147, 2115], [4, 3205, 3205, 3172], [5, 3205, 3205, 4229], [6, 1058, 1058, 1058], [7, 3205, 3205, 3205], [8, 2115, 2115, 2115]] }
+setup = { pos = [-24371, -5400, -20441], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [34, 0]], enemy_dest = [[0, 5286, 4262], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441], [4, -24371, -20441], [5, 2147, 2147], [6, 5319, 2115], [7, 9870, -21780], [8, 3172, 3172]], enemy_speed = [[0, 5286, 2115, 5286], [1, 7697, 7697, 224], [2, -22461, 0, -19391], [3, 2115, 2147, 2115], [4, 3205, 3205, 3172], [5, 3205, 3205, 4229], [6, 1058, 1058, 1058], [7, 3205, 3205, 3205], [8, 2115, 2115, 2115]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-24371:-5400:-20441:3072:0 --flag 1:1 --flag 34:0 --areas"
 expect = "match"
@@ -116,7 +116,7 @@ entry = "room 11B's door; flag 6:195 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-24371, -5400, -20395], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [6, 195]], enemy_dest = [[0, 5286, 4262], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441], [4, -24371, -20441], [5, 2147, 2147], [6, 5319, 2115], [7, 9870, -21780], [8, 3172, 3172]], enemy_speed = [[0, 5286, 2115, 5286], [1, 7697, 7697, 224], [2, -22461, 0, -19391], [3, 2115, 2147, 2115], [4, 3205, 3205, 3172], [5, 3205, 3205, 4229], [6, 1058, 1058, 1058], [7, 3205, 3205, 3205], [8, 2115, 2115, 2115]] }
+setup = { pos = [-24371, -5400, -20441], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [6, 195]], enemy_dest = [[0, 5286, 4262], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441], [4, -24371, -20441], [5, 2147, 2147], [6, 5319, 2115], [7, 9870, -21780], [8, 3172, 3172]], enemy_speed = [[0, 5286, 2115, 5286], [1, 7697, 7697, 224], [2, -22461, 0, -19391], [3, 2115, 2147, 2115], [4, 3205, 3205, 3172], [5, 3205, 3205, 4229], [6, 1058, 1058, 1058], [7, 3205, 3205, 3205], [8, 2115, 2115, 2115]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-24371:-5400:-20441:3072:0 --flag 1:1 --flag 6:195 --areas"
 expect = "match"
@@ -128,7 +128,7 @@ entry = "room 11B's door; flag 6:56 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-24371, -5400, -20395], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [6, 56]], enemy_dest = [[0, -24371, -20441], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
+setup = { pos = [-24371, -5400, -20441], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [6, 56]], enemy_dest = [[0, -24371, -20441], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-24371:-5400:-20441:3072:0 --flag 1:1 --flag 6:56 --areas"
 expect = "match"
@@ -140,7 +140,7 @@ entry = "room 11B's door; flag 6:60 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-24371, -5400, -20395], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [6, 60]], enemy_dest = [[0, -24371, -20441], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
+setup = { pos = [-24371, -5400, -20441], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [6, 60]], enemy_dest = [[0, -24371, -20441], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441]], enemy_speed = [[0, 7697, 7697, 224], [1, 28445, 128, 27436], [2, -22461, 0, -19391], [3, 6344, 6343, 6344]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-24371:-5400:-20441:3072:0 --flag 1:1 --flag 6:60 --areas"
 expect = "match"
@@ -152,7 +152,7 @@ entry = "room 11B's door; flag 8:0 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-24371, -5400, -20395], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [8, 0]], enemy_dest = [[0, 5286, 4262], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441], [4, -24371, -20441], [5, 2147, 2147], [6, 5319, 2115], [7, 9870, -21780], [8, 3172, 3172]], enemy_speed = [[0, 5286, 2115, 5286], [1, 7697, 7697, 224], [2, -22461, 0, -19391], [3, 2115, 2147, 2115], [4, 3205, 3205, 3172], [5, 3205, 3205, 4229], [6, 1058, 1058, 1058], [7, 3205, 3205, 3205], [8, 2115, 2115, 2115]] }
+setup = { pos = [-24371, -5400, -20441], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [8, 0]], enemy_dest = [[0, 5286, 4262], [1, -24371, -20441], [2, -24371, -20441], [3, -24371, -20441], [4, -24371, -20441], [5, 2147, 2147], [6, 5319, 2115], [7, 9870, -21780], [8, 3172, 3172]], enemy_speed = [[0, 5286, 2115, 5286], [1, 7697, 7697, 224], [2, -22461, 0, -19391], [3, 2115, 2147, 2115], [4, 3205, 3205, 3172], [5, 3205, 3205, 4229], [6, 1058, 1058, 1058], [7, 3205, 3205, 3205], [8, 2115, 2115, 2115]] }
 requires = ["room == 1:3"]
 record = "--rush 328 --warp 103:-24371:-5400:-20441:3072:0 --flag 1:1 --flag 8:0 --areas"
 expect = "match"
@@ -166,7 +166,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-25544, 0, -747], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 1]], enemy_dest = [[0, -25840, -480], [1, -25840, -480]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
+setup = { pos = [-25840, 0, -480], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 1]], enemy_dest = [[0, -25840, -480], [1, -25840, -480]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--start claire --rush 328 --warp 106:-25840:0:-480:0:0 --flag 1:1 --flag 4:1 --areas"
 expect = "match"
@@ -220,7 +220,7 @@ entry = "room 105's door; flag 4:1 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-25470, 0, -814], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 1]], enemy_dest = [[0, -25840, -480], [1, -25840, -480]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
+setup = { pos = [-25840, 0, -480], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 1]], enemy_dest = [[0, -25840, -480], [1, -25840, -480]], enemy_speed = [[0, -8742, 4078, 3536], [1, -11692, 0, -18350]] }
 requires = ["room == 1:6"]
 record = "--rush 328 --warp 106:-25840:0:-480:0:0 --flag 1:1 --flag 4:1 --areas"
 expect = "match"
@@ -1432,7 +1432,7 @@ entry = "room 117's door; flag 11:31 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-19608, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [11, 31]] }
+setup = { pos = [-19575, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [11, 31]] }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-19575:0:-22685:2056:1 --flag 1:1 --flag 11:31 --areas"
 expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
@@ -1446,7 +1446,7 @@ entry = "room 117's door; flag 4:55 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-19608, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [4, 55]] }
+setup = { pos = [-19575, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [4, 55]] }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-19575:0:-22685:2056:1 --flag 1:1 --flag 4:55 --areas"
 expect = "match"
@@ -1458,7 +1458,7 @@ entry = "room 117's door; flag 4:74 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-19608, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [4, 74]] }
+setup = { pos = [-19575, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [4, 74]] }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-19575:0:-22685:2056:1 --flag 1:1 --flag 4:74 --areas"
 expect = "match"
@@ -1470,7 +1470,7 @@ entry = "room 117's door; flag 4:76 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-19608, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [4, 76]] }
+setup = { pos = [-19575, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [4, 76]] }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-19575:0:-22685:2056:1 --flag 1:1 --flag 4:76 --areas"
 expect = "match"
@@ -1482,7 +1482,7 @@ entry = "room 117's door; flag 8:55 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-19608, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [8, 55]] }
+setup = { pos = [-19575, 0, -22685], angle = 2056, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [8, 55]] }
 requires = ["room == 1:23"]
 record = "--rush 328 --warp 111:-19575:0:-22685:2056:1 --flag 1:1 --flag 8:55 --areas"
 expect = "match"
@@ -2024,7 +2024,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [3, 100]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [3, 100]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 3:100 --areas"
 expect = "match"
@@ -2038,7 +2038,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 15]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 15]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 4:15 --areas"
 expect = "match"
@@ -2052,7 +2052,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 254]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 254]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 4:254 --areas"
 expect = "match"
@@ -2066,7 +2066,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 33]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 33]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 4:33 --areas"
 expect = "match"
@@ -2080,7 +2080,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 103]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 103]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 8:103 --areas"
 expect = "match"
@@ -2094,7 +2094,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 104]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 104]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 8:104 --areas"
 expect = "match"
@@ -2108,7 +2108,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 20]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 20]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 8:20 --areas"
 expect = "match"
@@ -2122,7 +2122,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 209]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 209]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 8:209 --areas"
 expect = "match"
@@ -2136,7 +2136,7 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26382, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 43]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 43]] }
 requires = ["room == 1:33"]
 record = "--start claire --rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 8:43 --areas"
 expect = "match"
@@ -2148,7 +2148,7 @@ entry = "room 114's door; flag 4:15 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26282, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 15]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 15]] }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 4:15 --areas"
 expect = "match"
@@ -2160,7 +2160,7 @@ entry = "room 114's door; flag 4:254 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26282, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 254]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 254]] }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 4:254 --areas"
 expect = "match"
@@ -2172,7 +2172,7 @@ entry = "room 114's door; flag 4:33 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26282, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 33]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [4, 33]] }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 4:33 --areas"
 expect = "match"
@@ -2184,7 +2184,7 @@ entry = "room 114's door; flag 8:103 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26282, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 103]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 103]] }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 8:103 --areas"
 expect = "match"
@@ -2196,7 +2196,7 @@ entry = "room 114's door; flag 8:20 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26282, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 20]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 20]] }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 8:20 --areas"
 expect = "match"
@@ -2208,7 +2208,7 @@ entry = "room 114's door; flag 8:209 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-26282, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 209]] }
+setup = { pos = [-26470, 0, -18700], angle = 0, health = 200, rnd = 6114, camera = 2, flags = [[1, 1], [8, 209]] }
 requires = ["room == 1:33"]
 record = "--rush 328 --warp 115:-26470:0:-18700:0:2 --flag 1:1 --flag 8:209 --areas"
 expect = "match"

@@ -10,12 +10,12 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-1571, 0, -6160], angle = 611, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [11, 31]] }
+setup = { pos = [-1430, 0, -6160], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [11, 31]] }
 requires = ["room == 7:0"]
 record = "--start claire --rush 328 --warp 700:-1430:0:-6160:1024:5 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["es", "mot", "msg", "p.x", "p.z", "pneck"], note = "es: ref=79,-997,0,-5974,776,1,0,1,0,2,1,6,0 ark=79,-891,0,-5940,776,1,0,1,0,2,1,6,0; mot: ref=1,0,0,1,6,0,0,0,0 ark=0,0,0,0,6,0,0,0,0; msg: ref=1 ark=0; p.x: ref=-1571 ark=-1465" }
+expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
 matched = "0/300"
-differs = "msg 300, pneck 300, es 287, p.x 287, p.z 286, p.angle 56, mot 24"
+differs = "msg 300"
 
 [[run]]
 name = "sweep_700_claire_b_flag_4_136"
@@ -26,12 +26,10 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-1571, 0, -6160], angle = 611, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 136]], enemy_dest = [[0, -1462, -6125], [1, 25872, 0], [2, 9547, 9548], [3, -1462, -6125], [4, -1462, -6125]], enemy_speed = [[0, -1496, 0, -1522], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 9547, 9547, 9515], [4, 9515, 9515, 9547]] }
+setup = { pos = [-1430, 0, -6160], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 136]], enemy_dest = [[0, -1462, -6125], [1, 25872, 0], [2, 9547, 9548], [3, -1462, -6125], [4, -1462, -6125]], enemy_speed = [[0, -1496, 0, -1522], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 9547, 9547, 9515], [4, 9515, 9515, 9547]] }
 requires = ["room == 7:0"]
 record = "--start claire --rush 328 --warp 700:-1430:0:-6160:1024:5 --flag 1:1 --flag 4:136 --areas"
-expect = { tick = 344, fields = ["es", "mot", "p.x", "p.z", "pneck"], note = "es: ref=79,-997,0,-5974,776,1,0,1,0,2,1,6,0 ark=79,-891,0,-5940,776,1,0,1,0,2,1,6,0; mot: ref=1,0,0,1,6,0,0,0,0 ark=0,0,0,0,6,0,0,0,0; p.x: ref=-1571 ark=-1465; p.z: ref=-6160 ark=-6126" }
-matched = "0/300"
-differs = "pneck 300, es 287, p.x 287, p.z 286, zm4 270, zm0 266, zm3 141, p.angle 56, mot 24"
+expect = "match"
 
 [[run]]
 name = "sweep_700_claire_b_flag_4_138"
@@ -56,12 +54,10 @@ player = 1
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-1571, 0, -6160], angle = 611, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 140]] }
+setup = { pos = [-1430, 0, -6160], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 140]] }
 requires = ["room == 7:0"]
 record = "--start claire --rush 328 --warp 700:-1430:0:-6160:1024:5 --flag 1:1 --flag 4:140 --areas"
-expect = { tick = 344, fields = ["es", "mot", "p.x", "p.z", "pneck"], note = "es: ref=79,-997,0,-5974,776,1,0,1,0,2,1,6,0 ark=79,-891,0,-5940,776,1,0,1,0,2,1,6,0; mot: ref=1,0,0,1,6,0,0,0,0 ark=0,0,0,0,6,0,0,0,0; p.x: ref=-1571 ark=-1465; p.z: ref=-6160 ark=-6126" }
-matched = "0/300"
-differs = "pneck 300, es 287, p.x 287, p.z 286, p.angle 56, mot 24"
+expect = "match"
 
 [[run]]
 name = "sweep_700_leon_b_flag_11_31"
@@ -70,12 +66,12 @@ entry = "room 601's door; flag 11:31 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-1462, 0, -6125], angle = 611, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [11, 31]] }
+setup = { pos = [-1430, 0, -6160], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [11, 31]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:-1430:0:-6160:1024:5 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["es", "mot", "msg", "p.x", "p.z", "pneck"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0; mot: ref=1,0,15,1,0,0,82,0,0 ark=0,0,15,0,6,0,0,0,0; msg: ref=1 ark=0; p.x: ref=-1414 ark=-1462" }
+expect = { tick = 344, fields = ["es", "msg"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0; msg: ref=1 ark=0" }
 matched = "0/300"
-differs = "es 300, mot 300, msg 300, p.x 300, p.z 300, pneck 300"
+differs = "msg 300, es 1"
 
 [[run]]
 name = "sweep_700_leon_b_flag_4_136"
@@ -84,12 +80,12 @@ entry = "room 601's door; flag 4:136 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-1462, 0, -6125], angle = 611, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 136]], enemy_dest = [[0, -1462, -6125], [1, 25872, 0], [2, 10572, 10572], [3, -1462, -6125], [4, -1462, -6125]], enemy_speed = [[0, -1496, 0, -1522], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 9515, 9515, 9515], [4, 9547, 9547, 9515]] }
+setup = { pos = [-1430, 0, -6160], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 136]], enemy_dest = [[0, -1462, -6125], [1, 25872, 0], [2, 10572, 10572], [3, -1462, -6125], [4, -1462, -6125]], enemy_speed = [[0, -1496, 0, -1522], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 9515, 9515, 9515], [4, 9547, 9547, 9515]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:-1430:0:-6160:1024:5 --flag 1:1 --flag 4:136 --areas"
-expect = { tick = 344, fields = ["es", "mot", "p.x", "p.z", "pneck"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0; mot: ref=1,0,15,1,0,0,82,0,0 ark=0,0,15,0,6,0,0,0,0; p.x: ref=-1414 ark=-1462; p.z: ref=-6192 ark=-6125" }
-matched = "0/300"
-differs = "es 300, mot 300, p.x 300, p.z 300, pneck 300, zm0 289, zm4 286"
+expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
+matched = "299/300"
+differs = "es 1"
 
 [[run]]
 name = "sweep_700_leon_b_flag_4_138"
@@ -110,9 +106,9 @@ entry = "room 601's door; flag 4:140 raised"
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-1462, 0, -6125], angle = 611, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 140]] }
+setup = { pos = [-1430, 0, -6160], angle = 1024, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 140]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:-1430:0:-6160:1024:5 --flag 1:1 --flag 4:140 --areas"
-expect = { tick = 344, fields = ["es", "mot", "p.x", "p.z", "pneck"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0; mot: ref=1,0,15,1,0,0,82,0,0 ark=0,0,15,0,6,0,0,0,0; p.x: ref=-1414 ark=-1462; p.z: ref=-6192 ark=-6125" }
-matched = "0/300"
-differs = "es 300, mot 300, p.x 300, p.z 300, pneck 300"
+expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
+matched = "299/300"
+differs = "es 1"

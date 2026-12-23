@@ -10,12 +10,10 @@ input_shift = 344
 ticks = 944
 frames = [344, 943]
 frame_stride = 32
-setup = { pos = [-19720, 0, -22800], angle = 150, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 200], [1, 20, 60]], equip = 2, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
+setup = { pos = [-19720, 0, -22800], angle = 1173, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 200], [1, 20, 60]], equip = 2, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 5:0"]
 record = "--rush 328 --warp 500:-19720:0:-22800:1173:0 --equip 2 --give 0:2:200 --give 1:20:60"
-expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=0" }
-matched = "590/600"
-differs = "cam 10"
+expect = "match"
 reached = "hit, hurt"
 
 [[run]]
@@ -27,12 +25,10 @@ input_shift = 344
 ticks = 944
 frames = [344, 943]
 frame_stride = 32
-setup = { pos = [-19720, 0, -22800], angle = 150, health = 200, rnd = 6114, camera = 0, items = [[0, 5, 200], [1, 22, 60]], equip = 5, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
+setup = { pos = [-19720, 0, -22800], angle = 1173, health = 200, rnd = 6114, camera = 0, items = [[0, 5, 200], [1, 22, 60]], equip = 5, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 5:0"]
 record = "--rush 328 --warp 500:-19720:0:-22800:1173:0 --equip 5 --give 0:5:200 --give 1:22:60"
-expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=0" }
-matched = "590/600"
-differs = "cam 10"
+expect = "match"
 reached = "hit"
 
 [[run]]
@@ -44,12 +40,10 @@ input_shift = 344
 ticks = 944
 frames = [344, 943]
 frame_stride = 32
-setup = { pos = [-19720, 0, -22800], angle = 150, health = 200, rnd = 6114, camera = 0, items = [[0, 7, 200], [1, 21, 60]], equip = 7, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
+setup = { pos = [-19720, 0, -22800], angle = 1173, health = 200, rnd = 6114, camera = 0, items = [[0, 7, 200], [1, 21, 60]], equip = 7, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 5:0"]
 record = "--rush 328 --warp 500:-19720:0:-22800:1173:0 --equip 7 --give 0:7:200 --give 1:21:60"
-expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=0" }
-matched = "590/600"
-differs = "cam 10"
+expect = "match"
 reached = "hit, hurt"
 
 [[run]]
