@@ -1,0 +1,19 @@
+# Room 203's box again (box_203.txt): pushed, climbed, and from its top shots at the wall, whose cases fall on the top; then shots aimed down
+0
+350 up
+580
+600 action
+604
+700 aim
+730 aim fire
+735 aim
+770 aim fire
+775 aim
+810 aim fire
+815 aim
+850 aim down
+880 aim down fire
+885 aim down
+920 aim down fire
+925 aim down
+960

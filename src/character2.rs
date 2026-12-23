@@ -1633,6 +1633,10 @@ pub fn init(
         game.re2.effects.water = water_areas(game);
         game.re2.effects.objects = twinkle_points(game);
         game.re2.effects.object_worlds = object_worlds(game);
+        game.re2
+            .effects
+            .object_records
+            .clone_from(&game.objects.records);
         game.re2.effects.weapon = game.equipped_weapon_id;
         let player = game
             .entities
