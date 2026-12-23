@@ -144,6 +144,9 @@ local function init(e)
         e:set_var(index, 0)
     end
     e:set_be_flg(e:be_flg() | 0x1C00004C)
+    -- Its 0x16 parts' `Be_flg` takes `0x9000`: the jaws come into the view
+    -- ahead of the body.
+    e:view_parts_alone((1 << 0x16) - 1)
 end
 
 -- `FUN_00469430`: the player's touch starts the jaws' snap.

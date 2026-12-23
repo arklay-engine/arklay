@@ -846,6 +846,11 @@ function Re2EnemyApi:set_added_parts(parts) end
 ---@param parts integer A 32-bit mask, bit `n` for part `n`.
 function Re2EnemyApi:view_parts_alone(parts) end
 
+---Have parts drawn while the body is in the camera cut's view again, after
+---`e:view_parts_alone`.
+---@param parts integer A 32-bit mask, bit `n` for part `n`.
+function Re2EnemyApi:view_parts_with_body(parts) end
+
 ---Write this tick's pose of a part as its drawn place (`Workm`), which the
 ---draw only writes after the move: an `e:effect` on the part then starts on
 ---this tick's pose. Nothing happens without a pose of the part.

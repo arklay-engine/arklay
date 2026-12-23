@@ -1895,6 +1895,11 @@ local function lie_down(e, clip)
     state(e, 7, 0)
 end
 
+-- A body placed without its head: part 8's `Be_flg` takes `0x4000`.
+local function no_head(e)
+    e:set_unseen_parts(e:unseen_parts() | 1 << 8)
+end
+
 -- `Em10_Init`.
 local function init(e, v)
     e:routines(1, 0, 0, 0)
@@ -1949,11 +1954,13 @@ local function init(e, v)
         lie_down(e, 0x16)
         e:set_kind(0x4002)
         e:set_life(-1)
+        no_head(e)
     end
     if kind == 7 then
         lie_down(e, 0x17)
         e:set_kind(0x4004)
         e:set_life(-1)
+        no_head(e)
     end
     kind = e:kind()
     if kind & 0x3F == 6 then

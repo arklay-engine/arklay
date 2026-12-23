@@ -1,0 +1,34 @@
+# A zombie of `Type` 5 or 7 is a dead body without its head (`Em10_Init`, #1258): the two in room 219 as Claire comes to it, `Type` 5 in cut 3 and 7 in cut 1.
+[[run]]
+name = "headless_219_a"
+room = "219"
+player = 1
+character = 1
+sound = false
+setup_script = "headless_219_a.lua"
+input = "headless_219.txt"
+input_shift = 344
+ticks = 440
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm*"
+frames = [352, 439]
+frame_stride = 8
+frame_max_mean = 0.06  # measured 0.05, and 0.07 with the head drawn
+expect = "match"
+record = "--start claire --warp 219:-11500:0:-14700:3072:3 --flag 8:119 --life 200 --no-enemies --keep-enemy 0 --keep-enemy 1"
+
+[[run]]
+name = "headless_219_b"
+room = "219"
+player = 1
+character = 1
+sound = false
+setup_script = "headless_219_b.lua"
+input = "headless_219.txt"
+input_shift = 344
+ticks = 440
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm*"
+frames = [352, 439]
+frame_stride = 8
+frame_max_mean = 0.125  # measured 0.11, and 0.14 with the head drawn
+expect = "match"
+record = "--start claire --warp 219:1425:0:-21914:3072:1 --flag 8:119 --life 200 --no-enemies --keep-enemy 0 --keep-enemy 1"

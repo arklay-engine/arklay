@@ -1573,9 +1573,11 @@ local function die_plain(e)
     end
 end
 
--- `FUN_00487800`: parts `first` to `last - 1` fly off, dark green.
+-- `FUN_00487800`: parts `first` to `last - 1` fly off, dark green, and are
+-- drawn while the body is in the view again (`Be_flg &= ~0x8000`).
 local function blow_off(e, first, last)
     for part = first, last - 1 do
+        e:view_parts_with_body(1 << part)
         e:blow_part(part, e:angle(), 300, -150, 10, 0x104010)
     end
 end
@@ -1819,6 +1821,7 @@ local function init(e)
     e:set_body_box(-1500, 700, 0x5DC, 800)
     e:set_var(PARTNERS, e:other_of(IVY) and 1 or 0)
     e:set_var(T223, 0x5A)
+    e:view_parts_alone((1 << PARTS) - 1)
     local set = VINE_SETS[(e:rnd() & 3) + 1]
     local chosen = e:rnd() & 3
     local count = e:kind() & 0x10 ~= 0 and 3 or 4
