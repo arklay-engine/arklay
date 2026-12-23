@@ -1231,6 +1231,32 @@ impl Zombie {
         }
     }
 
+    /// The parts hung on the body's own ([`Self::own_hung`]) on the pose a
+    /// frame draws, where [`Self::redraw`] composes them: they have no joint
+    /// of the skeleton's.
+    pub(crate) fn hang_joints(&self, joints: &mut Vec<Mat4x3>) {
+        for &(part, on, at) in &self.own_hung {
+            let part = usize::from(part);
+            let off = |(off, _): (u8, Mat4x3)| usize::from(off) == part;
+            // One off the body is where that left it.
+            if self.detached().chain(self.loose_parts()).any(off) {
+                continue;
+            }
+            let Some(parent) = joints.get(usize::from(on)) else {
+                continue;
+            };
+            let local = player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t: at,
+            };
+            let hung = crate::anim::compose(parent, &local.drawn());
+            if joints.len() <= part {
+                joints.resize(part + 1, Mat4x3::default());
+            }
+            joints[part] = hung;
+        }
+    }
+
     /// The body's turn as the last draw left it in `M`, if one has.
     pub(crate) fn last_turn(&self) -> Option<[[i16; 3]; 3]> {
         (!self.drawn.is_empty()).then(|| self.pose_tree.turn())
@@ -5179,6 +5205,41 @@ mod tests {
         assert_eq!(at_part(&zombie, 4), Some([1112, 152, -197]));
         zombie.move_parts([0; 3], 0);
         assert_eq!(at_part(&zombie, 2), Some([1115, 150, -200]));
+    }
+
+    /// The frame's pose has them too, at the places the draw's has them, past
+    /// the skeleton's joints (G5's skeleton is its parts 0 and 1), and turned
+    /// with the part they hang on.
+    #[test]
+    fn a_frame_has_the_parts_hung_on_the_bodys_own() {
+        // A quarter turn about y.
+        let turned = player2::Matrix {
+            m: [[0, 0, 0x1000], [0, 0x1000, 0], [-0x1000, 0, 0]],
+            t: [1000, 0, -500],
+        };
+        let zombie = Zombie {
+            own_hung: vec![
+                (2, 0, [100, 200, 300]),
+                (4, 2, [1, 2, 3]),
+                (9, 7, [9, 9, 9]),
+            ],
+            ..Zombie::default()
+        };
+        let mut joints = vec![turned.drawn(); 2];
+        zombie.hang_joints(&mut joints);
+        assert_eq!(joints.len(), 5);
+        assert_eq!(joints[0], turned.drawn());
+        assert_eq!((joints[2].r, joints[4].r), (joints[0].r, joints[0].r));
+        assert_eq!(joints[2].t, [1300, 200, -600]);
+        assert_eq!(joints[4].t, [1303, 202, -601]);
+        assert_eq!(joints[3], Mat4x3::default());
+        // One blown off is where that left it.
+        let mut zombie = zombie;
+        zombie.own_hung.truncate(1);
+        zombie.test_blow(2);
+        let mut joints = vec![turned.drawn(); 3];
+        zombie.hang_joints(&mut joints);
+        assert_eq!(joints[2], turned.drawn());
     }
 
     fn at_part(zombie: &Zombie, part: usize) -> Option<[i32; 3]> {

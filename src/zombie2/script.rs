@@ -21267,6 +21267,17 @@ mod tests {
             );
         }
 
+        /// `Em37_K` ends every tick by shaping the core, part 2, by the four
+        /// words its modes move (`FUN_004e01c0`), as shorts.
+        #[test]
+        fn the_core_has_the_shape_its_words_give_it() {
+            let setup = "w.r = { [0] = 1, 9, 0, 0 } w.vars[0] = 9
+                         w.vars[12] = -0x224 w.vars[13] = 0x20 w.vars[14] = 0x1000
+                         w.vars[15] = 0x1FFFF ";
+            let (_, log) = body(setup, 1, &["morph"]);
+            assert_eq!(log, ["morph(2,-548,32,4096,-1)"]);
+        }
+
         /// `HITBLOOD`'s place: 0xc6f ahead of the body and 1400 up
         /// whatever `Damage_no` is (`Em36_Damage` writes the heights by
         /// its third to a vector it doesn't pass on), where the player's
@@ -21936,6 +21947,27 @@ mod tests {
                 let rest: Vec<i64> = eval(&lua, "return { w.vars[13] or -1 }");
                 (log, rest[0])
             };
+            // Part 0's own size, which its skin is drawn at (`Jh_sort`), and
+            // the flags that say so: `Em37_Init`'s 0x400, and a stuck lash's
+            // 0x2000.
+            let own = |setup: &str| -> Vec<i64> {
+                let still = "w.r = { [0] = 1, 5, 0, 0 } w.vars[0] = 2 ";
+                let (lua, _) = arm(&[still, setup].concat(), 1, &[]);
+                eval(
+                    &lua,
+                    "local s, f = w.sizes[0], w.size_flags
+                     return { s[1], s[2], s[3], f[0x400], f[0x2000], f[0x800] }",
+                )
+            };
+            assert_eq!(own("w.vars[4] = 0x800"), [0x800, 0x1000, 0x1000, 1, 0, 0]);
+            assert_eq!(
+                own("w.vars[4] = 0x1100 w.vars[15] = 0x40 w.vars[16] = 0x20"),
+                [0x1100, 0xFC0, 0x1020, 1, 0, 0]
+            );
+            assert_eq!(
+                own("w.vars[4] = 0x900 w.vars[2] = 1 w.vars[14] = 1"),
+                [0x900, 0x1000, 0x1000, 0, 1, 0]
+            );
             let (log, rest) = sizes("w.vars[4] = 0x800");
             assert_eq!(
                 log,

@@ -15,7 +15,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm1.id == 0x37", "zm4.id == 0x37"]
 frames = [344, 943]
 frame_stride = 8
-frame_max_mean = 0.13
+frame_max_mean = 0.08
 record = "--warp 704:20066:0:-23376:2120:12 --flag 4:137 --life 200"
 
 # G5 in room 704: the player runs down the car and over the scene's line on 481, and the room's `main_06` plays:
@@ -39,7 +39,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "cam == 3", "cam == 9", "zm0.r2 == 14", "zm1.r1 == 9", "zm2.r1 == 10", "zm4.r1 == 6", "zm0.r1 == 1", "zm3.r1 == 11", "zm0.x == 5166"]
 frames = [344, 2056]
 frame_stride = 8
-frame_max_mean = 2.30
+frame_max_mean = 0.30
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # As g5_stand_704 and on its recording, past where a tentacle's boxes first touch the player. As the second
@@ -62,7 +62,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 14934", "p.z == -23726", "p.hp == 140", "zm0.r1 == 0", "zm1.r2 == 10"]
 frames = [344, 2262]
 frame_stride = 8
-frame_max_mean = 2.60
+frame_max_mean = 0.35
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # As g5_push_704 and on the same recording, through the idle's strikes. From 2263 the idling body sends its free
@@ -87,7 +87,7 @@ expect = "match"
 requires = ["zm3.r1 == 3", "zm1.r1 == 3", "zm3.r2 == 4", "p.hp == 25", "p.beh == 5", "p.hp == 0"]
 frames = [344, 2492]
 frame_stride = 8
-frame_max_mean = 3.30
+frame_max_mean = 0.40
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # G5's stab, landing, under HARD (whose `Rnd` gives the idle a mood with a stab in it). As g5_stand_704 through the
@@ -112,7 +112,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 19560", "zm4.r1 == 13", "zm4.r2 == 3", "p.hp == 173", "p.hp == 128", "p.beh == 5", "p.hp == 50"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 2.90
+frame_max_mean = 0.40
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # G5's stab, missing, under HARD: as g5_stab_704, but the player runs on to the car's rear wall (x 19963). The same
@@ -134,7 +134,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 19963", "zm4.r1 == 13", "zm4.r2 == 5", "p.beh == 5", "p.z == -26433", "p.hp == 173"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 2.60
+frame_max_mean = 0.35
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # G5's stab on a player no blow holds, under HARD: as g5_stab_704, but the player stops sooner, at x 16589. The
@@ -156,7 +156,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 16589", "zm4.r1 == 13", "p.hp == 173", "p.hp == 146", "p.beh == 5", "p.hp == 86"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 2.80
+frame_max_mean = 0.38
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # A strike's throw: g5_stab_704's input in the normal game, whose idle sends all four tentacles to strike from
@@ -177,7 +177,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 19560", "zm1.r1 == 3", "p.beh == 5", "p.angle == 640", "p.z == -20321", "p.hp == 178"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 2.60
+frame_max_mean = 0.35
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # G5 shot dead in room 704 with the custom magnum: as g5_stand_704 up to the volley, then the trigger from 1810. The
@@ -201,5 +201,5 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.r0 == 2", "zm0.r0 == 3", "zm0.life < 0", "zm1.r1 == 14", "cam == 11", "cam == 7"]
 frames = [344, 3299]
 frame_stride = 8
-frame_max_mean = 3.90
+frame_max_mean = 0.38
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 6 --give 0:6:200 --give 1:2:15"

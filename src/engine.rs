@@ -27486,6 +27486,9 @@ fn render_frame_on(
                 flung |= moved;
             }
         }
+        if let Some(zombie) = &character.zombie {
+            zombie.hang_joints(&mut joints);
+        }
         // `Joint_trans2`: out of the cut's view, only the parts with
         // `Be_flg`'s `0x9000` still go to `ko_joint_trans2`: the ones
         // `Parts_down` has, and the ones that go by their own place.
