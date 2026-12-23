@@ -9318,6 +9318,7 @@ mod tests {
                  end
                  function e:set_size(v) SIZES[#SIZES + 1] = v end
                  function e:blow_part(...) HEAD = {{ ... }} end
+                 function e:slow_frames(on) SLOW = on end
                  function e:se_on(word) SE[#SE + 1] = word end
                  function e:free_object() PLACED = PLACED + 1 end
                  BLOWN = {{}}
@@ -9360,6 +9361,12 @@ mod tests {
             let sizes: Vec<i64> = lua.load("return SIZES").eval().unwrap();
             let shrinking: Vec<i64> = (1..=10).map(|tick| 0xE5E - 0x14 * tick).collect();
             assert_eq!(sizes, shrinking);
+            // The frames last twice as long from the blast until it lies dead.
+            let slow = |lua: &mlua::Lua| lua.load("return SLOW").eval::<bool>().unwrap();
+            assert!(slow(&lua));
+            lua.load("ROUTINES[2] = 3").exec().unwrap();
+            update();
+            assert!(!slow(&lua));
         }
 
         const SPIDER: &str = include_str!("../../games/re2/enemy/25/enemy.lua");

@@ -5226,6 +5226,7 @@ pub(crate) mod tests {
         let script = "function update(e)
             e:set_player_angle(0x900)
             e:set_angle(e:player_angle())
+            e:slow_frames(true)
         end";
         writer
             .add("enemy/2c/enemy.lua", script.as_bytes().to_vec())
@@ -5255,6 +5256,7 @@ pub(crate) mod tests {
         );
         assert_eq!(game.re2.player.turn_to, Some(0x900));
         assert_eq!(body.body.angle, 0x900, "its own write, not 0x100");
+        assert!(game.re2.slow_frames, "and the frames' rate is the game's");
     }
 
     /// The object an alligator blows up (`Om_explosion_set`) flies apart the

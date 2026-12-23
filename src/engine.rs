@@ -23415,6 +23415,8 @@ fn run_re2_init(
     game.re2.view_cut = None;
     game.re2.cut_list = None;
     game.re2.character_joints.clear();
+    // Whatever led here, play's frames start at play's rate.
+    game.re2.slow_frames = false;
     let Some(vm) = vm else {
         return;
     };
@@ -57319,9 +57321,11 @@ proc main_00 { evt_end(0); }",
         assert_eq!(game.re2.room_sound.as_deref(), Some(&first));
         // Its `Snd_room_load` also releases the last room's buffers.
         assert!(std::mem::take(&mut game.re2.release_room_sounds));
-        // The next room has no `rbj_reset`.
+        // The next room has no `rbj_reset`, nor the last one's slowed frames.
+        game.re2.slow_frames = true;
         let mut vm = crate::scd2::vm::Vm::new(&plain);
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert!(!game.re2.slow_frames);
         assert_eq!(game.re2.room_sound, None);
         assert!(game.re2.release_room_sounds);
     }
