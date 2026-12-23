@@ -1646,6 +1646,8 @@ pub struct Work0View {
     pub angle: u16,
     /// `Pos_x`, `Pos_y` and `Pos_z`.
     pub pos: [i32; 3],
+    /// `Life`.
+    pub life: i16,
 }
 
 /// What a script wrote in another work (`enemy_work[slot]`), in the order

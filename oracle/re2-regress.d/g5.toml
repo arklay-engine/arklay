@@ -23,9 +23,8 @@ record = "--warp 704:20066:0:-23376:2120:12 --flag 4:137 --life 200"
 # tentacles' entrances, whips and hangs as the body steps them through, the body's walk up to 1160, and the player
 # handed back on 1431. The body ends its scene on 1784 and starts its volley (routine 1): the four lashes from 1785
 # (the tentacles' routine 11), its walk to 5166, the lashes let go from 1949, the idle's first tick on 2020, which
-# starts the next volley. The run stops on 2056: on 2057 a lash's boxes push the player, and a tentacle's boxes
-# aren't ported yet. The recording goes on to 2600 (the core's bites from 2171, the strikes from 2263 and the
-# player's death on 2493) for the slices to come
+# starts the next volley. The run stops on 2056: g5_push_704 and g5_strike_704 go on along the same recording,
+# which runs to 2600 (the core's bites from 2171, the strikes from 2263 and the player's death on 2493)
 [[run]]
 name = "g5_stand_704"
 room = "704"
@@ -47,8 +46,7 @@ record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200
 # volley's lashes come out, a tentacle's outer boxes (its `Type` 8 work, `Em37_ob_at1`) push the player from
 # 14850, -23570 to 14894, -23614 on 2057 and to 14934, -23726 on 2058. The core lunges from 2152 and bites on 2171 (60 off the player's 200: 40,
 # and half as much again above 120 life; the stagger, the blood's twelve `Rnd`s), the lashes are let go and drawn in, and the idle (the body's routine 0)
-# starts on 2255. The run stops on 2262: on 2263 the idle sends a tentacle to strike (its routine 3), which isn't
-# ported yet
+# starts on 2255. The run stops on 2262: on 2263 the idle sends a tentacle to strike (g5_strike_704)
 [[run]]
 name = "g5_push_704"
 ref = "g5_stand_704"
@@ -63,6 +61,78 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,z
 expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 14934", "p.z == -23726", "p.hp == 140", "zm0.r1 == 0", "zm1.r2 == 10"]
 frames = [344, 2262]
+frame_stride = 8
+frame_max_mean = 2.60
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
+# As g5_push_704 and on the same recording, through the idle's strikes. From 2263 the idling body sends its free
+# tentacles to strike, one every 16 ticks (their routine 3): they come out, swing on clip 7 or 8 and land on the
+# frames of that clip's second window on a player their outer boxes touched. The player stands still: the first
+# strikes swing past them (tentacle 2 lands nothing from 2327 to 2411), the core bites twice more (2277 and 2370,
+# to 40 life), and on 2428 a strike lands: 15 off, and the player staggers back towards the body (their routine 5,
+# 1: `Pldamage_Em37`). The core's fourth bite, on 2470, leaves them no life. The run stops on 2492: on 2493 the body
+# starts its kill of a player with no life left (its routine 4), which isn't ported yet
+[[run]]
+name = "g5_strike_704"
+ref = "g5_stand_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2493
+setup_script = "g5_stand_704.lua"
+input = "g5_stand_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm3.r1 == 3", "zm1.r1 == 3", "zm3.r2 == 4", "p.hp == 25", "p.beh == 5", "p.hp == 0"]
+frames = [344, 2492]
+frame_stride = 8
+frame_max_mean = 3.30
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
+# G5's stab, landing, under HARD (whose `Rnd` gives the idle a mood with a stab in it). As g5_stand_704 through the
+# scene; handed back, the player turns, runs for the rear of the car and stops at x 19560, over 7000 from where the
+# body idles (9172). From 2261 the idle sends three tentacles to strike and, on 2309, the fourth to stab (its routine
+# 13): it comes out turning to the player, and thrusts on clip 21 or 23. A strike staggers the player on 2365 and
+# again on 2394 (27 off each under HARD), and the stab lands on 2395 on a player already hit: 18 off, and they are
+# knocked down (their routine 5, 4) until 2501. The next volley starts on 2507, the core bites on 2512 (60 off) and
+# on 2544 a lash that swings through the player strikes them too (18 off at 68 life, and the stagger)
+[[run]]
+name = "g5_stab_704"
+difficulty = "hard"
+room = "704"
+character = 0
+sound = false
+ticks = 2600
+setup_script = "g5_stab_704.lua"
+input = "g5_stab_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.x == 19560", "zm4.r1 == 13", "zm4.r2 == 3", "p.hp == 173", "p.hp == 128", "p.beh == 5", "p.hp == 50"]
+frames = [344, 2599]
+frame_stride = 8
+frame_max_mean = 2.90
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
+# G5's stab, missing, under HARD: as g5_stab_704, but the player runs on to the car's rear wall (x 19963). The same
+# stab comes out on 2309 and turns to them until it is at its length; on 2363 a strike from afar lands and throws
+# the player across the car (their routine 5, 2: 27 off, thrown until a wall stops them at z -26433, and up on
+# 2437), so the stab thrusts at where they were, touches nobody and is drawn back in from 2439
+[[run]]
+name = "g5_stab_miss_704"
+difficulty = "hard"
+room = "704"
+character = 0
+sound = false
+ticks = 2600
+setup_script = "g5_stab_704.lua"
+input = "g5_stab_miss_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.x == 19963", "zm4.r1 == 13", "zm4.r2 == 5", "p.beh == 5", "p.z == -26433", "p.hp == 173"]
+frames = [344, 2599]
 frame_stride = 8
 frame_max_mean = 2.60
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
