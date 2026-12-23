@@ -510,6 +510,11 @@ const G4_SCA_WIDE: u16 = 0x40;
 const G4_BOX_HELD: u16 = 0x1000;
 /// G3's script field for `+0x225`, which `Em_33` keeps.
 const G3_STUCK: usize = 19;
+/// G5's script fields for its core's box, `Atd[1]`: `Ofs_x`, which the
+/// core's lunge moves, and the `X` and `Z` `Oba_set_ofs` leaves it.
+const G5_CORE_OFS: usize = 21;
+const G5_CORE_X: usize = 22;
+const G5_CORE_Z: usize = 23;
 /// G3's script field for its frame's grip (`pNow_seq`'s bits 20 to 23),
 /// which the player's knock-back reads.
 const G3_GRIP: usize = 31;
@@ -1700,6 +1705,26 @@ fn g4_head_box(pos: [i32; 3], head: Option<[i32; 3]>, body: &Atd) -> Atd {
     }
 }
 
+/// `Em_36`'s `Atd[1]`, the core's box (`Em36_Init`, `0x4a4760`): 1300 wide
+/// and 1500 high, `ofs_x` ahead of the body the way it faces and 1500 up,
+/// where `Oba_set_ofs` puts it.
+fn g5_core_box(pos: [i32; 3], angle: u16, ofs_x: i16) -> Atd {
+    let along = i32::from(ofs_x);
+    let angle = i32::from(angle);
+    Atd {
+        ofs_x,
+        ofs_y: -1500,
+        at_w: 1300,
+        at_h: 1500,
+        w: 1300,
+        at: [
+            pos[0] + ((along * player2::rcos(angle)) >> 12),
+            pos[1] - 1500,
+            pos[2] + ((-along * player2::rsin(angle)) >> 12),
+        ],
+    }
+}
+
 /// Where `Em_34` reads `Atd[1]`'s `X` and `Z`: part 0x1a's `Workm.t`, which
 /// is the last draw's ([`Zombie::drawn`]), not this tick's pose; the pose
 /// before any draw.
@@ -2216,9 +2241,11 @@ impl Em<'_, '_, '_> {
     /// `Em_36` and `Em_37`, which do nothing while the room is stopped and
     /// otherwise count `Damage_cnt` down and leave the rest to their
     /// scripts. Neither has a `Root_ck`, an `Oba_ck_em` or a `Sca_ck_em`.
-    /// `Em_36` ends in `Oba_set_ofs`, which puts its box where the player's
-    /// pushes and the shots find it (a tentacle has none); its
-    /// `Oba_ck_hit` from the player does nothing, as its `Be_flg` has 4.
+    /// `Em_36` ends in `Oba_set_ofs`, which puts its boxes where the player's
+    /// pushes and the shots find them (a tentacle has none): the body's,
+    /// and the core's (`Atd[1]`), whose `Ofs_x` is the script's and whose
+    /// place the script reads back on the next tick. Its `Oba_ck_hit` from
+    /// the player does nothing, as its `Be_flg` has 4.
     fn run_g5(&mut self) {
         if self.world.stopped {
             return;
@@ -2231,6 +2258,16 @@ impl Em<'_, '_, '_> {
         self.script();
         self.z.last_routine = self.work().routine;
         self.oba_set_ofs();
+        if self.mover.tick.id == G5_ID && !self.z.no_oba {
+            let core = g5_core_box(
+                self.mover.player.pos,
+                self.mover.player.angle,
+                self.z.vars[G5_CORE_OFS] as i16,
+            );
+            self.z.vars[G5_CORE_X] = core.at[0];
+            self.z.vars[G5_CORE_Z] = core.at[2];
+            self.z.more_atd = vec![core];
+        }
     }
 
     /// `Em_34`, which leaves the rest to its script: `Root_ck` to the player
@@ -4695,6 +4732,18 @@ mod tests {
         held.flags = G4_BOX_HELD;
         g4_after_sca(&mut held, &mut be_flg, 0);
         assert_eq!((held.atd.at_w, held.atd.w), (0x44C, 0x44C));
+    }
+
+    /// `Em_36`'s second box, the core's: `Ofs_x` ahead the way the body
+    /// faces and 1500 up, 1300 wide and 1500 high.
+    #[test]
+    fn g5s_cores_box_is_ahead_of_the_body_the_way_it_faces() {
+        let ahead = g5_core_box([9448, 0, -23400], 0, 0x898);
+        assert_eq!(ahead.at, [9448 + 0x898, -1500, -23400]);
+        assert_eq!((ahead.at_w, ahead.at_h, ahead.w), (1300, 1500, 1300));
+        assert_eq!((ahead.ofs_x, ahead.ofs_y), (0x898, -1500));
+        let turned = g5_core_box([9448, 100, -23400], 0x400, 0xE74);
+        assert_eq!(turned.at, [9448, -1400, -23400 - 0xE74]);
     }
 
     /// `Em_34`'s second box (`0x49b86b`): part 0x1a's `Workm.t` across, the

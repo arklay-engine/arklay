@@ -21,22 +21,24 @@ record = "--warp 704:20066:0:-23376:2120:12 --flag 4:137 --life 200"
 # G5 in room 704: the player runs down the car and over the scene's line on 481, and the room's `main_06` plays:
 # the first tentacle through the floor, the body in at `-9000, -23400` (its routine 2, on `Sce_free0`'s bit 0), the
 # tentacles' entrances, whips and hangs as the body steps them through, the body's walk up to 1160, and the player
-# handed back on 1431. The body ends its scene on 1784, where its routine 1 (not ported yet) starts: the run stops
-# there. The recording goes on to 2600 (the volleys, the strikes, the core's bites and the player's death on 2493)
-# for the slices to come
+# handed back on 1431. The body ends its scene on 1784 and starts its volley (routine 1): the four lashes from 1785
+# (the tentacles' routine 11), its walk to 5166, the lashes let go from 1949, the idle's first tick on 2020, which
+# starts the next volley. The run stops on 2056: on 2057 a lash's boxes push the player, and a tentacle's boxes
+# aren't ported yet. The recording goes on to 2600 (the core's bites from 2171, the strikes from 2263 and the
+# player's death on 2493) for the slices to come
 [[run]]
 name = "g5_stand_704"
 room = "704"
 character = 0
 sound = false
-ticks = 1784
+ticks = 2057
 setup_script = "g5_stand_704.lua"
 input = "g5_stand_704.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom"
 expect = "match"
-requires = ["zm0.id == 0x36", "cam == 3", "cam == 9", "zm0.r2 == 14", "zm1.r1 == 9", "zm2.r1 == 10", "zm4.r1 == 6"]
-frames = [344, 1783]
+requires = ["zm0.id == 0x36", "cam == 3", "cam == 9", "zm0.r2 == 14", "zm1.r1 == 9", "zm2.r1 == 10", "zm4.r1 == 6", "zm0.r1 == 1", "zm3.r1 == 11", "zm0.x == 5166"]
+frames = [344, 2056]
 frame_stride = 8
-frame_max_mean = 2.21
+frame_max_mean = 2.30
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"

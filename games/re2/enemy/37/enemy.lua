@@ -14,15 +14,17 @@
 -- raises `Sce_free0`'s bit 0.
 --
 -- Ported so far: the root's place, the init, the quake it asks of the body
--- (`Em37_hari_quake`, `0x4ac890`) and the routines of the room's scene: 15
+-- (`Em37_hari_quake`, `0x4ac890`), the routines of the room's scene: 15
 -- and 8, the whip (9, `Em37_mv09_br`, `0x4a9df0`), the hang (10,
 -- `Em37_mv0a_br`, `0x4aa380`), the way back in (6, `Em37_mv06_br`,
--- `0x4a9a80`) and the wait out of sight (0, `Em37_mv00_br`, `0x4a8e40`).
--- The attacks, its boxes on the player (`Em37_ob_at`, `0x4ac350`) and the
+-- `0x4a9a80`) and the wait out of sight (0, `Em37_mv00_br`, `0x4a8e40`),
+-- and the volley's lash (11, `Em37_mv0b_br`, `0x4aa5a0`). The strike and
+-- the stab, its boxes on the player (`Em37_ob_at`, `0x4ac350`) and the
 -- `Type` 8 work its init makes for them (`Em37_Set_enemy_work`,
--- `0x4ac570`) aren't ported. Its drawing isn't modelled: the length
--- (`Size_x` of part 0, kept in `LEN`), which parts show, and the bends the
--- whip gives its four parts (kept in `BEND`).
+-- `0x4ac570`) aren't ported, so no tentacle touches the player yet. Its
+-- drawing isn't modelled: the length (`Size_x` of part 0, kept in `LEN`),
+-- which parts show, and the bends the whip and the lash give its four
+-- parts (kept in `BEND`).
 --
 -- `e:var` and `e:set_var` are the fields of the original's work from
 -- `+0x218` on.
@@ -33,9 +35,14 @@ local TOUCH <const> = 2 -- `+0x220`
 local QUAKE_CNT <const> = 3 -- `+0x222`: the ticks it shakes the room for.
 local LEN <const> = 4 -- `Size_x` of part 0: how far it is out, to 0x1000. The body writes it too.
 local BEND <const> = 5 -- What the whip has added to `Cdir_z` of parts 0 to 3 (four fields).
+local REACH_X <const> = 9 -- `+0x21a`: 0x2000 past where the lash struck.
+local REACH_LEN <const> = 10 -- `+0x21c`: how far out it was when it struck.
+local STRUCK <const> = 11 -- `+0x223`: the lash has struck.
 
--- The body's field (`enemy/36/enemy.lua`) the quake's bits go in.
+-- The body's fields (`enemy/36/enemy.lua`): the one the quake's bits go
+-- in, and the one with the tentacles that are out (bit `K + 4`).
 local BODY_QUAKE <const> = 7
+local BODY_BUSY <const> = 10
 
 -- The body's part 2 is the init's own: on part 0, unturned, here.
 local CORE_X <const> = 0x708
@@ -241,6 +248,41 @@ local function bend(e, zero, one, two, three)
     e:set_var(BEND + 3, i16(e:var(BEND + 3)) + three)
 end
 
+-- Whether the tip (1500 along part 3, posed on this tick) has left the car:
+-- above the floor, below -5000, or past either side.
+local function tip_out(e)
+    local _, y, z = e:part_point(3, 0x5DC, 0, 0)
+    if not y then
+        return false
+    end
+    y, z = i16(y), i16(z)
+    return y > 0 or y < -5000 or z < -27000 or z > -0x4D58
+end
+
+-- The curl of a tentacle that has struck (`Timer1`, which `Timer2` runs
+-- down), until its parts would bend back past straight.
+local function curl(e)
+    local by = i16(e:timer(1))
+    bend(e, by, -by, -by, -(by // 2))
+    by = i16(by - e:timer(2) * 2)
+    e:set_timer(1, by & 0xFFFF)
+    if by == 0 then
+        e:set_timer(0, 0)
+    end
+    local _, turned = e:cdir()
+    for part = 0, 3 do
+        local _, _, z = e:part_rot(part)
+        turned = turned + z + i16(e:var(BEND + part))
+    end
+    if turned & 0xFFF > 0x800 then
+        bend(e, -by, by, by, by // 2)
+        e:set_timer(1, 0)
+        e:set_timer(2, 0)
+        return true
+    end
+    return false
+end
+
 -- `Em37_mv09_br`, the scene's whip. It points its own way from nearer the
 -- core and grows out on clip 0 and then clip 2, faster each tick, swinging
 -- down (`Cdir_z` by `Timer1`, which falls by 4 a tick). Full out, it
@@ -302,15 +344,7 @@ local function whip(e)
         if e:routine(2) == 3 then
             e:set_timer(1, (swing - 4) & 0xFFFF)
         end
-        if e:timer(2) ~= 0 then
-            return
-        end
-        local _, y, z = e:part_point(3, 0x5DC, 0, 0)
-        if not y then
-            return
-        end
-        y, z = i16(y), i16(z)
-        if y > 0 or y < -5000 or z < -27000 or z > -0x4D58 then
+        if e:timer(2) == 0 and tip_out(e) then
             e:set_routine(2, 4)
         end
         return
@@ -333,23 +367,7 @@ local function whip(e)
             e:clip(0, 0, 0x3F)
             e:set_timer(0, 8)
         end
-        local curl = i16(e:timer(1))
-        bend(e, curl, -curl, -curl, -(curl // 2))
-        curl = i16(curl - e:timer(2) * 2)
-        e:set_timer(1, curl & 0xFFFF)
-        if curl == 0 then
-            e:set_timer(0, 0)
-        end
-        local _, turned = e:cdir()
-        for part = 0, 3 do
-            local _, _, z = e:part_rot(part)
-            turned = turned + z + i16(e:var(BEND + part))
-        end
-        if turned & 0xFFF > 0x800 then
-            bend(e, -curl, curl, curl, curl // 2)
-            e:set_timer(1, 0)
-            e:set_timer(2, 0)
-        end
+        curl(e)
     elseif two == 6 then
         e:set_timer(0, 0)
     elseif two == 7 then
@@ -378,6 +396,165 @@ local function whip(e)
             len = 0
             e:set_routine(2, 10)
             e:sound(0)
+        end
+        e:set_var(LEN, len)
+    end
+end
+
+-- `0x52b3e8`: the way a tentacle points for the volley's lash, one of four
+-- for each (`K + (Rnd & 3) * 4`).
+local LASH_DIR <const> = {
+    [0] = { 1920, 0, 128 }, { 64, 0, -64 }, { 64, 0, -64 }, { 1536, 0, 128 },
+    { 2048, 0, 128 }, { 2560, 0, 128 }, { 896, 0, 128 }, { 2048, 0, 128 },
+    { 2944, 0, 128 }, { 3072, 0, 128 }, { 896, 0, 128 }, { 1280, 0, 128 },
+    { 2304, 0, 128 }, { 2816, 0, 128 }, { 64, 0, -64 }, { 1920, 0, 128 },
+}
+
+-- How far out a tentacle stuck in the car is while the body carries its
+-- root on: `REACH_LEN` by what is left of the 0x2000 to `REACH_X`.
+local function stuck_len(e)
+    local x = e:pos()
+    local part = tdiv((i16(e:var(REACH_X)) - x) * 0x100, 0x2000)
+    e:set_var(LEN, i16(((part * i16(e:var(REACH_LEN))) & 0xFFFFFFFF) >> 8))
+end
+
+-- `Em37_mv0b_br`, the volley's lash: the whip from the body, which its root
+-- stays on, pointing one of four ways by a `Rnd`. Where it strikes it
+-- stays (steps 6 to 8), stretched as the body walks on, shaking from the
+-- body's step 7; the body's step 9 lets it out to its length again, and it
+-- draws back in. A lash that touches the player (`TOUCH`'s 2, which its
+-- boxes set: not ported) isn't modelled.
+local function lash(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(0, 0, 0)
+        point(e, LASH_DIR[e:var(K) + (e:rnd() & 3) * 4])
+        e:set_timer(1, 0x40)
+        e:set_timer(2, 0)
+        e:set_timer(0, 0)
+        e:set_var(ROOT_MODE, 0)
+        e:set_routine(2, 1)
+        e:set_var(LEN, 0)
+        e:set_hidden_parts(e:hidden_parts() & ~1)
+        -- The clip's frame, which this tick plays, puts the parts' turns
+        -- back to its own.
+        for part = 0, 3 do
+            e:set_var(BEND + part, 0)
+        end
+        e:sound(0)
+        e:slot_var_bits(0, BODY_BUSY, 0x10 << e:var(K), 0)
+        two = 1
+    end
+    if two == 1 then
+        e:joint(0x40)
+        local speed = e:timer(0)
+        local len = i16(e:var(LEN) + speed)
+        e:set_var(LEN, len)
+        e:set_timer(0, (speed + 8) & 0xFFFF)
+        if len > 0xC00 then
+            e:set_routine(2, 2)
+            e:clip(2, 0, 0x1F)
+        end
+        local swing = i16(e:timer(1))
+        local pitch, roll = e:cdir()
+        e:set_cdir(pitch, roll - swing)
+        e:set_timer(1, (swing - 4) & 0xFFFF)
+        return
+    end
+    if two == 2 then
+        e:joint(0x80)
+        local speed = e:timer(0)
+        local len = i16(e:var(LEN) + speed)
+        e:set_timer(0, (speed + 0x10) & 0xFFFF)
+        if len > 0x1000 then
+            len = 0x1000
+            e:set_routine(2, 3)
+            e:sound(0xF)
+        end
+        e:set_var(LEN, len)
+    end
+    if two == 2 or two == 3 then
+        local swing = i16(e:timer(1))
+        local pitch, roll = e:cdir()
+        e:set_cdir(pitch, roll - swing)
+        if e:routine(2) == 3 then
+            e:set_timer(1, (swing - 4) & 0xFFFF)
+        end
+        if e:timer(2) == 0 and tip_out(e) then
+            e:set_routine(2, 4)
+        end
+        return
+    end
+    if two == 4 then
+        e:set_timer(1, 0x40)
+        e:set_timer(0, 0x3C)
+        e:set_routine(2, 5)
+        e:set_timer(2, 1)
+        e:sound(2)
+        e:set_var(QUAKE_CNT, 7)
+        e:set_var(STRUCK, 1)
+        two = 5
+    end
+    if two == 5 then
+        local wait = i16(e:timer(0))
+        e:set_timer(0, (wait - 1) & 0xFFFF)
+        if wait == 0 then
+            e:set_routine(2, 6)
+            e:clip(0, 0, 0x3F)
+            e:set_timer(0, 8)
+            local x = e:pos()
+            e:set_var(REACH_X, i16(x + 0x2000))
+            e:set_var(REACH_LEN, e:var(LEN))
+        end
+        curl(e)
+    elseif two == 6 then
+        e:set_var(TOUCH, e:var(TOUCH) | 1)
+        stuck_len(e)
+        e:set_timer(0, 0)
+    elseif two == 7 or two == 8 then
+        if two == 7 then
+            local ticks = i16(e:timer(0))
+            if ticks < 10 then
+                bend(e, ticks * -2, ticks * 2, ticks * 2, ticks)
+            end
+            if ticks > 5 and ticks < 0x50 then
+                shake(e, ticks)
+            end
+            if ticks > 0x50 then
+                bend(e, 4, -4, -4, -2)
+            end
+            if ticks == 0x5A then
+                e:set_routine(2, 8)
+            end
+            stuck_len(e)
+            e:set_timer(0, (ticks + 1) & 0xFFFF)
+        end
+        e:set_timer(2, 0)
+        e:clip(0, 0, 0x3F)
+        stuck_len(e)
+    elseif two == 9 then
+        local pitch, roll = e:cdir()
+        e:set_cdir(pitch, roll - 1)
+        local len = i16(e:var(LEN) + 0x80)
+        local full = i16(e:var(REACH_LEN))
+        if full < len then
+            len = full
+            e:set_var(TOUCH, e:var(TOUCH) & ~1)
+            e:set_routine(2, 10)
+            e:sound(0)
+        end
+        e:set_var(LEN, len)
+        e:joint(0x40)
+    elseif two == 10 then
+        e:joint(0x40)
+        local speed = e:timer(0)
+        local len = i16(e:var(LEN) - speed)
+        e:set_timer(0, (speed + 1) & 0xFFFF)
+        local pitch, roll = e:cdir()
+        e:set_cdir(pitch, roll - 1)
+        if len < 0 then
+            len = 0
+            e:routines(1, 0, 0, 0)
         end
         e:set_var(LEN, len)
     end
@@ -495,7 +672,15 @@ local function held(e)
     end
 end
 
-local ROUTINE <const> = { [0] = hidden, [6] = draw_in, [8] = rise, [9] = whip, [10] = hang, [0xF] = held }
+local ROUTINE <const> = {
+    [0] = hidden,
+    [6] = draw_in,
+    [8] = rise,
+    [9] = whip,
+    [10] = hang,
+    [11] = lash,
+    [0xF] = held,
+}
 
 -- `Em37_hari_quake`: its bit of the body's quake (bit `K + 1`) is up while
 -- its count runs down.

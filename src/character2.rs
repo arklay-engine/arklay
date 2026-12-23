@@ -3236,6 +3236,15 @@ mod tests {
         tick(&mut game, &mut body, &mut zombie);
         assert_eq!((body.work.routine, zombie.life), ([1, 2, 0, 0], 600));
         assert_eq!(zombie.atd.at, [1160 - 2000, -1500, -23400]);
+        // The core's box, 2200 ahead by the init, and where the script reads
+        // it back; it follows the offset the script's lunge gives it.
+        let core = |zombie: &Zombie| (zombie.more_atd[0].at, zombie.vars()[22], zombie.vars()[23]);
+        assert_eq!(zombie.more_atd.len(), 1);
+        assert_eq!(core(&zombie), ([1160 + 2200, -1500, -23400], 3360, -23400));
+        zombie.set_var(21, 3700);
+        tick(&mut game, &mut body, &mut zombie);
+        assert_eq!(core(&zombie), ([1160 + 3700, -1500, -23400], 4860, -23400));
+        zombie.set_var(21, 2200);
         zombie.damage_cnt = 5;
         tick(&mut game, &mut body, &mut zombie);
         assert_eq!(zombie.damage_cnt, 4);
