@@ -884,6 +884,11 @@ function Re2EnemyApi:neck_turn() end
 ---@param turn integer A signed 16-bit value; one out of range raises an error.
 function Re2EnemyApi:set_neck_turn(turn) end
 
+---Set the pitch the joint [`e:rot_neck_part`](#Re2EnemyApi.rot_neck_part) turned is drawn with, on top of
+---its pose (`FUN_004a3f30`).
+---@param turn integer A signed 16-bit value; one out of range raises an error.
+function Re2EnemyApi:set_neck_pitch(turn) end
+
 ---`FUN_0045f5b0`: `Rot_neck_em` on both of the dog's neck joints, toward the
 ---player's head.
 function Re2EnemyApi:rot_neck() end
