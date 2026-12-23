@@ -299,7 +299,8 @@ impl Em22<'_, '_, '_, '_> {
         }
         self.em.root_ck();
         if self.em.world.stopped {
-            // Drawn where it is.
+            // Drawn again where it stands (nothing places its parts anew
+            // here, so a script that moves it leaves its shadow behind).
             self.l.last_part2 = self.l.part2;
             return;
         }

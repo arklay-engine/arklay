@@ -5006,8 +5006,10 @@ mod tests {
         zombie.shadow_off = true;
         zombie.shadow_place = Some((Some(0), 5, 5));
         zombie.kage_pos = Some([1, 2, 3]);
+        zombie.last_draw = vec![Some(on)];
         zombie.start_parts_again();
         assert_eq!(zombie.loose, []);
+        assert_eq!(zombie.last_draw(0), None);
         assert_eq!((zombie.shadow_half, zombie.shadow_half_z), (None, None));
         assert_eq!((zombie.shadow_color, zombie.shadow_place), (None, None));
         assert!(!zombie.shadow_off && zombie.kage_pos.is_none() && zombie.drawn.is_empty());
