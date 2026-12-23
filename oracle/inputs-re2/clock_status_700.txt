@@ -1,0 +1,9 @@
+# room 700, at the area with message 0: read it, then START, and out of the status screen again
+400 action
+404
+460 action
+464
+560 start
+564
+640 start
+644

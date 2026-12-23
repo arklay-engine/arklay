@@ -34,6 +34,8 @@ pub struct Re2State {
     /// calls before its first tick): the flag bits it wrote and their
     /// values, which the room's rerun applies to the flags the boot found.
     pub authored_flags: Option<Box<AuthoredFlags>>,
+    /// The self-destruct clock's work.
+    pub clock: crate::game::clock2::Clock,
     /// `sce_rnd`'s state.
     pub random: u32,
     /// `Xa_control`'s voice line.
@@ -567,6 +569,9 @@ pub struct VoiceLine {
     pub request: Option<String>,
     /// Ticks of `Xa_control` left: its two steps either side of the count.
     pub ticks: u32,
+    /// The bit came down on this tick. `Xa_control` runs after the tasks, so
+    /// `Die` sees it up until the next.
+    pub ended: bool,
 }
 
 /// The enemy slots' characters. A save doesn't hold them: the room's scripts
@@ -657,9 +662,13 @@ pub const FG_SYSTEM_TOFU: u8 = 31;
 /// `fg_status`'s `0x2000000`: an extra mode's game (`Title_game_init`'s
 /// step 1 raises it with [`FG_SYSTEM_EXTRA`]).
 pub const FG_STATUS_EXTRA: u8 = 6;
-/// `fg_status`'s `0x8000000`: an extra mode's script map closed. The map
-/// page's cancel (`0x4FBE50`) raises it under [`FG_SYSTEM_EXTRA`].
-pub const FG_STATUS_EXTRA_MAP: u8 = 4;
+/// `fg_status`'s `0x8000000`: the clock runs ([`crate::game::clock2`]). The
+/// self-destruct's scripts raise it, and in an extra mode's game
+/// ([`FG_SYSTEM_EXTRA`]) the script map's cancel (`0x4FBE50`).
+pub const FG_STATUS_CLOCK: u8 = 4;
+/// `fg_system`'s `0x4`: the self-destruct's time is up, and `Game_loop` only
+/// draws from here on.
+pub const FG_SYSTEM_TIME_UP: u8 = 29;
 /// `fg_system`'s `0x1000000`: Extreme Battle's game (`FUN_004B73C0` raises
 /// it on SPECIAL's EX.BATTLE).
 pub const FG_SYSTEM_EXTREME: u8 = 7;
@@ -1086,6 +1095,7 @@ impl Default for Re2State {
             bg_load: false,
             cut_no_load: false,
             view_cut: None,
+            clock: Default::default(),
             voice: VoiceLine::default(),
             voice_ticks: Default::default(),
             xa_volume: XA_VOLUME,

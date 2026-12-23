@@ -1,0 +1,78 @@
+# The self-destruct clock (`Game_loop` under `fg_status`'s `0x8000000`, 1:4), counting script variable 35 down: the
+# rooms' scripts raise the bit (617, 701, 703), and these runs raise it with `--flag 1:4` and give it few seconds, so
+# that it runs out in the run. `clk` is variable 35, the pass inside the second and the last digit.
+
+# Room 702 from 701's door in scenario B: the room's first scene runs with the clock, which no scene stops, and the
+# time runs out in it. The pass that shows 0'00"00 runs nothing more, `Die` starts sixteen passes later, plays the
+# blast's voice under the white and hides everyone
+[[run]]
+name = "clock_out_702"
+room = "702"
+character = 0
+sound = false
+ticks = 911
+setup_script = "clock_out_702.lua"
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat,clk,die,esp,spe"
+expect = "match"
+requires = ["clk[0] == 0", "clk[0] == -1", "die[0] == 5"]
+frames = [344, 910]
+frame_stride = 8
+frame_max_mean = 0.68
+record = "--warp 702:-10020:0:-13773:2068:0 --flag 1:1 --flag 1:4 --var 35:5 --life 200"
+
+# The door from 702 back to 701 with the clock running: it stands still from the door's tick until the fade in is over,
+# and runs out in the next room
+[[run]]
+name = "clock_door_702"
+room = "702"
+character = 0
+sound = false
+ticks = 1370
+setup_script = "clock_door_702.lua"
+input = "clock_door_702.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,fgstat,clk,die,esp,spe"
+expect = "match"
+requires = ["room == 7:1", "clk[0] == -1", "die"]
+frames = [344, 1369]
+frame_stride = 8
+frame_max_mean = 0.56
+record = "--warp 702:-10020:0:-13773:20:0 --flag 1:1 --flag 4:160 --flag 1:4 --var 35:9 --life 200"
+
+# Room 700: a message, which doesn't stop the clock, then the status screen, which does, and the last minute's red
+[[run]]
+name = "clock_status_700"
+room = "700"
+character = 0
+sound = false
+ticks = 1100
+setup_script = "clock_status_700.lua"
+input = "clock_status_700.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,fgstat,clk,esp,spe"
+expect = "match"
+requires = ["msg == c0", "clk[0] == 61", "clk[0] == 58"]
+frames = [344, 1099]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--warp 700:-4500:0:-4900:0 --flag 1:4 --var 35:66 --life 200"
+
+# Room 617, Leon A: the scene past G4's hall (event 4), which shakes the room (1:29) and starts the countdown itself:
+# five minutes (`set(1, 4, 1)`, variable 35 at 300), counting on through the rest of the scene and after it
+[[run]]
+name = "clock_scene_617"
+room = "617"
+character = 0
+sound = false
+ticks = 960
+setup_script = "clock_scene_617.lua"
+input = "clock_scene_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat,fgroom,clk,esp,spe"
+expect = "match"
+requires = ["fgstat bit 29", "clk[0] == 299", "clk[0] == 290"]
+frames = [344, 959]
+frame_stride = 8
+frame_max_mean = 0.74
+record = "--warp 617:-13422:0:-26437:2048:0 --life 200"

@@ -9,6 +9,7 @@
 //! (`Die_blood_move_main`, [`DieText::blood`]) under the text.
 
 use crate::player2::{rcos, rsin};
+use crate::scd2::host::FG_SYSTEM_TIME_UP;
 use crate::scd2::host::Re2State;
 use crate::state::Image;
 
@@ -311,6 +312,8 @@ pub struct DieTick {
     pub cry: bool,
     /// `Die_move_end`: the task has exited.
     pub finished: bool,
+    /// `Xa_play(1, 0)`: the self-destruct's blast.
+    pub blast: bool,
     /// `Die_move_fade_out`'s `fg_status` `0x100`: `Cut_check` stops, and the
     /// camera keeps its cut from then on.
     pub lock_cut: bool,
@@ -617,12 +620,13 @@ impl Die {
             0 => {
                 *re2.fg_stop_mut() |= 0x0200_0000;
                 // `fg_status`'s `0x8000000` comes down, unless `fg_system`'s
-                // `0x4` is up (whose branch plays XA 1, which isn't ported);
-                // its `0x140` is the camera's lock and the hold, which
-                // arklay keeps outside the bank.
-                if re2.banks[0][0] & 0x4 == 0 {
-                    use crate::scd2::host::{FG_STATUS_EXTRA_MAP, STATUS_BANK};
-                    re2.set_flag(STATUS_BANK, FG_STATUS_EXTRA_MAP, 0);
+                // `0x4` is up, whose blast sounds instead (`Game_loop` took
+                // the bit down); its `0x140` is the camera's lock and the
+                // hold, which arklay keeps outside the bank.
+                out.blast = re2.flag(0, FG_SYSTEM_TIME_UP);
+                if !out.blast {
+                    use crate::scd2::host::{FG_STATUS_CLOCK, STATUS_BANK};
+                    re2.set_flag(STATUS_BANK, FG_STATUS_CLOCK, 0);
                 }
                 out.lock_cut = true;
                 // ARRANGE MODE's held death has no `Die_move_timer`.
@@ -722,6 +726,14 @@ impl Die {
             self.level = self.level.wrapping_add(self.count as u16);
             if self.level >= LEVEL_FULL {
                 self.level = LEVEL_FULL;
+                use crate::scd2::host::{STATUS_BANK, STATUS_VOICE};
+                let sounding = re2.flag(STATUS_BANK, STATUS_VOICE) || re2.voice.ended;
+                if re2.flag(0, FG_SYSTEM_TIME_UP) && sounding {
+                    // White until the blast has sounded.
+                    self.count = 1;
+                    self.speed = 0;
+                    self.level = LEVEL_FULL - 1;
+                }
             }
             out.fade = Some(DieFade::White(self.level as i16));
             return;
@@ -736,7 +748,11 @@ impl Die {
             .map(|ally| ally.id);
         self.count = 0;
         self.white_done = true;
-        re2.effects.die();
+        if re2.flag(0, FG_SYSTEM_TIME_UP) {
+            re2.effects.kill_all();
+        } else {
+            re2.effects.die();
+        }
         re2.player.be_flg |= crate::player2::BE_NO_SCA;
         out.set_enemies = true;
         self.set_cut(bodies);
@@ -1802,20 +1818,60 @@ mod tests {
         assert_eq!(reds(&text), [71]);
     }
 
+    /// `Die_move_wait` under `fg_system`'s `0x4`: `Die_move_fade_out` asks
+    /// for the blast, and the white holds one short of full until it has
+    /// sounded.
+    #[test]
+    fn the_self_destructs_white_waits_for_its_blast() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_VOICE};
+        let whites = |time_up: bool, voice: usize| {
+            let mut re2 = Re2State::default();
+            re2.set_flag(0, FG_SYSTEM_TIME_UP, time_up.into());
+            let mut die = Die::new(None, false);
+            let bodies = DieBodies::default();
+            let mut whites = Vec::new();
+            for tick in 0..300 {
+                re2.voice.ended = tick == voice;
+                if re2.voice.ended {
+                    re2.set_flag(STATUS_BANK, STATUS_VOICE, 0);
+                }
+                let out = die.tick(&mut re2, &bodies);
+                assert_eq!(out.blast, time_up && tick == 0);
+                if out.blast {
+                    re2.set_flag(STATUS_BANK, STATUS_VOICE, 1);
+                }
+                match out.fade {
+                    Some(DieFade::White(level)) => whites.push(level),
+                    Some(_) => return whites,
+                    None => {}
+                }
+            }
+            panic!("the white never cleared");
+        };
+        let usual = whites(false, 0);
+        assert_eq!(usual.last(), Some(&0x7FFF));
+        assert_eq!(whites(true, 1), usual, "a silent blast holds nothing");
+        let held = whites(true, usual.len() + 40);
+        assert_eq!(held.len(), usual.len() + 41);
+        assert_eq!(held[..usual.len() - 1], usual[..usual.len() - 1]);
+        assert!(
+            held[usual.len() - 1..held.len() - 1]
+                .iter()
+                .all(|&level| level == 0x7FFE)
+        );
+        assert_eq!(held.last(), Some(&0x7FFF));
+    }
+
     #[test]
     fn the_fade_out_takes_down_the_extras_map_bit() {
-        use crate::scd2::host::{FG_STATUS_EXTRA_MAP, STATUS_BANK};
+        use crate::scd2::host::{FG_STATUS_CLOCK, STATUS_BANK};
         for (system, kept) in [(0, false), (0x4, true)] {
             let mut re2 = Re2State::default();
             re2.banks[0][0] = system;
-            re2.set_flag(STATUS_BANK, FG_STATUS_EXTRA_MAP, 1);
+            re2.set_flag(STATUS_BANK, FG_STATUS_CLOCK, 1);
             let mut die = Die::new(held(0x10), false);
             die.tick(&mut re2, &DieBodies::default());
-            assert_eq!(
-                re2.flag(STATUS_BANK, FG_STATUS_EXTRA_MAP),
-                kept,
-                "{system:#x}"
-            );
+            assert_eq!(re2.flag(STATUS_BANK, FG_STATUS_CLOCK), kept, "{system:#x}");
         }
     }
 

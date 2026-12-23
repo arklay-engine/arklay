@@ -5023,6 +5023,9 @@ impl GameSession {
             self.typewriter_exit_fade = false;
             self.game.message_flags |= game::MESSAGE_FLAG_PLAYER_STATE;
         }
+        // `Fade_status(0)` as `Game_loop` sees it, before `System_trans` steps
+        // the fade.
+        let re2_fade_over = !self.room_fade.is_active();
         // While an RE2 film plays `WinMain` runs no `Psx_main` at all, so the
         // room's fade holds too.
         if self.movie.is_some() && self.game.is_re2_room {
@@ -5337,6 +5340,8 @@ impl GameSession {
                     || self.re2_save.is_some()
                     // `Die` is task 1, which the gate wants idle.
                     || self.re2_die.is_some()
+                    // The self-destruct's time is up: `Game_loop` only draws.
+                    || self.game.re2.flag(0, crate::scd2::host::FG_SYSTEM_TIME_UP)
                     // A drawer's close-up: `fg_status`'s `0x40` and
                     // `fg_stop`'s `0x1000000`, until the window takes over.
                     || self.game.re2_hikidashi.opening()));
@@ -5445,6 +5450,13 @@ impl GameSession {
         }
         let message_before = self.game.message.menu_choice_id() & 0x80 != 0;
         self.game.buffer_half = self.buffer_half;
+        // `Game` is 1 from a script's request of the status screen, and 5
+        // until the fade back from it or the get-item window is over.
+        self.game.re2.clock.counts = re2_fade_over
+            && !self.game.re2_status_request
+            && self.re2_status_return.is_none()
+            && self.re2_save.is_none();
+        self.game.re2.clock.task_busy = self.re2_die.is_some();
         let transition = tick_room(
             &mut self.command_vm,
             &mut self.event_vm,
@@ -5464,6 +5476,11 @@ impl GameSession {
         }
         if self.game.re2_status_start_dropped {
             re2_start_tick = false;
+        }
+        // The self-destruct's end: the pass ran nothing, and draws as START's
+        // does, with no `Esp_move`.
+        if self.game.re2.clock.stopped {
+            re2_start_tick = true;
         }
         // A script's raised status bit that `Game_loop` took this tick is a
         // START from here on: the same request, the same wait for a fade.
@@ -6040,6 +6057,7 @@ impl GameSession {
         }
         if self.re2_die.is_none()
             && self.game.re2.player.die_start
+            && !self.game.re2.clock.stopped
             && !self.game.re2.player.die_held_back
             && !self.game.debug.invincible
         {
@@ -6059,6 +6077,9 @@ impl GameSession {
             });
             self.re2_die = Some(crate::die2::Die::new(killer, self.game.re2.censorship_off));
         }
+        if std::mem::take(&mut self.game.re2.clock.die) {
+            self.re2_die = Some(crate::die2::Die::new(None, self.game.re2.censorship_off));
+        }
         if self.re2_die.is_some() {
             // `Game_loop` clears `0x4000000` as it starts `Die`; an enemy's
             // later write of it while `Die` runs is spent.
@@ -6073,6 +6094,16 @@ impl GameSession {
             return;
         };
         let out = die.tick(&mut self.game.re2, &bodies);
+        if out.blast {
+            // `Cd_system_control` starts it on this tick, after the tasks.
+            self.game.re2.xa_play(0, 0);
+            tick_re2_voice(
+                self.music.is_some(),
+                &mut self.voice_cache,
+                &mut self.game,
+                pack,
+            );
+        }
         // `Die_light_set` and the phases after it write the cut's LIT
         // record, which the room's models are lit from.
         if let Some(light) = die.light() {
@@ -6109,6 +6140,16 @@ impl GameSession {
                 .and_then(|character| character.as_deref())
                 .map(|character| character.id);
             self.game.re2_die_hide_objects(killer_id);
+        }
+        if out.set_enemies && self.game.re2.flag(0, crate::scd2::host::FG_SYSTEM_TIME_UP) {
+            // Under `fg_system`'s `0x4` no one is drawn, the player too.
+            self.game.re2.player.be_flg |= crate::die2::BE_HIDDEN;
+            for character in self.game.re2.characters.0.iter_mut().flatten() {
+                if character.be_flg & 1 != 0 {
+                    character.be_flg |= crate::die2::BE_HIDDEN;
+                }
+            }
+        } else if out.set_enemies {
             let ally = bodies.ally.as_ref().filter(|_| die.ally().is_some());
             let player = ally.map_or(self.game.entities[0].pos, |ally| ally.pos);
             crate::die2::enemy_set(
@@ -6787,8 +6828,12 @@ impl GameSession {
     }
 
     /// `Sce_at` with the scheduler off ([`GameState::re2_stopped_area_pass`]),
-    /// and the damage its `Sce_Damage` areas did to the player.
+    /// and the damage its `Sce_Damage` areas did to the player. The
+    /// self-destruct's passes past the time's end don't reach it.
     fn re2_stopped_areas(&mut self) {
+        if self.game.re2.clock.stopped {
+            return;
+        }
         self.game
             .re2_stopped_area_pass(self.player.pos, self.player.angle);
         self.game.take_re2_damage(&mut self.player.pos);
@@ -7405,6 +7450,7 @@ impl GameSession {
         if self.game.re2_item_get.is_none() {
             if self.re2_item_screen.take().is_some() {
                 self.re2_status_return = Some(1);
+                self.game.re2.clock.returned = true;
             }
             return;
         }
@@ -9626,6 +9672,7 @@ impl GameSession {
     /// the effects moving, every kind of them.
     fn return_re2_room(&mut self, pack: &Pack) {
         self.re2_status_return = Some(1);
+        self.game.re2.clock.returned = true;
         // Mode 5 leaves `fg_stop` at `0xEF000000`, input bit included, for
         // the next tick's `Pad_set`, as the get-item window's close and a
         // door do: a direction held through the close moves the player a
@@ -9742,13 +9789,16 @@ impl GameSession {
     /// draw pass runs each body's `pTbefore_func` (`Em22_before`'s `Rnd`)
     /// before `Joint_trans2`, and `Esp_move` runs at the frame's end
     /// (`DWORD_00991fc0 |= 1`), only the kinds that move while stopped when
-    /// `stopped`.
+    /// `stopped`, and none once the self-destruct's time is up.
     fn re2_stopped_frame_draw(&mut self, stopped: bool) {
         #[cfg(test)]
         self.re2_stopped_frame_draws.push(stopped);
         self.game.re2.effects.objects = crate::character2::twinkle_points(&self.game);
         self.game.re2.effects.object_worlds = crate::character2::object_worlds(&self.game);
         self.game.re2.tick_before();
+        if self.game.re2.clock.stopped {
+            return;
+        }
         let player = self
             .game
             .entities
@@ -9767,6 +9817,12 @@ impl GameSession {
         #[cfg(test)]
         {
             self.re2_stopped_enemy_passes += 1;
+        }
+        // The clock shows, and doesn't count: `Game` isn't 0.
+        self.game.re2.clock.counts = false;
+        self.game.re2.clock.stopped = self.game.tick_re2_clock();
+        if self.game.re2.clock.stopped {
+            return;
         }
         crate::character2::tick_stopped(
             &mut self.game,
@@ -11216,10 +11272,13 @@ impl GameSession {
                 .game
                 .is_re2_room
                 .then_some(self.game.re2.player.on_object),
-            re2_script_work: self
-                .game
-                .is_re2_room
-                .then(|| self.game.re2.script_work_trace()),
+            re2_script_work: self.game.is_re2_room.then(|| {
+                format!(
+                    "{} clk={}",
+                    self.game.re2.script_work_trace(),
+                    self.game.re2_clock_trace()
+                )
+            }),
             re2_sounds: self.game.is_re2_room.then(|| {
                 self.re2_sounds
                     .played
@@ -11899,7 +11958,12 @@ impl GameSession {
             } else {
                 font::Tint::Green
             };
+            let re2 = self.game.is_re2_room.then(|| hud.message_text());
             self.framebuffer.with_screen(|screen| {
+                if let Some(text) = &re2 {
+                    font.draw_text(screen, 0x68, 0x20, tint, 2, text, true);
+                    return;
+                }
                 font.draw_text_8x14(screen, font.countdown_x(), 0x20, tint, hud.text.as_bytes());
             });
         }
@@ -20629,6 +20693,7 @@ fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameStat
         game.re2.voice = VoiceLine {
             request: None,
             ticks,
+            ended: false,
         };
         game.voice.request = Some(game::VoiceRequest {
             path,
@@ -20636,6 +20701,7 @@ fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameStat
             pan: 0,
         });
     }
+    game.re2.voice.ended = game.re2.voice.ticks == 1;
     game.re2.voice.ticks = game.re2.voice.ticks.saturating_sub(1);
     if game.re2.voice.ticks == 0 {
         game.re2.set_flag(STATUS_BANK, STATUS_VOICE, 0);
@@ -22814,6 +22880,13 @@ fn tick_room_timed(
     // Whether a message was up before this tick's hook and scripts.
     let message_before = context.game.message.menu_choice_id() & 0x80 != 0;
     if context.game.is_re2_room {
+        context.game.re2.clock.stopped = context.game.tick_re2_clock();
+        if context.game.re2.clock.stopped {
+            // A START of this tick isn't taken: `Game_loop` is past it.
+            context.game.re2_status_start_dropped =
+                std::mem::take(&mut context.game.re2_status_start);
+            return None;
+        }
         context.game.re2.shown_cut = context.room.current_cut as u8;
         context.game.tick_re2_key_lost();
         context.game.tick_re2_hikidashi();
@@ -30901,6 +30974,121 @@ mod tests {
         assert!(session.menu_request.is_none());
         assert!(!session.game.re2_status_start);
         assert!(session.menu.is_none());
+    }
+
+    /// An RE 2 session with the self-destruct clock at `seconds`.
+    fn re2_clock_session(pack: &Pack, room: RoomId, seconds: u16) -> Box<GameSession> {
+        use crate::scd2::host::{FG_STATUS_CLOCK, STATUS_BANK};
+        let mut session = GameSession::from_room(pack, room, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.re2.vars[35] = seconds;
+        session.game.re2.set_flag(STATUS_BANK, FG_STATUS_CLOCK, 1);
+        session.room_fade = transition::Fade::inactive();
+        session
+    }
+
+    /// The self-destruct's time running out: the passes after it run nothing
+    /// of the room, its areas among it, refuse START and a game over already
+    /// asked for, and the sixteenth starts the blast's, which hides everyone.
+    #[test]
+    fn re2_the_clocks_end_stops_the_room_and_starts_die() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 1);
+        let idle = UiInput::default();
+        for _ in 0..30 {
+            re2_tick(&mut session, &pack, idle);
+        }
+        assert_eq!(session.game.re2_clock_trace(), "0,30,8");
+        assert!(session.game.countdown_hud.is_some());
+        let pos = session.player.pos;
+        re2_area_at(&mut session, pos, false);
+        session.game.message_flags |= START_MESSAGE_BITS;
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..idle
+        };
+        re2_tick(&mut session, &pack, start);
+        assert_eq!(session.game.re2_clock_trace(), "-1,0,0");
+        assert!(session.game.re2.clock.stopped);
+        session.game.re2.player.die_start = true;
+        for _ in 0..15 {
+            re2_tick(&mut session, &pack, idle);
+            assert!(session.game.countdown_hud.is_none());
+            assert!(session.re2_die.is_none());
+            assert!(session.menu_request.is_none(), "START isn't taken");
+        }
+        assert!(!session.game.re2.flag(5, 8), "no `Sce_at`");
+        re2_tick(&mut session, &pack, idle);
+        assert!(session.re2_die.is_some(), "the sixteenth");
+        assert!(session.menu.is_none() && session.menu_request.is_none());
+        let hidden =
+            |session: &GameSession| session.game.re2.player.be_flg & crate::die2::BE_HIDDEN != 0;
+        assert!(!hidden(&session));
+        for _ in 0..300 {
+            re2_tick(&mut session, &pack, idle);
+            if hidden(&session) {
+                return;
+            }
+        }
+        panic!("the player is still shown");
+    }
+
+    /// `Game` isn't 0 under the status screen, nor from a script's request
+    /// of it: the clock shows and stands, and goes on once the fade back is
+    /// over.
+    #[test]
+    fn re2_the_clock_stands_still_under_the_status_screen() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 100);
+        let idle = UiInput::default();
+        for _ in 0..5 {
+            re2_tick(&mut session, &pack, idle);
+        }
+        assert_eq!(session.game.re2_clock_trace(), "99,5,2");
+        session.open_menu(&pack);
+        session.re2_status_close = Some(0);
+        let mut ticks = 0;
+        while session.menu.is_some() || session.re2_status_return.is_some() {
+            assert_eq!(session.game.re2_clock_trace(), "99,5,2");
+            re2_tick(&mut session, &pack, idle);
+            ticks += 1;
+            assert!(ticks < 100, "the room never came back");
+        }
+        assert_eq!(session.game.re2_clock_trace(), "99,6,8");
+        // The request waits for the message to end.
+        session.game.message.set_menu_choice_id(0x80);
+        session.game.re2_status_request = true;
+        re2_tick(&mut session, &pack, idle);
+        assert_eq!(session.game.re2_clock_trace(), "99,6,8");
+        assert!(session.game.countdown_hud.is_some());
+    }
+
+    /// A pass outside the room's tick with the time already up reaches no
+    /// enemy, effect or area.
+    #[test]
+    fn re2_a_stopped_pass_past_the_clocks_end_runs_nothing() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        for (seconds, runs) in [(100, true), (0, false)] {
+            let mut session = re2_clock_session(&pack, a, seconds);
+            let pos = session.player.pos;
+            re2_area_at(&mut session, pos, false);
+            let effects = &mut session.game.re2.effects;
+            effects.enter_room(crate::esp2::test_moving_bank());
+            let at = pos.map(|axis| axis as i16);
+            effects.call(7, 0, 0x1000, 0, at, false).unwrap();
+            let before = effects.trace_field();
+            session.re2_stopped_enemy_pass(&pack);
+            session.re2_stopped_frame_draw(false);
+            session.re2_stopped_areas();
+            assert_eq!(session.game.re2.clock.stopped, !runs);
+            assert_eq!(session.game.re2.flag(5, 8), runs, "`Sce_at`");
+            let moved = session.game.re2.effects.trace_field() != before;
+            assert_eq!(moved, runs, "`Esp_move`");
+        }
     }
 
     /// An RE 2 session in ARRANGE MODE (`censorship_off`), in play.
