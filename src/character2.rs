@@ -2452,8 +2452,8 @@ fn spl_sp40_00(mover: &mut player2::Mover<'_, '_>) -> SpDeath {
 /// row 2 every fourth frame from 0x24 to 0x36; on frame 0x46 the embryo
 /// comes out (`enemy_work[1]`'s `Routine_2` 5). Step 0 turns on part 0's twin,
 /// which swells with it, and the textures of the wounds come on frames 0x28
-/// and 0x32. Not ported: Irons's `Be_flg` 0x8000 on parts 9 to 11
-/// (`Joint_trans2`'s `ko_joint_trans2` for them).
+/// and 0x32. It also has Irons's parts 9 to 11, an arm, drawn only where they
+/// are in the cut's view (`Be_flg`'s 0x8000).
 fn spl_sp_death(mover: &mut player2::Mover<'_, '_>, irons: bool) -> SpDeath {
     let mut out = SpDeath::default();
     let dir = mover.player.angle as i16;
@@ -2485,6 +2485,9 @@ fn spl_sp_death(mover: &mut player2::Mover<'_, '_>, irons: bool) -> SpDeath {
         work.timers[2] = 5;
         work.sp_timer3 = 0;
         work.sp_weight = 0x200;
+        if irons {
+            work.own_view_parts |= 0b111 << 9;
+        }
         out.shown = true;
     }
     match work.routine[2] {
@@ -6128,6 +6131,11 @@ pub(crate) mod tests {
         assert_eq!(irons.work.bank, player2::Bank::Room);
         assert_eq!((irons.work.move_no, irons.work.hokan), (0, 0xF));
         assert_eq!(irons.work.timers[0], 1);
+        // Parts 9 to 11 go by their own place in the view; Ben's don't.
+        assert_eq!(irons.work.own_view_parts, 0xE00);
+        let mut ben = ben_dying(0, 0);
+        spl_sp_move(&mut game, &mut ben, &tick, 0);
+        assert_eq!(ben.work.own_view_parts, 0);
         assert_eq!(embryo_step(&game), 2);
         let (mut game, mut irons) = irons_dying(1, 0, 2);
         irons.work.move_cnt = 0x46;
@@ -7755,6 +7763,7 @@ pub(crate) mod tests {
         let template = game.re2.characters.0[1].as_deref_mut().unwrap();
         template.be_flg = 0;
         template.work.unseen_parts = 0x3FF;
+        template.work.own_view_parts = 0x3FF;
         template.work.hidden_parts = 0x4;
         template.work.part_rgb[3] = 0x20_2020;
         template.work.added_parts = 0x3FF;
@@ -7778,6 +7787,7 @@ pub(crate) mod tests {
         assert_eq!(embryo.be_flg & 1, 1);
         assert_eq!(embryo.work.routine, [0; 4]);
         assert_eq!((embryo.work.unseen_parts, embryo.work.hidden_parts), (0, 0));
+        assert_eq!(embryo.work.own_view_parts, 0);
         assert_eq!(embryo.work.part_rgb, [player2::DEFAULT_PART_RGB; 32]);
         assert_eq!(embryo.work.added_parts, 0);
         assert_eq!(embryo.work.held_turns, []);

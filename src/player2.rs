@@ -1316,7 +1316,8 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
             *rgb = *rgb & 0x0000_FFFF | byte << 16;
         }
         // The low word of the part's `Be_flg`: its bit 0 has the part
-        // composed and drawn, and with `0x4000` it is composed and not drawn.
+        // composed and drawn, with `0x4000` it is composed and not drawn, and
+        // with `0x8000` drawn only in the cut's view.
         2 => {
             let bit = 1 << index;
             if value & 1 == 0 {
@@ -11754,7 +11755,8 @@ mod tests {
     }
 
     /// Case 2 writes the whole low word of `Be_flg`: with `0x4000` the part
-    /// is composed and not drawn, and a write without it shows the part again.
+    /// is composed and not drawn, with `0x8000` it is culled by its own place,
+    /// and a write without them shows the part again.
     #[test]
     fn parts_set_writes_a_parts_unseen_bit_with_its_first() {
         let mut work = Work::default();
@@ -11762,8 +11764,11 @@ mod tests {
         assert_eq!((work.hidden_parts, work.unseen_parts), (0, 1 << 6));
         set_part_flags(&mut work, 6, 1);
         assert_eq!((work.hidden_parts, work.unseen_parts), (0, 0));
+        set_part_flags(&mut work, 6, 0x8001);
+        assert_eq!((work.unseen_parts, work.own_view_parts), (0, 1 << 6));
         work.unseen_parts = 0x3FFFF;
         set_part_flags(&mut work, 6, 0);
+        assert_eq!(work.own_view_parts, 0);
         assert_eq!(work.hidden_parts, 1 << 6);
         assert_eq!(work.unseen_parts, 0x3FFFF & !(1 << 6));
     }
