@@ -593,6 +593,9 @@ pub struct Work {
     /// lit by, `0x80` a channel at full light. `PartsWork_link` (0x4C12B0)
     /// starts every part at `0x808080`; `parts_set` cases 0 and 1 write it.
     pub part_rgb: [u32; 32],
+    /// The byte at `0x689BDC`: how far the poison has TO-FU blue
+    /// ([`tofu_colour`]), up to 0x40. `Player_set` clears it.
+    pub tofu_poison: u8,
     /// Parts placed under their parent other than the skeleton says: the
     /// `Pos` that `Sa_parts_allmv` blends for a morphing part's children.
     pub joint_offsets: Vec<(u8, [i16; 3])>,
@@ -1267,8 +1270,9 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
 }
 
 /// A part's `Poly_rgb` as a tint on arklay's lit colour: the original
-/// multiplies the vertex light by each byte `>> 8`, so `0x80` is the colour
-/// every part has unless a script changes it, and draws as 255 here.
+/// multiplies the vertex light by twice each byte, at most 0xFF
+/// (`TransObjectNgTin3_VinsNins`, `0x407690`), over 0xFF, so `0x80` is the
+/// colour every part has unless a script changes it, and full light.
 pub fn part_tint(rgb: u32) -> [u8; 3] {
     let channel = |shift: u32| (((rgb >> shift) & 0xFF) * 2).min(255) as u8;
     [channel(0), channel(8), channel(16)]
@@ -1499,6 +1503,7 @@ impl Default for Work {
             sp_weight: 0,
             sp_timer3: 0,
             part_rgb: [DEFAULT_PART_RGB; 32],
+            tofu_poison: 0,
             joint_offsets: Vec::new(),
             morphs: Vec::new(),
             morphed: std::sync::OnceLock::new(),
@@ -1603,6 +1608,10 @@ impl Work {
             // leaves alone.
             poisoned: self.poisoned,
             poison_timer: self.poison_timer,
+            // Only `Player_set` gives the parts their colour back
+            // (`PartsWork_link`) and clears the poison's blue.
+            part_rgb: self.part_rgb,
+            tofu_poison: self.tofu_poison,
             // The head's world position is the joints' last matrix, which a
             // room load leaves alone until the new room is drawn.
             neck: Neck {
@@ -2514,16 +2523,40 @@ pub fn idle_pose<'k>(clips: &[Clip], keyframes: &'k [Keyframe]) -> Option<&'k Ke
 
 /// `Player_move` (`0x4D97B0`) from `Pl_init`'s routines, as game mode 3 runs
 /// it on a screen's return: the noise's low bits go, `Damage_cnt` counts
-/// down, the poison takes its step, and routine 0, 0 is `Pl_init`. Its
-/// `fg_status &= !0x80` and TOFU's colour (`Id` 0xD: part 0's `Poly_rgb` by
-/// its life over `Max_life`, and the poison's fade) aren't modelled here.
-pub fn return_move(work: &mut Work, life: &mut i16) {
+/// down, TO-FU takes his colour, the poison its step, and routine 0, 0 is
+/// `Pl_init`. Its `fg_status &= !0x80` isn't modelled here.
+pub fn return_move(work: &mut Work, id: u8, life: &mut i16, max_life: i16) {
     work.noise &= 0xE0;
     if work.damage_cnt & !DAMAGE_LOCK != 0 {
         work.damage_cnt -= 1;
     }
+    tofu_colour(work, id, *life, max_life);
     poison_tick(work, life);
     pl_init(work);
+}
+
+/// `Player_move`'s colour for TO-FU (`Id` 0xD), before the poison's step: he
+/// is all part 0, whose green and blue fall with his life, to none once it is
+/// below 0, over a red that stays. Every other tick (by the `Move_cnt` the
+/// last one left) the poison adds one to its blue, up to 0x40, and once
+/// cured takes one back.
+pub fn tofu_colour(work: &mut Work, id: u8, life: i16, max_life: i16) {
+    if id != crate::game::pl_change2::TOFU {
+        return;
+    }
+    let shade = if life < 0 {
+        0
+    } else {
+        ((i32::from(life) << 15) / i32::from(max_life.max(1))) as u32 >> 8
+    };
+    if work.move_cnt & 1 == 0 {
+        work.tofu_poison = if work.poisoned {
+            (work.tofu_poison + 1).min(0x40)
+        } else {
+            work.tofu_poison.saturating_sub(1)
+        };
+    }
+    work.part_rgb[0] = (shade << 8 | shade) * 0x100 + 0x80 + u32::from(work.tofu_poison) * 0x1_0000;
 }
 
 /// `Player_move`'s poison, before its routine: while `poison_status` is set,
@@ -11202,6 +11235,42 @@ mod tests {
         let drawn = mover.drawn_parts();
         mover.aim_splashes(300, &drawn);
         assert!(mover.work.effects.is_empty(), "nor does a frame past 5");
+    }
+
+    #[test]
+    fn tofu_reddens_as_he_is_hurt_and_the_poison_adds_blue() {
+        let mut work = Work::default();
+        let colour = |work: &mut Work, life: i16| {
+            tofu_colour(work, crate::game::pl_change2::TOFU, life, 400);
+            work.part_rgb[0]
+        };
+        work.move_cnt = 1;
+        assert_eq!(colour(&mut work, 400), 0x80_8080);
+        assert_eq!(colour(&mut work, 220), 0x46_4680);
+        assert_eq!(colour(&mut work, 0), 0x80);
+        assert_eq!(colour(&mut work, -1), 0x80);
+        // The poison steps on the even counts, up to 0x40, and back.
+        work.poisoned = true;
+        assert_eq!(colour(&mut work, 400), 0x80_8080);
+        work.move_cnt = 2;
+        assert_eq!(colour(&mut work, 400), 0x81_8080);
+        assert_eq!(colour(&mut work, -1), 0x02_0080);
+        for _ in 0..0x50 {
+            colour(&mut work, 400);
+        }
+        assert_eq!(colour(&mut work, 220), 0x86_4680);
+        work.poisoned = false;
+        assert_eq!(colour(&mut work, 220), 0x85_4680);
+        // A room's load keeps the colour and the byte.
+        work.poisoned = true;
+        colour(&mut work, 220);
+        let loaded = work.entering_room();
+        assert_eq!(loaded.part_rgb, work.part_rgb);
+        assert_eq!((loaded.tofu_poison, work.tofu_poison), (0x40, 0x40));
+        // No one else is coloured.
+        let mut leon = Work::default();
+        tofu_colour(&mut leon, 0, 1, 200);
+        assert_eq!(leon.part_rgb[0], DEFAULT_PART_RGB);
     }
 
     #[test]
