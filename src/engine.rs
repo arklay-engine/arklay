@@ -21350,9 +21350,11 @@ fn re2_player_shadow<'a>(
         tween,
         texture,
     )?;
-    // `Marni_kage9_disp` (`0x43b873`) takes 2 off the view-space Y, which
-    // `Marni_kage_disp` leaves for the others.
-    Some(render::Shadow { lift: -2, ..shadow })
+    // `Marni_kage_disp`, which draws the others', has no lift.
+    Some(render::Shadow {
+        lift: shadow::RE2_PLAYER_LIFT,
+        ..shadow
+    })
 }
 
 /// The shadow of the legs a zombie in `slot` left behind (`+0x224`), which goes

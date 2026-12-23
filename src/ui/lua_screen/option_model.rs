@@ -337,8 +337,8 @@ fn kage_page(pack: &crate::pack::Pack) -> Option<Image> {
 /// The page's two views: the model's, and the reflection's with only its
 /// matrix's `m[0][0]` negated.
 pub(super) fn views() -> (Camera, Camera, Camera) {
-    let main = Camera::from_set_view(MAIN_VIEW.0, MAIN_VIEW.1, PAGE_FOV);
-    let second = Camera::from_set_view(MIRROR_VIEW.0, MIRROR_VIEW.1, PAGE_FOV);
+    let main = Camera::from_re2_view(MAIN_VIEW.0, MAIN_VIEW.1, PAGE_FOV);
+    let second = Camera::from_re2_view(MIRROR_VIEW.0, MIRROR_VIEW.1, PAGE_FOV);
     (main, second, second.with_x_scale_negated())
 }
 
@@ -411,7 +411,7 @@ fn draw(
                 half_x: shadow.half.0,
                 half_z: shadow.half.1,
                 shift: [0, 0],
-                lift: 0,
+                lift: crate::shadow::RE2_PLAYER_LIFT,
                 tint: crate::shadow::kage_tint(crate::shadow::PLAYER_COLOR),
             };
             framebuffer.draw_shadows(&[shadow], &second, offset, half);

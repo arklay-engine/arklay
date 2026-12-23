@@ -4695,10 +4695,11 @@ fn shadow_fans(ring: &[crate::raster::GlVertex]) -> Vec<[crate::raster::GlVertex
     triangles
 }
 
-/// RE2's shadow (`Marni_kage_disp`): a quad that Marni transforms and
-/// projects as it does a model (`TransObjectNgTin3_VinsNins`), in floating
-/// point ([`RefProjection`]), about the same centre and with the same near
-/// plane. No corner is rounded to a whole pixel, as RE1's are.
+/// RE2's shadow (`Marni_kage_disp`): a flat grid of nine cells that Marni
+/// transforms and projects as it does a model (`TransObjectNgTin3_VinsNins`),
+/// in floating point ([`RefProjection`]), about the same centre and with the
+/// same near plane. No corner is rounded to a whole pixel, as RE1's are. Each
+/// cell maps its own part of the page (`shadow::re2_cells`).
 fn collect_re2_shadow<'a>(
     shadow: &Shadow<'a>,
     [half_w, half_h]: [i32; 2],
@@ -4712,52 +4713,63 @@ fn collect_re2_shadow<'a>(
     };
     let projection = RefProjection::new(camera, &local);
     let lift = f64::from(shadow.lift);
-    // Each corner's view-space place and its texture coordinates, around the
-    // quad's edge.
-    let edge = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(u, v)| {
-        let x = f64::from(half_w) * (2.0 * u - 1.0);
-        let z = f64::from(half_h) * (1.0 - 2.0 * v);
+    let color = shadow.tint.map(|byte| f32::from(byte) * (1.0 / 255.0));
+    // The view-space place of a point of the quad, by its parts of the two
+    // sides from the page's low corner.
+    let place = |along: f64, down: f64| {
+        let x = f64::from(half_w) * (2.0 * along - 1.0);
+        let z = f64::from(half_h) * (1.0 - 2.0 * down);
         let [x, y, z] = projection.view([x, 0.0, z]);
-        [x, y - lift, z, u, v]
-    });
-    let mut ring: Vec<[f64; 5]> = Vec::with_capacity(5);
-    for (index, a) in edge.iter().enumerate() {
-        let b = &edge[(index + 1) & 3];
-        let a_in = a[2] >= near;
-        if a_in {
-            ring.push(*a);
+        [x, y - lift, z]
+    };
+    let vertex = |[vx, vy, vz, u, v]: [f64; 5]| {
+        let [x, y] = projection.screen([vx, vy, vz]);
+        let w = vz.min(30000.0) as f32;
+        crate::raster::GlVertex {
+            x,
+            y,
+            depth: depth_ndc(w),
+            w,
+            u: u as f32,
+            v: v as f32,
+            color: [color[0], color[1], color[2], 1.0],
         }
-        if a_in != (b[2] >= near) {
-            let t = (near - a[2]) / (b[2] - a[2]);
-            ring.push(std::array::from_fn(|axis| {
-                a[axis] + (b[axis] - a[axis]) * t
-            }));
+    };
+    let [columns, rows] =
+        [shadow.texture.width, shadow.texture.height].map(crate::shadow::re2_cells);
+    let mut triangles = Vec::with_capacity(18);
+    for (row, down) in rows.iter().enumerate() {
+        for (column, along) in columns.iter().enumerate() {
+            let cell = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(x, y)| {
+                let [px, py, pz] = place((column + x) as f64 / 3.0, (row + y) as f64 / 3.0);
+                [px, py, pz, along[x], down[y]]
+            });
+            let mut ring = Vec::with_capacity(5);
+            for (index, a) in cell.iter().enumerate() {
+                let b = &cell[(index + 1) & 3];
+                let a_in = a[2] >= near;
+                if a_in {
+                    ring.push(vertex(*a));
+                }
+                if a_in != (b[2] >= near) {
+                    let t = (near - a[2]) / (b[2] - a[2]);
+                    ring.push(vertex(std::array::from_fn(|axis| {
+                        a[axis] + (b[axis] - a[axis]) * t
+                    })));
+                }
+            }
+            if !ring.is_empty() {
+                triangles.extend(shadow_fans(&ring));
+            }
         }
     }
-    if ring.is_empty() {
+    if triangles.is_empty() {
         return;
     }
-    let color = shadow.tint.map(|byte| f32::from(byte) * (1.0 / 255.0));
-    let ring: Vec<_> = ring
-        .into_iter()
-        .map(|[vx, vy, vz, u, v]| {
-            let [x, y] = projection.screen([vx, vy, vz]);
-            let w = vz.min(30000.0) as f32;
-            crate::raster::GlVertex {
-                x,
-                y,
-                depth: depth_ndc(w),
-                w,
-                u: u as f32,
-                v: v as f32,
-                color: [color[0], color[1], color[2], 1.0],
-            }
-        })
-        .collect();
-    let sort_z = edge.iter().map(|corner| corner[2]).sum::<f64>() / 4.0;
+    let sort_z = place(0.5, 0.5)[2];
     items.push(SceneItem::Shadow(ShadowPoly {
         key: triangle_depth_key(sort_z.max(0.0)),
-        triangles: shadow_fans(&ring),
+        triangles,
         texture: shadow.texture,
     }));
 }
@@ -8845,11 +8857,12 @@ mod tests {
             let Some(SceneItem::Shadow(poly)) = items.pop() else {
                 panic!("expected one shadow");
             };
-            shadow_corners(&poly)
+            poly.triangles.concat()
         };
         let [plain, shifted] = [[0, 0], [4, -3]].map(re2);
         for (plain, shifted) in plain.iter().zip(&shifted) {
-            assert_eq!((shifted.x, shifted.y), (plain.x + 4.0, plain.y - 3.0));
+            let moved = [shifted.x - plain.x, shifted.y - plain.y];
+            assert!((moved[0] - 4.0).abs() < 1e-3 && (moved[1] + 3.0).abs() < 1e-3);
         }
 
         let cut = Cut {
@@ -9391,10 +9404,8 @@ mod tests {
         let rows = |camera: &Camera| {
             let polys = shadow_polys(&[shadow; 9], camera);
             [&polys[0], &polys[8]].map(|poly| {
-                shadow_corners(poly)
-                    .iter()
-                    .map(|corner| corner.y)
-                    .collect::<Vec<_>>()
+                let corners = poly.triangles.iter().flatten();
+                corners.map(|corner| corner.y).collect::<Vec<_>>()
             })
         };
         let [first, last] = rows(&camera);
@@ -9404,30 +9415,36 @@ mod tests {
         assert_eq!(first, last);
     }
 
-    /// `Marni_kage_disp`'s quad goes through the models' float projection:
-    /// each corner is where a model's vertex there would be, between pixels.
+    /// `Marni_kage_disp`'s grid goes through the models' float projection:
+    /// each of its nine cells' corners is where a model's vertex there would
+    /// be, between pixels, with the cell's own part of the page.
     #[test]
-    fn an_re2_shadows_corners_are_projected_as_a_models_are() {
-        let texture = solid_image(1, 1, [255, 255, 255, 128]);
-        let shadow = shadow_at([30, 100, 1000], 410, 290, &texture);
+    fn an_re2_shadows_cells_are_projected_as_a_models_vertices_are() {
+        let texture = solid_image(64, 64, [255, 255, 255, 128]);
+        let shadow = shadow_at([30, 100, 1000], 450, 300, &texture);
         let camera = Camera::from_re2_view([0; 3], [0, 0, 1000], 200);
-        let corners = shadow_corners(&shadow_polys(&[shadow], &camera)[0]);
+        let poly = &shadow_polys(&[shadow], &camera)[0];
+        assert_eq!(poly.triangles.len(), 18);
         let local = anim::Mat4x3 {
             r: crate::player::rot_matrix_y(shadow.angle),
             t: shadow.pos,
         };
         let projection = RefProjection::new(&camera, &local);
-        let quad = [
-            (-410.0, 290.0),
-            (410.0, 290.0),
-            (410.0, -290.0),
-            (-410.0, -290.0),
-        ];
-        for (corner, (x, z)) in corners.iter().zip(quad) {
-            let (at, depth) = projection.project([x, 0.0, z]).unwrap();
-            assert_eq!(([corner.x, corner.y], corner.w), (at, depth));
+        for (cell, fans) in poly.triangles.chunks(2).enumerate() {
+            let (column, row) = ((cell % 3) as f64, (cell / 3) as f64);
+            // The cell's low corner and its high one, across the fans.
+            for (corner, end) in [(fans[0][0], 0.0), (fans[0][2], 1.0)] {
+                let x = -450.0 + 300.0 * (column + end);
+                let z = 300.0 - 200.0 * (row + end);
+                let (at, depth) = projection.project([x, 0.0, z]).unwrap();
+                assert!((corner.x - at[0]).abs() < 1e-3 && (corner.y - at[1]).abs() < 1e-3);
+                assert!((corner.w - depth).abs() < 1e-3);
+                let byte = |cell: f64| ((16.0 + 10.0 * cell + 9.0 * end) / 63.0) as f32;
+                assert_eq!((corner.u, corner.v), (byte(column), byte(row)));
+            }
         }
-        assert!(corners.iter().any(|corner| corner.y.fract() != 0.0));
+        let mut corners = poly.triangles.iter().flatten();
+        assert!(corners.any(|corner| corner.y.fract() != 0.0));
     }
 
     /// The ring corners of a single-command shadow: the fan (0,1,2) + (0,2,3).
@@ -9574,9 +9591,8 @@ mod tests {
             centre_only: true,
             ..straight_camera()
         };
-        let corners = shadow_corners(&shadow_polys(&[shadow], &camera)[0]);
-        let clipped = corners.iter().filter(|corner| corner.w == 100.0);
-        assert_eq!(clipped.count(), 2);
+        let corners = shadow_polys(&[shadow], &camera)[0].triangles.concat();
+        assert!(corners.iter().any(|corner| corner.w == 100.0));
         assert!(corners.iter().all(|corner| corner.w >= 100.0));
     }
 
