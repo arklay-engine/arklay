@@ -1151,7 +1151,6 @@ fn run_zombie(
             parts: other.work.drawn_parts.clone(),
             angle: other.body.angle,
             pos: other.body.pos,
-            vars: other.zombie.as_ref().map(|zombie| zombie.vars()),
         });
     let works = (0..SPLAYER_SLOT)
         .map(|other| {
@@ -3238,6 +3237,112 @@ mod tests {
         }
         assert_eq!(turns, [2, 1, 0, 6, 5], "Root_ck's turn");
         assert!(!game.re2.enemies_stopped(), "the room's stop as it was");
+    }
+
+    /// `Em_36`'s tick with its own script: nothing while the room is stopped;
+    /// otherwise `Damage_cnt` counts down, the script runs and `Oba_set_ofs`
+    /// puts the box 2000 behind the body and 1500 up. What the script writes
+    /// in the tentacles' works is done as its run ends: the one in play
+    /// takes it, and a write to an empty work is dropped. A tentacle's init
+    /// reads the body's place, and its quake's bit goes in the body's field.
+    #[test]
+    fn g5s_tick_places_its_box_and_writes_in_the_other_works() {
+        use crate::zombie2::{G5_ARM_ID, G5_ID, Zombie};
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        for (id, script) in [
+            ("36", include_str!("../games/re2/enemy/36/enemy.lua")),
+            ("37", include_str!("../games/re2/enemy/37/enemy.lua")),
+        ] {
+            let path = format!("enemy/{id}/enemy.lua");
+            writer.add(&path, script.as_bytes().to_vec()).unwrap();
+        }
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let placed = |id: u8| {
+            let mut character = sherry(0);
+            character.id = id;
+            character.model = id;
+            character.partner = None;
+            character
+        };
+        let room = RoomState::default();
+        let mut body = placed(G5_ID);
+        body.body.pos = [1160, 0, -23400];
+        body.body.angle = 0;
+        let mut zombie = Zombie::default();
+        let mut arm = placed(G5_ARM_ID);
+        arm.work.routine = [1, 8, 0, 0];
+        let mut arm_zombie = Zombie::default();
+        arm_zombie.set_var(4, 77);
+        arm.zombie = Some(arm_zombie);
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None, Some(Box::new(arm)), None, None, None];
+        let mut tick = |game: &mut GameState, body: &mut Character, zombie: &mut Zombie| {
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                game, &room, &pack, lua, body, zombie, 0, &model, false, false,
+            );
+        };
+        // Stopped, it doesn't run its init.
+        game.re2.set_enemies_stopped(true);
+        zombie.damage_cnt = 5;
+        tick(&mut game, &mut body, &mut zombie);
+        assert_eq!((body.work.routine, zombie.damage_cnt), ([0; 4], 5));
+        assert_eq!(zombie.atd.at, [0; 3]);
+        game.re2.set_enemies_stopped(false);
+        // The init, and the box where `Oba_set_ofs` leaves it.
+        tick(&mut game, &mut body, &mut zombie);
+        assert_eq!((body.work.routine, zombie.life), ([1, 2, 0, 0], 600));
+        assert_eq!(zombie.atd.at, [1160 - 2000, -1500, -23400]);
+        zombie.damage_cnt = 5;
+        tick(&mut game, &mut body, &mut zombie);
+        assert_eq!(zombie.damage_cnt, 4);
+        // The scene's step 1 starts the first tentacle's entrance on its
+        // tick 10, and the third's, which isn't there, on 30.
+        let arm_of = |game: &GameState| {
+            let arm = game.re2.characters.0[1].as_deref().unwrap();
+            (arm.work.routine, arm.zombie.as_ref().unwrap().vars()[4])
+        };
+        body.work.routine = [1, 2, 1, 0];
+        for _ in 0..9 {
+            tick(&mut game, &mut body, &mut zombie);
+        }
+        assert_eq!(arm_of(&game), ([1, 8, 0, 0], 77));
+        tick(&mut game, &mut body, &mut zombie);
+        assert_eq!(arm_of(&game), ([1, 8, 1, 0], 0));
+        for _ in 0..25 {
+            tick(&mut game, &mut body, &mut zombie);
+        }
+        assert_eq!(arm_of(&game), ([1, 8, 1, 0], 0));
+        assert_eq!(body.work.routine, [1, 2, 1, 0]);
+        // A tentacle in the second work: its init stands it at its root by
+        // the body's place, and its quake raises its bit of the body's.
+        let mut arm = game.re2.characters.0[1].take().unwrap();
+        let mut arm_zombie = arm.zombie.take().unwrap();
+        arm.work.routine = [0; 4];
+        body.zombie = Some(zombie);
+        game.re2.characters.0[0] = Some(Box::new(body));
+        let mut tick = |game: &mut GameState, arm: &mut Character, zombie: &mut Zombie| {
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                game, &room, &pack, lua, arm, zombie, 1, &model, false, false,
+            );
+        };
+        tick(&mut game, &mut arm, &mut arm_zombie);
+        assert_eq!(arm.work.routine, [1, 8, 0, 0]);
+        assert_eq!(arm.body.pos, [1160 + 965, -2243, -23400 - 1933]);
+        let quake = |game: &GameState| {
+            let body = game.re2.characters.0[0].as_deref().unwrap();
+            body.zombie.as_ref().unwrap().vars()[7]
+        };
+        assert_eq!(quake(&game), 0);
+        arm_zombie.set_var(3, 2);
+        tick(&mut game, &mut arm, &mut arm_zombie);
+        assert_eq!((quake(&game), arm_zombie.vars()[3]), (2, 1));
+        tick(&mut game, &mut arm, &mut arm_zombie);
+        tick(&mut game, &mut arm, &mut arm_zombie);
+        assert_eq!((quake(&game), arm_zombie.vars()[3]), (0, 0));
     }
 
     /// `Em_2C` has no `fg_stop` test: on a stopped pass its script still runs

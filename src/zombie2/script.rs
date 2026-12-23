@@ -1987,11 +1987,6 @@ impl UserData for Api {
         methods.add_method_mut("work0_angle", |_, e, ()| {
             Ok(e.em().world.work0.as_ref().map(|work0| work0.angle))
         });
-        // One of the fields of `enemy_work[0]`'s script.
-        methods.add_method_mut("work0_var", |_, e, index: usize| {
-            let vars = e.em().world.work0.as_ref().and_then(|work0| work0.vars);
-            Ok(vars.and_then(|vars| vars.get(index).copied()))
-        });
         // Writes in another work, done when this run is over.
         methods.add_method_mut(
             "set_slot_routines",
@@ -14551,6 +14546,7 @@ mod tests {
             function e:work0_point(part, x, y, z) return 1000 + x, 2000 + y, 3000 + z end
             function e:part_rot(part) return 0, 0, PART_Z[part] end
             function e:part_point(part, x, y, z) return TIP[1], TIP[2], TIP[3] end
+            function e:restore_routine() w.r = LAST end
         ";
 
         fn g5(script: &str, setup: &str, ticks: usize, names: &[&str]) -> (mlua::Lua, Vec<String>) {
@@ -15424,6 +15420,131 @@ mod tests {
                 "return { w.r[2], w.timers[0], w.drawn, HIDDEN, NECK }",
             );
             assert_eq!(state, [1, 0x3F + 0x3C, 1, 1, 1]);
+        }
+
+        /// Neither the hit nor the death is ported: a shot's `Routine_0` 2
+        /// or 3 is put back to the routines it found (`+0x1fc`) and the
+        /// move runs on the same tick, for the body and for a tentacle.
+        #[test]
+        fn a_shot_is_shrugged_off() {
+            for shot in [2, 3] {
+                let setup = format!(
+                    "w.r = {{ [0] = {shot}, 5, 0, 0 }} LAST = {{ [0] = 1, 2, 12, 0 }} w.vars[1] = 1"
+                );
+                let (lua, log) = body(&setup, 1, &["joint", "clip"]);
+                assert_eq!(log, ["joint(128)"], "the body, {shot}");
+                let routine: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], w.r[3] }");
+                assert_eq!(routine, [1, 2, 12, 0]);
+                let setup = format!(
+                    "w.r = {{ [0] = {shot}, 5, 0, 0 }} LAST = {{ [0] = 1, 6, 1, 0 }}
+                     w.vars[1] = 1 w.vars[4] = 0x100"
+                );
+                let (lua, log) = arm(&setup, 1, &["joint", "clip"]);
+                assert_eq!(log, ["joint(128)"], "a tentacle, {shot}");
+                let state: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], w.vars[4] }");
+                assert_eq!(state, [1, 6, 1, 0xC0]);
+            }
+        }
+
+        /// The scene's swing (`Em37_K_mv03`) turns past 0x2134 on the way
+        /// out and past -0x418 on the way back, where the sway's turns are
+        /// 8000 and -0x224, and both halve the core's `+0x18` word each tick
+        /// of the way out, toward minus infinity as the original's shift.
+        #[test]
+        fn the_scenes_swing_turns_further_out_and_the_core_settles() {
+            let scene = "w.r = { [0] = 1, 0, 0, 0 } w.vars[0] = 3 w.vars[2] = 1 w.vars[4] = 5 ";
+            let swing = |setup: &str| {
+                let (lua, _) = body(&[scene, setup].concat(), 1, &[]);
+                eval::<Vec<i64>>(
+                    &lua,
+                    "return { w.vars[1], w.vars[2], w.vars[4], w.vars[12] }",
+                )
+            };
+            assert_eq!(
+                swing("w.vars[1] = 1 w.vars[12] = 0x212F"),
+                [1, 1, 5, 0x2134]
+            );
+            assert_eq!(
+                swing("w.vars[1] = 1 w.vars[12] = 0x2130"),
+                [2, 0, 8, 0x2135]
+            );
+            assert_eq!(
+                swing("w.vars[1] = 2 w.vars[12] = -0x413"),
+                [2, 1, 5, -0x418]
+            );
+            assert_eq!(
+                swing("w.vars[1] = 2 w.vars[12] = -0x414"),
+                [1, 0, 6, -0x419]
+            );
+            for mode in [0, 3] {
+                for (rest, halved) in [(0x101, 0x80), (-3, -2), (1, 0), (0, 0)] {
+                    let setup = format!(
+                        "w.r = {{ [0] = 1, 0, 0, 0 }} w.vars[0] = {mode} w.vars[1] = 1
+                         w.vars[15] = {rest}"
+                    );
+                    let (lua, _) = body(&setup, 1, &[]);
+                    assert_eq!(
+                        eval::<i64>(&lua, "return w.vars[15]"),
+                        halved,
+                        "mode {mode}, {rest}"
+                    );
+                }
+            }
+        }
+
+        /// `Em_36`'s counters: under `+0x226`'s bit 0, `+0x221` counts down
+        /// and each time it passes 0 it starts at 15 again and `+0x222`
+        /// loses one, which at 0 clears the bit; `+0x229`, the core's wait
+        /// before its next lunge, counts down to 0 after the routine.
+        #[test]
+        fn the_stagger_and_the_cores_wait_run_down() {
+            let still = "w.r = { [0] = 1, 0, 0, 0 } w.vars[1] = 1 ";
+            let stagger = |setup: &str, ticks: usize| {
+                let (lua, _) = body(&[still, setup].concat(), ticks, &[]);
+                eval::<(i64, i64, i64)>(&lua, "return w.vars[5] or 0, w.vars[6] or 0, FLAGS")
+            };
+            assert_eq!(
+                stagger("FLAGS = 1 w.vars[5] = 3 w.vars[6] = 2", 1),
+                (2, 2, 1)
+            );
+            assert_eq!(
+                stagger("FLAGS = 1 w.vars[5] = 0 w.vars[6] = 2", 1),
+                (15, 1, 1)
+            );
+            assert_eq!(
+                stagger("FLAGS = 1 w.vars[5] = 0 w.vars[6] = 2", 17),
+                (15, 0, 0)
+            );
+            assert_eq!(
+                stagger("FLAGS = 9 w.vars[5] = 0 w.vars[6] = 1", 1),
+                (15, 0, 8)
+            );
+            assert_eq!(
+                stagger("FLAGS = 0 w.vars[5] = 3 w.vars[6] = 2", 1),
+                (3, 2, 0)
+            );
+            let wait = |from: i64, ticks: usize| {
+                let setup = format!("{still} w.vars[11] = {from}");
+                eval::<i64>(&body(&setup, ticks, &[]).0, "return w.vars[11]")
+            };
+            assert_eq!(
+                (wait(3, 1), wait(3, 3), wait(3, 5), wait(0, 1)),
+                (2, 0, 0, 0)
+            );
+        }
+
+        /// `Em37_Init` reads `Type`'s low twelve bits: a tentacle placed
+        /// with bits above them is still put at its root on the body, or
+        /// held off it with 1.
+        #[test]
+        fn a_tentacles_type_is_its_low_twelve_bits() {
+            let init = |kind: u32| {
+                let (lua, _) = arm(&format!("KIND = {kind} POS = {{ 7, 8, 9 }}"), 1, &[]);
+                eval::<Vec<i64>>(&lua, "return { w.r[1], w.vars[1], POS[1], POS[2], POS[3] }")
+            };
+            assert_eq!(init(0x8000), [8, 0, 100 + 1615, 200 - 706, 300 - 2440]);
+            assert_eq!(init(0x8001), [15, 1, 7, 8, 9]);
+            assert_eq!(init(2), [8, 0, 7, 8, 9]);
         }
     }
 }

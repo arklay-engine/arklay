@@ -2682,13 +2682,15 @@ impl Mover<'_, '_> {
         }
     }
 
+    /// The keys' turn (`pl_br_01`, `0x4d9fa0`, and the other moves'), which
+    /// adds to `Cdir_y` and masks nothing: the word is 16 bits.
     fn turn(&mut self, key: u16, rates: &[u16; 3]) {
         let rate = rates[usize::from(self.work.d_life_u)];
         if key & KEY_RIGHT != 0 {
-            self.player.angle = self.player.angle.wrapping_add(rate) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_add(rate);
         }
         if key & KEY_LEFT != 0 {
-            self.player.angle = self.player.angle.wrapping_sub(rate) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_sub(rate);
         }
     }
 
@@ -4223,12 +4225,14 @@ impl Mover<'_, '_> {
         self.work.hokan = FULL_BLEND;
     }
 
+    /// The keys' turn while aiming (`pl_mv05_w1_t0`, `0x4d5020`, and the
+    /// aim's other states), on the whole word as [`Self::turn`]'s.
     fn aim_turn(&mut self, key: u16, rate: u16) {
         if key & KEY_LEFT != 0 {
-            self.player.angle = self.player.angle.wrapping_sub(rate) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_sub(rate);
         }
         if key & KEY_RIGHT != 0 {
-            self.player.angle = self.player.angle.wrapping_add(rate) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_add(rate);
         }
     }
 
@@ -14345,6 +14349,40 @@ mod tests {
             assert_eq!(setup.work.routine[1], MOVE_FORWARD);
             setup.tick(input(true, true, false), life);
             assert_eq!(setup.player.angle, rate, "life {life}");
+        }
+    }
+
+    /// The keys' turns add to `Cdir_y` and mask nothing, walking
+    /// (`pl_br_01`) and aiming (`pl_mv05_w1_t0`): a turn to the left
+    /// through 0 leaves the word just under 0x10000, and one to the right
+    /// through 0x1000 goes past it.
+    #[test]
+    fn the_keys_turns_keep_the_facings_whole_word() {
+        let left = |input: Input| Input {
+            right: false,
+            left: true,
+            ..input
+        };
+        for (from, right, to) in [(0x0FF0, true, 0x1018), (0x10, false, 0xFFE8)] {
+            let mut setup = Setup::new(50);
+            setup.work.routine[2] = 0;
+            setup.player.angle = from;
+            setup.tick(input(true, false, false), 200);
+            assert_eq!(setup.work.routine[1], MOVE_FORWARD);
+            let turn = input(true, true, false);
+            setup.tick(if right { turn } else { left(turn) }, 200);
+            assert_eq!(setup.player.angle, to, "walking from {from:#x}");
+        }
+        for (from, right, to) in [(0x0FF0, true, 0x1010), (0x10, false, 0xFFF0)] {
+            let mut setup = armed(true, false);
+            setup.player.angle = from;
+            let turn = Input {
+                right: true,
+                ..aiming(false, false)
+            };
+            setup.tick(if right { turn } else { left(turn) }, 200);
+            assert_eq!(setup.work.routine, [MODE_MOVE, MOVE_AIM, 0, 1]);
+            assert_eq!(setup.player.angle, to, "aiming from {from:#x}");
         }
     }
 

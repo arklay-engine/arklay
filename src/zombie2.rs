@@ -1275,9 +1275,6 @@ pub struct Work0View {
     pub angle: u16,
     /// `Pos_x`, `Pos_y` and `Pos_z`.
     pub pos: [i32; 3],
-    /// Its script's fields, as it left them on its own run this tick; a
-    /// scene character has none.
-    pub vars: Option<[i32; VARS]>,
 }
 
 /// What a script wrote in another work (`enemy_work[slot]`), in the order
@@ -2172,6 +2169,9 @@ impl Em<'_, '_, '_> {
     /// `Em_36` and `Em_37`, which do nothing while the room is stopped and
     /// otherwise count `Damage_cnt` down and leave the rest to their
     /// scripts. Neither has a `Root_ck`, an `Oba_ck_em` or a `Sca_ck_em`.
+    /// `Em_36` ends in `Oba_set_ofs`, which puts its box where the player's
+    /// pushes and the shots find it (a tentacle has none); its
+    /// `Oba_ck_hit` from the player does nothing, as its `Be_flg` has 4.
     fn run_g5(&mut self) {
         if self.world.stopped {
             return;
@@ -2183,6 +2183,7 @@ impl Em<'_, '_, '_> {
         self.z.parts = self.mover.posed_parts();
         self.script();
         self.z.last_routine = self.work().routine;
+        self.oba_set_ofs();
     }
 
     /// `Em_34`, which leaves the rest to its script: `Root_ck` to the player

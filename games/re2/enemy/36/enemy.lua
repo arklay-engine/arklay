@@ -17,8 +17,9 @@
 -- and starts each step of the tentacles' entrances, the quake, and two of
 -- the core's modes: the sway (`Em37_K_mv00`, `0x4a7380`) up to where it
 -- would lunge, and the scene's (`Em37_K_mv03`, `0x4a7b00`). Routines 0, 1,
--- 3 and 4, the hit, the death and the core's other modes aren't ported. Its drawing isn't modelled either: the
--- parts 2 to 6 the init hangs on parts 0 and 2, the core's shape
+-- 3 and 4, the hit, the death and the core's other modes aren't ported. Its
+-- drawing isn't modelled either: the parts 2 to 6 the init hangs on parts 0
+-- and 2, the core's shape
 -- (`pSa_dat_head` of part 2, kept here in `CORE_*`) and the eyes' textures
 -- (`Em36_core_me_mv`, `0x4a83b0`).
 --
@@ -523,6 +524,14 @@ function update(e)
         end
     end
     local zero = e:routine(0)
+    -- The hit (`Em36_Damage`, `0x4a5ca0`) and the death (`Em36_die00`,
+    -- `0x4a6860`) aren't ported: a shot that lands is shrugged off as the
+    -- original shrugs off one that doesn't stagger it, the routines it
+    -- found (`+0x1fc`) put back and the move run.
+    if zero == 2 or zero == 3 then
+        e:restore_routine()
+        zero = e:routine(0)
+    end
     if zero == 0 then
         init(e)
     elseif zero == 1 then

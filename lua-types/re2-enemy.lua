@@ -1882,18 +1882,12 @@ function Re2EnemyApi:work0_angle() end
 ---@return integer? z
 function Re2EnemyApi:work0_pos() end
 
----One of the fields of `enemy_work[0]`'s script (its `e:var`), as its own
----run this tick left it; `nil` where the body doesn't see that work or it
----has no script.
----@param index integer
----@return integer?
-function Re2EnemyApi:work0_var(index) end
-
 ---Write `Routine_0` to `Routine_3` of `enemy_work[slot]` (the dword at
 ---`+4`). Like every write in another work it is done when this run is over,
----before the next work runs, and in the order the script made them.
+---before the next work runs, and in the order the script made them. A work
+---that isn't an enemy in play takes none of them.
 ---@param slot integer
----@param r0 integer
+---@param r0 integer 0 to 255, as each of the four; anything else is an error.
 ---@param r1 integer
 ---@param r2 integer
 ---@param r3 integer
@@ -1902,7 +1896,7 @@ function Re2EnemyApi:set_slot_routines(slot, r0, r1, r2, r3) end
 ---Write one of `Routine_0` to `Routine_3` of `enemy_work[slot]`.
 ---@param slot integer
 ---@param index integer 0 to 3.
----@param value integer Truncated to a byte.
+---@param value integer 0 to 255; anything else is an error.
 function Re2EnemyApi:set_slot_routine(slot, index, value) end
 
 ---Write one of the fields of `enemy_work[slot]`'s script (its `e:var`).

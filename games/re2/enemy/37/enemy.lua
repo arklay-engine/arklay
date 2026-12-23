@@ -512,6 +512,13 @@ end
 
 function update(e)
     local zero = e:routine(0)
+    -- Nothing fills the tables its hit and its death jump through
+    -- (`Em37_Damage`, `0x4ab920`, and `Em37_Die`, `0x4ab950`): a shot
+    -- changes nothing of it.
+    if zero == 2 or zero == 3 then
+        e:restore_routine()
+        zero = e:routine(0)
+    end
     if zero ~= 0 then
         hold_root(e)
     end
