@@ -202,8 +202,9 @@ local function set_shadow(e, half_x, half_z)
 end
 
 -- `FUN_0049b920`. Its neck (`Neck_no` 0x1a) and the eyes' textures aren't
--- modelled (the engine draws part 0x1a's `Jh_set` skin in the second form); its shadow (`Kage_work9_set`, 1500
--- by 1800 on part 0) is hidden until the drop.
+-- modelled (the engine draws part 0x1a's `Jh_set` skin in the second form);
+-- its shadow (`Kage_work9_set`, 1500 by 1800 on part 0) is hidden until the
+-- drop.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)

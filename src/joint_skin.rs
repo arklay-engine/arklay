@@ -300,6 +300,14 @@ impl Skin {
     /// `MulJh` puts each vertex and normal in the world by both parts, mixes
     /// the two, and brings them back into the skin's part, all in shorts.
     pub fn bent(&self, mesh: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
+        self.bent_from(mesh, mesh, parts)
+    }
+
+    /// [`Self::bent`] for a `mesh` a morph has moved: `Jh_set` keeps the
+    /// part's vertices as the model has them (`rest`) when the init sets the
+    /// skin up, and `MulJh` writes the bent ones over the part's own each
+    /// frame, so a morph of a skin's vertex never shows.
+    pub fn bent_from(&self, mesh: &Tmd, rest: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
         let matrix = |part: usize| {
             let joint = parts.get(part)?;
             Some(Matrix {
@@ -321,9 +329,9 @@ impl Skin {
         let base = matrix(self.part)?;
         let back: [[i16; 3]; 3] =
             std::array::from_fn(|row| std::array::from_fn(|column| base.m[column][row]));
-        let rest = mesh.objects.get(self.part)?;
+        let rest = rest.objects.get(self.part)?;
         let mut bent = mesh.clone();
-        let object = &mut bent.objects[self.part];
+        let object = bent.objects.get_mut(self.part)?;
         for joint in self.joints {
             let [first, second] = joint.parts.map(|part| matrix(usize::from(part)));
             let (first, second) = (first?, second?);
@@ -471,6 +479,27 @@ mod tests {
         let object = &bent.objects[0x1A];
         assert_eq!(object.vertices[1], [1 - 300, -100, 40]);
         assert_eq!(object.vertices[3], [3, -100, 40]);
+    }
+
+    /// G4's part 0x1a is morphed before its second form, and its weight is
+    /// left where the change found it: the skin bends the model's vertices,
+    /// and the morph's don't show.
+    #[test]
+    fn a_skin_bends_the_models_vertices_under_a_morph() {
+        let skin = Skin::of_character(0x34, 1).unwrap();
+        let (rest, mut parts) = body_of(27, 0x1A, G4S);
+        parts[0x1A].t[0] += 300;
+        let mut morphed = rest.clone();
+        for vertex in &mut morphed.objects[0x1A].vertices {
+            vertex[1] += 52;
+        }
+        let of = |mesh: Tmd| mesh.objects[0x1A].vertices.clone();
+        let bent = of(skin.bent_from(&morphed, &rest, &parts).unwrap());
+        // The part's 61 vertices are all the skin's.
+        assert!(bent[..61] == of(skin.bent(&rest, &parts).unwrap())[..61]);
+        assert!(bent[..61] != of(skin.bent(&morphed, &parts).unwrap())[..61]);
+        // One the skin doesn't hold (this body has more) keeps its morph.
+        assert_eq!(bent[61], morphed.objects[0x1A].vertices[61]);
     }
 
     /// The matrices are Y up and the vertices Y down: a turn about z shows a

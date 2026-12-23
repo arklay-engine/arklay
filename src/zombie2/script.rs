@@ -14829,6 +14829,71 @@ mod tests {
             )
         }
 
+        /// `FUN_00484c90`'s three `Kage_work_set`s: an ivy's shadow is 2200
+        /// by 1000 under its part 10 and 400 behind it; kind 6's is 900 by
+        /// 1800 under the body and 700 back, and the shut ones' (kinds 0x6004
+        /// and 0x6005) 1800 by 900 under part 10 and 500 behind.
+        #[test]
+        fn an_ivys_init_gives_its_shadow_its_size_and_place() {
+            let shadow = |kind: u16| {
+                let setup = format!(
+                    "w.kind = {kind}
+                     function e:kind() return w.kind end
+                     function e:set_kind(kind) w.kind = kind end
+                     function e:easy() return false end
+                     function e:common_a4() return false end
+                     function e:other_of() return false end
+                     function e:spawn() end"
+                );
+                run(&ivy(), &setup, 1, &["set_shadow"]).1
+            };
+            let open = ["set_shadow(2200,1000)", "set_shadow_place(10,-400,0)"];
+            assert_eq!(shadow(0), open);
+            assert_eq!(shadow(0x6003), open);
+            assert_eq!(shadow(0x6006), open);
+            assert_eq!(
+                shadow(6),
+                ["set_shadow(900,1800)", "set_shadow_place(nil,0,-700)"]
+            );
+            let shut = ["set_shadow(1800,900)", "set_shadow_place(10,-500,0)"];
+            assert_eq!(shadow(0x6004), shut);
+            assert_eq!(shadow(0x6005), shut);
+        }
+
+        /// `FUN_004880c0`, the dead ivy's: its shadow is its own pool, of colour
+        /// 0x3F3F6F, 8 wider and longer a tick for 90 ticks.
+        #[test]
+        fn a_dead_ivys_shadow_takes_a_colour_and_grows_for_90_ticks() {
+            let setup = "w.r = { [0] = 7, 0, 0, 0 } w.pool = 5
+                 function e:pool() return w.pool end
+                 function e:set_pool(pool) w.pool = pool end";
+            let names = ["own_pool", "set_shadow"];
+            let (lua, log) = run(&ivy(), setup, 1, &names);
+            assert_eq!(log, ["own_pool()", "set_shadow_color(4145007)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.pool"), 8);
+            let (lua, log) = run(&ivy(), setup, 200, &names);
+            assert_eq!(log.len(), 2);
+            assert_eq!(eval::<i64>(&lua, "return w.pool"), 720);
+        }
+
+        /// `FUN_00488a70` gives a vine's part 0 `Be_flg` `0x4000`: the part
+        /// is its whole length, which only its skin draws. The ivies'
+        /// template (`Type` 0) has no skin and nothing to hide.
+        #[test]
+        fn a_vines_init_hides_its_part_0_for_its_skin() {
+            let init = |kind: u16| {
+                let setup = format!(
+                    "w.kind = {kind}
+                     function e:kind() return w.kind end
+                     function e:set_kind(kind) w.kind = kind end"
+                );
+                run(vine(), &setup, 1, &["set_unseen_parts"]).1
+            };
+            assert_eq!(init(0x2020), ["set_unseen_parts(1)"]);
+            assert_eq!(init(0x2001), ["set_unseen_parts(1)"]);
+            assert!(init(0x2000).is_empty());
+        }
+
         /// `FUN_00489380`: its first tick draws a frame and one of clips 1 and
         /// 2; within 2000 a vine of type 0x20 lashes (`Routine_2` 1), room
         /// 60E's 0x21 only sways.

@@ -20221,8 +20221,10 @@ fn re2_drawn_mesh(
 ) -> Option<Arc<crate::model::Tmd>> {
     let mut shaped = re2_morphed(work, model);
     if let Some(skin) = skin {
+        // `Jh_set` kept the model's vertices: G4's morphs of its part 0x1a
+        // don't show under its skin.
         let mesh = shaped.as_deref().unwrap_or(&model.mesh);
-        if let Some(bent) = skin.bent(mesh, joints) {
+        if let Some(bent) = skin.bent_from(mesh, &model.mesh, joints) {
             shaped = Some(Arc::new(bent));
         }
     }
@@ -20334,6 +20336,14 @@ fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
     be_flg & crate::zombie2::BE_NO_SHADOW == 0 && !crate::player2::shadow_unset(id)
 }
 
+/// The skin a character's draw stretches (`pTafter_func`'s `MulJh`), by its
+/// id and live `Type`. A skin whose part is off the skeleton (`detached`'s
+/// bit) isn't stretched: a vine blown off (`FUN_0048a2e0` tests `+0x230`) is
+/// its parts alone.
+fn re2_character_skin(id: u8, kind: u16, detached: u32) -> Option<crate::joint_skin::Skin> {
+    crate::joint_skin::Skin::of_character(id, kind).filter(|skin| detached & skin.part_bit() == 0)
+}
+
 /// Where `MulKage` reads a shadow's place (`pKage_work->pPos`) and the
 /// offset its init gave it: the body's own (`at`), or for a body whose init
 /// names a part (`place`) that part's `Workm.t` as this frame poses it
@@ -20387,8 +20397,9 @@ fn re2_shadow<'a>(
     texture: &'a Image,
 ) -> Option<render::Shadow<'a>> {
     let pos = at;
+    // `Kage_work_sort`'s `Hit_ck_point4` is on the shadow's own place.
     room.view_quad()
-        .filter(|zone| zone.contains_signed(body.pos[0], body.pos[2]))?;
+        .filter(|zone| zone.contains_signed(pos[0], pos[2]))?;
     let ground = match room.sca.as_ref() {
         Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, radius, mask).height,
         None => pos[1],
@@ -25987,11 +25998,11 @@ fn render_frame_on(
                 .map_or(character.body.pos, |licker| {
                     licker.shadow_at(character.body.angle)
                 });
-            // A body's own `pPos` and `Off` (`e:set_shadow_place`); a script's
-            // `kage_set` writes `Off` over, and leaves `pPos`.
+            // A body's own `pPos` and `Off` (`e:set_shadow_place`), which
+            // hold the offset a script's `kage_set` wrote since.
             let place = character.zombie.as_ref().and_then(|z| z.shadow_place);
             let (at, own_off) = re2_shadow_place(at, place, game.re2.character_joints.get(slot));
-            let off = kage.map(|kage| kage.off).or(own_off);
+            let off = own_off.or(kage.map(|kage| kage.off));
             let at = off.map_or(at, |off| kage_at(at, off, character.body.angle));
             // `Kage_work_sort`.
             if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
@@ -26333,10 +26344,7 @@ fn render_frame_on(
         let [at_x, _, at_z] = character.body.pos;
         let in_view = debug_view::unculled()
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
-        // A skin whose part is off the skeleton isn't stretched: a vine
-        // blown off (`FUN_0048a2e0` tests `+0x230`) is its parts alone.
-        let skin = crate::joint_skin::Skin::of_character(character.id, character.work.kind)
-            .filter(|skin| detached & skin.part_bit() == 0);
+        let skin = re2_character_skin(character.id, character.work.kind, detached);
         let skin_part = skin.as_ref().map_or(0, crate::joint_skin::Skin::part_bit);
         let mut hidden_parts =
             re2_undrawn_parts(&character.work, detached, flung, skin_part, in_view);
@@ -53368,6 +53376,21 @@ end
         }
         assert!(!re2_shadow_drawn(0x10, crate::zombie2::BE_NO_SHADOW));
         assert!(re2_shadow_drawn(0x10, !crate::zombie2::BE_NO_SHADOW));
+    }
+
+    /// A vine's skin is on its part 0, which a grenade blows off the
+    /// skeleton with the rest: blown off, the vine is its parts alone, as
+    /// `FUN_0048a2e0` leaves the skin once `+0x230` is set. Another part's
+    /// going doesn't stop it.
+    #[test]
+    fn a_skin_whose_part_is_blown_off_isnt_stretched() {
+        assert!(re2_character_skin(0x2F, 0x2020, 0).is_some());
+        assert!(re2_character_skin(0x2F, 0x2020, 0b110).is_some());
+        assert!(re2_character_skin(0x2F, 0x2020, 0b111).is_none());
+        // G4's is its second form's alone.
+        assert!(re2_character_skin(0x34, 1, 0).is_some());
+        assert!(re2_character_skin(0x34, 1, 1 << 0x1A).is_none());
+        assert!(re2_character_skin(0x34, 0, 0).is_none());
     }
 
     /// An ivy's shadow lies under its part 10, off it by `Off_x` (`MulKage`
