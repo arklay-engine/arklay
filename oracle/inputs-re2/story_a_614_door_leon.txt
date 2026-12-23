@@ -1,0 +1,21 @@
+# Leon opens 614's door 0 into 613 with a Lab Card Key (item 97)
+349 up run right
+356 up run right action
+357 up right action
+358 up right
+364 up right action
+366 up right
+372 up right action
+374 up right
+380 up right action
+382 up right
+388 up right action
+390 up right
+396 up right action
+398 up right
+404 up right action
+406 up right
+412 up right action
+414 up right
+416 left
+417

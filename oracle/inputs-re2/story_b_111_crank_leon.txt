@@ -1,0 +1,19 @@
+# Leon lets 111's ladder down with the Crank (item 67) in scenario B (`main_0D`, 4:74)
+349 right
+353 up run right
+361 up run
+366 up run right
+367 up run
+382 up run right
+385 right
+388 up run right
+389 left
+398
+400 start
+402
+437 down
+439
+448 confirm
+450
+469 confirm
+471

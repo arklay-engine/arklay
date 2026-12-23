@@ -1,0 +1,35 @@
+# Claire B lights 20D's gas valve with the Lighter (item 47) (`main_05`, 4:84)
+349 up run left
+353 up run
+355 up run left
+356 up run
+374 up run left
+382 up run
+392 up run left
+393 up run
+398 up run left
+399 up run
+401 up run left
+406 up run
+410 up run left
+411 up run
+413 up run left
+414 up run
+425 left
+429 up run left
+431 left
+433 up run left
+434 left
+437 up run left
+438 left
+442 up run left
+443 right
+461
+463 start
+465
+500 down
+502
+511 confirm
+513
+532 confirm
+534

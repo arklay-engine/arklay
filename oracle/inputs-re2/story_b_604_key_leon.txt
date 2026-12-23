@@ -1,0 +1,76 @@
+# Leon B takes the Master Key (item 98) in 604 after the big licker's scene (4:92)
+349 left
+355 up run left
+363 up run
+368 up run left
+369 up run
+390 up run right
+391 right
+397 up run right
+405 up run
+429 up run right
+430 up run
+438 up run right
+444 right
+446 up run right
+447 right
+449 up run right
+454 up run
+464 up run right
+465 up run
+480 left
+496
+498 action
+500
+501 action
+502
+508 action
+510
+516 action
+518
+524 action
+526
+532 action
+534
+540 action
+542
+548 action
+550
+556 action
+558
+564 action
+566
+572 action
+574
+580 action
+582
+588 action
+590
+596 action
+598
+604 action
+606
+612 action
+614
+620 action
+622
+628 action
+630
+636 action
+638
+644 action
+646
+652 action
+654
+660 action
+662
+668 action
+670
+676 action
+678
+684 action
+686
+692 action
+694
+700 action
+701

@@ -1,0 +1,276 @@
+# Claire crosses 701 with the Platform Key: the shake that starts the self-destruct clock (`main_0D`, 4:183, 300 seconds), over
+# the platform and down, the switch that lifts the cage (`main_04`, the question's yes, 4:144) and both Joint Plugs from it
+# (`main_0C`, items 84 and 85)
+349 up run right
+355 up run
+356
+491 up run left
+494 up run
+497 up run left
+498 up run
+527 left
+530 right
+531 left
+532 right
+533 left
+534 right
+535 left
+536 right
+537 left
+538 right
+539 left
+540 right
+541 left
+542 right
+543 left
+544 right
+545 left
+546 right
+547 left
+548 right
+549 left
+550 right
+551 left
+552 right
+553 left
+554 right
+555 left
+556 right
+557 left
+558 right
+559 left
+560 right
+561 left
+562 right
+563 left
+564 right
+565 left
+566 right
+567 left
+568 right
+569 left
+570 right
+571 left
+572 right
+573 left
+574 right
+575 left
+576 right
+577 left
+578 right
+579 left
+580 right
+581 left
+582 right
+583 left
+584 right
+585 left
+586 right
+587 left
+588 right
+589 left
+590 right
+591 left
+592 right
+593 left
+594 right
+595 left
+596 right
+597 left
+598 right
+599 left
+600 right
+601 left
+602 right
+603 left
+604 right
+605 left
+606 right
+607 left
+608 right
+609 left
+610 right
+611 left
+612 right
+613 left
+614 right
+615 left
+616 right
+617 left
+618 right
+619 left
+620 right
+621 left
+622 right
+623 left
+624 right
+625 left
+626 right
+627 left
+628 right
+629 left
+630 right
+631 left
+632 right
+633 left
+634 right
+635 left
+636 right
+637 left
+638 right
+639 left
+640 right
+641 left
+642 right
+643 left
+644 right
+645 left
+646 right
+647
+649 up action
+650 up
+659 up action
+660 up
+665
+706 right
+714 up run right
+722 up run
+725 left
+732 up run left
+747 left
+757
+759 up action
+760 up
+765
+850 up run
+883
+885 up action
+886 up
+895 up action
+896 up
+900
+986 left
+995 up run left
+1009 up run
+1011 right
+1017
+1019 up action
+1020 up
+1029 up action
+1030 up
+1034
+1076 up run left
+1085 up run
+1102 up run left
+1103 up run
+1122 up run left
+1123 right
+1128
+1130 action
+1132
+1133 action
+1134
+1140 action
+1142
+1148 action
+1150
+1156 action
+1158
+1164 action
+1166
+1172 action
+1174
+1180 action
+1182
+1188 action
+1190
+1196 action
+1198
+1204 action
+1206
+1212 action
+1214
+1220 action
+1222
+1228 action
+1230
+1236 action
+1238
+1244 action
+1246
+1252 action
+1254
+1260 action
+1262
+1268 action
+1270
+1276 action
+1278
+1433 right
+1444 up run right
+1447 left
+1449 up run left
+1450 left
+1452 up run left
+1453 left
+1455 up run left
+1456 left
+1458 up run left
+1459 left
+1465 up run left
+1466 right
+1471
+1473 action
+1475
+1476 action
+1477
+1483 action
+1485
+1491 action
+1493
+1499 action
+1501
+1507 action
+1509
+1515 action
+1517
+1523 action
+1525
+1531 action
+1533
+1539 action
+1541
+1547 action
+1549
+1555 action
+1557
+1563 action
+1565
+1571 action
+1573
+1579 action
+1581
+1587 action
+1589
+1595 action
+1597
+1603 action
+1605
+1611 action
+1613
+1619 action
+1621
+1627 action
+1629
+1635 action
+1637
+1643 action
+1645
+1651 action
+1653
+1659 action
+1661
+1667 action
+1669
+1675 action
+1676

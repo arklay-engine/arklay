@@ -1,0 +1,13 @@
+# Claire uses the Main Fuse (item 76) in 608 and the shutter opens on the way on (`main_04`, 4:106)
+349 up run
+412 up run right
+420 left
+430
+432 start
+434
+469 down
+471
+480 confirm
+482
+501 confirm
+503

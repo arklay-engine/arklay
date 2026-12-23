@@ -1,0 +1,43 @@
+# Leon B lights 20D's gas valve with the Lighter (item 47) (`main_05`, 4:84)
+349 up run left
+353 up run
+361 up run left
+362 up run
+374 up run left
+375 up run
+376 up run left
+383 up run
+389 up run left
+390 up run
+398 up run left
+399 up run
+401 up run left
+406 up run
+407 up run left
+408 up run
+411 up run left
+412 up run
+413 up run right
+416 up run left
+418 up run
+419 up run left
+420 up run
+424 up run left
+426 left
+428 up run left
+429 left
+431 up run left
+432 left
+434 up run left
+435 left
+439 up run left
+440 right
+452
+454 start
+456
+491 down
+493
+502 confirm
+504
+523 confirm
+525

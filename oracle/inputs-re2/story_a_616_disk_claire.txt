@@ -1,0 +1,123 @@
+# Claire uses the MO Disk (item 96) at 616's reader from the status screen in scenario A (`main_04`, 4:149), with the room's
+# lickers off
+349 up run
+393 up run left
+394 up run
+420 up run left
+421 up run
+424 up run right
+425 left
+432 up run left
+443 up run
+451 left
+456
+458 start
+460
+495 down
+497
+506 confirm
+508
+527 confirm
+529
+570 action
+571
+577 action
+579
+585 action
+587
+593 action
+595
+601 action
+603
+609 action
+611
+617 action
+619
+625 action
+627
+633 action
+635
+641 action
+643
+649 action
+651
+657 action
+659
+665 action
+667
+673 action
+675
+681 action
+683
+689 action
+691
+697 action
+699
+705 action
+707
+713 action
+715
+721 action
+723
+729 action
+731
+737 action
+739
+745 action
+747
+753 action
+755
+761 action
+763
+769 action
+771
+777 action
+779
+785 action
+787
+793 action
+795
+801 action
+803
+809 action
+811
+817 action
+819
+825 action
+827
+833 action
+835
+841 action
+843
+849 action
+851
+857 action
+859
+865 action
+867
+873 action
+875
+881 action
+883
+889 action
+891
+897 action
+899
+905 action
+907
+913 action
+915
+921 action
+923
+929 action
+931
+937 action
+939
+945 action
+947
+953 action
+955
+961 action
+963
+969 action
+970

@@ -1,0 +1,31 @@
+# Leon calls 601's lift from its switch (`main_06`, the question's yes) and rides it down to 602
+349 left
+359 up run left
+368 left
+370 up run left
+371 left
+374 up run left
+375 left
+377 up run left
+378 left
+385 up run left
+386 right
+391
+393 action
+395
+396 action
+397
+403 action
+405
+411 action
+413
+419 action
+421
+427 action
+429
+435 action
+437
+443 action
+445
+451 action
+453

@@ -1,0 +1,7 @@
+# Claire B fetches Sherry from 607 with the Master Key in hand (`main_0C`) and leaves with her for 606
+374 left
+391 up run left
+392 left
+398
+400 action
+402

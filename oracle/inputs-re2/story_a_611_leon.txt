@@ -1,0 +1,17 @@
+# Leon comes from Ada's scene in 60C (3:36) into 611, where she is hurt (`main_0A` to `main_22`, 4:133, 3:162), to its end
+349 up run left
+352 up run
+386 up run left
+387 up run
+415 up run left
+416 up run
+420 up run left
+425 up run
+426 up run left
+428 up run
+433 up run left
+434 up run
+446 up run left
+455 up run
+491 up run left
+492

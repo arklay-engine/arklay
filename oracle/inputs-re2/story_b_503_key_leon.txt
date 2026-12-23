@@ -1,0 +1,25 @@
+# Leon B turns 503's panel on with the Up Key (item 94) (`main_0B`, 4:98)
+349 left
+351 up run left
+360 up run
+371 up run left
+372 up run
+376 up run left
+377 up run
+378 right
+385 up run right
+393 up run
+397 up run right
+398 up run
+403 up run right
+404 up run
+406 left
+409
+411 start
+413
+448 down
+450
+459 confirm
+461
+480 confirm
+482

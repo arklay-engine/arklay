@@ -1,0 +1,23 @@
+# Claire lets 408's bridge down with the Valve Handle (item 50) in scenario B (`main_05`, 4:30)
+349 left
+354 up run left
+363 up run
+378 up run left
+379 up run
+389 right
+396 up run right
+404 up run
+407 up run right
+408 up run
+432 up run right
+433 up run
+438 left
+452
+454 start
+456
+491 down
+493
+502 confirm
+504
+523 confirm
+525

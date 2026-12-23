@@ -1,0 +1,70 @@
+# Leon comes into the train's cabin (704) by 703's door 2, runs its length and takes the Platform Key (item 99) from the
+# desk, the get-item window and all
+349 up run left
+351 up run
+428 up run left
+429 up run
+487 up run right
+488 up run
+541 up run right
+542 up run
+546 up run right
+547 up run
+548 up run left
+555 up run left action
+557 up run left
+558 up left
+561 up
+563 up action
+565 up
+571 up action
+573 up
+579 up action
+581 up
+587 up action
+589 up
+595 up action
+597 up
+603 up action
+605 up
+611 up action
+613 up
+619 up action
+621 up
+627 up action
+629 up
+635 up action
+637 up
+643 up action
+645 up
+651 up action
+653 up
+659 up action
+661 up
+667 up action
+669 up
+675 up action
+677 up
+683 up action
+685 up
+691 up action
+693 up
+699 up action
+701 up
+707 up action
+708
+709 action
+710
+716 action
+718
+724 action
+726
+732 action
+734
+740 action
+742
+748 action
+750
+756 action
+758
+764 action

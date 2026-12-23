@@ -1,0 +1,380 @@
+# Stage 6, the laboratory's keys (#255): each run plays one step of the critical path that no other run or sweep run
+# plays, with the story's flags as they stand there.
+
+# Leon uses the Fuse Case (item 77) at 60D's caster from the status screen (`main_03`, 4:119), the arm's work and all, and takes
+# the Main Fuse (item 76) it makes (`main_05`)
+[[run]]
+name = "story_a_60d_fuse_leon"
+room = "60D"
+character = 0
+sound = false
+ticks = 1844
+setup_script = "story_a_60d_fuse_leon.lua"
+input = "story_a_60d_fuse_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 119", "inv has 4c:1"]
+frames = [344, 1843]
+frame_stride = 8
+frame_max_mean = 0.5
+expect = "match"
+record = "--warp 60D:-20729:0:-24149:2160:0 --warp-from 60C --life 200 --give 2:77:1"
+
+# Leon uses the Main Fuse (item 76) in 608 and the shutter opens on the way on (`main_04`, 4:106)
+[[run]]
+name = "story_a_608_fuse_leon"
+room = "608"
+character = 0
+sound = false
+ticks = 1044
+setup_script = "story_a_608_fuse_leon.lua"
+input = "story_a_608_fuse_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 106"]
+frames = [344, 1043]
+frame_stride = 8
+frame_max_mean = 0.15
+expect = "match"
+record = "--warp 608:-9000:0:6500:1024:0 --warp-from 607 --flag 4:130 --life 200 --give 2:76:1"
+
+# Leon answers yes at 610's console (`main_03`, 4:100) and takes the MO Disk (item 96) it gives out, the room's plants off
+[[run]]
+name = "story_a_610_disk_leon"
+room = "610"
+character = 0
+sound = false
+ticks = 1044
+setup_script = "story_a_610_disk_leon.lua"
+input = "story_a_610_disk_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 100", "inv has 60:1"]
+frames = [344, 1043]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--no-enemies --warp 610:-24424:0:-14288:4017:0 --warp-from 60C --flag 4:106 --life 200"
+
+# Leon takes the Lab Card Keys (item 97) from 615's table in scenario A, the room's enemies off
+[[run]]
+name = "story_a_615_card_leon"
+room = "615"
+character = 0
+sound = false
+ticks = 984
+setup_script = "story_a_615_card_leon.lua"
+input = "story_a_615_card_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 61:2"]
+frames = [344, 983]
+frame_stride = 8
+frame_max_mean = 0.15
+expect = "match"
+record = "--no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --life 200"
+
+# Leon takes the Power Room Key (item 95) from 615's table in scenario B, the room's enemies off
+[[run]]
+name = "story_b_615_key_leon"
+room = "615"
+character = 0
+sound = false
+ticks = 984
+setup_script = "story_b_615_key_leon.lua"
+input = "story_b_615_key_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 5f:1"]
+frames = [344, 983]
+frame_stride = 8
+frame_max_mean = 0.15
+expect = "match"
+record = "--no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --flag 1:1 --life 200"
+
+# Leon opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where the big licker's scene waits
+# (`main_01` with the cut 6, 4:92)
+[[run]]
+name = "story_b_603_door_leon"
+room = "603"
+character = 0
+sound = false
+ticks = 944
+setup_script = "story_b_603_door_leon.lua"
+input = "story_b_603_door_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 6:4"]
+frames = [344, 943]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--warp 603:-6000:-5400:-4440:0:6 --warp-from 602 --flag 1:1 --life 200 --give 2:95:1"
+
+# Leon comes from 617's door 1 into 700 in scenario A with the clock running, and the door to the train ends the game (`main_07`:
+# 0:10), the film off
+[[run]]
+name = "story_a_700_end_leon"
+room = "700"
+character = 0
+sound = false
+ticks = 764
+setup_script = "story_a_700_end_leon.lua"
+input = "story_a_700_end_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
+requires = ["res"]
+frames = [344, 763]
+frame_stride = 8
+frame_max_mean = 0.05
+expect = "match"
+record = "--warp 700:6132:0:28085:1024:0 --warp-from 617 --flag 1:4 --flag 4:149 --var 35:200 --life 200"
+
+# Claire uses the Fuse Case (item 77) at 60D's caster from the status screen (`main_03`, 4:119), the arm's work and all, and takes
+# the Main Fuse (item 76) it makes (`main_05`)
+[[run]]
+name = "story_a_60d_fuse_claire"
+room = "60D"
+character = 1
+player = 1
+sound = false
+ticks = 1844
+setup_script = "story_a_60d_fuse_claire.lua"
+input = "story_a_60d_fuse_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 119", "inv has 4c:1"]
+frames = [344, 1843]
+frame_stride = 8
+frame_max_mean = 0.5
+expect = "match"
+record = "--start claire --warp 60D:-20729:0:-24149:2160:0 --warp-from 60C --life 200 --give 2:77:1"
+
+# Claire uses the Main Fuse (item 76) in 608 and the shutter opens on the way on (`main_04`, 4:106)
+[[run]]
+name = "story_a_608_fuse_claire"
+room = "608"
+character = 1
+player = 1
+sound = false
+ticks = 1044
+setup_script = "story_a_608_fuse_claire.lua"
+input = "story_a_608_fuse_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 106"]
+frames = [344, 1043]
+frame_stride = 8
+frame_max_mean = 0.15
+expect = "match"
+record = "--start claire --warp 608:-9000:0:6500:1024:0 --warp-from 607 --flag 4:130 --life 200 --give 2:76:1"
+
+# Claire answers yes at 610's console (`main_03`, 4:100) and takes the MO Disk (item 96) it gives out, the room's plants off
+[[run]]
+name = "story_a_610_disk_claire"
+room = "610"
+character = 1
+player = 1
+sound = false
+ticks = 1044
+setup_script = "story_a_610_disk_claire.lua"
+input = "story_a_610_disk_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 100", "inv has 60:1"]
+frames = [344, 1043]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--start claire --no-enemies --warp 610:-24424:0:-14288:4017:0 --warp-from 60C --flag 4:106 --life 200"
+
+# Claire takes the Lab Card Keys (item 97) from 615's table in scenario A, the room's enemies off
+[[run]]
+name = "story_a_615_card_claire"
+room = "615"
+character = 1
+player = 1
+sound = false
+ticks = 984
+setup_script = "story_a_615_card_claire.lua"
+input = "story_a_615_card_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 61:2"]
+frames = [344, 983]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+record = "--start claire --no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --life 200"
+
+# Claire takes the Power Room Key (item 95) from 615's table in scenario B, the room's enemies off
+[[run]]
+name = "story_b_615_key_claire"
+room = "615"
+character = 1
+player = 1
+sound = false
+ticks = 984
+setup_script = "story_b_615_key_claire.lua"
+input = "story_b_615_key_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 5f:1"]
+frames = [344, 983]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+record = "--start claire --no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --flag 1:1 --life 200"
+
+# Claire opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where the big licker's scene waits
+# (`main_01` with the cut 6, 4:92)
+[[run]]
+name = "story_b_603_door_claire"
+room = "603"
+character = 1
+player = 1
+sound = false
+ticks = 944
+setup_script = "story_b_603_door_claire.lua"
+input = "story_b_603_door_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 6:4"]
+frames = [344, 943]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--start claire --warp 603:-6000:-5400:-4440:0:6 --warp-from 602 --flag 1:1 --life 200 --give 2:95:1"
+
+# Claire comes from 617's door 1 into 700 in scenario A with the clock running, and the door to the train ends the game (`main_07`:
+# 0:10), the film off
+[[run]]
+name = "story_a_700_end_claire"
+room = "700"
+character = 1
+player = 1
+sound = false
+ticks = 764
+setup_script = "story_a_700_end_claire.lua"
+input = "story_a_700_end_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
+requires = ["res"]
+frames = [344, 763]
+frame_stride = 8
+frame_max_mean = 0.05
+expect = "match"
+record = "--start claire --warp 700:6132:0:28085:1024:0 --warp-from 617 --flag 1:4 --flag 4:149 --var 35:200 --life 200"
+
+# Leon comes from Ada's scene in 60C (3:36) into 611, where she is hurt (`main_0A` to `main_22`, 4:133, 3:162), to its end
+[[run]]
+name = "story_a_611_leon"
+room = "611"
+character = 0
+sound = false
+ticks = 4244
+setup_script = "story_a_611_leon.lua"
+input = "story_a_611_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 133", "fgscn bit 162"]
+frames = [344, 4243]
+frame_stride = 8
+frame_max_mean = 0.3
+expect = "match"
+record = "--warp 611:3801:0:-21601:2703:11 --warp-from 60C --flag 3:36 --flag 3:161 --flag 34:14 --flag 4:106 --flag 4:130 --life 200"
+
+# Leon B takes the Master Key (item 98) in 604 after the big licker's scene (4:92).
+# The room quakes (1:28), and the original's quake is a step ahead: it has counted since before the warp's tick 344. So
+# its picture is a pixel off on some ticks (frame mean 1.21)
+[[run]]
+name = "story_b_604_key_leon"
+room = "604"
+character = 0
+sound = false
+ticks = 844
+setup_script = "story_b_604_key_leon.lua"
+input = "story_b_604_key_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 62:2"]
+frames = [344, 843]
+frame_stride = 8
+frame_max_mean = 1.5
+expect = "match"
+record = "--warp 604:-25346:-18000:-14052:0:0 --warp-from 603 --flag 1:1 --flag 4:92 --life 200"
+
+# Claire puts the Vaccine Cart (item 79) into 610's machine from the status screen (`main_0D`, 4:104), starts it from the desk
+# (`main_0C`, the question's yes, 4:105) and takes the Base Vaccine (item 81), the room's plants off
+[[run]]
+name = "story_a_610_vaccine_claire"
+room = "610"
+character = 1
+player = 1
+sound = false
+ticks = 1844
+setup_script = "story_a_610_vaccine_claire.lua"
+input = "story_a_610_vaccine_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 104", "fgcom bit 105", "inv has 51:1"]
+frames = [344, 1843]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--start claire --no-enemies --warp 610:-24424:0:-14288:4017:0 --warp-from 60C --flag 4:106 --flag 4:100 --flag 34:14 --life 200 --give 2:79:1"
+
+# Leon opens 60C's door 2 into 610 with a Lab Card Key (item 97)
+[[run]]
+name = "story_a_60c_door_leon"
+room = "60C"
+character = 0
+sound = false
+ticks = 644
+setup_script = "story_a_60c_door_leon.lua"
+input = "story_a_60c_door_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 6:22"]
+frames = [344, 643]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+record = "--warp 60C:15109:0:-18578:722:5 --warp-from 608 --flag 4:106 --life 200 --give 2:97:2"
+
+# Leon opens 614's door 0 into 613 with a Lab Card Key (item 97)
+[[run]]
+name = "story_a_614_door_leon"
+room = "614"
+character = 0
+sound = false
+ticks = 644
+setup_script = "story_a_614_door_leon.lua"
+input = "story_a_614_door_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 6:25"]
+frames = [344, 643]
+frame_stride = 8
+frame_max_mean = 0.3
+expect = "match"
+record = "--warp 614:-23280:0:-1800:3072:0 --warp-from 612 --flag 4:106 --life 200 --give 2:97:2"

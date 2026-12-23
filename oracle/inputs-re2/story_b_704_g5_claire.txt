@@ -1,0 +1,146 @@
+# Claire kills G's last form in 704 with the grenade launcher: down the train into the room's scene, then she aims
+# down the car and fires until the room's `main_07` ends the fight. Leon's fights are `g5.toml`'s
+350 up run
+800
+1795 aim fire
+1799 aim
+1814 aim fire
+1819 aim
+1834 aim fire
+1839 aim
+1854 aim fire
+1859 aim
+1874 aim fire
+1879 aim
+1894 aim fire
+1899 aim
+1914 aim fire
+1919 aim
+1934 aim fire
+1939 aim
+1954 aim fire
+1959 aim
+1974 aim fire
+1979 aim
+1994 aim fire
+1999 aim
+2014 aim fire
+2019 aim
+2034 aim fire
+2039 aim
+2054 aim fire
+2059 aim
+2074 aim fire
+2079 aim
+2094 aim fire
+2099 aim
+2114 aim fire
+2119 aim
+2134 aim fire
+2139 aim
+2154 aim fire
+2159 aim
+2174 aim fire
+2179 aim
+2194 aim fire
+2199 aim
+2214 aim fire
+2219 aim
+2234 aim fire
+2239 aim
+2254 aim fire
+2259 aim
+2274 aim fire
+2279 aim
+2294 aim fire
+2299 aim
+2314 aim fire
+2319 aim
+2334 aim fire
+2339 aim
+2354 aim fire
+2359 aim
+2374 aim fire
+2379 aim
+2394 aim fire
+2399 aim
+2414 aim fire
+2419 aim
+2434 aim fire
+2439 aim
+2454 aim fire
+2459 aim
+2474 aim fire
+2479 aim
+2494 aim fire
+2499 aim
+2514 aim fire
+2519 aim
+2534 aim fire
+2539 aim
+2554 aim fire
+2559 aim
+2574 aim fire
+2579 aim
+2594 aim fire
+2599 aim
+2614 aim fire
+2619 aim
+2634 aim fire
+2639 aim
+2654 aim fire
+2659 aim
+2674 aim fire
+2679 aim
+2694 aim fire
+2699 aim
+2714 aim fire
+2719 aim
+2734 aim fire
+2739 aim
+2754 aim fire
+2759 aim
+2774 aim fire
+2779 aim
+2794 aim fire
+2799 aim
+2814 aim fire
+2819 aim
+2834 aim fire
+2839 aim
+2854 aim fire
+2859 aim
+2874 aim fire
+2879 aim
+2894 aim fire
+2899 aim
+2914 aim fire
+2919 aim
+2934 aim fire
+2939 aim
+2954 aim fire
+2959 aim
+2974 aim fire
+2979 aim
+2994 aim fire
+2999 aim
+3014 aim fire
+3019 aim
+3034 aim fire
+3039 aim
+3054 aim fire
+3059 aim
+3074 aim fire
+3079 aim
+3094 aim fire
+3099 aim
+3114 aim fire
+3119 aim
+3134 aim fire
+3139 aim
+3154 aim fire
+3159 aim
+3174 aim fire
+3179 aim
+3194 aim fire
+3195

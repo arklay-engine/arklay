@@ -1,0 +1,31 @@
+# Claire calls 601's lift from its switch (`main_06`, the question's yes) and rides it down to 602
+349 left
+359 up run left
+368 left
+370 up run left
+371 left
+374 up run left
+375 left
+378 up run left
+379 left
+384 up run left
+385 right
+389
+391 action
+393
+394 action
+395
+401 action
+403
+409 action
+411
+417 action
+419
+425 action
+427
+433 action
+435
+441 action
+443
+449 action
+451

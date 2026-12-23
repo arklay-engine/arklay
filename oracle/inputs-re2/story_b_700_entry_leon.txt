@@ -1,0 +1,4 @@
+# Leon comes up 601's lift into 700 (`main_08`, 4:138) and goes through its door 1 into 703, whose first entry in scenario
+# B plays the talk by the train (`main_07`, 4:141).
+# Sherry's `es` differs on the first tick, 344, alone: the order a room's entry runs its first tick in
+

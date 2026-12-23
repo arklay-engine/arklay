@@ -1,0 +1,91 @@
+# Claire takes the Power Room Key (item 95) from 615's table in scenario B, the room's enemies off
+349 right
+356 up run right
+365 up run
+371 up run right
+372 up run
+382 up run left
+383 up run
+395 up run left
+396 up run
+398 up run left
+400
+440 up run right
+444 up run
+452 up run right
+453 up run
+454 up run right
+456 up run left
+470 up run
+471 up run left
+472 up run
+473 up run right
+475 up run left
+476 up run
+482 up run left
+483 up run
+485 up run left
+489 left
+492 up run left
+493 left
+497 up run left
+498
+538 up run right
+547 up run
+550 up run right
+551 up run
+554 up run right
+555 up run
+556 up run left
+560 up run
+581 up run left
+582 up run
+617 up run left
+622 up run
+632 up run left
+645 up run
+647 up run left
+648 up run
+649 up run left
+651 left
+657
+659 action
+661
+662 action
+663
+669 action
+671
+677 action
+679
+685 action
+687
+693 action
+695
+701 action
+703
+709 action
+711
+717 action
+719
+725 action
+727
+733 action
+735
+741 action
+743
+749 action
+751
+757 action
+759
+765 action
+767
+773 action
+775
+781 action
+783
+789 action
+791
+797 action
+799
+805 action
+807

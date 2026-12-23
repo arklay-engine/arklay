@@ -1,0 +1,97 @@
+# Claire answers yes at 610's console (`main_03`, 4:100) and takes the MO Disk (item 96) it gives out, the room's plants off
+349 up run right
+352 up run
+358 up run right
+359 up run
+399 up run right
+400 up run
+403 up run right
+404 up run
+405 up run right
+406 left
+410
+412 action
+414
+415 action
+416
+422 action
+424
+430 action
+432
+438 action
+440
+446 action
+448
+454 action
+456
+462 action
+464
+470 action
+472
+478 action
+480
+486 action
+488
+494 action
+496
+502 action
+504
+510 action
+512
+518 action
+520
+526 action
+528
+534 action
+536
+542 action
+544
+550 action
+552
+558 action
+560
+625 right
+644 up run right
+653 up run
+659 up run right
+661 left
+666 up run left
+674 up run
+690 up run left
+691 up run
+704 right
+715
+717 action
+719
+720 action
+721
+727 action
+729
+735 action
+737
+743 action
+745
+751 action
+753
+759 action
+761
+767 action
+769
+775 action
+777
+783 action
+785
+791 action
+793
+799 action
+801
+807 action
+809
+815 action
+817
+823 action
+825
+831 action
+833
+839 action
+840

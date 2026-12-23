@@ -1,0 +1,16 @@
+# Leon B turns 409's lift valve with the Valve Handle (item 50) (`main_0F`, 4:32)
+349 up run right
+358 up run
+364 up run right
+365 up run
+370 up run right
+371 right
+383
+385 start
+387
+422 down
+424
+433 confirm
+435
+454 confirm
+456

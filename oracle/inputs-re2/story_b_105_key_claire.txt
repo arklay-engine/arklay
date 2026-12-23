@@ -1,0 +1,122 @@
+# Claire B from the gate (104) in 105: the Cabin Key (item 88) from the watchman's cabin and its door, which the key opens, into 106
+349 right
+356 up run right
+363 up run
+450 up run right
+451 up run
+480 up run left
+481 up run
+484 up run left
+487 left
+490 up run left
+498 left
+500 up run left
+502 left
+505 up run left
+506 left
+508 up run left
+509 left
+513 up run left
+514 left
+521 up run left
+522 right
+526
+528 action
+530
+531 action
+532
+538 action
+540
+546 action
+548
+554 action
+556
+562 action
+564
+570 action
+572
+578 action
+580
+586 action
+588
+594 action
+596
+602 action
+604
+610 action
+612
+618 action
+620
+626 action
+628
+634 action
+636
+642 action
+644
+650 action
+652
+658 action
+660
+666 action
+668
+674 action
+676
+682 action
+684
+690 action
+692
+698 action
+700
+706 action
+708
+714 action
+716
+722 action
+724
+730 action
+732
+738 action
+740
+746 action
+748
+771 left
+778 up run left
+786 right
+791 up run right
+802 right
+804 up run right
+805 up run
+872 up run left
+873 up run
+964 up run left
+965 up run
+970 up run left
+971 up run
+975 up action
+976 up
+982 up action
+984 up
+990 up action
+992 up
+998 up action
+1000 up
+1006 up action
+1008 up
+1014 up action
+1016 up
+1022 up action
+1024 up
+1030 up action
+1032 up
+1038 up action
+1040 up
+1046 up action
+1048 up
+1054 up action
+1056 up
+1062 up action
+1064 up
+1070 up action
+1072 up
+1074 up run right
+1075

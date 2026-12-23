@@ -1,0 +1,175 @@
+# Leon puts the Cogwheel (item 74) in 111's machine (`main_04`, 4:76), starts it (`main_06`, the question's yes, 4:55) and
+# takes what it opens: the Knight Plug (item 61)
+349 up run
+363 up run right
+364 up run
+367 up run right
+368 up run
+369 up run right
+374 up run
+375 up run right
+376 up run
+378 left
+384
+386 start
+388
+423 down
+425
+434 confirm
+436
+455 confirm
+457
+598 action
+599
+605 action
+607
+613 action
+615
+621 action
+623
+629 action
+631
+637 action
+639
+645 action
+647
+653 action
+655
+661 action
+663
+669 action
+671
+677 action
+679
+685 action
+687
+693 action
+695
+701 action
+703
+709 action
+711
+717 action
+719
+725 action
+727
+733 action
+735
+741 action
+743
+749 action
+751
+757 action
+759
+765 action
+767
+773 action
+775
+781 action
+783
+789 action
+791
+797 action
+798
+838 up run right
+841 up run
+854 up run right
+855 up run
+858
+860 action
+861
+867 action
+869
+875 action
+877
+883 action
+885
+891 action
+893
+899 action
+901
+907 action
+909
+915 action
+917
+923 action
+925
+931 action
+933
+939 action
+941
+947 action
+949
+955 action
+957
+963 action
+965
+971 action
+973
+979 action
+981
+987 action
+989
+995 action
+997
+1003 action
+1005
+1011 action
+1013
+1019 action
+1021
+1027 action
+1029
+1035 action
+1037
+1043 action
+1045
+1051 action
+1053
+1059 action
+1061
+1067 action
+1069
+1075 action
+1077
+1083 action
+1085
+1091 action
+1093
+1099 action
+1101
+1107 action
+1109
+1115 action
+1117
+1123 action
+1125
+1131 action
+1133
+1139 action
+1141
+1147 action
+1149
+1155 action
+1157
+1163 action
+1165
+1171 action
+1173
+1179 action
+1181
+1187 action
+1189
+1195 action
+1197
+1203 action
+1205
+1211 action
+1213
+1219 action
+1221
+1227 action
+1229
+1235 action
+1237
+1243 action

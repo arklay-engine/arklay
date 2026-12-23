@@ -1,0 +1,23 @@
+# Claire sets the bomb (item 66) at 10A's door in scenario A (`main_04`, 4:87)
+349 left
+355 up run left
+363 up run
+402 up run left
+403 up run
+412 up run right
+413 up run
+414 right
+417 up run right
+425 up run
+439 up run right
+440 up run
+450 left
+460
+462 start
+464
+499 down
+501
+510 confirm
+512
+531 confirm
+533

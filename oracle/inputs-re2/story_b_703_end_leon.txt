@@ -1,0 +1,58 @@
+# Leon comes back from G5's cabin into 703 with it beaten (4:191), and the last area's event ends the game (`main_0A` for
+# Leon, `main_0B` for Claire: 0:10)
+349 up run right
+351 up run
+356 up run action
+357 up action
+358 up
+363 up right
+364 up right action
+366 up right
+372 up right action
+374 up right
+380 up right action
+382 up right
+388 up right action
+390 up right
+396 up right action
+398 up right
+404 up right action
+406 up right
+412 up right action
+414 up right
+417 up
+419 up run
+420 up run left action
+422 up run left
+428 up run left action
+430 up run left
+436 up run left action
+438 up run left
+444 up run left action
+446 up run left
+452 up run left action
+454 up run left
+460 up run left action
+462 up run left
+468 up run left action
+470 up run left
+476 up run left action
+478 up run left
+484 up run left action
+486 up run left
+492 up run left action
+494 up run left
+500 up run left action
+502 up run left
+508 up run left action
+510 up run left
+516 up run left action
+518 up run left
+524 up run left action
+526 up run left
+532 up run left action
+534 up run left
+540 up run left action
+542 up run left
+548 up run left action
+549

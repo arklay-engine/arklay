@@ -1,0 +1,5 @@
+# Claire B turns back for Sherry at 606's door 2 (`main_08`, 3:13), the room's enemies off
+349 left
+375
+377 action
+379

@@ -1,0 +1,258 @@
+# Scenario B's key items that no other run picks up (#255): each run walks to the item from the door the story comes through, with
+# the story's flags, and takes it through the get-item window.
+
+# Claire B takes the Diamond Key (item 90) in 115
+[[run]]
+name = "story_b_115_diamond_claire"
+room = "115"
+character = 1
+player = 1
+sound = false
+ticks = 824
+setup_script = "story_b_115_diamond_claire.lua"
+input = "story_b_115_diamond_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 5a:2"]
+frames = [344, 823]
+frame_stride = 8
+frame_max_mean = 0.15
+expect = "match"
+record = "--start claire --no-enemies --warp 115:-26470:0:-18700:0:2 --warp-from 114 --flag 1:1 --flag 4:15 --life 200"
+
+# Leon B takes the Red Card Key (item 52) in 215
+[[run]]
+name = "story_b_215_card_leon"
+room = "215"
+character = 0
+sound = false
+ticks = 1044
+setup_script = "story_b_215_card_leon.lua"
+input = "story_b_215_card_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 34:1"]
+frames = [344, 1043]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--no-enemies --warp 215:-22727:0:-11215:1128:0 --warp-from 211 --flag 1:1 --life 200"
+
+# Claire B takes the Red Card Key (item 52) in 215
+[[run]]
+name = "story_b_215_card_claire"
+room = "215"
+character = 1
+player = 1
+sound = false
+ticks = 1044
+setup_script = "story_b_215_card_claire.lua"
+input = "story_b_215_card_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 34:1"]
+frames = [344, 1043]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--start claire --no-enemies --warp 215:-22727:0:-11215:1128:0 --warp-from 211 --flag 1:1 --life 200"
+
+# Leon B from the gate (104) in 105: the Cabin Key (item 88) from the watchman's cabin and its door, which the key opens, into 106
+[[run]]
+name = "story_b_105_key_leon"
+room = "105"
+character = 0
+sound = false
+ticks = 1444
+setup_script = "story_b_105_key_leon.lua"
+input = "story_b_105_key_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 58:1", "room == 1:6"]
+frames = [344, 1443]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--no-enemies --warp 105:12210:0:-11899:1120:0 --warp-from 104 --flag 1:1 --life 200"
+
+# Leon B comes from 107 into 108's yard with the helicopter burning on the roof above (`main_02`, 4:179): the scene is a
+# film, which is off, and its fade
+[[run]]
+name = "story_b_108_scene_leon"
+room = "108"
+character = 0
+sound = false
+ticks = 1244
+setup_script = "story_b_108_scene_leon.lua"
+input = "story_b_108_scene_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 179"]
+frames = [344, 1243]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+record = "--warp 108:-4847:0:-2857:2016:0 --warp-from 107 --flag 1:1 --life 200"
+
+# Leon B turns 409's lift valve with the Valve Handle (item 50) (`main_0F`, 4:32)
+[[run]]
+name = "story_b_409_valve_leon"
+room = "409"
+character = 0
+sound = false
+ticks = 1244
+setup_script = "story_b_409_valve_leon.lua"
+input = "story_b_409_valve_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 32"]
+frames = [344, 1243]
+frame_stride = 8
+frame_max_mean = 0.05
+expect = "match"
+record = "--no-enemies --warp 409:9167:-7200:-342:2680:3 --warp-from 40B --flag 1:1 --flag 4:30 --flag 4:31 --life 200 --give 2:50:1"
+
+# Leon B turns 503's panel on with the Up Key (item 94) (`main_0B`, 4:98)
+[[run]]
+name = "story_b_503_key_leon"
+room = "503"
+character = 0
+sound = false
+ticks = 1244
+setup_script = "story_b_503_key_leon.lua"
+input = "story_b_503_key_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 98"]
+frames = [344, 1243]
+frame_stride = 8
+frame_max_mean = 0.25
+expect = "match"
+record = "--no-enemies --warp 503:-24344:0:-25795:3904:0 --warp-from 508 --flag 1:1 --flag 4:63 --flag 4:64 --life 200 --give 2:94:1"
+
+# Leon B lights 20D's gas valve with the Lighter (item 47) (`main_05`, 4:84)
+[[run]]
+name = "story_b_20d_lighter_leon"
+room = "20D"
+character = 0
+sound = false
+ticks = 844
+setup_script = "story_b_20d_lighter_leon.lua"
+input = "story_b_20d_lighter_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 84"]
+frames = [344, 843]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--no-enemies --warp 20D:-26510:0:-24891:3752:6 --warp-from 20C --flag 1:1 --flag 4:78 --flag 4:79 --life 200 --give 2:47:1"
+
+# Claire B from the gate (104) in 105: the Cabin Key (item 88) from the watchman's cabin and its door, which the key opens, into 106
+[[run]]
+name = "story_b_105_key_claire"
+room = "105"
+character = 1
+player = 1
+sound = false
+ticks = 1444
+setup_script = "story_b_105_key_claire.lua"
+input = "story_b_105_key_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 58:1", "room == 1:6"]
+frames = [344, 1443]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--start claire --no-enemies --warp 105:12210:0:-11899:1120:0 --warp-from 104 --flag 1:1 --life 200"
+
+# Claire B comes from 107 into 108's yard with the helicopter burning on the roof above (`main_02`, 4:179): the scene is a
+# film, which is off, and its fade
+[[run]]
+name = "story_b_108_scene_claire"
+room = "108"
+character = 1
+player = 1
+sound = false
+ticks = 1244
+setup_script = "story_b_108_scene_claire.lua"
+input = "story_b_108_scene_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 179"]
+frames = [344, 1243]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+record = "--start claire --warp 108:-4847:0:-2857:2016:0 --warp-from 107 --flag 1:1 --life 200"
+
+# Claire B turns 409's lift valve with the Valve Handle (item 50) (`main_0F`, 4:32)
+[[run]]
+name = "story_b_409_valve_claire"
+room = "409"
+character = 1
+player = 1
+sound = false
+ticks = 1244
+setup_script = "story_b_409_valve_claire.lua"
+input = "story_b_409_valve_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 32"]
+frames = [344, 1243]
+frame_stride = 8
+frame_max_mean = 0.05
+expect = "match"
+record = "--start claire --no-enemies --warp 409:9167:-7200:-342:2680:3 --warp-from 40B --flag 1:1 --flag 4:30 --flag 4:31 --life 200 --give 2:50:1"
+
+# Claire B turns 503's panel on with the Up Key (item 94) (`main_0B`, 4:98)
+[[run]]
+name = "story_b_503_key_claire"
+room = "503"
+character = 1
+player = 1
+sound = false
+ticks = 1244
+setup_script = "story_b_503_key_claire.lua"
+input = "story_b_503_key_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 98"]
+frames = [344, 1243]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+record = "--start claire --no-enemies --warp 503:-24344:0:-25795:3904:0 --warp-from 508 --flag 1:1 --flag 4:63 --flag 4:64 --life 200 --give 2:94:1"
+
+# Claire B lights 20D's gas valve with the Lighter (item 47) (`main_05`, 4:84)
+[[run]]
+name = "story_b_20d_lighter_claire"
+room = "20D"
+character = 1
+player = 1
+sound = false
+ticks = 844
+setup_script = "story_b_20d_lighter_claire.lua"
+input = "story_b_20d_lighter_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 84"]
+frames = [344, 843]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--start claire --no-enemies --warp 20D:-26510:0:-24891:3752:6 --warp-from 20C --flag 1:1 --flag 4:78 --flag 4:79 --life 200 --give 2:47:1"

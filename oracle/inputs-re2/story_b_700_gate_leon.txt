@@ -1,0 +1,84 @@
+# Leon comes back through 700 with 702's power on (4:136) and the clock running, past the five zombies it places then, two
+# bites on the way, to the panel that opens the train's gate (`main_03`, the question's yes, `main_04`, 4:140)
+349 up run
+389 up run left
+390 up run
+438 right
+546 up run right
+554 up run
+557 up run right
+558 up run
+564 up run action
+566 up run
+569 up
+572 up action
+574 up
+580 up action
+582 up
+588 up action
+590 up
+596 up action
+598 up
+604 up action
+606 up
+612 up action
+614 up
+620 up action
+622 up
+628 up action
+630 up
+636 up action
+638 up
+644 up action
+646 up
+652 up action
+654 up
+660 up action
+662 up
+668 up action
+670 up
+676 up action
+678 up
+684 up action
+686 up
+692 up action
+694 up
+700 up action
+702 up
+708 up action
+710 up
+716 up action
+718 up
+724 up action
+726 up
+732 up action
+734 up
+740 up action
+742 up
+748 up action
+750 up
+756 up action
+758 up
+764 up action
+766 up
+772 up action
+774 up
+780 up action
+782 up
+788 up action
+790 up
+796 up action
+798 up
+804 up action
+806 up
+812 up action
+814 up
+820 up action
+822 up
+828 up action
+830 up
+836 up action
+838 up
+844 up action
+846 up
+849

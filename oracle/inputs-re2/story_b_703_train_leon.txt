@@ -1,0 +1,45 @@
+# Leon boards the train in 703 with the gate open: up its steps, through the sliding doors (5:1, 5:3), and the panel's
+# question answered yes starts it (`main_0C` for Leon, `main_0D` for Claire: 4:184, 4:137, the clock stopped); the film is off
+349 up run left
+350 left
+352 up run left
+363 up run
+366 left
+368 up run left
+377 up run
+386 up run left
+387 right
+389
+391 up action
+392 up
+401 up action
+402 up
+407
+461 up run
+466 up run left
+468
+508 up right
+511 up
+533 up right
+534 up
+541 up right
+542 up
+543 up run action
+544 up run
+547 up run left
+548 up run
+550 up run action
+552 up run
+558 up run action
+560 up run
+566 up run action
+568 up run right
+574 up run right action
+576 up run right
+582 up run right action
+584 up run right
+590 up run right action
+592 up run right
+598 up run right action
+600 up run right
+603

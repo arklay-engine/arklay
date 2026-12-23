@@ -1,0 +1,26 @@
+# One run from stage 6's first room to scenario A's ending (#255).
+
+# Claire A plays from 606 to scenario A's results in one input: the Main Fuse (60D, 608), the way through 60E, Annette's scenes
+# and G in 614, the Lab Card Key (615), the MO Disk (610) in 616's reader, G's fourth form in 617, the clock, and the train in 700
+# to the results' last fade. She starts with three of stage 5's flags, ten times her life and 200 grenades, and only the enemies the
+# scenes need are there. The ignored tick is the recorder's, not the game's: `--no-enemies` goes by the room, which on the train's
+# door is 700 a tick before 617's dead G4 leaves the list, and `--keep-enemy-in` doesn't name G4's slot there
+[[run]]
+name = "story_route_606_claire"
+room = "606"
+character = 1
+player = 1
+sound = false
+ticks = 22428
+setup_script = "story_route_606_claire.lua"
+input = "story_route_606_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
+requires = ["fgcom bit 106", "fgitem2 bit 43", "fgitem2 bit 14", "fgcom bit 149", "fgstat bit 4", "zm0.life < 0", "res[3] == 7"]
+frames = [344, 22427]
+frame_stride = 8
+frame_max_mean = 0.85
+expect = "match"
+ignore = [[21206, "spe"], [21206, "zm0"]]
+record = "--start claire --no-enemies --keep-enemy-in 608:0 --keep-enemy-in 60D:0 --keep-enemy-in 614:0 --keep-enemy-in 614:1 --keep-enemy-in 617:0 --keep-enemy-in 617:1 --warp 606:13050:-1800:-16579:288:8 --warp-from 505 --flag 4:101 --flag 4:98 --flag 34:44 --life 2000 --give 0:9:200 --give 1:3:13 --equip 9"

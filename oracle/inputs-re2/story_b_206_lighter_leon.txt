@@ -1,0 +1,131 @@
+# Leon lights 206's fire with the Lighter (item 47) in scenario B (`main_02`, 4:36), and the picture gives the Red Jewel
+349 up run
+376 up run left
+377 up run
+385 up run right
+386 left
+388 up run left
+398 up run
+405 up run right
+411 up run
+415 up run left
+416 up run right
+424 up run
+426 up run right
+427 up run
+431 up run right
+434 right
+437 up run right
+438 right
+440 up run right
+442 up run left
+443 up run
+445 up run left
+446 up run
+462 left
+471
+473 start
+475
+510 down
+512
+521 confirm
+523
+542 confirm
+544
+865 up run
+868 up run right
+869 left
+871 action
+872
+878 action
+880
+886 action
+888
+894 action
+896
+902 action
+904
+910 action
+912
+918 action
+920
+926 action
+928
+934 action
+936
+942 action
+944
+950 action
+952
+958 action
+960
+966 action
+968
+974 action
+976
+982 action
+984
+990 action
+992
+998 action
+1000
+1006 action
+1008
+1014 action
+1016
+1022 action
+1024
+1030 action
+1032
+1038 action
+1040
+1046 action
+1048
+1054 action
+1056
+1062 action
+1064
+1070 action
+1072
+1078 action
+1080
+1086 action
+1088
+1094 action
+1096
+1102 action
+1104
+1110 action
+1112
+1118 action
+1120
+1126 action
+1128
+1134 action
+1136
+1142 action
+1144
+1150 action
+1152
+1158 action
+1160
+1166 action
+1168
+1174 action
+1176
+1182 action
+1184
+1190 action
+1192
+1198 action
+1200
+1206 action
+1208
+1214 action
+1216
+1222 action
+1224
+1230 action
+1232
+1238 action
+1240

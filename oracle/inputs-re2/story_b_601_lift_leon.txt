@@ -1,0 +1,160 @@
+# Leon B unlocks 601's desk with the Master Key (4:139), starts the lift there (`main_17`, the question's yes) and rides it up to
+# 700 (`main_08`, 4:138)
+349 left
+385 up run left
+400 right
+409
+411 action
+413
+414 action
+415
+421 action
+423
+429 action
+431
+437 action
+439
+445 action
+447
+453 action
+455
+461 action
+463
+469 action
+471
+477 action
+479
+485 action
+487
+493 action
+495
+501 action
+503
+509 action
+511
+517 action
+519
+525 action
+527
+533 action
+535
+541 action
+543
+549 action
+551
+557 action
+559
+565 action
+567
+573 action
+575
+581 action
+583
+589 action
+591
+597 action
+599
+605 action
+607
+613 action
+615
+621 action
+623
+629 action
+631
+637 action
+639
+645 action
+647
+653 action
+655
+661 action
+663
+669 action
+671
+677 action
+679
+685 action
+687
+693 action
+695
+701 action
+703
+709 action
+711
+717 action
+719
+725 action
+727
+733 action
+735
+741 action
+743
+749 action
+751
+757 action
+759
+765 action
+767
+773 action
+775
+781 action
+783
+789 action
+791
+797 action
+799
+805 action
+807
+813 action
+815
+821 action
+823
+829 action
+831
+837 action
+839
+845 action
+847
+853 action
+855
+861 action
+863
+869 action
+871
+877 action
+879
+885 action
+887
+893 action
+895
+901 action
+903
+909 action
+911
+917 action
+919
+925 action
+927
+933 action
+935
+941 action
+943
+949 action
+951
+957 action
+959
+965 action
+967
+973 action
+975
+981 action
+983
+989 action
+991
+997 action
+999
+1005 action
+1007
+1013 action
+1014

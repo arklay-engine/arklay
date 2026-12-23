@@ -3934,7 +3934,8 @@ pub struct GameState {
     /// (`set_re2_enemy_var`), as `(room, slot, index, value)`: a script keeps
     /// in its variables some of the work's bytes that both leave as its
     /// memory held them (`Em_27`'s history of `Cdir_y`, the turn of an ivy's
-    /// vine until its first move). Each entry is used once.
+    /// vine until its first move). Each entry is used once: a second one for
+    /// the same variable waits for the slot's next enemy.
     pub re2_enemy_vars: Vec<(u16, usize, usize, i32)>,
     /// Stair zones collected from the live room action table.
     pub stair_zones: StairZones,

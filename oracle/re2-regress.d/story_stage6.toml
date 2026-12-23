@@ -1,0 +1,282 @@
+# Stage 6's critical path beyond its fights (#255): the rooms' story steps, each from the door the
+# story comes through, with the flags as they stand there.
+
+# Leon unlocks 601's control desk with the Master Key in scenario A (`main_1A` for Leon, `main_18` for Claire, the
+# question's yes, 4:139), and what the desk then says
+[[run]]
+name = "story_a_601_key_leon"
+room = "601"
+character = 0
+sound = false
+ticks = 764
+setup_script = "story_a_601_key_leon.lua"
+input = "story_a_601_key_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 139"]
+frames = [344, 763]
+frame_stride = 8
+frame_max_mean = 0.3
+expect = "match"
+record = "--warp 601:-21274:0:-23553:2064:0 --warp-from 606 --flag 4:130 --flag 4:133 --life 200 --give 2:98:1"
+
+# Leon calls 601's lift from its switch (`main_06`, the question's yes) and rides it down to 602
+[[run]]
+name = "story_a_601_lift_leon"
+room = "601"
+character = 0
+sound = false
+ticks = 764
+setup_script = "story_a_601_lift_leon.lua"
+input = "story_a_601_lift_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 6:2"]
+frames = [344, 763]
+frame_stride = 8
+frame_max_mean = 0.1
+expect = "match"
+record = "--warp 601:-21274:0:-23553:2064:0 --warp-from 606 --flag 4:130 --life 200"
+
+# Leon uses the MO Disk (item 96) at 616's reader from the status screen in scenario A (`main_04`, 4:149), with the room's
+# lickers off
+[[run]]
+name = "story_a_616_disk_leon"
+room = "616"
+character = 0
+sound = false
+ticks = 1044
+setup_script = "story_a_616_disk_leon.lua"
+input = "story_a_616_disk_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 149"]
+frames = [344, 1043]
+frame_stride = 8
+frame_max_mean = 0.15
+expect = "match"
+record = "--no-enemies --warp 616:-14434:0:3227:1008:6 --warp-from 612 --life 200 --give 2:96:1"
+
+# Claire unlocks 601's control desk with the Master Key in scenario A (`main_1A` for Leon, `main_18` for Claire, the
+# question's yes, 4:139), and what the desk then says
+[[run]]
+name = "story_a_601_key_claire"
+room = "601"
+character = 1
+player = 1
+sound = false
+ticks = 764
+setup_script = "story_a_601_key_claire.lua"
+input = "story_a_601_key_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 139"]
+frames = [344, 763]
+frame_stride = 8
+frame_max_mean = 0.3
+expect = "match"
+record = "--start claire --warp 601:-21274:0:-23553:2064:0 --warp-from 606 --flag 4:130 --flag 4:133 --life 200 --give 2:98:1"
+
+# Claire calls 601's lift from its switch (`main_06`, the question's yes) and rides it down to 602
+[[run]]
+name = "story_a_601_lift_claire"
+room = "601"
+character = 1
+player = 1
+sound = false
+ticks = 764
+setup_script = "story_a_601_lift_claire.lua"
+input = "story_a_601_lift_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 6:2"]
+frames = [344, 763]
+frame_stride = 8
+frame_max_mean = 0.15
+expect = "match"
+record = "--start claire --warp 601:-21274:0:-23553:2064:0 --warp-from 606 --flag 4:130 --life 200"
+
+# Claire uses the MO Disk (item 96) at 616's reader from the status screen in scenario A (`main_04`, 4:149), with the room's
+# lickers off
+[[run]]
+name = "story_a_616_disk_claire"
+room = "616"
+character = 1
+player = 1
+sound = false
+ticks = 1044
+setup_script = "story_a_616_disk_claire.lua"
+input = "story_a_616_disk_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 149"]
+frames = [344, 1043]
+frame_stride = 8
+frame_max_mean = 0.15
+expect = "match"
+record = "--start claire --no-enemies --warp 616:-14434:0:3227:1008:6 --warp-from 612 --life 200 --give 2:96:1"
+
+# Leon A comes into 607 the first time: the scene with Ada (`main_02`, 4:130), to its end
+[[run]]
+name = "story_a_607_leon"
+room = "607"
+character = 0
+sound = false
+ticks = 1894
+setup_script = "story_a_607_leon.lua"
+input = "story_a_607_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 130", "p.beh == 4"]
+frames = [344, 1893]
+frame_stride = 8
+frame_max_mean = 1.0
+expect = "match"
+record = "--warp 607:-21312:0:-23195:2048:0 --warp-from 606 --life 200"
+
+# Claire A comes into 607 the first time: the scene with Sherry (`main_02` and `main_03`, 4:130), to its end
+[[run]]
+name = "story_a_607_claire"
+room = "607"
+character = 1
+player = 1
+sound = false
+ticks = 1794
+setup_script = "story_a_607_claire.lua"
+input = "story_a_607_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 130", "p.beh == 4"]
+frames = [344, 1793]
+frame_stride = 8
+frame_max_mean = 0.65
+expect = "match"
+record = "--start claire --warp 607:-21312:0:-23195:2048:0 --warp-from 606 --life 200"
+
+# Leon B opens 606's door 1 with the Master Key (4:172), the room's enemies off, and Sherry's scene in 607 begins (`main_08`,
+# 4:130, 3:193)
+[[run]]
+name = "story_b_606_door_leon"
+room = "606"
+character = 0
+sound = false
+ticks = 844
+setup_script = "story_b_606_door_leon.lua"
+input = "story_b_606_door_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 172", "room == 6:7", "fgscn bit 193"]
+frames = [344, 843]
+frame_stride = 8
+frame_max_mean = 0.5
+expect = "match"
+record = "--no-enemies --warp 606:-20920:0:-18400:0:6 --warp-from 601 --flag 1:1 --life 200 --give 2:98:1"
+
+# Sherry's scene in 607 in scenario B (`main_08`) and its rest in 601, where the player has the input back
+[[run]]
+name = "story_b_607_leon"
+room = "607"
+character = 0
+sound = false
+ticks = 1144
+setup_script = "story_b_607_leon.lua"
+input = "story_b_607_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgscn bit 193", "room == 6:1", "fgcom bit 154"]
+frames = [344, 1143]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+record = "--warp 607:-21312:0:-23195:2048:0 --warp-from 606 --flag 1:1 --life 200 --give 2:98:1"
+
+# Claire B turns back for Sherry at 606's door 2 (`main_08`, 3:13), the room's enemies off
+[[run]]
+name = "story_b_606_claire"
+room = "606"
+character = 1
+player = 1
+sound = false
+ticks = 744
+setup_script = "story_b_606_claire.lua"
+input = "story_b_606_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgscn bit 13"]
+frames = [344, 743]
+frame_stride = 8
+frame_max_mean = 0.05
+expect = "match"
+record = "--start claire --no-enemies --warp 606:-20920:0:-18400:0:6 --warp-from 601 --flag 1:1 --flag 4:92 --life 200"
+
+# Claire B fetches Sherry from 607 with the Master Key in hand (`main_0C`) and leaves with her for 606
+[[run]]
+name = "story_b_607_claire"
+room = "607"
+character = 1
+player = 1
+sound = false
+ticks = 744
+setup_script = "story_b_607_claire.lua"
+input = "story_b_607_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 6:6"]
+frames = [344, 743]
+frame_stride = 8
+frame_max_mean = 0.7
+expect = "match"
+record = "--start claire --warp 607:-21312:0:-23195:2048:0 --warp-from 606 --flag 1:1 --flag 4:92 --flag 3:13 --flag 34:29 --flag 1:3 --life 200 --give 2:98:1"
+
+# Leon B unlocks 601's desk with the Master Key (4:139), starts the lift there (`main_17`, the question's yes) and rides it up to
+# 700 (`main_08`, 4:138)
+[[run]]
+name = "story_b_601_lift_leon"
+room = "601"
+character = 0
+sound = false
+ticks = 1544
+setup_script = "story_b_601_lift_leon.lua"
+input = "story_b_601_lift_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 139", "room == 7:0", "fgcom bit 138"]
+frames = [344, 1543]
+frame_stride = 8
+frame_max_mean = 0.25
+expect = "match"
+record = "--warp 601:-23360:0:-22000:3072:0 --warp-from 607 --flag 1:1 --flag 4:130 --flag 3:193 --life 200 --give 2:98:1"
+
+# Claire B, Sherry with her, unlocks 601's desk with the Master Key (4:139), starts the lift there (`main_17`, the question's
+# yes) and rides it up to 700 (`main_08`, 4:138)
+[[run]]
+name = "story_b_601_lift_claire"
+room = "601"
+character = 1
+player = 1
+sound = false
+ticks = 1544
+setup_script = "story_b_601_lift_claire.lua"
+input = "story_b_601_lift_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 139", "room == 7:0", "fgcom bit 138"]
+frames = [344, 1543]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+record = "--start claire --warp 601:-21274:0:-23553:2064:0 --warp-from 606 --flag 1:1 --flag 4:130 --flag 1:3 --flag 34:29 --life 200 --give 2:98:1"

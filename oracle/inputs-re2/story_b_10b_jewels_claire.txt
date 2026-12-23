@@ -1,0 +1,124 @@
+# Claire sets both Red Jewels (item 51) in 10B's statues in scenario B (`main_05`, 4:18, 4:19), and the last one gives the
+# Jaguar's half (item 56) (`main_0C`, 4:43)
+349 up run right
+354 up run
+400 up run right
+401 up run
+416 left
+424
+426 start
+428
+463 down
+465
+474 confirm
+476
+495 confirm
+497
+658 left
+672 up run left
+677 up run
+684 up run right
+701 up run
+710 up run right
+711 up run
+712 up run right
+718 up run
+750 up run left
+751 right
+758 up run right
+764 right
+767 up run right
+769 right
+772 up run right
+773 right
+778 up run right
+779 left
+787
+789 start
+791
+826 down
+828
+837 confirm
+839
+858 confirm
+860
+1091 right
+1122 up run right
+1126 up run
+1127 up run left
+1129 left
+1151
+1153 action
+1154
+1160 action
+1162
+1168 action
+1170
+1176 action
+1178
+1184 action
+1186
+1192 action
+1194
+1200 action
+1202
+1208 action
+1210
+1216 action
+1218
+1224 action
+1226
+1232 action
+1234
+1240 action
+1242
+1248 action
+1250
+1256 action
+1258
+1264 action
+1266
+1272 action
+1274
+1280 action
+1282
+1288 action
+1290
+1296 action
+1298
+1304 action
+1306
+1312 action
+1314
+1320 action
+1322
+1328 action
+1330
+1336 action
+1338
+1344 action
+1346
+1352 action
+1354
+1360 action
+1362
+1368 action
+1370
+1376 action
+1378
+1384 action
+1386
+1392 action
+1394
+1400 action
+1402
+1408 action
+1410
+1416 action
+1418
+1424 action
+1426
+1432 action
+1434
+1440 action
+1442

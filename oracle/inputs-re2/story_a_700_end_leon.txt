@@ -1,0 +1,19 @@
+# Leon comes from 617's door 1 into 700 in scenario A with the clock running, and the door to the train ends the game (`main_07`:
+# 0:10), the film off
+349 left
+351 up run left
+361 up run
+368 up run left
+371 up run
+382 up run left
+383 up run
+393 up run right
+395 right
+400 up run right
+407 up run
+489 up run right
+490 up run
+517 up run right
+518 up run
+526 up run left
+587

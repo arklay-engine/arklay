@@ -1,0 +1,75 @@
+# Claire sets the three stones (items 58, 54 and 55) in 21B's door in scenario B (`main_18` to `main_1A`)
+349 up run left
+356 left
+359 up run left
+360 left
+362 up run left
+367 up run
+369 up run left
+370 up run
+408 up run left
+409 up run
+411 right
+415 up run right
+419 right
+421 up run right
+422 right
+424 up run right
+425 right
+427 up run right
+428 right
+431 up run right
+432 up run left
+433 up run
+435 up run left
+436 up run
+443 up run right
+446 up run
+447 up run right
+448 up run
+450 up run left
+452 up run
+457 up run left
+458 up run
+459 up run right
+461 up run
+462 up run right
+463 up run
+469 up run left
+471 up run
+482 up run right
+484 up run
+490 up run left
+493 up run
+496 up run right
+497 up run
+499 up run right
+500 up run
+502 up run right
+503 up run
+505 left
+522
+524 start
+526
+561 down
+563
+572 confirm
+574
+593 confirm
+595
+736 start
+738
+773 down
+775
+784 confirm
+786
+805 confirm
+807
+948 start
+950
+985 down
+987
+996 confirm
+998
+1017 confirm
+1019

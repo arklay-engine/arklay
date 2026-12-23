@@ -1,0 +1,23 @@
+# Claire B turns 503's panel on with the Up Key (item 94) (`main_0B`, 4:98)
+349 left
+351 up run left
+361 up run
+377 up run left
+378 up run
+381 right
+387 up run right
+396 up run
+398 up run right
+399 up run
+406 up run right
+407 up run
+410 left
+412
+414 start
+416
+451 down
+453
+462 confirm
+464
+483 confirm
+485
