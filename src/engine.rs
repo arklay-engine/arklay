@@ -22361,16 +22361,7 @@ pub(crate) fn settle_re2_start(
     // open door that needs no press is found again by the first live tick's
     // `Sce_at`. No room has one where a player arrives.
     game.re2.stopped_door = false;
-    for (zone, kind, damage) in std::mem::take(&mut game.re2.pending_damage) {
-        crate::player2::sce_damage(
-            &mut game.re2.player,
-            player,
-            zone,
-            kind,
-            damage,
-            &mut game.entities[0].health,
-        );
-    }
+    game.take_re2_damage(&mut player.pos);
     let settled = player.pos;
     // The head was last placed where the player stood, if it was placed.
     let work = &mut game.re2.player;
