@@ -1506,6 +1506,22 @@ def on_object_trace(game: Game) -> str:
     return f"pon={(pointer - OBJECTS) // 0x1F8}" if pointer else "pon=-"
 
 
+def bolts_trace(game: Game) -> str | None:
+    """`bolt`, while the bowgun is held (`Type & 0xFFF` 0xC) with a bolt off it: each of its six bolts (`pl_bow`'s parts, 0x158 apart) off the bow as `n:state,x,y,z` (`+0x98`, and its `Workm`'s place at `+0x5C`), joined with `;`."""
+    parts = game.u32(PL + ENTITY_PARTS)
+    if game.u16(PL + 0x10E) & 0xFFF != 0xC or not parts:
+        return None
+    parts += 0xB6C if game.u8(PL + 8) == 0x0E else 0xD70
+    rows = []
+    for n in range(6):
+        bolt = parts + n * 0x158
+        state = game.u8(bolt + 0x98)
+        if state != 0xFF:
+            x, y, z = game.i32s(bolt + 0x5C, 3)
+            rows.append(f"{n}:{state},{x},{y},{z}")
+    return "bolt=" + ";".join(rows) if rows else None
+
+
 def trace_line(game: Game, tick: int, pad: int) -> str:
     """One tick's state: the `oracle-trace v1` fields RE2 has, then RE2's own."""
     x, y, z = game.i32s(PL + ENTITY_POS, 3)
@@ -1605,6 +1621,8 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
     fields.append(hikidashi_trace(game))
     fields.append(objects_trace(game))
     fields.append(on_object_trace(game))
+    if bolts := bolts_trace(game):
+        fields.append(bolts)
     fields.append(f"fguse={game.read(FG_USE, 16).hex()}")
     fields.append("scv=" + ",".join(f"{game.u16(SCD_VARIABLES + 2 * n):04x}" for n in range(4)))
     # The self-destruct clock: variable 35, the pass in the second (`WORD_006897C4`) and the last digit (`WORD_006897DC`).

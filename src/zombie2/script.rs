@@ -601,18 +601,22 @@ impl UserData for Api {
             },
         );
         // `Sca_ck_hit`'s two answers `FUN_004654f0` reads: the surface over the
-        // point and the one under it.
+        // point, a room object's among them (`param_4` 0), and the one under it.
         methods.add_method_mut("sca_hit", |_, e, (x, y, z, mask): (i32, i32, i32, i64)| {
-            let room = e.em().mover.tick.room;
-            Ok(room.sca.as_ref().map_or((0, 0), |sca| {
-                let ground = crate::sca::ground_at(sca, [x, y, z], 0, mask as u16);
-                let over = if ground.blocked || ground.under_record {
-                    ground.ceiling
-                } else {
-                    ground.height
-                };
-                (over, ground.below.max(ground.above))
-            }))
+            let tick = &e.em().mover.tick;
+            let ground = crate::objects::sca_ck_hit(
+                tick.room.sca.as_ref(),
+                tick.objects,
+                [x, y, z],
+                0,
+                mask as u16,
+            );
+            let over = if ground.blocked || ground.under_record {
+                ground.ceiling
+            } else {
+                ground.height
+            };
+            Ok((over, ground.below.max(ground.above)))
         });
         // `Sca_ck_hit` of a point grown by `radius`, with the room's objects
         // (`param_4` 0): its return and `DWORD_00695e74`, the lowest top that

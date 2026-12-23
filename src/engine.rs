@@ -772,6 +772,7 @@ pub fn run_with_options(
                         re2_hikidashi: None,
                         re2_objects: None,
                         re2_on_object: None,
+                        re2_bolts: None,
                         re2_script_work: None,
                         re2_sounds: None,
                         entities: &*game.entities,
@@ -11344,6 +11345,13 @@ impl GameSession {
                 .game
                 .is_re2_room
                 .then_some(self.game.re2.player.on_object),
+            re2_bolts: self
+                .game
+                .re2
+                .player
+                .quiver
+                .as_ref()
+                .and_then(crate::bow2::Quiver::trace),
             re2_script_work: self.game.is_re2_room.then(|| {
                 format!(
                     "{} clk={}",

@@ -180,6 +180,9 @@ pub struct TraceTick<'a> {
     /// RE2: the slot of the room object the player stands on (`pOn_om`),
     /// the oracle's `pon` (`-` for none).
     pub re2_on_object: Option<Option<u8>>,
+    /// RE2: the bowgun's bolts off the bow ([`crate::bow2::Quiver::trace`]),
+    /// the oracle's `bolt`, while there is one.
+    pub re2_bolts: Option<String>,
     /// RE2: the script work `Sce_work_clr` resets, as the oracle's `fguse`
     /// (`fg_use`'s four words as their bytes) and `scv` (variables 0 to 3).
     pub re2_script_work: Option<String>,
@@ -469,6 +472,9 @@ impl TraceWriter {
             Some(None) => write!(self.out, " pon=-")?,
             None => {}
         }
+        if let Some(bolts) = &tick.re2_bolts {
+            write!(self.out, " bolt={bolts}")?;
+        }
         if let Some(fields) = &tick.re2_script_work {
             write!(self.out, " {fields}")?;
         }
@@ -613,6 +619,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: None,
             frame_hash: 0xDEAD_BEEF,
@@ -694,6 +701,7 @@ mod tests {
                 re2_hikidashi: None,
                 re2_objects: None,
                 re2_on_object: None,
+                re2_bolts: None,
                 re2_script_work: None,
                 re2_sounds: None,
                 frame_hash: 0,
@@ -771,6 +779,7 @@ mod tests {
                 re2_hikidashi: None,
                 re2_objects: None,
                 re2_on_object: None,
+                re2_bolts: None,
                 re2_script_work: None,
                 re2_sounds: None,
                 frame_hash: 0,
@@ -846,6 +855,7 @@ mod tests {
                 re2_hikidashi: None,
                 re2_objects: None,
                 re2_on_object: on_object,
+                re2_bolts: None,
                 re2_script_work: None,
                 re2_sounds: None,
                 frame_hash: 0,
@@ -921,6 +931,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: None,
             frame_hash: 0,
@@ -1007,6 +1018,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: Some(String::new()),
             frame_hash: 0,
@@ -1103,6 +1115,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: Some(String::new()),
             frame_hash: 0,
@@ -1179,6 +1192,7 @@ mod tests {
             re2_hikidashi: None,
             re2_objects: None,
             re2_on_object: None,
+            re2_bolts: None,
             re2_script_work: None,
             re2_sounds: None,
             frame_hash: 0,

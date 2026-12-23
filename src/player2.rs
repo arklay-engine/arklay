@@ -2375,7 +2375,8 @@ pub fn ex_door_draw(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) 
 
 /// The parts' `Workm` move with the body to `pos`, as the draw after the
 /// pushes and the scripts composes them there: what an effect on a part
-/// follows (`Effects::anchors`).
+/// follows (`Effects::anchors`). The bowgun's bolts still on it follow the
+/// hand.
 pub fn move_parts(work: &mut Work, pos: [i32; 3]) {
     let Some(at) = work.parts_at else {
         return;
@@ -2387,6 +2388,11 @@ pub fn move_parts(work: &mut Work, pos: [i32; 3]) {
         }
     }
     work.parts_at = Some(pos);
+    if let Some(quiver) = &mut work.quiver
+        && let Some(Some(hand)) = work.parts.get(SHOT_PART)
+    {
+        quiver.follow(hand);
+    }
 }
 
 /// `Pl_init` (`0x4D9940`), as game mode 3 runs it when the status screen
@@ -5084,7 +5090,14 @@ impl Mover<'_, '_> {
             ];
             self.slash_splashes(frame, &hand);
             let hit = self.slash_ck(frame, hand.t);
-            let ground = crate::sca::ground_at(sca, tip, KNIFE_WALL_RADIUS, KNIFE_WALL_MASK);
+            // With the room's objects (`param_4` 0).
+            let ground = crate::objects::sca_ck_hit(
+                Some(sca),
+                self.tick.objects,
+                tip,
+                KNIFE_WALL_RADIUS,
+                KNIFE_WALL_MASK,
+            );
             if KNIFE_WALL_FRAMES.contains(&frame) && (ground.blocked || ground.under_record) {
                 self.work.routine[2] = 6;
                 self.work.routine[3] = 0;
@@ -14184,6 +14197,35 @@ mod tests {
         assert_eq!(slash(-1), (rings.to_vec(), 0), "at the feet");
         let deep = rings.map(|(frame, calls)| (frame, calls + 1));
         assert_eq!(slash(-9000), (deep.to_vec(), 1), "over the hand");
+    }
+
+    /// The blade's `Sca_ck_hit` tests the room's objects (`param_4` 0): it
+    /// bounces off one as off a wall.
+    #[test]
+    fn the_knife_bounces_off_a_room_object() {
+        let slash = |be_flg: u32| {
+            let mut setup = slashing();
+            setup.targets.clear();
+            let mut object = crate::objects::ObjectRecord {
+                pos: setup.player.pos,
+                be_flg,
+                atd2: crate::objects::ObjectAtd {
+                    ofs: [0, -4000, 0],
+                    at_w: 5000,
+                    at_h: 4000,
+                    at_d: 5000,
+                },
+                ..Default::default()
+            };
+            object.set_ofs();
+            setup.objects = vec![object];
+            while setup.work.routine[2] == 2 && setup.work.move_cnt < 12 {
+                setup.tick(aiming(true, false), 200);
+            }
+            setup.work.routine[2]
+        };
+        assert_eq!(slash(1), 6, "bounced");
+        assert_eq!(slash(0), 2, "out of play");
     }
 
     /// A slash that meets a wall as it finds a body takes the body, and
