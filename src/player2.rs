@@ -608,7 +608,10 @@ pub struct Work {
     /// The weights `Sa_parts_allmv` last blended each morphing part's own
     /// vertices by. They stay in the part's mesh until the next blend.
     pub morphs: Vec<(u8, Vec<i16>)>,
-    /// The model's mesh in those shapes, once it has been drawn in them.
+    /// The parts that draw another of the model's meshes, and which: what a
+    /// script gave their `pTmd` and `pPacket`.
+    pub meshes: Vec<(u8, u8)>,
+    /// The model's mesh with those shapes and meshes, once it has been drawn.
     pub(crate) morphed: std::sync::OnceLock<std::sync::Arc<crate::model::Tmd>>,
     /// `Parts0_pos_y`: the scale of the first part's height, `0x1000` being 1.
     pub(crate) parts0_y: i32,
@@ -1094,6 +1097,13 @@ impl Work {
         self.morphed = std::sync::OnceLock::new();
     }
 
+    /// `part` draws the model's mesh `mesh` from now on.
+    pub(crate) fn set_mesh(&mut self, part: u8, mesh: u8) {
+        self.meshes.retain(|&(index, _)| index != part);
+        self.meshes.push((part, mesh));
+        self.morphed = std::sync::OnceLock::new();
+    }
+
     /// What the work adds to a body's `pose`: its height and its head.
     pub fn set_parts0_y(&mut self, scale: i32) {
         self.parts0_y = scale;
@@ -1550,6 +1560,7 @@ impl Default for Work {
             tofu_poison: 0,
             joint_offsets: Vec::new(),
             morphs: Vec::new(),
+            meshes: Vec::new(),
             morphed: std::sync::OnceLock::new(),
             parts0_y: 0x1000,
             part0_y: None,

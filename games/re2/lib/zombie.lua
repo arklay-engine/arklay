@@ -317,8 +317,8 @@ local function lean_now(e)
 end
 
 -- `Em10_Damage`'s arm coming off: which of them, by the side of the shot. It comes
--- off at the elbow, and half the time the original also swaps the upper arm's mesh
--- for a stump, which isn't ported.
+-- off at the elbow, and half the time the upper arm draws the model's stump, but for
+-- id 0x1E, whose model is Marvin's.
 local function lose_arm(e)
     e:sound(9)
     local part
@@ -329,8 +329,9 @@ local function lose_arm(e)
         raise_flag(e, FLAG_LOST_ARM)
         part = 9
     end
-    -- `Rnd() & 1` swaps which of the two ends bleed.
-    e:rnd()
+    if e:rnd() & 1 ~= 0 and e:id() ~= 0x1E then
+        e:draw_mesh(part, 15)
+    end
     blood(e, 0, 8000, rnd_dir(e), part, 0, 0, 0)
     blood(e, 0, 7000, rnd_dir(e), part + 1, 0, 0, 0)
     e:throw_part(part + 1, 10, -200, 0x32)
@@ -1450,7 +1451,7 @@ local function die_torn_arm(e, part)
 end
 
 -- `FUN_00458d40`: the custom shotgun takes the head and arms off and tears the
--- body. The torn body's own mesh isn't ported.
+-- body, which draws the model's torn one from then on.
 local function die_torn(e)
     if e:var(BLAST) == 1 then
         die_thrown(e)
@@ -1503,6 +1504,7 @@ local function die_torn(e)
         if not has_flag(e, FLAG_LOST_OTHER_ARM) and e:rnd() & 1 == 0 then
             die_torn_arm(e, 12)
         end
+        e:draw_mesh(0, 16)
         blood(e, 0, 8000, blast_turn(e), 0, 0, -500, 0)
         local dir = rnd_dir(e)
         effect(e, 8, 0, e:rnd() * 4 + 16000, dir, 0, 0, -500, 0)

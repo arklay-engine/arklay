@@ -20179,8 +20179,9 @@ fn re2_parts_out_of_view(
 }
 
 /// A character's mesh with the parts its script has shaped (`e:morph`), as
-/// `Sa_parts_allmv` writes their vertices; none for one with no such part.
-/// It is kept on the work until a weight changes.
+/// `Sa_parts_allmv` writes their vertices, and those it has given another
+/// mesh (`e:draw_mesh`); none for one with no such part. It is kept on the
+/// work until one of them changes.
 fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::model::Tmd>> {
     if let Some(mesh) = work.morphed.get() {
         return Some(Arc::clone(mesh));
@@ -20193,6 +20194,16 @@ fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::mo
         };
         let mesh = mesh.get_or_insert_with(|| model.mesh.clone());
         mesh.objects[usize::from(*part)].vertices = morph.shape(weights);
+    }
+    for &(part, other) in &work.meshes {
+        let objects = &model.mesh.objects;
+        let Some(object) = objects.get(usize::from(other)) else {
+            continue;
+        };
+        if usize::from(part) < objects.len() {
+            let mesh = mesh.get_or_insert_with(|| model.mesh.clone());
+            mesh.objects[usize::from(part)] = object.clone();
+        }
     }
     mesh.map(|mesh| Arc::clone(work.morphed.get_or_init(|| Arc::new(mesh))))
 }
@@ -54088,6 +54099,31 @@ end
         work.set_morph(1, &[0x800]);
         let half = re2_morphed(&work, &model).unwrap();
         assert_eq!(half.objects[1].vertices, [[0x81, 0, 0]]);
+    }
+
+    /// A part whose script gave it another mesh's `pTmd` and `pPacket` draws
+    /// that one; the mesh's own part keeps it, and a mesh the model doesn't
+    /// have changes nothing.
+    #[test]
+    fn re2_a_part_draws_the_mesh_it_was_given() {
+        let object = |x| crate::model::TmdObject {
+            vertices: vec![[x, 0, 0]],
+            ..Default::default()
+        };
+        let mut model = synthetic_npc_model();
+        model.mesh.objects = vec![object(1), object(2), object(3)];
+        let mut work = crate::player2::Work::default();
+        work.set_mesh(1, 3);
+        work.set_mesh(3, 1);
+        assert_eq!(re2_morphed(&work, &model), None);
+        work.set_mesh(0, 2);
+        let drawn = |work: &crate::player2::Work| -> Vec<i16> {
+            let mesh = re2_morphed(work, &model).unwrap();
+            mesh.objects.iter().map(|o| o.vertices[0][0]).collect()
+        };
+        assert_eq!(drawn(&work), [3, 2, 3]);
+        work.set_mesh(0, 1);
+        assert_eq!(drawn(&work), [2, 2, 3]);
     }
 
     /// `marni_ryu` (`0x4454c0`): each triangle of a part running down has its

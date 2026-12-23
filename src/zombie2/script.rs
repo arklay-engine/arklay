@@ -1193,6 +1193,11 @@ impl UserData for Api {
             player2::set_part_flags(e.em().work(), part as u8, 0);
             Ok(())
         });
+        // Another part's `pTmd`, `pTmd2`, `pPacket` and `pPacket2`.
+        methods.add_method_mut("draw_mesh", |_, e, (part, mesh): (u8, u8)| {
+            e.em().work().set_mesh(part, mesh);
+            Ok(())
+        });
         // `Sa_parts_allmv`: the part's own vertices and its children's places
         // by its morph's weights, as the model's morph data has them.
         methods.add_method_mut(
@@ -7388,6 +7393,26 @@ mod tests {
             assert_eq!(alone("3, 2, 1, 0"), [0]);
             assert_eq!(alone("7, 0, 0, 0"), [0x1D8]);
             assert_eq!(alone("7, 1, 0, 0"), [0]);
+        }
+
+        /// `Em10_Damage` takes an arm off below the elbow by the side of the
+        /// shot (`Damage_flg`'s 0x80 or 0x40), and one time in two gives the
+        /// upper arm part 15's mesh (`Rnd & 1`, 0x45584B), but for `Id` 0x1E.
+        /// `FUN_00458d40` gives the body part 16's.
+        #[test]
+        fn a_lost_arm_leaves_a_stump_one_time_in_two_and_a_torn_body_its_own_mesh() {
+            let mesh = |setup: &str| {
+                let log = "MESH = {}; function e:draw_mesh(...) MESH = { ... } end;
+                    function e:d_life() return 0x80 end;
+                    function e:damage_flg() return w.side or 0x80 end";
+                tick(&format!("{log}; {setup}"), "table.unpack(MESH)")
+            };
+            assert_eq!(mesh("w.rnds = { 1 }"), [12, 15]);
+            assert_eq!(mesh("w.rnds = { 1 }; w.side = 0x40"), [9, 15]);
+            assert!(mesh("w.rnds = { 2 }").is_empty());
+            assert!(mesh("w.rnds = { 1 }; w.side = 0").is_empty());
+            assert!(mesh("w.rnds = { 1 }; function e:id() return 0x1E end").is_empty());
+            assert_eq!(mesh("w.r = { [0] = 3, 9, 0, 0 }; w.no = 1"), [0, 16]);
         }
 
         /// One tick of the script on [`STUB`] after `setup`, then `result`'s

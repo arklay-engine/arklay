@@ -491,6 +491,12 @@ function Re2EnemyApi:compose_parts() end
 ---@param ... integer The weight of each shape.
 function Re2EnemyApi:morph(part, ...) end
 
+---Have a part draw another of the model's meshes from now on (its `pTmd` and
+---`pPacket`), such as a zombie's stump in place of an upper arm.
+---@param part integer
+---@param mesh integer The mesh, by its place in the model (part `n`'s own is `n`).
+function Re2EnemyApi:draw_mesh(part, mesh) end
+
 ---`FUN_004e0070`: every part's place blended by the weights of `part`'s morph.
 ---@param part integer The morphing part.
 ---@param ... integer The weight of each shape.
