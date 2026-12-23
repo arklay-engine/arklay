@@ -11018,11 +11018,7 @@ impl GameSession {
 
     fn draw_room_fade(&mut self) {
         if self.game.is_re2_room {
-            // The last `System_trans` adds is drawn first: a script's black
-            // fade 1 goes over its white fade 2, and fade 0 over both.
-            for overlay in self.game.re2.fades_drawn.into_iter().rev().flatten() {
-                self.draw_fade(overlay);
-            }
+            self.draw_re2_script_fades();
         }
         if let Some(overlay) = self.tween.fade(self.room_fade_draw) {
             self.draw_fade(overlay);
@@ -11059,15 +11055,28 @@ impl GameSession {
         })
     }
 
+    /// Fades 1 to 3, the last first and fade 0 after them:
+    /// `MarniOTag::AddPrimitiveAsZ` (`0x416500`) puts each tile `System_trans`
+    /// adds at the head of its list, so the first it adds is drawn last.
+    fn draw_re2_script_fades(&mut self) {
+        for overlay in self.game.re2.fades_drawn.into_iter().rev().flatten() {
+            self.draw_fade(overlay);
+        }
+    }
+
     /// The fades over the status screen's `view`. `System_trans` adds a
-    /// script's over whatever the task shows, its black frames too, and the
-    /// task's own, fade 0, over those ([`Self::draw_room_fade`]). The room's
-    /// draw has the script's already.
+    /// script's as it adds fade 0, over whatever the task shows and under
+    /// fade 0, which is the task's own here. The room's draw has the script's
+    /// already, and the black frames are fade 0's, held at 0x7FFF, but for
+    /// those a screen of its own draws on.
     fn draw_re2_status_fades(&mut self, view: Re2StatusView) {
-        if !matches!(view, Re2StatusView::Room(_)) {
-            for overlay in self.game.re2.fades_drawn.into_iter().rev().flatten() {
-                self.draw_fade(overlay);
-            }
+        let covered = match view {
+            Re2StatusView::Room(_) => true,
+            Re2StatusView::Black => !self.re2_screen_on_black(),
+            Re2StatusView::Screen(_) | Re2StatusView::File(_) => false,
+        };
+        if !covered {
+            self.draw_re2_script_fades();
         }
         if let Re2StatusView::Room(Some(alpha))
         | Re2StatusView::Screen(Some(alpha))
@@ -11076,6 +11085,20 @@ impl GameSession {
             self.framebuffer
                 .fade_to_color(crate::transition::FadeColor::Black, alpha);
         }
+    }
+
+    /// Whether the save screen or the option screen draws on the black it
+    /// opened over ([`Re2Save::Screen`], [`re2_config::Re2Config::Screen`]).
+    fn re2_screen_on_black(&self) -> bool {
+        matches!(self.re2_save, Some(Re2Save::Screen | Re2Save::Closed))
+            || matches!(
+                self.re2_config,
+                Some(
+                    re2_config::Re2Config::Screen
+                        | re2_config::Re2Config::Closed
+                        | re2_config::Re2Config::Woken
+                )
+            )
     }
 
     fn draw_fade(&mut self, overlay: transition::Overlay) {
@@ -28296,7 +28319,7 @@ fn render_frame_on(
         Some(view) => render::GameplayScene {
             background: Some(&*view.kept),
             origin: [0, 0],
-            torn_line: None,
+            torn_line: 0,
             colour: [255; 3],
             meshes: if view.player {
                 &meshes[player_meshes]
@@ -35078,7 +35101,7 @@ mod tests {
         assert!(plain > 0, "the screen draws");
         assert!(faded < plain, "the fade darkens it: {faded} of {plain}");
 
-        // The open's black frames have a script's fade over them too.
+        // The open's black frames are fade 0's, over a script's.
         let mut session = re2_status_open_session(&pack, a);
         while session.re2_status_view() != Some(Re2StatusView::Black) {
             session
@@ -35094,7 +35117,35 @@ mod tests {
             .unwrap();
         assert_eq!(session.re2_status_view(), Some(Re2StatusView::Black));
         session.render(&pack);
-        assert!(light(&session) > 0, "the fade lightens the black");
+        assert_eq!(light(&session), 0, "the black covers the fade");
+    }
+
+    /// Fade 0 is drawn over the scripts' fades, as the last of the list:
+    /// room 60D's wash of 32 is 24 under the entry fade's first quarter
+    /// (`story_route_606_claire`'s frame at 1304), and gone under the black a
+    /// door holds.
+    #[test]
+    fn re2_fade_0_is_drawn_over_a_scripts() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let mut darkest = |state: Option<i16>| {
+            session.game.re2.fades_drawn[0] = Some(transition::Overlay {
+                alpha: 32,
+                color: transition::FadeColor::Tile(transition::FadeTile { kind: 1, mask: 7 }),
+            });
+            session.room_fade_draw = state.map(|state| transition::Overlay {
+                alpha: (state >> 7) as u8,
+                color: transition::FadeColor::Black,
+            });
+            session.render(&pack);
+            let rgba = &session.framebuffer.rgba;
+            rgba.chunks(4).map(|pixel| pixel[0]).min().unwrap()
+        };
+        assert_eq!(darkest(None), 32);
+        assert_eq!(darkest(Some(0x2000)), 24);
+        assert_eq!(darkest(Some(0x7FFF)), 0);
     }
 
     /// The last fade `System_trans` adds is drawn first: fade 1 goes over
