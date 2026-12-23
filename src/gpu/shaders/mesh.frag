@@ -11,7 +11,7 @@ layout(location = 0) in vec2 in_uv;
 layout(location = 1) in vec3 in_shade;
 layout(location = 2) flat in uint in_packed;
 layout(location = 3) flat in float in_key;
-// View Z, perspective-correct (`mesh.vert`).
+// View Z, perspective-correct (a 2D pass's model alone, `ivm.vert`).
 layout(location = 4) in float in_view_z;
 
 layout(location = 0) out vec4 out_colour;
@@ -29,16 +29,15 @@ layout(set = 2, binding = 3) uniform usampler2D hd_rows;
 layout(set = 2, binding = 4) uniform sampler2D mask_keys;
 
 layout(std140, set = 3, binding = 0) uniform Material {
-    // x = alpha of a blended texel, y = pass (0 opaque, 1 blend, 2 additive,
-    // 3 source colour),
+    // x = alpha of a blended texel, y = pass (0 opaque, 1 blend),
     // z = 1 when `hd` and `hd_rows` hold this page's replacements
     vec4 params;
 };
 
 void main() {
-    // RE2's near-clipped meshes (bit 22): `TmdDepthNdc` of the pixel's own
-    // view Z, as `raster::draw_triangle_depth` gives it. Every other mesh
-    // keeps the rasterizer's depth, linear in screen space.
+    // RE2's near-clipped models of the 2D pass (bit 22): `TmdDepthNdc` of
+    // the pixel's own view Z, as `raster::draw_triangle_depth` gives it.
+    // Every mesh keeps the rasterizer's depth, linear in screen space.
     if (((in_packed >> 22) & 1u) != 0u) {
         gl_FragDepth = clamp((in_view_z - 1.0) * (1.0 / 131071.0), 0.0, 1.0);
     } else {
@@ -87,20 +86,7 @@ void main() {
     if ((params.y < 0.5) == blend) {
         discard;
     }
-    // An additive packet's blending texels draw in the additive pass alone,
-    // at alpha 0 so the premultiplied blend adds them; a source-colour
-    // packet's in the source-colour pass alone. A packet marked both adds a
-    // quarter of its colour, in the additive pass.
-    bool additive = ((in_packed >> 31) & 1u) != 0u;
-    bool source_colour = ((in_packed >> 23) & 1u) != 0u;
-    float packet_pass = additive ? 2.0 : (source_colour ? 3.0 : 1.0);
-    if (blend && abs(packet_pass - params.y) > 0.5) {
-        discard;
-    }
     // The target's unorm conversion rounds `texel * shade` like `unorm8`.
     vec3 rgb = clamp(texel * (1.0 / 255.0) * in_shade, 0.0, 1.0);
-    if (blend && additive && source_colour) {
-        rgb *= 64.0 / 255.0;
-    }
-    out_colour = vec4(rgb, blend ? (additive ? 0.0 : params.x) : 1.0);
+    out_colour = vec4(rgb, blend ? params.x : 1.0);
 }

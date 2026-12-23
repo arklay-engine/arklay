@@ -2600,6 +2600,158 @@ mod tests {
         }
     }
 
+    /// The mean absolute difference of two frames' colour channels and how
+    /// many pixels are more than `over` apart in one, `gpu` reduced to
+    /// `software`'s size block by block: a doubled frame as the software
+    /// renderer halves RE 2's display (each row's pair averaged, then the
+    /// two rows', halves rounded up), any other by the block's mean.
+    fn frame_distance(software: &Image, gpu: &Image, over: u8) -> (f64, usize) {
+        let scale = (gpu.width / software.width.max(1)).max(1) as usize;
+        let (width, height) = (software.width as usize, software.height as usize);
+        let (mut sum, mut far) = (0u64, 0usize);
+        let pair = |a: u32, b: u32| (a + b + 1) >> 1;
+        for y in 0..height {
+            for x in 0..width {
+                let mut worst = 0;
+                for channel in 0..3 {
+                    let texel = |dx: usize, dy: usize| {
+                        let at = ((y * scale + dy) * gpu.width as usize + x * scale + dx) * 4;
+                        u32::from(gpu.rgba[at + channel])
+                    };
+                    let reduced = if scale == 2 {
+                        pair(
+                            pair(texel(0, 0), texel(1, 0)),
+                            pair(texel(0, 1), texel(1, 1)),
+                        ) as u8
+                    } else {
+                        let block: u32 = (0..scale)
+                            .flat_map(|dy| (0..scale).map(move |dx| (dx, dy)))
+                            .map(|(dx, dy)| texel(dx, dy))
+                            .sum();
+                        (f64::from(block) / (scale * scale) as f64).round() as u8
+                    };
+                    let error = software.rgba[(y * width + x) * 4 + channel].abs_diff(reduced);
+                    sum += u64::from(error);
+                    worst = worst.max(error);
+                }
+                far += usize::from(worst > over);
+            }
+        }
+        (sum as f64 / (width * height * 3) as f64, far)
+    }
+
+    /// Play a driver script (`ARKLAY_GPU_TEST_DRIVER`, a regression run's
+    /// `<name>.driver.lua`, say) and draw the frames it captures on the GPU
+    /// renderer too: every `ARKLAY_GPU_TEST_EVERY`th `capture` (default 30)
+    /// writes `<stem>-software.png` and `<stem>-gpu.png` into
+    /// `ARKLAY_GPU_TEST_DUMP` and prints how far apart they are, in place of
+    /// the file the script names. `ARKLAY_GPU_TEST_SCALE` is the GPU scene's
+    /// scale (default 2, RE 2's display). Skips without a SPIR-V capable GPU.
+    #[test]
+    #[ignore = "requires a driver script via ARKLAY_GPU_TEST_DRIVER"]
+    fn gpu_frames_of_a_driver_scripts_captures() {
+        let _lock = crate::audio::test_lock::sdl();
+        let (Ok(script), Ok(dump)) = (
+            std::env::var("ARKLAY_GPU_TEST_DRIVER"),
+            std::env::var("ARKLAY_GPU_TEST_DUMP"),
+        ) else {
+            return;
+        };
+        let Ok(_sdl) = SdlHandle::acquire() else {
+            eprintln!("skipping: SDL video unavailable");
+            return;
+        };
+        let number = |name: &str, default: u32| {
+            std::env::var(name)
+                .ok()
+                .and_then(|value| value.parse().ok())
+                .unwrap_or(default)
+        };
+        let gpu = match GpuRenderer::offscreen(number("ARKLAY_GPU_TEST_SCALE", 2)) {
+            Ok(gpu) => Rc::new(RefCell::new(gpu)),
+            Err(err) => {
+                eprintln!("skipping: {err:#}");
+                return;
+            }
+        };
+        let every = number("ARKLAY_GPU_TEST_EVERY", 30).max(1);
+        video::set_aspect(video::Aspect::STANDARD);
+        let stop = Rc::new(Stop {
+            exit: Cell::new(None),
+            timed_out: Cell::new(false),
+            deadline: None,
+            timeout: Duration::default(),
+        });
+        let driver = Rc::new(RefCell::new(Driver::new(true, Rc::clone(&stop))));
+        let lua = new_state(&stop).unwrap();
+        lua.set_app_data(Rc::clone(&driver));
+        let options = ScriptOptions {
+            name: script.clone(),
+            source: std::fs::read(&script).unwrap(),
+            args: Vec::new(),
+            headless: true,
+            timeout: None,
+        };
+        install(&lua, &driver, &options).unwrap();
+        let (shared, captures) = (Rc::clone(&driver), Cell::new(0u32));
+        let capture = lua
+            .create_function(move |_lua, path: String| {
+                with(&shared, |driver| {
+                    driver.settle_authoring()?;
+                    let count = captures.get();
+                    captures.set(count + 1);
+                    if count % every != 0 {
+                        return Ok(true);
+                    }
+                    let app = driver.app()?;
+                    let Mode::Play(session) = &mut app.mode else {
+                        return Ok(true);
+                    };
+                    session.use_software();
+                    session.render(&app.pack);
+                    let software = presented_image(session.frame());
+                    let mut gpu = gpu.borrow_mut();
+                    session
+                        .render_layers(&app.pack, &mut gpu)
+                        .map_err(engine_error)?;
+                    let list = session.framebuffer.list().expect("a recorded frame");
+                    gpu.draw_frame(list).map_err(engine_error)?;
+                    let (rgba, (width, height)) = gpu.read_frame().map_err(engine_error)?;
+                    let hardware = Image {
+                        width,
+                        height,
+                        rgba,
+                    };
+                    session.use_software();
+                    session.render(&app.pack);
+                    let stem = Path::new(&path)
+                        .file_stem()
+                        .and_then(|stem| stem.to_str())
+                        .unwrap_or("frame");
+                    for (name, image) in [("software", &software), ("gpu", &hardware)] {
+                        let png = crate::screenshot::Image::new(
+                            image.width,
+                            image.height,
+                            image.rgba.clone(),
+                        )
+                        .and_then(|image| image.encode_png())
+                        .map_err(engine_error)?;
+                        std::fs::write(Path::new(&dump).join(format!("{stem}-{name}.png")), png)
+                            .map_err(mlua::Error::external)?;
+                    }
+                    let (mean, far) = frame_distance(&software, &hardware, 16);
+                    println!("{stem}: mean {mean:.3}, {far} pixels over 16");
+                    driver.drawn = true;
+                    Ok(true)
+                })
+            })
+            .unwrap();
+        lua.globals().set("capture", capture).unwrap();
+        let result = lua.load(&options.source[..]).set_name(script).exec();
+        driver.borrow_mut().finish().unwrap();
+        result.unwrap();
+    }
+
     #[test]
     fn button_names_cover_the_input_names_and_the_tank_aliases() {
         assert_eq!(button_bit("forward").unwrap(), KEY_UP);
