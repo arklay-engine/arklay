@@ -2138,6 +2138,15 @@ impl Re2State {
                 continue;
             };
             if let Some(licker) = zombie.licker.as_mut() {
+                if character.work.routine[0] == 0 {
+                    // `Em22_Init` sets the function, and hasn't run: its
+                    // first tick was a stopped one.
+                    continue;
+                }
+                if character.work.kind & crate::player2::KIND_NOT_MOVED != 0 {
+                    // `Game_loop` draws it still, though it doesn't move it.
+                    licker.latch_drool();
+                }
                 crate::zombie2::licker::before(
                     licker,
                     zombie.life,
@@ -3505,6 +3514,8 @@ impl GameHost<'_> {
             work.floor = at(5) as u8;
             // `Root_ck`'s turn starts at the work's number plus 2, in 0 to 7.
             work.root_turn = ((at(1) + 2) & 7) as u8;
+            let zapping = |flag| self.game.re2.flag(ZAPPING_BANK, flag);
+            work.neck.rates = crate::player2::character_neck_rates(id, zapping);
         }
         let kind = (at(3) as u16) | (at(4) as u16) << 8;
         // `Dest` is the memory's for anyone: `Spl_Init` doesn't set it

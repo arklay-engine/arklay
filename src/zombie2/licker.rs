@@ -126,7 +126,9 @@ impl Licker {
     /// `Em22_before` runs after the move and before this tick's
     /// `Joint_trans2`: its drool is on part 9 as the last draw left it. A new
     /// work's parts are at 0 (`PartsWork_link`) until its first draw.
-    fn latch_drool(&mut self) {
+    /// Its run does this; [`crate::scd2::host::Re2State`] does for one that
+    /// `Type`'s `0x8000` keeps from running.
+    pub(crate) fn latch_drool(&mut self) {
         let drawn = !std::mem::take(&mut self.undrawn);
         self.drool = self
             .parts
