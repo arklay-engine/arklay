@@ -1,0 +1,54 @@
+# room F0A in Extreme Battle: the action key at the table until the rounds on it are taken
+# (oracle/re2.md, "Extreme Battle's items")
+364 action
+368
+404 action
+408
+444 action
+448
+484 action
+488
+524 action
+528
+564 action
+568
+604 action
+608
+644 action
+648
+684 action
+688
+724 action
+728
+764 action
+768
+804 action
+808
+844 action
+848
+884 action
+888
+924 action
+928
+964 action
+968
+1004 action
+1008
+1044 action
+1048
+1084 action
+1088
+1124 action
+1128
+1164 action
+1168
+1204 action
+1208
+1244 action
+1248
+1284 action
+1288
+1324 action
+1328
+1364 action
+1368

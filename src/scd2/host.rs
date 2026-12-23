@@ -898,6 +898,13 @@ pub fn item_bank(stage: u8) -> u8 {
         ITEM_BANK_2
     }
 }
+/// The bank beside [`item_bank`]'s that `Sce_8d` raises an item's flag in
+/// when its draw places it (`Flg_addr[36]` below `scd_var_stage` 4, else
+/// `Flg_addr[37]`): nothing reads it, and bank 36's last byte is the
+/// bombs' complement ([`EX_PLACEMENT_NOT_BANK`]).
+pub fn item_chance_bank(stage: u8) -> u8 {
+    if stage.saturating_sub(1) < 4 { 36 } else { 37 }
+}
 /// `fg_use` (`0x989ED8`): the key items the areas under the player want. A
 /// USE area (`Sce_Flg_chg`) raises the item's bit while the player's probe is
 /// in it, and `Sce_work_clr` clears the bank's first four words each pass.
@@ -2999,6 +3006,49 @@ impl GameHost<'_> {
         );
     }
 
+    /// `Sce_8d` (`0x4E53B0`), Extreme Battle's item that may not be there:
+    /// on the room's first visit (its `fg_map` bit down) a draw of `Rnd`
+    /// against the record's chance (`+0x16`, which the script's `work_copy`
+    /// sets by the level) raises the item's flag in the bank beside the
+    /// taken one's ([`item_chance_bank`]) when it is under the chance, else
+    /// in the taken bank itself, which leaves the item out as one picked up
+    /// is. The rest is `Item_aot_set`'s, on a record that packs the area's
+    /// kind and `Sat`, and its floor and `Super`, a word each.
+    fn sce_8d(&mut self, ops: &[i64]) {
+        let at = |index: usize| ops.get(index).copied().unwrap_or(0);
+        let stage = self.game.id.re2_stage();
+        let flag = at(9) as u8;
+        if !self.game.re2_room_visited() {
+            let draw = self.game.re2.rnd.draw();
+            let chance = u32::from(at(12) as u8);
+            let bank = if (u32::from(draw) * 100) >> 8 < chance {
+                item_chance_bank(stage)
+            } else {
+                item_bank(stage)
+            };
+            self.game.re2.set_flag(bank, flag, 1);
+        }
+        let [sce, sat] = (at(1) as u16).to_le_bytes().map(i64::from);
+        let [floor, parent] = (at(2) as u16).to_le_bytes().map(i64::from);
+        let item = [
+            at(0),
+            sce,
+            sat,
+            floor,
+            parent,
+            at(3),
+            at(4),
+            at(5),
+            at(6),
+            at(7),
+            at(8),
+            at(9),
+            at(10),
+            at(11),
+        ];
+        self.set_item_area(&item, false);
+    }
+
     /// Put an area in its slot; `[sat, floor, parent]` are its `Sat`,
     /// `nFloor` and `Super` bytes.
     fn write_area(
@@ -3809,6 +3859,7 @@ impl Host for GameHost<'_> {
             "aot_set_4p" => self.set_area(operands, true),
             "item_aot_set" => self.set_item_area(operands, false),
             "item_aot_set_4p" => self.set_item_area(operands, true),
+            "sce_8d" => self.sce_8d(operands),
             "aot_reset" => self.reset_area(operands),
             "aot_on" => {
                 if let Some(Some(action)) = self.game.room_actions.get(at(0) as usize).copied() {
@@ -6933,6 +6984,67 @@ mod tests {
         assert_eq!(game.re2.rnd, crate::zombie2::Rnd(57857));
         assert!(!game.re2.flag(39, 64) && !game.re2.flag(7, 64));
         assert_eq!(game.re2.enemies, 1);
+    }
+
+    /// `Sce_8d` in Extreme Battle's F0A (`init_00`'s handgun rounds in
+    /// area 8, flag 5 of `fg_item_2`): on the first visit a draw of `Rnd`
+    /// against the chance leaves the item (the flag in bank 37) or takes it
+    /// away (the flag in `fg_item_2`, as a pick-up's), and once the room is
+    /// visited there is no draw. The area is an item's, its kind and `Sat`
+    /// from the record's packed word.
+    #[test]
+    fn sce_8d_draws_its_items_chance_on_a_rooms_first_visit() {
+        let item = |chance: i64| -> Vec<i64> {
+            vec![
+                8, 12546, 0, -13590, -17909, 1500, 1300, 20, 15, 5, 0, 0, chance, 0,
+            ]
+        };
+        let fresh = || {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("f0a0").unwrap();
+            game.re2.rnd = crate::zombie2::Rnd(6114);
+            game
+        };
+        let mut next = crate::zombie2::Rnd(6114);
+        let roll = (u32::from(next.draw()) * 100) >> 8;
+        for (chance, placed) in [
+            (0, false),
+            (100, true),
+            (i64::from(roll), false),
+            (i64::from(roll) + 1, true),
+        ] {
+            let mut game = fresh();
+            exec(&mut game, "sce_8d", &item(chance));
+            assert_eq!(game.re2.rnd, next, "one draw at {chance}");
+            assert_eq!(game.re2.flag(37, 5), placed, "chance {chance}");
+            assert_eq!(game.re2.flag(ITEM_BANK_2, 5), !placed, "chance {chance}");
+            let area = game.room_actions[8].expect("the area is set either way");
+            let kind = if placed { SCE_ITEM } else { SCE_AUTO };
+            let wanted = area_action(
+                8,
+                kind,
+                0x31,
+                [-13590, -17909, 1500, 1300],
+                [20, 15, 5, 0, 0, 0, 0, 0],
+            );
+            assert_eq!(area, wanted, "chance {chance}");
+        }
+        // A visited room draws nothing and keeps the flags it has.
+        let mut game = fresh();
+        let stage = game.id.re2_stage() - 1;
+        game.re2.set_flag(
+            crate::game::status2::map::VISITED_BANK,
+            crate::game::status2::map::visited_index(stage, 0x0A),
+            1,
+        );
+        exec(&mut game, "sce_8d", &item(0));
+        assert_eq!(game.re2.rnd, crate::zombie2::Rnd(6114));
+        assert!(!game.re2.flag(37, 5) && !game.re2.flag(ITEM_BANK_2, 5));
+        // Below `scd_var_stage` 4 the banks are `fg_item` and bank 36.
+        let mut game = fresh();
+        game.id = crate::state::RoomId::parse("c0d0").unwrap();
+        exec(&mut game, "sce_8d", &item(100));
+        assert!(game.re2.flag(36, 5) && !game.re2.flag(ITEM_BANK, 5));
     }
 
     #[test]

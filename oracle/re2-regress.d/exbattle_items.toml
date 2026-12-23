@@ -1,0 +1,41 @@
+# Extreme Battle's random items (`Sce_8d`, 0x4E53B0, script opcode 0x8D; oracle/re2.md, "Extreme Battle's items"):
+# an item's area that, on its room's first visit, draws `Rnd` against a chance the room's script copies into it by
+# the level, and stays away when the draw is over it. Each run warps into its room with the mode's state as
+# `exbattle_door.toml`'s do.
+
+# Room F0A as Leon at level 1: the load draws for its two chance zombies and then for the three boxes of handgun
+# rounds on the table (flags 5, 6 and 17 of `fg_item_2`, 80 in 100 each); Leon stands at the table and takes what is
+# there.
+[[run]]
+name = "exitem_f0a"
+room = "F0A"
+character = 0
+sound = false
+ticks = 1500
+setup_script = "exitem_f0a.lua"
+input = "exitem_f0a.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,fgitem2,om*,esp,spe"
+expect = "match"
+requires = ["inv has 14:45"]
+frames = [344, 1499]
+frame_stride = 8
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F0A:-12800:0:-16300:1024 --life 200"
+
+# The same room at level 3, where each box is there 40 times in 100, with nothing pressed: what the load's draws
+# left out has its flag up in `fg_item_2` from the first tick and no object on the table.
+[[run]]
+name = "exitem_f0a_level3"
+room = "F0A"
+character = 0
+sound = false
+ticks = 420
+setup_script = "exitem_f0a_level3.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,fgitem2,om*,esp,spe"
+expect = "match"
+requires = ["fgitem2 bit 5", "fgitem2 bit 6", "fgitem2 bit 17"]
+frames = [344, 419]
+frame_stride = 8
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --warp F0A:-12800:0:-16300:1024 --life 200"
