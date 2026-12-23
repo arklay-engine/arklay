@@ -1,0 +1,43 @@
+# s5_claire_505_depart: confirm every 30 ticks through the scene's messages; then stands
+344 confirm
+346
+374 confirm
+376
+404 confirm
+406
+434 confirm
+436
+464 confirm
+466
+494 confirm
+496
+524 confirm
+526
+554 confirm
+556
+584 confirm
+586
+614 confirm
+616
+644 confirm
+646
+674 confirm
+676
+704 confirm
+706
+734 confirm
+736
+764 confirm
+766
+794 confirm
+796
+824 confirm
+826
+854 confirm
+856
+884 confirm
+886
+914 confirm
+916
+944 confirm
+946
