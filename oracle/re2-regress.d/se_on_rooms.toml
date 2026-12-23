@@ -35,3 +35,20 @@ frame_stride = 8
 requires = ["pl[0] == 13", "snd has 4:b", "snd has 4:c", "snd has 4:d", "snd has 4:e"]
 expect = "match"
 record = "--no-enemies --flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:340 --warp 10A:-25854:0:-19443:4016:1 --warp-from 10F --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 112's corridor as the wall comes in (`main_20`, area 10; scenario B with 29:9): `se_on(2, 263)` is slot 7,
+# which `Snd_se_on` starts as a loop and then plays again without one (0x4EDBBE and 0x4EDC40), so it is logged twice,
+# and `se_on(2, 264)`, slot 8, stops it.
+[[run]]
+name = "se_112_loop"
+room = "112"
+input = "se_112_loop.txt"
+input_shift = 344
+ticks = 800
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,om*,zm*,esp,spe"
+frames = [360, 799]
+frame_stride = 8
+setup = { pos = [-14000, 0, -20000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [29, 9]] }
+requires = ["snd has 2:7", "snd has 2:8"]
+expect = "match"
+record = "--warp 112:-14000:0:-20000:0:0 --flag 1:1 --flag 29:9 --life 200"

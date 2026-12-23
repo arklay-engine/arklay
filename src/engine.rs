@@ -31609,6 +31609,16 @@ mod tests {
                 session.game.re2.scroll = 7;
                 session.game.re2.player.on_object = Some(0);
                 session.game.re2.var_cut = Some(9);
+                // The next room is an RE 2 room, with no script of its own.
+                let door = session.transition.as_mut().unwrap();
+                door.destination.as_mut().expect("the next room").re2_vm =
+                    Some(crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default()));
+                // The last room's sounds stop on the load, with none of the
+                // next one's to play.
+                session.music = Some(Mixer::capture());
+                let wav = audio::Wav::from_s16(&[1000; 60000], 1, audio::SAMPLE_RATE);
+                let mixer = session.music.as_mut().unwrap();
+                mixer.play_bank_loop(sfx_bank_key(2, 0x2F), wav, None, None);
                 let stage = u32::from(stage_change);
                 let mut placed = None;
                 let mut cleared = None;
@@ -31641,6 +31651,16 @@ mod tests {
                     }
                 }
                 assert_eq!(cleared, Some(90 + stage), "{what}");
+                let sounding = |session: &GameSession| session.music.as_ref().unwrap().active_sfx();
+                assert_eq!(sounding(&session), 1, "{what}: up to the load");
+                loop {
+                    session.tick_transition(pack, false);
+                    let door = session.transition.as_ref();
+                    if door.expect("still in the door").frame.load {
+                        break;
+                    }
+                }
+                assert_eq!(sounding(&session), 0, "{what}: on the load");
             }
         }
     }
@@ -40344,6 +40364,17 @@ mod tests {
         session.play_re2_load_sounds(&pack);
         assert_eq!(sounding(&mut session), 1, "the door's");
         session.music.as_mut().unwrap().stop_sfx_table(0);
+        // The new room's own sounds, which its load pass starts, play on.
+        played(&mut session, "6010", 0xD);
+        assert_eq!(sounding(&mut session), 1);
+        session.game.re2.release_room_sounds = true;
+        assert_eq!(played(&mut session, "6010", 0xC), [(2, 0xC, 0x7F, 0)]);
+        assert_eq!(session.music.as_ref().unwrap().active_sfx(), 0);
+        session.game.re2.release_room_sounds = true;
+        played(&mut session, "6010", 0xD);
+        assert_eq!(sounding(&mut session), 1, "the new room's loop");
+        played(&mut session, "6010", 0xE);
+        sounding(&mut session);
         assert_eq!(
             played(&mut session, "21A0", 0xE),
             [(2, 0xE, 0x7F, 0), (2, 10, 0x7F, 0)]
