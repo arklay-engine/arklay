@@ -6515,6 +6515,9 @@ impl GameSession {
         let Some(mixer) = self.music.as_mut() else {
             return true;
         };
+        for index in 0..crate::bgm2::CHANNELS {
+            mixer.set_bgm_channel_summed(index, false);
+        }
         let groups: [&[usize]; 3] = [&[0, 1, 2], &[3], &[4]];
         for (sequence, channels) in groups.into_iter().enumerate() {
             if !started[sequence] {
@@ -13714,6 +13717,8 @@ impl App {
                         if let Some(wav) = stem.and_then(|stem| ui_sfx_cache.load_stem(pack, stem))
                         {
                             mixer.load_bgm_channel(channel, wav, true);
+                            let mono = crate::bgm2::main_mono(id, channel);
+                            mixer.set_bgm_channel_summed(channel, mono);
                             mixer.set_bgm_channel_kind(channel, crate::music::TrackKind::Music);
                             mixer.set_bgm_channel_volume(channel, screen_music_gain());
                             mixer.restart_bgm_channel(channel);
@@ -40915,6 +40920,27 @@ mod tests {
                 .iter()
                 .all(|sound| sound.1 != 0x2F)
         );
+    }
+
+    /// A film's end (`SsInit2`) makes the music's buffers again in stereo, a
+    /// listed main's too.
+    #[test]
+    fn re2_a_films_end_puts_the_mains_back_in_stereo() {
+        let dir = TempDir::new();
+        let (pack, a, _) = two_room_door_pack(&dir);
+        let mut session = fading_door_session(&pack, a);
+        session.game.is_re2_room = true;
+        let mixer = session.music.as_mut().unwrap();
+        for index in 0..crate::bgm2::CHANNELS {
+            let track = audio::Wav::from_s16(&[1000; 64], 2, audio::SAMPLE_RATE);
+            mixer.load_bgm_channel(index, track, true);
+            mixer.set_bgm_channel_summed(index, true);
+        }
+        assert!(session.re2_sound_init());
+        let state = session.music.as_ref().unwrap().state();
+        for index in 0..crate::bgm2::CHANNELS {
+            assert_eq!(state.bgm_channel_summed(index), Some(false), "{index}");
+        }
     }
 
     /// `Snd_se_on`'s cases for room 601, the turntable's ride

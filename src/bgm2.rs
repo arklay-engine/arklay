@@ -200,6 +200,8 @@ const SYSTEM_SUB_ONCE: u32 = 0x20_0000;
 pub struct Channel {
     /// The pack track loaded.
     pub track: Option<u16>,
+    /// It is loaded in one channel, its file's two added ([`main_mono`]).
+    pub mono: bool,
     /// `track` changed and wants loading.
     pub load: bool,
     /// `SsPlay`, with its loop flag: it starts a stopped channel and leaves a
@@ -444,6 +446,11 @@ impl Music {
     /// marked. Returns the sequences it started.
     pub fn ss_init2(&mut self) -> [bool; SEQUENCES] {
         let mut started = [false; SEQUENCES];
+        // `SsInit2` makes every main's buffer again from its file, past
+        // `SsLoadBanks` (`0x435865`): in stereo, whatever the main.
+        for channel in &mut self.channels {
+            channel.mono = false;
+        }
         // `SsInit2` calls it only when a main or sub bank is named.
         if !self.sequences.iter().any(|state| state.loaded) {
             return started;
@@ -474,6 +481,7 @@ impl Music {
     fn load(&mut self, index: usize, track: Option<&str>, volume: u8) {
         self.channels[index] = Channel {
             track: track.and_then(crate::convert_re2::bgm_track),
+            mono: false,
             load: true,
             play: None,
             stop: true,
@@ -497,6 +505,7 @@ impl Music {
         for (index, &track) in tracks.iter().enumerate() {
             let audible = main_audible(id, index) || system & SYSTEM_ALL_AUDIBLE != 0;
             self.load(index, track, if audible { base } else { 0 });
+            self.channels[index].mono = main_mono(id, index);
         }
         let sequence = &mut self.sequences[0];
         sequence.state = 0;
@@ -1038,6 +1047,25 @@ pub fn main_tracks(id: u8) -> [Option<&'static str>; 3] {
     })
 }
 
+/// Whether `SsLoadBanks` (`0x4344A0`) loads main id `id`'s `channel` in one
+/// channel, though its file is stereo: it sets `SpeakerConfig` to MONO while
+/// it loads the names `SsIsDualBgm` (`0x436370`) lists, so `SsCreateBuffer`
+/// converts them. The converter adds the two channels: the recordings hold
+/// `main06` at `SsSetVol`'s own gain on left plus right. After a film they
+/// are stereo ([`Music::ss_init2`]). `SsIsDualBgm` lists nine sub names too
+/// (`sub04`, `05`, `0b`, `10`, `14`, `1b`, `22`, `33` and `34`), but the
+/// loader's sub half only keeps `SpeakerConfig` and puts it back
+/// (`0x4346E8`), so every sub stays stereo.
+pub fn main_mono(id: u8, channel: usize) -> bool {
+    const MONO: [i8; 11] = [
+        0x03, 0x06, 0x0a, 0x0d, 0x10, 0x12, 0x13, 0x15, 0x17, 0x1a, 0x1e,
+    ];
+    MAIN_TRACKS
+        .get(usize::from(id))
+        .and_then(|row| row.get(channel))
+        .is_some_and(|name| MONO.contains(name))
+}
+
 /// The track names sub id `id` plays on its two channels.
 pub fn sub_tracks(id: u8) -> [Option<&'static str>; SUB_CHANNELS] {
     let row = SUB_TRACKS.get(usize::from(id)).copied().unwrap_or([-1; 3]);
@@ -1226,6 +1254,41 @@ mod tests {
         music.tick();
         assert!(music.channels.iter().all(|channel| channel.track.is_none()));
         assert!(music.channels[0].load);
+    }
+
+    /// The mains the recordings' own audio has in mono (3, 6 and 0xD, whose
+    /// files are stereo) and in stereo (0, 5, 8), and a sub on a main's track.
+    #[test]
+    fn the_mains_ss_is_dual_bgm_lists_load_in_mono() {
+        for id in [3, 6, 0xA, 0xD, 0x10, 0x12, 0x13, 0x15, 0x17, 0x1A, 0x1E] {
+            assert!(main_mono(id, 0), "main {id:#x}");
+        }
+        for id in [0, 1, 2, 5, 7, 8, 0xC, 0xE, 0x19, 0x22] {
+            assert!((0..3).all(|channel| !main_mono(id, channel)), "{id:#x}");
+        }
+        assert!(!main_mono(0xff, 0) && !main_mono(3, 7));
+        let mut music = Music::default();
+        // Sub 0x26 plays `main0a`, which is mono as a main's.
+        music.set_room(word(6, 0x26), street());
+        assert_eq!(
+            music.channels[0].track,
+            crate::convert_re2::bgm_track("main06")
+        );
+        assert_eq!(
+            music.channels[3].track,
+            crate::convert_re2::bgm_track("main0a")
+        );
+        assert_eq!(
+            music.channels.map(|channel| channel.mono),
+            [true, false, false, false, false]
+        );
+        // A film's end reloads it in stereo, until the next load of it.
+        music.ss_init2();
+        assert!(!music.channels[0].mono);
+        music.set_room(word(5, 0x26), street());
+        assert!(!music.channels[0].mono);
+        music.set_room(word(6, 0x26), street());
+        assert!(music.channels[0].mono);
     }
 
     /// A held door's `Set_room` gets through `Snd_bgm_set` a frame before the
