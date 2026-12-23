@@ -12,7 +12,9 @@
 -- it to `Routine_0` 2's rise, melt and blowing off. A vine alone sways and
 -- lashes in `Routine_1` 9; a shot sends it back there, and the flame burns
 -- it (`Routine_0` 3). The burn and the melt shrink it (`Size`, which the
--- draw scales the body by while `Be_flg`'s `0x800` is up).
+-- draw scales the body by while `Be_flg`'s `0x800` is up). The engine draws
+-- it as its part 0's mesh bent over its three parts (`crate::joint_skin`,
+-- the original's `Jh_set` skin).
 
 local INDEX <const> = 0 -- `+0x218`: which of its ivy's vines, from 0.
 local BITS <const> = 1 -- `+0x219`: the commands `+0x227` that are for it.
