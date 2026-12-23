@@ -625,6 +625,16 @@ pub fn g4_held_vars(counts: [Option<u8>; 2]) -> impl Iterator<Item = (usize, i32
     .flatten()
 }
 
+/// The script variable of `enemy/2f/enemy.lua` that starts as the memory under
+/// a grown vine's work held it (`heap2::Held::vine_turn`): nothing for another
+/// id, or where nobody knows it.
+pub fn vine_held_vars(id: u8, turn: Option<i16>) -> impl Iterator<Item = (usize, i32)> {
+    const YAW: usize = 5;
+    turn.filter(|_| id == VINE_ID)
+        .map(|turn| (YAW, i32::from(turn)))
+        .into_iter()
+}
+
 /// `Em_34`'s `Neck_no`, the part its second box (`Atd[1]`) follows.
 const G4_NECK: usize = 0x1A;
 /// `Atd[1]`'s `At_w`, `At_d`, `W` and `D`, as `FUN_0049b920` sizes it.
