@@ -157,7 +157,8 @@ pub struct Re2State {
     /// only after `Pad_set` has masked the pad with it.
     pub door_key_stop: bool,
     /// A door's hand-back tick (`door_settling`) still has `fg_stop`'s
-    /// `0xEF000000` up for `Om_move` (`0x08000000`), which it skips.
+    /// `0xEF000000` up for `Om_move` (`0x08000000`), which it skips, and for
+    /// `Sce_Event` (`0x02000000`), which starts nothing.
     pub objects_key_stop: bool,
     /// The scripts opened a door this tick (`aot_on` on a door's area). The
     /// original's scripts run after `Player_move` and its cut check, and
@@ -8836,6 +8837,23 @@ mod tests {
         assert!(!game.re2.areas_stopped);
         game.interact(STATUE_POS, STATUE_ANGLE, false);
         assert_eq!(game.re2.pending_events, [(0, 3)], "play's pass starts it");
+    }
+
+    /// Room 603's crate comes back in with its area under it: its `At_sce_no`
+    /// and the variable have the hit on the hand-back tick, and the event
+    /// waits for the next.
+    #[test]
+    fn an_area_starts_no_event_on_a_doors_hand_back_tick() {
+        let mut game = statue_200();
+        game.re2.door_settling = true;
+        assert!(game.re2.door_hand_back());
+        game.interact(STATUE_POS, STATUE_ANGLE, false);
+        assert_eq!(game.re2.vars[VAR_FORWARD_AREA], 13, "the hit is recorded");
+        assert!(game.re2.pending_events.is_empty());
+        // The next tick's `Pad_set` is past, and the stop with it.
+        game.re2.objects_key_stop = false;
+        game.interact(STATUE_POS, STATUE_ANGLE, false);
+        assert_eq!(game.re2.pending_events, [(0, 3)]);
     }
 
     /// Only `Sce_Event` tests the scheduler's stop: a `Sce_Windows` area

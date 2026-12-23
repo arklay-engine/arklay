@@ -3243,6 +3243,12 @@ impl Mover<'_, '_> {
     /// `Oma_ob_pull2` toward the object the player stands on, at most `max`
     /// on each axis.
     fn pull_to_object(&mut self, max: u32) {
+        self.pull_box_to_object(self.player.pos, max);
+    }
+
+    /// [`Self::pull_to_object`] for a player whose box (`Atd[0]`) is still at
+    /// `at`, where the tick found them: the pull is worked out from the box.
+    fn pull_box_to_object(&mut self, at: [i32; 3], max: u32) {
         let Some(obj) = self
             .work
             .on_object
@@ -3259,6 +3265,7 @@ impl Mover<'_, '_> {
             self.player.radius as u16,
             height,
         );
+        chr.at = [at[0], at[1] - i32::from(height), at[2]];
         chr.be_flg = self.work.be_flg;
         crate::objects::oma_ob_pull2(&mut chr, obj, max);
         self.player.pos = chr.pos;
@@ -3429,13 +3436,14 @@ impl Mover<'_, '_> {
                 self.player.pos[1] += drop;
                 self.work.timers[0] = timer;
                 self.work.spd[2] = 0;
+                let from = self.player.pos;
                 self.add_speed_xz();
                 // `Timer3` (`+0x16B`, the back walk's wait): the splash's
                 // ticks.
                 self.work.back_wait = 0;
-                self.fall();
+                self.fall(from);
             }
-            3 => self.fall(),
+            3 => self.fall(self.player.pos),
             4 => {
                 self.work.routine[3] = 5;
                 self.work.move_no = LAND_CLIP;
@@ -3481,8 +3489,11 @@ impl Mover<'_, '_> {
     }
 
     /// The fall, and into water a splash (`Pl_water`) on each of its first
-    /// five ticks there (`Timer3` 0x85).
-    fn fall(&mut self) {
+    /// five ticks there (`Timer3` 0x85). `from` is where the tick found the
+    /// player: `Add_speedXZ` moves them and not their box, so on the tick of
+    /// the jump an object they land on pulls them on by a step more if they
+    /// jumped from outside its top.
+    fn fall(&mut self, from: [i32; 3]) {
         self.player.pos[1] += i32::from(self.work.timers[0] as i16) * 0x1E;
         self.work.timers[0] += 1;
         let ground = self
@@ -3501,7 +3512,7 @@ impl Mover<'_, '_> {
         }) {
             self.work.on_object = Some(index as u8);
         }
-        self.pull_to_object(0x30);
+        self.pull_box_to_object(from, 0x30);
         self.joint_move();
         if i32::from(self.work.water) < ground && self.work.back_wait == 0 {
             self.work.back_wait = JUMP_SPLASH;
@@ -14537,7 +14548,10 @@ mod tests {
             setup.tick(Input::default(), 200);
         }
         assert_eq!(setup.work.on_object, Some(0));
-        assert_eq!(setup.player.pos, [-18673, -1800, -25186]);
+        // The jump's 1000 onto its middle, and one pull of 48 more: on the
+        // tick of the jump the box is still where they jumped from, outside
+        // the top. Room 603's step down onto its crate is recorded so.
+        assert_eq!(setup.player.pos, [-18673, -1800, -25186 - 0x30]);
     }
 
     #[test]

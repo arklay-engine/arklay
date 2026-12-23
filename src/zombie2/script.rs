@@ -21393,6 +21393,32 @@ mod tests {
             assert_eq!(hit(0xF, "").1, [1, 2, 12, 1, 0xF, 1]);
         }
 
+        /// `Em36_Init` leaves the stagger and `+0x226` as the work's memory
+        /// held them. For a Leon who comes to him through scenario B
+        /// (`story_route_606_leon_b`'s recording) that is 0xF3 and 0xF212,
+        /// whose 2 has no hit break the scene's walk.
+        #[test]
+        fn the_init_keeps_the_stagger_and_the_flags_a_setup_hands_over() {
+            let state = |setup: &str| -> Vec<i64> {
+                let (lua, _) = body(setup, 1, &[]);
+                eval(
+                    &lua,
+                    "return { w.vars[5] or 0, w.vars[6] or 0, FLAGS, w.vars[7] or 0 }",
+                )
+            };
+            assert_eq!(state(""), [0, 0, 0, 0]);
+            let held = "w.vars[6] = 0xF3 w.vars[24] = 0xF212 w.vars[7] = 9";
+            assert_eq!(state(held), [0, 0xF3, 0xF212, 0], "the quake's is its own");
+            // The magnum's second hit in the scene's walk.
+            let routine = |setup: &str| -> Vec<i64> {
+                let setup = format!("{HIT} w.r = {{ [0] = 2, 5, 0, 0 }} {setup}");
+                let (lua, _) = body(&setup, 1, &[]);
+                eval(&lua, "return { w.r[0], w.r[1], w.r[2] }")
+            };
+            assert_eq!(routine("FLAGS = 0xF212 w.vars[6] = 0xF3"), [1, 2, 12]);
+            assert_eq!(routine("FLAGS = 1 w.vars[6] = 9"), [2, 5, 1]);
+        }
+
         /// The flinch has sound 9 on its clip's frame 15 and ends in the
         /// idle, a hit breaking it again from then. A hit during it bleeds
         /// and the flinch plays on from the step it was in.
