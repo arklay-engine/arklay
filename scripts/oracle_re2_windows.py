@@ -1,5 +1,5 @@
-"""The Win32 side of scripts/oracle-re2.py: a debugger for the 32-bit game, its window's
-picture (Windows.Graphics.Capture) and its sound (process loopback), with ctypes alone.
+"""The Win32 side of scripts/oracle-re2.py: a debugger for the 32-bit game, which
+runs with its window out of sight, and its sound (process loopback), with ctypes alone.
 
 `oracle-re2.py` imports this on Windows only. Python is 64-bit and the game 32-bit, so the
 debugger reads and writes the game's registers through `Wow64GetThreadContext` and
@@ -18,12 +18,15 @@ from typing import Callable
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 user32 = ctypes.WinDLL("user32", use_last_error=True)
-dwmapi = ctypes.WinDLL("dwmapi")
 
 DEBUG_ONLY_THIS_PROCESS = 0x00000002
 CREATE_UNICODE_ENVIRONMENT = 0x00000400
 STARTF_USESHOWWINDOW = 0x00000001
-SW_SHOWNOACTIVATE = 4
+STARTF_USEPOSITION = 0x00000004
+SW_HIDE = 0
+OFF_SCREEN = -32000
+GWL_EXSTYLE = -20
+WS_EX_TOOLWINDOW, WS_EX_APPWINDOW = 0x00000080, 0x00040000
 ERROR_SEM_TIMEOUT = 121
 
 EXCEPTION_DEBUG_EVENT = 1
@@ -44,6 +47,11 @@ TRAP_FLAG = 0x100
 
 WOW64_CONTEXT_CONTROL = 0x00010001
 WOW64_CONTEXT_INTEGER = 0x00010002
+WOW64_CONTEXT_ALL = 0x0001003F
+
+MEM_COMMIT, MEM_COMMIT_RESERVE = 0x1000, 0x3000
+PAGE_READWRITE = 0x04
+PAGE_EXECUTE_READWRITE = 0x40
 
 
 class GameExited(Exception):
@@ -203,6 +211,23 @@ ResumeThread = _api(kernel32, "ResumeThread", wt.DWORD, wt.HANDLE)
 TerminateProcess = _api(kernel32, "TerminateProcess", wt.BOOL, wt.HANDLE, wt.UINT)
 GetFinalPathNameByHandleW = _api(kernel32, "GetFinalPathNameByHandleW", wt.DWORD, wt.HANDLE, wt.LPWSTR, wt.DWORD, wt.DWORD)
 CloseHandle = _api(kernel32, "CloseHandle", wt.BOOL, wt.HANDLE)
+VirtualAllocEx = _api(
+    kernel32, "VirtualAllocEx", ctypes.c_void_p, wt.HANDLE, ctypes.c_void_p, ctypes.c_size_t, wt.DWORD, wt.DWORD
+)
+
+
+class MEMORY_BASIC_INFORMATION(ctypes.Structure):
+    _fields_ = [
+        ("BaseAddress", ctypes.c_void_p), ("AllocationBase", ctypes.c_void_p), ("AllocationProtect", wt.DWORD),
+        ("PartitionId", wt.WORD), ("RegionSize", ctypes.c_size_t), ("State", wt.DWORD), ("Protect", wt.DWORD),
+        ("Type", wt.DWORD),
+    ]
+
+
+VirtualQueryEx = _api(
+    kernel32, "VirtualQueryEx", ctypes.c_size_t, wt.HANDLE, ctypes.c_void_p, ctypes.POINTER(MEMORY_BASIC_INFORMATION),
+    ctypes.c_size_t,
+)
 
 
 def _fail(what: str) -> OSError:
@@ -216,14 +241,16 @@ class Debuggee:
     def __init__(self, exe: Path, cwd: Path) -> None:
         startup = STARTUPINFOW()
         startup.cb = ctypes.sizeof(startup)
-        # Show the window without taking the focus from whatever the user is doing.
-        startup.dwFlags = STARTF_USESHOWWINDOW
-        startup.wShowWindow = SW_SHOWNOACTIVATE
+        # The window opens hidden and past the edge of every display, so that it is not in the way of whoever is at
+        # the machine. (Classic REbirth shows it later, where it is; on a desktop of its own the game draws no
+        # backgrounds.) Its picture doesn't need it seen: `DebugGame.back_buffer`.
+        startup.dwFlags = STARTF_USESHOWWINDOW | STARTF_USEPOSITION
+        startup.wShowWindow = SW_HIDE
+        startup.dwX = startup.dwY = OFF_SCREEN & 0xFFFFFFFF
         info = PROCESS_INFORMATION()
         command = ctypes.create_unicode_buffer(f'"{exe}"')
-        # The game isn't DPI-aware, so on a scaled display Windows would stretch its window
-        # and a picture of it would no longer be the game's own 640x480. Running it as if it
-        # were aware keeps it at one pixel per pixel.
+        # The game isn't DPI-aware: run as if it were, so that on a scaled display Windows
+        # leaves its window at 640x480, one pixel per pixel.
         variables = dict(os.environ, __COMPAT_LAYER="HighDpiAware")
         block = ctypes.create_unicode_buffer("".join(f"{k}={v}\0" for k, v in sorted(variables.items())) + "\0")
         if not CreateProcessW(
@@ -328,6 +355,38 @@ class Debuggee:
         if not Wow64SetThreadContext(self.threads[tid], ctypes.byref(context)):
             raise _fail("Wow64SetThreadContext")
 
+    def get_all(self, tid: int) -> WOW64_CONTEXT:
+        """Every register, the floating point ones included."""
+        context = WOW64_CONTEXT()
+        context.ContextFlags = WOW64_CONTEXT_ALL
+        if not Wow64GetThreadContext(self.threads[tid], ctypes.byref(context)):
+            raise _fail("Wow64GetThreadContext")
+        return context
+
+    def allocate(self, size: int) -> int:
+        """Memory in the game for code and data of ours."""
+        address = VirtualAllocEx(self.process, None, size, MEM_COMMIT_RESERVE, PAGE_EXECUTE_READWRITE)
+        if not address:
+            raise _fail("VirtualAllocEx")
+        return address
+
+    def stack_bottom(self, pointer: int) -> int:
+        """The lowest address in use of the stack `pointer` is in: above its guard page and what is only reserved."""
+        info = MEMORY_BASIC_INFORMATION()
+
+        def query(address: int) -> None:
+            if not VirtualQueryEx(self.process, address, ctypes.byref(info), ctypes.sizeof(info)):
+                raise _fail(f"VirtualQueryEx({address:#x})")
+
+        query(pointer)
+        address = info.AllocationBase or pointer  # None in free memory.
+        while address < pointer:
+            query(address)
+            if info.State == MEM_COMMIT and info.Protect == PAGE_READWRITE:
+                return address
+            address += info.RegionSize
+        raise OSError(f"no stack at {pointer:#x}")
+
     def suspend(self, tid: int) -> None:
         if Wow64SuspendThread(self.threads[tid]) == 0xFFFFFFFF:
             raise _fail("SuspendThread")
@@ -353,51 +412,31 @@ class Debuggee:
 # ---------------------------------------------------------------- the window
 
 WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
-DWMWA_EXTENDED_FRAME_BOUNDS = 9
-
 EnumWindows = _api(user32, "EnumWindows", wt.BOOL, WNDENUMPROC, wt.LPARAM)
 GetWindowThreadProcessId = _api(user32, "GetWindowThreadProcessId", wt.DWORD, wt.HWND, ctypes.POINTER(wt.DWORD))
-IsWindowVisible = _api(user32, "IsWindowVisible", wt.BOOL, wt.HWND)
-IsIconic = _api(user32, "IsIconic", wt.BOOL, wt.HWND)
-GetClientRect = _api(user32, "GetClientRect", wt.BOOL, wt.HWND, ctypes.POINTER(wt.RECT))
-ClientToScreen = _api(user32, "ClientToScreen", wt.BOOL, wt.HWND, ctypes.POINTER(wt.POINT))
-DwmFlush = _api(dwmapi, "DwmFlush", ctypes.c_long)
-DwmGetWindowAttribute = _api(dwmapi, "DwmGetWindowAttribute", ctypes.c_long, wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD)
-DwmSetWindowAttribute = _api(dwmapi, "DwmSetWindowAttribute", ctypes.c_long, wt.HWND, wt.DWORD, ctypes.c_void_p, wt.DWORD)
-DWMWA_WINDOW_CORNER_PREFERENCE = 33
-DWMWCP_DONOTROUND = 1
-
-# Our coordinates are the display's own pixels, whatever its scaling.
-user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+GetWindowLongW = _api(user32, "GetWindowLongW", ctypes.c_long, wt.HWND, ctypes.c_int)
+SetWindowLongW = _api(user32, "SetWindowLongW", ctypes.c_long, wt.HWND, ctypes.c_int, ctypes.c_long)
 
 
-def game_window(pid: int) -> int | None:
-    """The process's visible top-level window with the largest client area."""
-    found: list[tuple[int, int]] = []
+def leave_taskbar(pid: int) -> None:
+    """Make the process's windows tool windows, which have no button on the taskbar.
+
+    From a thread of its own: the call waits for the window's thread, which the debugger may be holding."""
+    import threading
 
     def visit(hwnd, _):
         owner = wt.DWORD()
         GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-        if owner.value == pid and IsWindowVisible(hwnd):
-            rect = wt.RECT()
-            GetClientRect(hwnd, ctypes.byref(rect))
-            found.append((rect.right * rect.bottom, hwnd))
+        if owner.value == pid:
+            style = GetWindowLongW(hwnd, GWL_EXSTYLE)
+            SetWindowLongW(hwnd, GWL_EXSTYLE, style & ~WS_EX_APPWINDOW | WS_EX_TOOLWINDOW)
         return True
 
-    EnumWindows(WNDENUMPROC(visit), 0)
-    return max(found)[1] if found else None
-
-
-def client_size(hwnd: int) -> tuple[int, int]:
-    rect = wt.RECT()
-    GetClientRect(hwnd, ctypes.byref(rect))
-    return rect.right, rect.bottom
+    threading.Thread(target=lambda: EnumWindows(WNDENUMPROC(visit), 0), daemon=True).start()
 
 
 # ---------------------------------------------------------------- COM, by hand
 
-combase = ctypes.OleDLL("combase")
-d3d11 = ctypes.OleDLL("d3d11")
 E_NOINTERFACE = 0x80004002 - (1 << 32)
 
 
@@ -418,244 +457,29 @@ def _method(interface, index: int, *argtypes, restype=ctypes.HRESULT):
     return lambda *args: function(interface, *args)
 
 
-def _release(interface) -> None:
-    if interface:
-        _method(interface, 2, restype=wt.ULONG)()
-
-
 def _query(interface, iid: "GUID") -> ctypes.c_void_p:
     out = ctypes.c_void_p()
     _method(interface, 0, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(iid), ctypes.byref(out))
     return out
 
 
-def _factory(name: str, iid: "GUID") -> ctypes.c_void_p:
-    hstring = ctypes.c_void_p()
-    combase.WindowsCreateString(ctypes.c_wchar_p(name), len(name), ctypes.byref(hstring))
-    try:
-        out = ctypes.c_void_p()
-        combase.RoGetActivationFactory(hstring, ctypes.byref(iid), ctypes.byref(out))
-        return out
-    finally:
-        combase.WindowsDeleteString(hstring)
+def _release(interface) -> None:
+    if interface:
+        _method(interface, 2, restype=wt.ULONG)()
 
 
-IID_IDXGIDevice = GUID.parse("54ec77fa-1377-44e6-8c32-88fd5f44c84c")
-IID_IGraphicsCaptureItemInterop = GUID.parse("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356")
-IID_IGraphicsCaptureItem = GUID.parse("79C3F95B-31F7-4EC2-A464-632EF5D30760")
-IID_IDirect3D11CaptureFramePoolStatics2 = GUID.parse("589B103F-6BBC-5DF5-A991-02E28B3B66D5")
-IID_IGraphicsCaptureSession3 = GUID.parse("F2CDD966-22AE-5EA1-9596-3A289344C3BE")
-IID_IGraphicsCaptureSession2 = GUID.parse("2C39AE40-7D2E-5044-804E-8B6799D4CF9E")
-IID_IClosable = GUID.parse("30D5A829-7FA4-4026-83BB-D75BAE4EA99E")
-IID_IDirect3DDxgiInterfaceAccess = GUID.parse("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1")
-IID_ID3D11Texture2D = GUID.parse("6f15aaf2-d208-4e89-9ab4-489535d34f9c")
-
-
-class SizeInt32(ctypes.Structure):
-    _fields_ = [("Width", ctypes.c_int32), ("Height", ctypes.c_int32)]
-
-
-class D3D11_TEXTURE2D_DESC(ctypes.Structure):
-    _fields_ = [
-        ("Width", wt.UINT), ("Height", wt.UINT), ("MipLevels", wt.UINT), ("ArraySize", wt.UINT),
-        ("Format", wt.UINT), ("SampleCount", wt.UINT), ("SampleQuality", wt.UINT), ("Usage", wt.UINT),
-        ("BindFlags", wt.UINT), ("CPUAccessFlags", wt.UINT), ("MiscFlags", wt.UINT),
-    ]
-
-
-class D3D11_MAPPED_SUBRESOURCE(ctypes.Structure):
-    _fields_ = [("pData", ctypes.c_void_p), ("RowPitch", wt.UINT), ("DepthPitch", wt.UINT)]
-
-
-def _close(inspectable) -> None:
-    """`IClosable.Close`, then the reference."""
-    if inspectable:
-        closable = _query(inspectable, IID_IClosable)
-        _method(closable, 6)()
-        _release(closable)
-        _release(inspectable)
-
-
-STALE_PICTURES = 300
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
-ES_DISPLAY_REQUIRED = 0x00000002
 SetThreadExecutionState = _api(kernel32, "SetThreadExecutionState", wt.DWORD, wt.DWORD)
 
 
-def keep_awake(display: bool) -> None:
-    """Keep the machine (and the display, for pictures) from sleeping until `let_sleep`."""
-    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | (ES_DISPLAY_REQUIRED if display else 0))
+def keep_awake() -> None:
+    """Keep the machine from sleeping until `let_sleep`."""
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
 
 
 def let_sleep() -> None:
     SetThreadExecutionState(ES_CONTINUOUS)
-
-
-class WindowCapture:
-    """The window's picture as DWM composes it, through Windows.Graphics.Capture.
-
-    The capture takes the window's own surface, so other windows (or the system's) over it
-    don't change the picture, and it asks nothing of the window's thread, which is stopped
-    at the breakpoint when a picture is taken. A minimised window has no picture."""
-
-    def __init__(self, hwnd: int) -> None:
-        self.hwnd = hwnd
-        # Windows 11 rounds a window's corners, which cuts the client area's bottom corners
-        # off the picture. Not every Windows lets another process change that.
-        corners = ctypes.c_int(DWMWCP_DONOTROUND)
-        self.rounded = DwmSetWindowAttribute(
-            hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(corners), ctypes.sizeof(corners)
-        ) != 0
-        self.device = self.context = self.winrt_device = self.item = self.pool = self.session = None
-        self.frame = None  # The newest frame the pool has given, held until a newer one comes.
-        self.new_frame = False  # Whether it came since the last picture.
-        # Pictures in a row with no new frame. The game presents every tick but in a door's
-        # hold (Wine's route has 106 identical frames in a row at most), so many more mean
-        # that DWM has stopped composing: the display is off or the session locked.
-        self.unchanged = 0
-        self.staging = None
-        self.staging_size = (0, 0)
-        try:
-            combase.RoInitialize(1)  # multithreaded
-        except OSError:
-            pass  # already initialised on this thread
-        device, context = ctypes.c_void_p(), ctypes.c_void_p()
-        # A hardware device with BGRA support, the SDK version 7.
-        d3d11.D3D11CreateDevice(None, 1, None, 0x20, None, 0, 7, ctypes.byref(device), None, ctypes.byref(context))
-        self.device, self.context = device, context
-        dxgi = _query(device, IID_IDXGIDevice)
-        winrt_device = ctypes.c_void_p()
-        d3d11.CreateDirect3D11DeviceFromDXGIDevice(dxgi, ctypes.byref(winrt_device))
-        _release(dxgi)
-        self.winrt_device = winrt_device
-        interop = _factory("Windows.Graphics.Capture.GraphicsCaptureItem", IID_IGraphicsCaptureItemInterop)
-        item = ctypes.c_void_p()
-        _method(interop, 3, wt.HWND, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p))(
-            hwnd, ctypes.byref(IID_IGraphicsCaptureItem), ctypes.byref(item)
-        )
-        _release(interop)
-        self.item = item
-        size = SizeInt32()
-        _method(item, 7, ctypes.POINTER(SizeInt32))(ctypes.byref(size))
-        statics = _factory("Windows.Graphics.Capture.Direct3D11CaptureFramePool", IID_IDirect3D11CaptureFramePoolStatics2)
-        pool = ctypes.c_void_p()
-        # B8G8R8A8UIntNormalized, two buffers.
-        _method(statics, 6, ctypes.c_void_p, ctypes.c_int, ctypes.c_int32, SizeInt32, ctypes.POINTER(ctypes.c_void_p))(
-            winrt_device, 87, 3, size, ctypes.byref(pool)
-        )
-        _release(statics)
-        self.pool = pool
-        session = ctypes.c_void_p()
-        _method(pool, 10, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p))(item, ctypes.byref(session))
-        self.session = session
-        for iid, value in ((IID_IGraphicsCaptureSession2, 0), (IID_IGraphicsCaptureSession3, 0)):
-            # No cursor, and no border round the window where the system allows it.
-            extra = ctypes.c_void_p()
-            try:
-                _method(session, 0, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p))(
-                    ctypes.byref(iid), ctypes.byref(extra)
-                )
-                _method(extra, 7, wt.BOOLEAN)(value)
-            except OSError:
-                pass
-            finally:
-                _release(extra)
-        _method(session, 6)()
-
-    def drain(self) -> None:
-        """Keep only the newest frame: the pool holds three, and stops giving more while full."""
-        try_next = _method(self.pool, 7, ctypes.POINTER(ctypes.c_void_p))
-        while True:
-            frame = ctypes.c_void_p()
-            try_next(ctypes.byref(frame))
-            if not frame:
-                return
-            _close(self.frame)
-            self.frame = frame
-            self.new_frame = True
-
-    def stopped(self) -> None:
-        """The game has just stopped: take what the pool holds, which it needs room for."""
-        self.drain()
-
-    def picture(self) -> tuple[int, int, bytes]:
-        """The game's picture, as (width, height, BGRX rows top down)."""
-        if IsIconic(self.hwnd):
-            raise RuntimeError("the game's window is minimised, so it has no picture: restore it")
-        # Let DWM compose what the game presented just before it stopped (two refreshes), and
-        # take the newest frame. The game's fades are drawn off its own thread, on a clock
-        # (Classic Rebirth's, it seems), so during one the picture goes on changing while the
-        # game is stopped; taking it at the same point after every stop is what keeps those
-        # frames as close to Wine's (whose screenshot comes later still) as they get.
-        DwmFlush()
-        DwmFlush()
-        self.drain()
-        time.sleep(0.005)  # the capture hands a frame over a little after DWM composes it
-        self.drain()
-        if not self.frame:
-            raise RuntimeError("the capture has no frame of the game's window yet")
-        self.unchanged = 0 if self.new_frame else self.unchanged + 1
-        self.new_frame = False
-        if self.unchanged > STALE_PICTURES:
-            raise RuntimeError(
-                f"the game's window has shown nothing new for {self.unchanged} pictures: is the display off, "
-                "or the session locked?"
-            )
-        return self._pixels()
-
-    def _pixels(self) -> tuple[int, int, bytes]:
-        """The client area of the newest frame, as (width, height, BGRX rows top down)."""
-        surface = ctypes.c_void_p()
-        _method(self.frame, 6, ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(surface))
-        access = _query(surface, IID_IDirect3DDxgiInterfaceAccess)
-        texture = ctypes.c_void_p()
-        _method(access, 3, ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p))(
-            ctypes.byref(IID_ID3D11Texture2D), ctypes.byref(texture)
-        )
-        _release(access)
-        _release(surface)
-        try:
-            desc = D3D11_TEXTURE2D_DESC()
-            _method(texture, 10, ctypes.POINTER(D3D11_TEXTURE2D_DESC), restype=None)(ctypes.byref(desc))
-            if self.staging_size != (desc.Width, desc.Height):
-                _release(self.staging)
-                staging = D3D11_TEXTURE2D_DESC(desc.Width, desc.Height, 1, 1, desc.Format, 1, 0, 3, 0, 0x20000, 0)
-                self.staging = ctypes.c_void_p()
-                _method(self.device, 5, ctypes.POINTER(D3D11_TEXTURE2D_DESC), ctypes.c_void_p,
-                        ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(staging), None, ctypes.byref(self.staging))
-                self.staging_size = (desc.Width, desc.Height)
-            _method(self.context, 47, ctypes.c_void_p, ctypes.c_void_p, restype=None)(self.staging, texture)
-        finally:
-            _release(texture)
-        # Where the client area is in the frame, which is the window's visible bounds.
-        bounds = wt.RECT()
-        DwmGetWindowAttribute(self.hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(bounds), ctypes.sizeof(bounds))
-        origin = wt.POINT(0, 0)
-        ClientToScreen(self.hwnd, ctypes.byref(origin))
-        width, height = client_size(self.hwnd)
-        left, top = origin.x - bounds.left, origin.y - bounds.top
-        if left < 0 or top < 0 or left + width > self.staging_size[0] or top + height > self.staging_size[1]:
-            raise RuntimeError("the game's client area isn't inside its captured frame")
-        mapped = D3D11_MAPPED_SUBRESOURCE()
-        _method(self.context, 14, ctypes.c_void_p, wt.UINT, ctypes.c_int, wt.UINT,
-                ctypes.POINTER(D3D11_MAPPED_SUBRESOURCE))(self.staging, 0, 1, 0, ctypes.byref(mapped))
-        try:
-            rows = [
-                ctypes.string_at(mapped.pData + (top + y) * mapped.RowPitch + left * 4, width * 4)
-                for y in range(height)
-            ]
-        finally:
-            _method(self.context, 15, ctypes.c_void_p, wt.UINT, restype=None)(self.staging, 0)
-        return width, height, b"".join(rows)
-
-    def close(self) -> None:
-        _close(self.frame)
-        _close(self.session)
-        _close(self.pool)
-        for interface in (self.staging, self.item, self.winrt_device, self.context, self.device):
-            _release(interface)
-        self.frame = self.session = self.pool = self.staging = self.item = None
 
 
 # ---------------------------------------------------------------- the sound
@@ -732,8 +556,73 @@ class _CompletionHandler:
         self.pointer = ctypes.addressof(self.object)
 
 
+CLSID_MMDeviceEnumerator = GUID.parse("BCDE0395-E52F-467C-8E3D-C4579291692E")
+IID_IMMDeviceEnumerator = GUID.parse("A95664D2-9614-4F35-A746-DE8DB63617E6")
+IID_IAudioSessionManager2 = GUID.parse("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")
+IID_IAudioSessionControl2 = GUID.parse("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")
+IID_ISimpleAudioVolume = GUID.parse("87CE5498-68D6-44E5-9215-6DA47EF883D8")
+CLSCTX_ALL = 23
+WAVE_FORMAT_IEEE_FLOAT = 3
+QUIET = 1 / 4096  # The game's volume while it is recorded, 72 dB down: a power of two, so floats lose nothing.
+
+
+def quieten(pid: int) -> float | None:
+    """Set the volume the default output plays the process's sound at to `QUIET`, and return what it was (the
+    loudest, of several); None while it has no sound there."""
+    pointer = ctypes.POINTER(ctypes.c_void_p)
+    held = []
+
+    def got(interface):
+        held.append(interface)
+        return interface
+
+    try:
+        devices = got(ctypes.c_void_p())
+        ole32.CoCreateInstance(ctypes.byref(CLSID_MMDeviceEnumerator), None, CLSCTX_ALL,
+                               ctypes.byref(IID_IMMDeviceEnumerator), ctypes.byref(devices))
+        device = got(ctypes.c_void_p())
+        _method(devices, 4, ctypes.c_int, ctypes.c_int, pointer)(0, 0, ctypes.byref(device))
+        manager = got(ctypes.c_void_p())
+        _method(device, 3, ctypes.POINTER(GUID), wt.DWORD, ctypes.c_void_p, pointer)(
+            ctypes.byref(IID_IAudioSessionManager2), CLSCTX_ALL, None, ctypes.byref(manager)
+        )
+        sessions = got(ctypes.c_void_p())
+        _method(manager, 5, pointer)(ctypes.byref(sessions))
+        count = ctypes.c_int()
+        _method(sessions, 3, ctypes.POINTER(ctypes.c_int))(ctypes.byref(count))
+        found = None
+        for index in range(count.value):
+            session = got(ctypes.c_void_p())
+            _method(sessions, 4, ctypes.c_int, pointer)(index, ctypes.byref(session))
+            control = got(_query(session, IID_IAudioSessionControl2))
+            owner = wt.DWORD()
+            _method(control, 14, ctypes.POINTER(wt.DWORD))(ctypes.byref(owner))
+            if owner.value == pid:
+                volume = got(_query(control, IID_ISimpleAudioVolume))
+                was = ctypes.c_float()
+                _method(volume, 4, ctypes.POINTER(ctypes.c_float))(ctypes.byref(was))
+                _method(volume, 3, ctypes.c_float, ctypes.c_void_p)(QUIET, None)
+                found = max(found or 0.0, was.value)
+        return found
+    finally:
+        for interface in reversed(held):
+            _release(interface)
+
+
+def restored(data: bytes, volume: float) -> bytes:
+    """32-bit float samples played at `volume`, as 16-bit ones at the game's own."""
+    import array
+
+    samples = array.array("f", data)
+    scale = 32768 / volume
+    return array.array("h", [max(-32768, min(32767, round(sample * scale))) for sample in samples]).tobytes()
+
+
 class SoundRecorder:
-    """Write what process `pid` (and its children) plays to a 16-bit stereo 44.1 kHz WAV.
+    """Write what process `pid` (and its children) plays to a 16-bit stereo 44.1 kHz WAV, and keep it off the speakers.
+
+    The loopback hands over the sound at the volume it is played at, after the process's own volume, so that is
+    turned down (`quieten`) and the samples back up (`restored`).
 
     The loopback stream has nothing while the game is silent, so each packet is placed by its
     timestamp, with silence filling the gaps: the file's time is wall-clock time from
@@ -751,6 +640,8 @@ class SoundRecorder:
         self.wav.setframerate(self.RATE)
         self.pid = pid
         self.written = 0  # Frames written.
+        self.quiet_from: float | None = None  # When (`time.perf_counter`) the game's volume became `QUIET`,
+        self.before = 1.0  # and what it was until then.
         self.origin = time.perf_counter()
         self.started = time.monotonic()
         self.error: BaseException | None = None
@@ -793,12 +684,41 @@ class SoundRecorder:
         finally:
             _release(operation)
 
+    def _look(self) -> bool:
+        """Keep the game's volume down; whether it has any sound yet."""
+        asked = time.perf_counter()
+        try:
+            was = quieten(self.pid)
+        except OSError:  # No default output just now, or it is changing: the capture doesn't need one.
+            return self.quiet_from is not None
+        if was is None:
+            return False
+        if self.quiet_from is None:
+            # Windows remembers an executable's volume, so it may have been down from the start.
+            self.quiet_from, self.before = (0.0, QUIET) if was == QUIET else (asked, max(was, QUIET))
+        elif was != QUIET:
+            raise RuntimeError(f"the game's volume became {was:.4f} while it was recorded (another output device, or "
+                               "something set it)")
+        return True
+
+    def _volume(self, when: float, data: bytes) -> float:
+        """The volume a packet of `when` was played at."""
+        if self.quiet_from is None or when < self.quiet_from:
+            return self.before
+        if when < self.quiet_from + 0.1:
+            # The change isn't at once: what is louder than `QUIET` lets anything be was before it.
+            import array
+
+            samples = array.array("f", data)
+            return QUIET if max(max(samples), -min(samples)) <= 1.5 * QUIET else self.before
+        return QUIET
+
     def _run(self, ready) -> None:
         client = capture = ctypes.c_void_p()
         try:
             ole32.CoInitializeEx(None, COINIT_MULTITHREADED)
             client = self._activate()
-            form = WAVEFORMATEX(1, 2, self.RATE, self.RATE * 4, 4, 16, 0)
+            form = WAVEFORMATEX(WAVE_FORMAT_IEEE_FLOAT, 2, self.RATE, self.RATE * 8, 8, 32, 0)
             _method(client, 3, ctypes.c_int, wt.DWORD, ctypes.c_longlong, ctypes.c_longlong,
                     ctypes.POINTER(WAVEFORMATEX), ctypes.c_void_p)(
                 AUDCLNT_SHAREMODE_SHARED,
@@ -824,16 +744,21 @@ class SoundRecorder:
             flags = wt.DWORD()
             position = ctypes.c_uint64()
             when = ctypes.c_uint64()
+            look = 0.0  # When to look for the game's sound next: soon until it has some, for its first note.
             while self.running:
                 next_packet(ctypes.byref(size))
+                # (Before the first packet is taken, too: it needs the volume it was played at.)
+                if time.monotonic() >= look or (size.value and self.quiet_from is None):
+                    look = time.monotonic() + (1.0 if self._look() else 0.02)
                 while size.value:
                     get_buffer(ctypes.byref(data), ctypes.byref(frames), ctypes.byref(flags),
                                ctypes.byref(position), ctypes.byref(when))
                     count = frames.value
-                    if flags.value & AUDCLNT_BUFFERFLAGS_SILENT or not data:
+                    if flags.value & AUDCLNT_BUFFERFLAGS_SILENT or not data or not count:
                         chunk = bytes(count * 4)
                     else:
-                        chunk = ctypes.string_at(data, count * 4)
+                        samples = ctypes.string_at(data, count * 8)
+                        chunk = restored(samples, self._volume(when.value / 1e7, samples))
                     release_buffer(count)
                     # `when` is in 100 ns units of the performance counter, which
                     # `time.perf_counter` reads.
@@ -856,6 +781,8 @@ class SoundRecorder:
     def close(self) -> None:
         self.running = False
         self.thread.join(5)
+        if self.thread.is_alive() and self.error is None:
+            self.error = RuntimeError("the capture doesn't answer")
         # Silence to the end, so the file covers the whole run.
         end = round((time.perf_counter() - self.origin) * self.RATE)
         if end > self.written:

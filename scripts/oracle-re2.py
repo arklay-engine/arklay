@@ -2052,6 +2052,15 @@ class WineSession:
             subprocess.run(["pactl", "unload-module", self.sink_module], check=False, **ALONE)
 
 
+# The back buffer: `pMarni`'s `Surface0.pDDsurface`, an `IDirectDrawSurface`, and the two of its methods that read it.
+MARNI = 0x6805B8
+MARNI_BACK = 0x8C8370
+SURFACE_LOCK, SURFACE_UNLOCK = 0x64, 0x80
+DDLOCK_WAIT, DDLOCK_READONLY = 0x1, 0x10
+DDSURFACEDESC_SIZE = 0x6C
+STUB_DATA = 0x1000
+
+
 class DebugGame(Game):
     """The game's process under the Windows debugger: stops at `BREAK_PAD` and otherwise runs freely.
 
@@ -2066,6 +2075,7 @@ class DebugGame(Game):
         self.stepping: dict[int, int] = {}  # Thread to the breakpoint it's stepping over.
         self.held: int | None = None  # The thread suspended at `BREAK_PAD`.
         self.on_break = lambda: None  # Called at each stop at `BREAK_PAD`.
+        self.stub = 0  # Memory in the game for `call`'s code, and at `STUB_DATA` for what it points at.
 
     def read(self, address: int, size: int) -> bytes:
         return self.process.read(address, size)
@@ -2099,6 +2109,86 @@ class DebugGame(Game):
         # Not ours: the game's own handlers decide.
         self.process.pass_exception()
         return False
+
+    def call(self, method: int, *arguments: int) -> int:
+        """Call a stdcall function of the game's process in the thread held at `BREAK_PAD`, and return its result.
+
+        The thread is left held with the registers it had, and its stack as it was: below its pointer too, since the
+        game reads what earlier calls left there (`kara_rootck2`, traced as `rk`). The other threads run, as during
+        any stop's work. A call that doesn't return ends the record: the thread can't be taken out of it."""
+        tid = self.held
+        # push each argument, mov eax, method; call eax; int3
+        code = b"".join(b"\x68" + struct.pack("<I", value) for value in reversed(arguments))
+        code += b"\xb8" + struct.pack("<I", method) + b"\xff\xd0\xcc"
+        stub = self.memory()
+        self.write(stub, code)
+        end = stub + len(code) - 1
+        kept = self.process.get_all(tid)
+        low = self.process.stack_bottom(kept.Esp)
+        stack = self.read(low, kept.Esp - low)
+        context = self.process.get_all(tid)
+        context.Eip = stub
+        context.Esp = (kept.Esp - 0x400) & ~0xF  # clear of the stack in use
+        self.process.set_context(tid, context)
+        self.process.resume(tid)
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                event = self.process.next_exception(1)
+            except win.GameExited:
+                raise SystemExit("the game exited") from None
+            if event is not None:
+                if event[0] == tid and event[1] in win.BREAKPOINTS and event[2] == end:
+                    break
+                if self.handle(event):
+                    raise SystemExit("a second thread reached Pad_set")
+            if time.monotonic() > deadline:
+                raise SystemExit(f"the call of {method:#x} in the game doesn't return")
+        try:
+            result = self.process.get_context(tid).Eax
+            self.process.suspend(tid)
+            self.process.set_context(tid, kept)
+            # The call may have made the stack grow: new pages were zero.
+            grown = low - self.process.stack_bottom(kept.Esp)
+            self.write(low - grown, bytes(grown) + stack)
+        except OSError as error:
+            raise SystemExit(f"the game's thread can't be put back as it was: {error}") from None
+        self.process.release()
+        return result
+
+    def memory(self) -> int:
+        if not self.stub:
+            self.stub = self.process.allocate(0x2000)
+        return self.stub
+
+    def back_buffer(self) -> tuple[int, bytes]:
+        """The picture the game drew last, as (bytes a row, 480 rows of 640 BGRX pixels).
+
+        It is the surface `Marni::Flip` (0x402A80) copies to the window, whole when the thread is at `Pad_set`, so it
+        needs neither the window nor the display."""
+        marni = self.u32(MARNI)
+        surface = self.u32(marni + MARNI_BACK) if marni else 0
+        if not surface:
+            raise RuntimeError("the game has no back buffer yet")
+        methods = self.u32(surface)
+        desc = self.memory() + STUB_DATA
+        self.write(desc, struct.pack("<I", DDSURFACEDESC_SIZE) + bytes(DDSURFACEDESC_SIZE - 4))
+        error = self.call(self.u32(methods + SURFACE_LOCK), surface, 0, desc, DDLOCK_WAIT | DDLOCK_READONLY, 0)
+        if error:
+            raise RuntimeError(f"the back buffer can't be read (DirectDraw error {error:#x})")
+        try:
+            _, _, height, width, pitch = struct.unpack("<5I", self.read(desc, 20))
+            bits, red = self.u32(desc + 0x54), self.u32(desc + 0x58)
+            right = (width, height, bits, red) == (640, 480, 32, 0xFF0000)
+            pixels = self.read(self.u32(desc + 0x24), pitch * height) if right else b""
+        except OSError as error:  # The surface is still locked, so the game can't go on.
+            raise SystemExit(f"the back buffer can't be read: {error}") from None
+        if error := self.call(self.u32(methods + SURFACE_UNLOCK), surface, 0):
+            raise SystemExit(f"the back buffer can't be given back (DirectDraw error {error:#x})")
+        if not right:
+            raise RuntimeError(f"the back buffer is {width}x{height} with {bits} bits (red {red:#x}), not 640x480 "
+                               "with 32: check config.ini's DisplayMode and ColorMode")
+        return pitch, pixels
 
     def run_to_break(self) -> tuple[int, "win.WOW64_CONTEXT"]:
         """Run every thread until one stops on the breakpoint; the game stays stopped."""
@@ -2181,13 +2271,11 @@ class WindowsSession:
         work.mkdir(parents=True, exist_ok=True)
         tree = prepare_game_windows(game_dir, work, sound_out is not None)
         self.capture_started = 0.0
-        self.capture: "win.WindowCapture | None" = None
-        self.stops = 0
-        # `record` sets this when it takes pictures, which want the window on top.
-        self.wants_pictures = False
+        self.last_picture = b""
+        self.same = 0  # Pictures in a row with the last one's pixels.
         self.recorder: "win.SoundRecorder | None" = None
         self.process = win.Debuggee(tree / "bio2 1.10.exe", tree)
-        win.keep_awake(display=False)
+        win.keep_awake()
         try:
             self.game = DebugGame(self.process)
             self.game.on_break = self.first_break
@@ -2226,48 +2314,34 @@ class WindowsSession:
         for operand, own in self.game.repointed.items():
             if self.game.u32(operand) != own:
                 raise SystemExit("Classic REbirth's DLL was moved after its mutexes were renamed")
-        self.game.on_break = self.watch_window
-        self.watch_window()
+        win.leave_taskbar(self.process.pid)
+        self.game.on_break = self.check_sound
 
-    def watch_window(self) -> None:
-        """For pictures: once the game's window is up, capture it, and at every stop keep only
-        the capture's newest frame, since a full frame pool takes no more."""
-        if not self.wants_pictures:
-            return
-        if self.capture is None:
-            self.stops += 1
-            if self.stops % 10:
-                return
-            window = win.game_window(self.process.pid)
-            if window is None or win.client_size(window) != (640, 480):
-                return
-            try:
-                self.capture = win.WindowCapture(window)
-                # DWM composes nothing with the display off, so keep it on.
-                win.keep_awake(display=True)
-            except OSError as error:
-                raise SystemExit(f"can't capture the game's window: {error}") from None
-        self.capture.stopped()
+    def check_sound(self) -> None:
+        """End a record whose sound has stopped being captured."""
+        if self.recorder and self.recorder.error:
+            raise SystemExit(f"--sound: the capture stopped early: {self.recorder.error}")
 
     def screenshot(self, path: Path, within: float | None = None) -> None:
         """The game's 640x480 picture placed on a 1024x768 image at `FRAME_ORIGIN`, as Wine's display has it.
 
-        Until the window is up, a boot frame (which nothing compares) is skipped; a frame of
-        play that can't be taken stops the record."""
+        A boot frame (which nothing compares) is skipped where it can't be taken; a frame of play that
+        can't be stops the record."""
         from PIL import Image
 
         try:
-            if self.capture is None:
-                raise RuntimeError("the game has no window yet")
-            width, height, pixels = self.capture.picture()
+            pitch, pixels = self.game.back_buffer()
         except (OSError, RuntimeError) as error:
             if path.stem.startswith("boot"):
                 return
             raise SystemExit(f"no picture of tick {path.stem}: {error}") from None
-        if (width, height) != (640, 480):
-            raise SystemExit(f"the game's picture is {width}x{height}, not 640x480: check config.ini's resolution")
+        self.same = self.same + 1 if pixels == self.last_picture else 0
+        self.last_picture = pixels
+        if self.same == 300:
+            # Right on a still screen, wrong in play: the recorder can't tell.
+            print(f"note: 300 pictures in a row, up to tick {path.stem}, are the same", file=sys.stderr)
         screen = Image.new("RGB", (1024, 768))
-        screen.paste(Image.frombuffer("RGB", (width, height), pixels, "raw", "BGRX", 0, 1), FRAME_ORIGIN)
+        screen.paste(Image.frombuffer("RGB", (640, 480), pixels, "raw", "BGRX", pitch, 1), FRAME_ORIGIN)
         screen.save(path, compress_level=1)
 
     def idle(self, seconds: float) -> None:
@@ -2285,14 +2359,15 @@ class WindowsSession:
         """Each picture is written as it is taken, so a failed one has already stopped the record."""
 
     def close(self) -> None:
-        if self.capture:
-            self.capture.close()
         self.process.terminate()
         win.let_sleep()
         if self.recorder:
             self.recorder.close()
             if self.recorder.error:
-                print(f"--sound: the capture stopped early: {self.recorder.error}", file=sys.stderr)
+                text = f"--sound: the capture stopped early: {self.recorder.error}"
+                if sys.exc_info()[0] is None:
+                    raise SystemExit(text)
+                print(text, file=sys.stderr)  # What is already on its way out says why.
 
 
 Session = WindowsSession if WINDOWS else WineSession
@@ -2406,7 +2481,6 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
     # A prefix keeps the audio driver it was made with.
     work = work.with_name(work.name + "-sound") if args.sound else work
     session = Session(game_root(args), work, sound_out)
-    session.wants_pictures = bool(args.shot_dir and args.shot_every)
     shots = FrameEvents(args.shot_every, args.shot_events)
     # Newlines as on Linux, so that the files are the same byte for byte.
     music_log = open(trace_path.with_suffix(".music"), "w", newline="\n") if args.sound else None
@@ -3060,7 +3134,6 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
     sound_out = str(trace_path.with_suffix(".wav")) if args.sound else None
     trace_path.parent.mkdir(parents=True, exist_ok=True)
     session = Session(game_root(args), work.with_name(work.name + "-sound") if args.sound else work, sound_out)
-    session.wants_pictures = bool(args.shot_dir and args.shot_every)
     shots = FrameEvents(args.shot_every, args.shot_events)
     tick_log = open(trace_path.with_suffix(".ticks"), "w", newline="\n") if args.sound else None
     try:
