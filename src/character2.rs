@@ -4582,6 +4582,39 @@ pub(crate) mod tests {
         assert_ne!(off[0].1, off[1].1, "it flies");
     }
 
+    /// `e:view_parts_alone` adds parts to those drawn by their own place, and
+    /// `e:view_parts_with_body` takes only the parts it names from them.
+    #[test]
+    fn a_script_gives_and_takes_the_parts_drawn_by_their_own_place() {
+        let script = b"function update(e)
+            e:view_parts_alone(0x3)
+            e:view_parts_alone(0xF0)
+            e:view_parts_with_body(0x22)
+        end";
+        let mut writer = crate::pack::PackWriter::new();
+        writer.add("enemy/23/enemy.lua", script.to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::default();
+        let mut body = sherry(0);
+        body.id = 0x23;
+        body.model = 0x23;
+        body.partner = None;
+        body.work.routine = [1, 0, 0, 0];
+        let _ = run_zombie(
+            &mut GameState::default(),
+            &RoomState::default(),
+            &pack,
+            Some(&mut lua),
+            &mut body,
+            &mut crate::zombie2::Zombie::default(),
+            0,
+            &posable_model(),
+            false,
+            false,
+        );
+        assert_eq!(body.work.own_view_parts, 0xD1);
+    }
+
     /// The kicked head (`FUN_0045b870`, `Be_flg |= 0x8040`) and the arm the
     /// player pulls off with the two parts below it (`FUN_0045bd20`,
     /// `0x9280` and `0x9200`) are drawn by their own place from the tick they

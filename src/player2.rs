@@ -593,8 +593,9 @@ pub struct Work {
     pub added_parts: u32,
     /// The parts whose `Be_flg` has `0x8000`, by bit: each draws by whether
     /// its own place is in the cut's view, not the body's. A dead zombie's
-    /// legs and head, every part of a dead licker and Irons's arm as he dies
-    /// are so, and what a script's `parts_set` gives the bit.
+    /// legs and head, the head and arm that come off one, every part of a
+    /// dead licker, of the alligator and of an ivy, a vine's ends and Irons's
+    /// arm as he dies are so, and what a script's `parts_set` gives the bit.
     pub own_view_parts: u32,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
