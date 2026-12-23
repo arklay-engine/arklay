@@ -64,9 +64,12 @@ instructions ([`pos_set`](pos_set.md), [`dir_set`](dir_set.md),
 
 With `colour`, the object's texture is given up to four palettes, each its first
 one begun 16 colours further on, and the object is drawn with the next of them
-every `speed` ticks: running water, fire, or a light. Placing the object again
-adds a second colour change to it. Objects 3 to 5 of room 507 and 0 to 10 of
-room 612 are screens, which show a piece of their texture or go dark instead.
+every `speed` ticks: running water, fire, or a light. Objects in a row that share
+one texture are drawn with the palettes made for the first of them, and keep
+their colours if the first has no colour change as the room is entered. Placing
+the object again adds a second colour change to it. Objects 3 to 5 of room 507
+and 0 to 10 of room 612 are screens, which show a piece of their texture or go
+dark instead.
 
 The operands are the original's object table fields in order; the port reads
 those named above. The height and depth are two bytes each because the

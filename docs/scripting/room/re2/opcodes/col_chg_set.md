@@ -34,7 +34,8 @@ happens.
 
 Each step draws the object with the next palette made from its texture, up to
 the four that were made when the room was entered. How many were made does not
-change with `steps`: a step past them starts again from the first.
+change with `steps`: a step past them starts again from the first. In room 615
+the palette changes on every second step.
 
 ## Example
 
@@ -48,7 +49,8 @@ proc main_07
 ```
 
 Room 615 of Claire's game: as the machine makes the vaccine, the vial (object 6)
-fills with colour in seven steps of 20 ticks and stays on the last.
+fills with colour over seven steps of 20 ticks, a new palette every second one,
+and stays on the last.
 
 ## See also
 

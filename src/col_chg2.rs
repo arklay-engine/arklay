@@ -25,7 +25,8 @@ const FIRST_ROW: usize = 480;
 /// The rows a `clut` word can name from [`FIRST_ROW`].
 const ROWS: usize = 32;
 
-/// A room as `Get_room_id` gives it: the stage from 1 and the room.
+/// A room as `Get_room_id` gives it: the stage from 1 and the room. An Extreme
+/// Battle room has the stage of the room it is made from (`RoomId::re2_stage`).
 type StageRoom = (u8, u8);
 
 /// Room 615, whose vial in the machine (object 6) is made of four palettes 32
@@ -58,9 +59,8 @@ pub struct ColourChange {
     /// `+0x38`: the step last taken, as the CLUT's x it stood for (16 a
     /// step).
     x: i16,
-    /// How many palettes `Sce_col_chg_init` had made of the object's
-    /// texture (its record's `+0x138`); 0 before it, and for a work made
-    /// after it.
+    /// How many palettes the object's texture had at the last `Tex_ctr`
+    /// ([`make_palettes`]).
     palettes: u8,
     /// The palette the object's polygons were last given, once `Tex_ctr`
     /// has run.
@@ -90,20 +90,14 @@ impl ColourChange {
         self.steps = steps;
     }
 
-    /// `Col_chg_init` (`0x4CC850`), which `Sce_col_chg_init` calls on a
-    /// colour change after the room's first pass of its scripts: the
-    /// palettes `Marni_color_change` makes, as many as the work has steps
-    /// then.
-    pub fn init(&mut self, room: StageRoom) {
-        if self.mode & COLOUR == 0 {
-            return;
-        }
-        self.x = 0;
-        self.palettes = if room == LAB_MACHINE && self.object == 6 {
+    /// How many palettes `Marni_color_change` makes for this work: as many
+    /// as it has steps at the load.
+    fn makes(&self, room: StageRoom) -> u8 {
+        if room == LAB_MACHINE && self.object == 6 {
             MOST_PALETTES
         } else {
             self.steps.min(MOST_PALETTES)
-        };
+        }
     }
 
     /// `Col_chg` (`0x4CC9E0`): the step for this tick, by the mode. 0 holds
@@ -150,12 +144,13 @@ impl ColourChange {
 
     /// `Tex_ctr` (`0x4CC950`) on this work, each tick `Om_move` runs: its
     /// step, and the palette `FUN_0043e020` (`0x43E020`) gives the object's
-    /// polygons for it.
-    pub fn tick(&mut self, room: StageRoom) {
+    /// polygons for it, of the `palettes` its texture has.
+    pub fn tick(&mut self, room: StageRoom, palettes: u8) {
         if self.mode & COLOUR == 0 {
             return;
         }
         self.step();
+        self.palettes = palettes;
         let step = i32::from(self.x) / if room == LAB_MACHINE { 32 } else { 16 };
         self.shown = Some(match self.palettes {
             0 => 0,
@@ -185,10 +180,42 @@ impl ColourChange {
     }
 }
 
+/// `Sce_col_chg_init` (`0x4E4180`), after the room's first pass of its
+/// scripts: how many palettes `Marni_color_change` makes of each object's
+/// texture. It makes them for the object the texture is of, by that object's
+/// first colour change, and for no other object that shares the texture
+/// (`owners`, [`crate::objects::ObjectTable::texture_owners`]). They outlast
+/// the works: one made later finds them.
+pub fn make_palettes(changes: &mut [ColourChange], room: StageRoom, owners: &[u8]) -> Vec<u8> {
+    let mut made = vec![0; owners.len()];
+    for change in (changes.iter_mut()).filter(|change| change.mode & COLOUR != 0) {
+        change.x = 0;
+        let object = usize::from(change.object);
+        if owners.get(object) == Some(&change.object) && made[object] == 0 {
+            made[object] = change.makes(room);
+        }
+    }
+    (owners.iter())
+        .map(|&owner| made.get(usize::from(owner)).copied().unwrap_or(0))
+        .collect()
+}
+
+/// Whether CLUT row `row` of `texture` is its first begun a multiple of 16
+/// entries further on, as [`show`] makes them.
+pub fn is_first_row_turned(texture: &Texture8, row: usize) -> bool {
+    let (rows, _) = texture.palettes.as_chunks::<PALETTE_ROW_LEN>();
+    let (Some(first), Some(made)) = (rows.first(), rows.get(row).filter(|_| row > 0)) else {
+        return false;
+    };
+    (16..PALETTE_ROW_LEN).step_by(16).any(|by| {
+        first[by..] == made[..PALETTE_ROW_LEN - by] && first[..by] == made[PALETTE_ROW_LEN - by..]
+    })
+}
+
 /// The piece of its texture a screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picture {
-    /// None: [`DARK`] all over.
+    /// None: `DARK` all over.
     Off,
     /// By its CLUT row and the texel at each vertex of the model's one quad.
     Cut { row: u8, uv: [[u8; 2]; 4] },
@@ -240,7 +267,7 @@ pub enum Shown {
         adds: bool,
     },
     /// A monitor's screen. `striped` when `Marni_color_change` has painted
-    /// room 612's texture over ([`stripe`]).
+    /// room 612's texture over (`stripe`).
     Screen { picture: Picture, striped: bool },
 }
 
@@ -254,7 +281,7 @@ pub enum MadeRows {
         palettes: u8,
         apart: u8,
     },
-    /// A row of [`DARK`], and the texels painted over or not.
+    /// A row of `DARK`, and the texels painted over or not.
     Screen { dark: usize, striped: bool },
 }
 
@@ -401,10 +428,12 @@ mod tests {
 
     const ELSEWHERE: StageRoom = (3, 2);
 
+    /// The palettes over `ticks` for an object whose texture is its own.
     fn shown_over(work: &mut ColourChange, room: StageRoom, ticks: usize) -> Vec<u8> {
+        let palettes = work.makes(room);
         (0..ticks)
             .map(|_| {
-                work.tick(room);
+                work.tick(room, palettes);
                 work.shown.unwrap()
             })
             .collect()
@@ -417,11 +446,6 @@ mod tests {
     #[test]
     fn a_looping_change_goes_round_its_steps_over_at_most_four_palettes() {
         let mut work = ColourChange::new(0, 0x82, 4, 7);
-        // Before `Sce_col_chg_init` nothing was made: palette 0.
-        work.tick(ELSEWHERE);
-        assert_eq!(work.shown, Some(0));
-        let mut work = ColourChange::new(0, 0x82, 4, 7);
-        work.init(ELSEWHERE);
         let shown = shown_over(&mut work, ELSEWHERE, 56);
         let steps: Vec<u8> = shown.iter().step_by(4).copied().collect();
         assert_eq!(steps, [0, 1, 2, 3, 0, 1, 2].repeat(2));
@@ -432,7 +456,6 @@ mod tests {
         );
         // Three steps: three palettes, a tick each.
         let mut work = ColourChange::new(0, 0x82, 1, 3);
-        work.init(ELSEWHERE);
         assert_eq!(shown_over(&mut work, ELSEWHERE, 7), [0, 1, 2, 0, 1, 2, 0]);
     }
 
@@ -443,7 +466,6 @@ mod tests {
     #[test]
     fn room_615s_machine_counts_up_once_at_half_pace() {
         let mut work = ColourChange::new(6, 0x80, 20, 0);
-        work.init(LAB_MACHINE);
         assert_eq!(shown_over(&mut work, LAB_MACHINE, 3), [0, 0, 0]);
         work.set(1, 0, 20, 7);
         assert_eq!(work.mode, 0x81);
@@ -461,12 +483,9 @@ mod tests {
             })
         );
         // Another object of the room, or the same one elsewhere, is as any.
-        let mut other = ColourChange::new(5, 0x80, 20, 0);
-        other.init(LAB_MACHINE);
-        assert_eq!(other.palettes, 0);
+        assert_eq!(ColourChange::new(5, 0x80, 20, 0).makes(LAB_MACHINE), 0);
         let mut elsewhere = ColourChange::new(6, 0x82, 4, 7);
-        elsewhere.init(ELSEWHERE);
-        elsewhere.tick(ELSEWHERE);
+        elsewhere.tick(ELSEWHERE, 4);
         assert!(matches!(
             elsewhere.shown(ELSEWHERE),
             Some(Shown::Palette { apart: 16, .. })
@@ -478,26 +497,61 @@ mod tests {
     #[test]
     fn modes_3_and_4_count_up_and_back_down() {
         let mut work = ColourChange::new(0, 0x83, 2, 3);
-        work.init(ELSEWHERE);
         let shown = shown_over(&mut work, ELSEWHERE, 16);
         assert_eq!(shown, [0, 0, 1, 1, 2, 2, 1, 1, 0, 0, 1, 1, 2, 2, 1, 1]);
+    }
+
+    /// `Marni_color_change` makes palettes only for the object a texture is
+    /// of, by its first work, and all that share it draw with those. Room
+    /// D00's lower floor places object 1 alone, whose texture is object 0's:
+    /// its water stands still.
+    #[test]
+    fn the_palettes_are_made_for_the_object_the_texture_is_of() {
+        let water = |object, steps| ColourChange::new(object, 0x82, 4, steps);
+        let owners = [0, 0, 2, 2];
+        let made = |works: &mut [ColourChange]| make_palettes(works, ELSEWHERE, &owners);
+        assert_eq!(made(&mut [water(1, 4)]), [0; 4]);
+        assert_eq!(made(&mut [water(1, 4), water(0, 3)]), [3, 3, 0, 0]);
+        assert_eq!(made(&mut [water(2, 2), water(2, 4)]), [0, 0, 2, 2]);
+        assert_eq!(made(&mut [water(9, 4)]), [0; 4], "past the room's objects");
+        let mut still = water(1, 4);
+        for _ in 0..8 {
+            still.tick(ELSEWHERE, 0);
+            assert_eq!(still.shown, Some(0));
+        }
+    }
+
+    /// A made row is known for the texture's first, turned.
+    #[test]
+    fn a_made_row_is_the_first_turned() {
+        let mut asset = asset(2);
+        let palettes = Shown::Palette {
+            palette: 1,
+            palettes: 4,
+            apart: 16,
+            adds: false,
+        };
+        show(&mut asset, palettes);
+        let turned: Vec<bool> = (0..7)
+            .map(|row| is_first_row_turned(&asset.texture, row))
+            .collect();
+        assert_eq!(turned, [false, false, true, true, true, false, false]);
     }
 
     /// A texture change (`0x40`) draws nothing of its own.
     #[test]
     fn a_texture_change_shows_nothing() {
         let mut texture = ColourChange::new(0, 0x42, 4, 4);
-        texture.init(ELSEWHERE);
-        texture.tick(ELSEWHERE);
+        assert_eq!(make_palettes(&mut [texture], ELSEWHERE, &[0]), [0]);
+        texture.tick(ELSEWHERE, 0);
         assert_eq!((texture.count, texture.shown(ELSEWHERE)), (0, None));
     }
 
     fn pictures(object: u8, steps: u8, room: StageRoom, ticks: usize) -> Vec<Picture> {
         let mut work = ColourChange::new(object, 0x82, 1, steps);
-        work.init(room);
         (0..ticks)
             .map(|_| {
-                work.tick(room);
+                work.tick(room, 4);
                 match work.shown(room) {
                     Some(Shown::Screen { picture, striped }) => {
                         assert_eq!(striped, room == WALL_OF_SCREENS);
@@ -564,8 +618,7 @@ mod tests {
     fn room_60as_flames_are_added() {
         for (room, added) in [(FLAMES, true), (ELSEWHERE, false)] {
             let mut work = ColourChange::new(0, 0x82, 7, 3);
-            work.init(room);
-            work.tick(room);
+            work.tick(room, 3);
             let shown = work.shown(room).unwrap();
             assert!(matches!(shown, Shown::Palette { adds, .. } if adds == added));
             let mut asset = asset(1);

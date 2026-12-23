@@ -1157,6 +1157,12 @@ mod tests {
         assert_ne!(mesh_fingerprint(&mesh), before);
         crate::water2::turn_cells(&mut mesh.objects[0], &mut turned, 0);
         assert_eq!(mesh_fingerprint(&mesh), before);
+        // An RE2 colour change names another palette, or another texel.
+        mesh.objects[0].prims[1].clut = 1 << 6;
+        let recoloured = mesh_fingerprint(&mesh);
+        assert_ne!(recoloured, before);
+        mesh.objects[0].prims[1].uv[2] = [0, 1];
+        assert_ne!(mesh_fingerprint(&mesh), recoloured);
     }
     use crate::model::{TmdObject, TmdPrim};
     use crate::render::{EntityLightSource, Lighting};

@@ -250,6 +250,9 @@ pub struct Re2State {
     /// The room's `Cc_work`s (`0x980B00`), in the order `Obj_model_set` made
     /// them.
     pub colour_changes: Vec<crate::col_chg2::ColourChange>,
+    /// How many palettes each object's texture was given for them at the
+    /// load ([`crate::col_chg2::make_palettes`]).
+    pub colour_palettes: Vec<u8>,
     /// `mirror_set`'s plane (`0x989E75` to `0x989E7B`), which the mirrored
     /// drawing reads while `fg_status`'s 0x10000 is up. Nothing clears it: the
     /// next `mirror_set` writes over it.
@@ -842,7 +845,7 @@ pub struct Mirror {
 /// `fg_status`'s `0x2000`: `Om_move` pushed an object this tick.
 const PUSH_BIT: u8 = 18;
 /// `fg_stop`'s `0x8000000`: the objects don't move.
-const OBJECTS_STOP_BIT: u8 = 4;
+pub(crate) const OBJECTS_STOP_BIT: u8 = 4;
 /// The partner's life and `Max_life`: `saved_splayer_health` at a new game,
 /// and what `Spl_in45`, `Spcl_ret` and `Sce_heal_partner` give her.
 pub const PARTNER_LIFE: i16 = 200;
@@ -1262,6 +1265,7 @@ impl Default for Re2State {
             effect_sounds: Vec::new(),
             scroll: 0,
             colour_changes: Vec::new(),
+            colour_palettes: Vec::new(),
             mirror: Mirror::default(),
             rnd: Default::default(),
             tongue_owner: 0,
@@ -2594,6 +2598,7 @@ impl Re2State {
     /// `se_vol`'s part of it is [`SeVol::enter_room`].
     pub fn reset_mask_groups(&mut self) {
         self.colour_changes.clear();
+        self.colour_palettes.clear();
         self.banks[MASK_BANK..MASK_BANK + MASK_BANKS].fill([u32::MAX; 8]);
         self.banks[usize::from(ROOM_BANK)][0] = 0;
         self.vars[ROOM_VARS[0]] = 0xFFFF;
