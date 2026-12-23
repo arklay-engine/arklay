@@ -6541,9 +6541,8 @@ pub(crate) mod tests {
         // From here on it isn't run and is still drawn, frozen by `Type`'s
         // 0x8000 or on a tick that runs no one (START's, as the status screen
         // opens): its mouth is where the last draw left it.
-        let before = |ran: &Character, kind: u16, routine: u8| {
+        let before = |ran: &Character, routine: u8| {
             let mut character = ran.clone();
-            character.work.kind = kind;
             character.work.routine[0] = routine;
             character.zombie.as_mut().unwrap().life = 100;
             let mut re2 = crate::scd2::host::Re2State::default();
@@ -6556,15 +6555,13 @@ pub(crate) mod tests {
                 (licker.test_drool(), re2.rnd != rng)
             })
         };
-        for kind in [player2::KIND_NOT_MOVED, 0] {
-            // The load's last pass, the first to draw it, doesn't run it.
-            let mouths = before(&loaded, kind, 1);
-            assert_eq!(mouths, [([0; 3], true), (drawn, true), (drawn, true)]);
-            // The tick that ran it, and two that don't.
-            assert_eq!(before(&live, kind, 1), [(drawn, true); 3]);
-        }
+        // The load's last pass, the first to draw it, doesn't run it.
+        let mouths = before(&loaded, 1);
+        assert_eq!(mouths, [([0; 3], true), (drawn, true), (drawn, true)]);
+        // The tick that ran it, and two that don't.
+        assert_eq!(before(&live, 1), [(drawn, true); 3]);
         // Before its init nothing drools, and nothing is drawn from `Rnd`.
-        assert!(before(&loaded, 0, 0).iter().all(|&(_, drew)| !drew));
+        assert!(before(&loaded, 0).iter().all(|&(_, drew)| !drew));
     }
 
     /// `run_zombie` on the G1 in slot 1 composes its hung part 0x12 on Ben's

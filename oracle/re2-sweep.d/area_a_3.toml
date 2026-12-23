@@ -1640,7 +1640,7 @@ setup = { pos = [-4210, 0, -13920], angle = 0, health = 200, rnd = 6114, camera 
 requires = ["room == 3:8"]
 record = "--start claire --rush 328 --warp 308:-4210:0:-13920:0:2"
 expect = "match"
-frame_mean = 2.83
+frame_mean = 2.76
 reached = "yes"
 
 [[run]]

@@ -269,7 +269,7 @@ setup = { pos = [1528, 0, -15137], angle = 1472, health = 200, rnd = 6114, camer
 requires = ["room == 3:8"]
 record = "--start claire --rush 328 --warp 308:1528:0:-15137:1472:0"
 expect = "match"
-frame_mean = 1.99
+frame_mean = 1.92
 
 [[run]]
 name = "sweep_309_leon_a_probe"

@@ -3425,7 +3425,7 @@ setup = { pos = [-26400, -18000, -4320], angle = 2078, health = 200, rnd = 6114,
 requires = ["room == 6:20"]
 record = "--start claire --rush 328 --warp 60E:-26400:-18000:-4320:2078:0"
 expect = "match"
-frame_mean = 0.03
+frame_mean = 0.02
 reached = "no"
 
 [[run]]
