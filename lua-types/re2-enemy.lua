@@ -1939,6 +1939,10 @@ function Re2EnemyApi:work0_point(part, x, y, z) end
 ---@return integer?
 function Re2EnemyApi:work0_angle() end
 
+---`enemy_work[0]`'s `Life`, or `nil` where the body doesn't see it.
+---@return integer?
+function Re2EnemyApi:work0_life() end
+
 ---`enemy_work[0]`'s place (`Pos_x`, `Pos_y`, `Pos_z`), or `nil`s where the body doesn't see it.
 ---@return integer? x
 ---@return integer? y

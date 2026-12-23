@@ -378,6 +378,13 @@ pub fn player_held(
         .filter(|character| character.id == crate::zombie2::G3_ID)
         .and_then(|character| character.zombie.as_ref())
         .and_then(|zombie| zombie.g3_grip());
+    let work0 = game
+        .re2
+        .characters
+        .0
+        .first()
+        .and_then(|character| character.as_deref())
+        .map_or([0; 3], |character| character.body.pos);
     let re2 = &mut game.re2;
     let mut held = player2::Held {
         holder,
@@ -386,6 +393,7 @@ pub fn player_held(
         holder_id,
         holder_move_cnt,
         holder_grip,
+        work0,
         draw_buffer: re2.draw_buffer,
         rnd: &mut re2.rnd,
         life: &mut game.entities[0].health,
@@ -1138,6 +1146,7 @@ fn run_zombie(
             parts: other.work.drawn_parts.clone(),
             angle: other.body.angle,
             pos: other.body.pos,
+            life: other.zombie.as_ref().map_or(0, |zombie| zombie.life),
         });
     let works = (0..SPLAYER_SLOT)
         .map(|other| {
