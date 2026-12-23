@@ -1363,12 +1363,13 @@ mod tests {
             free_cam().view = Some(FreeView {
                 eye: [0.0; 3],
                 target: [0.0, 0.0, 1000.0],
-                focal: 200,
+                focal: 300,
                 roll: 0,
                 room,
             });
             let camera = view_camera(cut, room, true);
             free_cam().view = None;
+            assert_eq!(camera.fov, 300, "the view's, not the cut's");
             camera
         };
         let (from, to) = ([0; 3], [0, 0, 1000]);
