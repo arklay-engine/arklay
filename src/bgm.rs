@@ -685,6 +685,7 @@ fn apply_re2_music(mixer: &mut Mixer, game: &mut GameState, cache: &mut BgmCache
             mixer.stop_bgm_channel(index);
             if let Some(wav) = channel.track.and_then(|track| cache.load(pack, track)) {
                 mixer.load_bgm_channel(index, wav, true);
+                mixer.set_bgm_channel_summed(index, channel.mono);
                 mixer.set_bgm_channel_kind(
                     index,
                     if index < BGM_CHANNELS {
@@ -1177,6 +1178,39 @@ mod tests {
             !mixer.bgm_channel_playing(1),
             "the non-looping cue must stop at its buffer's end"
         );
+    }
+
+    /// `main06`, which RE 2 loads in one channel, plays the sum of its two,
+    /// and in stereo once a film's end has made its buffer again.
+    #[test]
+    fn re2_a_listed_main_plays_its_channels_added() {
+        let mut stereo = wav_bytes(&[1000, 3000].repeat(64));
+        stereo[22] = 2;
+        stereo[32] = 4;
+        let (_path, pack) = pack_with_se(0x006, &stereo);
+        let mut game = game_for(RoomId::parse("2020").unwrap());
+        game.is_re2_room = true;
+        let word = crate::bgm2::RoomMusic::from_word(0xff06);
+        let place = game.re2_music_place();
+        game.re2.music.enter_room(word, place);
+        let mut mixer = Some(Mixer::capture());
+        apply_live(&mut mixer, &mut game, &mut BgmCache::default(), &pack);
+        let played = |mixer: &mut Option<Mixer>| {
+            let mixer = mixer.as_mut().unwrap();
+            mixer.take_captured();
+            mixer.capture_frames(1, false);
+            let out = mixer.captured().unwrap();
+            [0, 2].map(|at| f32::from(i16::from_le_bytes([out[at], out[at + 1]])))
+        };
+        let gain = crate::se2::volume_gain(game.re2.music.channels[0].volume);
+        let near = |got: [f32; 2], want: [f32; 2]| {
+            let close = |side: usize| (got[side] - want[side] * gain).abs() < 1.5;
+            assert!(close(0) && close(1), "{got:?}, {want:?} at {gain}");
+        };
+        near(played(&mut mixer), [4000.0; 2]);
+        game.re2.music.ss_init2();
+        mixer.as_mut().unwrap().set_bgm_channel_summed(0, false);
+        near(played(&mut mixer), [1000.0, 3000.0]);
     }
 
     #[test]

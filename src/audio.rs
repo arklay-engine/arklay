@@ -571,6 +571,10 @@ pub(crate) struct BgmChannel {
     /// A two-channel track: the original's DirectSound buffers keep a stereo
     /// track's two channels, and its pan lowers one of them.
     stereo: bool,
+    /// A stereo track that RE 2 loads in one channel
+    /// ([`crate::bgm2::main_mono`]): its converter adds the two, and doesn't
+    /// average them.
+    summed: bool,
     gain: f32,
     pan: f32,
     looping: bool,
@@ -585,6 +589,7 @@ impl BgmChannel {
             pcm,
             pos: 0,
             stereo: false,
+            summed: false,
             gain: 1.0,
             pan: 0.0,
             looping,
@@ -602,13 +607,18 @@ impl BgmChannel {
         }
     }
 
-    /// The left and right samples of the frame at `pos`.
+    /// The left and right samples of the frame at `pos`. A stereo track
+    /// loaded in one channel ([`Self::summed`]) plays its channels' sum on
+    /// both sides, held to 16 bits.
     fn frame(&self) -> (f32, f32) {
         if self.stereo {
-            (
-                f32::from(self.pcm[self.pos * 2]),
-                f32::from(self.pcm[self.pos * 2 + 1]),
-            )
+            let left = self.pcm[self.pos * 2];
+            let right = self.pcm[self.pos * 2 + 1];
+            if self.summed {
+                let sum = f32::from(left.saturating_add(right));
+                return (sum, sum);
+            }
+            (f32::from(left), f32::from(right))
         } else {
             let sample = f32::from(self.pcm[self.pos]);
             (sample, sample)
@@ -776,6 +786,12 @@ impl MixState {
     /// BGM's two above its main's three.
     pub(crate) const BGM_CHANNELS: usize = 5;
 
+    /// Whether BGM channel `index`'s track plays as one channel.
+    #[cfg(test)]
+    pub(crate) fn bgm_channel_summed(&self, index: usize) -> Option<bool> {
+        Some(self.bgm_channels.get(index)?.as_ref()?.summed)
+    }
+
     /// Number of one-shot voices currently sounding.
     #[cfg(test)]
     pub(crate) fn active_sfx(&self) -> usize {
@@ -790,6 +806,13 @@ impl MixState {
             return;
         }
         self.bgm_channels[index] = (!pcm.is_empty()).then(|| BgmChannel::new(pcm, looping));
+    }
+
+    /// Play channel `index`'s stereo track as the sum of its channels, or not.
+    pub(crate) fn set_bgm_channel_summed(&mut self, index: usize, summed: bool) {
+        if let Some(Some(channel)) = self.bgm_channels.get_mut(index) {
+            channel.summed = summed;
+        }
     }
 
     /// [`MixState::load_bgm_channel`] for interleaved stereo `pcm`.
@@ -1388,6 +1411,13 @@ impl Mixer {
             self.state.load_bgm_channel(index, mono, looping);
         }
         self.resume();
+    }
+
+    /// Whether BGM channel `index`'s stereo track plays as one channel, the
+    /// sum of its two, as RE 2 loads some of its mains
+    /// ([`crate::bgm2::main_mono`]).
+    pub fn set_bgm_channel_summed(&mut self, index: usize, summed: bool) {
+        self.state.set_bgm_channel_summed(index, summed);
     }
 
     /// Stop BGM channel `index`, rewinding it and keeping its buffer loaded.
@@ -2841,5 +2871,31 @@ mod tests {
             stereo.iter().any(|&(left, right)| left != right),
             "load_bgm_channel keeps the track's two channels"
         );
+
+        // RE 2's one-channel load: the two channels' sum, not
+        // their average.
+        let level = |frames: &[(i16, i16)]| {
+            let &(left, right) = frames.iter().find(|frame| frame.0 != 0).unwrap();
+            assert!(frames.iter().all(|frame| frame.0 == frame.1));
+            assert_eq!(left, right);
+            left
+        };
+        let own = stereo.iter().map(|frame| frame.0).max().unwrap();
+        mixer.set_bgm_channel_summed(0, true);
+        let summed = level(&played(&mut mixer)[64..]);
+        assert_eq!(i32::from(summed), -2 * i32::from(own), "1000 - 3000");
+        // The run's MONO leaves a track in one channel at its level.
+        mixer.capture_frames(64, true);
+        let all = played(&mut mixer);
+        assert_eq!(level(&all[128..192]), summed, "under MONO");
+        mixer.set_bgm_channel_summed(0, false);
+        let all = played(&mut mixer);
+        assert_eq!(all[256..], stereo[..64], "in stereo again");
+        // Held to 16 bits before the gain.
+        let loud: Vec<i16> = vec![30000; 128];
+        let mut channel = BgmChannel::new(loud, true);
+        channel.stereo = true;
+        channel.summed = true;
+        assert_eq!(channel.frame(), (32767.0, 32767.0));
     }
 }
