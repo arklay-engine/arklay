@@ -17967,7 +17967,7 @@ mod tests {
                 "set_damage_cnt",
             ];
             let idle = "w.r = { [0] = 1, 0, 1, 0 } w.vars[1] = 1 w.timers[0] = 0x45
-                        POS = { 9001, 0, 0 } DIST = 5999 PL_LIFE = 0 ";
+                        POS = { 9001, 0, 0 } DIST = 5999 PL_LIFE = 0 ANGLE = 0x300 ";
             let kill = |setup: &str| {
                 let (lua, log) = body(&[idle, setup].concat(), 1, &names);
                 let state: Vec<i64> = eval(
@@ -17989,15 +17989,17 @@ mod tests {
                     "pl_set_sub1()",
                     "set_damage_cnt(128)",
                     "pl_or_be_flg(4098)",
-                    "pl_set_timer(1,2048)",
+                    "pl_set_timer(1,2816)",
                     "sound(6)",
                     "null_pos_set(0)",
                     "joint(512)"
                 ]
             );
             assert_eq!(state, [4, 1, 4, 1, 0x80, 0x1000]);
+            // The lunge's wait (`+0x229`) keeps the core from starting it
+            // where the idle's own choice doesn't.
             for miss in [
-                "POS = { 9000, 0, 0 } DIST = 6000",
+                "POS = { 9000, 0, 0 } w.vars[11] = 2",
                 "DIST = 6000",
                 "TURN = 0x80",
                 "PL_DC = 1",
@@ -18060,6 +18062,7 @@ mod tests {
                 ]
             );
             assert_eq!(state, [1, 0, 0, 1, 5]);
+            assert_eq!(kill("MOVE_CNT = 16", 1).1[4], 5 + 2, "and the eyes' two");
             assert_eq!(kill("MOVE_CNT = 29", 1).1[4], 5);
             for dry in ["MOVE_CNT = 15", "MOVE_CNT = 30"] {
                 assert_eq!(kill(dry, 1).1[4], 0, "{dry}");
@@ -18127,6 +18130,11 @@ mod tests {
             let (log, state) = back(&near);
             assert_eq!(log[3], "set_slot_routines(2,1,3,0,0)");
             assert_eq!(state[5], 0, "the mood within 7000");
+            let at = [first, "w.draws = { 1, 0x0E, 1, 2, 5 } DIST = 7000"].concat();
+            assert_eq!(back(&at).1[5], 7);
+            // Past its two steps it does nothing but hold off the hits.
+            let (log, state) = back("w.r[2] = 2 w.timers[0] = 7");
+            assert_eq!((log.len(), state[2], state[6], state[8]), (0, 7, 9000, 2));
             let (log, state) = back(&[first, "w.vars[10] = 0xFF"].concat());
             assert_eq!((log.len(), state[9]), (3, 2), "no tentacle is free");
             // Between the 32nd ticks it only moves.
@@ -18216,8 +18224,8 @@ mod tests {
 
         /// `Em37_K_mv02`, a mode nothing starts: the core's `+0x10` word
         /// swings by a speed from 0x24 that changes by 4 a tick, the other
-        /// way after 11 ticks, then after 10, and one fewer each time; when
-        /// there are none left it is the sway's turn.
+        /// way after 11 ticks, after 11 more, then 10, and one fewer each
+        /// time; when there are none left it is the sway's turn.
         #[test]
         fn the_cores_shudder_swings_less_each_time() {
             let state = "return { w.vars[0], w.vars[1], w.vars[2], w.vars[3], w.vars[4],

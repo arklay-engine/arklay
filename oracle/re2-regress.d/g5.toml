@@ -227,7 +227,7 @@ record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 20"
 
 # The body backs off (its routine 3), under HARD: as g5_stab_704, but the player stops at x 17551. The stab lands
 # on 2395 and the core bites on 2502; the idle's end, on 2507, chooses routine 3: from 2508 the body goes back
-# along x, faster by one a tick to 49 and slower again, from 9972 to 7522 by 2604, sending a tentacle to strike
+# along x, faster by one a tick to 49 and slower again, from 9972 to 7522 by 2605, sending a tentacle to strike
 # every 32 ticks (2508, 2540, 2572 and 2604; one lands on 2612), and its clip ends on 2657. The idle's core bites
 # on 2662, which leaves the player no life, and on 2749 the core's sway, where it would lunge, starts the kill
 # instead (the body stands at 8322, short of the 9000 its own choice needs): clip 9 from 2750 to 2915, then clip 2

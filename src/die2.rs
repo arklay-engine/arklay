@@ -187,6 +187,10 @@ impl DieLight {
 pub struct DieBodies {
     pub player_angle: u16,
     pub player_parts: Vec<Option<[i32; 3]>>,
+    /// Whatever has hold of the player now (`pEnemy_ptr`), which
+    /// `Die_move_set_cut` reads again: G5's body takes the player a tick
+    /// after its core has started the game over.
+    pub killer: Option<DieKiller>,
     pub killer_angle: Option<u16>,
     pub killer_parts: Vec<Option<[i32; 3]>>,
     pub ally: Option<DieAlly>,
@@ -416,7 +420,9 @@ fn wait_row(killer: DieKiller) -> usize {
 
 impl Die {
     /// `killer` is the id of whatever had hold of the player, when something
-    /// did: `fg_system`'s `0x100`.
+    /// did: `fg_system`'s `0x100`. `Die_move_fade_out` takes the wait from
+    /// it; the camera's row and the pause are `Die_move_set_cut`'s, from
+    /// whatever holds the player by then ([`DieBodies::killer`]).
     pub fn new(killer: Option<DieKiller>, arrange: bool) -> Self {
         let held = killer.is_some();
         let (wait, pause) = killer.map_or((0, PAUSES[ZOMBIE_ROW]), |killer| {
@@ -498,6 +504,10 @@ impl Die {
     fn set_cut(&mut self, bodies: &DieBodies) {
         self.count = 0;
         let spiral = if self.held {
+            if let Some(killer) = bodies.killer {
+                self.row = killer_row(killer);
+                self.pause = PAUSES[self.row];
+            }
             let row = SPIRAL_ROWS[self.row];
             // `Cdir_ck(pPl, killer)`.
             let with = bodies.killer_angle.is_some_and(|killer| {
@@ -1433,6 +1443,35 @@ mod tests {
         assert_eq!((own.row, own.wait, own.pause), (12, 95, 81));
         let g3 = Die::new(held(0x33), false);
         assert_eq!((g3.row, g3.wait, g3.pause), (7, 84, 86));
+    }
+
+    /// `Die_move_set_cut` looks the killer up again: a game over that one
+    /// of G5's tentacles' holds started (no row of its own: the first, and
+    /// its wait) circles G5's part 0 from 8600 out once the body has the
+    /// player, and pauses as its row says.
+    #[test]
+    fn the_cut_takes_the_row_of_whatever_holds_the_player_by_then() {
+        let mut die = Die::new(held(0x37), false);
+        assert_eq!((die.row, die.wait, die.pause), (0, 180, 91));
+        let bodies = DieBodies {
+            player_parts: vec![Some([1000, -500, 2000])],
+            killer: held(0x36),
+            killer_angle: Some(0),
+            killer_parts: vec![Some([9000, -300, -23400])],
+            ..DieBodies::default()
+        };
+        die.set_cut(&bodies);
+        assert_eq!((die.row, die.wait, die.pause), (13, 180, 85));
+        let spiral = die.spiral.unwrap();
+        assert_eq!(spiral.row, 13);
+        assert_eq!(spiral.view.target, [9000, -300 - 300, -23400]);
+        // With nothing holding them by then it keeps the row it started on.
+        let mut die = Die::new(held(0x22), false);
+        die.set_cut(&DieBodies {
+            player_parts: vec![Some([1000, -500, 2000])],
+            ..DieBodies::default()
+        });
+        assert_eq!((die.row, die.pause), (2, 96));
     }
 
     fn ally_bodies() -> DieBodies {

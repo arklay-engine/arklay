@@ -356,12 +356,12 @@ local function scene(e)
     end
 end
 
--- `Em36_set_em37_1set`: the routines of tentacle `k`, and of all four.
 -- `n - 2 * Rnd`.
 local function jitter(e, n)
     return n - 2 * e:rnd()
 end
 
+-- `Em36_set_em37_1set`: the routines of tentacle `k`, and of all four.
 local function arm_set(e, k, one, two)
     e:set_slot_routines(k + 1, 1, one, two, 0)
 end
@@ -628,8 +628,10 @@ end
 -- from the base the clip starts at), out of the pushes and the walls, to be
 -- turned to face it; the body stands where its clip puts it
 -- (`Null_pos_set`), with sounds at the start and on frame 10, and blood on
--- its part 4 on frames 16 to 29 (five `Rnd`s each). Then clip 2 for 150
--- ticks, after which the core, once it is in under 6000, sways again.
+-- its part 4 on frames 16 to 29 (five `Rnd`s each). Then clip 2, which
+-- plays on: once 150 ticks of it have gone, every tick that finds the core
+-- in under 6000 puts it at the start of its sway (whose first step draws a
+-- `Rnd`).
 local function kill(e)
     local two = e:routine(2)
     if two == 0 then
@@ -1455,7 +1457,8 @@ end
 
 -- `Em37_K_mv02`, a shudder nothing starts: the core's `+0x10` word swings
 -- by a speed that starts at 0x24 and changes by 4 a tick, the other way
--- after 11 ticks, then 10, and one fewer each time, to the sway.
+-- after 11 ticks, after 11 more, then 10, and one fewer each time, to the
+-- sway.
 local function shudder(e)
     local step = e:var(K_STEP)
     if step == 0 then
@@ -1488,8 +1491,9 @@ end
 -- `Em37_K_mv04`, the core as the body kills. It draws back, faster by 0x20
 -- a tick (from 0x400 if it was shaking), to -4048 (step 1). Then it jerks
 -- out past 10000 (step 2), where it bleeds twice from part 4 with a sound
--- (thirteen `Rnd`s), and in again, faster by a `Rnd` each tick, to a depth
--- five `Rnd`s choose (step 3), from which a `Rnd` sends it out again.
+-- (thirteen `Rnd`s: one of them is what it gains each tick on the way in,
+-- and five the depth it goes in to), and in again to that depth (step 3),
+-- from which a `Rnd` sends it out again.
 local function gorge(e)
     local step = e:var(K_STEP)
     if step == 0 then

@@ -6022,6 +6022,10 @@ impl GameSession {
                 .iter()
                 .map(|part| part.map(|matrix| matrix.t))
                 .collect(),
+            killer: killer.map(|character| crate::die2::DieKiller {
+                id: character.id,
+                kind: character.work.kind,
+            }),
             killer_angle: killer.map(|character| character.body.angle),
             killer_parts: killer
                 .and_then(|character| character.zombie.as_ref())
