@@ -3654,6 +3654,93 @@ pub(crate) mod tests {
         assert_eq!((touch(&game), boxes.be_flg), (0, 0xA));
     }
 
+    /// What a tentacle's script reads of its parts and writes of its boxes.
+    /// `e:drawn_part_point` gives a part where the last draw left it, until
+    /// `e:compose_parts` composes the parts whole from this tick's pose,
+    /// which `e:turn_part`'s turn of a part bends and keeps bent while no
+    /// frame writes the part. `e:set_box` puts a box at a place with its
+    /// width and height, and makes the boxes up to it.
+    #[test]
+    fn a_tentacles_script_reads_its_drawn_parts_until_it_composes_them() {
+        use crate::zombie2::{G5_ARM_ID, Zombie};
+        let model = posable_model();
+        let script = "
+            function update(e)
+                local step = e:var(0)
+                if step == -1 then
+                    e:clip(0, 0, 0)
+                    e:joint(0x100)
+                    return
+                end
+                if step == 2 then e:turn_part(1, 0, 0, 0x400) end
+                if step >= 1 then e:compose_parts() end
+                local x, y, z = e:drawn_part_point(2, 0, 0, 0)
+                e:set_var(1, x) e:set_var(2, y) e:set_var(3, z)
+                e:set_box(0, x, y, z, 500, 400)
+                e:set_box(2, 1, 2, 3, 600, 700)
+            end";
+        let mut writer = crate::pack::PackWriter::new();
+        writer
+            .add("enemy/37/enemy.lua", script.as_bytes().to_vec())
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut arm = sherry(0);
+        arm.id = G5_ARM_ID;
+        arm.model = G5_ARM_ID;
+        arm.partner = None;
+        arm.body.pos = [1000, 0, 2000];
+        arm.body.angle = 0;
+        arm.work.routine = [1, 0, 0, 0];
+        let mut zombie = Zombie::default();
+        let room = RoomState::default();
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None, None];
+        let mut read = |arm: &mut Character, zombie: &mut Zombie, step: i32| {
+            zombie.set_var(0, step);
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                &mut game, &room, &pack, lua, arm, zombie, 1, &model, false, false,
+            );
+            [zombie.vars()[1], zombie.vars()[2], zombie.vars()[3]]
+        };
+        // Its clip's first frame poses it. Then it reads the parts as the
+        // draw left them, wherever that was.
+        read(&mut arm, &mut zombie, -1);
+        zombie.drawn = (0..4)
+            .map(|part| {
+                Some(player2::Matrix {
+                    m: player2::rot_matrix([0; 3]),
+                    t: [5000 + part, -40, 60],
+                })
+            })
+            .collect();
+        assert_eq!(read(&mut arm, &mut zombie, 0), [5002, -40, 60]);
+        assert_eq!(zombie.atd.at, [5002, -40, 60]);
+        assert_eq!(
+            (zombie.atd.at_w, zombie.atd.at_h, zombie.atd.w),
+            (500, 400, 500)
+        );
+        assert_eq!(zombie.more_atd.len(), 2);
+        let third = zombie.more_atd[1];
+        assert_eq!((third.at, third.at_w, third.at_h), ([1, 2, 3], 600, 700));
+        // Composed: straight up from where it stands, each part 100 on.
+        let straight = read(&mut arm, &mut zombie, 1);
+        assert_eq!((straight[0], straight[2]), (1000, 2000));
+        assert!(straight[1] <= -200, "{straight:?}");
+        // Part 1 turned a quarter about z: part 2 is 100 to its side.
+        let bent = read(&mut arm, &mut zombie, 2);
+        assert_eq!(
+            ((bent[0] - 1000).abs(), bent[1], bent[2]),
+            (100, straight[1] + 100, 2000)
+        );
+        // The turn stays while no frame of a clip writes the part.
+        assert_eq!(read(&mut arm, &mut zombie, 1), bent);
+        // The tick's end leaves the parts for the draw as they are posed,
+        // bend and all, which the next tick reads.
+        assert_eq!(read(&mut arm, &mut zombie, 0), bent);
+    }
+
     /// The body runs before the player's bolts fly, and is drawn after: they
     /// have its place from this tick and its parts from the last.
     #[test]

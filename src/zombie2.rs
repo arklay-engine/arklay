@@ -2364,15 +2364,17 @@ impl Em<'_, '_, '_> {
         }
         let arm = self.mover.tick.id == G5_ARM_ID;
         // `Em_37` runs its `Type` 8 work's boxes before anything else.
-        if !arm || self.kind() != G5_ARM_BOXES {
-            if self.z.damage_cnt & 0x7F != 0 {
-                self.z.damage_cnt -= 1;
-            }
+        if (!arm || self.kind() != G5_ARM_BOXES) && self.z.damage_cnt & 0x7F != 0 {
+            self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
         self.z.parts = self.mover.posed_parts();
         if arm {
-            // A part no draw has placed yet is where its pose puts it.
+            // Its boxes are on the parts as the last draw left them
+            // (`Workm`). One no draw has placed yet keeps its pose's place
+            // here, where the original's is still zero: only on the tick of
+            // its init, when it has no box (`nOba` 0) and the work with its
+            // outer boxes isn't made yet.
             for (part, posed) in self.z.parts.iter_mut().enumerate() {
                 if let Some(drawn) = self.z.drawn.get(part).copied().flatten() {
                     *posed = Some(drawn);

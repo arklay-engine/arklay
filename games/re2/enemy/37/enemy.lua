@@ -162,6 +162,14 @@ local function init(e)
     end
 end
 
+-- Bits of the `Be_flg` of the work with its outer boxes.
+local function box_work_bits(e, clear, set)
+    local other = e:var(BOXES)
+    if other ~= 0 then
+        e:slot_be_bits(other, clear, set)
+    end
+end
+
 local function point(e, dir)
     e:set_cdir(dir[1], dir[3])
     e:set_angle(dir[2])
@@ -653,7 +661,7 @@ local function held(e)
         e:set_cdir(0, 0)
         e:clip(0xD, 0, 0)
         e:set_be_flg(e:be_flg() | 2)
-        e:slot_be_bits(e:var(BOXES), 0, 2)
+        box_work_bits(e, 0, 2)
         e:set_var(LEN, 0x1000)
         if e:sce_free(0) & 1 ~= 0 then
             e:set_routine(2, 1)
@@ -667,7 +675,7 @@ local function held(e)
         e:set_var(ROOT_MODE, 0)
         e:set_var(LEN, 0)
         e:set_be_flg(e:be_flg() & ~2)
-        e:slot_be_bits(e:var(BOXES), 2, 0)
+        box_work_bits(e, 2, 0)
     end
 end
 
@@ -708,6 +716,7 @@ local function die(e)
         e:set_angle(0)
         e:slot_var_bits(0, BODY_BUSY, 0, 0x10 << e:var(K))
         e:set_be_flg(e:be_flg() | 2)
+        box_work_bits(e, 0, 2)
         two = 1
     end
     if two == 1 then
@@ -870,7 +879,10 @@ end
 -- `Oba_ck_hit` from the player does nothing, as its `Be_flg` has 4): the
 -- player's own pushes find them, once the whip has given it `nOba`. The
 -- work with the outer boxes is told where parts 3, 2 and 1 are and put in
--- play for this tick, pushing no further than 100 if this one does.
+-- play for this tick, pushing no further than 100 if this one does. (On
+-- the tick the init makes that work these writes find no work yet and are
+-- dropped: it is made in play, and with every place 0, which is what the
+-- original's parts read before their first draw.)
 local function boxes(e)
     local x0, y0, z0 = part_at(e, 0)
     local x1, y1, z1 = part_at(e, 1)

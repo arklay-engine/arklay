@@ -17549,7 +17549,8 @@ mod tests {
         }
 
         /// `Em37_mv0e_br`'s steps 0 to 3: the tentacle shows, straight, out
-        /// of the pushes and marked in the body's field; it grows by
+        /// of the pushes with the work of its outer boxes (`Be_flg`'s 2 on
+        /// both) and marked in the body's field; it grows by
         /// 0x100 a tick, onto one of clips 17 to 20 past half out, and full
         /// out lets go of the body on clip 17 or 18 for 100 to 131 ticks,
         /// then falls on clip 19 or 20. It bleeds on every second, fourth
@@ -17582,6 +17583,25 @@ mod tests {
             );
             let shown: Vec<i64> = eval(&lua, "return { w.be, HIDDEN, ANGLE, CDIR[1], CDIR[2] }");
             assert_eq!(shown, [0xE, 0, 0, 0, 0]);
+            // Its outer boxes' work takes the 2 before the tick's end puts
+            // it in play, and only on the death's first tick.
+            let boxed = "w.r = { [0] = 1, 14, 0, 0 } w.vars[0] = 2 w.vars[1] = 1 w.vars[6] = 7 ";
+            let (_, log) = arm(boxed, 2, &["slot_be_bits"]);
+            assert_eq!(
+                log,
+                [
+                    "slot_be_bits(7,0,2)",
+                    "slot_be_bits(7,1048576,1)",
+                    "slot_be_bits(7,1048576,1)"
+                ]
+            );
+            // With no such work nothing is written (slot 0 is the body's).
+            let (_, log) = arm(
+                "w.r = { [0] = 1, 14, 0, 0 } w.vars[1] = 1",
+                1,
+                &["slot_be_bits"],
+            );
+            assert_eq!(log, Vec::<String>::new());
             let half = "w.r[2] = 1 w.vars[4] = 0x800 MOVE_CNT = 2 w.draws = { 6, 1, 2, 3, 1, 4 }";
             let (log, state) = step(half);
             assert_eq!(
