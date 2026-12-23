@@ -2682,13 +2682,15 @@ impl Mover<'_, '_> {
         }
     }
 
+    /// The keys' turn (`pl_br_01`, `0x4d9fa0`, and the other moves'), which
+    /// adds to `Cdir_y` and masks nothing: the word is 16 bits.
     fn turn(&mut self, key: u16, rates: &[u16; 3]) {
         let rate = rates[usize::from(self.work.d_life_u)];
         if key & KEY_RIGHT != 0 {
-            self.player.angle = self.player.angle.wrapping_add(rate) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_add(rate);
         }
         if key & KEY_LEFT != 0 {
-            self.player.angle = self.player.angle.wrapping_sub(rate) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_sub(rate);
         }
     }
 
@@ -4223,12 +4225,14 @@ impl Mover<'_, '_> {
         self.work.hokan = FULL_BLEND;
     }
 
+    /// The keys' turn while aiming (`pl_mv05_w1_t0`, `0x4d5020`, and the
+    /// aim's other states), on the whole word as [`Self::turn`]'s.
     fn aim_turn(&mut self, key: u16, rate: u16) {
         if key & KEY_LEFT != 0 {
-            self.player.angle = self.player.angle.wrapping_sub(rate) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_sub(rate);
         }
         if key & KEY_RIGHT != 0 {
-            self.player.angle = self.player.angle.wrapping_add(rate) & 0x0FFF;
+            self.player.angle = self.player.angle.wrapping_add(rate);
         }
     }
 
@@ -8725,8 +8729,11 @@ impl Mover<'_, '_> {
     }
 }
 
+/// `Cdir_y += Sce_free0` (or `Sce_free1`), as `Spl_sce_mv00` and
+/// `Spl_sce_mv04` do it: the word isn't masked, and a room's script reads
+/// it back past 0x1000 (room 704's `main_06` turns until it is over 4096).
 fn turned(angle: u16, by: i16) -> u16 {
-    angle.wrapping_add(by as u16) & 0x0FFF
+    angle.wrapping_add(by as u16)
 }
 
 /// `Sce_Damage`: the player stands in a damage area whose box is
@@ -14345,6 +14352,40 @@ mod tests {
         }
     }
 
+    /// The keys' turns add to `Cdir_y` and mask nothing, walking
+    /// (`pl_br_01`) and aiming (`pl_mv05_w1_t0`): a turn to the left
+    /// through 0 leaves the word just under 0x10000, and one to the right
+    /// through 0x1000 goes past it.
+    #[test]
+    fn the_keys_turns_keep_the_facings_whole_word() {
+        let left = |input: Input| Input {
+            right: false,
+            left: true,
+            ..input
+        };
+        for (from, right, to) in [(0x0FF0, true, 0x1018), (0x10, false, 0xFFE8)] {
+            let mut setup = Setup::new(50);
+            setup.work.routine[2] = 0;
+            setup.player.angle = from;
+            setup.tick(input(true, false, false), 200);
+            assert_eq!(setup.work.routine[1], MOVE_FORWARD);
+            let turn = input(true, true, false);
+            setup.tick(if right { turn } else { left(turn) }, 200);
+            assert_eq!(setup.player.angle, to, "walking from {from:#x}");
+        }
+        for (from, right, to) in [(0x0FF0, true, 0x1010), (0x10, false, 0xFFF0)] {
+            let mut setup = armed(true, false);
+            setup.player.angle = from;
+            let turn = Input {
+                right: true,
+                ..aiming(false, false)
+            };
+            setup.tick(if right { turn } else { left(turn) }, 200);
+            assert_eq!(setup.work.routine, [MODE_MOVE, MOVE_AIM, 0, 1]);
+            assert_eq!(setup.player.angle, to, "aiming from {from:#x}");
+        }
+    }
+
     #[test]
     fn raising_the_gun_looks_again_on_a_tilt_down_not_up() {
         for (down, again) in [(false, false), (true, true)] {
@@ -15159,6 +15200,46 @@ mod tests {
             setup.work.dest = [0x800, 64];
             let seen = footfall_ticks(&mut setup, false, |work| work.routine[1] == routine);
             assert_noise_on_footfalls(&seen, NOISE_STEP, &format!("{routine:#x}"));
+        }
+    }
+
+    /// `Spl_sce_mv00` and `Spl_sce_mv04` add `Sce_free0` to `Cdir_y` on each
+    /// tick of the clip and `Sce_free1` on the one that ends it, without
+    /// masking the word: a facing a script left past 0x1000 stays there,
+    /// and a turn carries it further.
+    #[test]
+    fn a_scripted_clip_keeps_a_facing_past_0x1000() {
+        for routine in [0x00, 0x0A] {
+            for (turn, end_turn) in [(0, 0), (3, 0), (0, 7), (-2, 5)] {
+                let mut setup = Setup::new(50);
+                (setup.clips, setup.keyframes) = bank(10, 40, 10);
+                setup.player.angle = 5000;
+                setup.work.routine = [MODE_SCENARIO, routine, 0, 0];
+                setup.work.sce_free[0] = turn;
+                setup.work.sce_free[1] = end_turn;
+                let mut ticks = 0;
+                while setup.work.routine[2] != 2 {
+                    let before = setup.player.angle;
+                    setup.tick(Input::default(), 200);
+                    let by = if setup.work.routine[2] == 2 {
+                        end_turn
+                    } else {
+                        turn
+                    };
+                    assert_eq!(
+                        setup.player.angle,
+                        before.wrapping_add(by as u16),
+                        "{routine:#x} tick {ticks}"
+                    );
+                    ticks += 1;
+                    assert!(ticks < 100, "{routine:#x}: the clip never ended");
+                }
+                assert!(ticks > 10, "{routine:#x}: {ticks}");
+                assert!(
+                    setup.player.angle > 0x1000,
+                    "{routine:#x} {turn} {end_turn}"
+                );
+            }
         }
     }
 

@@ -1862,7 +1862,7 @@ function Re2EnemyApi:other_of(id) end
 
 ---A point on `enemy_work[0]`'s part, as its last draw left it: the point
 ---turned by the part (`ApplyMatrixSV`) plus the part's place. Only the G
----embryo (0x27) sees slot 0.
+---embryo (0x27) and the tentacles of G5 (0x37) see slot 0.
 ---@param part integer
 ---@param x integer
 ---@param y integer
@@ -1875,6 +1875,42 @@ function Re2EnemyApi:work0_point(part, x, y, z) end
 ---`enemy_work[0]`'s facing (`Cdir_y`), or `nil` where the body doesn't see it.
 ---@return integer?
 function Re2EnemyApi:work0_angle() end
+
+---`enemy_work[0]`'s place (`Pos_x`, `Pos_y`, `Pos_z`), or `nil`s where the body doesn't see it.
+---@return integer? x
+---@return integer? y
+---@return integer? z
+function Re2EnemyApi:work0_pos() end
+
+---Write `Routine_0` to `Routine_3` of `enemy_work[slot]` (the dword at
+---`+4`). Like every write in another work it is done when this run is over,
+---before the next work runs, and in the order the script made them. A work
+---that isn't an enemy in play takes none of them.
+---@param slot integer
+---@param r0 integer 0 to 255, as each of the four; anything else is an error.
+---@param r1 integer
+---@param r2 integer
+---@param r3 integer
+function Re2EnemyApi:set_slot_routines(slot, r0, r1, r2, r3) end
+
+---Write one of `Routine_0` to `Routine_3` of `enemy_work[slot]`.
+---@param slot integer
+---@param index integer 0 to 3.
+---@param value integer 0 to 255; anything else is an error.
+function Re2EnemyApi:set_slot_routine(slot, index, value) end
+
+---Write one of the fields of `enemy_work[slot]`'s script (its `e:var`).
+---@param slot integer
+---@param index integer
+---@param value integer
+function Re2EnemyApi:set_slot_var(slot, index, value) end
+
+---Drop and raise bits of one of the fields of `enemy_work[slot]`'s script.
+---@param slot integer
+---@param index integer
+---@param clear integer The bits to drop first.
+---@param set integer The bits to raise then.
+function Re2EnemyApi:slot_var_bits(slot, index, clear, set) end
 
 ---Write `enemy_work[0]`'s `Routine_0` to `Routine_2`, which it reads on its next run.
 ---@param zero integer

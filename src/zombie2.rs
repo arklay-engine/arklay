@@ -477,6 +477,12 @@ pub const G3_ID: u8 = 0x33;
 /// G4, William Birkin's fourth form, `Em_34`, whose script is
 /// `enemy/34/enemy.lua`.
 pub const G4_ID: u8 = 0x34;
+/// G5, William Birkin's last form, `Em_36`, whose script is
+/// `enemy/36/enemy.lua`: the body, which room 704 puts in its first work.
+pub const G5_ID: u8 = 0x36;
+/// G5's four tentacles, `Em_37`, whose script is `enemy/37/enemy.lua`:
+/// they ride on the body in the first work.
+pub const G5_ARM_ID: u8 = 0x37;
 /// The script variables of `enemy/34/enemy.lua` that start as the memory
 /// under G4's work held them (`heap2::Held::g4_counts`): `LEDGE` takes
 /// `+0x236`, and the high byte of `COUNTS` `+0x23b`. A byte nobody knows is 0.
@@ -1267,6 +1273,67 @@ pub struct Work0View {
     pub(crate) parts: Vec<Option<player2::Matrix>>,
     /// `Cdir_y`.
     pub angle: u16,
+    /// `Pos_x`, `Pos_y` and `Pos_z`.
+    pub pos: [i32; 3],
+}
+
+/// What a script wrote in another work (`enemy_work[slot]`), in the order
+/// it wrote: G5's body starts its tentacles' routines, and they answer in
+/// its fields. Each is done when the script's run is over, before the next
+/// work runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotWrite {
+    /// `Routine_0` to `Routine_3`, the dword at `+4`.
+    Routines { slot: usize, routines: [u8; 4] },
+    /// One of `Routine_0` to `Routine_3`.
+    Routine {
+        slot: usize,
+        index: usize,
+        value: u8,
+    },
+    /// One of its script's fields.
+    Var {
+        slot: usize,
+        index: usize,
+        value: i32,
+    },
+    /// Bits of one of its script's fields: `clear` dropped, then `set` raised.
+    VarBits {
+        slot: usize,
+        index: usize,
+        clear: i32,
+        set: i32,
+    },
+}
+
+impl SlotWrite {
+    pub fn slot(&self) -> usize {
+        match *self {
+            SlotWrite::Routines { slot, .. }
+            | SlotWrite::Routine { slot, .. }
+            | SlotWrite::Var { slot, .. }
+            | SlotWrite::VarBits { slot, .. } => slot,
+        }
+    }
+
+    /// Do the write on the work it names.
+    pub fn apply(&self, work: &mut player2::Work, zombie: &mut Zombie) {
+        match *self {
+            SlotWrite::Routines { routines, .. } => work.routine = routines,
+            SlotWrite::Routine { index, value, .. } => {
+                if let Some(routine) = work.routine.get_mut(index) {
+                    *routine = value;
+                }
+            }
+            SlotWrite::Var { index, value, .. } => zombie.set_var(index, value),
+            SlotWrite::VarBits {
+                index, clear, set, ..
+            } => {
+                let value = zombie.vars().get(index).copied().unwrap_or(0);
+                zombie.set_var(index, (value & !clear) | set);
+            }
+        }
+    }
 }
 
 /// A work `Set_enemy_work` gave a script: its slot, and what the script set
@@ -1389,11 +1456,14 @@ pub struct World<'a> {
     /// The `Workm` of the part [`Zombie::hung`] hangs on, when it is
     /// another work's, as this frame draws it.
     pub(crate) hung_on: Option<player2::Matrix>,
-    /// `enemy_work[0]` for the G embryo, which rides on it (`FUN_00474b80`):
-    /// its parts as the last draw left them and its facing.
+    /// `enemy_work[0]` for the G embryo, which rides on it (`FUN_00474b80`),
+    /// and for G5's tentacles, which ride on its body there: its parts as
+    /// the last draw left them, its facing and its place.
     pub work0: Option<Work0View>,
     /// `Routine_0` to `Routine_2` a script wrote in `enemy_work[0]`.
     pub work0_routines: Option<[u8; 3]>,
+    /// What a script wrote in other works, in order.
+    pub slot_writes: Vec<SlotWrite>,
     /// The works `Set_enemy_work` walks, in `player_work`'s order of the enemy
     /// slots: each one's id and whether it's in play.
     pub works: Vec<(usize, Option<u8>, bool)>,
@@ -2096,6 +2166,26 @@ impl Em<'_, '_, '_> {
         self.z.grip = self.z.g3_grip_from_drawn();
     }
 
+    /// `Em_36` and `Em_37`, which do nothing while the room is stopped and
+    /// otherwise count `Damage_cnt` down and leave the rest to their
+    /// scripts. Neither has a `Root_ck`, an `Oba_ck_em` or a `Sca_ck_em`.
+    /// `Em_36` ends in `Oba_set_ofs`, which puts its box where the player's
+    /// pushes and the shots find it (a tentacle has none); its
+    /// `Oba_ck_hit` from the player does nothing, as its `Be_flg` has 4.
+    fn run_g5(&mut self) {
+        if self.world.stopped {
+            return;
+        }
+        if self.z.damage_cnt & 0x7F != 0 {
+            self.z.damage_cnt -= 1;
+        }
+        self.old_pos = self.mover.player.pos;
+        self.z.parts = self.mover.posed_parts();
+        self.script();
+        self.z.last_routine = self.work().routine;
+        self.oba_set_ofs();
+    }
+
     /// `Em_34`, which leaves the rest to its script: `Root_ck` to the player
     /// on every tick, with `Dest` the player's place while it stands in no
     /// guide area, then, unless the room is stopped, `Damage_cnt`, the move,
@@ -2326,6 +2416,10 @@ impl Em<'_, '_, '_> {
         }
         if self.mover.tick.id == G4_ID {
             self.run_g4();
+            return;
+        }
+        if matches!(self.mover.tick.id, G5_ID | G5_ARM_ID) {
+            self.run_g5();
             return;
         }
         if is_plant(self.mover.tick.id) {
@@ -3746,6 +3840,62 @@ fn low_side_in_sight(be_flg: u32, weapon: u8, status: u16, player_y: i32, y: i32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a script writes in another work is done in the order it wrote:
+    /// the routines' dword, one routine, a field, and bits of a field.
+    #[test]
+    fn a_scripts_writes_in_another_work_are_done_in_order() {
+        let mut work = player2::Work::default();
+        let mut zombie = spawned(3, 0, 0);
+        let writes = [
+            SlotWrite::Routines {
+                slot: 3,
+                routines: [1, 9, 0, 0],
+            },
+            SlotWrite::Routine {
+                slot: 3,
+                index: 2,
+                value: 7,
+            },
+            SlotWrite::Var {
+                slot: 3,
+                index: 4,
+                value: 0x1000,
+            },
+            SlotWrite::VarBits {
+                slot: 3,
+                index: 7,
+                clear: 0,
+                set: 6,
+            },
+            SlotWrite::VarBits {
+                slot: 3,
+                index: 7,
+                clear: 2,
+                set: 8,
+            },
+        ];
+        for write in writes {
+            assert_eq!(write.slot(), 3);
+            write.apply(&mut work, &mut zombie);
+        }
+        assert_eq!(work.routine, [1, 9, 7, 0]);
+        assert_eq!((zombie.vars()[4], zombie.vars()[7]), (0x1000, 12));
+        // A routine or a field there isn't is left alone.
+        let none = SlotWrite::Routine {
+            slot: 3,
+            index: 4,
+            value: 1,
+        };
+        none.apply(&mut work, &mut zombie);
+        let none = SlotWrite::Var {
+            slot: 3,
+            index: VARS,
+            value: 1,
+        };
+        none.apply(&mut work, &mut zombie);
+        assert_eq!(work.routine, [1, 9, 7, 0]);
+    }
 
     #[test]
     fn the_players_tilt_takes_a_bodys_low_side_down() {
