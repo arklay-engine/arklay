@@ -117,6 +117,9 @@ local SPARK <const> = 0xE
 -- `Em10Dm00` for its blast, and `FUN_004587b0` for every kill.
 local FLAME_ROUNDS <const> = 0xA
 
+-- Its acid rounds, whose cells in both tables are the flame rounds'.
+local ACID_ROUNDS <const> = 0xB
+
 -- The clips of eating.
 local EAT_CLIPS <const> = { [0] = 0x12, 0x13, 0x14, 0x12, 0x13, 0x14, 0x12, 0x13 }
 
@@ -392,6 +395,62 @@ local function flame_round_hit(e)
     end
 end
 
+-- `FUN_00456920`'s `Poly_rgb`s, by part.
+local ACID_COLOURS <const> = {
+    { 0, 0x304040 }, { 1, 0x304040 }, { 2, 0x405050 }, { 5, 0x405050 },
+    { 8, 0x304040 }, { 9, 0x506060 }, { 12, 0x506060 },
+}
+
+-- `FUN_00456920`, an acid round's hit: `+0x21a |= 0x1800`, so it burns as it walks
+-- and can't keep its way, paler parts, and the acid's smoke (kind 4, row 0xF) off the
+-- body, and off parts 12 and 3 while they're drawn.
+local function acid_hit(e)
+    raise_flag(e, FLAG_ALIGHT | FLAG_BURNING)
+    for _, colour in ipairs(ACID_COLOURS) do
+        e:set_part_rgb(colour[1], colour[2])
+    end
+    effect(e, 4, 0xF, 6000, angle(e), 0, 0, 0, 0)
+    for _, part in ipairs({ 12, 3 }) do
+        if e:hidden_parts() & (1 << part) == 0 then
+            effect(e, 4, 0xF, 4000, angle(e), part, 0, 0, 0)
+        end
+    end
+end
+
+-- A part the acid eats: `Parts_ryu` melts it for `ticks` draws and lets it fall, paler
+-- and smoking.
+local function acid_melt(e, part, ticks, size)
+    e:melt_part(part, ticks)
+    e:set_part_rgb(part, 0x304040)
+    effect(e, 4, 0xF, size, angle(e), part, 0, 0, 0)
+end
+
+-- An acid round's hit in `Em10Dm01`: the first, one time in two, eats a forearm and
+-- its hand, by two draws the one or the other, and the arm counts as lost at once.
+local function acid_round_knock(e)
+    if e:routine(1) ~= ACID_ROUNDS then
+        return
+    end
+    if not has_flag(e, FLAG_BURNING) and e:rnd() & 1 == 0 then
+        local shift = e:rnd() & 3
+        local other = e:rnd() >> shift & 1
+        raise_flag(e, FLAG_LOST_ARM)
+        if other ~= 0 then
+            drop_flag(e, FLAG_LOST_ARM)
+            raise_flag(e, FLAG_LOST_OTHER_ARM)
+        end
+        local part = other * 3 + 10
+        acid_melt(e, part, 0x32, 3000)
+        acid_melt(e, part + 1, 0x32, 2000)
+    end
+    acid_hit(e)
+end
+
+-- The head an acid round's kill eats, in `FUN_004587b0` and `FUN_00459b60`.
+local function acid_melt_head(e)
+    acid_melt(e, 8, 0x1E, 4000)
+end
+
 -- A flame round's kill, in `Em10_Die` and the routines it calls: the fire alone.
 local function flame_round_kill(e)
     if e:routine(1) == FLAME_ROUNDS and e:kind() & TYPE_BURNT == 0 then
@@ -423,8 +482,8 @@ local function dm01(e)
         if e:damage_no() % 3 == 0 then
             e:set_timer(2, 0)
         end
-        -- The acid rounds' (`Routine_1` 0xB) branch isn't ported.
         flame_round_hit(e)
+        acid_round_knock(e)
     elseif routine == 2 then
         local at_sce = e:var(AT_SCE_NO)
         state(e, 1, 0)
@@ -607,8 +666,10 @@ local function dm_crawling(e)
         if voice_free(e) then
             moan(e, 0xC)
         end
-        -- The acid rounds' (`Routine_1` 0xB) call isn't ported.
         flame_round_hit(e)
+        if e:routine(1) == ACID_ROUNDS then
+            acid_hit(e)
+        end
         if e:routine(1) == SPARK then
             spark_hit(e)
         end
@@ -651,14 +712,17 @@ local function dm_rising(e)
             flame_round_hit(e)
         end
         e:set_timer(3, 0x18)
-        -- It leans less from the flamethrower, the sub-machine gun and 0x12. The acid
-        -- rounds' (0xB) call isn't ported.
+        -- It leans less from the flamethrower, the sub-machine gun and 0x12.
         local weapon = e:routine(1)
         if weapon == FLAMETHROWER then
             flame_hit(e)
         end
         if weapon == FLAMETHROWER or weapon == SMG or weapon == 0x12 then
             e:set_timer(3, 2)
+        end
+        -- As the flame round's: for the round alone.
+        if weapon == ACID_ROUNDS and e:damage_no() < 3 then
+            acid_hit(e)
         end
         if weapon == SPARK then
             spark_hit(e)
@@ -1122,9 +1186,8 @@ local function dm08(e)
     joint_step(e, WEAPON, 0x200)
 end
 
--- `Em10_Damage`, by `DWORD_00526ed4`. The acid rounds' row (0xB, `Em10Dm01` for the
--- round itself) and the grenade rounds' (9: `Em10Dm05`, then `Em10Dm01` twice) are
--- read as `Em10Dm00` in every cell.
+-- `Em10_Damage`, by `DWORD_00526ed4`. The grenade rounds' row (9: `Em10Dm05`, then
+-- `Em10Dm01` twice) is read as `Em10Dm00` in every cell.
 local function em10_damage(e)
     e:let_go()
     if e:kind() & 1 ~= 0 then
@@ -1197,8 +1260,9 @@ local function em10_damage(e)
         dm02(e)
     elseif (blast and no == 4) or (weapon == 8 and no == 7) then
         dm01(e)
-    elseif weapon == FLAME_ROUNDS and no < 3 then
-        -- `0x52703c`: the round itself knocks it back, and its blast is `Em10Dm00`'s.
+    elseif (weapon == FLAME_ROUNDS or weapon == ACID_ROUNDS) and no < 3 then
+        -- `0x52703c` and `0x527060`: the round itself knocks it back, and its blast is
+        -- `Em10Dm00`'s.
         dm01(e)
     else
         dm00(e)
@@ -1232,7 +1296,14 @@ local function die_standing(e)
         death_cry(e)
         flame_round_kill(e)
         e:set_timer(3, 0)
-        -- The acid rounds' branch isn't ported.
+        -- One time in two the acid eats the head, and then it stays down.
+        if e:routine(WEAPON) == ACID_ROUNDS then
+            acid_hit(e)
+            if e:rnd() & 1 ~= 0 then
+                acid_melt_head(e)
+                e:set_timer(3, 1)
+            end
+        end
         if blasted(e) then
             blast_smoke(e)
         end
@@ -1288,7 +1359,10 @@ local function die_crawling(e)
         blood(e, 0, 0x1FA0, angle(e), 0, 0, 300, 0)
         death_cry(e)
         flame_round_kill(e)
-        -- The acid and grenade rounds' calls aren't ported.
+        if e:routine(WEAPON) == ACID_ROUNDS and not has_flag(e, FLAG_BURNING) then
+            acid_hit(e)
+        end
+        -- The grenade rounds' call isn't ported.
         if e:routine(WEAPON) == SPARK then
             spark_hit(e)
         end
@@ -1450,7 +1524,11 @@ local function die_rising(e)
         blood(e, 0, 0x1FA0, angle(e), 0, x, y, z)
         death_cry(e)
         flame_round_kill(e)
-        -- The acid and grenade rounds' calls aren't ported.
+        if e:routine(WEAPON) == ACID_ROUNDS then
+            acid_hit(e)
+            acid_melt_head(e)
+        end
+        -- The grenade rounds' call isn't ported.
         if e:routine(WEAPON) == SPARK then
             spark_hit(e)
         end
@@ -1510,7 +1588,9 @@ local function em10_die(e)
         blood(e, 0, 8000, 0, 0, 0, 0, 0)
         sound_either(e, 0xB, 0xD)
         flame_round_kill(e)
-        -- The acid rounds' call here isn't ported.
+        if e:routine(WEAPON) == ACID_ROUNDS then
+            acid_hit(e)
+        end
         if blasted(e) then
             blast_smoke(e)
         end
@@ -2048,7 +2128,7 @@ end
 -- The burns' kill in `FUN_00452ba0` and `FUN_00453240`: `Em10_Die` takes it as a flame
 -- round's, or an acid round's when that is what burns it, to the head (`Damage_no` 4).
 local function burn_out(e)
-    e:routines(3, has_flag(e, FLAG_BURNING) and 0xB or FLAME_ROUNDS, 0, 0)
+    e:routines(3, has_flag(e, FLAG_BURNING) and ACID_ROUNDS or FLAME_ROUNDS, 0, 0)
     e:set_damage_no(4)
     hold_damage(e)
     raise_flag(e, FLAG_BURNT_OUT)

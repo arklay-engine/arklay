@@ -1,0 +1,138 @@
+# The grenade launcher's acid rounds (0xB) on the zombies (#343): `Em10_Damage`'s row `0x527060` (`Em10Dm01` for the
+# round itself, `Em10Dm00` for its blast), `FUN_00456920` (`+0x21a |= 0x1800`, the paler parts and the acid's smoke) in
+# `Em10Dm01`, `FUN_00457d10` (crawling), `FUN_00457e60` (getting up) and `Em10_Die`'s routines, the forearm and hand
+# `Em10Dm01` gives to `Parts_ryu` one time in two (50 draws, then they fall and are gone at their first landing), the
+# head `FUN_004587b0` gives it one time in two and `FUN_00459b60` always (30 draws), and the burns' kill as an acid
+# round's (`3, 0xB`). Claire EQUIPs the launcher through the status screen, as in the flame rounds' runs. `zp` has the
+# parts' colours and which are drawn. The melting itself (`Ryu_Parts_SortGT`) isn't drawn.
+# The frames part most in room 11A, where a round bursts on the floor before the camera (4.2 at worst on HARD).
+
+# NORMAL: the first round kills the standing zombie (`FUN_004587b0`, its head kept), a later one a lying body
+# (`Em10_Die`'s own branch, `7, 9`); a blast staggers the third into `Em10Dm01` with 30 life, it burns to 21 as it
+# walks, and the next blast kills it
+[[run]]
+name = "acid_rounds_118"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 1320
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 30]], equip = 3 }
+input = "acid_rounds_118.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm2.life == -100", "zm1.life == -120", "zm3.life == 30", "zm3.life == 21", "zm3.life == -29"]
+frames = [344, 1319]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --warp 118:-24617:0:-24996:1024 --life 200 --give 2:0xb:30"
+
+# HARD: a round knocks a standing zombie back (`Em10Dm01`, 350 life to 150) and eats its forearm and hand, which fall
+# 50 ticks on and are gone as they land (parts 13 and 14), and the next kills it; one is hit lying (`Em10_Damage` gets
+# it up before it reads the weapon, so the acid isn't called: 325 to 125 with its colours kept) and killed as it gets
+# up (`FUN_00459b60`), which eats its head (part 8)
+[[run]]
+name = "acid_rounds_118_hard"
+difficulty = "hard"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 1300
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
+input = "acid_rounds_118_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm2.life == 150", "zp has 2:1e000", "zm2.life == -50", "zm1.life == 125", "zm1.life == -75", "zp has 1:18f00"]
+frames = [344, 1299]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --difficulty hard --warp 118:-24617:0:-24996:1024 --life 2000 --give 2:0xb:100"
+
+# The same with the later rounds 8 ticks sooner: one reaches the lying zombie after it has started to get up
+# (`FUN_00457e60`, 325 life to 125, paler from that tick), and the next kills it there
+[[run]]
+name = "acid_rise_118_hard"
+difficulty = "hard"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 1100
+setup = { pos = [-24617, 0, -24996], angle = 1024, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
+input = "acid_rise_118_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm2.life == 150", "zp has 2:1e000", "zm2.life == -50", "zm1.life == 325", "zm1.life == 125", "zm1.life == -75", "zp has 1:18f00"]
+frames = [344, 1099]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --difficulty hard --warp 118:-24617:0:-24996:1024 --life 2000 --give 2:0xb:100"
+
+# Room 11A, the rounds fired at the floor: one kills the crawler (`FUN_00458bf0`); a blast staggers the standing
+# zombie into `Em10Dm01` with 30 life, the player stops firing, and it burns out as it walks, 576 ticks on (`3, 0xB`
+# with `Damage_no` 4), which eats its head
+[[run]]
+name = "acid_rounds_11a"
+room = "11A"
+character = 1
+player = 1
+sound = false
+ticks = 1840
+setup = { pos = [-7258, 0, -649], angle = 3520, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
+input = "acid_rounds_11a.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm1.life == -151", "zm0.life == 30", "zm0.life == 1", "zm0.r0 == 3", "zm0.life == -1", "zp has 0:18100"]
+frames = [344, 1839]
+frame_stride = 8
+frame_max_mean = 0.45
+record = "--start claire --warp 11A:-7258:0:-652:3520:0 --life 200 --give 2:0xb:100"
+
+# The same on HARD, the first round a near miss: its blast hits the crawler (`FUN_00457d10`, 175 life to 125), which
+# the next round kills with `+0x21a`'s 0x1000 already up (`FUN_00458bf0` leaves the acid out); the standing zombie
+# takes a round (325 to 125), loses its forearm and hand, and dies of the next
+[[run]]
+name = "acid_rounds_11a_hard"
+difficulty = "hard"
+room = "11A"
+character = 1
+player = 1
+sound = false
+ticks = 1100
+setup = { pos = [-7258, 0, -649], angle = 3520, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
+input = "acid_rounds_11a_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm1.life == 125", "zm1.type == 0x1", "zm1.life == -75", "zm0.life == 125", "zp has 0:1e000", "zm0.life == -75"]
+frames = [344, 1099]
+frame_stride = 8
+frame_max_mean = 0.95
+record = "--start claire --difficulty hard --warp 11A:-7258:0:-652:3520:0 --life 2000 --give 2:0xb:100"
+
+# Room 610 on HARD (three times the life), five zombies: two kills that eat the head (one as it gets up, one
+# standing) and two that keep it, and one that lives through a round (354 to 154), loses the other forearm and hand
+# (parts 10 and 11) and burns to 139 before its second
+[[run]]
+name = "acid_rounds_610_hard"
+difficulty = "hard"
+room = "610"
+character = 1
+player = 1
+sound = false
+ticks = 1500
+setup = { pos = [-19771, 0, -26129], angle = 0, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
+input = "acid_rounds_610_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
+expect = "match"
+requires = ["zm3.life == -5", "zp has 3:18100", "zm4.life == -50", "zp has 4:18100", "zm1.life == 154", "zm1.life == 139", "zp has 1:18c00", "zm0.life == -50", "zm1.life == -67"]
+frames = [344, 1499]
+frame_stride = 8
+frame_max_mean = 0.05
+record = "--start claire --difficulty hard --warp 610:-19771:0:-26129:0 --life 2000 --give 2:0xb:100"

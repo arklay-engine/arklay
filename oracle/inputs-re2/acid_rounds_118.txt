@@ -1,0 +1,49 @@
+# room 118, Claire: EQUIP the grenade launcher (acid rounds) from slot 2 as play begins (so that Pl_weapon_ch loads its own clips), aim at the zombies and fire every 40 ticks (#343)
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+600 aim
+620 aim fire
+625 aim
+660 aim fire
+665 aim
+700 aim fire
+705 aim
+740 aim fire
+745 aim
+780 aim fire
+785 aim
+820 aim fire
+825 aim
+860 aim fire
+865 aim
+900 aim fire
+905 aim
+940 aim fire
+945 aim
+980 aim fire
+985 aim
+1020 aim fire
+1025 aim
+1060 aim fire
+1065 aim
+1100 aim fire
+1105 aim
+1140 aim fire
+1145 aim
+1180 aim fire
+1185 aim
+1220 aim fire
+1225 aim
+1260 aim fire
+1265 aim
+1300 aim fire
+1305 aim
+1320

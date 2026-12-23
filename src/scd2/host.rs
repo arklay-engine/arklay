@@ -2175,6 +2175,7 @@ impl Re2State {
             zombie.parts_down(
                 &mut character.work,
                 (slot as u8, character.be_flg),
+                character.body.angle,
                 &mut self.rnd,
                 &mut self.effects,
                 sca,
