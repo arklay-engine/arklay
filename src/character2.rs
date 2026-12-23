@@ -116,6 +116,7 @@ pub fn tick(
             character.work.drawn_parts.clone_from(&character.work.parts);
             let arrived = if player2::in_special(&character.work) {
                 spl_sp_move(game, &mut character, &tick, slot);
+                spl_by_id(game, &mut character);
                 None
             } else {
                 spl(game, &mut character, &tick)
@@ -1958,8 +1959,129 @@ const MARVIN_GUN_HAND: usize = 23;
 /// same call.
 const MARVIN_FADE_TICKS: u8 = 0x40 * 2 - 1;
 
+/// A scene character's right hand, and the part that holds its other mesh,
+/// with a gun in it: `Type`'s `0x800` has the hand draw it.
+const GUN_HAND: usize = 11;
+const SPARE_HAND: usize = 15;
+
+/// The parts of the texture a wounded character's `Spl_chenge` moves to its
+/// page 2 (`Texture_Move` with `Tpage + 2`), a bit each, by `Id`.
+fn wounded_parts(id: u8) -> u32 {
+    let parts: &[u32] = match id {
+        // `Spl_chenge08` and `Spl_chenge04`.
+        IRONS | IRONS_CUT => &[0, 9, 10, 12, 13],
+        // `Spl_chenge05`.
+        BEN | BEN_ALT => &[0, 9, 12],
+        // `Spl_chenge06`.
+        0x47 => &[9, 12],
+        // `Spl_chenge02`.
+        0x48 => &[0, 1, 2, 3, 5, 6, 9, 10, 12, 13],
+        // `Spl_chenge07`.
+        0x49 => &[1, 9, 10, 12, 13],
+        // `Spl_mv50`.
+        0x50 | 0x52 | 0x54 | 0x56 | 0x58 | 0x5A => &[0],
+        _ => &[],
+    };
+    parts.iter().fold(0, |bits, part| bits | 1 << part)
+}
+
+/// `Texture_Move` of the `parts` to page 2, for the draw.
+fn wound(character: &mut Character, parts: u32) {
+    if character.arms.wounded & parts != parts {
+        character.arms.wounded |= parts;
+        // The mesh a morph keeps has the parts' old textures.
+        character.work.morphed = std::sync::OnceLock::new();
+    }
+}
+
+/// The part whose place is part 0's, with what shows of a body the G embryo
+/// has torn open: Irons's 16 (`Spl_in40`) and Ben's 15 (`Spl_in44`). It has no
+/// joint: `Spl_mv40` and `Spl_mv44` copy part 0's matrix to it.
+fn twin(id: u8) -> Option<u8> {
+    match id {
+        IRONS => Some(16),
+        BEN | BEN_ALT => Some(15),
+        _ => None,
+    }
+}
+
+/// The weights of a part's morph that are `weight` where the death of
+/// `character` moves it: Irons's second target (`pSa_dat_head`'s word 4) and
+/// Ben's only one.
+fn swell(character: &mut Character, morphs: &[crate::model::PartMorph], weight: i16) {
+    let weights: &[i16] = if character.id == IRONS {
+        &[0, weight]
+    } else {
+        &[weight]
+    };
+    let parts = [Some(0), twin(character.id)];
+    for part in parts.into_iter().flatten() {
+        character.work.sa_parts_allmv(morphs, part, weights);
+    }
+}
+
+/// `joints` with the place of the twin of part 0 at its mesh's, when it is on.
+pub fn place_twin(character: &Character, joints: &mut Vec<crate::anim::Mat4x3>, meshes: usize) {
+    let Some(part) = twin(character.model).map(usize::from) else {
+        return;
+    };
+    if part < meshes && joints.len() <= part && character.work.hidden_parts & (1 << part) == 0 {
+        joints.resize(part, crate::anim::Mat4x3::default());
+        joints.push(joints[0]);
+    }
+}
+
+/// `Spl_in40`, `Spl_in42` and `Spl_in44`, by the character's `Id`, after
+/// `Spl_Init`. All of them turn off the spare part, and `Type`'s `0x800` puts
+/// its mesh, the hand with the gun, on Irons's and Annette's right hand. The
+/// twin of part 0 is off, but `Type`'s `0x200` places the character torn open
+/// already: the twin on, the morphs whole, and the wounds.
+fn spl_in40(character: &mut Character, morphs: &[crate::model::PartMorph]) {
+    let hand = match character.id {
+        IRONS | IRONS_CUT | 0x47 | 0x49 => true,
+        BEN | BEN_ALT => false,
+        _ => return,
+    };
+    character.work.hidden_parts |= 1 << SPARE_HAND;
+    character.arms.swapped = hand && type_bits(character) & 0x800 != 0;
+    let Some(twin) = twin(character.id) else {
+        return;
+    };
+    character.work.hidden_parts |= 1 << twin;
+    if type_bits(character) & 0x200 != 0 {
+        character.work.hidden_parts &= !(1 << twin);
+        swell(character, morphs, 0x1000);
+        if character.id == IRONS {
+            wound(character, wounded_parts(IRONS));
+        } else {
+            character.kind |= 0x100;
+        }
+    }
+}
+
+/// `Spl_mv42` to `Spl_mv50`, by the character's `Id`: with `Type`'s `0x100`,
+/// which goes, the character is wounded from here on. Of Irons cut in two
+/// (0x42), the legs go and part 1 draws the last part's mesh
+/// ([`joint_meshes`]). The even ids from 0x50 wait while either of
+/// `fg_zapping`'s 5 and 15 (`zapping`) is up.
+fn spl_change(character: &mut Character, zapping: bool) {
+    let id = character.id;
+    let parts = wounded_parts(id);
+    // `Spl_mv40` leaves the bit.
+    if parts == 0 || id == IRONS || type_bits(character) & 0x100 == 0 || (id >= 0x50 && zapping) {
+        return;
+    }
+    clear_kind(character, 0x100);
+    wound(character, parts);
+    if id == IRONS_CUT {
+        for part in 2..=7 {
+            player2::set_part_flags(&mut character.work, part, 0);
+        }
+    }
+}
+
 /// `Type`: a script reads and writes the work's, `sce_em_set` gave the rest.
-fn marvin_kind(character: &Character) -> u16 {
+fn type_bits(character: &Character) -> u16 {
     character.kind | character.work.kind
 }
 
@@ -1973,7 +2095,7 @@ fn clear_kind(character: &mut Character, bits: u16) {
 /// `Spl_chenge00`.
 fn spl_in4a(character: &mut Character) {
     character.work.hidden_parts |= 1 << MARVIN_GUN_HAND;
-    if marvin_kind(character) & 0x300 != 0 {
+    if type_bits(character) & 0x300 != 0 {
         character.arms.swapped = true;
         hide_spare_arms(character, false);
         clear_kind(character, 0x300);
@@ -2006,7 +2128,7 @@ fn spl_in4b(character: &mut Character) {
 /// that before it makes Marvin a zombie. A fade that has run doesn't run again.
 /// [`marvin_fade`] is what it draws.
 fn spl_mv4a(character: &mut Character) {
-    if marvin_kind(character) & 0x200 == 0 || character.arms.faded {
+    if type_bits(character) & 0x200 == 0 || character.arms.faded {
         return;
     }
     character.arms.fade += 1;
@@ -2015,6 +2137,7 @@ fn spl_mv4a(character: &mut Character) {
             swapped: true,
             fade: 0,
             faded: true,
+            ..character.arms
         };
         hide_spare_arms(character, true);
         clear_kind(character, 0x200);
@@ -2056,7 +2179,7 @@ pub fn marvin_fade(character: &Character) -> Option<MarvinFade> {
 /// The joints [`marvin_fade`] draws twice, each with its two meshes: his own
 /// and the zombie's.
 pub fn marvin_fade_joints(character: &Character) -> [(usize, usize, usize); 7] {
-    let armed = marvin_kind(character) & 0x800 != 0;
+    let armed = type_bits(character) & 0x800 != 0;
     MARVIN_ARMS.map(|(joint, spare)| match joint {
         11 if armed => (joint, MARVIN_GUN_HAND, spare),
         _ => (joint, joint, spare),
@@ -2083,7 +2206,9 @@ fn hide_spare_arms(character: &mut Character, black: bool) {
 /// spare draws the joint's own mesh (the hand's from mesh 23 with `Type`'s
 /// `0x800`), and the joint draws the other mesh, black and translucent, so
 /// that only the spare shows. Once they swap, the joint takes the other mesh.
-/// The model decides, not `Id`: as a zombie he keeps his arms.
+/// The model decides, not `Id`: as a zombie he keeps his arms. Ada's, Irons's
+/// and Annette's right hands take their spare part's mesh (`Arms::swapped`),
+/// and Irons cut in two (`Spl_chenge04`) has part 16's on part 1.
 pub fn joint_meshes(character: &Character, joints: usize, meshes: usize) -> Option<Vec<usize>> {
     if ADA_IDS.contains(&character.model) {
         if !character.arms.swapped || joints <= ADA_HAND || meshes <= ADA_SPARE_HAND {
@@ -2091,6 +2216,25 @@ pub fn joint_meshes(character: &Character, joints: usize, meshes: usize) -> Opti
         }
         let mut joint_meshes: Vec<usize> = (0..joints).collect();
         joint_meshes[ADA_HAND] = ADA_SPARE_HAND;
+        return Some(joint_meshes);
+    }
+    if matches!(character.model, IRONS | IRONS_CUT | 0x47 | 0x49) {
+        let cut = character.model == IRONS_CUT && character.arms.wounded != 0 && meshes > 16;
+        let armed = character.arms.swapped && joints > GUN_HAND && meshes > SPARE_HAND;
+        if !cut && !armed {
+            return None;
+        }
+        let mut joint_meshes: Vec<usize> = (0..joints).collect();
+        if armed {
+            joint_meshes[GUN_HAND] = SPARE_HAND;
+            // Behind Irons's twin the spare part has a place in the list too.
+            if let Some(spare) = joint_meshes.get_mut(SPARE_HAND) {
+                *spare = GUN_HAND;
+            }
+        }
+        if cut && joints > 1 {
+            joint_meshes[1] = 16;
+        }
         return Some(joint_meshes);
     }
     if character.model != MARVIN || joints <= 14 || meshes <= MARVIN_GUN_HAND {
@@ -2101,7 +2245,7 @@ pub fn joint_meshes(character: &Character, joints: usize, meshes: usize) -> Opti
         for (joint, spare) in MARVIN_ARMS {
             joint_meshes[joint] = spare;
         }
-    } else if marvin_kind(character) & 0x800 != 0 {
+    } else if type_bits(character) & 0x800 != 0 {
         joint_meshes[11] = MARVIN_GUN_HAND;
     }
     Some(joint_meshes)
@@ -2218,6 +2362,8 @@ const BEN: u8 = 0x44;
 const BEN_ALT: u8 = 0x46;
 /// Irons's id, whose `Spl_Sp_Move` is his death in room 300.
 const IRONS: u8 = 0x40;
+/// Irons's other id, whose `Spl_chenge04` cuts him in two.
+const IRONS_CUT: u8 = 0x42;
 
 /// `Spl_Sp_Move` (`0x4f6e50`, `_Spl`'s `Routine_0` 8): a character's own
 /// scene, from the table at `0x53d6e8` by `Id` and `Routine_1`. Only `Routine_1`
@@ -2235,6 +2381,15 @@ fn spl_sp_move(game: &mut GameState, character: &mut Character, tick: &Tick<'_>,
             spl_sp44_00(mover)
         }
     });
+    if effects.shown
+        && let Some(twin) = twin(character.id)
+    {
+        character.work.hidden_parts &= !(1 << twin);
+    }
+    if let Some(weight) = effects.weight {
+        swell(character, tick.morphs, weight);
+    }
+    wound(character, effects.wounded);
     let anchor = crate::esp2::Anchor {
         body: crate::esp2::Body::Enemy(slot as u8),
         part: 0,
@@ -2263,6 +2418,12 @@ struct SpDeath {
     calls: Vec<(u8, u8, u16, i16, player2::Matrix, [i16; 3])>,
     burst: bool,
     embryo_steps: u8,
+    /// Step 0 turns on the twin of part 0.
+    shown: bool,
+    /// The weight part 0 and its twin swell by, where the step set it.
+    weight: Option<i16>,
+    /// The parts whose textures move to the page with the wounds.
+    wounded: u32,
 }
 
 /// `Spl_sp44_00` (`0x4f7690`): Ben's death, which the G embryo in him starts
@@ -2289,12 +2450,10 @@ fn spl_sp40_00(mover: &mut player2::Mover<'_, '_>) -> SpDeath {
 /// blood on part 0: two drops at the start, two every fourth frame below
 /// 0x2a further down the body each time (`Timer0`, `+0x158`), and kind 0
 /// row 2 every fourth frame from 0x24 to 0x36; on frame 0x46 the embryo
-/// comes out (`enemy_work[1]`'s `Routine_2` 5). What the death does to the
-/// parts as drawn isn't drawn: part 0's and its twin's swell (kept as
-/// weights), the part step 0 shows (Ben's 15 at `+0xa14`, Irons's 16 at
-/// `+0xac0`), Irons's `Be_flg` 0x8000 on parts 9 to 11 (`Joint_trans2`'s
-/// `ko_joint_trans2` for them; nothing reads their `Workm`), and the
-/// textures' moves on frames 0x28 and 0x32.
+/// comes out (`enemy_work[1]`'s `Routine_2` 5). Step 0 turns on part 0's twin,
+/// which swells with it, and the textures of the wounds come on frames 0x28
+/// and 0x32. Not ported: Irons's `Be_flg` 0x8000 on parts 9 to 11
+/// (`Joint_trans2`'s `ko_joint_trans2` for them).
 fn spl_sp_death(mover: &mut player2::Mover<'_, '_>, irons: bool) -> SpDeath {
     let mut out = SpDeath::default();
     let dir = mover.player.angle as i16;
@@ -2326,6 +2485,7 @@ fn spl_sp_death(mover: &mut player2::Mover<'_, '_>, irons: bool) -> SpDeath {
         work.timers[2] = 5;
         work.sp_timer3 = 0;
         work.sp_weight = 0x200;
+        out.shown = true;
     }
     match work.routine[2] {
         1 => {
@@ -2370,6 +2530,13 @@ fn spl_sp_death(mover: &mut player2::Mover<'_, '_>, irons: bool) -> SpDeath {
                     u16::from(count.wrapping_sub(1) as u8)
                 };
             }
+            out.wounded = match (frame, irons) {
+                (0x28, false) => 1 | 1 << 9,
+                (0x32, false) => 1 << 12,
+                (0x28, true) => 1,
+                (0x32, true) => 1 << 9 | 1 << 10 | 1 << 12 | 1 << 13,
+                _ => 0,
+            };
             if frame > 0x32 && work.sp_timer3 == 0 {
                 work.sp_weight = work.sp_weight.wrapping_add(200);
                 if work.sp_weight > 0x1000 {
@@ -2398,6 +2565,9 @@ fn spl_sp_death(mover: &mut player2::Mover<'_, '_>, irons: bool) -> SpDeath {
             spl_sp40_step_3(work, &mut out, |out| call(out, 2, 0xFA0, dir, [0; 3]));
         }
         _ => {}
+    }
+    if step < 4 {
+        out.weight = Some(mover.work.sp_weight);
     }
     out
 }
@@ -2477,6 +2647,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
         if character.id == DESK_BODY {
             spl_in4b(character);
         }
+        spl_in40(character, tick.morphs);
         // `Spl_in41` ends as `Spl_in45` does.
         if (sherry || ada)
             && let Some(words) = character.partner.as_deref_mut()
@@ -2633,14 +2804,21 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
     } else {
         None
     };
+    spl_by_id(game, character);
+    arrived
+}
+
+/// The table at `0x53CB58`.
+fn spl_by_id(game: &mut GameState, character: &mut Character) {
     // `_Spl`'s call by `Id`, after the routine.
     if character.id == MARVIN {
         spl_mv4a(character);
     }
+    let zapping = game.re2.flag(29, 5) || game.re2.flag(29, 15);
+    spl_change(character, zapping);
     if kami_rot05(character.id, game) {
         game.re2.player.kami_rot05 = true;
     }
-    arrived
 }
 
 /// `Snd_se_enem(sound, w)` (`0x4EDE30`) for a character: the enemy bank's
@@ -3210,10 +3388,7 @@ pub fn keep_joints(
     npc_models: &mut EntityModelCache,
 ) {
     keep_joints_with(game, room, |character| {
-        let skin = character
-            .zombie
-            .as_ref()
-            .map_or(0, |zombie| zombie.skin.saturating_sub(1));
+        let skin = crate::enemy::Skin::of(character);
         npc_models.get_skinned(pack, character.model, room.player_flag & 1, skin)
     });
 }
@@ -6126,6 +6301,187 @@ pub(crate) mod tests {
             id: 0x41,
             model: 0x41,
             ..sherry(kind)
+        }
+    }
+
+    /// Character `id` as `sce_em_set` places it with `kind`, after its first
+    /// tick, and `morphs` with one vertex for each part and target.
+    fn placed(id: u8, kind: u16, morphs: &'static [crate::model::PartMorph]) -> Character {
+        let mut character = sherry(kind);
+        character.id = id;
+        character.model = id;
+        character.partner = None;
+        spl_once(&mut GameState::default(), &mut character, morphs);
+        character
+    }
+
+    fn spl_once(
+        game: &mut GameState,
+        character: &mut Character,
+        morphs: &'static [crate::model::PartMorph],
+    ) {
+        let tick = spl_tick(&RoomState::default(), &Default::default());
+        spl(game, character, &Tick { morphs, ..tick });
+    }
+
+    /// Part 0's and its twin's morphs, `targets` each: part 1 hangs from part
+    /// 0 at 100, and at 200 in every target.
+    fn twin_morphs(twin: u8, targets: usize) -> &'static [crate::model::PartMorph] {
+        let morph = |part: u8| {
+            let joints = if part == 0 {
+                vec![(1, [100; 3])]
+            } else {
+                Vec::new()
+            };
+            crate::model::PartMorph {
+                part,
+                base: vec![[0; 3]],
+                targets: vec![vec![[0x100; 3]]; targets],
+                joint_targets: vec![vec![[200; 3]; joints.len()]; targets],
+                joints,
+                all_joints: Vec::new(),
+                all_targets: Vec::new(),
+                weights: vec![0; targets],
+            }
+        };
+        Box::leak(vec![morph(0), morph(twin)].into_boxed_slice())
+    }
+
+    /// `Type`'s `0x100` puts the wounds on by `Id` and goes, once.
+    #[test]
+    fn a_characters_wounds_come_with_types_0x100() {
+        for (id, parts) in [
+            (0x42, 0b11_0110_0000_0001),
+            (0x44, 0b01_0010_0000_0001),
+            (0x46, 0b01_0010_0000_0001),
+            (0x47, 0b01_0010_0000_0000),
+            (0x48, 0b11_0110_0110_1111),
+            (0x49, 0b11_0110_0000_0010),
+            (0x50, 1),
+            (0x5A, 1),
+        ] {
+            let mut character = placed(id, 0, &[]);
+            assert_eq!(character.arms.wounded, 0, "{id:#x}");
+            character.work.kind |= 0x100;
+            spl_once(&mut GameState::default(), &mut character, &[]);
+            assert_eq!(character.arms.wounded, parts, "{id:#x}");
+            assert_eq!(type_bits(&character) & 0x100, 0, "{id:#x}");
+        }
+        // Irons and the odd ids have no such call: the bit stays.
+        for id in [IRONS, 0x51] {
+            let mut character = placed(id, 0x100, &[]);
+            spl_once(&mut GameState::default(), &mut character, &[]);
+            assert_eq!(character.arms.wounded, 0, "{id:#x}");
+            assert_ne!(type_bits(&character) & 0x100, 0, "{id:#x}");
+        }
+    }
+
+    /// `Spl_mv50` does nothing while `fg_zapping`'s 5 or 15 is up.
+    #[test]
+    fn the_extra_modes_keep_the_player_characters_unwounded() {
+        for flag in [5, 15] {
+            let mut game = GameState::default();
+            game.re2.set_flag(29, flag, 1);
+            let mut character = placed(0x50, 0, &[]);
+            character.work.kind |= 0x100;
+            spl_once(&mut game, &mut character, &[]);
+            assert_eq!(character.arms.wounded, 0);
+            assert_ne!(type_bits(&character) & 0x100, 0);
+            let mut annette = placed(0x49, 0, &[]);
+            annette.work.kind |= 0x100;
+            spl_once(&mut game, &mut annette, &[]);
+            assert_ne!(annette.arms.wounded, 0);
+        }
+    }
+
+    /// `Spl_chenge04`: Irons's legs go, and part 1 draws part 16's mesh.
+    #[test]
+    fn irons_is_cut_in_two() {
+        let mut irons = placed(IRONS_CUT, 0x800, &[]);
+        let meshes = joint_meshes(&irons, 15, 17).unwrap();
+        assert_eq!((meshes[1], meshes[11]), (1, 15), "the gun alone");
+        irons.work.kind |= 0x100;
+        spl_once(&mut GameState::default(), &mut irons, &[]);
+        let meshes = joint_meshes(&irons, 15, 17).unwrap();
+        assert_eq!((meshes[1], meshes[11]), (16, 15));
+        assert_eq!(irons.work.hidden_parts, 0b1000_0000_1111_1100);
+    }
+
+    /// `Spl_in42`: `Type`'s `0x800` puts the gun hand's mesh on part 11.
+    #[test]
+    fn annettes_hand_holds_her_gun_with_types_0x800() {
+        for id in [0x47, 0x49] {
+            let annette = placed(id, 0x800, &[]);
+            assert_eq!(joint_meshes(&annette, 15, 16).unwrap()[11], 15);
+            assert_ne!(annette.work.hidden_parts & 1 << 15, 0);
+            assert!(joint_meshes(&placed(id, 0, &[]), 15, 16).is_none());
+        }
+        // Behind Irons's twin the spare part is in the list too.
+        let irons = placed(IRONS, 0x800, &[]);
+        let meshes = joint_meshes(&irons, 17, 17).unwrap();
+        assert_eq!((meshes[11], meshes[15], meshes[16]), (15, 11, 16));
+    }
+
+    /// `Type`'s `0x200` places Irons and Ben as their deaths left them.
+    #[test]
+    fn a_body_torn_open_is_placed_with_its_wounds() {
+        for (id, twin, targets) in [(IRONS, 16, 2), (BEN, 15, 1), (BEN_ALT, 15, 1)] {
+            let morphs = twin_morphs(twin, targets);
+            let whole = placed(id, 0, morphs);
+            assert_ne!(whole.work.hidden_parts & 1 << twin, 0);
+            let mut joints = vec![crate::anim::Mat4x3::default(); 15];
+            place_twin(&whole, &mut joints, 17);
+            assert_eq!(joints.len(), 15);
+
+            let torn = placed(id, 0x200, morphs);
+            assert_eq!(torn.work.hidden_parts & 1 << twin, 0);
+            assert_eq!(torn.arms.wounded, wounded_parts(id));
+            assert_eq!(type_bits(&torn) & 0x300, 0x200);
+            let weights: &[i16] = if targets == 2 {
+                &[0, 0x1000]
+            } else {
+                &[0x1000]
+            };
+            let shapes = vec![(0, weights.to_vec()), (twin, weights.to_vec())];
+            assert_eq!(torn.work.morphs, shapes);
+            assert_eq!(torn.work.joint_offsets, [(1, [200; 3])]);
+            joints[0].t = [1, 2, 3];
+            place_twin(&torn, &mut joints, 17);
+            assert_eq!(joints.len(), usize::from(twin) + 1);
+            assert_eq!(joints[usize::from(twin)].t, [1, 2, 3]);
+        }
+    }
+
+    /// The deaths' own draw: the twin shows from the start and swells with
+    /// part 0, and the wounds come on frames 0x28 and 0x32.
+    #[test]
+    fn a_death_swells_part_0_with_its_twin_and_shows_the_wounds() {
+        for (id, twin, targets, at_28) in [(BEN, 15, 1, 1 | 1 << 9), (IRONS, 16, 2, 1)] {
+            let tick = spl_tick(&RoomState::default(), &Default::default());
+            let tick = Tick {
+                morphs: twin_morphs(twin, targets),
+                ..tick
+            };
+            let mut game = GameState::default();
+            let mut body = ben_dying(0, 0);
+            body.id = id;
+            body.model = id;
+            body.work.hidden_parts = 1 << 15 | 1 << twin;
+            spl_sp_move(&mut game, &mut body, &tick, 0);
+            assert_eq!(body.work.hidden_parts & 1 << twin, 0);
+            let weight = |body: &Character| -> Vec<Option<i16>> {
+                let of = |part| body.work.morphs.iter().find(|(index, _)| *index == part);
+                [0, twin]
+                    .map(|part| of(part).and_then(|(_, w)| w.last().copied()))
+                    .to_vec()
+            };
+            assert_eq!(weight(&body), [Some(0x2C8); 2]);
+            for (frame, parts) in [(0x27, 0), (0x28, at_28), (0x32, wounded_parts(id))] {
+                body.work.routine[2] = 1;
+                body.work.move_cnt = frame;
+                spl_sp_move(&mut game, &mut body, &tick, 0);
+                assert_eq!(body.arms.wounded, parts, "{id:#x} {frame:#x}");
+            }
         }
     }
 

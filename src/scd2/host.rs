@@ -563,7 +563,7 @@ pub struct Character {
     /// `sce_em_set`'s floor, model type and dead flag, which a zombie it
     /// becomes starts with.
     pub em_set: (u8, u8, u8),
-    /// Marvin's two sets of arms (`Spl_in4a`, `Spl_chenge00`).
+    /// The meshes and textures its parts draw, where they change.
     pub arms: Arms,
     /// `Be_flg`, whose first bit is whether it's in play.
     pub be_flg: u32,
@@ -602,16 +602,22 @@ pub struct Character {
     pub dir_spl: u16,
 }
 
-/// Which of Marvin's arms his joints draw, and the fade between them.
+/// Which meshes and textures a character's parts draw, where its init and its
+/// call by `Id` in `_Spl` change them: Marvin's arms with the fade between his
+/// two sets, the hand that holds a gun, and the parts with blood on them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Arms {
-    /// The joints draw the spare meshes: his arms as a zombie's.
+    /// The joints draw the spare meshes: Marvin's arms as a zombie's, or
+    /// another's right hand with a gun in it.
     pub swapped: bool,
     /// Ticks of `Spl_chenge00`'s fade so far: the first part's `Poly_rgb`
     /// climbs to `0x40` and back.
     pub fade: u8,
     /// The fade has run (`Timer0` is 2), and doesn't run again.
     pub faded: bool,
+    /// A bit for each mesh that `Texture_Move` put on the texture's page 2,
+    /// where the character is wounded.
+    pub wounded: u32,
 }
 
 /// `xa_vol`'s default, which the room load and a new game set.

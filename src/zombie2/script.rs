@@ -1214,16 +1214,8 @@ impl UserData for Api {
             "morph",
             |_, e, (part, weights): (u8, mlua::Variadic<i16>)| {
                 let em = e.em();
-                let Some(morph) = em.mover.tick.morphs.iter().find(|morph| morph.part == part)
-                else {
-                    return Ok(());
-                };
-                let joints = morph.joint_offsets(&weights);
-                let work = em.work();
-                work.joint_offsets
-                    .retain(|(index, _)| joints.iter().all(|(child, _)| child != index));
-                work.joint_offsets.extend(joints);
-                work.set_morph(part, &weights);
+                let morphs = em.mover.tick.morphs;
+                em.work().sa_parts_allmv(morphs, part, &weights);
                 Ok(())
             },
         );

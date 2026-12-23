@@ -26586,10 +26586,7 @@ fn render_frame_on(
         else {
             continue;
         };
-        let skin = character
-            .zombie
-            .as_ref()
-            .map_or(0, |zombie| zombie.skin.saturating_sub(1));
+        let skin = crate::enemy::Skin::of(character);
         let Some(model) = npc_models.get_skinned(pack, character.model, id.player_flag & 1, skin)
         else {
             continue;
@@ -26683,6 +26680,7 @@ fn render_frame_on(
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
+        crate::character2::place_twin(character, &mut joints, meshes);
         let joint_meshes = crate::character2::joint_meshes(character, joints.len(), meshes);
         if let Some(zombie) = &character.zombie {
             // Before `Em10_Init`'s `Texture_Move`s.

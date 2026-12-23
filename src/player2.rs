@@ -523,8 +523,8 @@ pub struct Work {
     /// A scene character's `Spl_mv51` ran `Kami_rot05` this pass, which
     /// composes the player's part 8 ([`kami_rot05_neck`]).
     pub kami_rot05: bool,
-    /// `Spl_sp44_00`'s weight of part 0 (its `pSa_dat_head`'s word 3), kept
-    /// for `Timer3` though not drawn.
+    /// `Spl_sp44_00`'s weight of part 0 and its twin (their `pSa_dat_head`'s
+    /// word 3, or `Spl_sp40_00`'s word 4).
     pub(crate) sp_weight: i16,
     /// `Spl_sp44_00`'s `Timer3` (`+0x16b`): part 0 has swollen to 0x1000.
     pub(crate) sp_timer3: u8,
@@ -1095,6 +1095,24 @@ impl Work {
             None => self.morphs.push((part, weights.to_vec())),
         }
         self.morphed = std::sync::OnceLock::new();
+    }
+
+    /// [`Self::set_morph`], and `part`'s children take the places the part's of
+    /// the model's `morphs` has for `weights`.
+    pub(crate) fn sa_parts_allmv(
+        &mut self,
+        morphs: &[crate::model::PartMorph],
+        part: u8,
+        weights: &[i16],
+    ) {
+        let Some(morph) = morphs.iter().find(|morph| morph.part == part) else {
+            return;
+        };
+        let joints = morph.joint_offsets(weights);
+        self.joint_offsets
+            .retain(|(index, _)| joints.iter().all(|(child, _)| child != index));
+        self.joint_offsets.extend(joints);
+        self.set_morph(part, weights);
     }
 
     /// `part` draws the model's mesh `mesh` from now on.
