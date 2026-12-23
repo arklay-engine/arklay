@@ -11384,14 +11384,49 @@ impl GameSession {
             return;
         }
         let alpha = if byte == 0xF0 { 255 } else { byte };
-        // RE2's `Curtain` tiles are 24 rows each, as its frames show.
         let (top, bottom) = if self.game.is_re2_room {
-            ([0, 0, 320, 24], [0, 216, 320, 24])
+            let [top, bottom] = RE2_BARS;
+            (top, bottom)
         } else {
             ([-4, -10, 328, 38], [-4, 212, 328, 38])
         };
         self.framebuffer.blend_black_rect_weighted(top, alpha);
         self.framebuffer.blend_black_rect_weighted(bottom, alpha);
+    }
+
+    /// A torn frame's masks lie over the bars too: `WinMain`'s second draw
+    /// (`0x441ED0`) queues `Psp_trans`' masks alone, over a picture that has
+    /// its `Curtain` tiles in it. The frame of room 612's monitor is one, all
+    /// over the screen.
+    fn draw_re2_masks_over_bars(&mut self, pack: &Pack) {
+        if self.game.re2.torn_line == 0
+            || self.sprite_anim_intensity as u8 == 0
+            || !video::aspect().is_standard()
+        {
+            return;
+        }
+        let Self {
+            loaded,
+            game,
+            masks,
+            framebuffer,
+            ..
+        } = self;
+        let id = loaded.id;
+        on_screen_cut(&mut loaded.room, game, |room, game| {
+            let Some(cut) = room.cuts.get(room.current_cut) else {
+                return;
+            };
+            let active = cut.mask_active & game.re2.mask_groups(room.current_cut);
+            let pieces = re2_masks_over_bars(&cut.masks, active);
+            if !pieces.is_empty()
+                && let Some(page) = masks.page_for(pack, id, room.current_cut)
+            {
+                for (src, dst) in pieces {
+                    framebuffer.draw_rgba_sprite(page, src, dst, 0);
+                }
+            }
+        });
     }
 
     /// The room-entry fade's current alpha, for the deterministic tests.
@@ -12041,6 +12076,7 @@ impl GameSession {
             self.draw_room_fade();
             self.draw_re2_ex_door_fade();
             self.draw_screen_intensity_bars();
+            self.draw_re2_masks_over_bars(pack);
             self.draw_death_fade();
             // The frozen frame a menu opened over is this far: the next GPU
             // frames draw over it again ([`GameSession::render_layers`]).
@@ -23359,6 +23395,35 @@ fn swap_cbuff_view(
         room.view_list = None;
     }
     load
+}
+
+/// RE2's `Curtain` tiles, 24 rows each, as its frames show.
+const RE2_BARS: [[i32; 4]; 2] = [[0, 0, 320, 24], [0, 216, 320, 24]];
+
+/// The parts of a cut's active masks that lie inside [`RE2_BARS`], far to
+/// near: where each is on the mask page and on the screen.
+fn re2_masks_over_bars(
+    masks: &[crate::mask::MaskSprite],
+    active: u32,
+) -> Vec<([i32; 4], [i32; 4])> {
+    let mut shown: Vec<_> = (masks.iter())
+        .filter(|sprite| crate::mask::group_active(active, sprite.group))
+        .collect();
+    shown.sort_by_key(|sprite| std::cmp::Reverse(sprite.pos_data));
+    (shown.into_iter())
+        .flat_map(|sprite| {
+            let ((x, y), (w, h)) = (sprite.pos, sprite.size);
+            let [u, v] = [sprite.uv.0, sprite.uv.1].map(i32::from);
+            RE2_BARS.iter().filter_map(move |&[_, top, _, height]| {
+                let from = y.max(top);
+                let rows = (y + i32::from(h)).min(top + height) - from;
+                (rows > 0).then_some((
+                    [u, v + from - y, i32::from(w), rows],
+                    [x, from, i32::from(w), rows],
+                ))
+            })
+        })
+        .collect()
 }
 
 /// Draw `room` through the cut on screen: `view_cut` (a cut `cut_chg`'s bit 7
@@ -43812,6 +43877,34 @@ mod tests {
         session.game.message.set_voiced(false);
         assert_eq!(session.subtitle(), None);
         assert!(session.draws_message_window());
+    }
+
+    /// Room 612's monitor (`mrx_612_claire`): of the active masks only the
+    /// rows inside a scene's bars are drawn again, the nearest last.
+    #[test]
+    fn a_torn_frames_masks_lie_over_the_bars() {
+        let mask = |pos, size, pos_data, group| crate::mask::MaskSprite {
+            uv: (8, 16),
+            pos,
+            size,
+            pos_data,
+            flags: 0,
+            group,
+        };
+        let masks = [
+            mask((0, 0), (40, 40), 0, 1),
+            mask((40, 200), (40, 32), 9, 1),
+            mask((80, 80), (40, 40), 0, 1),
+            mask((0, 0), (40, 40), 0, 2),
+        ];
+        assert_eq!(
+            re2_masks_over_bars(&masks, 0b01),
+            [
+                ([8, 32, 40, 16], [40, 216, 40, 16]),
+                ([8, 16, 40, 24], [0, 0, 40, 24]),
+            ]
+        );
+        assert_eq!(re2_masks_over_bars(&masks, 0b11).len(), 3);
     }
 
     /// The cutscene letterbox bars ramp in while the bank-5 intensity flag is

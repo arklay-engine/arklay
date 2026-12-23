@@ -123,6 +123,6 @@ expect = "match"
 requires = ["zm1.r1 == 17", "zm1.r2 == 3"]
 frames = [344, 3399]
 frame_stride = 8
-# 1.39 measured (#1078)
-frame_max_mean = 1.49
+# 0.87 measured
+frame_max_mean = 0.97
 record = "--start claire --warp 612:-21500:0:-9500:3720:1 --flag 1:1 --flag 34:43 --life 200"
