@@ -12,7 +12,9 @@ input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
 requires = ["zm3.life == -845", "zm3.r0 == 7"]
 frames = [344, 619]
-frame_max_mean = 0.6
+frame_max_mean = 0.35
+# the head bursting: 0.21 measured, 0.30 without the backs of its triangles
+frame_windows = [[452, 480, 0.25]]
 expect = "match"
 record = "--warp 207:-25640:0:-16590:0:1 --life 200 --give 0:5:60 --equip 5"
 
