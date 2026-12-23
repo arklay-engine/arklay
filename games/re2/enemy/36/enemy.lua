@@ -354,8 +354,8 @@ local ATTACK <const> = { [0] = 3, 3, 0xD, 0xD, 3, 3, 0xD, 3, 0xD, 3, 0xD, 0xD, 0
 -- 16th tick it sends a free tentacle, chosen by a `Rnd`, to strike or stab
 -- by two more and its mood (always mood 0 within 7000). When its time is
 -- up and no tentacle is still out it starts the charge (routine 3, not
--- ported) or the volley, by where it stands, how far the player is and up
--- to three `Rnd`s.
+-- ported) or the volley, by where it stands, how far the player is and one
+-- or two `Rnd`s.
 local function idle(e)
     local two = e:routine(2)
     local x = e:pos()
@@ -652,11 +652,12 @@ end
 -- further than 12000, shaking the room past a speed of 0x50. A player
 -- within 1500 of the point 900 ahead of its box, who isn't being struck
 -- (or is in a tentacle's first two throws, alive, with no bite bleeding),
--- loses 40 life, 60 in hard mode, and is knocked down (`Pl_damage`'s
--- `Routine_1` 2), and the bite bleeds for ten ticks. Out past 0x15c4 it
--- shakes for 16 ticks (step 3) and draws in again, faster while the player
--- is within 3000, its box back by 15 a tick (step 4), to the sway with 5
--- ticks before the next lunge.
+-- is struck for 40, 60 in hard mode (which `Pl_life_down` makes half as
+-- much again above 120 life), and staggers (`Pl_damage`'s `Routine_1` 2),
+-- and the bite bleeds for ten ticks, whatever step they fall in. Out past
+-- 0x15c4 it shakes for 16 ticks (step 3) and draws in again, faster while
+-- the player is within 3000, its box back by 15 a tick (step 4), to the
+-- sway with 5 ticks before the next lunge.
 local function lunge(e)
     local step = e:var(K_STEP)
     if step == 0 then

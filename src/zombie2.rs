@@ -2241,11 +2241,12 @@ impl Em<'_, '_, '_> {
     /// `Em_36` and `Em_37`, which do nothing while the room is stopped and
     /// otherwise count `Damage_cnt` down and leave the rest to their
     /// scripts. Neither has a `Root_ck`, an `Oba_ck_em` or a `Sca_ck_em`.
-    /// `Em_36` ends in `Oba_set_ofs`, which puts its boxes where the player's
-    /// pushes and the shots find them (a tentacle has none): the body's,
-    /// and the core's (`Atd[1]`), whose `Ofs_x` is the script's and whose
-    /// place the script reads back on the next tick. Its `Oba_ck_hit` from
-    /// the player does nothing, as its `Be_flg` has 4.
+    /// `Em_36` ends in `Oba_set_ofs`, which places its boxes (a tentacle has
+    /// none): the body's, which the player's pushes and the shots find,
+    /// and the core's (`Atd[1]`), which the pushes find too (a shot reads
+    /// `Atd[0]` alone), whose `Ofs_x` is the script's and whose place the
+    /// script reads back on the next tick. Its `Oba_ck_hit` from the player
+    /// does nothing, as its `Be_flg` has 4.
     fn run_g5(&mut self) {
         if self.world.stopped {
             return;

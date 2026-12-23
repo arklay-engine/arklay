@@ -34,7 +34,7 @@ local ROOT_MODE <const> = 1 -- `+0x219`: where its root is held.
 local TOUCH <const> = 2 -- `+0x220`
 local QUAKE_CNT <const> = 3 -- `+0x222`: the ticks it shakes the room for.
 local LEN <const> = 4 -- `Size_x` of part 0: how far it is out, to 0x1000. The body writes it too.
-local BEND <const> = 5 -- What the whip has added to `Cdir_z` of parts 0 to 3 (four fields).
+local BEND <const> = 5 -- What the whip or the lash has added to `Cdir_z` of parts 0 to 3 (four fields).
 local REACH_X <const> = 9 -- `+0x21a`: 0x2000 past where the lash struck.
 local REACH_LEN <const> = 10 -- `+0x21c`: how far out it was when it struck.
 local STRUCK <const> = 11 -- `+0x223`: the lash has struck.
@@ -249,7 +249,8 @@ local function bend(e, zero, one, two, three)
 end
 
 -- Whether the tip (1500 along part 3, posed on this tick) has left the car:
--- above the floor, below -5000, or past either side.
+-- under the floor (a height above 0), more than 5000 up, or past either
+-- side (-27000 and -19800 in z).
 local function tip_out(e)
     local _, y, z = e:part_point(3, 0x5DC, 0, 0)
     if not y then
@@ -278,37 +279,15 @@ local function curl(e)
         bend(e, -by, by, by, by // 2)
         e:set_timer(1, 0)
         e:set_timer(2, 0)
-        return true
     end
-    return false
 end
 
--- `Em37_mv09_br`, the scene's whip. It points its own way from nearer the
--- core and grows out on clip 0 and then clip 2, faster each tick, swinging
--- down (`Cdir_z` by `Timer1`, which falls by 4 a tick). Full out, it
--- swings on until its tip (1500 along part 3) is above the floor, below
--- -5000 or past -27000 or -19800 in z: it has struck (step 4), its root
--- lets go of the body, the room shakes for 7 ticks and its parts curl for
--- 61, until they would bend back past straight. From the body's step 7
--- they uncurl and it shakes for 181 ticks; from 9 it draws back in.
-local function whip(e)
-    local two = e:routine(2)
-    if two == 0 then
-        e:clip(0, 0, 0)
-        point(e, WHIP_DIR[e:var(K)])
-        e:set_timer(1, 0x40)
-        e:set_timer(2, 0)
-        e:set_timer(0, 0)
-        e:set_var(ROOT_MODE, 2)
-        e:set_routine(2, 1)
-        e:set_var(LEN, 0)
-        e:set_hidden_parts(e:hidden_parts() & ~1)
-        for part = 0, 3 do
-            e:set_var(BEND + part, 0)
-        end
-        e:sound(0)
-        two = 1
-    end
+-- Steps 1 to 3 of the whip and of the lash: out on clip 0 faster by 8 a
+-- tick and, past 0xc00, on clip 2 faster by 0x10, swinging down (`Cdir_z`
+-- by `Timer1`, which falls by 4 a tick but for the ticks of step 2). Full
+-- out it swings on until its tip leaves the car, where it has struck
+-- (step 4).
+local function swing_out(e, two)
     if two == 1 then
         e:joint(0x40)
         local speed = e:timer(0)
@@ -347,6 +326,38 @@ local function whip(e)
         if e:timer(2) == 0 and tip_out(e) then
             e:set_routine(2, 4)
         end
+        return
+    end
+end
+
+-- `Em37_mv09_br`, the scene's whip. It points its own way from nearer the
+-- core and grows out on clip 0 and then clip 2, faster each tick, swinging
+-- down (`Cdir_z` by `Timer1`, which falls by 4 a tick). Full out, it
+-- swings on until its tip (1500 along part 3) is under the floor, more than
+-- 5000 up or past -27000 or -19800 in z: it has struck (step 4), its root
+-- lets go of the body, the room shakes for 7 ticks and its parts curl for
+-- 61, until they would bend back past straight. From the body's step 7
+-- they uncurl and it shakes for 181 ticks; from 9 it draws back in.
+local function whip(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(0, 0, 0)
+        point(e, WHIP_DIR[e:var(K)])
+        e:set_timer(1, 0x40)
+        e:set_timer(2, 0)
+        e:set_timer(0, 0)
+        e:set_var(ROOT_MODE, 2)
+        e:set_routine(2, 1)
+        e:set_var(LEN, 0)
+        e:set_hidden_parts(e:hidden_parts() & ~1)
+        for part = 0, 3 do
+            e:set_var(BEND + part, 0)
+        end
+        e:sound(0)
+        two = 1
+    end
+    if two >= 1 and two <= 3 then
+        swing_out(e, two)
         return
     end
     if two == 4 then
@@ -445,44 +456,8 @@ local function lash(e)
         e:slot_var_bits(0, BODY_BUSY, 0x10 << e:var(K), 0)
         two = 1
     end
-    if two == 1 then
-        e:joint(0x40)
-        local speed = e:timer(0)
-        local len = i16(e:var(LEN) + speed)
-        e:set_var(LEN, len)
-        e:set_timer(0, (speed + 8) & 0xFFFF)
-        if len > 0xC00 then
-            e:set_routine(2, 2)
-            e:clip(2, 0, 0x1F)
-        end
-        local swing = i16(e:timer(1))
-        local pitch, roll = e:cdir()
-        e:set_cdir(pitch, roll - swing)
-        e:set_timer(1, (swing - 4) & 0xFFFF)
-        return
-    end
-    if two == 2 then
-        e:joint(0x80)
-        local speed = e:timer(0)
-        local len = i16(e:var(LEN) + speed)
-        e:set_timer(0, (speed + 0x10) & 0xFFFF)
-        if len > 0x1000 then
-            len = 0x1000
-            e:set_routine(2, 3)
-            e:sound(0xF)
-        end
-        e:set_var(LEN, len)
-    end
-    if two == 2 or two == 3 then
-        local swing = i16(e:timer(1))
-        local pitch, roll = e:cdir()
-        e:set_cdir(pitch, roll - swing)
-        if e:routine(2) == 3 then
-            e:set_timer(1, (swing - 4) & 0xFFFF)
-        end
-        if e:timer(2) == 0 and tip_out(e) then
-            e:set_routine(2, 4)
-        end
+    if two >= 1 and two <= 3 then
+        swing_out(e, two)
         return
     end
     if two == 4 then

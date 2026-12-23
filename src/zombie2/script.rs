@@ -15199,7 +15199,7 @@ mod tests {
         }
 
         /// The whip strikes (step 4) once its tip, 1500 along part 3, is
-        /// above the floor, below -5000, or past -27000 or -19800 in z,
+        /// under the floor, more than 5000 up, or past -27000 or -19800 in z,
         /// whether it is full out yet or not.
         #[test]
         fn the_whip_strikes_where_its_tip_leaves_the_car() {
@@ -15757,9 +15757,9 @@ mod tests {
         /// -0xfd0, then shoots out faster by 0x100 a tick with its box (500
         /// a tick to 0xe74) and the body an eighth as fast, to no further
         /// than 12000, shaking the room past a speed of 0x50. A player
-        /// within 1500 of the point 900 ahead of its box loses 40 life (60
-        /// in hard mode), is knocked down and bleeds for ten ticks with
-        /// twelve `Rnd`s each.
+        /// within 1500 of the point 900 ahead of its box is struck for 40
+        /// (60 in hard mode), staggers and bleeds for ten ticks with twelve
+        /// `Rnd`s each, whatever step of the lunge they fall in.
         #[test]
         fn the_cores_lunge_draws_back_shoots_out_and_bites() {
             let state = "return { w.vars[1], w.vars[3], w.vars[12], w.vars[15], w.vars[21] or 0,
@@ -15954,9 +15954,9 @@ mod tests {
 
         /// A lash that has struck stays where it struck while the body
         /// carries its root on: its length is what it was by what is left
-        /// of the 0x2000 to where it reaches. The body's step 7 shakes it
-        /// for 90 ticks, and its step 9 lets it out to that length again
-        /// and draws it in.
+        /// of the 0x2000 to where it reaches. The body's step 7 lasts 91
+        /// ticks, 74 of which shake it, and its step 9 lets it out to that
+        /// length again and draws it in.
         #[test]
         fn the_struck_lash_stretches_as_the_body_walks_on() {
             let names = ["clip", "joint", "sound"];
@@ -16020,6 +16020,166 @@ mod tests {
             assert_eq!((at[..4].to_vec(), at[7]), (vec![1, 11, 10, 0], 0x5C));
             let (_, at) = lash(&[back, "w.vars[4] = 0x5A"].concat());
             assert_eq!(at[..4], [1, 0, 0, 0]);
+        }
+
+        /// The lash grows out as the whip does: on clip 0 faster by 8 a
+        /// tick and, past 0xc00, on clip 2 faster by 0x10, swinging down
+        /// by `Timer1`, which falls by 4 a tick but on clip 2; at 0x1000 it
+        /// is full out, with sound 15.
+        #[test]
+        fn the_lash_grows_out_on_two_clips() {
+            let state = "return { w.r[2], w.vars[4], w.timers[0], w.timers[1], CDIR[2] }";
+            let grow = |setup: &str| {
+                let start = "w.vars[0] = 1 w.timers[1] = 0x10 ";
+                let (lua, log) = arm(&[start, setup].concat(), 1, &["clip", "joint", "sound"]);
+                (log, eval::<Vec<i64>>(&lua, state))
+            };
+            let one = "w.r = { [0] = 1, 11, 1, 0 } w.timers[0] = 8 ";
+            let (log, at) = grow(&[one, "w.vars[4] = 0xBF8"].concat());
+            assert_eq!(log, ["joint(64)"]);
+            assert_eq!(at, [1, 0xC00, 0x10, 0xC, -0x10]);
+            let (log, at) = grow(&[one, "w.vars[4] = 0xBF9"].concat());
+            assert_eq!(log, ["joint(64)", "clip(2,0,31)"]);
+            assert_eq!(at, [2, 0xC01, 0x10, 0xC, -0x10]);
+            let two = "w.r = { [0] = 1, 11, 2, 0 } w.timers[0] = 0x20 ";
+            let (log, at) = grow(&[two, "w.vars[4] = 0xFE0"].concat());
+            assert_eq!(log, ["joint(128)"]);
+            assert_eq!(at, [2, 0x1000, 0x30, 0x10, -0x10]);
+            let (log, at) = grow(&[two, "w.vars[4] = 0xFE1"].concat());
+            assert_eq!(log, ["joint(128)", "sound(15)"]);
+            assert_eq!(at, [3, 0x1000, 0x30, 0xC, -0x10]);
+        }
+
+        /// The lash's bends, which stand for what it adds to its four
+        /// parts' `Cdir_z`: none as it starts (its clip's frame puts them
+        /// back); the curl where it struck, taken back once the parts
+        /// would bend past straight; and the uncurling and the shake of
+        /// the body's step 7, one way on even ticks and the other on odd.
+        /// Let out and drawn in, it swings by 1 a tick.
+        #[test]
+        fn the_lash_curls_shakes_and_swings_back() {
+            let state =
+                "return { w.vars[5], w.vars[6], w.vars[7], w.vars[8], w.timers[0], w.timers[1],
+                         w.timers[2], POS[1], POS[2], POS[3], CDIR[2], w.drawn }";
+            let lash = |setup: &str| {
+                let start = "w.vars[0] = 1 w.vars[1] = 1 w.vars[5] = 0 w.vars[6] = 0 w.vars[7] = 0
+                             w.vars[8] = 0 POS = { 100, 200, 300 } CDIR = { 5, 9 } ";
+                eval::<Vec<i64>>(&arm(&[start, setup].concat(), 1, &[]).0, state)
+            };
+            let stale = "w.r = { [0] = 1, 11, 0, 0 } w.vars[5] = 9 w.vars[6] = -3 w.vars[7] = 4
+                         w.vars[8] = 1";
+            assert_eq!(lash(stale)[..4], [0, 0, 0, 0]);
+            let struck =
+                "w.r = { [0] = 1, 11, 5, 0 } w.timers[0] = 9 w.timers[1] = 0x20 w.timers[2] = 1 ";
+            let straight = "PART_Z = { [0] = 0x200, 0x100, 0x100, 0x61 }";
+            assert_eq!(
+                lash(&[struck, straight].concat())[..7],
+                [0x20, -0x20, -0x20, -0x10, 8, 0x1E, 1]
+            );
+            assert_eq!(lash(struck)[..7], [2, -2, -2, -1, 8, 0, 0]);
+            let shaken = "w.r = { [0] = 1, 11, 7, 0 } w.vars[9] = 12192 w.vars[10] = 0x1000
+                          w.draws = { 1, 2, 3 } ";
+            let at = lash(&[shaken, "w.timers[0] = 3"].concat());
+            assert_eq!(
+                (&at[..4], &at[7..10], at[11]),
+                (&[-6, 6, 6, 3][..], &[100, 200, 300][..], 0)
+            );
+            let at = lash(&[shaken, "w.timers[0] = 6"].concat());
+            assert_eq!(
+                (&at[..4], &at[7..10], at[11]),
+                (&[-12, 12, 12, 6][..], &[101, 202, 303][..], 3)
+            );
+            let at = lash(&[shaken, "w.timers[0] = 9"].concat());
+            assert_eq!(
+                (&at[..4], &at[7..10], at[11]),
+                (&[-18, 18, 18, 9][..], &[99, 198, 297][..], 3)
+            );
+            let at = lash(&[shaken, "w.timers[0] = 0x4F"].concat());
+            assert_eq!(
+                (&at[..4], &at[7..10], at[11]),
+                (&[0, 0, 0, 0][..], &[99, 198, 297][..], 3)
+            );
+            let at = lash(&[shaken, "w.timers[0] = 0x50"].concat());
+            assert_eq!(
+                (&at[..4], &at[7..10], at[11]),
+                (&[0, 0, 0, 0][..], &[100, 200, 300][..], 0)
+            );
+            let at = lash(&[shaken, "w.timers[0] = 0x51"].concat());
+            assert_eq!((&at[..4], at[11]), (&[4, -4, -4, -2][..], 0));
+            let out = "w.r = { [0] = 1, 11, 9, 0 } w.vars[10] = 0x1000 w.vars[4] = 0x100";
+            assert_eq!(lash(out)[10], 8);
+            let back = "w.r = { [0] = 1, 11, 10, 0 } w.vars[4] = 0x100 w.timers[0] = 4";
+            assert_eq!(lash(back)[10], 8);
+        }
+
+        /// Every row of the lash's directions (`0x52b3e8`), and each of
+        /// the volley's four orders with the draws that choose it.
+        #[test]
+        fn the_lashes_directions_and_the_volleys_orders_are_the_originals() {
+            let dirs = [
+                (1920, 128),
+                (64, -64),
+                (64, -64),
+                (1536, 128),
+                (2048, 128),
+                (2560, 128),
+                (896, 128),
+                (2048, 128),
+                (2944, 128),
+                (3072, 128),
+                (896, 128),
+                (1280, 128),
+                (2304, 128),
+                (2816, 128),
+                (64, -64),
+                (1920, 128),
+            ];
+            for (row, dir) in dirs.into_iter().enumerate() {
+                let (k, draw) = (row % 4, row / 4 + 4);
+                let setup =
+                    format!("w.r = {{ [0] = 1, 11, 0, 0 }} w.vars[0] = {k} w.draws = {{ {draw} }}");
+                let lua = arm(&setup, 1, &[]).0;
+                let at: (i64, i64, i64) = eval(&lua, "return CDIR[1], ANGLE, CDIR[2] + 0x40");
+                assert_eq!(at, (dir.0, 0, dir.1), "row {row}");
+            }
+            let orders = [[1, 3, 2, 4], [2, 3, 4, 1], [4, 1, 3, 2], [4, 2, 3, 1]];
+            for (order, slots) in orders.into_iter().enumerate() {
+                for (frame, slot) in [0, 7, 10, 15].into_iter().zip(slots) {
+                    let setup = format!(
+                        "w.r = {{ [0] = 1, 1, 1, 0 }} w.vars[1] = 1 w.timers[3] = {order}
+                         MOVE_CNT = {frame}"
+                    );
+                    let sent = body(&setup, 1, &["set_slot"]).1;
+                    assert_eq!(
+                        sent,
+                        [format!("set_slot_routines({slot},1,11,0,0)")],
+                        "{order}"
+                    );
+                }
+            }
+            for (draws, order) in [("0, 0", 0), ("2, 4", 1), ("1, 0x14", 2), ("3, 0xFF", 3)] {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 1, 0, 0 }} w.vars[1] = 1 w.draws = {{ {draws} }} MOVE_CNT = 1"
+                );
+                let picked: i64 = eval(&body(&setup, 1, &[]).0, "return w.timers[3]");
+                assert_eq!(picked, order, "{draws}");
+            }
+        }
+
+        /// A bite bleeds on in whatever step the lunge is in: `+0x21b`
+        /// counts down after the step, with the blood's twelve `Rnd`s.
+        #[test]
+        fn a_bite_bleeds_on_through_the_lunges_other_steps() {
+            for step in [1, 2, 3, 4] {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 0, 5, 0 }} w.vars[0] = 1 w.vars[1] = {step} w.vars[2] = 3
+                     w.vars[4] = 5 w.vars[15] = 0x200 PL_DC = 0x80"
+                );
+                let (lua, log) = body(&setup, 1, &["effect", "player_part_effect"]);
+                assert_eq!(log.len(), 3, "step {step}");
+                let left: (i64, i64) = eval(&lua, "return w.vars[2], w.drawn");
+                assert_eq!(left, (2, 12), "step {step}");
+            }
         }
     }
 }
