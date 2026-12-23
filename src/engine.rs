@@ -20865,7 +20865,10 @@ fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::mo
     }
     for shift in &work.texture_shifts {
         let part = usize::from(shift.part);
-        let Some(&triangles) = model.triangles.get(part) else {
+        // Its polygons are those of the mesh it draws.
+        let drawn = work.meshes.iter().find(|(other, _)| *other == shift.part);
+        let drawn = drawn.map_or(part, |&(_, mesh)| usize::from(mesh));
+        let Some(&triangles) = model.triangles.get(drawn) else {
             continue;
         };
         if part < model.mesh.objects.len() {
@@ -56786,6 +56789,13 @@ end
         assert!(Arc::ptr_eq(&re2_morphed(&work, &model).unwrap(), &mesh));
         work.shift_texture(shift(7, &[0], 1));
         assert_eq!(drawn(&work), [[10, 10, 10], [10, 9, 9]]);
+        // A part that draws another's mesh counts its polygons by that one.
+        let mut model = model.clone();
+        model.triangles = vec![2, 1];
+        work.set_mesh(1, 0);
+        let mesh = re2_morphed(&work, &model).unwrap();
+        let across = mesh.objects[1].prims.iter().map(|p| p.uv[0][0]);
+        assert_eq!(across.collect::<Vec<_>>(), [10, 10, 9]);
     }
 
     /// A part whose script gave it another mesh's `pTmd` and `pPacket` draws

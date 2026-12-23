@@ -82,7 +82,7 @@ local EYE_POLYGONS <const> = {
     { { 3, 4, 122, 123, 133, 150, 194, 201, 205 }, { 218, 219 } },
     { { 0, 1, 2, 59, 60, 97, 189, 190 }, { 39, 53, 91, 92 } },
 }
-local EYE_MOST <const> = 15
+local EYE_EDGES <const> = { 15, -15, 15, -15 }
 
 -- The core's place on part 0 (part 2's `Pos_x` and `Pos_y`).
 local CORE_AT_X <const> = 0x708
@@ -152,8 +152,8 @@ local function init(e)
             e:set_var(index, 0)
         end
     end
-    eyes.reset(e, EYES[1])
-    eyes.reset(e, EYES[2])
+    eyes.reset(e, EYES[1], true)
+    eyes.reset(e, EYES[2], true)
     -- `Atd[0]`: `Ofs_x` -2000, `Ofs_y` -1500, `At_w`, `At_d`, `W` and `D`
     -- 6000 and `At_h` 1500.
     e:set_body_box(-1500, 6000, 1500, 6000)
@@ -1413,7 +1413,7 @@ function update(e)
     end
     for eye = 1, 2 do
         local polygons = EYE_POLYGONS[eye]
-        eyes.move(e, EYES[eye], 2, polygons[1], polygons[2], EYE_MOST)
+        eyes.move(e, EYES[eye], 2, polygons[1], polygons[2], EYE_EDGES)
     end
     quake(e)
     die_wait(e)

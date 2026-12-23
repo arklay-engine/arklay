@@ -19439,6 +19439,39 @@ mod tests {
             assert_eq!(looks(&hidden, 4, first), ["2 9 0 0"; 4]);
         }
 
+        /// An eye's edges are its table's, each way its own (G4's first,
+        /// `0x52a978`: 18 and -17 down, 15 and -12 across), and on a part
+        /// with one packet its texture moves from the first step.
+        #[test]
+        fn an_eye_has_an_edge_each_way() {
+            let furthest = |down: i64, across: i64| -> Vec<i64> {
+                let script = format!(
+                    "local eyes = require('/lib/eyes')
+                     local vars, u, v = {{}}, nil, nil
+                     local e = {{}}
+                     function e:var(field) return vars[field] end
+                     function e:set_var(field, value) vars[field] = value end
+                     function e:shift_texture(_, _, _, a, d) u, v = a, d end
+                     function e:in_cut_view() return false end
+                     function e:hidden_parts() return 0 end
+                     eyes.reset(e, 3, false)
+                     eyes.look(e, 3, {down}, {across})
+                     local most, least = {{ 0, 0 }}, {{ 0, 0 }}
+                     for _ = 1, 40 do
+                         eyes.move(e, 3, 16, {{}}, {{}}, {{ 18, -17, 15, -12 }})
+                         if v > most[1] then most[1] = v end
+                         if u > most[2] then most[2] = u end
+                         if v < least[1] then least[1] = v end
+                         if u < least[2] then least[2] = u end
+                     end
+                     return {{ most[1], least[1], most[2], least[2] }}"
+                );
+                eval(&mlua::Lua::new(), &super::with_eyes(&script))
+            };
+            assert_eq!(furthest(18, 15), [18, 0, 15, 0]);
+            assert_eq!(furthest(-17, -12), [0, -17, 0, -12]);
+        }
+
         /// `Em36_mv_quake`: `fg_status`'s 8 while a hit's count runs, while
         /// a tentacle's bit is up and above a speed of 20, and its 4 above
         /// 120. The stagger runs down a step every 16 ticks.
@@ -21730,6 +21763,18 @@ mod tests {
             let (log, state) = step("w.r = { [0] = 3, 0, 2, 0 } w.timers[0] = 0");
             assert_eq!(log, ["clip(10,0,31)"]);
             assert_eq!(state, [3, 0xFFFF, 0, 12, 0]);
+            // Both eyes are to look ahead from there, and not before.
+            let looks = |left: u16| -> Vec<i64> {
+                let eyes = "w.vars[27], w.vars[28], w.vars[38], w.vars[39] = 5, -6, 7, -8 ";
+                let last = format!("{two} {dead} {eyes} MOVE_CNT = 1 w.timers[0] = {left}");
+                let (lua, _) = body(&last, 1, &[]);
+                eval(
+                    &lua,
+                    "return { w.vars[27], w.vars[28], w.vars[38], w.vars[39] }",
+                )
+            };
+            assert_eq!(looks(1), [5, -6, 7, -8]);
+            assert_eq!(looks(0), [0; 4]);
         }
 
         /// Steps 3 and 4: clip 10 plays on every other tick (step 4 once

@@ -5,11 +5,13 @@
 
 local M = {}
 
--- The step goes to a second copy of the part's packet (`0x6806b0` for G5's),
--- which the part's link empties and its draw fills (`FUN_004444b0` and
--- `MarniSortEmdGallery`, `0x444ea0`): until the part is drawn for the first
--- time the eye turns and its texture stays, and it is off by those steps from
--- then on.
+-- Some parts have a second copy of their packet, and the step goes to that one
+-- (`0x6806b0` for G5's core, `0x6805d0` for G4's part 10). The part's link
+-- empties it and its draw fills it (`FUN_004444b0` and `MarniSortEmdGallery`,
+-- `0x444ea0`): until the part is drawn for the first time the eye turns and
+-- its texture stays, and it is off by those steps from then on. The first
+-- draw is only looked for here, in the enemy's own tick, so one made while
+-- `fg_stop` holds the enemies is missed; none of G5's is.
 
 -- An eye's fields, from its first: where it looks, where it is to look, how
 -- fast it turns, which way and how far its texture has moved, each down the
@@ -29,8 +31,9 @@ end
 
 -- One way of it: faster by 1 a tick toward where it is to look, a third
 -- slower as it passes it, and still there once it is slower than 3, never
--- further than `most` either way. The texture moves as far, if it can.
-local function turn(e, at_field, most, drawn)
+-- further than `most` one way and `least` the other. The texture moves as
+-- far, if it can.
+local function turn(e, at_field, most, least, drawn)
     local to_field = at_field + TO
     local speed_field, way_field = at_field + SPEED, at_field + WAY
     local at, to = e:var(at_field), e:var(to_field)
@@ -54,8 +57,8 @@ local function turn(e, at_field, most, drawn)
     at = i8(at + speed)
     if at > most then
         at = most
-    elseif at < -most then
-        at = -most
+    elseif at < least then
+        at = least
     end
     e:set_var(at_field, at)
     e:set_var(speed_field, speed)
@@ -68,10 +71,12 @@ local function turn(e, at_field, most, drawn)
 end
 
 -- As the body's init leaves the eye with fields from `first`: straight ahead.
-function M.reset(e, first)
+-- `second` is whether its part has the second packet.
+function M.reset(e, first, second)
     for field = first, first + M.FIELDS - 1 do
         e:set_var(field, 0)
     end
+    e:set_var(first + DRAWN, second and 0 or 1)
 end
 
 -- Where it is to look (`Em36_core_set_dest`): `down` and `across`, in texels.
@@ -81,11 +86,12 @@ function M.look(e, first, down, across)
 end
 
 -- A tick of the eye: `triangles` and `quads` of `part`'s mesh are its
--- polygons, and `most` is how far it looks from the middle.
-function M.move(e, first, part, triangles, quads, most)
+-- polygons, and `edges` is how far it looks from the middle, as the table has
+-- it: the most and the least down, then the most and the least across.
+function M.move(e, first, part, triangles, quads, edges)
     local drawn = e:var(first + DRAWN) ~= 0
-    local down = turn(e, first + AT, most, drawn)
-    local across = turn(e, first + AT + 1, most, drawn)
+    local down = turn(e, first + AT, edges[1], edges[2], drawn)
+    local across = turn(e, first + AT + 1, edges[3], edges[4], drawn)
     e:shift_texture(part, triangles, quads, across, down)
     -- This tick's draw comes next.
     if e:in_cut_view() and e:hidden_parts() & 1 << part == 0 then
