@@ -2,7 +2,7 @@
 -- to 4 held, floors 3 and 4 stood on, and room 100's visited and floor bits),
 -- with the original's key repeat counter (oracle/re2.md, "MAP floors").
 local api = ...
-api:set_player_pos(-15131, 0, -23453)
+api:set_player_pos(-14471, 0, -24100)
 api:set_player_angle(1024)
 api:set_health(200)
 api:set_re2_rnd(6114)

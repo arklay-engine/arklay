@@ -21,7 +21,7 @@ difficulty = "hard"
 room = "610"
 sound = false
 ticks = 1400
-setup = { pos = [-19771, 0, -26129], angle = 0, health = 200, rnd = 58231, camera = 0 }
+setup = { pos = [-19500, 0, -27000], angle = 0, health = 200, rnd = 58231, camera = 0 }
 input = "none.txt"
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
 expect = "match"

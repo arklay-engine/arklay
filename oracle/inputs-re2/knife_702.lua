@@ -1,7 +1,7 @@
 -- arklay's start for knife_702: where --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 2000
--- --give 2:84:1 --give 3:85:1 leaves the player, as tyrant_handgun_702's.
+-- --give 2:84:1 --give 3:85:1 puts the player, as tyrant_handgun_702's.
 local api = ...
-api:set_player_pos(-25340, 0, -26098)
+api:set_player_pos(-26400, 0, -26200)
 api:set_player_angle(2048)
 api:set_health(2000)
 api:set_re2_rnd(6114)

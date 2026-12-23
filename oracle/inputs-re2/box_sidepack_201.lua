@@ -1,7 +1,7 @@
 -- arklay's start for box_sidepack_201: box_201.lua's place, with the Side Pack's item flag
 -- (8:63), eight held items and two in the box (oracle/re2.md, "The item box").
 local api = ...
-api:set_player_pos(-15131, 0, -23453)
+api:set_player_pos(-14471, 0, -24100)
 api:set_player_angle(1024)
 api:set_health(200)
 api:set_re2_rnd(6114)

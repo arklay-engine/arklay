@@ -1,7 +1,7 @@
--- arklay's start for crank_111: where --warp 111:-23154:0:-16272:3072 leaves the player, in
--- the Crank's area (7), with the Crank in slot 2 (oracle/re2.md, "Using a key item").
+-- arklay's start for crank_111: where --warp 111:-23154:0:-16272:3072 puts the player, whom the load pushes into the
+-- Crank's area (7), with the Crank in slot 2 (oracle/re2.md, "Using a key item").
 local api = ...
-api:set_player_pos(-23154, 0, -16954)
+api:set_player_pos(-23154, 0, -16272)
 api:set_player_angle(3072)
 api:set_health(200)
 api:set_re2_rnd(6114)

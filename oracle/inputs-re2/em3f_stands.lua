@@ -1,12 +1,12 @@
--- arklay's start for the `stands` runs of rooms 608 and 611 (oracle/re2-regress.d/em3f.toml): where
--- --warp ROOM:-8895:0:-7650:1024:7 --flag 4:106 leaves the player, pushed out of
--- the machine's box into its area, with the main fuse already in.
+-- arklay's start for the `stands` runs of rooms 608 and 611 (oracle/re2-regress.d/em3f.toml): where --warp
+-- ROOM:-8895:0:-7650:1024:7 --flag 4:106 puts the player (the load then pushes them out of the machine's box into its
+-- area), with the main fuse already in.
 local api = ...
-api:set_player_pos(-8872, 0, -7200)
+api:set_player_pos(-8895, 0, -7650)
 api:set_player_angle(1024)
 api:set_health(200)
 api:set_re2_rnd(6114)
-api:set_room_camera(1)
+api:set_room_camera(7)
 api:set_re2_flag(4, 106)
 -- `Life`, which the machine's init doesn't set, as its work's memory held it
 -- (its script's var 0).

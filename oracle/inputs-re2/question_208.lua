@@ -1,8 +1,8 @@
--- arklay's start for question_208: where --warp 208:-19900:0:-15500:3072
--- --life 200 --give 2:0x53:1 leaves the player on the original's tick 344,
--- facing the costume locker (aot 5) with the Special Key in slot 2.
+-- arklay's start for question_208: where --warp 208:-19900:0:-15500:3072 --life
+-- 200 --give 2:0x53:1 puts the player, facing the costume locker (aot 5) with
+-- the Special Key in slot 2.
 local api = ...
-api:set_player_pos(-19900, 0, -15562)
+api:set_player_pos(-19900, 0, -15500)
 api:set_player_angle(3072)
 api:set_health(200)
 api:set_re2_rnd(6114)

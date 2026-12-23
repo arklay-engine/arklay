@@ -1,9 +1,9 @@
 -- arklay's start for question_208_original: where --warp
--- 208:-19900:0:-15500:3072 --life 200 --flag 4:173 --flag 4:175 leaves the
--- player on the original's tick 344, facing the costume locker (aot 5), open
--- (4:175) and with a costume taken (4:173).
+-- 208:-19900:0:-15500:3072 --life 200 --flag 4:173 --flag 4:175 puts the
+-- player, facing the costume locker (aot 5), open (4:175) and with a costume
+-- taken (4:173).
 local api = ...
-api:set_player_pos(-19900, 0, -15562)
+api:set_player_pos(-19900, 0, -15500)
 api:set_player_angle(3072)
 api:set_health(200)
 api:set_re2_rnd(6114)
