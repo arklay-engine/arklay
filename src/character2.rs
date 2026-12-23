@@ -135,11 +135,26 @@ fn player_atd(game: &GameState, pos: [i32; 3]) -> crate::zombie2::Atd {
     }
 }
 
+/// The player's `Atd[0]` before any `Oba_ck_em2` has placed it (a new game,
+/// a load, a warp): `Pl_init` writes its sizes and neither it nor `Set_door`
+/// its `X`, `Y` and `Z`, which hold what the work's memory did, nothing after
+/// a boot. The enemies' first run, in the room's load, checks that box and
+/// not one on the door's place: a zombie whose box the door's place is in
+/// stays there through the load, the
+/// player's `Oba_ck_em2` of the last stopped pass pushes the player out of
+/// it, and the zombie's own `Oba_ck_em` pushes it out of the player on its
+/// first live tick.
+fn unplaced_player_atd(game: &GameState) -> crate::zombie2::Atd {
+    crate::zombie2::Atd {
+        at: [0; 3],
+        ..player_atd(game, [0; 3])
+    }
+}
+
 /// `Pl_init`'s `Atd[0]`: the sizes of the player it makes (`Ofs_y`, `At_w`,
 /// `At_h`, `W`), at the place the last room left the box, which it doesn't
 /// write. With none before (a new game, a load, a warp) there is none to
-/// keep: the load's first move takes a box on the player's own place
-/// (`player_atd`), where the original's holds whatever its memory did.
+/// keep ([`unplaced_player_atd`]).
 pub(crate) fn pl_init_atd(game: &mut GameState) {
     let Some(kept) = game.re2.player.atd else {
         return;
@@ -986,11 +1001,13 @@ fn run_zombie(
     let mut bodies = vec![crate::zombie2::Oba {
         slot: crate::zombie2::PLAYER_BODY,
         be_flg: game.re2.player.be_flg,
-        atd: game
-            .re2
-            .player
-            .atd
-            .unwrap_or_else(|| player_atd(game, player)),
+        atd: game.re2.player.atd.unwrap_or_else(|| {
+            if loading {
+                unplaced_player_atd(game)
+            } else {
+                player_atd(game, player)
+            }
+        }),
         pos: player,
     }];
     bodies.extend(slot_bodies(game));
@@ -5004,6 +5021,58 @@ pub(crate) mod tests {
         assert_ne!(spider.body.pos[0], 300, "the body was pushed");
         assert_eq!([neck[0], neck[2]], [spider.body.pos[0], spider.body.pos[2]]);
         assert_eq!(spider.work.neck.joint, Some(8));
+    }
+
+    /// The enemies' first run, in the room's load, checks the player's box
+    /// where the work's memory has it until an `Oba_ck_em2` places it, not on
+    /// the door's place: an enemy the door's place is inside stays there
+    /// through the load. A box a last room left is checked where it is, and
+    /// a live run with none checks the player's own place.
+    #[test]
+    fn a_loads_enemy_run_checks_the_players_unplaced_box() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let room = RoomState::default();
+        let door = [5200, 0, 300];
+        let run = |loading: bool, kept: bool| {
+            let mut spider = sherry(0);
+            spider.id = crate::zombie2::SPIDER_ID;
+            spider.model = crate::zombie2::SPIDER_ID;
+            spider.partner = None;
+            spider.work.routine = [1, 0, 0, 0];
+            spider.work.bank = player2::Bank::Pld;
+            spider.body.pos = [5000, 0, 300];
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.atd = crate::zombie2::Atd {
+                ofs_y: -1000,
+                at_w: 300,
+                at_h: 1000,
+                w: 300,
+                ..Default::default()
+            };
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![None, None];
+            game.re2.pending_player.pos = Some(door);
+            if kept {
+                game.re2.player.atd = Some(player_atd(&game, door));
+            }
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                None,
+                &mut spider,
+                &mut zombie,
+                1,
+                &model,
+                loading,
+                true,
+            );
+            spider.body.pos[0]
+        };
+        let (loaded, live, kept) = (run(true, false), run(false, false), run(true, true));
+        assert!(live < loaded - 100, "a live run is pushed: {live} {loaded}");
+        assert_eq!(kept, live, "a kept box is checked where it is");
     }
 
     /// `Game_loop` runs `splayer_work`, then the enemy slots from 0: slot 0's

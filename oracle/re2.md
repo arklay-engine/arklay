@@ -121,7 +121,15 @@ to `Old_x` and `Old_z` and a script's `pos_set` leaves alone) and its `Sce_at`
 with the scheduler off, and moves the head and the parts with the body. So a
 start inside a damage area is hit before play, and the first live tick plays
 the hit (room 10A's fire), and an area's hit is there for that tick's scripts
-(room 60E's entry flag). It runs nothing else of the pass: not its own
+(room 60E's entry flag).
+A start inside an enemy's box is pushed out of it by the same pass (room 113's
+zombie by the place the sweep's area run 7 warps to: 215 units west, where a
+wall stops the push, and 264 north), and the enemy pushes itself out of the
+player on its first live tick, not in the load: neither `Pl_init` nor
+`Set_door` writes the player's `Atd[0]` place, so the enemies' first run, in
+the load, checks the box where the work's memory has it until the pass's
+`Oba_ck_em2` places it. arklay's load checks a box at the origin there, as
+after a boot. It runs nothing else of the pass: not its own
 `Cut_check(0)` (a start tests the zones once less, which shows only where the
 zones of the cut it lands on lead on from the same place) nor the enemies'
 calls under the stop, whose leftovers a setup hands over.
