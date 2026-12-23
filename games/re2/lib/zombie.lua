@@ -838,7 +838,7 @@ local function dm05(e)
             end
             e:set_life(10)
         end
-        if e:partner() then
+        if e:water() ~= 0 or e:partner() then
             become_corpse(e)
             return
         end
@@ -901,10 +901,13 @@ local function die_head(e)
         local x, y, z = head_point(e, 0, 300)
         local dir = angle(e)
         blood(e, 0, 8000, dir, 0, x, y, z)
-        effect(e, 8, 0, 0x1B58, e:direction_to_player(), 0, x, y - 400, z)
+        local shot = e:direction_to_player()
+        effect(e, 8, 0, 0x1B58, shot, 0, x, y - 400, z)
         blood(e, 2, 0x1F40, angle(e), 0, x, y - 400, z)
         e:set_neck_flags(1)
-        e:hide_part(8)
+        -- The head flies off away from the player, dark red. Its
+        -- `Esp_kill(5, 3)` on the head isn't ported.
+        e:blow_part(8, shot + 0x800, 400, -100, 10, 0x101040, 50)
         e:sound(2)
         e:set_died()
         e:set_speed_x(0xB)
@@ -1036,7 +1039,7 @@ local function dm02(e)
             die_head(e)
             return
         end
-        if e:partner() then
+        if e:water() ~= 0 or e:partner() then
             e:set_var(BLAST, 1)
             die_thrown(e)
             return
@@ -1342,6 +1345,7 @@ local function die_standing(e)
         e:routines(7, 0, 0, 0)
         if e:rnd() & 3 ~= 0
             or has_flag(e, FLAG_FACE_DOWN)
+            or e:water() ~= 0
             or e:timer(3) ~= 0
             or e:partner()
         then
@@ -1792,7 +1796,7 @@ local function corpse_float(e)
 end
 
 -- `Em10_Scenario`, the state a body stays in: the pool under it spreads and a few
--- of them keep twitching.
+-- of them keep twitching. In water it floats.
 local function em10_corpse(e)
     local joint = false
     local step = e:routine(1)

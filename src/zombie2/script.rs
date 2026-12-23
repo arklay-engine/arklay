@@ -2898,6 +2898,12 @@ mod tests {
     /// Runs `body` against [`LICKER_STUB`] with room 204's scene licker
     /// (`Type` 0x4510, `KIND`), after `setup`.
     fn run_licker(setup: &str, body: &str) {
+        let script = include_str!("../../games/re2/enemy/22/enemy.lua");
+        run_licker_of(script, setup, body);
+    }
+
+    /// [`run_licker`] with either licker's enemy script.
+    fn run_licker_of(script: &str, setup: &str, body: &str) {
         let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
         budget.begin();
         let licker: mlua::Table = lua
@@ -2905,7 +2911,6 @@ mod tests {
             .eval()
             .unwrap();
         lua.globals().set("LICKER", licker).unwrap();
-        let script = include_str!("../../games/re2/enemy/22/enemy.lua");
         lua.load(format!(
             "local function require() return {{ run = function(e, v) VARIANT = v end }} end
              {script}
@@ -2918,6 +2923,31 @@ mod tests {
         .unwrap();
         budget.begin();
         lua.load(body).exec().unwrap();
+    }
+
+    /// Thrown on its back and alive, a licker gets up on its own form's clip
+    /// once `Timer0` runs out: 0x16 in `Em_22`'s case 0x1B (`0x467a59`), 0x10
+    /// in `Em_24`'s copy (`FUN_0046e600`, `0x46e759`).
+    #[test]
+    fn each_licker_gets_up_from_its_back_on_its_own_clip() {
+        for (script, clip) in [
+            (include_str!("../../games/re2/enemy/22/enemy.lua"), 0x16),
+            (include_str!("../../games/re2/enemy/24/enemy.lua"), 0x10),
+        ] {
+            run_licker_of(
+                script,
+                "",
+                &format!(
+                    "tick()
+                     w.r = {{ [0] = 2, 0xFF, 0, 2 }}
+                     w.vars[11] = 1
+                     function e:damage_no() return 3 end
+                     function e:life() return 10 end
+                     tick()
+                     assert(w.move_no == {clip} and w.r[3] == 3, w.move_no .. ' ' .. w.r[3])"
+                ),
+            );
+        }
     }
 
     /// The slash's hit (`switchD_004651fd::caseD_9`, 0x463db0): its blood
@@ -7506,6 +7536,90 @@ mod tests {
                 .find(|call| call[..3] == [0, 0, 3000])
                 .expect("the blood");
             assert_eq!(blood[4..], [8, 0, 0, 0], "on the head");
+        }
+
+        /// What a tick after `setup` does to the parts: each `blow_part`'s
+        /// arguments, the parts hidden and each part given a colour.
+        fn parts(setup: &str, result: &str) -> Vec<i64> {
+            let calls = "BLOWN, HIDDEN, RGB = {}, {}, {}; \
+                         function e:blow_part(...) BLOWN[#BLOWN + 1] = { ... } end; \
+                         function e:hide_part(part) HIDDEN[#HIDDEN + 1] = part end; \
+                         function e:set_part_rgb(part, rgb) RGB[part] = rgb end";
+            tick(&format!("{setup}; {calls}"), result)
+        }
+
+        /// The magnums' `FUN_00459460`: the head flies off away from the
+        /// player (`Be_flg |= 0x4a`, at 400 and up at 100, slowing by 50 a
+        /// tick), dark red, and stays in play.
+        #[test]
+        fn a_magnums_head_shot_throws_the_head() {
+            let setup = "w.r = { [0] = 3, 5, 0, 0 }; w.no = 1";
+            assert_eq!(
+                parts(setup, "#BLOWN, #HIDDEN, table.unpack(BLOWN[1])"),
+                [1, 0, 8, 0xB00, 400, -100, 10, 0x101040, 50]
+            );
+        }
+
+        /// `Em10Dm05` with every draw odd tears off a leg and the hips: parts
+        /// 3, 5 and 6 drop where they are, dark red, and what hangs from them
+        /// (4 and 7) is gone.
+        #[test]
+        fn torn_legs_drop_and_stay_in_play() {
+            let setup = "w.r = { [0] = 3, 5, 0, 0 }; w.no = 0; \
+                         w.rnds = { 1, 1, 1, 1, 1, 1, 1, 1 }";
+            assert_eq!(
+                parts(
+                    setup,
+                    "#BLOWN, BLOWN[1][1], BLOWN[2][1], BLOWN[3][1], #HIDDEN, HIDDEN[1], HIDDEN[2]"
+                ),
+                [3, 3, 5, 6, 2, 4, 7]
+            );
+            for part in 1..=3 {
+                let blown = parts(setup, &format!("table.unpack(BLOWN[{part}], 2)"));
+                assert_eq!(blown, [0x900, 0, -10, 0, 0x10104F, 0]);
+            }
+        }
+
+        /// `FUN_00456a00`: a grenade's death leaves ten parts darker, however
+        /// the zombie was (`FUN_004587b0`, `FUN_00458bf0` crawling and
+        /// `FUN_00459b60` getting up), and smokes twice; burnt already
+        /// (`Type`'s 0x80), it does neither.
+        #[test]
+        fn a_grenade_leaves_a_dead_zombie_darker() {
+            let colours = "RGB[0], RGB[1], RGB[2], RGB[3] or 0, RGB[5], RGB[8] or 0, RGB[9], \
+                           RGB[10], RGB[11], RGB[12], RGB[13], RGB[14]";
+            for state in ["w.no = 3", "w.kind = 1", "w.flags = 0x10"] {
+                let setup = format!("w.r = {{ [0] = 3, 9, 0, 0 }}; {state}");
+                assert_eq!(
+                    parts(&setup, colours),
+                    [
+                        0x404040, 0x484848, 0x707070, 0, 0x707070, 0, 0x505050, 0x484848, 0x404040,
+                        0x505050, 0x404040, 0x404040
+                    ],
+                    "{state}"
+                );
+                let smoke = |setup: &str| {
+                    let (fx, _) = effects(setup);
+                    fx.iter().filter(|call| call[..2] == [5, 3]).count()
+                };
+                assert_eq!(smoke(&setup), 2, "{state}");
+                let burnt = format!("{setup}; w.kind = w.kind | 0x80");
+                assert_eq!(parts(&burnt, "next(RGB) and 1 or 0"), [0], "{state}");
+                assert_eq!(smoke(&burnt), 0, "{state}");
+            }
+        }
+
+        /// `Water`: `FUN_004587b0` and `Em10Dm05` leave a zombie that falls
+        /// in it dead, where one in four, and every one shot off its legs,
+        /// crawls on out of it.
+        #[test]
+        fn a_zombie_shot_down_in_water_stays_down() {
+            for die in ["w.no = 3", "w.r[1] = 5; w.no = 0"] {
+                let setup = format!("w.r = {{ [0] = 3, 3, 2, 0 }}; {die}");
+                assert_eq!(tick(&setup, "w.r[0]"), [1], "{die}");
+                let wet = format!("{setup}; function e:water() return -300 end");
+                assert_eq!(tick(&wet, "w.r[0], w.r[1]"), [7, 0], "{die}");
+            }
         }
 
         /// `Em10Dm00` sparks again as its step 1 ends (step 2, `Timer0`

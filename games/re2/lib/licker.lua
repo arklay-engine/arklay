@@ -2119,7 +2119,7 @@ local function flinch(e)
         end
         e:set_var(TIMER0, e:var(TIMER0) - 1)
         if e:var(TIMER0) < 1 then
-            e:clip(0x16, 0, 3)
+            e:clip(V.clips.shot_up, 0, 3)
             e:set_var(TIMER0, 0)
             set_r3(e, 3)
         end
