@@ -37,8 +37,11 @@ jobs:
     runs-on: ubuntu-latest
     # CI builds cold and caches no incremental artifacts, so the local loop's
     # incremental fast-release builds are off here.
+    # Lightly optimised, debug assertions kept: unoptimised, the engine's unit
+    # tests alone take over two minutes on a runner.
     env:
       CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
       LD_LIBRARY_PATH: ${{ github.workspace }}/target/debug
       SDL_VIDEODRIVER: dummy
       SDL_AUDIODRIVER: dummy
@@ -100,6 +103,10 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    # As in the `test` job.
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_OPT_LEVEL: 1
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
