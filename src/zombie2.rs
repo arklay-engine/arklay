@@ -799,7 +799,8 @@ pub struct Zombie {
     pub atw: [i32; 2],
     /// `Model_type`.
     pub model_type: u8,
-    /// `Em10_Init`'s skin, from 0: `Texture_Move`'s page.
+    /// `Em10_Init`'s skin (`Texture_Move`), one more than what the model
+    /// cache's `get_skinned` takes; 0 before any is chosen.
     pub skin: u8,
     /// `Em_Zombie`'s moans and the like this tick, as `Snd_se_enem` plays them:
     /// each slot with the body's position at the call, since `Snd_se_3D` pans

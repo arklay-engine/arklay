@@ -4506,6 +4506,21 @@ mod tests {
         assert_eq!(r[3], 5);
     }
 
+    /// A 0x12 draws twice more for its look: an odd first is the other head
+    /// (bit 0 of the skin past 1), an even second the other clothes (bit 1).
+    #[test]
+    fn a_12_draws_two_for_one_of_its_four_looks() {
+        let file = include_str!("../../games/re2/enemy/12/enemy.lua");
+        assert!(file.contains("VARIANT <const> = { looks = true }"));
+        for (draws, skin) in [([4, 7], 1), ([5, 7], 2), ([4, 6], 3), ([5, 6], 4)] {
+            let lua =
+                zombie_init_state("V = { looks = true }", &[0, 0, 0, 0, 0, draws[0], draws[1]]);
+            let r: Vec<i64> = lua.globals().get("R").unwrap();
+            assert_eq!(r[3], 7, "five draws and the look's two");
+            assert_eq!(lua.globals().get::<i64>("SKIN").unwrap(), skin);
+        }
+    }
+
     /// Room 207's slot 0 is a 0x13: five draws, as every id, and `Parts0_pos_y`
     /// 0xE66, so it stands taller.
     #[test]
