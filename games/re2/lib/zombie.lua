@@ -915,9 +915,8 @@ local function die_head(e)
         effect(e, 8, 0, 0x1B58, shot, 0, x, y - 400, z)
         blood(e, 2, 0x1F40, angle(e), 0, x, y - 400, z)
         e:set_neck_flags(1)
-        -- The head flies off away from the player, dark red. What the
-        -- original does to part 0 (`Be_flg`'s 0x80, with 0x40, 0, 0x1010 and
-        -- 0x10 in its `Free`) isn't ported.
+        -- The head flies off away from the player, dark red. (Part 0's
+        -- `Be_flg` 0x80, which the original sets here, draws nothing.)
         e:blow_part(8, shot + 0x800, 400, -100, 10, 0x101040, 50)
         put_out(e, 8)
         e:sound(2)

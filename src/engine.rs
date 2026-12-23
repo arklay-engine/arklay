@@ -9893,6 +9893,9 @@ impl GameSession {
         self.re2_stopped_frame_draws.push(stopped);
         self.game.re2.effects.objects = crate::character2::twinkle_points(&self.game);
         self.game.re2.effects.object_worlds = crate::character2::object_worlds(&self.game);
+        // The last room tick's swap has put its cut up, and no room tick has
+        // begun since to say so.
+        self.game.re2.shown_cut = self.loaded.room.current_cut as u8;
         self.game.re2.set_shown_view(&self.loaded.room);
         self.game
             .re2
@@ -20355,7 +20358,8 @@ const CLUT_ROW: u16 = 0x1FF << 6;
 /// texture is, so the blown part's. `TMDFile::CountsVariation` puts a part's
 /// triangles together by their row and page, in the order each first comes
 /// up, and the packet has a row for each of those runs (`+0x54`) and its
-/// length (`+0x58`). Most parts have one.
+/// length (`+0x58`). Most parts have one, and of those with two only
+/// the Super Tyrant's part 5 is blown off, whose burst mesh ends in its first.
 fn re2_burst_rows(worn: &crate::model::TmdObject) -> Vec<u16> {
     let mut seen = Vec::new();
     let mut runs: Vec<(usize, u16)> = (worn.prims.iter())
@@ -32855,6 +32859,31 @@ mod tests {
             let moved = session.game.re2.effects.trace_field() != before;
             assert_eq!(moved, runs, "`Esp_move`");
         }
+    }
+
+    /// The draw pass tests the view of the cut the last swap left on screen
+    /// (`DWORD_00988630`): after a tick that changed the cut that is the new
+    /// one's, in a stopped frame as in a room's.
+    #[test]
+    fn re2_every_draw_pass_takes_the_view_of_the_cut_on_screen() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 100);
+        let zone = |cut: i16, far: i16| crate::state::Zone {
+            cam_to: cut,
+            cam_from: cut,
+            corners: [[-far, -far], [-far, far], [far, far], [far, -far]],
+        };
+        session.loaded.room.zones = vec![zone(0, 100), zone(1, 200)];
+        session.loaded.room.current_cut = 1;
+        session.game.re2.shown_cut = 0;
+        session.re2_stopped_frame_draw(true);
+        assert_eq!(session.game.re2.shown_view, Some(zone(1, 200)));
+        session.game.re2.shown_view = None;
+        re2_tick(&mut session, &pack, UiInput::default());
+        let shown = usize::from(session.game.re2.shown_cut);
+        let view = session.loaded.room.zones[shown];
+        assert_eq!(session.game.re2.shown_view, Some(view));
     }
 
     /// The quake takes its next step on every pass, one past the clock's end
