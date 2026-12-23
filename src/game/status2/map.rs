@@ -206,6 +206,8 @@ pub struct MapContext {
     /// picks the floor table, bit 30 the B scenario, which picks which of
     /// [`MapRoom::scenario`]'s bits hide a room.
     pub status: u32,
+    /// `fg_system`'s `0x1000000`: Extreme Battle's game.
+    pub extreme: bool,
     /// Bit 0 of the player's `pld` (`0x989EF8`), which picks the column of
     /// [`MapRoom::scenario`].
     pub pld_odd: bool,
@@ -214,6 +216,15 @@ pub struct MapContext {
     pub word: u16,
     /// `0x692FAC`, whose writer isn't known. Always 0.
     pub byte: u8,
+}
+
+impl MapContext {
+    /// Whether `0x5018B0` takes its branch for the extra modes: an extra
+    /// mode's game (`fg_status`'s `0x2000000`), Extreme Battle's, or
+    /// Claire's B scenario.
+    fn opens_lab(&self) -> bool {
+        self.extreme || self.status & 0x0200_0000 != 0 || self.status & 0xC000_0000 == 0xC000_0000
+    }
 }
 
 /// The floor tables `0x509CA0` picks between.
@@ -552,6 +563,7 @@ impl GameState {
         MapContext {
             player: self.re2.player.floor,
             status: self.re2.banks[usize::from(crate::scd2::host::STATUS_BANK)][0],
+            extreme: self.re2.flag(0, crate::scd2::host::FG_SYSTEM_EXTREME),
             pld_odd: self.re2.pl_id & 1 != 0,
             word: self.re2.vars[crate::scd2::host::VAR_LAST_RDT],
             byte: 0,
@@ -573,6 +585,23 @@ impl GameState {
         self.re2
             .set_flag(VISITED_BANK, visited_index(stage, room), 1);
         self.re2.set_flag(FLOOR_BANK, floor, 1);
+    }
+
+    /// `0x5018B0`'s flags, which it raises at each new game and load:
+    /// `fg_map_c`'s 4 in an extra mode's game, Extreme Battle's and Claire's
+    /// B scenario, and its 1 in Extreme Battle's. A cleared game raises
+    /// neither (`fg_system`'s `0x200000`).
+    pub fn re2_map_start(&mut self) {
+        if self.re2.flag(0, crate::scd2::host::FG_SYSTEM_RESULT) {
+            return;
+        }
+        let context = self.re2_map_context();
+        if context.opens_lab() {
+            self.re2.set_flag(FILL_BANK, 4, 1);
+        }
+        if context.extreme {
+            self.re2.set_flag(FILL_BANK, 1, 1);
+        }
     }
 
     /// `Sce_scheduler_set` (`0x4E40D0`) under Extreme Battle (`fg_system`'s
@@ -771,21 +800,22 @@ pub fn map_view(
 }
 
 /// `0x5018B0`'s changes to the tables, which it makes at each new game and
-/// load: floor 17's record 4 is narrower in the B scenario, and for Claire
-/// in the B scenario floor 6's record 8 takes Leon's rectangle and the B
+/// load: floor 17's record 4 is narrower in the B scenario. In an extra
+/// mode's game, in Extreme Battle's and in Claire's B scenario the odd
 /// column's bits of floor 6's records 0, 1, 2 and 9 and floor 5's 1, 9 and
-/// 10 are cleared. The extra modes' changes aren't ported.
+/// 10 are cleared, and Claire's floor 6 record 8 takes Leon's rectangle.
 pub(super) fn patched(floor: u8, index: usize, record: &MapRoom, context: &MapContext) -> MapRoom {
     let mut record = *record;
     let scenario_b = context.status & 0x4000_0000 != 0;
     let claire = context.status & 0x8000_0000 != 0;
+    let opened = context.opens_lab();
     match (floor, index) {
         (17, 4) => record.w = if scenario_b { 0x2C } else { 0x5F },
-        (6, 8) if claire && scenario_b => {
+        (6, 8) if claire && opened => {
             (record.u, record.v, record.w, record.h) = (0x30, 0x48, 0x28, 0x21);
             (record.x, record.y) = (0x67, 0x67);
         }
-        (6, 0 | 1 | 2 | 9) | (5, 1 | 9 | 10) if claire && scenario_b => record.scenario[1] = 0,
+        (6, 0 | 1 | 2 | 9) | (5, 1 | 9 | 10) if opened => record.scenario[1] = 0,
         _ => {}
     }
     record
@@ -1027,6 +1057,68 @@ mod tests {
             (rooms[8].w, rooms[8].h, rooms[8].x, rooms[8].y),
             (40, 33, 103, 103)
         );
+    }
+
+    #[test]
+    fn the_extra_modes_open_the_labs_records() {
+        // Held and not visited, these records are hidden from an odd `pld`
+        // in a scenario A but shown in these games.
+        let shown = |floor: u8, context: MapContext| {
+            let held = move |bank: u8, index: u8| (bank, index) == (HELD_BANK, floor);
+            map_view(floor, 0, 0, [0, 0], 0, &context, held).rooms.len()
+        };
+        let odd = MapContext {
+            pld_odd: true,
+            ..MapContext::default()
+        };
+        let tofu = MapContext {
+            status: 0x0200_0000,
+            ..odd
+        };
+        let extreme = MapContext {
+            extreme: true,
+            ..odd
+        };
+        // Floor 5's records 1, 9 and 10 and floor 6's 0, 1, 2 and 9.
+        for (floor, opened) in [(5, 3), (6, 4)] {
+            let hidden = shown(floor, odd);
+            assert_eq!(shown(floor, tofu), hidden + opened, "floor {floor}");
+            assert_eq!(shown(floor, extreme), hidden + opened, "floor {floor}");
+        }
+        // Claire's floor 6 record 8 takes Leon's rectangle in them too.
+        for context in [tofu, extreme] {
+            let claire = MapContext {
+                status: context.status | 0x8000_0000,
+                ..context
+            };
+            let rooms = every_room(6, &claire);
+            assert_eq!((rooms[8].outline.u, rooms[8].outline.v), (48, 72));
+            assert_eq!((rooms[8].x, rooms[8].y), (103, 103));
+        }
+    }
+
+    #[test]
+    fn a_new_game_raises_its_modes_fg_map_c() {
+        use crate::scd2::host::{
+            FG_STATUS_EXTRA, FG_SYSTEM_EXTREME, FG_SYSTEM_RESULT, STATUS_BANK,
+        };
+        // `mapfg`'s sixth word on `Game_loop`'s first tick of `newgame_leon`,
+        // `special_4th_status`, `prologue_claire_b` and
+        // `special_ex_leon_open`.
+        let start = |flags: &[(u8, u8)]| {
+            let mut game = re2_game("2010");
+            for &(bank, index) in flags {
+                game.re2.set_flag(bank, index, 1);
+            }
+            game.re2_map_start();
+            game.re2.banks[usize::from(FILL_BANK)][0]
+        };
+        assert_eq!(start(&[]), 0);
+        assert_eq!(start(&[(STATUS_BANK, 1)]), 0);
+        assert_eq!(start(&[(STATUS_BANK, FG_STATUS_EXTRA)]), 0x0800_0000);
+        assert_eq!(start(&[(STATUS_BANK, 0), (STATUS_BANK, 1)]), 0x0800_0000);
+        assert_eq!(start(&[(0, FG_SYSTEM_EXTREME)]), 0x4800_0000);
+        assert_eq!(start(&[(0, FG_SYSTEM_EXTREME), (0, FG_SYSTEM_RESULT)]), 0);
     }
 
     #[test]

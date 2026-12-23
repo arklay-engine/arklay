@@ -3820,6 +3820,9 @@ impl GameSession {
             debug_failed: HashSet::new(),
         });
         session.enter_room(pack, None, true, RoomBgmHandoff::Now);
+        if session.game.is_re2_room {
+            session.game.re2_map_start();
+        }
         Ok(session)
     }
 
@@ -29667,6 +29670,11 @@ mod tests {
             let session = GameSession::new(&pack, character, &dir.0).unwrap();
             assert_eq!(session.game.re2.scenario_b, character & 2 != 0);
             assert_eq!(session.game.re2.save_place, place, "character {character}");
+            // `0x5018B0`: Claire's B scenario starts with `fg_map_c`'s 4 up.
+            assert_eq!(
+                session.game.re2.flag(game::status2::map::FILL_BANK, 4),
+                character == 3
+            );
         }
     }
 

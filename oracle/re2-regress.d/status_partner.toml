@@ -44,7 +44,7 @@ ticks = 3540
 compare_from = 1276
 input = "special_4th_status.txt"
 voice_from_ref = true
-fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,fgstat,pl"
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,fgstat,pl,mapfg,map"
 frames = [2600, 3539]
 # 0.23 measured; the worst are play's (1.2 at 2651 and 3500)
 frame_max_mean = 0.3
