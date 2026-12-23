@@ -10707,7 +10707,8 @@ impl GameState {
     }
 
     /// `Sort_item` (`0x502690`): the slots after the first empty one move
-    /// up one, and the equipped slot with its item.
+    /// up one, and with its item the equipped slot (`0x691F68`) and the slot
+    /// `St_exit` put down (`0x692D64`, [`crate::scd2::host::Re2State::equip_stash`]).
     pub(crate) fn sort_re2_items(&mut self) {
         let Some(hole) = self.inventory.iter().position(|slot| slot.id == 0) else {
             return;
@@ -10715,6 +10716,11 @@ impl GameState {
         self.inventory.remove(hole);
         if let Some(slot) = self.equipped_slot.filter(|&slot| slot > hole) {
             self.equipped_slot = Some(slot - 1);
+        }
+        if let Some((_, Some(slot))) = self.re2.equip_stash.as_mut()
+            && *slot > hole
+        {
+            *slot -= 1;
         }
     }
 
@@ -13047,6 +13053,34 @@ mod tests {
 
         game.spend_re2_item(0x62, 3);
         assert_eq!(game.inventory[1], stack(0x62, 254), "1 - 3 as a byte");
+    }
+
+    /// `Sort_item` moves the slot `St_exit` put down as it moves the held
+    /// one: the handgun put down in slot 1 for a used Valve Handle is taken
+    /// up again from slot 0 once the item before it has gone.
+    #[test]
+    fn sort_item_moves_the_slot_that_was_put_down() {
+        let stack = |id, quantity| InventoryItem { id, quantity };
+        let mut game = GameState {
+            is_re2_room: true,
+            equipped: Some(2),
+            equipped_weapon_id: 2,
+            equipped_slot: Some(1),
+            inventory: vec![stack(0x1F, 1), stack(2, 18), stack(1, 1)],
+            ..Default::default()
+        };
+        game.re2.vars[crate::scd2::host::VAR_USED_ITEM] = 0x32;
+        game.put_down_re2_equip();
+        assert_eq!(game.re2.equip_stash, Some((Some(2), Some(1))));
+        assert_eq!(game.equipped, None);
+
+        game.spend_re2_item(0x1F, 1);
+        assert_eq!(game.inventory, [stack(2, 18), stack(1, 1)]);
+        assert_eq!(game.re2.equip_stash, Some((Some(2), Some(0))));
+
+        // A gap after the slot that was put down leaves it.
+        game.lose_re2_item(1);
+        assert_eq!(game.re2.equip_stash, Some((Some(2), Some(0))));
     }
 
     /// `Sort_item` closes the first gap, not the one just made: an item
