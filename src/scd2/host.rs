@@ -3178,15 +3178,16 @@ fn area_action(slot: u8, sce: u8, sat: u8, zone: [i16; 4], params: [u8; 8]) -> R
 }
 
 /// The script variables a setup gives the enemy about to be put in `slot`,
-/// taken out of the list: each is used once.
+/// taken out of the list: each is used once, and a second one for the same
+/// variable waits for the slot's next enemy.
 pub(crate) fn take_enemy_vars(
     given: &mut Vec<(u16, usize, usize, i32)>,
     room: u16,
     slot: usize,
 ) -> Vec<(usize, i32)> {
-    let mut vars = Vec::new();
+    let mut vars: Vec<(usize, i32)> = Vec::new();
     given.retain(|&(r, s, index, value)| {
-        let ours = (r, s) == (room, slot);
+        let ours = (r, s) == (room, slot) && !vars.iter().any(|&(taken, _)| taken == index);
         if ours {
             vars.push((index, value));
         }
@@ -6072,7 +6073,12 @@ mod tests {
         let mut game = GameState::default();
         game.id = crate::state::RoomId::parse("3030").unwrap();
         game.re2_enemy_speed = vec![(0x303, 3, [0, 8491, 9547]), (0x309, 3, [1, 2, 3])];
-        game.re2_enemy_vars = vec![(0x303, 3, 1, 3335), (0x303, 3, 2, 264), (0x303, 2, 1, 7)];
+        game.re2_enemy_vars = vec![
+            (0x303, 3, 1, 3335),
+            (0x303, 3, 2, 264),
+            (0x303, 2, 1, 7),
+            (0x303, 3, 1, 12),
+        ];
         let embryo = [
             0, 3, 0x27, 3, 0, 3, 20, 0, 130, -23237, -5400, -23988, 1509, 0, 0,
         ];
@@ -6082,7 +6088,15 @@ mod tests {
         let vars = character.zombie.as_ref().unwrap().vars();
         assert_eq!(vars[1..3], [3335, 264]);
         assert_eq!(game.re2_enemy_speed, [(0x309, 3, [1, 2, 3])], "used once");
-        assert_eq!(game.re2_enemy_vars, [(0x303, 2, 1, 7)], "only the slot's");
+        assert_eq!(
+            game.re2_enemy_vars,
+            [(0x303, 2, 1, 7), (0x303, 3, 1, 12)],
+            "only the slot's, and one of each for a placing"
+        );
+        exec(&mut game, "sce_em_set", &embryo);
+        let character = game.re2.characters.0[3].as_ref().unwrap();
+        assert_eq!(character.zombie.as_ref().unwrap().vars()[1], 12);
+        assert_eq!(game.re2_enemy_vars, [(0x303, 2, 1, 7)]);
     }
 
     /// `rbj_reset` runs `Replace_rdt` on the room's RDT: the room bank's
