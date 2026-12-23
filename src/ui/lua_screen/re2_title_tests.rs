@@ -1822,7 +1822,10 @@ fn gallery_opens_its_characters_choice() {
 
 #[test]
 fn the_gallerys_exit_and_cancel_go_back_to_the_rows_on_original_mode() {
-    let dir = std::env::temp_dir().join(format!("arklay-re2-gallery-exit-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "arklay-re2-title-gallery-exit-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let cx = context(&dir);
     for leave in [&["right", "down", "confirm"][..], &["right", "cancel"][..]] {
@@ -1944,7 +1947,10 @@ fn the_gallerys_confirm_fades_out_and_starts_the_gallery() {
 
 #[test]
 fn the_gallerys_keys_together_take_the_originals_order() {
-    let dir = std::env::temp_dir().join(format!("arklay-re2-gallery-keys-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "arklay-re2-title-gallery-keys-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let cx = context(&dir);
     let claire = |screen: &LuaScreen| screen.test_eval::<bool>("return M.state.claire");

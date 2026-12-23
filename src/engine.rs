@@ -280,7 +280,20 @@ impl SdlHandle {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if SDL_REFS.load(Ordering::SeqCst) == 0 {
             unsafe { SDL_SetMainReady() };
-            if !unsafe { SDL_Init(SDL_INIT_VIDEO) } {
+            // The tests' GPU device keeps the video driver it opens on, so
+            // no test may start on the desktop's, and SDL's own renderer
+            // makes no device beside it.
+            #[cfg(test)]
+            for (hint, driver) in [
+                (SDL_HINT_VIDEO_DRIVER, c"offscreen"),
+                (SDL_HINT_RENDER_DRIVER, c"software"),
+            ] {
+                use sdl3_sys::hints::{SDL_HINT_DEFAULT, SDL_SetHintWithPriority};
+                unsafe { SDL_SetHintWithPriority(hint, driver.as_ptr(), SDL_HINT_DEFAULT) };
+            }
+            // The tests' device keeps video up, and SDL counts its inits.
+            let up = unsafe { sdl3_sys::init::SDL_WasInit(SDL_INIT_VIDEO) } != 0;
+            if !up && !unsafe { SDL_Init(SDL_INIT_VIDEO) } {
                 bail!("SDL_Init failed: {}", sdl_error());
             }
         }
@@ -309,6 +322,18 @@ impl Drop for SdlHandle {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if SDL_REFS.fetch_sub(1, Ordering::SeqCst) == 1 {
+            #[cfg(test)]
+            if crate::gpu::test_device_is_open() {
+                // What `SDL_Quit` does, but for the video the device stands on.
+                use sdl3_sys::init::{SDL_INIT_AUDIO, SDL_WasInit};
+                for system in [SDL_INIT_AUDIO, SDL_INIT_GAMEPAD] {
+                    while unsafe { SDL_WasInit(system) } != 0 {
+                        unsafe { SDL_QuitSubSystem(system) };
+                    }
+                }
+                unsafe { sdl3_sys::hints::SDL_ResetHints() };
+                return;
+            }
             unsafe { SDL_Quit() };
         }
     }
@@ -28276,9 +28301,14 @@ mod tests {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            let path =
-                std::env::temp_dir().join(format!("arklay-engine-{}-{nanos}", std::process::id()));
-            std::fs::create_dir_all(&path).unwrap();
+            // Two tests can start in the same step of the clock.
+            static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "arklay-engine-{}-{nanos}-{made}",
+                std::process::id()
+            ));
+            std::fs::create_dir(&path).unwrap();
             Self(path)
         }
     }

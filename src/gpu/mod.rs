@@ -219,6 +219,52 @@ fn sdl_error() -> String {
         .into_owned()
 }
 
+/// A device for SPIR-V shaders, or null with SDL's error set.
+fn create_device() -> *mut SDL_GPUDevice {
+    unsafe { SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, std::ptr::null()) }
+}
+
+#[cfg(not(test))]
+use create_device as open_device;
+
+#[cfg(not(test))]
+fn close_device(device: *mut SDL_GPUDevice) {
+    unsafe { SDL_DestroyGPUDevice(device) };
+}
+
+/// The tests' device, or 0 until one is open.
+#[cfg(test)]
+static TEST_DEVICE: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+
+#[cfg(test)]
+fn test_device() -> std::sync::MutexGuard<'static, usize> {
+    TEST_DEVICE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// In a test, the one device every renderer of the process shares, which
+/// nothing destroys. A graphics driver runs threads of its own beside a
+/// device; with a device made and destroyed for each test, NVIDIA's Windows
+/// driver has one of them fault (0xC0000005) some tests later.
+#[cfg(test)]
+fn open_device() -> *mut SDL_GPUDevice {
+    let mut device = test_device();
+    if *device == 0 {
+        *device = create_device() as usize;
+    }
+    *device as *mut SDL_GPUDevice
+}
+
+#[cfg(test)]
+fn close_device(_: *mut SDL_GPUDevice) {}
+
+/// Whether the tests' device is open, so SDL's video has to stay up.
+#[cfg(test)]
+pub(crate) fn test_device_is_open() -> bool {
+    *test_device() != 0
+}
+
 /// The number of CLUT rows a page's palette holds, at least one.
 fn page_row_count(texture: &Texture8) -> usize {
     texture
@@ -609,13 +655,12 @@ impl GpuRenderer {
     /// What a device on this machine reports of itself, from one created
     /// for the purpose; `None` when no device can be created.
     pub fn probe() -> Option<GpuInfo> {
-        let device =
-            unsafe { SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, std::ptr::null()) };
+        let device = open_device();
         if device.is_null() {
             return None;
         }
         let info = device_info(device);
-        unsafe { SDL_DestroyGPUDevice(device) };
+        close_device(device);
         Some(info)
     }
 
@@ -625,8 +670,7 @@ impl GpuRenderer {
     }
 
     fn create(scene_size: (u32, u32), render_scale: u32, msaa: u32) -> Result<Self> {
-        let device =
-            unsafe { SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, std::ptr::null()) };
+        let device = open_device();
         if device.is_null() {
             bail!("SDL_CreateGPUDevice failed: {}", sdl_error());
         }
@@ -3744,8 +3788,8 @@ impl Drop for GpuRenderer {
             if !self.window.is_null() {
                 SDL_ReleaseWindowFromGPUDevice(self.device, self.window);
             }
-            SDL_DestroyGPUDevice(self.device);
         }
+        close_device(self.device);
     }
 }
 

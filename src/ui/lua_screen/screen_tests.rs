@@ -12,13 +12,17 @@ use crate::transition::FadeColor;
 use crate::ui::save_load::SaveOutcome;
 use crate::ui::{Screen, ScreenAction, ScreenResult, UiCue, UiInput};
 
-/// Self-deleting save directory unique to this process and label.
+/// Self-deleting save directory of its own: many tests share a label.
 struct TempDir(std::path::PathBuf);
 
 impl TempDir {
     fn new(label: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("arklay-ui-screen-{}-{label}", std::process::id()));
+        static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "arklay-ui-screen-{}-{label}-{made}",
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         Self(path)
