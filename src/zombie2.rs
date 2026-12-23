@@ -1231,6 +1231,8 @@ impl Zombie {
             arm.torn = true;
             thrown.matrix = arm.world;
         }
+        // `Be_flg`'s 0x10 is up on a melting part: its first landing ends it.
+        thrown.melted |= self.melting.iter().any(|part| part.part == thrown.part);
         self.thrown.push(thrown);
     }
 
@@ -1504,11 +1506,20 @@ impl Zombie {
                 continue;
             };
             let drop = match thrown {
+                // A bomb's part keeps the bomb's flight. The original has
+                // `Parts_down` move it as well, until the bomb ends.
+                ScriptThrow::Down(_)
+                    if flying.is_some_and(|at| self.thrown[at].blown.is_some()) =>
+                {
+                    continue;
+                }
                 ScriptThrow::Down(drop) => drop,
                 ScriptThrow::Bomb(bomb) => {
-                    // The part has one set of words, which this writes over.
+                    // A second bomb writes over the first's words. A drop's
+                    // are others, and the original goes on with both; here the
+                    // bomb takes the part from the drop.
                     self.thrown.retain(|thrown| thrown.part != bomb.part);
-                    self.thrown.push(ThrownPart::bombed(matrix, bomb));
+                    self.throw(ThrownPart::bombed(matrix, bomb));
                     continue;
                 }
             };
@@ -5759,11 +5770,32 @@ mod tests {
             assert_eq!(zombie.thrown[0].matrix.t, [50, 60, 70]);
             assert!(zombie.thrown[0].blown.is_some());
         }
+        // One flying from a bomb is still one part when it is dropped too.
+        zombie.script_drops = vec![drop(7)];
+        zombie.take_script_drops(&children, 0, |_| Some(at));
+        assert_eq!(zombie.thrown.len(), 1);
+        assert!(zombie.thrown[0].blown.is_some());
         // A part that is gone stays gone.
         zombie.thrown.clear();
         zombie.script_drops = vec![drop(7), bomb];
         zombie.take_script_drops(&children, 1 << 7, |_| Some(at));
         assert_eq!(zombie.thrown, []);
+        // A melting one is gone at its first landing, and a bomb takes an arm
+        // out of the player's hands.
+        zombie.melting = vec![MeltingPart {
+            part: 7,
+            left: 60,
+            below: Vec::new(),
+        }];
+        zombie.script_drops = vec![drop(7)];
+        zombie.take_script_drops(&children, 0, |_| Some(at));
+        assert!(zombie.thrown[0].melted);
+        zombie.thrown.clear();
+        zombie.melting.clear();
+        zombie.test_pull(7, at);
+        zombie.script_drops = vec![bomb];
+        zombie.take_script_drops(&children, 0, |_| Some(at));
+        assert!(zombie.pulled.as_ref().is_some_and(|arm| arm.torn));
     }
 
     /// The crawler's stomp (`FUN_00453510` at 0x16): the head goes to

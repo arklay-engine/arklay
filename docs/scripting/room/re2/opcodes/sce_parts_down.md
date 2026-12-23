@@ -36,7 +36,9 @@ On a character that the port runs as a zombie (see
 [`sce_em_set`](sce_em_set.md)), the drop is queued for the zombie's next
 tick, which starts it from where the part was on the last tick's pose: the
 part leaves the body and is thrown, as the original's `Parts_down` throws it,
-then falls with `gravity` and rests turned as given.
+then falls with `gravity` and rests turned as given. A part that is already
+falling starts again from where it is, and one that is gone, or that
+[`sce_parts_bomb`](sce_parts_bomb.md) is flying off, isn't dropped.
 
 On any other work (the player, a scene character that is not a zombie, an
 object or a work the engine does not model) it does nothing, silently.

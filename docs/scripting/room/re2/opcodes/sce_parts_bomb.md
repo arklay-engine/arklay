@@ -38,7 +38,7 @@ and leaves the body from where it was last drawn, from the enemy's next tick
 on. It flies for 30 ticks along `angle` and falls by `gravity` through whatever
 is in its way, then is gone. A part already in the air starts its 30 ticks
 again from where it is, and one that is gone stays gone. The parts under it
-don't go with it.
+aren't gone with it.
 
 On any other character the part takes the colour and is gone at once: the port
 doesn't fly it, as the original does. On the player, an object or a work the
