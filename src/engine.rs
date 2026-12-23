@@ -5767,7 +5767,21 @@ impl GameSession {
                     } else {
                         0
                     };
-                    mode.transition = mode.transition.with_re2_load(mode.stage_change, hold);
+                    // Its two ways out: into another main music it starts
+                    // the fade without sleeping, and `Set_room`'s case 0 runs
+                    // on the placement's pass. `Bgm` can't change before it:
+                    // only a room's load writes it.
+                    let target = self.game.origins.of(mode.target);
+                    let music_change = hold > 0
+                        && target
+                            .re2_stage()
+                            .checked_sub(1)
+                            .and_then(|stage| self.game.re2.bgm.get(stage, target.room))
+                            .is_some_and(|word| self.game.re2.music.main_changes(word));
+                    mode.transition = mode
+                        .transition
+                        .with_re2_load(mode.stage_change, hold)
+                        .with_re2_music_change(music_change);
                     if ex_door {
                         mode.transition = mode.transition.with_ex_door();
                         mode.ex_door = Some(Box::default());
@@ -10112,13 +10126,14 @@ impl GameSession {
             }
             place_transition_player(&mut session, &mut self.game, &mut self.loaded);
         }
+        // `Set_room`'s case 0 masks `fg_status`: once `Snd_bgm_ck`'s wait is over, on the clear's
+        // tick, or where the main music changes on the placement's, since `Snd_bgm_ck` returns
+        // without its sleep there and the wait comes after the mask, in `Snd_bgm_set`.
+        if frame.status && session.door.re2.is_some() {
+            self.game.re2.enter_room_status();
+        }
         if frame.clear {
-            // `Set_room`'s case 0 masks `fg_status` on this tick, once `Snd_bgm_ck`'s wait is over.
-            // The load and its scripts follow a tick later, two on a stage change. (Where the main
-            // music changes, the original's wait comes after the mask, in `Snd_bgm_set`.)
-            if session.door.re2.is_some() {
-                self.game.re2.enter_room_status();
-            }
+            // The load and its scripts follow a tick later, two on a stage change.
             // The source room's characters are gone the tick before `Set_room`.
             self.game.re2.characters = Default::default();
             // So are the works the partner's list of the nearest enemies names.
@@ -31083,6 +31098,66 @@ mod tests {
             assert!(session.game.re2.flag(1, CUT_LOCK), "up until then");
         }
         panic!("the door never took the room down");
+    }
+
+    /// With a sound device `Snd_bgm_ck` (`0x4ECBE0`) holds the door, and has
+    /// two ways out. Into a room with the same main music it sleeps 90
+    /// ticks, and `Set_room`'s case 0 masks `fg_status` after them, on the
+    /// clear's tick. Into another main it starts the fade and returns, so
+    /// the mask lands on the tick the player is placed and the clear still
+    /// waits out the 90 ticks in `Snd_bgm_set`.
+    #[test]
+    fn re2_a_held_door_into_other_music_masks_the_status_on_the_placement() {
+        const CUT_LOCK: u8 = 23;
+        // `Bgm` starts as 0xffff, main 0x3f: the second word names main 5.
+        for (word, other_main) in [(0xffff, false), (0xff05, true)] {
+            let dir = TempDir::new();
+            let (pack, a, b) = debug_menu_pack(&dir);
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.sound_device = true;
+            session.game.re2.bgm.set(b.room, 1, word, 0);
+            let pos = session.player.pos;
+            re2_area_at(&mut session, pos, true);
+            let door = session.game.doors[1].as_mut().unwrap();
+            door.next_room = b.room;
+            door.re2 = Some(crate::scd2::host::Re2Door {
+                stage: 1,
+                room: b.room,
+                cut: 0,
+                floor: 0,
+            });
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.transition.is_some(), "the door is taken");
+            session.game.re2.set_flag(1, CUT_LOCK, 1);
+            session.game.re2.set_flag(1, 3, 1);
+            let mut placed = None;
+            let mut cleared = None;
+            for tick in 0..300 {
+                session.tick_transition(&pack, false);
+                let frame = session
+                    .transition
+                    .as_ref()
+                    .expect("still in the door")
+                    .frame;
+                if frame.place {
+                    placed = Some(tick);
+                }
+                let since = placed.map(|start| tick - start);
+                let masked = since.is_some_and(|since| other_main || since >= 90);
+                assert_eq!(
+                    session.game.re2.flag(1, CUT_LOCK),
+                    !masked,
+                    "main changes {other_main}: {since:?} ticks after the placement"
+                );
+                assert!(session.game.re2.flag(1, 3), "the partner's bit is kept");
+                if frame.clear {
+                    cleared = since;
+                    break;
+                }
+            }
+            assert_eq!(cleared, Some(90), "main changes {other_main}");
+        }
     }
 
     /// Extreme Battle's stage-end door with a sound device: `Xa_play`'s

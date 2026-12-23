@@ -533,6 +533,13 @@ impl Music {
         self.sequences[sequence].fade = FADE_TICKS;
     }
 
+    /// `Snd_bgm_ck`'s first test of a door's next room (`0x4ECC49`): `word`,
+    /// the table's word for it, names another main than the one `Bgm` holds.
+    /// Then `Snd_bgm_ck` starts the fade and returns without its sleep.
+    pub fn main_changes(&self, word: RoomMusic) -> bool {
+        (word.main ^ self.current.main) & 0x3f != 0
+    }
+
     /// `Snd_bgm_ck`, as a door starts: `word` is the table's word for the room
     /// behind it. Music that won't play on there fades out through the door.
     pub fn leave_room(&mut self, word: RoomMusic, system: u32) {
@@ -540,7 +547,7 @@ impl Music {
             return;
         }
         self.door_wait = DOOR_WAIT_TICKS;
-        if (word.main ^ self.current.main) & 0x3f != 0 {
+        if self.main_changes(word) {
             self.door_fade = DOOR_FADE_TICKS;
             for sequence in 0..SEQUENCES {
                 if self.sequences[sequence].state == STATE_PLAYING {
