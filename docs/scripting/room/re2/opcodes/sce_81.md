@@ -1,55 +1,74 @@
 # `sce_81`
 
-An unnamed condition that always passes, because the port does not model it.
+Compares how much is left in the weapon in hand with a number.
 
 | | |
 | --- | --- |
 | Opcode | `0x81` |
-| Group | Unnamed and unused |
+| Group | Items and the player's state |
 | Kind | Condition |
 | Size | 3 bytes |
-| Status | no |
+| Status | yes |
 
 ## Syntax
 
 ```c
-sce_81(f0, f1);
+sce_81(comparison, value);
 ```
 
 ## Parameters
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `f0` | `u8` | Not read by the port. Not known. |
-| `f1` | `u8` | Not read by the port. Not known. |
+| `comparison` | `u8` | `0` `==`, `1` `>`, `2` `>=`, `3` `<`, `4` `<=`, `5` `!=`, `6` passes when `count & value` is not 0. Any other value passes. |
+| `value` | `u8` | The number to compare the count with. |
 
 ## Behaviour
 
-Not modelled: the condition always passes, and the log notes
-`RE2 script: sce_81 is not modelled` once per run.
+Reads the count of the inventory slot the player holds: a gun's rounds, the
+flamethrower's fuel. With nothing in hand the count is 0. The condition
+passes when `count comparison value` holds: `sce_81(1, 0)` passes while
+anything is left. A failure works as for any
+[condition](../index.md#conditions).
 
-The opcode has no name in biohazard-utils and none from the original's
-handler, so its mnemonic is its number. What the handler does has not been
-looked at, and the operands' meanings are not known.
+Comparisons 0 to 6 are those of [`cmp`](cmp.md) and
+[`member_cmp`](member_cmp.md). A comparison from 7 up always passes here,
+where `member_cmp` fails and `cmp` passes when its variable is not 0.
 
-The opcode table marks it a condition, so the original's handler can fail;
-the port never fails it.
+The original's handler is `Sce_81` (`0x4E8660`). The opcode has no name in
+biohazard-utils and none from the handler, so its mnemonic is its number.
 
 ## Example
 
 ```c
-proc main_40
+proc main_02
 {
-    if (sce_81(0, 0))
+    work_set(1, 0);
+    if (member_cmp(0, 3, 0, 5))
     {
-        set(5, 47, 1);
+        if (member_cmp(0, 4, 0, 2))
+        {
+            if (sce_key_ck(1, 32))
+            {
+                if (sce_81(1, 0))
+                {
+                    nop();
+                    evt_exec(255, 24, 3);
+                }
+            }
+        }
     }
     evt_end(0);
 }
 ```
 
-Illustrative: in the port the `if` body always runs.
+After room 60A, where the plant burns when the player fires the flamethrower
+or the grenade launcher low at it. An empty weapon does not reach the firing
+routine (`Routine_1` 5, `Routine_2` 2) unless its ammunition is infinite, so
+in ordinary play the count only decides after the shot that spends the last
+of it: holding down then, while the shot still plays, starts nothing.
 
 ## See also
 
-- [`sce_85`](sce_85.md): the other unnamed condition.
+- [`keep_item_ck`](keep_item_ck.md): whether an item is held at all.
+- [`sce_85`](sce_85.md): the other condition named by its number.

@@ -4437,6 +4437,30 @@ impl Host for GameHost<'_> {
                 }
             }
             "poison_clr" => crate::player2::poison_clr(&mut self.game.re2.player),
+            // `Sce_81` (opcode 0x81, `0x4E8660`): the count of the slot in
+            // hand against a byte, 0 with nothing in hand. Room 60A asks it
+            // of the weapon fired at the plant: `sce_81(1, 0)`, any left.
+            "sce_81" => {
+                let count = self
+                    .game
+                    .equipped_slot
+                    .and_then(|slot| self.game.inventory.get(slot))
+                    .map_or(0, |slot| slot.quantity);
+                let value = at(1) as u8;
+                let passes = match at(0) as u8 {
+                    0 => count == value,
+                    1 => count > value,
+                    2 => count >= value,
+                    3 => count < value,
+                    4 => count <= value,
+                    5 => count != value,
+                    6 => count & value != 0,
+                    _ => true,
+                };
+                if !passes {
+                    return Step::False;
+                }
+            }
             "heal_partner" => self.game.re2.heal_partner(),
             // `Sce_84` (`0x4E8FE0`): the status screen opens on the map.
             "sce_84" => self.game.request_re2_script_map(at(0) as u8),
@@ -9553,6 +9577,55 @@ mod tests {
         assert_eq!(game.inventory, [stack(2, 18), stack(98, 1)]);
         exec(&mut game, "sce_item_ck_lost", &[31, 1]);
         assert_eq!(game.inventory, [stack(2, 18), stack(98, 1)], "not held");
+    }
+
+    /// Room 60A's `sce_81(1, 0)`: any left in the weapon in hand. Each of the
+    /// seven comparisons is the held slot's count against the byte; another
+    /// passes, and nothing in hand counts as 0.
+    #[test]
+    fn sce_81_compares_the_count_of_the_slot_in_hand() {
+        use crate::game::InventoryItem;
+        let op = crate::scd2::opcode::by_mnemonic("sce_81").unwrap();
+        let mut game = GameState::default();
+        game.inventory = vec![
+            InventoryItem {
+                id: 2,
+                quantity: 18,
+            },
+            InventoryItem {
+                id: 0x10,
+                quantity: 5,
+            },
+        ];
+        game.equipped_slot = Some(1);
+        let passes = |game: &mut GameState, mode: i64, value: i64| {
+            GameHost { game }.exec(0, op, &[mode, value]) != Step::False
+        };
+        // The slot in hand holds 5: each comparison below, at, and above it.
+        for (mode, expected) in [
+            (0, [false, true, false]),
+            (1, [true, false, false]),
+            (2, [true, true, false]),
+            (3, [false, false, true]),
+            (4, [false, true, true]),
+            (5, [true, false, true]),
+            (7, [true, true, true]),
+        ] {
+            for (value, expected) in [4, 5, 6].into_iter().zip(expected) {
+                assert_eq!(passes(&mut game, mode, value), expected, "{mode}, {value}");
+            }
+        }
+        // 6: a bit in common.
+        assert!(passes(&mut game, 6, 4));
+        assert!(!passes(&mut game, 6, 2));
+        // Room 60A's: spent, then nothing in hand.
+        assert!(passes(&mut game, 1, 0));
+        game.inventory[1].quantity = 0;
+        assert!(!passes(&mut game, 1, 0));
+        game.inventory[1].quantity = 5;
+        game.equipped_slot = None;
+        assert!(!passes(&mut game, 1, 0));
+        assert!(passes(&mut game, 0, 0));
     }
 
     #[test]
