@@ -39,8 +39,8 @@ local EYE <const> = 15
 local EYE_STEP <const> = 16
 local EYE_COUNT <const> = 17
 -- Routine 11's (room 219's landing): part 0x12's `Timer0` to `Timer3` and
--- `Size_x` (`FUN_0048d4a0`), and the dropped part 0x11's height (its
--- `Workm`'s `t[1]`) and its morph's two weights. The init doesn't clear them.
+-- `Size_x` (`FUN_0048d4a0`), which the init doesn't clear, and the dropped
+-- part 0x11's turn (`Cdir_x`) and its morph's two weights.
 local SPRAY_T0 <const> = 18
 local SPRAY_T1 <const> = 19
 local SPRAY_T2 <const> = 20
@@ -529,7 +529,6 @@ local AGAIN_AT <const> = { [0] = 0x2E, 0x1E }
 local HIT_NEAR <const> = { 0x1F4, 0x183, 0 }
 local HIT_FAR <const> = { 0x44C, 0x183, 0 }
 local WALL <const> = { 0x320, 0x183, 0 }
-local ARM <const> = 6
 
 -- A point along part 6 as `FUN_00490060` composes it, on this tick's pose,
 -- facing and place.
@@ -1650,9 +1649,9 @@ end
 -- script drives through `Sce_free0`. It holds clip 20's first frame until
 -- bit 0 (with `Spd_x` at `Timer2 >> 2`, which nothing adds), plays the clip
 -- once, shakes part 0x11
--- loose and drops it (it falls from where it was last drawn and bounces four
--- times on the floor, 0, or 0x96 below where it hung while slot 0 isn't Ben,
--- id 0x44), then holds clip 1, nodding part 0x11, and plays it while bit 2.
+-- loose and drops it (it falls from as high as it was last drawn, over Ben,
+-- and bounces four times on the floor at 0; or from 2000 higher elsewhere, on
+-- a floor at 0x96, while slot 0 isn't Ben, id 0x44), then holds clip 1, nodding part 0x11, and plays it while bit 2.
 -- Bits 1 and 8 shrink and swell the eye (part 4); 0x20, 0x40 and 0x80 move
 -- its pupil (`Em30_me_yoko_a`, `Em30_me_tate_d`), which isn't drawn. Every
 -- tick ends with part 0x12 (`FUN_0048d4a0`).

@@ -875,7 +875,7 @@ pub struct Zombie {
     /// `+0x21a`.
     pub flags: u16,
     /// `Timer0` to `Timer3`.
-    timers: (u16, u16, u8, i8),
+    pub(crate) timers: (u16, u16, u8, i8),
     pub damage_cnt: u8,
     /// `D_life_u`, `D_life_c` and `D_life_d`: how much more each region takes.
     d_life: [u8; 3],
