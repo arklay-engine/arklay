@@ -1,0 +1,94 @@
+# The spiders of rooms 302 and 201 shot with the weapons spider.toml and esp.toml don't use, the young spiders their
+# deaths send, and HARD, which doubles a giant spider's life and makes its bite 30 (oracle/re2-deviations.md,
+# "Spiders" and "Young spiders").
+
+# Claire's Browning (weapon 3) at the two floor spiders: eight hits kill the first (571), seven the second (841),
+# whose body takes a last shot (1051)
+[[run]]
+name = "spider_browning_302"
+room = "302"
+character = 1
+player = 1
+sound = false
+ticks = 1200
+setup = { pos = [-13000, 0, -12000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 3, 200], [1, 0x14, 60]], equip = 3 }
+input = "spider_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+expect = "match"
+requires = ["zm1.r0 == 3", "zm0.r0 == 3", "zm0.life == -15"]
+frames = [344, 1199]
+frame_stride = 8
+record = "--start claire --warp 302:-13000:0:-12000:0 --flag 1:6 --life 200 --give 0:3:200 --give 1:0x14:60 --equip 3"
+
+# The burst handgun (weapon 4) at the same two: three rounds a shot, whose hits bleed at a leg (0x471840), and a shot
+# that kills the body on the tick after it lies down (994)
+[[run]]
+name = "spider_burst_302"
+room = "302"
+character = 0
+sound = false
+ticks = 1100
+setup = { pos = [-13000, 0, -12000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 4, 200], [1, 0x14, 60]], equip = 4 }
+input = "spider_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+expect = "match"
+requires = ["zm1.r1 == 4", "zm0.r0 == 3", "zm0.life == -16"]
+frames = [344, 1099]
+frame_stride = 8
+record = "--warp 302:-13000:0:-12000:0 --flag 1:6 --life 200 --give 0:4:200 --give 1:0x14:60 --equip 4"
+
+# HARD: 180 and 200 life, so the shotgun's 130 takes two hits for each, and two bites of 30, which HARD's
+# Pl_life_down raises to 56
+[[run]]
+name = "spider_hard_302"
+difficulty = "hard"
+room = "302"
+character = 0
+sound = false
+ticks = 1400
+setup = { pos = [-13000, 0, -12000], angle = 0, health = 200, rnd = 58231, camera = 0, flags = [[1, 6]], items = [[0, 5, 200], [1, 0x14, 60]], equip = 5 }
+input = "spider_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+expect = "match"
+requires = ["zm0.life == 180", "zm1.life == 200", "p.hp == 144", "p.hp == 88", "zm0.r0 == 3"]
+frames = [344, 1399]
+frame_stride = 8
+record = "--difficulty hard --warp 302:-13000:0:-12000:0 --flag 1:6 --life 200 --give 0:5:200 --give 1:0x14:60 --equip 5"
+
+# The shotgun (weapon 5) in room 201: the first spider's death sends six young, which run, jump at the player (442)
+# and bite, and one is shot (1051)
+[[run]]
+name = "spider_young_201"
+room = "201"
+character = 0
+sound = false
+ticks = 1200
+setup = { pos = [-19000, 0, -23000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 5, 200], [1, 0x14, 60]], equip = 5 }
+input = "spider_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,zm10,zm11,esp,espn,espk,fgstat"
+expect = "match"
+requires = ["zm3.id == 38", "zm3.r1 == 3", "p.hp == 199"]
+frames = [344, 1199]
+frame_stride = 8
+record = "--warp 201:-19000:0:-23000:0 --flag 1:6 --life 200 --give 0:5:200 --give 1:0x14:60 --equip 5"
+
+# The magnum (weapon 8) there: five of the young die to it
+[[run]]
+name = "spider_young_magnum_201"
+room = "201"
+character = 0
+sound = false
+ticks = 1300
+setup = { pos = [-19000, 0, -23000], angle = 0, health = 1000, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 8, 200], [1, 0x14, 60]], equip = 8 }
+input = "spider_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,zm10,zm11,esp,espn,espk,fgstat"
+expect = "match"
+requires = ["zm3.id == 38", "p.hp == 999"]
+frames = [344, 1299]
+frame_stride = 8
+record = "--warp 201:-19000:0:-23000:0 --flag 1:6 --life 1000 --give 0:8:200 --give 1:0x14:60 --equip 8"

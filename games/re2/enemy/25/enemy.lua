@@ -20,8 +20,8 @@
 -- (`Ck_em_id`, `+0x240`), and its hits and deaths send young spiders
 -- (`Em_26`, `send_young`). The engine runs `FUN_004727e0` (the shadow, by
 -- `+0x225`) after the tick's collision checks, as `Em_25` does.
--- `FUN_004732a0`'s `fg_system` `0x1000000` draw and the spit's `Routine_2` 3
--- (`FUN_0046fbb0`) aren't ported.
+-- `FUN_004732a0`'s `fg_system` `0x1000000` draw isn't ported. The spits' tables
+-- have a `Routine_2` 3 (`FUN_0046fbb0`), but nothing in the original enters it.
 
 local COOLDOWN <const> = 0 -- `+0x218`: the rest waits for it before an attack.
 local ADD_DIR <const> = 1 -- `+0x21a`: the turn `Add_speedXZ` adds.
@@ -266,8 +266,11 @@ local function init(e)
     else
         life = LIFE[(e:rnd() & 0xF) + 1]
     end
-    -- `hard_mode` doubles it; it's taken as clear.
-    e:set_life(life + (e:rnd() & 3))
+    life = life + (e:rnd() & 3)
+    if e:hard_mode() then
+        life = life * 2
+    end
+    e:set_life(life)
     e:set_d_life(6)
     e:set_damage_flg(0)
     e:set_sce_flg(0)
@@ -476,15 +479,15 @@ local function aim(e)
 end
 
 -- `FUN_00473100(e, 0, reach)`: the bite on the player within `reach`, unless
--- a hit reaction is running (`+0x1d3`'s `0x80`). `Pl_life_down(20)`
--- (`hard_mode`'s 30 is taken as off), then `FUN_004b0050` (the player's
+-- a hit reaction is running (`+0x1d3`'s `0x80`). `Pl_life_down(20)`, or 30 with
+-- `hard_mode`, then `FUN_004b0050` (the player's
 -- `Routine` 3) when it kills, or `FUN_0045fb00` (2, and 2 or 3 by `Cdir_ck`)
 -- as the dog's bite does.
 local function bite_player(e, reach)
     if e:distance() >= reach or e:pl_damage_cnt() & 0x80 ~= 0 then
         return false
     end
-    if e:pl_life_down(20) == 2 then
+    if e:pl_life_down(e:hard_mode() and 30 or 20) == 2 then
         e:pl_set_routine(3, 0, 0, 0)
         return true
     end
@@ -624,8 +627,7 @@ local function spit_out(e, row, dir)
 end
 
 -- `Routine_1` 8 (`0x46fae0`): the spit, then back to the rest with
--- `+0x218` at 15. `Routine_2` 3 (`FUN_0046fbb0`) isn't entered on the floor
--- and isn't ported.
+-- `+0x218` at 15. Nothing enters `Routine_2` 3 (`FUN_0046fbb0`).
 local function spit(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -1271,7 +1273,7 @@ local function wall_lunge(e)
 end
 
 -- `Routine_1` 7 on a wall (`0x470eb0`): a turn toward the player, then the
--- spit, then the climb (4). `Routine_2` 3 (`FUN_0046fbb0`) isn't entered.
+-- spit, then the climb (4). Nothing enters `Routine_2` 3 (`FUN_0046fbb0`).
 local function wall_spit(e)
     local sub = e:routine(2)
     if sub == 0 then

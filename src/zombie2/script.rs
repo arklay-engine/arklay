@@ -3156,6 +3156,7 @@ mod tests {
         function e:kind() return w.kind end
         function e:easy() return false end
         function e:set_life(v) w.life = v end
+        function e:hard_mode() return HARD or false end
         function e:clip(n) w.clips[#w.clips + 1] = n; w.frame = 0 end
         function e:joint() w.frame = w.frame + 1; return w.frame >= clip_len end
         function e:angle() return w.angle end
@@ -3312,6 +3313,17 @@ mod tests {
             Spider(fields, clips)
         })
         .unwrap()
+    }
+
+    /// `FUN_0046f0c0` doubles the life, `Rnd & 3` included, with `hard_mode`,
+    /// and `FUN_00473100`'s bite takes 30 instead of 20.
+    #[test]
+    fn hard_mode_doubles_a_spiders_life_and_raises_its_bite() {
+        let spider = run_spider_with(0, &[4, 2, 0, 0, 0x2E], 1, "HARD = true");
+        assert_eq!(spider.get("life"), 0x79 * 2);
+        let near = "HARD = true DIST = 1200 TARGET = 0 CLIP_LEN = 4";
+        let spider = run_spider_with(0, &[0; 32], 8, near);
+        assert_eq!((spider.get("pl0"), spider.get("pl_life")), (2, 170));
     }
 
     /// `FUN_0046f0c0`: life from the table and `Rnd & 3`, the floor's
