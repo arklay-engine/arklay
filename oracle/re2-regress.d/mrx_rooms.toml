@@ -104,3 +104,25 @@ frame_stride = 8
 # 0.10 measured (#1078)
 frame_max_mean = 0.20
 record = "--warp 20C:-10500:0:-17500:3072:10 --flag 1:1 --flag 4:78 --life 200"
+
+# Room 10D as Leon in scenario B with 8:106 set and 4:80 clear places him only for a player who comes from room 10E
+# (`cmp(0, 27, 0, 270)`, the room a door left), so the run starts in 10E and takes its door: he stands at the far end,
+# then strides to the player and fights. The door's frames flip the draw buffer too, all but the 32 the room fades
+# on: from the tick the door fires (380) to room 10D's first (720) it flips 308 times, an even number, so his walk
+# away from the body (`FUN_0047fb40`, a frame on every other buffer) steps on the even ticks, from 1684.
+[[run]]
+name = "mrx_10d_leon"
+room = "10E"
+sound = false
+ticks = 2000
+setup_script = "mrx_10d_leon.lua"
+input = "mrx_10d_leon.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["cam == 4", "zm0.r1 == 2", "p.hp < 0", "zm0.r1 == 18"]
+frames = [344, 1999]
+frame_stride = 8
+# 0.90 measured (#1078)
+frame_max_mean = 1.0
+record = "--warp 10E:-24200:0:-25000:2048:0 --flag 1:1 --flag 8:106 --life 200"

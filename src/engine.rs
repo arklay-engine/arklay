@@ -602,6 +602,9 @@ pub fn run_with_options(
                     bgm_sleep -= 1;
                 } else if let Some(mut session) = door_transition.take() {
                     let frame = session.transition.tick(false);
+                    if session.door.re2.is_some() {
+                        swap_door_draw_buffer(&mut game, &frame);
+                    }
                     session.frame = frame;
                     for message in session.transition.stepper_mut().take_messages() {
                         apply_door_message(&mut game, message);
@@ -4439,6 +4442,11 @@ impl GameSession {
         };
         let frozen = self.system_menu_open;
         self.game.re2.key_read = false;
+        // A frame that is not `Psx_main`'s: a film's (`WinMain` runs `Movie`
+        // in its place, on the film's last pass too) or one a host overlay of
+        // arklay's owns, the frame that opens it included.
+        let other_frame = self.movie.is_some() || self.host_overlay();
+        self.game.re2.buffer_swapped = false;
         let result = self.tick_inner(pack, ui, input, action);
         // `Psx_main` (0x4C3C70) runs `Pad_set` on every frame, whichever
         // task owns it: a frame of the status screen, the map, the box or
@@ -4446,6 +4454,17 @@ impl GameSession {
         // no new press on the room's first frame.
         if self.game.is_re2_room && !frozen && !self.game.re2.key_read {
             self.game.re2.set_key(crate::player2::key_word(&input));
+        }
+        // It ends every frame with `Swap_Cbuff` too, so the draw buffer flips
+        // under the status screen, a computer and the other tasks as it does
+        // under the room, whose tick has flipped it already
+        // ([`tick_room_timed`]).
+        if self.game.is_re2_room
+            && !self.game.re2.buffer_swapped
+            && !other_frame
+            && !self.host_overlay()
+        {
+            self.game.re2.swap_draw_buffer();
         }
         // `main_loop` ramps the cutscene screen intensity in its draw phase,
         // after this frame's scripts, entities and message window have run, so
@@ -10053,6 +10072,11 @@ impl GameSession {
             // last frame; the frame they end on runs the rest of the tail.
             session.bgm_sleep -= 1;
             let done = session.bgm_sleep == 0;
+            // A frame the door holds for the music is one of `Psx_main`'s
+            // too. (RE 2's own doors hold in the timeline, not here.)
+            if session.door.re2.is_some() {
+                self.game.re2.swap_draw_buffer();
+            }
             self.transition = Some(session);
             if done {
                 self.transition_finished = true;
@@ -10073,6 +10097,7 @@ impl GameSession {
         session.door_yield = None;
         if session.door.re2.is_some() {
             self.room_fade_draw = frame.room_veil;
+            swap_door_draw_buffer(&mut self.game, &frame);
         }
         if self.game.is_re2_room {
             self.re2_sounds.played.clear();
@@ -19041,6 +19066,9 @@ fn simulate_loaded_with(
         // the capture loop) and swap the destination in when it finishes.
         if let Some(mut session) = door_transition.take() {
             let frame = session.transition.tick(false);
+            if session.door.re2.is_some() {
+                swap_door_draw_buffer(&mut game, &frame);
+            }
             session.frame = frame;
             for message in session.transition.stepper_mut().take_messages() {
                 apply_door_message(&mut game, message);
@@ -22079,6 +22107,21 @@ fn re2_view_cut(
     (shown != now.1).then_some(shown)
 }
 
+/// `Swap_Cbuff`'s flip of the draw buffer for a frame of an RE 2 door.
+/// `Psx_main` (0x4C3C70) ends a door's frames with `Swap_Cbuff` as it ends the
+/// room's, but not the [`transition::RE2_FADE_TICKS`] on which it darkens the
+/// room the door leaves (`fg_system`'s `0x10000`, the frames with
+/// `room_veil`): Mr. X's walk away from a body (`FUN_0047fb40`) steps on
+/// every other buffer, so a door's length decides which ticks it steps on in
+/// the next room. The fade's 32 frames are an even number, so a recording
+/// across a door shows only the door's whole length, odd or even; the fade's
+/// own exception is the original's code, which the unit test holds.
+fn swap_door_draw_buffer(game: &mut game::GameState, frame: &transition::TransitionFrame) {
+    if frame.room_veil.is_none() {
+        game.re2.swap_draw_buffer();
+    }
+}
+
 /// `Swap_Cbuff` at a tick's end: whether a cut's `Bg_loadPC` runs, and the
 /// cut that leaves on screen ([`crate::scd2::host::Re2State::view_cut`]). It
 /// takes the pending load and `cut_chg`'s bit 7. `before` is the room and cut
@@ -22951,7 +22994,7 @@ fn tick_room_timed(
     context.game.re2.set_key(crate::player2::key_word(&input));
     context.game.re2.key_read = true;
     // `Swap_Cbuff` ends each of these frames.
-    context.game.re2.draw_buffer ^= 1;
+    context.game.re2.swap_draw_buffer();
     // A cutscene holds the player's input (`FG_STOP_DISABLE_INPUT`).
     let input = if context.game.re2.input_stopped()
         || (context.game.is_re2_room && context.game.message.active)
@@ -30712,6 +30755,142 @@ mod tests {
             session.game.re2.vars[var],
             u16::from(a.stage) << 8 | u16::from(a.room)
         );
+    }
+
+    /// `Psx_main` (0x4C3C70) ends a frame with `Swap_Cbuff`, which flips the
+    /// draw buffer (`DWORD_009888d8`), unless `fg_system` has `0x10000`: the
+    /// 32 frames on which it darkens the room a door leaves. So a door's
+    /// frames flip it as the room's do, all but its first 32.
+    #[test]
+    fn re2_a_doors_frames_flip_the_draw_buffer_but_for_the_fade() {
+        let dir = TempDir::new();
+        let (pack, a, b) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let pos = session.player.pos;
+        re2_area_at(&mut session, pos, true);
+        let door = session.game.doors[1].as_mut().unwrap();
+        door.next_room = b.room;
+        door.re2 = Some(crate::scd2::host::Re2Door {
+            stage: 1,
+            room: b.room,
+            cut: 0,
+            floor: 0,
+        });
+        let before = session.game.re2.draw_buffer;
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.transition.is_some(), "the door is taken");
+        let mut buffer = session.game.re2.draw_buffer;
+        assert_ne!(buffer, before, "the room's frame flips it");
+        // `Psx_main` counts `WORD_0098f07c` down from 0x1F and clears the bit
+        // when it goes negative, on the 32nd frame.
+        let fade = 32;
+        assert_eq!(u32::from(transition::RE2_FADE_TICKS), fade);
+        let mut frames = 0;
+        while session.transition.is_some() && !session.transition_finished {
+            session.tick_transition(&pack, false);
+            frames += 1;
+            let flipped = session.game.re2.draw_buffer != buffer;
+            buffer = session.game.re2.draw_buffer;
+            assert_eq!(flipped, frames > fade, "the door's frame {frames}");
+            assert!(frames < 1000, "the door ends");
+        }
+        assert!(frames > fade, "the door went on past the fade");
+    }
+
+    /// `Psx_main` ends the status screen's frames with `Swap_Cbuff` too: the
+    /// room's task sleeps under the screen, and the draw buffer goes on
+    /// flipping once a frame.
+    #[test]
+    fn re2_the_status_screens_frames_flip_the_draw_buffer() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.re2_status_request = true;
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.menu.is_some(), "the screen opens");
+        for frame in 0..40 {
+            let buffer = session.game.re2.draw_buffer;
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.menu.is_some(), "the screen stays up");
+            assert_ne!(session.game.re2.draw_buffer, buffer, "frame {frame}");
+        }
+    }
+
+    /// A computer's task (`Windows`, 0x4D1F50) suspends the room's and sleeps
+    /// a frame at a time: `Psx_main` reaches `Swap_Cbuff` on each, and the
+    /// draw buffer flips. (The computer reads the pad itself, so its frames
+    /// are not the ones the session's own `Pad_set` marks.)
+    #[test]
+    fn re2_a_computers_frames_flip_the_draw_buffer() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.re2_computer = Some(game::computer2::Computer::new(
+            0xF0,
+            game::computer2::test_strings(),
+        ));
+        for frame in 0..6 {
+            let buffer = session.game.re2.draw_buffer;
+            let ticked = session.game.frame;
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.game.re2_computer.is_some(), "the computer is up");
+            assert_eq!(session.game.frame, ticked, "the room holds");
+            assert_ne!(session.game.re2.draw_buffer, buffer, "frame {frame}");
+        }
+    }
+
+    /// `WinMain` runs `Movie` in `Psx_main`'s place while a film plays, on
+    /// the pass that ends it too: none of a film's frames reaches
+    /// `Swap_Cbuff`, so the draw buffer is the same after it, however long
+    /// it played.
+    #[test]
+    fn re2_a_films_frames_leave_the_draw_buffer() {
+        use crate::scd2::host::FG_SYSTEM_MOVIE;
+        let tiny = include_bytes!("mpeg/testdata/tiny.mpg").to_vec();
+        let (_dir, pack, mut session) = re2_film_session(&[("r204l", tiny)]);
+        session.game.re2.set_flag(0, FG_SYSTEM_MOVIE, 1);
+        session.start_re2_movie(&pack, 10, false).unwrap();
+        let buffer = session.game.re2.draw_buffer;
+        let mut ticks = 0;
+        while session.movie.is_some() {
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.game.re2.draw_buffer, buffer, "the film's {ticks}");
+            ticks += 1;
+            assert!(ticks < 100, "the film ends");
+        }
+        assert!(ticks > 0);
+    }
+
+    /// arklay's own overlays are no frames of the original's: the frame
+    /// Escape asks for the in-game menu on runs no room tick and flips
+    /// nothing, and neither do the frames under the menu.
+    #[test]
+    fn re2_a_host_overlays_frames_leave_the_draw_buffer() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        re2_tick(&mut session, &pack, UiInput::default());
+        let buffer = session.game.re2.draw_buffer;
+        let ui = UiInput {
+            system_menu: true,
+            ..UiInput::default()
+        };
+        re2_tick(&mut session, &pack, ui);
+        assert!(session.system_menu_requested, "Escape asks for the menu");
+        assert_eq!(session.game.re2.draw_buffer, buffer, "the press's frame");
+        session.system_menu_requested = false;
+        session.system_menu_open = true;
+        for _ in 0..3 {
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.game.re2.draw_buffer, buffer, "under the menu");
+        }
+        session.system_menu_open = false;
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert_ne!(session.game.re2.draw_buffer, buffer, "the room's next");
     }
 
     /// `Game_loop` zeroes `fg_stop` before `Set_door`: the enemies' stop a
