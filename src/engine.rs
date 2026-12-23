@@ -651,7 +651,7 @@ pub fn run_with_options(
                     // `Swap_Cbuff`: the cut a `cut_chg` with bit 7 leaves on
                     // screen (the frames it skips aren't modelled here).
                     let now = (loaded.id, loaded.room.current_cut);
-                    swap_cbuff_view(&mut game, tick_cut, now, false);
+                    swap_cbuff_view(&mut game, &mut loaded.room, tick_cut, now, false);
                     if let Some(request) = requested {
                         let record = game.transition_door.take().unwrap_or_default();
                         game.door_yield = None;
@@ -2205,16 +2205,6 @@ fn re2_status_close_view(ticks: u8) -> Re2StatusView {
     }
 }
 
-/// The fade over the room as RE2's status screen hands it back, by tick
-/// since the room returned: game mode 5 fades it in from `0xD000`, `0x1800`
-/// a tick, as the screen's own fade in does.
-fn re2_status_return_alpha(ticks: u8) -> Option<u8> {
-    match ticks {
-        1..=5 => Some(0xD0 - 0x30 * (ticks - 1)),
-        _ => None,
-    }
-}
-
 /// The colour of an RE 2 character's ground shadow: the one its own code has
 /// given it (`own`: a dead spider's pool, `FUN_004727e0`), else the pool of
 /// blood `Em10_Scenario` turns a body's shadow into (`body`), else its kage
@@ -2349,9 +2339,6 @@ struct GameSession {
     /// RE2's status screen is up: the ticks since START opened it, 1 on the
     /// opening tick (see [`GameSession::re2_status_view`]).
     re2_status_open: Option<u8>,
-    /// RE2's status screen has closed: the ticks since the room came back,
-    /// 1 on the first, while it fades in ([`re2_status_return_alpha`]).
-    re2_status_return: Option<u8>,
     /// RE2's typewriter hand-off to the save screen and back ([`Re2Save`]).
     re2_save: Option<Re2Save>,
     /// The `fg_stop` the hand-off puts back on R+1 (`0x6897C8`): the word
@@ -3726,7 +3713,6 @@ impl GameSession {
             re2_status_close: None,
             re2_status_unfaded: false,
             re2_status_open: None,
-            re2_status_return: None,
             re2_save: None,
             re2_save_stop: 0,
             re2_config: None,
@@ -3881,7 +3867,7 @@ impl GameSession {
             .game
             .is_re2_room
             .then(|| Re2RoomData::of(&self.loaded.room));
-        apply_re2_room_data(&mut self.loaded.room, &mut self.game);
+        apply_re2_load_data(&mut self.loaded.room, &mut self.game);
         self.apply_screen_border();
         // The init script's starts and kills apply in program order before the
         // Lua room hook or the first tick can observe the slots.
@@ -3913,7 +3899,14 @@ impl GameSession {
             self.loaded.room.cuts.len(),
         ) {
             Some(cut) => self.loaded.room.current_cut = cut,
-            None => apply_camera(&mut self.loaded.room, &mut self.game, Some(self.player.pos)),
+            None => {
+                // A start with no door (`Title_game_init`, `0x506750`) runs
+                // `Cut_change(scd_var_cut)` before its `Cut_check(1)`, so
+                // the walk is on the live cut's own list whatever the
+                // room's init swapped.
+                self.game.re2.cut_list = None;
+                apply_camera(&mut self.loaded.room, &mut self.game, Some(self.player.pos));
+            }
         }
         drain_mask_toggles(&mut self.loaded.room, &mut self.game);
         // The original runs `update_room_bgm` after the destination's init
@@ -4086,10 +4079,6 @@ impl GameSession {
         {
             self.game.step_re2_konami_code();
         }
-        self.re2_status_return = self
-            .re2_status_return
-            .map(|ticks| ticks + 1)
-            .filter(|&ticks| re2_status_return_alpha(ticks).is_some());
         self.step_re2_save();
         self.step_re2_config();
         // A film's frames are `WinMain`'s own (`Movie_r0`): no `Psx_main`,
@@ -4276,7 +4265,8 @@ impl GameSession {
         }
         let now = (self.loaded.id, self.loaded.room.current_cut);
         let screen = self.re2_screen_clears_cut();
-        let load = swap_cbuff_view(&mut self.game, self.tick_cut, now, screen);
+        let room = &mut self.loaded.room;
+        let load = swap_cbuff_view(&mut self.game, room, self.tick_cut, now, screen);
         // `Psx_main` clears the tasks' cut change before `Swap_Cbuff`, whose
         // load raises it for the next tick's.
         use crate::scd2::host::{STATUS_BANK, STATUS_CUT_CHANGED, STATUS_TICK_BITS};
@@ -4621,7 +4611,8 @@ impl GameSession {
                 // runs with the frame ([`GameSession::swap_cbuff`]).
                 let now = (self.loaded.id, self.loaded.room.current_cut);
                 let screen = self.re2_screen_clears_cut();
-                swap_cbuff_view(&mut self.game, self.tick_cut, now, screen);
+                let room = &mut self.loaded.room;
+                swap_cbuff_view(&mut self.game, room, self.tick_cut, now, screen);
                 self.tick_cut = Some(now);
                 begin_re2_var_cut(&mut self.game, &self.loaded.room);
             }
@@ -4841,11 +4832,13 @@ impl GameSession {
             return Ok(());
         }
         // START's mode 1 under a fade: everyone is stopped and the fade goes
-        // on over the room.
+        // on over the room, as the scripts' fades do (`System_trans` steps
+        // all four whatever the mode).
         if self.re2_start_waits() {
             self.step_sound_fade();
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
+            self.step_re2_script_fades();
             return Ok(());
         }
         // The item box's menu handshake: the frame after the lid settles the
@@ -5436,12 +5429,10 @@ impl GameSession {
         }
         let message_before = self.game.message.menu_choice_id() & 0x80 != 0;
         self.game.buffer_half = self.buffer_half;
-        // `Game` is 1 from a script's request of the status screen, and 5
-        // until the fade back from it or the get-item window is over.
-        self.game.re2.clock.counts = re2_fade_over
-            && !self.game.re2_status_request
-            && self.re2_status_return.is_none()
-            && self.re2_save.is_none();
+        // `Game` is 1 from a script's request of the status screen, and the
+        // fade back from a screen or the get-item window is fade 0's.
+        self.game.re2.clock.counts =
+            re2_fade_over && !self.game.re2_status_request && self.re2_save.is_none();
         self.game.re2.clock.task_busy = self.re2_die.is_some();
         let transition = tick_room(
             &mut self.command_vm,
@@ -6001,6 +5992,12 @@ impl GameSession {
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
         }
+        self.step_re2_script_fades();
+    }
+
+    /// `System_trans` on fades 1 to 3, the scripts' own: each draws, then
+    /// steps.
+    fn step_re2_script_fades(&mut self) {
         let re2 = &mut self.game.re2;
         for (fade, drawn) in re2.fades.iter_mut().zip(&mut re2.fades_drawn) {
             *drawn = fade.overlay();
@@ -7465,7 +7462,7 @@ impl GameSession {
     fn animate_re2_item_screen(&mut self, pack: &Pack) {
         if self.game.re2_item_get.is_none() {
             if self.re2_item_screen.take().is_some() {
-                self.re2_status_return = Some(1);
+                self.arm_re2_return_fade();
                 self.game.re2.clock.returned = true;
             }
             // The next window's first tick, the pick-up's, is the room's.
@@ -7623,8 +7620,9 @@ impl GameSession {
     /// Whether START's request waits this tick: `Game_loop`'s mode 1 leaves
     /// for the status screen (`Fade_set`, mode 2) only once fade 0 is idle
     /// (`Fade_status(0)`, `0x4BFB36`'s case 1), with `fg_stop` all up since
-    /// the press. START is taken with a fade on only under the one a game
-    /// started from the title enters through. Only a fade that is clearing
+    /// the press. START is taken with a fade on under the one a game started
+    /// from the title enters through and under the one a screen's return
+    /// sets ([`Self::arm_re2_return_fade`]). Only a fade that is clearing
     /// is waited for: one a script holds or darkens would never end with the
     /// scripts stopped, and a request the next tick drops (a door, a film,
     /// a death) holds nothing.
@@ -8952,7 +8950,7 @@ impl GameSession {
                 log.restore_room_word(&mut self.game.re2.banks);
             }
             rbj_set(&mut self.loaded.room, &self.game);
-            apply_re2_room_data(&mut self.loaded.room, &mut self.game);
+            apply_re2_load_data(&mut self.loaded.room, &mut self.game);
             // The original's `--warp` puts the player down with its door's
             // record before the room's scripts run, so a `pos_set` or
             // `dir_set` of the rerun (room 305's arrival from 307 puts Sherry
@@ -8969,8 +8967,11 @@ impl GameSession {
             // `Cut_check(1)` whatever locks the cut: a scene the load pass
             // started under `fg_status`'s `0x100` (room 500's) still has the
             // zones' cut put up for where the player stands. Unlocked, the
-            // first tick's own `Cut_check(0)` finds the same cut.
-            if self.game.is_re2_room && self.game.camera.locked {
+            // first tick's own `Cut_check(0)` finds the same cut, unless the
+            // load's `cut_replace` left the walk on another list, which only
+            // the door's `Cut_change` takes it off.
+            let held = self.game.camera.locked || self.game.re2.cut_list.is_some();
+            if self.game.is_re2_room && held {
                 apply_door_end_camera(&mut self.loaded.room, &mut self.game, self.player.pos);
             }
             if self.game.is_re2_room && self.game.camera.current_cut != cut {
@@ -9696,7 +9697,6 @@ impl GameSession {
         }
         self.re2_status_close = None;
         self.re2_status_unfaded = false;
-        self.re2_status_return = Some(1);
         self.menu = None;
         self.game.close_re2_items();
         self.game.re2_script_map = None;
@@ -9724,7 +9724,7 @@ impl GameSession {
     /// enemy slots under `fg_stop`'s 0xEF, each doing its `Root_ck`, with
     /// the effects moving, every kind of them.
     fn return_re2_room(&mut self, pack: &Pack) {
-        self.re2_status_return = Some(1);
+        self.arm_re2_return_fade();
         self.game.re2.clock.returned = true;
         // Mode 5 leaves `fg_stop` at `0xEF000000`, input bit included, for
         // the next tick's `Pad_set`, as the get-item window's close and a
@@ -10081,6 +10081,20 @@ impl GameSession {
             self.game.re2_ex_door(true);
             self.game.re2_door_snd_trans();
         }
+        // `Snd_bgm_ck`'s two ways out of a held door: into another main music
+        // it starts the fade without sleeping, and `Set_room`'s case 0 runs on
+        // the placement's pass. It reads the table's word on that pass, after
+        // `Door_snd_trans` may have rewritten it, so the timeline is told on
+        // every frame up to the placement.
+        if session.door.re2.is_some() && !session.placed {
+            let target = self.game.origins.of(session.target);
+            let changes = target
+                .re2_stage()
+                .checked_sub(1)
+                .and_then(|stage| self.game.re2.bgm.get(stage, target.room))
+                .is_some_and(|word| self.game.re2.music.main_changes(word));
+            session.transition.set_re2_music_change(changes);
+        }
         let frame = session.transition.tick(skip);
         session.frame = frame;
         session.door_yield = None;
@@ -10121,13 +10135,14 @@ impl GameSession {
             }
             place_transition_player(&mut session, &mut self.game, &mut self.loaded);
         }
+        // `Set_room`'s case 0 masks `fg_status`: once `Snd_bgm_ck`'s wait is over, on the clear's
+        // tick, or where the main music changes on the placement's, since `Snd_bgm_ck` returns
+        // without its sleep there and the wait comes after the mask, in `Snd_bgm_set`.
+        if frame.status && session.door.re2.is_some() {
+            self.game.re2.enter_room_status();
+        }
         if frame.clear {
-            // `Set_room`'s case 0 masks `fg_status` on this tick, once `Snd_bgm_ck`'s wait is over.
-            // The load and its scripts follow a tick later, two on a stage change. (Where the main
-            // music changes, the original's wait comes after the mask, in `Snd_bgm_set`.)
-            if session.door.re2.is_some() {
-                self.game.re2.enter_room_status();
-            }
+            // The load and its scripts follow a tick later, two on a stage change.
             // The source room's characters are gone the tick before `Set_room`.
             self.game.re2.characters = Default::default();
             // So are the works the partner's list of the nearest enemies names.
@@ -10691,6 +10706,23 @@ impl GameSession {
             self.present_skip
                 .movie_set_black(re2_room_load_frames(id) - 2);
         }
+    }
+
+    /// `Game_loop`'s tail on the tick a screen hands the room back (game mode
+    /// 3, `0x4C000D`: the status screen, the get-item window, the option
+    /// screen, the save screen): `Fade_set(0x200, -0x1800)` on fade 0, the
+    /// fade a door's hand back sets, which starts at `Add + 0x8000`. The
+    /// tick's `System_trans` draws that level and steps it, so the room
+    /// shows under 0xD0, 0xA0, 0x70, 0x40 and 0x10 from this tick, and
+    /// `Fade_status(0)` is up again on the fifth tick after it: what a
+    /// START or a script's request of the status screen on the ticks
+    /// between waits for ([`Self::re2_start_waits`],
+    /// [`Self::re2_status_request_waits`]). Every return arms it after the
+    /// tick's own [`Self::tick_room_fade`].
+    fn arm_re2_return_fade(&mut self) {
+        self.room_fade.set(2, -0x1800, 0x6800);
+        self.room_fade_draw = self.room_fade.overlay();
+        self.room_fade.tick();
     }
 
     /// Step the room-entry fade once per fixed tick. Every arming path captures
@@ -12041,13 +12073,6 @@ impl GameSession {
                     self.draw_fade(overlay);
                 }
             }
-        } else if let Some(alpha) = self
-            .re2_status_return
-            .filter(|_| self.menu.is_none())
-            .and_then(re2_status_return_alpha)
-        {
-            self.framebuffer
-                .fade_to_color(crate::transition::FadeColor::Black, alpha);
         }
         self.draw_menu_fade();
         if let (Some(hud), Some(font)) = (&self.game.countdown_hud, &self.font) {
@@ -19110,12 +19135,8 @@ fn simulate_loaded_with(
         game.drop_re2_scripted_status();
         // `Swap_Cbuff`: the pending load, and the cut a `cut_chg` with bit 7
         // leaves on screen (the frames it skips aren't modelled here).
-        swap_cbuff_view(
-            &mut game,
-            tick_cut,
-            (loaded.id, loaded.room.current_cut),
-            false,
-        );
+        let now = (loaded.id, loaded.room.current_cut);
+        swap_cbuff_view(&mut game, &mut loaded.room, tick_cut, now, false);
         // A scripted door follows into its destination: the interactive engine
         // plays the `.dor` timeline and reboots the destination room.
         if let Some(request) = requested {
@@ -20136,10 +20157,7 @@ fn re2_shadow<'a>(
     texture: &'a Image,
 ) -> Option<render::Shadow<'a>> {
     let pos = at;
-    let cut = room.current_cut as i32;
-    room.zones
-        .iter()
-        .find(|zone| i32::from(zone.cam_from) == cut)
+    room.view_quad()
         .filter(|zone| zone.contains_signed(body.pos[0], body.pos[2]))?;
     let ground = match room.sca.as_ref() {
         Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, radius, mask).height,
@@ -22098,7 +22116,7 @@ fn run_room_init(loaded: &mut LoadedRoom, game: &mut game::GameState) {
     // records before anything moves: a door holds the scheduler until play
     // resumes, and the door's end tests the zones (`Cut_check(1)`) and its
     // last stopped tick runs the player's collision.
-    apply_re2_room_data(&mut loaded.room, game);
+    apply_re2_load_data(&mut loaded.room, game);
     game.apply_room_edits(&mut loaded.room);
     apply_screen_border(game, &mut loaded.room);
 }
@@ -22157,9 +22175,11 @@ fn swap_door_draw_buffer(game: &mut game::GameState, frame: &transition::Transit
 /// cut that leaves on screen ([`crate::scd2::host::Re2State::view_cut`]). It
 /// takes the pending load and `cut_chg`'s bit 7. `before` is the room and cut
 /// as the tick began; `screen` is a screen over the room that has taken the
-/// cut, whose return loads it again.
+/// cut, whose return loads it again. A load reads the cut's view quad anew
+/// ([`RoomState::view_list`]).
 fn swap_cbuff_view(
     game: &mut game::GameState,
+    room: &mut RoomState,
     before: Option<(RoomId, usize)>,
     now: (RoomId, usize),
     screen: bool,
@@ -22170,6 +22190,9 @@ fn swap_cbuff_view(
     let load = re2 && swap_cbuff_loads(before, now, pending, no_load);
     game.re2.view_cut =
         re2_view_cut(game.re2.view_cut, before, now, load, no_load).filter(|_| re2 && !screen);
+    if load {
+        room.view_list = None;
+    }
     load
 }
 
@@ -22211,6 +22234,7 @@ fn run_re2_init(
     // room's again) puts its cut up: no earlier cut stays on screen, and no
     // earlier room's characters' joints are kept.
     game.re2.view_cut = None;
+    game.re2.cut_list = None;
     game.re2.character_joints.clear();
     let Some(vm) = vm else {
         return;
@@ -22443,6 +22467,7 @@ impl Re2RoomData {
 
     fn restore(&self, room: &mut RoomState) {
         room.zones.clone_from(&self.zones);
+        room.view_list = None;
         room.zone_gates.clone_from(&self.zone_gates);
         room.sca.clone_from(&self.sca);
         room.footstep_zones.clone_from(&self.footstep_zones);
@@ -22467,8 +22492,11 @@ impl Re2RoomData {
 /// pass queued after it, and a load's own passes' edits before anything
 /// moves.
 fn apply_re2_room_data(room: &mut RoomState, game: &mut game::GameState) {
+    // `Cut_change`s that a `cut_replace` of this batch made itself: they come
+    // before the edits queued after it, as in the original.
+    let mut own_changes = 0;
     for edit in std::mem::take(&mut game.re2.pending_cuts) {
-        apply_re2_cut_edit(room, edit);
+        apply_re2_cut_edit(room, game, edit, &mut own_changes);
     }
     for (index, id) in std::mem::take(&mut game.re2.pending_sca) {
         if let Some(record) = room
@@ -22482,6 +22510,14 @@ fn apply_re2_room_data(room: &mut RoomState, game: &mut game::GameState) {
     for (index, on) in std::mem::take(&mut game.re2.pending_flr) {
         crate::se2::flr_set(&mut room.footstep_zones, index, on);
     }
+}
+
+/// [`apply_re2_room_data`] for a load's own passes. The room's first picture
+/// loads after them (`Bg_loadPC`), and reads its view quad from the zones as
+/// they left them.
+fn apply_re2_load_data(room: &mut RoomState, game: &mut game::GameState) {
+    apply_re2_room_data(room, game);
+    room.view_list = None;
 }
 
 /// Whether this tick's `Esp_move` runs under `fg_stop`'s effects bit:
@@ -22713,8 +22749,14 @@ fn apply_re2_pending_player(game: &mut game::GameState, player: &mut player::Pla
     }
 }
 
-/// `cut_be_set` and `cut_replace` on the room's switch zones.
-fn apply_re2_cut_edit(room: &mut RoomState, edit: crate::scd2::host::CutEdit) {
+/// `cut_be_set` and `cut_replace` on the room's switch zones. `own_changes`
+/// counts the `Cut_change`s this batch's own `cut_replace`s have made.
+fn apply_re2_cut_edit(
+    room: &mut RoomState,
+    game: &mut game::GameState,
+    edit: crate::scd2::host::CutEdit,
+    own_changes: &mut u32,
+) {
     use crate::scd2::host::CutEdit;
     match edit {
         CutEdit::SetGate { cut, index, value } => {
@@ -22751,21 +22793,59 @@ fn apply_re2_cut_edit(room: &mut RoomState, edit: crate::scd2::host::CutEdit) {
                 }
             }
         }
-        // `Cut_replace`: camera `a` and camera `b` trade places in every
-        // zone's `cam_from` and `cam_to` (the gates are not touched).
-        CutEdit::Replace { a, b } => {
-            let (a, b) = (i16::from(a), i16::from(b));
+        // `Cut_replace` (`0x4E5090`): camera `a` and camera `b` trade places
+        // in every zone's `cam_from` and `cam_to` (the gates are not
+        // touched). Neither of the original's two pointers into the table
+        // moves with them. `Cut_check`'s (`0x988634`) is put on the list that
+        // now reads `b` when the record it is on now reads `a`
+        // (`Cut_change(b)`): the live cut was `b`, or an earlier swap had
+        // left the walk on a record that read `b`, and then the live cut
+        // moves to `b` too. On a live cut `a` it stays on records that now
+        // read `b`. The view quad's (`0x988630`) is only written by a
+        // picture's load.
+        CutEdit::Replace { a, b, changes } => {
+            let first = |room: &RoomState, cut: usize| {
+                (room.zones.iter()).position(|zone| usize::try_from(zone.cam_from) == Ok(cut))
+            };
+            // The record `Cut_check` walks from as the opcode ran, unless a
+            // `Cut_change` since has pointed it at the live cut's own.
+            let fresh = game.re2.cut_changes.wrapping_sub(*own_changes) == changes;
+            let walked = fresh
+                .then(|| (game.re2.cut_list).or_else(|| first(room, game.camera.current_cut)))
+                .flatten();
+            // The cut whose picture is on screen: the tick's, which a cut
+            // the tick has moved to hasn't replaced yet.
+            let shown = (game.re2.view_cut).unwrap_or(usize::from(game.re2.shown_cut));
+            let viewed = match room.view_list {
+                Some((cut, at)) if cut == shown => Some(at),
+                _ => first(room, shown),
+            };
+
+            let (from, to) = (i16::from(a), i16::from(b));
             let swap = |value: &mut i16| {
-                if *value == a {
-                    *value = b;
-                } else if *value == b {
-                    *value = a;
+                if *value == from {
+                    *value = to;
+                } else if *value == to {
+                    *value = from;
                 }
             };
             for zone in &mut room.zones {
                 swap(&mut zone.cam_from);
                 swap(&mut zone.cam_to);
             }
+
+            if let Some(at) = walked {
+                if room.zones[at].cam_from == from {
+                    game.set_camera_cut(usize::from(b));
+                    *own_changes += 1;
+                } else {
+                    let own = first(room, game.camera.current_cut) == Some(at);
+                    game.re2.cut_list = (!own).then_some(at);
+                }
+            }
+            room.view_list = viewed
+                .filter(|&at| first(room, shown) != Some(at))
+                .map(|at| (shown, at));
         }
         CutEdit::Light { cut, index, change } => {
             use crate::scd2::host::LightChange;
@@ -23965,7 +24045,13 @@ fn apply_camera_under_lock(
         } else {
             crate::sca::floor_of(pos[1])
         };
-        player::camera_for_position_on(room, game.camera.current_cut, pos, floor)
+        let live = game.camera.current_cut;
+        match game.re2.cut_list {
+            // `Cut_check(1)` walks the list `Cut_replace` left it on, and
+            // puts the live cut up again when no zone of it holds the player.
+            Some(header) => player::cut_check_from(room, header, live, pos, floor).unwrap_or(live),
+            None => player::camera_for_position_on(room, live, pos, floor),
+        }
     } else {
         room.current_cut
     };
@@ -24001,9 +24087,16 @@ fn re2_cut_check(room: &RoomState, game: &mut game::GameState, pos: [i32; 3]) {
     if game.camera.locked {
         return;
     }
-    let cut =
-        player::camera_for_position_on(room, game.camera.current_cut, pos, game.re2.player.floor);
-    game.set_camera_cut(cut);
+    let (live, floor) = (game.camera.current_cut, game.re2.player.floor);
+    let cut = match game.re2.cut_list {
+        // `Cut_replace` left the walk on another list (`0x988634`).
+        Some(header) => player::cut_check_from(room, header, live, pos, floor),
+        None => Some(player::camera_for_position_on(room, live, pos, floor)),
+    };
+    // Only a zone's hit is a `Cut_change`.
+    if let Some(cut) = cut.filter(|&cut| cut != live || game.re2.cut_list.is_some()) {
+        game.set_camera_cut(cut);
+    }
 }
 
 /// `scd_var_cut` as a tick begins: the cut the last frame's `Swap_Cbuff`
@@ -27624,7 +27717,7 @@ fn presented_image(framebuffer: &Framebuffer) -> Image {
 /// capture never leaves a partial artifact behind.
 fn capture_bmp(image: &Image, path: &Path) -> Result<()> {
     let data = bmp::encode_to_vec(image)?;
-    crate::atomic::write(path, &data)
+    crate::atomic::write_unsynced(path, &data)
 }
 
 #[cfg(test)]
@@ -31343,6 +31436,118 @@ mod tests {
         panic!("the door never took the room down");
     }
 
+    /// With a sound device `Snd_bgm_ck` (`0x4ECBE0`) holds the door, and has
+    /// two ways out. Into a room with the same main music it sleeps 90
+    /// ticks, and `Set_room`'s case 0 masks `fg_status` after them, on the
+    /// clear's tick. Into another main it starts the fade and returns, so
+    /// the mask lands on the tick the player is placed and the clear still
+    /// waits out the 90 ticks in `Snd_bgm_set`. Across a stage change
+    /// `Set_stage` yields first, and each comes a tick later. The word is
+    /// the table's on the placement's pass: `Door_snd_trans` may rewrite it
+    /// on the door's first.
+    #[test]
+    fn re2_a_held_door_into_other_music_masks_the_status_on_the_placement() {
+        const CUT_LOCK: u8 = 23;
+        let dir = TempDir::new();
+        let (plain_pack, a, plain_b) = debug_menu_pack(&dir);
+        // The same pair with the second room on stage 2.
+        let stage_dir = TempDir::new();
+        let stage_b = RoomId {
+            stage: 2,
+            ..plain_b
+        };
+        let stage_pack = {
+            let path = stage_dir.0.join("game.akpak");
+            let picture = bmp::encode_to_vec(&test_image()).unwrap();
+            let mut writer = PackWriter::new();
+            for (id, record) in [
+                (a, door_init_record(1, [777, 0, 888], 0x200, 0)),
+                (stage_b, door_init_record(0, [555, 0, 666], 1024, 0)),
+            ] {
+                writer
+                    .add(
+                        &id.rdt_entry(),
+                        synthetic_rdt_with_blocking_collision(&record),
+                    )
+                    .unwrap();
+                writer.add(&id.cut_entry(0), picture.clone()).unwrap();
+            }
+            writer.write(&path).unwrap();
+            Pack::open(&path).unwrap()
+        };
+        // `Bgm` starts as 0xffff, main 0x3f, and 0xff05 names main 5. The
+        // table's word for the next room as the door is taken, and what the
+        // door's first pass makes of it.
+        let cases = [
+            (0xffff, None, false),
+            (0xff05, None, true),
+            (0xffff, Some(0xff05), true),
+            (0xff05, Some(0xffff), false),
+        ];
+        for stage_change in [false, true] {
+            for (word, rewritten, other_main) in cases {
+                let (pack, b) = if stage_change {
+                    (&stage_pack, stage_b)
+                } else {
+                    (&plain_pack, plain_b)
+                };
+                let what =
+                    format!("stage change {stage_change}, word {word:#x} then {rewritten:x?}");
+                let mut session = GameSession::from_room(pack, a, Path::new("saves")).unwrap();
+                session.game.is_re2_room = true;
+                session.sound_device = true;
+                session.game.re2.bgm.set(b.room, b.stage, word, 0);
+                let pos = session.player.pos;
+                re2_area_at(&mut session, pos, true);
+                let door = session.game.doors[1].as_mut().unwrap();
+                door.next_room = b.room;
+                door.re2 = Some(crate::scd2::host::Re2Door {
+                    stage: b.stage,
+                    room: b.room,
+                    cut: 0,
+                    floor: 0,
+                });
+                re2_tick(&mut session, pack, UiInput::default());
+                assert!(session.transition.is_some(), "the door is taken: {what}");
+                if let Some(word) = rewritten {
+                    session.game.re2.bgm.set(b.room, b.stage, word, 0);
+                }
+                session.game.re2.set_flag(1, CUT_LOCK, 1);
+                session.game.re2.set_flag(1, 3, 1);
+                session.game.re2.scroll = 7;
+                session.game.re2.player.on_object = Some(0);
+                let stage = u32::from(stage_change);
+                let mut placed = None;
+                let mut cleared = None;
+                for tick in 0..300u32 {
+                    session.tick_transition(pack, false);
+                    let frame = session
+                        .transition
+                        .as_ref()
+                        .expect("still in the door")
+                        .frame;
+                    if frame.place {
+                        placed = Some(tick);
+                    }
+                    let since = placed.map(|start| tick - start);
+                    let from = if other_main { stage } else { 90 + stage };
+                    let masked = since.is_some_and(|since| since >= from);
+                    let re2 = &session.game.re2;
+                    assert_eq!(re2.flag(1, CUT_LOCK), !masked, "{what}: {since:?}");
+                    // The rest of case 0 goes with the mask.
+                    assert_eq!(re2.scroll, if masked { 0 } else { 7 }, "{what}: {since:?}");
+                    assert_eq!(re2.player.on_object.is_none(), masked, "{what}: {since:?}");
+                    assert!(re2.flag(1, 3), "the partner's bit is kept");
+                    if frame.clear {
+                        cleared = since;
+                        break;
+                    }
+                }
+                assert_eq!(cleared, Some(90 + stage), "{what}");
+            }
+        }
+    }
+
     /// Extreme Battle's stage-end door with a sound device: `Xa_play`'s
     /// line holds `fg_status`'s voice bit, `Cd_system_control` counts it
     /// down under the door, and `Ex_trans_mv03` goes on when it drops; a
@@ -31956,12 +32161,15 @@ mod tests {
         session.open_menu(&pack);
         session.re2_status_close = Some(0);
         let mut ticks = 0;
-        while session.menu.is_some() || session.re2_status_return.is_some() {
+        while session.menu.is_some() || session.room_fade.is_active() {
             assert_eq!(session.game.re2_clock_trace(), "99,5,2");
             re2_tick(&mut session, &pack, idle);
             ticks += 1;
             assert!(ticks < 100, "the room never came back");
         }
+        // The fade's last step leaves `Fade_status(0)` up for the next tick.
+        assert_eq!(session.game.re2_clock_trace(), "99,5,2");
+        re2_tick(&mut session, &pack, idle);
         assert_eq!(session.game.re2_clock_trace(), "99,6,8");
         // The request waits for the message to end.
         session.game.message.set_menu_choice_id(0x80);
@@ -32338,10 +32546,13 @@ mod tests {
         assert_eq!(session.re2_status_view(), Some(Re2StatusView::Black));
         re2_tick(&mut session, &pack, UiInput::default());
         assert_eq!(session.re2_config, Some(re2_config::Re2Config::Woken));
-        assert!(session.re2_status_return.is_none(), "step 8");
+        assert!(!session.room_fade.is_active(), "step 8");
         re2_tick(&mut session, &pack, UiInput::default());
         assert_eq!(session.re2_config, Some(re2_config::Re2Config::Return));
-        assert_eq!(session.re2_status_return, Some(1), "game mode 3 fades in");
+        // Game mode 3 sets fade 0 and the tick's `System_trans` steps it
+        // once: the option screen's own tick doesn't step it again.
+        assert_eq!(session.room_fade_draw_alpha(), Some(0xD0));
+        assert_eq!(session.room_fade.state(), 0x5000);
         assert_eq!(re2_config::Re2Config::Return.game_mode(), 5);
         re2_tick(&mut session, &pack, UiInput::default());
         assert!(session.re2_config.is_none());
@@ -33264,6 +33475,8 @@ mod tests {
         session.game.is_re2_room = true;
         // The entry fade as START's own tick left it, three steps from over.
         session.room_fade.set(2, -0x1800, 0x3800 - 1);
+        // A script's fade on slot 1, which the wait doesn't hold.
+        session.game.re2.fades[0].set(2, -0x800, 0x3000);
         session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
         let idle = |session: &mut GameSession| {
             session
@@ -33279,6 +33492,12 @@ mod tests {
             assert_eq!(session.room_fade.state(), left);
             assert_eq!(session.re2_stopped_enemy_passes, passes + 1);
         }
+        assert_eq!(session.game.re2.fades[0].state(), 0x3000 - 3 * 0x800);
+        assert_eq!(
+            session.game.re2.fades_drawn[0].map(|drawn| drawn.alpha),
+            Some(0x40),
+            "drawn at the level before the third step"
+        );
         idle(&mut session);
         assert!(session.menu.is_some() && session.menu_request.is_none());
         assert_eq!(session.re2_status_open, Some(1), "the fade is over");
@@ -33309,6 +33528,87 @@ mod tests {
         session.present_held = !session.present_skip.present();
         session.render(&pack);
         assert!(!lit(&session), "nothing of the room is drawn");
+    }
+
+    /// A screen's return is fade 0's (`Game_loop`'s mode 3 ends in
+    /// `Fade_set(0x200, -0x1800)`), not a fade of its own: the room shows
+    /// under its five levels from the return's tick R, and a START taken on
+    /// any of R+1 to R+4 waits, the room stopped, for `Fade_status(0)`, so
+    /// the open starts on R+5 whichever tick it was pressed on (#1070).
+    #[test]
+    fn re2_start_after_a_screens_return_waits_for_its_fade() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        // The status screen closed, to the tick that hands the room back.
+        let returned = || {
+            let mut session = re2_status_open_session(&pack, a);
+            session.re2_status_close = Some(0);
+            while session.menu.is_some() {
+                re2_tick(&mut session, &pack, UiInput::default());
+            }
+            session
+        };
+        let mut session = returned();
+        let mut drawn = vec![session.room_fade_draw_alpha()];
+        for tick in 1..=5 {
+            // `Fade_status(0)` as the tick's `Game_loop` reads it.
+            assert_eq!(session.room_fade.is_active(), tick < 5, "R+{tick}");
+            re2_tick(&mut session, &pack, UiInput::default());
+            drawn.push(session.room_fade_draw_alpha());
+        }
+        assert_eq!(
+            drawn,
+            [
+                Some(0xD0),
+                Some(0xA0),
+                Some(0x70),
+                Some(0x40),
+                Some(0x10),
+                None
+            ],
+            "R to R+5"
+        );
+        assert!(!session.room_fade.is_active());
+
+        for press in 1..=4 {
+            let mut session = returned();
+            for _ in 0..press {
+                re2_tick(&mut session, &pack, UiInput::default());
+            }
+            // START's own tick, R+press, asked for the screen.
+            session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
+            let passes = session.re2_stopped_enemy_passes;
+            for tick in press + 1..5 {
+                re2_tick(&mut session, &pack, UiInput::default());
+                assert!(
+                    session.menu.is_none() && session.menu_request.is_some(),
+                    "pressed on R+{press}: R+{tick} waits"
+                );
+            }
+            assert_eq!(
+                session.re2_stopped_enemy_passes - passes,
+                4 - press,
+                "a stopped pass each waiting tick"
+            );
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.re2_status_open, Some(1), "pressed on R+{press}");
+            assert!(session.menu.is_some() && session.menu_request.is_none());
+        }
+
+        // A script's request (`Sce_Status`) waits for the same fade, with
+        // the room running under it.
+        let mut session = returned();
+        re2_tick(&mut session, &pack, UiInput::default());
+        session.game.re2_status_request = true;
+        for tick in 2..5 {
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(
+                session.menu.is_none() && session.game.re2_status_request,
+                "R+{tick}"
+            );
+        }
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.menu.is_some() && !session.game.re2_status_request);
     }
 
     /// An RE 2 room boot starts on the tick after a door's hand-back, which
@@ -33542,7 +33842,12 @@ mod tests {
         tick(&mut session, UiInput::default());
         assert!(session.game.re2_box.is_none() && session.menu.is_none());
         assert!(session.re2_status_close.is_none() && !session.re2_status_unfaded);
-        assert_eq!(session.re2_status_return, Some(1), "the room fades in");
+        assert_eq!(
+            session.room_fade_draw_alpha(),
+            Some(0xD0),
+            "the room fades in"
+        );
+        assert_eq!(session.room_fade.state(), 0x5000);
 
         // Under the screen's fade in the wait lasts as long as the fade:
         // START on the page's first tick draws that tick and the next
@@ -34062,7 +34367,8 @@ mod tests {
         assert_eq!(session.re2_save, Some(Re2Save::Return), "R");
         assert_eq!(*session.game.re2.fg_stop_mut(), 0xEF00_0004);
         assert_eq!(session.re2_save_stop, 0x0100_0004);
-        assert_eq!(session.re2_status_return, Some(1));
+        assert_eq!(session.room_fade_draw_alpha(), Some(0xD0));
+        assert_eq!(session.room_fade.state(), 0x5000, "stepped once");
         assert_eq!(session.re2_status_view(), None);
         assert_eq!(session.game.re2.player.move_no, 2, "Pl_init");
 
@@ -52259,6 +52565,12 @@ end
         assert!(scripts_raise_screen_border(&event));
     }
 
+    /// One camera-table edit on `room`, as the end of a pass applies it.
+    fn apply_cut_edit(room: &mut RoomState, edit: crate::scd2::host::CutEdit) {
+        let mut game = game::GameState::new(RoomId::parse("1000").unwrap(), room);
+        apply_re2_cut_edit(room, &mut game, edit, &mut 0);
+    }
+
     #[test]
     fn cut_replace_swaps_camera_ids_in_the_zones_and_leaves_the_gates() {
         use crate::scd2::host::CutEdit;
@@ -52272,10 +52584,251 @@ end
             zone_gates: vec![crate::state::ZoneGate { flag: 2, floor: 4 }; 4],
             ..RoomState::default()
         };
-        apply_re2_cut_edit(&mut room, CutEdit::Replace { a: 2, b: 4 });
+        let changes = 0;
+        apply_cut_edit(
+            &mut room,
+            CutEdit::Replace {
+                a: 2,
+                b: 4,
+                changes,
+            },
+        );
         let ids: Vec<_> = room.zones.iter().map(|z| (z.cam_from, z.cam_to)).collect();
         assert_eq!(ids, [(1, 4), (4, 3), (2, 0), (3, 2)]);
         assert!(room.zone_gates.iter().all(|g| g.flag == 2 && g.floor == 4));
+    }
+
+    /// A room for `cut_replace`'s last step. Camera 1's list holds a zone to
+    /// camera 2 over A (0..100), camera 7's a zone to camera 3 over B
+    /// (200..300), and cameras 5 and 6 have a view quad each and no zone:
+    /// 5's lies far off, 6's is C (400..500) and its record reads "to 4".
+    fn cut_replace_room(live: usize) -> (RoomState, game::GameState) {
+        use crate::state::{Cut, Zone, ZoneGate};
+        let square = |x: i16| [[x, 0], [x, 100], [x + 100, 100], [x + 100, 0]];
+        let zone = |cam_from, cam_to, x| Zone {
+            cam_from,
+            cam_to,
+            corners: square(x),
+        };
+        let mut room = RoomState {
+            cuts: vec![Cut::default(); 8],
+            sca: Some(Default::default()),
+            zones: vec![
+                zone(1, 0, 0),
+                zone(1, 2, 0),
+                zone(7, 0, 200),
+                zone(7, 3, 200),
+                zone(5, 0, 9000),
+                zone(6, 4, 400),
+            ],
+            ..RoomState::default()
+        };
+        room.zone_gates = vec![ZoneGate::default(); room.zones.len()];
+        room.current_cut = live;
+        let mut game = game::GameState::new(RoomId::parse("20C0").unwrap(), &room);
+        game.is_re2_room = true;
+        game.set_camera_cut(live);
+        game.re2.shown_cut = live as u8;
+        (room, game)
+    }
+
+    /// A script pass's `cut_replace`s, applied after it.
+    fn cut_replace(room: &mut RoomState, game: &mut game::GameState, pairs: &[(u8, u8)]) {
+        use crate::scd2::host::CutEdit;
+        let changes = game.re2.cut_changes;
+        let edits = (pairs.iter()).map(|&(a, b)| CutEdit::Replace { a, b, changes });
+        game.re2.pending_cuts.extend(edits);
+        apply_re2_room_data(room, game);
+    }
+
+    const IN_A: [i32; 3] = [50, 0, 50];
+    const IN_B: [i32; 3] = [250, 0, 50];
+    const IN_C: [i32; 3] = [450, 0, 50];
+
+    /// `Cut_replace` (`0x4E5090`) calls no `Cut_change` when the live cut is
+    /// its first camera, so `Cut_check` stays on the records that were that
+    /// camera's (`0x988634`) and now read the second: it tests none of them,
+    /// nor the list that now reads the live cut, until a `Cut_change`.
+    #[test]
+    fn cut_replace_of_the_live_cut_leaves_cut_check_on_its_old_list() {
+        let (mut room, mut game) = cut_replace_room(1);
+        cut_replace(&mut room, &mut game, &[(1, 7)]);
+        assert_eq!(game.re2.cut_list, Some(0));
+        for at in [IN_A, IN_B] {
+            re2_cut_check(&room, &mut game, at);
+            assert_eq!(game.camera.current_cut, 1, "the camera holds at {at:?}");
+        }
+        // A door's `Cut_check(1)` walks the same list, and its `Cut_change`
+        // of the live cut then finds the list that reads it now.
+        apply_door_end_camera(&mut room, &mut game, IN_B);
+        assert_eq!((game.camera.current_cut, game.re2.cut_list), (1, None));
+        re2_cut_check(&room, &mut game, IN_B);
+        assert_eq!(game.camera.current_cut, 3);
+    }
+
+    /// With the second camera live, the record `Cut_check` is on reads the
+    /// first after the swap, and `Cut_replace` calls `Cut_change(b)`: the
+    /// walk moves to the list that now reads the live cut.
+    #[test]
+    fn cut_replace_with_its_second_camera_live_follows_the_swapped_list() {
+        let (mut room, mut game) = cut_replace_room(7);
+        let changes = game.re2.cut_changes;
+        cut_replace(&mut room, &mut game, &[(1, 7)]);
+        assert_eq!((game.camera.current_cut, game.re2.cut_list), (7, None));
+        assert_eq!(game.re2.cut_changes, changes + 1, "`Cut_change(7)`");
+        re2_cut_check(&room, &mut game, IN_B);
+        assert_eq!(game.camera.current_cut, 7, "B's zone reads camera 1 now");
+        re2_cut_check(&room, &mut game, IN_A);
+        assert_eq!(game.camera.current_cut, 2);
+    }
+
+    /// A `cut_chg` after the swap in the same pass is a `Cut_change` that
+    /// finds the live cut's list by its number, as the swap left it.
+    #[test]
+    fn a_cut_change_after_a_cut_replace_ends_its_hold() {
+        use crate::scd2::host::CutEdit;
+        let (mut room, mut game) = cut_replace_room(1);
+        let changes = game.re2.cut_changes;
+        game.re2.pending_cuts.push(CutEdit::Replace {
+            a: 1,
+            b: 7,
+            changes,
+        });
+        game.set_camera_cut(1);
+        apply_re2_room_data(&mut room, &mut game);
+        assert_eq!(game.re2.cut_list, None);
+        re2_cut_check(&room, &mut game, IN_B);
+        assert_eq!(game.camera.current_cut, 3);
+    }
+
+    /// `Cut_check` never reads the record it is on, only those after it for
+    /// as long as they read the live cut. Left on a list with no zone, it
+    /// tests the next list's first record, a view quad, once that reads the
+    /// live cut.
+    #[test]
+    fn a_held_cut_check_tests_the_view_quad_of_the_list_after_it() {
+        let (mut room, mut game) = cut_replace_room(5);
+        cut_replace(&mut room, &mut game, &[(5, 6)]);
+        assert_eq!(game.re2.cut_list, Some(4));
+        re2_cut_check(&room, &mut game, IN_A);
+        assert_eq!(game.camera.current_cut, 5);
+        re2_cut_check(&room, &mut game, IN_C);
+        assert_eq!((game.camera.current_cut, game.re2.cut_list), (4, None));
+    }
+
+    /// One pass's swaps follow each other: the `Cut_change` the first makes
+    /// (the live cut is its second camera) comes before the second, which
+    /// finds the live cut its first and leaves the walk where that put it.
+    #[test]
+    fn a_cut_replace_after_one_that_changed_the_cut_still_holds() {
+        let (mut room, mut game) = cut_replace_room(7);
+        cut_replace(&mut room, &mut game, &[(1, 7), (7, 5)]);
+        // The live cut's list was camera 1's (records 0 and 1), which reads
+        // 5 now.
+        assert_eq!((game.camera.current_cut, game.re2.cut_list), (7, Some(0)));
+        re2_cut_check(&room, &mut game, IN_A);
+        assert_eq!(game.camera.current_cut, 7);
+    }
+
+    /// The view quad's pointer (`0x988630`) is written by a picture's load
+    /// alone (`Bg_loadPC`), so a swap of the cut on screen leaves the quad
+    /// that cut was loaded with until the next load.
+    #[test]
+    fn cut_replace_of_the_cut_on_screen_keeps_its_view_quad_until_a_load() {
+        let (mut room, mut game) = cut_replace_room(1);
+        assert_eq!(room.in_cut_view(50, 50), Some(true));
+        cut_replace(&mut room, &mut game, &[(1, 7)]);
+        assert_eq!(room.view_list, Some((1, 0)));
+        assert_eq!(room.in_cut_view(50, 50), Some(true), "camera 1's own quad");
+        assert_eq!(room.in_cut_view(250, 50), Some(false));
+        assert!(crate::enemy::in_camera_zone(&room, 1, IN_A));
+        // Another cut's swap doesn't move it either.
+        cut_replace(&mut room, &mut game, &[(5, 6)]);
+        assert_eq!(room.view_list, Some((1, 0)));
+
+        let now = (RoomId::parse("20C0").unwrap(), 1);
+        game.re2.bg_load = true;
+        assert!(swap_cbuff_view(&mut game, &mut room, Some(now), now, false));
+        assert_eq!(room.view_list, None);
+        assert_eq!(
+            room.in_cut_view(250, 50),
+            Some(true),
+            "the list that reads 1"
+        );
+        assert_eq!(room.in_cut_view(50, 50), Some(false));
+
+        // A cut that isn't on screen swaps with no hold.
+        let (mut room, mut game) = cut_replace_room(5);
+        cut_replace(&mut room, &mut game, &[(1, 7)]);
+        assert_eq!((room.view_list, game.re2.cut_list), (None, None));
+    }
+
+    /// The hold is the picture's, not the live cut's: a `cut_chg` in the
+    /// swap's own pass moves the live cut (and, with its bit 7, loads no
+    /// picture), and the cut on screen still has the quad it was loaded with,
+    /// for the draw and for an enemy's own test (`e:in_cut_view`).
+    #[test]
+    fn a_held_view_quad_stays_with_the_picture_when_the_live_cut_moves() {
+        use crate::scd2::host::CutEdit;
+        let (mut room, mut game) = cut_replace_room(1);
+        let changes = game.re2.cut_changes;
+        game.re2.pending_cuts.push(CutEdit::Replace {
+            a: 1,
+            b: 7,
+            changes,
+        });
+        // The pass's `cut_chg(5 | 0x80)`, and the tick's `show_re2_live_cut`.
+        game.set_camera_cut(5);
+        room.current_cut = 5;
+        apply_re2_room_data(&mut room, &mut game);
+        assert_eq!(room.view_list, Some((1, 0)), "the picture on screen is 1's");
+        assert_eq!(room.in_view_of_cut(1, 50, 50), Some(true));
+        assert_eq!(room.in_view_of_cut(1, 250, 50), Some(false));
+        assert!(crate::enemy::in_camera_zone(&room, 1, IN_A));
+        // The live cut's own quad is found by its number.
+        assert_eq!(room.in_view_of_cut(5, 9050, 50), Some(true));
+    }
+
+    /// `Cut_replace` tests the record `Cut_check` is on, not the live cut:
+    /// a walk an earlier swap left on a record that reads 7 is on one that
+    /// reads 6 after `cut_replace(6, 7)`, so the original calls
+    /// `Cut_change(7)` and the camera moves from 1 to 7.
+    #[test]
+    fn a_cut_replace_of_the_camera_a_held_walk_reads_moves_the_live_cut() {
+        let (mut room, mut game) = cut_replace_room(1);
+        cut_replace(&mut room, &mut game, &[(1, 7)]);
+        assert_eq!((game.camera.current_cut, game.re2.cut_list), (1, Some(0)));
+        cut_replace(&mut room, &mut game, &[(6, 7)]);
+        assert_eq!((game.camera.current_cut, game.re2.cut_list), (7, None));
+        // Camera 7's list is the one record that was 6's view quad.
+        re2_cut_check(&room, &mut game, IN_C);
+        assert_eq!(game.camera.current_cut, 7);
+    }
+
+    /// A room's first picture loads after its init's swaps, and a load's
+    /// rerun of the init starts from the zones as they loaded.
+    #[test]
+    fn a_loads_cut_replace_leaves_no_view_quad_hold() {
+        use crate::scd2::host::CutEdit;
+        let (mut room, mut game) = cut_replace_room(1);
+        let boot = Re2RoomData::of(&room);
+        let changes = game.re2.cut_changes;
+        let swap = CutEdit::Replace {
+            a: 1,
+            b: 7,
+            changes,
+        };
+        game.re2.pending_cuts.push(swap);
+        apply_re2_load_data(&mut room, &mut game);
+        assert_eq!(room.view_list, None);
+        assert_eq!(game.re2.cut_list, Some(0), "the door's end takes it off");
+
+        game.re2.pending_cuts.push(swap);
+        apply_re2_room_data(&mut room, &mut game);
+        assert!(room.view_list.is_some());
+        boot.restore(&mut room);
+        assert_eq!(room.view_list, None);
+        assert_eq!(room.zones[0].cam_from, 1);
     }
 
     /// A rerun of the room's init starts from its models as they loaded: an
@@ -52321,7 +52874,7 @@ end
         };
         let loaded = Re2RoomData::of(&room);
         let mix = PacketMix::SourceColour;
-        apply_re2_cut_edit(&mut room, CutEdit::BlendObject { slot: 0, mix });
+        apply_cut_edit(&mut room, CutEdit::BlendObject { slot: 0, mix });
         let edited = &room.object_models[0].model.objects[0].prims[0];
         assert!(edited.blend);
         assert_eq!(edited.mix, mix);
@@ -52349,7 +52902,7 @@ end
         };
         assert_eq!(room.in_cut_view(0, 0), Some(true));
         let corners = crate::game::hikidashi2::FAR_VIEW_QUAD;
-        apply_re2_cut_edit(&mut room, CutEdit::ViewQuad { cut: 6, corners });
+        apply_cut_edit(&mut room, CutEdit::ViewQuad { cut: 6, corners });
         assert_eq!(room.zones[2].corners, corners);
         for index in [0, 1, 3] {
             assert_eq!(room.zones[index].corners, square, "zone {index}");
@@ -52457,7 +53010,7 @@ end
             LightChange::Color([255, 0, 0]),
         ] {
             let (cut, index) = (1, 2);
-            apply_re2_cut_edit(&mut room, CutEdit::Light { cut, index, change });
+            apply_cut_edit(&mut room, CutEdit::Light { cut, index, change });
         }
         assert_eq!(room.cuts[0].light, Some(light));
         light.lights[2] = crate::state::Light {
@@ -52554,11 +53107,6 @@ end
                 Screen(Some(240)),
                 Black,
             ]
-        );
-        let back: Vec<_> = (1..=6).map(re2_status_return_alpha).collect();
-        assert_eq!(
-            back,
-            [Some(208), Some(160), Some(112), Some(64), Some(16), None]
         );
     }
 

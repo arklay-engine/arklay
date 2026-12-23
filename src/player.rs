@@ -2927,6 +2927,37 @@ pub fn camera_for_position_on(room: &RoomState, current: usize, pos: [i32; 3], f
     current
 }
 
+/// RE 2's `Cut_check` walk (`0x4C4DE0`) from the record at `header`, which
+/// `Cut_change` last pointed it at: the records after it are tested for as
+/// long as each reads the `live` cut, and the first enabled one on the
+/// player's `floor` that holds `pos` gives the cut to change to. The record
+/// at `header` itself is never read, so a walk left on a list that no longer
+/// reads the live cut (`cut_replace`) tests nothing, or the records of the
+/// list after it, its view quad included, when that one does.
+pub fn cut_check_from(
+    room: &RoomState,
+    header: usize,
+    live: usize,
+    pos: [i32; 3],
+    floor: u8,
+) -> Option<usize> {
+    for (index, zone) in room.zones.iter().enumerate().skip(header + 1) {
+        if zone.cam_from < 0 || zone.cam_from as usize != live {
+            break;
+        }
+        let gate = room.zone_gates.get(index).copied().unwrap_or_default();
+        if gate.flag != 0
+            && (gate.floor == 0xFF || gate.floor == floor)
+            && zone.contains_signed(pos[0], pos[2])
+        {
+            return usize::try_from(zone.cam_to)
+                .ok()
+                .filter(|&to| to < room.cuts.len());
+        }
+    }
+    None
+}
+
 /// The cut an RE2 room's zones send `pos` to, whichever cut they're listed
 /// under: the camera for a placement with no door to name one.
 pub fn cut_holding(room: &RoomState, pos: [i32; 3]) -> Option<usize> {

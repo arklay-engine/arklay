@@ -18,7 +18,8 @@ local BLAST_GROUND <const> = 6 -- `Ground` when `Em10Dm02` started.
 local RISING_FROM <const> = 7 -- `+0x22c`, four of them: what a hit while rising goes back to.
 local RISE_SIDE <const> = 11 -- `+0x230`: which way up it's lying.
 local FLAME_HITS <const> = 12 -- `+0x23a`: the flamethrower's hits so far.
-local FLOAT <const> = 13 -- `+0x238`: how far a body in the water is through its rise, or its bob.
+local TICKS <const> = 13 -- `+0x236`: the ticks `Em_Zombie` has run it for.
+local FLOAT <const> = 14 -- `+0x238`: how far a body in the water is through its rise, or its bob.
 
 -- The motion tables.
 local PLD <const> = 0
@@ -51,6 +52,7 @@ local FLAG_NECK_STILL <const> = 0x200
 local FLAG_GUIDED <const> = 0x400
 local FLAG_ALIGHT <const> = 0x800 -- Lit by a hit: it loses life as it walks.
 local FLAG_BURNING <const> = 0x1000
+local FLAG_BURNT_OUT <const> = 0x2000 -- The burns killed it: it falls on its back.
 -- The walk's extra step (`FUN_00452ba0`, `FUN_00453240`): id 0x11's, and
 -- `Em10_Init`'s under ARRANGE MODE's roll and under HARD.
 local FLAG_QUICK_STEP <const> = 0x8000
@@ -110,6 +112,10 @@ local FLAMETHROWER <const> = 0x10
 
 -- The spark shot, whose rows are the handguns' (`Em10Dm00`, `FUN_004587b0`).
 local SPARK <const> = 0xE
+
+-- The grenade launcher's flame rounds: `Em10Dm01` for the round itself (`Damage_no` 0 to 2),
+-- `Em10Dm00` for its blast, and `FUN_004587b0` for every kill.
+local FLAME_ROUNDS <const> = 0xA
 
 -- The clips of eating.
 local EAT_CLIPS <const> = { [0] = 0x12, 0x13, 0x14, 0x12, 0x13, 0x14, 0x12, 0x13 }
@@ -377,6 +383,22 @@ local function flame_hit(e)
     e:set_var(FLAME_HITS, (hits + 1) & 0xFF)
 end
 
+-- A flame round's hit in `Em10Dm01`, `FUN_00457d10` and `FUN_00457e60`: it lights a
+-- body not yet burnt, which then burns as it walks.
+local function flame_round_hit(e)
+    if e:routine(1) == FLAME_ROUNDS and e:kind() & TYPE_BURNT == 0 then
+        light_flames(e)
+        raise_flag(e, FLAG_ALIGHT)
+    end
+end
+
+-- A flame round's kill, in `Em10_Die` and the routines it calls: the fire alone.
+local function flame_round_kill(e)
+    if e:routine(1) == FLAME_ROUNDS and e:kind() & TYPE_BURNT == 0 then
+        light_flames(e)
+    end
+end
+
 -- `Em10Dm01`: knocked back.
 local function dm01(e)
     local routine = e:routine(2)
@@ -401,6 +423,8 @@ local function dm01(e)
         if e:damage_no() % 3 == 0 then
             e:set_timer(2, 0)
         end
+        -- The acid rounds' (`Routine_1` 0xB) branch isn't ported.
+        flame_round_hit(e)
     elseif routine == 2 then
         local at_sce = e:var(AT_SCE_NO)
         state(e, 1, 0)
@@ -583,7 +607,8 @@ local function dm_crawling(e)
         if voice_free(e) then
             moan(e, 0xC)
         end
-        -- The flame rounds' (`Routine_1` 0xA) and the acid rounds' (0xB) calls aren't ported.
+        -- The acid rounds' (`Routine_1` 0xB) call isn't ported.
+        flame_round_hit(e)
         if e:routine(1) == SPARK then
             spark_hit(e)
         end
@@ -621,9 +646,13 @@ local function dm_rising(e)
         if voice_free(e) then
             moan(e, 0xC)
         end
+        -- Only the round itself lights it, not its blast.
+        if e:damage_no() < 3 then
+            flame_round_hit(e)
+        end
         e:set_timer(3, 0x18)
-        -- It leans less from the flamethrower, the sub-machine gun and 0x12. The flame
-        -- rounds' (0xA) and the acid rounds' (0xB) calls aren't ported.
+        -- It leans less from the flamethrower, the sub-machine gun and 0x12. The acid
+        -- rounds' (0xB) call isn't ported.
         local weapon = e:routine(1)
         if weapon == FLAMETHROWER then
             flame_hit(e)
@@ -1093,8 +1122,9 @@ local function dm08(e)
     joint_step(e, WEAPON, 0x200)
 end
 
--- `Em10_Damage`, by `DWORD_00526ed4`. The other weapons' branches, which light and
--- freeze it, aren't ported.
+-- `Em10_Damage`, by `DWORD_00526ed4`. The acid rounds' row (0xB, `Em10Dm01` for the
+-- round itself) and the grenade rounds' (9: `Em10Dm05`, then `Em10Dm01` twice) are
+-- read as `Em10Dm00` in every cell.
 local function em10_damage(e)
     e:let_go()
     if e:kind() & 1 ~= 0 then
@@ -1167,6 +1197,9 @@ local function em10_damage(e)
         dm02(e)
     elseif (blast and no == 4) or (weapon == 8 and no == 7) then
         dm01(e)
+    elseif weapon == FLAME_ROUNDS and no < 3 then
+        -- `0x52703c`: the round itself knocks it back, and its blast is `Em10Dm00`'s.
+        dm01(e)
     else
         dm00(e)
     end
@@ -1183,7 +1216,7 @@ local function die_standing(e)
     local routine = e:routine(2)
     if routine == 0 then
         local fall = e:rnd() & 1
-        if e:flags() & 0x2000 ~= 0 then
+        if has_flag(e, FLAG_BURNT_OUT) then
             fall = 0
         end
         e:set_timer(2, fall)
@@ -1197,8 +1230,9 @@ local function die_standing(e)
         hold_damage(e)
         hit_blood(e, 0x1FA0, 0, angle(e))
         death_cry(e)
+        flame_round_kill(e)
         e:set_timer(3, 0)
-        -- The flame and acid rounds' branches aren't ported.
+        -- The acid rounds' branch isn't ported.
         if blasted(e) then
             blast_smoke(e)
         end
@@ -1253,7 +1287,8 @@ local function die_crawling(e)
         e:set_neck_flags(e:neck_flags() | 1)
         blood(e, 0, 0x1FA0, angle(e), 0, 0, 300, 0)
         death_cry(e)
-        -- The flame, acid and grenade rounds' calls aren't ported.
+        flame_round_kill(e)
+        -- The acid and grenade rounds' calls aren't ported.
         if e:routine(WEAPON) == SPARK then
             spark_hit(e)
         end
@@ -1414,7 +1449,8 @@ local function die_rising(e)
         local x, y, z = head_point(e, 0, 300)
         blood(e, 0, 0x1FA0, angle(e), 0, x, y, z)
         death_cry(e)
-        -- The flame, acid and grenade rounds' calls aren't ported.
+        flame_round_kill(e)
+        -- The acid and grenade rounds' calls aren't ported.
         if e:routine(WEAPON) == SPARK then
             spark_hit(e)
         end
@@ -1473,7 +1509,8 @@ local function em10_die(e)
     else
         blood(e, 0, 8000, 0, 0, 0, 0, 0)
         sound_either(e, 0xB, 0xD)
-        -- The flame and acid rounds' calls here aren't ported.
+        flame_round_kill(e)
+        -- The acid rounds' call here isn't ported.
         if blasted(e) then
             blast_smoke(e)
         end
@@ -1731,6 +1768,7 @@ local function init(e, v)
     e:set_var(AT_OBJ_NO, 0)
     e:set_var(AT_SCE_NO, (e:rnd() & 0xF) + 0x10)
     e:set_var(FLAME_HITS, 0)
+    e:set_var(TICKS, 0)
     if v.life then
         raise_flag(e, FLAG_QUICK_STEP)
         e:set_life(v.life)
@@ -1998,19 +2036,33 @@ local function burnt_clip(e)
     return false
 end
 
+-- A body alight (`FLAG_ALIGHT`) loses one life every eighth tick of its own count.
+local function burns_now(e)
+    return e:var(TICKS) & 7 == 0 and has_flag(e, FLAG_ALIGHT)
+end
+
+-- The burns' kill in `FUN_00452ba0` and `FUN_00453240`: `Em10_Die` takes it as a flame
+-- round's, or an acid round's when that is what burns it, to the head (`Damage_no` 4).
+local function burn_out(e)
+    e:routines(3, has_flag(e, FLAG_BURNING) and 0xB or FLAME_ROUNDS, 0, 0)
+    e:set_damage_no(4)
+    hold_damage(e)
+    raise_flag(e, FLAG_BURNT_OUT)
+end
+
 -- The burns' end of `FUN_00452ba0`: true when they kill it. What that death does
 -- waits for `Em10_Die`.
 local function burn_walk(e)
     if e:kind() & TYPE_BURNT == 0 and not has_flag(e, FLAG_BURNING) then
         return false
     end
-    if e:flags() & 0x7 == 0 and e:flags() & 0x800 ~= 0 then
+    if burns_now(e) then
         local shift = e:rnd() & 3
         local side = e:rnd() >> shift & 1
         e:set_angle(e:angle() + 0x40 - side * 0x80)
         e:set_life(i16(e:life() - 1))
         if e:life() < 0 then
-            e:routines(3, 10, 0, 0)
+            burn_out(e)
             return true
         end
     end
@@ -2143,10 +2195,10 @@ local function mv_chase(e)
     end
     e:add_speed_xz()
     if e:kind() & TYPE_BURNT ~= 0 or has_flag(e, FLAG_BURNING) then
-        if e:flags() & 7 == 0 and e:flags() & 0x800 ~= 0 then
+        if burns_now(e) then
             e:set_life(i16(e:life() - 1))
             if e:life() < 0 then
-                e:routines(3, 10, 0, 0)
+                burn_out(e)
                 return
             end
         end
@@ -3009,6 +3061,7 @@ local function run(e, v)
     if routine then
         routine(e, v)
     end
+    e:set_var(TICKS, (e:var(TICKS) + 1) & 0xFFFF)
 end
 
 return { run = run }

@@ -13,7 +13,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-10756, 0, -6616], angle = 1024, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
+setup = { pos = [-10680, 0, -6000], angle = 3042, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 3:0"]
 record = "--start claire --rush 328 --warp 300:-10680:0:-6000:3042:0 --flag 1:1"
 expect = "match"
@@ -31,7 +31,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-10756, 0, -6616], angle = 1024, health = 200, rnd = 6114, camera = 2, flags = [[1, 1]] }
+setup = { pos = [-11040, 0, -14280], angle = 4070, health = 200, rnd = 6114, camera = 2, flags = [[1, 1]] }
 requires = ["room == 3:0"]
 record = "--start claire --rush 328 --warp 300:-11040:0:-14280:4070:2 --flag 1:1"
 expect = "match"
@@ -49,7 +49,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-10756, 0, -6616], angle = 1024, health = 200, rnd = 6114, camera = 3, flags = [[1, 1]] }
+setup = { pos = [-15240, 0, -16560], angle = 2048, health = 200, rnd = 6114, camera = 3, flags = [[1, 1]] }
 requires = ["room == 3:0"]
 record = "--start claire --rush 328 --warp 300:-15240:0:-16560:2048:3 --flag 1:1"
 expect = "match"
@@ -67,7 +67,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-10756, 0, -6616], angle = 1024, health = 200, rnd = 6114, camera = 1, flags = [[1, 1]] }
+setup = { pos = [-16440, 0, -12120], angle = 2033, health = 200, rnd = 6114, camera = 1, flags = [[1, 1]] }
 requires = ["room == 3:0"]
 record = "--start claire --rush 328 --warp 300:-16440:0:-12120:2033:1 --flag 1:1"
 expect = "match"
@@ -85,7 +85,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-10756, 0, -6616], angle = 1024, health = 200, rnd = 6114, camera = 2, flags = [[1, 1]] }
+setup = { pos = [-16440, 0, -14400], angle = 1280, health = 200, rnd = 6114, camera = 2, flags = [[1, 1]] }
 requires = ["room == 3:0"]
 record = "--start claire --rush 328 --warp 300:-16440:0:-14400:1280:2 --flag 1:1"
 expect = "match"
@@ -103,7 +103,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-10756, 0, -6616], angle = 1024, health = 200, rnd = 6114, camera = 1, flags = [[1, 1]] }
+setup = { pos = [-15120, 0, -11640], angle = 18, health = 200, rnd = 6114, camera = 1, flags = [[1, 1]] }
 requires = ["room == 3:0"]
 record = "--start claire --rush 328 --warp 300:-15120:0:-11640:18:1 --flag 1:1"
 expect = "match"
@@ -121,7 +121,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-10756, 0, -6616], angle = 1024, health = 200, rnd = 6114, camera = 2, flags = [[1, 1]] }
+setup = { pos = [-11040, 0, -16320], angle = 768, health = 200, rnd = 6114, camera = 2, flags = [[1, 1]] }
 requires = ["room == 3:0"]
 record = "--start claire --rush 328 --warp 300:-11040:0:-16320:768:2 --flag 1:1"
 expect = "match"
@@ -157,7 +157,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-25850, 0, -26550], angle = 3967, health = 200, rnd = 6114, camera = 1, flags = [[1, 1]] }
+setup = { pos = [-25800, 0, -26520], angle = 3967, health = 200, rnd = 6114, camera = 1, flags = [[1, 1]] }
 requires = ["room == 3:1"]
 record = "--start claire --rush 328 --warp 301:-25800:0:-26520:3967:1 --flag 1:1"
 expect = "match"
@@ -781,7 +781,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-7030, 0, -4012], angle = 2080, health = 200, rnd = 6114, camera = 3, flags = [[1, 1], [3, 130]] }
+setup = { pos = [-7680, 0, -3360], angle = 2680, health = 200, rnd = 6114, camera = 3, flags = [[1, 1], [3, 130]] }
 requires = ["room == 3:7"]
 record = "--start claire --rush 328 --warp 307:-7680:0:-3360:2680:3 --flag 1:1 --flag 3:130"
 expect = "match"
@@ -799,7 +799,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-15324, 0, -4149], angle = 848, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
+setup = { pos = [-15360, 0, -4200], angle = 848, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 3:7"]
 record = "--start claire --rush 328 --warp 307:-15360:0:-4200:848:0 --flag 1:1"
 expect = "match"
@@ -817,7 +817,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-13200, -1685, -2640], angle = 1820, health = 200, rnd = 6114, camera = 4, flags = [[1, 1]] }
+setup = { pos = [-13200, 0, -2640], angle = 1820, health = 200, rnd = 6114, camera = 4, flags = [[1, 1]] }
 requires = ["room == 3:7"]
 record = "--start claire --rush 328 --warp 307:-13200:0:-2640:1820:4 --flag 1:1"
 expect = "match"
@@ -892,9 +892,7 @@ frame_stride = 32
 setup = { pos = [-8760, -5400, -17160], angle = 1004, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -3568, 19947]], enemy_speed = [[0, -12013, -1557, 11559]] }
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-8760:-5400:-17160:1004:0 --flag 1:1"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
-matched = "218/300"
-differs = "zp 82"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -912,9 +910,7 @@ frame_stride = 32
 setup = { pos = [-18360, -5400, 2040], angle = 3044, health = 200, rnd = 6114, camera = 3, flags = [[1, 1], [4, 58]], enemy_dest = [[0, -3568, 19947]], enemy_speed = [[0, -12013, -1557, 11559]] }
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-18360:-5400:2040:3044:3 --flag 1:1 --flag 4:58"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
-matched = "218/300"
-differs = "zp 82"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -932,9 +928,7 @@ frame_stride = 32
 setup = { pos = [-8760, -5400, -17160], angle = 1004, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -3568, 19947]], enemy_speed = [[0, -12013, -1557, 11559]] }
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-8760:-5400:-17160:1004:0 --flag 1:1"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
-matched = "218/300"
-differs = "zp 82"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -952,9 +946,7 @@ frame_stride = 32
 setup = { pos = [-18360, -5400, 2040], angle = 3044, health = 200, rnd = 6114, camera = 3, flags = [[1, 1], [4, 58]], enemy_dest = [[0, -3568, 19947]], enemy_speed = [[0, -12013, -1557, 11559]] }
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-18360:-5400:2040:3044:3 --flag 1:1 --flag 4:58"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
-matched = "218/300"
-differs = "zp 82"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -972,9 +964,7 @@ frame_stride = 32
 setup = { pos = [-15120, -5400, 2760], angle = 3072, health = 200, rnd = 6114, camera = 3, flags = [[1, 1]], enemy_dest = [[0, -3568, 19947]], enemy_speed = [[0, -12013, -1557, 11559]] }
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-15120:-5400:2760:3072:3 --flag 1:1"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
-matched = "0/300"
-differs = "zp 300"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -1010,9 +1000,7 @@ frame_stride = 32
 setup = { pos = [-16920, -1800, -17280], angle = 1057, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [["309:0", -3568, 19947]], enemy_speed = [["309:0", -12013, -1557, 11559]] }
 requires = ["room == 3:16"]
 record = "--start claire --rush 328 --warp 30A:-16920:-1800:-17280:1057:0 --flag 1:1"
-expect = { tick = 427, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
-matched = "83/300"
-differs = "zp 217"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -1048,9 +1036,7 @@ frame_stride = 32
 setup = { pos = [-16920, -1800, -17280], angle = 1057, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [["309:0", -3568, 19947]], enemy_speed = [["309:0", -12013, -1557, 11559]] }
 requires = ["room == 3:16"]
 record = "--start claire --rush 328 --warp 30A:-16920:-1800:-17280:1057:0 --flag 1:1"
-expect = { tick = 427, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
-matched = "83/300"
-differs = "zp 217"
+expect = "match"
 reached = "no"
 
 [[run]]

@@ -8,3 +8,6 @@ games/re2/** text eol=lf
 # A reference's meta.txt holds its input's checksum, so an input is the same
 # bytes on every platform.
 oracle/inputs-re2/** text eol=lf
+# The room sweep's results merge a run at a time, once git knows the driver
+# (oracle/re2.md, "The room sweep"); until then as any text does.
+oracle/re2-sweep.d/*.toml merge=re2-sweep

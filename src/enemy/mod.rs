@@ -503,9 +503,12 @@ pub(crate) fn look_at_joint_origin(game: &GameState, slot: usize) -> Option<[i32
 /// member joints) of a character that has not entered the zone.
 pub fn in_camera_zone(room: &RoomState, camera: usize, pos: [i32; 3]) -> bool {
     let header = |camera: usize| {
-        room.zones
-            .iter()
-            .find(|zone| zone.cam_from >= 0 && zone.cam_from as usize == camera)
+        // RE 2's quad stays on the record a `cut_replace` left it on.
+        match room.view_list.filter(|&(shown, _)| shown == camera) {
+            Some((_, at)) => room.zones.get(at),
+            None => (room.zones.iter())
+                .find(|zone| zone.cam_from >= 0 && zone.cam_from as usize == camera),
+        }
     };
     // A camera with a group of its own always moves the zone pointer onto
     // it; only a camera without one leaves the pointer where it was.

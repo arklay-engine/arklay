@@ -43,6 +43,30 @@ frame_stride = 8
 frame_max_mean = 2.30
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
+# As g5_stand_704 and on its recording, past where a tentacle's boxes first touch the player. As the second
+# volley's lashes come out, a tentacle's outer boxes (its `Type` 8 work, `Em37_ob_at1`) push the player from
+# 14850, -23570 to 14894, -23614 on 2057 and to 14934, -23726 on 2058. The core lunges from 2152 and bites on 2171 (60 off the player's 200: 40,
+# and half as much again above 120 life; the stagger, the blood's twelve `Rnd`s), the lashes are let go and drawn in, and the idle (the body's routine 0)
+# starts on 2255. The run stops on 2262: on 2263 the idle sends a tentacle to strike (its routine 3), which isn't
+# ported yet
+[[run]]
+name = "g5_push_704"
+ref = "g5_stand_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2263
+setup_script = "g5_stand_704.lua"
+input = "g5_stand_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.x == 14934", "p.z == -23726", "p.hp == 140", "zm0.r1 == 0", "zm1.r2 == 10"]
+frames = [344, 2262]
+frame_stride = 8
+frame_max_mean = 2.60
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
 # G5 shot dead in room 704 with the custom magnum: as g5_stand_704 up to the volley, then the trigger from 1810. The
 # rounds land on 1811 and every 60 ticks after, each in the volley, a move a hit doesn't break: it bleeds and goes on
 # (`Em36_Damage`). Six take its life to 0 and the seventh, on 2171, under it: it is marked and bleeds from its parts

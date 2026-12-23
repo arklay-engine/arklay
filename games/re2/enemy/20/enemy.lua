@@ -5,9 +5,6 @@
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and `e:set_var`
 -- are the fields of the original's work that the engine doesn't read.
---
--- A partner to chase (`splayer_work`) isn't ported: the dog only goes after the
--- player.
 
 local AREA <const> = 0 -- `+0x218`: the guide area it's heading for.
 local ANNOY <const> = 1 -- `+0x21a`: how long it's chased without biting.
@@ -29,6 +26,7 @@ local ROAM <const> = 16 -- `+0x22e`: it wanders about the player, not at them.
 local LEAP_WAIT <const> = 17 -- `+0x22f`.
 local STUCK <const> = 18 -- `+0x230`, which the engine counts.
 local BURST <const> = 19 -- `+0x231`.
+local TO_PARTNER <const> = 24 -- `+0x227`: 1 while it's after the partner.
 
 -- `Be_flg`.
 local BE_NO_OBA <const> = 2
@@ -273,38 +271,137 @@ local function body_box(e, standing)
     end
 end
 
+-- `FUN_0045fb90`: who it's after, the partner when they're with the player
+-- and it's first on their list, or second, nearer them than the player, and
+-- they have more than 0x14 of life.
+local function choose_target(e)
+    e:set_var(TO_PARTNER, 0)
+    if not e:splayer_pos() then
+        return
+    end
+    local l_spl = e:l_spl()
+    local place = l_spl >> 30
+    if place == 1 or (place == 2 and l_spl & 0x3FFFFFFF < e:distance() and e:splayer_life() > 0x14) then
+        e:set_var(TO_PARTNER, 1)
+    end
+end
+
+-- The place, life and `Cdir_ck` of whoever it was last after: `pPl`, or
+-- `splayer_work` with `+0x227` set.
+local function target_pos(e)
+    if e:var(TO_PARTNER) ~= 0 then
+        local x, y, z = e:splayer_work_pos()
+        if x then
+            return x, y, z
+        end
+    end
+    return e:player_pos()
+end
+
+local function target_life(e)
+    if e:var(TO_PARTNER) ~= 0 then
+        return e:splayer_life()
+    end
+    return e:player_life()
+end
+
+-- `Dir_pos_ck` on the target.
+local function target_within(e, within)
+    if e:var(TO_PARTNER) ~= 0 then
+        local x, _, z = target_pos(e)
+        return e:place_within(x, z, e:angle(), within)
+    end
+    return e:player_within(e:angle(), within)
+end
+
 -- `FUN_0045fb00`.
 local function player_hurt(e, behind)
     e:pl_set_routine(2, (behind and 1 or 0) + 2, 0, 0)
     e:pl_set_damage_cnt(e:pl_damage_cnt() | 0x80)
 end
 
--- `FUN_0045f6c0`: what the dog makes of the player.
+-- `FUN_0045f6c0`: what the dog makes of its target.
 local function look(e)
-    local life = e:player_life()
+    local partner = e:var(TO_PARTNER) ~= 0
+    local life = target_life(e)
     if life < 0 then
         return -2
     end
-    if e:distance() > 3999 or not e:same_floor() then
+    local distance, same_floor, damage_cnt
+    if partner then
+        distance = e:l_spl() & 0x3FFFFFFF
+        same_floor = e:splayer_floor() == e:floor()
+        damage_cnt = e:splayer_damage_cnt()
+    else
+        distance = e:distance()
+        same_floor = e:same_floor()
+        damage_cnt = e:pl_damage_cnt()
+    end
+    if distance > 3999 or not same_floor then
         return 0
     end
-    if not e:player_within(e:angle(), 0x100) then
+    if not target_within(e, 0x100) then
         return -1
     end
-    if e:pl_damage_cnt() & 0x80 ~= 0 then
+    if damage_cnt & 0x80 ~= 0 then
         return -4
     end
-    if life < 0xD and e:cdir_player() and i16(e:var(ANNOY)) < 600 then
-        return -2
+    if life < 0xD and i16(e:var(ANNOY)) < 600 then
+        local behind
+        if partner then
+            behind = e:cdir_splayer()
+        else
+            behind = e:cdir_player()
+        end
+        if behind then
+            return -2
+        end
     end
     return 1
 end
 
--- `FUN_0045f7f0`: the leap's jaws.
-local function bite_ck(e)
-    if e:var(NO_BITE) ~= 0 then
-        return 0
+-- `FUN_0045f7f0(e, 1)`: the jaws on the partner. `Spl_life_down`'s 2 from in
+-- front takes them down only when the dog was after the player, who is then
+-- the one it stands over (`normal_07`).
+local function bite_partner(e)
+    local floor = e:splayer_floor() == e:floor()
+    if e:var(BIT) ~= 0 or e:splayer_damage_cnt() & 0x80 ~= 0 or not floor then
+        return e:var(BIT)
     end
+    local x, z = e:jaw()
+    local px, _, pz = e:splayer_pos()
+    local reach = e:splayer_life() < 0xD and 700 or 1000
+    local _, pos_y = e:pos()
+    if not e:point_within(x, z, px, pz, reach) or pos_y <= e:ground() - 0x708 then
+        return e:var(BIT)
+    end
+    e:set_var(ANNOY, 0)
+    local result = e:splayer_life_down(e:hard_mode() and 0x18 or 0xC, 0)
+    local behind = e:cdir_splayer()
+    if result == 2 and not behind and e:var(TO_PARTNER) == 0 then
+        e:set_var(BIT, 2)
+        e:pl_hold_back_die()
+        e:set_speed_x(0)
+        e:splayer_set_damage_cnt(0xFF)
+        e:splayer_or_be_flg(10)
+        e:set_splayer_angle(e:angle() + 0x800)
+        hold_damage(e)
+        return 2
+    end
+    sub(e, 3, 0)
+    e:set_var(BIT, 1)
+    if e:splayer_life() >= 0 then
+        e:splayer_set_routine(2, (behind and 1 or 0) + 2, 0, 0)
+        e:splayer_set_damage_cnt(e:splayer_damage_cnt() | 0x80)
+    else
+        e:splayer_set_routine(3, 0, 0, 0)
+        e:set_be_flg(e:be_flg() | BE_NO_OBA)
+    end
+    return 1
+end
+
+-- `FUN_0045f7f0(e, 0)`: the leap's jaws on the player.
+local function bite_player(e)
     if e:var(BIT) ~= 0 or e:pl_damage_cnt() & 0x80 ~= 0 or not e:same_floor() then
         return e:var(BIT)
     end
@@ -319,7 +416,7 @@ local function bite_ck(e)
     -- HARD bites for 0x18 (0x45F8A8).
     local result = e:pl_life_down(e:hard_mode() and 0x18 or 0xC)
     local behind = e:cdir_player()
-    if result == 2 and not behind and e:player_id() ~= 0xF then
+    if result == 2 and not behind and e:var(TO_PARTNER) == 0 and e:player_id() ~= 0xF then
         e:set_var(BIT, 2)
         e:pl_hold_back_die()
         e:set_speed_x(0)
@@ -338,6 +435,18 @@ local function bite_ck(e)
         e:set_be_flg(e:be_flg() | BE_NO_OBA)
     end
     return 1
+end
+
+-- `FUN_0045f790`: the player, then the partner with them.
+local function bite_ck(e)
+    if e:var(NO_BITE) ~= 0 then
+        return 0
+    end
+    local bit = bite_player(e)
+    if bit == 0 and e:splayer_pos() then
+        bit = bite_partner(e)
+    end
+    return bit
 end
 
 -- `FUN_0045cea0`: the crouch before a leap.
@@ -468,12 +577,13 @@ local function normal_01(e)
         e:set_var(AIM_X, AIM_OFFSET[e:rnd() & 7])
         e:set_var(AIM_Z, AIM_OFFSET[e:rnd() & 7])
     end
-    local px, _, pz = e:player_pos()
+    choose_target(e)
+    local px, _, pz = target_pos(e)
     e:root_ck(px + e:var(AIM_X), pz + e:var(AIM_Z))
     local x, z = e:dest()
     e:set_angle(e:angle() + e:goto_ck(x, z, 0x10))
     e:add_speed_xz()
-    local within = e:player_within(e:angle(), 0x80)
+    local within = target_within(e, 0x80)
     if e:distance() < 3000 then
         local timer = e:timer(2)
         e:set_timer(2, timer + 1)
@@ -534,7 +644,8 @@ CHASE[1] = function(e)
     local turn = 0
     local life
     if e:var(WAIT_CHASE) == 0 then
-        local x, _, z = e:player_pos()
+        choose_target(e)
+        local x, _, z = target_pos(e)
         e:root_ck(x, z)
         local dest_x, dest_z = e:dest()
         turn = e:goto_ck(dest_x, dest_z, e:var(TURN_RATE))
@@ -542,7 +653,7 @@ CHASE[1] = function(e)
             turn = e:var(TURN_RATE)
         end
         e:set_angle(e:angle() + turn)
-        life = e:player_life()
+        life = target_life(e)
     else
         e:set_var(WAIT_CHASE, e:var(WAIT_CHASE) - 1)
         if e:var(WAIT_CHASE) == 0 or e:sca_info() & 1 ~= 0 then
@@ -586,7 +697,8 @@ CHASE[2] = function(e)
         e:set_routine(3, 1)
         e:set_timer(0, 0)
     end
-    local x, _, z = e:player_pos()
+    choose_target(e)
+    local x, _, z = target_pos(e)
     e:root_ck(x, z)
     local dest_x, dest_z = e:dest()
     local turn = e:goto_ck(dest_x, dest_z, 0x60)
@@ -620,8 +732,9 @@ CHASE[3] = function(e)
     local hit = e:root_ck_area(e:var(AREA))
     local dest_x, dest_z = e:dest()
     local toward = e:goto_ck(dest_x, dest_z, 0x40)
-    local px, _, pz = e:player_pos()
-    local at_player = e:goto_ck(px, pz, 0x80)
+    -- The target's `Pos_y` where its z belongs (0x45CC44), as in the original.
+    local px, py = target_pos(e)
+    local at_player = e:goto_ck(px, py, 0x80)
     if e:timer(1) == 0 then
         if e:var(STUCK) > 0xF then
             e:set_timer(1, 0x1E)
@@ -764,6 +877,18 @@ local function wake_distance(e)
     return 0xDAC
 end
 
+-- The same by whether whoever it was last after is running (0x45D220): the
+-- distance it's held against is the player's all the same.
+local function target_wake_distance(e)
+    if e:var(TO_PARTNER) == 0 then
+        return wake_distance(e)
+    end
+    if e:splayer_routine(0) == 1 and e:splayer_routine(1) == 2 then
+        return 5000
+    end
+    return 0xDAC
+end
+
 local function wake(e)
     e:set_routine(2, 2)
     e:clip(8, 0, 0xF)
@@ -772,7 +897,7 @@ end
 local SLEEP <const> = {}
 
 SLEEP[0] = function(e)
-    if wake_distance(e) < e:distance() then
+    if target_wake_distance(e) < e:distance() then
         if e:noise() & 1 ~= 0 or has_room(e, ROOM_HEARD) then
             if has_room(e, ROOM_ANSWERED) then
                 e:set_timer(0, PAUSE_LONG[e:rnd() & 7])
@@ -858,7 +983,7 @@ local function normal_06(e)
             slow_down(e, 0x20, 0x1E)
         end
         e:add_speed_xz_at(0x800)
-        local x, _, z = e:player_pos()
+        local x, _, z = target_pos(e)
         e:goto_point(x, z, 0x40)
     end
     if e:joint(0x400) then
@@ -959,6 +1084,7 @@ local function normal_08(e)
         e:set_timer(0, PAUSE_SHORT[e:rnd() & 7] + 0x1E)
         e:set_var(ANNOY, i16(e:var(ANNOY) + 300))
     end
+    choose_target(e)
     e:root_ck_area(e:var(AREA))
     local x, z = e:dest()
     local turn = e:goto_ck(x, z, e:var(TURN_RATE))
@@ -1010,11 +1136,16 @@ local function normal_0b(e)
         e:clip(1, e:rnd() & 0x3F, 0xF)
     end
     if routine <= 1 then
+        -- The partner with the player when their life is 0 exactly.
         local px, _, pz = e:player_pos()
+        local sx, _, sz = e:splayer_pos()
+        if sx and e:splayer_life() == 0 then
+            px, pz = sx, sz
+        end
         e:root_ck(px, pz)
         e:goto_dest(0x10)
         e:add_speed_xz()
-        if (e:player_within(e:angle(), 0x100) and e:distance() < 0x9C4) or e:at_em_no() ~= 0xFF then
+        if (e:place_within(px, pz, e:angle(), 0x100) and e:distance() < 0x9C4) or e:at_em_no() ~= 0xFF then
             e:set_routine(2, 2)
             e:clip(0, 0, 0xF)
         end
@@ -1369,7 +1500,7 @@ local function hurt_down(e)
                 e:routines(1, 0xD, 1, 0)
                 return
             end
-            local px, _, pz = e:player_pos()
+            local px, _, pz = target_pos(e)
             if e:goto_ck(px, pz, 0x200) == 0 then
                 e:routines(1, 5, 0, 0)
             else
@@ -1647,7 +1778,9 @@ local function die_leap(e)
             e:set_died()
             sub(e, 1, 0)
             burst_parts(e)
-            player_hurt(e, e:cdir_player())
+            if e:var(TO_PARTNER) == 0 then
+                player_hurt(e, e:cdir_player())
+            end
             e:set_var(BLEED, 0x12)
             e:clip(0x11, 0, 7)
             e:joint(0x200)
@@ -1815,6 +1948,7 @@ local function init(e)
     e:set_shadow_color(nil)
     e:set_pool(0)
     e:set_var(POOL, 0)
+    e:set_var(TO_PARTNER, 0)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
     e:set_sce_flg(0)

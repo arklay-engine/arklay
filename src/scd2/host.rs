@@ -108,6 +108,16 @@ pub struct Re2State {
     pub authored_var_cut: Option<u8>,
     /// Camera-table edits waiting for the room (`cut_be_set`, `cut_replace`).
     pub pending_cuts: Vec<CutEdit>,
+    /// The zone record `Cut_check` walks from (`0x988634`, which only
+    /// `Cut_change` writes) while it isn't the first that reads the live
+    /// cut: `Cut_replace` leaves it where it was when the live cut is its
+    /// first camera, on a list that now reads the second.
+    pub cut_list: Option<usize>,
+    /// How many times `Cut_change` has run ([`GameState::set_camera_cut`]),
+    /// so that a queued `cut_replace` knows whether one came after it.
+    ///
+    /// [`GameState::set_camera_cut`]: crate::game::GameState::set_camera_cut
+    pub cut_changes: u32,
     /// Collision-record edits waiting for the room (`sca_id_set`).
     pub pending_sca: Vec<(u8, u16)>,
     /// Floor-zone switches waiting for the room (`flr_set`): the zone and
@@ -454,8 +464,10 @@ pub enum CutEdit {
     /// `cut_be_set`: entry `index` of camera `cut`'s zones gets gate `value`.
     SetGate { cut: u8, index: u8, value: u8 },
     /// `cut_replace`: swap two camera ids across every zone's `cam_from` and
-    /// `cam_to`.
-    Replace { a: u8, b: u8 },
+    /// `cam_to`. `changes` is [`Re2State::cut_changes`] as the opcode ran:
+    /// its last step looks at the record `Cut_check` walks from, which a
+    /// `Cut_change` later in the same pass points anew.
+    Replace { a: u8, b: u8, changes: u32 },
     /// `Sce_Hikidashi`'s open: the corners of camera `cut`'s view quad
     /// (the first zone `Ccut_searc` finds for it), which the original writes
     /// through `Cut_change`'s pointer (`0x988634`).
@@ -1149,6 +1161,8 @@ impl Default for Re2State {
             var_cut: None,
             authored_var_cut: None,
             pending_cuts: Vec::new(),
+            cut_list: None,
+            cut_changes: 0,
             pending_sca: Vec::new(),
             pending_flr: Vec::new(),
             door_settling: false,
@@ -2565,12 +2579,18 @@ impl Re2State {
         self.set_flag(STATUS_BANK, DOOR_END_NO_PICTURE, 0);
     }
 
-    /// `Set_room`'s `fg_status &= 0xFFF04000` and `fg_rbj_set = 0`, on every
-    /// room load. Only word 0 of each bank is the global.
+    /// `Set_room`'s case 0 (`0x4DE931`), on every room load, ahead of the
+    /// clear: `fg_status &= 0xFFF04000`, `fg_rbj_set = 0`, the background's
+    /// scroll (`0x98E78C`) at 0, and the player off any object (`pOn_om`,
+    /// `+0x1E4`, and `Status_flg`'s `0x0600`). Only word 0 of each bank is
+    /// the global.
     pub fn enter_room_status(&mut self) {
         self.banks[usize::from(STATUS_BANK)][0] &= SET_ROOM_STATUS_KEEP;
         self.banks[usize::from(RBJ_BANK)][0] = 0;
         self.rbj_dropped = None;
+        self.scroll = 0;
+        self.player.on_object = None;
+        self.player.leave_object();
     }
 }
 
@@ -3950,6 +3970,7 @@ impl Host for GameHost<'_> {
             "cut_replace" => self.game.re2.pending_cuts.push(CutEdit::Replace {
                 a: at(0) as u8,
                 b: at(1) as u8,
+                changes: self.game.re2.cut_changes,
             }),
             "sca_id_set" => self.game.re2.pending_sca.push((at(0) as u8, at(1) as u16)),
             "flr_set" => self.game.re2.pending_flr.push((at(0) as u8, at(1) as u8)),
@@ -4437,6 +4458,30 @@ impl Host for GameHost<'_> {
                 }
             }
             "poison_clr" => crate::player2::poison_clr(&mut self.game.re2.player),
+            // `Sce_81` (opcode 0x81, `0x4E8660`): the count of the slot in
+            // hand against a byte, 0 with nothing in hand. Room 60A asks it
+            // of the weapon fired at the plant: `sce_81(1, 0)`, any left.
+            "sce_81" => {
+                let count = self
+                    .game
+                    .equipped_slot
+                    .and_then(|slot| self.game.inventory.get(slot))
+                    .map_or(0, |slot| slot.quantity);
+                let value = at(1) as u8;
+                let passes = match at(0) as u8 {
+                    0 => count == value,
+                    1 => count > value,
+                    2 => count >= value,
+                    3 => count < value,
+                    4 => count <= value,
+                    5 => count != value,
+                    6 => count & value != 0,
+                    _ => true,
+                };
+                if !passes {
+                    return Step::False;
+                }
+            }
             "heal_partner" => self.game.re2.heal_partner(),
             // `Sce_84` (`0x4E8FE0`): the status screen opens on the map.
             "sce_84" => self.game.request_re2_script_map(at(0) as u8),
@@ -9553,6 +9598,55 @@ mod tests {
         assert_eq!(game.inventory, [stack(2, 18), stack(98, 1)]);
         exec(&mut game, "sce_item_ck_lost", &[31, 1]);
         assert_eq!(game.inventory, [stack(2, 18), stack(98, 1)], "not held");
+    }
+
+    /// Room 60A's `sce_81(1, 0)`: any left in the weapon in hand. Each of the
+    /// seven comparisons is the held slot's count against the byte; another
+    /// passes, and nothing in hand counts as 0.
+    #[test]
+    fn sce_81_compares_the_count_of_the_slot_in_hand() {
+        use crate::game::InventoryItem;
+        let op = crate::scd2::opcode::by_mnemonic("sce_81").unwrap();
+        let mut game = GameState::default();
+        game.inventory = vec![
+            InventoryItem {
+                id: 2,
+                quantity: 18,
+            },
+            InventoryItem {
+                id: 0x10,
+                quantity: 5,
+            },
+        ];
+        game.equipped_slot = Some(1);
+        let passes = |game: &mut GameState, mode: i64, value: i64| {
+            GameHost { game }.exec(0, op, &[mode, value]) != Step::False
+        };
+        // The slot in hand holds 5: each comparison below, at, and above it.
+        for (mode, expected) in [
+            (0, [false, true, false]),
+            (1, [true, false, false]),
+            (2, [true, true, false]),
+            (3, [false, false, true]),
+            (4, [false, true, true]),
+            (5, [true, false, true]),
+            (7, [true, true, true]),
+        ] {
+            for (value, expected) in [4, 5, 6].into_iter().zip(expected) {
+                assert_eq!(passes(&mut game, mode, value), expected, "{mode}, {value}");
+            }
+        }
+        // 6: a bit in common.
+        assert!(passes(&mut game, 6, 4));
+        assert!(!passes(&mut game, 6, 2));
+        // Room 60A's: spent, then nothing in hand.
+        assert!(passes(&mut game, 1, 0));
+        game.inventory[1].quantity = 0;
+        assert!(!passes(&mut game, 1, 0));
+        game.inventory[1].quantity = 5;
+        game.equipped_slot = None;
+        assert!(!passes(&mut game, 1, 0));
+        assert!(passes(&mut game, 0, 0));
     }
 
     #[test]

@@ -1,0 +1,101 @@
+# `sce_81` (0x81, `Sce_81` at 0x4E8660; #1153) compares the count of the slot in hand with a number. Room 60A asks it
+# of whoever fires at the plant: `main_02` starts the burning (`main_03`, then `main_05`) when the player is in the
+# firing routine (`Routine_1` 5, `Routine_2` 2) with the flamethrower (Leon) or the grenade launcher (Claire), holds
+# down (`Key` 0x20), stands in area 5, 6 or 7 facing as that area asks, and `sce_81(1, 0)` passes: the slot's count is
+# above 0. An empty weapon doesn't reach the firing routine (`Tama_ck_i`, unless its ammunition is infinite), so the
+# check only decides after the shot that spends the last of it. The runs that fire level and hold down afterwards are
+# pairs with the same setup and input but for the count: both of a pair are in `Routine_2` 2 with down held on the
+# ticks the check runs (Leon's with one unit is by then in the burst's ending, `Routine_3` 3, and stands elsewhere;
+# Claire's pair is the same to the tick). The runs end at tick 640, before the vines' own burning (from tick 645): its
+# bursts are effect behaviours 0x3A and 0x3B, which arklay doesn't run (#1174).
+
+# Leon with one unit of fuel aims low and fires: the count is above 0 on the tick the check runs, before the burst has spent it, and the scene starts
+[[run]]
+name = "vines_60a_burn"
+room = "60A"
+sound = false
+setup_script = "vines_60a_burn.lua"
+input = "vines_60a_fire.txt"
+input_shift = 344
+ticks = 640
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 639]
+frame_stride = 8
+frame_max_mean = 1.3  # measured 1.12
+requires = ["inv[2] == 10:1", "cam == 2"]
+expect = "match"
+record = "--warp 60A:-14200:0:-16239:2300:1 --life 200 --give 2:0x10:1"
+
+# Leon with a full flamethrower fires level and holds down from tick 510: fuel is left, and the scene starts then
+[[run]]
+name = "vines_60a_flame_left"
+room = "60A"
+sound = false
+setup_script = "vines_60a_flame_left.lua"
+input = "vines_60a_late_flame.txt"
+input_shift = 344
+ticks = 640
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 639]
+frame_stride = 8
+frame_max_mean = 1.25  # measured 1.09
+requires = ["inv[2] == 10:98", "cam == 2"]
+expect = "match"
+record = "--warp 60A:-14200:0:-16239:2300:1 --life 200 --give 2:0x10:100"
+
+# Leon with one unit, the same input: the burst has spent it by tick 508, the check fails and nothing happens. Down is
+# held with `Routine_2` still 2 on ticks 510 to 513, in area 6, and the camera stays at 1
+[[run]]
+name = "vines_60a_flame_spent"
+room = "60A"
+sound = false
+setup_script = "vines_60a_flame_spent.lua"
+input = "vines_60a_late_flame.txt"
+input_shift = 344
+ticks = 640
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 639]
+frame_stride = 8
+frame_max_mean = 0.95  # measured 0.82
+requires = ["inv[2] == 10:1", "inv[2] == 10:0"]
+expect = "match"
+record = "--warp 60A:-14200:0:-16239:2300:1 --life 200 --give 2:0x10:1"
+
+# Claire with two flame rounds fires level and holds down from tick 503: one is left, and the scene starts then
+[[run]]
+name = "vines_60a_claire_left"
+room = "60A"
+sound = false
+setup_script = "vines_60a_claire_left.lua"
+input = "vines_60a_late.txt"
+input_shift = 344
+ticks = 640
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 639]
+frame_stride = 8
+frame_max_mean = 1.1  # measured 0.94
+requires = ["inv[2] == a:1", "cam == 2"]
+expect = "match"
+record = "--start claire --warp 60A:-14600:0:-14800:1200:1 --life 200 --give 2:0x0A:2"
+character = 1
+player = 1
+
+# Claire with one round, the same input: the shot has spent it, the check fails and nothing happens. Down is held with
+# `Routine_2` still 2 on ticks 503 to 507, in area 7, and the camera stays at 1
+[[run]]
+name = "vines_60a_claire_spent"
+room = "60A"
+sound = false
+setup_script = "vines_60a_claire_spent.lua"
+input = "vines_60a_late.txt"
+input_shift = 344
+ticks = 640
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 639]
+frame_stride = 8
+frame_max_mean = 0.95  # measured 0.83
+requires = ["inv[2] == a:1", "inv[2] == a:0"]
+expect = "match"
+record = "--start claire --warp 60A:-14600:0:-14800:1200:1 --life 200 --give 2:0x0A:1"
+character = 1
+player = 1

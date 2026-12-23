@@ -874,7 +874,8 @@ def voice_ticks(trace: Path) -> list[int]:
 # A run that names one of them against such a reference would compare `absent` with arklay's value on
 # every tick; the runner says why instead. Only these keys are checked: others (`em`, `hk`) are
 # legitimately absent from some ticks.
-BANK_FIELDS = ("fgitem", "fgroom", "fgscn", "fgstat")
+# `fglock` is a bit of `fgstat`: a reference has it where it has `fgstat`.
+BANK_FIELDS = ("fgitem", "fgroom", "fgscn", "fgstat", "fglock")
 
 
 def missing_bank_fields(ref: list, offset: int, fields: str) -> list[str]:
@@ -3247,6 +3248,21 @@ def self_test_fields() -> str | None:
         ignored = compare_traces(ref, entity("ark.trace", "5", "140"), 0, "pl", [[0, "plmax"]])
         if ignored["fields"] or ignored["ignored"] != 1:
             return f"an ignored plmax still counts: {ignored}"
+
+        # `fg_status`'s camera lock (0x100), which `fgstat` leaves out: `fglock` alone compares it.
+        def status(name: str, word: str) -> Path:
+            path = tmp / name
+            path.write_text(f"oracle-trace v1 engine=test\nt=0 room=1:0 fgstat={word}\n")
+            return path
+
+        ref = status("ref.trace", "10000110")
+        for word, fields, want in [
+            ("10000010", "fgstat", []), ("10000010", "fglock", ["fglock"]), ("10000010", "fgstat,fglock", ["fglock"]),
+            ("10000100", "fglock", []), ("10000100", "fgstat,fglock", ["fgstat"]), ("10000010", "room", []),
+        ]:
+            got = compare_traces(ref, status("ark.trace", word), 0, fields)["fields"]
+            if got != want:
+                return f"fields {fields} with fgstat {word} gave {got}, not {want}"
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     known = ("gal", "galv", "p.x", "zm3", "zm*", "om12", "om*", "esp", "espk", "esp4", "e2.x", "e-1.x", "e*", "snd", "pl", "plmax")
@@ -5173,7 +5189,10 @@ def main() -> int:
         if not args.keep and any(run.get("frames") for run in runs):
             ctx["comparers"] = concurrent.futures.ProcessPoolExecutor(
                 ctx["workers"], mp_context=multiprocessing.get_context("spawn"))
-        for result in pool.map(lambda run: run_cached(run, ctx), runs):
+        # The longest runs start first: one begun near the end would play on alone. Each prints as it ends.
+        started = [pool.submit(run_cached, run, ctx) for run in sorted(runs, key=lambda run: -run["ticks"])]
+        for ended in concurrent.futures.as_completed(started):
+            result = ended.result()
             status = "ok" if not result["problems"] else "UNEXPECTED: " + "; ".join(result["problems"])
             if result.get("cached"):
                 status += f", verified before ({result['cached']}) on these files and this build"
@@ -5185,6 +5204,7 @@ def main() -> int:
                 results_file.flush()
             results.append(result)
     except BaseException:
+        pool.shutdown(wait=False, cancel_futures=True)
         stop_runs()
         raise
     finally:
@@ -5196,6 +5216,8 @@ def main() -> int:
         if results_file:
             results_file.close()
 
+    order = {run["name"]: at for at, run in enumerate(runs)}
+    results.sort(key=lambda r: order[r["name"]])
     bad = [r for r in results if r["problems"] and not (args.skip_missing and r.get("missing"))]
     cached = sum(1 for r in results if r.get("cached"))
     print(f"\n{len(results) - len(bad)} of {len(results)} runs as expected"

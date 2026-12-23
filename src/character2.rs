@@ -1028,19 +1028,7 @@ fn run_zombie(
         .get(SPLAYER_SLOT)
         .is_some_and(|other| other.as_deref().is_some_and(|other| other.be_flg & 1 != 0));
     let root_target = zombie_root_target(game, room, character, pending_place);
-    let splayer = game
-        .re2
-        .partner_bit()
-        .then(|| {
-            game.re2
-                .characters
-                .0
-                .get(SPLAYER_SLOT)
-                .and_then(Option::as_deref)
-        })
-        .flatten();
-    let splayer_damage_cnt = splayer.map_or(0, |other| other.work.damage_cnt);
-    let splayer = splayer.map(|other| other.body.pos);
+    let splayer = splayer_work(&game.re2);
     let stopped = game.re2.character_stopped(slot);
     let easy = game.re2.flag(0, FG_SYSTEM_EASY);
     let difficulty = game.re2.difficulty();
@@ -1233,9 +1221,7 @@ fn run_zombie(
         root_target,
         l_spl: character.l_spl,
         dir_spl: character.dir_spl,
-        splayer,
-        splayer_damage_cnt,
-        bite_splayer: None,
+        splayer: splayer.clone(),
     };
     crate::zombie2::em_zombie(character, zombie, &tick, &mut world);
     let spawns = std::mem::take(&mut world.spawns);
@@ -1259,7 +1245,7 @@ fn run_zombie(
     let kin = std::mem::take(&mut world.kin);
     let work0_routines = world.work0_routines.take();
     let slot_writes = std::mem::take(&mut world.slot_writes);
-    let bite_splayer = world.bite_splayer;
+    let splayer_now = world.splayer.take();
     if let Some(angle) = world.turn_player {
         re2.player.turn_to = Some(angle);
     }
@@ -1316,8 +1302,8 @@ fn run_zombie(
     if cut_load {
         game.re2.bg_load = true;
     }
-    if let Some((angle, down)) = bite_splayer {
-        spl_bitten(&mut game.re2, angle, down);
+    if let Some(now) = splayer_now.filter(|now| Some(now) != splayer.as_ref()) {
+        put_splayer_work(&mut game.re2, &now);
     }
     // `fg_status`'s `0x100` is the camera's lock, which `Cut_check` obeys.
     if status_or & 0x100 != 0 {
@@ -1363,16 +1349,21 @@ fn run_zombie(
     }
     for write in slot_writes {
         if write.slot() == slot {
-            write.apply(&mut character.work, zombie);
+            write.apply(&mut character.be_flg, &mut character.work, zombie);
         } else if let Some(other) = re2
             .characters
             .0
             .get_mut(write.slot())
             .and_then(Option::as_deref_mut)
         {
-            let Character { work, zombie, .. } = other;
+            let Character {
+                work,
+                zombie,
+                be_flg,
+                ..
+            } = other;
             if let Some(zombie) = zombie.as_mut() {
-                write.apply(work, zombie);
+                write.apply(be_flg, work, zombie);
             }
         }
     }
@@ -2518,44 +2509,37 @@ fn partner_ground(room: &RoomState, pos: [i32; 3]) -> i16 {
     })
 }
 
-/// `FUN_00473100(w, 1, reach)` past its reach: `Spl_life_down(w, 20, 0)`
-/// (30 under `hard_mode`, or `down` when given: the moth's blow,
-/// `FUN_004aff20`, takes 0), which takes the life from the partner and
-/// `saved_splayer_health` unless her `+0x1D3` is set at all, then her
-/// `Routine_0` 3 (`FUN_004b0050`) when the life went below 0, or else 2 with
-/// `Routine_1` 2, 3 from behind (`Cdir_ck`), and `+0x1D3`'s 0x80
-/// (`FUN_0045fb00`). `angle` is the biter's facing.
-fn spl_bitten(re2: &mut crate::scd2::host::Re2State, angle: u16, down: Option<i16>) {
-    let down = down.unwrap_or(if re2.difficulty().hard { 30 } else { 20 });
-    let Some(partner) = re2
-        .characters
-        .0
-        .get_mut(SPLAYER_SLOT)
-        .and_then(Option::as_deref_mut)
-    else {
-        return;
-    };
-    let behind = u8::from(cdir_ck(angle, partner.body.angle));
-    let mut died = false;
-    if partner.work.damage_cnt == 0
-        && let Some(words) = partner.partner.as_deref_mut()
-    {
-        words.life = words.life.wrapping_sub(down);
-        re2.partner_life = re2.partner_life.wrapping_sub(down);
-        died = words.life < 0;
-    }
-    partner.work.routine = if died {
-        [3, 0, 0, 0]
-    } else {
-        partner.work.damage_cnt |= 0x80;
-        [2, 2 + behind, 0, 0]
-    };
+/// `splayer_work` for an enemy's tick, with a character in it.
+fn splayer_work(re2: &crate::scd2::host::Re2State) -> Option<crate::zombie2::Splayer> {
+    let partner = re2.characters.0.get(SPLAYER_SLOT)?.as_deref()?;
+    Some(crate::zombie2::Splayer {
+        with_player: re2.partner_bit(),
+        pos: partner.body.pos,
+        angle: partner.body.angle,
+        floor: partner.work.floor,
+        at_w: body_atd(partner).at_w,
+        be_flg: partner.be_flg,
+        routine: partner.work.routine,
+        damage_cnt: partner.work.damage_cnt,
+        life: partner.partner.as_deref().map_or(0, |words| words.life),
+        saved_life: re2.partner_life,
+    })
 }
 
-/// `Cdir_ck`: whether a body facing `angle` has `target`, facing
-/// `target_angle`, turned away from it.
-fn cdir_ck(angle: u16, target_angle: u16) -> bool {
-    target_angle.wrapping_sub(angle).wrapping_add(0x400) & 0xFFF < 0x800
+/// What an enemy's tick left in `splayer_work` goes back to it.
+fn put_splayer_work(re2: &mut crate::scd2::host::Re2State, now: &crate::zombie2::Splayer) {
+    let partner = re2.characters.0.get_mut(SPLAYER_SLOT);
+    let Some(partner) = partner.and_then(Option::as_deref_mut) else {
+        return;
+    };
+    re2.partner_life = now.saved_life;
+    partner.body.angle = now.angle;
+    partner.be_flg = now.be_flg;
+    partner.work.routine = now.routine;
+    partner.work.damage_cnt = now.damage_cnt;
+    if let Some(words) = partner.partner.as_deref_mut() {
+        words.life = now.life;
+    }
 }
 
 /// `Em_Zombie`'s `Root_ck` target: the partner, when she has this zombie
@@ -3524,6 +3508,218 @@ pub(crate) mod tests {
         assert_eq!((quake(&game), arm_zombie.vars()[3]), (0, 0));
     }
 
+    /// A tentacle's init makes a second work in the first free slot, an
+    /// `Em_37` of `Type` 8 in play with `Be_flg`'s 8, where the tentacle
+    /// stands, and keeps its slot. That work's run (`Em37_ob_at1`) puts its
+    /// four boxes where the tentacle said its parts are, pushes the player
+    /// out of each in turn (by no more than 100 a box with `Be_flg`'s
+    /// 0x100000), raises `+0x220`'s 2 and 4 in the tentacle for a touch and
+    /// drops them for none, and takes itself out of play. Its `Damage_cnt`
+    /// doesn't count down as a tentacle's does.
+    #[test]
+    fn g5s_tentacle_makes_a_work_whose_boxes_push_the_player() {
+        use crate::zombie2::{G5_ARM_ID, G5_ID, Zombie};
+        let model = posable_model();
+        let pack = g5_pack();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let placed = |id: u8| {
+            let mut character = sherry(0);
+            character.id = id;
+            character.model = id;
+            character.partner = None;
+            character.zombie = Some(Zombie::default());
+            character
+        };
+        let room = RoomState::default();
+        let mut body = placed(G5_ID);
+        body.body.pos = [1160, 0, -23400];
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body)), None];
+        for _ in 2..=4 {
+            game.re2
+                .characters
+                .0
+                .push(Some(Box::new(placed(G5_ARM_ID))));
+        }
+        let mut tick = |game: &mut GameState, character: &mut Character, slot: usize| {
+            let mut zombie = character.zombie.take().unwrap();
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                game,
+                &room,
+                &pack,
+                lua,
+                character,
+                &mut zombie,
+                slot,
+                &model,
+                false,
+                false,
+            );
+            character.zombie = Some(zombie);
+        };
+        let mut arm = placed(G5_ARM_ID);
+        tick(&mut game, &mut arm, 1);
+        let at = arm.body.pos;
+        assert_eq!(at, [1160 + 965, -2243, -23400 - 1933]);
+        assert_eq!(arm.zombie.as_ref().unwrap().vars()[6], 5);
+        arm.zombie.as_mut().unwrap().damage_cnt = 5;
+        tick(&mut game, &mut arm, 1);
+        assert_eq!(arm.zombie.as_ref().unwrap().damage_cnt, 4);
+        game.re2.characters.0[1] = Some(Box::new(arm));
+        let mut boxes = game.re2.characters.0[5].take().expect("the work it made");
+        assert_eq!((boxes.id, boxes.kind, boxes.be_flg), (G5_ARM_ID, 8, 9));
+        assert_eq!(boxes.body.pos, at);
+        assert_eq!(boxes.zombie.as_ref().unwrap().vars()[0], 0);
+        // The tentacle's part 3 300 short of the player, at their middle's
+        // height; parts 2 and 1 and the point between them far off.
+        let stand = |game: &mut GameState| {
+            let pos = [5000, 0, -23000];
+            game.entities[0].pos = pos;
+            game.re2.player.atd = Some(player_atd(game, pos));
+            game.re2.player.old_box = Some(player_atd(game, pos).at);
+        };
+        let parts = [5300, -500, -23000, 0, 0, 0, 0, 0, 0];
+        let tell = |boxes: &mut Character| {
+            let zombie = boxes.zombie.as_mut().unwrap();
+            for (index, value) in parts.into_iter().enumerate() {
+                zombie.set_var(1 + index, value);
+            }
+        };
+        let touch = |game: &GameState| {
+            let arm = game.re2.characters.0[1].as_deref().unwrap();
+            arm.zombie.as_ref().unwrap().vars()[2]
+        };
+        stand(&mut game);
+        tell(&mut boxes);
+        boxes.zombie.as_mut().unwrap().damage_cnt = 5;
+        tick(&mut game, &mut boxes, 5);
+        // 800 and 450 wide and 300 apart, as `SquareRoot0` measures it:
+        // out by what they overlap, over the distance and one.
+        let apart = crate::sca::square_root0(300 * 300);
+        let pushed = 5000 - 300 * (800 + 450 - apart) / (apart + 1);
+        assert_eq!(game.entities[0].pos, [pushed, 0, -23000]);
+        assert_eq!(game.re2.player.move_to, Some([pushed, -23000]));
+        assert_eq!(game.re2.player.atd.unwrap().at[0], pushed);
+        assert_eq!(touch(&game), 6);
+        let zombie = boxes.zombie.as_ref().unwrap();
+        assert_eq!((boxes.be_flg, zombie.damage_cnt), (8, 5));
+        assert_eq!((boxes.work.routine, zombie.life), ([1, 0, 0, 0], -1));
+        assert_eq!(zombie.atd.at, [5300, -500, -23000]);
+        assert_eq!((zombie.atd.at_w, zombie.atd.at_h), (800, 500));
+        assert_eq!(zombie.more_atd.len(), 3);
+        assert!(
+            zombie
+                .more_atd
+                .iter()
+                .all(|atd| (atd.at_w, atd.at_h) == (600, 500))
+        );
+        // Clear of them, nothing moves and the tentacle is told so.
+        boxes.be_flg |= 1;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [pushed, 0, -23000]);
+        assert_eq!(touch(&game), 0);
+        // A stab's tentacle hands its work 0x100000: 100 at most.
+        stand(&mut game);
+        boxes.be_flg |= 0x10_0001;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [4900, 0, -23000]);
+        assert_eq!((touch(&game), boxes.be_flg), (6, 0x10_0008));
+        // With `Be_flg`'s 2 (the held tentacle's work) it pushes nothing.
+        stand(&mut game);
+        boxes.be_flg = 0xB;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [5000, 0, -23000]);
+        assert_eq!((touch(&game), boxes.be_flg), (0, 0xA));
+    }
+
+    /// What a tentacle's script reads of its parts and writes of its boxes.
+    /// `e:drawn_part_point` gives a part where the last draw left it, until
+    /// `e:compose_parts` composes the parts whole from this tick's pose,
+    /// which `e:turn_part`'s turn of a part bends and keeps bent while no
+    /// frame writes the part. `e:set_box` puts a box at a place with its
+    /// width and height, and makes the boxes up to it.
+    #[test]
+    fn a_tentacles_script_reads_its_drawn_parts_until_it_composes_them() {
+        use crate::zombie2::{G5_ARM_ID, Zombie};
+        let model = posable_model();
+        let script = "
+            function update(e)
+                local step = e:var(0)
+                if step == -1 then
+                    e:clip(0, 0, 0)
+                    e:joint(0x100)
+                    return
+                end
+                if step == 2 then e:turn_part(1, 0, 0, 0x400) end
+                if step >= 1 then e:compose_parts() end
+                local x, y, z = e:drawn_part_point(2, 0, 0, 0)
+                e:set_var(1, x) e:set_var(2, y) e:set_var(3, z)
+                e:set_box(0, x, y, z, 500, 400)
+                e:set_box(2, 1, 2, 3, 600, 700)
+            end";
+        let mut writer = crate::pack::PackWriter::new();
+        writer
+            .add("enemy/37/enemy.lua", script.as_bytes().to_vec())
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut arm = sherry(0);
+        arm.id = G5_ARM_ID;
+        arm.model = G5_ARM_ID;
+        arm.partner = None;
+        arm.body.pos = [1000, 0, 2000];
+        arm.body.angle = 0;
+        arm.work.routine = [1, 0, 0, 0];
+        let mut zombie = Zombie::default();
+        let room = RoomState::default();
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None, None];
+        let mut read = |arm: &mut Character, zombie: &mut Zombie, step: i32| {
+            zombie.set_var(0, step);
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                &mut game, &room, &pack, lua, arm, zombie, 1, &model, false, false,
+            );
+            [zombie.vars()[1], zombie.vars()[2], zombie.vars()[3]]
+        };
+        // Its clip's first frame poses it. Then it reads the parts as the
+        // draw left them, wherever that was.
+        read(&mut arm, &mut zombie, -1);
+        zombie.drawn = (0..4)
+            .map(|part| {
+                Some(player2::Matrix {
+                    m: player2::rot_matrix([0; 3]),
+                    t: [5000 + part, -40, 60],
+                })
+            })
+            .collect();
+        assert_eq!(read(&mut arm, &mut zombie, 0), [5002, -40, 60]);
+        assert_eq!(zombie.atd.at, [5002, -40, 60]);
+        assert_eq!(
+            (zombie.atd.at_w, zombie.atd.at_h, zombie.atd.w),
+            (500, 400, 500)
+        );
+        assert_eq!(zombie.more_atd.len(), 2);
+        let third = zombie.more_atd[1];
+        assert_eq!((third.at, third.at_w, third.at_h), ([1, 2, 3], 600, 700));
+        // Composed: straight up from where it stands, each part 100 on.
+        let straight = read(&mut arm, &mut zombie, 1);
+        assert_eq!((straight[0], straight[2]), (1000, 2000));
+        assert!(straight[1] <= -200, "{straight:?}");
+        // Part 1 turned a quarter about z: part 2 is 100 to its side.
+        let bent = read(&mut arm, &mut zombie, 2);
+        assert_eq!(
+            ((bent[0] - 1000).abs(), bent[1], bent[2]),
+            (100, straight[1] + 100, 2000)
+        );
+        // The turn stays while no frame of a clip writes the part.
+        assert_eq!(read(&mut arm, &mut zombie, 1), bent);
+        // The tick's end leaves the parts for the draw as they are posed,
+        // bend and all, which the next tick reads.
+        assert_eq!(read(&mut arm, &mut zombie, 0), bent);
+    }
+
     /// The body runs before the player's bolts fly, and is drawn after: they
     /// have its place from this tick and its parts from the last.
     #[test]
@@ -3608,6 +3804,66 @@ pub(crate) mod tests {
         let (bright, at) = lit(1, 1, 5);
         let on = |cut| light(cut, at, 10000, [200, 0x5F, 0]);
         assert_eq!(bright, [on(4), on(5)].concat());
+    }
+
+    /// `e:sca_ck_info` counts a circle by the body's `Atd[0]`, which is where
+    /// the last push left it: neither the point asked nor `Pos`.
+    #[test]
+    fn a_scripts_sca_ck_info_counts_a_circle_by_the_bodys_box() {
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        let script = b"function update(e)
+            local flags, list = e:sca_ck_info(-21200, -23090, 0, 0x400, 800)
+            e:set_var(0, flags) e:set_var(1, #list)
+        end";
+        writer.add("enemy/2b/enemy.lua", script.to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        // Room 201's pillar, whose grown outline the point is in, off its
+        // grown circle.
+        let room = RoomState {
+            sca: Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: -20510,
+                    z: -22400,
+                    width: 1762,
+                    depth: 1762,
+                    id: 0xFC06,
+                    kind: 0xFFFF,
+                    floor: 1,
+                }],
+                ..crate::state::Sca::default()
+            }),
+            ..RoomState::default()
+        };
+        let middle = [-19629, 0, -21519];
+        let away = [-9000, 0, -9000];
+        let mut asked = |pos, boxed| {
+            let mut body = sherry(0);
+            body.id = crate::zombie2::TYRANT_ID;
+            body.model = body.id;
+            body.partner = None;
+            body.body.pos = pos;
+            body.work.routine = [1, 0, 0, 0];
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.atd.at = boxed;
+            let mut game = GameState::default();
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                Some(&mut lua),
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            [zombie.vars()[0], zombie.vars()[1]]
+        };
+        assert_eq!(asked(away, middle), [1, 1]);
+        assert_eq!(asked(middle, away), [0, 1]);
     }
 
     /// `FUN_004814b0`: the Super Tyrant's heart sets part 5's weight on each
@@ -4377,7 +4633,9 @@ pub(crate) mod tests {
             game.re2.partner_life = life;
             game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
             game.re2.characters.0[SPLAYER_SLOT] = Some(Box::new(partner));
-            spl_bitten(&mut game.re2, angle, None);
+            let mut work = splayer_work(&game.re2).unwrap();
+            work.bitten(angle, 20);
+            put_splayer_work(&mut game.re2, &work);
             let partner = game.re2.characters.0[SPLAYER_SLOT].take().unwrap();
             let life = partner.partner.as_deref().unwrap().life;
             (
@@ -4394,6 +4652,77 @@ pub(crate) mod tests {
         // `Spl_life_down` takes nothing while `+0x1D3` is set at all.
         assert_eq!(bitten(200, 0x800, 3), (200, 200, [2, 2, 0, 0], 0x83));
         assert_eq!(bitten(10, 0x800, 0), (-10, -10, [3, 0, 0, 0], 0));
+        // Which is what kills her, not the life below 0 on its own.
+        assert_eq!(bitten(-10, 0x800, 3), (-10, -10, [2, 2, 0, 0], 0x83));
+    }
+
+    /// The partner's script calls on a real `splayer_work`: a dog's hold
+    /// writes her angle, `+0x1D3` and `Be_flg`, and they reach her character
+    /// with her life and routines. With nobody there the reads give 0, the
+    /// writes go nowhere, and there is still no place to go after.
+    #[test]
+    fn a_scripts_writes_to_the_partner_reach_her_character() {
+        let script = "function update(e)
+            e:set_var(0, e:splayer_life())
+            e:set_var(1, e:splayer_floor())
+            e:set_var(2, e:splayer_routine(1))
+            e:set_var(3, e:splayer_life_down(30, 0))
+            e:splayer_or_be_flg(10)
+            e:set_splayer_angle(e:angle() + 0x800)
+            e:splayer_set_damage_cnt(0xFF)
+            e:set_var(4, e:splayer_damage_cnt())
+            e:set_var(5, e:splayer_work_pos() or -1)
+        end";
+        let mut writer = crate::pack::PackWriter::new();
+        let path = "enemy/20/enemy.lua";
+        writer.add(path, script.as_bytes().to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let model = posable_model();
+        let run = |partner: Option<Character>| {
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut dog = sherry(0);
+            dog.id = crate::zombie2::DOG_ID;
+            dog.model = dog.id;
+            dog.partner = None;
+            dog.body.angle = 0x900;
+            dog.work.routine = [1, 0, 0, 0];
+            let mut zombie = crate::zombie2::Zombie::default();
+            let mut game = GameState::default();
+            game.re2.partner_life = 20;
+            game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
+            game.re2.characters.0[SPLAYER_SLOT] = partner.map(Box::new);
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                Some(&mut lua),
+                &mut dog,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            let vars = [0, 1, 2, 3, 4, 5].map(|index| zombie.vars()[index]);
+            let partner = game.re2.characters.0[SPLAYER_SLOT].take();
+            (vars, partner, game.re2.partner_life)
+        };
+        let mut her = sherry(0x400);
+        her.partner.as_deref_mut().unwrap().life = 20;
+        her.body.pos = [700, 0, 0];
+        her.work.floor = 2;
+        her.work.routine = [1, 4, 0, 0];
+        let (vars, partner, saved) = run(Some(her));
+        assert_eq!(vars, [20, 2, 4, 2, 0xFF, 700]);
+        let her = partner.unwrap();
+        assert_eq!(her.partner.as_deref().unwrap().life, -10);
+        assert_eq!((saved, her.work.routine), (-10, [3, 0, 0, 0]));
+        assert_eq!((her.body.angle, her.work.damage_cnt), (0x100, 0xFF));
+        assert_eq!(her.be_flg, 1 | 10);
+        let (vars, partner, saved) = run(None);
+        assert_eq!(vars, [0, 0, 0, 2, 0, -1]);
+        assert!(partner.is_none());
+        assert_eq!(saved, 20);
     }
 
     pub(crate) fn sherry(kind: u16) -> Character {

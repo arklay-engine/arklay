@@ -907,6 +907,12 @@ pub struct RoomState {
     /// reading the camera the player came from. It is only read for a camera
     /// that has no group; `None` is the current cut.
     pub zone_group: Option<usize>,
+    /// The zone record RE 2's view quad is read from (`0x988630`, which only
+    /// a picture's load writes: `Bg_loadPC`'s `Ccut_searc`) while it isn't
+    /// the first that reads the cut on screen: a `cut_replace` of that cut
+    /// leaves it on the record it was on until the next picture loads. The
+    /// cut whose picture it was loaded with, and the record.
+    pub view_list: Option<(usize, usize)>,
     /// The live room-SFX pair index (`g_nextRoomSfxId`): 0 at boot, reloaded
     /// from every door record's sfx byte. Bank-0 `se_play_3d` resolves through
     /// this pair of [`crate::sfx::room_sfx`] entries.
@@ -1074,11 +1080,22 @@ impl RoomState {
             };
             return Some(quad.contains_signed(x, z));
         }
-        let zone = self
-            .zones
-            .iter()
-            .find(|zone| i32::from(zone.cam_from) == cut as i32)?;
-        Some(zone.contains_signed(x, z))
+        Some(self.view_quad_of(cut)?.contains_signed(x, z))
+    }
+
+    /// The view quad of the cut on screen ([`RoomState::view_quad_of`]).
+    pub fn view_quad(&self) -> Option<&Zone> {
+        self.view_quad_of(self.current_cut)
+    }
+
+    /// The view quad of `cut`: the first zone record that reads it
+    /// (`Ccut_searc`), or for the cut whose picture is on screen the record
+    /// a `cut_replace` left it on ([`RoomState::view_list`]).
+    pub fn view_quad_of(&self, cut: usize) -> Option<&Zone> {
+        match self.view_list.filter(|&(shown, _)| shown == cut) {
+            Some((_, at)) => self.zones.get(at),
+            None => (self.zones.iter()).find(|zone| i32::from(zone.cam_from) == cut as i32),
+        }
     }
 
     /// The room's own id.

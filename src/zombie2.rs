@@ -483,6 +483,8 @@ pub const G5_ID: u8 = 0x36;
 /// G5's four tentacles, `Em_37`, whose script is `enemy/37/enemy.lua`:
 /// they ride on the body in the first work.
 pub const G5_ARM_ID: u8 = 0x37;
+/// The `Type` of the work a tentacle makes for its outer boxes.
+const G5_ARM_BOXES: u16 = 8;
 /// The script variables of `enemy/34/enemy.lua` that start as the memory
 /// under G4's work held them (`heap2::Held::g4_counts`): `LEDGE` takes
 /// `+0x236`, and the high byte of `COUNTS` `+0x23b`. A byte nobody knows is 0.
@@ -1451,6 +1453,8 @@ pub enum SlotWrite {
         clear: i32,
         set: i32,
     },
+    /// Bits of its `Be_flg`: `clear` dropped, then `set` raised.
+    BeBits { slot: usize, clear: u32, set: u32 },
 }
 
 impl SlotWrite {
@@ -1459,13 +1463,15 @@ impl SlotWrite {
             SlotWrite::Routines { slot, .. }
             | SlotWrite::Routine { slot, .. }
             | SlotWrite::Var { slot, .. }
-            | SlotWrite::VarBits { slot, .. } => slot,
+            | SlotWrite::VarBits { slot, .. }
+            | SlotWrite::BeBits { slot, .. } => slot,
         }
     }
 
     /// Do the write on the work it names.
-    pub fn apply(&self, work: &mut player2::Work, zombie: &mut Zombie) {
+    pub fn apply(&self, be_flg: &mut u32, work: &mut player2::Work, zombie: &mut Zombie) {
         match *self {
+            SlotWrite::BeBits { clear, set, .. } => *be_flg = (*be_flg & !clear) | set,
             SlotWrite::Routines { routines, .. } => work.routine = routines,
             SlotWrite::Routine { index, value, .. } => {
                 if let Some(routine) = work.routine.get_mut(index) {
@@ -1661,15 +1667,83 @@ pub struct World<'a> {
     /// `L_spl` and `Dir_spl`, as the partner's `Spl_enemy_ck` left them.
     pub l_spl: u32,
     pub dir_spl: u16,
-    /// `splayer_work`'s place, while `fg_status`'s `0x10000000` keeps the
-    /// partner with the player.
-    pub splayer: Option<[i32; 3]>,
-    /// `splayer_work`'s `+0x1D3`, whose `0x80` holds off another bite.
-    pub splayer_damage_cnt: u8,
-    /// A bite on the partner this tick (`FUN_00473100` with 1), with this
-    /// body's facing as it bit, for `Cdir_ck`, and the life it takes when
-    /// not the zombie's 20 (30 under `hard_mode`).
-    pub bite_splayer: Option<(u16, Option<i16>)>,
+    /// `splayer_work`, with a character in it.
+    pub splayer: Option<Splayer>,
+}
+
+/// What an enemy reads of `splayer_work` and writes to it, which goes back to
+/// the partner's character after the enemy's tick.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Splayer {
+    /// `fg_status`'s `0x10000000`: the partner is with the player.
+    pub with_player: bool,
+    pub pos: [i32; 3],
+    /// `Cdir_y`.
+    pub angle: u16,
+    /// `nFloor`.
+    pub floor: u8,
+    /// `Atd[0]`'s `At_w`.
+    pub at_w: u16,
+    pub be_flg: u32,
+    /// `Routine_0` to `Routine_3`.
+    pub routine: [u8; 4],
+    /// `+0x1D3`, whose `0x80` holds off another bite.
+    pub damage_cnt: u8,
+    /// `Life` (`+0x156`).
+    pub life: i16,
+    /// `saved_splayer_health`.
+    pub saved_life: i16,
+}
+
+impl Splayer {
+    /// `Cdir_ck` of a body facing `angle` on the partner.
+    pub fn cdir_ck(&self, angle: u16) -> bool {
+        self.angle.wrapping_sub(angle).wrapping_add(0x400) & 0xFFF < 0x800
+    }
+
+    /// `Spl_life_down` (`0x4F5FE0`) by a body facing `angle`: nothing while
+    /// her `+0x1D3` is set at all, else `down` off her life and the saved one,
+    /// and her stagger. `mode`'s 1 keeps the life at 0, and its 2 takes the
+    /// staggers of the lower table and gives `Cdir_ck`; with neither, a life
+    /// below 0 starts her death and gives 2.
+    pub fn life_down(&mut self, angle: u16, down: i16, mode: u8) -> u8 {
+        if self.damage_cnt != 0 {
+            return 0;
+        }
+        self.life = self.life.wrapping_sub(down);
+        self.saved_life = self.saved_life.wrapping_sub(down);
+        let behind = u8::from(self.cdir_ck(angle));
+        let low = if mode & 2 != 0 { 2 } else { 0 };
+        self.routine = [2, low + behind, 0, 0];
+        if mode & 1 != 0 {
+            if self.life < 0 {
+                self.life = 0;
+                self.saved_life = 0;
+            }
+            return 0;
+        }
+        if mode != 0 {
+            return behind;
+        }
+        if self.life < 0 {
+            self.routine = [3, 0, 0, 0];
+            return 2;
+        }
+        0
+    }
+
+    /// The end of `FUN_00473100` with 1 (the giant spider's bite) and of
+    /// `FUN_004AFF20` (the moth's blow, whose `down` is 0): `Spl_life_down`,
+    /// then `Routine_0` 3 (`FUN_004B0050`) if it gives 2, or the low stagger
+    /// and `+0x1D3`'s `0x80` (`FUN_0045FB00`).
+    pub fn bitten(&mut self, angle: u16, down: i16) {
+        if self.life_down(angle, down, 0) == 2 {
+            self.routine = [3, 0, 0, 0];
+        } else {
+            self.routine = [2, 2 + u8::from(self.cdir_ck(angle)), 0, 0];
+            self.damage_cnt |= 0x80;
+        }
+    }
 }
 
 /// A water area (`aot_set` kind 7) as `Water_ck` reads it from `aot_table`.
@@ -2341,23 +2415,45 @@ impl Em<'_, '_, '_> {
     /// `Em_36` and `Em_37`, which do nothing while the room is stopped and
     /// otherwise count `Damage_cnt` down and leave the rest to their
     /// scripts. Neither has a `Root_ck`, an `Oba_ck_em` or a `Sca_ck_em`.
-    /// `Em_36` ends in `Oba_set_ofs`, which places its boxes (a tentacle has
-    /// none): the body's, which the player's pushes and the shots find,
-    /// and the core's (`Atd[1]`), which the pushes find too (a shot reads
-    /// `Atd[0]` alone), whose `Ofs_x` is the script's and whose place the
-    /// script reads back on the next tick. Its `Oba_ck_hit` from the player
-    /// does nothing, as its `Be_flg` has 4.
+    /// `Em_36` ends in `Oba_set_ofs`, which places its boxes: the body's,
+    /// which the player's pushes and the shots find, and the core's
+    /// (`Atd[1]`), which the pushes find too (a shot reads `Atd[0]` alone),
+    /// whose `Ofs_x` is the script's and whose place the script reads back
+    /// on the next tick. Its `Oba_ck_hit` from the player does nothing, as
+    /// its `Be_flg` has 4.
+    /// `Em_37` has no `Oba_set_ofs`: its script puts its four boxes on its
+    /// parts (`e:set_box`), from their `Workm` as the last draw left them
+    /// (`e:drawn_part_point`) or as its routine has composed them since
+    /// (`e:compose_parts`), and a tentacle's second work (`Type` 8) pushes
+    /// the player out of its own (`e:push_player`).
     fn run_g5(&mut self) {
         if self.world.stopped {
             return;
         }
-        if self.z.damage_cnt & 0x7F != 0 {
+        let arm = self.mover.tick.id == G5_ARM_ID;
+        // `Em_37` runs its `Type` 8 work's boxes before anything else.
+        if (!arm || self.kind() != G5_ARM_BOXES) && self.z.damage_cnt & 0x7F != 0 {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
         self.z.parts = self.mover.posed_parts();
+        if arm {
+            // Its boxes are on the parts as the last draw left them
+            // (`Workm`). One no draw has placed yet keeps its pose's place
+            // here, where the original's is still zero: only on the tick of
+            // its init, when it has no box (`nOba` 0) and the work with its
+            // outer boxes isn't made yet.
+            for (part, posed) in self.z.parts.iter_mut().enumerate() {
+                if let Some(drawn) = self.z.drawn.get(part).copied().flatten() {
+                    *posed = Some(drawn);
+                }
+            }
+        }
         self.script();
         self.z.last_routine = self.work().routine;
+        if arm {
+            return;
+        }
         self.oba_set_ofs();
         if self.mover.tick.id == G5_ID && !self.z.no_oba {
             let core = g5_core_box(
@@ -2369,6 +2465,51 @@ impl Em<'_, '_, '_> {
             self.z.vars[G5_CORE_Z] = core.at[2];
             self.z.more_atd = vec![core];
         }
+    }
+
+    /// `Oba_ck_hit(em, &pPl)`: the player's push out of this body's boxes,
+    /// each in turn, from where the last push left the player's own
+    /// (`Atd[0]` as its `Oba_ck_em2` left it). `Old_x`, `Old_y` and `Old_z`
+    /// are where the last draw found the player.
+    pub(crate) fn push_player(&mut self) -> bool {
+        let Some(body) = self
+            .world
+            .bodies
+            .iter()
+            .find(|body| body.slot == PLAYER_BODY)
+        else {
+            return false;
+        };
+        let mut atd = self.world.pl.atd.unwrap_or(body.atd);
+        let be_flg = self.world.pl.be_flg;
+        let mut pos = self.world.player;
+        let old = self
+            .world
+            .pl
+            .old_box
+            .map(|[x, y, z]| [x, y - i32::from(atd.ofs_y), z]);
+        let count = if self.z.no_oba {
+            0
+        } else {
+            1 + self.z.more_atd.len()
+        };
+        let boxes = std::iter::once(self.z.atd).chain(self.z.more_atd.iter().copied());
+        let mut hit = false;
+        for own in boxes.take(count) {
+            let other = Oba {
+                slot: self.world.slot as u8,
+                be_flg: *self.be_flg,
+                atd: own,
+                pos: self.mover.player.pos,
+            };
+            hit |= oba_hit(&other, be_flg, &mut atd, &mut pos, old);
+        }
+        if hit {
+            self.world.player = pos;
+            self.world.player_moved = true;
+            self.world.pl.atd = Some(atd);
+        }
+        hit
     }
 
     /// `Em_34`, which leaves the rest to its script: `Root_ck` to the player
@@ -3210,10 +3351,29 @@ impl Em<'_, '_, '_> {
     }
 
     fn player_within(&self, angle: u16, within: i32) -> bool {
-        let body = &*self.mover.player;
         let [x, _, z] = self.world.player;
+        self.place_within([x, z], angle, within)
+    }
+
+    /// `Dir_pos_ck` on any place.
+    fn place_within(&self, [x, z]: [i32; 2], angle: u16, within: i32) -> bool {
+        let body = &*self.mover.player;
         let direction = direction_ck(body.pos[0], body.pos[2], x, z);
         (i32::from(direction) + within - i32::from(angle)) & 0xFFF < within * 2
+    }
+
+    /// `splayer_work`, or an empty one with nobody in it.
+    fn splayer(&self) -> Splayer {
+        self.world.splayer.clone().unwrap_or_default()
+    }
+
+    /// Writes `splayer_work`; with nobody in it, nothing keeps what `write`
+    /// does.
+    fn write_splayer<T>(&mut self, write: impl FnOnce(&mut Splayer) -> T) -> T {
+        match self.world.splayer.as_mut() {
+            Some(splayer) => write(splayer),
+            None => write(&mut Splayer::default()),
+        }
     }
 
     /// `Cdir_ck` on the player: they face the same way as this body.
@@ -4064,12 +4224,39 @@ mod tests {
         zombie.drawn.get(part).copied().flatten().map(|m| m.t)
     }
 
+    /// `Spl_life_down` (`0x4F5FE0`) by a body facing half a turn round, so
+    /// from in front: what each mode takes, starts and gives.
+    #[test]
+    fn spl_life_down_by_its_mode() {
+        let hit = |life: i16, damage_cnt: u8, angle: u16, down: i16, mode: u8| {
+            let mut partner = Splayer {
+                life,
+                saved_life: life,
+                damage_cnt,
+                routine: [1, 9, 9, 9],
+                ..Splayer::default()
+            };
+            let result = partner.life_down(angle, down, mode);
+            assert_eq!(partner.damage_cnt, damage_cnt);
+            (result, partner.life, partner.saved_life, partner.routine)
+        };
+        assert_eq!(hit(200, 0, 0x800, 12, 0), (0, 188, 188, [2, 0, 0, 0]));
+        assert_eq!(hit(200, 0, 0, 12, 0), (0, 188, 188, [2, 1, 0, 0]));
+        assert_eq!(hit(5, 0, 0x800, 12, 0), (2, -7, -7, [3, 0, 0, 0]));
+        assert_eq!(hit(5, 0, 0, 12, 1), (0, 0, 0, [2, 1, 0, 0]));
+        assert_eq!(hit(200, 0, 0, 12, 2), (1, 188, 188, [2, 3, 0, 0]));
+        assert_eq!(hit(200, 0, 0x800, 12, 2), (0, 188, 188, [2, 2, 0, 0]));
+        assert_eq!(hit(200, 1, 0, 12, 0), (0, 200, 200, [1, 9, 9, 9]));
+    }
+
     /// What a script writes in another work is done in the order it wrote:
-    /// the routines' dword, one routine, a field, and bits of a field.
+    /// the routines' dword, one routine, a field, bits of a field, and bits
+    /// of its `Be_flg`.
     #[test]
     fn a_scripts_writes_in_another_work_are_done_in_order() {
         let mut work = player2::Work::default();
         let mut zombie = spawned(3, 0, 0);
+        let mut be_flg = 0x10_0009;
         let writes = [
             SlotWrite::Routines {
                 slot: 3,
@@ -4097,26 +4284,32 @@ mod tests {
                 clear: 2,
                 set: 8,
             },
+            SlotWrite::BeBits {
+                slot: 3,
+                clear: 0x10_0000,
+                set: 2,
+            },
         ];
         for write in writes {
             assert_eq!(write.slot(), 3);
-            write.apply(&mut work, &mut zombie);
+            write.apply(&mut be_flg, &mut work, &mut zombie);
         }
         assert_eq!(work.routine, [1, 9, 7, 0]);
         assert_eq!((zombie.vars()[4], zombie.vars()[7]), (0x1000, 12));
+        assert_eq!(be_flg, 0xB);
         // A routine or a field there isn't is left alone.
         let none = SlotWrite::Routine {
             slot: 3,
             index: 4,
             value: 1,
         };
-        none.apply(&mut work, &mut zombie);
+        none.apply(&mut be_flg, &mut work, &mut zombie);
         let none = SlotWrite::Var {
             slot: 3,
             index: VARS,
             value: 1,
         };
-        none.apply(&mut work, &mut zombie);
+        none.apply(&mut be_flg, &mut work, &mut zombie);
         assert_eq!(work.routine, [1, 9, 7, 0]);
     }
 

@@ -887,16 +887,11 @@ pub fn list_at(sca: &Sca, mask: u16, x: i32, z: i32, radius: i32, floor: u8) -> 
 
 /// What `Sca_ck_info` returns for [`list_at`]'s records when it pushes
 /// nothing: 1 for a box or a rounded box, and for a triangle, a diamond or a
-/// circle that holds the point once grown by `radius`, 3 for a climb, 4 for a
-/// drop, and 8 and 0x10 for shapes 11 and 12, all or-ed together.
-pub fn info_flags(sca: &Sca, mask: u16, x: i32, z: i32, radius: i32, floor: u8) -> u16 {
-    info_flags_for(sca, mask, [x, z], [x, z], radius, floor)
-}
-
-/// [`info_flags`] as `Parts_down` gets it: the records are found by the
-/// point, but the triangles, the diamond and the circle (`Sca_ck_naname_*`,
-/// `Sca_ck_hishi`, `Sca_ck_circle`) test `body`, the `Atd[0]` of the work
-/// being processed (`DWORD_00988628 + 0x84`), not the point.
+/// circle that holds `body` once grown by `radius`, 3 for a climb, 4 for a
+/// drop, and 8 and 0x10 for shapes 11 and 12, all or-ed together. The records
+/// are found by the point, but those shapes (`Sca_ck_naname_*`,
+/// `Sca_ck_hishi`, `Sca_ck_circle`) test the `Atd[0]` of the work being
+/// processed (`DWORD_00988628 + 0x84`), not the point.
 pub fn info_flags_for(
     sca: &Sca,
     mask: u16,
@@ -1179,7 +1174,8 @@ mod tests {
     #[test]
     fn sca_ck_info_ors_the_flags_of_the_records_in_reach() {
         let at = |records: Vec<ScaRect>, x: i32| {
-            info_flags(&room(records), PLAYER_MASK, x, 1500, 800, 0)
+            let point = [x, 1500];
+            info_flags_for(&room(records), PLAYER_MASK, point, point, 800, 0)
         };
         assert_eq!(at(vec![record(0)], 1500), 1);
         assert_eq!(at(vec![record(9)], 1500), 3);

@@ -134,6 +134,24 @@ fn point_within([x0, z0]: [i32; 2], [x1, z1]: [i32; 2], within: i32) -> bool {
     (root as u32) < within as u32
 }
 
+/// `Sca_ck_info` with no push at `point`, for a work whose `Atd[0]` is at
+/// `body`: its answer, and the records it lists, from 1.
+fn sca_ck_info(
+    sca: &crate::state::Sca,
+    point: [i32; 2],
+    body: [i32; 2],
+    floor: i32,
+    mask: u16,
+    radius: i32,
+) -> (u16, Vec<usize>) {
+    let floor = (floor & 0x1F) as u8;
+    let list = crate::sca::list_at(sca, mask, point[0], point[1], radius, floor);
+    (
+        crate::sca::info_flags_for(sca, mask, point, body, radius, floor),
+        list.into_iter().map(|record| record + 1).collect(),
+    )
+}
+
 /// The floor `e:sca_touch` asks `Sca_ck_info` on: the body's own, or the one
 /// the script names, by its low five bits as `Sca_ck_info`'s callers shift
 /// by them (`1 << (nFloor & 0x1f)`).
@@ -585,18 +603,12 @@ impl UserData for Api {
         methods.add_method_mut(
             "sca_ck_info",
             |_, e, (x, z, floor, mask, radius): (i32, i32, i32, i64, i32)| {
-                let room = e.em().mover.tick.room;
-                Ok(room.sca.as_ref().map_or_else(
+                let em = e.em();
+                let [bx, _, bz] = em.z.atd.at;
+                let sca = em.mover.tick.room.sca.as_ref();
+                Ok(sca.map_or_else(
                     || (0, Vec::new()),
-                    |sca| {
-                        let floor = (floor & 0x1F) as u8;
-                        let mask = mask as u16;
-                        let list = crate::sca::list_at(sca, mask, x, z, radius, floor);
-                        (
-                            crate::sca::info_flags(sca, mask, x, z, radius, floor),
-                            list.into_iter().map(|record| record + 1).collect(),
-                        )
-                    },
+                    |sca| sca_ck_info(sca, [x, z], [bx, bz], floor, mask as u16, radius),
                 ))
             },
         );
@@ -1286,6 +1298,12 @@ impl UserData for Api {
         methods.add_method_mut("player_within", |_, e, (angle, within): (i64, i32)| {
             Ok(e.em().player_within(angle as u16, within))
         });
+        methods.add_method_mut(
+            "place_within",
+            |_, e, (x, z, angle, within): (i32, i32, i64, i32)| {
+                Ok(e.em().place_within([x, z], angle as u16, within))
+            },
+        );
 
         // Parts leaving the body.
         methods.add_method_mut(
@@ -2113,6 +2131,17 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        methods.add_method_mut(
+            "slot_be_bits",
+            |_, e, (slot, clear, set): (usize, i64, i64)| {
+                e.em().world.slot_writes.push(super::SlotWrite::BeBits {
+                    slot,
+                    clear: clear as u32,
+                    set: set as u32,
+                });
+                Ok(())
+            },
+        );
         // `enemy_work[0]`'s `Pos_x`, `Pos_y` and `Pos_z`.
         methods.add_method_mut("work0_pos", |_, e, ()| {
             let pos = e.em().world.work0.as_ref().map(|work0| work0.pos);
@@ -2183,6 +2212,56 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        // Add to a part's own rotation (`+0x68`): it stays until a frame of
+        // its clip writes the part again, and a blend eases out of it.
+        methods.add_method_mut(
+            "turn_part",
+            |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
+                let by = [x as i16, y as i16, z as i16];
+                e.em().mover.player.anim.rotate_joints(vec![(part, by)]);
+                Ok(())
+            },
+        );
+        // Every part's `Workm` composed from the root on this tick's pose,
+        // as `Em37_trans` does before the draw: whole, whatever the draw
+        // scales or hides. `drawn_part_point` reads them from then on.
+        methods.add_method_mut("compose_parts", |_, e, ()| {
+            let em = e.em();
+            em.z.parts = em.mover.posed_parts();
+            Ok(())
+        });
+        // One of this body's boxes (`Atd[which]`), put at a place with a
+        // width (`At_w`, `At_d`, `W` and `D`) and a height (`At_h`).
+        methods.add_method_mut(
+            "set_box",
+            |_, e, (which, x, y, z, width, height): (usize, i32, i32, i32, u16, u16)| {
+                let body = &mut *e.em().z;
+                let placed = Atd {
+                    ofs_x: 0,
+                    ofs_y: 0,
+                    at_w: width,
+                    at_h: height,
+                    w: width,
+                    at: [x, y, z],
+                };
+                if which == 0 {
+                    body.atd = Atd {
+                        ofs_x: body.atd.ofs_x,
+                        ofs_y: body.atd.ofs_y,
+                        ..placed
+                    };
+                } else {
+                    if body.more_atd.len() < which {
+                        body.more_atd.resize(which, Atd::default());
+                    }
+                    body.more_atd[which - 1] = placed;
+                }
+                Ok(())
+            },
+        );
+        // `Oba_ck_hit(em, &pPl)`: the player's push out of this body's
+        // boxes, and whether any touched.
+        methods.add_method_mut("push_player", |_, e, ()| Ok(e.em().push_player()));
         // A part's own rotation this tick (`+0x68`).
         methods.add_method_mut("part_rot", |_, e, part: usize| {
             let em = e.em();
@@ -2201,17 +2280,60 @@ impl UserData for Api {
         methods.add_method_mut("dir_spl", |_, e, ()| Ok(e.em().world.dir_spl));
         // `splayer_work`'s place, or nothing while the partner isn't with the player.
         methods.add_method_mut("splayer_pos", |_, e, ()| {
-            let at = e.em().world.splayer;
+            let splayer = e.em().world.splayer.as_ref();
+            let at = splayer.filter(|s| s.with_player).map(|s| s.pos);
+            Ok((at.map(|p| p[0]), at.map(|p| p[1]), at.map(|p| p[2])))
+        });
+        // `splayer_work`'s place whatever `fg_status` says: an enemy goes on
+        // after a partner who stopped following.
+        methods.add_method_mut("splayer_work_pos", |_, e, ()| {
+            let at = e.em().world.splayer.as_ref().map(|s| s.pos);
             Ok((at.map(|p| p[0]), at.map(|p| p[1]), at.map(|p| p[2])))
         });
         methods.add_method_mut("splayer_damage_cnt", |_, e, ()| {
-            Ok(e.em().world.splayer_damage_cnt)
+            Ok(e.em().splayer().damage_cnt)
+        });
+        methods.add_method_mut("splayer_life", |_, e, ()| Ok(e.em().splayer().life));
+        methods.add_method_mut("splayer_floor", |_, e, ()| Ok(e.em().splayer().floor));
+        methods.add_method_mut("splayer_at_w", |_, e, ()| Ok(e.em().splayer().at_w));
+        methods.add_method_mut("splayer_routine", |_, e, index: i64| {
+            Ok(e.em().splayer().routine[routine_index(index)?])
+        });
+        methods.add_method_mut("cdir_splayer", |_, e, ()| {
+            let em = e.em();
+            let angle = em.mover.player.angle;
+            Ok(em.splayer().cdir_ck(angle))
+        });
+        methods.add_method_mut("splayer_life_down", |_, e, (down, mode): (i16, u8)| {
+            let em = e.em();
+            let angle = em.mover.player.angle;
+            Ok(em.write_splayer(|s| s.life_down(angle, down, mode)))
+        });
+        methods.add_method_mut("splayer_set_routine", |_, e, r: (i64, i64, i64, i64)| {
+            let routine = [r.0 as u8, r.1 as u8, r.2 as u8, r.3 as u8];
+            e.em().write_splayer(|s| s.routine = routine);
+            Ok(())
+        });
+        methods.add_method_mut("splayer_set_damage_cnt", |_, e, value: i64| {
+            e.em().write_splayer(|s| s.damage_cnt = value as u8);
+            Ok(())
+        });
+        methods.add_method_mut("splayer_or_be_flg", |_, e, bits: i64| {
+            e.em().write_splayer(|s| s.be_flg |= bits as u32);
+            Ok(())
+        });
+        methods.add_method_mut("set_splayer_angle", |_, e, angle: i64| {
+            e.em().write_splayer(|s| s.angle = angle as u16 & 0xFFF);
+            Ok(())
         });
         // `FUN_00473100(w, 1, reach)` past its tests: the partner is bitten
-        // (`character2`'s `spl_bitten`).
+        // (`Splayer::bitten`).
         methods.add_method_mut("bite_splayer", |_, e, down: Option<i16>| {
             let em = e.em();
-            em.world.bite_splayer = Some((em.mover.player.angle, down));
+            let hard = em.world.difficulty.hard;
+            let down = down.unwrap_or(if hard { 30 } else { 20 });
+            let angle = em.mover.player.angle;
+            em.write_splayer(|s| s.bitten(angle, down));
             Ok(())
         });
         methods.add_method_mut("enemies", |_, e, ()| Ok(e.em().world.enemies));
@@ -2462,6 +2584,31 @@ mod tests {
         assert_eq!(sca_hit(None, &[], inside, 0x600).0, 0);
         let beside = [-18673 + 601, -1000, BOX_AT_Z];
         assert_eq!(sca_hit(None, &objects, beside, 0x600).0, 0);
+    }
+
+    /// Room 201's pillar, the one circle a giant spider's masks find: listed
+    /// by the point asked, it counts by where the body's `Atd[0]` is.
+    #[test]
+    fn sca_ck_info_counts_a_circle_by_the_body() {
+        let sca = crate::state::Sca {
+            records: vec![crate::state::ScaRect {
+                x: -20510,
+                z: -22400,
+                width: 1762,
+                depth: 1762,
+                id: 0xFC06,
+                kind: 0xFFFF,
+                floor: 1,
+            }],
+            ..crate::state::Sca::default()
+        };
+        let middle = [-19629, -21519];
+        // Inside the outline grown by 800, and off the grown circle.
+        let corner = [-21200, -23090];
+        let ask = |point, body| sca_ck_info(&sca, point, body, 0, 0x400, 800);
+        assert_eq!(ask(corner, middle), (1, vec![1]));
+        assert_eq!(ask(middle, corner), (0, vec![1]));
+        assert_eq!(ask([-19629, -10000], middle), (0, vec![]));
     }
 
     /// The names a source registers through `add_method`, `add_function` or
@@ -4572,6 +4719,16 @@ mod tests {
         function e:player_at_w() return 450 end
         function e:player_floor() return 0 end
         function e:pl_routine(i) return w.pl[i] end
+        w.spl = SPL or { [0] = 1, 0, 0, 0 }
+        w.spl_life = 200
+        function e:splayer_work_pos() return e:splayer_pos() end
+        function e:splayer_at_w() return 250 end
+        function e:splayer_floor() return SPL_FLOOR or 0 end
+        function e:splayer_routine(i) return w.spl[i] end
+        function e:splayer_life_down(down, mode)
+            w.spl_life = w.spl_life - down
+            w.spl_mode = mode
+        end
         function e:kill() w.be = 0; w.r = { [0] = 0, 0, 0, 0 }; w.died = 1 end
         function e:pl_life_down(down)
             w.pl_life = w.pl_life - down
@@ -4595,12 +4752,14 @@ mod tests {
                  timer = w.timers[0], drawn = drawn, t21c = w.vars[0] or 0,
                  wobble = w.vars[1] or 0, rate = w.vars[4] or 0, pos_y = w.pos[2],
                  effects = w.bloods, sounds = #w.sounds, died = w.died, pl0 = w.pl[0],
-                 pl_life = w.pl_life, pl_dc = w.pl_dc, bit = w.vars[2] or 0 }}"
+                 pl_life = w.pl_life, pl_dc = w.pl_dc, bit = w.vars[2] or 0,
+                 spl_life = w.spl_life, spl_mode = w.spl_mode or -1,
+                 to_partner = w.vars[7] or 0 }}"
         ))
         .eval::<mlua::Table>()
         .map(|table| {
             let fields = "r0 r1 r2 r3 life be kind angle spd spd_y timer drawn t21c wobble \
-                rate pos_y effects sounds died pl0 pl_life pl_dc bit"
+                rate pos_y effects sounds died pl0 pl_life pl_dc bit spl_life spl_mode to_partner"
                 .split_whitespace()
                 .map(|name| (name.to_string(), table.get::<i64>(name).unwrap()))
                 .collect();
@@ -4662,6 +4821,72 @@ mod tests {
         assert_eq!((young.get("pl0"), young.get("pl_dc")), (2, 0x80));
         assert_eq!((young.get("pl_life"), young.get("bit")), (199, 1));
         assert_eq!(young.get("angle"), 0x800);
+    }
+
+    /// The wait picks the nearer of the player and the partner with them
+    /// (`+0x218`), the partner when they're as near.
+    #[test]
+    fn a_young_spider_goes_after_the_nearer_of_the_two() {
+        let after = |setup: &str| {
+            let setup = format!("DIST = 3000; {setup}");
+            run_young(0x2002, &[0; 16], 2, &setup).get("to_partner")
+        };
+        assert_eq!(after("SPLAYER = { 0, 0, 0 }; L_SPL = 0x400007D0"), 1);
+        assert_eq!(after("SPLAYER = { 0, 0, 0 }; L_SPL = 0x40000BB8"), 1);
+        assert_eq!(after("SPLAYER = { 0, 0, 0 }; L_SPL = 0x40000BB9"), 0);
+        assert_eq!(after("L_SPL = 0x400007D0"), 0);
+    }
+
+    /// The jump at the partner is by the whole of `L_spl`, signed: the spider
+    /// first on their list never makes it, and the second always does.
+    #[test]
+    fn a_young_spider_jumps_at_the_partner_by_the_signed_l_spl() {
+        let jumps = |l_spl: &str, more: &str| {
+            let setup = format!(
+                "TARGET = 0; SPLAYER = {{ 0, 0, 0 }}; L_SPL = {l_spl}; VARS = {{ [7] = 1 }}
+                 ROUTINES = {{ [0] = 1, 1, 0, 1 }} {more}"
+            );
+            run_young(0x2002, &[0; 16], 1, &setup).get("r1") == 3
+        };
+        assert!(!jumps("0x40000320", ""));
+        assert!(jumps("0x80002710", ""));
+        assert!(jumps("0xC0002710", ""));
+        assert!(jumps("0x7CF", ""));
+        assert!(!jumps("0x7D0", ""));
+        assert!(!jumps("0x80002710", "SPLAYER_DC = 0x80"));
+    }
+
+    /// The jump that misses the player bites the partner with them for 1
+    /// (`Spl_life_down` with 1), once.
+    #[test]
+    fn a_young_spider_bites_the_partner() {
+        let jump = "SPLAYER = { 0, 0, 0 }; L_SPL = 0x80000103; ROUTINES = { [0] = 1, 3, 1, 0 }
+                    POS = { 0, -900, 0 }";
+        let young = run_young(0x2002, &[0; 16], 2, jump);
+        assert_eq!((young.get("spl_life"), young.get("spl_mode")), (199, 1));
+        assert_eq!((young.get("pl_life"), young.get("pl_dc")), (200, 0));
+        assert_eq!((young.get("bit"), young.get("angle")), (1, 0x800));
+        // Their `At_w` and 10 is as far as it reaches.
+        let far = jump.replace("0x80000103", "0x80000104");
+        assert_eq!(run_young(0x2002, &[0; 16], 1, &far).get("bit"), 0);
+        let hurt = format!("{jump} SPLAYER_DC = 0x80");
+        assert_eq!(run_young(0x2002, &[0; 16], 1, &hurt).get("bit"), 0);
+    }
+
+    /// The partner kills one they walk or run over, on its floor.
+    #[test]
+    fn a_young_spider_dies_under_the_partner() {
+        let dies = |more: &str| {
+            let setup = format!(
+                "SPLAYER = {{ 0, 0, 0 }}; L_SPL = 0x400001F3; VARS = {{ [0] = 9 }}
+                 ROUTINES = {{ [0] = 1, 1, 0, 1 }}; SPL = {{ [0] = 1, 1, 0, 0 }}; {more}"
+            );
+            run_young(0x2002, &[0; 16], 1, &setup).get("r0") == 3
+        };
+        assert!(dies(""));
+        assert!(!dies("SPL = { [0] = 1, 0, 0, 0 }"));
+        assert!(!dies("L_SPL = 0x400001F4"));
+        assert!(!dies("SPL_FLOOR = 1"));
     }
 
     /// Off the floor it falls at up to 800 a tick and lands on `Ground`.
@@ -7004,6 +7229,157 @@ mod tests {
         }
     }
 
+    /// The grenade launcher's flame rounds (0xA) on the zombies, lib/zombie.lua.
+    mod flame_rounds_zombie {
+        use super::smg_flame_zombie::{effects, tick};
+
+        /// A body on fire and alight, walking far from the player: `Life` and
+        /// what a burn's kill writes.
+        const WALKER: &str =
+            "w.r = { [0] = 1, 1, 1, 0 }; w.kind = 0x80; w.flags = 0x800; w.dist = 20000
+            function e:life() return w.life end
+            function e:set_life(v) w.life = v end
+            function e:set_damage_no(v) w.no = v end
+            function e:damage_cnt() return w.cnt or 0 end
+            function e:set_damage_cnt(v) w.cnt = v end";
+
+        /// `0x52703c`, the flame rounds' row of `Em10_Damage`'s table, is
+        /// `Em10Dm01` for `Damage_no` 0 to 2, the round itself: clip 4 (hokan
+        /// 3), and with `Routine_1` 0xA `FUN_00456780` on a body not yet
+        /// burnt, with its darker parts, and `+0x21a |= 0x800`. The other
+        /// cells, the blast's, are `Em10Dm00`, which lights nothing until
+        /// the body is staggered (`At_obj_no` 1) and it hands over to
+        /// `Em10Dm01`.
+        #[test]
+        fn a_flame_round_knocks_a_zombie_back_and_lights_it() {
+            let result = "w.clip[1], w.clip[3], w.kind, w.flags, w.burns, w.r[2]";
+            assert_eq!(tick("w.r[1] = 0xA", result), [4, 3, 0x80, 0x800, 1, 1]);
+            // The hit's blood and the first of the knock-back's, then the fire.
+            let (blood, flames) = effects("w.r[1] = 0xA");
+            assert_eq!(blood.len(), 2);
+            assert_eq!(
+                flames,
+                [
+                    vec![10000, 0, 0, 0, 0],
+                    vec![5000, 3, 0, 200, 0],
+                    vec![5096, 6, 0, -200, 0],
+                ]
+            );
+            // Every cell of the row: `Em10Dm00` keeps the walk's clip (0).
+            for no in 0..9 {
+                let hit = format!("w.r[1] = 0xA; w.no = {no}");
+                let cell = tick(&hit, "w.clip[1], w.kind, w.flags");
+                let expected = if no < 3 { [4, 0x80, 0x800] } else { [0, 0, 0] };
+                assert_eq!(cell, expected, "Damage_no {no}");
+            }
+            let staggered = "w.r[1] = 0xA; w.no = 4; w.vars[3] = 1";
+            assert_eq!(
+                tick(staggered, "w.clip[1], w.kind, w.flags"),
+                [4, 0x80, 0x800]
+            );
+            let burnt = tick("w.r[1] = 0xA; w.kind = 0x80", "w.flags, w.burns");
+            assert_eq!(burnt, [0, 0]);
+            // The handgun's row has `Em10Dm00` in the same cell.
+            assert_eq!(tick("w.r[1] = 2", "w.clip[1], w.kind"), [0, 0]);
+        }
+
+        /// `FUN_00457d10`, a hit while crawling, lights for the round and for
+        /// its blast; `FUN_00457e60`, a hit while getting up, only for the
+        /// round (`Damage_no` under 3).
+        #[test]
+        fn a_flame_round_lights_a_crawler_and_a_rising_zombie() {
+            let crawler = tick("w.kind = 1; w.r[1] = 0xA; w.no = 7", "w.kind, w.flags");
+            assert_eq!(crawler, [0x81, 0x800]);
+            let rising = |no: u8| {
+                tick(
+                    &format!("w.flags = 0x10; w.r[1] = 0xA; w.no = {no}"),
+                    "w.kind, w.flags, w.timers[3]",
+                )
+            };
+            assert_eq!(rising(2), [0x80, 0x810, 0x18]);
+            assert_eq!(rising(3), [0, 0x10, 0x18]);
+            // `Em10_Damage` gets a lying body up (`1, 5, 6`) before it reads
+            // `Routine_1` for the table, so no round lights it.
+            let lying = tick(
+                "w.flags = 2; w.r[1] = 0xA",
+                "w.r[0], w.r[1], w.r[2], w.kind, w.flags & 0x800, w.burns",
+            );
+            assert_eq!(lying, [1, 5, 6, 0, 0, 0]);
+        }
+
+        /// `0x527324`, the flame rounds' row of `funcs_458795`, is
+        /// `FUN_004587b0` in every cell, which calls `FUN_00456780` on a body
+        /// not yet burnt, as do `FUN_00458bf0` (crawling), `FUN_00459b60`
+        /// (getting up) and `Em10_Die`'s lying body; none sets it alight.
+        #[test]
+        fn a_flame_rounds_kill_lights_every_death() {
+            for setup in ["", "w.kind = 1", "w.flags = 0x10", "w.flags = 2"] {
+                for no in 0..9 {
+                    let dying = format!("w.r = {{ [0] = 3, 0xA, 0, 0 }}; w.no = {no}; {setup}");
+                    let (_, flames) = effects(&dying);
+                    assert_eq!(flames.len(), 3, "{setup}, Damage_no {no}");
+                    let r = tick(&dying, "w.kind & 0x80, w.flags & 0x800, w.burns");
+                    assert_eq!(r, [0x80, 0, 1], "{setup}, Damage_no {no}");
+                    let (_, flames) = effects(&format!("{dying}; w.kind = w.kind | 0x80"));
+                    assert_eq!(flames.len(), 0, "{setup}, Damage_no {no}");
+                }
+            }
+        }
+
+        /// `FUN_00452ba0`'s burns: a body alight loses one life on the ticks
+        /// where the count `Em_Zombie` keeps at `+0x236` is a multiple of 8,
+        /// and the count goes up after every tick's routine.
+        #[test]
+        fn a_zombie_alight_burns_every_eighth_tick() {
+            let burn = |ticks: u8| {
+                tick(
+                    &format!("{WALKER}; w.life = 50; w.vars[13] = {ticks}"),
+                    "w.life, w.vars[13], w.r[0]",
+                )
+            };
+            assert_eq!(burn(8), [49, 9, 1]);
+            assert_eq!(burn(9), [50, 10, 1]);
+            assert_eq!(burn(15), [50, 16, 1]);
+            assert_eq!(burn(16), [49, 17, 1]);
+            let out = tick(
+                &format!("{WALKER}; w.life = 50; w.vars[13] = 8; w.flags = 0"),
+                "w.life",
+            );
+            assert_eq!(out, [50], "burnt, but no longer alight");
+        }
+
+        /// The burn that takes `Life` under 0 starts `Em10_Die` as a flame
+        /// round's kill (`3, 0xA`), or an acid round's (`3, 0xB`) when
+        /// `+0x21a` has 0x1000, with `Damage_no` 4, `Damage_cnt |= 0x80` and
+        /// `+0x21a |= 0x2000`, by which `FUN_004587b0` falls on its back.
+        #[test]
+        fn the_burns_kill_a_zombie_as_a_flame_rounds_hit() {
+            let result = "w.r[0], w.r[1], w.r[2], w.no, w.cnt, w.flags, w.life";
+            let dead = tick(&format!("{WALKER}; w.life = 0; w.vars[13] = 8"), result);
+            assert_eq!(dead, [3, 0xA, 0, 4, 0x80, 0x2800, -1]);
+            let acid = tick(
+                &format!("{WALKER}; w.life = 0; w.vars[13] = 8; w.flags = 0x1800"),
+                "w.r[0], w.r[1], w.flags",
+            );
+            assert_eq!(acid, [3, 0xB, 0x3800]);
+            // The chase (`FUN_00453240`) burns the same way.
+            let chasing = tick(
+                &format!("{WALKER}; w.r[1] = 2; w.life = 0; w.vars[13] = 8"),
+                result,
+            );
+            assert_eq!(chasing, [3, 0xA, 0, 4, 0x80, 0x2800, -1]);
+            // `FUN_004587b0`: `Rnd & 1` would have it fall forward (clip 2).
+            let fall = |flags: u32| {
+                tick(
+                    &format!("w.r = {{ [0] = 3, 0xA, 0, 0 }}; w.rnds = {{ 1 }}; w.flags = {flags}"),
+                    "w.clip[1]",
+                )
+            };
+            assert_eq!(fall(0), [2]);
+            assert_eq!(fall(0x2000), [1]);
+        }
+    }
+
     /// The sub-machine gun's (0xF) and the flamethrower's (0x10) hits on the lickers and the dog.
     mod smg_flame_licker_dog {
         // SMG_FLAME_LICKER_DOG_TESTS
@@ -7150,6 +7526,7 @@ mod tests {
                  function e:joint() return false end
                  function e:pos() return 0, 0, 0 end
                  function e:hard_mode() return HARD or false end
+                 function e:splayer_pos() end
                  {setup}
                  {script}
                  update(e)
@@ -7220,6 +7597,7 @@ mod tests {
                 "local w = {{ spd = {{ 0, 0, 0 }}, timers = {{}}, r = {{ [0] = 0, 0, 0, 0 }} }}
                  local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
                  function e:hard_mode() return {hard} end
+                 function e:splayer_pos() end
                  function e:routine(i) return w.r[i] end
                  function e:set_routine(i, v) w.r[i] = v end
                  function e:speed() return w.spd[1], w.spd[2], w.spd[3] end
@@ -7248,6 +7626,161 @@ mod tests {
             for (hard, down) in [(false, 0xC), (true, 0x18)] {
                 let r = dog_locals(hard, "R = { bite_ck(e), w.down }");
                 assert_eq!(r, [1, down], "hard {hard}");
+            }
+        }
+
+        /// Beside the player with the partner within the jaws' reach, after
+        /// `setup`: `bite_ck`'s answer, the damage and mode of
+        /// `Spl_life_down`, the partner's routines, `+0x1D3` and `Be_flg`,
+        /// and the dog's `Routine_2`.
+        fn bitten_partner(hard: bool, setup: &str) -> Vec<i64> {
+            let body = format!(
+                "local s = {{ life = 200, r = {{ 1, 0, 0, 0 }}, cnt = 0, be = 1, behind = false }}
+                 w.vars = {{}}
+                 function e:var(i) return w.vars[i] or 0 end
+                 function e:set_var(i, v) w.vars[i] = v end
+                 function e:point_within(x, z, px) return px == 500 end
+                 function e:splayer_pos() return 500, 0, 0 end
+                 function e:splayer_life() return s.life end
+                 function e:splayer_damage_cnt() return s.cnt end
+                 function e:cdir_splayer() return s.behind end
+                 function e:splayer_life_down(d, mode)
+                     s.life, w.down, w.mode = s.life - d, d, mode
+                     return s.life < 0 and 2 or 0
+                 end
+                 function e:splayer_set_routine(a, b) s.r = {{ a, b }} end
+                 function e:splayer_set_damage_cnt(v) s.cnt = v end
+                 function e:splayer_or_be_flg(v) s.be = s.be | v end
+                 {setup}
+                 local bit = bite_ck(e)
+                 R = {{ bit, w.down or -1, w.mode or -1, s.r[1], s.r[2], s.cnt, s.be, w.r[2] }}"
+            );
+            dog_locals(hard, &body)
+        }
+
+        /// `FUN_0045f7f0(e, 1)`: the jaws that miss the player take 0xC (0x18
+        /// under HARD) from the partner with them, who staggers from in front
+        /// or behind and can't be bitten again.
+        #[test]
+        fn a_dogs_leap_bites_the_partner_when_it_misses_the_player() {
+            let front = [1, 0xC, 0, 2, 2, 0x80, 1, 3];
+            assert_eq!(bitten_partner(false, ""), front);
+            let hard = [1, 0x18, 0, 2, 2, 0x80, 1, 3];
+            assert_eq!(bitten_partner(true, ""), hard);
+            let behind = [1, 0xC, 0, 2, 3, 0x80, 1, 3];
+            assert_eq!(bitten_partner(false, "s.behind = true"), behind);
+            let missed = [0, -1, -1, 1, 0, 0, 1, 0];
+            let alone = "function e:splayer_pos() end";
+            assert_eq!(bitten_partner(false, alone), missed);
+            let hurt = [0, -1, -1, 1, 0, 0x80, 1, 0];
+            assert_eq!(bitten_partner(false, "s.cnt = 0x80"), hurt);
+            // The player in reach is bitten first, and the partner isn't.
+            let both = "function e:point_within() return true end";
+            assert_eq!(bitten_partner(false, both)[..3], [1, 0xC, -1]);
+        }
+
+        /// The bite that takes the partner's last life starts their death. From
+        /// in front, by a dog that was after the player (`+0x227` 0), it
+        /// answers 2 and holds them as it would the player (`+0x1D3` 0xFF,
+        /// `Be_flg`'s 10).
+        #[test]
+        fn a_dogs_bite_kills_the_partner() {
+            let after_partner = "s.life = 5 w.vars[24] = 1";
+            let killed = [1, 0xC, 0, 3, 0, 0, 1, 3];
+            assert_eq!(bitten_partner(false, after_partner), killed);
+            assert_eq!(bitten_partner(false, "s.life = 5 s.behind = true"), killed);
+            let held = [2, 0xC, 0, 1, 0, 0xFF, 11, 0];
+            assert_eq!(bitten_partner(false, "s.life = 5"), held);
+        }
+
+        /// `FUN_0045fb90`: the partner when the dog is first on their list, or
+        /// second, nearer them than the player, and they have over 0x14 of
+        /// life; never when they aren't with the player.
+        #[test]
+        fn a_dog_goes_after_the_partner_by_their_list() {
+            let after = |with: bool, l_spl: u32, life: i32| -> i64 {
+                let at = if with { "return 0, 0, 0" } else { "" };
+                let body = format!(
+                    "w.vars = {{ [24] = 1 }}
+                     function e:var(i) return w.vars[i] or 0 end
+                     function e:set_var(i, v) w.vars[i] = v end
+                     function e:splayer_pos() {at} end
+                     function e:splayer_life() return {life} end
+                     function e:l_spl() return {l_spl} end
+                     function e:distance() return 3000 end
+                     choose_target(e)
+                     R = {{ w.vars[24] }}"
+                );
+                dog_locals(false, &body)[0]
+            };
+            assert_eq!(after(true, 1 << 30 | 9000, 200), 1);
+            assert_eq!(after(false, 1 << 30 | 9000, 200), 0);
+            assert_eq!(after(true, 2 << 30 | 2999, 0x15), 1);
+            assert_eq!(after(true, 2 << 30 | 2999, 0x14), 0);
+            assert_eq!(after(true, 2 << 30 | 3000, 200), 0);
+            assert_eq!(after(true, 3 << 30 | 10, 200), 0);
+            assert_eq!(after(true, 10, 200), 0);
+        }
+
+        /// A dog circling as one of a pack (0x45CC44) measures its target's
+        /// way by their `Pos_y` where the z belongs, whoever it is after.
+        #[test]
+        fn a_circling_dog_takes_its_targets_height_for_a_z() {
+            for (partner, aim) in [(0, [11, 22]), (1, [44, 55])] {
+                let body = format!(
+                    "w.vars = {{ [24] = {partner}, [17] = 5 }} w.aims = {{}}
+                     function e:var(i) return w.vars[i] or 0 end
+                     function e:set_var(i, v) w.vars[i] = v end
+                     function e:player_pos() return 11, 22, 33 end
+                     function e:splayer_work_pos() return 44, 55, 66 end
+                     function e:goto_ck(x, z) w.aims[#w.aims + 1] = {{ x, z }} return 0 end
+                     w.r[3] = 1
+                     CHASE[3](e)
+                     R = w.aims[2]"
+                );
+                assert_eq!(dog_locals(false, &body), aim, "partner {partner}");
+            }
+        }
+
+        /// `normal_0B` (0x45DA10) goes to the partner with the player when
+        /// their life is 0 exactly, and to the player otherwise.
+        #[test]
+        fn a_restless_dog_goes_to_a_partner_with_no_life_left() {
+            let goal = |life: i32, with: bool| {
+                let at = if with { "return 44, 55, 66" } else { "" };
+                let body = format!(
+                    "w.vars, w.r[2] = {{}}, 1
+                     function e:var(i) return w.vars[i] or 0 end
+                     function e:player_pos() return 11, 22, 33 end
+                     function e:splayer_pos() {at} end
+                     function e:splayer_life() return {life} end
+                     function e:root_ck(x, z) R = {{ x, z }} end
+                     normal_0b(e)"
+                );
+                dog_locals(false, &body)
+            };
+            assert_eq!(goal(0, true), [44, 66]);
+            assert_eq!(goal(1, true), [11, 33]);
+            assert_eq!(goal(-1, true), [11, 33]);
+            assert_eq!(goal(0, false), [11, 33]);
+        }
+
+        /// A dog that dies in its leap staggers the player it was after
+        /// (0x45EFA0), and nobody when it was after the partner.
+        #[test]
+        fn a_dog_that_dies_in_its_leap_staggers_only_the_player() {
+            for (partner, staggers) in [(0, 1), (1, 0)] {
+                let body = format!(
+                    "w.vars = {{ [AIR] = 1, [LEAPT] = 1, [TO_PARTNER] = {partner} }} w.hurt = 0
+                     function e:var(i) return w.vars[i] or 0 end
+                     function e:set_var(i, v) w.vars[i] = v end
+                     function e:rnd() return 1 end
+                     function e:pl_set_routine() w.hurt = w.hurt + 1 end
+                     function e:splayer_set_routine() w.hurt = w.hurt + 10 end
+                     die_leap(e)
+                     R = {{ w.r[2], w.hurt }}"
+                );
+                assert_eq!(dog_locals(false, &body), [1, staggers], "{partner}");
             }
         }
 
@@ -7923,6 +8456,7 @@ mod tests {
             function e:life() return w.life end
             function e:set_life(v) w.life = v end
             function e:own_part(p) return p, 0, 0 end
+            function e:splayer_pos() end
             function e:hard_mode() return w.hard or false end
             function e:censorship_off() return w.censorship_off or false end
             function e:flag(bank, index) return (w.flags or {})[bank * 256 + index] or false end
@@ -10401,22 +10935,24 @@ mod tests {
 
         /// `FUN_004aff20`: the flight's blow, missing the player, lands on the
         /// partner in reach, taking nothing; with her out of the player's
-        /// company (no `splayer_pos`) it misses.
+        /// company (no `splayer_pos`), or dead, it misses.
         #[test]
         fn the_flights_blow_falls_on_the_partner() {
-            let blow = |with: bool| {
+            let blow = |with: bool, life: i32| {
                 let setup = format!(
                     "w.r = {{ [0] = 1, 2, 1, 0 }} w.vars = {{ [24] = 1 }} w.draws = {{ 0 }}
                      function e:l_spl() return 0x40000000 | 1000 end
                      function e:splayer_pos() if {with} then return 0, 0, 0 end end
+                     function e:splayer_life() return {life} end
                      function e:splayer_damage_cnt() return 0 end"
                 );
                 let (lua, log) = run(&moth(), &setup, 1, &["bite_splayer", "sound"]);
                 (log, eval::<i64>(&lua, "return w.timers[3]"))
             };
             let bit = vec!["sound(4)".to_string(), "bite_splayer(0)".to_string()];
-            assert_eq!(blow(true), (bit, 1));
-            assert_eq!(blow(false), (vec![], 0));
+            assert_eq!(blow(true, 0), (bit, 1));
+            assert_eq!(blow(true, -1), (vec![], 0));
+            assert_eq!(blow(false, 0), (vec![], 0));
         }
 
         /// `FUN_004aef60` and `FUN_004af080`: a flame round on the floor
@@ -11866,6 +12402,255 @@ mod tests {
         }
     }
 
+    /// The dogs, the young spiders, the ivies and the vines after the partner
+    /// (`splayer_work`): each reads the partner wherever it would read the
+    /// player it's after.
+    mod after_the_partner {
+        use super::smg_flame_tyrant_ivy::{STUB, ivy};
+
+        /// On [`STUB`]: `A` is who the enemy is after, the player with `AFTER`
+        /// 0 and the partner with 1, and `B` the other of the two, somewhere
+        /// else and in another state. With `ALIKE` they differ only in place,
+        /// life and `+0x1D3`, for the dog, which reads the player's distance,
+        /// floor and routine whoever it is after.
+        const TARGETS: &str = "
+            local A, B
+            local function player() return AFTER == 0 and A or B end
+            local function partner() return AFTER == 0 and B or A end
+            local function way(x, z) return (x // 8 * 3 + z // 8 * 5) & 0xFFF end
+            function STATE(after, zero, one, two, three, kind, distance, life, moves, damage_cnt)
+                AFTER = after
+                A = { x = 500, y = -40, z = 700, distance = distance, life = life,
+                    r = { [0] = 1, moves, 0, 0 }, damage_cnt = damage_cnt, floor = 0 }
+                B = { x = -9000, y = -2000, z = -8000, distance = ALIKE and distance or 20000, life = 77,
+                    r = ALIKE and A.r or { [0] = 6, 5, 4, 3 }, damage_cnt = 0, floor = ALIKE and 0 or 3 }
+                LOG = {}
+                w = { r = { [0] = zero, one, two, three }, vars = {}, timers = { [0] = 1, 0, 0, 0 },
+                    draws = { 5, 1, 9, 77 }, drawn = 0, damage_no = 1, be = 0, room_enemy = 0, life = 100,
+                    speed = { 0, 0, 0 }, damage_cnt = 0, angle = 0x345 }
+                function e:kind() return kind end
+                SETUP()
+            end
+            getmetatable(e).__index = function(_, name)
+                return function(_, ...)
+                    LOG[#LOG + 1] = name
+                    for i = 1, select('#', ...) do LOG[#LOG + 1] = tostring((select(i, ...))) end
+                    return 0, 0, 0
+                end
+            end
+            function e:player_pos() local at = player() return at.x, at.y, at.z end
+            function e:distance() return player().distance end
+            function e:player_life() return player().life end
+            function e:pl_routine(i) return player().r[i] end
+            function e:pl_damage_cnt() return player().damage_cnt end
+            function e:player_floor() return player().floor end
+            function e:same_floor() return player().floor == 0 end
+            function e:cdir_player() return player().life < 5 end
+            function e:direction_to_player() return way(player().x, player().z) end
+            function e:splayer_pos() if AFTER == 1 then return A.x, A.y, A.z end end
+            function e:splayer_work_pos() return e:splayer_pos() end
+            function e:splayer_life() return partner().life end
+            function e:splayer_routine(i) return partner().r[i] end
+            function e:splayer_damage_cnt() return partner().damage_cnt end
+            function e:splayer_floor() return partner().floor end
+            function e:cdir_splayer() return partner().life < 5 end
+            function e:l_spl() return (LIST or 1) << 30 | partner().distance end
+            function e:floor() return 0 end
+            function e:pos() return 0, 0, 0 end
+            function e:angle() return w.angle end
+            function e:set_angle(v) w.angle = v end
+            function e:speed() return w.speed[1], w.speed[2], w.speed[3] end
+            function e:set_speed(x, y, z) w.speed = { x, y, z } end
+            function e:speed_x() return w.speed[1] end
+            function e:set_speed_x(v) w.speed[1] = v end
+            function e:damage_cnt() return w.damage_cnt end
+            function e:set_damage_cnt(v) w.damage_cnt = v end
+            function e:joint() return JOINT or false end
+            function e:own_part(part) return OWN_X or part * 300, 0, OWN_Z or part * 200 end
+            function e:direction(x, z, to_x, to_z) return way(to_x - x, to_z - z) end
+            function e:goto_ck(x) return x == A.x and 0 or 1 end
+            function e:goto_ck_at(_, _, _, x) return x == A.x and 0 or 1 end
+            -- Too far for the ivy's grab and squeeze, which only the player is in.
+            function e:hypot() return 9999 end
+            function e:point_within(x, z, to_x, to_z, within)
+                return (to_x - x) ^ 2 + (to_z - z) ^ 2 < within ^ 2
+            end
+            function e:place_within(x, z, angle, within)
+                return (way(x, z) + within - angle) & 0xFFF < within * 2
+            end
+            function e:player_within(angle, within)
+                return e:place_within(player().x, player().z, angle, within)
+            end
+            local function sorted(t)
+                local keys = {}
+                for key, value in pairs(t) do
+                    if value ~= 0 then keys[#keys + 1] = key end
+                end
+                table.sort(keys)
+                for i, key in ipairs(keys) do keys[i] = key .. '=' .. tostring(t[key]) end
+                return table.concat(keys, ' ')
+            end
+            -- A tick from a state: what it left and called.
+            function TICK(...)
+                STATE(...)
+                update(e)
+                if TARGET then w.vars[TARGET] = nil end
+                return table.concat({ sorted(w.r), sorted(w.vars), sorted(w.timers), sorted(w.speed), w.angle,
+                    w.be, w.damage_cnt, w.drawn, table.concat(LOG, ' ') }, ' | ')
+            end";
+
+        /// The states to run a script from: every mix of these, as `STATE`
+        /// takes them.
+        struct States<'a> {
+            routines: &'a [(i32, i32)],
+            twos: i32,
+            threes: i32,
+            kinds: &'a [i32],
+            distances: &'a [i32],
+            lives: &'a [i32],
+            moves: &'a [i32],
+            damage_cnts: &'a [i32],
+        }
+
+        /// Runs `script` a tick from each of `states` after the player, then
+        /// after the partner in the same place and state, and holds the two
+        /// to the same calls and the same state after. At least `kinds` of
+        /// the ticks must differ from each other, so that it says something.
+        fn same_after_both(script: &str, setup: &str, states: &States<'_>, kinds: usize) {
+            let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+            lua.load(STUB).exec().unwrap();
+            lua.load(TARGETS).exec().unwrap();
+            lua.load("function SETUP() end").exec().unwrap();
+            lua.load(setup).exec().unwrap();
+            budget.begin();
+            lua.load(script).exec().unwrap();
+            let tick: mlua::Function = lua.globals().get("TICK").unwrap();
+            let mut seen = std::collections::HashSet::new();
+            for &(zero, one) in states.routines {
+                for step in 0..states.twos * states.threes {
+                    let (two, three) = (step / states.threes, step % states.threes);
+                    for &kind in states.kinds {
+                        for &distance in states.distances {
+                            for &life in states.lives {
+                                for &moves in states.moves {
+                                    for &damage_cnt in states.damage_cnts {
+                                        let state = (
+                                            zero, one, two, three, kind, distance, life, moves,
+                                            damage_cnt,
+                                        );
+                                        let after = |who: i32| -> String {
+                                            budget.begin();
+                                            tick.call((
+                                                who, zero, one, two, three, kind, distance, life,
+                                                moves, damage_cnt,
+                                            ))
+                                            .unwrap()
+                                        };
+                                        let player = after(0);
+                                        assert_eq!(after(1), player, "{state:?}");
+                                        seen.insert(player);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            assert!(seen.len() >= kinds, "only {} ticks differ", seen.len());
+        }
+
+        fn routines(zero: i32, ones: &[i32]) -> Vec<(i32, i32)> {
+            ones.iter().map(|&one| (zero, one)).collect()
+        }
+
+        /// The ivy (`+0x218`, which `FUN_004881c0` sets each tick), but for
+        /// states 6 and 10, in which it holds the player.
+        #[test]
+        fn an_ivy_reads_the_partner_as_it_would_the_player() {
+            let states = States {
+                routines: &routines(1, &[0, 1, 2, 3, 4, 5, 7, 8, 9, 11, 12]),
+                twos: 4,
+                threes: 4,
+                kinds: &[0, 4],
+                distances: &[400, 1400, 3000, 5000, 9000],
+                lives: &[200, -1],
+                moves: &[1, 2],
+                damage_cnts: &[0],
+            };
+            same_after_both(&ivy(), "TARGET = 0", &states, 300);
+        }
+
+        /// A vine reads its ivy's `+0x218`, alive (`Routine_0` 1) or fallen
+        /// with it (2); one alone (`Routine_1` 9) has no ivy. Its parts are
+        /// away from both, as the lash has its own test.
+        #[test]
+        fn a_vine_reads_its_ivys_target() {
+            let script = include_str!("../../games/re2/enemy/2f/enemy.lua");
+            let ones = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11];
+            let states = States {
+                routines: &[routines(1, &ones), routines(2, &ones)].concat(),
+                twos: 4,
+                threes: 4,
+                kinds: &[1],
+                distances: &[400, 900, 1500, 3000],
+                lives: &[200],
+                moves: &[1],
+                damage_cnts: &[0, 0x80],
+            };
+            let setup = "OWN_X, OWN_Z, JOINT = -9000, 9000, true
+                -- Its `+0x218`, and its command to the vines (`+0x220`).
+                function e:parent_var(i) return i == 0 and AFTER or i == 8 and w.r[1] or 0 end";
+            same_after_both(script, setup, &states, 200);
+        }
+
+        /// The young spider (`+0x218`, which its wait sets), second on the
+        /// partner's list, but for the jump, which has its own test.
+        #[test]
+        fn a_young_spider_reads_the_partner_as_it_would_the_player() {
+            let script = include_str!("../../games/re2/enemy/26/enemy.lua");
+            let states = States {
+                routines: &routines(1, &[0, 1, 2, 4, 5, 6]),
+                twos: 3,
+                threes: 4,
+                kinds: &[0x2002, 0x2003],
+                distances: &[600, 1400],
+                lives: &[200, -1],
+                moves: &[0],
+                damage_cnts: &[0, 0x80],
+            };
+            let setup = "TARGET, LIST = 7, 2
+                -- One that swims (4) is over the ground, in the water.
+                function SETUP()
+                    w.vars[7] = AFTER
+                    if w.r[1] == 4 then w.vars[30] = 100 end
+                end
+                function e:water_ck() return w.r[1] == 4 and -20 or 0 end";
+            same_after_both(script, setup, &states, 40);
+        }
+
+        /// The dog (`+0x227`), moving and hurt, but for the leap (3), which
+        /// has its own tests, and states 0xB and 0xC, which look at the
+        /// player.
+        #[test]
+        fn a_dog_reads_the_partner_as_it_would_the_player() {
+            let script = include_str!("../../games/re2/enemy/20/enemy.lua");
+            let ones = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15];
+            let states = States {
+                routines: &[routines(1, &ones), routines(2, &ones)].concat(),
+                twos: 4,
+                threes: 3,
+                kinds: &[0, 1],
+                distances: &[400, 1400, 3000, 5000],
+                lives: &[200, 10, -1],
+                moves: &[1, 2],
+                damage_cnts: &[0, 0x80],
+            };
+            let setup = "TARGET, ALIKE = 24, true
+                function SETUP() w.vars[24] = AFTER end";
+            same_after_both(script, setup, &states, 200);
+        }
+    }
+
     /// The lab's ivies and vines (#876): the vines alone, the weapons 9 to
     /// 0xB, the squeeze's spit, the dead ivy's vine's lash and states 8 and 9.
     mod ivy_lab {
@@ -11899,6 +12684,112 @@ mod tests {
             assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 0);
             let (lua, _) = run(vine(), &alone(0x2020, 2000, "5, 1"), 1, &[]);
             assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 0);
+        }
+
+        /// The partner with the player at x 500, `life` left, for the ivy's
+        /// and the vine's points, which are `own_part`'s.
+        const PARTNER: &str = "
+            function e:splayer_pos() return 500, 0, 0 end
+            function e:splayer_work_pos() return 500, 0, 0 end
+            function e:splayer_life() return SPL_LIFE or 200 end
+            function e:splayer_life_down(down, mode)
+                LOG[#LOG + 1] = 'splayer_life_down(' .. down .. ',' .. mode .. ')'
+                return SPL_RESULT or 0
+            end
+            function e:cdir_splayer() return SPL_BEHIND or false end
+            function e:splayer_damage_cnt() return SPL_DC or 0 end
+            function e:splayer_floor() return SPL_FLOOR or 0 end
+            function e:point_within(px) return px == 500 end
+            function e:joint() return false end";
+
+        /// `FUN_004882a0` with `splayer_work`: a lash that misses the player
+        /// takes the whip's damage from the partner, who staggers by the side
+        /// it walks on; one that takes their last life kills them.
+        #[test]
+        fn the_ivys_lash_hits_the_partner() {
+            let lashed = |more: &str| {
+                let setup = format!(
+                    "{PARTNER} w.r = {{ [0] = 1, 4, 1, 0 }} w.vars[13] = 0xF
+                     function e:now_seq() return 0x10000 end {more}"
+                );
+                run(&ivy(), &setup, 1, &["splayer_", "pl_", "sound"]).1
+            };
+            let hit = |routine: &str| {
+                let routine = format!("splayer_set_routine({routine},0,0)");
+                let calls = ["splayer_life_down(15,0)", &routine];
+                let rest = ["splayer_set_damage_cnt(128)", "sound(1)"];
+                [calls, rest]
+                    .concat()
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(lashed(""), hit("2,2"));
+            assert_eq!(lashed("SPL_BEHIND = true"), hit("2,3"));
+            assert_eq!(lashed("w.vars[29] = 1"), hit("2,3"));
+            assert_eq!(
+                lashed("SPL_RESULT = 2"),
+                [
+                    "splayer_life_down(15,0)",
+                    "splayer_set_routine(3,0,0,0)",
+                    "sound(1)"
+                ]
+            );
+            for missed in [
+                "SPL_DC = 0x80",
+                "SPL_FLOOR = 1",
+                "function e:splayer_pos() end",
+            ] {
+                assert_eq!(lashed(missed), [""; 0], "{missed}");
+            }
+        }
+
+        /// `FUN_004881c0`: the partner only when it's first on their list,
+        /// nearer them than the player, and either is over 6000 away.
+        #[test]
+        fn an_ivy_goes_after_the_partner_when_theyre_the_nearer_and_far() {
+            let after = |distance: i32, l_spl: u32| -> i64 {
+                let setup = format!(
+                    "{PARTNER} w.r = {{ [0] = 1, 11, 0, 1 }}
+                     function e:distance() return {distance} end
+                     function e:l_spl() return {l_spl} end"
+                );
+                eval(&run(&ivy(), &setup, 1, &[]).0, "return w.vars[0]")
+            };
+            assert_eq!(after(6001, 1 << 30 | 500), 1);
+            assert_eq!(after(6000, 1 << 30 | 500), 0);
+            assert_eq!(after(9000, 1 << 30 | 8999), 1);
+            assert_eq!(after(9000, 1 << 30 | 9000), 0);
+            assert_eq!(after(9000, 2 << 30 | 500), 0);
+        }
+
+        /// `FUN_0048a010`: a vine's lash that misses the player takes 1 from
+        /// the partner (`Spl_life_down` with 1), who staggers high; one on
+        /// them while they're hurt ends the lash.
+        #[test]
+        fn a_vines_lash_hits_the_partner() {
+            let lashed = |more: &str| {
+                let setup = format!(
+                    "{PARTNER} w.r = {{ [0] = 1, 9, 1, 1 }} w.vars[13] = 1 w.room_enemy = 0
+                     function e:kind() return 0x2020 end
+                     function e:now_seq() return 0x20000 end {more}"
+                );
+                let (lua, log) = run(vine(), &setup, 1, &["splayer_", "pl_", "sound"]);
+                (log, eval::<i64>(&lua, "return w.vars[10] or 0"))
+            };
+            let (log, hit) = lashed("SPL_BEHIND = true");
+            assert_eq!(
+                log,
+                [
+                    "splayer_life_down(1,1)",
+                    "splayer_set_routine(2,1,0,0)",
+                    "splayer_set_damage_cnt(128)",
+                    "sound(0)"
+                ]
+            );
+            assert_eq!(hit, 1);
+            assert_eq!(lashed("SPL_DC = 0x80"), (vec![], 0xFF));
+            assert_eq!(lashed("SPL_LIFE = -1"), (vec![], 0));
         }
 
         /// `FUN_00489310`: another vine alone's burn (`fg_room_enemy`'s 0x10)
@@ -15141,8 +16032,10 @@ mod tests {
         /// stub's fields: `KIND`, `FLAGS` (the body's `+0x226`), `FREE`
         /// (`Sce_free0`), `POS`, `ANGLE` and `CDIR` (`Cdir_x` and `Cdir_z`),
         /// `MOVE_CNT`, `SPEED_X`, `ROOT_Y`, `SLOT`, the parts' `HIDDEN` and
-        /// `UNSEEN` masks, `NECK`, `PART_Z` (the parts' `Cdir_z`) and `TIP`
-        /// (where a point on a part is). `enemy_work[0]` stands at 100, 200,
+        /// `UNSEEN` masks, `NECK`, `PART_Z` (the parts' `Cdir_z`, to which
+        /// `turn_part` adds in `BENT`), `TIP` (where a point on a part is)
+        /// and `PARTS` (where the parts themselves are, as the draw or
+        /// `compose_parts` left them). `enemy_work[0]` stands at 100, 200,
         /// 300, unturned, and a point on its part is 1000, 2000, 3000 on.
         /// A clip ends when `ENDS`, and `joint` is logged. The player is
         /// `DIST` off at `PL`, faced unless `TURN`, with `PL_DC` for
@@ -15152,6 +16045,8 @@ mod tests {
             KIND = 0 FLAGS = 0 FREE = 0 POS = { 0, 0, 0 } ANGLE = 0 CDIR = { 0, 0 } MOVE_CNT = 1
             SPEED_X = 0 ROOT_Y = 0 SLOT = 2 HIDDEN = 1 UNSEEN = 0 NECK = 3 ENDS = false
             PART_Z = { [0] = 0, 0, 0, 0 } TIP = { 0, -100, -23000 }
+            BENT = { [0] = 0, 0, 0, 0 }
+            PARTS = { [0] = { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }
             function e:kind() return KIND end
             function e:flags() return FLAGS end
             function e:set_flags(v) FLAGS = v end
@@ -15182,8 +16077,17 @@ mod tests {
                 if part == 2 then x, y = x + 0x708, y + 0x1194 end
                 return 1000 + x, 2000 + y, 3000 + z
             end
-            function e:part_rot(part) return 0, 0, PART_Z[part] end
+            function e:part_rot(part) return 0, 0, PART_Z[part] + BENT[part] end
+            function e:turn_part(part, x, y, z) BENT[part] = BENT[part] + z end
             function e:part_point(part, x, y, z) return TIP[1], TIP[2], TIP[3] end
+            function e:drawn_part_point(part, x, y, z)
+                if x ~= 0 or y ~= 0 or z ~= 0 then return TIP[1], TIP[2], TIP[3] end
+                return PARTS[part][1], PARTS[part][2], PARTS[part][3]
+            end
+            function e:spawn(id, kind, vars, be)
+                LOG[#LOG + 1] = 'spawn(' .. id .. ',' .. kind .. ',' .. vars[0] .. ',' .. be .. ')'
+                return SPAWNED
+            end
             function e:restore_routine() w.r = LAST end
             DIST = 20000 TURN = 0 PL = { 0, 0, 0 } PL_DC = 0 PL_R = { [0] = 1, 0 } PL_LIFE = 200
             NEAR = false
@@ -15549,6 +16453,129 @@ mod tests {
             assert_eq!(state, (0xF, 0, 0));
         }
 
+        /// `Em37_Init` makes the work for the outer boxes (`Em37_Set_enemy_work`):
+        /// a second `Em_37` of `Type` 8 with `Be_flg`'s 8, the tentacle's
+        /// number, and the place the init has just stood the tentacle at.
+        /// The tentacle keeps its slot; with no work free it keeps none.
+        #[test]
+        fn a_tentacles_init_makes_the_work_for_its_outer_boxes() {
+            let place = "function e:place_spawn(x, y, z, angle, vars, run)
+                LOG[#LOG + 1] = 'place_spawn(' .. x .. ',' .. y .. ',' .. z .. ',' .. angle .. ','
+                    .. tostring(run) .. ')'
+            end ";
+            let names = ["spawn", "place_spawn"];
+            let (lua, log) = arm(&[place, "SPAWNED = 6"].concat(), 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "spawn(55,8,1,8)".to_string(),
+                    format!(
+                        "place_spawn({},{},{},0,false)",
+                        100 + 1615,
+                        200 - 706,
+                        300 - 2440
+                    )
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.vars[6]"), 6);
+            // A held one (`Type` 1) makes its work where the room placed it.
+            let held = "KIND = 1 SLOT = 1 POS = { 7, 8, 9 } SPAWNED = 5";
+            let (lua, log) = arm(&[place, held].concat(), 1, &names);
+            assert_eq!(log, ["spawn(55,8,0,8)", "place_spawn(7,8,9,0,false)"]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[6], w.r[1]"),
+                (5, 15)
+            );
+            let (lua, log) = arm(place, 1, &names);
+            assert_eq!(log, ["spawn(55,8,1,8)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.vars[6]"), 0);
+        }
+
+        /// `Em37_ob_at`, at the end of a tentacle's tick: its four boxes on
+        /// part 1 (500 wide), part 0 (1200) and a quarter (600) and half
+        /// (700) of the way from part 1 to part 0, the differences taken as
+        /// shorts and halved downwards, all 500 high. It drops `+0x220`'s 2
+        /// and 4, tells the work with the outer boxes where parts 3, 2 and
+        /// 1 are, puts it in play and hands it its own `Be_flg`'s 0x100000.
+        #[test]
+        fn a_tentacles_boxes_are_on_its_parts() {
+            let names = ["set_box", "set_slot_var", "slot_be_bits"];
+            let out = "w.r = { [0] = 1, 0, 1, 0 } w.vars[0] = 2 w.vars[2] = 7 w.vars[6] = 7
+                PARTS = { [0] = { 1000, -2000, 3001 }, { 1101, -1990, 2000 },
+                          { 40000, 5, 6 }, { 7, 8, -9 } } ";
+            let (lua, log) = arm(out, 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "set_box(0,1101,-1990,2000,500,500)",
+                    "set_box(1,1000,-2000,3001,1200,500)",
+                    // -101, -10 and 1001 by 4 and by 2, rounded down.
+                    "set_box(2,1075,-1993,2250,600,500)",
+                    "set_box(3,1050,-1995,2500,700,500)",
+                    "set_slot_var(7,1,7)",
+                    "set_slot_var(7,2,8)",
+                    "set_slot_var(7,3,-9)",
+                    "set_slot_var(7,4,40000)",
+                    "set_slot_var(7,5,5)",
+                    "set_slot_var(7,6,6)",
+                    "set_slot_var(7,7,1101)",
+                    "set_slot_var(7,8,-1990)",
+                    "set_slot_var(7,9,2000)",
+                    "slot_be_bits(7,1048576,1)"
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.vars[2]"), 1);
+            // A stab's `Be_flg` 0x100000 goes with it.
+            let (_, log) = arm(&[out, "w.be = 0x10000C"].concat(), 1, &["slot_be_bits"]);
+            assert_eq!(log, ["slot_be_bits(7,1048576,1048577)"]);
+            // The way between two parts is a short's: 40000 less 1101 wraps.
+            let far = "w.r = { [0] = 1, 0, 1, 0 } w.vars[0] = 2
+                PARTS = { [0] = { 40000, 0, 0 }, { 1101, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } } ";
+            let (_, log) = arm(far, 1, &names);
+            assert_eq!(log[2], "set_box(2,-5559,0,0,600,500)");
+            assert_eq!(log[3], "set_box(3,-12218,0,0,700,500)");
+            // With no work for them, the tentacle has its own four alone.
+            assert_eq!(log.len(), 4);
+        }
+
+        /// `Em_37` for `Type` 8 runs `Em37_ob_at1` and nothing else: its
+        /// boxes on its tentacle's part 3 (800 wide), part 2, part 1 and
+        /// halfway from part 1 to part 2 (600), the player's push out of
+        /// them, `+0x220`'s 2 and 4 of the tentacle for whether any
+        /// touched, and out of play. Its first run leaves it as its init
+        /// does: no life, routine 1.
+        #[test]
+        fn the_outer_boxes_push_the_player_and_tell_the_tentacle() {
+            let names = [
+                "set_box",
+                "push_player",
+                "slot_var_bits",
+                "clip",
+                "joint",
+                "spawn",
+            ];
+            let work = "KIND = 8 w.be = 0x100009 w.vars[0] = 2
+                for i, v in ipairs({ 7, 8, -9, 4001, 5, 6, 1101, -1990, 2000 }) do w.vars[i] = v end
+                function e:push_player() LOG[#LOG + 1] = 'push_player()' return PUSHED end ";
+            let (lua, log) = arm(&[work, "PUSHED = true"].concat(), 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "set_box(0,7,8,-9,800,500)",
+                    "set_box(1,4001,5,6,600,500)",
+                    "set_box(2,1101,-1990,2000,600,500)",
+                    "set_box(3,2551,-993,1003,600,500)",
+                    "push_player()",
+                    "slot_var_bits(3,2,6,6)"
+                ]
+            );
+            let state: Vec<i64> = eval(&lua, "return { w.be, w.life, w.r[0], w.r[1] }");
+            assert_eq!(state, [0x100008, -1, 1, 0]);
+            let (lua, log) = arm(&[work, "PUSHED = false"].concat(), 2, &["slot_var_bits"]);
+            assert_eq!(log, ["slot_var_bits(3,2,6,0)", "slot_var_bits(3,2,6,0)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[0]"), 1);
+        }
+
         /// `Em37_Init`: no life, `Be_flg`'s 0xc, every part unseen, nothing
         /// out and routine 8 from its place on the body (`0x52b2c8`) by the
         /// body's facing; a `Type` 1 one stays where it is, in routine 15
@@ -15651,6 +16678,10 @@ mod tests {
                 "return { w.r[2], w.be, w.vars[4], ANGLE, CDIR[1], CDIR[2] }",
             );
             assert_eq!(state, [0, 0xE, 0x1000, 0, 0, 0]);
+            // The work with its outer boxes takes `Be_flg`'s 2 with it,
+            // before the tick's end puts that work in play.
+            let (_, log) = arm(&[held, "w.vars[6] = 5"].concat(), 1, &["slot_be_bits"]);
+            assert_eq!(log, ["slot_be_bits(5,0,2)", "slot_be_bits(5,1048576,1)"]);
             let (lua, _) = arm(&[held, "FREE = 1"].concat(), 1, &[]);
             assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 1);
             let playing =
@@ -15658,12 +16689,21 @@ mod tests {
             let (lua, log) = arm(playing, 1, &["clip", "joint"]);
             assert_eq!(log, ["joint(64)"]);
             assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 1);
-            let (lua, _) = arm(&[playing, "ENDS = true"].concat(), 2, &[]);
+            let ended = [playing, "ENDS = true w.vars[6] = 5"].concat();
+            let (lua, log) = arm(&ended, 2, &["slot_be_bits"]);
             let state: Vec<i64> = eval(
                 &lua,
                 "return { w.r[0], w.r[1], w.r[2], w.r[3], w.be, w.vars[1], w.vars[4] }",
             );
             assert_eq!(state, [1, 8, 0, 0, 0xC, 0, 0]);
+            assert_eq!(
+                log,
+                [
+                    "slot_be_bits(5,1048576,1)",
+                    "slot_be_bits(5,2,0)",
+                    "slot_be_bits(5,1048576,1)"
+                ]
+            );
         }
 
         /// `Em37_mv08_br`: step 0 holds its clip's first frame with part 0
@@ -15787,19 +16827,23 @@ mod tests {
         /// falls by 4 a tick on clip 0 and again once it is full out.
         #[test]
         fn the_whip_grows_out_swinging() {
-            let names = ["clip", "sound", "joint"];
+            let names = ["clip", "sound", "joint", "set_oba_count"];
             let (lua, log) = arm(
-                "w.r = { [0] = 1, 9, 0, 0 } w.vars[0] = 2 w.vars[4] = 9 w.vars[6] = 5",
+                "w.r = { [0] = 1, 9, 0, 0 } w.vars[0] = 2 w.vars[4] = 9",
                 1,
                 &names,
             );
-            assert_eq!(log, ["clip(0,0,0)", "sound(0)", "joint(64)"]);
+            // Its boxes count from here on (`nOba` 4).
+            assert_eq!(
+                log,
+                ["clip(0,0,0)", "set_oba_count(4)", "sound(0)", "joint(64)"]
+            );
             let state: Vec<i64> = eval(
                 &lua,
-                "return { w.r[2], w.vars[1], w.vars[4], w.vars[6], HIDDEN, ANGLE, CDIR[1], CDIR[2],
+                "return { w.r[2], w.vars[1], w.vars[4], HIDDEN, ANGLE, CDIR[1], CDIR[2],
                           w.timers[0], w.timers[1], w.timers[2] }",
             );
-            assert_eq!(state, [1, 2, 0, 0, 0, 0, 64, -64 - 0x40, 8, 0x3C, 0]);
+            assert_eq!(state, [1, 2, 0, 0, 0, 64, -64 - 0x40, 8, 0x3C, 0]);
             let out =
                 "w.r = { [0] = 1, 9, 1, 0 } w.vars[1] = 1 w.timers[0] = 0x18 w.timers[1] = 0xFFFC ";
             let (lua, log) = arm(&[out, "w.vars[4] = 0xBE8"].concat(), 1, &names);
@@ -15833,8 +16877,9 @@ mod tests {
             assert_eq!(state, [3, 0x1000, 0x110, 0xC, -0x10]);
         }
 
-        /// The whip strikes (step 4) once its tip, 1500 along part 3, is
-        /// under the floor, more than 5000 up, or past -27000 or -19800 in z,
+        /// The whip strikes (step 4) once its tip, 1500 along part 3 with
+        /// the parts composed whole on this tick (`Em37_trans`), is under
+        /// the floor, more than 5000 up, or past -27000 or -19800 in z,
         /// whether it is full out yet or not.
         #[test]
         fn the_whip_strikes_where_its_tip_leaves_the_car() {
@@ -15842,8 +16887,8 @@ mod tests {
                 let setup = format!(
                     "w.r = {{ [0] = 1, 9, {two}, 0 }} w.vars[1] = 1 w.vars[4] = 0x1000 w.timers[1] = 8 TIP = {tip}"
                 );
-                let (lua, log) = arm(&setup, 1, &["part_point"]);
-                assert!(log.is_empty());
+                let (lua, log) = arm(&setup, 1, &["compose_parts", "part_point"]);
+                assert_eq!(log, ["compose_parts()"]);
                 eval::<(i64, i64)>(&lua, "return w.r[2], w.timers[1]")
             };
             assert_eq!(swing(3, "{ 0, -100, -23000 }"), (3, 4));
@@ -15863,10 +16908,13 @@ mod tests {
                 eval::<(i64, i64)>(&lua, "return w.r[2], w.timers[1]"),
                 (4, 8)
             );
-            // Once it has struck, the tip is left alone.
+            // Once it has struck, the tip decides nothing; the parts are
+            // composed all the same.
             let struck =
                 "w.r = { [0] = 1, 9, 3, 0 } w.vars[1] = 1 w.timers[2] = 1 TIP = { 0, 1, 0 }";
-            assert_eq!(eval::<i64>(&arm(struck, 1, &[]).0, "return w.r[2]"), 3);
+            let (lua, log) = arm(struck, 1, &["compose_parts"]);
+            assert_eq!(log, ["compose_parts()"]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 3);
         }
 
         /// The strike lets the root go and shakes the room for 7 ticks; for
@@ -15879,7 +16927,7 @@ mod tests {
             let names = ["clip", "sound", "slot_var_bits"];
             let strike = "w.r = { [0] = 1, 9, 4, 0 } w.vars[0] = 1 w.vars[1] = 2 ";
             let state = "return { w.r[2], w.vars[1], w.timers[0], w.timers[1], w.timers[2],
-                                  w.vars[5], w.vars[6], w.vars[7], w.vars[8] }";
+                                  BENT[0], BENT[1], BENT[2], BENT[3] }";
             let (lua, log) = arm(&[strike, "CDIR = { 0, 0x400 }"].concat(), 1, &names);
             assert_eq!(log, ["sound(2)", "slot_var_bits(0,7,4,4)"]);
             assert_eq!(
@@ -15937,8 +16985,8 @@ mod tests {
                 let (lua, _) = arm(&setup, 1, &[]);
                 eval::<Vec<i64>>(
                     &lua,
-                    "return { w.r[2], w.timers[0], w.vars[5] or 0, w.vars[6] or 0, w.vars[7] or 0,
-                              w.vars[8] or 0, POS[1], POS[2], POS[3], w.drawn }",
+                    "return { w.r[2], w.timers[0], BENT[0], BENT[1], BENT[2], BENT[3], POS[1],
+                              POS[2], POS[3], w.drawn }",
                 )
             };
             assert_eq!(at("w.timers[0] = 3"), [7, 4, -6, 6, 6, 3, 0, 0, 0, 0]);
@@ -16703,25 +17751,21 @@ mod tests {
             assert_eq!(at, [3, 0x1000, 0x30, 0xC, -0x10]);
         }
 
-        /// The lash's bends, which stand for what it adds to its four
-        /// parts' `Cdir_z`: none as it starts (its clip's frame puts them
-        /// back); the curl where it struck, taken back once the parts
-        /// would bend past straight; and the uncurling and the shake of
-        /// the body's step 7, one way on even ticks and the other on odd.
-        /// Let out and drawn in, it swings by 1 a tick.
+        /// The lash's bends, what it adds to its four parts' `Cdir_z`
+        /// (`e:turn_part`): none as it starts (its clip's frame puts them
+        /// back, which the engine does); the curl where it struck, taken
+        /// back once the parts would bend past straight; and the uncurling
+        /// and the shake of the body's step 7, one way on even ticks and
+        /// the other on odd. Let out and drawn in, it swings by 1 a tick.
         #[test]
         fn the_lash_curls_shakes_and_swings_back() {
-            let state =
-                "return { w.vars[5], w.vars[6], w.vars[7], w.vars[8], w.timers[0], w.timers[1],
+            let state = "return { BENT[0], BENT[1], BENT[2], BENT[3], w.timers[0], w.timers[1],
                          w.timers[2], POS[1], POS[2], POS[3], CDIR[2], w.drawn }";
             let lash = |setup: &str| {
-                let start = "w.vars[0] = 1 w.vars[1] = 1 w.vars[5] = 0 w.vars[6] = 0 w.vars[7] = 0
-                             w.vars[8] = 0 POS = { 100, 200, 300 } CDIR = { 5, 9 } ";
+                let start = "w.vars[0] = 1 w.vars[1] = 1 POS = { 100, 200, 300 } CDIR = { 5, 9 } ";
                 eval::<Vec<i64>>(&arm(&[start, setup].concat(), 1, &[]).0, state)
             };
-            let stale = "w.r = { [0] = 1, 11, 0, 0 } w.vars[5] = 9 w.vars[6] = -3 w.vars[7] = 4
-                         w.vars[8] = 1";
-            assert_eq!(lash(stale)[..4], [0, 0, 0, 0]);
+            assert_eq!(lash("w.r = { [0] = 1, 11, 0, 0 }")[..4], [0, 0, 0, 0]);
             let struck =
                 "w.r = { [0] = 1, 11, 5, 0 } w.timers[0] = 9 w.timers[1] = 0x20 w.timers[2] = 1 ";
             let straight = "PART_Z = { [0] = 0x200, 0x100, 0x100, 0x61 }";
@@ -17388,7 +18432,8 @@ mod tests {
         }
 
         /// `Em37_mv0e_br`'s steps 0 to 3: the tentacle shows, straight, out
-        /// of the pushes and marked in the body's field; it grows by
+        /// of the pushes with the work of its outer boxes (`Be_flg`'s 2 on
+        /// both) and marked in the body's field; it grows by
         /// 0x100 a tick, onto one of clips 17 to 20 past half out, and full
         /// out lets go of the body on clip 17 or 18 for 100 to 131 ticks,
         /// then falls on clip 19 or 20. It bleeds on every second, fourth
@@ -17421,6 +18466,25 @@ mod tests {
             );
             let shown: Vec<i64> = eval(&lua, "return { w.be, HIDDEN, ANGLE, CDIR[1], CDIR[2] }");
             assert_eq!(shown, [0xE, 0, 0, 0, 0]);
+            // Its outer boxes' work takes the 2 before the tick's end puts
+            // it in play, and only on the death's first tick.
+            let boxed = "w.r = { [0] = 1, 14, 0, 0 } w.vars[0] = 2 w.vars[1] = 1 w.vars[6] = 7 ";
+            let (_, log) = arm(boxed, 2, &["slot_be_bits"]);
+            assert_eq!(
+                log,
+                [
+                    "slot_be_bits(7,0,2)",
+                    "slot_be_bits(7,1048576,1)",
+                    "slot_be_bits(7,1048576,1)"
+                ]
+            );
+            // With no such work nothing is written (slot 0 is the body's).
+            let (_, log) = arm(
+                "w.r = { [0] = 1, 14, 0, 0 } w.vars[1] = 1",
+                1,
+                &["slot_be_bits"],
+            );
+            assert_eq!(log, Vec::<String>::new());
             let half = "w.r[2] = 1 w.vars[4] = 0x800 MOVE_CNT = 2 w.draws = { 6, 1, 2, 3, 1, 4 }";
             let (log, state) = step(half);
             assert_eq!(

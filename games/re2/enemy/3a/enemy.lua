@@ -21,9 +21,8 @@
 -- Not ported: the wings' beat (`0x52bdf8`), their shrinking and their burnt
 -- stumps (parts 13 to 16), and the parts' sizes; the head's flight as a heavy
 -- weapon kills it; the body's shadow fade (`FUN_004afa50`) but for its count;
--- the parts' draw words the init sets (part 0's from `+0x98`, and parts 13 to
--- 16's `0x4000`); and the scales and the larvae's bites hitting the partner
--- (`FUN_004d8260` tries her too).
+-- and the parts' draw words the init sets (part 0's from `+0x98`, and parts 13
+-- to 16's `0x4000`).
 
 local TARGET <const> = 0 -- `+0x218`: 1 while the partner is the target.
 local WINGS <const> = 1 -- `+0x21e`: the wings' beat, by `FUN_004afbf0`'s table.
@@ -233,13 +232,13 @@ local function player_hurt(e, behind)
 end
 
 -- `FUN_004afeb0` for the partner, by `L_spl`, while `fg_status`'s
--- 0x10000000 keeps her with the player. A partner whose life is below 0 is
--- dead (`Routine_0` 3) and has no place here.
+-- 0x10000000 keeps them with the player.
 local function partner_in_reach(e, within, rate)
     local x, _, z = e:splayer_pos()
     return x ~= nil
         and e:l_spl() & 0x3FFFFFFF < within
         and e:goto_ck(x, z, rate) == 0
+        and e:splayer_life() >= 0
         and e:splayer_damage_cnt() & 0x80 == 0
 end
 

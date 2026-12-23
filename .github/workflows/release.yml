@@ -10,6 +10,17 @@ on:
     tags: ["v*"]
   workflow_dispatch:
 
+# One build per ref at a time, never stopped halfway. A push to main that
+# arrives while a nightly builds waits, and replaces any older push still
+# waiting: the nightly is the newest main, so the ones in between need no build
+# of their own, and successive pushes publish in order. Re-running an old run
+# joins the group as its newest arrival and replaces the push that waits, so
+# re-run the newest run instead. Each tag is its own ref, so a release is never
+# held up or dropped by a nightly or by another tag.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
 

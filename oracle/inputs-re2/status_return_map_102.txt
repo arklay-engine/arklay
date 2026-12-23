@@ -1,0 +1,7 @@
+# status_return_map_102: room 102's status screen closed with START on 560, the room back on 570 (R): the map key held from 571 (R+1). `Key_trg`'s edge is lost under the stop R leaves for R+1's `Pad_set`, so the map doesn't open
+364 start
+368
+560 start
+564
+571 map
+600

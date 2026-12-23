@@ -1,0 +1,23 @@
+# option_return_start_201: room 201's option screen from play (`option_from_play_201`'s first visit) left with the cancel key, so the room is back on 726 (R): START on 727 (R+1), and START closes the screen on 820
+400 option
+404
+450 down
+454
+480 down
+484
+510 confirm
+514
+550 down
+554
+570 down
+574
+600 left
+630
+650 cancel
+654
+690 cancel
+694
+727 start
+731
+820 start
+824
