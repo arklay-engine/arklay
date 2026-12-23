@@ -2853,9 +2853,9 @@ impl Em<'_, '_, '_> {
             .flatten()
             .map(|neck| neck.t);
         self.mover.rot_neck_em(self.world.player_neck, drawn);
-        // `FUN_0045b870` writes it after this tick's `Rot_neck_em`.
+        // `FUN_0045b870` stores the whole byte, after this tick's `Rot_neck_em`.
         if kicked {
-            self.work().neck.flags |= 1;
+            self.work().neck.flags = 1;
         }
         self.z.last_routine = self.work().routine;
         let seq = self.mover.now_seq();
