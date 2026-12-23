@@ -162,4 +162,6 @@ expect = "match"
 requires = ["zm*.id == 0x28", "zm*.r1 == 8", "cam == 7", "cam == 2"]
 frames = [800, 2199]
 frame_stride = 8
+# 0.51 measured
+frame_max_mean = 0.6
 record = "--warp 303:-16852:-5400:-19090:552:3 --flag 4:55 --life 200"
