@@ -19717,8 +19717,7 @@ impl Re2Sounds {
     }
 
     /// `scenario` picks the room's folder; `player`, `pPl.Id`, the core
-    /// bank (`Snd_load_core`). Returns whether the room's own bank was
-    /// loaded for another room than the last (`Snd_room_load`).
+    /// bank (`Snd_load_core`).
     fn load(
         &mut self,
         pack: &Pack,
@@ -19727,15 +19726,12 @@ impl Re2Sounds {
         player: u8,
         weapon: u8,
         enemy: Option<u8>,
-    ) -> bool {
+    ) {
         use crate::se2;
         let key = (id, scenario, player, weapon, enemy);
         if self.loaded == Some(key) {
-            return false;
+            return;
         }
-        let room = self
-            .loaded
-            .is_none_or(|last| (last.0, last.1) != (id, scenario));
         self.loaded = Some(key);
         let folder = format!("room/{}{:02x}{}", id.stage_char(), id.room, scenario);
         let edh = pack
@@ -19762,7 +19758,6 @@ impl Re2Sounds {
                 .unwrap_or(0);
             self.banks.load_enemy(pack, enemy, reverb);
         }
-        room
     }
 
     /// The sound in `kind`'s `slot`: the PC bank's WAV, or for a room with none
@@ -19816,13 +19811,14 @@ fn play_re2_sounds(
     // `scd_var_stage` and `scd_var_room`, which `Snd_se_on`'s cases test:
     // `Set_door` writes the next room's as it places the player, while the
     // banks stay the last room's until the load.
-    let scd = loaded.id;
+    // A generated game's copy of a room has its origin's.
+    let scd = game.origins.of(loaded.id);
     let requests = std::mem::take(&mut game.re2.sounds);
     let footsteps = player.take_footsteps();
     let weapon = player.take_sounds();
     let effects = std::mem::take(&mut game.re2.effect_sounds);
     let character = u8::from(game.re2.flag(1, crate::scd2::host::STATUS_PLAYER));
-    let room_loaded = sounds.load(
+    sounds.load(
         pack,
         game.id,
         character,
@@ -19830,10 +19826,14 @@ fn play_re2_sounds(
         game.re2_weapon().id,
         game.re2.enemy_bank,
     );
-    // `Snd_room_load`'s `SsUnloadGroup(2)` releases the last room's buffers:
-    // what still played of them stops, a loop `Snd_se_on` started with them.
-    if room_loaded && let Some(mixer) = music.as_mut() {
+    // `Snd_room_load`'s `SsUnloadGroup`s release the last room's buffers and
+    // its enemies', on every load, one of the same room too: what still
+    // played of them stops, a loop `Snd_se_on` started with them.
+    if std::mem::take(&mut game.re2.release_room_sounds)
+        && let Some(mixer) = music.as_mut()
+    {
         mixer.stop_sfx_table(Kind::Room.index() as u8);
+        mixer.stop_sfx_table(Kind::Enemy.index() as u8);
     }
     let cut_index = cut;
     let Some(cut) = room.cuts.get(cut) else {
@@ -22324,6 +22324,7 @@ fn run_re2_init(
     // `Snd_room_load` puts the room bank's pointers on the new RDT's sound
     // sections: what the last room's `rbj_reset` left of them is gone.
     game.re2.room_sound = None;
+    game.re2.release_room_sounds = true;
     game.re2_status_raised = false;
     game.re2.gates = Default::default();
     game.re2.reset_mask_groups();
@@ -40338,9 +40339,23 @@ mod tests {
         assert_eq!(played(&mut session, "6010", 0xE), [(2, 0xE, 0x7F, 0)]);
         assert_eq!(session.music.as_ref().unwrap().active_sfx(), 1, "0xE");
         assert_eq!(sounding(&mut session), 0, "the loop is stopped");
-        // Left running, it stops when the next room's bank loads.
+        // Left running, it stops at the next load, of the same room and with
+        // no sound of its own to play too, and an enemy's sound with it, but
+        // not the door's.
         played(&mut session, "6010", 0xD);
         assert_eq!(sounding(&mut session), 1);
+        for table in [0, 3] {
+            let long = audio::Wav::from_s16(&[1000; 60000], 1, audio::SAMPLE_RATE);
+            let mixer = session.music.as_mut().unwrap();
+            mixer.play_sfx_on_bank(sfx_bank_key(table, 1), long, 1.0, 0.0);
+        }
+        session.game.is_re2_room = true;
+        session.play_re2_load_sounds(&pack);
+        assert_eq!(sounding(&mut session), 3, "no load yet");
+        session.game.re2.release_room_sounds = true;
+        session.play_re2_load_sounds(&pack);
+        assert_eq!(sounding(&mut session), 1, "the door's");
+        session.music.as_mut().unwrap().stop_sfx_table(0);
         assert_eq!(
             played(&mut session, "21A0", 0xE),
             [(2, 0xE, 0x7F, 0), (2, 10, 0x7F, 0)]
@@ -40375,6 +40390,12 @@ mod tests {
             0,
         );
         assert_eq!(session.re2_sounds.played, [(2, 0xD, 0x7F, 0)]);
+        // A generated game's copy of a room has its origin's cases.
+        session.game.origins = crate::state::RoomOrigins::new([((9, 0x40), (6, 1))]);
+        assert_eq!(
+            played(&mut session, "09-40-0", 0xD),
+            [(2, 0x2F, 0x7F, 0), (2, 0xD, 0x7F, 0)]
+        );
         // Extreme Battle's door bank at 0x6E in stage 5's room 4 at cut 7
         // (the room an `Ex_door` types its cues into): E04 there, and not
         // room 504 in a main game.
@@ -53798,10 +53819,13 @@ proc main_00 { evt_end(0); }",
         // The same load's init again: the same result, from the file.
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, true);
         assert_eq!(game.re2.room_sound.as_deref(), Some(&first));
+        // Its `Snd_room_load` also releases the last room's buffers.
+        assert!(std::mem::take(&mut game.re2.release_room_sounds));
         // The next room has no `rbj_reset`.
         let mut vm = crate::scd2::vm::Vm::new(&plain);
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert_eq!(game.re2.room_sound, None);
+        assert!(game.re2.release_room_sounds);
     }
 
     /// Room 505's `main_13` raises `fg_status`'s `0x400000` (`set(1, 9, 1)`)
