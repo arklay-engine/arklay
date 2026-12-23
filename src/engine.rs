@@ -19451,9 +19451,10 @@ const RE2_GAME_CLEAR: u8 = 10;
 const RE2_GOSUB: u8 = 0x18;
 /// How long [`simulate_re2_event`] plays the event.
 const RE2_EVENT_TICKS: usize = 7200;
-/// How long the player has to keep the input before an event counts as over
-/// while a task it may have started still runs: a scene can hand it over and
-/// take it again. The longest any does is 1,466 ticks (room 1021's `main_12`),
+/// How long the player has to keep the input before an event counts as over: a
+/// scene can hand it over and take it again, and `main_01`, which runs on each
+/// tick, can start the next one on what the last has left (room 617's
+/// `main_03`). The longest any does is 1,466 ticks (room 1021's `main_12`),
 /// and room 500's `main_02` does for 880 while the arm reaches in.
 const RE2_EVENT_FREE_TICKS: usize = 1800;
 
@@ -19464,6 +19465,8 @@ pub struct SimulatedRe2Event {
     pub end: Re2EventEnd,
     /// The room's main procedures that were started or called on the way.
     pub started: std::collections::BTreeSet<u8>,
+    /// Those of them that took the game from the player themselves.
+    pub stopped: std::collections::BTreeSet<u8>,
 }
 
 /// How [`simulate_re2_event`]'s play ended.
@@ -19525,7 +19528,8 @@ pub struct Re2EventSetup {
 /// Boot RE 2 room `id` as `setup` has it, wait for its entry to hand the
 /// player the input, start the event on a free task unless the entry played
 /// it, and play on, the action button pressed again and again, until the
-/// player has the input back. The player can't die.
+/// player has the input back. No blow kills the player, as their health is
+/// given back each tick; a hold or a script that kills by itself does.
 ///
 /// This is the seam for the soft-lock test over every room's events.
 pub fn simulate_re2_event(
@@ -19564,6 +19568,7 @@ pub fn simulate_re2_event(
         let game = &session.game;
         let up = [
             (game.re2.input_stopped(), "the input stop"),
+            (game.re2.player_stopped(), "the player's stop"),
             (game.message.active, "a message"),
             (session.menu.is_some(), "a menu"),
             (session.re2_item_screen.is_some(), "an item's screen"),
@@ -19627,7 +19632,11 @@ pub fn simulate_re2_event(
         let who = who.join("; ");
         format!("by {up}; fg_stop {stop:08x}; {running}; {who}")
     };
-    // `held` is whether the tick found the input stopped.
+    // Whether a scene has the player.
+    let stopped = |session: &GameSession| {
+        session.game.re2.input_stopped() || session.game.re2.player_stopped()
+    };
+    // `held` is whether the tick found the player stopped.
     let over = |session: &GameSession, held: bool| {
         if session.loaded.id != id {
             Some(Re2EventEnd::Left(session.loaded.id))
@@ -19643,23 +19652,27 @@ pub fn simulate_re2_event(
         }
     };
     let mut started = std::collections::BTreeSet::new();
+    let mut stops = std::collections::BTreeSet::new();
     // The next room's scripts, once a door has led there, aren't this one's.
     let mut note = |session: &GameSession| {
         if let Some(vm) = session.game.re2.vm.as_ref()
             && session.loaded.id == id
         {
             started.extend(vm.started());
+            stops.extend(vm.stopped());
         }
         started.contains(&setup.event)
     };
     let end = 'play: {
         let mut entered = 0;
         let mut played = false;
-        for tick in 0..RE2_EVENT_ENTRY_TICKS + RE2_EVENT_TICKS {
-            if tick >= RE2_EVENT_ENTRY_TICKS && !played {
+        for tick in 0.. {
+            let ticks = RE2_EVENT_ENTRY_TICKS + if played { RE2_EVENT_TICKS } else { 0 };
+            // Input that is back by then is watched to its end.
+            if tick >= ticks && entered == 0 {
                 break;
             }
-            let held = session.game.re2.input_stopped();
+            let held = stopped(&session);
             play(&mut session, tick)?;
             played = note(&session);
             entered = if up(&session).is_empty() {
@@ -19689,7 +19702,6 @@ pub fn simulate_re2_event(
         for &(bank, index, raised) in &setup.flags {
             session.game.re2.set_flag(bank, index, u8::from(raised));
         }
-        let idle = running(&session).len();
         // An area starts its event with the player in it.
         let area = session.game.room_actions.iter().flatten().find(|action| {
             action.kind == game::RoomActionKind::Event
@@ -19722,24 +19734,28 @@ pub fn simulate_re2_event(
         }
         session.game.re2.pending_events.push((10, setup.event));
         let mut back = 0;
-        for tick in 0..RE2_EVENT_TICKS {
-            let held = session.game.re2.input_stopped();
+        for tick in 0.. {
+            if tick >= RE2_EVENT_TICKS && back == 0 {
+                break;
+            }
+            let held = stopped(&session);
             play(&mut session, tick)?;
             note(&session);
             if let Some(over) = over(&session, held) {
                 break 'play over;
             }
             back = if up(&session).is_empty() { back + 1 } else { 0 };
-            if back >= RE2_EVENT_FREE_TICKS || (back >= 30 && running(&session).len() <= idle) {
+            if back >= RE2_EVENT_FREE_TICKS {
                 break 'play Re2EventEnd::Ended(tick + 1);
             }
         }
-        if back > 0 {
-            break 'play Re2EventEnd::Ended(RE2_EVENT_TICKS);
-        }
         Re2EventEnd::Held(tasks(&mut session))
     };
-    Ok(SimulatedRe2Event { end, started })
+    Ok(SimulatedRe2Event {
+        end,
+        started,
+        stopped: stops,
+    })
 }
 
 /// The result of [`simulate_death`]: the state after the fixed ticks, the
