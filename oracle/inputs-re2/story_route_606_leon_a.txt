@@ -1,0 +1,4524 @@
+# Leon A plays from 606 to scenario A's results in one input: Ada hurt in 607, the Main Fuse (60D, 608), the way through 60E, the
+# Lab Card Key (615), the MO Disk (610), Annette's scene in 60C, Ada's in 611, the disk in 616's reader, G's fourth form in 617, the
+# clock, and the train in 700 to the results' last fade. He starts with none of the story's flags, ten times his life and 200 magnum
+# rounds, and only the enemies the scenes need are there
+349 left
+359 up run left
+365 left
+367 up run left
+369 left
+371 up run left
+372 left
+374 up run left
+375 left
+377 up run left
+378 left
+382 up run left
+383 right
+394
+396 up action
+397 up
+406 up action
+407 up
+412
+430 up run
+434 up run left
+435 up run
+439 up run left
+456 up run
+468 up run left
+469 up run
+497 up run left
+498 up run
+504 up run left
+505 up run
+517 up run left
+518 up run
+528 up run right
+529 up run left
+537 right
+539 up run right
+547 up run
+553 up run right
+554 up run
+571 up run action
+572 up
+578 up action
+580 up
+586 up action
+588 up
+594 up action
+596 up
+602 up action
+604 up
+607 right
+608
+628 action
+629
+635 action
+637
+643 action
+645
+651 action
+653
+659 action
+661
+667 action
+669
+675 action
+677
+683 action
+685
+691 action
+693
+699 action
+701
+707 action
+709
+715 action
+717
+723 action
+725
+731 action
+733
+739 action
+741
+747 action
+749
+755 action
+757
+763 action
+765
+771 action
+773
+779 action
+781
+787 action
+789
+795 action
+797
+803 action
+805
+811 action
+813
+819 action
+821
+827 action
+829
+835 action
+837
+843 action
+845
+851 action
+853
+859 action
+861
+867 action
+869
+875 action
+877
+883 action
+885
+891 action
+893
+899 action
+901
+907 action
+909
+915 action
+917
+923 action
+925
+931 action
+933
+939 action
+941
+947 action
+949
+955 action
+957
+963 action
+965
+971 action
+973
+979 action
+981
+987 action
+989
+995 action
+997
+1003 action
+1005
+1011 action
+1013
+1019 action
+1021
+1027 action
+1029
+1035 action
+1037
+1043 action
+1045
+1051 action
+1053
+1059 action
+1061
+1067 action
+1069
+1075 action
+1077
+1083 action
+1085
+1091 action
+1093
+1099 action
+1101
+1107 action
+1109
+1115 action
+1117
+1123 action
+1125
+1131 action
+1133
+1139 action
+1141
+1147 action
+1149
+1155 action
+1157
+1163 action
+1165
+1171 action
+1173
+1179 action
+1181
+1187 action
+1189
+1195 action
+1197
+1203 action
+1205
+1211 action
+1213
+1219 action
+1221
+1227 action
+1229
+1235 action
+1237
+1243 action
+1245
+1251 action
+1253
+1259 action
+1261
+1267 action
+1269
+1275 action
+1277
+1283 action
+1285
+1291 action
+1293
+1299 action
+1301
+1307 action
+1309
+1315 action
+1317
+1323 action
+1325
+1331 action
+1333
+1339 action
+1341
+1347 action
+1349
+1355 action
+1357
+1363 action
+1365
+1371 action
+1373
+1379 action
+1381
+1387 action
+1389
+1395 action
+1397
+1403 action
+1405
+1411 action
+1413
+1419 action
+1421
+1427 action
+1429
+1435 action
+1437
+1443 action
+1445
+1451 action
+1453
+1459 action
+1461
+1467 action
+1469
+1475 action
+1477
+1483 action
+1485
+1491 action
+1493
+1499 action
+1501
+1507 action
+1509
+1515 action
+1517
+1523 action
+1525
+1531 action
+1533
+1539 action
+1541
+1547 action
+1549
+1555 action
+1557
+1563 action
+1565
+1571 action
+1573
+1579 action
+1581
+1587 action
+1589
+1595 action
+1597
+1603 action
+1605
+1611 action
+1613
+1619 action
+1621
+1627 action
+1629
+1635 action
+1637
+1643 action
+1645
+1651 action
+1653
+1659 action
+1661
+1667 action
+1669
+1675 action
+1677
+1683 action
+1685
+1691 action
+1693
+1699 action
+1701
+1707 action
+1709
+1715 action
+1717
+1723 action
+1725
+1731 action
+1733
+1739 action
+1741
+1747 action
+1749
+1755 action
+1757
+1763 action
+1765
+1771 action
+1773
+1779 action
+1781
+1787 action
+1789
+1795 action
+1797
+1803 action
+1805
+1811 action
+1813
+1819 action
+1821
+1827 action
+1829
+1835 action
+1837
+1843 action
+1845
+1851 action
+1853
+1859 action
+1861
+1867 action
+1869
+1875 action
+1877
+1883 action
+1885
+1891 action
+1893
+1899 action
+1901
+1907 action
+1909
+1915 action
+1917
+1923 action
+1925
+1931 action
+1933
+1939 action
+1941
+1947 action
+1949
+1955 action
+1957
+1963 action
+1965
+1971 action
+1973
+1979 action
+1981
+1987 action
+1989
+1995 action
+1997
+2003 action
+2005
+2011 action
+2013
+2019 action
+2021
+2027 action
+2029
+2035 action
+2037
+2043 action
+2045
+2051 action
+2053
+2059 action
+2061
+2067 action
+2069
+2075 action
+2077
+2083 action
+2085
+2091 action
+2093
+2099 action
+2101
+2107 action
+2109
+2115 action
+2117
+2123 action
+2125
+2128 right
+2133 up run right
+2141 up run
+2143 up run right
+2144 up run
+2154 up run left
+2155 up run
+2158 up run left
+2159 up run
+2160 up run left
+2161 up left action
+2162 left
+2164 up left
+2168 up left action
+2170 up left
+2176 up left action
+2178 up left
+2184 up left action
+2186 up left
+2192 up left action
+2194 up left
+2200 up left action
+2202 up left
+2204 right
+2205
+2225 right
+2245 action
+2246
+2252 action
+2254
+2260 action
+2262
+2268 action
+2270
+2275 up
+2276 right
+2282 up run right
+2290 up run
+2298 up run right
+2299 up run
+2324 up run right
+2325 up run
+2347 up run action
+2348 up run left
+2349 up
+2354 up action
+2356 up
+2362 up action
+2364 up
+2370 up action
+2372 up
+2378 up action
+2380 up
+2386 up action
+2388 up
+2391 up run
+2392
+2412 up run
+2475 up run left
+2476 up run
+2478 up run left
+2487 up run
+2489 up run left
+2490 up run
+2491 up run left
+2492 right
+2494 up run right
+2502 up run
+2506 up run right
+2507 up run
+2512 up run right
+2513 up run
+2514 up run left
+2523 up run
+2560 up run left
+2561 up run
+2581 up run left
+2582 up run
+2586 up run right action
+2587 up right
+2593 up right action
+2595 up right
+2601 up right action
+2603 up right
+2609 up right action
+2611 up right
+2617 up right action
+2619 up right
+2622 right
+2623
+2643 up run left
+2651 up run
+2665 up run left
+2666 up run
+2681 up run left
+2682 up run
+2686 up run left
+2690 left
+2693 up run left
+2701 up run
+2737 up run left
+2738 up run
+2756 up run left
+2765 up run
+2775 left action
+2776 left
+2778 up run left
+2781 up left
+2782 up left action
+2784 up left
+2790 up left action
+2792 up left
+2798 up left action
+2800 up left
+2806 up left action
+2808 up left
+2814 up left action
+2816 up left
+2818 right
+2819
+2839 up run right
+2850 up run
+2859 up run right
+2860 up run
+2863 up run right
+2864 right
+2866 up run right
+2875 up run
+2880 up run right
+2881 up run
+2884 up run right
+2885 up run
+2886 right
+2888 up run right
+2895 up run
+2897 up run right
+2898 up run
+2916 up run right
+2917 up run
+2918 up run right
+2921 up run
+2924 up run right
+2926 left
+2932 action
+2934
+2935 action
+2936
+2942 action
+2944
+2950 action
+2952
+2958 action
+2960
+2966 action
+2968
+2974 action
+2976
+2982 action
+2984
+2990 action
+2992
+2998 action
+3000
+3006 action
+3008
+3014 action
+3016
+3022 action
+3024
+3030 action
+3032
+3038 action
+3040
+3046 action
+3048
+3054 action
+3056
+3062 action
+3064
+3070 action
+3072
+3078 action
+3080
+3085 right
+3100 up run right
+3110 up run
+3114 up run right
+3115 up run
+3116 up run right
+3117 up run
+3118 left
+3124
+3126 start
+3128
+3163 down
+3165
+3174 confirm
+3176
+3195 confirm
+3197
+4138 action
+4139
+4145 action
+4147
+4153 action
+4155
+4161 action
+4163
+4169 action
+4171
+4177 action
+4179
+4185 action
+4187
+4193 action
+4195
+4201 action
+4203
+4209 action
+4211
+4217 action
+4219
+4225 action
+4227
+4233 action
+4235
+4241 action
+4243
+4249 action
+4251
+4257 action
+4259
+4265 action
+4267
+4273 action
+4275
+4281 action
+4283
+4289 action
+4291
+4297 action
+4299
+4305 action
+4307
+4313 action
+4315
+4321 action
+4323
+4329 action
+4331
+4337 action
+4339
+4345 action
+4347
+4353 action
+4355
+4361 action
+4363
+4369 action
+4371
+4377 action
+4379
+4385 action
+4387
+4393 action
+4395
+4401 action
+4403
+4409 action
+4411
+4417 action
+4419
+4425 action
+4427
+4433 action
+4435
+4438 right
+4446 up run right
+4453 up run
+4466 up run right
+4467 up run
+4473 left
+4481 up run left
+4489 up run
+4499 up run left
+4500 up run
+4501 up run left
+4502 left
+4504 up run left
+4514 up run
+4524 up run left
+4525 up right action
+4526 up right
+4529 up
+4532 up action
+4533 up left action
+4534 up left
+4540 up left action
+4542 up left
+4548 up left action
+4550 up left
+4556 up left action
+4558 up left
+4564 up left action
+4566 up left
+4569 right
+4570
+4590 right
+4610 action
+4611
+4617 action
+4619
+4625 action
+4627
+4633 action
+4635
+4640 up
+4641 right
+4646 up run right
+4655 up run
+4657 up run right
+4658 up run
+4661 up run right
+4662 up run
+4664 up run right
+4668 up run
+4674 up run right
+4675 up run
+4717 up run right
+4718 up run
+4722 up run right
+4723 up run
+4725 up run right
+4735 up run
+4736 up run right
+4742 up run
+4760 up run right
+4761 up run
+4769 up run right
+4770 up action
+4771 up
+4777 up left action
+4778 up action
+4779 up
+4785 up action
+4787 up
+4793 up action
+4795 up
+4801 up action
+4803 up
+4809 up action
+4811 up
+4813 right
+4814
+4834 up run left
+4843 up run
+4877 up run left
+4878 up run
+4906 up run left
+4907 up run
+4911 up run right
+4912 up run
+4915 up run right
+4916 up run
+4920
+4922 start
+4924
+4959 down
+4961
+4970 confirm
+4972
+4991 confirm
+4993
+5234 left
+5242 up run left
+5248 left
+5251 up run left
+5252 right
+5254 up run right
+5266 up run
+5267 up run right
+5269 left
+5274 up run left
+5281 up run
+5289 up run left
+5290 up run
+5338 up run left
+5339 up run
+5346 up run action
+5347 up
+5353 up action
+5355 up
+5361 up action
+5363 up
+5369 up action
+5371 up
+5377 up action
+5379 up
+5385 up action
+5387 up
+5389 up run
+5390
+5410 up run left
+5414 up run
+5416 up run left
+5417 up run
+5454 up run left
+5458 left
+5462 up run left
+5464 left
+5466 up run left
+5472 up run
+5473 up run right
+5478 up run
+5482 up run left
+5483 up run
+5485 up run left
+5487 up run
+5488 up run right
+5489 up run
+5496 up run right
+5497 up run
+5499 up run right
+5500 up run
+5503 up run left
+5504 up run
+5505 up run left
+5507 up run
+5508 up run right
+5509 up run
+5516 up run right
+5517 up run
+5519 right
+5532
+5534 action
+5536
+5537 action
+5538
+5544 action
+5546
+5552 action
+5554
+5560 action
+5562
+5568 action
+5570
+5576 action
+5578
+5584 action
+5586
+5592 action
+5594
+5717 right
+5735 up run right
+5748 right
+5761 up run right
+5769 right
+5771 up run right
+5772 left
+5774 up run left
+5783 up run
+5798 up run left
+5799 up run
+5802 up run left
+5803 up run
+5804 up run right
+5805 up run
+5808 up run right
+5809 up run
+5810 up run left action
+5811 up run left
+5814 up left
+5817 up left action
+5819 up left
+5824 up
+5825 up action
+5827 up
+5833 up action
+5835 up
+5841 up action
+5843 up
+5849 up action
+5851 up
+5857 up action
+5859 up
+5861 up run
+5862
+5882 right
+5889 up run right
+5894 right
+5896 up run right
+5897 right
+5899 up run right
+5900 right
+5903 up run right
+5904 left
+5910
+5912 action
+5914
+5915 action
+5916
+5922 action
+5924
+5930 action
+5932
+5938 action
+5940
+5946 action
+5948
+5954 action
+5956
+5962 action
+5964
+5970 action
+5972
+6175 left
+6195 action
+6196
+6202 action
+6204
+6210 action
+6212
+6218 action
+6220
+6225 up
+6226 left
+6236 up run left
+6241 left
+6243 up run left
+6246 left
+6248 up run left
+6249 left
+6251 up run left
+6252 left
+6254 up run left
+6264 left
+6268 up run left
+6269 right action
+6270 right
+6276 right action
+6278 right
+6284 right action
+6286 right
+6292 right action
+6294 right
+6300 right action
+6302 right
+6308 right action
+6310 right
+6313
+6333 left
+6353 action
+6354
+6360 action
+6362
+6368 action
+6370
+6376 action
+6378
+6383 up
+6384 left
+6390 up run left
+6397 up run
+6415 up run left
+6416 up run
+6434 up run left
+6435 left
+6441 up run left
+6449 up run
+6465 up run left
+6466 up run
+6500 up run left
+6503 left
+6505 up run left
+6517 up run
+6529 up run left
+6530 up run
+6550 up run left
+6551 up run
+6553 up run left
+6556 up run
+6568 up run left
+6569 up run
+6571 up run left
+6572 up run
+6574 up run left
+6575 up run right
+6581 up run
+6613 up run right
+6614 up run
+6643 up run right
+6644 up run
+6652 up run left
+6653 up run
+6654 up run right action
+6655 up run right
+6661 up run right action
+6663 up run right
+6669 up run right action
+6671 up run right
+6677 up run right action
+6679 up run right
+6685 up run right action
+6687 up run right
+6690 up run left
+6691
+6711 up run right
+6721 up run
+6728 up run right
+6729 up run
+6761 up run right
+6762 up run
+6766 left
+6768 up run left
+6776 up run
+6799 up run left
+6800 up run
+6803 up run left
+6811 up run
+6813 up run left
+6814 up run
+6828 up run left
+6836 up run
+6853 up run left
+6854 up run
+6859 up run left
+6867 up run
+6868 up run left
+6869 up run
+6907 up run left
+6908 up run
+6911 up run left
+6912 right action
+6913 right
+6916 up right
+6919 up right action
+6921 up right
+6927 up right action
+6929 up right
+6935 up right action
+6937 up right
+6943 up right action
+6945 up right
+6951 up right action
+6953 up right
+6955 up run
+6956
+6976 up run
+7035 up run left
+7036 up run
+7081 up run left
+7082 up run
+7088 left
+7095 up run left
+7102 up run
+7117 up run left
+7118 up run
+7134 up run left
+7135 left action
+7136 left
+7140 up left
+7142 up left action
+7144 up left
+7150 up left action
+7152 up left
+7158 up left action
+7160 up left
+7166 up left action
+7168 up left
+7174 up left action
+7176 up left
+7178 right
+7179
+7199 right
+7219 action
+7220
+7224 right
+7232 up run right
+7241 up run
+7245 up run right
+7246 up run
+7249 up run right
+7250 up run
+7253 up run left
+7254 up run
+7258 up run left
+7259 up run
+7271 up run left
+7272 up run
+7273 up run left
+7274 up run
+7275 up run left
+7278
+7318 up run right
+7325 up run
+7331 up run right
+7333 up run
+7334 up run left
+7346 up run
+7347 up run left
+7348 up run
+7351 up run right
+7352 up run left
+7354 up run
+7355 up run left
+7356 up run
+7361 up run left
+7362 up run
+7363 up run left
+7367 left
+7369 up run left
+7370
+7410 up run right
+7412 up run
+7424 up run right
+7425 up run
+7426 up run right
+7427 up run
+7428 up run left
+7431 up run
+7455 up run left
+7456 up run
+7490 up run left
+7496 up run
+7505 up run left
+7516 up run
+7518 up run left
+7519 up run
+7522 up run left
+7524 left
+7534
+7536 action
+7538
+7539 action
+7540
+7546 action
+7548
+7554 action
+7556
+7562 action
+7564
+7570 action
+7572
+7578 action
+7580
+7586 action
+7588
+7594 action
+7596
+7602 action
+7604
+7610 action
+7612
+7618 action
+7620
+7626 action
+7628
+7634 action
+7636
+7642 action
+7644
+7650 action
+7652
+7658 action
+7660
+7666 action
+7668
+7674 action
+7676
+7682 action
+7684
+7689 up run left
+7695 up run
+7734 up run right
+7735 up run
+7782 up run right
+7783 up run
+7823 up run right
+7824 up run
+7830 up run right
+7831 up run
+7840 up run right
+7841 up run
+7842 up run right
+7843
+7883 up run left
+7885 up run
+7886 up run right
+7889 up run
+7892 up run right
+7893 up run
+7895 up run right
+7902 up run
+7904 up run right
+7905 up run
+7915 up run right
+7921 up run
+7931 up run left
+7932
+7972 up run
+7975 up run right
+7980 up run left
+7989 up run
+7994 up run left
+7995 up run
+7997 up run left
+7998 up run
+7999 up run left
+8001 up run
+8002 up run left
+8003 up run action
+8004 up run left action
+8005 up run
+8006 up run left
+8008 up run
+8009 up run left
+8011 up action
+8013 up left
+8014 up
+8017 up left
+8018 up
+8019 up action
+8021 up
+8027 up action
+8029 up
+8035 up action
+8037 up
+8043 up action
+8045 up
+8051 up action
+8053 up
+8055 right
+8056
+8076 right
+8096 action
+8097
+8103 action
+8105
+8111 action
+8113
+8119 action
+8121
+8126 up
+8127 right
+8135 up run right
+8143 up run
+8167 up run right
+8168 up run
+8173 up run right
+8174 up run
+8176 right
+8182 up run right
+8189 up run
+8213 up run right
+8214 up run
+8279 up run right
+8280 up run
+8293 up run action
+8294 up
+8300 up action
+8302 up
+8308 up action
+8310 up
+8316 up action
+8318 up
+8324 up action
+8326 up
+8329 up run
+8330
+8350 left
+8352 up run left
+8359 up run
+8394 up run left
+8395 up run
+8408 right
+8410 up run right
+8418 up run
+8424 up run right
+8425 up run
+8438 up run right
+8441 right
+8445 up run right
+8446 up run
+8462 up run right
+8463 up run
+8469 up run right
+8470 up run
+8471 up run right
+8477 up run
+8479 up run right
+8480 up run
+8501 up run right
+8502 up run
+8507 up run right
+8515 up run
+8535 up run right
+8536 up run
+8553 up run right
+8554 up run
+8555 up left action
+8556 left
+8558 up left
+8562 up left action
+8564 up left
+8570 up left action
+8572 up left
+8578 up left action
+8580 up left
+8586 up left action
+8588 up left
+8594 up left action
+8596 up left
+8598 up run
+8599
+8619 up run
+8677 up run left
+8678 up run
+8697 up run left
+8702 left
+8704 up run left
+8705 up run right
+8708 up run
+8716 up run right
+8717 up run
+8719 up run right
+8724 up run
+8740 up run right
+8741 up run
+8759 up run right
+8776 right
+8778 up run right
+8779 right
+8781 up run right
+8782 up run left
+8787 up run
+8827 up run left
+8828 up run
+8835 right
+8844 up run right
+8851 up run
+8871 up run right
+8872 up run
+8885 up run right
+8886 up run
+8891 up run left
+8892 right action
+8893 right
+8896 up right
+8899 up right action
+8901 up right
+8907 up right action
+8909 up right
+8915 up right action
+8917 up right
+8923 up right action
+8925 up right
+8931 up right action
+8933 up right
+8935 right
+8936
+8956 right
+8976 action
+8977
+8983 action
+8985
+8991 action
+8993
+8999 action
+9001
+9006 up
+9007 right
+9010 up run right
+9021 right
+9024 up run right
+9025 right
+9030 up run right
+9031 left
+9034
+9036 action
+9038
+9039 action
+9040
+9046 action
+9048
+9054 action
+9056
+9062 action
+9064
+9070 action
+9072
+9078 action
+9080
+9086 action
+9088
+9094 action
+9096
+9299 left
+9319 action
+9320
+9326 action
+9328
+9334 action
+9336
+9342 action
+9344
+9349 up
+9350 left
+9359 up run left
+9365 left
+9367 up run left
+9369 left
+9371 up run left
+9375 up run
+9376 up run left
+9377 up run
+9383 left action
+9384 left
+9385 up left
+9390 up left action
+9392 up left
+9398 up left action
+9400 up left
+9406 up left action
+9408 up left
+9414 up left action
+9416 up left
+9422 up left action
+9424 up left
+9426 up run right
+9427
+9447 up run right
+9448 right
+9450 up run right
+9457 up run
+9466 up run right
+9467 up run
+9486 up run right
+9487 up run
+9489 up run right
+9499 up run
+9500 up run right
+9505 up run
+9521 up run right
+9522 up run
+9526 up run right
+9527 up run
+9531 up action
+9532 up
+9534 up left
+9535 up
+9538 up action
+9540 up
+9546 up action
+9548 up
+9554 up action
+9556 up
+9562 up action
+9564 up
+9570 up action
+9572 up
+9574 up run right
+9575
+9595 up run
+9628 up run right
+9629 up run
+9665 up run right
+9666 up run
+9667 up run right
+9668 up run
+9669 up run right
+9676 up run
+9687 up run right
+9688 up run
+9691 up run right
+9699 up run
+9703 up run right
+9704 up run left
+9705 up run
+9747 up run left
+9748 up run
+9762 up run left
+9763 up run
+9766 up run right action
+9767 up run right
+9768 up right
+9773 up action
+9775 up
+9781 up action
+9783 up
+9789 up action
+9791 up
+9797 up action
+9799 up
+9805 up action
+9807 up
+9809 right
+9810
+9830 up run
+9881 up run left
+9882 up left action
+9883 up left
+9884 up
+9885 up left
+9886 up
+9889 up action
+9891 up
+9897 up action
+9899 up
+9905 up action
+9907 up
+9910 up right
+9911 up
+9913 up right action
+9914 up action
+9915 up
+9921 up action
+9923 up
+9929 up action
+9931 up
+9937 up action
+9939 up
+9945 up action
+9947 up
+9949 up run right
+9950
+9970 up run right
+9973 up run
+9982 up run right
+9983 up run
+10021 up run right
+10022 up run
+10024 up run right
+10027 left
+10032
+10034 action
+10036
+10037 action
+10038
+10044 action
+10046
+10052 action
+10054
+10060 action
+10062
+10068 action
+10070
+10076 action
+10078
+10084 action
+10086
+10092 action
+10094
+10100 action
+10102
+10108 action
+10110
+10116 action
+10118
+10124 action
+10126
+10132 action
+10134
+10140 action
+10142
+10148 action
+10150
+10156 action
+10158
+10164 action
+10166
+10172 action
+10174
+10180 action
+10182
+10247 right
+10266 action
+10267
+10273 action
+10275
+10281 action
+10283
+10289 action
+10291
+10296 up
+10297 up run right
+10306 up run
+10311 up run right
+10312 up run
+10313 up run right
+10314 left
+10319 up run left
+10327 up run
+10361 up run left
+10362 up run right
+10363 right
+10377
+10379 action
+10381
+10382 action
+10383
+10389 action
+10391
+10397 action
+10399
+10405 action
+10407
+10413 action
+10415
+10421 action
+10423
+10429 action
+10431
+10437 action
+10439
+10445 action
+10447
+10453 action
+10455
+10461 action
+10463
+10469 action
+10471
+10477 action
+10479
+10485 action
+10487
+10493 action
+10495
+10501 action
+10502 right
+10511 up run right
+10512 right
+10514 up run right
+10516 right
+10518 up run right
+10519 up run left
+10521 up run
+10522 up run left
+10523 up run
+10539 up run left
+10541 up run
+10548 up run left
+10549 up run
+10553 up run left
+10557 left
+10559 up run left
+10567 up run
+10568 up run left
+10569 up run
+10588 up run left
+10589 up run action
+10590 up
+10596 up action
+10598 up
+10604 up action
+10606 up
+10612 up action
+10614 up
+10620 up action
+10622 up
+10628 up action
+10630 up
+10632 up run left
+10633
+10653 up run
+10673 action
+10674
+10680 action
+10682
+10688 action
+10690
+10696 action
+10698
+10703 up
+10704 action
+10706 up
+10712 action
+10714
+10720 action
+10722
+10728 action
+10730
+10736 action
+10738
+10743 up
+10744 action
+10746 up
+10752 action
+10754
+10760 action
+10762
+10768 action
+10770
+10776 action
+10778
+10783 up
+10784 action
+10786 up
+10792 action
+10794
+10800 action
+10802
+10808 action
+10810
+10816 action
+10818
+10823 up
+10824 action
+10826 up
+10832 action
+10834
+10840 action
+10842
+10848 action
+10850
+10856 action
+10858
+10863 up
+10864 action
+10866 up
+10872 action
+10874
+10880 action
+10882
+10888 action
+10890
+10896 action
+10898
+10903 up
+10904 action
+10906 up
+10912 action
+10914
+10920 action
+10922
+10928 action
+10930
+10936 action
+10938
+10943 up
+10944 action
+10946 up
+10952 action
+10954
+10960 action
+10962
+10968 action
+10970
+10976 action
+10978
+10983 up
+10984 action
+10986 up
+10992 action
+10994
+11000 action
+11002
+11008 action
+11010
+11016 action
+11018
+11023 up
+11024 action
+11026 up
+11032 action
+11034
+11040 action
+11042
+11048 action
+11050
+11056 action
+11058
+11063 up
+11064 action
+11066 up
+11072 action
+11074
+11080 action
+11082
+11088 action
+11090
+11096 action
+11098
+11103 up
+11104 action
+11106 up
+11112 action
+11114
+11120 action
+11122
+11128 action
+11130
+11136 action
+11138
+11143 up
+11144 action
+11146 up
+11152 action
+11154
+11160 action
+11162
+11168 action
+11170
+11176 action
+11178
+11183 up
+11184 action
+11186 up
+11192 action
+11194
+11200 action
+11202
+11208 action
+11210
+11216 action
+11218
+11223 up
+11224 action
+11226 up
+11232 action
+11234
+11240 action
+11242
+11248 action
+11250
+11256 action
+11258
+11263 up
+11264 action
+11266 up
+11272 action
+11274
+11280 action
+11282
+11288 action
+11290
+11296 action
+11298
+11303 up
+11304 action
+11306 up
+11312 action
+11314
+11320 action
+11322
+11328 action
+11330
+11336 action
+11338
+11343 up
+11344 action
+11346 up
+11352 action
+11354
+11360 action
+11362
+11368 action
+11370
+11376 action
+11378
+11383 up
+11384 action
+11386 up
+11392 action
+11394
+11400 action
+11402
+11408 action
+11410
+11416 action
+11418
+11423 up
+11424 action
+11426 up
+11432 action
+11434
+11440 action
+11442
+11448 action
+11450
+11456 action
+11458
+11463 up
+11464 action
+11466 up
+11472 action
+11474
+11480 action
+11482
+11488 action
+11490
+11496 action
+11498
+11503 up
+11504 action
+11506 up
+11512 action
+11514
+11520 action
+11522
+11528 action
+11530
+11536 action
+11538
+11543 up
+11544 action
+11546 up
+11552 action
+11554
+11560 action
+11562
+11568 action
+11570
+11576 action
+11578
+11583 up
+11584 action
+11586 up
+11592 action
+11594
+11600 action
+11602
+11608 action
+11610
+11616 action
+11618
+11623 up
+11624 action
+11626 up
+11632 action
+11634
+11640 action
+11642
+11648 action
+11650
+11656 action
+11658
+11663 up
+11664 action
+11666 up
+11672 action
+11674
+11680 action
+11682
+11688 action
+11690
+11696 action
+11698
+11703 up
+11704 action
+11706 up
+11712 action
+11714
+11720 action
+11722
+11728 action
+11730
+11736 action
+11738
+11743 up
+11744 action
+11746 up
+11752 action
+11754
+11760 action
+11762
+11768 action
+11770
+11776 action
+11778
+11783 up
+11784 action
+11786 up
+11792 action
+11794
+11800 action
+11802
+11808 action
+11810
+11816 action
+11818
+11823 up
+11824 action
+11826 up
+11832 action
+11834
+11840 action
+11842
+11848 action
+11850
+11856 action
+11858
+11863 up
+11864 action
+11866 up
+11872 action
+11874
+11880 action
+11882
+11888 action
+11890
+11896 action
+11898
+11903 up
+11904 action
+11906 up
+11912 action
+11914
+11920 action
+11922
+11928 action
+11930
+11936 action
+11938
+11943 up
+11944 action
+11946 up
+11952 action
+11954
+11960 action
+11962
+11968 action
+11970
+11976 action
+11978
+11983 up
+11984 action
+11986 up
+11992 action
+11994
+12000 action
+12002
+12008 action
+12010
+12016 action
+12018
+12023 up
+12024 action
+12026 up
+12032 action
+12034
+12040 action
+12042
+12048 action
+12050
+12056 action
+12058
+12063 up
+12064 action
+12066 up
+12072 action
+12074
+12080 action
+12082
+12088 action
+12090
+12096 action
+12098
+12103 up
+12104 action
+12106 up
+12112 action
+12114
+12120 action
+12122
+12128 action
+12130
+12136 action
+12138
+12143 up
+12144 action
+12146 up
+12152 action
+12154
+12160 action
+12162
+12168 action
+12170
+12176 action
+12178
+12183 up
+12184 action
+12186 up
+12192 action
+12194
+12200 action
+12202
+12208 action
+12210
+12216 action
+12218
+12223 up
+12224 action
+12226 up
+12232 action
+12234
+12240 action
+12242
+12248 action
+12250
+12256 action
+12258
+12263 up
+12264 action
+12266 up
+12272 action
+12274
+12280 action
+12282
+12288 action
+12290
+12296 action
+12298
+12303 up
+12304 action
+12306 up
+12312 action
+12314
+12320 action
+12322
+12328 action
+12330
+12336 action
+12338
+12343 up
+12344 action
+12346 up
+12352 action
+12354
+12360 action
+12362
+12368 action
+12370
+12376 action
+12378
+12383 up
+12384 action
+12386 up
+12392 action
+12394
+12400 action
+12402
+12408 action
+12410
+12416 action
+12418
+12423 up
+12424 action
+12426 up
+12432 action
+12434
+12440 action
+12442
+12448 action
+12450
+12456 action
+12458
+12463 up
+12464 action
+12466 up
+12472 action
+12474
+12480 action
+12482
+12488 action
+12490
+12496 action
+12498
+12503 up
+12504 action
+12506 up
+12512 action
+12514
+12520 action
+12522
+12528 action
+12530
+12536 action
+12538
+12543 up
+12544 action
+12546 up
+12552 action
+12554
+12560 action
+12562
+12568 action
+12570
+12576 action
+12578
+12583 right
+12584 action
+12586 right
+12592 action
+12594
+12600 action
+12602
+12608 action
+12610
+12616 action
+12618
+12623 up
+12624 action
+12626 up
+12632 action
+12634
+12640 action
+12642
+12648 action
+12650
+12656 action
+12658
+12663 right
+12664 action
+12666 right
+12672 action
+12674
+12680 action
+12682
+12688 action
+12690
+12696 action
+12698
+12703 up
+12704 action
+12706 up
+12712 action
+12714
+12720 action
+12722
+12728 action
+12730
+12736 action
+12738
+12743 right
+12744 action
+12746 right
+12752 action
+12754
+12760 action
+12762
+12768 action
+12770
+12776 action
+12778
+12783 up
+12784 action
+12786 up
+12792 action
+12794
+12800 action
+12802
+12808 action
+12809 up run left
+12840 action
+12841
+12847 action
+12849
+12855 action
+12857
+12863 action
+12865
+12870 up
+12871 action
+12873 up
+12879 action
+12881
+12887 action
+12889
+12895 action
+12897
+12903 action
+12905
+12910 up
+12911 action
+12913 up
+12919 action
+12921
+12927 action
+12929
+12935 action
+12937
+12943 action
+12945
+12950 up
+12951 action
+12953 up
+12959 action
+12961
+12967 action
+12969
+12975 action
+12977
+12983 action
+12985
+12990 up
+12991 action
+12993 up
+12999 action
+13001
+13007 action
+13009
+13015 action
+13017
+13023 action
+13025
+13030 up
+13031 action
+13033 up
+13039 action
+13041
+13047 action
+13049
+13055 action
+13057
+13063 action
+13065
+13070 up
+13071 action
+13073 up
+13079 action
+13081
+13087 action
+13089
+13095 action
+13097
+13103 action
+13105
+13110 up
+13111 action
+13113 up
+13119 action
+13121
+13127 action
+13129
+13135 action
+13137
+13143 action
+13145
+13150 up
+13151 action
+13153 up
+13159 action
+13161
+13167 action
+13169
+13175 action
+13177
+13183 action
+13185
+13190 up
+13191 action
+13193 up
+13199 action
+13201
+13207 action
+13209
+13215 action
+13217
+13223 action
+13225
+13230 up
+13231 action
+13233 up
+13239 action
+13241
+13247 action
+13249
+13255 action
+13257
+13263 action
+13265
+13270 up
+13271 action
+13273 up
+13279 action
+13281
+13287 action
+13289
+13295 action
+13297
+13303 action
+13305
+13310 up
+13311 action
+13313 up
+13319 action
+13321
+13327 action
+13329
+13335 action
+13337
+13343 action
+13345
+13350 up
+13351 action
+13353 up
+13359 action
+13361
+13367 action
+13369
+13375 action
+13377
+13383 action
+13385
+13390 up
+13391 action
+13393 up
+13399 action
+13401
+13407 action
+13409
+13415 action
+13417
+13423 action
+13425
+13430 up
+13431 action
+13433 up
+13439 action
+13441
+13447 action
+13449
+13455 action
+13457
+13463 action
+13465
+13470 up
+13471 action
+13473 up
+13479 action
+13481
+13487 action
+13489
+13495 action
+13497
+13503 action
+13505
+13510 up
+13511 action
+13513 up
+13519 action
+13521
+13527 action
+13529
+13535 action
+13537
+13543 action
+13545
+13550 up
+13551 action
+13553 up
+13559 action
+13561
+13567 action
+13569
+13575 action
+13577
+13583 action
+13585
+13590 up
+13591 action
+13593 up
+13599 action
+13601
+13607 action
+13609
+13615 action
+13617
+13623 action
+13625
+13630 up
+13631 up run left
+13634 up run
+13650 up run left
+13651 up run
+13656 up run left
+13657 up run
+13658 up run left
+13659 action
+13660
+13666 action
+13668
+13674 action
+13676
+13682 action
+13684
+13690 action
+13692
+13698 action
+13700
+13706 action
+13708
+13714 action
+13716
+13719 up run left
+13724 up right action
+13725 up right
+13731 up right action
+13733 up right
+13739 up right action
+13741 up right
+13747 up right action
+13749 up right
+13755 up right action
+13757 up right
+13763 up right action
+13765 up right
+13767 right
+13768
+13788 action
+13789
+13795 action
+13796 up run left
+13799 up run
+13833 up run left
+13834 up run
+13862 up run left
+13863 up run
+13867 up run left
+13872 up run
+13873 up run left
+13875 up run
+13880 up run left
+13881 up run
+13893 up run left
+13901 up run
+13905 up run left
+13906 up run
+13952 up run right
+13957 right
+13960 action
+13961
+13967 action
+13969
+13975 action
+13977
+13983 action
+13985
+13990 up
+13991 action
+13993 up
+13999 action
+14001
+14007 action
+14009
+14015 action
+14017
+14023 action
+14025
+14030 up
+14031 action
+14033 up
+14039 action
+14041
+14047 action
+14049
+14055 action
+14057
+14063 action
+14065
+14070 up
+14071 action
+14073 up
+14079 action
+14081
+14087 action
+14089
+14095 action
+14097
+14103 action
+14105
+14110 up
+14111 action
+14113 up
+14119 action
+14121
+14127 action
+14129
+14135 action
+14137
+14143 action
+14145
+14150 up
+14151 action
+14153 up
+14159 action
+14161
+14167 action
+14169
+14175 action
+14177
+14183 action
+14185 right
+14206 action
+14207
+14213 action
+14215
+14221 action
+14223
+14229 action
+14231
+14236 up
+14237 action
+14239 up
+14245 action
+14247
+14253 action
+14255
+14261 action
+14263
+14269 action
+14271
+14276 up
+14277 action
+14279 up
+14285 action
+14287
+14293 action
+14295
+14301 action
+14303
+14309 action
+14311
+14316 up
+14317 action
+14319 up
+14325 action
+14327
+14333 action
+14335
+14341 action
+14343
+14349 action
+14351
+14356 up
+14357 action
+14359 up
+14365 action
+14367
+14373 action
+14375
+14381 action
+14383
+14389 action
+14391
+14396 up
+14397 action
+14399 up
+14405 action
+14407
+14413 action
+14415
+14421 action
+14423
+14429 action
+14431
+14436 up
+14437 action
+14439 up
+14445 action
+14447
+14453 action
+14455
+14461 action
+14463
+14469 action
+14471
+14476 up
+14477 action
+14479 up
+14485 action
+14487
+14493 action
+14495
+14501 action
+14503
+14509 action
+14511
+14516 up
+14517 action
+14519 up
+14525 action
+14527
+14533 action
+14535
+14541 action
+14543
+14549 action
+14551
+14556 up
+14557 action
+14559 up
+14565 action
+14567
+14573 action
+14575
+14581 action
+14583
+14589 action
+14591
+14596 up
+14597 action
+14599 up
+14605 action
+14607
+14613 action
+14615
+14621 action
+14623
+14629 action
+14631
+14636 up
+14637 action
+14639 up
+14645 action
+14647
+14653 action
+14655
+14661 action
+14663
+14669 action
+14671
+14676 up
+14677 action
+14679 up
+14685 action
+14687
+14693 action
+14695
+14701 action
+14703
+14709 action
+14711
+14716 up
+14717 action
+14719 up
+14725 action
+14727
+14733 action
+14735
+14741 action
+14743
+14749 action
+14751
+14756 up
+14757 action
+14759 up
+14765 action
+14767
+14773 action
+14775
+14781 action
+14783
+14789 action
+14791
+14796 up
+14797 action
+14799 up
+14805 action
+14807
+14813 action
+14815
+14821 action
+14823
+14829 action
+14831
+14836 up
+14837 action
+14839 up
+14845 action
+14847
+14853 action
+14855
+14861 action
+14863
+14869 action
+14871
+14876 up
+14877 action
+14879 up
+14885 action
+14887
+14893 action
+14895
+14901 action
+14903
+14909 action
+14911
+14916 up
+14917 action
+14919 up
+14925 action
+14927
+14933 action
+14935
+14941 action
+14943
+14949 action
+14951
+14956 up
+14957 action
+14959 up
+14965 action
+14967
+14973 action
+14975
+14981 action
+14983
+14989 action
+14991
+14996 up
+14997 action
+14999 up
+15005 action
+15007
+15013 action
+15015
+15021 action
+15023
+15029 action
+15031
+15036 up
+15037 action
+15039 up
+15045 action
+15047
+15053 action
+15055
+15061 action
+15063
+15069 action
+15071
+15076 up
+15077 action
+15079 up
+15085 action
+15087
+15093 action
+15095
+15101 action
+15103
+15109 action
+15111
+15116 up
+15117 action
+15119 up
+15125 action
+15127
+15133 action
+15135
+15141 action
+15143
+15149 action
+15151
+15156 up
+15157 action
+15159 up
+15165 action
+15167
+15173 action
+15175
+15181 action
+15183
+15189 action
+15191 right
+15226 left
+15246 action
+15247
+15253 action
+15255
+15261 action
+15263
+15269 action
+15271
+15276 up
+15277 action
+15279 up
+15285 action
+15287
+15293 action
+15295
+15301 action
+15303
+15309 action
+15311
+15316 up
+15317 action
+15319 up
+15325 action
+15327
+15333 action
+15335
+15341 action
+15343
+15349 action
+15351
+15356 up
+15357 action
+15359 up
+15365 action
+15367
+15373 action
+15375
+15381 action
+15383
+15389 action
+15391
+15396 up
+15397 action
+15399 up
+15405 action
+15407
+15413 action
+15415
+15421 action
+15423
+15429 action
+15431
+15436 up
+15437 action
+15439 up
+15445 action
+15447
+15453 action
+15455
+15461 action
+15463
+15469 action
+15471
+15476 up
+15477 action
+15479 up
+15485 action
+15487
+15493 action
+15495
+15501 action
+15503
+15509 action
+15511
+15516 up
+15517 action
+15519 up
+15525 action
+15527
+15533 action
+15535
+15541 action
+15543
+15549 action
+15551
+15556 up
+15557 action
+15559 up
+15565 action
+15567
+15573 action
+15575
+15581 action
+15583
+15589 action
+15591
+15596 up
+15597 action
+15599 up
+15605 action
+15607
+15613 action
+15615
+15621 action
+15623
+15629 action
+15631
+15636 up
+15637 action
+15639 up
+15645 action
+15647
+15653 action
+15655
+15661 action
+15663
+15669 action
+15671
+15676 up
+15677 action
+15679 up
+15685 action
+15687
+15693 action
+15695
+15701 action
+15703
+15709 action
+15711
+15716 up
+15717 action
+15719 up
+15725 action
+15727
+15733 action
+15735
+15741 action
+15743
+15749 action
+15751
+15756 up
+15757 action
+15759 up
+15765 action
+15767
+15773 action
+15775
+15781 action
+15783
+15789 action
+15791
+15796 up
+15797 action
+15799 up
+15805 action
+15807
+15813 action
+15815
+15821 action
+15823
+15829 action
+15831
+15836 up
+15837 action
+15839 up
+15845 action
+15847
+15853 action
+15855
+15861 action
+15863
+15869 action
+15871
+15876 up
+15877 action
+15879 up
+15885 action
+15887
+15893 action
+15895
+15901 action
+15903
+15909 action
+15911
+15916 up
+15917 action
+15919 up
+15925 action
+15927
+15933 action
+15935
+15941 action
+15943
+15949 action
+15951
+15956 up
+15957 action
+15959 up
+15965 action
+15967
+15973 action
+15975
+15981 action
+15983
+15989 action
+15991
+15996 up
+15997 action
+15999 up
+16005 action
+16007
+16013 action
+16015
+16021 action
+16023
+16029 action
+16031
+16036 up
+16037 action
+16039 up
+16045 action
+16047
+16053 action
+16055
+16061 action
+16063
+16069 action
+16071
+16076 up
+16077 action
+16079 up
+16085 action
+16087
+16093 action
+16095
+16101 action
+16103
+16109 action
+16111
+16116 up
+16117 action
+16119 up
+16125 action
+16127
+16133 action
+16135
+16141 action
+16143
+16149 action
+16151
+16156 up
+16157 action
+16159 up
+16165 action
+16167
+16173 action
+16175
+16181 action
+16183
+16189 action
+16191
+16196 up
+16197 action
+16199 up
+16205 action
+16207
+16213 action
+16215
+16221 action
+16223
+16229 action
+16231
+16236 up
+16237 action
+16239 up
+16245 action
+16247
+16253 action
+16255
+16261 action
+16263
+16269 action
+16271
+16276 up
+16277 action
+16279 up
+16285 action
+16287
+16293 action
+16295
+16301 action
+16303
+16309 action
+16311
+16316 up
+16317 action
+16319 up
+16325 action
+16327
+16333 action
+16335
+16341 action
+16343
+16349 action
+16351
+16356 up
+16357 action
+16359 up
+16365 action
+16367
+16373 action
+16375
+16381 action
+16383
+16389 action
+16391
+16396 up
+16397 action
+16399 up
+16405 action
+16407
+16413 action
+16415
+16421 action
+16423
+16429 action
+16431
+16436 up
+16437 action
+16439 up
+16445 action
+16447
+16453 action
+16455
+16461 action
+16463
+16469 action
+16471
+16476 up
+16477 action
+16479 up
+16485 action
+16487
+16493 action
+16495
+16501 action
+16503
+16509 action
+16511
+16516 up
+16517 action
+16519 up
+16525 action
+16527
+16533 action
+16535
+16541 action
+16543
+16549 action
+16551
+16556 up
+16557 action
+16559 up
+16565 action
+16567
+16573 action
+16575
+16581 action
+16583
+16589 action
+16591
+16596 up
+16597 action
+16599 up
+16605 action
+16607
+16613 action
+16615
+16621 action
+16623
+16629 action
+16631
+16636 up
+16637 action
+16639 up
+16645 action
+16647 left
+16668 action
+16669
+16675 action
+16677
+16683 action
+16685
+16691 action
+16693
+16698 up
+16699 action
+16701 up
+16707 action
+16709
+16715 action
+16717
+16723 action
+16725
+16731 action
+16733
+16738 up
+16739 action
+16741 up
+16747 action
+16749
+16755 action
+16757
+16763 action
+16765
+16771 action
+16773
+16778 up
+16779 action
+16781 up
+16787 action
+16789
+16795 action
+16797
+16803 action
+16805
+16811 action
+16813
+16818 up
+16819 action
+16821 up
+16827 action
+16829
+16835 action
+16837
+16839 left
+16860 action
+16861
+16867 action
+16869
+16875 action
+16877
+16883 action
+16885
+16890 up
+16891 action
+16893 up
+16899 action
+16901
+16907 action
+16909
+16915 action
+16917
+16923 action
+16925
+16930 up
+16931 action
+16933 up
+16939 action
+16941
+16947 action
+16949
+16955 action
+16957
+16963 action
+16965
+16970 up
+16971 action
+16973 up
+16979 action
+16981
+16987 action
+16989
+16995 action
+16997
+17003 action
+17005
+17010 up
+17011 action
+17013 up
+17019 action
+17021
+17027 action
+17029
+17035 action
+17037
+17043 action
+17045
+17050 up
+17051 action
+17053 up
+17059 action
+17061
+17067 action
+17069
+17075 action
+17077
+17083 action
+17085
+17090 up
+17091 action
+17093 up
+17099 action
+17101
+17107 action
+17109
+17115 action
+17117
+17123 action
+17125
+17130 up
+17131 action
+17133 up
+17139 action
+17141
+17147 action
+17149
+17155 action
+17157
+17163 action
+17165
+17170 up
+17171 action
+17173 up
+17179 action
+17181
+17187 left
+17208 action
+17209
+17215 action
+17217
+17223 action
+17225
+17231 action
+17233
+17238 up
+17239 action
+17241 up
+17247 action
+17249
+17255 action
+17257
+17263 action
+17265
+17271 action
+17273
+17278 up
+17279 action
+17281 up
+17287 action
+17289
+17295 action
+17297
+17303 action
+17305
+17311 action
+17313
+17318 up
+17319 action
+17321 up
+17327 action
+17329
+17335 action
+17337
+17343 action
+17345
+17351 action
+17353
+17358 up
+17359 action
+17361 up
+17367 action
+17369
+17375 action
+17377
+17383 action
+17385
+17391 action
+17393
+17398 up
+17399 action
+17401 up
+17407 action
+17409
+17415 action
+17417
+17423 action
+17425
+17431 action
+17433
+17438 up
+17439 action
+17441 up
+17447 action
+17449
+17455 action
+17457
+17463 action
+17465
+17471 action
+17473
+17478 up
+17479 action
+17481 up
+17487 action
+17489
+17495 action
+17497
+17503 action
+17504 left
+17525 action
+17526
+17532 action
+17534
+17540 action
+17542
+17548 action
+17550
+17555 up
+17556 action
+17558 up
+17564 action
+17566
+17572 action
+17574
+17580 action
+17582
+17588 action
+17590
+17595 up
+17596 action
+17598 up
+17604 action
+17606
+17612 action
+17614
+17620 action
+17622
+17628 action
+17630
+17635 up
+17636 left
+17646 up run left
+17653 up run
+17654 up run left
+17655 up run
+17682 up right action
+17683 up right
+17684 up
+17689 up action
+17691 up
+17697 up action
+17699 up
+17705 up action
+17707 up
+17713 up action
+17715 up
+17721 up action
+17723 up
+17725 up run
+17726
+17746 up run left
+17749 up run
+17753 up run left
+17754 up run
+17779 up run left
+17795 up run
+17806 up run left
+17807 up run
+17818 up run left
+17819 up run
+17821 up run right
+17822 up run
+17824 up run right
+17825 up run
+17826 up run left action
+17827 up run left
+17830 up left
+17833 up left action
+17835 up left
+17841 up left action
+17842 up action
+17843 up
+17849 up action
+17851 up
+17857 up action
+17859 up
+17865 up action
+17867 up
+17873 up action
+17875 up
+17877 up run
+17878
+17898 right
+17905 up run right
+17910 right
+17912 up run right
+17913 right
+17915 up run right
+17916 right
+17919 up run right
+17920 left
+17926
+17928 action
+17930
+17931 action
+17932
+17938 action
+17940
+17946 action
+17948
+17954 action
+17956
+17962 action
+17964
+17970 action
+17972
+17978 action
+17980
+17986 action
+17988
+18191 left
+18211 action
+18212
+18218 action
+18220
+18226 action
+18228
+18234 action
+18236
+18241 up
+18242 left
+18252 up run left
+18257 left
+18259 up run left
+18262 left
+18264 up run left
+18265 left
+18267 up run left
+18268 left
+18270 up run left
+18280 left
+18284 up run left
+18285 right action
+18286 right
+18292 right action
+18294 right
+18300 right action
+18302 right
+18308 right action
+18310 right
+18316 right action
+18318 right
+18324 right action
+18326 right
+18329
+18349 left
+18369 action
+18370
+18376 action
+18378
+18384 action
+18386
+18392 action
+18394
+18399 up
+18400 left
+18406 up run left
+18413 up run
+18431 up run left
+18432 up run
+18450 up run left
+18451 left
+18457 up run left
+18465 up run
+18481 up run left
+18482 up run
+18516 up run left
+18519 left
+18523 up run left
+18530 up run
+18550 up run left
+18551 up run
+18590 up run left
+18591 up run
+18592 up run left
+18593 right
+18597
+18599 start
+18601
+18636 down
+18638
+18647 right
+18649
+18658 confirm
+18660
+18679 confirm
+18681
+18722 action
+18723
+18729 action
+18731
+18737 action
+18739
+18745 action
+18747
+18753 action
+18755
+18761 action
+18763
+18769 action
+18771
+18777 action
+18779
+18785 action
+18787
+18793 action
+18795
+18801 action
+18803
+18809 action
+18811
+18817 action
+18819
+18825 action
+18827
+18833 action
+18835
+18841 action
+18843
+18849 action
+18851
+18857 action
+18859
+18865 action
+18867
+18873 action
+18875
+18881 action
+18883
+18889 action
+18891
+18897 action
+18899
+18905 action
+18907
+18913 action
+18915
+18921 action
+18923
+18929 action
+18931
+18937 action
+18939
+18945 action
+18947
+18953 action
+18955
+18961 action
+18963
+18969 action
+18971
+18977 action
+18979
+18985 action
+18987
+18993 action
+18995
+19001 action
+19003
+19009 action
+19011
+19017 action
+19019
+19025 action
+19027
+19033 action
+19035
+19041 action
+19043
+19049 action
+19051
+19057 action
+19059
+19065 action
+19067
+19073 action
+19075
+19081 action
+19083
+19089 action
+19091
+19097 action
+19099
+19105 action
+19107
+19113 action
+19115
+19121 action
+19122 right
+19126 up run right
+19134 up run
+19215 up run left
+19216 up run
+19223 up run left
+19224 up run
+19227 up run left
+19228 up run
+19230 up run left
+19231 up run
+19232 up run left
+19233 up run action
+19234 up run left action
+19235 up run left
+19241 up run left action
+19243 up run left
+19249 up run left action
+19251 up run left
+19257 up run left action
+19259 up run left
+19265 up run left action
+19267 up run left
+19269 right
+19270
+19290 up run
+19303 up run right
+19304 up run
+19332 action
+19333
+19339 action
+19341
+19347 action
+19349
+19355 action
+19357
+19362 up
+19363 action
+19365 up
+19371 action
+19373
+19379 action
+19381
+19387 action
+19389
+19395 action
+19397
+19402 up
+19403 action
+19405 up
+19411 action
+19413
+19419 action
+19421
+19427 action
+19429
+19435 action
+19437
+19442 up
+19443 action
+19445 up
+19451 action
+19453
+19459 action
+19461
+19467 action
+19469
+19475 action
+19477
+19482 up
+19483 action
+19485 up
+19486 up run
+19542 up run right
+19543 up run
+19561 up run right
+19569 up run
+19575 left
+19583
+19585 action
+19587
+19588 action
+19589
+19595 action
+19597
+19603 action
+19605
+19611 action
+19613
+19619 action
+19621
+19627 action
+19629
+19635 action
+19637
+19643 action
+19645
+19651 action
+19653
+19659 action
+19661
+19667 action
+19668
+19948 aim fire
+19952 aim
+19967 aim fire
+19972 aim
+19987 aim fire
+19992 aim
+20007 aim fire
+20012 aim
+20027 aim fire
+20032 aim
+20047 aim fire
+20052 aim
+20067 aim fire
+20072 aim
+20087 aim fire
+20092 aim
+20107 aim fire
+20112 aim
+20127 aim fire
+20132 aim
+20147 aim fire
+20152 aim
+20167 aim fire
+20172 aim
+20187 aim fire
+20192 aim
+20207 aim fire
+20212 aim
+20227 aim fire
+20232 aim
+20247 aim fire
+20252 aim
+20267 aim fire
+20272 aim
+20287 aim fire
+20292 aim
+20307 aim fire
+20312 aim
+20327 aim fire
+20332 aim
+20347 aim fire
+20352 aim
+20367 aim fire
+20372 aim
+20387 aim fire
+20392 aim
+20407 aim fire
+20412 aim
+20427 aim fire
+20432 aim
+20447 aim fire
+20452 aim
+20467 aim fire
+20472 aim
+20487 aim fire
+20492 aim
+20507 aim fire
+20512 aim
+20527 aim fire
+20532 aim
+20547 aim fire
+20552 aim
+20567 aim fire
+20572 aim
+20587 aim fire
+20592 aim
+20607 aim fire
+20612 aim
+20627 aim fire
+20632 aim
+20647 aim fire
+20652 aim
+20667 aim fire
+20672 aim
+20687 aim fire
+20692 aim
+20707 aim fire
+20712 aim
+20727 aim fire
+20732 aim
+20747 aim fire
+20752 aim
+20767 aim fire
+20772 aim
+20787 aim fire
+20792 aim
+20807 aim fire
+20812 aim
+20827 aim fire
+20832 aim
+20847 aim fire
+20852 aim
+20867 aim fire
+20872 aim
+20887 aim fire
+20892 aim
+20907 aim fire
+20912 aim
+20927 aim fire
+20932 aim
+20947 aim fire
+20952 aim
+20967 aim fire
+20972 aim
+20987 aim fire
+20992 aim
+21007 aim fire
+21012 aim
+21027 aim fire
+21032 aim
+21047 aim fire
+21052 aim
+21067 aim fire
+21072 aim
+21087 aim fire
+21092 aim
+21107 aim fire
+21112 aim
+21127 aim fire
+21132 aim
+21147 aim fire
+21152 aim
+21167 aim fire
+21172 aim
+21187 aim fire
+21192 aim
+21207 aim fire
+21212 aim
+21227 aim fire
+21232 aim
+21247 aim fire
+21252 aim
+21267 aim fire
+21272 aim
+21287 aim fire
+21292 aim
+21307 aim fire
+21312 aim
+21327 aim fire
+21332 aim
+21347 aim fire
+21352 aim
+21367 aim fire
+21372 aim
+21387 aim fire
+21392 aim
+21407 aim fire
+21412 aim
+21427 aim fire
+21432 aim
+21447 aim fire
+21452 aim
+21467 aim fire
+21472 aim
+21487 aim fire
+21492 aim
+21507 aim fire
+21512 aim
+21527 aim fire
+21532 aim
+21547 aim fire
+21552 aim
+21567 aim fire
+21572 aim
+21587 aim fire
+21592 aim
+21607 aim fire
+21612 aim
+21627 aim fire
+21632 aim
+21647 aim fire
+21652 aim
+21667 aim fire
+21672 aim
+21687 aim fire
+21692 aim
+21707 aim fire
+21712 aim
+21727 aim fire
+21732 aim
+21747 aim fire
+21752 aim
+21767 aim fire
+21772 aim
+21787 aim fire
+21792 aim
+21807 aim fire
+21812 aim
+21827 aim fire
+21832 aim
+21847 aim fire
+21852 aim
+21867 aim fire
+21872 aim
+21887 aim fire
+21892 aim
+21907 aim fire
+21912 aim
+21927 aim fire
+21932 aim
+21947 aim fire
+21952 aim
+21967 aim fire
+21972 aim
+21987 aim fire
+21992 aim
+22007 aim fire
+22012 aim
+22027 aim fire
+22032 aim
+22047 aim fire
+22052 aim
+22067 aim fire
+22072 aim
+22087 aim fire
+22092 aim
+22107 aim fire
+22112 aim
+22127 aim fire
+22132 aim
+22147 aim fire
+22152 aim
+22167 aim fire
+22172 aim
+22187 aim fire
+22192 aim
+22207 aim fire
+22212 aim
+22227 aim fire
+22232 aim
+22247 aim fire
+22252 aim
+22267 aim fire
+22272 aim
+22287 aim fire
+22292 aim
+22307 aim fire
+22312 aim
+22327 aim fire
+22332 aim
+22347 aim fire
+22352 aim
+22367 aim fire
+22372 aim
+22387 aim fire
+22392 aim
+22407 aim fire
+22412 aim
+22427 aim fire
+22432 aim
+22447 aim fire
+22452 aim
+22467 aim fire
+22472 aim
+22487 aim fire
+22492 aim
+22507 aim fire
+22512 aim
+22527 aim fire
+22532 aim
+22547 aim fire
+22552 aim
+22567 aim fire
+22572 aim
+22587 aim fire
+22592 aim
+22607 aim fire
+22612 aim
+22627 aim fire
+22632 aim
+22647 aim fire
+22652 aim
+22667 aim fire
+22672 aim
+22687 aim fire
+22692 aim
+22707 aim fire
+22712 aim
+22727 aim fire
+22732 aim
+22747 aim fire
+22752 aim
+22767 aim fire
+22772 aim
+22787 aim fire
+22792 aim
+22807 aim fire
+22812 aim
+22827 aim fire
+22832 aim
+22847 aim fire
+22852 aim
+22867 aim fire
+22872 aim
+22887 aim fire
+22892 aim
+22907 aim fire
+22912 aim
+22927 aim fire
+22932 aim
+22947 aim fire
+22952 aim
+22967 aim fire
+22972 aim
+22987 aim fire
+22992 aim
+23007 aim fire
+23012 aim
+23027 aim fire
+23032 aim
+23047 aim fire
+23052 aim
+23067 aim fire
+23072 aim
+23087 aim fire
+23092 aim
+23107 aim fire
+23112 aim
+23127 aim fire
+23132 aim
+23147 aim fire
+23148 left
+23158 up run left
+23164 up run
+23169 up run left
+23170 up run
+23209 up run left
+23210 up run
+23249 up run left
+23250 up run
+23328 up run left
+23329 up run
+23379 up run left action
+23380 up run action
+23381 up run
+23384 up
+23387 up action
+23389 up
+23395 up action
+23397 up
+23403 up action
+23405 up
+23411 up action
+23413 up
+23419 up run right
+23422
+23442 left
+23444 up run left
+23458 up run
+23461 up run left
+23462 up run
+23463 up run left
+23464 up run
+23474 up run left
+23475 up run
+23489 up run left
+23490 up run
+23491 up run left
+23492 up run right
+23493 right
+23502 up run right
+23512 up run
+23579 up run right
+23580 up run
+23630 up run right
+23631 up run
+23638 up run right
+23639 up run
+23663 action
+23664
+23670 action
+23672
+23678 action
+23680
+23686 action
+23688
+23693 up
+23694 action
+23696 up
+23702 action
+23704
+23710 action
+23712
+23718 action
+23720
+23726 action
+23728
+23733 up
+23734 action
+23736 up
+23742 action
+23744
+23750 action
+23752
+23758 action
+23760
+23766 action
+23768
+23773 up
+23774 action
+23776 up
+23782 action
+23784
+23790 action
+23792
+23798 action
+23800
+23806 action
+23808
+23813 up
+23814 action
+23816 up
+23822 action
+23824
+23830 action
+23832
+23838 action
+23840
+23846 action
+23848
+23853 up
+23854 action
+23856 up
+23862 action
+23864
+23870 action
+23872
+23878 action
+23880
+23886 action
+23888
+23893 up
+23894 action
+23896 up
+23902 action
+23904
+23910 action
+23912
+23918 action
+23920
+23926 action
+23928
+23933 up
+23934 action
+23936 up
+23942 action
+23944
+23950 action
+23952
+23958 action
+23960
+23966 action
+23968
+23973 up
+23974 action
+23976 up
+23982 action
+23984
+23990 action
+23992
+23998 action
+24000
+24006 action
+24008
+24013 up
+24014 action
+24016 up
+24022 action
+24024
+24030 action
+24032
+24038 action
+24040
+24046 action
+24048
+24053 up
+24054 action
+24056 up
+24062 action
+24064
+24070 action
+24072
+24078 action
+24080
+24086 action
+24088
+24093 up
+24094 action
+24096 up
+24102 action
+24104
+24110 action
+24112
+24118 action
+24120
+24126 action
+24128
+24133 up
+24134 action
+24136 up
+24142 action
+24144
+24150 action
+24152
+24158 action
+24160
+24166 action
+24168
+24173 up
+24174 action
+24176 up
+24182 action
+24184
+24190 action
+24192
+24198 action
+24200
+24206 action
+24208
+24213 up
+24214 action
+24216 up
+24222 action
+24224
+24230 action
+24232
+24238 action
+24240
+24246 action
+24248
+24253 up
+24254 action
+24256 up
+24262 action
+24264
+24270 action
+24272
+24278 action
+24280
+24286 action
+24288
+24293 up
+24294 action
+24296 up
+24302 action
+24304
+24310 action
+24312
+24318 action
+24320
+24326 action
+24328
+24333 up
+24334 action
+24336 up
+24342 action
+24344
+24350 action
+24352
+24358 action
+24360
+24366 action
+24368
+24373 up
+24374 action
+24376 up
+24382 action
+24384
+24390 action
+24392
+24398 action
+24400
+24406 action
+24408
+24413 up
+24414 action
+24416 up
+24422 action
+24424
+24430 action
+24432
+24438 action
+24440
+24446 action
+24448
+24453 up
+24454 action
+24456 up
+24462 action
+24464
+24470 action
+24472
+24478 action
+24480
+24486 action
+24488
+24493 up
+24494 action
+24496 up
+24502 action
+24504
+24510 action
+24512
+24518 action
+24520
+24526 action
+24528
+24533 up
+24534 action
+24536 up
+24542 action
+24544
+24550 action
+24552
+24558 action
+24560
+24566 action
+24568
+24573 up
+24574 action
+24576 up
+24582 action
+24584
+24590 action
