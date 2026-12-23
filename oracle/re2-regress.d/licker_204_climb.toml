@@ -138,7 +138,7 @@ expect = "match"
 requires = ["zm7.y == -7200", "zm7.y == -4608", "zm7.y == -540", "zm7.r1 == 9", "zm7.r1 == 10", "zm7.r1 == 8", "p.hp == 1897"]
 frames = [344, 1499]
 frame_stride = 8
-frame_max_mean = 0.30
+frame_max_mean = 0.15
 # the fall
-frame_windows = [[412, 446, 0.45]]
+frame_windows = [[412, 446, 0.20]]
 record = "--warp 215:-25120:0:-15435:377 --flag 1:1 --life 2000 --give 0:2:60 --equip 2"

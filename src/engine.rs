@@ -20344,8 +20344,12 @@ fn re2_add_backs(object: &mut crate::model::TmdObject) {
             ..prim.clone()
         }
     };
-    let backs: Vec<_> = object.prims.iter().map(back).collect();
-    object.prims.extend(backs);
+    let both = |prim: crate::model::TmdPrim| {
+        let back = back(&prim);
+        [prim, back]
+    };
+    let fronts = std::mem::take(&mut object.prims);
+    object.prims = fronts.into_iter().flat_map(both).collect();
 }
 
 /// Where a burst mesh finds its texels: `FUN_00445840` puts it in the packet
@@ -32899,10 +32903,9 @@ mod tests {
         session.re2_stopped_frame_draw(true);
         assert_eq!(session.game.re2.shown_view, Some(zone(1, 200)));
         session.game.re2.shown_view = None;
+        session.game.re2.shown_cut = 0;
         re2_tick(&mut session, &pack, UiInput::default());
-        let shown = usize::from(session.game.re2.shown_cut);
-        let view = session.loaded.room.zones[shown];
-        assert_eq!(session.game.re2.shown_view, Some(view));
+        assert_eq!(session.game.re2.shown_view, Some(zone(1, 200)));
     }
 
     /// The quake takes its next step on every pass, one past the clock's end

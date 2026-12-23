@@ -5002,6 +5002,7 @@ pub(crate) mod tests {
         let bank = crate::esp2::test_moving_bank();
         game.re2.effects.enter_room(bank);
         let (room, mut zombie) = (RoomState::default(), crate::zombie2::Zombie::default());
+        zombie.drawn = vec![Some(bens_part_8()); 2];
         let lua = Some(&mut lua);
         let _ = run_zombie(
             &mut game,

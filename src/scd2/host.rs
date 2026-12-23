@@ -236,7 +236,7 @@ pub struct Re2State {
     pub music_set: bool,
     /// `Esp_`: the effect sprites.
     pub effects: crate::esp2::Effects,
-    /// The view of the cut on screen ([`Self::set_shown_view`]), as the engine
+    /// The view of the cut on screen (`set_shown_view`), as the engine
     /// leaves it for the bodies' draw.
     pub shown_view: Option<crate::state::Zone>,
     /// `se_on`'s sounds, not yet played.
