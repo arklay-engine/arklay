@@ -2771,6 +2771,7 @@ mod tests {
                 objects: &self.objects,
                 bodies: &self.bodies,
                 key_trg: 0,
+                player_angle: Some(self.player_angle),
             };
             let mut world = PartnerWorld {
                 player: self.player,

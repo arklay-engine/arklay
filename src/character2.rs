@@ -91,7 +91,7 @@ pub fn tick(
             bodies.extend(first_boxes(game));
             let tick = Tick {
                 bodies: &bodies,
-                ..tick_of(room, game, &character, slot, &model, held.as_deref())
+                ..tick_of(room, game, &character, slot, &model, held.as_deref(), false)
             };
             let old = character.body.pos;
             character.work.drawn_parts.clone_from(&character.work.parts);
@@ -919,7 +919,8 @@ fn run_espr(
                     };
                     let world = model.zip(matrix.part).and_then(|(model, part)| {
                         let held = character.held_bank.clone();
-                        let tick = tick_of(room, game, &character, slot, &model, held.as_deref());
+                        let tick =
+                            tick_of(room, game, &character, slot, &model, held.as_deref(), false);
                         let character = &mut *character;
                         player2::part_world(&mut character.work, &mut character.body, &tick, part)
                     });
@@ -1011,7 +1012,7 @@ fn run_zombie(
     loading: bool,
     pending_place: bool,
 ) -> Vec<usize> {
-    let tick = tick_of(room, game, character, slot, model, None);
+    let tick = tick_of(room, game, character, slot, model, None, pending_place);
     zombie.parts_num = parts_num(model);
     let (player, player_angle) = player_at(game, pending_place);
     let scene_target = body_of(game, character.work.sce_free[3]).unwrap_or(character.body.pos);
@@ -1677,7 +1678,7 @@ pub fn init(
             bodies.extend(first_boxes(game));
             let tick = Tick {
                 bodies: &bodies,
-                ..tick_of(room, game, &character, slot, &model, None)
+                ..tick_of(room, game, &character, slot, &model, None, true)
             };
             let arrived = em_init_move(game, room, &mut character, &tick);
             if let Some(flag) = arrived {
@@ -2781,8 +2782,8 @@ pub fn parts_num(model: &Emd) -> u8 {
     model.mesh.objects.len().min(32) as u8
 }
 
-/// The tick a character's `_Spl` sees: its own model's banks, and the room's
-/// animations for its slot.
+/// The tick a character's `_Spl` sees: its own model's banks, the room's
+/// animations for its slot, and the player's facing (`player_at`).
 pub fn tick_of<'a>(
     room: &'a RoomState,
     game: &GameState,
@@ -2790,6 +2791,7 @@ pub fn tick_of<'a>(
     slot: usize,
     model: &'a Emd,
     held: Option<&'a crate::game::PlayerDamageBank>,
+    pending_place: bool,
 ) -> Tick<'a> {
     let empty: (&[Clip], &[Keyframe]) = (&[], &[]);
     let room_anim = room
@@ -2832,6 +2834,7 @@ pub fn tick_of<'a>(
         objects: &[],
         bodies: &[],
         key_trg: 0,
+        player_angle: Some(player_at(game, pending_place).1),
     }
 }
 
@@ -2853,6 +2856,7 @@ pub fn pose_joints(
         slot,
         model,
         character.held_bank.as_deref(),
+        false,
     );
     let (clips, keyframes) = tick.banks.get(character.work.bank);
     let mut keyframe = character.body.anim.pose_keyframe(clips, keyframes)?;
@@ -3491,6 +3495,27 @@ mod tests {
         assert_eq!(character.work.dest, [3000, 4000]);
     }
 
+    /// `Snd_se_walk` heads a walker's ripples by the player's `Cdir_y`, so a
+    /// character's tick carries it: the player's angle as it stands when the
+    /// character runs, and in the load's pass the one the door, a script's
+    /// `pos_set` or a driver's warp placed them with, never the character's.
+    #[test]
+    fn a_characters_tick_carries_the_players_facing() {
+        let model = posable_model();
+        let mut character = sherry(0);
+        character.body.angle = 0x300;
+        let mut game = GameState::default();
+        game.entities[0].angle = 0x7C5;
+        let room = RoomState::default();
+        let tick = tick_of(&room, &game, &character, 0, &model, None, false);
+        assert_eq!(tick.player_angle, Some(0x7C5));
+        game.re2.pending_player.angle = Some(0xA00);
+        let tick = tick_of(&room, &game, &character, 0, &model, None, false);
+        assert_eq!(tick.player_angle, Some(0x7C5));
+        let tick = tick_of(&room, &game, &character, 0, &model, None, true);
+        assert_eq!(tick.player_angle, Some(0xA00));
+    }
+
     #[test]
     fn keep_joints_poses_the_characters_in_play() {
         let model = std::sync::Arc::new(posable_model());
@@ -4070,6 +4095,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         }
     }
 

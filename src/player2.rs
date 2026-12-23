@@ -1689,6 +1689,10 @@ pub struct Tick<'a> {
     /// keeps only [`KEYS_IN_A_STOP`], and the tick the stop ends raises
     /// nothing, so a key held through the stop is no new press.
     pub key_trg: u16,
+    /// The player's `Cdir_y` (`DAT_00989f66`) for a body that isn't the
+    /// player: `Snd_se_walk` heads every walker's ripples by it, not by the
+    /// walker's own. `None` in the player's own tick.
+    pub player_angle: Option<u16>,
 }
 
 /// A body `Pl_neck` considers.
@@ -8275,7 +8279,9 @@ impl Mover<'_, '_> {
     }
 
     /// `Snd_se_walk`'s `Water` path: three ripples (`Esp_call` kind 0x1a) on
-    /// part 1's matrix, at the water's level beside the foot.
+    /// part 1's matrix, at the water's level beside the foot. The matrix and
+    /// the water are the walker's, but the heading is the player's `Cdir_y`
+    /// (`DAT_00989f66`) whoever walks.
     fn water_ripples(&mut self, sound_type: u8, right: bool) {
         /// `Snd_se_walk`'s smaller character, whose ripples are smaller.
         const SMALL_ID: u8 = 0x0F;
@@ -8297,7 +8303,7 @@ impl Mover<'_, '_> {
             up += 100;
         }
         let side = if right { 0xA0 } else { -0xA0 };
-        let dir = self.player.angle;
+        let dir = self.tick.player_angle.unwrap_or(self.player.angle);
         for (size, ahead, turn) in [(first, ahead, 0), (other, 0, 0x400), (other, 0, 0xC00)] {
             self.part_effect(
                 0x1A,
@@ -10202,6 +10208,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.rot_neck_em(None, None);
@@ -10255,6 +10262,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         // The last draw faced 0; the door then turned the body to 1024 and
         // a script moved it.
@@ -10311,6 +10319,7 @@ mod tests {
                 objects: &[],
                 bodies: &[],
                 key_trg: 0,
+                player_angle: None,
             };
             let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
             mover.rot_neck_em(Some([3000, -700, 2000]), drawn);
@@ -10368,6 +10377,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         for _ in 0..calls {
@@ -10549,6 +10559,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         // A turned pose's `Workm`s, as the status screen's open left them.
         let stale = Matrix {
@@ -10610,6 +10621,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.em23_drag_blood(1);
@@ -10674,6 +10686,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.footstep(0);
@@ -10698,6 +10711,18 @@ mod tests {
         mover.footstep(0);
         assert!(mover.work.effects.is_empty());
         assert!(!mover.player.take_footsteps()[0].water);
+        // A walker who isn't the player (a partner, a scene's character) has
+        // its ripples headed by the player's angle, not its own.
+        let tick = Tick {
+            player_angle: Some(0xE80),
+            ..tick
+        };
+        setup.work.water = -180;
+        setup.work.now_seq = FRAME_FOOTSTEP;
+        let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
+        mover.footstep(0);
+        let dirs: Vec<_> = mover.work.effects.iter().map(|call| call.dir).collect();
+        assert_eq!(dirs, [0xE80, 0x1280, 0x1A80]);
     }
 
     /// `Pl_water` in the aim: on odd frames up to 5, while the water is above
@@ -10735,6 +10760,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.work.move_cnt = 2;
@@ -10887,6 +10913,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.work.move_no = 0;
@@ -11112,6 +11139,7 @@ mod tests {
                 objects: &self.objects,
                 bodies: &self.bodies,
                 key_trg: 0,
+                player_angle: None,
             };
             f(&mut Mover::new(&mut self.work, &mut self.player, &tick))
         }
@@ -11144,6 +11172,7 @@ mod tests {
                 objects: &self.objects,
                 bodies: &self.bodies,
                 key_trg,
+                player_angle: None,
             };
             player_move(&mut self.work, &mut self.player, &tick, &mut self.rnd)
         }
@@ -11176,6 +11205,7 @@ mod tests {
                 objects: &[],
                 bodies: &[],
                 key_trg: 0,
+                player_angle: None,
             };
             seed_pose(&mut self.work, &mut self.player, &tick);
         }
@@ -11208,6 +11238,7 @@ mod tests {
                 objects: &[],
                 bodies: &[],
                 key_trg: 0,
+                player_angle: None,
             };
             let mover = Mover {
                 work: &mut self.work,
@@ -11323,6 +11354,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         for _ in 0..200 {
             let mut held = Held {
@@ -12021,6 +12053,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let Setup {
             mut work,
@@ -12220,6 +12253,7 @@ mod tests {
                         objects: &[],
                         bodies: &[],
                         key_trg: 0,
+                        player_angle: None,
                     };
                     let mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
                     [
@@ -14519,6 +14553,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: KEY_FORWARD | KEY_TILT_UP,
+            player_angle: None,
         };
         player_move(
             &mut setup.work,
@@ -14786,6 +14821,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.work.bank = Bank::Pld;
@@ -14856,6 +14892,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.work.bank = Bank::Pld;
@@ -15057,6 +15094,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         player_move(
             &mut setup.work,
@@ -15414,6 +15452,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.work.bank = Bank::Pld;
@@ -15504,6 +15543,7 @@ mod tests {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
         mover.work.bank = Bank::Pld;

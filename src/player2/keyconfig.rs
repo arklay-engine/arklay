@@ -328,6 +328,7 @@ impl PageModel {
             objects: &[],
             bodies: &[],
             key_trg: 0,
+            player_angle: None,
         };
         let mut mover = Mover::new(&mut self.work, &mut self.body, &tick);
         let result = f(&mut mover, &mut self.statics);
