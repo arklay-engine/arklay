@@ -458,6 +458,7 @@ struct Entered {
     camera: usize,
     room_cut: usize,
     zone_group: Option<usize>,
+    cut_list: Option<usize>,
     player_y: i32,
     lights: [crate::state::Light; 3],
     ambient: [i16; 3],
@@ -471,6 +472,7 @@ impl Entered {
             camera: game.camera.current_cut,
             room_cut: room.current_cut,
             zone_group: room.zone_group,
+            cut_list: game.re2.cut_list,
             player_y: player.pos[1],
             lights: room.lights,
             ambient: room.ambient,
@@ -481,6 +483,7 @@ impl Entered {
 
     fn restore(&self, game: &mut GameState, room: &mut RoomState, player: &mut PlayerState) {
         game.set_camera_cut(self.camera);
+        game.re2.cut_list = self.cut_list;
         room.current_cut = self.room_cut;
         room.zone_group = self.zone_group;
         player.pos[1] = self.player_y;

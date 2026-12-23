@@ -4756,8 +4756,12 @@ impl GameState {
     }
 
     /// Store the current room camera id in both the camera state and the
-    /// BioCard byte the scripts read with `setb`/`cmpb`.
+    /// BioCard byte the scripts read with `setb`/`cmpb`. In RE 2 this is
+    /// `Cut_change` (`0x4C4E60`), which also points `Cut_check` at the cut's
+    /// own zones.
     pub fn set_camera_cut(&mut self, cut: usize) {
+        self.re2.cut_list = None;
+        self.re2.cut_changes = self.re2.cut_changes.wrapping_add(1);
         self.camera.current_cut = cut;
         self.set_byte(STATE_BYTE_ROOM_CAMERA, cut as u8);
     }

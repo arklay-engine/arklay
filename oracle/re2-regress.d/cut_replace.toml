@@ -1,0 +1,41 @@
+# `cut_replace` in play with its first camera on screen (#1161). Room 20C in scenario B once room 20D's wall has come
+# down (4:78) and with 4:79 clear, as `mrx_drop_20c`, but entered on camera 1 (that run's warp names camera 10, which
+# the swap doesn't touch). Walking under Mr. X runs `main_05`, whose `cut_replace(1, 7)` finds camera 1 on screen:
+# `Cut_replace` (0x4E5090) calls no `Cut_change`, so `Cut_check` stays on the records that were camera 1's and now
+# read 7, and the view quad (0x988630, which only a picture's load writes) stays camera 1's own.
+[[run]]
+name = "cutrep_20c_drop"
+room = "20C"
+sound = false
+# recorded for 1400 ticks; the game over ends on 1372, where the original is back at its title
+ticks = 1372
+setup_script = "cutrep_20c.lua"
+input = "mrx_scene_step.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
+expect = "match"
+requires = ["zm0.r1 == 15", "zm0.r2 == 3", "cam == 1"]
+frames = [344, 1371]
+frame_stride = 8
+# 0.11 measured (0.13 while Mr. X was drawn outside camera 1's quad); the worst, 0.63 on 408, is the dust at his feet
+frame_max_mean = 0.21
+record = "--warp 20C:-10500:0:-17500:3072:1 --flag 1:1 --flag 4:78 --life 200"
+
+# The same, and then on up the corridor past camera 1's zone to camera 8 (z above -13397), which the swap has made
+# camera 7's: the camera holds.
+[[run]]
+name = "cutrep_20c_walk"
+room = "20C"
+sound = false
+ticks = 1400
+setup_script = "cutrep_20c.lua"
+input = "cutrep_20c_walk.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
+expect = "match"
+requires = ["zm0.r1 == 15", "zm0.r2 == 3", "cam == 1", "p.z > -13397"]
+frames = [344, 1399]
+frame_stride = 8
+# 0.10 measured (0.13 before, with 1.25 on 384)
+frame_max_mean = 0.20
+record = "--warp 20C:-10500:0:-17500:3072:1 --flag 1:1 --flag 4:78 --life 200"
