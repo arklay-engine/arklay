@@ -35,5 +35,5 @@ expect = "match"
 requires = ["zm0.life < 20200"]
 frames = [344, 1999]
 frame_stride = 8
-frame_max_mean = 0.99
+frame_max_mean = 0.28
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 2000 --give 2:84:1 --give 3:85:1"

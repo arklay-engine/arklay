@@ -67,7 +67,7 @@ expect = "match"
 requires = ["zm1.type == 0x20c3", "zm1.type == 0x81", "zm1.life == -1", "zm0.type == 0xc6", "zm0.life == 65", "zm0.life == -3"]
 frames = [344, 1599]
 frame_stride = 8
-frame_max_mean = 0.30
+frame_max_mean = 0.24
 record = "--start claire --warp 11A:-7258:0:-652:3520:0 --life 200 --give 2:0xa:100"
 
 # The same on HARD: the crawler takes 36 of the fire's hits before it dies (`FUN_00458bf0`, 175 life to -5); the
@@ -89,7 +89,7 @@ expect = "match"
 requires = ["zm1.type == 0x20c3", "zm1.type == 0x81", "zm1.life == 125", "zm1.life == -5", "zm0.type == 0xc6", "zm0.life == 70", "zm0.life == -145"]
 frames = [344, 1299]
 frame_stride = 8
-frame_max_mean = 0.90
+frame_max_mean = 0.77
 record = "--start claire --difficulty hard --warp 11A:-7258:0:-652:3520:0 --life 2000 --give 2:0xa:100"
 
 # Room 610 on HARD (three times the life): the last zombie is lit with 16 life left as it gets up, the player turns

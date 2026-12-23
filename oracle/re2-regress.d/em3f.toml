@@ -29,7 +29,7 @@ expect = "match"
 requires = ["zm0.id == 0x3F", "zm0.r0 == 1", "zm0.m1 >= 59", "zo"]
 frames = [344, 899]
 frame_stride = 8
-frame_max_mean = 0.26
+frame_max_mean = 0.20
 record = "--warp 608:-8895:0:-7650:1024:7 --give 2:76:1"
 
 [[run]]
@@ -47,7 +47,7 @@ expect = "match"
 requires = ["zm0.id == 0x3F", "zm0.r0 == 1", "zm0.m1 >= 59", "zo"]
 frames = [344, 899]
 frame_stride = 8
-frame_max_mean = 0.26
+frame_max_mean = 0.19
 record = "--start claire --warp 608:-8895:0:-7650:1024:7 --give 2:76:1"
 
 [[run]]
@@ -78,7 +78,7 @@ expect = "match"
 requires = ["zm0.id == 0x3F", "zm0.r0 == 3", "zo"]
 frames = [344, 499]
 frame_stride = 8
-frame_max_mean = 0.4
+frame_max_mean = 0.21
 record = "--warp 608:-8895:0:-7650:1024:7 --flag 4:106"
 
 [[run]]
@@ -95,7 +95,7 @@ expect = "match"
 requires = ["zm0.id == 0x3F", "zm0.r0 == 3", "zo"]
 frames = [344, 499]
 frame_stride = 8
-frame_max_mean = 0.4
+frame_max_mean = 0.20
 record = "--start claire --warp 608:-8895:0:-7650:1024:7 --flag 4:106"
 
 [[run]]
@@ -110,5 +110,5 @@ expect = "match"
 requires = ["zm0.id == 0x3F", "zm0.r0 == 3", "zo"]
 frames = [344, 499]
 frame_stride = 8
-frame_max_mean = 0.4
+frame_max_mean = 0.21
 record = "--warp 611:-8895:0:-7650:1024:7 --flag 4:106"
