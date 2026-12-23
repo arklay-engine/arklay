@@ -417,6 +417,15 @@ function HookApi:re2_change_player(id) end
 ---@param value integer
 function HookApi:set_re2_rnd(value) end
 
+---Set RE 2's play clock: the seconds played (`GameSeconds`) and the count to
+---the next one (`FrameCurrent`, which goes up 2 a frame in play and makes a
+---second at 60). A save's time, the results' clear time and Extreme Battle's stage
+---times read it. It runs from the new game, so a room started any other way
+---than the original reached it begins with whatever a script gives it here.
+---@param seconds integer
+---@param frame integer
+function HookApi:set_re2_play_clock(seconds, frame) end
+
 ---Set `Sce_rnd_set`'s random state, like `set_re2_rnd`.
 ---@param value integer
 function HookApi:set_re2_sce_rnd(value) end

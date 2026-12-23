@@ -2382,6 +2382,28 @@ pub(crate) fn latch_drawn(work: &mut Work, player: &mut PlayerState, tick: &Tick
     latch_stopped(work, player, tick);
 }
 
+/// Extreme Battle's door (`Ex_door`) starts a clip of the bank the
+/// player's routines play from (`pKan_t_ptr`, the held weapon's):
+/// `Move_no`, `Move_cnt` 0 and `Hokan_flg`, the routines left as they
+/// stand.
+pub fn ex_door_clip(work: &mut Work, clip: u8, blend: u8) {
+    work.bank = Bank::Weapon;
+    work.move_no = clip;
+    work.move_cnt = 0;
+    work.hokan = blend;
+}
+
+/// `Ex_door`'s `Joint_move` of the player with `late` as its `Late_flg`.
+pub fn ex_door_joint(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>, late: u16) {
+    Mover::new(work, player, tick).joint_move_late_reversed(late, false);
+}
+
+/// `Ex_door`'s `Joint_trans2` of the player: every part's `Workm` on the
+/// pose, which its camera's next step reads part 0's place from.
+pub fn ex_door_draw(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
+    latch_stopped(work, player, tick);
+}
+
 /// The parts' `Workm` move with the body to `pos`, as the draw after the
 /// pushes and the scripts composes them there: what an effect on a part
 /// follows (`Effects::anchors`).

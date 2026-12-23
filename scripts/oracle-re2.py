@@ -1074,11 +1074,26 @@ ITEM_PAGE = [0x691F63, 0x691F64, 0x691F65, 0x691F6C, 0x691F6D, 0x691F6F, 0x691FC
 SCRATCH = 0x99EF00  # the unused end of the last page of `.data`
 
 
+STAGE_FILE = 0x98E798  # `DWORD_0098E798`: what `Set_room` adds to `scd_var_stage` for the room file's stage digit
+LETTER_STAGES = 9  # ... under Extreme Battle, whose rooms are the letter stages' (`ROOMA..`, stage 0, to `ROOMG..`)
+
+
+def room_stage(room: str) -> tuple[int, int, bool]:
+    """A room's `scd_var_stage` and number, and whether its file is a letter stage's: `F06` is stage 5's room 6
+    there, as `606` is in the main game."""
+    digit = "123456789ABCDEFG".index(room[0].upper())
+    letter = digit >= LETTER_STAGES
+    return digit - LETTER_STAGES if letter else digit, int(room[1:], 16), letter
+
+
 def warp(game: Game, target: str) -> None:
-    """Do what `Sce_Door` does, with a door record of our own."""
+    """Do what `Sce_Door` does, with a door record of our own. A letter stage's room (`F06`) also gets the 9
+    `Title_game_init`'s Extreme Battle branch sets for the files' names, which the mode's flags don't hold."""
     room, *place = target.split(":")
     x, y, z, angle, *cut = (int(part, 0) for part in place)
-    stage, number = int(room[0], 16) - 1, int(room[1:], 16)
+    stage, number, letter = room_stage(room)
+    if letter:
+        game.write(STAGE_FILE, bytes((LETTER_STAGES,)))
     floor = max(0, -y // 1800)
     game.write(SCRATCH, struct.pack("<hhhH4B8x", x, y, z, angle, stage, number, cut[0] if cut else 0, floor))
     game.write(DOOR_RECORD, struct.pack("<I", SCRATCH))
@@ -1093,12 +1108,13 @@ class WarpFrom:
     taken out (no-ops) until its load has made the warp's room the current one."""
 
     def __init__(self, game: Game, room: str, target: str) -> None:
-        self.target = (int(target[0], 16) - 1, int(target.split(":")[0][1:], 16))
+        self.target = room_stage(target.split(":")[0])[:2]
         self.started_there = (game.i16(STAGE), game.i16(ROOM)) == self.target
         self.code = game.read(SET_DOOR_LAST_RDT, 7)
         if self.code[:3] != b"\x66\x89\x0d":
             raise SystemExit(f"--warp-from: {SET_DOOR_LAST_RDT:#x} isn't Set_door's write of variable 27")
-        game.write(SCD_VARIABLES + 2 * LAST_RDT, struct.pack("<H", int(room[0], 16) << 8 | int(room[1:], 16)))
+        stage, number, _ = room_stage(room)
+        game.write(SCD_VARIABLES + 2 * LAST_RDT, struct.pack("<H", (stage + 1) << 8 | number))
         game.write(SET_DOOR_LAST_RDT, b"\x90" * 7)
 
     def tick(self, game: Game, tick: int) -> bool:
@@ -1596,6 +1612,7 @@ def trace_line(game: Game, tick: int, pad: int) -> str:
     fields.append(player_trace(game))
     fields.append(f"atsce={game.u8(PL_AT_SCE):02x}")
     fields.append(result_trace(game))
+    fields.append(ex_door_trace(game))
     fields.append("snd=" + ("/".join(game.sounds) or "-"))
     game.sounds.clear()
     if game.routes:
@@ -2823,6 +2840,36 @@ def exbattle_opening_trace(game: Game) -> str:
     )
 
 
+EX_DOOR_TASK = 0x004CB260
+EX_DOOR_WORK = 0x98149C  # the count, its start, the routine and the flags (0x40 the final room's, 0x80 the fade made)
+EX_DOOR_VIEW = 0x981464  # the camera `FUN_004CBCA0` turns: the eye, then the point it looks at
+EX_DOOR_TIMES = 0x98EF20  # the save work's three stage times
+GAME_SECONDS = 0x680588  # `GameSeconds`, with `FrameCurrent` (a byte) after it
+
+
+def ex_door_trace(game: Game) -> str:
+    """Extreme Battle's door while task 1 runs `Ex_door` (`0x4CB260`): the stage-clear screens and the way to the
+    final room. `exd`: the routine (`funcs_4CB267`'s index), the task's `+9`, the count and its start, the flags
+    (bit 0 a stage other than F, 0x40 the final room's, 0x80 the lines' fade made), the banner's two grow words
+    (`0x981428`), the two lines' column and count left (`0x981434`.., `0x98143C`..), the typing's wait
+    (`0x689AC0`), the camera's eye and the point it looks at (`0x981464`..), and the clear time shown
+    (`0x9814A8`). `ext`: the save work's three stage times (`0x98EF20`..), then the clock they are read from,
+    `GameSeconds` and `WinMain`'s count to its next second (`FrameCurrent`), on every tick of an Extreme Battle
+    game."""
+    times = "-"
+    if game.u32(FG_SYSTEM) & 0x1000000:
+        clock = (game.u32(GAME_SECONDS), game.u8(GAME_SECONDS + 4))
+        times = ",".join(str(value) for value in struct.unpack("<3I", game.read(EX_DOOR_TIMES, 12)) + clock)
+    task = TASKS + 0x24
+    if game.u32(task + 4) != EX_DOOR_TASK:
+        return f"exd=- ext={times}"
+    work = game.read(EX_DOOR_WORK, 4)
+    words = struct.unpack("<2h", game.read(0x981428, 4)) + struct.unpack("<4h", game.read(0x981434, 4) + game.read(0x98143C, 4))
+    view = game.i32s(EX_DOOR_VIEW, 3) + game.i32s(EX_DOOR_VIEW + 12, 3)
+    values = (work[2], game.u8(task + 9), work[0], work[1], work[3]) + words + (game.u16(0x689AC0),) + view
+    return f"exd={','.join(str(value) for value in values)},{game.u32(0x9814A8)} ext={times}"
+
+
 def ex_end_trace(game: Game) -> str:
     """Extreme Battle's end while task 0 runs `Result` under `fg_system`'s `0x1000000` (`Result_4B7B00`). `exe`: the
     task's `+8` and `+10`, `FUN_004B7910`'s count and wait (`0x995C38`, `0x6897A8`), the lines' state, line, column,
@@ -3280,11 +3327,12 @@ def build_parser() -> argparse.ArgumentParser:
         )
         command.add_argument(
             "--warp", default=None, metavar="ROOM:X:Y:Z:ANGLE[:CUT]",
-            help="when play begins, go through a door to a room (three hex digits), a position and a cut",
+            help="when play begins, go through a door to a room (three hex digits, or a letter stage's room as F06, "
+            "in a game the flags make Extreme Battle's), a position and a cut",
         )
         command.add_argument(
             "--warp-from", default=None, metavar="ROOM",
-            help="with --warp, the room its door leaves (three hex digits): variable 27, `scd_var_last_rdt`, which "
+            help="with --warp, the room its door leaves (three hex digits, or a letter stage's): variable 27, `scd_var_last_rdt`, which "
             "the next room's scripts place a partner and pick an arrival scene by",
         )
         command.add_argument(

@@ -600,7 +600,7 @@ pub(crate) fn rot_add_matrix(matrix: &[[i16; 3]; 3], turn: [i16; 3]) -> ([[i16; 
 
 /// `ratan2` (`0x450910`): `fpatan`, times 2048 and the executable's
 /// `1 / 3.14`, truncated (`__ftol`).
-fn ratan2(y: i32, x: i32) -> i32 {
+pub(crate) fn ratan2(y: i32, x: i32) -> i32 {
     const ONE_OVER_PI: f64 = 0.318_471_337_579_617_8;
     (f64::from(y).atan2(f64::from(x)) * 2048.0 * ONE_OVER_PI) as i32
 }

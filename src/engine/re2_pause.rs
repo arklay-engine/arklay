@@ -103,7 +103,8 @@ impl GameSession {
         // drawn (two ticks in one pass of the loop) the paused tick draws it.
         let presented = self.present_skip.present();
         self.present_held = self.re2_pause_drawn && !presented;
-        self.game.advance_play_timer();
+        // `WinMain` counts a paused frame as any other.
+        self.game.step_re2_play_clock(2);
         true
     }
 

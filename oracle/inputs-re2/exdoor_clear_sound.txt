@@ -1,0 +1,6 @@
+# Extreme Battle's stage-end door with sound: the action key on the door's area, then a key once the stage-clear
+# line is over and the clear screen's lines are typed (oracle/re2.md, "Extreme Battle's door")
+364 action
+368
+1000 action
+1004

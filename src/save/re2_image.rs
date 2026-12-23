@@ -247,8 +247,7 @@ pub fn build(game: &GameState, record: Option<&[u8]>) -> [u8; IMAGE_LEN] {
     // A new game's set-up (`FUN_004b73c0`).
     put(&mut image, 0x204, &0u32.to_le_bytes());
     image[0x209] = 0;
-    // `Save_push`, with the play clock arklay keeps: `WinMain` adds 2 a
-    // frame at 30 fps and a second past 60, so 31 frames a second.
+    // `Save_push`, with the play clock arklay keeps.
     put(&mut image, 0x200, &(game.re2_game_seconds()).to_le_bytes());
     image[0x208] = re2.inventory_size;
     image[0x20A] = re2.pl_id;
@@ -350,6 +349,13 @@ pub fn build(game: &GameState, record: Option<&[u8]>) -> [u8; IMAGE_LEN] {
     image[0x6DE] = re2.clears;
     image[0x6DF] = (image[0x6DF] & !1) | u8::from(re2.partner_poisoned);
     put(&mut image, 0x6E0, &re2.partner_life.to_le_bytes());
+    // Extreme Battle's stage times (`0x98EF20`), which `Ex_trans_mv00`
+    // writes in the work; no other game writes them.
+    if re2.flag(0, crate::scd2::host::FG_SYSTEM_EXTREME) {
+        for (slot, time) in re2.ex_times.iter().enumerate() {
+            put(&mut image, 0x784 + slot * 4, &time.to_le_bytes());
+        }
+    }
     image[0x790] = u8::from(re2.hard_mode);
     image[0x791] = u8::from(re2.censorship_off);
     // `Card_access`'s Extreme Battle byte: 0 outside it.
@@ -489,7 +495,7 @@ mod tests {
         game.re2.clears = 1;
         game.re2.extreme_level = 5;
         game.play_timer_frozen = false;
-        game.set_play_timer(31 * 15 + 30);
+        game.set_play_timer(30 * 15 + 29);
         let image = build(&game, None);
         assert_eq!(u32_at(&image, 0x200), 15);
         assert_eq!(image[0x208], 8);
@@ -631,9 +637,12 @@ mod tests {
         let bytes = cut.re2.as_mut().unwrap();
         bytes.truncate(bytes.len() - 3);
         assert!(saved_state(&cut).is_err());
-        // The layout from before the count's high byte (and the extras word
-        // after it) still applies.
+        // The layouts from before Extreme Battle's stage times, and from
+        // before the counts ahead of them, still apply.
         let mut older = file;
+        let bytes = older.re2.as_mut().unwrap();
+        bytes.truncate(bytes.len() - 12);
+        assert!(saved_state(&older).is_ok());
         let bytes = older.re2.as_mut().unwrap();
         bytes.truncate(bytes.len() - 5);
         assert!(saved_state(&older).is_ok());

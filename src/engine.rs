@@ -37,6 +37,7 @@ mod bot;
 mod debug_hud;
 mod debug_view;
 mod re2_config;
+mod re2_ex_door;
 mod re2_exb_opening;
 mod re2_pause;
 mod script;
@@ -1127,8 +1128,8 @@ fn run_lua_tick_hooks(lua: Option<&lua::LuaVm>, game: &mut game::GameState, mess
 /// screen or gameplay modal) owns the screen the original clears its
 /// game-active flag and runs on the 16 ms non-gameplay limiter, so the port
 /// steps those at the same wall-clock rate.
-fn session_tick_interval(transition_active: bool, menu_active: bool) -> f64 {
-    if transition_active || menu_active {
+fn session_tick_interval(door_active: bool, menu_active: bool) -> f64 {
+    if door_active || menu_active {
         UI_TICK_MS
     } else {
         TICK_MS
@@ -2995,7 +2996,7 @@ fn re2_clear(game: &game::GameState, special: u8) -> crate::result2::Clear {
         i32::from(re2.vars[RESULT_TIME_VAR] as i16) as u32
     } else {
         // `GameSeconds`, as the save's image counts it.
-        game.play_timer() / 31
+        game.re2_game_seconds()
     };
     // `Item_work`'s ten slots and the personal one, then the box.
     let slots: Vec<[u8; 2]> = (0..10)
@@ -4131,7 +4132,16 @@ impl GameSession {
             .filter(|&ticks| re2_status_return_alpha(ticks).is_some());
         self.step_re2_save();
         self.step_re2_config();
+        // A film's frames are `WinMain`'s own (`Movie_r0`): no `Psx_main`,
+        // and no count on the clock.
+        let film = self.movie.is_some();
+        // A tick a host overlay owns runs no frame of the game, the one it
+        // closes on included.
+        let overlay = self.host_overlay();
         let result = self.tick_session(pack, ui, input, action);
+        if !film && !overlay {
+            self.step_re2_play_clock();
+        }
         if self.take_re2_exb_opening_due() {
             self.start_re2_exb_opening(pack);
         }
@@ -5756,9 +5766,12 @@ impl GameSession {
         // during the door task, and the running timeline owns the overlay.
         if let Some(mut transition) = transition {
             transition.target = self.pending_player_target(pack, transition.target);
-            let record = self.game.transition_door.take().unwrap_or_default();
+            let mut record = self.game.transition_door.take().unwrap_or_default();
             let door_yield = self.game.door_yield.take();
             if self.transition.is_none() {
+                // Extreme Battle's own door (`Ex_door`), which may lead to
+                // the final room in place of the door's.
+                let ex_door = self.re2_ex_door_starts(&mut record, &mut transition);
                 let mut mode =
                     start_transition(pack, &record, &transition, self.loaded.id, &self.room_fade)?;
                 // `room_transition_load` runs `load_room_sfx` (DoorSystem.cpp,
@@ -5778,6 +5791,10 @@ impl GameSession {
                         0
                     };
                     mode.transition = mode.transition.with_re2_load(mode.stage_change, hold);
+                    if ex_door {
+                        mode.transition = mode.transition.with_ex_door();
+                        mode.ex_door = Some(Box::default());
+                    }
                 }
                 self.transition = Some(mode);
                 if let Some(session) = self.transition.as_mut() {
@@ -6360,6 +6377,27 @@ impl GameSession {
         // The results run on `Result_init`'s limiter 0, the 16 ms one.
         (self.room_frozen() && self.re2_save != Some(Re2Save::Screen))
             || self.game.re2_result.is_some()
+            || self.re2_item_window_runs()
+    }
+
+    /// Whether a door has the tick at the screens' 60 Hz. RE 2's has it
+    /// while `Door_move` (`0x450120`) runs, which sets the rate so: the
+    /// fade before it and the frames after `Door_exit` are play's, and
+    /// Extreme Battle's own door runs no `Door_move`, so `Ex_door` and the
+    /// load behind it keep play's 30 Hz throughout.
+    fn door_tick_rate(&self) -> bool {
+        self.transition
+            .as_ref()
+            .is_some_and(|session| session.ex_door.is_none() && session.transition.at_door_rate())
+    }
+
+    /// Whether RE 2's get-item window runs as `Status`'s task, on the
+    /// ticks the status screen's does: 60 frames a second.
+    fn re2_item_window_runs(&self) -> bool {
+        self.game.re2_item_get.is_some_and(|get| {
+            self.re2_item_ticks >= RE2_STATUS_INIT
+                && (get.phase != game::Re2ItemGetPhase::Close || get.ticks < RE2_STATUS_UNCUT_TICK)
+        })
     }
 
     /// Whether a pause-menu screen owns the tick, so the room is frozen and
@@ -7428,6 +7466,8 @@ impl GameSession {
                 self.re2_status_return = Some(1);
                 self.game.re2.clock.returned = true;
             }
+            // The next window's first tick, the pick-up's, is the room's.
+            self.re2_item_ticks = 0;
             return;
         }
         self.re2_item_ticks = self.re2_item_ticks.saturating_add(1);
@@ -7484,6 +7524,35 @@ impl GameSession {
     fn re2_trace_cut(&self) -> usize {
         let cut = self.game.re2_item_get_cut(self.loaded.room.current_cut);
         if self.re2_status_clears_cut() { 0 } else { cut }
+    }
+
+    /// `WinMain`'s count on the play clock after a frame's `Psx_main`
+    /// ([`game::GameState::step_re2_play_clock`]), by the rate the frame leaves
+    /// in `BYTE_0098F07A`: `Status` (`0x501BD0`) sets 0, 60 frames a
+    /// second, as it starts and `St_exit` 2 as it ends, and `Door_move`
+    /// (`0x450120`) sets 0 on its first pass and `Door_exit` 2. The
+    /// original's other writers of the rate (the computer, the results, the
+    /// slowed frames of `0x469E90` and `0x482630`) are not followed here.
+    fn step_re2_play_clock(&mut self) {
+        // A host overlay's ticks are arklay's own: the game's frames stand.
+        if !self.game.is_re2_room || self.host_overlay() {
+            return;
+        }
+        let status = self.menu.is_some()
+            && self
+                .re2_status_open
+                .is_some_and(|ticks| ticks >= RE2_STATUS_INIT)
+            && self
+                .re2_status_close
+                .is_none_or(|ticks| ticks < RE2_STATUS_UNCUT_TICK);
+        // The get-item window is `Status`'s task too, on the same ticks.
+        let status = status || self.re2_item_window_runs();
+        let door = self
+            .transition
+            .as_ref()
+            .is_some_and(|session| session.transition.re2_door_moves());
+        self.game
+            .step_re2_play_clock(if status || door { 1 } else { 2 });
     }
 
     /// Whether the status screen (or the item box on it) has `Cut_no` at 0
@@ -9962,6 +10031,12 @@ impl GameSession {
     }
 
     fn tick_transition(&mut self, pack: &Pack, skip: bool) {
+        self.tick_transition_frame(pack, skip);
+        // `WinMain` counts a door's frames too.
+        self.step_re2_play_clock();
+    }
+
+    fn tick_transition_frame(&mut self, pack: &Pack, skip: bool) {
         self.tween.advance();
         // `main_loop` keeps stepping the sound fade under the door's task.
         self.step_sound_fade();
@@ -9985,6 +10060,13 @@ impl GameSession {
             }
             self.tick_screen_intensity();
             return;
+        }
+        if std::mem::take(&mut session.re2_first) {
+            // `Game_loop`'s door branch raises `fg_zapping`'s 63 once the
+            // four bombs are held, and `Set_door` starts with
+            // `Door_snd_trans` under Extreme Battle.
+            self.game.re2_ex_door(true);
+            self.game.re2_door_snd_trans();
         }
         let frame = session.transition.tick(skip);
         session.frame = frame;
@@ -10134,6 +10216,8 @@ impl GameSession {
         if frame.finished {
             self.end_transition(pack);
         }
+        // Task 1 after task 0: Extreme Battle's door's pass of the frame.
+        self.tick_re2_ex_door(pack);
         // The original's `main_loop` ramps the cutscene screen intensity once
         // per platform frame regardless of the door task, and only skips
         // *drawing* the bars while the transition owns the screen. The room's
@@ -10167,6 +10251,7 @@ impl GameSession {
         self.transition
             .as_ref()
             .is_some_and(|session| session.frame.room_veil.is_none())
+            && !self.re2_ex_door_turns()
     }
 
     /// Drop the finished transition's timeline once its last frame was
@@ -10238,7 +10323,11 @@ impl GameSession {
     /// `place` on the player with a stopped tick of its own assets.
     fn with_re2_player_tick(
         &mut self,
-        place: fn(&mut crate::player2::Work, &mut player::PlayerState, &crate::player2::Tick<'_>),
+        place: impl FnOnce(
+            &mut crate::player2::Work,
+            &mut player::PlayerState,
+            &crate::player2::Tick<'_>,
+        ),
     ) {
         let Some(assets) = self.loaded.player_assets.as_ref() else {
             return;
@@ -11213,9 +11302,11 @@ impl GameSession {
             // The option screen's fields, and Extreme Battle's opening's.
             re2_option: self.game.is_re2_room.then(|| {
                 format!(
-                    "{} exo={}",
+                    "{} exo={} exd={} ext={}",
                     self.re2_config_trace(),
-                    self.re2_exb_opening_trace()
+                    self.re2_exb_opening_trace(),
+                    self.re2_ex_door_trace(),
+                    self.re2_ex_times_trace()
                 )
             }),
             re2_save_screen: self.game.is_re2_room.then(|| self.re2_save_screen_trace()),
@@ -11445,6 +11536,16 @@ impl GameSession {
             self.draw_re2_exb_opening();
             return Ok(());
         }
+        // Extreme Battle's stage-clear screen, behind which the next room
+        // loads.
+        if self.re2_ex_door_shows() {
+            self.gpu_scene_visible = false;
+            if let Some(list) = self.framebuffer.list_mut() {
+                list.reset();
+            }
+            self.draw_re2_ex_door();
+            return Ok(());
+        }
         // The screens below replace the whole frame, scene included.
         if self.boot_message.is_some()
             || self.movie.is_some()
@@ -11591,6 +11692,7 @@ impl GameSession {
             self.draw_re2_die();
             self.draw_re2_pause();
             self.draw_room_fade();
+            self.draw_re2_ex_door_fade();
             self.draw_screen_intensity_bars();
             self.draw_death_fade();
             // The frozen frame a menu opened over is this far: the next GPU
@@ -13258,7 +13360,7 @@ impl App {
             }
             Mode::Boot | Mode::Load(_) | Mode::Save(_) => UI_TICK_MS,
             Mode::Play(session) => {
-                session_tick_interval(session.transition.is_some(), session.ui_tick_rate())
+                session_tick_interval(session.door_tick_rate(), session.ui_tick_rate())
             }
             Mode::Movie(_) => TICK_MS,
             // The RESULT/epilogue state machines step once per 30 Hz frame,
@@ -13688,10 +13790,16 @@ impl App {
                             // `Result_init` copied of the game: the level
                             // (`BYTE_00989E92`, the work's `0x98EB22`) and
                             // the character's index (`BYTE_00989E93`,
-                            // `0x98EB20`). The run's times (`0x989EC4`..)
-                            // are 0: arklay's play doesn't keep them.
+                            // `0x98EB20`), and the run's three stage times
+                            // (`0x989EC4`..), which `Ex_trans_mv00` kept.
                             use crate::scd2::host::{VAR_EX_CHARACTER, VAR_EX_LEVEL};
                             let vars = &session.game.re2.vars;
+                            for (name, seconds) in ["ex_time_1", "ex_time_2", "ex_time_3"]
+                                .into_iter()
+                                .zip(session.game.re2.ex_times)
+                            {
+                                args.push((name, ScreenArg::Int(i64::from(seconds))));
+                            }
                             args.push(("ex_end", ScreenArg::Bool(true)));
                             args.push(("ex_level", ScreenArg::Int(i64::from(vars[VAR_EX_LEVEL]))));
                             args.push((
@@ -16365,7 +16473,7 @@ fn run_game_trace(app: &mut App, options: &trace::TraceOptions<'_>) -> Result<()
         // the 16 ms limiter, and the sound WAV mixes that much sound for it.
         let frame_ms = match &app.mode {
             Mode::Play(session) => {
-                session_tick_interval(session.transition.is_some(), session.ui_tick_rate())
+                session_tick_interval(session.door_tick_rate(), session.ui_tick_rate())
             }
             _ => TICK_MS,
         };
@@ -17608,6 +17716,12 @@ struct TransitionMode {
     /// timeline finished: the last frame stays up and the close SE and the
     /// room-entry fade wait until they are over.
     bgm_sleep: u8,
+    /// An RE2 door's first frame is still to come: `Game_loop`'s door
+    /// branch and `Set_door`'s first pass.
+    re2_first: bool,
+    /// Extreme Battle's door (`Ex_door`), which runs in place of the
+    /// door's animation.
+    ex_door: Option<Box<re2_ex_door::ExDoorRun>>,
 }
 
 /// Number of 30 Hz frames the no-art fallback holds black before finishing.
@@ -17911,6 +18025,8 @@ fn start_transition(
             ..transition::TransitionFrame::default()
         },
         bgm_sleep: 0,
+        re2_first: record.re2.is_some(),
+        ex_door: None,
     })
 }
 
@@ -25104,6 +25220,12 @@ fn render_frame_on(
         Some((eye, target)) => Camera::from_set_view(eye, target, 0xD0),
         None => camera,
     };
+    // Extreme Battle's door: `FUN_004CBCA0`'s `Set_view` and
+    // `SetGeomScreen`.
+    let camera = match game.re2_ex_door_view {
+        Some((eye, target, screen, _)) => Camera::from_set_view(eye, target, screen),
+        None => camera,
+    };
     let lighting = Lighting::from_room(room);
 
     let borrowed = (id != loaded_id)
@@ -26453,7 +26575,13 @@ fn render_frame_on(
     shadow_list.extend(player_shadow);
     // The global colour stays white in gameplay.
     let display_origin = display_origin(game, shake);
-    let global_colour = [255; 3];
+    // Extreme Battle's door keeps the last frame and dims it each pass
+    // (`Bg_set_mode(1, 0)` with fades 0 and 3 at 0x400): the background
+    // darkens, by about what the recordings show.
+    let global_colour = match game.re2_ex_door_view {
+        Some((.., dimmed)) => [255 - 4 * dimmed.min(32); 3],
+        None => [255; 3],
+    };
     let render_mode = debug_view::mode();
     let debug_line = if gpu.is_some() {
         debug_view::GPU_LINE
@@ -26487,7 +26615,9 @@ fn render_frame_on(
     } else {
         None
     };
-    let layer = layer.filter(|_| render_mode.masks() && game.re2_die_camera.is_none());
+    let layer = layer.filter(|_| {
+        render_mode.masks() && game.re2_die_camera.is_none() && game.re2_ex_door_view.is_none()
+    });
     let scene = render::GameplayScene {
         background,
         origin: display_origin,
@@ -30659,6 +30789,189 @@ mod tests {
             assert!(session.game.re2.flag(1, CUT_LOCK), "up until then");
         }
         panic!("the door never took the room down");
+    }
+
+    /// Extreme Battle's stage-end door with a sound device: `Xa_play`'s
+    /// line holds `fg_status`'s voice bit, `Cd_system_control` counts it
+    /// down under the door, and `Ex_trans_mv03` goes on when it drops; a
+    /// key then ends the door. Its frames are play's 30 a second
+    /// (`Ex_door` runs no `Door_move`), where any other door's are the
+    /// screens' 60.
+    #[test]
+    fn re2_an_ex_door_with_sound_goes_on_when_its_line_is_over() {
+        use crate::scd2::host::{EX_DOOR_FLAG, FG_SYSTEM_EXTREME, STATUS_VOICE, ZAPPING_BANK};
+        let dir = TempDir::new();
+        let (plain_pack, a, plain_b) = debug_menu_pack(&dir);
+        // The mode's doors lead to its letter stages' rooms: A01 here.
+        let ex_dir = TempDir::new();
+        let ex_b = RoomId {
+            stage: 10,
+            ..plain_b
+        };
+        let ex_pack = {
+            let path = ex_dir.0.join("game.akpak");
+            let picture = bmp::encode_to_vec(&test_image()).unwrap();
+            let mut writer = PackWriter::new();
+            for (id, record) in [
+                (a, door_init_record(1, [777, 0, 888], 0x200, 0)),
+                (ex_b, door_init_record(0, [555, 0, 666], 1024, 0)),
+            ] {
+                writer
+                    .add(
+                        &id.rdt_entry(),
+                        synthetic_rdt_with_blocking_collision(&record),
+                    )
+                    .unwrap();
+                writer.add(&id.cut_entry(0), picture.clone()).unwrap();
+            }
+            writer.write(&path).unwrap();
+            Pack::open(&path).unwrap()
+        };
+        let take_door = |extreme: bool| {
+            let (pack, b) = if extreme {
+                (&ex_pack, ex_b)
+            } else {
+                (&plain_pack, plain_b)
+            };
+            let mut session = GameSession::from_room(pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.sound_device = true;
+            if extreme {
+                session.game.re2.set_flag(0, FG_SYSTEM_EXTREME, 1);
+                session.game.re2.set_flag(ZAPPING_BANK, EX_DOOR_FLAG, 1);
+            }
+            let pos = session.player.pos;
+            re2_area_at(&mut session, pos, true);
+            let door = session.game.doors[1].as_mut().unwrap();
+            door.next_room = b.room;
+            door.re2 = Some(crate::scd2::host::Re2Door {
+                stage: 1,
+                room: b.room,
+                cut: 0,
+                floor: 0,
+            });
+            re2_tick(&mut session, pack, UiInput::default());
+            assert!(session.transition.is_some(), "the door is taken");
+            session
+        };
+        // A room's door has the screens' rate while `Door_move` runs, and
+        // play's on the frames before it.
+        let mut plain = take_door(false);
+        assert!(!plain.door_tick_rate(), "the fade before the door");
+        let mut moved = false;
+        for _ in 0..400 {
+            plain.tick_transition(&plain_pack, false);
+            let Some(door) = plain.transition.as_ref() else {
+                break;
+            };
+            let moves = door.transition.re2_door_moves();
+            assert_eq!(plain.door_tick_rate(), moves);
+            moved |= moves;
+        }
+        assert!(moved, "`Door_move`'s 60 frames a second");
+
+        let mut session = take_door(true);
+        assert!(
+            session
+                .transition
+                .as_ref()
+                .is_some_and(|door| door.ex_door.is_some())
+        );
+        assert!(!session.door_tick_rate(), "`Ex_door` keeps play's rate");
+        let clock = session.game.re2_play_clock();
+        let (mut voiced, mut ended) = (None, None);
+        for tick in 0..3000 {
+            // A key, once the lines are long typed.
+            session.game.pad_repeat.trigger = u16::from(tick > 1500);
+            session.tick_transition(&ex_pack, false);
+            assert!(!session.door_tick_rate());
+            if tick == 2 {
+                // Each frame of it counts 2 on the clock.
+                let (seconds, count) = session.game.re2_play_clock();
+                assert_eq!((seconds * 60 + count) - (clock.0 * 60 + clock.1), 6);
+            }
+            if session.game.re2.flag(1, STATUS_VOICE) {
+                voiced.get_or_insert(tick);
+            }
+            let door = session.transition.as_ref().expect("still in the door");
+            if door.frame.finished {
+                ended = Some(tick);
+                break;
+            }
+        }
+        assert!(voiced.is_some(), "the line raised its bit");
+        assert!(!session.game.re2.flag(1, STATUS_VOICE), "and it came down");
+        let ended = ended.expect("the door ends after the key");
+        assert!(ended > 1500);
+    }
+
+    /// `WinMain`'s count on the play clock: 2 a frame in play, 1 under the
+    /// get-item window once `Status`'s task runs it (which the loop then
+    /// ticks at the screens' rate), and nothing on a tick of arklay's own
+    /// overlays, whose frames aren't the game's.
+    #[test]
+    fn re2_the_play_clock_counts_by_the_frames_rate_and_not_under_a_host_overlay() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.set_re2_play_clock(3, 10);
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 12));
+        assert!(!session.ui_tick_rate());
+
+        let pos = session.player.pos;
+        re2_area_at(&mut session, pos, false);
+        let window = game::Re2ItemGet {
+            action: session.game.room_actions[1].expect("the area"),
+            phase: game::Re2ItemGetPhase::Open,
+            ticks: 0,
+            fly: Default::default(),
+            slot: None,
+            file: None,
+        };
+        session.game.re2_item_get = Some(window);
+        session.re2_item_ticks = RE2_STATUS_INIT - 1;
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 14), "not yet the task");
+        assert!(!session.ui_tick_rate());
+        session.re2_item_ticks = RE2_STATUS_INIT;
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 15));
+        assert!(session.ui_tick_rate(), "60 frames a second");
+        // The window's count ends with it: the tick the next one opens on
+        // is the room's.
+        session.game.re2_item_get = None;
+        session.animate_re2_item_screen(&pack);
+        session.game.re2_item_get = Some(window);
+        assert!(!session.ui_tick_rate(), "the next window's first tick");
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 17));
+        session.game.re2_item_get = None;
+
+        // The in-game menu, open or asked for.
+        session.system_menu_open = true;
+        session.step_re2_play_clock();
+        session.system_menu_open = false;
+        session.system_menu_requested = true;
+        session.step_re2_play_clock();
+        session.system_menu_requested = false;
+        assert_eq!(session.game.re2_play_clock(), (3, 17));
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 19));
+
+        // The debug menu's ticks, the one it closes on included.
+        let f1 = UiInput {
+            debug_menu: true,
+            ..UiInput::default()
+        };
+        for _ in 0..2 {
+            session
+                .tick(&pack, f1, player::Input::default(), false)
+                .unwrap();
+        }
+        assert!(session.debug_menu.is_none(), "opened and closed");
+        assert_eq!(session.game.re2_play_clock(), (3, 19));
     }
 
     /// `Sce_Status` sets `Game` to 1: the status screen opens on the next
@@ -36113,6 +36426,8 @@ mod tests {
             frame: transition::TransitionFrame::default(),
             stage_change: false,
             bgm_sleep: 0,
+            re2_first: false,
+            ex_door: None,
         };
         finish_transition(&mut session, &mut game, &mut player_state, &mut loaded);
         assert_eq!(loaded.room.room_sfx, 1, "the record's sfx byte is live");
@@ -36165,6 +36480,8 @@ mod tests {
             frame: transition::TransitionFrame::default(),
             stage_change: false,
             bgm_sleep: 0,
+            re2_first: false,
+            ex_door: None,
         };
         finish_transition(&mut session, &mut game, &mut player_state, &mut loaded);
         assert_eq!(loaded.id, target);

@@ -78,10 +78,17 @@ pub const STATE_BYTE_PICKED_AOT: u8 = 20;
 /// original's `g_gameTimerSnapshot`. It ticks at 30 Hz and is read by the
 /// RESULT screen and the next-cycle grant.
 pub const STATE_BYTE_PLAY_TIMER: u8 = 0x24;
-/// The frames of RE 2's play timer to a second of `GameSeconds`:
-/// `WinMain` adds 2 to `FrameCurrent` each frame at 30 fps and steps the
-/// seconds past 60.
-pub const RE2_FRAMES_A_SECOND: u32 = 31;
+/// `WinMain`'s count to RE 2's next second (`FrameCurrent`, `0x68058C`) makes
+/// one at this: after each `Psx_main` the count goes up by the frame's length
+/// in sixtieths (`bVSyncRate`: 2 in play, 1 under a screen or a door that
+/// runs 60 frames a second), and what is over is kept, as the recordings of
+/// the patched executable count it ([`GameState::step_re2_play_clock`]). The
+/// play timer holds `GameSeconds` (`0x680588`) and half the count, its 30 Hz
+/// as any game's, and [`GameState::re2_play_clock_half`] the count's odd
+/// sixtieth.
+pub const RE2_PLAY_CLOCK_SECOND: u32 = 60;
+/// The play timer's ticks in a second.
+const PLAY_TIMER_SECOND: u32 = 30;
 /// State byte holding the save counter (BioCard 0x228).
 pub const STATE_BYTE_SAVES: u8 = 40;
 /// State byte holding the equipped item (BioCard 0x229).
@@ -1896,6 +1903,7 @@ pub mod clock2;
 pub mod computer2;
 pub mod door2;
 mod entity;
+pub mod ex_door2;
 pub mod exb_opening2;
 pub mod hikidashi2;
 pub mod item_get2;
@@ -4057,6 +4065,11 @@ pub struct GameState {
     /// ARRANGE MODE's game over: `Spiral_move`'s eye and target, which the
     /// room's models draw from with no background (`Bg_set_mode(2, 0)`).
     pub re2_die_camera: Option<([i32; 3], [i32; 3])>,
+    /// Extreme Battle's door (`Ex_door`): `FUN_004CBCA0`'s eye and target,
+    /// its `SetGeomScreen`, and the passes that have dimmed the frame it
+    /// keeps (`Bg_set_mode(1, 0)` draws no background), which the room's
+    /// models draw from while its camera turns round the player.
+    pub re2_ex_door_view: Option<([i32; 3], [i32; 3], i32, u8)>,
     /// Direction bits a state-5/6 message dismissal cleared from the original's
     /// previous-pad word: the next tick reads a still-held one as a new press.
     pub dpad_blanked: u16,
@@ -4169,6 +4182,9 @@ pub struct GameState {
     /// counts `frame` but holds the play timer, so skipped ticks do not add to
     /// the clear time (Classic REbirth's stage-timer patch).
     pub play_timer_frozen: bool,
+    /// RE 2: the odd sixtieth of `WinMain`'s count to the next second, which
+    /// the 30 Hz play timer has no place for ([`Self::re2_play_clock`]).
+    pub re2_play_clock_half: bool,
     /// The 48 item-box slots.
     pub item_box: [InventoryItem; ITEM_BOX_SLOTS],
     /// A room change requested by a door.
@@ -4549,6 +4565,7 @@ impl Default for GameState {
             poison_timer: 0,
             typewriter: TypewriterFlow::Idle,
             play_timer_frozen: false,
+            re2_play_clock_half: false,
             item_box: [InventoryItem::default(); ITEM_BOX_SLOTS],
             transition: None,
             transition_door: None,
@@ -4569,6 +4586,7 @@ impl Default for GameState {
             countdown_frame: 0,
             countdown_hud: None,
             re2_die_camera: None,
+            re2_ex_door_view: None,
             dpad_blanked: 0,
             zone_edits: Vec::new(),
             room_light_edits: Vec::new(),
@@ -5036,7 +5054,9 @@ impl GameState {
 
     /// Count one frame on the play timer.
     pub fn advance_play_timer(&mut self) {
-        if self.play_timer_frozen {
+        // RE 2's clock counts `WinMain`'s frames, whatever runs in them
+        // ([`Self::step_re2_play_clock`]).
+        if self.play_timer_frozen || self.is_re2_room {
             return;
         }
         let timer = self.play_timer().saturating_add(1);
@@ -5052,10 +5072,41 @@ impl GameState {
         )
     }
 
-    /// RE 2's `GameSeconds` (`0x98E99C`), which `WinMain` steps every 31
-    /// frames of the play timer.
+    /// RE 2's `GameSeconds` (`0x680588`; the save work keeps it at
+    /// `0x98E99C`).
     pub fn re2_game_seconds(&self) -> u32 {
-        self.play_timer() / RE2_FRAMES_A_SECOND
+        self.play_timer() / PLAY_TIMER_SECOND
+    }
+
+    /// RE 2's play clock: `GameSeconds` and `WinMain`'s count to the next
+    /// (`FrameCurrent`), in sixtieths.
+    pub fn re2_play_clock(&self) -> (u32, u32) {
+        let timer = self.play_timer();
+        let count = timer % PLAY_TIMER_SECOND * 2 + u32::from(self.re2_play_clock_half);
+        (timer / PLAY_TIMER_SECOND, count)
+    }
+
+    /// Place RE 2's play clock: the seconds and the count to the next.
+    pub fn set_re2_play_clock(&mut self, seconds: u32, count: u32) {
+        let count = count.min(RE2_PLAY_CLOCK_SECOND - 1);
+        self.re2_play_clock_half = count % 2 == 1;
+        self.set_play_timer(
+            seconds
+                .saturating_mul(PLAY_TIMER_SECOND)
+                .saturating_add(count / 2),
+        );
+    }
+
+    /// `WinMain`'s count after a frame's `Psx_main`: `sixtieths` is the
+    /// frame's length, 2 at 30 frames a second and 1 at 60.
+    pub fn step_re2_play_clock(&mut self, sixtieths: u32) {
+        let (mut seconds, mut count) = self.re2_play_clock();
+        count += sixtieths;
+        if count >= RE2_PLAY_CLOCK_SECOND {
+            count -= RE2_PLAY_CLOCK_SECOND;
+            seconds = seconds.saturating_add(1);
+        }
+        self.set_re2_play_clock(seconds, count);
     }
 
     /// `SetGameSeconds(seconds)` (`0x4428F0`), which the pause's resume
@@ -5066,8 +5117,8 @@ impl GameState {
         if seconds == 1 {
             return;
         }
-        let frames = self.play_timer() % RE2_FRAMES_A_SECOND;
-        self.set_play_timer(seconds * RE2_FRAMES_A_SECOND + frames);
+        let (_, count) = self.re2_play_clock();
+        self.set_re2_play_clock(seconds, count);
     }
 
     /// Store the 30 Hz play timer (BioCard 0x224).
@@ -9682,6 +9733,58 @@ impl GameState {
     /// The file stage of a door's `scd_var_stage`: `Set_door` keeps it as
     /// the script names it, and under Extreme Battle `Set_room` adds
     /// `DWORD_0098E798`'s 9 for the letter stage.
+    /// `Game_loop`'s door branch under Extreme Battle (`0x4BF810`, `Game`
+    /// 1): the bomb byte at 0xFF raises `fg_zapping`'s 63, and with that
+    /// flag up `Set_door` runs `Ex_door` in place of the door. `raise` on
+    /// the door's first frame, where the original makes the write.
+    pub(crate) fn re2_ex_door(&mut self, raise: bool) -> bool {
+        use crate::scd2::host::{EX_DOOR_FLAG, FG_SYSTEM_EXTREME, ZAPPING_BANK};
+        if !self.re2.flag(0, FG_SYSTEM_EXTREME) {
+            return false;
+        }
+        let full = self.re2_ex_bombs() == 0xFF;
+        if raise && full {
+            self.re2.set_flag(ZAPPING_BANK, EX_DOOR_FLAG, 1);
+        }
+        full || self.re2.flag(ZAPPING_BANK, EX_DOOR_FLAG)
+    }
+
+    /// Extreme Battle's bomb byte: `fg_item`'s flags 248 to 255
+    /// (`DWORD_0098EBD0`'s low byte).
+    pub(crate) fn re2_ex_bombs(&self) -> u8 {
+        let bank = usize::from(crate::scd2::host::EX_PLACEMENT_BANK);
+        self.re2.banks[bank][7] as u8
+    }
+
+    /// `Door_snd_trans` (`0x4507E0`), which `Set_door` calls first under
+    /// Extreme Battle: once seven of the bomb places' flags are up (the
+    /// four empty places and three bombs taken), it raises `fg_common`'s
+    /// 0xFC and gives the rooms of stages A to C the last bomb's music
+    /// (`Snd_bgm_tbl_set` with 0xFF34), all but rooms A00 to A04, A06,
+    /// A0F, B08, B17, B18, C05 and C06.
+    pub(crate) fn re2_door_snd_trans(&mut self) {
+        use crate::scd2::host::{COMMON_BANK, EX_LAST_BOMB_FLAG, FG_SYSTEM_EXTREME};
+        const MUSIC: u16 = 0xFF34;
+        if !self.re2.flag(0, FG_SYSTEM_EXTREME)
+            || self.re2.flag(COMMON_BANK, EX_LAST_BOMB_FLAG)
+            || self.re2_ex_bombs().count_ones() < 7
+        {
+            return;
+        }
+        self.re2.set_flag(COMMON_BANK, EX_LAST_BOMB_FLAG, 1);
+        let rooms: [(u8, std::ops::RangeInclusive<u8>, &[u8]); 4] = [
+            (1, 5..=5, &[]),
+            (1, 7..=0x17, &[0x0F]),
+            (2, 0..=0x1B, &[0x08, 0x17, 0x18]),
+            (3, 0..=0x0B, &[0x05, 0x06]),
+        ];
+        for (stage, range, but) in rooms {
+            for room in range.filter(|room| !but.contains(room)) {
+                self.re2.bgm.set(room, stage, MUSIC, 0);
+            }
+        }
+    }
+
     pub(crate) fn re2_door_stage(&self, stage: u8) -> u8 {
         if self.re2.flag(0, crate::scd2::host::FG_SYSTEM_EXTREME) {
             stage + RE2_EXTREME_STAGES
@@ -14367,22 +14470,146 @@ mod tests {
         assert!(!host.state().voice_playing());
     }
 
+    /// Extreme Battle's door runs under the mode's bit with `fg_zapping`'s
+    /// 63 up, which the door's first frame raises once the bomb byte is
+    /// full; no other game has it.
+    #[test]
+    fn re2_ex_door_takes_the_modes_bit_and_the_flag_or_the_four_bombs() {
+        use crate::scd2::host::{EX_DOOR_FLAG, EX_PLACEMENT_BANK, FG_SYSTEM_EXTREME, ZAPPING_BANK};
+        let mut state = GameState::default();
+        let bombs = usize::from(EX_PLACEMENT_BANK);
+        state.re2.banks[bombs][7] = 0xFF;
+        state.re2.set_flag(ZAPPING_BANK, EX_DOOR_FLAG, 1);
+        assert!(!state.re2_ex_door(true), "the main game has no such door");
+        state.re2.set_flag(ZAPPING_BANK, EX_DOOR_FLAG, 0);
+        state.re2.set_flag(0, FG_SYSTEM_EXTREME, 1);
+        state.re2.banks[bombs][7] = 0x1234_56FE;
+        assert_eq!(state.re2_ex_bombs(), 0xFE);
+        assert!(!state.re2_ex_door(true));
+        // A stage's last door: its script raised the flag.
+        state.re2.set_flag(ZAPPING_BANK, EX_DOOR_FLAG, 1);
+        assert!(state.re2_ex_door(false));
+        state.re2.set_flag(ZAPPING_BANK, EX_DOOR_FLAG, 0);
+        // The four bombs: the door is known before its first frame, which
+        // makes the write.
+        state.re2.banks[bombs][7] |= 0xFF;
+        assert!(state.re2_ex_door(false));
+        assert!(!state.re2.flag(ZAPPING_BANK, EX_DOOR_FLAG));
+        assert!(state.re2_ex_door(true));
+        assert!(state.re2.flag(ZAPPING_BANK, EX_DOOR_FLAG));
+    }
+
+    /// `Door_snd_trans`: nothing under seven of the bomb places' flags;
+    /// with seven, `fg_common`'s 0xFC and the last bomb's music in stages
+    /// A to C but for the rooms its loops step over, once.
+    #[test]
+    fn re2_door_snd_trans_gives_the_last_bombs_music_at_seven_flags() {
+        use crate::scd2::host::{
+            COMMON_BANK, EX_LAST_BOMB_FLAG, EX_PLACEMENT_BANK, FG_SYSTEM_EXTREME,
+        };
+        let mut state = GameState::default();
+        let bombs = usize::from(EX_PLACEMENT_BANK);
+        let word = |state: &GameState, stage: u8, room: u8| {
+            let music = state.re2.bgm.get(stage, room).expect("the room has a row");
+            u16::from(music.main) | u16::from(music.sub) << 8
+        };
+        state.re2.banks[bombs][7] = 0x7F;
+        state.re2_door_snd_trans();
+        assert!(
+            !state.re2.flag(COMMON_BANK, EX_LAST_BOMB_FLAG),
+            "the main game"
+        );
+        state.re2.set_flag(0, FG_SYSTEM_EXTREME, 1);
+        state.re2.banks[bombs][7] = 0x3F;
+        state.re2_door_snd_trans();
+        assert!(!state.re2.flag(COMMON_BANK, EX_LAST_BOMB_FLAG), "six flags");
+        assert_ne!(word(&state, 0, 5), 0xFF34);
+        state.re2.banks[bombs][7] = 0x7F;
+        state.re2_door_snd_trans();
+        assert!(state.re2.flag(COMMON_BANK, EX_LAST_BOMB_FLAG));
+        for (stage, room) in [
+            (0, 5),
+            (0, 7),
+            (0, 0x17),
+            (1, 0),
+            (1, 0x1B),
+            (2, 0),
+            (2, 0x0B),
+        ] {
+            assert_eq!(
+                word(&state, stage, room),
+                0xFF34,
+                "stage {stage} room {room:02X}"
+            );
+        }
+        for (stage, room) in [
+            (0, 4),
+            (0, 6),
+            (0, 0x0F),
+            (0, 0x18),
+            (1, 8),
+            (1, 0x17),
+            (1, 0x18),
+            (2, 5),
+            (2, 6),
+            (2, 0x0C),
+            (3, 0),
+        ] {
+            assert_ne!(
+                word(&state, stage, room),
+                0xFF34,
+                "stage {stage} room {room:02X}"
+            );
+        }
+        // Once: a room's own later word stays.
+        state.re2.bgm.set(5, 1, 0x1234, 0);
+        state.re2_door_snd_trans();
+        assert_eq!(word(&state, 0, 5), 0x1234);
+    }
+
     /// `SetGameSeconds` from the pause's resume: the seconds go back and
     /// the count to the next one runs on; 1 is the call's read, which
     /// leaves the seconds as they stand.
     #[test]
     fn re2_game_seconds_go_back_with_the_frames_to_the_next_kept() {
         let mut state = GameState::default();
-        state.set_play_timer(31 * 7 + 4);
+        state.set_re2_play_clock(7, 4);
         assert_eq!(state.re2_game_seconds(), 7);
-        state.set_play_timer(31 * 9 + 12);
+        state.set_re2_play_clock(9, 13);
         state.set_re2_game_seconds(7);
-        assert_eq!(state.play_timer(), 31 * 7 + 12);
+        assert_eq!(state.re2_play_clock(), (7, 13));
         state.set_re2_game_seconds(0);
-        assert_eq!(state.play_timer(), 12);
-        state.set_play_timer(31 * 5 + 3);
+        assert_eq!(state.re2_play_clock(), (0, 13));
+        state.set_re2_play_clock(5, 3);
         state.set_re2_game_seconds(1);
-        assert_eq!(state.play_timer(), 31 * 5 + 3);
+        assert_eq!(state.re2_play_clock(), (5, 3));
+    }
+
+    /// `WinMain`'s count: 2 a frame in play makes a second every 30
+    /// frames, with an odd count kept over the second; 1 a frame under a
+    /// 60 frames a second screen takes 60. RE 2's game counts no frame of
+    /// its own on the timer, which stays 30 to the second for the menus
+    /// and the saves that read it.
+    #[test]
+    fn re2_clock_makes_a_second_at_sixty_and_keeps_what_is_over() {
+        let mut state = GameState {
+            is_re2_room: true,
+            ..Default::default()
+        };
+        state.set_re2_play_clock(6, 37);
+        assert_eq!(state.play_timer(), 30 * 6 + 18);
+        for _ in 0..11 {
+            state.step_re2_play_clock(2);
+        }
+        assert_eq!(state.re2_play_clock(), (6, 59));
+        state.step_re2_play_clock(2);
+        assert_eq!(state.re2_play_clock(), (7, 1));
+        for _ in 0..59 {
+            state.step_re2_play_clock(1);
+        }
+        assert_eq!(state.re2_play_clock(), (8, 0));
+        state.advance_frame();
+        assert_eq!(state.play_timer(), 30 * 8);
     }
 
     #[test]
