@@ -1150,6 +1150,54 @@ def reference_picture(ref_png: Path, kept: Pictures | None):
     return picture
 
 
+MOVIE_IDX_RE = re.compile(r"^t=(\d+) .* movie=[^, ]*,(\d+),")
+
+
+def hold_ends(ref_trace: Path) -> set[int]:
+    """The reference ticks that are the first `WinMain` presents after a hold: `Movie_idx` (the `movie` field's second
+    value, what is left after the tick's decrement) is 0 on the tick and on the one before, and was 1 on the one
+    before that, whose frame and the next were still held. None for a trace without the field."""
+    ends, before, last = set(), None, None
+    with open(ref_trace, encoding="utf-8") as trace:
+        for line in trace:
+            found = MOVIE_IDX_RE.match(line)
+            if not found:
+                before, last = None, None
+                continue
+            tick, held = int(found.group(1)), int(found.group(2))
+            if held == 0 and last == 0 and before == 1:
+                ends.add(tick)
+            before, last = last, held
+    return ends
+
+
+def late_pictures(ref_dir: Path, ticks: list[int]) -> list[int]:
+    """The ticks of `ticks` whose picture in the reference is late: still the picture of the tick before.
+
+    The recorder takes a tick's picture off the display. Until it could ask when the tick's own had been drawn (a
+    record with `--rush`), it waited a bounded time for the display to change, and stored what the display showed when
+    that ran out. So a picture that came later than that is the tick before's. It can be told where the picture has
+    to change: on the first tick presented after a hold (`hold_ends`), when a room or a camera has just been loaded.
+    Two recordings of the same ticks of the original differ in exactly such a frame (#752: `route_claire_a_diamond`'s
+    tick 26697 is its 26696 again, `route_claire_a_spade`'s is the new camera's picture). A tick is late when the
+    reference has its picture and the one before and their game areas are the same, pixel for pixel. Where a hold
+    ends on a picture that really is the last one again (a room that fades in from black), leaving it out loses a
+    frame with nothing new in it."""
+    from PIL import Image
+
+    frames = ref_dir / "frames"
+    ends = hold_ends(ref_dir / "ref.trace") & set(ticks)
+
+    def area(tick: int) -> bytes | None:
+        try:
+            with Image.open(frames / f"t{tick:06d}.png") as image:
+                return image.convert("RGB").crop(GAME_AREA).tobytes()
+        except OSError:
+            return None
+
+    return sorted(tick for tick in ends if (own := area(tick)) is not None and own == area(tick - 1))
+
+
 def compared_ticks(run: dict, ctx: dict) -> list[int]:
     """The reference ticks whose frames this runner compares for `run`, none without frames."""
     ref_dir = ctx["refs"] / run["ref"]
@@ -1515,7 +1563,7 @@ def self_test() -> int:
                or self_test_run_cached()
                or self_test_build_proof() or self_test_base_pack() or self_test_warp_from() or self_test_rebirth()
                or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record()
-               or self_test_untraced() or self_test_root_stack())
+               or self_test_untraced() or self_test_root_stack() or self_test_late_pictures())
     if problem:
         print(f"re2-regress self-test FAILED: {problem}", file=sys.stderr)
         return 1
@@ -1586,6 +1634,39 @@ def self_test_frame_stride() -> str | None:
                          ref / "a.trace", source, ref / "frames" / "t000340.png", ref, ref / "f", None, None, ranges)
         if "ipairs({ { 8, 11 }," not in lua or "(shots == nil or shots[index])" not in lua:
             return f"the driver doesn't capture only the picked ticks:\n{lua}"
+    return None
+
+
+def self_test_late_pictures() -> str | None:
+    """A reference's late pictures: the first tick presented after a hold whose picture is the tick before's again.
+    A picture that changes there, one that repeats anywhere else, and one whose tick before has no picture are kept."""
+    from PIL import Image
+
+    def line(tick, held):
+        return f"t={tick} room=1:2 cam=0 movie=0000,{held},0 inv=-"
+
+    with tempfile.TemporaryDirectory() as folder:
+        ref = Path(folder)
+        (ref / "frames").mkdir()
+        # Holds from 10 (one of four frames), 30, 50 and 70 (of two): their first presented ticks are 14, 32, 52, 72.
+        held = {10: 3, 11: 2, 12: 1, 30: 1, 50: 1, 70: 1}
+        trace = ["oracle-trace v1 engine=ref"] + [line(tick, held.get(tick, 0)) for tick in range(80)]
+        (ref / "ref.trace").write_text("\n".join(trace) + "\n")
+        if (got := hold_ends(ref / "ref.trace")) != {14, 32, 52, 72}:
+            return f"hold_ends gave {sorted(got)}"
+        # The picture changes on 14 and 52 and is the one before's on 32 (late); 72 has no picture before it, and 40
+        # repeats 39 with no hold.
+        for tick in range(80):
+            shade = {14: 14, 15: 15, 32: 31, 40: 39, 52: 52}.get(tick, tick)
+            if tick != 71:
+                Image.new("RGB", (1024, 768), (shade, 0, 0)).save(ref / "frames" / f"t{tick:06d}.png")
+        if (got := late_pictures(ref, list(range(80)))) != [32]:
+            return f"late_pictures gave {got}, not [32]"
+        if late_pictures(ref, [tick for tick in range(80) if tick != 32]):
+            return "late_pictures named a tick that isn't compared"
+        (ref / "ref.trace").write_text("oracle-trace v1 engine=ref\n" + "\n".join(f"t={tick} room=1:2" for tick in range(80)) + "\n")
+        if late_pictures(ref, list(range(80))):
+            return "late_pictures named a tick of a trace without `movie`"
     return None
 
 
@@ -3643,6 +3724,10 @@ def play_run(run: dict, ctx: dict, draw_all: bool) -> dict:
     shots, drawn, pictures = None, None if draw_all else [], None
     if want_frames:
         wanted = compared_ticks(run, ctx)
+        if late := late_pictures(ref_dir, wanted):
+            wanted = [tick for tick in wanted if tick not in late]
+            result["notes"].append(f"the reference's picture of {', '.join(map(str, late))} is the tick before's again "
+                                   "where a hold ends (taken late, or nothing new to show): left out")
         shots = tick_ranges([tick - offset for tick in wanted])
         pictures = pictures_folder(ctx["pictures"], ref_dir / "frames")
         if not draw_all:

@@ -31,8 +31,8 @@ input_drop_early = true
 ticks = 3215
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 3214]
-# 1.13 measured; the worst are 201's first frame through 200's door 1 (568, 12.39, #672) and the second frame after a view's reload (1872 in 205, 17.50, and 2649 in 207, 35.03, #752)
-frame_max_mean = 1.25
+# 0.35 measured; the reference's pictures of 1872 (205) and 2649 (207) are the tick before's, taken late, and are left out (#752)
+frame_max_mean = 0.45
 expect = "match"
 record = "--start claire --warp 200:-13956:-1800:6456:1024:5 --flag 3:32 --flag 3:100 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:40 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:135 --flag 4:148 --flag 4:152 --flag 4:255 --flag 6:18 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:20 --flag 8:32 --flag 8:93 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:5 --flag 31:9 --flag 31:17 --flag 31:27 --life 109 --give 0:3:2 --give 2:0x1E:3 --give 3:0x33:1 --give 4:0x32:1 --give 5:0x5A:2"
 
