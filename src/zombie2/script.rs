@@ -2112,6 +2112,17 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        methods.add_method_mut(
+            "slot_be_bits",
+            |_, e, (slot, clear, set): (usize, i64, i64)| {
+                e.em().world.slot_writes.push(super::SlotWrite::BeBits {
+                    slot,
+                    clear: clear as u32,
+                    set: set as u32,
+                });
+                Ok(())
+            },
+        );
         // `enemy_work[0]`'s `Pos_x`, `Pos_y` and `Pos_z`.
         methods.add_method_mut("work0_pos", |_, e, ()| {
             let pos = e.em().world.work0.as_ref().map(|work0| work0.pos);
@@ -2182,6 +2193,56 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        // Add to a part's own rotation (`+0x68`): it stays until a frame of
+        // its clip writes the part again, and a blend eases out of it.
+        methods.add_method_mut(
+            "turn_part",
+            |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
+                let by = [x as i16, y as i16, z as i16];
+                e.em().mover.player.anim.rotate_joints(vec![(part, by)]);
+                Ok(())
+            },
+        );
+        // Every part's `Workm` composed from the root on this tick's pose,
+        // as `Em37_trans` does before the draw: whole, whatever the draw
+        // scales or hides. `drawn_part_point` reads them from then on.
+        methods.add_method_mut("compose_parts", |_, e, ()| {
+            let em = e.em();
+            em.z.parts = em.mover.posed_parts();
+            Ok(())
+        });
+        // One of this body's boxes (`Atd[which]`), put at a place with a
+        // width (`At_w`, `At_d`, `W` and `D`) and a height (`At_h`).
+        methods.add_method_mut(
+            "set_box",
+            |_, e, (which, x, y, z, width, height): (usize, i32, i32, i32, u16, u16)| {
+                let body = &mut *e.em().z;
+                let placed = Atd {
+                    ofs_x: 0,
+                    ofs_y: 0,
+                    at_w: width,
+                    at_h: height,
+                    w: width,
+                    at: [x, y, z],
+                };
+                if which == 0 {
+                    body.atd = Atd {
+                        ofs_x: body.atd.ofs_x,
+                        ofs_y: body.atd.ofs_y,
+                        ..placed
+                    };
+                } else {
+                    if body.more_atd.len() < which {
+                        body.more_atd.resize(which, Atd::default());
+                    }
+                    body.more_atd[which - 1] = placed;
+                }
+                Ok(())
+            },
+        );
+        // `Oba_ck_hit(em, &pPl)`: the player's push out of this body's
+        // boxes, and whether any touched.
+        methods.add_method_mut("push_player", |_, e, ()| Ok(e.em().push_player()));
         // A part's own rotation this tick (`+0x68`).
         methods.add_method_mut("part_rot", |_, e, part: usize| {
             let em = e.em();
@@ -15088,8 +15149,10 @@ mod tests {
         /// stub's fields: `KIND`, `FLAGS` (the body's `+0x226`), `FREE`
         /// (`Sce_free0`), `POS`, `ANGLE` and `CDIR` (`Cdir_x` and `Cdir_z`),
         /// `MOVE_CNT`, `SPEED_X`, `ROOT_Y`, `SLOT`, the parts' `HIDDEN` and
-        /// `UNSEEN` masks, `NECK`, `PART_Z` (the parts' `Cdir_z`) and `TIP`
-        /// (where a point on a part is). `enemy_work[0]` stands at 100, 200,
+        /// `UNSEEN` masks, `NECK`, `PART_Z` (the parts' `Cdir_z`, to which
+        /// `turn_part` adds in `BENT`), `TIP` (where a point on a part is)
+        /// and `PARTS` (where the parts themselves are, as the draw or
+        /// `compose_parts` left them). `enemy_work[0]` stands at 100, 200,
         /// 300, unturned, and a point on its part is 1000, 2000, 3000 on.
         /// A clip ends when `ENDS`, and `joint` is logged. The player is
         /// `DIST` off at `PL`, faced unless `TURN`, with `PL_DC` for
@@ -15099,6 +15162,8 @@ mod tests {
             KIND = 0 FLAGS = 0 FREE = 0 POS = { 0, 0, 0 } ANGLE = 0 CDIR = { 0, 0 } MOVE_CNT = 1
             SPEED_X = 0 ROOT_Y = 0 SLOT = 2 HIDDEN = 1 UNSEEN = 0 NECK = 3 ENDS = false
             PART_Z = { [0] = 0, 0, 0, 0 } TIP = { 0, -100, -23000 }
+            BENT = { [0] = 0, 0, 0, 0 }
+            PARTS = { [0] = { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } }
             function e:kind() return KIND end
             function e:flags() return FLAGS end
             function e:set_flags(v) FLAGS = v end
@@ -15129,8 +15194,17 @@ mod tests {
                 if part == 2 then x, y = x + 0x708, y + 0x1194 end
                 return 1000 + x, 2000 + y, 3000 + z
             end
-            function e:part_rot(part) return 0, 0, PART_Z[part] end
+            function e:part_rot(part) return 0, 0, PART_Z[part] + BENT[part] end
+            function e:turn_part(part, x, y, z) BENT[part] = BENT[part] + z end
             function e:part_point(part, x, y, z) return TIP[1], TIP[2], TIP[3] end
+            function e:drawn_part_point(part, x, y, z)
+                if x ~= 0 or y ~= 0 or z ~= 0 then return TIP[1], TIP[2], TIP[3] end
+                return PARTS[part][1], PARTS[part][2], PARTS[part][3]
+            end
+            function e:spawn(id, kind, vars, be)
+                LOG[#LOG + 1] = 'spawn(' .. id .. ',' .. kind .. ',' .. vars[0] .. ',' .. be .. ')'
+                return SPAWNED
+            end
             function e:restore_routine() w.r = LAST end
             DIST = 20000 TURN = 0 PL = { 0, 0, 0 } PL_DC = 0 PL_R = { [0] = 1, 0 } PL_LIFE = 200
             NEAR = false
@@ -15496,6 +15570,129 @@ mod tests {
             assert_eq!(state, (0xF, 0, 0));
         }
 
+        /// `Em37_Init` makes the work for the outer boxes (`Em37_Set_enemy_work`):
+        /// a second `Em_37` of `Type` 8 with `Be_flg`'s 8, the tentacle's
+        /// number, and the place the init has just stood the tentacle at.
+        /// The tentacle keeps its slot; with no work free it keeps none.
+        #[test]
+        fn a_tentacles_init_makes_the_work_for_its_outer_boxes() {
+            let place = "function e:place_spawn(x, y, z, angle, vars, run)
+                LOG[#LOG + 1] = 'place_spawn(' .. x .. ',' .. y .. ',' .. z .. ',' .. angle .. ','
+                    .. tostring(run) .. ')'
+            end ";
+            let names = ["spawn", "place_spawn"];
+            let (lua, log) = arm(&[place, "SPAWNED = 6"].concat(), 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "spawn(55,8,1,8)".to_string(),
+                    format!(
+                        "place_spawn({},{},{},0,false)",
+                        100 + 1615,
+                        200 - 706,
+                        300 - 2440
+                    )
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.vars[6]"), 6);
+            // A held one (`Type` 1) makes its work where the room placed it.
+            let held = "KIND = 1 SLOT = 1 POS = { 7, 8, 9 } SPAWNED = 5";
+            let (lua, log) = arm(&[place, held].concat(), 1, &names);
+            assert_eq!(log, ["spawn(55,8,0,8)", "place_spawn(7,8,9,0,false)"]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[6], w.r[1]"),
+                (5, 15)
+            );
+            let (lua, log) = arm(place, 1, &names);
+            assert_eq!(log, ["spawn(55,8,1,8)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.vars[6]"), 0);
+        }
+
+        /// `Em37_ob_at`, at the end of a tentacle's tick: its four boxes on
+        /// part 1 (500 wide), part 0 (1200) and a quarter (600) and half
+        /// (700) of the way from part 1 to part 0, the differences taken as
+        /// shorts and halved downwards, all 500 high. It drops `+0x220`'s 2
+        /// and 4, tells the work with the outer boxes where parts 3, 2 and
+        /// 1 are, puts it in play and hands it its own `Be_flg`'s 0x100000.
+        #[test]
+        fn a_tentacles_boxes_are_on_its_parts() {
+            let names = ["set_box", "set_slot_var", "slot_be_bits"];
+            let out = "w.r = { [0] = 1, 0, 1, 0 } w.vars[0] = 2 w.vars[2] = 7 w.vars[6] = 7
+                PARTS = { [0] = { 1000, -2000, 3001 }, { 1101, -1990, 2000 },
+                          { 40000, 5, 6 }, { 7, 8, -9 } } ";
+            let (lua, log) = arm(out, 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "set_box(0,1101,-1990,2000,500,500)",
+                    "set_box(1,1000,-2000,3001,1200,500)",
+                    // -101, -10 and 1001 by 4 and by 2, rounded down.
+                    "set_box(2,1075,-1993,2250,600,500)",
+                    "set_box(3,1050,-1995,2500,700,500)",
+                    "set_slot_var(7,1,7)",
+                    "set_slot_var(7,2,8)",
+                    "set_slot_var(7,3,-9)",
+                    "set_slot_var(7,4,40000)",
+                    "set_slot_var(7,5,5)",
+                    "set_slot_var(7,6,6)",
+                    "set_slot_var(7,7,1101)",
+                    "set_slot_var(7,8,-1990)",
+                    "set_slot_var(7,9,2000)",
+                    "slot_be_bits(7,1048576,1)"
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.vars[2]"), 1);
+            // A stab's `Be_flg` 0x100000 goes with it.
+            let (_, log) = arm(&[out, "w.be = 0x10000C"].concat(), 1, &["slot_be_bits"]);
+            assert_eq!(log, ["slot_be_bits(7,1048576,1048577)"]);
+            // The way between two parts is a short's: 40000 less 1101 wraps.
+            let far = "w.r = { [0] = 1, 0, 1, 0 } w.vars[0] = 2
+                PARTS = { [0] = { 40000, 0, 0 }, { 1101, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } } ";
+            let (_, log) = arm(far, 1, &names);
+            assert_eq!(log[2], "set_box(2,-5559,0,0,600,500)");
+            assert_eq!(log[3], "set_box(3,-12218,0,0,700,500)");
+            // With no work for them, the tentacle has its own four alone.
+            assert_eq!(log.len(), 4);
+        }
+
+        /// `Em_37` for `Type` 8 runs `Em37_ob_at1` and nothing else: its
+        /// boxes on its tentacle's part 3 (800 wide), part 2, part 1 and
+        /// halfway from part 1 to part 2 (600), the player's push out of
+        /// them, `+0x220`'s 2 and 4 of the tentacle for whether any
+        /// touched, and out of play. Its first run leaves it as its init
+        /// does: no life, routine 1.
+        #[test]
+        fn the_outer_boxes_push_the_player_and_tell_the_tentacle() {
+            let names = [
+                "set_box",
+                "push_player",
+                "slot_var_bits",
+                "clip",
+                "joint",
+                "spawn",
+            ];
+            let work = "KIND = 8 w.be = 0x100009 w.vars[0] = 2
+                for i, v in ipairs({ 7, 8, -9, 4001, 5, 6, 1101, -1990, 2000 }) do w.vars[i] = v end
+                function e:push_player() LOG[#LOG + 1] = 'push_player()' return PUSHED end ";
+            let (lua, log) = arm(&[work, "PUSHED = true"].concat(), 1, &names);
+            assert_eq!(
+                log,
+                [
+                    "set_box(0,7,8,-9,800,500)",
+                    "set_box(1,4001,5,6,600,500)",
+                    "set_box(2,1101,-1990,2000,600,500)",
+                    "set_box(3,2551,-993,1003,600,500)",
+                    "push_player()",
+                    "slot_var_bits(3,2,6,6)"
+                ]
+            );
+            let state: Vec<i64> = eval(&lua, "return { w.be, w.life, w.r[0], w.r[1] }");
+            assert_eq!(state, [0x100008, -1, 1, 0]);
+            let (lua, log) = arm(&[work, "PUSHED = false"].concat(), 2, &["slot_var_bits"]);
+            assert_eq!(log, ["slot_var_bits(3,2,6,0)", "slot_var_bits(3,2,6,0)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[0]"), 1);
+        }
+
         /// `Em37_Init`: no life, `Be_flg`'s 0xc, every part unseen, nothing
         /// out and routine 8 from its place on the body (`0x52b2c8`) by the
         /// body's facing; a `Type` 1 one stays where it is, in routine 15
@@ -15598,6 +15795,10 @@ mod tests {
                 "return { w.r[2], w.be, w.vars[4], ANGLE, CDIR[1], CDIR[2] }",
             );
             assert_eq!(state, [0, 0xE, 0x1000, 0, 0, 0]);
+            // The work with its outer boxes takes `Be_flg`'s 2 with it,
+            // before the tick's end puts that work in play.
+            let (_, log) = arm(&[held, "w.vars[6] = 5"].concat(), 1, &["slot_be_bits"]);
+            assert_eq!(log, ["slot_be_bits(5,0,2)", "slot_be_bits(5,1048576,1)"]);
             let (lua, _) = arm(&[held, "FREE = 1"].concat(), 1, &[]);
             assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 1);
             let playing =
@@ -15605,12 +15806,21 @@ mod tests {
             let (lua, log) = arm(playing, 1, &["clip", "joint"]);
             assert_eq!(log, ["joint(64)"]);
             assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 1);
-            let (lua, _) = arm(&[playing, "ENDS = true"].concat(), 2, &[]);
+            let ended = [playing, "ENDS = true w.vars[6] = 5"].concat();
+            let (lua, log) = arm(&ended, 2, &["slot_be_bits"]);
             let state: Vec<i64> = eval(
                 &lua,
                 "return { w.r[0], w.r[1], w.r[2], w.r[3], w.be, w.vars[1], w.vars[4] }",
             );
             assert_eq!(state, [1, 8, 0, 0, 0xC, 0, 0]);
+            assert_eq!(
+                log,
+                [
+                    "slot_be_bits(5,1048576,1)",
+                    "slot_be_bits(5,2,0)",
+                    "slot_be_bits(5,1048576,1)"
+                ]
+            );
         }
 
         /// `Em37_mv08_br`: step 0 holds its clip's first frame with part 0
@@ -15734,19 +15944,23 @@ mod tests {
         /// falls by 4 a tick on clip 0 and again once it is full out.
         #[test]
         fn the_whip_grows_out_swinging() {
-            let names = ["clip", "sound", "joint"];
+            let names = ["clip", "sound", "joint", "set_oba_count"];
             let (lua, log) = arm(
-                "w.r = { [0] = 1, 9, 0, 0 } w.vars[0] = 2 w.vars[4] = 9 w.vars[6] = 5",
+                "w.r = { [0] = 1, 9, 0, 0 } w.vars[0] = 2 w.vars[4] = 9",
                 1,
                 &names,
             );
-            assert_eq!(log, ["clip(0,0,0)", "sound(0)", "joint(64)"]);
+            // Its boxes count from here on (`nOba` 4).
+            assert_eq!(
+                log,
+                ["clip(0,0,0)", "set_oba_count(4)", "sound(0)", "joint(64)"]
+            );
             let state: Vec<i64> = eval(
                 &lua,
-                "return { w.r[2], w.vars[1], w.vars[4], w.vars[6], HIDDEN, ANGLE, CDIR[1], CDIR[2],
+                "return { w.r[2], w.vars[1], w.vars[4], HIDDEN, ANGLE, CDIR[1], CDIR[2],
                           w.timers[0], w.timers[1], w.timers[2] }",
             );
-            assert_eq!(state, [1, 2, 0, 0, 0, 0, 64, -64 - 0x40, 8, 0x3C, 0]);
+            assert_eq!(state, [1, 2, 0, 0, 0, 64, -64 - 0x40, 8, 0x3C, 0]);
             let out =
                 "w.r = { [0] = 1, 9, 1, 0 } w.vars[1] = 1 w.timers[0] = 0x18 w.timers[1] = 0xFFFC ";
             let (lua, log) = arm(&[out, "w.vars[4] = 0xBE8"].concat(), 1, &names);
@@ -15780,8 +15994,9 @@ mod tests {
             assert_eq!(state, [3, 0x1000, 0x110, 0xC, -0x10]);
         }
 
-        /// The whip strikes (step 4) once its tip, 1500 along part 3, is
-        /// under the floor, more than 5000 up, or past -27000 or -19800 in z,
+        /// The whip strikes (step 4) once its tip, 1500 along part 3 with
+        /// the parts composed whole on this tick (`Em37_trans`), is under
+        /// the floor, more than 5000 up, or past -27000 or -19800 in z,
         /// whether it is full out yet or not.
         #[test]
         fn the_whip_strikes_where_its_tip_leaves_the_car() {
@@ -15789,8 +16004,8 @@ mod tests {
                 let setup = format!(
                     "w.r = {{ [0] = 1, 9, {two}, 0 }} w.vars[1] = 1 w.vars[4] = 0x1000 w.timers[1] = 8 TIP = {tip}"
                 );
-                let (lua, log) = arm(&setup, 1, &["part_point"]);
-                assert!(log.is_empty());
+                let (lua, log) = arm(&setup, 1, &["compose_parts", "part_point"]);
+                assert_eq!(log, ["compose_parts()"]);
                 eval::<(i64, i64)>(&lua, "return w.r[2], w.timers[1]")
             };
             assert_eq!(swing(3, "{ 0, -100, -23000 }"), (3, 4));
@@ -15810,10 +16025,13 @@ mod tests {
                 eval::<(i64, i64)>(&lua, "return w.r[2], w.timers[1]"),
                 (4, 8)
             );
-            // Once it has struck, the tip is left alone.
+            // Once it has struck, the tip decides nothing; the parts are
+            // composed all the same.
             let struck =
                 "w.r = { [0] = 1, 9, 3, 0 } w.vars[1] = 1 w.timers[2] = 1 TIP = { 0, 1, 0 }";
-            assert_eq!(eval::<i64>(&arm(struck, 1, &[]).0, "return w.r[2]"), 3);
+            let (lua, log) = arm(struck, 1, &["compose_parts"]);
+            assert_eq!(log, ["compose_parts()"]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 3);
         }
 
         /// The strike lets the root go and shakes the room for 7 ticks; for
@@ -15826,7 +16044,7 @@ mod tests {
             let names = ["clip", "sound", "slot_var_bits"];
             let strike = "w.r = { [0] = 1, 9, 4, 0 } w.vars[0] = 1 w.vars[1] = 2 ";
             let state = "return { w.r[2], w.vars[1], w.timers[0], w.timers[1], w.timers[2],
-                                  w.vars[5], w.vars[6], w.vars[7], w.vars[8] }";
+                                  BENT[0], BENT[1], BENT[2], BENT[3] }";
             let (lua, log) = arm(&[strike, "CDIR = { 0, 0x400 }"].concat(), 1, &names);
             assert_eq!(log, ["sound(2)", "slot_var_bits(0,7,4,4)"]);
             assert_eq!(
@@ -15884,8 +16102,8 @@ mod tests {
                 let (lua, _) = arm(&setup, 1, &[]);
                 eval::<Vec<i64>>(
                     &lua,
-                    "return { w.r[2], w.timers[0], w.vars[5] or 0, w.vars[6] or 0, w.vars[7] or 0,
-                              w.vars[8] or 0, POS[1], POS[2], POS[3], w.drawn }",
+                    "return { w.r[2], w.timers[0], BENT[0], BENT[1], BENT[2], BENT[3], POS[1],
+                              POS[2], POS[3], w.drawn }",
                 )
             };
             assert_eq!(at("w.timers[0] = 3"), [7, 4, -6, 6, 6, 3, 0, 0, 0, 0]);
@@ -16650,25 +16868,21 @@ mod tests {
             assert_eq!(at, [3, 0x1000, 0x30, 0xC, -0x10]);
         }
 
-        /// The lash's bends, which stand for what it adds to its four
-        /// parts' `Cdir_z`: none as it starts (its clip's frame puts them
-        /// back); the curl where it struck, taken back once the parts
-        /// would bend past straight; and the uncurling and the shake of
-        /// the body's step 7, one way on even ticks and the other on odd.
-        /// Let out and drawn in, it swings by 1 a tick.
+        /// The lash's bends, what it adds to its four parts' `Cdir_z`
+        /// (`e:turn_part`): none as it starts (its clip's frame puts them
+        /// back, which the engine does); the curl where it struck, taken
+        /// back once the parts would bend past straight; and the uncurling
+        /// and the shake of the body's step 7, one way on even ticks and
+        /// the other on odd. Let out and drawn in, it swings by 1 a tick.
         #[test]
         fn the_lash_curls_shakes_and_swings_back() {
-            let state =
-                "return { w.vars[5], w.vars[6], w.vars[7], w.vars[8], w.timers[0], w.timers[1],
+            let state = "return { BENT[0], BENT[1], BENT[2], BENT[3], w.timers[0], w.timers[1],
                          w.timers[2], POS[1], POS[2], POS[3], CDIR[2], w.drawn }";
             let lash = |setup: &str| {
-                let start = "w.vars[0] = 1 w.vars[1] = 1 w.vars[5] = 0 w.vars[6] = 0 w.vars[7] = 0
-                             w.vars[8] = 0 POS = { 100, 200, 300 } CDIR = { 5, 9 } ";
+                let start = "w.vars[0] = 1 w.vars[1] = 1 POS = { 100, 200, 300 } CDIR = { 5, 9 } ";
                 eval::<Vec<i64>>(&arm(&[start, setup].concat(), 1, &[]).0, state)
             };
-            let stale = "w.r = { [0] = 1, 11, 0, 0 } w.vars[5] = 9 w.vars[6] = -3 w.vars[7] = 4
-                         w.vars[8] = 1";
-            assert_eq!(lash(stale)[..4], [0, 0, 0, 0]);
+            assert_eq!(lash("w.r = { [0] = 1, 11, 0, 0 }")[..4], [0, 0, 0, 0]);
             let struck =
                 "w.r = { [0] = 1, 11, 5, 0 } w.timers[0] = 9 w.timers[1] = 0x20 w.timers[2] = 1 ";
             let straight = "PART_Z = { [0] = 0x200, 0x100, 0x100, 0x61 }";

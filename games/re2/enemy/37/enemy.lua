@@ -19,19 +19,24 @@
 -- `Em37_mv0a_br`, `0x4aa380`), the way back in (6, `Em37_mv06_br`,
 -- `0x4a9a80`) and the wait out of sight (0, `Em37_mv00_br`, `0x4a8e40`),
 -- the volley's lash (11, `Em37_mv0b_br`, `0x4aa5a0`) and its death (14,
--- `Em37_mv0e_br`, `0x4ab140`), which the dying body sends it into. The
--- strike and the stab, its boxes on the player (`Em37_ob_at`, `0x4ac350`)
--- and the `Type` 8 work its init makes for them (`Em37_Set_enemy_work`,
--- `0x4ac570`) aren't ported, so no tentacle touches the player yet. The
--- draw scales each part's place on the one before by that one's size
--- (`ko_joint_trans2`), so a tentacle is as far out as `LEN` (part 0's
--- `Size_x`) says: the parts' places follow that (`e:stretch_part`), for the
--- blood that starts on them. The tentacle itself isn't drawn: the original
--- draws part 0's mesh by its skin pass (`Em37_after`, `0x4a8dd0`: `MulJh`
--- and `Jh_sort`), which bends it with its four parts, and there is none
--- here; the bends the whip and the lash give the parts (kept in `BEND`)
--- show nowhere yet. The draw doesn't scale a tentacle whose root is outside
--- the camera's first zone (`Joint_trans2`'s `Hit_ck_point4`), which isn't
+-- `Em37_mv0e_br`, `0x4ab140`), which the dying body sends it into, its
+-- four boxes (`Em37_ob_at`, `0x4ac350`), which the player is pushed out
+-- of, and the `Type` 8 work its init makes (`Em37_Set_enemy_work`,
+-- `0x4ac570`), whose four boxes further out push the player in its own
+-- run (`Em37_ob_at1`, `0x4ac450`) and tell the tentacle so. The strike and
+-- the stab aren't ported, nor what a lash does to a player it touches.
+--
+-- A tentacle is four parts in a row. The draw (`ko_joint_trans2`) scales
+-- each part's place on the one before by that one's size, so a tentacle
+-- is as far out as `LEN` (part 0's `Size_x`) says: the parts' places
+-- follow that (`e:stretch_part`), for the blood that starts on them and
+-- for the boxes, which are on the parts as the last draw left them, or as
+-- the routine has composed them whole since (`Em37_trans`, `0x4ac180`: the
+-- whip and the lash, to find their tip). The tentacle itself isn't drawn:
+-- the original draws part 0's mesh by its skin pass (`Em37_after`,
+-- `0x4a8dd0`: `MulJh` and `Jh_sort`), which bends it with its four parts,
+-- and there is none here. The draw doesn't scale a tentacle whose root is
+-- outside the camera's first zone (`Joint_trans2`'s `Hit_ck_point4`), which isn't
 -- modelled: the zones of room 704's cuts cover the car.
 --
 -- `e:var` and `e:set_var` are the fields of the original's work from
@@ -42,7 +47,7 @@ local ROOT_MODE <const> = 1 -- `+0x219`: where its root is held.
 local TOUCH <const> = 2 -- `+0x220`
 local QUAKE_CNT <const> = 3 -- `+0x222`: the ticks it shakes the room for.
 local LEN <const> = 4 -- `Size_x` of part 0: how far it is out, to 0x1000. The body writes it too.
-local BEND <const> = 5 -- What the whip or the lash has added to `Cdir_z` of parts 0 to 3 (four fields).
+local BOXES <const> = 6 -- The work with its outer boxes.
 local REACH_X <const> = 9 -- `+0x21a`: 0x2000 past where the lash struck.
 local REACH_LEN <const> = 10 -- `+0x21c`: how far out it was when it struck.
 local STRUCK <const> = 11 -- `+0x223`: the lash has struck.
@@ -52,6 +57,10 @@ local WHOLE <const> = 14 -- Part 1 is its whole way from part 0 (its `Be_flg` wi
 -- What its death has taken off part 0's `Size_y` and added to its `Size_z`.
 local FLAT_Y <const> = 15
 local FLAT_Z <const> = 16
+
+-- The fields of the work with the outer boxes (`Type` 8): `K`, and from
+-- here the places of parts 3, 2 and 1, nine fields.
+local BOX_PARTS <const> = 1
 
 -- The body's fields (`enemy/36/enemy.lua`): the one the quake's bits go
 -- in, and the one with the tentacles that are out (bit `K + 4`).
@@ -108,8 +117,8 @@ local function hold_root(e)
 end
 
 -- `Em37_Init`, for `Type` 0 and 1. A `Type` 0 one starts at its place on
--- the body by the body's own facing. Its boxes and the work it makes for
--- them aren't modelled yet.
+-- the body by the body's own facing. It makes a second work where it
+-- then is, `Type` 8, for its outer boxes.
 local function init(e)
     e:set_d_life(0x82)
     e:set_be_flg(e:be_flg() | 8)
@@ -141,6 +150,12 @@ local function init(e)
         end
     end
     e:set_routine(1, 8)
+    local boxes = e:spawn(0x37, 8, { [K] = k }, 8)
+    if boxes then
+        local x, y, z = e:pos()
+        e:place_spawn(x, y, z, 0, {}, false)
+    end
+    e:set_var(BOXES, boxes or 0)
     if kind == 1 then
         e:set_routine(1, 0xF)
         e:set_var(ROOT_MODE, 1)
@@ -248,19 +263,21 @@ local function rise(e)
     end
 end
 
--- Add to `Cdir_z` of the four parts.
+-- Add to `Cdir_z` of the four parts (`Em37_move`, `0x4ac1f0`, turns their
+-- matrices to match).
 local function bend(e, zero, one, two, three)
-    e:set_var(BEND, i16(e:var(BEND)) + zero)
-    e:set_var(BEND + 1, i16(e:var(BEND + 1)) + one)
-    e:set_var(BEND + 2, i16(e:var(BEND + 2)) + two)
-    e:set_var(BEND + 3, i16(e:var(BEND + 3)) + three)
+    e:turn_part(0, 0, 0, zero)
+    e:turn_part(1, 0, 0, one)
+    e:turn_part(2, 0, 0, two)
+    e:turn_part(3, 0, 0, three)
 end
 
--- Whether the tip (1500 along part 3, posed on this tick) has left the car:
--- under the floor (a height above 0), more than 5000 up, or past either
--- side (-27000 and -19800 in z).
+-- Whether the tip (1500 along part 3, the parts composed whole on this
+-- tick: `Em37_trans`) has left the car: under the floor (a height above
+-- 0), more than 5000 up, or past either side (-27000 and -19800 in z).
 local function tip_out(e)
-    local _, y, z = e:part_point(3, 0x5DC, 0, 0)
+    e:compose_parts()
+    local _, y, z = e:drawn_part_point(3, 0x5DC, 0, 0)
     if not y then
         return false
     end
@@ -281,7 +298,7 @@ local function curl(e)
     local _, turned = e:cdir()
     for part = 0, 3 do
         local _, _, z = e:part_rot(part)
-        turned = turned + z + i16(e:var(BEND + part))
+        turned = turned + z
     end
     if turned & 0xFFF > 0x800 then
         bend(e, -by, by, by, by // 2)
@@ -331,7 +348,7 @@ local function swing_out(e, two)
         if e:routine(2) == 3 then
             e:set_timer(1, (swing - 4) & 0xFFFF)
         end
-        if e:timer(2) == 0 and tip_out(e) then
+        if tip_out(e) and e:timer(2) == 0 then
             e:set_routine(2, 4)
         end
         return
@@ -358,9 +375,7 @@ local function whip(e)
         e:set_routine(2, 1)
         e:set_var(LEN, 0)
         e:set_hidden_parts(e:hidden_parts() & ~1)
-        for part = 0, 3 do
-            e:set_var(BEND + part, 0)
-        end
+        e:set_oba_count(4)
         e:sound(0)
         two = 1
     end
@@ -441,8 +456,10 @@ end
 -- stays on, pointing one of four ways by a `Rnd`. Where it strikes it
 -- stays (steps 6 to 8), stretched as the body walks on, shaking from the
 -- body's step 7; the body's step 9 lets it out to its length again, and it
--- draws back in. A lash that touches the player (`TOUCH`'s 2, which its
--- boxes set: not ported) isn't modelled.
+-- draws back in. Stuck, its first part is drawn its whole way out and the
+-- other three keep the length it struck at. What a lash does to a player
+-- it touches while it swings (`TOUCH`'s 2: 15 off their life and a hold)
+-- isn't ported.
 local function lash(e)
     local two = e:routine(2)
     if two == 0 then
@@ -455,11 +472,6 @@ local function lash(e)
         e:set_routine(2, 1)
         e:set_var(LEN, 0)
         e:set_hidden_parts(e:hidden_parts() & ~1)
-        -- The clip's frame, which this tick plays, puts the parts' turns
-        -- back to its own.
-        for part = 0, 3 do
-            e:set_var(BEND + part, 0)
-        end
         e:sound(0)
         e:slot_var_bits(0, BODY_BUSY, 0x10 << e:var(K), 0)
         two = 1
@@ -641,6 +653,7 @@ local function held(e)
         e:set_cdir(0, 0)
         e:clip(0xD, 0, 0)
         e:set_be_flg(e:be_flg() | 2)
+        e:slot_be_bits(e:var(BOXES), 0, 2)
         e:set_var(LEN, 0x1000)
         if e:sce_free(0) & 1 ~= 0 then
             e:set_routine(2, 1)
@@ -654,6 +667,7 @@ local function held(e)
         e:set_var(ROOT_MODE, 0)
         e:set_var(LEN, 0)
         e:set_be_flg(e:be_flg() & ~2)
+        e:slot_be_bits(e:var(BOXES), 2, 0)
     end
 end
 
@@ -841,7 +855,80 @@ local function quake(e)
     end
 end
 
+-- A part's place (`Workm`) as the last draw left it, or as the routine has
+-- composed it since.
+local function part_at(e, part)
+    local x, y, z = e:drawn_part_point(part, 0, 0, 0)
+    if not x then
+        return 0, 0, 0
+    end
+    return x, y, z
+end
+
+-- `Em37_ob_at`: its four boxes, on part 1, on part 0, and a quarter and
+-- half of the way from part 1 to part 0. Nothing touches them here (its
+-- `Oba_ck_hit` from the player does nothing, as its `Be_flg` has 4): the
+-- player's own pushes find them, once the whip has given it `nOba`. The
+-- work with the outer boxes is told where parts 3, 2 and 1 are and put in
+-- play for this tick, pushing no further than 100 if this one does.
+local function boxes(e)
+    local x0, y0, z0 = part_at(e, 0)
+    local x1, y1, z1 = part_at(e, 1)
+    local dx, dy, dz = i16(x0 - x1), i16(y0 - y1), i16(z0 - z1)
+    e:set_box(0, x1, y1, z1, 500, 500)
+    e:set_box(1, x0, y0, z0, 1200, 500)
+    e:set_box(2, x1 + dx // 4, y1 + dy // 4, z1 + dz // 4, 600, 500)
+    e:set_box(3, x1 + dx // 2, y1 + dy // 2, z1 + dz // 2, 700, 500)
+    e:set_var(TOUCH, e:var(TOUCH) & ~6)
+    local other = e:var(BOXES)
+    if other == 0 then
+        return
+    end
+    local x2, y2, z2 = part_at(e, 2)
+    local x3, y3, z3 = part_at(e, 3)
+    for index, value in ipairs({ x3, y3, z3, x2, y2, z2, x1, y1, z1 }) do
+        e:set_slot_var(other, BOX_PARTS + index - 1, value)
+    end
+    e:slot_be_bits(other, 0x100000, 1 | (e:be_flg() & 0x100000))
+end
+
+-- `Em37_ob_at1`, all a `Type` 8 work does: its boxes on its tentacle's
+-- parts 3, 2 and 1 and halfway from part 1 to part 2, the player's push
+-- out of them, which raises `TOUCH`'s 2 and 4 in the tentacle, and out of
+-- play again until the tentacle's next run. Its first run stands for the
+-- `Em37_Init` the tentacle's own init calls on it, which for `Type` 8
+-- leaves it no life and in routine 1, which nothing runs.
+local function outer_boxes(e)
+    if e:routine(0) == 0 then
+        e:set_d_life(0x82)
+        e:set_life(-1)
+        e:routines(1, 0, 0, 0)
+    end
+    local at = {}
+    for index = 0, 8 do
+        at[index] = e:var(BOX_PARTS + index)
+    end
+    e:set_box(0, at[0], at[1], at[2], 800, 500)
+    e:set_box(1, at[3], at[4], at[5], 600, 500)
+    e:set_box(2, at[6], at[7], at[8], 600, 500)
+    e:set_box(
+        3,
+        at[6] + i16(at[3] - at[6]) // 2,
+        at[7] + i16(at[4] - at[7]) // 2,
+        at[8] + i16(at[5] - at[8]) // 2,
+        600,
+        500
+    )
+    local touched = e:push_player()
+    e:slot_var_bits(e:var(K) + 1, TOUCH, 6, touched and 6 or 0)
+    e:set_be_flg(e:be_flg() & ~1)
+end
+
 function update(e)
+    if e:kind() == 8 then
+        outer_boxes(e)
+        return
+    end
     local zero = e:routine(0)
     -- Nothing fills the tables its hit and its death jump through
     -- (`Em37_Damage`, `0x4ab920`, and `Em37_Die`, `0x4ab950`): a shot
@@ -877,4 +964,5 @@ function update(e)
     e:stretch_part(2, rest, 0x1000, 0x1000)
     e:stretch_part(3, rest, 0x1000, 0x1000)
     e:seq_sound()
+    boxes(e)
 end

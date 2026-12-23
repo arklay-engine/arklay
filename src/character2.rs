@@ -1363,16 +1363,21 @@ fn run_zombie(
     }
     for write in slot_writes {
         if write.slot() == slot {
-            write.apply(&mut character.work, zombie);
+            write.apply(&mut character.be_flg, &mut character.work, zombie);
         } else if let Some(other) = re2
             .characters
             .0
             .get_mut(write.slot())
             .and_then(Option::as_deref_mut)
         {
-            let Character { work, zombie, .. } = other;
+            let Character {
+                work,
+                zombie,
+                be_flg,
+                ..
+            } = other;
             if let Some(zombie) = zombie.as_mut() {
-                write.apply(work, zombie);
+                write.apply(be_flg, work, zombie);
             }
         }
     }
@@ -3522,6 +3527,131 @@ pub(crate) mod tests {
         tick(&mut game, &mut arm, &mut arm_zombie);
         tick(&mut game, &mut arm, &mut arm_zombie);
         assert_eq!((quake(&game), arm_zombie.vars()[3]), (0, 0));
+    }
+
+    /// A tentacle's init makes a second work in the first free slot, an
+    /// `Em_37` of `Type` 8 in play with `Be_flg`'s 8, where the tentacle
+    /// stands, and keeps its slot. That work's run (`Em37_ob_at1`) puts its
+    /// four boxes where the tentacle said its parts are, pushes the player
+    /// out of each in turn (by no more than 100 a box with `Be_flg`'s
+    /// 0x100000), raises `+0x220`'s 2 and 4 in the tentacle for a touch and
+    /// drops them for none, and takes itself out of play. Its `Damage_cnt`
+    /// doesn't count down as a tentacle's does.
+    #[test]
+    fn g5s_tentacle_makes_a_work_whose_boxes_push_the_player() {
+        use crate::zombie2::{G5_ARM_ID, G5_ID, Zombie};
+        let model = posable_model();
+        let pack = g5_pack();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let placed = |id: u8| {
+            let mut character = sherry(0);
+            character.id = id;
+            character.model = id;
+            character.partner = None;
+            character.zombie = Some(Zombie::default());
+            character
+        };
+        let room = RoomState::default();
+        let mut body = placed(G5_ID);
+        body.body.pos = [1160, 0, -23400];
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body)), None];
+        for _ in 2..=4 {
+            game.re2
+                .characters
+                .0
+                .push(Some(Box::new(placed(G5_ARM_ID))));
+        }
+        let mut tick = |game: &mut GameState, character: &mut Character, slot: usize| {
+            let mut zombie = character.zombie.take().unwrap();
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                game,
+                &room,
+                &pack,
+                lua,
+                character,
+                &mut zombie,
+                slot,
+                &model,
+                false,
+                false,
+            );
+            character.zombie = Some(zombie);
+        };
+        let mut arm = placed(G5_ARM_ID);
+        tick(&mut game, &mut arm, 1);
+        let at = arm.body.pos;
+        assert_eq!(at, [1160 + 965, -2243, -23400 - 1933]);
+        assert_eq!(arm.zombie.as_ref().unwrap().vars()[6], 5);
+        arm.zombie.as_mut().unwrap().damage_cnt = 5;
+        tick(&mut game, &mut arm, 1);
+        assert_eq!(arm.zombie.as_ref().unwrap().damage_cnt, 4);
+        game.re2.characters.0[1] = Some(Box::new(arm));
+        let mut boxes = game.re2.characters.0[5].take().expect("the work it made");
+        assert_eq!((boxes.id, boxes.kind, boxes.be_flg), (G5_ARM_ID, 8, 9));
+        assert_eq!(boxes.body.pos, at);
+        assert_eq!(boxes.zombie.as_ref().unwrap().vars()[0], 0);
+        // The tentacle's part 3 300 short of the player, at their middle's
+        // height; parts 2 and 1 and the point between them far off.
+        let stand = |game: &mut GameState| {
+            let pos = [5000, 0, -23000];
+            game.entities[0].pos = pos;
+            game.re2.player.atd = Some(player_atd(game, pos));
+            game.re2.player.old_box = Some(player_atd(game, pos).at);
+        };
+        let parts = [5300, -500, -23000, 0, 0, 0, 0, 0, 0];
+        let tell = |boxes: &mut Character| {
+            let zombie = boxes.zombie.as_mut().unwrap();
+            for (index, value) in parts.into_iter().enumerate() {
+                zombie.set_var(1 + index, value);
+            }
+        };
+        let touch = |game: &GameState| {
+            let arm = game.re2.characters.0[1].as_deref().unwrap();
+            arm.zombie.as_ref().unwrap().vars()[2]
+        };
+        stand(&mut game);
+        tell(&mut boxes);
+        boxes.zombie.as_mut().unwrap().damage_cnt = 5;
+        tick(&mut game, &mut boxes, 5);
+        // 800 and 450 wide and 300 apart, as `SquareRoot0` measures it:
+        // out by what they overlap, over the distance and one.
+        let apart = crate::sca::square_root0(300 * 300);
+        let pushed = 5000 - 300 * (800 + 450 - apart) / (apart + 1);
+        assert_eq!(game.entities[0].pos, [pushed, 0, -23000]);
+        assert_eq!(game.re2.player.move_to, Some([pushed, -23000]));
+        assert_eq!(game.re2.player.atd.unwrap().at[0], pushed);
+        assert_eq!(touch(&game), 6);
+        let zombie = boxes.zombie.as_ref().unwrap();
+        assert_eq!((boxes.be_flg, zombie.damage_cnt), (8, 5));
+        assert_eq!((boxes.work.routine, zombie.life), ([1, 0, 0, 0], -1));
+        assert_eq!(zombie.atd.at, [5300, -500, -23000]);
+        assert_eq!((zombie.atd.at_w, zombie.atd.at_h), (800, 500));
+        assert_eq!(zombie.more_atd.len(), 3);
+        assert!(
+            zombie
+                .more_atd
+                .iter()
+                .all(|atd| (atd.at_w, atd.at_h) == (600, 500))
+        );
+        // Clear of them, nothing moves and the tentacle is told so.
+        boxes.be_flg |= 1;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [pushed, 0, -23000]);
+        assert_eq!(touch(&game), 0);
+        // A stab's tentacle hands its work 0x100000: 100 at most.
+        stand(&mut game);
+        boxes.be_flg |= 0x10_0001;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [4900, 0, -23000]);
+        assert_eq!((touch(&game), boxes.be_flg), (6, 0x10_0008));
+        // With `Be_flg`'s 2 (the held tentacle's work) it pushes nothing.
+        stand(&mut game);
+        boxes.be_flg = 0xB;
+        tick(&mut game, &mut boxes, 5);
+        assert_eq!(game.entities[0].pos, [5000, 0, -23000]);
+        assert_eq!((touch(&game), boxes.be_flg), (0, 0xA));
     }
 
     /// The body runs before the player's bolts fly, and is drawn after: they
