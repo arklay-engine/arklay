@@ -7139,6 +7139,157 @@ mod tests {
         }
     }
 
+    /// The grenade launcher's flame rounds (0xA) on the zombies, lib/zombie.lua.
+    mod flame_rounds_zombie {
+        use super::smg_flame_zombie::{effects, tick};
+
+        /// A body on fire and alight, walking far from the player: `Life` and
+        /// what a burn's kill writes.
+        const WALKER: &str =
+            "w.r = { [0] = 1, 1, 1, 0 }; w.kind = 0x80; w.flags = 0x800; w.dist = 20000
+            function e:life() return w.life end
+            function e:set_life(v) w.life = v end
+            function e:set_damage_no(v) w.no = v end
+            function e:damage_cnt() return w.cnt or 0 end
+            function e:set_damage_cnt(v) w.cnt = v end";
+
+        /// `0x52703c`, the flame rounds' row of `Em10_Damage`'s table, is
+        /// `Em10Dm01` for `Damage_no` 0 to 2, the round itself: clip 4 (hokan
+        /// 3), and with `Routine_1` 0xA `FUN_00456780` on a body not yet
+        /// burnt, with its darker parts, and `+0x21a |= 0x800`. The other
+        /// cells, the blast's, are `Em10Dm00`, which lights nothing until
+        /// the body is staggered (`At_obj_no` 1) and it hands over to
+        /// `Em10Dm01`.
+        #[test]
+        fn a_flame_round_knocks_a_zombie_back_and_lights_it() {
+            let result = "w.clip[1], w.clip[3], w.kind, w.flags, w.burns, w.r[2]";
+            assert_eq!(tick("w.r[1] = 0xA", result), [4, 3, 0x80, 0x800, 1, 1]);
+            // The hit's blood and the first of the knock-back's, then the fire.
+            let (blood, flames) = effects("w.r[1] = 0xA");
+            assert_eq!(blood.len(), 2);
+            assert_eq!(
+                flames,
+                [
+                    vec![10000, 0, 0, 0, 0],
+                    vec![5000, 3, 0, 200, 0],
+                    vec![5096, 6, 0, -200, 0],
+                ]
+            );
+            // Every cell of the row: `Em10Dm00` keeps the walk's clip (0).
+            for no in 0..9 {
+                let hit = format!("w.r[1] = 0xA; w.no = {no}");
+                let cell = tick(&hit, "w.clip[1], w.kind, w.flags");
+                let expected = if no < 3 { [4, 0x80, 0x800] } else { [0, 0, 0] };
+                assert_eq!(cell, expected, "Damage_no {no}");
+            }
+            let staggered = "w.r[1] = 0xA; w.no = 4; w.vars[3] = 1";
+            assert_eq!(
+                tick(staggered, "w.clip[1], w.kind, w.flags"),
+                [4, 0x80, 0x800]
+            );
+            let burnt = tick("w.r[1] = 0xA; w.kind = 0x80", "w.flags, w.burns");
+            assert_eq!(burnt, [0, 0]);
+            // The handgun's row has `Em10Dm00` in the same cell.
+            assert_eq!(tick("w.r[1] = 2", "w.clip[1], w.kind"), [0, 0]);
+        }
+
+        /// `FUN_00457d10`, a hit while crawling, lights for the round and for
+        /// its blast; `FUN_00457e60`, a hit while getting up, only for the
+        /// round (`Damage_no` under 3).
+        #[test]
+        fn a_flame_round_lights_a_crawler_and_a_rising_zombie() {
+            let crawler = tick("w.kind = 1; w.r[1] = 0xA; w.no = 7", "w.kind, w.flags");
+            assert_eq!(crawler, [0x81, 0x800]);
+            let rising = |no: u8| {
+                tick(
+                    &format!("w.flags = 0x10; w.r[1] = 0xA; w.no = {no}"),
+                    "w.kind, w.flags, w.timers[3]",
+                )
+            };
+            assert_eq!(rising(2), [0x80, 0x810, 0x18]);
+            assert_eq!(rising(3), [0, 0x10, 0x18]);
+            // `Em10_Damage` gets a lying body up (`1, 5, 6`) before it reads
+            // `Routine_1` for the table, so no round lights it.
+            let lying = tick(
+                "w.flags = 2; w.r[1] = 0xA",
+                "w.r[0], w.r[1], w.r[2], w.kind, w.flags & 0x800, w.burns",
+            );
+            assert_eq!(lying, [1, 5, 6, 0, 0, 0]);
+        }
+
+        /// `0x527324`, the flame rounds' row of `funcs_458795`, is
+        /// `FUN_004587b0` in every cell, which calls `FUN_00456780` on a body
+        /// not yet burnt, as do `FUN_00458bf0` (crawling), `FUN_00459b60`
+        /// (getting up) and `Em10_Die`'s lying body; none sets it alight.
+        #[test]
+        fn a_flame_rounds_kill_lights_every_death() {
+            for setup in ["", "w.kind = 1", "w.flags = 0x10", "w.flags = 2"] {
+                for no in 0..9 {
+                    let dying = format!("w.r = {{ [0] = 3, 0xA, 0, 0 }}; w.no = {no}; {setup}");
+                    let (_, flames) = effects(&dying);
+                    assert_eq!(flames.len(), 3, "{setup}, Damage_no {no}");
+                    let r = tick(&dying, "w.kind & 0x80, w.flags & 0x800, w.burns");
+                    assert_eq!(r, [0x80, 0, 1], "{setup}, Damage_no {no}");
+                    let (_, flames) = effects(&format!("{dying}; w.kind = w.kind | 0x80"));
+                    assert_eq!(flames.len(), 0, "{setup}, Damage_no {no}");
+                }
+            }
+        }
+
+        /// `FUN_00452ba0`'s burns: a body alight loses one life on the ticks
+        /// where the count `Em_Zombie` keeps at `+0x236` is a multiple of 8,
+        /// and the count goes up after every tick's routine.
+        #[test]
+        fn a_zombie_alight_burns_every_eighth_tick() {
+            let burn = |ticks: u8| {
+                tick(
+                    &format!("{WALKER}; w.life = 50; w.vars[13] = {ticks}"),
+                    "w.life, w.vars[13], w.r[0]",
+                )
+            };
+            assert_eq!(burn(8), [49, 9, 1]);
+            assert_eq!(burn(9), [50, 10, 1]);
+            assert_eq!(burn(15), [50, 16, 1]);
+            assert_eq!(burn(16), [49, 17, 1]);
+            let out = tick(
+                &format!("{WALKER}; w.life = 50; w.vars[13] = 8; w.flags = 0"),
+                "w.life",
+            );
+            assert_eq!(out, [50], "burnt, but no longer alight");
+        }
+
+        /// The burn that takes `Life` under 0 starts `Em10_Die` as a flame
+        /// round's kill (`3, 0xA`), or an acid round's (`3, 0xB`) when
+        /// `+0x21a` has 0x1000, with `Damage_no` 4, `Damage_cnt |= 0x80` and
+        /// `+0x21a |= 0x2000`, by which `FUN_004587b0` falls on its back.
+        #[test]
+        fn the_burns_kill_a_zombie_as_a_flame_rounds_hit() {
+            let result = "w.r[0], w.r[1], w.r[2], w.no, w.cnt, w.flags, w.life";
+            let dead = tick(&format!("{WALKER}; w.life = 0; w.vars[13] = 8"), result);
+            assert_eq!(dead, [3, 0xA, 0, 4, 0x80, 0x2800, -1]);
+            let acid = tick(
+                &format!("{WALKER}; w.life = 0; w.vars[13] = 8; w.flags = 0x1800"),
+                "w.r[0], w.r[1], w.flags",
+            );
+            assert_eq!(acid, [3, 0xB, 0x3800]);
+            // The chase (`FUN_00453240`) burns the same way.
+            let chasing = tick(
+                &format!("{WALKER}; w.r[1] = 2; w.life = 0; w.vars[13] = 8"),
+                result,
+            );
+            assert_eq!(chasing, [3, 0xA, 0, 4, 0x80, 0x2800, -1]);
+            // `FUN_004587b0`: `Rnd & 1` would have it fall forward (clip 2).
+            let fall = |flags: u32| {
+                tick(
+                    &format!("w.r = {{ [0] = 3, 0xA, 0, 0 }}; w.rnds = {{ 1 }}; w.flags = {flags}"),
+                    "w.clip[1]",
+                )
+            };
+            assert_eq!(fall(0), [2]);
+            assert_eq!(fall(0x2000), [1]);
+        }
+    }
+
     /// The sub-machine gun's (0xF) and the flamethrower's (0x10) hits on the lickers and the dog.
     mod smg_flame_licker_dog {
         // SMG_FLAME_LICKER_DOG_TESTS
