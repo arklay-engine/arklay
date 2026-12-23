@@ -7295,7 +7295,7 @@ mod tests {
     /// tick, until the facts are replaced ([`BotVm::forget_facts`]).
     #[test]
     fn fact_tables_are_built_once_until_the_facts_reload() {
-        let temp = TempDir::new("facts");
+        let temp = TempDir::new("fact-tables");
         let bot = temp.path.join("bot");
         fs::create_dir_all(&bot).unwrap();
         fs::write(

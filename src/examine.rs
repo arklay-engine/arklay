@@ -248,8 +248,11 @@ mod tests {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            let path =
-                std::env::temp_dir().join(format!("arklay-view-{}-{nanos}", std::process::id()));
+            // Two tests can start in the same step of the clock.
+            static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let made = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = std::env::temp_dir()
+                .join(format!("arklay-view-{}-{nanos}-{made}", std::process::id()));
             std::fs::create_dir_all(&path).unwrap();
             Self(path)
         }
