@@ -420,10 +420,10 @@ local function acid_hit(e)
     end
 end
 
--- A part the acid eats: `Parts_ryu` melts it for `ticks` draws and lets it fall, paler
--- and smoking.
-local function acid_melt(e, part, ticks, size)
-    e:melt_part(part, ticks)
+-- A part the acid eats: `Parts_ryu` melts it for `ticks` draws, running down `step` more
+-- in each, and lets it fall, paler and smoking.
+local function acid_melt(e, part, ticks, step, size)
+    e:melt_part(part, ticks, step)
     e:set_part_rgb(part, 0x304040)
     effect(e, 4, 0xF, size, angle(e), part, 0, 0, 0)
 end
@@ -443,15 +443,15 @@ local function acid_round_knock(e)
             raise_flag(e, FLAG_LOST_OTHER_ARM)
         end
         local part = other * 3 + 10
-        acid_melt(e, part, 0x32, 3000)
-        acid_melt(e, part + 1, 0x32, 2000)
+        acid_melt(e, part, 0x32, 5, 3000)
+        acid_melt(e, part + 1, 0x32, 5, 2000)
     end
     acid_hit(e)
 end
 
 -- The head an acid round's kill eats, in `FUN_004587b0` and `FUN_00459b60`.
 local function acid_melt_head(e)
-    acid_melt(e, 8, 0x1E, 4000)
+    acid_melt(e, 8, 0x1E, 10, 4000)
 end
 
 -- A flame round's kill, in `Em10_Die` and the routines it calls: the fire alone.

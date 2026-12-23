@@ -20178,6 +20178,68 @@ fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::mo
     mesh.map(|mesh| Arc::clone(work.morphed.get_or_init(|| Arc::new(mesh))))
 }
 
+/// `marni_ryu` (`0x4454c0`): a part running down, as a mesh of loose triangles
+/// at its joint. Each one's third corner is `run` below the part's origin,
+/// not below its own place, or, once `run` under its own place is under the
+/// ground, as far below the origin as that place is above the ground. The
+/// normals come out turned by the part's matrix, and the light turns them by
+/// it again.
+fn re2_melted(
+    object: &crate::model::TmdObject,
+    joint: &anim::Mat4x3,
+    run: i32,
+    ground: i32,
+) -> crate::model::TmdObject {
+    let turn = |v: [i16; 3]| {
+        joint.r.map(|row| {
+            let sum: f64 = row
+                .iter()
+                .zip(v)
+                .map(|(&m, v)| f64::from(m) * f64::from(v))
+                .sum();
+            sum / 4096.0
+        })
+    };
+    let back = |v: [f64; 3]| -> [i16; 3] {
+        std::array::from_fn(|axis| {
+            let sum: f64 = (0..3)
+                .map(|row| f64::from(joint.r[row][axis]) * v[row])
+                .sum();
+            (sum / 4096.0).round() as i16
+        })
+    };
+    let mut melted = crate::model::TmdObject::default();
+    for prim in &object.prims {
+        let corners = prim
+            .vertices
+            .map(|index| object.vertices.get(usize::from(index)).copied());
+        let [Some(first), Some(second), Some(third)] = corners else {
+            continue;
+        };
+        let [x, y, z] = turn(third).map(f64::trunc);
+        let mut hangs = run;
+        if run + joint.t[1] + y as i32 > ground {
+            hangs = ground - y as i32 - joint.t[1];
+        }
+        let at = melted.vertices.len() as u16;
+        let indices = [at, at + 1, at + 2];
+        melted
+            .vertices
+            .extend([first, second, back([x, f64::from(hangs), z])]);
+        melted.normals.extend(prim.normals.map(|index| {
+            let normal = object.normals.get(usize::from(index)).copied();
+            turn(normal.unwrap_or_default()).map(|axis| axis.round() as i16)
+        }));
+        melted.prims.push(crate::model::TmdPrim {
+            vertices: indices,
+            normals: indices,
+            quad: None,
+            ..prim.clone()
+        });
+    }
+    melted
+}
+
 /// The player's shadow in an RE2 room: `Kage_work9_set`'s quad from `Pl_init`.
 /// A licker's tongue while it's out, `Sa_parts_allmv`'s shape of its part as
 /// its own mesh, and where that part hangs.
@@ -26367,7 +26429,19 @@ fn render_frame_on(
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
             npc_tongues.push((models.len(), tongue.0, tongue.1));
         }
-        let shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
+        let mut shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
+        if let Some(zombie) = &character.zombie {
+            for (part, run, ground) in zombie.running_parts() {
+                let part = usize::from(part);
+                let (Some(object), Some(joint)) = (model.mesh.objects.get(part), joints.get(part))
+                else {
+                    continue;
+                };
+                let melted = re2_melted(object, joint, run, ground);
+                let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
+                Arc::make_mut(mesh).objects[part] = melted;
+            }
+        }
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
@@ -53963,6 +54037,51 @@ end
         work.set_morph(1, &[0x800]);
         let half = re2_morphed(&work, &model).unwrap();
         assert_eq!(half.objects[1].vertices, [[0x81, 0, 0]]);
+    }
+
+    /// `marni_ryu` (`0x4454c0`): each triangle of a part running down has its
+    /// own corners, the third `run` below the part's origin (0x4456A0), or
+    /// `ground - its own height - the part's` once its own place and the run
+    /// are past the ground (0x4456B2), in world axes. Its normals are the
+    /// part's turned by its matrix.
+    #[test]
+    fn re2_a_melting_parts_third_corners_run_to_the_ground() {
+        let object = crate::model::TmdObject {
+            vertices: vec![[10, 0, 0], [0, 20, 0], [30, 40, 5]],
+            normals: vec![[0, 4096, 0]],
+            prims: vec![crate::model::TmdPrim {
+                vertices: [0, 1, 2],
+                normals: [0; 3],
+                uv: [[0; 2]; 3],
+                clut: 0,
+                tsb: 0,
+                textured: true,
+                blend: false,
+                mix: crate::model::PacketMix::Weighted,
+                raw_y: false,
+                flat_color: None,
+                quad: Some([0, 1, 2, 2]),
+                uv_nudge: [0; 3],
+            }],
+        };
+        let straight = anim::Mat4x3 {
+            r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [0, -1000, 0],
+        };
+        let at = |joint, run, ground| re2_melted(&object, joint, run, ground).vertices;
+        assert_eq!(at(&straight, 0, 0), [[10, 0, 0], [0, 20, 0], [30, 0, 5]]);
+        assert_eq!(at(&straight, 250, 0)[2], [30, 250, 5]);
+        assert_eq!(at(&straight, 250, -900)[2], [30, 60, 5], "past the ground");
+        // A quarter turn about z: `x` is down, so the corner runs along it.
+        let turned = anim::Mat4x3 {
+            r: [[0, -4096, 0], [4096, 0, 0], [0, 0, 4096]],
+            t: [0, -1000, 0],
+        };
+        assert_eq!(at(&turned, 250, 0), [[10, 0, 0], [0, 20, 0], [250, 40, 5]]);
+        let melted = re2_melted(&object, &turned, 250, 0);
+        assert_eq!(melted.normals, [[-4096, 0, 0]; 3]);
+        assert_eq!(melted.prims[0].vertices, [0, 1, 2]);
+        assert_eq!(melted.prims[0].quad, None);
     }
 
     /// What an enemy writes to a light of a camera, in the room's own data.

@@ -4,7 +4,7 @@
 # `Em10Dm01` gives to `Parts_ryu` one time in two (50 draws, then they fall and are gone at their first landing), the
 # head `FUN_004587b0` gives it one time in two and `FUN_00459b60` always (30 draws), and the burns' kill as an acid
 # round's (`3, 0xB`). Claire EQUIPs the launcher through the status screen, as in the flame rounds' runs. `zp` has the
-# parts' colours and which are drawn. The melting itself (`Ryu_Parts_SortGT`) isn't drawn.
+# parts' colours and which are drawn. The frames have the parts running down (`Ryu_Parts_SortGT`).
 # The frames part most in room 11A, where a round bursts on the floor before the camera (4.2 at worst on HARD).
 
 # NORMAL: the first round kills the standing zombie (`FUN_004587b0`, its head kept), a later one a lying body

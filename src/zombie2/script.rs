@@ -1369,10 +1369,13 @@ impl UserData for Api {
                 Ok(())
             },
         );
-        methods.add_method_mut("melt_part", |_, e, (part, ticks): (usize, u16)| {
-            e.em().melt_part(part, ticks);
-            Ok(())
-        });
+        methods.add_method_mut(
+            "melt_part",
+            |_, e, (part, ticks, step): (usize, u16, i8)| {
+                e.em().melt_part(part, ticks, step);
+                Ok(())
+            },
+        );
         methods.add_method_mut(
             "blow_part",
             |_, e, (part, dir, speed, up, gravity, rgb, slowing): BlowPartArgs| {
@@ -7945,10 +7948,12 @@ mod tests {
     mod acid_rounds_zombie {
         use super::smg_flame_zombie::{effects, tick};
 
-        /// `MELTS` takes each `melt_part` as `part << 8 | ticks`, and `RGB`
+        /// `MELTS` takes each `melt_part` as `step << 16 | part << 8 | ticks`, and `RGB`
         /// each `set_part_rgb` as `part << 24 | rgb`.
         const LOG: &str = "MELTS, RGB = {}, {}
-            function e:melt_part(part, ticks) MELTS[#MELTS + 1] = part << 8 | ticks end
+            function e:melt_part(part, ticks, step)
+                MELTS[#MELTS + 1] = step << 16 | part << 8 | ticks
+            end
             function e:set_part_rgb(part, rgb) RGB[#RGB + 1] = part << 24 | rgb end";
 
         /// The acid's smoke (`Esp_call` kind 4, row 0xF) of a tick: size and part.
@@ -8000,7 +8005,7 @@ mod tests {
         /// `Em10Dm01` with `+0x21a`'s 0x1000 clear draws `Rnd`: even, and two
         /// more draws (`Rnd >> (Rnd & 3) & 1`) pick the arm, `+0x21a`'s 0x20
         /// for parts 10 and 11 or 0x40 for 13 and 14, which go to `Parts_ryu`
-        /// for 0x32 draws at `0x304040` with smoke of 3000 and 2000. A body
+        /// for 0x32 draws of 5 at `0x304040` with smoke of 3000 and 2000. A body
         /// with 0x1000 draws nothing and keeps its arms.
         #[test]
         fn an_acid_rounds_first_hit_eats_an_arm_one_time_in_two() {
@@ -8009,7 +8014,7 @@ mod tests {
             let near = tick(&format!("{LOG}; w.r[1] = 0xB"), result);
             let draws = near[1];
             assert_eq!(near[0], 0x1820);
-            assert_eq!(near[2..], [10 << 8 | 0x32, 11 << 8 | 0x32]);
+            assert_eq!(near[2..], [0x5_0A32, 0x5_0B32]);
             let mut expected = vec![(3000, 10), (2000, 11)];
             expected.extend(HIT);
             assert_eq!(smoke("w.r[1] = 0xB"), expected);
@@ -8029,7 +8034,7 @@ mod tests {
             // Even, then a shift of 1 of a draw of 2: the other arm.
             let far = tick(&rnds(first, [0, 1, 2]), result);
             assert_eq!((far[0], far[1]), (0x1840, draws));
-            assert_eq!(far[2..], [13 << 8 | 0x32, 14 << 8 | 0x32]);
+            assert_eq!(far[2..], [0x5_0D32, 0x5_0E32]);
             let near = tick(&rnds(first, [0, 2, 2]), result);
             assert_eq!(near[0], 0x1820);
             let again = tick(&format!("{LOG}; w.r[1] = 0xB; w.flags = 0x1000"), result);
@@ -8056,7 +8061,7 @@ mod tests {
 
         /// `0x527348`, the acid rounds' row of `funcs_458795`, is
         /// `FUN_004587b0` in every cell: `FUN_00456920`, then `Rnd & 1` set
-        /// gives the head (part 8) to `Parts_ryu` for 0x1E draws with smoke
+        /// gives the head (part 8) to `Parts_ryu` for 0x1E draws of 10 with smoke
         /// of 4000 and sets `Timer3`, by which the body stays down.
         #[test]
         fn an_acid_rounds_kill_eats_a_standing_zombies_head_one_time_in_two() {
@@ -8067,7 +8072,7 @@ mod tests {
                     &format!("{LOG}; {odd}"),
                     "w.flags & 0x1800, w.timers[3], MELTS[1], #MELTS",
                 );
-                assert_eq!(eaten, [0x1800, 1, 8 << 8 | 0x1E, 1], "Damage_no {no}");
+                assert_eq!(eaten, [0x1800, 1, 0xA_081E, 1], "Damage_no {no}");
                 let mut expected = HIT.to_vec();
                 expected.push((4000, 8));
                 assert_eq!(smoke(&odd), expected, "Damage_no {no}");
@@ -8089,7 +8094,7 @@ mod tests {
             let dying = "w.r = { [0] = 3, 0xB, 0, 0 }";
             let result = "w.flags & 0x1800, #MELTS, MELTS[1] or 0";
             let rising = tick(&format!("{LOG}; {dying}; w.flags = 0x10"), result);
-            assert_eq!(rising, [0x1800, 1, 8 << 8 | 0x1E]);
+            assert_eq!(rising, [0x1800, 1, 0xA_081E]);
             let mut expected = HIT.to_vec();
             expected.push((4000, 8));
             assert_eq!(smoke(&format!("{dying}; w.flags = 0x10")), expected);
