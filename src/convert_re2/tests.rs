@@ -800,6 +800,59 @@ fn extreme_battles_messages_are_converted_from_the_dll() {
     assert_eq!(messages(), 2, "the archive's");
 }
 
+/// A file of the DLL's archive that can't be unpacked leaves the other's text,
+/// and an archive that can't be read at all is one warning.
+#[test]
+fn a_broken_file_of_the_dll_leaves_the_others_text() {
+    const NAMES: [&str; 2] = [SYS_TEX_7Z, "extreme/ROOMF0E0.tex"];
+    let archive = crate::sevenz::tests::stored(&[(NAMES[0], b"places"), (NAMES[1], b"messages")]);
+    let read = |archive: &[u8]| {
+        let mut warnings = Vec::new();
+        let (places, extreme) = dll_text(Some(archive), &mut warnings);
+        let messages = extreme.get("F0E").cloned();
+        assert_eq!(extreme.len(), usize::from(messages.is_some()));
+        (places, messages, warnings)
+    };
+    let (places, messages) = (Some(b"places".to_vec()), Some(b"messages".to_vec()));
+    assert_eq!(
+        read(&archive),
+        (places.clone(), messages.clone(), Vec::new())
+    );
+    // Each file has a folder of its own, a coder of one byte: 0 is a copy.
+    let coders = [1, 1, 0, 1, 1, 0];
+    let at = archive
+        .windows(coders.len())
+        .position(|bytes| bytes == coders)
+        .unwrap();
+    let broken = |files: &[usize]| {
+        let mut archive = archive.clone();
+        for file in files {
+            archive[at + 3 * file + 2] = 0x7F;
+        }
+        read(&archive)
+    };
+    let (sys_tex, none, warnings) = broken(&[1]);
+    assert_eq!((sys_tex, none), (places, None));
+    assert!(
+        matches!(&warnings[..], [line] if line.contains("no Extreme Battle messages")),
+        "{warnings:?}"
+    );
+    let (none, tables, warnings) = broken(&[0]);
+    assert_eq!((none, tables), (None, messages));
+    assert!(
+        matches!(&warnings[..], [line] if line.contains("no save places:")),
+        "{warnings:?}"
+    );
+    assert_eq!(broken(&[0, 1]).2.len(), 2, "each file's own failure");
+    // A header that can't be read: the word after its first, which follows
+    // the two files' bytes.
+    let mut unreadable = archive.clone();
+    unreadable[32 + b"placesmessages".len() + 1] = 0x7F;
+    let (none, tables, warnings) = read(&unreadable);
+    assert_eq!((none, tables), (None, None));
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+}
+
 /// The stems of the gallery's pictures, LEON's sixty and CLAIRE's
 /// thirty-five, as its warning lists them.
 fn gallery_pictures() -> Vec<String> {
