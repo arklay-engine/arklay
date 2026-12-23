@@ -189,6 +189,26 @@ fn square_root0(value: i32) -> i32 {
     crate::sca::square_root0(value)
 }
 
+/// A part of [`Zombie::own_hung`]: the part, the one it hangs on, and its
+/// place and its turn there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct OwnHung {
+    pub part: u8,
+    pub on: u8,
+    pub at: [i32; 3],
+    pub turn: [i16; 3],
+}
+
+impl OwnHung {
+    /// Its `M`.
+    fn local(&self) -> player2::Matrix {
+        player2::Matrix {
+            m: player2::rot_matrix(self.turn),
+            t: self.at,
+        }
+    }
+}
+
 /// A part with `Be_flg`'s `0x40` and nothing else of `ko_joint_trans2`'s:
 /// its `Workm` is no longer composed from the skeleton, and stays what its
 /// owner's move writes there.
@@ -965,8 +985,8 @@ pub struct Zombie {
     /// (`pSuper` and `pOya_parts` on one of its own, as `Em36_Init` gives
     /// G5's parts 2 to 6), in the order the draw composes them: the part,
     /// the part it hangs on, and its place there (`Pos_x`, `Pos_y` and
-    /// `Pos_z`), unturned.
-    pub(crate) own_hung: Vec<(u8, u8, [i32; 3])>,
+    /// `Pos_z`) and its turn (`Cdir_x`, `Cdir_y` and `Cdir_z`).
+    pub(crate) own_hung: Vec<OwnHung>,
     /// Where each part hangs from its parent, for the trace's `zo`: kept
     /// for the ids [`places_own_parts`] names.
     pub(crate) part_places: Vec<[i16; 3]>,
@@ -1096,6 +1116,19 @@ impl Zombie {
         let on = self.drawn.get(on).copied().flatten();
         if let (Some(on), Some(loose)) = (on, self.loose_mut(part)) {
             loose.matrix.m = player2::mul_matrix(&on.m, own);
+        }
+    }
+
+    /// A loose part's `Workm` turned on by `turn`: about its own axes
+    /// (`MulMatrix`), or the room's (`MulMatrix2`). It stays where it is.
+    fn spin_loose(&mut self, part: usize, turn: [i16; 3], room: bool) {
+        if let Some(loose) = self.loose_mut(part) {
+            let turn = player2::rot_matrix(turn);
+            loose.matrix.m = if room {
+                player2::mul_matrix(&turn, &loose.matrix.m)
+            } else {
+                player2::mul_matrix(&loose.matrix.m, &turn)
+            };
         }
     }
 
@@ -1233,23 +1266,19 @@ impl Zombie {
 
     /// The parts hung on the body's own ([`Self::own_hung`]) on the pose a
     /// frame draws, where [`Self::redraw`] composes them: they have no joint
-    /// of the skeleton's.
+    /// of the skeleton's. One off the body is where that left it.
     pub(crate) fn hang_joints(&self, joints: &mut Vec<Mat4x3>) {
-        for &(part, on, at) in &self.own_hung {
-            let part = usize::from(part);
-            let off = |(off, _): (u8, Mat4x3)| usize::from(off) == part;
-            // One off the body is where that left it.
-            if self.detached().chain(self.loose_parts()).any(off) {
+        for own in &self.own_hung {
+            let part = usize::from(own.part);
+            let hung = if let Some((_, loose)) = self.loose_parts().find(|&(p, _)| p == own.part) {
+                loose
+            } else if self.detached().any(|(off, _)| off == own.part) {
                 continue;
-            }
-            let Some(parent) = joints.get(usize::from(on)) else {
+            } else if let Some(parent) = joints.get(usize::from(own.on)) {
+                crate::anim::compose(parent, &own.local().drawn())
+            } else {
                 continue;
             };
-            let local = player2::Matrix {
-                m: player2::rot_matrix([0; 3]),
-                t: at,
-            };
-            let hung = crate::anim::compose(parent, &local.drawn());
             if joints.len() <= part {
                 joints.resize(part + 1, Mat4x3::default());
             }
@@ -1477,7 +1506,7 @@ impl Zombie {
         let own_last: Vec<_> = self
             .own_hung
             .iter()
-            .map(|&(part, ..)| self.drawn.get(usize::from(part)).copied().flatten())
+            .map(|hung| self.drawn.get(usize::from(hung.part)).copied().flatten())
             .collect();
         // A hung part is off the skeleton: [`Self::draw_hung`] draws it.
         let hung = self.hung.and_then(|hung| {
@@ -1491,7 +1520,8 @@ impl Zombie {
             }
             self.drawn[part] = Some(matrix);
         }
-        for (&(part, on, at), last) in self.own_hung.iter().zip(own_last) {
+        for (hung, last) in self.own_hung.iter().zip(own_last) {
+            let (part, on) = (hung.part, hung.on);
             // One off the body is where that left it.
             if detached.iter().any(|&(off, _)| off == part) {
                 continue;
@@ -1500,12 +1530,8 @@ impl Zombie {
             let matrix = if part < 32 && hidden & (1 << part) != 0 {
                 last
             } else {
-                let local = player2::Matrix {
-                    m: player2::rot_matrix([0; 3]),
-                    t: at,
-                };
                 let parent = self.drawn.get(on).copied().flatten();
-                parent.map(|parent| parent.comp(&local))
+                parent.map(|parent| parent.comp(&hung.local()))
             };
             let Some(matrix) = matrix else {
                 continue;
@@ -5181,9 +5207,9 @@ mod tests {
         let mut zombie = Zombie {
             pose_tree: player2::PoseTree::chain(2),
             own_hung: vec![
-                (2, 0, [100, 200, 300]),
-                (4, 2, [1, 2, 3]),
-                (6, 5, [9, 9, 9]),
+                hung(2, 0, [100, 200, 300]),
+                hung(4, 2, [1, 2, 3]),
+                hung(6, 5, [9, 9, 9]),
             ],
             ..Zombie::default()
         };
@@ -5194,11 +5220,11 @@ mod tests {
         assert_eq!(at(4), Some([1101, 202, -197]));
         assert_eq!((at(3), at(5), at(6)), (None, None, None));
         // It follows the body, and its place can change.
-        zombie.own_hung[0].2 = [100, 150, 300];
+        zombie.own_hung[0].at = [100, 150, 300];
         zombie.move_parts([10, 0, 0], 0);
         assert_eq!(at_part(&zombie, 2), Some([1110, 150, -200]));
         assert_eq!(at_part(&zombie, 4), Some([1111, 152, -197]));
-        zombie.own_hung[1].2 = [2, 2, 3];
+        zombie.own_hung[1].at = [2, 2, 3];
         zombie.move_parts([5, 0, 0], 1 << 2);
         assert_eq!(at_part(&zombie, 0), Some([1015, 0, -500]));
         assert_eq!(at_part(&zombie, 2), Some([1110, 150, -200]));
@@ -5219,9 +5245,9 @@ mod tests {
         };
         let zombie = Zombie {
             own_hung: vec![
-                (2, 0, [100, 200, 300]),
-                (4, 2, [1, 2, 3]),
-                (9, 7, [9, 9, 9]),
+                hung(2, 0, [100, 200, 300]),
+                hung(4, 2, [1, 2, 3]),
+                hung(9, 7, [9, 9, 9]),
             ],
             ..Zombie::default()
         };
@@ -5240,6 +5266,66 @@ mod tests {
         let mut joints = vec![turned.drawn(); 3];
         zombie.hang_joints(&mut joints);
         assert_eq!(joints[2], turned.drawn());
+    }
+
+    /// The part G1's landing drops (`0x48ccb0`): it hangs on the arm with a
+    /// turn of its own, for the draw and for the frame, and once it is loose
+    /// the frame has it where it is, past the skeleton's joints. It turns
+    /// there about its own axes (`MulMatrix`) or the room's (`MulMatrix2`).
+    #[test]
+    fn a_part_hangs_turned_and_spins_loose() {
+        let on = player2::Matrix {
+            m: player2::rot_matrix([0, 0x400, 0]),
+            t: [1000, 0, -500],
+        };
+        let turn = [-200, 0, 0];
+        let own = OwnHung {
+            turn,
+            ..hung(3, 0, [100, 200, 300])
+        };
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(1),
+            own_hung: vec![own],
+            ..Zombie::default()
+        };
+        zombie.pose_tree.place(on.m, on.t);
+        zombie.redraw(0);
+        let drawn = zombie.drawn[3].unwrap();
+        assert_eq!(drawn.t, [1300, 200, -600]);
+        let turned = player2::mul_matrix(&on.m, &player2::rot_matrix(turn));
+        assert_eq!(drawn.m, turned);
+        let mut joints = vec![on.drawn()];
+        zombie.hang_joints(&mut joints);
+        assert_eq!(joints[3], drawn.drawn());
+
+        let by = [600, 0, 0x400];
+        for (room, m) in [
+            (
+                false,
+                player2::mul_matrix(&turned, &player2::rot_matrix(by)),
+            ),
+            (true, player2::mul_matrix(&player2::rot_matrix(by), &turned)),
+        ] {
+            zombie.loose = vec![LoosePart {
+                part: 3,
+                matrix: drawn,
+                angles: [0; 3],
+            }];
+            zombie.spin_loose(3, by, room);
+            let spun = player2::Matrix { m, t: drawn.t };
+            assert_eq!(zombie.loose[0].matrix, spun, "{room}");
+            let mut joints = vec![on.drawn()];
+            zombie.hang_joints(&mut joints);
+            assert_eq!(joints.len(), 4);
+            assert_eq!(joints[3], spun.drawn());
+        }
+        zombie.spin_loose(2, by, true);
+        assert_eq!(zombie.loose.len(), 1);
+    }
+
+    fn hung(part: u8, on: u8, at: [i32; 3]) -> OwnHung {
+        let turn = [0; 3];
+        OwnHung { part, on, at, turn }
     }
 
     fn at_part(zombie: &Zombie, part: usize) -> Option<[i32; 3]> {
@@ -5756,7 +5842,7 @@ mod tests {
         let full = player2::rot_matrix([0, 0x155, 0]);
         let mut zombie = Zombie {
             pose_tree: player2::PoseTree::chain(2),
-            own_hung: vec![(2, 0, [100, 200, -300])],
+            own_hung: vec![hung(2, 0, [100, 200, -300])],
             size: Some(0x800),
             ..Zombie::default()
         };

@@ -3967,7 +3967,11 @@ pub(crate) mod tests {
         // The parts `Em36_Init` takes off the skeleton and hangs on the
         // body's own: the core on part 0, and its three on the core.
         assert_eq!(
-            zombie.own_hung,
+            zombie
+                .own_hung
+                .iter()
+                .map(|hung| (hung.part, hung.on, hung.at))
+                .collect::<Vec<_>>(),
             [
                 (2, 0, [0x708, 0x1194, 0]),
                 (3, 0, [800, 500, 0]),
