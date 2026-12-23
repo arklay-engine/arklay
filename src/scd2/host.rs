@@ -123,6 +123,9 @@ pub struct Re2State {
     /// Floor-zone switches waiting for the room (`flr_set`): the zone and
     /// whether it goes on.
     pub pending_flr: Vec<(u8, u8)>,
+    /// The room's collision records as the scripts' pass began, which
+    /// `Sce_85` looks through.
+    pub sca: Vec<crate::state::ScaRect>,
     /// A door has just handed back, and `fg_stop` hasn't come down yet.
     pub door_settling: bool,
     /// A start's load has just ended: its last stopped pass, the push out of
@@ -1176,6 +1179,7 @@ impl Default for Re2State {
             cut_changes: 0,
             pending_sca: Vec::new(),
             pending_flr: Vec::new(),
+            sca: Vec::new(),
             door_settling: false,
             start_settling: false,
             door_stop: false,
@@ -4494,13 +4498,14 @@ impl Host for GameHost<'_> {
                     character.work.kind = plc_ret_kind(character.id, character.work.kind);
                 }
             }
-            "splc_sce" if self.task_character(task).is_some() => {
+            // Both write `fg_status` whether or not a partner is in play.
+            "splc_sce" => {
                 if let Some(character) = self.task_character(task) {
                     splc_sce(character);
                 }
                 self.game.re2.set_partner_bit(false);
             }
-            "splc_ret" if self.task_character(task).is_some() => {
+            "splc_ret" => {
                 let life = self.game.re2.partner_life;
                 if let Some(character) = self.task_character(task) {
                     splc_ret(character, life);
@@ -4588,6 +4593,22 @@ impl Host for GameHost<'_> {
                     let range = at(3) as i32;
                     let off = (i32::from(to) - angle + range) & 0xFFF;
                     if off >= range * 2 {
+                        return Step::False;
+                    }
+                }
+            }
+            // `Sce_85` (`0x4E9030`): no record of the mask stands between the
+            // two bodies, named by their places in `player_work`.
+            "sce_85" => {
+                let body = |index| crate::character2::body_of(self.game, at(index) as i16);
+                if let (Some(from), Some(to)) = (body(0), body(1)) {
+                    let (sca, mask) = (&self.game.re2.sca, at(3) as u16);
+                    let blocked = if at(2) == 0 {
+                        crate::zombie2::sca_ck_line_plan(sca, from, to, mask)
+                    } else {
+                        crate::zombie2::sca_ck_line(sca, from, to, mask)
+                    };
+                    if blocked {
                         return Step::False;
                     }
                 }
@@ -7303,6 +7324,48 @@ mod tests {
         };
         assert!(check(&mut host, ahead) != Step::False);
         assert!(check(&mut host, behind) == Step::False);
+    }
+
+    /// `Sce_85` in room 109, where the player hears the licker's music once no
+    /// wall (`0x8400`) is between them: body 2 is the enemies' slot 0.
+    #[test]
+    fn sce_85_asks_whether_a_wall_stands_between_two_bodies() {
+        let mut game = GameState::default();
+        spawn_character(&mut game, 42, 0);
+        let slot = game.re2.characters.0[0].as_deref_mut().unwrap();
+        slot.body.pos = [4000, 0, 0];
+        game.entities[0].pos = [0, 0, 0];
+        let op = crate::scd2::opcode::by_mnemonic("sce_85").unwrap();
+        let sees = |game: &mut GameState, mask: i64| {
+            GameHost { game }.exec(0, op, &[0, 2, 0, mask]) != Step::False
+        };
+        assert!(sees(&mut game, 0x8400));
+        let mut wall = crate::state::ScaRect {
+            x: 1500,
+            z: -500,
+            width: 500,
+            depth: 1000,
+            ..Default::default()
+        };
+        wall.set_id(0x8000);
+        game.re2.sca = vec![wall];
+        assert!(!sees(&mut game, 0x8400));
+        assert!(sees(&mut game, 0x0400));
+        game.entities[0].pos = [0, 0, 5000];
+        game.re2.characters.0[0].as_deref_mut().unwrap().body.pos = [4000, 0, 5000];
+        assert!(sees(&mut game, 0x8400));
+    }
+
+    /// `Spcl_ret` raises `fg_status`'s partner bit and `Splc_sce` lowers it,
+    /// with no partner in the room too (room 608's `main_19`).
+    #[test]
+    fn splc_ret_and_splc_sce_write_the_partner_bit_with_no_partner() {
+        let mut game = GameState::default();
+        exec(&mut game, "work_set", &[3, 255]);
+        exec(&mut game, "splc_ret", &[]);
+        assert!(game.re2.partner_bit());
+        exec(&mut game, "splc_sce", &[]);
+        assert!(!game.re2.partner_bit());
     }
 
     /// `Sce_em_set2` in Extreme Battle's F14 (`init_00`'s zombie in slot 0,

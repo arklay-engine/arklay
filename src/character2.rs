@@ -797,8 +797,8 @@ pub(crate) fn water_areas(game: &GameState) -> Vec<crate::zombie2::WaterArea> {
         .collect()
 }
 
-/// Where `player_work[index]` stands, for a script's `Sce_free3`.
-fn body_of(game: &GameState, index: i16) -> Option<[i32; 3]> {
+/// Where `player_work[index]` stands, for a script's `Sce_free3` and `Sce_85`.
+pub(crate) fn body_of(game: &GameState, index: i16) -> Option<[i32; 3]> {
     let slot = match index {
         0 => return Some(game.entities[0].pos),
         1 => SPLAYER_SLOT,
