@@ -8931,8 +8931,15 @@ impl GameSession {
                 .as_deref()
                 .map_or(changed, |log| log.apply(changed))
         });
-        // A room's scripts read the flags and the stream as they start.
+        let written = |log: &crate::scd2::host::AuthoredFlags| {
+            let now = self.game.re2.vars.iter().zip(vars);
+            let mut edits = log.vars.iter().zip(now);
+            edits.any(|(&written, (&now, before))| written && now != before)
+        };
+        // A room's scripts read the flags, the variables and the stream as
+        // they start.
         if (self.game.re2.banks, self.game.re2.door_locks) != flags
+            || authored.as_deref().is_some_and(written)
             || self.game.re2.rnd != rnd
             || edited != boot
         {
@@ -19444,14 +19451,21 @@ const RE2_EVENT_TICKS: usize = 7200;
 
 /// The result of [`simulate_re2_event`].
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SimulatedRe2Event {
+pub struct SimulatedRe2Event {
+    /// How it ended.
+    pub end: Re2EventEnd,
+    /// The room's main procedures that were started or called on the way.
+    pub started: std::collections::BTreeSet<u8>,
+}
+
+/// How [`simulate_re2_event`]'s play ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Re2EventEnd {
     /// The player had the input back after this many ticks of the event.
     Ended(usize),
-    /// The room's entry handed the input over, and there is no event to start.
+    /// The room's entry had played the event itself, and handed the input
+    /// over.
     Entered,
-    /// The room's entry changed these of the event's flags, so that the event
-    /// can't start any more.
-    Unstarted(Vec<(u8, u8, bool)>),
     /// The room was left by a door.
     Left(RoomId),
     /// The event ended the game: its results.
@@ -19491,18 +19505,17 @@ pub struct Re2EventSetup {
     /// The door the player comes in by, or `None` for the room file's own
     /// start.
     pub entrance: Option<Re2Entrance>,
-    /// The main procedure to start, or `None` when the room's entry starts
-    /// the event itself.
-    pub event: Option<u8>,
+    /// The main procedure to play.
+    pub event: u8,
     /// Where the player stands in the event's area: in the middle, or in the
     /// middle of side 1 to 4.
     pub spot: usize,
 }
 
 /// Boot RE 2 room `id` as `setup` has it, wait for its entry to hand the
-/// player the input, start the event as an area's `Sce_event` does, and play
-/// on, the action button pressed again and again, until the player has the
-/// input back. The player can't die.
+/// player the input, start the event on a free task unless the entry played
+/// it, and play on, the action button pressed again and again, until the
+/// player has the input back. The player can't die.
 ///
 /// This is the seam for the soft-lock test over every room's events.
 pub fn simulate_re2_event(
@@ -19606,83 +19619,103 @@ pub fn simulate_re2_event(
     };
     let over = |session: &GameSession| {
         if session.loaded.id != id {
-            Some(SimulatedRe2Event::Left(session.loaded.id))
+            Some(Re2EventEnd::Left(session.loaded.id))
         } else if session.game.re2_result.is_some() || session.game.re2.flag(0, RE2_GAME_CLEAR) {
-            Some(SimulatedRe2Event::Finished)
+            Some(Re2EventEnd::Finished)
         } else {
-            session.re2_die.is_some().then_some(SimulatedRe2Event::Died)
+            session.re2_die.is_some().then_some(Re2EventEnd::Died)
         }
     };
-    let mut entered = 0;
-    for tick in 0..RE2_EVENT_ENTRY_TICKS {
-        play(&mut session, tick)?;
-        entered = if up(&session).is_empty() {
-            entered + 1
-        } else {
-            0
-        };
-        if let Some(over) = over(&session) {
-            return Ok(over);
+    let mut started = std::collections::BTreeSet::new();
+    // The next room's scripts, once a door has led there, aren't this one's.
+    let mut note = |session: &GameSession| {
+        if let Some(vm) = session.game.re2.vm.as_ref()
+            && session.loaded.id == id
+        {
+            started.extend(vm.started());
         }
-        if entered == 10 {
-            break;
-        }
-    }
-    if entered < 10 {
-        return Ok(SimulatedRe2Event::EntryHeld(tasks(&mut session)));
-    }
-    let Some(event) = setup.event else {
-        return Ok(SimulatedRe2Event::Entered);
+        started.contains(&setup.event)
     };
-    let mut changed = setup.flags.clone();
-    changed.retain(|&(bank, index, raised)| session.game.re2.flag(bank, index) != raised);
-    if !changed.is_empty() {
-        return Ok(SimulatedRe2Event::Unstarted(changed));
-    }
-    let idle = running(&session).len();
-    // An area starts its event with the player in it.
-    let area = session.game.room_actions.iter().flatten().find(|action| {
-        action.kind == game::RoomActionKind::Event && action.params[2..4] == [RE2_GOSUB, event]
-    });
-    if let Some(area) = area {
-        let gate = &session.game.re2.gates[usize::from(area.slot)];
-        let corners = gate.quad.map(|quad| quad.map(|p| p.map(i32::from)));
-        let corners = corners.unwrap_or_else(|| {
-            let [x, z] = [area.zone[0], area.zone[1]].map(i32::from);
-            let [w, d] = [area.zone[2], area.zone[3]].map(|size| i32::from(size as u16));
-            [[x, z], [x + w, z], [x + w, z + d], [x, z + d]]
+    let end = 'play: {
+        let mut entered = 0;
+        let mut played = false;
+        for tick in 0..RE2_EVENT_ENTRY_TICKS {
+            play(&mut session, tick)?;
+            played = note(&session);
+            entered = if up(&session).is_empty() {
+                entered + 1
+            } else {
+                0
+            };
+            if let Some(over) = over(&session) {
+                break 'play over;
+            }
+            if entered == 10 {
+                break;
+            }
+        }
+        if entered < 10 {
+            break 'play Re2EventEnd::EntryHeld(tasks(&mut session));
+        }
+        if played {
+            break 'play Re2EventEnd::Entered;
+        }
+        // A room marks what it has shown as it comes in (`if (ck(4, 26, 0)) {
+        // set(4, 26, 1); ... }`): the areas it put down with that are there,
+        // and the event finds the flags as they were.
+        for &(bank, index, raised) in &setup.flags {
+            session.game.re2.set_flag(bank, index, u8::from(raised));
+        }
+        let idle = running(&session).len();
+        // An area starts its event with the player in it.
+        let area = session.game.room_actions.iter().flatten().find(|action| {
+            action.kind == game::RoomActionKind::Event
+                && action.params[2..4] == [RE2_GOSUB, setup.event]
         });
-        let middle = |of: &[[i32; 2]]| -> [i32; 2] {
-            std::array::from_fn(|axis| of.iter().map(|p| p[axis]).sum::<i32>() / of.len() as i32)
-        };
-        let [x, z] = match setup.spot {
-            side @ 1..=4 => middle(&[corners[side - 1], corners[side % 4]]),
-            _ => middle(&corners),
-        };
-        let y = match gate.floor {
-            Some(floor) => i32::from(floor) * -1800,
-            None => session.game.entities[0].pos[1],
-        };
-        session.game.re2.player.floor = crate::sca::floor_of(y);
-        session.game.re2.pending_player.warp = Some([x, y, z]);
-        session.game.re2.pending_player.pos = Some([x, y, z]);
-    }
-    session.game.re2.pending_events.push((10, event));
-    let mut back = 0;
-    for tick in 0..RE2_EVENT_TICKS {
-        play(&mut session, tick)?;
-        if let Some(over) = over(&session) {
-            return Ok(over);
+        if let Some(area) = area {
+            let gate = &session.game.re2.gates[usize::from(area.slot)];
+            let corners = gate.quad.map(|quad| quad.map(|p| p.map(i32::from)));
+            let corners = corners.unwrap_or_else(|| {
+                let [x, z] = [area.zone[0], area.zone[1]].map(i32::from);
+                let [w, d] = [area.zone[2], area.zone[3]].map(|size| i32::from(size as u16));
+                [[x, z], [x + w, z], [x + w, z + d], [x, z + d]]
+            });
+            let middle = |of: &[[i32; 2]]| -> [i32; 2] {
+                std::array::from_fn(|axis| {
+                    of.iter().map(|p| p[axis]).sum::<i32>() / of.len() as i32
+                })
+            };
+            let [x, z] = match setup.spot {
+                side @ 1..=4 => middle(&[corners[side - 1], corners[side % 4]]),
+                _ => middle(&corners),
+            };
+            let y = match gate.floor {
+                Some(floor) => i32::from(floor) * -1800,
+                None => session.game.entities[0].pos[1],
+            };
+            session.game.re2.player.floor = crate::sca::floor_of(y);
+            session.game.re2.pending_player.warp = Some([x, y, z]);
+            session.game.re2.pending_player.pos = Some([x, y, z]);
         }
-        back = if up(&session).is_empty() { back + 1 } else { 0 };
-        if back >= 300 || (back >= 30 && running(&session).len() <= idle) {
-            return Ok(SimulatedRe2Event::Ended(tick + 1));
+        session.game.re2.pending_events.push((10, setup.event));
+        let mut back = 0;
+        for tick in 0..RE2_EVENT_TICKS {
+            play(&mut session, tick)?;
+            note(&session);
+            if let Some(over) = over(&session) {
+                break 'play over;
+            }
+            back = if up(&session).is_empty() { back + 1 } else { 0 };
+            if back >= 300 || (back >= 30 && running(&session).len() <= idle) {
+                break 'play Re2EventEnd::Ended(tick + 1);
+            }
         }
-    }
-    if back > 0 {
-        return Ok(SimulatedRe2Event::Ended(RE2_EVENT_TICKS));
-    }
-    Ok(SimulatedRe2Event::Held(tasks(&mut session)))
+        if back > 0 {
+            break 'play Re2EventEnd::Ended(RE2_EVENT_TICKS);
+        }
+        Re2EventEnd::Held(tasks(&mut session))
+    };
+    Ok(SimulatedRe2Event { end, started })
 }
 
 /// The result of [`simulate_death`]: the state after the fixed ticks, the
@@ -55365,6 +55398,26 @@ proc main_00 { evt_end(0); }",
         session.game.re2.author_var(4, 100);
         session.finish_authoring(baseline, false);
         assert_eq!(session.game.re2.vars[4], 100, "the setup's write");
+    }
+
+    /// A variable alone reruns the load too: room 410's `main_00` puts Ada or
+    /// Leon's half of the room there by who the player is (variable 32).
+    #[test]
+    fn an_authored_variable_alone_reruns_the_load() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1\n#game re2\nproc init_00 { evt_end(0); }\nproc main_00 { if (cmp(0, 32, 0, 14)) { set(4, 7, 1); } evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        let baseline = session.author_baseline();
+        session.game.re2.author_var(32, 14);
+        session.finish_authoring(baseline, false);
+        assert!(session.game.re2.flag(4, 7));
+        assert_eq!(session.game.re2.vars[32], 14);
     }
 
     /// The room's script set-up clears `fg_room`'s first word before the

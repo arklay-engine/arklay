@@ -103,6 +103,8 @@ pub struct Vm {
     main: Vec<Vec<u8>>,
     active: Active,
     tasks: [Task; TASKS],
+    /// The main procedures that have been started or called so far.
+    started: Vec<bool>,
 }
 
 fn procedures(list: &ProcList) -> Vec<Vec<u8>> {
@@ -120,6 +122,7 @@ impl Vm {
             main: procedures(&scripts.main),
             active: Active::Main,
             tasks: std::array::from_fn(|_| Task::default()),
+            started: vec![false; scripts.main.procs.len()],
         }
     }
 
@@ -147,6 +150,22 @@ impl Vm {
             calls: Vec::new(),
             running: proc < procs,
         };
+        if !matches!(self.active, Active::Init) || task != 0 {
+            self.mark_started(proc);
+        }
+    }
+
+    fn mark_started(&mut self, proc: usize) {
+        if let Some(started) = self.started.get_mut(proc) {
+            *started = true;
+        }
+    }
+
+    /// The main procedures that have been started or called so far, for the
+    /// checks over every room's events.
+    pub fn started(&self) -> impl Iterator<Item = u8> + '_ {
+        let started = self.started.iter().enumerate();
+        started.filter_map(|(proc, started)| started.then_some(proc as u8))
     }
 
     /// Run the room's init procedure to its end: the original runs it inside
@@ -522,6 +541,9 @@ impl Vm {
                     },
                 );
                 self.tasks[index].calls.push(caller);
+                if self.active == Active::Main {
+                    self.mark_started(target);
+                }
             }
             0x19 => {
                 self.leave(index);
@@ -727,6 +749,7 @@ mod tests {
     fn vm(main: Vec<Vec<u8>>) -> Vm {
         Vm {
             init: Vec::new(),
+            started: vec![false; main.len()],
             main,
             active: Active::Main,
             tasks: std::array::from_fn(|_| Task::default()),
