@@ -8725,8 +8725,11 @@ impl Mover<'_, '_> {
     }
 }
 
+/// `Cdir_y += Sce_free0` (or `Sce_free1`), as `Spl_sce_mv00` and
+/// `Spl_sce_mv04` do it: the word isn't masked, and a room's script reads
+/// it back past 0x1000 (room 704's `main_06` turns until it is over 4096).
 fn turned(angle: u16, by: i16) -> u16 {
-    angle.wrapping_add(by as u16) & 0x0FFF
+    angle.wrapping_add(by as u16)
 }
 
 /// `Sce_Damage`: the player stands in a damage area whose box is
@@ -15159,6 +15162,46 @@ mod tests {
             setup.work.dest = [0x800, 64];
             let seen = footfall_ticks(&mut setup, false, |work| work.routine[1] == routine);
             assert_noise_on_footfalls(&seen, NOISE_STEP, &format!("{routine:#x}"));
+        }
+    }
+
+    /// `Spl_sce_mv00` and `Spl_sce_mv04` add `Sce_free0` to `Cdir_y` on each
+    /// tick of the clip and `Sce_free1` on the one that ends it, without
+    /// masking the word: a facing a script left past 0x1000 stays there,
+    /// and a turn carries it further.
+    #[test]
+    fn a_scripted_clip_keeps_a_facing_past_0x1000() {
+        for routine in [0x00, 0x0A] {
+            for (turn, end_turn) in [(0, 0), (3, 0), (0, 7), (-2, 5)] {
+                let mut setup = Setup::new(50);
+                (setup.clips, setup.keyframes) = bank(10, 40, 10);
+                setup.player.angle = 5000;
+                setup.work.routine = [MODE_SCENARIO, routine, 0, 0];
+                setup.work.sce_free[0] = turn;
+                setup.work.sce_free[1] = end_turn;
+                let mut ticks = 0;
+                while setup.work.routine[2] != 2 {
+                    let before = setup.player.angle;
+                    setup.tick(Input::default(), 200);
+                    let by = if setup.work.routine[2] == 2 {
+                        end_turn
+                    } else {
+                        turn
+                    };
+                    assert_eq!(
+                        setup.player.angle,
+                        before.wrapping_add(by as u16),
+                        "{routine:#x} tick {ticks}"
+                    );
+                    ticks += 1;
+                    assert!(ticks < 100, "{routine:#x}: the clip never ended");
+                }
+                assert!(ticks > 10, "{routine:#x}: {ticks}");
+                assert!(
+                    setup.player.angle > 0x1000,
+                    "{routine:#x} {turn} {end_turn}"
+                );
+            }
         }
     }
 

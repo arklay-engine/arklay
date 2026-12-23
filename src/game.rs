@@ -5443,7 +5443,13 @@ impl GameState {
             // collision rollback anchor follows it.
             player.collision_mirror = [entity.pos[0], entity.pos[2]];
         }
-        let angle = entity.angle & 0x0FFF;
+        // RE 2's `Cdir_y` is a word nothing masks: a room's script counts a
+        // turn past 0x1000 in it (room 704's `main_06`).
+        let angle = if self.is_re2_room {
+            entity.angle
+        } else {
+            entity.angle & 0x0FFF
+        };
         if player.angle != angle {
             player.angle = angle;
         }
@@ -16600,6 +16606,14 @@ mod tests {
         state.sync_player(&mut player);
         assert_eq!(player.pos, [100, 0, 200]);
         assert_eq!(player.angle, 0x456);
+
+        // RE 1's facing is 12 bits; RE 2's is the whole word.
+        state.entities[0].angle = 4100;
+        state.sync_player(&mut player);
+        assert_eq!(player.angle, 4);
+        state.is_re2_room = true;
+        state.sync_player(&mut player);
+        assert_eq!(player.angle, 4100);
     }
 
     #[test]
