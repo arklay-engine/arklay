@@ -54,9 +54,7 @@ frame_stride = 32
 setup = { pos = [13320, 0, -110], angle = 1024, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 7:0"]
 record = "--start claire --rush 328 --warp 700:13320:0:-110:1024:3"
-expect = { tick = 357, fields = ["hk", "om0", "om1", "om2", "om3", "om4", "om5"], note = "hk: ref=0,0,- ark=0,0,1/1/1/1/1/1; om0: ref=absent ark=b,20916,3600,-10152,0,0,255,254; om1: ref=absent ark=b,20916,3600,-18540,2048,0,255,254; om2: ref=absent ark=b,20916,-950,-10352,0,0,255,0" }
-matched = "13/300"
-differs = "hk 287, om0 287, om1 287, om2 287, om3 287, om4 287, om5 287"
+expect = "match"
 frame_mean = 0.0
 reached = "yes"
 
@@ -164,9 +162,7 @@ frame_stride = 32
 setup = { pos = [13440, 0, -110], angle = 1024, health = 200, rnd = 6114, camera = 3 }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:13440:0:-110:1024:3"
-expect = { tick = 357, fields = ["hk", "om0", "om1", "om2", "om3", "om4", "om5"], note = "hk: ref=0,0,- ark=0,0,1/1/1/1/1/1; om0: ref=absent ark=b,20916,3600,-10152,0,0,255,254; om1: ref=absent ark=b,20916,3600,-18540,2048,0,255,254; om2: ref=absent ark=b,20916,-950,-10352,0,0,255,0" }
-matched = "13/300"
-differs = "hk 287, om0 287, om1 287, om2 287, om3 287, om4 287, om5 287"
+expect = "match"
 frame_mean = 0.0
 reached = "yes"
 
