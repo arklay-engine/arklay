@@ -7014,8 +7014,8 @@ requires = ["room == 1:38"]
 record = "--start claire --rush 328 --warp 11A:-2640:0:-480:1024:1"
 expect = { tick = 344, fields = ["mot", "p.angle", "p.x", "p.z", "pneck"], note = "mot: ref=1,0,10,1,14,0,0,0,0 ark=0,0,2,1,6,0,0,0,0; p.angle: ref=1795 ark=1024; p.x: ref=-3341 ark=-2640; p.z: ref=-649 ark=-480" }
 matched = "0/300"
-differs = "p.angle 300, pneck 295, zm0 275, p.x 271, p.z 256, mot 81, esp93 59, esp94 59, esp95 59, esp90 51, esp91 51, esp92 51, esp84 20, esp85 20, esp86 20, esp87 20, esp88 20, esp89 20, espk 12, espn 12, esp72 10, esp73 10, esp74 10, esp75 10, esp76 10, esp77 10, esp78 10, esp79 10, esp80 10, esp81 10, esp82 10, esp83 10, rng 6"
-frame_mean = 0.32
+differs = "p.angle 300, pneck 295, zm0 275, p.x 271, p.z 256, mot 81, esp90 33, esp91 33, esp92 33, esp93 33, esp94 33, esp95 33, espk 12, espn 12, rng 6"
+frame_mean = 0.31
 reached = "no"
 
 [[run]]
