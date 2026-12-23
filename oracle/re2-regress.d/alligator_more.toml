@@ -16,6 +16,9 @@ expect = "match"
 requires = ["zm0.r1 == 255", "cam == 5", "cam == 6"]
 frames = [344, 1699]
 frame_stride = 8
+# the tank flying apart, 0.32 measured; with its pieces drawn from one side 0.49
+frame_max_mean = 0.35
+frame_windows = [[1392, 1400, 0.4]]
 record = "--warp 40A:2000:-1800:-23000:1128:10 --life 200"
 
 # Claire's spark shot (weapon 0xE): it shrugs off the first hit, flinches at the second (986 to 1016) and darkens at each

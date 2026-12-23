@@ -5676,6 +5676,10 @@ impl GameSession {
             let objects = crate::character2::twinkle_points(&self.game);
             let object_worlds = crate::character2::object_worlds(&self.game);
             let weapon = self.game.equipped_weapon_id;
+            if re2_start_tick {
+                // The room's tick left before its draws.
+                self.game.om_trans_blown_up(&self.loaded.room);
+            }
             let re2 = &mut self.game.re2;
             re2.tick_before();
             re2.effects.water = water;
@@ -9992,7 +9996,11 @@ impl GameSession {
             .object_records
             .clone_from(&self.game.objects.records);
         self.game.re2.tick_before();
+        self.game.om_trans_blown_up(&self.loaded.room);
         if self.game.re2.clock.stopped {
+            let sca = self.loaded.room.sca.as_ref();
+            self.game.re2.tick_parts_down(sca);
+            self.game.re2.draw_effects(&self.loaded.room);
             return;
         }
         let player = self
@@ -20797,15 +20805,17 @@ fn re2_shape_loose_parts(
 
 /// `FUN_00445840` puts `0x40000000` in the packet it gives the burst mesh to,
 /// and the draw (`0x407690`) drops none of its triangles for facing away:
-/// each is there from behind too, lit as in front.
+/// each is there from behind too, lit as in front. The first two corners
+/// change places, so that the depth it is queued at (`FUN_0040e820` adds the
+/// corners' up in their order) stays the same to the last bit.
 fn re2_add_backs(object: &mut crate::model::TmdObject) {
     let back = |prim: &crate::model::TmdPrim| {
-        let turned = |[first, second, third]: [u16; 3]| [first, third, second];
+        let turned = |[first, second, third]: [u16; 3]| [second, first, third];
         crate::model::TmdPrim {
             vertices: turned(prim.vertices),
             normals: turned(prim.normals),
-            uv: [prim.uv[0], prim.uv[2], prim.uv[1]],
-            uv_nudge: [prim.uv_nudge[0], prim.uv_nudge[2], prim.uv_nudge[1]],
+            uv: [prim.uv[1], prim.uv[0], prim.uv[2]],
+            uv_nudge: [prim.uv_nudge[1], prim.uv_nudge[0], prim.uv_nudge[2]],
             ..prim.clone()
         }
     };
@@ -20903,7 +20913,9 @@ fn re2_burst(
         .map(|(_, push)| f32::from(if burst.wide { push * 6 } else { push }))
         .collect();
     let mut burst = crate::model::TmdObject::default();
-    for prim in &object.prims {
+    // A corner is a `u16`: a mesh with more triangles than it can count
+    // loses those past it.
+    for prim in object.prims.iter().take(usize::from(u16::MAX) / 3) {
         let corners = prim
             .vertices
             .map(|index| object.vertices.get(usize::from(index)).copied());
@@ -20936,6 +20948,24 @@ fn re2_burst(
         });
     }
     burst
+}
+
+/// `_SortGT_lno` (`0x43DB10`): the mesh of a room object `Om_explosion_set` has
+/// blown up, both sides of its triangles, as the recordings show them.
+/// `Om_trans` leaves the blend of the object's attribute out.
+fn re2_blown_up_mesh(
+    model: &crate::model::Tmd,
+    blown_up: crate::objects::BlownUp,
+) -> crate::model::Tmd {
+    let mut mesh = model.clone();
+    for object in &mut mesh.objects {
+        *object = re2_burst(object, blown_up.burst);
+        re2_add_backs(object);
+        for prim in &mut object.prims {
+            prim.blend = false;
+        }
+    }
+    mesh
 }
 
 /// The player's shadow in an RE2 room: `Kage_work9_set`'s quad from `Pl_init`.
@@ -21076,6 +21106,10 @@ fn re2_player_shadow<'a>(
     // `Game_loop` puts it under part 0, or where the stairs lead it, and finds
     // its ground at a single point.
     let work = &game.re2.player;
+    if work.be_flg & crate::zombie2::BE_NO_SHADOW != 0 {
+        // `MulKage`: the alligator's end hides the player, shadow and all.
+        return None;
+    }
     let at = work.kage_pos().unwrap_or(player_state.pos);
     // `Kage_work_sort` culls it against the cut's view quad, as the others.
     if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
@@ -23866,7 +23900,7 @@ fn apply_re2_cut_edit(
                 .flatten();
             // The cut whose picture is on screen: the tick's, which a cut
             // the tick has moved to hasn't replaced yet.
-            let shown = (game.re2.view_cut).unwrap_or(usize::from(game.re2.shown_cut));
+            let shown = game.re2.drawn_cut();
             let viewed = match room.view_list {
                 Some((cut, at)) if cut == shown => Some(at),
                 _ => first(room, shown),
@@ -24332,6 +24366,7 @@ fn tick_room_timed(
     // Whether a message was up before this tick's hook and scripts.
     let message_before = context.game.message.menu_choice_id() & 0x80 != 0;
     if context.game.is_re2_room {
+        context.game.re2.shown_cut = context.room.current_cut as u8;
         context.game.re2.clock.stopped = context.game.tick_re2_clock();
         if context.game.re2.clock.stopped {
             // A START of this tick isn't taken: `Game_loop` is past it.
@@ -24339,7 +24374,6 @@ fn tick_room_timed(
                 std::mem::take(&mut context.game.re2_status_start);
             return None;
         }
-        context.game.re2.shown_cut = context.room.current_cut as u8;
         context.game.tick_re2_key_lost();
         context.game.tick_re2_hikidashi();
         // A drawer's open writes its close-up's view quad straight into the
@@ -24966,6 +25000,7 @@ fn tick_room_timed(
         context
             .game
             .om_trans_old((context.player.pos, context.player.angle));
+        context.game.om_trans_blown_up(context.room);
         crate::character2::keep_old_boxes(context.game, context.player.pos);
     }
     context.game.apply_stair_state(context.player);
@@ -27257,6 +27292,11 @@ fn render_frame_on(
         game.entities[0].pos,
         game.entities[0].angle,
     );
+    // `Om_trans` draws an object blown up flying apart (`_SortGT_lno`).
+    let flying: Vec<Option<crate::model::Tmd>> = visible
+        .iter()
+        .map(|(asset, record, ..)| Some(re2_blown_up_mesh(&asset.model, record.blown_up?)))
+        .collect();
     let mut object_joints: Vec<Vec<anim::Mat4x3>> = Vec::with_capacity(visible.len());
     for (_, _, world, slot) in &visible {
         let mut joints = vec![*world];
@@ -27272,12 +27312,20 @@ fn render_frame_on(
 
     let mut meshes: Vec<EntityMesh<'_>> =
         Vec::with_capacity(visible.len() + visible_item_models.len() + 1 + models.len());
-    for ((asset, record, world, _), joints) in visible.iter().zip(&object_joints) {
+    for (((asset, record, world, _), joints), flying) in
+        visible.iter().zip(&object_joints).zip(&flying)
+    {
         meshes.push(EntityMesh {
-            mesh: &asset.model,
+            mesh: flying.as_ref().unwrap_or(&asset.model),
             texture: &asset.texture,
             joints,
-            tint: record.shade(),
+            // One blown up is drawn at `Om_disp`'s 0x808080, whatever its own
+            // colour.
+            tint: if flying.is_some() {
+                [255; 3]
+            } else {
+                record.shade()
+            },
             // The record's background blend weight: the TMD's first
             // semi-transparent primitive picks the ABR mode, and
             // `cmd_omodel_set`'s armed override (the water-tank surface) wins
@@ -27307,7 +27355,8 @@ fn render_frame_on(
             fixed_light: (game.is_re2_room && record.attr & 0x10 != 0)
                 .then_some(render::FULL_BRIGHT_LIGHT),
             joint_colours: crate::render::NO_JOINT_COLOURS,
-            hd_name: asset.hd_name.as_deref(),
+            // A replacement model has other triangles.
+            hd_name: asset.hd_name.as_deref().filter(|_| flying.is_none()),
             marni: None,
             nearest: false,
         });
@@ -33389,6 +33438,96 @@ mod tests {
         session.game.re2.shown_cut = 0;
         re2_tick(&mut session, &pack, UiInput::default());
         assert_eq!(session.game.re2.shown_view, Some(zone(1, 200)));
+    }
+
+    /// A frame a stop draws tests its bodies and blown up objects by the cut
+    /// loaded at the end of the tick before, which may have changed it.
+    #[test]
+    fn re2_a_stopped_frame_draws_in_the_cut_just_loaded() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let far = [900, 0, 900];
+        let zone = |cam_from, far| crate::state::Zone {
+            cam_to: 0,
+            cam_from,
+            corners: [[0, 0], [0, far], [far, far], [far, 0]],
+        };
+        // A frame of a screen's open, START's own tick and one past the
+        // clock's end.
+        type Draw<'a> = &'a dyn Fn(&mut GameSession);
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..UiInput::default()
+        };
+        let draws: [(u16, Draw<'_>); 4] = [
+            (100, &|session| session.re2_stopped_frame_draw(true)),
+            (100, &|session| {
+                re2_tick(session, &pack, start);
+                assert!(session.menu_request.is_some(), "START is taken");
+            }),
+            (0, &|session| {
+                re2_tick(session, &pack, UiInput::default());
+                assert!(session.game.re2.clock.stopped);
+            }),
+            (0, &|session| {
+                session.re2_stopped_enemy_pass(&pack);
+                assert!(session.game.re2.clock.stopped);
+                session.re2_stopped_frame_draw(true);
+            }),
+        ];
+        for (case, (seconds, draw)) in draws.into_iter().enumerate() {
+            let mut session = re2_clock_session(&pack, a, seconds);
+            session.game.message_flags |= START_MESSAGE_BITS;
+            session.loaded.room.zones = vec![zone(1, 1000), zone(2, 100)];
+            session.loaded.room.current_cut = 1;
+            session.game.re2.shown_cut = 2;
+            session.game.objects.records = vec![crate::objects::ObjectRecord {
+                be_flg: 1,
+                blown_up: Some(crate::objects::BlownUp::default()),
+                world: anim::Mat4x3 {
+                    t: far,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }];
+            let mut body = crate::character2::tests::sherry(0);
+            body.body.pos = far;
+            body.zombie = Some(crate::zombie2::Zombie::default());
+            session.game.re2.characters.0 = vec![Some(Box::new(body))];
+            if seconds == 0 {
+                let effects = &mut session.game.re2.effects;
+                effects.test_crowd(20, 30, far.map(|at| at as i16));
+            }
+            draw(&mut session);
+            if seconds == 0 {
+                let left = session.game.re2.effects.test_live_count();
+                assert_eq!(left, 19, "{case}: `Eff_sprt_trans`'s buffer");
+            }
+            let blown = session.game.objects.records[0].blown_up.unwrap();
+            assert_eq!(blown.count, 1, "{case}");
+            let body = session.game.re2.characters.0[0].as_ref().unwrap();
+            let zombie = body.zombie.as_ref().unwrap();
+            assert_eq!(zombie.old_drawn, Some(far), "{case}: `Joint_trans2`");
+        }
+    }
+
+    /// A room's tick draws an object blown up once.
+    #[test]
+    fn re2_a_rooms_tick_has_a_blown_up_object_fly_apart_a_step() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 100);
+        session.game.objects.records = vec![crate::objects::ObjectRecord {
+            be_flg: 0x11,
+            blown_up: Some(crate::objects::BlownUp::default()),
+            ..Default::default()
+        }];
+        for count in 1..=3 {
+            re2_tick(&mut session, &pack, UiInput::default());
+            let blown = session.game.objects.records[0].blown_up.unwrap();
+            assert_eq!(blown.count, count);
+        }
     }
 
     /// The quake takes its next step on every pass, one past the clock's end
@@ -55404,10 +55543,10 @@ end
         let [front, back] = &mesh.objects[3].prims[..] else {
             panic!("a triangle and its back");
         };
-        assert_eq!((front.vertices, back.vertices), ([0, 1, 2], [0, 2, 1]));
+        assert_eq!((front.vertices, back.vertices), ([0, 1, 2], [1, 0, 2]));
         assert_eq!(
             (front.uv, back.uv),
-            ([[1; 2], [2; 2], [3; 2]], [[1; 2], [3; 2], [2; 2]])
+            ([[1; 2], [2; 2], [3; 2]], [[2; 2], [1; 2], [3; 2]])
         );
         assert_eq!((back.tsb, back.clut), (front.tsb, front.clut));
         let mesh = shape(&blown, 0x10).unwrap();
@@ -55540,6 +55679,70 @@ end
             ..room.clone()
         };
         assert!(!out(&no_zone, [5000, 0, 0], 0), "no zone");
+    }
+
+    /// An object blown up draws its triangles pushed apart, from both sides
+    /// and opaque.
+    #[test]
+    fn a_blown_up_objects_mesh_is_loose_triangles_seen_from_both_sides() {
+        let model = Tmd {
+            objects: vec![crate::model::TmdObject {
+                vertices: vec![[0, 0, 0], [0, 10, 0], [0, 0, 10]],
+                normals: vec![[4096, 0, 0]],
+                prims: vec![crate::model::TmdPrim {
+                    vertices: [0, 1, 2],
+                    normals: [0; 3],
+                    uv: [[1; 2], [2; 2], [3; 2]],
+                    clut: 480 << 6,
+                    tsb: 0x80,
+                    textured: true,
+                    blend: true,
+                    mix: crate::model::PacketMix::Weighted,
+                    raw_y: false,
+                    flat_color: None,
+                    quad: None,
+                    uv_nudge: [0; 3],
+                }],
+            }],
+        };
+        let mut blown_up = crate::objects::BlownUp::default();
+        let whole = re2_blown_up_mesh(&model, blown_up);
+        assert_eq!(whole.objects[0].vertices, model.objects[0].vertices);
+        blown_up.draw();
+        let mesh = re2_blown_up_mesh(&model, blown_up);
+        // The wide row's first step, 180, a quarter of it.
+        assert_eq!(
+            mesh.objects[0].vertices,
+            [[45, 0, 0], [45, 10, 0], [45, 0, 10]]
+        );
+        let prims = &mesh.objects[0].prims;
+        let corners: Vec<_> = prims.iter().map(|prim| prim.vertices).collect();
+        assert_eq!(corners, [[0, 1, 2], [1, 0, 2]]);
+        assert!(prims.iter().all(|prim| !prim.blend));
+    }
+
+    /// The player's shadow goes with `Be_flg`'s 0x400, as anyone's does.
+    #[test]
+    fn re2_the_players_shadow_goes_with_its_flag() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let far = 30000;
+        session.loaded.room.zones = vec![crate::state::Zone {
+            cam_to: 0,
+            cam_from: session.loaded.room.current_cut as i16,
+            corners: [[-far, -far], [-far, far], [far, far], [far, -far]],
+        }];
+        let texture = test_image();
+        let drawn = |be_flg: u32| {
+            let mut game = session.game.clone();
+            game.re2.player.be_flg = be_flg;
+            let room = &session.loaded.room;
+            let mut tween = tween::Tween::default();
+            re2_player_shadow(&game, room, &session.player, &mut tween, &texture).is_some()
+        };
+        assert!(drawn(1));
+        assert!(!drawn(1 | crate::zombie2::BE_NO_SHADOW));
     }
 
     /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body

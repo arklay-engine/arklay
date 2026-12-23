@@ -383,6 +383,25 @@ impl GameState {
         }
     }
 
+    /// `Om_trans`' `SortGT_lno`: each object blown up that is drawn, in the
+    /// view of the cut on screen or with `Be_flg`'s `0x10`, takes its next
+    /// step apart. It counts the draws, and would put the object out of play
+    /// at a count of 0x1E; `Om_explosion_set`'s 0x8000 in the same word has
+    /// it never get there.
+    pub fn om_trans_blown_up(&mut self, room: &crate::state::RoomState) {
+        let cut = self.re2.drawn_cut();
+        for record in &mut self.objects.records {
+            let [x, _, z] = record.world.t;
+            if record.be_flg & BE_ACTIVE != 0
+                && record.be_flg & BE_HIDDEN == 0
+                && (record.be_flg & 0x10 != 0 || room.in_view_of_cut(cut, x, z).unwrap_or(true))
+                && let Some(blown) = &mut record.blown_up
+            {
+                blown.draw();
+            }
+        }
+    }
+
     /// `CompM(+0x80, local, +0x54)`, as `Obj_model_set` and `Om_trans` do
     /// it: object `index`'s world matrix from its parent's and its own
     /// rotation and position.
@@ -961,6 +980,50 @@ mod tests {
         assert_eq!(game.objects.records[1].matrix_turn, [0; 3]);
         game.om_trans_old(([907, 0, 2895], 0));
         assert_eq!(game.objects.records[1].matrix_turn, [0, 0x400, 0]);
+    }
+
+    /// `Om_trans` steps an object blown up only where it draws it: in play,
+    /// not hidden, and in the view of the cut on screen or with `Be_flg`'s
+    /// `0x10`.
+    #[test]
+    fn an_object_blown_up_flies_apart_as_it_is_drawn() {
+        let at = |be_flg: u32, x: i32| {
+            let mut record = hung(SuperParent::World, [x, 0, 50]);
+            record.world.t = [x, 0, 50];
+            record.be_flg = be_flg;
+            record.blown_up = Some(crate::objects::BlownUp::default());
+            record
+        };
+        let mut whole = at(BE_ACTIVE, 50);
+        whole.blown_up = None;
+        let mut game = objects(&[
+            at(BE_ACTIVE, 50),
+            at(BE_ACTIVE | BE_HIDDEN, 50),
+            at(0, 50),
+            at(BE_ACTIVE, 500),
+            at(BE_ACTIVE | 0x10, 500),
+            whole,
+        ]);
+        let room = crate::state::RoomState {
+            zones: [(1, 10), (2, 100)]
+                .map(|(cam_from, far)| crate::state::Zone {
+                    cam_to: 0,
+                    cam_from,
+                    corners: [[0, 0], [0, far], [far, far], [far, 0]],
+                })
+                .to_vec(),
+            // The cut the tick has moved on to, which `Swap_Cbuff` hasn't
+            // loaded.
+            current_cut: 1,
+            ..Default::default()
+        };
+        game.re2.shown_cut = 2;
+        game.om_trans_blown_up(&room);
+        game.om_trans_blown_up(&room);
+        let drawn: Vec<Option<u8>> = (game.objects.records.iter())
+            .map(|record| record.blown_up.map(|blown| blown.count))
+            .collect();
+        assert_eq!(drawn, [Some(2), Some(0), Some(0), Some(0), Some(2), None]);
     }
 
     #[test]

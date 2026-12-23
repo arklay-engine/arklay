@@ -1147,6 +1147,7 @@ fn run_zombie(
                 rotation: object.rotation,
                 parent: object.super_parent,
                 work_m: object.work_m,
+                blown_up: object.blown_up.is_some(),
             })
             .collect()
     } else {
@@ -1364,6 +1365,9 @@ fn run_zombie(
         record.rotation = object.rotation;
         if record.super_parent != object.parent {
             record.set_super_parent(object.parent);
+        }
+        if object.blown_up && record.blown_up.is_none() {
+            record.blown_up = Some(crate::objects::BlownUp::default());
         }
     }
     // The alligator's `DAT_0098a814 = 0`: the tank's whole `Be_flg` goes.
@@ -5141,6 +5145,45 @@ pub(crate) mod tests {
         );
         assert_eq!(game.re2.player.turn_to, Some(0x900));
         assert_eq!(body.body.angle, 0x900, "its own write, not 0x100");
+    }
+
+    /// The object an alligator blows up (`Om_explosion_set`) flies apart the
+    /// faster way from its next draw, and one blown up already goes on.
+    #[test]
+    fn an_enemy_blows_an_object_up_once() {
+        let mut writer = crate::pack::PackWriter::new();
+        let script = "function update(e) e:blow_up_object(1) end";
+        writer
+            .add("enemy/23/enemy.lua", script.as_bytes().to_vec())
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut game = GameState::default();
+        game.objects.records = vec![crate::objects::ObjectRecord::default(); 2];
+        let mut blown_up = crate::objects::BlownUp::default();
+        for _ in 0..2 {
+            let mut body = sherry(0x4000);
+            body.id = crate::zombie2::ALLIGATOR_ID;
+            body.model = body.id;
+            body.partner = None;
+            body.work.routine = [1, 0, 0, 0];
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                Some(&mut lua),
+                &mut body,
+                &mut crate::zombie2::Zombie::default(),
+                0,
+                &posable_model(),
+                false,
+                false,
+            );
+            let blown = game.objects.records.iter().map(|object| object.blown_up);
+            assert_eq!(blown.collect::<Vec<_>>(), [None, Some(blown_up)]);
+            blown_up.draw();
+            game.objects.records[1].blown_up = Some(blown_up);
+        }
     }
 
     /// `Snd_se_walk` heads a walker's ripples by the player's `Cdir_y`, so a
