@@ -946,6 +946,39 @@ impl MixState {
         self.start_sfx_on_bank(bank, pcm, gain, pan.unwrap_or(held.pan));
     }
 
+    /// [`MixState::play_bank_cue`] with the buffer looping
+    /// (`DSBPLAY_LOOPING`, RE2's `SsPlay` with flag 1): it plays until
+    /// [`MixState::stop_sfx_bank`], or until the bank's next cue, which
+    /// restarts the buffer without the loop as a second `Play` does.
+    pub(crate) fn play_bank_loop(
+        &mut self,
+        bank: u64,
+        pcm: Vec<i16>,
+        gain: Option<f32>,
+        pan: Option<f32>,
+    ) {
+        if pcm.is_empty() {
+            return;
+        }
+        self.play_bank_cue(bank, pcm, gain, pan);
+        if let Some(voice) = self.sfx.iter_mut().find(|voice| voice.bank == Some(bank)) {
+            voice.looping = true;
+        }
+    }
+
+    /// Stop `bank`'s buffer (RE2's `SsStopGroup` of one slot).
+    pub(crate) fn stop_sfx_bank(&mut self, bank: u64) {
+        self.sfx.retain(|voice| voice.bank != Some(bank));
+    }
+
+    /// Stop every buffer of bank table `table` (the high byte of
+    /// [`sfx_bank_key`]): the table's buffers are released (RE2's
+    /// `SsUnloadGroup`).
+    pub(crate) fn stop_sfx_table(&mut self, table: u8) {
+        self.sfx
+            .retain(|voice| voice.bank.is_none_or(|bank| bank >> 8 != u64::from(table)));
+    }
+
     /// Start or restart `bank`'s one-shot at `gain`.
     fn start_sfx_on_bank(&mut self, bank: u64, pcm: Vec<i16>, gain: f32, pan: f32) {
         let seq = self.next_sfx_seq;
@@ -954,11 +987,14 @@ impl MixState {
             voice.restart(bank, pcm, gain, pan, seq);
             return;
         }
+        // A full pool gives up a one-shot, never a loop: that plays until
+        // it is stopped.
         if self.sfx.len() >= MAX_SFX_VOICES
             && let Some((index, _)) = self
                 .sfx
                 .iter()
                 .enumerate()
+                .filter(|(_, voice)| !voice.looping)
                 .max_by_key(|(_, voice)| (voice.pos, std::cmp::Reverse(voice.seq)))
         {
             self.sfx.remove(index);
@@ -1179,6 +1215,9 @@ impl MixState {
                     left += sample * l;
                     right += sample * r;
                     voice.pos += 1;
+                    if voice.looping && voice.pos >= voice.pcm.len() {
+                        voice.pos = 0;
+                    }
                 }
                 self.sfx.retain(|voice| !voice.finished());
             }
@@ -1510,6 +1549,29 @@ impl Mixer {
         };
         self.state.play_bank_cue(bank, mono, gain, pan);
         self.resume();
+        self.update();
+    }
+
+    /// [`Mixer::play_bank_cue`] with the buffer looping
+    /// (`MixState::play_bank_loop`).
+    pub fn play_bank_loop(&mut self, bank: u64, wav: Wav, gain: Option<f32>, pan: Option<f32>) {
+        let Some(mono) = mono_or_warn(&wav) else {
+            return;
+        };
+        self.state.play_bank_loop(bank, mono, gain, pan);
+        self.resume();
+        self.update();
+    }
+
+    /// Stop `bank`'s buffer (`MixState::stop_sfx_bank`).
+    pub fn stop_sfx_bank(&mut self, bank: u64) {
+        self.state.stop_sfx_bank(bank);
+        self.update();
+    }
+
+    /// Stop every buffer of a bank table (`MixState::stop_sfx_table`).
+    pub fn stop_sfx_table(&mut self, table: u8) {
+        self.state.stop_sfx_table(table);
         self.update();
     }
 
@@ -2449,6 +2511,43 @@ mod tests {
         state.stop_all_sfx();
         assert_eq!(state.active_sfx(), 0);
         assert!(state.bgm_channel_playing(0), "the BGM is left alone");
+    }
+
+    /// A looped bank buffer (RE2's `SsPlay(.., 1)`) plays on past its end
+    /// until it is stopped, a full pool never gives it up, and the bank's
+    /// next cue restarts it as a one-shot.
+    #[test]
+    fn a_looped_bank_buffer_plays_until_it_is_stopped() {
+        let (looped, other) = (sfx_bank_key(2, 0x2f), sfx_bank_key(2, 0x0d));
+        let mut state = MixState::new();
+        state.play_bank_loop(looped, vec![1000i16; 8], None, None);
+        state.play_sfx_on_bank(other, vec![1000i16; 8], 1.0, 0.0);
+        let mut out = Vec::new();
+        state.render(64, &mut out);
+        assert_eq!(state.active_sfx(), 1, "the one-shot ended, the loop plays");
+        // More cues than the pool holds: the loop is not the one given up.
+        for slot in 0..MAX_SFX_VOICES as u8 + 4 {
+            state.play_sfx_on_bank(sfx_bank_key(1, slot), vec![1000i16; 1024], 1.0, 0.0);
+        }
+        state.render(8, &mut out);
+        state.stop_sfx_table(1);
+        assert_eq!(state.active_sfx(), 1, "the other table's cues are stopped");
+        state.render(64, &mut out);
+        assert_eq!(state.active_sfx(), 1);
+        // Another bank's stop leaves it, its own ends it.
+        state.stop_sfx_bank(other);
+        assert_eq!(state.active_sfx(), 1);
+        state.stop_sfx_bank(looped);
+        assert_eq!(state.active_sfx(), 0);
+        // Played again without the flag, the buffer runs once.
+        state.play_bank_loop(looped, vec![1000i16; 8], None, None);
+        state.play_sfx_on_bank(looped, vec![1000i16; 8], 1.0, 0.0);
+        state.render(64, &mut out);
+        assert_eq!(state.active_sfx(), 0);
+        // The table's unload stops a loop too.
+        state.play_bank_loop(looped, vec![1000i16; 8], None, None);
+        state.stop_sfx_table(2);
+        assert_eq!(state.active_sfx(), 0);
     }
 
     #[test]

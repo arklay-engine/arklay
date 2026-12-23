@@ -19709,7 +19709,8 @@ impl Re2Sounds {
     }
 
     /// `scenario` picks the room's folder; `player`, `pPl.Id`, the core
-    /// bank (`Snd_load_core`).
+    /// bank (`Snd_load_core`). Returns whether the room's own bank was
+    /// loaded for another room than the last (`Snd_room_load`).
     fn load(
         &mut self,
         pack: &Pack,
@@ -19718,12 +19719,15 @@ impl Re2Sounds {
         player: u8,
         weapon: u8,
         enemy: Option<u8>,
-    ) {
+    ) -> bool {
         use crate::se2;
         let key = (id, scenario, player, weapon, enemy);
         if self.loaded == Some(key) {
-            return;
+            return false;
         }
+        let room = self
+            .loaded
+            .is_none_or(|last| (last.0, last.1) != (id, scenario));
         self.loaded = Some(key);
         let folder = format!("room/{}{:02x}{}", id.stage_char(), id.room, scenario);
         let edh = pack
@@ -19750,6 +19754,7 @@ impl Re2Sounds {
                 .unwrap_or(0);
             self.banks.load_enemy(pack, enemy, reverb);
         }
+        room
     }
 
     /// The sound in `kind`'s `slot`: the PC bank's WAV, or for a room with none
@@ -19774,6 +19779,17 @@ impl Re2Sounds {
     }
 }
 
+/// Which of the original's functions plays a sound: `Snd_se_on` (a script's
+/// `se_on`, the weapon's and the effects'), with its cases by room and slot;
+/// `Snd_se_enem`, without them and with its own levels; or `Snd_se_walk`,
+/// which makes its `SsPlay` itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SoundBy {
+    SeOn,
+    Enem,
+    Walk,
+}
+
 /// One tick's sounds of an RE2 room: `se_on`'s, the player's footsteps
 /// (`Snd_se_walk`), the weapon's and the effects'.
 #[allow(clippy::too_many_arguments)]
@@ -19793,7 +19809,7 @@ fn play_re2_sounds(
     let weapon = player.take_sounds();
     let effects = std::mem::take(&mut game.re2.effect_sounds);
     let character = u8::from(game.re2.flag(1, crate::scd2::host::STATUS_PLAYER));
-    sounds.load(
+    let room_loaded = sounds.load(
         pack,
         game.id,
         character,
@@ -19801,9 +19817,16 @@ fn play_re2_sounds(
         game.re2_weapon().id,
         game.re2.enemy_bank,
     );
+    // `Snd_room_load`'s `SsUnloadGroup(2)` releases the last room's buffers:
+    // what still played of them stops, a loop `Snd_se_on` started with them.
+    if room_loaded && let Some(mixer) = music.as_mut() {
+        mixer.stop_sfx_table(Kind::Room.index() as u8);
+    }
+    let cut_index = cut;
     let Some(cut) = room.cuts.get(cut) else {
         return;
     };
+    let extreme = game.re2.flag(0, crate::scd2::host::FG_SYSTEM_EXTREME);
     let mut played = std::mem::take(&mut sounds.played);
     // After the room's `rbj_reset` the room bank's table and tones are read
     // where `Replace_rdt` left their pointers, when the room has a bank.
@@ -19812,36 +19835,32 @@ fn play_re2_sounds(
         .room_sound
         .clone()
         .filter(|_| sounds.banks.has_table(Kind::Room));
-    // `forced` is a level `Snd_se_on` sets itself: the trace logs it, and the
-    // sound plays at full volume, whatever the bank's table says.
     // `Snd_se_3D` places a sound from `scd_var_cut` as it is when the sound
     // starts: a script's `cut_chg` moves it for every sound after it.
     let re2 = &game.re2;
     let game_id = game.id;
-    // `enemy`: played by `Snd_se_enem`, without `Snd_se_on`'s room levels.
-    let mut play = |id: SoundId,
-                    pos: [i32; 3],
-                    forced: Option<(u16, i32)>,
-                    placed: Option<u8>,
-                    enemy: bool| {
+    let mut play = |id: SoundId, pos: [i32; 3], placed: Option<u8>, by: SoundBy| {
         // The results' room: its level is logged, and nothing is heard.
         if id.kind == Kind::Room
             && let Some(level) = sounds.results_room_level(id.slot)
         {
             played.push((id.kind.index() as u8, id.slot, level, 0));
-            return None;
+            return;
         }
         let cut = re2
             .placement_cut(placed)
             .and_then(|placed| room.cuts.get(usize::from(placed)))
             .unwrap_or(cut);
-        let (id, level) = se2::room_case(game_id.stage, game_id.room, re2.pl_id, id);
+        // `Snd_se_on`'s cases test `scd_var_stage`, which a letter stage's
+        // room shares with the stage it is a file of.
+        let stage = game_id.re2_stage();
+        let extreme_cut = extreme.then(|| re2.placement_cut(placed).map_or(cut_index, usize::from));
+        let (id, level) = se2::room_case(stage, game_id.room, extreme_cut, re2.pl_id, id);
         let stale = room_sound.as_mut().filter(|_| id.kind == Kind::Room);
-        let tone_volume = match (forced, stale) {
-            (Some((volume, _)), _) => volume,
-            (None, Some(stale)) => {
+        let tone_volume = match stale {
+            Some(stale) => {
                 if !stale.plays(id.slot) {
-                    return None;
+                    return;
                 }
                 // `Snd_se_on` writes its own level into the tone before it
                 // reads it.
@@ -19856,11 +19875,12 @@ fn play_re2_sounds(
                     se2::unplaced_level,
                 )
             }
-            (None, None) => u16::from(sounds.banks.volume(id.kind, id.slot)?),
+            None => match sounds.banks.volume(id.kind, id.slot) {
+                Some(volume) => u16::from(volume),
+                None => return,
+            },
         };
-        let (volume, pan) = if let Some(level) = forced {
-            level
-        } else if id.positional {
+        let (volume, pan) = if id.positional {
             let (mut volume, pan) = se2::place(cut.pos, cut.look_at, pos, re2.mono);
             let ear = [pos[0], pos[1] - 0x5DC, pos[2]];
             if id.muffled
@@ -19880,8 +19900,8 @@ fn play_re2_sounds(
                 u16::from(se2::positional_volume(
                     volume,
                     louder,
-                    enemy,
-                    game_id.stage,
+                    by == SoundBy::Enem,
+                    stage,
                     game_id.room,
                     id.slot,
                 )),
@@ -19892,66 +19912,62 @@ fn play_re2_sounds(
         } else {
             (tone_volume, 0)
         };
-        played.push((id.kind.index() as u8, id.slot, volume, pan));
-        let logged = Some((volume, pan));
-        let Some(mixer) = music.as_mut() else {
-            return logged;
-        };
-        let Some(wav) = sounds.wav(cache, pack, id.kind, id.slot) else {
-            return logged;
-        };
-        // `SsSetVol` plays a level past 0x7F (a sign-extended byte) at full.
-        let gain = if forced.is_some() {
-            0x7f
+        // `Snd_se_on`'s room cases around the sound's own `SsPlay`
+        // (`se2::room_play`). Each `SsPlay` is logged with the level and
+        // pan `Vol_3D` holds, the sound's own.
+        let cases = if by == SoundBy::SeOn {
+            se2::room_play(stage, game_id.room, id)
         } else {
-            volume.min(0x7f) as u8
+            se2::RoomPlay::default()
         };
-        mixer.play_sfx_on_bank(
-            sfx_bank_key(id.kind.index() as u8, id.slot),
-            wav,
-            se2::volume_gain(gain),
-            sfx::pan_from_raw(pan * 0x17),
-        );
-        logged
-    };
-    let room_200 = (game.id.stage, game.id.room) == (2, 0);
-    let room_408 = (game.id.stage, game.id.room) == (4, 8);
-    for request in requests {
-        if room_408 && request.id.kind == Kind::Room && request.id.slot == 0xF {
-            // `Snd_se_on`'s case for room 408: `SsPlay(2, 0x2F, 1)` starts
-            // slot 0x2F first, at the full level nothing else sets for it,
-            // from the centre. Its loop, and its stop on slot 0xE or 0x10,
-            // aren't ported.
-            play(
-                SoundId {
-                    slot: 0x2F,
-                    positional: false,
-                    ..request.id
-                },
-                request.pos,
-                Some((0x7F, 0)),
-                request.cut,
-                false,
-            );
+        let kind = id.kind.index() as u8;
+        if let Some(slot) = cases.before {
+            played.push((kind, slot, volume, pan));
         }
-        let logged = play(request.id, request.pos, None, request.cut, request.enemy);
-        if room_200 && request.id.kind == Kind::Room && request.id.slot == 0x12 {
-            // `Snd_se_on`'s case for room 200 (`0x4EDC77`): slot 0x13 starts
-            // with 0x12 at full volume from the centre, the computer's door
-            // shots. `SsPlay` logs the level 0x12 left.
-            if let Some(level) = logged {
-                play(
-                    SoundId {
-                        slot: 0x13,
-                        ..request.id
-                    },
-                    request.pos,
-                    Some(level),
-                    request.cut,
-                    false,
-                );
+        played.push((kind, id.slot, volume, pan));
+        if let Some((slot, _)) = cases.after {
+            played.push((kind, slot, volume, pan));
+        }
+        let Some(mixer) = music.as_mut() else {
+            return;
+        };
+        // A slot started as a loop first plays at what its buffer holds:
+        // nothing sets its level or pan.
+        if let Some(slot) = cases.before
+            && let Some(wav) = sounds.wav(cache, pack, id.kind, slot)
+        {
+            mixer.play_bank_loop(sfx_bank_key(kind, slot), wav, None, None);
+        }
+        // `SsSetVol` plays a level past 0x7F (a sign-extended byte) at full.
+        let gain = se2::volume_gain(volume.min(0x7f) as u8);
+        if let Some(wav) = sounds.wav(cache, pack, id.kind, id.slot) {
+            let bank = sfx_bank_key(kind, id.slot);
+            let pan = sfx::pan_from_raw(pan * 0x17);
+            if cases.looped {
+                mixer.play_bank_loop(bank, wav, Some(gain), Some(pan));
+            } else {
+                mixer.play_sfx_on_bank(bank, wav, gain, pan);
             }
         }
+        // A slot played after it: `SsSetVol` with 0x7F or the sound's own
+        // level, and `SsSetPan` with 0.
+        if let Some((slot, full)) = cases.after
+            && let Some(wav) = sounds.wav(cache, pack, id.kind, slot)
+        {
+            let gain = if full { se2::volume_gain(0x7f) } else { gain };
+            mixer.play_sfx_on_bank(sfx_bank_key(kind, slot), wav, gain, sfx::pan_from_raw(0));
+        }
+        if let Some(slot) = cases.stop {
+            mixer.stop_sfx_bank(sfx_bank_key(kind, slot));
+        }
+    };
+    for request in requests {
+        let by = if request.enemy {
+            SoundBy::Enem
+        } else {
+            SoundBy::SeOn
+        };
+        play(request.id, request.pos, request.cut, by);
     }
     // `Snd_se_walk` reads the player's `Floor`, which the stairs step at their
     // start rather than with the height.
@@ -19962,8 +19978,7 @@ fn play_re2_sounds(
             se2::footstep_sound(&room.footstep_zones, &footstep, floor, on_object),
             footstep.pos,
             None,
-            None,
-            false,
+            SoundBy::Walk,
         );
     }
     for sound in weapon {
@@ -19973,10 +19988,10 @@ fn play_re2_sounds(
             positional: true,
             muffled: true,
         };
-        play(id, sound.pos, None, None, false);
+        play(id, sound.pos, None, SoundBy::SeOn);
     }
     for request in effects {
-        play(request.id, request.pos, None, request.cut, false);
+        play(request.id, request.pos, request.cut, SoundBy::SeOn);
     }
     sounds.played = played;
     if room_sound.is_some() {
@@ -40241,6 +40256,73 @@ mod tests {
                 .iter()
                 .all(|sound| sound.1 != 0x2F)
         );
+    }
+
+    /// `Snd_se_on`'s cases for room 601, the turntable's ride
+    /// (`se_601_turntable`): slot 0xD starts slot 0x2F as a loop first, both
+    /// logged at 0xD's level, and slot 0xE stops it after its own sound.
+    /// A loop still running when the room is left stops with the room's
+    /// buffers (`Snd_room_load`'s `SsUnloadGroup`). Room 21A's slot 0xE
+    /// plays slot 10 after it.
+    #[test]
+    fn re2_room_601s_slot_13_starts_a_loop_that_slot_14_stops() {
+        let wav = voice_wav_bytes(&[1000; 64]);
+        let sounds: Vec<(&str, Vec<u8>)> = [
+            "sound/room/601/0d.wav",
+            "sound/room/601/0e.wav",
+            "sound/room/601/2f.wav",
+            "sound/room/21a/0e.wav",
+            "sound/room/21a/0a.wav",
+        ]
+        .into_iter()
+        .map(|name| (name, wav.clone()))
+        .collect();
+        let dir = TempDir::new();
+        let (pack, a, _) = two_room_door_pack_with(&dir, &sounds);
+        let mut session = fading_door_session(&pack, a);
+        let played = |session: &mut GameSession, room: &str, slot: u32| {
+            session.game.id = RoomId::parse(room).unwrap();
+            let request = crate::scd2::host::SoundRequest::new(
+                crate::se2::SoundId::decode(0x0200_0000 | slot << 16).unwrap(),
+                [0; 3],
+            );
+            session.game.re2.sounds.push(request);
+            session.re2_sounds.played.clear();
+            play_re2_sounds(
+                &mut session.music,
+                &mut session.sfx_cache,
+                &mut session.re2_sounds,
+                &pack,
+                &session.loaded.room,
+                &mut session.game,
+                &mut session.player,
+                0,
+            );
+            session.re2_sounds.played.clone()
+        };
+        // Past every buffer's end: only a loop still sounds.
+        let sounding = |session: &mut GameSession| {
+            let mixer = session.music.as_mut().unwrap();
+            mixer.render_for_test(4096);
+            mixer.active_sfx()
+        };
+        assert_eq!(
+            played(&mut session, "6010", 0xD),
+            [(2, 0x2F, 0x7F, 0), (2, 0xD, 0x7F, 0)]
+        );
+        assert_eq!(sounding(&mut session), 1, "slot 0x2F loops");
+        assert_eq!(played(&mut session, "6010", 0xE), [(2, 0xE, 0x7F, 0)]);
+        assert_eq!(session.music.as_ref().unwrap().active_sfx(), 1, "0xE");
+        assert_eq!(sounding(&mut session), 0, "the loop is stopped");
+        // Left running, it stops when the next room's bank loads.
+        played(&mut session, "6010", 0xD);
+        assert_eq!(sounding(&mut session), 1);
+        assert_eq!(
+            played(&mut session, "21A0", 0xE),
+            [(2, 0xE, 0x7F, 0), (2, 10, 0x7F, 0)]
+        );
+        assert_eq!(session.music.as_ref().unwrap().active_sfx(), 2);
+        assert_eq!(sounding(&mut session), 0);
     }
 
     /// After a room's `rbj_reset`, `Snd_se_on` reads the room bank's table

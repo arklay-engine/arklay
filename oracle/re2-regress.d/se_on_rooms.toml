@@ -1,0 +1,19 @@
+# `Snd_se_on`'s (0x4ED950) cases by room and slot (#1159): the loops it starts and stops, and the sounds it adds.
+# Each run is recorded with sound, since only then does the original reach `SsPlay`.
+
+# Room 601's turntable: the panel's question (area 3, `main_06`) answered yes, and the ride (`main_02`, with
+# `main_04`'s shakes from anywhere but 606). `se_on(2, 13)` starts slot 0x2F as a loop before slot 0xD
+# (`SsPlay(2, 0x2f, 1)` at 0x4EDC13), and `se_on(2, 14)` stops it after its own sound (`SsStopGroup(2, 0x2f)`).
+[[run]]
+name = "se_601_turntable"
+room = "601"
+input = "se_601_turntable.txt"
+input_shift = 344
+ticks = 1200
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce"
+frames = [360, 1199]
+frame_stride = 8
+setup = { pos = [-20880, 0, -25920], angle = 4064, health = 200, rnd = 6114, camera = 0 }
+requires = ["snd has 2:2f", "snd has 2:d", "snd has 2:e"]
+expect = "match"
+record = "--warp 601:-20880:0:-25920:4064:0 --life 200"
