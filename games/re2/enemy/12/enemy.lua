@@ -2,7 +2,7 @@
 
 local zombie = require("/lib/zombie")
 
-local VARIANT <const> = { init_draws = 2 }
+local VARIANT <const> = { looks = true }
 
 function update(e)
     zombie.run(e, VARIANT)

@@ -1841,8 +1841,12 @@ local function init(e, v)
         e:clip(0, 0, 0)
         e:joint_bank(ROOM, 0x100)
     end
-    for _ = 1, v.init_draws or 0 do
-        e:rnd()
+    if v.looks then
+        -- Zombie 0x12: an odd draw is its other head, an even one its other
+        -- clothes and hands.
+        local head = e:rnd() & 1
+        local clothes = ~e:rnd() & 1
+        e:set_skin(1 + head + (clothes << 1))
     end
     if v.skins then
         local model_type = e:model_type()

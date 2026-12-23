@@ -143,6 +143,37 @@ fn model_candidates(id: u8, player: u8) -> Vec<String> {
     Vec::new()
 }
 
+/// `Em10_Init`'s `Texture_Move`s on a zombie's parts, whose page's number is
+/// also its palette row's.
+///
+/// - Zombie 0x12's `skin` is two bits. Bit 0 is its other head: part 8 on
+///   page 2. Bit 1 is its other clothes: the hands (11 and 14) on page 2 and
+///   every other part but the head and the spare 15 on page 3.
+/// - The others' is how many pages past its own the clothes are, which are
+///   what isn't on page 0, the head and the hands all of them share.
+fn wear_skin(id: u8, skin: u8, model: &mut Emd) -> Result<(), String> {
+    let objects = &mut model.mesh.objects;
+    if id == 0x12 {
+        for (part, object) in objects.iter_mut().enumerate() {
+            let page = match part {
+                8 if skin & 1 != 0 => 2,
+                11 | 14 if skin & 2 != 0 => 2,
+                0..=7 | 9 | 10 | 12 | 13 | 16 if skin & 2 != 0 => 3,
+                _ => continue,
+            };
+            object.texture_move(page, &model.texture)?;
+        }
+        return Ok(());
+    }
+    for prim in objects.iter_mut().flat_map(|object| &mut object.prims) {
+        if prim.tsb & 0xF != 0 {
+            prim.tsb += u16::from(skin);
+            prim.clut += u16::from(skin) << 6;
+        }
+    }
+    Ok(())
+}
+
 impl EntityModelCache {
     /// The keyframe table of entity `(id, player)`, built once per loaded
     /// model and shared with the animation clocks.
@@ -175,10 +206,8 @@ impl EntityModelCache {
         Some(set)
     }
 
-    /// The parsed model for entity `(id, player)`, loading it from the pack on
-    /// first use. Ids outside the dispatchable range yield `None` without a
-    /// warning.
-    /// [`Self::get`] with `Em10_Init`'s `Texture_Move`.
+    /// [`Self::get`] with `Em10_Init`'s `Texture_Move`s for `skin`
+    /// (`wear_skin`).
     pub fn get_skinned(&mut self, pack: &Pack, id: u8, player: u8, skin: u8) -> Option<Arc<Emd>> {
         let model = self.get(pack, id, player)?;
         if skin == 0 {
@@ -188,15 +217,9 @@ impl EntityModelCache {
             return Some(Arc::clone(skinned));
         }
         let mut skinned = (*model).clone();
-        for object in &mut skinned.mesh.objects {
-            for prim in &mut object.prims {
-                // The texture's columns are the clothes, each on its own palette;
-                // the first is the head that all of them share.
-                if prim.tsb & 0xF != 0 {
-                    prim.tsb += u16::from(skin);
-                    prim.clut += u16::from(skin) << 6;
-                }
-            }
+        if let Err(err) = wear_skin(id, skin, &mut skinned) {
+            crate::warning!("warning: enemy {id:#04x} keeps its first textures: {err}");
+            skinned = (*model).clone();
         }
         let skinned = Arc::new(skinned);
         self.skins
@@ -204,6 +227,9 @@ impl EntityModelCache {
         Some(skinned)
     }
 
+    /// The parsed model for entity `(id, player)`, loading it from the pack on
+    /// first use. Ids outside the dispatchable range yield `None` without a
+    /// warning.
     pub fn get(&mut self, pack: &Pack, id: u8, player: u8) -> Option<Arc<Emd>> {
         let key = (id, player & 1);
         if let Some(model) = self.models.get(&key) {
@@ -566,6 +592,59 @@ mod tests {
             morphs: Vec::new(),
             marni: None,
         }
+    }
+
+    /// Zombie 0x12's four looks and zombie 0x1F's clothes: each part's page,
+    /// with that page's palette row (`Em10_Init`, 0x451A80).
+    #[test]
+    fn a_zombies_skin_moves_its_parts_to_other_pages() {
+        let prim = |page: u16| crate::model::TmdPrim {
+            vertices: [0; 3],
+            normals: [0; 3],
+            uv: [[0; 2]; 3],
+            clut: (480 + page) << 6,
+            tsb: 0x80 | page,
+            textured: true,
+            blend: false,
+            mix: crate::model::PacketMix::default(),
+            raw_y: false,
+            flat_color: None,
+            quad: None,
+            uv_nudge: [0; 3],
+        };
+        // As both models have them: the head, the hands and the spare on page
+        // 0, the rest on page 1.
+        let model = |pages: u32| {
+            let mut model = model_with_damage(0);
+            model.texture.width = pages * 128;
+            model.texture.height = 256;
+            model.texture.palettes = vec![[0; 4]; pages as usize * crate::model::PALETTE_ROW_LEN];
+            model.mesh.objects = (0..17)
+                .map(|part| crate::model::TmdObject {
+                    prims: vec![prim(u16::from(!matches!(part, 8 | 11 | 14 | 15)))],
+                    ..crate::model::TmdObject::default()
+                })
+                .collect();
+            model
+        };
+        let pages = |id: u8, skin: u8| -> String {
+            let mut worn = model(4);
+            wear_skin(id, skin, &mut worn).unwrap();
+            let part = |object: &crate::model::TmdObject| {
+                let page = object.prims[0].tsb & 0xF;
+                assert_eq!(object.prims[0], prim(page), "the page's own row");
+                page.to_string()
+            };
+            worn.mesh.objects.iter().map(part).collect()
+        };
+        assert_eq!(pages(0x12, 0), "11111111011011001");
+        assert_eq!(pages(0x12, 1), "11111111211011001");
+        assert_eq!(pages(0x12, 2), "33333333033233203");
+        assert_eq!(pages(0x12, 3), "33333333233233203");
+        assert_eq!(pages(0x1F, 1), "22222222022022002");
+        assert_eq!(pages(0x1F, 2), "33333333033033003");
+        // A texture without those pages can't be worn.
+        assert!(wear_skin(0x12, 1, &mut model(2)).is_err());
     }
 
     /// The damage-scratch store: a model with a second bank repoints the
