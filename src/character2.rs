@@ -1657,6 +1657,7 @@ fn set_enemy_work(
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
+                character.kage = None;
                 if let Some(zombie) = character.zombie.as_mut() {
                     zombie.start_parts_again();
                 }
@@ -6363,7 +6364,7 @@ pub(crate) mod tests {
         );
     }
 
-    fn ada(kind: u16) -> Character {
+    pub(crate) fn ada(kind: u16) -> Character {
         Character {
             id: 0x41,
             model: 0x41,

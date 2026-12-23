@@ -932,9 +932,10 @@ pub struct Zombie {
     /// they fly after the bodies have run and before the draw.
     last_draw: Vec<Option<player2::Matrix>>,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
-    /// finds an embryo's `Ground` (`Sca_ck_hit` on `kage->pPos`, part 0's
-    /// `Workm.t`) before it draws the body again, and where it draws the
-    /// shadow of a body whose `pPos` that is: an embryo's, G1's and G2's.
+    /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
+    /// `pPos` is part 0's `Workm.t`, before it draws the body again: a
+    /// zombie's, an embryo's, G1's, G2's and G4's. `None` for the others.
+    /// The shadow itself is drawn at part 0's new place.
     pub(crate) kage_pos: Option<[i32; 3]>,
     /// `Old_x`, `Old_y` and `Old_z` as `Game_loop`'s draw pass last wrote
     /// them: where the body was drawn, which a script's `pos_set` before the
@@ -1093,7 +1094,8 @@ impl Zombie {
 
     /// `Init_Parts_work`'s `Be_flg` of 1 on every part, and 0 in the words of
     /// its fall and melting (`+0x98` to `+0xa2`), for what this keeps of it:
-    /// none is loose, falls or melts, or is placed by its parent's size.
+    /// none is loose, falls or melts, or is placed by its parent's size. And
+    /// the shadow is the init's own again (`Kage_work_set`).
     pub(crate) fn start_parts_again(&mut self) {
         self.loose.clear();
         self.stretch.clear();
@@ -1102,6 +1104,11 @@ impl Zombie {
         self.melting.clear();
         self.running.clear();
         self.sizes = PartSizes::default();
+        self.shadow_half = None;
+        self.shadow_half_z = None;
+        self.shadow_color = None;
+        self.shadow_off = false;
+        self.shadow_place = None;
     }
 
     /// `Joint_trans2`'s `CompM` for a pulled arm, whose `Super` is the
@@ -4986,8 +4993,13 @@ mod tests {
         let left: Vec<u8> = zombie.loose.iter().map(|loose| loose.part).collect();
         assert_eq!(left, [4]);
         // `Init_Parts_work`, for a work taken again.
+        zombie.shadow_half = Some(640);
+        zombie.shadow_color = Some(0xC8_20C8);
+        zombie.shadow_off = true;
         zombie.start_parts_again();
         assert_eq!(zombie.loose, []);
+        assert_eq!((zombie.shadow_half, zombie.shadow_color), (None, None));
+        assert!(!zombie.shadow_off);
     }
 
     /// `Init_Parts_work` puts 1 in a part's `Be_flg` and 0 in its `+0x98` to

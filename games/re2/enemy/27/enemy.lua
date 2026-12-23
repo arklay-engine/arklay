@@ -117,7 +117,10 @@ local function init(e)
     e:joint(0x100)
     e:set_shadow(SHADOW_X, SHADOW_Z)
     e:set_var(RGB, RGB_LOADED)
+    -- A work taken again has its last life's.
     e:set_var(SHADE, RGB_LOADED)
+    e:set_var(STAIN, 0)
+    e:set_var(SHADOWLESS, 0)
     local low = e:kind() & 0xFFF
     if low == 0 or low == 1 or low == 2 then
         -- The template, the one inside a host (`Type` 1), and the ones the G

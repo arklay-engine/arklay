@@ -14877,6 +14877,18 @@ mod tests {
             assert_eq!(fade(40), ["set_added_parts(1023)"]);
         }
 
+        /// A slot taken again (the adult's spit) starts with a shadow of its
+        /// own, whatever the last embryo in it died with.
+        #[test]
+        fn a_reborn_embryo_has_a_new_shadow() {
+            let setup = "w.r = { [0] = 0, 0, 0, 0 } w.kind = 3
+                 w.vars[7] = 24 w.vars[12] = 0xC820C8 w.vars[13] = 1";
+            let (lua, log) = run(&embryo(), setup, 1, &["set_shadow"]);
+            assert_eq!(log, ["set_shadow(400,300)"]);
+            let vars: (i64, i64, i64) = eval(&lua, "return w.vars[7], w.vars[12], w.vars[13]");
+            assert_eq!(vars, (0, 0x80_8080, 0));
+        }
+
         /// The fade takes the stain's colour down with it, its green by 1 a
         /// tick and the rest by 2, each to 0 (`0x476c1b`).
         #[test]
