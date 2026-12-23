@@ -182,7 +182,7 @@ impl Quiver {
 
 /// What a bolt sees of an enemy: the slot's [`crate::weapon2::Target`], and
 /// the `Workm` of its four parts in `BYTE_0053a110`'s row, as the last draw
-/// left them.
+/// or the enemy's own move left them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Body {
     pub target: crate::weapon2::Target,

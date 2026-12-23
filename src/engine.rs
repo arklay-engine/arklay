@@ -54499,6 +54499,16 @@ proc main_00 { evt_end(0); }",
     }
 
     #[test]
+    fn a_rooms_load_draws_in_its_lickers_tongues() {
+        // The shapes' weights are in the models' data, which it loads afresh.
+        let mut game = game::GameState::default();
+        game.re2.tongue_weights[1][0] = 0x800;
+        let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert_eq!(game.re2.tongue_weights, [[0; 9]; 2]);
+    }
+
+    #[test]
     fn a_rooms_load_clears_the_script_work_before_its_init() {
         // `Sce_scheduler_set` runs `Sce_work_clr` before the init scripts.
         let scripts = crate::scd2::akscr::compile(

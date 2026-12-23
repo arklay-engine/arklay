@@ -906,7 +906,8 @@ local function die_head(e)
         blood(e, 2, 0x1F40, angle(e), 0, x, y - 400, z)
         e:set_neck_flags(1)
         -- The head flies off away from the player, dark red. Its
-        -- `Esp_kill(5, 3)` on the head isn't ported.
+        -- `Esp_kill(5, 3)` on the head isn't ported, nor what it does to part
+        -- 0 (`Be_flg`'s 0x80, with 0x40, 0, 0x1010 and 0x10 in its `Free`).
         e:blow_part(8, shot + 0x800, 400, -100, 10, 0x101040, 50)
         e:sound(2)
         e:set_died()

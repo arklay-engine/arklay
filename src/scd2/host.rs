@@ -246,9 +246,14 @@ pub struct Re2State {
     /// (`set_re2_root_stack`), and a save doesn't hold it.
     pub root_stack: crate::zombie2::RootStack,
     /// `DWORD_006894f8`: the `Work_no` of the licker whose tongue is out.
+    /// `Em_24`'s own is `DWORD_00689538`, but no room has both kinds.
     pub tongue_owner: u8,
     /// How far the tongue's shapes are blended in in the data of the lickers'
-    /// two models, `Em_22`'s and `Em_24`'s, which a room loads afresh.
+    /// two models, `Em_22`'s and `Em_24`'s, which a room loads afresh. (In the
+    /// original each `Emd_load` is its own copy, and `Sce_em_set` loads again
+    /// when the enemy set just before had another id. No room sets both ids,
+    /// and only 204's scripts set a licker after another enemy: a copy for
+    /// each id is enough so far.)
     pub tongue_weights: [crate::zombie2::licker::TongueWeights; 2],
     /// `BYTE_00689610`: `Em_2D`'s wait before the next wake groan.
     pub em2d_groan: u8,

@@ -112,6 +112,15 @@ pub fn before(
 }
 
 impl Licker {
+    /// One whose tongue is about to come out through its shapes.
+    #[cfg(test)]
+    pub(crate) fn tongue_out() -> Self {
+        Self {
+            tongue: 3,
+            ..Self::default()
+        }
+    }
+
     /// `Em22_before` runs after the move and before this tick's
     /// `Joint_trans2`: its drool is on part 9 as the last draw left it, or
     /// the body before it has been drawn.
@@ -500,11 +509,7 @@ mod tests {
     #[test]
     fn two_tongues_out_at_once_share_their_shapes() {
         let mut weights = TongueWeights::default();
-        let out = || Licker {
-            tongue: 3,
-            ..Licker::default()
-        };
-        let (mut first, mut second) = (out(), out());
+        let (mut first, mut second) = (Licker::tongue_out(), Licker::tongue_out());
         let mut shown = [0; 2];
         for tick in 0..20 {
             first.step_tongue(&mut weights);

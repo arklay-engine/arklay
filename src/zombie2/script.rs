@@ -7561,10 +7561,10 @@ mod tests {
         }
 
         /// `Em10Dm05` with every draw odd tears off a leg and the hips: parts
-        /// 3, 5 and 6 drop where they are, dark red, and what hangs from them
-        /// (4 and 7) is gone.
+        /// 3, 5 and 6 rise 10 a tick from where they are, dark red, and what
+        /// hangs from them (4 and 7) is gone.
         #[test]
-        fn torn_legs_drop_and_stay_in_play() {
+        fn torn_legs_rise_off_the_body() {
             let setup = "w.r = { [0] = 3, 5, 0, 0 }; w.no = 0; \
                          w.rnds = { 1, 1, 1, 1, 1, 1, 1, 1 }";
             assert_eq!(
