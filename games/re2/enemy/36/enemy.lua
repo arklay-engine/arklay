@@ -563,10 +563,10 @@ end
 
 -- `HITBLOOD`: a shot's blood where its line meets the body's front, from a
 -- player who faces it (not for the flamethrower, weapon 0x10, nor the
--- rounds, 9 to 12): two drops, the second 500 further in, at a height by
--- `Damage_no`'s third, between the car's sides; the knife's are at the
--- player's part 11. Five `Rnd`s. Whether the shot was at the core, in the
--- middle of the car.
+-- rounds, 9 to 12): two drops, the second 500 further in, 1400 up (the
+-- heights by `Damage_no`'s third go to a vector nothing reads), between the
+-- car's sides; the knife's are at the player's part 11. Five `Rnd`s.
+-- Whether the shot was at the core, in the middle of the car.
 local function shot_blood(e, weapon)
     local ahead, _, across = e:rot_apply(0, e:player_angle(), 0, 0x1000, 0, 0)
     ahead, across = i16(ahead), i16(across)
@@ -575,8 +575,7 @@ local function shot_blood(e, weapon)
     end
     local body_x = e:pos()
     local px, _, pz = e:player_pos()
-    local third = e:damage_no() % 3
-    local y = third == 0 and -700 or third == 2 and -2000 or -1400
+    local y = -1400
     local x = i16(body_x + 0xC6F)
     local z = i16(tdiv((body_x - px + 0xC6F) * across, ahead) + pz)
     if z > -20500 then

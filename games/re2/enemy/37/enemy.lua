@@ -677,7 +677,7 @@ end
 -- and, past half out, on one of clips 17 to 20, and full out lets go of
 -- the body and writhes on clip 17 or 18 for 100 to 131 ticks (step 3).
 -- Then, on clip 19 or 20, it falls, faster by 2 a tick, and bounces off
--- the floor (a height of -50) four times, each a sixteenth as high, with
+-- the floor (a height of -50) four times, each a sixteenth as fast, with
 -- sound 1 (step 4); lies for 150 ticks, darkening every fourth (step 5);
 -- and on one of clips 9 to 11 shrinks by 6 a tick, darkening, until its
 -- blend runs down to 0x40 (step 6), its first part flatter by 0x20 a tick

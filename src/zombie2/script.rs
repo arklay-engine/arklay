@@ -16213,6 +16213,30 @@ mod tests {
             assert_eq!(at[..4], [1, 0, 0, 0]);
         }
 
+        /// A lash stuck in the car: its step 6 takes `Be_flg`'s `0x800`
+        /// from part 1, so the draw puts it its whole way from part 0
+        /// whatever the length, and step 9 gives it back once the lash is
+        /// let out to its length again.
+        #[test]
+        fn a_stuck_lashs_second_part_is_its_whole_way_out() {
+            let whole = |setup: &str| {
+                let start = "w.vars[0] = 1 w.vars[1] = 1 w.vars[9] = 12192 w.vars[10] = 0x1000
+                             PART_Z = { [0] = 0x200, 0x100, 0x100, 0x61 } w.timers[0] = 8
+                             w.timers[2] = 1 CDIR = { 5, 9 } ";
+                let (lua, log) = arm(&[start, setup].concat(), 1, &["stretch_part(1"]);
+                (eval::<i64>(&lua, "return w.vars[14] or 0"), log[0].clone())
+            };
+            let all = "stretch_part(1,4096,4096,4096)".to_string();
+            let struck = "w.r = { [0] = 1, 11, 6, 0 } POS = { 5024, 0, 0 }";
+            assert_eq!(whole(struck), (1, all.clone()));
+            let out = "w.r = { [0] = 1, 11, 9, 0 } w.vars[2] = 1 w.vars[14] = 1 ";
+            assert_eq!(whole(&[out, "w.vars[4] = 0xE00"].concat()), (1, all));
+            assert_eq!(
+                whole(&[out, "w.vars[4] = 0xE00 w.vars[10] = 0xE40"].concat()),
+                (0, "stretch_part(1,3648,4096,4096)".to_string())
+            );
+        }
+
         /// The lash grows out as the whip does: on clip 0 faster by 8 a
         /// tick and, past 0xc00, on clip 2 faster by 0x10, swinging down
         /// by `Timer1`, which falls by 4 a tick but on clip 2; at 0x1000 it
@@ -16417,14 +16441,34 @@ mod tests {
                 ]
             );
             assert_eq!(eval::<i64>(&lua, "return w.drawn"), 7);
+            // The knife's, by the hand that holds it, has no sound.
+            let knife = "function e:player_part_point() return 1, 2, -23000 end ";
+            let slash = [
+                &hit.replace("2, 6, 0, 0", "2, 1, 0, 0"),
+                FACING,
+                places,
+                knife,
+            ]
+            .concat();
+            let (_, log) = body(&slash, 1, &["call_effect", "sound"]);
+            assert_eq!(
+                log,
+                [
+                    "call_effect(0,1,8112,0,8183,-1400,-23000)",
+                    "call_effect(0,0,8116,0,8683,-1400,-22875)",
+                    "call_effect(0,0,8144,0,7700,-1500,-23400)",
+                    "call_effect(0,1,8152,0,7700,-1500,-23400)",
+                ]
+            );
         }
 
-        /// `HITBLOOD`'s place: 0xc6f ahead of the body, at -700, -1400 or
-        /// -2000 by `Damage_no`'s third, where the player's line of fire
-        /// crosses, kept between the car's sides (-26000 and -20500); the
-        /// knife's is at the player's part 11. A shot off the car's middle
-        /// isn't at the core. The flamethrower, the rounds and a player
-        /// who doesn't face it draw no blood.
+        /// `HITBLOOD`'s place: 0xc6f ahead of the body and 1400 up
+        /// whatever `Damage_no` is (`Em36_Damage` writes the heights by
+        /// its third to a vector it doesn't pass on), where the player's
+        /// line of fire crosses, kept between the car's sides (-26000 and
+        /// -20500); the knife's is at the player's part 11. A shot off
+        /// the car's middle isn't at the core. The flamethrower, the
+        /// rounds and a player who doesn't face it draw no blood.
         #[test]
         fn a_shots_blood_is_where_its_line_meets_the_bodys_front() {
             let shot = |weapon: u8, more: &str| {
@@ -16437,14 +16481,8 @@ mod tests {
             };
             let first = |weapon: u8, more: &str| shot(weapon, more).0[0].clone();
             assert_eq!(first(6, ""), "call_effect(0,0,8096,0,8183,-1400,-23570)");
-            assert_eq!(
-                first(6, "w.damage_no = 3"),
-                "call_effect(0,0,8096,0,8183,-700,-23570)"
-            );
-            assert_eq!(
-                first(6, "w.damage_no = 5"),
-                "call_effect(0,0,8096,0,8183,-2000,-23570)"
-            );
+            assert_eq!(first(6, "w.damage_no = 3"), first(6, ""));
+            assert_eq!(first(6, "w.damage_no = 5"), first(6, ""));
             // Off to a side, the line is kept inside the car, and the core
             // isn't bled: two drops and five `Rnd`s.
             let (log, drawn) = shot(6, "PL = { 15000, 0, -10000 }");
@@ -16629,6 +16667,35 @@ mod tests {
             assert!(log.is_empty());
             let state: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], w.drawn }");
             assert_eq!(state, [3, 0, 0, 0]);
+            // The shot that kills shows what a hit does: its blood, the
+            // core's and sound 8.
+            let places = "POS = { 5000, 0, -23400 } PL = { 15000, 0, -23570 } w.damage_no = 4
+                          w.vars[22] = 7200 w.vars[23] = -23400
+                          w.draws = { 1, 2, 3, 4, 5, 6, 7, 1, 2, 3 } ";
+            let (lua, log) = body(
+                &[&kill, FACING, places].concat(),
+                1,
+                &["call_effect", "sound"],
+            );
+            assert_eq!(
+                log,
+                [
+                    "call_effect(0,1,8112,0,8183,-1400,-23570)",
+                    "call_effect(0,0,8116,0,8683,-1400,-23445)",
+                    "call_effect(0,0,8144,0,7700,-1500,-23400)",
+                    "call_effect(0,1,8152,0,7700,-1500,-23400)",
+                    "sound(8)",
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.drawn"), 10);
+            // A kill in the flinch: the flinch plays on from its step.
+            let flinching = "w.r = { [0] = 3, 6, 0, 0 } LAST = { [0] = 2, 6, 1, 0 } FLAGS = 2
+                             w.life = -100 w.vars[1] = 1";
+            let names = ["clip", "joint", "spd", "add_speed_xz", "set_sce_free"];
+            let (lua, log) = body(flinching, 1, &names);
+            assert_eq!(log, ["spd()", "joint(128)", "add_speed_xz()"]);
+            let state: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], FLAGS, w.life }");
+            assert_eq!(state, [2, 6, 1, 6, 0]);
         }
 
         /// The death proper: `Sce_free0`'s bit 1, a life of -1, clip 6,

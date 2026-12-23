@@ -964,6 +964,12 @@ impl Zombie {
         let loose = self.loose.iter().map(|part| (part.part, part.matrix));
         let detached: Vec<_> = pulled.chain(thrown).chain(head).chain(loose).collect();
         let drawn = self.pose_tree.compose_drawn(&detached, hidden, &self.drawn);
+        // What the parts hung on the body's own had: a hidden one keeps it.
+        let own_last: Vec<_> = self
+            .own_hung
+            .iter()
+            .map(|&(part, ..)| self.drawn.get(usize::from(part)).copied().flatten())
+            .collect();
         // A hung part is off the skeleton: [`Self::draw_hung`] draws it.
         let hung = self.hung.and_then(|hung| {
             let part = usize::from(hung.part);
@@ -976,19 +982,29 @@ impl Zombie {
             }
             self.drawn[part] = Some(matrix);
         }
-        for &(part, on, at) in &self.own_hung {
-            let (part, on) = (usize::from(part), usize::from(on));
-            let Some(parent) = self.drawn.get(on).copied().flatten() else {
+        for (&(part, on, at), last) in self.own_hung.iter().zip(own_last) {
+            // One off the body is where that left it.
+            if detached.iter().any(|&(off, _)| off == part) {
                 continue;
+            }
+            let (part, on) = (usize::from(part), usize::from(on));
+            let matrix = if part < 32 && hidden & (1 << part) != 0 {
+                last
+            } else {
+                let local = player2::Matrix {
+                    m: player2::rot_matrix([0; 3]),
+                    t: at,
+                };
+                let parent = self.drawn.get(on).copied().flatten();
+                parent.map(|parent| parent.comp(&local))
             };
-            let local = player2::Matrix {
-                m: player2::rot_matrix([0; 3]),
-                t: at,
+            let Some(matrix) = matrix else {
+                continue;
             };
             if self.drawn.len() <= part {
                 self.drawn.resize(part + 1, None);
             }
-            self.drawn[part] = Some(parent.comp(&local));
+            self.drawn[part] = Some(matrix);
         }
     }
 
@@ -4008,6 +4024,8 @@ mod tests {
     /// The draw composes a part hung on one of the body's own from that
     /// part's `Workm`, unturned, at its place there, and one hung on that
     /// from it in turn; a part hung on one the draw hasn't placed is left.
+    /// A hidden one (`Joint_trans2` passes a part without `Be_flg`'s bit 0)
+    /// keeps the `Workm` it had, which the parts hung on it go on from.
     #[test]
     fn the_draw_composes_parts_hung_on_the_bodys_own() {
         let mut zombie = Zombie {
@@ -4030,6 +4048,13 @@ mod tests {
         zombie.move_parts([10, 0, 0], 0);
         assert_eq!(at_part(&zombie, 2), Some([1110, 150, -200]));
         assert_eq!(at_part(&zombie, 4), Some([1111, 152, -197]));
+        zombie.own_hung[1].2 = [2, 2, 3];
+        zombie.move_parts([5, 0, 0], 1 << 2);
+        assert_eq!(at_part(&zombie, 0), Some([1015, 0, -500]));
+        assert_eq!(at_part(&zombie, 2), Some([1110, 150, -200]));
+        assert_eq!(at_part(&zombie, 4), Some([1112, 152, -197]));
+        zombie.move_parts([0; 3], 0);
+        assert_eq!(at_part(&zombie, 2), Some([1115, 150, -200]));
     }
 
     fn at_part(zombie: &Zombie, part: usize) -> Option<[i32; 3]> {
