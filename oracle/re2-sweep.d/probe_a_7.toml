@@ -72,10 +72,8 @@ frames = [344, 775]
 setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:2"]
 record = "--rush 328 --warp 702:-10020:0:-13773:2068:0"
-expect = { tick = 344, fields = ["esp81", "esp82", "esp83", "esp84", "esp85", "esp86", "esp87", "esp88", "esp89", "esp90", "esp91", "esp92", "esp93", "esp94", "espk", "espn", "rng"], note = "esp81: ref=0,19,5,3,b803,3,-7847,5944,-23620 ark=absent; esp82: ref=0,19,5,3,b803,2,-7472,5850,-23937 ark=absent; esp83: ref=0,19,5,3,b803,4,-7574,6113,-26451 ark=absent; esp84: ref=0,19,5,3,b803,4,-7671,5887,-26055 ark=absent" }
-matched = "0/432"
-differs = "rng 432, esp89 252, esp90 252, espk 220, espn 220, esp81 202, esp82 202, esp83 202, esp84 202, esp85 202, esp86 202, esp87 202, esp88 202, esp91 202, esp92 202, esp93 202, esp94 202"
-frame_mean = 0.95
+expect = "match"
+frame_mean = 0.79
 
 [[run]]
 name = "sweep_702_claire_a_probe"
@@ -90,10 +88,8 @@ frames = [344, 775]
 setup = { pos = [-10020, 0, -13773], angle = 2068, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:2"]
 record = "--start claire --rush 328 --warp 702:-10020:0:-13773:2068:0"
-expect = { tick = 344, fields = ["esp81", "esp82", "esp83", "esp84", "esp85", "esp86", "esp87", "esp88", "esp89", "esp90", "esp91", "esp92", "esp93", "esp94", "espk", "espn", "rng"], note = "esp81: ref=0,19,5,3,b803,3,-7847,5944,-23620 ark=absent; esp82: ref=0,19,5,3,b803,2,-7472,5850,-23937 ark=absent; esp83: ref=0,19,5,3,b803,4,-7574,6113,-26451 ark=absent; esp84: ref=0,19,5,3,b803,4,-7671,5887,-26055 ark=absent" }
-matched = "0/432"
-differs = "rng 432, esp90 248, esp89 232, espk 220, espn 220, esp81 202, esp82 202, esp83 202, esp84 202, esp85 202, esp86 202, esp87 202, esp88 202, esp91 202, esp92 202, esp93 202, esp94 202"
-frame_mean = 0.96
+expect = "match"
+frame_mean = 0.79
 
 [[run]]
 name = "sweep_703_leon_a_probe"

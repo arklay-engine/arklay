@@ -522,10 +522,8 @@ entry = "room 616's door"
 setup = { pos = [-13422, 0, -26437], angle = 3072, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 6:35"]
 record = "--rush 328 --warp 617:-13422:0:-26437:3072:0"
-expect = { tick = 344, fields = ["rng"], note = "rng: ref=30883 ark=6114" }
-matched = "0/300"
-differs = "rng 300"
-frame_mean = 0.27
+expect = "match"
+frame_mean = 0.07
 
 [[run]]
 name = "sweep_617_claire_a_idle"
@@ -536,7 +534,5 @@ player = 1
 setup = { pos = [-13422, 0, -26437], angle = 3072, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 6:35"]
 record = "--start claire --rush 328 --warp 617:-13422:0:-26437:3072:0"
-expect = { tick = 344, fields = ["rng"], note = "rng: ref=30883 ark=6114" }
-matched = "0/300"
-differs = "rng 300"
-frame_mean = 0.26
+expect = "match"
+frame_mean = 0.06
