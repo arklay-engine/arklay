@@ -592,6 +592,10 @@ pub struct Work {
     /// vine's ends and Irons's arm as he dies are so, and what a script's
     /// `parts_set` gives the bit.
     pub own_view_parts: u32,
+    /// `Init_Parts_work` (`0x4C1500`) set the parts of a dead work taken
+    /// back, where `PartsWork_link` links a new one's: the root's `Old_z` is
+    /// its own z, not its height.
+    pub parts_restarted: bool,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
     /// down every tick, 7 again after 0. A script that makes the work a
@@ -1676,6 +1680,7 @@ impl Default for Work {
             unseen_parts: 0,
             added_parts: 0,
             own_view_parts: 0,
+            parts_restarted: false,
             root_turn: 0,
             parts_at: None,
             parts_angle: 0,
@@ -4123,12 +4128,13 @@ impl Mover<'_, '_> {
         }
         let relative = &self.tick.skeleton.relative;
         // The link writes the root's height to its `Old_z` too, which the
-        // blend reads as its last z.
-        let [x, y, _] = relative.first().copied().unwrap_or_default();
+        // blend reads as its last z, but not when it sets a dead work's again.
+        let [x, y, z] = relative.first().copied().unwrap_or_default();
+        let z = if self.work.parts_restarted { z } else { y };
         self.player
             .anim
             .set_applied_pose(Some(crate::model::Keyframe {
-                offset: [x, y, y],
+                offset: [x, y, z],
                 vertex: [0; 3],
                 rotations: vec![[0; 3]; relative.len()],
             }));
@@ -18186,8 +18192,9 @@ mod tests {
     /// first blood falls from a pose still easing out of it).
     #[test]
     fn a_new_bodys_first_blend_starts_from_rest() {
-        let first = |hokan: u8, jseq2: bool| {
+        let first = |hokan: u8, jseq2: bool, restarted: bool| {
             let mut setup = Setup::new(0);
+            setup.work.parts_restarted = restarted;
             for keyframe in &mut setup.keyframes {
                 keyframe.rotations = vec![[0x100; 3]; NECK_JOINT + 1];
             }
@@ -18207,9 +18214,11 @@ mod tests {
             })
         };
         // The root starts as far to the side as it stands high.
-        assert_eq!(first(0xF, false).0, ([0x10; 3], [0, -1600, -1500]));
-        assert_eq!(first(0, false).0, ([0x100; 3], [0, -1600, 0]));
-        let matrix = |hokan| first(hokan, true).1.unwrap()[1];
+        assert_eq!(first(0xF, false, false).0, ([0x10; 3], [0, -1600, -1500]));
+        // A dead work's, set again, starts on its own z.
+        assert_eq!(first(0xF, false, true).0, ([0x10; 3], [0, -1600, 0]));
+        assert_eq!(first(0, false, false).0, ([0x100; 3], [0, -1600, 0]));
+        let matrix = |hokan| first(hokan, true, false).1.unwrap()[1];
         let rest = rot_matrix([0; 3]);
         assert_eq!(matrix(0xF), jseq2_matrix(rest, [0x100; 3], Some(0xF00)));
         assert_eq!(matrix(0), jseq2_matrix(rest, [0x100; 3], None));

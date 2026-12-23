@@ -33815,6 +33815,20 @@ mod tests {
         assert!(session.holds_presented_frame());
     }
 
+    /// A room whose enemies have no bank leaves the last one's table in
+    /// force ([`crate::se2::Banks::release_enemy`]).
+    #[test]
+    fn re2_a_room_without_an_enemy_bank_keeps_the_last_rooms_table() {
+        let pack = crate::se2::tests::one_slot_enemy_bank();
+        let mut sounds = Re2Sounds::default();
+        let mut enter = |room: &str, enemy| {
+            sounds.load(&pack, RoomId::parse(room).unwrap(), 0, 0, 1, enemy);
+            [1, 0xB].map(|slot| sounds.banks.volume(crate::se2::Kind::Enemy, slot))
+        };
+        assert_eq!(enter("1100", Some(0x2E)), [Some(64), None]);
+        assert_eq!(enter("1120", None), [Some(64), None]);
+    }
+
     /// `WinMain`'s count on the play clock: 2 a frame in play, 1 under the
     /// get-item window once `Status`'s task runs it (which the loop then
     /// ticks at the screens' rate), and nothing on a tick of arklay's own

@@ -1686,6 +1686,7 @@ fn set_enemy_work(
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
                 character.kage = None;
+                character.work.parts_restarted = true;
                 if let Some(zombie) = character.zombie.as_mut() {
                     zombie.start_parts_again();
                 }
@@ -1714,6 +1715,9 @@ fn set_enemy_work(
         character.zombie = Some(zombie);
         character
     };
+    // Either way every part is at rest, which a first clip that blends (a
+    // young spider's) starts from.
+    character.body.anim.set_applied_pose(None);
     // `Em_init_move`'s pass goes up the slots once, after the partner's work
     // (`0x4DF1B0`): a work grown under its maker's has missed it, and starts
     // in the first live tick.
@@ -8492,6 +8496,8 @@ pub(crate) mod tests {
         template.work.part_rgb[3] = 0x20_2020;
         template.work.added_parts = 0x3FF;
         template.work.held_turns = vec![(2, [[0; 3]; 3])];
+        let posed = crate::model::Keyframe::default();
+        template.body.anim.set_applied_pose(Some(posed));
         let zombie = template.zombie.as_mut().unwrap();
         zombie.stretch = vec![(3, [0; 3])];
         zombie.sizes.set(4, [0; 3]);
@@ -8508,8 +8514,19 @@ pub(crate) mod tests {
             be_flg: 0,
             floor: None,
         };
+        // A work of its own starts at rest too, linked rather than set again.
+        let new = crate::zombie2::Spawn {
+            slot: 2,
+            reused: false,
+            vars: Vec::new(),
+            ..spawn
+        };
+        set_enemy_work(&mut game.re2, &parent, 0, new, false);
+        let linked = game.re2.characters.0[2].as_deref().unwrap();
+        assert!(!linked.body.anim.posed() && !linked.work.parts_restarted);
         set_enemy_work(&mut game.re2, &parent, 0, spawn, false);
         let embryo = game.re2.characters.0[1].as_deref().unwrap();
+        assert!(!embryo.body.anim.posed() && embryo.work.parts_restarted);
         assert_eq!(embryo.be_flg & 1, 1);
         assert_eq!(embryo.work.routine, [0; 4]);
         assert_eq!((embryo.work.unseen_parts, embryo.work.hidden_parts), (0, 0));

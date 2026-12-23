@@ -57,6 +57,7 @@ ticks = 91115
 setup_script = "route_200_spade.lua"
 input = "route_200_club.txt"
 voice_from_ref = true
+pace_from = "route_200_302"
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,scene,om*,zm*,zp,zd,fgstat,fgitem,fgroom,fgcom,fgkey,movie,esp,spe,fguse,scv,atsce"
 keep_sound_3 = true
 frames = [75744, 91114]

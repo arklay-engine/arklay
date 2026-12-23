@@ -849,9 +849,11 @@ impl AnimPlayer {
         self.pending_pose.borrow_mut().clear();
         // The original keeps `+0x38` through a pose set from outside
         // `J_seq`, so a blend after one would start from that; this
-        // falls back to the new pose's height, scaled. Only the custom clock
-        // (`enemy::custom_anim`) sets a pose, and no body it drives has a
-        // height scale, so the difference can't arise.
+        // falls back to the new pose's height, scaled. No body the custom
+        // clock (`enemy::custom_anim`) drives has a height scale; the zombies
+        // that have one (0x13 and 0x1E) set a pose only at rest
+        // (`Mover::rest_parts`), over a clip that played with no blend, whose
+        // height the two agree on.
         self.scaled_y.set(None);
         self.posed_scale.set(None);
         *self.applied.borrow_mut() = pose;

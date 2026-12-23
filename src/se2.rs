@@ -1565,12 +1565,8 @@ pub(crate) mod tests {
         b"RIFF\x04\0\0\0WAVE".to_vec()
     }
 
-    /// Room 112's zombies have no bank: the last room's sounds are gone, and
-    /// its table still says which slots are asked for (`route_200_club`'s
-    /// risers on 88856, whose moan 0xB the ivies' bank before them leaves
-    /// out).
-    #[test]
-    fn a_room_without_an_enemy_bank_keeps_the_last_ones_table() {
+    /// A pack whose enemy bank 0x2E has slot 1 alone, at volume 64.
+    pub(crate) fn one_slot_enemy_bank() -> Pack {
         let mut writer = PackWriter::new();
         let mut table = vec![0xff; 48 * 4];
         table[4..8].copy_from_slice(&[0, 1, 0x20, 0]);
@@ -1581,7 +1577,16 @@ pub(crate) mod tests {
                 Edh::new(&table, &vh(64)).unwrap().to_bytes(),
             )
             .unwrap();
-        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        Pack::from_bytes(writer.to_bytes().unwrap()).unwrap()
+    }
+
+    /// Room 112's zombies have no bank: the last room's sounds are gone, and
+    /// its table still says which slots are asked for (`route_200_club`'s
+    /// risers on 88856, whose moan 0xB the ivies' bank before them leaves
+    /// out).
+    #[test]
+    fn a_room_without_an_enemy_bank_keeps_the_last_ones_table() {
+        let pack = one_slot_enemy_bank();
         let mut banks = Banks::new();
         banks.load_enemy(&pack, 0x2E, 0);
         assert_eq!(banks.stem(Kind::Enemy, 1), Some("sound/enemy/2e/01"));
