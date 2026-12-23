@@ -1028,19 +1028,7 @@ fn run_zombie(
         .get(SPLAYER_SLOT)
         .is_some_and(|other| other.as_deref().is_some_and(|other| other.be_flg & 1 != 0));
     let root_target = zombie_root_target(game, room, character, pending_place);
-    let splayer = game
-        .re2
-        .partner_bit()
-        .then(|| {
-            game.re2
-                .characters
-                .0
-                .get(SPLAYER_SLOT)
-                .and_then(Option::as_deref)
-        })
-        .flatten();
-    let splayer_damage_cnt = splayer.map_or(0, |other| other.work.damage_cnt);
-    let splayer = splayer.map(|other| other.body.pos);
+    let splayer = splayer_work(&game.re2);
     let stopped = game.re2.character_stopped(slot);
     let easy = game.re2.flag(0, FG_SYSTEM_EASY);
     let difficulty = game.re2.difficulty();
@@ -1233,9 +1221,7 @@ fn run_zombie(
         root_target,
         l_spl: character.l_spl,
         dir_spl: character.dir_spl,
-        splayer,
-        splayer_damage_cnt,
-        bite_splayer: None,
+        splayer: splayer.clone(),
     };
     crate::zombie2::em_zombie(character, zombie, &tick, &mut world);
     let spawns = std::mem::take(&mut world.spawns);
@@ -1259,7 +1245,7 @@ fn run_zombie(
     let kin = std::mem::take(&mut world.kin);
     let work0_routines = world.work0_routines.take();
     let slot_writes = std::mem::take(&mut world.slot_writes);
-    let bite_splayer = world.bite_splayer;
+    let splayer_now = world.splayer.take();
     if let Some(angle) = world.turn_player {
         re2.player.turn_to = Some(angle);
     }
@@ -1316,8 +1302,8 @@ fn run_zombie(
     if cut_load {
         game.re2.bg_load = true;
     }
-    if let Some((angle, down)) = bite_splayer {
-        spl_bitten(&mut game.re2, angle, down);
+    if let Some(now) = splayer_now.filter(|now| Some(now) != splayer.as_ref()) {
+        put_splayer_work(&mut game.re2, &now);
     }
     // `fg_status`'s `0x100` is the camera's lock, which `Cut_check` obeys.
     if status_or & 0x100 != 0 {
@@ -2518,44 +2504,37 @@ fn partner_ground(room: &RoomState, pos: [i32; 3]) -> i16 {
     })
 }
 
-/// `FUN_00473100(w, 1, reach)` past its reach: `Spl_life_down(w, 20, 0)`
-/// (30 under `hard_mode`, or `down` when given: the moth's blow,
-/// `FUN_004aff20`, takes 0), which takes the life from the partner and
-/// `saved_splayer_health` unless her `+0x1D3` is set at all, then her
-/// `Routine_0` 3 (`FUN_004b0050`) when the life went below 0, or else 2 with
-/// `Routine_1` 2, 3 from behind (`Cdir_ck`), and `+0x1D3`'s 0x80
-/// (`FUN_0045fb00`). `angle` is the biter's facing.
-fn spl_bitten(re2: &mut crate::scd2::host::Re2State, angle: u16, down: Option<i16>) {
-    let down = down.unwrap_or(if re2.difficulty().hard { 30 } else { 20 });
-    let Some(partner) = re2
-        .characters
-        .0
-        .get_mut(SPLAYER_SLOT)
-        .and_then(Option::as_deref_mut)
-    else {
-        return;
-    };
-    let behind = u8::from(cdir_ck(angle, partner.body.angle));
-    let mut died = false;
-    if partner.work.damage_cnt == 0
-        && let Some(words) = partner.partner.as_deref_mut()
-    {
-        words.life = words.life.wrapping_sub(down);
-        re2.partner_life = re2.partner_life.wrapping_sub(down);
-        died = words.life < 0;
-    }
-    partner.work.routine = if died {
-        [3, 0, 0, 0]
-    } else {
-        partner.work.damage_cnt |= 0x80;
-        [2, 2 + behind, 0, 0]
-    };
+/// `splayer_work` for an enemy's tick, with a character in it.
+fn splayer_work(re2: &crate::scd2::host::Re2State) -> Option<crate::zombie2::Splayer> {
+    let partner = re2.characters.0.get(SPLAYER_SLOT)?.as_deref()?;
+    Some(crate::zombie2::Splayer {
+        with_player: re2.partner_bit(),
+        pos: partner.body.pos,
+        angle: partner.body.angle,
+        floor: partner.work.floor,
+        at_w: body_atd(partner).at_w,
+        be_flg: partner.be_flg,
+        routine: partner.work.routine,
+        damage_cnt: partner.work.damage_cnt,
+        life: partner.partner.as_deref().map_or(0, |words| words.life),
+        saved_life: re2.partner_life,
+    })
 }
 
-/// `Cdir_ck`: whether a body facing `angle` has `target`, facing
-/// `target_angle`, turned away from it.
-fn cdir_ck(angle: u16, target_angle: u16) -> bool {
-    target_angle.wrapping_sub(angle).wrapping_add(0x400) & 0xFFF < 0x800
+/// What an enemy's tick left in `splayer_work` goes back to it.
+fn put_splayer_work(re2: &mut crate::scd2::host::Re2State, now: &crate::zombie2::Splayer) {
+    let partner = re2.characters.0.get_mut(SPLAYER_SLOT);
+    let Some(partner) = partner.and_then(Option::as_deref_mut) else {
+        return;
+    };
+    re2.partner_life = now.saved_life;
+    partner.body.angle = now.angle;
+    partner.be_flg = now.be_flg;
+    partner.work.routine = now.routine;
+    partner.work.damage_cnt = now.damage_cnt;
+    if let Some(words) = partner.partner.as_deref_mut() {
+        words.life = now.life;
+    }
 }
 
 /// `Em_Zombie`'s `Root_ck` target: the partner, when she has this zombie
@@ -4377,7 +4356,9 @@ pub(crate) mod tests {
             game.re2.partner_life = life;
             game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
             game.re2.characters.0[SPLAYER_SLOT] = Some(Box::new(partner));
-            spl_bitten(&mut game.re2, angle, None);
+            let mut work = splayer_work(&game.re2).unwrap();
+            work.bitten(angle, 20);
+            put_splayer_work(&mut game.re2, &work);
             let partner = game.re2.characters.0[SPLAYER_SLOT].take().unwrap();
             let life = partner.partner.as_deref().unwrap().life;
             (

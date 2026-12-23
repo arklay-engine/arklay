@@ -1661,15 +1661,84 @@ pub struct World<'a> {
     /// `L_spl` and `Dir_spl`, as the partner's `Spl_enemy_ck` left them.
     pub l_spl: u32,
     pub dir_spl: u16,
-    /// `splayer_work`'s place, while `fg_status`'s `0x10000000` keeps the
-    /// partner with the player.
-    pub splayer: Option<[i32; 3]>,
-    /// `splayer_work`'s `+0x1D3`, whose `0x80` holds off another bite.
-    pub splayer_damage_cnt: u8,
-    /// A bite on the partner this tick (`FUN_00473100` with 1), with this
-    /// body's facing as it bit, for `Cdir_ck`, and the life it takes when
-    /// not the zombie's 20 (30 under `hard_mode`).
-    pub bite_splayer: Option<(u16, Option<i16>)>,
+    /// `splayer_work`, with a character in it.
+    pub splayer: Option<Splayer>,
+}
+
+/// What an enemy reads of `splayer_work` and writes to it, which goes back to
+/// the partner's character after the enemy's tick.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Splayer {
+    /// `fg_status`'s `0x10000000`: the partner is with the player.
+    pub with_player: bool,
+    pub pos: [i32; 3],
+    /// `Cdir_y`.
+    pub angle: u16,
+    /// `nFloor`.
+    pub floor: u8,
+    /// `Atd[0]`'s `At_w`.
+    pub at_w: u16,
+    pub be_flg: u32,
+    /// `Routine_0` to `Routine_3`.
+    pub routine: [u8; 4],
+    /// `+0x1D3`, whose `0x80` holds off another bite.
+    pub damage_cnt: u8,
+    /// `Life` (`+0x156`).
+    pub life: i16,
+    /// `saved_splayer_health`.
+    pub saved_life: i16,
+}
+
+impl Splayer {
+    /// `Cdir_ck` of a body facing `angle` on the partner.
+    pub fn cdir_ck(&self, angle: u16) -> bool {
+        self.angle.wrapping_sub(angle).wrapping_add(0x400) & 0xFFF < 0x800
+    }
+
+    /// `Spl_life_down` (`0x4F5FE0`) by a body facing `angle`: nothing while
+    /// her `+0x1D3` is set at all, else `down` off her life and the saved one,
+    /// and her stagger. `mode`'s 1 keeps the life at 0, and its 2 takes the
+    /// staggers of the lower table and gives `Cdir_ck`; with neither, a life
+    /// below 0 starts her death and gives 2.
+    pub fn life_down(&mut self, angle: u16, down: i16, mode: u8) -> u8 {
+        if self.damage_cnt != 0 {
+            return 0;
+        }
+        self.life = self.life.wrapping_sub(down);
+        self.saved_life = self.saved_life.wrapping_sub(down);
+        let behind = u8::from(self.cdir_ck(angle));
+        let low = if mode & 2 != 0 { 2 } else { 0 };
+        self.routine = [2, low + behind, 0, 0];
+        if mode & 1 != 0 {
+            if self.life < 0 {
+                self.life = 0;
+                self.saved_life = 0;
+            }
+            return 0;
+        }
+        if mode != 0 {
+            return behind;
+        }
+        if self.life < 0 {
+            self.routine = [3, 0, 0, 0];
+            return 2;
+        }
+        0
+    }
+
+    /// The end of `FUN_00473100` with 1 (the giant spider's bite) and of
+    /// `FUN_004AFF20` (the moth's blow, whose `down` is 0): `Spl_life_down`,
+    /// then `Routine_0` 3 (`FUN_004B0050`) for a life below 0, or the low
+    /// stagger and `+0x1D3`'s `0x80` (`FUN_0045FB00`).
+    pub fn bitten(&mut self, angle: u16, down: i16) {
+        self.life_down(angle, down, 0);
+        if self.life < 0 {
+            self.routine = [3, 0, 0, 0];
+        } else {
+            self.routine = [2, 2 + u8::from(self.cdir_ck(angle)), 0, 0];
+            self.damage_cnt |= 0x80;
+        }
+    }
 }
 
 /// A water area (`aot_set` kind 7) as `Water_ck` reads it from `aot_table`.
@@ -3210,10 +3279,20 @@ impl Em<'_, '_, '_> {
     }
 
     fn player_within(&self, angle: u16, within: i32) -> bool {
-        let body = &*self.mover.player;
         let [x, _, z] = self.world.player;
+        self.place_within([x, z], angle, within)
+    }
+
+    /// `Dir_pos_ck` on any place.
+    fn place_within(&self, [x, z]: [i32; 2], angle: u16, within: i32) -> bool {
+        let body = &*self.mover.player;
         let direction = direction_ck(body.pos[0], body.pos[2], x, z);
         (i32::from(direction) + within - i32::from(angle)) & 0xFFF < within * 2
+    }
+
+    /// `splayer_work`; with nobody in it, one that nothing comes back from.
+    fn splayer(&mut self) -> &mut Splayer {
+        self.world.splayer.get_or_insert_default()
     }
 
     /// `Cdir_ck` on the player: they face the same way as this body.
@@ -4062,6 +4141,31 @@ mod tests {
 
     fn at_part(zombie: &Zombie, part: usize) -> Option<[i32; 3]> {
         zombie.drawn.get(part).copied().flatten().map(|m| m.t)
+    }
+
+    /// `Spl_life_down` (`0x4F5FE0`) by a body facing half a turn round, so
+    /// from in front: what each mode takes, starts and gives.
+    #[test]
+    fn spl_life_down_by_its_mode() {
+        let hit = |life: i16, damage_cnt: u8, angle: u16, down: i16, mode: u8| {
+            let mut partner = Splayer {
+                life,
+                saved_life: life,
+                damage_cnt,
+                routine: [1, 9, 9, 9],
+                ..Splayer::default()
+            };
+            let result = partner.life_down(angle, down, mode);
+            assert_eq!(partner.damage_cnt, damage_cnt);
+            (result, partner.life, partner.saved_life, partner.routine)
+        };
+        assert_eq!(hit(200, 0, 0x800, 12, 0), (0, 188, 188, [2, 0, 0, 0]));
+        assert_eq!(hit(200, 0, 0, 12, 0), (0, 188, 188, [2, 1, 0, 0]));
+        assert_eq!(hit(5, 0, 0x800, 12, 0), (2, -7, -7, [3, 0, 0, 0]));
+        assert_eq!(hit(5, 0, 0, 12, 1), (0, 0, 0, [2, 1, 0, 0]));
+        assert_eq!(hit(200, 0, 0, 12, 2), (1, 188, 188, [2, 3, 0, 0]));
+        assert_eq!(hit(200, 0, 0x800, 12, 2), (0, 188, 188, [2, 2, 0, 0]));
+        assert_eq!(hit(200, 1, 0, 12, 0), (0, 200, 200, [1, 9, 9, 9]));
     }
 
     /// What a script writes in another work is done in the order it wrote:
