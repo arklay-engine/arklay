@@ -115,57 +115,35 @@ cargo run -- pack convert game /path/to/steam/4249100_Biohazard --out re1.akpak
 # You can play the RE2 pack as Leon or Claire, in either scenario: rooms, doors,
 # items, the typewriter, saves and the scripts' scenes with their characters and
 # voice lines work. The title (with its load and option screens; the key config
-# page lists and rebinds arklay's own controls), the new-game choice and the prologues (a second scenario's after its save), the
-# inventory, the status screen with its map, the save screen, the item box,
-# the special menu's gallery (pictures, movies and 3D models) and its extra
-# modes' titles (the 4th Survivor's, To-fu's and Extreme Battle's, with Extreme
-# Battle's character choice, its opening, its play into room F14, its end (which
-# play can't reach yet) with the records page after it, and RESULT's records),
-# and the results
-# after a cleared game (with the next scenario's save) are drawn from the original's art. Leon A's route from
-# the new game through Marvin's room 202, the Blue Card Key, the darkroom (208),
-# the S.T.A.R.S. office (115), the Spade Key and its doors, the Diamond Key in
-# 10B, and back down 110's ladder, through 203's rounds, 207's Diamond door and
-# 209's zombies to Marvin's second scene and the Heart Key in 202, matches the
-# original tick for tick, zombies and lickers included, and so does Claire A's
-# route to the Spade Key, apart from the differences in
-# oracle/re2-deviations.md. Both routes go on in matched segments:
-# Leon A is one continuous run from the new game to the Manhole Opener in 301,
-# and goes on in warp runs through the kennel's manhole and the sewer, with Ada
-# as the player, to the Club Key, then back up to the police station for all four
-# chess plugs, down 111's dust chute to Ben's death in 301, round by 210 for the
-# magnum, past 303's G adult with the plugs, and on from 304 with Ada through
-# 402 and 403 to Annette's ambush in 404, then as Ada through 405's vent, 40B's
-# cockroaches and Annette's scene in 409 into 410, whose scene hands the
-# player back to Leon, who takes the Valve Handle from 403's box and the
-# Wolf Medal from 405 to 407's panel, past their spiders, and lowers 408's
-# bridge on into 40A; then past the alligator and 410's scene, back to 408's
-# west panel for 409's bridge, the Eagle Medal and 40B, then through 405, where
-# Ada aims and shoots beside him, to 407, whose water the Eagle Medal drains,
-# and on through 40D to 40E;
-# Claire A is one continuous run from the new game to the Diamond Key, and goes on
-# in warp runs from the Diamond Key down 110's ladder to 209 and 202's bomb half,
-# up to 10A's wall and on to the Heart Key, then through the sewer with Sherry to
-# her door into 305, and from the Club Key through 212, 211, 20F, 20B and 20A to
-# 20C, with detours to 201's item box and 10F's Lighter, on to the cog in 20D,
-# through 111's clock and 21B's stones down Irons's lift, armed from 113, past
-# 309's G adult to 30A, back up for Sherry and down past G1 to 400, with Sherry
-# as the player through 401, 40F's cockroaches and 40C, then as Claire through
-# the sewer to 40A's alligator, which the gas tank kills, on through 410 and 409,
-# and back for 405's and 407's medals to 40E, whose cable car takes her to 501,
-# and on through 502, past 508's zombies and down to 503 into 504. Both
-# characters fire the knife and weapons 2
-# to 8 and the grenade launcher, bowgun, Colt S.A.A., spark shot, Beretta,
-# sub-machine gun, flamethrower, rocket launcher and gatling gun (weapons 9 to
-# 0x13). Zombies,
-# lickers, dogs, crows, Mr. X, the plants, the spiders, the cockroaches (in part),
-# room 205's bodies and the alligator are ported, as are the giant moth and its
-# larvae in part; the G forms are part way (G1,
-# G2 and G3 are done, the G embryo walks, jumps, latches on and struggles, and
-# the G adult walks, bites, spits, is born, takes hits and dies, and the embryo
-# that rides in Ben bursts out of him). The engine also plays RE2 doors with --door,
-# and plays its sounds and films (see issue #244 and oracle/re2-deviations.md);
-# --game re2 skips detection
+# page lists and rebinds arklay's own controls), the new-game choice and the
+# prologues (a second scenario's after its save), the inventory, the status
+# screen with its map, the save screen, the item box, the special menu's gallery
+# (pictures, movies and 3D models) and the results after a cleared game (with
+# the next scenario's save) are drawn from the original's art. The extra modes
+# start from their own titles: the 4th Survivor's and To-fu's games are checked
+# as far as room 303, and Extreme Battle's as far as room F14, with its stage
+# ends, its last door, its results and its records on their own.
+# Play is checked tick for tick against recordings of the original. Some 800
+# recorded runs cover the routes, fights, puzzles, scenes and screens. A sweep
+# of over 6,000 short ones takes both characters through the rooms of stages 1
+# to 7 in both scenarios, and about nine in ten of them match on every tick
+# (issue #1046). In scenario A, Leon is one continuous run from the new game to
+# the sewer's plug panel in 303, and goes on in warp runs, with Ada as the
+# player in places, through the four chess plugs and stage 4 to the cable car in
+# 40E. Claire is one continuous run from the new game to the Diamond Key, and
+# goes on in warp runs, with Sherry as the player in places, past the cable car
+# to the train's turntable in 504. The factory's rooms on their way (500 to 505,
+# 508 and 509) are checked one by one for both characters. No run plays a
+# scenario through to its ending yet, and scenario B has no route of its own.
+# Both characters use every weapon, from the knife to the gatling gun. Zombies,
+# lickers, dogs, crows, Mr. X, the plants, the spiders, the cockroaches, room
+# 205's bodies, the alligator, the giant moth and its larvae, the Super Tyrant,
+# G's first four forms, its embryos and the G adult are ported, with some gaps.
+# G's last form, scenario B's last boss, attacks, but can't be beaten yet (issue
+# #702) and isn't drawn (issue #1149). Pictures still differ in places, most in
+# water, in some rooms' and doors' light, and in the G forms. Issue #244 and
+# oracle/re2-deviations.md list what is left. The engine also plays RE2 doors
+# with --door, and plays its sounds and films; --game re2 skips detection
 cargo run -- pack convert game /path/to/re2
 
 # Convert a Classic REbirth mod (.zip or directory: HD texture packs, BioRand
