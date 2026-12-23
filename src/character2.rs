@@ -4853,6 +4853,8 @@ pub(crate) mod tests {
         body.work.routine = [1, 0, 0, 0];
         body.body.angle = angle;
         let mut game = GameState::default();
+        let bank = crate::esp2::test_moving_bank();
+        game.re2.effects.enter_room(bank);
         let (room, mut zombie) = (RoomState::default(), crate::zombie2::Zombie::default());
         let lua = Some(&mut lua);
         let _ = run_zombie(
@@ -4897,6 +4899,9 @@ pub(crate) mod tests {
         end";
         let game = scripted_tick(script, 0xFFF0);
         assert_eq!(game.re2.player.turn_to, Some(0xFFF0));
+        let script = "function update(e) e:call_effect(7, 0, 0x1000, e:angle(), 0, 0, 0) end";
+        let game = scripted_tick(script, 0xFFF0);
+        assert_eq!(game.re2.effects.test_dirs(), [-0x10]);
     }
 
     #[test]
@@ -5532,7 +5537,7 @@ pub(crate) mod tests {
         let her = partner.unwrap();
         assert_eq!(her.partner.as_deref().unwrap().life, -10);
         assert_eq!((saved, her.work.routine), (-10, [3, 0, 0, 0]));
-        assert_eq!((her.body.angle, her.work.damage_cnt), (0x100, 0xFF));
+        assert_eq!((her.body.angle, her.work.damage_cnt), (0x1100, 0xFF));
         assert_eq!(her.be_flg, 1 | 10);
         let (vars, partner, saved) = run(None);
         assert_eq!(vars, [0, 0, 0, 2, 0, -1]);

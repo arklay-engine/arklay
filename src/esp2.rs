@@ -1371,6 +1371,13 @@ impl Effects {
         self.slots[slot].pos
     }
 
+    /// The live slots' directions, for other modules' tests.
+    #[cfg(test)]
+    pub(crate) fn test_dirs(&self) -> Vec<i16> {
+        let live = self.slots.iter().filter(|slot| slot.live());
+        live.map(|slot| slot.dir).collect()
+    }
+
     fn free_below(&self, top: usize) -> Option<usize> {
         (0..top).rev().find(|&index| self.slots[index].flags == 0)
     }
