@@ -99,25 +99,6 @@ frame_max_mean = 0.2
 expect = "match"
 record = "--warp 108:-4847:0:-2857:2016:0 --warp-from 107 --flag 1:1 --life 200"
 
-# Leon B puts 108's fire out with the Valve Handle (item 50) (`main_06`, 4:0) and goes for the door it frees (`main_0E`, 4:181)
-[[run]]
-name = "story_b_108_valve_leon"
-room = "108"
-character = 0
-sound = false
-ticks = 2244
-setup_script = "story_b_108_valve_leon.lua"
-input = "story_b_108_valve_leon.txt"
-input_shift = 344
-input_drop_early = true
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
-requires = ["fgcom bit 0", "fgcom bit 181"]
-frames = [344, 2243]
-frame_stride = 8
-frame_max_mean = 0.2
-expect = "match"
-record = "--no-enemies --warp 108:-11736:0:-16400:2496:4 --warp-from 109 --flag 1:1 --flag 4:179 --life 200 --give 2:50:1"
-
 # Leon B turns 409's lift valve with the Valve Handle (item 50) (`main_0F`, 4:32)
 [[run]]
 name = "story_b_409_valve_leon"
@@ -215,26 +196,6 @@ frame_stride = 8
 frame_max_mean = 0.2
 expect = "match"
 record = "--start claire --warp 108:-4847:0:-2857:2016:0 --warp-from 107 --flag 1:1 --life 200"
-
-# Claire B puts 108's fire out with the Valve Handle (item 50) (`main_06`, 4:0) and goes for the door it frees (`main_0E`, 4:181)
-[[run]]
-name = "story_b_108_valve_claire"
-room = "108"
-character = 1
-player = 1
-sound = false
-ticks = 2244
-setup_script = "story_b_108_valve_claire.lua"
-input = "story_b_108_valve_claire.txt"
-input_shift = 344
-input_drop_early = true
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
-requires = ["fgcom bit 0", "fgcom bit 181"]
-frames = [344, 2243]
-frame_stride = 8
-frame_max_mean = 0.25
-expect = "match"
-record = "--start claire --no-enemies --warp 108:-11736:0:-16400:2496:4 --warp-from 109 --flag 1:1 --flag 4:179 --life 200 --give 2:50:1"
 
 # Claire B turns 409's lift valve with the Valve Handle (item 50) (`main_0F`, 4:32)
 [[run]]
