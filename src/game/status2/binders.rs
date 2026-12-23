@@ -111,7 +111,8 @@ const OT_LAST: i32 = 0x1FFF;
 /// its one object, each primitive with its MD1 corners in order.
 pub fn parse(data: &[u8]) -> Result<Ivm> {
     let (page, meshes) = crate::ivm::split(data).context("st_file.ts")?;
-    let texture = tim::decode_8bpp(page).context("st_file.ts's page")?;
+    // `FILE_3D_model` (`0x4368E0`) makes a paletted texture of it.
+    let texture = tim::decode_8bpp_widened(page, tim::Widen::Seven).context("st_file.ts's page")?;
     let binder = parse_mesh(meshes).context("st_file.ts's binder")?;
     let label = meshes
         .get(BINDER_LEN..)

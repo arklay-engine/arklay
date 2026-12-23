@@ -1088,11 +1088,16 @@ pub(super) fn re2_object_files(data: &[u8], id: RoomId) -> Vec<(String, Vec<u8>)
 pub(super) const RE2_OBJECT_SLOTS: u8 = 32;
 
 /// An RE2 object's model, of `Om_disp`'s first part.
+///
+/// Its texels are `8v + 7`, not the characters' `v * 255 / 31`:
+/// `ObjTexture_load_texture` (`0x43CD90`) makes a paletted texture (mode
+/// `0x31`), whose colours `GetPaletteColor` (`0x413730`) widens so. The
+/// characters' `Pl_load_texture` copies the page to a 16-bit surface first.
 pub(super) fn re2_object(slot: usize, tim: &[u8], md1: &[u8]) -> Result<ObjectAsset> {
     Ok(ObjectAsset {
         pair_index: slot,
         model: crate::emd2::parse_md1(md1)?,
-        texture: crate::tim::decode_8bpp(tim)?,
+        texture: crate::tim::decode_8bpp_widened(tim, crate::tim::Widen::Seven)?,
         hd_name: None,
     })
 }
