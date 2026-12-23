@@ -511,7 +511,7 @@ const G4_BOX_FULL: u16 = 0x578;
 const G4_SCA_WIDE: u16 = 0x40;
 const G4_BOX_HELD: u16 = 0x1000;
 /// G3's script field for `+0x225`, which `Em_33` keeps.
-const G3_STUCK: usize = 19;
+pub(crate) const G3_STUCK: usize = 19;
 /// G5's script fields for its core's box, `Atd[1]`: `Ofs_x`, which the
 /// core's lunge moves, and the `X` and `Z` `Oba_set_ofs` leaves it.
 const G5_CORE_OFS: usize = 21;
@@ -2422,10 +2422,11 @@ impl Em<'_, '_, '_> {
         self.z.last_routine = self.work().routine;
         self.oba_ck_em();
         self.sca_ck_em();
-        // `+0x225` counts the ticks it has been held against a wall, which
-        // routine 2 turns away from at 20.
+        // `+0x225` counts the ticks a wall has held it within 12 of where the
+        // last draw left it (`Old_x` and `Old_z`), which routine 2 turns away
+        // from at 20.
         let [x, _, z] = self.mover.player.pos;
-        let [old_x, old_z] = self.mover.player.collision_mirror;
+        let [old_x, _, old_z] = self.oba_old();
         let stuck = &mut self.z.vars[G3_STUCK];
         if (x - old_x).abs() < 12 && (z - old_z).abs() < 12 && self.z.sca_info & 1 != 0 {
             *stuck = (*stuck + 1) & 0xFF;
@@ -3813,10 +3814,8 @@ pub(crate) fn root_ck(
     let middle = area
         .and_then(|area| world.guides.get(usize::from(area)))
         .map(|guide| {
-            [
-                ((i32::from(guide.x1) + i32::from(guide.x0)) >> 1) as i16,
-                ((i32::from(guide.z1) + i32::from(guide.z0)) >> 1) as i16,
-            ]
+            let (x, z) = guide.middle();
+            [x, z]
         });
     let (there, target) = match area {
         Some(area) => (Some(area), middle.unwrap_or(point)),

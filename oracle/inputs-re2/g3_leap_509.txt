@@ -1,0 +1,6 @@
+# room 509 in scenario B: once G3 walks, the player runs north and east round the train, and G3 leaps after them (oracle/re2.md, "G3")
+840 left
+853 up run
+875 up run left
+889 up run
+929

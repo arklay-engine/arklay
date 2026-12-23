@@ -79,3 +79,39 @@ input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0"
 expect = "match"
 record = "--warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
+
+# G3 in room 509: the player runs round to the train's far side, and G3 leaps over it after them (routine 7, at 982)
+# and lands by them (1073). On the way it walks along a wall that its count of held ticks must not see as a stop
+[[run]]
+name = "g3_leap_509"
+room = "509"
+character = 0
+sound = false
+ticks = 1700
+setup = { pos = [-3670, 0, -14172], angle = 2048, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1], [4, 99]] }
+input = "g3_leap_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,fgstat,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 7", "zm0.r2 == 2", "p.hp < 2000"]
+frames = [344, 1699]
+frame_stride = 8
+record = "--warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000"
+
+# as g3_leap_509, as Claire
+[[run]]
+name = "g3_leap_claire_509"
+room = "509"
+character = 1
+player = 1
+sound = false
+ticks = 1700
+setup = { pos = [-3670, 0, -14172], angle = 2048, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1], [4, 99]] }
+input = "g3_leap_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,fgstat,esp,espn"
+expect = "match"
+requires = ["zm0.r1 == 7", "zm0.r2 == 2", "p.hp < 2000"]
+frames = [344, 1699]
+frame_stride = 8
+record = "--start claire --warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000"

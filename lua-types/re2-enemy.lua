@@ -653,6 +653,11 @@ function Re2EnemyApi:goto_dest(rate) end
 ---@return integer z
 function Re2EnemyApi:dest() end
 
+---Set the work's destination `Dest_x`, `Dest_z`.
+---@param x integer
+---@param z integer
+function Re2EnemyApi:set_dest(x, z) end
+
 ---`Cdir_x` and `Cdir_z`: the body's pitch and roll, which turn it as it is
 ---posed as well as drawn.
 ---@return integer x
@@ -1512,6 +1517,12 @@ function Re2EnemyApi:area_count() end
 ---@param z integer
 ---@return integer area
 function Re2EnemyApi:guide_at(x, z) end
+
+---The middle of a guide area.
+---@param area integer From 0.
+---@return integer x
+---@return integer z
+function Re2EnemyApi:guide_middle(area) end
 
 ---Whether the room has guide areas.
 ---@return boolean has

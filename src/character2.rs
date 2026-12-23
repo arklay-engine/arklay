@@ -4010,6 +4010,77 @@ pub(crate) mod tests {
         assert!(seen(1, Some(2), 1), "the cut left on screen");
     }
 
+    /// `Em_33` counts the ticks a wall holds G3 (`+0x225`) from where the last
+    /// draw left it (`Old_x` and `Old_z`): not from the mirror `Pos` is copied
+    /// to, and a move by the room's script after the draw isn't held.
+    #[test]
+    fn g3_counts_the_ticks_a_wall_holds_it() {
+        let model = posable_model();
+        let room = RoomState {
+            sca: Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: -19000,
+                    z: -25000,
+                    width: 2000,
+                    depth: 2000,
+                    id: 0xFC80,
+                    kind: 0xF,
+                    floor: 0xF,
+                }],
+                ..Default::default()
+            }),
+            ..RoomState::default()
+        };
+        let mut zombie = crate::zombie2::Zombie::default();
+        let at = [-16205, 0, -24000];
+        for (step, old, held) in [
+            (0, None, 1),
+            (0, Some(at), 2),
+            (100, None, 0),
+            (0, None, 1),
+            (0, Some([-14000, 0, -24000]), 0),
+        ] {
+            zombie.old_drawn = old;
+            let script = format!(
+                "function update(e)
+                    e:set_body_box(-1500, 800, 1500, 800)
+                    local x, y, z = e:pos()
+                    e:set_pos(x, y, z + {step})
+                end"
+            );
+            let mut writer = crate::pack::PackWriter::new();
+            writer
+                .add("enemy/33/enemy.lua", script.into_bytes())
+                .unwrap();
+            let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut body = sherry(0);
+            body.id = crate::zombie2::G3_ID;
+            body.model = body.id;
+            body.partner = None;
+            body.body.pos = at;
+            body.body.collision_mirror = [-15000, -24000];
+            body.work.routine = [1, 2, 0, 0];
+            let _ = run_zombie(
+                &mut GameState::default(),
+                &room,
+                &pack,
+                Some(&mut lua),
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            assert_eq!(
+                zombie.vars()[crate::zombie2::G3_STUCK],
+                held,
+                "{step} {old:?}"
+            );
+        }
+    }
+
     /// `Em_2C` has no `fg_stop` test: on a stopped pass its script still runs
     /// (here the move, which starts its clip once `Sce_free0` is set), where a
     /// family that tests it (the ivy, `Em_3F` and `Em_3E`, each given the same

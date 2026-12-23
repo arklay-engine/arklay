@@ -1432,6 +1432,13 @@ impl UserData for Api {
             Ok(i32::from(em.world.rnd.draw()) % count)
         });
         methods.add_method_mut("area_count", |_, e, ()| Ok(e.em().world.guides.len()));
+        methods.add_method_mut("guide_middle", |_, e, area: usize| {
+            let guide = e.em().world.guides.get(area);
+            let guide = guide.ok_or_else(|| {
+                mlua::Error::runtime(format!("the room has no guide area {area}"))
+            })?;
+            Ok(guide.middle())
+        });
         // `Guide_check` at a point: the last guide area holding it, or 0xff.
         methods.add_method_mut("guide_at", |_, e, (x, z): (i32, i32)| {
             let guides = e.em().world.guides;
@@ -1777,6 +1784,10 @@ impl UserData for Api {
             Ok(em.mover.tick.room.sca.as_ref().map_or(0, |sca| {
                 crate::sca::ground_at(sca, at, 0, super::MASK).height
             }))
+        });
+        methods.add_method_mut("set_dest", |_, e, (x, z): (i64, i64)| {
+            e.em().work().dest = [x as i16, z as i16];
+            Ok(())
         });
         methods.add_method_mut("dest", |_, e, ()| {
             let [x, z] = e.em().work().dest;
@@ -11542,6 +11553,205 @@ mod tests {
             part_places(&skeleton, &own),
             [[0, -100, 0], [5, -227, 6], [0, -12, 0]]
         );
+    }
+
+    /// G3's leap onto room 509's train and down by the player (routine 7,
+    /// `FUN_00498900`).
+    mod g3_leap {
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        fn g3() -> String {
+            super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"))
+        }
+
+        /// A G3 that moves by its speed, beside a player who can be hit from
+        /// anywhere, on a clip that never ends unless `ENDS`.
+        const BODY: &str = "
+            AT, SPEED, TO, KIND = { 0, 0, -0x40D8 }, { 0, 0, 0 }, { 0, 0 }, 0
+            function e:pos() return AT[1], AT[2], AT[3] end
+            function e:set_pos(x, y, z) AT = { x, y, z } end
+            function e:speed() return SPEED[1], SPEED[2], SPEED[3] end
+            function e:set_speed(x, y, z) SPEED = { x, y, z } end
+            function e:add_speed_xyz()
+                AT = { AT[1] + SPEED[1], AT[2] + SPEED[2], AT[3] }
+            end
+            e.add_speed_xyz_at = e.add_speed_xyz
+            function e:hypot(x, z) return (x * x + z * z) ^ 0.5 // 1 | 0 end
+            function e:kind() return KIND end
+            function e:set_kind(v) KIND = v end
+            function e:guide_at() return 3 end
+            function e:guide_middle(area) AREA = area return 1417, -23754 end
+            function e:set_dest(x, z) TO = { x, z } end
+            function e:dest() return TO[1], TO[2] end
+            function e:player_pos() return 5000, 0, 8000 - 0x40D8 end
+            function e:easy() return false end
+            function e:joint() return ENDS or false end
+            function e:now_seq() return SEQ or 0 end
+            function e:player_life() return 200 end
+            function e:cdir_player() return true end
+            function e:player_part_point() return nil end
+            function e:drawn_part_point() return nil end
+            function e:part_point() return 0, 0, 0 end
+            function e:rot_apply() return 0, 0, 0 end
+            function e:rotate() return 0, 0 end
+            function e:morph_weights() return 0, 0, 0, 0 end
+            function e:sca_struck() return false end
+            function e:sca_info() return 0 end";
+
+        /// Every routine G3 starts (`FUN_00496c90`'s 1 to 9) moves it: one
+        /// without a branch would leave it standing until it's killed.
+        #[test]
+        fn each_routine_g3_can_start_moves_it() {
+            for one in 1..=10 {
+                let setup = format!("{BODY} w.r = {{ [0] = 1, {one}, 0, 0 }}");
+                let (_, log) = run(&g3(), &setup, 2, &["clip", "joint"]);
+                // 10, which nothing starts, has none.
+                assert_eq!(log.is_empty(), one == 10, "{one}");
+            }
+        }
+
+        /// It leaps up (`Routine_2` 0) to its place over the train, waits there
+        /// out of play as long as the player's distance from it asks (1), and
+        /// comes down (2) at the middle of the guide area for the player's,
+        /// in play again. Landing on the player takes no life.
+        #[test]
+        fn g3_leaps_over_the_train_and_lands_by_the_player() {
+            let setup = format!("{BODY} w.r = {{ [0] = 1, 7, 0, 0 }} SEQ = 0x10000");
+            let (lua, _) = run(&g3(), &setup, 1, &[]);
+            let ticks = |code: &str| -> i64 {
+                eval(
+                    &lua,
+                    &format!(
+                        "local n = 0
+                         while not ({code}) and n < 200 do update(e) n = n + 1 end
+                         return n"
+                    ),
+                )
+            };
+            // Off the floor from the clip's frame 0x10000, unhurt.
+            assert_eq!(eval::<i64>(&lua, "return w.r[3]"), 2);
+            assert!(ticks("w.r[2] == 1") < 200);
+            assert_eq!(
+                eval::<Vec<i64>>(&lua, "return { AT[1], AT[2], AT[3], w.vars[32] }"),
+                [5000, -6000, -0x40D8, 6]
+            );
+            // The player is 8000 from there, and G3 walks 52 a tick.
+            lua.load("function e:spd() SPEED = { 52, 0, 0 } end")
+                .exec()
+                .unwrap();
+            assert_eq!(ticks("w.r[2] == 2"), 8000 / 16 / 52 + 1);
+            assert_eq!(eval::<i64>(&lua, "return KIND"), 0x4400);
+            assert!(ticks("w.r[3] == 3") < 200);
+            assert_eq!(
+                eval::<Vec<i64>>(&lua, "return { AT[1], AT[2], AT[3], KIND, AREA }"),
+                [1417, 0, -23754, 0, 10]
+            );
+            // Clip 0xe: the shake, and its end.
+            lua.load("LOG = {} SEQ = 0x8000000 update(e) ENDS = true SEQ = 0 update(e)")
+                .exec()
+                .unwrap();
+            let log: Vec<String> = eval(&lua, "return LOG");
+            assert!(log.iter().any(|call| call == "set_status(4)"), "{log:?}");
+            assert!(!log.iter().any(|call| call.starts_with("pl_life_down")));
+            // Back to the walk, with a rest from leaping of 60 or 120 ticks.
+            let rest: (i64, i64) = eval(&lua, "return w.r[1], w.vars[4]");
+            assert_eq!(rest.0, 2);
+            assert!(matches!(rest.1, 0x3C | 0x78), "{rest:?}");
+        }
+
+        /// On a swipe's frame 0x1000000 the arm strikes a wall within 100 of
+        /// it (`FUN_00497df0`): sound 5 and an effect at the part, the one
+        /// before and the one after. Past the train's ends it doesn't ask.
+        #[test]
+        fn g3s_arm_strikes_a_wall_between_the_trains_ends() {
+            let swing = |routine: &str, seq: i64, x: i64, wall: bool| {
+                let setup = format!(
+                    "{BODY} w.r = {{ [0] = 1, {routine} }} SEQ = {seq} PARTS = {{}}
+                     function e:drawn_part_point(part) PARTS[#PARTS + 1] = part return {x}, -2000, -16000 end
+                     function e:sca_touch(x, y, z, radius, mask)
+                         ASKED = {{ x, z, radius, mask }}
+                         return {wall}
+                     end"
+                );
+                let (lua, log) = run(&g3(), &setup, 1, &["sound", "call_effect"]);
+                (
+                    log.iter().any(|call| call == "sound(5)"),
+                    log.iter()
+                        .filter(|call| call.starts_with("call_effect(1,6,"))
+                        .count(),
+                    eval::<Vec<i64>>(&lua, "return ASKED or {}"),
+                    eval::<Vec<i64>>(&lua, "return PARTS"),
+                )
+            };
+            for routine in ["4, 1, 0", "5, 1, 1"] {
+                let (sound, effects, asked, parts) = swing(routine, 0x1000000, 0, true);
+                assert!(sound, "{routine}");
+                assert_eq!(effects, 3, "{routine}");
+                assert_eq!(asked, [0, -16000, 100, 0x400], "{routine}");
+                let [.., arm, before, at, after] = parts[..] else {
+                    panic!("{routine}: {parts:?}")
+                };
+                assert_eq!([before, at, after], [arm - 1, arm, arm + 1], "{routine}");
+                for (seq, x, wall) in [
+                    (0, 0, true),
+                    (0x1000000, 0, false),
+                    (0x1000000, -0xE74, true),
+                    (0x1000000, 0x3C28, true),
+                ] {
+                    let (sound, effects, ..) = swing(routine, seq, x, wall);
+                    assert_eq!((sound, effects), (false, 0), "{routine} {seq:#x} {x}");
+                }
+            }
+        }
+
+        /// A swipe that hits bleeds from the player's part 8
+        /// (`FUN_0049add0` on `pPl`).
+        #[test]
+        fn g3s_swipe_bleeds_the_player() {
+            let setup = format!(
+                "{BODY} w.r = {{ [0] = 1, 4, 1, 0 }} SEQ = 0x10000
+                 function e:rot_apply() return 5000, 0, 8000 - 0x40D8 end
+                 function e:part_point() return 5000, 0, 8000 - 0x40D8 end
+                 function e:pos() return 5000, 0, 8000 - 0x40D8 end
+                 function e:drawn_part_point() return 5000, 0, 8000 - 0x40D8 end
+                 function e:player_part_point(part) return part, 21, 22 end"
+            );
+            let (_, log) = run(&g3(), &setup, 1, &["pl_life_down", "call_effect"]);
+            assert!(
+                log.iter().any(|call| call.starts_with("pl_life_down(")),
+                "{log:?}"
+            );
+            assert!(
+                log.iter()
+                    .any(|call| call.starts_with("call_effect(") && call.ends_with(",8,21,22)")),
+                "{log:?}"
+            );
+        }
+
+        /// The room shakes on through a hit and the death as in the move
+        /// (`FUN_0049b580`): a count a tick, and `fg_status`' bits off with
+        /// the last.
+        #[test]
+        fn the_shake_runs_on_through_a_hit_and_the_death() {
+            for routine in ["1, 2, 0, 0", "2, 2, 0, 0", "3, 0, 0, 0"] {
+                let start = |count: i64| {
+                    let setup = format!(
+                        "{BODY} w.r = {{ [0] = {routine} }} w.last = {{ [0] = 1, 2, 0, 0 }}
+                         w.vars[32], w.vars[33] = {count}, 4"
+                    );
+                    let calls = ["set_status", "clear_status"];
+                    let (lua, log) = run(&g3(), &setup, 1, &calls);
+                    (eval::<i64>(&lua, "return w.vars[32]"), log)
+                };
+                let (left, log) = start(7);
+                assert!(left < 7, "{routine}");
+                assert!(!log.is_empty(), "{routine}");
+                assert!(log.iter().all(|call| call == "set_status(4)"), "{log:?}");
+                let (left, log) = start(1);
+                assert_eq!(left, 0, "{routine}");
+                assert_eq!(log, ["set_status(4)", "clear_status(12)"], "{routine}");
+            }
+        }
     }
 
     /// What HARD (`hard_mode`, `0x6805B1`) and ARRANGE MODE (`censorship_off`)
