@@ -1,0 +1,120 @@
+# Claire puts the Vaccine Cart (item 79) into 610's machine from the status screen (`main_0D`, 4:104), starts it from the desk
+# (`main_0C`, the question's yes, 4:105) and takes the Base Vaccine (item 81), the room's plants off
+349 up run right
+356 up run
+359 up run right
+360 up run
+393 up run right
+394 up run
+398 up run left
+401 left
+408
+410 start
+412
+447 down
+449
+458 confirm
+460
+479 confirm
+481
+582 left
+600 up run left
+602 left
+604 up run left
+606 left
+609 up run left
+619 up run
+636 up run left
+637 up run
+657 up run left
+658 right
+662
+664 action
+666
+667 action
+668
+674 action
+676
+682 action
+684
+690 action
+692
+698 action
+700
+706 action
+708
+714 action
+716
+722 action
+724
+730 action
+732
+738 action
+740
+746 action
+748
+754 action
+756
+762 action
+764
+770 action
+772
+778 action
+780
+786 action
+787
+1087 left
+1100 up run left
+1108 up run
+1129 up run left
+1130 up run
+1147 up run left
+1148 up run
+1149 right
+1152 up run right
+1155 right
+1158 up run right
+1160 right
+1162 up run right
+1163 left
+1168
+1170 action
+1172
+1173 action
+1174
+1180 action
+1182
+1188 action
+1190
+1196 action
+1198
+1204 action
+1206
+1212 action
+1214
+1220 action
+1222
+1228 action
+1230
+1236 action
+1238
+1244 action
+1246
+1252 action
+1254
+1260 action
+1262
+1268 action
+1270
+1276 action
+1278
+1284 action
+1286
+1292 action
+1294
+1300 action
+1302
+1308 action
+1310
+1316 action
+1318

@@ -1,0 +1,41 @@
+# Leon sets the four plugs (items 59 to 62) in 303's panel in scenario B (`main_04`, 3:101 to 3:104, 4:58)
+349 left
+358 up run left
+359 left
+362 up run left
+363 left
+368 up run left
+369 left
+373
+375 start
+377
+412 down
+414
+423 confirm
+425
+444 confirm
+446
+587 start
+589
+624 down
+626
+635 confirm
+637
+656 confirm
+658
+799 start
+801
+836 down
+838
+847 confirm
+849
+868 confirm
+870
+1011 start
+1013
+1048 down
+1050
+1059 confirm
+1061
+1080 confirm
+1082

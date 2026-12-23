@@ -1,0 +1,130 @@
+# Leon sets both Red Jewels (item 51) in 10B's statues in scenario B (`main_05`, 4:18, 4:19), and the last one gives the
+# King Plug (item 62) (`main_0C`, 4:43)
+349 up run right
+354 up run
+398 up run right
+399 up run
+407 up run right
+408 up run
+414 up run left
+416 left
+424 up run left
+425 right
+431
+433 start
+435
+470 down
+472
+481 confirm
+483
+502 confirm
+504
+665 left
+684 up run left
+687 up run right
+696 up run
+711 up run right
+712 up run
+730 up run left
+731 up run
+738 up run right
+755 up run
+756 up run right
+760 up run
+762 up run left
+766 right
+774 up run right
+780 right
+783 up run right
+785 right
+787 up run right
+788
+790 start
+792
+827 down
+829
+838 confirm
+840
+859 confirm
+861
+1092 right
+1121 up run right
+1122 right
+1124 up run right
+1128 up run left
+1129 up run
+1130 up run left
+1131 left
+1157
+1159 action
+1160
+1166 action
+1168
+1174 action
+1176
+1182 action
+1184
+1190 action
+1192
+1198 action
+1200
+1206 action
+1208
+1214 action
+1216
+1222 action
+1224
+1230 action
+1232
+1238 action
+1240
+1246 action
+1248
+1254 action
+1256
+1262 action
+1264
+1270 action
+1272
+1278 action
+1280
+1286 action
+1288
+1294 action
+1296
+1302 action
+1304
+1310 action
+1312
+1318 action
+1320
+1326 action
+1328
+1334 action
+1336
+1342 action
+1344
+1350 action
+1352
+1358 action
+1360
+1366 action
+1368
+1374 action
+1376
+1382 action
+1384
+1390 action
+1392
+1398 action
+1400
+1406 action
+1408
+1414 action
+1416
+1422 action
+1424
+1430 action
+1432
+1438 action
+1440

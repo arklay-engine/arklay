@@ -1,0 +1,17 @@
+# Claire lets 111's ladder down with the Crank (item 67) in scenario B (`main_0D`, 4:74)
+349 right
+353 up run right
+361 up run
+364 up run right
+365 up run
+382 up run right
+385 left
+391
+393 start
+395
+430 down
+432
+441 confirm
+443
+462 confirm
+464

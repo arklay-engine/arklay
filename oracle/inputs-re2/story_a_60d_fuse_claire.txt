@@ -1,0 +1,105 @@
+# Claire uses the Fuse Case (item 77) at 60D's caster from the status screen (`main_03`, 4:119), the arm's work and all, and takes
+# the Main Fuse (item 76) it makes (`main_05`)
+349 up run right
+354 up run
+360 up run right
+361 up run
+365 up run right
+366 up run
+368 right
+370 up run right
+379 up run
+385 up run right
+386 up run
+388 up run right
+389 right
+395 up run right
+403 up run
+409 up run right
+410 up run
+420 right
+433
+435 start
+437
+472 down
+474
+483 confirm
+485
+504 confirm
+506
+1447 action
+1448
+1454 action
+1456
+1462 action
+1464
+1470 action
+1472
+1478 action
+1480
+1486 action
+1488
+1494 action
+1496
+1502 action
+1504
+1510 action
+1512
+1518 action
+1520
+1526 action
+1528
+1534 action
+1536
+1542 action
+1544
+1550 action
+1552
+1558 action
+1560
+1566 action
+1568
+1574 action
+1576
+1582 action
+1584
+1590 action
+1592
+1598 action
+1600
+1606 action
+1608
+1614 action
+1616
+1622 action
+1624
+1630 action
+1632
+1638 action
+1640
+1646 action
+1648
+1654 action
+1656
+1662 action
+1664
+1670 action
+1672
+1678 action
+1680
+1686 action
+1688
+1694 action
+1696
+1702 action
+1704
+1710 action
+1712
+1718 action
+1720
+1726 action
+1728
+1734 action
+1736
+1742 action
+1744

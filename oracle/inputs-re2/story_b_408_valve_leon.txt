@@ -1,0 +1,20 @@
+# Leon lets 408's bridge down with the Valve Handle (item 50) in scenario B (`main_05`, 4:30)
+349 left
+354 up run left
+363 up run
+390 right
+397 up run right
+405 up run
+431 up run right
+432 up run
+438 up run right
+439 left
+454
+456 start
+458
+493 down
+495
+504 confirm
+506
+525 confirm
+527

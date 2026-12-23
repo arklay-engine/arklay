@@ -1,0 +1,16 @@
+# Leon opens 211's weapon store with the Red Card Key (item 52) in scenario B, the power on (4:60, `main_08`, 4:14)
+349 right
+357 up run right
+365 up run
+393 up run right
+394 up run
+408 right
+421
+423 start
+425
+460 down
+462
+471 confirm
+473
+492 confirm
+494

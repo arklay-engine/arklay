@@ -1,0 +1,21 @@
+# Claire comes from 617's door 1 into 700 in scenario A with the clock running, and the door to the train ends the game (`main_07`:
+# 0:10), the film off
+349 left
+352 up run left
+361 up run
+369 up run left
+370 up run
+371 up run left
+372 up run
+391 up run left
+392 up run
+393 up run right
+394 right
+399 up run right
+406 up run
+453 up run right
+454 up run
+515 up run right
+516 up run
+524 up run left
+586

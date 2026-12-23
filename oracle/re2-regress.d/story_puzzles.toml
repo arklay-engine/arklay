@@ -1,0 +1,398 @@
+# The puzzles of stages 1 to 4 that take a key item (#255): each run uses the item where the story does, with the story's
+# flags as they stand there. What the room sweep's area runs already press (the pick-ups, the doors, the questions) isn't
+# here.
+
+# Leon sets both Red Jewels (item 51) in 10B's statues in scenario B (`main_05`, 4:18, 4:19), and the last one gives the
+# King Plug (item 62) (`main_0C`, 4:43)
+[[run]]
+name = "story_b_10b_jewels_leon"
+room = "10B"
+character = 0
+sound = false
+ticks = 1444
+setup_script = "story_b_10b_jewels_leon.lua"
+input = "story_b_10b_jewels_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 18", "fgcom bit 19", "fgcom bit 43", "inv has 3e:1"]
+frames = [344, 1443]
+frame_stride = 8
+expect = "match"
+record = "--warp 10B:-18363:0:-13512:1039:0 --warp-from 10A --flag 1:1 --flag 4:171 --life 200 --give 2:51:1 --give 3:51:1"
+
+# Leon sets the Unicorn Medal (item 71) in 200's statue in scenario B (4:72), whose urn gives the Spade Key (item 89)
+[[run]]
+name = "story_b_200_medal_leon"
+room = "200"
+character = 0
+sound = false
+ticks = 1044
+setup_script = "story_b_200_medal_leon.lua"
+input = "story_b_200_medal_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 72", "inv has 59:1"]
+frames = [344, 1043]
+frame_stride = 8
+expect = "match"
+record = "--warp 200:-24654:0:-17018:4040:2 --warp-from 201 --flag 1:1 --flag 4:6 --life 200 --give 2:71:1"
+
+# Leon puts the Cogwheel (item 74) in 111's machine (`main_04`, 4:76), starts it (`main_06`, the question's yes, 4:55) and
+# takes what it opens: the Knight Plug (item 61)
+[[run]]
+name = "story_b_111_cog_leon"
+room = "111"
+character = 0
+sound = false
+ticks = 1244
+setup_script = "story_b_111_cog_leon.lua"
+input = "story_b_111_cog_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 76", "fgcom bit 55", "inv has 3d:1"]
+frames = [344, 1243]
+frame_stride = 8
+expect = "match"
+record = "--warp 111:-19900:-5400:-23000:1024:4 --flag 1:1 --life 200 --give 2:74:1"
+
+# Leon lets 111's ladder down with the Crank (item 67) in scenario B (`main_0D`, 4:74)
+[[run]]
+name = "story_b_111_crank_leon"
+room = "111"
+character = 0
+sound = false
+ticks = 844
+setup_script = "story_b_111_crank_leon.lua"
+input = "story_b_111_crank_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 74"]
+frames = [344, 843]
+frame_stride = 8
+expect = "match"
+record = "--warp 111:-19575:0:-22685:2056:1 --warp-from 117 --flag 1:1 --life 200 --give 2:67:1"
+
+# Leon closes 204's shutters with the Cord (item 86) in scenario B (`main_0E`)
+[[run]]
+name = "story_b_204_cord_leon"
+room = "204"
+character = 0
+sound = false
+ticks = 944
+setup_script = "story_b_204_cord_leon.lua"
+input = "story_b_204_cord_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["cam == 9"]
+frames = [344, 943]
+frame_stride = 8
+expect = "match"
+record = "--warp 204:-14423:0:-7289:2024:4 --warp-from 203 --flag 1:1 --life 200 --give 2:86:1"
+
+# Leon lights 206's fire with the Lighter (item 47) in scenario B (`main_02`, 4:36), and the picture gives the Red Jewel
+[[run]]
+name = "story_b_206_lighter_leon"
+room = "206"
+character = 0
+sound = false
+ticks = 1244
+setup_script = "story_b_206_lighter_leon.lua"
+input = "story_b_206_lighter_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 36", "inv has 33:1"]
+frames = [344, 1243]
+frame_stride = 8
+expect = "match"
+record = "--warp 206:-22150:0:-8680:1024:0 --warp-from 205 --flag 1:1 --life 200 --give 2:47:1"
+
+# Leon opens 211's weapon store with the Red Card Key (item 52) in scenario B, the power on (4:60, `main_08`, 4:14)
+[[run]]
+name = "story_b_211_card_leon"
+room = "211"
+character = 0
+sound = false
+ticks = 944
+setup_script = "story_b_211_card_leon.lua"
+input = "story_b_211_card_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 14"]
+frames = [344, 943]
+frame_stride = 8
+expect = "match"
+record = "--no-enemies --warp 211:-12865:0:-13165:1024:7 --warp-from 213 --flag 1:1 --flag 4:60 --life 200 --give 2:52:1"
+
+# Leon sets the Eagle and the Wolf Medal (items 72 and 73) in 407 in scenario B (`main_06`, `main_07`, 4:116, 4:117), and the
+# water stops (`main_08`, 4:118)
+[[run]]
+name = "story_b_407_medals_leon"
+room = "407"
+character = 0
+sound = false
+ticks = 1444
+setup_script = "story_b_407_medals_leon.lua"
+input = "story_b_407_medals_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 116", "fgcom bit 117", "fgcom bit 118"]
+frames = [344, 1443]
+frame_stride = 8
+expect = "match"
+record = "--no-enemies --warp 407:-2700:0:-19832:2028:4 --warp-from 405 --flag 1:1 --life 200 --give 2:72:1 --give 3:73:1"
+
+# Leon lets 408's bridge down with the Valve Handle (item 50) in scenario B (`main_05`, 4:30)
+[[run]]
+name = "story_b_408_valve_leon"
+room = "408"
+character = 0
+sound = false
+ticks = 1044
+setup_script = "story_b_408_valve_leon.lua"
+input = "story_b_408_valve_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 30"]
+frames = [344, 1043]
+frame_stride = 8
+expect = "match"
+record = "--no-enemies --warp 408:451:-1800:12611:896:0 --warp-from 407 --flag 1:1 --flag 4:31 --life 200 --give 2:50:1"
+
+# Claire sets both Red Jewels (item 51) in 10B's statues in scenario B (`main_05`, 4:18, 4:19), and the last one gives the
+# Jaguar's half (item 56) (`main_0C`, 4:43)
+[[run]]
+name = "story_b_10b_jewels_claire"
+room = "10B"
+character = 1
+player = 1
+sound = false
+ticks = 1444
+setup_script = "story_b_10b_jewels_claire.lua"
+input = "story_b_10b_jewels_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 18", "fgcom bit 19", "fgcom bit 43", "inv has 38:1"]
+frames = [344, 1443]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 10B:-18363:0:-13512:1039:0 --warp-from 10A --flag 1:1 --flag 4:171 --life 200 --give 2:51:1 --give 3:51:1"
+
+# Claire sets the Unicorn Medal (item 71) in 200's statue in scenario B (4:72), whose urn gives the Spade Key (item 89)
+[[run]]
+name = "story_b_200_medal_claire"
+room = "200"
+character = 1
+player = 1
+sound = false
+ticks = 1044
+setup_script = "story_b_200_medal_claire.lua"
+input = "story_b_200_medal_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 72", "inv has 59:1"]
+frames = [344, 1043]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 200:-24654:0:-17018:4040:2 --warp-from 201 --flag 1:1 --flag 4:6 --life 200 --give 2:71:1"
+
+# Claire puts the Cogwheel (item 74) in 111's machine (`main_04`, 4:76), starts it (`main_06`, the question's yes, 4:55) and
+# takes what it opens: the other half of the Jaguar Stone (item 57)
+[[run]]
+name = "story_b_111_cog_claire"
+room = "111"
+character = 1
+player = 1
+sound = false
+ticks = 1244
+setup_script = "story_b_111_cog_claire.lua"
+input = "story_b_111_cog_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 76", "fgcom bit 55", "inv has 39:1"]
+frames = [344, 1243]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 111:-19900:-5400:-23000:1024:4 --flag 1:1 --life 200 --give 2:74:1"
+
+# Claire lets 111's ladder down with the Crank (item 67) in scenario B (`main_0D`, 4:74)
+[[run]]
+name = "story_b_111_crank_claire"
+room = "111"
+character = 1
+player = 1
+sound = false
+ticks = 844
+setup_script = "story_b_111_crank_claire.lua"
+input = "story_b_111_crank_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 74"]
+frames = [344, 843]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 111:-19575:0:-22685:2056:1 --warp-from 117 --flag 1:1 --life 200 --give 2:67:1"
+
+# Claire closes 204's shutters with the Cord (item 86) in scenario B (`main_0E`)
+[[run]]
+name = "story_b_204_cord_claire"
+room = "204"
+character = 1
+player = 1
+sound = false
+ticks = 944
+setup_script = "story_b_204_cord_claire.lua"
+input = "story_b_204_cord_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["cam == 9"]
+frames = [344, 943]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 204:-14423:0:-7289:2024:4 --warp-from 203 --flag 1:1 --life 200 --give 2:86:1"
+
+# Claire lights 206's fire with the Lighter (item 47) in scenario B (`main_02`, 4:36), and the picture gives the Red Jewel
+[[run]]
+name = "story_b_206_lighter_claire"
+room = "206"
+character = 1
+player = 1
+sound = false
+ticks = 1244
+setup_script = "story_b_206_lighter_claire.lua"
+input = "story_b_206_lighter_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 36", "inv has 33:1"]
+frames = [344, 1243]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 206:-22150:0:-8680:1024:0 --warp-from 205 --flag 1:1 --life 200 --give 2:47:1"
+
+# Claire opens 211's weapon store with the Red Card Key (item 52) in scenario B, the power on (4:60, `main_08`, 4:14)
+[[run]]
+name = "story_b_211_card_claire"
+room = "211"
+character = 1
+player = 1
+sound = false
+ticks = 944
+setup_script = "story_b_211_card_claire.lua"
+input = "story_b_211_card_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 14"]
+frames = [344, 943]
+frame_stride = 8
+expect = "match"
+record = "--start claire --no-enemies --warp 211:-12865:0:-13165:1024:7 --warp-from 213 --flag 1:1 --flag 4:60 --life 200 --give 2:52:1"
+
+# Claire sets the Eagle and the Wolf Medal (items 72 and 73) in 407 in scenario B (`main_06`, `main_07`, 4:116, 4:117), and the
+# water stops (`main_08`, 4:118)
+[[run]]
+name = "story_b_407_medals_claire"
+room = "407"
+character = 1
+player = 1
+sound = false
+ticks = 1444
+setup_script = "story_b_407_medals_claire.lua"
+input = "story_b_407_medals_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 116", "fgcom bit 117", "fgcom bit 118"]
+frames = [344, 1443]
+frame_stride = 8
+expect = "match"
+record = "--start claire --no-enemies --warp 407:-2700:0:-19832:2028:4 --warp-from 405 --flag 1:1 --life 200 --give 2:72:1 --give 3:73:1"
+
+# Claire lets 408's bridge down with the Valve Handle (item 50) in scenario B (`main_05`, 4:30)
+[[run]]
+name = "story_b_408_valve_claire"
+room = "408"
+character = 1
+player = 1
+sound = false
+ticks = 1044
+setup_script = "story_b_408_valve_claire.lua"
+input = "story_b_408_valve_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 30"]
+frames = [344, 1043]
+frame_stride = 8
+expect = "match"
+record = "--start claire --no-enemies --warp 408:451:-1800:12611:896:0 --warp-from 407 --flag 1:1 --flag 4:31 --life 200 --give 2:50:1"
+
+# Leon sets the four plugs (items 59 to 62) in 303's panel in scenario B (`main_04`, 3:101 to 3:104, 4:58)
+[[run]]
+name = "story_b_303_plugs_leon"
+room = "303"
+character = 0
+sound = false
+ticks = 1844
+setup_script = "story_b_303_plugs_leon.lua"
+input = "story_b_303_plugs_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgscn bit 101", "fgscn bit 102", "fgscn bit 103", "fgscn bit 104", "fgcom bit 58"]
+frames = [344, 1843]
+frame_stride = 8
+expect = "match"
+record = "--no-enemies --warp 303:-24972:-5400:-13739:552:5 --warp-from 304 --flag 1:1 --life 200 --give 2:59:1 --give 3:60:1 --give 4:61:1 --give 5:62:1"
+
+# Claire sets the three stones (items 58, 54 and 55) in 21B's door in scenario B (`main_18` to `main_1A`)
+[[run]]
+name = "story_b_21b_stones_claire"
+room = "21B"
+character = 1
+player = 1
+sound = false
+ticks = 1444
+setup_script = "story_b_21b_stones_claire.lua"
+input = "story_b_21b_stones_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgscn bit 2", "fgscn bit 3", "fgscn bit 4"]
+frames = [344, 1443]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 21B:-11075:0:-26200:3072:4 --warp-from 10D --flag 1:1 --flag 3:1 --flag 3:0 --flag 3:12 --flag 3:64 --life 200 --give 2:58:1 --give 3:54:1 --give 4:55:1"
+
+# Claire sets the bomb (item 66) at 10A's door in scenario A (`main_04`, 4:87)
+[[run]]
+name = "story_a_10a_bomb_claire"
+room = "10A"
+character = 1
+player = 1
+sound = false
+ticks = 1244
+setup_script = "story_a_10a_bomb_claire.lua"
+input = "story_a_10a_bomb_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 87"]
+frames = [344, 1243]
+frame_stride = 8
+expect = "match"
+record = "--start claire --no-enemies --warp 10A:-25854:0:-19443:4016:1 --warp-from 10F --flag 4:0 --life 200 --give 2:66:1"

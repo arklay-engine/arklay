@@ -1,0 +1,31 @@
+# Claire unlocks 601's control desk with the Master Key in scenario A (`main_1A` for Leon, `main_18` for Claire, the
+# question's yes, 4:139), and what the desk then says
+349 up run
+369 up run left
+370 up run
+372 left
+376
+378 action
+380
+381 action
+382
+388 action
+390
+396 action
+398
+404 action
+406
+412 action
+414
+420 action
+422
+428 action
+430
+436 action
+438
+444 action
+446
+452 action
+454
+460 action
+461

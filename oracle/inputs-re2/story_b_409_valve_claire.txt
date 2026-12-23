@@ -1,0 +1,18 @@
+# Claire B turns 409's lift valve with the Valve Handle (item 50) (`main_0F`, 4:32)
+349 up run right
+358 up run
+361 up run right
+362 up run
+367 up run right
+368 up run
+371 up run left
+372 right
+384
+386 start
+388
+423 down
+425
+434 confirm
+436
+455 confirm
+457

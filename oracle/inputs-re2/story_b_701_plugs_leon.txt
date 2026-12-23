@@ -1,0 +1,282 @@
+# Leon crosses 701 with the Platform Key: the shake that starts the self-destruct clock (`main_0D`, 4:183, 300 seconds), over
+# the platform and down, the switch that lifts the cage (`main_04`, the question's yes, 4:144) and both Joint Plugs from it
+# (`main_0C`, items 84 and 85)
+349 up run right
+355 up run
+356
+491 up run left
+494 up run
+508 up run left
+509 up run
+523 up run left
+524 up run
+527 left
+529
+531 up action
+532 up
+541 up action
+542 up
+547
+588 right
+596 up run right
+604 up run
+606 up run right
+607 left
+615 up run left
+627 up run
+629 up run left
+630 left
+641
+643 up action
+644 up
+649
+734 up run
+765 up run right
+767 up run
+768 left
+771 right
+772 left
+773 right
+774 left
+775 right
+776 left
+777 right
+778 left
+779 right
+780 left
+781 right
+782 left
+783 right
+784 left
+785 right
+786 left
+787 right
+788 left
+789 right
+790 left
+791 right
+792 left
+793 right
+794 left
+795 right
+796 left
+797 right
+798 left
+799 right
+800 left
+801 right
+802 left
+803 right
+804 left
+805 right
+806 left
+807 right
+808 left
+809 right
+810 left
+811 right
+812 left
+813 right
+814 left
+815 right
+816 left
+817 right
+818 left
+819 right
+820 left
+821 right
+822 left
+823 right
+824 left
+825 right
+826 left
+827 right
+828 left
+829 right
+830 left
+831 right
+832 left
+833 right
+834 left
+835 right
+836 left
+837 right
+838 left
+839 right
+840 left
+841 right
+842 left
+843 right
+844 left
+845 right
+846 left
+847 right
+848 left
+849 right
+850 left
+851 right
+852 left
+853 right
+854 left
+855 right
+856 left
+857 right
+858 left
+859 right
+860 left
+861 right
+862 left
+863 right
+864 left
+865 right
+866 left
+867 right
+868 left
+869 right
+870 left
+871 right
+872 left
+873 right
+874 left
+875 right
+876 left
+877 right
+878 left
+879 right
+880 left
+881 right
+882 left
+883 right
+884 left
+885 right
+886 left
+887 right
+888
+890 up action
+891 up
+895
+981 left
+990 up run left
+1001 up run
+1005 right
+1009
+1011 up action
+1012 up
+1021 up action
+1022 up
+1026
+1068 up run left
+1077 up run
+1097 up run left
+1098 up run
+1114 up run left
+1115 right
+1120
+1122 action
+1124
+1125 action
+1126
+1132 action
+1134
+1140 action
+1142
+1148 action
+1150
+1156 action
+1158
+1164 action
+1166
+1172 action
+1174
+1180 action
+1182
+1188 action
+1190
+1196 action
+1198
+1204 action
+1206
+1212 action
+1214
+1220 action
+1222
+1228 action
+1230
+1236 action
+1238
+1244 action
+1246
+1252 action
+1254
+1260 action
+1262
+1268 action
+1270
+1425 right
+1437 up run right
+1440 left
+1443 up run left
+1445 left
+1447 up run left
+1448 left
+1450 up run left
+1451 left
+1454 up run left
+1455 left
+1461 up run left
+1462 right
+1469
+1471 action
+1473
+1474 action
+1475
+1481 action
+1483
+1489 action
+1491
+1497 action
+1499
+1505 action
+1507
+1513 action
+1515
+1521 action
+1523
+1529 action
+1531
+1537 action
+1539
+1545 action
+1547
+1553 action
+1555
+1561 action
+1563
+1569 action
+1571
+1577 action
+1579
+1585 action
+1587
+1593 action
+1595
+1601 action
+1603
+1609 action
+1611
+1617 action
+1619
+1625 action
+1627
+1633 action
+1635
+1641 action
+1643
+1649 action
+1651
+1657 action
+1659
+1665 action
+1667
+1673 action
+1674

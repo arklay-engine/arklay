@@ -1,0 +1,17 @@
+# Leon closes 204's shutters with the Cord (item 86) in scenario B (`main_0E`)
+349 left
+354 up run left
+362 up run
+377 up run left
+378 up run
+394 up run left
+396 right
+409
+411 start
+413
+448 down
+450
+459 confirm
+461
+480 confirm
+482

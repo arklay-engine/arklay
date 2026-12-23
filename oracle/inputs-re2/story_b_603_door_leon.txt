@@ -1,0 +1,30 @@
+# Leon opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where the big licker's scene waits
+# (`main_01` with the cut 6, 4:92)
+349 up run
+364 up run action
+365 up action
+366 up
+372 up action
+374 up
+380 up action
+382 up
+388 up action
+390 up
+396 up action
+398 up
+404 up action
+406 up
+412 up action
+414 up
+420 up action
+422 up
+428 up action
+430 up
+436 up action
+438 up
+444 up action
+446 up
+452 up action
+454 up
+456 up run left
+457

@@ -1,0 +1,78 @@
+# Claire B takes the Red Card Key (item 52) in 215
+349 up run right
+352 up run
+361 up run right
+362 up run
+380 up run right
+382 up run left
+389 up run
+393 up run left
+394 up run
+400 up run left
+405 left
+409 up run left
+417 up run
+431 up run left
+432 up run
+437 up run left
+438 up run
+442 right
+445
+447 action
+449
+450 action
+451
+457 action
+459
+465 action
+467
+473 action
+475
+481 action
+483
+489 action
+491
+497 action
+499
+505 action
+507
+513 action
+515
+521 action
+523
+529 action
+531
+537 action
+539
+545 action
+547
+553 action
+555
+561 action
+563
+569 action
+571
+577 action
+579
+585 action
+587
+593 action
+595
+601 action
+603
+609 action
+611
+617 action
+619
+625 action
+627
+633 action
+635
+641 action
+643
+649 action
+651
+657 action
+659
+665 action
+667

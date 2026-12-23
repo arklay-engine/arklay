@@ -1,0 +1,122 @@
+# Leon uses the MO Disk (item 96) at 616's reader from the status screen in scenario A (`main_04`, 4:149), with the room's
+# lickers off
+349 up run
+399 up run left
+400 up run
+425 left
+432 up run left
+441 up run
+449 up run left
+450 up run
+451 left
+460
+462 start
+464
+499 down
+501
+510 confirm
+512
+531 confirm
+533
+574 action
+575
+581 action
+583
+589 action
+591
+597 action
+599
+605 action
+607
+613 action
+615
+621 action
+623
+629 action
+631
+637 action
+639
+645 action
+647
+653 action
+655
+661 action
+663
+669 action
+671
+677 action
+679
+685 action
+687
+693 action
+695
+701 action
+703
+709 action
+711
+717 action
+719
+725 action
+727
+733 action
+735
+741 action
+743
+749 action
+751
+757 action
+759
+765 action
+767
+773 action
+775
+781 action
+783
+789 action
+791
+797 action
+799
+805 action
+807
+813 action
+815
+821 action
+823
+829 action
+831
+837 action
+839
+845 action
+847
+853 action
+855
+861 action
+863
+869 action
+871
+877 action
+879
+885 action
+887
+893 action
+895
+901 action
+903
+909 action
+911
+917 action
+919
+925 action
+927
+933 action
+935
+941 action
+943
+949 action
+951
+957 action
+959
+965 action
+967
+973 action
+974

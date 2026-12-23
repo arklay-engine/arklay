@@ -1,0 +1,23 @@
+# Leon opens 60C's door 2 into 610 with a Lab Card Key (item 97)
+349 up left action
+350 up left
+356 up left action
+358 up left
+364 up left action
+366 up left
+372 up left action
+374 up left
+378 up
+380 up action
+381 up left action
+382 up left
+388 up left action
+390 up left
+396 up left action
+398 up left
+404 up left action
+406 up left
+412 up left action
+414 up left
+416 up run right
+417

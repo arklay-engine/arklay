@@ -1,0 +1,108 @@
+# Leon uses the Fuse Case (item 77) at 60D's caster from the status screen (`main_03`, 4:119), the arm's work and all, and takes
+# the Main Fuse (item 76) it makes (`main_05`)
+349 up run right
+354 up run
+363 up run right
+364 up run
+367 up run right
+368 right
+370 up run right
+379 up run
+384 up run right
+385 up run
+388 up run right
+389 up run
+390 right
+396 up run right
+404 up run
+406 up run right
+407 up run
+414 up run right
+415 up run
+420 up run left
+421 right
+434
+436 start
+438
+473 down
+475
+484 confirm
+486
+505 confirm
+507
+1448 action
+1449
+1455 action
+1457
+1463 action
+1465
+1471 action
+1473
+1479 action
+1481
+1487 action
+1489
+1495 action
+1497
+1503 action
+1505
+1511 action
+1513
+1519 action
+1521
+1527 action
+1529
+1535 action
+1537
+1543 action
+1545
+1551 action
+1553
+1559 action
+1561
+1567 action
+1569
+1575 action
+1577
+1583 action
+1585
+1591 action
+1593
+1599 action
+1601
+1607 action
+1609
+1615 action
+1617
+1623 action
+1625
+1631 action
+1633
+1639 action
+1641
+1647 action
+1649
+1655 action
+1657
+1663 action
+1665
+1671 action
+1673
+1679 action
+1681
+1687 action
+1689
+1695 action
+1697
+1703 action
+1705
+1711 action
+1713
+1719 action
+1721
+1727 action
+1729
+1735 action
+1737
+1743 action
+1745

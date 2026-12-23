@@ -1,0 +1,96 @@
+# Leon takes the Power Room Key (item 95) from 615's table in scenario B, the room's enemies off
+349 right
+356 up run right
+365 up run
+369 up run right
+370 up run
+373 up run right
+374 up run
+377 up run left
+378 up run
+382 up run left
+383 up run
+395 up run left
+396 up run
+397 up run left
+398 up run
+399 up run left
+402
+442 up run right
+449 up run
+455 up run right
+457 up run
+458 up run left
+470 up run
+471 up run left
+472 up run
+475 up run right
+476 up run left
+478 up run
+479 up run left
+480 up run
+485 up run left
+486 up run
+487 up run left
+491 left
+493 up run left
+494
+534 up run right
+536 up run
+548 up run right
+549 up run
+550 up run right
+551 up run
+552 up run left
+555 up run
+579 up run left
+580 up run
+614 up run left
+620 up run
+629 up run left
+640 up run
+642 up run left
+643 up run
+646 up run left
+648 left
+658
+660 action
+662
+663 action
+664
+670 action
+672
+678 action
+680
+686 action
+688
+694 action
+696
+702 action
+704
+710 action
+712
+718 action
+720
+726 action
+728
+734 action
+736
+742 action
+744
+750 action
+752
+758 action
+760
+766 action
+768
+774 action
+776
+782 action
+784
+790 action
+792
+798 action
+800
+806 action
+808

@@ -1,0 +1,25 @@
+# Claire sets the Eagle and the Wolf Medal (items 72 and 73) in 407 in scenario B (`main_06`, `main_07`, 4:116, 4:117), and the
+# water stops (`main_08`, 4:118)
+349 up run
+360 up run right
+361 up run
+466 up run right
+467 up run
+496 right
+509
+511 start
+513
+548 down
+550
+559 confirm
+561
+580 confirm
+582
+723 start
+725
+760 down
+762
+771 confirm
+773
+792 confirm
+794

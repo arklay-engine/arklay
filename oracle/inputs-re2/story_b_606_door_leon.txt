@@ -1,0 +1,40 @@
+# Leon B opens 606's door 1 with the Master Key (4:172), the room's enemies off, and Ada's scene in 607 begins (`main_08`,
+# 4:130, 3:193)
+349 up run left
+351 up run
+357 up run left
+358 up run
+395 up run left
+396 up run
+397 up run left
+398 left
+404 up run left
+414 up run
+420 left
+431
+433 up right action
+434 up right
+440 up right action
+442 up right
+448 up right action
+450 up right
+456 up right action
+458 up right
+464 up right action
+466 up right
+472 up right action
+474 up right
+480 up right action
+482 up right
+488 up right action
+490 up right
+496 up right action
+498 up right
+504 up right action
+506 up right
+512 up right action
+514 up right
+520 up right action
+522 up right
+525 right
+526

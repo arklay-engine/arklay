@@ -1,0 +1,98 @@
+# Leon answers yes at 610's console (`main_03`, 4:100) and takes the MO Disk (item 96) it gives out, the room's plants off
+349 up run right
+352 up run
+361 up run right
+362 up run
+400 up run right
+401 up run
+403 up run right
+406 left
+411
+413 action
+415
+416 action
+417
+423 action
+425
+431 action
+433
+439 action
+441
+447 action
+449
+455 action
+457
+463 action
+465
+471 action
+473
+479 action
+481
+487 action
+489
+495 action
+497
+503 action
+505
+511 action
+513
+519 action
+521
+527 action
+529
+535 action
+537
+543 action
+545
+551 action
+553
+559 action
+561
+626 right
+645 up run right
+654 up run
+661 up run right
+662 left
+667 up run left
+674 up run
+687 up run left
+688 up run
+707 up run left
+708 up run
+710 up run right
+711 right
+725
+727 action
+729
+730 action
+731
+737 action
+739
+745 action
+747
+753 action
+755
+761 action
+763
+769 action
+771
+777 action
+779
+785 action
+787
+793 action
+795
+801 action
+803
+809 action
+811
+817 action
+819
+825 action
+827
+833 action
+835
+841 action
+843
+849 action
+850

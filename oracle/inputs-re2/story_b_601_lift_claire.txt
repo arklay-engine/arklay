@@ -1,0 +1,161 @@
+# Claire B, Sherry with her, unlocks 601's desk with the Master Key (4:139), starts the lift there (`main_17`, the question's
+# yes) and rides it up to 700 (`main_08`, 4:138)
+349 up run
+369 up run left
+370 up run
+372 left
+376
+378 action
+380
+381 action
+382
+388 action
+390
+396 action
+398
+404 action
+406
+412 action
+414
+420 action
+422
+428 action
+430
+436 action
+438
+444 action
+446
+452 action
+454
+460 action
+462
+468 action
+470
+476 action
+478
+484 action
+486
+492 action
+494
+500 action
+502
+508 action
+510
+516 action
+518
+524 action
+526
+532 action
+534
+540 action
+542
+548 action
+550
+556 action
+558
+564 action
+566
+572 action
+574
+580 action
+582
+588 action
+590
+596 action
+598
+604 action
+606
+612 action
+614
+620 action
+622
+628 action
+630
+636 action
+638
+644 action
+646
+652 action
+654
+660 action
+662
+668 action
+670
+676 action
+678
+684 action
+686
+692 action
+694
+700 action
+702
+708 action
+710
+716 action
+718
+724 action
+726
+732 action
+734
+740 action
+742
+748 action
+750
+756 action
+758
+764 action
+766
+772 action
+774
+780 action
+782
+788 action
+790
+796 action
+798
+804 action
+806
+812 action
+814
+820 action
+822
+828 action
+830
+836 action
+838
+844 action
+846
+852 action
+854
+860 action
+862
+868 action
+870
+876 action
+878
+884 action
+886
+892 action
+894
+900 action
+902
+908 action
+910
+916 action
+918
+924 action
+926
+932 action
+934
+940 action
+942
+948 action
+950
+956 action
+958
+964 action
+966
+972 action
+974
+980 action
+981

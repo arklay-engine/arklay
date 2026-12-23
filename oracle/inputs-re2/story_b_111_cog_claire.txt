@@ -1,0 +1,167 @@
+# Claire puts the Cogwheel (item 74) in 111's machine (`main_04`, 4:76), starts it (`main_06`, the question's yes, 4:55) and
+# takes what it opens: the other half of the Jaguar Stone (item 57)
+349 up run
+369 up run right
+379 right
+381 up run right
+383 left
+394
+396 start
+398
+433 down
+435
+444 confirm
+446
+465 confirm
+467
+608 action
+609
+615 action
+617
+623 action
+625
+631 action
+633
+639 action
+641
+647 action
+649
+655 action
+657
+663 action
+665
+671 action
+673
+679 action
+681
+687 action
+689
+695 action
+697
+703 action
+705
+711 action
+713
+719 action
+721
+727 action
+729
+735 action
+737
+743 action
+745
+751 action
+753
+759 action
+761
+767 action
+769
+775 action
+777
+783 action
+785
+791 action
+793
+799 action
+801
+807 action
+808
+848 up run right
+851 up run
+868 up run right
+869 up run
+870
+872 action
+873
+879 action
+881
+887 action
+889
+895 action
+897
+903 action
+905
+911 action
+913
+919 action
+921
+927 action
+929
+935 action
+937
+943 action
+945
+951 action
+953
+959 action
+961
+967 action
+969
+975 action
+977
+983 action
+985
+991 action
+993
+999 action
+1001
+1007 action
+1009
+1015 action
+1017
+1023 action
+1025
+1031 action
+1033
+1039 action
+1041
+1047 action
+1049
+1055 action
+1057
+1063 action
+1065
+1071 action
+1073
+1079 action
+1081
+1087 action
+1089
+1095 action
+1097
+1103 action
+1105
+1111 action
+1113
+1119 action
+1121
+1127 action
+1129
+1135 action
+1137
+1143 action
+1145
+1151 action
+1153
+1159 action
+1161
+1167 action
+1169
+1175 action
+1177
+1183 action
+1185
+1191 action
+1193
+1199 action
+1201
+1207 action
+1209
+1215 action
+1217
+1223 action
+1225
+1231 action
+1233
+1239 action
+1241

@@ -1,0 +1,21 @@
+# Leon uses the Main Fuse (item 76) in 608 and the shutter opens on the way on (`main_04`, 4:106)
+349 up run
+399 up run right
+400 up run
+404 up run right
+405 up run
+408 up run right
+409 up run
+411 up run right
+412 up run
+419 up run left
+420 left
+426
+428 start
+430
+465 down
+467
+476 confirm
+478
+497 confirm
+499

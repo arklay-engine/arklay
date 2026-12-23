@@ -1,0 +1,261 @@
+# Stage 7 of scenario B, the way to its ending (#255): each run plays one step of the critical path from the place the
+# step before it leaves the player, with the story's flags as they stand there. 702's fight is `tyrant_702.toml`'s,
+# 704's `g5.toml`'s.
+
+# Leon comes up 601's lift into 700 (`main_08`, 4:138) and goes through its door 1 into 703, whose first entry in scenario
+# B plays the talk by the train (`main_07`, 4:141).
+# Sherry's `es` differs on the first tick, 344, alone: the order a room's entry runs its first tick in
+[[run]]
+name = "story_b_700_entry_leon"
+room = "700"
+character = 0
+sound = false
+ticks = 1344
+setup_script = "story_b_700_entry_leon.lua"
+input = "story_b_700_entry_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 7:3", "fgcom bit 141"]
+frames = [344, 1343]
+frame_stride = 8
+expect = "match"
+ignore = [[344, "es"]]
+record = "--warp 700:-1430:0:-6160:1024:5 --warp-from 601 --flag 1:1 --life 200"
+
+# Claire comes up 601's lift into 700 (`main_08`, 4:138) and goes through its door 1 into 703, whose first entry in scenario
+# B plays the talk by the train (`main_07`, 4:141)
+[[run]]
+name = "story_b_700_entry_claire"
+room = "700"
+character = 1
+player = 1
+sound = false
+ticks = 1344
+setup_script = "story_b_700_entry_claire.lua"
+input = "story_b_700_entry_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["room == 7:3", "fgcom bit 141"]
+frames = [344, 1343]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 700:-1430:0:-6160:1024:5 --warp-from 601 --flag 1:1 --life 200"
+
+# Leon comes into the train's cabin (704) by 703's door 2, runs its length and takes the Platform Key (item 99) from the
+# desk, the get-item window and all
+[[run]]
+name = "story_b_704_key_leon"
+room = "704"
+character = 0
+sound = false
+ticks = 764
+setup_script = "story_b_704_key_leon.lua"
+input = "story_b_704_key_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 63:1"]
+frames = [344, 763]
+frame_stride = 8
+expect = "match"
+record = "--warp 704:20066:0:-23376:2120:12 --warp-from 703 --flag 1:1 --flag 4:138 --flag 4:141 --life 200"
+
+# Claire comes into the train's cabin (704) by 703's door 2, runs its length and takes the Platform Key (item 99) from the
+# desk, the get-item window and all
+[[run]]
+name = "story_b_704_key_claire"
+room = "704"
+character = 1
+player = 1
+sound = false
+ticks = 764
+setup_script = "story_b_704_key_claire.lua"
+input = "story_b_704_key_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["inv has 63:1"]
+frames = [344, 763]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 704:20066:0:-23376:2120:12 --warp-from 703 --flag 1:1 --flag 4:138 --flag 4:141 --life 200"
+
+# Leon crosses 701 with the Platform Key: the shake that starts the self-destruct clock (`main_0D`, 4:183, 300 seconds), over
+# the platform and down, the switch that lifts the cage (`main_04`, the question's yes, 4:144) and both Joint Plugs from it
+# (`main_0C`, items 84 and 85)
+[[run]]
+name = "story_b_701_plugs_leon"
+room = "701"
+character = 0
+sound = false
+ticks = 1794
+setup_script = "story_b_701_plugs_leon.lua"
+input = "story_b_701_plugs_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 183", "fgcom bit 144", "inv has 54:1", "inv has 55:1"]
+frames = [344, 1793]
+frame_stride = 8
+expect = "match"
+record = "--warp 701:-5875:0:-7964:2048:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 34:79 --life 200"
+
+# Claire crosses 701 with the Platform Key: the shake that starts the self-destruct clock (`main_0D`, 4:183, 300 seconds), over
+# the platform and down, the switch that lifts the cage (`main_04`, the question's yes, 4:144) and both Joint Plugs from it
+# (`main_0C`, items 84 and 85)
+[[run]]
+name = "story_b_701_plugs_claire"
+room = "701"
+character = 1
+player = 1
+sound = false
+ticks = 1794
+setup_script = "story_b_701_plugs_claire.lua"
+input = "story_b_701_plugs_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 183", "fgcom bit 144", "inv has 54:1", "inv has 55:1"]
+frames = [344, 1793]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 701:-5875:0:-7964:2048:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 34:79 --life 200"
+
+# Leon comes back through 700 with 702's power on (4:136) and the clock running, past the five zombies it places then, two
+# bites on the way, to the panel that opens the train's gate (`main_03`, the question's yes, `main_04`, 4:140)
+[[run]]
+name = "story_b_700_gate_leon"
+room = "700"
+character = 0
+sound = false
+ticks = 864
+setup_script = "story_b_700_gate_leon.lua"
+input = "story_b_700_gate_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 140", "zm0.id == 23"]
+frames = [344, 863]
+frame_stride = 8
+expect = "match"
+record = "--warp 700:-4168:0:-8105:0:5 --warp-from 701 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --var 35:280 --life 200"
+
+# Claire comes back through 700 with 702's power on (4:136) and the clock running, past the five zombies it places then, two
+# bites on the way, to the panel that opens the train's gate (`main_03`, the question's yes, `main_04`, 4:140)
+[[run]]
+name = "story_b_700_gate_claire"
+room = "700"
+character = 1
+player = 1
+sound = false
+ticks = 864
+setup_script = "story_b_700_gate_claire.lua"
+input = "story_b_700_gate_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 140", "zm0.id == 23"]
+frames = [344, 863]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 700:-4168:0:-8105:0:5 --warp-from 701 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --var 35:280 --life 200"
+
+# Leon boards the train in 703 with the gate open: up its steps, through the sliding doors (5:1, 5:3), and the panel's
+# question answered yes starts it (`main_0C` for Leon, `main_0D` for Claire: 4:184, 4:137, the clock stopped); the film is off
+[[run]]
+name = "story_b_703_train_leon"
+room = "703"
+character = 0
+sound = false
+ticks = 964
+setup_script = "story_b_703_train_leon.lua"
+input = "story_b_703_train_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 137", "fgcom bit 184"]
+frames = [344, 963]
+frame_stride = 8
+expect = "match"
+record = "--warp 703:-13568:0:-20536:1296:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --var 35:240 --life 200"
+
+# Claire boards the train in 703 with the gate open: up its steps, through the sliding doors (5:1, 5:3), and the panel's
+# question answered yes starts it (`main_0C` for Leon, `main_0D` for Claire: 4:184, 4:137, the clock stopped); the film is off
+[[run]]
+name = "story_b_703_train_claire"
+room = "703"
+character = 1
+player = 1
+sound = false
+ticks = 964
+setup_script = "story_b_703_train_claire.lua"
+input = "story_b_703_train_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["fgcom bit 137", "fgcom bit 184"]
+frames = [344, 963]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 703:-13568:0:-20536:1296:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --var 35:240 --life 200"
+
+# Leon comes back from G5's cabin into 703 with it beaten (4:191), and the last area's event ends the game (`main_0A` for
+# Leon, `main_0B` for Claire: 0:10)
+[[run]]
+name = "story_b_703_end_leon"
+room = "703"
+character = 0
+sound = false
+ticks = 844
+setup_script = "story_b_703_end_leon.lua"
+input = "story_b_703_end_leon.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
+requires = ["fgstat bit 4", "res"]
+frames = [344, 843]
+frame_stride = 8
+expect = "match"
+record = "--warp 703:-26380:0:-23095:0:4 --warp-from 704 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --flag 4:137 --flag 4:184 --flag 4:169 --flag 4:191 --var 35:100 --life 200"
+
+# Claire comes back from G5's cabin into 703 with it beaten (4:191), and the last area's event ends the game (`main_0A` for
+# Leon, `main_0B` for Claire: 0:10)
+[[run]]
+name = "story_b_703_end_claire"
+room = "703"
+character = 1
+player = 1
+sound = false
+ticks = 844
+setup_script = "story_b_703_end_claire.lua"
+input = "story_b_703_end_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
+requires = ["fgstat bit 4", "res"]
+frames = [344, 843]
+frame_stride = 8
+expect = "match"
+record = "--start claire --warp 703:-26380:0:-23095:0:4 --warp-from 704 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --flag 4:137 --flag 4:184 --flag 4:169 --flag 4:191 --var 35:100 --life 200"
+
+# Claire kills G's last form in 704 with the grenade launcher: down the train into the room's scene, then she aims
+# down the car and fires until the room's `main_07` ends the fight. Leon's fights are `g5.toml`'s
+[[run]]
+name = "story_b_704_g5_claire"
+room = "704"
+character = 1
+player = 1
+sound = false
+ticks = 3344
+setup_script = "story_b_704_g5_claire.lua"
+input = "story_b_704_g5_claire.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk"
+requires = ["zm0.id == 0x36", "zm0.life < 0", "cam == 11", "cam == 7"]
+frames = [344, 3343]
+frame_stride = 8
+expect = { tick = 1827, fields = ["esp72", "esp73"], note = "the first grenade's burst on G5 (Em36_bomdm, 0x4a6440) starts where the round burst (DWORD_00989e80) in the original and on part 2 in arklay (#702)" }
+record = "--start claire --warp 704:20066:0:-23376:2048:12 --flag 4:137 --var 35:300 --life 2000 --give 0:9:200 --give 1:3:13 --equip 9"
