@@ -5173,7 +5173,10 @@ def main() -> int:
         if not args.keep and any(run.get("frames") for run in runs):
             ctx["comparers"] = concurrent.futures.ProcessPoolExecutor(
                 ctx["workers"], mp_context=multiprocessing.get_context("spawn"))
-        for result in pool.map(lambda run: run_cached(run, ctx), runs):
+        # The longest runs start first: one begun near the end would play on alone. They print in the order asked for.
+        started = {run["name"]: pool.submit(run_cached, run, ctx) for run in sorted(runs, key=lambda run: -run["ticks"])}
+        for run in runs:
+            result = started[run["name"]].result()
             status = "ok" if not result["problems"] else "UNEXPECTED: " + "; ".join(result["problems"])
             if result.get("cached"):
                 status += f", verified before ({result['cached']}) on these files and this build"
