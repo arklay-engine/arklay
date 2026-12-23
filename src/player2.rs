@@ -510,9 +510,10 @@ pub struct Work {
     /// Where the body stood when `parts` were composed, so they can follow
     /// what moves it before the draw ([`move_parts`]).
     pub(crate) parts_at: Option<[i32; 3]>,
-    /// The body's angle `parts` were composed on, and the pose they are of,
-    /// for a body another work turns after its own move.
+    /// The body's angle and `tilt` that `parts` were composed on, and the pose
+    /// they are of, for a body another work turns after its own move.
     parts_angle: u16,
+    parts_tilt: [i16; 2],
     parts_pose: PoseTree,
     /// `parts` as the last frame's `Joint_trans2` left them, before this
     /// tick's move: what another work reads at its `pSin_parts_ptr`.
@@ -1652,6 +1653,7 @@ impl Default for Work {
             root_turn: 0,
             parts_at: None,
             parts_angle: 0,
+            parts_tilt: [0; 2],
             parts_pose: PoseTree::default(),
             drawn_parts: Vec::new(),
             drawn_turn: None,
@@ -2656,11 +2658,13 @@ pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
     let Some(at) = work.parts_at else {
         return;
     };
-    if angle != work.parts_angle && !work.parts_pose.local.is_empty() {
+    let turned = angle != work.parts_angle || work.tilt != work.parts_tilt;
+    if turned && !work.parts_pose.local.is_empty() {
         let turn = work.body_rotation(angle);
         work.parts_pose.place(turn, pos);
         work.parts = work.parts_pose.compose(&[]);
         work.parts_angle = angle;
+        work.parts_tilt = work.tilt;
         work.drawn_turn = Some(turn);
     } else {
         let by: [i32; 3] = std::array::from_fn(|axis| pos[axis] - at[axis]);
@@ -4412,6 +4416,7 @@ impl Mover<'_, '_> {
         self.work.parts = pose.compose(&[]);
         self.work.parts_pose = pose;
         self.work.parts_angle = self.player.angle;
+        self.work.parts_tilt = self.work.tilt;
         self.work.parts_at = Some(self.player.pos);
         self.work.drawn_turn = Some(turn);
         self.work.hair_yaws = self.hair_yaws();
@@ -11747,6 +11752,69 @@ mod tests {
         assert_eq!(setup.work.sounds, [0x403_0001]);
     }
 
+    /// The turns that add a half to the player's facing leave the whole word:
+    /// the one a hold from behind starts with (`FUN_0045a880`), and the one a
+    /// crawling zombie's lets go with (`FUN_0045aca0`'s step 6); so does
+    /// arklay's quick turn, eight steps of 0x100 (#1208).
+    #[test]
+    fn the_half_turns_and_the_quick_turn_keep_the_whole_word() {
+        let hold = |low: bool, routine: [u8; 4], angle: u16| {
+            let mut setup = Setup::new(0);
+            setup.player.angle = angle;
+            setup.work.bank = Bank::Held;
+            setup.work.routine = routine;
+            let mut rnd = crate::zombie2::Rnd(0x1234);
+            let mut life = 100;
+            let mut held = Held {
+                // Along +x, the way 0 faces.
+                holder: [1000, 0, 0],
+                holder_angle: 0,
+                holder_aim: 0,
+                holder_id: 0x10,
+                holder_move_cnt: 0,
+                holder_grip: None,
+                work0: [0; 3],
+                draw_buffer: 0,
+                rnd: &mut rnd,
+                life: &mut life,
+                released: false,
+                die: false,
+                knocks: 0,
+            };
+            setup.player.pos = [0; 3];
+            setup.with_mover(|mover| match low {
+                true => mover.held_low(&mut held),
+                false => mover.held_standing(&mut held),
+            });
+            setup.player.angle
+        };
+        // The start turns to the holder first; within the turn's reach the
+        // word is the holder's way, 0.
+        assert_eq!(hold(false, [5, 1, 0, 0], 0xFFF0), 0x800);
+        // From a facing a full turn up, the turn lands on 0 as well.
+        assert_eq!(hold(false, [5, 0, 0, 0], 0xFFF0), 0);
+        // Letting go of the legs from behind turns the player round.
+        assert_eq!(hold(true, [5, 1, 6, 0], 0xFD0), 0x17D0);
+        assert_eq!(
+            hold(true, [5, 1, 6, 0], 0xFC40),
+            0x440,
+            "a negative one wraps"
+        );
+        assert_eq!(
+            hold(true, [5, 0, 6, 0], 0xFD0),
+            0xFD0,
+            "from the front, none"
+        );
+
+        let mut setup = Setup::new(0);
+        setup.player.angle = 0xF80;
+        setup.work.routine = [MODE_MOVE, MOVE_QUICK_TURN, 0, 0];
+        for step in 1..=8 {
+            setup.with_mover(|mover| mover.mv_quick_turn());
+            assert_eq!(setup.player.angle, 0xF80 + step * 0x100);
+        }
+    }
+
     /// `Snd_se_walk` in water: the footfall plays the water's sound, and three
     /// ripples (`Esp_call` kind 0x1a) start on part 1 at the water's level.
     #[test]
@@ -16584,6 +16652,7 @@ mod tests {
         setup.work.drawn_turn = before.drawn_turn;
         setup.work.parts_pose = before.parts_pose.clone();
         setup.work.parts_angle = before.parts_angle;
+        setup.work.parts_tilt = before.parts_tilt;
         assert_eq!(setup.work, before);
     }
 
@@ -16652,6 +16721,15 @@ mod tests {
         // A push after that goes on from there.
         move_parts(&mut work, [150, 0, 20], 0x400);
         assert_eq!(work.parts[1].unwrap().t, [450, -900, 20]);
+        // A pitch turns them with the facing as it was: `Joint_trans2` takes
+        // all three words.
+        work.tilt = [0x400, 0];
+        move_parts(&mut work, [0; 3], 0x400);
+        let turn = rot_matrix([0x400, 0x400, 0]);
+        assert_eq!(work.drawn_turn, Some(turn));
+        work.parts_pose.place(turn, [0; 3]);
+        assert_eq!(work.parts, work.parts_pose.compose(&[]));
+        assert_ne!(work.parts[1].unwrap().t, [300, -900, 0]);
     }
 
     /// `Em10Dm00` turns the first part by the lean on its own side

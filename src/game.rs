@@ -1690,6 +1690,19 @@ pub struct Door {
     pub target: Option<RoomId>,
 }
 
+impl Door {
+    /// The facing the door leaves the player at. RE 2's `Set_door`
+    /// (`0x4C0840`) stores the record's word in `Cdir_y` as it is, and many
+    /// records hold a negative one; RE 1's is twelve bits.
+    pub fn facing(&self) -> u16 {
+        if self.re2.is_some() {
+            self.next_angle as u16
+        } else {
+            self.next_angle as u16 & 0x0FFF
+        }
+    }
+}
+
 /// A room change requested by a door.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoomTransition {
@@ -9869,7 +9882,7 @@ impl GameState {
         self.transition = Some(RoomTransition {
             target,
             pos: door.next_pos,
-            angle: door.next_angle as u16 & 0x0FFF,
+            angle: door.facing(),
         });
         self.transition_door = Some(*door);
         self.re2.door_stops_lowered = 0;
