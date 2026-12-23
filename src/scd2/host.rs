@@ -3992,7 +3992,7 @@ impl GameHost<'_> {
     fn obj_model_set(&mut self, at: impl Fn(usize) -> i64) {
         let slot = at(0) as usize;
         let origin = self.game.origin();
-        let stage_room = (origin.stage, origin.room);
+        let stage_room = (origin.re2_stage(), origin.room);
         let attr = at(8) as u16;
         // `Om_trans` draws a water object (`Id` 1) with `Mizu_trans`
         // (0x4C7DE0), which blends all of it as Marni's `0x700000`
@@ -4444,7 +4444,7 @@ impl Host for GameHost<'_> {
                 let first_four =
                     matches!(self.game.re2.work.get(task), Some(Work::Object(slot)) if *slot < 4);
                 let mut x = at(1) as i32;
-                if (origin.stage, origin.room) == (3, 3) && first_four && x != 0 {
+                if (origin.re2_stage(), origin.room) == (3, 3) && first_four && x != 0 {
                     x -= 0x28;
                 }
                 if let Some(object) = self.task_object(task) {
@@ -5445,11 +5445,17 @@ mod tests {
         );
     }
 
-    /// `Obj_model_set` moves room 303's first four objects 0x28 toward -x,
+    /// `Obj_model_set` moves room 303's first four objects 0x28 toward -x
+    /// (and those of Extreme Battle's C03, which is 303 to `scd_var_stage`),
     /// and no other room's.
     #[test]
     fn obj_model_set_shifts_room_303s_first_four_objects() {
-        for ((stage, room), shifted) in [((3, 3), true), ((2, 3), false), ((3, 4), false)] {
+        for ((stage, room), shifted) in [
+            ((3, 3), true),
+            ((12, 3), true),
+            ((2, 3), false),
+            ((3, 4), false),
+        ] {
             let mut game = GameState::default();
             game.id.stage = stage;
             game.id.room = room;
@@ -5474,7 +5480,12 @@ mod tests {
     /// `Obj_model_set` does, but not to an x of 0, nor another room's.
     #[test]
     fn pos_set_shifts_room_303s_first_four_objects() {
-        for ((stage, room), shifted) in [((3, 3), true), ((2, 3), false), ((3, 4), false)] {
+        for ((stage, room), shifted) in [
+            ((3, 3), true),
+            ((12, 3), true),
+            ((2, 3), false),
+            ((3, 4), false),
+        ] {
             let mut game = GameState::default();
             game.id.stage = stage;
             game.id.room = room;
@@ -7478,18 +7489,21 @@ mod tests {
         }
     }
 
-    /// Room 60D's mist (attribute 0xE) adds a quarter of itself.
+    /// Room 60D's mist (attribute 0xE) adds a quarter of itself. 30A's and
+    /// its Extreme Battle copy's objects blend by their own colour.
     #[test]
     fn a_blended_object_of_room_60d_adds_a_quarter() {
         use crate::model::PacketMix;
         // By the room, not by the attribute's blend rate.
-        for (room, attr, mix) in [
-            (0x0D, 0xE, PacketMix::AddQuarter),
-            (0x0D, 0x2, PacketMix::AddQuarter),
-            (0x0C, 0xE, PacketMix::Weighted),
+        for (stage, room, attr, mix) in [
+            (6, 0x0D, 0xE, PacketMix::AddQuarter),
+            (6, 0x0D, 0x2, PacketMix::AddQuarter),
+            (6, 0x0C, 0xE, PacketMix::Weighted),
+            (3, 0x0A, 0x2, PacketMix::SourceColour),
+            (12, 0x0A, 0x2, PacketMix::SourceColour),
         ] {
             let mut game = GameState::default();
-            game.id.stage = 6;
+            game.id.stage = stage;
             game.id.room = room;
             game.objects = crate::objects::ObjectTable::new(5);
             let call = [4, 0, 0, 0, 0, 0, 0, 0, attr, 0, 0, 0, 0, 0, 0];
@@ -7497,7 +7511,7 @@ mod tests {
             assert_eq!(
                 game.re2.pending_cuts,
                 vec![CutEdit::BlendObject { slot: 4, mix }],
-                "{room:X} {attr:X}"
+                "{stage:X}{room:02X} {attr:X}"
             );
         }
     }
