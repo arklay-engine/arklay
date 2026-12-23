@@ -78,14 +78,16 @@ type BlowPartArgs = (
 
 /// `e:effect`'s and `e:player_part_effect`'s arguments: the kind, the row,
 /// the size, the direction, the part, the point on it, and `Esp_call2`'s id.
-type PartEffectArgs = (u8, u8, u16, i16, usize, i32, i32, i32, Option<u8>);
+/// The direction is a facing's whole word or a sum on it, which `Esp_call`
+/// takes as a short.
+type PartEffectArgs = (u8, u8, u16, i64, usize, i32, i32, i32, Option<u8>);
 /// `e:effect_posed`'s: as `e:effect`'s with the part posed after the part,
 /// and at the end where its matrix was moved to.
 type PosedEffectArgs = (
     u8,
     u8,
     u16,
-    i16,
+    i64,
     usize,
     usize,
     i32,
@@ -1673,7 +1675,7 @@ impl UserData for Api {
             "object_effect",
             |_,
              e,
-             (index, kind, row, size, dir, x, y, z): (u8, u8, u8, u16, i16, i16, i16, i16)| {
+             (index, kind, row, size, dir, x, y, z): (u8, u8, u8, u16, i64, i16, i16, i16)| {
                 let world = &mut e.em().world;
                 let Some(object) = world.objects.get(usize::from(index)) else {
                     return Ok(());
@@ -1682,7 +1684,7 @@ impl UserData for Api {
                     kind,
                     row,
                     size,
-                    dir,
+                    dir: dir as i16,
                     at: [x, y, z],
                     rotation: [0; 3],
                     group: 0,
@@ -2523,7 +2525,7 @@ impl UserData for Api {
             "effect",
             |_, e, (kind, row, size, dir, part, x, y, z, group): PartEffectArgs| {
                 let em = e.em();
-                let first = em.effect(kind, row, size, dir, part, [x, y, z]);
+                let first = em.effect(kind, row, size, dir as i16, part, [x, y, z]);
                 if let (Some(first), Some(group)) = (first, group) {
                     em.world.effects.set_group(first, group);
                 }
@@ -2533,12 +2535,12 @@ impl UserData for Api {
         // `Esp_call` on the work's own `M`, which the effect keeps.
         methods.add_method_mut(
             "body_effect",
-            |_, e, (kind, row, size, dir, x, y, z): (u8, u8, u16, i16, i32, i32, i32)| {
+            |_, e, (kind, row, size, dir, x, y, z): (u8, u8, u16, i64, i32, i32, i32)| {
                 let call = super::EffectCall {
                     kind,
                     row,
                     size,
-                    dir,
+                    dir: dir as i16,
                 };
                 e.em().effect_on_root(call, [x, y, z]);
                 Ok(())
@@ -2553,7 +2555,7 @@ impl UserData for Api {
                     kind,
                     row,
                     size,
-                    dir,
+                    dir: dir as i16,
                 };
                 e.em().effect_posed(call, (part, from), [x, y, z], at);
                 Ok(())
@@ -2577,7 +2579,7 @@ impl UserData for Api {
                 let point = [x as i16, y as i16, z as i16];
                 let first = world
                     .effects
-                    .call_on_part(kind, row, size, dir, anchor, matrix, point);
+                    .call_on_part(kind, row, size, dir as i16, anchor, matrix, point);
                 if let (Some(first), Some(group)) = (first, group) {
                     world.effects.set_group(first, group);
                 }
@@ -2586,9 +2588,12 @@ impl UserData for Api {
         );
         methods.add_method_mut(
             "call_effect",
-            |_, e, (kind, row, size, dir, x, y, z): (u8, u8, u16, i16, i64, i64, i64)| {
+            |_, e, (kind, row, size, dir, x, y, z): (u8, u8, u16, i64, i64, i64, i64)| {
                 let at = [x as i16, y as i16, z as i16];
-                e.em().world.effects.call(kind, row, size, dir, at, false);
+                e.em()
+                    .world
+                    .effects
+                    .call(kind, row, size, dir as i16, at, false);
                 Ok(())
             },
         );

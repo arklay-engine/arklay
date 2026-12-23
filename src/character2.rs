@@ -4687,13 +4687,10 @@ pub(crate) mod tests {
         assert_eq!(tick.player_angle, Some(0xA00));
     }
 
-    /// An enemy's write of the player's `Cdir_y` is the sum as it stands: the
-    /// Super Tyrant's `Cdir_y + 0x800` past 0xFFF stays there (#1105).
-    #[test]
-    fn an_enemys_write_of_the_players_facing_keeps_the_whole_word() {
+    /// One tick of an enemy facing `angle` whose script is `script`.
+    fn scripted_tick(script: &str, angle: u16) -> GameState {
         let model = posable_model();
         let mut writer = crate::pack::PackWriter::new();
-        let script = "function update(e) e:set_player_angle(e:angle() + 0x800) end";
         writer
             .add("enemy/2c/enemy.lua", script.as_bytes().to_vec())
             .unwrap();
@@ -4704,7 +4701,7 @@ pub(crate) mod tests {
         body.model = body.id;
         body.partner = None;
         body.work.routine = [1, 0, 0, 0];
-        body.body.angle = 0x900;
+        body.body.angle = angle;
         let mut game = GameState::default();
         let (room, mut zombie) = (RoomState::default(), crate::zombie2::Zombie::default());
         let lua = Some(&mut lua);
@@ -4720,7 +4717,36 @@ pub(crate) mod tests {
             false,
             false,
         );
+        game
+    }
+
+    /// An enemy's write of the player's `Cdir_y` is the sum as it stands: the
+    /// Super Tyrant's `Cdir_y + 0x800` past 0xFFF stays there (#1105).
+    #[test]
+    fn an_enemys_write_of_the_players_facing_keeps_the_whole_word() {
+        let script = "function update(e) e:set_player_angle(e:angle() + 0x800) end";
+        let game = scripted_tick(script, 0x900);
         assert_eq!(game.re2.player.turn_to, Some(0x1100));
+    }
+
+    /// `Esp_call` takes its direction as the signed word (`FUN_00481070`
+    /// hands it `Cdir_y` as a short): a body that has turned left past 0
+    /// faces 0xFFxx, and its script's effects take that facing as they take
+    /// any other, the script running on to its end.
+    #[test]
+    fn an_effects_direction_is_the_facings_word_past_0x7fff() {
+        let script = "function update(e)
+            local dir = e:angle()
+            e:call_effect(0, 0, 0x1000, dir, 0, 0, 0)
+            e:effect(0, 0, 0x1000, dir, 0, 0, 0, 0)
+            e:body_effect(0, 0, 0x1000, dir, 0, 0, 0)
+            e:effect_posed(0, 0, 0x1000, dir, 0, 0, 0, 0, 0)
+            e:player_part_effect(0, 0, 0x1000, dir, 0, 0, 0, 0)
+            e:object_effect(0, 0, 0, 0x1000, dir, 0, 0, 0)
+            e:set_player_angle(dir)
+        end";
+        let game = scripted_tick(script, 0xFFF0);
+        assert_eq!(game.re2.player.turn_to, Some(0xFFF0));
     }
 
     #[test]
