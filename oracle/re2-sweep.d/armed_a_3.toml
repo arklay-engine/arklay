@@ -83,9 +83,7 @@ frame_stride = 32
 setup = { pos = [-10280, 0, -17211], angle = 2555, health = 200, rnd = 6114, camera = 0, items = [[0, 9, 200], [1, 24, 60]], equip = 9, enemy_dest = [[0, 16398, -3603], [1, 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, 4384, 128, -5095]] }
 requires = ["room == 3:2"]
 record = "--start claire --rush 328 --warp 302:-10280:0:-17211:2555:0 --equip 9 --give 0:9:200 --give 1:24:60"
-expect = { tick = 892, fields = ["esp65", "esp66", "esp67", "esp68", "esp69", "esp70", "esp71", "esp72", "esp73", "esp74", "esp75", "esp76", "esp77", "espk", "espn", "rng", "zm0", "zp"], note = "esp65: ref=0,0,3,b,b003,1f,-10067,-1785,-17473 ark=absent; esp66: ref=0,0,3,b,b003,1f,-10134,-1784,-17662 ark=absent; esp67: ref=0,0,3,b,b003,1f,-10225,-1664,-17470 ark=absent; esp68: ref=0,0,3,b,b003,1f,-10258,-1664,-17564 ark=absent" }
-matched = "548/600"
-differs = "esp73 52, esp74 52, espk 52, rng 52, zm0 52, zp 52, espn 49, zm1 28, esp71 24, esp51 23, esp52 23, esp53 23, esp61 23, esp62 23, esp68 23, esp72 23, esp38 22, esp43 22, esp46 22, esp48 22, esp65 22, esp66 22, esp67 22, esp70 22, esp35 21, esp39 21, esp41 21, esp44 21, esp50 21, esp54 21, esp55 21, esp57 21, esp58 21, esp59 21, esp64 21, esp69 21, esp32 20, esp33 20, esp47 20, esp49 20, esp34 19, esp36 19, esp42 18, esp21 17, esp23 17, esp37 16, esp40 16, esp75 16, esp20 15, esp22 15, esp27 15, esp28 15, esp30 15, esp31 15, esp56 15, esp76 15, esp77 15, esp78 15, esp82 15, esp24 14, esp26 14, esp29 14, esp84 14, esp90 14, esp91 14, esp25 13, esp45 13, esp60 13, esp86 13, esp63 11, esp88 11"
+expect = "match"
 reached = "hit, hurt"
 
 [[run]]
@@ -147,9 +145,7 @@ frame_stride = 32
 setup = { pos = [-10280, 0, -17211], angle = 2555, health = 200, rnd = 6114, camera = 0, items = [[0, 7, 200], [1, 21, 60]], equip = 7, enemy_dest = [[0, 16398, -3603], [1, 284, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, 4384, 128, -5095]] }
 requires = ["room == 3:2"]
 record = "--rush 328 --warp 302:-10280:0:-17211:2555:0 --equip 7 --give 0:7:200 --give 1:21:60"
-expect = { tick = 891, fields = ["zp"], note = "zp: ref=0:0,808080,967675e ark=-" }
-matched = "547/600"
-differs = "zp 53"
+expect = "match"
 reached = "hit, hurt"
 
 [[run]]

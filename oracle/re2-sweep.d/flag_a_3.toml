@@ -391,9 +391,7 @@ frame_stride = 32
 setup = { pos = [-16547, -5400, -26203], angle = 2976, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 3:6"]
 record = "--start claire --rush 328 --warp 306:-16547:-5400:-26203:2976:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_306_claire_a_flag_4_146"
@@ -433,9 +431,7 @@ frame_stride = 32
 setup = { pos = [-16547, -5400, -26203], angle = 2976, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]] }
 requires = ["room == 3:6"]
 record = "--rush 328 --warp 306:-16547:-5400:-26203:2976:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_306_leon_a_flag_4_146"
@@ -473,9 +469,7 @@ frame_stride = 32
 setup = { pos = [-2249, 0, -16376], angle = 3063, health = 200, rnd = 6114, camera = 0, flags = [[3, 128]] }
 requires = ["room == 3:7"]
 record = "--start claire --rush 328 --warp 307:-2249:0:-16376:3063:0 --flag 3:128 --areas"
-expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=2" }
-matched = "110/300"
-differs = "cam 190"
+expect = "match"
 
 [[run]]
 name = "sweep_307_claire_a_flag_3_129"
@@ -597,9 +591,7 @@ frame_stride = 32
 setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[11, 31]], enemy_dest = [[0, -8880, -17056], [1, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156]] }
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-8880:-5400:-17056:3072:0 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_309_claire_a_flag_1_3"
@@ -643,7 +635,7 @@ requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-8880:-5400:-17056:3072:0 --flag 4:57 --areas"
 expect = { tick = 345, fields = ["zm2"], note = "zm2: ref=39,-8918,-5400,-13253,1043,1,1,1,0,0,2,13,8195,3 ark=39,-8576,-5400,-13257,1043,1,1,1,0,0,2,13,8195,3" }
 matched = "1/300"
-differs = "zm2 299, zm1 289, zm3 285, rng 284, zm4 271, mot 165, pneck 165, p.hp 153, espk 149, espn 147, esp95 125, zp 123, esp94 115, esp90 72, esp91 72, esp92 72, esp93 72, esp87 68, esp88 68, esp89 68, esp84 67, esp85 67, esp86 67, p.beh 53, esp81 45, esp82 45, esp83 45, esp72 30, esp73 30, esp74 30, esp75 30, esp76 30, esp77 30, esp78 30, esp79 30, esp80 30"
+differs = "zm2 299, zm1 289, zm3 285, rng 284, zm4 271, mot 165, pneck 165, p.hp 153, esp95 126, zp 123, esp94 115, espk 87, espn 87, esp92 76, esp86 72, esp89 72, esp90 72, esp91 72, esp93 72, esp87 68, esp88 68, esp84 67, esp85 67, p.beh 53, esp81 45, esp82 45, esp83 45, esp72 30, esp73 30, esp74 30, esp75 30, esp76 30, esp77 30, esp78 30, esp79 30, esp80 30"
 
 [[run]]
 name = "sweep_309_claire_a_flag_4_58"

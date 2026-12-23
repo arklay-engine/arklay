@@ -181,11 +181,10 @@ frame_mean = 0.26
 name = "sweep_608_leon_a_idle"
 room = "608"
 entry = "room 606's door"
-setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -4620, 545]], enemy_speed = [[0, -814, -7871, 4110]], enemy_var = [["608:0", 0, 17677]] }
 requires = ["room == 6:8"]
 record = "--rush 328 --warp 608:-8895:0:7625:1024:0"
 expect = "match"
-frame_mean = 0.25
 
 [[run]]
 name = "sweep_608_claire_a_idle"
@@ -193,11 +192,10 @@ room = "608"
 entry = "room 606's door"
 character = 1
 player = 1
-setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -4620, 545]], enemy_speed = [[0, -814, -7871, 4110]], enemy_var = [["608:0", 0, 17677]] }
 requires = ["room == 6:8"]
 record = "--start claire --rush 328 --warp 608:-8895:0:7625:1024:0"
 expect = "match"
-frame_mean = 0.21
 
 [[run]]
 name = "sweep_609_leon_a_idle"
@@ -291,11 +289,10 @@ frame_mean = 0.03
 name = "sweep_60d_leon_a_idle"
 room = "60D"
 entry = "room 60C's door"
-setup = { pos = [-20729, 0, -24149], angle = 2160, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-20729, 0, -24149], angle = 2160, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 4113, 3841]], enemy_speed = [[0, -19756, 11341, 15360]], enemy_var = [["60D:0", 0, 108]] }
 requires = ["room == 6:19"]
 record = "--rush 328 --warp 60D:-20729:0:-24149:2160:0"
 expect = "match"
-frame_mean = 16.44
 
 [[run]]
 name = "sweep_60d_claire_a_idle"
@@ -303,11 +300,10 @@ room = "60D"
 entry = "room 60C's door"
 character = 1
 player = 1
-setup = { pos = [-20729, 0, -24149], angle = 2160, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-20729, 0, -24149], angle = 2160, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, 4113, 3841]], enemy_speed = [[0, -19756, 11341, 15360]], enemy_var = [["60D:0", 0, 108]] }
 requires = ["room == 6:19"]
 record = "--start claire --rush 328 --warp 60D:-20729:0:-24149:2160:0"
 expect = "match"
-frame_mean = 16.48
 
 [[run]]
 name = "sweep_60e_leon_a_idle"
@@ -379,11 +375,10 @@ frame_mean = 0.28
 name = "sweep_611_leon_a_idle"
 room = "611"
 entry = "room 606's door"
-setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-8895, 0, 7625], angle = 1024, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -4620, 545]], enemy_speed = [[0, -814, -7871, 4110]], enemy_var = [["611:0", 0, 17677]] }
 requires = ["room == 6:23"]
 record = "--rush 328 --warp 611:-8895:0:7625:1024:0"
 expect = "match"
-frame_mean = 0.25
 
 [[run]]
 name = "sweep_611_claire_a_idle"
@@ -511,11 +506,10 @@ frame_mean = 0.1
 name = "sweep_617_leon_a_idle"
 room = "617"
 entry = "room 616's door"
-setup = { pos = [-13422, 0, -26437], angle = 3072, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-13422, 0, -26437], angle = 3072, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -8208, 8672]], enemy_speed = [[0, 4337, -11023, -8162]] }
 requires = ["room == 6:35"]
 record = "--rush 328 --warp 617:-13422:0:-26437:3072:0"
 expect = "match"
-frame_mean = 0.07
 
 [[run]]
 name = "sweep_617_claire_a_idle"
@@ -523,8 +517,7 @@ room = "617"
 entry = "room 616's door"
 character = 1
 player = 1
-setup = { pos = [-13422, 0, -26437], angle = 3072, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-13422, 0, -26437], angle = 3072, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -8208, 8672]], enemy_speed = [[0, 4337, -11023, -8162]] }
 requires = ["room == 6:35"]
 record = "--start claire --rush 328 --warp 617:-13422:0:-26437:3072:0"
 expect = "match"
-frame_mean = 0.06

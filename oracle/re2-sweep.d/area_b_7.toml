@@ -104,9 +104,7 @@ frame_stride = 32
 setup = { pos = [-4080, 0, -8040], angle = 2048, health = 200, rnd = 6114, camera = 5, flags = [[1, 1]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:-4080:0:-8040:2048:5 --flag 1:1"
-expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
-matched = "299/300"
-differs = "es 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -122,9 +120,7 @@ frame_stride = 32
 setup = { pos = [720, 0, -10080], angle = 998, health = 200, rnd = 6114, camera = 4, flags = [[1, 1]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:720:0:-10080:998:4 --flag 1:1"
-expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
-matched = "299/300"
-differs = "es 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -140,9 +136,7 @@ frame_stride = 32
 setup = { pos = [18480, 0, -6480], angle = 0, health = 200, rnd = 6114, camera = 6, flags = [[1, 1]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:18480:0:-6480:0:6 --flag 1:1"
-expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
-matched = "299/300"
-differs = "es 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -158,9 +152,7 @@ frame_stride = 32
 setup = { pos = [6000, 0, 27720], angle = 3042, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:6000:0:27720:3042:0 --flag 1:1"
-expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
-matched = "299/300"
-differs = "es 1"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -176,7 +168,5 @@ frame_stride = 32
 setup = { pos = [-2280, 0, -6240], angle = 3072, health = 200, rnd = 6114, camera = 5, flags = [[1, 1]] }
 requires = ["room == 7:0"]
 record = "--rush 328 --warp 700:-2280:0:-6240:3072:5 --flag 1:1"
-expect = { tick = 344, fields = ["es"], note = "es: ref=79,-1222,0,-6387,611,4,0,1,0,0,1,0,0 ark=79,-1109,0,-6086,0,4,0,1,0,0,1,0,0" }
-matched = "299/300"
-differs = "es 1"
+expect = "match"
 reached = "no"

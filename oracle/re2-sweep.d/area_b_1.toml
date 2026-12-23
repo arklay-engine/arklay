@@ -612,9 +612,7 @@ frame_stride = 32
 setup = { pos = [-11640, 0, -17400], angle = 0, health = 200, rnd = 6114, camera = 4, flags = [[1, 1], [4, 0]], enemy_dest = [["109:0", 4592, 4336]], enemy_speed = [["109:0", 13295, -2, -8401]] }
 requires = ["room == 1:8"]
 record = "--start claire --rush 328 --warp 108:-11640:0:-17400:0:4 --flag 1:1 --flag 4:0"
-expect = { tick = 564, fields = ["fgroom"], note = "fgroom: ref=24000000 ark=26000000" }
-matched = "220/300"
-differs = "fgroom 80"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -808,9 +806,7 @@ frame_stride = 32
 setup = { pos = [-11760, 0, -17400], angle = 0, health = 200, rnd = 6114, camera = 4, flags = [[1, 1], [4, 0]], enemy_dest = [["109:0", 4592, 4336]], enemy_speed = [["109:0", 13295, -2, -8401]] }
 requires = ["room == 1:8"]
 record = "--rush 328 --warp 108:-11760:0:-17400:0:4 --flag 1:1 --flag 4:0"
-expect = { tick = 564, fields = ["fgroom"], note = "fgroom: ref=24000000 ark=26000000" }
-matched = "220/300"
-differs = "fgroom 80"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -990,9 +986,7 @@ frame_stride = 32
 setup = { pos = [-4696, 0, -1380], angle = 2324, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 0]], enemy_dest = [[0, 4592, 4336]], enemy_speed = [[0, 13295, -2, -8401]] }
 requires = ["room == 1:9"]
 record = "--start claire --rush 328 --warp 109:-4696:0:-1380:2324:0 --flag 1:1 --flag 4:0"
-expect = { tick = 344, fields = ["fgroom"], note = "fgroom: ref=24000000 ark=26000000" }
-matched = "0/300"
-differs = "fgroom 300"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -1028,9 +1022,7 @@ frame_stride = 32
 setup = { pos = [-26640, 0, -25080], angle = 2020, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 0]], enemy_dest = [[0, 4592, 4336]], enemy_speed = [[0, 13295, -2, -8401]] }
 requires = ["room == 1:9"]
 record = "--start claire --rush 328 --warp 109:-26640:0:-25080:2020:0 --flag 1:1 --flag 4:0"
-expect = { tick = 344, fields = ["fgroom"], note = "fgroom: ref=24000000 ark=26000000" }
-matched = "257/300"
-differs = "fgroom 43"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -1138,9 +1130,7 @@ frame_stride = 32
 setup = { pos = [-1790, 0, -3840], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 0]], enemy_dest = [[0, 4592, 4336]], enemy_speed = [[0, 13295, -2, -8401]] }
 requires = ["room == 1:9"]
 record = "--start claire --rush 328 --warp 109:-1790:0:-3840:2048:0 --flag 1:1 --flag 4:0"
-expect = { tick = 344, fields = ["fgroom"], note = "fgroom: ref=24000000 ark=26000000" }
-matched = "0/300"
-differs = "fgroom 300"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -1172,9 +1162,7 @@ frame_stride = 32
 setup = { pos = [-4696, 0, -1380], angle = 2324, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 0]], enemy_dest = [[0, 4592, 4336]], enemy_speed = [[0, 13295, -2, -8401]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-4696:0:-1380:2324:0 --flag 1:1 --flag 4:0"
-expect = { tick = 344, fields = ["fgroom"], note = "fgroom: ref=24000000 ark=26000000" }
-matched = "0/300"
-differs = "fgroom 300"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -1206,9 +1194,7 @@ frame_stride = 32
 setup = { pos = [-26520, 0, -25080], angle = 2023, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 0]], enemy_dest = [[0, 4592, 4336], ["10A:0", -24315, -24780], ["10A:1", 18216, 128]], enemy_speed = [[0, 13295, -2, -8401], ["10A:0", 13295, -2, -8401], ["10A:1", 12066, 128, 13581]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-26520:0:-25080:2023:0 --flag 1:1 --flag 4:0"
-expect = { tick = 344, fields = ["fgroom"], note = "fgroom: ref=24000000 ark=26000000" }
-matched = "257/300"
-differs = "fgroom 43"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -1304,9 +1290,7 @@ frame_stride = 32
 setup = { pos = [-1790, 0, -3840], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 0]], enemy_dest = [[0, 4592, 4336]], enemy_speed = [[0, 13295, -2, -8401]] }
 requires = ["room == 1:9"]
 record = "--rush 328 --warp 109:-1790:0:-3840:2048:0 --flag 1:1 --flag 4:0"
-expect = { tick = 344, fields = ["fgroom"], note = "fgroom: ref=24000000 ark=26000000" }
-matched = "0/300"
-differs = "fgroom 300"
+expect = "match"
 reached = "yes"
 
 [[run]]

@@ -328,9 +328,7 @@ frame_stride = 32
 setup = { pos = [-20160, -7200, -22800], angle = 1041, health = 200, rnd = 6114, camera = 8, flags = [[1, 1], [4, 52]] }
 requires = ["room == 4:1"]
 record = "--start claire --rush 328 --warp 401:-20160:-7200:-22800:1041:8 --flag 1:1 --flag 4:52"
-expect = { tick = 351, fields = ["es"], note = "es: ref=69,-15265,-7200,-14790,0,1,0,4,0,6,7,0,0 ark=69,-15265,-7200,-14790,0,1,0,4,0,6,6,1,0" }
-matched = "265/300"
-differs = "es 35"
+expect = "match"
 reached = "yes"
 
 [[run]]
@@ -718,9 +716,7 @@ frame_stride = 32
 setup = { pos = [-20160, -7200, -22800], angle = 1041, health = 200, rnd = 6114, camera = 8, flags = [[1, 1], [4, 52]], enemy_dest = [["400:0", 16398, -3603], ["400:1", -8634, 30784], ["400:2", 264, 2088]], enemy_speed = [["400:0", -8189, 11328, 16160], ["400:1", -11692, 0, -18350], ["400:2", 2056, 10280, 17739]] }
 requires = ["room == 4:1"]
 record = "--rush 328 --warp 401:-20160:-7200:-22800:1041:8 --flag 1:1 --flag 4:52"
-expect = { tick = 351, fields = ["es"], note = "es: ref=65,-15597,-7200,-14748,48,1,12,1,0,0,8,0,0 ark=65,-15530,-7200,-14752,96,1,12,1,0,0,7,0,0" }
-matched = "265/300"
-differs = "es 35"
+expect = "match"
 reached = "yes"
 
 [[run]]

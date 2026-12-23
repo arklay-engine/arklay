@@ -303,9 +303,7 @@ frame_stride = 32
 setup = { pos = [-2249, 0, -16376], angle = 3063, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [3, 128]] }
 requires = ["room == 3:7"]
 record = "--start claire --rush 328 --warp 307:-2249:0:-16376:3063:0 --flag 1:1 --flag 3:128 --areas"
-expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=2" }
-matched = "110/300"
-differs = "cam 190"
+expect = "match"
 
 [[run]]
 name = "sweep_307_claire_b_flag_3_129"
@@ -403,9 +401,7 @@ frame_stride = 32
 setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [11, 31]], enemy_dest = [[0, -3568, 19947]], enemy_speed = [[0, -12013, -1557, 11559]] }
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-8880:-5400:-17056:3072:0 --flag 1:1 --flag 11:31 --areas"
-expect = { tick = 344, fields = ["msg"], note = "msg: ref=1 ark=0" }
-matched = "0/300"
-differs = "msg 300"
+expect = "match"
 
 [[run]]
 name = "sweep_309_claire_b_flag_1_3"
