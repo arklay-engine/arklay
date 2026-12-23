@@ -46,7 +46,7 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm0,zm1,z
 frames = [344, 2145]
 # Measured: 0.22 to the panel, 0.20 as they come, 0.34 while ivy 1 is shot and dies (its parts' pose without the
 # head's twist, `FUN_004883d0`), 0.20 after.
-frame_windows = [[344, 543, 0.32], [544, 1143, 0.3], [1144, 1743, 0.44], [1744, 2145, 0.3]]
+frame_windows = [[344, 543, 0.29], [544, 1143, 0.29], [1144, 1743, 0.35], [1744, 2145, 0.30]]
 expect = "match"
 record = "--warp 60B:-14200:0:-21000:1536 --flag 4:106 --life 200 --equip 2 --give 0:2:200"
 
@@ -80,7 +80,7 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm0,zm1,zm2,z
 frames = [344, 1424]
 # Measured: 0.22 to the panel, 0.23 as the ivies come, 0.26 in their holds (the head's twist, not ported), 0.24
 # after.
-frame_windows = [[344, 543, 0.32], [544, 743, 0.33], [744, 1143, 0.36], [1144, 1424, 0.34]]
+frame_windows = [[344, 543, 0.29], [544, 743, 0.29], [744, 1143, 0.32], [1144, 1424, 0.34]]
 expect = "match"
 record = "--warp 60B:-14200:0:-21000:1536 --flag 4:106 --life 200"
 
@@ -114,7 +114,7 @@ expect = "match"
 requires = ["zm7.id == 0x2E", "zm1.r1 == 9", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1344]
-frame_max_mean = 0.24  # measured 0.14
+frame_max_mean = 0.22  # measured 0.12
 record = "--warp 60E:-26256:-18000:-22254:115 --life 200"
 
 # The player walks at the ivy as it comes: held (state 10), squeezed, and spat at in the hold.
@@ -131,7 +131,7 @@ expect = "match"
 requires = ["zm7.r1 == 10", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1599]
-frame_max_mean = 0.21  # measured 0.11
+frame_max_mean = 0.19  # measured 0.09
 record = "--warp 60E:-26256:-18000:-22254:115 --life 200"
 
 # The handgun (weapon 2) aimed at the ivy as it comes and fired every 25 ticks until it dies; then the player walks up to its vines.
@@ -148,7 +148,7 @@ expect = "match"
 requires = ["zm7.life <= 0"]
 frame_stride = 8
 frames = [352, 1899]
-frame_max_mean = 0.22  # measured 0.12
+frame_max_mean = 0.18  # measured 0.08
 record = "--warp 60E:-26256:-18000:-22254:115 --life 200 --equip 2 --give 0:2:200"
 
 # The same under HARD.
@@ -165,7 +165,7 @@ expect = "match"
 requires = ["zm7.r0 == 2", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1899]
-frame_max_mean = 0.21  # measured 0.11
+frame_max_mean = 0.18  # measured 0.08
 record = "--warp 60E:-26256:-18000:-22254:115 --life 200 --equip 2 --give 0:2:200"
 difficulty = "hard"
 # As Claire, the grenade launcher's grenade rounds (weapon 9) EQUIPped from slot 2, aimed at the ivy as it comes and fired every 40 ticks.
@@ -182,7 +182,7 @@ expect = "match"
 requires = ["zm7.life <= 0"]
 frame_stride = 8
 frames = [352, 1599]
-frame_max_mean = 0.3  # measured 0.20
+frame_max_mean = 0.24  # measured 0.14
 record = "--start claire --warp 60E:-26256:-18000:-22254:115 --life 200 --give 2:0x9:30"
 character = 1
 player = 1
@@ -200,7 +200,7 @@ expect = "match"
 requires = ["zm7.life <= 0"]
 frame_stride = 8
 frames = [352, 1599]
-frame_max_mean = 0.58  # measured 0.48
+frame_max_mean = 0.25  # measured 0.15
 record = "--start claire --warp 60E:-26256:-18000:-22254:115 --life 200 --give 2:0x0A:30"
 character = 1
 player = 1
@@ -218,7 +218,7 @@ expect = "match"
 requires = ["zm7.life <= 0"]
 frame_stride = 8
 frames = [352, 1599]
-frame_max_mean = 0.3  # measured 0.20
+frame_max_mean = 0.23  # measured 0.13
 record = "--start claire --warp 60E:-26256:-18000:-22254:115 --life 200 --give 2:0x0B:30"
 character = 1
 player = 1
@@ -238,7 +238,7 @@ expect = "match"
 requires = ["zm0.r1 == 9", "zm*.r2 == 1", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1299]
-frame_max_mean = 0.32  # measured 0.22
+frame_max_mean = 0.25  # measured 0.15
 record = "--warp 60A:-9505:0:-17209:2728 --life 200"
 
 # Room 610 in scenario B (flag 1:1) from room 60C's door: two 0x2E ivies of kind 16 (state 0, three vines each). The
@@ -256,7 +256,7 @@ expect = "match"
 requires = ["zm0.id == 0x2E", "zm*.r1 == 5", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1888]
-frame_max_mean = 0.51  # measured 0.41
+frame_max_mean = 0.40  # measured 0.30
 record = "--warp 610:-24424:0:-14288:4017 --flag 1:1 --life 200"
 
 # The same with 29:14, under which the room places the poison ivy (0x39), whose spit poisons.
@@ -273,5 +273,5 @@ expect = "match"
 requires = ["zm0.id == 0x39", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1996]
-frame_max_mean = 0.52  # measured 0.42
+frame_max_mean = 0.39  # measured 0.29
 record = "--warp 610:-24424:0:-14288:4017 --flag 1:1 --flag 29:14 --life 200"
