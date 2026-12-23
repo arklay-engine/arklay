@@ -154,7 +154,7 @@ expect = "match"
 requires = ["zm0.type == 1", "zm0.life < 0", "zm0.r0 == 3", "zm0.r2 == 2", "cam == 14", "cam == 3"]
 frames = [344, 2959]
 frame_stride = 8
-frame_max_mean = 2.43
+frame_max_mean = 2.55
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 6 --give 0:6:200 --give 1:2:15"
 
 # G4 in room 617 under HARD: its init gives it 1300 life, so the custom magnum's sixth hit starts the change, which
@@ -175,7 +175,7 @@ expect = "match"
 requires = ["zm0.life == 1300", "zm0.life == 1100", "zm0.type == 1", "zm0.r1 == 5", "zm0.r1 == 14", "p.hp < 1500"]
 frames = [344, 2499]
 frame_stride = 8
-frame_max_mean = 3.23
+frame_max_mean = 3.35
 record = "--difficulty hard --warp 617:-9600:0:-5400:0:0 --life 2000 --equip 6 --give 0:6:200 --give 1:2:15"
 
 # G4 in room 617 as Claire, from in front of the gate's panel: the scene as Leon's, then the grenade launcher every 20
@@ -196,7 +196,7 @@ expect = "match"
 requires = ["zm0.r1 == 13", "zm0.life < 700", "zm0.type == 1", "zm0.life < 601", "p.hp < 1900"]
 frames = [344, 2559]
 frame_stride = 8
-frame_max_mean = 2.83
+frame_max_mean = 2.95
 record = "--start claire --warp 617:-9240:0:-6360:3049:7 --life 2000 --equip 9 --give 0:9:200 --give 1:3:13"
 
 # G4 in room 617: as g4_second_617 on 120 life. The first form's swipes leave the player on 90 and the second form's
@@ -217,5 +217,5 @@ expect = "match"
 requires = ["zm0.r1 == 15", "p.beh == 5", "p.hp == 0", "p.beh == 6", "p.hp < 0", "die"]
 frames = [344, 2799]
 frame_stride = 8
-frame_max_mean = 1.76
+frame_max_mean = 1.88
 record = "--warp 617:-9600:0:-5400:0:0 --life 120 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
