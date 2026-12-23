@@ -553,6 +553,10 @@ fn eff_at_r(id: u8, kind: u16, licker: Option<&crate::zombie2::licker::Licker>) 
         z::G3_ID => 900,
         // `FUN_0049b920`.
         z::G4_ID => 800,
+        // `Em36_Init`.
+        z::G5_ID => 0x1644,
+        // `Em37_Init`.
+        z::G5_ARM_ID => 800,
         // `FUN_004acd70`.
         z::MOTH_ID => 0x384,
         // `FUN_004b0660`, for `Type` 0x2003 to 0x2006, on a wall.
@@ -1136,12 +1140,18 @@ fn run_zombie(
     // The G embryo rides on `enemy_work[0]` (Ben in 301): its parts as the
     // last frame's `Joint_trans2` left them (Ben has moved this tick), and
     // its facing now.
-    let work0 = (character.id == crate::zombie2::EMBRYO_ID && slot != 0)
+    let rides_work0 = matches!(
+        character.id,
+        crate::zombie2::EMBRYO_ID | crate::zombie2::G5_ARM_ID
+    );
+    let work0 = (rides_work0 && slot != 0)
         .then(|| re2.characters.0.first().and_then(Option::as_deref))
         .flatten()
         .map(|other| crate::zombie2::Work0View {
             parts: other.work.drawn_parts.clone(),
             angle: other.body.angle,
+            pos: other.body.pos,
+            vars: other.zombie.as_ref().map(|zombie| zombie.vars()),
         });
     let works = (0..SPLAYER_SLOT)
         .map(|other| {
@@ -1212,6 +1222,7 @@ fn run_zombie(
         hung_on,
         work0,
         work0_routines: None,
+        slot_writes: Vec::new(),
         works,
         spawns: Vec::new(),
         freed: Vec::new(),
@@ -1254,6 +1265,7 @@ fn run_zombie(
     let knocks = std::mem::take(&mut world.knocks);
     let kin = std::mem::take(&mut world.kin);
     let work0_routines = world.work0_routines.take();
+    let slot_writes = std::mem::take(&mut world.slot_writes);
     let bite_splayer = world.bite_splayer;
     if let Some(angle) = world.turn_player {
         re2.player.turn_to = Some(angle);
@@ -1343,6 +1355,21 @@ fn run_zombie(
         };
         if let Some(work0) = work0 {
             work0.routine[..3].copy_from_slice(&routines);
+        }
+    }
+    for write in slot_writes {
+        if write.slot() == slot {
+            write.apply(&mut character.work, zombie);
+        } else if let Some(other) = re2
+            .characters
+            .0
+            .get_mut(write.slot())
+            .and_then(Option::as_deref_mut)
+        {
+            let Character { work, zombie, .. } = other;
+            if let Some(zombie) = zombie.as_mut() {
+                write.apply(work, zombie);
+            }
         }
     }
     let mut run_now = Vec::new();
@@ -3605,6 +3632,8 @@ mod tests {
             (z::G2_ID, 800),
             (z::G3_ID, 900),
             (z::G4_ID, 800),
+            (z::G5_ID, 0x1644),
+            (z::G5_ARM_ID, 800),
             (z::MOTH_ID, 900),
             (z::LARVA_ID, 200),
         ];

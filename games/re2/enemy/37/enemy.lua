@@ -1,0 +1,528 @@
+-- A tentacle of G5, `Em_37` (entity id 0x37). Room 704 puts four in the
+-- works after the body's (`Em_36`, `enemy/36/enemy.lua`, the first work):
+-- tentacle `K` is the one in work `K + 1`, and the first is placed with
+-- `Type` 1.
+--
+-- `Em_37` (`0x4a8770`) first puts a tentacle's root on the body: on part 2
+-- of it as the last draw left it, at `ROOT[K]` (`0x52b2e0`) while `+0x219`
+-- is 0, or at a place nearer the core while it is 2. Then it runs
+-- `Routine_0` from `0x52b300`: 0 is the init (`Em37_Init`, `0x4a89b0`) and
+-- 1 the move (`Em37_Move`, `0x4a8df0`), `Routine_1` from `0x52b368`. The
+-- init leaves it in routine 8 (`Em37_mv08_br`, `0x4a9b60`), the scene's
+-- entrance, whose steps the body starts, or, for `Type` 1, in routine 15
+-- (`Em37_mv0f_br`, `0x4ab860`), held off the body until the room's script
+-- raises `Sce_free0`'s bit 0.
+--
+-- Ported so far: the root's place, the init, the quake it asks of the body
+-- (`Em37_hari_quake`, `0x4ac890`) and the routines of the room's scene: 15
+-- and 8, the whip (9, `Em37_mv09_br`, `0x4a9df0`), the hang (10,
+-- `Em37_mv0a_br`, `0x4aa380`), the way back in (6, `Em37_mv06_br`,
+-- `0x4a9a80`) and the wait out of sight (0, `Em37_mv00_br`, `0x4a8e40`).
+-- The attacks, its boxes on the player (`Em37_ob_at`, `0x4ac350`) and the
+-- `Type` 8 work its init makes for them (`Em37_Set_enemy_work`,
+-- `0x4ac570`) aren't ported. Its drawing isn't modelled: the length
+-- (`Size_x` of part 0, kept in `LEN`), which parts show, and the bends the
+-- whip gives its four parts (kept in `BEND`).
+--
+-- `e:var` and `e:set_var` are the fields of the original's work from
+-- `+0x218` on.
+
+local K <const> = 0 -- `+0x218`: which tentacle it is, from 0.
+local ROOT_MODE <const> = 1 -- `+0x219`: where its root is held.
+local TOUCH <const> = 2 -- `+0x220`
+local QUAKE_CNT <const> = 3 -- `+0x222`: the ticks it shakes the room for.
+local LEN <const> = 4 -- `Size_x` of part 0: how far it is out, to 0x1000. The body writes it too.
+local BEND <const> = 5 -- What the whip has added to `Cdir_z` of parts 0 to 3 (four fields).
+
+-- The body's field (`enemy/36/enemy.lua`) the quake's bits go in.
+local BODY_QUAKE <const> = 7
+
+-- The body's part 2 is the init's own: on part 0, unturned, here.
+local CORE_X <const> = 0x708
+local CORE_Y <const> = 0x1194
+
+-- `0x52b2e0`: each tentacle's root on the body's part 2.
+local ROOT <const> = {
+    [0] = { 965, -2243, -1933 },
+    { 1615, -706, -2440 },
+    { 1409, -683, 2495 },
+    { 957, -2426, 1958 },
+}
+
+-- `Em37_mv08_br`'s clips.
+local RISE_CLIP <const> = { [0] = 14, 14, 16, 15 }
+
+-- `0x52b3b8`: the way each tentacle points (`Cdir_x`, `Cdir_y`, `Cdir_z`)
+-- for the hang and for the whip.
+local HANG_DIR <const> = { [0] = { 768, 0, 32 }, { 1536, 0, 32 }, { 2560, 0, 32 }, { 3584, 0, 32 } }
+local WHIP_DIR <const> = { [0] = { 2304, 0, 128 }, { 2816, 0, 128 }, { 64, 0, -64 }, { 1920, 0, 128 } }
+
+local function i16(value)
+    value = value & 0xFFFF
+    return value >= 0x8000 and value - 0x10000 or value
+end
+
+-- C's division, toward 0.
+local function tdiv(value, by)
+    local quotient = value // by
+    if quotient < 0 and quotient * by ~= value then
+        quotient = quotient + 1
+    end
+    return quotient
+end
+
+-- The root goes with the body's part 2 (`ApplyMatrixSV` of the place by its
+-- `Workm`, plus where it is), as the last draw left the body.
+local function hold_root(e)
+    local mode = e:var(ROOT_MODE)
+    local k = e:var(K)
+    local x, y, z = table.unpack(ROOT[k])
+    if mode == 2 then
+        y = tdiv(y, 2) - ((k == 1 or k == 2) and 0x5DC or 0x514)
+        z = tdiv(z, 2)
+    elseif mode ~= 0 then
+        return
+    end
+    local core_x, core_y, core_z = e:work0_point(0, CORE_X, CORE_Y, 0)
+    if not core_x then
+        return
+    end
+    local from_x, from_y, from_z = e:work0_point(0, 0, 0, 0)
+    local to_x, to_y, to_z = e:work0_point(0, x, y, z)
+    e:set_pos(core_x + i16(to_x - from_x), core_y + i16(to_y - from_y), core_z + i16(to_z - from_z))
+end
+
+-- `Em37_Init`, for `Type` 0 and 1. A `Type` 0 one starts at its place on
+-- the body by the body's own facing. Its boxes and the work it makes for
+-- them aren't modelled yet.
+local function init(e)
+    e:set_d_life(0x82)
+    e:set_be_flg(e:be_flg() | 8)
+    e:routines(1, 0, 0, 0)
+    e:set_damage_flg(0)
+    e:set_sce_flg(0)
+    e:set_damage_cnt(0)
+    e:set_life(-1)
+    e:set_neck_flags(0)
+    e:set_var(ROOT_MODE, 0)
+    e:set_var(TOUCH, 0)
+    e:set_var(QUAKE_CNT, 0)
+    e:set_oba_count(0)
+    e:set_shadow(0)
+    local k = e:slot() - 1
+    e:set_var(K, k)
+    e:clip(0, 0, 0)
+    e:joint(0x100)
+    e:set_be_flg(e:be_flg() | 0xC)
+    e:set_unseen_parts(e:unseen_parts() | 0xF)
+    e:set_var(LEN, 0)
+    local kind = e:kind() & 0xFFF
+    if kind == 0 then
+        local x, y, z = e:work0_pos()
+        if x then
+            local at = ROOT[k]
+            local dx, dy, dz = e:rot_apply(0, e:work0_angle(), 0, at[1], at[2], at[3])
+            e:set_pos(x + dx, y + dy, z + dz)
+        end
+    end
+    e:set_routine(1, 8)
+    if kind == 1 then
+        e:set_routine(1, 0xF)
+        e:set_var(ROOT_MODE, 1)
+    end
+end
+
+local function point(e, dir)
+    e:set_cdir(dir[1], dir[3])
+    e:set_angle(dir[2])
+end
+
+-- The shake of a tentacle that has struck: three `Rnd`s move it by up to
+-- 15 each way, one way on even ticks and the other on odd ones.
+local function shake(e, ticks)
+    local sign = ticks & 1 ~= 0 and -1 or 1
+    local x = (e:rnd() & 0xF) * sign
+    local y = (e:rnd() & 0xF) * sign
+    local z = (e:rnd() & 0xF) * sign
+    e:add_pos(x, y, z)
+end
+
+-- `Em37_mv08_br`, the scene's entrance. Step 0 holds its clip's first
+-- frame with nothing out, the second tentacle's root nearer the core,
+-- until the body starts step 1: its root lets go of the body and it grows
+-- out by 0x100 a tick through its clip. It then drives itself in along x
+-- for 37 ticks, shaking the room for 7 (steps 3 and 4), and waits. From
+-- the body's step 6 it works itself further in and shakes for 181 ticks;
+-- from 8 it draws back in by 0x40 a tick, turning, until under half out.
+local function rise(e)
+    local two = e:routine(2)
+    local k = e:var(K)
+    if two == 0 then
+        e:clip(RISE_CLIP[k], 0, 0)
+        e:set_hidden_parts(e:hidden_parts() & ~1)
+        if k == 1 then
+            e:set_unseen_parts(e:unseen_parts() | 1)
+            e:set_var(ROOT_MODE, 2)
+        end
+        e:set_angle(0)
+        e:set_cdir(0, 0)
+        e:set_var(LEN, 0)
+        return
+    end
+    if two == 1 then
+        e:set_routine(2, 2)
+        e:set_var(ROOT_MODE, 1)
+        e:sound(0)
+        two = 2
+    end
+    if two == 2 then
+        if e:joint(0x100) then
+            e:set_routine(2, 3)
+        end
+        local len = i16(e:var(LEN)) + 0x100
+        e:set_var(LEN, len > 0x1000 and 0x1000 or len)
+        return
+    end
+    if two == 3 then
+        e:clip(0, 0, 7)
+        e:set_timer(0, 0)
+        e:set_routine(2, 4)
+        e:sound(2)
+        e:set_var(QUAKE_CNT, 7)
+        two = 4
+    end
+    if two == 4 then
+        local ticks = i16(e:timer(0))
+        if ticks < 5 then
+            e:add_pos(ticks * -10, 0, 0)
+        end
+        if ticks > 5 and ticks < 0x23 then
+            e:add_pos(10, 0, 0)
+        end
+        if ticks == 0x24 then
+            e:set_routine(2, 5)
+        end
+        e:set_timer(0, (ticks + 1) & 0xFFFF)
+    elseif two == 5 then
+        e:set_timer(0, 0)
+    elseif two == 6 then
+        local ticks = i16(e:timer(0))
+        if ticks < 0x14 then
+            e:add_pos(-ticks, 0, 0)
+        end
+        if ticks > 0xF and ticks < 0xB4 then
+            shake(e, ticks)
+        end
+        if ticks > 0xA0 then
+            e:add_pos(5, 0, 0)
+        end
+        if ticks == 0xB4 then
+            e:set_routine(2, 7)
+        end
+        e:set_timer(0, (ticks + 1) & 0xFFFF)
+    elseif two == 8 then
+        e:joint(0x200)
+        local len = i16(e:var(LEN)) - 0x40
+        e:set_angle(e:angle() + (k < 2 and -0x10 or 0x10))
+        if len < 0x800 then
+            len = 0
+            e:set_routine(2, 9)
+            e:sound(0)
+        end
+        e:set_var(LEN, len)
+    end
+end
+
+-- Add to `Cdir_z` of the four parts.
+local function bend(e, zero, one, two, three)
+    e:set_var(BEND, i16(e:var(BEND)) + zero)
+    e:set_var(BEND + 1, i16(e:var(BEND + 1)) + one)
+    e:set_var(BEND + 2, i16(e:var(BEND + 2)) + two)
+    e:set_var(BEND + 3, i16(e:var(BEND + 3)) + three)
+end
+
+-- `Em37_mv09_br`, the scene's whip. It points its own way from nearer the
+-- core and grows out on clip 0 and then clip 2, faster each tick, swinging
+-- down (`Cdir_z` by `Timer1`, which falls by 4 a tick). Full out, it
+-- swings on until its tip (1500 along part 3) is above the floor, below
+-- -5000 or past -27000 or -19800 in z: it has struck (step 4), its root
+-- lets go of the body, the room shakes for 7 ticks and its parts curl for
+-- 61, until they would bend back past straight. From the body's step 7
+-- they uncurl and it shakes for 181 ticks; from 9 it draws back in.
+local function whip(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(0, 0, 0)
+        point(e, WHIP_DIR[e:var(K)])
+        e:set_timer(1, 0x40)
+        e:set_timer(2, 0)
+        e:set_timer(0, 0)
+        e:set_var(ROOT_MODE, 2)
+        e:set_routine(2, 1)
+        e:set_var(LEN, 0)
+        e:set_hidden_parts(e:hidden_parts() & ~1)
+        for part = 0, 3 do
+            e:set_var(BEND + part, 0)
+        end
+        e:sound(0)
+        two = 1
+    end
+    if two == 1 then
+        e:joint(0x40)
+        local speed = e:timer(0)
+        local len = i16(e:var(LEN) + speed)
+        e:set_var(LEN, len)
+        e:set_timer(0, (speed + 8) & 0xFFFF)
+        if len > 0xC00 then
+            e:set_routine(2, 2)
+            e:clip(2, 0, 0x1F)
+        end
+        local swing = i16(e:timer(1))
+        local pitch, roll = e:cdir()
+        e:set_cdir(pitch, roll - swing)
+        e:set_timer(1, (swing - 4) & 0xFFFF)
+        return
+    end
+    if two == 2 then
+        e:joint(0x80)
+        local speed = e:timer(0)
+        local len = i16(e:var(LEN) + speed)
+        e:set_timer(0, (speed + 0x10) & 0xFFFF)
+        if len > 0x1000 then
+            len = 0x1000
+            e:set_routine(2, 3)
+            e:sound(0xF)
+        end
+        e:set_var(LEN, len)
+    end
+    if two == 2 or two == 3 then
+        local swing = i16(e:timer(1))
+        local pitch, roll = e:cdir()
+        e:set_cdir(pitch, roll - swing)
+        if e:routine(2) == 3 then
+            e:set_timer(1, (swing - 4) & 0xFFFF)
+        end
+        if e:timer(2) ~= 0 then
+            return
+        end
+        local _, y, z = e:part_point(3, 0x5DC, 0, 0)
+        if not y then
+            return
+        end
+        y, z = i16(y), i16(z)
+        if y > 0 or y < -5000 or z < -27000 or z > -0x4D58 then
+            e:set_routine(2, 4)
+        end
+        return
+    end
+    if two == 4 then
+        e:set_timer(1, 0x40)
+        e:set_timer(0, 0x3C)
+        e:set_routine(2, 5)
+        e:set_timer(2, 1)
+        e:set_var(ROOT_MODE, 1)
+        e:sound(2)
+        e:set_var(QUAKE_CNT, 7)
+        two = 5
+    end
+    if two == 5 then
+        local wait = i16(e:timer(0))
+        e:set_timer(0, (wait - 1) & 0xFFFF)
+        if wait == 0 then
+            e:set_routine(2, 6)
+            e:clip(0, 0, 0x3F)
+            e:set_timer(0, 8)
+        end
+        local curl = i16(e:timer(1))
+        bend(e, curl, -curl, -curl, -(curl // 2))
+        curl = i16(curl - e:timer(2) * 2)
+        e:set_timer(1, curl & 0xFFFF)
+        if curl == 0 then
+            e:set_timer(0, 0)
+        end
+        local _, turned = e:cdir()
+        for part = 0, 3 do
+            local _, _, z = e:part_rot(part)
+            turned = turned + z + i16(e:var(BEND + part))
+        end
+        if turned & 0xFFF > 0x800 then
+            bend(e, -curl, curl, curl, curl // 2)
+            e:set_timer(1, 0)
+            e:set_timer(2, 0)
+        end
+    elseif two == 6 then
+        e:set_timer(0, 0)
+    elseif two == 7 then
+        local ticks = i16(e:timer(0))
+        if ticks < 10 then
+            bend(e, ticks * -2, ticks * 2, ticks * 2, ticks)
+        end
+        if ticks > 7 and ticks < 0xAF then
+            shake(e, ticks)
+        end
+        if ticks > 0xA5 then
+            bend(e, 4, -4, -4, -2)
+        end
+        if ticks == 0xB4 then
+            e:set_routine(2, 8)
+        end
+        e:set_timer(0, (ticks + 1) & 0xFFFF)
+    elseif two == 9 then
+        e:joint(0x40)
+        local speed = e:timer(0)
+        local len = i16(e:var(LEN) - speed)
+        e:set_timer(0, (speed + 4) & 0xFFFF)
+        local pitch, roll = e:cdir()
+        e:set_cdir(pitch, roll + 8)
+        if len < 0 then
+            len = 0
+            e:set_routine(2, 10)
+            e:sound(0)
+        end
+        e:set_var(LEN, len)
+    end
+end
+
+-- `Em37_mv0a_br`, the scene's hang: on the body again, pointing its own
+-- way, it grows out by 0x40 a tick on clip 0 and, past half out, on one of
+-- clips 9 to 11, then writhes on a clip of those three from a frame two
+-- `Rnd`s choose, each for 60 to 75 ticks (30 to 45 the first time). The
+-- body's step 4 has it lash once on clip 7 or 8 and writhe again.
+local function hang(e)
+    local two = e:routine(2)
+    local k = e:var(K)
+    if two == 0 then
+        e:set_routine(2, 1)
+        e:clip(0, 0, 0)
+        e:set_hidden_parts(e:hidden_parts() & ~1)
+        point(e, HANG_DIR[k])
+        e:set_var(ROOT_MODE, 0)
+        e:sound(0)
+        two = 1
+    end
+    if two == 1 then
+        e:joint(0x40)
+        local len = i16(e:var(LEN) + 0x40)
+        e:set_var(LEN, len)
+        if len > 0x800 then
+            e:set_routine(2, 2)
+            e:clip(9 + k % 3, 0, 0x1F)
+        end
+    elseif two == 2 then
+        e:joint(0x80)
+        local len = i16(e:var(LEN) + 0x40)
+        if len > 0x1000 then
+            len = 0x1000
+            e:set_routine(2, 3)
+            e:set_timer(0, (e:rnd() & 0xF) + 0x1E)
+        end
+        e:set_var(LEN, len)
+    elseif two == 3 then
+        e:joint(0x40)
+        local wait = i16(e:timer(0))
+        e:set_timer(0, (wait - 1) & 0xFFFF)
+        if wait == 0 then
+            local frame = e:rnd() % 0x5A
+            e:clip(9 + e:rnd() % 3, frame, 0x3F)
+            e:set_timer(0, (e:rnd() & 0xF) + 0x3C)
+        end
+    else
+        if two == 4 then
+            e:set_routine(2, 5)
+            e:clip(7 + (e:rnd() & 1), 0, 0x1F)
+        end
+        if e:joint(0x80) then
+            e:set_routine(2, 3)
+            e:clip(9 + e:rnd() % 3, 0, 0x3F)
+            e:set_timer(0, (e:rnd() & 0xF) + 0x1E)
+        end
+    end
+end
+
+-- `Em37_mv06_br`: back in, by 0x40 a tick on clip 0, and then out of sight.
+local function draw_in(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:clip(0, 0, 0x1F)
+        e:set_routine(2, 1)
+    elseif two ~= 1 then
+        return
+    end
+    e:joint(0x80)
+    local len = i16(e:var(LEN)) - 0x40
+    if len < 0 then
+        len = 0
+        e:routines(1, 0, 0, 0)
+    end
+    e:set_var(LEN, len)
+end
+
+-- `Em37_mv00_br`: out of sight on clip 0, with a `Rnd` for a wait.
+local function hidden(e)
+    if e:routine(2) == 0 then
+        e:clip(0, 0, 0x3F)
+        e:set_routine(2, 1)
+        e:set_neck_flags(e:neck_flags() & 0xFD)
+        e:set_timer(0, (e:rnd() & 0x3F) + 0x3C)
+        e:set_hidden_parts(e:hidden_parts() | 1)
+    end
+end
+
+-- `Em37_mv0f_br`, the first tentacle's before the scene: held on clip 13's
+-- first frame at its full length, out of the pushes, until the room's
+-- script raises `Sce_free0`'s bit 0. Then clip 13 plays at 0x40 and it
+-- goes on to the entrance, on the body again.
+local function held(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:set_angle(0)
+        e:set_cdir(0, 0)
+        e:clip(0xD, 0, 0)
+        e:set_be_flg(e:be_flg() | 2)
+        e:set_var(LEN, 0x1000)
+        if e:sce_free(0) & 1 ~= 0 then
+            e:set_routine(2, 1)
+        end
+    elseif two == 1 then
+        if e:joint(0x40) then
+            e:set_routine(2, 2)
+        end
+    elseif two == 2 then
+        e:routines(1, 8, 0, 0)
+        e:set_var(ROOT_MODE, 0)
+        e:set_var(LEN, 0)
+        e:set_be_flg(e:be_flg() & ~2)
+    end
+end
+
+local ROUTINE <const> = { [0] = hidden, [6] = draw_in, [8] = rise, [9] = whip, [10] = hang, [0xF] = held }
+
+-- `Em37_hari_quake`: its bit of the body's quake (bit `K + 1`) is up while
+-- its count runs down.
+local function quake(e)
+    local bit = 2 << e:var(K)
+    local count = e:var(QUAKE_CNT)
+    if count ~= 0 then
+        e:set_var(QUAKE_CNT, count - 1)
+        e:slot_var_bits(0, BODY_QUAKE, bit, bit)
+    else
+        e:slot_var_bits(0, BODY_QUAKE, bit, 0)
+    end
+end
+
+function update(e)
+    local zero = e:routine(0)
+    if zero ~= 0 then
+        hold_root(e)
+    end
+    if zero == 0 then
+        init(e)
+    elseif zero == 1 then
+        local routine = ROUTINE[e:routine(1)]
+        if routine then
+            routine(e)
+        end
+    end
+    quake(e)
+    e:seq_sound()
+end
