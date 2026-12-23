@@ -26816,6 +26816,21 @@ fn render_frame_on(
             ..*quad
         }));
     }
+    let mirror_from = visible.len() + visible_item_models.len();
+    if game.is_re2_room {
+        // The objects are drawn once the light is put back (`Om_trans`).
+        let player = &game.entities[0];
+        if let Some(shot) = game
+            .re2
+            .effects
+            .gun_light
+            .over(&lighting, player.pos, player.angle)
+        {
+            for mesh in &mut meshes[mirror_from..] {
+                mesh.light_by(&shot);
+            }
+        }
+    }
     let effect_layer = EffectLayer {
         pages: &page_refs,
         hd: &hd_refs,
@@ -26893,7 +26908,7 @@ fn render_frame_on(
         lighting: &lighting,
         mask_layer: layer.as_ref(),
         effect_layer: Some(&effect_layer),
-        mirror_from: visible.len() + visible_item_models.len(),
+        mirror_from,
         mirror: mirror.as_ref(),
         debug: &debug_triangles,
     };

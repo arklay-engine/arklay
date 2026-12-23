@@ -2321,6 +2321,9 @@ impl Re2State {
             crate::player2::move_parts(&mut self.player, *pos);
         }
         self.effects.anchors = self.anchor_matrices();
+        if std::mem::take(&mut self.player.flame_light) {
+            self.effects.gun_light.raise();
+        }
         if self.flag(STOP_BANK, STOP_EFFECTS) {
             self.effects.tick_stopped(&mut self.rnd, sca);
         } else {
@@ -5258,6 +5261,20 @@ mod tests {
         let [x, y, z] = pos(unmoved);
         assert_eq!(pos(hand), [x + 1000, y, z]);
         assert_eq!(pos(head), [x, y, z + 2000]);
+    }
+
+    /// The flamethrower raises the shot's light before the bodies are drawn,
+    /// so they have it on the same tick.
+    #[test]
+    fn a_flame_lights_its_own_ticks_draw() {
+        let mut game = GameState::default();
+        let state = &mut game.re2;
+        state.player.flame_light = true;
+        let drawn = [(); 3].map(|()| {
+            state.tick_esp_move(None, None);
+            state.effects.gun_light.drawn
+        });
+        assert_eq!(drawn, [Some(0), Some(1), None]);
     }
 
     /// `Game_loop`'s draw pass ends a body's turn with `Old_x` to `Old_z`:

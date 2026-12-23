@@ -790,10 +790,64 @@ pub struct Effects {
     /// `fg_common`'s 0x76, which turns room 407's steam off (`Esp_4B`): the
     /// caller sets it before a tick.
     pub steam_off: bool,
+    /// What a shot lights the characters with.
+    pub gun_light: GunLight,
     /// The slots the last `Esp_call` made, the first and those that die
     /// with it, for what its caller writes over them: a slot whose `+0x1a`
     /// names a reused slot isn't one.
     made: Vec<usize>,
+}
+
+/// A shot's light, which `Game_loop` puts on for two of its draws: at its
+/// full strength and then at half (`Gun_light_set`, `0x4C0B70`, and
+/// `Gun_light_reset`, `0x4C0CA0`, over `Game`'s second and third bytes). The
+/// effects raise it after the bodies are drawn, so it shows from the next
+/// tick; the flamethrower raises it before, with each flame it throws.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct GunLight {
+    raised: bool,
+    second: bool,
+    /// How far this tick's draw halves it, or `None` with no light.
+    pub drawn: Option<u32>,
+}
+
+impl GunLight {
+    pub fn raise(&mut self) {
+        self.raised = true;
+    }
+
+    /// The bodies' draw of a pass of `Game_loop`.
+    fn draw(&mut self) {
+        self.drawn = self.raised.then_some(u32::from(self.second));
+        if self.raised {
+            self.raised = !self.second;
+            self.second = !self.second;
+        }
+    }
+
+    /// `lighting` with its third light the shot's, for the characters alone:
+    /// a point light 1200 in front of the player at `pos`, facing `angle`,
+    /// and at a height of 2400 in the room. A colour of the cut's own that is brighter is kept.
+    pub fn over(
+        &self,
+        lighting: &crate::render::Lighting,
+        pos: [i32; 3],
+        angle: u16,
+    ) -> Option<crate::render::Lighting> {
+        const COLOUR: [u8; 3] = [0xff, 0xe6, 0xa0];
+        let halved = self.drawn?;
+        let ahead = crate::player2::rot_matrix([0, angle as i16, 0])
+            .map(|row| (i32::from(row[0]) * 0x4b0) >> 12);
+        let mut lighting = *lighting;
+        let light = &mut lighting.lights[2];
+        light.kind = 0;
+        light.radius = 6000;
+        light.pos = [pos[0] + ahead[0], -0x960, pos[2] + ahead[2]];
+        for (channel, shot) in light.color.iter_mut().zip(COLOUR) {
+            *channel = (*channel).max(crate::rdt2::light_colour(shot >> halved));
+        }
+        Some(lighting)
+    }
 }
 
 /// The player as `FUN_004d8260` tests them against an effect, and what the
@@ -1426,11 +1480,13 @@ impl Effects {
                     *velocity = velocity.wrapping_add(down);
                 }
             }
-            // `Esp_07`: on to a further row of colours, with a sound.
+            // `Esp_07`: on to a further row of colours, with a sound, and a
+            // gun's flash lights the bodies.
             7 => {
                 let this = &mut self.slots[index];
                 this.row = this.row.wrapping_add(this.count);
                 let id = if slot.generation == 0 {
+                    self.gun_light.raise();
                     u32::from(slot.range) << 16 | 1
                 } else {
                     0x31F_0001
@@ -2957,6 +3013,7 @@ impl Effects {
         let slot = self.slots[index];
         if slot.start == 0 {
             self.slots[index].flags = slot.next_flags;
+            self.gun_light.raise();
             self.sounds.push((0x110_0001, slot.pos));
             // `0x98a0c8`, the player's `Sce_free2` and `Sce_free3`: the body,
             // at its `Atd[0]` (`+0x84`).
@@ -3026,6 +3083,7 @@ impl Effects {
     /// `Esp_3E`: the spark shot's miss, nineteen sparks up the gun's matrix
     /// `0x1b0` apart, each turned at random, and it's gone.
     fn spark_miss(&mut self, index: usize) {
+        self.gun_light.raise();
         let slot = self.slots[index];
         let mut point = slot.local;
         for _ in 0..0x13 {
@@ -3435,6 +3493,7 @@ impl Effects {
     }
 
     fn move_slots(&mut self, sca: Option<&Sca>, stopped: bool) {
+        self.gun_light.draw();
         let moves = |slot: &Slot| !stopped || MOVE_WHEN_STOPPED.contains(&slot.kind);
         for index in 0..self.slots.len() {
             let slot = self.slots[index];
@@ -4243,6 +4302,84 @@ pub(crate) mod tests {
         assert!(moved[0][0] > world[0][0], "on the matrix's place");
     }
 
+    /// `Esp_07` raises a shot's light once the bodies are drawn: they have
+    /// it at full strength on the next tick, at half on the one after, and
+    /// then it is out.
+    #[test]
+    fn a_shots_flash_lights_two_draws() {
+        let mut flash = [0u8; BLOCK_LEN];
+        flash[1] = 7;
+        flash[18..20].copy_from_slice(&0xb803u16.to_le_bytes());
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[flash, [0; BLOCK_LEN]]));
+        effects
+            .call(7, 0, 0x1000, 0, [0; 3], false)
+            .expect("a free slot");
+        effects.tick(&mut Default::default(), None);
+        assert_eq!(effects.gun_light.drawn, None, "the flash's own tick");
+        assert!(effects.gun_light.raised);
+        effects.kill_all();
+        let drawn: Vec<_> = (0..3)
+            .map(|_| {
+                effects.tick(&mut Default::default(), None);
+                effects.gun_light.drawn
+            })
+            .collect();
+        assert_eq!(drawn, [Some(0), Some(1), None]);
+        // Raised on every third tick, as the flamethrower does, it flickers.
+        let flicker: Vec<_> = (0..6)
+            .map(|tick| {
+                if tick % 3 == 0 {
+                    effects.gun_light.raise();
+                }
+                effects.tick(&mut Default::default(), None);
+                effects.gun_light.drawn
+            })
+            .collect();
+        assert_eq!(flicker, [Some(0), Some(1), None].repeat(2));
+    }
+
+    /// `Gun_light_set`: the cut's third light becomes a point light 1200 in
+    /// front of the player and 2400 up, at (255, 230, 160) or the cut's own
+    /// colour where that is brighter, and at half of it on the second draw.
+    #[test]
+    fn a_shots_light_takes_the_cuts_third() {
+        use crate::state::Light;
+        let own = Light {
+            pos: [1, 2, 3],
+            color: [10, 0x7f, 60],
+            kind: 1,
+            radius: 100,
+            re2_gain: Some(2),
+        };
+        let room = crate::render::Lighting {
+            ambient: [1, 2, 3],
+            lights: [own; 3],
+        };
+        let mut light = GunLight::default();
+        assert_eq!(light.over(&room, [0; 3], 0), None);
+        light.raise();
+        light.draw();
+        let full = light.over(&room, [500, -1800, 700], 0x400).unwrap();
+        assert_eq!(
+            (full.ambient, full.lights[..2].to_vec()),
+            (room.ambient, vec![own; 2])
+        );
+        assert_eq!(
+            full.lights[2],
+            Light {
+                pos: [500, -2400, 700 - 1200],
+                color: [0x80, 0x7f, 81],
+                kind: 0,
+                radius: 6000,
+                re2_gain: Some(2),
+            }
+        );
+        light.draw();
+        let half = light.over(&room, [500, -1800, 700], 0x400).unwrap();
+        assert_eq!(half.lights[2].color, [0x40, 0x7f, 60]);
+    }
+
     /// `pl_w02_t2_move`'s flash (kind 1, row 0) in `spider_shots_302`: on
     /// the hand's `Workm` (part 11) at `(0x8a, 0x267, 8)`. Its first block's
     /// `Esp_07` takes it to `0xb803`, and from then `Esp_pos` copies the hand's
@@ -4730,6 +4867,7 @@ pub(crate) mod tests {
         effects.random = crate::zombie2::Rnd::default();
         effects.behave(0, 0x0E, None);
         assert_eq!(effects.sounds, [(0x110_0001, [0, -1000, 0])]);
+        assert!(effects.gun_light.raised);
         assert_eq!(effects.slots[0].flags, 0xB803, "its block's flags");
         let hit = effects.blasts.iter().find_map(|effect| match effect {
             crate::weapon2::BlastEffect::Hit(hit) => Some(*hit),
@@ -4805,6 +4943,7 @@ pub(crate) mod tests {
         let mut effects = spark_at(3, 0x3E);
         effects.random = crate::zombie2::Rnd::default();
         effects.behave(0, 0x3E, None);
+        assert!(effects.gun_light.raised);
         assert!(!effects.slots[0].live());
         let sparks: Vec<Slot> = effects.slots[1..]
             .iter()

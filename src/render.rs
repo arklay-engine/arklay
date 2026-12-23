@@ -3851,6 +3851,14 @@ impl EntityMesh<'_> {
         camera
     }
 
+    /// Light the mesh by `lighting` in the room's place, latched where the
+    /// room's would be; one with a light of its own keeps it.
+    pub(crate) fn light_by(&mut self, lighting: &Lighting) {
+        self.fixed_light.get_or_insert_with(|| {
+            lighting.latched(self.light_pos.unwrap_or(root_position(self.joints)))
+        });
+    }
+
     /// The light the primary pass draws this mesh under, from the room's
     /// latched `light`: its [`fixed_light`](Self::fixed_light) and
     /// [`light_rotation`](Self::light_rotation).
@@ -7701,6 +7709,56 @@ mod tests {
         assert_eq!((view.m[2][0].abs(), view.t[2]), (4104, 10019));
         assert!(camera.near_clip && camera.stored.is_some());
         assert!(door_camera(&frame(false)).stored.is_none());
+    }
+
+    /// A shot's light is latched where the room's would be, and not on a
+    /// mesh with a light of its own.
+    #[test]
+    fn a_mesh_is_lit_by_another_light_where_the_rooms_would_be() {
+        let mut lighting = Lighting {
+            ambient: [0x800; 3],
+            lights: [crate::state::Light::default(); 3],
+        };
+        lighting.lights[2] = crate::state::Light {
+            pos: [1000, -2400, 0],
+            color: [100; 3],
+            radius: 6000,
+            ..Default::default()
+        };
+        let joints = [anim::Mat4x3 {
+            t: [500, 0, 0],
+            ..identity()
+        }];
+        let texture = solid_texture([255; 4]);
+        let tmd = mesh_at(1024, false);
+        let mesh = |light_pos, fixed_light| EntityMesh {
+            mesh: &tmd,
+            texture: &texture,
+            joints: &joints,
+            tint: [255; 3],
+            blend_weight: None,
+            joint_blend: false,
+            hidden_joints: 0,
+            light_pos,
+            per_joint_light: false,
+            complex_object: None,
+            view_z_shift: 0,
+            light_rotation: None,
+            fixed_light,
+            joint_colours: NO_JOINT_COLOURS,
+            hd_name: None,
+            marni: None,
+            nearest: false,
+        };
+        let mut lit = mesh(Some([2000, 0, 0]), None);
+        lit.light_by(&lighting);
+        assert_eq!(lit.fixed_light, Some(lighting.latched([2000, 0, 0])));
+        let mut lit = mesh(None, None);
+        lit.light_by(&lighting);
+        assert_eq!(lit.fixed_light, Some(lighting.latched([500, 0, 0])));
+        let mut own = mesh(None, Some(FULL_BRIGHT_LIGHT));
+        own.light_by(&lighting);
+        assert_eq!(own.fixed_light, Some(FULL_BRIGHT_LIGHT));
     }
 
     /// A corner behind the eye has no screen place; the packet's facing in
