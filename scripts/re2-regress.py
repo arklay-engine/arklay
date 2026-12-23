@@ -289,41 +289,63 @@ def setup_lua(setup: dict, room: str = "") -> str:
     return "\n".join(lines) + "\n"
 
 
-def route_frames(trace: Path) -> list[list[int]]:
+def route_searches(trace: Path) -> list[tuple[int, list[list[int]]]]:
     """The words a reference's route searches with no route read (`rk=SLOT:flag,word,...;...`, hex; the slot is
-    -1 for a work that is neither an enemy's nor the partner's): each different set of nine, in the order met."""
-    frames: list[list[int]] = []
+    -1 for a work that is neither an enemy's nor the partner's): each tick with one, and its different sets of
+    nine in the order met."""
+    searches: list[tuple[int, list[list[int]]]] = []
     with open(trace, encoding="utf-8", errors="replace") as handle:
         for line in handle:
-            found = re.search(r" rk=(\S+)", line)
-            for row in found.group(1).split(";") if found else ():
+            found = re.match(r"t=(\d+) .* rk=(\S+)", line)
+            if not found:
+                continue
+            frames: list[list[int]] = []
+            for row in found.group(2).split(";"):
                 words = [int(word, 16) for word in row.partition(":")[2].split(",")]
                 if words not in frames:
                     frames.append(words)
-    return frames
+            searches.append((int(found.group(1)), frames))
+    return searches
 
 
 def route_words(trace: Path) -> list[int] | None:
     """The words a reference's first route search with no route read, for a setup's `root_stack`; None when it
     made none."""
-    return next(iter(route_frames(trace)), None)
+    return next((frames[0] for _, frames in route_searches(trace)), None)
+
+
+def route_changes(run: dict, trace: Path) -> dict[int, list[int]]:
+    """Where a reference's searches read other words than the last one did, by arklay's traced tick: `root_stack` is
+    what the first read, and the driver hands these over as their tick comes. The stack changes under a session:
+    natively a tick now and again finds Windows's own words there (addresses in its libraries). Only for a run
+    whose setup hands over the first. arklay plays the pass before `offset` as its first tick begins, so a change
+    from that pass to the next can't be told from one before both: the later words stand for the two."""
+    if "root_stack" not in run.get("setup", {}):
+        return {}
+    offset, changes, last = run.get("offset", 344), {}, None
+    for tick, frames in route_searches(trace):
+        if last is not None and frames[0] != last:
+            changes[max(tick - offset, 0)] = frames[0]
+        last = frames[0]
+    return changes
 
 
 def root_stack_fault(run: dict, trace: Path) -> tuple[str | None, str | None]:
     """A run whose setup table hands over `root_stack`: why it can't be replayed (the words aren't its
     reference's first `rk`: the reference was recorded again, or the key was copied from another run's), and a
-    note when the reference's searches read more than one frame, since only the first is handed over."""
+    note when the searches of one tick read more than one frame, since only the first of a tick is handed over."""
     given = run.get("setup", {}).get("root_stack")
     if given is None:
         return None, None
-    frames = route_frames(trace)
+    searches = route_searches(trace)
     listed = lambda words: "[" + ", ".join(f"0x{word:x}" if word > 4096 else str(word) for word in words) + "]"  # noqa: E731
-    if not frames:
+    if not searches:
         return "its setup hands over a root_stack, and its reference shows no route search without a route (rk): drop the key", None
-    if [word & 0xFFFFFFFF for word in given] != frames[0]:
-        return f"its setup's root_stack isn't what its reference's searches read: root_stack = {listed(frames[0])}", None
-    if len(frames) > 1:
-        return None, f"the reference's route searches read {len(frames)} different frames, and only the first is handed over"
+    if [word & 0xFFFFFFFF for word in given] != searches[0][1][0]:
+        return f"its setup's root_stack isn't what its reference's searches read: root_stack = {listed(searches[0][1][0])}", None
+    split = [str(tick) for tick, frames in searches if len(frames) > 1]
+    if split:
+        return None, f"the reference's route searches read different frames within tick {', '.join(split)}, and only a tick's first is handed over"
     return None, None
 
 
@@ -409,6 +431,8 @@ while trace_ticks() < ticks and updates < bound do
     local index = trace_ticks()
     if index ~= applied then
         applied = index
+        -- What the original's stack held for this tick's route searches, where it isn't what the last one's read.
+        if root_stacks[index] then game:set_re2_root_stack(table.unpack(root_stacks[index])) end
         local buttons = held[index]
         if buttons then
             release()
@@ -503,8 +527,10 @@ def play_flags_lua(run: dict) -> str | None:
 
 def driver_lua(run: dict, ctx: dict, screen: str, ticks: int, trace: Path, input_path: Path, setup: Path | None,
                saves_dir: Path, frames_dir: Path | None, voice: list[int] | None, films: list[int] | None = None,
-               shots: list[tuple[int, int]] | None = None, drawn: list[tuple[int, int]] | None = None) -> str:
-    """The arklay driver script of one run: the boot, the setup, the trace and the scripted input. `drawn`: the
+               shots: list[tuple[int, int]] | None = None, drawn: list[tuple[int, int]] | None = None,
+               root_stacks: dict[int, list[int]] | None = None) -> str:
+    """The arklay driver script of one run: the boot, the setup, the trace and the scripted input. `root_stacks`: the
+    words to hand over as a tick comes (`route_changes`). `drawn`: the
     ranges of arklay's traced ticks to draw (`drawn_ticks`), every one when None. `shots`: the
     ranges of arklay's traced ticks (its indexes) to capture a frame after, every one when None."""
     options = [f"save_dir = {lua_str(str(saves_dir))}"]
@@ -571,6 +597,8 @@ def driver_lua(run: dict, ctx: dict, screen: str, ticks: int, trace: Path, input
         for tick, buttons in input_entries(input_path).items()
     )
     lines.append(f"local held = {{ {held} }}")
+    stacks = ", ".join(f"[{tick}] = {{ {', '.join(map(str, words))} }}" for tick, words in (root_stacks or {}).items())
+    lines.append(f"local root_stacks = {{ {stacks} }}")
     lines.append(f"local ticks = {ticks}")
     lines.append(f"local frames = {lua_str(str(frames_dir)) if frames_dir else 'nil'}")
     for name, chosen in (("shots", shots), ("drawn", drawn)):
@@ -2379,8 +2407,17 @@ def self_test_root_stack() -> str | None:
             return f"root_stack: another recording's words give {fault!r}"
         with open(trace, "a") as handle:
             handle.write("t=355 room=2:24 snd=- rk=0:1,2,3,4,5,6,7,8,9\n")
-        if route_frames(trace) != [first, second] or "2 different frames" not in (root_stack_fault({"setup": {"root_stack": first}}, trace)[1] or ""):
-            return "root_stack: a second frame isn't noted"
+            handle.write("t=356 room=2:24 snd=- rk=0:1,2,3,4,5,6,7,8,9\n")
+            handle.write("t=360 room=2:24 snd=-\nt=361 room=2:24 snd=- " + f"rk=0:{','.join(f'{word:x}' for word in first)}\n")
+        run = {"setup": {"root_stack": first}}
+        if (changes := route_changes(run, trace)) != {11: second, 17: first} or root_stack_fault(run, trace) != (None, None):
+            return f"root_stack: later searches' words are handed over as {changes}"
+        if route_changes({"setup": {}}, trace):
+            return "root_stack: a setup with none is handed later ones"
+        with open(trace, "a") as handle:
+            handle.write("t=362 room=2:24 snd=- rk=0:1,2,3,4,5,6,7,8,9;1:1,2,3,4,5,6,7,8,8\n")
+        if "within tick 362" not in (root_stack_fault(run, trace)[1] or ""):
+            return "root_stack: two frames of one tick aren't noted"
     return None
 
 
@@ -3646,7 +3683,8 @@ def seed_saves(run: dict, ctx: dict, saves_dir: Path) -> str | None:
         return f"saves_from: {missing} is missing"
     driver = out / f"{tag}.driver.lua"
     driver.write_text(driver_lua(source, ctx, "game", source["ticks"] - source.get("offset", 344),
-                                 out / f"{tag}.ark.trace", input_path, setup, saves_dir, None, None))
+                                 out / f"{tag}.ark.trace", input_path, setup, saves_dir, None, None,
+                                 root_stacks=route_changes(source, ctx["refs"] / source["ref"] / "ref.trace")))
     if STOP.is_set():
         raise Interrupted()
     with open(out / f"{tag}.log", "w") as log:
@@ -3799,7 +3837,8 @@ def play_run(run: dict, ctx: dict, draw_all: bool) -> dict:
     driver = out / f"{name}.driver.lua"
     films = film_pads(ref_dir) if screen == "game" and run.get("films_from_ref") else None
     driver.write_text(driver_lua(run, ctx, screen, ticks, ark_trace, input_path, setup, saves_dir,
-                                 frames_dir if want_frames else None, voice, films, shots, drawn))
+                                 frames_dir if want_frames else None, voice, films, shots, drawn,
+                                 route_changes(run, ref_trace)))
     command = [str(ctx["arklay"]), "script", "--headless", str(driver)]
     try:
         if run.get("saves_from"):

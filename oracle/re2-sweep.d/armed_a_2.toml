@@ -1124,9 +1124,7 @@ frame_stride = 32
 setup = { pos = [-11250, 0, -25692], angle = 3232, health = 200, rnd = 6114, camera = 0, items = [[0, 12, 200], [1, 29, 60]], equip = 12, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 0, 17038360, 8, 224, 704, 0, 640, 16910336] }
 requires = ["room == 2:24"]
 record = "--start claire --rush 328 --warp 212:-11250:0:-25692:3232:0 --equip 12 --give 0:12:200 --give 1:29:60"
-expect = { tick = 838, fields = ["zm0"], note = "zm0: ref=32,-6377,-5400,-9328,3441,1,0,3,0,1,56,0,0,88 ark=32,-6387,-5400,-9322,3457,1,0,3,0,1,56,0,0,88" }
-matched = "574/600"
-differs = "zm0 25, esp79 12, esp80 12, esp81 12, esp82 12, esp83 12, esp84 12, esp85 12"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -1160,9 +1158,7 @@ frame_stride = 32
 setup = { pos = [-11250, 0, -25692], angle = 3232, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 200], [1, 20, 60]], equip = 3, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 0, 17038360, 8, 64, 544, 0, 640, 16910336] }
 requires = ["room == 2:24"]
 record = "--start claire --rush 328 --warp 212:-11250:0:-25692:3232:0 --equip 3 --give 0:3:200 --give 1:20:60"
-expect = { tick = 474, fields = ["zm0"], note = "zm0: ref=32,-6390,-5400,-9320,3461,1,0,3,0,1,37,0,0,88 ark=32,-6390,-5400,-9320,3462,1,0,3,0,1,37,0,0,88" }
-matched = "568/600"
-differs = "esp80 26, esp81 26, esp89 26, esp78 25, esp84 25, esp85 25, zm0 7"
+expect = "match"
 reached = "no"
 
 [[run]]
@@ -1177,9 +1173,7 @@ frame_stride = 32
 setup = { pos = [-11250, 0, -25692], angle = 3232, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 200], [1, 20, 60]], equip = 2, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]], root_stack = [0, 0, 17038360, 8, 96, 576, 0, 640, 16910336] }
 requires = ["room == 2:24"]
 record = "--rush 328 --warp 212:-11250:0:-25692:3232:0 --equip 2 --give 0:2:200 --give 1:20:60"
-expect = { tick = 600, fields = ["zm0"], note = "zm0: ref=32,-6400,-5400,-9313,3477,1,0,3,0,1,25,0,0,88 ark=32,-6390,-5400,-9320,3461,1,0,3,0,1,25,0,0,88" }
-matched = "590/600"
-differs = "zm0 10"
+expect = "match"
 reached = "no"
 
 [[run]]
