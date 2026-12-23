@@ -122,15 +122,15 @@ impl Licker {
     }
 
     /// `Em22_before` runs after the move and before this tick's
-    /// `Joint_trans2`: its drool is on part 9 as the last draw left it, or
-    /// the body before it has been drawn.
-    fn latch_drool(&mut self, pos: [i32; 3]) {
+    /// `Joint_trans2`: its drool is on part 9 as the last draw left it. A new
+    /// work's parts are at 0 (`PartsWork_link`) until its first draw.
+    fn latch_drool(&mut self) {
         self.drool = self
             .parts
             .get(9)
             .copied()
             .flatten()
-            .map_or(pos, |part| part.t)
+            .map_or([0; 3], |part| part.t)
             .map(|axis| axis as i16);
     }
 
@@ -235,7 +235,7 @@ struct Em22<'e, 'a, 'b, 'c> {
 
 impl Em22<'_, '_, '_, '_> {
     fn run(&mut self) {
-        self.l.latch_drool(self.em.mover.player.pos);
+        self.l.latch_drool();
         let id = self.em.mover.tick.id;
         if jseq2_from_the_start(id, self.em.work().routine[0]) {
             self.em.work().jseq2.get_or_insert_with(Vec::new);
@@ -439,18 +439,22 @@ mod tests {
 
     /// The drool starts on part 9's `Workm.t` from the last draw: in
     /// `esp_licker24_fight` the tick's own pose put it up to 70 units off
-    /// in a long blend.
+    /// in a long blend. On its first tick in room 616 (`sweep_60e_leon_a_area_03`,
+    /// tick 403) the drool starts at 0, the place of a part never drawn.
     #[test]
     fn its_drool_is_on_the_last_draws_ninth_part() {
-        let mut licker = Licker::default();
-        licker.latch_drool([10, 20, 30]);
-        assert_eq!(licker.drool, [10, 20, 30], "not drawn yet: the body");
+        let mut licker = Licker {
+            drool: [10, 20, 30],
+            ..Licker::default()
+        };
+        licker.latch_drool();
+        assert_eq!(licker.drool, [0; 3], "not drawn yet");
         licker.parts = vec![None; 10];
         licker.parts[9] = Some(player2::Matrix {
             m: player2::rot_matrix([0; 3]),
             t: [-11827, -282, -15767],
         });
-        licker.latch_drool([10, 20, 30]);
+        licker.latch_drool();
         assert_eq!(licker.drool, [-11827, -282, -15767]);
     }
 
