@@ -10251,25 +10251,14 @@ impl GameState {
         })
     }
 
-    /// Whether the get-item window's next tick is still a `Game_loop` frame,
-    /// with `fg_stop` up so only the enemies' `Root_ck` runs: the three while
-    /// game mode 1 starts the fade and mode 2 waits for it (`0x4BFB36`), and
-    /// the last, where mode 3 hands the player back and mode 5 starts.
-    pub fn re2_item_get_stopped_frame(&self) -> bool {
-        self.re2_item_get.is_some_and(|get| {
-            let tick = get.ticks.saturating_add(1);
-            match get.phase {
-                Re2ItemGetPhase::Open => tick <= ITEM_GET_FADE_TICKS,
-                Re2ItemGetPhase::Close => tick == ITEM_GET_CLOSE_TICKS,
-                _ => false,
-            }
-        })
-    }
-
-    /// Whether `Esp_move` runs on this tick of the get-item window, and
-    /// under `fg_stop`'s `0x10000000`: the opening fade's frames are under
-    /// `0xFF000000`, so only the kinds that carry on move, and the close's
-    /// last frame is under `0xEF000000`, which moves them all.
+    /// Whether the get-item window's next tick is still a `Game_loop` frame
+    /// under `fg_stop` (`Cut_check`, the enemies' `Root_ck`, `Esp_move`): the
+    /// three while game mode 1 starts the fade and mode 2 waits for it
+    /// (`0x4BFB36`), and the last, where mode 3 hands the player back and
+    /// mode 5 starts. The value is `fg_stop`'s `0x10000000`: the opening
+    /// fade's frames are under `0xFF000000`, so only the effects that carry
+    /// on move, and the close's last is under `0xEF000000`, which moves them
+    /// all.
     pub fn re2_item_get_effects_frame(&self) -> Option<bool> {
         self.re2_item_get.and_then(|get| {
             let tick = get.ticks.saturating_add(1);

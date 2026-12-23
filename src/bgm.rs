@@ -586,6 +586,7 @@ pub fn apply_live(
     // The fade and the ramp step in [`step_fade`].
     if game.is_re2_room {
         game.re2.music.tick();
+        game.re2.music_stepped = true;
         measure_re2_tracks(game, cache, pack);
     }
 

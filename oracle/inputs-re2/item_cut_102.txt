@@ -1,0 +1,8 @@
+# item_cut_102: room 102, a walk forward from 344 over the edge of a camera zone: action on 347, the tick before the zone changes the cut, asks for the handgun rounds, and the cut changes on 348 with the player stopped; the question answered on 583 and the message closed on 783, as `item_take` has them after its press
+344 up
+347 up action
+351
+583 action
+587
+783 action
+787
