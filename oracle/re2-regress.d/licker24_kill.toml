@@ -19,3 +19,36 @@ frames = [344, 1504]
 frame_max_mean = 0.15
 expect = "match"
 record = "--warp 605:-24500:0:-24000:0 --life 79"
+
+# The same walk at 0 life, limping: the slash (`Routine_1` 9) kills Leon on tick 987. `Pl_life_down` leaves a first hit
+# past 0 at 0 unless it goes below -14, so only a body already at 0 dies of its 15, and by the ordinary game over.
+[[run]]
+name = "licker24_slash_kill_605"
+room = "605"
+sound = false
+ticks = 1371
+setup = { pos = [-24500, 0, -24000], angle = 0, health = 0, rnd = 6114, camera = 0 }
+input = "licker24_kill_605.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,fgstat,esp,die,dieview"
+requires = ["zm1.r1 == 9", "p.hp == -15", "p.beh == 3", "p.beh == 7", "die"]
+frames = [344, 1370]
+frame_max_mean = 0.15
+expect = "match"
+record = "--warp 605:-24500:0:-24000:0 --life 0"
+
+# At 12 life the slash leaves him at 0, and the tongue (`Routine_1` 8) kills him where he stands, on tick 1093.
+[[run]]
+name = "licker24_tongue_kill_605"
+room = "605"
+sound = false
+ticks = 1477
+setup = { pos = [-24500, 0, -24000], angle = 0, health = 12, rnd = 6114, camera = 0 }
+input = "licker24_kill_605.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,zp,fgstat,esp,die,dieview"
+requires = ["zm1.r1 == 9", "zm1.r1 == 8", "p.hp == 0", "p.hp == -25", "p.beh == 2", "p.beh == 3", "die"]
+frames = [344, 1476]
+frame_max_mean = 0.15
+expect = "match"
+record = "--warp 605:-24500:0:-24000:0 --life 12"
