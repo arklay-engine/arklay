@@ -25924,7 +25924,7 @@ fn render_frame_on(
 
     let mut meshes: Vec<EntityMesh<'_>> =
         Vec::with_capacity(visible.len() + visible_item_models.len() + 1 + models.len());
-    for ((asset, record, _, _), joints) in visible.iter().zip(&object_joints) {
+    for ((asset, record, world, _), joints) in visible.iter().zip(&object_joints) {
         meshes.push(EntityMesh {
             mesh: &asset.model,
             texture: &asset.texture,
@@ -25943,8 +25943,13 @@ fn render_frame_on(
             hidden_joints: 0,
             // `update_entity_lighting(record + 0x34)`: the record's own
             // position, not the composed one, so a parented object lights
-            // from its local offset.
-            light_pos: Some(record.pos),
+            // from its local offset. RE2's `Om_trans` gives `Set_light` the
+            // composed one.
+            light_pos: Some(if game.is_re2_room {
+                world.t
+            } else {
+                record.pos
+            }),
             per_joint_light: false,
             complex_object: None,
             view_z_shift: object_view_z_shift(room, record),

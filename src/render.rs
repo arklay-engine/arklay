@@ -5668,8 +5668,12 @@ fn collect_triangles_with(
             Some(weight) => weight != 0,
             None => prim.blend || prim.clut & ABE_BIT != 0,
         };
-        // An additive packet (an RE2 door part) stays lit.
-        let full_bright = blend_weight.is_some() || (blend && prim.mix != PacketMix::Add);
+        // An additive packet stays lit, and so does any of RE2's, a door's
+        // included: Marni leaves the lights out by the packet's bit 31 alone
+        // (0x407690), which the mesh's own light stands for, whatever its
+        // blend.
+        let full_bright =
+            blend_weight.is_some() || (blend && prim.mix != PacketMix::Add && re2_near.is_none());
         let (page_x, page_y, palette_row) = match lighting {
             Some(_) => (
                 f64::from(u32::from(prim.tsb & 0xF) * 128),
@@ -11528,6 +11532,57 @@ mod tests {
         );
         assert!(!triangles[0].blend);
         assert_eq!(triangles[0].raster[0].shade, [0.0; 3]);
+    }
+
+    /// Marni leaves the lights out by a packet's bit 31 alone: an RE2
+    /// object that blends is lit like any other, and one with attribute
+    /// 0x10 has its full-bright light.
+    #[test]
+    fn an_re2_packet_is_lit_whatever_its_blend() {
+        let mut lights = [Light::default(); 3];
+        lights[0].re2_gain = Some(1);
+        let lighting = Lighting {
+            ambient: [0; 3],
+            lights,
+        };
+        assert!(lighting.is_re2());
+        // A door has its camera's near clip and a scene with no lights.
+        let unlit = Lighting {
+            ambient: [0; 3],
+            lights: [Light::default(); 3],
+        };
+        let door = Camera {
+            near_clip: true,
+            ..straight_camera()
+        };
+        let mixes = [PacketMix::Weighted, PacketMix::Add, PacketMix::SourceColour];
+        for (camera, lighting, mix) in mixes
+            .into_iter()
+            .flat_map(|mix| [(straight_camera(), &lighting, mix), (door, &unlit, mix)])
+        {
+            let mut mesh = mesh_at(1000, false);
+            mesh.objects[0].prims[0].blend = true;
+            mesh.objects[0].prims[0].mix = mix;
+            for (light, shade) in [(dark_entity_light(), 0.0), (FULL_BRIGHT_LIGHT, 1.0)] {
+                let mut triangles = Vec::new();
+                collect_triangles(
+                    &mesh.objects[0],
+                    &identity(),
+                    &camera,
+                    Some(lighting),
+                    Some(light),
+                    true,
+                    0,
+                    [255; 3],
+                    None,
+                    None,
+                    false,
+                    &mut triangles,
+                );
+                assert!(triangles[0].blend, "{mix:?}");
+                assert_eq!(triangles[0].raster[0].shade, [shade; 3], "{mix:?}");
+            }
+        }
     }
 
     #[test]

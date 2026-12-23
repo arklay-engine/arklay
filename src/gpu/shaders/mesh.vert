@@ -165,10 +165,10 @@ void main() {
     if (joints[base + 3u].w >= 0.0) {
         // A `JointSetColorTint` colour replaces the lighting outright.
         shade = vec3(joints[base + 3u].w, joints[base + 4u].w, joints[base + 5u].w);
-    } else if ((blend && !additive) || record) {
+    } else if ((blend && !additive && !re2) || record) {
         // A semi-transparent packet and every packet of a transparent record
         // are full-bright: the mesh tint alone. An additive packet (an RE2
-        // door part) is lit.
+        // door part) is lit, and so is RE2's any other.
         shade = tint.rgb;
     } else {
         shade = ambient.rgb;
