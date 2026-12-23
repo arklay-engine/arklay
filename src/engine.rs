@@ -21323,8 +21323,6 @@ fn re2_player_shadow<'a>(
     tween: &mut tween::Tween,
     texture: &'a Image,
 ) -> Option<render::Shadow<'a>> {
-    // Leon, then Claire's smaller one.
-    let claire = game.re2.flag(1, crate::scd2::host::STATUS_PLAYER);
     // `Game_loop` puts it under part 0, or where the stairs lead it, and finds
     // its ground at a single point.
     let work = &game.re2.player;
@@ -21343,7 +21341,8 @@ fn re2_player_shadow<'a>(
         player_state,
         at,
         work.kage_probe.unwrap_or(at),
-        if claire { (0x1a4, 0x208) } else { (500, 600) },
+        // `Pl_init`'s, as the option page's.
+        crate::player2::keyconfig::shadow_half(game.re2.pl_id),
         crate::sca::PLAYER_MASK,
         shadow::PLAYER_COLOR,
         tween::Key::Player,
@@ -57813,6 +57812,19 @@ end
         };
         assert_eq!(drawn(1), Some(-2), "`Marni_kage9_disp` draws it 2 higher");
         assert_eq!(drawn(1 | crate::zombie2::BE_NO_SHADOW), None);
+
+        // `Pl_init`'s sizes: Leon, Claire, HUNK, Ada and Sherry.
+        let sizes = [0, 1, 0xC, 0xE, 0xF].map(|id| {
+            let mut game = session.game.clone();
+            game.re2.player.be_flg = 1;
+            game.re2.pl_id = id;
+            let mut tween = tween::Tween::default();
+            let room = &session.loaded.room;
+            let shadow = re2_player_shadow(&game, room, &session.player, &mut tween, &texture);
+            shadow.map(|shadow| (shadow.half_x, shadow.half_z))
+        });
+        let (tall, small) = (Some((500, 600)), Some((420, 520)));
+        assert_eq!(sizes, [tall, small, tall, small, Some((370, 460))]);
     }
 
     /// A body's shadow lies on `Game_loop`'s `Ground`: the records its `Sc_id`
