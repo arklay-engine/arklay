@@ -24,8 +24,7 @@
 -- (state 6). `hard_mode` doubles its life, its lash and halves its squeeze,
 -- and with `censorship_off` it takes the second hurt table. State 8 hangs
 -- and drops, state 9 stays rooted, and state 11 shuts it in until flag 4:95
--- (room 60B's ivies until the panel). `Size` and the dead ivy's shadow aren't
--- ported.
+-- (room 60B's ivies until the panel). `Size` isn't ported.
 
 local M = {}
 
@@ -1766,8 +1765,8 @@ local function die(e)
     e:set_died()
 end
 
--- `0x4880a0`: `Routine_0` 7, dead. `FUN_004880c0` grows its shadow, which
--- isn't drawn, over 0x5a ticks.
+-- `0x4880a0`: `Routine_0` 7, dead. `FUN_004880c0` colours its shadow
+-- 0x3F3F6F and grows both its halves by 8 a tick, over 0x5a ticks.
 local function dead(e)
     e:set_var(F238, 0)
     e:set_var(F239, 0)
@@ -1776,9 +1775,13 @@ local function dead(e)
     if done == 0 then
         e:set_var(DEAD, 1)
         e:set_timer(3, 0x5A)
+        e:own_pool()
+        e:set_shadow_color(0x3F3F6F)
+        e:set_pool(0)
     elseif done ~= 1 then
         return
     end
+    e:set_pool(e:pool() + 8)
     local left = (e:timer(3) - 1) & 0xFF
     e:set_timer(3, left)
     if left == 0 then
@@ -1834,21 +1837,29 @@ local function init(e)
     end
     e:set_kind(e:kind() & 0xFF0F)
     local kind = e:kind()
+    -- Each branch's `Kage_work_set`: the shadow's half sizes, and where it
+    -- lies (under the body, or under part 10, and off it).
     if kind == 6 then
         e:set_be_flg((e:be_flg() & 0xE7FFFFFF) | 0x800000)
         e:set_body_ofs_x(100)
+        e:set_shadow(0x384, 0x708)
+        e:set_shadow_place(nil, 0, -700)
         return
     end
     if kind < 0x6004 or kind > 0x6005 then
         e:clip(0, 0, 0)
         e:joint(0x40)
         e:set_be_flg(e:be_flg() | 0x800000)
+        e:set_shadow(0x898, 0x3E8)
+        e:set_shadow_place(10, -400, 0)
         return
     end
     e:clip(0xC, 0x5A, 0)
     e:joint(0x40)
     e:set_damage_cnt(e:damage_cnt() | 0x80)
     e:set_be_flg(e:be_flg() | 0x408 | 0x800000)
+    e:set_shadow(0x708, 0x384)
+    e:set_shadow_place(10, -500, 0)
 end
 
 -- `FUN_00485130`.

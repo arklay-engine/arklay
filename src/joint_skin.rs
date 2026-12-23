@@ -6,6 +6,11 @@
 //! mesh's vertices goes where two parts' matrices put it, by a weight, so the
 //! mesh bends with the pose.
 //!
+//! A vine (`Em_2F`) is one such mesh and nothing else: its part 0 is the
+//! whole length, bent over its three parts, and the other two parts' meshes
+//! are a triangle each. G4's second form bends its part 0x1a between that
+//! part and part 10.
+//!
 //! `Em_36`'s and `Em_37`'s (`G5a_Jh_init`, `G5s_Jh_init`) aren't here.
 
 use crate::anim::Mat4x3;
@@ -205,12 +210,67 @@ static MR_X: [Joint; 5] = [
     },
 ];
 
+/// The vine's (`FUN_0048a2a0`, `0x48A2A0`): its length over its three parts,
+/// which stand 883 apart along it.
+static VINE: [Joint; 2] = [
+    // 0x52A170
+    Joint {
+        parts: [0, 1],
+        offsets: [[0, 0, 0], [0, -883, 0]],
+        points: &[
+            (0x1000, &[0, 1, 3, 5]),
+            (0x834, &[2, 4, 6]),
+            (0x2BC, &[10, 14, 18]),
+        ],
+    },
+    // 0x52A1DC
+    Joint {
+        parts: [1, 2],
+        offsets: [[0, -883, 0], [0, -1766, 0]],
+        points: &[
+            (0xE00, &[9, 13, 17]),
+            (0xA00, &[11, 15, 19]),
+            (0x800, &[8, 12, 16]),
+            (0x200, &[20, 21, 22]),
+            (0x0, &[7]),
+        ],
+    },
+];
+
+/// G4's second form (`FUN_004a4070`, `0x4A4070`): part 0x1a, from part 10.
+static G4: [Joint; 1] = [
+    // 0x52AC54
+    Joint {
+        parts: [10, 26],
+        offsets: [[1160, 127, 0], [0, 0, 0]],
+        points: &[
+            (
+                0x1000,
+                &[1, 2, 19, 20, 25, 34, 35, 38, 39, 41, 50, 51, 54, 55],
+            ),
+            (0x60C, &[0, 36, 40, 47, 49, 52, 53, 57, 59]),
+            (0x200, &[14, 15, 30, 31, 32, 33, 37, 48, 56, 60]),
+            (
+                0x0,
+                &[
+                    3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 17, 18, 21, 22, 23, 24, 26, 27, 28,
+                    29, 42, 43, 44, 45, 46, 58,
+                ],
+            ),
+        ],
+    },
+];
+
 impl Skin {
-    /// The skin of the character of enemy id `id`, whose init sets it up.
-    pub fn of_character(id: u8) -> Option<Self> {
+    /// The skin of the character of enemy id `id` and `Type` `kind`, whose
+    /// init sets it up. G4 draws its own only in its second form
+    /// (`FUN_0049be70`: `Type`'s bit 0).
+    pub fn of_character(id: u8, kind: u16) -> Option<Self> {
         let (part, joints): (_, &[Joint]) = match id {
             0x28 => (2, &PARENT),
             0x2A => (0, &MR_X),
+            0x2F => (0, &VINE),
+            0x34 if kind & 1 != 0 => (0x1A, &G4),
             // `Spl_in41`.
             0x41 => (0, &ADA),
             // `Spl_in5a`.
@@ -223,8 +283,8 @@ impl Skin {
     /// The skin of the player `id` (`Player_set`).
     pub fn of_player(id: u8) -> Option<Self> {
         match id {
-            0x0A => Self::of_character(0x5A),
-            0x0E => Self::of_character(0x41),
+            0x0A => Self::of_character(0x5A, 0),
+            0x0E => Self::of_character(0x41, 0),
             _ => None,
         }
     }
@@ -237,9 +297,20 @@ impl Skin {
     /// `mesh` with the skin's part bent to the pose `parts` are in, or `None`
     /// for a mesh that isn't the character's own.
     ///
-    /// `MulJh` puts each vertex and normal in the world by both parts, mixes
-    /// the two, and brings them back into the skin's part, all in shorts.
+    /// `MulJh` puts each vertex in the world by both parts, mixes the two,
+    /// and brings them back into the skin's part, all in shorts. It bends the
+    /// normals too, but nothing draws those: `Jh_sort` and `Aida_Jh_sort`
+    /// give the renderer the places alone (`FUN_00445330`: `ModifyVertex`,
+    /// never `ModifyNormal`), so a skin is lit by its normals at rest.
     pub fn bent(&self, mesh: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
+        self.bent_from(mesh, mesh, parts)
+    }
+
+    /// [`Self::bent`] for a `mesh` a morph has moved: `Jh_set` keeps the
+    /// part's vertices as the model has them (`rest`) when the init sets the
+    /// skin up, and `MulJh` writes the bent ones over the part's own each
+    /// frame, so a morph of a skin's vertex never shows.
+    pub fn bent_from(&self, mesh: &Tmd, rest: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
         let matrix = |part: usize| {
             let joint = parts.get(part)?;
             Some(Matrix {
@@ -261,9 +332,9 @@ impl Skin {
         let base = matrix(self.part)?;
         let back: [[i16; 3]; 3] =
             std::array::from_fn(|row| std::array::from_fn(|column| base.m[column][row]));
-        let rest = mesh.objects.get(self.part)?;
+        let rest = rest.objects.get(self.part)?;
         let mut bent = mesh.clone();
-        let object = &mut bent.objects[self.part];
+        let object = bent.objects.get_mut(self.part)?;
         for joint in self.joints {
             let [first, second] = joint.parts.map(|part| matrix(usize::from(part)));
             let (first, second) = (first?, second?);
@@ -285,11 +356,6 @@ impl Skin {
                     let from_base =
                         std::array::from_fn(|axis| world[axis].wrapping_sub(base.t[axis] as i16));
                     *object.vertices.get_mut(point)? = turn(&back, from_base);
-                    // The original's normals are the vertices', one each.
-                    if let Some(&normal) = rest.normals.get(point) {
-                        let turned = mix(turn(&first.m, normal), turn(&second.m, normal));
-                        *object.normals.get_mut(point)? = turn(&back, turned);
-                    }
                 }
             }
         }
@@ -305,17 +371,22 @@ mod tests {
     /// A body of parts standing apart, the skin on the first and the parts at
     /// `places` from it, negated.
     fn body(places: &[(usize, [i32; 3])]) -> (Tmd, Vec<Mat4x3>) {
+        body_of(13, 0, places)
+    }
+
+    /// [`body`] of `count` parts, the skin on part `skin`.
+    fn body_of(count: usize, skin: usize, places: &[(usize, [i32; 3])]) -> (Tmd, Vec<Mat4x3>) {
         let mut mesh = Tmd {
-            objects: vec![TmdObject::default(); 13],
+            objects: vec![TmdObject::default(); count],
         };
-        mesh.objects[0].vertices = (0..151).map(|x| [x, -100, 40]).collect();
-        mesh.objects[0].normals = vec![[0x1000, 0, 0]; 151];
+        mesh.objects[skin].vertices = (0..151).map(|x| [x, -100, 40]).collect();
+        mesh.objects[skin].normals = vec![[0x1000, 0, 0]; 151];
         let still = |t| Mat4x3 {
             r: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
             t,
         };
         // At rest, where the tables say the parts are.
-        let mut parts = vec![still([5000, -1000, 200]); 13];
+        let mut parts = vec![still([5000, -1000, 200]); count];
         for &(part, [x, y, z]) in places {
             parts[part] = still([5000 - x, -1000 - y, 200 - z]);
         }
@@ -336,11 +407,17 @@ mod tests {
         (5, [17, -994, -315]),
     ];
 
+    /// A vine's second and third parts, along its length.
+    const VINES: &[(usize, [i32; 3])] = &[(1, [0, -883, 0]), (2, [0, -1766, 0])];
+    /// G4's part 10, which its part 0x1a hangs from.
+    const G4S: &[(usize, [i32; 3])] = &[(10, [1160, 127, 0])];
+
     /// (Two halves of an odd number both round up, so some are 1 out.)
     #[track_caller]
     fn rests(id: u8, places: &[(usize, [i32; 3])]) {
-        let (mesh, parts) = body(places);
-        let skin = Skin::of_character(id).unwrap();
+        let kind = u16::from(id == 0x34);
+        let skin = Skin::of_character(id, kind).unwrap();
+        let (mesh, parts) = body_of(27, skin.part, places);
         let bent = skin.bent(&mesh, &parts).unwrap();
         for (bent, rest) in bent.objects.iter().zip(&mesh.objects) {
             assert_eq!(bent.vertices.len(), rest.vertices.len());
@@ -356,6 +433,71 @@ mod tests {
     fn a_skin_at_rest_is_the_mesh_as_it_is() {
         rests(0x41, ADAS);
         rests(0x2A, MR_XS);
+        rests(0x2F, VINES);
+        rests(0x34, G4S);
+    }
+
+    /// A vine is its part 0's mesh bent over its three parts: the foot
+    /// (vertex 0) stays with part 0, the tip (7) goes with part 2, and the
+    /// rings between go part of the way with each neighbour.
+    #[test]
+    fn a_vines_length_bends_over_its_parts() {
+        let (mesh, mut parts) = body(VINES);
+        // The far part swings 400 across and the middle one 100.
+        parts[1].t[0] += 100;
+        parts[2].t[0] += 400;
+        let bent = Skin::of_character(0x2F, 0x2001)
+            .and_then(|skin| skin.bent(&mesh, &parts))
+            .unwrap();
+        let object = &bent.objects[0];
+        assert_eq!(object.vertices[0], [0, -100, 40]);
+        assert_eq!(object.vertices[7], [7 + 400, -100, 40]);
+        // 0x834 of part 0 and the rest of part 1: 100 * (0x1000 - 0x834).
+        assert_eq!(object.vertices[2], [2 + 49, -100, 40]);
+        // Half of part 1 and half of part 2.
+        assert_eq!(object.vertices[8], [8 + 250, -100, 40]);
+        // 0x200 of part 1, the rest of part 2 (its height's two halves both
+        // round away from zero).
+        assert_eq!(object.vertices[20], [20 + 363, -101, 40]);
+    }
+
+    /// G4's part 0x1a is a skin only in its second form (`Type`'s bit 0):
+    /// its rim (vertex 1) stays with part 10 and its far end (3) with the
+    /// part itself.
+    #[test]
+    fn g4s_second_form_stretches_part_0x1a_from_part_10() {
+        assert!(Skin::of_character(0x34, 0).is_none());
+        assert!(Skin::of_character(0x34, 0x4000).is_none());
+        let skin = Skin::of_character(0x34, 1).unwrap();
+        assert_eq!(skin.part_bit(), 1 << 0x1A);
+        let (mesh, mut parts) = body_of(27, 0x1A, G4S);
+        // The part swings 300 across; part 10 stays.
+        parts[0x1A].t[0] += 300;
+        let bent = skin.bent(&mesh, &parts).unwrap();
+        let object = &bent.objects[0x1A];
+        assert_eq!(object.vertices[1], [1 - 300, -100, 40]);
+        assert_eq!(object.vertices[3], [3, -100, 40]);
+    }
+
+    /// G4's part 0x1a is morphed before its second form, and its weight is
+    /// left where the change found it: the skin bends the model's vertices,
+    /// and the morph's don't show.
+    #[test]
+    fn a_skin_bends_the_models_vertices_under_a_morph() {
+        let skin = Skin::of_character(0x34, 1).unwrap();
+        let (rest, mut parts) = body_of(27, 0x1A, G4S);
+        parts[0x1A].t[0] += 300;
+        let mut morphed = rest.clone();
+        for vertex in &mut morphed.objects[0x1A].vertices {
+            vertex[1] += 52;
+        }
+        let of = |mesh: Tmd| mesh.objects[0x1A].vertices.clone();
+        let bent = of(skin.bent_from(&morphed, &rest, &parts).unwrap());
+        // The part's 61 vertices are all the skin's.
+        assert!(bent[..61] == of(skin.bent(&rest, &parts).unwrap())[..61]);
+        assert!(bent[..61] != of(skin.bent(&morphed, &parts).unwrap())[..61]);
+        // One the skin doesn't hold (this body has more) keeps its morph.
+        assert_eq!(bent[61], morphed.objects[0x1A].vertices[61]);
     }
 
     /// The matrices are Y up and the vertices Y down: a turn about z shows a
@@ -370,7 +512,6 @@ mod tests {
             .unwrap();
         // (122, -299, 180) from the part turns to (-299, -122, 180).
         assert_eq!(bent.objects[0].vertices[97], [-324, 77, 40]);
-        assert_eq!(bent.objects[0].normals[97], [0, -0x1000, 0]);
     }
 
     /// Ada's upper arm (vertex 97) goes with part 2 whole, a hip's (140) half
@@ -381,27 +522,42 @@ mod tests {
         // A quarter turn about y, and 600 down.
         parts[2].r = [[0, 0, 0x1000], [0, 0x1000, 0], [-0x1000, 0, 0]];
         parts[9].t[1] += 600;
-        let bent = Skin::of_character(0x41)
+        let bent = Skin::of_character(0x41, 0)
             .and_then(|skin| skin.bent(&mesh, &parts))
             .unwrap();
         let object = &bent.objects[0];
         // (97 + 25, -100 - 199, 40 + 140) turned is (180, -299, -122) from
         // the part, which is (-25, 199, -140) from the body.
         assert_eq!(object.vertices[97], [155, -100, -262]);
-        assert_eq!(object.normals[97], [0, 0, -0x1000]);
         assert_eq!(object.vertices[140], [140, 200, 40]);
-        assert_eq!(object.normals[140], [0x1000, 0, 0]);
         assert_eq!(object.vertices[47], [47, -100, 40]);
+    }
+
+    /// `FUN_00445330` hands on a skin's places and not its normals: however
+    /// far it bends, and however small `Size` draws it, its light is the
+    /// model's own.
+    #[test]
+    fn a_bent_skin_is_lit_by_its_normals_at_rest() {
+        let (mesh, mut parts) = body(ADAS);
+        parts[2].r = [[0, 0, 0x1000], [0, 0x1000, 0], [-0x1000, 0, 0]];
+        for part in &mut parts {
+            part.r = part.r.map(|row| row.map(|entry| entry / 2));
+        }
+        let bent = Skin::of_character(0x41, 0)
+            .and_then(|skin| skin.bent(&mesh, &parts))
+            .unwrap();
+        assert_ne!(bent.objects[0].vertices, mesh.objects[0].vertices);
+        assert_eq!(bent.objects[0].normals, mesh.objects[0].normals);
     }
 
     #[test]
     fn a_mesh_without_the_skins_vertices_is_left() {
         let (mut mesh, parts) = body(ADAS);
-        let skin = Skin::of_character(0x41).unwrap();
+        let skin = Skin::of_character(0x41, 0).unwrap();
         assert_eq!(skin.bent(&mesh, &parts[..3]), None);
         mesh.objects[0].vertices.truncate(100);
         assert_eq!(skin.bent(&mesh, &parts), None);
-        assert!(Skin::of_character(0x10).is_none());
+        assert!(Skin::of_character(0x10, 0).is_none());
         assert!(Skin::of_player(0).is_none());
     }
 }

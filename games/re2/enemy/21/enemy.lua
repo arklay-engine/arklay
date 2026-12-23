@@ -1563,7 +1563,7 @@ local function die_gone(e)
     if e:routine(2) == 0 then
         e:set_damage_cnt(0x80)
         e:set_be_flg(e:be_flg() | BE_NO_OBA)
-        e:set_shadow(0)
+        e:set_shadow_off()
         e:set_routine(2, 1)
     end
 end
@@ -1577,7 +1577,7 @@ local function die_on_wall(e)
         local count = (e:rnd() & 0x1F) + 0x19
         e:set_var(COUNT, count)
         e:set_timer(0, count)
-        e:set_shadow(0)
+        e:set_shadow_off()
         e:set_timer(1, 0x3C)
         e:set_routine(2, 1)
         two = 1

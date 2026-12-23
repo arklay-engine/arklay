@@ -2531,8 +2531,20 @@ impl UserData for Api {
             let z = &mut *e.em().z;
             z.shadow_half = Some(half);
             z.shadow_half_z = half_z;
+            z.shadow_off = false;
             Ok(())
         });
+        methods.add_method_mut("set_shadow_off", |_, e, ()| {
+            e.em().z.shadow_off = true;
+            Ok(())
+        });
+        methods.add_method_mut(
+            "set_shadow_place",
+            |_, e, (part, off_x, off_z): (Option<u8>, i64, i64)| {
+                e.em().z.shadow_place = Some((part, off_x as i16, off_z as i16));
+                Ok(())
+            },
+        );
         // The player's `Ground`, which `Game_loop` finds at the shadow's
         // probe.
         methods.add_method_mut("player_ground", |_, e, ()| {
@@ -3427,7 +3439,7 @@ mod tests {
             spawn.angle, spawn.drawn = angle, vars[6]
         end
         for _, name in ipairs({ 'set_d_life', 'set_damage_flg', 'set_sce_flg',
-            'set_neck_flags', 'set_shadow', 'set_body_ofs_x', 'set_body_box', 'seq_sound',
+            'set_neck_flags', 'set_shadow', 'set_shadow_off', 'set_body_ofs_x', 'set_body_box', 'seq_sound',
             'set_parent', 'set_part_rgb' }) do
             e[name] = function() end
         end
@@ -5267,6 +5279,7 @@ mod tests {
         function e:set_kind(v) w.kind = v end
         function e:set_hidden_parts(v) w.hidden = v end
         function e:set_shadow(v) w.shadow = v end
+        function e:set_shadow_off() w.shadow = 0 end
         function e:dest() return 7, 7 end
         function e:goto_ck(x, z, rate)
             local to = (x == 7 and z == 7) and (DEST_TARGET or target) or target
@@ -6612,7 +6625,7 @@ mod tests {
             local dx, dz = rs_rotate(w.angle, w.spd[1], w.spd[3])
             w.pos = { w.pos[1] + dx, w.pos[2], w.pos[3] + dz }
         end
-        for _, name in ipairs({ 'set_damage_flg', 'set_sce_flg', 'set_body_box', 'set_shadow',
+        for _, name in ipairs({ 'set_damage_flg', 'set_sce_flg', 'set_body_box', 'set_shadow', 'set_shadow_off',
             'seq_sound' }) do
             e[name] = function() end
         end
@@ -10488,6 +10501,7 @@ mod tests {
             function e:pl_set_sub1() log("pl_set_sub1") end
             function e:pose_part(part, ...) log("pose_part(" .. table.concat({ part, ... }, ",") .. ")") end
             function e:set_shadow(half) w.shadow = half end
+            function e:set_shadow_off() w.shadow = 0 end
             function e:effect(kind, row, size, dir, part, x, y, z)
                 log(string.format("effect(%d,%d,%x,%d)", kind, row, size, part))
             end
@@ -12759,7 +12773,7 @@ mod tests {
         fn the_init_leaves_it_waiting_as_a_prop() {
             let names = ["joint", "set_oba_count", "set_shadow"];
             let (lua, log) = run(&em3f(), "w.vars = { [0] = 17677 } w.be = 1", 1, &names);
-            assert_eq!(log, ["joint(0)", "set_oba_count(0)", "set_shadow(0)"]);
+            assert_eq!(log, ["joint(0)", "set_oba_count(0)", "set_shadow_off()"]);
             assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
             let state: (i64, i64, i64, i64) = eval(&lua, "return w.life, w.kind, w.be, w.cnt");
             assert_eq!(state, (17677, 0x4000, 0xB, 1));
@@ -12901,7 +12915,7 @@ mod tests {
             let setup = "w.vars = { [0] = 108, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 } w.be = 1";
             let names = ["set_oba_count", "set_shadow"];
             let (lua, log) = run(&em3e(), setup, 1, &names);
-            assert_eq!(log, ["set_oba_count(0)", "set_shadow(0)"]);
+            assert_eq!(log, ["set_oba_count(0)", "set_shadow_off()"]);
             assert_eq!(eval::<Vec<String>>(&lua, PLAYS), ["clip 0 0 0", "joint 0"]);
             assert_eq!(eval::<Vec<i64>>(&lua, ROUTINES), [2, 0, 0, 0]);
             let state: (i64, i64, i64) = eval(&lua, "return w.life, w.kind, w.be");
@@ -14822,6 +14836,71 @@ mod tests {
             )
         }
 
+        /// `FUN_00484c90`'s three `Kage_work_set`s: an ivy's shadow is 2200
+        /// by 1000 under its part 10 and 400 behind it; kind 6's is 900 by
+        /// 1800 under the body and 700 back, and the shut ones' (kinds 0x6004
+        /// and 0x6005) 1800 by 900 under part 10 and 500 behind.
+        #[test]
+        fn an_ivys_init_gives_its_shadow_its_size_and_place() {
+            let shadow = |kind: u16| {
+                let setup = format!(
+                    "w.kind = {kind}
+                     function e:kind() return w.kind end
+                     function e:set_kind(kind) w.kind = kind end
+                     function e:easy() return false end
+                     function e:common_a4() return false end
+                     function e:other_of() return false end
+                     function e:spawn() end"
+                );
+                run(&ivy(), &setup, 1, &["set_shadow"]).1
+            };
+            let open = ["set_shadow(2200,1000)", "set_shadow_place(10,-400,0)"];
+            assert_eq!(shadow(0), open);
+            assert_eq!(shadow(0x6003), open);
+            assert_eq!(shadow(0x6006), open);
+            assert_eq!(
+                shadow(6),
+                ["set_shadow(900,1800)", "set_shadow_place(nil,0,-700)"]
+            );
+            let shut = ["set_shadow(1800,900)", "set_shadow_place(10,-500,0)"];
+            assert_eq!(shadow(0x6004), shut);
+            assert_eq!(shadow(0x6005), shut);
+        }
+
+        /// `FUN_004880c0`, the dead ivy's: its shadow is its own pool, of colour
+        /// 0x3F3F6F, 8 wider and longer a tick for 90 ticks.
+        #[test]
+        fn a_dead_ivys_shadow_takes_a_colour_and_grows_for_90_ticks() {
+            let setup = "w.r = { [0] = 7, 0, 0, 0 } w.pool = 5
+                 function e:pool() return w.pool end
+                 function e:set_pool(pool) w.pool = pool end";
+            let names = ["own_pool", "set_shadow"];
+            let (lua, log) = run(&ivy(), setup, 1, &names);
+            assert_eq!(log, ["own_pool()", "set_shadow_color(4145007)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.pool"), 8);
+            let (lua, log) = run(&ivy(), setup, 200, &names);
+            assert_eq!(log.len(), 2);
+            assert_eq!(eval::<i64>(&lua, "return w.pool"), 720);
+        }
+
+        /// `FUN_00488a70` gives a vine's part 0 `Be_flg` `0x4000`: the part
+        /// is its whole length, which only its skin draws. The ivies'
+        /// template (`Type` 0) has no skin and nothing to hide.
+        #[test]
+        fn a_vines_init_hides_its_part_0_for_its_skin() {
+            let init = |kind: u16| {
+                let setup = format!(
+                    "w.kind = {kind}
+                     function e:kind() return w.kind end
+                     function e:set_kind(kind) w.kind = kind end"
+                );
+                run(vine(), &setup, 1, &["set_unseen_parts"]).1
+            };
+            assert_eq!(init(0x2020), ["set_unseen_parts(1)"]);
+            assert_eq!(init(0x2001), ["set_unseen_parts(1)"]);
+            assert!(init(0x2000).is_empty());
+        }
+
         /// `FUN_00489380`: its first tick draws a frame and one of clips 1 and
         /// 2; within 2000 a vine of type 0x20 lashes (`Routine_2` 1), room
         /// 60E's 0x21 only sways.
@@ -16142,7 +16221,7 @@ mod tests {
                     "set_body_box(-2000,1100,2000,1100)",
                     "set_body_ofs_x(400)",
                     "morph_all(0,4096)",
-                    "set_shadow(0)"
+                    "set_shadow_off()"
                 ]
             );
             let life = |setup: &str| eval::<i64>(&g4(setup, 1, &[]).0, "return w.life");

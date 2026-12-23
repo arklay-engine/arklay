@@ -807,10 +807,17 @@ pub struct Zombie {
     /// (0x1000 the whole of it).
     pub size: Option<i16>,
     /// `pKage_work`'s `Half_x` and `Half_z` for a body that sizes its own
-    /// shadow, 0 being `Be_flg`'s off.
+    /// shadow, or one a script's `kage_set` has.
     pub shadow_half: Option<i32>,
+    /// `pKage_work`'s `Be_flg` taken down (or its bit 8 raised): the shadow
+    /// isn't drawn, whatever its sizes, until the body sizes it again.
+    pub shadow_off: bool,
     /// `Half_z` where it isn't `Half_x`.
     pub shadow_half_z: Option<i32>,
+    /// Where `Kage_work_set` put the shadow, for a body whose init doesn't
+    /// put it under `Pos`: the part whose `Workm.t` `MulKage` reads (`pPos`;
+    /// none is `Pos`), and `Off_x` and `Off_z`, turned with the body.
+    pub shadow_place: Option<(Option<u8>, i16, i16)>,
     /// The shadow's colour, once something has changed it: a dead spider's
     /// pool ([`SPIDER_POOL_COLOR`]).
     pub shadow_color: Option<u32>,
@@ -2045,7 +2052,10 @@ fn spider_shadow(z: &mut Zombie, be_flg: &mut u32, wet: bool) {
 /// `FUN_004727e0`'s state 3: the pool's halves grow by 8, and `Timer3`
 /// counts down to the state's end.
 fn spider_pool_grow(z: &mut Zombie) {
-    if let Some(half) = &mut z.shadow_half {
+    for half in [&mut z.shadow_half, &mut z.shadow_half_z]
+        .into_iter()
+        .flatten()
+    {
         *half += 8;
     }
     z.timers.3 = z.timers.3.wrapping_sub(1);
@@ -5239,6 +5249,20 @@ mod tests {
         spider_shadow(&mut z, &mut be_flg, true);
         assert_eq!(z.shadow_half, Some(0x320 + 8 * 0x5A));
         assert_eq!(be_flg, 1);
+    }
+
+    /// The pool grows in both halves, whoever set them (a script's
+    /// `kage_set` gives two).
+    #[test]
+    fn a_dead_spiders_pool_grows_both_ways() {
+        let mut z = Zombie {
+            shadow_half: Some(900),
+            shadow_half_z: Some(700),
+            ..Zombie::default()
+        };
+        z.vars[SPIDER_SHADOW] = 2;
+        spider_shadow(&mut z, &mut 1, false);
+        assert_eq!((z.shadow_half, z.shadow_half_z), (Some(908), Some(708)));
     }
 
     /// `Em_25`'s `nFloor`: a floor for each 1800 units up, from where it

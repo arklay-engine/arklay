@@ -20221,8 +20221,10 @@ fn re2_drawn_mesh(
 ) -> Option<Arc<crate::model::Tmd>> {
     let mut shaped = re2_morphed(work, model);
     if let Some(skin) = skin {
+        // `Jh_set` kept the model's vertices: G4's morphs of its part 0x1a
+        // don't show under its skin.
         let mesh = shaped.as_deref().unwrap_or(&model.mesh);
-        if let Some(bent) = skin.bent(mesh, joints) {
+        if let Some(bent) = skin.bent_from(mesh, &model.mesh, joints) {
             shaped = Some(Arc::new(bent));
         }
     }
@@ -20334,6 +20336,36 @@ fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
     be_flg & crate::zombie2::BE_NO_SHADOW == 0 && !crate::player2::shadow_unset(id)
 }
 
+/// The skin a character's draw stretches (`pTafter_func`'s `MulJh`), by its
+/// id and live `Type`. A skin whose part is off the skeleton (`detached`'s
+/// bit) isn't stretched: a vine blown off (`FUN_0048a2e0` tests `+0x230`) is
+/// its parts alone.
+fn re2_character_skin(id: u8, kind: u16, detached: u32) -> Option<crate::joint_skin::Skin> {
+    crate::joint_skin::Skin::of_character(id, kind).filter(|skin| detached & skin.part_bit() == 0)
+}
+
+/// Where `MulKage` reads a shadow's place (`pKage_work->pPos`) and the
+/// offset its init gave it: the body's own (`at`), or for a body whose init
+/// names a part (`place`) that part's `Workm.t` as this frame poses it
+/// (`joints`; `Game_loop` calls `MulKage` after the body's `Joint_trans2`).
+/// The body's own offset holds what a script's `kage_set` wrote over it, so
+/// the script's (`kage`) is for a body without one.
+fn re2_shadow_place(
+    at: [i32; 3],
+    place: Option<(Option<u8>, i16, i16)>,
+    joints: Option<&Vec<crate::anim::Mat4x3>>,
+    kage: Option<(i32, i32)>,
+) -> ([i32; 3], Option<(i32, i32)>) {
+    let Some((part, off_x, off_z)) = place else {
+        return (at, kage);
+    };
+    let part = part.and_then(|part| joints?.get(usize::from(part)));
+    (
+        part.map_or(at, |part| part.t),
+        Some((i32::from(off_x), i32::from(off_z))),
+    )
+}
+
 /// `MulKage`'s offset of a shadow from its body, turned with the body.
 fn kage_at(at: [i32; 3], (off_x, off_z): (i32, i32), angle: u16) -> [i32; 3] {
     let turn = crate::player2::rot_matrix([0, angle as i16, 0]);
@@ -20368,8 +20400,9 @@ fn re2_shadow<'a>(
     texture: &'a Image,
 ) -> Option<render::Shadow<'a>> {
     let pos = at;
+    // `Kage_work_sort`'s `Hit_ck_point4` is on the shadow's own place.
     room.view_quad()
-        .filter(|zone| zone.contains_signed(body.pos[0], body.pos[2]))?;
+        .filter(|zone| zone.contains_signed(pos[0], pos[2]))?;
     let ground = match room.sca.as_ref() {
         Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, radius, mask).height,
         None => pos[1],
@@ -25939,10 +25972,10 @@ fn render_frame_on(
                 continue;
             }
             let kage = character.kage;
-            let own = character.zombie.as_ref().and_then(|z| z.shadow_half);
-            if own == Some(0) {
+            if character.zombie.as_ref().is_some_and(|z| z.shadow_off) {
                 continue;
             }
+            let own = character.zombie.as_ref().and_then(|z| z.shadow_half);
             let (half_x, half_z) = own.map_or_else(
                 || {
                     kage.map_or_else(
@@ -25960,7 +25993,12 @@ fn render_frame_on(
                 let scale = licker.shadow_scale();
                 (half_x * scale / 9000, half_z * scale / 9000)
             });
+            // A pool grows from nothing too; with no size there is nothing to
+            // draw.
             let grown = pool.unwrap_or(0);
+            if half_x + grown == 0 && half_z + grown == 0 {
+                continue;
+            }
             let at = character
                 .zombie
                 .as_ref()
@@ -25968,7 +26006,11 @@ fn render_frame_on(
                 .map_or(character.body.pos, |licker| {
                     licker.shadow_at(character.body.angle)
                 });
-            let at = kage.map_or(at, |kage| kage_at(at, kage.off, character.body.angle));
+            // A body's own `pPos` and `Off` (`e:set_shadow_place`).
+            let place = character.zombie.as_ref().and_then(|z| z.shadow_place);
+            let joints = game.re2.character_joints.get(slot);
+            let (at, off) = re2_shadow_place(at, place, joints, kage.map(|kage| kage.off));
+            let at = off.map_or(at, |off| kage_at(at, off, character.body.angle));
             // `Kage_work_sort`.
             if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
                 continue;
@@ -26309,7 +26351,7 @@ fn render_frame_on(
         let [at_x, _, at_z] = character.body.pos;
         let in_view = debug_view::unculled()
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
-        let skin = crate::joint_skin::Skin::of_character(character.id);
+        let skin = re2_character_skin(character.id, character.work.kind, detached);
         let skin_part = skin.as_ref().map_or(0, crate::joint_skin::Skin::part_bit);
         let mut hidden_parts =
             re2_undrawn_parts(&character.work, detached, flung, skin_part, in_view);
@@ -53341,6 +53383,100 @@ end
         }
         assert!(!re2_shadow_drawn(0x10, crate::zombie2::BE_NO_SHADOW));
         assert!(re2_shadow_drawn(0x10, !crate::zombie2::BE_NO_SHADOW));
+    }
+
+    /// A vine's skin is on its part 0, which a grenade blows off the
+    /// skeleton with the rest: blown off, the vine is its parts alone, as
+    /// `FUN_0048a2e0` leaves the skin once `+0x230` is set. Another part's
+    /// going doesn't stop it.
+    #[test]
+    fn a_skin_whose_part_is_blown_off_isnt_stretched() {
+        assert!(re2_character_skin(0x2F, 0x2020, 0).is_some());
+        assert!(re2_character_skin(0x2F, 0x2020, 0b110).is_some());
+        assert!(re2_character_skin(0x2F, 0x2020, 0b111).is_none());
+        // G4's is its second form's alone.
+        assert!(re2_character_skin(0x34, 1, 0).is_some());
+        assert!(re2_character_skin(0x34, 1, 1 << 0x1A).is_none());
+        assert!(re2_character_skin(0x34, 0, 0).is_none());
+    }
+
+    /// An ivy's shadow lies under its part 10, off it by `Off_x` (`MulKage`
+    /// reads the part's `Workm.t`); a body with no place of its own, or
+    /// before a frame has posed it, has it under itself.
+    #[test]
+    fn a_shadow_lies_under_the_part_its_init_named() {
+        let part = |t| crate::anim::Mat4x3 { r: [[0; 3]; 3], t };
+        let joints: Vec<_> = (0..11).map(|n| part([n * 100, -1500, -n * 10])).collect();
+        let body = [5, 0, 7];
+        assert_eq!(
+            re2_shadow_place(body, Some((Some(10), -400, 0)), Some(&joints), None),
+            ([1000, -1500, -100], Some((-400, 0)))
+        );
+        assert_eq!(
+            re2_shadow_place(body, Some((None, 0, -700)), Some(&joints), None),
+            (body, Some((0, -700)))
+        );
+        assert_eq!(
+            re2_shadow_place(body, Some((Some(10), -400, 0)), None, None),
+            (body, Some((-400, 0)))
+        );
+        assert_eq!(
+            re2_shadow_place(body, Some((Some(11), -400, 0)), Some(&joints), None),
+            (body, Some((-400, 0)))
+        );
+        assert_eq!(
+            re2_shadow_place(body, None, Some(&joints), None),
+            (body, None)
+        );
+        // A script's offset is for a body with none of its own: the body's
+        // was written since.
+        let kage = Some((7, 9));
+        assert_eq!(re2_shadow_place(body, None, None, kage), (body, kage));
+        assert_eq!(
+            re2_shadow_place(body, Some((None, 0, -700)), None, kage),
+            (body, Some((0, -700)))
+        );
+    }
+
+    /// `Kage_work_sort` tests the shadow's own place against the view quad:
+    /// one that lies in view of a body that doesn't is drawn, and the other
+    /// way round it isn't.
+    #[test]
+    fn a_shadow_is_culled_by_its_own_place() {
+        let room = RoomState {
+            zones: vec![crate::state::Zone {
+                cam_from: 0,
+                cam_to: 0,
+                corners: [[-1000, -1000], [-1000, 1000], [1000, 1000], [1000, -1000]],
+            }],
+            ..RoomState::default()
+        };
+        let texture = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+        };
+        let drawn = |body: [i32; 3], at: [i32; 3]| {
+            let mut player = player::spawn(RoomId::parse("1000").unwrap(), &room);
+            player.pos = body;
+            re2_shadow(
+                &room,
+                &[],
+                &player,
+                at,
+                (body, 0),
+                (500, 600),
+                0,
+                0,
+                tween::Key::Npc(0, 0),
+                &mut tween::Tween::default(),
+                &texture,
+            )
+            .is_some()
+        };
+        assert!(drawn([0; 3], [0; 3]));
+        assert!(drawn([1300, 0, 0], [900, 0, 0]));
+        assert!(!drawn([900, 0, 0], [1300, 0, 0]));
     }
 
     /// One camera-table edit on `room`, as the end of a pass applies it.
