@@ -64,8 +64,6 @@ frame_windows = [[14475, 15335, 0.6], [15702, 15826, 0.3], [16167, 17654, 0.55],
 expect = "match"
 record = ""
 ignore = [
-    # the head through 114's door 1 into 115, where Claire's `Kami_rot05` places it (oracle/re2-deviations.md, "The head through a door")
-    [24561, 24774, "pneck"],
     # `zd` (oracle/re2-deviations.md, "What a zombie's slot held before"): room 101's slots 3 and 4, whose works sit on memory from before the new game, until room 102's load, and room 103's slots 5 and 6 until room 200's load
     [482, 2751, "zd"], [8397, 8909, "zd"],
 ]
