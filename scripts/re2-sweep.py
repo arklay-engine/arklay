@@ -1795,6 +1795,8 @@ def handed_over(run: dict, trace: Path) -> dict:
                             setup.setdefault("enemy_dest", []).append([f"{now}:{slot}", *map(int, dests[slot].split(","))])
                         if len(values) >= 17:
                             setup.setdefault("enemy_speed", []).append([f"{now}:{slot}", *map(int, values[14:17])])
+                    for slot, turn in vine_turns(rows):
+                        setup.setdefault("enemy_var", []).append([f"{now}:{slot}", VINE_YAW, turn])
             if arrived and now != "none" and "zm=" in line:
                 for row in fields.get("zm", "-").split(";"):
                     slot, _, values = row.partition(":")
@@ -1811,6 +1813,23 @@ def handed_over(run: dict, trace: Path) -> dict:
     return setup
 
 
+def vine_turns(rows: str) -> list[tuple[str, int]]:
+    """Each ivy's vine (`Em_2F`) of a load's `zm` rows, and its turn from its ivy's, unless it is 0: the vine's
+    init places it by a turn (`+0x220`) that only its first move sets, so a load shows what its memory held. Its
+    ivy is the nearest: the vine hangs on it."""
+    works = [(slot, [int(value) for value in values.split(",")]) for slot, _, values in (row.partition(":") for row in rows.split(";"))]
+    ivies = [values for _, values in works if values[0] in (0x2E, 0x39)]
+    turns = []
+    for slot, (kind, x, _, z, turn, *rest) in works:
+        if kind == 0x2F and 0 < rest[7] & 0xFF < 0x20 and ivies:
+            ivy = min(ivies, key=lambda other: (other[1] - x) ** 2 + (other[3] - z) ** 2)
+            if (turn - ivy[4]) & 0xFFF:
+                turns.append((slot, (turn - ivy[4]) & 0xFFF))
+    return turns
+
+
+# The script variable `enemy/2f/enemy.lua` keeps a vine's turn from its ivy's in.
+VINE_YAW = 5
 # The enemies whose init leaves `Life` as the work's memory held it, and the script variable their port keeps it
 # in: the lab's power unit (`Em_3F`, rooms 608 and 611).
 LIFE_VARS = {0x3F: 0}
@@ -2255,6 +2274,12 @@ def self_test() -> int:
         if through != {"enemy_dest": [[1, 7, 8], ["20A:2", 97, -5]], "enemy_speed": [[1, 1, 2, 3], ["20A:2", 4, 5, 6]],
                        "enemy_life_u": [[0, 9], ["20A:0", 255]]}:
             print(f"re2-sweep self-test FAILED: a reference through a door hands over {through}", file=sys.stderr)
+            return 1
+        vines = vine_turns("0:47,8900,0,-24422,3568,1,0,0,0,0,1,7,24576,-1;1:46,-10215,0,-24644,2648,1,0,0,0,0,1,0,24578,122;"
+                           "2:46,-9148,0,-22456,1368,1,0,0,0,0,1,0,24578,98;3:47,-10516,-1106,-23722,4003,1,0,0,0,0,5,7,24592,-1;"
+                           "4:47,-9890,-1106,-23089,1368,1,0,0,0,0,15,7,24592,-1;5:47,-25816,-22000,-30106,2144,1,0,0,0,0,1,7,8225,-1")
+        if vines != [("3", 1355)]:
+            print(f"re2-sweep self-test FAILED: the vines a load shows are handed over as {vines}", file=sys.stderr)
             return 1
         refs = Path(tmp) / "refs"
         (refs / "y").mkdir(parents=True)

@@ -3905,10 +3905,11 @@ pub struct GameState {
     /// once.
     pub re2_enemy_life_u: Vec<(u16, usize, u8)>,
     /// A setup script's script variables for the next zombie a room's
-    /// `sce_em_set` puts in a slot (`set_re2_enemy_var`), as
-    /// `(room, slot, index, value)`: a script keeps in its variables some of
-    /// the work's bytes that `Sce_em_set` leaves as its memory held them
-    /// (`Em_27`'s history of `Cdir_y`). Each entry is used once.
+    /// `sce_em_set`, or an enemy's `Set_enemy_work`, puts in a slot
+    /// (`set_re2_enemy_var`), as `(room, slot, index, value)`: a script keeps
+    /// in its variables some of the work's bytes that both leave as its
+    /// memory held them (`Em_27`'s history of `Cdir_y`, the turn of an ivy's
+    /// vine until its first move). Each entry is used once.
     pub re2_enemy_vars: Vec<(u16, usize, usize, i32)>,
     /// Stair zones collected from the live room action table.
     pub stair_zones: StairZones,
@@ -9861,6 +9862,7 @@ impl GameState {
             angle: door.next_angle as u16 & 0x0FFF,
         });
         self.transition_door = Some(*door);
+        self.re2.door_stops_lowered = 0;
         // The original's `door_begin_transition` zeroes `g_message_flags`, so
         // the rest of the frame runs with the player machine gated off: a
         // door the scripts open (`cmd_room_action`) stops the player's update
@@ -15674,6 +15676,28 @@ mod tests {
         let transition = state.transition.expect("camera-only transition");
         assert_eq!(transition.target, state.id);
         assert_eq!(state.transition_door.unwrap().camera, 0x80 | 2);
+    }
+
+    /// Only what a script lowers after the door opens lets go of its stops:
+    /// `Sce_Door` raises again what was lowered before.
+    #[test]
+    fn a_door_raises_the_stops_a_script_lowered_before_it() {
+        let mut state = GameState {
+            id: RoomId::parse("4010").unwrap(),
+            is_re2_room: true,
+            ..GameState::default()
+        };
+        state.re2.set_flag(2, 1, 0);
+        let door = Door {
+            camera: 0x80,
+            ..Door::default()
+        };
+        assert!(state.begin_transition(&door));
+        state.re2.script_door = true;
+        let partner = crate::scd2::host::SPLAYER_SLOT;
+        assert!(state.re2.character_stopped(partner));
+        state.re2.set_flag(2, 1, 0);
+        assert!(!state.re2.character_stopped(partner));
     }
 
     #[test]

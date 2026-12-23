@@ -1444,9 +1444,15 @@ fn run_zombie(
         }
     }
     let mut run_now = Vec::new();
-    for spawn in spawns {
+    for mut spawn in spawns {
         if spawn.run_now {
             run_now.push(spawn.slot);
+        }
+        if !spawn.reused {
+            // Under what its maker writes in it.
+            let given = &mut game.re2_enemy_vars;
+            let vars = crate::scd2::host::take_enemy_vars(given, room_code, spawn.slot);
+            spawn.vars.splice(0..0, vars);
         }
         let given = (&mut game.re2_enemy_dest, &mut game.re2_enemy_speed);
         spawn_on_memory(re2, character, slot, spawn, loading, room_code, given);
@@ -6437,6 +6443,35 @@ pub(crate) mod tests {
         assert_eq!(zombie.parts[2], Some(old));
     }
 
+    /// `FUN_004afcb0` and `FUN_004883d0` write a part's `+0x68` and compose
+    /// its `M` from it: the part is posed by the last set, not by their sum,
+    /// and `Joint_move` writes its clip's over it.
+    #[test]
+    fn a_part_is_posed_by_the_last_turn_set_on_it() {
+        let script = "function update(e)
+            e:set_part_rot(0, 100, 0, 7)
+            e:set_part_rot(0, 1024, 0, 0)
+            e:set_var(40, (e:part_rot(0)))
+            e:set_var(41, (e:part_rot(1)))
+        end";
+        let mut zombie = crate::zombie2::Zombie::default();
+        tick_of_id(0x2E, script, &mut zombie);
+        assert_eq!(zombie.vars()[40..42], [1024, 0]);
+        let part = |at: usize| zombie.parts[at].unwrap().t;
+        // The model's parts stand 100 above one another: a quarter turn
+        // about x lays part 1 level with part 0.
+        assert_eq!(part(1)[1], part(0)[1]);
+        assert_eq!((part(1)[2] - part(0)[2]).abs(), 100);
+        let script = "function update(e)
+            e:set_part_rot(0, 1024, 0, 0)
+            e:clip(0, 0, 0)
+            e:joint(0x200)
+            e:set_var(40, (e:part_rot(0)))
+        end";
+        tick_of_id(0x2E, script, &mut zombie);
+        assert_eq!(zombie.vars()[40], 0);
+    }
+
     /// The tongue's shapes are `Em_22`'s own and `Em_24`'s own.
     #[test]
     fn each_kind_of_licker_steps_its_own_models_tongue() {
@@ -6467,9 +6502,32 @@ pub(crate) mod tests {
         assert!((19000..21000).contains(&at), "{at}");
     }
 
+    /// `Set_enemy_work` clears no more of a work than `Sce_em_set` does: a
+    /// setup's variables start the enemy another makes too, under what its
+    /// maker writes in it, and only the first one in the slot.
+    #[test]
+    fn a_setup_scripts_vars_start_a_spawn_in_its_slot_and_room() {
+        let mut game = GameState::default();
+        let room = u16::from(game.origin().stage) << 8 | u16::from(game.origin().room);
+        game.re2_enemy_vars = vec![(room, 0, 5, 1355), (room, 0, 6, 9), (room, 3, 5, 7)];
+        let script = "function update(e) e:spawn(0x2E, 1, { [6] = 2 }) end";
+        let mut zombie = crate::zombie2::Zombie::default();
+        tick_in(&mut game, 0x2E, script, &mut zombie);
+        let made = game.re2.characters.0[0].as_deref().unwrap();
+        assert_eq!(made.zombie.as_ref().unwrap().vars()[5..7], [1355, 2]);
+        assert_eq!(game.re2_enemy_vars, [(room, 3, 5, 7)]);
+    }
+
     /// One tick of an enemy that is only `id`, with `script` as its `update`'s
     /// file, and the game after it.
     fn tick_of_id(id: u8, script: &str, zombie: &mut crate::zombie2::Zombie) -> GameState {
+        let mut game = GameState::default();
+        tick_in(&mut game, id, script, zombie);
+        game
+    }
+
+    /// [`tick_of_id`] in a game of the test's own.
+    fn tick_in(game: &mut GameState, id: u8, script: &str, zombie: &mut crate::zombie2::Zombie) {
         let mut writer = crate::pack::PackWriter::new();
         writer
             .add(
@@ -6484,11 +6542,10 @@ pub(crate) mod tests {
         body.partner = None;
         body.work.routine = [1, 0, 0, 0];
         body.work.bank = player2::Bank::Pld;
-        let mut game = GameState::default();
         game.re2.characters.0 = vec![None, None];
         let mut lua = crate::enemy::LuaEnemyHost::new();
         let _ = run_zombie(
-            &mut game,
+            game,
             &RoomState::default(),
             &pack,
             Some(&mut lua),
@@ -6499,7 +6556,6 @@ pub(crate) mod tests {
             false,
             false,
         );
-        game
     }
 
     /// `Em_25`'s `Neck_no` 8 is where this tick's draw leaves it, after the

@@ -158,6 +158,10 @@ pub struct Re2State {
     /// `Sce_Door` stops both from the next tick; the port runs the scripts
     /// first, so the player, the cut and the characters sit this tick out.
     pub script_door: bool,
+    /// The bits of `fg_stop` that a script has lowered since a door was
+    /// opened: `Sce_Door` raises the top eight there and then, and a task
+    /// that runs later in the same pass may take some down again.
+    pub door_stops_lowered: u32,
     /// A door's load is under way: the speed the last room left, which the
     /// load's `Pl_init` keeps.
     pub door_spd: Option<[i16; 3]>,
@@ -1202,6 +1206,7 @@ impl Default for Re2State {
             door_key_stop: false,
             objects_key_stop: false,
             script_door: false,
+            door_stops_lowered: 0,
             door_spd: None,
             door_floor: None,
             equip_stash: None,
@@ -1965,14 +1970,23 @@ impl Re2State {
     /// top bit, which a door the scripts opened this tick has raised by the
     /// original's next pass ([`Self::script_door`]).
     pub fn player_move_stopped(&self) -> bool {
-        self.script_door || self.player_stopped()
+        self.script_door_stops(0) || self.player_stopped()
+    }
+
+    /// Whether a door the scripts opened this tick holds `fg_stop`'s bit
+    /// `index` up: it raised it, unless a later task of the same pass has
+    /// lowered it since. Room 401's event 12 runs its `set 2, 1, 0` on every
+    /// tick of its scene, and the partner walks on through the door's tick.
+    fn script_door_stops(&self, index: u8) -> bool {
+        self.script_door && self.door_stops_lowered & (0x8000_0000 >> index) == 0
     }
 
     /// `fg_stop`'s second bit keeps `splayer_work` from running, and its third
     /// the enemy slots. A door the scripts opened this tick has raised them all
     /// before the enemies' pass ([`Self::script_door`]).
     pub fn character_stopped(&self, slot: usize) -> bool {
-        self.script_door || self.flag(STOP_BANK, if slot == SPLAYER_SLOT { 1 } else { 2 })
+        let index = if slot == SPLAYER_SLOT { 1 } else { 2 };
+        self.script_door_stops(index) || self.flag(STOP_BANK, index)
     }
 
     pub fn enemies_stopped(&self) -> bool {
@@ -2619,6 +2633,10 @@ impl Re2State {
             _ => {}
         }
         let on = *word & bit != 0;
+        if bank == STOP_BANK && index < 32 {
+            self.door_stops_lowered &= !bit;
+            self.door_stops_lowered |= if on { 0 } else { bit };
+        }
         if let Some(log) = self.authored_flags.as_deref_mut() {
             let (written, values) = if bank == KEY_BANK {
                 let at = key_word(index);
@@ -3001,6 +3019,24 @@ fn area_action(slot: u8, sce: u8, sat: u8, zone: [i16; 4], params: [u8; 8]) -> R
         room_items_flag: 0xFF,
         reach_animation: false,
     }
+}
+
+/// The script variables a setup gives the enemy about to be put in `slot`,
+/// taken out of the list: each is used once.
+pub(crate) fn take_enemy_vars(
+    given: &mut Vec<(u16, usize, usize, i32)>,
+    room: u16,
+    slot: usize,
+) -> Vec<(usize, i32)> {
+    let mut vars = Vec::new();
+    given.retain(|&(r, s, index, value)| {
+        let ours = (r, s) == (room, slot);
+        if ours {
+            vars.push((index, value));
+        }
+        !ours
+    });
+    vars
 }
 
 /// Note a script instruction with no game side yet, once per run.
@@ -3435,13 +3471,9 @@ impl GameHost<'_> {
             // form's first choice reads one.
             vars.extend(crate::zombie2::g4_held_vars(held.g4_counts));
         }
-        self.game.re2_enemy_vars.retain(|&(r, s, index, value)| {
-            let ours = zombie && (r, s) == (room, slot);
-            if ours {
-                vars.push((index, value));
-            }
-            !ours
-        });
+        if zombie {
+            vars.extend(take_enemy_vars(&mut self.game.re2_enemy_vars, room, slot));
+        }
         let characters = &mut self.game.re2.characters.0;
         characters.resize_with(CHARACTER_SLOTS, || None);
         characters[slot] = Some(Box::new(Character {
@@ -8002,6 +8034,11 @@ mod tests {
         assert!(state.character_stopped(0));
         assert!(state.character_stopped(5));
         assert!(state.character_stopped(SPLAYER_SLOT));
+        // Room 401's scene lowers the partner's bit after the door opens.
+        state.set_flag(STOP_BANK, 1, 0);
+        assert!(!state.character_stopped(SPLAYER_SLOT));
+        assert!(state.character_stopped(0));
+        assert!(state.player_move_stopped());
     }
 
     #[test]
