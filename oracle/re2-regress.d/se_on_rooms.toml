@@ -52,3 +52,22 @@ setup = { pos = [-14000, 0, -20000], angle = 0, health = 200, rnd = 6114, camera
 requires = ["snd has 2:7", "snd has 2:8"]
 expect = "match"
 record = "--warp 112:-14000:0:-20000:0:0 --flag 1:1 --flag 29:9 --life 200"
+
+# Extreme Battle's last scene (room G00's `main_0A`, 4:5 up): the white flash at cut 10 plays slot 0xB, for which
+# `SsPlay` (0x4338F0) plays slot 0xC as well there (`Room_ck_room70A`, 0x4EF0D0), and each from the buffer six slots
+# higher.
+[[run]]
+name = "se_g00_flash"
+room = "G00"
+character = 0
+setup_script = "se_g00_flash.lua"
+input = "se_g00_flash.txt"
+input_shift = 344
+ticks = 1000
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,snd,bgm,fgstat,fgroom,fgitem"
+# To the flash (774), which arklay draws as thin lines (exdoor_final_c01); the scene before it measures 0.3 or less
+frames = [360, 768]
+frame_stride = 8
+requires = ["room == 7:0", "cam == 10", "snd has 2:b", "snd has 2:c"]
+expect = "match"
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --flag 4:5 --warp G00:2094:0:-9968:3331:4 --life 200"

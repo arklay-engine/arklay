@@ -861,6 +861,39 @@ pub fn room_play(stage: u8, room: u8, id: SoundId) -> RoomPlay {
     play
 }
 
+/// What `SsPlay` plays for a room slot in Extreme Battle's last scene.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastScenePlay {
+    /// The slot whose buffer sounds, at the level and pan it holds: the ones
+    /// just set are the asked slot's own.
+    pub buffer: u8,
+    /// A second slot it plays, ahead of the first's sound but after its
+    /// call, and that one's buffer.
+    pub also: Option<(u8, u8)>,
+}
+
+/// `SsPlay`'s (`0x4338F0`) own case, for sound `id` in room `stage`/`room`
+/// (as [`room_case`]'s, with its `extreme_cut`): in stage 7's room 0 at cut
+/// 10 under Extreme Battle (`Room_ck_room70A`, `0x4EF0D0`: the mode's last
+/// scene) a room slot below 0x22 plays the buffer six slots higher. Slot
+/// 0xB, the flash's, whose buffer is 0x11, plays slot 0xC too, by a call of
+/// `SsPlay` itself, which moves it six higher as well.
+pub fn last_scene_play(
+    stage: u8,
+    room: u8,
+    extreme_cut: Option<usize>,
+    id: SoundId,
+) -> Option<LastScenePlay> {
+    if id.kind != Kind::Room || (stage, room, extreme_cut) != (7, 0, Some(10)) {
+        return None;
+    }
+    let buffer = |slot: u8| if slot < 0x22 { slot + 6 } else { slot };
+    Some(LastScenePlay {
+        buffer: buffer(id.slot),
+        also: (buffer(id.slot) == 0x11).then(|| (0xC, buffer(0xC))),
+    })
+}
+
 /// `Snd_se_dir_ck`: the 12-bit yaw from one point to another.
 pub(crate) fn se_dir_ck(from_x: i32, from_z: i32, to_x: i32, to_z: i32) -> i32 {
     let dx = to_x - from_x;
@@ -1124,6 +1157,29 @@ pub(crate) mod tests {
         let mut none = rdt.clone();
         none[0x60..0x64].fill(0);
         assert_eq!(RoomSound::replace(&none, 0x4000_0000), None);
+    }
+
+    /// `SsPlay`'s case for Extreme Battle's last scene (`se_g00_flash`).
+    #[test]
+    fn the_last_scene_plays_buffers_six_slots_higher() {
+        let play = |stage, room, cut, kind: u32, slot: u32| {
+            let id = SoundId::decode(kind << 24 | slot << 16).unwrap();
+            last_scene_play(stage, room, cut, id)
+        };
+        let flash = LastScenePlay {
+            buffer: 0x11,
+            also: Some((0xC, 0x12)),
+        };
+        assert_eq!(play(7, 0, Some(10), 2, 0xB), Some(flash));
+        for (slot, buffer) in [(0xC, 0x12), (0x21, 0x27), (0x22, 0x22), (0x11, 0x17)] {
+            let one = LastScenePlay { buffer, also: None };
+            assert_eq!(play(7, 0, Some(10), 2, slot), Some(one), "{slot:#x}");
+        }
+        // Another cut or room, a main game, and the other banks.
+        assert_eq!(play(7, 0, Some(9), 2, 0xB), None);
+        assert_eq!(play(7, 1, Some(10), 2, 0xB), None);
+        assert_eq!(play(7, 0, None, 2, 0xB), None);
+        assert_eq!(play(7, 0, Some(10), 1, 0xB), None);
     }
 
     /// `Snd_se_on`'s cases by room and slot, from `0x4EDB8E` on.
