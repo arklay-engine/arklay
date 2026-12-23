@@ -1,6 +1,6 @@
 # `col_chg_set`
 
-A room-data change named after its handler, `Col_chg_set` (not modelled).
+Changes how the colours of an object step.
 
 | | |
 | --- | --- |
@@ -8,41 +8,52 @@ A room-data change named after its handler, `Col_chg_set` (not modelled).
 | Group | Camera, room and screen |
 | Kind | Instruction |
 | Size | 5 bytes |
-| Status | no |
+| Status | yes |
 
 ## Syntax
 
 ```c
-col_chg_set(f0, f1, f2, f3);
+col_chg_set(mode, count, speed, steps);
 ```
 
 ## Parameters
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `f0` | `u8` | Not read by the port. Not known. |
-| `f1` | `u8` | Not read by the port. Not known. |
-| `f2` | `u8` | Not read by the port. Not known. |
-| `f3` | `u8` | Not read by the port. Not known. |
+| `mode` | `u8` | How it steps: `0` holds the step `steps` names, `1` counts up once and stays on the last, `2` goes round, `3` goes up and back down, starting up, and `4` the same, starting down. |
+| `count` | `u8` | The ticks counted so far. `0` starts from the first step. |
+| `speed` | `u8` | The ticks a step lasts. |
+| `steps` | `u8` | How many steps there are. |
 
 ## Behaviour
 
-Not modelled: the instruction does nothing, and the log notes
-`RE2 script: col_chg_set is not modelled` once per run. What the original's
-handler changes has not been looked at.
+Acts on the object the task has in hand ([`work_set`](work_set.md)`(4, slot)`).
+The object must have been placed with a colour change, by the third to fifth
+operands of [`obj_model_set`](obj_model_set.md); for one that was not, nothing
+happens.
+
+Each step draws the object with the next palette made from its texture, up to
+the four that were made when the room was entered. How many were made does not
+change with `steps`: a step past them starts again from the first. In room 615
+the palette changes on every second step.
 
 ## Example
 
 ```c
-proc init_00
+proc main_07
 {
-    col_chg_set(0, 0, 0, 0);
+    work_set(4, 6);
+    col_chg_set(1, 0, 20, 7);
     evt_end(0);
 }
 ```
 
-Illustrative: the instruction's form only.
+Room 615 of Claire's game: as the machine makes the vaccine, the vial (object 6)
+fills with colour over seven steps of 20 ticks, a new palette every second one,
+and stays on the last.
 
 ## See also
 
-- [`sca_id_set`](sca_id_set.md): changes a collision record.
+- [`obj_model_set`](obj_model_set.md): places the object, and starts its colour
+  change.
+- [`work_set`](work_set.md): chooses the object.

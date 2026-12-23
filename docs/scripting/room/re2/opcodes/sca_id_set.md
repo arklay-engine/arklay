@@ -50,4 +50,4 @@ room's own scripts: which bits block what is not documented here.
 
 ## See also
 
-- [`col_chg_set`](col_chg_set.md), [`flr_set`](flr_set.md): other room-data changes, not modelled.
+- [`col_chg_set`](col_chg_set.md), [`flr_set`](flr_set.md): other room-data changes.

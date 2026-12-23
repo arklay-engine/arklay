@@ -1739,11 +1739,18 @@ impl GpuRenderer {
         let mut layer_by_path: Vec<(String, usize)> = Vec::new();
         let mut rows: Vec<(usize, usize, [u32; 2], [u32; 2])> = Vec::new();
         for row in 0..page_row_count(texture) {
-            let candidates = hires::page_candidates(texture, row);
+            // A palette an RE2 colour change made is no row of the original
+            // page: it keeps the first row's replacement, so the object stays
+            // in HD (and still) as its palettes go round.
+            let row_drawn = match crate::col_chg2::is_round_row(texture, row) {
+                true => 0,
+                false => row,
+            };
+            let candidates = hires::page_candidates(texture, row_drawn);
             let found = if used & 1u32.checked_shl(row as u32).unwrap_or(0) != 0 {
                 table.find(&candidates, || {
                     format!(
-                        "{}x{} model page, CLUT row {row}",
+                        "{}x{} model page, CLUT row {row_drawn}",
                         texture.width, texture.height
                     )
                 })
@@ -1775,7 +1782,8 @@ impl GpuRenderer {
     }
 
     /// Upload a named per-item page replacement, which covers the whole page
-    /// and replaces its first CLUT row.
+    /// and replaces its first CLUT row (and the palettes made of it, as
+    /// [`Self::upload_page_hd`] has them).
     fn upload_page_named(
         &self,
         copy: *mut SDL_GPUCopyPass,
@@ -1784,12 +1792,11 @@ impl GpuRenderer {
         replacement: &hires::Replacement,
     ) -> Result<()> {
         let layers = [replacement.image.clone()];
-        let rows = [(
-            0,
-            0,
-            [replacement.frame[0].max(1), replacement.frame[1].max(1)],
-            [0, 0],
-        )];
+        let frame = [replacement.frame[0].max(1), replacement.frame[1].max(1)];
+        let rows: Vec<_> = (0..page_row_count(texture))
+            .filter(|&row| row == 0 || crate::col_chg2::is_round_row(texture, row))
+            .map(|row| (row, 0, frame, [0, 0]))
+            .collect();
         self.upload_page_layers(copy, page, texture, &layers, &rows)
     }
 
@@ -4452,6 +4459,31 @@ mod tests {
             None,
         );
         let hardware = draw(&scene, Some(&pack));
+        // A palette an RE2 colour change made keeps the page's replacement.
+        let (mut round, mut round_mesh) = (texture.clone(), mesh.clone());
+        let row = round.palettes.len() / crate::model::PALETTE_ROW_LEN;
+        round
+            .palettes
+            .extend_from_within(16..crate::model::PALETTE_ROW_LEN);
+        round.palettes.extend_from_within(..16);
+        round.stp.resize(round.palettes.len(), false);
+        assert!(crate::col_chg2::is_round_row(&round, row));
+        for prim in round_mesh.objects.iter_mut().flat_map(|o| &mut o.prims) {
+            prim.clut = (480 + row as u16) << 6;
+        }
+        let round_meshes = [EntityMesh {
+            mesh: &round_mesh,
+            texture: &round,
+            ..meshes[0]
+        }];
+        let recoloured = draw(
+            &GameplayScene {
+                meshes: &round_meshes,
+                ..scene
+            },
+            Some(&pack),
+        );
+        assert!(recoloured == hardware, "the replacement goes with the row");
         let (mut cube_pixels, mut grey) = (0, 0);
         for (index, ((hd, original), bare)) in hardware
             .chunks(4)

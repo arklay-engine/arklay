@@ -24,9 +24,9 @@ ticks = 2400
 setup = { pos = [-2700, 0, -19832], angle = 2028, health = 200, rnd = 6114, camera = 0 }
 input = "none.txt"
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,snd,zm0,zm1,fgstat"
-# 0.71 measured, most of it the water; the worst (7.8) are frames the recording repeats
+# 0.21 measured; the worst (7.4) are frames the recording repeats
 frames = [360, 2399]
-frame_max_mean = 0.85
+frame_max_mean = 0.3
 expect = "match"
 record = "--warp 407:-2700:0:-19832:2028 --life 200"
 
@@ -80,9 +80,9 @@ ticks = 2400
 setup = { pos = [-26394, 0, -1920], angle = 97, health = 200, rnd = 6114, camera = 0 }
 input = "none.txt"
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,snd,zm0,zm1,fgstat"
-# 0.61 measured; the original draws no shadow for a spider over water (#686)
+# 0.23 measured; the original draws no shadow for a spider over water (#686)
 frames = [360, 2399]
-frame_max_mean = 0.7
+frame_max_mean = 0.35
 expect = "match"
 record = "--warp 405:-26394:0:-1920:97 --life 200"
 

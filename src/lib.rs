@@ -22,6 +22,7 @@ pub mod catalog;
 pub mod character2;
 pub mod charset;
 pub mod cinepak;
+pub mod col_chg2;
 pub mod combat;
 pub mod config;
 pub mod controls;

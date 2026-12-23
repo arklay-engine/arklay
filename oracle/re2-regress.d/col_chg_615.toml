@@ -1,0 +1,22 @@
+# `col_chg_set` (0x45, `Col_chg_set` at 0x4E8F40; #1180) is asked only in Claire's room 615. She uses the Base Vaccine at
+# the machine (tick 462; it goes in on cut 12) and says yes to its question (tick 660): the script starts the colour
+# change of object 6, the vial in it (`work_set 4, 6; col_chg_set 1, 0, 20, 7`), ten ticks in. It
+# steps through its four palettes over 140 ticks and stays on the last one. The machine then gives the Vaccine, which she
+# takes (tick 960).
+[[run]]
+name = "vaccine_make_615"
+room = "615"
+player = 1
+character = 1
+sound = false
+setup_script = "vaccine_make_615.lua"
+input = "vaccine_make_615.txt"
+input_shift = 344
+ticks = 1400
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
+frames = [352, 1399]
+frame_stride = 8
+frame_max_mean = 0.1  # measured 0.05
+requires = ["cam == 12", "cam == 11", "inv[10] == 4e:1/8"]
+expect = "match"
+record = "--start claire --rush 328 --warp 615:300:0:-24208:1024 --life 200 --give 2:0x51:1"

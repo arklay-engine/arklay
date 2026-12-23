@@ -1,0 +1,11 @@
+# Room 615's machine: START, down to slot 2, the menu, USE of the base, and the decide key at the scene's question
+354 start
+358
+390 down
+394
+430 confirm
+434
+450 confirm
+454
+660 confirm
+664

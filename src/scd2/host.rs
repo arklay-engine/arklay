@@ -247,6 +247,12 @@ pub struct Re2State {
     pub effect_sounds: Vec<SoundRequest>,
     /// `sce_scr_move`: how far the background has scrolled down.
     pub scroll: i16,
+    /// The room's `Cc_work`s (`0x980B00`), in the order `Obj_model_set` made
+    /// them.
+    pub colour_changes: Vec<crate::col_chg2::ColourChange>,
+    /// How many palettes each object's texture was given for them at the
+    /// load ([`crate::col_chg2::make_palettes`]).
+    pub colour_palettes: Vec<u8>,
     /// `mirror_set`'s plane (`0x989E75` to `0x989E7B`), which the mirrored
     /// drawing reads while `fg_status`'s 0x10000 is up. Nothing clears it: the
     /// next `mirror_set` writes over it.
@@ -839,7 +845,7 @@ pub struct Mirror {
 /// `fg_status`'s `0x2000`: `Om_move` pushed an object this tick.
 const PUSH_BIT: u8 = 18;
 /// `fg_stop`'s `0x8000000`: the objects don't move.
-const OBJECTS_STOP_BIT: u8 = 4;
+pub(crate) const OBJECTS_STOP_BIT: u8 = 4;
 /// The partner's life and `Max_life`: `saved_splayer_health` at a new game,
 /// and what `Spl_in45`, `Spcl_ret` and `Sce_heal_partner` give her.
 pub const PARTNER_LIFE: i16 = 200;
@@ -1258,6 +1264,8 @@ impl Default for Re2State {
             sounds: Vec::new(),
             effect_sounds: Vec::new(),
             scroll: 0,
+            colour_changes: Vec::new(),
+            colour_palettes: Vec::new(),
             mirror: Mirror::default(),
             rnd: Default::default(),
             tongue_owner: 0,
@@ -2585,10 +2593,12 @@ impl Re2State {
     /// `Sce_work_clr_set` (`0x4E3E50`): every room starts with all of its mask
     /// groups on, with `fg_room`'s first word (`0x98EB6C`) clear, so a room's
     /// scripts never see the last room's bits, nor those of an earlier pass of
-    /// their own load, and with script variables 33 and 34 (`0x98EB26`,
-    /// `0x98EB28`) at `0xFFFF`. `se_vol`'s part of it is
-    /// [`SeVol::enter_room`].
+    /// their own load, with script variables 33 and 34 (`0x98EB26`,
+    /// `0x98EB28`) at `0xFFFF`, and with no colour change (`0x9813EA`).
+    /// `se_vol`'s part of it is [`SeVol::enter_room`].
     pub fn reset_mask_groups(&mut self) {
+        self.colour_changes.clear();
+        self.colour_palettes.clear();
         self.banks[MASK_BANK..MASK_BANK + MASK_BANKS].fill([u32::MAX; 8]);
         self.banks[usize::from(ROOM_BANK)][0] = 0;
         self.vars[ROOM_VARS[0]] = 0xFFFF;
@@ -3917,6 +3927,20 @@ impl GameHost<'_> {
                 mix,
             });
         }
+        // Its third byte asks for a colour change (`0x80`) or a texture
+        // change (`0x40`) by the two bytes after it: a `Cc_work`, one more
+        // each time the instruction runs.
+        if at(2) & 0xC0 != 0 {
+            self.game
+                .re2
+                .colour_changes
+                .push(crate::col_chg2::ColourChange::new(
+                    slot as u8,
+                    at(2) as u8,
+                    at(3) as u8,
+                    at(4) as u8,
+                ));
+        }
         let no_model = slot < 32 && self.game.objects.no_model & 1 << slot != 0;
         let Some(record) = self.game.objects.record_mut(slot) else {
             return;
@@ -4170,6 +4194,16 @@ impl Host for GameHost<'_> {
             }
             "cut_auto" => self.lock_cut(at(0) != 1),
             "sce_scr_move" => self.game.re2.scroll = at(1) as i16,
+            // `Col_chg_set` (`0x4E8F40`): the first colour change of the
+            // object the task has (`work_set`), if it has one.
+            "col_chg_set" => {
+                if let Some(Work::Object(slot)) = self.game.re2.work.get(task).copied()
+                    && let Some(change) = (self.game.re2.colour_changes.iter_mut())
+                        .find(|change| change.object == slot)
+                {
+                    change.set(at(0) as u8, at(1) as u8, at(2) as u8, at(3) as u8);
+                }
+            }
             // `Mirror_set` (0x4E8DB0).
             "mirror_set" => {
                 self.game.re2.set_flag(STATUS_BANK, MIRROR_STATUS, 1);
@@ -6483,6 +6517,47 @@ mod tests {
         assert_eq!(object.old2, [4, 5, 6]);
         assert_eq!(object.push_cnt, 7);
         assert_eq!(object.at_sce_no, 3);
+    }
+
+    /// `Obj_model_set` makes a `Cc_work` for an instruction whose third byte
+    /// asks for one, and `Col_chg_set` writes over the first of the object the
+    /// task has in hand: room 615's machine.
+    #[test]
+    fn col_chg_set_sets_the_colour_change_of_the_object_in_hand() {
+        use crate::col_chg2::ColourChange;
+        let mut game = GameState::default();
+        game.objects = crate::objects::ObjectTable::new(8);
+        let place = |slot, mode, speed, steps| {
+            let mut call = [0; 23];
+            (call[0], call[2], call[3], call[4]) = (slot, mode, speed, steps);
+            call
+        };
+        exec(&mut game, "obj_model_set", &place(5, 0, 9, 9));
+        assert!(game.re2.colour_changes.is_empty());
+        exec(&mut game, "obj_model_set", &place(6, 0x80, 20, 0));
+        exec(&mut game, "obj_model_set", &place(7, 0x82, 4, 7));
+        let machine = ColourChange::new(6, 0x80, 20, 0);
+        let water = ColourChange::new(7, 0x82, 4, 7);
+        assert_eq!(game.re2.colour_changes, [machine, water]);
+
+        // Nothing in hand, then an object without one.
+        exec(&mut game, "col_chg_set", &[1, 0, 20, 7]);
+        exec(&mut game, "work_set", &[4, 5]);
+        exec(&mut game, "col_chg_set", &[1, 0, 20, 7]);
+        assert_eq!(game.re2.colour_changes, [machine, water]);
+        exec(&mut game, "work_set", &[4, 6]);
+        exec(&mut game, "col_chg_set", &[1, 3, 20, 7]);
+        let changed = game.re2.colour_changes[0];
+        let [mode, count] = [changed.mode, changed.count];
+        assert_eq!(
+            [mode, count, changed.speed, changed.steps],
+            [0x81, 3, 20, 7]
+        );
+        assert_eq!(game.re2.colour_changes[1], water);
+
+        // The next room has none of them.
+        game.re2.reset_mask_groups();
+        assert!(game.re2.colour_changes.is_empty());
     }
 
     /// Room 206 (`ROOM2060`): object slots 2 to 4 have a TIM but no MD1,

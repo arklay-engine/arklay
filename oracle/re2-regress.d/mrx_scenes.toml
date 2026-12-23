@@ -40,8 +40,8 @@ expect = "match"
 requires = ["zm0.r1 == 12", "zm0.r2 == 5", "zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1999]
 frame_stride = 8
-# 3.40 measured (#1078)
-frame_max_mean = 3.5
+# 0.24 measured
+frame_max_mean = 0.35
 record = "--warp 507:-18500:-14400:-24024:0 --flag 1:1 --life 200"
 
 # Room 604 as Leon in scenario B, with 4:92 clear (`Type` 0x4004, `Routine_1` 0xD): walking into cut 6 starts the

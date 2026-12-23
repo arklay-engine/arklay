@@ -11,10 +11,9 @@
 # `Routine_0` 3, `Routine_1` 0xA, calling a burst of flame at each of its three parts every 12 ticks (effect 5 row 6,
 # behaviours 0x3B and then 0x3A), the scene raises the room's flag 3 as the plant goes, hands the player back near tick
 # 882 and leaves the vines in `Routine_0` 7. From tick 783 (785 and 792 in the other two) the room has more sprites than a frame draws, and the
-# lowest slots of the effect pool go (`Eff_sprt_trans`, "The sprites that don't fit" in `oracle/re2-deviations.md`). The
-# `_whole` runs' pictures are far from the original's from tick 696 to about 800: the scene brings in the room's four flame
-# planes (objects 0 to 3, `obj_model_set`'s colour change 0x82), which the original draws added over the room and arklay
-# draws dark (#1180); after them a window holds the burnt vines, which are drawn shrunk.
+# lowest slots of the effect pool go (`Eff_sprt_trans`, "The sprites that don't fit" in `oracle/re2-deviations.md`). From
+# tick 696 to about 800 the scene has the room's four flame planes in it (objects 0 to 3, `obj_model_set`'s colour change
+# 0x82), which are added over the room; after them a window holds the burnt vines, which are drawn shrunk.
 
 # Leon with one unit of fuel aims low and fires: the count is above 0 on the tick the check runs, before the burst has spent it, and the scene starts
 [[run]]
@@ -119,7 +118,7 @@ ticks = 1000
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 999]
 frame_stride = 8
-frame_max_mean = 10.8  # measured 9.84: the flame planes, see above
+frame_max_mean = 1.15  # measured 0.96
 frame_windows = [[808, 999, 0.3]]
 requires = ["inv[2] == 10:1", "cam == 2", "zm*.r1 == 10", "zm*.r0 == 7", "fgroom bit 3"]
 expect = "match"
@@ -137,7 +136,7 @@ ticks = 1000
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 999]
 frame_stride = 8
-frame_max_mean = 11.5  # measured 10.45: the flame planes, see above
+frame_max_mean = 1.15  # measured 0.97
 frame_windows = [[808, 999, 0.3]]
 requires = ["inv[2] == 10:98", "cam == 2", "zm*.r1 == 10", "zm*.r0 == 7", "fgroom bit 3"]
 expect = "match"
@@ -155,7 +154,7 @@ ticks = 1000
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 999]
 frame_stride = 8
-frame_max_mean = 12.1  # measured 11.02: the flame planes, see above
+frame_max_mean = 1.0  # measured 0.83
 frame_windows = [[808, 999, 0.3]]
 requires = ["inv[2] == a:1", "cam == 2", "zm*.r1 == 10", "zm*.r0 == 7", "fgroom bit 3"]
 expect = "match"

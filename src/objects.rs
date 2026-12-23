@@ -69,6 +69,9 @@ pub struct ObjectAsset {
     /// The cells of an RE2 water surface turned away from the camera
     /// ([`crate::water2::turn_cells`]), a bit each.
     pub turned_cells: u128,
+    /// The palettes an RE2 colour change added to the texture
+    /// ([`crate::col_chg2::show`]).
+    pub colour_rows: Option<crate::col_chg2::MadeRows>,
 }
 
 /// Parse a flat `{TMD*, TIM*}` pair table.
@@ -137,6 +140,7 @@ pub fn parse_assets(data: &[u8], pointer: u32, count: u8) -> (Vec<ObjectAsset>, 
                 pair_index: pair,
                 hd_name: None,
                 turned_cells: 0,
+                colour_rows: None,
                 model,
                 texture,
             })
@@ -1338,6 +1342,10 @@ pub struct ObjectTable {
     /// its RDT pointer's, which a door's `Set_room` swaps in only on the load,
     /// 90 ticks after the placement, so the hold still shows the room before.
     pub rdt_count: u8,
+    /// RE2: the object whose texture each slot of the room draws with
+    /// (`+0x1c`): slots in a row with the one TIM share the first's
+    /// (`ObjTexture_chain`, `0x43D540`). Set with `no_model`.
+    pub texture_owners: Vec<u8>,
 }
 
 /// An object slot's fields that outlast a room load.
@@ -1368,6 +1376,7 @@ impl ObjectTable {
             carried: Vec::new(),
             no_model: 0,
             rdt_count: 0,
+            texture_owners: Vec::new(),
         }
     }
 
@@ -1423,7 +1432,8 @@ impl ObjectTable {
     }
 
     /// RE2: note which of the room's object slots have no model, those below
-    /// its object count (`rdt + 2`) with no MD1 in the model table.
+    /// its object count (`rdt + 2`) with no MD1 in the model table, and whose
+    /// texture each slot has.
     pub fn set_no_model(&mut self, room: &crate::state::RoomState) {
         self.rdt_count = room.re2_object_count;
         self.no_model = (0..u32::from(room.re2_object_count.min(32)))
@@ -1434,6 +1444,24 @@ impl ObjectTable {
                     .any(|asset| asset.pair_index == *slot as usize)
             })
             .fold(0, |mask, slot| mask | 1 << slot);
+        // `Sce_model_init` compares the TIMs' places in the RDT. The room's
+        // models have a texture each here, so the texels say it.
+        let mut last: Option<(&ObjectAsset, u8)> = None;
+        self.texture_owners = (0..room.re2_object_count)
+            .map(|slot| {
+                let mut models = room.object_models.iter();
+                let Some(asset) = models.find(|asset| asset.pair_index == usize::from(slot)) else {
+                    // It is as if its TIM were another: the next starts anew.
+                    last = None;
+                    return slot;
+                };
+                let owner = last
+                    .filter(|(owner, _)| owner.texture == asset.texture)
+                    .map_or(slot, |(_, owner)| owner);
+                last = Some((asset, owner));
+                owner
+            })
+            .collect();
     }
 
     /// One record by slot.
@@ -3095,6 +3123,7 @@ pub(crate) mod tests {
             pair_index,
             hd_name: None,
             turned_cells: 0,
+            colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
                 width: 0,
@@ -3117,6 +3146,35 @@ pub(crate) mod tests {
         assert_eq!(objects.no_model, 0b1_1100, "the init's second pass");
         objects.set_no_model(&crate::state::RoomState::default());
         assert_eq!(objects.no_model, 0);
+    }
+
+    /// Slots in a row with the same texture have the first's. A slot with no
+    /// model or another texture ends the row.
+    #[test]
+    fn slots_in_a_row_with_one_texture_have_the_firsts() {
+        let asset = |(pair_index, texel)| ObjectAsset {
+            pair_index,
+            hd_name: None,
+            turned_cells: 0,
+            colour_rows: None,
+            model: crate::model::Tmd::default(),
+            texture: crate::model::Texture8 {
+                width: 1,
+                height: 1,
+                indices: vec![texel],
+                palettes: Vec::new(),
+                stp: Vec::new(),
+            },
+        };
+        let models = [(0, 1), (1, 1), (3, 1), (4, 2), (5, 1), (6, 1)];
+        let room = crate::state::RoomState {
+            re2_object_count: 7,
+            object_models: models.into_iter().map(asset).collect(),
+            ..crate::state::RoomState::default()
+        };
+        let mut objects = table(32);
+        objects.set_no_model(&room);
+        assert_eq!(objects.texture_owners, [0, 0, 2, 3, 4, 5, 5]);
     }
 
     #[test]
