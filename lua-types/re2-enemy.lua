@@ -1358,6 +1358,10 @@ function Re2EnemyApi:wall_side(return_to) end
 ---@return boolean clear
 function Re2EnemyApi:line_to_player(mask) end
 
+---`Water` (`+0x10C`): the level of the water area the body is in.
+---@return integer level 0 outside water.
+function Re2EnemyApi:water() end
+
 ---`Water_ck`: the level of the first water area over a point. Only the
 ---spiders' ticks have the room's water areas.
 ---@param x integer

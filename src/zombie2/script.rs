@@ -277,6 +277,7 @@ impl UserData for Api {
             pos[2] += z;
             Ok(())
         });
+        methods.add_method_mut("water", |_, e, ()| Ok(e.em().mover.work.water));
         methods.add_method_mut("set_pos_y", |_, e, y: i32| {
             e.em().mover.player.pos[1] = y;
             Ok(())
@@ -3840,6 +3841,58 @@ mod tests {
         .unwrap();
         let leans: Vec<Vec<i64>> = lua.globals().get("LEANS").unwrap();
         assert_eq!(leans, [vec![0, 300], vec![-0x18 * 8, 0]]);
+    }
+
+    /// The heights of a body lying (`Em10_Scenario`, `Routine_1` 7) in water
+    /// at `level`, or out of it (0), after each of `ticks` ticks from `y`.
+    fn corpse_heights(level: i16, y: i32, ticks: usize) -> Vec<i32> {
+        let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+        let library = include_str!("../../games/re2/lib/zombie.lua");
+        lua.load(format!(
+            "local w = {{ r = {{ [0] = 7, 7, 0, 0 }}, vars = {{}}, timers = {{}}, y = {y} }}
+             local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
+             function e:routine(i) return w.r[i] end
+             function e:set_routine(i, v) w.r[i] = v end
+             function e:var(i) return w.vars[i] or 0 end
+             function e:set_var(i, v) w.vars[i] = v end
+             function e:timer(i) return w.timers[i] or 0 end
+             function e:set_timer(i, v) w.timers[i] = v end
+             function e:water() return {level} end
+             function e:pos() return 0, w.y, 0 end
+             function e:set_pos_y(y) w.y = y end
+             local zombie = (function() {library} end)()
+             function TICK()
+                 zombie.run(e, {{}})
+                 return w.y
+             end"
+        ))
+        .exec()
+        .unwrap();
+        let tick: mlua::Function = lua.globals().get("TICK").unwrap();
+        (0..ticks)
+            .map(|_| {
+                budget.begin();
+                tick.call(()).unwrap()
+            })
+            .collect()
+    }
+
+    /// `Em10_Scenario`'s end (`0x45a781`), as room 405's three bodies go in
+    /// `leon_a_40a_40e`: up 5 a tick to 300 under the surface, or for 128
+    /// ticks, then by 2, 31 ticks up and 32 down, 2 lower each time round
+    /// (32 up the first time, after 128 ticks' rise).
+    #[test]
+    fn a_body_in_water_floats_up_and_bobs() {
+        assert_eq!(corpse_heights(0, 0, 3), [0, 0, 0]);
+        let ys = corpse_heights(-320, 0, 131);
+        assert_eq!(ys[..6], [-5, -10, -15, -20, -20, -22]);
+        assert_eq!(ys[4 + 31], -20 - 31 * 2, "up for 31");
+        assert_eq!(ys[4 + 31 + 32], -20 - 31 * 2 + 32 * 2, "down for 32");
+        assert_eq!(ys[4 + 31 + 33], -20 - 31 * 2 + 31 * 2, "up again");
+        assert_eq!(ys[4 + 63 * 2], -20 + 2 * 2, "2 lower each time round");
+        let deep = corpse_heights(-2000, 0, 161);
+        assert_eq!(deep[126..130], [-635, -640, -642, -644]);
+        assert_eq!(deep[127 + 32..], [-640 - 32 * 2, -640 - 31 * 2]);
     }
 
     /// A handgun hit (`Routine_1` 2) on a standing zombie with life 100 and

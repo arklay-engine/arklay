@@ -19,6 +19,7 @@ local RISING_FROM <const> = 7 -- `+0x22c`, four of them: what a hit while rising
 local RISE_SIDE <const> = 11 -- `+0x230`: which way up it's lying.
 local FLAME_HITS <const> = 12 -- `+0x23a`: the flamethrower's hits so far.
 local TICKS <const> = 13 -- `+0x236`: the ticks `Em_Zombie` has run it for.
+local FLOAT <const> = 14 -- `+0x238`: how far a body in the water is through its rise, or its bob.
 
 -- The motion tables.
 local PLD <const> = 0
@@ -1643,6 +1644,34 @@ local function corpse_wait(e)
     end
 end
 
+-- `Em10_Scenario`'s end, a body in a water area: it rises 5 a tick to 300 under the
+-- surface, or for 128 ticks, then bobs by 2 a tick, 31 ticks up and 32 down (32 up the
+-- first time, after 128 ticks' rise), so it slowly sinks.
+local function corpse_float(e)
+    local water = e:water()
+    if water == 0 then
+        return
+    end
+    local _, y = e:pos()
+    local count = e:var(FLOAT)
+    if count & 0x80 == 0 then
+        y = y - 5
+        if y < water + 300 then
+            y = water + 300
+            count = 0x80
+        end
+    elseif count < 0xA0 then
+        y = y - 2
+    else
+        y = y + 2
+        if count == 0xBF then
+            count = 0x80
+        end
+    end
+    e:set_pos_y(y)
+    e:set_var(FLOAT, count + 1)
+end
+
 -- `Em10_Scenario`, the state a body stays in: the pool under it spreads and a few
 -- of them keep twitching.
 local function em10_corpse(e)
@@ -1657,6 +1686,7 @@ local function em10_corpse(e)
         e:set_timer(2, 0x78)
         e:set_timer(0, 0x28)
         e:set_speed_x(0)
+        e:set_var(FLOAT, 0)
         e:set_died()
         if e:rnd() % 3 ~= 0 then
             e:set_routine(1, 8)
@@ -1712,6 +1742,7 @@ local function em10_corpse(e)
     if e:kind() & TYPE_BURNT ~= 0 and e:timer(1) & 3 == 0 then
         e:char_parts()
     end
+    corpse_float(e)
 end
 
 local function lie_down(e, clip)
