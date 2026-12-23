@@ -1,4 +1,4 @@
-# Leon opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where the big licker's scene waits
+# Leon opens 603's door 1 with the Power Room Key (item 95) and goes into 604, where Mr. X's scene waits
 # (`main_01` with the cut 6, 4:92)
 349 up run
 364 up run action

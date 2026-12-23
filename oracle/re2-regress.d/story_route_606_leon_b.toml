@@ -1,0 +1,28 @@
+# Leon's run from stage 6's first room to scenario B's ending (#255).
+
+# Leon B plays from 606 to scenario B's results in one input: the Main Fuse (60D, 608), the Power Room Key (615), 603's
+# crates, Mr. X's scene and the Master Key (604), the lift's power (605), Ada in 607, the train's platform key (704) and
+# plugs (701, 702), Mr. X's last form in 702 and the rocket launcher Ada throws for it, the train, G's fifth form in 704, and the
+# ride out to the end of the results. He starts with scenario B's flag alone, ten times his life and 200 magnum rounds, and only the
+# enemies the scenes need are there. Recorded for 39263 ticks: `Result_exit` chains the title on 39031. `ignore`: the two flames on
+# 603's arm, which stands far off in a pose of its own until its scene (em2c_603.toml). The pictures differ most in 704, where G
+# isn't drawn (#1149). 602's scene plays without Ada and Mr. X (`mrx_602_leon` has them): it turns the player's head to her, so the
+# original's aims at what her slot's memory held, and `neck` isn't compared
+[[run]]
+name = "story_route_606_leon_b"
+room = "606"
+character = 0
+sound = false
+ticks = 39031
+setup_script = "story_route_606_leon_b.lua"
+input = "story_route_606_leon_b.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
+requires = ["fgcom bit 106", "fgitem2 bit 43", "fgcom bit 107", "fgcom bit 92", "fgitem2 bit 20", "fgcom bit 145", "fgscn bit 193", "fgitem2 bit 79", "fgitem2 bit 34", "fgitem2 bit 39", "fgitem2 bit 40", "fgcom bit 151", "fgcom bit 137", "fgcom bit 191", "zm0.id == 43", "zm0.id == 54", "res[3] == 7"]
+frames = [344, 39030]
+frame_stride = 8
+frame_max_mean = 0.55
+expect = "match"
+ignore = [[17640, 17744, "esp92"], [17640, 17744, "esp93"]]
+record = "--no-enemies --keep-enemy-in 608:0 --keep-enemy-in 60D:0 --keep-enemy-in 603:0 --keep-enemy-in 604:0 --keep-enemy-in 604:1 --keep-enemy-in 701:0 --keep-enemy-in 702:0 --keep-enemy-in 703:0 --keep-enemy-in 703:1 --keep-enemy-in 703:2 --keep-enemy-in 703:3 --keep-enemy-in 703:4 --keep-enemy-in 704:0 --keep-enemy-in 704:1 --keep-enemy-in 704:2 --keep-enemy-in 704:3 --keep-enemy-in 704:4 --warp 606:13050:-1800:-16579:288:8 --warp-from 505 --flag 1:1 --life 2000 --give 0:5:200 --give 1:3:13 --equip-load 5"

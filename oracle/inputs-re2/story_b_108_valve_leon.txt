@@ -1,0 +1,101 @@
+# Leon B puts 108's fire out with the Valve Handle (item 50) (`main_06`, 4:0) and goes for the door it frees (`main_0E`, 4:181)
+349 left
+362 up run left
+372 up run
+377 up run right
+378 up run
+383 right
+391 up run right
+399 up run
+408 up run right
+409 up run
+428 up run right
+429 up run
+432 left
+437
+439 start
+441
+476 down
+478
+487 confirm
+489
+508 confirm
+510
+1231 start
+1233
+1294 right
+1312 up run right
+1319 up run
+1335 up run left
+1336 up run
+1340 up run left
+1341 up run
+1344 up run left
+1345 up run
+1348 up run left
+1349 up run
+1351 up run left
+1352 up run
+1355 up run left
+1356 up run
+1358 up run left
+1359 up run
+1365 up run right action
+1366 up run action
+1367 up run
+1368 up
+1369 up right
+1370 up
+1371 up right
+1372 up
+1373 up right action
+1374 up action
+1375 up right
+1381 up right action
+1383 up right
+1389 up right action
+1391 up right
+1393 up
+1394 up left
+1397 up left action
+1399 up left
+1405 up left action
+1407 up left
+1413 up left action
+1415 up left
+1421 up left action
+1423 up left
+1429 up left action
+1431 up left
+1437 up left action
+1439 up left
+1445 up left action
+1447 up left
+1453 up left action
+1455 up left
+1461 up left action
+1463 up left
+1469 up left action
+1471 up left
+1477 up left action
+1479 up left
+1485 up left action
+1487 up left
+1493 up left action
+1495 up left
+1501 up left action
+1503 up left
+1509 up left action
+1511 up left
+1517 up left action
+1519 up left
+1525 up left action
+1527 up left
+1533 up left action
+1535 up left
+1541 up left action
+1543 up left
+1549 up left action
+1551 up left
+1553 right
+1554
