@@ -21010,12 +21010,13 @@ fn re2_tongue(
 }
 
 /// The mesh a character is drawn with at `joints`, where it isn't the
-/// model's own: its shaped parts, its skin bent over the joints, and the
-/// parts added to the frame.
+/// model's own: its shaped parts, its skin bent over the joints, the parts
+/// at their own sizes, and the ones added to the frame.
 fn re2_drawn_mesh(
     work: &crate::player2::Work,
     model: &Emd,
     skin: Option<&crate::joint_skin::Skin>,
+    sizes: Option<&crate::zombie2::PartSizes>,
     joints: &[anim::Mat4x3],
 ) -> Option<Arc<crate::model::Tmd>> {
     let mut shaped = re2_morphed(work, model);
@@ -21025,6 +21026,12 @@ fn re2_drawn_mesh(
         let mesh = shaped.as_deref().unwrap_or(&model.mesh);
         if let Some(bent) = skin.bent_from(mesh, &model.mesh, joints) {
             shaped = Some(Arc::new(bent));
+        }
+    }
+    if let Some(sizes) = sizes {
+        let mesh = shaped.as_deref().unwrap_or(&model.mesh);
+        if let Some(sized) = sizes.sized(mesh, joints) {
+            shaped = Some(Arc::new(sized));
         }
     }
     let mesh = shaped.as_deref().unwrap_or(&model.mesh);
@@ -26848,10 +26855,16 @@ fn render_frame_on(
                 .map_or(character.body.pos, |licker| {
                     licker.shadow_at(character.body.angle)
                 });
+            // Under part 0 as this draw left it (`MulKage` follows
+            // `Joint_trans2`), for the bodies whose `pPos` that is.
+            let zombie = character.zombie.as_ref();
+            let root = zombie.and_then(|z| z.kage_pos.and(z.drawn.first().copied().flatten()));
+            let at = root.map_or(at, |part| part.t);
             // A body's own `pPos` and `Off` (`e:set_shadow_place`).
-            let place = character.zombie.as_ref().and_then(|z| z.shadow_place);
+            let place = zombie.and_then(|z| z.shadow_place);
             let joints = game.re2.character_joints.get(slot);
             let (at, off) = re2_shadow_place(at, place, joints, kage.map(|kage| kage.off));
+            let ppos = at;
             let at = off.map_or(at, |off| kage_at(at, off, character.body.angle));
             // `Kage_work_sort`.
             if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
@@ -26867,7 +26880,10 @@ fn render_frame_on(
                 &[],
                 &character.body,
                 at,
-                (character.body.pos, character.body.radius),
+                (
+                    root.map_or(character.body.pos, |part| part.t),
+                    character.body.radius,
+                ),
                 (half_x + grown, half_z + grown),
                 crate::character2::sca_mask(character.id),
                 color,
@@ -27173,6 +27189,9 @@ fn render_frame_on(
             if local.is_empty() {
                 local = anim::joint_local_transforms(&model.skeleton, &keyframe);
                 character.work.pose_locals(&mut local);
+                if let Some(zombie) = &character.zombie {
+                    zombie.stretch_locals(&model.skeleton.children, &mut local);
+                }
             }
             let moved = anim::detach_joint(
                 &model.skeleton,
@@ -27229,7 +27248,8 @@ fn render_frame_on(
         if let Some(tongue) = re2_tongue(character, &model, &joints).filter(|_| in_view) {
             npc_tongues.push((models.len(), tongue.0, tongue.1));
         }
-        let mut shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), &joints);
+        let sizes = character.zombie.as_ref().map(|zombie| &zombie.sizes);
+        let mut shaped = re2_drawn_mesh(&character.work, &model, skin.as_ref(), sizes, &joints);
         // The draw pairs mesh object k with joint k, so a joint drawing
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
@@ -55619,12 +55639,12 @@ end
             ..Default::default()
         }];
         let mut work = crate::player2::Work::default();
-        assert_eq!(re2_drawn_mesh(&work, &model, None, &[]), None);
+        assert_eq!(re2_drawn_mesh(&work, &model, None, None, &[]), None);
         work.added_parts = 0b10;
-        let drawn = re2_drawn_mesh(&work, &model, None, &[]);
+        let drawn = re2_drawn_mesh(&work, &model, None, None, &[]);
         assert_eq!(drawn.as_deref(), Some(&added));
         work.set_morph(1, &[0x1000]);
-        let drawn = re2_drawn_mesh(&work, &model, None, &[]).unwrap();
+        let drawn = re2_drawn_mesh(&work, &model, None, None, &[]).unwrap();
         assert_eq!(drawn.objects[1].vertices, [[0x100, 0, 0]]);
         assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
     }

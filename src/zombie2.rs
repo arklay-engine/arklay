@@ -5,6 +5,8 @@
 //! This is what the scripts stand on: the routing and sight of `Root_ck`, the
 //! pushes and walls at the end of a tick, and the parts that come off the body.
 
+use crate::anim::Mat4x3;
+use crate::model::Tmd;
 use crate::objects::SuperParent;
 use crate::player2::{self, Bank, Mover, Tick, Work, direction_ck, goto};
 use crate::scd2::host::Character;
@@ -931,7 +933,8 @@ pub struct Zombie {
     last_draw: Vec<Option<player2::Matrix>>,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds an embryo's `Ground` (`Sca_ck_hit` on `kage->pPos`, part 0's
-    /// `Workm.t`) before it draws the body again.
+    /// `Workm.t`) before it draws the body again, and where it draws the
+    /// shadow of a body whose `pPos` that is: an embryo's, G1's and G2's.
     pub(crate) kage_pos: Option<[i32; 3]>,
     /// `Old_x`, `Old_y` and `Old_z` as `Game_loop`'s draw pass last wrote
     /// them: where the body was drawn, which a script's `pos_set` before the
@@ -943,6 +946,8 @@ pub struct Zombie {
     /// for a part with `Be_flg`'s `0x800`: by its parent's `Size_x`,
     /// `Size_y` and `Size_z`, 0x1000 the whole of it), and by what.
     pub(crate) stretch: Vec<(u8, [i32; 3])>,
+    /// The parts' own sizes, and which of them the draw reads.
+    pub sizes: PartSizes,
     /// Parts off the skeleton that hang on other parts of this body
     /// (`pSuper` and `pOya_parts` on one of its own, as `Em36_Init` gives
     /// G5's parts 2 to 6), in the order the draw composes them: the part,
@@ -960,6 +965,90 @@ pub struct Zombie {
     /// part (its `+0x94` pointing into that work's parts): G1's part 0x12
     /// on `enemy_work[0]`'s part 8.
     pub hung: Option<Hung>,
+}
+
+/// The parts' `Size_x`, `Size_y` and `Size_z`, and the flags of their
+/// `Be_flg` that have the draw read them, by bit.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PartSizes {
+    /// The sizes a script has set; the rest are whole (0x1000 each).
+    sizes: Vec<(u8, [i16; 3])>,
+    /// `0x400`: the part is drawn at its size, along its own axes.
+    pub drawn: u32,
+    /// `0x2000`: it is drawn at its size along the room's axes, however it is
+    /// turned. `ko_joint_trans2` tests it after `0x400` and starts again.
+    pub squashed: u32,
+    /// `0x800`: its place on its parent is scaled by the parent's size.
+    pub placed: u32,
+}
+
+impl PartSizes {
+    /// One part's `Size_x`, `Size_y` and `Size_z`.
+    pub fn of(&self, part: u8) -> [i16; 3] {
+        let own = self.sizes.iter().find(|(other, _)| *other == part);
+        own.map_or([0x1000; 3], |&(_, size)| size)
+    }
+
+    /// Set them.
+    pub fn set(&mut self, part: u8, size: [i16; 3]) {
+        match self.sizes.iter_mut().find(|(other, _)| *other == part) {
+            Some((_, own)) => *own = size,
+            None => self.sizes.push((part, size)),
+        }
+    }
+
+    /// The parts the draw gives another size than their mesh's: the part, its
+    /// size, and whether that is along the room's axes.
+    fn resized(&self) -> impl Iterator<Item = (u8, [i16; 3], bool)> + '_ {
+        self.sizes.iter().filter_map(|&(part, size)| {
+            let bit = 1_u32.checked_shl(part.into()).unwrap_or(0);
+            let squashed = self.squashed & bit != 0;
+            let read = squashed || self.drawn & bit != 0;
+            (read && size != [0x1000; 3]).then_some((part, size, squashed))
+        })
+    }
+
+    /// `mesh` as `ko_joint_trans2` (and `Jh_sort`, for a skin's part) sends
+    /// it: the vertices of each part at its size on the matrix it is drawn on
+    /// (`parts`), where only the vertices are scaled and not the light. `None`
+    /// where every part has its own size.
+    pub fn sized(&self, mesh: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
+        let mut sized: Option<Tmd> = None;
+        for (part, size, squashed) in self.resized() {
+            let part = usize::from(part);
+            let (Some(matrix), true) = (parts.get(part), part < mesh.objects.len()) else {
+                continue;
+            };
+            let size = size.map(|size| f64::from(size) / 4096.0);
+            // The part's own axes, as columns, with Y down like the vertices.
+            let turn =
+                player2::flip_y(matrix.r).map(|row| row.map(|cell| f64::from(cell) / 4096.0));
+            // A body drawn at another size has it in the matrix too.
+            let whole: f64 = (0..3).map(|row| turn[row][0] * turn[row][0]).sum();
+            let scale = |vertex: [i16; 3]| -> [i16; 3] {
+                let vertex = vertex.map(f64::from);
+                let along: [f64; 3] = if squashed && whole > 0.0 {
+                    // Into the room, scaled there, and back into the part.
+                    let room: [f64; 3] = std::array::from_fn(|row| {
+                        let at: f64 = (0..3).map(|axis| turn[row][axis] * vertex[axis]).sum();
+                        at * size[row]
+                    });
+                    std::array::from_fn(|axis| {
+                        let back: f64 = (0..3).map(|row| turn[row][axis] * room[row]).sum();
+                        back / whole
+                    })
+                } else {
+                    std::array::from_fn(|axis| vertex[axis] * size[axis])
+                };
+                along.map(|value| value.round() as i16)
+            };
+            let object = &mut sized.get_or_insert_with(|| mesh.clone()).objects[part];
+            for vertex in &mut object.vertices {
+                *vertex = scale(*vertex);
+            }
+        }
+        sized
+    }
 }
 
 /// A part hung on another work's part, at `at` there and unturned.
@@ -1012,6 +1101,7 @@ impl Zombie {
         self.thrown_draws.clear();
         self.melting.clear();
         self.running.clear();
+        self.sizes = PartSizes::default();
     }
 
     /// `Joint_trans2`'s `CompM` for a pulled arm, whose `Super` is the
@@ -1090,6 +1180,32 @@ impl Zombie {
         // `ScaleMatrix`, which divides toward zero.
         let size = self.size.map_or(0x1000, i32::from);
         turn.map(|row| row.map(|value| (i32::from(value) * size / 0x1000) as i16))
+    }
+
+    /// The parts whose place on their parent the draw scales, and by what
+    /// ([`Self::stretch`], [`PartSizes::placed`]). `children` is the
+    /// skeleton's.
+    fn stretches(&self, children: &[Vec<u8>]) -> Vec<(u8, [i32; 3])> {
+        let mut stretches = self.stretch.clone();
+        for (parent, children) in (0_u8..).zip(children) {
+            for &part in children.iter().filter(|&&part| part < 32) {
+                if self.sizes.placed & 1 << part != 0 {
+                    stretches.push((part, self.sizes.of(parent).map(i32::from)));
+                }
+            }
+        }
+        stretches
+    }
+
+    /// [`Self::stretches`] on the pose a frame draws.
+    pub fn stretch_locals(&self, children: &[Vec<u8>], local: &mut [Mat4x3]) {
+        for (part, by) in self.stretches(children) {
+            if let Some(local) = local.get_mut(usize::from(part)) {
+                for (axis, by) in local.t.iter_mut().zip(by) {
+                    *axis = by.wrapping_mul(*axis) >> 12;
+                }
+            }
+        }
     }
 
     /// The body's turn as the last draw left it in `M`, if one has.
@@ -2864,6 +2980,8 @@ impl Em<'_, '_, '_> {
     /// then, unless the room is stopped, `Damage_cnt`, the move, `Oba_ck_em`
     /// and `Sca_ck_em` (`0x400`).
     fn run_g1(&mut self) {
+        // Its shadow is on part 0; its own script finds its `Ground`.
+        self.z.kage_step(self.mover.player.pos);
         // `+0x21c`'s 8 sends `Root_ck` to the point its routine 9 chose, which
         // the script keeps in two of its fields.
         if self.mover.tick.id == G1_ID && self.z.vars[G1_FLAGS] & 8 != 0 {
@@ -2890,13 +3008,14 @@ impl Em<'_, '_, '_> {
     }
 
     /// The pose as the draw places it: turned as the body is drawn, its parts
-    /// where their parents' sizes put them ([`Zombie::stretch`]).
+    /// where their parents' sizes put them ([`Zombie::stretch`],
+    /// [`PartSizes::placed`]).
     fn drawn_tree(&self) -> player2::PoseTree {
         let turn = self
             .z
             .drawn_turn(self.mover.player.angle, self.mover.work.super_matrix);
         let mut tree = self.mover.pose_tree(turn);
-        for &(part, by) in &self.z.stretch {
+        for (part, by) in self.z.stretches(&self.mover.tick.skeleton.children) {
             tree.stretch(usize::from(part), by);
         }
         tree
@@ -4895,6 +5014,70 @@ mod tests {
         assert_eq!(zombie.melting, []);
         assert_eq!(zombie.running_parts().count(), 0);
         assert_eq!(zombie.bursting_parts().count(), 0);
+    }
+
+    /// `ko_joint_trans2` scales a part with `Be_flg`'s 0x400 along its own
+    /// axes and one with 0x2000 along the room's, however the part is turned
+    /// and whatever the body's own size; a size no flag has it read, and a
+    /// whole one, leave the mesh alone. Its normals stay.
+    #[test]
+    fn a_parts_own_size_scales_its_vertices_as_its_flag_says() {
+        let object = crate::model::TmdObject {
+            vertices: vec![[100, 40, 0], [0, 0, 80]],
+            normals: vec![[0x1000, 0, 0]; 2],
+            ..Default::default()
+        };
+        let mesh = Tmd {
+            objects: vec![object; 3],
+        };
+        // A quarter turn about z, on a body at half its size.
+        let turned = Mat4x3 {
+            r: [[0, -0x800, 0], [0x800, 0, 0], [0, 0, 0x800]],
+            t: [5, 6, 7],
+        };
+        let parts = [turned; 3];
+        let mut sizes = PartSizes::default();
+        sizes.set(1, [0x1000, 0x400, 0x2000]);
+        assert_eq!(sizes.of(1), [0x1000, 0x400, 0x2000]);
+        assert_eq!(sizes.sized(&mesh, &parts), None);
+        sizes.drawn = 0b11;
+        let sized = sizes.sized(&mesh, &parts).unwrap();
+        assert_eq!(sized.objects[1].vertices, [[100, 10, 0], [0, 0, 160]]);
+        assert_eq!(sized.objects[1].normals, mesh.objects[1].normals);
+        assert_eq!(
+            (&sized.objects[0], &sized.objects[2]),
+            (&mesh.objects[0], &mesh.objects[2])
+        );
+        // The room's height is along the part's own x.
+        sizes.squashed = 0b10;
+        let sized = sizes.sized(&mesh, &parts).unwrap();
+        assert_eq!(sized.objects[1].vertices, [[25, 40, 0], [0, 0, 160]]);
+        sizes.set(1, [0x1000; 3]);
+        assert_eq!(sizes.sized(&mesh, &parts), None);
+        // A part the mesh or the pose hasn't.
+        sizes.set(9, [0; 3]);
+        sizes.drawn = u32::MAX;
+        assert_eq!(sizes.sized(&mesh, &parts), None);
+    }
+
+    /// `Be_flg`'s 0x800 scales a part's place by its parent's size, whatever
+    /// its own, in the pose the effects read and in the one a frame draws.
+    #[test]
+    fn a_part_is_placed_by_its_parents_size() {
+        let children = [vec![1, 2], vec![3], vec![], vec![]];
+        let mut zombie = Zombie::default();
+        zombie.sizes.set(0, [0x800, 0x1000, 0]);
+        zombie.sizes.set(1, [0; 3]);
+        assert_eq!(zombie.stretches(&children), []);
+        zombie.sizes.placed = 1 << 1;
+        assert_eq!(zombie.stretches(&children), [(1, [0x800, 0x1000, 0])]);
+        let at = Mat4x3 {
+            t: [100, -7, 50],
+            ..Mat4x3::default()
+        };
+        let mut local = [at; 4];
+        zombie.stretch_locals(&children, &mut local);
+        assert_eq!(local.map(|part| part.t)[..3], [at.t, [50, -7, 0], at.t]);
     }
 
     /// The gas tank's `Workm`, composed on the alligator's jaw, is a little

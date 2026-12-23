@@ -24,9 +24,7 @@
 -- tables (0x689588, 0x68955c) that nothing in the game writes.
 --
 -- The colours and masks of the parts (the birth's, the death's and the
--- break-up's) are the trace's `zp`. The part sizes are kept only where they
--- decide the birth's draws or, in the break-up, place the parts under them.
--- The neck's turn is a third of
+-- break-up's) are the trace's `zp`. The neck's turn is a third of
 -- `Rot_neck_em_n`'s on each of parts 2 to 4 (`Neck::apply`); the wobble
 -- places every part (`FUN_004e0070`) as well as part 1's children.
 
@@ -45,8 +43,6 @@ local BRK <const> = 11 -- Part 9's `Free[0]` (`+0x98`): where the break-up is.
 local BRK_CNT <const> = 12 -- Part 9's `Timer1` (`+0x79`).
 local BRK_N <const> = 13 -- Part 9's `Timer2` (`+0x7a`).
 local BRK_T0 <const> = 14 -- Part 9's `Timer0` (`+0x84`).
-local BRK_SIZE <const> = 15 -- Part 9's `Size_y` (`+0x8e`) in state 3.
-local BRK_PART <const> = 17 -- Size_y of the part state 8 grows.
 local FLAG223 <const> = 18 -- `+0x223`: the magnum's trail, 1 to start it and 2 while it runs.
 local TRAIL <const> = 23 -- `+0x224`: the spray the trail is at.
 local TRAIL_DIR <const> = 24 -- `+0x226`: the way it was sprayed.
@@ -54,18 +50,30 @@ local SWELL <const> = 25 -- Part 1's second morph weight, once the death moves i
 local SWOLLEN <const> = 26 -- 1 once `SWELL` holds the weight.
 local SHRINK <const> = 27 -- The ticks the death's boxes have shrunk.
 local WEIGHTED <const> = 28 -- 1 once `SWAY` holds part 1's first morph weight.
--- The part sizes the birth grows, which decide its draws: part 4's `Size_x`,
--- part 2's (and 3's) `Size_x`, part 9's (to 12's) `Size_y`, part 0xd's (to
--- 0xf's) `Size_y`, part 0x10's (and 0x11's) `Size_y` and `Size_x`, and part
--- 0x12's (to 0x16's) `Size_y` and `Size_x`.
-local SIZE_4X <const> = 29
-local SIZE_2X <const> = 30
-local SIZE_9Y <const> = 31
-local SIZE_DY <const> = 32
-local SIZE_10Y <const> = 33
-local SIZE_10X <const> = 34
-local SIZE_12Y <const> = 35
-local SIZE_12X <const> = 36
+-- `Kage_work_set`'s size, both ways, and colour.
+local SHADOW <const> = 0x514
+local SHADOW_RGB <const> = 0x808080
+local STAIN <const> = 29 -- How many times the death has grown the shadow.
+
+-- The parts under the flags of `Be_flg` that have the draw read their sizes
+-- (`e:size_parts`): 0x400, 0x2000 and 0x800.
+local OWN <const> = 0x400
+local SQUASHED <const> = 0x2000
+local PLACED <const> = 0x800
+
+local function bits(first, last)
+    return (1 << last + 1) - (1 << first)
+end
+
+-- The sizes of the parts the birth grows, and the ones of them that are
+-- placed by their parent's.
+local BIRTH_SIZES <const> = {
+    { 2, 4, 0, 0x1000, 0x1000 },
+    { 9, 0xF, 0x1000, 0, 0x1000 },
+    { 0x10, 0x11, 0x400, 0xC00, 0x400 },
+    { 0x12, 0x16, 0x800, 0xC00, 0x800 },
+}
+local BIRTH_PLACED <const> = bits(3, 4) | bits(10, 12) | bits(0xE, 0xF) | bits(0x11, 0x16)
 
 -- The birth's parts: 0xd to 0xf and 4 aren't drawn (`Be_flg`'s `0x4000`)
 -- until it grows them, and the parts that grow start tinted (`Poly_rgb`
@@ -192,14 +200,14 @@ local function init(e)
     e:clip(0xC, 0, 0)
     e:joint(0x100, true)
     e:set_routine(1, 8)
-    e:set_var(SIZE_4X, 0)
-    e:set_var(SIZE_2X, 0)
-    e:set_var(SIZE_9Y, 0)
-    e:set_var(SIZE_DY, 0)
-    e:set_var(SIZE_10Y, 0xC00)
-    e:set_var(SIZE_10X, 0x400)
-    e:set_var(SIZE_12Y, 0xC00)
-    e:set_var(SIZE_12X, 0x800)
+    for _, row in ipairs(BIRTH_SIZES) do
+        local first, last, x, y, z = table.unpack(row)
+        for part = first, last do
+            e:set_part_size(part, x, y, z)
+        end
+        e:size_parts(OWN, bits(first, last), true)
+    end
+    e:size_parts(PLACED, BIRTH_PLACED, true)
     e:set_neck_flags(e:neck_flags() | 2)
 end
 
@@ -613,6 +621,20 @@ local function brighten(e, parts)
     end
 end
 
+-- Add to the sizes of parts `first` to `last`.
+local function resize(e, first, last, dx, dy, dz)
+    for part = first, last do
+        local x, y, z = e:part_size(part)
+        e:set_part_size(part, x + dx, y + dy, z + dz)
+    end
+end
+
+-- Parts `first` to `last` are as big as they get.
+local function grown(e, first, last)
+    e:size_parts(OWN, bits(first, last), false)
+    e:size_parts(PLACED, bits(first, last), false)
+end
+
 -- The growth after every step of the birth (`Timer0` is how far it is,
 -- `Timer2` where part 1's swell is in `GROW`): the sprays from parts 1, 2, 9
 -- and 0x10, and the parts growing to full size, each stopping there. A
@@ -653,33 +675,35 @@ local function grow(e)
     end
     local t2 = e:timer(2)
     if t0 > 0xE6 then
-        local size = e:var(SIZE_4X)
-        if size < 0x1000 then
-            e:set_var(SIZE_4X, i16(size - 10 + odd * 100))
+        if e:part_size(4) < 0x1000 then
+            resize(e, 4, 4, odd * 100 - 10, 0, 0)
             if t2 < 5 then
                 jitter3(e)
             end
             brighten(e, { 2, 4 })
+        else
+            grown(e, 4, 4)
         end
     end
     if t0 > 0xA0 then
         e:set_unseen_parts(e:unseen_parts() & ~(1 << 4))
-        local size = e:var(SIZE_2X)
         local vx, vy, vz
         local spray = true
-        if size < 0x1000 then
-            e:set_var(SIZE_2X, i16(size + 10 + odd * 0x46))
+        if e:part_size(2) < 0x1000 then
+            resize(e, 2, 3, odd * 0x46 + 10, 0, 0)
             vx = jitter(e)
             vz = jitter(e)
             local dir = dir_draw(e)
             e:effect(0, 8, e:rnd() * 4 + 0x1000, dir, 2, vx, 0x40, vz)
             vy = -0x40
-        elseif every8 then
-            vx = jitter(e)
-            vy = jitter(e)
-            vz = jitter(e)
         else
-            spray = false
+            grown(e, 2, 3)
+            spray = every8
+            if spray then
+                vx = jitter(e)
+                vy = jitter(e)
+                vz = jitter(e)
+            end
         end
         if spray then
             local dir = dir_draw(e)
@@ -688,10 +712,11 @@ local function grow(e)
         end
     end
     if t0 > 100 then
-        local size = e:var(SIZE_9Y)
+        local _, size = e:part_size(9)
         if size < 0x1000 then
-            e:set_var(SIZE_9Y, i16(size + GROW[t2] * 3))
+            resize(e, 9, 12, 0, GROW[t2] * 3, 0)
         else
+            grown(e, 9, 12)
             brighten(e, { 9, 10, 11, 12 })
         end
         if t2 < 0xF or every8 then
@@ -704,13 +729,14 @@ local function grow(e)
     end
     if t0 > 0x3C then
         e:set_unseen_parts(e:unseen_parts() & ~(1 << 0xD | 1 << 0xE | 1 << 0xF))
-        local size = e:var(SIZE_DY)
+        local _, size = e:part_size(0xD)
         if size < 0x1000 then
-            e:set_var(SIZE_DY, i16(size + odd * 0x50 + 0x14))
+            resize(e, 0xD, 0xF, 0, odd * 0x50 + 0x14, 0)
             if odd ~= 0 then
                 jitter3(e)
             end
         else
+            grown(e, 0xD, 0xF)
             brighten(e, { 0xD, 0xE, 0xF })
         end
         if t2 < 0xF then
@@ -719,9 +745,9 @@ local function grow(e)
     end
     if t0 > 1 then
         local flags = e:var(B21E)
-        local size = e:var(SIZE_10Y)
-        if size < 0x1000 and flags & 0x10 == 0 then
-            e:set_var(SIZE_10Y, i16(size + GROW[t2] * 3))
+        local x, y, z = e:part_size(0x10)
+        if y < 0x1000 and flags & 0x10 == 0 then
+            resize(e, 0x10, 0x11, 0, GROW[t2] * 3, 0)
             local vx = jitter(e)
             local vy = jitter(e)
             local vz = jitter(e)
@@ -729,7 +755,7 @@ local function grow(e)
             local row = row_8_or_16(e)
             e:effect(0, row, e:rnd() * 8 + 0xC18, dir, 0x10, vx, vy, vz)
         else
-            e:set_var(SIZE_10Y, 0x1000)
+            resize(e, 0x10, 0x11, 0, 0x1000 - y, 0)
             flags = flags | 0x10
             if t0 > 200 then
                 brighten(e, { 0x10, 0x11 })
@@ -738,29 +764,31 @@ local function grow(e)
         if t2 < 0xF or every8 then
             jitter3(e)
         end
-        size = e:var(SIZE_10X)
-        if size < 0x1000 and flags & 0x20 == 0 then
-            e:set_var(SIZE_10X, i16(size + GROW[t2] * 3))
+        if x < 0x1000 and flags & 0x20 == 0 then
+            resize(e, 0x10, 0x11, GROW[t2] * 3, 0, GROW[t2] * 3)
         else
-            e:set_var(SIZE_10X, 0x1000)
+            resize(e, 0x10, 0x11, 0x1000 - x, 0, 0x1000 - z)
+            grown(e, 0x10, 0x11)
             flags = flags | 0x20
         end
-        size = e:var(SIZE_12Y)
-        if size < 0x1000 and flags & 0x40 == 0 then
-            e:set_var(SIZE_12Y, i16(size + GROW[t2] * 3))
+        x, y, z = e:part_size(0x12)
+        if y < 0x1000 and flags & 0x40 == 0 then
+            resize(e, 0x12, 0x16, 0, GROW[t2] * 3, 0)
             jitter3(e)
         else
-            e:set_var(SIZE_12Y, 0x1000)
+            -- Its height takes the flags off, whatever its width.
+            resize(e, 0x12, 0x16, 0, 0x1000 - y, 0)
+            grown(e, 0x12, 0x16)
             flags = flags | 0x40
         end
         if t2 < 0xF or every8 then
             jitter3(e)
         end
-        size = e:var(SIZE_12X)
-        if size < 0x1000 and flags & 0x80 == 0 then
-            e:set_var(SIZE_12X, i16(size + 10 + odd * 0x14))
+        if x < 0x1000 and flags & 0x80 == 0 then
+            resize(e, 0x12, 0x16, odd * 0x14 + 10, 0, odd * 0x14 + 10)
         else
-            e:set_var(SIZE_12X, 0x1000)
+            resize(e, 0x12, 0x16, 0x1000 - x, 0, 0x1000 - z)
+            grown(e, 0x12, 0x16)
             flags = flags | 0x80
         end
         e:set_var(B21E, flags)
@@ -777,7 +805,7 @@ local function state_8(e)
         e:clip(0xC, 0, 7)
         e:set_timer(0, 0)
         e:set_timer(1, 1)
-        e:set_var(SIZE_4X, 0x200)
+        e:set_part_size(4, 0x200, 0x1000, 0x1000)
         local draw = e:rnd()
         e:set_timer(2, 5)
         e:set_timer(3, (draw & 7) + 7)
@@ -834,6 +862,7 @@ local function state_8(e)
         set_weight(e, 0)
         e:set_kind(e:kind() & ~0x4000)
         e:routines(1, 1, 0, 0)
+        grown(e, 0x10, 0x16)
     end
     e:set_timer(1, -i16(e:timer(1)))
     grow(e)
@@ -1002,6 +1031,7 @@ local function flinch(e)
     if e:joint(0x200) then
         e:routines(1, 1, 0, 0)
         e:set_var(HURT, e:var(HURT) & 0x7F)
+        grown(e, 2, 3)
         e:set_var(B21F, e:var(B21F) & ~0x10)
     end
     e:add_speed_xz()
@@ -1162,8 +1192,9 @@ end
 -- `FUN_0047b5b0`, `Routine_0` 3: the death, the adult's only `Joint_move2`
 -- (`J_seq2`, which eases the parts' matrices). It falls (clip 7, then 0xe), its
 -- boxes shrink and part 1 swells, then it lays the room's young (`Em_27`
--- `Type` 3, up to four bodies in the room) and throbs for 500 ticks. Not
--- ported: what only draws (the parts' sizes and the shadow's fade).
+-- `Type` 3, up to four bodies in the room) and throbs for 500 ticks. As it
+-- dies its parts go flat (the arm, if it was off, keeps the size it had
+-- grown to) and its shadow spreads and turns red.
 local function death(e)
     if e:var(B21F) & 0x20 ~= 0 then
         e:set_life(0)
@@ -1206,6 +1237,17 @@ local function death(e)
             e:clip(0xE, 0, 0x3F)
             e:set_timer(0, 0)
             e:set_timer(2, (e:rnd() & 0x1F) + 8)
+            local parts = bits(0, 0x16)
+            if e:timer(3) ~= 0 then
+                parts = parts & ~bits(9, 12)
+            end
+            for part = 0, 0x16 do
+                if parts & 1 << part ~= 0 then
+                    e:set_part_size(part, 0x1000, 0x1000, 0x1000)
+                end
+            end
+            -- Part 1, which swells, isn't squashed.
+            e:size_parts(SQUASHED, parts & ~2, true)
             e:set_timer(3, -1)
             e:sound(0xC)
         end
@@ -1225,6 +1267,24 @@ local function death(e)
             e:clip(0xF, 0, 0x3F)
         elseif t0 == 0x78 then
             e:clip(0x10, 0, 0x3F)
+        end
+        local _, height = e:part_size(0)
+        if height > 0x14 then
+            for part = 0, 0x16 do
+                local _, y = e:part_size(part)
+                if y > 0x14 then
+                    resize(e, part, part, -4, -7, -4)
+                end
+            end
+        end
+        -- The shadow's colour, until its green is 0x10.
+        local stain = e:var(STAIN)
+        local color = SHADOW_RGB + stain * 0xFF01
+        if color & 0xFF00 ~= 0x1000 then
+            stain = stain + 1
+            e:set_var(STAIN, stain)
+            e:set_shadow(SHADOW + stain * 5)
+            e:set_shadow_color(color + 0xFF01)
         end
         local weight = swell(e) + 10
         local step = throb(e, function(draw)
@@ -1266,6 +1326,9 @@ local function death(e)
             -- then 1 on part 1: `0x47bb20`).
             e:set_hidden_parts(0x7FFFFF & ~2)
             e:set_unseen_parts(0)
+            for _, flag in ipairs({ OWN, SQUASHED, PLACED }) do
+                e:size_parts(flag, bits(0, 0x16), false)
+            end
             local x, y, z = e:pos()
             for _ = 1, 4 - e:enemies() do
                 if e:spawn(0x27, 3, {}) then
@@ -1412,9 +1475,9 @@ end
 -- starts it): blood from the head in states 0 to 3, the colour's fade in 4 to
 -- 6, and the regrowth in 8. The draws are the original's. Part 9 leaves
 -- the skeleton (`Be_flg`'s 0x40) until state 6, with the parts under it, and
--- falls to the floor, where it fades as light added to the frame. The parts'
--- sizes, but for where they put the parts under them, only draw, which isn't
--- ported: they are kept where they steer the states.
+-- falls to the floor, where they go flat and fade as light added to the frame;
+-- the new ones grow from nothing, the last first, each putting the next out as
+-- it does.
 local function breakup(e)
     local flags = e:var(B21E)
     if flags & 1 ~= 0 then
@@ -1479,23 +1542,24 @@ local function breakup(e)
     elseif state == 2 or state == 3 then
         if state == 2 then
             e:set_var(BRK, 3)
-            e:set_var(BRK_SIZE, 0x1000)
-            for part = 10, 12 do
-                e:stretch_part(part, 0x1000, 0x1000, 0x1000)
+            for part = 9, 12 do
+                e:set_part_size(part, 0x1000, 0x1000, 0x1000)
             end
+            e:size_parts(SQUASHED, bits(9, 12), true)
             e:set_var(BRK_T0, 0)
         end
         e:set_var(BRK_T0, e:var(BRK_T0) + 1)
         local px, py, pz = e:loose_part(9)
         e:move_loose_part(9, px, py + 2, pz)
-        e:set_var(BRK_SIZE, i16(e:var(BRK_SIZE) - 0x28))
+        resize(e, 9, 12, 0x14, -0x28, 0x14)
         break_rgb(e, -0x10001)
         if e:var(BRK_T0) & 1 == 0 then
             local vx, vy, vz = 0x80 - e:rnd(), 0x80 - e:rnd(), 0x80 - e:rnd()
             local part = 10 + (e:rnd() & 1)
             e:effect(0, 8, e:rnd() * 4 + 0x448, 0, part, vx, vy, vz)
         end
-        if e:var(BRK_SIZE) < 0x28 then
+        local _, height = e:part_size(9)
+        if height < 0x28 then
             e:set_var(BRK, 4)
         end
     elseif state == 4 or state == 5 then
@@ -1518,12 +1582,13 @@ local function breakup(e)
             e:set_var(BRK_T0, 0)
             e:join_part(9)
             e:set_added_parts(0)
+            e:size_parts(SQUASHED, bits(9, 12), false)
+            e:size_parts(OWN, bits(9, 12), true)
+            e:size_parts(PLACED, bits(10, 12), true)
             for _, part in ipairs(BRK_PARTS) do
+                e:hold_part_turn(part, false)
                 e:set_part_rgb(part, 0x508050)
-                if part ~= 9 then
-                    e:hold_part_turn(part, false)
-                    e:stretch_part(part, 0x1000, 0, 0x1000)
-                end
+                e:set_part_size(part, 0x1000, 0, 0x1000)
             end
         end
         if e:var(BRK_T0) == 0xFF then
@@ -1531,7 +1596,6 @@ local function breakup(e)
             e:set_var(BRK_N, 4)
             e:set_var(BRK_T0, 0)
             e:set_var(BRK_CNT, 1)
-            e:set_var(BRK_PART, 0)
         end
     elseif state == 8 then
         local t0 = (e:var(BRK_T0) + 1) & 0xFFFF
@@ -1546,22 +1610,21 @@ local function breakup(e)
             break_rgb(e, 0x80008)
         end
         local cnt = i8(e:var(BRK_CNT))
-        -- The part that grows, and the one it places by its `Size_y`.
-        local below = e:var(BRK_N) + 9
-        local size = i16(e:var(BRK_PART) + (cnt + 2) * 0x78)
-        e:set_var(BRK_CNT, (-cnt) & 0xFF)
-        if below < 0xD then
-            e:stretch_part(below, 0x1000, size < 0x1000 and size or 0x1000, 0x1000)
-        end
-        if size > 0x1000 then
-            e:set_var(BRK_PART, 0)
+        e:set_var(BRK_CNT, -cnt & 0xFF)
+        -- The part that grows.
+        local part = e:var(BRK_N) + 8
+        local x, y, z = e:part_size(part)
+        y = i16(y + (cnt + 2) * 0x78)
+        if y > 0x1000 then
+            y = 0x1000
+            e:size_parts(OWN, 1 << part, false)
+            e:size_parts(PLACED, 1 << part + 1, false)
             e:set_var(BRK_N, e:var(BRK_N) - 1)
             if e:var(BRK_N) == 0 then
                 e:set_var(BRK, 9)
             end
-        else
-            e:set_var(BRK_PART, size)
         end
+        e:set_part_size(part, x, y, z)
     end
 end
 

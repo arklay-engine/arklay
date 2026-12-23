@@ -3352,6 +3352,9 @@ pub fn pose_joints(
         matrix.t = character.body.pos;
         let mut local = crate::anim::joint_local_transforms(&model.skeleton, &keyframe);
         character.work.pose_locals(&mut local);
+        if let Some(zombie) = &character.zombie {
+            zombie.stretch_locals(&model.skeleton.children, &mut local);
+        }
         let joints = crate::anim::joint_matrices_from_locals(&model.skeleton, &local, &matrix, &[]);
         return Some((joints, keyframe));
     }
@@ -3379,6 +3382,9 @@ pub fn pose_joints(
     }
     let mut local = crate::anim::joint_local_transforms(&model.skeleton, &keyframe);
     character.work.pose_locals(&mut local);
+    if let Some(zombie) = &character.zombie {
+        zombie.stretch_locals(&model.skeleton.children, &mut local);
+    }
     let joints = crate::anim::joint_matrices_from_locals(&model.skeleton, &local, &matrix, &[]);
     Some((joints, keyframe))
 }
@@ -7906,6 +7912,8 @@ pub(crate) mod tests {
         template.work.held_turns = vec![(2, [[0; 3]; 3])];
         let zombie = template.zombie.as_mut().unwrap();
         zombie.stretch = vec![(3, [0; 3])];
+        zombie.sizes.set(4, [0; 3]);
+        zombie.sizes.squashed = 0x3FF;
         let parent = template.clone();
         let spawn = crate::zombie2::Spawn {
             slot: 1,
@@ -7929,6 +7937,7 @@ pub(crate) mod tests {
         assert_eq!(embryo.work.held_turns, []);
         let zombie = embryo.zombie.as_ref().unwrap();
         assert_eq!(zombie.stretch, []);
+        assert_eq!(zombie.sizes, crate::zombie2::PartSizes::default());
     }
 
     /// `Sce_em_set` seeds the turn with the work's number plus 2 (in 0 to

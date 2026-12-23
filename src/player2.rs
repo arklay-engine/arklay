@@ -818,6 +818,12 @@ pub const fn character_shadow(id: u8) -> (i32, i32) {
         0x22 | 0x24 => (0x44C, 0x352),
         // `MrX_init`'s, and the Super Tyrant's (`FUN_00480ad0`).
         0x2A | 0x2B => (0x226, 0x2EE),
+        // `FUN_004742e0`'s and `FUN_004771d0`'s, and G1's and G2's
+        // (`FUN_0048a540`, `FUN_004903f0`).
+        0x27 => (400, 300),
+        0x28 => (0x514, 0x514),
+        0x30 => (0x320, 0x2BC),
+        0x31 => (0x384, 0x320),
         // The giant moth's and its larvae's (`FUN_004acd70`'s `0x57807D0`,
         // `FUN_004b03d0`'s `0xC801F4`).
         0x3A => (0x7D0, 0x578),
@@ -10572,6 +10578,16 @@ fn shove_knocks(at_em_flg: u16, timer1: u16) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `Kage_work_set`'s `Half_x` and `Half_z` where each G's init writes
+    /// them: `0x12C0190`, `0x5140514`, `0x2BC0320` and `0x3200384`.
+    #[test]
+    fn the_gs_shadows_have_their_own_sizes() {
+        assert_eq!(character_shadow(0x27), (400, 300));
+        assert_eq!(character_shadow(0x28), (1300, 1300));
+        assert_eq!(character_shadow(0x30), (800, 700));
+        assert_eq!(character_shadow(0x31), (900, 800));
+    }
 
     /// `forced_keys`: an enemy's write of `Key` reaches this move's pad and
     /// no later one; a dropped fire takes the action with it (one bit in
