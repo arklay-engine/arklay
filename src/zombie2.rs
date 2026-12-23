@@ -1977,6 +1977,13 @@ pub fn water_ck(areas: &[WaterArea], x: i32, z: i32) -> i16 {
 }
 
 impl World<'_> {
+    /// The player's `Cdir_y` as this body reads it: what it has itself
+    /// written this tick ([`Self::turn_player`]), which the original stores
+    /// at once, or the facing it found.
+    pub(crate) fn player_facing(&self) -> u16 {
+        self.turn_player.unwrap_or(self.player_angle)
+    }
+
     /// `Set_enemy_work(id)`: a dead work of the id, else a new one past the last
     /// in play, copied from the last of the id. `None` with neither.
     pub fn set_enemy_work(&mut self, id: u8) -> Option<(usize, bool)> {
@@ -3644,7 +3651,7 @@ impl Em<'_, '_, '_> {
     fn cdir_player(&mut self) -> bool {
         let mine = self.mover.player.angle;
         self.world
-            .player_angle
+            .player_facing()
             .wrapping_sub(mine)
             .wrapping_add(0x400)
             & 0xFFF
@@ -3798,7 +3805,11 @@ impl Em<'_, '_, '_> {
         };
         if arm.done {
             let turn = if arm.behind { 0 } else { 0x800u16 };
-            let rest = [0, self.world.player_angle.wrapping_add(turn) as i16, -0x400];
+            let rest = [
+                0,
+                self.world.player_facing().wrapping_add(turn) as i16,
+                -0x400,
+            ];
             let facing = self.mover.player.angle;
             // `Parts_down` starts from `Workm` as the last draw left it.
             let world = arm.world;

@@ -2768,18 +2768,25 @@ fn enemy_spl_root_ck_sys(game: &mut GameState, room: &RoomState, slot: usize, lo
 /// room's load and its last pass (`pending_place`) the player is already where
 /// the door, a script's `pos_set` or a driver's warp put them, which the port
 /// applies only once the scripts' pass ends.
+///
+/// An enemy that turns the player (a hold's `DAT_00989f66 = Cdir_y + 0x800`)
+/// writes the player's `Cdir_y` at once, and `Game_loop` runs the bodies in
+/// slot order with the player last: a body in a later slot reads the new
+/// angle on the same tick. The port keeps that turn in `turn_to` until every
+/// body has run, so it is the facing from the write on, over a placing's too.
 fn player_at(game: &GameState, pending_place: bool) -> ([i32; 3], u16) {
     let (player, player_angle) = game
         .entities
         .first()
         .map_or(([0; 3], 0), |p| (p.pos, p.angle));
+    let turned = game.re2.player.turn_to;
     if !pending_place {
-        return (player, player_angle);
+        return (player, turned.unwrap_or(player_angle));
     }
     let pending = &game.re2.pending_player;
     (
         pending.pos.unwrap_or(player),
-        pending.angle.unwrap_or(player_angle),
+        turned.or(pending.angle).unwrap_or(player_angle),
     )
 }
 
@@ -4664,6 +4671,110 @@ pub(crate) mod tests {
         run_load_stop_with(&mut game, &room, &pack, None, |_| Some(model.clone()));
         let character = game.re2.characters.0[0].as_deref().unwrap();
         assert_eq!(character.work.dest, [3000, 4000]);
+    }
+
+    /// An enemy's turn of the player is the player's `Cdir_y` from that
+    /// write on (`Game_loop` runs the slots in order, the player last): the
+    /// body in the next slot reads it on the same tick, though the port puts
+    /// it on the player only once every body has run (#1096).
+    #[test]
+    fn a_later_body_reads_the_angle_an_earlier_one_turned_the_player_to() {
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        for (id, script) in [
+            ("2c", "function update(e) e:set_player_angle(0x900) end"),
+            ("3e", "function update(e) e:set_angle(e:player_angle()) end"),
+        ] {
+            let path = format!("enemy/{id}/enemy.lua");
+            writer.add(&path, script.as_bytes().to_vec()).unwrap();
+        }
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let placed = |id: u8| {
+            let mut body = sherry(0x4000);
+            body.id = id;
+            body.model = id;
+            body.partner = None;
+            body.work.routine = [1, 0, 0, 0];
+            body
+        };
+        let mut holder = placed(crate::zombie2::EM2C_ID);
+        let mut reader = placed(crate::zombie2::EM3E_ID);
+        let mut game = GameState::default();
+        game.entities[0].angle = 0x100;
+        let room = RoomState::default();
+        for (slot, body) in [&mut holder, &mut reader].into_iter().enumerate() {
+            let mut zombie = crate::zombie2::Zombie::default();
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                Some(&mut lua),
+                body,
+                &mut zombie,
+                slot,
+                &model,
+                false,
+                false,
+            );
+        }
+        assert_eq!(game.re2.player.turn_to, Some(0x900));
+        assert_eq!(
+            game.entities[0].angle, 0x100,
+            "the player's own, until the pass ends"
+        );
+        assert_eq!(reader.body.angle, 0x900, "what the holder wrote");
+        // A walker's ripples take the same heading (`Tick::player_angle`),
+        // and in a load's pass the turn lands on the door's placing.
+        let tick = tick_of(&room, &game, &reader, 1, &model, None, &[], false);
+        assert_eq!(tick.player_angle, Some(0x900));
+        game.re2.pending_player.angle = Some(0xA00);
+        assert_eq!(player_at(&game, true).1, 0x900);
+        game.re2.player.turn_to = None;
+        assert_eq!(player_at(&game, true).1, 0xA00);
+        assert_eq!(player_at(&game, false).1, 0x100);
+    }
+
+    /// The body that turns the player reads its own write for the rest of its
+    /// routine, as the original's reads the `Cdir_y` it has just stored:
+    /// Mr. X's backhand (`FUN_0047e9e0`) turns the player with `Goto00` and
+    /// then asks `Cdir_ck` which way he now faces (#1096).
+    #[test]
+    fn a_body_reads_the_angle_it_turned_the_player_to() {
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        let script = "function update(e)
+            e:set_player_angle(0x900)
+            e:set_angle(e:player_angle())
+        end";
+        writer
+            .add("enemy/2c/enemy.lua", script.as_bytes().to_vec())
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut body = sherry(0x4000);
+        body.id = crate::zombie2::EM2C_ID;
+        body.model = body.id;
+        body.partner = None;
+        body.work.routine = [1, 0, 0, 0];
+        let mut game = GameState::default();
+        game.entities[0].angle = 0x100;
+        let (room, mut zombie) = (RoomState::default(), crate::zombie2::Zombie::default());
+        let lua = Some(&mut lua);
+        let _ = run_zombie(
+            &mut game,
+            &room,
+            &pack,
+            lua,
+            &mut body,
+            &mut zombie,
+            0,
+            &model,
+            false,
+            false,
+        );
+        assert_eq!(game.re2.player.turn_to, Some(0x900));
+        assert_eq!(body.body.angle, 0x900, "its own write, not 0x100");
     }
 
     /// `Snd_se_walk` heads a walker's ripples by the player's `Cdir_y`, so a

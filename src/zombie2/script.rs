@@ -749,7 +749,7 @@ impl UserData for Api {
             let [x, _, z] = em.mover.player.pos;
             let [from_x, _, from_z] = em.world.player;
             let target = direction_ck(from_x, from_z, x, z);
-            Ok(turn_within(em.world.player_angle, target, rate))
+            Ok(turn_within(em.world.player_facing(), target, rate))
         });
         methods.add_method_mut("cdir_player", |_, e, ()| Ok(e.em().cdir_player()));
 
@@ -774,7 +774,7 @@ impl UserData for Api {
             e.em().world.pl.die_start = true;
             Ok(())
         });
-        methods.add_method_mut("player_angle", |_, e, ()| Ok(e.em().world.player_angle));
+        methods.add_method_mut("player_angle", |_, e, ()| Ok(e.em().world.player_facing()));
         methods.add_method_mut("pl_routine", |_, e, index: i64| {
             Ok(e.em().world.pl.routine[routine_index(index)?])
         });
@@ -1497,7 +1497,7 @@ impl UserData for Api {
         // `Goto01` and `Goto00` on the player, from where this tick has turned it.
         methods.add_method_mut("player_goto_angle", |_, e, (to, rate): (i64, i32)| {
             let world = &mut *e.em().world;
-            let angle = world.turn_player.unwrap_or(world.player_angle);
+            let angle = world.player_facing();
             world.turn_player = Some(player2::goto(angle, to as u16, rate));
             Ok(())
         });
@@ -1505,7 +1505,7 @@ impl UserData for Api {
             "player_goto_point",
             |_, e, (x, z, rate): (i32, i32, i32)| {
                 let world = &mut *e.em().world;
-                let angle = world.turn_player.unwrap_or(world.player_angle);
+                let angle = world.player_facing();
                 let [from_x, _, from_z] = world.player;
                 let target = direction_ck(from_x, from_z, x, z);
                 world.turn_player = Some(player2::goto(angle, target, rate));
