@@ -9186,7 +9186,7 @@ impl Matrix {
                 let sum: i32 = (0..3)
                     .map(|k| i32::from(self.m[row][k]).wrapping_mul(child.t[k]))
                     .fold(0, i32::wrapping_add);
-                (sum >> 12) + self.t[row]
+                (sum >> 12).wrapping_add(self.t[row])
             }),
         }
     }
