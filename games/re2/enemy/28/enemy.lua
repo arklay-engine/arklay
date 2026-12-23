@@ -19,13 +19,14 @@
 -- state 1 and `Type` 0 (the room's other adult, with `Routine_3`'s 1 set), and
 -- a `Type` 0 `Type`'s `0x4000` and the birth (state 8).
 --
--- Not ported: the other `Type`s of `FUN_00477870`, `Routine_0` 4, the hit
--- effects of the weapons from 9 on but the acid round's (0xB), and the
--- break-up's part colours (`FUN_0047ab00`, parts 9 to 0xc; #1117). The
--- birth's and the death's colours and parts are ported: the trace's `zp`
--- shows them. The part sizes are kept only where they decide the birth's
--- draws. The move's effects
--- keep their `Rnd` draws but are not made. The neck's turn is a third of
+-- Nothing reaches `Routine_0` 4 (`FUN_0047bc80`) or `FUN_00477870`'s `Type`
+-- 1 (0x4778c0, the only other), which the init has made a 0: both call through
+-- tables (0x689588, 0x68955c) that nothing in the game writes.
+--
+-- Not ported: the break-up's part colours (`FUN_0047ab00`, parts 9 to 0xc;
+-- #1117). The birth's and the death's colours and parts are ported: the
+-- trace's `zp` shows them. The part sizes are kept only where they decide the
+-- birth's draws. The neck's turn is a third of
 -- `Rot_neck_em_n`'s on each of parts 2 to 4 (`Neck::apply`); the wobble
 -- places every part (`FUN_004e0070`) as well as part 1's children.
 
@@ -416,8 +417,12 @@ local function state_3(e)
             end
         end
     end
+    -- The claw trails blood (kind 0, row 1) from part 0xC on the four ticks
+    -- from the hit, less each tick.
     if e:timer(0) ~= 0 and e:timer(1) ~= 0 then
-        e:set_timer(1, e:timer(1) - 1)
+        local left = e:timer(1) - 1
+        e:set_timer(1, left)
+        e:effect(0, 1, left * 200 + 0x818, 0, 0xC, 0, 0, 0)
     end
 end
 
@@ -466,9 +471,9 @@ local function state_6(e)
     end
     t0 = i16(e:timer(0))
     if t0 < 0x3C and t0 & 0xF == 0 then
-        e:rnd()
-        e:rnd()
-        e:effect(1, 5, 0x1000, i16(e:angle()), 4, 0, 0, 0)
+        local x = 0x80 - e:rnd()
+        local z = 0x80 - e:rnd()
+        e:effect(0, 0x15, 0x1000, i16(e:angle()), 4, x, 0, z)
     end
     e:set_timer(0, (t0 - 1) & 0xFFFF)
     if t0 == 0 then
@@ -908,15 +913,76 @@ local function shake(e, mask)
     end
 end
 
--- `FUN_00479f50`: an acid round's hit smokes on parts 2, 0, 5 and 16 (kind 4,
--- row 0xF, on each part's `Workm` with no offset), each sized `Rnd * 4` over
--- its base, turned as the adult faces.
-local ACID_PARTS <const> = { { 2, 0x17D0 }, { 0, 0x1FA0 }, { 5, 0x1000 }, { 16, 0x1000 } }
+-- The fire and smoke a weapon's hit starts on the adult's parts: each row a
+-- part, its size's base, and the effect's kind and row (5 and 4 a flame, 4 and
+-- 0xF smoke), in the original's order.
+local GRENADE_FIRE <const> = { -- `FUN_0047a030`
+    { 2, 0x1FA0, 5, 4 }, { 0, 0x13E8, 5, 4 }, { 16, 0x1000, 5, 4 },
+    { 2, 0x1000, 4, 0xF }, { 0, 0x1000, 4, 0xF }, { 13, 0xC18, 4, 0xF },
+}
+local FLAME_FIRE <const> = { -- `FUN_00479e70`
+    { 2, 0x1FA0, 5, 4 }, { 0, 0x1FA0, 5, 4 }, { 5, 0x17D0, 5, 4 }, { 16, 0x17D0, 5, 4 },
+}
+local ACID_SMOKE <const> = { -- `FUN_00479f50`
+    { 2, 0x17D0, 4, 0xF }, { 0, 0x1FA0, 4, 0xF }, { 5, 0x1000, 4, 0xF }, { 16, 0x1000, 4, 0xF },
+}
+local ROCKET_FIRE <const> = { -- `FUN_0047a170`
+    { 2, 0x3328, 5, 4 }, { 0, 0x3E58, 5, 4 }, { 16, 0x3328, 5, 4 }, { 10, 0x2770, 5, 4 },
+    { 3, 0x17D0, 5, 4 }, { 9, 0x2770, 5, 4 }, { 5, 0x2770, 5, 4 },
+    { 2, 0x17D0, 4, 0xF }, { 0, 0x17D0, 4, 0xF }, { 13, 0x17D0, 4, 0xF }, { 9, 0x17D0, 4, 0xF },
+}
+local SPARK_SMOKE <const> = { { 2, 0x17D0, 4, 0xF }, { 0, 0x1FA0, 4, 0xF } } -- `FUN_0047a3c0`'s last two
 
-local function acid(e)
-    for _, part in ipairs(ACID_PARTS) do
-        e:effect(4, 0xF, e:rnd() * 4 + part[2], i16(e:angle()), part[1], 0, 0, 0)
+-- Starts `list`'s effects, each on its part's `Workm` with no offset, sized
+-- `Rnd * 4` over its base and turned as the adult faces.
+local function burn(e, list)
+    for _, fire in ipairs(list) do
+        e:effect(fire[3], fire[4], e:rnd() * 4 + fire[2], i16(e:angle()), fire[1], 0, 0, 0)
     end
+end
+
+-- `FUN_0047a3c0`: the spark shot's sparks (kind 6, row 0), seven of them within
+-- 0x80 of parts 0, 1, 9, 5 and 3, the first on each of 0 and 1 0x368 to 0x467 above
+-- it, with smoke on parts 2 and 0 when `smoke` is set.
+local SPARKS <const> = {
+    { 0, 0x17D0, -0x368 }, { 0, 0x17D0, 0x80 }, { 1, 0x1BB8, -0x368 }, { 1, 0x1BB8, 0x80 }, { 9, 0x13E8, 0x80 },
+    { 5, 0x13E8, 0x80 }, { 3, 0x13E8, 0x80 },
+}
+
+local function sparks(e, smoke)
+    for _, spark in ipairs(SPARKS) do
+        local x = 0x80 - e:rnd()
+        local y = spark[3] - e:rnd()
+        local z = 0x80 - e:rnd()
+        e:effect(6, 0, e:rnd() * 8 + spark[2], i16(e:angle()), spark[1], x, y, z)
+    end
+    if smoke then
+        burn(e, SPARK_SMOKE)
+    end
+end
+
+-- What the weapon that hits or kills starts on the adult. The flamethrower's
+-- fire (0x10), which a hit starts again only every 0x2D ticks, is the callers'.
+local function weapon_fire(e, weapon)
+    if weapon == 9 then
+        burn(e, GRENADE_FIRE)
+    elseif weapon == 0x11 then
+        burn(e, ROCKET_FIRE)
+    elseif weapon == 0xA then
+        burn(e, FLAME_FIRE)
+    elseif weapon == 0xB then
+        burn(e, ACID_SMOKE)
+    elseif weapon == 0xE then
+        sparks(e, true)
+    end
+end
+
+-- `Cdir_y += part 0's Cdir_y`, which is then 0: the turn the walk's frame left
+-- on the root goes to the body, and the flinch's clip blends from none.
+local function take_root_turn(e)
+    local _, y = e:part_rot(0)
+    e:set_angle((e:angle() + y) & 0xFFFF)
+    e:turn_part(0, 0, -y, 0)
 end
 
 -- `FUN_0047b240`: the flinch of a hit that most weapons start.
@@ -924,9 +990,7 @@ local function flinch(e)
     local sub = e:routine(2)
     e:set_var(HURT, e:var(HURT) | 0x82)
     if sub == 0 then
-        -- `Cdir_y += part 0's Cdir_y`: the turn the walk's frame left on the root.
-        local _, root_turn = e:part_rot(0)
-        e:set_angle((e:angle() + root_turn) & 0xFFFF)
+        take_root_turn(e)
         e:clip(6, 0, 7)
         e:set_routine(2, 1)
         e:set_neck_flags(e:neck_flags() & ~2)
@@ -951,9 +1015,12 @@ end
 -- clip 6 as `FUN_0047b240` does (a rocket's hit smoking as an acid round's,
 -- `FUN_00479f50`), then on clip 0xA with smoke on parts 9, 13, 3 and 1 (kind
 -- 4, row 0xF, sized `Rnd * 4` over 0x17D0, 0x1FA0, 0x1000 and 0x1000), and
--- walks again; it shakes every fourth frame. The spark shot's sparks
--- (`FUN_0047a3c0`) aren't ported.
-local HEAVY_PARTS <const> = { { 9, 0x17D0 }, { 13, 0x1FA0 }, { 3, 0x1000 }, { 1, 0x1000 } }
+-- walks again; it shakes every fourth frame. Hit by the spark shot, it also
+-- throws sparks (`FUN_0047a3c0`) on every fourth frame of the first clip,
+-- before it moves, and once more, with smoke, as the second starts.
+local HEAVY_SMOKE <const> = {
+    { 9, 0x17D0, 4, 0xF }, { 13, 0x1FA0, 4, 0xF }, { 3, 0x1000, 4, 0xF }, { 1, 0x1000, 4, 0xF },
+}
 
 local function heavy_flinch(e)
     local sub = e:routine(2)
@@ -962,22 +1029,26 @@ local function heavy_flinch(e)
         e:clip(6, 0, 7)
         e:set_neck_flags(e:neck_flags() & ~2)
         e:set_routine(2, 1)
-        local _, root_turn = e:part_rot(0)
-        e:set_angle((e:angle() + root_turn) & 0xFFFF)
+        take_root_turn(e)
         if e:routine(1) == 0x11 then
-            acid(e)
+            burn(e, ACID_SMOKE)
         end
         e:set_var(B21F, e:var(B21F) | 0x10)
         sub = 1
     end
     if sub == 1 then
+        local spark = e:routine(1) == 0xE
+        if spark and e:move_cnt() & 3 == 0 then
+            sparks(e, false)
+        end
         e:spd()
         if e:joint(0x200) then
             e:set_neck_flags(e:neck_flags() & ~2)
             e:clip(0xA, 0, 0x3F)
             e:set_routine(2, 2)
-            for _, part in ipairs(HEAVY_PARTS) do
-                e:effect(4, 0xF, e:rnd() * 4 + part[2], i16(e:angle()), part[1], 0, 0, 0)
+            burn(e, HEAVY_SMOKE)
+            if spark then
+                sparks(e, true)
             end
         end
         e:add_speed_xz()
@@ -1088,9 +1159,7 @@ end
 -- (`J_seq2`, which eases the parts' matrices). It falls (clip 7, then 0xe), its
 -- boxes shrink and part 1 swells, then it lays the room's young (`Em_27`
 -- `Type` 3, up to four bodies in the room) and throbs for 500 ticks. Not
--- ported: the weapons that start their own effects (`Routine_1` 9, 10, 14,
--- 16 and 17; the acid round's, 11, is), and what only draws (the parts' sizes and colours, the
--- shadow's fade).
+-- ported: what only draws (the parts' sizes and the shadow's fade).
 local function death(e)
     if e:var(B21F) & 0x20 ~= 0 then
         e:set_life(0)
@@ -1116,11 +1185,12 @@ local function death(e)
             e:set_timer(3, 1)
             e:set_var(B21E, e:var(B21E) & ~2)
         end
-        if weapon == 0xB then
-            acid(e)
-        end
+        weapon_fire(e, weapon)
         if (weapon == 5 or weapon == 6) and e:var(FLAG223) == 0 then
             e:set_var(FLAG223, 1)
+        end
+        if weapon == 0x10 then
+            burn(e, FLAME_FIRE)
         end
         e:set_var(B21F, e:var(B21F) | 0x40)
         sub = 1
@@ -1246,8 +1316,10 @@ local function hit(e)
                 e:set_var(MARK, 0)
             end
         end
-        if weapon == 0xB then
-            acid(e)
+        weapon_fire(e, weapon)
+        if weapon == 0x10 and e:var(SINGLE) == 0 then
+            burn(e, FLAME_FIRE)
+            e:set_var(SINGLE, 0x2D)
         end
         if (weapon == 5 or weapon == 6) and e:var(FLAG223) == 0 then
             e:set_var(FLAG223, 1)

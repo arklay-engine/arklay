@@ -1,0 +1,84 @@
+# the G adult under a launcher (oracle/re2-regress.d/em27_weapons.toml): EQUIP the weapon in slot 2 from the status screen as play begins
+# (so that Pl_weapon_ch loads its own clips), then from 480 aim and fire every 40 ticks
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim
+510 aim fire
+515 aim
+550 aim fire
+555 aim
+590 aim fire
+595 aim
+630 aim fire
+635 aim
+670 aim fire
+675 aim
+710 aim fire
+715 aim
+750 aim fire
+755 aim
+790 aim fire
+795 aim
+830 aim fire
+835 aim
+870 aim fire
+875 aim
+910 aim fire
+915 aim
+950 aim fire
+955 aim
+990 aim fire
+995 aim
+1030 aim fire
+1035 aim
+1070 aim fire
+1075 aim
+1110 aim fire
+1115 aim
+1150 aim fire
+1155 aim
+1190 aim fire
+1195 aim
+1230 aim fire
+1235 aim
+1270 aim fire
+1275 aim
+1310 aim fire
+1315 aim
+1350 aim fire
+1355 aim
+1390 aim fire
+1395 aim
+1430 aim fire
+1435 aim
+1470 aim fire
+1475 aim
+1510 aim fire
+1515 aim
+1550 aim fire
+1555 aim
+1590 aim fire
+1595 aim
+1630 aim fire
+1635 aim
+1670 aim fire
+1675 aim
+1710 aim fire
+1715 aim
+1750 aim fire
+1755 aim
+1790 aim fire
+1795 aim
+1830 aim fire
+1835 aim
+1870 aim fire
+1875 aim
+1880

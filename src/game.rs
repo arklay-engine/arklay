@@ -3884,7 +3884,8 @@ pub struct GameState {
     /// held ([`crate::heap2`]), which a run that didn't load its rooms in
     /// order from a new game doesn't know; each entry is used once, and it
     /// wins over the heap's. Slot 255 is the partner's work, which
-    /// `Spl_Init` leaves the same way.
+    /// `Spl_Init` leaves the same way. A new work of `Set_enemy_work`'s takes
+    /// its slot's entry too; a dead one it takes back keeps its own `Dest`.
     pub re2_enemy_dest: Vec<(u16, usize, [i16; 2])>,
     /// `Work_buffer`, as far as the files the original loads into it tell
     /// ([`crate::heap2`]): what a new enemy work's memory holds.
@@ -3894,7 +3895,8 @@ pub struct GameState {
     /// A setup script's `Spd_x`, `Spd_y` and `Spd_z` for the next zombie a
     /// room's `sce_em_set` puts in a slot (`set_re2_enemy_speed`), as
     /// `re2_enemy_dest` gives `Dest`: `Sce_em_set` leaves the speeds as the
-    /// work's memory held them. Each entry is used once.
+    /// work's memory held them, and so does `Set_enemy_work`. Each entry is
+    /// used once.
     pub re2_enemy_speed: Vec<(u16, usize, [i16; 3])>,
     /// A setup script's `D_life_u` for the next character (an id of 0x40 or
     /// more) a room's `sce_em_set` puts in a slot (`set_re2_enemy_life_u`):

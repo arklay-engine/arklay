@@ -2526,6 +2526,20 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        // `Esp_call` on the work's own `M`, which the effect keeps.
+        methods.add_method_mut(
+            "body_effect",
+            |_, e, (kind, row, size, dir, x, y, z): (u8, u8, u16, i16, i32, i32, i32)| {
+                let call = super::EffectCall {
+                    kind,
+                    row,
+                    size,
+                    dir,
+                };
+                e.em().effect_on_root(call, [x, y, z]);
+                Ok(())
+            },
+        );
         // `Esp_call` on part `part`'s `Workm` once the routine has written
         // this tick's pose of part `from` over it, moved to `at` if it's given.
         methods.add_method_mut(
@@ -4989,6 +5003,7 @@ mod tests {
         w.spd = SPEED or w.spd
         w.move_no, w.move_cnt, w.hokan, w.xz, w.hidden, w.shadow = 0, 0, 0, 0, 0, -1
         w.unseen = UNSEEN or 0
+        w.be = BE or w.be
         w.rot_by = -1
         w.oba = -1
         function e:set_oba_count(n) w.oba = n end
@@ -5022,6 +5037,9 @@ mod tests {
         function e:rot_apply(ax, ay, az, x, y, z) w.rot_by = ay; return x, y, z end
         function e:pl_damage_cnt() return PL_DC or 0 end
         function e:effect() w.blown = w.blown + 1 end
+        function e:body_effect() w.bloods = w.bloods + 1 end
+        w.size = -1
+        function e:set_size(v) w.size = v end
         function e:kill() w.be = 0; w.r = { [0] = 0, 0, 0, 0 }; w.died = 1 end
         for _, name in ipairs({ 'set_damage_cnt', 'set_damage_no', 'set_atd', 'spd' }) do
             e[name] = function() end
@@ -5079,13 +5097,14 @@ mod tests {
                  died = w.died, move_no = w.move_no, move_cnt = w.move_cnt,
                  hokan = w.hokan, frame = w.frame, clips = #w.clips, xz = w.xz,
                  hidden = w.hidden, unseen = w.unseen, shadow = w.shadow, rot_by = w.rot_by,
-                 oba = w.oba, part0 = w.part_rgb[0] or -1, part9 = w.part_rgb[9] or -1 }}"
+                 oba = w.oba, part0 = w.part_rgb[0] or -1, part9 = w.part_rgb[9] or -1,
+                 size = w.size }}"
         ))
         .eval::<mlua::Table>()
         .map(|table| {
             let fields = "r0 r1 r2 r3 life be kind angle spd spd_y timer0 timer1 timer2 \
                 timer3 drawn h0 h5 rgb pos_x pos_y effects squash_effects died move_no \
-                move_cnt hokan frame clips xz hidden unseen shadow rot_by oba part0 part9"
+                move_cnt hokan frame clips xz hidden unseen shadow rot_by oba part0 part9 size"
                 .split_whitespace()
                 .map(|name| (name.to_string(), table.get::<i64>(name).unwrap()))
                 .collect();
@@ -5168,6 +5187,26 @@ mod tests {
         assert_eq!(routines(&template), (1, 0, 0, 0));
     }
 
+    /// `FUN_00476060`'s last tick of growing (`Routine_2` 5, `Timer0` out)
+    /// takes `Be_flg`'s 0x800 off with `Size` still short of 0x1000: the
+    /// embryo is drawn at its full size from then on.
+    #[test]
+    fn a_spat_embryo_done_growing_is_drawn_whole() {
+        let growing = |timer: u8| {
+            let setup = format!(
+                "ROUTINES = {{ [0] = 1, 6, 5, 0 }}; VARS = {{ [11] = 0xF00 }}
+                 BE = 0x4400803; TIMERS = {{ [0] = {timer}, 1, 0, 0 }}"
+            );
+            run_embryo(0x2002, &[1; 8], 1, &setup)
+        };
+        let embryo = growing(1);
+        assert_eq!((embryo.get("size"), embryo.get("r1")), (0xF30, 6));
+        assert_ne!(embryo.get("be") & 0x800, 0);
+        let embryo = growing(0);
+        assert_eq!((embryo.get("size"), embryo.get("r1")), (0x1000, 1));
+        assert_eq!(embryo.get("be") & 0x800, 0);
+    }
+
     /// A `Type` 2 (`FUN_004742e0`) is drawn with parts 0, 2 and 3 only;
     /// its ride (`FUN_00476060`) shows part 1 at `Timer2` 0x3c and the rest
     /// as it drops. Part 0's drawn place is where its `Ground` is found.
@@ -5176,6 +5215,8 @@ mod tests {
         let rider = run_embryo(2, &[1], 1, "");
         assert_eq!(routines(&rider), (1, 6, 0, 0));
         assert_eq!((rider.get("unseen"), rider.get("hidden")), (0x3F2, 0));
+        // It starts at half its `Size`, under `Be_flg`'s 0x800.
+        assert_eq!((rider.get("size"), rider.get("be") & 0x800), (0x800, 0x800));
         let setup = "ROUTINES = { [0] = 1, 6, 1, 0 } UNSEEN = 0x3F2";
         let riding = run_embryo(
             0x2002,
@@ -8208,7 +8249,8 @@ mod tests {
         use crate::player2::{FLAMETHROWER, SMG};
 
         /// What one tick left: each `Esp_call` as `{ kind, row, size, part }`
-        /// (part -1 for `call_effect`'s, at a point), the draws, the routines
+        /// (part -1 for `call_effect`'s, at a point, and -2 for
+        /// `body_effect`'s, on the work's own `M`), the draws, the routines
         /// and the clips.
         pub(super) struct Tick {
             pub(super) effects: Vec<Vec<i64>>,
@@ -8225,6 +8267,9 @@ mod tests {
             end
             function e:call_effect(kind, row, size)
                 CALLED[#CALLED + 1] = { kind, row, size, -1 }
+            end
+            function e:body_effect(kind, row, size)
+                CALLED[#CALLED + 1] = { kind, row, size, -2 }
             end
             local clip = e.clip
             function e:clip(n, c, h)
@@ -8682,7 +8727,8 @@ mod tests {
         /// frame `Rnd & 7` picks (`Hokan_flg` 0xF), blood (effect 0, row 8)
         /// on part 0, a life of -1 and sound 3, then the slide this tick.
         /// The flamethrower (as 9, 10 and 0x11) also burns it (effect 5,
-        /// row 4, `Rnd * 4 + 0xC18`) and sets `Timer3`; the SMG doesn't.
+        /// row 4, `Rnd * 4 + 0xC18`) on its own `M`, which slides on with it,
+        /// and sets `Timer3`; the SMG doesn't.
         #[test]
         fn a_shot_embryo_dies_and_the_flamethrower_burns_it() {
             let script = include_str!("../../games/re2/enemy/27/enemy.lua");
@@ -8703,7 +8749,7 @@ mod tests {
             let flame = death(FLAMETHROWER);
             assert_eq!(
                 flame.effects,
-                [vec![0, 8, 0x17D0, 0], vec![5, 4, 0x10 * 4 + 0xC18, -1]]
+                [vec![0, 8, 0x17D0, 0], vec![5, 4, 0x10 * 4 + 0xC18, -2]]
             );
             assert_eq!(flame.drawn, 2);
         }
@@ -10965,6 +11011,214 @@ mod tests {
                     "effect(4,15,4116,291,16,0,0,0)",
                 ]
             );
+        }
+
+        /// The effects of a first tick of `Routine_0` `state` under `weapon`,
+        /// as kind, row, size and part, with every draw 1. The hit's marker
+        /// (`+0x222`) is up and puts the walk back, so nothing but the hit's
+        /// own effects is started.
+        fn fires(state: u8, weapon: u8, setup: &str) -> Vec<[i64; 4]> {
+            let setup = format!(
+                "w.r = {{ [0] = {state}, {weapon}, 0, 0 }} w.vars[6] = 3 w.vars[7] = 0x82
+                 function e:rnd() w.drawn = w.drawn + 1 return 1 end
+                 function e:restore_routine() w.r = {{ [0] = 1, 0xFF, 0, 0 }} end
+                 {setup}"
+            );
+            let (_, log) = run(&adult(), &setup, 1, &["effect"]);
+            log.iter()
+                .map(|call| {
+                    let args: Vec<i64> = call["effect(".len()..call.len() - 1]
+                        .split(',')
+                        .map(|arg| arg.parse().unwrap())
+                        .collect();
+                    [args[0], args[1], args[2], args[4]]
+                })
+                .collect()
+        }
+
+        /// `0x477cf0`: a claw that lands trails blood (kind 0, row 1) from
+        /// part 0xC on that tick and the three after, less each tick; one
+        /// that misses trails none.
+        #[test]
+        fn a_claw_that_lands_trails_blood_for_four_ticks() {
+            let setup = "w.r = { [0] = 1, 3, 1, 0 }
+                         function e:joint() return false end
+                         function e:player_pos() return 0, 0, 0 end
+                         function e:move_cnt() return 0x40 end";
+            let (_, log) = run(&adult(), setup, 6, &["effect"]);
+            assert_eq!(
+                log,
+                [
+                    "effect(0,1,2672,0,12,0,0,0)",
+                    "effect(0,1,2472,0,12,0,0,0)",
+                    "effect(0,1,2272,0,12,0,0,0)",
+                    "effect(0,1,2072,0,12,0,0,0)",
+                ]
+            );
+            let far = format!("{setup} function e:hypot() return 1000 end");
+            let (_, log) = run(&adult(), &far, 6, &["effect"]);
+            assert_eq!(log, [""; 0]);
+        }
+
+        /// What `FUN_00479b00` (a hit) and `FUN_0047b5b0` (the death) start
+        /// for a grenade (`FUN_0047a030`), a flame round and the flamethrower
+        /// (`FUN_00479e70`) and a rocket (`FUN_0047a170`): fire (kind 5, row
+        /// 4) and smoke (kind 4, row 0xF) on the adult's parts, sized `Rnd *
+        /// 4` over each one's base.
+        #[test]
+        fn a_weapons_fire_and_smoke_are_on_the_adults_parts() {
+            let fire = |size: i64, part: i64| [5, 4, size + 4, part];
+            let smoke = |size: i64, part: i64| [4, 0xF, size + 4, part];
+            let flame = vec![
+                fire(0x1FA0, 2),
+                fire(0x1FA0, 0),
+                fire(0x17D0, 5),
+                fire(0x17D0, 16),
+            ];
+            let grenade = vec![
+                fire(0x1FA0, 2),
+                fire(0x13E8, 0),
+                fire(0x1000, 16),
+                smoke(0x1000, 2),
+                smoke(0x1000, 0),
+                smoke(0xC18, 13),
+            ];
+            let rocket = vec![
+                fire(0x3328, 2),
+                fire(0x3E58, 0),
+                fire(0x3328, 16),
+                fire(0x2770, 10),
+                fire(0x17D0, 3),
+                fire(0x2770, 9),
+                fire(0x2770, 5),
+                smoke(0x17D0, 2),
+                smoke(0x17D0, 0),
+                smoke(0x17D0, 13),
+                smoke(0x17D0, 9),
+            ];
+            for (weapon, want) in [
+                (9, &grenade),
+                (0xA, &flame),
+                (0x10, &flame),
+                (0x11, &rocket),
+            ] {
+                assert_eq!(&fires(2, weapon, ""), want, "hit by {weapon:#x}");
+                assert_eq!(&fires(3, weapon, ""), want, "killed by {weapon:#x}");
+            }
+            // A handgun's starts none.
+            assert!(fires(2, 2, "").is_empty());
+            assert!(fires(3, 2, "").is_empty());
+        }
+
+        /// The flamethrower hits on every tick, and `+0x228` (0x2D, counted
+        /// down each tick) keeps a hit's fire from starting again; the death
+        /// doesn't look at it.
+        #[test]
+        fn the_flamethrowers_fire_starts_every_45_ticks() {
+            assert!(fires(2, 0x10, "w.vars[8] = 1").is_empty());
+            assert_eq!(fires(3, 0x10, "w.vars[8] = 1").len(), 4);
+            let setup = "w.r = { [0] = 2, 16, 0, 0 } w.vars[6] = 3";
+            let (lua, _) = run(&adult(), setup, 1, &[]);
+            let left: i64 = eval(&lua, "return w.vars[8]");
+            assert_eq!(left, 0x2C);
+        }
+
+        /// `FUN_0047a3c0`, the spark shot's: seven sparks (kind 6, row
+        /// 0) within 0x80 of parts 0, 1, 9, 5 and 3, the first on 0 and on 1
+        /// from 0x368 above it, four draws each, then smoke on parts 2 and 0.
+        #[test]
+        fn a_spark_shot_strikes_sparks_on_five_parts() {
+            let setup = "w.r = { [0] = 2, 14, 0, 0 } w.vars[6] = 3 w.vars[7] = 0x82
+                         function e:restore_routine() w.r = { [0] = 1, 0xFF, 0, 0 } end
+                         function e:angle() return 0x123 end
+                         w.draws = { 1, 1, 1, 1, 1, 1, 1 }
+                         for i = 1, 30 do w.draws[7 + i] = i end";
+            let (_, log) = run(&adult(), setup, 1, &["effect"]);
+            assert_eq!(
+                log,
+                [
+                    "effect(6,0,6128,291,0,127,-874,125)",
+                    "effect(6,0,6160,291,0,123,122,121)",
+                    "effect(6,0,7192,291,1,119,-882,117)",
+                    "effect(6,0,7224,291,1,115,114,113)",
+                    "effect(6,0,5256,291,9,111,110,109)",
+                    "effect(6,0,5288,291,5,107,106,105)",
+                    "effect(6,0,5320,291,3,103,102,101)",
+                    "effect(4,15,6212,291,2,0,0,0)",
+                    "effect(4,15,8216,291,0,0,0,0)",
+                ]
+            );
+        }
+
+        /// The flinches (`0x47b240`, `0x47b360`) add part 0's `Cdir_y` to the
+        /// body's and clear it, so their clip blends from no turn.
+        #[test]
+        fn a_flinch_moves_the_roots_turn_to_the_body() {
+            for weapon in [2, 0xE] {
+                let setup = format!(
+                    "w.r = {{ [0] = 2, {weapon}, 0, 0 }} w.vars[6] = 3
+                     function e:angle() return 0x400 end
+                     function e:part_rot() return 5, -11, 7 end"
+                );
+                let script = adult().replace("function e:part_rot() return 0, 0, 0 end", "");
+                let (_, log) = run(&script, &setup, 1, &["set_angle", "turn_part"]);
+                // The two before are the hit's look at where the player is.
+                assert_eq!(
+                    log[2..],
+                    ["set_angle(1013)", "turn_part(0,0,11,0)"],
+                    "{weapon:#x}: {log:?}"
+                );
+            }
+        }
+
+        /// The spit's drool (`0x478100`), every sixteenth tick of `Timer0`
+        /// under 0x3C: kind 0, row 0x15 on part 4, at a point two draws pick.
+        #[test]
+        fn a_spitting_adult_drools_from_part_4() {
+            let drool = |t0: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 6, 1, 0 }} w.timers[0] = {t0} w.draws = {{ 1, 2, 3 }}
+                     function e:joint() return false end
+                     function e:enemies() return 5 end"
+                );
+                run(&adult(), &setup, 1, &["effect"]).1
+            };
+            assert_eq!(drool(0x30), ["effect(0,21,4096,0,4,127,0,126)"]);
+            assert!(drool(0x31).is_empty());
+            assert!(drool(0x40).is_empty());
+        }
+
+        /// In the heavy flinch the spark shot strikes its seven sparks, with
+        /// no smoke, on every fourth frame of clip 6, and all nine after
+        /// the flinch's own four smokes as clip 0xA starts. An acid round's
+        /// has only the four.
+        #[test]
+        fn the_heavy_flinch_strikes_the_spark_shots_sparks() {
+            let effects = |weapon: u8, frame: u8, ended: bool| -> Vec<(i64, i64)> {
+                let setup = format!(
+                    "w.r = {{ [0] = 2, {weapon}, 1, 0 }} w.vars[6] = 3
+                     function e:move_cnt() return {frame} end
+                     function e:joint() return {ended} end"
+                );
+                let (_, log) = run(&adult(), &setup, 1, &["effect"]);
+                log.iter()
+                    .map(|call| {
+                        let mut args = call["effect(".len()..].split(',').map(|a| a.parse());
+                        let kind = args.next().unwrap().unwrap();
+                        (kind, args.nth(3).unwrap().unwrap())
+                    })
+                    .collect()
+            };
+            let sparks = [(6, 0), (6, 0), (6, 1), (6, 1), (6, 9), (6, 5), (6, 3)];
+            let heavy = [(4, 9), (4, 13), (4, 3), (4, 1)];
+            let smoke = [(4, 2), (4, 0)];
+            assert_eq!(effects(0xE, 4, false), sparks);
+            assert!(effects(0xE, 5, false).is_empty());
+            assert_eq!(
+                effects(0xE, 5, true),
+                [&heavy[..], &sparks, &smoke].concat()
+            );
+            assert_eq!(effects(0xB, 4, true), heavy);
         }
 
         /// `funcs_479E5B` gives a hurt adult hit by an acid round the heavy

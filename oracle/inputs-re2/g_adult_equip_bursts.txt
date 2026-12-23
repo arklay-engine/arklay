@@ -1,0 +1,81 @@
+# the G adult under a weapon that fires while held (oracle/re2-regress.d/em27_weapons.toml): EQUIP slot 2 as play begins, then from 480
+# aim and hold the trigger for 100 ticks with 12 between, the gun lowered after every third so that it is raised again at the
+# nearest body
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim
+510 aim fire
+610 aim
+622 aim fire
+722 aim
+734 aim fire
+834 aim
+840
+846 aim
+870 aim fire
+970 aim
+982 aim fire
+1082 aim
+1094 aim fire
+1194 aim
+1200
+1206 aim
+1230 aim fire
+1330 aim
+1342 aim fire
+1442 aim
+1454 aim fire
+1554 aim
+1560
+1566 aim
+1590 aim fire
+1690 aim
+1702 aim fire
+1802 aim
+1814 aim fire
+1914 aim
+1920
+1926 aim
+1950 aim fire
+2050 aim
+2062 aim fire
+2162 aim
+2174 aim fire
+2274 aim
+2280
+2286 aim
+2310 aim fire
+2410 aim
+2422 aim fire
+2522 aim
+2534 aim fire
+2634 aim
+2640
+2646 aim
+2670 aim fire
+2770 aim
+2782 aim fire
+2882 aim
+2894 aim fire
+2994 aim
+3000
+3006 aim
+3030 aim fire
+3130 aim
+3142 aim fire
+3242 aim
+3254 aim fire
+3354 aim
+3360
+3366 aim
+3390 aim fire
+3490 aim
+3580

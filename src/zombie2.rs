@@ -905,7 +905,7 @@ impl Zombie {
     }
 
     /// The body's turn as it's drawn: `Cdir_x` and `Cdir_z` are the tilt a
-    /// crow turns.
+    /// crow turns. It's scaled by [`Self::size`].
     fn drawn_turn(&self, angle: u16, surface: Option<[[i16; 3]; 3]>) -> [[i16; 3]; 3] {
         let [pitch, roll] = self.tilt.map(|axis| axis as i16);
         let turn = player2::rot_matrix([pitch, angle as i16, roll]);
@@ -3075,6 +3075,22 @@ impl Em<'_, '_, '_> {
         part_effect(self.world.effects, call, anchor, matrix, point, body)
     }
 
+    /// `Esp_call` on the work's own `M` (`+0x24`), its place being where the
+    /// body is now: the slot keeps the body, and follows it if its blocks
+    /// say so.
+    fn effect_on_root(&mut self, call: EffectCall, point: [i32; 3]) {
+        let pos = self.mover.player.pos;
+        let matrix = player2::Matrix {
+            m: self.z.pose_tree.turn(),
+            t: pos,
+        };
+        let anchor = crate::esp2::Anchor {
+            part: crate::esp2::OWN_M,
+            ..self.anchor(0)
+        };
+        part_effect(self.world.effects, call, anchor, Some(matrix), point, pos);
+    }
+
     /// `Esp_call` on a part's `Workm` that the routine has just written
     /// over with this tick's pose of part `from` (G4's swipe composes its
     /// arm's matrix and copies it into the hand's before the call): the
@@ -4772,6 +4788,30 @@ mod tests {
         let blown = ThrownPart::blown(8, at([4, 5, 6]), 0, 0, 0);
         zombie.thrown.push(blown);
         assert_eq!(zombie.head_off(0), Some([4, 5, 6]));
+    }
+
+    /// `Joint_trans2` scales `M` by `Size` (`ScaleMatrix`, towards 0), and
+    /// every part's place with it: half the size, half as far from the root.
+    #[test]
+    fn a_body_with_a_size_draws_its_parts_closer() {
+        let full = player2::rot_matrix([0, 0x155, 0]);
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(2),
+            own_hung: vec![(2, 0, [100, 200, -300])],
+            size: Some(0x800),
+            ..Zombie::default()
+        };
+        let half = full.map(|row| row.map(|cell| cell / 2));
+        assert_eq!(zombie.drawn_turn(0x155, None), half);
+        let mut place = |size| {
+            zombie.size = size;
+            let turn = zombie.drawn_turn(0, None);
+            zombie.pose_tree.place(turn, [1000, 0, -500]);
+            zombie.redraw(0);
+            at_part(&zombie, 2)
+        };
+        assert_eq!(place(None), Some([1100, 200, -800]));
+        assert_eq!(place(Some(0x800)), Some([1050, 100, -650]));
     }
 
     #[test]

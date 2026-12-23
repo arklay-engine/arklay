@@ -1375,7 +1375,8 @@ fn run_zombie(
         if spawn.run_now {
             run_now.push(spawn.slot);
         }
-        set_enemy_work(re2, character, slot, spawn, loading);
+        let given = (&mut game.re2_enemy_dest, &mut game.re2_enemy_speed);
+        spawn_on_memory(re2, character, slot, spawn, loading, room_code, given);
     }
     let pos = character.body.pos;
     if player2::is_held(&re2.player)
@@ -1476,6 +1477,41 @@ fn run_spawned(
             character.zombie = Some(zombie);
         }
         game.re2.characters.0[slot] = Some(character);
+    }
+}
+
+/// What a setup script gives the works of a room's slots.
+type Given<T> = Vec<(u16, usize, T)>;
+
+/// A setup script's words for the enemy work in `slot` of `room`, used once.
+fn take_given<T>(given: &mut Given<T>, room: u16, slot: usize) -> Option<T> {
+    let index = given.iter().position(|&(r, s, _)| (r, s) == (room, slot))?;
+    Some(given.remove(index).2)
+}
+
+/// [`set_enemy_work`], and what the new work's memory held: it is put at
+/// `Mem_top` with neither its `Dest` nor its speeds set, as `Sce_em_set`
+/// doesn't, so a setup script hands them over (`given`) for its slot in
+/// `room`. A dead work taken back stays where it is, with its own.
+fn spawn_on_memory(
+    re2: &mut crate::scd2::host::Re2State,
+    parent: &Character,
+    parent_slot: usize,
+    spawn: crate::zombie2::Spawn,
+    loading: bool,
+    room: u16,
+    given: (&mut Given<[i16; 2]>, &mut Given<[i16; 3]>),
+) {
+    let (slot, reused) = (spawn.slot, spawn.reused);
+    set_enemy_work(re2, parent, parent_slot, spawn, loading);
+    if reused {
+        return;
+    }
+    let dest = take_given(given.0, room, slot);
+    let spd = take_given(given.1, room, slot);
+    if let Some(new) = re2.characters.0.get_mut(slot).and_then(Option::as_mut) {
+        new.work.dest = dest.unwrap_or(new.work.dest);
+        new.work.spd = spd.unwrap_or(new.work.spd);
     }
 }
 
@@ -6438,6 +6474,50 @@ pub(crate) mod tests {
         let larva = game.re2.characters.0[1].as_deref().unwrap();
         assert_eq!(larva.be_flg & 0x2000, 0x2000);
         assert_eq!(larva.kind, 0x6001);
+    }
+
+    /// A new work's `Dest` and speeds are its memory's, which a setup script
+    /// hands over for the slot, once: the G adult's embryos in room 303 (slot
+    /// 4). A dead work `Set_enemy_work` takes back keeps its own.
+    #[test]
+    fn a_new_works_memory_is_the_setups() {
+        use crate::scd2::vm::Host;
+        let mut game = GameState::default();
+        let operands = [
+            0, 8, 0x2F, 0, 0x2000, 0, 0, 0, 255, -22883, -18010, -21005, 713, 0, 0,
+        ];
+        let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
+        crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
+        let template = game.re2.characters.0[8].as_deref().unwrap().clone();
+        let mut dests = vec![
+            (0x303, 3, [1, 2]),
+            (0x303, 4, [9547, 9548]),
+            (0x309, 4, [5, 6]),
+            (0x303, 4, [7, 8]),
+        ];
+        let mut speeds = vec![(0x303, 4, [80, 10605, 9547]), (0x303, 4, [3, 4, 5])];
+        let mut spawn = |reused| {
+            let spawn = crate::zombie2::Spawn {
+                slot: 4,
+                id: 0x2F,
+                kind: 0x0F,
+                vars: Vec::new(),
+                reused,
+                place: None,
+                run_now: false,
+                be_flg: 0,
+                floor: None,
+            };
+            let given = (&mut dests, &mut speeds);
+            spawn_on_memory(&mut game.re2, &template, 7, spawn, false, 0x303, given);
+            let work = &game.re2.characters.0[4].as_deref().unwrap().work;
+            (work.dest, work.spd)
+        };
+        assert_eq!(spawn(false), ([9547, 9548], [80, 10605, 9547]));
+        assert_eq!(spawn(true), ([9547, 9548], [80, 10605, 9547]), "its own");
+        assert_eq!(spawn(false), ([7, 8], [3, 4, 5]), "each is used once");
+        assert_eq!(dests, [(0x303, 3, [1, 2]), (0x309, 4, [5, 6])]);
+        assert_eq!(speeds, []);
     }
 
     /// `Em_2E` writes its own `nFloor` into each vine `Set_enemy_work` copies

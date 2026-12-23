@@ -2220,8 +2220,9 @@ impl Re2State {
         use crate::esp2::{Body, OWN_M};
         let own_m = |slot: usize| {
             let character = self.characters.0.get(slot)?.as_deref()?;
+            let drawn = character.zombie.as_ref().and_then(|z| z.last_turn());
             Some(crate::player2::Matrix {
-                m: character.work.body_rotation(character.body.angle),
+                m: drawn.unwrap_or_else(|| character.work.body_rotation(character.body.angle)),
                 t: character.body.pos,
             })
         };
@@ -5363,6 +5364,15 @@ mod tests {
             .effects
             .call_on_part(7, 0, 0xe00, 0, Anchor { part: 5, ..player }, start, [0; 3])
             .unwrap();
+        // One on the enemy's own `M` goes with its `Pos`.
+        let root = Anchor {
+            body: Body::Enemy(2),
+            part: crate::esp2::OWN_M,
+        };
+        let body = state
+            .effects
+            .call_on_part(7, 0, 0xe00, 0, root, start, [0; 3])
+            .unwrap();
         // The tick after the call places them on the matrix the call took;
         // from the next, each takes its part's again.
         state.tick_esp_move(None, None);
@@ -5370,11 +5380,13 @@ mod tests {
         state.player.parts[11] = Some(at([1100, -1000, 200]));
         let character = state.characters.0[2].as_deref_mut().unwrap();
         character.zombie.as_mut().unwrap().drawn = vec![Some(at([100, -1000, 2200]))];
+        character.body.pos = [400, -1000, 200];
         state.tick_esp_move(None, None);
         let pos = |slot: usize| state.effects.test_pos(slot);
         let [x, y, z] = pos(unmoved);
         assert_eq!(pos(hand), [x + 1000, y, z]);
         assert_eq!(pos(head), [x, y, z + 2000]);
+        assert_eq!(pos(body), [x + 300, y, z]);
     }
 
     /// The flamethrower raises the shot's light before the bodies are drawn,

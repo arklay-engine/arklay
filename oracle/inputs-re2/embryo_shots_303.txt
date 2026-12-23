@@ -1,0 +1,103 @@
+# the G embryos shot with the handgun in hand (oracle/re2-regress.d/em27_weapons.toml): from 354 aim low and fire every 20 ticks
+354 aim down
+384 aim down fire
+389 aim down
+404 aim down fire
+409 aim down
+424 aim down fire
+429 aim down
+444 aim down fire
+449 aim down
+464 aim down fire
+469 aim down
+484 aim down fire
+489 aim down
+504 aim down fire
+509 aim down
+524 aim down fire
+529 aim down
+544 aim down fire
+549 aim down
+564 aim down fire
+569 aim down
+584 aim down fire
+589 aim down
+604 aim down fire
+609 aim down
+624 aim down fire
+629 aim down
+644 aim down fire
+649 aim down
+664 aim down fire
+669 aim down
+684 aim down fire
+689 aim down
+704 aim down fire
+709 aim down
+724 aim down fire
+729 aim down
+744 aim down fire
+749 aim down
+764 aim down fire
+769 aim down
+784 aim down fire
+789 aim down
+804 aim down fire
+809 aim down
+824 aim down fire
+829 aim down
+844 aim down fire
+849 aim down
+864 aim down fire
+869 aim down
+884 aim down fire
+889 aim down
+904 aim down fire
+909 aim down
+924 aim down fire
+929 aim down
+944 aim down fire
+949 aim down
+964 aim down fire
+969 aim down
+984 aim down fire
+989 aim down
+1004 aim down fire
+1009 aim down
+1024 aim down fire
+1029 aim down
+1044 aim down fire
+1049 aim down
+1064 aim down fire
+1069 aim down
+1084 aim down fire
+1089 aim down
+1104 aim down fire
+1109 aim down
+1124 aim down fire
+1129 aim down
+1144 aim down fire
+1149 aim down
+1164 aim down fire
+1169 aim down
+1184 aim down fire
+1189 aim down
+1204 aim down fire
+1209 aim down
+1224 aim down fire
+1229 aim down
+1244 aim down fire
+1249 aim down
+1264 aim down fire
+1269 aim down
+1284 aim down fire
+1289 aim down
+1304 aim down fire
+1309 aim down
+1324 aim down fire
+1329 aim down
+1344 aim down fire
+1349 aim down
+1364 aim down fire
+1369 aim down
+1380

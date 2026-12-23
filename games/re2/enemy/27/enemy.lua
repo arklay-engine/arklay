@@ -25,9 +25,11 @@
 -- `Type` 1 takes state 3 (`FUN_00474b80`): it rides in the body in
 -- `enemy_work[0]` (Ben in room 301, the G adult in its birth) until the
 -- scene lets it out.
--- Not ported: `Routine_0` 3's `Routine_1` 0x13, and the parts' squash as
--- drawn (only its count is kept, in a var). The parts' colour is kept in
--- `RGB` and written to all ten parts' `Poly_rgb`.
+-- The death's `Routine_1` goes up to 0x12: the word past its jump table
+-- (0x476c80) is the first of the player's, in 0x476c60.
+-- Not ported: the parts' squash as drawn (only its count is kept, in a
+-- var). The parts' colour is kept in `RGB` and written to all ten parts'
+-- `Poly_rgb`.
 
 local HISTORY <const> = 0 -- 0 to 5: `+0x218, +0x21a, +0x21c, +0x21e, +0x224, +0x226`.
 local RGB <const> = 6 -- The parts' `Poly_rgb` (all ten alike).
@@ -73,6 +75,12 @@ end
 local function set_speed_x(e, value)
     local _, sy, sz = e:speed()
     e:set_speed(i16(value), sy, sz)
+end
+
+-- `Size`, which the draw scales it by (`Be_flg`'s `0x800`).
+local function set_size(e, size)
+    e:set_var(SIZE, size)
+    e:set_size(size)
 end
 
 local function goto_player(e, rate)
@@ -132,7 +140,7 @@ local function init(e)
             local ax, ay, az = e:parent_apply(4, 0, 0x32, 0)
             local px, py, pz = e:parent_part(4)
             e:set_pos(ax + px, ay + py, az + pz)
-            e:set_var(SIZE, 0x800)
+            set_size(e, 0x800)
             e:set_damage_cnt(0x80)
             e:set_be_flg(e:be_flg() | 0x800)
         end
@@ -151,10 +159,9 @@ local function tread_check(e)
     e:routines(3, 1, 1, 0)
     e:set_damage_no(0)
     set_speed_x(e, 0)
-    local x, y, z = e:pos()
-    e:call_effect(0, 8, 0x1FA0, e:rnd() << 4, x, y, z)
-    e:call_effect(0, 8, 0x17D0, e:rnd() << 4, x, y, z)
-    e:call_effect(0, 8, 0x17D0, e:rnd() << 4, x, y, z)
+    e:body_effect(0, 8, 0x1FA0, e:rnd() << 4, 0, 0, 0)
+    e:body_effect(0, 8, 0x17D0, e:rnd() << 4, 0, 0, 0)
+    e:body_effect(0, 8, 0x17D0, e:rnd() << 4, 0, 0, 0)
     local draw = e:rnd()
     e:set_timer(0, 0)
     e:clip(9, draw & 7, 0)
@@ -588,12 +595,12 @@ local function latch(e)
         local _, y = e:pos()
         e:set_pos_y(y - 100)
         unsee(e, 0xC)
-        e:set_var(SIZE, 0x1000)
+        set_size(e, 0x1000)
         e:set_be_flg(e:be_flg() | 0x800)
         sub = 0xC
     end
     if sub == 0xC then
-        e:set_var(SIZE, (e:var(SIZE) - 0xF) & 0xFFFF)
+        set_size(e, (e:var(SIZE) - 0xF) & 0xFFFF)
         e:joint(0x100)
         place_round_head(e, i16(e:timer(1)))
         goto_player(e, 0x400)
@@ -847,7 +854,7 @@ local function mouth(e)
         if size > 0x1000 then
             size = 0x1000
         end
-        e:set_var(SIZE, size)
+        set_size(e, size)
         local t0 = e:timer(0)
         if t0 == 0x3C then
             e:clip(9, 0, 3)
@@ -872,7 +879,9 @@ local function mouth(e)
         if t0 == 0 then
             e:routines(1, 1, 0, 0)
             set_speed_x(e, 0x50)
+            -- `Size` stops short of full, but nothing draws it by it now.
             e:set_be_flg(e:be_flg() & ~0x800)
+            e:set_size(0x1000)
         end
         tread_check(e)
     end
@@ -1050,15 +1059,14 @@ local function shot(e)
     e:set_life(-1)
     e:set_timer(3, 0)
     local weapon = e:routine(1)
-    local x, y, z = e:pos()
     if weapon == 9 or weapon == 0xA or weapon == 0x10 or weapon == 0x11 then
         local dir = i16(e:angle())
-        e:call_effect(5, 4, e:rnd() * 4 + 0xC18, dir, x, y, z)
+        e:body_effect(5, 4, e:rnd() * 4 + 0xC18, dir, 0, 0, 0)
         e:set_timer(3, 1)
     end
     if weapon == 0xB or weapon == 0xE then
         local dir = i16(e:angle())
-        e:call_effect(4, 0xF, e:rnd() * 4 + 0xC18, dir, x, y, z)
+        e:body_effect(4, 0xF, e:rnd() * 4 + 0xC18, dir, 0, 0, 0)
         e:set_timer(3, 1)
     end
     if weapon == 0xC then
@@ -1168,7 +1176,6 @@ function update(e)
         elseif sub <= 0x12 then
             squash(e)
         end
-        -- 0x13 (0x476c80) isn't ported.
     elseif routine == 7 then
         fade(e)
     end
