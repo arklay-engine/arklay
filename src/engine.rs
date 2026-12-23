@@ -20426,7 +20426,7 @@ fn re2_tongue(
     model: &Emd,
     joints: &[anim::Mat4x3],
 ) -> Option<(crate::model::Tmd, Vec<anim::Mat4x3>)> {
-    use crate::zombie2::licker::{TONGUE_PARENT, TONGUE_PART, TONGUE_TURN};
+    use crate::zombie2::licker::{TONGUE_PARENT, TONGUE_PART};
     let weights = character
         .zombie
         .as_ref()?
@@ -20439,11 +20439,7 @@ fn re2_tongue(
         .find(|morph| morph.part == TONGUE_PART)?;
     let mut object = model.mesh.objects.get(usize::from(TONGUE_PART))?.clone();
     object.vertices = morph.shape(weights);
-    let turn = anim::Mat4x3 {
-        r: crate::player2::rot_matrix(TONGUE_TURN).map(|row| row.map(i32::from)),
-        t: [0; 3],
-    };
-    let joint = anim::compose(joints.get(TONGUE_PARENT)?, &turn);
+    let joint = re2_tongue_joint(joints.get(TONGUE_PARENT)?);
     let mesh = crate::model::Tmd {
         objects: vec![object],
     };
@@ -20491,6 +20487,18 @@ fn re2_added(mesh: &crate::model::Tmd, parts: u32) -> Option<crate::model::Tmd> 
 fn add_to_the_frame(prim: &mut crate::model::TmdPrim) {
     prim.blend = true;
     prim.mix = crate::model::PacketMix::Add;
+}
+
+/// Where the tongue hangs from its parent: `Em22_Init`'s turn, which is the
+/// game's, as the draw has it.
+fn re2_tongue_joint(parent: &anim::Mat4x3) -> anim::Mat4x3 {
+    use crate::player2::{flip_y, rot_matrix};
+    let turn = rot_matrix(crate::zombie2::licker::TONGUE_TURN);
+    let turn = anim::Mat4x3 {
+        r: flip_y(turn.map(|row| row.map(i32::from))),
+        t: [0; 3],
+    };
+    anim::compose(parent, &turn)
 }
 
 /// The parts `Spl_chenge00`'s fade adds to Marvin's: the other set of meshes
@@ -55785,6 +55793,27 @@ proc main_00 { evt_end(0); }",
         let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert!(!game.re2_status_request);
+    }
+
+    /// `Em22_Init` turns the tongue by `(0x400, 0, 0x400)` on its parent: its
+    /// own up (-Y, as the game has it) is the parent's +X, and its +X, along
+    /// it, the parent's +Z.
+    #[test]
+    fn a_lickers_tongue_curls_up_from_its_head() {
+        let joint = re2_tongue_joint(&anim::Mat4x3 {
+            r: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
+            t: [0; 3],
+        });
+        let drawn = |[x, y, z]: [i32; 3]| {
+            // The draw's matrices have Y up.
+            let [x, y, z] = joint
+                .r
+                .map(|row| (row[0] * x - row[1] * y + row[2] * z) >> 12);
+            [x, -y, z]
+        };
+        assert_eq!(drawn([100, 0, 0]), [0, 0, 100]);
+        assert_eq!(drawn([0, -100, 0]), [100, 0, 0]);
+        assert_eq!(drawn([0, 0, 100]), [0, -100, 0]);
     }
 
     #[test]
