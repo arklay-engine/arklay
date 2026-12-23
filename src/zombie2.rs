@@ -1169,6 +1169,29 @@ impl Zombie {
         self.drawn[part] = Some(head.matrix);
     }
 
+    /// Where a zombie's head part is once the skeleton no longer places it:
+    /// kicked, thrown or with a `Workm` of its own, or out of play (`hidden`),
+    /// when it stays where the last draw left it. `Root_ck` and `Pl_neck` read
+    /// the neck's place from that `Workm`, wherever the body goes. `None` with
+    /// the head on.
+    pub(crate) fn head_off(&self, hidden: u32) -> Option<[i32; 3]> {
+        let thrown = self.thrown.iter().map(|part| (part.part, &part.matrix));
+        let head = self.head.iter().map(|head| (HEAD_PART, &head.matrix));
+        let loose = self.loose.iter().map(|part| (part.part, &part.matrix));
+        let own = thrown
+            .chain(head)
+            .chain(loose)
+            .find(|&(part, _)| part == HEAD_PART);
+        if let Some((_, matrix)) = own {
+            return Some(matrix.t);
+        }
+        if hidden & (1 << HEAD_PART) == 0 {
+            return None;
+        }
+        let drawn = self.drawn.get(usize::from(HEAD_PART)).copied().flatten();
+        drawn.map(|head| head.t)
+    }
+
     /// The parts no longer on the skeleton, and where they are.
     pub fn detached(&self) -> impl Iterator<Item = (u8, crate::anim::Mat4x3)> + '_ {
         let pulled = self
@@ -2817,6 +2840,7 @@ impl Em<'_, '_, '_> {
         // clears the word; only other ids' routines, `0x468e20`, `0x485250`
         // and `0x4a0640`, set the bit on their own works).
         self.water_rings();
+        let kicked = self.z.flags & FLAG_HEAD_LEFT != 0;
         self.kicked_head();
         let held = self.kind() & TYPE_HELD != 0 || self.z.flags & FLAG_NECK_STILL != 0;
         let neck = &mut self.work().neck;
@@ -2829,6 +2853,10 @@ impl Em<'_, '_, '_> {
             .flatten()
             .map(|neck| neck.t);
         self.mover.rot_neck_em(self.world.player_neck, drawn);
+        // `FUN_0045b870` writes it after this tick's `Rot_neck_em`.
+        if kicked {
+            self.work().neck.flags |= 1;
+        }
         self.z.last_routine = self.work().routine;
         let seq = self.mover.now_seq();
         if seq & SEQ_SOUND != 0 {
@@ -2839,6 +2867,10 @@ impl Em<'_, '_, '_> {
         self.oba_ck_em();
         self.sca_ck_em();
         self.mover.place_neck();
+        let hidden = self.mover.work.hidden_parts;
+        if let Some(head) = self.z.head_off(hidden) {
+            self.mover.work.neck.position = Some(head);
+        }
     }
 
     /// `Em_Zombie`'s water: in a water area (`Water`, which `Sce_at`'s
@@ -3419,8 +3451,9 @@ impl Em<'_, '_, '_> {
     /// or by the ground, puts out the fire on the head (`Esp_kill(5, 3)` on
     /// the part's `Workm`, the flame `FUN_00456780` lights there).
     ///
-    /// Not ported: the `1` the first tick writes to `+0x1C0` (`Neck_flg`),
-    /// after which `Rot_neck_em` no longer turns the neck (#1112).
+    /// The first tick also writes `Neck_flg`'s 1, after which `Rot_neck_em` no
+    /// longer turns the neck, and whoever looks at the neck looks at the head
+    /// ([`Zombie::head_off`]).
     fn kicked_head(&mut self) {
         const GRAVITY: i16 = 0x32;
         const RADIUS: i32 = 100;
@@ -4546,6 +4579,40 @@ mod tests {
         // The part is out of play (bit 8 hidden), so the draw keeps its `Workm`.
         zombie.redraw(1 << 8);
         assert_eq!(zombie.drawn[8], Some(landed.matrix));
+    }
+
+    /// The neck's place is its part's `Workm` whatever became of the head:
+    /// where it flies (`kicked_head_11a`), where a `Parts_bomb` has it, and
+    /// where the last draw left it once it's out of play.
+    #[test]
+    fn a_head_off_the_body_is_where_its_own_matrix_has_it() {
+        let at = |t| player2::Matrix {
+            m: player2::rot_matrix([0, 0, 0]),
+            t,
+        };
+        let mut zombie = Zombie {
+            drawn: vec![None; 9],
+            ..Zombie::default()
+        };
+        assert_eq!(zombie.head_off(0), None, "on the body");
+        assert_eq!(zombie.head_off(1 << 8), None, "never drawn");
+        zombie.drawn[8] = Some(at([-2640, -1500, -480]));
+        assert_eq!(zombie.head_off(0), None, "on the body");
+        assert_eq!(zombie.head_off(1 << 9), None, "another part");
+        assert_eq!(zombie.head_off(1 << 8), Some([-2640, -1500, -480]));
+        zombie.head = Some(KickedHead {
+            matrix: at([-2884, -260, -281]),
+            speed: [-67, -3, 32],
+            bounces: 1,
+        });
+        assert_eq!(zombie.head_off(0), Some([-2884, -260, -281]));
+        zombie.head = None;
+        let blown = ThrownPart::blown(9, at([1, 2, 3]), 0, 0, 0);
+        zombie.thrown.push(blown);
+        assert_eq!(zombie.head_off(0), None, "an arm");
+        let blown = ThrownPart::blown(8, at([4, 5, 6]), 0, 0, 0);
+        zombie.thrown.push(blown);
+        assert_eq!(zombie.head_off(0), Some([4, 5, 6]));
     }
 
     #[test]

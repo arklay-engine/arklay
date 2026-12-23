@@ -1,0 +1,20 @@
+# The head Claire's stamp kicks off a crawler (`FUN_0045b870`) is where the player looks at the body: `Pl_neck` aims at
+# the head part's `Workm`, which rolled off and rests away from the neck. Room 11A as Claire: the crawler by door 1 takes
+# hold of her and is stamped on (470), she shoots the other zombie dead, and she stands looking at the headless body.
+[[run]]
+name = "kicked_head_11a"
+room = "11A"
+player = 1
+character = 1
+sound = false
+setup_script = "kicked_head_11a.lua"
+input = "kicked_head_11a.txt"
+input_shift = 344
+ticks = 1300
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,pneck,inv,msg,zm*,zd,espn,espk,esp"
+frames = [360, 1299]
+frame_stride = 8
+frame_max_mean = 0.3
+requires = ["zm1.r0 == 7", "zm0.r0 == 7", "neck[2] == 1"]
+expect = "match"
+record = "--start claire --rush 328 --warp 11A:-2640:0:-480:1024:1 --life 200 --give 0:3:200 --give 2:0x14:60"
