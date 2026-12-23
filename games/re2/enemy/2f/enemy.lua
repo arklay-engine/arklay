@@ -110,6 +110,7 @@ local function init(e)
     local rnd = e:rnd()
     e:set_kind(e:kind() | KIND_GROWN)
     e:clip(0, rnd & 15, 7)
+    e:view_parts_alone(1 << 1 | 1 << 2)
     if e:kind() & 0xFF == 0 then
         e:set_be_flg(e:be_flg() | 0x80400)
         e:set_kind(e:kind() | KIND_TEMPLATE)
@@ -692,6 +693,7 @@ local function blown(e)
     end
     e:set_routine(2, 1)
     e:set_var(BLOWN, 1)
+    e:view_parts_with_body(7)
     for part = 0, 2 do
         e:blow_part(part, e:angle(), 100, -200, 5, 0x104010, 30)
         part_effect(e, part, 0)

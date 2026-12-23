@@ -4050,6 +4050,8 @@ impl Em<'_, '_, '_> {
         if self.z.flags & FLAG_HEAD_LEFT != 0 {
             self.z.flags = (self.z.flags & !FLAG_HEAD_LEFT) | FLAG_HEAD_FLYING;
             let pose = self.mover.part_matrix(usize::from(HEAD_PART));
+            // `Be_flg |= 0x8040`: it is drawn wherever it flies in the view.
+            self.work().own_view_parts |= 1 << HEAD_PART;
             if !self.z.kick_head(pose, self.mover.player.angle) {
                 return;
             }
@@ -4182,6 +4184,9 @@ impl Em<'_, '_, '_> {
                 .relative_to(&root),
         };
         if arm.below.is_none() {
+            // `Be_flg |= 0x9280`, and `0x9200` on the two parts below it: each
+            // is drawn by its own place, in the player's hands and as it falls.
+            self.work().own_view_parts |= 0b111 << arm.part;
             arm.local = arm.world.relative_to(&root);
             let (x, z) = (
                 i32::from((hand.t[0] >> 1) as i16),

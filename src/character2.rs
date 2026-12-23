@@ -4582,6 +4582,47 @@ pub(crate) mod tests {
         assert_ne!(off[0].1, off[1].1, "it flies");
     }
 
+    /// The kicked head (`FUN_0045b870`, `Be_flg |= 0x8040`) and the arm the
+    /// player pulls off with the two parts below it (`FUN_0045bd20`,
+    /// `0x9280` and `0x9200`) are drawn by their own place from the tick they
+    /// leave the body on, wherever the body is.
+    #[test]
+    fn a_kicked_head_and_a_pulled_arm_draw_by_their_own_place() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let own_view = |zombie: &mut crate::zombie2::Zombie| {
+            let mut body = sherry(0);
+            body.id = 0x10;
+            body.model = 0x10;
+            body.partner = None;
+            body.work.kind = 0x4000;
+            body.work.routine = [1, 0, 0, 0];
+            body.work.bank = player2::Bank::Pld;
+            let mut game = GameState::default();
+            game.re2.player.root = Some(player2::Matrix::default());
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                None,
+                &mut body,
+                zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            body.work.own_view_parts
+        };
+        let mut zombie = crate::zombie2::Zombie::default();
+        assert_eq!(own_view(&mut zombie), 0);
+        zombie.flags = 0x80;
+        assert_eq!(own_view(&mut zombie), 1 << 8);
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.test_pull(9, player2::Matrix::default());
+        assert_eq!(own_view(&mut zombie), 0b111 << 9);
+    }
+
     /// `e:effect_posed` starts the effect where the routine moved the part's
     /// matrix, when it did, as G1's arm at a wall does.
     #[test]

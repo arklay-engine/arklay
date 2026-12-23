@@ -1176,6 +1176,10 @@ impl UserData for Api {
             e.em().work().own_view_parts |= parts as u32;
             Ok(())
         });
+        methods.add_method_mut("view_parts_with_body", |_, e, parts: i64| {
+            e.em().work().own_view_parts &= !(parts as u32);
+            Ok(())
+        });
         // A copy of this tick's pose of a part into its `Workm`, as G2's
         // `FUN_00490060` makes for its claws before an `Esp_call` on them:
         // the draw would only write it after the move. With a point, the copy
@@ -4737,6 +4741,9 @@ mod tests {
              function e:set_skin(v) SKIN = v end
              function e:set_parts0_y(v) PARTS0_Y = v end
              function e:burn_parts() BURNS = BURNS + 1 end
+             UNSEEN = 0
+             function e:unseen_parts() return UNSEEN end
+             function e:set_unseen_parts(v) UNSEEN = v end
              local zombie = (function() {library} end)()
              zombie.run(e, V)
              R = {{ w.life, w.flags, w.vars[4], w.drawn }}
@@ -4848,6 +4855,19 @@ mod tests {
         // A crawler halves what HARD gave it, and kind 5 still ends dead.
         assert_eq!(zombie_init("HARD, KIND = true, 1", &[]).0, 212);
         assert_eq!(zombie_init("HARD, KIND = true, 5", &[]).0, -1);
+    }
+
+    /// `Em10_Init` (0x451DBB, 0x451DF4) raises part 8's `Be_flg` `0x4000` on
+    /// a body of `Type` 5 or 7: it lies there dead without its head.
+    #[test]
+    fn a_body_of_type_5_or_7_has_no_head_to_show() {
+        let unseen = |kind: u16| -> u32 {
+            let lua = zombie_init_state(&format!("KIND = {kind}"), &[]);
+            lua.globals().get("UNSEEN").unwrap()
+        };
+        for (kind, parts) in [(5, 1 << 8), (7, 1 << 8), (0, 0), (2, 0), (4, 0), (6, 0)] {
+            assert_eq!(unseen(kind), parts, "Type {kind}");
+        }
     }
 
     #[test]
@@ -5722,7 +5742,7 @@ mod tests {
     /// entry and swim. Each clip ends after `CLIP_LEN` steps.
     const ALLIGATOR_STUB: &str = "
         w = { r = { [0] = 0, 0, 0, 0 }, vars = {}, be = 1, angle = 1024,
-            pos = { 5706, 3000, -5316 }, move_no = 0, move_cnt = 0, status = 0,
+            pos = { 5706, 3000, -5316 }, move_no = 0, move_cnt = 0, status = 0, alone = 0,
             cleared = 0, cuts = {}, steps = 0, sce = SCE, moved = 0 }
         e = {}
         function e:routine(i) return w.r[i] end
@@ -5733,6 +5753,7 @@ mod tests {
         function e:be_flg() return w.be end
         function e:set_be_flg(v) w.be = v end
         function e:set_life(v) w.life = v end
+        function e:view_parts_alone(v) w.alone = w.alone | v end
         function e:move_no() return w.move_no end
         function e:move_cnt() return w.move_cnt end
         function e:set_move_no(v) w.move_no = v end
@@ -5819,7 +5840,7 @@ mod tests {
                  cuts = w.cuts, angle = w.angle, z = w.pos[3], move_no = w.move_no,
                  status = w.status, cleared = w.cleared, rest = w.vars[15] or 0,
                  moved = w.moved, draws = w.draws, effects = w.effects,
-                 pl1 = w.pl[2], down = w.downs[1] or 0, downs = #w.downs,
+                 pl1 = w.pl[2], down = w.downs[1] or 0, downs = #w.downs, alone = w.alone,
                  jaw = #w.jaws > 0 and (w.jaws[#w.jaws][1] * 0x10000 + (w.jaws[#w.jaws][2] & 0xFFFF)) or 0 }",
         )
         .eval::<mlua::Table>()
@@ -5833,6 +5854,7 @@ mod tests {
             let fields = [
                 "r0", "r1", "r2", "life", "be", "angle", "z", "move_no", "status", "cleared",
                 "rest", "moved", "draws", "effects", "pl1", "down", "downs", "jaw",
+                "alone",
             ]
             .into_iter()
             .map(|name| (name.to_string(), table.get::<i64>(name).unwrap()))
@@ -5842,14 +5864,15 @@ mod tests {
         .unwrap()
     }
 
-    /// `FUN_00468a10`: a life of 25300 and `Be_flg`'s `0x1c00004c`; then the
-    /// entry waits for the room's scene, with `Mot_play_init`'s `Move_no`
+    /// `FUN_00468a10`: a life of 25300, `Be_flg`'s `0x1c00004c` and its 22
+    /// parts' `0x8000` (each in the view by itself); then the entry waits for the room's scene, with `Mot_play_init`'s `Move_no`
     /// 0xFF from the init's change of routines.
     #[test]
     fn an_alligator_waits_for_the_scene() {
         let alligator = run_alligator(1, "");
         assert_eq!(alligator.get("life"), 25300);
         assert_eq!(alligator.get("be"), 0x1C00_004D);
+        assert_eq!(alligator.get("alone"), 0x3F_FFFF);
         assert_eq!(alligator.get("move_no"), 0xFF);
         let alligator = run_alligator(50, "");
         assert_eq!(
@@ -9697,6 +9720,29 @@ mod tests {
             assert_eq!(torn[..2], [12, 13]);
             assert!([14, 20].contains(&torn[2]), "{torn:?}");
             assert_eq!(torn[2..], (torn[2]..torn[2] + 6).collect::<Vec<_>>());
+        }
+
+        /// `FUN_00484c90` raises `Be_flg`'s `0x8000` on the ivy's 26 parts,
+        /// and `FUN_00487800` takes it off the ones it blows away.
+        #[test]
+        fn an_ivys_parts_draw_by_their_own_place_until_blown_off() {
+            let names = ["view_parts", "blow_part"];
+            let (_, log) = run(&ivy(), "w.r = { [0] = 0, 0, 0, 0 }", 1, &names);
+            assert_eq!(log, ["view_parts_alone(67108863)"]);
+            let dying = "w.r = { [0] = 3, 6, 0, 0 } w.damage_no = 3";
+            let (_, log) = run(&ivy(), dying, 1, &names);
+            let calls: Vec<_> = log.iter().map(|c| c.split(',').next().unwrap()).collect();
+            assert_eq!(
+                calls,
+                [
+                    "view_parts_with_body(64)",
+                    "blow_part(6",
+                    "view_parts_with_body(128)",
+                    "blow_part(7",
+                    "view_parts_with_body(256)",
+                    "blow_part(8"
+                ]
+            );
         }
 
         /// One tick of the ivy's `Routine_0` `zero` for `weapon`: the effects,
@@ -15026,6 +15072,23 @@ mod tests {
             assert_eq!(init(0x2020), ["set_unseen_parts(1)"]);
             assert_eq!(init(0x2001), ["set_unseen_parts(1)"]);
             assert!(init(0x2000).is_empty());
+        }
+
+        /// `FUN_00488a70` raises `Be_flg`'s `0x8000` on a vine's parts 1 and
+        /// 2, the template's too, and `0x489c90` takes it off all three as
+        /// they are blown off.
+        #[test]
+        fn a_vines_ends_draw_by_their_own_place_until_blown_off() {
+            for kind in [0x2020, 0x2001, 0x2000] {
+                let setup = format!("function e:kind() return {kind} end");
+                let (_, log) = run(vine(), &setup, 1, &["view_parts"]);
+                assert_eq!(log, ["view_parts_alone(6)"], "{kind:#x}");
+            }
+            let setup = "w.r = { [0] = 2, 5, 0, 0 }
+                 function e:kind() return 0x6003 end
+                 function e:has_parent() return true end";
+            let (_, log) = run(vine(), setup, 1, &["view_parts"]);
+            assert_eq!(log, ["view_parts_with_body(7)"]);
         }
 
         /// `FUN_00489380`: its first tick draws a frame and one of clips 1 and
