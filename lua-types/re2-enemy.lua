@@ -1247,13 +1247,15 @@ function Re2EnemyApi:sca_all(areas, mask) end
 ---@return integer floor Its floor word.
 function Re2EnemyApi:sca_rect(record) end
 
----`Sca_ck_info` with no push: its answer and its list.
+---`Sca_ck_info` with no push: its answer and its list. The point asked finds
+---the records; of those, a triangle, the diamond or a circle counts only when
+---the body's `Atd[0]`, not the point, is in the shape.
 ---@param x integer
 ---@param z integer
 ---@param floor integer The floor level (its low five bits are used).
 ---@param mask integer
 ---@param radius integer
----@return integer info Or-ed flags: 1 a box or a shape that holds the point, 3 a climb, 4 a drop, 8 and `0x10` shapes 11 and 12.
+---@return integer info Or-ed flags: 1 a box or a shape that holds the body, 3 a climb, 4 a drop, 8 and `0x10` shapes 11 and 12.
 ---@return integer[] records As `e:sca_list` gives them.
 function Re2EnemyApi:sca_ck_info(x, z, floor, mask, radius) end
 
