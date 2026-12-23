@@ -1,0 +1,32 @@
+# s5_claire_503_msgs: east along the north wall to the first, facing it; action and confirm; on to the east wall;
+# action and confirm
+344 left
+349 left up
+367 up
+371 left up
+372 up
+409 left up
+410 left
+421 action
+422
+491 confirm
+492
+519 left
+521
+525 confirm
+526
+553 left
+555
+559 confirm
+560
+587 left
+589
+629 right
+641 right up
+670 left
+684 action
+685
+754 confirm
+755
+782 left
+784

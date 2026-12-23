@@ -1,0 +1,13 @@
+# s5_leon_503_box: east along the south wall to the box, facing it; action, and cancel once the screen is up
+344 right up run
+356 up run
+358 right up run
+359 left up
+373 up
+375 left up
+376 up
+398 right
+400 action
+401
+530 cancel
+531

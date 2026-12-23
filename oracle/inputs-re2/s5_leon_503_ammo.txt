@@ -1,0 +1,42 @@
+# s5_leon_503_ammo: north from the ladder and east to the shelf, facing its west box; action and confirm; a turn to
+# the east box; action and confirm
+344 left
+347 left up run
+362 up run
+365 left up run
+366 up run
+372 right
+380 right up
+397 up
+435 right up
+436 up
+444 right
+456 action
+457
+468 action
+469
+480 action
+481
+520 confirm
+521
+560 confirm
+561
+600 confirm
+601
+680 confirm
+681
+720 confirm
+721
+760 left
+768 action
+769
+780 action
+781
+792 action
+793
+832 confirm
+833
+872 confirm
+873
+912 confirm
+913

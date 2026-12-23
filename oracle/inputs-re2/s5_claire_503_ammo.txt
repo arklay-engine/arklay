@@ -1,0 +1,40 @@
+# s5_claire_503_ammo: north from the ladder and east to the shelf, facing its west box; action and confirm; a turn to
+# the east box; action and confirm
+344 left
+347 left up run
+362 up run
+372 right
+379 right up
+396 up
+432 right up
+433 up
+443 right
+455 action
+456
+467 action
+468
+479 action
+480
+519 confirm
+520
+559 confirm
+560
+599 confirm
+600
+679 confirm
+680
+719 confirm
+720
+759 left
+767 action
+768
+779 action
+780
+791 action
+792
+831 confirm
+832
+871 confirm
+872
+911 confirm
+912
