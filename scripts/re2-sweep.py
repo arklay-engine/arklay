@@ -1147,7 +1147,7 @@ def area_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
         # An area a flag's branch sets or changes, once: under the first flag that shows it.
         seen = set(found["areas"])
         for flag in flagged:
-            trace = (refs / flag["name"] / "ref.trace") if refs is not None else None
+            trace = (reference_of(flag, refs) / "ref.trace") if refs is not None else None
             if flag["room"] != room or run_column(flag)[0] != character or trace is None or not trace.exists():
                 continue
             later = survey_entry(trace, room)
@@ -1192,8 +1192,10 @@ def flag_runs(rooms: Rooms, scenario: str, stage: str, entries: dict[str, dict],
     scripts test, with that flag flipped from what the new game holds as the room loads."""
     character = rooms.character
     runs = []
+    idle = {run["name"]: run for run in read_batch(f"idle_{scenario}_{stage}")}
     for room in sorted(room for room in scenario_rooms(rooms, scenario) if room[0] == stage):
-        held = new_game_flags(refs / run_name(room, character, scenario, "idle") / "ref.trace")
+        name = run_name(room, character, scenario, "idle")
+        held = new_game_flags(reference_of(idle.get(name, {"name": name}), refs) / "ref.trace")
         if held is None:
             skipped["rooms with no idle reference to read the new game's flags from"] += 1
             skipped[MISSING].append((room, character))
@@ -1275,13 +1277,13 @@ def armed_text(beat: int) -> str:
 MISSING = "kept"
 
 
-def recorded(refs: Path, name: str, held: contextlib.ExitStack) -> bool:
+def recorded(refs: Path, run: dict, held: contextlib.ExitStack) -> bool:
     """Whether a run has a reference, or a recording of one under way. Asked before a run is replaced or dropped,
     under the runner's own lock on the reference, which `held` keeps until the manifest is written: a recording
     can't start on the old run meanwhile. (A runner that had read the old run before then records it all the
     same; its reference says another `record` than the run's, and `same_record` has it refused.) What a failed
     recording left beside the reference (`<name>.recording`) is no reference."""
-    dest = refs / name
+    dest = reference_of(run, refs)
     try:
         held.enter_context(runner().reference_lock(dest))
     except ValueError:
@@ -1289,7 +1291,7 @@ def recorded(refs: Path, name: str, held: contextlib.ExitStack) -> bool:
     except OSError:
         # No folder to lock in: no reference either.
         return False
-    return dest.exists() or dest.with_name(name + ".replaced").exists()
+    return dest.exists() or dest.with_name(dest.name + ".replaced").exists()
 
 
 def generate(args) -> int:
@@ -1333,10 +1335,10 @@ def generate(args) -> int:
                     # A recorded run's entry is its reference's, never moved under it. The entry is the `record`
                     # arguments: the setup's place is the reference's once `judge` has seen it.
                     same = all(old.get(key) == run.get(key) for key in ("record", "input", "ticks"))
-                    if not same and (not args.force or recorded(refs, run["name"], held)):
-                        # A reference is never replaced, and the run's name is its reference's.
+                    if not same and (not args.force or recorded(refs, old, held)):
+                        # A reference is never replaced, and the run's name, or its `ref`, is its reference's.
                         print(f"{run['name']}: the room files now give another entry; the run's is kept ("
-                              + (f"it has a reference, {refs / run['name']}, recorded from the old one: only once "
+                              + (f"it has a reference, {reference_of(old, refs)}, recorded from the old one: only once "
                                  "that is removed, here and wherever it was sent, does --force replace the run"
                                  if args.force else "--force replaces it and drops its result") + ")")
                         run = old
@@ -1348,7 +1350,7 @@ def generate(args) -> int:
             missing = set(skipped.pop(MISSING))
             names = {run["name"] for run in runs}
             runs += [old for name, old in before.items()
-                     if name not in names and ((old["room"], run_column(old)[0]) in missing or recorded(refs, name, held))]
+                     if name not in names and ((old["room"], run_column(old)[0]) in missing or recorded(refs, old, held))]
             if sweep not in SINGLE:
                 runs.sort(key=lambda run: (run["room"], run["name"]))
             write_batch(batch, runs)
@@ -2204,6 +2206,12 @@ def self_test() -> int:
                        "enemy_life_u": [[0, 9], ["20A:0", 255]]}:
             print(f"re2-sweep self-test FAILED: a reference through a door hands over {through}", file=sys.stderr)
             return 1
+        refs = Path(tmp) / "refs"
+        (refs / "y").mkdir(parents=True)
+        with contextlib.ExitStack() as held:
+            if not recorded(refs, {"name": "x", "ref": "y"}, held) or recorded(refs, {"name": "x"}, held):
+                print("re2-sweep self-test FAILED: a run's second reference isn't counted as its recording", file=sys.stderr)
+                return 1
         if reference_of({"name": "x"}, Path("r")) != Path("r/x") or reference_of({"name": "x", "ref": "y"}, Path("r")) != Path("r/y"):
             print("re2-sweep self-test FAILED: a run's reference", file=sys.stderr)
             return 1

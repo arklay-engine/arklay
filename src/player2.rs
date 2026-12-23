@@ -8862,6 +8862,13 @@ pub(crate) struct PoseTree {
 }
 
 impl PoseTree {
+    /// Move the body the tree stands on.
+    pub(crate) fn move_root(&mut self, by: [i32; 3]) {
+        for (axis, by) in self.root.t.iter_mut().zip(by) {
+            *axis += by;
+        }
+    }
+
     /// A tree of `parts` parts, each the child of the one before, unturned
     /// and in place, for other modules' tests.
     #[cfg(test)]

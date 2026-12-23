@@ -945,6 +945,13 @@ impl Zombie {
         }
     }
 
+    /// The skeleton moves `by` with the body before the draw, as an object's
+    /// push does after the body's own move.
+    pub(crate) fn move_parts(&mut self, by: [i32; 3], hidden: u32) {
+        self.pose_tree.move_root(by);
+        self.redraw(hidden);
+    }
+
     /// `nOba`: 0 leaves `Atd[0]` where it was. Where it was is the work's
     /// memory, which arklay doesn't keep: as `nOba` turns 0 it is put where
     /// `Oba_set_ofs` would put it for a body at `pos`, `ahead` its `Ofs_x`
@@ -4355,6 +4362,12 @@ mod tests {
         zombie.pose_tree = player2::PoseTree::chain(9);
         zombie.redraw(0);
         assert_eq!(zombie.drawn[0x12], Some(drawn), "kept by the redraw");
+        // A push moves the skeleton, but no part that isn't drawn.
+        let before = zombie.drawn.clone();
+        zombie.move_parts([5, -6, 7], 1 << 8);
+        let [x, y, z] = before[1].unwrap().t;
+        assert_eq!(zombie.drawn[1].unwrap().t, [x + 5, y - 6, z + 7]);
+        assert_eq!(zombie.drawn[8], before[8]);
         zombie.drawn.truncate(8);
         zombie.draw_hung(1, None);
         assert_eq!(
