@@ -1,0 +1,5 @@
+# room 605: Leon at 79 life runs from the drop to the wall ahead, turns round to the right, runs on up the room and stops; the licker in slot 1 slashes him on tick 914 and its jump bites him dead on tick 1039 (oracle/re2.md)
+470 up run
+843 up run right
+914 up run
+978
