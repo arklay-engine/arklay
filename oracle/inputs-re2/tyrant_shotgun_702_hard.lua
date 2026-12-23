@@ -1,8 +1,9 @@
--- arklay's start for tyrant_shotgun_702_hard (HARD, whose new game leaves `Rnd` elsewhere): where --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200
--- --give 2:84:1 --give 3:85:1 --equip 7 --give 0:7:200 leaves the player (the room's walls move them from the warp's place), in the plugs' area
--- with both plugs, in scenario B with the room's first scene done.
+-- arklay's start for tyrant_shotgun_702_hard (HARD, whose new game leaves `Rnd` elsewhere): where --warp
+-- 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 7 --give
+-- 0:7:200 puts the player (the room's walls then move them), in the plugs' area with both plugs, in scenario B with the
+-- room's first scene done.
 local api = ...
-api:set_player_pos(-25340, 0, -26098)
+api:set_player_pos(-26400, 0, -26200)
 api:set_player_angle(2048)
 api:set_health(200)
 api:set_re2_rnd(58231)

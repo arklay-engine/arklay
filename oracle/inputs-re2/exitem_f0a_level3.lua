@@ -1,9 +1,9 @@
--- arklay's start for exitem_f0a_level3: the state of the original's tick 344 after its record's warp into room F0A of an
--- Extreme Battle game: the mode's two flags (`fg_system`'s 0x1000000, `fg_status`'s 0x4000), Leon as its
--- character and level 3 (variables 30 and 31), at the table the warp pushes Leon back from
--- (oracle/re2.md, "Extreme Battle's items").
+-- arklay's start for exitem_f0a_level3: the state of the original's tick 344 after its record's warp into room F0A of
+-- an Extreme Battle game: the mode's two flags (`fg_system`'s 0x1000000, `fg_status`'s 0x4000), Leon as its character
+-- and level 3 (variables 30 and 31), at the table the load pushes Leon back from (oracle/re2.md, "Extreme Battle's
+-- items").
 local api = ...
-api:set_player_pos(-12800, 0, -16239)
+api:set_player_pos(-12800, 0, -16300)
 api:set_player_angle(1024)
 api:set_health(200)
 api:set_re2_rnd(6114)

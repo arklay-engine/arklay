@@ -312,7 +312,7 @@ ticks = 2700
 input = "run_11a.txt"
 input_shift = 344
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
-setup = { pos = [12921, 0, -20194], angle = 0, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [13032, 0, -19315], angle = 0, health = 200, rnd = 6114, camera = 0 }
 expect = "match"
 record = "--warp 119:13032:0:-19315:0 --life 200"
 
@@ -361,7 +361,7 @@ ticks = 2700
 input = "walk_11a.txt"
 input_shift = 344
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
-setup = { pos = [12921, 0, -20194], angle = 0, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [13032, 0, -19315], angle = 0, health = 200, rnd = 6114, camera = 0 }
 expect = "match"
 record = "--warp 119:13032:0:-19315:0 --life 200"
 
@@ -386,7 +386,7 @@ ticks = 2700
 input = "walk_11a.txt"
 input_shift = 344
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
-setup = { pos = [12921, 0, -20194], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[6, 156], [6, 157]] }
+setup = { pos = [13032, 0, -19315], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[6, 156], [6, 157]] }
 expect = "match"
 record = "--warp 119:13032:0:-19315:0 --flag 6:156 --flag 6:157 --life 200"
 
@@ -434,7 +434,7 @@ ticks = 900
 input = "door_11b.txt"
 input_shift = 344
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
-setup = { pos = [12921, 0, -20194], angle = 0, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [13032, 0, -19315], angle = 0, health = 200, rnd = 6114, camera = 0 }
 expect = "match"
 record = "--warp 119:13032:0:-19315:0 --life 200"
 
@@ -506,7 +506,7 @@ ticks = 900
 input = "stairs_118_run.txt"
 input_shift = 344
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
-setup = { pos = [-9900, 0, -4500], angle = 1024, health = 200, rnd = 6114, camera = 1 }
+setup = { pos = [-9900, 0, -4500], angle = 1024, health = 200, rnd = 6114, camera = 0 }
 expect = "match"
 record = "--warp 118:-9900:0:-4500:1024 --life 200"
 
@@ -518,7 +518,7 @@ ticks = 700
 input = "stairs_103.txt"
 input_shift = 344
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,zm0,zm1,zm2,zm3,zm4,zm5,fgroom,fgstat"
-setup = { pos = [-21456, -5400, -13317], angle = 0, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-21400, -5400, -13317], angle = 0, health = 200, rnd = 6114, camera = 0 }
 expect = "match"
 record = "--warp 103:-21400:-5400:-13317:0 --life 200"
 
@@ -530,7 +530,7 @@ ticks = 700
 input = "stairs_103.txt"
 input_shift = 344
 fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,zm0,zm1,zm2,zm3,zm4,zm5,fgroom,fgstat"
-setup = { pos = [16664, -5400, -13722], angle = 0, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [16900, -5400, -13722], angle = 0, health = 200, rnd = 6114, camera = 0 }
 expect = "match"
 record = "--warp 103:16900:-5400:-13722:0 --life 200"
 
@@ -616,7 +616,7 @@ name = "stand_610"
 room = "610"
 sound = false
 ticks = 1400
-setup = { pos = [-19771, 0, -26129], angle = 0, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [-19500, 0, -27000], angle = 0, health = 200, rnd = 6114, camera = 0 }
 input = "none.txt"
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
 expect = "match"
@@ -652,7 +652,7 @@ room = "202"
 sound = false
 ticks = 1400
 # Marvin turns with 4:7 and 4:9 set, then grabs and bites the player (oracle/re2.md, "Ticks and input")
-setup = { pos = [-20163, 0, -21204], angle = 1024, health = 200, rnd = 6114, flags = [[4, 7], [4, 9]] }
+setup = { pos = [-21000, 0, -21000], angle = 1024, health = 200, rnd = 6114, flags = [[4, 7], [4, 9]] }
 input = "none.txt"
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,fgstat"
 expect = "match"
@@ -718,7 +718,7 @@ sound = true
 keep_sound_3 = true
 input = "door_11b.txt"
 input_shift = 344
-setup = { pos = [12921, 0, -20194], angle = 0, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [13032, 0, -19315], angle = 0, health = 200, rnd = 6114, camera = 0 }
 fields = "room,rng,bgm,xavol,snd,fgstat"
 expect = "match"
 record = "--warp 119:13032:0:-19315:0 --life 200"
@@ -1089,7 +1089,7 @@ character = 2
 sound = false
 ticks = 1400
 # scenario B, entered from room 30B's door: G1 waits for the room's scene
-setup = { pos = [-24972, -5400, -13739], angle = 552, health = 200, rnd = 6114, camera = 5, flags = [[1, 1], [4, 55]] }
+setup = { pos = [-24972, -5400, -13739], angle = 552, health = 200, rnd = 6114, camera = 3, flags = [[1, 1], [4, 55]] }
 input = "none.txt"
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgscn,fgstat"
 expect = "match"

@@ -82,7 +82,7 @@ character = 1
 player = 1
 sound = false
 ticks = 1840
-setup = { pos = [-7258, 0, -649], angle = 3520, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
+setup = { pos = [-7258, 0, -652], angle = 3520, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
 input = "acid_rounds_11a.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
@@ -104,7 +104,7 @@ character = 1
 player = 1
 sound = false
 ticks = 1100
-setup = { pos = [-7258, 0, -649], angle = 3520, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
+setup = { pos = [-7258, 0, -652], angle = 3520, health = 2000, rnd = 58231, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 0xB, 100]], equip = 3 }
 input = "acid_rounds_11a_hard.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"

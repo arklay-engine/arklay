@@ -1,6 +1,6 @@
 -- arklay's start for s5_leon_502_from_508: the state the original has at its tick 344 after --warp
--- 502:-5909:0:-25893:2000:11 --warp-from 508 --flag 1:3 --flag 3:192 --flag 4:103 --life 200. The room's first live
--- tick leaves the player at -5909, 0, -25923 facing 2000.
+-- 502:-5909:0:-25893:2000:11 --warp-from 508 --flag 1:3 --flag 3:192 --flag 4:103 --life 200. The place is the warp's:
+-- the load then pushes the player to -5909, 0, -25923.
 local api = ...
 api:set_health(200)
 api:set_re2_rnd(6114)
@@ -13,6 +13,6 @@ api:set_re2_enemy_dest("502:1", -5586, 128)
 api:set_re2_enemy_dest("502:2", 0, 0)
 api:set_re2_enemy_dest("502:3", -5909, -25893)
 api:set_re2_enemy_dest("502:4", 0, 0)
-api:set_player_pos(-5909, 0, -25923)
+api:set_player_pos(-5909, 0, -25893)
 api:set_player_angle(2000)
 api:set_room_camera(11)

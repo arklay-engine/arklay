@@ -108,7 +108,7 @@ sound = false
 ticks = 1300
 input = "dog_one_shot.txt"
 input_shift = 344
-setup = { pos = [-24807, 0, -25849], angle = 3137, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, 0, 0, 0]] }
+setup = { pos = [-24807, 0, -26298], angle = 3137, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 8675, 4355]], enemy_speed = [[0, 0, 0, 0]] }
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1299]
 frame_stride = 8

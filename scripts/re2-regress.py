@@ -349,6 +349,53 @@ def root_stack_fault(run: dict, trace: Path) -> tuple[str | None, str | None]:
     return None, None
 
 
+def setup_place(run: dict) -> dict[str, tuple[int, ...] | str]:
+    """The player's place, angle and camera a run's setup starts arklay with: the table's `pos`, `angle` and
+    `camera`, or the numbers of its script's last calls. A call given anything but numbers is kept as its text."""
+    calls = {"pos": "set_player_pos", "angle": "set_player_angle", "camera": "set_room_camera"}
+    if not run.get("setup_script"):
+        given = {key: run.get("setup", {}).get(key) for key in calls}
+        return {key: tuple(value) if key == "pos" else (value,) for key, value in given.items() if value is not None}
+    path = INPUTS / run["setup_script"]
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"--\[(=*)\[.*?\]\1\]|--[^\n]*", "", text, flags=re.DOTALL)
+    place = {}
+    for key, call in calls.items():
+        if found := re.findall(rf"\b{call}\s*\(([^)]*)\)", text):
+            try:
+                place[key] = tuple(int(value.strip(), 0) for value in found[-1].split(","))
+            except ValueError:
+                place[key] = found[-1].strip()
+    return place
+
+
+def start_place_fault(run: dict) -> str | None:
+    """Why a run recorded from a `--warp` doesn't start arklay as the warp starts the original: its setup gives
+    another place, angle or camera (none is angle 0 and cut 0). The original's load tests the camera zones at the
+    warp's place, and the pass after it pushes the player out of what they stand in; arklay's start does both, so a
+    setup that gives where the push left them has the first test find the pushed place's cut (#1281)."""
+    if "--w" not in run.get("record", "") or run.get("offset", 344) != 344 or run.get("ui", "game") != "game":
+        return None
+    if run.get("setup_script") and not (INPUTS / run["setup_script"]).is_file():
+        return None  # the run says that the script is missing
+    warp = record_args(run).warp
+    if not warp:
+        return None
+    try:
+        x, y, z, angle, *cut = (int(part, 0) for part in warp.split(":")[1:])
+    except ValueError:
+        return f"its record's --warp {warp} isn't ROOM:X:Y:Z:ANGLE[:CUT]"
+    wanted = {"pos": (x, y, z), "angle": (angle & 0xFFF,), "camera": (cut[0] if cut else 0,)}
+    given = {"pos": "none", "angle": (0,), "camera": (0,), **setup_place(run)}
+    if not isinstance(given["angle"], str):
+        given["angle"] = (given["angle"][0] & 0xFFF,)
+    words = lambda value: value if isinstance(value, str) else ", ".join(map(str, value))  # noqa: E731
+    wrong = [f"{key} {words(given[key])} (the warp's is {words(value)})" for key, value in wanted.items() if given[key] != value]
+    if not wrong:
+        return None
+    return f"its setup doesn't start where its record's --warp does: {'; '.join(wrong)}. arklay makes the load's push itself"
+
+
 def choice_args(run: dict) -> list[str]:
     """The new game's choice a run asks for, as the arguments of `oracle-re2.py record` (the original's title route
     takes them; arklay's start takes the same through `choice_options`)."""
@@ -468,13 +515,19 @@ if after_run then after_run() end
 RECORDER_PARSE = threading.Lock()
 
 
+@functools.lru_cache(maxsize=1)
+def recorder_parser() -> argparse.ArgumentParser:
+    """The recorder's own parser. Building it is most of a parse, and the self-test reads every run's record."""
+    return load_recorder().build_parser()
+
+
 def record_args(run: dict) -> argparse.Namespace:
     """The run's `record` arguments as the recorder reads them (its own parser, which takes an option abbreviated and
     the last of one given twice)."""
     said = io.StringIO()
     try:
         with RECORDER_PARSE, contextlib.redirect_stderr(said):
-            return load_recorder().build_parser().parse_args(
+            return recorder_parser().parse_args(
                 ["record", "--ticks", str(run.get("ticks", 1)), "--trace", "ref.trace", *shlex.split(run["record"])])
     except SystemExit:
         reason = (said.getvalue().strip().splitlines() or ["no reason given"])[-1]
@@ -1619,7 +1672,7 @@ def self_test() -> int:
                or self_test_run_cached()
                or self_test_build_proof() or self_test_base_pack() or self_test_warp_from() or self_test_rebirth()
                or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record()
-               or self_test_untraced() or self_test_root_stack() or self_test_late_pictures())
+               or self_test_untraced() or self_test_root_stack() or self_test_start_place() or self_test_late_pictures())
     if problem:
         print(f"re2-regress self-test FAILED: {problem}", file=sys.stderr)
         return 1
@@ -2418,6 +2471,43 @@ def self_test_root_stack() -> str | None:
             handle.write("t=362 room=2:24 snd=- rk=0:1,2,3,4,5,6,7,8,9;1:1,2,3,4,5,6,7,8,8\n")
         if "within tick 362" not in (root_stack_fault(run, trace)[1] or ""):
             return "root_stack: two frames of one tick aren't noted"
+    return None
+
+
+def self_test_start_place() -> str | None:
+    """A setup that starts where the original's load left the player and not where its record's `--warp` put them,
+    and the manifest's own runs, none of which may."""
+    warp = "--life 200 --warp 103:-21400:-5400:-13317:0x400"
+    good = {"pos": [-21400, -5400, -13317], "angle": 1024}
+    table = lambda record=warp, **given: {"name": "x", "setup": {**good, **given}, "record": record}  # noqa: E731
+    pushed = start_place_fault(table(pos=[-21456, -5400, -13317])) or ""
+    if "pos -21456, -5400, -13317 (the warp's is -21400, -5400, -13317)" not in pushed or "angle" in pushed:
+        return f"start place: the pushed place gives {pushed!r}"
+    right = [table(), table(camera=0), table(warp + ":2", camera=2), table(warp.replace("0x400", "-3072")), table(angle=-3072),
+             table("--warp 102:0:0:0:0 " + warp), table("--boot", pos=[1, 2, 3]), {**table(pos=[1, 2, 3]), "offset": 900}]
+    for run in right:
+        if fault := start_place_fault(run):
+            return f"start place: a run that starts at its warp, or isn't compared from it, is refused: {fault}"
+    for run, said in [(table(camera=1), "camera 1 (the warp's is 0)"), (table(warp + ":2"), "camera 0 (the warp's is 2)"),
+                      ({**table(), "setup": {"pos": good["pos"]}}, "angle 0 (the warp's is 1024)"),
+                      ({**table(), "setup": {"angle": 1024}}, "pos none"),
+                      (table("--warp 103:1:2:3"), "--warp 103:1:2:3 isn't ROOM:"), (table("--warp 103:a:2:3:0"), "--warp 103:a:2:3:0 isn't ROOM:")]:
+        if said not in (start_place_fault(run) or ""):
+            return f"start place: {said!r} is not said of {run['setup']}: {start_place_fault(run)!r}"
+    with tempfile.TemporaryDirectory() as folder:
+        script = Path(folder) / "x.lua"
+        for place, said in [("-21400, -5400, -13317", ""), ("-21456, -5400, -13317", "pos -21456"), ("x, -5400, -13317", "pos x, -5400")]:
+            script.write_text(f"local api = ...\napi:set_player_pos ({place})\n--[[ api:set_player_angle(1)\n"
+                              "api:set_player_pos(9, 9, 9) ]]\n--[==[\napi:set_player_pos(9, 9, 9)\n]] ]==]\n"
+                              "api:set_player_angle(0x400) -- api:set_player_angle(9)\n")
+            fault = start_place_fault({"name": "x", "setup_script": str(script), "record": warp}) or ""
+            if said not in fault or bool(said) != bool(fault):
+                return f"start place: a setup script at {place} gives {fault!r}"
+        if fault := start_place_fault({"name": "x", "setup_script": str(Path(folder) / "gone.lua"), "record": warp}):
+            return f"start place: a missing setup script gives {fault!r}"
+    for run in load_manifest(MANIFEST)[1]:
+        if fault := start_place_fault(run):
+            return f"{run['name']}: {fault}"
     return None
 
 
@@ -3794,6 +3884,11 @@ def play_run(run: dict, ctx: dict, draw_all: bool) -> dict:
         result["text"] = f"the reference never meets its requires: {', '.join(unmet)} (record it again)"
         result["problems"].append("requires not met")
         return result
+    misplaced = start_place_fault(run)
+    if misplaced:
+        result["text"] = misplaced
+        result["problems"].append("another start than the record's")
+        return result
     fault, note = root_stack_fault(run, ref_trace)
     if fault:
         # The words are one recording's: another's would send a search with no route somewhere else.
@@ -4797,6 +4892,9 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
     if (stored_reference(dest) / "ref.trace").exists() and not args.force:
         print(f"{name}: {dest / 'ref.trace'} exists (--force records it again)")
         return 1
+    if misplaced := start_place_fault(run):
+        # Only the replay's: the recording is right, and stands once the setup is put right.
+        print(f"{name}: {misplaced}")
     record_input = recorded_input(run)
     input_file = INPUTS / record_input
     work = Path(args.work).expanduser() if args.work else check_out(args.out) / "wine"
