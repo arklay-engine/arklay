@@ -440,6 +440,7 @@ local BLOOD <const> = {
     { 1, 6, 0x2000 },
     { 6, 0, 0x1000, true },
     { 4, 12, 0x1800, true },
+    { 0, 5, 0x2000 },
 }
 
 local function player_xz(e)
@@ -458,8 +459,7 @@ local function set_routine_1(e, one)
 end
 
 -- `FUN_0049add0` at a part as the last draw left it (`Workm.t`), facing the
--- player. Only kinds 0, 1 and 6 are modelled; their `Esp_call`s draw no
--- `Rnd`.
+-- player.
 local function blood(e, part, kind, ox)
     local row = BLOOD[kind]
     if not row then
@@ -1123,7 +1123,9 @@ local function kill(e)
         if (1 << (e:rnd() & 0xF)) & 0x5FFA ~= 0 then
             blood(e, 6, e:rnd() & 1)
         end
-        local _ = e:rnd()
+        if (1 << (e:rnd() & 0xF)) & 0x17E4 ~= 0 then
+            blood(e, 6, 9)
+        end
     end
     if seq & 0x200000 ~= 0 then
         blood(e, 0xF, 1)
@@ -1436,11 +1438,21 @@ local function sparks(e)
     blood(e, SPRAY_PARTS[8 + (e:rnd() & 3)], last)
 end
 
+-- `FUN_00499640`, an acid round's: bloods at parts of `BYTE_0052a5dc` that
+-- `Rnd`s pick, the second half's from its fifth on without wrapping; three of
+-- kind 4 for a hit (`Routine_0` 2) and four of kind 5 for the death.
+local function acid(e)
+    local half = e:damage_no() % 3 ~= 0 and 4 or 0
+    local hit = e:routine(0) == 2
+    for _ = 1, hit and 3 or 4 do
+        blood(e, SPRAY_PARTS[half + (e:rnd() & 7)], hit and 4 or 5)
+    end
+end
+
 -- `DWORD_0052a77c`: what each weapon's hit adds. The magnums start the
 -- spurt; 4, 0xf and 0x12 bleed at a spot (`FUN_00499570`); 9, 0xa, 0x10, 0x11
--- and 0x13 spray (`FUN_004995c0`); 0xe sparks (`FUN_004996c0`); 0xb's
--- (`FUN_00499640`) isn't ported. The others' (the Colt's among them) are
--- `nullsub_1`.
+-- and 0x13 spray (`FUN_004995c0`); 0xe sparks (`FUN_004996c0`) and 0xb bleeds
+-- acid (`FUN_00499640`). The others' (the Colt's among them) are `nullsub_1`.
 local function weapon_blood(e, weapon)
     if weapon == 5 or weapon == 6 then
         e:set_var(SPURT, 1)
@@ -1448,6 +1460,8 @@ local function weapon_blood(e, weapon)
         spot(e, weapon)
     elseif weapon == 9 or weapon == 0xA or weapon == 0x10 or weapon == 0x11 or weapon == 0x13 then
         spray(e, weapon)
+    elseif weapon == 0xB then
+        acid(e)
     elseif weapon == 0xE then
         sparks(e)
     end
@@ -1669,6 +1683,7 @@ local function death(e)
     else
         local _, y = e:pos()
         if y >= -9999 and (1 << (e:rnd() & 0xF)) & 0x17E4 ~= 0 then
+            blood(e, 1, 9)
             if (1 << (e:rnd() & 0xF)) & 0x17E4 ~= 0 then
                 blood(e, 2, 9)
             end

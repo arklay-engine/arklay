@@ -1730,12 +1730,13 @@ impl UserData for Api {
         // the player's head.
         methods.add_method_mut(
             "rot_neck_part",
-            |_, e, (joint, rate, limit): (usize, i32, i32)| {
+            |_, e, (joint, rate, limit, folded): (usize, i32, i32, Option<bool>)| {
                 let em = e.em();
                 let from = em.z.parts.get(joint).copied().flatten().map(|m| m.t);
                 let target = em.world.player_neck;
                 let angle = em.mover.player.angle as i16;
                 em.work().neck.joint = Some(joint as u8);
+                em.work().neck.folded = folded == Some(true);
                 em.work().neck.joint_turned = Some([true, false]);
                 em.mover
                     .rot_neck_joint(joint, from, target, angle, rate, limit);
@@ -11908,6 +11909,45 @@ mod tests {
             }
         }
 
+        /// Kind 9 of `DAT_0052a828`'s blood (effect 0, row 5, `0x2000`), which
+        /// drips: from part 6 in the kill, on the clip's frame `0x100000`
+        /// (`0x498630`), and from parts 1 and 2 as a dying G3 climbs
+        /// (`0x499e00`, `g3_acid_509` tick 1812), each by a `Rnd` whose low
+        /// nibble's bit `0x17E4` has. The kill's tick ends on its look's `Rnd`.
+        #[test]
+        fn a_killing_g3_and_a_dying_one_drip_blood() {
+            let blood = |setup: &str| {
+                let setup = format!(
+                    "{BODY} {setup}
+                     function e:drawn_part_point(part) return part, 0, 0 end"
+                );
+                let (lua, log) = run(&g3(), &setup, 1, &["call_effect"]);
+                (log, eval::<i64>(&lua, "return w.drawn"))
+            };
+            let row_5 = |part: i64| format!("call_effect(0,5,8192,0,{part},0,0)");
+            let kill = "w.r = { [0] = 1, 6, 1, 1 } SEQ = 0x100000";
+            let row_1 = "call_effect(0,1,8192,0,6,0,0)".to_string();
+            assert_eq!(
+                blood(&format!("{kill} w.draws = {{ 1, 1, 2 }}")),
+                (vec![row_1, row_5(6)], 4)
+            );
+            assert_eq!(
+                blood(&format!("{kill} w.draws = {{ 0, 0 }}")),
+                (vec![], 3),
+                "neither's bit"
+            );
+            let climb = "w.r = { [0] = 3, 0xB, 6, 0 } w.vars[23] = 1";
+            assert_eq!(
+                blood(&format!("{climb} w.draws = {{ 2, 5 }}")).0,
+                [row_5(1), row_5(2)]
+            );
+            assert_eq!(
+                blood(&format!("{climb} w.draws = {{ 2, 0 }}")).0,
+                [row_5(1)]
+            );
+            assert_eq!(blood(&format!("{climb} w.draws = {{ 0, 2 }}")).0, [""; 0]);
+        }
+
         /// It leaps up (`Routine_2` 0) to its place over the train, waits there
         /// out of play as long as the player's distance from it asks (1), and
         /// comes down (2) at the middle of the guide area for the player's,
@@ -12049,6 +12089,127 @@ mod tests {
                 assert_eq!(left, 0, "{routine}");
                 assert_eq!(log, ["set_status(4)", "clear_status(12)"], "{routine}");
             }
+        }
+    }
+
+    /// The launchers' rounds on G2 and G3.
+    mod g_rounds {
+        use super::smg_flame_tyrant_ivy::run;
+
+        /// The effects `script` makes on its own parts (kind, row, size and
+        /// part) in a tick of `Routine_0` `zero` for `weapon`, shot in band
+        /// `damage_no`, with every `Rnd` `draw`.
+        fn effects(script: &str, zero: u8, weapon: u8, damage_no: u8, draw: u8) -> Vec<Vec<i32>> {
+            let setup = format!(
+                "w.r = {{ [0] = {zero}, {weapon}, 0, 0 }} w.damage_no = {damage_no}
+                 function e:kind() return 0 end
+                 function e:easy() return false end
+                 function e:rnd() return {draw} end
+                 function e:effect(kind, row, size, dir, part)
+                     LOG[#LOG + 1] = table.concat({{ 'effect', kind, row, size, part }}, ' ')
+                 end
+                 function e:drawn_part_point() return 0, 0, 0 end
+                 function e:part_point() return 0, 0, 0 end
+                 function e:rot_apply() return 0, 0, 0 end
+                 function e:rotate() return 0, 0 end
+                 function e:pos() return 0, 0, 0 end
+                 function e:player_pos() return 0, 0, 0 end
+                 function e:speed() return 0, 0, 0 end
+                 function e:speed_x() return 0 end
+                 function e:dest() return 0, 0 end
+                 function e:player_life() return 200 end
+                 function e:joint() return false end
+                 function e:morph_weights() return 0, 0, 0, 0 end
+                 function e:sca_struck() return false end
+                 function e:restore_routine() e:routines(1, 99, 0, 0) end"
+            );
+            let (_, log) = run(script, &setup, 1, &["effect "]);
+            log.iter()
+                .map(|call| {
+                    let words = call.split(' ').skip(1);
+                    words.map(|word| word.parse().unwrap()).collect()
+                })
+                .collect()
+        }
+
+        /// G2's in the first band only (`FUN_00494440`, `FUN_00495bc0`).
+        #[test]
+        fn the_rounds_set_off_their_effects_on_g2() {
+            let g2 = include_str!("../../games/re2/enemy/31/enemy.lua");
+            let fire = |part, size: i32| [5, 4, size, part];
+            let smoke = |part, size: i32| [4, 0xF, size, part];
+            let grenade = [
+                fire(2, 0x17D0),
+                fire(0, 0x1BB8),
+                fire(15, 0x1000),
+                fire(4, 0x1000),
+                smoke(2, 0x1000),
+                smoke(0, 0x830),
+                smoke(15, 0x448),
+                smoke(4, 0x448),
+            ];
+            let flame = [
+                fire(2, 0x3AF8),
+                fire(0, 0x2770),
+                fire(5, 0x1000),
+                fire(15, 0x1FA0),
+                fire(13, 0x17D0),
+                fire(10, 0x1000),
+                smoke(3, 0x17D0),
+            ];
+            let acid = [
+                smoke(2, 0x17D0),
+                smoke(0, 0x1FA0),
+                smoke(5, 0x1000),
+                smoke(15, 0x1000),
+                smoke(4, 0x1000),
+                smoke(10, 0x1000),
+            ];
+            let rocket = [
+                fire(2, 0x3AF8),
+                fire(0, 0x2770),
+                fire(1, 0x1FA0),
+                fire(3, 0x1FA0),
+                fire(5, 0x1FA0),
+                fire(10, 0x1FA0),
+                smoke(2, 0x17D0),
+                smoke(0, 0x17D0),
+            ];
+            let rounds: [(u8, &[[i32; 4]]); 4] =
+                [(9, &grenade), (0xA, &flame), (0xB, &acid), (0x11, &rocket)];
+            for (weapon, parts) in rounds {
+                // Each takes a `Rnd` times 4 over its size.
+                let drawn: Vec<_> = parts
+                    .iter()
+                    .map(|&[kind, row, size, part]| [kind, row, size + 3 * 4, part])
+                    .collect();
+                for zero in [2, 3] {
+                    assert_eq!(effects(g2, zero, weapon, 2, 3), drawn, "{weapon} {zero}");
+                    assert!(
+                        effects(g2, zero, weapon, 3, 3).is_empty(),
+                        "{weapon} {zero}"
+                    );
+                }
+            }
+        }
+
+        /// G3's acid (`FUN_00499640`) at the parts of `BYTE_0052a5dc` that a
+        /// `Rnd`'s low three bits pick, from the fifth on when `Damage_no`
+        /// isn't a multiple of 3: three as it hits and four, larger, as it
+        /// kills.
+        #[test]
+        fn an_acid_round_bleeds_g3() {
+            let g3 = super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
+            let acid = |zero, damage_no, draw| {
+                let mut made = effects(&g3, zero, 0xB, damage_no, draw);
+                made.retain(|effect| effect[0] == 4);
+                made
+            };
+            assert_eq!(acid(2, 0, 0), [[4, 0xF, 0x1000, 23]; 3]);
+            assert_eq!(acid(2, 0, 7), [[4, 0xF, 0x1000, 11]; 3]);
+            assert_eq!(acid(2, 1, 0), [[4, 0xF, 0x1000, 2]; 3]);
+            assert_eq!(acid(2, 1, 7), [[4, 0xF, 0x1000, 3]; 3]);
+            assert_eq!(acid(3, 1, 0x0F), [[4, 0xF, 0x1800, 3]; 4]);
         }
     }
 
@@ -12199,6 +12360,46 @@ mod tests {
                 let (lua, _) = run(G1, &setup, 1, &[]);
                 let flags: i64 = eval(&lua, "return w.vars[3] & 4");
                 assert_eq!(flags != 0, fast, "hard {hard} life {life}");
+            }
+        }
+
+        /// The change (routine 7, `0x4930b0`) throbs the parts' places by
+        /// `BYTE_0052a430` a tick, so its blood hangs where the original's
+        /// does, until the script drops it to the floor (`Routine_2` 8).
+        #[test]
+        fn g2s_change_throbs_its_parts_places() {
+            let start = |sub: i64, free: i64, ticks: usize| {
+                let setup = format!(
+                    "{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 7, {sub}, 0 }}
+                     function e:sce_free() return {free} end"
+                );
+                run(G2, &setup, ticks, &["stretch_part"]).1
+            };
+            let throbs = |sizes: &[i64]| -> Vec<String> {
+                let parts = [1, 2, 3, 4, 9];
+                sizes
+                    .iter()
+                    .flat_map(|size| {
+                        parts.map(|part| format!("stretch_part({part},{size},{size},{size})"))
+                    })
+                    .collect()
+            };
+            assert_eq!(start(0, 0, 3), throbs(&[0xFF4, 0xFE9, 0xFDD]));
+            assert_eq!(start(7, 4, 1), throbs(&[0x1000]));
+            // The last step has gone on to the fight's routines by its end.
+            for sub in 8..=10 {
+                assert!(start(sub, 4, 1).is_empty(), "{sub}");
+            }
+        }
+
+        /// `Em_31` ends every tick's routine with `Rot_neck_em_n` on part 3
+        /// (`Neck_no`, and its rate 0x20 and limit 0x264 from `FUN_004903f0`).
+        #[test]
+        fn g2_looks_at_the_player_after_any_routine() {
+            for zero in 1..=3 {
+                let setup = format!("{IN_REACH} w.r = {{ [0] = {zero}, 0, 0, 0 }}");
+                let log = run(G2, &setup, 2, &["rot_neck_part"]).1;
+                assert_eq!(log, ["rot_neck_part(3,32,612,true)"; 2], "{zero}");
             }
         }
 

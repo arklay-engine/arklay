@@ -3903,6 +3903,47 @@ pub(crate) mod tests {
         assert_eq!(bright, [on(4), on(5)].concat());
     }
 
+    /// G2's parts are kept where the draw's stretch puts them, which its neck
+    /// aims from (`Workm.t` of part 3), and its turn is drawn folded.
+    #[test]
+    fn g2s_neck_turns_from_its_stretched_parts() {
+        let mut writer = crate::pack::PackWriter::new();
+        let script = b"function update(e)
+            e:clip(0, 0, 0)
+            e:joint(0x100)
+            e:stretch_part(1, 0x800, 0x800, 0x800)
+            e:rot_neck_part(3, 0x20, 0x264, true)
+        end";
+        writer.add("enemy/31/enemy.lua", script.to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut body = sherry(0);
+        body.id = crate::zombie2::G2_ID;
+        body.model = body.id;
+        body.partner = None;
+        body.work.routine = [1, 0, 0, 0];
+        let mut zombie = crate::zombie2::Zombie::default();
+        let _ = run_zombie(
+            &mut GameState::default(),
+            &RoomState::default(),
+            &pack,
+            Some(&mut lua),
+            &mut body,
+            &mut zombie,
+            0,
+            &posable_model(),
+            false,
+            false,
+        );
+        assert_eq!(zombie.stretch, [(1, [0x800; 3])]);
+        assert!(zombie.drawn.iter().any(Option::is_some));
+        assert_eq!(zombie.parts, zombie.drawn);
+        assert_eq!(
+            (body.work.neck.joint, body.work.neck.folded),
+            (Some(3), true)
+        );
+    }
+
     /// `e:sca_ck_info` counts a circle by the body's `Atd[0]`, which is where
     /// the last push left it: neither the point asked nor `Pos`.
     #[test]

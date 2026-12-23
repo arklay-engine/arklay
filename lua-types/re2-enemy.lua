@@ -862,7 +862,8 @@ function Re2EnemyApi:rot_neck() end
 ---@param joint integer The joint that turns (`Neck_no`).
 ---@param rate integer How far it turns per tick.
 ---@param limit integer How far it may turn from its pose.
-function Re2EnemyApi:rot_neck_part(joint, rate, limit) end
+---@param folded? boolean `Rot_neck_em_n`, whose callers add the turn themselves: one to the left is drawn a unit short.
+function Re2EnemyApi:rot_neck_part(joint, rate, limit, folded) end
 
 ---`Rot_neck` with `Neck_flg`'s 4: a joint turns toward a point rather than the
 ---player's head, up and down as well as round.
