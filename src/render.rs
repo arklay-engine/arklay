@@ -3458,27 +3458,28 @@ pub fn draw_door_scene(
     }
 }
 
-/// The light an RE2 door part is drawn with through `camera`.
+/// The light an RE2 door part is drawn with through `camera`, over
+/// `ambient` ([`re2_door_ambient`]).
 ///
 /// `Door_Trans` sets `SetLightMatrix(door_ll * M)` and
 /// `SetColorMatrix(door_lc)`, with `M` the part's composite view matrix
-/// (`Sp_matrix` times its world matrix; the original reads the previous
-/// frame's, which this does not model). Marni (`FUN_004462e0`,
+/// (`Sp_matrix` times its world matrix, both of the frame before: see
+/// [`DoorScene::meshes`]). Marni (`FUN_004462e0`,
 /// `TransObject`) then colours a corner
-/// `min(255, sum_i (door_lc >> 4) * max(0, door_ll_i . (M n)))` with `n` the
-/// unit normal and no ambient: the back colour never reaches Marni. A source
+/// `min(255, ambient + sum_i (door_lc >> 4) * max(0, door_ll_i . (M n)))`
+/// with `n` the unit normal, and multiplies it by the part's `0x80` doubled,
+/// which leaves it as it is. The back colour never reaches Marni. A source
 /// here adds `max(0, -(C R n) . (C dir) / 4096) * colour * 255 / 128` for the
 /// camera `C` and part rotation `R`, so each `door_ll` row goes through
-/// `C`'s transpose, negated and scaled by `(door_lc >> 4) / 128` at a colour
-/// of `0x80`: `Marni` draws a corner's colour doubled, as it does a body's,
-/// whose `0x80` is full. Each row's Y is negated first: `FUN_004462e0` hands
+/// `C`'s transpose, negated and scaled by `(door_lc >> 4) / 255` at a colour
+/// of `0x80`. Each row's Y is negated first: `FUN_004462e0` hands
 /// Marni `door_ll * M` with its Y column negated, which against `C`'s
 /// view (Y up, where `Sp_matrix`'s is down) is the row's Y turned over. A
 /// part turned so its normals' Y meets the view's (409's ladder down into
 /// 410, door `0x16`, its rungs and rails) shows it; a level one doesn't.
 /// The turn holds only for a level camera, whose view keeps its Y apart, as
 /// `Door_init`'s always is (from `(10000, 0, 0)` to the origin).
-pub fn re2_door_light(camera: &Camera) -> EntityLight {
+pub fn re2_door_light(camera: &Camera, ambient: [u8; 3]) -> EntityLight {
     use crate::door2::vm::{COLOUR_MATRIX, LIGHT_MATRIX};
     debug_assert_eq!(
         camera.from[1], camera.look_at[1],
@@ -3486,9 +3487,9 @@ pub fn re2_door_light(camera: &Camera) -> EntityLight {
     );
     let view = stored_camera_matrix(camera.from, camera.look_at);
     EntityLight {
-        ambient: [0.0; 3],
+        ambient: ambient.map(f64::from),
         sources: std::array::from_fn(|light| {
-            let scale = f64::from(COLOUR_MATRIX[0][light] >> 4) / 128.0;
+            let scale = f64::from(COLOUR_MATRIX[0][light] >> 4) / CHANNEL_MAX;
             let [x, y, z] = LIGHT_MATRIX[light];
             let row = [x, -y, z];
             EntityLightSource {
@@ -3503,6 +3504,20 @@ pub fn re2_door_light(camera: &Camera) -> EntityLight {
             }
         }),
     }
+}
+
+/// The ambient an RE2 door is lit over, out of 255: that of `room`'s current
+/// camera, which `Game_loop` gave Marni (`Set_clear_color` at `0x4C05AD`)
+/// before it waited for the door.
+pub fn re2_door_ambient(room: &RoomState) -> [u8; 3] {
+    let lighting = Lighting::from_room(room);
+    if !lighting.is_re2() {
+        return [0; 3];
+    }
+    lighting
+        .latched([0; 3])
+        .ambient
+        .map(|channel| channel as u8)
 }
 
 /// The light of a full-bright door part: an ambient of 255 and no sources,
@@ -3553,6 +3568,10 @@ pub struct DoorScene {
     /// The drawing orders RE2's door light shades ([`re2_door_light`]); the
     /// others draw full-bright, as every RE1 door does.
     lit: u32,
+    /// The rotation each order's light goes through ([`Self::meshes`]).
+    light_rotations: Vec<[[i32; 3]; 3]>,
+    /// The lit orders' ambient ([`crate::door::vm::Frame::ambient`]).
+    ambient: [u8; 3],
 }
 
 /// `mesh` with direct UVs and CLUT row: the door TIM is one 128x256 page
@@ -3573,6 +3592,7 @@ impl DoorScene {
         let mut objects = Vec::new();
         let mut joints = Vec::new();
         let mut lit = 0u32;
+        let mut light_rotations = Vec::new();
         for (index, order) in frame.orders.iter().take(32).enumerate() {
             let draws = order.flags & 0x8000 != 0 && matches!(order.flags & 0xF, 1..=3);
             match order.mesh {
@@ -3595,6 +3615,10 @@ impl DoorScene {
                 }
             }
             joints.push(order.matrix);
+            let back = std::array::from_fn(|row| {
+                std::array::from_fn(|column| order.matrix.r[column][row])
+            });
+            light_rotations.push(mul_matrix0(&order.light_turn, &back));
         }
         Self {
             camera: door_camera(frame),
@@ -3606,13 +3630,20 @@ impl DoorScene {
             joints,
             hidden,
             lit,
+            light_rotations,
+            ambient: frame.ambient,
         }
     }
 
-    /// The door as two meshes over the same objects: the full-bright orders,
-    /// then the lit ones.
-    pub fn meshes<'a>(&'a self, texture: &'a Texture8) -> [EntityMesh<'a>; 2] {
-        let mesh = |hidden_joints, light, nearest| EntityMesh {
+    /// The door as meshes over the same objects: the full-bright orders, then
+    /// each lit one.
+    ///
+    /// `Door_Trans` (`0x450350`) makes a part's light matrix before its
+    /// `Workm`, so the light falls on the part as it stood a frame ago, and
+    /// not at all on its first frame, when that is still zero. The light's
+    /// rows are turned to what this frame's matrix takes to the same.
+    pub fn meshes<'a>(&'a self, texture: &'a Texture8) -> Vec<EntityMesh<'a>> {
+        let mesh = |hidden_joints, light, light_rotation, nearest| EntityMesh {
             mesh: &self.mesh,
             texture,
             joints: &self.joints,
@@ -3624,18 +3655,21 @@ impl DoorScene {
             per_joint_light: false,
             complex_object: None,
             view_z_shift: 0,
-            light_rotation: None,
+            light_rotation,
             fixed_light: Some(light),
             joint_colours: NO_JOINT_COLOURS,
             hd_name: None,
             marni: None,
             nearest,
         };
-        [
-            // The full-bright parts are `Marni_door_disp1`'s sprites.
-            mesh(self.hidden | self.lit, FULL_BRIGHT_LIGHT, true),
-            mesh(self.hidden | !self.lit, re2_door_light(&self.camera), false),
-        ]
+        let light = re2_door_light(&self.camera, self.ambient);
+        // The full-bright parts are `Marni_door_disp1`'s sprites.
+        let flat = mesh(self.hidden | self.lit, FULL_BRIGHT_LIGHT, None, true);
+        let lit = self.light_rotations.iter().enumerate();
+        let lit = lit
+            .filter(|(index, _)| self.lit & (1 << index) != 0)
+            .map(|(index, turn)| mesh(!(1 << index), light, Some(*turn), false));
+        std::iter::once(flat).chain(lit).collect()
     }
 
     /// The scene over black: the meshes and nothing else.
@@ -10461,6 +10495,7 @@ mod tests {
                 mesh: Some(object),
                 vertex_writes: Vec::new(),
                 shading,
+                light_turn: identity().r,
             }],
             sfx: Vec::new(),
             messages: Vec::new(),
@@ -10469,6 +10504,7 @@ mod tests {
             frame: 0,
             hold: 0,
             black: false,
+            ambient: [0; 3],
         }
     }
 
@@ -10554,8 +10590,12 @@ mod tests {
         let frame = door_frame(&object, true, DoorShading::FullBright);
         let door = DoorScene::new(&frame);
         let texture = solid_texture([200, 150, 100, 255]);
-        let [flat, lit] = door.meshes(&texture);
-        assert!(flat.nearest && !lit.nearest);
+        assert!(door.meshes(&texture)[0].nearest);
+        let door = DoorScene::new(&door_frame(&object, true, DoorShading::Lit));
+        let [flat, lit] = &door.meshes(&texture)[..] else {
+            panic!("a mesh for the flat parts and one for the lit part");
+        };
+        assert!(!flat.joint_visible(0) && lit.joint_visible(0) && !lit.nearest);
     }
 
     #[test]
@@ -11893,8 +11933,9 @@ mod tests {
             [0; 3],
             crate::door2::vm::FOCAL_LENGTH,
         );
-        let light = re2_door_light(&camera);
-        assert_eq!(light.ambient, [0.0; 3]);
+        let ambient = [63, 63, 73];
+        let light = re2_door_light(&camera, ambient);
+        assert_eq!(light.ambient, [63.0, 63.0, 73.0]);
         let stored = stored_camera_matrix(camera.from, camera.look_at);
         // The last is door `0x16`'s ladder as it comes down into 410.
         for rotation in [[0, 0, 0], [0, 1024, 0], [300, -700, 90], [2048, 0, -600]] {
@@ -11933,11 +11974,11 @@ mod tests {
                             })
                             .sum::<f64>()
                             / (4096.0 * 4096.0);
-                        200.0 * l.max(0.0)
+                        100.0 * l.max(0.0)
                     })
-                    .sum::<f64>()
-                    .min(CHANNEL_MAX);
-                for channel in shade {
+                    .sum::<f64>();
+                for (channel, ambient) in shade.into_iter().zip(ambient) {
+                    let expected = (f64::from(ambient) + expected).min(CHANNEL_MAX);
                     assert!(
                         (channel.min(CHANNEL_MAX) - expected).abs() < 1.0,
                         "{rotation:?} {normal:?}: {channel} vs {expected}"
@@ -11945,6 +11986,82 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The room's camera on screen gives a door its ambient, which the door's
+    /// lit parts are drawn over.
+    #[test]
+    fn an_re2_doors_ambient_is_the_cut_it_leaves() {
+        let cut = |ambient, re2_gain| crate::state::Cut {
+            light: Some(crate::state::CameraLight {
+                // A LIT byte on the 12-bit scale, as `rdt2` keeps it.
+                ambient: ambient_bytes(ambient),
+                lights: [Light {
+                    re2_gain,
+                    ..Light::default()
+                }; 3],
+            }),
+            ..crate::state::Cut::default()
+        };
+        fn ambient_bytes(bytes: [u32; 3]) -> [i16; 3] {
+            bytes.map(|byte| (byte * 0x1000).div_ceil(255) as i16)
+        }
+        let mut room = RoomState {
+            cuts: vec![cut([9, 9, 9], Some(1)), cut([1, 83, 255], Some(1))],
+            current_cut: 1,
+            ..RoomState::default()
+        };
+        assert_eq!(re2_door_ambient(&room), [1, 83, 255]);
+        // An RE1 room has none for its doors.
+        room.cuts[1] = cut([1, 83, 255], None);
+        assert_eq!(re2_door_ambient(&room), [0; 3]);
+
+        let object = triangle_object([[0, 0, 600], [0, -100, 600], [100, 0, 600]]);
+        let mut frame = door_frame(&object, true, crate::door::vm::DoorShading::Lit);
+        frame.ambient = [1, 83, 255];
+        let door = DoorScene::new(&frame);
+        let texture = solid_texture([200, 150, 100, 255]);
+        let lit = &door.meshes(&texture)[1];
+        assert_eq!(lit.fixed_light.unwrap().ambient, [1.0, 83.0, 255.0]);
+    }
+
+    /// `Door_Trans` lights a part as it stood on the frame before, and by
+    /// the ambient alone on its first.
+    #[test]
+    fn an_re2_doors_part_is_lit_as_it_stood_a_frame_ago() {
+        let object = triangle_object([[0, 0, 600], [0, -100, 600], [100, 0, 600]]);
+        let mut frame = door_frame(&object, true, crate::door::vm::DoorShading::Lit);
+        frame.camera.from = crate::door2::vm::CAMERA_FROM;
+        frame.camera.to = [0; 3];
+        frame.ambient = [10, 20, 30];
+        let texture = solid_texture([255; 4]);
+        let shade = |frame: &crate::door::vm::Frame<'_>, turn: &[[i32; 3]; 3], normal| {
+            let door = DoorScene::new(frame);
+            let light = door.meshes(&texture)[1].primary_light(dark_entity_light());
+            let view = stored_camera_matrix(door.camera.from, door.camera.look_at);
+            let draw = mul_matrix0(&view, turn)
+                .map(|row| row.map(|entry| f32::from(entry as i16) / 4096.0));
+            reference_vertex_shade(&view, &draw, normal, &light, None)
+        };
+        let before = anim::rotation_matrix(0, 700, 100);
+        let now = anim::rotation_matrix(0, 1000, 100);
+        let mut moved = false;
+        for normal in [[4096i16, 0, 0], [0, -4096, 0], [-2896, 0, 2896]] {
+            frame.orders[0].matrix.r = before;
+            frame.orders[0].light_turn = before;
+            let stood = shade(&frame, &before, normal);
+            frame.orders[0].matrix.r = now;
+            let still = shade(&frame, &now, normal);
+            for (stood, still) in stood.iter().zip(still) {
+                assert!((stood - still).abs() < 1.0, "{stood} against {still}");
+            }
+            frame.orders[0].light_turn = now;
+            let turned = shade(&frame, &now, normal);
+            moved |= (turned[0] - still[0]).abs() > 5.0;
+            frame.orders[0].light_turn = [[0; 3]; 3];
+            assert_eq!(shade(&frame, &now, normal), [10.0, 20.0, 30.0]);
+        }
+        assert!(moved);
     }
 
     /// RE2 dots a part's normals with `llMatrix * Workm`, with no camera in

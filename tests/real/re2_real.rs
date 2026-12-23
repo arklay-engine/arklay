@@ -1190,7 +1190,14 @@ fn every_door_parses_and_plays_to_the_end() {
         let id = u8::from_str_radix(&name(path)[4..6], 16).unwrap();
         // The variants the procedures switch on, and the top-bit flag.
         for kind in [0, 1, 2, 3, 0x80, 0x81] {
-            let mut vm = door2::vm::Vm::new(&do2, door2::vm::DoorParams { kind, door: id });
+            let mut vm = door2::vm::Vm::new(
+                &do2,
+                door2::vm::DoorParams {
+                    kind,
+                    door: id,
+                    ambient: [0; 3],
+                },
+            );
             let mut frames = 0;
             let mut drew = false;
             while !vm.step().done {
