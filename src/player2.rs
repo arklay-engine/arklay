@@ -664,8 +664,10 @@ pub struct Work {
     pub key_clear: u16,
     /// `+0x164`, which `Null_pos_set` adds a clip's movement to.
     pub base: [i16; 3],
-    /// `Timer0`, `Timer1` and `Timer2`, which each routine counts for itself
-    /// and leaves for the next: a bite's blood reads the first.
+    /// `Timer0`, `Timer1` and `Timer2`. Each routine counts in the first for
+    /// itself and leaves it for the next: a bite's blood reads it. The other
+    /// two are the held states' alone here: the stairs, whose words they are
+    /// too in the original, keep their own.
     pub timers: [u16; 3],
     /// `At_em_flg` (`+0xE`): the bodies `Oba_ck_em2` found the player
     /// touching, a bit each (`at_em_bit`).
@@ -1634,7 +1636,7 @@ impl Work {
             // the load's first move (`Em_init_move`) pushes out of the player
             // are pushed out of where the last room left it.
             atd: self.atd,
-            // Nor does it write the timers.
+            // Nor does it write `Timer0` to `Timer2`.
             timers: self.timers,
             ..Self::default()
         }

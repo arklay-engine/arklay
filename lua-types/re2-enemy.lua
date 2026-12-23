@@ -1659,8 +1659,9 @@ function Re2EnemyApi:pl_routine(index) end
 ---@return integer count
 function Re2EnemyApi:pl_damage_cnt() end
 
----One of the player's `Timer0` to `Timer2`, which each of their routines uses
----for itself and leaves for the next.
+---One of the player's `Timer0` to `Timer2`. Each of their routines uses
+---`Timer0` for itself and leaves it for the next; the other two hold what the
+---held states or `e:pl_set_timer` last left there.
 ---@param index integer 0 to 2.
 ---@return integer value 0 to 65535
 function Re2EnemyApi:pl_timer(index) end

@@ -12831,10 +12831,16 @@ mod tests {
                  function e:part_point() return 5000, 0, 8000 - 0x40D8 end
                  function e:pos() return 5000, 0, 8000 - 0x40D8 end
                  function e:drawn_part_point(part) return 5000 + part, 0, 8000 - 0x40D8 end
-                 function e:direction(x) return x end"
+                 function e:direction(x, z, px, pz) return x * 8 + z * 4 + px * 2 + pz end"
             );
-            let (_, log) = run(&g3(), &setup, 1, &["pl_set_timer"]);
-            assert_eq!(log, ["pl_set_timer(0,5003)"]);
+            let way = 5003 * 8 + (8000 - 0x40D8) * 4;
+            let swipe = |setup: &str| run(&g3(), setup, 1, &["pl_set_timer"]).1;
+            let (lua, _) = run(&g3(), &setup, 1, &[]);
+            let to: i64 = eval(&lua, "local x, _, z = e:player_pos() return x * 2 + z");
+            assert_eq!(swipe(&setup), [format!("pl_set_timer(0,{})", way + to)]);
+            // A kill leaves it as it was (0x49B163).
+            let kill = format!("{setup} function e:pl_life_down() return 2 end");
+            assert!(swipe(&kill).is_empty());
         }
 
         /// The room shakes on through a hit and the death as in the move
