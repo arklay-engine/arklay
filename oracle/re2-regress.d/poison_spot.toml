@@ -1,0 +1,124 @@
+# The blue herbs growing at rooms 408 and 60A (#1153): the area's event asks whether to use them, and on yes `poison_ck` (0x86) picks
+# the message and `poison_clr` (0x87) cures: `poison_status` and `poison_timer` go (`pl`'s last two) and the player's
+# routines are written 1, 0, 0, 0, so the idle starts again as the healthy clip (`mot`). A poisoned run starts with
+# `--var=-9454:5400`: `poison_status` lies 9454 words before the script variables, and 5400 (0x1518) is what every
+# poisoning hit writes; its timer is 0, so the warp's load takes a life and starts it at 30. A healthy player is told
+# there is no need and nothing changes: the trace is the same whichever message shows, so those runs hold the
+# frames of the answer (ticks 431 to 470) to a window of their own. 60A's runs set 4:131, the vines dead.
+
+# Room 408, Leon, poisoned
+[[run]]
+name = "poison_408_cure"
+room = "408"
+player = 0
+character = 0
+sound = false
+setup_script = "poison_408_cure.lua"
+input = "poison_spot.txt"
+input_shift = 344
+ticks = 560
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce"
+frames = [352, 559]
+frame_stride = 8
+frame_max_mean = 1.3  # measured 1.05: the room's water (#993)
+requires = ["pl[7] == 5400", "pl[7] == 0", "p.hp == 199"]
+expect = "match"
+record = "--var=-9454:5400 --warp 408:-720:-1800:12240:2021:0 --life 200"
+
+# Room 408, Leon, not poisoned
+[[run]]
+name = "poison_408_healthy"
+room = "408"
+player = 0
+character = 0
+sound = false
+setup_script = "poison_408_healthy.lua"
+input = "poison_spot.txt"
+input_shift = 344
+ticks = 560
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce"
+frames = [352, 559]
+frame_stride = 8
+frame_max_mean = 1.3  # measured 1.04: the room's water (#993)
+frame_windows = [[432, 469, 1.5]]  # the answer: measured 1.02, and 3.2 with the other message
+requires = ["atsce == 0b", "msg == c0", "p.hp == 200"]
+expect = "match"
+record = "--warp 408:-720:-1800:12240:2021:0 --life 200"
+
+# Room 408, Claire, poisoned
+[[run]]
+name = "poison_408_claire_cure"
+room = "408"
+player = 1
+character = 1
+sound = false
+setup_script = "poison_408_claire_cure.lua"
+input = "poison_spot.txt"
+input_shift = 344
+ticks = 560
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce"
+frames = [352, 559]
+frame_stride = 8
+frame_max_mean = 5.0  # measured 4.48: the water of her cut (#993)
+requires = ["pl[7] == 5400", "pl[7] == 0", "p.hp == 199"]
+expect = "match"
+record = "--start claire --var=-9454:5400 --warp 408:-720:-1800:12240:2021:0 --life 200"
+
+# Room 60A, Leon, poisoned
+[[run]]
+name = "poison_60a_cure"
+room = "60A"
+player = 0
+character = 0
+sound = false
+setup_script = "poison_60a_cure.lua"
+input = "poison_spot.txt"
+input_shift = 344
+ticks = 560
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce"
+frames = [352, 559]
+frame_stride = 8
+frame_max_mean = 0.6  # measured 0.38
+requires = ["pl[7] == 5400", "pl[7] == 0", "p.hp == 199"]
+expect = "match"
+record = "--var=-9454:5400 --warp 60A:-12840:0:-12360:3255:1 --flag 4:131 --life 200"
+
+# Room 60A, Leon, not poisoned
+[[run]]
+name = "poison_60a_healthy"
+room = "60A"
+player = 0
+character = 0
+sound = false
+setup_script = "poison_60a_healthy.lua"
+input = "poison_spot.txt"
+input_shift = 344
+ticks = 560
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce"
+frames = [352, 559]
+frame_stride = 8
+frame_max_mean = 0.6  # measured 0.38
+frame_windows = [[432, 469, 0.8]]  # the answer: measured 0.38, and 2.2 with the other message
+requires = ["atsce == 8", "msg == c0", "p.hp == 200"]
+expect = "match"
+record = "--warp 60A:-12840:0:-12360:3255:1 --flag 4:131 --life 200"
+
+# Room 60A, Claire, not poisoned
+[[run]]
+name = "poison_60a_claire_healthy"
+room = "60A"
+player = 1
+character = 1
+sound = false
+setup_script = "poison_60a_claire_healthy.lua"
+input = "poison_spot.txt"
+input_shift = 344
+ticks = 560
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce"
+frames = [352, 559]
+frame_stride = 8
+frame_max_mean = 0.6  # measured 0.38
+frame_windows = [[432, 469, 0.8]]  # the answer: measured 0.38, and 2.2 with the other message
+requires = ["atsce == 8", "msg == c0", "p.hp == 200"]
+expect = "match"
+record = "--start claire --warp 60A:-12840:0:-12360:3255:1 --flag 4:131 --life 200"

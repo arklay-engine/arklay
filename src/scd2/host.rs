@@ -4367,6 +4367,14 @@ impl Host for GameHost<'_> {
                 self.game.re2.player.poisoned = false;
                 self.game.re2.player.poison_timer = 0;
             }
+            // `Sce_poison_ck` (opcode 0x86, `0x4E90C0`): whether
+            // `poison_status` is set (the blue herbs growing at rooms 408 and 60A).
+            "poison_ck" => {
+                if !self.game.re2.player.poisoned {
+                    return Step::False;
+                }
+            }
+            "poison_clr" => crate::player2::poison_clr(&mut self.game.re2.player),
             "heal_partner" => self.game.re2.heal_partner(),
             // `Sce_84` (`0x4E8FE0`): the status screen opens on the map.
             "sce_84" => self.game.request_re2_script_map(at(0) as u8),
@@ -9328,6 +9336,28 @@ mod tests {
         assert_eq!(game.entities[0].health, 200);
         assert!(!game.re2.player.poisoned);
         assert_eq!(game.re2.player.poison_timer, 0);
+    }
+
+    /// Rooms 408 and 60A: `if (poison_ck()) { ...; poison_clr(); }`.
+    #[test]
+    fn poison_ck_holds_only_while_poisoned_and_poison_clr_cures() {
+        let ck = crate::scd2::opcode::by_mnemonic("poison_ck").unwrap();
+        let mut game = GameState::default();
+        game.entities[0].health = 111;
+        assert!(
+            GameHost { game: &mut game }.exec(0, ck, &[]) == Step::False,
+            "healthy: the condition fails"
+        );
+        game.re2.player.poisoned = true;
+        game.re2.player.poison_timer = 12;
+        game.re2.player.routine = [1, 1, 2, 0];
+        assert!(GameHost { game: &mut game }.exec(0, ck, &[]) != Step::False);
+        exec(&mut game, "poison_clr", &[]);
+        assert!(!game.re2.player.poisoned);
+        assert_eq!(game.re2.player.poison_timer, 0);
+        assert_eq!(game.re2.player.routine, [1, 0, 0, 0]);
+        assert_eq!(game.entities[0].health, 111, "the life stays");
+        assert!(GameHost { game: &mut game }.exec(0, ck, &[]) == Step::False);
     }
 
     #[test]
