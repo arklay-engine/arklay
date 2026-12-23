@@ -33,7 +33,11 @@ The instruction is a toggle on the game's effects volume (the original's
 
 So `se_vol(20);` and a later `se_vol(100);` lower the effects and restore
 them, and a pair `se_vol(0); se_vol(0);` in the middle of such a stretch
-restores and then silences. The state lasts across rooms until the next call.
+restores and then silences.
+
+A room's load forgets the volume kept aside but leaves the effects as low as
+they were, so a script should put them back in the room it lowered them in: in
+the next room, a first call lowers them again.
 
 While the volume is lowered, every sound effect that starts plays at that
 part of its level. At 0 no sound effect starts at all: `se_on`, the enemies'

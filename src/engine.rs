@@ -19858,7 +19858,9 @@ fn play_re2_sounds(
         if id.kind == Kind::Room
             && let Some(level) = sounds.results_room_level(id.slot)
         {
-            played.push((id.kind.index() as u8, id.slot, level, 0));
+            if re2.sfx_vol() != 0 {
+                played.push((id.kind.index() as u8, id.slot, level, 0));
+            }
             return;
         }
         let cut = re2
@@ -19961,7 +19963,7 @@ fn play_re2_sounds(
         // `SsSetVol` plays a level past 0x7F (a sign-extended byte) at full,
         // and scales every level by `Sfx_vol`, which a script's `se_vol`
         // may hold down.
-        let gain = se2::volume_gain(re2.se_vol_level(volume.min(0x7f) as u8));
+        let gain = se2::volume_gain(re2.se_vol_level(volume));
         if let Some(wav) = sounds.wav(cache, pack, id.kind, id.slot) {
             let bank = sfx_bank_key(kind, id.slot);
             let pan = sfx::pan_from_raw(pan * 0x17);
@@ -40421,18 +40423,30 @@ mod tests {
         };
         assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)]);
         let full = bank_volume(&session, 2, 5).expect("the slot's bank is set");
-        session.game.re2.toggle_se_vol(20);
+        session.game.re2.se_vol.toggle(20);
         assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)], "the log's level");
         let lowered = bank_volume(&session, 2, 5).unwrap();
-        assert!(lowered < full, "{lowered} mB against {full} mB");
+        // The mixer keeps a level to a millibel, and full as -1.
+        assert_eq!(full, -1);
+        let want = crate::se2::volume_millibels(25);
+        assert!((lowered - want).abs() <= 1, "20% of 127: {lowered}, {want}");
         // `se_vol(0); se_vol(0);`: restored, then silenced.
-        session.game.re2.toggle_se_vol(0);
+        session.game.re2.se_vol.toggle(0);
         assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)]);
         assert_eq!(bank_volume(&session, 2, 5), Some(full));
-        session.game.re2.toggle_se_vol(0);
+        session.game.re2.se_vol.toggle(0);
         assert_eq!(played(&mut session), []);
         assert_eq!(bank_volume(&session, 2, 5), Some(full), "no `SsSetVol`");
-        session.game.re2.toggle_se_vol(100);
+        // Nor an enemy's sound or a footfall.
+        let mut enemy = crate::scd2::host::SoundRequest::new(
+            crate::se2::SoundId::decode(0x0305_0001).unwrap(),
+            [0; 3],
+        );
+        enemy.enemy = true;
+        session.game.re2.sounds.push(enemy);
+        session.player.emit_footstep_in(0, 0, false);
+        assert_eq!(played(&mut session), []);
+        session.game.re2.se_vol.toggle(100);
         assert_eq!(played(&mut session), [(2, 5, 0x7F, 0)]);
     }
 
