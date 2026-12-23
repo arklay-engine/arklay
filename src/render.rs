@@ -2840,9 +2840,27 @@ impl Framebuffer {
         );
     }
 
+    /// `DrawMonitorEffect` (`0x442920`), RE 2's torn line on a monitor:
+    /// [`torn_rows`] of the picture move to the left. Their right ends keep
+    /// what they had.
+    fn tear(&mut self, line: u8) {
+        let (width, scale) = (self.width as usize, self.scale as usize);
+        // The screen's 240 lines lie centred in the frame.
+        let top = (self.height as usize).saturating_sub(HEIGHT as usize * scale) / 2;
+        for (index, shift) in torn_rows(line) {
+            let shift = shift as usize * scale;
+            for row in 0..scale {
+                let start = (top + index as usize * scale + row) * width;
+                let moved = (start + shift) * 4..(start + width) * 4;
+                self.rgba.copy_within(moved, start * 4);
+            }
+        }
+    }
+
     /// Paint a sorted scene list: each triangle selects its own texture page,
     /// mask sprites the camera's mask page, shadows the baked shadow mask and
-    /// effects the room's decoded effect pages.
+    /// effects the room's decoded effect pages. `depth` is tested and written,
+    /// so a second list goes against the first's.
     fn draw_scene(
         &mut self,
         textures: &[&Texture8],
@@ -2850,8 +2868,8 @@ impl Framebuffer {
         effect_pages: &[Option<&Image>],
         items: &[SceneItem<'_>],
         marni_half: Option<f32>,
+        depth: &mut [u32],
     ) {
-        let mut depth = self.depth_buffer();
         let mut twins = KnockoutTwins::default();
         let mut keyed_pages: Vec<((usize, u32, u32), bool)> = Vec::new();
         let mut keyed = |page: &Image, [top, height]: [u32; 2]| {
@@ -2874,7 +2892,7 @@ impl Framebuffer {
         for (index, item) in items.iter().enumerate() {
             match item {
                 SceneItem::Shadow(poly) => {
-                    self.rasterize_shadow(poly, &depth, marni_half);
+                    self.rasterize_shadow(poly, depth, marni_half);
                 }
                 SceneItem::Triangle(triangle) => {
                     if let Some(texture) = textures.get(triangle.texture) {
@@ -2882,7 +2900,7 @@ impl Framebuffer {
                         if marni_queues(triangle, &page) {
                             queue.push(triangle.queue_key, index, page);
                         } else {
-                            self.rasterize(texture, triangle, page, &mut depth);
+                            self.rasterize(texture, triangle, page, depth);
                         }
                     }
                 }
@@ -2904,11 +2922,7 @@ impl Framebuffer {
                     if keyed(page, [0, page.height]) {
                         queue.push(marni_mean_sz([sz; 3]), index, PageFlags::default());
                     } else {
-                        self.rasterize_mask(
-                            page,
-                            quad,
-                            Some(SpriteDepth::new(&mut depth, sz, true)),
-                        );
+                        self.rasterize_mask(page, quad, Some(SpriteDepth::new(depth, sz, true)));
                     }
                 }
                 SceneItem::Effect(quad) => {
@@ -2925,11 +2939,7 @@ impl Framebuffer {
                     if quad.semi_transparent() || keyed(page, quad.texture_rows(page)) {
                         queue.push(marni_mean_sz([sz; 3]), index, PageFlags::default());
                     } else {
-                        self.rasterize_effect(
-                            page,
-                            quad,
-                            Some(SpriteDepth::new(&mut depth, sz, true)),
-                        );
+                        self.rasterize_effect(page, quad, Some(SpriteDepth::new(depth, sz, true)));
                     }
                 }
             }
@@ -2938,20 +2948,20 @@ impl Framebuffer {
             match &items[*index] {
                 SceneItem::Triangle(triangle) => {
                     if let Some(texture) = textures.get(triangle.texture) {
-                        self.rasterize(texture, triangle, page_flags.clone(), &mut depth);
+                        self.rasterize(texture, triangle, page_flags.clone(), depth);
                     }
                 }
                 SceneItem::Effect(quad) => {
                     if let (Some(Some(page)), Some(sz)) =
                         (effect_pages.get(quad.page), sprite_sz(quad.z))
                     {
-                        let depth = SpriteDepth::new(&mut depth, sz, false);
+                        let depth = SpriteDepth::new(depth, sz, false);
                         self.rasterize_effect(page, quad, Some(depth));
                     }
                 }
                 SceneItem::Mask(quad) => {
                     if let (Some(page), Some(sz)) = (page, sprite_sz(quad.z)) {
-                        let depth = SpriteDepth::new(&mut depth, sz, false);
+                        let depth = SpriteDepth::new(depth, sz, false);
                         self.rasterize_mask(page, quad, Some(depth));
                     }
                 }
@@ -2959,7 +2969,6 @@ impl Framebuffer {
             }
         }
         queue.recycle();
-        recycle_depth(depth);
     }
 
     /// Rasterize one ground shadow (`MarniDrawTrianglesPersp`): the model
@@ -3687,6 +3696,7 @@ impl DoorScene {
         GameplayScene {
             background: None,
             origin: [0, 0],
+            torn_line: 0,
             colour: [255; 3],
             meshes,
             shadows: &[],
@@ -3948,6 +3958,11 @@ impl<'a> MaskLayer<'a> {
 pub struct GameplayScene<'a> {
     pub background: Option<&'a Image>,
     pub origin: [i32; 2],
+    /// The line `DrawMonitorEffect` tears the picture at, 0 for none: the
+    /// background, the bodies, their shadows and the effects tear, the masks
+    /// and the meshes before [`mirror_from`](Self::mirror_from) go over them.
+    /// The GPU renderer tears the background alone ([`torn_rows`]).
+    pub torn_line: u8,
     pub colour: [u8; 3],
     pub meshes: &'a [EntityMesh<'a>],
     pub shadows: &'a [Shadow<'a>],
@@ -3963,6 +3978,14 @@ pub struct GameplayScene<'a> {
     /// ([`DebugVertex`]); empty outside the F4 debug views. The GPU renderer
     /// draws them; the software path leaves them to its caller.
     pub debug: &'a [DebugVertex],
+}
+
+/// `DrawMonitorEffect` (`0x442920`), RE 2's torn line on a monitor: the rows
+/// it moves and how many pixels to the left, seven from `line` on. No rows
+/// for line 0.
+pub fn torn_rows(line: u8) -> impl Iterator<Item = (i32, i32)> {
+    let rows = (i32::from(line)..HEIGHT as i32).zip([2, 3, 4, 4, 4, 3, 2]);
+    rows.take(if line == 0 { 0 } else { 7 })
 }
 
 /// A texel times a vertex colour channel, as the reference's GL modulate
@@ -3991,6 +4014,7 @@ impl GameplayScene<'_> {
             framebuffer,
             self.background,
             self.origin,
+            self.torn_line,
             self.colour,
             self.meshes,
             self.shadows,
@@ -4077,6 +4101,7 @@ pub fn draw_gameplay_scene_with_effects<'a>(
         framebuffer,
         background,
         origin,
+        0,
         colour,
         meshes,
         shadows,
@@ -4097,6 +4122,7 @@ fn draw_gameplay_scene_with_ribbon<'a>(
     framebuffer: &mut Framebuffer,
     background: Option<&Image>,
     origin: [i32; 2],
+    torn_line: u8,
     colour: [u8; 3],
     meshes: &[EntityMesh<'_>],
     shadows: &[Shadow<'a>],
@@ -4222,14 +4248,32 @@ fn draw_gameplay_scene_with_ribbon<'a>(
         .map(|layer| layer.pages.to_vec())
         .unwrap_or_default();
     let re2 = lighting.is_re2() || camera.near_clip;
+    // `WinMain` draws a torn frame twice: what `Game_loop` queued, then, over
+    // the torn picture, what it left out (`Psp_trans`' masks and `Om_trans`'
+    // objects), against the depth the first draw left.
+    let (items, over): (Vec<_>, Vec<_>) = items.into_iter().partition(|item| match item {
+        SceneItem::Mask(_) => torn_line == 0,
+        SceneItem::Triangle(triangle) => torn_line == 0 || triangle.texture >= mirror_from,
+        SceneItem::Shadow(_) | SceneItem::Effect(_) => true,
+    });
     let draw = |framebuffer: &mut Framebuffer| {
-        framebuffer.draw_scene(
-            &textures,
-            mask_layer.map(|layer| layer.page),
-            &effect_pages,
-            &items,
-            re2.then(|| re2_near_clip(camera.fov) as f32),
-        );
+        let mut depth = framebuffer.depth_buffer();
+        let mut draw_items = |framebuffer: &mut Framebuffer, items: &[SceneItem<'_>]| {
+            framebuffer.draw_scene(
+                &textures,
+                mask_layer.map(|layer| layer.page),
+                &effect_pages,
+                items,
+                re2.then(|| re2_near_clip(camera.fov) as f32),
+                &mut depth,
+            );
+        };
+        draw_items(framebuffer, &items);
+        if torn_line != 0 {
+            framebuffer.tear(torn_line);
+            draw_items(framebuffer, &over);
+        }
+        recycle_depth(depth);
     };
     // RE2 draws its scene on its 640x480 display: a room's, lit by the room,
     // or a door's, whose camera clips as RE2's does.
@@ -10479,7 +10523,10 @@ mod tests {
         let mut framebuffer = Framebuffer::new();
         framebuffer.with_display(|display| {
             display.clear();
-            display.draw_scene(&textures, Some(page), &[Some(page)], items, Some(half));
+            let mut depth = display.depth_buffer();
+            let pages = [Some(page)];
+            display.draw_scene(&textures, Some(page), &pages, items, Some(half), &mut depth);
+            recycle_depth(depth);
         });
         let depth = DEPTH_POOL.with(|pool| pool.take());
         (framebuffer, depth)
@@ -11260,6 +11307,106 @@ mod tests {
             Some(re2_near_clip(straight_camera().fov) as f32),
         );
         assert_eq!(painted(&framebuffer), 0);
+    }
+
+    /// `DrawMonitorEffect(74)`: rows 74 to 80 move left by 2, 3, 4, 4, 4, 3
+    /// and 2 pixels, twice that on the 640x480 display, and their right ends
+    /// keep what they had.
+    #[test]
+    fn a_torn_line_moves_seven_rows() {
+        assert_eq!(torn_rows(0).count(), 0);
+        assert_eq!(torn_rows(237).count(), 3, "the screen's last rows");
+        for scale in [1, 2] {
+            let mut frame = Framebuffer::with_size(320 * scale, 240 * scale);
+            frame.scale = scale;
+            for (index, pixel) in frame.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                *pixel = (index as u32).to_le_bytes();
+            }
+            frame.tear(74);
+            let (scale, width) = (scale as usize, 320 * scale as usize);
+            let shifts = [0, 2, 3, 4, 4, 4, 3, 2, 0].map(|shift| shift * scale);
+            for (y, shift) in
+                (73 * scale..82 * scale).zip(shifts.iter().flat_map(|s| vec![s; scale]))
+            {
+                for x in 0..width {
+                    let at = y * width + x;
+                    let from = if x < width - shift { at + shift } else { at };
+                    let bytes = frame.rgba.as_chunks::<4>().0[at];
+                    assert_eq!(u32::from_le_bytes(bytes) as usize, from, "{x}, {y}");
+                }
+            }
+        }
+    }
+
+    /// `WinMain`'s two draws of a torn frame: the bodies tear with the
+    /// background, the room's objects go over them where they are.
+    #[test]
+    fn a_torn_line_moves_the_bodies_and_not_the_objects() {
+        let background = solid_image(320, 240, [0, 90, 0, 255]);
+        let texture = solid_texture([0, 0, 255, 255]);
+        let mesh = mesh_at(1000, false);
+        let joints = [identity()];
+        let meshes = [EntityMesh {
+            mesh: &mesh,
+            texture: &texture,
+            joints: &joints,
+            tint: [255; 3],
+            blend_weight: None,
+            joint_blend: false,
+            hidden_joints: 0,
+            light_pos: None,
+            per_joint_light: false,
+            complex_object: None,
+            view_z_shift: 0,
+            light_rotation: None,
+            fixed_light: None,
+            joint_colours: NO_JOINT_COLOURS,
+            hd_name: None,
+            marni: None,
+            nearest: false,
+        }];
+        let camera = straight_camera();
+        let mut lights = [Light::default(); 3];
+        lights[0].re2_gain = Some(1);
+        let lighting = Lighting {
+            ambient: [4095; 3],
+            lights,
+        };
+        let draw = |torn_line: u8, mirror_from: usize| {
+            let scene = GameplayScene {
+                background: Some(&background),
+                origin: [0, 0],
+                torn_line,
+                colour: [255; 3],
+                meshes: &meshes,
+                shadows: &[],
+                ribbon: (&[], 0),
+                camera: &camera,
+                lighting: &lighting,
+                mask_layer: None,
+                effect_layer: None,
+                mirror_from,
+                mirror: None,
+                debug: &[],
+            };
+            let mut framebuffer = Framebuffer::new();
+            scene.draw(&mut framebuffer);
+            framebuffer.rgba
+        };
+        let whole = draw(0, 0);
+        let rows = |torn: &[u8]| -> Vec<usize> {
+            let pairs = torn.chunks(320 * 4).zip(whole.chunks(320 * 4)).enumerate();
+            pairs
+                .filter(|(_, (a, b))| a != b)
+                .map(|(row, _)| row)
+                .collect()
+        };
+        assert_eq!(
+            rows(&draw(100, 0)),
+            (100..107).collect::<Vec<_>>(),
+            "a body"
+        );
+        assert_eq!(rows(&draw(100, 1)), [0; 0], "an object");
     }
 
     /// The part of the picture drawn again is the same placement and

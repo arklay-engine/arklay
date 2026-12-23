@@ -1263,19 +1263,11 @@ impl Work {
             .map(|&(_, m)| m)
     }
 
-    fn scaled_height(&self, height: i16) -> i16 {
-        ((i32::from(height) * self.parts0_y) >> 12) as i16
-    }
-
-    /// The root's height on `anim`'s pose: the scaled height `J_seq` kept
-    /// ([`crate::anim::AnimPlayer::scaled_root_y`]) when the body is scaled,
-    /// or `height` scaled.
+    /// The root's height on `anim`'s pose, as `J_seq` scaled it
+    /// ([`crate::anim::AnimPlayer::scaled_root_y`]).
     pub(crate) fn root_height(&self, anim: &crate::anim::AnimPlayer, height: i16) -> i16 {
-        if let Some(height) = self.part0_y {
-            return height;
-        }
-        anim.scaled_root_y(self.parts0_y)
-            .unwrap_or_else(|| self.scaled_height(height))
+        self.part0_y
+            .unwrap_or_else(|| anim.scaled_root_y(height, self.parts0_y))
     }
 }
 
@@ -5819,35 +5811,25 @@ impl Mover<'_, '_> {
         let Some(hand) = self.drawn_part(SHOT_PART) else {
             return;
         };
-        let at = crate::esp2::apply_matrix(&hand, GRENADE_MUZZLE.map(|axis| axis as i16));
+        let point = GRENADE_MUZZLE.map(|axis| axis as i16);
         let call = |word: u32, dir: i16, motion| EffectCall {
             kind: (word >> 24) as u8,
             row: (word >> 16) as u8,
             size: word as u16,
             dir,
-            at,
+            at: crate::esp2::apply_matrix(&hand, point),
             motion,
-            on: None,
+            on: Some((SHOT_PART as u8, hand, point)),
             turn: None,
             generation: None,
         };
-        self.work.effects.push(EffectCall {
-            on: Some((
-                SHOT_PART as u8,
-                hand,
-                GRENADE_MUZZLE.map(|axis| axis as i16),
-            )),
-            ..call(0x100_2000, 0, None)
-        });
+        self.work.effects.push(call(0x100_2000, 0, None));
         let across = ACROSS[usize::from(self.work.status_flg & TILT_UP != 0)];
         let angle = self.player.angle as i16;
         for (accel, up, side, column) in SPREAD {
             let motion = crate::esp2::Launch {
                 accel,
                 velocity: [across[column], up, side],
-                matrix: hand.m,
-                t: hand.t,
-                point: GRENADE_MUZZLE.map(|axis| axis as i16),
             };
             self.work
                 .effects
@@ -6708,6 +6690,13 @@ impl Mover<'_, '_> {
             *turned = [false; 2];
         }
         let (clips, keyframes) = self.tick.banks.get(self.work.bank);
+        let stray;
+        let clips = if usize::from(self.work.move_no) < clips.len() {
+            clips
+        } else {
+            stray = stray_clips(clips, self.work.move_no);
+            &stray
+        };
         let Some(clip) = clips.get(usize::from(self.work.move_no)) else {
             return true;
         };
@@ -9915,29 +9904,59 @@ fn frame_past_end(clips: &[Clip], clip: usize, count: u8) -> Option<(usize, usiz
     None
 }
 
+/// Word `index` of the EDD the clips were parsed from: a clip's count and
+/// offset within the table, a frame's word after it. The parsed clips stand in
+/// for the bytes, laid end to end after their table as the shipped models have
+/// them. `None` past the last frame.
+fn clip_word(clips: &[Clip], index: usize) -> Option<u32> {
+    let table = clips.len();
+    if index < table {
+        let before: usize = clips[..index].iter().map(|clip| clip.frames.len()).sum();
+        let offset = (table + before) * 4;
+        return Some(clips[index].frames.len() as u32 | (offset as u32) << 16);
+    }
+    let frame = clips
+        .iter()
+        .flat_map(|clip| &clip.frames)
+        .nth(index - table)?;
+    Some((u32::from(frame.keyframe) | frame.flags) | u32::from(frame.timing) << 16)
+}
+
 /// `get_null_pos` on a clip past the table (`Mot_play_init`'s `0xFF`): the
 /// original reads the EDD's bytes as they lie, so a frame's word is taken as
-/// the clip's count and offset. The parsed clips stand in for those bytes,
-/// laid end to end after their table as the shipped models have them.
+/// the clip's count and offset ([`clip_word`]).
 fn stray_keyframe(clips: &[Clip], move_no: u8, move_cnt: u8) -> Option<u16> {
-    let table = clips.len();
-    let word = |index: usize| -> Option<u32> {
-        if index < table {
-            let before: usize = clips[..index].iter().map(|clip| clip.frames.len()).sum();
-            let offset = (table + before) * 4;
-            return Some(clips[index].frames.len() as u32 | (offset as u32) << 16);
-        }
-        let frame = clips
-            .iter()
-            .flat_map(|clip| &clip.frames)
-            .nth(index - table)?;
-        Some((u32::from(frame.keyframe) | frame.flags) | u32::from(frame.timing) << 16)
-    };
+    let word = |index| clip_word(clips, index);
     let mut at = (word(usize::from(move_no))? >> 16) as usize / 4 + usize::from(move_cnt);
     while word(at)? & FRAME_SKIPPED != 0 {
         at += 1;
     }
     Some(word(at)? as u16 & 0xFFF)
+}
+
+/// The clips up to `move_no`, a clip past the table, with only that one in
+/// them, as `Joint_move` and `J_seq` read it: a frame's word is its count and
+/// offset ([`clip_word`]), and the frames there may be the table's own words.
+/// Room 601's `main_17` has Sherry play clip 15 of a room bank of two: word
+/// 15 is 13 frames from offset 0. No clips when the word is past the bytes.
+fn stray_clips(clips: &[Clip], move_no: u8) -> Vec<Clip> {
+    let Some(header) = clip_word(clips, usize::from(move_no)) else {
+        return Vec::new();
+    };
+    let first = (header >> 16) as usize / 4;
+    // `J_seq` poses a frame before it tests the count.
+    let count = (header & 0xFFFF).max(1) as usize;
+    let frames = (first..first + count)
+        .map_while(|at| clip_word(clips, at))
+        .map(|word| ClipFrame {
+            keyframe: (word & 0xFFF) as u16,
+            timing: (word >> 16) as u16,
+            flags: word & !0xFFF,
+        })
+        .collect();
+    let mut stray = vec![Clip::default(); usize::from(move_no)];
+    stray.push(Clip { frames });
+    stray
 }
 
 pub(crate) fn rotate(angle: u16, x: i32, z: i32) -> (i32, i32) {
@@ -15471,6 +15490,23 @@ mod tests {
         assert_eq!(setup.work.routine[2], 1, "the shot ran its clip");
     }
 
+    /// `FUN_004d6150` gives `Esp_call` the hand's `Workm` for the five
+    /// grenades as for the flash, so `Sce_82`'s kill of the world's effects
+    /// passes over them.
+    #[test]
+    fn the_grenades_are_started_on_the_hand() {
+        let mut setup = rocket(4);
+        setup.weapon.id = GRENADES;
+        setup.tick(aiming(true, true), 200);
+        setup.tick(aiming(true, false), 200);
+        let calls = &setup.work.effects;
+        assert_eq!(calls.len(), 6);
+        assert_eq!(calls.iter().filter(|call| call.motion.is_some()).count(), 5);
+        let on = calls[0].on;
+        assert_eq!(on.map(|(part, ..)| part), Some(SHOT_PART as u8));
+        assert!(calls.iter().all(|call| call.on == on));
+    }
+
     /// `pl_mv05_w1_t1` and `pl_mv05_w1_t0` never tilt the rocket launcher,
     /// and each tick of the hold raises `fg_status`'s `0x40000`; letting go
     /// of the aim doesn't.
@@ -17609,6 +17645,32 @@ mod tests {
         assert_eq!(stray_keyframe(&clips, 0xFF, 0), None, "past the bytes");
     }
 
+    /// Room 601's `main_17` gives Sherry clip 15 of a room bank of two: the
+    /// word there is a frame of clip 0, whose index is the count (13) and whose
+    /// upper half the offset (0), so she plays the table's own words and the
+    /// frames after it.
+    #[test]
+    fn a_clip_past_the_table_plays_what_lies_there() {
+        let frames = |count: u16| {
+            let frame = |keyframe| ClipFrame {
+                keyframe,
+                timing: 0,
+                flags: 0,
+            };
+            Clip {
+                frames: (0..count).map(frame).collect(),
+            }
+        };
+        let clips = vec![frames(30), frames(40)];
+        let stray = stray_clips(&clips, 15);
+        assert_eq!(stray.len(), 16);
+        assert!(stray[..15].iter().all(|clip| clip.frames.is_empty()));
+        let played: Vec<u16> = stray[15].frames.iter().map(|f| f.keyframe).collect();
+        assert_eq!(played, [30, 40, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+        assert!(stray_clips(&clips, 0xFF).is_empty(), "past the bytes");
+        assert!(stray_clips(&[], 3).is_empty(), "a bank with no clips");
+    }
+
     /// `Em_25`'s death on a wall starts its 8-frame clip 1 at `Move_cnt` 9:
     /// `Joint_move` reads clip 2's frame 1, and `J_seq` ends the clip.
     #[test]
@@ -17654,6 +17716,13 @@ mod tests {
         assert!(!mover.joint_move_late_reversed(0x400, false));
         assert_eq!(mover.work.move_cnt, 1);
         assert_eq!(mover.work.now_seq, 0, "then the clip from its start");
+        // Clip 3 of these three is the word after the table: one frame, from
+        // offset 0, which is clip 0's own entry.
+        mover.work.move_no = 3;
+        mover.work.move_cnt = 0;
+        assert!(mover.joint_move_late_reversed(0x400, false));
+        assert_eq!(mover.work.now_seq, 12 << 16);
+        assert_eq!(mover.player.anim.clip, 3);
     }
 
     /// `J_seq2` eases the matrices: from the identity toward a quarter turn
@@ -17865,14 +17934,18 @@ mod tests {
     /// scales the root's height on the pose; `Load_member_branch`'s reads it.
     #[test]
     fn member_0x26_sets_the_scale_of_the_root_s_height() {
+        let anim = crate::anim::AnimPlayer::new(0);
         let mut work = Work::default();
         work.set_parts0_y(0x107B);
         assert_eq!(member(&work, 0x26), Some(0x107B));
         assert!(set_member(&mut work, 0x26, 0xF38));
         assert_eq!(member(&work, 0x26), Some(0xF38));
-        assert_eq!(work.scaled_height(-1000), ((-1000 * 0xF38) >> 12) as i16);
+        assert_eq!(
+            work.root_height(&anim, -1000),
+            ((-1000 * 0xF38) >> 12) as i16
+        );
         assert!(set_member(&mut work, 0x26, 0x1000));
-        assert_eq!(work.scaled_height(-1000), -1000);
+        assert_eq!(work.root_height(&anim, -1000), -1000);
         assert!(set_member(&mut work, 0x26, 0x1_8000));
         assert_eq!(work.parts0_y, -0x8000);
     }

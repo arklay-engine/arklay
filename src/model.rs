@@ -404,25 +404,27 @@ impl PartMorph {
     /// through each target's place by its weight (`LoadAverage12`, where the
     /// rest keeps 0xfff).
     pub fn joint_offsets(&self, weights: &[i16]) -> Vec<(u8, [i16; 3])> {
-        Self::blend(&self.joints, &self.joint_targets, weights)
+        Self::blend(&self.joints, &self.joint_targets, weights, false)
     }
 
-    /// `FUN_004e0070`: every part's place blended the same way.
+    /// `FUN_004e0070`: every part's place blended the same way, but through
+    /// a target of no weight too, which rounds a place past 0x800 down by one.
     pub fn all_joint_offsets(&self, weights: &[i16]) -> Vec<(u8, [i16; 3])> {
-        Self::blend(&self.all_joints, &self.all_targets, weights)
+        Self::blend(&self.all_joints, &self.all_targets, weights, true)
     }
 
     fn blend(
         rest: &[(u8, [i16; 3])],
         targets: &[Vec<[i16; 3]>],
         weights: &[i16],
+        weightless: bool,
     ) -> Vec<(u8, [i16; 3])> {
         let mut joints: Vec<(u8, [i32; 3])> = rest
             .iter()
             .map(|&(child, at)| (child, at.map(i32::from)))
             .collect();
         for (target, &weight) in targets.iter().zip(weights) {
-            if weight == 0 {
+            if weight == 0 && !weightless {
                 continue;
             }
             let weight = i32::from(weight);

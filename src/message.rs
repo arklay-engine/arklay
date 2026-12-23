@@ -423,6 +423,9 @@ pub struct MessageWindow {
     in_play: bool,
     /// The yes/no's cue this tick, for RE2: the answer's or the choice's move.
     choice_cue: Option<ChoiceCue>,
+    /// Whether this tick's press turned a page, gave an answer or closed the
+    /// window, where RE 2 writes `Key` (`Mess_disp`, `Branch_disp`).
+    pub(crate) took_press: bool,
     previous: MessageInput,
     actions: Vec<MessageAction>,
     /// Whether the request was raised with a voice line playing (the
@@ -483,6 +486,7 @@ impl Default for MessageWindow {
             origin: None,
             in_play: false,
             choice_cue: None,
+            took_press: false,
             previous: MessageInput::default(),
             actions: Vec::new(),
             voiced: false,
@@ -786,6 +790,7 @@ impl MessageWindow {
     /// Advance the window one fixed tick.
     pub fn update(&mut self, input: MessageInput, text: &Text, selected_item: u8) {
         self.choice_cue = None;
+        self.took_press = false;
         self.linger = false;
         // The engine's door-animation adapter writes `id`/`pause`/`active`
         // directly; turn that into a real request on the next tick.
@@ -828,6 +833,7 @@ impl MessageWindow {
             MessagePhase::Reveal => self.update_reveal(input, text, shifted),
             MessagePhase::PageWait => {
                 if pressed_page {
+                    self.took_press = true;
                     self.page += 1;
                     self.render_start = match self.ptr {
                         Cursor::Message(index) => index,
@@ -879,6 +885,7 @@ impl MessageWindow {
             }
             MessagePhase::WaitInput => {
                 if pressed_dismiss {
+                    self.took_press = true;
                     self.menu_choice &= 0x7F;
                     self.active = false;
                     self.phase = MessagePhase::Idle;
@@ -1104,6 +1111,7 @@ impl MessageWindow {
         let count = re2_choice_form(argument).1.count;
         let mut choice = self.menu_choice & 0xF;
         if pressed_action && self.answer_lock == 0 {
+            self.took_press = true;
             if self.re2_cues || argument & 0x60 != 0 {
                 self.choice_cue = match choice {
                     0 if argument & 0x20 != 0 => None,

@@ -707,3 +707,23 @@ fn a_morph_moves_the_parts_children_by_their_tables() {
     assert_eq!(morphs[0].joint_offsets(&[0, 0xC00]), [(2, [0, 459, 0])]);
     assert_eq!(morphs[0].joint_offsets(&[0, 0x1000]), [(2, [0, 426, 0])]);
 }
+
+/// `FUN_004e0070` blends through a target of no weight too, where 0xfff of a
+/// place past 0x800 rounds to one less; `Sa_parts_allmv` passes it over.
+#[test]
+fn every_parts_place_is_blended_by_no_weight_too() {
+    let places = vec![(1, [0, 2100, 0]), (2, [100, -2100, 2000])];
+    let targets = vec![vec![[0; 3]; 2]; 2];
+    let morph = PartMorph {
+        joints: places.clone(),
+        joint_targets: targets.clone(),
+        all_joints: places.clone(),
+        all_targets: targets,
+        ..PartMorph::default()
+    };
+    assert_eq!(morph.joint_offsets(&[0, 0]), places);
+    assert_eq!(
+        morph.all_joint_offsets(&[0, 0]),
+        [(1, [0, 2098, 0]), (2, [100, -2098, 2000])]
+    );
+}

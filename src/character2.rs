@@ -1951,11 +1951,28 @@ fn spl_in41(character: &mut Character, flag_80: bool) {
     } else {
         character.work.hidden_parts |= 1 << ADA_PART_16;
     }
-    if character.kind & 0x800 != 0 {
-        character.kind &= !0x800;
-        character.arms.swapped = !character.arms.swapped;
-    }
+    swap_ada_hand(character);
     character.kind |= 0x80;
+}
+
+/// With `Type`'s `0x800` up, Ada's hand and the spare part trade meshes and
+/// the bit goes.
+fn swap_ada_hand(character: &mut Character) {
+    if type_bits(character) & 0x800 != 0 {
+        clear_kind(character, 0x800);
+        character.arms.swapped = !character.arms.swapped;
+        character.work.hidden_parts &= !(1 << ADA_HAND);
+        character.work.hidden_parts |= 1 << ADA_SPARE_HAND;
+    }
+}
+
+/// `Spl_mv41` (`0x4ef1e0`), Ada's call by `Id` after her routine: a script's
+/// `0x800` swaps her hand on that tick. `Spl_chenge09` and `Spl_chenge10` take
+/// `0x100` and `0x200` down, and the texture moves they were for are stubs in
+/// this build (`MarniOut`), so nothing shows.
+fn spl_mv41(character: &mut Character) {
+    swap_ada_hand(character);
+    clear_kind(character, 0x300);
 }
 
 /// The part pairs Marvin's init swaps (`0x53cb20`): each arm joint and the
@@ -2834,8 +2851,10 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
 /// The table at `0x53CB58`.
 fn spl_by_id(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) {
     // `_Spl`'s call by `Id`, after the routine.
-    if character.id == MARVIN {
-        spl_mv4a(character);
+    match character.id {
+        id if ADA_IDS.contains(&id) => spl_mv41(character),
+        MARVIN => spl_mv4a(character),
+        _ => {}
     }
     let zapping = game.re2.flag(29, 5) || game.re2.flag(29, 15);
     spl_change(character, zapping);
@@ -7563,6 +7582,26 @@ pub(crate) mod tests {
         assert_eq!(meshes[ADA_HAND], ADA_SPARE_HAND);
         assert!(!game.re2.partner_bit());
         assert_eq!(character.work.routine[0], player2::MODE_SCENARIO);
+    }
+
+    /// Room 611's scripts put `0x100` and then `0x800` in Ada's `Type`: the
+    /// original's reads 0x5080 again on the same tick each time.
+    #[test]
+    fn a_script_swaps_adas_hand_in_play() {
+        let mut game = GameState::default();
+        let mut character = ada(0);
+        let tick = spl_tick(&RoomState::default(), &Default::default());
+        spl(&mut game, &mut character, &tick);
+        assert_eq!(character.kind, 0x5080);
+        character.kind |= 0x100;
+        spl(&mut game, &mut character, &tick);
+        assert_eq!((character.kind, character.arms.swapped), (0x5080, false));
+        for swapped in [true, false] {
+            character.kind |= 0x800;
+            spl(&mut game, &mut character, &tick);
+            assert_eq!((character.kind, character.arms.swapped), (0x5080, swapped));
+            assert_ne!(character.work.hidden_parts & 1 << ADA_SPARE_HAND, 0);
+        }
     }
 
     #[test]

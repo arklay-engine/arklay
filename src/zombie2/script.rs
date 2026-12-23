@@ -2097,6 +2097,16 @@ impl UserData for Api {
             }
             Ok(())
         });
+        // The pitch the neck's joint is drawn with on top of its pose, after
+        // `rot_neck_part` (`FUN_004a3f30`).
+        methods.add_method_mut("set_neck_pitch", |_, e, turn: i16| {
+            let neck = &mut e.em().work().neck;
+            neck.turn[1] = turn;
+            if let Some([_, pitch]) = &mut neck.joint_turned {
+                *pitch = true;
+            }
+            Ok(())
+        });
         // `Goto00_ck` from a point, facing `angle`.
         methods.add_method_mut(
             "goto_ck_at",
@@ -16899,6 +16909,37 @@ mod tests {
             assert_eq!(drawn("MOVE_CNT = 32 FLAGS = 0x800"), 2);
         }
 
+        /// `FUN_004a3f30`: the neck keeps its turn, and is drawn with it in
+        /// twelve bits, one short the other way.
+        /// Part 10's weights tip it back on the second form alone, by 0x2c8
+        /// at most.
+        #[test]
+        fn the_neck_turns_on_part_0x1a_and_tips_with_part_10() {
+            let neck = |setup: &str| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 13, 0, 0 }} w.vars[8] = 99 w.vars[41] = 0 DRAWN = 99
+                     {setup}
+                     function e:set_neck_turn(v) DRAWN = v end
+                     function e:neck_turn() return DRAWN end
+                     function e:set_neck_pitch(v) PITCH = v end
+                     function e:rot_neck_part(joint, rate, limit)
+                         LOG[#LOG + 1] = 'rot_neck_part(' .. joint .. ',' .. rate .. ',' .. limit .. ')'
+                         DRAWN = DRAWN + (BY or 0)
+                     end"
+                );
+                let (lua, log) = g4(&setup, 1, &["rot_neck_part"]);
+                assert_eq!(log, ["rot_neck_part(26,16,228)"]);
+                eval::<(i64, i64, i64)>(&lua, "return w.vars[41], DRAWN, PITCH")
+            };
+            assert_eq!(neck("w.vars[41] = 5 BY = 16"), (21, 21, 0));
+            assert_eq!(neck("w.vars[41] = 5 BY = -16"), (-11, -10, 0));
+            assert_eq!(neck("w.vars[29] = 0x1000"), (0, 0, 0), "the first form");
+            assert_eq!(neck("KIND = 1 w.vars[29] = 0x1000"), (0, 0, -358));
+            assert_eq!(neck("KIND = 1 w.vars[27] = 9 w.vars[30] = 9"), (0, 0, -2));
+            let swollen = "KIND = 1 w.vars[30] = 0x1000 w.vars[31] = 0x1000";
+            assert_eq!(neck(swollen), (0, 0, -0x2C8));
+        }
+
         /// `Em_34`'s stagger (`0x49b62d`): while `+0x21a`'s bit 0, `+0x21c`
         /// counts down, and each time it passes 0 it starts at 15 again and
         /// `+0x21d` loses one, which at 0 clears the bit.
@@ -18785,6 +18826,21 @@ mod tests {
                 ]
             );
             assert_eq!(fall("MOVE_CNT = 0x5B").0, (1, 2, 4, 0xFFC));
+            // Every part is placed by part 10's weights from then on, before
+            // the breathing wave's own morph.
+            let falling = "w.r = { [0] = 3, 6, 1, 0 } w.vars[40] = 0x1000 MOVE_CNT =";
+            let morphs = ["morph"];
+            let (_, log) = second(&format!("{falling} 0x3C"), 1, &morphs);
+            assert_eq!(log, ["morph(10,0,0,0,192,0)"]);
+            let (_, log) = second(&format!("{falling} 0x3D"), 1, &morphs);
+            assert_eq!(
+                log,
+                [
+                    "morph(10,0,0,0,0,4)",
+                    "morph_all(10,0,0,0,0,4)",
+                    "morph(10,0,0,0,192,4)"
+                ]
+            );
             // Both stop at 0x800.
             let (state, _) = fall("MOVE_CNT = 0x5B w.vars[32] = 0x7FE w.vars[40] = 0x802");
             assert_eq!(state, (1, 2, 0x800, 0x800));
@@ -18837,6 +18893,17 @@ mod tests {
             );
             assert_eq!(lie("w.timers[1] = 4").0[1], 7, "the neck's alone");
             assert_eq!(lie("w.timers[1] = 0x20").0[1], 14, "the neck's are over");
+            let lying =
+                "w.r = { [0] = 3, 6, 2, 0 } w.vars[32] = 0x800 w.timers = { [0] = 0, 5, 0, 5 }";
+            let (_, log) = second(lying, 1, &["morph"]);
+            assert_eq!(
+                log,
+                [
+                    "morph(10,0,0,0,0,2050)",
+                    "morph_all(10,0,0,0,0,2050)",
+                    "morph(10,0,0,0,192,2050)"
+                ]
+            );
             // The root is back at 0x1000.
             let (state, log) = lie("w.vars[40] = 0x1000");
             assert_eq!((state[3], log.len()), (0x1000, 0));

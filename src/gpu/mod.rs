@@ -3984,6 +3984,7 @@ mod tests {
         let scene = GameplayScene {
             background: None,
             origin: [0, 0],
+            torn_line: 0,
             colour: [0x80; 3],
             meshes: &meshes,
             shadows: &[],
@@ -4113,6 +4114,7 @@ mod tests {
         let scene = GameplayScene {
             background: None,
             origin: [0, 0],
+            torn_line: 0,
             colour: [0x80; 3],
             meshes: &meshes,
             shadows: &[],
@@ -4226,6 +4228,7 @@ mod tests {
         let scene = GameplayScene {
             background: None,
             origin: [0, 0],
+            torn_line: 0,
             colour: [0x80; 3],
             meshes: &meshes,
             shadows: &[],
@@ -4317,6 +4320,7 @@ mod tests {
             let scene = GameplayScene {
                 background: Some(background),
                 origin: [0, 0],
+                torn_line: 0,
                 colour: [255; 3],
                 meshes: &[],
                 shadows: &[],
@@ -4431,6 +4435,7 @@ mod tests {
         let scene = GameplayScene {
             background: Some(&background),
             origin: [0, 0],
+            torn_line: 0,
             colour: [255; 3],
             meshes: &meshes,
             shadows: &[],
@@ -4714,6 +4719,7 @@ mod tests {
         let scene = GameplayScene {
             background: Some(&background),
             origin: [0, 0],
+            torn_line: 0,
             colour: [255; 3],
             meshes: &[],
             shadows: &[],
@@ -4827,6 +4833,7 @@ mod tests {
         let scene = GameplayScene {
             background: None,
             origin: [0, 0],
+            torn_line: 0,
             colour: [255; 3],
             meshes: &[],
             shadows: &[],

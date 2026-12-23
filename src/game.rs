@@ -4786,6 +4786,7 @@ impl GameState {
     /// `Cut_change` (`0x4C4E60`), which also points `Cut_check` at the cut's
     /// own zones.
     pub fn set_camera_cut(&mut self, cut: usize) {
+        self.re2.can_draw = 0;
         self.re2.cut_list = None;
         self.re2.cut_changes = self.re2.cut_changes.wrapping_add(1);
         self.write_camera_cut(cut);
@@ -10237,6 +10238,16 @@ impl GameState {
         }
     }
 
+    /// Whether a pick-up that has asked for the get-item window still waits
+    /// to have it: `Game_loop`'s game mode 1 goes on only when no message is
+    /// up and `Fade_status(0)` says the last fade is `over`, and until then
+    /// the room plays on. Room 604's sparks flash the screen with fade 0.
+    pub fn re2_item_get_waits(&self, over: bool) -> bool {
+        self.re2_item_get.is_some_and(|get| {
+            get.phase == Re2ItemGetPhase::Open && get.ticks == 0 && (!over || self.message.active)
+        })
+    }
+
     /// Whether the get-item window's next tick is still a `Game_loop` frame,
     /// with `fg_stop` up so only the enemies' `Root_ck` runs: the three while
     /// game mode 1 starts the fade and mode 2 waits for it (`0x4BFB36`), and
@@ -11338,6 +11349,9 @@ impl GameState {
         let selected = self.state_bytes[usize::from(STATE_BYTE_SELECTED_ITEM)];
         self.message.re2_names = self.is_re2_room;
         self.message.update(input, text, selected);
+        if self.is_re2_room && self.message.took_press {
+            self.re2.forget_presses();
+        }
         // A dismissal (input, timer or an empty source) releases the pause
         // mask before any replacement the post-actions request. The original
         // blanks the held d-pad direction bits on a state-5/6 dismissal unless
@@ -13914,6 +13928,39 @@ mod tests {
         assert!(!state.message.active);
         assert_eq!(state.state_bytes[usize::from(STATE_BYTE_MENU_CHOICE)], 0);
         assert!(state.compare_byte(STATE_BYTE_MENU_CHOICE, 0, 0));
+    }
+
+    /// `Mess_disp` writes `Key` for a press it takes, confirm or cancel, and
+    /// not when state 6 closes the message on its own time under a held key.
+    #[test]
+    fn an_re2_message_spends_the_press_it_takes_in_the_key_word() {
+        let room = room_with_messages(&[&[0x0C, 0x01, 0x00], &[0x0C, 0x01, 0x03]]);
+        let text = Text::default();
+        let confirm = MessageInput {
+            action: true,
+            ..MessageInput::default()
+        };
+        let cancel = MessageInput {
+            cancel: true,
+            ..MessageInput::default()
+        };
+        for (message, press, key) in [(0, confirm, 0xFFFF), (0, cancel, 0xFFFF), (1, confirm, 1)] {
+            let mut state = game();
+            state.is_re2_room = true;
+            state.show_message(message, 0);
+            state.re2.key = 1;
+            if message == 0 {
+                for _ in 0..4 {
+                    state.update_message(MessageInput::default(), &room, &text);
+                }
+                assert_eq!(state.re2.key, 1);
+            }
+            for _ in 0..20 {
+                state.update_message(press, &room, &text);
+            }
+            assert!(!state.message.active);
+            assert_eq!(state.re2.key, key);
+        }
     }
 
     #[test]

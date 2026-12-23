@@ -77,7 +77,9 @@ local SHADOW_X <const> = 35
 local SHADOW_Z <const> = 36
 -- `Parts0_pos_y` as the death moves it (`e:set_parts0_y`).
 local ROOT_Y <const> = 40
-local LAST <const> = 40
+-- Part 0x1a's `+0x98`: how far the neck has turned.
+local NECK_TURN <const> = 41
+local LAST <const> = 41
 -- Field 20 is `Ground`, which the engine writes (`e:ground`).
 local GROUND <const> = 20
 
@@ -171,16 +173,25 @@ local function set_weight(e, part, weight)
     e:morph(part, table.unpack(weights, 1, weights.n))
 end
 
--- `Sa_parts_allmv` on part 10 from its five weights.
-local function morph_10(e)
-    e:morph(
-        10,
-        i16(e:var(W_10)),
+-- Part 10's five weights.
+local function weights_10(e)
+    return i16(e:var(W_10)),
         i16(e:var(W_10_REST)),
         i16(e:var(W_10_REST + 1)),
         i16(e:var(W_10_REST + 2)),
         i16(e:var(W_10_REST + 3))
-    )
+end
+
+-- `Sa_parts_allmv` on part 10.
+local function morph_10(e)
+    e:morph(10, weights_10(e))
+end
+
+-- The death's: every part's place moves by part 10's weights too
+-- (`FUN_004e0070`).
+local function morph_body(e)
+    morph_10(e)
+    e:morph_all(10, weights_10(e))
 end
 
 -- The first weight of every part but 10 and 0x1a, part 15's being its own.
@@ -201,10 +212,9 @@ local function set_shadow(e, half_x, half_z)
     e:set_shadow(half_x, half_z)
 end
 
--- `FUN_0049b920`. Its neck (`Neck_no` 0x1a) and the eyes' textures aren't
--- modelled (the engine draws part 0x1a's `Jh_set` skin in the second form);
--- its shadow (`Kage_work9_set`, 1500 by 1800 on part 0) is hidden until the
--- drop.
+-- `FUN_0049b920`. The eyes' textures aren't modelled (the engine draws part
+-- 0x1a's `Jh_set` skin in the second form); its shadow (`Kage_work9_set`, 1500
+-- by 1800 on part 0) is hidden until the drop.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
@@ -2425,6 +2435,40 @@ local function wave(e)
     morph_10(e)
 end
 
+-- What each of part 10's first four weights tips the neck by, out of
+-- 0x1000 (`DAT_0052ab50`).
+local TIPS <const> = { [0] = -128, -358, -412, -512 }
+
+-- `FUN_004a3f30`: part 0x1a turns toward the player's head
+-- (`Rot_neck_em_n`), or back to its pose under `Neck_flg`'s 2, and is
+-- turned for the draw by what is left of the turn in twelve bits, less
+-- 0xfff (not 0x1000) past 0x800, as G5's. The second form's swelling part
+-- 10 tips it back too, by 0x2c8 at most.
+local function neck(e)
+    e:set_neck_turn(i16(e:var(NECK_TURN)))
+    e:rot_neck_part(0x1A, 0x10, 0xE4)
+    local turn = e:neck_turn()
+    e:set_var(NECK_TURN, turn)
+    local drawn = turn & 0xFFF
+    if drawn > 0x800 then
+        drawn = drawn - 0xFFF
+    end
+    e:set_neck_turn(drawn)
+    local tip = 0
+    if e:kind() & 1 ~= 0 then
+        for index = 0, 3 do
+            local weight = index == 0 and i16(e:var(W_10)) or i16(e:var(W_10_REST + index - 1))
+            tip = tip + TIPS[index] * 16 * weight // 0x10000
+        end
+        if tip < -0x2C8 then
+            tip = -0x2C8
+        elseif tip > 0 then
+            tip = 0
+        end
+    end
+    e:set_neck_pitch(tip)
+end
+
 -- `Em_34`'s eyes: every 32 frames of the clip, unless `+0x21a`'s 0x800,
 -- six `Rnd`s give its three eyes somewhere to look (`FUN_004a40d0`).
 -- `Em34_eye` then moves each eye's texture there, which isn't drawn.
@@ -2530,7 +2574,7 @@ local function death(e, seen)
             e:set_var(ROOT_Y, root < 0x800 and 0x800 or root)
             e:set_parts0_y(e:var(ROOT_Y))
             e:set_var(W_10_REST + 3, weight > 0x800 and 0x800 or weight)
-            morph_10(e)
+            morph_body(e)
         end
     elseif two == 2 then
         local ticks = e:timer(1)
@@ -2567,7 +2611,7 @@ local function death(e, seen)
             e:set_flags(e:flags() | F_EYES_STILL)
             e:set_routine(2, 3)
         end
-        morph_10(e)
+        morph_body(e)
     elseif two == 3 then
         e:set_move_cnt(1)
     end
@@ -2608,6 +2652,7 @@ function update(e)
     end
     spurt.run(e, SPURT, SPURT_N, SPURT_DIR)
     wave(e)
+    neck(e)
     eyes(e)
     e:seq_sound()
 end

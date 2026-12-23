@@ -652,15 +652,11 @@ pub enum Body {
     Object(u8),
 }
 
-/// What `FUN_004d6150` writes over a grenade's first block, and the hand's
-/// matrix and point it was called with.
+/// What `FUN_004d6150` writes over a grenade's first block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Launch {
     pub accel: i8,
     pub velocity: [i16; 3],
-    pub matrix: [[i16; 3]; 3],
-    pub t: [i32; 3],
-    pub point: [i16; 3],
 }
 
 impl Slot {
@@ -1146,8 +1142,6 @@ impl Effects {
         if let Some(slot) = self.slots.get_mut(index) {
             slot.accel[0] = launch.accel;
             slot.velocity = launch.velocity;
-            slot.hand = Some((launch.matrix, launch.t));
-            slot.local = launch.point;
         }
     }
 

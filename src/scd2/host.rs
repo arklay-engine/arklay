@@ -253,6 +253,13 @@ pub struct Re2State {
     /// How many palettes each object's texture was given for them at the
     /// load ([`crate::col_chg2::make_palettes`]).
     pub colour_palettes: Vec<u8>,
+    /// `Can_draw` (`0x68058D`), `sce_line_main`'s line of the screen: while
+    /// it isn't 0 the tick leaves the objects' pass and the message's to the
+    /// frame's draw, which a skipped frame doesn't reach.
+    pub can_draw: u8,
+    /// The line the frame on screen was torn at (`DrawMonitorEffect`), 0 for
+    /// none.
+    pub torn_line: u8,
     /// `mirror_set`'s plane (`0x989E75` to `0x989E7B`), which the mirrored
     /// drawing reads while `fg_status`'s 0x10000 is up. Nothing clears it: the
     /// next `mirror_set` writes over it.
@@ -1266,6 +1273,8 @@ impl Default for Re2State {
             scroll: 0,
             colour_changes: Vec::new(),
             colour_palettes: Vec::new(),
+            can_draw: 0,
+            torn_line: 0,
             mirror: Mirror::default(),
             rnd: Default::default(),
             tongue_owner: 0,
@@ -2045,6 +2054,14 @@ impl Re2State {
         self.key_trg = (previous ^ key) & key;
         self.key = key;
         self.key_was_stopped = stopped;
+    }
+
+    /// `Key = 0xFFFF`, as the press that turns a message's page, answers it or
+    /// closes it leaves it (`Mess_disp`, `0x4C8DCE`; `Branch_disp`,
+    /// `0x4C9593`): the next `Pad_set` finds no key newly down, and what is
+    /// held keeps working.
+    pub fn forget_presses(&mut self) {
+        self.key = 0xFFFF;
     }
 
     pub fn player_stopped(&self) -> bool {
@@ -3275,7 +3292,13 @@ impl GameHost<'_> {
                 record.flag = 0;
             }
         }
-        let params = [item, amount, flag, model, action, 0, 0, 0];
+        let mut params = [item, amount, flag, model, action, 0, 0, 0];
+        // An area set as another kind keeps the item's object and action
+        // where a later `Aot_reset` to an item looks for them
+        // ([`Self::reset_area`]): room 610's Base Vaccine starts as none.
+        if sce != SCE_ITEM {
+            params[6..].copy_from_slice(&[model, action]);
+        }
         self.write_area(
             at(0) as usize,
             sce,
@@ -4208,6 +4231,9 @@ impl Host for GameHost<'_> {
                 self.game.re2.set_flag(STATUS_BANK, STATUS_CUT_CHANGED, 1);
             }
             "cut_auto" => self.lock_cut(at(0) != 1),
+            // `sce_line_start` and `sce_line_end` only step over themselves.
+            "sce_line_start" | "sce_line_end" => {}
+            "sce_line_main" => self.game.re2.can_draw = at(0) as u8,
             "sce_scr_move" => self.game.re2.scroll = at(1) as i16,
             // `Col_chg_set` (`0x4E8F40`): the first colour change of the
             // object the task has (`work_set`), if it has one.
@@ -5137,6 +5163,24 @@ mod tests {
     fn exec(game: &mut GameState, mnemonic: &str, operands: &[i64]) {
         let op = crate::scd2::opcode::by_mnemonic(mnemonic).unwrap();
         GameHost { game }.exec(0, op, operands);
+    }
+
+    /// `sce_line_main`'s first byte goes into `Can_draw`, the script's other
+    /// two line instructions leave it, and `Cut_change` clears it.
+    #[test]
+    fn sce_line_main_sets_the_line_and_a_cut_change_clears_it() {
+        let mut game = GameState::default();
+        exec(&mut game, "sce_line_start", &[1, 1]);
+        assert_eq!(game.re2.can_draw, 0);
+        exec(&mut game, "sce_line_main", &[74, -1, 0]);
+        exec(&mut game, "sce_line_end", &[]);
+        assert_eq!(game.re2.can_draw, 74);
+        exec(&mut game, "cut_chg", &[0]);
+        assert_eq!(game.re2.can_draw, 0);
+        // `Cut_check`'s zone does the same.
+        game.re2.can_draw = 74;
+        game.set_camera_cut(1);
+        assert_eq!(game.re2.can_draw, 0);
     }
 
     /// Room 20E's window (`mirror_set(0, -19800, -25000, -19000)`): the flag
@@ -10386,6 +10430,26 @@ mod tests {
         assert_eq!(action.kind, RoomActionKind::Item);
         assert_eq!(action.params[..5], [83, 1, 156, 255, 1]);
         assert_eq!(game.re2.gates[8].parent, Some(0xC2));
+    }
+
+    /// Room 610's Base Vaccine: `item_aot_set` with no kind, then `aot_reset`
+    /// makes it the item, whose object and action are still the first's, so
+    /// the take clears object 2 and not object 0.
+    #[test]
+    fn an_item_set_with_no_kind_keeps_its_object_for_the_reset() {
+        let mut game = GameState::default();
+        let mut run = |mnemonic: &str, ops: &[i64]| run_op_for_test(&mut game, mnemonic, ops);
+        run(
+            "item_aot_set",
+            &[
+                5, 0, 49, 0, 0, -14924, -18934, 1690, 1170, 81, 1, 17, 2, 160,
+            ],
+        );
+        run("aot_reset", &[5, 0, 0, 0, 0, 0, 0, 0, 0]);
+        run("aot_reset", &[5, 2, 49, 81, 0, 1, 0, 17, 0]);
+        let area = game.room_actions[5].unwrap();
+        assert_eq!(area.kind, RoomActionKind::Item);
+        assert_eq!(area.params[..5], [81, 1, 17, 2, 160]);
     }
 
     #[test]
