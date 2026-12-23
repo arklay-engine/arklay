@@ -98,7 +98,10 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
             if not (isinstance(late, list) and [type(value) for value in late] == [int, str] and late[1]):
                 raise SystemExit(f"re2-regress: {run['name']}: late_fields {late!r} isn't [tick, \"fields\"]")
             first = run.get("compare_from", run.get("offset", 344))
-            if not first < late[0] < run.get("ticks", 0):
+            last = run.get("ticks", 0)
+            if isinstance(run.get("expect"), dict) and "ticks" in run["expect"]:
+                last = min(last, first + run["expect"]["ticks"])
+            if not first < late[0] < last:
                 raise SystemExit(f"re2-regress: {run['name']}: late_fields' tick {late[0]} isn't one the run compares after {first}")
             run["late_fields"] = [late[0], fieldsets.get(late[1], late[1])]
             unknown += [name for name in run["late_fields"][1].split(",") if not oracle.comparable(name)]
@@ -2683,6 +2686,12 @@ def self_test_expect_forms() -> str | None:
                 refused = True
             if refused == good:
                 return f"late_fields = {late} was {'refused' if refused else 'accepted'}"
+        load_manifest_text.write_text('[[run]]\nname = "x"\nfields = "room"\noffset = 10\nticks = 20\nlate_fields = [17, "room"]\nexpect = { ticks = 3 }\n')
+        try:
+            load_manifest(load_manifest_text)
+            return "late_fields past the ticks a run is expected to match were accepted"
+        except SystemExit:
+            pass
     lua = setup_lua({"pos": [1, 2, 3], "enemy_dest": [[2, 5, -6]], "enemy_speed": [["20A:2", 7, 8, -9]]}, "10C")
     if 'api:set_re2_enemy_dest("10C:2", 5, -6)' not in lua or 'api:set_re2_enemy_speed("20A:2", 7, 8, -9)' not in lua:
         return f"a setup's enemy memory gave {lua}"

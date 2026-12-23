@@ -1,4 +1,4 @@
--- arklay start for leon_a_40a_40e: where --warp 40A:-9093:-1800:-857:2064:8 leaves the player: Leon as leon_a_404_40a leaves him at 40A's door from 408, with 111 life, the handgun with 10 rounds, the knife, the Club Key, the magnum with 1 round, 30 handgun rounds and the Valve Handle, three ink ribbons in the box, and the flags of leon_a_404_40a's last tick; and 405's zombies' speeds and Dest as the original's works held them from before the warp
+-- arklay start for leon_a_40a_40e: where --warp 40A:-9093:-1800:-857:2064:8 leaves the player: Leon as leon_a_404_40a leaves him at 40A's door from 408, with 111 life, the handgun with 10 rounds, the knife, the Club Key, the magnum with 1 round, 30 handgun rounds and the Valve Handle, three ink ribbons in the box, and the flags of leon_a_404_40a's last tick; and 405's zombies' speeds as the original's works held them from before the warp
 local api = ...
 api:set_health(111)
 api:set_re2_rnd(6114)
