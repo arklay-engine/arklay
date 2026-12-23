@@ -1262,19 +1262,24 @@ def frame_errors(ref_dir: Path, ark_dir: Path, first: int, last: int, offset: in
     return errors
 
 
+def over(mean: float, limit: float) -> bool:
+    """Whether a mean is over a run's limit, as it is printed: a limit copied from a run's line holds for that run."""
+    return round(mean, 2) > limit
+
+
 def judge_means(run: dict, plain: float, boxed: float | None) -> list[str]:
     """`frame_max_mean` on the plain mean, and `boxed_max_mean` on the mean with the run's `boxes` blanked on both
     sides: the limit for a run whose boxes hold what can't match (the save labels' wall-clock dates and times), so
     the rest of the frame keeps a tight one. A `boxed_max_mean` without `boxes` is refused."""
     problems = []
     limit = run.get("frame_max_mean")
-    if limit is not None and plain > limit:
+    if limit is not None and over(plain, limit):
         problems.append(f"frame mean {plain:.2f} is over {limit}")
     boxed_limit = run.get("boxed_max_mean")
     if boxed_limit is not None:
         if boxed is None:
             problems.append("boxed_max_mean needs boxes")
-        elif boxed > boxed_limit:
+        elif over(boxed, boxed_limit):
             problems.append(f"frame mean {boxed:.2f} with the boxes blanked is over {boxed_limit}")
     return problems
 
@@ -1290,7 +1295,7 @@ def judge_windows(windows, errors) -> tuple[list[str], list[str]]:
             continue
         mean = sum(inside) / len(inside)
         texts.append(f"{first}-{last} {mean:.2f}")
-        if mean > limit:
+        if over(mean, limit):
             problems.append(f"frame mean {mean:.2f} in {first}-{last} is over {limit}")
     return texts, problems
 
@@ -1399,10 +1404,13 @@ def self_test() -> int:
         judge_means({"boxed_max_mean": 0.2}, 0.1, None),
         judge_means({"frame_max_mean": 1.0, "boxed_max_mean": 0.2, "boxes": [[0, 0, 1, 1]]}, 1.0, 0.2),
         judge_means({"frame_max_mean": 1.0, "boxed_max_mean": 0.2, "boxes": [[0, 0, 1, 1]]}, 1.5, 0.3),
+        judge_means({"frame_max_mean": 2.43}, 2.4349, None),
+        judge_means({"frame_max_mean": 2.43}, 2.4351, None),
     ]
     want_means = [[], ["frame mean 1.50 is over 1.0"], [], ["frame mean 0.30 with the boxes blanked is over 0.2"],
                   ["boxed_max_mean needs boxes"], [],
-                  ["frame mean 1.50 is over 1.0", "frame mean 0.30 with the boxes blanked is over 0.2"]]
+                  ["frame mean 1.50 is over 1.0", "frame mean 0.30 with the boxes blanked is over 0.2"],
+                  [], ["frame mean 2.44 is over 2.43"]]
     if means != want_means:
         print(f"re2-regress self-test FAILED: means {means}", file=sys.stderr)
         return 1
@@ -3494,7 +3502,6 @@ def play_run(run: dict, ctx: dict, draw_all: bool) -> dict:
         return result
 
     want_frames = bool(run.get("frames")) and (ref_dir / "frames").is_dir()
-    stride = frame_stride(run, ctx)
     shots, drawn, pictures = None, None if draw_all else [], None
     if want_frames:
         wanted = compared_ticks(run, ctx)
