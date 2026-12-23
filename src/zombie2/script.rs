@@ -7915,7 +7915,8 @@ mod tests {
         /// (0x11) of a body that isn't burnt: smoke of 10000 off the body and
         /// 5096 off part 3 while it's drawn, 200 up, and ten parts' darker
         /// colours. `FUN_004587b0` calls it, and so do `FUN_00458bf0`
-        /// (crawling) and `FUN_00459b60` (getting up).
+        /// (crawling), `FUN_00459b60` (getting up) and `Em10_Die`'s own
+        /// branch for a lying body.
         #[test]
         fn a_blasts_kill_smokes_and_darkens_the_body_standing_or_not() {
             let log = "RGB = {}
@@ -8028,8 +8029,9 @@ mod tests {
         }
     }
 
-    /// `Em10Dm02` keeps `Ground`, what `Game_loop` found under the body, not the body's own height: it is
-    /// where the bounces and the crawl after it are.
+    /// `Em10Dm02` keeps `Ground`, what `Game_loop` found under the body, not
+    /// the body's own height: it is where the bounces and the crawl after it
+    /// are.
     #[test]
     fn em10dm02_lands_on_the_ground_not_at_its_own_height() {
         let blast = "function e:shot_high() return false end

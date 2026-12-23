@@ -140,7 +140,7 @@
 ---
 ---| Family | Before `update` | After `update` |
 ---| --- | --- | --- |
----| Zombies (`0x10`-`0x1F`) | the parts dropped by room scripts, `Root_ck` | the arm a shove pulls off, the neck, the frame's sound, pushes (`Oba_ck_em`), walls (`Sca_ck_em`), thrown parts |
+---| Zombies (`0x10`-`0x1F`) | the parts dropped by room scripts, the ground into its field, `Root_ck` | the arm a shove pulls off, the neck, the frame's sound, pushes (`Oba_ck_em`), walls (`Sca_ck_em`), thrown parts |
 ---| Lickers (`0x22`, `0x24`) | `Root_ck`, the ground under it | the surface turn asked with `e:super_add`, the tongue, the frame's sound, pushes and walls from its three boxes, the joints |
 ---| Dog (`0x20`) | the ground and the jaw's place into its fields | pushes, walls, the stuck counter |
 ---| Crow (`0x21`) | the ground into its field | pushes, walls |

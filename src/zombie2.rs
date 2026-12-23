@@ -1372,11 +1372,13 @@ impl Zombie {
         drawn.map(|head| head.t)
     }
 
-    /// The parts no longer on the skeleton, and where they are.
+    /// The parts no longer on the skeleton, and where they are. An arm torn
+    /// from the player's hands is `Parts_down`'s, and gone once it has landed.
     pub fn detached(&self) -> impl Iterator<Item = (u8, crate::anim::Mat4x3)> + '_ {
         let pulled = self
             .pulled
             .iter()
+            .filter(|arm| !arm.torn)
             .map(|arm| (arm.part, joint_matrix(&arm.world)));
         let thrown = self
             .thrown
@@ -3423,6 +3425,9 @@ impl Em<'_, '_, '_> {
         self.z.thrown.retain(|thrown| thrown.part != part);
         self.z.melting.retain(|melting| melting.part != part);
         self.z.loose.retain(|loose| loose.part != part);
+        if let Some(arm) = self.z.pulled.as_mut().filter(|arm| arm.part == part) {
+            arm.torn = true;
+        }
     }
 
     /// A loose part's `Workm`: `RotMatrix` of its angles, at its place.
@@ -5420,6 +5425,20 @@ mod tests {
         // Gone, it doesn't fall again.
         zombie.let_arm_go(torn(-20), work.hidden_parts);
         assert!(zombie.thrown.is_empty());
+
+        // Landed for the last time while the hands still count: it is drawn
+        // neither where it lay nor in them.
+        work.hidden_parts = 0;
+        zombie.test_pull(10, at([0, 0, 0]));
+        draw(&mut zombie, &mut work);
+        assert_eq!(zombie.detached().count(), 1, "in the hands");
+        zombie.throw(torn(0));
+        while !zombie.thrown.is_empty() {
+            assert!(zombie.detached().all(|(part, _)| part == 10));
+            draw(&mut zombie, &mut work);
+        }
+        assert!(zombie.test_pulled_world().is_some());
+        assert_eq!(zombie.detached().count(), 0);
     }
 
     /// A part's last landing leaves its `Workm` on the ground, where the
