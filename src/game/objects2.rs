@@ -56,7 +56,7 @@ const FALL_LOOK: u8 = 13;
 
 /// The character slot of `Super_set`'s work number: 1 is `splayer_work`, and
 /// the enemies' follow.
-pub(crate) fn super_slot(work: u8) -> usize {
+fn super_slot(work: u8) -> usize {
     match work {
         1 => crate::scd2::host::SPLAYER_SLOT,
         n => usize::from(n.wrapping_sub(2)),
@@ -366,6 +366,7 @@ impl GameState {
                 let record = &mut self.objects.records[index];
                 if record.id == ID_BOX {
                     record.world.t[1] -= 900;
+                    record.work_m.t[1] -= 900;
                 }
                 record.om_trans_old();
             }
@@ -384,7 +385,63 @@ impl GameState {
             r: crate::objects::rotation(&record),
             t: record.pos,
         };
-        self.objects.records[index].world = crate::anim::compose(&parent, &local);
+        let parent_pc = self.super_matrix_pc(record.super_parent, player);
+        let record = &mut self.objects.records[index];
+        record.world = crate::anim::compose(&parent, &local);
+        record.work_m = parent_pc.comp(&crate::player2::Matrix {
+            m: crate::player2::rot_matrix(record.rotation),
+            t: record.pos,
+        });
+    }
+
+    /// [`Self::super_matrix`] as the original composed it: a body's own matrix
+    /// is `RotMatrix` of its turn at its place, a part's its `Workm` as
+    /// `Joint_trans2` last left it, an object's its `Work_m`. A part with no
+    /// `Workm` yet has the draw's.
+    pub(crate) fn super_matrix_pc(
+        &self,
+        parent: SuperParent,
+        player: ([i32; 3], u16),
+    ) -> crate::player2::Matrix {
+        use crate::player2::{Matrix, flip_y, rot_matrix};
+        let part =
+            |parts: &[Option<Matrix>], joint: u8| parts.get(usize::from(joint)).copied().flatten();
+        let known = match parent {
+            SuperParent::World => Some(Matrix {
+                m: rot_matrix([0; 3]),
+                t: [0; 3],
+            }),
+            SuperParent::Player | SuperParent::Work(_) => {
+                self.super_body(parent, player).map(|(t, angle)| Matrix {
+                    m: rot_matrix([0, angle as i16, 0]),
+                    t,
+                })
+            }
+            SuperParent::PlayerJoint(joint) | SuperParent::WorkJoint(0, joint) => {
+                part(&self.re2.player.parts, joint)
+            }
+            SuperParent::WorkJoint(work, joint) => {
+                let slot = self.re2.characters.0.get(super_slot(work));
+                slot.and_then(|character| character.as_deref())
+                    .and_then(|character| match &character.zombie {
+                        Some(zombie) => part(&zombie.drawn, joint),
+                        None => part(&character.work.parts, joint),
+                    })
+            }
+            SuperParent::Object(n) => {
+                let record = self.objects.records.get(usize::from(n));
+                record.map(|record| record.work_m)
+            }
+        };
+        known.unwrap_or_else(|| {
+            // The port's composed matrices hold the original's with y flipped
+            // (`D R D`).
+            let drawn = self.super_matrix(parent, player);
+            Matrix {
+                m: flip_y(drawn.r).map(|row| row.map(|v| v as i16)),
+                t: drawn.t,
+            }
+        })
     }
 
     /// The place and yaw of the body whose own matrix `parent` is: the player

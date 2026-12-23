@@ -23414,7 +23414,9 @@ fn tick_room_timed(
             context.pack,
             context.npc_models,
         );
-        // `Om_trans`, as the frame draws the objects.
+        // `Om_trans`, as the frame draws the objects: on the player's parts
+        // where the pushes left the body.
+        crate::player2::move_parts(&mut context.game.re2.player, context.player.pos);
         context
             .game
             .om_trans_old((context.player.pos, context.player.angle));

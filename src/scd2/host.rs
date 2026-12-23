@@ -3326,32 +3326,7 @@ impl GameHost<'_> {
             .pos
             .unwrap_or(self.game.entities[0].pos);
         let player = (pos, self.game.entities[0].angle);
-        let parent = if let Some(matrix) = self.drawn_super(parent) {
-            matrix
-        } else if let Some((t, angle)) = self.game.super_body(parent, player) {
-            // The work's own matrix: `RotMatrix` of its turn at its place.
-            crate::player2::Matrix {
-                m: crate::player2::rot_matrix([0, angle as i16, 0]),
-                t,
-            }
-        } else {
-            // The port's composed matrices hold the original's with y flipped
-            // (`D R D`).
-            let world = self.game.super_matrix(parent, player);
-            crate::player2::Matrix {
-                m: std::array::from_fn(|row| {
-                    std::array::from_fn(|column| {
-                        let value = world.r[row][column] as i16;
-                        if (row == 1) == (column == 1) {
-                            value
-                        } else {
-                            -value
-                        }
-                    })
-                }),
-                t: world.t,
-            }
-        };
+        let parent = self.game.super_matrix_pc(parent, player);
         // `RotMatrix`, then `CompMatrix`, whose sums floor.
         let world = parent.comp(&crate::player2::Matrix {
             m: crate::player2::rot_matrix([6, 7, 8].map(|index| at(index) as i16)),
@@ -3371,32 +3346,6 @@ impl GameHost<'_> {
         } else if self.work_is_player(task) {
             self.game.re2.pending_player.pos = Some(world.t);
             self.game.re2.pending_player.angle = Some(yaw as u16 & 0x0FFF);
-        }
-    }
-
-    /// The matrix of a parent the last draw composed, as the original did: a
-    /// part's `Workm` of the player's or of an enemy's or scene character's
-    /// (`Joint_trans2`), or an object's `Work_m` (`Om_trans`). `None` for any
-    /// other parent, and for a part that hasn't been drawn.
-    fn drawn_super(&self, parent: crate::objects::SuperParent) -> Option<crate::player2::Matrix> {
-        use crate::objects::SuperParent;
-        let part = |parts: &[Option<crate::player2::Matrix>], joint: u8| {
-            parts.get(usize::from(joint)).copied().flatten()
-        };
-        match parent {
-            SuperParent::PlayerJoint(joint) | SuperParent::WorkJoint(0, joint) => {
-                part(&self.game.re2.player.parts, joint)
-            }
-            SuperParent::WorkJoint(work, joint) => {
-                let slot = crate::game::objects2::super_slot(work);
-                let character = self.game.re2.characters.0.get(slot)?.as_deref()?;
-                match &character.zombie {
-                    Some(zombie) => part(&zombie.drawn, joint),
-                    None => part(&character.work.parts, joint),
-                }
-            }
-            SuperParent::Object(n) => crate::character2::object_world(self.game, usize::from(n)),
-            _ => None,
         }
     }
 
@@ -3956,7 +3905,7 @@ impl Host for GameHost<'_> {
             "super_reset" if self.task_object(task).is_some() => {
                 if let Some(object) = self.task_object(task) {
                     object.set_super_parent(crate::objects::SuperParent::World);
-                    object.pos = object.world.t;
+                    object.pos = object.work_m.t;
                     object.rotation = [at(1), at(2), at(3)].map(|v| v as i16);
                 }
             }
@@ -4835,7 +4784,10 @@ mod tests {
         assert_eq!(object.pos, [-14160, 0, -25588]);
         assert_eq!(object.rotation[1], 969);
         // On another object's world matrix.
-        game.objects.records[1].world = crate::anim::entity_matrix([5000, -100, 7000], 0);
+        game.objects.records[1].work_m = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [5000, -100, 7000],
+        };
         exec(&mut game, "super_on", &[0, 0xC1, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(game.objects.record(2).unwrap().pos, [5000, -100, 7000]);
         // On the player where this pass's `pos_set` put him.
@@ -4862,6 +4814,11 @@ mod tests {
         let object = game.objects.record(2).unwrap();
         assert_eq!(object.pos, [-21990, -180, -21801]);
         assert_eq!(object.rotation[1], 2048);
+        // Turned earlier in the same pass, the object has its `Work_m` of
+        // the last draw until the next one.
+        game.objects.records[0].rotation = [0, 1024, 0];
+        exec(&mut game, "super_on", &[0, 0xC0, 0, 90, 0, 0, 0, 0, 0]);
+        assert_eq!(game.objects.record(2).unwrap().pos, [-21990, -180, -21801]);
     }
 
     /// Room 409's object 10 is thrown from the player's hand, from where the last draw's
@@ -4891,6 +4848,12 @@ mod tests {
         exec(&mut game, "work_set", &[WK_OBJECT, 2]);
         exec(&mut game, "super_on", &[0, 0x82, 0x81, 20, 0, 0, 0, 0, 0]);
         assert_eq!(game.objects.record(2).unwrap().pos, [-500, -100, 680]);
+        // The script then lets go of it with `super_reset`, which puts it
+        // where the last `Om_trans` drew it, on the hand.
+        exec(&mut game, "super_set", &[0, 64, 139, 20, 270, -10, 0, 0, 0]);
+        game.compose_object_world(2, ([0; 3], 0));
+        exec(&mut game, "super_reset", &[0, 0, 401, 4973]);
+        assert_eq!(game.objects.record(2).unwrap().pos, [990, -1730, 2980]);
     }
 
     #[test]
