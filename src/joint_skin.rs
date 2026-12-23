@@ -271,8 +271,8 @@ impl Skin {
             0x2A => (0, &MR_X),
             0x2F => (0, &VINE),
             0x34 if kind & 1 != 0 => (0x1A, &G4),
-            // `Spl_in41`.
-            0x41 => (0, &ADA),
+            // `Spl_in41`, for both of her: 0x43 has a wounded Ada's texture.
+            0x41 | 0x43 => (0, &ADA),
             // `Spl_in5a`.
             0x5A => (0, &LEON),
             _ => return None,
@@ -522,15 +522,17 @@ mod tests {
         // A quarter turn about y, and 600 down.
         parts[2].r = [[0, 0, 0x1000], [0, 0x1000, 0], [-0x1000, 0, 0]];
         parts[9].t[1] += 600;
-        let bent = Skin::of_character(0x41, 0)
-            .and_then(|skin| skin.bent(&mesh, &parts))
-            .unwrap();
-        let object = &bent.objects[0];
-        // (97 + 25, -100 - 199, 40 + 140) turned is (180, -299, -122) from
-        // the part, which is (-25, 199, -140) from the body.
-        assert_eq!(object.vertices[97], [155, -100, -262]);
-        assert_eq!(object.vertices[140], [140, 200, 40]);
-        assert_eq!(object.vertices[47], [47, -100, 40]);
+        for ada in [0x41, 0x43] {
+            let bent = Skin::of_character(ada, 0)
+                .and_then(|skin| skin.bent(&mesh, &parts))
+                .unwrap();
+            let object = &bent.objects[0];
+            // (97 + 25, -100 - 199, 40 + 140) turned is (180, -299, -122) from
+            // the part, which is (-25, 199, -140) from the body.
+            assert_eq!(object.vertices[97], [155, -100, -262]);
+            assert_eq!(object.vertices[140], [140, 200, 40]);
+            assert_eq!(object.vertices[47], [47, -100, 40]);
+        }
     }
 
     /// `FUN_00445330` hands on a skin's places and not its normals: however
