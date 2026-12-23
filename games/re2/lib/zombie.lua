@@ -1608,7 +1608,8 @@ local function corpse_wait(e)
 end
 
 -- `Em10_Scenario`'s end, a body in a water area: it rises 5 a tick to 300 under the
--- surface, or for 128 ticks, then bobs up and down by 2, 32 ticks each way.
+-- surface, or for 128 ticks, then bobs by 2 a tick, 31 ticks up and 32 down (32 up the
+-- first time, after 128 ticks' rise), so it slowly sinks.
 local function corpse_float(e)
     local water = e:water()
     if water == 0 then

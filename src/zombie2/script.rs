@@ -3732,18 +3732,20 @@ mod tests {
 
     /// `Em10_Scenario`'s end (`0x45a781`), as room 405's three bodies go in
     /// `leon_a_40a_40e`: up 5 a tick to 300 under the surface, or for 128
-    /// ticks, then up and down by 2, 32 ticks each way (31 up the first
-    /// time it gets there by the surface).
+    /// ticks, then by 2, 31 ticks up and 32 down, 2 lower each time round
+    /// (32 up the first time, after 128 ticks' rise).
     #[test]
     fn a_body_in_water_floats_up_and_bobs() {
         assert_eq!(corpse_heights(0, 0, 3), [0, 0, 0]);
-        let ys = corpse_heights(-320, 0, 100);
+        let ys = corpse_heights(-320, 0, 131);
         assert_eq!(ys[..6], [-5, -10, -15, -20, -20, -22]);
         assert_eq!(ys[4 + 31], -20 - 31 * 2, "up for 31");
         assert_eq!(ys[4 + 31 + 32], -20 - 31 * 2 + 32 * 2, "down for 32");
         assert_eq!(ys[4 + 31 + 33], -20 - 31 * 2 + 31 * 2, "up again");
-        let deep = corpse_heights(-2000, 0, 130);
-        assert_eq!(deep[126..], [-635, -640, -642, -644]);
+        assert_eq!(ys[4 + 63 * 2], -20 + 2 * 2, "2 lower each time round");
+        let deep = corpse_heights(-2000, 0, 161);
+        assert_eq!(deep[126..130], [-635, -640, -642, -644]);
+        assert_eq!(deep[127 + 32..], [-640 - 32 * 2, -640 - 31 * 2]);
     }
 
     /// A handgun hit (`Routine_1` 2) on a standing zombie with life 100 and
