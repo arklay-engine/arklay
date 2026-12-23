@@ -394,8 +394,12 @@ impl GameState {
     /// view of the cut on screen or with `Be_flg`'s `0x10`, takes its next
     /// step apart. It counts the draws, and would put the object out of play
     /// at a count of 0x1E; `Om_explosion_set`'s 0x8000 in the same word has
-    /// it never get there.
+    /// it never get there. While a script's `sce_line_main` has `Can_draw` up
+    /// it waits for `WinMain`'s draw, as [`Self::om_trans_old`] does.
     pub fn om_trans_blown_up(&mut self, room: &crate::state::RoomState) {
+        if self.re2.can_draw != 0 {
+            return;
+        }
         let cut = self.re2.drawn_cut();
         for record in &mut self.objects.records {
             let [x, _, z] = record.world.t;
@@ -1059,6 +1063,10 @@ mod tests {
             .map(|record| record.blown_up.map(|blown| blown.count))
             .collect();
         assert_eq!(drawn, [Some(2), Some(0), Some(0), Some(0), Some(2), None]);
+        // `WinMain`'s draw, which clears `Can_draw`, is the one that steps it.
+        game.re2.can_draw = 74;
+        game.om_trans_blown_up(&room);
+        assert_eq!(game.objects.records[0].blown_up.unwrap().count, 2);
     }
 
     #[test]
