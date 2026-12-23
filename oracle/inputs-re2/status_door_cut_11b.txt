@@ -1,0 +1,8 @@
+# status_door_cut_11b: room 11B, the status screen closed with START on 560, so the room is back on 570 (R), and a walk forward from 564 over the edge of a camera zone: action on 573 (R+3) opens the door, which waits for the return's fade on 574 and starts on 575
+344
+364 start
+368
+560 start
+564 up
+573 up action
+577
