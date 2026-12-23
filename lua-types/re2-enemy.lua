@@ -1281,16 +1281,18 @@ function Re2EnemyApi:sca_ck_hit(x, y, z, radius, mask) end
 ---@return boolean struck
 function Re2EnemyApi:sca_struck(x, y, z, radius, mask) end
 
----`Sca_ck_info` at a point on the body's floor: whether a record of `mask`,
----grown by `radius`, holds it: a box by its outline, and a triangle, the
----diamond or the circle by whether the body's `Atd[0]` is in it.
+---`Sca_ck_info` at a point on the body's floor, or on `floor`: whether a
+---record of `mask` whose outline, grown by `radius`, holds the point counts:
+---a box by that alone, and a triangle, the diamond or the circle only when
+---the body's `Atd[0]` is in the shape as well.
 ---@param x integer
 ---@param y integer
 ---@param z integer
 ---@param radius integer
 ---@param mask integer
+---@param floor? integer The floor to ask on (its low five bits are used; default: the body's).
 ---@return boolean touching
-function Re2EnemyApi:sca_touch(x, y, z, radius, mask) end
+function Re2EnemyApi:sca_touch(x, y, z, radius, mask, floor) end
 
 ---`FUN_004e2ec0` on the record the last wall check hit (`pSca_hit_data`):
 ---which side of it the body is on.

@@ -117,6 +117,13 @@ fn point_within([x0, z0]: [i32; 2], [x1, z1]: [i32; 2], within: i32) -> bool {
     (root as u32) < within as u32
 }
 
+/// The floor `e:sca_touch` asks `Sca_ck_info` on: the body's own, or the one
+/// the script names, by its low five bits as `Sca_ck_info`'s callers shift
+/// by them (`1 << (nFloor & 0x1f)`).
+fn touch_floor(own: u8, asked: Option<i32>) -> u8 {
+    asked.map_or(own, |floor| (floor & 0x1F) as u8)
+}
+
 fn routine_index(index: i64) -> mlua::Result<usize> {
     usize::try_from(index)
         .ok()
@@ -1752,15 +1759,16 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("body_ofs_x", |_, e, ()| Ok(e.em().z.atd.ofs_x));
-        // `Sca_ck_info` at a point, on this body's floor: whether a record of
-        // `mask`, grown by `radius`, holds it, a box by its outline and a
-        // triangle, the diamond or the circle by whether the body's `Atd[0]`
-        // (`+0x84`) is in it (the ivy's `FUN_00488660`).
+        // `Sca_ck_info` at a point, on this body's floor or on `floor`:
+        // whether a record of `mask`, grown by `radius`, holds it, a box by
+        // its outline and a triangle, the diamond or the circle by whether
+        // the body's `Atd[0]` (`+0x84`) is in it (the ivy's `FUN_00488660`;
+        // Mr. X's `FUN_0047dbf0`, which asks on the player's floor).
         methods.add_method_mut(
             "sca_touch",
-            |_, e, (x, _y, z, radius, mask): (i32, i32, i32, i32, u16)| {
+            |_, e, (x, _y, z, radius, mask, floor): (i32, i32, i32, i32, u16, Option<i32>)| {
                 let em = e.em();
-                let floor = em.z.floor;
+                let floor = touch_floor(em.z.floor, floor);
                 let [bx, _, bz] = em.z.atd.at;
                 Ok(em.mover.tick.room.sca.as_ref().is_some_and(|sca| {
                     crate::sca::info_flags_for(sca, mask, [x, z], [bx, bz], radius, floor) != 0
@@ -8184,6 +8192,55 @@ mod tests {
             assert_eq!((bleeding, count), (0, 11));
             let aimed = "function e:key() return 0x100 end";
             assert_eq!(mr_x(0xF, aimed, 10).0.len(), 1);
+        }
+
+        /// `e:sca_touch` asks on the body's own floor unless the script names
+        /// one (Mr. X's look names the player's), and takes its low five
+        /// bits.
+        #[test]
+        fn sca_touch_asks_on_the_floor_the_script_names() {
+            use super::super::touch_floor;
+            assert_eq!(touch_floor(3, None), 3);
+            assert_eq!(touch_floor(3, Some(2)), 2);
+            assert_eq!(touch_floor(3, Some(0x22)), 2);
+            assert_eq!(touch_floor(3, Some(0)), 0);
+        }
+
+        /// `FUN_0047dbf0`'s first look: a player below 71 life, in front and
+        /// within 2000, is shoved (`Routine_1` 6) when `Sca_ck_info` finds a
+        /// wall behind them: asked at the point `At_w + 300` past the player,
+        /// on the player's floor, with mask 0x8000 and no reach.
+        /// `Sca_ck_info` tests a triangle, the diamond or a circle where the
+        /// running work stands, not at the point, so a record whose outline
+        /// holds the point is not a wall by that alone (room 20D's circle):
+        /// he goes on to the next look, the big swing below 51 life (3).
+        #[test]
+        fn mr_x_shoves_only_against_a_wall_sca_ck_info_counts() {
+            let script = include_str!("../../games/re2/enemy/2a/enemy.lua");
+            let look = |touch: bool| -> (u8, Vec<String>) {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 1, 1, 0 }} w.life = 20300
+                     function e:player_life() return 40 end
+                     function e:distance() return 1500 end
+                     function e:direction_to_player() return 0x400 end
+                     function e:angle() return 0x400 end
+                     function e:player_pos() return 1000, 0, 2000 end
+                     function e:player_at_w() return 450 end
+                     function e:player_floor() return 2 end
+                     function e:rotate(dir, x, z) return x, dir end
+                     function e:sca_list() return {{ 1 }} end
+                     function e:sca_touch(...)
+                         LOG[#LOG + 1] = 'touch(' .. table.concat({{ ... }}, ',') .. ')'
+                         return {touch}
+                     end"
+                );
+                let (lua, log) = run(script, &setup, 1, &["touch("]);
+                (eval(&lua, "return w.r[1]"), log)
+            };
+            let (routine, log) = look(false);
+            assert_eq!(log, ["touch(1750,0,3024,0,32768,2)"]);
+            assert_eq!(routine, 3, "an outline alone is no wall");
+            assert_eq!(look(true).0, 6);
         }
 
         /// `FUN_00480560`, a hit that is not the one in four: he goes on with

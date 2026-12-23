@@ -126,3 +126,27 @@ frame_stride = 8
 # 0.90 measured (#1078)
 frame_max_mean = 1.0
 record = "--warp 10E:-24200:0:-25000:2048:0 --flag 1:1 --flag 8:106 --life 200"
+
+# Room 20D in scenario B before its wall has come down (4:78 clear), with the gas on (4:84): he hangs outside the wall
+# (`Type` 0x4306, `Routine_1` 0xF). Lighting the three burners in their order (areas 4, 5 and 6: `main_06`, `main_07`
+# and `main_08`, which count the order in variable 4) runs `main_0A`, which lowers the cog, sets 4:75 and arms areas 9
+# and 10. Walking into one runs `main_0F`: the wall's debris (effect kind 4 rows 0 and 5 and kind 0x2A), 4:78, and
+# `Sce_free0` 1, which brings him through, and he strides to the player and fights. On tick 1634 the point his look
+# for a wall behind a player below 71 life asks about (`FUN_0047dbf0`'s `Sca_ck_info`) is in the outline of the
+# room's one circle (record 7, by area 3), which `Sca_ck_info` tests where he stands himself, not at the point: he
+# is outside it, so he takes the big swing (3) there, and the shove (6) on 1726, where the point is in a box.
+[[run]]
+name = "mrx_wall_20d"
+room = "20D"
+sound = false
+# recorded for 2300 ticks; the game over ends on 2158, where the original is back at its title
+ticks = 2158
+setup_script = "mrx_wall_20d.lua"
+input = "mrx_wall_20d.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp"
+expect = "match"
+requires = ["zm0.r1 == 15", "zm0.r1 == 1", "zm0.r1 == 3", "zm0.r1 == 18", "p.hp < 0"]
+frames = [344, 2157]
+frame_stride = 8
+record = "--warp 20D:-21600:0:-12052:3072:0 --flag 1:1 --flag 4:84 --life 200"

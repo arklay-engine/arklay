@@ -1,0 +1,36 @@
+# room 20D with the gas on: light the burners in their order (areas 4, 5 and 6: a confirm to try each, one to page
+# its message and one for Yes), wait through the scene that lowers the cog, then turn and walk into the area that
+# brings Mr. X through the wall, and stand through the fight
+345 up
+374
+379 confirm
+383
+439 confirm
+443
+499 confirm
+503
+519 right
+532 up
+582 left
+595 up
+606
+609 confirm
+613
+669 confirm
+673
+729 confirm
+733
+744 left
+757 up
+852 right
+865 up
+876
+879 confirm
+883
+939 confirm
+943
+999 confirm
+1003
+1174 right
+1181 up
+1224
