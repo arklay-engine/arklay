@@ -2091,6 +2091,36 @@ def batches(args) -> int:
     return 0
 
 
+def merge_runs(base: list[dict], ours: list[dict], theirs: list[dict]) -> tuple[list[dict], list[str]]:
+    """Two versions of a batch that come from `base`, merged a run at a time: the runs, and the names of those both
+    changed, each its own way. A run is one thing here: a result goes with the setup it was judged on. What both
+    changed stays as `ours`, to be judged again; one `ours` took out is kept as `theirs`."""
+    old, left, right = ({run["name"]: run for run in runs} for runs in (base, ours, theirs))
+    merged, both = {}, []
+    for name in left.keys() | right.keys():
+        was, mine, other = old.get(name), left.get(name), right.get(name)
+        if mine != other and mine != was and other != was:
+            both.append(name)
+        merged[name] = other if mine == was else mine or (other if name in both else None)
+    # In their order, each run only `ours` has after the one it follows there.
+    order = [run["name"] for run in theirs]
+    for index, run in enumerate(ours):
+        if run["name"] not in right:
+            order.insert(order.index(ours[index - 1]["name"]) + 1 if index else 0, run["name"])
+    return [merged[name] for name in order if merged[name] is not None], sorted(both)
+
+
+def merge(args) -> int:
+    """`git merge`'s driver for a batch's file: the result goes into `ours`."""
+    texts = [Path(path).read_text(encoding="utf-8") for path in (args.base, args.ours, args.theirs)]
+    runs, both = merge_runs(*(tomllib.loads(text).get("run", []) for text in texts))
+    head = texts[1].split("\n[[run]]", 1)[0].rstrip("\n")
+    Path(args.ours).write_text("\n".join([head] + [run_text(run) for run in runs]) + "\n", encoding="utf-8", newline="\n")
+    if both:
+        print(f"re2-sweep: both sides changed {len(both)} runs, left as ours; judge them again: {' '.join(both)}", file=sys.stderr)
+    return 1 if both else 0
+
+
 # ---------------------------------------------------------------- self-test
 
 
@@ -2281,6 +2311,15 @@ def self_test() -> int:
     if expand_batches(["idle_a"])[:3] != ["idle_a_5", "idle_a_6", "idle_a_7"] or len(batch_names()) != 14 * len(PASSES):
         print(f"re2-sweep self-test FAILED: the batches {batch_names()}", file=sys.stderr)
         return 1
+    # Each side's judging of its own runs is kept, a run each added has its place, one a side took out is gone, and
+    # what both judged differently stays as ours.
+    sides = [[{"name": name, "expect": expect} for name, expect in side.items()]
+             for side in ({"a": 1, "b": 1, "c": 1, "d": 1}, {"a": 2, "b": 1, "e": 1, "c": 2, "d": 1}, {"a": 1, "b": 2, "c": 3, "f": 1})]
+    got = merge_runs(*sides)
+    if ({run["name"]: run["expect"] for run in got[0]}, got[1]) != ({"a": 2, "b": 2, "e": 1, "c": 2, "f": 1}, ["c"]) \
+            or [run["name"] for run in got[0]] != ["a", "b", "e", "c", "f"]:
+        print(f"re2-sweep self-test FAILED: two versions of a batch merge as {got}", file=sys.stderr)
+        return 1
     print("re2-sweep self-test ok")
     return 0
 
@@ -2339,6 +2378,12 @@ def main() -> int:
     command.add_argument("--refs-state", action="store_true", help="show a run with a reference and no result as `recorded`")
     command.add_argument("--refs", default=None)
     command.set_defaults(func=table)
+
+    command = commands.add_parser("merge", help="merge two versions of a batch's file a run at a time (git's merge driver)")
+    command.add_argument("base", help="the version both come from (%%O)")
+    command.add_argument("ours", help="the current version, which the result replaces (%%A)")
+    command.add_argument("theirs", help="the other version (%%B)")
+    command.set_defaults(func=merge)
 
     command = commands.add_parser("batches", help="the batches in working order, and how far each is")
     command.set_defaults(func=batches)
