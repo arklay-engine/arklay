@@ -95,9 +95,9 @@ input = "licker_204_kill.txt"
 input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm0,zm1"
 frames = [344, 1799]
-# from the warp's first cut on, 0.67 measured: Claire's and the body's shading at their edges. The licker's death is in
+# from the warp's first cut on, 0.22 measured: Claire's and the body's shading at their edges. The licker's death is in
 # view (741 to 746), then the body slides below the cut, so Em22_before's later shadow fade is not
-frame_windows = [[350, 1799, 0.8]]
+frame_windows = [[350, 1799, 0.32]]
 expect = "match"
 record = "--start claire --warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 3 --give 0:3:200"
 
@@ -128,9 +128,9 @@ input = "licker_204_kill.txt"
 input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm0,zm1"
 frames = [344, 1799]
-# from the warp's first cut on, 0.78 measured: Leon's and the body's shading at their edges, the shots' flashes and the
+# from the warp's first cut on, 0.22 measured: Leon's and the body's shading at their edges, the shots' flashes and the
 # killing shot's blood (674, 675). The death is in view (669 to 677), then the body slides below the cut
-frame_windows = [[350, 1799, 0.9]]
+frame_windows = [[350, 1799, 0.32]]
 expect = "match"
 record = "--warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 7 --give 0:7:200"
 
@@ -188,7 +188,7 @@ input = "licker_204_scene.txt"
 input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,snd,movie,zm0,zm1,fgroom,fgstat"
 frames = [344, 1799]
-# from the warp's first cut on, 0.42 measured: the player's and the licker's shading at their edges
-frame_windows = [[350, 1799, 0.5]]
+# from the warp's first cut on, 0.19 measured: the player's and the licker's shading at their edges
+frame_windows = [[350, 1799, 0.29]]
 expect = "match"
 record = "--warp 204:-15400:0:-8000:3072 --flag 4:85 --life 200"

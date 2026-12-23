@@ -13,8 +13,8 @@ input = "zombies_207_grabs.txt"
 input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,zm0,zm1,zm2,zm3,zd,fgstat"
 frames = [650, 2123]
-# 0.89 measured; two frames, 1698 and 1702, differ by 23
-frame_windows = [[650, 2123, 0.95]]
+# 0.37 measured; the worst, 1456 (6.3)
+frame_windows = [[650, 2123, 0.47]]
 expect = "match"
 record = "--warp 207:-25640:0:-16590:0:1 --life 200 --sound"
 

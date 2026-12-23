@@ -39,8 +39,8 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
 expect = "match"
 requires = ["zm0.life == 1200", "zm0.r1 == 6", "zm0.life == 69", "p.hp == 1422"]
 frames = [344, 2249]
-# 0.88 measured, most of it the change in the scene, which is drawn without its part sizes (#702)
-frame_max_mean = 0.95
+# 0.40 measured, most of it the change in the scene, which is drawn without its part sizes (#702)
+frame_max_mean = 0.50
 frame_stride = 8
 record = "--difficulty hard --warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15"
 
@@ -60,8 +60,8 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
 expect = "match"
 requires = ["zm0.life == 1200", "zm0.r1 == 8", "p.hp == 1870", "cam == 5"]
 frames = [344, 2349]
-# 1.03 measured, for the same change
-frame_max_mean = 1.1
+# 0.55 measured, for the same change
+frame_max_mean = 0.65
 frame_stride = 8
 record = "--difficulty hard --warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 2000"
 
