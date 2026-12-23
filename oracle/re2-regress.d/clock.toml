@@ -18,7 +18,7 @@ expect = "match"
 requires = ["clk[0] == 0", "clk[0] == -1", "die[0] == 5"]
 frames = [344, 910]
 frame_stride = 8
-frame_max_mean = 0.68
+frame_max_mean = 0.27
 record = "--warp 702:-10020:0:-13773:2068:0 --flag 1:1 --flag 1:4 --var 35:5 --life 200"
 
 # The door from 702 back to 701 with the clock running: it stands still from the door's tick until the fade in is over,
@@ -74,5 +74,5 @@ expect = "match"
 requires = ["fgstat bit 29", "clk[0] == 299", "clk[0] == 290"]
 frames = [344, 959]
 frame_stride = 8
-frame_max_mean = 0.74
+frame_max_mean = 0.11
 record = "--warp 617:-13422:0:-26437:2048:0 --life 200"

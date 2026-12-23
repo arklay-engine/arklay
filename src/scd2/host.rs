@@ -34,6 +34,8 @@ pub struct Re2State {
     /// calls before its first tick): the flag bits it wrote and their
     /// values, which the room's rerun applies to the flags the boot found.
     pub authored_flags: Option<Box<AuthoredFlags>>,
+    /// `Scr_quake`'s step (`0x98F263`), which only a quake moves on.
+    pub quake: u8,
     /// The self-destruct clock's work.
     pub clock: crate::game::clock2::Clock,
     /// `sce_rnd`'s state.
@@ -662,6 +664,12 @@ pub const FG_SYSTEM_TOFU: u8 = 31;
 /// `fg_status`'s `0x2000000`: an extra mode's game (`Title_game_init`'s
 /// step 1 raises it with [`FG_SYSTEM_EXTRA`]).
 pub const FG_STATUS_EXTRA: u8 = 6;
+/// `fg_status`'s `0x8`, `0x4` and `0x2`: the quakes `Scr_effect` moves the
+/// frame by, the first over the second, and the bit that keeps them still
+/// ([`crate::game::GameState::tick_re2_quake`]).
+pub const STATUS_QUAKE: u8 = 28;
+pub const STATUS_QUAKE_2: u8 = 29;
+pub const STATUS_QUAKE_OFF: u8 = 30;
 /// `fg_status`'s `0x8000000`: the clock runs ([`crate::game::clock2`]). The
 /// self-destruct's scripts raise it, and in an extra mode's game
 /// ([`FG_SYSTEM_EXTRA`]) the script map's cancel (`0x4FBE50`).
@@ -1095,6 +1103,7 @@ impl Default for Re2State {
             bg_load: false,
             cut_no_load: false,
             view_cut: None,
+            quake: 0,
             clock: Default::default(),
             voice: VoiceLine::default(),
             voice_ticks: Default::default(),

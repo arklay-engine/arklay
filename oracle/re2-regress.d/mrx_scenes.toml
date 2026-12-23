@@ -61,7 +61,7 @@ requires = ["zm0.r1 == 13", "zm0.r2 == 18"]
 frames = [344, 2799]
 frame_stride = 8
 # 1.60 measured (#1078)
-frame_max_mean = 1.7
+frame_max_mean = 1.62
 record = "--warp 604:-14000:-18000:-11500:1024:3 --flag 1:1 --life 200"
 
 # The same room as Claire (`Type` 0x4005, `Routine_1` 0xE): walking into cut 3 starts her scene with Sherry

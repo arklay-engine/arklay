@@ -3605,6 +3605,45 @@ pub fn scenario_of(character: u8) -> u8 {
     }
 }
 
+/// `Scr_quake`'s steps, x and y, for `fg_status`'s `0x8` (`0x52D838`) and
+/// `0x4` (`0x52D858`).
+const QUAKE: [[i32; 2]; 16] = [
+    [0, 1],
+    [0, 0],
+    [0, 0],
+    [0, 1],
+    [1, 1],
+    [0, 0],
+    [0, 1],
+    [0, 0],
+    [0, 0],
+    [0, 0],
+    [0, 1],
+    [0, 1],
+    [0, 0],
+    [0, 0],
+    [1, 1],
+    [0, 0],
+];
+const QUAKE_2: [[i32; 2]; 16] = [
+    [0, 2],
+    [0, 0],
+    [0, 2],
+    [0, 3],
+    [1, 0],
+    [0, 1],
+    [0, 2],
+    [0, 0],
+    [0, 2],
+    [0, 0],
+    [2, 1],
+    [0, 2],
+    [0, 2],
+    [0, 0],
+    [1, 1],
+    [0, 2],
+];
+
 /// The self-destruct clock as one tick draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CountdownHud {
@@ -5389,6 +5428,26 @@ impl GameState {
             self.screen_offset = roll;
             roll
         };
+    }
+
+    /// `Scr_effect` (`0x4C3BC0`), at the end of a `Game_loop` pass: under
+    /// `fg_status`'s `0x8` or `0x4` the frame moves by the next of
+    /// `Scr_quake`'s sixteen steps, over whatever `Sce_shake_on` set. It is
+    /// the picture's alone: no draw of `Rnd`, and nothing else reads it.
+    pub fn tick_re2_quake(&mut self) {
+        use crate::scd2::host::{STATUS_BANK, STATUS_QUAKE, STATUS_QUAKE_2, STATUS_QUAKE_OFF};
+        let steps = if self.re2.flag(STATUS_BANK, STATUS_QUAKE) {
+            &QUAKE
+        } else if self.re2.flag(STATUS_BANK, STATUS_QUAKE_2) {
+            &QUAKE_2
+        } else {
+            return;
+        };
+        self.re2.quake = (self.re2.quake + 1) & 0xF;
+        if !self.re2.flag(STATUS_BANK, STATUS_QUAKE_OFF) {
+            let [x, y] = steps[usize::from(self.re2.quake)];
+            self.screen_shake = [-x, -y];
+        }
     }
 
     /// The frame's screen offset, which shifts the 3D projection, the masks
@@ -16100,6 +16159,51 @@ mod tests {
         // The scripts' `cmpw 3` reads the word (mode 0 is unsigned equality).
         assert!(state.compare_word(3, 0, draw as i16));
         assert!(!state.compare_word(3, 0, 42));
+    }
+
+    /// `Scr_effect`: `fg_status`'s `0x8` goes before `0x4`, both step one
+    /// count and set the offset over a script's, and `0x2` steps it and
+    /// leaves the offset alone.
+    #[test]
+    fn re2_quake_moves_the_frame_by_the_next_step_of_its_table() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_QUAKE, STATUS_QUAKE_2, STATUS_QUAKE_OFF};
+        const SCRIPTS: [i32; 2] = [7, -7];
+        let mut game = GameState::new(RoomId::parse("702").unwrap(), &RoomState::default());
+        let mut pass = |step: u8, flags: &[u8]| {
+            for flag in [STATUS_QUAKE, STATUS_QUAKE_2, STATUS_QUAKE_OFF] {
+                game.re2
+                    .set_flag(STATUS_BANK, flag, flags.contains(&flag).into());
+            }
+            game.re2.quake = step;
+            game.screen_shake = SCRIPTS;
+            game.tick_re2_quake();
+            (game.re2.quake, game.screen_shake)
+        };
+        assert_eq!(pass(4, &[]), (4, SCRIPTS));
+        // `0x52D838`.
+        for (from, step, offset) in [
+            (0, 1, [0, 0]),
+            (2, 3, [0, -1]),
+            (3, 4, [-1, -1]),
+            (13, 14, [-1, -1]),
+            (15, 0, [0, -1]),
+        ] {
+            assert_eq!(pass(from, &[STATUS_QUAKE]), (step, offset));
+            assert_eq!(pass(from, &[STATUS_QUAKE, STATUS_QUAKE_2]), (step, offset));
+        }
+        // `0x52D858`.
+        for (from, step, offset) in [
+            (0, 1, [0, 0]),
+            (2, 3, [0, -3]),
+            (3, 4, [-1, 0]),
+            (9, 10, [-2, -1]),
+            (15, 0, [0, -2]),
+        ] {
+            assert_eq!(pass(from, &[STATUS_QUAKE_2]), (step, offset));
+        }
+        for flag in [STATUS_QUAKE, STATUS_QUAKE_2] {
+            assert_eq!(pass(15, &[flag, STATUS_QUAKE_OFF]), (0, SCRIPTS));
+        }
     }
 
     #[test]

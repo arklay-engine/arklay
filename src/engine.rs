@@ -5471,6 +5471,7 @@ impl GameSession {
             },
             input,
         );
+        self.game.tick_re2_quake();
         if std::mem::take(&mut self.re2_door_neck) {
             self.place_re2_door_neck();
         }
@@ -9790,6 +9791,9 @@ impl GameSession {
         {
             self.re2_stopped_enemy_passes += 1;
         }
+        // `WinMain`'s `ResetGeom`, and `Scr_effect` at the pass's end.
+        self.game.screen_shake = [0, 0];
+        self.game.tick_re2_quake();
         // The clock shows, and doesn't count: `Game` isn't 0.
         self.game.re2.clock.counts = false;
         self.game.re2.clock.stopped = self.game.tick_re2_clock();
@@ -25065,6 +25069,7 @@ fn render_frame_on(
     let shake = game.screen_shake();
     let mut camera = Camera::from_cut(cut);
     camera.screen = game.screen_offset();
+    camera.centre_only = game.is_re2_room;
     let camera = debug_view::camera(camera, id);
     // ARRANGE MODE's game over: `Spiral_move`'s `Set_view` and
     // `SetGeomScreen(0xD0)`.
@@ -25089,7 +25094,8 @@ fn render_frame_on(
         let background = cut_background(cut, borrowed.as_ref(), &scrolled);
         let scene = render::GameplayScene {
             background,
-            origin: display_origin(game, shake),
+            // `WinMain`'s `ResetGeom`; no `Scr_effect` or script moves it.
+            origin: display_origin(game, [0, 0]),
             colour: [255; 3],
             meshes: &[],
             shadows: &[],
@@ -31062,6 +31068,29 @@ mod tests {
             assert_eq!(session.game.re2.flag(5, 8), runs, "`Sce_at`");
             let moved = session.game.re2.effects.trace_field() != before;
             assert_eq!(moved, runs, "`Esp_move`");
+        }
+    }
+
+    /// The quake takes its next step on every pass, one past the clock's end
+    /// and one outside the room's tick included, each from the frame's own
+    /// centre.
+    #[test]
+    fn re2_the_quake_steps_on_every_pass() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_QUAKE_2};
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        for seconds in [100, 0] {
+            let mut session = re2_clock_session(&pack, a, seconds);
+            session.game.re2.set_flag(STATUS_BANK, STATUS_QUAKE_2, 1);
+            session.game.re2.quake = 1;
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.game.re2.clock.stopped, seconds == 0);
+            assert_eq!(session.game.screen_offset(), [0, -2], "step 2");
+            session.re2_stopped_enemy_pass(&pack);
+            assert_eq!(session.game.screen_offset(), [0, -3], "step 3");
+            session.game.re2.set_flag(STATUS_BANK, STATUS_QUAKE_2, 0);
+            session.re2_stopped_enemy_pass(&pack);
+            assert_eq!(session.game.screen_offset(), [0, 0]);
         }
     }
 

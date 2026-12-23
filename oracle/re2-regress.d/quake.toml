@@ -1,0 +1,39 @@
+# The screen's quake (`Scr_effect`): under `fg_status`'s 0x8 (1:28) and 0x4 (1:29) each pass moves the frame a pixel
+# or two by `Scr_quake`'s tables. It draws no `Rnd` and changes nothing that is traced, so these runs are for their
+# frames, a third of them so that every one of the tables' sixteen steps is among them, and for the bits themselves
+
+# Room 701, Leon A: the scene (event 13) before the platform shakes the room (1:29) for 33 ticks, then starts the
+# self-destruct clock (`set(1, 4, 1)`, variable 35 at 300)
+[[run]]
+name = "quake_701"
+room = "701"
+character = 0
+sound = false
+ticks = 840
+setup_script = "quake_701.lua"
+input = "quake_701.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,fgstat,fgroom,clk,esp,spe"
+expect = "match"
+requires = ["fgstat bit 29", "clk[0] == 299"]
+frames = [344, 839]
+frame_stride = 3
+frame_max_mean = 0.14
+record = "--warp 701:-12000:0:-7000:0 --life 200"
+
+# Room 509: event 0x12 shakes the room (1:28) for 12 ticks in every 100 or so, from every entry on
+[[run]]
+name = "quake_509"
+room = "509"
+character = 0
+sound = false
+ticks = 760
+setup_script = "quake_509.lua"
+input = "none.txt"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,fgstat,fgroom,esp,spe"
+expect = "match"
+requires = ["fgstat bit 28"]
+frames = [344, 759]
+frame_stride = 3
+frame_max_mean = 0.63
+record = "--warp 509:13248:-1800:-16378:2048 --life 200"

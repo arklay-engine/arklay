@@ -3919,6 +3919,7 @@ mod tests {
             mirrored: false,
             view_z_shift: 0,
             near_clip: false,
+            centre_only: false,
             stored: None,
         };
         let lighting = Lighting {
@@ -4048,6 +4049,7 @@ mod tests {
             mirrored: false,
             view_z_shift: 0,
             near_clip: false,
+            centre_only: false,
             stored: None,
         };
         let lighting = Lighting {
