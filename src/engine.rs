@@ -35743,6 +35743,13 @@ proc main_00 { evt_end(0); }",
         .unwrap();
         session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
         session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        // A picture before the first tick runs the load's last pass.
+        crate::character2::init_for_draw(
+            &mut session.game,
+            &session.loaded.room,
+            &pack,
+            &mut session.npc_models,
+        );
         assert_eq!(session.game.re2.water_div.left, 2, "the load");
         let step = |session: &mut GameSession| {
             session.game.re2.water_div.left = 0;
