@@ -1723,10 +1723,11 @@ function Re2EnemyApi:pl_hide_part(part) end
 ---@return integer result 0 the player lives, 1 they were left at 0, 2 they died (their `Damage_cnt` gets `0x80`).
 function Re2EnemyApi:pl_life_down(down, low) end
 
----Face the player this way at the end of the tick. `e:player_angle` still
----reads the facing the tick began with; `e:player_goto_angle` and
----`e:player_goto_point` turn on from this one.
----@param angle integer Its low 12 bits.
+---Face the player this way. `e:player_angle`, `e:cdir_player` and
+---`e:player_turn_here` read it from then on, as does every body that runs
+---after this one; `e:player_goto_angle` and `e:player_goto_point` turn on
+---from it.
+---@param angle integer The word as it is stored, all 16 bits.
 function Re2EnemyApi:set_player_angle(angle) end
 
 ---`Goto01` on the player: turn them `rate` toward a facing, from where this
