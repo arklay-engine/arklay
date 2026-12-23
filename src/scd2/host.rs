@@ -131,6 +131,11 @@ pub struct Re2State {
     /// A start's load has just ended: its last stopped pass, the push out of
     /// the bodies in play, hasn't run yet.
     pub start_settling: bool,
+    /// The cut a start's last stopped pass left on screen, and whether the
+    /// load pass's scripts had a view pending, until the first live tick's
+    /// `Swap_Cbuff`. The stopped passes loaded that view, so its
+    /// [`STATUS_CUT_CHANGED`] is down again by the second live tick.
+    pub start_view: Option<(usize, bool)>,
     /// The same tick, as the enemy slots see it.
     pub door_stop: bool,
     /// `fg_rbj_set` (bank 30) as this load's `rbj_reset` found it: the room
@@ -1200,6 +1205,7 @@ impl Default for Re2State {
             sca: Vec::new(),
             door_settling: false,
             start_settling: false,
+            start_view: None,
             door_stop: false,
             rbj_dropped: None,
             room_sound: None,
@@ -3480,7 +3486,7 @@ impl GameHost<'_> {
         characters[slot] = Some(Box::new(Character {
             id,
             model: id,
-            em_set: (at(5) as u8, at(7) as u8, dead),
+            em_set: (at(5) as u8, held.model_type, dead),
             arms: Arms::default(),
             be_flg: 1,
             work,
@@ -3503,7 +3509,7 @@ impl GameHost<'_> {
                 ))
             }),
             zombie: zombie.then(|| {
-                let mut zombie = crate::zombie2::spawned(slot as u8, at(5) as u8, at(7) as u8);
+                let mut zombie = crate::zombie2::spawned(slot as u8, at(5) as u8, held.model_type);
                 zombie.dead_flag = dead;
                 if licker {
                     // `Sce_em_set` sets `Sca_old_x` and `Sca_old_z` to where it puts the work,
@@ -5010,6 +5016,44 @@ mod tests {
             &[0, 0, id, 0, 0, 0, 0, 0, flag, -100, 0, -200, 3950, 266, 4],
         );
         exec(game, "work_set", &[WK_ENEMY, 0]);
+    }
+
+    /// `Sce_em_set` clears `Model_type`'s 0x80 for an enemy whose kind isn't
+    /// the last one's, and leaves it for the next of the same id: room 202's
+    /// five zombies 0x1F, all 0x83, of whom the first draws his skin.
+    #[test]
+    fn the_first_of_a_kind_loses_model_types_top_bit() {
+        let mut game = GameState::default();
+        let model_types = |game: &GameState| -> Vec<u8> {
+            let characters = game.re2.characters.0.iter().flatten();
+            characters
+                .map(|character| {
+                    let zombie = character.zombie.as_ref().unwrap();
+                    assert_eq!(zombie.model_type, character.em_set.1);
+                    zombie.model_type
+                })
+                .collect()
+        };
+        let mut set = |slot: i64, id: i64, model_type: i64| {
+            exec(
+                &mut game,
+                "sce_em_set",
+                &[0, slot, id, 0, 0, 0, 0, model_type, 255, 0, 0, 0, 0, 0, 0],
+            );
+            model_types(&game)
+        };
+        set(0, 0x1F, 0x83);
+        assert_eq!(set(1, 0x1F, 0x83), [3, 0x83]);
+        // 0x10 is a kind of its own, and every other id shares one.
+        set(2, 0x10, 0x81);
+        set(3, 0x1E, 0x81);
+        assert_eq!(set(4, 0x1F, 0x83), [3, 0x83, 1, 1, 0x83]);
+        // The next room starts over.
+        game.re2.characters = Default::default();
+        let files = game.re2_heap_files.clone();
+        game.re2_heap.enter_room(&files, "2020", 0xFFFF, false);
+        spawn_character(&mut game, 0x1F, 255);
+        assert_eq!(model_types(&game), [0]);
     }
 
     /// Room 206's event 2: `cut_chg(11)` then `se_on(2, 267, 1, ...)`. The

@@ -1043,6 +1043,9 @@ pub struct Neck {
     /// Where the player's body was when `position` was last placed, so the
     /// head can follow the tick's pushes ([`follow_pushes`]).
     pub body: Option<[i32; 3]>,
+    /// A script of this tick moved or turned the body in play: a stopped
+    /// tick's draw puts the head there ([`player_move`]).
+    pub moved: bool,
 }
 
 /// Where `part` hangs from its parent: the work's `own` place for it
@@ -2332,12 +2335,18 @@ pub(crate) fn player_move_with<'a>(
 ) -> Option<u8> {
     work.key_trg = tick.key_trg;
     work.check = false;
+    let moved = std::mem::take(&mut work.neck.moved);
     if tick.stopped {
         // The head isn't placed on a stopped tick, but it is on the body the
         // tick's pushes move (`Die`'s slow motion, which stops two ticks in
         // three while an enemy's boxes still push the dead player). What
         // moved the body before the tick (a door's new position, for one)
-        // it doesn't follow.
+        // it doesn't follow, but for this tick's scripts: `Joint_trans2` draws
+        // the player where their `pos_set` puts it (room 213's scene, which
+        // raises the stop on the same pass).
+        if moved {
+            place_neck(work, player, tick);
+        }
         work.neck.body = Some(player.pos);
         work.latch_kage_probe(player.angle);
         latch_stopped(work, player, tick);
@@ -16264,6 +16273,15 @@ mod tests {
     #[test]
     fn a_stopped_tick_follows_only_its_own_pushes() {
         let mut setup = Setup::new(50);
+        for keyframe in &mut setup.keyframes {
+            keyframe.rotations = vec![[0; 3]; 9];
+        }
+        setup.skeleton = Skeleton {
+            relative: vec![[0, -100, 0]; 9],
+            children: (0..9u8)
+                .map(|part| (part < 8).then_some(part + 1).into_iter().collect())
+                .collect(),
+        };
         setup.work.neck.position = Some([100, -1700, 200]);
         setup.work.neck.body = Some(setup.player.pos);
         setup.player.pos = [5000, 0, 5000];
@@ -16306,6 +16324,17 @@ mod tests {
         assert_eq!(setup.work.neck.position, Some([100, -1700, 200]));
         follow_pushes(&mut setup.work, [5000, 0, 4997]);
         assert_eq!(setup.work.neck.position, Some([100, -1700, 197]));
+        // A `pos_set` of the tick's own scripts takes the head along.
+        setup.work.neck.moved = true;
+        player_move(
+            &mut setup.work,
+            &mut setup.player,
+            &tick,
+            &mut Default::default(),
+        );
+        let head = setup.work.neck.position.unwrap();
+        assert!(head[0] > 4000 && head[2] > 4000, "{head:?}");
+        assert!(!setup.work.neck.moved);
     }
 
     /// The one frame of each clip marked a footfall in the noise tests.

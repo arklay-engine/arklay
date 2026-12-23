@@ -401,6 +401,10 @@ pub struct ObjectRecord {
     /// draw, whatever moves the object meanwhile. `Super_reset` takes the
     /// position from it.
     pub(crate) work_m: crate::player2::Matrix,
+    /// The turn its own matrix (`+0x24`) was last built at, with [`Self::world`].
+    /// The matrix's translation is `Pos` itself, so a script's `pos_set` is in
+    /// it at once and a `dir_set` only from the next draw.
+    pub(crate) matrix_turn: [i16; 3],
     /// RE2's `Sca_old_x` and `Sca_old_z` (`+0x118`): `Atd X` and `Z` as the
     /// end of the last `Om_move` left them, which `Sca_hit_box` pushes from.
     pub sca_old: [i16; 2],
@@ -448,6 +452,7 @@ impl Default for ObjectRecord {
             super_parent: SuperParent::World,
             world: Mat4x3::default(),
             work_m: Default::default(),
+            matrix_turn: [0; 3],
             sca_old: [0; 2],
         }
     }
@@ -1500,6 +1505,7 @@ impl ObjectTable {
             super_parent: SuperParent::World,
             world: Mat4x3::default(),
             work_m: Default::default(),
+            matrix_turn: [0; 3],
             sca_old: [0; 2],
         };
         self.built = self.built.wrapping_add(1);
@@ -1910,13 +1916,13 @@ fn apply_position_overrides(pos: &mut [i32; 3], slot: usize, id: RoomId) {
 
 /// The object's 4.12 rotation matrix.
 /// The twinkle `Sce_kirakira_set` gives RE2's item object: the row of type 5,
-/// and where on the object it sits.
+/// and where on the object's own matrix it sits.
 pub fn twinkle(object: &ObjectRecord) -> Option<(u8, [i16; 3])> {
     if object.item_flags & 0x80 == 0 {
         return None;
     }
     let size = ((object.item_flags & 0x60) >> 5).max(1);
-    let matrix = crate::player2::rot_matrix(object.rotation);
+    let matrix = crate::player2::rot_matrix(object.matrix_turn);
     let at = |axis: usize| (object.pos[axis] + ((i32::from(matrix[axis][1]) * -90) >> 12)) as i16;
     Some((size * 8 + 7, [at(0), at(1), at(2)]))
 }
@@ -2476,13 +2482,20 @@ pub(crate) mod tests {
     #[test]
     fn an_items_twinkle_sits_above_its_turned_object() {
         // Room 10B's item, as the original placed its twinkle.
-        let object = ObjectRecord {
+        let mut object = ObjectRecord {
             pos: [-18521, -2000, -25948],
-            rotation: [1216, 0, -3264],
+            matrix_turn: [1216, 0, -3264],
             item_flags: 0xC0,
             ..ObjectRecord::default()
         };
         assert_eq!(twinkle(&object), Some((23, [-18435, -1993, -25973])));
+        // Room 206's item, which `main_00` moves with `pos_set` and turns with
+        // `dir_set` after `Obj_model_set`: its new place, at the turn its
+        // matrix was built at.
+        object.pos = [-22100, -2400, -26855];
+        object.matrix_turn = [3072, 0, 0];
+        object.rotation = [0; 3];
+        assert_eq!(twinkle(&object), Some((23, [-22100, -2400, -26765])));
         let plain = ObjectRecord::default();
         assert_eq!(twinkle(&plain), None);
     }

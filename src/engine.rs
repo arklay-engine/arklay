@@ -4291,14 +4291,25 @@ impl GameSession {
         }
         let now = (self.loaded.id, self.loaded.room.current_cut);
         let screen = self.re2_screen_clears_cut();
+        // A start's view was loaded in its stopped passes: here its load only
+        // skips the frames, and one of this tick's own raises the bit too.
+        let start = self.game.re2.start_view.take();
+        let live = start.is_none_or(|(cut, pending)| {
+            let re2 = &mut self.game.re2;
+            let live = swap_cbuff_loads(Some((now.0, cut)), now, re2.bg_load, re2.cut_no_load);
+            re2.bg_load |= pending && !re2.cut_no_load;
+            live
+        });
         let room = &mut self.loaded.room;
         let load = swap_cbuff_view(&mut self.game, room, self.tick_cut, now, screen);
         // `Psx_main` clears the tasks' cut change before `Swap_Cbuff`, whose
         // load raises it for the next tick's.
         use crate::scd2::host::{STATUS_BANK, STATUS_CUT_CHANGED, STATUS_TICK_BITS};
         self.game.re2.banks[usize::from(STATUS_BANK)][0] &= !STATUS_TICK_BITS;
-        if load {
+        if load && live {
             self.game.re2.set_flag(STATUS_BANK, STATUS_CUT_CHANGED, 1);
+        }
+        if load {
             self.present_skip.movie_set(transition::RE2_CUT_LOAD_FRAMES);
         }
         // A script's film plays now, with no frame counted down under it, and
@@ -9000,7 +9011,11 @@ impl GameSession {
             // the door's `Cut_change` takes it off.
             let held = self.game.camera.locked || self.game.re2.cut_list.is_some();
             if self.game.is_re2_room && held {
-                apply_door_end_camera(&mut self.loaded.room, &mut self.game, self.player.pos);
+                // Where a `pos_set` of the load pass left the player (rooms
+                // 500's and 607's scenes), or the door's place.
+                let pos = self.game.re2.pending_player.pos;
+                let pos = pos.unwrap_or(self.player.pos);
+                apply_door_end_camera(&mut self.loaded.room, &mut self.game, pos);
             }
             if self.game.is_re2_room && self.game.camera.current_cut != cut {
                 self.game.re2.authored_var_cut = u8::try_from(self.game.camera.current_cut).ok();
@@ -22784,6 +22799,14 @@ pub(crate) fn settle_re2_start(
             game.sync_entity_from_player(player);
         }
     }
+    // The pass built the player's own matrix (`Pl_mat`) at the turn it found,
+    // and `Om_trans` the objects' where the load's scripts left them: what a
+    // script's `Super_on` reads in the first live pass (room 700's scene,
+    // where Leon carries Sherry, and Irons in his chair in room 21B).
+    if let Some(angle) = pending.angle {
+        game.entities[0].angle = angle;
+    }
+    game.om_trans_old((settled, pending.angle.unwrap_or(faced)));
 }
 
 /// One tick of an RE2 room's scripts: the events the areas raised last tick
@@ -22862,6 +22885,8 @@ fn tick_re2_scripts(context: &mut RoomContext<'_>) {
         &player_parts,
     );
     apply_re2_room_data(context.room, context.game);
+    let pending = &context.game.re2.pending_player;
+    context.game.re2.player.neck.moved = pending.pos.is_some() || pending.angle.is_some();
     apply_re2_pending_player(context.game, context.player);
 }
 
@@ -23461,6 +23486,9 @@ fn tick_room_timed(
             context.enemy_lua.as_deref_mut(),
         );
         settle_re2_start(context.room, context.game, context.player);
+        let cut = context.game.camera.current_cut;
+        let pending = std::mem::take(&mut context.game.re2.bg_load);
+        context.game.re2.start_view = Some((cut, pending));
     }
     // `Game_loop` runs `Cut_check(0)` after the hook and before
     // `Sce_scheduler`, unless a drawer's hand-off holds the cut
@@ -45075,6 +45103,28 @@ off_0010:
         session.game.re2.bg_load = true;
         session.swap_cbuff();
         assert!(session.game.re2.flag(STATUS_BANK, STATUS_CUT_CHANGED));
+        // A start's view was loaded in its stopped passes, whether the setup's
+        // cut or the load pass's scripts asked for it: its bit is down again
+        // when the second live tick's scripts look (room 20F's flames), and
+        // the frames are still skipped. A cut of the first live tick's raises
+        // it.
+        let cut = session.loaded.room.current_cut;
+        let id = session.loaded.id;
+        for (start, script, raised) in [
+            ((cut, false), false, false),
+            ((cut, true), false, false),
+            ((cut, false), true, true),
+            ((cut + 1, false), false, true),
+        ] {
+            session.tick_cut = Some((id, cut + 1));
+            session.game.re2.start_view = Some(start);
+            session.game.re2.bg_load = script;
+            session.present_skip = Default::default();
+            session.swap_cbuff();
+            let flag = session.game.re2.flag(STATUS_BANK, STATUS_CUT_CHANGED);
+            assert_eq!(flag, raised, "{start:?} {script}");
+            assert_eq!(session.present_skip.left(), 1, "{start:?} {script}");
+        }
     }
 
     #[test]
@@ -53891,12 +53941,19 @@ proc main_00 { evt_end(0); }",
     /// `Cut_check(1)`, which no lock holds: room 500's load pass starts its
     /// scene with the cut locked, and the original still shows the cut the
     /// zones give the door's place, where `Game_loop`'s own test would keep
-    /// the door's cut. With no lock the first tick's test finds it.
+    /// the door's cut. With no lock the first tick's test finds it. A
+    /// `pos_set` of the load pass has moved the player by then.
     #[test]
     fn an_authored_start_tests_the_zones_under_a_scenes_camera_lock() {
         use crate::state::{Zone, ZoneGate};
 
-        for (body, cut) in [("cut_auto(0);", 1), ("nop();", 0)] {
+        let moves = |x: i32| format!("cut_auto(0); work_set(1, 0); pos_set(0, {x}, 0, 50);");
+        for (body, x, cut) in [
+            ("cut_auto(0);", 50, 1),
+            ("nop();", 50, 0),
+            (&moves(50), 500, 1),
+            (&moves(500), 50, 0),
+        ] {
             let dir = TempDir::new();
             let (pack, a, _) = debug_menu_pack(&dir);
             let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
@@ -53929,10 +53986,11 @@ proc main_00 { evt_end(0); }",
             session.loaded.room.current_cut = 0;
             session.game.set_camera_cut(0);
             let baseline = session.author_baseline();
-            session.game.entities[0].pos = [50, 0, 50];
+            session.game.entities[0].pos = [x, 0, 50];
             session.game.re2.set_flag(6, 200, 1);
             session.finish_authoring(baseline, true);
-            assert_eq!(session.game.camera.locked, cut == 1, "{body}");
+            let locked = body.starts_with("cut_auto");
+            assert_eq!(session.game.camera.locked, locked, "{body}");
             assert_eq!(session.game.camera.current_cut, cut, "{body}");
         }
     }

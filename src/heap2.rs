@@ -232,6 +232,8 @@ impl Image {
 /// known.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Held {
+    /// The work's `Model_type`, by `Heap::model_type`.
+    pub model_type: u8,
     /// `Dest`, which neither `Sce_em_set` nor the zombies' inits set.
     pub dest: Option<[i16; 2]>,
     /// `Spd_x`, `Spd_y` and `Spd_z`, which the licker keeps until its first move.
@@ -289,6 +291,8 @@ pub struct Heap {
     /// `Mem_top`'s offset in `Work_buffer`, while it's known.
     top: Option<usize>,
     model: Option<Model>,
+    /// `C_id`: the id of the last `Sce_em_set`.
+    id: Option<u8>,
     /// `C_kind`, as `Em_kind_search` gives it.
     kind: u8,
     /// `Bgm`: the music word `Snd_bgm_set` last set, when it's known.
@@ -325,6 +329,7 @@ impl Heap {
         self.works.clear();
         self.pending_init = false;
         self.model = None;
+        self.id = None;
         self.kind = 0xFF;
         self.top = None;
         self.rbj = None;
@@ -393,6 +398,24 @@ impl Heap {
         }
     }
 
+    /// `Sce_em_set` where the id isn't the last one's: a kind that differs from the last clears the
+    /// script's `Model_type`'s 0x80, which is there to share the last kind's animations. A zombie
+    /// 0x1F left with neither that nor 0x40 draws its skin (`Em10_Init`).
+    fn model_type(&mut self, id: u8, model_type: u8) -> u8 {
+        if self.id == Some(id) {
+            return model_type;
+        }
+        self.id = Some(id);
+        // `Em_kind_search` only ever finds id 0x10: its loop stops at the first entry whose next id
+        // isn't 0xFF.
+        let kind = if id == 0x10 { 0x10 } else { 0x80 };
+        if std::mem::replace(&mut self.kind, kind) == kind {
+            model_type
+        } else {
+            model_type & 0x7F
+        }
+    }
+
     /// `Sce_em_set` puts enemy `id` (model type `model_type`, as the script gives it) in `slot`: its
     /// work at `Mem_top`, its model after it unless the last `Sce_em_set` loaded the same id, and its
     /// parts. Returns what the work's memory holds ([`Held`]). `disc` is the scenario's (0 Leon,
@@ -409,12 +432,17 @@ impl Heap {
         mirror: bool,
         loading: bool,
     ) -> Held {
+        let model_type = self.model_type(id, model_type);
         let Some(at) = self.top else {
-            return Held::default();
+            return Held {
+                model_type,
+                ..Held::default()
+            };
         };
         let image = Arc::make_mut(&mut self.image);
         let start = words(image, at + DEST);
         let held = Held {
+            model_type,
             dest: start,
             spd: words(image, at + SPD),
             g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
@@ -433,29 +461,18 @@ impl Heap {
                 self.top = Some(buffer);
                 model.parts
             }
-            None => {
-                // `Em_kind_search` only ever finds id 0x10: its loop stops at the first entry whose
-                // next id isn't 0xFF. A kind that differs from the last clears the type's 0x80.
-                let kind = if id == 0x10 { 0x10 } else { 0x80 };
-                let model_type = if kind != self.kind {
-                    model_type & 0x7F
-                } else {
-                    model_type
-                };
-                self.kind = kind;
-                match load_model(image, files, buffer, id, model_type, disc) {
-                    Some((end, parts)) => {
-                        self.model = Some(Model { id, parts });
-                        self.top = Some(end);
-                        parts
-                    }
-                    None => {
-                        self.model = None;
-                        self.top = None;
-                        return held;
-                    }
+            None => match load_model(image, files, buffer, id, model_type, disc) {
+                Some((end, parts)) => {
+                    self.model = Some(Model { id, parts });
+                    self.top = Some(end);
+                    parts
                 }
-            }
+                None => {
+                    self.model = None;
+                    self.top = None;
+                    return held;
+                }
+            },
         };
         let Some(top) = self.top.filter(|&top| top < CAP) else {
             self.top = None;
