@@ -920,28 +920,23 @@ mod tests {
         // An object hung on a part composes after `Om_move`'s pushes.
         let (mut game, room, mut player) = hall(&[statue(-13000)]);
         player.pos[0] += 3000;
-        let mut body = offset_body([-22900 + 720, -4600, -13700], [0; 3]);
+        let mut body = offset_body([-22900, -4600, -13800], [0; 3]);
         body.zombie = None;
-        body.work.old_box = Some([-22900 + 720, -4600, -13800]);
+        body.body.radius = 450;
+        // It came in from -z, and goes out that way.
+        let mut old = crate::character2::body_atd(&body).at;
+        old[2] -= 100;
+        body.work.old_box = Some(old);
         body.work.parts = vec![Some(crate::player2::Matrix {
             m: crate::player2::rot_matrix([0; 3]),
-            t: [-22900 + 700, -5000, -13690],
+            t: [-22920, -5000, -13790],
         })];
         body.work.parts_at = Some(body.body.pos);
-        let from = body.body.pos;
         game.re2.characters.0 = vec![Some(Box::new(body))];
         assert_eq!(game.om_move(&room, &mut player), None);
         let body = game.re2.characters.0[0].as_ref().unwrap();
-        let by = body.body.pos[2] - from[2];
-        assert_ne!(by, 0, "the statue pushed the body");
-        assert_eq!(
-            body.work.parts[0].unwrap().t,
-            [
-                -22900 + 700 + body.body.pos[0] - from[0],
-                -5000 + body.body.pos[1] - from[1],
-                -13690 + by
-            ]
-        );
+        assert_eq!(body.body.pos, [-22900, -3600, -13000 - 432 - 450 - 1]);
+        assert_eq!(body.work.parts[0].unwrap().t, [-22920, -5000, -13790 - 83]);
     }
 
     #[test]

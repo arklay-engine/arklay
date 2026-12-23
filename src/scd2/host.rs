@@ -6124,9 +6124,10 @@ mod tests {
         exec(&mut game, "obj_model_set", &parent);
         exec(&mut game, "obj_model_set", &child);
         game.om_trans_old(([0; 3], 0));
-        let drawn = crate::objects::world_matrix(&game.objects, 3, [0; 3], 0).t;
-        assert_eq!(game.objects.record(3).unwrap().world.t, drawn);
-        assert_ne!(drawn, [0, 1000, 0]);
+        // 1000 on the parent's y row, 3784 and 1567 of 4096, floored as
+        // `CompM` does.
+        let drawn = [-17300 - 924, -3400 + 382, -7000];
+        assert_eq!(game.objects.record(3).unwrap().work_m.t, drawn);
 
         exec(&mut game, "work_set", &[WK_OBJECT, 3]);
         exec(&mut game, "super_reset", &[0, 1024, -256, 1024]);
@@ -6146,9 +6147,11 @@ mod tests {
     fn super_reset_takes_the_position_om_trans_composed_on_a_joint() {
         let mut game = GameState::default();
         game.objects = crate::objects::ObjectTable::new(5);
-        let mut joints = vec![crate::anim::Mat4x3::default(); 15];
-        joints[10] = crate::anim::entity_matrix([1000, -900, 2000], 1024);
-        game.joint_worlds[0] = joints;
+        game.re2.player.parts = vec![None; 15];
+        game.re2.player.parts[10] = Some(crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0, 1024, 0]),
+            t: [1000, -900, 2000],
+        });
         for (id, lift) in [(0, 0), (2, 900)] {
             let call = [
                 4, id, 0, 0, 0, 0, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -6164,14 +6167,9 @@ mod tests {
             exec(&mut game, "super_set", &[0, 64, 138, 0, 600, -50, 0, 0, 0]);
             game.om_trans_old(([0; 3], 0));
             exec(&mut game, "super_reset", &[0, 5, 6, 7]);
-            let local = crate::anim::Mat4x3 {
-                r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
-                t: [0, 600, -50],
-            };
-            let mut expected = crate::anim::compose(&game.joint_worlds[0][10], &local).t;
-            expected[1] -= lift;
             let object = game.objects.record(4).unwrap();
-            assert_eq!(object.pos, expected, "id {id}");
+            // A quarter turn takes +z to +x.
+            assert_eq!(object.pos, [950, -300 - lift, 2000], "id {id}");
             assert!(!object.hangs_on_a_character());
             assert_eq!(object.rotation, [5, 6, 7]);
         }
