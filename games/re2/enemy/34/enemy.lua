@@ -2470,7 +2470,7 @@ end
 -- which nothing here leaves). On clip 0x1c the weight grows by 2 a tick and throbs (`THROB`, every 10 to 41
 -- ticks by a `Rnd`) until it passes 0x13e8, where it lies still. The extra
 -- modes' `WORD_0098eb22` is taken as the game's 0; the shadow's colour
--- (`DWORD_00689714`), the parts' shrinking (`Size_x` of parts 0 to 3, 5 to
+-- (`DWORD_00689714`) colours a shadow the original never shows; the parts' shrinking (`Size_x` of parts 0 to 3, 5 to
 -- 7 and 9), the stain on part 10 and the eyes' last look aren't modelled
 -- (#1047).
 local function death(e, seen)

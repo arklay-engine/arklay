@@ -135,8 +135,9 @@ local function look(e, index, step)
     return 0
 end
 
--- `FUN_00496a80`. Its shadow, its neck (`Neck_no` 3) and what it does to
--- the parts' drawing aren't modelled.
+-- `FUN_00496a80`. Its neck (`Neck_no` 3) and what it does to the parts'
+-- drawing aren't modelled; its shadow (`Kage_work9_set`, 1600 by 1600) is
+-- one the original never shows.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)

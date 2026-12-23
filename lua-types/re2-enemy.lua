@@ -1145,7 +1145,8 @@ function Re2EnemyApi:body_ofs_x() end
 function Re2EnemyApi:set_body_ofs_x(ofs) end
 
 ---Size the body's shadow (`pKage_work`'s `Half_x` and `Half_z`) for a body
----that sizes its own.
+---that sizes its own. The shadows of ids 0x33 and 0x34 never show in the
+---original: theirs keeps the size and nothing is drawn.
 ---@param half integer The half-size; 0 hides it.
 ---@param half_z? integer `Half_z` where it isn't `Half_x`.
 function Re2EnemyApi:set_shadow(half, half_z) end
