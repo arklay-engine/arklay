@@ -2095,7 +2095,8 @@ impl Re2State {
 
     /// `Esp_move`: its draws come from the game's stream, and its sounds join the rest.
     ///
-    /// `player` is the player's place and life, for what an effect hits.
+    /// `player` is the player's place, angle and life, for what an effect
+    /// follows and hits.
     /// [`Self::tick_effects`] under `fg_stop`'s `0x10000000` or not,
     /// whatever the bank holds now: a get-item window's frame
     /// ([`crate::game::GameState::re2_item_get_effects_frame`]).
@@ -2103,7 +2104,7 @@ impl Re2State {
         &mut self,
         stopped: bool,
         sca: Option<&crate::state::Sca>,
-        player: Option<([i32; 3], &mut i16)>,
+        player: Option<([i32; 3], u16, &mut i16)>,
     ) {
         let held = self.flag(STOP_BANK, STOP_EFFECTS);
         self.set_flag(STOP_BANK, STOP_EFFECTS, u8::from(stopped));
@@ -2114,13 +2115,13 @@ impl Re2State {
     pub fn tick_effects(
         &mut self,
         sca: Option<&crate::state::Sca>,
-        player: Option<([i32; 3], &mut i16)>,
+        player: Option<([i32; 3], u16, &mut i16)>,
     ) {
         // The draw composes the player's parts where the pushes and the
         // scripts left the body, before the enemies' `Joint_trans2` reads
         // part 0 for a pulled arm.
-        if let Some((pos, _)) = &player {
-            crate::player2::move_parts(&mut self.player, *pos);
+        if let Some((pos, angle, _)) = &player {
+            crate::player2::move_parts(&mut self.player, *pos, *angle);
         }
         self.tick_parts_down(sca);
         self.tick_esp_move(sca, player);
@@ -2289,7 +2290,7 @@ impl Re2State {
     fn tick_esp_move(
         &mut self,
         sca: Option<&crate::state::Sca>,
-        player: Option<([i32; 3], &mut i16)>,
+        player: Option<([i32; 3], u16, &mut i16)>,
     ) {
         // The last pass's kill by an effect, which `Game_loop` has seen
         // since, as it looks before `Esp_move`.
@@ -2304,10 +2305,10 @@ impl Re2State {
             |atd| atd.ofs_y,
         );
         // `Esp_42` reads the player's work itself, in play or held.
-        if let Some((pos, _)) = &player {
+        if let Some((pos, ..)) = &player {
             self.effects.player_y = (pos[1], ofs_y);
         }
-        self.effects.target = tested.map(|(pos, life)| crate::esp2::Target {
+        self.effects.target = tested.map(|(pos, _, life)| crate::esp2::Target {
             pos: *pos,
             ofs_y,
             at_h: atd.map_or(crate::character2::player_height(self.pl_id), |atd| atd.at_h),
@@ -2326,7 +2327,7 @@ impl Re2State {
             .player
             .atd
             .zip(player.as_ref())
-            .map(|(atd, (pos, _))| crate::zombie2::Oba {
+            .map(|(atd, (pos, ..))| crate::zombie2::Oba {
                 slot: crate::zombie2::PLAYER_BODY,
                 be_flg: self.player.be_flg,
                 atd,
@@ -2337,8 +2338,8 @@ impl Re2State {
             .collect();
         self.effects.steam_off = self.flag(COMMON_BANK, 0x76);
         self.effects.spark_target = self.player.spark_target;
-        if let Some((pos, _)) = &player {
-            crate::player2::move_parts(&mut self.player, *pos);
+        if let Some((pos, angle, _)) = &player {
+            crate::player2::move_parts(&mut self.player, *pos, *angle);
         }
         self.effects.anchors = self.anchor_matrices();
         if std::mem::take(&mut self.player.flame_light) {
@@ -2364,7 +2365,7 @@ impl Re2State {
                 character.zombie = Some(zombie);
             }
         }
-        if let (Some(target), Some((_, life))) = (self.effects.target.take(), player) {
+        if let (Some(target), Some((.., life))) = (self.effects.target.take(), player) {
             *life = target.life;
             self.player.near_death = target.near_death;
             self.player.damage_cnt = target.damage_cnt;
@@ -5215,7 +5216,7 @@ mod tests {
         state.player.parts_at = Some([1000, 0, 2000]);
         let mut life = 200;
         // A push of 50 in x after the move.
-        state.tick_effects(None, Some(([1050, 0, 2000], &mut life)));
+        state.tick_effects(None, Some(([1050, 0, 2000], 0, &mut life)));
         let zombie = state.characters.0[2]
             .as_deref()
             .unwrap()
@@ -5254,11 +5255,11 @@ mod tests {
             ..Default::default()
         });
         let mut life = 200;
-        state.tick_effects(None, Some(([-24000, -18000, -23000], &mut life)));
+        state.tick_effects(None, Some(([-24000, -18000, -23000], 0, &mut life)));
         assert_eq!(state.effects.player_y, (-18000, -1530));
         // With no box yet, the character's height.
         state.player.atd = None;
-        state.tick_effects(None, Some(([0, -5400, 0], &mut life)));
+        state.tick_effects(None, Some(([0, -5400, 0], 0, &mut life)));
         let height = crate::character2::player_height(state.pl_id) as i16;
         assert_eq!(state.effects.player_y, (-5400, -height));
     }
@@ -7328,7 +7329,7 @@ mod tests {
             game.re2.player.kind = kind;
             crate::esp2::tests::falling_vomit(&mut game.re2.effects, [0, -500, 0]);
             let mut life = 200;
-            game.re2.tick_effects(None, Some(([0, 0, 0], &mut life)));
+            game.re2.tick_effects(None, Some(([0, 0, 0], 0, &mut life)));
             (life, game.re2.player.routine)
         };
         let idle = GameState::default().re2.player.routine;

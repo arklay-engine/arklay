@@ -1,0 +1,74 @@
+# room 40A: after the scene, turn round to face the alligator and fire every 40 ticks (oracle/re2.md)
+820 right
+852
+854 aim
+900 aim fire
+904 aim
+940 aim fire
+944 aim
+980 aim fire
+984 aim
+1020 aim fire
+1024 aim
+1060 aim fire
+1064 aim
+1100 aim fire
+1104 aim
+1140 aim fire
+1144 aim
+1180 aim fire
+1184 aim
+1220 aim fire
+1224 aim
+1260 aim fire
+1264 aim
+1300 aim fire
+1304 aim
+1340 aim fire
+1344 aim
+1380 aim fire
+1384 aim
+1420 aim fire
+1424 aim
+1460 aim fire
+1464 aim
+1500 aim fire
+1504 aim
+1540 aim fire
+1544 aim
+1580 aim fire
+1584 aim
+1620 aim fire
+1624 aim
+1660 aim fire
+1664 aim
+1700 aim fire
+1704 aim
+1740 aim fire
+1744 aim
+1780 aim fire
+1784 aim
+1820 aim fire
+1824 aim
+1860 aim fire
+1864 aim
+1900 aim fire
+1904 aim
+1940 aim fire
+1944 aim
+1980 aim fire
+1984 aim
+2020 aim fire
+2024 aim
+2060 aim fire
+2064 aim
+2100 aim fire
+2104 aim
+2140 aim fire
+2144 aim
+2180 aim fire
+2184 aim
+2220 aim fire
+2224 aim
+2260 aim fire
+2264 aim

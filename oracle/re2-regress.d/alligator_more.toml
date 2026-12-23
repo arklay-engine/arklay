@@ -1,0 +1,73 @@
+# The alligator (Em_23, room 40A): what alligator_*_40a in oracle/re2-regress.toml don't reach (oracle/re2-deviations.md,
+# "Alligator").
+
+# The tank as in alligator_tank_40a (taken at 1334, off at 1392), shot from the corridor's end, whose cut 6 the blast
+# leaves for cut 5 until it is thrown back (1392 to 1429). `om1` is the tank: on part 6 while the jaws hold it
+[[run]]
+name = "alligator_blast_40a"
+room = "40A"
+sound = false
+ticks = 1700
+setup = { pos = [2000, -1800, -23000], angle = 1128, health = 200, rnd = 6114, camera = 10 }
+input = "alligator_blast.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,fgroom,fgstat,om1,esp,espn,espk"
+expect = "match"
+requires = ["zm0.r1 == 255", "cam == 5", "cam == 6"]
+frames = [344, 1699]
+frame_stride = 8
+record = "--warp 40A:2000:-1800:-23000:1128:10 --life 200"
+
+# Claire's spark shot (weapon 0xE): it shrugs off the first hit, flinches at the second (986 to 1016) and darkens at each
+[[run]]
+name = "alligator_spark_40a"
+room = "40A"
+sound = false
+character = 1
+player = 1
+ticks = 1400
+setup = { pos = [2000, -1800, -23000], angle = 1128, health = 1000, rnd = 6114, camera = 10, items = [[0, 14, 200], [1, 0x14, 60]], equip = 14 }
+input = "alligator_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,zm0,fgroom,fgstat,om1,esp,espn,espk"
+expect = "match"
+requires = ["zm0.r1 == 14", "zm0.r1 == 255", "p.hp == 880"]
+frames = [344, 1399]
+frame_stride = 8
+record = "--start claire --warp 40A:2000:-1800:-23000:1128:10 --life 1000 --give 0:14:200 --give 1:0x14:60 --equip 14"
+
+# HARD, as alligator_dive_40a on 1000 life: a snap takes 80, or 40 (60 here) once it is below 25000 (1421), a hit makes
+# it flinch (1302), and it kills the player at the corridor's end (1755)
+[[run]]
+name = "alligator_hard_40a"
+difficulty = "hard"
+room = "40A"
+sound = false
+ticks = 1900
+setup = { pos = [2000, -1800, -23000], angle = 1128, health = 1000, rnd = 58231, camera = 10, items = [[0, 5, 200], [1, 0x14, 60]], equip = 5 }
+input = "alligator_dive.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,fgroom,fgstat,om1,esp,espn,espk"
+expect = "match"
+requires = ["p.hp == 920", "p.hp == 860", "zm0.r1 == 255", "zm0.r1 == 4"]
+frames = [344, 1899]
+frame_stride = 8
+record = "--difficulty hard --warp 40A:2000:-1800:-23000:1128:10 --life 1000 --give 0:5:200 --give 1:0x14:60 --equip 5"
+
+# As alligator_zap_40a, and once it has gone under (1815) the player runs past where it was: the box it leaves pushes
+# them aside
+[[run]]
+name = "alligator_zap_walk_40a"
+room = "40A"
+sound = false
+character = 2
+ticks = 2050
+setup = { pos = [2000, -1800, -23000], angle = 1128, health = 200, rnd = 6114, camera = 10, flags = [[1, 1], [29, 16]], items = [[0, 5, 200], [1, 0x14, 60]], equip = 5 }
+input = "alligator_dive_walk.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,fgroom,fgstat,om1,esp,espn,espk"
+expect = "match"
+requires = ["zm0.r1 == 6", "p.x == -26047"]
+frames = [344, 2049]
+frame_stride = 8
+record = "--warp 40A:2000:-1800:-23000:1128:10 --flag 1:1 --flag 29:16 --life 200 --give 0:5:200 --give 1:0x14:60 --equip 5"

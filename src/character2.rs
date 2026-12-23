@@ -1065,7 +1065,12 @@ fn run_zombie(
         game.objects
             .records
             .iter()
-            .map(|object| object.pos)
+            .map(|object| crate::zombie2::RoomObject {
+                pos: object.pos,
+                rotation: object.rotation,
+                parent: object.super_parent,
+                work_m: object.work_m,
+            })
             .collect()
     } else {
         Vec::new()
@@ -1273,9 +1278,14 @@ fn run_zombie(
         re2.set_flag(bank, index, op);
     }
     re2.kills = re2.kills.wrapping_add(kills);
-    // The alligator moves the gas tank it bites (`FUN_004697f0`).
-    for (record, pos) in game.objects.records.iter_mut().zip(objects) {
-        record.pos = pos;
+    // The alligator moves the gas tank it bites and takes it in its jaws
+    // (`FUN_004697f0`).
+    for (record, object) in game.objects.records.iter_mut().zip(objects) {
+        record.pos = object.pos;
+        record.rotation = object.rotation;
+        if record.super_parent != object.parent {
+            record.set_super_parent(object.parent);
+        }
     }
     // The alligator's `DAT_0098a814 = 0`: the tank's whole `Be_flg` goes.
     for index in hidden_objects {
@@ -1703,7 +1713,7 @@ pub fn init(
         let player = game
             .entities
             .first_mut()
-            .map(|player| (player.pos, &mut player.health));
+            .map(|player| (player.pos, player.angle, &mut player.health));
         game.re2.tick_effects(room.sca.as_ref(), player);
         run_load_stop(game, room, pack, npc_models, lua);
     }
@@ -2963,6 +2973,10 @@ pub fn pose_joints(
         });
         matrix.r = crate::anim::mul_matrix0(&surface, &matrix.r);
     }
+    if let Some(size) = character.zombie.as_ref().and_then(|zombie| zombie.size) {
+        let scale = |value: i32| value * i32::from(size) / 0x1000;
+        matrix.r = matrix.r.map(|row| row.map(scale));
+    }
     let mut local = crate::anim::joint_local_transforms(&model.skeleton, &keyframe);
     character.work.pose_locals(&mut local);
     let joints = crate::anim::joint_matrices_from_locals(&model.skeleton, &local, &matrix, &[]);
@@ -3214,6 +3228,58 @@ pub(crate) mod tests {
             marni: None,
         };
         assert_eq!(parts_num(&model), 17);
+    }
+
+    /// The alligator's neck, boxes and reach go by its parts as the last draw
+    /// left them, which its blast shrinks (`Size`): the neck of
+    /// `alligator_blast_40a` turns on after it, and comes to rest at tick 1401.
+    #[test]
+    fn the_alligators_parts_are_kept_at_the_size_they_are_drawn() {
+        let model = posable_model();
+        for size in ["", "e:set_size(0x800)"] {
+            let mut writer = crate::pack::PackWriter::new();
+            let script = format!("function update(e) e:clip(0, 0, 0) e:joint(0x100) {size} end");
+            writer
+                .add("enemy/23/enemy.lua", script.into_bytes())
+                .unwrap();
+            let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut body = sherry(0);
+            body.id = crate::zombie2::ALLIGATOR_ID;
+            body.model = body.id;
+            body.partner = None;
+            body.body.pos = [-16205, 0, -24000];
+            body.body.angle = 0x200;
+            body.work.routine = [1, 0, 0, 0];
+            let mut zombie = crate::zombie2::Zombie::default();
+            let mut tick = |body: &mut Character, zombie: &mut crate::zombie2::Zombie| {
+                let _ = run_zombie(
+                    &mut GameState::default(),
+                    &RoomState::default(),
+                    &pack,
+                    Some(&mut lua),
+                    body,
+                    zombie,
+                    0,
+                    &model,
+                    false,
+                    false,
+                );
+            };
+            tick(&mut body, &mut zombie);
+            assert!(zombie.drawn.iter().any(Option::is_some));
+            assert_eq!(zombie.parts, zombie.drawn, "{size}");
+            // The head that the blast blew off stays, for the boxes, where it
+            // was last drawn.
+            let head = player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t: [5000, -3000, 9000],
+            };
+            zombie.drawn[7] = Some(head);
+            body.work.hidden_parts |= 1 << 7;
+            tick(&mut body, &mut zombie);
+            assert_eq!(zombie.atd.at, [8000, -3000, 9000], "{size}");
+        }
     }
 
     /// A model of 15 joints with one clip of one keyframe, at rest.

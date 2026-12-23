@@ -40,11 +40,7 @@ local NECK_Z <const> = 20
 local TIMER0 <const> = 21 -- `Timer0` (`+0x158`): the snap's count.
 local BLOOD <const> = 22 -- `+0x234`: what runs each tick: 1 `FUN_0046b1c0`, 2 `FUN_0046b670`, 3 `FUN_0046b2b0`, 4 `FUN_0046b750`.
 local TANK_T <const> = 23 -- `+0x15a`: the count of `FUN_004697f0`'s steps.
--- The gas tank's place on part 6, once the jaws hold it: the original's
--- object work 1 `Pos_x` to `_z` with its parent matrix on that part.
-local TANK_X <const> = 24
-local TANK_Y <const> = 25
-local TANK_Z <const> = 26
+local AT_END <const> = 24 -- `Atd[1]` is the box the zapping dive leaves at the corridor's end (the engine reads it).
 local HIT_BY <const> = 27 -- `+0x230`: the weapon (`Routine_1`) of the last hit.
 local HURT <const> = 28 -- `+0x1d2`: `FUN_00469d40`'s pick of `funcs_469D34`.
 local BLOOD_END <const> = 29 -- `DWORD_0068950c`: the shotguns' blood's last tick.
@@ -52,13 +48,16 @@ local BLOOD_POINT <const> = 30 -- `DWORD_00689508`: weapon 4's point of `BLOOD_P
 local BLAST_DIR <const> = 31 -- `DWORD_00689518`: where the blast throws it.
 local BLAST_PUSH <const> = 32 -- `WORD_00689522`: what the blast still adds to `Spd_x`.
 local DIVE_ENDS <const> = 33 -- `+0x16b`: the ends of clip 1 since the dive.
-local LAST_VAR <const> = DIVE_ENDS
+local SIZE <const> = DIVE_ENDS + 1 -- `Size` (`+0x176`), as the blast shrinks it.
+local LAST_VAR <const> = SIZE
 
--- `Rot_neck_em`'s neck: `Neck_no` 5, whose part has a rate of 20 and a limit
--- of 560 (its `+0x9c` and `+0xa0`).
+-- The neck: `Neck_no` 5, whose part has a rate of 20 for its yaw and its pitch
+-- (`+0x9c`, `+0x9e`) and limits of 560 and 312 (`+0xa0`, `+0xa2`).
+-- `Rot_neck_em` turns only the yaw.
 local NECK <const> = 5
 local NECK_RATE <const> = 20
 local NECK_LIMIT <const> = 560
+local PITCH_LIMIT <const> = 312
 -- `FUN_00469750`: the player within this of part 0 is caught.
 local REACH <const> = 0x1450
 
@@ -533,10 +532,17 @@ local function knock(e)
         dir = e:cdir_player() and 0 or 0x800
     end
     e:player_goto_angle(dir, 0x600)
-    -- `hard_mode` and `censorship_off` are clear: 40 before `Pl_life_down`'s
-    -- own scaling, or 20 once a hit has taken it below 25000 (`+0x218`'s
-    -- 0x20).
-    local down = e:var(FLAGS) & 0x20 ~= 0 and 0x14 or 0x28
+    -- What it takes before `Pl_life_down`'s own scaling, halved once a hit
+    -- has taken it below 25000 (`+0x218`'s 0x20).
+    local down = 0x28
+    if e:hard_mode() then
+        down = 0x50
+    elseif e:censorship_off() then
+        down = 0x3C
+    end
+    if e:var(FLAGS) & 0x20 ~= 0 then
+        down = down // 2
+    end
     local result = e:pl_life_down(down)
     if result & 1 ~= 0 then
         e:pl_set_routine_at(2, 4)
@@ -625,12 +631,14 @@ local function tank_jaws(e, ease, count, b, a)
 end
 
 local function tank_approach(e, x_step, y_step)
-    if x_step then
-        e:set_var(TANK_X, approach_one(e:var(TANK_X), 0x6D6, x_step))
+    local x, y, z = e:object_pos(TANK_OBJECT)
+    if x_step and x ~= 0x6D6 then
+        x = approach_one(x, 0x6D6, x_step)
     end
-    if y_step then
-        e:set_var(TANK_Y, approach_one(e:var(TANK_Y), -0xD2, y_step))
+    if y_step and y ~= -0xD2 then
+        y = approach_one(y, -0xD2, y_step)
     end
+    e:set_object_pos(TANK_OBJECT, x, y, z)
 end
 
 local function tank_next(e, done)
@@ -642,8 +650,8 @@ end
 
 -- `FUN_004697f0`: the gas tank (`+0x226`). Once its swim reaches the tank
 -- (1), it raises `fg_room`'s 0x1d and opens its jaws over 13 ticks, pushing
--- the tank ahead of it, then takes it in them (3): the tank's place is kept
--- on part 6 from then, and the jaws close (3, 4) and open a little (5, 6) as
+-- the tank ahead of it, then takes it in them (3): the tank hangs on
+-- part 6 from then, and the jaws close (3, 4) and open a little (5, 6) as
 -- it settles 1750 ahead and 210 up, which it keeps (7).
 local function tank(e)
     local step = e:var(TANK)
@@ -664,10 +672,7 @@ local function tank(e)
         if t == 0xD then
             e:set_var(TANK_T, 0)
             e:set_neck_flags(e:neck_flags() & 0xFB)
-            local lx, ly, lz = e:part_local(6, tx, ty, tz)
-            e:set_var(TANK_X, lx)
-            e:set_var(TANK_Y, ly)
-            e:set_var(TANK_Z, lz)
+            e:hang_object(TANK_OBJECT, 6)
             e:set_var(TANK, 3)
         end
     elseif step == 3 then
@@ -687,16 +692,6 @@ local function tank(e)
         tank_next(e, t == 7)
     elseif step == 7 then
         tank_approach(e, 100, 0x1E)
-    end
-end
-
--- The tank in its jaws, placed on part 6 as the last draw left it, from
--- the bite (3) until the blast (0xD) leaves it where it was drawn.
-local function hold_tank(e)
-    local tank = e:var(TANK)
-    if tank >= 3 and tank <= 7 then
-        local x, y, z = e:drawn_part_point(6, i16(e:var(TANK_X)), i16(e:var(TANK_Y)), i16(e:var(TANK_Z)))
-        e:set_object_pos(TANK_OBJECT, x, y, z)
     end
 end
 
@@ -795,8 +790,7 @@ local function head_burst(e, kind, row)
     for _, point in ipairs(HEAD_BURSTS) do
         local x = i8(e:rnd()) * 2 + point[1]
         local dir = i8(e:rnd()) << 4
-        local wx, wy, wz = e:drawn_part_point(7, x, point[2], point[3])
-        e:call_effect(kind, row, point[4], i16(dir), i16(wx), i16(wy), i16(wz))
+        e:effect(kind, row, point[4], i16(dir), 7, x, point[2], point[3])
     end
 end
 
@@ -823,8 +817,7 @@ local function sparks(e)
     if count ~= 0 then
         local point = SPARK_POINTS[(count - 1) % 21]
         if point then
-            local wx, wy, wz = e:drawn_part_point(point[4], point[1], point[2], point[3])
-            e:call_effect(6, 0, e:rnd() * 2 + 0x1800, 0, i16(wx), i16(wy), i16(wz))
+            e:effect(6, 0, e:rnd() * 2 + 0x1800, 0, point[4], point[1], point[2], point[3])
         end
         if count == 0x18 then
             e:set_var(BLOOD, 0)
@@ -837,9 +830,14 @@ local function sparks(e)
     e:set_var(C231, count + 1)
 end
 
--- `FUN_0046af30`: a hit's blood, by the weapon. The blasts' rows and the
--- spark shot's also take the colours of 0x17 parts down to 0x60
--- (`FUN_0046b840`), which isn't ported.
+-- `FUN_0046b840`: a blast or the spark shot darkens every part for good.
+local function darken(e)
+    for part = 0, 0x16 do
+        e:set_part_rgb(part, 0x606060)
+    end
+end
+
+-- `FUN_0046af30`: a hit's blood, by the weapon.
 local function hit_blood(e)
     e:set_var(C231, 0)
     local weapon = e:var(HIT_BY)
@@ -853,9 +851,12 @@ local function hit_blood(e)
         bleed_shotgun(e, 6)
     elseif weapon == 9 or weapon == 0xA or weapon == 0x10 or weapon == 0x11 or weapon == 0x13 then
         head_burst(e, 5, 4)
+        darken(e)
     elseif weapon == 0xB then
+        darken(e)
         head_burst(e, 4, 9)
     elseif weapon == 0xE then
+        darken(e)
         sparks(e)
     elseif weapon == 0x12 then
         bleed(e, 4, 0x2800, false)
@@ -927,13 +928,6 @@ local function flinch(e)
     end
 end
 
--- An effect at a point on `part`, as the last draw left it (`Esp_call` on
--- the part's `Workm`).
-local function effect_at(e, kind, row, size, dir, part, x, y, z)
-    local wx, wy, wz = e:drawn_part_point(part, x, y, z)
-    e:call_effect(kind, row, size, i16(dir), i16(wx), i16(wy), i16(wz))
-end
-
 -- `FUN_0046b2b0`: the blast's blood and fire from the jaws and the head, a
 -- burst a tick for its first eight ticks; then it counts to 0x40 and stops.
 local function blast_blood(e)
@@ -948,21 +942,21 @@ local function blast_blood(e)
             local x = i8(e:rnd()) * 2 + 300
             local y = i8(e:rnd()) * 2
             local z = i8(e:rnd()) * 4 + 200
-            effect_at(e, 0x26, 3, 0x2000, 0, 6, x, y, z)
+            e:effect(0x26, 3, 0x2000, 0, 6, x, y, z)
         end
         local x = i8(e:rnd()) * 4 + 300
         local y = i8(e:rnd()) * 2
         local z = i8(e:rnd()) * 2 + 200
-        effect_at(e, 0, 6, 0x4000, i8(e:rnd()) << 4, 7, x, y, z)
+        e:effect(0, 6, 0x4000, i8(e:rnd()) << 4, 7, x, y, z)
         x = i8(e:rnd()) * 4 + 300
         y = i8(e:rnd()) * 2
         z = i8(e:rnd()) * 2 + 200
-        effect_at(e, 0, 3, 0x4000, i8(e:rnd()) << 4, 7, x, y, z)
+        e:effect(0, 3, 0x4000, i8(e:rnd()) << 4, 7, x, y, z)
         x = i8(e:rnd()) * 2 + 300
         y = i8(e:rnd()) * 2
         z = i8(e:rnd()) * 4 + 200
-        effect_at(e, 8, 2, 0x4000, i8(e:rnd()) << 4, 6, x, y, z)
-        effect_at(e, 8, 2, 0x4000, i8(e:rnd()) << 4, 6, x, y, z)
+        e:effect(8, 2, 0x4000, i8(e:rnd()) << 4, 6, x, y, z)
+        e:effect(8, 2, 0x4000, i8(e:rnd()) << 4, 6, x, y, z)
     end
     if count == 0x40 then
         e:set_var(BLOOD, 0)
@@ -970,8 +964,8 @@ local function blast_blood(e)
     e:set_var(C231, (count + 1) & 0xFF)
 end
 
--- `FUN_0046abd0`: the tank's six blasts (effect 3, row 0xF), placed on the
--- tank as if it weren't turned.
+-- `FUN_0046abd0`: the tank's six blasts (effect 3, row 0xF), each at a point
+-- on its matrix, turned as it hung.
 local TANK_BLASTS <const> = {
     { 0x2000, 0, -0xAF0, 0 },
     { 0x3000, 300, -0x834, 0 },
@@ -981,9 +975,8 @@ local TANK_BLASTS <const> = {
     { 0x3000, -500, -400, 200 },
 }
 local function tank_blasts(e)
-    local tx, ty, tz = e:object_pos(TANK_OBJECT)
     for _, blast in ipairs(TANK_BLASTS) do
-        e:call_effect(3, 0xF, blast[1], 0, i16(tx + blast[2]), i16(ty + blast[3]), i16(tz + blast[4]))
+        e:object_effect(TANK_OBJECT, 3, 0xF, blast[1], 0, blast[2], blast[3], blast[4])
     end
 end
 
@@ -1021,17 +1014,18 @@ local function explode(e)
         e:set_status(4)
         e:set_var(FLAGS, e:var(FLAGS) | 2)
         e:set_var(SHAKE, 1)
-        -- The tank's `Pos` from its `Workm` (the last draw's), its parent the
-        -- world's from here.
-        hold_tank(e)
         e:set_var(TANK, 0xD)
         e:set_var(JAW_B, 0)
         e:set_var(JAW_A, 0)
         e:set_var(SNAP, 0)
         e:set_be_flg(e:be_flg() | 0x80A)
+        e:set_var(SIZE, 0xE5E)
         e:set_damage_cnt(e:damage_cnt() | 0x80)
-        -- The tank's `Workm` back to the world's, and `Om_explosion_set`;
-        -- the head's `FUN_0046b700`. The parts they throw aren't ported.
+        -- The tank is back in the world, and its `Om_explosion_set`, which
+        -- has its polygons fly apart, isn't ported. The head rises off the
+        -- body and is gone after 30 frames (`FUN_0046b700`, `Parts_bomb`).
+        e:free_object(TANK_OBJECT)
+        e:blow_part(7, (e:angle() + 0x800) & 0xFFFF, 0, -10, 0, 0x202038, 0)
         blast_blood(e)
         tank_blasts(e)
         e:se_on(0x20F0001)
@@ -1095,14 +1089,18 @@ local function explode(e)
     end
     e:set_pos(x, y, z)
     e:goto_angle(e:var(BLAST_DIR), 0x4B)
+    -- The whole body shrinks (`Size`, which `Be_flg`'s 0x800 draws it by).
+    local size = e:var(SIZE)
+    size = size < 0xD97 and 0xD96 or size - 0x14
+    e:set_var(SIZE, size)
+    e:set_size(size)
 end
 
 -- `FUN_0046a2a0`: hurt at the corridor's end, it dives. It waits out the
 -- camera's `fg_status` 0x80, turns a quarter (or, while it turns, is put at
 -- the end, facing back), and plays clip 7 in cut 9, then clip 1 five times;
 -- after the fifth it is back in cut 8 and gone (`Type`'s 0x4000). The
--- player's input is held throughout (`fg_stop`'s 0x1000000). The splash's
--- sound (`0x20e0001`, the room's bank) isn't ported.
+-- player's input is held throughout (`fg_stop`'s 0x1000000).
 local function dive(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -1134,6 +1132,7 @@ local function dive(e)
         if mot_play_sp(e, 7, 0) ~= 0 then
             e:set_var(DIVE_ENDS, 0)
             e:set_routine(2, 3)
+            e:se_on(0x20E0001)
         end
     elseif sub == 3 then
         local ends = (e:var(DIVE_ENDS) + mot_play_sp(e, 1, 7)) & 0xFF
@@ -1157,8 +1156,9 @@ end
 -- turns its head toward the corridor's end, holds the player's input, waits
 -- while the player aims, is put at the end if it was turning, and plays clip
 -- 8 in cut 0xE while it eases to `z` 0. Then it is back in cut 8, gone
--- (`Type`'s 0x4000), and stays in routine 1,6, which does nothing. Its new
--- boxes (`Atd` 1 and 3) aren't ported.
+-- (`Type`'s 0x4000), and stays in routine 1,6, which does nothing but for a
+-- wider box (`Atd[1]`) that keeps the player from the corridor's end. It
+-- sets `Atd[3]` too, which its three boxes (`nOba`) leave unread.
 local function zap_dive(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -1208,6 +1208,7 @@ local function zap_dive(e)
         e:clear_status(0x110)
         e:set_flag(STOP_BANK, STOP_INPUT, false)
         e:pl_clear_be_flg(0x80400)
+        e:set_var(AT_END, 1)
         set_routines(e, 0x601)
     end
 end
@@ -1247,7 +1248,8 @@ function update(e)
         if e:neck_flags() & 4 == 0 then
             e:rot_neck_part(NECK, NECK_RATE, NECK_LIMIT)
         else
-            e:rot_neck_point(NECK, NECK_RATE, NECK_LIMIT, i16(e:var(NECK_X)), i16(e:var(NECK_Y)), i16(e:var(NECK_Z)))
+            local point = { i16(e:var(NECK_X)), i16(e:var(NECK_Y)), i16(e:var(NECK_Z)) }
+            e:rot_neck_point(NECK, { NECK_RATE, NECK_RATE }, { NECK_LIMIT, PITCH_LIMIT }, point)
         end
     end
     e:set_jaw(e:var(JAW_B), e:var(JAW_A))
@@ -1281,5 +1283,4 @@ function update(e)
     count_down(e, C233)
     count_down(e, HIT_WAIT)
     count_down(e, REST)
-    hold_tank(e)
 end

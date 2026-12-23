@@ -5639,7 +5639,7 @@ impl GameSession {
                 .game
                 .entities
                 .first_mut()
-                .map(|player| (player.pos, &mut player.health));
+                .map(|player| (player.pos, player.angle, &mut player.health));
             if re2_start_tick {
                 re2.tick_parts_down(self.loaded.room.sca.as_ref());
             } else if transition_held {
@@ -9861,7 +9861,7 @@ impl GameSession {
             .game
             .entities
             .first_mut()
-            .map(|player| (player.pos, &mut player.health));
+            .map(|player| (player.pos, player.angle, &mut player.health));
         self.game
             .re2
             .tick_effects_as(stopped, self.loaded.room.sca.as_ref(), player);
