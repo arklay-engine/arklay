@@ -934,9 +934,11 @@ pub struct Zombie {
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
     /// `pPos` is part 0's `Workm.t`, before it draws the body again: a
-    /// zombie's, an embryo's, G1's, G2's and G4's. `None` for the others.
-    /// The shadow itself is drawn at part 0's new place.
+    /// zombie's, an embryo's, G1's, G2's and G4's (`kage_on_root`). The
+    /// shadow itself is drawn at part 0's new place.
     pub(crate) kage_pos: Option<[i32; 3]>,
+    /// The body has been run as one of those.
+    pub(crate) kage_on_root: bool,
     /// `Old_x`, `Old_y` and `Old_z` as `Game_loop`'s draw pass last wrote
     /// them: where the body was drawn, which a script's `pos_set` before the
     /// next move leaves alone. `Oba_ck_hit` reads them.
@@ -1094,8 +1096,9 @@ impl Zombie {
 
     /// `Init_Parts_work`'s `Be_flg` of 1 on every part, and 0 in the words of
     /// its fall and melting (`+0x98` to `+0xa2`), for what this keeps of it:
-    /// none is loose, falls or melts, or is placed by its parent's size. And
-    /// the shadow is the init's own again (`Kage_work_set`).
+    /// none is loose, falls or melts, or is placed by its parent's size, or
+    /// where the last life left it. And the shadow is the init's own again
+    /// (`Kage_work_set`).
     pub(crate) fn start_parts_again(&mut self) {
         self.loose.clear();
         self.stretch.clear();
@@ -1104,6 +1107,8 @@ impl Zombie {
         self.melting.clear();
         self.running.clear();
         self.sizes = PartSizes::default();
+        self.drawn.clear();
+        self.kage_pos = None;
         self.shadow_half = None;
         self.shadow_half_z = None;
         self.shadow_color = None;
@@ -1598,6 +1603,7 @@ impl Zombie {
     /// stopped ticks too, so only a hidden part 0 keeps its place. With no
     /// part 0 drawn yet, the body's position.
     pub(crate) fn kage_step(&mut self, body: [i32; 3]) -> [i32; 3] {
+        self.kage_on_root = true;
         let part0 = self.drawn.first().copied().flatten().map(|part| part.t);
         std::mem::replace(&mut self.kage_pos, part0).unwrap_or(body)
     }
@@ -4995,11 +5001,15 @@ mod tests {
         // `Init_Parts_work`, for a work taken again.
         zombie.shadow_half = Some(640);
         zombie.shadow_color = Some(0xC8_20C8);
+        zombie.shadow_half_z = Some(540);
         zombie.shadow_off = true;
+        zombie.shadow_place = Some((Some(0), 5, 5));
+        zombie.kage_pos = Some([1, 2, 3]);
         zombie.start_parts_again();
         assert_eq!(zombie.loose, []);
-        assert_eq!((zombie.shadow_half, zombie.shadow_color), (None, None));
-        assert!(!zombie.shadow_off);
+        assert_eq!((zombie.shadow_half, zombie.shadow_half_z), (None, None));
+        assert_eq!((zombie.shadow_color, zombie.shadow_place), (None, None));
+        assert!(!zombie.shadow_off && zombie.kage_pos.is_none() && zombie.drawn.is_empty());
     }
 
     /// `Init_Parts_work` puts 1 in a part's `Be_flg` and 0 in its `+0x98` to
