@@ -134,6 +134,24 @@ fn point_within([x0, z0]: [i32; 2], [x1, z1]: [i32; 2], within: i32) -> bool {
     (root as u32) < within as u32
 }
 
+/// `Sca_ck_info` with no push at `point`, for a work whose `Atd[0]` is at
+/// `body`: its answer, and the records it lists, from 1.
+fn sca_ck_info(
+    sca: &crate::state::Sca,
+    point: [i32; 2],
+    body: [i32; 2],
+    floor: i32,
+    mask: u16,
+    radius: i32,
+) -> (u16, Vec<usize>) {
+    let floor = (floor & 0x1F) as u8;
+    let list = crate::sca::list_at(sca, mask, point[0], point[1], radius, floor);
+    (
+        crate::sca::info_flags_for(sca, mask, point, body, radius, floor),
+        list.into_iter().map(|record| record + 1).collect(),
+    )
+}
+
 /// The floor `e:sca_touch` asks `Sca_ck_info` on: the body's own, or the one
 /// the script names, by its low five bits as `Sca_ck_info`'s callers shift
 /// by them (`1 << (nFloor & 0x1f)`).
@@ -584,18 +602,12 @@ impl UserData for Api {
         methods.add_method_mut(
             "sca_ck_info",
             |_, e, (x, z, floor, mask, radius): (i32, i32, i32, i64, i32)| {
-                let room = e.em().mover.tick.room;
-                Ok(room.sca.as_ref().map_or_else(
+                let em = e.em();
+                let [bx, _, bz] = em.z.atd.at;
+                let sca = em.mover.tick.room.sca.as_ref();
+                Ok(sca.map_or_else(
                     || (0, Vec::new()),
-                    |sca| {
-                        let floor = (floor & 0x1F) as u8;
-                        let mask = mask as u16;
-                        let list = crate::sca::list_at(sca, mask, x, z, radius, floor);
-                        (
-                            crate::sca::info_flags(sca, mask, x, z, radius, floor),
-                            list.into_iter().map(|record| record + 1).collect(),
-                        )
-                    },
+                    |sca| sca_ck_info(sca, [x, z], [bx, bz], floor, mask as u16, radius),
                 ))
             },
         );
@@ -2461,6 +2473,31 @@ mod tests {
         assert_eq!(sca_hit(None, &[], inside, 0x600).0, 0);
         let beside = [-18673 + 601, -1000, BOX_AT_Z];
         assert_eq!(sca_hit(None, &objects, beside, 0x600).0, 0);
+    }
+
+    /// Room 201's pillar, the one circle a giant spider's masks find: listed
+    /// by the point asked, it counts by where the body's `Atd[0]` is.
+    #[test]
+    fn sca_ck_info_counts_a_circle_by_the_body() {
+        let sca = crate::state::Sca {
+            records: vec![crate::state::ScaRect {
+                x: -20510,
+                z: -22400,
+                width: 1762,
+                depth: 1762,
+                id: 0xFC06,
+                kind: 0xFFFF,
+                floor: 1,
+            }],
+            ..crate::state::Sca::default()
+        };
+        let middle = [-19629, -21519];
+        // Inside the outline grown by 800, and off the grown circle.
+        let corner = [-21200, -23090];
+        let ask = |point, body| sca_ck_info(&sca, point, body, 0, 0x400, 800);
+        assert_eq!(ask(corner, middle), (1, vec![1]));
+        assert_eq!(ask(middle, corner), (0, vec![1]));
+        assert_eq!(ask([-19629, -10000], middle), (0, vec![]));
     }
 
     /// The names a source registers through `add_method`, `add_function` or
