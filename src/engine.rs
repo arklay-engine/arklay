@@ -9997,6 +9997,11 @@ impl GameSession {
             // last frame; the frame they end on runs the rest of the tail.
             session.bgm_sleep -= 1;
             let done = session.bgm_sleep == 0;
+            // A frame the door holds for the music is one of `Psx_main`'s
+            // too. (RE 2's own doors hold in the timeline, not here.)
+            if session.door.re2.is_some() {
+                self.game.re2.swap_draw_buffer();
+            }
             self.transition = Some(session);
             if done {
                 self.transition_finished = true;
