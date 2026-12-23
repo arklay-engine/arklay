@@ -30,7 +30,8 @@ ignore = [
 ]
 frames = [1276, 18128]
 frame_stride = 32
-frame_max_mean = 1.6
+# 0.28 measured
+frame_max_mean = 0.4
 requires = ["pl[0] == 12", "res", "clk[1] == 22"]
 expect = "match"
 record = ""
