@@ -1,0 +1,11 @@
+# status_item_r3_102: room 102's status screen closed with START on 560, so the room is back on 570 (R): action on 573 (R+3) takes the handgun rounds, whose window waits for the return's fade on 574 and opens on 575; the question answered on 809 and the message closed on 1009, as `item_take` has them after its press
+364 start
+368
+560 start
+564
+573 action
+577
+809 action
+813
+1009 action
+1013
