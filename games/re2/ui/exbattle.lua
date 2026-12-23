@@ -71,7 +71,8 @@ local TEXT = {
 local COLUMNS, ROWS = 20, 7
 
 -- The frame (`0x53B4A8`, records 0 to 7, opaque) and the two arrows
--- (records 8 and 9, added at the pulse's level): x, y, w, h, u, v.
+-- (records 8 and 9, at the pulse's level, half and half with what is
+-- behind them): x, y, w, h, u, v.
 local FRAME = {
     { 0, 159, 256, 9, 0, 176 },
     { 256, 159, 64, 9, 64, 144 },
@@ -420,7 +421,7 @@ local function draw(c)
                 end
                 if not barred then
                     local a = ARROWS[n]
-                    add(M.PAGE_W, ARROW_X[c.cursor][n], a[1], a[2], a[3], a[4], a[5], c.pulse, 1, 12)
+                    add(M.PAGE_W, ARROW_X[c.cursor][n], a[1], a[2], a[3], a[4], a[5], c.pulse, 0, 12)
                 end
             end
         end
@@ -436,7 +437,8 @@ end
 
 -- The text (`FUN_004EC180`, depth 6, opaque: it clears the code byte),
 -- after the tick's typing: the caret, then the cells that aren't spaces,
--- 8 by 10 from (14, 166).
+-- 8 by 10: the name's line at 166, the start items' from 178
+-- (`0x53B588`'s places, which `FUN_004EBBA0` puts 8 further down).
 local function draw_text(c)
     local sprites = c.sprites
     local function add(x, y, u, v)
@@ -450,8 +452,8 @@ local function draw_text(c)
         for i = 0, COLUMNS * ROWS - 1 do
             local ch = t.cells[i]
             if ch ~= 0x20 then
-                local n = ch - 0x20
-                add(14 + (i % COLUMNS) * 8, 166 + (i // COLUMNS) * 10, (n & 0x1F) * 8, (n >> 5) * 10)
+                local n, row = ch - 0x20, i // COLUMNS
+                add(14 + (i % COLUMNS) * 8, row == 0 and 166 or 168 + row * 10, (n & 0x1F) * 8, (n >> 5) * 10)
             end
         end
     end
