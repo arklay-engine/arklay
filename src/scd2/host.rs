@@ -4376,11 +4376,11 @@ impl Host for GameHost<'_> {
             // followed on the RDT's own bytes for the room bank's sound
             // pointers, which it leaves off the sound sections
             // (`crate::rdt2::replace`), and its loop shifts `fg_rbj_set` left
-            // once for each bank. The heap's image doesn't follow it:
-            // `Mem_top` stops being known (`crate::heap2`).
+            // once for each bank. The works' memory follows it too
+            // (`crate::heap2`).
             "rbj_reset" => {
                 let flags = self.game.re2.banks[usize::from(RBJ_BANK)][0];
-                self.game.re2_heap.rbj_reset();
+                self.game.re2_heap.rbj_reset(flags);
                 self.game.re2.rbj_dropped = Some(flags);
                 let replaced = match self.game.re2.room_sound.take() {
                     Some(sound) => std::sync::Arc::unwrap_or_clone(sound).replace_again(flags),
