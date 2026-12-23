@@ -1,0 +1,112 @@
+# START (and the map key) on the ticks after a screen hands the room back (#1070). `Game_loop`'s game mode 3 on the return tick R ends in `Fade_set(0x200, -0x1800)` on fade 0, the fade a door's hand back sets, and mode 5 on R+1 gives the room back under it: the fade is drawn on R to R+4 and is over (`Fade_status(0)`) from R+5. A START on R+1 to R+4 is taken at once, and mode 1 waits with the room stopped until the fade is over before it sets the screen's own fade out, so the open starts on R+5 whichever of those ticks the press falls on
+
+# room 102's status screen (`status_start_102`'s setup) closed with START on 560, so the room is back on 570 (R): START again on 571 (R+1: mode 1 waits on 572, 573 and 574; the open starts on 575), and START closes the screen on 660
+[[run]]
+name = "status_return_r1_102"
+room = "102"
+sound = false
+setup_script = "status_start_102.lua"
+input = "status_return_r1_102.txt"
+input_shift = 344
+ticks = 760
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
+frames = [360, 759]
+frame_stride = 8
+requires = ["ib[4] == 3"]
+expect = "match"
+record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
+
+# room 102's status screen (`status_start_102`'s setup) closed with START on 560, so the room is back on 570 (R): START again on 572 (R+2: mode 1 waits on 573 and 574; the open starts on 575), and START closes the screen on 660
+[[run]]
+name = "status_return_r2_102"
+room = "102"
+sound = false
+setup_script = "status_start_102.lua"
+input = "status_return_r2_102.txt"
+input_shift = 344
+ticks = 760
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
+frames = [360, 759]
+frame_stride = 8
+requires = ["ib[4] == 3"]
+expect = "match"
+record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
+
+# room 102's status screen (`status_start_102`'s setup) closed with START on 560, so the room is back on 570 (R): START again on 573 (R+3: mode 1 waits on 574; the open starts on 575), and START closes the screen on 660
+[[run]]
+name = "status_return_r3_102"
+room = "102"
+sound = false
+setup_script = "status_start_102.lua"
+input = "status_return_r3_102.txt"
+input_shift = 344
+ticks = 760
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
+frames = [360, 759]
+frame_stride = 8
+requires = ["ib[4] == 3"]
+expect = "match"
+record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
+
+# room 102's status screen (`status_start_102`'s setup) closed with START on 560, so the room is back on 570 (R): START again on 574 (R+4: the fade's last step, so no wait; the open starts on 575), and START closes the screen on 660
+[[run]]
+name = "status_return_r4_102"
+room = "102"
+sound = false
+setup_script = "status_start_102.lua"
+input = "status_return_r4_102.txt"
+input_shift = 344
+ticks = 760
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
+frames = [360, 759]
+frame_stride = 8
+requires = ["ib[4] == 3"]
+expect = "match"
+record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
+
+# room 102's status screen closed with START on 560, the room back on 570 (R): the map key held from 571 (R+1). `Key_trg`'s edge is lost under the stop R leaves for R+1's `Pad_set`, so the map doesn't open
+[[run]]
+name = "status_return_map_102"
+room = "102"
+sound = false
+setup_script = "status_start_102.lua"
+input = "status_return_map_102.txt"
+input_shift = 344
+ticks = 700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
+frames = [360, 699]
+frame_stride = 8
+expect = "match"
+record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
+
+# room 102's handgun rounds taken (`item_take`'s presses), the get-item window closed by the press on 800, so the room is back on 811 (R): START on 812 (R+1), and START closes the screen on 900
+[[run]]
+name = "item_return_start_102"
+room = "102"
+sound = false
+setup_script = "item_102.lua"
+input = "item_return_start_102.txt"
+input_shift = 344
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
+frames = [360, 999]
+frame_stride = 8
+requires = ["ib[4] == 3", "inv has 14:30"]
+expect = "match"
+record = "--no-enemies --warp 102:-11378:0:-4587:0"
+
+# room 201's option screen from play (`option_from_play_201`'s first visit) left with the cancel key, so the room is back on 726 (R): START on 727 (R+1), and START closes the screen on 820
+[[run]]
+name = "option_return_start_201"
+room = "201"
+sound = false
+setup_script = "option_from_play_201.lua"
+input = "option_return_start_201.txt"
+input_shift = 344
+ticks = 920
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk,opt"
+frames = [360, 919]
+frame_stride = 8
+requires = ["ib[4] == 3", "opt"]
+expect = "match"
+record = "--no-enemies --warp 201:-14471:0:-24100:1024 --life 200"

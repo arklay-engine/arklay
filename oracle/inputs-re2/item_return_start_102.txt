@@ -1,0 +1,11 @@
+# item_return_start_102: room 102's handgun rounds taken (`item_take`'s presses), the get-item window closed by the press on 800, so the room is back on 811 (R): START on 812 (R+1), and START closes the screen on 900
+364 action
+368
+600 action
+604
+800 action
+804
+812 start
+816
+900 start
+904
