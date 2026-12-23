@@ -41,7 +41,7 @@ ticks = 1000
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
 frames = [360, 999]
 frame_stride = 8
-frame_max_mean = 1.1
+frame_max_mean = 0.2
 requires = ["pl[0] == 12", "inv has 2:11", "zm1"]
 expect = "match"
 record = "--flag 0:28 --flag 1:6 --flag 1:4 --var 32:12 --var 35:65 --warp 302:-8194:0:4890:893:4 --warp-from 30B --give 0:2:18 --give 1:7:5 --give 2:5:8 --give 3:20:150 --give 4:21:15 --give 5:22:8 --give 6:43:1 --give 7:43:1 --life 200"

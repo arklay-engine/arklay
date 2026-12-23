@@ -959,8 +959,9 @@ pub fn fingerprint(parts: &[u64], chunks: &[&[u8]]) -> u64 {
 }
 
 /// [`fingerprint`] of a TMD's geometry: its vertices, packet layout and each
-/// packet's blend flags (a door's script can switch a part to additive) and
-/// first corner (a water surface's cells turn away).
+/// packet's blend flags (a door's script can switch a part to additive),
+/// first corner (a water surface's cells turn away), CLUT and texels (an RE2
+/// colour change turns them).
 pub fn mesh_fingerprint(mesh: &Tmd) -> u64 {
     let mut parts = vec![mesh.objects.len() as u64, mesh.objects.as_ptr() as u64];
     for object in &mesh.objects {
@@ -969,7 +970,13 @@ pub fn mesh_fingerprint(mesh: &Tmd) -> u64 {
         parts.push(object.vertices.len() as u64);
         parts.push(object.vertices.as_ptr() as u64);
         parts.extend(object.prims.iter().map(|prim| {
-            u64::from(prim.blend) | (prim.mix as u64) << 1 | u64::from(prim.vertices[0]) << 8
+            u64::from(prim.blend)
+                | (prim.mix as u64) << 1
+                | u64::from(prim.vertices[0]) << 8
+                | u64::from(prim.clut) << 24
+        }));
+        parts.extend(object.prims.iter().map(|prim| {
+            (prim.uv.as_flattened().iter()).fold(0, |bits, &at| bits << 8 | u64::from(at))
         }));
         for vertex in &object.vertices {
             parts.push(

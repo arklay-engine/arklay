@@ -88,6 +88,11 @@ impl GameState {
             return None;
         }
         self.re2.set_pushing(false);
+        // `Tex_ctr`: the colour changes step before the objects move.
+        let origin = self.origin();
+        for change in &mut self.re2.colour_changes {
+            change.tick((origin.stage, origin.room));
+        }
         let keeps_count = matches!(self.re2.player.routine[1], ROUTINE_WALK | ROUTINE_PUSH);
         let width = player_width(self.re2.pl_id);
         let height = player_height(self.re2.pl_id);

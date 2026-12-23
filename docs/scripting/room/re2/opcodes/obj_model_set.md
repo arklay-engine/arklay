@@ -13,7 +13,7 @@ Places a room object's model in its object slot, or takes it away again.
 ## Syntax
 
 ```c
-obj_model_set(slot, mode, f2, f3, f4, parent, f6, be_flg, attr, x, y, z, rx, ry, rz, ox, oy, oz, w, h_lo, h_hi, d_lo, d_hi);
+obj_model_set(slot, mode, colour, speed, steps, parent, f6, be_flg, attr, x, y, z, rx, ry, rz, ox, oy, oz, w, h_lo, h_hi, d_lo, d_hi);
 ```
 
 ## Parameters
@@ -22,9 +22,9 @@ obj_model_set(slot, mode, f2, f3, f4, parent, f6, be_flg, attr, x, y, z, rx, ry,
 | --- | --- | --- |
 | `slot` | `u8` | The object slot, which is also the room's model pair it draws. |
 | `mode` | `u8` | `2` draws a push box 900 units above its position; other values do not. |
-| `f2` | `u8` | Not read by the port. |
-| `f3` | `u8` | Not read by the port. |
-| `f4` | `u8` | Not read by the port. |
+| `colour` | `u8` | With bit 7 (`0x80`) the object's colours change, and the low bits are how: the `mode` of [`col_chg_set`](col_chg_set.md). `0` for an object whose colours stay. |
+| `speed` | `u8` | The ticks a step of the colour change lasts. |
+| `steps` | `u8` | How many steps it has. The room makes a palette for each as it is entered, at most four. |
 | `parent` | `u16` | The high byte chooses what the object is attached to: with bits `0xC0` set, object `high & 0x3F`; with only `0x40`, the player; otherwise nothing. The low byte is not read. |
 | `f6` | `u16` | Not read by the port. |
 | `be_flg` | `i16` | The object's first `Be_flg`. Bit 0 is forced on (in play); bit 4 draws it outside its camera's zone too. |
@@ -62,6 +62,12 @@ moved with [`work_set`](work_set.md)`(4, slot)` and the position
 instructions ([`pos_set`](pos_set.md), [`dir_set`](dir_set.md),
 [`add_speed`](add_speed.md), [`member_set`](member_set.md)).
 
+With `colour`, the object's texture is given up to four palettes, each its first
+one begun 16 colours further on, and the object is drawn with the next of them
+every `speed` ticks: running water, fire, or a light. Placing the object again
+adds a second colour change to it. Objects 3 to 5 of room 507 and 0 to 10 of
+room 612 are screens, which show a piece of their texture or go dark instead.
+
 The operands are the original's object table fields in order; the port reads
 those named above. The height and depth are two bytes each because the
 format reads them as byte pairs.
@@ -84,4 +90,5 @@ quarter turn, with a collision box 600 wide, 800 (`0x320`) high and 600
 
 - [`work_set`](work_set.md): `work_set(4, slot)` acts on the object.
 - [`member_set`](member_set.md): `Be_flg` (members 0 and 1) shows and hides it.
+- [`col_chg_set`](col_chg_set.md): changes how its colours step.
 - [`item_aot_set`](item_aot_set.md): an item area, whose model is an object.

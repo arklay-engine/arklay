@@ -23275,6 +23275,7 @@ fn on_screen_cut<R>(
     }
     if game.is_re2_room {
         turn_water_cells(room, &game.objects, live);
+        show_colour_changes(room, game);
     }
     let result = draw(room, game);
     room.current_cut = live;
@@ -23455,6 +23456,11 @@ fn run_re2_init(
     // `Sce_scheduler_set` ends in a pass of `Sce_scheduler_main`.
     vm.tick(&mut host);
     game.re2.sce_se_set();
+    // `Sce_col_chg_init`: the palettes of the objects whose colour changes.
+    let origin = game.origin();
+    for change in &mut game.re2.colour_changes {
+        change.init((origin.stage, origin.room));
+    }
     // `Sce_kirakira_set`: the items' objects start to twinkle.
     for (slot, record) in game.objects.records.iter().enumerate() {
         if record.be_flg & 1 != 0
@@ -25252,6 +25258,26 @@ fn show_re2_live_cut(room: &mut RoomState, game: &game::GameState) {
     let cut = re2_shown_cut(game);
     if cut < room.cuts.len() {
         room.current_cut = cut;
+    }
+}
+
+/// The palette each object with a colour change is drawn with, as `Tex_ctr`
+/// last chose it ([`crate::col_chg2`]). A later work of the same object's
+/// has the last word, as it does in the original's pass over them.
+fn show_colour_changes(room: &mut RoomState, game: &game::GameState) {
+    let origin = room.origin();
+    for change in &game.re2.colour_changes {
+        let Some(shown) = change.shown((origin.stage, origin.room)) else {
+            continue;
+        };
+        let pair =
+            (game.objects.records.get(usize::from(change.object))).and_then(|record| record.asset);
+        let asset = pair.and_then(|pair| {
+            (room.object_models.iter_mut()).find(|asset| asset.pair_index == usize::from(pair))
+        });
+        if let Some(asset) = asset {
+            crate::col_chg2::show(asset, shown);
+        }
     }
 }
 
@@ -29503,6 +29529,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                colour_rows: None,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
                     width: 0,
@@ -29587,6 +29614,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                colour_rows: None,
                 model: crate::model::Tmd {
                     objects: vec![crate::model::TmdObject {
                         prims: [quad(0), quad(4)].concat(),
@@ -29656,6 +29684,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                colour_rows: None,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
                     width: 0,
@@ -29740,6 +29769,7 @@ mod tests {
             pair_index: pair,
             hd_name: None,
             turned_cells: 0,
+            colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
                 width: 0,
@@ -29802,6 +29832,7 @@ mod tests {
             pair_index: pair,
             hd_name: None,
             turned_cells: 0,
+            colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
                 width: 0,
@@ -29938,6 +29969,7 @@ mod tests {
             pair_index: 0,
             hd_name: None,
             turned_cells: 0,
+            colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
                 width: 0,
@@ -55541,6 +55573,7 @@ end
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                colour_rows: None,
                 model: Tmd {
                     objects: vec![TmdObject {
                         prims: vec![prim.clone()],

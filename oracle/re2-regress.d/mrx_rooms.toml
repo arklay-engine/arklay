@@ -75,13 +75,14 @@ ticks = 1900
 setup_script = "mrx_burst_109.lua"
 input = "mrx_scene_step.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp"
 expect = "match"
-requires = ["zm0.r1 == 2", "p.hp < 0"]
+# `sce_85` (`main_03`) looks for a wall between them on every tick from the entry, and finds none on 851: 5:6 goes up
+requires = ["zm0.r1 == 2", "p.hp < 0", "fgroom bit 6"]
 frames = [344, 1899]
 frame_stride = 8
-# 0.52 measured (#1078)
-frame_max_mean = 0.62
+# 0.21 measured
+frame_max_mean = 0.3
 record = "--warp 109:-4696:0:-1380:560:0 --flag 1:1 --flag 4:0 --life 200"
 
 # Room 20C in scenario B once room 20D's wall has come down (4:78) and with 4:79 clear: he hangs over the corridor
