@@ -4549,7 +4549,7 @@ pub(crate) mod tests {
     }
 
     /// `Game_loop`'s search for an enemy's `Ground` takes the room's objects:
-    /// a dog on a box stands on its top.
+    /// a dog or a zombie on a box stands on its top.
     #[test]
     fn an_enemys_tick_has_the_rooms_objects() {
         let model = posable_model();
@@ -4574,26 +4574,29 @@ pub(crate) mod tests {
             sca: Some(crate::state::Sca::default()),
             ..RoomState::default()
         };
-        let mut dog = sherry(0);
-        dog.id = 0x20;
-        dog.model = 0x20;
-        dog.partner = None;
-        dog.body.pos = [1500, top, 1500];
-        dog.work.routine = [1, 0, 0, 0];
-        let mut zombie = crate::zombie2::Zombie::default();
-        let _ = run_zombie(
-            &mut game,
-            &room,
-            &pack,
-            None,
-            &mut dog,
-            &mut zombie,
-            0,
-            &model,
-            false,
-            false,
-        );
-        assert_eq!(zombie.vars()[crate::zombie2::DOG_GROUND], top);
+        for id in [0x20, 0x10] {
+            let mut body = sherry(0);
+            body.id = id;
+            body.model = id;
+            body.partner = None;
+            body.body.pos = [1500, top, 1500];
+            body.work.routine = [1, 0, 0, 0];
+            let mut zombie = crate::zombie2::Zombie::default();
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                None,
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            let ground = zombie.vars()[crate::zombie2::DOG_GROUND];
+            assert_eq!(ground, top, "{id:#x}");
+        }
     }
 
     /// `Game_loop` draws a stopped partner too, on a door's last stopped pass

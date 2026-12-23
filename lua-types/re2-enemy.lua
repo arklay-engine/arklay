@@ -200,7 +200,7 @@
 ---
 ---| Family | Field | What the engine writes |
 ---| --- | --- | --- |
----| Dog, crow, Mr. X, G adult, giant moth | 20 | `Ground`, the floor height under the body ([`e:ground`](#Re2EnemyApi.ground); a licker's is there too, outside its own 20 fields, and `e:ground` is how it reads it) |
+---| Zombie, dog, crow, Mr. X, G adult, giant moth | 20 | `Ground`, the floor height under the body ([`e:ground`](#Re2EnemyApi.ground); a licker's is there too, outside its own 20 fields, and `e:ground` is how it reads it) |
 ---| Dog | 21, 22 | the jaw's (part 4's) x and z as the last tick left it ([`e:jaw`](#Re2EnemyApi.jaw)) |
 ---| Dog | 18 | counted up after `update` on every tick the dog didn't move or touched a body, else cleared |
 ---| Mr. X | 14 to 19 | parts 12 and 15's x, y and z ([`e:hand`](#Re2EnemyApi.hand)) |

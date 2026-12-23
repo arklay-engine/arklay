@@ -7921,7 +7921,7 @@ mod tests {
             let log = "RGB = {}
                 function e:set_part_rgb(part, rgb) RGB[#RGB + 1] = part << 24 | rgb end";
             for weapon in [9, 0x11] {
-                for setup in ["", "w.kind = 1", "w.flags = 0x10"] {
+                for setup in ["", "w.kind = 1", "w.flags = 0x10", "w.flags = 2"] {
                     // Cell 7 is `FUN_004587b0` in both rows.
                     let dying = format!("w.r = {{ [0] = 3, {weapon}, 0, 0 }}; w.no = 7; {setup}");
                     let smoke = |setup: &str| -> Vec<Vec<i64>> {
@@ -8008,13 +8008,14 @@ mod tests {
         /// `FUN_00458d40` gives each arm it still counts the fall's flags
         /// (`Be_flg |= 0x1062`). The arm `FUN_00453510` pulled off (parts 12
         /// to 14) is counted as the other one lost (`0x200000`), so the torn
-        /// body clears parts 9 to 11 and sets part 12's flags: its `Be_flg`
-        /// was 0, bit 0 stays clear and no arm falls.
+        /// body clears parts 9 to 11 and sets part 12's flags: its last
+        /// landing cleared `Be_flg`'s bit 0, which stays clear, and no arm
+        /// falls.
         #[test]
         fn a_torn_body_leaves_an_arm_that_has_gone() {
             let log = "THROWN, HID = {}, {}
                 function e:throw_kept_arm(part, ...) THROWN[#THROWN + 1] = part end
-                function e:hide_part(part) HID[#HID + 1] = part end
+                function e:drop_part(part) HID[#HID + 1] = part end
                 w.r = { [0] = 3, 9, 0, 0 }; w.no = 1";
             let arms = |setup: &str, result: &str| tick(&format!("{log}; {setup}"), result);
             assert_eq!(arms("", "table.unpack(THROWN)"), [9, 12]);
@@ -8025,6 +8026,20 @@ mod tests {
             assert_eq!(arms("w.flags = 0x20", "table.unpack(THROWN)"), [12]);
             assert_eq!(arms("w.hidden = 7 << 9", "table.unpack(THROWN)"), [12]);
         }
+    }
+
+    /// `Em10Dm02` keeps `Ground`, what `Game_loop` found under the body, not the body's own height: it is
+    /// where the bounces and the crawl after it are.
+    #[test]
+    fn em10dm02_lands_on_the_ground_not_at_its_own_height() {
+        let blast = "function e:shot_high() return false end
+            function e:pos() return 0, -1700, 0 end
+            function e:ground() return -1800 end
+            w.r = { [0] = 3, 7, 0, 0 }; w.no = 1";
+        assert_eq!(
+            smg_flame_zombie::tick(blast, "w.vars[6], w.vars[5] or 0"),
+            [-1800, 0]
+        );
     }
 
     /// The sub-machine gun's (0xF) and the flamethrower's (0x10) hits on the lickers and the dog.

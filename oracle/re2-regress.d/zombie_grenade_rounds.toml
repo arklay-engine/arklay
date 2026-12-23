@@ -41,7 +41,7 @@ input = "grenade_rounds_118_hard.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp"
 expect = "match"
-requires = ["zm2.life == 300", "zm2.life == 100", "zm1.life == 275", "zm1.life == 75", "zm1.life == -125"]
+requires = ["zm2.life == 300", "zm2.life == 100", "zm2.type == 0x2001", "zm1.life == 275", "zm1.life == 75", "zm1.life == -125"]
 frames = [344, 899]
 frame_stride = 8
 frame_max_mean = 0.05
@@ -112,7 +112,8 @@ record = "--start claire --difficulty hard --warp 610:-19771:0:-26129:0 --life 2
 
 # The same with every shot 13 ticks later: a round in cell 0 throws a standing zombie down (`Em10Dm05`, 304 life to
 # 104) and bursts its legs. Parts 4 and 7 go at once (`zp`'s mask 18090), parts 3, 5 and 6 go to `Parts_bomb` in
-# `0x10104f` and are drawn for 30 more draws (180f8 from tick 829), and it crawls on until it dies of it
+# `0x10104f` and are drawn for 30 more draws (180f8 from tick 829), and it crawls on, grabs
+# the player at 857 and is stomped (life -1 at 981, its head gone at 983)
 [[run]]
 name = "grenade_legs_610_hard"
 difficulty = "hard"

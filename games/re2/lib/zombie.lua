@@ -933,8 +933,8 @@ local BLAST_COLOURS <const> = {
     { 10, 0x484848 }, { 11, 0x404040 }, { 12, 0x505050 }, { 13, 0x404040 }, { 14, 0x404040 },
 }
 
--- `FUN_00456a00`: a grenade's smoke off the body, and off the head's part 3
--- while it's drawn, and ten parts' darker colours.
+-- `FUN_00456a00`: a grenade's smoke off the body, and off part 3 (a leg) while
+-- it's drawn, and ten parts' darker colours.
 local function blast_smoke(e)
     effect(e, 5, 3, 0x2710, angle(e), 0, 0, 200, 0)
     if e:hidden_parts() & (1 << 3) == 0 then
@@ -1064,8 +1064,7 @@ local function dm02(e)
             moan_either(e, 0xD, 0xC)
         end
         e:sound(9)
-        local _, y = e:pos()
-        e:set_var(BLAST_GROUND, y)
+        e:set_var(BLAST_GROUND, i16(e:ground()))
         e:set_died()
         hold_damage(e)
     elseif routine == 2 then
@@ -1434,10 +1433,11 @@ local function die_torn_walks(e)
     walk_on(e, PLD)
 end
 
--- `FUN_00458d40`'s `Be_flg |= 0x1062` on an arm: it falls. The arm the shove
--- pulled off counts as the other one lost (`FUN_00453510`), so the arm asked
--- for here may have gone already: its `Be_flg` is 0, the flags leave bit 0
--- clear, and `Joint_trans2` passes it by.
+-- `FUN_00458d40`'s `Be_flg |= 0x1062` on an arm: it falls, from the player's
+-- hands or the air if it's there. The arm the shove pulled off counts as the
+-- other one lost (`FUN_00453510`), so the arm asked for here may have gone
+-- already: `Parts_down` cleared `Be_flg`'s bit 0 at its last landing, the flags
+-- leave it clear, and `Joint_trans2` passes it by.
 local function die_torn_arm(e, part)
     if e:hidden_parts() & (1 << part) == 0 then
         e:throw_kept_arm(part, 100, 0, 0x1E)
@@ -1491,9 +1491,9 @@ local function die_torn(e)
         if not has_flag(e, FLAG_LOST_ARM) then
             die_torn_arm(e, 9)
         else
-            e:hide_part(9)
-            e:hide_part(10)
-            e:hide_part(11)
+            e:drop_part(9)
+            e:drop_part(10)
+            e:drop_part(11)
         end
         if not has_flag(e, FLAG_LOST_OTHER_ARM) and e:rnd() & 1 == 0 then
             die_torn_arm(e, 12)
