@@ -7320,10 +7320,12 @@ impl Mover<'_, '_> {
     /// its first 0x50 frames; it stays on the clip's last frame.
     ///
     /// The blood's place on the part swaps sides every other tick. The
-    /// original writes it only on the tick it swaps and reads a stack word
-    /// on the others; here it keeps the side of the last swap.
+    /// original writes it only on the tick it swaps, and on the others takes
+    /// what the stack held, which puts the blood far outside the room: the
+    /// same word in every recording of Leon, and another in all of Claire's.
     fn em2b_impaled(&mut self) {
         const LATE: u16 = 0x1000;
+        const STACK: [i32; 2] = [-0x7D14, -0x73EC];
         match self.work.routine[2] {
             0 | 1 => {
                 if self.work.routine[2] == 0 {
@@ -7345,12 +7347,13 @@ impl Mover<'_, '_> {
                     self.work.routine[2] = 3;
                 }
                 self.work.timers[1] = self.work.timers[1].wrapping_add(1);
+                let mut x = STACK[usize::from(self.tick.id & 1)];
                 if self.work.timers[1] == 2 {
                     self.work.timers[1] = 0;
+                    x = if self.work.timers[0] == 0 { -250 } else { 250 };
                     self.work.timers[0] ^= 1;
                 }
                 if self.work.move_cnt < 0x50 {
-                    let x = if self.work.timers[0] == 0 { 250 } else { -250 };
                     self.part_effect(0, 3, 0x2000, 0, 0, [x, -300, 0]);
                     self.part_effect(0, 6, 0x2000, 0, 0, [x, -300, 0]);
                 }
@@ -9085,6 +9088,11 @@ impl PoseTree {
         for (axis, by) in self.root.t.iter_mut().zip(by) {
             *axis += by;
         }
+    }
+
+    /// The same pose on a body turned by `turn` at `pos`.
+    pub(crate) fn place(&mut self, turn: [[i16; 3]; 3], pos: [i32; 3]) {
+        self.root = Matrix { m: turn, t: pos };
     }
 
     /// A tree of `parts` parts, each the child of the one before, unturned
@@ -12143,6 +12151,21 @@ mod tests {
         // Blood from the wound on the first tick: four of row 6.
         assert_eq!(setup.work.effects.len(), 4);
         assert!(setup.work.effects.iter().all(|effect| effect.row == 6));
+        // Then two a tick, off one side or the other every second tick and
+        // outside the room on the ticks between.
+        let mut sides = Vec::new();
+        for _ in 0..6 {
+            setup.work.effects.clear();
+            setup.work.parts = vec![Some(Matrix {
+                m: rot_matrix([0; 3]),
+                t: [0; 3],
+            })];
+            run_held_by(&mut setup, &mut life, tyrant, |_| true);
+            let calls = &setup.work.effects;
+            assert_eq!([calls[0].row, calls[1].row], [3, 6]);
+            sides.push(calls[1].on.unwrap().2[0]);
+        }
+        assert_eq!(sides, [-32020, -250, -32020, 250, -32020, -250]);
         run_held_by(&mut setup, &mut life, tyrant, |work| work.routine[2] == 3);
         assert_eq!(setup.work.move_cnt, 0x6C);
         for _ in 0..5 {

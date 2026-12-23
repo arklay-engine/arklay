@@ -1545,6 +1545,36 @@ impl UserData for Api {
             Ok((x, y, z))
         });
         methods.add_method_mut("cut", |_, e, ()| Ok(e.em().world.camera_cut));
+        // A light of the camera's cut in the room's own data, made a point
+        // light at a place.
+        methods.add_method_mut(
+            "light_cut",
+            |_,
+             e,
+             (index, x, y, z, radius, red, green, blue): (
+                u8,
+                i32,
+                i32,
+                i32,
+                u16,
+                u8,
+                u8,
+                u8,
+            )| {
+                use crate::scd2::host::LightChange;
+                let at = [x, y, z].map(|value| value as i16);
+                let pos = (0..3u8).zip(at);
+                let pos = pos.map(|(axis, value)| LightChange::Pos { axis, value });
+                let changes = pos.chain([
+                    LightChange::Point,
+                    LightChange::Radius(radius),
+                    LightChange::Color([red, green, blue]),
+                ]);
+                let lights = &mut e.em().world.lights;
+                lights.extend(changes.map(|change| (index, change)));
+                Ok(())
+            },
+        );
         // A room object's `Be_flg` zeroed: it's gone (`Om_explosion_set`'s end).
         methods.add_method_mut("hide_object", |_, e, index: usize| {
             e.em().world.hidden_objects.push(index);

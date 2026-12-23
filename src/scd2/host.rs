@@ -464,12 +464,18 @@ pub enum CutEdit {
     },
 }
 
-/// What `light_pos_set`, `light_kido_set` and `light_color_set` write.
+/// What `light_pos_set`, `light_kido_set` and `light_color_set` write, and the
+/// kind the Super Tyrant's `FUN_00481f30` does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LightChange {
-    Pos { axis: u8, value: i16 },
+    Pos {
+        axis: u8,
+        value: i16,
+    },
     Radius(u16),
     Color([u8; 3]),
+    /// Kind 0, a light with a place.
+    Point,
 }
 
 /// A `work_set` target: the player, or a character in an enemy slot.
@@ -2113,6 +2119,10 @@ impl Re2State {
             // which are words.
             if character.be_flg & 1 != 0 {
                 zombie.old_drawn = Some(character.body.pos.map(|at| i32::from(at as i16)));
+                // A body on a part of the player's isn't placed by its `Pos`.
+                if character.be_flg & 0x300_0000 != 0x300_0000 {
+                    zombie.place_drawn(&character.body, &character.work);
+                }
             }
             zombie.compose_pulled(root);
             zombie.parts_down(
@@ -2122,6 +2132,7 @@ impl Re2State {
                 &mut self.effects,
                 sca,
             );
+            zombie.keep_draw();
         }
     }
 
@@ -5206,6 +5217,42 @@ mod tests {
         let character = game.re2.characters.0[2].as_deref().unwrap();
         assert_eq!(character.body.pos, [-10214, 0, -15119]);
         assert_eq!(old(&game, character.body.pos), drawn);
+    }
+
+    /// The draw composes a body's parts where a script has just put it, run
+    /// or not, for the effects on them (the Super Tyrant's fires in the end
+    /// scene); one on a part of the player's stays where that has it.
+    #[test]
+    fn the_draw_pass_places_an_enemys_parts_where_a_script_put_it() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("1020").unwrap();
+        let zombie = [
+            0, 2, 0x1F, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+        ];
+        exec(&mut game, "sce_em_set", &zombie);
+        let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+        character.zombie.as_mut().unwrap().pose_tree = crate::player2::PoseTree::chain(2);
+        let mut drawn = |pos, angle, be_flg| {
+            let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+            character.body.pos = pos;
+            character.body.angle = angle;
+            character.be_flg |= be_flg;
+            game.re2.tick_parts_down(None);
+            let character = game.re2.characters.0[2].as_deref().unwrap();
+            character.zombie.as_ref().unwrap().drawn_part(1).unwrap()
+        };
+        let on = drawn([-8000, 0, -25000], 0x400, 0);
+        assert_eq!(on.t, [-8000, 0, -25000]);
+        assert_eq!(on.m, crate::player2::rot_matrix([0, 0x400, 0]));
+        assert_eq!(drawn([1, 2, 3], 0, 0x300_0000), on);
+        // The body's next run poses its parts anew, but until the next draw
+        // the player's bolts still find them where this one left them.
+        let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+        let zombie = character.zombie.as_mut().unwrap();
+        zombie.drawn[1].as_mut().unwrap().t = [900, 0, 0];
+        assert_eq!(zombie.last_draw(1), Some(on));
+        zombie.keep_draw();
+        assert_eq!(zombie.last_draw(1).unwrap().t, [900, 0, 0]);
     }
 
     #[test]

@@ -5,10 +5,10 @@
 -- and the animation before `update`, and `Oba_ck_em` and `Sca_ck_em` after
 -- it. The player's side of its blows, `FUN_00483410`, is in the engine.
 --
--- Not ported: the light it gives its cut (`FUN_00481f30`), the heartbeat's
--- blend of part 5's own vertices (the parts hanging from it move), and the
--- slow frames of its end (`BYTE_0098f07a`, the game's frames a tick, is 5
--- from the blast until the room's script ends the scene).
+-- Not ported: the heartbeat's blend of part 5's own vertices (the parts
+-- hanging from it move), and the slow frames of its end (`BYTE_0098f07a`, the
+-- game's frames a tick, is 5 from the blast until the room's script ends the
+-- scene).
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't
@@ -965,6 +965,16 @@ local function hurt(e)
     end
 end
 
+-- `FUN_00481f30`: its fire lights the cut, flickering with the draw buffer.
+local function glow(e)
+    local x, y, z = e:pos()
+    if e:draw_buffer() == 0 then
+        e:light_cut(2, x, y - 0x1194, z, 7000, 0xAA, 0x46, 0)
+    else
+        e:light_cut(2, x, y - 0x1194, z, 10000, 200, 0x5F, 0)
+    end
+end
+
 -- `FUN_004814b0`: the heart on part 5 beats, its morph's weight up over ten
 -- ticks and down over ten.
 local function heartbeat(e)
@@ -1395,6 +1405,9 @@ function update(e)
     end
     if not has(e, FLAG_STILL) then
         heartbeat(e)
+    end
+    if e:var(LIGHT) ~= 0 then
+        glow(e)
     end
     e:seq_sound()
     local bleeding = BLEEDS[e:var(BLEEDING)]

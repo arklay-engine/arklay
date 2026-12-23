@@ -12,11 +12,12 @@ sound = false
 ticks = 700
 setup_script = "tyrant_enter_702.lua"
 input = "none.txt"
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 8", "zm0.id == 43"]
 frames = [344, 699]
 frame_stride = 8
+frame_max_mean = 0.21
 record = "--warp 702:-10020:0:-13773:2068:0 --flag 1:1 --life 200"
 
 # Scenario B with the room's first scene done (4:160), in the plugs' area with both plugs (items 84 and 85) and 40
@@ -32,12 +33,12 @@ ticks = 1880
 setup_script = "tyrant_kill_702.lua"
 input = "tyrant_plug_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 7", "zm0.r1 == 2", "zm0.r1 == 5", "zm0.r1 == 6", "p.hp < 0"]
 frames = [344, 1879]
 frame_stride = 8
-frame_max_mean = 0.97
+frame_max_mean = 0.73
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 40 --give 2:84:1 --give 3:85:1"
 
 # The same with the status screen closed one frame later (USE on 431): `Psx_main` ends the status screen's frames with
@@ -52,11 +53,12 @@ ticks = 1881
 setup_script = "tyrant_kill_702.lua"
 input = "tyrant_plug_702_late.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 7", "zm0.r1 == 2", "zm0.r1 == 5", "zm0.r1 == 6", "p.hp < 0"]
 frames = [344, 1880]
 frame_stride = 8
+frame_max_mean = 0.73
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 40 --give 2:84:1 --give 3:85:1"
 
 # The same with full life, standing where the scene leaves the player: the charge and the blows it chooses up close
@@ -69,11 +71,12 @@ ticks = 1900
 setup_script = "tyrant_fight_702.lua"
 input = "tyrant_plug_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 2", "zm0.r1 == 5", "p.hp < 20", "p.hp > 0"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.79
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"
 
 # The player turns away as the tyrant is let go and runs: it comes on from behind
@@ -86,11 +89,12 @@ ticks = 1900
 setup_script = "tyrant_fight_702.lua"
 input = "tyrant_run_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 2", "zm0.r1 == 5", "zm0.r1 == 7", "p.hp < 0"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.80
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"
 
 # The handgun, fired every 30 ticks from where the scene leaves the player: each hit bleeds and none makes it flinch
@@ -103,11 +107,12 @@ ticks = 1900
 setup_script = "tyrant_handgun_702.lua"
 input = "tyrant_shots_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 20200"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.88
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 2 --give 0:2:200"
 
 # The magnum: one hit in four makes it flinch, and under 20000 life it raises `Sce_free2` for the room
@@ -120,12 +125,12 @@ ticks = 1900
 setup_script = "tyrant_magnum_702.lua"
 input = "tyrant_shots_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.r1 == 255", "zm0.life < 20000"]
 frames = [344, 1899]
 frame_stride = 8
-frame_max_mean = 1.09
+frame_max_mean = 0.86
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 5 --give 0:5:200"
 
 # The shotgun: one hit in three makes it flinch
@@ -138,11 +143,12 @@ ticks = 1900
 setup_script = "tyrant_shotgun_702.lua"
 input = "tyrant_shots_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.r1 == 255", "zm0.life < 20200"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.86
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 7 --give 0:7:200"
 
 # The rocket launcher thrown in: its life under 20000 (`Sce_free2`) and a walk more than 2800 from the player
@@ -156,11 +162,12 @@ ticks = 1840
 setup_script = "tyrant_magnum_702.lua"
 input = "tyrant_launcher_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.life < 20000", "cam == 11", "inv has 11"]
 frames = [344, 1839]
 frame_stride = 8
+frame_max_mean = 0.83
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 5 --give 0:5:200"
 
 # The sub-machine gun, EQUIPped through the status screen before the plug: no hit makes it flinch, and each bleeds
@@ -174,11 +181,12 @@ ticks = 1900
 setup_script = "tyrant_smg_702.lua"
 input = "tyrant_burst_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 20100"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.82
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0xF:100"
 
 # The flamethrower, EQUIPped the same way: its flames' hits are the one-in-four class, with no blood
@@ -191,11 +199,12 @@ ticks = 1900
 setup_script = "tyrant_flame_702.lua"
 input = "tyrant_burst_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.r1 == 255", "zm0.life < 20000"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.98
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0x10:100"
 
 # The rocket launcher, EQUIPped the same way: with it aimed, the tyrant within 300 of the aim and the fire held,
@@ -210,11 +219,12 @@ ticks = 1900
 setup_script = "tyrant_rocket_702.lua"
 input = "tyrant_rocket_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 3"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 1.64
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0x11:4"
 
 # the fire down for one tick, the first on which `Em_2B` can find the launcher held up: it reads that tick's `Key`
@@ -227,11 +237,12 @@ ticks = 1900
 setup_script = "tyrant_rocket_702.lua"
 input = "tyrant_rocket_tap_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 3"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 1.64
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0x11:4"
 
 # the launcher raised turned away from it (more than 300 off the aim): `Em_2B` takes `fg_status`'s 0x40000 and
@@ -245,11 +256,12 @@ ticks = 1900
 setup_script = "tyrant_rocket_702.lua"
 input = "tyrant_rocket_aside_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 3", "inv has 11:2"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 1.77
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0x11:4"
 
 # Claire's bowgun (`ROOM7021`): its three bolts land in one tick, and the second and third leave the routine the first
@@ -264,11 +276,12 @@ ticks = 1900
 setup_script = "tyrant_claire_bowgun_702.lua"
 input = "tyrant_burst_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 20200"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.76
 record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0xC:100"
 
 # HARD: its life is one more (20201) and its blows take more: the charge's 65, the swing's 56, the second slash's 25
@@ -283,11 +296,12 @@ ticks = 1880
 setup_script = "tyrant_fight_702_hard.lua"
 input = "tyrant_plug_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.life == 20201", "zm0.r1 == 4", "zm0.r1 == 3", "p.hp < 150"]
 frames = [344, 1879]
 frame_stride = 8
+frame_max_mean = 0.73
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"
 
 # Claire's room (`ROOM7021`): the same fight, the falls on her clips
@@ -301,11 +315,12 @@ ticks = 1900
 setup_script = "tyrant_claire_702.lua"
 input = "tyrant_plug_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 4", "zm0.r1 == 3", "p.hp < 150"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.77
 record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1"
 
 # Claire's grenade launcher: 50 a hit, and the flinches
@@ -319,11 +334,12 @@ ticks = 1900
 setup_script = "tyrant_claire_grenade_702.lua"
 input = "tyrant_burst_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 20200"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 1.55
 record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:9:30"
 
 # Claire's spark shot: 60 a hit, the sparks on its body (`FUN_00482540`), and the flinches
@@ -337,11 +353,12 @@ ticks = 1900
 setup_script = "tyrant_claire_spark_702.lua"
 input = "tyrant_burst_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 20200"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 0.84
 record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0xE:100"
 
 # Claire's rocket: the same end, with her voice
@@ -355,11 +372,12 @@ ticks = 1900
 setup_script = "tyrant_claire_rocket_702.lua"
 input = "tyrant_rocket_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 3"]
 frames = [344, 1899]
 frame_stride = 8
+frame_max_mean = 1.63
 record = "--start claire --warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --give 4:0x11:4"
 
 # HARD: the shotgun's hits, and the kill
@@ -373,9 +391,10 @@ ticks = 1880
 setup_script = "tyrant_shotgun_702_hard.lua"
 input = "tyrant_shots_702.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 20201"]
 frames = [344, 1879]
 frame_stride = 8
+frame_max_mean = 0.79
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 7 --give 0:7:200"
