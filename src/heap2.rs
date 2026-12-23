@@ -25,6 +25,9 @@ pub const PART_SIZE: usize = 0xAC;
 pub const DEST: usize = 0x1C4;
 /// `Spd_x`, `Spd_y` and `Spd_z`'s offset in a work.
 pub const SPD: usize = 0x144;
+/// The offset in a work of a partner's follow point, its state word and its distance
+/// ([`Held::follow`]).
+pub const FOLLOW: usize = 0x218;
 /// G4's counts' offsets in a work ([`Held::g4_counts`]).
 pub const G4_COUNTS: [usize; 2] = [0x236, 0x23B];
 /// What `Mirror_model_cp` leaves after a player's mirrored parts for the mirrored weapon's.
@@ -236,6 +239,10 @@ pub struct Held {
     /// `+0x236` and `+0x23b`, the two counts of G4's that its init doesn't set: the leaps it has
     /// left from ledge to ledge, and the pounces it has chosen since its last leap to one.
     pub g4_counts: [Option<u8>; 2],
+    /// `+0x218` to `+0x21F`: a partner's follow point (x, z), the state word whose low two bits
+    /// choose it and her distance from it, which `_Spl`'s first `Spl_Root_ck_sys` reads before
+    /// `Spl_Init`.
+    pub follow: Option<[i16; 4]>,
 }
 
 /// The byte at `at`, when it's known.
@@ -411,6 +418,7 @@ impl Heap {
             dest: start,
             spd: words(image, at + SPD),
             g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
+            follow: words(image, at + FOLLOW),
         };
         self.works.push(Work { slot, at, start });
         image.forget(at, WORK_SIZE);

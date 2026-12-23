@@ -87,7 +87,12 @@ pub fn tick(
         }
         if let Some(model) = model.filter(|_| moves(&character)) {
             let held = character.held_bank.clone();
-            let tick = tick_of(room, game, &character, slot, &model, held.as_deref());
+            let mut bodies = vec![player_oba(game)];
+            bodies.extend(first_boxes(game));
+            let tick = Tick {
+                bodies: &bodies,
+                ..tick_of(room, game, &character, slot, &model, held.as_deref())
+            };
             let old = character.body.pos;
             character.work.drawn_parts.clone_from(&character.work.parts);
             let arrived = if player2::in_special(&character.work) {
@@ -216,6 +221,36 @@ pub(crate) fn re2_slot_bodies(re2: &crate::scd2::host::Re2State) -> Vec<crate::z
                 })
         })
         .collect()
+}
+
+/// What `Oma_obj_ck_all` looks at: the first box (`Atd[0]`) of each slot in
+/// play, `nOba` or not. The slot whose character is moving is empty.
+pub(crate) fn first_boxes(game: &GameState) -> Vec<crate::zombie2::Oba> {
+    run_order()
+        .filter_map(|slot| Some((slot, game.re2.characters.0.get(slot)?.as_deref()?)))
+        .filter(|(_, other)| other.be_flg & 1 != 0)
+        .map(|(slot, other)| crate::zombie2::Oba {
+            slot: slot as u8,
+            be_flg: other.be_flg,
+            atd: body_atd(other),
+            pos: other.body.pos,
+        })
+        .collect()
+}
+
+/// The player's body as its last `Oba_ck_em2` left its box.
+fn player_oba(game: &GameState) -> crate::zombie2::Oba {
+    let player = game.entities.first().map_or([0; 3], |p| p.pos);
+    crate::zombie2::Oba {
+        slot: crate::zombie2::PLAYER_BODY,
+        be_flg: game.re2.player.be_flg,
+        atd: game
+            .re2
+            .player
+            .atd
+            .unwrap_or_else(|| player_atd(game, player)),
+        pos: player,
+    }
 }
 
 /// `Oba_ck_em2`: the player's push out of the bodies in play, after `Player_move`.
@@ -1612,7 +1647,12 @@ pub fn init(
                 game.re2.characters.0[slot] = Some(character);
                 continue;
             }
-            let tick = tick_of(room, game, &character, slot, &model, None);
+            let mut bodies = vec![player_oba(game)];
+            bodies.extend(first_boxes(game));
+            let tick = Tick {
+                bodies: &bodies,
+                ..tick_of(room, game, &character, slot, &model, None)
+            };
             let arrived = em_init_move(game, room, &mut character, &tick);
             if let Some(flag) = arrived {
                 game.re2.raise_room_flag(flag);
@@ -2624,17 +2664,7 @@ fn spl_oba_ck_em(game: &GameState, character: &mut Character, old: [i32; 3]) {
         w: width,
         at: [pos[0], pos[1] - i32::from(height), pos[2]],
     };
-    let player = game.entities.first().map_or([0; 3], |p| p.pos);
-    let mut bodies = vec![crate::zombie2::Oba {
-        slot: crate::zombie2::PLAYER_BODY,
-        be_flg: game.re2.player.be_flg,
-        atd: game
-            .re2
-            .player
-            .atd
-            .unwrap_or_else(|| player_atd(game, player)),
-        pos: player,
-    }];
+    let mut bodies = vec![player_oba(game)];
     bodies.extend(slot_bodies(game));
     for other in &bodies {
         crate::zombie2::oba_hit(
@@ -2700,9 +2730,10 @@ fn em_init_move(
 ) -> Option<u8> {
     character.with_room = false;
     // `_Spl`'s `Spl_Root_ck_sys` runs before `Spl_Init`, on what the work's
-    // memory held: the follow point's kind is taken as 0. Anyone else counts
-    // only the turn, in each of the two calls: room 202's Marvin, whom
-    // `Sce_em_set` starts at 2 in slot 0, ends the load at 0.
+    // memory held, the follow point's kind among it (`heap2::Held::follow`).
+    // The second call runs it again, and each counts the turn: room 202's
+    // Marvin, whom `Sce_em_set` starts at 2 in slot 0, ends the load at 0, and
+    // room 505's Sherry in the train's scene, from 1, at 6.
     root_ck_sys(game, room, character, true);
     let arrived = spl(game, character, tick);
     spl_sca_ck_em(room, character);
@@ -2711,9 +2742,7 @@ fn em_init_move(
         return arrived;
     }
     player2::spl_start(&mut character.work, start, flags);
-    if character.partner.is_none() {
-        count_root_turn(&mut character.work.root_turn);
-    }
+    root_ck_sys(game, room, character, true);
     let arrived = spl(game, character, tick).or(arrived);
     spl_sca_ck_em(room, character);
     arrived
@@ -2775,6 +2804,7 @@ pub fn tick_of<'a>(
         enemies: 0,
         pushing: false,
         objects: &[],
+        bodies: &[],
         key_trg: 0,
     }
 }
@@ -3870,7 +3900,7 @@ mod tests {
             area: crate::scd2::host::NO_AREA,
             with_room: false,
             held_bank: None,
-            partner: Some(Box::new(crate::partner2::Partner::placed(0, 0))),
+            partner: Some(Box::new(crate::partner2::Partner::placed(0, 0, [0; 4]))),
             zombie: None,
         }
     }
@@ -3904,6 +3934,7 @@ mod tests {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         }
     }
@@ -5011,6 +5042,27 @@ mod tests {
                 character.work.root_turn, loaded,
                 "slot {slot}, start {start}"
             );
+        }
+    }
+
+    /// The partner's too: room 505's Sherry in the train's scene (with a
+    /// start) loads at 6, and Ada there (without) at 0.
+    #[test]
+    fn em_init_move_counts_the_partners_turn_in_each_spl() {
+        use crate::scd2::vm::Host;
+        for (start, loaded) in [(0, 0), (1, 6)] {
+            let mut game = GameState::default();
+            let operands = [
+                0, 255, 0x45, 0, 0, 0, 0, 0, 28, -14636, 0, -26045, 2992, start, 0,
+            ];
+            let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
+            crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
+            let mut character = game.re2.characters.0[SPLAYER_SLOT].take().unwrap();
+            let room = RoomState::default();
+            let tick = spl_tick(&room, &Default::default());
+            em_init_move(&mut game, &room, &mut character, &tick);
+            let words = character.partner.as_deref().unwrap();
+            assert_eq!(words.root_cnt, loaded, "start {start}");
         }
     }
 

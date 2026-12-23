@@ -722,6 +722,9 @@ const PARTNER_BIT: u8 = 3;
 /// `fg_status`'s `0x10000`: the room has a mirror (`Mirror_set`,
 /// `Sce_mirror_init`). `Set_room`'s mask lowers it on the next load.
 pub const MIRROR_STATUS: u8 = 15;
+/// `fg_status`'s `0x400000` (1:9): a room's load pass raises it for the
+/// room's picture to stay off as the door ends (`Set_door`), which takes it.
+const DOOR_END_NO_PICTURE: u8 = 9;
 
 /// `mirror_set`'s plane: the axis it's across (`DWORD_00989e74`'s second
 /// byte: 0 z, 1 x, 2 y), where on it (the third and fourth bytes), and the
@@ -2440,6 +2443,29 @@ impl Re2State {
         }
     }
 
+    /// The tick a door hands back on, if this is it: `fg_stop`'s `0xEF000000`
+    /// is up through it, for `Om_move`, and into the next tick's `Pad_set`,
+    /// and `Set_door`'s last step has just run.
+    pub fn door_hand_back(&mut self) -> bool {
+        if !std::mem::take(&mut self.door_settling) {
+            return false;
+        }
+        self.door_key_stop = true;
+        self.objects_key_stop = true;
+        self.door_end_status();
+        true
+    }
+
+    /// `Set_door`'s last step (`0x4C0840`, case 0xB), the tick after the
+    /// door's animation ended: `fg_status`'s `0x400000`, which the room's load
+    /// pass raised (`set(1, 9, 1)` ahead of a film: room 505's train leaving,
+    /// room 108's arrival from 107 in scenario B), is taken. The original also
+    /// turns the room's picture off for that tick (`Bg_set_mode(2, 0)`), under
+    /// the black the arrival is still drawn in, so the port doesn't.
+    pub fn door_end_status(&mut self) {
+        self.set_flag(STATUS_BANK, DOOR_END_NO_PICTURE, 0);
+    }
+
     /// `Set_room`'s `fg_status &= 0xFFF04000` and `fg_rbj_set = 0`, on every
     /// room load. Only word 0 of each bank is the global.
     pub fn enter_room_status(&mut self) {
@@ -3196,6 +3222,7 @@ impl GameHost<'_> {
                 Box::new(crate::partner2::Partner::placed(
                     at(13) as i16,
                     at(14) as i16,
+                    held.follow.unwrap_or_default(),
                 ))
             }),
             zombie: zombie.then(|| {
@@ -3296,24 +3323,39 @@ impl GameHost<'_> {
             .pending_player
             .pos
             .unwrap_or(self.game.entities[0].pos);
-        let parent = self
-            .game
-            .super_matrix(parent, (pos, self.game.entities[0].angle));
-        let local = crate::anim::Mat4x3 {
-            r: crate::anim::rotation_matrix(
-                i32::from(at(6) as i16),
-                i32::from(at(7) as i16),
-                i32::from(at(8) as i16),
-            ),
-            t: [at(3), at(4), at(5)].map(|v| i32::from(v as i16)),
+        let player = (pos, self.game.entities[0].angle);
+        let parent = if let Some((t, angle)) = self.game.super_body(parent, player) {
+            // The work's own matrix: `RotMatrix` of its turn at its place.
+            crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0, angle as i16, 0]),
+                t,
+            }
+        } else {
+            // The port's composed matrices hold the original's with y flipped
+            // (`D R D`).
+            let world = self.game.super_matrix(parent, player);
+            crate::player2::Matrix {
+                m: std::array::from_fn(|row| {
+                    std::array::from_fn(|column| {
+                        let value = world.r[row][column] as i16;
+                        if (row == 1) == (column == 1) {
+                            value
+                        } else {
+                            -value
+                        }
+                    })
+                }),
+                t: world.t,
+            }
         };
-        let world = crate::anim::compose(&parent, &local);
-        // `ApplyMatrixSV` of (1000, 0, 0): the rotation alone, to shorts. The
-        // port's matrices hold the original's with y flipped (`D R D`).
-        let axis: [i16; 3] = std::array::from_fn(|row| {
-            let value = (world.r[row][0] * 1000) >> 12;
-            (if row == 1 { -value } else { value }) as i16
+        // `RotMatrix`, then `CompMatrix`, whose sums floor.
+        let world = parent.comp(&crate::player2::Matrix {
+            m: crate::player2::rot_matrix([6, 7, 8].map(|index| at(index) as i16)),
+            t: [at(3), at(4), at(5)].map(|v| i32::from(v as i16)),
         });
+        // `ApplyMatrixSV` of (1000, 0, 0): the rotation alone, to shorts.
+        let axis: [i16; 3] =
+            std::array::from_fn(|row| ((i32::from(world.m[row][0]) * 1000) >> 12) as i16);
         let [_, yaw, pitch] = crate::bow2::angles_of(axis);
         let rotation = [0, yaw, pitch.wrapping_add(0x400)];
         if let Some(object) = self.task_object(task) {
@@ -4744,13 +4786,8 @@ mod tests {
         exec(&mut game, "work_set", &[WK_OBJECT, 2]);
         // Rooms 601 and 700's: the player's own matrix, 353 ahead.
         exec(&mut game, "super_on", &[0, 64, 0, 353, 0, 39, 0, 0, 0]);
-        let player = crate::anim::entity_matrix([1000, 0, 2000], 0);
-        let local = crate::anim::Mat4x3 {
-            r: crate::anim::rotation_matrix(0, 0, 0),
-            t: [353, 0, 39],
-        };
         let object = game.objects.record(2).unwrap();
-        assert_eq!(object.pos, crate::anim::compose(&player, &local).t);
+        assert_eq!(object.pos, [1353, 0, 2039]);
         assert_eq!(object.super_parent, SuperParent::World, "not hung");
         // Facing along +x: no yaw, a level pitch.
         assert_eq!(object.rotation, [0, 0, 0x1000]);
@@ -4759,6 +4796,14 @@ mod tests {
         game.entities[0].angle = 1024;
         exec(&mut game, "super_on", &[0, 64, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(game.objects.record(2).unwrap().rotation[1], 0x400);
+        // Room 505's hurt Ada in Leon's arms: `CompMatrix` floors each sum of
+        // three products, not each product, and the yaw is the axis's.
+        game.entities[0].pos = [-14224, 0, -25295];
+        game.entities[0].angle = 968;
+        exec(&mut game, "super_on", &[0, 64, 0, 297, 0, 39, 0, 0, 0]);
+        let object = game.objects.record(2).unwrap();
+        assert_eq!(object.pos, [-14160, 0, -25588]);
+        assert_eq!(object.rotation[1], 969);
         // On another object's world matrix.
         game.objects.records[1].world = crate::anim::entity_matrix([5000, -100, 7000], 0);
         exec(&mut game, "super_on", &[0, 0xC1, 0, 0, 0, 0, 0, 0, 0]);

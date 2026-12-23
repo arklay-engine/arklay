@@ -1339,6 +1339,7 @@ fn no_event_holds_the_player_for_good() {
                         enemies: 0,
                         pushing: false,
                         objects: &[],
+                        bodies: &[],
                         key_trg: 0,
                     };
                     let arrived = arklay::player2::player_move(

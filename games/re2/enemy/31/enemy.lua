@@ -9,7 +9,8 @@
 -- it waits on clip 19 until the room's script raises `Sce_free0`'s bit 0,
 -- then changes and climbs down to the floor for the fight: routine 1 walks
 -- and picks what to do next, 2 swipes, 3 dodges, 4 grabs, carries and
--- throws, and 5 steps back.
+-- throws, and 5 steps back. Routine 9 (`0x494140`) is `Type` 3's alone: the arm
+-- that comes through the train's wall in room 505's scene.
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and
 -- `e:set_var` are the fields of the original's work that the engine doesn't
@@ -542,13 +543,15 @@ end
 
 -- The claws strike a wall (`Sca_ck_hit`, 600, mask `0x8000`, 1000 along
 -- them): four sparks, with a `Rnd` between each, and a clang at most each
--- eight ticks.
+-- eight ticks. The sparks start 1000 along the claws from the point it
+-- checked, which it has written over their `Workm`'s place.
 local function wall(e, x, y, z)
     if x == nil or not e:sca_struck(x, y, z, 600, 0x8000) then
         return
     end
     local dir = i16(e:angle())
     local ox, oy, oz = 0, 1000, 0
+    e:pose_part(CLAWS, ox, oy, oz)
     e:effect(1, 6, 0x1FA0, dir, CLAWS, ox, oy, oz)
     ox = ox + 0x40 - (e:rnd() & 0x7F)
     e:effect(1, 6, 0x1FA0, dir, CLAWS, ox, oy, oz)
@@ -562,12 +565,14 @@ local function wall(e, x, y, z)
     end
 end
 
--- The clang's count (its shake of the screen, `fg_status`' 8, isn't
--- ported) and the blood of a hit: a spurt at the claws and one at the
--- player, three `Rnd`s and two a tick.
+-- The clang's count, while which it shakes the screen (`fg_status`'s 8, and
+-- taken down on a tick without), and the blood of a hit: a spurt at the claws
+-- and one at the player, three `Rnd`s and two a tick.
 local function after_hit(e)
+    e:clear_status(8)
     if e:timer(1) ~= 0 then
         e:set_timer(1, e:timer(1) - 1)
+        e:set_status(8)
     end
     if e:timer(2) == 0 then
         return
@@ -576,15 +581,12 @@ local function after_hit(e)
     local ox = 0x100 - e:rnd() * 2
     local oy = 0x4E8 - e:rnd() * 2
     local oz = 0x100 - e:rnd() * 2
+    e:pose_part(CLAWS)
     e:effect(0, 0, 0x1000 + e:rnd() * 4, i16(e:angle()), CLAWS, ox, oy, oz)
     ox = 0x100 - e:rnd() * 2
     oz = 0x100 - e:rnd() * 2
     local size = 0x1000 + e:rnd() * 4
-    -- At the player's root; the original's at their part 0.
-    local x, y, z = e:player_root_point(ox, 0, oz)
-    if x ~= nil then
-        e:call_effect(0, 0, size, 0, x, y, z)
-    end
+    e:player_part_effect(0, 0, size, 0, 0, ox, 0, oz)
 end
 
 -- Routine 2 (`0x490d50`): the swipe, clip 6 then clip 7, which a hurt
@@ -769,12 +771,8 @@ local function grab_reach(e)
             e:set_player_xz(hx, hz)
         end
         if e:move_cnt() & 3 == 0 then
-            -- At the player's root; the original's at their parts 4 and 7.
-            local px, py, pz = e:player_root_point(0, 0, 0)
-            if px ~= nil then
-                e:call_effect(3, 0xB, 0x17D0, i16(e:angle()), px, py, pz)
-                e:call_effect(3, 0xB, 0x17D0, i16(e:angle()), px, py, pz)
-            end
+            e:player_part_effect(3, 0xB, 0x17D0, i16(e:angle()), 4, 0, 0, 0)
+            e:player_part_effect(3, 0xB, 0x17D0, i16(e:angle()), 7, 0, 0, 0)
         end
     end
     if not hold and e:timer(3) ~= 0 then
@@ -861,6 +859,7 @@ local function kill(e, sub)
             local ox = 0x100 - e:rnd() * 2
             local oy = 0x148 - e:rnd()
             local oz = 0x100 - e:rnd() * 2
+            e:pose_part(CLAWS)
             e:effect(0, 0, 0x1000 + e:rnd() * 4, i16(e:angle()), CLAWS, ox, oy, oz)
         end
     elseif sub == 4 then
@@ -973,6 +972,7 @@ local function mutate(e)
         e:set_neck_flags(e:neck_flags() | 2)
         e:set_timer(1, e:life())
         e:sound(0xC)
+        e:clear_status(8)
     elseif sub ~= 1 then
         e:set_life(9000)
         return
@@ -1032,6 +1032,80 @@ local function mutate(e)
     e:set_life(life > 100 and 100 or life)
 end
 
+-- `funcs_4908D2`'s routine 9 (`0x494140`), which `Type` 3 starts in: the arm
+-- through the train's wall in room 505, on the room's own clips. It waits,
+-- unseen, for `Sce_free0`'s 1. The room's clip 0 brings it in: the arm's
+-- parts show as it comes (part 4 on frame 0x11, 5 on 0xe, the claws on 0xb)
+-- and past frame 10 it goes 0x46 a tick faster along its facing. It shakes
+-- for 11 ticks, two `Rnd`s a tick, and stops. The room's clip 1 takes it
+-- back from that stop, 4 a tick faster each tick, parts 4 and 5 going unseen
+-- on frames 0x19 and 0x1e and the claws on the tick after the clip's end,
+-- where it waits again. Each clip is set with the routine's one write of
+-- `Move_no`, `Move_cnt`, `Hokan_flg` and `Mplay_flg`; nothing of this body
+-- reads the last.
+local ROOM_BANK <const> = 2
+local function train_arm(e)
+    local sub = e:routine(2)
+    if sub == 0 then
+        e:clip(0, 0, 7)
+        e:set_part_rgb(4, 0x404040)
+        e:set_part_rgb(5, 0x606060)
+        e:set_speed_x(0)
+        e:set_speed_z(0)
+        e:set_timer(1, 5)
+        if e:sce_free(0) & 1 ~= 0 then
+            e:set_routine(2, 1)
+        end
+    elseif sub == 1 then
+        local count = e:move_cnt()
+        if count == 0x11 then
+            e:set_unseen_parts(e:unseen_parts() & ~(1 << 4))
+        end
+        if count == 0xE then
+            e:set_unseen_parts(e:unseen_parts() & ~(1 << 5))
+        end
+        if count == 0xB then
+            e:set_unseen_parts(e:unseen_parts() & ~(7 << 6))
+        end
+        if e:joint_bank(ROOM_BANK, 0x200) then
+            e:set_routine(2, 2)
+            e:clip(1, 0, 7)
+            e:set_timer(0, 10)
+            e:set_timer(1, 5)
+        end
+        e:add_speed_xz()
+        if e:move_cnt() > 10 then
+            e:set_speed_x(e:speed_x() + 0x46)
+        end
+    elseif sub == 2 then
+        local timer = e:timer(0)
+        e:set_timer(0, timer - 1)
+        if timer == 0 then
+            e:set_routine(2, 3)
+            e:set_speed_x(0)
+        end
+        e:add_pos(0x10 - (e:rnd() & 0x1F), 0, 0)
+        e:add_pos(0, 0, 0x10 - (e:rnd() & 0x1F))
+    elseif sub == 3 then
+        if e:joint_bank(ROOM_BANK, 0x200) then
+            e:set_routine(2, 4)
+            e:clip(1, 0, 7)
+        end
+        e:add_speed_xz()
+        e:set_speed_x(e:speed_x() - 4)
+        local count = e:move_cnt()
+        if count == 0x19 then
+            e:set_unseen_parts(e:unseen_parts() | 1 << 4)
+        end
+        if count == 0x1E then
+            e:set_unseen_parts(e:unseen_parts() | 1 << 5)
+        end
+    elseif sub == 4 then
+        e:set_routine(2, 0)
+        e:set_unseen_parts(e:unseen_parts() | 7 << 6)
+    end
+end
+
 -- `funcs_4908BB` (before the clip) and `funcs_4908D2` (after it), by
 -- `Routine_1`.
 local BEFORE <const> = {
@@ -1047,6 +1121,7 @@ local AFTER <const> = {
     [5] = back_off,
     [6] = mutate,
     [7] = change,
+    [9] = train_arm,
 }
 
 -- Routine 1 before the clip with `Type` 1 (`0x490b30`): close and facing it
@@ -1117,14 +1192,12 @@ local function weak_strike(e)
         local ox = 0x100 - e:rnd() * 2
         local oy = 0x274 - e:rnd()
         local oz = 0x100 - e:rnd() * 2
+        e:pose_part(CLAWS)
         e:effect(0, 0, 0xC18 + e:rnd() * 4, i16(e:angle()), CLAWS, ox, oy, oz)
         ox = 0x100 - e:rnd() * 2
         oz = 0x100 - e:rnd() * 2
         local size = 0x1000 + e:rnd() * 4
-        local x, y, z = e:player_root_point(ox, 0, oz)
-        if x ~= nil then
-            e:call_effect(0, 0, size, 0, x, y, z)
-        end
+        e:player_part_effect(0, 0, size, 0, 0, ox, 0, oz)
     end
 end
 

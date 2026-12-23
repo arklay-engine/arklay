@@ -8817,7 +8817,8 @@ impl GameSession {
                 // and `run_re2_init` clears its `fg_status` bit (the bars) as
                 // `Set_room` does. That clear also drops any `fg_status` bit
                 // in indices 12 to 16 or 18 to 31 the setup set, as the
-                // original's `Set_room` drops the tracer's `--flag`s there.
+                // original's `Set_room` drops the tracer's `--flag`s there,
+                // and the door's end index 9.
                 *self.game.re2.fg_stop_mut() = 0;
             }
             // The rerun's passes edit the room as its data came, not as the
@@ -8847,6 +8848,8 @@ impl GameSession {
                 &mut self.game,
                 true,
             );
+            // The start stands for the hand-back of the record's own door.
+            self.game.re2.door_end_status();
             // `door_101_102` starts 780 ticks into room 100, after its
             // scripts have raised 5:6 and 5:14.
             if let Some(log) = authored.as_deref() {
@@ -9983,8 +9986,16 @@ impl GameSession {
             place_transition_player(&mut session, &mut self.game, &mut self.loaded);
         }
         if frame.clear {
+            // `Set_room`'s case 0 masks `fg_status` on this tick, once `Snd_bgm_ck`'s wait is over.
+            // The load and its scripts follow a tick later, two on a stage change. (Where the main
+            // music changes, the original's wait comes after the mask, in `Snd_bgm_set`.)
+            if session.door.re2.is_some() {
+                self.game.re2.enter_room_status();
+            }
             // The source room's characters are gone the tick before `Set_room`.
             self.game.re2.characters = Default::default();
+            // So are the works the partner's list of the nearest enemies names.
+            self.game.re2.nearest_slots = [None; 3];
             // `Set_room`'s case 10 clears the objects' `Be_flg` with a loop
             // that stores to slot 0 each time (`pOm = 0`, 32 times), so only
             // that slot's flag goes now; the load's `Sce_model_init` does the
@@ -10220,6 +10231,7 @@ impl GameSession {
             enemies: 0,
             pushing: false,
             objects: &[],
+            bodies: &[],
             key_trg: 0,
         };
         place(&mut self.game.re2.player, &mut self.player, &tick);
@@ -10528,6 +10540,7 @@ impl GameSession {
         // two fewer by then (`Movie_idx` is 2 after the hand-back, room
         // 301's 6), so the first ticks keep the door's black.
         if self.game.is_re2_room && self.room_boot_respawn {
+            self.game.re2.door_end_status();
             self.room_fade_draw = self.room_fade.overlay();
             self.room_fade.tick();
             let id = self.game.origins.of(self.loaded.id);
@@ -22027,6 +22040,7 @@ fn run_re2_init(
         again,
     );
     game.re2.characters = Default::default();
+    game.re2.nearest_slots = [None; 3];
     game.re2.enemies = 0;
     game.re2.room_enemy = 0;
     game.re2.em2d_groan = 0;
@@ -22216,11 +22230,7 @@ fn tick_re2_scripts(context: &mut RoomContext<'_>) {
     );
     // `Sce_scheduler` skips the first tick after a door: `fg_stop` is still up,
     // and it's still up for the next tick's `Pad_set`.
-    if std::mem::take(&mut context.game.re2.door_settling) {
-        context.game.re2.door_key_stop = true;
-        // The hand-back tick itself still has `fg_stop`'s `0xEF000000` when
-        // `Om_move` runs, and it is down by the next tick's.
-        context.game.re2.objects_key_stop = true;
+    if context.game.re2.door_hand_back() {
         apply_re2_driver_warp(context.game, context.player);
         return;
     }
@@ -22526,6 +22536,7 @@ fn re2_player_part_world(
         enemies: context.game.re2.enemies,
         pushing: context.game.re2.pushing(),
         objects: &objects,
+        bodies: &[],
         key_trg: 0,
     };
     crate::player2::part_world(&mut context.game.re2.player, context.player, &tick, part)
@@ -22573,6 +22584,7 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
     let neck_targets = context.game.re2.neck_targets();
     let held_bank = context.game.player_damage.clone();
     let objects = context.game.objects.records.clone();
+    let bodies = crate::character2::first_boxes(context.game);
     let tick = crate::player2::Tick {
         room: context.room,
         skeleton: &assets.emd.skeleton,
@@ -22598,6 +22610,7 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
         enemies: context.game.re2.enemies,
         pushing: context.game.re2.pushing(),
         objects: &objects,
+        bodies: &bodies,
         // Only the keys the pad still holds: a tick whose input a message
         // or a stop blanked starts nothing.
         key_trg: context.game.re2.key_trg & crate::player2::key_word(&pad),
@@ -30487,6 +30500,52 @@ mod tests {
         }
         assert_eq!(session.game.id, b, "the door led into the other room");
         assert!(!session.game.re2.enemies_stopped());
+    }
+
+    /// `Set_room`'s case 0 masks `fg_status` on the tick the room left goes,
+    /// ahead of the next one's scripts: a cut lock `cut_chg` raised beside a
+    /// door (room 505's `main_07`) is down from there, and the partner's bit
+    /// is kept.
+    #[test]
+    fn re2_a_door_masks_the_status_as_the_room_goes() {
+        let dir = TempDir::new();
+        let (pack, a, b) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let pos = session.player.pos;
+        re2_area_at(&mut session, pos, true);
+        let door = session.game.doors[1].as_mut().unwrap();
+        door.next_room = b.room;
+        door.re2 = Some(crate::scd2::host::Re2Door {
+            stage: 1,
+            room: b.room,
+            cut: 0,
+            floor: 0,
+        });
+        re2_tick(&mut session, &pack, UiInput::default());
+        assert!(session.transition.is_some(), "the door is taken");
+        const CUT_LOCK: u8 = 23;
+        session.game.re2.set_flag(1, CUT_LOCK, 1);
+        session.game.re2.set_flag(1, 3, 1);
+        session.game.re2.nearest_slots = [Some(1), Some(0), None];
+        for _ in 0..300 {
+            session.tick_transition(&pack, false);
+            let frame = session
+                .transition
+                .as_ref()
+                .expect("still in the door")
+                .frame;
+            if frame.clear {
+                assert!(!frame.load, "the scripts start on a later tick");
+                assert!(!session.game.re2.flag(1, CUT_LOCK));
+                assert!(session.game.re2.flag(1, 3));
+                // The partner's nearest enemies go with their works.
+                assert_eq!(session.game.re2.nearest_slots, [None; 3]);
+                return;
+            }
+            assert!(session.game.re2.flag(1, CUT_LOCK), "up until then");
+        }
+        panic!("the door never took the room down");
     }
 
     /// `Sce_Status` sets `Game` to 1: the status screen opens on the next
@@ -51374,6 +51433,30 @@ end
             assert_eq!(work.routine, routine, "{body}");
             assert!(!work.first_tick_assumed && work.title_first_move);
         }
+    }
+
+    /// Room 505's `main_13` raises `fg_status`'s `0x400000` (`set(1, 9, 1)`)
+    /// in the load's pass as the train leaves. It stays up behind the door
+    /// (ticks 41 to 342 of `s5_leon_505_depart`'s reference) and `Set_door`'s
+    /// last step takes it on the hand-back tick (343), the partner's bit
+    /// beside it kept. No later tick takes one a script raises in play.
+    #[test]
+    fn the_door_hands_back_without_the_bit_a_load_pass_raised() {
+        let text = "#version 1\n#game re2\nproc init_00 { evt_end(0); }\n\
+                    proc main_00 { set(1, 9, 1); set(1, 3, 1); evt_end(0); }";
+        let scripts = crate::scd2::akscr::compile(text).unwrap();
+        let mut game = game::GameState::default();
+        let mut vm = crate::scd2::vm::Vm::new(&scripts);
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert!(game.re2.flag(1, 9), "up under the door");
+        game.re2.door_settling = true;
+        assert!(game.re2.door_hand_back());
+        assert!(!game.re2.flag(1, 9));
+        assert!(game.re2.flag(1, 3));
+        assert!(game.re2.door_key_stop && game.re2.objects_key_stop);
+        game.re2.set_flag(1, 9, 1);
+        assert!(!game.re2.door_hand_back());
+        assert!(game.re2.flag(1, 9));
     }
 
     /// `Set_room`'s `Player_move` runs `Pl_init` and then `Pl_neck`, which
