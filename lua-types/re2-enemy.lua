@@ -1659,13 +1659,11 @@ function Re2EnemyApi:pl_routine(index) end
 ---@return integer count
 function Re2EnemyApi:pl_damage_cnt() end
 
----The player's `Timer0`, which each of their routines counts for itself.
----@return integer ticks 0 to 65535
-function Re2EnemyApi:pl_timer0() end
-
----Set the player's `Timer0`.
----@param ticks integer
-function Re2EnemyApi:pl_set_timer0(ticks) end
+---One of the player's `Timer0` to `Timer2`, which each of their routines uses
+---for itself and leaves for the next.
+---@param index integer 0 to 2.
+---@return integer value 0 to 65535
+function Re2EnemyApi:pl_timer(index) end
 
 ---The player's speed, `Spd_x`, `Spd_y` and `Spd_z`.
 ---@return integer x
@@ -1800,7 +1798,7 @@ function Re2EnemyApi:pl_or_be_flg(bits) end
 ---@param bits integer
 function Re2EnemyApi:pl_clear_be_flg(bits) end
 
----Set one of the player's `Timer0` to `Timer2` of the held states.
+---Set one of the player's `Timer0` to `Timer2`.
 ---@param index integer 0 to 2.
 ---@param value integer Truncated to 16 bits.
 function Re2EnemyApi:pl_set_timer(index, value) end

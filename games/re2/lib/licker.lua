@@ -285,7 +285,7 @@ local function bite_blood(e)
         local point = BITE_POINTS[count >> 1]
         -- The player's own `Timer0 << 0xb`: the side a killing bite came from,
         -- and otherwise what their last routine left there.
-        local turn = e:pl_timer0() << 0xB & 0xFFF
+        local turn = e:pl_timer(0) << 0xB & 0xFFF
         local x, z = e:rotate(turn, 0x15E, point[2])
         -- On the player's part 0 as the last draw left it, after the
         -- pushes, and kept on it (`FUN_00468710`).
@@ -795,7 +795,7 @@ local function bite(e)
     e:sound(10)
     local behind = e:cdir_player()
     if e:player_life() < 0 then
-        e:pl_set_timer0(behind and 1 or 0)
+        e:pl_set_timer(0, behind and 1 or 0)
         e:pl_set_routine(3, 0, 0, 0)
         e:pl_held_kill()
         e:set_player_life(-1)

@@ -783,10 +783,9 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("pl_damage_cnt", |_, e, ()| Ok(e.em().world.pl.damage_cnt));
-        methods.add_method_mut("pl_timer0", |_, e, ()| Ok(e.em().world.pl.timer0));
-        methods.add_method_mut("pl_set_timer0", |_, e, value: i64| {
-            e.em().world.pl.timer0 = value as u16;
-            Ok(())
+        methods.add_method_mut("pl_timer", |_, e, index: usize| {
+            let timer = e.em().world.pl.timers.get(index).copied();
+            timer.ok_or_else(|| mlua::Error::RuntimeError(format!("no timer {index}")))
         });
         // The player's `Spd_x` and `Spd_z`.
         methods.add_method_mut("pl_set_speed_xz", |_, e, (x, z): (i16, i16)| {
@@ -2893,7 +2892,7 @@ mod tests {
         function e:set_atd() w.atd = w.atd + 1 end
         function e:weapon() return 2 end
         function e:player_life() return 200 end
-        function e:pl_timer0() return 0 end
+        function e:pl_timer() return 0 end
         function e:touching() return SEES end
         function e:noise() return 0 end
         function e:distance() return 20000 end
@@ -3095,9 +3094,9 @@ mod tests {
                 "",
                 &format!(
                     "tick()
-                     w.timer0 = {timer0}
-                     function e:pl_timer0() return w.timer0 end
-                     function e:pl_set_timer0(v) w.timer0 = v end
+                     w.pl_timers = {{ [0] = {timer0} }}
+                     function e:pl_timer(i) return w.pl_timers[i] end
+                     function e:pl_set_timer(i, v) w.pl_timers[i] = v end
                      function e:player_life() return {life} end
                      function e:cdir_player() return {behind} end
                      function e:pl_life_down() return 0 end
@@ -12820,6 +12819,22 @@ mod tests {
                     .any(|call| call.starts_with("call_effect(") && call.ends_with(",8,21,22)")),
                 "{log:?}"
             );
+        }
+
+        /// `FUN_0049b130` leaves the way from its part 3 to the player in the
+        /// player's `Timer0` (0x49B192).
+        #[test]
+        fn g3s_swipe_leaves_its_way_in_the_players_timer0() {
+            let setup = format!(
+                "{BODY} w.r = {{ [0] = 1, 4, 1, 0 }} SEQ = 0x10000
+                 function e:rot_apply() return 5000, 0, 8000 - 0x40D8 end
+                 function e:part_point() return 5000, 0, 8000 - 0x40D8 end
+                 function e:pos() return 5000, 0, 8000 - 0x40D8 end
+                 function e:drawn_part_point(part) return 5000 + part, 0, 8000 - 0x40D8 end
+                 function e:direction(x) return x end"
+            );
+            let (_, log) = run(&g3(), &setup, 1, &["pl_set_timer"]);
+            assert_eq!(log, ["pl_set_timer(0,5003)"]);
         }
 
         /// The room shakes on through a hit and the death as in the move

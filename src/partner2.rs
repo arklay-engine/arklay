@@ -654,9 +654,9 @@ impl crate::player2::SceneClimb for SceneClimb<'_, '_> {
     /// The jump's fall counts in `Timer0`, the one word that her
     /// `Spl_Scenario` states and `Spl_Auto`'s share.
     fn jump_down(&mut self, mover: &mut Mover<'_, '_>) {
-        self.partner.timer0 = mover.work.timer0 as i16;
+        self.partner.timer0 = mover.work.timers[0] as i16;
         self.auto(mover).aida_mv09();
-        mover.work.timer0 = self.partner.timer0 as u16;
+        mover.work.timers[0] = self.partner.timer0 as u16;
     }
 }
 
@@ -671,7 +671,7 @@ impl PlayerSceneClimb {
     fn with<T>(mover: &mut Mover<'_, '_>, f: impl FnOnce(&mut Auto<'_, '_, '_, '_>) -> T) -> T {
         let mut partner = Partner {
             climb_dir: mover.work.climb_dir,
-            timer0: mover.work.timer0 as i16,
+            timer0: mover.work.timers[0] as i16,
             ..Partner::default()
         };
         let ground = mover.drawn_ground() as i16;
@@ -711,7 +711,7 @@ impl PlayerSceneClimb {
             scene: true,
         });
         mover.work.climb_dir = partner.climb_dir;
-        mover.work.timer0 = partner.timer0 as u16;
+        mover.work.timers[0] = partner.timer0 as u16;
         mover.work.be_flg = world.be_flg;
         mover.work.noise |= world.noise;
         out
@@ -3836,7 +3836,7 @@ mod tests {
             rig.with_auto(|auto| climb.jump_down(auto.m));
             held |= rig.work.be_flg & BE_CLIMBING != 0;
             if rig.routine()[3] == 3 {
-                falling.push(rig.work.timer0);
+                falling.push(rig.work.timers[0]);
             }
         }
         assert!(held);

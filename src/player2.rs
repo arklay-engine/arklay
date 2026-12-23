@@ -472,7 +472,6 @@ pub struct Work {
     pub d_life_u: u8,
     pub spd: [i16; 3],
     pub(crate) spd_base: [i16; 3],
-    pub(crate) timer0: u16,
     /// `Poison_timer` (`+0x214`): `Oma_Spl_updown_ck` keeps the facing
     /// there for a scene's climb (`Aida_mv08`).
     pub(crate) climb_dir: u16,
@@ -665,7 +664,8 @@ pub struct Work {
     pub key_clear: u16,
     /// `+0x164`, which `Null_pos_set` adds a clip's movement to.
     pub base: [i16; 3],
-    /// `Timer0`, `Timer1` and `Timer2` of the held states.
+    /// `Timer0`, `Timer1` and `Timer2`, which each routine counts for itself
+    /// and leaves for the next: a bite's blood reads the first.
     pub timers: [u16; 3],
     /// `At_em_flg` (`+0xE`): the bodies `Oba_ck_em2` found the player
     /// touching, a bit each (`at_em_bit`).
@@ -1561,7 +1561,6 @@ impl Default for Work {
             d_life_u: 0,
             spd: [0; 3],
             spd_base: [0; 3],
-            timer0: 0,
             climb_dir: 0,
             sca_hit: false,
             timer1: 0,
@@ -1635,6 +1634,8 @@ impl Work {
             // the load's first move (`Em_init_move`) pushes out of the player
             // are pushed out of where the last room left it.
             atd: self.atd,
+            // Nor does it write the timers.
+            timers: self.timers,
             ..Self::default()
         }
     }
@@ -3219,7 +3220,7 @@ impl Mover<'_, '_> {
                 };
                 self.work.spd[0] = speed;
                 self.player.pos[1] += drop;
-                self.work.timer0 = timer;
+                self.work.timers[0] = timer;
                 self.work.spd[2] = 0;
                 self.add_speed_xz();
                 // `Timer3` (`+0x16B`, the back walk's wait): the splash's
@@ -3275,8 +3276,8 @@ impl Mover<'_, '_> {
     /// The fall, and into water a splash (`Pl_water`) on each of its first
     /// five ticks there (`Timer3` 0x85).
     fn fall(&mut self) {
-        self.player.pos[1] += i32::from(self.work.timer0 as i16) * 0x1E;
-        self.work.timer0 += 1;
+        self.player.pos[1] += i32::from(self.work.timers[0] as i16) * 0x1E;
+        self.work.timers[0] += 1;
         let ground = self
             .object_ground(self.player.pos, self.player.radius)
             .height;
@@ -3357,7 +3358,7 @@ impl Mover<'_, '_> {
         self.work.routine[2] = 0;
         let near = along < along_size >> 1;
         self.work.timer2 = u8::from((axis & 1 == 1) == near);
-        self.work.timer0 = match (along_x, near) {
+        self.work.timers[0] = match (along_x, near) {
             (true, true) => 0,
             (true, false) => 0x800,
             (false, true) => 0xC00,
@@ -3381,7 +3382,7 @@ impl Mover<'_, '_> {
         }
         match self.work.routine[2] {
             1 => {
-                let target = self.work.timer0;
+                let target = self.work.timers[0];
                 self.player.angle = goto(self.player.angle, target, STAIRS_TURN);
                 let error =
                     (i32::from(target) - i32::from(self.player.angle) + STAIRS_TURN_CLOSE) & 0x0FFF;
@@ -3406,7 +3407,7 @@ impl Mover<'_, '_> {
                     self.work.move_no = climb;
                     self.work.move_cnt = 0;
                     self.work.hokan = STAIRS_FIRST_BLEND;
-                    self.work.timer0 = 0;
+                    self.work.timers[0] = 0;
                 }
                 self.stairs_step(climb, STAIRS_FIRST_STEP);
                 let down = self.work.timer2 != 0;
@@ -3415,7 +3416,7 @@ impl Mover<'_, '_> {
                 } else {
                     -STAIRS_KAGE_STEP
                 };
-                let mut lead = (self.work.timer0 as i16).wrapping_add(step);
+                let mut lead = (self.work.timers[0] as i16).wrapping_add(step);
                 self.work.kage_ofs = self.work.kage_ofs.wrapping_add(STAIRS_KAGE_STEP);
                 if (down && lead > STAIRS_KAGE_LEAD) || (!down && lead < -STAIRS_KAGE_LEAD) {
                     lead = if down {
@@ -3425,7 +3426,7 @@ impl Mover<'_, '_> {
                     };
                     self.work.kage_ofs = STAIRS_KAGE_LEAD;
                 }
-                self.work.timer0 = lead as u16;
+                self.work.timers[0] = lead as u16;
                 self.stairs_kage(lead);
             }
             4 => {
@@ -3448,7 +3449,7 @@ impl Mover<'_, '_> {
                     self.work.move_no = 0;
                     self.work.move_cnt = 0;
                     self.work.hokan = FULL_BLEND;
-                    self.work.timer0 = self.stairs_full_lead() as u16;
+                    self.work.timers[0] = self.stairs_full_lead() as u16;
                 }
                 // The lead and the probe both shrink back to the body.
                 let step = if down {
@@ -3456,7 +3457,7 @@ impl Mover<'_, '_> {
                 } else {
                     STAIRS_KAGE_BACK
                 };
-                let lead = (self.work.timer0 as i16).wrapping_add(step);
+                let lead = (self.work.timers[0] as i16).wrapping_add(step);
                 self.work.kage_ofs = self.work.kage_ofs.wrapping_sub(STAIRS_KAGE_BACK);
                 let lead = if (down && lead < 0) || (!down && lead > 0) {
                     self.work.kage_ofs = 0;
@@ -3464,7 +3465,7 @@ impl Mover<'_, '_> {
                 } else {
                     lead
                 };
-                self.work.timer0 = lead as u16;
+                self.work.timers[0] = lead as u16;
                 self.stairs_kage(lead);
                 self.spd_get();
                 self.joint_move();
@@ -5720,11 +5721,11 @@ impl Mover<'_, '_> {
             0 | 1 => {
                 if self.work.routine[2] == 0 {
                     self.start_motion(Bank::Weapon, self.life_clip(&IDLE_CLIPS));
-                    self.work.timer0 = 0;
+                    self.work.timers[0] = 0;
                 }
                 self.joint_move();
-                self.work.timer0 = self.work.timer0.wrapping_add(1);
-                if self.work.timer0 as i16 > CHRIS_IDLE_WAIT
+                self.work.timers[0] = self.work.timers[0].wrapping_add(1);
+                if self.work.timers[0] as i16 > CHRIS_IDLE_WAIT
                     && self.tick.id == CHRIS_ID
                     && CHRIS_IDLE_WEAPONS.contains(&(self.work.kind & 0x0FFF))
                 {
@@ -5970,10 +5971,10 @@ impl Mover<'_, '_> {
     fn mv_quick_turn(&mut self) {
         if self.work.routine[2] == 0 {
             self.start_motion(Bank::Weapon, WALK_CLIPS[0]);
-            self.work.timer0 = 0;
+            self.work.timers[0] = 0;
         }
-        if self.work.timer0 < 8 {
-            self.work.timer0 += 1;
+        if self.work.timers[0] < 8 {
+            self.work.timers[0] += 1;
             self.player.angle = self.player.angle.wrapping_add(0x100);
         } else {
             self.set_routine(MOVE_IDLE);
@@ -6258,13 +6259,13 @@ impl Mover<'_, '_> {
                 if sub == 7 {
                     self.sub1_clip(4);
                     self.work.routine[2] = 8;
-                    self.work.timer0 = self.floor_wait();
+                    self.work.timers[0] = self.floor_wait();
                 }
                 self.work.bank = Bank::Held;
                 self.joint_move_late_reversed(LATE, true);
                 let gacha = self.gacha();
-                self.work.timer0 = self.work.timer0.wrapping_sub(gacha * 5 + 1);
-                if (self.work.timer0 as i16) < 0 {
+                self.work.timers[0] = self.work.timers[0].wrapping_sub(gacha * 5 + 1);
+                if (self.work.timers[0] as i16) < 0 {
                     self.work.routine[2] = 9;
                 }
             }
@@ -6329,13 +6330,13 @@ impl Mover<'_, '_> {
                 if sub == 2 {
                     self.sub1_clip(4);
                     self.work.routine[2] = 3;
-                    self.work.timer0 = self.floor_wait();
+                    self.work.timers[0] = self.floor_wait();
                 }
                 self.work.bank = Bank::Held;
                 self.joint_move_late_reversed(LATE, true);
                 let gacha = self.gacha();
-                self.work.timer0 = self.work.timer0.wrapping_sub(gacha * 3 + 1);
-                if (self.work.timer0 as i16) < 0 {
+                self.work.timers[0] = self.work.timers[0].wrapping_sub(gacha * 3 + 1);
+                if (self.work.timers[0] as i16) < 0 {
                     self.work.routine[2] = 4;
                 }
             }
@@ -6398,14 +6399,14 @@ impl Mover<'_, '_> {
     fn pl_dead(&mut self) {
         if self.work.routine[1] == 0 {
             self.work.routine[1] = 1;
-            self.work.timer0 = DEAD_POOL_TICKS;
+            self.work.timers[0] = DEAD_POOL_TICKS;
         } else if self.work.routine[1] != 1 {
             return;
         }
-        if self.work.timer0 == 0 {
+        if self.work.timers[0] == 0 {
             self.work.routine[1] = 2;
         }
-        self.work.timer0 = self.work.timer0.wrapping_sub(1);
+        self.work.timers[0] = self.work.timers[0].wrapping_sub(1);
     }
 
     /// The opening of `Pl_damage`'s plain cases: start `clip`, or at the end
@@ -8959,7 +8960,7 @@ impl Mover<'_, '_> {
         }
         match self.work.routine[2] {
             1 => {
-                let target = self.work.timer0;
+                let target = self.work.timers[0];
                 self.player.angle = goto(self.player.angle, target, STAIRS_TURN);
                 let error =
                     (i32::from(target) - i32::from(self.player.angle) + STAIRS_TURN_CLOSE) & 0x0FFF;
@@ -12254,6 +12255,27 @@ mod tests {
         });
     }
 
+    /// The original has one `Timer0` (`0x98A048`) for every routine of the
+    /// player: a zombie's hold writes over what standing counted there, and a
+    /// room's load (`Pl_init`) leaves it as it is.
+    #[test]
+    fn the_players_timer0_is_one_word_that_a_door_keeps() {
+        let mut setup = Setup::new(0);
+        setup.tick(Input::default(), 190);
+        let start = setup.work.timers[0];
+        for _ in 0..3 {
+            setup.tick(Input::default(), 190);
+        }
+        assert_eq!(setup.work.timers[0], start + 3, "standing counts");
+        setup.work.timers[1] = 7;
+        assert_eq!(setup.work.entering_room().timers, [start + 3, 7, 0]);
+        (setup.clips, setup.keyframes) = bank(0x11, 4, 0);
+        setup.work.routine = [MODE_HELD, 0, 0, 0];
+        let mut life = 190;
+        run_held(&mut setup, &mut life, |_| true);
+        assert_eq!(setup.work.timers[0], 0x800);
+    }
+
     /// `Pl_Em_damage` raises `fg_status`'s `0x40` on each held tick, so a hold
     /// that starts from a free stance refuses START too, not only one that
     /// catches the player aiming. `zombies_207_grabs` checks it against the
@@ -13533,14 +13555,14 @@ mod tests {
         let mut setup = at_stairs([1500, 0, 700], 0xC00);
         setup.tick(action(), 200);
         assert_eq!(setup.work.routine[1], MOVE_STAIRS);
-        assert_eq!(setup.work.timer0, 0xC00);
+        assert_eq!(setup.work.timers[0], 0xC00);
         assert_eq!(setup.work.timer2, 0);
         assert!(setup.work.climbing());
 
         let mut setup = at_stairs([1500, 0, 2300], 0x400);
         setup.tick(action(), 200);
         assert_eq!(setup.work.routine[1], MOVE_STAIRS);
-        assert_eq!(setup.work.timer0, 0x400);
+        assert_eq!(setup.work.timers[0], 0x400);
         assert_eq!(setup.work.timer2, 1);
     }
 
@@ -13587,7 +13609,7 @@ mod tests {
             }
         }
         assert_eq!(setup.work.routine[..2], [MODE_SCENARIO, SCE_STAIRS]);
-        assert_eq!(setup.work.timer0, 0xC00);
+        assert_eq!(setup.work.timers[0], 0xC00);
         assert_ne!(setup.work.be_flg & BE_NO_SCA, 0);
         let flight = setup.work.timer1 as u8;
         assert!(flight > 0);
