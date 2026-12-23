@@ -14285,6 +14285,45 @@ mod tests {
             assert_eq!(eval::<i64>(&lua, "return w.vars[17]"), 0x1000 - 0x20);
         }
 
+        /// State 9's breath (`FUN_004868d0`) reaches the draw: `Size` up by 4
+        /// a tick to 0x1100, where it turns.
+        #[test]
+        fn a_rooted_ivys_breath_is_drawn() {
+            let setup = "w.r = { [0] = 1, 9, 1, 0 } w.vars[36] = 0x10FA";
+            let (lua, log) = run(&ivy(), setup, 2, &["set_size"]);
+            assert_eq!(log, ["set_size(4350)", "set_size(4352)"]);
+            assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 2);
+        }
+
+        /// `FUN_00489da0`: a burning vine's `Size` reaches the draw each tick,
+        /// from 0x1000 down by 0x20, with a burst at each of its three parts
+        /// (row 4 of `0x52a124`) on the first; at nothing it is left in
+        /// `Routine_0` 7 (`0x489ec0`), which raises `Type`'s `0x4400` every
+        /// tick.
+        #[test]
+        fn a_burning_vine_is_drawn_shrinking_and_ends_marked() {
+            let setup = "w.vars[13] = 1 w.room_enemy = 0 w.draws = { 3, 1 } KIND = 0x2020
+                         function e:kind() return KIND end
+                         function e:set_kind(v) KIND = v end";
+            let start = format!("w.r = {{ [0] = 3, 0xA, 0, 0 }} {setup}");
+            let (_, log) = run(vine(), &start, 2, &["set_size", "effect(5,6,4096,"]);
+            let sizes: Vec<&String> = log
+                .iter()
+                .filter(|call| call.starts_with("set_size"))
+                .collect();
+            assert_eq!(
+                sizes,
+                ["set_size(4096)", "set_size(4064)", "set_size(4032)"]
+            );
+            assert_eq!(log.len() - sizes.len(), 3, "a burst at each part");
+            let last =
+                format!("w.r = {{ [0] = 3, 0xA, 1, 0 }} w.vars[17] = 0x10 w.timers[0] = 5 {setup}");
+            let (lua, log) = run(vine(), &last, 3, &["set_size"]);
+            assert_eq!(log, ["set_size(0)"]);
+            let state: (i64, i64) = eval(&lua, "return w.r[0], KIND");
+            assert_eq!(state, (7, 0x6420));
+        }
+
         /// `FUN_004898f0`'s first tick: the swing's clip 4, its roll a step of
         /// 0x100 toward 0x800, counted in `Timer2`.
         #[test]

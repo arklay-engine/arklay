@@ -2136,13 +2136,20 @@ impl Re2State {
     /// `Eff_sprt_trans`, the frame's draw of the effects after `Esp_move`, for
     /// what it does to them: [`crate::esp2::Effects::drop_past_buffer`]. It
     /// tests the view of the cut on screen (`DWORD_00988630`), which only
-    /// `Swap_Cbuff` moves on, after the draw.
+    /// `Swap_Cbuff` moves on, after the draw, and what the room's mirror
+    /// shows from the camera of the script's cut (`scd_var_cut`).
     pub(crate) fn draw_effects(&mut self, room: &crate::state::RoomState) {
-        let mirror = self.flag(STATUS_BANK, MIRROR_STATUS);
         let cut = self.view_cut.unwrap_or(usize::from(self.shown_cut));
-        self.effects.drop_past_buffer(mirror, |x, z| {
-            room.in_view_of_cut(cut, x, z).unwrap_or(false)
-        });
+        let mirror = self.flag(STATUS_BANK, MIRROR_STATUS).then_some(self.mirror);
+        let camera = (room.cuts.get(usize::from(self.scd_var_cut()))).map(|cut| cut.pos);
+        let reflected = |at: [i32; 3]| match (mirror, camera) {
+            (Some(mirror), Some(camera)) => crate::esp2::mirror_shows(camera, mirror, at),
+            _ => false,
+        };
+        self.effects.drop_past_buffer(
+            mirror.map(|_| &reflected as &dyn Fn([i32; 3]) -> bool),
+            |x, z| room.in_view_of_cut(cut, x, z).unwrap_or(false),
+        );
     }
 
     /// `Joint_trans2`, which comes just before `Esp_move` in the draw pass,
@@ -7292,6 +7299,50 @@ mod tests {
         assert_eq!(left(1, None, 2, false), 30, "not yet the new cut's");
         assert_eq!(left(1, Some(2), 1, false), 19, "the cut left on screen");
         assert_eq!(left(2, None, 2, true), 18);
+    }
+
+    /// `Mirror_in_view` in that count: an effect the room's mirror shows from
+    /// the camera of the script's cut takes its billboards twice. On the tick
+    /// a zone switches the cut that is the old one still.
+    #[test]
+    fn the_draws_effect_limit_counts_what_the_mirror_shows() {
+        use crate::state::{Cut, Zone};
+        let left = |script_cut: u8, current_cut: usize, to: i16| {
+            let mut game = GameState::default();
+            let camera = |z| Cut {
+                pos: [0, 0, z],
+                ..Default::default()
+            };
+            let room = crate::state::RoomState {
+                zones: vec![Zone {
+                    cam_to: 0,
+                    cam_from: 0,
+                    corners: [[0, 0], [0, 100], [100, 100], [100, 0]],
+                }],
+                // The second camera is behind the mirror.
+                cuts: vec![camera(0), camera(200)],
+                current_cut,
+                ..Default::default()
+            };
+            let re2 = &mut game.re2;
+            re2.set_flag(STATUS_BANK, MIRROR_STATUS, 1);
+            re2.mirror = Mirror {
+                axis: 0,
+                at: 100,
+                from: -100,
+                to,
+            };
+            re2.view_cut = Some(0);
+            re2.var_cut = Some(script_cut);
+            re2.effects.test_crowd(20, 30, [50, 0, 50]);
+            re2.draw_effects(&room);
+            re2.effects.test_live_count()
+        };
+        assert_eq!(left(0, 0, 100), 9, "each and its reflection");
+        assert_eq!(left(0, 0, 20), 18, "past the mirror's end");
+        assert_eq!(left(1, 1, 100), 18, "from the camera behind it");
+        assert_eq!(left(0, 1, 100), 9, "not yet from the new cut's");
+        assert_eq!(left(1, 0, 100), 18);
     }
 
     /// A block with `0x0800` on a body's `M` goes with the body, whose `Pos`
