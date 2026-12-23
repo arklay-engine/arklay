@@ -82,11 +82,7 @@ pub fn ported(id: u8) -> bool {
             | 0x1F
             | 0x20
             | 0x2B
-            | 0x33..=0x39
-            | 0x3C
-            | 0x3D
-            | 0x3E
-            | 0x3F
+            | 0x33..=0x3F
             | 0x42
             | 0x44
             | 0x45
@@ -945,6 +941,35 @@ impl Target {
     }
 }
 
+/// `Mirror_in_view` (`0x4C5570`): whether the mirror shows `at` from a cut
+/// whose camera is at `view`: the two on the same side of its plane, and the
+/// line between the camera and the place's reflection crossing the plane
+/// inside the mirror's span. A mirror across y reads outside the cut's record,
+/// and shows nothing here.
+pub fn mirror_shows(view: [i32; 3], mirror: crate::scd2::host::Mirror, at: [i32; 3]) -> bool {
+    let (across, along) = match mirror.axis {
+        0 => (2, 0),
+        1 => (0, 2),
+        _ => return false,
+    };
+    let plane = i32::from(mirror.at);
+    let from_plane = view[across].wrapping_sub(plane);
+    let side = at[across].wrapping_sub(plane);
+    if (side ^ from_plane) < 0 {
+        return false;
+    }
+    let Some(crossing) = at[along]
+        .wrapping_sub(view[along])
+        .wrapping_mul(from_plane)
+        .checked_div(side.wrapping_add(from_plane))
+    else {
+        return false;
+    };
+    let from = i32::from(mirror.from);
+    let within = crossing.wrapping_sub(from).wrapping_add(view[along]) as u32;
+    within < i32::from(mirror.to).wrapping_sub(from) as u32
+}
+
 impl Effects {
     /// `Esp_init_R`: an empty pool on a room's data.
     pub fn enter_room(&mut self, bank: Arc<Bank>) {
@@ -1671,6 +1696,17 @@ impl Effects {
                     self.behave(index, next, sca);
                 }
                 self.slots[index].ground = ground.height;
+            }
+            // `Esp_3B` (`0x4BCA10`): a burst of flame starts as `Esp_02` does,
+            // on a random first frame of its next block, and flares
+            // (`+0x1b` 2) for 10 to 13 ticks: the block it takes runs
+            // `Esp_3A` (the burning vines' in room 60A).
+            0x3b => {
+                self.next_block(index, true);
+                let count = u16::from(self.rnd() & 3) + 10;
+                let this = &mut self.slots[index];
+                this.generation = 2;
+                this.countdown = count;
             }
             // `Esp_3A`: a fire's flicker by `+0x1b`: flaring (2) a little
             // wider and taller each tick for `+0x42` ticks, then dying down
@@ -3503,9 +3539,13 @@ impl Effects {
     /// each effect in view takes a billboard for each of its frame's tiles
     /// from the draw's buffer, and one that wouldn't fit is gone. In a room
     /// with a mirror (`fg_status`'s `0x10000`) an effect needs room for its
-    /// reflection too. `Mirror_in_view` isn't ported, so the reflections
-    /// drawn aren't counted.
-    pub(crate) fn drop_past_buffer(&mut self, mirror: bool, in_view: impl Fn(i32, i32) -> bool) {
+    /// reflection too, and takes it where `mirror` ([`mirror_shows`]) has
+    /// its place in the mirror.
+    pub(crate) fn drop_past_buffer(
+        &mut self,
+        mirror: Option<&dyn Fn([i32; 3]) -> bool>,
+        in_view: impl Fn(i32, i32) -> bool,
+    ) {
         const DRAWN: u16 = FLAG_LIVE | FLAG_VISIBLE;
         let mut used = 0;
         for slot in self.slots.iter_mut().rev() {
@@ -3516,13 +3556,16 @@ impl Effects {
                 continue;
             };
             let tiles = usize::from(sprite.frame(slot.frame)[1]);
-            let [x, _, z] = slot.pos.map(i32::from);
-            if tiles == 0 || !in_view(x, z) {
+            let at = slot.pos.map(i32::from);
+            if tiles == 0 || !in_view(at[0], at[2]) {
                 continue;
             }
-            let needs = if mirror { tiles * 2 } else { tiles };
+            let needs = if mirror.is_some() { tiles * 2 } else { tiles };
             if used + needs < BILLBOARDS {
                 used += tiles;
+                if mirror.is_some_and(|shows| shows(at)) {
+                    used += tiles;
+                }
             } else {
                 slot.kill();
             }
@@ -4190,6 +4233,8 @@ pub(crate) mod tests {
             for _ in 0..30 {
                 effects.call(7, 0, 0x1000, 0, [0; 3], false).unwrap();
             }
+            let nothing = |_: [i32; 3]| false;
+            let mirror = mirror.then_some(&nothing as &dyn Fn([i32; 3]) -> bool);
             effects.drop_past_buffer(mirror, |x, _| x == 0);
             assert!(effects.slots[hidden].live());
             let live: Vec<usize> = (0..POOL_SIZE)
@@ -4716,6 +4761,154 @@ pub(crate) mod tests {
         let slot = effects.slots[slot];
         assert_eq!(slot.accel[0], 15);
         assert_eq!(slot.velocity[0], 150);
+    }
+
+    /// A full pool of kind 5, each slot's first frame holding `sprites`.
+    fn full_pool(sprites: u8) -> Effects {
+        let mut bank = bank_of(5, &[[0u8; BLOCK_LEN]]);
+        let sprite = Arc::get_mut(&mut bank)
+            .unwrap()
+            .sprites
+            .get_mut(&5)
+            .unwrap();
+        sprite.frames[0][1] = sprites;
+        sprite.frames[1][1] = 3;
+        let mut effects = Effects::default();
+        effects.enter_room(bank);
+        for _ in 0..POOL_SIZE {
+            effects.call(5, 0, 0x1000, 0, [0; 3], false).unwrap();
+        }
+        effects
+    }
+
+    fn drawn(effects: &Effects) -> Vec<usize> {
+        (0..POOL_SIZE)
+            .filter(|&index| effects.slots[index].flags != 0)
+            .collect()
+    }
+
+    #[test]
+    fn a_mirror_wants_room_for_each_slots_sprites_twice() {
+        // Nothing in the mirror: 75 slots take 375, and the next wants 10.
+        let mut effects = full_pool(5);
+        effects.drop_past_buffer(Some(&|_| false), |_, _| true);
+        assert_eq!(drawn(&effects), (21..POOL_SIZE).collect::<Vec<_>>());
+        // Everything in it: 37 slots take 370, the next would end at 380 and
+        // fits, and the one after wants 10 more than the 4 left.
+        let mut effects = full_pool(5);
+        effects.drop_past_buffer(Some(&|_| true), |_, _| true);
+        assert_eq!(drawn(&effects), (58..POOL_SIZE).collect::<Vec<_>>());
+        // Only the top slot in it: it takes 10, and 73 more take 365.
+        let mut effects = full_pool(5);
+        effects.slots[95].pos = [7, 0, 0];
+        effects.drop_past_buffer(Some(&|at| at[0] == 7), |_, _| true);
+        assert_eq!(drawn(&effects), (22..POOL_SIZE).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_mirror_shows_what_its_span_crosses_from_the_camera() {
+        use crate::scd2::host::Mirror;
+        // Across z at 1000, the camera at the origin: a place half way to it
+        // reflects to 1500 away, so the line to it crosses at two thirds of
+        // its x.
+        let mirror = Mirror {
+            axis: 0,
+            at: 1000,
+            from: -100,
+            to: 100,
+        };
+        let view = [0, 0, 0];
+        assert!(mirror_shows(view, mirror, [120, 0, 500]));
+        assert!(mirror_shows(view, mirror, [-150, 0, 500]));
+        assert!(
+            !mirror_shows(view, mirror, [150, 0, 500]),
+            "the span's end is outside"
+        );
+        assert!(!mirror_shows(view, mirror, [-152, 0, 500]));
+        assert!(
+            !mirror_shows(view, mirror, [0, 0, 1500]),
+            "behind the mirror"
+        );
+        // The camera's own place along the mirror moves the crossing with it.
+        assert!(mirror_shows([300, 0, 0], mirror, [-90, 0, 500]));
+        assert!(!mirror_shows([300, 0, 0], mirror, [300, 0, 500]));
+        // Across x, the same along z.
+        let mirror = Mirror { axis: 1, ..mirror };
+        assert!(mirror_shows(view, mirror, [500, 0, 120]));
+        assert!(!mirror_shows(view, mirror, [500, 0, 150]));
+        assert!(!mirror_shows(view, mirror, [1500, 0, 0]));
+        // A camera and a place both on the plane have no line to cross it.
+        assert!(!mirror_shows(
+            [0, 0, 1000],
+            Mirror { axis: 0, ..mirror },
+            [0, 0, 1000]
+        ));
+        assert!(!mirror_shows(
+            view,
+            Mirror { axis: 2, ..mirror },
+            [0, 0, 500]
+        ));
+    }
+
+    /// `Esp_3B` (`0x4BCA10`), a burning vine's burst in room 60A: the next
+    /// block from `Esp_02`'s random frame and then a draw of its own for how
+    /// long `Esp_3A` (`0x4BC8E0`), which that block runs, flares it: 10 to 13
+    /// ticks a little wider and taller, 2 or 3 dying down, a tick idle, gone.
+    #[test]
+    fn a_burst_of_flame_flares_for_a_drawn_while_and_dies_down() {
+        let mut first = [0u8; BLOCK_LEN];
+        first[0] = 0x3B;
+        first[11] = 1;
+        first[18..20].copy_from_slice(&0xb803u16.to_le_bytes());
+        first[22..24].copy_from_slice(&2u16.to_le_bytes());
+        let mut next = [0u8; BLOCK_LEN];
+        next[0] = 0x3A;
+        next[4..6].copy_from_slice(&0x1000u16.to_le_bytes());
+        next[6..8].copy_from_slice(&0x0800u16.to_le_bytes());
+        let mut effects = Effects::default();
+        effects.enter_room(bank_of(5, &[first, next]));
+        let slot = effects.call(5, 0, 0x1000, 0, [0; 3], false).unwrap();
+        let mut rnd = crate::zombie2::Rnd::default();
+        let mut expected = rnd;
+        let frame = expected.draw() % 3;
+        let flare = u16::from(expected.draw() & 3) + 10;
+        effects.random = rnd;
+        effects.behave(slot, 0x3B, None);
+        rnd = effects.random;
+        assert_eq!(rnd, expected, "one draw for the frame, one for the count");
+        let this = effects.slots[slot];
+        assert_eq!((this.anim, this.flags, this.frame), (0x3A, 0xB803, frame));
+        assert_eq!((this.generation, this.countdown), (2, flare));
+        assert_eq!(this.scale, [0x1000, 0x0800]);
+        assert!(ported(0x3A) && ported(0x3B));
+
+        let (mut width, mut height) = (0x1000u32, 0x0800u32);
+        for _ in 0..flare {
+            effects.behave(slot, 0x3A, None);
+            (width, height) = (width * 1010 / 1000, height * 1007 / 1000);
+        }
+        let this = effects.slots[slot];
+        assert_eq!(this.scale, [width as u16, height as u16]);
+        assert_eq!((this.generation, this.countdown), (2, 0));
+        // The flare's end draws how long it dies down for, and scales nothing.
+        let dying = u16::from(expected.draw() & 1) + 2;
+        effects.behave(slot, 0x3A, None);
+        assert_eq!(effects.random, expected);
+        let this = effects.slots[slot];
+        assert_eq!((this.generation, this.countdown), (1, dying));
+        assert_eq!(this.scale, [width as u16, height as u16]);
+        for _ in 0..dying {
+            effects.behave(slot, 0x3A, None);
+            (width, height) = (width * 880 / 1000, height * 800 / 1000);
+        }
+        assert_eq!(effects.slots[slot].scale, [width as u16, height as u16]);
+        // A tick on which it only notes that it is over, then it goes.
+        effects.behave(slot, 0x3A, None);
+        let this = effects.slots[slot];
+        assert_eq!((this.generation, this.live()), (0, true));
+        effects.behave(slot, 0x3A, None);
+        assert!(!effects.slots[slot].live());
+        assert_eq!(effects.random, expected, "no draw after the flare's end");
     }
 
     /// `Esp_tbl`'s `0x52` draws a turn for each ripple it starts, three, two,

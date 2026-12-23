@@ -1201,7 +1201,8 @@ end
 
 -- State 9, `FUN_004868d0`: kind 6 stays where it is, its head twisted
 -- (`+0x21c`, `+0x21e`) and its vines on command 9, breathing (`Size` from
--- 0x1000 to 0x1100 and back by 4 a tick, which isn't drawn). `+0x23d`
+-- 0x1000 to 0x1100 and back by 4 a tick, which the draw scales it by under
+-- `Be_flg`'s `0x800`). `+0x23d`
 -- keeps it there through its hits. Room 60E's `main_0C` would place one,
 -- but nothing calls it.
 local function rooted(e)
@@ -1233,6 +1234,7 @@ local function rooted(e)
         end
     end
     e:set_var(SIZE, size)
+    e:set_size(size)
     e:set_var(T23A, 1)
     e:set_var(T23B, 1)
     hit_hard(e)

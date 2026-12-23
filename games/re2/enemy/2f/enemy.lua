@@ -11,8 +11,8 @@
 -- one lashes the player who comes near. Its ivy's commands 0x44 to 0x46 send
 -- it to `Routine_0` 2's rise, melt and blowing off. A vine alone sways and
 -- lashes in `Routine_1` 9; a shot sends it back there, and the flame burns
--- it (`Routine_0` 3). `Size`, which the burn and the melt shrink, isn't
--- drawn.
+-- it (`Routine_0` 3). The burn and the melt shrink it (`Size`, which the
+-- draw scales the body by while `Be_flg`'s `0x800` is up).
 
 local INDEX <const> = 0 -- `+0x218`: which of its ivy's vines, from 0.
 local BITS <const> = 1 -- `+0x219`: the commands `+0x227` that are for it.
@@ -31,6 +31,12 @@ local KEPT_THREE <const> = 16 -- `+0x22e`: and its `Routine_3`.
 local SIZE <const> = 17 -- `Size`: a vine's scale as it burns or melts.
 local RGB <const> = 18 -- Its parts' `Poly_rgb` as last set, plus one.
 local BLOWN <const> = 19 -- `+0x230`: its parts were blown off.
+
+-- `Size`, for the routines that read it back and for the draw.
+local function shrink(e, size)
+    e:set_var(SIZE, size)
+    e:set_size(size)
+end
 
 -- `fg_room_enemy`'s bit for a vine alone that has burnt.
 local ROOM_BURNT <const> = 0x10
@@ -641,12 +647,12 @@ end
 -- `0x489b70`: `Routine_1` 4, command 0x45 (the acid): its parts 0x3F2F5F
 -- and row 2's burst at part 0, its clip 5 from a random frame unless it
 -- has fallen, and it shrinks by 0x20 a tick from 0x1000 to 0xA00, where it
--- stops. The shrink and its parts' drip at the end aren't drawn.
+-- stops. Its parts' drip at the end isn't drawn.
 local function melt(e)
     local two = e:routine(2)
     if two == 0 then
         e:set_routine(2, 1)
-        e:set_var(SIZE, 0x1000)
+        shrink(e, 0x1000)
         e:set_be_flg(e:be_flg() | 0x800)
         paint(e, 0x3F2F5F)
         part_effect(e, 0, 2)
@@ -664,7 +670,7 @@ local function melt(e)
         e:set_routine(2, 2)
         size = 0xA00
     end
-    e:set_var(SIZE, size)
+    shrink(e, size)
     if e:var(FALLEN) == 0 then
         e:joint(0x100)
     end
@@ -750,13 +756,13 @@ end
 -- or `alone`'s end): its fire's sound once a room (`fg_room_enemy`'s 0x10,
 -- which burns the others too), a burst of row 4 or 5 at its three parts
 -- every 12 ticks, and it shrinks by 0x20 a tick from 0x1000 to its end
--- (`Routine_0` 7), its parts darkening (`FUN_0048a1c0`). `Size` itself
--- isn't drawn: the script can't scale a body.
+-- (`Routine_0` 7), its parts darkening (`FUN_0048a1c0`). The bursts are
+-- called with `Be_flg`'s `0x800` down and follow the shrinking parts.
 local function burn(e)
     if e:routine(2) == 0 then
         e:set_routine(2, 1)
         e:set_be_flg(e:be_flg() | 0x800)
-        e:set_var(SIZE, 0x1000)
+        shrink(e, 0x1000)
         local a = e:rnd()
         local b = e:rnd()
         e:set_timer(0, 1)
@@ -784,10 +790,10 @@ local function burn(e)
     local size = e:var(SIZE) - 0x20
     if size < 0 then
         e:set_kind(e:kind() | 0x4000)
-        e:set_var(SIZE, 0)
+        shrink(e, 0)
         e:routines(7, 0, 0, 0)
     else
-        e:set_var(SIZE, size)
+        shrink(e, size)
     end
 end
 
@@ -805,7 +811,12 @@ local function hit_alone(e)
     end
 end
 
-local ROUTINES <const> = { [0] = init, main, falling, hit_alone }
+-- `0x489ec0`: `Routine_0` 7, a burnt vine's end: `Type`'s `0x4400` each tick.
+local function burnt(e)
+    e:set_kind(e:kind() | 0x4400)
+end
+
+local ROUTINES <const> = { [0] = init, main, falling, hit_alone, [7] = burnt }
 
 -- `Em_2F`.
 function update(e)
