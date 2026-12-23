@@ -1161,6 +1161,11 @@ impl UserData for Api {
             e.em().work().added_parts = parts as u32;
             Ok(())
         });
+        // The parts' `Be_flg |= 0x8000`: each in the cut's view by itself.
+        methods.add_method_mut("view_parts_alone", |_, e, parts: i64| {
+            e.em().work().own_view_parts |= parts as u32;
+            Ok(())
+        });
         // A copy of this tick's pose of a part into its `Workm`, as G2's
         // `FUN_00490060` makes for its claws before an `Esp_call` on them:
         // the draw would only write it after the move. With a point, the copy
@@ -7371,6 +7376,20 @@ mod tests {
             end
         ";
 
+        /// `Em10_Die`'s first tick (`Routine_2` 0) and `Em10_Scenario`'s
+        /// (`Routine_1` 0) give parts 3, 4, 6, 7 and 8 `Be_flg`'s 0x8000.
+        #[test]
+        fn a_dead_zombies_legs_and_head_draw_by_their_own_place() {
+            let alone = |routine: &str| {
+                let log = "w.alone = 0; function e:view_parts_alone(v) w.alone = v end";
+                tick(&format!("{log}; w.r = {{ [0] = {routine} }}"), "w.alone")
+            };
+            assert_eq!(alone("3, 2, 0, 0"), [0x1D8]);
+            assert_eq!(alone("3, 2, 1, 0"), [0]);
+            assert_eq!(alone("7, 0, 0, 0"), [0x1D8]);
+            assert_eq!(alone("7, 1, 0, 0"), [0]);
+        }
+
         /// One tick of the script on [`STUB`] after `setup`, then `result`'s
         /// values.
         pub(super) fn tick(setup: &str, result: &str) -> Vec<i64> {
@@ -8274,6 +8293,15 @@ mod tests {
         /// a licker on the floor, hit by `weapon`: `(Damage_no, the draws,
         /// the effects' kind, row and size, +0x233 and +0x23c's callback)`.
         fn licker_hit(script: &str, weapon: u8) -> (i64, i64, Vec<Vec<i64>>, i64, i64) {
+            let globals = licker_tick(script, 2, weapon, 0x808080).globals();
+            let r: Vec<i64> = globals.get("R").unwrap();
+            (r[0], r[1], globals.get("E").unwrap(), r[2], r[3])
+        }
+
+        /// `licker_hit`'s tick in `Routine_0` `zero`, its first part's colour
+        /// `rgb`: `RGB` has each `set_part_rgb` by part, `ALONE` the parts of
+        /// `view_parts_alone`.
+        fn licker_tick(script: &str, zero: u8, weapon: u8, rgb: u32) -> mlua::Lua {
             let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
             let licker: mlua::Table = lua
                 .load(include_str!("../../games/re2/lib/licker.lua"))
@@ -8282,9 +8310,9 @@ mod tests {
             lua.globals().set("LICKER", licker).unwrap();
             lua.globals().set("WEAPON", weapon).unwrap();
             lua.load(format!(
-                "local w = {{ r = {{ [0] = 2, WEAPON, 0, 0 }}, vars = {{}}, be = 0, flags = 0,
+                "local w = {{ r = {{ [0] = {zero}, WEAPON, 0, 0 }}, vars = {{}}, be = 0, flags = 0,
                      damage_no = 0xFF, drawn = 0 }}
-                 E = {{}}
+                 E, RGB, ALONE = {{}}, {{}}, 0
                  local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
                  function e:routine(i) return w.r[i] end
                  function e:set_routine(i, v) w.r[i] = v end
@@ -8305,6 +8333,9 @@ mod tests {
                  function e:joint() return false end
                  function e:cdir_player() return false end
                  function e:tongue_owner() return -1 end
+                 function e:part_rgb() return {rgb} end
+                 function e:set_part_rgb(part, rgb) RGB[part + 1] = rgb end
+                 function e:view_parts_alone(parts) ALONE = parts end
                  local function require() return LICKER end
                  {script}
                  update(e)
@@ -8312,8 +8343,36 @@ mod tests {
             ))
             .exec()
             .unwrap();
-            let r: Vec<i64> = lua.globals().get("R").unwrap();
-            (r[0], r[1], lua.globals().get("E").unwrap(), r[2], r[3])
+            lua
+        }
+
+        /// The end of `FUN_004671f0` and `FUN_0046df50`: `FUN_0046b840` takes
+        /// 0x16 parts to 0x484848 for weapons 0xA, 0xE, 0x10, 0x11 and 0x13,
+        /// and to 0x585858 for 0xB unless the first one's red is 0x48. Death
+        /// (`FUN_0046ed90`) has all of them draw by their own place.
+        #[test]
+        fn fire_sparks_and_acid_darken_a_licker() {
+            for script in [
+                include_str!("../../games/re2/enemy/22/enemy.lua"),
+                include_str!("../../games/re2/enemy/24/enemy.lua"),
+            ] {
+                let rgb = |weapon, first| -> Vec<u32> {
+                    let lua = licker_tick(script, 2, weapon, first);
+                    assert_eq!(lua.globals().get::<u32>("ALONE").unwrap(), 0);
+                    lua.globals().get("RGB").unwrap()
+                };
+                for weapon in 2..=0x13 {
+                    let expected = match weapon {
+                        0xA | 0xE | 0x10 | 0x11 | 0x13 => vec![0x484848; 0x16],
+                        0xB => vec![0x585858; 0x16],
+                        _ => vec![],
+                    };
+                    assert_eq!(rgb(weapon, 0x808080), expected, "weapon {weapon:#x}");
+                }
+                assert_eq!(rgb(0xB, 0x484848), [], "acid on a burnt one");
+                let dead = licker_tick(script, 3, 2, 0x808080).globals();
+                assert_eq!(dead.get::<u32>("ALONE").unwrap(), 0x3F_FFFF);
+            }
         }
 
         /// `FUN_00467040` (and `Em_24`'s `FUN_0046ddc0`) by the bytes of its

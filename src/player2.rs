@@ -585,6 +585,10 @@ pub struct Work {
     /// The parts whose `Attribute` has 2, by bit: `MarniSortEmdGallery` adds
     /// their polygons to the frame (`0x200000`), so a black one doesn't show.
     pub added_parts: u32,
+    /// The parts whose `Be_flg` has `0x8000`, by bit: each draws by whether
+    /// its own place is in the cut's view, not the body's. A dead zombie's
+    /// legs and head and every part of a dead licker are so.
+    pub own_view_parts: u32,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
     /// down every tick, 7 again after 0. A script that makes the work a
@@ -1250,9 +1254,9 @@ pub fn set_part_flags(work: &mut Work, part: u8, flags: u16) {
 ///   `5` instead, whatever the script says.
 /// - Case 2 writes the low word of `Be_flg`, whose bit 0 has `Joint_trans2`
 ///   transform and draw the part. The original writes the whole word, which
-///   also clears the `0x8`, `0x10`, `0x20` and `0x9000` bits; arklay keeps
-///   bit 0, as [`Work::hidden_parts`], and `0x4000`, as
-///   [`Work::unseen_parts`].
+///   also clears the `0x8`, `0x10`, `0x20` and `0x1000` bits; arklay keeps
+///   bit 0, as [`Work::hidden_parts`], `0x4000`, as [`Work::unseen_parts`],
+///   and `0x8000`, as [`Work::own_view_parts`].
 /// - Case 3 writes `Be_flg`'s high word, which nothing that draws reads
 ///   (`ko_joint_trans2` takes the low word only), so it has no field here.
 /// - Cases 4 to 6 write the part's `Cdir_x/y/z`, which the animated path never
@@ -1296,6 +1300,11 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
                 work.unseen_parts &= !bit;
             } else {
                 work.unseen_parts |= bit;
+            }
+            if value as u16 & 0x8000 == 0 {
+                work.own_view_parts &= !bit;
+            } else {
+                work.own_view_parts |= bit;
             }
         }
         _ => {}
@@ -1527,6 +1536,7 @@ impl Default for Work {
             hidden_parts: 0,
             unseen_parts: 0,
             added_parts: 0,
+            own_view_parts: 0,
             root_turn: 0,
             parts_at: None,
             parts_angle: 0,

@@ -20143,20 +20143,39 @@ fn re2_computer_strings(pack: &Pack) -> Option<game::computer2::Strings> {
 /// (`flung`) draw. `Be_flg`'s `0x4000` ([`crate::player2::Work::unseen_parts`]) is
 /// tested where `ko_joint_trans2` submits a part's polygons, so it holds for
 /// a part on the skeleton, off it or out of the view alike; but `Jh_sort`
-/// draws a skin's part (`skin`), which has it, all the same.
+/// draws a skin's part (`skin`), which has it, all the same. A part with
+/// `0x8000` ([`crate::player2::Work::own_view_parts`]) draws whether the body is in the
+/// view or not, unless it is out of it itself (`out_of_view`).
 fn re2_undrawn_parts(
     work: &crate::player2::Work,
     detached: u32,
     flung: u32,
     skin: u32,
-    in_view: bool,
+    (in_view, out_of_view): (bool, u32),
 ) -> u32 {
+    let off = work.hidden_parts & !detached;
     let hidden = if in_view {
-        work.hidden_parts & !detached
+        off
     } else {
-        !flung
+        !(flung | work.own_view_parts & !off)
     };
-    hidden | (work.unseen_parts & !skin)
+    hidden | out_of_view | (work.unseen_parts & !skin)
+}
+
+/// The parts `ko_joint_trans2` finds out of the cut's view by their own place
+/// (`Hit_ck_point4` on the `Workm`), which it asks for those with `Be_flg`'s
+/// `0x8000` alone.
+fn re2_parts_out_of_view(
+    work: &crate::player2::Work,
+    joints: &[anim::Mat4x3],
+    in_cut_view: impl Fn(i32, i32) -> bool,
+) -> u32 {
+    let parts = joints.iter().enumerate().take(32);
+    parts
+        .filter(|&(part, joint)| {
+            work.own_view_parts & (1 << part) != 0 && !in_cut_view(joint.t[0], joint.t[2])
+        })
+        .fold(0, |out, (part, _)| out | 1 << part)
 }
 
 /// A character's mesh with the parts its script has shaped (`e:morph`), as
@@ -26415,8 +26434,12 @@ fn render_frame_on(
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
         let skin = re2_character_skin(character.id, character.work.kind, detached);
         let skin_part = skin.as_ref().map_or(0, crate::joint_skin::Skin::part_bit);
+        let out_of_view = re2_parts_out_of_view(&character.work, &joints, |x, z| {
+            debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(true)
+        });
+        let hidden_view = (in_view, out_of_view);
         let mut hidden_parts =
-            re2_undrawn_parts(&character.work, detached, flung, skin_part, in_view);
+            re2_undrawn_parts(&character.work, detached, flung, skin_part, hidden_view);
         tween.joints(
             tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
             &mut joints,
@@ -28106,21 +28129,48 @@ mod tests {
         let claw = 1 << 7 | 1 << 8;
         let mut work = crate::player2::Work::default();
         work.hidden_parts = 1 << 2 | 1 << 7;
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, true), 1 << 2);
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, false), !claw);
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, (true, 0)), 1 << 2);
+        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, (false, 0)), !claw);
         work.unseen_parts = 0x1F0;
         assert_eq!(
-            re2_undrawn_parts(&work, claw, claw, 0, true),
+            re2_undrawn_parts(&work, claw, claw, 0, (true, 0)),
             1 << 2 | 0x1F0
         );
-        assert_eq!(re2_undrawn_parts(&work, claw, claw, 0, false), u32::MAX);
+        assert_eq!(
+            re2_undrawn_parts(&work, claw, claw, 0, (false, 0)),
+            u32::MAX
+        );
         // A skin's part draws though it is unseen, when it isn't off.
         let skin = 1 << 4 | 1 << 2;
         assert_eq!(
-            re2_undrawn_parts(&work, claw, claw, skin, true),
+            re2_undrawn_parts(&work, claw, claw, skin, (true, 0)),
             1 << 2 | 0x1E0
         );
     }
+
+    /// `Joint_trans2` (0x4C0CE0) sends a part with `Be_flg`'s 0x8000 to
+    /// `ko_joint_trans2` out of the view as in it, and that leaves it out
+    /// when `Hit_ck_point4` has its own `Workm` out of the view.
+    #[test]
+    fn a_dead_bodys_parts_draw_by_their_own_place() {
+        let mut work = crate::player2::Work::default();
+        work.hidden_parts = 1 << 3;
+        crate::player2::set_part_flags(&mut work, 1, 0x8001);
+        crate::player2::set_part_flags(&mut work, 2, 0x8001);
+        work.own_view_parts |= 1 << 3;
+        let at = |x| anim::Mat4x3 {
+            t: [x, 0, 0],
+            ..Default::default()
+        };
+        let joints = [at(100), at(100), at(-100), at(-100)];
+        let out = re2_parts_out_of_view(&work, &joints, |x, _| x < 0);
+        assert_eq!(out, 1 << 1);
+        assert_eq!(re2_undrawn_parts(&work, 0, 0, 0, (true, out)), 0b1010);
+        assert_eq!(re2_undrawn_parts(&work, 0, 0, 0, (false, out)), !(1 << 2));
+        crate::player2::set_part_flags(&mut work, 1, 1);
+        assert_eq!(re2_parts_out_of_view(&work, &joints, |x, _| x < 0), 0);
+    }
+
     use crate::pack::PackWriter;
     use sdl3_sys::scancode::{
         SDL_SCANCODE_0, SDL_SCANCODE_1, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_C, SDL_SCANCODE_DOWN,

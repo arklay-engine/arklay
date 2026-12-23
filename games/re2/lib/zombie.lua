@@ -1612,6 +1612,10 @@ local DIES <const> = (function()
     return rows
 end)()
 
+-- The parts of a dead body the original draws by where they are, not by where the body
+-- is: both legs from the knee down, and the head (`Be_flg |= 0x8000`).
+local DEAD_VIEW_PARTS <const> = 1 << 3 | 1 << 4 | 1 << 6 | 1 << 7 | 1 << 8
+
 -- `Em10_Die`.
 local function em10_die(e)
     if not has_flag(e, FLAG_COUNTED) then
@@ -1620,6 +1624,9 @@ local function em10_die(e)
     end
     e:let_go()
     drop_flag(e, FLAG_NECK_STILL)
+    if e:routine(2) == 0 then
+        e:view_parts_alone(DEAD_VIEW_PARTS)
+    end
     if e:kind() & 1 ~= 0 then
         die_crawling(e)
     elseif has_flag(e, FLAG_RISING) then
@@ -1812,6 +1819,7 @@ local function em10_corpse(e)
         e:set_speed_x(0)
         e:set_var(FLOAT, 0)
         e:set_died()
+        e:view_parts_alone(DEAD_VIEW_PARTS)
         if e:rnd() % 3 ~= 0 then
             e:set_routine(1, 8)
             return

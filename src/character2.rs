@@ -1644,6 +1644,7 @@ fn set_enemy_work(
                 // last life left them.
                 character.work.hidden_parts = 0;
                 character.work.unseen_parts = 0;
+                character.work.own_view_parts = 0;
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
