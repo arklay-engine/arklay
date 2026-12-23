@@ -468,7 +468,7 @@ fn select_cues_follow_the_input_edges() {
 fn white(screen: &LuaScreen) -> Option<u8> {
     match screen.overlay() {
         Some((FadeColor::White, alpha)) => Some(alpha),
-        Some((FadeColor::Black, _)) => panic!("expected a white overlay"),
+        Some(_) => panic!("expected a white overlay"),
         None => None,
     }
 }

@@ -372,14 +372,14 @@ impl Default for PlStash {
 /// What a script did to a fade.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FadeWrite {
-    Set { kind: u8, add: i16 },
+    Set { kind: u8, mask: u8, add: i16 },
     Adjust(i16),
 }
 
 impl FadeWrite {
     pub fn apply(self, fade: &mut crate::transition::Fade) {
         match self {
-            Self::Set { kind, add } => fade.set_scripted(kind, add),
+            Self::Set { kind, mask, add } => fade.set_scripted(kind, mask, add),
             Self::Adjust(state) => fade.set_state(state),
         }
     }
@@ -4108,6 +4108,7 @@ impl Host for GameHost<'_> {
                 at(0) as u8,
                 FadeWrite::Set {
                     kind: at(1) as u8,
+                    mask: at(2) as u8,
                     add: at(3) as i16,
                 },
             ),
@@ -7054,6 +7055,27 @@ mod tests {
         assert!(!game.re2.flag(ROOM_BANK, 33));
         game.re2.sce_work_clr();
         assert!(game.re2.flag(ROOM_BANK, 33));
+    }
+
+    #[test]
+    fn sce_fade_set_gives_a_fade_its_type_mask_and_step() {
+        let mut game = GameState::default();
+        exec(&mut game, "sce_fade_set", &[1, 3, 5, 256]);
+        exec(&mut game, "sce_fade_adjust", &[1, 32 << 7]);
+        let overlay = game.re2.fades[0].overlay().unwrap();
+        assert_eq!(overlay.alpha, 32);
+        let tile = crate::transition::FadeTile { kind: 3, mask: 5 };
+        assert_eq!(overlay.color, crate::transition::FadeColor::Tile(tile));
+        game.re2.fades[0].tick();
+        assert_eq!(game.re2.fades[0].overlay().unwrap().alpha, 34);
+        // Fade 0 waits for the end of the tick.
+        exec(&mut game, "sce_fade_set", &[0, 1, 6, -128]);
+        let write = FadeWrite::Set {
+            kind: 1,
+            mask: 6,
+            add: -128,
+        };
+        assert_eq!(game.re2.screen_fades, [write]);
     }
 
     /// `Sce_fade_adjust`'s holds: the lit rooms of stage 6 under

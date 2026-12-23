@@ -152,11 +152,11 @@ impl GameSession {
                             .push(crate::scd2::host::SoundRequest::new(id, [0; 3]));
                     }
                 }
-                Effect::FadeClear => self
-                    .game
-                    .re2
-                    .screen_fades
-                    .push(FadeWrite::Set { kind: 2, add: 0 }),
+                Effect::FadeClear => self.game.re2.screen_fades.push(FadeWrite::Set {
+                    kind: 2,
+                    mask: 7,
+                    add: 0,
+                }),
                 Effect::Fade(level) => self.game.re2.screen_fades.push(FadeWrite::Adjust(level)),
                 Effect::End => {
                     let re2 = &mut self.game.re2;
