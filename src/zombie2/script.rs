@@ -2330,6 +2330,16 @@ impl UserData for Api {
                 .unwrap_or([0; 3]);
             Ok((r[0], r[1], r[2]))
         });
+        // The same set, which the next `Joint_move`'s blend starts from.
+        methods.add_method_mut(
+            "set_part_rot",
+            |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
+                e.em()
+                    .mover
+                    .set_part_rotation(part, [x, y, z].map(|axis| axis as i16));
+                Ok(())
+            },
+        );
         methods.add_method_mut("partner", |_, e, ()| Ok(e.em().world.partner));
         methods.add_method_mut("l_spl", |_, e, ()| Ok(e.em().world.l_spl));
         methods.add_method_mut("dir_spl", |_, e, ()| Ok(e.em().world.dir_spl));
@@ -11886,6 +11896,7 @@ mod tests {
                  function e:move_no() return w.move_no or 0 end
                  function e:distance() return w.distance or 99999 end
                  function e:rot_apply() return 0, 0, 0 end
+                 function e:part_rot() return 1, 2, 3 end
                  {}",
                 include_str!("../../games/re2/enemy/3a/enemy.lua")
             )
@@ -11950,6 +11961,34 @@ mod tests {
                     "clip(4,0,15)"
                 ]
             );
+        }
+
+        /// A heavy hit's wings beat for twelve ticks (`FUN_004afc50`), from
+        /// the beat's start whatever step the last hit's left (`+0x21f`):
+        /// `FUN_004afde0`'s angles on parts 3 and 4, the other way on 5 and 6
+        /// (`FUN_004afcb0`), with no yaw and the clip's roll.
+        #[test]
+        fn a_heavy_hit_beats_the_wings_twelve_times() {
+            let setup = "w.r = { [0] = 2, 6, 0, 0 } w.vars = { [3] = 1, [34] = 2 }";
+            let (lua, log) = run(&moth(), setup, 14, &["set_part_rot"]);
+            assert_eq!(
+                log[..4],
+                [
+                    "set_part_rot(3,-256,0,3)",
+                    "set_part_rot(5,256,0,3)",
+                    "set_part_rot(4,-256,0,3)",
+                    "set_part_rot(6,256,0,3)"
+                ]
+            );
+            let angles: Vec<i32> = log
+                .iter()
+                .skip(1)
+                .step_by(4)
+                .map(|call| call.split(',').nth(1).unwrap().parse().unwrap())
+                .collect();
+            let cycle = [0x100, 0x300, 0x100, -0x100];
+            assert_eq!(angles, cycle.repeat(3));
+            assert_eq!(eval::<i64>(&lua, "return w.vars[3]"), 1, "0x80 is down");
         }
 
         /// `FUN_004af540` on the floor: the blood and sound 6, then clip 7;

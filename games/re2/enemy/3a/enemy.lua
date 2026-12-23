@@ -58,7 +58,7 @@ local SAME <const> = 28 -- `+0x242`: the hops in a row that came down where they
 local B243 <const> = 29 -- `+0x243`: a short rest.
 local B23B <const> = 30 -- `+0x23b`: 1 keeps the next hit's sound off.
 local BEATS <const> = 31 -- `+0x219`: the wings' beats left.
-local WING_A <const> = 32 -- `+0x21a`: the wings' fold, a word.
+local WING_A <const> = 32 -- `+0x21a`: the wings' angle as they beat, a word.
 local WING_B <const> = 33 -- `+0x21c`.
 local BEAT <const> = 34 -- `+0x21f`: the beat's step.
 local FADE <const> = 35 -- `+0x231`: the body's shadow fade's step.
@@ -1324,6 +1324,7 @@ local function hit_heavy_start(e)
     if e:var(HELD) == 0 then
         e:set_var(FLAGS, e:var(FLAGS) | 0x80)
         e:set_var(WINGS, 0)
+        e:set_var(BEAT, 0)
         e:clip(3, 0, 0)
         e:joint(0x100)
         e:routines(1, 0, 0, 0)
@@ -1781,8 +1782,56 @@ end
 
 local STATES <const> = { [0] = init, [1] = move, [2] = hit, [3] = die, [7] = dead }
 
+-- `FUN_004afde0`: the wings' angle for the beat's step, from -0x100 up to
+-- 0x300 and down again by 0x200 a tick.
+local function beat(e)
+    local step = e:var(BEAT)
+    local angle = step == 0 and -0x100 or e:var(WING_A)
+    if step == 2 then
+        angle = angle - 0x200
+        if angle < -0xFF then
+            step, angle = 1, -0x100
+        end
+    else
+        step, angle = 1, angle + 0x200
+        if angle > 0x2FF then
+            step, angle = 2, 0x300
+        end
+    end
+    e:set_var(BEAT, step)
+    e:set_var(WING_A, angle)
+    e:set_var(WING_B, angle)
+end
+
+-- `FUN_004afcb0`: a wing's part at an angle and the part two on, its other
+-- half, at the opposite, their yaw cleared and their roll kept.
+local function wing(e, part, angle)
+    local _, _, roll = e:part_rot(part)
+    e:set_part_rot(part, -angle, 0, roll)
+    _, _, roll = e:part_rot(part + 2)
+    e:set_part_rot(part + 2, angle, 0, roll)
+end
+
+-- `funcs_4AFC39`, by `WINGS`: 0 beats for twelve ticks (`FUN_004afc50`), 1
+-- until something stops it (`FUN_004afd30`). Nothing sets 2, `FUN_004afd70`.
+local function beat_wings(e)
+    local twelve = e:var(WINGS) == 0
+    if twelve and e:var(BEAT) == 0 then
+        e:set_var(BEATS, 12)
+    end
+    beat(e)
+    if twelve then
+        e:set_var(BEATS, (e:var(BEATS) - 1) & 0xFF)
+        if e:var(BEATS) == 0 then
+            e:set_var(FLAGS, e:var(FLAGS) & 0x7F)
+        end
+    end
+    wing(e, 3, e:var(WING_A))
+    wing(e, 4, e:var(WING_B))
+end
+
 -- `FUN_004afbf0`: the scales a shedding moth drops on its odd ticks, and the
--- wings' beat, which isn't ported.
+-- wings' beat while `FLAGS` has its 0x80.
 local function shed(e)
     local left = e:var(SHED)
     if left ~= 0 then
@@ -1791,6 +1840,9 @@ local function shed(e)
         if e:var(FLAGS) & 1 ~= 0 and left & 1 ~= 0 then
             effect_at_point(e, 3, e:rnd() & 7)
         end
+    end
+    if e:var(FLAGS) & 0x80 ~= 0 then
+        beat_wings(e)
     end
 end
 

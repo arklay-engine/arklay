@@ -470,6 +470,14 @@ function Re2EnemyApi:part_rot(part) end
 ---@param z integer
 function Re2EnemyApi:turn_part(part, x, y, z) end
 
+---Set a part's own rotation (`+0x68`) for this tick's draw. The clip's next
+---step blends from it, or replaces it.
+---@param part integer The part index. Nothing happens without a pose of it.
+---@param x integer Each truncated to 16 bits.
+---@param y integer
+---@param z integer
+function Re2EnemyApi:set_part_rot(part, x, y, z) end
+
 ---Compose every part's `Workm` from the root on this tick's pose, whole,
 ---whatever the draw scales or hides (as `Em37_trans` does for a tentacle of
 ---G5 before the draw). `e:drawn_part_point` and `e:part_local` read them
