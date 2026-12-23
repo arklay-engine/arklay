@@ -1,0 +1,5 @@
+# exdoor_clear.txt with the key while PRESS ANY BUTTON is lit
+364 action
+368
+890 action
+894

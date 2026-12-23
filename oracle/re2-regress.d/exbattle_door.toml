@@ -25,6 +25,25 @@ frame_stride = 8
 frame_max_mean = 0.4
 record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F06:12856:-1800:-17224:2048 --life 200"
 
+# The same with the key while PRESS ANY BUTTON is lit: `Ex_trans_mv04` prints it before it takes the key, so it stays in the
+# picture held to the load (ticks 890 to 894)
+[[run]]
+name = "exdoor_clear_f06_lit"
+room = "F06"
+character = 0
+sound = false
+ticks = 1000
+setup_script = "exdoor_clear_f06.lua"
+input = "exdoor_clear_lit.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,exd,ext"
+expect = "match"
+requires = ["exd[4] == 128", "room == 5:4", "ext[0] > 0"]
+frames = [344, 999]
+frame_stride = 1
+frame_windows = [[880, 894, 0.7]]
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F06:12856:-1800:-17224:2048 --life 200"
+
 # The same with sound: `Xa_play`'s stage-clear line holds `fg_status`'s 0x20 and `Ex_trans_mv03` waits for it before
 # the next room's go-ahead (silent, the bit is never up), and the door's cues play. The line's length in ticks is the
 # recording's own (`voice_from_ref`).
