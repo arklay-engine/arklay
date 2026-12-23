@@ -46,7 +46,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-19720, 0, -22800], angle = 150, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
+setup = { pos = [-15960, 0, -22800], angle = 0, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 5:0"]
 record = "--rush 328 --warp 500:-15960:0:-22800:0:0"
 expect = { tick = 344, fields = ["cam"], note = "cam: ref=1 ark=0" }
@@ -65,7 +65,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-19720, 0, -22800], angle = 150, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
+setup = { pos = [-20760, 0, -22560], angle = 3072, health = 200, rnd = 6114, camera = 1, enemy_dest = [[0, -19720, -22800]], enemy_speed = [[0, -2258, 129, -451]] }
 requires = ["room == 5:0"]
 record = "--rush 328 --warp 500:-20760:0:-22560:3072:1"
 expect = "match"
@@ -1569,7 +1569,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-5268, 0, -6102], angle = 2385, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 3902, -3011], [1, -5160, -6120], [2, 4096, 0], [3, 4096, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 0, 534, 0], [3, 0, 534, 0]] }
+setup = { pos = [-5160, 0, -6120], angle = 2385, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 3902, -3011], [1, -5160, -6120], [2, 4096, 0], [3, 4096, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 0, 534, 0], [3, 0, 534, 0]] }
 requires = ["room == 5:8"]
 record = "--start claire --rush 328 --warp 508:-5160:0:-6120:2385:8"
 expect = "match"
@@ -1588,7 +1588,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-3585, 0, -6118], angle = 3419, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 3902, -3011], [1, -3600, -6120], [2, 4096, 0], [3, 4096, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 0, 534, 0], [3, 0, 534, 0]] }
+setup = { pos = [-3600, 0, -6120], angle = 3419, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 3902, -3011], [1, -3600, -6120], [2, 4096, 0], [3, 4096, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 0, 534, 0], [3, 0, 534, 0]] }
 requires = ["room == 5:8"]
 record = "--start claire --rush 328 --warp 508:-3600:0:-6120:3419:8"
 expect = "match"
@@ -1611,7 +1611,7 @@ setup = { pos = [-21480, 0, -1080], angle = 3054, health = 200, rnd = 6114, came
 requires = ["room == 5:8"]
 record = "--start claire --rush 328 --warp 508:-21480:0:-1080:3054:6"
 expect = "match"
-frame_mean = 0.27
+frame_mean = 0.22
 reached = "yes"
 
 [[run]]
@@ -1641,7 +1641,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-5237, 0, -6055], angle = 2330, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 3902, -3011], [1, -5040, -6120], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 2049, 0, 7022], [3, -580, 0, -1028]] }
+setup = { pos = [-5040, 0, -6120], angle = 2330, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 3902, -3011], [1, -5040, -6120], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 2049, 0, 7022], [3, -580, 0, -1028]] }
 requires = ["room == 5:8"]
 record = "--rush 328 --warp 508:-5040:0:-6120:2330:8"
 expect = "match"
@@ -1658,7 +1658,7 @@ input_shift = 344
 ticks = 644
 frames = [344, 643]
 frame_stride = 32
-setup = { pos = [-3486, 0, -6103], angle = 3419, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 3902, -3011], [1, -3600, -6120], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 2049, 0, 7022], [3, -580, 0, -1028]] }
+setup = { pos = [-3600, 0, -6120], angle = 3419, health = 200, rnd = 6114, camera = 8, enemy_dest = [[0, 3902, -3011], [1, -3600, -6120], [2, 0, 0], [3, 0, 0]], enemy_speed = [[0, -27, 724, -465], [1, -22461, 0, -19391], [2, 2049, 0, 7022], [3, -580, 0, -1028]] }
 requires = ["room == 5:8"]
 record = "--rush 328 --warp 508:-3600:0:-6120:3419:8"
 expect = "match"
@@ -1679,7 +1679,7 @@ setup = { pos = [-21480, 0, -1200], angle = 3057, health = 200, rnd = 6114, came
 requires = ["room == 5:8"]
 record = "--rush 328 --warp 508:-21480:0:-1200:3057:6"
 expect = "match"
-frame_mean = 0.29
+frame_mean = 0.24
 reached = "yes"
 
 [[run]]
