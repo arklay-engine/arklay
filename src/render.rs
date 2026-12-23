@@ -4864,6 +4864,56 @@ impl Camera {
         Some([sx as i32, sy as i32])
     }
 
+    /// RE 2's `Sp_matrix`, its Y down the screen: the matrix of a camera that
+    /// holds one ([`Camera::stored`]), or what `Set_view` makes of the
+    /// camera's points ([`Camera::from_set_view`]), which isn't quite
+    /// [`Camera::from_points_rolled`]'s.
+    pub(crate) fn set_view(&self) -> crate::player2::Matrix {
+        let camera = match self.stored {
+            Some(_) => *self,
+            None => Self::from_set_view(self.from, self.look_at, self.fov),
+        };
+        let [right, up, ahead] = camera.view;
+        crate::player2::Matrix {
+            m: [right, up.map(i32::wrapping_neg), ahead].map(|row| row.map(|entry| entry as i16)),
+            t: [
+                camera.trans[0],
+                camera.trans[1].wrapping_neg(),
+                camera.trans[2],
+            ],
+        }
+    }
+
+    /// `RotTransPers` (`0x451190`), which RE2's effects are placed by, of
+    /// `point` through `view` ([`Camera::set_view`], or a matrix composed on
+    /// it): the centre is added before the truncation, a point at the eye
+    /// divides by 1, one behind it is turned over by its negative depth and
+    /// drawn all the same, and the place is kept in shorts. Beside it is the
+    /// view Z.
+    pub(crate) fn rot_trans_pers(
+        &self,
+        view: &crate::player2::Matrix,
+        point: [i32; 3],
+    ) -> ([i32; 2], i32) {
+        let [vx, vy, vz] = std::array::from_fn(|row| {
+            let sum: i32 = (0..3)
+                .map(|k| i32::from(view.m[row][k]) * i32::from(point[k] as i16))
+                .sum();
+            (sum >> 12).wrapping_add(view.t[row])
+        });
+        let vz = if vz == 0 { 1 } else { vz };
+        // `__ftol` of a float the original's `short` then cuts. The product
+        // comes before the division, as it does there: the other way round
+        // rounds some whole pixels down.
+        let place = |v: i32, centre: i32, shake: i32| {
+            let from_centre = f64::from(v) * f64::from(self.fov) / f64::from(vz);
+            i32::from((from_centre + f64::from(centre)) as i32 as i16) + shake
+        };
+        let [shake_x, shake_y] = self.screen;
+        let place = [place(vx, CENTER_X, shake_x), place(vy, CENTER_Y, shake_y)];
+        (place, vz)
+    }
+
     /// [`Camera::project`] without the truncation: the screen position at
     /// sub-pixel precision, for a renderer drawing above 320x240.
     pub fn project_exact(&self, world: [i32; 3]) -> Option<[f32; 2]> {
@@ -5303,7 +5353,8 @@ pub struct EffectQuad {
     pub corners: Option<[[i32; 2]; 4]>,
     /// Per-channel tint record multiplier.
     pub tint: [u8; 3],
-    /// `0x00` opaque or `0x80` half blend.
+    /// The texels' weight in 256ths, for a blend and for
+    /// [`EffectBlend::Add`]; `0x00` opaque, or added whole.
     pub blend: u8,
     /// `[top, height]` of the texture the original samples, in page rows: a
     /// weapon sheet is its own `256 x height` texture cut from the page at
@@ -7622,6 +7673,55 @@ mod tests {
     fn synthetic_triangle_render_matches_golden_hash() {
         let framebuffer = render_triangle(false);
         assert_eq!(fnv1a(&framebuffer.rgba), 9_570_522_492_068_598_149);
+    }
+
+    #[test]
+    fn rot_trans_pers_truncates_past_the_centre_and_turns_what_is_behind_over() {
+        let camera = straight_camera();
+        let view = crate::player2::Matrix {
+            m: [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]],
+            t: [0; 3],
+        };
+        assert_eq!(
+            camera.rot_trans_pers(&view, [0, 0, 1000]),
+            ([160, 120], 1000)
+        );
+        // Half a pixel to either side of the centre: 160.5 and 159.5.
+        let half = 1000 / (2 * camera.fov);
+        let ([right, _], _) = camera.rot_trans_pers(&view, [half, 0, 1000]);
+        let ([left, _], _) = camera.rot_trans_pers(&view, [-half, 0, 1000]);
+        assert_eq!([left, right], [159, 160]);
+        // The product comes first: -119 exactly, which a division before it
+        // would make a little more than.
+        let wide = Camera { fov: 700, ..camera };
+        assert_eq!(wide.rot_trans_pers(&view, [-102, 0, 600]).0[0], 41);
+        // Inside the near plane, and at the eye and behind it.
+        let ([x, _], z) = camera.rot_trans_pers(&view, [10, 0, 10]);
+        assert_eq!((x, z), (160 + camera.fov, 10));
+        assert_eq!(
+            camera.rot_trans_pers(&view, [1, 0, 0]).0[0],
+            160 + camera.fov
+        );
+        let ([x, _], z) = camera.rot_trans_pers(&view, [10, 0, -10]);
+        assert_eq!((x, z), (160 - camera.fov, -10));
+    }
+
+    /// `Set_view` for 3000 across, 4000 along and 12000 down. The square
+    /// roots are coarse: 4990 for the floor's 5000 and 12992 for 13000.
+    #[test]
+    fn set_view_is_the_cuts_two_turns() {
+        let mut camera = straight_camera();
+        camera.from = [100, 200, 300];
+        camera.look_at = [3100, 12200, 4300];
+        let view = camera.set_view();
+        assert_eq!(
+            view.m,
+            [[3283, 0, -2462], [-2274, 1573, -3033], [945, 3783, 1260]]
+        );
+        assert_eq!(view.t, [100, 200, -301]);
+        // What it looks at is in the middle, and a little too far away.
+        let place = camera.rot_trans_pers(&view, camera.look_at);
+        assert_eq!(place, ([160, 119], 13004));
     }
 
     #[test]

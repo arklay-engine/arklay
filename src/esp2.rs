@@ -6,6 +6,13 @@
 //! `Common/Data/espcore.bin`. `pack convert game` writes each set as one
 //! [`container`] entry.
 //!
+//! On Direct3D (`Graphicsprdata` 2) the PC version draws them from other
+//! sheets, 256 x 256 pages of 16-bit colour in which a tile has one picture
+//! whatever its clut row, and the row picks a colour the tile is drawn in:
+//! `espdat2.bin`'s for a room and `tex216.adt` and `tex316.adt` for the shared
+//! set ([`pages_entry`]). The TIMs still say how a room's sheets share its
+//! pages, and are drawn from when a pack has no pages.
+//!
 //! A slot of the pool runs two behaviours a tick, picked from `Esp_tbl` by the
 //! motion block it has reached (`Esp_move`). [`ported`] names the ones here; a
 //! slot on any other id still animates and draws, and moves no further.
@@ -19,12 +26,21 @@ use crate::model::Texture8;
 use crate::render::{Camera, EffectBlend, EffectQuad};
 use crate::state::{Image, Sca};
 
+/// [`EffectQuad::blend`] for Marni's vertex alphas 0x80 (a half blend) and
+/// 0x40 (a quarter added), as [`EffectQuad::colour`] scales it.
+const HALF: u8 = 0x81;
+const QUARTER: u8 = 0x41;
+
 /// `Esp_`'s slots.
 pub const POOL_SIZE: usize = 0x60;
 /// The room's effect entry, beside its other files.
 pub const ROOM_ENTRY: &str = "esp.bin";
 /// The shared effect types' entry.
 pub const CORE_ENTRY: &str = "esp/core.bin";
+/// The room's [`pages_entry`], beside [`ROOM_ENTRY`].
+pub const ROOM_PAGES_ENTRY: &str = "esp-pages.bin";
+/// The shared effect types' [`pages_entry`].
+pub const CORE_PAGES_ENTRY: &str = "esp/core-pages.bin";
 
 /// The size of a motion block, the part of a slot `Esp_01` overwrites.
 pub(crate) const BLOCK_LEN: usize = 24;
@@ -93,6 +109,78 @@ pub enum Sheet {
     Room(u8),
     /// The n-th TIM of `espcore.bin`, the original's texture page `10 + n`.
     Core(u8),
+    /// The original's texture page `n` on Direct3D: a room's from 0 and the
+    /// shared set's 10 and 11.
+    Colour(u8),
+}
+
+/// The first of the shared set's pages on Direct3D.
+const CORE_COLOUR_PAGE: u8 = 10;
+/// How many pages a room can have.
+const ROOM_COLOUR_PAGES: u8 = 8;
+/// The clut rows a page has a colour for.
+const PAGE_ROWS: usize = 32;
+
+/// A page of [`pages_entry`].
+#[derive(Debug, PartialEq, Eq)]
+struct ColourPage {
+    image: Image,
+    /// What each clut row's tiles are multiplied by, out of 255.
+    tints: [[u8; 3]; PAGE_ROWS],
+}
+
+impl ColourPage {
+    const SIDE: usize = 256;
+    /// The page's texels, after a TIM's header.
+    const TEXELS_AT: usize = 0x14;
+    /// Its rows' colours, which `Esp_data_set1` and `Init_main` copy out.
+    const TINTS_AT: usize = 0x20014;
+    const TINTS_LEN: usize = 0x5C;
+
+    /// An ADT stream's page.
+    fn decode(stream: &[u8]) -> Result<Self> {
+        Self::parse(&crate::adt::decode(stream)?)
+    }
+
+    fn parse(page: &[u8]) -> Result<Self> {
+        let texels = page
+            .get(Self::TEXELS_AT..Self::TINTS_AT)
+            .context("effect page is truncated")?;
+        let mut rgba = Vec::with_capacity(Self::SIDE * Self::SIDE * 4);
+        for &texel in texels.as_chunks::<2>().0 {
+            let texel = u16::from_le_bytes(texel);
+            let channel = |shift: u16| ((texel >> shift & 0x1F) * 255 / 31) as u8;
+            // Black draws nothing. Bit 15 is no part of the colour, and is set
+            // in what the pages have round their sprites.
+            let alpha = if texel & 0x7FFF == 0 { 0 } else { 0xFF };
+            rgba.extend_from_slice(&[channel(0), channel(5), channel(10), alpha]);
+        }
+        // Marni draws a sprite's colour doubled.
+        let mut tints = [[0; 3]; PAGE_ROWS];
+        let colours = &page[Self::TINTS_AT..];
+        let colours = &colours[..colours.len().min(Self::TINTS_LEN)];
+        for (tint, &byte) in tints.as_flattened_mut().iter_mut().zip(colours) {
+            *tint = byte.saturating_mul(2);
+        }
+        Ok(Self {
+            image: Image {
+                width: Self::SIDE as u32,
+                height: Self::SIDE as u32,
+                rgba,
+            },
+            tints,
+        })
+    }
+}
+
+/// The part of the room's pages a type's TIM stands for on Direct3D.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PagePlace {
+    page: u8,
+    /// Its first row of texels.
+    v: u8,
+    /// Its first clut row.
+    row: u8,
 }
 
 /// One effect type: `pEspdt` and `pEspmv` of an id.
@@ -105,6 +193,8 @@ pub struct Sprite {
     /// The tpage word (`puVar10[3]`), whose low byte chose the sheet.
     tpage: u16,
     sheet: Option<Sheet>,
+    /// Where a room's tiles are on its pages.
+    place: Option<PagePlace>,
     /// The motion table, from its eight row offsets on.
     motion: Vec<u8>,
 }
@@ -138,6 +228,7 @@ impl Sprite {
             clut: word(4)?,
             tpage: word(6)?,
             sheet,
+            place: None,
             motion: data
                 .get(motion_at..)
                 .context("effect motion is truncated")?
@@ -186,6 +277,7 @@ impl Sprite {
 pub struct Bank {
     sprites: HashMap<u8, Sprite>,
     sheets: Vec<(Sheet, Texture8)>,
+    colour_pages: HashMap<u8, ColourPage>,
 }
 
 impl Bank {
@@ -203,6 +295,56 @@ impl Bank {
         bank
     }
 
+    /// Read [`pages_entry`]s: the shared set's and the room's.
+    pub fn with_pages(mut self, core: Option<&[u8]>, room: Option<&[u8]>) -> Self {
+        let core = (core, CORE_COLOUR_PAGE..=CORE_COLOUR_PAGE + 1);
+        for (data, pages) in [core, (room, 0..=ROOM_COLOUR_PAGES - 1)] {
+            let streams = data.map(page_streams).unwrap_or_default();
+            for (page, stream) in pages.zip(streams) {
+                match ColourPage::decode(stream) {
+                    Ok(colours) => {
+                        self.colour_pages.insert(page, colours);
+                    }
+                    Err(error) => crate::warning!("warning: invalid effect page: {error:#}"),
+                }
+            }
+        }
+        self
+    }
+
+    /// The page a tile of `sprite` at `v` samples, its `v` there and what it is
+    /// multiplied by. `sheet` carries over between a frame's tiles as
+    /// [`core_tile`] says.
+    ///
+    /// Two of `Esp_trans_main`'s rows aren't as the original's, which no page
+    /// of the game's has a use for: it takes row 0 for a shared tile's row 10
+    /// (one colour, in `tex216.adt`), and reads past a page's 32 rows.
+    fn tile(&self, sprite: &Sprite, sheet: &mut Sheet, clut: u16, v: u8) -> (Page, u8, [u8; 3]) {
+        let row = clut >> 6;
+        // `Esp_trans_main`'s and `Esp_trans_3d`'s `Graphicsprdata == 2` case.
+        let place = match (sprite.sheet, sprite.place) {
+            (Some(Sheet::Core(page)), _) => {
+                let row = row.wrapping_sub(if page == 0 { 0x1E0 } else { 0x1E8 });
+                Some((CORE_COLOUR_PAGE + page, v, usize::from(row)))
+            }
+            (_, Some(place)) => Some((
+                place.page,
+                v.wrapping_add(place.v),
+                usize::from(place.row) + usize::from(row),
+            )),
+            _ => None,
+        };
+        if let Some((page, v, row)) = place
+            && let Some(colours) = self.colour_pages.get(&page)
+        {
+            let tint = colours.tints.get(row).copied().unwrap_or([0xFF; 3]);
+            let sheet = Sheet::Colour(page);
+            return (Page { sheet, row: 0 }, v, tint);
+        }
+        let (row, v) = core_tile(sheet, clut, v);
+        (Page { sheet: *sheet, row }, v, [0xFF; 3])
+    }
+
     fn add(&mut self, data: &[u8], is_core: bool) -> Result<()> {
         let mut at = 0;
         let mut take = |len: usize| -> Result<&[u8]> {
@@ -214,6 +356,12 @@ impl Bank {
         };
         let count = take(1)?[0];
         let mut tims = Vec::new();
+        let mut next = PagePlace {
+            page: 0,
+            v: 0,
+            row: 0,
+        };
+        let mut used = 0;
         for slot in 0..count {
             let id = take(1)?[0];
             let len = take(4)?;
@@ -240,6 +388,22 @@ impl Bank {
             // `Esp_data_set1`: a room's own colours start at row 0 of its TIM.
             if !is_core {
                 sprite.clut = 0;
+                // On Direct3D the TIMs lie one below another on the pages, a
+                // new page for one that doesn't fit, and their clut rows one
+                // after another.
+                let (height, rows) = tim_size(tim).unwrap_or_default();
+                if used + height > ColourPage::SIDE {
+                    used = 0;
+                    next = PagePlace {
+                        page: next.page + 1,
+                        v: 0,
+                        row: 0,
+                    };
+                }
+                sprite.place = Some(next);
+                used += height;
+                next.v = used as u8;
+                next.row = next.row.wrapping_add(rows as u8);
             }
             self.sprites.insert(id, sprite);
         }
@@ -276,6 +440,9 @@ impl Bank {
 
     /// A sheet with a clut row's colours.
     pub fn page(&self, page: Page) -> Option<Image> {
+        if let Sheet::Colour(index) = page.sheet {
+            return Some(self.colour_pages.get(&index)?.image.clone());
+        }
         let texture = self.sheet(page.sheet)?;
         let (width, height) = (texture.width, texture.height);
         let row = usize::from(page.row);
@@ -3311,8 +3478,7 @@ impl Effects {
             let frame = sprite.frame(slot.frame);
             let (first, count) = (usize::from(frame[0]), usize::from(frame[1]));
             for tile in sprite.tiles.iter().skip(first).take(count) {
-                let (row, _) = core_tile(&mut sheet, slot.clut, tile[1]);
-                let page = Page { sheet, row };
+                let (page, _, _) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
                 if !pages.contains(&page) {
                     pages.push(page);
                 }
@@ -3333,6 +3499,7 @@ impl Effects {
     ) -> (Vec<EffectQuad>, Vec<Page>) {
         let mut quads = Vec::new();
         let mut pages = Vec::new();
+        let view = camera.set_view();
         for slot in self.slots.iter().rev() {
             if slot.flags & (FLAG_LIVE | FLAG_VISIBLE) != FLAG_LIVE | FLAG_VISIBLE {
                 continue;
@@ -3359,29 +3526,31 @@ impl Effects {
             let (blend, op) = if slot.flags & FLAG_SEMI == 0 {
                 (0, EffectBlend::Normal)
             } else {
-                // The PC's table has only the two (`DWORD_00524e24`).
+                // `DWORD_00524E24`, and `DWORD_00524E44` for the 3D ones.
                 match (slot.tpage >> 5) & 3 {
                     1 => (0, EffectBlend::Add),
-                    _ => (0x80, EffectBlend::Normal),
+                    3 if slot.flags & FLAG_3D != 0 => (QUARTER, EffectBlend::Add),
+                    _ => (HALF, EffectBlend::Normal),
                 }
             };
             if slot.flags & FLAG_3D != 0 {
                 for tile in sprite.tiles.iter().skip(first).take(count) {
-                    let Some((corners, key, z)) = corners_3d(slot, camera, tile, size, depth_bias)
+                    let Some((corners, key, z)) =
+                        corners_3d(slot, camera, &view, tile, size, depth_bias)
                     else {
                         break;
                     };
-                    let (row, v) = core_tile(&mut sheet, slot.clut, tile[1]);
+                    let (page, v, tint) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
                     quads.push(EffectQuad {
                         key,
-                        page: page_index(&mut pages, Page { sheet, row }),
+                        page: page_index(&mut pages, page),
                         uv: [tile[0], v, 0, 0],
                         source: [(size - 1) as u8; 2],
                         pos: corners[0],
                         size: [1, 1],
                         corners: Some(corners),
                         mirror: [false; 2],
-                        tint: [0xff; 3],
+                        tint,
                         blend,
                         op,
                         sheet: [0, 0xffff],
@@ -3392,13 +3561,11 @@ impl Effects {
                 }
                 continue;
             }
-            let depth = camera.view_position([x, y, z])[2];
+            let ([screen_x, screen_y], depth) = camera.rot_trans_pers(&view, [x, y, z]);
+            let depth = sprite_z(depth);
             if depth < 0x200 {
                 continue;
             }
-            let Some([screen_x, screen_y]) = camera.project([x, y, z]) else {
-                continue;
-            };
             let per_size = i64::from(slot.size) * i64::from(size) * i64::from(camera.fov)
                 / (i64::from(depth) << 4);
             let width = i64::from(slot.scale[0]) * per_size;
@@ -3409,26 +3576,26 @@ impl Effects {
                 size - u32::from(texel[1] > 0x1ffff),
             ];
             for tile in sprite.tiles.iter().skip(first).take(count) {
-                let (row, v) = core_tile(&mut sheet, slot.clut, tile[1]);
-                let page = page_index(&mut pages, Page { sheet, row });
+                let (page, v, tint) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
+                let page = page_index(&mut pages, page);
                 let left = (i64::from(screen_x) << 16) + i64::from(tile[2] as i8) * texel[0];
                 let top = (i64::from(screen_y) << 16) + i64::from(tile[3] as i8) * texel[1];
                 let (x0, y0) = ((left >> 16) as i32, (top >> 16) as i32);
                 let (x1, y1) = (((left + width) >> 16) as i32, ((top + height) >> 16) as i32);
                 quads.push(EffectQuad {
-                    key: (sprite_z(depth) as u32 >> 5) << 5,
+                    key: (depth as u32 >> 5) << 5,
                     page,
                     uv: [tile[0], v, 0, 0],
                     source: [source[0] as u8, source[1] as u8],
                     pos: [x0, y0],
                     size: [x1 - x0, y1 - y0],
                     corners: None,
-                    tint: [0xff; 3],
+                    tint,
                     blend,
                     op,
                     sheet: [0, 0xffff],
                     mirror: [false; 2],
-                    z: Some(sprite_z(depth)),
+                    z: Some(depth),
                 });
             }
         }
@@ -3495,12 +3662,13 @@ fn sprite_z(depth: i32) -> i32 {
     ((depth >> 2) << 2).min(0x7fff)
 }
 
-/// `Esp_trans_3d` on one tile: its corners on the screen, its depth key and
-/// the depth it hands `FUN_00440B70`, before that keeps it in a short.
+/// `Esp_trans_3d` on one tile through `view` ([`Camera::set_view`]): its
+/// corners on the screen, its depth key and the depth it hands `FUN_00440B70`, before that keeps it in a short.
 /// `None` where the original stops drawing the slot, too near the camera.
 fn corners_3d(
     slot: &Slot,
     camera: &Camera,
+    view: &crate::player2::Matrix,
     tile: &[u8; 4],
     size: u32,
     depth_bias: i32,
@@ -3535,6 +3703,7 @@ fn corners_3d(
             std::array::from_fn(|axis| i32::from(slot.offset[axis]) + i32::from(slot.base[axis])),
         ),
     };
+    let view = view.comp(&crate::player2::Matrix { m: turn, t: at });
     let mut corners = [[0; 2]; 4];
     let mut depths = 0;
     for (corner, (x, y)) in
@@ -3542,12 +3711,9 @@ fn corners_3d(
             .iter_mut()
             .zip([(left, top), (right, top), (left, bottom), (right, bottom)])
     {
-        let world: [i32; 3] = std::array::from_fn(|axis| {
-            let [ax, ay, _] = turn[axis].map(i32::from);
-            at[axis] + ((ax * i32::from(x) + ay * i32::from(y)) >> 12)
-        });
-        *corner = camera.project(world)?;
-        depths += camera.view_position(world)[2] >> 2;
+        let (place, depth) = camera.rot_trans_pers(&view, [i32::from(x), i32::from(y), 0]);
+        *corner = place;
+        depths += depth >> 2;
     }
     let depth = (depths / 4).min(0x1fff);
     if depth < 0x100 {
@@ -3581,6 +3747,76 @@ fn tim_len(data: &[u8]) -> Option<usize> {
     let flags = word(4)?;
     let clut = if flags & 8 != 0 { word(8)? } else { 0 };
     Some(8 + clut + word(8 + clut)?)
+}
+
+/// A TIM's height in texels and its clut rows (`FUN_004415E0`).
+fn tim_size(data: &[u8]) -> Option<(usize, usize)> {
+    let half = |at: usize| -> Option<usize> {
+        let bytes = data.get(at..at + 2)?;
+        Some(usize::from(u16::from_le_bytes([bytes[0], bytes[1]])))
+    };
+    let clut = data.get(8..12)?;
+    let clut = u32::from_le_bytes(clut.try_into().ok()?) as usize;
+    Some((half(8 + clut + 10)?, half(0x12)?))
+}
+
+/// A set's pages: a count, then each page's ADT stream with its length.
+pub fn pages_entry(streams: &[&[u8]]) -> Vec<u8> {
+    let mut out = vec![streams.len() as u8];
+    for stream in streams {
+        out.extend_from_slice(&(stream.len() as u32).to_le_bytes());
+        out.extend_from_slice(stream);
+    }
+    out
+}
+
+/// The streams of a [`pages_entry`], up to one that is cut short.
+fn page_streams(data: &[u8]) -> Vec<&[u8]> {
+    let Some((&count, mut rest)) = data.split_first() else {
+        return Vec::new();
+    };
+    let mut streams = Vec::new();
+    for _ in 0..count {
+        let Some((len, tail)) = rest.split_first_chunk::<4>() else {
+            break;
+        };
+        let Some((stream, tail)) = tail.split_at_checked(u32::from_le_bytes(*len) as usize) else {
+            break;
+        };
+        streams.push(stream);
+        rest = tail;
+    }
+    streams
+}
+
+/// A room's streams in `Common/bin/espdat2.bin`: a table of eight offsets a
+/// room, 32 rooms a stage, the stages 1 to 7 and then their lettered
+/// counterparts, `stage` counting them all from 0. Each runs up to the next
+/// in the file.
+pub fn room_streams(data: &[u8], stage: usize, room: usize) -> Vec<&[u8]> {
+    const STAGES: usize = 14;
+    const ROOMS: usize = 32;
+    const PAGES: usize = 8;
+    let word = |index: usize| {
+        let bytes = data.get(index * 4..index * 4 + 4)?;
+        Some(u32::from_le_bytes(bytes.try_into().ok()?) as usize)
+    };
+    let table = STAGES * ROOMS * PAGES;
+    if stage >= STAGES || room >= ROOMS {
+        return Vec::new();
+    }
+    let first = (stage * ROOMS + room) * PAGES;
+    (first..first + PAGES)
+        .map_while(|index| {
+            let start = word(index).filter(|&start| start != 0)?;
+            let end = (0..table)
+                .filter_map(word)
+                .filter(|&other| other > start)
+                .min()
+                .unwrap_or(data.len());
+            data.get(start..end.min(data.len()))
+        })
+        .collect()
 }
 
 /// One entry of [`container`].
@@ -3996,14 +4232,14 @@ pub(crate) mod tests {
             size: 0x1000,
             ..Slot::default()
         };
-        let (world, _, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (world, _, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         let width = |c: [[i32; 2]; 4]| (c[0][0] - c[1][0]).abs();
         slot.hand = Some((crate::player2::rot_matrix([0, 0xc00, 0]), [0; 3]));
-        let (shelf, _, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (shelf, _, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         assert!(width(world) > 8);
         assert!(width(shelf) <= 8, "edge-on with the shelf: {shelf:?}");
         slot.hand = Some((crate::player2::rot_matrix([0; 3]), [500, 0, 0]));
-        let (moved, _, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (moved, _, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         assert!(moved[0][0] > world[0][0], "on the matrix's place");
     }
 
@@ -6209,19 +6445,159 @@ pub(crate) mod tests {
             ..Slot::default()
         };
         let tile = [0, 0, 0xf0, 0xf0];
-        let (flat, key, _) = corners_3d(&slot, &camera, &tile, 32, 0).unwrap();
+        let (flat, key, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         assert_ne!(flat[0][0], flat[1][0]);
         assert_eq!(flat[0][1], flat[1][1]);
         assert!((7990..=8000).contains(&key), "{key}");
-        let (_, biased, _) = corners_3d(&slot, &camera, &tile, 32, 2000).unwrap();
+        let (_, biased, _) =
+            corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 2000).unwrap();
         assert_eq!(biased, key + 2000);
         let edge_on = Slot {
             rotation: [0, 0x400, 0],
             ..slot
         };
-        let (turned, _, _) = corners_3d(&edge_on, &camera, &tile, 32, 0).unwrap();
+        let (turned, _, _) =
+            corners_3d(&edge_on, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
         assert!((turned[0][0] - turned[1][0]).abs() <= 8);
         assert!((flat[0][0] - flat[1][0]).abs() > 8);
+    }
+
+    /// Room 604's lightning is quads far larger than the view, partly behind
+    /// the camera: the mean of the corners' depths alone drops one.
+    #[test]
+    fn a_3d_effect_partly_behind_the_camera_is_drawn() {
+        let camera = Camera::from_points([0, 0, -1300], [0, 0, 0], 208);
+        let slot = Slot {
+            rotation: [0, 0x300, 0],
+            scale: [4096, 4096],
+            size: 0x8000,
+            ..Slot::default()
+        };
+        let tile = [0, 0, 0xf0, 0xf0];
+        let (corners, _, _) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 0).unwrap();
+        let side = |x: i32| x > 160;
+        // The far edge and the near one, which its depth turns over.
+        assert_eq!(side(corners[0][0]), side(corners[1][0]), "{corners:?}");
+        let away = Slot {
+            offset: [0, 0, -6000],
+            ..slot
+        };
+        assert!(corners_3d(&away, &camera, &camera.set_view(), &tile, 32, 0).is_none());
+    }
+
+    /// The billboards of `slots`, of a kind with one 16-texel tile, by a
+    /// camera `depth` from them. (A power of two is one of the few lengths
+    /// `Set_view` takes exactly.)
+    fn quads_of(slots: &[Slot], depth: i32) -> Vec<EffectQuad> {
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[fire_block()]));
+        for (into, slot) in effects.slots.iter_mut().zip(slots) {
+            *into = Slot {
+                kind: 7,
+                flags: slot.flags | FLAG_LIVE | FLAG_VISIBLE,
+                pos: [slot.pos[0], slot.pos[1], (depth - 4096) as i16],
+                offset: [0, 0, (depth - 4096) as i16],
+                ..*slot
+            };
+        }
+        let camera = Camera::from_points([0, 0, -4096], [0, 0, 0], 208);
+        effects.quads(&camera, 0, |_, _| true).0
+    }
+
+    /// `DWORD_00524E24` and, for a 3D effect, `DWORD_00524E44` by the tpage's
+    /// blend rate, with the alpha Marni gives each (`FUN_0040D8D0`).
+    #[test]
+    fn an_effect_blends_as_marni_does_by_its_rate() {
+        let half = (HALF, EffectBlend::Normal);
+        let add = (0, EffectBlend::Add);
+        let quarter = (QUARTER, EffectBlend::Add);
+        for (flags, by_rate) in [
+            (FLAG_SEMI, [half, add, half, half]),
+            (FLAG_SEMI | FLAG_3D, [half, add, half, quarter]),
+            (0, [(0, EffectBlend::Normal); 4]),
+        ] {
+            for (rate, expected) in (0..).zip(by_rate) {
+                let slot = Slot {
+                    flags,
+                    tpage: rate << 5,
+                    scale: [4096, 4096],
+                    size: 0x1000,
+                    ..Slot::default()
+                };
+                let quads = quads_of(&[slot], 3000);
+                assert_eq!(quads.len(), 1, "{flags:X} {rate}");
+                assert_eq!((quads[0].blend, quads[0].op), expected, "{flags:X} {rate}");
+            }
+        }
+        // As the bytes of Marni's vertex colour.
+        let alpha = |blend| {
+            let mut quad = quads_of(
+                &[Slot {
+                    scale: [4096, 4096],
+                    size: 0x1000,
+                    ..Slot::default()
+                }],
+                3000,
+            )
+            .remove(0);
+            quad.blend = blend;
+            (quad.colour().1 * 255.0).round() as u8
+        };
+        assert_eq!([alpha(HALF), alpha(QUARTER)], [0x80, 0x40]);
+    }
+
+    /// `Esp_trans_main` places a billboard by `RotTransPers` and divides its
+    /// size by the depth that gives.
+    #[test]
+    fn a_billboard_is_placed_and_sized_by_rot_trans_pers() {
+        let slot = |x| Slot {
+            pos: [x, 0, 0],
+            scale: [0x7000, 0x7000],
+            size: 0x1000,
+            ..Slot::default()
+        };
+        // 0.6 of a pixel to either side of the centre, 160.
+        let quads = quads_of(&[slot(3), slot(-3)], 1040);
+        let mut left = [quads[0].pos[0], quads[1].pos[0]];
+        left.sort_unstable();
+        assert_eq!(left[1] - left[0], 1);
+        // Depth 519 is 516 of it: 0x7000 * (0x1000 * 16 * 208 / (516 * 16)),
+        // where 519 would give 717.
+        let size = quads_of(&[slot(0)], 519)[0].size;
+        assert!((722..=723).contains(&size[0]), "{size:?}");
+    }
+
+    /// Through an oblique cut, whose lengths `Set_view` rounds down: a
+    /// billboard at the point it looks at, 13000 away, is at 13004, and a
+    /// turned tile there has the corners `RotTransPers` gives.
+    #[test]
+    fn effects_go_through_set_views_own_matrix() {
+        let camera = Camera::from_points([100, 200, 300], [3100, 12200, 4300], 208);
+        let look_at = [3100, 12200, 4300];
+        let slot = Slot {
+            kind: 7,
+            flags: FLAG_LIVE | FLAG_VISIBLE,
+            pos: look_at,
+            offset: look_at,
+            scale: [0x7000, 0x7000],
+            size: 0x1000,
+            ..Slot::default()
+        };
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[fire_block()]));
+        effects.slots[0] = slot;
+        let quads = effects.quads(&camera, 0, |_, _| true).0;
+        assert_eq!(quads[0].z, Some(13004));
+        let turned = Slot {
+            scale: [4096, 4096],
+            size: 0x4000,
+            rotation: [0x100, 0x200, 0x300],
+            ..slot
+        };
+        let tile = [0, 0, 0xf0, 0xf0];
+        let corners = corners_3d(&turned, &camera, &camera.set_view(), &tile, 32, 0);
+        let expected = [[171, 119], [174, 123], [144, 115], [149, 119]];
+        assert_eq!(corners, Some((expected, 13000, 13000)));
     }
 
     #[test]
@@ -6241,7 +6617,7 @@ pub(crate) mod tests {
             ..Slot::default()
         };
         let tile = [0, 0, 0xf0, 0xf0];
-        let (_, _, z) = corners_3d(&slot, &camera, &tile, 32, 2000).unwrap();
+        let (_, _, z) = corners_3d(&slot, &camera, &camera.set_view(), &tile, 32, 2000).unwrap();
         assert!(z > 0x7fff, "{z}");
         // `FUN_00440B70`'s short: negative, behind the far plane.
         assert!(i32::from(z as i16) < 0);
@@ -6255,7 +6631,17 @@ pub(crate) mod tests {
             size: 0x100,
             ..Slot::default()
         };
-        assert!(corners_3d(&slot, &camera, &[0, 0, 0xf0, 0xf0], 32, 0).is_none());
+        assert!(
+            corners_3d(
+                &slot,
+                &camera,
+                &camera.set_view(),
+                &[0, 0, 0xf0, 0xf0],
+                32,
+                0
+            )
+            .is_none()
+        );
     }
 
     #[test]
@@ -6309,6 +6695,152 @@ pub(crate) mod tests {
         assert_eq!(colour(0)[2], 0);
         assert_eq!(colour(1)[0], 0);
         assert_ne!(colour(1)[2], 0);
+    }
+
+    /// A TIM of 4-bit texels `height` high with `rows` clut rows, its data
+    /// left out.
+    fn tim_header(rows: u16, height: u16) -> Vec<u8> {
+        let clut = 12 + 32 * usize::from(rows);
+        let mut tim = Vec::new();
+        for word in [0x10, 8, clut as u32] {
+            tim.extend_from_slice(&word.to_le_bytes());
+        }
+        for word in [0, 0, 16, rows] {
+            tim.extend_from_slice(&word.to_le_bytes());
+        }
+        tim.resize(8 + clut, 0);
+        tim.extend_from_slice(&12u32.to_le_bytes());
+        for word in [0, 0, 64, height] {
+            tim.extend_from_slice(&word.to_le_bytes());
+        }
+        tim
+    }
+
+    fn colour_page(tints: &[(usize, [u8; 3])]) -> ColourPage {
+        let mut page = ColourPage {
+            image: Image {
+                width: 1,
+                height: 1,
+                rgba: vec![0xFF; 4],
+            },
+            tints: [[0xFF; 3]; PAGE_ROWS],
+        };
+        for &(row, tint) in tints {
+            page.tints[row] = tint;
+        }
+        page
+    }
+
+    /// A page's texels are 5 bits a channel, black clear whatever its bit 15
+    /// is, and its rows' colours follow them, doubled.
+    #[test]
+    fn a_colour_page_is_black_where_it_is_clear() {
+        let mut page = vec![0; ColourPage::TINTS_AT + ColourPage::TINTS_LEN];
+        for (texel, word) in [0x8000u16, 0, 0x001F, 0x801F].into_iter().enumerate() {
+            let at = ColourPage::TEXELS_AT + texel * 2;
+            page[at..at + 2].copy_from_slice(&word.to_le_bytes());
+        }
+        page[ColourPage::TINTS_AT + 3..][..3].copy_from_slice(&[0x80, 0x28, 0x01]);
+        let page = ColourPage::parse(&page).unwrap();
+        assert_eq!(
+            page.image.rgba.as_chunks::<4>().0[..4],
+            [[0; 4], [0; 4], [0xFF, 0, 0, 0xFF], [0xFF, 0, 0, 0xFF]]
+        );
+        assert_eq!(page.tints[..2], [[0; 3], [0xFF, 0x50, 2]]);
+        assert!(ColourPage::parse(&[0; 0x100]).is_err());
+    }
+
+    /// The original has eight room pages and two shared ones: a pack's others
+    /// are left alone.
+    #[test]
+    fn a_pack_with_too_many_pages_keeps_to_its_own() {
+        let streams = vec![&[][..]; 255];
+        let entry = pages_entry(&streams);
+        let bank = Bank::default().with_pages(Some(&entry), Some(&entry));
+        assert!(bank.colour_pages.is_empty());
+    }
+
+    /// `Esp_data_set1` on Direct3D: a room's TIMs lie one below another on
+    /// its pages with their clut rows in turn, the next page starts where one
+    /// doesn't fit, and a tile's row is only the colour it is drawn in.
+    #[test]
+    fn a_rooms_tiles_draw_from_its_pages_in_their_rows_colours() {
+        let mut record = vec![0u8; 8];
+        record.extend_from_slice(&[0u8; 16]);
+        let tims = [tim_header(3, 160), tim_header(2, 80), tim_header(1, 80)];
+        let parts: Vec<_> = tims
+            .iter()
+            .zip(7..)
+            .map(|(tim, id)| Part {
+                id,
+                record: &record,
+                tim,
+            })
+            .collect();
+        let mut bank = Bank::load(None, Some(&container(&parts)));
+        let tile = |bank: &Bank, id: u8, row: u16, v: u8| {
+            let sprite = &bank.sprites[&id];
+            let mut sheet = sprite.sheet.unwrap();
+            bank.tile(sprite, &mut sheet, row << 6, v)
+        };
+        let page = |sheet, row| Page { sheet, row };
+        // A pack without the pages draws the TIM by its row, untinted.
+        assert_eq!(
+            tile(&bank, 8, 1, 10),
+            (page(Sheet::Room(1), 1), 10, [0xFF; 3])
+        );
+        let red = [0xFF, 80, 80];
+        bank.colour_pages
+            .insert(0, colour_page(&[(1, red), (4, [1, 2, 3])]));
+        bank.colour_pages.insert(1, colour_page(&[(0, [4, 5, 6])]));
+        assert_eq!(tile(&bank, 7, 1, 10), (page(Sheet::Colour(0), 0), 10, red));
+        assert_eq!(
+            tile(&bank, 8, 1, 10),
+            (page(Sheet::Colour(0), 0), 170, [1, 2, 3])
+        );
+        assert_eq!(
+            tile(&bank, 9, 0, 10),
+            (page(Sheet::Colour(1), 0), 10, [4, 5, 6])
+        );
+    }
+
+    #[test]
+    fn a_shared_tile_draws_from_the_shared_pages() {
+        let mut bank = Bank::default();
+        bank.colour_pages
+            .insert(10, colour_page(&[(3, [184, 20, 0])]));
+        bank.colour_pages
+            .insert(11, colour_page(&[(0, [190, 0, 0])]));
+        let sprite = |page| Sprite::parse(&[0; 8], Some(Sheet::Core(page))).unwrap();
+        let tile =
+            |page, clut: u16| bank.tile(&sprite(page), &mut Sheet::Core(page), clut << 6, 0xB0);
+        let page = |index| Page {
+            sheet: Sheet::Colour(index),
+            row: 0,
+        };
+        assert_eq!(tile(0, 0x1E3), (page(10), 0xB0, [184, 20, 0]));
+        assert_eq!(tile(1, 0x1E8), (page(11), 0xB0, [190, 0, 0]));
+    }
+
+    #[test]
+    fn a_rooms_streams_run_up_to_the_next_in_the_file() {
+        let table = 14 * 32 * 8 * 4;
+        let mut data = vec![0u8; table];
+        let mut put = |slot: usize, offset: usize| {
+            data[slot * 4..slot * 4 + 4].copy_from_slice(&(offset as u32).to_le_bytes());
+        };
+        // Room 1 of the first stage has two, room 2 of the last one.
+        put(8, table);
+        put(9, table + 3);
+        put((13 * 32 + 2) * 8, table + 5);
+        data.extend_from_slice(b"abcdefgh");
+        assert_eq!(room_streams(&data, 0, 1), [&b"abc"[..], b"de"]);
+        assert_eq!(room_streams(&data, 13, 2), [&b"fgh"[..]]);
+        assert!(room_streams(&data, 0, 0).is_empty());
+        assert!(room_streams(&[], 0, 1).is_empty());
+        let entry = pages_entry(&room_streams(&data, 0, 1));
+        assert_eq!(page_streams(&entry), [&b"abc"[..], b"de"]);
+        assert_eq!(page_streams(&entry[..entry.len() - 1]), [&b"abc"[..]]);
     }
 
     #[test]

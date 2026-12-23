@@ -544,7 +544,7 @@ pub struct DoorTarget {
 }
 
 /// Raw RGBA8 image.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Image {
     pub width: u32,
     pub height: u32,
