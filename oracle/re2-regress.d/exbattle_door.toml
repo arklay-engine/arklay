@@ -21,9 +21,27 @@ expect = "match"
 requires = ["exd[4] == 128", "room == 5:4", "ext[0] > 0"]
 frames = [344, 1199]
 frame_stride = 8
-# 3.61 measured: the camera's turn has no trail of the player (15.4 on 496), and the tick after the key (904) is
-# black where the original still shows its last picture (31.7)
-frame_max_mean = 4.0
+# 0.28 measured
+frame_max_mean = 0.4
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F06:12856:-1800:-17224:2048 --life 200"
+
+# The same with the key while PRESS ANY BUTTON is lit: `Ex_trans_mv04` prints it before it takes the key, so it stays in the
+# picture held to the load (ticks 890 to 894)
+[[run]]
+name = "exdoor_clear_f06_lit"
+room = "F06"
+character = 0
+sound = false
+ticks = 1000
+setup_script = "exdoor_clear_f06.lua"
+input = "exdoor_clear_lit.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,exd,ext"
+expect = "match"
+requires = ["exd[4] == 128", "room == 5:4", "ext[0] > 0"]
+frames = [344, 999]
+frame_stride = 1
+frame_windows = [[880, 894, 0.7]]
 record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F06:12856:-1800:-17224:2048 --life 200"
 
 # The same with sound: `Xa_play`'s stage-clear line holds `fg_status`'s 0x20 and `Ex_trans_mv03` waits for it before
@@ -43,8 +61,8 @@ expect = "match"
 requires = ["exd[4] == 128", "fgstat bit 26", "room == 5:4", "ext[0] > 0", "snd has 0:0:110"]
 frames = [344, 1299]
 frame_stride = 8
-# 3.48 measured, as exdoor_clear_f06's (its event frames are compared too)
-frame_max_mean = 3.9
+# 0.38 measured (its event frames are compared too)
+frame_max_mean = 0.5
 record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F06:12856:-1800:-17224:2048 --life 200"
 
 # Stage D's end, room D00, on its lower floor: door 0's area, which the room's script makes an event that raises
@@ -63,8 +81,8 @@ expect = "match"
 requires = ["exd[4] == 129", "room == 3:16", "ext[1] > 0"]
 frames = [344, 1199]
 frame_stride = 8
-# 3.90 measured, as exdoor_clear_f06's (46.6 on 904)
-frame_max_mean = 4.3
+# 0.49 measured
+frame_max_mean = 0.6
 record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp D00:-6341:-7200:-25205:0 --life 200"
 
 # The way to the final room, from room C01 with seven of the eight bomb places' flags up (8:248 to 8:254): the player
@@ -84,7 +102,6 @@ expect = "match"
 requires = ["exd[4] == 64", "room == 7:0", "ext[2] > 0"]
 frames = [344, 3325]
 frame_stride = 8
-# 10.64 measured: the camera's turn as exdoor_clear_f06's, and room G00's white flash (3200 to 3256), which arklay
-# draws as thin lines (178.5)
-frame_max_mean = 11.5
+# 0.06 measured
+frame_max_mean = 0.12
 record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --flag 8:248 --flag 8:249 --flag 8:250 --flag 8:251 --flag 8:252 --flag 8:253 --flag 8:254 --warp C01:-16600:0:-24998:3072 --life 200"

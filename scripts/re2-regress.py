@@ -1102,6 +1102,21 @@ def open_shared_image(path: Path):
     return Image.open(path)
 
 
+def arklay_picture(path: Path):
+    """A frame arklay has written, in RGB. Pillow takes a BMP of just black and white for one bit a pixel, where
+    arklay's has a byte for each: a white flash came out as thin lines."""
+    from PIL import Image
+
+    image = open_shared_image(path)
+    if image.mode == "1":
+        data = path.read_bytes()
+        start, depth = struct.unpack_from("<I", data, 10)[0], struct.unpack_from("<H", data, 28)[0]
+        if depth == 8:
+            pixels = bytes(255 if index else 0 for index in range(256))
+            image = Image.frombytes("L", image.size, data[start:].translate(pixels), "raw", "L", (image.width + 3) & ~3, -1)
+    return image.convert("RGB")
+
+
 # Where the game's 640x480 picture is in a reference's frame, and the size it is compared at, arklay's.
 GAME_AREA, PICTURE_SIZE = (3, 29, 643, 509), (320, 240)
 # The shared cache keeps the references' frames as they are compared (`reference_picture`), 60 to 100 KB each, up to
@@ -1303,7 +1318,7 @@ def frame_error(ref_png: Path, ark_bmp: Path, boxes_variants, pictures: Pictures
     if not ref_png.exists():
         return None
     ref0 = reference_picture(ref_png, pictures)
-    ark0 = open_shared_image(ark_bmp).convert("RGB")
+    ark0 = arklay_picture(ark_bmp)
     result = []
     for boxes in boxes_variants:
         ref, ark = ref0, ark0
@@ -5059,6 +5074,12 @@ def self_test_streaming() -> int:
         # a time before 1970, and the references' other kinds of PNG
         os.utime(noisy, (-5, -5))
         check("a PNG from before 1970 changes the errors", kept_errors() == changed)
+        # an 8-bit BMP of black and white alone, as arklay writes a flash between the letterbox bars
+        flash, rows = tmp / "flash.bmp", b"".join(bytes([32 <= y < 208]) * 320 for y in range(240))
+        header = struct.pack("<2sIIIIiiHHIIiiII", b"BM", 62 + len(rows), 0, 62, 40, 320, 240, 1, 8, 0, len(rows), 0, 0, 2, 0)
+        flash.write_bytes(header + b"\0\0\0\0\xff\xff\xff\0" + rows)
+        want = bytes(255 * shade for shade in rows for _ in range(3))
+        check("a black and white BMP is read as one bit a pixel", arklay_picture(flash).tobytes() == want)
         for mode in ("1", "P", "L"):
             odd = frames / f"odd{mode}.png"
             Image.open(noisy).convert(mode).save(odd)

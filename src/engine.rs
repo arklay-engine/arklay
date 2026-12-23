@@ -10436,6 +10436,7 @@ impl GameSession {
     /// loads the new banks, plays the close SE and arms a full load's entry
     /// fade.
     fn end_transition(&mut self, pack: &Pack) {
+        let clear_screen = self.re2_ex_door_shows();
         let Some(mut session) = self.transition.take() else {
             return;
         };
@@ -10446,8 +10447,14 @@ impl GameSession {
             // from the door's last one, which is the first of them: `tick`
             // counts the rest down. The room's own pending load (an init
             // script's `cut_chg`) is the same load.
-            let id = self.game.origins.of(self.loaded.id);
-            self.present_skip.movie_set_black(re2_room_load_frames(id));
+            let frames = re2_room_load_frames(self.game.origins.of(self.loaded.id));
+            if clear_screen {
+                // Extreme Battle's stage-clear screen has no black after it:
+                // it is the last frame, and stays.
+                self.present_skip.movie_set(frames);
+            } else {
+                self.present_skip.movie_set_black(frames);
+            }
             self.present_held = !self.present_skip.present();
             self.game.re2.bg_load = false;
             self.game.re2.cut_no_load = false;
@@ -10833,13 +10840,34 @@ impl GameSession {
     }
 
     fn draw_room_fade(&mut self) {
+        if self.game.is_re2_room {
+            // The last `System_trans` adds is drawn first: a script's black
+            // fade 1 goes over its white fade 2, and fade 0 over both.
+            for overlay in self.game.re2.fades_drawn.into_iter().rev().flatten() {
+                self.draw_fade(overlay);
+            }
+        }
         if let Some(overlay) = self.tween.fade(self.room_fade_draw) {
             self.draw_fade(overlay);
         }
-        if self.game.is_re2_room {
-            for overlay in self.game.re2.fades_drawn.into_iter().flatten() {
+    }
+
+    /// The fades over the status screen's `view`. `System_trans` adds a
+    /// script's over whatever the task shows, its black frames too, and the
+    /// task's own, fade 0, over those ([`Self::draw_room_fade`]). The room's
+    /// draw has the script's already.
+    fn draw_re2_status_fades(&mut self, view: Re2StatusView) {
+        if !matches!(view, Re2StatusView::Room(_)) {
+            for overlay in self.game.re2.fades_drawn.into_iter().rev().flatten() {
                 self.draw_fade(overlay);
             }
+        }
+        if let Re2StatusView::Room(Some(alpha))
+        | Re2StatusView::Screen(Some(alpha))
+        | Re2StatusView::File(Some(alpha)) = view
+        {
+            self.framebuffer
+                .fade_to_color(crate::transition::FadeColor::Black, alpha);
         }
     }
 
@@ -12090,21 +12118,7 @@ impl GameSession {
         if let Some(view) = re2_status {
             // RE2's status screen fades on its own ticks, not RE 1's.
             self.menu_fade_draw = None;
-            if let Re2StatusView::Room(Some(alpha))
-            | Re2StatusView::Screen(Some(alpha))
-            | Re2StatusView::File(Some(alpha)) = view
-            {
-                self.framebuffer
-                    .fade_to_color(crate::transition::FadeColor::Black, alpha);
-            }
-            // `System_trans` adds a script's fades as it adds fade 0, over
-            // whatever the task shows, its black frames too. The room's
-            // draw has them already.
-            if !matches!(view, Re2StatusView::Room(_)) {
-                for overlay in self.game.re2.fades_drawn.into_iter().flatten() {
-                    self.draw_fade(overlay);
-                }
-            }
+            self.draw_re2_status_fades(view);
         }
         self.draw_menu_fade();
         if let (Some(hud), Some(font)) = (&self.game.countdown_hud, &self.font) {
@@ -20181,10 +20195,12 @@ fn re2_marvin_added(
 /// `0x988630`), or with `Be_flg`'s not-drawn `0x80000`, only the parts with
 /// `Be_flg & 0x9000` draw, which no part of the player's has. A drawer's
 /// close-up, whose quad its open moved far away, shows no player. A cut with
-/// no zone draws it.
-fn re2_player_out_of_view(room: &RoomState, pos: [i32; 3], be_flg: u32) -> bool {
+/// no zone draws it, and so does Extreme Battle's door, which passes no room:
+/// its own quad's corners are all 0 (`FUN_004CBEC0`), which holds every place.
+fn re2_player_out_of_view(room: Option<&RoomState>, pos: [i32; 3], be_flg: u32) -> bool {
     let [x, _, z] = pos;
-    be_flg & 0x80000 != 0 || !room.in_cut_view(x, z).unwrap_or(true)
+    let in_view = room.and_then(|room| room.in_cut_view(x, z));
+    be_flg & 0x80000 != 0 || !in_view.unwrap_or(true)
 }
 
 fn re2_player_shadow<'a>(
@@ -25707,8 +25723,12 @@ fn render_frame_on(
     };
     // Extreme Battle's door: `FUN_004CBCA0`'s `Set_view` and
     // `SetGeomScreen`.
-    let camera = match game.re2_ex_door_view {
-        Some((eye, target, screen, _)) => Camera::from_set_view(eye, target, screen),
+    let ex_door = game.re2_ex_door_view.clone();
+    let camera = match &ex_door {
+        Some(view) => {
+            let (eye, target, screen) = view.camera;
+            Camera::from_set_view(eye, target, screen)
+        }
         None => camera,
     };
     let lighting = Lighting::from_room(room);
@@ -26692,12 +26712,14 @@ fn render_frame_on(
         }
         _ => None,
     };
+    let player_from = meshes.len();
     if let (Some(assets), Some(joints)) = (assets, &player_joints) {
         // The player's whole-entity gate reads the live `zoneFlags` low byte
         // (the camera-zone bit plus the interaction bits the scripts raise),
-        // exactly like the entity pass.
+        // exactly like the entity pass. The turning camera of Extreme
+        // Battle's door has every place in its view.
         let hidden = joint_hidden_mask(
-            game.entities[0].zone_flags & 0x7F != 0,
+            ex_door.is_some() || game.entities[0].zone_flags & 0x7F != 0,
             member_joint_class(game.entities[0].id),
             room,
             room.current_cut,
@@ -26706,7 +26728,11 @@ fn render_frame_on(
         );
         let out_of_view = game.is_re2_room
             && !debug_view::unculled()
-            && re2_player_out_of_view(room, game.entities[0].pos, game.re2.player.be_flg);
+            && re2_player_out_of_view(
+                ex_door.is_none().then_some(room),
+                game.entities[0].pos,
+                game.re2.player.be_flg,
+            );
         let hidden = if out_of_view { u32::MAX } else { hidden };
         let weapon_slot = weapon_joint_mask(game, player_state, assets);
         let hidden = hidden | game.re2.player.hidden_parts | weapon_slot;
@@ -26779,6 +26805,8 @@ fn render_frame_on(
             nearest: false,
         });
     }
+
+    let player_meshes = player_from..meshes.len();
 
     // The web-thread clones draw after the entity pass and the player, the
     // point the original's 2D sprite list is flushed. Only clones whose parent
@@ -27068,15 +27096,7 @@ fn render_frame_on(
         camera: camera.mirrored(game.mirror_axis_x(), i32::from(game.mirror.plane)),
     });
     shadow_list.extend(player_shadow);
-    // The global colour stays white in gameplay.
     let display_origin = display_origin(game, shake);
-    // Extreme Battle's door keeps the last frame and dims it each pass
-    // (`Bg_set_mode(1, 0)` with fades 0 and 3 at 0x400): the background
-    // darkens, by about what the recordings show.
-    let global_colour = match game.re2_ex_door_view {
-        Some((.., dimmed)) => [255 - 4 * dimmed.min(32); 3],
-        None => [255; 3],
-    };
     let render_mode = debug_view::mode();
     let debug_line = if gpu.is_some() {
         debug_view::GPU_LINE
@@ -27110,23 +27130,46 @@ fn render_frame_on(
     } else {
         None
     };
-    let layer = layer.filter(|_| {
-        render_mode.masks() && game.re2_die_camera.is_none() && game.re2_ex_door_view.is_none()
-    });
-    let scene = render::GameplayScene {
-        background,
-        origin: display_origin,
-        colour: global_colour,
-        meshes: &meshes,
-        shadows: &shadow_list,
-        ribbon: (&game.tyrant.trail.quads, game.tyrant.trail.tint),
-        camera: &camera,
-        lighting: &lighting,
-        mask_layer: layer.as_ref(),
-        effect_layer: Some(&effect_layer),
-        mirror_from,
-        mirror: mirror.as_ref(),
-        debug: &debug_triangles,
+    let layer =
+        layer.filter(|_| render_mode.masks() && game.re2_die_camera.is_none() && ex_door.is_none());
+    let scene = match &ex_door {
+        // The task draws the player (`Joint_trans2`) over the frame it keeps,
+        // and nothing else of the room.
+        Some(view) => render::GameplayScene {
+            background: Some(&*view.kept),
+            origin: [0, 0],
+            colour: [255; 3],
+            meshes: if view.player {
+                &meshes[player_meshes]
+            } else {
+                &[]
+            },
+            shadows: &[],
+            ribbon: (&[], 0),
+            camera: &camera,
+            lighting: &lighting,
+            mask_layer: None,
+            effect_layer: None,
+            mirror_from: 0,
+            mirror: None,
+            debug: &[],
+        },
+        None => render::GameplayScene {
+            background,
+            origin: display_origin,
+            // The global colour stays white in gameplay.
+            colour: [255; 3],
+            meshes: &meshes,
+            shadows: &shadow_list,
+            ribbon: (&game.tyrant.trail.quads, game.tyrant.trail.tint),
+            camera: &camera,
+            lighting: &lighting,
+            mask_layer: layer.as_ref(),
+            effect_layer: Some(&effect_layer),
+            mirror_from,
+            mirror: mirror.as_ref(),
+            debug: &debug_triangles,
+        },
     };
     if unseen {
         // The game is as the frame leaves it; nobody will see the pixels.
@@ -31764,6 +31807,11 @@ mod tests {
         assert!(!session.game.re2.flag(1, STATUS_VOICE), "and it came down");
         let ended = ended.expect("the door ends after the key");
         assert!(ended > 1500);
+        // The new room's load skips frames, and they keep the clear screen.
+        assert!(session.re2_ex_door_shows());
+        session.finish_transition(&ex_pack);
+        assert!(session.transition.is_none());
+        assert!(session.holds_presented_frame());
     }
 
     /// `WinMain`'s count on the play clock: 2 a frame in play, 1 under the
@@ -33335,6 +33383,65 @@ mod tests {
         assert_eq!(session.re2_status_view(), Some(Re2StatusView::Black));
         session.render(&pack);
         assert!(light(&session) > 0, "the fade lightens the black");
+    }
+
+    /// The last fade `System_trans` adds is drawn first: fade 1 goes over
+    /// fade 2, and the room's own fade 0 over both. Room G00's flash is a
+    /// white fade 2 a black fade 1 closes over.
+    #[test]
+    fn re2_fades_are_drawn_the_last_added_first() {
+        use transition::{FadeColor, FadeTile, Overlay};
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_status_open_session(&pack, a);
+        let fade = |kind, alpha| Overlay {
+            alpha,
+            color: FadeColor::Tile(FadeTile { kind, mask: 7 }),
+        };
+        let (white, black) = (fade(1, 0x80), fade(2, 255));
+        let mut drawn = |zero, one, two| {
+            session.tween = Tween::default();
+            session.room_fade_draw = zero;
+            session.game.re2.fades_drawn = [one, two, None];
+            session
+                .framebuffer
+                .fill_rect([0, 0, 320, 240], [90, 90, 90, 255]);
+            session.draw_room_fade();
+            session.framebuffer.rgba[0]
+        };
+        assert!(drawn(None, None, Some(white)) > 90);
+        assert_eq!(drawn(None, Some(black), Some(white)), 0);
+        assert!(drawn(None, Some(white), Some(black)) > 0);
+        assert_eq!(drawn(Some(black), Some(white), None), 0);
+    }
+
+    /// The status screen's fade is fade 0 too (`St_fade_out_set`), so it
+    /// darkens a script's white fade, which the room's draw already has.
+    #[test]
+    fn the_status_screens_fade_goes_over_a_scripts() {
+        use transition::{FadeColor, FadeTile, Overlay};
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_status_open_session(&pack, a);
+        session.game.re2.fades_drawn = [
+            Some(Overlay {
+                alpha: 0x80,
+                color: FadeColor::Tile(FadeTile { kind: 1, mask: 7 }),
+            }),
+            None,
+            None,
+        ];
+        let mut drawn = |view| {
+            session
+                .framebuffer
+                .fill_rect([0, 0, 320, 240], [90, 90, 90, 255]);
+            session.draw_re2_status_fades(view);
+            session.framebuffer.rgba[0]
+        };
+        assert_eq!(drawn(Re2StatusView::Screen(Some(255))), 0);
+        assert_eq!(drawn(Re2StatusView::File(Some(255))), 0);
+        assert!(drawn(Re2StatusView::Screen(None)) > 90);
+        assert_eq!(drawn(Re2StatusView::Room(None)), 90);
     }
 
     /// `Psx_main` runs `System_trans` outside the suspended game task, so a
@@ -53390,20 +53497,19 @@ end
             current_cut: 2,
             ..RoomState::default()
         };
-        assert!(!re2_player_out_of_view(&room, [0, 0, 0], 0), "inside");
-        assert!(re2_player_out_of_view(&room, [5000, 0, 0], 0), "outside");
+        let out = |room, pos, be_flg| re2_player_out_of_view(Some(room), pos, be_flg);
+        assert!(!out(&room, [0, 0, 0], 0), "inside");
+        assert!(out(&room, [5000, 0, 0], 0), "outside");
         assert!(
-            re2_player_out_of_view(&room, [0, 0, 0], 0x80000),
-            "not drawn"
+            !re2_player_out_of_view(None, [5000, 0, 0], 0),
+            "the Extreme Battle door's quad"
         );
+        assert!(out(&room, [0, 0, 0], 0x80000), "not drawn");
         let no_zone = RoomState {
             current_cut: 3,
             ..room.clone()
         };
-        assert!(
-            !re2_player_out_of_view(&no_zone, [5000, 0, 0], 0),
-            "no zone"
-        );
+        assert!(!out(&no_zone, [5000, 0, 0], 0), "no zone");
     }
 
     /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body
