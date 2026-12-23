@@ -12,6 +12,7 @@ ticks = 760
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
 frames = [360, 759]
 frame_stride = 8
+frame_max_mean = 0.05
 requires = ["ib[4] == 3"]
 expect = "match"
 record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
@@ -28,6 +29,7 @@ ticks = 760
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
 frames = [360, 759]
 frame_stride = 8
+frame_max_mean = 0.05
 requires = ["ib[4] == 3"]
 expect = "match"
 record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
@@ -44,6 +46,7 @@ ticks = 760
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
 frames = [360, 759]
 frame_stride = 8
+frame_max_mean = 0.05
 requires = ["ib[4] == 3"]
 expect = "match"
 record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
@@ -60,6 +63,7 @@ ticks = 760
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
 frames = [360, 759]
 frame_stride = 8
+frame_max_mean = 0.05
 requires = ["ib[4] == 3"]
 expect = "match"
 record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
@@ -76,6 +80,7 @@ ticks = 700
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
 frames = [360, 699]
 frame_stride = 8
+frame_max_mean = 0.05
 expect = "match"
 record = "--no-enemies --warp 102:-11378:0:-4587:0 --give 10:0x52:1 --flag 3:162 --flag 8:63 --life 200"
 
@@ -91,6 +96,7 @@ ticks = 1000
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk"
 frames = [360, 999]
 frame_stride = 8
+frame_max_mean = 0.06
 requires = ["ib[4] == 3", "inv has 14:30"]
 expect = "match"
 record = "--no-enemies --warp 102:-11378:0:-4587:0"
@@ -107,6 +113,7 @@ ticks = 920
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,fgstat,fgitem,espn,espk,opt"
 frames = [360, 919]
 frame_stride = 8
+frame_max_mean = 0.08
 requires = ["ib[4] == 3", "opt"]
 expect = "match"
 record = "--no-enemies --warp 201:-14471:0:-24100:1024 --life 200"
