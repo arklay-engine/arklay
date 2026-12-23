@@ -19465,8 +19465,9 @@ pub struct SimulatedRe2Event {
     pub end: Re2EventEnd,
     /// The room's main procedures that were started or called on the way.
     pub started: std::collections::BTreeSet<u8>,
-    /// Those of them that took the game from the player themselves.
-    pub stopped: std::collections::BTreeSet<u8>,
+    /// Where the scripts took the game from the player: the main procedure,
+    /// and the instruction's offset in it.
+    pub stopped: std::collections::BTreeSet<(u8, usize)>,
 }
 
 /// How [`simulate_re2_event`]'s play ended.
@@ -19569,6 +19570,7 @@ pub fn simulate_re2_event(
         let up = [
             (game.re2.input_stopped(), "the input stop"),
             (game.re2.player_stopped(), "the player's stop"),
+            (game.re2.player.scripted(), "a scripted routine"),
             (game.message.active, "a message"),
             (session.menu.is_some(), "a menu"),
             (session.re2_item_screen.is_some(), "an item's screen"),
@@ -19634,7 +19636,8 @@ pub fn simulate_re2_event(
     };
     // Whether a scene has the player.
     let stopped = |session: &GameSession| {
-        session.game.re2.input_stopped() || session.game.re2.player_stopped()
+        let re2 = &session.game.re2;
+        re2.input_stopped() || re2.player_stopped() || re2.player.scripted()
     };
     // `held` is whether the tick found the player stopped.
     let over = |session: &GameSession, held: bool| {

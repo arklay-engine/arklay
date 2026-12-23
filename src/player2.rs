@@ -1079,6 +1079,12 @@ pub(crate) fn part_places(skeleton: &[[i16; 3]], own: &[(u8, [i16; 3])]) -> Vec<
 }
 
 impl Work {
+    /// Whether it doesn't take the pad's steps: a script steers it, or
+    /// `Player_move` passes it over.
+    pub fn scripted(&self) -> bool {
+        in_scenario(self) || self.kind & KIND_NOT_MOVED != 0
+    }
+
     /// `Sa_parts_allmv` on `part`: its vertices take the shape of `weights`.
     pub(crate) fn set_morph(&mut self, part: u8, weights: &[i16]) {
         let last = self.morphs.iter_mut().find(|(index, _)| *index == part);

@@ -1331,9 +1331,12 @@ struct Re2Events {
     /// The other procedures that take the game from the player and that something
     /// starts or calls: parts of an event, most of them.
     parts: Vec<Re2Start>,
-    /// The procedures that take the game from the player and that something
-    /// reaches.
-    stops: Vec<u8>,
+    /// Each instruction that takes the game from the player, in a procedure
+    /// that something reaches: its offset, and as a start, its procedure and
+    /// what the `if`s around it ask for.
+    stops: Vec<(usize, Re2Start)>,
+    /// Those behind an `if`, under the ways to their procedure.
+    branches: Vec<(usize, Re2Start)>,
     /// Those that do and that nothing does.
     unreached: Vec<u8>,
 }
@@ -1374,6 +1377,7 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
     // Each lead from a procedure to another: its procedure, how, and where to.
     let mut leads: Vec<(usize, By, Re2Start)> = Vec::new();
     let mut stops = vec![false; count];
+    let mut stops_at = Vec::new();
     for (index, procedure) in scripts.main.procs.iter().enumerate() {
         let mut blocks: Vec<Block> = Vec::new();
         let mut testing = false;
@@ -1440,6 +1444,14 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
                             .contains(&[values[0], values[1]]) =>
                 {
                     stops[index] = true;
+                    let mut stop = Re2Start {
+                        event: index as u8,
+                        flags: blocks.iter().flat_map(|b| b.flags.clone()).collect(),
+                        vars: blocks.iter().flat_map(|b| b.vars.clone()).collect(),
+                    };
+                    stop.flags.sort();
+                    stop.flags.dedup();
+                    stops_at.push((insn.offset, stop));
                     continue;
                 }
                 "aot_set" | "aot_set_4p" | "aot_reset" => match values[values.len() - 6..] {
@@ -1480,6 +1492,7 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
         first: Vec::new(),
         parts: Vec::new(),
         stops: Vec::new(),
+        branches: Vec::new(),
         unreached: Vec::new(),
     };
     let mut grown = true;
@@ -1519,10 +1532,21 @@ fn re2_events(scripts: &arklay::scd2::Scripts) -> Re2Events {
             }
         }
     }
-    let stops = (2..count).filter(|&index| stops[index]);
-    let (reached, unreached) = stops.partition::<Vec<_>, _>(|&index| !ways[index].is_empty());
-    events.stops = reached.into_iter().map(|index| index as u8).collect();
-    events.unreached = unreached.into_iter().map(|index| index as u8).collect();
+    let unreached = (2..count).filter(|&index| stops[index] && ways[index].is_empty());
+    events.unreached = unreached.map(|index| index as u8).collect();
+    stops_at.retain(|(_, stop)| stop.event >= 2 && !events.unreached.contains(&stop.event));
+    for (at, stop) in &stops_at {
+        if stop.flags.is_empty() && stop.vars.is_empty() {
+            continue;
+        }
+        for way in &ways[usize::from(stop.event)] {
+            let start = (*at, stop.after(way));
+            if !start.1.contradicts() && !events.branches.contains(&start) {
+                events.branches.push(start);
+            }
+        }
+    }
+    events.stops = stops_at;
     events
 }
 
@@ -1589,10 +1613,12 @@ const SOME_PLACES: [(&str, &str); 2] = [
 /// never uses, the scene would wait for a walk that the ledge stops. Room
 /// 617's `main_0D` starts as G changes in the fight and waits for a mark he
 /// sets while he does, so here, where he hasn't been fought, it waits for
-/// ever; the oracle's `g4_second_617` plays it.
+/// ever; the oracle's `g4_second_617` plays it. Room 40A's `main_0B` waits, once
+/// the alligator is dead (7:0), for the mark it leaves as it dies; the oracle's
+/// `alligator_blast_40a` plays it.
 ///
 /// With each, what its tries may come to, separated by `|`.
-const NEVER_PLAYED: [(&str, &str); 7] = [
+const NEVER_PLAYED: [(&str, &str); 11] = [
     ("4100 A main_0F !1:1 v32=14", "never ran|the entry holds"),
     (
         "4100 B main_0F 1:1 !29:3 v32=14",
@@ -1606,6 +1632,10 @@ const NEVER_PLAYED: [(&str, &str); 7] = [
     ("6170 B main_0D", "held: by the input stop"),
     ("6171 A main_0D", "held: by the input stop"),
     ("6171 B main_0D", "held: by the input stop"),
+    ("40a0 A main_0B !4:51 7:0 !29:3", "held: by the input stop"),
+    ("40a0 B main_0B !4:51 7:0 !29:3", "held: by the input stop"),
+    ("40a1 A main_0B !4:51 7:0 !29:3", "held: by the input stop"),
+    ("40a1 B main_0B !4:51 7:0 !29:3", "held: by the input stop"),
 ];
 
 /// The procedures that take the game from the player and that nothing in their
@@ -1632,13 +1662,13 @@ const UNREACHED: [&str; 18] = [
     "6151 main_07",
 ];
 
-/// The procedures that run in the walk and never come to where they take the
-/// game from the player, so of these it doesn't show that they give it back.
-/// They wait for what the player does in the room first (20D, 40E, 603), for the
-/// camera of a place they walk to (102, 21B, 40A), for an item (601's is used,
-/// 60F's three are taken), for the power (60C, 4:106) or for G's last form to be
-/// beaten (704).
-const NO_STOP: [&str; 24] = [
+/// The places in procedures that run in the walk, by the flags around them,
+/// where they take the game from the player and that the walk never comes to,
+/// so of these it doesn't show that they give it back. They wait for what the
+/// player does in the room first (20D, 40E, 603), for the camera of a place
+/// they walk to (102, 21B, 40A), for an item to be used (601) or for G's last
+/// form to be beaten (704).
+const NO_STOP: [&str; 20] = [
     "1020 main_06",
     "1021 main_06",
     "20d0 main_06",
@@ -1648,19 +1678,15 @@ const NO_STOP: [&str; 24] = [
     "20d1 main_07",
     "20d1 main_08",
     "21b1 main_16",
-    "40a0 main_0B",
-    "40a1 main_0B",
+    "40a0 main_0B !7:0",
+    "40a1 main_0B !7:0",
     "40e1 main_12",
-    "6010 main_1B",
-    "6011 main_19",
+    "6010 main_1B !4:139",
+    "6011 main_19 !4:139",
     "6030 main_0A",
     "6030 main_0C",
     "6031 main_0A",
     "6031 main_0C",
-    "60c0 main_03",
-    "60c1 main_03",
-    "60f0 main_03",
-    "60f1 main_03",
     "7040 main_07",
     "7041 main_07",
 ];
@@ -1671,11 +1697,12 @@ const NO_STOP: [&str; 24] = [
 /// of the story's others: the ones an area starts, and the ones the room's own
 /// two procedures start. A part of an event that takes the game from the
 /// player ([`arklay::scd2::vm::PLAYER_STOPS`]) and that none of those reached
-/// is then started by itself.
+/// is then started by itself, and so is one that has run and not come to a
+/// place where it does, under the flags around that place.
 ///
 /// Every one of them has to run, but for [`NEVER_PLAYED`], and so has every
 /// procedure that takes the game from the player, but for [`UNREACHED`], and to
-/// where it does, but for [`NO_STOP`], or the walk fails too. What it doesn't
+/// each place where it does, but for [`NO_STOP`], or the walk fails too. What it doesn't
 /// show: the questions are all answered yes, the player holds no item, no blow
 /// kills them but a hold that does by itself, and an event sees no more of the
 /// story than its own scripts ask for.
@@ -1695,20 +1722,28 @@ fn no_event_holds_the_player_for_good() {
     };
     let chosen = std::env::var("ARKLAY_RE2_ROOMS").unwrap_or_default();
     let chosen = chosen.to_lowercase();
+    let chosen: Vec<_> = chosen
+        .split(',')
+        .filter(|prefix| !prefix.is_empty())
+        .collect();
+    let in_walk =
+        |name: &str| chosen.is_empty() || chosen.iter().any(|prefix| name.starts_with(prefix));
     // The letter stages are Extreme Battle's.
     let ids = arklay::room::ids(pack).into_iter();
     let ids: Vec<_> = ids.filter(|id| id.stage <= 7).collect();
-    for prefix in chosen.split(',') {
+    for prefix in &chosen {
         let known = ids.iter().any(|id| id.code().starts_with(prefix));
         assert!(known, "no room starts with {prefix:?}");
     }
     // Where the doors of the game put the player down, by room.
     let mut entrances = HashMap::<_, Vec<Re2Entrance>>::new();
     let (mut first, mut parts) = (Vec::<Job>::new(), Vec::<Job>::new());
+    let mut branches = Vec::<(usize, Job)>::new();
     // The procedures that take the game from the player, each of which has to
     // run and to do it, those of them that nothing starts, and the entries of
     // `STORY_FLAGS` that a start takes.
     let mut wanted = HashSet::new();
+    let mut wanted_stops = Vec::new();
     let mut unreached = BTreeSet::new();
     let mut story_used = HashSet::new();
     for id in ids {
@@ -1721,41 +1756,59 @@ fn no_event_holds_the_player_for_good() {
             entrances.entry(to).or_default().push(entrance);
         }
         let code = id.code();
-        if !chosen.split(',').any(|prefix| code.starts_with(prefix)) {
+        if !in_walk(&code) {
             continue;
         }
         let events = re2_events(&scripts);
         let nothing_starts = events.unreached.iter();
         unreached.extend(nothing_starts.map(|event| format!("{code} main_{event:02X}")));
         let (mut asked_for, mut others) = (HashSet::new(), HashSet::new());
+        // The jobs of a start, or none when it is only the other character's
+        // or Extreme Battle's.
+        let mut jobs_of = |mut start: Re2Start| {
+            let story = STORY_FLAGS.iter();
+            let story = story.filter(|(room, event, _)| *room == code && *event == start.event);
+            start.flags.extend(story.map(|entry| {
+                story_used.insert(entry);
+                entry.2
+            }));
+            // `fg_status`'s index 0 is the character, 1 scenario B and 6
+            // Extreme Battle.
+            let asks = |index, raised| start.flags.contains(&(1, index, raised));
+            if asks(0, id.player_flag == 0) || asks(6, true) {
+                return Vec::new();
+            }
+            let scenarios = [false, true].into_iter().filter(|b| !asks(1, !b));
+            scenarios
+                .map(|b| (id, start.clone(), b))
+                .collect::<Vec<Job>>()
+        };
         for (jobs, starts) in [(&mut first, events.first), (&mut parts, events.parts)] {
-            for mut start in starts {
-                let story = STORY_FLAGS.iter();
-                let story = story.filter(|(room, event, _)| *room == code && *event == start.event);
-                start.flags.extend(story.map(|entry| {
-                    story_used.insert(entry);
-                    entry.2
-                }));
-                // `fg_status`'s index 0 is the character, 1 scenario B and 6
-                // Extreme Battle.
-                let asks = |index, raised| start.flags.contains(&(1, index, raised));
-                if asks(0, id.player_flag == 0) || asks(6, true) {
-                    others.insert(start.event);
-                    continue;
-                }
-                asked_for.insert(start.event);
-                for b in [false, true] {
-                    if !asks(1, !b) {
-                        jobs.push((id, start.clone(), b));
-                    }
+            for start in starts {
+                let event = start.event;
+                let new = jobs_of(start);
+                let list = if new.is_empty() {
+                    &mut others
+                } else {
+                    &mut asked_for
+                };
+                list.insert(event);
+                jobs.extend(new);
+            }
+        }
+        for (at, start) in events.branches {
+            branches.extend(jobs_of(start).into_iter().map(|job| (at, job)));
+        }
+        for (at, stop) in events.stops {
+            let asks = |index, raised| stop.flags.contains(&(1, index, raised));
+            let of_others = others.contains(&stop.event) && !asked_for.contains(&stop.event);
+            if !of_others {
+                wanted.insert((id, stop.event));
+                if !asks(0, id.player_flag == 0) && !asks(6, true) {
+                    wanted_stops.push((id, at, stop));
                 }
             }
         }
-        // One that only the other character or Extreme Battle starts isn't
-        // this player's.
-        let stops = events.stops.into_iter();
-        let stops = stops.filter(|event| asked_for.contains(event) || !others.contains(event));
-        wanted.extend(stops.map(|event| (id, event)));
     }
     let saves = std::env::temp_dir().join(format!("arklay-re2-events-{}", std::process::id()));
     /// What came of a job's tries.
@@ -1768,8 +1821,8 @@ fn no_event_holds_the_player_for_good() {
         ended: bool,
         /// The procedures that ran.
         started: BTreeSet<u8>,
-        /// Those of them that took the game from the player.
-        stopped: BTreeSet<u8>,
+        /// Where they took the game from the player.
+        stopped: BTreeSet<(u8, usize)>,
     }
     let play = |(id, start, b): &Job| {
         let mut played = Played::default();
@@ -1844,22 +1897,29 @@ fn no_event_holds_the_player_for_good() {
     let mut take = |jobs: &[Job]| {
         for (job, played) in jobs.iter().zip(walk(jobs)) {
             ran.extend(played.started.iter().map(|&proc| (job.0, proc)));
-            stopped.extend(played.stopped.iter().map(|&proc| (job.0, proc)));
+            stopped.extend(played.stopped.iter().map(|&at| (job.0, at)));
             if !played.ended {
                 held.insert(named(job), played.tries);
             } else if !played.tries.is_empty() {
                 in_places.insert(named(job), played.tries);
             }
         }
-        ran.clone()
+        (ran.clone(), stopped.clone())
     };
-    let reached = take(&first);
+    let (reached, _) = take(&first);
     parts.retain(|(id, start, _)| !reached.contains(&(*id, start.event)));
-    let ran = take(&parts);
-    println!("{} events and {} parts of events", first.len(), parts.len());
+    let (_, reached) = take(&parts);
+    branches.retain(|(at, (id, start, _))| !reached.contains(&(*id, (start.event, *at))));
+    let branches: Vec<_> = branches.into_iter().map(|(_, job)| job).collect();
+    let (ran, stopped) = take(&branches);
+    println!(
+        "{} events, {} parts of events and {} branches of them",
+        first.len(),
+        parts.len(),
+        branches.len()
+    );
     assert!(!first.is_empty(), "no event ran");
     let mut failures = Vec::new();
-    let in_walk = |name: &str| chosen.split(',').any(|prefix| name.starts_with(prefix));
     // The known ones have to be what they were too.
     for (what, found, known) in [
         ("don't play to their end", held, &NEVER_PLAYED[..]),
@@ -1897,9 +1957,13 @@ fn no_event_holds_the_player_for_good() {
     let silent = silent.map(|(id, event)| format!("{} main_{event:02X}", id.code()));
     let silent: BTreeSet<_> = silent.collect();
     failures.extend((!silent.is_empty()).then(|| format!("never ran: {silent:?}")));
-    let no_stop = wanted.intersection(&ran);
-    let no_stop = no_stop.filter(|&proc| !stopped.contains(proc));
-    let no_stop = no_stop.map(|(id, event)| format!("{} main_{event:02X}", id.code()));
+    let no_stop = wanted_stops.iter().filter(|(id, at, stop)| {
+        ran.contains(&(*id, stop.event)) && !stopped.contains(&(*id, (stop.event, *at)))
+    });
+    let no_stop = no_stop.map(|(id, _, stop)| {
+        let (event, asked) = (stop.event, stop.asked());
+        format!("{} main_{event:02X}{asked}", id.code())
+    });
     for (what, found, known) in [
         ("are started by nothing", unreached, &UNREACHED[..]),
         ("never stop the player", no_stop.collect(), &NO_STOP[..]),
