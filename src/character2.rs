@@ -2061,7 +2061,7 @@ fn spl_in40(character: &mut Character, morphs: &[crate::model::PartMorph]) {
 
 /// `Spl_mv42` to `Spl_mv50`, by the character's `Id`: with `Type`'s `0x100`,
 /// which goes, the character is wounded from here on. Of Irons cut in two
-/// (0x42), the legs go and part 1 draws the last part's mesh
+/// (0x42), the legs and part 16 go, and part 1 draws part 16's mesh
 /// ([`joint_meshes`]). The even ids from 0x50 wait while either of
 /// `fg_zapping`'s 5 and 15 (`zapping`) is up.
 fn spl_change(character: &mut Character, zapping: bool) {
@@ -2074,7 +2074,7 @@ fn spl_change(character: &mut Character, zapping: bool) {
     clear_kind(character, 0x100);
     wound(character, parts);
     if id == IRONS_CUT {
-        for part in 2..=7 {
+        for part in (2..=7).chain([16]) {
             player2::set_part_flags(&mut character.work, part, 0);
         }
     }
@@ -6412,7 +6412,33 @@ pub(crate) mod tests {
         spl_once(&mut GameState::default(), &mut irons, &[]);
         let meshes = joint_meshes(&irons, 15, 17).unwrap();
         assert_eq!((meshes[1], meshes[11]), (16, 15));
-        assert_eq!(irons.work.hidden_parts, 0b1000_0000_1111_1100);
+        assert_eq!(irons.work.hidden_parts, 0b1_1000_0000_1111_1100);
+    }
+
+    /// `_Spl` calls by `Id` after any routine: a script's `Type` wounds a
+    /// character in its own scene (`Spl_Sp_Move`) too.
+    #[test]
+    fn a_character_is_wounded_in_any_routine() {
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut models = EntityModelCache::default();
+        models
+            .models
+            .insert((BEN, 0), std::sync::Arc::new(posable_model()));
+        for routine in [player2::MODE_SCENARIO, player2::MODE_SPECIAL] {
+            let mut ben = placed(BEN, 0, &[]);
+            // `Spl_Sp_Move` has nothing for `Routine_1` 1.
+            ben.work.routine = [routine, 1, 0, 0];
+            ben.work.bank = player2::Bank::Pld;
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![Some(Box::new(ben))];
+            for (kind, wounded) in [(0, 0), (0x100, wounded_parts(BEN))] {
+                game.re2.characters.0[0].as_mut().unwrap().work.kind |= kind;
+                tick(&mut game, &RoomState::default(), &pack, &mut models, None);
+                let ben = game.re2.characters.0[0].as_deref().unwrap();
+                assert_eq!(ben.arms.wounded, wounded, "routine {routine}");
+                assert_eq!(type_bits(ben) & 0x100, 0);
+            }
+        }
     }
 
     /// `Spl_in42`: `Type`'s `0x800` puts the gun hand's mesh on part 11.

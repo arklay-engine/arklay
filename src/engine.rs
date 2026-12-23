@@ -28365,6 +28365,15 @@ mod tests {
             re2_undrawn_parts(&work, claw, claw, 0, (false, 0)),
             u32::MAX
         );
+        // A part turned off that the arm took off the skeleton is left to its
+        // own place too.
+        work.own_view_parts = 1 << 2 | 1 << 9;
+        assert_eq!(re2_undrawn_parts(&work, 0, 0, 0, (false, 0)), !(1 << 9));
+        assert_eq!(
+            re2_undrawn_parts(&work, 1 << 2, 0, 0, (false, 0)),
+            !(1 << 2 | 1 << 9)
+        );
+        work.own_view_parts = 0;
         // A skin's part draws though it is unseen, when it isn't off.
         let skin = 1 << 4 | 1 << 2;
         assert_eq!(
