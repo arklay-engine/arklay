@@ -28,9 +28,7 @@ frames = [344, 775]
 setup = { pos = [-10883, 0, -6299], angle = 1008, health = 200, rnd = 6114, camera = 0, enemy_dest = [[1, 16409, 30784]], enemy_speed = [[1, 80, 129, -29097]] }
 requires = ["room == 3:0"]
 record = "--start claire --rush 328 --warp 300:-10883:0:-6299:1008:0"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=- ark=1:3ff,808080,5050500" }
-matched = "0/432"
-differs = "zp 432"
+expect = "match"
 frame_mean = 0.3
 
 [[run]]
@@ -270,9 +268,9 @@ frames = [344, 775]
 setup = { pos = [1528, 0, -15137], angle = 1472, health = 200, rnd = 6114, camera = 0, enemy_dest = [[1, 16409, 30784]], enemy_speed = [[1, 32348, 129, -29097]] }
 requires = ["room == 3:8"]
 record = "--start claire --rush 328 --warp 308:1528:0:-15137:1472:0"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=- ark=1:4038f,808080,9898980" }
-matched = "0/432"
-differs = "zp 432, esp89 5, esp84 3, esp85 3, esp86 2, esp87 2, esp88 2"
+expect = { tick = 564, fields = ["esp89"], note = "esp89: ref=0,0,0,14,b803,f,-11728,-2477,-16833 ark=0,0,0,14,b803,f,-11727,-2466,-16834" }
+matched = "426/432"
+differs = "esp89 5, esp84 3, esp85 3, esp86 2, esp87 2, esp88 2"
 frame_mean = 2.52
 
 [[run]]
@@ -302,10 +300,8 @@ frames = [344, 775]
 setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 200, rnd = 6114, camera = 0, enemy_dest = [[0, -8880, -17056], [1, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156]] }
 requires = ["room == 3:9"]
 record = "--start claire --rush 328 --warp 309:-8880:-5400:-17056:3072:0"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:0,808080,a2b8a20 ark=1:3ff,808080,5050500" }
-matched = "0/432"
-differs = "zp 432"
-frame_mean = 0.62
+expect = "match"
+frame_mean = 0.5
 
 [[run]]
 name = "sweep_30a_leon_a_probe"
