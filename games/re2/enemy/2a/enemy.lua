@@ -290,7 +290,7 @@ local function throw_player(e, old_x, old_z)
         e:player_goto_angle(e:angle(), 0x200)
         e:pl_set_routine_at(1, 1)
     else
-        e:player_goto_angle((e:angle() - 0x800) & 0xFFF, 0x200)
+        e:player_goto_angle(e:angle() - 0x800, 0x200)
     end
     e:pl_hold()
 end
@@ -1063,7 +1063,7 @@ local function killing(e)
         hold(300)
         local _, y = e:pos()
         e:set_pos_y(y + 0x19)
-        e:goto_angle((dir + 0x60) & 0xFFF, 0x30)
+        e:goto_angle(dir + 0x60, 0x30)
         e:set_timer(0, e:timer(0) + 1)
         if timer(e, 0) > 6 then
             e:set_move_cnt(9)
@@ -1087,7 +1087,7 @@ local function killing(e)
             e:sound(2)
         end
     elseif two == 3 then
-        e:goto_angle((dir + 0x60) & 0xFFF, 0x30)
+        e:goto_angle(dir + 0x60, 0x30)
         next_sub(e, mot_play(e, 0xD, 3))
         if e:move_cnt() == 0x95 then
             e:set_move_cnt(0x74)

@@ -3588,7 +3588,7 @@ impl GameSession {
             i32::from(file.pos_y),
             i32::from(file.pos_z),
         ];
-        player_state.angle = file.angle as u16 & 0x0FFF;
+        player_state.angle = file.facing();
         // The room collision resolve anchors its rollback at the mirror, so a
         // continue must move it with the restored position; otherwise the
         // first tick resolves the segment back to the spawn's walk-zone centre
@@ -12539,7 +12539,7 @@ const RE2_EXBATTLE_STAGE: u8 = 0xF;
 const RE2_EXBATTLE_ROOM: u8 = 0x12;
 const RE2_EXBATTLE_CUT: usize = 1;
 const RE2_EXBATTLE_POS: [i32; 3] = [-0x450A, 0, -0x1EF3];
-const RE2_EXBATTLE_ANGLE: u16 = 0x955;
+const RE2_EXBATTLE_ANGLE: u16 = 0xF955;
 const RE2_EXBATTLE_INIT_ROW: usize = 5;
 
 /// Where a scenario A's player starts as `FUN_004b73c0` sets it for the

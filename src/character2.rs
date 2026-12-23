@@ -3042,10 +3042,13 @@ pub fn pose_joints(
     character
         .work
         .apply_to_pose(&character.body.anim, &mut keyframe);
-    let [pitch, roll] = character
-        .zombie
-        .as_ref()
-        .map_or([0; 2], |zombie| zombie.tilt);
+    // `Joint_trans2` (`0x4C0CE0`) turns a body by `Cdir_x`, `Cdir_y` and
+    // `Cdir_z`: an enemy's pair is its own, and a scene character's is the
+    // work's, which a script sets (members 0x0E and 0x10).
+    let [pitch, roll] = character.zombie.as_ref().map_or_else(
+        || character.work.tilt.map(|axis| axis as u16),
+        |zombie| zombie.tilt,
+    );
     let on_part = character
         .work
         .super_part
@@ -4484,6 +4487,32 @@ pub(crate) mod tests {
         assert_eq!(row, format!("0:5,94,6{rest}"));
     }
 
+    /// `Joint_trans2` (`0x4C0CE0`) turns a body by all of `Cdir`: a scene
+    /// character a script has given a `Cdir_x` or `Cdir_z` (members 0x0E and
+    /// 0x10) is drawn turned by them, as an enemy is by its own pair (#1105).
+    #[test]
+    fn the_draw_turns_a_scene_character_by_its_cdir_x_and_z() {
+        let model = posable_model();
+        let game = GameState::default();
+        let room = RoomState::default();
+        let mut character = sherry(0);
+        character.partner = None;
+        character.work.bank = player2::Bank::Pld;
+        let (rest, _) = pose_joints(&room, &game, &character, 0, &model).unwrap();
+        character.work.tilt = [0x400, 0];
+        let (pitched, _) = pose_joints(&room, &game, &character, 0, &model).unwrap();
+        assert_eq!(pitched[0].t, rest[0].t, "about its own place");
+        assert_ne!(pitched[0].r, rest[0].r);
+        let mut enemy = sherry(0);
+        enemy.partner = None;
+        enemy.work.bank = player2::Bank::Pld;
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.tilt = [0x400, 0];
+        enemy.zombie = Some(zombie);
+        let (as_enemy, _) = pose_joints(&room, &game, &enemy, 0, &model).unwrap();
+        assert_eq!(pitched[0].r, as_enemy[0].r, "as an enemy's pair turns it");
+    }
+
     /// The draw's pose of a body composes a part, and the parts under it,
     /// from where the work has put it under its parent (`Em_3F`'s parts as
     /// it shuts), not from the model's skeleton.
@@ -4656,6 +4685,42 @@ pub(crate) mod tests {
         assert_eq!(tick.player_angle, Some(0x7C5));
         let tick = tick_of(&room, &game, &character, 0, &model, None, &[], true);
         assert_eq!(tick.player_angle, Some(0xA00));
+    }
+
+    /// An enemy's write of the player's `Cdir_y` is the sum as it stands: the
+    /// Super Tyrant's `Cdir_y + 0x800` past 0xFFF stays there (#1105).
+    #[test]
+    fn an_enemys_write_of_the_players_facing_keeps_the_whole_word() {
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        let script = "function update(e) e:set_player_angle(e:angle() + 0x800) end";
+        writer
+            .add("enemy/2c/enemy.lua", script.as_bytes().to_vec())
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut body = sherry(0x4000);
+        body.id = crate::zombie2::EM2C_ID;
+        body.model = body.id;
+        body.partner = None;
+        body.work.routine = [1, 0, 0, 0];
+        body.body.angle = 0x900;
+        let mut game = GameState::default();
+        let (room, mut zombie) = (RoomState::default(), crate::zombie2::Zombie::default());
+        let lua = Some(&mut lua);
+        let _ = run_zombie(
+            &mut game,
+            &room,
+            &pack,
+            lua,
+            &mut body,
+            &mut zombie,
+            0,
+            &model,
+            false,
+            false,
+        );
+        assert_eq!(game.re2.player.turn_to, Some(0x1100));
     }
 
     #[test]

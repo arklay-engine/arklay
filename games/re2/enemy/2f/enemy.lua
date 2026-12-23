@@ -82,7 +82,7 @@ local function place(e)
     local part = (e:kind() & 0xFF) - 1
     local x, y, z = e:parent_part(part)
     e:set_pos(x, y, z)
-    e:set_angle((e:var(YAW) + e:parent_angle()) & 0xFFF)
+    e:set_angle(e:var(YAW) + e:parent_angle())
     e:set_tilt(0, e:var(ROLL) & 0xFFF)
 end
 

@@ -390,7 +390,7 @@ impl SaveFile {
             i32::from(self.pos_y),
             i32::from(self.pos_z),
         ];
-        state.entities[0].angle = self.angle as u16 & 0x0FFF;
+        state.entities[0].angle = self.facing();
         // The maximum is not stored in the block; InitializeGame re-derives it
         // from the selected character on every path, new game or continue.
         state.max_health = character_max_health(self.character);
@@ -992,6 +992,17 @@ impl SaveSlotInfo {
 }
 
 impl SaveFile {
+    /// The player's facing as a continue places it. RE 2's `Save_push`
+    /// (`0x4C7830`) and `Title_game_init` (`0x506750`) copy `Cdir_y` as the
+    /// word it is, turns past 0 or 0x1000 and all; RE 1's is twelve bits.
+    pub fn facing(&self) -> u16 {
+        if self.re2.is_some() {
+            self.angle as u16
+        } else {
+            self.angle as u16 & 0x0FFF
+        }
+    }
+
     /// The room the block was saved in: its 0-based `g_stageId` is the
     /// original's, whose stages 6 and 7 are the second mansion visit.
     ///
@@ -1509,6 +1520,29 @@ mod tests {
         file.apply_to(&mut restored);
         assert_eq!(restored.re2.save_place, 1);
         assert!(restored.re2_typewriter_trace().ends_with(",1"));
+    }
+
+    /// `Save_push` (`0x4C7830`) and `Title_game_init` (`0x506750`) copy the
+    /// player's `Cdir_y` as the word it is: one who had turned left past 0
+    /// (0xFFE0) or right past 0x1000 continues with that word, which a
+    /// script's `member_cmp` reads (#1105). RE 1's angle is twelve bits.
+    #[test]
+    fn an_re2_load_keeps_the_whole_facing_word() {
+        for word in [0xFFE0u16, 0x1020, 0x0800] {
+            let mut state = GameState::new(RoomId::parse("200").unwrap(), &RoomState::default());
+            state.is_re2_room = true;
+            state.entities[0].angle = word;
+            let file = SaveFile::from_bytes(&SaveFile::from_state(&state).to_file_bytes())
+                .expect("the save reads back");
+            assert_eq!(file.facing(), word);
+            let mut restored = GameState::default();
+            file.apply_to(&mut restored);
+            assert_eq!(restored.entities[0].angle, word);
+        }
+        let mut state = GameState::default();
+        state.entities[0].angle = 0x1020;
+        let file = SaveFile::from_state(&state);
+        assert_eq!(file.facing(), 0x020, "RE 1's");
     }
 
     /// `Title_game_init`'s load sets `scd_var_last_rdt` to `0x00FF`, not

@@ -611,8 +611,9 @@ function Re2EnemyApi:set_pos_y(y) end
 ---@return integer z
 function Re2EnemyApi:old_pos() end
 
----The body's facing.
----@return integer angle `0..0xFFF`.
+---The body's facing: `Cdir_y`, the whole 16-bit word, which a turn can
+---leave past `0xFFF`. Its low 12 bits are the angle.
+---@return integer angle `0..0xFFFF`.
 function Re2EnemyApi:angle() end
 
 ---Set the body's facing.

@@ -1805,7 +1805,7 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("set_player_angle", |_, e, angle: i64| {
-            e.em().world.turn_player = Some(angle as u16 & 0xFFF);
+            e.em().world.turn_player = Some(angle as u16);
             Ok(())
         });
         methods.add_method_mut("room_enemy", |_, e, ()| Ok(*e.em().world.room_enemy));
@@ -14409,7 +14409,9 @@ mod tests {
                 [
                     "call_effect(0,6,10240,0,0,0,0)",
                     "sound(5)",
-                    "player_goto_angle(2048,512)",
+                    // `FUN_00481c30` hands `Goto01` its `Cdir_y - 0x800`
+                    // as it is (#1105).
+                    "player_goto_angle(-2048,512)",
                     "pl_hold()"
                 ]
             );
