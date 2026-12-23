@@ -1455,6 +1455,9 @@ fn run_zombie(
             }
         }
     }
+    if loading && let Some(licker) = zombie.licker.as_mut() {
+        licker.not_drawn();
+    }
     let mut run_now = Vec::new();
     for mut spawn in spawns {
         if spawn.run_now {
@@ -6491,6 +6494,46 @@ pub(crate) mod tests {
             Some(bens_part_8()),
             "a zombie's drawn part"
         );
+    }
+
+    /// `Em_init_move` poses a licker as its room loads and nothing draws it, so
+    /// the load's last pass finds its mouth at 0 and the tick after has it on
+    /// the body (room 616, `sweep_60e_leon_a_area_03`, tick 403).
+    #[test]
+    fn a_licker_drools_at_0_until_the_loads_last_pass_draws_it() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut character = sherry(0);
+        character.id = 0x24;
+        character.model = 0x24;
+        character.partner = None;
+        character.body.pos = [-9511, 0, -22824];
+        character.work.bank = player2::Bank::Pld;
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.licker = Some(Box::default());
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None; 4];
+        let mut run = |loading: bool| {
+            let room = RoomState::default();
+            game.re2.set_enemies_stopped(!loading);
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                None,
+                &mut character,
+                &mut zombie,
+                3,
+                &model,
+                loading,
+                true,
+            );
+            zombie.licker.as_ref().unwrap().test_drool()
+        };
+        run(true);
+        assert_eq!(run(true), [0; 3], "a start's second run, still in the load");
+        assert_eq!(run(false), [0; 3], "the load's last pass");
+        assert_ne!(run(false), [0; 3], "drawn by then");
     }
 
     /// `run_zombie` on the G1 in slot 1 composes its hung part 0x12 on Ben's

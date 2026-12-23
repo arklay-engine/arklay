@@ -73,6 +73,8 @@ pub struct Licker {
     /// Every part's `Workm` from the last `Joint_trans2`, which a part the
     /// script hides keeps.
     parts: Vec<Option<player2::Matrix>>,
+    /// `parts` are from the room's load, whose `Em_init_move` draws nothing.
+    undrawn: bool,
 }
 
 impl Licker {
@@ -125,13 +127,25 @@ impl Licker {
     /// `Joint_trans2`: its drool is on part 9 as the last draw left it. A new
     /// work's parts are at 0 (`PartsWork_link`) until its first draw.
     fn latch_drool(&mut self) {
+        let drawn = !std::mem::take(&mut self.undrawn);
         self.drool = self
             .parts
             .get(9)
             .copied()
             .flatten()
+            .filter(|_| drawn)
             .map_or([0; 3], |part| part.t)
             .map(|axis| axis as i16);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_drool(&self) -> [i16; 3] {
+        self.drool
+    }
+
+    /// The run was `Em_init_move`'s, which no draw follows.
+    pub(crate) fn not_drawn(&mut self) {
+        self.undrawn = true;
     }
 
     /// `tongue_move`'s states and shapes, and whether it has just gone in.
@@ -454,6 +468,11 @@ mod tests {
             m: player2::rot_matrix([0; 3]),
             t: [-11827, -282, -15767],
         });
+        // Posed as the room loads, which draws nothing: the next tick's
+        // drool is still at 0.
+        licker.not_drawn();
+        licker.latch_drool();
+        assert_eq!(licker.drool, [0; 3], "only posed");
         licker.latch_drool();
         assert_eq!(licker.drool, [-11827, -282, -15767]);
     }
