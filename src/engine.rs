@@ -9907,9 +9907,6 @@ impl GameSession {
             .object_records
             .clone_from(&self.game.objects.records);
         self.game.re2.tick_before();
-        // The frame's draws, through the view the last `Swap_Cbuff` loaded: a
-        // tick that opens a screen may have changed the cut.
-        self.game.re2.shown_cut = self.loaded.room.current_cut as u8;
         self.game.om_trans_blown_up(&self.loaded.room);
         if self.game.re2.clock.stopped {
             let sca = self.loaded.room.sca.as_ref();
@@ -20488,6 +20485,24 @@ fn re2_burst(
     burst
 }
 
+/// `_SortGT_lno` (`0x43DB10`): the mesh of a room object `Om_explosion_set` has
+/// blown up, both sides of its triangles, as the recordings show them.
+/// `Om_trans` leaves the blend of the object's attribute out.
+fn re2_blown_up_mesh(
+    model: &crate::model::Tmd,
+    blown_up: crate::objects::BlownUp,
+) -> crate::model::Tmd {
+    let mut mesh = model.clone();
+    for object in &mut mesh.objects {
+        *object = re2_burst(object, blown_up.burst);
+        re2_add_backs(object);
+        for prim in &mut object.prims {
+            prim.blend = false;
+        }
+    }
+    mesh
+}
+
 /// The player's shadow in an RE2 room: `Kage_work9_set`'s quad from `Pl_init`.
 /// A licker's tongue while it's out, `Sa_parts_allmv`'s shape of its part as
 /// its own mesh, and where that part hangs.
@@ -26809,19 +26824,7 @@ fn render_frame_on(
     // `Om_trans` draws an object blown up flying apart (`_SortGT_lno`).
     let flying: Vec<Option<crate::model::Tmd>> = visible
         .iter()
-        .map(|(asset, record, ..)| {
-            let blown = record.blown_up?;
-            let mut mesh = asset.model.clone();
-            for object in &mut mesh.objects {
-                *object = re2_burst(object, blown.burst);
-                re2_add_backs(object);
-                // `Om_trans` leaves its attribute's blend out.
-                for prim in &mut object.prims {
-                    prim.blend = false;
-                }
-            }
-            Some(mesh)
-        })
+        .map(|(asset, record, ..)| Some(re2_blown_up_mesh(&asset.model, record.blown_up?)))
         .collect();
     let mut object_joints: Vec<Vec<anim::Mat4x3>> = Vec::with_capacity(visible.len());
     for (_, _, world, slot) in &visible {
@@ -33023,6 +33026,24 @@ mod tests {
             let body = session.game.re2.characters.0[0].as_ref().unwrap();
             let zombie = body.zombie.as_ref().unwrap();
             assert_eq!(zombie.old_drawn, Some(far), "{case}: `Joint_trans2`");
+        }
+    }
+
+    /// A room's tick draws an object blown up once.
+    #[test]
+    fn re2_a_rooms_tick_has_a_blown_up_object_fly_apart_a_step() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 100);
+        session.game.objects.records = vec![crate::objects::ObjectRecord {
+            be_flg: 0x11,
+            blown_up: Some(crate::objects::BlownUp::default()),
+            ..Default::default()
+        }];
+        for count in 1..=3 {
+            re2_tick(&mut session, &pack, UiInput::default());
+            let blown = session.game.objects.records[0].blown_up.unwrap();
+            assert_eq!(blown.count, count);
         }
     }
 
@@ -54806,12 +54827,58 @@ end
         assert!(!out(&no_zone, [5000, 0, 0], 0), "no zone");
     }
 
+    /// An object blown up draws its triangles pushed apart, from both sides
+    /// and opaque.
+    #[test]
+    fn a_blown_up_objects_mesh_is_loose_triangles_seen_from_both_sides() {
+        let model = Tmd {
+            objects: vec![crate::model::TmdObject {
+                vertices: vec![[0, 0, 0], [0, 10, 0], [0, 0, 10]],
+                normals: vec![[4096, 0, 0]],
+                prims: vec![crate::model::TmdPrim {
+                    vertices: [0, 1, 2],
+                    normals: [0; 3],
+                    uv: [[1; 2], [2; 2], [3; 2]],
+                    clut: 480 << 6,
+                    tsb: 0x80,
+                    textured: true,
+                    blend: true,
+                    mix: crate::model::PacketMix::Weighted,
+                    raw_y: false,
+                    flat_color: None,
+                    quad: None,
+                    uv_nudge: [0; 3],
+                }],
+            }],
+        };
+        let mut blown_up = crate::objects::BlownUp::default();
+        let whole = re2_blown_up_mesh(&model, blown_up);
+        assert_eq!(whole.objects[0].vertices, model.objects[0].vertices);
+        blown_up.draw();
+        let mesh = re2_blown_up_mesh(&model, blown_up);
+        // The wide row's first step, 180, a quarter of it.
+        assert_eq!(
+            mesh.objects[0].vertices,
+            [[45, 0, 0], [45, 10, 0], [45, 0, 10]]
+        );
+        let prims = &mesh.objects[0].prims;
+        let corners: Vec<_> = prims.iter().map(|prim| prim.vertices).collect();
+        assert_eq!(corners, [[0, 1, 2], [1, 0, 2]]);
+        assert!(prims.iter().all(|prim| !prim.blend));
+    }
+
     /// The player's shadow goes with `Be_flg`'s 0x400, as anyone's does.
     #[test]
     fn re2_the_players_shadow_goes_with_its_flag() {
         let dir = TempDir::new();
         let (pack, a, _) = debug_menu_pack(&dir);
-        let session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        let far = 30000;
+        session.loaded.room.zones = vec![crate::state::Zone {
+            cam_to: 0,
+            cam_from: session.loaded.room.current_cut as i16,
+            corners: [[-far, -far], [-far, far], [far, far], [far, -far]],
+        }];
         let texture = test_image();
         let drawn = |be_flg: u32| {
             let mut game = session.game.clone();
