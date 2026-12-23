@@ -262,9 +262,7 @@ player = 1
 setup = { pos = [-21165, 0, -22505], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, 16398, -3603]], enemy_speed = [[0, -8189, 11328, 16160]] }
 requires = ["room == 4:18"]
 record = "--start claire --rush 328 --warp 40C:-21165:0:-22505:2048:0 --flag 1:1"
-expect = { tick = 344, fields = ["zp"], note = "zp: ref=0:60000,808080,9898980 ark=-" }
-matched = "0/300"
-differs = "zp 300"
+expect = "match"
 frame_mean = 1.93
 
 [[run]]

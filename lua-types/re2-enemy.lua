@@ -1144,6 +1144,12 @@ function Re2EnemyApi:reset_part_colours() end
 ---@param rgb integer
 function Re2EnemyApi:set_part_rgb(part, rgb) end
 
+---One part's `Poly_rgb` (`0xBBGGRR`); `0x808080` for a part the work
+---doesn't have.
+---@param part integer
+---@return integer
+function Re2EnemyApi:part_rgb(part) end
+
 ---`FUN_00456780`: light a flame on a part, which the engine then carries with
 ---the part.
 ---@param size integer The effect's size.

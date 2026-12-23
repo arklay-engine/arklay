@@ -174,6 +174,11 @@ local function init(e)
     e:set_be_flg(e:be_flg() | 0xC000004)
     e:clip(0, 0, 0)
     e:joint(0x100)
+    -- Every type: part 0x10 isn't drawn (`Be_flg`'s `0x4000`, `0x48a729`),
+    -- and parts 0x11 and 0x12 are out of play (`Be_flg` 0, `0x48a73a` and
+    -- `0x48a79b`), which only `Type` 2 and 5 change below.
+    e:set_unseen_parts(e:unseen_parts() | 1 << 0x10)
+    e:set_hidden_parts(e:hidden_parts() | 1 << 0x11 | 1 << SPRAY_PART)
     local kind = e:kind()
     local low = kind & 0xFFF
     if low == 1 then
@@ -199,9 +204,18 @@ local function init(e)
     morph_body(e)
     morph_part(e, EYE_PART, 0x1000, 0, true)
     morph_part(e, 5, 0x1000)
-    -- Part 0x12's `Be_flg` is 0 here, and only `Type` 2 (0x4401) and 5 (1)
-    -- put it in play: `Joint_trans2` composes no other type's.
+    -- Part 0x12's `Be_flg` is 0 here, and only `Type` 2 (0x4401: in play,
+    -- not drawn) and 5 (1) put it in play: `Joint_trans2` composes no other
+    -- type's. `Type` 2 puts part 0x11 in play too (`Be_flg` 1, then its
+    -- `0x400`).
     local spray_in_play = low == 2 or low == 5
+    if spray_in_play then
+        e:set_hidden_parts(e:hidden_parts() & ~(1 << SPRAY_PART))
+    end
+    if low == 2 then
+        e:set_hidden_parts(e:hidden_parts() & ~(1 << 0x11))
+        e:set_unseen_parts(e:unseen_parts() | 1 << SPRAY_PART)
+    end
     -- With `enemy_work[0]` in play, part 0x12 hangs on its part 8 (`+0xcac`
     -- and `+0xc8c`), at (0xeb, -0xb7, 0), or (0xf6, -0xfb, 0) on Ben (0x44):
     -- room 219's spray starts from Ben's chest. In 303 the G1 is slot 0
@@ -231,11 +245,12 @@ local function init(e)
         e:set_kind(kind & 0xF000)
     end
     -- `Type` 5 hangs part 0x12 back on its own part 0 at (0, 0, 0), in play,
-    -- on its first weights (0x1000 and 0). Its `Be_flg |= 0xa`, the 0x4000
-    -- it gives its first sixteen parts and the byte it clears at
-    -- `+0x16c`'s `+0xe` aren't ported: room 410's, the one `Type` 5 in the
-    -- runs, stays out of sight.
+    -- on its first weights (0x1000 and 0), and its first sixteen parts
+    -- aren't drawn (`0x4000`, `0x48aaf8`). Its `Be_flg |= 0xa` and the byte
+    -- it clears at `+0x16c`'s `+0xe` aren't ported: room 410's, the one
+    -- `Type` 5 in the runs, stays out of sight.
     if low == 5 then
+        e:set_unseen_parts(e:unseen_parts() | 0xFFFF)
         e:hang_part(SPRAY_PART, e:slot(), 0, 0, 0, 0, true)
         e:set_var(PULSE_W3, 0x1000)
         e:set_var(PULSE_W4, 0)
@@ -1422,11 +1437,12 @@ end
 -- turning back after one to four ticks (`Rnd & 3`) or at either end, with a
 -- drop of blood (`Esp_call` kind 0, row 0x14, at (0x10, 0x70, 0) on it as it
 -- hangs on `enemy_work[0]`'s part 8, sized `Rnd + 0xddc`) at each turn; after 30 ticks it narrows by 0x14 a tick for
--- 60 more, then by 0x200 until its width is gone, and hides.
+-- 60 more, then by 0x200 until its width is gone, and hides. Its hides and
+-- its show are the part's `0x4000` (not drawn); it stays in play.
 local function spray(e)
     local state = e:var(CNT_218)
     if state == 0 then
-        e:set_hidden_parts(e:hidden_parts() | 1 << SPRAY_PART)
+        e:set_unseen_parts(e:unseen_parts() | 1 << SPRAY_PART)
         return
     elseif state == 2 then
         return
@@ -1438,7 +1454,7 @@ local function spray(e)
         e:set_var(SPRAY_T2, 1)
         e:set_var(SPRAY_T1, 0x1E)
         e:set_var(SPRAY_T3, (e:rnd() & 3) + 1)
-        e:set_hidden_parts(e:hidden_parts() & ~(1 << SPRAY_PART))
+        e:set_unseen_parts(e:unseen_parts() & ~(1 << SPRAY_PART))
         step = 1
     end
     if step == 1 then
@@ -1460,7 +1476,7 @@ local function spray(e)
         e:set_var(SPRAY_SIZE, size)
         if size < 0 then
             e:set_var(CNT_219, 4)
-            e:set_hidden_parts(e:hidden_parts() | 1 << SPRAY_PART)
+            e:set_unseen_parts(e:unseen_parts() | 1 << SPRAY_PART)
         end
     end
     local weight = e:var(SPRAY_T0)
@@ -1491,8 +1507,8 @@ local function spray(e)
     end
 end
 
--- The parts routine 11's case 0 hides: of the first sixteen, all but 4 to 6
--- and 10 to 15.
+-- The parts routine 11's case 0 hides (`0x4000`: posed, not drawn): of the
+-- first sixteen, all but 4 to 6 and 10 to 15.
 local LANDING_HIDDEN <const> = 0xFFFF & ~(0x70 | 0xFC00)
 
 -- Routine 11 (`0x48ccb0`): room 219's landing (`Type` 2), which the room's
@@ -1517,7 +1533,7 @@ local function landing(e)
         e:set_var(CNT_219, 0)
         e:set_var(SPRAY_T0, 0)
         e:set_var(SPRAY_T1, 0)
-        e:set_hidden_parts(e:hidden_parts() & ~0xFFFF | LANDING_HIDDEN)
+        e:set_unseen_parts(e:unseen_parts() & ~0xFFFF | LANDING_HIDDEN)
         e:set_var(W4, 0)
         e:set_var(EYE, 0x1000)
         -- Words 3 and 4 only: the model's word 5 stays.
