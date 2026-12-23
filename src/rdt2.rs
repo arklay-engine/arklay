@@ -612,5 +612,7 @@ fn parse_sca(data: &[u8], offset: u32) -> Result<Option<Sca>> {
     }))
 }
 
+pub mod replace;
+
 #[cfg(test)]
 pub(crate) mod tests;

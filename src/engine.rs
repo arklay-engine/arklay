@@ -19803,6 +19803,13 @@ fn play_re2_sounds(
         return;
     };
     let mut played = std::mem::take(&mut sounds.played);
+    // After the room's `rbj_reset` the room bank's table and tones are read
+    // where `Replace_rdt` left their pointers, when the room has a bank.
+    let mut room_sound = game
+        .re2
+        .room_sound
+        .clone()
+        .filter(|_| sounds.banks.has_table(Kind::Room));
     // `forced` is a level `Snd_se_on` sets itself: the trace logs it, and the
     // sound plays at full volume, whatever the bank's table says.
     // `Snd_se_3D` places a sound from `scd_var_cut` as it is when the sound
@@ -19812,7 +19819,7 @@ fn play_re2_sounds(
     // `enemy`: played by `Snd_se_enem`, without `Snd_se_on`'s room levels.
     let mut play = |id: SoundId,
                     pos: [i32; 3],
-                    forced: Option<(u8, i32)>,
+                    forced: Option<(u16, i32)>,
                     placed: Option<u8>,
                     enemy: bool| {
         // The results' room: its level is logged, and nothing is heard.
@@ -19827,9 +19834,27 @@ fn play_re2_sounds(
             .and_then(|placed| room.cuts.get(usize::from(placed)))
             .unwrap_or(cut);
         let (id, level) = se2::room_case(game_id.stage, game_id.room, re2.pl_id, id);
-        let tone_volume = match forced {
-            Some((volume, _)) => volume,
-            None => sounds.banks.volume(id.kind, id.slot)?,
+        let stale = room_sound.as_mut().filter(|_| id.kind == Kind::Room);
+        let tone_volume = match (forced, stale) {
+            (Some((volume, _)), _) => volume,
+            (None, Some(stale)) => {
+                if !stale.plays(id.slot) {
+                    return None;
+                }
+                // `Snd_se_on` writes its own level into the tone before it
+                // reads it.
+                if let Some(level) = level {
+                    Arc::make_mut(stale).set_volume(id.slot, level);
+                }
+                // A tone the pointers put at or past `Mem_top` holds what
+                // the room's later allocations left, which isn't known: the
+                // bank's own tone's level stands in, or full volume.
+                stale.volume(id.slot).map_or_else(
+                    || u16::from(sounds.banks.volume(id.kind, id.slot).unwrap_or(0x7f)),
+                    se2::unplaced_level,
+                )
+            }
+            (None, None) => u16::from(sounds.banks.volume(id.kind, id.slot)?),
         };
         let (volume, pan) = if let Some(level) = forced {
             level
@@ -19850,15 +19875,22 @@ fn play_re2_sounds(
                     .tone(id.kind, id.slot)
                     .is_some_and(|tone| tone.0 == 0);
             (
-                se2::positional_volume(volume, louder, enemy, game_id.stage, game_id.room, id.slot),
+                u16::from(se2::positional_volume(
+                    volume,
+                    louder,
+                    enemy,
+                    game_id.stage,
+                    game_id.room,
+                    id.slot,
+                )),
                 pan,
             )
         } else if let Some(level) = level {
-            (level, 0)
+            (u16::from(level), 0)
         } else {
             (tone_volume, 0)
         };
-        played.push((id.kind.index() as u8, id.slot, u16::from(volume), pan));
+        played.push((id.kind.index() as u8, id.slot, volume, pan));
         let logged = Some((volume, pan));
         let Some(mixer) = music.as_mut() else {
             return logged;
@@ -19866,7 +19898,12 @@ fn play_re2_sounds(
         let Some(wav) = sounds.wav(cache, pack, id.kind, id.slot) else {
             return logged;
         };
-        let gain = if forced.is_some() { 0x7f } else { volume };
+        // `SsSetVol` plays a level past 0x7F (a sign-extended byte) at full.
+        let gain = if forced.is_some() {
+            0x7f
+        } else {
+            volume.min(0x7f) as u8
+        };
         mixer.play_sfx_on_bank(
             sfx_bank_key(id.kind.index() as u8, id.slot),
             wav,
@@ -19940,6 +19977,9 @@ fn play_re2_sounds(
         play(request.id, request.pos, None, request.cut, false);
     }
     sounds.played = played;
+    if room_sound.is_some() {
+        game.re2.room_sound = room_sound;
+    }
 }
 
 /// The `Key` word the computers read: the pad's, with arklay's cancel
@@ -22243,6 +22283,9 @@ fn run_re2_init(
     // reads it: a scene's bit, a voice line's and the camera's lock don't
     // outlive their room.
     game.re2.enter_room_status();
+    // `Snd_room_load` puts the room bank's pointers on the new RDT's sound
+    // sections: what the last room's `rbj_reset` left of them is gone.
+    game.re2.room_sound = None;
     game.re2_status_raised = false;
     game.re2.gates = Default::default();
     game.re2.reset_mask_groups();
@@ -40165,6 +40208,59 @@ mod tests {
                 .iter()
                 .all(|sound| sound.1 != 0x2F)
         );
+    }
+
+    /// After a room's `rbj_reset`, `Snd_se_on` reads the room bank's table
+    /// and tones where `Replace_rdt` left their pointers: on a dropped
+    /// animation bank's bytes (room 404's slot 0x1D, whose level reads 0xDB
+    /// there and is logged sign-extended, `leon_a_304_404`). A slot plays or
+    /// not by the word there, and an unplaced one at the byte there.
+    #[test]
+    fn re2_the_room_bank_reads_what_rbj_reset_left() {
+        use crate::se2::{self, Kind};
+        let dir = TempDir::new();
+        let (pack, a, _) = two_room_door_pack(&dir);
+        let mut session = fading_door_session(&pack, a);
+        let played = |session: &mut GameSession, slot: u32| {
+            let request = crate::scd2::host::SoundRequest::new(
+                se2::SoundId::decode(0x0200_0000 | slot << 16).unwrap(),
+                [0; 3],
+            );
+            session.game.re2.sounds.push(request);
+            session.re2_sounds.played.clear();
+            play_re2_sounds(
+                &mut session.music,
+                &mut session.sfx_cache,
+                &mut session.re2_sounds,
+                &pack,
+                &session.loaded.room,
+                &mut session.game,
+                &mut session.player,
+                0,
+            );
+            session.re2_sounds.played.clone()
+        };
+        // The first call loads the room's banks; then its table.
+        played(&mut session, 1);
+        let (rdt, real) = se2::tests::dropped_bank_room();
+        session.re2_sounds.banks.set_table(Kind::Room, Some(real));
+        assert_eq!(played(&mut session, 0), []);
+        assert_eq!(played(&mut session, 1), [(2, 1, 70, 0)]);
+        assert_eq!(played(&mut session, 2), [(2, 2, 90, 0)]);
+        // The room's `rbj_reset` drops its second bank.
+        let (sound, _) = se2::RoomSound::replace(&rdt, 0x4000_0000).unwrap();
+        session.game.re2.room_sound = Some(Arc::new(sound));
+        assert_eq!(played(&mut session, 0), [(2, 0, 0xFFDB, 0)]);
+        assert_eq!(played(&mut session, 1), [], "`ffffffff` there");
+        // A tone past `Mem_top` isn't known: the bank's own stands in.
+        assert_eq!(played(&mut session, 2), [(2, 2, 90, 0)]);
+        assert_eq!(played(&mut session, 3), [(2, 3, 0x46, 0)]);
+        // Slot 0x14's 0x6E is written into its tone, which slot 3 reads.
+        assert_eq!(played(&mut session, 0x14), [(2, 0x14, 0x6E, 0)]);
+        assert_eq!(played(&mut session, 3), [(2, 3, 0x6E, 0)]);
+        // The next room's load puts the pointers back on its own sections.
+        session.game.re2.room_sound = None;
+        assert_eq!(played(&mut session, 1), [(2, 1, 70, 0)]);
     }
 
     /// A load's `se_on`s play on the load's tick, under the door, rather
