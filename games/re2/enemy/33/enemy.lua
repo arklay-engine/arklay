@@ -61,6 +61,10 @@ local SPURT_DIR <const> = 30
 -- The grip of this frame (`pNow_seq`'s bits 20 to 23), which the player's
 -- knock-back reads (the engine's `G3_GRIP`).
 local GRIP <const> = 31
+-- `+0x232`: the ticks left of the room's shake, and `+0x233`: `fg_status`'s
+-- bit for it (4 hard, 8 light).
+local SHAKE <const> = 32
+local SHAKE_BIT <const> = 33
 
 -- The init's life: normal, with `fg_system`'s `0x20`, and in hard mode.
 local LIFE <const> = 900
@@ -138,7 +142,7 @@ local function init(e)
     e:set_damage_flg(0)
     e:set_sce_flg(0)
     e:set_damage_cnt(0)
-    for index = CNT_219, GRIP do
+    for index = CNT_219, SHAKE_BIT do
         e:set_var(index, 0)
     end
     e:set_speed(0, 0, 0)
@@ -419,6 +423,10 @@ local ROUTINE_7 <const> = {
         1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1,
     },
 }
+-- Where routine 7 leaps up to, over the train.
+local ABOVE_X <const>, ABOVE_Y <const>, ABOVE_Z <const> = 5000, -6000, -0x40D8
+-- `BYTE_0052a678`: the guide area it comes down in, by the player's.
+local LANDING <const> = { [0] = 0, 2, 2, 10, 5, 5, 6, 10, 8, 8, 10 }
 -- `DAT_0052a828`: the blood of `FUN_0049add0` and `FUN_0049af50`, by kind:
 -- `Esp_call`'s kind, row and size, and whether it follows the part's matrix.
 local BLOOD <const> = {
@@ -466,6 +474,34 @@ local function blood(e, part, kind, ox)
         return
     end
     e:call_effect(row[1], row[2], row[3], dir, x + (ox or 0), y, z)
+end
+
+-- `FUN_0049add0` on the player's part 8, as a blow of G3's arms bleeds.
+local function player_blood(e)
+    local x, y, z = e:player_part_point(8, 0, 0, 0)
+    if x then
+        local px, pz = player_xz(e)
+        local row = BLOOD[0]
+        e:call_effect(row[1], row[2], row[3], i16(e:direction(px, pz, px, pz)), x, y, z)
+    end
+end
+
+-- `FUN_00497df0`: on a clip's frame 0x1000000, an arm's `part` within 100 of
+-- a wall, between the train's ends, strikes it: sound 5 and three effects.
+local function strike_wall(e, part)
+    if e:now_seq() & 0x1000000 == 0 then
+        return
+    end
+    local x, y, z = e:drawn_part_point(part, 0, 0, 0)
+    if not x or x <= -0xE74 or x >= 0x3C28 or z <= -22000 or z >= -11000 then
+        return
+    end
+    if e:sca_touch(x, y, z, 100, 0x400) then
+        e:sound(5)
+        for at = part - 1, part + 1 do
+            blood(e, at, 6)
+        end
+    end
 end
 
 -- `FUN_00497820`: whether to swipe. Toward a player near death (below 20
@@ -746,7 +782,7 @@ local GRIP_BLOOD <const> = { [0] = 0xFA, 0xD, 0x13, 6, 9, 6 }
 -- right arm resting 30 ticks. `Routine_2` 1 strikes on each frame's reach
 -- (bits 16 to 18), with sound 3, or 13 for the far reaches, and blood. 2
 -- roars (clip 6) and waits 31 ticks on clip 0, then walks with the right
--- arm resting 60 ticks. The wall strikes (`FUN_00497df0`) aren't modelled.
+-- arm resting 60 ticks.
 local function swipe_2(e)
     local two = e:routine(2)
     if two == 0 then
@@ -820,6 +856,7 @@ local function swipe_2(e)
             end
             e:set_timer(3, e:timer(3) - 1)
         end
+        strike_wall(e, ARM[i8(e:timer(2))][1] + 1)
     elseif two == 2 then
         local three = e:routine(3)
         if three == 0 then
@@ -968,12 +1005,13 @@ local function swing(e)
             e:sound(3)
             e:set_timer(2, 0xF)
             e:set_timer(3, 3)
+            player_blood(e)
         end
     end
+    strike_wall(e, ARM[i16(e:var(SIDE))][1] + 1)
 end
 
--- Routine 4 (`FUN_00497b20`): the swipe. Its wall strike (`FUN_00497df0`)
--- and the blood at the player's part 8 aren't modelled.
+-- Routine 4 (`FUN_00497b20`): the swipe.
 local function swipe(e)
     local two = e:routine(2)
     if two == 0 then
@@ -1119,7 +1157,173 @@ local function after_kill(e)
     end
 end
 
--- Routine 6 (`FUN_00498360`). Its jumps (`Routine_2` 3 to 5) aren't ported.
+-- `Pos_y` as a floor level (`nFloor`), rounded toward 0 as C divides.
+local function level(y)
+    return y < 0 and -(-y // 0x708) or y // 0x708
+end
+
+-- Routine 7's `Routine_2` 0 (`0x498920`): it turns to the place over the
+-- train and leaps there on clip 0xd, unhurt and through the walls from its
+-- frame 0x10000 and without its shadow once the clip ends, with sound 7 and a
+-- light shake as it lands up there.
+local function leap_up(e)
+    local three = e:routine(3)
+    if three == 0 then
+        e:set_routine(3, 1)
+        e:clip(0xD, 0, 0xF)
+        local x, _, z = e:pos()
+        e:set_speed(e:hypot(ABOVE_X - x, ABOVE_Z - z) // 0x11, -0x54A, 0)
+        e:set_var(SIDE, e:direction(x, z, ABOVE_X, ABOVE_Z))
+        e:set_neck_flags(e:neck_flags() | 1)
+        e:set_var(TURNS, 0)
+    end
+    if three < 2 then
+        turn_to_side(e, 0x80)
+        e:joint(0x100)
+        if e:now_seq() & 0x10000 ~= 0 then
+            e:set_var(B221, 1)
+            e:set_routine(3, 2)
+            e:set_timer(3, 0)
+            e:set_be_flg(e:be_flg() | 8)
+            e:set_damage_cnt(e:damage_cnt() | 0x80)
+            e:sound(6)
+        end
+    elseif three == 2 then
+        e:add_speed_xyz()
+        if e:timer(3) == 0 and e:joint(0x100) then
+            e:set_timer(3, 1)
+            e:set_be_flg(e:be_flg() | 0x400)
+        end
+        local sx, sy, sz = e:speed()
+        sy = i16(sy + 0x50)
+        e:set_speed(sx, sy, sz)
+        local _, y = e:pos()
+        if sy >= 0 and y >= ABOVE_Y then
+            e:set_routine(2, 1)
+            e:set_routine(3, 0)
+            e:set_pos(ABOVE_X, ABOVE_Y, ABOVE_Z)
+            e:sound(7)
+            e:set_var(SHAKE, 7)
+            e:set_var(SHAKE_BIT, 8)
+        end
+    end
+    local _, y = e:pos()
+    e:set_floor(level(y))
+end
+
+-- Routine 7's `Routine_2` 1 (`0x498b00`): over the train, out of play for
+-- the others (`Type`'s 0x4400), it walks on the spot as long as a sixteenth
+-- of the player's distance from there takes it.
+local function walk_above(e)
+    if e:routine(3) == 0 then
+        e:set_routine(3, 1)
+        e:clip(1, 0, 0xF)
+        e:spd()
+        e:joint(0x100)
+        local px, pz = player_xz(e)
+        e:set_kind(e:kind() | 0x4400)
+        e:set_timer(0, e:hypot(ABOVE_X - px, ABOVE_Z - pz) >> 4)
+    end
+    e:spd()
+    e:joint(0x100)
+    local sx = e:speed()
+    local left = i16(e:timer(0) - abs(sx))
+    e:set_timer(0, left & 0xFFFF)
+    if left < 0 then
+        e:set_routine(2, 2)
+        e:set_routine(3, 0)
+    end
+end
+
+-- Routine 7's `Routine_2` 2 (`0x498bd0`): it leaps down on clip 0xd to the
+-- middle of the guide area for the player's (`LANDING`), its shadow back and
+-- turned to the player as its fall passes 0x354 a tick, and lands on clip
+-- 0xe. The original tests that clip for a swipe's hit too, but it has no hit
+-- frame, and `Timer2`, set as it lands, rules one out. It then walks, and
+-- doesn't leap again for 60 ticks, or 120 on 10 `Rnd`s in 16.
+local function leap_down(e)
+    local three = e:routine(3)
+    local ground = e:ground_under()
+    if three < 2 then
+        if three == 0 then
+            e:set_routine(3, 1)
+            e:clip(0xD, 0, 0xF)
+            local px, pz = player_xz(e)
+            local to_x, to_z = e:guide_middle(LANDING[e:guide_at(px, pz)] or 0)
+            e:set_dest(to_x, to_z)
+            local x, _, z = e:pos()
+            e:set_speed(e:hypot(to_x - x, to_z - z) // 0x16, -0x354, 0)
+            local way = e:direction(x, z, to_x, to_z)
+            e:set_var(SIDE, way)
+            e:set_angle(way)
+            e:set_be_flg(e:be_flg() | 4)
+        end
+        e:joint(0x100)
+        if e:now_seq() & 0x10000 ~= 0 then
+            e:set_routine(3, 2)
+            e:set_timer(3, 0)
+            e:sound(6)
+        end
+    elseif three == 2 then
+        e:add_speed_xyz_at((e:var(SIDE) - e:angle()) & 0xFFFF)
+        if e:timer(3) == 0 and e:joint(0x100) then
+            e:set_timer(3, 1)
+        end
+        local sx, sy, sz = e:speed()
+        sy = i16(sy + 0x50)
+        local x, y, z = e:pos()
+        e:set_floor(level(y))
+        if sy >= 0x354 and sx ~= 0 then
+            sx = 0
+            e:set_be_flg(e:be_flg() & ~0x40C)
+            e:set_kind(e:kind() & ~0x4400)
+            local px, pz = player_xz(e)
+            e:set_angle(e:direction(x, z, px, pz))
+        end
+        e:set_speed(sx, sy, sz)
+        if ground <= y + 200 then
+            e:set_routine(3, 3)
+            e:clip(0xE, 0, 3)
+            e:set_timer(2, 1)
+            e:set_var(B221, 0)
+            e:joint(0x400)
+            e:set_kind(e:kind() & ~0x4400)
+            local to_x, to_z = e:dest()
+            e:set_pos(to_x, ground, to_z)
+            e:set_floor(0)
+            e:set_timer(3, 0)
+            e:set_damage_cnt(e:damage_cnt() & 0x7F)
+        end
+    elseif three == 3 then
+        if e:joint(0x400) then
+            e:set_var(B221, 0)
+            set_routine_1(e, 2)
+            local rest = (1 << (e:rnd() & 0xF)) & 0x57EA ~= 0 and 0x78 or 0x3C
+            e:set_var(CNT_22B, rest)
+            player_dead_ck(e)
+        end
+        e:seq_sound()
+        if e:now_seq() & 0x8000000 ~= 0 then
+            e:set_var(SHAKE, 7)
+            e:set_var(SHAKE_BIT, 4)
+        end
+    end
+end
+
+-- Routine 7 (`FUN_00498900`): the leap onto the train and down by the player.
+local function leap(e)
+    local two = e:routine(2)
+    if two == 0 then
+        leap_up(e)
+    elseif two == 1 then
+        walk_above(e)
+    elseif two == 2 then
+        leap_down(e)
+    end
+end
+
+-- Routine 6 (`FUN_00498360`). Its `Routine_2` 3 to 5 are routine 7's three
+-- steps, which nothing starts there.
 local function finish(e)
     local two = e:routine(2)
     if two == 0 then
@@ -1128,6 +1332,18 @@ local function finish(e)
         kill(e)
     elseif two == 2 then
         after_kill(e)
+    end
+end
+
+-- `FUN_0049b580`: the room shakes while `SHAKE` runs.
+local function shake(e)
+    local count = e:var(SHAKE)
+    if count ~= 0 then
+        e:set_status(e:var(SHAKE_BIT))
+        e:set_var(SHAKE, count - 1)
+        if count == 1 then
+            e:clear_status(0xC)
+        end
     end
 end
 
@@ -1148,6 +1364,8 @@ local function move(e)
         swipe_2(e)
     elseif one == 6 then
         finish(e)
+    elseif one == 7 then
+        leap(e)
     elseif one == 8 then
         flinch(e)
     elseif one == 9 then
@@ -1157,6 +1375,7 @@ local function move(e)
     e:set_var(SAVED_1, e:routine(1))
     e:set_var(SAVED_2, e:routine(2))
     e:set_var(SAVED_3, e:routine(3))
+    shake(e)
 end
 
 -- `BYTE_0052a5c3`: the kind of a hit's blood by weapon; `BYTE_0052a5d8`:
@@ -1292,6 +1511,7 @@ end
 local function hurt(e)
     if e:routine(2) == 0 then
         hit(e)
+        shake(e)
         return
     end
     e:spd()
@@ -1303,6 +1523,7 @@ local function hurt(e)
         e:set_var(SAVED_3, 0)
     end
     e:add_speed_xz()
+    shake(e)
 end
 
 -- Routine 0 3 (`FUN_00499e00`): the death. It staggers (clip 4), turns to
@@ -1437,6 +1658,7 @@ local function death(e)
         e:set_routine(2, 12)
     end
     if e:routine(2) > 0xB then
+        shake(e)
         return
     end
     if e:var(B221) == 0 then
@@ -1451,6 +1673,7 @@ local function death(e)
             end
         end
     end
+    shake(e)
 end
 
 -- `FUN_00499750`: a magnum's spurt out of G3's far side (`lib/spurt.lua`).

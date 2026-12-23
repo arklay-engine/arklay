@@ -715,6 +715,14 @@ pub struct Guide {
     pub links: u16,
 }
 
+impl Guide {
+    /// The middle of the area, as `Root_ck` and G3's leap round it.
+    pub fn middle(&self) -> (i16, i16) {
+        let middle = |from: i16, to: i16| ((i32::from(from) + i32::from(to)) >> 1) as i16;
+        (middle(self.x0, self.x1), middle(self.z0, self.z1))
+    }
+}
+
 /// One camera switch zone record. Every record is a zone; the first record of
 /// each `cam_from` group is that group's header.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
