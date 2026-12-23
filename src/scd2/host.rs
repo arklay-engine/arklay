@@ -886,6 +886,12 @@ pub(crate) const CHARACTER_SLOTS: usize = SPLAYER_SLOT + 1;
 const SPLAYER_OPERAND: i64 = 255;
 /// `FlagGroup::Message`, `fg_message`: bit 31 is a question's answer, `no`.
 const MESSAGE_BANK: u8 = 11;
+
+/// The bit of `fg_message`'s last byte, the message's state, that a flag of
+/// its bank is. The other banks' flags, and the word's other bytes, have none.
+pub(crate) fn message_bit(bank: u8, index: u8) -> Option<u8> {
+    (bank == MESSAGE_BANK && (24..32).contains(&index)).then(|| 0x80 >> (index - 24))
+}
 /// The item-collected flag bank (`FlagGroup::Item`).
 pub const ITEM_BANK: u8 = 8;
 /// `fg_scenario` (`0x98EB2C`).
@@ -3857,18 +3863,13 @@ impl GameHost<'_> {
 
 impl Host for GameHost<'_> {
     fn flag(&self, bank: u8, index: u8) -> bool {
-        if bank == MESSAGE_BANK
-            && u32::from(self.game.message.menu_choice_id()) & (0x8000_0000 >> (index & 31)) != 0
-        {
-            return true;
-        }
         // A status task's bit is its screen's own state, not the bank's: a
         // scene that gives an item waits on it (room 60C's `aot_on`, then
         // `ck(1, 16, 1)`).
         if bank == STATUS_BANK && index == STATUS_WINDOW {
             return self.game.re2_status_task_up();
         }
-        self.game.re2.flag(bank, index)
+        self.game.re2_flag(bank, index)
     }
 
     fn set_flag(&mut self, bank: u8, index: u8, op: u8) {
@@ -3894,7 +3895,7 @@ impl Host for GameHost<'_> {
             self.game.re2_status_raised = raise && !self.game.re2_status_task_owned();
             return;
         }
-        self.game.re2.set_flag(bank, index, op);
+        self.game.set_re2_flag(bank, index, op);
     }
 
     fn var(&self, index: u8) -> u16 {
@@ -7837,6 +7838,21 @@ mod tests {
         assert!(host.flag(MESSAGE_BANK, 31));
         assert!(host.flag(MESSAGE_BANK, 24));
         assert!(!host.flag(MESSAGE_BANK, 30));
+    }
+
+    /// The message's flags are its state: one raised is in `fg_message`, and
+    /// one taken away doesn't read on.
+    #[test]
+    fn a_script_s_message_flag_is_the_message_s_state() {
+        let mut game = GameState::default();
+        game.message.set_menu_choice_id(0x01);
+        let mut host = GameHost { game: &mut game };
+        host.set_flag(MESSAGE_BANK, 31, 0);
+        assert!(!host.flag(MESSAGE_BANK, 31));
+        host.set_flag(MESSAGE_BANK, 30, 1);
+        host.set_flag(MESSAGE_BANK, 25, 7);
+        assert!(host.flag(MESSAGE_BANK, 30) && host.flag(MESSAGE_BANK, 25));
+        assert_eq!(game.message.message_state(), 0x42);
     }
 
     #[test]

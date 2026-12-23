@@ -5043,6 +5043,33 @@ impl GameState {
         self.set_biocard_byte(index, value);
     }
 
+    /// One of RE2's flags, as the scripts' `Ck` reads it: the message bank's
+    /// last byte is `fg_message`, the message's own state.
+    pub fn re2_flag(&self, bank: u8, index: u8) -> bool {
+        match crate::scd2::host::message_bit(bank, index) {
+            Some(bit) => self.message.message_state() & bit != 0,
+            None => self.re2.flag(bank, index),
+        }
+    }
+
+    /// Write one of RE2's flags as the scripts' `Set` does: `op` 0 clears it,
+    /// 1 raises it and 7 turns it over.
+    pub fn set_re2_flag(&mut self, bank: u8, index: u8, op: u8) {
+        let Some(bit) = crate::scd2::host::message_bit(bank, index) else {
+            self.re2.set_flag(bank, index, op);
+            return;
+        };
+        let state = self.message.message_state();
+        let state = match op {
+            0 => state & !bit,
+            1 => state | bit,
+            7 => state ^ bit,
+            _ => return,
+        };
+        self.message.set_typed(state & 0x40 != 0);
+        self.set_byte(STATE_BYTE_MENU_CHOICE, state & !0x40);
+    }
+
     /// Write one `setw` state word, aliasing the flag banks past word 15.
     pub fn set_word(&mut self, index: u8, value: u16) {
         self.set_biocard_word(index, value);
