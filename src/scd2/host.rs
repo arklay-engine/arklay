@@ -253,6 +253,13 @@ pub struct Re2State {
     /// How many palettes each object's texture was given for them at the
     /// load ([`crate::col_chg2::make_palettes`]).
     pub colour_palettes: Vec<u8>,
+    /// `Can_draw` (`0x68058D`), `sce_line_main`'s line of the screen: while
+    /// it isn't 0 the tick leaves the objects' pass and the message's to the
+    /// frame's draw, which a skipped frame doesn't reach.
+    pub can_draw: u8,
+    /// The line the frame on screen was torn at (`DrawMonitorEffect`), 0 for
+    /// none.
+    pub torn_line: u8,
     /// `mirror_set`'s plane (`0x989E75` to `0x989E7B`), which the mirrored
     /// drawing reads while `fg_status`'s 0x10000 is up. Nothing clears it: the
     /// next `mirror_set` writes over it.
@@ -1266,6 +1273,8 @@ impl Default for Re2State {
             scroll: 0,
             colour_changes: Vec::new(),
             colour_palettes: Vec::new(),
+            can_draw: 0,
+            torn_line: 0,
             mirror: Mirror::default(),
             rnd: Default::default(),
             tongue_owner: 0,
@@ -2045,6 +2054,13 @@ impl Re2State {
         self.key_trg = (previous ^ key) & key;
         self.key = key;
         self.key_was_stopped = stopped;
+    }
+
+    /// `Key = 0xFFFF`, as the press that closes a message leaves it
+    /// (`0x4C8DCE`): the next `Pad_set` finds no key newly down, and what is
+    /// held keeps working.
+    pub fn forget_presses(&mut self) {
+        self.key = 0xFFFF;
     }
 
     pub fn player_stopped(&self) -> bool {
@@ -3423,6 +3439,7 @@ impl GameHost<'_> {
         self.game.re2.cut_old = self.game.re2.scd_var_cut();
         self.game.re2.var_cut = Some(cut & 0x7F);
         self.lock_cut(true);
+        self.game.re2.can_draw = 0;
         self.game.set_camera_cut(usize::from(cut & 0x7F));
         self.game.re2.bg_load = cut & 0x80 == 0;
         self.game.re2.cut_no_load = cut & 0x80 != 0;
@@ -4208,6 +4225,9 @@ impl Host for GameHost<'_> {
                 self.game.re2.set_flag(STATUS_BANK, STATUS_CUT_CHANGED, 1);
             }
             "cut_auto" => self.lock_cut(at(0) != 1),
+            // `sce_line_start` and `sce_line_end` only step over themselves.
+            "sce_line_start" | "sce_line_end" => {}
+            "sce_line_main" => self.game.re2.can_draw = at(0) as u8,
             "sce_scr_move" => self.game.re2.scroll = at(1) as i16,
             // `Col_chg_set` (`0x4E8F40`): the first colour change of the
             // object the task has (`work_set`), if it has one.
@@ -5137,6 +5157,24 @@ mod tests {
     fn exec(game: &mut GameState, mnemonic: &str, operands: &[i64]) {
         let op = crate::scd2::opcode::by_mnemonic(mnemonic).unwrap();
         GameHost { game }.exec(0, op, operands);
+    }
+
+    /// `sce_line_main`'s first byte goes into `Can_draw`, the script's other
+    /// two line instructions leave it, and `Cut_change` clears it.
+    #[test]
+    fn sce_line_main_sets_the_line_and_a_cut_change_clears_it() {
+        let mut game = GameState::default();
+        exec(&mut game, "sce_line_start", &[1, 1]);
+        assert_eq!(game.re2.can_draw, 0);
+        exec(&mut game, "sce_line_main", &[74, -1, 0]);
+        exec(&mut game, "sce_line_end", &[]);
+        assert_eq!(game.re2.can_draw, 74);
+        exec(&mut game, "cut_chg", &[0]);
+        assert_eq!(game.re2.can_draw, 0);
+        // `Cut_check`'s zone does the same.
+        game.re2.can_draw = 74;
+        game.set_camera_cut(1);
+        assert_eq!(game.re2.can_draw, 0);
     }
 
     /// Room 20E's window (`mirror_set(0, -19800, -25000, -19000)`): the flag

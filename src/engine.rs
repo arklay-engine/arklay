@@ -2542,6 +2542,9 @@ struct GameSession {
     /// This tick's frame is one `present_skip` skips: nothing is drawn, so
     /// the framebuffer keeps the last presented frame (a door's, black).
     present_held: bool,
+    /// The message step a tick under `Can_draw` left to its frame's draw,
+    /// with whether a message was up ([`GameSession::draw_re2_line`]).
+    re2_line_message: Option<(MessageInput, bool)>,
     /// `SsStopAll`'s "was playing" words for the main's channels and each
     /// sub's (`0x689DCC`, `0x689DD0`): `SsInit2` starts those again.
     re2_music_closed: [bool; 3],
@@ -3705,6 +3708,7 @@ impl GameSession {
             tick_cut: None,
             present_skip: transition::PresentSkip::default(),
             present_held: false,
+            re2_line_message: None,
             re2_music_closed: [false; 3],
             re2_sub_full: [None; 2],
             films: false,
@@ -4125,6 +4129,7 @@ impl GameSession {
             self.start_re2_exb_opening(pack);
         }
         self.swap_cbuff();
+        self.draw_re2_line(pack);
         if start_box {
             self.game.start_re2_box();
             if self.menu.is_some()
@@ -4340,6 +4345,45 @@ impl GameSession {
             return;
         }
         self.present_held = !self.present_skip.present();
+    }
+
+    /// The message window's step in the room (`Moji_trans_main`), and whether
+    /// it closed the message that was up as the tick began.
+    fn step_message(&mut self, pack: &Pack, input: MessageInput, was_active: bool) -> bool {
+        self.game
+            .update_message(input, &self.loaded.room, &self.text);
+        self.play_re2_choice_cue(pack);
+        // The dismissal bookkeeping sees the post-script window state: a
+        // press that dismissed a window this tick latches the swallow until
+        // the key is released.
+        let dismissed = was_active && !self.game.message.active;
+        if dismissed && input.action {
+            if self.game.is_re2_room {
+                self.game.re2.forget_presses();
+            } else {
+                self.swallow_action = true;
+            }
+        }
+        dismissed
+    }
+
+    /// `WinMain`'s draw while `Can_draw` is up (`0x441ED0`): it tears the
+    /// picture at that line, runs the passes the tick left out and clears
+    /// `Can_draw`. A skipped frame does none of it.
+    fn draw_re2_line(&mut self, pack: &Pack) {
+        let message = self.re2_line_message.take();
+        if !self.game.is_re2_room || self.present_held {
+            return;
+        }
+        self.game.re2.torn_line = std::mem::take(&mut self.game.re2.can_draw);
+        if self.game.re2.torn_line == 0 {
+            return;
+        }
+        self.game.om_trans_old((self.player.pos, self.player.angle));
+        self.game.om_trans_blown_up(&self.loaded.room);
+        if let Some((input, was_active)) = message {
+            self.step_message(pack, input, was_active);
+        }
     }
 
     /// Whether this frame keeps the last presented one: a skipped frame
@@ -5588,24 +5632,21 @@ impl GameSession {
         // this tick and the state it changed are visible to the same frame's
         // window, and the window's pickup/use post-actions run after the
         // scripts rather than before them.
-        self.game.update_message(
-            MessageInput {
-                action,
-                left: raw.left,
-                right: raw.right,
-                cancel: raw.run || ui.cancel,
-            },
-            &self.loaded.room,
-            &self.text,
-        );
-        self.play_re2_choice_cue(pack);
-        // The dismissal bookkeeping now sees the post-script window state: a
-        // press that dismissed a window this tick latches the swallow until
-        // the key is released.
-        let dismissed = was_active && !self.game.message.active;
-        if dismissed && action {
-            self.swallow_action = true;
-        }
+        let message = MessageInput {
+            action,
+            left: raw.left,
+            right: raw.right,
+            cancel: raw.run || ui.cancel,
+        };
+        // Under `Can_draw` the message waits for the frame's draw
+        // ([`GameSession::draw_re2_line`]).
+        let dismissed = if self.game.is_re2_room && self.game.re2.can_draw != 0 {
+            self.game.re2_message_stop_raised = false;
+            self.re2_line_message = Some((message, was_active));
+            false
+        } else {
+            self.step_message(pack, message, was_active)
+        };
         let effects_stopped = esp_move_stopped(
             dismissed || self.game.re2_message_stop_raised,
             effects_stopped_before,
@@ -11190,6 +11231,7 @@ impl GameSession {
             let scene = render::GameplayScene {
                 background: None,
                 origin: [0, 0],
+                torn_line: 0,
                 colour: [255; 3],
                 meshes: &meshes,
                 shadows: &[],
@@ -23370,6 +23412,8 @@ fn run_re2_init(
     game.re2.pending_sca.clear();
     game.re2.pending_flr.clear();
     game.re2.scroll = 0;
+    game.re2.can_draw = 0;
+    game.re2.torn_line = 0;
     game.re2.pending_player = Default::default();
     game.re2.authored_var_cut = None;
     // `Set_room`'s case 10: a `save(32, N)` makes the player another
@@ -25071,10 +25115,12 @@ fn tick_room_timed(
             context.pack,
             context.npc_models,
         );
-        context
-            .game
-            .om_trans_old((context.player.pos, context.player.angle));
-        context.game.om_trans_blown_up(context.room);
+        if context.game.re2.can_draw == 0 {
+            context
+                .game
+                .om_trans_old((context.player.pos, context.player.angle));
+            context.game.om_trans_blown_up(context.room);
+        }
         crate::character2::keep_old_boxes(context.game, context.player.pos);
         swing_player_hair(context.game, context.player, false);
     }
@@ -26827,6 +26873,7 @@ fn render_frame_on(
             background,
             // `WinMain`'s `ResetGeom`; no `Scr_effect` or script moves it.
             origin: display_origin(game, [0, 0]),
+            torn_line: 0,
             colour: [255; 3],
             meshes: &[],
             shadows: &[],
@@ -28258,6 +28305,7 @@ fn render_frame_on(
         Some(view) => render::GameplayScene {
             background: Some(&*view.kept),
             origin: [0, 0],
+            torn_line: None,
             colour: [255; 3],
             meshes: if view.player {
                 &meshes[player_meshes]
@@ -28277,6 +28325,7 @@ fn render_frame_on(
         None => render::GameplayScene {
             background,
             origin: display_origin,
+            torn_line: game.re2.torn_line,
             // The global colour stays white in gameplay.
             colour: [255; 3],
             meshes: &meshes,
@@ -47229,6 +47278,71 @@ off_0010:
             assert_eq!(flag, raised, "{start:?} {script}");
             assert_eq!(session.present_skip.left(), 1, "{start:?} {script}");
         }
+    }
+
+    /// The press that closes RE 2's message leaves `Key` at 0xFFFF: the key
+    /// still held is no new press on the next tick, and a direction held with
+    /// it moves the player at once.
+    #[test]
+    fn the_press_that_closes_an_re2_message_leaves_the_directions() {
+        use crate::player2::{KEY_CONFIRM, KEY_FORWARD};
+        let (_dir, pack, mut session) = re2_film_session(&[]);
+        let held = player::Input {
+            up: true,
+            action_held: true,
+            ..player::Input::default()
+        };
+        let pressed = player::Input {
+            action_pressed: true,
+            ..held
+        };
+        session.game.show_message(0, 0);
+        session
+            .tick(&pack, UiInput::default(), pressed, true)
+            .unwrap();
+        assert!(!session.game.message.active);
+        assert!(!session.swallow_action);
+        session.tick(&pack, UiInput::default(), held, true).unwrap();
+        let key = session.game.re2.key;
+        assert_eq!(key & KEY_FORWARD, KEY_FORWARD, "the direction is read");
+        assert_eq!(key & KEY_CONFIRM, KEY_CONFIRM, "and the key still held");
+        assert_eq!(session.game.re2.key_trg, 0, "nothing is newly down");
+    }
+
+    /// While a script's `sce_line_main` has `Can_draw` up, the message and
+    /// the objects wait for the frame's draw, which the frames a load skips
+    /// don't reach.
+    #[test]
+    fn a_message_under_can_draw_waits_for_a_presented_frame() {
+        let (_dir, pack, mut session) = re2_film_session(&[]);
+        let tick = |session: &mut GameSession| {
+            session
+                .tick(&pack, UiInput::default(), player::Input::default(), false)
+                .unwrap();
+        };
+        // A message the room has no text for closes on its first step.
+        session.game.show_message(0, 0);
+        session.game.re2.can_draw = 74;
+        session.game.re2.movie_set = Some(2);
+        for _ in 0..2 {
+            tick(&mut session);
+            assert!(session.present_held);
+            assert!(session.game.message.active, "a skipped frame");
+            assert_eq!(session.game.re2.can_draw, 74);
+            assert_eq!(session.game.re2.torn_line, 0);
+        }
+        tick(&mut session);
+        assert!(!session.present_held);
+        assert!(!session.game.message.active, "stepped by the draw");
+        assert_eq!(session.game.re2.can_draw, 0, "the draw clears it");
+        assert_eq!(session.game.re2.torn_line, 74);
+        tick(&mut session);
+        assert_eq!(session.game.re2.torn_line, 0, "one frame's");
+        // With `Can_draw` 0 a skipped frame's tick steps the message.
+        session.game.show_message(0, 0);
+        session.game.re2.movie_set = Some(2);
+        tick(&mut session);
+        assert!(session.present_held && !session.game.message.active);
     }
 
     #[test]

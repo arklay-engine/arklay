@@ -363,9 +363,9 @@ impl GameState {
     /// the original. `player` is the player's position and angle, which their
     /// parts' `Workm` move to first: `Joint_trans2` drew them there.
     ///
-    /// `Game_loop` runs it while `Can_draw` is 0, and `WinMain` runs it after
-    /// the frame's draw when a script's `sce_line_main` has set `Can_draw`
-    /// (and clears it), so it composes every frame either way.
+    /// `Game_loop` runs it while `Can_draw` is 0. While a script's
+    /// `sce_line_main` has it up, `WinMain` runs it after the frame's draw
+    /// (and clears it), and not at all on a frame it skips.
     pub fn om_trans_old(&mut self, player: ([i32; 3], u16)) {
         crate::player2::move_parts(&mut self.re2.player, player.0, player.1);
         // Room 409's cut 12 turns slot 4 to -40 about z each frame it draws

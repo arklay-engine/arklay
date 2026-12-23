@@ -3687,6 +3687,7 @@ impl DoorScene {
         GameplayScene {
             background: None,
             origin: [0, 0],
+            torn_line: 0,
             colour: [255; 3],
             meshes,
             shadows: &[],
@@ -3948,6 +3949,9 @@ impl<'a> MaskLayer<'a> {
 pub struct GameplayScene<'a> {
     pub background: Option<&'a Image>,
     pub origin: [i32; 2],
+    /// The line `DrawMonitorEffect` tears the background at, 0 for none
+    /// ([`torn_rows`]).
+    pub torn_line: u8,
     pub colour: [u8; 3],
     pub meshes: &'a [EntityMesh<'a>],
     pub shadows: &'a [Shadow<'a>],
@@ -3963,6 +3967,14 @@ pub struct GameplayScene<'a> {
     /// ([`DebugVertex`]); empty outside the F4 debug views. The GPU renderer
     /// draws them; the software path leaves them to its caller.
     pub debug: &'a [DebugVertex],
+}
+
+/// `DrawMonitorEffect` (`0x442920`), RE 2's torn line on a monitor: the rows
+/// it moves and how many pixels to the left, seven from `line` on. Their
+/// right ends keep what they had. No rows for line 0.
+pub fn torn_rows(line: u8) -> impl Iterator<Item = (i32, i32)> {
+    let rows = (i32::from(line)..HEIGHT as i32).zip([2, 3, 4, 4, 4, 3, 2]);
+    rows.take(if line == 0 { 0 } else { 7 })
 }
 
 /// A texel times a vertex colour channel, as the reference's GL modulate
@@ -3991,6 +4003,7 @@ impl GameplayScene<'_> {
             framebuffer,
             self.background,
             self.origin,
+            self.torn_line,
             self.colour,
             self.meshes,
             self.shadows,
@@ -4077,6 +4090,7 @@ pub fn draw_gameplay_scene_with_effects<'a>(
         framebuffer,
         background,
         origin,
+        0,
         colour,
         meshes,
         shadows,
@@ -4097,6 +4111,7 @@ fn draw_gameplay_scene_with_ribbon<'a>(
     framebuffer: &mut Framebuffer,
     background: Option<&Image>,
     origin: [i32; 2],
+    torn_line: u8,
     colour: [u8; 3],
     meshes: &[EntityMesh<'_>],
     shadows: &[Shadow<'a>],
@@ -4111,6 +4126,14 @@ fn draw_gameplay_scene_with_ribbon<'a>(
     framebuffer.clear();
     if let Some(background) = background {
         framebuffer.draw_background(background, origin, colour);
+        // The screen's 320x240 lies centred in the frame.
+        let left = (framebuffer.width as i32 - WIDTH as i32) / 2;
+        let top = (framebuffer.height as i32 - HEIGHT as i32) / 2;
+        for (row, shift) in torn_rows(torn_line) {
+            let moved = [origin[0] - shift, origin[1]];
+            let rect = [left, top + row, WIDTH as i32 - shift, 1];
+            framebuffer.draw_background_within(background, moved, colour, rect);
+        }
     }
 
     let mut triangles = Vec::new();
@@ -11264,6 +11287,51 @@ mod tests {
 
     /// The part of the picture drawn again is the same placement and
     /// sampling as the whole, on a band of the canvas as on the 4:3 frame.
+    /// `DrawMonitorEffect(74)`: rows 74 to 80 move left by 2, 3, 4, 4, 4, 3
+    /// and 2 pixels, and their right ends keep what they had.
+    #[test]
+    fn a_torn_line_moves_seven_rows_of_the_background() {
+        assert_eq!(torn_rows(0).count(), 0);
+        assert_eq!(torn_rows(237).count(), 3, "the screen's last rows");
+        let mut image = solid_image(320, 240, [0, 0, 0, 255]);
+        for (index, pixel) in image.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            pixel[0] = (index % 320 % 251) as u8;
+            pixel[1] = (index / 320) as u8;
+        }
+        let camera = straight_camera();
+        let lighting = Lighting {
+            ambient: [4095; 3],
+            lights: [Light::default(); 3],
+        };
+        let scene = GameplayScene {
+            background: Some(&image),
+            origin: [0, 0],
+            torn_line: 74,
+            colour: [255; 3],
+            meshes: &[],
+            shadows: &[],
+            ribbon: (&[], 0),
+            camera: &camera,
+            lighting: &lighting,
+            mask_layer: None,
+            effect_layer: None,
+            mirror_from: 0,
+            mirror: None,
+            debug: &[],
+        };
+        let mut framebuffer = Framebuffer::new();
+        scene.draw(&mut framebuffer);
+        let shifts = [0, 2, 3, 4, 4, 4, 3, 2, 0];
+        for (y, shift) in (73..82).zip(shifts) {
+            for x in 0..320 {
+                let from = if x < 320 - shift { x + shift } else { x };
+                let at = (y * 320 + x) * 4;
+                let expected = [(from % 251) as u8, y as u8];
+                assert_eq!(framebuffer.rgba[at..at + 2], expected, "{x}, {y}");
+            }
+        }
+    }
+
     #[test]
     fn a_background_drawn_within_a_rect_is_the_wholes_pixels() {
         let mut image = Image {

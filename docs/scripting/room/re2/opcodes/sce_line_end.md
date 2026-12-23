@@ -1,6 +1,7 @@
 # `sce_line_end`
 
-By its handler's name, ends a scripted line effect (not modelled).
+Stands after a torn line's [`sce_line_main`](sce_line_main.md) calls. It does
+nothing.
 
 | | |
 | --- | --- |
@@ -8,7 +9,7 @@ By its handler's name, ends a scripted line effect (not modelled).
 | Group | Camera, room and screen |
 | Kind | Instruction |
 | Size | 1 byte |
-| Status | no |
+| Status | yes |
 
 ## Syntax
 
@@ -22,24 +23,12 @@ None.
 
 ## Behaviour
 
-Not modelled: the instruction does nothing, and the log notes
-`RE2 script: sce_line_end is not modelled` once per run.
-
-Its name is the original handler's, `Sce_line_end`, and it belongs with
-[`sce_line_start`](sce_line_start.md) and [`sce_line_main`](sce_line_main.md).
-What it does has not been looked at.
+The PC game's handler only steps over the instruction, and so does the
+engine. A torn line ends by itself after one frame.
 
 ## Example
 
-```c
-proc main_32
-{
-    sce_line_end();
-    evt_end(0);
-}
-```
-
-Illustrative: the instruction's form only.
+See [`sce_line_main`](sce_line_main.md#example).
 
 ## See also
 

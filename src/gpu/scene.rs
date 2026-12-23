@@ -724,19 +724,26 @@ pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
         let (w, h) = (image.width as f32, image.height as f32);
         let (ox, oy) = (scene.origin[0] as f32, scene.origin[1] as f32);
         let colour = scene.colour.map(|channel| f32::from(channel) / 255.0);
-        sprites.push_rect(
-            [0.0, 0.0, LOGICAL_WIDTH, LOGICAL_HEIGHT],
-            [
-                -ox * w / LOGICAL_WIDTH,
-                -oy * h / LOGICAL_HEIGHT,
-                (LOGICAL_WIDTH - ox) * w / LOGICAL_WIDTH,
-                (LOGICAL_HEIGHT - oy) * h / LOGICAL_HEIGHT,
-            ],
-            1.0,
-            [colour[0], colour[1], colour[2], 1.0],
-            SPRITE_BACKGROUND,
-            NEVER_MASKED,
-        );
+        let mut push = |[x0, y0, x1, y1]: [f32; 4], ox: f32| {
+            sprites.push_rect(
+                [x0, y0, x1, y1],
+                [
+                    (x0 - ox) * w / LOGICAL_WIDTH,
+                    (y0 - oy) * h / LOGICAL_HEIGHT,
+                    (x1 - ox) * w / LOGICAL_WIDTH,
+                    (y1 - oy) * h / LOGICAL_HEIGHT,
+                ],
+                1.0,
+                [colour[0], colour[1], colour[2], 1.0],
+                SPRITE_BACKGROUND,
+                NEVER_MASKED,
+            );
+        };
+        push([0.0, 0.0, LOGICAL_WIDTH, LOGICAL_HEIGHT], ox);
+        for (row, shift) in render::torn_rows(scene.torn_line) {
+            let (row, shift) = (row as f32, shift as f32);
+            push([0.0, row, LOGICAL_WIDTH - shift, row + 1.0], ox - shift);
+        }
         let run = sprites.run(image, first).map(|run| SpriteRun { ..run });
         sprites.before.extend(run);
     }
@@ -1018,6 +1025,50 @@ pub fn image_fingerprint(image: &Image) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A torn line's seven rows go over the background, each a strip of the
+    /// same image sampled further right, so a pack's replacement tears too.
+    #[test]
+    fn a_torn_line_draws_seven_strips_of_the_background() {
+        let image = Image {
+            width: 640,
+            height: 480,
+            rgba: vec![255; 640 * 480 * 4],
+        };
+        let camera = render::Camera::from_set_view([0; 3], [0, 0, 100], 0xD0);
+        let lighting = render::Lighting {
+            ambient: [4095; 3],
+            lights: [crate::state::Light::default(); 3],
+        };
+        let scene = GameplayScene {
+            background: Some(&image),
+            origin: [0, 0],
+            torn_line: 74,
+            colour: [255; 3],
+            meshes: &[],
+            shadows: &[],
+            ribbon: (&[], 0),
+            camera: &camera,
+            lighting: &lighting,
+            mask_layer: None,
+            effect_layer: None,
+            mirror_from: 0,
+            mirror: None,
+            debug: &[],
+        };
+        let sprites = scene_sprites(&scene);
+        assert_eq!(sprites.before.len(), 1, "one image, one run");
+        assert_eq!(sprites.vertices.len(), 8 * 6);
+        let bounds = |quad: usize| {
+            let uv = sprites.vertices[quad * 6..][..6].iter().map(|v| v.uv);
+            uv.fold([f32::MAX, f32::MAX, 0.0, 0.0], |b: [f32; 4], [u, v]| {
+                [b[0].min(u), b[1].min(v), b[2].max(u), b[3].max(v)]
+            })
+        };
+        assert_eq!(bounds(0), [0.0, 0.0, 640.0, 480.0]);
+        assert_eq!(bounds(1), [4.0, 148.0, 640.0, 150.0]);
+        assert_eq!(bounds(3), [8.0, 152.0, 640.0, 154.0]);
+    }
 
     #[test]
     fn a_joint_blending_mesh_draws_once_per_record_weight() {

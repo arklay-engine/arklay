@@ -1,6 +1,7 @@
 # `sce_line_start`
 
-By its handler's name, starts a scripted line effect (not modelled).
+Stands before a torn line's [`sce_line_main`](sce_line_main.md) calls. It
+does nothing.
 
 | | |
 | --- | --- |
@@ -8,7 +9,7 @@ By its handler's name, starts a scripted line effect (not modelled).
 | Group | Camera, room and screen |
 | Kind | Instruction |
 | Size | 4 bytes |
-| Status | no |
+| Status | yes |
 
 ## Syntax
 
@@ -20,36 +21,18 @@ sce_line_start(f0, w0);
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `f0` | `u8` | Not read by the port. Not known. |
-| `w0` | `u16` | Not read by the port. Not known. |
+| `f0` | `u8` | Not read. The game's scripts write 1. |
+| `w0` | `u16` | Not read. The game's scripts write 1. |
 
 ## Behaviour
 
-Not modelled: the instruction does nothing, and the log notes
-`RE2 script: sce_line_start is not modelled` once per run.
-
-Its name is the original handler's, `Sce_line_start`. With
-[`sce_line_main`](sce_line_main.md) and [`sce_line_end`](sce_line_end.md) it
-makes a group whose effect has not been looked at.
+The PC game's handler only steps over the instruction, and so does the
+engine. The line is all [`sce_line_main`](sce_line_main.md)'s: neither this
+nor [`sce_line_end`](sce_line_end.md) is needed for it.
 
 ## Example
 
-```c
-proc main_30
-{
-    sce_line_start(0, 0);
-    for (30)
-    {
-        sce_line_main(0, 0, 0);
-        evt_next();
-    }
-    sce_line_end();
-    evt_end(0);
-}
-```
-
-Illustrative: the three instructions in the order their names suggest. The
-operands are placeholders.
+See [`sce_line_main`](sce_line_main.md#example).
 
 ## See also
 

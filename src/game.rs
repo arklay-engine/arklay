@@ -4786,6 +4786,7 @@ impl GameState {
     /// `Cut_change` (`0x4C4E60`), which also points `Cut_check` at the cut's
     /// own zones.
     pub fn set_camera_cut(&mut self, cut: usize) {
+        self.re2.can_draw = 0;
         self.re2.cut_list = None;
         self.re2.cut_changes = self.re2.cut_changes.wrapping_add(1);
         self.write_camera_cut(cut);
