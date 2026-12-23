@@ -447,13 +447,16 @@ fn bow_bodies(re2: &crate::scd2::host::Re2State) -> Vec<crate::bow2::Body> {
 }
 
 /// `pl_bow`, `Player_move`'s call after `Rot_neck` while the bowgun is held:
-/// its bolts fly, and what they hit takes it at once. Any other weapon puts
-/// the bolts away, for `Plw_init_tbl` to set up again.
+/// its bolts fly, and what they hit takes it at once. The move has made its
+/// own effects by then. Any other weapon puts the bolts away, for
+/// `Plw_init_tbl` to set up again.
 pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
     if game.equipped_weapon_id != crate::bow2::BOW {
         game.re2.player.quiver = None;
         return;
     }
+    let calls = std::mem::take(&mut game.re2.player.effects);
+    esp_calls(game, calls, crate::esp2::Body::Player);
     let water = water_areas(game);
     let re2 = &mut game.re2;
     let mut bodies = bow_bodies(re2);
@@ -3746,6 +3749,31 @@ pub(crate) mod tests {
         assert_eq!(run(&mut character, 100, true), (100, None), "not drawn");
         let first = Some((part, at(100)));
         assert_eq!(run(&mut character, 200, false), (200, first));
+    }
+
+    /// `Player_move` calls `pl_bow` last, so the move's own effects (its rings
+    /// in water) take their slots ahead of the bolts'.
+    #[test]
+    fn the_moves_effects_come_before_the_bolts() {
+        let mut game = GameState::default();
+        game.re2.effects.test_enter_room_with(0x1A, 0);
+        let ring = player2::EffectCall {
+            kind: 0x1A,
+            row: 0,
+            size: 0x1000,
+            dir: 0,
+            at: [100, -180, 200],
+            motion: None,
+            on: None,
+            turn: None,
+            generation: None,
+        };
+        game.re2.player.effects.push(ring);
+        game.equipped_weapon_id = crate::bow2::BOW;
+        pl_bow(&mut game, None);
+        assert!(game.re2.player.effects.is_empty());
+        let made = game.re2.effects.trace_field();
+        assert!(made.contains(",1a,0,"), "{made}");
     }
 
     /// `FUN_00481f30`: the Super Tyrant's fire writes the third light of the

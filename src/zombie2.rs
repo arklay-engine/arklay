@@ -367,10 +367,11 @@ impl ThrownPart {
     }
 
     /// `Parts_down`, and whether it's still there. `slot` is the body's,
-    /// whose part the bounce's blood is on.
+    /// whose part the bounce's blood is on, and `row` that blood's.
     pub fn fall(
         &mut self,
         slot: u8,
+        row: u8,
         rnd: &mut Rnd,
         effects: &mut crate::esp2::Effects,
         sca: Option<&crate::state::Sca>,
@@ -401,7 +402,7 @@ impl ThrownPart {
                 body: crate::esp2::Body::Enemy(slot),
                 part: self.part,
             };
-            effects.call_on_part(0, 0, 2000, dir as i16, anchor, self.matrix, [0; 3]);
+            effects.call_on_part(0, row, 2000, dir as i16, anchor, self.matrix, [0; 3]);
         }
         // The last landing still checks the walls and turns the part on to
         // its rest this tick.
@@ -883,17 +884,19 @@ impl Zombie {
     /// `Parts_down` on each thrown part, then the redraw. A part that
     /// lands for the last time this tick is drawn there once more: the
     /// original leaves its `Workm` where it landed, for the blood that
-    /// follows it, as `Be_flg` hides it.
+    /// follows it, as `Be_flg` hides it. `be_flg` is the body's, whose
+    /// `0xC00000` picks the row of the landings' blood.
     pub fn parts_down(
         &mut self,
         work: &mut player2::Work,
-        slot: u8,
+        (slot, be_flg): (u8, u32),
         rnd: &mut Rnd,
         effects: &mut crate::esp2::Effects,
         sca: Option<&crate::state::Sca>,
     ) {
         let hidden = work.hidden_parts;
         let body = [self.atd.at[0], self.atd.at[2]];
+        let row = (be_flg >> 19 & 0x18) as u8;
         let mut off = Vec::new();
         let mut kept = Vec::with_capacity(self.thrown.len());
         for thrown in &mut self.thrown {
@@ -901,7 +904,7 @@ impl Zombie {
                 kept.push(false);
                 continue;
             }
-            let falling = thrown.fall(slot, rnd, effects, sca, body);
+            let falling = thrown.fall(slot, row, rnd, effects, sca, body);
             if !falling {
                 player2::set_part_flags(work, thrown.part, 0);
                 if thrown.takes_below() {
@@ -4631,7 +4634,7 @@ mod tests {
         let mut landings = 0;
         let mut alive = true;
         for _ in 0..200 {
-            alive = part.fall(0, &mut rnd, &mut effects, None, [0; 2]);
+            alive = part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]);
             if !alive {
                 break;
             }
@@ -4698,10 +4701,10 @@ mod tests {
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
         let start = rnd;
-        assert!(part.fall(0, &mut rnd, &mut effects, None, [0; 2]));
+        assert!(part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]));
         assert_eq!(part.matrix.t, [700, 1010, 0]);
         let mut ticks = 1;
-        while part.fall(0, &mut rnd, &mut effects, None, [0; 2]) {
+        while part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]) {
             ticks += 1;
         }
         assert_eq!(ticks, 0x1D);
@@ -4806,10 +4809,10 @@ mod tests {
         part.velocity = [100, 0, 40];
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
-        assert!(part.fall(0, &mut rnd, &mut effects, Some(&sca), [0; 2]));
+        assert!(part.fall(0, 0, &mut rnd, &mut effects, Some(&sca), [0; 2]));
         assert_eq!([part.matrix.t[0], part.matrix.t[2]], [950, 40]);
         assert_eq!([part.velocity[0], part.velocity[2]], [-25, -10]);
-        assert!(part.fall(0, &mut rnd, &mut effects, Some(&sca), [0; 2]));
+        assert!(part.fall(0, 0, &mut rnd, &mut effects, Some(&sca), [0; 2]));
         assert_eq!(part.matrix.t[0], 925);
     }
 
@@ -4839,7 +4842,7 @@ mod tests {
             part.velocity = [100, 0, 0];
             let mut effects = crate::esp2::Effects::default();
             let mut rnd = Rnd::default();
-            assert!(part.fall(0, &mut rnd, &mut effects, Some(&sca), body));
+            assert!(part.fall(0, 0, &mut rnd, &mut effects, Some(&sca), body));
             assert_eq!(part.matrix.t[0], 1500, "{body:?}");
             assert_eq!(part.velocity[0], if back { -25 } else { 100 }, "{body:?}");
         }
@@ -4894,6 +4897,29 @@ mod tests {
         assert_eq!(hit(true, 1), 4, "on another floor");
     }
 
+    /// The blood of a landing is of the row the body's `Be_flg` picks with
+    /// `0xC00000`, 0x18 for a giant spider's leg.
+    #[test]
+    fn a_landings_blood_is_of_the_bodys_row() {
+        for (be_flg, row) in [(0x1F, 0), (0x40_0001, 8), (0x1CC0_0001, 0x18)] {
+            let mut zombie = Zombie {
+                thrown: vec![thrown(-10, 50)],
+                ..Default::default()
+            };
+            let mut effects = crate::esp2::Effects::default();
+            effects.test_enter_room_with(0, row);
+            zombie.parts_down(
+                &mut player2::Work::default(),
+                (0, be_flg),
+                &mut Rnd::default(),
+                &mut effects,
+                None,
+            );
+            let made = effects.trace_field();
+            assert!(made.contains(&format!(",0,{row:x},")), "{be_flg:x}: {made}");
+        }
+    }
+
     /// `Parts_down` doesn't stop at the last landing: it still turns the
     /// part on toward its rest that tick.
     #[test]
@@ -4903,7 +4929,7 @@ mod tests {
         let turning = part.turning;
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
-        assert!(!part.fall(0, &mut rnd, &mut effects, None, [0; 2]));
+        assert!(!part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]));
         assert_eq!(part.matrix.t[1], 0);
         assert_eq!(part.turning, turning - 1);
     }
@@ -4922,7 +4948,7 @@ mod tests {
         let mut work = player2::Work::default();
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
-        zombie.parts_down(&mut work, 0, &mut rnd, &mut effects, None);
+        zombie.parts_down(&mut work, (0, 0), &mut rnd, &mut effects, None);
         assert!(zombie.thrown.is_empty());
         assert_ne!(work.hidden_parts & 1 << 10, 0);
         let drawn = zombie.drawn[10].expect("drawn");
@@ -5331,9 +5357,9 @@ mod tests {
         }
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
-        assert!(part.fall(0, &mut rnd, &mut effects, None, [0; 2]));
+        assert!(part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]));
         assert_eq!(part.matrix.t, [350, 910, 0]);
-        assert!(part.fall(0, &mut rnd, &mut effects, None, [0; 2]));
+        assert!(part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]));
         assert_eq!(part.matrix.t, [650, 830, 0]);
     }
 
@@ -5347,9 +5373,9 @@ mod tests {
         let mut part = ThrownPart::blown(3, matrix, 0, 300, -150);
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
-        assert!(part.fall(0, &mut rnd, &mut effects, None, [0; 2]));
+        assert!(part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]));
         assert_eq!(part.matrix.t, [200, 860, 0]);
-        assert!(part.fall(0, &mut rnd, &mut effects, None, [0; 2]));
+        assert!(part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]));
         assert_eq!(part.matrix.t, [300, 730, 0]);
     }
 
@@ -5360,7 +5386,7 @@ mod tests {
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
         for _ in 0..16 {
-            assert!(part.fall(0, &mut rnd, &mut effects, None, [0; 2]));
+            assert!(part.fall(0, 0, &mut rnd, &mut effects, None, [0; 2]));
         }
         let flat = |m: [[i16; 3]; 3]| m.into_iter().flatten().map(i32::from);
         for (got, want) in flat(part.matrix.m).zip(flat(rest)) {
