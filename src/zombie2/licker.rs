@@ -252,6 +252,11 @@ impl Licker {
         self.shadow_scale.unwrap_or(9000)
     }
 
+    /// The shadow's `pPos`: the third part, where `Game_loop` finds `Ground`.
+    pub fn kage_pos(&self) -> [i32; 3] {
+        self.part2
+    }
+
     /// Where `MulKage` puts the shadow, `Off_x` ahead of the third part.
     pub fn shadow_at(&self, angle: u16) -> [i32; 3] {
         let (x, z) = player2::rotate(angle, 0xFA, 0);

@@ -26878,7 +26878,7 @@ fn render_frame_on(
             // moves it: part 0 from id 0x40 on.
             let kage_probe = character.work.kage_probe.filter(|_| character.id >= 0x40);
             let probe = zombie
-                .and_then(|z| z.kage_pos)
+                .and_then(|z| z.kage_pos.or(z.licker.as_ref().map(|l| l.kage_pos())))
                 .or(kage_probe)
                 .or(place.map(|_| ppos));
             let shadow = re2_shadow(
