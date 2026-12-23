@@ -294,6 +294,10 @@ pub struct Re2State {
     /// What `St_chenge_pl` and `Set_room` keep of the scenario's character
     /// while Ada or Sherry plays ([`crate::game::pl_change2`]).
     pub pl_stash: PlStash,
+    /// Extreme Battle's three stage times, in the clock's seconds
+    /// (`0x98EF20`..): stage F's, the next stages' and the last's, which
+    /// `Ex_trans_mv00` keeps as each ends.
+    pub ex_times: [u32; 3],
     /// `inventory_size` (`0x98E9A4`): the inventory's slots.
     pub inventory_size: u8,
     /// The extras word (`0x98E9C4`), a flag word read as the banks are
@@ -615,7 +619,9 @@ pub fn start_in(bytes: &[u8]) -> Option<(u8, u32)> {
 }
 
 /// The bytes of [`Re2State::to_save_bytes`].
-const SAVE_LEN: usize = SAVE_LEN_NO_COUNTS + 5;
+const SAVE_LEN: usize = SAVE_LEN_NO_EX_TIMES + 12;
+/// A save from before Extreme Battle's stage times.
+const SAVE_LEN_NO_EX_TIMES: usize = SAVE_LEN_NO_COUNTS + 5;
 /// A save from before the kills, the clears and `nExtremeLv`.
 const SAVE_LEN_NO_COUNTS: usize = SAVE_LEN_NO_EXTRAS + 4;
 /// A save from before the extras word.
@@ -692,6 +698,12 @@ pub const VAR_EX_LEVEL: usize = 31;
 /// (`DWORD_0098EBD0`) and its complement in bank 36's (`BYTE_0098EE9C`).
 pub const EX_PLACEMENT_BANK: u8 = 8;
 pub const EX_PLACEMENT_NOT_BANK: u8 = 36;
+/// `fg_zapping`'s bank, and its flag 63: Extreme Battle's door (`Ex_door`)
+/// runs in place of the next door.
+pub const ZAPPING_BANK: u8 = 29;
+pub const EX_DOOR_FLAG: u8 = 63;
+/// `fg_common`'s flag `Door_snd_trans` raises with the last bomb's music.
+pub const EX_LAST_BOMB_FLAG: u8 = 0xFC;
 /// `fg_system`'s `0x8000`, which `Init_movie_work` clears. No reader is known.
 pub const FG_SYSTEM_8000: u8 = 16;
 /// `fg_status`'s `0x4000000`: EASY's.
@@ -1181,6 +1193,7 @@ impl Default for Re2State {
             partner_poisoned: false,
             pl_id: 0,
             pl_stash: PlStash::default(),
+            ex_times: [0; 3],
             inventory_size: crate::game::INVENTORY_SLOTS_JILL as u8,
             extras: 0,
             konami_pos: 0,
@@ -1244,6 +1257,10 @@ impl Re2State {
         out.extend_from_slice(&self.kills.to_le_bytes());
         out.push(self.clears);
         out.extend_from_slice(&self.extreme_level.to_le_bytes());
+        // Extreme Battle's stage times, in the saved work (`0x98EF20`).
+        for time in self.ex_times {
+            out.extend_from_slice(&time.to_le_bytes());
+        }
         out
     }
 
@@ -1337,6 +1354,7 @@ impl Re2State {
     /// Restore [`Self::to_save_bytes`]; `None` for bytes of another length.
     pub fn load_save_bytes(&mut self, bytes: &[u8]) -> Option<()> {
         if bytes.len() != SAVE_LEN
+            && bytes.len() != SAVE_LEN_NO_EX_TIMES
             && bytes.len() != SAVE_LEN_NO_COUNTS
             && bytes.len() != SAVE_LEN_NO_EXTRAS
             && bytes.len() != SAVE_LEN_NO_SAVES_HIGH
@@ -1440,7 +1458,9 @@ impl Re2State {
             .and_then(|raw| raw.try_into().ok())
             .map_or(0, u32::from_le_bytes);
         // A save from before them has none of these counts.
-        let counts = bytes.get(SAVE_LEN_NO_COUNTS..SAVE_LEN).unwrap_or(&[]);
+        let counts = bytes
+            .get(SAVE_LEN_NO_COUNTS..SAVE_LEN_NO_EX_TIMES)
+            .unwrap_or(&[]);
         if let [k0, k1, clears, e0, e1] = *counts {
             self.kills = u16::from_le_bytes([k0, k1]);
             self.clears = clears;
@@ -1449,6 +1469,12 @@ impl Re2State {
             self.kills = 0;
             self.clears = 0;
             self.extreme_level = 0;
+        }
+        // A save from before them has no stage's time.
+        let times = bytes.get(SAVE_LEN_NO_EX_TIMES..SAVE_LEN).unwrap_or(&[]);
+        self.ex_times = [0; 3];
+        for (time, raw) in self.ex_times.iter_mut().zip(times.as_chunks::<4>().0) {
+            *time = u32::from_le_bytes(*raw);
         }
         Some(())
     }
@@ -9221,6 +9247,29 @@ mod tests {
         };
         old.load_save_bytes(&bytes[..SAVE_LEN_NO_PLACE]).unwrap();
         assert_eq!(old.save_place, 0x0F);
+    }
+
+    /// Extreme Battle's stage times are in the saved work (`0x98EF20`,
+    /// which `Card_access` reads back for the records), so a game loaded
+    /// after a stage's end still has its time. A save from before them
+    /// has none.
+    #[test]
+    fn the_stage_times_survive_a_save() {
+        let state = Re2State {
+            ex_times: [61, 125, 7],
+            ..Default::default()
+        };
+        let bytes = state.to_save_bytes();
+        assert_eq!(bytes.len(), SAVE_LEN);
+        let mut loaded = Re2State::default();
+        loaded.load_save_bytes(&bytes).unwrap();
+        assert_eq!(loaded.ex_times, [61, 125, 7]);
+        let mut old = Re2State {
+            ex_times: [1, 2, 3],
+            ..Default::default()
+        };
+        old.load_save_bytes(&bytes[..SAVE_LEN_NO_EX_TIMES]).unwrap();
+        assert_eq!(old.ex_times, [0; 3]);
     }
 
     /// The title reads a save's place and `fg_status` from its bytes to

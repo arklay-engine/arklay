@@ -1,0 +1,23 @@
+# room C01 in Extreme Battle: the last special bomb taken from its place (the action key, the question's page, Yes
+# and the got-it pages), then the way round the shelves to the room's door: south, west through the gap in the
+# inner wall, and north (oracle/re2.md, "Extreme Battle's door")
+364 action
+368
+430 action
+434
+500 action
+504
+560 action
+564
+620 action
+624
+800 left
+826 up run
+835
+838 right
+851 up run
+890
+892 right
+905 up run
+962 up run action
+966

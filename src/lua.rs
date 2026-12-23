@@ -830,6 +830,18 @@ mod imp {
                 Ok(())
             });
 
+            // `set_re2_play_clock(seconds, frame)`: RE2's play clock, `GameSeconds`
+            // and `WinMain`'s count to the next second (`FrameCurrent`: 2 a
+            // frame in play, a second at 60), which run from the new game:
+            // for a room reached any other way than the original was.
+            methods.add_method_mut(
+                "set_re2_play_clock",
+                |_lua, game, (seconds, frame): (u32, u32)| {
+                    game.set_re2_play_clock(seconds, frame);
+                    Ok(())
+                },
+            );
+
             // `set_re2_neck_wait(count)`: `BYTE_0053a7d8`, the ticks until
             // `Pl_neck` next looks for a head to turn to. It's a static that
             // only counts, so a warp's start leaves it wherever the original's

@@ -1,0 +1,90 @@
+# Extreme Battle's door (`Ex_door`, 0x4CB260; oracle/re2.md, "Extreme Battle's door"): what `Set_door` runs in place
+# of a door's animation once `fg_zapping`'s 63 is up, which a stage's last door raises (rooms F06 and D00) and
+# `Game_loop` raises at any door once the four special bombs are held. Each run warps into its room with the mode's
+# state: `fg_system`'s 0x1000000 (0:7) and `fg_status`'s 0x4000 (1:17), Leon as the character and level 1
+# (variables 30 and 31), with no enemies.
+
+# Stage F's end, room F06: the action key on the door's area (aot 4, whose event raises 29:63 and opens door 0), the
+# camera's turn round the player, the clear picture and its banner, CLEAR TIME and "Fight to the police precinct."
+# typed, room E04 loaded behind them, and a key to go on.
+[[run]]
+name = "exdoor_clear_f06"
+room = "F06"
+character = 0
+sound = false
+ticks = 1200
+setup_script = "exdoor_clear_f06.lua"
+input = "exdoor_clear.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,exd,ext"
+expect = "match"
+requires = ["exd[4] == 128", "room == 5:4", "ext[0] > 0"]
+frames = [344, 1199]
+frame_stride = 8
+# 3.61 measured: the camera's turn has no trail of the player (15.4 on 496), and the tick after the key (904) is
+# black where the original still shows its last picture (31.7)
+frame_max_mean = 4.0
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F06:12856:-1800:-17224:2048 --life 200"
+
+# The same with sound: `Xa_play`'s stage-clear line holds `fg_status`'s 0x20 and `Ex_trans_mv03` waits for it before
+# the next room's go-ahead (silent, the bit is never up), and the door's cues play. The line's length in ticks is the
+# recording's own (`voice_from_ref`).
+[[run]]
+name = "exdoor_clear_f06_sound"
+room = "F06"
+character = 0
+ticks = 1300
+setup_script = "exdoor_clear_f06.lua"
+input = "exdoor_clear_sound.txt"
+input_shift = 344
+voice_from_ref = true
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,exd,ext"
+expect = "match"
+requires = ["exd[4] == 128", "fgstat bit 26", "room == 5:4", "ext[0] > 0"]
+frames = [344, 1299]
+frame_stride = 8
+# 3.48 measured, as exdoor_clear_f06's (its event frames are compared too)
+frame_max_mean = 3.9
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F06:12856:-1800:-17224:2048 --life 200"
+
+# Stage D's end, room D00, on its lower floor: door 0's area, which the room's script makes an event that raises
+# 29:63 and opens the door: the other clear picture and "Obtain the 4 special bombs.", then room C0A.
+[[run]]
+name = "exdoor_clear_d00"
+room = "D00"
+character = 0
+sound = false
+ticks = 1200
+setup_script = "exdoor_clear_d00.lua"
+input = "exdoor_clear.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,exd,ext"
+expect = "match"
+requires = ["exd[4] == 129", "room == 3:16", "ext[1] > 0"]
+frames = [344, 1199]
+frame_stride = 8
+# 3.90 measured, as exdoor_clear_f06's (46.6 on 904)
+frame_max_mean = 4.3
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp D00:-6341:-7200:-25205:0 --life 200"
+
+# The way to the final room, from room C01 with seven of the eight bomb places' flags up (8:248 to 8:254): the player
+# takes the room's bomb (8:255, which makes the byte 0xFF), walks round to the room's door, and `Game_loop` raises
+# 29:63 at it: the camera's turn and the fade, then room G00 in place of the door's own room, and G00's scene.
+[[run]]
+name = "exdoor_final_c01"
+room = "C01"
+character = 0
+sound = false
+ticks = 3326
+setup_script = "exdoor_final_c01.lua"
+input = "exdoor_final_c01.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,fgroom,fgitem,exd,ext"
+expect = "match"
+requires = ["exd[4] == 64", "room == 7:0", "ext[2] > 0"]
+frames = [344, 3325]
+frame_stride = 8
+# 10.64 measured: the camera's turn as exdoor_clear_f06's, and room G00's white flash (3200 to 3256), which arklay
+# draws as thin lines (178.5)
+frame_max_mean = 11.5
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --flag 8:248 --flag 8:249 --flag 8:250 --flag 8:251 --flag 8:252 --flag 8:253 --flag 8:254 --warp C01:-16600:0:-24998:3072 --life 200"

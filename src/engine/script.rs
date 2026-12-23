@@ -725,7 +725,7 @@ impl Driver {
         // mixes for it.
         let frame_ms = match &app.mode {
             Mode::Play(session) => {
-                session_tick_interval(session.transition.is_some(), session.ui_tick_rate())
+                session_tick_interval(session.door_tick_rate(), session.ui_tick_rate())
             }
             _ => TICK_MS,
         };

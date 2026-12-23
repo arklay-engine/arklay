@@ -1747,6 +1747,11 @@ def self_test_warp_from() -> str | None:
         pass
     if record_args({"record": "--warp 501:0:0:0:0 --warp-from 500"}).warp_from != "500":
         return "the recorder's parser doesn't take --warp-from"
+    # A letter stage's room is its stage's, with the file's 9 for `Set_room` (Extreme Battle's rooms).
+    rooms = {"100": (0, 0, False), "70A": (6, 10, False), "A05": (0, 5, True), "F06": (5, 6, True), "G00": (6, 0, True)}
+    for room, want in rooms.items():
+        if recorder.room_stage(room) != want:
+            return f"room_stage({room!r}) is {recorder.room_stage(room)}, not {want}"
     return None
 
 

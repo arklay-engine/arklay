@@ -3793,15 +3793,17 @@ end
 -- After Extreme Battle's end (`Result_exit`'s `BYTE_00989E90`): `Title`'s
 -- step 0 goes straight to `title_mv_state` 7, the records, with the
 -- title's core bank (`Snd_load_core(0x10)`) and its picture loaded, and
--- the records run their after-game page for `level` and `character`. The
--- levels open are `FUN_004B73C0`'s 2, which nothing in play changes.
-local function ex_end_return(api, level, character)
+-- the records run their after-game page for `level` and `character` with
+-- the run's three stage `times` (0x989EC4.., which `Ex_trans_mv00` kept as
+-- each stage ended). The levels open are `FUN_004B73C0`'s 2, which nothing
+-- in play changes.
+local function ex_end_return(api, level, character, times)
     s.boot = nil
     s.init, s.sub = 1, 0
     s.mv = 7
     s.levels = 2
     api:core_bank(0x10)
-    s.ex_after = { level = level, character = character, times = { 0, 0, 0 } }
+    s.ex_after = { level = level, character = character, times = times }
 end
 
 local function publish(api)
@@ -3948,7 +3950,8 @@ function M.open(api, args)
     if args and args.after then
         game_return(api, args.after == "demo", args.fade_add, args.fg_system, args.task_step, args.task_sub, args.limiter)
         if args.ex_end then
-            ex_end_return(api, args.ex_level or 1, args.ex_character or 0)
+            local times = { args.ex_time_1 or 0, args.ex_time_2 or 0, args.ex_time_3 or 0 }
+            ex_end_return(api, args.ex_level or 1, args.ex_character or 0, times)
         end
     end
     -- config.ini's SPECIAL, read as the signed byte it is.

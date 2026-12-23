@@ -482,6 +482,9 @@ enum MainTask {
     Re2Clear(u8),
     /// RE2: cleared, counting the ticks to `Set_room`.
     Re2Load(u8),
+    /// RE2: `Set_door`'s wait on Extreme Battle's door (`Ex_door`), which
+    /// runs in place of the animation ([`Transition::with_ex_door`]).
+    ExWait,
     /// Polling the animation task's `MSF_ROOM_TRANSITION` bit.
     Wait,
     /// `room_transition_load` returned.
@@ -553,6 +556,9 @@ pub struct Transition<S> {
     re2_hold: u8,
     /// RE2: the destination is on another stage.
     re2_stage_change: bool,
+    /// RE2's `Door_move` has made its first pass and `Door_exit` has not
+    /// run: the door's frames are sixtieths of a second.
+    re2_moving: bool,
 }
 
 impl<S: DoorStepper> Transition<S> {
@@ -583,6 +589,7 @@ impl<S: DoorStepper> Transition<S> {
             room_fade: 0,
             re2_hold: 0,
             re2_stage_change: false,
+            re2_moving: false,
         }
     }
 
@@ -619,6 +626,49 @@ impl<S: DoorStepper> Transition<S> {
         self.re2_stage_change = stage_change;
         self.re2_hold = hold;
         self
+    }
+
+    /// RE2, Extreme Battle's door: `Set_door` under `fg_zapping`'s 63 loads
+    /// no door and holds no darkening room. It starts `Ex_door` as task 1 on
+    /// its first frame and waits until that task lets the next room load
+    /// ([`Transition::ex_release`]: its last routine, or its end), then
+    /// places the player and loads as any door does, and ends once the task
+    /// has too ([`Transition::ex_end`], `fg_system`'s `0x2000000` down).
+    /// The task itself is the caller's: nothing of this timeline's
+    /// animation runs.
+    pub fn with_ex_door(mut self) -> Self {
+        self.main = MainTask::ExWait;
+        self.anim_running = true;
+        self
+    }
+
+    /// Extreme Battle's door lets `Set_door` go on to the next room, from
+    /// the next frame: task 0 runs ahead of task 1 in a frame.
+    pub fn ex_release(&mut self) {
+        if self.main == MainTask::ExWait {
+            self.main = MainTask::Place;
+        }
+    }
+
+    /// Extreme Battle's door has put `fg_system`'s `0x2000000` down: the
+    /// next room may load if it hasn't, and the door ends once it has.
+    pub fn ex_end(&mut self) {
+        self.ex_release();
+        self.anim_running = false;
+    }
+
+    /// RE2: the door's animation has the frame rate (`Door_move` sets
+    /// `BYTE_0098F07A` to 0 on its first pass, unless the door's work has
+    /// `0x80` at `+0x145`, which no door traced has, and `Door_exit` puts 2
+    /// back).
+    pub fn re2_door_moves(&self) -> bool {
+        self.re2_moving
+    }
+
+    /// Whether this frame runs at a door's 60 Hz: all of RE1's, and RE2's
+    /// while `Door_move` has the rate.
+    pub fn at_door_rate(&self) -> bool {
+        self.timing == Timing::Re1 || self.re2_moving
     }
 
     /// RE2: `Snd_bgm_ck`'s wait holds the load.
@@ -746,7 +796,7 @@ impl<S: DoorStepper> Transition<S> {
                 self.wait(out);
             }
             MainTask::Wait => self.wait(out),
-            MainTask::Done => {}
+            MainTask::ExWait | MainTask::Done => {}
         }
     }
 
@@ -781,6 +831,7 @@ impl<S: DoorStepper> Transition<S> {
             AnimTask::Teardown => {
                 self.fade
                     .set(self.fade.fade_type(), self.fade.counter(), -1);
+                self.re2_moving = false;
                 self.anim_running = false;
                 self.anim = AnimTask::Exited;
             }
@@ -800,6 +851,7 @@ impl<S: DoorStepper> Transition<S> {
             self.frame += 1;
             return;
         }
+        self.re2_moving = self.timing == Timing::Re2;
         let raw = self.stepper.step();
         self.last = raw;
         self.sound_busy = raw.sound_busy;
@@ -1192,6 +1244,74 @@ mod tests {
         // Rooms 102 to 118, 11B to 103: the zombies are gone on the tick the
         // player is placed, and the next room's are there on the next.
         assert_eq!(re2_load(false, 0).0, [0, 0, 1]);
+    }
+
+    /// Extreme Battle's door: nothing of the door until the task lets go,
+    /// then the placement on the next frame, the clear and the load as a
+    /// stage change's, and the end on the frame after the task's.
+    #[test]
+    fn an_ex_door_waits_for_its_task_then_loads_and_ends_after_it() {
+        let mut transition = Transition::new(FakeStepper::default())
+            .with_timing(Timing::Re2)
+            .with_load(false, true)
+            .with_re2_load(true, 0)
+            .with_ex_door();
+        for _ in 0..200 {
+            let frame = transition.tick(false);
+            assert!(!frame.place && !frame.load && !frame.finished);
+            assert!(frame.room_veil.is_none());
+        }
+        // The task's last routine: the room loads behind it.
+        transition.ex_release();
+        let marks: Vec<_> = (0..6)
+            .map(|_| {
+                let frame = transition.tick(false);
+                (frame.place, frame.clear, frame.load, frame.finished)
+            })
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                (true, false, false, false),
+                (false, true, false, false),
+                (false, false, false, false),
+                (false, false, true, false),
+                (false, false, false, false),
+                (false, false, false, false),
+            ]
+        );
+        // The task's end is seen on the next frame.
+        transition.ex_end();
+        assert!(transition.tick(false).finished);
+        assert!(transition.is_finished());
+    }
+
+    /// The final room's door ends its task before the room loads: the
+    /// door is over on the load's frame.
+    #[test]
+    fn an_ex_door_that_ended_is_over_on_its_load() {
+        let mut transition = Transition::new(FakeStepper::default())
+            .with_timing(Timing::Re2)
+            .with_load(false, true)
+            .with_re2_load(true, 0)
+            .with_ex_door();
+        transition.tick(false);
+        transition.ex_end();
+        let marks: Vec<_> = (0..4)
+            .map(|_| {
+                let frame = transition.tick(false);
+                (frame.place, frame.clear, frame.load, frame.finished)
+            })
+            .collect();
+        assert_eq!(
+            marks,
+            [
+                (true, false, false, false),
+                (false, true, false, false),
+                (false, false, false, false),
+                (false, false, true, true),
+            ]
+        );
     }
 
     #[test]
