@@ -42,3 +42,27 @@ frames = [344, 2056]
 frame_stride = 8
 frame_max_mean = 2.30
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
+
+# G5 shot dead in room 704 with the custom magnum: as g5_stand_704 up to the volley, then the trigger from 1810. The
+# rounds land on 1811 and every 60 ticks after, each in the volley, a move a hit doesn't break: it bleeds and goes on
+# (`Em36_Damage`). Six take its life to 0 and the seventh, on 2171, under it: it is marked and bleeds from its parts
+# (`Em36_die_wait`) until the volley ends, and its death (`Em36_die00`) starts on 2256: the tentacles grow out, let
+# go, fall and darken (their routine 14), the core thrashes (its mode 5), the body sinks, and the room's `main_07`,
+# which waits for `Sce_free0`'s bit 1, plays the fight's ending (cameras 11, 6 and 7) and hands the player back on
+# 3014. Nothing of G5 is drawn yet (#1149), which is most of the frames' difference
+[[run]]
+name = "g5_death_704"
+room = "704"
+character = 0
+sound = false
+ticks = 3300
+setup_script = "g5_death_704.lua"
+input = "g5_death_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.r0 == 2", "zm0.r0 == 3", "zm0.life < 0", "zm1.r1 == 14", "cam == 11", "cam == 7"]
+frames = [344, 3299]
+frame_stride = 8
+frame_max_mean = 3.90
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 6 --give 0:6:200 --give 1:2:15"

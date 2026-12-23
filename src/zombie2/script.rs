@@ -1831,6 +1831,35 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        // A part's place on its parent as the draw scales it
+        // (`ko_joint_trans2` for a part with `Be_flg`'s `0x800`, by its
+        // parent's `Size_x`, `Size_y` and `Size_z`): 0x1000 is the whole of
+        // it. It stays until it is set again.
+        methods.add_method_mut(
+            "stretch_part",
+            |_, e, (part, x, y, z): (u8, i32, i32, i32)| {
+                let stretch = &mut e.em().z.stretch;
+                stretch.retain(|&(other, _)| other != part);
+                if [x, y, z] != [0x1000; 3] {
+                    stretch.push((part, [x, y, z]));
+                }
+                Ok(())
+            },
+        );
+        // Hang `part` (off the skeleton) on this body's own part `on` at
+        // (x, y, z) there, unturned: the draw composes it from then on,
+        // after the parts hung before it.
+        methods.add_method_mut(
+            "hang_own_part",
+            |_, e, (part, on, x, y, z): (u8, u8, i32, i32, i32)| {
+                let hung = &mut e.em().z.own_hung;
+                match hung.iter_mut().find(|(other, ..)| *other == part) {
+                    Some(entry) => *entry = (part, on, [x, y, z]),
+                    None => hung.push((part, on, [x, y, z])),
+                }
+                Ok(())
+            },
+        );
         // Where the jaw was when this tick began.
         methods.add_method_mut("jaw", |_, e, ()| {
             let em = e.em();
@@ -14711,7 +14740,10 @@ mod tests {
             function e:work0_pos() return 100, 200, 300 end
             function e:work0_angle() return 0 end
             function e:rot_apply(ax, ay, az, x, y, z) return x, y, z end
-            function e:work0_point(part, x, y, z) return 1000 + x, 2000 + y, 3000 + z end
+            function e:work0_point(part, x, y, z)
+                if part == 2 then x, y = x + 0x708, y + 0x1194 end
+                return 1000 + x, 2000 + y, 3000 + z
+            end
             function e:part_rot(part) return 0, 0, PART_Z[part] end
             function e:part_point(part, x, y, z) return TIP[1], TIP[2], TIP[3] end
             function e:restore_routine() w.r = LAST end
@@ -15604,25 +15636,19 @@ mod tests {
             assert_eq!(state, [1, 0x3F + 0x3C, 1, 1, 1]);
         }
 
-        /// Neither the hit nor the death is ported: a shot's `Routine_0` 2
-        /// or 3 is put back to the routines it found (`+0x1fc`) and the
-        /// move runs on the same tick, for the body and for a tentacle.
+        /// A tentacle has no hit and no death of its own (`Em37_Damage` and
+        /// `Em37_Die` jump through tables nothing fills): a shot's
+        /// `Routine_0` 2 or 3 is put back to the routines it found
+        /// (`+0x1fc`) and the move runs on the same tick.
         #[test]
-        fn a_shot_is_shrugged_off() {
+        fn a_shot_at_a_tentacle_is_shrugged_off() {
             for shot in [2, 3] {
-                let setup = format!(
-                    "w.r = {{ [0] = {shot}, 5, 0, 0 }} LAST = {{ [0] = 1, 2, 12, 0 }} w.vars[1] = 1"
-                );
-                let (lua, log) = body(&setup, 1, &["joint", "clip"]);
-                assert_eq!(log, ["joint(128)"], "the body, {shot}");
-                let routine: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], w.r[3] }");
-                assert_eq!(routine, [1, 2, 12, 0]);
                 let setup = format!(
                     "w.r = {{ [0] = {shot}, 5, 0, 0 }} LAST = {{ [0] = 1, 6, 1, 0 }}
                      w.vars[1] = 1 w.vars[4] = 0x100"
                 );
                 let (lua, log) = arm(&setup, 1, &["joint", "clip"]);
-                assert_eq!(log, ["joint(128)"], "a tentacle, {shot}");
+                assert_eq!(log, ["joint(128)"], "{shot}");
                 let state: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], w.vars[4] }");
                 assert_eq!(state, [1, 6, 1, 0xC0]);
             }
@@ -16345,6 +16371,727 @@ mod tests {
                 let left: (i64, i64) = eval(&lua, "return w.vars[2], w.drawn");
                 assert_eq!(left, (2, 12), "step {step}");
             }
+        }
+
+        /// The player faces the body: `RotMatrix` of their facing turns
+        /// 0x1000 ahead to -4096 along x.
+        const FACING: &str = "function e:rot_apply() return -4096, 0, 0 end ";
+        /// A hit that finds the body in the scene's step 12 (a `Joint_move`
+        /// and nothing else), the core's sway under way.
+        const HIT: &str = "LAST = { [0] = 1, 2, 12, 0 } w.vars[1] = 1 ";
+
+        /// `Em36_Damage` in a move a hit doesn't break (`+0x226`'s 2): the
+        /// routines the shot found are put back and the move runs. A
+        /// weapon worth more than 10 shakes the room for 7 ticks. From a
+        /// player who faces it the shot bleeds where its line meets the
+        /// body's front (`HITBLOOD`, five `Rnd`s), and a shot at the core
+        /// twice more ahead of the core's box, with sound 8.
+        #[test]
+        fn a_hit_in_a_move_it_cant_break_bleeds_and_goes_on() {
+            let hit = [HIT, "w.r = { [0] = 2, 6, 0, 0 } FLAGS = 2 "].concat();
+            let (lua, log) = body(&hit, 1, &["joint", "call_effect", "clip", "sound"]);
+            assert_eq!(log, ["joint(128)"]);
+            let state: Vec<i64> = eval(
+                &lua,
+                "return { w.r[0], w.r[1], w.r[2], FLAGS, w.vars[6] or 0, w.vars[9], w.drawn }",
+            );
+            assert_eq!(state, [1, 2, 12, 2, 0, 6, 0]);
+            let handgun = hit.replace("2, 6, 0, 0", "2, 2, 0, 0");
+            let (lua, _) = body(&handgun, 1, &[]);
+            assert_eq!(eval::<i64>(&lua, "return w.vars[9] or 0"), 0);
+            let places = "POS = { 5000, 0, -23400 } PL = { 15000, 0, -23570 } w.damage_no = 4
+                          w.vars[22] = 7200 w.vars[23] = -23400 w.draws = { 1, 2, 3, 4, 5, 6, 7 } ";
+            let (lua, log) = body(
+                &[&hit, FACING, places].concat(),
+                1,
+                &["call_effect", "sound"],
+            );
+            assert_eq!(
+                log,
+                [
+                    "call_effect(0,1,8112,0,8183,-1400,-23570)",
+                    "call_effect(0,0,8116,0,8683,-1400,-23445)",
+                    "call_effect(0,0,8144,0,7700,-1500,-23400)",
+                    "call_effect(0,1,8152,0,7700,-1500,-23400)",
+                    "sound(8)",
+                ]
+            );
+            assert_eq!(eval::<i64>(&lua, "return w.drawn"), 7);
+        }
+
+        /// `HITBLOOD`'s place: 0xc6f ahead of the body, at -700, -1400 or
+        /// -2000 by `Damage_no`'s third, where the player's line of fire
+        /// crosses, kept between the car's sides (-26000 and -20500); the
+        /// knife's is at the player's part 11. A shot off the car's middle
+        /// isn't at the core. The flamethrower, the rounds and a player
+        /// who doesn't face it draw no blood.
+        #[test]
+        fn a_shots_blood_is_where_its_line_meets_the_bodys_front() {
+            let shot = |weapon: u8, more: &str| {
+                let setup = format!(
+                    "{HIT} {FACING} w.r = {{ [0] = 2, {weapon}, 0, 0 }} FLAGS = 2
+                     POS = {{ 5000, 0, -23400 }} PL = {{ 15000, 0, -23570 }} w.damage_no = 4 {more}"
+                );
+                let (lua, log) = body(&setup, 1, &["call_effect"]);
+                (log, eval::<i64>(&lua, "return w.drawn"))
+            };
+            let first = |weapon: u8, more: &str| shot(weapon, more).0[0].clone();
+            assert_eq!(first(6, ""), "call_effect(0,0,8096,0,8183,-1400,-23570)");
+            assert_eq!(
+                first(6, "w.damage_no = 3"),
+                "call_effect(0,0,8096,0,8183,-700,-23570)"
+            );
+            assert_eq!(
+                first(6, "w.damage_no = 5"),
+                "call_effect(0,0,8096,0,8183,-2000,-23570)"
+            );
+            // Off to a side, the line is kept inside the car, and the core
+            // isn't bled: two drops and five `Rnd`s.
+            let (log, drawn) = shot(6, "PL = { 15000, 0, -10000 }");
+            assert_eq!(log[0], "call_effect(0,0,8096,0,8183,-1400,-20500)");
+            assert_eq!((log.len(), drawn), (2, 5));
+            let (log, _) = shot(6, "PL = { 15000, 0, -30000 }");
+            assert_eq!(log[0], "call_effect(0,0,8096,0,8183,-1400,-26000)");
+            // A line that isn't straight down the car: 0xc6f short of the
+            // body, 400 across for every 4096 ahead.
+            let slanted = "function e:rot_apply() return -4096, 0, 400 end";
+            assert_eq!(
+                first(6, slanted),
+                "call_effect(0,0,8096,0,8183,-1400,-22905)"
+            );
+            let knife = "function e:player_part_point() return 1, 2, -23000 end";
+            assert_eq!(first(1, knife), "call_effect(0,0,8096,0,8183,-1400,-23000)");
+            assert_eq!(shot(0x10, ""), (vec![], 0));
+            assert_eq!(shot(0xC, ""), (vec![], 0));
+            let away = "function e:rot_apply() return -64, 0, 0 end";
+            assert_eq!(shot(6, away), (vec![], 0));
+        }
+
+        /// The rounds' and the spark shot's bursts: an explosive round's or
+        /// a rocket's two (`Em36_bomdm`, one `Rnd`), a flame round's eight
+        /// (`Em36_firedm`, ten), an acid round's six (`Em36_ryudm`, eleven)
+        /// and the spark shot's eight on parts 0 and 1 (`Em36_spdm`, 23).
+        #[test]
+        fn the_rounds_and_the_spark_shot_burst_on_it() {
+            let burst = |weapon: u8| {
+                let setup = format!("{HIT} w.r = {{ [0] = 2, {weapon}, 0, 0 }} FLAGS = 2");
+                let (lua, log) = body(&setup, 1, &["effect"]);
+                (log, eval::<i64>(&lua, "return w.drawn"))
+            };
+            let blast = ["effect(5,4,10000,0,2,0,0,0)", "effect(4,15,4096,0,2,0,0,0)"];
+            assert_eq!(burst(9), (blast.map(String::from).to_vec(), 1));
+            assert_eq!(burst(0x11), burst(9));
+            let (log, drawn) = burst(10);
+            assert_eq!(
+                log,
+                [
+                    "effect(5,4,10000,0,2,0,0,0)",
+                    "effect(4,15,4096,0,2,0,0,0)",
+                    "effect(5,4,10000,0,2,800,0,0)",
+                    "effect(5,4,8000,0,2,0,0,0)",
+                    "effect(5,4,8000,0,2,0,256,-812)",
+                    "effect(5,4,4000,0,2,0,512,-1224)",
+                    "effect(5,4,8000,0,2,0,768,812)",
+                    "effect(5,4,4000,0,2,0,1024,1224)",
+                ]
+            );
+            assert_eq!(drawn, 10);
+            let (log, drawn) = burst(11);
+            assert_eq!(
+                log,
+                [
+                    "effect(4,15,10096,0,2,0,0,0)",
+                    "effect(4,15,10000,0,2,800,0,0)",
+                    "effect(4,15,8000,0,2,0,0,-612)",
+                    "effect(4,15,8000,0,2,0,256,612)",
+                    "effect(4,15,6000,0,2,0,512,-256)",
+                    "effect(4,15,6000,0,2,0,768,0)",
+                ]
+            );
+            assert_eq!(drawn, 11);
+            let (log, drawn) = burst(14);
+            assert_eq!(
+                log,
+                [
+                    "effect(6,0,10296,0,0,4241,2356,256)",
+                    "effect(4,15,6000,0,0,4241,2356,256)",
+                    "effect(6,0,10296,0,0,4241,3756,1296)",
+                    "effect(6,0,10296,0,0,3441,2856,-1104)",
+                    "effect(4,15,6000,0,0,3441,2856,-1104)",
+                    "effect(6,0,10296,0,0,1741,756,196)",
+                    "effect(6,0,6696,0,1,1720,756,196)",
+                    "effect(4,15,4000,0,1,1720,756,196)",
+                ]
+            );
+            assert_eq!(drawn, 23);
+            assert_eq!(burst(6), (vec![], 0));
+        }
+
+        /// Out of such a move, a hit's weapon adds its share (`0x52ada7`)
+        /// to `+0x222`, which starts running down: under 15 the body goes
+        /// on with its move, and at 15 it flinches (`Em36_dm00`: clip 8,
+        /// sound 12, moving by the clip's speed) with the count cleared.
+        #[test]
+        fn hits_add_up_to_a_flinch() {
+            let hit = |weapon: u8, more: &str| {
+                let setup = format!("{HIT} w.r = {{ [0] = 2, {weapon}, 0, 0 }} {more}");
+                let names = ["clip", "sound", "joint", "spd", "add_speed_xz"];
+                let (lua, log) = body(&setup, 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[0], w.r[1], w.r[2], FLAGS, w.vars[5] or 0, w.vars[6] or 0 }",
+                );
+                (log, state)
+            };
+            assert_eq!(
+                hit(2, ""),
+                (vec!["joint(128)".to_string()], vec![1, 2, 12, 1, 0xF, 5])
+            );
+            let more = "FLAGS = 1 w.vars[5] = 3 w.vars[6] = 5";
+            assert_eq!(hit(2, more).1, [1, 2, 12, 1, 2, 10]);
+            let (log, state) = hit(2, "FLAGS = 1 w.vars[5] = 3 w.vars[6] = 10");
+            assert_eq!(
+                log,
+                [
+                    "clip(8,0,31)",
+                    "sound(12)",
+                    "spd()",
+                    "joint(128)",
+                    "add_speed_xz()"
+                ]
+            );
+            assert_eq!(state, [2, 2, 1, 2, 0, 0]);
+            // A custom magnum's 20 is a flinch at once; the sub-machine
+            // gun's is 1.
+            assert_eq!(hit(6, "").1, [2, 6, 1, 2, 0, 0]);
+            assert_eq!(hit(0xF, "").1, [1, 2, 12, 1, 0xF, 1]);
+        }
+
+        /// The flinch has sound 9 on its clip's frame 15 and ends in the
+        /// idle, a hit breaking it again from then. A hit during it bleeds
+        /// and the flinch plays on from the step it was in.
+        #[test]
+        fn the_flinch_plays_out_through_further_hits() {
+            let flinch = "w.r = { [0] = 2, 6, 1, 0 } FLAGS = 2 w.vars[1] = 1 ";
+            let (lua, log) = body(&[flinch, "MOVE_CNT = 15"].concat(), 1, &["sound", "clip"]);
+            assert_eq!(log, ["sound(9)"]);
+            assert_eq!(eval::<(i64, i64)>(&lua, "return w.r[0], FLAGS"), (2, 2));
+            let (lua, _) = body(&[flinch, "ENDS = true"].concat(), 1, &[]);
+            let state: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], FLAGS }");
+            assert_eq!(state, [1, 0, 0, 0]);
+            let again = "w.r = { [0] = 2, 2, 0, 0 } LAST = { [0] = 2, 6, 1, 0 } FLAGS = 2
+                         w.vars[1] = 1";
+            let (lua, log) = body(again, 1, &["clip", "joint"]);
+            assert_eq!(log, ["joint(128)"]);
+            let state: Vec<i64> = eval(
+                &lua,
+                "return { w.r[0], w.r[1], w.r[2], FLAGS, w.vars[6] or 0 }",
+            );
+            assert_eq!(state, [2, 6, 1, 2, 0]);
+        }
+
+        /// `Em36_die00` in a move a hit doesn't break: the body is marked
+        /// (`+0x226`'s 4), its life 0, the room shakes for 240 ticks and
+        /// the move goes on, bleeding (`Em36_die_wait`: three `Rnd`s a
+        /// tick, and drops on frames 0 and 4 of every 8). `Em36_Move`
+        /// starts the death once the move is over.
+        #[test]
+        fn a_kill_in_a_move_waits_for_the_moves_end() {
+            let kill = [HIT, "w.r = { [0] = 3, 6, 0, 0 } FLAGS = 2 w.life = -100 "].concat();
+            let (lua, log) = body(&kill, 1, &["joint", "clip", "set_sce_free", "effect"]);
+            assert_eq!(log, ["joint(128)"]);
+            let state: Vec<i64> = eval(
+                &lua,
+                "return { w.r[0], w.r[1], w.r[2], FLAGS, w.life, w.vars[9], w.drawn }",
+            );
+            assert_eq!(state, [1, 2, 12, 6, 0, 0xEF, 3]);
+            let wait = "w.r = { [0] = 1, 2, 12, 0 } FLAGS = 6 w.vars[1] = 1
+                        w.draws = { 1, 2, 3, 1, 1, 2, 2, 3, 3 } ";
+            let (_, log) = body(&[wait, "MOVE_CNT = 8"].concat(), 1, &["effect"]);
+            assert_eq!(
+                log,
+                [
+                    "effect(0,1,8100,0,0,127,126,125)",
+                    "effect(0,0,8104,0,4,127,126,125)",
+                    "effect(0,1,8108,0,5,127,126,125)",
+                ]
+            );
+            let (_, log) = body(&[wait, "MOVE_CNT = 12"].concat(), 1, &["effect"]);
+            assert_eq!(
+                log,
+                [
+                    "effect(0,1,8100,0,6,127,126,125)",
+                    "effect(0,0,8104,0,1,1327,526,125)",
+                ]
+            );
+            let over = "w.r = { [0] = 1, 2, 12, 0 } FLAGS = 4 w.vars[1] = 1";
+            let (lua, log) = body(over, 1, &["joint", "effect"]);
+            assert!(log.is_empty());
+            let state: Vec<i64> = eval(&lua, "return { w.r[0], w.r[1], w.r[2], w.drawn }");
+            assert_eq!(state, [3, 0, 0, 0]);
+        }
+
+        /// The death proper: `Sce_free0`'s bit 1, a life of -1, clip 6,
+        /// sound 10, `Damage_cnt`'s 0x80, blood on parts 0 to 6 (two
+        /// `Rnd`s each) and the core's mode 5; then, on the same tick,
+        /// step 1's `Joint_move` and the first blood of part 2's gash.
+        #[test]
+        fn the_death_marks_the_rooms_bit_bleeds_and_starts_the_cores_thrash() {
+            let dying = "w.r = { [0] = 3, 0, 0, 0 } FLAGS = 4 w.life = 0 w.vars[1] = 1 ";
+            let names = [
+                "set_sce_free",
+                "clip",
+                "sound",
+                "set_damage_cnt",
+                "effect",
+                "joint",
+                "set_slot",
+            ];
+            let (lua, log) = body(dying, 1, &names);
+            let mut wanted: Vec<String> = [
+                "set_sce_free(0,2)",
+                "clip(6,0,31)",
+                "sound(10)",
+                "set_damage_cnt(128)",
+            ]
+            .map(String::from)
+            .to_vec();
+            wanted.extend((0..7).map(|part| format!("effect(0,0,8096,0,{part},0,0,0)")));
+            wanted.push("joint(128)".into());
+            wanted.push("effect(0,0,8096,0,2,1903,-1046,-2310)".into());
+            assert_eq!(log, wanted);
+            let state: Vec<i64> = eval(
+                &lua,
+                "return { w.life, w.r[0], w.r[2], FLAGS, w.vars[0], w.vars[1], w.vars[3],
+                          w.timers[3], w.vars[9], w.drawn }",
+            );
+            assert_eq!(state, [-1, 3, 1, 4, 5, 1, 0x20, 1, 0xEF, 16]);
+        }
+
+        /// Step 1's blood runs along part 2's gash (`0x52adbc`), a
+        /// sixteenth of each of its three legs a tick, and again from the
+        /// clip's frame 60; the clip's end starts clip 7 and 500 ticks of
+        /// step 2, whose clip's end starts clip 6 or, one time in four, 8.
+        /// Every fourth frame of both steps' clips sends a free tentacle
+        /// to die (routine 14), by a `Rnd`. Step 2's end stops the eyes
+        /// and starts clip 10.
+        #[test]
+        fn the_dying_body_bleeds_along_its_gash_and_sends_its_tentacles_to_die() {
+            let dead = "FLAGS = 4 w.life = -1 w.vars[0] = 5 w.vars[1] = 5 ";
+            let step = |setup: &str| {
+                let names = ["effect", "clip", "set_slot"];
+                let (lua, log) = body(&[dead, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], w.timers[0], w.timers[3], FLAGS, w.drawn }",
+                );
+                (log, state)
+            };
+            let one = "w.r = { [0] = 3, 0, 1, 0 } ";
+            let (log, state) = step(&[one, "w.timers[3] = 0x18"].concat());
+            assert_eq!(log, ["effect(0,0,8096,0,2,2047,-1598,330)"]);
+            assert_eq!(state, [1, 0, 0x19, 4, 2]);
+            let (log, _) = step(&[one, "w.timers[3] = 1"].concat());
+            assert_eq!(log, ["effect(0,0,8096,0,2,1891,-1146,-2213)"]);
+            assert_eq!(
+                step(&[one, "w.timers[3] = 0x30"].concat()),
+                (vec![], vec![1, 0, 0x30, 4, 0])
+            );
+            let again =
+                step(&[one, "w.timers[3] = 0x30 MOVE_CNT = 0x3C w.vars[10] = 0xF0"].concat());
+            assert_eq!(again.1, [1, 0, 0, 4, 0]);
+            let (log, state) = step(&[one, "w.timers[3] = 0x30 ENDS = true"].concat());
+            assert_eq!(log, ["clip(7,0,31)"]);
+            assert_eq!(state, [2, 500, 0x30, 4, 0]);
+            // Tentacles 2 and 3 are free (the first is cut, the second
+            // out): the `Rnd` picks the second of them.
+            let free = "w.timers[3] = 0x30 MOVE_CNT = 4 w.vars[10] = 0x21 w.draws = { 1 }";
+            let (log, state) = step(&[one, free].concat());
+            assert_eq!(log, ["set_slot_routines(4,1,14,0,0)"]);
+            assert_eq!(state[4], 1);
+            let none = "w.timers[3] = 0x30 MOVE_CNT = 4 w.vars[10] = 0xF0";
+            assert_eq!(
+                step(&[one, none].concat()),
+                (vec![], vec![1, 0, 0x30, 4, 0])
+            );
+            let two = "w.r = { [0] = 3, 0, 2, 0 } w.timers[0] = 9 ";
+            assert_eq!(step(two), (vec![], vec![2, 8, 0, 4, 0]));
+            let (log, _) = step(&[two, "ENDS = true w.draws = { 1 }"].concat());
+            assert_eq!(log, ["clip(6,0,31)"]);
+            let (log, _) = step(&[two, "ENDS = true w.draws = { 4 }"].concat());
+            assert_eq!(log, ["clip(6,0,31)", "clip(8,0,31)"]);
+            let (log, _) = step(&[two, "MOVE_CNT = 8 w.draws = { 2 }"].concat());
+            assert_eq!(log, ["set_slot_routines(3,1,14,0,0)"]);
+            let (log, state) = step("w.r = { [0] = 3, 0, 2, 0 } w.timers[0] = 0");
+            assert_eq!(log, ["clip(10,0,31)"]);
+            assert_eq!(state, [3, 0xFFFF, 0, 12, 0]);
+        }
+
+        /// Steps 3 and 4: clip 10 plays on every other tick (step 4 once
+        /// it ends), parts 0 and 2 darken on the others, each byte of
+        /// their colour by one to its floor (0x30, 0x30, 0x40), and the
+        /// core swells by 16, 12, 8 and then 4 a tick to 0x1000 as the
+        /// body sinks to 2950, where step 5 is the end.
+        #[test]
+        fn the_dead_body_sinks_and_darkens_as_its_core_swells() {
+            let step = |setup: &str| {
+                let dead = "FLAGS = 12 w.life = -1 w.vars[0] = 5 w.vars[1] = 5 ";
+                let names = ["joint", "set_part_rgb", "set_pos_y"];
+                let (lua, log) = body(&[dead, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(&lua, "return { w.r[2], w.timers[0], w.vars[14] }");
+                (log, state)
+            };
+            let three = "w.r = { [0] = 3, 0, 3, 0 } ";
+            assert_eq!(
+                step(&[three, "w.timers[0] = 0xFFFF"].concat()),
+                (vec!["set_pos_y(11)".to_string()], vec![3, 0, 0x10])
+            );
+            let (log, state) = step(&[three, "w.timers[0] = 0"].concat());
+            assert_eq!(
+                log,
+                [
+                    "joint(128)",
+                    "set_part_rgb(0,8355711)",
+                    "set_part_rgb(2,8355711)",
+                    "set_pos_y(11)"
+                ]
+            );
+            assert_eq!(state, [3, 1, 0x10]);
+            assert_eq!(
+                step(&[three, "w.timers[0] = 0 ENDS = true"].concat()).1[0],
+                4
+            );
+            let four = "w.r = { [0] = 3, 0, 4, 0 } ";
+            let (log, state) = step(&[four, "w.timers[0] = 4 w.vars[18] = 0x403031"].concat());
+            assert_eq!(
+                log,
+                [
+                    "set_part_rgb(0,4206640)",
+                    "set_part_rgb(2,8355711)",
+                    "set_pos_y(11)"
+                ]
+            );
+            assert_eq!(state, [4, 5, 0x10]);
+            for (swell, by) in [(0x400, 0x10), (0x401, 0xC), (0x801, 8), (0xC01, 4)] {
+                let setup = format!("{four} w.timers[0] = 1 w.vars[14] = {swell}");
+                assert_eq!(step(&setup).1, [4, 2, swell + by]);
+            }
+            let (log, state) = step(&[four, "w.timers[0] = 1 w.vars[14] = 0x1000"].concat());
+            assert_eq!(log, ["set_pos_y(2952)"]);
+            assert_eq!(state, [5, 2, 0x1004]);
+            let (log, state) =
+                step("w.r = { [0] = 3, 0, 5, 0 } w.timers[0] = 2 w.vars[14] = 0x1004");
+            assert_eq!((log, state), (vec![], vec![5, 2, 0x1004]));
+        }
+
+        /// `Em36_Init` hangs parts 2 (the core) and 3 on part 0 and parts 4
+        /// to 6 on the core; the dead body's core sinks on part 0 as the
+        /// body does.
+        #[test]
+        fn the_core_and_its_parts_hang_on_the_body() {
+            let (_, log) = body("", 1, &["hang_own_part"]);
+            assert_eq!(
+                log,
+                [
+                    "hang_own_part(2,0,1800,4500,0)",
+                    "hang_own_part(3,0,800,500,0)",
+                    "hang_own_part(4,2,1698,-1398,0)",
+                    "hang_own_part(5,2,1432,-2691,1023)",
+                    "hang_own_part(6,2,1430,-2284,-2078)",
+                ]
+            );
+            let sinking = "w.r = { [0] = 3, 0, 4, 0 } FLAGS = 12 w.life = -1 w.vars[0] = 5
+                           w.vars[1] = 5 w.timers[0] = 1 w.vars[14] = 0x800";
+            let (_, log) = body(sinking, 1, &["hang_own_part", "set_pos_y"]);
+            assert_eq!(log, ["hang_own_part(2,0,1800,3017,0)", "set_pos_y(1483)"]);
+        }
+
+        /// The neck (`Rot_neck_em_n` on part 1, by 8 a tick to 0xd4 either
+        /// way, at the tick's end): the turn it leaves is kept, and the
+        /// part is drawn by its low twelve bits, less 0xfff past 0x800, so
+        /// one short of a turn the other way.
+        #[test]
+        fn the_neck_turns_on_part_1_and_draws_a_turn_back_one_short() {
+            let neck = |kept: i32, by: i32| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 2, 12, 0 }} w.vars[1] = 1 w.vars[20] = {kept} DRAWN = 99
+                     function e:set_neck_turn(v) DRAWN = v end
+                     function e:neck_turn() return DRAWN end
+                     function e:rot_neck_part(joint, rate, limit)
+                         LOG[#LOG + 1] = 'rot_neck_part(' .. joint .. ',' .. rate .. ',' .. limit .. ')'
+                         DRAWN = DRAWN + {by}
+                     end"
+                );
+                let (lua, log) = body(&setup, 1, &["rot_neck_part"]);
+                assert_eq!(log, ["rot_neck_part(1,8,212)"]);
+                eval::<(i64, i64)>(&lua, "return w.vars[20], DRAWN")
+            };
+            assert_eq!(neck(5, 8), (13, 13));
+            assert_eq!(neck(13, -8), (5, 5));
+            assert_eq!(neck(-5, -8), (-13, -12));
+            assert_eq!(neck(3, -8), (-5, -4));
+            assert_eq!(neck(-1, 1), (0, 0));
+        }
+
+        /// `Em37_K_mv05`, the core's thrash: back by a speed 0x20 faster a
+        /// tick to -4048; 301 jerks of a `Rnd`, out and in by turns,
+        /// between -5000 and 8000, with blood on part 4 on the odd ones
+        /// (six `Rnd`s), smaller after 150 and after 250; out to 12000,
+        /// in to 0, and still.
+        #[test]
+        fn the_dying_core_thrashes() {
+            let step = |setup: &str| {
+                let dead = "w.r = { [0] = 3, 0, 5, 0 } FLAGS = 12 w.vars[0] = 5 ";
+                let (lua, log) = body(&[dead, setup].concat(), 1, &["effect"]);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.vars[1], w.vars[12] or 0, w.vars[3] or 0, w.vars[4] or 0,
+                              w.vars[15] or 0, w.drawn }",
+                );
+                (log, state)
+            };
+            let start = step("w.vars[1] = 0 w.vars[12] = 100 w.vars[15] = 9 w.vars[3] = 7");
+            assert_eq!(start.1, [1, 100, 0x20, 0, 4, 0]);
+            let back = step("w.vars[1] = 1 w.vars[12] = -3800 w.vars[3] = 0x100");
+            assert_eq!(back.1, [2, -4056, 0x120, 0, 0, 0]);
+            let jerk = "w.vars[1] = 2 w.draws = { 10, 1, 2, 3, 0x10, 1, 5 } ";
+            let (log, state) = step(jerk);
+            assert_eq!(log, ["effect(0,17,8116,0,4,127,126,125)"]);
+            assert_eq!(state, [2, 72, 0, 1, 0, 7]);
+            let (log, state) = step(&[jerk, "w.vars[4] = 1"].concat());
+            assert_eq!((log, state), (vec![], vec![2, -8, 0, 2, 0, 1]));
+            assert_eq!(
+                step(&[jerk, "w.vars[4] = 1 w.vars[12] = -4990"].concat()).1[1],
+                -4998
+            );
+            assert_eq!(
+                step(&[jerk, "w.vars[4] = 1 w.vars[12] = -4995"].concat()).1[1],
+                -5000
+            );
+            assert_eq!(step(&[jerk, "w.vars[12] = 7990"].concat()).1[1], 8000);
+            let size = |count: u32| {
+                let (log, state) = step(&format!("{jerk} w.vars[4] = {count}"));
+                (log[0].clone(), state[0])
+            };
+            assert_eq!(size(150), ("effect(0,17,6116,0,4,127,126,125)".into(), 2));
+            assert_eq!(size(250), ("effect(0,17,4068,0,4,127,126,125)".into(), 2));
+            assert_eq!(size(300).1, 3);
+            assert_eq!(step("w.vars[1] = 3 w.vars[12] = 11930").1[..2], [3, 11994]);
+            assert_eq!(step("w.vars[1] = 3 w.vars[12] = 11990").1[..2], [4, 12054]);
+            assert_eq!(step("w.vars[1] = 4 w.vars[12] = 100").1[..2], [5, -28]);
+            assert_eq!(step("w.vars[1] = 5 w.vars[12] = -28").1[..2], [5, -28]);
+        }
+
+        /// `Em37_mv0e_br`'s steps 0 to 3: the tentacle shows, straight, out
+        /// of the pushes and marked in the body's field; it grows by
+        /// 0x100 a tick, onto one of clips 17 to 20 past half out, and full
+        /// out lets go of the body on clip 17 or 18 for 100 to 131 ticks,
+        /// then falls on clip 19 or 20. It bleeds on every second, fourth
+        /// and then eighth frame of its clip, by five `Rnd`s.
+        #[test]
+        fn a_dying_tentacle_grows_out_and_lets_go() {
+            let step = |setup: &str| {
+                let dying =
+                    "w.r = { [0] = 1, 14, 0, 0 } w.vars[0] = 2 SLOT = 3 w.vars[1] = 1 w.be = 0xC ";
+                let names = ["clip", "joint", "slot_var_bits(0,10", "effect"];
+                let (lua, log) = arm(&[dying, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], w.vars[4] or 0, w.vars[1], w.timers[0], w.timers[3],
+                              w.drawn }",
+                );
+                (log, state)
+            };
+            let (log, state) = step("ANGLE = 5 CDIR = { 7, 9 }");
+            assert_eq!(
+                log,
+                ["clip(0,0,0)", "slot_var_bits(0,10,0,64)", "joint(64)"]
+            );
+            assert_eq!(state, [1, 0x100, 1, 0, 0, 0]);
+            let (lua, _) = arm(
+                "w.r = { [0] = 1, 14, 0, 0 } w.vars[0] = 2 w.vars[1] = 1 w.be = 0xC ANGLE = 5
+                 CDIR = { 7, 9 }",
+                1,
+                &[],
+            );
+            let shown: Vec<i64> = eval(&lua, "return { w.be, HIDDEN, ANGLE, CDIR[1], CDIR[2] }");
+            assert_eq!(shown, [0xE, 0, 0, 0, 0]);
+            let half = "w.r[2] = 1 w.vars[4] = 0x800 MOVE_CNT = 2 w.draws = { 6, 1, 2, 3, 1, 4 }";
+            let (log, state) = step(half);
+            assert_eq!(
+                log,
+                [
+                    "joint(64)",
+                    "clip(19,0,31)",
+                    "effect(0,17,10128,0,0,127,126,125)"
+                ]
+            );
+            assert_eq!(state, [2, 0x900, 1, 0, 0, 6]);
+            assert_eq!(
+                step("w.r[2] = 1 w.vars[4] = 0x700").1,
+                [1, 0x800, 1, 0, 0, 0]
+            );
+            let full = "w.r[2] = 2 w.vars[4] = 0xF80 w.vars[1] = 0 w.draws = { 1, 0x45 }";
+            let (log, state) = step(full);
+            assert_eq!(log, ["joint(128)", "clip(18,0,31)"]);
+            assert_eq!(state, [3, 0x1080, 1, 105, 3, 2]);
+            let (log, state) = step("w.r[2] = 2 w.vars[4] = 0xE00 MOVE_CNT = 4");
+            assert_eq!(log, ["joint(128)", "effect(0,16,8096,0,0,128,128,128)"]);
+            assert_eq!(state, [2, 0xF00, 1, 0, 0, 5]);
+            let (log, state) = step("w.r[2] = 3 w.timers[0] = 5 ENDS = true w.draws = { 1 }");
+            assert_eq!(log, ["joint(128)", "clip(18,0,31)"]);
+            assert_eq!(state[..4], [3, 0, 1, 4]);
+            let (log, state) = step("w.r[2] = 3 w.timers[0] = 0 MOVE_CNT = 8 w.draws = { 1 }");
+            assert_eq!(
+                log,
+                [
+                    "joint(128)",
+                    "clip(20,0,63)",
+                    "effect(0,0,8096,0,0,128,128,128)"
+                ]
+            );
+            assert_eq!(state, [4, 0, 1, 0xFFFF, 3, 6]);
+        }
+
+        /// Step 4: it falls, faster by 2 a tick (by 0x20 past 0x3c, where
+        /// it stops bleeding), and off the floor (a height above -50) it
+        /// bounces back by what it fell that tick, a sixteenth as fast,
+        /// with blood on parts 0 to 2 and sound 1; the fourth bounce
+        /// leaves it lying for 150 ticks (step 5).
+        #[test]
+        fn a_dying_tentacle_falls_and_bounces() {
+            let step = |setup: &str| {
+                let dying = "w.r = { [0] = 1, 14, 4, 0 } w.vars[0] = 2 SLOT = 3 w.vars[1] = 1
+                             w.timers[3] = 3 POS = { 0, -1000, 0 } ";
+                let (lua, log) = arm(&[dying, setup].concat(), 1, &["joint", "effect", "sound"]);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], POS[2], w.timers[0], w.timers[3], w.drawn }",
+                );
+                (log, state)
+            };
+            let (log, state) = step("w.timers[0] = 10 MOVE_CNT = 8");
+            assert_eq!(
+                log,
+                [
+                    "joint(64)",
+                    "effect(0,0,8096,0,0,0,0,0)",
+                    "effect(0,16,8096,0,0,128,128,128)"
+                ]
+            );
+            assert_eq!(state, [4, -990, 12, 3, 7]);
+            assert_eq!(step("w.timers[0] = 0xFFFF").1, [4, -1001, 1, 3, 0]);
+            assert_eq!(step("w.timers[0] = 0x3A").1, [4, -942, 0x3C, 3, 0]);
+            assert_eq!(
+                step("w.timers[0] = 0x3B MOVE_CNT = 8").1,
+                [4, -941, 0x5B, 3, 0]
+            );
+            let (log, state) = step("w.timers[0] = 0x20 POS = { 0, -60, 0 }");
+            assert_eq!(
+                log,
+                [
+                    "joint(64)",
+                    "effect(0,0,8096,0,0,0,0,0)",
+                    "effect(0,0,8096,0,1,0,0,0)",
+                    "effect(0,0,8096,0,2,0,0,0)",
+                    "sound(1)"
+                ]
+            );
+            assert_eq!(state, [4, -62, 0xFFFD, 2, 6]);
+            let last = step("w.timers[0] = 0x20 POS = { 0, -60, 0 } w.timers[3] = 0");
+            assert_eq!(last.1, [5, -62, 0x96, 0xFF, 6]);
+        }
+
+        /// The sizes the draw scales the next part's place by
+        /// (`ko_joint_trans2`): part 1's by part 0's (its length, and as the
+        /// death flattens it), parts 2's and 3's by the lengths of the parts
+        /// before, which follow part 0's but while a lash is stuck in the
+        /// car; there part 1 is its whole way out.
+        #[test]
+        fn a_tentacles_parts_are_placed_by_its_sizes() {
+            let sizes = |setup: &str| {
+                let still = "w.r = { [0] = 1, 5, 0, 0 } w.vars[0] = 2 ";
+                let (lua, log) = arm(&[still, setup].concat(), 1, &["stretch_part"]);
+                let rest: Vec<i64> = eval(&lua, "return { w.vars[13] or -1 }");
+                (log, rest[0])
+            };
+            let (log, rest) = sizes("w.vars[4] = 0x800");
+            assert_eq!(
+                log,
+                [
+                    "stretch_part(1,2048,4096,4096)",
+                    "stretch_part(2,2048,4096,4096)",
+                    "stretch_part(3,2048,4096,4096)"
+                ]
+            );
+            assert_eq!(rest, 0x800);
+            let (log, _) = sizes("w.vars[4] = 0x1100 w.vars[15] = 0x40 w.vars[16] = 0x20");
+            assert_eq!(
+                log,
+                [
+                    "stretch_part(1,4352,4032,4128)",
+                    "stretch_part(2,4352,4096,4096)",
+                    "stretch_part(3,4352,4096,4096)"
+                ]
+            );
+            let stuck = "w.vars[4] = 0x900 w.vars[2] = 1 w.vars[13] = 0xC00 w.vars[14] = 1";
+            let (log, rest) = sizes(stuck);
+            assert_eq!(
+                log,
+                [
+                    "stretch_part(1,4096,4096,4096)",
+                    "stretch_part(2,3072,4096,4096)",
+                    "stretch_part(3,3072,4096,4096)"
+                ]
+            );
+            assert_eq!(rest, 0xC00);
+        }
+
+        /// Steps 5 and 6: it lies on clip 19 or 20 for 150 ticks, part 0
+        /// darker by one on every fourth, bleeding every other frame; then
+        /// on one of clips 9 to 11 it shrinks by 6 a tick, each byte of
+        /// its colour down to its floor (0x20, 0, 0x30), until its blend
+        /// is down to 0x40.
+        #[test]
+        fn a_dead_tentacle_darkens_and_shrinks() {
+            let step = |setup: &str| {
+                let dying = "w.r = { [0] = 1, 14, 5, 0 } w.vars[0] = 2 SLOT = 3 w.vars[1] = 1 ";
+                let names = ["joint", "clip", "effect", "set_part_rgb"];
+                let (lua, log) = arm(&[dying, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], w.timers[0], w.vars[4] or 0, w.drawn }",
+                );
+                (log, state)
+            };
+            let (log, state) = step("w.timers[0] = 5");
+            assert_eq!(log, ["joint(64)", "set_part_rgb(0,8355711)"]);
+            assert_eq!(state, [5, 4, 0, 0]);
+            let (log, _) = step("w.timers[0] = 9 w.vars[12] = 0x7F7F7F");
+            assert_eq!(log, ["joint(64)", "set_part_rgb(0,8289918)"]);
+            let (log, state) = step("w.timers[0] = 4 MOVE_CNT = 2 ENDS = true w.draws = { 3 }");
+            assert_eq!(
+                log,
+                [
+                    "joint(64)",
+                    "clip(20,0,63)",
+                    "effect(0,0,8096,0,0,128,128,128)"
+                ]
+            );
+            assert_eq!(state, [5, 3, 0, 6]);
+            let (log, state) = step("w.timers[0] = 0 w.draws = { 200, 201 }");
+            assert_eq!(log, ["joint(64)", "clip(11,0,127)"]);
+            assert_eq!(state, [6, 0xFFFF, 0, 2]);
+            let six = "w.r[2] = 6 w.timers[0] = 0xFFFF w.vars[4] = 0x1000 ";
+            let (log, state) = step(&[six, "w.vars[12] = 0x302120"].concat());
+            assert_eq!(log, ["joint(32)", "set_part_rgb(0,3153952)"]);
+            assert_eq!(state, [6, 0xFFFF, 0xFFA, 0]);
+            let (log, _) = step(&[six, "w.vars[12] = 0x312021"].concat());
+            assert_eq!(log, ["joint(32)", "set_part_rgb(0,3153696)"]);
+            let done = "function e:hokan() return 0x40 end";
+            assert_eq!(step(&[six, done].concat()).1[0], 7);
+            let (log, state) = step("w.r[2] = 7 w.timers[0] = 3 w.vars[4] = 0x100");
+            assert_eq!((log, state), (vec![], vec![7, 3, 0x100, 0]));
         }
     }
 }

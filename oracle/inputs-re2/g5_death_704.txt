@@ -1,0 +1,46 @@
+# room 704 with G5's flag (4:137) and the custom magnum: as g5_stand_704 the player runs down the train into the
+# room's scene, and once G5's volley has begun they aim down the car and fire every 20 ticks until 2200 (oracle/re2.md, "G5")
+350 up run
+800
+1795 aim
+1810 aim fire
+1815 aim
+1830 aim fire
+1835 aim
+1850 aim fire
+1855 aim
+1870 aim fire
+1875 aim
+1890 aim fire
+1895 aim
+1910 aim fire
+1915 aim
+1930 aim fire
+1935 aim
+1950 aim fire
+1955 aim
+1970 aim fire
+1975 aim
+1990 aim fire
+1995 aim
+2010 aim fire
+2015 aim
+2030 aim fire
+2035 aim
+2050 aim fire
+2055 aim
+2070 aim fire
+2075 aim
+2090 aim fire
+2095 aim
+2110 aim fire
+2115 aim
+2130 aim fire
+2135 aim
+2150 aim fire
+2155 aim
+2170 aim fire
+2175 aim
+2190 aim fire
+2195 aim
+2205

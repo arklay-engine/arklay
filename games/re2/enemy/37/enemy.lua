@@ -18,13 +18,21 @@
 -- and 8, the whip (9, `Em37_mv09_br`, `0x4a9df0`), the hang (10,
 -- `Em37_mv0a_br`, `0x4aa380`), the way back in (6, `Em37_mv06_br`,
 -- `0x4a9a80`) and the wait out of sight (0, `Em37_mv00_br`, `0x4a8e40`),
--- and the volley's lash (11, `Em37_mv0b_br`, `0x4aa5a0`). The strike and
--- the stab, its boxes on the player (`Em37_ob_at`, `0x4ac350`) and the
--- `Type` 8 work its init makes for them (`Em37_Set_enemy_work`,
--- `0x4ac570`) aren't ported, so no tentacle touches the player yet. Its
--- drawing isn't modelled: the length (`Size_x` of part 0, kept in `LEN`),
--- which parts show, and the bends the whip and the lash give its four
--- parts (kept in `BEND`).
+-- the volley's lash (11, `Em37_mv0b_br`, `0x4aa5a0`) and its death (14,
+-- `Em37_mv0e_br`, `0x4ab140`), which the dying body sends it into. The
+-- strike and the stab, its boxes on the player (`Em37_ob_at`, `0x4ac350`)
+-- and the `Type` 8 work its init makes for them (`Em37_Set_enemy_work`,
+-- `0x4ac570`) aren't ported, so no tentacle touches the player yet. The
+-- draw scales each part's place on the one before by that one's size
+-- (`ko_joint_trans2`), so a tentacle is as far out as `LEN` (part 0's
+-- `Size_x`) says: the parts' places follow that (`e:stretch_part`), for the
+-- blood that starts on them. The tentacle itself isn't drawn: the original
+-- draws part 0's mesh by its skin pass (`Em37_after`, `0x4a8dd0`: `MulJh`
+-- and `Jh_sort`), which bends it with its four parts, and there is none
+-- here; the bends the whip and the lash give the parts (kept in `BEND`)
+-- show nowhere yet. The draw doesn't scale a tentacle whose root is outside
+-- the camera's first zone (`Joint_trans2`'s `Hit_ck_point4`), which isn't
+-- modelled: the zones of room 704's cuts cover the car.
 --
 -- `e:var` and `e:set_var` are the fields of the original's work from
 -- `+0x218` on.
@@ -38,15 +46,17 @@ local BEND <const> = 5 -- What the whip or the lash has added to `Cdir_z` of par
 local REACH_X <const> = 9 -- `+0x21a`: 0x2000 past where the lash struck.
 local REACH_LEN <const> = 10 -- `+0x21c`: how far out it was when it struck.
 local STRUCK <const> = 11 -- `+0x223`: the lash has struck.
+local RGB <const> = 12 -- Part 0's `Poly_rgb` once its death darkens it (0 before).
+local REST <const> = 13 -- `Size_x` of parts 1 to 3: `LEN`, but for a tentacle stuck in the car.
+local WHOLE <const> = 14 -- Part 1 is its whole way from part 0 (its `Be_flg` without 0x800).
+-- What its death has taken off part 0's `Size_y` and added to its `Size_z`.
+local FLAT_Y <const> = 15
+local FLAT_Z <const> = 16
 
 -- The body's fields (`enemy/36/enemy.lua`): the one the quake's bits go
 -- in, and the one with the tentacles that are out (bit `K + 4`).
 local BODY_QUAKE <const> = 7
 local BODY_BUSY <const> = 10
-
--- The body's part 2 is the init's own: on part 0, unturned, here.
-local CORE_X <const> = 0x708
-local CORE_Y <const> = 0x1194
 
 -- `0x52b2e0`: each tentacle's root on the body's part 2.
 local ROOT <const> = {
@@ -78,8 +88,9 @@ local function tdiv(value, by)
     return quotient
 end
 
--- The root goes with the body's part 2 (`ApplyMatrixSV` of the place by its
--- `Workm`, plus where it is), as the last draw left the body.
+-- The root goes with the body's part 2, the core, which the body's init
+-- hangs on its part 0 (`ApplyMatrixSV` of the place by its `Workm`, plus
+-- where it is), as the last draw left the body.
 local function hold_root(e)
     local mode = e:var(ROOT_MODE)
     local k = e:var(K)
@@ -90,13 +101,10 @@ local function hold_root(e)
     elseif mode ~= 0 then
         return
     end
-    local core_x, core_y, core_z = e:work0_point(0, CORE_X, CORE_Y, 0)
-    if not core_x then
-        return
+    x, y, z = e:work0_point(2, x, y, z)
+    if x then
+        e:set_pos(x, y, z)
     end
-    local from_x, from_y, from_z = e:work0_point(0, 0, 0, 0)
-    local to_x, to_y, to_z = e:work0_point(0, x, y, z)
-    e:set_pos(core_x + i16(to_x - from_x), core_y + i16(to_y - from_y), core_z + i16(to_z - from_z))
 end
 
 -- `Em37_Init`, for `Type` 0 and 1. A `Type` 0 one starts at its place on
@@ -484,6 +492,7 @@ local function lash(e)
         curl(e)
     elseif two == 6 then
         e:set_var(TOUCH, e:var(TOUCH) | 1)
+        e:set_var(WHOLE, 1)
         stuck_len(e)
         e:set_timer(0, 0)
     elseif two == 7 or two == 8 then
@@ -515,6 +524,7 @@ local function lash(e)
         if full < len then
             len = full
             e:set_var(TOUCH, e:var(TOUCH) & ~1)
+            e:set_var(WHOLE, 0)
             e:set_routine(2, 10)
             e:sound(0)
         end
@@ -647,6 +657,166 @@ local function held(e)
     end
 end
 
+-- An effect of blood on a part, its row by a `Rnd` and its size by
+-- another, at a place on the part.
+local function bleed(e, row, size, part, x, y, z)
+    row = row + (e:rnd() & 1)
+    e:effect(0, row, e:rnd() * 8 + size, e:angle(), part, x or 0, y or 0, z or 0)
+end
+
+-- The same, at a place up to 128 off each way by three `Rnd`s.
+local function spatter(e, row, size)
+    local x = 0x80 - e:rnd()
+    local y = 0x80 - e:rnd()
+    local z = 0x80 - e:rnd()
+    bleed(e, row, size, 0, x, y, z)
+end
+
+-- `Em37_mv0e_br`, its death. It shows, straight, out of the pushes and
+-- marked out in the body's field; it grows out by 0x100 a tick on clip 0
+-- and, past half out, on one of clips 17 to 20, and full out lets go of
+-- the body and writhes on clip 17 or 18 for 100 to 131 ticks (step 3).
+-- Then, on clip 19 or 20, it falls, faster by 2 a tick, and bounces off
+-- the floor (a height of -50) four times, each a sixteenth as high, with
+-- sound 1 (step 4); lies for 150 ticks, darkening every fourth (step 5);
+-- and on one of clips 9 to 11 shrinks by 6 a tick, darkening, until its
+-- blend runs down to 0x40 (step 6), its first part flatter by 0x20 a tick
+-- and wider by 0x10 (`Size_y` and `Size_z`, which the draw scales the
+-- second part's place by). It bleeds throughout: every other tick of its
+-- clip, every fourth and every eighth as it goes.
+local function die(e)
+    local two = e:routine(2)
+    if two == 0 then
+        e:set_routine(2, 1)
+        e:clip(0, 0, 0)
+        e:set_hidden_parts(e:hidden_parts() & ~1)
+        e:set_cdir(0, 0)
+        e:set_angle(0)
+        e:slot_var_bits(0, BODY_BUSY, 0, 0x10 << e:var(K))
+        e:set_be_flg(e:be_flg() | 2)
+        two = 1
+    end
+    if two == 1 then
+        e:joint(0x40)
+        local len = i16(e:var(LEN) + 0x100)
+        e:set_var(LEN, len)
+        if len > 0x800 then
+            e:set_routine(2, 2)
+            e:clip(0x11 + (e:rnd() & 3), 0, 0x1F)
+        end
+        if e:move_cnt() & 1 == 0 then
+            spatter(e, 0x10, 0x2770)
+        end
+    elseif two == 2 then
+        if e:joint(0x80) then
+            e:set_routine(2, 3)
+        end
+        local len = i16(e:var(LEN) + 0x100)
+        e:set_var(LEN, len)
+        if len > 0x1000 then
+            e:set_routine(2, 3)
+            local clip = 0x11 + (e:rnd() & 1)
+            e:set_var(ROOT_MODE, 1)
+            e:clip(clip, 0, 0x1F)
+            e:set_timer(1, 0)
+            e:set_timer(3, 3)
+            e:set_timer(0, (e:rnd() & 0x1F) + 100)
+        end
+        if e:move_cnt() & 3 == 0 then
+            spatter(e, 0x10, 0x1FA0)
+        end
+    elseif two == 3 then
+        if e:joint(0x80) then
+            e:clip(0x11 + (e:rnd() & 1), 0, 0x1F)
+        end
+        local left = i16(e:timer(0))
+        e:set_timer(0, (left - 1) & 0xFFFF)
+        if left == 0 then
+            e:set_routine(2, 4)
+            local clip = 0x13 + (e:rnd() & 1)
+            e:set_timer(3, 3)
+            e:clip(clip, 0, 0x3F)
+        end
+        if e:move_cnt() & 7 == 0 then
+            spatter(e, 0, 0x1FA0)
+        end
+    elseif two == 4 then
+        e:joint(0x40)
+        local speed = i16(e:timer(0))
+        e:add_pos(0, speed, 0)
+        if i16(speed + 2) < 0x3D then
+            e:set_timer(0, (speed + 2) & 0xFFFF)
+            if e:move_cnt() & 1 == 0 then
+                bleed(e, 0, 0x1FA0, 0)
+            end
+            if e:move_cnt() & 7 == 0 then
+                spatter(e, 0x10, 0x1FA0)
+            end
+        else
+            e:set_timer(0, (speed + 0x20) & 0xFFFF)
+        end
+        local _, y = e:pos()
+        if y > -50 then
+            speed = i16(e:timer(0))
+            e:set_timer(0, (-speed // 16) & 0xFFFF)
+            local bounces = e:timer(3) & 0xFF
+            e:add_pos(0, -speed, 0)
+            e:set_timer(3, (bounces - 1) & 0xFF)
+            if bounces == 0 then
+                e:set_routine(2, 5)
+                e:set_timer(0, 0x96)
+            end
+            for part = 0, 2 do
+                bleed(e, 0, 0x1FA0, part)
+            end
+            e:sound(1)
+        end
+    elseif two == 5 then
+        if e:joint(0x40) then
+            e:clip(0x13 + (e:rnd() & 1), 0, 0x3F)
+        end
+        local left = i16(e:timer(0))
+        e:set_timer(0, (left - 1) & 0xFFFF)
+        if left == 0 then
+            local clips = e:rnd() + e:rnd()
+            e:set_routine(2, 6)
+            e:clip(9 + clips % 3, 0, 0x7F)
+        end
+        if e:timer(0) & 3 == 0 then
+            local rgb = e:var(RGB)
+            rgb = (rgb == 0 and 0x808080 or rgb) - 0x10101
+            e:set_var(RGB, rgb)
+            e:set_part_rgb(0, rgb)
+        end
+        if e:move_cnt() & 1 == 0 then
+            spatter(e, 0, 0x1FA0)
+        end
+    elseif two == 6 then
+        e:joint(0x20)
+        e:set_var(LEN, i16(e:var(LEN) - 6))
+        e:set_var(FLAT_Y, e:var(FLAT_Y) + 0x20)
+        e:set_var(FLAT_Z, e:var(FLAT_Z) + 0x10)
+        local rgb = e:var(RGB)
+        if rgb == 0 then
+            rgb = 0x808080
+        end
+        if rgb & 0xFF ~= 0x20 then
+            rgb = rgb - 1
+        end
+        if rgb & 0xFF00 ~= 0 then
+            rgb = rgb - 0x100
+        end
+        if rgb & 0xFF0000 ~= 0x300000 then
+            rgb = rgb - 0x10000
+        end
+        e:set_var(RGB, rgb)
+        e:set_part_rgb(0, rgb)
+        if e:hokan() == 0x40 then
+            e:set_routine(2, 7)
+        end
+    end
+end
+
 local ROUTINE <const> = {
     [0] = hidden,
     [6] = draw_in,
@@ -654,6 +824,7 @@ local ROUTINE <const> = {
     [9] = whip,
     [10] = hang,
     [11] = lash,
+    [0xE] = die,
     [0xF] = held,
 }
 
@@ -691,5 +862,19 @@ function update(e)
         end
     end
     quake(e)
+    -- The parts' sizes, which the draw scales the next part's place by
+    -- (`ko_joint_trans2`): parts 1 to 3 take part 0's `Size_x` but while it
+    -- is stuck in the car, where part 1 is its whole way out too.
+    if e:var(TOUCH) & 1 == 0 then
+        e:set_var(REST, e:var(LEN))
+    end
+    local len, rest = i16(e:var(LEN)), i16(e:var(REST))
+    if e:var(WHOLE) ~= 0 then
+        e:stretch_part(1, 0x1000, 0x1000, 0x1000)
+    else
+        e:stretch_part(1, len, i16(0x1000 - e:var(FLAT_Y)), i16(0x1000 + e:var(FLAT_Z)))
+    end
+    e:stretch_part(2, rest, 0x1000, 0x1000)
+    e:stretch_part(3, rest, 0x1000, 0x1000)
     e:seq_sound()
 end

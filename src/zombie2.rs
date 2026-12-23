@@ -794,6 +794,16 @@ pub struct Zombie {
     pub(crate) old_drawn: Option<[i32; 3]>,
     /// The pose `drawn` is composed from, for the parts down that move after it.
     pub(crate) pose_tree: player2::PoseTree,
+    /// Parts whose place on their parent the draw scales (`ko_joint_trans2`
+    /// for a part with `Be_flg`'s `0x800`: by its parent's `Size_x`,
+    /// `Size_y` and `Size_z`, 0x1000 the whole of it), and by what.
+    pub(crate) stretch: Vec<(u8, [i32; 3])>,
+    /// Parts off the skeleton that hang on other parts of this body
+    /// (`pSuper` and `pOya_parts` on one of its own, as `Em36_Init` gives
+    /// G5's parts 2 to 6), in the order the draw composes them: the part,
+    /// the part it hangs on, and its place there (`Pos_x`, `Pos_y` and
+    /// `Pos_z`), unturned.
+    pub(crate) own_hung: Vec<(u8, u8, [i32; 3])>,
     /// Where each part hangs from its parent, for the trace's `zo`: kept
     /// for the ids [`places_own_parts`] names.
     pub(crate) part_places: Vec<[i16; 3]>,
@@ -965,6 +975,20 @@ impl Zombie {
                 self.drawn.resize(part + 1, None);
             }
             self.drawn[part] = Some(matrix);
+        }
+        for &(part, on, at) in &self.own_hung {
+            let (part, on) = (usize::from(part), usize::from(on));
+            let Some(parent) = self.drawn.get(on).copied().flatten() else {
+                continue;
+            };
+            let local = player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t: at,
+            };
+            if self.drawn.len() <= part {
+                self.drawn.resize(part + 1, None);
+            }
+            self.drawn[part] = Some(parent.comp(&local));
         }
     }
 
@@ -1873,6 +1897,9 @@ pub fn em_zombie(
     let turn =
         em.z.drawn_turn(em.mover.player.angle, em.mover.work.super_matrix);
     em.z.pose_tree = em.mover.pose_tree(turn);
+    for &(part, by) in &em.z.stretch {
+        em.z.pose_tree.stretch(usize::from(part), by);
+    }
     let hidden = em.mover.work.hidden_parts;
     em.z.redraw(hidden);
     let own = em.world.slot;
@@ -3977,6 +4004,37 @@ fn low_side_in_sight(be_flg: u32, weapon: u8, status: u16, player_y: i32, y: i32
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The draw composes a part hung on one of the body's own from that
+    /// part's `Workm`, unturned, at its place there, and one hung on that
+    /// from it in turn; a part hung on one the draw hasn't placed is left.
+    #[test]
+    fn the_draw_composes_parts_hung_on_the_bodys_own() {
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(2),
+            own_hung: vec![
+                (2, 0, [100, 200, 300]),
+                (4, 2, [1, 2, 3]),
+                (6, 5, [9, 9, 9]),
+            ],
+            ..Zombie::default()
+        };
+        zombie.move_parts([1000, 0, -500], 0);
+        let at = |part: usize| at_part(&zombie, part);
+        assert_eq!(at(0), Some([1000, 0, -500]));
+        assert_eq!(at(2), Some([1100, 200, -200]));
+        assert_eq!(at(4), Some([1101, 202, -197]));
+        assert_eq!((at(3), at(5), at(6)), (None, None, None));
+        // It follows the body, and its place can change.
+        zombie.own_hung[0].2 = [100, 150, 300];
+        zombie.move_parts([10, 0, 0], 0);
+        assert_eq!(at_part(&zombie, 2), Some([1110, 150, -200]));
+        assert_eq!(at_part(&zombie, 4), Some([1111, 152, -197]));
+    }
+
+    fn at_part(zombie: &Zombie, part: usize) -> Option<[i32; 3]> {
+        zombie.drawn.get(part).copied().flatten().map(|m| m.t)
+    }
 
     /// What a script writes in another work is done in the order it wrote:
     /// the routines' dword, one routine, a field, and bits of a field.
