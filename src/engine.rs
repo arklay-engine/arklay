@@ -56269,13 +56269,11 @@ end
         let mut body = crate::character2::tests::ada(0);
         body.id = 0x10;
         body.body.pos = [7, 0, 0];
-        let zombie = Zombie {
-            kage_on_root: true,
-            kage_pos: Some([100, 0, 0]),
-            drawn: vec![Some(part(430))],
-            ..Zombie::default()
-        };
-        body.zombie = Some(zombie.clone());
+        let mut zombie = Zombie::default();
+        zombie.kage_on_root = true;
+        zombie.kage_pos = Some([100, 0, 0]);
+        zombie.drawn = vec![Some(part(430))];
+        body.zombie = Some(zombie);
         assert_eq!(re2_kage_places(&body, None), ([430, 0, 0], [100, 0, 0]));
         body.work.kind |= crate::player2::KIND_NOT_MOVED;
         assert_eq!(re2_kage_places(&body, None), ([430, 0, 0], [430, 0, 0]));
