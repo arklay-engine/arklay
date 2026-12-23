@@ -2326,6 +2326,23 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
             partner_hit(game, &hit, character.body.pos);
         }
         None
+    } else if player2::in_death(&character.work) {
+        let mut started = false;
+        let before = character.body.pos;
+        player2::spl_auto(&mut character.work, &mut character.body, tick, |mover| {
+            started = mover.spl_die();
+        });
+        if started {
+            // `fg_system`'s `0x4000000`: `Game_loop` starts `Die` on it, as
+            // for the player's own death.
+            spl_cry(game, character.be_flg, 3, before);
+            game.re2.player.die_start = true;
+        }
+        None
+    } else if player2::in_dead_body(&character.work) {
+        // `Spl_Dead` does nothing; `_Spl`'s `Rot_neck` runs all the same.
+        player2::spl_auto(&mut character.work, &mut character.body, tick, |_| {});
+        None
     } else if player2::in_damage(&character.work) && (sherry || ada) && character.partner.is_some()
     {
         let mut started = false;
@@ -2336,16 +2353,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
         });
         if started {
             // `Snd_se_enem(0)`, then `Be_flg`'s 4 cleared.
-            let slot = if character.be_flg & 0x2000 != 0 {
-                0x10
-            } else {
-                0
-            };
-            if let Some(id) = crate::se2::SoundId::decode(3 << 24 | slot << 16 | 1) {
-                game.re2
-                    .sounds
-                    .push(crate::scd2::host::SoundRequest::enemy(id, before));
-            }
+            spl_cry(game, character.be_flg, 0, before);
             character.be_flg &= !4;
         }
         None
@@ -2360,6 +2368,17 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
         game.re2.player.kami_rot05 = true;
     }
     arrived
+}
+
+/// `Snd_se_enem(sound, w)` (`0x4EDE30`) for a character: the enemy bank's
+/// `sound`, 0x10 further on under `Be_flg`'s 0x2000, panned from `at`.
+fn spl_cry(game: &mut GameState, be_flg: u32, sound: u32, at: [i32; 3]) {
+    let slot = sound | if be_flg & 0x2000 != 0 { 0x10 } else { 0 };
+    if let Some(id) = crate::se2::SoundId::decode(3 << 24 | slot << 16 | 1) {
+        game.re2
+            .sounds
+            .push(crate::scd2::host::SoundRequest::enemy(id, at));
+    }
 }
 
 /// Whether `_Spl`'s call by `Id` (the table at `0x53CA58`) swings hair with
@@ -2946,7 +2965,7 @@ fn keep_joints_with(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::state::RoomId;
 
@@ -3977,7 +3996,7 @@ mod tests {
         assert_eq!(bitten(10, 0x800, 0), (-10, -10, [3, 0, 0, 0], 0));
     }
 
-    fn sherry(kind: u16) -> Character {
+    pub(crate) fn sherry(kind: u16) -> Character {
         let mut body = crate::player::spawn(RoomId::parse("21B1").unwrap(), &RoomState::default());
         body.pos = [0, 0, 0];
         body.radius = 250;
@@ -4326,6 +4345,40 @@ mod tests {
         assert!(game.re2.sounds.is_empty());
         assert_eq!(character.work.routine, [1, 0, 0, 0]);
         assert_eq!(character.work.damage_cnt, 0);
+    }
+
+    /// `_Spl`'s `Routine_0` 3 on the partner, `Spl_die00`: the first tick
+    /// plays `Snd_se_enem(3)` (slot 0x13 under `Be_flg`'s 0x2000) and starts
+    /// `Die`, both once, and `Be_flg` keeps its 4, unlike a hit's. Then
+    /// `Spl_Dead` leaves her as she lies.
+    #[test]
+    fn a_partners_death_cries_and_starts_the_game_over_once() {
+        for (be_flg, slot) in [(5, 3), (0x2005, 0x13)] {
+            let mut game = GameState::default();
+            let mut character = sherry(0x400);
+            character.be_flg = be_flg;
+            character.body.pos = [1000, 0, 2000];
+            character.work.routine = [3, 0, 0, 0];
+            let tick = spl_tick(&RoomState::default(), &Default::default());
+            spl(&mut game, &mut character, &tick);
+            let cry = crate::se2::SoundId::decode(3 << 24 | slot << 16 | 1).unwrap();
+            assert_eq!(
+                game.re2.sounds,
+                [crate::scd2::host::SoundRequest::enemy(cry, [1000, 0, 2000])]
+            );
+            assert!(std::mem::take(&mut game.re2.player.die_start));
+            assert_eq!(character.be_flg, be_flg);
+            // With no clips the first tick is also the clip's last.
+            assert_eq!(character.work.routine, [3, 0, 2, 0]);
+            game.re2.sounds.clear();
+            for _ in 0..3 {
+                spl(&mut game, &mut character, &tick);
+                assert_eq!(character.work.routine, [7, 0, 0, 0]);
+                assert_eq!(character.body.pos, [1000, 0, 2000]);
+            }
+            assert!(game.re2.sounds.is_empty());
+            assert!(!game.re2.player.die_start);
+        }
     }
 
     #[test]

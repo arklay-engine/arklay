@@ -599,7 +599,8 @@ pub struct Work {
     /// the frame's `RotMatrix` and made unit again, not the matrix of eased
     /// angles. `None` for a body that plays them through `J_seq`.
     pub jseq2: Option<Vec<[[i16; 3]; 3]>>,
-    /// `pEnemy_ptr`: the enemy slot the aim turns to.
+    /// `pEnemy_ptr`: the enemy slot the aim turns to, or that has taken hold
+    /// since. `None` is the player's own work.
     pub aim_target: Option<usize>,
     /// `Timer3` of the raise: it has been aimed again already.
     aimed_again: bool,
@@ -5763,13 +5764,14 @@ impl Mover<'_, '_> {
     /// 32-bit word) as `Hokan_flg` lasts; the others play clip 5 where she
     /// stands. The first tick locks `+0x1D3` and raises `+0x1C0`'s 0x12 and
     /// answers true, for `Snd_se_enem(0)` and `Be_flg`'s 4 cleared; the clip's
-    /// end gives her back `Routine_0` 1. `Routine_1` 4, the death on `pSub1`,
-    /// isn't reached by the bites ported, and neither `Spl_Die` (`Routine_0`
-    /// 3, which a bite below 0 life starts) nor `Spl_Dead` is ported: she
-    /// stands still.
+    /// end gives her back `Routine_0` 1. `Routine_1` 5 does nothing, and 4 is
+    /// her death, [`Self::spl_die`].
     pub(crate) fn spl_damage(&mut self) -> bool {
         let kind = self.work.routine[1];
-        if kind == 4 || kind == 5 {
+        if kind == 4 {
+            return self.spl_die();
+        }
+        if kind == 5 {
             return false;
         }
         let stagger = kind == 2 || kind == 3;
@@ -5806,6 +5808,44 @@ impl Mover<'_, '_> {
         self.work.bank = Bank::Pld;
         if self.joint_move_late(0x400) {
             self.work.routine[2] += 1;
+        }
+        started
+    }
+
+    /// `Spl_die00` (`0x4f5940`), `Spl_Die`'s `Routine_1` 0 (`Routine_0` 3) and
+    /// `Spl_Damage`'s 4: a partner's death, the player's clip, blend and foot
+    /// ([`Self::pl_die`]) on her main bank. The first tick answers true, for
+    /// `Snd_se_enem(3)` and `fg_system`'s `0x4000000`, which starts `Die`; the
+    /// tick after the clip's end leaves her in `Spl_Dead` (`Routine_0` 7),
+    /// which does nothing. `Spl_Die`'s `Routine_1` 1 does nothing either.
+    pub(crate) fn spl_die(&mut self) -> bool {
+        if self.work.routine[0] == MODE_DEAD && self.work.routine[1] == 1 {
+            return false;
+        }
+        // `Foot_set_pl` reads last tick's world matrix from the parts.
+        let planted = self.foot_position();
+        let started = self.work.routine[2] == 0;
+        match self.work.routine[2] {
+            0 => {
+                self.work.routine[2] = 1;
+                self.work.move_no = FALL_CLIP;
+                self.work.move_cnt = 0;
+                self.work.hokan = FULL_BLEND;
+                self.work.spd = [0; 3];
+                self.work.damage_cnt |= DAMAGE_LOCK;
+                self.work.neck.flags = 1;
+                self.work.bank = Bank::Pld;
+                self.damage_joint(BLEND_STEP);
+            }
+            1 => {
+                self.work.bank = Bank::Pld;
+                self.damage_joint(BLEND_STEP);
+            }
+            2 => self.work.routine = [MODE_DEAD_BODY, 0, 0, 0],
+            _ => {}
+        }
+        if self.work.hokan == 0 {
+            self.foot_set(planted);
         }
         started
     }
@@ -9309,6 +9349,17 @@ pub fn in_damage(work: &Work) -> bool {
     work.routine[0] == MODE_DAMAGE
 }
 
+/// Whether `_Spl`'s routine is a death: `Spl_Die`, or `Spl_Damage`'s
+/// `Routine_1` 4, the same `Spl_die00`.
+pub fn in_death(work: &Work) -> bool {
+    work.routine[0] == MODE_DEAD || in_damage(work) && work.routine[1] == 4
+}
+
+/// Whether `_Spl`'s routine is `Spl_Dead`, which does nothing.
+pub fn in_dead_body(work: &Work) -> bool {
+    work.routine[0] == MODE_DEAD_BODY
+}
+
 impl Work {
     /// A part's `Workm` as the last tick left it ([`Work::parts`]), the
     /// neck's turn included, or `None` before any tick has left one.
@@ -11466,6 +11517,56 @@ mod tests {
             assert_eq!(setup.work.damage_cnt, 0);
             assert_eq!(setup.work.neck.flags & 0x12, 0);
         }
+    }
+
+    /// `Spl_die00`: the first tick takes the speed, locks `+0x1D3`, leaves
+    /// `Neck_flg` 1 and plays clip 2's first frame on the main bank, the
+    /// clip's end moves `Routine_2` on, and the tick after it leaves
+    /// `Routine_0` 7. `Spl_Damage`'s `Routine_1` 4 is the same routine.
+    #[test]
+    fn a_partners_death_falls_on_clip_2_and_ends_in_spl_dead() {
+        for routine in [[MODE_DEAD, 0, 0, 0], [MODE_DAMAGE, 4, 0, 0]] {
+            let mut setup = Setup::new(0);
+            setup.work.routine = routine;
+            setup.work.bank = Bank::Weapon;
+            setup.work.move_cnt = 9;
+            setup.work.spd = [-200, -1, 3];
+            setup.work.damage_cnt = 2;
+            setup.work.neck.flags = 0x93;
+            let die = |setup: &mut Setup| {
+                setup.with_mover(|mover| {
+                    if routine[0] == MODE_DEAD {
+                        mover.spl_die()
+                    } else {
+                        mover.spl_damage()
+                    }
+                })
+            };
+            assert!(die(&mut setup));
+            assert_eq!(setup.work.routine[..2], routine[..2]);
+            assert_eq!(
+                (setup.work.move_no, setup.work.bank),
+                (FALL_CLIP, Bank::Pld)
+            );
+            assert_eq!(setup.work.hokan, FULL_BLEND - 1, "the first tick plays");
+            assert_eq!(setup.work.spd, [0; 3]);
+            assert_eq!(setup.work.damage_cnt, DAMAGE_LOCK | 2);
+            assert_eq!(setup.work.neck.flags, 1);
+            let mut ticks = 0;
+            while setup.work.routine[2] == 1 {
+                assert!(!die(&mut setup), "it starts once");
+                ticks += 1;
+                assert!(ticks < 300, "it never ended");
+            }
+            assert_eq!(setup.work.routine, [routine[0], routine[1], 2, 0]);
+            assert!(!die(&mut setup));
+            assert_eq!(setup.work.routine, [MODE_DEAD_BODY, 0, 0, 0]);
+        }
+        // `Spl_Die`'s `Routine_1` 1 is a routine that does nothing.
+        let mut setup = Setup::new(0);
+        setup.work.routine = [MODE_DEAD, 1, 0, 0];
+        assert!(!setup.with_mover(|mover| mover.spl_die()));
+        assert_eq!(setup.work.routine, [MODE_DEAD, 1, 0, 0]);
     }
 
     /// `FUN_0045bb80` on a held player: four rings, each drawing its turn

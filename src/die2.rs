@@ -225,27 +225,55 @@ pub const BE_HIDDEN: u32 = 0x8_0000;
 /// The ally's `Routine_0` in its death, which `Die_sprt_load` checks for.
 pub const ALLY_DYING: u8 = 3;
 
-/// `Die_enemy_set`: those near `player` lose their collisions (`Be_flg`'s 8) and
-/// the rest aren't drawn. The one holding the body is always near.
-pub fn enemy_set<'a>(
-    characters: impl Iterator<Item = &'a mut crate::scd2::host::Character>,
+/// The slot the dead one's `pEnemy_ptr` names: whom the player aimed at or was
+/// held by last, `None` for the player themself; for the ally whom she aims
+/// at, her own slot (`Spl_Init`'s) until she does.
+pub fn faced(re2: &crate::scd2::host::Re2State, ally: bool) -> Option<usize> {
+    if !ally {
+        return re2.player.aim_target;
+    }
+    let own = crate::scd2::host::SPLAYER_SLOT;
+    let words = re2.characters.0.get(own)?.as_deref()?.partner.as_deref()?;
+    Some(words.enemy.unwrap_or(own))
+}
+
+/// `Die_enemy_set` (`0x44E550`) over `splayer_work` and the enemy slots: those
+/// near `player` lose their collisions (`Be_flg`'s 8) and the rest aren't
+/// drawn, nor is one whose `Type` has any of `0xC400`, a holder's or the
+/// partner's. Then the body `killer` names (the dead one's `pEnemy_ptr`,
+/// [`faced`]) is drawn and loses its collisions whatever it was, and an `ally`
+/// who died is drawn.
+pub fn enemy_set(
+    characters: &mut [Option<Box<crate::scd2::host::Character>>],
     player: [i32; 3],
+    killer: Option<usize>,
+    ally: bool,
 ) {
     /// The id `Die_enemy_set` leaves alone when far.
     const ID_KEPT: u8 = 0x29;
-    for character in characters.filter(|character| character.be_flg & 1 != 0) {
-        let kind = character.work.kind;
-        let holding = kind & crate::zombie2::TYPE_HELD != 0;
+    for character in characters
+        .iter_mut()
+        .flatten()
+        .filter(|character| character.be_flg & 1 != 0)
+    {
+        let set_apart = crate::scd2::host::character_kind(character) & 0xC400 != 0;
         let (dx, dz) = (
-            player[0] - character.body.pos[0],
-            player[2] - character.body.pos[2],
+            player[0].wrapping_sub(character.body.pos[0]),
+            player[2].wrapping_sub(character.body.pos[2]),
         );
-        let near = crate::sca::square_root0(dx * dx + dz * dz) <= 0x1C20;
-        if holding || (kind >> 8) & 0xC4 == 0 && near {
+        let across = dx.wrapping_mul(dx).wrapping_add(dz.wrapping_mul(dz));
+        let near = crate::sca::square_root0(across) <= 0x1C20;
+        if !set_apart && near {
             character.be_flg |= 8;
-        } else if (kind >> 8) & 0xC4 != 0 || character.id != ID_KEPT {
+        } else if set_apart || character.id != ID_KEPT {
             character.be_flg |= BE_HIDDEN;
         }
+    }
+    if let Some(Some(killer)) = killer.and_then(|slot| characters.get_mut(slot)) {
+        killer.be_flg = killer.be_flg & !BE_HIDDEN | 8;
+    }
+    if ally && let Some(Some(ally)) = characters.get_mut(crate::scd2::host::SPLAYER_SLOT) {
+        ally.be_flg &= !BE_HIDDEN;
     }
 }
 
@@ -1447,6 +1475,61 @@ mod tests {
         // The text is the one for the ally's id: `(0x44 & 4 | 0x38) >> 2`.
         assert_eq!(die.text_player(0), 0xF);
         assert_eq!(text_entry(die.text_player(0)), "die/died0f.tim");
+    }
+
+    /// `Die_enemy_set`: the partner's `Type` 0x400 hides her and keeps her
+    /// collisions, as a holder's bits do a holder. An ally's death shows her
+    /// again, and only the body her `pEnemy_ptr` names loses its collisions
+    /// for it: herself until she aims, then whom she aimed at.
+    #[test]
+    fn die_enemy_set_hides_the_partner_and_frees_whom_the_dead_one_faces() {
+        use crate::scd2::host::SPLAYER_SLOT;
+        let near = |kind: u16, x: i32| {
+            let mut body = crate::character2::tests::sherry(kind);
+            body.be_flg = 1;
+            body.body.pos = [x, 0, 0];
+            Some(Box::new(body))
+        };
+        let set = |killer: usize, ally: bool| {
+            let mut bodies = vec![None; SPLAYER_SLOT + 1];
+            bodies[0] = near(0, 1000);
+            bodies[1] = near(0, 8000);
+            bodies[2] = near(0x4000, 100);
+            bodies[SPLAYER_SLOT] = near(0x400, 0);
+            enemy_set(&mut bodies, [0; 3], Some(killer), ally);
+            [0, 1, 2, SPLAYER_SLOT].map(|slot| bodies[slot].as_ref().unwrap().be_flg)
+        };
+        let hidden = 1 | BE_HIDDEN;
+        // The player's death in slot 2's hands.
+        assert_eq!(set(2, false), [9, hidden, 9, hidden]);
+        // Hers, having aimed at slot 1, and never having aimed.
+        assert_eq!(set(1, true), [9, 9, hidden, 1]);
+        assert_eq!(set(SPLAYER_SLOT, true), [9, hidden, hidden, 9]);
+        // Past what an `int` squares to, a body is far, as the wrapped sum is.
+        let mut bodies = [near(0, 48378)];
+        enemy_set(&mut bodies, [0; 3], None, false);
+        assert_eq!(bodies[0].as_ref().unwrap().be_flg, hidden);
+    }
+
+    /// `pEnemy_ptr`: the player's is the aim's and the hold's word, and the
+    /// partner's is her own work until she aims.
+    #[test]
+    fn the_dead_one_faces_whom_their_own_pointer_names() {
+        use crate::scd2::host::SPLAYER_SLOT;
+        let mut re2 = Re2State::default();
+        assert_eq!(faced(&re2, false), None);
+        re2.player.aim_target = Some(2);
+        assert_eq!(faced(&re2, false), Some(2));
+        assert_eq!(faced(&re2, true), None, "nobody follows");
+        let mut ada = crate::character2::tests::sherry(0x400);
+        ada.partner = Some(Box::default());
+        re2.characters.0.resize(SPLAYER_SLOT + 1, None);
+        re2.characters.0[SPLAYER_SLOT] = Some(Box::new(ada));
+        assert_eq!(faced(&re2, true), Some(SPLAYER_SLOT));
+        let words = re2.characters.0[SPLAYER_SLOT].as_mut().unwrap();
+        words.partner.as_mut().unwrap().enemy = Some(3);
+        assert_eq!(faced(&re2, true), Some(3));
+        assert_eq!(faced(&re2, false), Some(2));
     }
 
     #[test]

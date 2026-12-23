@@ -1,0 +1,17 @@
+-- arklay's start for partner_die_502: s5_leon_502_from_508's, with the partner's life 4 (--var 460:4).
+local api = ...
+api:set_health(200)
+api:set_re2_rnd(6114)
+api:set_re2_partner_life(4)
+api:set_re2_var(27, 0x508)
+api:set_re2_flag(1, 3)
+api:set_re2_flag(3, 192)
+api:set_re2_flag(4, 103)
+api:set_re2_enemy_dest("502:0", 3902, -3011)
+api:set_re2_enemy_dest("502:1", -5586, 128)
+api:set_re2_enemy_dest("502:2", 0, 0)
+api:set_re2_enemy_dest("502:3", -5909, -25893)
+api:set_re2_enemy_dest("502:4", 0, 0)
+api:set_player_pos(-5909, 0, -25923)
+api:set_player_angle(2000)
+api:set_room_camera(11)

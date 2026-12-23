@@ -391,6 +391,12 @@ function HookApi:re2_var(n) end
 ---@param value integer
 function HookApi:set_re2_var(n, value) end
 
+---Set the partner's life in RE 2 (`saved_splayer_health`, 200 at a new game),
+---which a partner takes as a room's load places them. It changes nobody
+---already in the room.
+---@param life integer
+function HookApi:set_re2_partner_life(life) end
+
 ---RE 2's player character (`pPl.Id`): 0 Leon, 1 Claire, 0xE Ada, 0xF
 ---Sherry. A new game and a load set it from the scenario or the save.
 ---@return integer

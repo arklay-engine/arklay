@@ -779,6 +779,8 @@ impl UserData for Api {
         methods.add_method_mut("pl_hold", |_, e, ()| {
             let world = &mut *e.em().world;
             world.pl.held_by = Some(world.slot);
+            // The same word, `pEnemy_ptr`, as the aim's.
+            world.pl.aim_target = Some(world.slot);
             Ok(())
         });
         methods.add_method_mut("pl_held_kill", |_, e, ()| {
