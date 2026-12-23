@@ -419,6 +419,12 @@ def parse_tick(line: str) -> Tick:
     )
 
 
+def character_fields(name: str, row: str) -> list[tuple[str, str]]:
+    """A character's row (`em`, `es`) and, where it has them, its three speeds under a name of their own."""
+    values = row.split(",")
+    return [(name, ",".join(values[:13]))] + ([(f"{name}spd", ",".join(values[13:16]))] if len(values) > 13 else [])
+
+
 def tick_fields(tick: Tick) -> list[tuple[str, str]]:
     items: list[tuple[str, str]] = [
         ("room", tick.room),
@@ -432,11 +438,11 @@ def tick_fields(tick: Tick) -> list[tuple[str, str]]:
     if tick.motion is not None:
         items.append(("mot", tick.motion))
     if tick.character is not None:
-        # Without the speed: nothing reads what `Joint_move` leaves in `Spd`
-        # before `Spl_sce*` sets it.
-        items.append(("em", ",".join(tick.character.split(",")[:13])))
+        # Without the speed, which is `emspd`'s: nothing reads what the work's
+        # memory or `Joint_move` leaves in `Spd` before `Spl_sce*` sets it.
+        items.extend(character_fields("em", tick.character))
     if tick.splayer is not None:
-        items.append(("es", ",".join(tick.splayer.split(",")[:13])))
+        items.extend(character_fields("es", tick.splayer))
     if tick.partner is not None:
         # Without `Timer2` and `Timer3`, which `Sce_em_set` leaves as the
         # work's memory held them until a state writes them. Without
@@ -513,7 +519,7 @@ def tick_fields(tick: Tick) -> list[tuple[str, str]]:
 
 # The other names `--fields` may hold: a tick's own fields, and the patterns `selected` reads.
 NAMED_FIELDS = {
-    "room", "rng", "rseed", "fade", "cam", "mot", "em", "es", "spl", "spe", "spc", "bgm", "neck", "pneck", "xavol",
+    "room", "rng", "rseed", "fade", "cam", "mot", "em", "es", "emspd", "esspd", "spl", "spe", "spc", "bgm", "neck", "pneck", "xavol",
     "movie", "snd", "inv", "ip", "msg", "fgkey", "fgstat", "fglock", "scene", "zp", "zd", "esp", "espn", "espk", "zm*",
     "om*", "e*", "plmax",
 }

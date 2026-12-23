@@ -3664,7 +3664,8 @@ impl GameHost<'_> {
             // `Type` is one word: `Game_loop` doesn't move a scene character
             // placed with its `0x8000` either.
             work.kind = kind & crate::player2::KIND_NOT_MOVED;
-            // `Spl_Init` sets neither `Spd` nor `D_life_u`.
+            // `Spl_Init` sets neither `Spd` nor `D_life_u` (`init` clears the
+            // second for the ids whose own init does).
             if let Some(spd) = held.spd {
                 work.spd = spd;
             }

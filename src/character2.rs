@@ -1700,7 +1700,8 @@ fn set_enemy_work(
         work.kind = character.work.kind;
         work.floor = character.work.floor;
         if spawn.id == crate::zombie2::YOUNG_ID {
-            // The copy keeps the template's `Water`.
+            // The original doesn't write `Water`: a new young has what its
+            // memory held until the areas set it, which isn't followed.
             work.water = character.work.water;
         }
         character.work = work;
@@ -2702,6 +2703,11 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
             character.kind,
             partner,
         );
+        // `Spl_in41`, `Spl_in45` and `Spl_in5a` clear what the work's memory
+        // held; the other inits leave it.
+        if matches!(character.id, 0x41 | 0x43 | 0x45 | 0x4F | 0x5A) {
+            character.work.d_life_u = 0;
+        }
         // `Spl_in41` and `Spl_in45` (from `Spl_Init`'s table) send the
         // partner to `Spl_Auto` whatever 0x4000 chose.
         if (ada || sherry) && game.re2.partner_bit() {
@@ -8056,6 +8062,28 @@ pub(crate) mod tests {
         assert!(game.re2.partner_bit());
     }
 
+    /// Ada's, Sherry's and 0x5A's own inits clear the `D_life_u` that
+    /// `sce_em_set` left as the work's memory held it; Ben's doesn't.
+    #[test]
+    fn the_inits_that_clear_d_life_u() {
+        let tick = spl_tick(&RoomState::default(), &Default::default());
+        for (id, kept) in [
+            (0x41, 0),
+            (0x43, 0),
+            (0x45, 0),
+            (0x4F, 0),
+            (0x5A, 0),
+            (0x46, 234),
+        ] {
+            let mut character = sherry(0);
+            character.id = id;
+            character.partner = None;
+            character.work.d_life_u = 234;
+            spl(&mut GameState::default(), &mut character, &tick);
+            assert_eq!(character.work.d_life_u, kept, "{id:#x}");
+        }
+    }
+
     /// `Oba_ck_em2` and `Oba_ck_em` go through `player_work` in its order,
     /// where `splayer_work` is before the enemies: the player between the
     /// partner and a zombie is pushed out of her first, and the zombie's
@@ -8415,8 +8443,9 @@ pub(crate) mod tests {
         assert_eq!(placed, [(crate::se2::SoundId::decode(word).unwrap(), pos)]);
     }
 
-    /// `Set_enemy_work` copies a spider's `Water` into the young it sends,
-    /// which their first tick reads before the areas set it.
+    /// A young spider's first tick reads its `Water` before the areas set it.
+    /// arklay gives it its sender's, where the original's has what its memory
+    /// held.
     #[test]
     fn a_young_spider_starts_in_the_water_it_was_sent_from() {
         use crate::scd2::vm::Host;
