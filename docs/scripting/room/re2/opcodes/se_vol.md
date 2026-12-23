@@ -1,6 +1,6 @@
 # `se_vol`
 
-Not modelled: a sound-effect volume setting.
+Lowers the sound effects' volume, or puts it back: a toggle.
 
 | | |
 | --- | --- |
@@ -8,7 +8,7 @@ Not modelled: a sound-effect volume setting.
 | Group | Messages, sound and music |
 | Kind | Instruction |
 | Size | 2 bytes |
-| Status | no |
+| Status | yes |
 
 ## Syntax
 
@@ -20,24 +20,38 @@ se_vol(value);
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `value` | `u8` | Its meaning is not known to the port; by the name, a volume. |
+| `value` | `u8` | The percent of the effects volume to play effects at. Read only by a call that lowers the volume. |
 
 ## Behaviour
 
-The port does not model `se_vol`. It does nothing, and the first one a run
-executes logs `RE2 script: se_vol is not modelled`. The name, from
-biohazard-utils, suggests the original sets the volume of the sound effects;
-the port plays them at their banks' own volumes.
+The instruction is a toggle on the game's effects volume (the original's
+`Se_vol` on `Sfx_vol`):
+
+- A call while the volume is its own keeps that volume aside and sets the
+  effects volume to `value` percent of it.
+- The next call puts the kept volume back, whatever its `value`.
+
+So `se_vol(20);` and a later `se_vol(100);` lower the effects and restore
+them, and a pair `se_vol(0); se_vol(0);` in the middle of such a stretch
+restores and then silences. The state lasts across rooms until the next call.
+
+While the volume is lowered, every sound effect that starts plays at that
+part of its level. At 0 no sound effect starts at all: `se_on`, the enemies'
+sounds and the footsteps are skipped, not played silently. Sounds already
+playing, the music and the voice lines are not touched.
 
 ## Example
 
 ```c
+se_vol(20);
+xa_on(0, 23);
+sleep(10, 60);
 se_vol(100);
 ```
 
-Illustrative: it compiles and round-trips, and has no effect in the port.
+Illustrative: the effects play at a fifth of their level under the line.
 
 ## See also
 
 - [`se_on`](se_on.md): plays a sound effect.
-- [`xa_vol`](xa_vol.md): the voice volume, which the port does model.
+- [`xa_vol`](xa_vol.md): the voice volume.
