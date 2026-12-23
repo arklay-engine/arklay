@@ -360,9 +360,9 @@ frame_stride = 32
 setup = { pos = [-21120, 0, -21110], angle = 1024, health = 200, rnd = 6114, camera = 2, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 6343, 6376], [4, 1057, 5319]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 10604, 11629, 7433], [4, 9515, 8490, 11662]] }
 requires = ["room == 1:1"]
 record = "--start claire --rush 328 --warp 101:-21120:0:-21110:1024:2 --flag 4:26"
-expect = { tick = 384, fields = ["esp60", "esp61", "esp63", "esp65", "esp67", "esp68"], note = "esp60: ref=0,0,0,0,b803,5,-14315,-2559,-17268 ark=0,0,0,0,b803,5,-14315,-2545,-17258; esp61: ref=0,0,0,0,b803,5,-14315,-2559,-17268 ark=0,0,0,0,b803,5,-14315,-2545,-17258; esp63: ref=0,0,0,0,b803,5,-14315,-2559,-17268 ark=0,0,0,0,b803,5,-14315,-2545,-17258; esp65: ref=0,0,0,0,b803,5,-14454,-2441,-17431 ark=0,0,0,0,b803,5,-14454,-2441,-17443" }
-matched = "219/300"
-differs = "esp63 50, esp65 50, esp60 42, esp61 42, esp64 40, esp67 34, esp68 34, esp69 34, esp70 34, esp71 34, esp57 33, esp58 33, esp59 33, esp62 32, esp80 25, esp81 25, esp82 25, esp66 24, esp77 17, esp78 17, esp79 17, esp83 17, esp84 17, esp85 17, esp86 17, esp89 17, esp92 17, esp75 16, esp76 16, esp87 16, esp88 16, esp90 16, esp91 16, esp45 9, esp46 9, esp47 9, esp48 9, esp49 9, esp50 9, esp51 9, esp52 9, esp53 9, esp54 9, esp55 9, esp56 9, esp72 8, esp73 8, esp74 8, esp93 8, esp94 8, esp95 8"
+expect = { tick = 438, fields = ["esp84", "esp85", "esp86"], note = "esp84: ref=0,0,0,0,b803,6,-16489,-328,-14192 ark=0,0,0,0,b803,6,-16489,-326,-14188; esp85: ref=0,0,0,0,b803,6,-16462,-348,-14183 ark=0,0,0,0,b803,6,-16462,-346,-14179; esp86: ref=0,0,0,0,b803,6,-16475,-348,-14187 ark=0,0,0,0,b803,6,-16475,-346,-14183" }
+matched = "229/300"
+differs = "esp63 40, esp64 40, esp65 40, esp69 34, esp70 34, esp71 34, esp57 33, esp58 33, esp59 33, esp60 32, esp61 32, esp62 32, esp80 25, esp81 25, esp82 25, esp66 24, esp67 24, esp68 24, esp77 17, esp78 17, esp79 17, esp83 17, esp84 17, esp85 17, esp86 17, esp89 17, esp92 17, esp75 16, esp76 16, esp87 16, esp88 16, esp90 16, esp91 16, esp45 9, esp46 9, esp47 9, esp48 9, esp49 9, esp50 9, esp51 9, esp52 9, esp53 9, esp54 9, esp55 9, esp56 9, esp72 8, esp73 8, esp74 8, esp93 8, esp94 8, esp95 8"
 reached = "yes"
 
 [[run]]
@@ -637,9 +637,9 @@ frame_stride = 32
 setup = { pos = [-21120, 0, -21110], angle = 1024, health = 200, rnd = 6114, camera = 2, flags = [[4, 26]], enemy_dest = [[1, 22085, 30720], [2, -5586, 128], [3, 9547, 9547], [4, 9548, 9548]], enemy_speed = [[1, 29243, 128, 30523], [2, -22461, 0, -19391], [3, 1058, 1, 1], [4, 3172, 3172, 3172]] }
 requires = ["room == 1:1"]
 record = "--rush 328 --warp 101:-21120:0:-21110:1024:2 --flag 4:26"
-expect = { tick = 392, fields = ["esp75", "esp76", "esp77", "esp78", "esp79", "esp80", "esp81", "esp82", "esp83", "zp"], note = "esp75: ref=0,0,0,0,b803,5,-15114,-2351,-16115 ark=0,0,0,0,b803,5,-15142,-2371,-16008; esp76: ref=0,0,0,0,b803,5,-15114,-2351,-16115 ark=0,0,0,0,b803,5,-15142,-2371,-16008; esp77: ref=0,0,0,0,b803,5,-15114,-2351,-16115 ark=0,0,0,0,b803,5,-15142,-2371,-16008; esp78: ref=0,0,0,0,b803,5,-15330,-2271,-16223 ark=0,0,0,0,b803,5,-15358,-2291,-16116" }
-matched = "48/300"
-differs = "zp 252, esp81 43, esp82 43, esp83 43, esp75 42, esp76 42, esp77 42, esp93 42, esp94 42, esp95 42, esp78 34, esp79 34, esp80 34, esp84 34, esp85 34, esp86 34, esp69 33, esp70 33, esp71 33, esp87 32, esp88 32, esp89 32, esp90 32, esp91 32, esp92 32, esp72 25, esp73 25, esp74 25, esp57 9, esp58 9, esp59 9, esp60 9, esp61 9, esp62 9, esp63 9, esp64 9, esp65 9, esp66 9, esp67 9, esp68 9"
+expect = { tick = 438, fields = ["esp84", "esp85", "esp86"], note = "esp84: ref=0,0,0,0,b803,6,-16244,-327,-14218 ark=0,0,0,0,b803,6,-16242,-326,-14216; esp85: ref=0,0,0,0,b803,6,-16243,-347,-14246 ark=0,0,0,0,b803,6,-16241,-346,-14244; esp86: ref=0,0,0,0,b803,6,-16244,-347,-14232 ark=0,0,0,0,b803,6,-16242,-346,-14230" }
+matched = "229/300"
+differs = "esp93 42, esp94 42, esp95 42, esp84 34, esp85 34, esp86 34, esp69 33, esp70 33, esp71 33, esp81 33, esp82 33, esp83 33, esp75 32, esp76 32, esp77 32, esp87 32, esp88 32, esp89 32, esp90 32, esp91 32, esp92 32, esp72 25, esp73 25, esp74 25, esp78 24, esp79 24, esp80 24, esp57 9, esp58 9, esp59 9, esp60 9, esp61 9, esp62 9, esp63 9, esp64 9, esp65 9, esp66 9, esp67 9, esp68 9"
 reached = "yes"
 
 [[run]]

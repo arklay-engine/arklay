@@ -396,6 +396,26 @@ pub struct KickedHead {
     bounces: u8,
 }
 
+/// A part a script takes off a body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScriptThrow {
+    Down(ScriptDrop),
+    Bomb(ScriptBomb),
+}
+
+/// What `Sce_parts_bomb` asks of `Parts_bomb`: `+0x98`, `+0x9c`, `+0xa4`,
+/// `+0x9a` and `+0x9e` of the part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScriptBomb {
+    pub part: u8,
+    pub dir: i16,
+    pub speed: i16,
+    /// What the speed gains a tick.
+    pub gain: i16,
+    pub up: i16,
+    pub gravity: i16,
+}
+
 /// What `Sce_parts_down` asks of `Parts_down`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptDrop {
@@ -463,6 +483,16 @@ impl ThrownPart {
             melted: false,
             below: Vec::new(),
         }
+    }
+
+    /// `Sce_parts_bomb`'s, from its `Workm`.
+    fn bombed(matrix: player2::Matrix, bomb: ScriptBomb) -> Self {
+        let mut thrown = Self::blown(bomb.part, matrix, bomb.dir as u16, bomb.speed, bomb.up);
+        thrown.gravity = bomb.gravity;
+        if let Some(blown) = &mut thrown.blown {
+            blown.slowing = bomb.gain.wrapping_neg();
+        }
+        thrown
     }
 
     /// Whether the parts under it go when it does. `Parts_bomb` clears all of
@@ -870,8 +900,8 @@ pub struct Zombie {
     /// Parts off the skeleton that a script places itself (`Be_flg`'s
     /// `0x40` alone): the Super Tyrant's, blown apart.
     pub loose: Vec<LoosePart>,
-    /// `Sce_parts_down`s since it last ran.
-    pub script_drops: Vec<ScriptDrop>,
+    /// `Sce_parts_down`s and `Sce_parts_bomb`s since it last ran.
+    pub script_drops: Vec<ScriptThrow>,
     pulled: Option<PulledArm>,
     head: Option<KickedHead>,
     /// A cockroach's part 0 as its last move left it, which the player's
@@ -1443,21 +1473,32 @@ impl Zombie {
     }
 
     /// `Sce_parts_down`'s parts, which the scripts asked for since the last
-    /// move, go to `Parts_down`, each with the parts under it (`children`).
-    /// The script's flag stops `ko_joint_trans2` composing the part, so it
-    /// starts from the `Workm` the last draw left ([`Self::drawn`]), wherever
-    /// the body has gone since; a part with none starts where `pose` has it,
-    /// and one without a pose is dropped.
+    /// move, go to `Parts_down`, each with the parts under it (`children`),
+    /// and `Sce_parts_bomb`'s to `Parts_bomb`. The script's flag stops
+    /// `ko_joint_trans2` composing the part, so it starts from the `Workm` the
+    /// last draw left ([`Self::drawn`]), wherever the body has gone since; a
+    /// part with none starts where `pose` has it, and one without a pose is
+    /// dropped.
     pub(crate) fn take_script_drops(
         &mut self,
         children: &[Vec<u8>],
         pose: impl Fn(usize) -> Option<player2::Matrix>,
     ) {
-        for drop in std::mem::take(&mut self.script_drops) {
-            let part = usize::from(drop.part);
+        for thrown in std::mem::take(&mut self.script_drops) {
+            let part = usize::from(match thrown {
+                ScriptThrow::Down(drop) => drop.part,
+                ScriptThrow::Bomb(bomb) => bomb.part,
+            });
             let drawn = self.drawn.get(part).copied().flatten();
             let Some(matrix) = drawn.or_else(|| pose(part)) else {
                 continue;
+            };
+            let drop = match thrown {
+                ScriptThrow::Down(drop) => drop,
+                ScriptThrow::Bomb(bomb) => {
+                    self.thrown.push(ThrownPart::bombed(matrix, bomb));
+                    continue;
+                }
             };
             let mut thrown = ThrownPart::new(
                 drop.part,
@@ -5650,13 +5691,15 @@ mod tests {
             t: [-16000, -3200, -23800],
         };
         let mut zombie = Zombie::default();
-        let drop = |part| ScriptDrop {
-            part,
-            angle: 2780,
-            along: 20,
-            up: 100,
-            gravity: 10,
-            rest: [0, 1024, 3072],
+        let drop = |part| {
+            ScriptThrow::Down(ScriptDrop {
+                part,
+                angle: 2780,
+                along: 20,
+                up: 100,
+                gravity: 10,
+                rest: [0, 1024, 3072],
+            })
         };
         zombie.script_drops = vec![drop(7), drop(12)];
         let children: Vec<Vec<u8>> = (0..9u8)
