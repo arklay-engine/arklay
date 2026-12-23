@@ -473,7 +473,7 @@ mod tests {
 
     /// A room's text is its own but where Classic REbirth's archive has a
     /// table for it: room F0E's own is Japanese alone, so without the table
-    /// its lifts' questions go unasked.
+    /// its ladder's question goes unasked.
     #[test]
     fn an_extreme_battle_rooms_messages_are_classic_rebirths() {
         assert_eq!(extreme_room("extreme/ROOMF0E0.tex").as_deref(), Some("F0E"));

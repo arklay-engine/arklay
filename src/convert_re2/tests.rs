@@ -770,6 +770,36 @@ fn the_boots_warning_is_converted() {
     assert_eq!(colour(&Pack::open(&out).unwrap()), installs);
 }
 
+/// Extreme Battle's rooms take their messages from `ddraw.dll`'s archive.
+#[test]
+fn extreme_battles_messages_are_converted_from_the_dll() {
+    let root = TempDir::new("extreme-text");
+    make_install(&root.path);
+    let mut rdt = rdt(1);
+    let at = rdt.len() as u32;
+    rdt[8 + 4 * 14..12 + 4 * 14].copy_from_slice(&at.to_le_bytes());
+    rdt.extend([2, 0, 0xFA, 2, 0x29, 0x4B, 0xFE, 0]);
+    write(&root.path.join("data/Pl0/Rdt/ROOMF0E0.RDT"), &rdt);
+    let out = root.path.join("out.akpak");
+    let messages = || {
+        convert_game(&root.path, &out).unwrap();
+        let language = read(&Pack::open(&out).unwrap(), LANGUAGE_ENTRY);
+        let language = String::from_utf8(language).unwrap();
+        let of = |line: &&str| line.contains("F0E") && line.contains("_TEXT_");
+        language.lines().filter(of).count()
+    };
+    assert_eq!(messages(), 1, "the room's own");
+    let mut dll = ddraw(&[]);
+    dll.extend(crate::sevenz::tests::stored(&[(
+        "extreme/ROOMF0E0.tex",
+        &[
+            4, 0, 10, 0, 0xFA, 2, 0x24, 0x45, 0xFE, 0, 0xFA, 2, 0x31, 0x4C, 0x1B, 0xFB, 0x64,
+        ],
+    )]));
+    write(&root.path.join("DDRAW.DLL"), &dll);
+    assert_eq!(messages(), 2, "the archive's");
+}
+
 /// The stems of the gallery's pictures, LEON's sixty and CLAIRE's
 /// thirty-five, as its warning lists them.
 fn gallery_pictures() -> Vec<String> {

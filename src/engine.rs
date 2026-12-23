@@ -13394,10 +13394,11 @@ struct App {
     /// The stage RE 2's `Set_room` last set (`0x989E7D`), which outlasts the
     /// game: 1 from the boot, then the stage of every room a session loads.
     re2_stage: u8,
-    /// `WinMain`'s `FrameCurrent` as RE 2's title has counted it: a sixtieth
-    /// a frame, two under Extreme Battle's choice. A game starts its play
-    /// clock on what is left over of a second.
-    re2_title_count: u32,
+    /// `WinMain`'s `FrameCurrent` as RE 2 has counted it from the boot,
+    /// through the title and its games: a sixtieth a frame, or two under the
+    /// game's limiter. Extreme Battle starts its play clock on what is left
+    /// over of a second.
+    re2_frame_count: u32,
     /// The run's music and effects volumes in percent, the original's
     /// `Bgm_vol` and `Sfx_vol`: what a title whose own option screen shows
     /// and sets them is told (its `on_volumes`), what a game's saves keep
@@ -13582,7 +13583,7 @@ impl App {
             pending_return_title: false,
             re2_result_title: false,
             re2_stage: 1,
-            re2_title_count: 0,
+            re2_frame_count: 0,
             pending_voice_ticks: None,
             pending_sound: false,
             screen_volumes: [100; 2],
@@ -14195,8 +14196,7 @@ impl App {
     /// RE 2's `Rnd` state an ending carried from its game.
     fn open_title_from(&mut self, boot: bool, after: Option<&str>, rnd: Option<u16>) -> Result<()> {
         if boot {
-            // `WinMain` has counted a frame before the boot's first.
-            self.re2_title_count = 1;
+            self.re2_frame_count = 0;
         }
         // A registration that names a missing entry falls back to the ported
         // screen when it opens, which only lists the eight slots, so the
@@ -15410,14 +15410,10 @@ impl App {
         }
     }
 
-    /// Start the session RE 2's title just handed over to as the original
-    /// does: `ticks` of `Title_game_init`'s steps on black, and one more
-    /// when the room is of another stage than `Set_room` last set, whose
-    /// step 3 then loads the stage's font and sleeps a tick.
     /// A new game takes over from RE 2's title: Extreme Battle's clock goes on
     /// from the title's frames.
     fn start_re2_title_game(&mut self, exbattle: bool, extra_player: u8) {
-        let count = self.re2_title_count % game::RE2_PLAY_CLOCK_SECOND;
+        let count = self.re2_frame_count % game::RE2_PLAY_CLOCK_SECOND;
         let ticks = match &mut self.mode {
             Mode::Play(session) if exbattle => {
                 session.game.set_re2_play_clock(0, count);
@@ -15429,6 +15425,10 @@ impl App {
         self.start_from_re2_title(ticks);
     }
 
+    /// Start the session RE 2's title just handed over to as the original
+    /// does: `ticks` of `Title_game_init`'s steps on black, and one more
+    /// when the room is of another stage than `Set_room` last set, whose
+    /// step 3 then loads the stage's font and sleeps a tick.
     fn start_from_re2_title(&mut self, ticks: u8) {
         if let Mode::Play(session) = &mut self.mode {
             let stage = session.loaded.id.stage;
@@ -15522,7 +15522,7 @@ impl App {
                 mode,
                 ticks,
                 statics,
-                re2_title_count,
+                re2_frame_count,
                 ..
             } = self;
             let cx = UiContext {
@@ -15545,9 +15545,15 @@ impl App {
                 Mode::Epilogue(screen) => screen.update(&cx, ui),
                 Mode::Boot | Mode::Play(_) | Mode::Movie(_) => ScreenResult::Continue,
             };
-            if let Mode::Title(screen) = mode {
-                let choice = screen.value("ti_exb") == 1;
-                *re2_title_count += if choice { 2 } else { 1 };
+            // `WinMain` counts a frame after each `Psx_main` by the limiter
+            // it leaves (`0x98F07A`), under the load screen too.
+            let game_rate = match mode {
+                Mode::Title(screen) => Some(screen.value("game_active") != 0),
+                Mode::Load(screen) => screen.value("game_active").map(|active| active != 0),
+                _ => None,
+            };
+            if let Some(game_rate) = game_rate {
+                *re2_frame_count += if game_rate { 2 } else { 1 };
             }
             (result, cx.cues.into_inner())
         };
@@ -15563,6 +15569,7 @@ impl App {
         let mut death_finished = false;
         let mut demo_over = false;
         let mut re2_stage = None;
+        let mut re2_frame_count = None;
         let mut load_request = None;
         let mut clear_game = None;
         let mut saved_slot = None;
@@ -15619,6 +15626,7 @@ impl App {
                 demo_over = session.re2_demo_over.is_some();
                 if session.game.is_re2_room {
                     re2_stage = Some(session.loaded.id.stage);
+                    re2_frame_count = Some(session.game.re2_play_clock().1);
                 }
                 load_request = session.take_load_request();
                 saved_slot = session.saved_slot.take();
@@ -15640,6 +15648,9 @@ impl App {
         }
         if let Some(stage) = re2_stage {
             self.re2_stage = stage;
+        }
+        if let Some(count) = re2_frame_count {
+            self.re2_frame_count = count;
         }
         // The option screen from play changed the volumes: they are the
         // run's, and the settings' in the interactive game, as the title's
@@ -33891,7 +33902,8 @@ mod tests {
             writer.write(&path).unwrap();
             Pack::open(&path).unwrap()
         };
-        let take_door = |extreme: bool| {
+        let none = game::ex_door2::Words::default();
+        let take_door = |extreme: bool, words| {
             let (pack, b) = if extreme {
                 (&ex_pack, ex_b)
             } else {
@@ -33900,6 +33912,7 @@ mod tests {
             let mut session = GameSession::from_room(pack, a, Path::new("saves")).unwrap();
             session.game.is_re2_room = true;
             session.sound_device = true;
+            session.game.re2.ex_door_words = words;
             if extreme {
                 session.game.re2.set_flag(0, FG_SYSTEM_EXTREME, 1);
                 session.game.re2.set_flag(ZAPPING_BANK, EX_DOOR_FLAG, 1);
@@ -33920,7 +33933,7 @@ mod tests {
         };
         // A room's door has the screens' rate while `Door_move` runs, and
         // play's on the frames before it.
-        let mut plain = take_door(false);
+        let mut plain = take_door(false, none);
         assert!(!plain.door_tick_rate(), "the fade before the door");
         let mut moved = false;
         for _ in 0..400 {
@@ -33934,13 +33947,12 @@ mod tests {
         }
         assert!(moved, "`Door_move`'s 60 frames a second");
 
-        let mut session = take_door(true);
-        assert!(
-            session
-                .transition
-                .as_ref()
-                .is_some_and(|door| door.ex_door.is_some())
-        );
+        let door_words = |session: &GameSession| {
+            let door = session.transition.as_ref().expect("in the door");
+            door.ex_door.as_ref().expect("the mode's door").words()
+        };
+        let mut session = take_door(true, none);
+        assert_eq!(door_words(&session), none);
         assert!(!session.door_tick_rate(), "`Ex_door` keeps play's rate");
         let clock = session.game.re2_play_clock();
         let (mut voiced, mut ended) = (None, None);
@@ -33972,6 +33984,10 @@ mod tests {
         session.finish_transition(&ex_pack);
         assert!(session.transition.is_none());
         assert!(session.holds_presented_frame());
+        // The next door starts with the lines' words this one left.
+        let left = session.game.re2.ex_door_words;
+        assert_ne!(left, none);
+        assert_eq!(door_words(&take_door(true, left)), left);
     }
 
     /// A room whose enemies have no bank leaves the last one's table in
@@ -50668,9 +50684,9 @@ off_0010:
         assert_eq!(title_value(&app, "woke"), 1);
         assert_eq!(title_value(&app, "skipped"), 0);
         // Its next tick asks for the second film, Claire's too.
-        let count = app.re2_title_count;
+        let count = app.re2_frame_count;
         idle(&mut app);
-        assert_eq!(app.re2_title_count, count + 1, "60 frames a second");
+        assert_eq!(app.re2_frame_count, count + 1, "60 frames a second");
         assert!(app.film_title.is_some() && app.pending_movie.is_some());
         idle(&mut app);
         assert!(matches!(app.mode, Mode::Movie(_)), "it plays");
@@ -50689,47 +50705,188 @@ off_0010:
         assert_eq!((work.routine[2], work.hokan), (0, 0));
     }
 
+    /// The room Extreme Battle starts in, for [`re2_title_pack_with`].
+    fn exbattle_room() -> (&'static str, Vec<u8>) {
+        let rdt = crate::rdt2::tests::sample_with_cameras(2);
+        ("room/F120/room.rdt", rdt)
+    }
+
+    fn play_clock(app: &App) -> (u32, u32) {
+        match &app.mode {
+            Mode::Play(session) => session.game.re2_play_clock(),
+            _ => panic!("the game started"),
+        }
+    }
+
     /// `FrameCurrent` through the title: a frame a tick from the boot, two
-    /// under Extreme Battle's choice, and its game's play clock goes on from
-    /// what is left over of a second.
+    /// where the title or its load screen has the game's limiter, and Extreme
+    /// Battle's play clock goes on from what is left over of a second.
     #[test]
     fn extreme_battles_clock_goes_on_from_the_titles_frames() {
         const TITLE: &str = "local M = { ticks = 0 }
             function M.on_boot() end
+            function M.on_resume(api) end
+            function M.on_film(api) end
             function M.update(api, input)
                 M.ticks = M.ticks + 1
-                api:set('ti_exb', (M.ticks > 60 and M.ticks < 72) and 1 or 0)
+                api:set('game_active', M.ticks > 60 and M.ticks <= 72)
+                if M.ticks == 40 then api:exit('save_load') end
                 if M.ticks == 73 then
-                    api:exit('new_game', 0, {})
+                    api:exit('new_game', 0, EXBATTLE)
                 end
+            end
+            function M.draw() end
+            return M";
+        const LOAD: &str = "local M = { ticks = 0 }
+            function M.update(api, input)
+                M.ticks = M.ticks + 1
+                api:set('game_active', true)
+                if M.ticks == 5 then api:exit('title') end
+            end
+            function M.draw() end
+            return M";
+        const EXBATTLE: &str =
+            "{ exbattle = 0, exbattle_level = 1, exbattle_levels = 2, exbattle_bits = 0 }";
+        // The other games' clocks start from 0.
+        for (choice, count, start) in [
+            (EXBATTLE, 95 % 60, RE2_TITLE_EXBATTLE_SILENT_TICKS + 1),
+            ("{}", 0, RE2_TITLE_NEW_GAME_TICKS),
+        ] {
+            let dir = TempDir::new();
+            let title = TITLE.replace("EXBATTLE", choice);
+            let pack = re2_title_pack_with(
+                &title,
+                &[],
+                &[
+                    exbattle_room(),
+                    ("ui/save_load.lua", LOAD.as_bytes().to_vec()),
+                ],
+            );
+            let mut app = App::new(pack, dir.0.clone(), false);
+            // A title before the boot's leaves nothing in its count.
+            app.re2_frame_count = 40;
+            app.boot(AppBoot::Boot).unwrap();
+            assert_eq!(app.re2_frame_count, 0);
+            for _ in 0..40 {
+                idle(&mut app);
+            }
+            assert_eq!(app.re2_frame_count, 40);
+            run_app_until(&mut app, |app| {
+                matches!(app.mode, Mode::Title(_)) && app.re2_frame_count > 40
+            });
+            assert_eq!(app.re2_frame_count, 50, "the load screen's five");
+            for _ in 0..20 {
+                idle(&mut app);
+            }
+            assert_eq!(app.re2_frame_count, 70, "60 frames a second");
+            for _ in 0..12 {
+                idle(&mut app);
+            }
+            assert_eq!(app.re2_frame_count, 94, "30 frames a second");
+            idle(&mut app);
+            assert_eq!(play_clock(&app), (0, count));
+            let Mode::Play(session) = &app.mode else {
+                panic!("the game started");
+            };
+            assert_eq!(session.re2_title_start, Some(start));
+        }
+    }
+
+    /// The title a game goes back to counts on from the game's frames.
+    #[test]
+    fn a_title_after_a_game_counts_on_from_its_frames() {
+        const TITLE: &str = "local M = { ticks = 0 }
+            function M.on_film(api) end
+            function M.update(api, input)
+                M.ticks = M.ticks + 1
+                api:set('game_active', M.ticks < 4)
+                if input.confirm then api:exit('new_game', 0, {}) end
             end
             function M.draw() end
             return M";
         let dir = TempDir::new();
         let mut app = App::new(re2_title_pack(TITLE, &[]), dir.0.clone(), false);
-        // A title before the boot's leaves nothing in its count.
-        app.re2_title_count = 40;
-        app.boot(AppBoot::Boot).unwrap();
-        assert_eq!(app.re2_title_count, 1);
-        for _ in 0..60 {
+        app.boot(AppBoot::Title).unwrap();
+        app_press(&mut app, |ui| ui.confirm = true);
+        for _ in 0..40 {
             idle(&mut app);
         }
-        assert_eq!(app.re2_title_count, 61);
-        for _ in 0..11 {
+        let Mode::Play(session) = &mut app.mode else {
+            panic!("the game started");
+        };
+        session.game.set_re2_play_clock(8, 20);
+        idle(&mut app);
+        assert_eq!(play_clock(&app), (8, 22));
+        app.open_title_after_game().unwrap();
+        for _ in 0..5 {
             idle(&mut app);
         }
-        assert_eq!(app.re2_title_count, 83, "30 frames a second");
-        for _ in 0..2 {
-            idle(&mut app);
-        }
-        let clock = |app: &App| match &app.mode {
-            Mode::Play(session) => session.game.re2_play_clock(),
+        assert_eq!(app.re2_frame_count, 22 + 3 * 2 + 2);
+    }
+
+    /// Extreme Battle's opening starts with the player's parts and head on the
+    /// pose `Pl_init` leaves.
+    #[test]
+    fn extreme_battles_opening_places_the_head() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.loaded.player_assets = Some(synthetic_player_assets());
+        assert_eq!(session.game.re2.player.parts_at, None);
+        session.start_re2_exb_opening(&pack);
+        assert_eq!(session.game.re2.player.parts_at, Some(session.player.pos));
+    }
+
+    /// Extreme Battle's opening holds the room from its first pass to its
+    /// end: 60 frames a second for the clock and for a voice line, the head on
+    /// the pose `Pl_init` leaves, and no line's bit without a sound device.
+    #[test]
+    fn extreme_battles_opening_runs_at_sixty_from_its_first_pass() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_VOICE};
+        const TITLE: &str = "local M = {}
+            function M.on_film(api) end
+            function M.update(api, input)
+                api:exit('new_game', 0, { exbattle = 0, exbattle_level = 1, exbattle_levels = 2,
+                    exbattle_bits = 0 })
+            end
+            function M.draw() end
+            return M";
+        let dir = TempDir::new();
+        let pack = re2_title_pack_with(TITLE, &[], &[exbattle_room()]);
+        let mut app = App::new(pack, dir.0.clone(), false);
+        app.boot(AppBoot::Title).unwrap();
+        idle(&mut app);
+        let open = |app: &App| match &app.mode {
+            Mode::Play(session) => session.re2_exb_opening.is_some(),
             _ => panic!("the game started"),
         };
-        // Another game's clock starts from 0.
-        assert_eq!(clock(&app), (0, 0));
-        app.start_re2_title_game(true, 0);
-        assert_eq!(clock(&app), (0, 25));
+        let mut before = play_clock(&app);
+        for _ in 0..40 {
+            if open(&app) {
+                break;
+            }
+            before = play_clock(&app);
+            idle(&mut app);
+        }
+        assert!(open(&app), "the opening started");
+        assert_eq!(play_clock(&app).1, before.1 + 1, "its first pass's frame");
+        let mut voiced = false;
+        while open(&app) {
+            let Mode::Play(session) = &app.mode else {
+                panic!("the game");
+            };
+            assert!(session.voice_cache.re2_fast);
+            voiced |= session.game.re2.flag(STATUS_BANK, STATUS_VOICE);
+            // The confirm key skips it.
+            app_press(&mut app, |ui| ui.confirm = true);
+            idle(&mut app);
+        }
+        assert!(!voiced, "no sound device");
+        let Mode::Play(session) = &app.mode else {
+            panic!("the game");
+        };
+        assert!(!session.voice_cache.re2_fast, "play's rate again");
     }
 
     /// A press that ends the first film reaches the title, which then asks

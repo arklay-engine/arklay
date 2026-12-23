@@ -106,6 +106,12 @@ fn task_light(light: &mut crate::state::CameraLight, at: [i16; 3]) {
 }
 
 impl ExDoorRun {
+    /// The lines' words as they stand ([`ExDoor::words`]).
+    #[cfg(test)]
+    pub(super) fn words(&self) -> game::ex_door2::Words {
+        self.task.words()
+    }
+
     /// A door's run, with what the last one left ([`ExDoor::after`]).
     pub(super) fn after(words: game::ex_door2::Words) -> Self {
         Self {

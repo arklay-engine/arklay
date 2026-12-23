@@ -130,7 +130,6 @@ boot = true
 seed = 0
 offset = 0
 sound = false
-routes_from_ref = true
 ticks = 24600
 compare_from = 1400
 input = "special_ex_game.txt"

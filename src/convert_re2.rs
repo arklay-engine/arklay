@@ -769,26 +769,28 @@ fn copy_text(
             Err(error) => warnings.push(format!("{}: no text: {error:#}", room.id.folder())),
         }
     }
-    let mut places = std::collections::HashMap::new();
-    let mut extreme = std::collections::HashMap::new();
-    match ddraw.and_then(sevenz::find).map(|archive| {
-        sevenz::extract(archive, |name| {
-            name.eq_ignore_ascii_case(SYS_TEX_7Z) || text::extreme_room(name).is_some()
-        })
-    }) {
-        Some(Ok(files)) => {
-            for (name, bytes) in files {
-                match text::extreme_room(&name) {
-                    Some(room) => drop(extreme.insert(room, bytes)),
-                    None => places = text::save_places(&bytes, &sources),
-                }
-            }
+    // Two reads, so that one that fails leaves the other's files.
+    let archive = ddraw.and_then(sevenz::find);
+    let mut read = |what: &str, wanted: &dyn Fn(&str) -> bool| match archive
+        .map(|archive| sevenz::extract(archive, wanted))
+    {
+        Some(Ok(files)) => files,
+        Some(Err(error)) => {
+            warnings.push(format!("ddraw.dll: no {what}: {error:#}"));
+            Vec::new()
         }
-        Some(Err(error)) => warnings.push(format!(
-            "ddraw.dll: no save places or Extreme Battle messages: {error:#}"
-        )),
-        None => {}
-    }
+        None => Vec::new(),
+    };
+    let places = read("save places", &|name| name.eq_ignore_ascii_case(SYS_TEX_7Z))
+        .first()
+        .map(|(_, table)| text::save_places(table, &sources))
+        .unwrap_or_default();
+    let extreme = read("Extreme Battle messages", &|name| {
+        text::extreme_room(name).is_some()
+    })
+    .into_iter()
+    .filter_map(|(name, table)| Some((text::extreme_room(&name)?, table)))
+    .collect();
     // The checked-in lines come first and the rest follows them as it is, so
     // a pack without them holds the rest alone ([`Sources::files`]).
     let shared = checked_in.map_or("", |sources| &sources.language);
