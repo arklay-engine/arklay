@@ -35,13 +35,13 @@ way round. Doing it twice undoes it.
 The change is made after the tick's pass of the scripts, and lasts until the
 room is loaded again. A room's load applies what its own passes changed before anything moves, so a door's end and its last stopped tick see it, as the original's do (the original writes the room as the script runs).
 
-The camera on screen doesn't change, and what happens to its switches depends on which of the two it is:
+The camera on screen stays as it is (with the one exception below), and what happens to its switches depends on which of the two it is:
 
 - **Camera `b` is on screen.** The switches that now read `b` (they were `a`'s) are the ones tested from the next tick on, so the player walks on under `b` with `a`'s old switches. This is the case the opcode is for: a scene shows `b` with [`cut_chg`](cut_chg.md), then swaps it into `a`'s place.
-- **Camera `a` is on screen.** No switch is tested any more, and the camera holds wherever the player walks, until something sets the camera: a [`cut_chg`](cut_chg.md), a [`cut_old`](cut_old.md) or a door into the room. The view quad that decides which characters, shadows, objects and effects are drawn also stays `a`'s own until the next picture loads. Room 20C's scene in scenario B does this when the player walks into it from the south: the camera then stays on the corridor's southern view for as long as the player is in the room.
+- **Camera `a` is on screen.** No switch is tested any more, and the camera holds wherever the player walks, until something sets the camera: a [`cut_chg`](cut_chg.md), a [`cut_old`](cut_old.md), a door into the room, or a later `cut_replace` whose first camera is the one those dead switches now read (after `cut_replace(4, 14)` under camera 4, a `cut_replace(12, 14)` puts camera 14 on screen). The view quad that decides which characters, shadows, objects and effects are drawn also stays `a`'s own until the next picture loads. Room 20C's scene in scenario B does this when the player walks into it from the south: the camera then stays on the corridor's southern view for as long as the player is in the room.
 - **Another camera is on screen.** Its own switches go on as before, with `a` and `b` traded where they lead.
 
-The original (`Cut_replace`, `0x4E5090`) keeps a pointer to the list of switches it tests, which only a change of camera moves, and arklay does the same.
+The original (`Cut_replace`, `0x4E5090`) keeps a pointer to the list of switches it tests, which only a change of camera moves, and it is the record under that pointer, not the camera on screen, that the opcode looks at after the swap. arklay does the same.
 
 ## Example
 

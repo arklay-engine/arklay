@@ -504,9 +504,8 @@ pub(crate) fn look_at_joint_origin(game: &GameState, slot: usize) -> Option<[i32
 pub fn in_camera_zone(room: &RoomState, camera: usize, pos: [i32; 3]) -> bool {
     let header = |camera: usize| {
         // RE 2's quad stays on the record a `cut_replace` left it on.
-        let held = room.view_list.filter(|_| camera == room.current_cut);
-        match held {
-            Some(at) => room.zones.get(at),
+        match room.view_list.filter(|&(shown, _)| shown == camera) {
+            Some((_, at)) => room.zones.get(at),
             None => (room.zones.iter())
                 .find(|zone| zone.cam_from >= 0 && zone.cam_from as usize == camera),
         }
