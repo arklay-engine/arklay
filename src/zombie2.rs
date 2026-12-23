@@ -58,6 +58,7 @@ fn in_enemy_work(slot: u8) -> bool {
     usize::from(slot) < crate::scd2::host::SPLAYER_SLOT
 }
 /// The word at `+0x21a`.
+const FLAG_LEGS_WALK: u16 = 1;
 const FLAG_DOWN: u16 = 2;
 const FLAG_THROWN: u16 = 8;
 const FLAG_NECK_STILL: u16 = 0x200;
@@ -198,6 +199,32 @@ pub struct LoosePart {
     pub(crate) matrix: player2::Matrix,
     /// `+0x68`: the angles `matrix` is `RotMatrix` of, once the owner turns it.
     angles: [i16; 3],
+}
+
+/// Part 0's turn and height on a frame of the torn legs' clip.
+#[derive(Debug, Clone, Copy, Default)]
+struct LegsChest {
+    rotation: [i16; 3],
+    height: i32,
+}
+
+/// The legs of a body torn in two, which `FUN_0045b330` has walk on without
+/// it: a few steps, a stumble, and then a kick now and again where they fell.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct TornLegs {
+    /// `+0x219`.
+    state: u8,
+    /// `J_seq_hokan`'s clip, frame and blend: `+0x21c`, `+0x21d`, `+0x21e`.
+    clip: u8,
+    frame: u8,
+    hokan: u8,
+    /// `+0x21f`: how many ticks the state has left.
+    left: u8,
+    /// `+0x220`: which way they walk.
+    facing: u16,
+    /// Their shadow as the move's `MulKage` left it: its `Pos_y`, or none with
+    /// the body's `Be_flg` 0x400. The move stops short of it on some ticks.
+    shadow: Option<i32>,
 }
 
 /// A part off the body. `Joint_trans2` gives it to `Parts_down` every tick: it
@@ -551,6 +578,15 @@ pub(crate) const DOG_JAW: usize = 21;
 pub const ALLIGATOR_ID: u8 = 0x23;
 /// The part `Em_23`'s boxes follow (`pSuper`, `+0x4fc` of its parts).
 const ALLIGATOR_HEAD: usize = 7;
+/// A zombie's part under its chest, and that with the legs' three each, by bit.
+const WAIST_PART: usize = 1;
+pub(crate) const LOWER_PARTS: u32 = 0xFE;
+/// `Em10_Init`'s first byte at `+0x218`, the clip the zombie walks by, and
+/// `Ground` as `Em10Dm02` started (`+0x232`), both kept by its script.
+const ZOMBIE_WALK: usize = 0;
+const ZOMBIE_BLAST_GROUND: usize = 6;
+/// `Kage_work_set`'s halves for the shadow under the legs that walk off.
+pub const TORN_LEGS_SHADOW: (i32, i32) = (0x1F4, 0x2BC);
 /// One of the room's objects as an enemy's script moves it.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RoomObject {
@@ -961,6 +997,12 @@ pub struct Zombie {
     pub(crate) stretch: Vec<(u8, [i32; 3])>,
     /// The parts' own sizes, and which of them the draw reads.
     pub sizes: PartSizes,
+    /// `Super_matrix` once the waist (part 1) hangs from it and no longer
+    /// from the chest: where `Em10Dm02` tore the body in two. The waist and
+    /// the legs under it stay there as what's left of the body crawls off.
+    pub(crate) waist: Option<player2::Matrix>,
+    /// Those legs, once `+0x21a`'s bit 1 has them walk on by themselves.
+    pub(crate) legs: Option<TornLegs>,
     /// Parts off the skeleton that hang on other parts of this body
     /// (`pSuper` and `pOya_parts` on one of its own, as `Em36_Init` gives
     /// G5's parts 2 to 6), in the order the draw composes them: the part,
@@ -1106,9 +1148,9 @@ impl Zombie {
 
     /// `Init_Parts_work`'s `Be_flg` of 1 on every part, and 0 in the words of
     /// its fall and melting (`+0x98` to `+0xa2`), for what this keeps of it:
-    /// none is loose, falls or melts, or is placed by its parent's size, or
-    /// where the last life left it. And the shadow is the init's own again
-    /// (`Kage_work_set`).
+    /// none is loose, falls or melts, is off its parent, or is placed by its
+    /// parent's size, or where the last life left it. And the shadow is the
+    /// init's own again (`Kage_work_set`).
     pub(crate) fn start_parts_again(&mut self) {
         self.loose.clear();
         self.stretch.clear();
@@ -1125,6 +1167,7 @@ impl Zombie {
         self.shadow_color = None;
         self.shadow_off = false;
         self.shadow_place = None;
+        (self.waist, self.legs) = (None, None);
     }
 
     /// `Joint_trans2`'s `CompM` for a pulled arm, whose `Super` is the
@@ -1587,10 +1630,10 @@ impl Zombie {
     /// until the next draw. The last draw's part 0 isn't read here: rooms 400
     /// and 402 rang a tick's move behind while it was.
     ///
-    /// Not modelled: a routine that has rebuilt `M`'s turn since the draw.
-    /// `Em10Dm02` runs `RotMatrix(Cdir, M)` itself from `Move_cnt` 0x14 of
-    /// `Routine_2` 1, before the rings; that state doesn't turn the body, so
-    /// the last draw's turn is the same one.
+    /// `FUN_0045b330` has rebuilt `M` at the turn its legs walk by
+    /// ([`Em::walk_legs`]). `Em10Dm02` runs `RotMatrix(Cdir, M)` itself from
+    /// `Move_cnt` 0x14 of `Routine_2` 1, before the rings too; that state
+    /// doesn't turn the body, so the last draw's turn is the same one.
     pub(crate) fn ring_places(
         &mut self,
         mover: &Mover<'_, '_>,
@@ -1776,6 +1819,56 @@ impl Zombie {
         };
         self.pose_tree = player2::PoseTree::chain(usize::from(part) + 1);
         self.throw(ThrownPart::blown(part, from, 0, 0, 0));
+    }
+
+    /// The waist of a body torn in two and where it is, which takes the legs
+    /// along.
+    pub fn torn_waist(&self) -> Option<(u8, crate::anim::Mat4x3)> {
+        self.waist?;
+        // Once the legs have fallen it is one of [`Self::loose_parts`].
+        if self.legs_down() {
+            return None;
+        }
+        let drawn = self.drawn_part(WAIST_PART)?;
+        Some((WAIST_PART as u8, drawn.drawn()))
+    }
+
+    /// A body torn in two whose waist and legs were drawn at `at` and walk
+    /// the way `facing` says, for the tests.
+    #[cfg(test)]
+    pub(crate) fn leave_legs(&mut self, at: [i32; 3], facing: u16) {
+        let waist = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: at,
+        };
+        self.flags |= FLAG_LEGS_WALK;
+        self.waist = Some(waist);
+        self.legs = Some(TornLegs {
+            state: 1,
+            facing,
+            shadow: Some(at[1]),
+            ..TornLegs::default()
+        });
+        self.drawn = vec![Some(waist); 15];
+    }
+
+    /// Whether the waist has `Be_flg`'s `0x40`: it lies where it fell.
+    fn legs_down(&self) -> bool {
+        let waist = WAIST_PART as u8;
+        self.loose.iter().any(|part| part.part == waist)
+    }
+
+    /// The shadow of the legs that walk off (`+0x224`'s): where, which way it
+    /// is turned, and its colour, a pool of blood's once they have fallen. It
+    /// lies on the ground their move had from the body.
+    pub fn legs_shadow(&self) -> Option<([i32; 3], u16, u32)> {
+        let (legs, waist) = (self.legs?, self.waist?);
+        let color = if self.legs_down() {
+            POOL_COLOR
+        } else {
+            crate::shadow::PLAYER_COLOR
+        };
+        Some(([waist.t[0], legs.shadow?, waist.t[2]], legs.facing, color))
     }
 
     /// The parts that left the skeleton with a `Workm` of their own
@@ -3045,7 +3138,185 @@ impl Em<'_, '_, '_> {
         for (part, by) in self.z.stretches(&self.mover.tick.skeleton.children) {
             tree.stretch(usize::from(part), by);
         }
+        if let Some(waist) = self.z.waist {
+            tree.hang(WAIST_PART, waist);
+        }
         tree
+    }
+
+    /// `Em10Dm02` from its clip's frame 0x14: the waist's `pSuper` becomes the
+    /// body's `Super_matrix`, whose turn is the body's with part 0's under it
+    /// and whose height is part 0's over `floor`. Its place on the floor is
+    /// where the body is on that frame (`torn`), and stays.
+    fn hold_waist(&mut self, floor: i32, torn: bool) {
+        let [pitch, roll] = self.z.tilt.map(|axis| axis as i16);
+        let turn = player2::rot_matrix([pitch, self.angle(), roll]);
+        let Some(chest) = self.mover.pose_tree(turn).local(0) else {
+            return;
+        };
+        let at = match self.z.waist {
+            Some(waist) if !torn => waist.t,
+            _ => self.mover.player.pos,
+        };
+        self.z.waist = Some(player2::Matrix {
+            m: player2::mul_matrix(&turn, &chest.m),
+            t: [at[0], chest.t[1] + floor, at[2]],
+        });
+        // `Be_flg |= 0x9000`: the draw goes by where each of them is.
+        self.work().own_view_parts |= LOWER_PARTS;
+    }
+
+    /// `FUN_0045b330`, with `+0x21a`'s bit 1 (`Em10Dm02`'s crawl): the legs
+    /// left behind walk on for 11 to 42 ticks by the zombie's own walk, trip
+    /// (the weapon bank's clip 1) and lie kicking (its clip 0x16) at odd
+    /// times, until one draw or another has them lie still.
+    fn walk_legs(&mut self) {
+        if self.z.flags & FLAG_LEGS_WALK == 0 {
+            return;
+        }
+        let Some(mut waist) = self.z.waist else {
+            return;
+        };
+        let mut legs = self.z.legs.unwrap_or_default();
+        let step = match legs.state {
+            0 | 1 => {
+                if legs.state == 0 {
+                    legs.clip = self.z.vars[ZOMBIE_WALK] as u8;
+                    (legs.frame, legs.hokan, legs.state) = (0, 7, 1);
+                    // The waist's `Workm`, as the last draw left it.
+                    if let Some(drawn) = self.z.drawn_part(WAIST_PART) {
+                        (waist.t[0], waist.t[2]) = (drawn.t[0], drawn.t[2]);
+                    }
+                    legs.facing = self.mover.player.angle;
+                    legs.left = (self.rnd() & 0x1F) + 10;
+                }
+                let (_, chest) = self.pose_legs(&mut legs, player2::Bank::Pld);
+                let along = i16::from(self.rnd() & 7) + 10;
+                let left = legs.left;
+                legs.left = left.wrapping_sub(1);
+                if left == 0 {
+                    legs.state = 2;
+                }
+                Some((along, chest))
+            }
+            2 | 3 => {
+                if legs.state == 2 {
+                    (legs.clip, legs.frame, legs.hokan, legs.state) = (1, 0, 7, 3);
+                }
+                let (ended, chest) = self.pose_legs(&mut legs, player2::Bank::Weapon);
+                legs.state += u8::from(ended);
+                Some((0x1E, chest))
+            }
+            4 | 5 => {
+                if legs.state == 4 {
+                    // `Be_flg |= 0x40`: the waist stays where it was drawn.
+                    if let Some(matrix) = self.z.drawn_part(WAIST_PART) {
+                        self.z.loose.push(LoosePart {
+                            part: WAIST_PART as u8,
+                            matrix,
+                            angles: [0; 3],
+                        });
+                    }
+                    (legs.clip, legs.frame, legs.hokan, legs.state) = (0x16, 0, 7, 5);
+                    legs.left = (self.rnd() & 0x1F) + 10;
+                    if self.rnd() & 1 != 0 {
+                        legs.state = 8;
+                        self.z.legs = Some(legs);
+                        return;
+                    }
+                }
+                let (ended, _) = self.pose_legs(&mut legs, player2::Bank::Weapon);
+                legs.state += u8::from(ended);
+                None
+            }
+            6 | 7 => {
+                if legs.state == 6 {
+                    legs.state = 7;
+                    legs.left = (self.rnd() & 0x1F) + 0x3C;
+                    if self.rnd() & 0xF == 0 {
+                        legs.state = 8;
+                        self.z.legs = Some(legs);
+                        return;
+                    }
+                }
+                self.rest_legs(legs);
+                let left = legs.left;
+                legs.left = left.wrapping_sub(1);
+                if left == 0 {
+                    legs.state = 5;
+                }
+                None
+            }
+            _ => {
+                self.rest_legs(legs);
+                None
+            }
+        };
+        if let Some((along, chest)) = step {
+            let ahead = player2::rot_matrix([0, legs.facing as i16, 0]);
+            for (axis, row) in [(0, ahead[0]), (2, ahead[2])] {
+                waist.t[axis] += (i32::from(row[0]) * i32::from(along)) >> 12;
+            }
+            // The clip's end leaves the turn and the height as they are.
+            if legs.state < 4 {
+                let [pitch, roll] = self.z.tilt.map(|axis| axis as i16);
+                let turn = player2::rot_matrix([pitch, legs.facing as i16, roll]);
+                waist.m = player2::mul_matrix(&turn, &player2::rot_matrix(chest.rotation));
+                // It builds the turn in the body's own `M`, where the water
+                // rings find it, and puts back `Cdir_y` alone.
+                self.work().drawn_turn = Some(turn);
+                waist.t[1] = self.z.vars[ZOMBIE_BLAST_GROUND] + chest.height;
+            }
+            self.z.waist = Some(waist);
+        }
+        // `MulKage` with the body's `Ground`, as the last draw left it.
+        let shown = *self.be_flg & BE_NO_SHADOW == 0;
+        legs.shadow = shown.then_some(self.z.vars[DOG_GROUND]);
+        self.z.legs = Some(legs);
+    }
+
+    /// The legs on the clip's first frame.
+    fn rest_legs(&mut self, legs: TornLegs) {
+        let mut still = TornLegs {
+            frame: 0,
+            hokan: 0,
+            ..legs
+        };
+        self.pose_legs(&mut still, player2::Bank::Weapon);
+    }
+
+    /// `J_seq_hokan` with the parts `0x7e` and 0x200 of what they had kept:
+    /// the waist and the legs but for one foot (part 7, which the body's own
+    /// clip poses) take the frame's angles. Whether the clip has ended, and
+    /// what the frame has the chest do.
+    fn pose_legs(&mut self, legs: &mut TornLegs, bank: player2::Bank) -> (bool, LegsChest) {
+        let (clips, keyframes) = self.mover.tick.banks.get(bank);
+        let frames = clips.get(usize::from(legs.clip)).map(|clip| &clip.frames);
+        let pose = frames
+            .and_then(|frames| frames.get(usize::from(legs.frame)))
+            .and_then(|frame| keyframes.get(usize::from(frame.keyframe)));
+        let (Some(frames), Some(pose)) = (frames, pose) else {
+            return (true, LegsChest::default());
+        };
+        let rotations = (WAIST_PART..=6)
+            .filter_map(|part| Some((part, *pose.rotations.get(part)?)))
+            .collect();
+        let kept = if legs.hokan == 0 { 0 } else { 0x200 };
+        self.mover.player.anim.pose_over(rotations, kept);
+        // A blend counts down once for each part.
+        if legs.hokan != 0 {
+            legs.hokan = legs.hokan.wrapping_sub(pose.rotations.len() as u8);
+        }
+        let chest = LegsChest {
+            rotation: pose.rotations.first().copied().unwrap_or_default(),
+            height: (i32::from(pose.offset[1]) * self.mover.player.anim.y_scale) >> 12,
+        };
+        legs.frame = legs.frame.wrapping_add(1);
+        let ended = usize::from(legs.frame) >= frames.len();
+        if ended {
+            legs.frame = 0;
+        }
+        (ended, chest)
     }
 
     /// `Em_33`, which leaves the rest to its script: unless the room is
@@ -3491,17 +3762,13 @@ impl Em<'_, '_, '_> {
         if self.z.damage_cnt & 0x7F != 0 {
             self.z.damage_cnt -= 1;
         }
-        self.work().lean = 0;
-        self.work().lean_yaw = 0;
+        self.work().lean = [0; 3];
         self.script();
         self.pull_arm();
-        // `Em_Zombie` rings the water before `FUN_0045b870`'s bounces draw
-        // `Rnd`. Between the routine and the rings the original also runs
-        // `Rot_neck_em`, which neither reads nor draws for them, and
-        // `FUN_0045b330`, which isn't ported: it works and draws `Rnd` only
-        // with `+0x21a`'s bit 1, which no zombie code sets (`Em10_Init`
-        // clears the word; only other ids' routines, `0x468e20`, `0x485250`
-        // and `0x4a0640`, set the bit on their own works).
+        // `Em_Zombie` runs `Rot_neck_em` first, which neither reads nor draws
+        // `Rnd` for what follows it here.
+        self.walk_legs();
+        // It rings the water before `FUN_0045b870`'s bounces draw `Rnd`.
         self.water_rings();
         let kicked = self.z.flags & FLAG_HEAD_LEFT != 0;
         self.kicked_head();
@@ -5018,6 +5285,7 @@ mod tests {
         let left: Vec<u8> = zombie.loose.iter().map(|loose| loose.part).collect();
         assert_eq!(left, [4]);
         // `Init_Parts_work`, for a work taken again.
+        zombie.leave_legs([0; 3], 0);
         zombie.shadow_half = Some(640);
         zombie.shadow_color = Some(0xC8_20C8);
         zombie.shadow_half_z = Some(540);
@@ -5031,6 +5299,7 @@ mod tests {
         assert_eq!((zombie.shadow_half, zombie.shadow_half_z), (None, None));
         assert_eq!((zombie.shadow_color, zombie.shadow_place), (None, None));
         assert!(!zombie.shadow_off && zombie.kage_pos.is_none() && zombie.drawn.is_empty());
+        assert_eq!((zombie.waist, zombie.legs), (None, None));
     }
 
     /// `Init_Parts_work` puts 1 in a part's `Be_flg` and 0 in its `+0x98` to

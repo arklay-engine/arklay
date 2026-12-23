@@ -66,6 +66,8 @@ pub enum Key {
     Companion(usize),
     /// The Tyrant scratch draw `n` of entity slot `slot`.
     Tyrant(usize, usize),
+    /// The legs RE 2's enemy slot `n` left behind, torn in two.
+    TornLegs(usize),
 }
 
 /// A shadow's tweened placement.

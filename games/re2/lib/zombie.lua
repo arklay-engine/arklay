@@ -20,6 +20,10 @@ local RISE_SIDE <const> = 11 -- `+0x230`: which way up it's lying.
 local FLAME_HITS <const> = 12 -- `+0x23a`: the flamethrower's hits so far.
 local TICKS <const> = 13 -- `+0x236`: the ticks `Em_Zombie` has run it for.
 local FLOAT <const> = 14 -- `+0x238`: how far a body in the water is through its rise, or its bob.
+-- `Super_vector`: how far `Em10Dm02` has the chest turned at the waist.
+local BEND_X <const> = 15
+local BEND_Y <const> = 16
+local BEND_Z <const> = 17
 
 -- The motion tables.
 local PLD <const> = 0
@@ -41,6 +45,7 @@ local BE_LOW <const> = 0x4000000
 local BE_HIGH <const> = 0x8000000
 
 -- The word at `+0x21a`.
+local FLAG_LEGS_WALK <const> = 1 -- Torn in two, its legs walk on (`FUN_0045b330`, zombie2.rs).
 local FLAG_DOWN <const> = 2
 local FLAG_FACE_DOWN <const> = 4
 local FLAG_THROWN <const> = 8
@@ -1033,7 +1038,33 @@ local function die_thrown(e)
     end
 end
 
--- `Em10Dm02`: thrown back off its feet, to land crawling.
+-- `Em10Dm02`'s bend at the waist by its clip's frame, `Timer3` and `Timer0`
+-- counting the steps up and down.
+local function dm02_bend(e, count)
+    local step = e:timer(3)
+    local yaw = i16(e:timer(0))
+    if count < 10 then
+        e:set_var(BEND_X, i16(e:var(BEND_X) - step * 0x10))
+        e:set_var(BEND_Y, 0)
+        e:set_var(BEND_Z, i16(e:var(BEND_Z) + step * 0x18))
+        e:set_timer(3, step + 1)
+    elseif count > 10 and count < 0x1E then
+        e:set_var(BEND_X, i16(e:var(BEND_X) + step * 8))
+        e:set_var(BEND_Y, i16(e:var(BEND_Y) - yaw * 2))
+        e:set_var(BEND_Z, i16(e:var(BEND_Z) - step * 2))
+        e:set_timer(3, step - 1)
+        e:set_timer(0, yaw + 1)
+    elseif count > 0x1E and count < 0x32 then
+        e:set_var(BEND_X, i16(e:var(BEND_X) - step * 4))
+        e:set_var(BEND_Y, i16(e:var(BEND_Y) + yaw * 2))
+        e:set_var(BEND_Z, i16(e:var(BEND_Z) - step * 2))
+        e:set_timer(3, step + 1)
+        e:set_timer(0, yaw - 1)
+    end
+end
+
+-- `Em10Dm02`: thrown back off its feet and torn in two at the waist. The top
+-- half lands crawling and leaves its legs behind.
 local function dm02(e)
     local blast = e:var(BLAST)
     if blast == 1 then
@@ -1065,6 +1096,9 @@ local function dm02(e)
         e:set_routine(2, 1)
         e:set_timer(0, 0)
         e:set_timer(3, 0)
+        e:set_var(BEND_X, 0)
+        e:set_var(BEND_Y, 0)
+        e:set_var(BEND_Z, 0)
         e:set_speed(back and 100 or -250, 0, 0)
         e:add_speed_xz()
         blood(e, 0, 6000, rnd_dir(e), 0, 0, 0, 0)
@@ -1084,8 +1118,11 @@ local function dm02(e)
     elseif routine == 2 then
         drop_flag(e, FLAG_FACE_DOWN)
         free_damage(e)
+        -- The crawl's clip blends in from the chest on its side.
+        e:set_old_root_y(-200)
+        e:set_part_rot(0, 0, 0, 0x400)
         e:set_pos_y(e:var(BLAST_GROUND))
-        raise_flag(e, 1)
+        raise_flag(e, FLAG_LEGS_WALK)
         if e:routine(0) == 3 then
             e:set_life(10)
         end
@@ -1107,6 +1144,11 @@ local function dm02(e)
         local x, y, z = e:speed()
         blood(e, 0, size, dir, 0, x, y, z)
     end
+    -- The tick the clip ends on keeps the last bend, and the legs stay.
+    if e:routine(2) == 1 then
+        dm02_bend(e, count)
+    end
+    e:set_lean(e:var(BEND_Z), e:var(BEND_Y), e:var(BEND_X))
     if e:routine(2) ~= 1 then
         return
     end
@@ -1117,6 +1159,7 @@ local function dm02(e)
         e:sound(9)
     end
     if count > 0x13 then
+        e:hold_waist(e:var(BLAST_GROUND), count == 0x14)
         dm02_bounce(e, count)
     end
 end
@@ -3093,7 +3136,7 @@ local function mv_rise_again(e, v)
         e:set_skin(e:rnd() % 3 + 1)
     end
     e:set_hidden_parts(1 << 0xF | 1 << 0x10)
-    e:reset_part_colours()
+    e:reset_parts()
 end
 
 -- `FUN_00455620`: the vomit (`Esp_call` of kind 0xA on the head, part 8) and

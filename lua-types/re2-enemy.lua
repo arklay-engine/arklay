@@ -437,6 +437,11 @@ function Re2EnemyApi:scenario() end
 ---@return integer y
 function Re2EnemyApi:root_y() end
 
+---Write the root height the next clip step blends from (part 0's `Old_y`), in
+---place of the last pose's.
+---@param y integer Truncated to 16 bits.
+function Re2EnemyApi:set_old_root_y(y) end
+
 ---Where a part hangs from its parent (`pSin_parts_ptr[part].Pos`): the
 ---skeleton's place, or the one `e:set_part_offset` or a morph put there.
 ---@param part integer The part index.
@@ -700,12 +705,20 @@ function Re2EnemyApi:set_tilt(pitch, roll) end
 function Re2EnemyApi:set_size(size) end
 
 ---How far a hit has the body leaning: the extra roll `Em10Dm00` gives the
----first part and takes from the second, with `yaw` a turn about y in the
----same `RotMatrix` (the second part takes its transpose). The engine clears
----both before a zombie's `update`.
+---first part and takes from the second, with `yaw` a turn about y and `pitch`
+---one about x in the same `RotMatrix` (the second part takes its transpose).
+---The engine clears them before a zombie's `update`.
 ---@param lean integer Truncated to 16 bits.
 ---@param yaw? integer Truncated to 16 bits; 0 if left out.
-function Re2EnemyApi:set_lean(lean, yaw) end
+---@param pitch? integer Truncated to 16 bits; 0 if left out.
+function Re2EnemyApi:set_lean(lean, yaw, pitch) end
+
+---Take the body's waist and legs (parts 1 to 7) off its chest, as `Em10Dm02`
+---does as it tears a zombie in two: they turn with the chest, at its height
+---over `floor`, each time this is called, and stay where they are after.
+---@param floor integer The floor's height.
+---@param torn boolean Whether this is the tick it tears on, which gives them the body's place.
+function Re2EnemyApi:hold_waist(floor, torn) end
 
 -- # Geometry
 
@@ -1221,8 +1234,10 @@ function Re2EnemyApi:burn_parts() end
 ---`0x10101`, until the first part's red is `0x10`.
 function Re2EnemyApi:char_parts() end
 
----`FUN_004c1620`'s reset of every part's `Poly_rgb` to `0x808080`.
-function Re2EnemyApi:reset_part_colours() end
+---`FUN_004c1620`'s reset of every part, with the `Be_flg` of 1 `FUN_00455170`
+---gives each: its `Poly_rgb` is `0x808080` again, and it is on the body, a torn
+---waist and its legs included. `set_hidden_parts` says which are drawn.
+function Re2EnemyApi:reset_parts() end
 
 ---Set one part's `Poly_rgb` (`0xBBGGRR`, `0x808080` unlit).
 ---@param part integer

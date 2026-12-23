@@ -7227,6 +7227,47 @@ pub(crate) mod tests {
         assert!(written(0x10, 0).is_empty(), "out of the water");
     }
 
+    /// `FUN_0045b330` builds the body's own `M` at the turn its torn legs walk
+    /// by, which `FUN_0045bb80`'s `CompM` for the rings then finds instead of
+    /// the last draw's.
+    #[test]
+    fn a_torn_zombies_rings_go_the_way_its_legs_walk() {
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let turned = |torn: bool| {
+            let mut body = sherry(0);
+            body.id = 0x10;
+            body.model = 0x10;
+            body.partner = None;
+            body.body.angle = 0x400;
+            body.work.routine = [1, 0, 0, 0];
+            body.work.bank = player2::Bank::Pld;
+            body.work.drawn_turn = Some(player2::rot_matrix([0; 3]));
+            (body.work.water, body.work.move_cnt, body.work.spd[0]) = (-100, 1, 11);
+            let mut zombie = crate::zombie2::Zombie::default();
+            if torn {
+                zombie.leave_legs([0; 3], 0x200);
+            }
+            zombie.keep_draw();
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![None, None];
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                None,
+                &mut body,
+                &mut zombie,
+                1,
+                &posable_model(),
+                false,
+                false,
+            );
+            zombie.last_draw(0).unwrap().m
+        };
+        assert_eq!(turned(false), player2::rot_matrix([0; 3]));
+        assert_eq!(turned(true), player2::rot_matrix([0, 0x200, 0]));
+    }
+
     /// The ivy bleeds (`FUN_00488570`) from its parts' `Workm`s, which are the
     /// last draw's until `FUN_004886f0` composes nine of them for its vines.
     #[test]
@@ -7276,6 +7317,190 @@ pub(crate) mod tests {
         end";
         tick_of_id(0x2E, script, &mut zombie);
         assert_eq!(zombie.vars()[40], 0);
+    }
+
+    /// `Em10Dm02` hangs the waist (part 1) from a matrix of the body's own:
+    /// the body's turn with the chest's under it, the chest's height over the
+    /// floor, and the place the body tore at. Later calls turn and lower it
+    /// where it is, and with none it stays as the chest goes.
+    #[test]
+    fn a_torn_bodys_waist_stays_where_it_tore() {
+        let mut zombie = crate::zombie2::Zombie::default();
+        let mut culled = Vec::new();
+        let mut places = |script: &str| {
+            let script = format!("function update(e) {script} end");
+            let mut game = GameState::default();
+            let work = tick_on(&mut game, 0x10, &script, &mut zombie, &posable_model());
+            culled.push(work.own_view_parts);
+            let waist = zombie.torn_waist().map(|(part, at)| (part, at.t));
+            let [chest, drawn] = [0, 1].map(|part| zombie.drawn_part(part).unwrap());
+            (chest.t, drawn, waist.map(|(part, _)| part))
+        };
+        let (chest, whole, waist) = places("e:set_pos(300, 0, 400)");
+        assert_eq!((chest[0], chest[2], waist), (300, 400, None));
+        let hangs = whole.t[1] - chest[1];
+        let (chest, torn, waist) = places("e:set_pos(300, 0, 400) e:hold_waist(50, true)");
+        assert_eq!(waist, Some(1));
+        assert_eq!(torn.t, [300, chest[1] + 50 + hangs, 400]);
+        let (chest, held, _) = places("e:set_pos(900, -70, 400) e:hold_waist(50, false)");
+        assert_eq!((chest[0], held.t), (900, torn.t));
+        // A quarter turn about z brings the part under the chest beside it.
+        let (_, bent, _) =
+            places("e:set_pos(900, 0, 400) e:set_lean(1024, 0, 0) e:hold_waist(50, false)");
+        assert_eq!((bent.t[0] - 300).abs(), hangs.abs());
+        let (chest, left, _) = places("e:set_pos(2000, 0, 2000)");
+        assert_eq!((chest[0], left.t), (2000, bent.t));
+        // `FUN_00455170` has every part of one it starts again on the body.
+        let (.., waist) = places("e:hold_waist(50, false) e:reset_parts()");
+        assert_eq!(waist, None);
+        // `Be_flg |= 0x9000` on the waist and the legs, each tick it holds them.
+        assert_eq!(culled, [0, 0xFE, 0xFE, 0xFE, 0, 0]);
+    }
+
+    /// `MulKage` runs in the torn legs' move, before `Game_loop` finds the
+    /// body's `Ground` for this draw: their shadow lies where the draw before
+    /// left it, stays on a tick the enemies are stopped, and `Be_flg`'s 0x400
+    /// hides it.
+    #[test]
+    fn torn_legs_shadow_is_on_the_last_draws_ground() {
+        let mut game = GameState::default();
+        let mut box_ = crate::objects::ObjectRecord {
+            pos: [1500, 0, 1500],
+            be_flg: 1,
+            atd2: crate::objects::ObjectAtd {
+                ofs: [0, 0, 0],
+                at_w: 300,
+                at_h: 900,
+                at_d: 300,
+            },
+            ..Default::default()
+        };
+        box_.set_ofs();
+        let top = crate::objects::object_top(&box_);
+        assert_ne!(top, 0);
+        game.objects.records = vec![box_];
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.leave_legs([700, 5, 800], 0x200);
+        let on = "function update(e) e:set_flags(1) end";
+        let mut tick = |part0: i32, script: &str, stop: bool| {
+            game.re2.set_enemies_stopped(stop);
+            for part in zombie.drawn.iter_mut().flatten() {
+                part.t = [part0, top, 1500];
+            }
+            tick_on(&mut game, 0x10, script, &mut zombie, &posable_model());
+            zombie.legs_shadow().map(|(at, ..)| at[1])
+        };
+        // The chest is drawn on the box once, by the first tick's draw.
+        assert_eq!(tick(1500, on, false), Some(0));
+        assert_eq!(tick(5000, on, false), Some(top));
+        assert_eq!(tick(5000, on, true), Some(top));
+        // They fall, and a draw has them lie still, which is a return before
+        // `MulKage`.
+        assert_eq!(tick(5000, on, false), Some(top));
+        assert_eq!(tick(5000, on, false), Some(0));
+        let hidden = "function update(e) e:set_flags(1) e:set_be_flg(0x401) end";
+        assert_eq!(tick(5000, hidden, false), None);
+    }
+
+    /// `FUN_0045B330`: the legs a torn body leaves walk on by the clip it
+    /// walked by, trip and fall, and lie there kicking until a draw stops
+    /// them, each state drawing `Rnd` as the original's does.
+    #[test]
+    fn torn_legs_walk_on_and_fall() {
+        use crate::model::ClipFrame;
+        use crate::player2::Matrix;
+        let mut model = posable_model();
+        let frame = |keyframe| ClipFrame {
+            keyframe,
+            ..ClipFrame::default()
+        };
+        let of = |frames: usize| Clip {
+            frames: vec![frame(0); frames],
+        };
+        let mut clips = vec![of(1); 0x17];
+        (clips[1], clips[0x16]) = (of(3), of(4));
+        model.banks.push(crate::model::AnimBank {
+            keyframes: vec![Keyframe {
+                offset: [0, -300, 0],
+                vertex: [0; 3],
+                rotations: vec![[0x100, 0, 0]; 15],
+            }],
+            clips,
+        });
+        // Which way each ends: kicking on, still as it falls, still after a rest.
+        let mut ends = [0; 3];
+        for seed in [1, 3, 18] {
+            let mut game = GameState::default();
+            for _ in 0..seed {
+                game.re2.rnd.draw();
+            }
+            let mut rnd = game.re2.rnd;
+            let mut zombie = crate::zombie2::Zombie::default();
+            let at = |t| Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t,
+            };
+            zombie.waist = Some(at([0, 0, 0]));
+            zombie.drawn = vec![Some(at([1000, 7, 2000])); 15];
+            let mut tick = |game: &mut GameState| {
+                let script = "function update(e) e:set_flags(1) e:set_var(6, 50) end";
+                tick_on(game, 0x10, script, &mut zombie, &model);
+                (
+                    zombie.waist.unwrap(),
+                    zombie.legs_shadow().unwrap().2,
+                    [6, 7].map(|part| zombie.pose_tree.local(part).unwrap().m),
+                    zombie.drawn_part(1).unwrap(),
+                )
+            };
+            // The walk, a tick more than its count, from where it was drawn.
+            let mut x = 1000;
+            for _ in 0..=(rnd.draw() & 0x1F) + 10 {
+                x += i32::from(rnd.draw() & 7) + 10;
+                let (waist, ..) = tick(&mut game);
+                assert_eq!(waist, at([x, 50, 2000]));
+                assert_eq!(game.re2.rnd, rnd);
+            }
+            // The trip, 30 a tick, whose last tick only moves them.
+            for _ in 0..3 {
+                x += 30;
+                let (waist, color, [leg, foot], _) = tick(&mut game);
+                assert_eq!((waist.t[0], color), (x, crate::shadow::PLAYER_COLOR));
+                assert_eq!(waist.t[1], 50 - 300);
+                assert_eq!(waist.m, crate::player2::rot_matrix([0x100, 0, 0]));
+                assert_eq!(leg, crate::player2::rot_matrix([0xE0, 0, 0]));
+                assert_eq!(foot, crate::player2::rot_matrix([0; 3]));
+            }
+            let fell = tick(&mut game);
+            let lies = fell.3;
+            assert_eq!((fell.0.t[0], fell.1), (x, crate::zombie2::POOL_COLOR));
+            // Where they lie they stay, whatever the draws say of the kicks.
+            rnd.draw();
+            let mut still = rnd.draw() & 1 != 0;
+            let mut end = if still { 1 } else { 0 };
+            let (mut clip, mut rest) = (3, 0u8);
+            for _ in 0..200 {
+                assert_eq!(game.re2.rnd, rnd);
+                assert_eq!(tick(&mut game).3, lies);
+                if still {
+                    continue;
+                }
+                if clip > 0 {
+                    clip -= 1;
+                    continue;
+                }
+                if rest == 0 {
+                    rest = (rnd.draw() & 0x1F) + 0x3C + 1;
+                    still = rnd.draw() & 0xF == 0;
+                    end = if still { 2 } else { 0 };
+                }
+                if !still {
+                    rest -= 1;
+                    clip = if rest == 0 { 4 } else { 0 };
+                }
+            }
+            ends[end] += 1;
+        }
+        assert_eq!(ends, [1; 3]);
     }
 
     /// The tongue's shapes are `Em_22`'s own and `Em_24`'s own.
@@ -7408,6 +7633,17 @@ pub(crate) mod tests {
 
     /// [`tick_of_id`] in a game of the test's own.
     fn tick_in(game: &mut GameState, id: u8, script: &str, zombie: &mut crate::zombie2::Zombie) {
+        tick_on(game, id, script, zombie, &posable_model());
+    }
+
+    /// [`tick_in`] on a model of the test's own.
+    fn tick_on(
+        game: &mut GameState,
+        id: u8,
+        script: &str,
+        zombie: &mut crate::zombie2::Zombie,
+        model: &Emd,
+    ) -> player2::Work {
         let mut writer = crate::pack::PackWriter::new();
         writer
             .add(
@@ -7432,10 +7668,11 @@ pub(crate) mod tests {
             &mut body,
             zombie,
             1,
-            &posable_model(),
+            model,
             false,
             false,
         );
+        body.work
     }
 
     /// `Em_25`'s `Neck_no` 8 is where this tick's draw leaves it, after the

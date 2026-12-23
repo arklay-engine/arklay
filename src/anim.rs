@@ -493,6 +493,15 @@ enum PoseStep {
     /// A behaviour adding to joint rotations on top of the posed joints
     /// (the hound's neck turn), as `(joint, delta)` pairs.
     Rotate(Vec<(usize, [i16; 3])>),
+    /// A behaviour writing the root height the next blend starts from
+    /// (part 0's `Old_y`, `+0x3a`).
+    OldHeight(i16),
+    /// Another clip's rotations written over some joints of the posed ones,
+    /// `kept` of 0x1000 of what they had staying (`J_seq_hokan`).
+    Over {
+        rotations: Vec<(usize, [i16; 3])>,
+        kept: u16,
+    },
 }
 
 /// Clip playback state. One `update` is one 30 Hz tick.
@@ -592,7 +601,22 @@ impl AnimPlayer {
     pub fn forget_pending_keyframes(&mut self) {
         self.pending_pose
             .get_mut()
-            .retain(|step| matches!(step, PoseStep::Rotate(_)));
+            .retain(|step| !matches!(step, PoseStep::Keyframe { .. }));
+    }
+
+    /// Write the root height the next step's blend starts from, scaled as the
+    /// body is (part 0's `Old_y`).
+    pub fn set_old_height(&mut self, y: i16) {
+        self.pending_pose.get_mut().push(PoseStep::OldHeight(y));
+    }
+
+    /// Pose some joints by `rotations`, another clip's, over what this tick's
+    /// consume wrote and `kept` of 0x1000 of it staying: RE 2's
+    /// `J_seq_hokan`, whose joints the next blend starts from too.
+    pub fn pose_over(&mut self, rotations: Vec<(usize, [i16; 3])>, kept: u16) {
+        self.pending_pose
+            .get_mut()
+            .push(PoseStep::Over { rotations, kept });
     }
 
     /// Add `deltas` to the rotations of the posed joints, on top of whatever
@@ -750,6 +774,25 @@ impl AnimPlayer {
                             for (axis, delta) in rotation.iter_mut().zip(delta) {
                                 *axis = axis.wrapping_add(delta);
                             }
+                        }
+                    }
+                    continue;
+                }
+                PoseStep::OldHeight(y) => {
+                    pose.get_or_insert_with(|| current.clone()).offset[1] = y;
+                    if self.y_scale != 0x1000 {
+                        self.scaled_y.set(Some(y));
+                    }
+                    continue;
+                }
+                PoseStep::Over { rotations, kept } => {
+                    let posed = pose.get_or_insert_with(|| current.clone());
+                    for (joint, target) in rotations {
+                        if let Some(rotation) = posed.rotations.get_mut(joint) {
+                            *rotation = match i32::from(kept) {
+                                0 => target,
+                                kept => blend_rotation_re2(*rotation, target, kept),
+                            };
                         }
                     }
                     continue;
@@ -932,22 +975,16 @@ pub fn blend_keyframes_re2(
     step: u16,
 ) -> model::Keyframe {
     let kept = i32::from(blend) * i32::from(step);
-    let rest = 0x1000 - kept;
-    let mix = |cur: i32, tgt: i32| (mul_div_12(cur, kept) + mul_div_12(tgt, rest)) as i16;
+    let mix = |cur: i32, tgt: i32| mix_re2(cur, tgt, kept);
     let count = current.rotations.len().max(target.rotations.len());
     let rotations = (0..count)
         .map(|joint| {
-            std::array::from_fn(|axis| {
-                let cur = current.rotations.get(joint).map_or(0, |r| r[axis]);
-                let cur = i32::from(cur) & 0x0FFF;
-                let tgt = target.rotations.get(joint).map_or(0, |r| r[axis]);
-                let mut tgt = i32::from(tgt);
-                let diff = (tgt - cur + 0x800) as u32;
-                if diff > 0x1000 {
-                    tgt += if diff & 0x8000 == 0 { -0x1000 } else { 0x1000 };
-                }
-                mix(cur, tgt)
-            })
+            let of = |pose: &model::Keyframe| pose.rotations.get(joint).copied();
+            blend_rotation_re2(
+                of(current).unwrap_or_default(),
+                of(target).unwrap_or_default(),
+                kept,
+            )
         })
         .collect();
     model::Keyframe {
@@ -960,6 +997,25 @@ pub fn blend_keyframes_re2(
         vertex: target.vertex,
         rotations,
     }
+}
+
+/// `LoadAverage12` of one word: `kept` of 0x1000 of the old one.
+fn mix_re2(current: i32, target: i32, kept: i32) -> i16 {
+    (mul_div_12(current, kept) + mul_div_12(target, 0x1000 - kept)) as i16
+}
+
+/// One joint's angles eased toward `target`'s the short way round, as `J_seq`
+/// and `J_seq_hokan` do it.
+fn blend_rotation_re2(current: [i16; 3], target: [i16; 3], kept: i32) -> [i16; 3] {
+    std::array::from_fn(|axis| {
+        let cur = i32::from(current[axis]) & 0x0FFF;
+        let mut tgt = i32::from(target[axis]);
+        let diff = (tgt - cur + 0x800) as u32;
+        if diff > 0x1000 {
+            tgt += if diff & 0x8000 == 0 { -0x1000 } else { 0x1000 };
+        }
+        mix_re2(cur, tgt, kept)
+    })
 }
 
 /// `MulDiv(value, weight, 0x1000)`, which rounds halves away from zero.
@@ -1108,6 +1164,89 @@ mod tests {
         assert_eq!(anim.scaled_root_y(-1000, 0x1000), -750);
         anim.fold_scaled_y(None, &keyframe(-1000), 0, 0);
         assert_eq!(anim.scaled_root_y(-1000, 0x1000), -1000);
+    }
+
+    /// `Em10Dm02` writes part 0's `Old_y` (-200) before the crawl's clip, so
+    /// `J_seq` blends up from there and not from the last pose, on a body with
+    /// a height scale too.
+    #[test]
+    fn a_written_old_height_is_what_the_next_blend_starts_from() {
+        let keyframe = |y| Keyframe {
+            offset: [0, y, 0],
+            vertex: [0; 3],
+            rotations: vec![[0; 3]],
+        };
+        let keyframes = [keyframe(-2000), keyframe(-1000)];
+        for scale in [0x1000, 0x800] {
+            let mut anim = AnimPlayer::new(0);
+            anim.re2_blend = true;
+            anim.y_scale = scale;
+            let height = |anim: &AnimPlayer| {
+                let pose = anim
+                    .pose_keyframe(&[timing_clip(&[1])], &keyframes)
+                    .unwrap();
+                anim.scaled_root_y(pose.offset[1], scale)
+            };
+            let step = |anim: &mut AnimPlayer, keyframe, blend| {
+                anim.pending_pose.get_mut().push(PoseStep::Keyframe {
+                    keyframe,
+                    blend,
+                    step: 0x100,
+                    held: 0,
+                });
+            };
+            step(&mut anim, 0, 0);
+            assert_eq!(i32::from(height(&anim)), (-2000 * scale) >> 12);
+            anim.set_old_height(-200);
+            step(&mut anim, 1, 0xF);
+            let new = (-1000 * scale) >> 12;
+            let blended = (-200 * 0xF00 + new * 0x100) >> 12;
+            assert!(
+                (i32::from(height(&anim)) - blended).abs() <= 1,
+                "{scale:#x}"
+            );
+        }
+    }
+
+    /// `J_seq_hokan` (`0x4C21C0`) writes a few joints' angles over the clip's,
+    /// eased the short way round, and the clip's next blend starts from them.
+    #[test]
+    fn another_clips_joints_are_posed_over_this_ones() {
+        let keyframes = [[100, 0, 0], [500, 0, 0]].map(|turn| Keyframe {
+            offset: [0; 3],
+            vertex: [0; 3],
+            rotations: vec![turn; 3],
+        });
+        let mut anim = AnimPlayer::new(0);
+        anim.re2_blend = true;
+        let turns = |anim: &AnimPlayer| {
+            let pose = anim.pose_keyframe(&[timing_clip(&[1])], &keyframes);
+            pose.unwrap()
+                .rotations
+                .iter()
+                .map(|r| r[0])
+                .collect::<Vec<_>>()
+        };
+        let step = |anim: &mut AnimPlayer, keyframe, blend| {
+            anim.pending_pose.get_mut().push(PoseStep::Keyframe {
+                keyframe,
+                blend,
+                step: 0x100,
+                held: 0,
+            });
+        };
+        step(&mut anim, 0, 0);
+        anim.pose_over(vec![(1, [900, 0, 0])], 0x200);
+        // Both halves round up: 12.5 and 787.5.
+        assert_eq!(turns(&anim), [100, 13 + 788, 100]);
+        anim.pose_over(vec![(1, [900, 0, 0]), (2, [0xF00, 0, 0])], 0);
+        assert_eq!(turns(&anim), [100, 900, 0xF00]);
+        step(&mut anim, 1, 8);
+        assert_eq!(turns(&anim)[..2], [300, 700]);
+        // From 0xF00 to 0x100 is up through 0, not down.
+        anim.pose_over(vec![(2, [0xF00, 0, 0])], 0);
+        anim.pose_over(vec![(2, [0x100, 0, 0])], 0x800);
+        assert_eq!(turns(&anim)[2], 0x1000);
     }
 
     #[test]

@@ -1005,8 +1005,12 @@ impl UserData for Api {
             crate::zombie2::char_parts(&mut e.em().work().part_rgb);
             Ok(())
         });
-        methods.add_method_mut("reset_part_colours", |_, e, ()| {
-            e.em().work().part_rgb = [player2::DEFAULT_PART_RGB; 32];
+        methods.add_method_mut("reset_parts", |_, e, ()| {
+            let em = e.em();
+            em.z.start_parts_again();
+            let work = em.work();
+            work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
+            (work.unseen_parts, work.own_view_parts) = (0, 0);
             Ok(())
         });
         // One part's `Poly_rgb`.
@@ -1130,9 +1134,16 @@ impl UserData for Api {
             e.em().work().neck.flags = flags as _;
             Ok(())
         });
-        methods.add_method_mut("set_lean", |_, e, (lean, yaw): (i64, Option<i64>)| {
-            e.em().work().lean = lean as i16;
-            e.em().work().lean_yaw = yaw.unwrap_or(0) as i16;
+        methods.add_method_mut(
+            "set_lean",
+            |_, e, (roll, yaw, pitch): (i64, Option<i64>, Option<i64>)| {
+                let by = [pitch.unwrap_or(0), yaw.unwrap_or(0), roll];
+                e.em().work().lean = by.map(|axis| axis as i16);
+                Ok(())
+            },
+        );
+        methods.add_method_mut("hold_waist", |_, e, (floor, torn): (i32, bool)| {
+            e.em().hold_waist(floor, torn);
             Ok(())
         });
         methods.add_method_mut("set_sce_flg", |_, e, flags: i64| {
@@ -1325,6 +1336,10 @@ impl UserData for Api {
         });
         methods.add_method_mut("now_seq", |_, e, ()| Ok(e.em().mover.now_seq()));
         methods.add_method_mut("root_y", |_, e, ()| Ok(e.em().mover.root_y()));
+        methods.add_method_mut("set_old_root_y", |_, e, y: i64| {
+            e.em().mover.player.anim.set_old_height(y as i16);
+            Ok(())
+        });
         methods.add_method_mut("foot_position", |_, e, ()| {
             Ok(e.em()
                 .mover
@@ -4123,6 +4138,89 @@ mod tests {
         .unwrap();
         let leans: Vec<Vec<i64>> = lua.globals().get("LEANS").unwrap();
         assert_eq!(leans, [vec![0, 300], vec![-0x18 * 8, 0]]);
+    }
+
+    /// `Em10Dm02` from `0x45719D` on: while its clip runs, the chest turns at
+    /// the waist by `Super_vector`, whose steps are `Timer3`'s and `Timer0`'s,
+    /// and from frame 0x14 the waist is off the chest. The tick the clip ends
+    /// on turns it by the last vector once more.
+    #[test]
+    fn a_shotgun_bends_a_zombie_and_tears_it_at_the_waist() {
+        let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+        let library = include_str!("../../games/re2/lib/zombie.lua");
+        lua.load(format!(
+            "local w = {{ r = {{ [0] = 2, 7, 0, 0 }}, vars = {{}}, timers = {{}}, count = 0, y = 0 }}
+             LEANS, WAIST = {{}}, {{}}
+             local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
+             function e:routine(i) return w.r[i] end
+             function e:set_routine(i, v) w.r[i] = v end
+             function e:routines(a, b, c, d) w.r = {{ [0] = a, b, c, d }} end
+             function e:var(i) return w.vars[i] or 0 end
+             function e:set_var(i, v) w.vars[i] = v end
+             function e:timer(i) return w.timers[i] or 0 end
+             function e:set_timer(i, v) w.timers[i] = v end
+             function e:damage_no() return 1 end
+             function e:shot_high() return false end
+             function e:partner() return false end
+             function e:pos() return 0, w.y, 0 end
+             function e:set_pos_y(y) w.y = y end
+             function e:move_cnt() return w.count end
+             function e:joint_bank() w.count = (w.count + 1) % 0x35 return w.count == 0 and 1 or 0 end
+             function e:step(ended) w.r[2] = w.r[2] + ended end
+             function e:set_lean(...) LEANS[#LEANS + 1] = {{ ... }} end
+             function e:hold_waist(floor, torn) WAIST[#WAIST + 1] = {{ w.count, floor, torn and 1 or 0 }} end
+             function e:set_old_root_y(y) CRAWL = {{ y }} end
+             function e:set_part_rot(...) for _, v in ipairs({{ ... }}) do CRAWL[#CRAWL + 1] = v end end
+             function e:clip(clip, _, hokan) if clip == 5 then CRAWL[#CRAWL + 1] = hokan end end
+             local zombie = (function() {library} end)()
+             function TICK()
+                 zombie.run(e, {{}})
+                 return CRAWL ~= nil
+             end"
+        ))
+        .exec()
+        .unwrap();
+        let tick: mlua::Function = lua.globals().get("TICK").unwrap();
+        let run = || {
+            budget.begin();
+            tick.call::<bool>(()).unwrap()
+        };
+        assert!((0..0x35).all(|_| !run()), "it crawls once the clip is over");
+        assert!(run());
+        // `Super_vector` and the two timers as the original's words step.
+        let ([mut x, mut y, mut z], mut step, mut yaw) = ([0i64; 3], 0, 0);
+        let mut bends = Vec::new();
+        for count in 1..0x35 {
+            match count {
+                1..=9 => {
+                    (x, y, z) = (x - step * 0x10, 0, z + step * 0x18);
+                    step += 1;
+                }
+                11..=0x1D => {
+                    (x, y, z) = (x + step * 8, y - yaw * 2, z - step * 2);
+                    (step, yaw) = (step - 1, yaw + 1);
+                }
+                0x1F..=0x31 => {
+                    (x, y, z) = (x - step * 4, y + yaw * 2, z - step * 2);
+                    (step, yaw) = (step + 1, yaw - 1);
+                }
+                _ => {}
+            }
+            bends.push(vec![z, y, x]);
+        }
+        assert_eq!(bends[8], [36 * 0x18, 0, -36 * 0x10]);
+        bends.push(bends[0x33].clone());
+        let leans: Vec<Vec<i64>> = lua.globals().get("LEANS").unwrap();
+        assert_eq!(leans, bends);
+        let waist: Vec<Vec<i64>> = lua.globals().get("WAIST").unwrap();
+        let held: Vec<Vec<i64>> = (0x14..0x35)
+            .map(|count| vec![count, 0, i64::from(count == 0x14)])
+            .collect();
+        assert_eq!(waist, held);
+        // Then it crawls: part 0's `Old_y` and `Cdir` are written, and clip 5
+        // blends in from them.
+        let crawl: Vec<i64> = lua.globals().get("CRAWL").unwrap();
+        assert_eq!(crawl, [-200, 0, 0, 0, 0x400, 0xF]);
     }
 
     /// The heights of a body lying (`Em10_Scenario`, `Routine_1` 7) in water

@@ -21316,6 +21316,32 @@ fn re2_player_shadow<'a>(
     )
 }
 
+/// The shadow of the legs a zombie in `slot` left behind (`+0x224`), which goes
+/// by their own place, wherever the rest of the body has crawled, on the ground
+/// their move gave it. It was set after the bodies' own.
+fn re2_torn_legs_shadow<'a>(
+    room: &RoomState,
+    character: &crate::scd2::host::Character,
+    slot: usize,
+    tween: &mut tween::Tween,
+    texture: &'a Image,
+) -> Option<render::Shadow<'a>> {
+    let (at, angle, color) = character.zombie.as_ref()?.legs_shadow()?;
+    if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
+        return None;
+    }
+    re2_shadow_on(
+        room,
+        at,
+        angle,
+        crate::zombie2::TORN_LEGS_SHADOW,
+        color,
+        tween::Key::TornLegs(slot),
+        tween,
+        texture,
+    )
+}
+
 /// Whether the original draws the shadow of a character of id `id` at all.
 /// `MulKage` (called from `Game_loop` for every enemy) clears the shadow's
 /// draw bit when `Be_flg` has 0x400: a body in water, or a spider on a wall
@@ -21423,23 +21449,39 @@ fn re2_shadow<'a>(
     body: &player::PlayerState,
     at: [i32; 3],
     probe: [i32; 3],
-    (half_x, half_z): (i32, i32),
+    half: (i32, i32),
     mask: u16,
     color: u32,
     key: tween::Key,
     tween: &mut tween::Tween,
     texture: &'a Image,
 ) -> Option<render::Shadow<'a>> {
-    let pos = at;
-    // `Kage_work_sort`'s `Hit_ck_point4` is on the shadow's own place.
-    room.view_quad()
-        .filter(|zone| zone.contains_signed(pos[0], pos[2]))?;
     let ground = match room.sca.as_ref() {
         Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, 0, mask).height,
-        None => pos[1],
+        None => at[1],
     };
-    let mut shadow_pos = [pos[0], ground, pos[2]];
-    let mut shadow_angle = body.angle;
+    let at = [at[0], ground, at[2]];
+    re2_shadow_on(room, at, body.angle, half, color, key, tween, texture)
+}
+
+/// A shadow at `at`, its own ground included, if `Kage_work_sort` finds it in
+/// the camera's zone.
+#[allow(clippy::too_many_arguments)]
+fn re2_shadow_on<'a>(
+    room: &RoomState,
+    at: [i32; 3],
+    angle: u16,
+    (half_x, half_z): (i32, i32),
+    color: u32,
+    key: tween::Key,
+    tween: &mut tween::Tween,
+    texture: &'a Image,
+) -> Option<render::Shadow<'a>> {
+    // `Kage_work_sort`'s `Hit_ck_point4` is on the shadow's own place.
+    room.view_quad()
+        .filter(|zone| zone.contains_signed(at[0], at[2]))?;
+    let mut shadow_pos = at;
+    let mut shadow_angle = angle;
     tween.shadow(key, &mut shadow_pos, &mut shadow_angle);
     Some(render::Shadow {
         texture,
@@ -27165,6 +27207,14 @@ fn render_frame_on(
             );
             shadow_list.extend(shadow);
         }
+        for (slot, character) in game.re2.characters.0.iter().enumerate() {
+            let character = character.as_deref().filter(|c| c.be_flg & 1 != 0);
+            shadow_list.extend(
+                character.and_then(|character| {
+                    re2_torn_legs_shadow(room, character, slot, tween, texture)
+                }),
+            );
+        }
     } else if let Some(texture) = shadow_texture
         && game.entities[0].shadow_quad
         && shadow::visible(
@@ -27456,6 +27506,9 @@ fn render_frame_on(
                 thrown.chain(loose)
             })
             .collect();
+        // The waist of a body torn in two, likewise, and the legs with it.
+        let waist = character.zombie.as_ref().and_then(|z| z.torn_waist());
+        off.extend(waist.map(|(part, matrix)| (true, part, matrix)));
         off.sort_by_key(|&(_, part, _)| depths.get(usize::from(part)).copied().unwrap_or(0));
         for (loose, part, matrix) in off {
             if local.is_empty() {
@@ -29327,6 +29380,76 @@ mod tests {
         assert!(!shown(0x4001, true, -1), "unseen");
         assert!(shown(1, true, 1));
         assert!(!shown(1, false, -1));
+    }
+
+    /// A zombie torn in two (`Em10Dm02`): the legs have `Be_flg`'s 0x9000, so
+    /// they are drawn, and cast their shadow, while they are in the cut's view
+    /// themselves, whether the chest that crawled off is or isn't.
+    #[test]
+    fn torn_legs_are_drawn_by_their_own_place() {
+        let id = RoomId::parse("1000").unwrap();
+        let mut room = effect_test_room();
+        room.ambient = [4095; 3];
+        // The view quad's near edge is at 0.
+        room.zones[0].corners = [[-3000, 0], [-3000, 3000], [3000, 3000], [3000, 0]];
+        let pack = Pack::from_bytes(PackWriter::new().to_bytes().unwrap()).unwrap();
+        let player_state = player::spawn(id, &room);
+        // Only part 1, the waist, has a mesh.
+        let mut model = synthetic_npc_model();
+        let part = model.mesh.objects[0].clone();
+        model.skeleton = Skeleton {
+            relative: vec![[0; 3]; 2],
+            children: vec![vec![1], Vec::new()],
+        };
+        model.keyframes[0].rotations = vec![[0; 3]; 2];
+        model.mesh.objects = vec![crate::model::TmdObject::default(), part];
+        let mut npc_models = enemy::EntityModelCache::default();
+        npc_models.models.insert((0x10, 0), Arc::new(model));
+        let page = solid_effect_page();
+        let mut seen = |chest: i32, legs: Option<i32>| {
+            let mut game = game::GameState::new(id, &room);
+            game.is_re2_room = true;
+            let mut torn = crate::character2::tests::sherry(0);
+            torn.id = 0x10;
+            torn.model = 0x10;
+            torn.partner = None;
+            torn.body.pos = [0, 0, chest];
+            torn.work.bank = crate::player2::Bank::Pld;
+            let mut zombie = crate::zombie2::Zombie::default();
+            if let Some(z) = legs {
+                // Their shadow is on the ground their move found, not the room's.
+                zombie.leave_legs([0, -20, z], 0);
+                torn.work.own_view_parts = crate::zombie2::LOWER_PARTS;
+            }
+            torn.zombie = Some(zombie);
+            let mut tween = tween::Tween::default();
+            let shadow = re2_torn_legs_shadow(&room, &torn, 0, &mut tween, &page);
+            let shadow = shadow.map(|shadow| (shadow.pos[1], shadow.pos[2]));
+            game.re2.characters.0 = vec![Some(Box::new(torn))];
+            let mut framebuffer = Framebuffer::new();
+            render_frame(
+                &mut framebuffer,
+                &pack,
+                id,
+                &room,
+                &player_state,
+                &mut game,
+                None,
+                &mut npc_models,
+                &mut MaskCache::default(),
+                &mut ShadowCache::default(),
+                &mut EffectPageCache::default(),
+            );
+            let pixels = framebuffer.rgba.as_chunks::<4>().0;
+            let drawn = pixels.iter().any(|pixel| pixel[..3] != [0, 0, 0]);
+            (drawn, shadow)
+        };
+        assert_eq!(seen(1500, None), (true, None), "whole, in the view");
+        assert_eq!(seen(-100, None), (false, None), "whole, out of it");
+        assert_eq!(seen(1500, Some(1600)), (true, Some((-20, 1600))));
+        let alone = seen(-100, Some(1600));
+        assert_eq!(alone, (true, Some((-20, 1600))), "the legs alone");
+        assert_eq!(seen(1500, Some(3200)), (false, None), "the chest alone");
     }
 
     use crate::pack::PackWriter;
