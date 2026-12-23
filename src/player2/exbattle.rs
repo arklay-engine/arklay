@@ -41,17 +41,9 @@ const LIGHT_TOP: u8 = 0xDD;
 /// `Joint_move`'s step in `ExPl_animate`.
 const STEP: u16 = 0x200;
 
-/// Claire's parts past her skeleton (`FUN_004eaae0`): the ponytail, a
-/// chain of four from her head (part 8), and part 0x13 on her right hand
-/// (part 11). Each is `(parent, place on it)`. `Op_PartsSort05` swings the
-/// chain; here it hangs unturned, as the gallery hangs it.
-const CLAIRE_PARTS: [(usize, [i32; 3]); 5] = [
-    (8, [-40, -368, 0]),
-    (15, [-48, -32, 0]),
-    (16, [-91, 97, 0]),
-    (17, [-1, 127, 0]),
-    (11, [0x40, 0x3C0, 0]),
-];
+/// Claire's part 0x13 (`FUN_004eaae0`), past her ponytail: its place on her
+/// right hand.
+const CLAIRE_HAND_PART: [i32; 3] = [0x40, 0x3C0, 0];
 
 /// A work's model: its PLD with the weapon's texels, and an empty room for
 /// the routines' [`Tick`].
@@ -277,8 +269,8 @@ impl ExModel {
         }
     }
 
-    /// The parts' world matrices `ExPl_sort` draws by, Claire's parts past
-    /// her skeleton hung on theirs, and part 0's place kept for the next
+    /// The parts' world matrices `ExPl_sort` draws by, Claire's hair swung
+    /// first, and part 0's place kept for the next
     /// tick's light.
     pub fn sort(&mut self, assets: &ExAssets) -> Vec<crate::anim::Mat4x3> {
         let mut joints: Vec<crate::anim::Mat4x3> = self
@@ -291,17 +283,19 @@ impl ExModel {
                 })
             })
             .collect();
-        if self.id() == 1 {
-            for (parent, at) in CLAIRE_PARTS {
-                let Some(parent) = joints.get(parent).copied() else {
-                    break;
-                };
-                let local = crate::anim::Mat4x3 {
-                    r: crate::anim::IDENTITY_MATRIX,
-                    t: at,
-                };
-                joints.push(crate::anim::compose(&parent, &local));
-            }
+        // `Ex_pl_after`'s `Op_PartsSort05`.
+        if self.id() == 1
+            && let Some(&hand) = joints.get(crate::weapons::WEAPON_JOINT)
+        {
+            self.with(assets, |mover| {
+                mover.swing_hair(Some(crate::hair2::Hair::Ponytail));
+            });
+            joints.extend(self.work.hair.worlds());
+            let local = crate::anim::Mat4x3 {
+                r: crate::anim::IDENTITY_MATRIX,
+                t: CLAIRE_HAND_PART,
+            };
+            joints.push(crate::anim::compose(&hand, &local));
         }
         // Ada's part 15 hangs from part 0 with `Be_flg` 0 (`FUN_004eac60`):
         // it isn't drawn, and the parts past the skeleton have no matrix.

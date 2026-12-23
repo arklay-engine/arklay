@@ -24502,6 +24502,7 @@ fn tick_room_timed(
         context
             .game
             .om_trans_old((context.player.pos, context.player.angle));
+        swing_player_hair(context.game, context.player.angle);
         crate::character2::keep_old_boxes(context.game, context.player.pos);
     }
     context.game.apply_stair_state(context.player);
@@ -25710,6 +25711,17 @@ fn player_clip_bank<'a>(
     }
 }
 
+/// `Game_loop`'s `Pl_before`, for a player in play whom no stop holds.
+fn swing_player_hair(game: &mut game::GameState, angle: u16) {
+    let re2 = &mut game.re2;
+    if re2.player.be_flg & 1 == 0 || re2.player_stopped() {
+        return;
+    }
+    let waist = re2.flag(crate::scd2::host::COMMON_BANK, 0xFF);
+    let hair = crate::hair2::Hair::of_player(re2.pl_id, waist);
+    crate::player2::swing_player_hair(&mut re2.player, angle, hair);
+}
+
 /// The player's `EntityComputeJointWorldMatrices` pass: compose the displayed
 /// pose's joint worlds into `joint_worlds[0]` at the end of every tick, exactly
 /// like the original's render loop, so the next tick's state-8 held-weapon
@@ -26399,10 +26411,20 @@ fn render_frame_on(
     // Tweened after the exact copy above: the simulation never reads a
     // presentation-only pose.
     let mut player_joints = player_joints;
+    // The parts of the model's past those placed, which aren't drawn.
+    let mut unplaced = 0;
     if let Some(joints) = player_joints.as_mut() {
+        if game.is_re2_room {
+            joints.extend(game.re2.player.hair.worlds());
+        }
         tween.joints(tween::Key::Player, joints);
-        // `with_weapon` keeps the magazine's mesh just past the skeleton's parts.
+        // `with_weapon` keeps the magazine's mesh past the model's own parts.
         if let Some(magazine) = game.re2.player.magazine {
+            let meshes = assets.map_or(0, |assets| assets.emd.mesh.objects.len());
+            for part in joints.len()..meshes.saturating_sub(1).min(31) {
+                unplaced |= 1 << part;
+                joints.push(anim::Mat4x3::default());
+            }
             joints.push(crate::zombie2::joint_matrix(&magazine.matrix));
         }
     }
@@ -26668,6 +26690,9 @@ fn render_frame_on(
         let hidden_view = (in_view, out_of_view | last_unseen);
         let mut hidden_parts =
             re2_undrawn_parts(&character.work, detached, flung, skin_part, hidden_view);
+        if joints.len() == crate::hair2::FIRST_PART {
+            joints.extend(character.work.hair.worlds());
+        }
         tween.joints(
             tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
             &mut joints,
@@ -27222,7 +27247,7 @@ fn render_frame_on(
             );
         let hidden = if out_of_view { u32::MAX } else { hidden };
         let weapon_slot = weapon_joint_mask(game, player_state, assets);
-        let hidden = hidden | game.re2.player.hidden_parts | weapon_slot;
+        let hidden = hidden | game.re2.player.hidden_parts | weapon_slot | unplaced;
         // RE2's parts' colours (`Poly_rgb`), a draw for each as a character's:
         // TO-FU's body ([`crate::player2::tofu_colour`]), or what a script
         // sets (`Parts_set`).

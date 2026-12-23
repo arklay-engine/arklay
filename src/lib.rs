@@ -49,6 +49,7 @@ pub mod format;
 pub mod game;
 pub mod gpu;
 pub mod gui;
+pub mod hair2;
 pub mod hash;
 #[cfg(feature = "hd")]
 pub mod hdfilm;
