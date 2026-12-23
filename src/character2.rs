@@ -1450,8 +1450,9 @@ fn run_zombie(
         }
         if !spawn.reused {
             // Under what its maker writes in it.
+            let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
             let given = &mut game.re2_enemy_vars;
-            let vars = crate::scd2::host::take_enemy_vars(given, room_code, spawn.slot);
+            let vars = crate::scd2::host::take_enemy_vars(given, room, spawn.slot);
             spawn.vars.splice(0..0, vars);
         }
         let given = (&mut game.re2_enemy_dest, &mut game.re2_enemy_speed);
@@ -6508,7 +6509,7 @@ pub(crate) mod tests {
     #[test]
     fn a_setup_scripts_vars_start_a_spawn_in_its_slot_and_room() {
         let mut game = GameState::default();
-        let room = u16::from(game.origin().stage) << 8 | u16::from(game.origin().room);
+        let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
         game.re2_enemy_vars = vec![(room, 0, 5, 1355), (room, 0, 6, 9), (room, 3, 5, 7)];
         let script = "function update(e) e:spawn(0x2E, 1, { [6] = 2 }) end";
         let mut zombie = crate::zombie2::Zombie::default();

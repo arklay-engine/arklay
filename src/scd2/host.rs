@@ -158,9 +158,10 @@ pub struct Re2State {
     /// `Sce_Door` stops both from the next tick; the port runs the scripts
     /// first, so the player, the cut and the characters sit this tick out.
     pub script_door: bool,
-    /// The bits of `fg_stop` that a script has lowered since a door was
-    /// opened: `Sce_Door` raises the top eight there and then, and a task
-    /// that runs later in the same pass may take some down again.
+    /// The bits of `fg_stop` that something has lowered since the last door
+    /// opened, which only means anything while `script_door` is up:
+    /// `Sce_Door` raises the top eight there and then, and a task that runs
+    /// later in the same pass may take some down again.
     pub door_stops_lowered: u32,
     /// A door's load is under way: the speed the last room left, which the
     /// load's `Pl_init` keeps.
