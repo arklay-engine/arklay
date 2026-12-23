@@ -2547,14 +2547,14 @@ impl Re2State {
     /// `Sce_work_clr_set` (`0x4E3E50`): every room starts with all of its mask
     /// groups on, with `fg_room`'s first word (`0x98EB6C`) clear, so a room's
     /// scripts never see the last room's bits, nor those of an earlier pass of
-    /// their own load, with script variables 33 and 34 (`0x98EB26`,
-    /// `0x98EB28`) at `0xFFFF`, and with `se_vol`'s kept volume gone.
+    /// their own load, and with script variables 33 and 34 (`0x98EB26`,
+    /// `0x98EB28`) at `0xFFFF`. `se_vol`'s part of it is
+    /// [`SeVol::enter_room`].
     pub fn reset_mask_groups(&mut self) {
         self.banks[MASK_BANK..MASK_BANK + MASK_BANKS].fill([u32::MAX; 8]);
         self.banks[usize::from(ROOM_BANK)][0] = 0;
         self.vars[ROOM_VARS[0]] = 0xFFFF;
         self.vars[ROOM_VARS[1]] = 0xFFFF;
-        self.se_vol.enter_room();
     }
 
     /// An authored write of script variable `index` (a setup's
@@ -2703,7 +2703,8 @@ impl Re2State {
 
     /// What `SsSetVol` (`0x434AB0`) makes of an effect's level `volume`
     /// under the scripts' `se_vol`, up to 0x7F: the run's own volume isn't
-    /// in it, since the mixer's effects volume applies that. The level is
+    /// in it, since the mixer's effects volume applies that, by its own
+    /// curve and not `SsSetVol`'s. The level is
     /// scaled before it is held to 0x7F, so one from a stray tone
     /// ([`crate::se2::unplaced_level`]) stays at full.
     pub fn se_vol_level(&self, volume: u16) -> u8 {
@@ -2740,6 +2741,9 @@ pub struct SeVol {
     /// `Se_tmp0`'s byte: the volume the next `se_vol` puts back, `None` while
     /// it is free (0xFF).
     kept: Option<u8>,
+    /// [`Self::now`] as the room's load found it, for a load whose init runs
+    /// a second time.
+    entered: u8,
 }
 
 impl Default for SeVol {
@@ -2747,6 +2751,7 @@ impl Default for SeVol {
         Self {
             now: 100,
             kept: None,
+            entered: 100,
         }
     }
 }
@@ -2769,9 +2774,15 @@ impl SeVol {
 
     /// A room's load frees the byte (`Sce_work_clr_set`, `0x4E3EAD`) and
     /// leaves the volume as it is: one lowered stays lowered, and the next
-    /// room's first `se_vol` lowers it again.
-    pub fn enter_room(&mut self) {
+    /// room's first `se_vol` lowers it again. `again` is the same load's
+    /// second pass, which starts from what the first found.
+    pub fn enter_room(&mut self, again: bool) {
         self.kept = None;
+        if again {
+            self.now = self.entered;
+        } else {
+            self.entered = self.now;
+        }
     }
 }
 
@@ -7919,7 +7930,7 @@ mod tests {
         // A room's load loses the kept volume and not the lowered one: the
         // next call lowers again, and the one after puts that back.
         game.re2.volumes = None;
-        game.re2.reset_mask_groups();
+        game.re2.se_vol.enter_room(false);
         assert_eq!(game.re2.sfx_vol(), 20);
         exec(&mut game, "se_vol", &[0]);
         assert_eq!(game.re2.sfx_vol(), 0);

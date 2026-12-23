@@ -22958,6 +22958,7 @@ fn run_re2_init(
     game.re2_status_raised = false;
     game.re2.gates = Default::default();
     game.re2.reset_mask_groups();
+    game.re2.se_vol.enter_room(again);
     game.re2.reset_xa_volume();
     game.re2.pending_events.clear();
     game.re2.pending_damage.clear();
@@ -41436,8 +41437,39 @@ mod tests {
         );
         let sounds = [0xB, 0xC, 0x11, 0x12].map(|slot| own(&session, slot));
         assert_eq!(sounds, [false, false, true, true]);
-        // A footfall there (slot 0x1B, buffer 0x21) sounds at full level and
-        // from the centre, while the log has its own.
+        // Placed far off, as the scene's is, the flash is logged at its own
+        // level and sounds at the buffers', full and centred.
+        sounding(&mut session);
+        session
+            .game
+            .re2
+            .sounds
+            .push(crate::scd2::host::SoundRequest::new(
+                crate::se2::SoundId::decode(0x020B_0001).unwrap(),
+                [20000, 0, 30000],
+            ));
+        session.re2_sounds.played.clear();
+        play_re2_sounds(
+            &mut session.music,
+            &mut session.sfx_cache,
+            &mut session.re2_sounds,
+            &pack,
+            &session.loaded,
+            &mut session.game,
+            &mut session.player,
+            0,
+        );
+        let logged = &session.re2_sounds.played;
+        assert_eq!((logged[0].1, logged[1].1), (0xB, 0xC));
+        assert!(logged.iter().all(|sound| sound.2 < 0x7F), "{logged:?}");
+        let state = session.music.as_ref().unwrap().state();
+        for buffer in [0x11, 0x12] {
+            let bank = sfx_bank_key(2, buffer);
+            assert_eq!(state.sfx_bank_gain(bank), Some(1.0), "{buffer:#x}");
+            assert_eq!(state.sfx_bank_pan(bank), Some(0.0), "{buffer:#x}");
+        }
+        // So does a footfall there (the default floor's slot 0x1D, buffer
+        // 0x23).
         sounding(&mut session);
         session.game.re2.pl_id = 0;
         session.loaded.room.footstep_zones.clear();
@@ -41511,6 +41543,32 @@ mod tests {
         session.game.re2.se_vol.toggle(0);
         assert_eq!(played(&mut session), []);
         assert_eq!(bank_volume(&session, 2, 5), Some(full), "no `SsSetVol`");
+        // The results' cues, whose level is the picture's bytes'.
+        let cue = |session: &mut GameSession| {
+            session.re2_sounds.results_room = true;
+            let request = crate::scd2::host::SoundRequest::new(
+                crate::se2::SoundId::decode(0x0222_0000).unwrap(),
+                [0; 3],
+            );
+            session.game.re2.sounds.push(request);
+            session.re2_sounds.played.clear();
+            play_re2_sounds(
+                &mut session.music,
+                &mut session.sfx_cache,
+                &mut session.re2_sounds,
+                &pack,
+                &session.loaded,
+                &mut session.game,
+                &mut session.player,
+                0,
+            );
+            session.re2_sounds.results_room = false;
+            session.re2_sounds.played.clone()
+        };
+        assert_eq!(cue(&mut session), []);
+        session.game.re2.se_vol.toggle(0);
+        assert_eq!(cue(&mut session), [(2, 0x22, 0xFFFA, 0)]);
+        session.game.re2.se_vol.toggle(0);
         // Nor an enemy's sound or a footfall.
         let mut enemy = crate::scd2::host::SoundRequest::new(
             crate::se2::SoundId::decode(0x0305_0001).unwrap(),
@@ -55294,6 +55352,29 @@ proc main_00 { evt_end(0); }",
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert_eq!(game.re2.room_sound, None);
         assert!(game.re2.release_room_sounds);
+    }
+
+    /// A room whose load pass lowers the effects (`se_vol`): the pass that a
+    /// setup's edit runs again starts from the volume the load found, and
+    /// the next room's load leaves it lowered with nothing kept.
+    #[test]
+    fn a_load_passs_se_vol_lowers_the_effects_once() {
+        let lowers = crate::scd2::akscr::compile(
+            "#version 1\n#game re2\nproc init_00 { evt_end(0); }\n\
+             proc main_00 { se_vol(20); evt_end(0); }",
+        )
+        .unwrap();
+        let mut game = game::GameState::default();
+        let mut vm = crate::scd2::vm::Vm::new(&lowers);
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert_eq!(game.re2.sfx_vol(), 20);
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, true);
+        assert_eq!(game.re2.sfx_vol(), 20, "the same load");
+        let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
+        run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+        assert_eq!(game.re2.sfx_vol(), 20, "still lowered");
+        game.re2.se_vol.toggle(50);
+        assert_eq!(game.re2.sfx_vol(), 10, "the kept volume went");
     }
 
     /// Room 505's `main_13` raises `fg_status`'s `0x400000` (`set(1, 9, 1)`)
