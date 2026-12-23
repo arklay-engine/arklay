@@ -15413,8 +15413,10 @@ impl App {
     /// The frame that opens a title after RE 2's game counts as the game's
     /// do: `WinMain` counts it by the limiter the game left.
     fn count_re2_game_frame(&mut self) {
-        if matches!(&self.mode, Mode::Play(session) if session.game.is_re2_room) {
-            self.re2_frame_count += 2;
+        if let Mode::Play(session) = &self.mode
+            && session.game.is_re2_room
+        {
+            self.re2_frame_count += 2 << u32::from(session.game.re2.slow_frames);
         }
     }
 
@@ -50821,32 +50823,40 @@ off_0010:
             end
             function M.draw() end
             return M";
-        let dir = TempDir::new();
-        let mut app = App::new(re2_title_pack(TITLE, &[]), dir.0.clone(), false);
-        app.boot(AppBoot::Title).unwrap();
-        app_press(&mut app, |ui| ui.confirm = true);
-        for _ in 0..40 {
+        // At the game's rate, or slowed for an enemy's end.
+        for (slow, rate) in [(false, 2), (true, 4)] {
+            let dir = TempDir::new();
+            let mut app = App::new(re2_title_pack(TITLE, &[]), dir.0.clone(), false);
+            app.boot(AppBoot::Title).unwrap();
+            app_press(&mut app, |ui| ui.confirm = true);
+            for _ in 0..40 {
+                idle(&mut app);
+            }
+            let Mode::Play(session) = &mut app.mode else {
+                panic!("the game started");
+            };
+            session.game.set_re2_play_clock(8, 20);
             idle(&mut app);
-        }
-        let Mode::Play(session) = &mut app.mode else {
-            panic!("the game started");
-        };
-        session.game.set_re2_play_clock(8, 20);
-        idle(&mut app);
-        assert_eq!(play_clock(&app), (8, 22));
-        let Mode::Play(session) = &mut app.mode else {
-            panic!("the game goes on");
-        };
-        session.finish_death();
-        idle(&mut app);
-        assert_eq!(play_clock(&app), (8, 24));
-        idle(&mut app);
-        assert!(matches!(app.mode, Mode::Title(_)));
-        assert_eq!(app.re2_frame_count, 26, "the frame that opens the title");
-        for _ in 0..5 {
+            assert_eq!(play_clock(&app), (8, 22));
+            let Mode::Play(session) = &mut app.mode else {
+                panic!("the game goes on");
+            };
+            session.game.re2.slow_frames = slow;
+            session.finish_death();
             idle(&mut app);
+            assert_eq!(play_clock(&app), (8, 22 + rate));
+            idle(&mut app);
+            assert!(matches!(app.mode, Mode::Title(_)));
+            assert_eq!(
+                app.re2_frame_count,
+                22 + 2 * rate,
+                "the frame that opens the title"
+            );
+            for _ in 0..5 {
+                idle(&mut app);
+            }
+            assert_eq!(app.re2_frame_count, 22 + 2 * rate + 3 * 2 + 2);
         }
-        assert_eq!(app.re2_frame_count, 26 + 3 * 2 + 2);
     }
 
     /// Extreme Battle's opening starts with the player's parts and head on the
