@@ -20,9 +20,11 @@
 -- a `Type` 0 `Type`'s `0x4000` and the birth (state 8).
 --
 -- Not ported: the other `Type`s of `FUN_00477870`, `Routine_0` 4, the hit
--- effects of the weapons from 9 on but the acid round's (0xB), and the part
--- colours, which only draw. The part sizes are kept only where they decide
--- the birth's draws. The move's effects
+-- effects of the weapons from 9 on but the acid round's (0xB), and the
+-- break-up's part colours (`FUN_0047ab00`, parts 9 to 0xc; #1117). The
+-- birth's and the death's colours and parts are ported: the trace's `zp`
+-- shows them. The part sizes are kept only where they decide the birth's
+-- draws. The move's effects
 -- keep their `Rnd` draws but are not made. The neck's turn is a third of
 -- `Rot_neck_em_n`'s on each of parts 2 to 4 (`Neck::apply`); the wobble
 -- places every part (`FUN_004e0070`) as well as part 1's children.
@@ -65,6 +67,13 @@ local SIZE_10Y <const> = 33
 local SIZE_10X <const> = 34
 local SIZE_12Y <const> = 35
 local SIZE_12X <const> = 36
+
+-- The birth's parts: 0xd to 0xf and 4 aren't drawn (`Be_flg`'s `0x4000`)
+-- until it grows them, and the parts that grow start tinted (`Poly_rgb`
+-- 0x608060) and brighten back to 0x808080.
+local BIRTH_UNSEEN <const> = 1 << 4 | 1 << 0xD | 1 << 0xE | 1 << 0xF
+local BIRTH_TINTED <const> = { 2, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17 }
+local BIRTH_TINT <const> = 0x608060
 
 -- `BYTE_005289f8`: the wobble's sine, as signed bytes.
 local WOBBLE <const> = {
@@ -146,6 +155,8 @@ local function init(e)
     e:set_d_life(0x82)
     e:set_neck_flags(0)
     e:set_be_flg(e:be_flg() | 0x400000)
+    -- Part 2 isn't drawn (`0x4774fb`).
+    e:set_unseen_parts(e:unseen_parts() | 1 << 2)
     e:set_var(COOL, 10)
     e:set_var(COUNT, 0)
     e:set_var(WAIT, (e:rnd() >> 1) + 0x78)
@@ -588,9 +599,23 @@ local function dir_draw(e)
     return i16(e:rnd() << 4)
 end
 
+-- A step of the birth's colours: `Poly_rgb + 0x10001` (red and blue) on
+-- each of `parts`, until the first one's red is 0x80.
+local function brighten(e, parts)
+    if e:part_rgb(parts[1]) & 0xFF == 0x80 then
+        return
+    end
+    for _, part in ipairs(parts) do
+        e:set_part_rgb(part, (e:part_rgb(part) + 0x10001) & 0xFFFFFFFF)
+    end
+end
+
 -- The growth after every step of the birth (`Timer0` is how far it is,
 -- `Timer2` where part 1's swell is in `GROW`): the sprays from parts 1, 2, 9
--- and 0x10, and the parts growing to full size, each stopping there.
+-- and 0x10, and the parts growing to full size, each stopping there. A
+-- group of parts brightens as it grows (parts 2 and 4) or once it is full
+-- size (9 to 0xc, 0xd to 0xf, and 0x10 and 0x11 after `Timer0` 200), and
+-- parts 4 and 0xd to 0xf are drawn from `Timer0` 0xa0 and 0x3c on.
 local function grow(e)
     local t0 = i16(e:timer(0))
     local odd = t0 & 1
@@ -631,9 +656,11 @@ local function grow(e)
             if t2 < 5 then
                 jitter3(e)
             end
+            brighten(e, { 2, 4 })
         end
     end
     if t0 > 0xA0 then
+        e:set_unseen_parts(e:unseen_parts() & ~(1 << 4))
         local size = e:var(SIZE_2X)
         local vx, vy, vz
         local spray = true
@@ -661,6 +688,8 @@ local function grow(e)
         local size = e:var(SIZE_9Y)
         if size < 0x1000 then
             e:set_var(SIZE_9Y, i16(size + GROW[t2] * 3))
+        else
+            brighten(e, { 9, 10, 11, 12 })
         end
         if t2 < 0xF or every8 then
             local vx = jitter(e)
@@ -671,12 +700,15 @@ local function grow(e)
         end
     end
     if t0 > 0x3C then
+        e:set_unseen_parts(e:unseen_parts() & ~(1 << 0xD | 1 << 0xE | 1 << 0xF))
         local size = e:var(SIZE_DY)
         if size < 0x1000 then
             e:set_var(SIZE_DY, i16(size + odd * 0x50 + 0x14))
             if odd ~= 0 then
                 jitter3(e)
             end
+        else
+            brighten(e, { 0xD, 0xE, 0xF })
         end
         if t2 < 0xF then
             jitter3(e)
@@ -696,6 +728,9 @@ local function grow(e)
         else
             e:set_var(SIZE_10Y, 0x1000)
             flags = flags | 0x10
+            if t0 > 200 then
+                brighten(e, { 0x10, 0x11 })
+            end
         end
         if t2 < 0xF or every8 then
             jitter3(e)
@@ -743,8 +778,12 @@ local function state_8(e)
         local draw = e:rnd()
         e:set_timer(2, 5)
         e:set_timer(3, (draw & 7) + 7)
+        e:set_unseen_parts(e:unseen_parts() | BIRTH_UNSEEN)
         if e:sce_free(0) & 1 ~= 0 then
             e:set_routine(2, 1)
+        end
+        for _, part in ipairs(BIRTH_TINTED) do
+            e:set_part_rgb(part, BIRTH_TINT)
         end
     elseif sub == 1 then
         local left = e:timer(3)
@@ -1127,6 +1166,18 @@ local function death(e)
         end
         set_swell(e, weight)
         if i16(t0) % 3 == 0 then
+            -- Parts 1, 2 and 4 go toward 0x406040: red and blue a step
+            -- while red isn't 0x40, green a step while it isn't 0x60.
+            for _, part in ipairs({ 1, 2, 4 }) do
+                local rgb = e:part_rgb(part)
+                if rgb & 0xFF ~= 0x40 then
+                    rgb = (rgb - 0x10001) & 0xFFFFFFFF
+                end
+                if rgb & 0xFF00 ~= 0x6000 then
+                    rgb = (rgb - 0x100) & 0xFFFFFFFF
+                end
+                e:set_part_rgb(part, rgb)
+            end
             local vx = 0x400 - e:rnd() * 8
             local vz = 0x400 - e:rnd() * 8
             local dir = i16(e:rnd() << 4)
@@ -1137,6 +1188,10 @@ local function death(e)
     else
         if sub == 3 then
             e:set_be_flg(e:be_flg() | 2)
+            -- Every part but part 1 goes out of play (`Be_flg` 0 on all 23,
+            -- then 1 on part 1: `0x47bb20`).
+            e:set_hidden_parts(0x7FFFFF & ~2)
+            e:set_unseen_parts(0)
             local x, y, z = e:pos()
             for _ = 1, 4 - e:enemies() do
                 if e:spawn(0x27, 3, {}) then

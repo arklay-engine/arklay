@@ -1515,6 +1515,12 @@ fn set_enemy_work(
             Some(mut character) => {
                 character.be_flg |= 1;
                 character.work.routine = [0; 4];
+                // `Init_Parts_work` (`0x4C1500`): every part back in play
+                // (`Be_flg` 1, so drawn too) and unlit, whatever the work's
+                // last life left them.
+                character.work.hidden_parts = 0;
+                character.work.unseen_parts = 0;
+                character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 *character
             }
             None => return,
@@ -5661,6 +5667,43 @@ pub(crate) mod tests {
         let vine = game.re2.characters.0[10].as_deref().unwrap();
         assert_eq!(vine.zombie.as_ref().unwrap().floor, 10);
         assert_eq!(vine.work.floor, 10);
+    }
+
+    /// `Set_enemy_work` on a work of the id that is out of play (the G
+    /// adult's spit zeroes the room's template embryo's `Be_flg` and takes
+    /// it) runs `Init_Parts_work`: every part's `Be_flg` is 1 and its
+    /// `Poly_rgb` 0x808080 again, so the template's undrawn parts and a dead
+    /// embryo's colours don't carry into the new one.
+    #[test]
+    fn a_spawn_into_a_dead_work_starts_its_parts_again() {
+        use crate::scd2::vm::Host;
+        let mut game = GameState::default();
+        let operands = [0, 1, 0x27, 0, 0, 0, 0, 0, 255, 100, 0, 200, 0, 0, 0];
+        let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
+        crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
+        let template = game.re2.characters.0[1].as_deref_mut().unwrap();
+        template.be_flg = 0;
+        template.work.unseen_parts = 0x3FF;
+        template.work.hidden_parts = 0x4;
+        template.work.part_rgb[3] = 0x20_2020;
+        let parent = template.clone();
+        let spawn = crate::zombie2::Spawn {
+            slot: 1,
+            id: 0x27,
+            kind: 2,
+            vars: Vec::new(),
+            reused: true,
+            place: None,
+            run_now: false,
+            be_flg: 0,
+            floor: None,
+        };
+        set_enemy_work(&mut game.re2, &parent, 0, spawn, false);
+        let embryo = game.re2.characters.0[1].as_deref().unwrap();
+        assert_eq!(embryo.be_flg & 1, 1);
+        assert_eq!(embryo.work.routine, [0; 4]);
+        assert_eq!((embryo.work.unseen_parts, embryo.work.hidden_parts), (0, 0));
+        assert_eq!(embryo.work.part_rgb, [player2::DEFAULT_PART_RGB; 32]);
     }
 
     /// `Sce_em_set` seeds the turn with the work's number plus 2 (in 0 to

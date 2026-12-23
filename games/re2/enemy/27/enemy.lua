@@ -25,8 +25,9 @@
 -- `Type` 1 takes state 3 (`FUN_00474b80`): it rides in the body in
 -- `enemy_work[0]` (Ben in room 301, the G adult in its birth) until the
 -- scene lets it out.
--- Not ported: `Routine_0` 3's `Routine_1` 0x13, and the parts' squash and
--- colours as drawn (only their counts are kept, in vars).
+-- Not ported: `Routine_0` 3's `Routine_1` 0x13, and the parts' squash as
+-- drawn (only its count is kept, in a var). The parts' colour is kept in
+-- `RGB` and written to all ten parts' `Poly_rgb`.
 
 local HISTORY <const> = 0 -- 0 to 5: `+0x218, +0x21a, +0x21c, +0x21e, +0x224, +0x226`.
 local RGB <const> = 6 -- The parts' `Poly_rgb` (all ten alike).
@@ -46,6 +47,17 @@ local RGB_LOADED <const> = 0x808080
 local function i16(value)
     value = value & 0xFFFF
     return value >= 0x8000 and value - 0x10000 or value
+end
+
+-- Every hide and show of `Em_27`'s is the parts' `Be_flg` `0x4000` (posed
+-- with the rest, and not drawn), never bit 0: the trace's `zp` lists none of
+-- its parts as out of play.
+local function unsee(e, parts)
+    e:set_unseen_parts(e:unseen_parts() | parts)
+end
+
+local function see(e, parts)
+    e:set_unseen_parts(e:unseen_parts() & ~parts)
 end
 
 local function i8(value)
@@ -109,11 +121,11 @@ local function init(e)
         e:set_be_flg(e:be_flg() & ~0x4000000)
         e:set_shadow(0)
         if low ~= 2 then
-            e:set_hidden_parts(0x3FF)
+            unsee(e, 0x3FF)
         else
             -- Parts 1 and 4 to 9 (part 0, the one whose place the shadow and
             -- `Ground` follow, is drawn).
-            e:set_hidden_parts(0x3F2)
+            unsee(e, 0x3F2)
         end
         if low == 2 then
             -- On the G adult's part 4, a point 0x32 above it.
@@ -575,8 +587,7 @@ local function latch(e)
         e:pl_set_routine_at(2, 4)
         local _, y = e:pos()
         e:set_pos_y(y - 100)
-        e:hide_part(2)
-        e:hide_part(3)
+        unsee(e, 0xC)
         e:set_var(SIZE, 0x1000)
         e:set_be_flg(e:be_flg() | 0x800)
         sub = 0xC
@@ -605,7 +616,7 @@ local function latch(e)
         end
         if left == 0x3C then
             e:pl_set_routine_at(2, 6)
-            e:hide_part(1)
+            unsee(e, 0x2)
             e:sound(4)
         end
         if i16(left) < 0x3C then
@@ -615,9 +626,7 @@ local function latch(e)
         end
         if left == 5 then
             e:effect(0, 1, 0x1F40, i16(e:angle() + 0x800), 3, 100, 200, 0)
-            for part = 0, 9 do
-                e:hide_part(part)
-            end
+            unsee(e, 0x3FF)
             e:sound(4)
         end
         return
@@ -749,16 +758,25 @@ local function rest(e)
     end
 end
 
--- Every part's `Poly_rgb` less `step`. Only its colour, the low three bytes,
--- is kept: the code byte above them doesn't change what the fade reads.
+-- Every part's `Poly_rgb`: all ten are alike. Only the colour, the low
+-- three bytes, is kept: the code byte above them doesn't change what the
+-- fade reads.
+local function set_rgb(e, rgb)
+    e:set_var(RGB, rgb)
+    for part = 0, 9 do
+        e:set_part_rgb(part, rgb)
+    end
+end
+
+-- Every part's `Poly_rgb` less `step`.
 local function rgb_sub(e, step)
-    e:set_var(RGB, (e:var(RGB) - step) & 0xFFFFFF)
+    set_rgb(e, (e:var(RGB) - step) & 0xFFFFFF)
 end
 
 -- `FUN_00476060`: the way out of the G adult (`Type` 2): it rides a point
 -- before part 4 of the adult's (`enemy_work[0]`'s) mouth, falls to the
--- ground and takes to the crawl. The parts' colours and their hiding aren't
--- kept, only their count in `RGB`.
+-- ground and takes to the crawl. Its parts start at 0xC0C0C0 and darken by
+-- 0x10101 a tick of the ride, to 0x666666.
 local function mouth(e)
     local sub = e:routine(2)
     if sub == 0 then
@@ -766,13 +784,13 @@ local function mouth(e)
         e:set_routine(2, 1)
         e:set_timer(0, 0x1E)
         e:set_timer(2, 0x5A)
-        e:set_var(RGB, 0xC0C0C0)
+        set_rgb(e, 0xC0C0C0)
         e:sound(7)
         sub = 1
     end
     if sub == 1 then
         if e:timer(2) == 0x3C then
-            e:set_hidden_parts(e:hidden_parts() & ~0x2)
+            see(e, 0x2)
         end
         local t0 = i16(e:timer(0))
         local vx, vy = t0, t0 // 5 + 0x3C
@@ -794,7 +812,7 @@ local function mouth(e)
     elseif sub == 2 then
         e:set_timer(0, 0)
         e:set_routine(2, 3)
-        e:set_hidden_parts(e:hidden_parts() & ~0x3F0)
+        see(e, 0x3F0)
         e:sound(7)
         sub = 3
     end
@@ -902,7 +920,7 @@ local function ride(e)
         if e:sce_free(0) & 1 ~= 0 then
             e:set_work0_routines(8, 0, 0)
             e:set_routine(2, 2)
-            e:set_hidden_parts(e:hidden_parts() & ~TWITCH_PARTS)
+            see(e, TWITCH_PARTS)
         end
     elseif sub == 2 then
         local was = e:timer(0)
@@ -916,7 +934,7 @@ local function ride(e)
         e:joint(0x200)
         ride_on(e, 0, -400, -200)
     elseif sub == 3 then
-        e:set_hidden_parts(e:hidden_parts() | TWITCH_PARTS)
+        unsee(e, TWITCH_PARTS)
         e:set_routine(2, 4)
         e:clip(0, 0, 0)
         e:joint(0x200)
@@ -926,7 +944,7 @@ local function ride(e)
             e:clip(6, 0, 7)
             e:set_timer(0, 0)
             e:set_timer(1, 0)
-            e:set_hidden_parts(e:hidden_parts() & ~0x3FF)
+            see(e, 0x3FF)
             e:effect(0, 2, 0xFA0, i16(e:angle()), 0, 0, 0, 0)
             sub = 6
         end

@@ -968,6 +968,10 @@ impl UserData for Api {
             }
             Ok(())
         });
+        methods.add_method_mut("part_rgb", |_, e, part: usize| {
+            let rgb = e.em().work().part_rgb.get(part).copied();
+            Ok(rgb.unwrap_or(player2::DEFAULT_PART_RGB))
+        });
         methods.add_method_mut("model_type", |_, e, ()| Ok(e.em().z.model_type));
         methods.add_method_mut("set_skin", |_, e, skin: i64| {
             e.em().z.skin = skin as u8;
@@ -4582,11 +4586,16 @@ mod tests {
     const EMBRYO_STUB: &str = "
         w.timers = TIMERS or { [0] = 0, 0, 0, 0 }
         w.spd = SPEED or w.spd
-        w.move_no, w.move_cnt, w.hokan, w.xz, w.hidden, w.shadow = 0, 0, 0, 0, HIDDEN or 0, -1
+        w.move_no, w.move_cnt, w.hokan, w.xz, w.hidden, w.shadow = 0, 0, 0, 0, 0, -1
+        w.unseen = UNSEEN or 0
         w.rot_by = -1
         w.oba = -1
         function e:set_oba_count(n) w.oba = n end
         function e:hidden_parts() return w.hidden end
+        function e:unseen_parts() return w.unseen end
+        function e:set_unseen_parts(v) w.unseen = v end
+        w.part_rgb = {}
+        function e:set_part_rgb(part, rgb) w.part_rgb[part] = rgb end
         function e:parent_apply(part, x, y, z) return x, y, z end
         function e:parent_part(part) return 0, 0, 0 end
         function e:clip(n, c, h)
@@ -4668,13 +4677,14 @@ mod tests {
                  pos_y = w.pos[2], effects = w.bloods, squash_effects = w.blown,
                  died = w.died, move_no = w.move_no, move_cnt = w.move_cnt,
                  hokan = w.hokan, frame = w.frame, clips = #w.clips, xz = w.xz,
-                 hidden = w.hidden, shadow = w.shadow, rot_by = w.rot_by, oba = w.oba }}"
+                 hidden = w.hidden, unseen = w.unseen, shadow = w.shadow, rot_by = w.rot_by,
+                 oba = w.oba, part0 = w.part_rgb[0] or -1, part9 = w.part_rgb[9] or -1 }}"
         ))
         .eval::<mlua::Table>()
         .map(|table| {
             let fields = "r0 r1 r2 r3 life be kind angle spd spd_y timer0 timer1 timer2 \
                 timer3 drawn h0 h5 rgb pos_x pos_y effects squash_effects died move_no \
-                move_cnt hokan frame clips xz hidden shadow rot_by oba"
+                move_cnt hokan frame clips xz hidden unseen shadow rot_by oba part0 part9"
                 .split_whitespace()
                 .map(|name| (name.to_string(), table.get::<i64>(name).unwrap()))
                 .collect();
@@ -4726,7 +4736,9 @@ mod tests {
 
     /// `FUN_004742e0`: a free embryo (`Type` 3) draws its life twice and
     /// crawls; the room's template (`Type` 0) draws once, hides and does
-    /// nothing after. The init gives every embryo `nOba` 1, and then the
+    /// nothing after. A hide is the parts' `Be_flg` `0x4000` (posed, not
+    /// drawn), never bit 0: the original's `zp` lists none of its parts
+    /// (`sweep_300_claire_a_idle`). The init gives every embryo `nOba` 1, and then the
     /// template and the rider in a host (`Type` 1) 0, so a slot's next
     /// embryo doesn't keep the last one's 0.
     #[test]
@@ -4745,7 +4757,9 @@ mod tests {
         assert_eq!(template.get("oba"), 0);
         assert_eq!((template.get("life"), template.get("kind")), (2, 0x6000));
         assert_eq!(template.get("be") & 0x400_0000, 0);
-        assert_eq!((template.get("hidden"), template.get("shadow")), (0x3FF, 0));
+        assert_eq!((template.get("unseen"), template.get("shadow")), (0x3FF, 0));
+        assert_eq!(template.get("hidden"), 0, "every part stays in play");
+        assert_eq!((embryo.get("unseen"), embryo.get("hidden")), (0, 0));
         assert_eq!(template.get("drawn"), 1);
         // The next tick does nothing, not even `Joint_move`.
         let template = run_embryo(0, &[1], 2, "");
@@ -4760,25 +4774,35 @@ mod tests {
     fn a_spat_embryo_shows_its_parts_as_it_comes_out() {
         let rider = run_embryo(2, &[1], 1, "");
         assert_eq!(routines(&rider), (1, 6, 0, 0));
-        assert_eq!(rider.get("hidden"), 0x3F2);
-        let setup = "ROUTINES = { [0] = 1, 6, 1, 0 } HIDDEN = 0x3F2";
+        assert_eq!((rider.get("unseen"), rider.get("hidden")), (0x3F2, 0));
+        let setup = "ROUTINES = { [0] = 1, 6, 1, 0 } UNSEEN = 0x3F2";
         let riding = run_embryo(
             0x2002,
             &[0; 4],
             1,
             &format!("{setup} TIMERS = {{ [0] = 0x1E, 0, 0x3D, 0 }}"),
         );
-        assert_eq!(riding.get("hidden"), 0x3F2);
+        assert_eq!(riding.get("unseen"), 0x3F2);
         let riding = run_embryo(
             0x2002,
             &[0; 4],
             1,
             &format!("{setup} TIMERS = {{ [0] = 0x1E, 0, 0x3C, 0 }}"),
         );
-        assert_eq!(riding.get("hidden"), 0x3F0);
-        let setup = "ROUTINES = { [0] = 1, 6, 2, 0 } HIDDEN = 0x3F0 POS = { 0, -9000, 0 }";
+        assert_eq!((riding.get("unseen"), riding.get("hidden")), (0x3F0, 0));
+        let setup = "ROUTINES = { [0] = 1, 6, 2, 0 } UNSEEN = 0x3F0 POS = { 0, -9000, 0 }";
         let dropping = run_embryo(0x2002, &[0; 4], 1, setup);
-        assert_eq!((dropping.get("hidden"), dropping.get("r2")), (0, 3));
+        assert_eq!((dropping.get("unseen"), dropping.get("r2")), (0, 3));
+        assert_eq!(dropping.get("hidden"), 0);
+        // The ride's first tick lights all ten parts 0xC0C0C0 and each tick
+        // takes 0x10101 off: the colour is on the parts (`Poly_rgb`), which
+        // the trace's `zp` sums, not only in the script's count.
+        let lit = run_embryo(2, &[1; 8], 2, "");
+        assert_eq!(routines(&lit), (1, 6, 1, 0));
+        let rgb = lit.get("rgb");
+        assert!(rgb == 0xC0_C0C0 || rgb == 0xBF_BFBF, "{rgb:#x}");
+        assert_eq!((lit.get("part0"), lit.get("part9")), (rgb, rgb));
+        assert_eq!(rider.get("part0"), -1, "the init writes no colour");
     }
 
     /// The crawl's first tick: `Timer0`, `Timer2`'s refill and `Rnd & 3`,
@@ -7796,6 +7820,16 @@ mod tests {
             function e:hard_mode() return w.hard or false end
             function e:censorship_off() return w.censorship_off or false end
             function e:flag(bank, index) return (w.flags or {})[bank * 256 + index] or false end
+            function e:hidden_parts() return w.hidden or 0 end
+            function e:set_hidden_parts(v) w.hidden = v log('set_hidden_parts', v) end
+            function e:unseen_parts() return w.unseen or 0 end
+            function e:set_unseen_parts(v) w.unseen = v log('set_unseen_parts', v) end
+            function e:part_rgb(part) return (w.rgb or {})[part] or 0x808080 end
+            function e:set_part_rgb(part, rgb)
+                w.rgb = w.rgb or {}
+                w.rgb[part] = rgb
+                log('set_part_rgb', part, rgb)
+            end
         ";
 
         /// `script` (which defines `update`) on [`STUB`] after `setup`, for
@@ -9517,6 +9551,40 @@ mod tests {
             )
         }
 
+        /// `FUN_0047b5b0`'s case 2, every third tick: parts 1, 2 and 4 go
+        /// toward 0x406040, red and blue a step while red isn't 0x40 and
+        /// green a step while it isn't 0x60. Case 3 takes every part but
+        /// part 1 out of play (`Be_flg` 0 on all 23, then 1 on part 1), which
+        /// the trace's `zp` lists as `7ffffd`.
+        #[test]
+        fn the_death_darkens_three_parts_and_takes_the_body_out_of_play() {
+            let swelling = |t0: i64, setup: &str| -> Vec<i64> {
+                let setup = format!(
+                    "w.r = {{ [0] = 3, 2, 2, 0 }} w.vars[26] = 1 \
+                     w.timers = {{ [0] = {t0}, 0, 5, -1 }} {setup}"
+                );
+                let (lua, _) = run(&adult(), &setup, 1, &[]);
+                eval(
+                    &lua,
+                    "return { e:part_rgb(1), e:part_rgb(2), e:part_rgb(4), e:part_rgb(3) }",
+                )
+            };
+            assert_eq!(swelling(3, ""), [0x7F7F7F, 0x7F7F7F, 0x7F7F7F, 0x808080]);
+            assert_eq!(
+                swelling(4, ""),
+                [0x808080; 4],
+                "two ticks in three: nothing"
+            );
+            let near = "w.rgb = { [1] = 0x406040, [2] = 0x416041, [4] = 0x406140 }";
+            assert_eq!(swelling(6, near), [0x406040, 0x406040, 0x406040, 0x808080]);
+
+            let setup = "w.r = { [0] = 3, 2, 3, 0 } w.vars[26] = 1 w.unseen = 4 \
+                         w.timers = { [0] = 1, 0, 5, -1 }";
+            let (lua, _) = run(&adult(), setup, 1, &[]);
+            let parts: (i64, i64) = eval(&lua, "return w.hidden, w.unseen");
+            assert_eq!(parts, (0x7FFFFD, 0));
+        }
+
         /// The fall (sub 1) and what follows it (sub 2) step through
         /// `Joint_move2` (`J_seq2`), not the `Joint_move` of the adult's
         /// other states.
@@ -9703,6 +9771,81 @@ mod tests {
             let (sub, timer2, timer3): (i64, i64, i64) =
                 eval(&lua, "return w.r[2], w.timers[2], w.timers[3]");
             assert_eq!((sub, timer2, timer3), (1, 5, (0x0B & 7) + 7));
+        }
+
+        /// The init stops part 2 being drawn (`0x4774fb`), and every tick of
+        /// sub 0 does the same to parts 4 and 0xd to 0xf and tints the eleven
+        /// parts that grow (`Poly_rgb` 0x608060 on 2, 4 and 9 to 0x11): with
+        /// 23 parts the trace's sum is `a2b8a20`, as the original's in room
+        /// 309 (`sweep_309_claire_a_idle`).
+        #[test]
+        fn the_waiting_body_is_tinted_and_part_shown() {
+            let (lua, _) = run(&adult(), "", 1, &[]);
+            assert_eq!(eval::<i64>(&lua, "return w.unseen"), 1 << 2);
+            let (lua, _) = run(&adult(), "", 2, &[]);
+            let unseen: i64 = eval(&lua, "return w.unseen");
+            assert_eq!(unseen, 1 << 2 | 1 << 4 | 0xE000);
+            let rgb: Vec<i64> = eval(
+                &lua,
+                "local t = {} for part = 0, 22 do t[#t + 1] = e:part_rgb(part) end return t",
+            );
+            let tinted = [2, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+            for (part, &rgb) in rgb.iter().enumerate() {
+                let want = if tinted.contains(&part) {
+                    0x608060
+                } else {
+                    0x808080
+                };
+                assert_eq!(rgb, want, "part {part}");
+            }
+            assert_eq!(rgb.iter().sum::<i64>(), 0xa2b8a20);
+        }
+
+        /// The growth's colours and shows, by `Timer0`: past 0x3c parts 0xd
+        /// to 0xf are drawn, past 0xa0 part 4; a group brightens by 0x10001 a
+        /// tick, parts 2 and 4 past 0xe6 while part 4 still grows, 9 to 0xc
+        /// (past 100) and 0xd to 0xf once they are full size, 0x10 and 0x11
+        /// full size and past 200; each stops when its first part's red is
+        /// 0x80 (`sweep_309_claire_a_probe`, from tick 744).
+        #[test]
+        fn the_growing_parts_are_shown_and_brighten() {
+            const TINTED: &str = "w.rgb = {} for _, part in ipairs({ 2, 4, 9, 10, 11, 12, 13, \
+                14, 15, 16, 17 }) do w.rgb[part] = 0x608060 end w.unseen = 0xE014";
+            let colours = |setup: &str| -> (Vec<i64>, i64) {
+                let setup = format!("{BORN} {TINTED} w.r[2] = 3 {setup}");
+                let (lua, _) = run(&adult(), &setup, 1, &[]);
+                eval(
+                    &lua,
+                    "return { w.rgb[2], w.rgb[4], w.rgb[9], w.rgb[12], w.rgb[13], w.rgb[15], \
+                     w.rgb[16], w.rgb[17] }, w.unseen",
+                )
+            };
+            let (dim, lit) = (0x608060, 0x618061);
+            // `Timer0` 0x3c (it counts up to it this tick): nothing yet.
+            let (rgb, unseen) = colours("w.timers = { [0] = 0x3B, 1, 0x10, 5 }");
+            assert_eq!((rgb, unseen), (vec![dim; 8], 0xE014));
+            // 0x3d: parts 0xd to 0xf are drawn, and still grow.
+            let (rgb, unseen) = colours("w.timers = { [0] = 0x3C, 1, 0x10, 5 }");
+            assert_eq!((rgb, unseen), (vec![dim; 8], 0x14));
+            // 0xa1: part 4 is drawn. Full size, 9 to 0xc and 0xd to 0xf
+            // brighten; 0x10 and 0x11 wait for 200.
+            let full = "w.vars[31] = 0x1000 w.vars[32] = 0x1000 w.vars[33] = 0x1000";
+            let (rgb, unseen) = colours(&format!("{full} w.timers = {{ [0] = 0xA0, 1, 0x10, 5 }}"));
+            assert_eq!(unseen, 0x4);
+            assert_eq!(rgb, [dim, dim, lit, lit, lit, lit, dim, dim]);
+            let (rgb, _) = colours(&format!("{full} w.timers = {{ [0] = 0xC8, 1, 0x10, 5 }}"));
+            assert_eq!(rgb, [dim, dim, lit, lit, lit, lit, lit, lit]);
+            // 0xe7: parts 2 and 4 brighten while part 4 grows, not after.
+            let (rgb, _) = colours("w.timers = { [0] = 0xE6, 1, 0x10, 5 }");
+            assert_eq!(rgb, [lit, lit, dim, dim, dim, dim, dim, dim]);
+            let (rgb, _) = colours("w.vars[29] = 0x1000 w.timers = { [0] = 0xE6, 1, 0x10, 5 }");
+            assert_eq!(rgb, vec![dim; 8]);
+            // A group whose first part is at 0x80 is done, whatever the rest hold.
+            let done = "w.rgb[9] = 0x808080 w.rgb[12] = 0x7F807F";
+            let (rgb, _) = colours(&format!(
+                "{full} {done} w.timers = {{ [0] = 0xA0, 1, 0x10, 5 }}"
+            ));
+            assert_eq!(rgb[2..4], [0x808080, 0x7F807F]);
         }
 
         /// Sub 1's wait ends with sound 8 and the eye's two draws; the sixth
@@ -10761,7 +10904,7 @@ mod tests {
         /// arm) and slot 0's id in `w.slot0`.
         fn g1() -> String {
             format!(
-                "w.kind = w.kind or 2 w.hidden = w.hidden or 0
+                "w.kind = w.kind or 2 w.hidden = w.hidden or 0 w.unseen = w.unseen or 0
                  function e:kind() return w.kind end
                  function e:set_kind(v) w.kind = v end
                  function e:sce_free(i) return w.free or 0 end
@@ -10832,11 +10975,15 @@ mod tests {
         /// Case 0 and 1 (`0x48ccb0`): clip 20 again, `Timer2` 0x3c and a drift
         /// of `Timer2 >> 2` until `Sce_free0`'s bit 0, with all but parts 4
         /// to 6 and 10 to 15 hidden, and part 0x12 hidden while `+0x218` is 0.
+        /// The hides are the parts' `0x4000` (with part 0x10's from the
+        /// init); every part is in play, as the original's `zp` has it
+        /// (`sweep_308_claire_a_idle`).
         #[test]
         fn the_landing_holds_until_the_scene_s_bit_0() {
             let (lua, _) = run(&g1(), "", 2, &[]);
-            let held: (i64, i64, i64) = eval(&lua, "return w.r[2], w.spd_x, w.hidden");
-            assert_eq!(held, (1, 15, 0x038F | 1 << 0x12));
+            let held: (i64, i64, i64) = eval(&lua, "return w.r[2], w.spd_x, w.unseen");
+            assert_eq!(held, (1, 15, 0x038F | 1 << 0x10 | 1 << 0x12));
+            assert_eq!(eval::<i64>(&lua, "return w.hidden"), 0);
             let (lua, _) = run(&g1(), "w.free = 1", 2, &[]);
             let freed: (i64, i64) = eval(&lua, "return w.r[2], w.timers[3]");
             assert_eq!(freed, (2, 1));
@@ -10907,12 +11054,12 @@ mod tests {
         /// drop of blood (kind 0, row 0x14, at (0x10, 0x70, 0), `Rnd + 0xddc`).
         #[test]
         fn part_0x12_starts_with_three_draws_and_a_drop() {
-            let setup = "w.r = { [0] = 1, 11, 5, 0 } w.draws = { 2, 5, 7 } w.hidden = 1 << 0x12";
+            let setup = "w.r = { [0] = 1, 11, 5, 0 } w.draws = { 2, 5, 7 } w.unseen = 1 << 0x12";
             let (lua, log) = run(&g1(), setup, 1, &["effect"]);
             assert_eq!(log, ["effect(0,20,3555,0,18,16,112,0)"]);
             let state: (i64, i64, i64, i64, i64, i64, i64, i64) = eval(
                 &lua,
-                "return w.r[2], w.drawn, w.vars[0], w.vars[1], w.vars[18], w.vars[20], w.vars[21], w.hidden",
+                "return w.r[2], w.drawn, w.vars[0], w.vars[1], w.vars[18], w.vars[20], w.vars[21], w.unseen",
             );
             assert_eq!(state, (6, 3, 1, 1, 0x1000, -1, 2, 0));
         }
@@ -11165,8 +11312,32 @@ mod tests {
                          w.vars[0] = 1 w.vars[1] = 3 w.vars[22] = 0x100 w.vars[21] = 0";
             let (lua, log) = run(&g1(), setup, 1, &["effect"]);
             assert!(log.is_empty());
-            let state: (i64, i64, i64) = eval(&lua, "return w.drawn, w.vars[1], w.hidden");
+            let state: (i64, i64, i64) = eval(&lua, "return w.drawn, w.vars[1], w.unseen");
             assert_eq!(state, (0, 4, 1 << 0x12));
+            assert_eq!(eval::<i64>(&lua, "return w.hidden"), 0);
+        }
+
+        /// `FUN_0048a540`'s parts, by `Type`: part 0x10 never drawn
+        /// (`Be_flg`'s `0x4000`) and parts 0x11 and 0x12 out of play
+        /// (`Be_flg` 0) for every type; `Type` 2 puts both in play, 0x12 not
+        /// drawn; `Type` 5 puts 0x12 in play and stops drawing its first
+        /// sixteen. Bit 0 clear is what the trace's `zp` lists: `60000` in
+        /// rooms 40C and 309, `20000` in room 410, none in room 308.
+        #[test]
+        fn the_init_takes_parts_0x11_and_0x12_out_of_play_by_type() {
+            for (low, hidden, unseen) in [
+                (0, 0x60000, 0x10000),
+                (1, 0x60000, 0x10000),
+                (2, 0, 0x50000),
+                (3, 0x60000, 0x10000),
+                (4, 0x60000, 0x10000),
+                (5, 0x20000, 0x1FFFF),
+            ] {
+                let setup = format!("w.kind = 0x4000 | {low}");
+                let (lua, _) = run(&g1(), &setup, 1, &[]);
+                let parts: (i64, i64) = eval(&lua, "return w.hidden, w.unseen");
+                assert_eq!(parts, (hidden, unseen), "Type {low}");
+            }
         }
 
         /// The init's `Type` 3 starts room 30A's lift (routine 12) with no
@@ -11242,11 +11413,14 @@ mod tests {
         /// at `(1000, -500, 2000)` unturned and facing 0x300.
         fn embryo() -> String {
             format!(
-                "w.hidden = w.hidden or 0x3FF
+                "w.unseen = w.unseen or 0x3FF
+                 w.hidden = 0
                  function e:sce_free(i) return i == 0 and (w.free or 0) or 0 end
                  function e:joint() return w.ended or false end
                  function e:hidden_parts() return w.hidden end
                  function e:set_hidden_parts(v) w.hidden = v end
+                 function e:unseen_parts() return w.unseen end
+                 function e:set_unseen_parts(v) w.unseen = v end
                  function e:work0_point(part, x, y, z) return 1000 + x, -500 + y, 2000 + z end
                  function e:work0_angle() return 0x300 end
                  function e:angle() return w.angle or 0 end
@@ -11275,8 +11449,8 @@ mod tests {
             let (lua, log) = run(&embryo(), &format!("{setup} w.free = 1"), 1, &["set_work0"]);
             assert_eq!(log, ["set_work0_routines(8,0,0)"]);
             assert_eq!(
-                eval::<(i64, i64)>(&lua, "return w.r[2], w.hidden"),
-                (2, 0x1F)
+                eval::<(i64, i64, i64)>(&lua, "return w.r[2], w.unseen, w.hidden"),
+                (2, 0x1F, 0)
             );
         }
 
@@ -11311,7 +11485,10 @@ mod tests {
             let setup = "w.r = { [0] = 1, 3, 5, 0 }";
             let (lua, log) = run(&embryo(), setup, 1, &["clip", "effect"]);
             assert_eq!(log, ["clip(6,0,7)", "effect(0,2,4000,0,0,0,0,0)"]);
-            assert_eq!(eval::<(i64, i64)>(&lua, "return w.r[2], w.hidden"), (6, 0));
+            assert_eq!(
+                eval::<(i64, i64, i64)>(&lua, "return w.r[2], w.unseen, w.hidden"),
+                (6, 0, 0)
+            );
         }
 
         /// Coming out (case 6) its `Timer0` and `Timer1` add up its speeds
