@@ -3078,10 +3078,7 @@ fn spl_enemy_ck(
                 Some(zombie) => {
                     let kind = enemy.work.kind;
                     let neck = zombie.shot_part(zombie.neck_no(enemy.id, kind));
-                    // One another enemy made in a slot the tick had gone by
-                    // was drawn at rest where it was put.
-                    let at_rest = enemy.work.spawned && zombie.drawn.is_empty();
-                    (kind, zombie.life, neck.filter(|_| !at_rest))
+                    (kind, zombie.life, neck)
                 }
                 // A script character's `Life` is -1.
                 None => (enemy.kind, -1, enemy.work.neck.position),
@@ -4650,6 +4647,13 @@ pub(crate) mod tests {
         zombie.drawn = vec![at(-300); player2::NECK_JOINT];
         zombie.keep_draw();
         let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
+        // One drawn at rest before it had run: the same.
+        let mut body = sherry(0);
+        body.id = YOUNG_ID;
+        body.body.pos = [0, -70, 0];
+        body.zombie.get_or_insert_default().keep_draw();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
     }
@@ -8274,17 +8278,17 @@ pub(crate) mod tests {
             Some(player2::Matrix { m, t })
         };
         let (clear, hidden) = (at(-500), at(1000));
-        let spawned = std::cell::Cell::new(false);
-        let sees = |id: u8, kind: u16, last: Vec<_>, now: Vec<_>| {
+        let sees = |id: u8, kind: u16, last: Option<Vec<_>>, now: Vec<_>| {
             let mut enemy = sherry(0);
             enemy.id = id;
             enemy.work.kind = kind;
-            enemy.work.spawned = spawned.get();
             enemy.body.pos = [1000, 0, 1000];
             let zombie = enemy.zombie.get_or_insert_default();
             zombie.life = 100;
-            zombie.drawn = last;
-            zombie.keep_draw();
+            if let Some(last) = last {
+                zombie.drawn = last;
+                zombie.keep_draw();
+            }
             zombie.drawn = now;
             let mut game = GameState::default();
             game.re2.characters.0 = vec![Some(Box::new(enemy))];
@@ -8325,21 +8329,25 @@ pub(crate) mod tests {
         ] {
             let mut last = vec![hidden; 32];
             last[neck] = clear;
-            assert!(sees(id, kind, last, vec![hidden; 32]), "{id:#x}");
+            assert!(sees(id, kind, Some(last), vec![hidden; 32]), "{id:#x}");
             let mut last = vec![clear; 32];
             last[neck] = hidden;
-            assert!(!sees(id, kind, last, vec![clear; 32]), "{id:#x} hidden");
+            assert!(
+                !sees(id, kind, Some(last), vec![clear; 32]),
+                "{id:#x} hidden"
+            );
             // Not drawn yet: the parts are where their setup leaves them, 0,
             // whether it has run or was only placed (behind the wall).
-            assert!(sees(id, kind, Vec::new(), vec![hidden; 32]), "{id:#x} new");
-            assert!(sees(id, kind, Vec::new(), Vec::new()), "{id:#x} placed");
+            assert!(sees(id, kind, None, vec![hidden; 32]), "{id:#x} new");
+            assert!(sees(id, kind, None, Vec::new()), "{id:#x} placed");
         }
         // A model without the part: the body's own place, behind the wall.
-        assert!(!sees(DOG_ID, 0, vec![clear; 2], vec![clear; 2]));
-        // Made in a slot the tick had gone by: at rest where it was put.
-        spawned.set(true);
-        assert!(!sees(YOUNG_ID, 0, Vec::new(), Vec::new()));
-        assert!(sees(YOUNG_ID, 0, vec![clear], vec![hidden]));
+        assert!(!sees(DOG_ID, 0, Some(vec![clear; 2]), vec![clear; 2]));
+        // Drawn before it had run, as one made in a slot the tick had gone by
+        // is: at rest where it was put, once it has run too.
+        assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), Vec::new()));
+        assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), vec![clear]));
+        assert!(sees(YOUNG_ID, 0, Some(vec![clear]), vec![hidden]));
     }
 
     /// `Em_25`'s `Neck_no` 8 is where this tick's draw leaves it, after the

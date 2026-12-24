@@ -1062,6 +1062,8 @@ pub struct Zombie {
     /// `drawn` as the last draw pass left it, which the player's aim, shots and
     /// bolts read: they come after the bodies have run and before the draw.
     last_draw: Vec<Option<player2::Matrix>>,
+    /// That pass drew it before it had ever run: at rest where it was put.
+    drawn_at_rest: bool,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
     /// `pPos` is part 0's `Workm.t`, before it draws the body again: a
@@ -1262,6 +1264,7 @@ impl Zombie {
         self.sizes = PartSizes::default();
         self.drawn.clear();
         self.last_draw.clear();
+        self.drawn_at_rest = false;
         self.kage_pos = None;
         self.shadow_half = None;
         self.shadow_half_z = None;
@@ -1776,14 +1779,18 @@ impl Zombie {
     /// the next one.
     pub(crate) fn keep_draw(&mut self) {
         self.last_draw.clone_from(&self.drawn);
+        self.drawn_at_rest = self.drawn.is_empty();
     }
 
     /// A part's `Workm.t` as the player's aim and shots read it, after the
     /// bodies have run and before the draw. Of a body not drawn yet it is 0, as
-    /// the parts' setup leaves it. None if the model doesn't have the part.
+    /// the parts' setup leaves it. None if the model doesn't have the part, or
+    /// if the draw had the body at rest, whose part 0 is where the body is (but
+    /// for the model's own offset, 100 up for an embryo).
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
         match self.last_draw(part) {
             Some(drawn) => Some(drawn.t),
+            None if self.drawn_at_rest => None,
             None if self.drawn.is_empty() => Some([0; 3]),
             None => self.drawn_part(part).map(|_| [0; 3]),
         }
@@ -3162,7 +3169,8 @@ impl Em<'_, '_, '_> {
     }
 
     /// `Neck_no` 8 (`FUN_0046f0c0`) as this tick's draw leaves it, for the
-    /// heads that turn to it (`Re2State::necks`). The draw's `Joint_trans` places it on a stopped tick too.
+    /// heads that turn to it (`Re2State::necks`). The draw's `Joint_trans`
+    /// places it on a stopped tick too.
     fn place_spider_neck(&mut self) {
         let neck = self.mover.part_point(SPIDER_NECK, [0, 0, 0]);
         self.work().neck.joint = Some(SPIDER_NECK as u8);

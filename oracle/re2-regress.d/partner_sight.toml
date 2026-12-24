@@ -4,7 +4,7 @@
 #
 # Nothing ever stands between Sherry and them in the first two runs, which show who is listed and in what order, not
 # which part she looks at. In the `_lost` runs Claire stands at the room's other end: they go after her, behind the
-# walls, and Sherry, who stays, loses sight of them.
+# walls, and Sherry, who stays, loses sight of G1, and of the adult and three of the four embryos.
 #
 # What the first two's frames differ by is the bodies' edges and lighting; each limit sits a little above the mean.
 
@@ -49,7 +49,7 @@ requires = ["es[0] == 69", "spe[3] == 0"]
 expect = "match"
 record = "--rush 328 --start claire --warp 309:-8880:-5400:-17056:3072:0 --flag 1:1 --flag 1:3 --flag 4:57 --life 2000"
 
-# The adult and the embryos out of her sight
+# The adult and three embryos out of her sight (from 1036 and 1020)
 [[run]]
 name = "sherry_309_adult_lost"
 room = "309"
