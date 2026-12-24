@@ -1786,7 +1786,8 @@ impl Zombie {
 
     /// Where the last draw had the parts of a body it drew at rest. A part's
     /// own place on the skeleton is left out: 0 for a vine's and a young
-    /// spider's part 0, 100 up for an embryo's, more for a head.
+    /// spider's part 0, 100 up for an embryo's, 1700 to 2900 up for a
+    /// zombie's and G's, more for a head.
     pub(crate) fn rest_place(&self) -> Option<player2::Matrix> {
         let t = self.old_drawn.filter(|_| self.drawn_at_rest)?;
         let m = self.pose_tree.turn();

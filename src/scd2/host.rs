@@ -2469,7 +2469,11 @@ impl Re2State {
                         .get(usize::from(slot))
                         .and_then(Option::as_deref)
                         .and_then(|character| match character.zombie.as_ref() {
-                            Some(zombie) => zombie.drawn_part(part).or_else(|| zombie.rest_place()),
+                            Some(zombie) => {
+                                // Another part's place at rest isn't known.
+                                let rest = || zombie.rest_place().filter(|_| part == 0);
+                                zombie.drawn_part(part).or_else(rest)
+                            }
                             // A scene's character, which a script's effect
                             // can be on.
                             None => character.work.workm(part),
@@ -6216,6 +6220,12 @@ mod tests {
             m: crate::player2::rot_matrix([0, 0x400, 0]),
             t: [100, -70, 200],
         };
+        assert_eq!(game.re2.anchor_matrices(None), [(anchor, on)]);
+        // One on its head stays where it was, not at the body's feet.
+        let head = Anchor { part: 8, ..anchor };
+        let effects = &mut game.re2.effects;
+        effects.call_on_part(7, 0, 0xe00, 0, head, at, [0; 3]);
+        assert!(effects.anchors_in_use().contains(&head));
         assert_eq!(game.re2.anchor_matrices(None), [(anchor, on)]);
     }
 
