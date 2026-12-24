@@ -1054,8 +1054,8 @@ pub struct Zombie {
     /// the effects on a part (`Esp_call`'s matrix) read on this tick's
     /// `Esp_move` and the next tick's calls.
     pub(crate) drawn: Vec<Option<player2::Matrix>>,
-    /// `drawn` as the last draw pass left it, which the player's bolts read:
-    /// they fly after the bodies have run and before the draw.
+    /// `drawn` as the last draw pass left it, which the player's aim, shots and
+    /// bolts read: they come after the bodies have run and before the draw.
     last_draw: Vec<Option<player2::Matrix>>,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
@@ -1784,8 +1784,8 @@ impl Zombie {
     }
 
     /// `Neck_no` (`+0x1C1`) as an `id` of this `Type` has it once it has run:
-    /// the part whose height `Em_ck` and `Weapon_at_ck` look at. A kind that
-    /// never sets it has the 0 its work starts with.
+    /// the part whose height `Em_ck` and `Weapon_at_ck` look at. `Em_2C`
+    /// never sets it: the 0 is assumed.
     pub(crate) fn neck_no(&self, id: u8, kind: u16) -> usize {
         match id {
             DOG_ID => player2::DOG_NECK[0],
@@ -1824,6 +1824,13 @@ impl Zombie {
             self.last_draw.resize(part + 1, None);
         }
         self.last_draw[part] = matrix;
+    }
+
+    /// [`Self::write_workm`] of every part in [`Self::parts`].
+    fn write_parts(&mut self) {
+        for part in 0..self.parts.len() {
+            self.write_workm(part, self.parts[part]);
+        }
     }
 
     /// `Old_x` to `Old_z` as `Oba_ck_hit` reads them: where the last draw

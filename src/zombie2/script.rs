@@ -2445,10 +2445,12 @@ impl UserData for Api {
         );
         // Every part's `Workm` composed from the root on this tick's pose,
         // as `Em37_trans` does before the draw: whole, whatever the draw
-        // scales or hides. `drawn_part_point` reads them from then on.
+        // scales or hides. `drawn_part_point` reads them from then on, and so
+        // do the player's aim and shots.
         methods.add_method_mut("compose_parts", |_, e, ()| {
             let em = e.em();
             em.z.parts = em.mover.posed_parts();
+            em.z.write_parts();
             Ok(())
         });
         // One of this body's boxes (`Atd[which]`), put at a place with a

@@ -4398,6 +4398,8 @@ pub(crate) mod tests {
         let straight = read(&mut arm, &mut zombie, 1);
         assert_eq!((straight[0], straight[2]), (1000, 2000));
         assert!(straight[1] <= -200, "{straight:?}");
+        // What comes after the body's run reads them there too.
+        assert_eq!(zombie.shot_part(2), Some(straight));
         // Part 1 turned a quarter about z: part 2 is 100 to its side.
         let bent = read(&mut arm, &mut zombie, 2);
         assert_eq!(
@@ -4611,6 +4613,7 @@ pub(crate) mod tests {
             (ROACH_ID, 0),
             (MRX_ID, 9),
             (TYRANT_ID, 5),
+            (EM2C_ID, 0),
             (EM2D_ID, 1),
             (IVY_ID, 9),
             (VINE_ID, 0),
@@ -4623,12 +4626,23 @@ pub(crate) mod tests {
             (POISON_IVY_ID, 9),
             (MOTH_ID, 0),
             (LARVA_ID, 0),
+            (EM3E_ID, 0),
+            (EM3F_ID, 0),
         ] {
             assert_eq!(height(id, 0, 0, true), -1000 - neck, "{id:#x}");
             assert_eq!(height(id, 0, 0, false), 0, "{id:#x} not drawn yet");
         }
         assert_eq!(height(EM2D_ID, 1, 0, true), -1008);
         assert_eq!(height(IVY_ID, 0, 1, true), -1000, "as it hangs");
+        // A model without the part: the body's own height.
+        let mut body = sherry(0);
+        body.body.pos = [0, -70, 0];
+        let zombie = body.zombie.get_or_insert_default();
+        zombie.drawn = vec![at(-300); player2::NECK_JOINT];
+        zombie.keep_draw();
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
     }
 
     /// A body in a work another has had doesn't have the other's last draw.
