@@ -1263,6 +1263,7 @@ impl Zombie {
         self.melting.clear();
         self.running.clear();
         self.sizes = PartSizes::default();
+        self.pose_tree = player2::PoseTree::default();
         self.drawn.clear();
         self.last_draw.clear();
         self.drawn_at_rest = false;
@@ -1783,12 +1784,12 @@ impl Zombie {
         self.drawn_at_rest = self.drawn.is_empty();
     }
 
-    /// A part's `Workm.t` as the player's aim and shots read it, after the
-    /// bodies have run and before the draw. Of a body not drawn yet it is 0, as
+    /// A part's `Workm.t` as the player's aim and shots and a partner's list
+    /// read it, before the draw. Of a body not drawn yet it is 0, as
     /// the parts' setup leaves it. One drawn at rest has it where the draw had
     /// the body, without the part's own place on the skeleton: 0 for a vine's
     /// and a young spider's part 0, 100 up for an embryo's, more for a head.
-    /// None if the model doesn't have the part.
+    /// None if the pose of one drawn otherwise doesn't have the part.
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
         match self.last_draw(part) {
             Some(drawn) => Some(drawn.t),

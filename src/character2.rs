@@ -4665,6 +4665,13 @@ pub(crate) mod tests {
             body.zombie.as_mut().unwrap().drawn = vec![at(-2000)];
             assert_eq!(targets_of(&game.re2)[0].neck_y, neck, "{be_flg}");
         }
+        // Out of play, it keeps the draw it had.
+        let mut body = drawn_body(YOUNG_ID, 0, at(-300).unwrap());
+        body.be_flg = 0;
+        body.zombie.as_mut().unwrap().drawn = vec![at(-2000)];
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        game.re2.tick_parts_down(None);
+        assert_eq!(targets_of(&game.re2)[0].neck_y, -300);
     }
 
     /// A body in a work another has had doesn't have the other's last draw.
@@ -4686,6 +4693,28 @@ pub(crate) mod tests {
         game.re2.characters.0 = vec![Some(Box::new(body))];
         let target = targets_of(&game.re2)[0];
         assert_eq!((target.neck_y, target.part8_y), (0, 0));
+        // A draw before its first run has it at rest, not in the other's pose.
+        let mut body = sherry(0);
+        body.id = crate::zombie2::YOUNG_ID;
+        body.body.pos = [0, -70, 0];
+        body.be_flg = 1;
+        let zombie = body.zombie.get_or_insert_default();
+        zombie.pose_tree = player2::PoseTree::chain(1);
+        zombie.pose_tree.hang(0, matrix);
+        zombie.start_parts_again();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        game.re2.tick_parts_down(None);
+        assert!(
+            game.re2.characters.0[0]
+                .as_ref()
+                .unwrap()
+                .zombie
+                .as_ref()
+                .unwrap()
+                .drawn
+                .is_empty()
+        );
+        assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
     }
 
     /// `Foot_set_pl` reads the foot from its `Workm`, where the last draw left
