@@ -1466,6 +1466,35 @@ mod tests {
         );
     }
 
+    /// A body's own matrix is `RotMatrix` of its yaw, to the bit: RE 1's
+    /// differs by a unit at some yaws.
+    #[test]
+    fn a_bodys_own_matrix_is_rot_matrix_of_its_yaw() {
+        let mut game = objects(&[]);
+        let pos = [1000, -200, 3000];
+        let mut enemy = offset_body(pos, [0; 3]);
+        enemy.body.pos = pos;
+        game.re2.characters.0 = vec![Some(Box::new(enemy))];
+        let mut apart = 0;
+        for angle in 0..0x1000_u16 {
+            let body = crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0, angle as i16, 0]),
+                t: pos,
+            };
+            let enemy = game.re2.characters.0[0].as_mut().unwrap();
+            enemy.body.angle = angle;
+            for parent in [
+                SuperParent::Player,
+                SuperParent::Work(0),
+                SuperParent::Work(2),
+            ] {
+                assert_eq!(game.super_matrix(parent, (pos, angle)), body.drawn());
+            }
+            apart += u32::from(crate::anim::entity_matrix(pos, angle) != body.drawn());
+        }
+        assert_ne!(apart, 0);
+    }
+
     #[test]
     fn a_parent_in_a_later_slot_gives_last_frames_matrix() {
         let mut game = objects(&[

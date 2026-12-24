@@ -682,7 +682,8 @@ fn the_joints_are_the_drawn_parts() {
     assert_eq!(model.joints(&assets), joints);
 }
 
-/// Each part of a pose that leans is where the draw's own product puts it.
+/// Each part of a pose that leans is where RE 2's product puts it, to the
+/// unit.
 #[test]
 fn the_joints_lean_as_the_draw_turns_them() {
     let flat = posed_assets(1, 1);
@@ -703,13 +704,8 @@ fn the_joints_lean_as_the_draw_turns_them() {
                 r: crate::anim::IDENTITY_MATRIX,
                 t: skeleton.relative[child].map(i32::from),
             };
-            let on = crate::anim::compose(&joints[parent], &local).t;
-            let off = (0..3).map(|axis| (joints[child].t[axis] - on[axis]).abs());
-            assert!(
-                off.max() <= Some(2),
-                "{child}: {:?} {on:?}",
-                joints[child].t
-            );
+            let on = crate::anim::Arithmetic::Re2.compose(&joints[parent], &local);
+            assert_eq!(joints[child].t, on.t, "{child}");
         }
     }
 }

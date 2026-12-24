@@ -27041,6 +27041,20 @@ fn swing_player_hair(game: &mut game::GameState, player: &player::PlayerState, s
     crate::player2::swing_player_hair(&mut re2.player, player.angle, hair);
 }
 
+/// The player's joints with `keyframe` posed where they stand, in the
+/// arithmetic of the room's game: for the tick's reads and for the draw.
+fn player_joint_worlds(
+    game: &game::GameState,
+    player: &player::PlayerState,
+    skeleton: &crate::model::Skeleton,
+    keyframe: &crate::model::Keyframe,
+) -> Vec<anim::Mat4x3> {
+    let entity = game.player_matrix(player.pos, player.angle);
+    let arithmetic = anim::Arithmetic::of_room(game.is_re2_room);
+    let local = arithmetic.joint_locals(skeleton, keyframe);
+    arithmetic.joint_worlds(skeleton, &local, &entity, &game.player_frozen_joints)
+}
+
 /// The player's `EntityComputeJointWorldMatrices` pass: compose the displayed
 /// pose's joint worlds into `joint_worlds[0]` at the end of every tick, exactly
 /// like the original's render loop, so the next tick's state-8 held-weapon
@@ -27079,10 +27093,7 @@ fn store_player_joint_worlds(
         .player
         .set_applied_pose(Some(keyframe.clone()));
     player.anim.set_applied_pose(Some(keyframe.clone()));
-    let entity = game.player_matrix(player.pos, player.angle);
-    let arithmetic = anim::Arithmetic::of_room(game.is_re2_room);
-    let local = arithmetic.joint_locals(skeleton, &keyframe);
-    let worlds = arithmetic.joint_worlds(skeleton, &local, &entity, &game.player_frozen_joints);
+    let worlds = player_joint_worlds(game, player, skeleton, &keyframe);
     if !worlds.is_empty() {
         if !game.is_re2_room {
             freeze_flagged_joints(game, &worlds);
@@ -27681,11 +27692,7 @@ fn render_frame_on(
         if game.is_re2_room {
             game.re2.player.neck.apply(&mut keyframe);
         }
-        let entity = game.player_matrix(player_state.pos, player_state.angle);
-        let arithmetic = anim::Arithmetic::of_room(game.is_re2_room);
-        let local = arithmetic.joint_locals(skeleton, &keyframe);
-        let mut joints =
-            arithmetic.joint_worlds(skeleton, &local, &entity, &game.player_frozen_joints);
+        let mut joints = player_joint_worlds(game, player_state, skeleton, &keyframe);
         apply_look_at(&mut joints, &game.entities[0], &game.entity_anims[0]);
         Some(joints)
     });
