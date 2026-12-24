@@ -1,0 +1,9 @@
+# room 509: the scene where G2 changes, whose line (from 443) leaves START working: the status screen opens over it, and again over its end
+480 start
+484
+560 start
+564
+780 start
+784
+1040 start
+1044

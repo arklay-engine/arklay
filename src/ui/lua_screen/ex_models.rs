@@ -202,21 +202,46 @@ fn view() -> Camera {
     Camera::from_set_view(exbattle::VIEW.0, exbattle::VIEW.1, exbattle::FOV)
 }
 
+/// The works that have something to draw, the farthest first by where their
+/// part 0 is.
+///
+/// Marni draws all of a frame's opaque triangles first and then the ones it
+/// queued ([`crate::render`]'s alpha queue: Ada's page has clear texels, so
+/// all of hers), which leave no depth behind them. Here each model is a draw
+/// of its own, so a nearer one has to come after the ones it covers.
+fn far_to_near(camera: &Camera, sorted: &[Option<(Vec<Mat4x3>, EntityLight)>]) -> Vec<usize> {
+    let depth = |slot: usize| {
+        let (joints, _) = sorted[slot].as_ref()?;
+        Some(crate::render::view_z(camera, joints.first()?))
+    };
+    let mut slots: Vec<_> = (0..sorted.len())
+        .filter_map(|slot| Some((depth(slot)?, slot)))
+        .collect();
+    slots.sort_by_key(|&(depth, _)| std::cmp::Reverse(depth));
+    slots.into_iter().map(|(_, slot)| slot).collect()
+}
+
 /// `ExPl_sort`'s draws of the four, through `MarniSortEmdGallery` under
 /// one depth buffer: each part lit by its work's light and the ambient,
-/// at `Poly_rgb`'s colour. Ada's seams (`MulJh`, `Ex_sort_jh`) aren't
-/// closed: her part 0 draws as the others do.
+/// at `Poly_rgb`'s colour. Ada's part 0 is a skin over her joints
+/// (`FUN_004eb380`: `MulJh`, then `Ex_sort_jh`).
 fn draw(framebuffer: &mut crate::render::Framebuffer, models: &ExModels) {
     let camera = view();
     let offset = super::draw::band_centre(framebuffer, [0, 0]);
     framebuffer.with_display(|framebuffer| {
         framebuffer.hold_depth();
-        for (sorted, assets) in models.sorted.iter().zip(&models.assets) {
-            let (Some((joints, light)), Some(assets)) = (sorted, assets) else {
+        for slot in far_to_near(&camera, &models.sorted) {
+            let (Some((joints, light)), Some(assets)) =
+                (&models.sorted[slot], &models.assets[slot])
+            else {
                 continue;
             };
-            framebuffer.draw_character_shaded(
+            let mesh = &assets.body.mesh;
+            let skin = crate::joint_skin::Skin::of_player(exbattle::IDS[slot]);
+            let bent = skin.and_then(|skin| skin.bent(mesh, joints));
+            framebuffer.draw_character_shaped(
                 &assets.body,
+                bent.as_ref().unwrap_or(mesh),
                 joints,
                 &camera,
                 offset,
@@ -257,6 +282,120 @@ mod tests {
         assert!(parse("tick", &[]).is_err());
         assert!(parse("draw", &[int(0)]).is_err());
         assert!(parse("spin", &[]).is_err());
+    }
+
+    /// The four are drawn from the farthest to the nearest, whatever their
+    /// slots; one with no model isn't.
+    #[test]
+    fn the_nearest_work_is_drawn_last() {
+        let camera = view();
+        let light = ExModel::new(0).lighting([0; 3]);
+        // The eye is at (0x1446, -0x960, 0x30C) and looks down x.
+        let at = |x: i32| {
+            let part = |t| Mat4x3 {
+                r: crate::anim::IDENTITY_MATRIX,
+                t,
+            };
+            // The other parts don't count.
+            Some((vec![part([x, 0, 0]), part([-9000, 0, 0])], light))
+        };
+        let order = |works: &[Option<_>]| far_to_near(&camera, works);
+        assert_eq!(order(&[at(2000), at(0), at(1000), at(-2000)]), [3, 1, 2, 0]);
+        assert_eq!(order(&[at(-2000), at(0), None, at(2000)]), [0, 1, 3]);
+        assert_eq!(order(&[None, Some((Vec::new(), light))]), [0usize; 0]);
+    }
+
+    /// Under the GPU renderer each work is a model of its own, queued in the
+    /// order they cover each other, and Ada's part 0 is bent to her joints.
+    #[test]
+    fn the_works_are_queued_far_to_near_with_adas_skin_bent() {
+        use crate::model::{Emd, PacketMix, Skeleton, Texture8, TmdObject, TmdPrim};
+        let prim = |vertices| TmdPrim {
+            vertices,
+            normals: [0; 3],
+            uv: [[0, 0]; 3],
+            clut: 0x7800,
+            tsb: 0x80,
+            textured: true,
+            blend: false,
+            mix: PacketMix::Weighted,
+            raw_y: false,
+            flat_color: None,
+            quad: None,
+            uv_nudge: [0; 3],
+        };
+        let mut objects = vec![TmdObject::default(); 13];
+        // Three of the 199 vertices her skin's table names, which follow her
+        // part 1 (`0x52C5EC`'s last row).
+        let mut vertices = vec![[0, 0, 0]; 199];
+        [vertices[58], vertices[61], vertices[62]] = [[0, 0, -300], [0, 0, 300], [0, -900, 0]];
+        objects[0] = TmdObject {
+            vertices,
+            normals: vec![[-4096, 0, 0]],
+            prims: vec![prim([58, 61, 62]), prim([58, 62, 61])],
+        };
+        let body = Emd {
+            marni: None,
+            skeleton: Skeleton {
+                relative: vec![[0; 3]; 13],
+                children: vec![Vec::new(); 13],
+            },
+            keyframes: Vec::new(),
+            clips: Vec::new(),
+            damage_clips: Vec::new(),
+            damage_keyframes: Vec::new(),
+            banks: Vec::new(),
+            mesh: crate::model::Tmd { objects },
+            texture: Texture8 {
+                width: 1,
+                height: 1,
+                indices: vec![1],
+                palettes: vec![[0, 0, 0, 255], [200, 200, 200, 255]],
+                stp: Vec::new(),
+            },
+            morphs: Vec::new(),
+            triangles: Vec::new(),
+        };
+        // The view Z of the corners queued for each work, in their order: the
+        // works by their slots, each at an x with its other parts lifted.
+        let queued = |works: &[(usize, i32)]| {
+            let mut models = ExModels {
+                works: (0..WORKS).map(ExModel::new).collect(),
+                sorted: vec![None; WORKS],
+                assets: (0..WORKS)
+                    .map(|_| Some(ExAssets::new(body.clone())))
+                    .collect(),
+            };
+            for &(slot, x) in works {
+                let part = |y| Mat4x3 {
+                    r: crate::anim::IDENTITY_MATRIX,
+                    t: [x, y, 0],
+                };
+                let mut joints = vec![part(-2000); 13];
+                joints[0] = part(-1000);
+                models.sorted[slot] = Some((joints, ExModel::new(slot).lighting([0; 3])));
+            }
+            let mut framebuffer = crate::render::Framebuffer::new();
+            framebuffer.record();
+            draw(&mut framebuffer, &models);
+            let list = framebuffer.list().expect("recording");
+            assert_eq!(list.error, None);
+            let models = list.items.iter().filter_map(|item| match &item.kind {
+                crate::draw2d::Kind::Model(model) => Some(model.vertices.clone()),
+                _ => None,
+            });
+            models.collect::<Vec<_>>()
+        };
+        let depth = |vertices: &[crate::hires::ModelVertex]| vertices[0].clip[3];
+        for works in [[(0, 1000), (3, -1000)], [(0, -1000), (3, 1000)]] {
+            let order = queued(&works);
+            assert_eq!(order.len(), 2, "{works:?}");
+            assert!(depth(&order[0]) > depth(&order[1]), "{works:?}");
+        }
+        let alone = |slot| queued(&[(slot, 0)]).remove(0);
+        let places = |slot| alone(slot).iter().map(|v| v.clip).collect::<Vec<_>>();
+        assert_eq!(places(1), places(3), "nobody else's is");
+        assert_ne!(places(0), places(1));
     }
 
     /// Before a load there are no works: a trace is nil and the steps do
