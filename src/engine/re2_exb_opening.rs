@@ -51,7 +51,6 @@ impl GameSession {
     /// `Task_execute(1, Exbtl_Opening)`: the task's first pass, after the
     /// room's tick has run its fades and its voice.
     pub(super) fn start_re2_exb_opening(&mut self, pack: &Pack) {
-        self.voice_cache.re2_fast = true;
         // The room's tick has drawn the player on `Pl_init`'s pose: the head
         // stands there for as long as the opening holds the room.
         self.place_re2_neck(true);
@@ -119,7 +118,6 @@ impl GameSession {
         tick_voice(&mut self.music, &mut self.voice_cache, &mut self.game, pack);
         self.tick_re2_fades();
         if done {
-            self.voice_cache.re2_fast = false;
             self.re2_exb_opening = None;
             self.re2_exb_static = None;
         }

@@ -3860,7 +3860,9 @@ local function publish(api)
     -- The frame limiter (`0x98F07A`): the title's own 60 ticks a second, or
     -- the game's 30 under Extreme Battle's choice, the option screen and the
     -- load screen, until `Title_init` runs again.
-    api:set("game_active", s.limiter == 2)
+    api:set("game_active", s.limiter >= 2)
+    -- 4 or 5 of a game an enemy's end slowed: frames twice as long.
+    api:set("slow_frames", s.limiter > 2)
     api:set("ti_hard_mode", s.hard_mode)
     api:set("ti_censorship_off", s.censorship_off)
     -- The trace's `opt`, while the option task runs.

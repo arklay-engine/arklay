@@ -52,6 +52,11 @@ pub(super) enum Re2Config {
 }
 
 impl Re2Config {
+    /// Whether `Config`'s task has started, which its `Config_set_data` does.
+    pub(super) fn started(self) -> bool {
+        !matches!(self, Self::Open(ticks) if ticks < RE2_CONFIG_START)
+    }
+
     /// The trace's `gm`: `Game`'s low byte at the end of the tick.
     pub(super) fn game_mode(self) -> u8 {
         match self {
