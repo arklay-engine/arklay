@@ -4141,10 +4141,11 @@ mod tests {
     }
 
     /// With answer 10 her stand can aim at a young spider listed after
-    /// another enemy: a giant one near, whose row takes whoever she faces,
-    /// or a zombie, whose row looks past the first one lying down for another
-    /// whose `Type` is odd. The original's hold overflows its stack there,
-    /// and hers runs out.
+    /// another enemy: a giant one that came within 1500 since the answer was
+    /// worked out (which has everyone 3000 away), whose row takes whoever she
+    /// faces; or a zombie, whose row looks past the one she faces when it is
+    /// down, for another whose `Type` is odd. The original's hold overflows
+    /// its stack there, and hers runs out.
     #[test]
     fn a_young_spider_is_aimed_at_and_never_shot() {
         let young = |slot, kind| Target {
