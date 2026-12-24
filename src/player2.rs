@@ -18353,7 +18353,14 @@ mod tests {
     /// The foot stays where it was drawn, so the body goes back to it.
     #[test]
     fn a_motion_that_keeps_a_foot_undoes_a_pos_set_before_it() {
-        for (flag, back) in [(1, true), (2, true), (0, false)] {
+        // A zombie's drawn parts are in the other list.
+        for (flag, back, zombie) in [
+            (1, true, false),
+            (2, true, false),
+            (3, true, false),
+            (1, true, true),
+            (0, false, false),
+        ] {
             let place = |by: [i32; 2]| {
                 let mut setup = Setup::new(0);
                 // The two legs, parts 2 to 4 and 5 to 7, under the hips.
@@ -18375,6 +18382,9 @@ mod tests {
                 setup.tick(Input::default(), 200);
                 setup.player.pos[0] += by[0];
                 setup.player.pos[2] += by[1];
+                if zombie {
+                    setup.work.drawn_parts = std::mem::take(&mut setup.work.parts);
+                }
                 plc_motion(&mut setup.work, 0, 3, 0x40 | flag);
                 setup.tick(Input::default(), 200);
                 setup.player.pos
