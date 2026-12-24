@@ -1,7 +1,8 @@
 -- An eye that looks about by moving its texture over its polygons:
 -- `Em36_core_me_mv` (`0x4a83b0`) for G5's two (`Em_36`), the same code on
--- its own table as `Em34_eye` (`0x4a4100`) has for G4's. `enemy/36/enemy.lua`
--- loads this.
+-- its own table as `Em34_eye` (`0x4a4100`) has for G4's. G1's
+-- (`Em30_core_me_mv`, `0x48f940`) and the G adult's (`Em28_eye`, `0x47bce0`)
+-- turn the same way.
 
 local M = {}
 

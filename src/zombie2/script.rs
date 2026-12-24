@@ -11759,7 +11759,7 @@ mod tests {
                  function e:joint2() return w.ended end
                  function e:pos() return 1, 2, 3 end
                  {}",
-                include_str!("../../games/re2/enemy/28/enemy.lua")
+                super::with_eyes(include_str!("../../games/re2/enemy/28/enemy.lua"))
             )
         }
 
@@ -11988,7 +11988,7 @@ mod tests {
                  function e:kind() return w.kind or 0 end
                  function e:set_kind(v) w.kind = v end
                  {}",
-                include_str!("../../games/re2/enemy/28/enemy.lua")
+                super::with_eyes(include_str!("../../games/re2/enemy/28/enemy.lua"))
             )
         }
 
@@ -12297,8 +12297,34 @@ mod tests {
                  function e:part_offset(p) return 100, 200, 300 end
                  e.loose_part = rawget(e, 'loose_part') or function() return 0, 0, 0 end
                  {}",
-                include_str!("../../games/re2/enemy/28/enemy.lua")
+                super::with_eyes(include_str!("../../games/re2/enemy/28/enemy.lua"))
             )
+        }
+
+        /// `Em28_eye` turns the pupil, part 1's sixteen triangles and twelve
+        /// quads, to where a hit's two `Rnd`s say, down and then across, no
+        /// further than 3 down and 15 across. Its part has no second packet,
+        /// so it moves from its first step. The original's order: the hit
+        /// draws first and the eye turns in the same tick.
+        #[test]
+        fn a_hit_turns_the_adult_s_eye() {
+            // The first two draws are 5 and 29: 2 up and 14 to one side.
+            let setup = "w.r = { [0] = 2, 3, 0, 0 } w.vars[6] = 3
+                         w.draws = { 5, 29, 1, 1, 1, 1, 1, 1, 1, 1 }";
+            let (lua, log) = run(&adult(), setup, 1, &["shift_texture"]);
+            assert_eq!(log, ["shift_texture(1,16,12,-1,-1)"]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[32], w.vars[33]"),
+                (-2, -14)
+            );
+            // `Routine_0` 4 has no code here, so only the eye moves.
+            let (_, log) = run(
+                &adult(),
+                "w.r = { [0] = 4, 0, 0, 0 } w.vars[32] = 9 w.vars[33] = -99",
+                40,
+                &["shift_texture"],
+            );
+            assert_eq!(log[39], "shift_texture(1,16,12,-15,3)", "{log:?}");
         }
 
         /// `BYTE_00528d16` has rows up to 0x12: the rocket launcher's (0x14,
@@ -14357,14 +14383,17 @@ mod tests {
             assert_eq!((log, flags), (vec!["set_size(4096)".to_string()], 0));
         }
 
-        /// `Em_31` ends every tick's routine with `Rot_neck_em_n` on part 3
-        /// (`Neck_no`, and its rate 0x20 and limit 0x264 from `FUN_004903f0`).
+        /// `Em_30` and `Em_31` end every tick's routine with `Rot_neck_em_n` on
+        /// part 3 (`Neck_no`, and its rate 0x20 and limit 0x264 from
+        /// `FUN_0048a540` and `FUN_004903f0`).
         #[test]
-        fn g2_looks_at_the_player_after_any_routine() {
-            for zero in 1..=3 {
-                let setup = format!("{IN_REACH} w.r = {{ [0] = {zero}, 0, 0, 0 }}");
-                let log = run(G2, &setup, 2, &["rot_neck_part"]).1;
-                assert_eq!(log, ["rot_neck_part(3,32,612,true)"; 2], "{zero}");
+        fn g1_and_g2_look_at_the_player_after_any_routine() {
+            for script in [&*g1(), G2] {
+                for zero in 1..=3 {
+                    let setup = format!("{IN_REACH} w.r = {{ [0] = {zero}, 0, 0, 0 }}");
+                    let log = run(script, &setup, 2, &["rot_neck_part"]).1;
+                    assert_eq!(log, ["rot_neck_part(3,32,612,true)"; 2], "{zero}");
+                }
             }
         }
 

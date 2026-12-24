@@ -2135,6 +2135,7 @@ function update(e)
         dying(e)
     end
     spurt(e)
+    e:rot_neck_part(3, 0x20, 0x264, true)
     eyes.move(e, PUPIL, EYE_PART, PUPIL_TRIANGLES, PUPIL_QUADS, PUPIL_EDGES)
     eye(e)
     if e:var(FLAGS) & 0x40 == 0 then
