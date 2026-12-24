@@ -1715,6 +1715,8 @@ fn set_enemy_work(
                     parts.clear();
                 }
                 character.work.neck.turn = [0; 2];
+                // The init that follows gives the head its rate and limit.
+                character.work.neck.fixed = false;
                 if let Some(turn) = &mut character.work.neck.turn_two {
                     *turn = 0;
                 }
@@ -4796,6 +4798,23 @@ pub(crate) mod tests {
             assert_ne!(neck, on[tick].1, "tick {tick}");
         }
         assert_ne!(off[0].1, off[1].1, "it flies");
+    }
+
+    /// `FUN_00455170` starts a zombie again with every part's words cleared
+    /// (`FUN_004c1620`), the head's turn, rate and limit (`+0x98` to `+0xA2`)
+    /// among them, and no init gives them back: its head never turns again.
+    #[test]
+    fn a_zombie_started_again_keeps_its_head_still() {
+        let mut game = GameState::default();
+        game.re2.player.neck.position = Some([500, -1500, 3000]);
+        let mut turn = |script: &str| {
+            let script = format!("function update(e) {script} end");
+            let mut zombie = crate::zombie2::Zombie::default();
+            let work = tick_on(&mut game, 0x10, &script, &mut zombie, &posable_model());
+            work.neck.turn[0]
+        };
+        assert_ne!(turn(""), 0);
+        assert_eq!(turn("e:rest_parts()"), 0);
     }
 
     /// `e:view_parts_alone` adds parts to those drawn by their own place, and
@@ -8730,6 +8749,7 @@ pub(crate) mod tests {
         template.work.held_turns = vec![(2, [[0; 3]; 3])];
         template.work.jseq2 = Some(vec![[[0; 3]; 3]]);
         template.work.neck.turn = [0x80, 0x40];
+        template.work.neck.fixed = true;
         template.work.rest_turns = vec![(1, [0x40; 3])];
         template.kage = Some(crate::scd2::host::Kage {
             color: 0x20_2020,
@@ -8782,6 +8802,7 @@ pub(crate) mod tests {
         assert_eq!(embryo.work.jseq2, Some(Vec::new()));
         let neck = &embryo.work.neck;
         assert_eq!((neck.turn, neck.turn_two), ([0; 2], Some(0)));
+        assert!(!neck.fixed, "its init gives the head its rate and limit");
         let zombie = embryo.zombie.as_ref().unwrap();
         assert_eq!(zombie.stretch, []);
         assert_eq!(zombie.sizes, crate::zombie2::PartSizes::default());
