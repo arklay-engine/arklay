@@ -1900,8 +1900,10 @@ const FLASH_CALLS: [u32; 2] = [0x30A_0E00, 0x100_0E00];
 /// rows a body takes (`0x53d080` by `Id`): the spider's (0x25) its own, the
 /// young spider's (0x26) none, everyone else the zombie's. `_at05`'s table
 /// has only the two real rows: the young spider's index runs on into
-/// `Sherry_Move_type00` (`0x4f4b60`), which the hold doesn't port (it holds
-/// on and lowers instead).
+/// `Sherry_Move_type00` (`0x4f4b60`), whose own table (`0x53d154`) has
+/// `Aida_mv05_br` for the aim, so the original calls itself with nothing
+/// changed until its stack is gone, and dies. Here she holds the aim for its
+/// 30 ticks and lowers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AtRow {
     Zombie,
@@ -4136,6 +4138,66 @@ mod tests {
         rig.work.routine = [1, MV_AIM, AIM_HOLD, 0];
         rig.with_auto(|auto| auto.aida_mv05_br());
         assert_eq!(rig.routine()[2], AIM_LOWER);
+    }
+
+    /// With answer 10 her stand can aim at a young spider listed after
+    /// another enemy: a giant one that came within 1500 since the answer was
+    /// worked out (which has everyone 3000 away), whose row takes whoever she
+    /// faces; or a zombie, whose row looks past the one she faces when it is
+    /// down, for another whose `Type` is odd. The original's hold overflows
+    /// its stack there, and hers runs out.
+    #[test]
+    fn a_young_spider_is_aimed_at_and_never_shot() {
+        let young = |slot, kind| Target {
+            slot,
+            id: crate::zombie2::YOUNG_ID,
+            kind,
+            ..zombie_at(2500)
+        };
+        let giant = Target {
+            id: crate::zombie2::SPIDER_ID,
+            ..zombie_at(1000)
+        };
+        // What is listed and how far the first is, and who she aims at.
+        let cases = [
+            (vec![giant, young(4, 0x2002)], 1000, Some(4)),
+            (vec![giant, young(4, 0x2002)], 1500, None),
+            (
+                vec![zombie_at(4000), young(4, 0x2003), young(5, 0x2003)],
+                4000,
+                Some(4),
+            ),
+            (
+                vec![zombie_at(4000), young(4, 0x2002), young(5, 0x2002)],
+                4000,
+                None,
+            ),
+            (vec![young(4, 0x2003), zombie_at(4000)], 2500, None),
+        ];
+        for (at, (targets, dist, aimed)) in cases.into_iter().enumerate() {
+            let mut rig = ada_rig(10);
+            for (place, target) in targets.into_iter().enumerate() {
+                rig.listed[place] = Some(target.slot);
+                rig.targets.push(target);
+            }
+            rig.enemy_dist = dist;
+            rig.with_auto(|auto| auto.aida_em_at00_pl());
+            assert_eq!(rig.partner.enemy, aimed, "case {at}");
+            if aimed.is_none() {
+                continue;
+            }
+            assert_eq!(rig.routine(), [1, MV_AIM, AIM_RAISE, 0]);
+            rig.partner.state |= STATE_AIM;
+            rig.work.routine = [1, MV_AIM, AIM_HOLD, 0];
+            for tick in 1..=AIM_HOLD_TICKS {
+                assert_eq!(rig.routine()[..3], [1, MV_AIM, AIM_HOLD], "tick {tick}");
+                rig.with_auto(|auto| {
+                    auto.aida_mv05_br();
+                    auto.aida_mv05();
+                });
+            }
+            assert_eq!(rig.routine()[..3], [1, MV_AIM, AIM_LOWER], "case {at}");
+        }
     }
 
     #[test]
