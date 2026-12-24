@@ -9407,9 +9407,17 @@ impl Mover<'_, '_> {
 
     /// `Spl_Scenario`: a script's motion. A motion with `Sce_flg` bit `0x10`
     /// plays every other tick, which bit `0x20` counts. Bits 1 and 2 then
-    /// keep a foot (part 4 or 7) where it was, so the clip walks the body.
+    /// keep a foot (part 4 or 7) where it was, so the clip walks the body:
+    /// `Foot_set_pl` (`0x4b2b00`) reads that from the foot's `Workm`, as the
+    /// last draw left it, so a script's `pos_set` just before is undone
+    /// (Leon's, in room 409's scene with Annette).
     pub(crate) fn scenario(&mut self) {
-        let feet = FEET.map(|(_, part)| self.part_point(part, [0; 3]));
+        let feet = FEET.map(|(_, part)| {
+            let drawn = [&self.work.parts, &self.work.drawn_parts]
+                .into_iter()
+                .find_map(|parts| parts.get(part).copied().flatten());
+            drawn.or_else(|| self.part_matrix(part)).map(|foot| foot.t)
+        });
         if self.work.sce_flg & 0x30 != 0x30 {
             self.spl_sce();
         }
@@ -18339,6 +18347,47 @@ mod tests {
         assert_eq!(work.move_no, 3);
         plc_ret(&mut work);
         assert_eq!(work.routine, [MODE_MOVE, MOVE_IDLE, 0, 0]);
+    }
+
+    /// Room 409's scene: `pos_set` and `plc_motion(0, 27, 65)` on one tick.
+    /// The foot stays where it was drawn, so the body goes back to it.
+    #[test]
+    fn a_motion_that_keeps_a_foot_undoes_a_pos_set_before_it() {
+        for (flag, back) in [(1, true), (2, true), (0, false)] {
+            let place = |by: [i32; 2]| {
+                let mut setup = Setup::new(0);
+                // The two legs, parts 2 to 4 and 5 to 7, under the hips.
+                setup.skeleton.relative = vec![[0, 100, 0]; 8];
+                for keyframe in &mut setup.keyframes {
+                    keyframe.rotations = vec![[0; 3]; 8];
+                }
+                setup.skeleton.children = [
+                    vec![1],
+                    vec![2, 5],
+                    vec![3],
+                    vec![4],
+                    vec![],
+                    vec![6],
+                    vec![7],
+                    vec![],
+                ]
+                .into();
+                setup.tick(Input::default(), 200);
+                setup.player.pos[0] += by[0];
+                setup.player.pos[2] += by[1];
+                plc_motion(&mut setup.work, 0, 3, 0x40 | flag);
+                setup.tick(Input::default(), 200);
+                setup.player.pos
+            };
+            let [x, y, z] = place([0, 0]);
+            let moved = place([127, 38]);
+            let expected = if back {
+                [x, y, z]
+            } else {
+                [x + 127, y, z + 38]
+            };
+            assert_eq!(moved, expected, "Sce_flg {flag}");
+        }
     }
 
     /// A room's load leaves `Pl_init`'s routines, and its first live
