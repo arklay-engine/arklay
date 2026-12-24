@@ -246,6 +246,9 @@ pub struct Re2State {
     /// The view of the cut on screen (`set_shown_view`), as the engine
     /// leaves it for the bodies' draw.
     pub shown_view: Option<crate::state::Zone>,
+    /// The room's mirror and the camera it is seen from
+    /// ([`Self::set_shown_view`]), while it shows anything.
+    pub(crate) shown_mirror: Option<(Mirror, [i32; 3])>,
     /// `se_on`'s sounds, not yet played.
     pub sounds: Vec<SoundRequest>,
     /// The effects' sounds, not yet played: `Esp_`'s run after
@@ -1304,6 +1307,7 @@ impl Default for Re2State {
             music_set: false,
             effects: Default::default(),
             shown_view: None,
+            shown_mirror: None,
             sounds: Vec::new(),
             effect_sounds: Vec::new(),
             scroll: 0,
@@ -2286,32 +2290,40 @@ impl Re2State {
         self.view_cut.unwrap_or(usize::from(self.shown_cut))
     }
 
-    /// Before [`Self::tick_effects`]: the view its bodies are drawn through.
+    /// Before [`Self::tick_effects`]: the view its bodies are drawn through,
+    /// and the mirror they may be drawn in.
     pub(crate) fn set_shown_view(&mut self, room: &crate::state::RoomState) {
         self.shown_view = room.shown_view(self.drawn_cut());
+        self.shown_mirror = self.seen_mirror(room);
+    }
+
+    /// The room's mirror, and the camera of the script's cut (`scd_var_cut`)
+    /// that `Mirror_in_view` goes by.
+    fn seen_mirror(&self, room: &crate::state::RoomState) -> Option<(Mirror, [i32; 3])> {
+        let cut = room.cuts.get(usize::from(self.scd_var_cut()))?;
+        Some((self.room_mirror()?, cut.pos))
     }
 
     /// `Eff_sprt_trans`, the frame's draw of the effects after `Esp_move`, for
     /// what it does to them: [`crate::esp2::Effects::drop_past_buffer`]. It
     /// tests the view of the cut on screen ([`Self::drawn_cut`]) and what the
-    /// room's mirror shows from the camera of the script's cut
-    /// (`scd_var_cut`).
+    /// room's mirror shows ([`Self::seen_mirror`]).
     pub(crate) fn draw_effects(&mut self, room: &crate::state::RoomState) {
         let cut = self.drawn_cut();
-        let mirror = self.room_mirror();
-        let camera = (room.cuts.get(usize::from(self.scd_var_cut()))).map(|cut| cut.pos);
-        let reflected = |at: [i32; 3]| match (mirror, camera) {
-            (Some(mirror), Some(camera)) => crate::esp2::mirror_shows(camera, mirror, at),
-            _ => false,
+        let mirror = self.seen_mirror(room);
+        let reflected = |at: [i32; 3]| {
+            mirror.is_some_and(|(mirror, camera)| crate::esp2::mirror_shows(camera, mirror, at))
         };
         self.effects.drop_past_buffer(
-            mirror.map(|_| &reflected as &dyn Fn([i32; 3]) -> bool),
+            (self.room_mirror()).map(|_| &reflected as &dyn Fn([i32; 3]) -> bool),
             |x, z| room.in_view_of_cut(cut, x, z).unwrap_or(false),
         );
     }
 
     /// `Joint_trans2`, which comes just before `Esp_move` in the draw pass,
-    /// makes `Parts_down`'s calls: the zombies' thrown parts fall.
+    /// makes `Parts_down`'s calls: the zombies' thrown parts fall. A body in
+    /// the room's mirror goes through `Joint_trans2` again for its reflection
+    /// (`Mirror_trans`), so its parts move twice.
     pub fn tick_parts_down(&mut self, sca: Option<&crate::state::Sca>) {
         let root = self
             .player
@@ -2341,19 +2353,22 @@ impl Re2State {
             let view = self.shown_view;
             let out_of_view = character.be_flg & 0x80000 != 0
                 || view.is_some_and(|view| !view.contains_signed(x, z));
-            zombie.parts_down(
-                &mut character.work,
-                &crate::zombie2::DrawnBody {
-                    slot: slot as u8,
-                    be_flg: character.be_flg,
-                    facing: character.body.angle,
-                    out_of_view,
-                    view,
-                },
-                &mut self.rnd,
-                &mut self.effects,
-                sca,
-            );
+            let of = crate::zombie2::DrawnBody {
+                slot: slot as u8,
+                be_flg: character.be_flg,
+                facing: character.body.angle,
+                out_of_view,
+                view,
+            };
+            let (rnd, effects) = (&mut self.rnd, &mut self.effects);
+            zombie.parts_down(&mut character.work, &of, rnd, effects, sca);
+            if character.be_flg & 1 != 0
+                && self.shown_mirror.is_some_and(|(mirror, camera)| {
+                    crate::esp2::mirror_shows(camera, mirror, character.body.pos)
+                })
+            {
+                zombie.reflected_parts_down(&mut character.work, &of, rnd, effects, sca);
+            }
             // Who looks at a zombie looks at its head, on the body or off it.
             if (0x10..=0x1F).contains(&character.id)
                 && let Some(head) = zombie.head_off(character.work.hidden_parts)
@@ -6160,6 +6175,51 @@ mod tests {
         assert_eq!(pushes(1, None, 2, 0), 0, "not yet the new cut's");
         assert_eq!(pushes(1, Some(2), 1, 0), 1, "the cut left on screen");
         assert_eq!(pushes(2, None, 2, 0x80000), 0, "a body not drawn");
+    }
+
+    /// `Mirror_trans` runs the `Joint_trans2` of a body in the room's mirror
+    /// again: its parts off the skeleton move twice in the tick.
+    #[test]
+    fn a_body_in_the_mirror_has_its_parts_moved_twice() {
+        let burst = |axis: u8, to: i16, be_flg: u32, on: bool| {
+            let mut game = GameState::default();
+            game.id = crate::state::RoomId::parse("1020").unwrap();
+            let zombie = [
+                0, 2, 0x1F, 70, 128, 0, 7, 0, 54, 20000, 20000, 20000, 4056, 0, 0,
+            ];
+            exec(&mut game, "sce_em_set", &zombie);
+            let character = game.re2.characters.0[2].as_deref_mut().unwrap();
+            character.body.pos = [500, 0, 1500];
+            character.be_flg = character.be_flg & !1 | be_flg;
+            character.zombie.as_mut().unwrap().test_blow(8);
+            let room = crate::state::RoomState {
+                cuts: vec![Default::default()],
+                ..Default::default()
+            };
+            let re2 = &mut game.re2;
+            re2.var_cut = Some(0);
+            re2.set_flag(STATUS_BANK, MIRROR_STATUS, u8::from(on));
+            re2.mirror = Mirror {
+                axis,
+                at: 3000,
+                from: -1000,
+                to,
+            };
+            re2.set_shown_view(&room);
+            let mut pushes = || {
+                re2.tick_parts_down(None);
+                let zombie = re2.characters.0[2].as_deref().unwrap().zombie.as_ref();
+                let (_, burst) = zombie.unwrap().bursting_parts().next().unwrap();
+                burst.pushes
+            };
+            [pushes(), pushes()]
+        };
+        let (twice, once) = ([0b11, 0b1111], [0b1, 0b11]);
+        assert_eq!(burst(0, 1000, 1, true), twice);
+        assert_eq!(burst(0, 100, 1, true), once, "beside the glass");
+        assert_eq!(burst(2, 1000, 1, true), once, "no mirror across y");
+        assert_eq!(burst(0, 1000, 0, true), once, "not drawn, so not again");
+        assert_eq!(burst(0, 1000, 1, false), once, "no mirror");
     }
 
     #[test]

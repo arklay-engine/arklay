@@ -1,0 +1,7 @@
+# room B0E: Claire steps up to the table and fires an acid round, which eats the head off the zombie between her and the glass that reflects them, and one past its body (oracle/re2-deviations.md)
+352 up run
+356 aim
+382 aim fire
+388 aim
+474 aim fire
+480 aim

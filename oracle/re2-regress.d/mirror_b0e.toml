@@ -1,0 +1,36 @@
+# Room B0E of Extreme Battle, the interrogation room, whose glass reflects it when the player comes in by the door at camera 3 (`Mirror_set`): the one mirror an enemy stands in front of. `Mirror_trans` calls the zombie's `Joint_trans2` a second time, so what comes off it moves twice a tick.
+
+# Leon steps up to the table and fires the shotgun at the zombie's head, which comes off and falls (`Parts_down`) in half the ticks. 0.18 measured
+[[run]]
+name = "mirror_zombie_b0e"
+room = "B0E"
+character = 0
+sound = false
+ticks = 680
+setup_script = "mirror_zombie_b0e.lua"
+input = "mirror_zombie_b0e.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,esp,spe,zm*,zp,fgstat"
+frames = [344, 679]
+frame_stride = 4
+frame_max_mean = 0.22
+expect = "match"
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp B0E:-22000:0:-14600:1024:3 --life 200 --equip 7 --give 0:7:60"
+
+# Claire there with acid rounds, whose first eats the zombie's head: it runs down (`Parts_ryu`) and falls in half the ticks. 0.16 measured
+[[run]]
+name = "mirror_acid_b0e"
+room = "B0E"
+character = 1
+player = 1
+sound = false
+ticks = 680
+setup_script = "mirror_acid_b0e.lua"
+input = "mirror_acid_b0e.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,esp,spe,zm*,zp,fgstat"
+frames = [344, 679]
+frame_stride = 4
+frame_max_mean = 0.19
+expect = "match"
+record = "--start claire --flag 0:7 --flag 1:17 --var 30:1 --var 31:1 --warp B0E:-22000:0:-14600:1024:3 --life 200 --equip 11 --give 0:11:60"

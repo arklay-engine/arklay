@@ -1,6 +1,6 @@
 # `mirror_set`
 
-Sets a mirror's plane. The reflection isn't drawn yet.
+Turns on the room's mirror and sets where it is.
 
 | | |
 | --- | --- |
@@ -8,7 +8,7 @@ Sets a mirror's plane. The reflection isn't drawn yet.
 | Group | Camera, room and screen |
 | Kind | Instruction |
 | Size | 8 bytes |
-| Status | partial |
+| Status | yes |
 
 ## Syntax
 
@@ -20,16 +20,26 @@ mirror_set(axis, at, from, to);
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `axis` | `u8` | The axis the plane is across: `0` z, `1` x, `2` y. |
+| `axis` | `u8` | The axis the plane is across: `0` z, `1` x. `2` (y) shows no reflection. |
 | `at` | `u16` | Where on that axis the plane lies. The coordinates here are signed, written as unsigned words: `45736` is -19800. |
 | `from`, `to` | `u16` | The span of the view's other axis that shows the reflection. |
 
 ## Behaviour
 
 Stores the plane and the span, and sets bit 15 of flag bank 1, which a script
-can clear to end the mirror. A room's load clears the bit. Nothing draws the
-reflection yet, so a room that uses it shows none. The original's handler is
-`Mirror_set` (`0x4E8DB0`).
+can clear to end the mirror. A room's load clears the bit. The original's
+handler is `Mirror_set` (`0x4E8DB0`).
+
+While the bit is set, each character and each effect is drawn a second time,
+reflected in the plane, if it is on the camera's side of the plane and the
+camera sees its reflection inside the span. Room objects, items and shadows
+aren't reflected.
+
+A character with a skin drawn over its joints (Leon's third outfit, Ada) shows
+the skin wherever it stands.
+
+An enemy in the mirror has the parts that have come off it moved twice a tick:
+they fall and burst twice as fast.
 
 ## Example
 

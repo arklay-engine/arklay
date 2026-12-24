@@ -2344,10 +2344,11 @@ impl GpuRenderer {
                 .skip(scene.mirror_from)
                 .flat_map(move |(index, mesh)| {
                     let shown = mirror.shown_parts(index, mesh);
-                    per_joint(mesh, &|light| {
+                    let seen = &mirror.seen(index, mesh);
+                    per_joint(seen, &|light| {
                         scene::draw_uniforms(
                             &mirror.camera,
-                            mesh,
+                            seen,
                             &mesh.fixed_light.unwrap_or(light),
                             LightSpace::of(scene.lighting, false),
                             Some(shown),
@@ -4304,9 +4305,10 @@ mod tests {
             r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
             t: [x, -700, 0],
         };
+        type Moved = std::collections::BTreeMap<usize, render::MovedParts>;
         // The camera looks down -z: +x is on its left.
         let joints = [joint(1000), joint(-1000)];
-        let meshes = [EntityMesh {
+        let mesh = EntityMesh {
             mesh: &mesh,
             texture: &texture,
             joints: &joints,
@@ -4324,7 +4326,7 @@ mod tests {
             nearest: false,
             complex_object: None,
             view_z_shift: 0,
-        }];
+        };
         // The glass is at z -2000, over the cubes as this camera sees them.
         let camera = Camera::from_set_view([0, -4700, 4000], [0, -700, -2000], 300);
         let lighting = Lighting {
@@ -4334,7 +4336,13 @@ mod tests {
                 ..crate::state::Light::default()
             }; 3],
         };
-        let draw = |parts: &[u32], gpu: Option<&mut GpuRenderer>| {
+        // The parts the scene hides, the mirror's own and those it shows.
+        type Shown<'a> = (u32, &'a Moved, &'a [u32]);
+        let draw = |(hidden_joints, moved, parts): Shown, gpu: Option<&mut GpuRenderer>| {
+            let meshes = [EntityMesh {
+                hidden_joints,
+                ..mesh
+            }];
             let scene = GameplayScene {
                 background: None,
                 origin: [0, 0],
@@ -4350,7 +4358,10 @@ mod tests {
                 mirror_from: 0,
                 mirror: Some(&render::MirrorPass {
                     camera: camera.mirrored(false, -2000),
-                    shows: render::MirrorShows::Parts(parts),
+                    shows: render::MirrorShows::Parts {
+                        shown: parts,
+                        moved,
+                    },
                 }),
                 debug: &[],
             };
@@ -4387,10 +4398,16 @@ mod tests {
             }
             (sides, faces)
         }
-        fn check(mut draw: impl FnMut(&[u32]) -> Vec<u8>, which: &str) -> Vec<u8> {
-            let bare = draw(&[0]);
+        // The mirror has the left part where the right one is.
+        let moved = |hidden| {
+            let joints = vec![joint(-1000); 2];
+            Moved::from([(0, render::MovedParts { joints, hidden })])
+        };
+        let (still, moved, without) = (Moved::new(), moved(0), moved(0b1));
+        let check = |draw: &mut dyn FnMut(Shown) -> Vec<u8>, which: &str| {
+            let bare = draw((0, &still, &[0]));
             for (parts, shown) in [(1, [true, false]), (2, [false, true]), (3, [true, true])] {
-                let drawn = draw(&[parts]);
+                let drawn = draw((0, &still, &[parts]));
                 let (sides, faces) = added(&bare, &drawn);
                 let seen = sides.map(|count| count > 300);
                 assert_eq!(seen, shown, "{which}, parts {parts}: {sides:?}");
@@ -4398,9 +4415,16 @@ mod tests {
                 assert!(faces[0] > 300, "{which}, parts {parts}: {faces:?}");
                 assert!(faces[1] < 20, "{which}, parts {parts}: {faces:?}");
             }
-            draw(&[3])
-        }
-        let software = check(|parts| draw(parts, None), "software");
+            let right = draw((0, &still, &[2]));
+            assert!(draw((0, &moved, &[1])) == right, "{which}, moved");
+            assert!(draw((0, &without, &[1])) == bare, "{which}, not there");
+            // The scene leaves it out, and the mirror doesn't.
+            let (bare, drawn) = (draw((1, &still, &[1])), draw((1, &moved, &[1])));
+            let (sides, _) = added(&bare, &drawn);
+            assert!(sides[0] == 0 && sides[1] > 300, "{which}: {sides:?}");
+            draw((0, &still, &[3]))
+        };
+        let software = check(&mut |shown| draw(shown, None), "software");
 
         let _lock = crate::audio::test_lock::sdl();
         let Ok(_sdl) = crate::engine::SdlHandle::acquire() else {
@@ -4414,7 +4438,7 @@ mod tests {
                 return;
             }
         };
-        let hardware = check(|parts| draw(parts, Some(&mut gpu)), "GPU");
+        let hardware = check(&mut |shown| draw(shown, Some(&mut gpu)), "GPU");
         let (mut covered, mut different) = (0, 0);
         for (sw, hw) in software.chunks(4).zip(hardware.chunks(4)) {
             if sw[..3] != [0; 3] || hw[..3] != [0; 3] {

@@ -4221,6 +4221,7 @@ fn draw_gameplay_scene_with_ribbon<'a>(
             if shown == 0 {
                 continue;
             }
+            let mesh = &mirror.seen(texture, mesh);
             let light = lighting.latched(mesh.light_pos.unwrap_or(root_position(mesh.joints)));
             for (index, (object, joint)) in mesh.mesh.objects.iter().zip(mesh.joints).enumerate() {
                 if !mesh.joint_visible(index) || index >= 32 || shown & 1 << index == 0 {
@@ -5132,9 +5133,22 @@ pub struct MirrorPass<'a> {
 pub enum MirrorShows<'a> {
     /// RE 1's joints, each by its own place.
     Joints(MirrorSpan),
-    /// RE 2's parts, as bits by the mesh's place in the scene's list: its
-    /// mirror tests a body by the body's place (`Mirror_trans`).
-    Parts(&'a [u32]),
+    /// RE 2's parts: its mirror tests a body by the body's place
+    /// (`Mirror_trans`).
+    Parts {
+        /// Those it shows, as bits by the mesh's place in the scene's list.
+        shown: &'a [u32],
+        /// The meshes that it has parts of elsewhere, by the same place.
+        moved: &'a std::collections::BTreeMap<usize, MovedParts>,
+    },
+}
+
+/// A mesh's parts as a mirror has them, where the scene has them elsewhere:
+/// its [`EntityMesh::joints`] and [`EntityMesh::hidden_joints`] there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedParts {
+    pub joints: Vec<anim::Mat4x3>,
+    pub hidden: u32,
 }
 
 /// The mirror geometry each of RE 1's joints is tested against.
@@ -5160,7 +5174,20 @@ impl MirrorPass<'_> {
             MirrorShows::Joints(span) => (mesh.joints.iter().enumerate().take(32))
                 .filter(|(_, joint)| span.joint_visible(joint.t))
                 .fold(0, |shown, (part, _)| shown | 1 << part),
-            MirrorShows::Parts(parts) => parts.get(index).copied().unwrap_or(0),
+            MirrorShows::Parts { shown, .. } => shown.get(index).copied().unwrap_or(0),
+        }
+    }
+
+    /// `mesh`, the scene's `index`th, with its parts as this mirror has them.
+    pub fn seen<'a>(&'a self, index: usize, mesh: &EntityMesh<'a>) -> EntityMesh<'a> {
+        let moved = match &self.shows {
+            MirrorShows::Joints(_) => None,
+            MirrorShows::Parts { moved, .. } => moved.get(&index),
+        };
+        EntityMesh {
+            joints: moved.map_or(mesh.joints, |moved| &moved.joints),
+            hidden_joints: moved.map_or(mesh.hidden_joints, |moved| moved.hidden),
+            ..*mesh
         }
     }
 
@@ -5170,7 +5197,7 @@ impl MirrorPass<'_> {
     /// unculled (the original culls with the flipped scale baked into its
     /// projection).
     pub fn culls(&self) -> bool {
-        matches!(self.shows, MirrorShows::Parts(_))
+        matches!(self.shows, MirrorShows::Parts { .. })
     }
 }
 

@@ -20906,14 +20906,19 @@ fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::mo
 /// not below its own place, or, once `run` under its own place is under the
 /// ground, as far below the origin as that place is above the ground. The
 /// normals come out turned by the part's matrix, and the light turns them by
-/// it again. The mesh has Y down, as the game's matrices do.
+/// it again. The mesh has Y down, as the game's matrices do. The matrix is
+/// `shaped_by`'s where a mirror's pass has written the corners after the
+/// draw at `joint` ([`crate::zombie2::Zombie::in_mirror`]).
 fn re2_melted(
     object: &crate::model::TmdObject,
     joint: &anim::Mat4x3,
+    shaped_by: Option<&anim::Mat4x3>,
     run: i32,
     ground: i32,
 ) -> crate::model::TmdObject {
-    let matrix = crate::player2::flip_y(joint.r);
+    let own = crate::player2::flip_y(joint.r);
+    let shaped_by = shaped_by.unwrap_or(joint);
+    let matrix = crate::player2::flip_y(shaped_by.r);
     let turn = |v: [i16; 3]| {
         matrix.map(|row| {
             let sum: f64 = row
@@ -20926,12 +20931,11 @@ fn re2_melted(
     };
     let back = |v: [f64; 3]| -> [i16; 3] {
         std::array::from_fn(|axis| {
-            let sum: f64 = (0..3)
-                .map(|row| f64::from(matrix[row][axis]) * v[row])
-                .sum();
+            let sum: f64 = (0..3).map(|row| f64::from(own[row][axis]) * v[row]).sum();
             (sum / 4096.0).round() as i16
         })
     };
+    let place = |v| if own == matrix { v } else { back(turn(v)) };
     let mut melted = crate::model::TmdObject::default();
     for prim in &object.prims {
         let corners = prim
@@ -20942,14 +20946,14 @@ fn re2_melted(
         };
         let [x, y, z] = turn(third).map(f64::trunc);
         let mut hangs = run;
-        if run + joint.t[1] + y as i32 > ground {
-            hangs = ground - y as i32 - joint.t[1];
+        if run + shaped_by.t[1] + y as i32 > ground {
+            hangs = ground - y as i32 - shaped_by.t[1];
         }
         let at = melted.vertices.len() as u16;
         let indices = [at, at + 1, at + 2];
         melted
             .vertices
-            .extend([first, second, back([x, f64::from(hangs), z])]);
+            .extend([place(first), place(second), back([x, f64::from(hangs), z])]);
         melted.normals.extend(prim.normals.map(|index| {
             let normal = object.normals.get(usize::from(index)).copied();
             turn(normal.unwrap_or_default()).map(|axis| axis.round() as i16)
@@ -20964,10 +20968,85 @@ fn re2_melted(
     melted
 }
 
+/// What [`re2_place_loose_parts`] has done to a body's joints.
+struct Re2PlacedParts {
+    /// A bit for each part off the skeleton, or under one that is.
+    detached: u32,
+    /// Those of them [`crate::zombie2::Zombie::flung`] has.
+    flung: u32,
+    /// The joints as the room's mirror shows them, where they aren't all in
+    /// the same places there.
+    mirrored: Option<Vec<anim::Mat4x3>>,
+}
+
+/// Put a body's parts that are off the skeleton where they are. One takes the
+/// parts under it along, but for one that is off the skeleton itself: the
+/// nearer the root, the sooner it is placed. A part with a `Workm` of its own
+/// is drawn or not as its `Be_flg` says, like any on the skeleton. `keyframe`
+/// is the one `joints` are the pose of.
+fn re2_place_loose_parts(
+    work: &crate::player2::Work,
+    zombie: Option<&crate::zombie2::Zombie>,
+    skeleton: &crate::model::Skeleton,
+    keyframe: &crate::model::Keyframe,
+    joints: &mut Vec<anim::Mat4x3>,
+) -> Re2PlacedParts {
+    let mut placed = Re2PlacedParts {
+        detached: 0,
+        flung: 0,
+        mirrored: None,
+    };
+    let Some(zombie) = zombie else {
+        return placed;
+    };
+    placed.mirrored = zombie.gone_from_mirror().map(|_| joints.clone());
+    let depths = anim::joint_depths(skeleton);
+    let thrown = zombie.detached();
+    let thrown = thrown.map(|(part, matrix)| (false, part, matrix));
+    // The waist of a body torn in two too, and the legs with it.
+    let loose = zombie.loose_parts().chain(zombie.torn_waist());
+    let loose = loose.map(|(part, matrix)| (true, part, matrix));
+    let mut off: Vec<(bool, u8, anim::Mat4x3)> = thrown.chain(loose).collect();
+    off.sort_by_key(|&(_, part, _)| depths.get(usize::from(part)).copied().unwrap_or(0));
+    // The locals the pose was composed from, for the parts under one of them.
+    let mut local = Vec::new();
+    if !off.is_empty() {
+        local = anim::joint_local_transforms(skeleton, keyframe);
+        work.pose_locals(&mut local);
+        zombie.stretch_locals(&skeleton.children, &mut local);
+    }
+    for (loose, part, matrix) in off {
+        let at = usize::from(part);
+        let moved = anim::detach_joint(skeleton, &local, joints, at, matrix);
+        if let Some(mirrored) = &mut placed.mirrored {
+            let matrix = zombie.in_mirror(part).unwrap_or(matrix);
+            anim::detach_joint(skeleton, &local, mirrored, at, matrix);
+        }
+        if loose {
+            continue;
+        }
+        // One under it that is gone isn't drawn, wherever this one goes, but
+        // for one that went in the mirror's pass, after this view's.
+        let gone = work.hidden_parts & !zombie.left_below();
+        let moved = moved & !gone | 1 << part.min(31);
+        placed.detached |= moved;
+        if zombie.flung(part) {
+            placed.flung |= moved;
+        }
+    }
+    zombie.hang_joints(joints);
+    if let Some(mirrored) = &mut placed.mirrored {
+        zombie.hang_joints(mirrored);
+    }
+    placed
+}
+
 /// The meshes of the parts a zombie's draw rewrites: those its acid has had
 /// (`Ryu_Parts_SortGT`) and those blown off it (`Bomb_Parts_SortGT`), each in
 /// the place of the mesh its joint draws (`joint_meshes`). `plain` is `model`
-/// before its `Texture_Move`s, and `id` the one it was loaded with.
+/// before its `Texture_Move`s, and `id` the one it was loaded with. A melting
+/// part has the turn the mirror's pass gave it (`mirrored`) in its corners, so
+/// the mirror draws it by the room's view's.
 fn re2_shape_loose_parts(
     shaped: &mut Option<Arc<crate::model::Tmd>>,
     zombie: &crate::zombie2::Zombie,
@@ -20975,6 +21054,7 @@ fn re2_shape_loose_parts(
     (plain, model): (&Emd, &Emd),
     joint_meshes: Option<&[usize]>,
     joints: &[anim::Mat4x3],
+    mut mirrored: Option<&mut [anim::Mat4x3]>,
 ) {
     let drawn_mesh = |part: u8| {
         let part = usize::from(part);
@@ -21012,7 +21092,12 @@ fn re2_shape_loose_parts(
         else {
             continue;
         };
-        let melted = re2_melted(object, joint, run, ground);
+        let mirrored = mirrored.as_deref_mut();
+        let mut mirrored = mirrored.and_then(|joints| joints.get_mut(usize::from(part)));
+        let melted = re2_melted(object, joint, mirrored.as_deref(), run, ground);
+        if let Some(mirrored) = &mut mirrored {
+            mirrored.r = joint.r;
+        }
         let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
         Arc::make_mut(mesh).objects[at] = melted;
     }
@@ -21393,6 +21478,19 @@ fn re2_shadow_drawn(id: u8, be_flg: u32) -> bool {
 /// its parts alone.
 fn re2_character_skin(id: u8, kind: u16, detached: u32) -> Option<crate::joint_skin::Skin> {
     crate::joint_skin::Skin::of_character(id, kind).filter(|skin| detached & skin.part_bit() == 0)
+}
+
+/// The parts of the character of enemy id `id` that the room's mirror shows,
+/// a bit for each: all of them while it shows where the character is
+/// (`shown`), but for its `skin`, which its own function draws
+/// ([`crate::joint_skin::Skin::has_mirror_pass`]).
+fn re2_reflected_parts(id: u8, skin: u32, shown: bool) -> u32 {
+    let body = if shown { !skin } else { 0 };
+    if crate::joint_skin::Skin::has_mirror_pass(id) {
+        body | skin
+    } else {
+        body
+    }
 }
 
 /// Where `MulKage` reads a shadow's place (`pKage_work->pPos`) and the
@@ -27578,9 +27676,9 @@ fn render_frame_on(
     }
 
     // RE2's mirror, and the camera `Mirror_matrix_set` reflects: the view of
-    // the script's cut.
+    // the script's cut. One across y, which no room has, isn't drawn.
     let re2_mirror = (game.re2.room_mirror())
-        .filter(|_| game.is_re2_room)
+        .filter(|mirror| game.is_re2_room && mirror.axis < 2)
         .map(|mirror| {
             let cut = room.cuts.get(usize::from(game.re2.scd_var_cut()));
             let seen = match cut {
@@ -27601,6 +27699,8 @@ fn render_frame_on(
     };
     // The parts of each of `models` the mirror shows (`Mirror_trans`).
     let mut npc_reflected = vec![0; models.len()];
+    // Those whose loose parts it has elsewhere.
+    let mut npc_moved = Vec::new();
 
     // The characters in RE2's enemy slots, which scripts drive.
     crate::character2::init_for_draw(game, room, pack, npc_models);
@@ -27621,65 +27721,17 @@ fn render_frame_on(
         else {
             continue;
         };
-        let mut detached = 0;
-        let mut flung = 0;
-        // The locals `pose_joints` composed from, for the parts under one
-        // that's off its parent.
-        let mut local = Vec::new();
-        // A part off the skeleton takes the parts under it along, but for
-        // one that is off the skeleton itself: the nearer the root, the
-        // sooner it is placed. A part with a `Workm` of its own (`loose`)
-        // is drawn or not as its `Be_flg` says, like any on the skeleton.
-        let depths = anim::joint_depths(&model.skeleton);
-        let mut off: Vec<(bool, u8, anim::Mat4x3)> = character
-            .zombie
-            .iter()
-            .flat_map(|zombie| {
-                let thrown = zombie
-                    .detached()
-                    .map(|(part, matrix)| (false, part, matrix));
-                let loose = zombie
-                    .loose_parts()
-                    .map(|(part, matrix)| (true, part, matrix));
-                thrown.chain(loose)
-            })
-            .collect();
-        // The waist of a body torn in two, likewise, and the legs with it.
-        let waist = character.zombie.as_ref().and_then(|z| z.torn_waist());
-        off.extend(waist.map(|(part, matrix)| (true, part, matrix)));
-        off.sort_by_key(|&(_, part, _)| depths.get(usize::from(part)).copied().unwrap_or(0));
-        for (loose, part, matrix) in off {
-            if local.is_empty() {
-                local = anim::joint_local_transforms(&model.skeleton, &keyframe);
-                character.work.pose_locals(&mut local);
-                if let Some(zombie) = &character.zombie {
-                    zombie.stretch_locals(&model.skeleton.children, &mut local);
-                }
-            }
-            let moved = anim::detach_joint(
-                &model.skeleton,
-                &local,
-                &mut joints,
-                usize::from(part),
-                matrix,
-            );
-            if loose {
-                continue;
-            }
-            // One under it that is gone isn't drawn, wherever this one goes.
-            let moved = moved & !character.work.hidden_parts | 1 << part.min(31);
-            detached |= moved;
-            if character
-                .zombie
-                .as_ref()
-                .is_some_and(|zombie| zombie.flung(part))
-            {
-                flung |= moved;
-            }
-        }
-        if let Some(zombie) = &character.zombie {
-            zombie.hang_joints(&mut joints);
-        }
+        let Re2PlacedParts {
+            detached,
+            flung,
+            mut mirrored,
+        } = re2_place_loose_parts(
+            &character.work,
+            character.zombie.as_ref(),
+            &model.skeleton,
+            &keyframe,
+            &mut joints,
+        );
         // `Joint_trans2`: out of the cut's view, only the parts with
         // `Be_flg`'s `0x9000` still go to `ko_joint_trans2`: the ones
         // `Parts_down` has, and the ones that go by their own place.
@@ -27689,22 +27741,34 @@ fn render_frame_on(
         let skin = re2_character_skin(character.id, character.work.kind, detached);
         let skin_part = skin.as_ref().map_or(0, crate::joint_skin::Skin::part_bit);
         let last = character.zombie.as_ref();
-        let mut hidden_parts = re2_parts_left_out(
-            &character.work,
-            last.map_or((0, 0), crate::zombie2::Zombie::last_draw_flags),
-            (detached, flung),
-            skin_part,
-            in_view,
-            &joints,
-            |x, z| debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(true),
-        );
-        if joints.len() == crate::hair2::FIRST_PART {
-            joints.extend(character.work.hair.worlds());
+        let left_out = |joints: &[anim::Mat4x3]| {
+            re2_parts_left_out(
+                &character.work,
+                last.map_or((0, 0), crate::zombie2::Zombie::last_draw_flags),
+                (detached, flung),
+                skin_part,
+                in_view,
+                joints,
+                |x, z| debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(true),
+            )
+        };
+        let mut hidden_parts = left_out(&joints);
+        // The mirror's `ko_joint_trans2` goes by where that has the parts.
+        let gone = last.and_then(crate::zombie2::Zombie::gone_from_mirror);
+        let mut mirror_hidden = match &mirrored {
+            Some(mirrored) => left_out(mirrored) | gone.unwrap_or(0),
+            None => hidden_parts,
+        };
+        for joints in [Some(&mut joints), mirrored.as_mut()].into_iter().flatten() {
+            if joints.len() == crate::hair2::FIRST_PART {
+                joints.extend(character.work.hair.worlds());
+            }
         }
-        tween.joints(
-            tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
-            &mut joints,
-        );
+        let tween_slot = RE2_CHARACTER_TWEEN_SLOT + slot;
+        tween.joints(tween::Key::Npc(tween_slot, character.model), &mut joints);
+        if let Some(mirrored) = &mut mirrored {
+            tween.joints(tween::Key::Mirrored(tween_slot, character.model), mirrored);
+        }
         // `Joint_trans2` lights from its first part, not its feet.
         npc_lights.push((
             joints.first().map_or(character.body.pos, |root| root.t),
@@ -27719,6 +27783,9 @@ fn render_frame_on(
         // another mesh moves its matrix to that object's place.
         let meshes = model.mesh.objects.len();
         crate::character2::place_twin(character, &mut joints, meshes);
+        if let Some(mirrored) = &mut mirrored {
+            crate::character2::place_twin(character, mirrored, meshes);
+        }
         let joint_meshes = crate::character2::joint_meshes(character, joints.len(), meshes);
         if let Some(zombie) = &character.zombie {
             // Before `Em10_Init`'s `Texture_Move`s.
@@ -27730,6 +27797,7 @@ fn render_frame_on(
                 (plain.as_deref().unwrap_or(&*model), &*model),
                 joint_meshes.as_deref(),
                 &joints,
+                mirrored.as_deref_mut(),
             );
         }
         // Each part's `Poly_rgb`, by mesh object.
@@ -27744,27 +27812,39 @@ fn render_frame_on(
             }
         }
         if let Some(joint_meshes) = joint_meshes {
-            let mut by_mesh = vec![anim::Mat4x3::default(); meshes];
+            let by_mesh = |joints: &[anim::Mat4x3], hidden_parts: u32| {
+                let mut by_mesh = vec![anim::Mat4x3::default(); meshes];
+                let mut hidden = u32::MAX;
+                for (joint, &mesh) in joint_meshes.iter().enumerate() {
+                    by_mesh[mesh] = joints[joint];
+                    if hidden_parts & (1 << joint) == 0 {
+                        hidden &= !(1 << mesh);
+                    }
+                }
+                (by_mesh, hidden)
+            };
+            if let Some(mirrored) = &mut mirrored {
+                (*mirrored, mirror_hidden) = by_mesh(mirrored, mirror_hidden);
+            }
+            (joints, hidden_parts) = by_mesh(&joints, hidden_parts);
             let mut rgb_by_mesh = [crate::player2::DEFAULT_PART_RGB; 32];
-            let mut hidden = u32::MAX;
-            for (joint, &mesh) in joint_meshes.iter().enumerate() {
-                by_mesh[mesh] = joints[joint];
-                if let (Some(slot), Some(&rgb)) = (rgb_by_mesh.get_mut(mesh), part_rgb.get(joint)) {
+            for (&mesh, &rgb) in joint_meshes.iter().zip(&part_rgb) {
+                if let Some(slot) = rgb_by_mesh.get_mut(mesh) {
                     *slot = rgb;
                 }
-                if hidden_parts & (1 << joint) == 0 {
-                    hidden &= !(1 << mesh);
-                }
             }
-            joints = by_mesh;
-            hidden_parts = hidden;
             part_rgb = rgb_by_mesh;
+        }
+        // Without parts of its own the mirror leaves out what the view does.
+        if mirrored.is_none() {
+            mirror_hidden = hidden_parts;
         }
         // The parts' colours multiply the light (`ko_joint_trans2`): one draw
         // for each colour, the others' objects hidden in it.
         let mut colours: Vec<u32> = Vec::new();
         for (object, &rgb) in part_rgb.iter().enumerate().take(meshes.min(32)) {
-            if hidden_parts & (1 << object) == 0 && !colours.contains(&rgb) {
+            let hidden = hidden_parts & mirror_hidden & (1 << object) != 0;
+            if !hidden && !colours.contains(&rgb) {
                 colours.push(rgb);
             }
         }
@@ -27779,11 +27859,11 @@ fn render_frame_on(
             if let Some(shaped) = &shaped {
                 npc_shaped.insert(models.len(), Arc::clone(shaped));
             }
-            let mut hidden = hidden_parts;
+            let mut others = 0;
             if colours.len() > 1 {
                 for (object, &other) in part_rgb.iter().enumerate() {
                     if other != rgb {
-                        hidden |= 1 << object;
+                        others |= 1 << object;
                     }
                 }
             }
@@ -27793,18 +27873,23 @@ fn render_frame_on(
             let part = crate::player2::part_tint(rgb);
             models.push(Arc::clone(&model));
             npc_joints.push(joints.clone());
-            npc_hidden.push(hidden);
+            npc_hidden.push(hidden_parts | others);
             npc_tints.push(part);
             npc_joint_colours.push(crate::render::NO_JOINT_COLOURS);
             npc_weapons.push(None);
             npc_zone_gate.push(true);
-            // A skin is drawn by the body's own function (`pTbefore_func`),
-            // once: only the player's has a pass for the mirror.
-            npc_reflected.push(if mirror_shows(character.body.pos) {
-                !skin_part
-            } else {
-                0
-            });
+            if let Some(mirrored) = &mirrored {
+                let moved = crate::render::MovedParts {
+                    joints: mirrored.clone(),
+                    hidden: mirror_hidden | others,
+                };
+                npc_moved.push((npc_reflected.len(), moved));
+            }
+            npc_reflected.push(re2_reflected_parts(
+                character.id,
+                skin_part,
+                mirror_shows(character.body.pos),
+            ));
         }
     }
 
@@ -28022,6 +28107,9 @@ fn render_frame_on(
 
     // Which of each mesh's parts RE2's mirror shows, for the works alone.
     let mut reflected = vec![0; meshes.len()];
+    let moved = npc_moved.into_iter();
+    let moved = moved.map(|(index, joints)| (reflected.len() + index, joints));
+    let moved = moved.collect();
     reflected.extend_from_slice(&npc_reflected);
 
     // The NPC joint gates pair with `models`/`npc_joints`/`npc_hidden`, all
@@ -28660,7 +28748,10 @@ fn render_frame_on(
     let mirror = match re2_reflected_camera {
         Some(camera) => Some(render::MirrorPass {
             camera,
-            shows: render::MirrorShows::Parts(&reflected),
+            shows: render::MirrorShows::Parts {
+                shown: &reflected,
+                moved: &moved,
+            },
         }),
         None => game.mirror_enabled().then(|| render::MirrorPass {
             camera: camera.mirrored(game.mirror_axis_x(), i32::from(game.mirror.plane)),
@@ -56013,6 +56104,22 @@ end
         }
     }
 
+    /// Ada's and Leon's skins go through the mirror wherever they stand; Mr.
+    /// X's never does, and a character with no skin goes by its place.
+    #[test]
+    fn a_characters_skin_is_reflected_by_its_own_function() {
+        let parts = |id, shown| {
+            let skin = re2_character_skin(id, 0, 0);
+            let skin = skin.map_or(0, |skin| skin.part_bit());
+            re2_reflected_parts(id, skin, shown)
+        };
+        for id in [0x41, 0x43, 0x5A] {
+            assert_eq!((parts(id, true), parts(id, false)), (!0, 1), "{id:#x}");
+        }
+        assert_eq!((parts(0x2A, true), parts(0x2A, false)), (!1, 0));
+        assert_eq!((parts(0x1F, true), parts(0x1F, false)), (!0, 0));
+    }
+
     /// `Mirror_trans`: a room with a mirror draws the player a second time
     /// through the view of the script's cut reflected, while the mirror shows
     /// where the player is. Ada's skin (part 0) is drawn there wherever she is
@@ -56043,7 +56150,7 @@ end
         });
         shape.prims = backs.chain(shape.prims.iter().cloned()).collect();
         // How many columns a player's part `part` alone paints.
-        let columns = |mirror: Option<[i16; 2]>, pl_id: u8, part: usize, script_cut: u8| {
+        let columns = |mirror: Option<(u8, [i16; 2])>, pl_id: u8, part: usize, script_cut: u8| {
             let mut player_state = player::spawn(id, &room);
             player_state.pos = [-600, 0, 1500];
             let mut assets = synthetic_player_assets();
@@ -56061,10 +56168,10 @@ end
             game.re2.var_cut = Some(script_cut);
             game.entities[0].zone_flags = 1;
             game.entities[0].pos = player_state.pos;
-            if let Some([from, to]) = mirror {
+            if let Some((axis, [from, to])) = mirror {
                 game.re2.set_flag(STATUS_BANK, MIRROR_STATUS, 1);
                 game.re2.mirror = Mirror {
-                    axis: 0,
+                    axis,
                     at: 3000,
                     from,
                     to,
@@ -56090,8 +56197,9 @@ end
                 .map(|at| at % framebuffer.width as usize)
                 .collect::<std::collections::BTreeSet<_>>()
         };
-        let glass = Some([-3000, 3000]);
-        let past = Some([2000, 3000]);
+        let glass = Some((0, [-3000, 3000]));
+        let past = Some((0, [2000, 3000]));
+        let across_y = Some((2, [-3000, 3000]));
         const ADA: u8 = 0xE;
         for (pl_id, part) in [(0, 0), (0, 5), (ADA, 0), (ADA, 5)] {
             let bare = columns(None, pl_id, part, 0);
@@ -56104,6 +56212,7 @@ end
             let skin = pl_id == ADA && part == 0;
             let elsewhere = columns(past, pl_id, part, 0);
             assert_eq!(elsewhere != bare, skin, "{pl_id:#x}'s part {part}");
+            assert_eq!(columns(across_y, pl_id, part, 0), bare);
             // The other cut's camera has the player further to the left.
             assert_ne!(columns(glass, pl_id, part, 1), reflected);
         }
@@ -57505,7 +57614,7 @@ end
             r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
             t: [0, -1000, 0],
         };
-        let at = |joint, run, ground| re2_melted(&object, joint, run, ground).vertices;
+        let at = |joint, run, ground| re2_melted(&object, joint, None, run, ground).vertices;
         assert_eq!(at(&straight, 0, 0), [[10, 0, 0], [0, 20, 0], [30, 0, 5]]);
         assert_eq!(at(&straight, 250, 0)[2], [30, 250, 5]);
         assert_eq!(at(&straight, 250, -900)[2], [30, 60, 5], "past the ground");
@@ -57523,7 +57632,11 @@ end
         });
         assert_eq!(hangs, [-40, 250, 5]);
         assert_eq!(at(&turned, 250, 0)[..2], [[10, 0, 0], [0, 20, 0]]);
-        let melted = re2_melted(&object, &turned, 250, 0);
+        // In a mirror another matrix shapes it: what it draws at its own
+        // joint is what that one would have turned.
+        let mirrored = re2_melted(&object, &straight, Some(&turned), 250, 0);
+        assert_eq!(mirrored.vertices, [[0, 10, 0], [-20, 0, 0], [-40, 250, 5]]);
+        let melted = re2_melted(&object, &turned, None, 250, 0);
         let normal = game.map(|row| row[1] as i16);
         assert_eq!(melted.normals, [normal; 3]);
         assert_eq!(melted.prims[0].vertices, [0, 1, 2]);
@@ -57592,6 +57705,73 @@ end
         );
     }
 
+    /// An arm thrown off a body is where the mirror's pass has moved it to in
+    /// the mirror, and its hand with it. The rest of the body is where the
+    /// room's view has it.
+    #[test]
+    fn re2_a_thrown_arm_has_its_hand_in_the_mirror_too() {
+        let mut children = vec![Vec::new(); 12];
+        children[0] = vec![9];
+        children[9] = vec![10];
+        children[10] = vec![11];
+        let skeleton = Skeleton {
+            relative: vec![[0, 400, 0]; 12],
+            children,
+        };
+        let keyframe = Keyframe {
+            rotations: vec![[0; 3]; 12],
+            ..Keyframe::default()
+        };
+        let work = crate::player2::Work::default();
+        let mut zombie = crate::zombie2::Zombie::test_thrown(10, &skeleton.children);
+        let local = anim::joint_local_transforms(&skeleton, &keyframe);
+        let pose = vec![anim::Mat4x3::default(); 12];
+        let place = |zombie: &crate::zombie2::Zombie| {
+            let mut joints = pose.clone();
+            let placed =
+                re2_place_loose_parts(&work, Some(zombie), &skeleton, &keyframe, &mut joints);
+            (joints, placed)
+        };
+        for tick in 0..4 {
+            zombie.test_parts_down(false);
+            let (joints, placed) = place(&zombie);
+            assert_eq!(placed.mirrored, None, "no mirror");
+            assert_eq!(placed.detached, 1 << 10 | 1 << 11);
+            zombie.test_parts_down(true);
+            let (behind, placed) = place(&zombie);
+            assert_eq!(behind, joints, "the room's view, tick {tick}");
+            let mirrored = placed.mirrored.unwrap();
+            assert_eq!(mirrored[..10], joints[..10]);
+            assert_eq!(Some(mirrored[10]), zombie.in_mirror(10));
+            assert_ne!(mirrored[10].r, joints[10].r, "it turns, tick {tick}");
+            assert_eq!(mirrored[11], anim::compose(&mirrored[10], &local[11]));
+            assert_ne!(mirrored[11], joints[11]);
+        }
+    }
+
+    /// A part that melts has the turn of the mirror's pass in its mesh, so
+    /// the mirror draws it by the turn the room's view does.
+    #[test]
+    fn re2_a_melting_part_is_drawn_by_one_turn_in_the_mirror() {
+        let model = synthetic_npc_model();
+        let zombie = crate::zombie2::Zombie::test_loose(Some((0, 40)), None);
+        let joints = [anim::Mat4x3::default()];
+        let shape = |mirrored: Option<&mut [anim::Mat4x3]>| {
+            let mut shaped = None;
+            let models = (&model, &model);
+            re2_shape_loose_parts(&mut shaped, &zombie, 0x10, models, None, &joints, mirrored);
+            shaped.unwrap()
+        };
+        let mut mirrored = [anim::Mat4x3 {
+            r: [[0, 0, 4096], [0, 4096, 0], [-4096, 0, 0]],
+            t: [5, 6, 7],
+        }];
+        let turned = shape(Some(&mut mirrored));
+        assert_ne!(turned, shape(None));
+        assert_eq!(mirrored[0].r, joints[0].r);
+        assert_eq!(mirrored[0].t, [5, 6, 7]);
+    }
+
     /// A blown or melting part's mesh goes where its joint draws from:
     /// Marvin's right arm, once it has swapped, draws other meshes. A blown
     /// one is the body's one burst mesh, on the texture page and the palette
@@ -57634,6 +57814,7 @@ end
                 models,
                 Some(&joint_meshes),
                 &joints,
+                None,
             );
             shaped
         };

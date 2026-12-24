@@ -325,6 +325,15 @@ struct LastDraw {
     own_view: bool,
 }
 
+/// A part off a body in the room's mirror, which `Mirror_trans` draws after
+/// `Parts_down` has moved it once more.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ReflectedDraw {
+    part: u8,
+    /// Where the mirror has it, or `None` for one gone since the first draw.
+    to: Option<player2::Matrix>,
+}
+
 /// What `Bomb_Parts_SortGT` has done to a blown part by this tick's draw.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Burst {
@@ -915,6 +924,13 @@ pub struct Zombie {
     running: Vec<RunningPart>,
     /// The thrown parts this tick's draw had elsewhere, or for the last time.
     thrown_draws: Vec<LastDraw>,
+    /// The parts off the skeleton as the room's mirror shows them this tick
+    /// ([`Self::reflected_parts_down`]); none for a body it doesn't show.
+    reflected_draws: Vec<ReflectedDraw>,
+    /// [`Self::left_below`], a bit for each.
+    left_below: u32,
+    /// Those of them that had `Be_flg`'s `0x8000`.
+    left_own_view: u32,
     /// Parts off the skeleton that a script places itself (`Be_flg`'s
     /// `0x40` alone): the Super Tyrant's, blown apart.
     pub loose: Vec<LoosePart>,
@@ -1217,6 +1233,9 @@ impl Zombie {
         self.stretch.clear();
         self.thrown.clear();
         self.thrown_draws.clear();
+        self.reflected_draws.clear();
+        self.left_below = 0;
+        self.left_own_view = 0;
         self.melting.clear();
         self.running.clear();
         self.sizes = PartSizes::default();
@@ -1406,6 +1425,9 @@ impl Zombie {
         let mut off = Vec::new();
         let mut kept = Vec::with_capacity(self.thrown.len());
         self.thrown_draws.clear();
+        self.reflected_draws.clear();
+        self.left_below = 0;
+        self.left_own_view = 0;
         for thrown in &mut self.thrown {
             if off.contains(&thrown.part) {
                 kept.push(false);
@@ -1460,6 +1482,68 @@ impl Zombie {
             work.hidden_parts & (1 << running.part) == 0
                 || last.iter().any(|draw| draw.part == running.part)
         });
+    }
+
+    /// [`Self::parts_down`] once more, from `Mirror_trans`' `Joint_trans2` of
+    /// a body in the room's mirror. The room's own view keeps its parts where
+    /// the first pass drew them, but in the shape the second leaves: a burst
+    /// or a melt (`Bomb_Parts_SortGT`, `Ryu_Parts_SortGT`) is in the part's
+    /// one packet, which Marni draws from when both passes are done. The
+    /// mirror has them where the second drew them ([`Self::in_mirror`]).
+    pub(crate) fn reflected_parts_down(
+        &mut self,
+        work: &mut player2::Work,
+        of: &DrawnBody,
+        rnd: &mut Rnd,
+        effects: &mut crate::esp2::Effects,
+        sca: Option<&crate::state::Sca>,
+    ) {
+        if self.thrown.is_empty() && self.melting.is_empty() && self.thrown_draws.is_empty() {
+            return;
+        }
+        let mut draws = std::mem::take(&mut self.thrown_draws);
+        for thrown in &self.thrown {
+            // One that `Parts_ryu` has only just dropped was drawn on the
+            // body.
+            if draws.iter().all(|draw| draw.part != thrown.part) {
+                draws.push(LastDraw {
+                    part: thrown.part,
+                    matrix: thrown.matrix,
+                    burst: None,
+                    unseen: work.unseen_parts & 1 << thrown.part != 0,
+                    own_view: work.own_view_parts & 1 << thrown.part != 0,
+                });
+            }
+        }
+        let running = self.running.clone();
+        let undrawn = work.hidden_parts | work.unseen_parts;
+        let own_view = work.own_view_parts;
+        self.parts_down(work, of, rnd, effects, sca);
+        let own = draws.iter().fold(0, |own, draw| own | 1 << draw.part);
+        self.left_below = work.hidden_parts & !undrawn & !own;
+        self.left_own_view = self.left_below & own_view;
+        for draw in &mut draws {
+            let mut again = self.thrown_draws.iter();
+            let again = again.find(|again| again.part == draw.part);
+            draw.burst = again.map_or(draw.burst, |again| again.burst);
+            let mut thrown = self.thrown.iter();
+            let thrown = thrown.find(|thrown| thrown.part == draw.part);
+            self.reflected_draws.push(ReflectedDraw {
+                part: draw.part,
+                to: again
+                    .map(|again| again.matrix)
+                    .or(thrown.map(|thrown| thrown.matrix)),
+            });
+        }
+        // One gone since the first pass is still in the room's view.
+        for drawn in running {
+            if self.running.iter().all(|now| now.part != drawn.part)
+                && draws.iter().any(|draw| draw.part == drawn.part)
+            {
+                self.running.push(drawn);
+            }
+        }
+        self.thrown_draws = draws;
     }
 
     /// `Be_flg |= 0x10` on a part, with `+0x9e` of `0x8000 | ticks`, `+0x98`
@@ -1873,10 +1957,12 @@ impl Zombie {
 
     /// The parts this tick drew for the last time with `Be_flg`'s `0x4000`,
     /// and those with its `0x8000`, by bit: the body's work has neither now.
+    /// Those that went with a part that ended in the mirror's pass are among the
+    /// second.
     pub fn last_draw_flags(&self) -> (u32, u32) {
         self.thrown_draws
             .iter()
-            .fold((0, 0), |(unseen, own_view), draw| {
+            .fold((0, self.left_own_view), |(unseen, own_view), draw| {
                 (
                     unseen | u32::from(draw.unseen) << draw.part,
                     own_view | u32::from(draw.own_view) << draw.part,
@@ -1890,6 +1976,30 @@ impl Zombie {
         self.thrown_draws
             .iter()
             .filter_map(|draw| Some((draw.part, draw.burst?)))
+    }
+
+    /// Where the room's mirror has `part`, if it has moved it on since the
+    /// room's own view.
+    pub(crate) fn in_mirror(&self, part: u8) -> Option<Mat4x3> {
+        let mut draws = self.reflected_draws.iter();
+        let draw = draws.find(|draw| draw.part == part)?;
+        Some(draw.to?.drawn())
+    }
+
+    /// The parts the room's own view has and its mirror doesn't, or `None`
+    /// where the mirror shows the body as that view does.
+    pub(crate) fn gone_from_mirror(&self) -> Option<u32> {
+        if self.reflected_draws.is_empty() {
+            return None;
+        }
+        let ended = self.reflected_draws.iter().filter(|draw| draw.to.is_none());
+        Some(ended.fold(self.left_below, |gone, draw| gone | 1 << draw.part))
+    }
+
+    /// The parts that went with one that ended in the mirror's pass, which the
+    /// room's own view had drawn by then.
+    pub(crate) fn left_below(&self) -> u32 {
+        self.left_below
     }
 
     /// `Ryu_Parts_SortGT`'s parts: each with how far it has run in this draw,
@@ -1924,6 +2034,34 @@ impl Zombie {
             running: running.into_iter().collect(),
             thrown_draws: last.into_iter().collect(),
             ..Self::default()
+        }
+    }
+
+    /// `part` on its way down with the parts under it.
+    #[cfg(test)]
+    pub(crate) fn test_thrown(part: u8, children: &[Vec<u8>]) -> Self {
+        let matrix = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [1000, -3000, 2000],
+        };
+        let mut thrown = ThrownPart::new(part, matrix, 0, (0, 100), 0x32, [0, 0x400, 0]);
+        thrown.take_below(children);
+        Self {
+            pose_tree: player2::PoseTree::chain(children.len()),
+            thrown: vec![thrown],
+            ..Self::default()
+        }
+    }
+
+    /// [`Self::parts_down`], or the mirror's pass of it.
+    #[cfg(test)]
+    pub(crate) fn test_parts_down(&mut self, mirror: bool) {
+        let (work, of) = (&mut player2::Work::default(), &DrawnBody::default());
+        let (rnd, effects) = (&mut Rnd::default(), &mut crate::esp2::Effects::default());
+        if mirror {
+            self.reflected_parts_down(work, of, rnd, effects, None);
+        } else {
+            self.parts_down(work, of, rnd, effects, None);
         }
     }
 
@@ -6670,6 +6808,108 @@ mod tests {
         assert_eq!(draw(&mut zombie), [(10, 15, -1800)], "its last draw");
         assert_eq!(zombie.detached().count(), 1);
         assert!(draw(&mut zombie).is_empty(), "gone");
+    }
+
+    /// When an arm lands for good in the mirror's pass, its hand (part 11,
+    /// under 10) goes too, but the room's view has drawn it by then.
+    #[test]
+    fn a_hand_that_goes_in_the_mirrors_pass_is_still_in_the_rooms_view() {
+        let mut children = vec![Vec::new(); 12];
+        children[10] = vec![11];
+        let mut arm = thrown(-150, 100);
+        arm.take_below(&children);
+        arm.bounces = 2;
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(12),
+            thrown: vec![arm],
+            ..Zombie::default()
+        };
+        let mut work = player2::Work::default();
+        // The hand goes by its own place in the view.
+        player2::set_part_flags(&mut work, 11, 0x8001);
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let of = DrawnBody::default();
+        zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+        assert_eq!((work.hidden_parts, zombie.left_below()), (0, 0));
+        assert_eq!(zombie.last_draw_flags(), (0, 0));
+        assert_eq!(zombie.gone_from_mirror(), None);
+        zombie.reflected_parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+        assert_eq!(work.hidden_parts, 1 << 10 | 1 << 11);
+        assert_eq!(zombie.left_below(), 1 << 11);
+        assert_eq!(zombie.gone_from_mirror(), Some(1 << 11));
+        assert_eq!(zombie.last_draw_flags(), (0, 1 << 11), "it still does");
+        zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+        assert_eq!(zombie.left_below(), 0);
+        assert_eq!(zombie.last_draw_flags(), (0, 0));
+    }
+
+    /// The mirror's pass moves the parts on: the room's own view keeps where
+    /// the first pass drew them, in the shape the second gives them, and the
+    /// next tick goes on from the second.
+    #[test]
+    fn a_reflected_bodys_parts_move_on_behind_the_draw() {
+        let draw = |zombie: &mut Zombie, passes: usize| {
+            let mut work = player2::Work::default();
+            let mut effects = crate::esp2::Effects::default();
+            let mut rnd = Rnd::default();
+            let of = DrawnBody::default();
+            zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+            if passes == 2 {
+                zombie.reflected_parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+            }
+            let height = zombie.detached().next().map(|(_, matrix)| matrix.t[1]);
+            let run = zombie.running_parts().next().map(|(_, run, _)| run);
+            (height, run)
+        };
+        let falling = || {
+            let mut zombie = Zombie {
+                pose_tree: player2::PoseTree::chain(12),
+                ..Zombie::default()
+            };
+            zombie.thrown.push(thrown(-1000, 100));
+            zombie
+        };
+        // The height the mirror has part 10 at, and the parts it doesn't show.
+        let mirror = |zombie: &Zombie| {
+            let gone = zombie.gone_from_mirror()?;
+            Some((zombie.in_mirror(10).map(|at| at.t[1]), gone))
+        };
+        // A part on its way down.
+        let (mut once, mut twice) = (falling(), falling());
+        let singles: Vec<_> = (0..8).map(|_| draw(&mut once, 1)).collect();
+        assert_eq!(mirror(&once), None);
+        for (tick, passes) in singles.chunks(2).enumerate() {
+            let shown = draw(&mut twice, 2);
+            assert_eq!(shown, passes[0], "tick {tick}");
+            assert_eq!(mirror(&twice), Some((passes[1].0, 0)), "tick {tick}");
+        }
+        // One that lands for good in the mirror's pass is still in the
+        // room's view, and gone on the next tick.
+        let mut landing = falling();
+        landing.thrown[0].matrix.t[1] = -150;
+        landing.thrown[0].bounces = 2;
+        assert_eq!(draw(&mut landing, 2).0, Some(-150 + 100 + 0x32));
+        assert!(landing.thrown.is_empty());
+        assert_eq!(mirror(&landing).map(|(_, gone)| gone), Some(0));
+        assert_eq!(draw(&mut landing, 2).0, None);
+        assert_eq!(mirror(&landing), None);
+        // One that lands for good in the first is in the room's view alone.
+        let mut landing = falling();
+        landing.thrown[0].matrix.t[1] = -50;
+        landing.thrown[0].bounces = 2;
+        draw(&mut landing, 2);
+        assert_eq!(mirror(&landing), Some((None, 1 << 10)));
+        // One that melts runs down twice, and falls when its count is up.
+        let mut melting = Zombie {
+            pose_tree: player2::PoseTree::chain(12),
+            ..Zombie::default()
+        };
+        melting.melt(10, (4, 5), Vec::new());
+        assert_eq!(draw(&mut melting, 2), (None, Some(5)));
+        assert_eq!(draw(&mut melting, 2), (Some(0), Some(15)));
+        assert_eq!(melting.thrown.len(), 1, "its four draws are up");
+        assert_eq!(draw(&mut melting, 2), (Some(0), Some(20)));
     }
 
     /// A part already thrown off the body (an arm `Em10_Damage` takes on
