@@ -15197,6 +15197,23 @@ mod tests {
         assert!(work.magazine.is_none());
     }
 
+    /// A barrel is on the hand; a magazine that fell out of it isn't.
+    #[test]
+    fn a_barrel_is_drawn_on_the_hand_and_a_magazine_by_itself() {
+        let mut setup = armed_with_hands(false, true);
+        let hand = Matrix {
+            m: rot_matrix([0; 3]),
+            t: [100, -900, 30],
+        };
+        setup.with_mover(|mover| mover.mag_set(Some(hand)));
+        let on_hand = |work: &Work, weapon| {
+            let parts = work.weapon_parts(1, weapon, &hand);
+            parts[0].map(|part| part.on_hand)
+        };
+        assert_eq!(on_hand(&setup.work, 9), Some(true));
+        assert_eq!(on_hand(&setup.work, 2), Some(false));
+    }
+
     /// `FUN_004d6150` and `FUN_004d6460` open the launcher (`FUN_004d4820`) on
     /// the shot's tenth frame, its ninth on the clip aimed up, whatever its
     /// rounds; no other weapon's shot does.

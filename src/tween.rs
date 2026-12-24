@@ -381,6 +381,7 @@ mod tests {
         assert_eq!(draw(&mut tween, 0, &a), a);
         tween.advance();
         assert_eq!(draw(&mut tween, 0, &b), b);
+        assert!(!tween.joints(Key::Player, &mut b.clone()), "as it was");
         assert!(tween.cur.joints.is_empty());
     }
 
@@ -391,8 +392,10 @@ mod tests {
         let a = [entity_matrix([0, 0, 0], 0)];
         let b = [entity_matrix([100, 0, -40], 0x100)];
         assert_eq!(draw(&mut tween, 0, &a), a, "no previous tick snaps");
+        assert!(!tween.joints(Key::Player, &mut a.clone()), "as it was");
         tween.advance();
         let half = draw(&mut tween, 0, &b);
+        assert!(tween.joints(Key::Player, &mut b.clone()), "blended");
         assert_eq!(half[0].t, [50, 0, -20]);
         let mid = entity_matrix([0, 0, 0], 0x80);
         for row in 0..3 {
@@ -417,6 +420,7 @@ mod tests {
         tween.advance();
         let far = [entity_matrix([5000, 0, 0], 0)];
         assert_eq!(draw(&mut tween, 1, &far), far, "teleport");
+        assert!(!tween.joints(Key::Player, &mut far.clone()), "as it was");
 
         tween.advance();
         let turned = [entity_matrix([5000, 0, 0], 0x800)];

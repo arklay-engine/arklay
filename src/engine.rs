@@ -5761,6 +5761,7 @@ impl GameSession {
             let weapon = self.game.equipped_weapon_id;
             if re2_start_tick {
                 // The room's tick left before its draws.
+                crate::character2::hang_bolts(&mut self.game);
                 self.game.om_trans_blown_up(&self.loaded.room);
             }
             let re2 = &mut self.game.re2;
@@ -58614,6 +58615,38 @@ proc main_00 { evt_end(0); }",
             let quiver = session.game.re2.player.quiver.as_ref().unwrap();
             assert_eq!(quiver.bolts[0].world.t[0], 760);
         }
+    }
+
+    /// START's own tick leaves before `Player_move` but is drawn: a bolt
+    /// stuck in a body hangs from its part there too.
+    #[test]
+    fn the_tick_that_opens_the_status_screen_hangs_a_stuck_bolt() {
+        use crate::player2::{Matrix, rot_matrix};
+        let at = |x| Matrix {
+            m: rot_matrix([0; 3]),
+            t: [x, 0, 0],
+        };
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        re2_tick(&mut session, &pack, UiInput::default());
+        session.game.equipped_weapon_id = crate::bow2::BOW;
+        let part = crate::bow2::aim_parts(0x1F)[1];
+        let body = crate::character2::tests::drawn_body(0x1F, part, at(700));
+        session.game.re2.characters.0 = vec![Some(Box::new(body))];
+        session.game.re2.player.quiver = Some(crate::bow2::Quiver::test_stuck(0, part, at(50)));
+        session.game.message_flags |= START_MESSAGE_BITS;
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..UiInput::default()
+        };
+        re2_tick(&mut session, &pack, start);
+        assert!(session.menu_request.is_some(), "START is asked for");
+        assert!(!session.game.re2_status_start_dropped);
+        let quiver = session.game.re2.player.quiver.as_ref().unwrap();
+        assert_eq!(quiver.bolts[0].world.t[0], 750);
     }
 
     /// Between two ticks the barrel is drawn part of the way, as the hand is.
