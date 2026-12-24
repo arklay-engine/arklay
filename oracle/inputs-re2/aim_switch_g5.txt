@@ -1,0 +1,14 @@
+# room 704 with G5's flag (4:137): from room 703's door the player runs down the train until the room's scene takes
+# over (`main_02` chains `main_06` once they are past x -6000), and then gives no input (oracle/re2.md, "G5")
+350 up run
+800
+# Handed back on 1431: turn round, run for the rear of the car and stop at x 17551
+1433 right
+1460 up run
+1474
+2680 aim
+2695 aim left
+2725 aim
+2730 aim lock
+2733 aim
+2760

@@ -2923,7 +2923,7 @@ impl Re2Demo {
 
 /// The buttons a raw RE 2 pad word holds under key config `key_type`
 /// (`Pad_set`'s table, `0x5338F8`): the directions, the aim (`0x08`) and the
-/// map (`0x10`) are fixed, and the config picks the confirm and the cancel,
+/// map (`0x10`) are fixed, as is `0x04`, which the aim reads raw, and the config picks the confirm and the cancel,
 /// which are the shot and the run too. START is the raw pad's `0x800`.
 fn re2_pad_keys(pad: u16, key_type: u8) -> u64 {
     let (confirm, cancel) = if key_type == 1 {
@@ -2936,6 +2936,7 @@ fn re2_pad_keys(pad: u16, key_type: u8) -> u64 {
         (0x2000, KEY_RIGHT),
         (0x4000, KEY_DOWN),
         (0x8000, KEY_LEFT),
+        (0x0004, KEY_LOCK),
         (0x0008, KEY_AIM),
         (0x0010, KEY_MAP),
         (0x0800, KEY_START),
@@ -26066,6 +26067,8 @@ const KEY_F9: u64 = controls::RETURN_TITLE_BIT;
 /// Escape (whatever else it is bound to) or the gamepad's Start: the native
 /// in-game menu.
 const KEY_SYSTEM: u64 = controls::SYSTEM_MENU_BIT;
+/// The raw pad's bit 4: a script's `lock` or a demo's.
+const KEY_LOCK: u64 = controls::LOCK_BIT;
 /// The most GUI events kept between frames; a loop that never drains them
 /// (the font sampler) cannot grow the queue without bound.
 const MAX_GUI_EVENTS: usize = 256;
@@ -26106,6 +26109,7 @@ fn script_button_bit(name: &str) -> Option<u64> {
         "page_left" | "l1" => KEY_PAGE_LEFT,
         "page_right" | "r1" => KEY_PAGE_RIGHT,
         "f9" | "return_title" => KEY_F9,
+        "lock" => KEY_LOCK,
         _ => return Action::from_name(name).map(Action::bit),
     })
 }
@@ -26694,11 +26698,9 @@ impl InputState {
                 aim_pressed: pressed & KEY_AIM != 0,
                 fire: active & KEY_FIRE != 0,
                 fire_pressed: pressed & KEY_FIRE != 0,
-                // The PC key map leaves the joystick button that feeds the raw
-                // pad's bit 4 unbound, so the keyboard never raises it.
-                lock_drop: false,
+                lock_drop: active & KEY_LOCK != 0,
                 map_held: active & KEY_MAP != 0,
-                lock_pressed: false,
+                lock_pressed: pressed & KEY_LOCK != 0,
                 slow_motion: false,
                 message_blocked: false,
                 direction_restart: false,
@@ -50378,6 +50380,24 @@ off_0010:
         assert_eq!(game.inventory.len(), 3);
     }
 
+    /// A script's `lock` is the raw pad's bit 4, which no binding raises.
+    #[test]
+    fn a_scripts_lock_holds_the_raw_pads_bit_4() {
+        assert_eq!(script_button_bit("lock"), Some(KEY_LOCK));
+        assert!(
+            controls::ACTIONS
+                .iter()
+                .all(|action| action.bit() < KEY_LOCK)
+        );
+        let mut keys = InputState::default();
+        let first = keys.tick_scripted(KEY_LOCK | KEY_AIM).player;
+        assert!(first.lock_drop && first.lock_pressed && first.aim);
+        let held = keys.tick_scripted(KEY_LOCK | KEY_AIM).player;
+        assert!(held.lock_drop && !held.lock_pressed);
+        let up = keys.tick_scripted(KEY_AIM).player;
+        assert!(!up.lock_drop && !up.lock_pressed);
+    }
+
     /// `Pad_set`'s table for a raw pad word (`0x5338F8`): the confirm is
     /// the shot's button and the cancel the run's, by the key config.
     #[test]
@@ -50385,6 +50405,7 @@ off_0010:
         assert_eq!(re2_pad_keys(0x1080, 0), KEY_UP | KEY_CONFIRM | KEY_FIRE);
         assert_eq!(re2_pad_keys(0x4040, 0), KEY_DOWN | KEY_CANCEL | KEY_RUN);
         assert_eq!(re2_pad_keys(0x0020, 0), KEY_CANCEL | KEY_RUN);
+        assert_eq!(re2_pad_keys(0x000C, 0), KEY_AIM | KEY_LOCK);
         assert_eq!(
             re2_pad_keys(0xA818, 0),
             KEY_LEFT | KEY_RIGHT | KEY_AIM | KEY_MAP | KEY_START

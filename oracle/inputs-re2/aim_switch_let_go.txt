@@ -1,0 +1,12 @@
+# room 11B, three zombies ahead (oracle/re2-regress.d/aim_switch.toml): let go of the aim on the first ticks of the turn to
+# another target, then on the press itself, then press with the trigger
+350 aim
+390 aim lock
+392
+440 aim
+480 aim lock
+481
+530 aim
+570 aim lock fire
+574 aim
+620

@@ -1,0 +1,40 @@
+# room 212's two dogs (oracle/re2-regress.d/aim_switch.toml): a shot to wake them, then switch between them as they come
+350 aim
+380 aim fire
+384 aim
+420 aim lock
+423 aim
+440 aim lock
+443 aim
+460 aim fire
+464 aim
+480 aim lock
+483 aim
+500 aim lock
+503 aim
+520 aim fire
+524 aim
+540 aim lock
+543 aim
+560 aim lock
+563 aim
+580 aim fire
+584 aim
+600 aim lock
+603 aim
+620 aim lock
+623 aim
+640 aim lock
+643 aim
+660 aim lock
+663 aim
+680 aim lock
+683 aim
+700 aim lock
+703 aim
+720 aim lock
+723 aim
+740 aim lock
+743 aim
+808 aim lock
+811 aim

@@ -160,7 +160,8 @@ function open_ending(id, options) end
 
 ---The buttons are `up` (or `forward`), `down` (or `backward`), `left`, `right`, `confirm` (or `action`, `cross`), `cancel`
 ---(`circle`), `run`, `aim` (`square`), `fire`, `start` (`inventory`),
----`page_left` (`l1`), `page_right` (`r1`) and `f9` (`return_title`), plus
+---`page_left` (`l1`), `page_right` (`r1`), `f9` (`return_title`) and `lock`
+---(the pad's bit 4, which no binding raises: RE 2 switches target on it while aiming), plus
 ---`back` for `down`, and every other action by its `[bindings]` name (`quick_turn`, `reload`, `map`, `weapon_next`,
 ---...). An unknown name is an error.
 

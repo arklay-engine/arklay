@@ -686,6 +686,7 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
             let character = character.as_deref()?;
             let zombie = character.zombie.as_ref()?;
             let pos = character.body.pos;
+            let neck_y = character.work.neck.position.map_or(pos[1], |neck| neck[1]);
             Some(crate::weapon2::Target {
                 slot,
                 id: character.id,
@@ -698,7 +699,10 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
                 at_y: zombie.atd.at[1],
                 at_w: zombie.atd.at_w,
                 widen: eff_at_r(character.id, character.work.kind, zombie.licker.as_deref()),
-                neck_y: character.work.neck.position.map_or(pos[1], |neck| neck[1]),
+                neck_y,
+                part8_y: zombie
+                    .drawn_part(crate::player2::NECK_JOINT)
+                    .map_or(neck_y, |part| part.t[1]),
                 ofs_y: zombie.atd.ofs_y,
                 at_h: zombie.atd.at_h,
                 angle: character.body.angle,

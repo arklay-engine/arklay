@@ -180,6 +180,9 @@ const TILT_LEVEL: u16 = 0x4000;
 const TILT_UP: u16 = 0x8000;
 /// `Cdir_y` per tick in each part of the stance.
 const AIM_RAISE_TURN: u16 = 0x20;
+/// The turn to another target (`pl_mv05_w1_t5`) a tick, and `Timer3`'s ticks.
+const AIM_SWITCH_TURN: i32 = 0xD8;
+const AIM_SWITCH_TICKS: u8 = 12;
 const AIM_HOLD_TURN: u16 = 0x40;
 const AIM_FIRE_TURN: u16 = 8;
 /// The handguns' row of the table at `0x53A305`: the frame from which the
@@ -655,6 +658,8 @@ pub struct Work {
     pub aim_target: Option<usize>,
     /// `Timer3` of the raise: it has been aimed again already.
     aimed_again: bool,
+    /// `Timer3` of the turn to another target: the ticks it has left.
+    switch_ticks: u8,
     /// `Key_trg`, as this tick's `Pad_set` left it ([`Tick::key_trg`]).
     key_trg: u16,
     /// `fg_status`'s `0x200000`: a `pl_br_*` saw the action key go down with
@@ -1802,6 +1807,7 @@ impl Default for Work {
             held_turns: Vec::new(),
             aim_target: None,
             aimed_again: false,
+            switch_ticks: 0,
             key_trg: 0,
             check: false,
             be_flg: 1,
@@ -2211,6 +2217,11 @@ pub struct Weapon {
     /// `fg_common`'s 0x7E (the status screen's MANUAL): the custom handgun
     /// fires one shot a press, not a burst.
     pub manual: bool,
+    /// Nothing turns the player to an enemy, neither the raise nor the
+    /// button that switches target: the extras word's lowest bit, or
+    /// `fg_system`'s `0x40`, ARRANGE MODE's (its `0x800`, tested with it, is
+    /// up from `Init_system` on).
+    pub free_aim: bool,
 }
 
 impl Weapon {
@@ -4119,11 +4130,7 @@ impl Mover<'_, '_> {
             2 => self.aim_fire(key, &drawn),
             3 => self.aim_lower(key, &drawn),
             4 => self.aim_reload(),
-            5 => {
-                // `pl_mv05_w1_t5`: a lock on nothing goes straight back.
-                self.work.routine[2] = 1;
-                self.work.routine[3] = 0;
-            }
+            5 => self.aim_switch(),
             6 if self.tick.weapon.is_knife() => self.knife_bounce(),
             _ => {}
         }
@@ -4903,10 +4910,8 @@ impl Mover<'_, '_> {
             _ => return,
         }
         self.aim_splashes(300, drawn);
-        if let Some(target) = self
-            .work
-            .aim_target
-            .and_then(|slot| self.tick.targets.iter().find(|target| target.slot == slot))
+        if !self.tick.weapon.free_aim
+            && let Some(target) = self.aim_target()
         {
             let to = direction_ck(
                 self.player.pos[0],
@@ -4946,6 +4951,59 @@ impl Mover<'_, '_> {
         let sca = sca_records(self.tick);
         self.work.aim_target =
             crate::weapon2::em_ck(self.tick.targets, sca, self.player.pos, neck, range);
+    }
+
+    /// The body `pEnemy_ptr` has, if it is an enemy's.
+    fn aim_target(&self) -> Option<&crate::weapon2::Target> {
+        let slot = self.work.aim_target?;
+        self.tick.targets.iter().find(|target| target.slot == slot)
+    }
+
+    /// `pl_mv05_w1_t5` (`0x4d6c20`), every weapon's: the target switches on
+    /// the first tick, and the player turns to it for up to 13 ticks or until
+    /// they face it. The clip is set but nothing steps it, so the parts stay
+    /// as they were until the hold's own. With nobody to turn to it goes
+    /// straight back to the hold.
+    fn aim_switch(&mut self) {
+        match self.work.routine[3] {
+            0 => {
+                self.work.routine[3] = 1;
+                let slots = self.tick.neck_targets.iter();
+                let live: Vec<usize> = slots.filter_map(|body| body.index.checked_sub(2)).collect();
+                let neck = self.work.neck.position.unwrap_or(self.player.pos);
+                self.work.aim_target = crate::weapon2::next_target(
+                    self.tick.targets,
+                    &live,
+                    usize::from(self.tick.enemies),
+                    sca_records(self.tick),
+                    (self.player.pos, neck, self.player.angle),
+                    self.work.aim_target,
+                );
+                if self.work.aim_target.is_none() {
+                    self.aim_stage(1);
+                    return;
+                }
+                self.work.bank = Bank::Weapon;
+                self.work.move_no = AIM_RAISE_CLIP;
+                self.work.move_cnt = 3;
+                self.work.hokan = 0xF;
+                self.work.switch_ticks = AIM_SWITCH_TICKS;
+            }
+            1 => {}
+            _ => return,
+        }
+        if let Some(at) = self.aim_target().map(|target| target.pos) {
+            let [x, _, z] = self.player.pos;
+            let to = direction_ck(x, z, at[0], at[2]);
+            self.player.angle = goto(self.player.angle, to, AIM_SWITCH_TURN);
+            if crate::weapon2::faces(self.player.pos, self.player.angle, at, 0x10) {
+                self.aim_stage(1);
+            }
+        }
+        if self.work.switch_ticks == 0 {
+            self.aim_stage(1);
+        }
+        self.work.switch_ticks = self.work.switch_ticks.wrapping_sub(1);
     }
 
     /// `hit_scan_ck` and `Weapon_at_ck`, on a tick the shot looks for a body.
@@ -5013,7 +5071,8 @@ impl Mover<'_, '_> {
             self.set_tilt(TILT_LEVEL);
             return;
         }
-        if self.tick.input.lock_drop {
+        // The raw pad's press (`0x9885FE`), not `Key`'s.
+        if self.tick.input.lock_pressed && !self.tick.weapon.free_aim {
             self.aim_stage(5);
         }
         if key & KEY_FIRE != 0 {
@@ -10715,6 +10774,7 @@ mod weapon_tests {
             rounds: 100,
             infinite: false,
             manual: false,
+            free_aim: false,
         }
     }
 
@@ -14842,6 +14902,7 @@ mod tests {
             rounds: u8::from(loaded) * 18,
             infinite: false,
             manual: false,
+            free_aim: false,
         };
         setup
     }
@@ -15602,6 +15663,167 @@ mod tests {
         setup
     }
 
+    /// Leon's handgun.
+    const PISTOL: u8 = 2;
+
+    /// Holding `id` up in the hold, facing slot 0's body with slot 1's to
+    /// the right.
+    fn switching(id: u8) -> Setup {
+        let mut setup = bursting(PISTOL, 18);
+        setup.work.routine = [MODE_MOVE, MOVE_AIM, 1, 1];
+        setup.work.spd = [0; 3];
+        setup.weapon.id = id;
+        setup.player.pos = [0; 3];
+        setup.player.angle = 0;
+        setup.work.aim_target = Some(0);
+        let bodies = [neck_target(2, 0, 0.0, 3000), neck_target(3, 0, 1.0, 3000)];
+        setup.neck_targets = bodies.to_vec();
+        setup.targets = bodies
+            .iter()
+            .map(|body| crate::weapon2::Target {
+                slot: body.index - 2,
+                id: 0x1F,
+                be_flg: 1,
+                life: 100,
+                pos: body.pos,
+                at: [body.pos[0], body.pos[2]],
+                ..Default::default()
+            })
+            .collect();
+        setup
+    }
+
+    fn locking(pressed: bool) -> Input {
+        Input {
+            lock_drop: true,
+            lock_pressed: pressed,
+            ..aiming(false, false)
+        }
+    }
+
+    /// `pl_mv05_w1_t5`: the press leaves the hold, the next tick switches the
+    /// target and the turn goes on 0xD8 a tick until the player faces it, on
+    /// a clip that nothing steps. A button still held does nothing more.
+    #[test]
+    fn a_press_while_aiming_turns_to_the_next_target_with_every_weapon() {
+        for id in [KNIFE, PISTOL, CUSTOM_HANDGUN, SPARK, SMG, GATLING] {
+            let mut setup = switching(id);
+            let bearing = direction_ck(0, 0, setup.targets[1].pos[0], setup.targets[1].pos[2]);
+            setup.tick(locking(true), 200);
+            assert_eq!(setup.work.routine, [MODE_MOVE, MOVE_AIM, 5, 0], "{id}");
+            assert_eq!((setup.work.aim_target, setup.player.angle), (Some(0), 0));
+            let mut angles = Vec::new();
+            while setup.work.routine[2] == 5 {
+                let held = setup.work.hokan;
+                setup.tick(locking(false), 200);
+                assert_eq!(setup.work.aim_target, Some(1));
+                assert_eq!((setup.work.move_no, setup.work.move_cnt), (9, 3));
+                assert!(angles.is_empty() || setup.work.hokan == held);
+                angles.push(setup.player.angle);
+            }
+            // Within 0x10 is near enough: it goes no further.
+            assert_eq!(angles, [0xD8, 0x1B0, 0x288], "{id}");
+            assert_eq!(bearing, 0x28C);
+            assert_eq!(setup.work.routine[2..], [1, 0]);
+            for _ in 0..3 {
+                setup.tick(locking(false), 200);
+                assert_eq!((setup.work.routine[2], setup.player.angle), (1, 0x288));
+            }
+        }
+    }
+
+    /// The turn gives up on a body it can't catch up with after 13 ticks, and
+    /// that body stays the target.
+    #[test]
+    fn the_turn_to_another_target_ends_after_thirteen_ticks() {
+        let mut setup = switching(PISTOL);
+        setup.tick(locking(true), 200);
+        let mut ticks = 0;
+        while setup.work.routine[2] == 5 {
+            // Always a quarter turn ahead of the player.
+            let ahead = f64::from(setup.player.angle.wrapping_add(0x3F0) & 0xFFF);
+            let body = neck_target(3, 0, ahead * std::f64::consts::TAU / 4096.0, 3000);
+            setup.targets[1].pos = body.pos;
+            setup.tick(locking(false), 200);
+            ticks += 1;
+        }
+        assert_eq!(ticks, 13);
+        assert_eq!(setup.work.aim_target, Some(1));
+    }
+
+    /// `Foot_set_pl` puts the foot back where the last draw left it, so an
+    /// enemy's bite that has turned and moved the player since pivots them
+    /// about it.
+    #[test]
+    fn a_player_turned_while_aiming_pivots_on_the_foot_last_drawn() {
+        for (id, foot) in [(PISTOL, 7), (7, 4)] {
+            let mut setup = switching(PISTOL);
+            setup.weapon.id = id;
+            setup.skeleton.children = vec![Vec::new(); 15];
+            for (part, children) in [(0, vec![1]), (1, vec![2, 5]), (2, vec![3]), (3, vec![4])]
+                .into_iter()
+                .chain([(5, vec![6]), (6, vec![7])])
+            {
+                setup.skeleton.children[part] = children;
+            }
+            setup.skeleton.relative[2] = [0, -100, -150];
+            setup.skeleton.relative[5] = [200, -100, 150];
+            setup.work.aim_target = None;
+            setup.tick(aiming(false, false), 200);
+            let was = setup.work.parts[foot].unwrap().t;
+
+            setup.player.angle = 0x400;
+            setup.player.pos[0] += 70;
+            setup.tick(aiming(false, false), 200);
+            let now = setup.work.parts[foot].unwrap().t;
+            assert!(was[0].abs_diff(now[0]) <= 1 && was[2].abs_diff(now[2]) <= 1);
+            assert_eq!(setup.player.angle, 0x400);
+            assert!(
+                setup.player.pos[0].abs() > 100,
+                "{id}: {:?}",
+                setup.player.pos
+            );
+        }
+    }
+
+    /// With nobody to take, `pEnemy_ptr` is the player's own work and the
+    /// hold is back on the next tick. A fire press on the same tick shoots
+    /// instead, and `free_aim` switches nothing, nor turns the raise.
+    #[test]
+    fn a_switch_with_nobody_in_sight_lets_go_of_the_target() {
+        let mut setup = switching(PISTOL);
+        for target in &mut setup.targets {
+            target.life = -1;
+        }
+        setup.tick(locking(true), 200);
+        setup.tick(locking(false), 200);
+        assert_eq!(setup.work.routine[2..], [1, 0]);
+        assert_eq!((setup.work.aim_target, setup.player.angle), (None, 0));
+
+        let mut setup = switching(PISTOL);
+        let press = Input {
+            fire: true,
+            fire_pressed: true,
+            ..locking(true)
+        };
+        setup.tick(press, 200);
+        assert_eq!(setup.work.routine[2..], [2, 0]);
+
+        let mut setup = switching(PISTOL);
+        setup.weapon.free_aim = true;
+        setup.tick(locking(true), 200);
+        assert_eq!(setup.work.routine[2], 1);
+        for free_aim in [false, true] {
+            let mut setup = switching(PISTOL);
+            setup.weapon.free_aim = free_aim;
+            setup.work.routine = [MODE_MOVE, MOVE_AIM, 0, 0];
+            setup.player.angle = 0x300;
+            setup.tick(aiming(false, false), 200);
+            let turned = if free_aim { 0x300 } else { 0x228 };
+            assert_eq!(setup.player.angle, turned, "the raise");
+        }
+    }
+
     /// The words of this tick's effects, with their turn from the body's.
     fn burst_calls(setup: &mut Setup) -> Vec<(u32, i16, [i16; 3])> {
         let angle = setup.player.angle as i16;
@@ -16093,6 +16315,7 @@ mod tests {
             rounds,
             infinite: false,
             manual: false,
+            free_aim: false,
         };
         setup.work.routine = [MODE_MOVE, MOVE_AIM, 1, 1];
         setup.work.status_flg = TILT_LEVEL;
@@ -16251,6 +16474,7 @@ mod tests {
             rounds: 100,
             infinite: false,
             manual: false,
+            free_aim: false,
         };
         setup.work.routine = [MODE_MOVE, MOVE_AIM, 1, 1];
         setup.work.status_flg = TILT_LEVEL;

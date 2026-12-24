@@ -1,0 +1,20 @@
+# room 11B, three zombies ahead (oracle/re2-regress.d/aim_switch.toml): aim, switch target with a held press, then shoot
+# and switch four times over
+350 aim
+390 aim lock
+400 aim
+420 aim fire
+424 aim
+450 aim lock
+453 aim
+475 aim fire
+479 aim
+505 aim lock
+508 aim
+530 aim fire
+534 aim
+560 aim lock
+563 aim
+585 aim fire
+589 aim
+620

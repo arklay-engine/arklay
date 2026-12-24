@@ -1,0 +1,18 @@
+# room 11B, one zombie (oracle/re2-regress.d/aim_switch.toml): switch with only the target itself to take, turn away
+# from it and switch with nobody ahead, then raise again on it
+350 aim
+390 aim lock
+393 aim
+410 aim left
+424 aim
+430 aim lock
+433 aim
+440 aim left
+480 aim
+490 aim lock
+493 aim
+510
+540 aim
+570 aim fire
+574 aim
+600

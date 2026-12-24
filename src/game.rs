@@ -11017,6 +11017,7 @@ impl GameState {
                 crate::scd2::host::COMMON_BANK,
                 crate::game::status2::BURST_FLAG,
             ),
+            free_aim: self.re2.extras & 1 != 0 || self.re2.censorship_off,
         }
     }
 
@@ -13340,6 +13341,21 @@ mod tests {
         game.re2.extras = 0xFFFF_FF00;
         game.inventory.clear();
         assert!(!game.re2_weapon().loaded);
+    }
+
+    /// The gate of the aim's turn to an enemy: `0x98E9C4 & 1`, and
+    /// ARRANGE MODE's `fg_system` bit.
+    #[test]
+    fn the_extras_lowest_bit_and_arrange_mode_leave_the_aim_free() {
+        let mut game = GameState::default();
+        assert!(!game.re2_weapon().free_aim);
+        game.re2.extras = 0xFFFF_FF00;
+        assert!(!game.re2_weapon().free_aim);
+        game.re2.extras = 1;
+        assert!(game.re2_weapon().free_aim);
+        game.re2.extras = 0;
+        game.re2.start_new_game(false, false, true);
+        assert!(game.re2_weapon().free_aim);
     }
 
     /// `Tama_reload` with `Item_data_tbl`'s loads: six for the Colt and

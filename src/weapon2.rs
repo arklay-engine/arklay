@@ -43,6 +43,9 @@ pub struct Target {
     pub widen: u16,
     /// `Workm.t[1]` of its neck.
     pub neck_y: i32,
+    /// `Workm.t[1]` of its part 8, the player's own `Neck_no`, where
+    /// [`next_target`] looks whatever its neck is.
+    pub part8_y: i32,
     /// `Atd[0]`'s `Ofs_y` (`+0x98`) and `At_h` (`+0x9e`), and `Cdir_y`, for
     /// what a blast hits.
     pub ofs_y: i16,
@@ -110,6 +113,55 @@ pub fn em_ck(
         }
     }
     standing.1.or(floored.1)
+}
+
+/// `0x4D6CC0`: the slot the button that switches target while aiming takes.
+/// From the slot after `current` and round again, it looks at each of the
+/// `count` enemies (`BYTE_00989eeb`) in `live`, the slots in play in order,
+/// and keeps the last that is alive, targeted, within a quarter turn of
+/// `angle` and in clear sight: so each press goes back a slot. `current` is
+/// looked at last and kept only when nobody else will do.
+pub fn next_target(
+    targets: &[Target],
+    live: &[usize],
+    count: usize,
+    sca: &[ScaRect],
+    (pos, neck, angle): ([i32; 3], [i32; 3], u16),
+    current: Option<usize>,
+) -> Option<usize> {
+    let first = live
+        .iter()
+        .take(count)
+        .position(|&slot| Some(slot) == current)
+        .map(|index| index + 1)
+        .filter(|&next| next != count)
+        .unwrap_or(0);
+    let mut last = None;
+    let mut before = None;
+    for &slot in live.iter().cycle().skip(first).take(count) {
+        let Some(target) = targets.iter().find(|target| target.slot == slot) else {
+            continue;
+        };
+        let to = [target.at[0], target.part8_y, target.at[1]];
+        if target.life >= 0
+            && faces(pos, angle, target.pos, 0x400)
+            && !sca_ck_line(sca, neck, to, LINE_MASK)
+            && target.kind & TYPE_UNTARGETED == 0
+        {
+            before = last.replace(slot);
+        }
+    }
+    if last == current && before.is_some() {
+        before
+    } else {
+        last
+    }
+}
+
+/// `Goto00_ck`: whether `at` is within `reach` of the way `angle` faces.
+pub fn faces(pos: [i32; 3], angle: u16, at: [i32; 3], reach: u16) -> bool {
+    let to = crate::player2::direction_ck(pos[0], pos[2], at[0], at[2]);
+    to.wrapping_sub(angle).wrapping_add(reach) & 0x0FFF < reach * 2
 }
 
 /// `hit_scan_data` of a weapon: how far above and below the shoulder a shot is
@@ -2758,6 +2810,63 @@ mod tests {
         // The shotguns aim from their own height.
         assert_eq!(hit_scan_ck(0, 7, 0, 0x1000, -1813), 1);
         assert_eq!(hit_scan_ck(0, 7, 0, 0x1000, -2400), 2);
+    }
+
+    /// The switch keeps the last slot that will do on its way round from the
+    /// one after the target's, so it goes back a slot; the target itself, the
+    /// last it looks at, only when nobody else will do.
+    #[test]
+    fn the_target_switches_back_a_slot_and_round() {
+        let targets = [
+            zombie(0, 2000, 0),
+            zombie(2, 2000, 500),
+            zombie(5, 2000, -500),
+        ];
+        let live = [0, 2, 5];
+        let from = ([0; 3], [0; 3], 0);
+        let switch = |targets: &[Target], current| {
+            next_target(targets, &live, live.len(), &[], from, current)
+        };
+        assert_eq!(switch(&targets, Some(0)), Some(5));
+        assert_eq!(switch(&targets, Some(5)), Some(2));
+        assert_eq!(switch(&targets, Some(2)), Some(0));
+        assert_eq!(
+            switch(&targets, None),
+            Some(5),
+            "from nobody, the last slot"
+        );
+
+        // Dead, untargeted or more than a quarter turn off: passed over.
+        type Spoil = fn(&mut Target);
+        let spoilers: [Spoil; 4] = [
+            |body| body.life = -1,
+            |body| body.kind = 0x4000,
+            |body| body.kind = 0x8000,
+            |body| body.pos = [-2000, 0, 0],
+        ];
+        for spoil in spoilers {
+            let mut bodies = targets;
+            spoil(&mut bodies[2]);
+            assert_eq!(switch(&bodies, Some(0)), Some(2));
+            assert_eq!(switch(&bodies, Some(2)), Some(0));
+            spoil(&mut bodies[1]);
+            assert_eq!(switch(&bodies, Some(0)), Some(0), "alone, it stays");
+            spoil(&mut bodies[0]);
+            assert_eq!(switch(&bodies, Some(0)), None);
+        }
+        // One on the floor will do, unlike for the raise.
+        let mut floored = targets;
+        floored[2].kind = TYPE_ON_FLOOR;
+        assert_eq!(switch(&floored, Some(0)), Some(5));
+        assert_eq!(next_target(&[], &[], 0, &[], from, Some(3)), None);
+    }
+
+    /// `Goto00_ck`'s range takes its near end and leaves its far one.
+    #[test]
+    fn facing_is_within_the_reach_either_side() {
+        let ahead = |angle| faces([0; 3], angle, [1000, 0, 0], 0x400);
+        assert!(ahead(0) && ahead(0x400) && ahead(0x0C01));
+        assert!(!ahead(0x401) && !ahead(0x0C00) && !ahead(0x800));
     }
 
     #[test]

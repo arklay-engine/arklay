@@ -405,7 +405,9 @@ Several records can run at once, each with its own `--work` (a Wine prefix takes
 Input scripts have the format of `oracle/inputs`, counted from tick 0. This
 game's raw pad bits are `up` `0x1000`, `right` `0x2000`, `down` `0x4000`, `left`
 `0x8000`, `confirm`/`action`/`fire` `0x0080`, `cancel`/`run` `0x0040`, `aim`
-`0x0008` and `start` `0x0800`.
+`0x0008`, `start` `0x0800` and `lock` `0x0004`, which switches target while
+aiming. The game's own Run/Cancel, on the keyboard and the pad, raises `0x0044`;
+here `run` and `lock` are apart.
 
 ## Items
 
