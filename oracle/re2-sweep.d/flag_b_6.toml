@@ -413,9 +413,7 @@ frame_stride = 32
 setup = { pos = [13050, -1800, -16579], angle = 288, health = 200, rnd = 6114, camera = 8, flags = [[1, 1], [31, 24]], enemy_dest = [[0, 3902, -3011], [1, 25872, 0], [2, 2115, 3172], [3, 1058, 4229], [4, 3172, 3172]], enemy_speed = [[0, -27, 724, -465], [1, 10859, 0, 12303], [2, 28256, 0, 8], [3, 2115, 2115, 2115], [4, 2115, 1090, 1058]] }
 requires = ["room == 6:6"]
 record = "--rush 328 --warp 606:13050:-1800:-16579:288:8 --flag 1:1 --flag 31:24 --areas"
-expect = { tick = 344, fields = ["p.x", "p.y", "p.z"], note = "p.x: ref=13050 ark=0; p.y: ref=-1800 ark=0; p.z: ref=-16579 ark=0" }
-matched = "295/300"
-differs = "p.x 5, p.z 5, p.y 4, cam 3, es 3, fgcom 3, fgscn 3, fgstat 3, hk 3, om0 3, om1 3, om2 3, om3 3, om4 3, p.angle 3, room 3, rseed 3, scene 3, spc 3, zm0 3, zm1 3, zm2 3, zm3 3, zm4 3, zp 3"
+expect = "match"
 
 [[run]]
 name = "sweep_606_leon_b_flag_3_36"

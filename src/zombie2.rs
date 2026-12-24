@@ -396,6 +396,26 @@ pub struct KickedHead {
     bounces: u8,
 }
 
+/// A part a script takes off a body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScriptThrow {
+    Down(ScriptDrop),
+    Bomb(ScriptBomb),
+}
+
+/// What `Sce_parts_bomb` asks of `Parts_bomb`: `+0x98`, `+0x9c`, `+0xa4`,
+/// `+0x9a` and `+0x9e` of the part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScriptBomb {
+    pub part: u8,
+    pub dir: i16,
+    pub speed: i16,
+    /// What the speed gains a tick.
+    pub gain: i16,
+    pub up: i16,
+    pub gravity: i16,
+}
+
 /// What `Sce_parts_down` asks of `Parts_down`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptDrop {
@@ -463,6 +483,16 @@ impl ThrownPart {
             melted: false,
             below: Vec::new(),
         }
+    }
+
+    /// `Sce_parts_bomb`'s, from its `Workm`.
+    fn bombed(matrix: player2::Matrix, bomb: ScriptBomb) -> Self {
+        let mut thrown = Self::blown(bomb.part, matrix, bomb.dir as u16, bomb.speed, bomb.up);
+        thrown.gravity = bomb.gravity;
+        if let Some(blown) = &mut thrown.blown {
+            blown.slowing = bomb.gain.wrapping_neg();
+        }
+        thrown
     }
 
     /// Whether the parts under it go when it does. `Parts_bomb` clears all of
@@ -870,8 +900,8 @@ pub struct Zombie {
     /// Parts off the skeleton that a script places itself (`Be_flg`'s
     /// `0x40` alone): the Super Tyrant's, blown apart.
     pub loose: Vec<LoosePart>,
-    /// `Sce_parts_down`s since it last ran.
-    pub script_drops: Vec<ScriptDrop>,
+    /// `Sce_parts_down`s and `Sce_parts_bomb`s since it last ran.
+    pub script_drops: Vec<ScriptThrow>,
     pulled: Option<PulledArm>,
     head: Option<KickedHead>,
     /// A cockroach's part 0 as its last move left it, which the player's
@@ -1201,6 +1231,8 @@ impl Zombie {
             arm.torn = true;
             thrown.matrix = arm.world;
         }
+        // `Be_flg`'s 0x10 is up on a melting part: its first landing ends it.
+        thrown.melted |= self.melting.iter().any(|part| part.part == thrown.part);
         self.thrown.push(thrown);
     }
 
@@ -1469,21 +1501,53 @@ impl Zombie {
     }
 
     /// `Sce_parts_down`'s parts, which the scripts asked for since the last
-    /// move, go to `Parts_down`, each with the parts under it (`children`).
-    /// The script's flag stops `ko_joint_trans2` composing the part, so it
-    /// starts from the `Workm` the last draw left ([`Self::drawn`]), wherever
-    /// the body has gone since; a part with none starts where `pose` has it,
-    /// and one without a pose is dropped.
+    /// move, go to `Parts_down`, each with the parts under it (`children`),
+    /// and `Sce_parts_bomb`'s to `Parts_bomb`. The script's flag stops
+    /// `ko_joint_trans2` composing the part, so it starts from the `Workm` the
+    /// last draw left ([`Self::drawn`]), wherever the body has gone since; a
+    /// part with none starts where `pose` has it, and one without a pose is
+    /// dropped. One already off the body goes on from where it is, and one that
+    /// is gone (`hidden`: `Be_flg`'s bit 0 is clear) isn't drawn again.
     pub(crate) fn take_script_drops(
         &mut self,
         children: &[Vec<u8>],
+        hidden: u32,
         pose: impl Fn(usize) -> Option<player2::Matrix>,
     ) {
-        for drop in std::mem::take(&mut self.script_drops) {
-            let part = usize::from(drop.part);
-            let drawn = self.drawn.get(part).copied().flatten();
-            let Some(matrix) = drawn.or_else(|| pose(part)) else {
+        for thrown in std::mem::take(&mut self.script_drops) {
+            let part = usize::from(match thrown {
+                ScriptThrow::Down(drop) => drop.part,
+                ScriptThrow::Bomb(bomb) => bomb.part,
+            });
+            let flying = self
+                .thrown
+                .iter()
+                .position(|thrown| usize::from(thrown.part) == part);
+            if flying.is_none() && hidden.checked_shr(part as u32).unwrap_or(0) & 1 != 0 {
                 continue;
+            }
+            let from = flying.map(|at| self.thrown[at].matrix);
+            let drawn = || self.drawn.get(part).copied().flatten();
+            let Some(matrix) = from.or_else(drawn).or_else(|| pose(part)) else {
+                continue;
+            };
+            let drop = match thrown {
+                // A bomb's part keeps the bomb's flight. The original has
+                // `Parts_down` move it as well, until the bomb ends.
+                ScriptThrow::Down(_)
+                    if flying.is_some_and(|at| self.thrown[at].blown.is_some()) =>
+                {
+                    continue;
+                }
+                ScriptThrow::Down(drop) => drop,
+                ScriptThrow::Bomb(bomb) => {
+                    // A second bomb writes over the first's words. A drop's
+                    // are others, and the original goes on with both; here the
+                    // bomb takes the part from the drop.
+                    self.thrown.retain(|thrown| thrown.part != bomb.part);
+                    self.throw(ThrownPart::bombed(matrix, bomb));
+                    continue;
+                }
             };
             let mut thrown = ThrownPart::new(
                 drop.part,
@@ -1494,7 +1558,7 @@ impl Zombie {
                 drop.rest,
             );
             thrown.take_below(children);
-            self.thrown.push(thrown);
+            self.throw(thrown);
         }
     }
 
@@ -2712,7 +2776,8 @@ pub fn em_zombie(
     // what the last tick left there. `Sce_parts_down` is the script's on
     // whichever work it has: room 500's shoots a claw off G2.
     let mover = &em.mover;
-    em.z.take_script_drops(&mover.tick.skeleton.children, |part| {
+    let hidden = mover.work.hidden_parts;
+    em.z.take_script_drops(&mover.tick.skeleton.children, hidden, |part| {
         mover.part_matrix(part)
     });
     if let Some(mut body) = em.z.licker.take() {
@@ -5711,19 +5776,21 @@ mod tests {
             t: [-16000, -3200, -23800],
         };
         let mut zombie = Zombie::default();
-        let drop = |part| ScriptDrop {
-            part,
-            angle: 2780,
-            along: 20,
-            up: 100,
-            gravity: 10,
-            rest: [0, 1024, 3072],
+        let drop = |part| {
+            ScriptThrow::Down(ScriptDrop {
+                part,
+                angle: 2780,
+                along: 20,
+                up: 100,
+                gravity: 10,
+                rest: [0, 1024, 3072],
+            })
         };
         zombie.script_drops = vec![drop(7), drop(12)];
         let children: Vec<Vec<u8>> = (0..9u8)
             .map(|part| if part == 7 { vec![8] } else { Vec::new() })
             .collect();
-        zombie.take_script_drops(&children, |part| (part == 7).then_some(at));
+        zombie.take_script_drops(&children, 0, |part| (part == 7).then_some(at));
         assert!(zombie.script_drops.is_empty());
         assert_eq!(zombie.thrown.len(), 1, "part 12 has no pose");
         let thrown = &zombie.thrown[0];
@@ -5743,8 +5810,53 @@ mod tests {
         zombie.drawn = vec![None; 8];
         zombie.drawn[7] = Some(drawn);
         zombie.script_drops = vec![drop(7)];
-        zombie.take_script_drops(&children, |_| Some(at));
+        zombie.take_script_drops(&children, 0, |_| Some(at));
         assert_eq!(zombie.thrown[0].matrix.t, drawn.t);
+        // Dropped or blown off again it goes on from where it is, once.
+        zombie.thrown[0].matrix.t = [50, 60, 70];
+        zombie.script_drops = vec![drop(7)];
+        zombie.take_script_drops(&children, 1 << 7, |_| Some(at));
+        let bomb = ScriptThrow::Bomb(ScriptBomb {
+            part: 7,
+            dir: 0,
+            speed: 10,
+            gain: 0,
+            up: 0,
+            gravity: 0,
+        });
+        for _ in 0..2 {
+            zombie.script_drops = vec![bomb];
+            zombie.take_script_drops(&children, 0, |_| Some(at));
+            assert_eq!(zombie.thrown.len(), 1);
+            assert_eq!(zombie.thrown[0].matrix.t, [50, 60, 70]);
+            assert!(zombie.thrown[0].blown.is_some());
+        }
+        // One flying from a bomb is still one part when it is dropped too.
+        zombie.script_drops = vec![drop(7)];
+        zombie.take_script_drops(&children, 0, |_| Some(at));
+        assert_eq!(zombie.thrown.len(), 1);
+        assert!(zombie.thrown[0].blown.is_some());
+        // A part that is gone stays gone.
+        zombie.thrown.clear();
+        zombie.script_drops = vec![drop(7), bomb];
+        zombie.take_script_drops(&children, 1 << 7, |_| Some(at));
+        assert_eq!(zombie.thrown, []);
+        // A melting one is gone at its first landing, and a bomb takes an arm
+        // out of the player's hands.
+        zombie.melting = vec![MeltingPart {
+            part: 7,
+            left: 60,
+            below: Vec::new(),
+        }];
+        zombie.script_drops = vec![drop(7)];
+        zombie.take_script_drops(&children, 0, |_| Some(at));
+        assert!(zombie.thrown[0].melted);
+        zombie.thrown.clear();
+        zombie.melting.clear();
+        zombie.test_pull(7, at);
+        zombie.script_drops = vec![bomb];
+        zombie.take_script_drops(&children, 0, |_| Some(at));
+        assert!(zombie.pulled.as_ref().is_some_and(|arm| arm.torn));
     }
 
     /// The crawler's stomp (`FUN_00453510` at 0x16): the head goes to

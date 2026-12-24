@@ -125,7 +125,7 @@ pub fn tick(
             if let Some(flag) = arrived {
                 game.re2.raise_room_flag(flag);
             }
-            spl_after_routine(game, &mut character, old);
+            spl_after_routine(game, &mut character, slot, old);
             game.re2
                 .sounds
                 .extend(footfall_sounds(room, &mut character));
@@ -1035,20 +1035,40 @@ pub(crate) fn own_matrix(character: &Character) -> player2::Matrix {
     }
 }
 
-/// `FUN_004f6800`'s `Esp_call`s, on the `Rnd` it had no hold of.
-fn sce_blood(game: &mut GameState, character: &mut Character) {
-    let Some((spray, at)) = character.work.sce_blood.take() else {
+/// `FUN_004f6800`'s `Esp_call`s on the `Workm` of the head (part 8) of the
+/// character in `slot`, on the `Rnd` it had no hold of.
+fn sce_blood(game: &mut GameState, character: &mut Character, slot: usize) {
+    const HEAD: u8 = 8;
+    let Some(spray) = character.work.sce_blood.take() else {
         return;
     };
-    let re2 = &mut game.re2;
-    let dir = i16::from(re2.rnd.draw()) << 4;
-    if spray {
-        re2.effects.call(0, 0, 0x1000, dir, at, false);
-        let dir = i16::from(re2.rnd.draw()) << 4;
-        re2.effects.call(0, 0, 0x1400, dir, at, false);
+    let head = (character.work.drawn_parts.get(usize::from(HEAD)).copied()).flatten();
+    let rnd = &mut game.re2.rnd;
+    let drop = |size, dir| player2::EffectCall {
+        kind: 0,
+        row: 0,
+        size,
+        dir,
+        at: character.body.pos.map(|v| v as i16),
+        on: head.map(|matrix| (HEAD, matrix, [0; 3])),
+        motion: None,
+        turn: None,
+        generation: None,
+    };
+    let dir = i16::from(rnd.draw()) << 4;
+    let calls = if spray {
+        vec![drop(0x1000, dir), drop(0x1400, i16::from(rnd.draw()) << 4)]
     } else {
-        let size = u16::from(re2.rnd.draw()) * 8 + 0x400;
-        re2.effects.call(0, 0, size, dir, at, false);
+        vec![drop(u16::from(rnd.draw()) * 8 + 0x400, dir)]
+    };
+    esp_calls(game, calls, spl_body(slot));
+}
+
+/// Whose parts an effect of a character `_Spl` runs in `slot` is on.
+fn spl_body(slot: usize) -> crate::esp2::Body {
+    match slot {
+        SPLAYER_SLOT => crate::esp2::Body::Partner,
+        slot => crate::esp2::Body::Enemy(slot as u8),
     }
 }
 
@@ -3166,11 +3186,11 @@ fn root_ck_sys(game: &GameState, room: &RoomState, character: &mut Character, lo
 /// What `_Spl` does after a character's routine, whoever it is: the
 /// ripples of its footfalls in water (`Snd_se_walk`), its push out of the
 /// bodies ([`spl_oba_ck_em`]) and the scene's blood.
-fn spl_after_routine(game: &mut GameState, character: &mut Character, old: [i32; 3]) {
+fn spl_after_routine(game: &mut GameState, character: &mut Character, slot: usize, old: [i32; 3]) {
     let calls = std::mem::take(&mut character.work.effects);
-    esp_calls(game, calls, crate::esp2::Body::Partner);
+    esp_calls(game, calls, spl_body(slot));
     spl_oba_ck_em(game, character, old);
-    sce_blood(game, character);
+    sce_blood(game, character, slot);
 }
 
 /// `_Spl`'s `Oba_ck_em`, after the routine of every character it runs, the
@@ -8147,12 +8167,40 @@ pub(crate) mod tests {
         character.id = 0x50;
         character.model = 0x50;
         character.partner = None;
-        spl_after_routine(&mut game, &mut character, [0; 3]);
+        spl_after_routine(&mut game, &mut character, 0, [0; 3]);
         assert!(character.body.pos[0] > 0, "{:?}", character.body.pos);
         game.re2.characters.0 = vec![Some(Box::new(character))];
         oba_ck_em2(&mut game, &mut player, at);
         assert_eq!(player.pos, [-400, 0, 0]);
         assert_eq!(game.re2.player.at_em_flg, 0);
+    }
+
+    /// Kendo's blood in room 101 (`FUN_004f6800`) is on his head's `Workm`, by
+    /// pointer: its drops go on turning with the head as he goes down.
+    #[test]
+    fn a_held_characters_blood_is_on_its_head() {
+        use crate::esp2::{Anchor, Body};
+        for (slot, body, spray) in [
+            (0, Body::Enemy(0), false),
+            (0, Body::Enemy(0), true),
+            (SPLAYER_SLOT, Body::Partner, true),
+        ] {
+            let mut game = GameState::default();
+            let effects = &mut game.re2.effects;
+            effects.enter_room(crate::esp2::test_following_bank_of(0));
+            let mut character = sherry(0);
+            character.partner = None;
+            character.work.drawn_parts = vec![None; 9];
+            character.work.drawn_parts[8] = Some(crate::player2::Matrix {
+                t: [-16458, -256, -14230],
+                ..bens_part_8()
+            });
+            character.work.sce_blood = Some(spray);
+            spl_after_routine(&mut game, &mut character, slot, [0; 3]);
+            let on = game.re2.effects.anchors_in_use();
+            assert_eq!(on, [Anchor { body, part: 8 }]);
+            assert!(character.work.sce_blood.is_none());
+        }
     }
 
     #[test]

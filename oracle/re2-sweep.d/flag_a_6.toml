@@ -627,9 +627,7 @@ frame_stride = 32
 setup = { pos = [13050, -1800, -16579], angle = 288, health = 200, rnd = 6114, camera = 8, flags = [[31, 24]] }
 requires = ["room == 6:6"]
 record = "--rush 328 --warp 606:13050:-1800:-16579:288:8 --flag 31:24 --areas"
-expect = { tick = 344, fields = ["p.x", "p.y", "p.z"], note = "p.x: ref=13050 ark=0; p.y: ref=-1800 ark=0; p.z: ref=-16579 ark=0" }
-matched = "295/300"
-differs = "p.x 4, p.y 4, p.z 4, cam 3, es 3, esp95 3, espk 3, espn 3, hk 3, om0 3, om1 3, om2 3, om3 3, om4 3, p.angle 3, room 3, rseed 3, spc 3"
+expect = "match"
 
 [[run]]
 name = "sweep_606_leon_a_flag_3_36"

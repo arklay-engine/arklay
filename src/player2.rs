@@ -389,16 +389,7 @@ pub(crate) fn jseq2_matrix(
     let Some(kept) = kept else {
         return normal_matrix(&new, 2);
     };
-    let weight = 0xfff_i32.wrapping_sub(kept);
-    let mixed: [[i16; 3]; 3] = std::array::from_fn(|row| {
-        std::array::from_fn(|column| {
-            // The original's `IMUL`s wrap.
-            let old = i32::from(last[row][column]).wrapping_mul(0x1000 - weight) >> 12;
-            let new = i32::from(new[row][column]).wrapping_mul(weight) >> 12;
-            (old as i16).wrapping_add(new as i16)
-        })
-    });
-    normal_matrix(&mixed, 1)
+    blend_matrix(&last, &new, 0xfff_i32.wrapping_sub(kept))
 }
 
 /// `NormalMatrix_0` (`0x450BC0`, rows 0 and 1) and `NormalMatrix_2`
@@ -549,8 +540,8 @@ pub struct Work {
     pub(crate) damage_cnt: u8,
     pub(crate) status_flg: u16,
     /// `FUN_004f6800`'s blood this tick, whose `Rnd` the caller holds: whether
-    /// it's the spray, and where.
-    pub(crate) sce_blood: Option<(bool, [i16; 3])>,
+    /// it's the spray.
+    pub(crate) sce_blood: Option<bool>,
     /// The part `Mag_set` drops.
     pub(crate) magazine: Option<Magazine>,
     /// The bowgun's bolts, while it's held (`Plw_init_tbl` sets them up).
@@ -9323,8 +9314,7 @@ impl Mover<'_, '_> {
             100..=104 => true,
             _ => return,
         };
-        let at = self.part_point(8, [0; 3]).unwrap_or(self.player.pos);
-        self.work.sce_blood = Some((spray, at.map(|axis| axis as i16)));
+        self.work.sce_blood = Some(spray);
     }
 
     /// `Spl_sce_mv00`: a clip on the spot.
@@ -9935,33 +9925,19 @@ pub(crate) fn ring_places(root: &Matrix, turn: &[[i16; 3]; 3], water: i16) -> ([
     (under, ahead)
 }
 
-/// `HMatrix` and its `NormalMatrix_0`: `from`, `weight` of 0x1000 of the way to
-/// `to`.
+/// `HMatrix` (`0x4C1BD0`): `from`, `weight` of 0x1000 of the way to `to`, each
+/// term `>> 12` apart, then [`normal_matrix`]'s first two rows. On the way the
+/// rows aren't at right angles.
 pub(crate) fn blend_matrix(from: &[[i16; 3]; 3], to: &[[i16; 3]; 3], weight: i32) -> [[i16; 3]; 3] {
-    let mut out = [[0f64; 3]; 3];
-    for (row, line) in out.iter_mut().enumerate() {
-        for (column, cell) in line.iter_mut().enumerate() {
-            *cell = f64::from(
-                ((i32::from(from[row][column]) * (0x1000 - weight)) >> 12)
-                    + ((i32::from(to[row][column]) * weight) >> 12),
-            );
-        }
-    }
-    let unit = |v: [f64; 3]| {
-        let length = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1.0);
-        v.map(|axis| axis / length)
-    };
-    let cross = |a: [f64; 3], b: [f64; 3]| {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
-    };
-    let first = unit(out[0]);
-    let third = unit(cross(first, unit(out[1])));
-    let second = cross(third, first);
-    [first, second, third].map(|line| line.map(|axis| (axis * 4096.0) as i16))
+    let mixed: [[i16; 3]; 3] = std::array::from_fn(|row| {
+        std::array::from_fn(|column| {
+            // The original's `IMUL`s wrap.
+            let left = i32::from(from[row][column]).wrapping_mul(0x1000 - weight) >> 12;
+            let right = i32::from(to[row][column]).wrapping_mul(weight) >> 12;
+            (left as i16).wrapping_add(right as i16)
+        })
+    });
+    normal_matrix(&mixed, 1)
 }
 
 /// `RotMatrix(0, angle, 0)` then `ApplyMatrixSV`: its products floor rather
@@ -10688,6 +10664,44 @@ mod tests {
         assert_eq!(character_shadow(0x28), (1300, 1300));
         assert_eq!(character_shadow(0x30), (800, 700));
         assert_eq!(character_shadow(0x31), (900, 800));
+    }
+
+    /// The arm the script of room 101 drops off slot 4 (`sweep_101_claire_a_area_02_4_26`, ticks 384
+    /// to 391): how far apart the original's drops of blood at (0, 0, -180) and (-180, 0, 0) on its
+    /// `Workm` are while it turns to its rest. Its second row isn't put back at a right angle to the
+    /// first, and its third isn't made as long as they are.
+    #[test]
+    fn a_falling_parts_turn_normalises_two_rows_each_by_itself() {
+        let gaps: [[i32; 3]; 8] = [
+            [139, -118, 163],
+            [163, -109, 120],
+            [193, -96, 64],
+            [220, -76, 3],
+            [230, -55, -55],
+            [223, -35, -101],
+            [208, -20, -136],
+            [195, -10, -158],
+        ];
+        let rest = rot_matrix([0; 3]);
+        let mut m = [
+            [-360, -2502, -3222],
+            [-3636, 1662, -887],
+            [1851, 2781, -2369],
+        ];
+        for (tick, gap) in gaps.into_iter().enumerate() {
+            m = blend_matrix(&m, &rest, 0x100 * (tick as i32 + 1));
+            for (row, expected) in m.iter().zip(gap) {
+                let apart = (i32::from(row[0]) - i32::from(row[2])) * 180 / 0x1000;
+                // Each drop's place is cut to a whole unit before they are taken from each other.
+                assert!(
+                    (apart - expected).abs() <= 1,
+                    "tick {tick}: {apart} for {expected}"
+                );
+            }
+        }
+        // A row of nothing stays so.
+        let none = blend_matrix(&[[0; 3]; 3], &[[0; 3]; 3], 0x800);
+        assert_eq!(none, [[0; 3]; 3]);
     }
 
     /// `forced_keys`: an enemy's write of `Key` reaches this move's pad and

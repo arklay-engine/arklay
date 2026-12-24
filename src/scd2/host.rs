@@ -4680,11 +4680,31 @@ impl Host for GameHost<'_> {
                     self.fade_write(at(0) as u8, FadeWrite::Adjust(at(1) as i16));
                 }
             }
-            // `Sce_parts_bomb`: the pieces `Parts_bomb` flings about aren't drawn.
+            // `Sce_parts_bomb` (`0x4E8E10`): the part's colour and `Be_flg |=
+            // 0x4a`, by which the draw's `Parts_bomb` has it from then on.
             "sce_parts_bomb" => {
                 let part = at(1) as u8;
                 if let Some(character) = self.task_character(task) {
-                    crate::player2::set_part_flags(&mut character.work, part, 0);
+                    let rgb =
+                        at(2) as u8 as u32 | (at(3) as u8 as u32) << 8 | (at(4) as u8 as u32) << 16;
+                    if let Some(slot) = character.work.part_rgb.get_mut(usize::from(part)) {
+                        *slot = rgb;
+                    }
+                    if let Some(zombie) = character.zombie.as_mut() {
+                        zombie.script_drops.push(crate::zombie2::ScriptThrow::Bomb(
+                            crate::zombie2::ScriptBomb {
+                                part,
+                                dir: at(5) as i16,
+                                speed: at(6) as i16,
+                                gain: at(7) as i16,
+                                up: at(8) as i16,
+                                gravity: at(9) as i16,
+                            },
+                        ));
+                    } else {
+                        // Only an enemy's parts fly here; anyone else's is gone.
+                        crate::player2::set_part_flags(&mut character.work, part, 0);
+                    }
                 }
             }
             "sce_parts_down" => {
@@ -4692,14 +4712,16 @@ impl Host for GameHost<'_> {
                     .task_character(task)
                     .and_then(|character| character.zombie.as_mut())
                 {
-                    zombie.script_drops.push(crate::zombie2::ScriptDrop {
-                        part: at(0) as u8,
-                        angle: at(1) as i16,
-                        along: at(2) as i16,
-                        up: at(3) as i16,
-                        gravity: at(4) as u8,
-                        rest: [at(6) as i16, at(7) as i16, at(8) as i16],
-                    });
+                    zombie.script_drops.push(crate::zombie2::ScriptThrow::Down(
+                        crate::zombie2::ScriptDrop {
+                            part: at(0) as u8,
+                            angle: at(1) as i16,
+                            along: at(2) as i16,
+                            up: at(3) as i16,
+                            gravity: at(4) as u8,
+                            rest: [at(6) as i16, at(7) as i16, at(8) as i16],
+                        },
+                    ));
                 }
             }
             // `Esp_kill` on `Get_matrix`'s matrix: only the effects started on
@@ -5243,6 +5265,50 @@ mod tests {
         game.re2.can_draw = 74;
         game.set_camera_cut(1);
         assert_eq!(game.re2.can_draw, 0);
+    }
+
+    /// Room 101's `sce_parts_bomb(0, 12, 64, 16, 16, 851, 100, 10, 0, 20)`:
+    /// the zombie's arm turns dark red and flies off the way the shot goes,
+    /// faster by 10 a tick and falling by 20 more, for 30 draws.
+    #[test]
+    fn a_scripts_bombed_part_flies_off_and_is_gone_after_thirty_draws() {
+        let mut game = GameState::default();
+        game.id = crate::state::RoomId::parse("1010").unwrap();
+        let zombie = [0, 4, 0x1F, 0, 0, 0, 7, 0, 54, 0, 0, 0, 0, 0, 0];
+        exec(&mut game, "sce_em_set", &zombie);
+        exec(&mut game, "work_set", &[WK_ENEMY, 4]);
+        let bomb = [0, 12, 64, 16, 16, 851, 100, 10, 0, 20];
+        exec(&mut game, "sce_parts_bomb", &bomb);
+        let character = game.re2.characters.0[4].as_deref_mut().unwrap();
+        assert_eq!(character.work.part_rgb[12], 0x10_1040);
+        assert_eq!(character.work.hidden_parts & 1 << 12, 0, "still drawn");
+        let at = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [-15000, -2300, -16000],
+        };
+        let zombie = character.zombie.as_mut().unwrap();
+        zombie.take_script_drops(&[], 0, |_| Some(at));
+        let (mut speed, mut fall, mut t) = (100, 0, at.t);
+        for draw in 1..30 {
+            game.re2.tick_parts_down(None);
+            (speed, fall) = (speed + 10, fall + 20);
+            let (x, z) = crate::player2::rotate(851, speed, 0);
+            t = [t[0] + x, t[1] + fall, t[2] + z];
+            let character = game.re2.characters.0[4].as_deref().unwrap();
+            assert_eq!(character.work.hidden_parts & 1 << 12, 0, "draw {draw}");
+            let zombie = character.zombie.as_ref().unwrap();
+            assert_eq!(zombie.thrown[0].matrix.t, t, "draw {draw}");
+        }
+        game.re2.tick_parts_down(None);
+        let character = game.re2.characters.0[4].as_deref().unwrap();
+        assert_ne!(character.work.hidden_parts & 1 << 12, 0, "gone");
+        assert_eq!(character.zombie.as_ref().unwrap().thrown, []);
+        // Nothing here flies the part of a character that isn't an enemy.
+        game.re2.characters.0[4].as_deref_mut().unwrap().zombie = None;
+        exec(&mut game, "sce_parts_bomb", &[0, 9, 1, 2, 3, 0, 0, 0, 0, 0]);
+        let work = &game.re2.characters.0[4].as_deref().unwrap().work;
+        assert_eq!(work.part_rgb[9], 0x03_0201);
+        assert_ne!(work.hidden_parts & 1 << 9, 0, "gone at once");
     }
 
     /// Room 20E's window (`mirror_set(0, -19800, -25000, -19000)`): the flag
