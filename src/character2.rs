@@ -46,6 +46,9 @@ pub fn tick(
         let Some(mut character) = game.re2.characters.0.get_mut(slot).and_then(Option::take) else {
             continue;
         };
+        if !stopped && moves(&character) {
+            game.re2_heap.moves(slot);
+        }
         if stopped && !zombie {
             // The pass a script's door stops still ends in the draw.
             match npc_models.get(pack, character.model, scenario) {
@@ -8185,10 +8188,10 @@ pub(crate) mod tests {
             game.re2.room_loading = true;
             crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
             game.re2.room_loading = false;
-            game.re2_heap.after_load(false);
-            heap.em_set(&files, 2, VINE, 0, 0, false, true);
-            heap.vine_joints(2, true);
-            heap.after_load(false);
+            game.re2_heap.after_load();
+            heap.em_set(&files, 2, VINE, VINE, 0, 0, false, true);
+            heap.vine_joints(2);
+            heap.after_load();
             // `Em_init_move`'s end.
             let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap());
             game.re2.characters = Default::default();
@@ -8211,6 +8214,42 @@ pub(crate) mod tests {
         assert_eq!(grown(&[(5, 1355)], script).0, 1355, "a setup's stands");
         let script = "function update(e) e:spawn(0x2F, 1, { [5] = 7 }) end";
         assert_eq!(grown(&[], script).0, 7, "and what its maker writes");
+    }
+
+    /// Mr. X put in play by a script takes his joints' 0x18F0 bytes on the
+    /// first tick that moves him.
+    #[test]
+    fn a_work_takes_its_joints_as_it_first_moves() {
+        let files = crate::heap2::tests::models_room();
+        let mut game = GameState::default();
+        game.re2_heap.enter_room(&files, "1000", 0xFFFF, false);
+        game.re2_heap.after_load();
+        game.re2_heap.after_inits();
+        let heap = &mut game.re2_heap;
+        heap.em_set(&files, 1, 0x2A, 0x2A, 0, 0, false, false);
+        let top = |game: &GameState| crate::heap2::tests::top(&game.re2_heap).unwrap();
+        let placed = top(&game);
+        let mut body = sherry(0);
+        body.id = 0x2A;
+        body.partner = None;
+        game.re2.characters.0 = vec![None, Some(Box::new(body))];
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut models = EntityModelCache::default();
+        let mut step = |game: &mut GameState| {
+            super::tick(game, &RoomState::default(), &pack, &mut models, None);
+        };
+        game.re2.characters.0[1].as_mut().unwrap().be_flg &= !1;
+        step(&mut game);
+        assert_eq!(top(&game), placed, "not while he doesn't move");
+        game.re2.characters.0[1].as_mut().unwrap().be_flg |= 1;
+        game.re2.set_enemies_stopped(true);
+        step(&mut game);
+        assert_eq!(top(&game), placed, "nor while the enemies are stopped");
+        game.re2.set_enemies_stopped(false);
+        step(&mut game);
+        assert_eq!(top(&game), placed + 0x18F0);
+        step(&mut game);
+        assert_eq!(top(&game), placed + 0x18F0);
     }
 
     /// `set_shadow` is a new `Kage_work_set`: it brings back a shadow that

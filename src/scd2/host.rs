@@ -3624,18 +3624,19 @@ impl GameHost<'_> {
         }
         // The work goes at `Mem_top`, and its memory holds what it held.
         let files = self.game.re2_heap_files.clone();
+        let file = crate::heap2::model_file(id, |flag| self.game.re2.flag(ZAPPING_BANK, flag));
         let held = self.game.re2_heap.em_set(
             &files,
             slot,
             id,
+            file,
             at(7) as u8,
             self.game.id.player_flag & 1,
             self.game.re2.flag(STATUS_BANK, MIRROR_STATUS),
             self.game.re2.room_loading,
         );
         if id == crate::zombie2::VINE_ID && at(3) as u8 == 0 {
-            let loading = self.game.re2.room_loading;
-            self.game.re2_heap.vine_joints(slot, loading);
+            self.game.re2_heap.vine_joints(slot);
         }
         if slot != SPLAYER_SLOT {
             self.game.re2.enemies = self.game.re2.enemies.wrapping_add(1);
@@ -6455,6 +6456,28 @@ mod tests {
         assert_eq!(game.re2.room_sound, None);
     }
 
+    /// The work of an id whose model `Emd_load` picks by a zapping flag is
+    /// followed by the model it picked.
+    #[test]
+    fn a_work_in_the_heap_takes_the_model_its_zapping_flag_picks() {
+        let end = |flags: &[u8]| {
+            let mut game = GameState::default();
+            for &flag in flags {
+                game.re2.set_flag(ZAPPING_BANK, flag, 1);
+            }
+            game.re2_heap_files = crate::heap2::tests::models_room();
+            let files = game.re2_heap_files.clone();
+            game.re2_heap.enter_room(&files, "1000", 0xFFFF, false);
+            let em = [0, 0, 0x50, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0];
+            exec(&mut game, "sce_em_set", &em);
+            crate::heap2::tests::top(&game.re2_heap).unwrap()
+        };
+        let work = 0x100 + 0x248;
+        assert_eq!(end(&[]), work + 0x3800 + 2 * 0xAC);
+        assert_eq!(end(&[5]), work + 0x300 + 3 * 0xAC);
+        assert_eq!(end(&[6]), work + 0x3800 + 2 * 0xAC, "an odd id's");
+    }
+
     /// Room 617's G4 is put on its RDT's bytes, and its init sets neither
     /// `+0x236` nor `+0x23b`, nor the spurt's `+0x220` to `+0x223`: its script starts with what was there, unless
     /// a setup script says otherwise.
@@ -6481,7 +6504,7 @@ mod tests {
                 crate::heap2::Files(Some(std::sync::Arc::new(Room(rdt.clone().into()))));
             let files = game.re2_heap_files.clone();
             game.re2_heap.enter_room(&files, "6170", 0xFFFF, false);
-            game.re2_heap.after_load(false);
+            game.re2_heap.after_load();
             game.re2_enemy_vars = given;
             exec(&mut game, "sce_em_set", &g4);
             let character = game.re2.characters.0[0].as_ref().unwrap();
