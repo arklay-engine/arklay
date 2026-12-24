@@ -4164,9 +4164,7 @@ frame_stride = 32
 setup = { pos = [-15120, 0, -18600], angle = 3942, health = 200, rnd = 6114, camera = 2, flags = [[4, 105]], enemy_dest = [[0, -8208, 8672], [1, -698, 129], [2, 1090, 2115], [3, 1090, 1090], [4, -25047, 0]], enemy_speed = [[0, 4337, -11023, -8162], [1, -24230, 30720, -23187], [2, 2002, 0, -3573], [3, 257, 385, 513], [4, 32310, 30784, -30143]] }
 requires = ["room == 6:22"]
 record = "--start claire --rush 328 --warp 610:-15120:0:-18600:3942:2 --flag 4:105"
-expect = { tick = 450, fields = ["esp93", "espk", "espn", "hk", "om0", "om2"], note = "esp93: ref=absent ark=21,0,5,f,b003,12,-21456,-2140,-17500; espk: ref=16:0,5:f ark=16:0,5:f,5:f; espn: ref=2 ark=3; hk: ref=0,0,1/0/0/1 ark=0,0,0/0/1/1" }
-matched = "106/300"
-differs = "esp93 194, espk 194, espn 194, hk 194, om0 194, om2 194, rng 110"
+expect = "match"
 reached = "no"
 
 [[run]]
