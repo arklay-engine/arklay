@@ -24312,6 +24312,7 @@ pub(crate) fn settle_re2_start(
     room: &RoomState,
     game: &mut game::GameState,
     player: &mut player::PlayerState,
+    idle: Option<&crate::model::Keyframe>,
 ) {
     let (stood, faced) = (player.pos, player.angle);
     let pending = game.re2.pending_player;
@@ -24362,7 +24363,20 @@ pub(crate) fn settle_re2_start(
     let work = &mut game.re2.player;
     work.neck.body.get_or_insert(stood);
     crate::player2::follow_pushes(work, settled);
-    // And its draw leaves part 0 there for the first live one's `Ground`.
+    // And its draw leaves part 0 there for the first live one's `Ground`: on
+    // `Pl_init`'s pose, `idle`, where a new game's or a save's start has none.
+    if work.root.is_none() && work.parts.is_empty() {
+        let still = crate::player2::rot_matrix([0; 3]);
+        let body = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0, player.angle as i16, 0]),
+            t: settled,
+        };
+        let part0 = crate::player2::Matrix {
+            m: still,
+            t: idle.map_or([0; 3], |pose| pose.offset.map(i32::from)),
+        };
+        work.root = Some(body.comp(&part0));
+    }
     if work.be_flg & 1 != 0 {
         work.keep_kage();
     }
@@ -25158,7 +25172,10 @@ fn tick_room_timed(
             context.npc_models,
             context.enemy_lua.as_deref_mut(),
         );
-        settle_re2_start(context.room, context.game, context.player);
+        let assets = context.player_assets;
+        let idle = assets
+            .and_then(|assets| crate::player2::idle_pose(&assets.emw.clips, &assets.emw.keyframes));
+        settle_re2_start(context.room, context.game, context.player, idle);
         let cut = context.game.camera.current_cut;
         let pending = std::mem::take(&mut context.game.re2.bg_load);
         context.game.re2.start_view = Some((cut, pending));
@@ -35189,6 +35206,44 @@ mod tests {
         assert_eq!(work.kage_at, [1, 2, 3]);
         let part0 = work.root.expect("part 0 on the pose").t;
         assert_eq!([part0[0], part0[2]], [4000, 700]);
+    }
+
+    /// A start no pose was placed for (a new game's, or a save's) has its
+    /// player's part 0 in play from the load's last draw: the first live
+    /// draw finds the `Ground` under them, not under the room's origin.
+    #[test]
+    fn re2_a_starts_first_live_draw_finds_the_ground_under_the_player() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let source = "#version 1\n#game re2\nproc init_00 { evt_end(0); }\n\
+            proc main_00 { evt_end(0); }";
+        let scripts = crate::scd2::akscr::compile(source).unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.loaded.room.sca = Some(crate::state::Sca {
+            records: vec![crate::state::ScaRect {
+                x: 10000,
+                z: 10000,
+                width: 4000,
+                depth: 4000,
+                id: crate::sca::PLAYER_MASK,
+                kind: 3 << 6 | 0x3F,
+                floor: 1 << 3,
+            }],
+            ..Default::default()
+        });
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        assert!(session.game.re2.start_settling);
+        let stood = [12000, -5400, 12000];
+        session.player.pos = stood;
+        session.player.collision_mirror = [stood[0], stood[2]];
+        session.game.entities[0].pos = stood;
+        session
+            .tick(&pack, UiInput::default(), player::Input::default(), false)
+            .unwrap();
+        assert!(!session.game.re2.start_settling);
+        assert_eq!(session.game.re2.player.ground, -5400);
     }
 
     /// The quake takes its next step on every pass, one past the clock's end
@@ -59810,7 +59865,12 @@ proc main_00 { evt_end(0); }",
                 t: [scripted[0] + 10, -900, scripted[2]],
             });
             work.neck.body = Some(scripted);
-            settle_re2_start(&session.loaded.room, &mut session.game, &mut session.player);
+            settle_re2_start(
+                &session.loaded.room,
+                &mut session.game,
+                &mut session.player,
+                None,
+            );
             let [x, _, z] = session.player.pos;
             let kage_at = session.game.re2.player.kage_at;
             assert_eq!(kage_at, [x + 10, -900, z], "the draw is after the push");

@@ -5862,6 +5862,73 @@ pub(crate) mod tests {
         assert_eq!(ground(1500, 1), 77, "the last draw's after that");
     }
 
+    /// A roach's move leaves the draw its part 0's place under the body while
+    /// it is on the player, and the place the last draw found stays the one
+    /// the player's head turns to. Off the player there is only the latter.
+    #[test]
+    fn a_roachs_move_keeps_its_part_0s_offset_for_the_draw() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut body = sherry(0);
+        (body.id, body.model) = (0x29, 0x29);
+        body.partner = None;
+        body.body.pos = [4000, 0, 700];
+        body.work.spawned = true;
+        body.work.routine = [1, 0, 0, 0];
+        let mut zombie = crate::zombie2::Zombie::default();
+        let mut game = GameState::default();
+        let mut run = |on: Option<u8>| {
+            body.work.super_part = on;
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                None,
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            (
+                zombie.roach_offset,
+                zombie.roach_head,
+                body.work.neck.position,
+            )
+        };
+        let (offset, off_player, _) = run(None);
+        assert_eq!(offset, None);
+        let off_player = off_player.expect("its part 0");
+        assert_eq!([off_player[0], off_player[2]], [4000, 700]);
+        for _ in 0..2 {
+            let (offset, head, neck) = run(Some(0));
+            let offset = offset.expect("its place under the body");
+            assert_eq!([offset[0], offset[2]], [0, 0]);
+            assert_eq!((head, neck), (Some(off_player), Some(off_player)));
+        }
+        assert_eq!(run(None).0, None, "off again");
+    }
+
+    /// A scene character with no model to pose has its parts moved with it by
+    /// a pass that doesn't run it.
+    #[test]
+    fn a_character_without_a_model_is_drawn_where_it_stands() {
+        let mut body = ada(0);
+        body.be_flg = 1;
+        body.work.spawned = true;
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        let mut draw = |x: i32, model: Option<std::sync::Arc<Emd>>| {
+            game.re2.characters.0[0].as_mut().unwrap().body.pos = [x, 0, 0];
+            draw_placed(&mut game, &RoomState::default(), |_| model.clone());
+            let work = &game.re2.characters.0[0].as_ref().unwrap().work;
+            work.parts[0].expect("drawn").t[0]
+        };
+        assert_eq!(draw(100, Some(std::sync::Arc::new(posable_model()))), 100);
+        assert_eq!(draw(300, None), 300);
+    }
+
     /// A body hung on a part of the player's is composed on it by each draw,
     /// again when no move of its came between, and its own place is the one
     /// before the first of them. Off the player, there is none to put back.
@@ -7680,7 +7747,7 @@ pub(crate) mod tests {
         player.pos = [-850, 0, 0];
         game.entities[0].pos = player.pos;
         game.re2.player.neck.position = Some([-840, -1500, 20]);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(player.pos, [-901, 0, 0], "the player is the one pushed");
         assert_eq!(
             game.re2.player.neck.position,
@@ -7697,7 +7764,7 @@ pub(crate) mod tests {
         // Clear of every box: nothing moves, and `Atd[0]` is where the player stands.
         let (mut game, mut player) = setup();
         player.pos = [-5000, 0, 300];
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(player.pos, [-5000, 0, 300]);
         let atd = game.re2.player.atd.unwrap();
         assert_eq!([atd.at[0], atd.at[2]], [-5000, 300]);
@@ -7708,7 +7775,7 @@ pub(crate) mod tests {
         player.pos = [-5000, 0, 300];
         game.re2.pending_player.pos = Some([-850, 0, 0]);
         game.re2.pending_player.warp = Some([-850, 0, 0]);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(player.pos, [-5000, 0, 300], "not moved yet");
         assert_eq!(game.re2.pending_player.pos, Some([-901, 0, 0]));
         assert_eq!(game.re2.pending_player.warp, Some([-901, 0, 0]));
@@ -7716,7 +7783,7 @@ pub(crate) mod tests {
         let (mut game, mut player) = setup();
         player.pos = [-850, 0, 0];
         game.re2.player.kind |= player2::KIND_NOT_MOVED;
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
         assert_eq!(game.re2.player.atd, None);
 
@@ -7726,7 +7793,7 @@ pub(crate) mod tests {
         player.pos = [-850, 0, 0];
         game.re2.player.neck.position = Some([-840, -1500, 20]);
         game.re2.player.neck.body = Some(player.pos);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(game.re2.player.neck.body, Some([-901, 0, 0]));
         player2::follow_pushes(&mut game.re2.player, player.pos);
         assert_eq!(game.re2.player.neck.position, Some([-891, -1500, 20]));
@@ -7741,7 +7808,7 @@ pub(crate) mod tests {
         player.pos = [1000, -9000, 0];
         game.re2.pending_player.pos = Some([-850, 0, 0]);
         game.re2.pending_player.warp = Some([1000, -9000, 0]);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         let settled = game.re2.pending_player.pos.unwrap();
         assert!(settled[0] > -850, "through to the far side: {settled:?}");
         assert_eq!(game.re2.pending_player.warp, Some(settled));
@@ -7750,7 +7817,7 @@ pub(crate) mod tests {
         player.pos = [-5000, 0, 300];
         game.re2.pending_player.pos = Some([-3000, 0, 300]);
         game.re2.pending_player.warp = Some([-5000, 0, 300]);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(game.re2.pending_player.pos, Some([-3000, 0, 300]));
         assert_eq!(game.re2.pending_player.warp, Some([-3000, 0, 300]));
     }
@@ -7779,7 +7846,7 @@ pub(crate) mod tests {
         for area in [damage, event] {
             crate::scd2::host::GameHost { game: &mut game }.exec(0, aot_set, &area);
         }
-        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut player);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(game.entities[0].health, 90);
         assert_eq!(game.re2.player.routine[0], 2, "`Pl_damage` is next");
         assert!(game.re2.pending_damage.is_empty());
@@ -7797,7 +7864,7 @@ pub(crate) mod tests {
         game.re2.player = Default::default();
         game.re2.pending_player.pos = Some([500, 0, 500]);
         game.re2.pending_player.warp = Some([500, 0, 500]);
-        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut waiting);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut waiting, None);
         assert_eq!(game.re2.pending_player.pos, Some(player.pos));
         assert_eq!(game.re2.pending_player.warp, Some([500, 0, 500]));
 
@@ -7817,7 +7884,7 @@ pub(crate) mod tests {
             rotation: [0, 64, 0],
             ..Default::default()
         }];
-        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut turned);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut turned, None);
         assert_eq!(game.re2.pending_player.angle, Some(611));
         assert_eq!((turned.angle, game.entities[0].angle), (0, 611));
         let object = game.objects.record(0).unwrap();
@@ -7831,7 +7898,7 @@ pub(crate) mod tests {
         game.re2.player = Default::default();
         game.re2.player.kind |= player2::KIND_NOT_MOVED;
         held.collision_mirror = [400, 450];
-        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut held);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut held, None);
         assert_eq!(game.entities[0].health, 70);
         assert_eq!(game.re2.player.atd, None, "no push");
         assert_eq!(held.collision_mirror, [400, 450], "nor `Sca_ck_em`");
