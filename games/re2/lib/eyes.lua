@@ -95,7 +95,7 @@ function M.move(e, first, part, triangles, quads, edges)
     local across = turn(e, first + AT + 1, edges[3], edges[4], drawn)
     e:shift_texture(part, triangles, quads, across, down)
     -- This tick's draw comes next.
-    if e:in_cut_view() and e:hidden_parts() & 1 << part == 0 then
+    if e:in_cut_view() and (e:hidden_parts() | e:unseen_parts()) & 1 << part == 0 then
         e:set_var(first + DRAWN, 1)
     end
 end

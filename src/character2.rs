@@ -4909,7 +4909,7 @@ pub(crate) mod tests {
 
     /// `Em_30`, `Em_31` and `Em_33` set `Neck_no` to 3: another's look at one
     /// (30A's `plc_neck`s at G1, the player's `Pl_neck`) is at that part, where
-    /// the tick's draw leaves it.
+    /// the last draw left it: this tick's draw comes after the player.
     #[test]
     fn a_g_forms_neck_is_its_part_3() {
         use crate::zombie2::{G1_ID, G2_ID, G3_ID};
@@ -4923,12 +4923,16 @@ pub(crate) mod tests {
             writer.add(script, clip.to_vec()).unwrap();
             let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
             let mut lua = crate::enemy::LuaEnemyHost::new();
-            let mut body = sherry(0);
-            body.id = id;
+            let last = player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t: [90, -7400, 310],
+            };
+            let mut body = drawn_body(id, 3, last);
             body.model = id;
             body.partner = None;
             body.work.routine = [1, 0, 0, 0];
             body.body.pos = [100, -7200, 300];
+            let mut zombie = body.zombie.take().unwrap();
             let mut game = GameState::default();
             let _ = run_zombie(
                 &mut game,
@@ -4936,16 +4940,24 @@ pub(crate) mod tests {
                 &pack,
                 Some(&mut lua),
                 &mut body,
-                &mut crate::zombie2::Zombie::default(),
+                &mut zombie,
                 0,
                 &posable_model(),
                 false,
                 false,
             );
             // Parts 1 to 3 each hang 100 above the last, on part 0 at the body.
-            assert_eq!(body.work.neck.position, Some([100, -7500, 300]), "{id:#x}");
+            let now = [100, -7500, 300];
+            assert_eq!(body.work.neck.position, Some(now), "{id:#x}");
+            body.zombie = Some(zombie);
             game.re2.characters.0 = vec![Some(Box::new(body))];
-            assert_eq!(game.re2.necks()[2], Some([100, -7500, 300]));
+            game.re2.enemies = 1;
+            let looked_at =
+                |game: &GameState| (game.re2.necks()[2], game.re2.neck_targets()[0].neck);
+            assert_eq!(looked_at(&game), (Some(last.t), last.t), "{id:#x}");
+            let body = game.re2.characters.0[0].as_deref_mut().unwrap();
+            body.zombie.as_mut().unwrap().keep_draw();
+            assert_eq!(looked_at(&game), (Some(now), now), "{id:#x}");
         }
     }
 

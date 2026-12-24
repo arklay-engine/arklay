@@ -106,8 +106,8 @@ frames = [344, 3599]
 frame_stride = 8
 # 0.23 measured
 frame_max_mean = 0.33
-# the arm where it crosses the masks: 0.35 and 0.28 measured
-frame_windows = [[1370, 1380, 0.45], [1500, 1505, 0.38]]
+# the arm where it crosses the masks: 0.35 and 0.28 measured, about 0.1 more without osp.bin's offsets to their depth
+frame_windows = [[1370, 1380, 0.4], [1500, 1505, 0.33]]
 ignore = [[500, 3599, "spe"]]
 requires = ["zm0.r1 == 16", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"

@@ -20033,7 +20033,7 @@ mod tests {
             assert_eq!(looks("MOVE_CNT = 0 FLAGS = 8", 1, first), ["2 9 0 0"]);
             // The steps before the core's first draw turn the eye and not its
             // texture (`0x6806b0`'s object): one here, in view at once, and
-            // all while it stands out of the cut's view or is hidden.
+            // all while it stands out of the cut's view, is hidden or unseen.
             let undrawn = [later, "w.vars[35] = 0 "].concat();
             let seen = [&undrawn, "function e:in_cut_view() return true end "].concat();
             assert_eq!(
@@ -20044,6 +20044,8 @@ mod tests {
             assert_eq!(looks(&away, 4, first), ["2 9 0 0"; 4]);
             let hidden = [&seen, "HIDDEN = 4 "].concat();
             assert_eq!(looks(&hidden, 4, first), ["2 9 0 0"; 4]);
+            let unseen = [&seen, "UNSEEN = 4 "].concat();
+            assert_eq!(looks(&unseen, 4, first), ["2 9 0 0"; 4]);
         }
 
         /// An eye's edges are its table's, each way its own (G4's first,
