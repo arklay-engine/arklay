@@ -745,7 +745,7 @@ fn extra_parts(joints: &mut Vec<Mat4x3>, parts: Option<Table>) -> mlua::Result<(
             r: anim::IDENTITY_MATRIX,
             t: [part.get(2)?, part.get(3)?, part.get(4)?],
         };
-        let world = anim::compose(parent, &local);
+        let world = anim::Arithmetic::Re2.compose(parent, &local);
         budget::check_len(joints.len() + 1, budget::MAX_EMD_JOINTS, "character parts")
             .map_err(mlua::Error::external)?;
         joints.push(world);
@@ -1008,20 +1008,21 @@ mod tests {
         let lua = mlua::Lua::new();
         let parts = |source: &str| lua.load(source).eval::<Option<Table>>().unwrap();
         let root = Mat4x3 {
-            r: anim::rotation_matrix(0, 0x400, 0),
+            r: anim::Arithmetic::Re2.rotation([0x123, 0x456, 0x789]),
             t: [0, -100, 0],
         };
         let mut joints = vec![root];
         extra_parts(&mut joints, parts("return nil")).unwrap();
         assert_eq!(joints, [root]);
-        // The second hangs on the first of them, whose place the root's
-        // quarter turn has moved.
+        // The second hangs on the first of them, whose place the root's turn
+        // has moved.
         extra_parts(
             &mut joints,
             parts("return { { 0, 10, 20, 30 }, { 1, 0, 5, 0 } }"),
         )
         .unwrap();
-        let hung = anim::compose(
+        let arithmetic = anim::Arithmetic::Re2;
+        let hung = arithmetic.compose(
             &root,
             &Mat4x3 {
                 r: anim::IDENTITY_MATRIX,
@@ -1033,7 +1034,7 @@ mod tests {
         assert_ne!(joints[1].t, [10, -80, 30]);
         assert_eq!(
             joints[2],
-            anim::compose(
+            arithmetic.compose(
                 &hung,
                 &Mat4x3 {
                     r: anim::IDENTITY_MATRIX,

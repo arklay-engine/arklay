@@ -21191,7 +21191,7 @@ fn re2_place_loose_parts(
     // The locals the pose was composed from, for the parts under one of them.
     let mut local = Vec::new();
     if !off.is_empty() {
-        local = anim::joint_local_transforms(skeleton, keyframe);
+        local = anim::Arithmetic::Re2.joint_locals(skeleton, keyframe);
         work.pose_locals(&mut local);
         zombie.stretch_locals(&skeleton.children, &mut local);
     }
@@ -21535,7 +21535,7 @@ fn re2_tongue_joint(parent: &anim::Mat4x3) -> anim::Mat4x3 {
         r: flip_y(turn.map(|row| row.map(i32::from))),
         t: [0; 3],
     };
-    anim::compose(parent, &turn)
+    anim::Arithmetic::Re2.compose(parent, &turn)
 }
 
 /// The parts `Spl_chenge00`'s fade adds to Marvin's: the other set of meshes
@@ -27041,6 +27041,20 @@ fn swing_player_hair(game: &mut game::GameState, player: &player::PlayerState, s
     crate::player2::swing_player_hair(&mut re2.player, player.angle, hair);
 }
 
+/// The player's joints with `keyframe` posed where they stand, in the
+/// arithmetic of the room's game: for the tick's reads and for the draw.
+fn player_joint_worlds(
+    game: &game::GameState,
+    player: &player::PlayerState,
+    skeleton: &crate::model::Skeleton,
+    keyframe: &crate::model::Keyframe,
+) -> Vec<anim::Mat4x3> {
+    let entity = game.player_matrix(player.pos, player.angle);
+    let arithmetic = anim::Arithmetic::of_room(game.is_re2_room);
+    let local = arithmetic.joint_locals(skeleton, keyframe);
+    arithmetic.joint_worlds(skeleton, &local, &entity, &game.player_frozen_joints)
+}
+
 /// The player's `EntityComputeJointWorldMatrices` pass: compose the displayed
 /// pose's joint worlds into `joint_worlds[0]` at the end of every tick, exactly
 /// like the original's render loop, so the next tick's state-8 held-weapon
@@ -27079,13 +27093,7 @@ fn store_player_joint_worlds(
         .player
         .set_applied_pose(Some(keyframe.clone()));
     player.anim.set_applied_pose(Some(keyframe.clone()));
-    let entity = game.player_matrix(player.pos, player.angle);
-    let worlds = crate::anim::joint_matrices_frozen(
-        skeleton,
-        &keyframe,
-        &entity,
-        &game.player_frozen_joints,
-    );
+    let worlds = player_joint_worlds(game, player, skeleton, &keyframe);
     if !worlds.is_empty() {
         if !game.is_re2_room {
             freeze_flagged_joints(game, &worlds);
@@ -27684,9 +27692,7 @@ fn render_frame_on(
         if game.is_re2_room {
             game.re2.player.neck.apply(&mut keyframe);
         }
-        let entity = game.player_matrix(player_state.pos, player_state.angle);
-        let mut joints =
-            anim::joint_matrices_frozen(skeleton, &keyframe, &entity, &game.player_frozen_joints);
+        let mut joints = player_joint_worlds(game, player_state, skeleton, &keyframe);
         apply_look_at(&mut joints, &game.entities[0], &game.entity_anims[0]);
         Some(joints)
     });
@@ -46728,6 +46734,59 @@ return M
         assert_eq!((thrown[0].r, thrown[0].t), (own[0].r, own[0].t));
     }
 
+    /// The player's joints an RE 2 room keeps are each `CompM`'s of the one
+    /// before and the pose's `RotMatrix`, to the bit; an RE 1 room's are
+    /// RE 1's.
+    #[test]
+    fn the_players_joints_are_in_the_rooms_games_arithmetic() {
+        use crate::player2::{Matrix, rot_matrix};
+        let (_pack, _id, room, mut game, mut player_state, mut assets) = scripted_room_fixture();
+        let turns = [
+            [0x123, 0x456, 0x789],
+            [0xF10, 0x321, 0x65],
+            [0x40, 0xE00, 0x250],
+        ];
+        let places = [[0, 0, 0], [200, 30, -40], [10, 300, 5]];
+        assets.emd.skeleton = Skeleton {
+            relative: places.to_vec(),
+            children: vec![vec![1], vec![2], vec![]],
+        };
+        assets.emd.keyframes = vec![Keyframe {
+            rotations: turns.to_vec(),
+            ..Keyframe::default()
+        }];
+        player_state.angle = 0x2A5;
+        player_state.clip_source = player::ClipSource::Emd;
+        player_state.anim.set_clip(0);
+        let mut stored = |re2: bool| {
+            game.is_re2_room = re2;
+            player_state.anim.set_applied_pose(None);
+            store_player_joint_worlds(&mut game, &player_state, Some(&assets), &room);
+            game.joint_worlds[0].clone()
+        };
+        let re1 = stored(false);
+        let re2 = stored(true);
+        let mut world = Matrix {
+            m: rot_matrix([0, 0x2A5, 0]),
+            t: player_state.pos,
+        };
+        assert_eq!((re1.len(), re2.len()), (3, 3));
+        for (part, (turn, at)) in turns.into_iter().zip(places).enumerate() {
+            world = world.comp(&Matrix {
+                m: rot_matrix(turn),
+                t: at.map(i32::from),
+            });
+            assert_eq!(re2[part], world.drawn(), "part {part}");
+            assert_ne!(re1[part], re2[part], "part {part}");
+        }
+        let entity = anim::entity_matrix(player_state.pos, player_state.angle);
+        let keyframe = &assets.emd.keyframes[0];
+        assert_eq!(
+            re1,
+            anim::joint_matrices(&assets.emd.skeleton, keyframe, &entity)
+        );
+    }
+
     /// The locomotion clips follow the equipped weapon's EMW, as the
     /// original's single `jointMoveData0/1` buffer does: Jill's grenade
     /// launcher (`W16.EMW`) carries its own walk and run, which the port
@@ -58791,7 +58850,7 @@ end
         };
         let work = crate::player2::Work::default();
         let mut zombie = crate::zombie2::Zombie::test_thrown(10, &skeleton.children);
-        let local = anim::joint_local_transforms(&skeleton, &keyframe);
+        let local = anim::Arithmetic::Re2.joint_locals(&skeleton, &keyframe);
         let pose = vec![anim::Mat4x3::default(); 12];
         let place = |zombie: &crate::zombie2::Zombie| {
             let mut joints = pose.clone();
@@ -58811,7 +58870,10 @@ end
             assert_eq!(mirrored[..10], joints[..10]);
             assert_eq!(Some(mirrored[10]), zombie.in_mirror(10));
             assert_ne!(mirrored[10].r, joints[10].r, "it turns, tick {tick}");
-            assert_eq!(mirrored[11], anim::compose(&mirrored[10], &local[11]));
+            assert_eq!(
+                mirrored[11],
+                anim::Arithmetic::Re2.compose(&mirrored[10], &local[11])
+            );
             assert_ne!(mirrored[11], joints[11]);
         }
     }

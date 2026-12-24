@@ -443,9 +443,13 @@ pub(in crate::ui::lua_screen) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(me
                 Some(_) => triple(&spec, "turn")?,
                 None => [0; 3],
             };
-            let entity =
-                anim::entity_matrix_rotated([0; 3], turn[0] as u16, turn[1] as u16, turn[2] as u16);
-            let mut joints = anim::joint_matrices(&model.skeleton, &pose, &entity);
+            let arithmetic = anim::Arithmetic::Re2;
+            let entity = anim::Mat4x3 {
+                r: arithmetic.rotation(turn.map(|angle| angle as i16)),
+                t: [0; 3],
+            };
+            let local = arithmetic.joint_locals(&model.skeleton, &pose);
+            let mut joints = arithmetic.joint_worlds(&model.skeleton, &local, &entity, &[]);
             extra_parts(&mut joints, spec.get("parts")?)?;
             let view: Table = spec.get("view")?;
             let fov = field(&view, "fov")?;

@@ -1407,7 +1407,7 @@ impl Zombie {
             } else if self.detached().any(|(off, _)| off == own.part) {
                 continue;
             } else if let Some(parent) = joints.get(usize::from(own.on)) {
-                crate::anim::compose(parent, &own.local().drawn())
+                crate::anim::Arithmetic::Re2.compose(parent, &own.local().drawn())
             } else {
                 continue;
             };
@@ -5878,6 +5878,20 @@ mod tests {
         let mut joints = vec![on.drawn()];
         zombie.hang_joints(&mut joints);
         assert_eq!(joints[3], drawn.drawn());
+        // On an arm that leans, to the bit: RE 1's product gives another.
+        let lean = player2::Matrix {
+            m: player2::rot_matrix([0x123, 0x456, 0x789]),
+            t: on.t,
+        };
+        let local = player2::Matrix {
+            m: player2::rot_matrix(turn),
+            t: own.at,
+        };
+        let mut joints = vec![lean.drawn()];
+        zombie.hang_joints(&mut joints);
+        assert_eq!(joints[3], lean.comp(&local).drawn());
+        let re1 = crate::anim::compose(&lean.drawn(), &local.drawn());
+        assert_ne!(joints[3], re1);
 
         let by = [600, 0, 0x400];
         for (room, m) in [

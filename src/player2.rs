@@ -1283,7 +1283,7 @@ impl Work {
 
     /// `Em10Dm00`'s lean on the joints' matrices on their parents', as
     /// `lean` turns the pose's `Workm`: what the draw composes. The draw's
-    /// matrices turn a flipped Y (`anim::rotation_matrix`), so each is
+    /// matrices turn a flipped Y (`Matrix::drawn`), so each is
     /// flipped to the game's turn for the lean and back.
     pub fn lean_locals(&self, local: &mut [crate::anim::Mat4x3]) {
         let mut parts: Vec<Option<Matrix>> = local

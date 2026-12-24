@@ -433,7 +433,8 @@ pub struct ObjectRecord {
     /// RE2's world matrix (`+0x54`, its translation `+0x68..+0x70`): the
     /// parent's matrix composed with the object's own, which `Obj_model_set`
     /// writes and `Om_trans` writes again each frame it draws the object.
-    /// The draw's, in its arithmetic; `work_m` is the original's.
+    /// The draw's, on its parent as the frame drew that; `work_m` is the
+    /// scripts'.
     pub world: Mat4x3,
     /// That matrix as the original composes it, with `RotMatrix` and `CompM`:
     /// what an effect or a script's `super_on` finds there until the next

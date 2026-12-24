@@ -292,7 +292,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.r0 == 2", "zm0.r0 == 3", "zm0.life < 0", "zm1.r1 == 14", "cam == 11", "cam == 7"]
 frames = [344, 3299]
 frame_stride = 8
-frame_max_mean = 0.38
+frame_max_mean = 0.17
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 6 --give 0:6:200 --give 1:2:15"
 
 # What each weapon does to G5's body (`Em36_Damage`, 0x4a5ca0), in fourteen runs on g5_stand_704's warp and scene: the

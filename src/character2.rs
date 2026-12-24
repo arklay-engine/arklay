@@ -3452,6 +3452,7 @@ pub fn pose_joints(
         || character.work.tilt.map(|axis| axis as u16),
         |zombie| zombie.tilt,
     );
+    let arithmetic = crate::anim::Arithmetic::Re2;
     let on_part = character
         .work
         .super_part
@@ -3461,51 +3462,39 @@ pub fn pose_joints(
         // is already the place in the world ([`on_player_parts`]).
         let [x, z] = character.work.tilt;
         let local = crate::anim::Mat4x3 {
-            r: crate::anim::rotation_matrix(
-                i32::from(x),
-                i32::from(character.body.angle),
-                i32::from(z),
-            ),
+            r: arithmetic.rotation([x, character.body.angle as i16, z]),
             t: [0; 3],
         };
-        let mut matrix = crate::anim::compose(part, &local);
+        let mut matrix = arithmetic.compose(part, &local);
         matrix.t = character.body.pos;
-        let mut local = crate::anim::joint_local_transforms(&model.skeleton, &keyframe);
+        let mut local = arithmetic.joint_locals(&model.skeleton, &keyframe);
         character.work.pose_locals(&mut local);
         if let Some(zombie) = &character.zombie {
             zombie.stretch_locals(&model.skeleton.children, &mut local);
         }
-        let joints = crate::anim::joint_matrices_from_locals(&model.skeleton, &local, &matrix, &[]);
+        let joints = arithmetic.joint_worlds(&model.skeleton, &local, &matrix, &[]);
         return Some((joints, keyframe));
     }
-    let mut matrix = crate::anim::entity_matrix_rotated_scaled(
-        character.body.pos,
-        pitch,
-        character.body.angle,
-        roll,
-        0,
-    );
-    if let Some(surface) = character.work.super_matrix {
-        // `matrix.r` turns a flipped Y, and the surface a real one.
-        let flip = |row: usize, column: usize| i32::from(row == 1) ^ i32::from(column == 1) != 0;
-        let surface = std::array::from_fn(|row| {
-            std::array::from_fn(|column| {
-                let value = i32::from(surface[row][column]);
-                if flip(row, column) { -value } else { value }
-            })
-        });
-        matrix.r = crate::anim::mul_matrix0(&surface, &matrix.r);
+    let mut turn =
+        player2::rot_matrix([pitch, character.body.angle, roll].map(|angle| angle as i16));
+    if let Some(surface) = &character.work.super_matrix {
+        turn = player2::mul_matrix(surface, &turn);
     }
+    let mut matrix = player2::Matrix {
+        m: turn,
+        t: character.body.pos,
+    }
+    .drawn();
     if let Some(size) = character.zombie.as_ref().and_then(|zombie| zombie.size) {
         let scale = |value: i32| value * i32::from(size) / 0x1000;
         matrix.r = matrix.r.map(|row| row.map(scale));
     }
-    let mut local = crate::anim::joint_local_transforms(&model.skeleton, &keyframe);
+    let mut local = arithmetic.joint_locals(&model.skeleton, &keyframe);
     character.work.pose_locals(&mut local);
     if let Some(zombie) = &character.zombie {
         zombie.stretch_locals(&model.skeleton.children, &mut local);
     }
-    let joints = crate::anim::joint_matrices_from_locals(&model.skeleton, &local, &matrix, &[]);
+    let joints = arithmetic.joint_worlds(&model.skeleton, &local, &matrix, &[]);
     Some((joints, keyframe))
 }
 
@@ -5552,6 +5541,58 @@ pub(crate) mod tests {
         assert_eq!(pitched[0].r, as_enemy[0].r, "as an enemy's pair turns it");
     }
 
+    /// `Joint_trans2`'s body matrix, to the bit, for one on the floor, on a
+    /// surface (`Super_matrix`), scaled (`Be_flg`'s `0x800`) and on a part of
+    /// the player's.
+    #[test]
+    fn the_draw_stands_a_body_on_the_originals_matrix() {
+        use player2::{Matrix, mul_matrix, rot_matrix};
+        let model = posable_model();
+        let mut game = GameState::default();
+        let room = RoomState::default();
+        let mut body = sherry(0);
+        body.partner = None;
+        body.work.bank = player2::Bank::Pld;
+        body.body.pos = [1234, -567, 8901];
+        body.body.angle = 0x2A5;
+        body.work.tilt = [0x111, 0xF22];
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.tilt = [0x111, 0xF22];
+        body.zombie = Some(zombie);
+        let first = Matrix {
+            m: rot_matrix([0; 3]),
+            t: model.keyframes[0].offset.map(i32::from),
+        };
+        let root = |game: &GameState, body: &Character| {
+            pose_joints(&room, game, body, 0, &model).unwrap().0[0]
+        };
+        let turn = rot_matrix([0x111, 0x2A5, 0xF22]);
+        let on = |m| {
+            Matrix {
+                m,
+                t: body.body.pos,
+            }
+            .comp(&first)
+            .drawn()
+        };
+        let (floor, surface) = (on(turn), rot_matrix([0x80, 0x700, 0x333]));
+        let wall = on(mul_matrix(&surface, &turn));
+        let scaled = on(turn.map(|row| row.map(|v| (i32::from(v) * 0xC00 / 0x1000) as i16)));
+        assert_eq!(root(&game, &body), floor);
+        body.work.super_matrix = Some(surface);
+        assert_eq!(root(&game, &body), wall);
+        body.work.super_matrix = None;
+        body.zombie.as_mut().unwrap().size = Some(0xC00);
+        assert_eq!(root(&game, &body), scaled);
+        let hand = Matrix {
+            m: surface,
+            t: [9, 9, 9],
+        };
+        game.joint_worlds[0] = vec![hand.drawn(); 3];
+        body.work.super_part = Some(2);
+        assert_eq!(root(&game, &body), wall);
+    }
+
     /// A body `Set_enemy_work` made after the slots' pass has gone by its slot
     /// (a nest's young in a dead work below its own) is drawn that tick
     /// without having run: with its parts at rest, not in its clip's frame.
@@ -5632,15 +5673,10 @@ pub(crate) mod tests {
             assert_eq!(pose.offset, [0, -100, 0]);
             assert_eq!(pose.rotations[1], [turn, 0, 0]);
             assert_eq!(pose.rotations[2], [0; 3]);
-            // The two round their products apart, a unit a part.
+            // The draw poses the very `Workm`s the simulation has.
             assert_eq!(zombie.drawn.len(), joints.len());
             for (part, (drawn, posed)) in zombie.drawn.iter().zip(&joints).enumerate() {
-                let (drawn, posed) = (drawn.unwrap().t, posed.t);
-                let apart = (0..3).map(|axis| (drawn[axis] - posed[axis]).abs()).max();
-                assert!(
-                    apart <= Some(part as i32 + 1),
-                    "part {part}: {drawn:?} {posed:?}"
-                );
+                assert_eq!(drawn.unwrap().drawn(), *posed, "part {part}");
             }
         }
     }
