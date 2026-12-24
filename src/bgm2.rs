@@ -401,7 +401,7 @@ impl Music {
     /// Sub sequence `sequence`'s channel plays (`0x4347B0`'s status bit 0):
     /// a track is loaded and started, not stopped since (`SsClose` stops
     /// every buffer), and one played once hasn't reached its end.
-    fn sub_playing(&self, sequence: usize) -> bool {
+    pub(crate) fn sub_playing(&self, sequence: usize) -> bool {
         self.buffer_playing(sequence)
     }
 
