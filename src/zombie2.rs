@@ -1245,8 +1245,14 @@ impl Zombie {
 
     /// `Be_flg |= 0x1062` on a part, with the fall's words written: a part
     /// has one of each, so one already falling starts again from where it
-    /// is, and an arm in the player's hands falls from there.
+    /// is, and an arm in the player's hands falls from there. One a bomb has
+    /// keeps the bomb's flight: the original has `Parts_down` move it as well,
+    /// until the bomb ends.
     fn throw(&mut self, mut thrown: ThrownPart) {
+        let bombed = |other: &ThrownPart| other.part == thrown.part && other.blown.is_some();
+        if thrown.blown.is_none() && self.thrown.iter().any(bombed) {
+            return;
+        }
         let falls = |other: &&mut ThrownPart| {
             other.part == thrown.part && other.blown.is_none() && thrown.blown.is_none()
         };
@@ -1261,6 +1267,11 @@ impl Zombie {
         {
             arm.torn = true;
             thrown.matrix = arm.world;
+        }
+        // `Parts_bomb` ends in a `Be_flg` of 0, which ends the part's fall too.
+        // Until then the original's part has both motions; here the bomb's.
+        if thrown.blown.is_some() {
+            self.thrown.retain(|other| other.part != thrown.part);
         }
         // `Be_flg`'s 0x10 is up on a melting part: its first landing ends it.
         thrown.melted |= self.melting.iter().any(|part| part.part == thrown.part);
@@ -1559,19 +1570,11 @@ impl Zombie {
                 continue;
             };
             let drop = match thrown {
-                // A bomb's part keeps the bomb's flight. The original has
-                // `Parts_down` move it as well, until the bomb ends.
-                ScriptThrow::Down(_)
-                    if flying.is_some_and(|at| self.thrown[at].blown.is_some()) =>
-                {
-                    continue;
-                }
                 ScriptThrow::Down(drop) => drop,
                 ScriptThrow::Bomb(bomb) => {
                     // A second bomb writes over the first's words. A drop's
                     // are others, and the original goes on with both; here the
                     // bomb takes the part from the drop.
-                    self.thrown.retain(|thrown| thrown.part != bomb.part);
                     self.throw(ThrownPart::bombed(matrix, bomb));
                     continue;
                 }
@@ -3878,6 +3881,10 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.work().lean = [0; 3];
+        // `Em10_Init` gives the head its rate and limit, and no turn.
+        if self.work().routine[0] == 0 {
+            (self.work().neck.turn, self.work().neck.fixed) = ([0; 2], false);
+        }
         self.script();
         self.pull_arm();
         // `Em_Zombie` runs `Rot_neck_em` first, which neither reads nor draws
@@ -4107,15 +4114,20 @@ impl Em<'_, '_, '_> {
         gravity: i16,
     ) {
         let facing = self.mover.player.angle;
+        let rest = [0, facing as i16, 0x400];
+        // `Joint_trans2` skips a part whose `Be_flg`'s bit 0 is clear, and by
+        // its 0x20 `ko_joint_trans2` ends the parts under it.
+        if self.work().hidden_parts & (1 << part) != 0 {
+            let at = player2::Matrix::default();
+            let mut gone = ThrownPart::new(part as u8, at, facing, (along, up), gravity, rest);
+            gone.take_below(&self.mover.tick.skeleton.children);
+            let below = gone.below.iter().fold(0, |parts, part| parts | 1 << part);
+            self.work().hidden_parts |= below;
+            return;
+        }
         if let Some(matrix) = matrix {
-            self.push_thrown(ThrownPart::new(
-                part as u8,
-                matrix,
-                facing,
-                (along, up),
-                gravity,
-                [0, facing as i16, 0x400],
-            ));
+            let thrown = ThrownPart::new(part as u8, matrix, facing, (along, up), gravity, rest);
+            self.push_thrown(thrown);
         }
     }
 
@@ -5941,6 +5953,16 @@ mod tests {
         zombie.script_drops = vec![bomb];
         zombie.take_script_drops(&children, 0, |_| Some(at));
         assert!(zombie.pulled.as_ref().is_some_and(|arm| arm.torn));
+        // And when the hands let go it is still the bomb's.
+        for part in [10, 7] {
+            zombie.let_arm_go(ThrownPart::new(part, at, 0, (0, 50), 0x32, [0; 3]), 0);
+        }
+        let flying: Vec<_> = zombie.thrown.iter().map(|part| part.part).collect();
+        assert_eq!(flying, [7, 10]);
+        // A blast on a falling part takes it, whoever asks.
+        zombie.throw(ThrownPart::blown(10, at, 0, 0, 0));
+        assert_eq!(zombie.thrown.len(), 2);
+        assert!(zombie.thrown.iter().all(|part| part.blown.is_some()));
     }
 
     /// The crawler's stomp (`FUN_00453510` at 0x16): the head goes to
