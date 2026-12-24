@@ -24365,19 +24365,19 @@ pub(crate) fn settle_re2_start(
     crate::player2::follow_pushes(work, settled);
     // And its draw leaves part 0 there for the first live one's `Ground`: on
     // `Pl_init`'s pose, `idle`, where a new game's or a save's start has none.
-    if work.root.is_none() && work.parts.is_empty() {
-        let still = crate::player2::rot_matrix([0; 3]);
-        let body = crate::player2::Matrix {
-            m: crate::player2::rot_matrix([0, player.angle as i16, 0]),
-            t: settled,
-        };
-        let part0 = crate::player2::Matrix {
-            m: still,
-            t: idle.map_or([0; 3], |pose| pose.offset.map(i32::from)),
-        };
-        work.root = Some(body.comp(&part0));
-    }
     if work.be_flg & 1 != 0 {
+        if work.root.is_none() && work.parts.is_empty() {
+            let body = crate::player2::Matrix {
+                m: work.body_rotation(player.angle),
+                t: settled,
+            };
+            let turn = idle.and_then(|pose| pose.rotations.first().copied());
+            let part0 = crate::player2::Matrix {
+                m: crate::player2::rot_matrix(turn.unwrap_or_default()),
+                t: idle.map_or([0; 3], |pose| pose.offset.map(i32::from)),
+            };
+            work.root = Some(body.comp(&part0));
+        }
         work.keep_kage();
     }
     // The pass's draw keeps the boxes as `Old_x2`, `Old_y2` and `Old_z2` for
@@ -35215,35 +35215,75 @@ mod tests {
     fn re2_a_starts_first_live_draw_finds_the_ground_under_the_player() {
         let dir = TempDir::new();
         let (pack, a, _) = debug_menu_pack(&dir);
-        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
-        session.game.is_re2_room = true;
         let source = "#version 1\n#game re2\nproc init_00 { evt_end(0); }\n\
             proc main_00 { evt_end(0); }";
         let scripts = crate::scd2::akscr::compile(source).unwrap();
-        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
-        session.loaded.room.sca = Some(crate::state::Sca {
-            records: vec![crate::state::ScaRect {
-                x: 10000,
-                z: 10000,
-                width: 4000,
-                depth: 4000,
-                id: crate::sca::PLAYER_MASK,
-                kind: 3 << 6 | 0x3F,
-                floor: 1 << 3,
-            }],
-            ..Default::default()
-        });
-        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
-        assert!(session.game.re2.start_settling);
-        let stood = [12000, -5400, 12000];
-        session.player.pos = stood;
-        session.player.collision_mirror = [stood[0], stood[2]];
-        session.game.entities[0].pos = stood;
-        session
-            .tick(&pack, UiInput::default(), player::Input::default(), false)
-            .unwrap();
-        assert!(!session.game.re2.start_settling);
-        assert_eq!(session.game.re2.player.ground, -5400);
+        let ground = |floor: u16, y: i32, offset: Option<[i16; 3]>| {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+            session.loaded.room.sca = Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: 10000,
+                    z: 10000,
+                    width: 4000,
+                    depth: 4000,
+                    id: crate::sca::PLAYER_MASK,
+                    kind: floor << 6 | 0x3F,
+                    floor: 1 << floor,
+                }],
+                ..Default::default()
+            });
+            session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+            assert!(session.game.re2.start_settling);
+            session.loaded.player_assets = offset.map(|offset| {
+                let mut assets = synthetic_player_assets();
+                assets.emd.skeleton.relative = vec![[0; 3]];
+                assets.emd.skeleton.children = vec![Vec::new()];
+                assets.emw.keyframes[0].offset = offset;
+                assets.emw.keyframes[0].rotations = vec![[0; 3]];
+                assets
+            });
+            let stood = [12000, y, 12000];
+            session.player.pos = stood;
+            session.player.collision_mirror = [stood[0], stood[2]];
+            session.game.entities[0].pos = stood;
+            session
+                .tick(&pack, UiInput::default(), player::Input::default(), false)
+                .unwrap();
+            assert!(!session.game.re2.start_settling);
+            session.game.re2.player.ground
+        };
+        assert_eq!(ground(3, -5400, None), -5400);
+        // From part 0 on the pose, not from the feet: above a top they are
+        // under.
+        assert_eq!(ground(1, 0, Some([0, -1810, 0])), -1800);
+        assert_eq!(ground(1, 0, Some([0, -900, 0])), 0);
+    }
+
+    /// The pose's own turn of part 0 is in it, on the body's.
+    #[test]
+    fn re2_a_starts_part_0_is_on_the_idle_pose() {
+        let mut game = game::GameState::default();
+        let room = RoomState::default();
+        let mut player = player::spawn(RoomId::parse("1000").unwrap(), &room);
+        player.pos = [100, 0, 200];
+        player.angle = 0x400;
+        game.entities[0].pos = player.pos;
+        let idle = Keyframe {
+            offset: [30, -1723, 0],
+            rotations: vec![[0, 0, 4077]],
+            ..Keyframe::default()
+        };
+        game.re2.player.be_flg = 1;
+        settle_re2_start(&room, &mut game, &mut player, Some(&idle));
+        let turn = |angle| crate::player2::rot_matrix(angle);
+        let part0 = crate::player2::Matrix {
+            m: crate::player2::mul_matrix(&turn([0, 0x400, 0]), &turn([0, 0, 4077])),
+            t: [100, -1723, 170],
+        };
+        assert_eq!(game.re2.player.root, Some(part0));
+        assert_eq!(game.re2.player.kage_at, part0.t);
     }
 
     /// The quake takes its next step on every pass, one past the clock's end
