@@ -90,9 +90,9 @@ expect = "match"
 requires = ["zm1.r1 == 13", "zm1.r2 == 6"]
 frames = [344, 1099]
 frame_stride = 8
-# 0.32 measured, 0.43 and 0.88 in the windows
-frame_max_mean = 0.42
-frame_windows = [[544, 544, 0.53], [656, 672, 0.98]]
+# 0.13 measured, 0.04 and 0.59 in the windows
+frame_max_mean = 0.22
+frame_windows = [[544, 544, 0.10], [656, 672, 0.79]]
 record = "--warp 219:1624:0:-22023:1981:1 --flag 1:1 --flag 3:67 --flag 4:55 --life 200"
 
 # As g1_second_303, with its effects: the first lunge strikes the wall (497) and throws four sparks off it

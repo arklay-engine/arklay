@@ -13,9 +13,9 @@ input = "zombies_207_grabs.txt"
 input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,zm0,zm1,zm2,zm3,zd,fgstat"
 frames = [650, 2123]
-# 0.40 measured over every frame (0.37 at stride 8); two frames, 1698 and 1702, differ by 23, which a stride of 8 doesn't
+# 0.15 measured at stride 8 (a little more over every frame); two frames, 1698 and 1702, differ by 23, which a stride of 8 doesn't
 # compare
-frame_windows = [[650, 2123, 0.50]]
+frame_windows = [[650, 2123, 0.24]]
 expect = "match"
 record = "--warp 207:-25640:0:-16590:0:1 --life 200 --sound"
 

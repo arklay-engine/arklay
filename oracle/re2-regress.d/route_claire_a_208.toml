@@ -177,8 +177,8 @@ input_shift = 344
 ticks = 1100
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,tw,fgstat,fgitem"
 frames = [360, 1099]
-# 0.46 measured
-frame_max_mean = 0.6
+# 0.05 measured
+frame_max_mean = 0.12
 expect = "match"
 record = "--start claire --warp 208:-15462:0:-15336:1029:0 --life 119 --give 0:3:6 --give 2:0x14:20"
 

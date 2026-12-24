@@ -38,7 +38,7 @@ expect = "match"
 requires = ["zm0.r1 == 4", "zm0.r1 == 3", "zm0.r1 == 7", "zm0.r1 == 2", "zm0.r1 == 5", "zm0.r1 == 6", "p.hp < 0"]
 frames = [344, 1879]
 frame_stride = 8
-frame_max_mean = 0.32
+frame_max_mean = 0.19
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 40 --give 2:84:1 --give 3:85:1"
 
 # The same with the status screen closed one frame later (USE on 431): `Psx_main` ends the status screen's frames with
@@ -112,7 +112,7 @@ expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 20200"]
 frames = [344, 1899]
 frame_stride = 8
-frame_max_mean = 0.30
+frame_max_mean = 0.15
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 2 --give 0:2:200"
 
 # The magnum: one hit in four makes it flinch, and under 20000 life it raises `Sce_free2` for the room
@@ -167,7 +167,7 @@ expect = "match"
 requires = ["zm0.life < 20000", "cam == 11", "inv has 11"]
 frames = [344, 1839]
 frame_stride = 8
-frame_max_mean = 0.34
+frame_max_mean = 0.19
 record = "--warp 702:-26400:0:-26200:2048 --var 35:300 --flag 1:1 --flag 4:160 --life 200 --give 2:84:1 --give 3:85:1 --equip 5 --give 0:5:200"
 
 # The sub-machine gun, EQUIPped through the status screen before the plug: no hit makes it flinch, and each bleeds

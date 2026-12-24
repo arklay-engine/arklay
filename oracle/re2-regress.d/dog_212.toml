@@ -39,9 +39,8 @@ input = "dog_shots.txt"
 input_shift = 344
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm0,zm1,fgstat"
 frames = [344, 2399]
-# from the warp's first cut on, 0.19 measured: the bodies' shading at their edges and the shots' flashes. Both dogs
-# die out of the cut
-frame_windows = [[350, 2399, 0.25]]
+# from the warp's first cut on, 0.00 measured. Both dogs die out of the cut
+frame_windows = [[350, 2399, 0.05]]
 expect = "match"
 record = "--warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --equip 2 --give 0:2:200 --give 1:0x14:60"
 

@@ -112,7 +112,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 19560", "zm4.r1 == 13", "zm4.r2 == 3", "p.hp == 173", "p.hp == 128", "p.beh == 5", "p.hp == 50"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 0.40
+frame_max_mean = 0.22
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # G5's stab, missing, under HARD: as g5_stab_704, but the player runs on to the car's rear wall (x 19963). The same

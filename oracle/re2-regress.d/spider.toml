@@ -83,9 +83,9 @@ setup = { pos = [-26394, 0, -1920], angle = 97, health = 200, rnd = 6114, camera
 input = "none.txt"
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,snd,zm0,zm1,fgstat"
 keep_sound_3 = true
-# 0.17 measured; the original draws no shadow for a spider over water (#686)
+# 0.05 measured; the original draws no shadow for a spider over water (#686)
 frames = [360, 2399]
-frame_max_mean = 0.21  # 0.23 with the water's cells under the bodies left whole
+frame_max_mean = 0.08  # 0.11 with the water's cells under the bodies left whole
 expect = "match"
 record = "--warp 405:-26394:0:-1920:97 --life 200"
 

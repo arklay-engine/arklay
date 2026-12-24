@@ -16,8 +16,8 @@ expect = "match"
 requires = ["p.hp < 0", "zm0.r1 == 5", "zm0.r1 == 6", "zm0.r1 == 18"]
 frames = [344, 1099]
 frame_stride = 8
-# 0.12 measured
-frame_max_mean = 0.22
+# 0.10 measured
+frame_max_mean = 0.18
 record = "--warp 20D:-26510:0:-24891:3752 --flag 1:1 --flag 4:78 --life 200"
 
 # The same with 30 life: the overhead blow (`Routine_1` 3), which kills, and the lift by the neck (`Routine_1` 0x10).
@@ -101,8 +101,8 @@ expect = "match"
 requires = ["zm0.life < 20000", "zm0.m0 == 9", "zm0.m0 == 10", "inv has 14"]
 frames = [344, 1199]
 frame_stride = 8
-# 0.09 measured
-frame_max_mean = 0.19
+# 0.04 measured
+frame_max_mean = 0.10
 record = "--warp 20D:-22400:0:-19000:1024 --flag 1:1 --flag 4:78 --life 200 --give 2:0x06:8"
 
 # The custom handgun (weapon 4, 15 a hit, in bursts of three), fire held 40 ticks in every 60: the flinches from in
