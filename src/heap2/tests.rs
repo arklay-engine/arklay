@@ -544,6 +544,49 @@ fn a_mirrored_work_is_followed_by_a_copy_of_its_parts() {
     }
 }
 
+/// Once something that isn't followed is at `Mem_top`, the RDT's bytes from there on aren't what is
+/// there, though the image still has them.
+#[test]
+fn nothing_is_known_past_a_lost_mem_top_until_the_next_room() {
+    let files = files(vec![
+        (rdt_entry("1000"), rdt(0x4000, 0x1000)),
+        (emd_entry(ZOMBIE, 0), zombie_model()),
+    ]);
+    let entered = || {
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        assert!(heap.byte(0x3FFF).is_some());
+        heap
+    };
+    let lost_from = |heap: &mut Heap, from: usize| {
+        assert_eq!(heap.top, None);
+        assert_eq!(heap.byte(from), None);
+        assert_eq!(heap.byte(0x3FFF), None);
+        assert!(heap.byte(0xFFF).is_some());
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        assert!(heap.byte(0x3FFF).is_some());
+    };
+    // A model the zapping flags pick, after its work.
+    let mut heap = entered();
+    heap.em_set(&files, 0, 0x50, 0, 0, false, true);
+    lost_from(&mut heap, 0x1000 + WORK_SIZE);
+    // A model no file has.
+    let mut heap = entered();
+    heap.em_set(&files, 0, 0x11, 0, 0, false, true);
+    lost_from(&mut heap, 0x1000 + WORK_SIZE);
+    // The mirror's copy of the player.
+    let mut heap = entered();
+    heap.after_load(true);
+    lost_from(&mut heap, 0x1000);
+    // A vine put in play, and one whose model isn't known.
+    let mut heap = entered();
+    heap.vine_joints(0, false);
+    lost_from(&mut heap, 0x1000);
+    let mut heap = entered();
+    heap.grow(1, 0x39, 0, false);
+    lost_from(&mut heap, 0x1000 + WORK_SIZE);
+}
+
 /// A room whose RBJ section at 0x800 has two banks (0x20 and 0x40 bytes) and its table, with section 0
 /// after it and section 2 at 0x900.
 fn rbj_room() -> Vec<u8> {

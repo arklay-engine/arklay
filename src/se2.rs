@@ -321,7 +321,7 @@ impl RoomSound {
 
     /// Where `slot`'s tone's volume byte is read: the table's byte 1 picks
     /// the program and byte 2's high nibble its tone, as [`Edh::volume`].
-    fn volume_at(&self, slot: u8) -> Option<usize> {
+    pub fn volume_at(&self, slot: u8) -> Option<usize> {
         let at = self.edt + usize::from(slot) * 4;
         let entry = self.image.get(at..at + 4)?;
         let tone = usize::from(entry[1] & 0x7f) * 16 + usize::from(entry[2] >> 4);
@@ -329,7 +329,8 @@ impl RoomSound {
     }
 
     /// `slot`'s tone's volume byte, when it is below `Mem_top`: from there
-    /// on the room's later allocations decide it, which this doesn't hold.
+    /// on the room's later allocations decide it, which the heap follows
+    /// ([`crate::heap2::Heap::byte`] at [`Self::volume_at`]).
     pub fn volume(&self, slot: u8) -> Option<u8> {
         let at = self.volume_at(slot).filter(|&at| at < self.top)?;
         self.image.get(at).copied()
