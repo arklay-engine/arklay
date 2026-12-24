@@ -18,11 +18,9 @@
 -- flamethrower) or the player dead, it crawls instead of flying (9). The
 -- partner, with the player and nearer, is the target.
 --
--- Not ported: the wings' beat (`0x52bdf8`), their shrinking and their burnt
--- stumps (parts 13 to 16), and the parts' sizes (the head's too, three
--- quarters as a heavy weapon knocks it off); the body's shadow fade
--- (`FUN_004afa50`) but for its count; and the parts' draw words the init sets
--- (part 0's from `+0x98`, and parts 13 to 16's `0x4000`).
+-- Its wings are parts 3 to 6. Parts 13 to 16 are their burnt stumps, which are
+-- never drawn themselves (`Be_flg`'s 0x4000): once the wings have burnt away,
+-- parts 3 to 6 take their meshes and colours.
 
 local TARGET <const> = 0 -- `+0x218`: 1 while the partner is the target.
 local WINGS <const> = 1 -- `+0x21e`: the wings' beat, by `FUN_004afbf0`'s table.
@@ -64,12 +62,18 @@ local BEAT <const> = 34 -- `+0x21f`: the beat's step.
 local FADE <const> = 35 -- `+0x231`: the body's shadow fade's step.
 -- Part 6's `Size_x`, which a flame's hit shrinks 0x80 a tick from where it
 -- was: 0xFFF once the wings burn, else what the parts' memory held (0 in a
--- room's first load).
+-- room's first load), which isn't drawn.
 local WING_SIZE <const> = 36
 -- `+0x22f` (`B22F`) is the wings' unburnt part: 30, less 15 a flame round and
 -- 6 a flamethrower's tick.
 
 local TYPE_CEILING <const> = 0x10
+
+local WING_PARTS <const> = 0x78 -- Parts 3 to 6.
+local STUMP_PARTS <const> = 0x1E000 -- Parts 13 to 16.
+-- `Kage_work_set`'s `0x57807d0`.
+local SHADOW_X <const> = 0x7D0
+local SHADOW_Z <const> = 0x578
 
 local function i16(value)
     value = value & 0xFFFF
@@ -296,6 +300,9 @@ local function init(e)
     e:set_d_life(life // 3)
     e:set_be_flg(e:be_flg() | 0xC000000)
     box(e, false)
+    e:set_unseen_parts(e:unseen_parts() | STUMP_PARTS)
+    -- Its shadow is its own to colour: the tick it dies on still draws it plain.
+    e:own_pool()
     e:set_var(FLAGS, 1)
     e:set_var(B22D, 2)
     e:set_var(B22F, 0x1E)
@@ -1394,6 +1401,13 @@ local function colour_parts(e, first, last, rgb)
     end
 end
 
+-- The wings' `Size_x`, `Size_y` and `Size_z`.
+local function size_wings(e, size)
+    for part = 3, 6 do
+        e:set_part_size(part, size, size, size)
+    end
+end
+
 -- `B22F` down by `by`, not below 0.
 local function burn_wings(e, by)
     local left = e:var(B22F) - by
@@ -1486,10 +1500,16 @@ local function wings_fold(e)
         e:set_var(FLAGS, e:var(FLAGS) | 0x80)
         if e:var(B22F) == 0 then
             e:set_var(WING_SIZE, 0xFFF)
+            e:size_parts(0x400, WING_PARTS, true)
             e:set_var(SHED, 0x20)
         end
     elseif three == 2 then
         if e:var(B22F) == 0 then
+            e:size_parts(0x400, WING_PARTS, false)
+            for part = 3, 6 do
+                e:draw_mesh(part, part + 10)
+                e:set_part_rgb(part, e:part_rgb(part + 10))
+            end
             e:set_var(FLAGS, 0)
         else
             e:set_var(SHED, 0x10)
@@ -1506,6 +1526,7 @@ local function wings_fold(e)
     end
     local size = i16(e:var(WING_SIZE) - 0x80)
     e:set_var(WING_SIZE, size)
+    size_wings(e, size)
     if size <= 0x400 then
         e:set_routine(3, 2)
     end
@@ -1648,7 +1669,8 @@ end
 
 -- `FUN_004af640`, for 5 to 9, 0x11 and 0x13: more blood, and unless 9's hit
 -- was low (`Damage_no` 3 or more) the head, part 2, goes: it drops where it
--- was, dark, and the blasts' darken the body's 13 parts first.
+-- was, dark and at three quarters of its size, and the blasts' darken the
+-- body's 13 parts first.
 local function die_heavy(e)
     if e:routine(2) ~= 0 then
         die_light(e)
@@ -1665,6 +1687,8 @@ local function die_heavy(e)
             effect_at_part(e, 0, 0xD)
         end
         e:blow_part(2, e:angle(), -30, -20, 2, 0x101010, 5)
+        e:set_part_size(2, 0xC00, 0xC00, 0xC00)
+        e:size_parts(0x400, 1 << 2, true)
         for point = 0xE, 0x11 do
             effect_at_point(e, 1, point)
             effect_at_point(e, 0xC, point)
@@ -1699,20 +1723,32 @@ local function die_burn(e)
     end
 end
 
--- `FUN_004af840`, an acid round's: on its first tick four scales' bursts and
--- the body's 13 parts green (their sizes, which then shrink the wings, aren't
--- ported), then `die_start`.
+-- `FUN_004af840`, an acid round's: on its first tick four scales' bursts, the
+-- body's 13 parts green and part 1 melting where it is for 30 draws (without
+-- `+0x9e`'s 0x8000 it doesn't fall after them), then `die_start`. On every
+-- tick the wings, unless they're burnt, shrink 0x40 to three quarters.
 local function die_acid(e)
     if e:routine(2) ~= 0 then
         die_light(e)
-        return
+    else
+        effect_at_point(e, 8, e:rnd() & 3)
+        effect_at_point(e, 8, (e:rnd() & 3) + 4)
+        effect_at_point(e, 9, e:rnd() & 3)
+        effect_at_point(e, 9, (e:rnd() & 3) + 4)
+        colour_parts(e, 0, 12, 0x301040)
+        for part = 0, 12 do
+            e:set_part_size(part, 0x1000, 0x1000, 0x1000)
+        end
+        e:size_parts(0x400, 0x1FFF, true)
+        e:melt_part(1, 0x1E, 0x1E, true)
+        die_start(e)
     end
-    effect_at_point(e, 8, e:rnd() & 3)
-    effect_at_point(e, 8, (e:rnd() & 3) + 4)
-    effect_at_point(e, 9, e:rnd() & 3)
-    effect_at_point(e, 9, (e:rnd() & 3) + 4)
-    colour_parts(e, 0, 12, 0x301040)
-    die_start(e)
+    if e:var(FLAGS) ~= 0 then
+        local size = e:part_size(3)
+        if size > 0xC00 then
+            size_wings(e, size - 0x40)
+        end
+    end
 end
 
 -- `FUN_004af9b0`, the spark shot's: on its first tick the sparks at part 2,
@@ -1753,17 +1789,20 @@ local function die(e)
     e:set_died()
 end
 
--- `FUN_004afa50`: the body's shadow, faded, grows 10 by 14 a tick for 90
--- ticks (`Timer3`). The shadow's size and colour aren't ported.
+-- `FUN_004afa50`: the body's shadow, its own pool and not the engine's, grows
+-- 10 by 14 a tick for 90 ticks (`Timer3`).
 local function shadow_fade(e)
     local step = e:var(FADE)
     if step == 0 then
         e:set_var(FADE, 1)
         e:set_timer(3, 0x5A)
+        e:set_shadow_color(0xAF4FAF)
     elseif step ~= 1 then
         return
     end
     e:set_timer(3, e:timer(3) - 1)
+    local grown = 0x5A - e:timer(3)
+    e:set_shadow(SHADOW_X + grown * 10, SHADOW_Z + grown * 14)
     if e:timer(3) == 0 then
         e:set_var(FADE, 2)
     end
