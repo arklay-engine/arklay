@@ -7,12 +7,14 @@ api:set_re2_root_stack(0, 0, 0x103fc18, 8, 0xffff832b, 0xffff850b, 0, 640, 0x102
 -- neither's init sets.
 for _ = 1, 4 do api:set_re2_enemy_var("608:0", 0, 17677) end
 api:set_re2_enemy_var("60D:0", 0, 108)
--- And under the zombies of 209, 20C and 508 on her first visit, for their `Dest` and `Spd`.
+-- And under the zombies of 101, 103, 209, 20C and 508 on her first visit, for their `Dest`.
+api:set_re2_enemy_dest("101:3", 6343, 6376)
+api:set_re2_enemy_dest("101:4", 1057, 5319)
+api:set_re2_enemy_dest("103:5", 3271, 0)
+api:set_re2_enemy_dest("103:6", -32640, 128)
 api:set_re2_enemy_dest("209:3", 5, 7)
 api:set_re2_enemy_dest("209:4", 0, 781)
 api:set_re2_enemy_dest("209:5", 8049, 30784)
 api:set_re2_enemy_dest("20C:2", -40, -1)
 api:set_re2_enemy_dest("20C:3", -40, -1)
-api:set_re2_enemy_speed("20C:2", -188, 0, -15569)
-api:set_re2_enemy_speed("20C:3", 368, 0, -15666)
 api:set_re2_enemy_dest("508:3", 3341, 3341)

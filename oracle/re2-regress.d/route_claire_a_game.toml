@@ -17,10 +17,9 @@ expect = "match"
 # a sparse pace that holds each voice line for the ticks the input was made with
 record = "--start claire --pace oracle/inputs-re2/route_claire_a_game.ticks"
 ignore = [
-    # route_claire_a_diamond's: 101's slots 3 and 4 and 103's slots 5 and 6 (oracle/re2-deviations.md, "What a zombie's slot held before")
-    [482, 2751, "zd"], [8505, 9017, "zd"],
-    # and 20A's on her third visit, until they set `Dest` and `Spd` (the setup script's values go to a slot's first visit)
-    [89678, 89682, "zd"], [89678, 89679, "zm2"], [89678, 89679, "zm3"], [89678, 89679, "zm4"],
+    # what the memory under two of 20A's zombies held on her third visit, until they set `Dest` (oracle/re2-deviations.md, "What a zombie's slot held before"). A
+    # setup's values go to a slot's visits in order, and would take the place of the two before, which arklay works out itself
+    [89678, 89682, "zd"],
     # the pan of a zombie's sound in 616, one off on the one tick
     [201211, 201211, "snd"],
 ]
