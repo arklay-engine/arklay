@@ -2421,6 +2421,15 @@ function Re2EnemyApi:room_enemy() end
 ---@param value integer Truncated to a byte.
 function Re2EnemyApi:set_room_enemy(value) end
 
+---`Em30_me_tate`: the shots the vines alone (`Em_2F`) have taken, one count
+---for all of them.
+---@return integer count
+function Re2EnemyApi:vine_hits() end
+
+---Set `Em30_me_tate`.
+---@param count integer
+function Re2EnemyApi:set_vine_hits(count) end
+
 ---Where the body a room script named for this one (`Sce_free3`) stands.
 ---@return integer x This body's own place if it named none.
 ---@return integer y

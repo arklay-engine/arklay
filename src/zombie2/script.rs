@@ -1934,6 +1934,11 @@ impl UserData for Api {
             *e.em().world.room_enemy = value as u8;
             Ok(())
         });
+        methods.add_method_mut("vine_hits", |_, e, ()| Ok(*e.em().world.vine_hits));
+        methods.add_method_mut("set_vine_hits", |_, e, value: u32| {
+            *e.em().world.vine_hits = value;
+            Ok(())
+        });
         // `Ck_em_id`, of this one's id.
         methods.add_method_mut("same_id", |_, e, ()| Ok(e.em().world.same_id));
         methods.add_method_mut("take_player_floor", |_, e, ()| {
@@ -16116,6 +16121,33 @@ mod tests {
             assert_eq!(after(9000, 1 << 30 | 8999), 1);
             assert_eq!(after(9000, 1 << 30 | 9000), 0);
             assert_eq!(after(9000, 2 << 30 | 500), 0);
+        }
+
+        /// `FUN_00489d40`: the vines alone count their shots together, and
+        /// the fifth raises `fg_room`'s flag 0x14; a template vine's init
+        /// (`FUN_00488a70`) starts the count again.
+        #[test]
+        fn the_fifth_shot_at_the_vines_alone_raises_the_rooms_flag() {
+            let hits = |routine: &str, kind: u32, hits: u32| {
+                let setup = format!(
+                    "w.r = {{ {routine} }} w.vars[13] = 1 w.room_enemy = 0 HITS = {hits}
+                     function e:kind() return {kind} end
+                     function e:vine_hits() return HITS end
+                     function e:set_vine_hits(v) HITS = v end"
+                );
+                let (lua, log) = run(vine(), &setup, 1, &["set_flag"]);
+                (eval::<i64>(&lua, "return HITS"), log)
+            };
+            let shot = "[0] = 3, 2, 0, 0";
+            assert_eq!(hits(shot, 0x2020, 0), (1, vec![]));
+            assert_eq!(hits(shot, 0x2020, 3), (4, vec![]));
+            let raised = vec!["set_flag(5,20,true)".to_owned()];
+            assert_eq!(hits(shot, 0x2020, 4), (4, raised));
+            // The flame rounds burn it, and count for nothing.
+            assert_eq!(hits("[0] = 3, 0xA, 0, 0", 0x2020, 4), (4, vec![]));
+            let init = "[0] = 0, 0, 0, 0";
+            assert_eq!(hits(init, 0, 4), (0, vec![]));
+            assert_eq!(hits(init, 0x2020, 4), (4, vec![]));
         }
 
         /// `FUN_0048a010`: a vine's lash that misses the player takes 1 from
