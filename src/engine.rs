@@ -5785,7 +5785,8 @@ impl GameSession {
             } else {
                 re2.tick_effects_as(effects_stopped, self.loaded.room.sca.as_ref(), player);
             }
-            re2.draw_effects(&self.loaded.room);
+            self.game.draw_re2_water(&self.loaded.room);
+            self.game.re2.draw_effects(&self.loaded.room);
             // `Esp_0E`'s flash: `Fade_set(0x100, 0)` and `Fade_adjust` on fade
             // 0, as the game over's white, or `Fade_off`.
             if let Some(level) = self.game.re2.effects.fade.take() {
@@ -10103,6 +10104,7 @@ impl GameSession {
         self.game
             .re2
             .tick_effects_as(stopped, self.loaded.room.sca.as_ref(), player);
+        self.game.draw_re2_water(&self.loaded.room);
         self.game.re2.draw_effects(&self.loaded.room);
     }
 
@@ -23537,7 +23539,7 @@ fn on_screen_cut<R>(
         room.current_cut = cut;
     }
     if game.is_re2_room {
-        turn_water_cells(room, &game.objects, live);
+        turn_water_cells(room, game, live);
         show_colour_changes(room, game);
     }
     let result = draw(room, game);
@@ -25567,36 +25569,36 @@ fn show_colour_changes(room: &mut RoomState, game: &game::GameState) {
     }
 }
 
+/// `Esp_trans_3d`'s two cuts that want their effects moved in depth, by
+/// `scd_var_stage` (`0x508650`).
+fn re2_effect_depth_bias(origin: RoomId, cut: usize) -> i32 {
+    match (origin.re2_stage(), origin.room, cut) {
+        (4, 0x0e, 0x0b) => 2000,
+        (7, 0x03, 0x0b) => -300,
+        _ => 0,
+    }
+}
+
 /// `Mizu_trans` on the room's water: the cells of each surface to draw
 /// ([`crate::water2`]), by the view quad of the cut on screen (`0x988630`,
 /// which the picture's load writes) and, in the rooms that leave some out, by
 /// the `live` one (`Get_room_id(1)`).
-fn turn_water_cells(room: &mut RoomState, objects: &objects::ObjectTable, live: usize) {
-    let origin = room.origin();
-    let in_view = |room: &RoomState, at: [i32; 3]| {
+fn turn_water_cells(room: &mut RoomState, game: &game::GameState, live: usize) {
+    let in_view = |at: [i32; 3]| {
         // A game over has a quad of its own.
         let die_view = room.die_view.then(|| room.in_cut_view(at[0], at[2]));
         (die_view.flatten()).unwrap_or_else(|| enemy::in_camera_zone(room, room.current_cut, at))
     };
-    for record in &objects.records {
-        if record.id != objects::WATER_OBJECT || !record.active() {
-            continue;
-        }
-        let hidden = crate::water2::hidden_cells(
-            record.kind,
-            record.pos,
-            record.rotation[1],
-            (origin.stage, origin.room),
-            live,
-            |at| in_view(room, at),
-        );
-        let asset = record.asset.and_then(|pair| {
-            (room.object_models.iter_mut()).find(|asset| asset.pair_index == usize::from(pair))
-        });
+    let origin = room.origin();
+    let left = game.re2.water_div.left;
+    for cells in game.re2_water_cells((origin.re2_stage(), origin.room), live, left, &in_view) {
+        let asset = (room.object_models.iter_mut()).find(|asset| asset.pair_index == cells.asset);
         if let Some(asset) = asset
             && let Some(object) = asset.model.objects.first_mut()
         {
+            let hidden = (cells.divided.iter()).fold(cells.hidden, |bits, &cell| bits | 1 << cell);
             crate::water2::turn_cells(object, &mut asset.turned_cells, hidden);
+            crate::water2::divide(object, &mut asset.divided_cells, cells.kind, &cells.divided);
         }
     }
 }
@@ -28385,13 +28387,7 @@ fn render_frame_on(
     let hd_refs: Vec<Option<&crate::hires::Replacement>> =
         pages.hd.iter().map(Option::as_ref).collect();
     if game.is_re2_room {
-        // `Esp_trans_3d`'s two cuts that want their effects moved in depth.
-        let origin = game.origin();
-        let depth_bias = match (origin.stage, origin.room, room.current_cut) {
-            (4, 0x0e, 0x0b) => 2000,
-            (7, 0x03, 0x0b) => -300,
-            _ => 0,
-        };
+        let depth_bias = re2_effect_depth_bias(game.origin(), room.current_cut);
         let (re2_quads, re2_pages) = game.re2.effects.quads(&camera, depth_bias, |x, z| {
             debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(false)
         });
@@ -29848,6 +29844,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
@@ -29945,6 +29942,7 @@ mod tests {
             pair_index,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd {
                 objects: vec![crate::model::TmdObject {
@@ -30015,6 +30013,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd {
                     objects: vec![crate::model::TmdObject {
@@ -30067,7 +30066,47 @@ mod tests {
                 assert_eq!(visible.len(), 1, "cut {live}");
             });
         }
+        // The player's cell, the second, is drawn in pieces while the room
+        // allows one, but not where the view leaves it out.
+        room.current_cut = 0;
+        game.re2.view_cut = None;
+        for (left, z, divided, turned) in [
+            (1, 2000, vec![1], 0b10),
+            (1, 1900, vec![1], 0b10),
+            (0, 2000, vec![], 0),
+            (1, 1899, vec![0], 0b01),
+            (1, 99, vec![], 0),
+        ] {
+            game.entities[0].pos = [900, 0, z];
+            game.re2.water_div.left = left;
+            on_screen_cut(&mut room, &mut game, |room, _| {
+                let asset = &room.object_models[0];
+                assert_eq!(
+                    (&asset.divided_cells, asset.turned_cells),
+                    (&divided, turned)
+                );
+                let polygons = asset.model.objects[0].prims.len();
+                assert_eq!(polygons, 4 + 26 * divided.len());
+            });
+        }
+        room.current_cut = 1;
+        game.entities[0].pos = [900, 0, 1000];
+        game.re2.water_div.left = 1;
+        on_screen_cut(&mut room, &mut game, |room, _| {
+            let asset = &room.object_models[0];
+            assert!(asset.divided_cells.is_empty() && asset.turned_cells == 1);
+        });
+        // Room 408 leaves out its 64th cell in cut 4, and so does Extreme
+        // Battle's D08, which is 408 to `scd_var_stage`.
+        for (stage, in_cut_4) in [(4, true), (13, true), (3, false)] {
+            (room.stage, room.room) = (stage, 0x08);
+            turn_water_cells(&mut room, &game, 4);
+            let turned = room.object_models[0].turned_cells;
+            assert_eq!(turned >> 0x3F & 1 != 0, in_cut_4, "stage {stage}");
+        }
+        (room.stage, room.room) = (0, 0);
         // A game over that shows everything has every cell.
+        game.re2.water_div.left = 0;
         room.die_view = true;
         room.die_view_all = true;
         game.re2.view_cut = None;
@@ -30085,6 +30124,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
@@ -30170,6 +30210,7 @@ mod tests {
             pair_index: pair,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -30233,6 +30274,7 @@ mod tests {
             pair_index: pair,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -30370,6 +30412,7 @@ mod tests {
             pair_index: 0,
             hd_name: None,
             turned_cells: 0,
+            divided_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -35677,6 +35720,67 @@ mod tests {
         // the stopped kinds only under the open's 0xFF, every kind under
         // mode 3's 0xEF.
         assert_eq!(session.re2_stopped_frame_draws, [true, true, true, false]);
+    }
+
+    /// `Esp_trans_3d` goes by `scd_var_stage`, which stays the original room's
+    /// in Extreme Battle: room D0E's cut 11 is 40E's.
+    #[test]
+    fn re2_effects_move_in_depth_in_two_cuts() {
+        for (stage, room, cut, bias) in [
+            (4, 0x0E, 11, 2000),
+            (13, 0x0E, 11, 2000),
+            (4, 0x0E, 10, 0),
+            (7, 0x03, 11, -300),
+            (6, 0x03, 11, 0),
+        ] {
+            let room = RoomId {
+                stage,
+                room,
+                ..RoomId::default()
+            };
+            assert_eq!(re2_effect_depth_bias(room, cut), bias, "{room:?} {cut}");
+        }
+    }
+
+    /// `Om_trans` draws the room's water on every frame that shows the room,
+    /// so each allows the cells `mizu_div_set` asked for: the load's last
+    /// pass, play's, and those of the status screen's open under `fg_stop`.
+    #[test]
+    fn re2_every_frame_of_the_room_draws_its_divided_water() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1
+#game re2
+proc init_00 { mizu_div_set(2); evt_end(0); }
+proc main_00 { evt_end(0); }",
+        )
+        .unwrap();
+        session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+        session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+        // A picture before the first tick runs the load's last pass.
+        crate::character2::init_for_draw(
+            &mut session.game,
+            &session.loaded.room,
+            &pack,
+            &mut session.npc_models,
+        );
+        assert_eq!(session.game.re2.water_div.left, 2, "the load");
+        let step = |session: &mut GameSession| {
+            session.game.re2.water_div.left = 0;
+            let held = session.re2_stopped_frame_draws.len();
+            session
+                .tick(&pack, UiInput::default(), player::Input::default(), false)
+                .unwrap();
+            let held = session.re2_stopped_frame_draws.len() - held;
+            (held, session.game.re2.water_div.left)
+        };
+        assert_eq!(step(&mut session), (0, 2), "play");
+        session.menu_request = Some((MenuRequest::Menu, session.game.message_flags));
+        let open: Vec<_> = (0..5).map(|_| step(&mut session)).collect();
+        assert_eq!(open, [(1, 2), (1, 2), (1, 2), (0, 0), (0, 0)], "the open");
     }
 
     /// START taken under a fade (a loaded game's entry): `Game_loop`'s mode 1
@@ -44381,6 +44485,17 @@ mod tests {
             assert_eq!(pixel(10, 10), shown, "line {line}");
             assert_eq!(pixel(160, 10), [0; 3], "the bar beside it, line {line}");
             assert_eq!(pixel(10, 30), [200, 100, 50], "below the bar, line {line}");
+        }
+        // A shaken screen moves them over the bars as it does below.
+        session.game.re2.torn_line = 74;
+        session.game.screen_shake = [4, -4];
+        session.render(&pack);
+        let shown = |x: usize, y: usize| {
+            let at = (y * session.framebuffer.width as usize + x) * 4;
+            session.framebuffer.rgba[at] == 200
+        };
+        for y in [10, 30] {
+            assert_eq!([2, 6, 42].map(|x| shown(x, y)), [false, true, true], "{y}");
         }
     }
 
@@ -56536,6 +56651,7 @@ end
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model: Tmd {
                     objects: vec![TmdObject {

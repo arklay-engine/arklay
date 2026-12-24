@@ -11,9 +11,9 @@ input_drop_early = true
 ticks = 3800
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,spl,spe,spc,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 3799]
-frame_max_mean = 0.5
+frame_max_mean = 0.45
 # Each room from its hand back: 304 and 402; 403 to the lift; 404's ambush
-frame_windows = [[360, 1661, 0.85], [1792, 2127, 0.65], [2256, 2897, 0.20], [3026, 3799, 0.30]]
+frame_windows = [[360, 1661, 0.7], [1792, 2127, 0.3], [2256, 2897, 0.2], [3026, 3799, 0.3]]
 voice_from_ref = true
 # 404's four `se_on(2, 29, 259)` in `main_17` play room slot 0x1D unplaced, at the level the room bank's pointers find after `main_02`'s `rbj_reset`: `Replace_rdt` leaves them on the dropped animation bank's bytes, where the tone's level reads 0xDB, logged sign-extended (#991)
 requires = ["snd has 2:1d:65499"]
@@ -48,9 +48,9 @@ input_drop_early = true
 ticks = 7230
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,spl,spe,spc,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 7229]
-frame_max_mean = 0.4
-# Each room from a tick or two after its load (the music's word changes with it) to its door's press: 404, 403, 404, 405, 407 with its steam, 408 to its bridge scene, the scene (0.97, under its quake), 408 from it, and 40A
-frame_windows = [[360, 429, 0.20],[560, 3075, 0.30],[3200, 3447, 0.15],[3580, 5081, 0.45],[5210, 6064, 0.50],[6190, 6530, 0.20],[6533, 6715, 1.10],[6716, 7023, 0.40],[7150, 7229, 0.50]]
+frame_max_mean = 0.3
+# Each room from a tick or two after its load (the music's word changes with it) to its door's press: 404, 403, 404, 405, 407 with its steam, 408 to its bridge scene, the scene (0.17, under its quake), 408 from it, and 40A
+frame_windows = [[360, 429, 0.2],[560, 3075, 0.3],[3200, 3447, 0.15],[3580, 5081, 0.25],[5210, 6064, 0.25],[6190, 6530, 0.2],[6533, 6715, 0.3],[6716, 7023, 0.25],[7150, 7229, 0.5]]
 voice_from_ref = true
 # 40A's `main_00` places Ada (0x41) as the partner on 7149, and her `Spl_Auto` words (`spl`) hold what `splayer_work`'s memory held before; nothing has run on them by the run's end
 ignore = [[7149, 7229, "spl"]]
@@ -71,10 +71,10 @@ input_drop_early = true
 ticks = 16620
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,om3,fgstat,fglock,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 16619]
-# Each room from just after its load (90 ticks after its door's room change; the music's word changes with it) to its door's press: 40A with the alligator 0.53, 410 with its scene 0.46, 409 0.07,
-# 410 1.23, 40A 0.17, 408 with the west panel's scene 0.25, 40A 0.18, 410 0.81, 409 0.08, 40B 0.17, 405 0.78 (the water over the zombies down in it), 407 0.28, 40D 0.08 and 40E 0.36; 0.33 measured
-frame_max_mean = 0.4
-frame_windows = [[360, 2330, 0.65],[2465, 3570, 0.55],[3702, 4380, 0.15],[4507, 4680, 1.40],[4804, 6270, 0.25],[6397, 8280, 0.35],[8409, 8800, 0.25],[8928, 9770, 0.95],[9904, 11870, 0.15],[11999, 12620, 0.25],[12747, 14300, 0.90],[14440, 15550, 0.35],[15690, 16160, 0.15],[16300, 16619, 0.45]]
+# Each room from just after its load (90 ticks after its door's room change; the music's word changes with it) to its door's press: 40A with the alligator 0.22, 410 with its scene 0.30, 409 0.06,
+# 410 0.48, 40A 0.17, 408 with the west panel's scene 0.11, 40A 0.17, 410 0.33, 409 0.06, 40B 0.16, 405 0.21, 407 0.15, 40D 0.07 and 40E 0.35; 0.16 measured
+frame_max_mean = 0.3
+frame_windows = [[360, 2330, 0.35],[2465, 3570, 0.4],[3702, 4380, 0.15],[4507, 4680, 0.6],[4804, 6270, 0.25],[6397, 8280, 0.25],[8409, 8800, 0.25],[8928, 9770, 0.45],[9904, 11870, 0.15],[11999, 12620, 0.25],[12747, 14300, 0.35],[14440, 15550, 0.25],[15690, 16160, 0.15],[16300, 16619, 0.45]]
 voice_from_ref = true
 # Ada's `Spl_Auto` words (`spl`) are left out where they start from memory arklay
 # doesn't know: 409 and 410 compact their RDT (`rbj_reset`), which moves her work off the bytes the model holds, so her first follow point after the loads into

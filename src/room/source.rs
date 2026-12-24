@@ -944,6 +944,7 @@ fn build_models(
                 pair_index: slot,
                 hd_name: Some(stem),
                 turned_cells: 0,
+                divided_cells: Vec::new(),
                 colour_rows: None,
                 model,
                 texture,
@@ -1104,6 +1105,7 @@ pub(super) fn re2_object(slot: usize, tim: &[u8], md1: &[u8]) -> Result<ObjectAs
         texture: crate::tim::decode_8bpp_widened(tim, crate::tim::Widen::Seven)?,
         hd_name: None,
         turned_cells: 0,
+        divided_cells: Vec::new(),
         colour_rows: None,
     })
 }

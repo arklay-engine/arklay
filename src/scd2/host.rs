@@ -253,6 +253,8 @@ pub struct Re2State {
     pub effect_sounds: Vec<SoundRequest>,
     /// `sce_scr_move`: how far the background has scrolled down.
     pub scroll: i16,
+    /// How many cells of the room's water are drawn in finer pieces.
+    pub water_div: WaterDiv,
     /// The room's `Cc_work`s (`0x980B00`), in the order `Obj_model_set` made
     /// them.
     pub colour_changes: Vec<crate::col_chg2::ColourChange>,
@@ -953,6 +955,19 @@ pub const NO_ENEMY_FLAG: u8 = 0xFF;
 /// `splayer_work`'s place among the characters, after `enemy_work`'s 32:
 /// `Set_enemy_work` looks through all 32, and rooms of young spiders place 27.
 pub const SPLAYER_SLOT: usize = 32;
+
+/// `Mizu_div_max` and `Mizu_div_ctr`
+/// (`GameState::draw_re2_water`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WaterDiv {
+    /// The most cells drawn in pieces between two passes of the scripts:
+    /// `mizu_div_set`'s, 0 as a room loads.
+    pub max: u8,
+    /// How many have been.
+    pub drawn: u8,
+    /// How many the last draw pass had left to it.
+    pub left: u8,
+}
 pub(crate) const CHARACTER_SLOTS: usize = SPLAYER_SLOT + 1;
 /// `sce_em_set`'s slot for `splayer_work`.
 const SPLAYER_OPERAND: i64 = 255;
@@ -1292,6 +1307,7 @@ impl Default for Re2State {
             sounds: Vec::new(),
             effect_sounds: Vec::new(),
             scroll: 0,
+            water_div: WaterDiv::default(),
             colour_changes: Vec::new(),
             colour_palettes: Vec::new(),
             can_draw: 0,
@@ -2157,10 +2173,11 @@ impl Re2State {
     /// pass and before a room's init scripts: variables 0 to 3 go back to
     /// `0xFFFF`, and `fg_tick` and `fg_use`'s four words to 0, so a USE's
     /// item, an area's key item and the areas the player was in last one
-    /// pass. `Mizu_div_ctr`, which it
-    /// also zeroes, isn't modelled (`mizu_div_set` is a no-op).
+    /// pass. `Mizu_div_ctr` goes to 0 too: the draw may divide the water's
+    /// cells again ([`WaterDiv`]).
     pub fn sce_work_clr(&mut self) {
         self.vars[..4].fill(0xFFFF);
+        self.water_div.drawn = 0;
         if let Some(words) = self.banks.get_mut(usize::from(ROOM_BANK)) {
             words[1] = 0;
         }
@@ -2642,11 +2659,13 @@ impl Re2State {
     /// groups on, with `fg_room`'s first word (`0x98EB6C`) clear, so a room's
     /// scripts never see the last room's bits, nor those of an earlier pass of
     /// their own load, with script variables 33 and 34 (`0x98EB26`,
-    /// `0x98EB28`) at `0xFFFF`, and with no colour change (`0x9813EA`).
-    /// `se_vol`'s part of it is [`SeVol::enter_room`].
+    /// `0x98EB28`) at `0xFFFF`, with no colour change (`0x9813EA`) and no
+    /// cell of water to divide (`Mizu_div_max`). `se_vol`'s part of it is
+    /// [`SeVol::enter_room`].
     pub fn reset_mask_groups(&mut self) {
         self.colour_changes.clear();
         self.colour_palettes.clear();
+        self.water_div = WaterDiv::default();
         self.banks[MASK_BANK..MASK_BANK + MASK_BANKS].fill([u32::MAX; 8]);
         self.banks[usize::from(ROOM_BANK)][0] = 0;
         self.vars[ROOM_VARS[0]] = 0xFFFF;
@@ -3977,7 +3996,7 @@ impl GameHost<'_> {
     fn obj_model_set(&mut self, at: impl Fn(usize) -> i64) {
         let slot = at(0) as usize;
         let origin = self.game.origin();
-        let stage_room = (origin.stage, origin.room);
+        let stage_room = (origin.re2_stage(), origin.room);
         let attr = at(8) as u16;
         // `Om_trans` draws a water object (`Id` 1) with `Mizu_trans`
         // (0x4C7DE0), which blends all of it as Marni's `0x700000`
@@ -4429,7 +4448,7 @@ impl Host for GameHost<'_> {
                 let first_four =
                     matches!(self.game.re2.work.get(task), Some(Work::Object(slot)) if *slot < 4);
                 let mut x = at(1) as i32;
-                if (origin.stage, origin.room) == (3, 3) && first_four && x != 0 {
+                if (origin.re2_stage(), origin.room) == (3, 3) && first_four && x != 0 {
                     x -= 0x28;
                 }
                 if let Some(object) = self.task_object(task) {
@@ -4873,6 +4892,13 @@ impl Host for GameHost<'_> {
                     _ => true,
                 };
                 if !passes {
+                    return Step::False;
+                }
+            }
+            // `Mizu_div_set` (`0x4E85F0`) fails for 0, and keeps the 0.
+            "mizu_div_set" => {
+                self.game.re2.water_div.max = at(0) as u8;
+                if self.game.re2.water_div.max == 0 {
                     return Step::False;
                 }
             }
@@ -5423,11 +5449,17 @@ mod tests {
         );
     }
 
-    /// `Obj_model_set` moves room 303's first four objects 0x28 toward -x,
+    /// `Obj_model_set` moves room 303's first four objects 0x28 toward -x
+    /// (and those of Extreme Battle's C03, which is 303 to `scd_var_stage`),
     /// and no other room's.
     #[test]
     fn obj_model_set_shifts_room_303s_first_four_objects() {
-        for ((stage, room), shifted) in [((3, 3), true), ((2, 3), false), ((3, 4), false)] {
+        for ((stage, room), shifted) in [
+            ((3, 3), true),
+            ((12, 3), true),
+            ((2, 3), false),
+            ((3, 4), false),
+        ] {
             let mut game = GameState::default();
             game.id.stage = stage;
             game.id.room = room;
@@ -5452,7 +5484,12 @@ mod tests {
     /// `Obj_model_set` does, but not to an x of 0, nor another room's.
     #[test]
     fn pos_set_shifts_room_303s_first_four_objects() {
-        for ((stage, room), shifted) in [((3, 3), true), ((2, 3), false), ((3, 4), false)] {
+        for ((stage, room), shifted) in [
+            ((3, 3), true),
+            ((12, 3), true),
+            ((2, 3), false),
+            ((3, 4), false),
+        ] {
             let mut game = GameState::default();
             game.id.stage = stage;
             game.id.room = room;
@@ -6742,6 +6779,92 @@ mod tests {
         assert!(game.re2.colour_changes.is_empty());
     }
 
+    /// The draw pass divides as many of the water's cells as `mizu_div_set`
+    /// says between two passes of the scripts, the player's first and then
+    /// the partner's, a box's and the enemies': once `fg_stop` holds the
+    /// scripts, what was left goes and then none.
+    #[test]
+    fn the_waters_cells_under_the_bodies_are_divided_up_to_the_rooms_count() {
+        let mut room = crate::state::RoomState {
+            zones: vec![crate::state::Zone {
+                cam_to: 0,
+                cam_from: 0,
+                corners: [[0, 0], [0, 10_000], [3600, 10_000], [3600, 0]],
+            }],
+            ..Default::default()
+        };
+        let mut game = GameState::default();
+        game.objects = crate::objects::ObjectTable::new(8);
+        for (slot, id, pos) in [(0, 1, [0, -900, 0]), (3, 2, [2000, 0, 3000])] {
+            let object = game.objects.record_mut(slot).unwrap();
+            (object.id, object.kind, object.pos) = (id, 3, pos);
+            object.be_flg = 1;
+            object.flag = crate::objects::OBJECT_FLAG_ACTIVE;
+            object.asset = Some(slot as u8);
+        }
+        game.entities[0].pos = [900, 0, 900];
+        let slots = &mut game.re2.characters.0;
+        slots.resize_with(CHARACTER_SLOTS, || None);
+        // An enemy with the player, one alone, one out of play, one past the
+        // water and one where the view ends, and the partner.
+        let enemies = [
+            (0, 1, [1, 0, 1]),
+            (1, 1, [900, 0, 2700]),
+            (2, 0, [900, 0, 4500]),
+            (3, 1, [9000, 0, 900]),
+            (SPLAYER_SLOT, 1, [2700, 0, 900]),
+        ];
+        for (slot, be_flg, pos) in enemies {
+            let mut character = crate::character2::tests::sherry(0);
+            character.be_flg = be_flg;
+            character.body.pos = pos;
+            slots[slot] = Some(Box::new(character));
+        }
+        let divided = |game: &GameState, room: &crate::state::RoomState| {
+            let left = game.re2.water_div.left;
+            let cells = game.re2_water_cells((3, 4), 0, left, &|at| {
+                room.in_view_of_cut(0, at[0], at[2]).unwrap()
+            });
+            assert_eq!(cells.len(), 1, "a surface has no pieces but its own");
+            cells[0].divided.clone()
+        };
+        game.draw_re2_water(&room);
+        assert!(divided(&game, &room).is_empty(), "before the room asks");
+
+        let set = crate::scd2::opcode::by_mnemonic("mizu_div_set").unwrap();
+        let ask = |game: &mut GameState, most| GameHost { game }.exec(0, set, &[most]);
+        assert!(ask(&mut game, 6) == Step::Next);
+        game.draw_re2_water(&room);
+        assert_eq!(divided(&game, &room), [0, 1, 3, 2]);
+        // Room 40A's overhead cut draws cells 3, 4 and 10 as flat quads.
+        let in_40a = |cut| {
+            game.re2_water_cells((4, 0x0A), cut, 6, &|_| true)[0]
+                .divided
+                .clone()
+        };
+        assert_eq!((in_40a(9), in_40a(10)), (vec![0, 1, 3, 2], vec![0, 1, 2]));
+        // No pass of the scripts since: two are left, then none.
+        game.draw_re2_water(&room);
+        assert_eq!(divided(&game, &room), [0, 1]);
+        game.draw_re2_water(&room);
+        assert!(divided(&game, &room).is_empty());
+        game.re2.sce_work_clr();
+        game.draw_re2_water(&room);
+        assert_eq!(divided(&game, &room).len(), 4);
+        // Out of the view, a cell isn't drawn either way.
+        room.zones[0].corners[2][0] = 1800;
+        room.zones[0].corners[3][0] = 1800;
+        game.re2.sce_work_clr();
+        game.draw_re2_water(&room);
+        assert_eq!(divided(&game, &room), [0, 2]);
+
+        assert!(ask(&mut game, 0) == Step::False);
+        assert_eq!(game.re2.water_div.max, 0);
+        ask(&mut game, 2);
+        game.re2.reset_mask_groups();
+        assert_eq!(game.re2.water_div, WaterDiv::default());
+    }
+
     /// Room 206 (`ROOM2060`): object slots 2 to 4 have a TIM but no MD1,
     /// so `Obj_model_set` leaves them out of play where slots with a model go
     /// in, even on a second call.
@@ -7377,18 +7500,21 @@ mod tests {
         }
     }
 
-    /// Room 60D's mist (attribute 0xE) adds a quarter of itself.
+    /// Room 60D's mist (attribute 0xE) adds a quarter of itself. 30A's and
+    /// its Extreme Battle copy's objects blend by their own colour.
     #[test]
     fn a_blended_object_of_room_60d_adds_a_quarter() {
         use crate::model::PacketMix;
         // By the room, not by the attribute's blend rate.
-        for (room, attr, mix) in [
-            (0x0D, 0xE, PacketMix::AddQuarter),
-            (0x0D, 0x2, PacketMix::AddQuarter),
-            (0x0C, 0xE, PacketMix::Weighted),
+        for (stage, room, attr, mix) in [
+            (6, 0x0D, 0xE, PacketMix::AddQuarter),
+            (6, 0x0D, 0x2, PacketMix::AddQuarter),
+            (6, 0x0C, 0xE, PacketMix::Weighted),
+            (3, 0x0A, 0x2, PacketMix::SourceColour),
+            (12, 0x0A, 0x2, PacketMix::SourceColour),
         ] {
             let mut game = GameState::default();
-            game.id.stage = 6;
+            game.id.stage = stage;
             game.id.room = room;
             game.objects = crate::objects::ObjectTable::new(5);
             let call = [4, 0, 0, 0, 0, 0, 0, 0, attr, 0, 0, 0, 0, 0, 0];
@@ -7396,7 +7522,7 @@ mod tests {
             assert_eq!(
                 game.re2.pending_cuts,
                 vec![CutEdit::BlendObject { slot: 4, mix }],
-                "{room:X} {attr:X}"
+                "{stage:X}{room:02X} {attr:X}"
             );
         }
     }

@@ -1821,6 +1821,7 @@ pub fn init(
             .first_mut()
             .map(|player| (player.pos, player.angle, &mut player.health));
         game.re2.tick_effects(room.sca.as_ref(), player);
+        game.draw_re2_water(room);
         game.re2.draw_effects(room);
         run_load_stop(game, room, pack, npc_models, lua);
     }

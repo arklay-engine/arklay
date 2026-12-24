@@ -567,10 +567,10 @@ input_drop_early = true
 ticks = 5151
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 5150]
-# 30A 0.23, 309 0.16, 300 0.51, 308 0.19, 21B's lift down and Sherry's scene 0.60, and 21B from Sherry joining to the lift 0.70; the doors, loads
-# and 21B's lift ride, and 308 from the lift's hand back to the end, count only in the whole run's mean, 1.01 measured
-frame_max_mean = 1.15
-frame_windows = [[360, 459, 0.35], [833, 1165, 0.3], [1539, 1673, 0.65], [2001, 2239, 0.3], [2400, 4540, 0.7], [4541, 4711, 0.8]]
+# 30A 0.14, 309 0.08, 300 0.12, 308 0.07, 21B's lift down and Sherry's scene 0.25, and 21B from Sherry joining to the lift 0.32; the doors, loads
+# and 21B's lift ride, and 308 from the lift's hand back to the end, count only in the whole run's mean, 0.26 measured
+frame_max_mean = 0.4
+frame_windows = [[360, 459, 0.3], [833, 1165, 0.2], [1539, 1673, 0.25], [2001, 2239, 0.2], [2400, 4540, 0.35], [4541, 4711, 0.45]]
 expect = "match"
 record = "--start claire --warp 30A:-16707:-1800:-17064:3136:0 --flag 3:0 --flag 3:12 --flag 3:32 --flag 3:33 --flag 3:64 --flag 3:65 --flag 3:100 --flag 3:128 --flag 3:129 --flag 3:130 --flag 3:131 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:40 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:71 --flag 4:72 --flag 4:83 --flag 4:85 --flag 4:86 --flag 4:87 --flag 4:102 --flag 4:135 --flag 4:146 --flag 4:147 --flag 4:148 --flag 4:152 --flag 6:12 --flag 6:18 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 6:13 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:12 --flag 8:20 --flag 8:32 --flag 8:73 --flag 8:93 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:113 --flag 8:116 --flag 8:119 --flag 8:124 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:3 --flag 31:4 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:15 --flag 31:16 --flag 31:17 --flag 31:18 --flag 31:27 --flag 8:33 --flag 8:46 --flag 8:92 --flag 8:39 --flag 8:170 --flag 8:171 --flag 31:12 --flag 31:1 --flag 6:33 --flag 6:205 --flag 4:75 --flag 4:84 --flag 8:108 --flag 6:144 --flag 4:69 --flag 8:56 --flag 31:13 --flag 8:188 --flag 4:36 --flag 8:31 --flag 8:103 --flag 4:55 --flag 4:74 --flag 4:76 --flag 4:153 --flag 8:55 --flag 4:23 --flag 4:24 --flag 4:53 --flag 8:21 --flag 4:18 --flag 4:19 --flag 4:43 --flag 8:96 --flag 8:18 --flag 8:145 --flag 31:2 --flag 3:1 --flag 3:2 --flag 3:3 --flag 3:4 --flag 3:6 --flag 3:7 --flag 3:10 --flag 6:143 --flag 6:112 --flag 3:9 --flag 3:5 --flag 8:201 --flag 4:57 --flag 4:58 --flag 6:98 --life 200 --give 0:3:5 --give 2:0x0B:1 --give 3:0x19:6 --give 4:0x14:15 --give 5:0x18:1 --box 0:0x27:1 --box 1:0x14:2 --box 2:0x1E:3 --box 3:0x5C:2 --box 4:0x32:1 --box 5:0x2F:1"
 
@@ -588,12 +588,11 @@ input_drop_early = true
 ticks = 6607
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm*"
 frames = [360, 6606]
-# each room from its hand back to the press that leaves it: 308 0.25, 300 0.89, 309 0.38, 30A with the lift's scene 1.32 (G1's
-# pipe, #985), 400's arrival and Sherry's way to door 2 1.68, 401 0.25, 40F 0.11, and 40C with the item and the scene 2.07; then
-# 400 as Claire 0.14. 30A, 400 and 40C draw their water lighter (`mizu_div_set` isn't modelled); the doors and loads count only
-# in the whole run's mean, 1.69 measured
-frame_max_mean = 1.8
-frame_windows = [[360, 621, 0.35], [949, 1196, 1.0], [1570, 1805, 0.5], [2179, 3020, 1.45], [3045, 4368, 1.8], [4721, 4858, 0.35], [5199, 5477, 0.25], [5509, 6290, 2.2], [6330, 6606, 0.25]]
+# each room from its hand back to the press that leaves it: 308 0.10, 300 0.16, 309 0.12, 30A with the lift's scene 0.23, 400's
+# arrival and Sherry's way to door 2 0.35, 401 0.14, 40F 0.05, 40C with the item and the scene 0.19, then 400 as Claire 0.01;
+# the doors and loads count only in the whole run's mean, 0.24 measured
+frame_max_mean = 0.35
+frame_windows = [[360, 621, 0.2], [949, 1196, 0.3], [1570, 1805, 0.25], [2179, 3020, 0.35], [3045, 4368, 0.45], [4721, 4858, 0.25], [5199, 5477, 0.15], [5509, 6290, 0.3], [6330, 6606, 0.15]]
 expect = "match"
 record = "--start claire --warp 308:1475:0:-15201:1472:0 --flag 3:0 --flag 3:12 --flag 3:32 --flag 3:33 --flag 3:64 --flag 3:65 --flag 3:100 --flag 3:128 --flag 3:129 --flag 3:130 --flag 3:131 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:40 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:71 --flag 4:72 --flag 4:83 --flag 4:85 --flag 4:86 --flag 4:87 --flag 4:102 --flag 4:135 --flag 4:146 --flag 4:147 --flag 4:148 --flag 4:152 --flag 6:12 --flag 6:18 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 6:13 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:12 --flag 8:20 --flag 8:32 --flag 8:73 --flag 8:93 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:113 --flag 8:116 --flag 8:119 --flag 8:124 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:3 --flag 31:4 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:15 --flag 31:16 --flag 31:17 --flag 31:18 --flag 31:27 --flag 8:33 --flag 8:46 --flag 8:92 --flag 8:39 --flag 8:170 --flag 8:171 --flag 31:12 --flag 31:1 --flag 6:33 --flag 6:205 --flag 4:75 --flag 4:84 --flag 8:108 --flag 6:144 --flag 4:69 --flag 8:56 --flag 31:13 --flag 8:188 --flag 4:36 --flag 8:31 --flag 8:103 --flag 4:55 --flag 4:74 --flag 4:76 --flag 4:153 --flag 8:55 --flag 4:23 --flag 4:24 --flag 4:53 --flag 8:21 --flag 4:18 --flag 4:19 --flag 4:43 --flag 8:96 --flag 8:18 --flag 8:145 --flag 31:2 --flag 3:1 --flag 3:2 --flag 3:3 --flag 3:4 --flag 3:6 --flag 3:7 --flag 3:10 --flag 6:143 --flag 6:112 --flag 3:9 --flag 3:5 --flag 8:201 --flag 4:57 --flag 4:58 --flag 6:98 --flag 3:8 --flag 1:3 --life 200 --give 0:3:5 --give 2:0x0B:1 --give 3:0x19:6 --give 4:0x14:15 --give 5:0x18:1 --box 0:0x27:1 --box 1:0x14:2 --box 2:0x1E:3 --box 3:0x5C:2 --box 4:0x32:1 --box 5:0x2F:1"
 
@@ -611,11 +610,11 @@ input_drop_early = true
 ticks = 7779
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm*"
 frames = [360, 7778]
-# each room from its hand back to the press that leaves it: 400 1.33, 401 with the item box 0.27, 404 0.13, 405 2.31, 407
-# 3.26, 408 with Sherry's scene and the bridge 1.07, then 40A 0.11. 405 and 407 draw their water lighter (`mizu_div_set`
-# isn't modelled); the doors and loads count only in the whole run's mean, 1.08 measured
-frame_max_mean = 1.2
-frame_windows = [[360, 704, 1.45], [736, 1390, 0.4], [1421, 1711, 0.25], [1743, 2065, 2.45], [2097, 2365, 3.4], [2397, 7720, 1.2], [7752, 7778, 0.25]]
+# each room from its hand back to the press that leaves it: 400 0.13, 401 with the item box 0.16, 404 0.06, 405 0.22, 407
+# 0.26, 408 with Sherry's scene and the bridge 0.20, then 40A 0.03; the doors and loads count only in the whole run's mean,
+# 0.18 measured
+frame_max_mean = 0.3
+frame_windows = [[360, 704, 0.25], [736, 1390, 0.3], [1421, 1711, 0.2], [1743, 2065, 0.35], [2097, 2365, 0.4], [2397, 7720, 0.3], [7752, 7778, 0.15]]
 expect = "match"
 record = "--start claire --warp 400:-8362:-7200:-25842:3448:0 --flag 3:0 --flag 3:12 --flag 3:32 --flag 3:33 --flag 3:64 --flag 3:65 --flag 3:100 --flag 3:128 --flag 3:129 --flag 3:130 --flag 3:131 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:40 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:71 --flag 4:72 --flag 4:83 --flag 4:85 --flag 4:86 --flag 4:87 --flag 4:102 --flag 4:135 --flag 4:146 --flag 4:147 --flag 4:148 --flag 4:152 --flag 6:12 --flag 6:18 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 6:13 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:12 --flag 8:20 --flag 8:32 --flag 8:73 --flag 8:93 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:113 --flag 8:116 --flag 8:119 --flag 8:124 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:3 --flag 31:4 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:15 --flag 31:16 --flag 31:17 --flag 31:18 --flag 31:27 --flag 8:33 --flag 8:46 --flag 8:92 --flag 8:39 --flag 8:170 --flag 8:171 --flag 31:12 --flag 31:1 --flag 6:33 --flag 6:205 --flag 4:75 --flag 4:84 --flag 8:108 --flag 6:144 --flag 4:69 --flag 8:56 --flag 31:13 --flag 8:188 --flag 4:36 --flag 8:31 --flag 8:103 --flag 3:34 --flag 3:36 --flag 3:99 --flag 8:45 --flag 4:55 --flag 4:74 --flag 4:76 --flag 4:153 --flag 8:55 --flag 4:23 --flag 4:24 --flag 4:53 --flag 8:21 --flag 4:18 --flag 4:19 --flag 4:43 --flag 8:96 --flag 8:18 --flag 8:145 --flag 31:2 --flag 3:1 --flag 3:2 --flag 3:3 --flag 3:4 --flag 3:6 --flag 3:7 --flag 3:10 --flag 6:143 --flag 6:112 --flag 3:9 --flag 3:5 --flag 8:201 --flag 4:57 --flag 4:58 --flag 6:98 --flag 3:8 --life 200 --give 0:3:5 --give 2:0x0B:1 --give 3:0x19:6 --give 4:0x14:15 --give 5:0x18:1 --box 0:0x27:1 --box 1:0x14:2 --box 2:0x1E:3 --box 3:0x5C:2 --box 4:0x32:1 --box 5:0x2F:1"
 
@@ -633,11 +632,11 @@ input_drop_early = true
 ticks = 5859
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm*"
 frames = [360, 5858]
-# each room from its hand back to the press that leaves it: 40A 0.05, 408 with the west panel's bridge 0.22, 40A with the
-# alligator and the lock panel 0.19 (0.09 while its parts leave the view on 2840 to 2882 and 0.16 with them drawn as the body is, its tank flying apart from 2884, 0.37 there and 1.97), 410 with Sherry's scene and the Wolf Medal 0.82,
+# each room from its hand back to the press that leaves it: 40A 0.05, 408 with the west panel's bridge 0.11, 40A with the
+# alligator and the lock panel 0.19 (0.09 while its parts leave the view on 2840 to 2882 and 0.16 with them drawn as the body is, its tank flying apart from 2884, 0.37 there and 1.97), 410 with Sherry's scene and the Wolf Medal 0.49,
 # then 409 0.06; the doors and loads count only in the whole run's mean, 0.32 measured
 frame_max_mean = 0.45
-frame_windows = [[360, 384, 0.1], [441, 1288, 0.4], [1345, 3612, 0.3], [2840, 2882, 0.13], [2884, 2888, 0.6], [3957, 5454, 1.1], [5853, 5858, 0.12]]
+frame_windows = [[360, 384, 0.1], [441, 1288, 0.25], [1345, 3612, 0.3], [2840, 2882, 0.13], [2884, 2888, 0.6], [3957, 5454, 0.6], [5853, 5858, 0.12]]
 expect = "match"
 record = "--start claire --warp 40A:-9175:-1800:-855:2064:8 --flag 3:0 --flag 3:12 --flag 3:32 --flag 3:33 --flag 3:64 --flag 3:65 --flag 3:100 --flag 3:128 --flag 3:129 --flag 3:130 --flag 3:131 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:40 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:71 --flag 4:72 --flag 4:83 --flag 4:85 --flag 4:86 --flag 4:87 --flag 4:102 --flag 4:135 --flag 4:146 --flag 4:147 --flag 4:148 --flag 4:152 --flag 6:12 --flag 6:18 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 6:13 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:12 --flag 8:20 --flag 8:32 --flag 8:73 --flag 8:93 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:113 --flag 8:116 --flag 8:119 --flag 8:124 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:3 --flag 31:4 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:15 --flag 31:16 --flag 31:17 --flag 31:18 --flag 31:27 --flag 8:33 --flag 8:46 --flag 8:92 --flag 8:39 --flag 8:170 --flag 8:171 --flag 31:12 --flag 31:1 --flag 6:33 --flag 6:205 --flag 4:75 --flag 4:84 --flag 8:108 --flag 6:144 --flag 4:69 --flag 8:56 --flag 31:13 --flag 8:188 --flag 4:36 --flag 8:31 --flag 8:103 --flag 3:34 --flag 3:36 --flag 3:99 --flag 8:45 --flag 4:55 --flag 4:74 --flag 4:76 --flag 4:153 --flag 8:55 --flag 4:23 --flag 4:24 --flag 4:53 --flag 8:21 --flag 4:18 --flag 4:19 --flag 4:43 --flag 8:96 --flag 8:18 --flag 8:145 --flag 31:2 --flag 3:1 --flag 3:2 --flag 3:3 --flag 3:4 --flag 3:6 --flag 3:7 --flag 3:10 --flag 6:143 --flag 6:112 --flag 3:9 --flag 3:5 --flag 8:201 --flag 4:57 --flag 4:58 --flag 6:98 --flag 3:8 --flag 4:30 --flag 4:31 --flag 4:62 --life 200 --give 0:3:5 --give 2:0x0B:1 --give 3:0x19:6 --give 4:0x14:15 --give 5:0x18:1 --give 6:0x32:1 --box 0:0x27:1 --box 1:0x14:2 --box 2:0x1E:3 --box 3:0x5C:2 --box 5:0x2F:1"
 
@@ -654,10 +653,10 @@ input_drop_early = true
 ticks = 6839
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,zm*"
 frames = [360, 6838]
-# each room from its hand back to the press that leaves it: 409 3.24, 40B 0.98, 405 2.37, 407 1.58, 40D 0.10 and 40E
-# 0.43. 409 and 405 draw their water lighter (`mizu_div_set`); the whole run's mean, 2.06 measured
-frame_max_mean = 2.2
-frame_windows = [[360, 2948, 3.35], [3323, 3828, 1.1], [4203, 4919, 2.5], [4952, 6150, 1.7], [6183, 6800, 0.2], [6833, 6838, 0.55]]
+# each room from its hand back to the press that leaves it: 409 0.07, 40B 0.23, 405 0.19 (0.25 with the water's cells
+# under the bodies left whole), 407 0.15, 40D 0.07 and 40E 0.27; the whole run's mean, 0.11 measured
+frame_max_mean = 0.25
+frame_windows = [[360, 2948, 0.2], [3323, 3828, 0.35], [4203, 4919, 0.23], [4952, 6150, 0.25], [6183, 6800, 0.2], [6833, 6838, 0.4]]
 expect = "match"
 record = "--start claire --warp 409:-5066:-7200:-6005:136:7 --flag 3:0 --flag 3:12 --flag 3:32 --flag 3:33 --flag 3:64 --flag 3:65 --flag 3:100 --flag 3:128 --flag 3:129 --flag 3:130 --flag 3:131 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:9 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:40 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:71 --flag 4:72 --flag 4:83 --flag 4:85 --flag 4:86 --flag 4:87 --flag 4:102 --flag 4:135 --flag 4:146 --flag 4:147 --flag 4:148 --flag 4:152 --flag 6:12 --flag 6:18 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 6:13 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:12 --flag 8:20 --flag 8:32 --flag 8:73 --flag 8:93 --flag 8:97 --flag 8:101 --flag 8:104 --flag 8:113 --flag 8:116 --flag 8:119 --flag 8:124 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:3 --flag 31:4 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:15 --flag 31:16 --flag 31:17 --flag 31:18 --flag 31:27 --flag 8:33 --flag 8:46 --flag 8:92 --flag 8:39 --flag 8:170 --flag 8:171 --flag 31:12 --flag 31:1 --flag 6:33 --flag 6:205 --flag 4:75 --flag 4:84 --flag 8:108 --flag 6:144 --flag 4:69 --flag 8:56 --flag 31:13 --flag 8:188 --flag 4:36 --flag 8:31 --flag 8:103 --flag 3:34 --flag 3:36 --flag 3:99 --flag 8:45 --flag 4:55 --flag 4:74 --flag 4:76 --flag 4:153 --flag 8:55 --flag 4:23 --flag 4:24 --flag 4:53 --flag 8:21 --flag 4:18 --flag 4:19 --flag 4:43 --flag 8:96 --flag 8:18 --flag 8:145 --flag 31:2 --flag 3:1 --flag 3:2 --flag 3:3 --flag 3:4 --flag 3:6 --flag 3:7 --flag 3:10 --flag 6:143 --flag 6:112 --flag 3:9 --flag 3:5 --flag 8:201 --flag 4:57 --flag 4:58 --flag 6:98 --flag 3:8 --flag 4:31 --flag 4:62 --flag 4:51 --flag 4:52 --flag 4:156 --flag 8:182 --flag 1:3 --life 140 --give 0:3:12 --give 2:0x0B:1 --give 3:0x19:6 --give 4:0x14:2 --give 5:0x18:1 --give 6:0x32:1 --give 7:0x49:1 --box 0:0x27:1 --box 1:0x14:2 --box 2:0x1E:3 --box 3:0x5C:2 --box 5:0x2F:1"
 

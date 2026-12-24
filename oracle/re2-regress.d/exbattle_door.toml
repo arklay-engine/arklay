@@ -81,8 +81,8 @@ expect = "match"
 requires = ["exd[4] == 129", "room == 3:16", "ext[1] > 0"]
 frames = [344, 1199]
 frame_stride = 8
-# 0.49 measured
-frame_max_mean = 0.6
+# 0.15 measured
+frame_max_mean = 0.25
 record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp D00:-6341:-7200:-25205:0 --life 200"
 
 # The way to the final room, from room C01 with seven of the eight bomb places' flags up (8:248 to 8:254): the player
