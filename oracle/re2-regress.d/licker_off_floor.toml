@@ -1,0 +1,52 @@
+# The climbing licker (`Em_22`) off the floor outside a climb, and a ceiling crossing that runs out (#1195).
+#
+# Room 10A's licker of scenario B walks a wall 3000 up (`Type` 0x0101, `Routine_1` 7), and a shell finds it there on 377,
+# at 2666: `Em22_Damage` 2, the fall of clip 0x17. It lands, turns over (clip 0x16) and goes for Leon.
+[[run]]
+name = "licker_10a_wall_hit"
+room = "10A"
+ticks = 620
+sound = false
+setup = { pos = [-23968, 0, -12400], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -23968, -12400], [1, 18216, 128]], enemy_speed = [[0, 13295, -2, -8401], [1, 12066, 128, 13581]], items = [[0, 7, 8]], equip = 7 }
+input = "licker_10a_wall_hit.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,esp"
+expect = "match"
+requires = ["zm0.r1 == 7", "zm0.y == -2666", "zm0.m0 == 23", "zm0.life == 51"]
+frames = [368, 619]
+frame_stride = 8
+record = "--rush 352 --warp 10A:-23968:0:-12400:2048:0 --flag 1:1 --life 200 --equip 7 --give 0:7:8"
+
+# The custom shotgun's shell kills it there: `Em22_Die` 2, the same fall, and it stays down.
+[[run]]
+name = "licker_10a_wall_kill"
+room = "10A"
+ticks = 560
+sound = false
+setup = { pos = [-23968, 0, -12400], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1]], enemy_dest = [[0, -23968, -12400], [1, 18216, 128]], enemy_speed = [[0, 13295, -2, -8401], [1, 12066, 128, 13581]], items = [[0, 8, 7]], equip = 8 }
+input = "licker_10a_wall_kill.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zp,esp"
+expect = "match"
+requires = ["zm0.r1 == 7", "zm0.y == -2666", "zm0.m0 == 23", "zm0.life == -9", "zm0.r0 == 3"]
+frames = [368, 559]
+frame_stride = 8
+record = "--rush 352 --warp 10A:-23968:0:-12400:2048:0 --flag 1:1 --life 200 --equip 8 --give 0:8:7"
+
+# Room 204's wounded licker crosses the ceiling (0x15) after a player who keeps running from one end of the corridors to
+# the other: on 3310, its 256th tick there, it lets go (0x0B) 3147 away from him, where being over him takes 2500.
+[[run]]
+name = "licker_204_cross_timeout"
+room = "204"
+ticks = 3420
+sound = false
+setup_script = "licker_204_fight.lua"
+input = "licker_204_cross_timeout.txt"
+input_shift = 344
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm0,zm1,zp,esp"
+expect = "match"
+requires = ["zm1.life == 40", "zm1.r1 == 21", "zm1.r1 == 11", "zm1.z == -2433"]
+frames = [3216, 3419]
+frame_stride = 8
+frame_max_mean = 0.30
+record = "--rush 3200 --warp 204:-15400:0:-8000:3072 --flag 4:85 --life 2000 --equip 2 --give 0:2:200"

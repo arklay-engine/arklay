@@ -1084,7 +1084,7 @@ type DrawnParts = [Option<Matrix>; 3];
 /// `Neck_no`: the head's joint, the same for every player.
 pub const NECK_JOINT: usize = 8;
 /// `FUN_0045f5b0`: the dog turns two joints, and leaves `Neck_no` on the first.
-const DOG_NECK: [usize; 2] = [2, 3];
+pub(crate) const DOG_NECK: [usize; 2] = [2, 3];
 /// `Em20_Init`'s turn rate and limit of both (`0x45c24e`: each part's `+0x9C`
 /// and `+0xA0`).
 const DOG_NECK_RATE: i32 = 0x20;

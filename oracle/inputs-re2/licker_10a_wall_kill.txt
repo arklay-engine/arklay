@@ -1,0 +1,4 @@
+# room 10A: the same with the custom shotgun, whose shell kills it there
+360 aim
+373 aim fire
+377 aim

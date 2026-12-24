@@ -528,15 +528,17 @@ function Re2EnemyApi:morph_weights(part) end
 ---@param seven integer Part 7's roll.
 function Re2EnemyApi:set_jaw(six, seven) end
 
----The foot of the current pose in the world (`Foot_set_pl`'s chain: the
----root, the hips and that leg's three parts).
----@return integer? x All three `nil` without a pose.
+---The foot in the world where the last draw left it, which `Foot_set_pl` puts
+---back: a script that has moved the body since hasn't moved it. Before the
+---first draw it is the current pose's (the root, the hips and that leg's three
+---parts).
+---@return integer? x All three `nil` without a draw or a pose.
 ---@return integer? y
 ---@return integer? z
 function Re2EnemyApi:foot_position() end
 
----`Foot_set_pl`: move the body along the floor so the foot stays where it was
----planted. Without all three coordinates it does nothing.
+---`Foot_set_pl`: move the body along the floor so the foot of its pose is back
+---where it was planted. Without all three coordinates it does nothing.
 ---@param x? integer The planted foot, as `e:foot_position` gave it.
 ---@param y? integer
 ---@param z? integer
