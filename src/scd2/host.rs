@@ -2652,7 +2652,7 @@ impl Re2State {
                     neck: character.work.neck.position.unwrap_or(character.body.pos),
                     distance: character.distance,
                     // A script character's `Life` is -1: Kendo's is, in room 101,
-                    // so the back walk's look (`FUN_004daa60`) passes him by.
+                    // so the back walk's look (`Lim_dir_ck`) passes him by.
                     // The partner's is hers (`Spl_in45`).
                     life: match (&character.zombie, &character.partner) {
                         (Some(zombie), _) => zombie.life,

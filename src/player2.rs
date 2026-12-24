@@ -103,7 +103,7 @@ const FORWARD_TURN: [u16; 3] = [0x28, 0x20, 0x10];
 const RUN_TURN: [u16; 3] = [0x38, 0x30, 0x18];
 const BACK_TURN: [u16; 3] = [0x28, 0x10, 0x10];
 /// `pl_mv03`'s clip that walks back looking at an enemy (`D_life_u` 0 only),
-/// how often it looks, and its `FUN_004daa60`'s reach and half field of view.
+/// how often it looks, and its `Lim_dir_ck`'s reach and half field of view.
 const BACK_LOOK_CLIP: u8 = 1;
 const BACK_LOOK_WAIT: u8 = 15;
 const BACK_LOOK_REACH: u32 = 5000;
@@ -2829,12 +2829,14 @@ pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
 /// closes (`0x4C000D` zeroes the routines first): the move starts again from
 /// routine 1, 0, 0, 0 and clip 2 of the player's own bank, whose first frame
 /// `Joint_move` plays at once, unblended, so `Move_cnt` is 1. The head looks
-/// ahead again. The engine poses that frame on the same tick ([`pose_init`]).
+/// ahead again, and `pEnemy_ptr` is the player's own work. The engine poses
+/// that frame on the same tick ([`pose_init`]).
 pub fn pl_init(work: &mut Work) {
     if let Some(quiver) = &mut work.quiver {
         quiver.clear();
     }
     work.routine = [MODE_MOVE, 0, 0, 0];
+    work.aim_target = None;
     work.bank = Bank::Pld;
     work.move_no = 2;
     work.move_cnt = 1;
@@ -6275,7 +6277,8 @@ impl Mover<'_, '_> {
             self.work.noise |= 2;
         }
         if self.work.back_wait == 0 && self.work.d_life_u == 0 {
-            let seen = self.enemy_in_view(BACK_LOOK_REACH, BACK_LOOK_VIEW);
+            self.work.aim_target = self.enemy_in_view(BACK_LOOK_REACH, BACK_LOOK_VIEW);
+            let seen = self.work.aim_target.is_some();
             if seen != self.work.back_look {
                 let frame = if seen {
                     self.work.move_cnt
@@ -6306,27 +6309,28 @@ impl Mover<'_, '_> {
         self.add_speed_xz();
     }
 
-    /// `FUN_004daa60`: whether an enemy in play (not the second player) stands
-    /// within `reach` of the player, alive, upright, in the view of `view`
-    /// either side, in clear sight head to head, and facing the player's way
-    /// back rather than away. None while the room has no enemies.
-    fn enemy_in_view(&self, reach: u32, view: u16) -> bool {
+    /// `Lim_dir_ck` (`0x4DAA60`): the slot of the nearest enemy in play (not
+    /// the second player) within `reach` of the player, alive, upright, in the
+    /// view of `view` either side, in clear sight head to head, and facing the
+    /// player's way back rather than away. None while the room has no enemies.
+    fn enemy_in_view(&self, reach: u32, view: u16) -> Option<usize> {
         if self.tick.enemies == 0 {
-            return false;
+            return None;
         }
         let sca = self.tick.room.sca.as_ref();
         let from = self.work.neck.position.unwrap_or(self.player.pos);
         let [x, _, z] = self.player.pos;
         let angle = self.player.angle;
-        self.tick.neck_targets.iter().any(|target| {
+        let mut nearest = (reach, None);
+        for target in self.tick.neck_targets {
             if target.index < 2 || target.kind & 0xE000 != 0 || target.life < 0 {
-                return false;
+                continue;
             }
             let (dx, dz) = (x - target.pos[0], z - target.pos[2]);
             let distance =
                 crate::sca::square_root0(dz.wrapping_mul(dz).wrapping_add(dx.wrapping_mul(dx)))
                     as u32;
-            distance < reach
+            if distance < nearest.0
                 && !sca.is_some_and(|sca| {
                     crate::zombie2::sca_ck_line(&sca.records, from, target.neck, NECK_LINE_MASK)
                 })
@@ -6336,7 +6340,11 @@ impl Mover<'_, '_> {
                     & 0xFFF
                     < view * 2
                 && target.angle.wrapping_sub(angle).wrapping_add(0x400) & 0xFFF >= 0x800
-        })
+            {
+                nearest = (distance, Some(target.index - 2));
+            }
+        }
+        nearest.1
     }
 
     /// `pl_mv_04` (`0x4DAE70`): the turn on the spot. Its footfalls are a
@@ -11965,6 +11973,16 @@ mod tests {
         assert_eq!(work.hair, stopped);
     }
 
+    #[test]
+    fn pl_init_points_the_player_at_themself() {
+        let mut work = Work {
+            aim_target: Some(1),
+            ..Work::default()
+        };
+        pl_init(&mut work);
+        assert_eq!(work.aim_target, None);
+    }
+
     /// `Pl_init` stands the player on the weapon bank's idle, not the body's:
     /// Claire's handgun's (keyframe 50) has her hips 15 units higher than
     /// her PLD's clip 2 and rolled, which puts her head where the original's
@@ -14675,6 +14693,28 @@ mod tests {
         assert_eq!(setup.work.spd, [0; 3], "a swap mid-clip loses its step");
         assert!(!setup.work.back_look);
         assert_eq!(setup.work.back_wait, BACK_LOOK_WAIT - 1);
+    }
+
+    /// `Lim_dir_ck` leaves `pEnemy_ptr` on the nearest it sees, whatever the
+    /// slots' order, and on the player when it sees nobody.
+    #[test]
+    fn the_back_walks_look_points_the_player_at_the_nearest_it_sees() {
+        let slot = |slot: usize, distance| NeckTarget {
+            index: slot + 2,
+            ..facing_enemy(distance)
+        };
+        let mut setup = backing(vec![slot(3, 3000), slot(5, 1500), slot(6, 2000)]);
+        setup.work.aim_target = Some(3);
+        setup.tick(back(), 200);
+        assert_eq!(setup.work.aim_target, Some(5));
+
+        setup.neck_targets.clear();
+        for _ in 1..BACK_LOOK_WAIT {
+            setup.tick(back(), 200);
+            assert_eq!(setup.work.aim_target, Some(5), "not time to look yet");
+        }
+        setup.tick(back(), 200);
+        assert_eq!(setup.work.aim_target, None);
     }
 
     #[test]

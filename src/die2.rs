@@ -510,10 +510,9 @@ impl Die {
             let index = killer_row(bodies.killer.unwrap_or(DieKiller::PLAYER));
             self.pause = PAUSES[index];
             let row = SPIRAL_ROWS[index];
-            // `Cdir_ck(pPl, killer)`.
-            let with = bodies.killer_angle.is_some_and(|killer| {
-                killer.wrapping_sub(bodies.player_angle).wrapping_add(0x400) & 0xFFF < 0x800
-            });
+            // `Cdir_ck(pPl, killer)`, the player their own with no killer.
+            let killer = bodies.killer_angle.unwrap_or(bodies.player_angle);
+            let with = killer.wrapping_sub(bodies.player_angle).wrapping_add(0x400) & 0xFFF < 0x800;
             let (turn, start) = if with {
                 (row.turn_with, row.start_with)
             } else {
@@ -1691,6 +1690,10 @@ mod tests {
         let mut die = Die::new(held(0x10), true);
         die.set_cut(&against);
         assert_eq!(die.spiral.unwrap().angle, (0x100 + 1500 - 2) & 0xFFF);
+        // A player who is their own `pEnemy_ptr` faces their own way.
+        let mut die = Die::new(held(0), true);
+        die.set_cut(&bodies([0, 0, 0], 0x900));
+        assert_eq!(die.spiral.unwrap().angle, (0x900 + 600 - 2) & 0xFFF);
     }
 
     #[test]
