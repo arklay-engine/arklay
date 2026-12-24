@@ -173,10 +173,10 @@ local INFINITE = 0xFF
 -- The cursor (texture 0x15): three pieces over a slot, grey: the screen's
 -- blink (`re2_items().blink`), which the engine steps (`0x4FE5F0`: up by 3
 -- a frame until past 120, then down by 3 until under 50; held at 60 under
--- the menu). The item box's inventory cursor pulses here, `s.pulse`.
+-- the menu). The item box's inventory cursor is the same (`re2_box().blink`).
 local CURSOR_X, CURSOR_Y = 223, 71
 local PERSONAL_CURSOR_X, PERSONAL_CURSOR_Y = 263, 33
-local PULSE_START, PULSE_HIGH, PULSE_LOW, PULSE_HELD, PULSE_STEP = 50, 120, 50, 60, 3
+local PULSE_STEP = 3
 -- COMBN's target cursor (`0x4FE7C0`) pulses on its own, from 80 when the
 -- screen opens: up by 3 until past 124, then down by 3 until under 70, a
 -- step each time the page's logic draws it.
@@ -311,8 +311,6 @@ local s = {
     last = nil,
     open = 0,
     close = nil,
-    pulse = PULSE_START,
-    pulse_falling = false,
     trace = 0,
     trace_mode = 0,
     target_pulse = TARGET_START,
@@ -347,7 +345,6 @@ function M.open(api, args)
         s.slots = api:inventory_capacity()
         s.page, s.last = nil, nil
         s.open, s.close = 0, nil
-        s.pulse, s.pulse_falling = PULSE_START, false
         emit(api)
         return
     end
@@ -424,41 +421,18 @@ local function draws_target(page)
         or (page.step == STEP_SLIDE and page.count < SLIDE_TICKS)
 end
 
--- One tick of the original's drawing state: the cursors' pulses and the
+-- One tick of the original's drawing state: the target cursor's pulse and the
 -- trace step on the frames the screen is drawn.
--- One tick of the item box's drawing state: the inventory cursor's pulse,
--- which `St_disp_cursol0` steps on each tick the page's routine 3 runs, on
--- the inventory and held at 60 off it.
-local function animate_box(api)
-    s.last = s.page
-    s.page = api:re2_box()
-    local last = s.last
-    if s.page == nil or last == nil or not last.started or last.routine ~= 3 then
-        return
-    end
-    if s.page.sub == 0 then
-        if s.pulse_falling then
-            s.pulse_falling = s.pulse >= PULSE_LOW
-            s.pulse = s.pulse - PULSE_STEP
-        else
-            s.pulse_falling = s.pulse > PULSE_HIGH
-            s.pulse = s.pulse + PULSE_STEP
-        end
-    else
-        s.pulse = PULSE_HELD
-    end
-end
-
 function M.animate(api, open, close)
     s.open, s.close = open, close
-    if s.box then
-        animate_box(api)
-        return
-    end
     if s.script_map then
         return
     end
     s.last = s.page
+    if s.box then
+        s.page = api:re2_box()
+        return
+    end
     s.page = api:re2_items()
     s.target_shown = false
     if not shown() or s.page == nil then
@@ -1462,7 +1436,7 @@ function B.draw_box(api)
         local offsets = B.CURSOR[mark] or B.CURSOR[0]
         local x = COUNT_ORIGIN_X + SLOT_W * (slot % 2)
         local y = COUNT_ORIGIN_Y + 1 + SLOT_H * (slot // 2)
-        local rgb = { s.pulse, s.pulse, s.pulse }
+        local rgb = { page.blink, page.blink, page.blink }
         sprite(api, d, ST + 3, x + offsets[3], y, 22, 34, 0, 30, rgb)
         sprite(api, d, ST + 3, x + offsets[2], y, 40, 34, 2, 30, rgb)
         sprite(api, d, ST + 3, x + offsets[1], y, 22, 34, 22, 30, rgb)

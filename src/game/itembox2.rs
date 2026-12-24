@@ -445,6 +445,7 @@ impl GameState {
             return Some(out);
         }
         page.gate = 1;
+        let draws_cursor = page.routine == ROUTINE_PAGE;
         match page.routine {
             ROUTINE_FADE_SET => page.routine = ROUTINE_FADE_WAIT,
             ROUTINE_FADE_WAIT => {}
@@ -462,6 +463,10 @@ impl GameState {
                 }
             }
             _ => self.re2_box_page(&mut page, input, &mut out),
+        }
+        if draws_cursor {
+            // `St_select_item_m` ends in `St_disp_cursol0`.
+            self.re2_file.blink.draw_cursor(page.sub == SUB_INVENTORY);
         }
         page.step_pulse();
         page.keep(&mut self.re2_status_work);
@@ -823,6 +828,30 @@ mod tests {
         up: false,
         ..UP
     };
+
+    /// The inventory's cursor pulses on the status screen's own blink bytes
+    /// (`0x691F88`), held off the inventory, and the box leaves them where
+    /// they were: Claire's box in room 201 on her route from the new game.
+    #[test]
+    fn the_cursor_steps_the_screens_shared_blink() {
+        use super::super::status2::files::Blink;
+        let mut state = game();
+        state.re2_file.blink = Blink::OPEN;
+        state.tick_re2_box(Input::default());
+        assert_eq!(state.re2_file.blink.level, 53);
+        state.tick_re2_box(Input::default());
+        assert_eq!(state.re2_file.blink.level, 56);
+        state.tick_re2_box(CONFIRM);
+        assert_eq!(state.re2_box.unwrap().sub, SUB_BOX);
+        assert_eq!(state.re2_file.blink.level, Blink::HELD);
+        state.re2_box.as_mut().unwrap().routine = ROUTINE_EXIT;
+        state.re2_file.blink.level = 90;
+        state.tick_re2_box(Input::default());
+        state.tick_re2_box(CONFIRM);
+        state.tick_re2_box_close();
+        state.close_re2_box();
+        assert_eq!(state.re2_file.blink.level, 90, "no other routine draws it");
+    }
 
     /// START on the inventory closes the box on routine 1, the fade out's
     /// wait, with the cancel cue (`St_select_item_m`'s sub 0, after its

@@ -1235,12 +1235,7 @@ impl GameState {
         if !shown || start.unwrap_or(page.page) != PAGE_ITEMS {
             return;
         }
-        let blink = &mut self.re2_file.blink;
-        if page.sub == SUB_GRID {
-            blink.step_cursor();
-        } else {
-            blink.level = Blink::HELD;
-        }
+        self.re2_file.blink.draw_cursor(page.sub == SUB_GRID);
     }
 
     /// The tab bar (`0x4F8050`): FILE, MAP, ITEMS and EXIT, its cursor held
