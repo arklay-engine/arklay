@@ -4805,16 +4805,64 @@ pub(crate) mod tests {
     /// among them, and no init gives them back: its head never turns again.
     #[test]
     fn a_zombie_started_again_keeps_its_head_still() {
+        let script = "local ticks = 0 function update(e)
+            ticks = ticks + 1
+            if ticks == 2 then e:rest_parts() end
+            e:routines(1, 0, 0, 0)
+        end";
+        let mut writer = crate::pack::PackWriter::new();
+        let script = script.as_bytes().to_vec();
+        writer.add("enemy/10/enemy.lua", script).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
         let mut game = GameState::default();
         game.re2.player.neck.position = Some([500, -1500, 3000]);
-        let mut turn = |script: &str| {
-            let script = format!("function update(e) {script} end");
+        let mut body = sherry(0);
+        body.id = 0x10;
+        body.model = 0x10;
+        body.partner = None;
+        body.work.bank = player2::Bank::Pld;
+        let mut zombie = crate::zombie2::Zombie::default();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let model = posable_model();
+        // Its routine is 1 from the first tick on, and 0 again on the last two,
+        // as a script's `member_set` leaves it for `Em10_Init`.
+        let turns = [1, 1, 1, 0, 0].map(|routine| {
+            body.work.routine[0] = routine;
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                Some(&mut lua),
+                &mut body,
+                &mut zombie,
+                1,
+                &model,
+                false,
+                false,
+            );
+            body.work.neck.turn[0]
+        });
+        assert_ne!(turns[0], 0);
+        // The init starts from no turn, whatever the head had.
+        assert_eq!(turns[1..], [0, 0, turns[0], turns[0]]);
+    }
+
+    /// A part that is out of play (`Be_flg`'s bit 0 clear) is skipped by
+    /// `Joint_trans2`, whatever flags a shot gives it: it doesn't fall.
+    #[test]
+    fn a_part_that_is_gone_isnt_thrown() {
+        let thrown = |hidden: u32| {
+            let mut game = GameState::default();
             let mut zombie = crate::zombie2::Zombie::default();
+            let script = format!(
+                "function update(e) e:set_hidden_parts({hidden}) e:throw_part(1, 10, -200, 0x32) end"
+            );
             let work = tick_on(&mut game, 0x10, &script, &mut zombie, &posable_model());
-            work.neck.turn[0]
+            (zombie.thrown.len(), work.hidden_parts)
         };
-        assert_ne!(turn(""), 0);
-        assert_eq!(turn("e:rest_parts()"), 0);
+        assert_eq!(thrown(0), (1, 0));
+        // The parts under it (2 to 14 here) go all the same.
+        assert_eq!(thrown(1 << 1), (0, 0x7FFE));
     }
 
     /// `e:view_parts_alone` adds parts to those drawn by their own place, and
