@@ -11120,6 +11120,32 @@ mod tests {
             assert!(log.ends_with(&want), "{log}");
         }
 
+        /// The throw (`0x491540`) and the swing at a runner (`0x493c90`) copy
+        /// the claws' matrix before they turn to the player on a hit frame,
+        /// and a wall's sparks start on the copy (room 509 on Leon A's whole
+        /// game); the swing's first turn comes before it.
+        #[test]
+        fn a_walls_sparks_start_where_the_claws_were_before_the_turn() {
+            for (routine, turns, posed) in [("4, 6", 1, 100), ("8, 1", 2, 132)] {
+                let (at, angle): (i64, i64) = roof(&format!(
+                    "w.kind = 0 w.r = {{ [0] = 1, {routine}, 0 }} w.seq = 0x10000 w.angle = 100
+                     local at
+                     function e:goto_player(rate) w.angle = w.angle + rate end
+                     function e:pose_part(part, x, y) if y then at = w.angle end end
+                     function e:sca_struck() return true end
+                     function e:hokan() return 0 end
+                     function e:distance() return 5000 end
+                     function e:hypot() return 5000 end
+                     function e:clear_status() end
+                     function e:set_status() end
+                     function e:player_root_point() end
+                     update(e)
+                     return at, w.angle"
+                ));
+                assert_eq!((at, angle), (posed, 100 + 32 * turns), "routine {routine}");
+            }
+        }
+
         /// The shaking: 11 ticks, each `Rnd` twice, the first for x and the
         /// second for z, 0x10 less the draw's low five bits. The last of
         /// them stops it and turns it back.

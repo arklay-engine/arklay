@@ -167,6 +167,20 @@ fn a_herb_used_at_full_life_is_used_up() {
     assert_eq!(run.at(496).0, "0,0,0,0,2,2,3,0");
 }
 
+/// `St_com_use_equip` counts each first aid spray (`0x98E9BA`), which the
+/// results score, and no other heal: not green, red and blue mixed, which
+/// heals as much.
+#[test]
+fn only_a_first_aid_spray_is_counted() {
+    for (item, sprays) in [(0x23, 1), (0x2A, 0), (0x2E, 0)] {
+        let start = game(&[(0x02, 18), (0x01, 1), (item, 1), (0x27, 1)]);
+        let mut run = Run::new(start, 399);
+        run.until(500, &[(400, DOWN), (420, CONFIRM), (440, CONFIRM)]);
+        assert_eq!(run.game.re2.sprays, sprays, "item {item:#x}");
+        assert_eq!(run.at(496).0, "0,0,0,0,2,2,3,0", "item {item:#x} is used");
+    }
+}
+
 /// `St_com_use_equip` (`0x4F8620`) ends the poison and leaves its timer where
 /// it stood. The timer is what `pl`'s last word shows after a cure.
 #[test]

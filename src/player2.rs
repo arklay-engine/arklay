@@ -1128,6 +1128,13 @@ pub struct Neck {
     /// Where the head was last, in the world (the joint's `+0x5C`), for
     /// another's aim at it.
     pub position: Option<[i32; 3]>,
+    /// A scene character's head as the joint's `Workm` holds it for whoever
+    /// looks at it: where the last draw left it, or where `_Spl`'s call by
+    /// `Id` has composed it this tick, before the room's pushes. `None` before
+    /// the first draw, when [`Self::position`] stands for the 0 that
+    /// `Sce_em_set` leaves there: no room is known to have it looked at so
+    /// soon.
+    pub workm: Option<[i32; 3]>,
     /// `+0x1B8`: whose head, in [`Necks`], `Pl_neck` has it look at. `None` is
     /// its own, so it follows its pose.
     pub target: Option<usize>,

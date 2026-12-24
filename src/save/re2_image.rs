@@ -109,11 +109,12 @@ pub const REGIONS: &[Region] = &[
     region("equipped slot", 0x219, 1),
     region("life", 0x21A, 2),
     masked(
-        "kills, sprays",
+        "kills",
         0x21C,
-        4,
-        "the results screen's counts: Em10_Die's kills, which arklay counts only for the bodies its zombies' script ports, and St_com_use_equip's sprays, which it doesn't keep",
+        2,
+        "Em10_Die's count, which arklay keeps only for the bodies its zombies' script ports",
     ),
+    region("sprays", 0x21E, 2),
     region("save count", 0x220, 2),
     region("position", 0x222, 6),
     // The new game's `DWORD_0098e9c4 = DWORD_0099c8a8 & 1`, and
@@ -277,6 +278,7 @@ pub fn build(game: &GameState, record: Option<&[u8]>) -> [u8; IMAGE_LEN] {
     image[0x219] = game.re2_equip_slot();
     put(&mut image, 0x21A, &player.health.to_le_bytes());
     put(&mut image, 0x21C, &re2.kills.to_le_bytes());
+    put(&mut image, 0x21E, &re2.sprays.to_le_bytes());
     put(&mut image, 0x220, &game.re2_save_count().to_le_bytes());
     // The extras word, as the status screen's Konami code left it (the new
     // game's bits from the clear records aren't kept).
@@ -492,6 +494,7 @@ mod tests {
         game.re2.vars[29] = 0xCE7F;
         game.re2.vars[32] = 1;
         game.re2.kills = 12;
+        game.re2.sprays = 3;
         game.re2.clears = 1;
         game.re2.extreme_level = 5;
         game.play_timer_frozen = false;
@@ -509,6 +512,7 @@ mod tests {
         assert_eq!(u16_at(&image, 0x21A), 150);
         assert_eq!(u16_at(&image, 0x212), 5);
         assert_eq!(u16_at(&image, 0x21C), 12);
+        assert_eq!(u16_at(&image, 0x21E), 3);
         assert_eq!(image[0x6DE], 1);
         assert_eq!(u16_at(&image, 0x220), 3);
         assert_eq!(image[0x222..0x228], [0x58, 0xD0, 0xF8, 0xF8, 0x94, 0xF8]);
@@ -637,14 +641,14 @@ mod tests {
         let bytes = cut.re2.as_mut().unwrap();
         bytes.truncate(bytes.len() - 3);
         assert!(saved_state(&cut).is_err());
-        // The layouts from before Extreme Battle's stage times, and from
-        // before the counts ahead of them, still apply.
+        // The layouts from before the sprays' count, from before Extreme
+        // Battle's stage times and from before the counts ahead of them still
+        // apply.
         let mut older = file;
-        let bytes = older.re2.as_mut().unwrap();
-        bytes.truncate(bytes.len() - 12);
-        assert!(saved_state(&older).is_ok());
-        let bytes = older.re2.as_mut().unwrap();
-        bytes.truncate(bytes.len() - 5);
-        assert!(saved_state(&older).is_ok());
+        for since in [2, 12, 5] {
+            let bytes = older.re2.as_mut().unwrap();
+            bytes.truncate(bytes.len() - since);
+            assert!(saved_state(&older).is_ok(), "{since} bytes less");
+        }
     }
 }

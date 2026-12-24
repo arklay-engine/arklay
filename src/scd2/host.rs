@@ -417,6 +417,9 @@ pub struct Re2State {
     pub saves_high: u8,
     /// The zombies killed (`0x98E9B8`): `Em10_Die` counts each body once.
     pub kills: u16,
+    /// The first aid sprays used (`0x98E9BA`, `St_com_use_equip`): the
+    /// results take 15 off a score for each.
+    pub sprays: u16,
     /// The clears before this game (`0x98EE7A`), which the next scenario's
     /// game takes from the cleared one's (`FUN_004b73c0`).
     pub clears: u8,
@@ -647,6 +650,25 @@ pub struct Character {
     pub dir_spl: u16,
 }
 
+impl Character {
+    /// Where the head is for who looks at it: part `Neck_no`'s `Workm`, as a
+    /// shot and a partner's list have it. `Player_move` runs after the enemies
+    /// and before the draw (`Game_loop`, `0x4BF810`), so its `Pl_neck` and
+    /// `Rot_neck` find it where the last draw left it, not where the body's
+    /// run has put it since. A roach's hangs on the player's parts. A script
+    /// character's is [`crate::player2::Neck::workm`].
+    pub(crate) fn neck_place(&self) -> Option<[i32; 3]> {
+        let neck = &self.work.neck;
+        let drawn = match &self.zombie {
+            Some(zombie) if self.id != crate::zombie2::ROACH_ID => {
+                zombie.shot_part(zombie.neck_no(self.id, self.work.kind))
+            }
+            _ => None,
+        };
+        drawn.or(neck.workm).or(neck.position)
+    }
+}
+
 /// Which meshes and textures a character's parts draw, where its init and its
 /// call by `Id` in `_Spl` change them: Marvin's arms with the fade between his
 /// two sets, the hand that holds a gun, and the parts with blood on them.
@@ -697,22 +719,6 @@ pub struct VoiceLine {
     pub ended: bool,
 }
 
-impl Character {
-    /// `Neck_no`'s `Workm.t` for whoever looks at the body. `Player_move` runs
-    /// after the enemies and before the draw (`Game_loop`, `0x4BF810`), so its
-    /// `Pl_neck` and `Rot_neck` find a G form's neck where the last draw left
-    /// it, not where the body's run has put it since.
-    fn neck_place(&self) -> Option<[i32; 3]> {
-        use crate::zombie2::{G1_ID, G2_ID, G3_ID};
-        match &self.zombie {
-            Some(zombie) if matches!(self.id, G1_ID | G2_ID | G3_ID) => {
-                zombie.shot_part(zombie.neck_no(self.id, self.work.kind))
-            }
-            _ => self.work.neck.position,
-        }
-    }
-}
-
 /// The enemy slots' characters. A save doesn't hold them: the room's scripts
 /// make them again.
 #[derive(Debug, Clone, Default)]
@@ -752,7 +758,9 @@ pub fn start_in(bytes: &[u8]) -> Option<(u8, u32)> {
 }
 
 /// The bytes of [`Re2State::to_save_bytes`].
-const SAVE_LEN: usize = SAVE_LEN_NO_EX_TIMES + 12;
+const SAVE_LEN: usize = SAVE_LEN_NO_SPRAYS + 2;
+/// A save from before the sprays' count.
+const SAVE_LEN_NO_SPRAYS: usize = SAVE_LEN_NO_EX_TIMES + 12;
 /// A save from before Extreme Battle's stage times.
 const SAVE_LEN_NO_EX_TIMES: usize = SAVE_LEN_NO_COUNTS + 5;
 /// A save from before the kills, the clears and `nExtremeLv`.
@@ -1389,6 +1397,7 @@ impl Default for Re2State {
             save_place: 0,
             saves_high: 0,
             kills: 0,
+            sprays: 0,
             clears: 0,
             extreme_level: 0,
             volumes: None,
@@ -1481,6 +1490,7 @@ impl Re2State {
         for time in self.ex_times {
             out.extend_from_slice(&time.to_le_bytes());
         }
+        out.extend_from_slice(&self.sprays.to_le_bytes());
         out
     }
 
@@ -1574,6 +1584,7 @@ impl Re2State {
     /// Restore [`Self::to_save_bytes`]; `None` for bytes of another length.
     pub fn load_save_bytes(&mut self, bytes: &[u8]) -> Option<()> {
         if bytes.len() != SAVE_LEN
+            && bytes.len() != SAVE_LEN_NO_SPRAYS
             && bytes.len() != SAVE_LEN_NO_EX_TIMES
             && bytes.len() != SAVE_LEN_NO_COUNTS
             && bytes.len() != SAVE_LEN_NO_EXTRAS
@@ -1691,11 +1702,18 @@ impl Re2State {
             self.extreme_level = 0;
         }
         // A save from before them has no stage's time.
-        let times = bytes.get(SAVE_LEN_NO_EX_TIMES..SAVE_LEN).unwrap_or(&[]);
+        let times = bytes
+            .get(SAVE_LEN_NO_EX_TIMES..SAVE_LEN_NO_SPRAYS)
+            .unwrap_or(&[]);
         self.ex_times = [0; 3];
         for (time, raw) in self.ex_times.iter_mut().zip(times.as_chunks::<4>().0) {
             *time = u32::from_le_bytes(*raw);
         }
+        // A save from before it has used none.
+        self.sprays = match bytes.get(SAVE_LEN_NO_SPRAYS..) {
+            Some(&[low, high]) => u16::from_le_bytes([low, high]),
+            _ => 0,
+        };
         Some(())
     }
 
@@ -2441,6 +2459,14 @@ impl Re2State {
                 continue;
             };
             let Some(zombie) = character.zombie.as_mut() else {
+                // Part `Neck_no` as the draw left it: a script or an object
+                // may have moved the body since its routine placed the head.
+                if character.be_flg & 1 != 0 {
+                    let work = &mut character.work;
+                    let neck = (work.neck.joint).map_or(crate::player2::NECK_JOINT, usize::from);
+                    let part = work.parts.get(neck).copied().flatten();
+                    work.neck.workm = part.map(|part| part.t).or(work.neck.position);
+                }
                 continue;
             };
             // The draw pass ends a body's turn with `Old_x` to `Old_z`,
@@ -5321,8 +5347,9 @@ pub(crate) fn become_zombie(character: &mut Character, slot: u8) {
     zombie.set_sight_turn(character.work.root_turn);
     // And its `Cdir_x` and `Cdir_z` are what a script left there.
     zombie.tilt = character.work.tilt.map(|axis| axis as u16);
-    // Its parts are where the last draw left them.
-    zombie.take_draw(&character.work.parts);
+    // Its init leaves `M` and the parts' `Workm` as the last draw had them.
+    let own = crate::character2::own_matrix(character);
+    zombie.take_draw(&character.work.parts, own.m, own.t);
     character.zombie = Some(zombie);
     character.body.radius = 0x1C2;
 }
@@ -6309,8 +6336,109 @@ mod tests {
             let necks = game.re2.neck_targets();
             necks.iter().find(|neck| neck.index == 4).unwrap().neck
         };
-        assert_eq!(drawn(0), [300, -1500, 0]);
+        assert_eq!(drawn(0), [20000; 3], "on the body where the draw has it");
         assert_eq!(drawn(1 << 8), [-2884, -200, -281]);
+    }
+
+    /// An enemy no draw has had yet is looked at where a shot at it looks:
+    /// the parts' setup leaves 0 in every `Workm`.
+    #[test]
+    fn an_undrawn_enemys_head_is_where_the_parts_setup_leaves_it() {
+        let mut game = GameState::default();
+        spawn_character(&mut game, 0x1F, 255);
+        let character = game.re2.characters.0[0].as_deref_mut().unwrap();
+        character.work.neck.position = Some([700, -1500, 300]);
+        assert!(character.zombie.as_ref().unwrap().drawn.is_empty());
+        assert_eq!(game.re2.necks()[2], Some([0; 3]));
+        assert_eq!(game.re2.neck_targets()[0].neck, [0; 3]);
+    }
+
+    /// `Player_move` comes before the draw, so a scene character's head is
+    /// where the last draw left it, not on the body its routine has just moved.
+    /// `Op_PartsSort05` has composed a Claire's this tick, before the pushes.
+    #[test]
+    fn a_scene_characters_head_is_the_last_draws() {
+        for (id, seen) in [(0x48, 1000), (0x51, 3000)] {
+            let mut game = GameState::default();
+            spawn_character(&mut game, id, 255);
+            let head = |game: &mut GameState, x: i32| {
+                let character = game.re2.characters.0[0].as_deref_mut().unwrap();
+                character.be_flg |= 1;
+                character.body.pos = [x, 0, 0];
+                character.work.neck.position = Some([x, -1500, 0]);
+            };
+            head(&mut game, 1000);
+            game.re2.tick_parts_down(None);
+            head(&mut game, 3000);
+            let mut character = game.re2.characters.0[0].take().unwrap();
+            crate::character2::spl_oba_ck_em(&game, &mut character, [3000, 0, 0]);
+            game.re2.characters.0[0] = Some(character);
+            assert_eq!(game.re2.necks()[2], Some([seen, -1500, 0]), "{id:#x}");
+            assert_eq!(game.re2.neck_targets()[0].neck, [seen, -1500, 0]);
+            game.re2.tick_parts_down(None);
+            assert_eq!(game.re2.necks()[2], Some([3000, -1500, 0]), "{id:#x}");
+            // A stopped draw takes the parts to where a script has put the body.
+            let character = game.re2.characters.0[0].as_deref_mut().unwrap();
+            let part = crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [5000, -1500, 0],
+            };
+            character.work.parts = vec![Some(part); 9];
+            game.re2.tick_parts_down(None);
+            assert_eq!(game.re2.necks()[2], Some([5000, -1500, 0]), "{id:#x}");
+        }
+    }
+
+    /// A character a script makes a zombie's (room 202's Marvin) is the same
+    /// work: its head is where the last draw had it until the next.
+    #[test]
+    fn a_character_made_a_zombie_keeps_its_drawn_head() {
+        let mut game = GameState::default();
+        spawn_character(&mut game, 0x4A, 255);
+        let character = game.re2.characters.0[0].as_deref_mut().unwrap();
+        character.work.parts = vec![
+            Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [1000, -1500, 0],
+            });
+            9
+        ];
+        let turn = crate::player2::rot_matrix([0, 0x400, 0]);
+        character.work.drawn_turn = Some(turn);
+        character.id = 0x1F;
+        become_zombie(character, 0);
+        assert_eq!(crate::character2::own_matrix(character).m, turn);
+        assert_eq!(game.re2.necks()[2], Some([1000, -1500, 0]));
+    }
+
+    /// The player's head turns to part `Neck_no` of any enemy (its init's:
+    /// a vine's 0, G's second form's 3) as the last draw left it, not as its
+    /// move of this tick has it: with none kept for them the head aimed at
+    /// nothing, as at room 60E's vines and room 500's G.
+    #[test]
+    fn a_head_is_looked_for_on_the_part_its_init_names() {
+        use crate::zombie2::{ALLIGATOR_ID, G2_ID, VINE_ID};
+        for (id, part) in [(0x1F, 8), (VINE_ID, 0), (G2_ID, 3), (ALLIGATOR_ID, 6)] {
+            let mut game = GameState::default();
+            spawn_character(&mut game, 0x1F, 255);
+            let character = game.re2.characters.0[0].as_deref_mut().unwrap();
+            character.id = id;
+            let zombie = character.zombie.as_mut().unwrap();
+            zombie.drawn = (0..9)
+                .map(|part| {
+                    Some(crate::player2::Matrix {
+                        m: crate::player2::rot_matrix([0; 3]),
+                        t: [part * 100, -1500, 0],
+                    })
+                })
+                .collect();
+            zombie.keep_draw();
+            // This tick's run has moved it on.
+            zombie.drawn = vec![None; 9];
+            let at = [part * 100, -1500, 0];
+            assert_eq!(game.re2.necks()[2], Some(at), "id {id:#x}");
+            assert_eq!(game.re2.neck_targets()[0].neck, at, "id {id:#x}");
+        }
     }
 
     /// The draw composes a body's parts where a script has just put it, run
@@ -11615,6 +11743,25 @@ mod tests {
         assert_eq!(old.saves_high, 0);
         assert_eq!(saves_high_in(&bytes), 2);
         assert_eq!(saves_high_in(&bytes[..SAVE_LEN_NO_SAVES_HIGH]), 0);
+    }
+
+    #[test]
+    fn the_sprays_count_survives_a_save() {
+        let state = Re2State {
+            sprays: 0x102,
+            ex_times: [61, 125, 7],
+            ..Default::default()
+        };
+        let bytes = state.to_save_bytes();
+        assert_eq!(bytes.len(), SAVE_LEN);
+        let mut loaded = Re2State::default();
+        loaded.load_save_bytes(&bytes).unwrap();
+        assert_eq!(loaded.sprays, 0x102);
+        // A save from before it keeps the rest, and has used none.
+        loaded
+            .load_save_bytes(&bytes[..SAVE_LEN_NO_SPRAYS])
+            .unwrap();
+        assert_eq!((loaded.sprays, loaded.ex_times), (0, [61, 125, 7]));
     }
 
     #[test]

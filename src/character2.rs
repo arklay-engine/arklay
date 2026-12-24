@@ -3277,7 +3277,7 @@ fn spl_after_routine(game: &mut GameState, character: &mut Character, slot: usiz
 /// `Player_move`, a character that lands on the player is pushed off it, and
 /// the player's own push then finds no body there: room 404's thrown Annette
 /// (`main_18`) lands beside Ada.
-fn spl_oba_ck_em(game: &GameState, character: &mut Character, old: [i32; 3]) {
+pub(crate) fn spl_oba_ck_em(game: &GameState, character: &mut Character, old: [i32; 3]) {
     let height = player2::character_height(character.id);
     let width = character.body.radius as u16;
     let pos = character.body.pos;
@@ -3291,6 +3291,11 @@ fn spl_oba_ck_em(game: &GameState, character: &mut Character, old: [i32; 3]) {
     };
     let mut bodies = vec![player_oba(game)];
     bodies.extend(slot_bodies(game));
+    // `Op_PartsSort05` has made the head's `Workm` this tick.
+    if hair_of(character.id, game) == Some(Hair::Ponytail) {
+        character.work.neck.workm = character.work.neck.position;
+    }
+    character.work.neck.body = Some(pos);
     for other in &bodies {
         crate::zombie2::oba_hit(
             other,
@@ -3300,6 +3305,9 @@ fn spl_oba_ck_em(game: &GameState, character: &mut Character, old: [i32; 3]) {
             Some(old),
         );
     }
+    // The draw after the pushes leaves the head's `Workm` on the pushed body,
+    // where her `Spl_enemy_ck` looks from on the next tick.
+    player2::follow_pushes(&mut character.work, character.body.pos);
 }
 
 /// `_Spl`'s `Sca_ck_em` (`0x4CC730`), after its routine. A `Be_flg` with 8
@@ -3329,8 +3337,10 @@ fn spl_sca_ck_em(room: &RoomState, character: &mut Character) {
     // whose bit no wall there has, so its scene can stand the body inside one.
     let floor = character.work.floor;
     let resolved = crate::sca::resolve_on_floor(sca, mask, prev, body.pos, body.radius, floor);
+    character.work.neck.body = Some(body.pos);
     body.pos = resolved.pos;
     body.collision_mirror = [body.pos[0], body.pos[2]];
+    player2::follow_pushes(&mut character.work, resolved.pos);
     // `Sca_hit_slope` (`0x4E24C0`) writes the checked work's `nFloor`: a
     // partner walking a slope steps hers with the height, as room 409's ramp
     // shows (the trace's `spc`).
@@ -7604,7 +7614,14 @@ pub(crate) mod tests {
             character.be_flg = be_flg;
             character.body.pos = [-17950, 0, -24000];
             character.body.collision_mirror = [-17950, -24000];
+            character.work.neck.position = Some([-17900, -1500, -24100]);
             spl_sca_ck_em(&room, &mut character);
+            // The head is on the body where the wall leaves it, for who looks
+            // from it or at it before the next draw: room 405's Ada, who
+            // slides along a wall as a zombie comes into her sight.
+            let [x, y, z] = character.body.pos;
+            let head = character.work.neck.position;
+            assert_eq!(head, Some([x + 50, y - 1500, z - 100]));
             (character.body.pos, character.body.collision_mirror)
         };
         let (pushed, _) = placed(1);
@@ -9225,8 +9242,11 @@ pub(crate) mod tests {
         character.id = 0x50;
         character.model = 0x50;
         character.partner = None;
+        character.work.neck.position = Some([0, -1500, 0]);
         spl_after_routine(&mut game, &mut character, 0, [0; 3]);
         assert!(character.body.pos[0] > 0, "{:?}", character.body.pos);
+        let head = [character.body.pos[0], -1500, character.body.pos[2]];
+        assert_eq!(character.work.neck.position, Some(head));
         game.re2.characters.0 = vec![Some(Box::new(character))];
         oba_ck_em2(&mut game, &mut player, at);
         assert_eq!(player.pos, [-400, 0, 0]);

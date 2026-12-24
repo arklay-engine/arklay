@@ -1791,6 +1791,19 @@ impl Zombie {
         self.drawn_at_rest = self.drawn.is_empty();
     }
 
+    /// The last draw of the body was as the scene character it was until now,
+    /// whose `M` it left `turn`ed.
+    pub(crate) fn take_draw(
+        &mut self,
+        parts: &[Option<player2::Matrix>],
+        turn: [[i16; 3]; 3],
+        pos: [i32; 3],
+    ) {
+        self.drawn = parts.to_vec();
+        self.pose_tree.place(turn, pos);
+        self.keep_draw();
+    }
+
     /// Where the last draw had the parts of a body it drew at rest. A part's
     /// own place on the skeleton is left out: 0 for a vine's and a young
     /// spider's part 0, 100 up for an embryo's, 1700 to 2900 up for a
@@ -1799,13 +1812,6 @@ impl Zombie {
         let t = self.old_drawn.filter(|_| self.drawn_at_rest)?;
         let m = self.pose_tree.turn();
         Some(player2::Matrix { m, t })
-    }
-
-    /// The body was another kind's until now: its parts' `Workm` stay as that
-    /// one's last draw left them.
-    pub(crate) fn take_draw(&mut self, parts: &[Option<player2::Matrix>]) {
-        self.drawn = parts.to_vec();
-        self.keep_draw();
     }
 
     /// A part's `Workm.t` as the player's aim and shots and a partner's list

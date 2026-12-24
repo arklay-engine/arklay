@@ -3069,9 +3069,7 @@ fn re2_clear(game: &game::GameState, special: u8) -> crate::result2::Clear {
         hard: re2.hard_mode,
         seconds,
         saves: u32::from(game.re2_save_count()),
-        // The sprays count (`0x98E9BA`) isn't kept
-        // (oracle/re2-deviations.md).
-        third: 0,
+        sprays: re2.sprays,
         item_9c: re2.flag(8, 0x9C),
         zapping: [re2.banks[29][0], re2.banks[29][1]],
         clears: re2.clears,
@@ -6524,6 +6522,7 @@ impl GameSession {
         (self.room_frozen() && self.re2_save != Some(Re2Save::Screen))
             || (self.game.re2_result.as_ref()).is_some_and(|result| result.started())
             || self.re2_item_window_runs()
+            || self.game.re2_computer.is_some()
             || self.re2_exb_opening.is_some()
     }
 
@@ -7689,12 +7688,13 @@ impl GameSession {
     /// `WinMain`'s count on the play clock after a frame's `Psx_main`
     /// ([`game::GameState::step_re2_play_clock`]), by the rate the frame leaves
     /// in `BYTE_0098F07A`: `Status` (`0x501BD0`) sets 0, 60 frames a
-    /// second, as it starts and `St_exit` 2 as it ends, and `Door_move`
-    /// (`0x450120`) sets 0 on its first pass and `Door_exit` 2, and Extreme
-    /// Battle's opening 0 on its first (`0x446DDF`) and 2 on its last
+    /// second, as it starts and `St_exit` 2 as it ends, `Door_move`
+    /// (`0x450120`) sets 0 on its first pass and `Door_exit` 2, the
+    /// computer's `Computer_init` 0 (`0x4D1D86`) and `Computer_exit` 2, and
+    /// Extreme Battle's opening 0 on its first (`0x446DDF`) and 2 on its last
     /// (`0x44709A`). Two enemies' ends slow it
-    /// ([`crate::scd2::host::Re2State::slow_frames`]). The original's other
-    /// writers of the rate (the computer, the results) are not followed here.
+    /// ([`crate::scd2::host::Re2State::slow_frames`]). The results' own rate
+    /// (`Result_init`) is not followed here: the clock is read by then.
     fn step_re2_play_clock(&mut self) {
         // A host overlay's ticks are arklay's own: the game's frames stand.
         if !self.game.is_re2_room || self.host_overlay() {
@@ -7728,7 +7728,8 @@ impl GameSession {
             .transition
             .as_ref()
             .is_some_and(|session| session.transition.re2_door_moves());
-        let fast = status || door || self.re2_exb_opening.is_some();
+        let computer = self.game.re2_computer.is_some();
+        let fast = status || door || computer || self.re2_exb_opening.is_some();
         // `Config_set_data` (`0x44AE0D`) and `Cardaccess_init` (`0x4C6CA4`)
         // set play's as their screens start, and `Result_init` the screens'.
         let written = self.re2_config.is_some_and(re2_config::Re2Config::started)
@@ -10181,10 +10182,11 @@ impl GameSession {
 
     /// A `Game_loop` pass under `fg_stop` outside the room's own tick:
     /// `Cut_check(0)` moves the live cut where the tick before left the player
-    /// in another zone, and each enemy does its `Root_ck`, which counts its
-    /// turn on. The frame's draw pass and effects
-    /// ([`GameSession::re2_stopped_frame_draw`]) still run under the cut on
-    /// screen; [`show_re2_live_cut`] then stands for the frame's `Swap_Cbuff`.
+    /// in another zone, each enemy does its `Root_ck`, which counts its turn
+    /// on, and the player is pushed ([`push_re2_player_stopped`]). The
+    /// frame's draw pass and effects ([`GameSession::re2_stopped_frame_draw`])
+    /// still run under the cut on screen; [`show_re2_live_cut`] then stands
+    /// for the frame's `Swap_Cbuff`.
     fn re2_stopped_enemy_pass(&mut self, pack: &Pack) {
         if self.begin_re2_stopped_pass() {
             // The window's last pass closes a drawer ahead of `Cut_check`: its
@@ -10201,6 +10203,7 @@ impl GameSession {
                 &mut self.npc_models,
                 Some(&mut self.enemy_lua),
             );
+            push_re2_player_stopped(&self.loaded.room, &mut self.game, &mut self.player);
         }
     }
 
@@ -24283,6 +24286,72 @@ fn re2_room_load_frames(id: crate::state::RoomId) -> u8 {
     if (id.stage, id.room) == (3, 1) { 8 } else { 4 }
 }
 
+/// `Sca_ck_em` on the player on a pass outside the room's own tick: out of
+/// the walls from `old`, `Atd[0]` with them, unless [`re2_walls_skipped`].
+fn sca_ck_re2_player(
+    room: &RoomState,
+    game: &mut game::GameState,
+    player: &mut player::PlayerState,
+    old: [i32; 3],
+) {
+    if re2_walls_skipped(game) {
+        return;
+    }
+    let Some(sca) = room.sca.as_ref() else {
+        return;
+    };
+    let pushed = player.pos;
+    let work = &mut game.re2.player;
+    let resolved = crate::sca::resolve_on_floor(
+        sca,
+        crate::sca::PLAYER_MASK,
+        old,
+        pushed,
+        player.radius,
+        work.floor,
+    );
+    if let Some(floor) = resolved.floor {
+        work.floor = floor;
+    }
+    work.sca_hit = resolved.hit;
+    // `Sca_ck_em` pushes `Atd[0]` itself.
+    if let Some(atd) = &mut work.atd {
+        atd.at[0] += resolved.pos[0] - pushed[0];
+        atd.at[2] += resolved.pos[2] - pushed[2];
+    }
+    player.pos = resolved.pos;
+}
+
+/// The player's part of a pass under `fg_stop` outside the room's own tick:
+/// `Player_move` returns at once, but `Oba_ck_em2` and `Sca_ck_em` still run,
+/// so a player whom one push leaves partly in a wall is pushed on (room 617's
+/// magnum rounds on Leon A's whole game: a unit a tick while the get-item
+/// window opens).
+fn push_re2_player_stopped(
+    room: &RoomState,
+    game: &mut game::GameState,
+    player: &mut player::PlayerState,
+) {
+    crate::character2::oba_ck_em2_unmoved(game, player);
+    if game.re2.player.kind & crate::player2::KIND_NOT_MOVED != 0 {
+        return;
+    }
+    game.re2.player.sca_hit = false;
+    let pushed = player.pos;
+    if !game.re2.player.climbing() {
+        let [old_x, old_z] = player.collision_mirror;
+        sca_ck_re2_player(room, game, player, [old_x, pushed[1], old_z]);
+    }
+    player.collision_mirror = [player.pos[0], player.pos[2]];
+    let work = &mut game.re2.player;
+    work.base[0] = work.base[0].wrapping_add((player.pos[0] - pushed[0]) as i16);
+    work.base[2] = work.base[2].wrapping_add((player.pos[2] - pushed[2]) as i16);
+    crate::player2::follow_pushes(work, player.pos);
+    if let Some(entity) = game.entities.first_mut() {
+        entity.pos = player.pos;
+    }
+}
+
 /// A start's last stopped pass, before its first live tick: `Game_loop` runs
 /// `Player_move`, `Oba_ck_em2`, `Sca_ck_em` and `Sce_at` on every pass, and
 /// under the load's `fg_stop` the move returns at once but the pushes and the
@@ -24336,30 +24405,7 @@ pub(crate) fn settle_re2_start(
     if game.re2.player.kind & crate::player2::KIND_NOT_MOVED == 0 {
         crate::character2::oba_ck_em2(game, player, old);
         game.re2.player.oba_ran = false;
-        if !re2_walls_skipped(game)
-            && let Some(sca) = room.sca.as_ref()
-        {
-            let pushed = player.pos;
-            let work = &mut game.re2.player;
-            let resolved = crate::sca::resolve_on_floor(
-                sca,
-                crate::sca::PLAYER_MASK,
-                old,
-                pushed,
-                player.radius,
-                work.floor,
-            );
-            if let Some(floor) = resolved.floor {
-                work.floor = floor;
-            }
-            work.sca_hit = resolved.hit;
-            // `Sca_ck_em` pushes `Atd[0]` itself.
-            if let Some(atd) = &mut work.atd {
-                atd.at[0] += resolved.pos[0] - pushed[0];
-                atd.at[2] += resolved.pos[2] - pushed[2];
-            }
-            player.pos = resolved.pos;
-        }
+        sca_ck_re2_player(room, game, player, old);
         walled = player.pos;
     }
     game.re2_stopped_area_pass(player.pos, player.angle);
@@ -33267,6 +33313,52 @@ mod tests {
         session.game.re2.player.on_object = Some(0);
         session.push_re2_start_out_of_walls();
         assert_eq!(session.player.pos, start);
+    }
+
+    /// A pass under `fg_stop` outside the room's tick (the get-item window's
+    /// and the status screen's opens, a screen's return) still runs
+    /// `Oba_ck_em2` and `Sca_ck_em` on the player, whose head and `Atd[0]`
+    /// follow; not on one whose `Type` has 0x8000.
+    #[test]
+    fn re2_a_stopped_pass_pushes_the_player_out_of_a_wall() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.loaded.room.sca = Some(crate::state::Sca {
+            records: vec![crate::state::ScaRect {
+                x: 1000,
+                z: 1000,
+                width: 1000,
+                depth: 1000,
+                id: crate::sca::PLAYER_MASK,
+                kind: 0xF,
+                floor: 1,
+            }],
+            ..Default::default()
+        });
+        let start = [1100, 0, 1500];
+        session.player.pos = start;
+        session.player.collision_mirror = [start[0], start[2]];
+        session.game.entities[0].pos = start;
+        let work = &mut session.game.re2.player;
+        work.neck.position = Some([1100, -1500, 1500]);
+        work.neck.body = Some(start);
+        work.kind |= crate::player2::KIND_NOT_MOVED;
+        session.re2_stopped_enemy_pass(&pack);
+        assert_eq!(session.player.pos, start, "`Game_loop` skips the player");
+        session.game.re2.player.kind &= !crate::player2::KIND_NOT_MOVED;
+        session.re2_stopped_enemy_pass(&pack);
+        let pushed = session.player.pos;
+        assert!(pushed[0] < 1000, "out of the box's -x face: {pushed:?}");
+        assert_eq!([pushed[1], pushed[2]], [0, 1500]);
+        assert_eq!(session.game.entities[0].pos, pushed);
+        assert_eq!(session.player.collision_mirror, [pushed[0], pushed[2]]);
+        let by = pushed[0] - start[0];
+        let work = &session.game.re2.player;
+        assert!(work.sca_hit, "`Sca_info` is written");
+        assert_eq!(work.neck.position, Some([1100 + by, -1500, 1500]));
+        assert_eq!(work.atd.map(|atd| atd.at[0]), Some(pushed[0]));
     }
 
     /// `pl_mv_08` raises `Be_flg & 4` as the climb starts and `& 8` only on
@@ -60404,6 +60496,86 @@ proc main_00 { evt_end(0); }",
         *game.re2.fg_stop_mut() = 0x8000_0000;
         re2_return_player_move(game, &mut session.player);
         assert_eq!(game.re2.player.poison_timer, 22);
+    }
+
+    /// The get-item window's last pass is any screen's return: `Player_move`,
+    /// whose look is from where the player stands, and then the pushes. The
+    /// character is in view from where the wall leaves the player and behind
+    /// where it found them.
+    #[test]
+    fn the_get_item_windows_close_looks_before_the_player_is_pushed() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let closed = |x: i32| {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.loaded.player_assets = Some(synthetic_player_assets());
+            let start = [x, 0, 1500];
+            session.player.pos = start;
+            session.player.angle = 0;
+            session.player.collision_mirror = [start[0], start[2]];
+            session.game.entities[0].pos = start;
+            session.loaded.room.sca = Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: 1000,
+                    z: 1000,
+                    width: 1000,
+                    depth: 1000,
+                    id: crate::sca::PLAYER_MASK,
+                    kind: 0xF,
+                    floor: 1,
+                }],
+                ..Default::default()
+            });
+            re2_open_item_window(&mut session);
+            let window = session.game.re2_item_get.as_mut().unwrap();
+            window.phase = game::Re2ItemGetPhase::Close;
+            window.ticks = 9;
+            let place = [0, 0, 0x48, 0, 0, 0, 0, 0, 255, 100, 0, 2400, 0, 0, 0];
+            crate::scd2::vm::Host::exec(
+                &mut crate::scd2::host::GameHost {
+                    game: &mut session.game,
+                },
+                0,
+                crate::scd2::opcode::lookup(0x44).unwrap(),
+                &place,
+            );
+            session.game.re2.player.neck.wait = 0;
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert!(session.game.re2_item_get.is_none());
+            assert_eq!(session.game.re2.player.neck.wait, 45, "it looked");
+            (session.player.pos[0], session.game.re2.player.neck.target)
+        };
+        let (pushed, target) = closed(1100);
+        assert!(pushed < 1000, "out of the wall: {pushed}");
+        assert_eq!(target, None);
+        assert_eq!(closed(pushed), (pushed, Some(2)));
+    }
+
+    /// `Computer_init` sets 60 frames a second and `Computer_exit` play's 30:
+    /// the clock counts one sixtieth for each of the computer's frames, and
+    /// the loop ticks at their rate (room 200's, 672 ticks on Leon A's whole
+    /// game, took 11 seconds off the results' time).
+    #[test]
+    fn re2_the_computer_runs_and_counts_at_60_frames_a_second() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.set_re2_play_clock(3, 10);
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 12));
+        assert_eq!(session.tick_interval(), TICK_MS);
+        session.game.re2_computer = Some(crate::game::computer2::Computer::new(
+            0xF0,
+            crate::game::computer2::test_strings(),
+        ));
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 13));
+        assert_eq!(session.tick_interval(), UI_TICK_MS);
+        session.game.re2_computer = None;
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 15));
     }
 
     /// Game mode 3's `Player_move` is whole after every screen and after the

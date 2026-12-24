@@ -521,12 +521,15 @@ pub fn recipe(item: u8, target: u8) -> Option<Recipe> {
         .find(|recipe| recipe.item == item && recipe.target == target)
 }
 
+/// The one heal the results count ([`crate::scd2::host::Re2State::sprays`]).
+const FIRST_AID_SPRAY: u8 = 0x23;
+
 /// USE's heals (`0x4F8878`): the share of the maximum life each restores, as
 /// a right shift (`None` restores none), and the panel mode it starts.
 fn heal(item: u8) -> Option<(Option<u8>, u8)> {
     Some(match item {
-        // The first aid spray (it also counts the sprays, `0x98E9BA`).
-        0x23 => (Some(0), 1),
+        // The first aid spray, which USE counts too.
+        FIRST_AID_SPRAY => (Some(0), 1),
         0x26 => (Some(2), 1),
         // The blue herb only cures.
         0x28 => (None, 2),
@@ -1399,6 +1402,9 @@ impl GameState {
             }
             0 => {
                 if let Some((share, mode)) = heal(item) {
+                    if item == FIRST_AID_SPRAY {
+                        self.re2.sprays = self.re2.sprays.wrapping_add(1);
+                    }
                     let max = super::RE2_MAX_HEALTH;
                     page.amount = share.map_or(0, |shift| max >> shift);
                     page.panel.mode = mode;
