@@ -301,7 +301,8 @@ ticks = 2400
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,scene,res,rest,rfade,rmus"
 frames = [360, 2399]
 frame_stride = 8
-frame_max_mean = 1.6
+# 0.05 measured
+frame_max_mean = 0.1
 requires = ["pl[0] == 12", "res", "clk[1] == 29"]
 expect = "match"
 record = "--flag 0:28 --flag 1:6 --flag 1:4 --var 32:12 --var 35:390 --warp 11C:15742:0:9841:2432:4 --warp-from 109 --give 0:2:18 --give 1:7:5 --give 2:5:8 --give 3:20:150 --give 4:21:15 --give 5:22:8 --give 6:43:1 --give 7:43:1 --life 200"
@@ -327,6 +328,48 @@ requires = ["pl[0] == 13", "zm2.life == 46", "p.hp == 220"]
 expect = "match"
 record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:40 --warp 30B:-16053:0:-4487:1008:2 --warp-from 303 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
 
+# Room 302, TO-FU: the sewer's passage from 30B's door 2.
+[[run]]
+name = "extras_tofu_302"
+room = "302"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_302.lua"
+input = "extras_tofu_302.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.45 measured
+frame_max_mean = 0.6
+requires = ["pl[0] == 13", "p.hp == 272"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:65 --warp 302:-8194:0:4890:893:4 --warp-from 30B --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 21A, TO-FU: the kennel from 302's door 0.
+[[run]]
+name = "extras_tofu_21a"
+room = "21A"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_21a.lua"
+input = "extras_tofu_21a.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.21 measured
+frame_max_mean = 0.3
+requires = ["pl[0] == 13", "zm0.life == 68", "zm1.life == 41", "p.hp == 202"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:90 --warp 21A:-6611:0:-3724:2016:3 --warp-from 302 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
 # Room 219, TO-FU: the car park from the kennel's door 1: the extras' six zombies.
 [[run]]
 name = "extras_tofu_219"
@@ -346,6 +389,174 @@ frame_max_mean = 0.5
 requires = ["pl[0] == 13", "zm0.life == 56", "p.hp == 340"]
 expect = "match"
 record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:115 --warp 219:-6434:0:-12495:968:2 --warp-from 21A --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 216, TO-FU: the passage from the car park's door 0: three dogs.
+[[run]]
+name = "extras_tofu_216"
+room = "216"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_216.lua"
+input = "extras_tofu_216.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.08 measured
+frame_max_mean = 0.2
+requires = ["pl[0] == 13", "zm2.life == 76", "p.hp == 130"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:140 --warp 216:-20700:0:-3700:0:3 --warp-from 219 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 211, TO-FU: the basement's corridor from 216's door 0.
+[[run]]
+name = "extras_tofu_211"
+room = "211"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_211.lua"
+input = "extras_tofu_211.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.14 measured
+frame_max_mean = 0.2
+requires = ["pl[0] == 13", "p.hp == 323"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:165 --warp 211:-26435:0:-25198:3656:11 --warp-from 216 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 20F, TO-FU: the stairs' foot from 211's door 7: three dogs.
+[[run]]
+name = "extras_tofu_20f"
+room = "20F"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_20f.lua"
+input = "extras_tofu_20f.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.17 measured
+frame_max_mean = 0.3
+requires = ["pl[0] == 13", "p.hp == 202"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:190 --warp 20F:-18768:0:-3409:3984:5 --warp-from 211 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 20B, TO-FU: the east office's corridor from 20F's door 0: seven zombies.
+[[run]]
+name = "extras_tofu_20b"
+room = "20B"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_20b.lua"
+input = "extras_tofu_20b.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.13 measured
+frame_max_mean = 0.2
+requires = ["pl[0] == 13", "p.hp == 340"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:215 --warp 20B:-1814:0:-12103:1064:0 --warp-from 20F --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 20A, TO-FU: the east office from 20B's door 0: six zombies.
+[[run]]
+name = "extras_tofu_20a"
+room = "20A"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_20a.lua"
+input = "extras_tofu_20a.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.31 measured
+frame_max_mean = 0.5
+requires = ["pl[0] == 13", "zm3.life == 46", "p.hp == 190"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:240 --warp 20A:-13128:0:-9826:2177:0 --warp-from 20B --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 200, TO-FU: the main hall from the east office's door 0.
+[[run]]
+name = "extras_tofu_200"
+room = "200"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_200.lua"
+input = "extras_tofu_200.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.09 measured
+frame_max_mean = 0.2
+requires = ["pl[0] == 13", "p.hp == 400"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:265 --warp 200:-3010:-1800:-24100:2048:9 --warp-from 20A --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 110, TO-FU: the hall's upper floor from the ladder (200's door 17).
+[[run]]
+name = "extras_tofu_110"
+room = "110"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_110.lua"
+input = "extras_tofu_110.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.46 measured
+frame_max_mean = 0.6
+requires = ["pl[0] == 13", "zm0.life == 58", "p.hp == 160"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:290 --warp 110:-13697:-7200:8942:3224:5 --warp-from 200 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 10F, TO-FU: the waiting room from 110's door 0.
+[[run]]
+name = "extras_tofu_10f"
+room = "10F"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_10f.lua"
+input = "extras_tofu_10f.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.75 measured
+frame_max_mean = 1.0
+requires = ["pl[0] == 13", "p.hp == 160"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:315 --warp 10F:-24013:0:-21286:0:1 --warp-from 110 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
 
 # Room 10A, TO-FU: the east corridor from 10F's door 0: six zombies.
 [[run]]
@@ -367,3 +578,45 @@ frame_max_mean = 0.3
 requires = ["pl[0] == 13", "zm1.life == 53", "p.hp == 130"]
 expect = "match"
 record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:340 --warp 10A:-25854:0:-19443:4016:1 --warp-from 10F --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 109, TO-FU: the helipad's corridor from 10A's door 0.
+[[run]]
+name = "extras_tofu_109"
+room = "109"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_109.lua"
+input = "extras_tofu_109.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1000
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp"
+frames = [360, 999]
+frame_stride = 8
+# 0.06 measured
+frame_max_mean = 0.1
+requires = ["pl[0] == 13", "zm0"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:365 --warp 109:-26505:0:-24896:0:6 --warp-from 10A --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"
+
+# Room 11C, TO-FU: the helipad from 109's door: the goal's scene, to the results.
+[[run]]
+name = "extras_tofu_11c"
+room = "11C"
+player = 0
+character = 0
+sound = false
+setup_script = "extras_tofu_11c.lua"
+input = "extras_tofu_11c.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 2400
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,scene,res,rest,rfade,rmus"
+frames = [360, 2399]
+frame_stride = 8
+# 0.07 measured
+frame_max_mean = 0.1
+requires = ["pl[0] == 13", "res", "clk[1] == 29"]
+expect = "match"
+record = "--flag 0:28 --flag 1:6 --flag 1:4 --flag 0:31 --equip-load 1 --var 32:13 --var 35:390 --warp 11C:15742:0:9841:2432:4 --warp-from 109 --give 0:1:1 --give 1:38:1 --give 2:38:1 --give 3:40:1 --life 400"

@@ -15,7 +15,7 @@ sound = false
 ticks = 18129
 compare_from = 1277
 input = "special_4th_game.txt"
-fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,res,rest,rfade,rmus"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,mapfg,res,rest,rfade,rmus"
 # `Result` runs in `Game_loop`'s place from 17203: his clock, rank and counts, to the last piece of the text.
 late_fields = [17203, "room,rng,res,rest,rfade,rmus"]
 # The vines' `dir` over the load into each room with ivies (205, 207, 110) is what their memory held (oracle/re2-deviations.md, "Plants"); `ignore`
@@ -59,5 +59,64 @@ frame_windows = [
     [17203, 18128, 0.1], # the results
 ]
 requires = ["pl[0] == 12", "res", "clk[1] == 22"]
+expect = "match"
+record = ""
+
+# TO-FU's: he hardly slashes, and runs through every room to the helipad with 146 life of his 400. The boot's film
+# picks Claire's disc here (`fg_status` bit 31 up), so the rooms are its own files and his memory lies differently.
+# Compared from 1317, the tick after `Game_loop`'s first, as HUNK's is from 1277.
+[[run]]
+name = "special_tofu_game"
+ui = "title"
+boot = true
+seed = 0x80000000
+offset = 0
+sound = false
+ticks = 11351
+compare_from = 1317
+input = "special_tofu_game.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,mapfg,res,rest,rfade,rmus"
+# `Result` runs in `Game_loop`'s place from 10425.
+late_fields = [10425, "room,rng,res,rest,rfade,rmus"]
+# The vines' `dir` over the load into 205, 207 and 110, as in HUNK's: their whole rows, for the 18 held ticks of each.
+ignore = [
+    [5677, 5694, "zm3"], [5677, 5694, "zm4"], [5677, 5694, "zm5"], [5677, 5694, "zm6"], [5677, 5694, "zm7"], [5677, 5694, "zm8"], [5677, 5694, "zm9"], [5677, 5694, "zm10"],
+    [6109, 6126, "zm3"], [6109, 6126, "zm4"], [6109, 6126, "zm5"], [6109, 6126, "zm6"], [6109, 6126, "zm7"], [6109, 6126, "zm8"],
+    [7357, 7374, "zm3"], [7357, 7374, "zm4"], [7357, 7374, "zm5"], [7357, 7374, "zm6"], [7357, 7374, "zm7"], [7357, 7374, "zm8"],
+]
+frames = [1316, 11350]
+frame_stride = 32
+# 0.25 measured
+frame_max_mean = 0.35
+# Each room on its own, about 0.1 above what was measured.
+frame_windows = [
+    [1317, 2585, 0.33], # 304
+    [2586, 2859, 0.29], # 303
+    [2860, 2997, 0.37], # 30B
+    [2998, 3300, 0.33], # 302
+    [3301, 3440, 0.28], # 21A
+    [3441, 3636, 0.31], # 219
+    [3637, 3894, 0.2], # 216
+    [3895, 4254, 0.27], # 211
+    [4255, 4475, 0.31], # 20F
+    [4476, 4876, 0.23], # 20B
+    [4877, 4985, 0.33], # 20A
+    [4986, 5209, 0.19], # 200
+    [5210, 5386, 0.37], # 201
+    [5387, 5675, 0.32], # 204
+    [5676, 6107, 1.57], # 205 and 207: the plants (#876)
+    [6108, 6303, 1.36], # 207
+    [6304, 6703, 0.19], # 10C
+    [6704, 7059, 0.24], # 114
+    [7060, 7222, 0.28], # 113
+    [7223, 7355, 0.16], # 112
+    [7356, 7926, 0.25], # 110
+    [7927, 8131, 0.3], # 10F
+    [8132, 8370, 0.18], # 10A
+    [8371, 8749, 0.29], # 109
+    [8750, 10424, 0.16], # 11C
+    [10425, 11350, 0.1], # the results
+]
+requires = ["pl[0] == 13", "res", "clk[1] == 24"]
 expect = "match"
 record = ""
