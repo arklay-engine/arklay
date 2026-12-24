@@ -1096,8 +1096,9 @@ const ALLIGATOR_JAWS: [usize; 2] = [6, 7];
 const NECK_LIMITS: [i32; 2] = [0x200, 0x138];
 /// What `Pl_neck` counts down from.
 const NECK_WAIT: u8 = 0x2D;
-/// Its count when play begins, two `Player_move`s after the static's `0x2D`:
-/// the title's load's (`Set_room`) and `Game_loop`'s step 1's.
+/// Its count when the title's game begins, new or loaded, two `Player_move`s
+/// after the static's `0x2D`: the title's load's (`Set_room`) and
+/// `Game_loop`'s step 1's.
 const NECK_WAIT_AT_START: u8 = NECK_WAIT - 2;
 /// `Player_move`'s `Pl_neck`: how far it looks, and half its field of view.
 const NECK_REACH: u32 = 7000;
@@ -1957,6 +1958,13 @@ impl Work {
         } else {
             self.neck.wait = NECK_WAIT;
         }
+    }
+
+    /// A room started on its own stands for the door of a warp out of a new
+    /// game's first tick, whose load counts the look's wait down once more
+    /// than the title's start does.
+    pub fn start_by_door(&mut self) {
+        self.load_pl_neck();
     }
 
     /// Whether the player is aiming (`pl_mv_05`), which raises `fg_status`'s

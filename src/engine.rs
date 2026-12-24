@@ -3248,6 +3248,7 @@ impl GameSession {
         seed_re2_save_count(&mut game, loaded.re2_vm.is_some());
         seed_new_game_choice(&mut game, options, loaded.re2_vm.is_some());
         apply_pack_setup(pack, &mut game);
+        game.re2.player.start_by_door();
         let mut player_state = player::spawn(id, &loaded.room);
         player_state.pos = [NEW_GAME_POS_X, 0, NEW_GAME_POS_Z];
         player_state.angle = NEW_GAME_ANGLE;
@@ -5431,8 +5432,8 @@ impl GameSession {
             };
             let cues = self.game.tick_re2_item_get(window_input);
             self.play_re2_status_sounds(pack, &cues);
-            if std::mem::take(&mut self.game.re2.player.init_pose) {
-                self.with_re2_player_tick(crate::player2::return_pose);
+            if self.game.re2_item_get.is_none() {
+                self.re2_return_move();
             }
             // The close's frame draws the player after mode 3's `Pl_init`.
             if drawn.is_some() {
@@ -10022,13 +10023,7 @@ impl GameSession {
         // door do: a direction held through the close moves the player a
         // tick later (room 108's status screen on Leon A's route).
         self.game.re2.door_key_stop = true;
-        let moved = re2_return_player_move(&mut self.game, &mut self.player);
-        self.game.re2.player.init_pose = false;
-        if moved {
-            self.with_re2_player_tick(crate::player2::return_pose);
-        } else {
-            self.place_re2_neck(true);
-        }
+        self.re2_return_move();
         if self.game.is_re2_room {
             self.re2_stopped_enemy_pass(pack);
             self.re2_stopped_frame_draw(false);
@@ -10688,6 +10683,14 @@ impl GameSession {
         self.rest_re2_player();
         self.re2_door_neck = false;
         self.with_re2_player_tick(crate::player2::kami_rot05_neck);
+    }
+
+    /// Game mode 3's whole `Player_move` as a screen or the get-item window
+    /// hands the room back.
+    fn re2_return_move(&mut self) {
+        re2_return_player_move(&mut self.game, &mut self.player);
+        self.game.re2.player.init_pose = false;
+        self.with_re2_player_tick(crate::player2::return_pose);
     }
 
     /// `place` on the player with a stopped tick of its own assets.
@@ -12717,6 +12720,7 @@ fn clear_item_box(game: &mut game::GameState) {
 fn seed_fresh_state(pack: &Pack, game: &mut game::GameState) {
     crate::lua::seed_initial_state(pack, game, game.id.player_flag);
     clear_item_box(game);
+    game.re2.player.start_by_door();
 }
 
 /// Apply the selected character's playable start: the model-id and
@@ -24052,9 +24056,9 @@ fn run_re2_init(
         }
         // That `Player_move`'s `Pl_neck` counts the look's wait down, once a
         // door. A start's wait begins with its load's count taken
-        // (`NECK_WAIT_AT_START`: the title's own load is one of the two
-        // `Player_move`s it counts); a jump, which only the port has, keeps
-        // the last room's wait as it stands.
+        // (`NECK_WAIT_AT_START`, and `Work::start_by_door` for a room started
+        // on its own); a jump, which only the port has, keeps the last room's
+        // wait as it stands.
         if let Some(spd) = door_spd {
             game.re2.player.load_pl_neck();
             // And its `Pl_init` keeps the speed the door's last room left.
@@ -24891,23 +24895,17 @@ fn push_weapon_parts(
 }
 
 /// Game mode 3's `Player_move` on a screen's return
-/// ([`crate::player2::return_move`]), unless `fg_stop`'s top bit holds the
-/// player, when `Pl_init` alone restarts the routines. Its tail turns the
+/// ([`crate::player2::return_move`]), whatever stop the room is under:
+/// `Game_loop`'s step 5 zeroes `fg_stop` before any screen opens and puts it
+/// back once this has run. Its tail turns the
 /// barrel and drops the magazine as any tick's does; `pl_bow` has nothing to
 /// do there, as `Pl_init` has put every bolt back on the bow.
-/// Returns whether it ran.
-fn re2_return_player_move(game: &mut game::GameState, state: &mut player::PlayerState) -> bool {
-    if !game.re2.player_stopped()
-        && let Some(player) = game.entities.first_mut()
-    {
+fn re2_return_player_move(game: &mut game::GameState, state: &mut player::PlayerState) {
+    if let Some(player) = game.entities.first_mut() {
         let (id, max) = (game.re2.pl_id, game.max_health);
         crate::player2::return_move(&mut game.re2.player, id, &mut player.health, max);
         crate::character2::turn_barrel(game);
         crate::character2::mag_down(game, state);
-        true
-    } else {
-        crate::player2::pl_init(&mut game.re2.player);
-        false
     }
 }
 
@@ -60181,7 +60179,8 @@ proc main_00 { evt_end(0); }",
     /// Game mode 3 on the status screen's return runs `Player_move` with
     /// `fg_stop` down, so a poisoned player's timer steps on that tick, as
     /// after room 405's status screen with Leon poisoned, and `Damage_cnt`
-    /// and the noise step with it; the top bit held stops them.
+    /// and the noise step with it, even in a room whose script holds the
+    /// player: `Game_loop`'s step 5 has zeroed `fg_stop` for the screen.
     #[test]
     fn a_screens_return_steps_the_poison() {
         let dir = TempDir::new();
@@ -60211,9 +60210,57 @@ proc main_00 { evt_end(0); }",
         );
         *game.re2.fg_stop_mut() = 0x8000_0000;
         re2_return_player_move(game, &mut session.player);
-        assert_eq!(game.re2.player.poison_timer, 23);
-        assert_eq!(game.re2.player.damage_cnt, 0x84);
-        assert_eq!(height(game), Some(-480));
+        assert_eq!(game.re2.player.poison_timer, 22);
+        assert_eq!(game.re2.player.damage_cnt, 0x83);
+    }
+
+    /// Game mode 3's `Player_move` is whole after every screen and after the
+    /// get-item window, once each: `Pl_neck` counts the look's wait down and
+    /// the poison takes its step. A `Pl_init` from before the window opened
+    /// (a new body's) isn't its close.
+    #[test]
+    fn a_screens_and_an_item_windows_return_run_one_player_move() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.loaded.player_assets = Some(synthetic_player_assets());
+        let work = &mut session.game.re2.player;
+        (work.neck.wait, work.poisoned, work.poison_timer) = (10, true, 24);
+        let counts = |session: &GameSession| {
+            let work = &session.game.re2.player;
+            (work.neck.wait, work.poison_timer)
+        };
+        session.game.re2.player.init_pose = true;
+        re2_open_item_window(&mut session);
+        re2_tick(&mut session, &pack, UiInput::default());
+        let get = session.game.re2_item_get.as_mut().unwrap();
+        assert_eq!(get.ticks, 1, "it opens");
+        get.phase = game::Re2ItemGetPhase::Close;
+        get.ticks = 0;
+        while session.game.re2_item_get.is_some() {
+            assert_eq!(counts(&session), (10, 24));
+            re2_tick(&mut session, &pack, UiInput::default());
+        }
+        assert_eq!(counts(&session), (9, 23));
+        session.return_re2_room(&pack);
+        assert_eq!(counts(&session), (8, 22));
+    }
+
+    /// The title's game has run `Pl_neck` twice before its first live tick,
+    /// and a room started on its own once more, for the warp's door it stands
+    /// for: 86 of the recorder's warps have their first look on the 43rd tick
+    /// after that door, and a new game on its 44th.
+    #[test]
+    fn a_started_rooms_first_look_comes_a_tick_sooner_than_a_new_games() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let room = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        assert_eq!(room.game.re2.player.neck.wait, 42);
+        let dir = TempDir::new();
+        let pack = Pack::open(&new_game_pack(&dir)).unwrap();
+        let game = GameSession::new(&pack, 0, &dir.0).unwrap();
+        assert_eq!(game.game.re2.player.neck.wait, 43);
     }
 
     #[test]
