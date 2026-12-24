@@ -4406,6 +4406,57 @@ pub(crate) mod tests {
         assert_eq!(read(&mut arm, &mut zombie, 0), bent);
     }
 
+    /// G5's body reads its parts where the last draw left them too, with the
+    /// ones its own draw hangs outside the skeleton: a round's burst on it is
+    /// placed from its part 2.
+    #[test]
+    fn g5s_script_reads_a_part_its_draw_hung() {
+        use crate::zombie2::{G5_ID, Zombie};
+        let model = posable_model();
+        let hung = model.skeleton.relative.len();
+        let script = "function update(e)
+            local x, y, z = e:drawn_part_point(PART, 0, 0, 10)
+            e:set_var(0, x) e:set_var(1, y) e:set_var(2, z)
+        end";
+        for part in [2, hung] {
+            let mut writer = crate::pack::PackWriter::new();
+            let script = script.replace("PART", &part.to_string());
+            writer
+                .add("enemy/36/enemy.lua", script.into_bytes())
+                .unwrap();
+            let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut body = sherry(0);
+            body.id = G5_ID;
+            body.model = G5_ID;
+            body.partner = None;
+            body.work.routine = [1, 0, 0, 0];
+            let mut zombie = Zombie::default();
+            zombie.drawn = vec![None; hung + 1];
+            zombie.drawn[part] = Some(player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t: [5000, -40, 60],
+            });
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![None, None];
+            let room = RoomState::default();
+            let lua = Some(&mut lua);
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                lua,
+                &mut body,
+                &mut zombie,
+                1,
+                &model,
+                false,
+                false,
+            );
+            assert_eq!(zombie.vars()[..3], [5000, -40, 70], "part {part}");
+        }
+    }
+
     /// A tentacle's script sees `enemy_work[0]`, G5's body, as it stands now:
     /// its place and its life, which a strike asks before it lands. The
     /// player's side reads that place too, whichever work holds them.

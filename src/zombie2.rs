@@ -3632,16 +3632,17 @@ impl Em<'_, '_, '_> {
         }
         self.old_pos = self.mover.player.pos;
         self.z.parts = self.mover.posed_parts();
-        if arm {
-            // Its boxes are on the parts as the last draw left them
-            // (`Workm`). One no draw has placed yet keeps its pose's place
-            // here, where the original's is still zero: only on the tick of
-            // its init, when it has no box (`nOba` 0) and the work with its
-            // outer boxes isn't made yet.
-            for (part, posed) in self.z.parts.iter_mut().enumerate() {
-                if let Some(drawn) = self.z.drawn.get(part).copied().flatten() {
-                    *posed = Some(drawn);
-                }
+        // Both read their parts as the last draw left them (`Workm`): a
+        // tentacle puts its boxes there, and a round's burst on the body is
+        // placed from its part 2, which isn't of its skeleton. A tentacle's
+        // part no draw has placed yet keeps its pose's place here, where the
+        // original's is still zero: only on the tick of its init, when it has
+        // no box (`nOba` 0) and the work with its outer boxes isn't made yet.
+        let count = self.z.parts.len().max(self.z.drawn.len());
+        self.z.parts.resize(count, None);
+        for (posed, drawn) in self.z.parts.iter_mut().zip(&self.z.drawn) {
+            if drawn.is_some() {
+                *posed = *drawn;
             }
         }
         self.script();

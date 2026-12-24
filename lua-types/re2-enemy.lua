@@ -2614,6 +2614,13 @@ function Re2EnemyApi:set_rnd(seed) end
 ---@param group? integer `Esp_call2`'s id for the effect, which `e:kill_effect_group` puts out.
 function Re2EnemyApi:effect(kind, row, size, dir, part, x, y, z, group) end
 
+---Where one of the player's rounds last burst (but in water), a rocket last
+---struck a body at its own height or a flame last burnt one, in the world.
+---@return integer x All three 0 until something has.
+---@return integer y
+---@return integer z
+function Re2EnemyApi:burst_at() end
+
 ---`Esp_kill` with no matrix: every live effect of a kind and row goes.
 ---@param kind integer
 ---@param row integer
