@@ -425,9 +425,10 @@ pub fn with_weapon(pld: &Emd, plw: &Plw) -> Emd {
     {
         *hand = weapon.clone();
     }
-    // Its second part, the magazine, lies past the skeleton's: it only draws
-    // once a dropped one gives it a joint of its own.
-    mesh.objects.extend(plw.mesh.objects.get(1).cloned());
+    // Its other parts (a magazine, a barrel, the bowgun's bolts) lie past the
+    // character's own: each has a joint of its own, while it has one.
+    mesh.objects
+        .extend(plw.mesh.objects.iter().skip(1).cloned());
     let own = AnimBank {
         keyframes: pld.keyframes.clone(),
         clips: pld.clips.clone(),

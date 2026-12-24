@@ -90,7 +90,7 @@ expect = "match"
 requires = ["zm1.life == -151", "zm0.life == 30", "zm0.life == 1", "zm0.r0 == 3", "zm0.life == -1", "zp has 0:18100"]
 frames = [344, 1839]
 frame_stride = 8
-frame_max_mean = 0.45
+frame_max_mean = 0.28
 record = "--start claire --warp 11A:-7258:0:-652:3520:0 --life 200 --give 2:0xb:100"
 
 # The same on HARD, the first round a near miss: its blast hits the crawler (`FUN_00457d10`, 175 life to 125), which
@@ -112,7 +112,7 @@ expect = "match"
 requires = ["zm1.life == 125", "zm1.type == 0x1", "zm1.life == -75", "zm0.life == 125", "zp has 0:1e000", "zm0.life == -75"]
 frames = [344, 1099]
 frame_stride = 8
-frame_max_mean = 0.95
+frame_max_mean = 0.31
 record = "--start claire --difficulty hard --warp 11A:-7258:0:-652:3520:0 --life 2000 --give 2:0xb:100"
 
 # Room 610 on HARD (three times the life), five zombies: two kills that eat the head (one as it gets up, one

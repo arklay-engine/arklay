@@ -20,10 +20,18 @@ const READY: u8 = 0xFF;
 const DRAWN: u32 = 1;
 const FREE: u32 = 0x40;
 const FLYING: u32 = 0x8440;
+/// `0x400`: drawn at its `Size_x` to `Size_z`, and `0x8000`: by its own place
+/// in the cut's view and not the player's.
+const SIZED: u32 = 0x400;
+const OWN_VIEW: u32 = 0x8000;
+/// `Size_x` to `Size_z` of a bolt let go, and of its tail.
+pub(crate) const FLIGHT_SIZE: [i16; 3] = [0x1000, 0x2000, 0x1000];
 /// The hand's point a bolt starts at (`+0x2c` to `+0x34`), with its side.
 const NOCK: [i32; 2] = [200, 0x390];
 /// `Plw_init_tbl`'s bowgun entry (`0x4D30D0`): each bolt's side on the bow.
 const RESTING: [i32; BOLTS] = [0, -200, 200, 0, -200, 200];
+/// The same entry's place of each bolt's tail on it.
+const TAIL: [i32; 3] = [0, 0x1BB, 0];
 /// `pl_bow`'s box for `FUN_004d7e30`: `x`, `z`, width and length.
 const REACH: [i16; 4] = [-500, 0, 375, 25];
 const IDENTITY: [[i16; 3]; 3] = [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]];
@@ -87,6 +95,16 @@ impl Bolt {
     }
 }
 
+/// A bolt's part, or its tail's, as the draw has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    pub world: Matrix,
+    /// It is drawn at [`FLIGHT_SIZE`].
+    pub sized: bool,
+    /// It goes by its own place in the view.
+    pub own_view: bool,
+}
+
 /// The bowgun's six bolts, and `+0x7e8`, the one last let go.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Quiver {
@@ -117,6 +135,29 @@ impl Quiver {
         self.last = 0;
     }
 
+    /// The bolts' parts in the weapon's order, each bolt before its tail; none
+    /// for one that isn't drawn, as those on the bow aren't.
+    pub(crate) fn drawn(&self) -> [Option<Drawn>; 2 * BOLTS] {
+        let mut parts = [None; 2 * BOLTS];
+        for (pair, bolt) in parts.as_chunks_mut::<2>().0.iter_mut().zip(&self.bolts) {
+            let tail = bolt.world.comp(&Matrix {
+                m: IDENTITY,
+                t: TAIL,
+            });
+            for (part, (flags, world)) in pair
+                .iter_mut()
+                .zip([(bolt.flags, bolt.world), (bolt.tail_flags, tail)])
+            {
+                *part = (flags & DRAWN != 0).then_some(Drawn {
+                    world,
+                    sized: flags & SIZED != 0,
+                    own_view: flags & OWN_VIEW != 0,
+                });
+            }
+        }
+        parts
+    }
+
     /// `ko_joint_trans2`'s `CompM`: the draw puts a bolt let go that hasn't
     /// flown yet (one that `pl_bow` left for the next tick) on the hand as it
     /// is drawn, unless its `Be_flg` has 0x40, as one of the three that take
@@ -127,6 +168,38 @@ impl Quiver {
                 bolt.world = hand.comp(&bolt.local);
             }
         }
+    }
+
+    /// The same for one stuck in a body, which hangs from the part it is in:
+    /// `pl_bow` leaves it where the body's last draw had the part, and a draw
+    /// under `fg_stop` finds the part where that tick's draw put it.
+    pub(crate) fn hang(&mut self, bodies: &[Body]) {
+        for bolt in &mut self.bolts {
+            if let Parent::Body { .. } = bolt.parent
+                && bolt.flags & (DRAWN | FREE) == DRAWN
+                && let Some((_, part)) = stuck_in(bolt, bodies)
+            {
+                bolt.world = part.comp(&bolt.local);
+            }
+        }
+    }
+
+    /// The first bolt stuck in `part` of the body in `slot`, at `local` there.
+    #[cfg(test)]
+    pub(crate) fn test_stuck(slot: usize, part: u8, local: Matrix) -> Self {
+        let mut quiver = Self::default();
+        quiver.bolts[0] = Bolt {
+            state: 6,
+            flags: 0x8401 & !SIZED,
+            local,
+            world: local,
+            parent: Parent::Body { slot, part },
+            count: 0x20,
+            part,
+            target: Some(slot),
+            ..quiver.bolts[0]
+        };
+        quiver
     }
 
     /// Each bolt off the bow, for the trace: `n:state,x,y,z` (`+0x98`, and

@@ -4318,10 +4318,12 @@ impl Host for GameHost<'_> {
                     to: at(3) as i16,
                 };
             }
-            // `Weapon_chg`: `Pl_weapon_ch` follows when the tick next looks.
-            "weapon_chg" => self
-                .game
-                .set_equipped(Some(at(0) as u8).filter(|&id| id != 0)),
+            // `Weapon_chg`, and its `Pl_weapon_ch`.
+            "weapon_chg" => {
+                self.game
+                    .set_equipped(Some(at(0) as u8).filter(|&id| id != 0));
+                self.game.re2.player.weapon_ch();
+            }
             "light_pos_set" => self.light_edit(None, at(1), light_pos(at(2), at(3))),
             "light_kido_set" => self.light_edit(None, at(0), LightChange::Radius(at(1) as u16)),
             "light_color_set" => self.light_edit(
@@ -8554,6 +8556,18 @@ mod tests {
         assert_eq!(game.equipped_weapon_id, 7);
         exec(&mut game, "weapon_chg", &[0]);
         assert_eq!(game.equipped_weapon_id, 0);
+    }
+
+    /// `Weapon_chg` calls `Pl_weapon_ch` for the weapon already held too: a
+    /// launcher's barrel that hung open is closed.
+    #[test]
+    fn a_script_sets_the_held_weapon_up_again() {
+        let mut game = GameState::default();
+        exec(&mut game, "weapon_chg", &[9]);
+        game.re2.player.barrel = crate::barrel2::Barrel::of(0, 9);
+        game.re2.player.barrel.as_mut().unwrap().open();
+        exec(&mut game, "weapon_chg", &[9]);
+        assert_eq!(game.re2.player.barrel, None);
     }
 
     #[test]

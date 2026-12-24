@@ -479,6 +479,30 @@ pub fn player_held(
     }
 }
 
+/// `G_rot` and `Gat_rot`, `Player_move`'s calls after `pl_bow`: the held
+/// weapon's barrel turns.
+pub fn turn_barrel(game: &mut GameState) {
+    let weapon = game.equipped_weapon_id;
+    let re2 = &mut game.re2;
+    let held = re2.player.barrel.take();
+    let mut barrel = crate::barrel2::Barrel::held(held, re2.pl_id, weapon);
+    if let Some(barrel) = &mut barrel {
+        barrel.turn();
+    }
+    re2.player.barrel = barrel;
+}
+
+/// The draw's `CompM` of the bolts stuck in bodies, on a tick `Player_move`
+/// doesn't run.
+pub fn hang_bolts(game: &mut GameState) {
+    if game.re2.player.quiver.is_some() {
+        let bodies = bow_bodies(&game.re2);
+        if let Some(quiver) = &mut game.re2.player.quiver {
+            quiver.hang(&bodies);
+        }
+    }
+}
+
 /// `Player_move`'s last call: the dropped magazine falls, and sounds as it bounces.
 pub fn mag_down(game: &mut GameState, player: &mut crate::player::PlayerState) {
     let re2 = &mut game.re2;
@@ -4459,6 +4483,42 @@ pub(crate) mod tests {
         assert_eq!(run(&mut character, 100, true), (100, None), "not drawn");
         let first = Some((part, at(100)));
         assert_eq!(run(&mut character, 200, false), (200, first));
+    }
+
+    /// An enemy whose last draw had `part` at `matrix`.
+    pub(crate) fn drawn_body(id: u8, part: u8, matrix: player2::Matrix) -> Character {
+        let mut character = sherry(0);
+        character.id = id;
+        let zombie = character.zombie.get_or_insert_default();
+        zombie.drawn = vec![Some(matrix); usize::from(part) + 1];
+        zombie.keep_draw();
+        character
+    }
+
+    /// A tick `Player_move` doesn't run still draws a bolt stuck in a body on
+    /// the part it is in, where the last draw left that; one that `Be_flg`'s
+    /// 0x40 frees stays.
+    #[test]
+    fn a_stuck_bolt_hangs_from_its_part_under_a_stop() {
+        let at = |x| player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [x, 0, 0],
+        };
+        let part = crate::bow2::aim_parts(0x1F)[1];
+        let character = drawn_body(0x1F, part, at(700));
+        let mut game = GameState::default();
+        hang_bolts(&mut game);
+        assert_eq!(game.re2.player.quiver, None);
+        game.re2.characters.0 = vec![Some(Box::new(character))];
+        let mut hung = |free: u32| {
+            let mut quiver = crate::bow2::Quiver::test_stuck(0, part, at(50));
+            quiver.bolts[0].flags |= free;
+            game.re2.player.quiver = Some(quiver);
+            hang_bolts(&mut game);
+            game.re2.player.quiver.as_ref().unwrap().bolts[0].world.t[0]
+        };
+        assert_eq!(hung(0), 750);
+        assert_eq!(hung(0x40), 50);
     }
 
     /// `Player_move` calls `pl_bow` last, so the move's own effects (its rings

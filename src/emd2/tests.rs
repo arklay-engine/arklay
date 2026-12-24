@@ -446,12 +446,19 @@ fn a_weapon_replaces_the_hand_and_pastes_its_texels_with_their_colours() {
     ]))
     .unwrap();
     player.mesh.objects = vec![TmdObject::default(); 15];
-    let weapon = Plw {
+    let mut weapon = Plw {
         keyframes: vec![Keyframe::default(); 3],
         clips: vec![Clip::default()],
         mesh: parse_md1(&md1()).unwrap(),
         texture: tim::decode_8bpp(&tim(56, 32, 1, |x, _| if x == 0 { 5 } else { 9 })).unwrap(),
     };
+    // A barrel and a case past what the hand holds.
+    let shape = |x| TmdObject {
+        vertices: vec![[x, 0, 0]],
+        ..TmdObject::default()
+    };
+    weapon.mesh.objects.truncate(1);
+    weapon.mesh.objects.extend([shape(1), shape(2)]);
     // The player machine's two banks share one merged keyframe table.
     let moving = Plw {
         clips: vec![weapon.clips[0].clone(); LOCOMOTION_CLIPS],
@@ -494,6 +501,10 @@ fn a_weapon_replaces_the_hand_and_pastes_its_texels_with_their_colours() {
     let model = with_weapon(&player, &weapon);
     assert_eq!(model.mesh.objects[WEAPON_PART], weapon.mesh.objects[0]);
     assert_eq!(model.mesh.objects[0], TmdObject::default());
+    // Its own parts come last, in the file's order.
+    let own = model.mesh.objects.len() - player.mesh.objects.len();
+    assert_eq!(own, weapon.mesh.objects.len() - 1);
+    assert!(model.mesh.objects.ends_with(&weapon.mesh.objects[1..]));
     assert_eq!(model.keyframes.len(), 3);
     // The character's own clips stay reachable as the further bank.
     assert_eq!(model.banks[0].keyframes, player.keyframes);

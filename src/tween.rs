@@ -53,6 +53,9 @@ pub enum Key {
     /// The beretta's ejected magazine, drawn as the player EMD's 16th mesh
     /// object while it falls.
     Clip,
+    /// Part `n` of the player's RE 2 weapon of an id, one that hangs on the
+    /// hand or flies from it, so one that wasn't drawn before snaps by itself.
+    WeaponPart(u8, usize),
     /// The NPC in entity slot `n` with entity id `id`, so a slot that a
     /// different enemy took over snaps.
     Npc(usize, u8),
@@ -174,17 +177,18 @@ impl Tween {
     }
 
     /// Record `joints` (exact) for `key` and replace them with the pose
-    /// between the previous tick's and these.
-    pub fn joints(&mut self, key: Key, joints: &mut [Mat4x3]) {
+    /// between the previous tick's and these. Returns whether it did: they
+    /// stay exact where they snap.
+    pub fn joints(&mut self, key: Key, joints: &mut [Mat4x3]) -> bool {
         if !self.enabled() {
-            return;
+            return false;
         }
         self.cur.joints.insert(key, joints.to_vec());
         let Some(alpha) = self.weight() else {
-            return;
+            return false;
         };
         let Some(prev) = self.prev.joints.get(&key) else {
-            return;
+            return false;
         };
         if prev.len() != joints.len()
             || prev
@@ -192,11 +196,12 @@ impl Tween {
                 .zip(joints.iter())
                 .any(|(a, b)| discontinuous(a, b))
         {
-            return;
+            return false;
         }
         for (joint, prev) in joints.iter_mut().zip(prev) {
             *joint = lerp_matrix(prev, joint, alpha);
         }
+        true
     }
 
     /// Record a shadow's exact placement for `key` and tween it.
@@ -376,6 +381,7 @@ mod tests {
         assert_eq!(draw(&mut tween, 0, &a), a);
         tween.advance();
         assert_eq!(draw(&mut tween, 0, &b), b);
+        assert!(!tween.joints(Key::Player, &mut b.clone()), "as it was");
         assert!(tween.cur.joints.is_empty());
     }
 
@@ -386,8 +392,10 @@ mod tests {
         let a = [entity_matrix([0, 0, 0], 0)];
         let b = [entity_matrix([100, 0, -40], 0x100)];
         assert_eq!(draw(&mut tween, 0, &a), a, "no previous tick snaps");
+        assert!(!tween.joints(Key::Player, &mut a.clone()), "as it was");
         tween.advance();
         let half = draw(&mut tween, 0, &b);
+        assert!(tween.joints(Key::Player, &mut b.clone()), "blended");
         assert_eq!(half[0].t, [50, 0, -20]);
         let mid = entity_matrix([0, 0, 0], 0x80);
         for row in 0..3 {
@@ -412,6 +420,7 @@ mod tests {
         tween.advance();
         let far = [entity_matrix([5000, 0, 0], 0)];
         assert_eq!(draw(&mut tween, 1, &far), far, "teleport");
+        assert!(!tween.joints(Key::Player, &mut far.clone()), "as it was");
 
         tween.advance();
         let turned = [entity_matrix([5000, 0, 0], 0x800)];
