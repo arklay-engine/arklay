@@ -544,6 +544,82 @@ fn a_mirrored_work_is_followed_by_a_copy_of_its_parts() {
     }
 }
 
+/// Once something that isn't followed is at `Mem_top`, the RDT's bytes from there on aren't what is
+/// there, though the image still has them.
+#[test]
+fn nothing_is_known_past_a_lost_mem_top_until_the_next_room() {
+    let files = files(vec![
+        (rdt_entry("1000"), rdt(0x8000, 0x1000)),
+        (emd_entry(0x2A, 0), zombie_model()),
+    ]);
+    let entered = || {
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        assert!(heap.byte(0x7FFF).is_some());
+        heap
+    };
+    let lost_from = |heap: &mut Heap, from: usize| {
+        assert_eq!((heap.top, heap.lost), (None, Some(from)));
+        assert_eq!(heap.byte(from), None);
+        assert_eq!(heap.byte(0x7FFF), None);
+        assert!(heap.byte(0xFFF).is_some());
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        assert!(heap.byte(0x7FFF).is_some());
+    };
+    // A model the zapping flags pick, after its work.
+    let mut heap = entered();
+    heap.em_set(&files, 0, 0x50, 0, 0, false, true);
+    lost_from(&mut heap, 0x1000 + WORK_SIZE);
+    // A model no file has.
+    let mut heap = entered();
+    heap.em_set(&files, 0, 0x11, 0, 0, false, true);
+    lost_from(&mut heap, 0x1000 + WORK_SIZE);
+    // The joints of an enemy's init, after its parts: at its first move in play, or in the load's
+    // pass of the inits, after the sprites' pointers.
+    for loading in [false, true] {
+        let mut heap = entered();
+        heap.em_set(&files, 0, 0x2A, 0, 0, false, loading);
+        let end = second_work(0x1000);
+        if loading {
+            assert_eq!(heap.top, Some(end));
+            heap.after_load(false);
+        }
+        lost_from(&mut heap, end);
+    }
+    // The mirror's copy of the player.
+    let mut heap = entered();
+    heap.after_load(true);
+    lost_from(&mut heap, 0x1000);
+    // A vine put in play, and one whose model isn't known.
+    let mut heap = entered();
+    heap.vine_joints(0, false);
+    lost_from(&mut heap, 0x1000);
+    let mut heap = entered();
+    heap.grow(1, 0x39, 0, false);
+    lost_from(&mut heap, 0x1000 + WORK_SIZE);
+}
+
+/// A `rbj_reset` after `Mem_top` was lost makes it known again, but not what was put past it: losing
+/// it further on doesn't bring those bytes back.
+#[test]
+fn a_mem_top_lost_twice_keeps_the_lower_place() {
+    let files = files(vec![
+        (rdt_entry("1000"), rbj_room()),
+        (emd_entry(ZOMBIE, 0), zombie_model()),
+    ]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    heap.em_set(&files, 0, 0x50, 0, 0, false, true);
+    let lost = 0x900 + WORK_SIZE;
+    assert_eq!(heap.lost, Some(lost));
+    heap.rbj_reset(0);
+    assert!(heap.top.is_some());
+    heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true);
+    assert!(heap.top.unwrap() > lost);
+    heap.em_set(&files, 2, 0x50, 0, 0, false, true);
+    assert_eq!((heap.top, heap.lost), (None, Some(lost)));
+}
+
 /// A room whose RBJ section at 0x800 has two banks (0x20 and 0x40 bytes) and its table, with section 0
 /// after it and section 2 at 0x900.
 fn rbj_room() -> Vec<u8> {

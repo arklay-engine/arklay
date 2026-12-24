@@ -20553,6 +20553,7 @@ fn play_re2_sounds(
     // `Snd_se_3D` places a sound from `scd_var_cut` as it is when the sound
     // starts: a script's `cut_chg` moves it for every sound after it.
     let re2 = &game.re2;
+    let heap = &mut game.re2_heap;
     let mut play = |id: SoundId, pos: [i32; 3], placed: Option<u8>, by: SoundBy| {
         // The results' room: its level is logged, and nothing is heard.
         if id.kind == Kind::Room
@@ -20578,15 +20579,30 @@ fn play_re2_sounds(
                 if !stale.plays(id.slot) {
                     return;
                 }
+                // A tone the pointers put at or past `Mem_top` is in what the
+                // room's later allocations left there, which the heap has.
+                let past = match stale.volume(id.slot) {
+                    Some(_) => None,
+                    None => stale.volume_at(id.slot),
+                };
                 // `Snd_se_on` writes its own level into the tone before it
-                // reads it.
+                // reads it: into the heap too, for a later room's works. (In
+                // a room with no `rbj_reset` that write isn't followed.)
                 if let Some(level) = level {
-                    Arc::make_mut(stale).set_volume(id.slot, level);
+                    if let Some(at) = stale.volume_at(id.slot) {
+                        heap.write_byte(at, level);
+                    }
+                    if past.is_none() {
+                        Arc::make_mut(stale).set_volume(id.slot, level);
+                    }
                 }
-                // A tone the pointers put at or past `Mem_top` holds what
-                // the room's later allocations left, which isn't known: the
-                // bank's own tone's level stands in, or full volume.
-                stale.volume(id.slot).map_or_else(
+                let held = level.or_else(|| match past {
+                    Some(at) => heap.byte(at),
+                    None => stale.volume(id.slot),
+                });
+                // For a byte the heap doesn't know, the bank's own tone's
+                // level stands in, or full volume.
+                held.map_or_else(
                     || u16::from(sounds.banks.volume(id.kind, id.slot).unwrap_or(0x7f)),
                     se2::unplaced_level,
                 )
@@ -43658,12 +43674,36 @@ proc main_00 { evt_end(0); }",
         session.game.re2.room_sound = Some(Arc::new(sound));
         assert_eq!(played(&mut session, 0), [(2, 0, 0xFFDB, 0)]);
         assert_eq!(played(&mut session, 1), [], "`ffffffff` there");
-        // A tone past `Mem_top` isn't known: the bank's own stands in.
+        // A tone past `Mem_top` is what the heap has there; where that isn't
+        // known, the bank's own stands in.
         assert_eq!(played(&mut session, 2), [(2, 2, 90, 0)]);
+        let past = |session: &GameSession| {
+            let sound = session.game.re2.room_sound.as_deref().unwrap();
+            assert_eq!(sound.volume(2), None);
+            sound.volume_at(2).unwrap()
+        };
+        let at = past(&session);
+        session.game.re2_heap.write_byte(at, 0x37);
+        assert_eq!(played(&mut session, 2), [(2, 2, 0x37, 0)]);
         assert_eq!(played(&mut session, 3), [(2, 3, 0x46, 0)]);
         // Slot 0x14's 0x6E is written into its tone, which slot 3 reads.
         assert_eq!(played(&mut session, 0x14), [(2, 0x14, 0x6E, 0)]);
         assert_eq!(played(&mut session, 3), [(2, 3, 0x6E, 0)]);
+        // In the memory a later room's works start on as well.
+        let sound = session.game.re2.room_sound.as_deref().unwrap();
+        let tone = sound.volume_at(3).unwrap();
+        assert_eq!(session.game.re2_heap.byte(tone), Some(0x6E));
+        // With slot 0x14 on the tone past `Mem_top`, into the heap.
+        let mut rdt = rdt;
+        let entry = 0x64 + 8 + 0x400 + 8 + 0x14 * 4;
+        assert_eq!(rdt[entry..entry + 4], [0, 0, 0x10, 0]);
+        rdt[entry + 2] = 0x20;
+        let (sound, _) = se2::RoomSound::replace(&rdt, 0x4000_0000).unwrap();
+        session.game.re2.room_sound = Some(Arc::new(sound));
+        assert_eq!(played(&mut session, 0x14), [(2, 0x14, 0x6E, 0)]);
+        assert_eq!(session.game.re2_heap.byte(past(&session)), Some(0x6E));
+        assert_eq!(played(&mut session, 2), [(2, 2, 0x6E, 0)]);
+        assert_eq!(played(&mut session, 3), [(2, 3, 0x46, 0)]);
         // The next room's load puts the pointers back on its own sections.
         session.game.re2.room_sound = None;
         assert_eq!(played(&mut session, 1), [(2, 1, 70, 0)]);

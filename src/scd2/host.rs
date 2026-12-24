@@ -6263,7 +6263,8 @@ mod tests {
         let reset = |files: crate::heap2::Files| {
             let mut game = GameState::default();
             game.id = crate::state::RoomId::parse("4040").unwrap();
-            game.re2_heap_files = files;
+            game.re2_heap_files = files.clone();
+            game.re2_heap.enter_room(&files, "4040", 0xFFFF, false);
             // The room's second bank of two.
             game.re2.set_flag(RBJ_BANK, 1, 1);
             exec(&mut game, "rbj_reset", &[]);
@@ -6274,6 +6275,19 @@ mod tests {
             rdt.into(),
         )))));
         assert_eq!(game.re2.banks[usize::from(RBJ_BANK)][0], 0);
+        // The heap drops the same bank.
+        let heap = |flags: u32| {
+            let mut heap = crate::heap2::Heap::default();
+            heap.enter_room(&game.re2_heap_files, "4040", 0xFFFF, false);
+            heap.rbj_reset(flags);
+            (0..crate::heap2::CAP)
+                .map(|at| heap.byte(at))
+                .collect::<Vec<_>>()
+        };
+        let held: Vec<_> = (0..crate::heap2::CAP)
+            .map(|at| game.re2_heap.byte(at))
+            .collect();
+        assert!(held == heap(0x4000_0000) && held != heap(0));
         let sound = game.re2.room_sound.as_deref().expect("the bank's view");
         assert!(sound.plays(0) && !sound.plays(1));
         assert_eq!(sound.volume(0), Some(0xDB));

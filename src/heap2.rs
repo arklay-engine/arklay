@@ -354,6 +354,9 @@ pub struct Heap {
     vine_inits: Vec<usize>,
     /// The RDT's sections [`Heap::rbj_reset`] moves.
     rbj: Option<RbjSections>,
+    /// Where `Mem_top` last was, once it stops being known: what the room put from there on isn't
+    /// followed, so the image isn't what is there ([`Heap::byte`]).
+    lost: Option<usize>,
     /// The image as the load found it, so that a load whose init runs again (a setup script's flags)
     /// starts from it again.
     before: Option<(Arc<Image>, Option<u16>)>,
@@ -382,6 +385,7 @@ impl Heap {
         self.id = None;
         self.kind = 0xFF;
         self.top = None;
+        self.lost = None;
         self.rbj = None;
         self.load_bgm(files, bgm);
         let Some(rdt) = files.read(&rdt_entry(code)) else {
@@ -521,7 +525,7 @@ impl Heap {
         image.forget(at, WORK_SIZE);
         if (0x50..=0x5A).contains(&id) {
             // `Emd_load` picks these models' files by the zapping flags.
-            self.top = None;
+            self.lose_top(at + WORK_SIZE);
             return held;
         }
         let buffer = at + WORK_SIZE;
@@ -538,7 +542,7 @@ impl Heap {
                 }
                 None => {
                     self.model = None;
-                    self.top = None;
+                    self.lose_top(buffer);
                     return held;
                 }
             },
@@ -568,7 +572,7 @@ impl Heap {
             if loading {
                 self.pending_init = true;
             } else {
-                self.top = None;
+                self.lose_top(end);
             }
         }
         held
@@ -580,8 +584,8 @@ impl Heap {
     pub fn vine_joints(&mut self, slot: usize, loading: bool) {
         if loading {
             self.vine_inits.push(slot);
-        } else {
-            self.top = None;
+        } else if let Some(top) = self.top {
+            self.lose_top(top);
         }
     }
 
@@ -609,11 +613,20 @@ impl Heap {
             start: held.dest,
         });
         image.forget(at, WORK_SIZE);
-        // Without its parts' count, where it ends isn't known.
-        self.top = (parts != 0)
-            .then(|| set_parts(image, at + WORK_SIZE, parts))
-            .filter(|&top| top < CAP);
+        if parts == 0 {
+            // Without its parts' count, where it ends isn't known.
+            self.lose_top(at + WORK_SIZE);
+        } else {
+            self.top = Some(set_parts(image, at + WORK_SIZE, parts)).filter(|&top| top < CAP);
+        }
         held
+    }
+
+    /// Something that isn't followed goes to `Mem_top`, at `from`: nothing from there on is known
+    /// for the rest of the room, and neither is `Mem_top`.
+    fn lose_top(&mut self, from: usize) {
+        self.top = None;
+        self.lost = Some(self.lost.map_or(from, |lost| lost.min(from)));
     }
 
     /// The inits of the vines in the slots `run` takes, in their order.
@@ -636,16 +649,19 @@ impl Heap {
     /// followed; then a pointer for each of the RDT's `rdt[7]` sprites. The enemies' inits
     /// (`Em_init_move`) are next, and [`Self::after_inits`] what follows them.
     pub fn after_load(&mut self, mirror: bool) {
-        if mirror {
-            self.top = None;
+        if mirror && let Some(top) = self.top {
+            self.lose_top(top);
         }
         let sprites = usize::from(self.sprites);
         self.take(sprites * PSP_POINTER_SIZE);
         if std::mem::take(&mut self.pending_init) {
             // How much the inits take isn't known, so nor is where the packets go: at least their
             // length past the pointers is written, by the inits or by them.
+            let from = self.top;
             self.take(sprites * PSP_PACKETS_SIZE);
-            self.top = None;
+            if let Some(from) = from {
+                self.lose_top(from);
+            }
         }
         self.in_inits = true;
     }
@@ -661,13 +677,21 @@ impl Heap {
 
     /// The byte at `Mem_top + offset`, when it's known.
     pub fn top_byte(&self, offset: usize) -> Option<u8> {
-        let at = self.top? + offset;
-        self.image
-            .known
-            .get(at)
-            .copied()
-            .unwrap_or(false)
-            .then(|| self.image.bytes[at])
+        self.byte(self.top? + offset)
+    }
+
+    /// The byte at `at`, counted from the room's RDT, when it's known: past where `Mem_top` was
+    /// lost, nothing is.
+    pub fn byte(&self, at: usize) -> Option<u8> {
+        if self.lost.is_some_and(|lost| at >= lost) {
+            return None;
+        }
+        byte(&self.image, at)
+    }
+
+    /// Something writes `value` at `at`, counted from the room's RDT.
+    pub fn write_byte(&mut self, at: usize, value: u8) {
+        Arc::make_mut(&mut self.image).write(at, &[value]);
     }
 
     /// Write `byte` at `Mem_top + offset`, when `Mem_top` is known.

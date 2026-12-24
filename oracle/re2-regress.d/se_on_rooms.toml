@@ -72,3 +72,21 @@ frame_stride = 8
 requires = ["room == 7:0", "cam == 10", "snd has 2:b", "snd has 2:c"]
 expect = "match"
 record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --flag 4:5 --warp G00:2094:0:-9968:3331:4 --life 200"
+
+# Room 409 as Leon in scenario B: Annette's scene (`main_02`, area 2 with 4:31 down), whose end plays slots 0xF, 0x10 and
+# 0xE unplaced. `main_00`'s `rbj_reset` drops bank 0 there, so the room bank's pointers lie on animation bytes (#991): 0xF's
+# tone is below `Mem_top`, 0x10's is in the memory after it that holds the tail of `em047.emd`'s texture, and 0xE's is in
+# that model's own data.
+[[run]]
+name = "se_409_past_mem_top"
+room = "409"
+character = 2
+ticks = 3800
+input = "none.txt"
+input_shift = 344
+voice_from_ref = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,snd,xavol,msg,fgstat,fgroom,scv"
+setup = { pos = [6000, -7200, 12500], angle = 0, health = 200, rnd = 6114, camera = 1, flags = [[1, 1]] }
+requires = ["snd has 2:f:65526", "snd has 2:10:39", "snd has 2:e:3"]
+expect = "match"
+record = "--warp 409:6000:-7200:12500:0:1 --flag 1:1 --life 200"
