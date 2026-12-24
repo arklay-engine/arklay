@@ -6,7 +6,8 @@
 # the train, G's fifth form in 704, and the ride out to the end of the results. She starts with scenario B's flag alone, ten times
 # her life, her handgun, and 200 bolts for the bowgun she takes up in 702, and only the enemies the scenes need are there. The
 # original chains the title on 36294, where the run ends. `ignore`: the two flames on 603's arm, which stands far off in a pose of its
-# own until its scene (em2c_603.toml). G's fight uses the bowgun since a grenade's burst on it is placed wrong (g5.toml, #702)
+# own until its scene (em2c_603.toml). G's fight uses the bowgun since a grenade's burst on it is placed wrong (g5.toml, #702).
+# The pictures differ most on 34528 (3.41), where the blood is drawn over a tentacle and arklay draws it behind (#702)
 [[run]]
 name = "story_route_606_claire_b"
 room = "606"
@@ -23,6 +24,8 @@ requires = ["fgcom bit 106", "fgitem2 bit 43", "fgscn bit 133", "fgcom bit 107",
 frames = [344, 36293]
 frame_stride = 8
 frame_max_mean = 0.2
+# Annette's raised arm in 608, whose clip is played backwards from past its start: 0.6 measured, 3.9 when the count wraps
+frame_windows = [[19112, 19151, 0.8]]
 expect = "match"
 ignore = [[15036, 15140, "esp92"], [15036, 15140, "esp93"]]
 record = "--start claire --no-enemies --keep-enemy-in 608:0 --keep-enemy-in 60D:0 --keep-enemy-in 603:0 --keep-enemy-in 612:0 --keep-enemy-in 612:1 --keep-enemy-in 608:1 --keep-enemy-in 604:0 --keep-enemy-in 604:1 --keep-enemy-in 701:0 --keep-enemy-in 702:0 --keep-enemy-in 703:0 --keep-enemy-in 703:1 --keep-enemy-in 703:2 --keep-enemy-in 703:3 --keep-enemy-in 703:4 --keep-enemy-in 704:0 --keep-enemy-in 704:1 --keep-enemy-in 704:2 --keep-enemy-in 704:3 --keep-enemy-in 704:4 --warp 606:13050:-1800:-16579:288:8 --warp-from 505 --flag 1:1 --life 2000 --give 0:12:200 --give 1:3:13 --equip-load 3"

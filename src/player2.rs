@@ -6907,11 +6907,13 @@ impl Mover<'_, '_> {
         if clip.frames.is_empty() {
             return true;
         }
-        if !reverse
-            && let Some((next, frame)) =
-                frame_past_end(clips, usize::from(self.work.move_no), self.work.move_cnt)
-        {
-            return self.joint_move_past_end(next, frame, late);
+        let outside = if reverse {
+            frame_before_start(clips, usize::from(self.work.move_no), self.work.move_cnt)
+        } else {
+            frame_past_end(clips, usize::from(self.work.move_no), self.work.move_cnt)
+        };
+        if let Some((other, frame)) = outside {
+            return self.joint_move_outside(other, frame, late);
         }
         let count = usize::from(self.work.move_cnt) % clip.frames.len();
         let index = if reverse {
@@ -7016,19 +7018,20 @@ impl Mover<'_, '_> {
         self.work.jseq2 = Some(parts);
     }
 
-    /// `Joint_move` with `Move_cnt` at or past its clip's end: `pSeq_ptr` reads
-    /// on into the clips after it (`frame` of clip `next`), and `J_seq` ends
-    /// the clip there, leaving `Move_cnt` 0.
-    fn joint_move_past_end(&mut self, next: usize, frame: usize, late: u16) -> bool {
+    /// `Joint_move` with `Move_cnt` at or past its clip's length: `pSeq_ptr`
+    /// reads on into the clips after it, or for a clip played backwards into
+    /// those before it (`frame` of clip `other`), and `J_seq` ends the clip
+    /// there, leaving `Move_cnt` 0.
+    fn joint_move_outside(&mut self, other: usize, frame: usize, late: u16) -> bool {
         let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        self.work.now_seq = clips[next].frames[frame].flags;
+        self.work.now_seq = clips[other].frames[frame].flags;
         jseq2_step(
             self.work,
-            keyframes.get(usize::from(clips[next].frames[frame].keyframe)),
+            keyframes.get(usize::from(clips[other].frames[frame].keyframe)),
             late,
         );
         let anim = &mut self.player.anim;
-        anim.clip = next;
+        anim.clip = other;
         anim.frame = frame;
         anim.blend_counter = u16::from(self.work.hokan);
         anim.blend_step = late;
@@ -10120,6 +10123,22 @@ fn frame_past_end(clips: &[Clip], clip: usize, count: u8) -> Option<(usize, usiz
             return Some((next, left));
         }
         left -= after.frames.len();
+    }
+    None
+}
+
+/// [`frame_past_end`] for a clip played backwards, whose frame `count` lies
+/// that far before its last: past its start it is a frame of an earlier clip.
+/// Room 608's `main_0C` starts Annette's 90-frame clip 16 so at count 120,
+/// which is frame 9 of her clip 15. `None` within the clip, or before the
+/// first, where the caller wraps the count into the clip.
+fn frame_before_start(clips: &[Clip], clip: usize, count: u8) -> Option<(usize, usize)> {
+    let mut left = usize::from(count).checked_sub(clips.get(clip)?.frames.len())?;
+    for (other, before) in clips[..clip].iter().enumerate().rev() {
+        if left < before.frames.len() {
+            return Some((other, before.frames.len() - 1 - left));
+        }
+        left -= before.frames.len();
     }
     None
 }
@@ -18027,6 +18046,25 @@ mod tests {
         assert_eq!(frame_past_end(&clips, 2, 4), None);
     }
 
+    #[test]
+    fn a_frame_before_a_reversed_clips_start_is_in_the_clips_before_it() {
+        let clips = uneven_clips();
+        assert_eq!(frame_before_start(&clips, 1, 15), None, "its first frame");
+        assert_eq!(frame_before_start(&clips, 1, 16), Some((0, 7)));
+        assert_eq!(frame_before_start(&clips, 1, 23), Some((0, 0)));
+        assert_eq!(frame_before_start(&clips, 1, 24), None, "past the first");
+        assert_eq!(frame_before_start(&clips, 2, 20), Some((0, 7)));
+        assert_eq!(frame_before_start(&clips, 3, 0), None, "no such clip");
+        // Annette's in room 608: 90 frames from count 120, behind 40.
+        let clip = |count: usize| Clip {
+            frames: vec![ClipFrame::default(); count],
+        };
+        assert_eq!(
+            frame_before_start(&[clip(40), clip(90)], 1, 120),
+            Some((0, 9))
+        );
+    }
+
     /// The alligator's kill does a `Null_pos_set` while `Mot_play_init` has
     /// its clip at `0xFF`: the original reads a frame's word as the clip's
     /// count and offset, and the frame it lands on skips a held frame.
@@ -18085,7 +18123,7 @@ mod tests {
     /// `Em_25`'s death on a wall starts its 8-frame clip 1 at `Move_cnt` 9:
     /// `Joint_move` reads clip 2's frame 1, and `J_seq` ends the clip.
     #[test]
-    fn joint_move_past_a_clips_end_reads_the_next_clip_and_ends() {
+    fn joint_move_outside_a_clip_reads_its_neighbour_and_ends() {
         let mut setup = Setup::new(0);
         setup.clips = uneven_clips();
         let bank = (setup.clips.as_slice(), setup.keyframes.as_slice());
@@ -18127,6 +18165,16 @@ mod tests {
         assert!(!mover.joint_move_late_reversed(0x400, false));
         assert_eq!(mover.work.move_cnt, 1);
         assert_eq!(mover.work.now_seq, 0, "then the clip from its start");
+        // Backwards, clip 1 from count 18 is clip 0's frame 5, and ends too;
+        // then it plays from its own last frame.
+        mover.work.move_no = 1;
+        mover.work.move_cnt = 18;
+        assert!(mover.joint_move_late_reversed(0x400, true));
+        assert_eq!(mover.work.move_cnt, 0);
+        assert_eq!(mover.work.now_seq, 5 << 8);
+        assert!(!mover.joint_move_late_reversed(0x400, true));
+        assert_eq!(mover.work.move_cnt, 1);
+        assert_eq!(mover.work.now_seq, 1 << 20 | 15 << 8);
         // Clip 3 of these three is the word after the table: one frame, from
         // offset 0, which is clip 0's own entry.
         mover.work.move_no = 3;
