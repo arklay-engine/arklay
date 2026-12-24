@@ -112,6 +112,20 @@ impl Barrel {
         self.driven || self.opening == Some(0)
     }
 
+    /// It once it has been set going and has turned `ticks` times.
+    #[cfg(test)]
+    pub(crate) fn going(mut self, ticks: usize) -> Self {
+        for tick in 0..ticks {
+            if self.weapon == GATLING {
+                self.drive();
+            } else if tick == 0 {
+                self.open();
+            }
+            self.turn();
+        }
+        self
+    }
+
     /// `Workm`, on the hand as it is drawn.
     pub(crate) fn world(&self, hand: &Matrix) -> Matrix {
         hand.comp(&self.local)

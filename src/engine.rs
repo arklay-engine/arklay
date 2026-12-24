@@ -9911,6 +9911,11 @@ impl GameSession {
             self.game.re2.bg_load = true;
             self.game.exit_re2_key_map();
             self.game.put_down_re2_equip();
+            // The item box's always ends in `Pl_weapon_ch` (`DWORD_00691f70`
+            // 1), the others' only with another weapon in the hand.
+            if self.game.re2_box.is_some() {
+                self.game.re2.player.weapon_ch();
+            }
         }
         // The screen's routines and its draw run through the close's seventh
         // tick, the last before the screen's task reaches `St_exit`.
@@ -9962,7 +9967,7 @@ impl GameSession {
         // door do: a direction held through the close moves the player a
         // tick later (room 108's status screen on Leon A's route).
         self.game.re2.door_key_stop = true;
-        re2_return_player_move(&mut self.game);
+        re2_return_player_move(&mut self.game, &mut self.player);
         self.game.re2.player.init_pose = false;
         self.place_re2_neck(true);
         if self.game.is_re2_room {
@@ -10092,6 +10097,7 @@ impl GameSession {
             .object_records
             .clone_from(&self.game.objects.records);
         self.game.re2.tick_before();
+        crate::character2::hang_bolts(&mut self.game);
         self.game.om_trans_blown_up(&self.loaded.room);
         if self.game.re2.clock.stopped {
             let sca = self.loaded.room.sca.as_ref();
@@ -23667,6 +23673,8 @@ fn run_re2_init(
             // stop still up, so a direction held from the start moves the
             // player a tick later, as through a door.
             game.re2.door_key_stop = true;
+            // `Player_set` ends in `Pl_weapon_ch`; a door leaves the weapon.
+            game.re2.player.weapon_ch();
         }
         // That `Player_move`'s `Pl_neck` counts the look's wait down, once a
         // door. A start's wait begins with its load's count taken
@@ -23683,6 +23691,7 @@ fn run_re2_init(
         if let Some(player) = game.entities.first_mut() {
             crate::player2::poison_tick(&mut game.re2.player, &mut player.health);
         }
+        crate::character2::turn_barrel(game);
     }
     crate::character2::pl_init_atd(game);
     // `Set_door` gives the player the door's `nFloor`; anything else loading
@@ -23792,6 +23801,9 @@ fn run_re2_init(
         crate::scd2::host::STATUS_BANK,
         crate::scd2::host::MIRROR_STATUS,
     );
+    if mirror {
+        game.re2.player.weapon_ch();
+    }
     game.re2_heap.after_load(mirror);
     game.re2.vm = Some(Box::new(vm));
 }
@@ -24452,15 +24464,58 @@ fn re2_player_part_world(
     crate::player2::part_world(&mut context.game.re2.player, context.player, &tick, part)
 }
 
+/// What the draw has to know of the parts [`push_weapon_parts`] put past the
+/// player's, by bit: those that aren't drawn, those that go by their own place
+/// in the view, and the sizes of the bolts.
+#[derive(Default)]
+struct WeaponParts {
+    unplaced: u32,
+    own_view: u32,
+    sizes: crate::zombie2::PartSizes,
+}
+
+/// The held `weapon`'s own `parts` go past the player's `joints`, one a mesh.
+fn push_weapon_parts(
+    joints: &mut Vec<anim::Mat4x3>,
+    parts: impl Iterator<Item = Option<crate::player2::WeaponPart>>,
+    weapon: u8,
+    tween: &mut tween::Tween,
+) -> WeaponParts {
+    let mut pushed = WeaponParts::default();
+    for part in parts.take(32_usize.saturating_sub(joints.len())) {
+        let index = joints.len();
+        let bit = 1 << index;
+        let Some(part) = part else {
+            pushed.unplaced |= bit;
+            joints.push(anim::Mat4x3::default());
+            continue;
+        };
+        if part.own_view {
+            pushed.own_view |= bit;
+        }
+        if let Some(size) = part.size {
+            pushed.sizes.drawn |= bit;
+            pushed.sizes.set(index as u8, size);
+        }
+        joints.push(part.world.drawn());
+        tween.joints(tween::Key::WeaponPart(weapon, index), &mut joints[index..]);
+    }
+    pushed
+}
+
 /// Game mode 3's `Player_move` on a screen's return
 /// ([`crate::player2::return_move`]), unless `fg_stop`'s top bit holds the
-/// player, when `Pl_init` alone restarts the routines.
-fn re2_return_player_move(game: &mut game::GameState) {
+/// player, when `Pl_init` alone restarts the routines. Its tail turns the
+/// barrel and drops the magazine as any tick's does; `pl_bow` has nothing to
+/// do there, as `Pl_init` has put every bolt back on the bow.
+fn re2_return_player_move(game: &mut game::GameState, state: &mut player::PlayerState) {
     if !game.re2.player_stopped()
         && let Some(player) = game.entities.first_mut()
     {
         let (id, max) = (game.re2.pl_id, game.max_health);
         crate::player2::return_move(&mut game.re2.player, id, &mut player.health, max);
+        crate::character2::turn_barrel(game);
+        crate::character2::mag_down(game, state);
     } else {
         crate::player2::pl_init(&mut game.re2.player);
     }
@@ -24546,6 +24601,8 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
         crate::character2::pl_bow(context.game, context.room.sca.as_ref());
         crate::character2::turn_barrel(context.game);
         crate::character2::mag_down(context.game, context.player);
+    } else {
+        crate::character2::hang_bolts(context.game);
     }
     crate::character2::oba_ck_em2(context.game, context.player, old);
     context.game.re2_settle_ammo();
@@ -27288,45 +27345,33 @@ fn render_frame_on(
     let mut player_joints = player_joints;
     // The parts of the model's past those placed, which aren't drawn, those
     // that go by their own place in the view, and the sizes of the bolts.
-    let mut unplaced = 0;
-    let mut own_view = 0;
-    let mut part_sizes = crate::zombie2::PartSizes::default();
+    let mut weapon_parts = WeaponParts::default();
     if let Some(joints) = player_joints.as_mut() {
         if game.is_re2_room {
             joints.extend(game.re2.player.hair.worlds());
         }
+        // The weapon's own parts hang on the hand as this tick has it, and are
+        // tweened by themselves.
+        let hand = joints.get(crate::player2::SHOT_PART);
+        let hand = hand.map(crate::player2::Matrix::of_drawn);
         tween.joints(tween::Key::Player, joints);
         // `with_weapon` keeps the weapon's own parts past the model's.
         if let Some(assets) = assets.filter(|assets| assets.re2_weapon_parts > 0)
-            && let Some(hand) = joints.get(crate::player2::SHOT_PART)
+            && let Some(hand) = hand
         {
             let meshes = assets.emd.mesh.objects.len().min(32);
             let first = meshes.saturating_sub(assets.re2_weapon_parts);
-            let hand = crate::player2::Matrix::of_drawn(hand);
             let weapon = assets.re2_weapon.unwrap_or(game.equipped_weapon_id);
             let parts = game.re2.player.weapon_parts(game.re2.pl_id, weapon, &hand);
             let before = std::iter::repeat_n(None, first.saturating_sub(joints.len()));
-            for part in before
-                .chain(parts)
-                .take(32_usize.saturating_sub(joints.len()))
-            {
-                let bit = 1 << joints.len();
-                let Some(part) = part else {
-                    unplaced |= bit;
-                    joints.push(anim::Mat4x3::default());
-                    continue;
-                };
-                if part.own_view {
-                    own_view |= bit;
-                }
-                if let Some(size) = part.size {
-                    part_sizes.drawn |= bit;
-                    part_sizes.set(joints.len() as u8, size);
-                }
-                joints.push(part.world.drawn());
-            }
+            weapon_parts = push_weapon_parts(joints, before.chain(parts), weapon, tween);
         }
     }
+    let WeaponParts {
+        unplaced,
+        own_view,
+        sizes: part_sizes,
+    } = weapon_parts;
 
     // The parsed NPC models are held in `models` so the mesh references built
     // below stay alive for the draw call.
@@ -58443,6 +58488,130 @@ proc main_00 { evt_end(0); }",
         assert_eq!(game.re2.player.dest, [-253, -7842]);
     }
 
+    /// `Set_room`'s `Player_move` turns the barrel the last room left once: a
+    /// door sets nothing up again. A start does (`Player_set`), and so does a
+    /// room with a mirror after its scripts (`Sce_mirror_init`).
+    #[test]
+    fn a_door_leaves_the_weapons_barrel_as_it_is() {
+        use crate::barrel2::Barrel;
+        let launcher = || Barrel::of(0, 9).unwrap();
+        let load = |body: &str, door: bool, again: bool| {
+            let text = format!(
+                "#version 1\n#game re2\nproc init_00 {{ {body} evt_end(0); }}\nproc main_00 {{ evt_end(0); }}"
+            );
+            let scripts = crate::scd2::akscr::compile(&text).unwrap();
+            let mut game = game::GameState::default();
+            game.equipped_weapon_id = 9;
+            game.re2.player.barrel = Some(launcher().going(3));
+            game.re2.door_spd = door.then_some([0; 3]);
+            let mut vm = crate::scd2::vm::Vm::new(&scripts);
+            run_re2_init(Some(&mut vm), &Default::default(), &mut game, again);
+            game.re2.player.barrel
+        };
+        assert_eq!(load("nop();", true, false), Some(launcher().going(4)));
+        assert_eq!(load("nop();", true, true), Some(launcher().going(3)));
+        assert_eq!(load("nop();", false, false), Some(launcher()));
+        let mirror = "mirror_set(0, -19800, -25000, -19000);";
+        assert_eq!(load(mirror, true, false), None);
+    }
+
+    /// The item box's close sets the held weapon up again (`St_exit`), the
+    /// status screen's doesn't. Mode 3's `Player_move` turns the barrel once
+    /// on the tick the room comes back.
+    #[test]
+    fn the_item_box_sets_the_held_weapon_up_again() {
+        use crate::barrel2::Barrel;
+        let launcher = || Barrel::of(0, 9).unwrap();
+        for boxed in [true, false] {
+            let dir = TempDir::new();
+            let (pack, a, _) = debug_menu_pack(&dir);
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.game.inventory = vec![game::InventoryItem { id: 9, quantity: 6 }];
+            session.game.set_equipped(Some(9));
+            if boxed {
+                session.game.re2_box_open = true;
+                for _ in 0..12 {
+                    re2_tick(&mut session, &pack, UiInput::default());
+                }
+            } else {
+                session.open_menu(&pack);
+            }
+            assert_eq!(session.game.re2_box.is_some(), boxed);
+            session.game.re2.player.barrel = Some(launcher().going(3));
+            session.re2_status_close = Some(0);
+            while session.re2_status_close.is_some() {
+                re2_tick(&mut session, &pack, UiInput::default());
+            }
+            let kept = launcher().going(if boxed { 0 } else { 4 });
+            assert_eq!(session.game.equipped_weapon_id, 9);
+            assert_eq!(session.game.re2.player.barrel, Some(kept), "box {boxed}");
+        }
+    }
+
+    /// `Player_move`'s tail turns the barrel on every tick it runs, and none
+    /// under `fg_stop`'s top bit, whose draw hangs a stuck bolt all the same.
+    #[test]
+    fn the_players_tick_turns_the_barrel_unless_stopped() {
+        use crate::barrel2::Barrel;
+        let gatling = || Barrel::of(0, 0x12).unwrap();
+        for (stop, turned) in [(0, 4), (0x8000_0000, 3)] {
+            let dir = TempDir::new();
+            let (pack, a, _) = debug_menu_pack(&dir);
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            let mut assets = synthetic_player_assets();
+            assets.emd.skeleton.relative = vec![[0, -100, 0]; 15];
+            assets.emd.skeleton.children = vec![Vec::new(); 15];
+            assets.emd.keyframes[0].rotations = vec![[0; 3]; 15];
+            assets.emw.keyframes[0].rotations = vec![[0; 3]; 15];
+            session.loaded.player_assets = Some(assets);
+            re2_tick(&mut session, &pack, UiInput::default());
+            session.game.equipped_weapon_id = 0x12;
+            let mut barrel = gatling().going(3);
+            barrel.drive();
+            session.game.re2.player.barrel = Some(barrel.clone());
+            *session.game.re2.fg_stop_mut() = stop;
+            re2_tick(&mut session, &pack, UiInput::default());
+            let now = if turned == 3 {
+                barrel
+            } else {
+                gatling().going(turned)
+            };
+            assert_eq!(session.game.re2.player.barrel, Some(now), "{stop:#x}");
+        }
+    }
+
+    /// Between two ticks the barrel is drawn part of the way, as the hand is.
+    /// One that wasn't drawn on the last tick snaps, and nothing else with it.
+    #[test]
+    fn a_weapons_parts_are_tweened_by_themselves() {
+        let id = RoomId::parse("1000").unwrap();
+        let part = |x| {
+            Some(crate::player2::WeaponPart {
+                world: crate::player2::Matrix {
+                    m: crate::player2::rot_matrix([0; 3]),
+                    t: [x, 0, 0],
+                },
+                size: None,
+                own_view: false,
+            })
+        };
+        let mut tween = tween::Tween::default();
+        tween.set_alpha(Some(0.5));
+        let mut draw = |parts: [Option<crate::player2::WeaponPart>; 2]| {
+            tween.begin(id, 0);
+            let mut joints = vec![anim::Mat4x3::default(); 15];
+            let pushed = push_weapon_parts(&mut joints, parts.into_iter(), 9, &mut tween);
+            tween.advance();
+            let at: Vec<_> = joints[15..].iter().map(|joint| joint.t[0]).collect();
+            (at, pushed.unplaced)
+        };
+        assert_eq!(draw([part(100), None]), (vec![100, 0], 1 << 16));
+        assert_eq!(draw([part(200), part(900)]), (vec![150, 900], 0));
+        assert_eq!(draw([part(200), part(1000)]), (vec![200, 950], 0));
+    }
+
     /// Game mode 3 on the status screen's return runs `Player_move` with
     /// `fg_stop` down, so a poisoned player's timer steps on that tick, as
     /// after room 405's status screen with Leon poisoned, and `Damage_cnt`
@@ -58468,7 +58637,7 @@ proc main_00 { evt_end(0); }",
             [crate::player2::MODE_MOVE, 0, 0, 0]
         );
         *game.re2.fg_stop_mut() = 0x8000_0000;
-        re2_return_player_move(game);
+        re2_return_player_move(game, &mut session.player);
         assert_eq!(game.re2.player.poison_timer, 23);
         assert_eq!(game.re2.player.damage_cnt, 0x84);
     }

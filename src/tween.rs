@@ -53,6 +53,9 @@ pub enum Key {
     /// The beretta's ejected magazine, drawn as the player EMD's 16th mesh
     /// object while it falls.
     Clip,
+    /// Part `n` of the player's RE 2 weapon of an id, one that hangs on the
+    /// hand or flies from it, so one that wasn't drawn before snaps by itself.
+    WeaponPart(u8, usize),
     /// The NPC in entity slot `n` with entity id `id`, so a slot that a
     /// different enemy took over snaps.
     Npc(usize, u8),

@@ -223,6 +223,7 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp
 frames = [344, 1599]
 frame_stride = 8
 requires = ["zm*.life <= 0", "inv has c:137"]
+frame_max_mean = 0.10
 expect = "match"
 record = "--rush 328 --start claire --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0xC:200"
 
@@ -360,5 +361,6 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp
 frames = [344, 1599]
 frame_stride = 8
 requires = ["zm*.life <= 0"]
+frame_max_mean = 0.10
 expect = "match"
 record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:0x12:100"

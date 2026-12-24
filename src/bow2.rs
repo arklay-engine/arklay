@@ -170,6 +170,38 @@ impl Quiver {
         }
     }
 
+    /// The same for one stuck in a body, which hangs from the part it is in:
+    /// `pl_bow` leaves it where the body's last draw had the part, and a draw
+    /// under `fg_stop` finds the part where that tick's draw put it.
+    pub(crate) fn hang(&mut self, bodies: &[Body]) {
+        for bolt in &mut self.bolts {
+            if let Parent::Body { .. } = bolt.parent
+                && bolt.flags & (DRAWN | FREE) == DRAWN
+                && let Some((_, part)) = stuck_in(bolt, bodies)
+            {
+                bolt.world = part.comp(&bolt.local);
+            }
+        }
+    }
+
+    /// The first bolt stuck in `part` of the body in `slot`, at `local` there.
+    #[cfg(test)]
+    pub(crate) fn test_stuck(slot: usize, part: u8, local: Matrix) -> Self {
+        let mut quiver = Self::default();
+        quiver.bolts[0] = Bolt {
+            state: 6,
+            flags: 0x8401 & !SIZED,
+            local,
+            world: local,
+            parent: Parent::Body { slot, part },
+            count: 0x20,
+            part,
+            target: Some(slot),
+            ..quiver.bolts[0]
+        };
+        quiver
+    }
+
     /// Each bolt off the bow, for the trace: `n:state,x,y,z` (`+0x98`, and
     /// its place in the world), joined with `;`, or nothing.
     pub fn trace(&self) -> Option<String> {

@@ -1496,6 +1496,8 @@ const MAGAZINE_HAND: usize = 11;
 /// flamethrower's tank (`0x4D32B0`).
 const MAGAZINE_OFFSET: [i32; 3] = [0, 150, 0];
 const TANK_OFFSET: [i32; 3] = [-200, 400, 0];
+/// Chris's handgun, whose entry (`0x4DBFD0`) sets nothing up.
+const CHRIS_HANDGUN: u8 = 0x13;
 /// `BYTE_0053a422`.
 const MAGAZINE_SPEED: i32 = 0x1E;
 /// `Status_flg`'s bits that go with `pOn_om`.
@@ -1869,8 +1871,19 @@ impl Work {
             atd: self.atd,
             // Nor does it write `Timer0` to `Timer2`.
             timers: self.timers,
+            // The weapon's parts stay as they are: only `Pl_weapon_ch` sets
+            // them up again ([`Work::weapon_ch`]).
+            barrel: self.barrel.clone(),
             ..Self::default()
         }
+    }
+
+    /// `Pl_weapon_ch`: the held weapon's own parts are set up again, though it
+    /// is the one already held.
+    pub(crate) fn weapon_ch(&mut self) {
+        self.barrel = None;
+        self.magazine = None;
+        self.quiver = None;
     }
 
     /// The rest of `Set_room`'s `Player_move` (`0x4DE9D2`), whose routine is
@@ -6026,10 +6039,10 @@ impl Mover<'_, '_> {
         self.work.magazine = Some(Magazine {
             matrix: hand.comp(&Matrix {
                 m: rot_matrix([0; 3]),
-                t: if self.tick.weapon.id == FLAMETHROWER {
-                    TANK_OFFSET
-                } else {
-                    MAGAZINE_OFFSET
+                t: match self.tick.weapon.id {
+                    FLAMETHROWER => TANK_OFFSET,
+                    CHRIS_HANDGUN => [0; 3],
+                    _ => MAGAZINE_OFFSET,
                 },
             }),
             speed: [x as i16, z as i16],
@@ -15143,6 +15156,7 @@ mod tests {
             (2, [0, 150, 0]),
             (SMG, [0, 150, 0]),
             (FLAMETHROWER, [-200, 400, 0]),
+            (CHRIS_HANDGUN, [0, 0, 0]),
         ] {
             let mut setup = armed_with_hands(false, true);
             setup.weapon.id = id;

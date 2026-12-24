@@ -368,6 +368,7 @@ impl GameSession {
             let id = self.game.re2.pl_id;
             if u16::from(kept.weapon) != page_weapon(id) {
                 self.screen_statics.re2_equip(id, kept.weapon);
+                self.game.re2.player.weapon_ch();
             }
         }
         self.game.re2.bg_load = true;
@@ -504,5 +505,27 @@ mod tests {
         assert_eq!(session.game.entities[0].pos, [9000, 0, 3000]);
         assert_eq!(session.game.re2.player.move_no, 7);
         assert_eq!(session.game.re2.player.hair, hung(PAGE_PLACE[0]));
+    }
+
+    /// `FUN_0044b020` calls `Pl_weapon_ch` only for a weapon that isn't the
+    /// page's handgun: the gatling gun's barrel no longer spins.
+    #[test]
+    fn the_page_sets_the_held_weapon_up_again() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        for (weapon, kept_barrel) in [(0x12, false), (page_weapon(0) as u8, true)] {
+            session.game.re2.player.barrel = crate::barrel2::Barrel::of(0, 0x12);
+            session.re2_config_player = Some(KeptPlayer {
+                pos: [0; 3],
+                angle: 0,
+                work: Box::new(session.game.re2.player.clone()),
+                weapon,
+            });
+            session.end_re2_config();
+            let barrel = session.game.re2.player.barrel.is_some();
+            assert_eq!(barrel, kept_barrel, "{weapon:#x}");
+        }
     }
 }
