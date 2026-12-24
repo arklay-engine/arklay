@@ -4550,14 +4550,21 @@ impl GameSession {
 
     /// The start of one of `Psx_main`'s frames, for
     /// [`GameSession::end_re2_sound_frame`]. `screen_rate`: it is one of the
-    /// 60 a second a screen runs at.
+    /// 60 a second a screen runs at. `slow_frames` is still the last frame's,
+    /// whose length is the time that has passed.
     fn begin_re2_sound_frame(&mut self, screen_rate: bool) {
-        let sound = self.music.is_some();
+        let sound = self.music.is_some() || self.cutscene_skip_music.is_some();
         let re2 = &mut self.game.re2;
+        re2.sound = sound;
+        re2.play_clock = sound && !screen_rate;
         re2.music_stepped = false;
         re2.voice_stepped = false;
         // Without a device nothing sounds, and a frame is a step at any rate.
-        re2.half_frame = screen_rate && sound && !re2.half_frame;
+        re2.clock_steps = match (sound, screen_rate) {
+            (false, _) => 1,
+            (true, true) => u8::from(re2.clock_steps == 0),
+            (true, false) => 1 + u8::from(re2.slow_frames),
+        };
     }
 
     /// The end of the frame: `Swap_Cbuff` calls `Snd_se_call` (`0x4EE350`)
@@ -22506,11 +22513,16 @@ fn read_voice_ticks(path: &Path) -> Result<std::collections::VecDeque<u32>> {
 /// `Cd_system_control`, once a line's `xa_on` has run. `Xa_control` holds
 /// `fg_status`'s voice bit for the line's length, plus a step to start and one
 /// to end. Without sound the executable measures that as half what the line
-/// plays for; with sound it asks DirectSound, so it's the whole of it.
+/// plays for; with sound it asks DirectSound, so it's the whole of it. `sound`
+/// is whether there's a mixer to hear, and a cutscene skip's parked one counts.
 fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameState, pack: &Pack) {
     use crate::scd2::host::{STATUS_VOICE, VoiceLine};
     const STATUS_BANK: u8 = 1;
+    let sound = sound || game.re2.sound;
+    let mut steps = u32::from(game.re2.clock_steps);
     if let Some(path) = game.re2.voice.request.take() {
+        // Its first step is `Xa_control`'s own, whatever the time.
+        steps = 1;
         let line = cache.load(pack, &path).map_or(0, |wav| {
             let frames = wav.frame_count();
             let ticks = frames * 30 / wav.sample_rate.max(1) as usize;
@@ -22532,12 +22544,16 @@ fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameStat
         });
     }
     game.re2.voice_stepped = true;
-    let half = game.re2.half_frame && !game.re2.voice.frames;
-    game.re2.voice.ended = game.re2.voice.ticks == 1 && !half;
-    if half {
-        return;
+    if game.re2.voice.frames {
+        steps = 1;
     }
-    game.re2.voice.ticks = game.re2.voice.ticks.saturating_sub(1);
+    // The last step is `Xa_control`'s too: the frame that finds the line over
+    // leaves the bit to the next, whatever the time.
+    game.re2.voice.ended = game.re2.voice.ticks == 1;
+    game.re2.voice.ticks = match game.re2.voice.ticks {
+        0 | 1 => 0,
+        ticks => ticks.saturating_sub(steps).max(1),
+    };
     if game.re2.voice.ticks == 0 {
         game.re2.set_flag(STATUS_BANK, STATUS_VOICE, 0);
     }
@@ -36981,7 +36997,8 @@ proc main_00 { evt_end(0); }",
     }
 
     /// A line plays by the clock, so with sound it takes two of a screen's 60
-    /// frames a second to count one of its 30. Without, every frame counts,
+    /// frames a second to count one of its 30, but for `Xa_control`'s own last
+    /// step, which is a frame's. Without, every frame counts,
     /// as for a recording's own length, which is in frames.
     #[test]
     fn re2_a_voices_line_keeps_its_length_under_a_60_hz_screen() {
@@ -36990,7 +37007,7 @@ proc main_00 { evt_end(0); }",
         let (pack, a, _) = debug_menu_pack(&dir);
         for (sound, screen, recorded, held) in [
             (true, false, false, 20),
-            (true, true, false, 40),
+            (true, true, false, 39),
             (true, true, true, 20),
             (false, false, false, 20),
             (false, true, false, 20),
@@ -37019,6 +37036,134 @@ proc main_00 { evt_end(0); }",
             assert_eq!(ended, 1);
             // The fade is a step a frame, whatever the rate.
             assert_eq!(session.game.re2.music.fade_rtn(), (1, 100 - held as u8));
+        }
+    }
+
+    /// A slowed frame lasts two of play's, so with sound a line is over in
+    /// half as many (Mr. X's end, room 702), but for `Xa_control`'s own first
+    /// and last steps. A cutscene skip's parked mixer keeps the sound's clock.
+    /// Without sound, or by a recording's own count, a frame is a step.
+    #[test]
+    fn re2_a_voices_line_ends_by_the_clock_over_slowed_frames() {
+        let _sdl = crate::audio::test_lock::sdl();
+        let dir = TempDir::new();
+        // 20 ticks of play: 667 ms.
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let path = dir.0.join("voice.akpak");
+        let mut writer = PackWriter::new();
+        let rate = crate::audio::SAMPLE_RATE as usize;
+        let wav = voice_wav_bytes(&vec![0; rate * 20 / 30]);
+        writer.add("voice/line.wav", wav).unwrap();
+        writer.write(&path).unwrap();
+        let voices = Pack::open(&path).unwrap();
+        for (sound, recorded, slowed, held) in [
+            ("off", false, 1..=99, 12),
+            ("on", false, 0..=0, 22),
+            // Slowed by the tick that starts it, as Mr. X's end is, and by
+            // one before.
+            ("on", false, 1..=99, 12),
+            ("on", false, 0..=99, 12),
+            // The line's last ten ticks, and its first ten.
+            ("on", false, 11..=99, 17),
+            ("on", false, 1..=5, 17),
+            ("on", true, 0..=99, 22),
+            ("parked", false, 1..=99, 12),
+            ("parked", false, 1..=5, 17),
+            // Parked under a line that has begun.
+            ("parked on 4", false, 1..=99, 12),
+            // A screen's 60 frames a second, two to a step but for the first
+            // and the last.
+            ("screen", false, 100..=100, 42),
+        ] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            if sound != "off" {
+                let Some(mixer) = dummy_mixer() else {
+                    return;
+                };
+                if sound == "parked" {
+                    session.cutscene_skip_music = Some(mixer);
+                } else {
+                    session.music = Some(mixer);
+                }
+            }
+            session.game.re2.slow_frames = slowed.contains(&0);
+            session.game.re2.voice.request = Some("voice/line.wav".to_owned());
+            if recorded {
+                session.game.re2.voice_ticks.push_back(22);
+            }
+            let (mut ups, mut ended) = (0, 0);
+            for frame in 1..=50 {
+                if sound == "parked on 4" && frame == 4 {
+                    session.cutscene_skip_music = session.music.take();
+                }
+                session.begin_re2_sound_frame(sound == "screen");
+                session.game.re2.slow_frames = slowed.contains(&frame);
+                session.end_re2_sound_frame(&voices);
+                ups += usize::from(session.game.re2.voice.ticks != 0);
+                ended += u32::from(session.game.re2.voice.ended);
+            }
+            let case = format!("{sound} {recorded} {slowed:?}");
+            assert_eq!((ups, ended), (held, 1), "{case}");
+        }
+        // The self-destruct's blast and Extreme Battle's opening step the voice
+        // themselves: under a skip the line has its whole length there too.
+        for (skip, ticks) in [(false, 12), (true, 22)] {
+            let mut game = game::GameState::default();
+            game.re2.sound = skip;
+            game.re2.voice.request = Some("voice/line.wav".to_owned());
+            tick_re2_voice(false, &mut VoiceCache::default(), &mut game, &voices);
+            assert_eq!(game.re2.voice.ticks, ticks, "{skip}");
+        }
+    }
+
+    /// A track goes by the length of the frames it plays over, from the one
+    /// that starts it: the last frame's rate isn't its own.
+    #[test]
+    fn re2_a_track_ends_by_the_clock_over_slowed_frames() {
+        use crate::bgm2::{Place, RoomMusic};
+        let _sdl = crate::audio::test_lock::sdl();
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        // Each is the first frame that finds the track's 9 ticks over.
+        for (sound, screen, slowed, over) in [
+            (false, false, 0..=99, 10),
+            (true, false, 100..=100, 10),
+            (true, false, 0..=99, 6),
+            (true, false, 1..=99, 6),
+            (true, false, 0..=0, 10),
+            (true, false, 1..=2, 8),
+            (true, true, 100..=100, 19),
+        ] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.music = if sound { dummy_mixer() } else { None };
+            if sound && session.music.is_none() {
+                return;
+            }
+            let room_107 = Place {
+                stage: 0,
+                room: 7,
+                ..Place::default()
+            };
+            let word = RoomMusic::from_word(0x0500);
+            session.game.re2.music.enter_room(word, room_107);
+            session.game.re2.slow_frames = slowed.contains(&0);
+            let mut found = None;
+            for frame in 1..=30 {
+                session.begin_re2_sound_frame(screen);
+                let music = &mut session.game.re2.music;
+                if frame == 1 {
+                    music.control([1, 3, 0, 0, 0], room_107);
+                    music.channels[3].ticks = Some(9);
+                } else if found.is_none() && !music.sub_playing(1) {
+                    found = Some(frame);
+                }
+                session.game.re2.slow_frames = slowed.contains(&frame);
+                session.end_re2_sound_frame(&pack);
+                session.game.re2.music.channels[3].ticks = Some(9);
+            }
+            assert_eq!(found, Some(over), "{sound} {screen} {slowed:?}");
         }
     }
 

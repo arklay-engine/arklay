@@ -312,10 +312,15 @@ pub struct Re2State {
     pub music_stepped: bool,
     /// Its `Cd_system_control`, as [`Self::music_stepped`].
     pub voice_stepped: bool,
-    /// The frame is the first of the two that a screen at 60 a second takes
-    /// for one of play's 30, with sound: what plays by the clock (a voice's
-    /// line, a track) is counted in play's and waits for the second.
-    pub half_frame: bool,
+    /// How many of play's 30ths of a second have passed since the last frame,
+    /// for what plays by the clock (a voice's line, a track): 1, 2 after a
+    /// slowed frame ([`Self::slow_frames`]), and 0 on the first of the two
+    /// that a screen at 60 a second takes for one. Always 1 without sound.
+    pub clock_steps: u8,
+    /// The session has sound, a cutscene skip's too, whose mixer is parked.
+    pub sound: bool,
+    /// The frame is one of play's with sound: its rate says how long it is.
+    pub play_clock: bool,
     /// `BYTE_00989eeb`: the room's enemies so far.
     pub enemies: u8,
     /// `Se_tmp0`: the sound types of the room's enemies, as `sce_em_set` saw them.
@@ -681,7 +686,7 @@ pub struct VoiceLine {
     /// Ticks of `Xa_control` left: its two steps either side of the count.
     pub ticks: u32,
     /// `ticks` is a recording's own count, of frames at any rate, and not the
-    /// line's length by the clock ([`Re2State::half_frame`]).
+    /// line's length by the clock ([`Re2State::clock_steps`]).
     pub frames: bool,
     /// The bit came down on this tick. `Xa_control` runs after the tasks, so
     /// `Die` sees it up until the next.
@@ -1329,7 +1334,9 @@ impl Default for Re2State {
             buffer_swapped: false,
             music_stepped: false,
             voice_stepped: false,
-            half_frame: false,
+            clock_steps: 1,
+            sound: false,
+            play_clock: false,
             enemies: 0,
             sound_types: [0; 2],
             enemy_bank: None,
@@ -1369,6 +1376,16 @@ impl Default for Re2State {
 }
 
 impl Re2State {
+    /// How many of play's 30ths of a second this frame lasts, once its tasks
+    /// have set its rate, where [`Self::clock_steps`] is the last one's.
+    pub fn frame_steps(&self) -> u8 {
+        if self.play_clock {
+            1 + u8::from(self.slow_frames)
+        } else {
+            self.clock_steps
+        }
+    }
+
     /// `Swap_Cbuff`'s (0x4C4460) last line: the other half of the double
     /// buffer is the one drawn to next. `Psx_main` (0x4C3C70) calls it at the
     /// end of every frame, whichever task the frame ran (the room's, a
