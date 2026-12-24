@@ -17,7 +17,8 @@ frames = [360, 4149]
 # the doors' frames count only in the whole run's mean: 10C's stairs door (type 4) is at most 0.94 a frame
 frame_max_mean = 0.2
 # each room on its own, from its hand back to its door's press: 208, 207, 10C, 114
-frame_windows = [[360, 448, 0.2], [789, 939, 0.15], [1150, 3723, 0.15], [4066, 4149, 0.10]]
+# From 1425 the edge of 10C's statue is over a mask that osp.bin moves: 0.12 measured, 0.17 without its offsets
+frame_windows = [[1425, 1440, 0.145], [360, 448, 0.2], [789, 939, 0.15], [1150, 3723, 0.15], [4066, 4149, 0.10]]
 expect = "match"
 ignore = [
   # room 114's slot 0, which stands: its `Spd` is what the slot held before (the slots' leftovers,

@@ -31,7 +31,7 @@ fn write(path: &Path, data: &[u8]) {
 
 /// A minimal RE2 RDT: `cuts` zeroed camera records right after the header,
 /// and no other section.
-fn rdt(cuts: u8) -> Vec<u8> {
+pub(super) fn rdt(cuts: u8) -> Vec<u8> {
     let rid = 0x64usize;
     let mut data = vec![0u8; (rid + usize::from(cuts) * 0x20).max(0x100)];
     data[1] = cuts;
@@ -250,6 +250,36 @@ fn game_detection_finds_the_data_directory_at_any_level() {
     let deep = TempDir::new("detect-deep");
     write(&deep.path.join("a/b/c/d/Pl0/Rdt/ROOM1000.RDT"), &rdt(1));
     assert_eq!(detect_game(&deep.path).unwrap(), Game::Re1);
+}
+
+/// Both discs' room and the letter stage's of the same number take their
+/// masks' depths from the one part of `osp.bin`; what the original loads into
+/// `Work_buffer` stays the RDT.
+#[test]
+fn the_masks_depths_have_osp_bins_offsets() {
+    use super::osp::{self, tests::masked_rdt};
+    let root = TempDir::new("convert-osp");
+    make_install(&root.path);
+    let data = root.path.join("data");
+    let rdt = masked_rdt();
+    crate::room::convert_rdt2(&rdt, RoomId::parse("1000").unwrap(), Vec::new()).unwrap();
+    for name in ["Pl0/Rdt/ROOM1000.RDT", "Pl1/Rdt/ROOMA001.RDT"] {
+        write(&data.join(name), &rdt);
+    }
+    let offsets = osp::tests::osp(0, 1, true, &[4, -5, 6]);
+    write(&data.join("Common/bin/OSP.BIN"), &offsets);
+    let out = root.path.join("out.akpak");
+    convert_game(&root.path, &out).unwrap();
+    let pack = Pack::open(&out).unwrap();
+    let expected = crate::rdt2::read(&osp::with_offsets(&rdt, &offsets, 0)).unwrap();
+    assert_ne!(expected, crate::rdt2::read(&rdt).unwrap());
+    for id in ["1000", "a001"] {
+        let text = String::from_utf8(read(&pack, &format!("room/{id}/room.xml"))).unwrap();
+        let mut room = crate::room::xml::parse(&text).unwrap();
+        room.strings.clear();
+        assert_eq!(room, expected, "{id}");
+        assert_eq!(read(&pack, &crate::heap2::rdt_entry(id)), rdt, "{id}");
+    }
 }
 
 #[test]
