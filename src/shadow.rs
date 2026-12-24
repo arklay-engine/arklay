@@ -92,33 +92,33 @@ pub fn bake(art: &crate::assets::Artwork) -> Result<Image> {
     }
 }
 
-/// The texels RE2's quads map (`Kage_set`'s grids run from 0x10 to 0x2d of
-/// the page, in both directions).
-const RE2_TEXELS: std::ops::Range<u32> = 0x10..0x2d;
+/// `Marni_kage9_disp` takes 2 off the view-space Y of the player's shadow.
+pub const RE2_PLAYER_LIFT: i32 = -2;
 
-/// Bake RE2's page: only `RE2_TEXELS`, so the quad's corners are the grid's,
-/// and `re2_alpha`'s darker ramp. An RGBA replacement is the whole quad's
-/// picture already.
+/// Where RE2's shadow samples its page along one side of its quad, from the
+/// low corner: `Kage_set`'s grid of 16 vertices is three cells to a side, each
+/// mapping ten texels' ends, `0x10 + 10 * n` to `0x19 + 10 * n`, so one is
+/// skipped between two cells. The result is each cell's ends as parts of the
+/// page, which is 64 texels long: a coordinate is its byte over 63
+/// (`TransObjectNgTin3_VinsNins`).
+pub fn re2_cells() -> [[f64; 2]; 3] {
+    [0x10, 0x1A, 0x24].map(|low| [low, low + 9].map(|byte| f64::from(byte) / 63.0))
+}
+
+/// Bake RE2's page, with `re2_alpha`'s darker ramp. An RGBA replacement
+/// carries its own alpha, as in [`bake`].
 pub fn bake_re2(art: &crate::assets::Artwork) -> Result<Image> {
     let crate::assets::Artwork::Indexed(texture) = art else {
         return bake(art);
     };
-    let mut rgba = Vec::with_capacity(RE2_TEXELS.len() * RE2_TEXELS.len() * 4);
-    for y in RE2_TEXELS {
-        for x in RE2_TEXELS {
-            let index = texture
-                .indices
-                .get((y * texture.width + x) as usize)
-                .copied()
-                .unwrap_or(0);
-            let red = texture.palette(0, index)[0];
-            rgba.extend_from_slice(&[255, 255, 255, re2_alpha(red)]);
-        }
-    }
+    let texels = texture.indices.iter().flat_map(|&index| {
+        let red = texture.palette(0, index)[0];
+        [255, 255, 255, re2_alpha(red)]
+    });
     Ok(Image {
-        width: RE2_TEXELS.len() as u32,
-        height: RE2_TEXELS.len() as u32,
-        rgba,
+        width: texture.width,
+        height: texture.height,
+        rgba: texels.collect(),
     })
 }
 
@@ -244,6 +244,14 @@ mod tests {
         assert_eq!(re2_alpha(palette_red(1)), 83);
         assert_eq!(re2_alpha(palette_red(9)), 211);
         assert_eq!(re2_alpha(palette_red(31)), 255);
+    }
+
+    /// The page's three cells, in texels: nine each, with one skipped
+    /// between two.
+    #[test]
+    fn re2s_shadow_maps_its_page_in_three_cells() {
+        let cells = re2_cells().map(|cell| cell.map(|at| at * 63.0));
+        assert_eq!(cells, [[16.0, 25.0], [26.0, 35.0], [36.0, 45.0]]);
     }
 
     fn texture(indices: Vec<u8>, reds: &[u32]) -> Texture8 {

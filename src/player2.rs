@@ -1726,7 +1726,7 @@ impl Work {
 
     /// `Game_loop`'s probe for the shadow's ground, taken before this tick's
     /// part 0 is composed.
-    fn latch_kage_probe(&mut self, angle: u16) {
+    pub(crate) fn latch_kage_probe(&mut self, angle: u16) {
         let turn = rot_matrix([0, angle as i16, 0]);
         let ofs = i32::from(self.kage_ofs);
         self.kage_probe = self.kage_pos().map(|at| {
@@ -2793,7 +2793,7 @@ pub fn ex_door_draw(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) 
 /// draw after the pushes, the enemies and the scripts composes them there
 /// (the alligator turns the player in its jaws): what an effect on a part
 /// follows (`Effects::anchors`). The bowgun's bolts still on it follow the
-/// hand.
+/// hand, and the player's shadow part 0: `Game_loop` calls `MulKage` after it.
 pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
     let Some(at) = work.parts_at else {
         return;
@@ -2815,6 +2815,9 @@ pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
         }
     }
     work.parts_at = Some(pos);
+    if let Some(&Some(part0)) = work.parts.first() {
+        work.root = Some(part0);
+    }
     if let Some(quiver) = &mut work.quiver
         && let Some(Some(hand)) = work.parts.get(SHOT_PART)
     {
@@ -9848,6 +9851,12 @@ pub(crate) fn rsin(angle: i32) -> i32 {
 /// `rcos`.
 pub(crate) fn rcos(angle: i32) -> i32 {
     rsin(angle + 0x400)
+}
+
+/// `RotMatrixY` of an identity matrix.
+pub(crate) fn rot_matrix_y(angle: i32) -> [[i32; 3]; 3] {
+    let (sin, cos) = (rsin(angle), rcos(angle));
+    [[cos, 0, sin], [0, 0x1000, 0], [-sin, 0, cos]]
 }
 
 /// `MulMatrix0`: every element is narrowed to a `short`.
@@ -17224,6 +17233,33 @@ mod tests {
         assert_eq!(work.parts[1].map(|part| part.m), Some(hand.m));
     }
 
+    /// `MulKage` puts the shadow under the part 0 `Joint_trans2` has just
+    /// composed, after the pushes: a player held by a wall keeps their shadow
+    /// under them. The next tick's probe of its ground starts there too.
+    #[test]
+    fn the_shadow_follows_the_bodys_push() {
+        let part0 = Matrix {
+            m: rot_matrix([0; 3]),
+            t: [1010, -900, 2077],
+        };
+        let mut work = Work {
+            root: Some(part0),
+            parts: vec![Some(part0)],
+            parts_at: Some([1000, 0, 2077]),
+            ..Work::default()
+        };
+        work.neck.body = Some([1000, 0, 2077]);
+        // The wall takes the whole step of 77 back.
+        follow_pushes(&mut work, [1000, 0, 2000]);
+        assert_eq!(work.kage_pos(), Some([1010, -900, 2000]));
+        work.latch_kage_probe(0);
+        assert_eq!(work.kage_probe, Some([1010, -900, 2000]));
+        // The stairs' own point stays where `pl_mv_07` aims it.
+        work.kage_pos = Some([1, 2, 3]);
+        follow_pushes(&mut work, [1100, 0, 2000]);
+        assert_eq!(work.kage_pos(), Some([1, 2, 3]));
+    }
+
     /// An enemy may turn the player after their own move, before
     /// `Joint_trans2` draws them: the parts, and the blood on them, turn too.
     /// The alligator turns the player in its jaws by 0x80 a tick
@@ -17249,6 +17285,9 @@ mod tests {
         move_parts(&mut work, [100, 0, 0], 0x400);
         assert_eq!(work.parts[1].unwrap().t, [400, -900, 0]);
         assert_eq!(work.drawn_turn, Some(rot_matrix([0, 0x400, 0])));
+        // So does part 0, which the shadow is under.
+        assert_eq!(work.root, work.parts[0]);
+        assert_eq!(work.root.unwrap().m, rot_matrix([0, 0x400, 0]));
         // A push after that goes on from there.
         move_parts(&mut work, [150, 0, 20], 0x400);
         assert_eq!(work.parts[1].unwrap().t, [450, -900, 20]);

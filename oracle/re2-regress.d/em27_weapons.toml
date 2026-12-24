@@ -45,8 +45,8 @@ setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114,
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
-# 0.34 measured
-frame_max_mean = 0.44
+# 0.25 measured
+frame_max_mean = 0.35
 ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 10", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
@@ -104,8 +104,8 @@ setup = { pos = [-17850, -5400, -17500], angle = 1024, health = 2000, rnd = 6114
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 3599]
 frame_stride = 8
-# 0.44 measured
-frame_max_mean = 0.54
+# 0.26 measured
+frame_max_mean = 0.36
 # the arm where it crosses the masks: 0.82 and 0.48 measured, 0.95 and 0.58 without osp.bin's offsets to their depth
 frame_windows = [[1370, 1380, 0.89], [1500, 1505, 0.53]]
 ignore = [[500, 3599, "spe"]]

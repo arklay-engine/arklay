@@ -147,6 +147,8 @@ local function init(e)
     -- Its 0x16 parts' `Be_flg` takes `0x9000`: the jaws come into the view
     -- ahead of the body.
     e:view_parts_alone((1 << 0x16) - 1)
+    -- `Kage_work_set` with no size: no shadow.
+    e:set_shadow(0)
 end
 
 -- `FUN_00469430`: the player's touch starts the jaws' snap.

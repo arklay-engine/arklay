@@ -273,11 +273,12 @@ local function init(e)
     end
     -- `Type` 5 hangs part 0x12 back on its own part 0 at (0, 0, 0), in play,
     -- on its first weights (0x1000 and 0), and its first sixteen parts
-    -- aren't drawn (`0x4000`, `0x48aaf8`). Its `Be_flg |= 0xa` and the byte
-    -- it clears at `+0x16c`'s `+0xe` aren't ported: room 410's, the one
+    -- aren't drawn (`0x4000`, `0x48aaf8`). Its shadow goes out (`pKage_work`'s
+    -- `Be_flg` 0). Its `Be_flg |= 0xa` isn't ported: room 410's, the one
     -- `Type` 5 in the runs, stays out of sight.
     if low == 5 then
         e:set_unseen_parts(e:unseen_parts() | 0xFFFF)
+        e:set_shadow_off()
         e:hang_part(SPRAY_PART, e:slot(), 0, 0, 0, 0, true)
         e:set_var(PULSE_W3, 0x1000)
         e:set_var(PULSE_W4, 0)

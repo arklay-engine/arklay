@@ -317,6 +317,7 @@ fn view_camera(cut_camera: Camera, room: RoomId, collision: bool) -> Camera {
     let mut camera =
         Camera::from_points_rolled(eye.map(|v| v as i32), target.map(|v| v as i32), focal, roll);
     camera.screen = cut_camera.screen;
+    camera.centre_only = cut_camera.centre_only;
     camera
 }
 
@@ -1347,5 +1348,32 @@ impl Triangles {
         } else {
             piece(self, t_in, t_out);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The free view projects as the cut it took over from does.
+    #[test]
+    fn the_free_view_keeps_an_re2_cuts_projection() {
+        let room = RoomId::default();
+        let engaged = |cut: Camera| {
+            free_cam().view = Some(FreeView {
+                eye: [0.0; 3],
+                target: [0.0, 0.0, 1000.0],
+                focal: 300,
+                roll: 0,
+                room,
+            });
+            let camera = view_camera(cut, room, true);
+            free_cam().view = None;
+            assert_eq!(camera.fov, 300, "the view's, not the cut's");
+            camera
+        };
+        let (from, to) = ([0; 3], [0, 0, 1000]);
+        assert!(engaged(Camera::from_re2_view(from, to, 200)).centre_only);
+        assert!(!engaged(Camera::from_set_view(from, to, 200)).centre_only);
     }
 }

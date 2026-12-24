@@ -346,9 +346,13 @@ pub fn oba_ck_em2(game: &mut GameState, player: &mut crate::player::PlayerState,
 /// 21A's sleeping dog, pushed on the load's pass out of where Leon stood at
 /// 219's door 2, isn't pushed out of it again on its first live tick.
 pub fn oba_ck_em2_unmoved(game: &mut GameState, player: &mut crate::player::PlayerState) {
-    if std::mem::take(&mut game.re2.player.oba_ran)
-        || game.re2.player.kind & player2::KIND_NOT_MOVED != 0
-    {
+    if std::mem::take(&mut game.re2.player.oba_ran) {
+        return;
+    }
+    if game.re2.player.kind & player2::KIND_NOT_MOVED != 0 {
+        // The draw's `Sca_ck_hit` for their shadow's ground asks nothing of
+        // the `Type`: without a `Player_move` it is latched here.
+        game.re2.player.latch_kage_probe(player.angle);
         return;
     }
     // `Game_loop`'s draw pass sets `Old_x` to `Pos_x` at the end of every
@@ -1982,7 +1986,7 @@ pub fn init_for_draw(
 }
 
 /// Marvin's id: his init (`0x4f00e0`) gives his arms two sets of meshes.
-const MARVIN: u8 = 0x4A;
+pub(crate) const MARVIN: u8 = 0x4A;
 
 /// Ada's ids, which `Spl_Init`'s table (`0x53cbc8`) gives `Spl_in41`.
 const ADA_IDS: [u8; 2] = [0x41, 0x43];
@@ -7168,9 +7172,21 @@ pub(crate) mod tests {
 
         let (mut game, mut player) = setup();
         game.re2.player.kind |= player2::KIND_NOT_MOVED;
+        let part0 = player2::Matrix {
+            m: [[0; 3]; 3],
+            t: [3000, -2700, 4000],
+        };
+        game.re2.player.root = Some(part0);
         oba_ck_em2_unmoved(&mut game, &mut player);
         assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
         assert_eq!(game.re2.player.atd, None);
+        // The draw probes their shadow's ground all the same, but a tick whose
+        // own move has probed it already (`oba_ran`) doesn't do it again.
+        assert_eq!(game.re2.player.kage_probe, Some(part0.t));
+        game.re2.player.root = Some(player2::Matrix::default());
+        game.re2.player.oba_ran = true;
+        oba_ck_em2_unmoved(&mut game, &mut player);
+        assert_eq!(game.re2.player.kage_probe, Some(part0.t));
     }
 
     /// A start's last stopped pass pushes the player out of a character's box
@@ -7946,6 +7962,28 @@ pub(crate) mod tests {
         assert_eq!(grown(&[(5, 1355)], script).0, 1355, "a setup's stands");
         let script = "function update(e) e:spawn(0x2F, 1, { [5] = 7 }) end";
         assert_eq!(grown(&[], script).0, 7, "and what its maker writes");
+    }
+
+    /// `set_shadow` is a new `Kage_work_set`: it brings back a shadow that
+    /// `set_shadow_off` took away, and one with no size is still on.
+    #[test]
+    fn a_script_turns_its_shadow_off_and_on() {
+        let mut zombie = crate::zombie2::Zombie::default();
+        for (call, off, half) in [
+            ("e:set_shadow_off()", true, None),
+            ("e:set_shadow(0)", false, Some(0)),
+            ("e:set_shadow_off()", true, Some(0)),
+            ("e:set_shadow(400, 300)", false, Some(400)),
+        ] {
+            let script = format!("function update(e) {call} end");
+            tick_of_id(0x27, &script, &mut zombie);
+            assert_eq!(
+                (zombie.shadow_off, zombie.shadow_half),
+                (off, half),
+                "{call}"
+            );
+        }
+        assert_eq!(zombie.shadow_half_z, Some(300));
     }
 
     /// One tick of an enemy that is only `id`, with `script` as its `update`'s

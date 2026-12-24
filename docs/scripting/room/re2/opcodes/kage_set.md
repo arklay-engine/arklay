@@ -40,8 +40,8 @@ routine sizes, colours or places its shadow again. A shadow the body has
 switched off stays off, and a zombie lying in its pool of blood draws it in
 the pool's colour. An empty slot, or one whose enemy the port does not
 model, is left alone. The third and fourth forms of G (ids `0x33` and `0x34`)
-never show their shadow in the original, and a `kage_set` on them shows
-nothing here either.
+and Marvin (`0x4A`) never show their shadow in the original, and a `kage_set`
+on them shows nothing here either.
 
 Any other `kind` does nothing and logs `RE2 script: kage_set is not
 modelled` once per run. The retail scripts only give it kind 3.

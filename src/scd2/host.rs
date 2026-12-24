@@ -1681,10 +1681,12 @@ impl Re2State {
     /// game EASY's hint file: on EASY, without `fg_system`'s `0x200000`, and
     /// not in scenario B (`fg_status`'s `0x40000000`).
     pub fn gets_hint_file(&self) -> bool {
-        self.easy()
-            && !self.flag(0, FG_SYSTEM_RESULT)
-            && !self.scenario_b
-            && !self.flag(STATUS_BANK, FG_STATUS_SCENARIO_B)
+        self.easy() && !self.flag(0, FG_SYSTEM_RESULT) && !self.in_scenario_b()
+    }
+
+    /// `fg_status`'s `0x40000000`: scenario B's game.
+    pub fn in_scenario_b(&self) -> bool {
+        self.scenario_b || self.flag(STATUS_BANK, FG_STATUS_SCENARIO_B)
     }
 
     /// The choice's two bytes, and Extreme Battle's level at 3, as the
@@ -5870,8 +5872,7 @@ mod tests {
     /// tick: the player's part `Workm`, or an enemy's, as this tick's draw
     /// left them.
     /// The draw composes a pulled arm under the player's part 0 where the
-    /// pushes left the body (`move_parts` first), not under the move's
-    /// `root`.
+    /// pushes left the body (`move_parts` first), not where the move did.
     #[test]
     fn a_pulled_arm_is_drawn_under_the_pushed_part_0() {
         use crate::player2::Matrix;
@@ -5903,6 +5904,7 @@ mod tests {
             .unwrap();
         let world = at([1350, -1700, 2100]);
         assert_eq!(zombie.test_pulled_world(), Some(world));
+        assert_eq!(state.player.root, Some(at([1050, -800, 2000])));
     }
 
     /// An effect's kill asks for `Die` on the next `Esp_move` pass, after
@@ -7791,7 +7793,12 @@ mod tests {
             &[3, 0, 16, 191, 191, 2000, 1500, 0, 0],
         );
         let character = game.re2.characters.0[0].as_deref().unwrap();
-        assert!(character.zombie.as_ref().unwrap().shadow_off);
+        let zombie = character.zombie.as_ref().unwrap();
+        assert!(zombie.shadow_off);
+        assert_eq!(
+            (zombie.shadow_half, zombie.shadow_half_z),
+            (Some(2000), Some(1500))
+        );
     }
 
     /// Sizes of 0 aren't off: a later `kage_set` is seen.

@@ -792,7 +792,9 @@ pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
     let mut after = Vec::new();
     let ribbon = render::ribbon_polys(scene.ribbon.0, scene.ribbon.1, camera);
     let shadows = render::shadow_polys(scene.shadows, camera);
-    for poly in ribbon.iter().chain(&shadows) {
+    let polys: Vec<_> = ribbon.iter().chain(&shadows).collect();
+    for run in render::shadow_runs(&polys) {
+        let poly = run[0];
         let first = sprites.vertices.len();
         let depth = key_depth(poly.key);
         let corner = |vertex: &crate::raster::GlVertex| {
@@ -806,7 +808,7 @@ pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
                 key: poly.key as f32,
             }
         };
-        for triangle in &poly.triangles {
+        for triangle in run.iter().flat_map(|poly| &poly.triangles) {
             sprites.vertices.extend(triangle.iter().map(corner));
         }
         if let Some(run) = sprites.run(poly.texture, first) {
