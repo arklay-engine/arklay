@@ -1,0 +1,21 @@
+# Claire's scenario A in one run, from the new game to her results, with no warp and no flag of its own (oracle/re2.md, "Claire A in one run")
+[[run]]
+name = "route_claire_a_game"
+room = "new"
+character = 1
+offset = 0
+ticks = 215340
+setup_script = "route_claire_a_spade.lua"
+input = "route_claire_a_game.txt"
+voice_from_ref = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,msg,hk,tw,scene,fl,om0,om1,om2,om3,om7,om8,om9,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,zp,zd,fgscn,fgstat,fgitem,fgroom,fgcom,fgkey,pc,movie,fguse,scv,atsce,res,rfade"
+requires = ["res[3] == 7"]
+expect = "match"
+# a sparse pace that holds each voice line for the ticks the input was made with
+record = "--start claire --pace oracle/inputs-re2/route_claire_a_game.ticks"
+ignore = [
+    # route_claire_a_diamond's
+    [0, "movie"],
+    [482, 2751, "zd"], [8505, 9017, "zd"],
+    [35387, 35600, "pneck"],
+]
