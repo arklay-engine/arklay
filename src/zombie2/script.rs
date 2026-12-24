@@ -12313,11 +12313,13 @@ mod tests {
                      LOG[#LOG + 1] = string.format('shift_texture(%d,%d,%d,%d,%d)',
                          part, #triangles, #quads, u, v)
                  end
+                 function e:move_cnt() return 1 end
                  {}",
                 adult()
             );
-            // The first two draws are 5 and 29: 2 up and 14 to one side. The
-            // init sets the last of the eye's fields.
+            // The first two draws are 5 and 29: 2 up and 14 to one side. (On
+            // frame 0 the flinch would draw again.) The init sets the last of
+            // the eye's fields.
             let setup = "w.r = { [0] = 2, 3, 0, 0 } w.vars[6] = 3 w.vars[40] = 1
                          w.draws = { 5, 29, 1, 1, 1, 1, 1, 1, 1, 1 }";
             let (lua, log) = run(&adult, setup, 1, &["shift_texture"]);
