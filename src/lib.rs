@@ -7,6 +7,7 @@ pub mod assets;
 pub mod atomic;
 pub mod audio;
 pub mod avi;
+mod barrel2;
 pub mod bgm;
 pub mod bgm2;
 pub mod biorand;

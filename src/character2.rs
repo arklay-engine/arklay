@@ -479,6 +479,19 @@ pub fn player_held(
     }
 }
 
+/// `G_rot` and `Gat_rot`, `Player_move`'s calls after `pl_bow`: the held
+/// weapon's barrel turns.
+pub fn turn_barrel(game: &mut GameState) {
+    let weapon = game.equipped_weapon_id;
+    let re2 = &mut game.re2;
+    let held = re2.player.barrel.take();
+    let mut barrel = crate::barrel2::Barrel::held(held, re2.pl_id, weapon);
+    if let Some(barrel) = &mut barrel {
+        barrel.turn();
+    }
+    re2.player.barrel = barrel;
+}
+
 /// `Player_move`'s last call: the dropped magazine falls, and sounds as it bounces.
 pub fn mag_down(game: &mut GameState, player: &mut crate::player::PlayerState) {
     let re2 = &mut game.re2;

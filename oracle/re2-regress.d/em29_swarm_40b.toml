@@ -78,7 +78,7 @@ requires = ["zm*.life < -1", "zm*.r1 == 255"]
 frames = [344, 1199]
 frame_stride = 8
 # mean 1.35
-frame_max_mean = 0.35
+frame_max_mean = 0.2
 record = "--start claire --warp 40B:-7824:0:-25140:2000:0 --life 200 --give 2:0xB:30"
 
 # As Claire, the spark shot (0xE) EQUIPped from slot 2 and fired every 40 ticks: a roach it kills sets its flame count

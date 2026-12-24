@@ -21278,7 +21278,7 @@ fn re2_marvin_added(
 /// RE2's `Game_loop` draws the player through `Joint_trans2`, as every
 /// work: out of the shown cut's view quad (`Hit_ck_point4` on `Pos`,
 /// `0x988630`), or with `Be_flg`'s not-drawn `0x80000`, only the parts with
-/// `Be_flg & 0x9000` draw, which no part of the player's has here (what a
+/// `Be_flg & 0x9000` draw, which are the bowgun's bolts let go (what a
 /// script's `parts_set` gives the player of `0x8000` isn't read). A drawer's
 /// close-up, whose quad its open moved far away, shows no player. A cut with
 /// no zone draws it, and so does Extreme Battle's door, which passes no room:
@@ -24544,6 +24544,7 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
     crate::character2::shot_draws(context.game, context.room.cuts.get(cut));
     if !tick.stopped {
         crate::character2::pl_bow(context.game, context.room.sca.as_ref());
+        crate::character2::turn_barrel(context.game);
         crate::character2::mag_down(context.game, context.player);
     }
     crate::character2::oba_ck_em2(context.game, context.player, old);
@@ -26469,6 +26470,9 @@ struct PlayerAssets {
     re2_weapon: Option<u8>,
     /// RE2: the character (`pPl.Id`) `emd` and `emw` are (`Player_set`).
     re2_character: u8,
+    /// RE2: how many of `emd`'s meshes are the weapon's own parts, past the
+    /// one in the hand. They come last.
+    re2_weapon_parts: usize,
 }
 
 impl PlayerAssets {
@@ -27282,21 +27286,45 @@ fn render_frame_on(
     // Tweened after the exact copy above: the simulation never reads a
     // presentation-only pose.
     let mut player_joints = player_joints;
-    // The parts of the model's past those placed, which aren't drawn.
+    // The parts of the model's past those placed, which aren't drawn, those
+    // that go by their own place in the view, and the sizes of the bolts.
     let mut unplaced = 0;
+    let mut own_view = 0;
+    let mut part_sizes = crate::zombie2::PartSizes::default();
     if let Some(joints) = player_joints.as_mut() {
         if game.is_re2_room {
             joints.extend(game.re2.player.hair.worlds());
         }
         tween.joints(tween::Key::Player, joints);
-        // `with_weapon` keeps the magazine's mesh past the model's own parts.
-        if let Some(magazine) = game.re2.player.magazine {
-            let meshes = assets.map_or(0, |assets| assets.emd.mesh.objects.len());
-            for part in joints.len()..meshes.saturating_sub(1).min(31) {
-                unplaced |= 1 << part;
-                joints.push(anim::Mat4x3::default());
+        // `with_weapon` keeps the weapon's own parts past the model's.
+        if let Some(assets) = assets.filter(|assets| assets.re2_weapon_parts > 0)
+            && let Some(hand) = joints.get(crate::player2::SHOT_PART)
+        {
+            let meshes = assets.emd.mesh.objects.len().min(32);
+            let first = meshes.saturating_sub(assets.re2_weapon_parts);
+            let hand = crate::player2::Matrix::of_drawn(hand);
+            let weapon = assets.re2_weapon.unwrap_or(game.equipped_weapon_id);
+            let parts = game.re2.player.weapon_parts(game.re2.pl_id, weapon, &hand);
+            let before = std::iter::repeat_n(None, first.saturating_sub(joints.len()));
+            for part in before
+                .chain(parts)
+                .take(32_usize.saturating_sub(joints.len()))
+            {
+                let bit = 1 << joints.len();
+                let Some(part) = part else {
+                    unplaced |= bit;
+                    joints.push(anim::Mat4x3::default());
+                    continue;
+                };
+                if part.own_view {
+                    own_view |= bit;
+                }
+                if let Some(size) = part.size {
+                    part_sizes.drawn |= bit;
+                    part_sizes.set(joints.len() as u8, size);
+                }
+                joints.push(part.world.drawn());
             }
-            joints.push(magazine.matrix.drawn());
         }
     }
 
@@ -28118,6 +28146,12 @@ fn render_frame_on(
         }
         _ => None,
     };
+    let player_skin = match (assets, &player_joints) {
+        (Some(assets), Some(joints)) => part_sizes
+            .sized(player_skin.as_ref().unwrap_or(&assets.emd.mesh), joints)
+            .or(player_skin),
+        _ => player_skin,
+    };
     let player_from = meshes.len();
     if let (Some(assets), Some(joints)) = (assets, &player_joints) {
         // The player's whole-entity gate reads the live `zoneFlags` low byte
@@ -28141,6 +28175,12 @@ fn render_frame_on(
             );
         let hidden = if out_of_view { u32::MAX } else { hidden };
         let weapon_slot = weapon_joint_mask(game, player_state, assets);
+        let hidden = hidden & !own_view
+            | re2_parts_out_of_view(own_view, joints, |x, z| {
+                ex_door.is_some()
+                    || debug_view::unculled()
+                    || room.in_cut_view(x, z).unwrap_or(true)
+            });
         let hidden = hidden | game.re2.player.hidden_parts | weapon_slot | unplaced;
         // RE2's parts' colours (`Poly_rgb`), a draw for each as a character's:
         // TO-FU's body ([`crate::player2::tofu_colour`]), or what a script
@@ -29047,10 +29087,14 @@ fn load_re2_player_with(pack: &Pack, character: u8, weapon: u8, disc: u8) -> Opt
     let (pld_bytes, plw_bytes) = re2_player_files(pack, character, weapon, disc)?;
     let banks = crate::emd2::parse_pld(&pld_bytes).and_then(|pld| {
         let plw = crate::emd2::parse_plw(&plw_bytes)?;
-        crate::emd2::player_banks(&pld, &plw).context("the weapon has no locomotion clips")
+        let parts = plw.mesh.objects.len().saturating_sub(1);
+        crate::emd2::player_banks(&pld, &plw)
+            .map(|(emd, emw)| (emd, emw, parts))
+            .context("the weapon has no locomotion clips")
     });
     match banks {
-        Ok((emd, emw)) => Some(PlayerAssets {
+        Ok((emd, emw, parts)) => Some(PlayerAssets {
+            re2_weapon_parts: parts,
             emd,
             emw,
             weapons: std::collections::HashMap::new(),
@@ -29128,6 +29172,7 @@ fn load_character_assets(pack: &Pack, character: u8) -> Option<PlayerAssets> {
         weapons,
         re2_weapon: None,
         re2_character: character,
+        re2_weapon_parts: 0,
     })
 }
 
@@ -45676,6 +45721,7 @@ return M
             weapons: std::collections::HashMap::new(),
             re2_weapon: None,
             re2_character: 0,
+            re2_weapon_parts: 0,
         }
     }
 
@@ -55717,6 +55763,7 @@ end
             if player {
                 assets.emd = body;
                 game.re2.player.hair = strands;
+                assets.re2_weapon_parts = usize::from(count != 19);
                 game.re2.player.magazine = drop.map(crate::player2::Magazine::at);
             } else {
                 npc_models.models.insert((0x51, 0), Arc::new(body));
@@ -55783,6 +55830,98 @@ end
             let side = middle(place(if right { 200 } else { -200 }));
             assert_eq!(side > upright, right, "x is to the right of the screen");
         }
+    }
+
+    /// A weapon's own parts draw where they hang: the launcher's barrel on the
+    /// hand (its case, the third part, never does), the gatling gun's, and
+    /// the bolts let go off the bow, which go by their own place in the view
+    /// and not by the player's.
+    #[test]
+    fn re2_a_weapons_own_parts_draw_past_the_bodys() {
+        let id = RoomId::parse("1000").unwrap();
+        let mut room = effect_test_room();
+        room.ambient = [4095; 3];
+        // The view quad's near edge is at 0.
+        room.zones[0].corners = [[-3000, 0], [-3000, 3000], [3000, 3000], [3000, 0]];
+        let pack = Pack::from_bytes(PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut shape = synthetic_npc_model().mesh.objects[0].clone();
+        for vertex in &mut shape.vertices {
+            *vertex = vertex.map(|axis| axis / 4);
+        }
+        // The rows painted by a player at `z` holding `weapon`, with a mesh for
+        // its part `part` alone.
+        let rows = |z: i32, weapon: u8, part: usize, bolts: Option<crate::bow2::Quiver>| {
+            let mut player_state = player::spawn(id, &room);
+            player_state.pos = [0, -0x3C0, z];
+            let mut assets = synthetic_player_assets();
+            assets.emd = synthetic_npc_model();
+            assets.emd.skeleton = Skeleton {
+                relative: vec![[0; 3]; 15],
+                children: vec![Vec::new(); 15],
+            };
+            assets.emd.keyframes[0].rotations = vec![[0; 3]; 15];
+            assets.re2_weapon = Some(weapon);
+            assets.re2_weapon_parts = if weapon == 0xC { 12 } else { 2 };
+            let count = 15 + assets.re2_weapon_parts;
+            assets.emd.mesh.objects = vec![crate::model::TmdObject::default(); count];
+            assets.emd.mesh.objects[15 + part] = shape.clone();
+            let mut game = game::GameState::new(id, &room);
+            game.is_re2_room = true;
+            game.entities[0].zone_flags = 1;
+            game.entities[0].pos = player_state.pos;
+            game.re2.player.quiver = bolts;
+            let mut framebuffer = Framebuffer::new();
+            render_frame(
+                &mut framebuffer,
+                &pack,
+                id,
+                &room,
+                &player_state,
+                &mut game,
+                Some(&assets),
+                &mut enemy::EntityModelCache::default(),
+                &mut MaskCache::default(),
+                &mut ShadowCache::default(),
+                &mut EffectPageCache::default(),
+            );
+            let pixels = framebuffer.rgba.as_chunks::<4>().0;
+            (0..pixels.len())
+                .filter(|&at| pixels[at][..3] != [0, 0, 0])
+                .map(|at| at / framebuffer.width as usize)
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let paints = |z, weapon, part, bolts: Option<&crate::bow2::Quiver>| {
+            !rows(z, weapon, part, bolts.cloned()).is_empty()
+        };
+        for weapon in [9, 0xA, 0xB, 0x12] {
+            assert!(paints(1500, weapon, 0, None), "{weapon:#x}'s barrel");
+            assert!(!paints(1500, weapon, 1, None), "{weapon:#x}'s third part");
+            assert!(!paints(-100, weapon, 0, None), "out of the view");
+        }
+        assert!(!paints(1500, 2, 0, None), "no magazine has fallen");
+        let at = |z| crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [0, 0, z],
+        };
+        let mut quiver = crate::bow2::Quiver::default();
+        assert!((0..12).all(|part| !paints(1500, 0xC, part, Some(&quiver))));
+        quiver.bolts[1].flags = 0x8441;
+        quiver.bolts[1].tail_flags = 0x8401;
+        quiver.bolts[1].world = at(1500);
+        for z in [1500, -100] {
+            for part in 0..12 {
+                let let_go = part == 2 || part == 3;
+                assert_eq!(paints(z, 0xC, part, Some(&quiver)), let_go, "part {part}");
+            }
+        }
+        // It is twice as long while it flies.
+        let flying = rows(1500, 0xC, 2, Some(quiver.clone())).len();
+        quiver.bolts[1].flags = 0x8041;
+        let still = rows(1500, 0xC, 2, Some(quiver.clone())).len();
+        assert!((still * 2).abs_diff(flying) <= 2, "{still} rows, {flying}");
+        // Past the quad's far edge.
+        quiver.bolts[1].world = at(3200);
+        assert!(!paints(1500, 0xC, 2, Some(&quiver)));
     }
 
     /// A player EMD with the 15 animated body objects left empty and the

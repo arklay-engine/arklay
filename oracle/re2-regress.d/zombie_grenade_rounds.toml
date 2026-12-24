@@ -64,7 +64,7 @@ expect = "match"
 requires = ["zm1.life == -1", "zm0.life == 30", "zm0.life == -20"]
 frames = [344, 1319]
 frame_stride = 8
-frame_max_mean = 0.25
+frame_max_mean = 0.12
 record = "--start claire --warp 11A:-7258:0:-652:3520:0 --life 200 --give 2:9:100"
 
 # The same on HARD: two blasts hit the crawler (`FUN_00457d10`, 175 life to 125, then 75), and one the standing
@@ -85,7 +85,7 @@ expect = "match"
 requires = ["zm1.life == 125", "zm1.life == 75", "zm1.type == 0x1", "zm0.life == 275"]
 frames = [344, 1099]
 frame_stride = 8
-frame_max_mean = 0.30
+frame_max_mean = 0.17
 record = "--start claire --difficulty hard --warp 11A:-7258:0:-652:3520:0 --life 2000 --give 2:9:100"
 
 # Room 610 on HARD (three times the life), five zombies: a round in cell 1 knocks one back (`Em10Dm01`, 304 life to

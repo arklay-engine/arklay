@@ -544,6 +544,8 @@ pub struct Work {
     pub(crate) sce_blood: Option<bool>,
     /// The part `Mag_set` drops.
     pub(crate) magazine: Option<Magazine>,
+    /// The held weapon's barrel, where it has one by itself.
+    pub(crate) barrel: Option<crate::barrel2::Barrel>,
     /// The bowgun's bolts, while it's held (`Plw_init_tbl` sets them up).
     pub quiver: Option<crate::bow2::Quiver>,
     /// A round was spent this tick (`Tama_decrease_i`), for the inventory.
@@ -1059,7 +1061,7 @@ const COLT_ENEMY_TURN: i32 = 0x120;
 /// The part `pl_mv05_w1_t2` gives `hit_scan_ck`: the gun's hand.
 const HAND_PART: usize = 14;
 /// The part `pl_w02_t2_move` works from.
-const SHOT_PART: usize = 11;
+pub(crate) const SHOT_PART: usize = 11;
 /// [`Mover::drawn_parts`]: parts 0, 11 and 14.
 type DrawnParts = [Option<Matrix>; 3];
 
@@ -1490,8 +1492,10 @@ fn neck_direction(from: [i32; 3], to: [i32; 3]) -> [i32; 2] {
 
 /// The part `Mag_set` starts the magazine under.
 const MAGAZINE_HAND: usize = 11;
-/// `M.t` of the magazine's part under the hand.
-const MAGAZINE_OFFSET: i32 = 150;
+/// `M.t` of the magazine's part under the hand (`0x4D2FC0`), and of the
+/// flamethrower's tank (`0x4D32B0`).
+const MAGAZINE_OFFSET: [i32; 3] = [0, 150, 0];
+const TANK_OFFSET: [i32; 3] = [-200, 400, 0];
 /// `BYTE_0053a422`.
 const MAGAZINE_SPEED: i32 = 0x1E;
 /// `Status_flg`'s bits that go with `pOn_om`.
@@ -1611,7 +1615,53 @@ impl Work {
     }
 }
 
+/// A held weapon's own part as the draw has it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct WeaponPart {
+    pub(crate) world: Matrix,
+    /// `Be_flg`'s `0x400`: the size it is drawn at.
+    pub(crate) size: Option<[i16; 3]>,
+    /// Its `0x8000`: it goes by its own place in the cut's view, and not by
+    /// the player's.
+    pub(crate) own_view: bool,
+}
+
 impl Work {
+    /// The parts of the `weapon` that `id` holds past the one in the hand
+    /// (`hand`, part 11 as it is drawn), in its file's order: the barrel, the
+    /// magazine that fell out of it or the bolts. None for one that isn't
+    /// drawn.
+    pub(crate) fn weapon_parts(
+        &self,
+        id: u8,
+        weapon: u8,
+        hand: &Matrix,
+    ) -> Vec<Option<WeaponPart>> {
+        let part = |world| WeaponPart {
+            world,
+            size: None,
+            own_view: false,
+        };
+        if weapon == crate::bow2::BOW {
+            let quiver = self.quiver.iter();
+            let bolts = quiver.flat_map(crate::bow2::Quiver::drawn);
+            return bolts
+                .map(|bolt| {
+                    bolt.map(|bolt| WeaponPart {
+                        size: bolt.sized.then_some(crate::bow2::FLIGHT_SIZE),
+                        own_view: bolt.own_view,
+                        ..part(bolt.world)
+                    })
+                })
+                .collect();
+        }
+        // Before the weapon's first `Player_move` it is as it was set up.
+        let barrel = crate::barrel2::Barrel::held(self.barrel.clone(), id, weapon);
+        let barrel = barrel.map(|barrel| barrel.world(hand));
+        let own = barrel.or(self.magazine.map(|magazine| magazine.matrix));
+        vec![own.map(part)]
+    }
+
     /// The root of `Joint_trans2`: `Cdir_y`, on the surface it walks on.
     pub(crate) fn body_rotation(&self, angle: u16) -> [[i16; 3]; 3] {
         let [x, z] = self.tilt;
@@ -1761,6 +1811,7 @@ impl Default for Work {
             status_flg: 0,
             sce_blood: None,
             magazine: None,
+            barrel: None,
             quiver: None,
             fired: false,
             reloaded: false,
@@ -4944,6 +4995,18 @@ impl Mover<'_, '_> {
             self.aim_stage(1);
             self.work.spd = [0; 3];
         }
+        // Then it breaks open, a frame sooner from the clip aimed up.
+        let opens = if self.work.move_no == AIM_FIRE_CLIPS[2] {
+            9
+        } else {
+            10
+        };
+        if matches!(self.tick.weapon.id, GRENADES..=ACID_ROUNDS)
+            && self.work.move_cnt == opens
+            && let Some(barrel) = &mut self.work.barrel
+        {
+            barrel.open();
+        }
         // `pl_w01_t2_move`, the bowgun's, only plays them.
         let sounds = matches!(self.tick.weapon.id, 7 | GRENADES..=crate::bow2::BOW);
         if sounds && self.work.now_seq & FRAME_SOUND != 0 {
@@ -5160,8 +5223,13 @@ impl Mover<'_, '_> {
     /// `hit_scan_ck`) on its sequence, then `pl_w12_t2_move`. Letting go of
     /// the trigger spins it down (clip 0xD, sound 0xC), from which a press
     /// fires again; letting go of the aim lowers it with the same sound. It
-    /// takes no rounds. `FUN_004d48d0`'s spin of the barrel isn't drawn.
+    /// takes no rounds. The barrels are driven until it is let go.
     fn aim_gatling(&mut self, key: u16, drawn: &DrawnParts) {
+        if self.work.routine[3] <= 2
+            && let Some(barrel) = &mut self.work.barrel
+        {
+            barrel.drive();
+        }
         match self.work.routine[3] {
             0 | 1 => {
                 if self.work.routine[3] == 0 {
@@ -5958,7 +6026,11 @@ impl Mover<'_, '_> {
         self.work.magazine = Some(Magazine {
             matrix: hand.comp(&Matrix {
                 m: rot_matrix([0; 3]),
-                t: [0, MAGAZINE_OFFSET, 0],
+                t: if self.tick.weapon.id == FLAMETHROWER {
+                    TANK_OFFSET
+                } else {
+                    MAGAZINE_OFFSET
+                },
             }),
             speed: [x as i16, z as i16],
             ground: self.drawn_ground() as i16,
@@ -9870,6 +9942,14 @@ impl Matrix {
         crate::anim::Mat4x3 {
             r: flip_y(self.m.map(|row| row.map(i32::from))),
             t: self.t,
+        }
+    }
+
+    /// The matrix [`Self::drawn`] made `joint` from.
+    pub(crate) fn of_drawn(joint: &crate::anim::Mat4x3) -> Self {
+        Self {
+            m: flip_y(joint.r).map(|row| row.map(|entry| entry as i16)),
+            t: joint.t,
         }
     }
 
@@ -15039,8 +15119,72 @@ mod tests {
             } else {
                 assert!(thrown.is_empty());
                 assert!(setup.work.magazine.is_some(), "the handgun's magazine");
+                let parts = setup
+                    .work
+                    .weapon_parts(0, id, &setup.work.magazine.unwrap().matrix);
+                assert_eq!(
+                    parts,
+                    [Some(WeaponPart {
+                        world: setup.work.magazine.unwrap().matrix,
+                        size: None,
+                        own_view: false,
+                    })]
+                );
             }
             assert_eq!(setup.work.status_flg & STATUS_MAGAZINE, 0);
+        }
+    }
+
+    /// `Mag_set` drops the flamethrower's tank from its own place on the hand
+    /// (`0x4D32B0`), and the others' magazine from theirs.
+    #[test]
+    fn a_dropped_magazine_starts_where_the_weapon_has_it() {
+        for (id, place) in [
+            (2, [0, 150, 0]),
+            (SMG, [0, 150, 0]),
+            (FLAMETHROWER, [-200, 400, 0]),
+        ] {
+            let mut setup = armed_with_hands(false, true);
+            setup.weapon.id = id;
+            let hand = Matrix {
+                m: rot_matrix([0; 3]),
+                t: [100, -900, 30],
+            };
+            setup.with_mover(|mover| mover.mag_set(Some(hand)));
+            let magazine = setup.work.magazine.unwrap();
+            let at = std::array::from_fn(|axis| hand.t[axis] + place[axis]);
+            assert_eq!(magazine.matrix.t, at, "{id:#x}");
+        }
+    }
+
+    /// `FUN_004d6150` and `FUN_004d6460` open the launcher (`FUN_004d4820`) on
+    /// the shot's tenth frame, its ninth on the clip aimed up, whatever its
+    /// rounds; no other weapon's shot does.
+    #[test]
+    fn a_grenades_shot_opens_the_launcher() {
+        let tilts = [(TILT_UP, 9), (TILT_LEVEL, 10), (TILT_DOWN, 10)];
+        for id in [GRENADES, 0xA, ACID_ROUNDS, 7] {
+            for (tilt, frame) in tilts {
+                let mut setup = armed_with_hands(true, true);
+                (setup.clips, setup.keyframes) = bank(0x14, 26, 0);
+                for keyframe in &mut setup.keyframes {
+                    keyframe.rotations = vec![[0; 3]; 15];
+                }
+                setup.weapon.id = id;
+                setup.weapon.rounds = 5;
+                setup.work.routine = [MODE_MOVE, MOVE_AIM, 2, 0];
+                setup.work.status_flg = tilt;
+                let mut opened = Vec::new();
+                for _ in 0..24 {
+                    setup.work.barrel = crate::barrel2::Barrel::of(1, 9);
+                    setup.tick(aiming(false, false), 200);
+                    if setup.work.barrel.as_ref().unwrap().is_set_going() {
+                        opened.push(setup.work.move_cnt);
+                    }
+                }
+                let opens = if id == 7 { vec![] } else { vec![frame] };
+                assert_eq!(opened, opens, "weapon {id} at {tilt:#x}");
+            }
         }
     }
 
@@ -15983,18 +16127,28 @@ mod tests {
     #[test]
     fn the_gatling_gun_spins_up_fires_and_spins_down() {
         let mut setup = gatling();
+        setup.work.barrel = crate::barrel2::Barrel::of(0, GATLING);
+        let driven = |setup: &mut Setup| {
+            let barrel = setup.work.barrel.as_mut().unwrap();
+            let driven = barrel.is_set_going();
+            barrel.turn();
+            driven
+        };
         setup.tick(aiming(true, true), 200);
         assert_eq!(setup.work.routine[2..], [2, 0]);
+        assert!(!driven(&mut setup));
         assert_eq!(setup.work.status_raise & STATUS_ENDLESS, STATUS_ENDLESS);
         sounds(&mut setup);
         setup.tick(aiming(true, false), 200);
         assert_eq!(setup.work.move_no, GATLING_SPIN_UP_CLIP);
+        assert!(driven(&mut setup));
         assert_eq!(sounds(&mut setup), [SOUND_GATLING_SPIN_UP]);
         for _ in 0..40 {
             if setup.work.routine[3] == 2 {
                 break;
             }
             setup.tick(aiming(true, false), 200);
+            assert!(driven(&mut setup));
         }
         assert_eq!(
             (setup.work.routine[3], setup.work.move_no),
@@ -16005,12 +16159,16 @@ mod tests {
             setup.tick(aiming(true, false), 200);
             looks.push(setup.work.hit.take().is_some());
             assert_eq!(setup.work.noise & 1, 1);
+            assert!(driven(&mut setup));
         }
         assert_eq!(looks, [true, true, false, true, true, false]);
         assert!(!setup.work.fired && setup.work.spent == 0);
         setup.tick(aiming(false, false), 200);
         assert_eq!(setup.work.routine[2..], [2, 3]);
+        // The tick that lets go still drives it, and none after.
+        assert!(driven(&mut setup));
         setup.tick(aiming(false, false), 200);
+        assert!(!driven(&mut setup));
         assert_eq!(
             (setup.work.routine[3], setup.work.move_no),
             (4, GATLING_SPIN_DOWN_CLIP)
