@@ -182,6 +182,16 @@ impl Blink {
         self.step(3, 0x78, 0x32);
     }
 
+    /// `St_disp_cursol0`: the pulse with the cursor in the inventory, and the
+    /// held level off it.
+    pub fn draw_cursor(&mut self, in_inventory: bool) {
+        if in_inventory {
+            self.step_cursor();
+        } else {
+            self.level = Self::HELD;
+        }
+    }
+
     /// MAP's marker (`0x4FA240`'s sub 3): by 2, past 0x50, under 10.
     pub fn step_map(&mut self) {
         self.step(2, 0x50, 10);

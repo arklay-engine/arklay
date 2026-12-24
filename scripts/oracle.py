@@ -23,6 +23,7 @@ import json
 import re
 import struct
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -348,7 +349,11 @@ def game_mode(fields: dict[str, str]) -> None:
 
 
 def parse_trace(path: str) -> list[Tick]:
-    ticks: list[Tick] = []
+    return list(trace_ticks(path))
+
+
+def trace_ticks(path: str) -> Iterator[Tick]:
+    """A trace's ticks one at a time, for a trace too long to hold whole."""
     with open(path, "r", encoding="utf-8") as handle:
         header = handle.readline().strip()
         if not header.startswith("oracle-trace v1"):
@@ -356,8 +361,7 @@ def parse_trace(path: str) -> list[Tick]:
         for line in handle:
             line = line.strip()
             if line:
-                ticks.append(parse_tick(line))
-    return ticks
+                yield parse_tick(line)
 
 
 def parse_tick(line: str) -> Tick:

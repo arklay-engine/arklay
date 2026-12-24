@@ -1663,6 +1663,7 @@ local Re2ItemGet = {}
 ---@field pulse integer
 ---@field started boolean Whether `St_init01` has started the page.
 ---@field arrows integer The arrows shown pressed this tick: bit 0 up, bit 1 down.
+---@field blink integer The grey of the inventory's cursor, the status screen's shared blink.
 local Re2Box = {}
 
 ---Room 200's computer's view, from [`api:re2_computer`](#ScreenApi.re2_computer).

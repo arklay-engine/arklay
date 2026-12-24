@@ -248,10 +248,13 @@ pub(super) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(methods: &mut M) {
     });
 
     // `re2_box()`: RE2's item box page while its screen is up: its
-    // `routine`, `sub`, `count`, `cursor`, `top`, `scroll`, `pulse` and
-    // whether `St_init01` has `started` it; nil otherwise.
+    // `routine`, `sub`, `count`, `cursor`, `top`, `scroll`, `pulse`, the
+    // inventory cursor's `blink` and whether `St_init01` has `started` it;
+    // nil otherwise.
     methods.add_method("re2_box", |lua, api, ()| {
-        let Some(page) = api.game().and_then(|game| game.re2_box) else {
+        let Some((page, blink)) =
+            (api.game()).and_then(|game| Some((game.re2_box?, game.re2_file.blink)))
+        else {
             return Ok(mlua::Value::Nil);
         };
         let table = lua.create_table()?;
@@ -264,6 +267,7 @@ pub(super) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(methods: &mut M) {
         table.set("pulse", page.pulse)?;
         table.set("started", page.started)?;
         table.set("arrows", page.arrows)?;
+        table.set("blink", blink.level)?;
         Ok(mlua::Value::Table(table))
     });
 
