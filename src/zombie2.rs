@@ -1799,6 +1799,13 @@ impl Zombie {
         Some(player2::Matrix { m, t })
     }
 
+    /// The body was another kind's until now: its parts' `Workm` stay as that
+    /// one's last draw left them.
+    pub(crate) fn take_draw(&mut self, parts: &[Option<player2::Matrix>]) {
+        self.drawn = parts.to_vec();
+        self.keep_draw();
+    }
+
     /// A part's `Workm.t` as the player's aim and shots and a partner's list
     /// read it, before the draw ([`Self::aimed_part`]).
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
@@ -3120,6 +3127,15 @@ impl Em<'_, '_, '_> {
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
+        if self.work().routine[0] == 0 {
+            // `FUN_0045fd50`, the init, finds its own under the body, with a
+            // reach, and the shadow is sized by it before any draw.
+            const REACH: i32 = 0xFA;
+            let tick = &self.mover.tick;
+            let sca = tick.room.sca.as_ref();
+            let found = crate::objects::sca_ck_hit(sca, tick.objects, before, REACH, 0x400);
+            self.work().ground = found.height as i16;
+        }
         self.z.vars[DOG_GROUND] = self.ground();
         self.script();
         self.oba_ck_em();

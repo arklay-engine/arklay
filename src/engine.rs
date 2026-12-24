@@ -9301,6 +9301,11 @@ impl GameSession {
         self.player.angle = pending.angle.unwrap_or(stood.1);
         self.place_re2_door_neck();
         (self.player.pos, self.player.angle) = stood;
+        // That pass's draw left part 0 there too, for the first tick's
+        // search for the ground.
+        if self.game.re2.player.be_flg & 1 != 0 {
+            self.game.re2.player.keep_kage();
+        }
         self.game.re2.player.posed = true;
     }
 
@@ -10138,6 +10143,7 @@ impl GameSession {
         self.re2_stopped_frame_draws.push(stopped);
         self.game.re2.effects.objects = crate::character2::twinkle_points(&self.game);
         self.game.re2.effects.object_worlds = crate::character2::object_worlds(&self.game);
+        crate::character2::on_player_parts(&mut self.game);
         // The last room tick's swap has put its cut up, and no room tick has
         // begun since to say so.
         self.game.re2.shown_cut = self.loaded.room.current_cut as u8;
@@ -25119,8 +25125,7 @@ fn tick_room_timed(
             context.game.re2_status_start_dropped =
                 std::mem::take(&mut context.game.re2_status_start);
             // The frame is drawn all the same.
-            crate::character2::hang_bolts(context.game);
-            re2_draw_room(&mut context, false);
+            re2_draw_unrun_room(&mut context, false);
             return None;
         }
         context.game.tick_re2_key_lost();
@@ -25386,8 +25391,7 @@ fn tick_room_timed(
                     .push(crate::scd2::host::SoundRequest::new(id, [0; 3]));
             }
             // The rest of the tick is its draw, under the stop just raised.
-            crate::character2::hang_bolts(context.game);
-            re2_draw_room(&mut context, true);
+            re2_draw_unrun_room(&mut context, true);
             return context.game.transition.take();
         }
     }
@@ -26974,11 +26978,25 @@ fn swing_player_hair(game: &mut game::GameState, player: &player::PlayerState, s
     crate::player2::swing_player_hair(&mut re2.player, player.angle, hair);
 }
 
-/// The draw at the end of a room tick's `Game_loop`, which START's tick
-/// (`screen`) and one past the self-destruct's time go straight to: `Joint_trans2` for the player and the characters, then
-/// `Om_trans`, as the frame draws them. An object on a joint composes on this
-/// frame's pose, the player's where `Om_move` and `Sce_at` left them, and one
-/// the tick's scripts moved is drawn where they put it (room 509's shaft).
+/// [`re2_draw_room`] on a tick that goes straight to it, with no body run:
+/// START's (`screen`), and one past the self-destruct's time.
+fn re2_draw_unrun_room(context: &mut RoomContext<'_>, screen: bool) {
+    crate::character2::hang_bolts(context.game);
+    crate::character2::draw_scene_characters(
+        context.game,
+        context.room,
+        context.pack,
+        context.npc_models,
+    );
+    re2_draw_room(context, screen);
+}
+
+/// The draw at the end of a room tick's `Game_loop`: `Joint_trans2` for the
+/// player and the characters, then `Om_trans`, as the frame draws them. An
+/// object on a joint composes on this frame's pose, the player's where
+/// `Om_move` and `Sce_at` left them, and one the tick's scripts moved is drawn
+/// where they put it (room 509's shaft). `screen` is
+/// [`swing_player_hair`]'s.
 fn re2_draw_room(context: &mut RoomContext<'_>, screen: bool) {
     store_player_joint_worlds(
         context.game,
@@ -35089,6 +35107,39 @@ mod tests {
             let object = &session.game.objects.records[0];
             assert_eq!(object.world.t, object.pos);
             assert_eq!(object.world.t[1], -300);
+        }
+    }
+
+    /// `Joint_trans2` is part of that draw too: a scene character's parts,
+    /// and so its shadow, go where the tick's scripts put the body, though no
+    /// one is run.
+    #[test]
+    fn re2_a_scene_character_a_script_moves_is_drawn_there_on_starts_tick() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..UiInput::default()
+        };
+        for seconds in [100, 0] {
+            let mut session = re2_clock_session(&pack, a, seconds);
+            session.game.message_flags |= START_MESSAGE_BITS;
+            let model = std::sync::Arc::new(crate::character2::tests::posable_model());
+            let mut body = crate::character2::tests::ada(0);
+            let key = (body.model, session.game.id.player_flag & 1);
+            session.npc_models.models.insert(key, model);
+            body.be_flg = 1;
+            // At rest on its skeleton.
+            body.work.spawned = true;
+            body.body.pos = [4000, -1800, 700];
+            session.game.re2.characters.0 = vec![Some(Box::new(body))];
+            re2_tick(&mut session, &pack, start);
+            assert_eq!(session.game.re2.clock.stopped, seconds == 0);
+            let work = &session.game.re2.characters.0[0].as_ref().unwrap().work;
+            let part0 = work.parts.first().copied().flatten().expect("drawn");
+            assert_eq!([part0.t[0], part0.t[2]], [4000, 700]);
+            assert_eq!(work.kage_at, part0.t);
         }
     }
 

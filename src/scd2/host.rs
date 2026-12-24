@@ -5317,6 +5317,8 @@ pub(crate) fn become_zombie(character: &mut Character, slot: u8) {
     zombie.set_sight_turn(character.work.root_turn);
     // And its `Cdir_x` and `Cdir_z` are what a script left there.
     zombie.tilt = character.work.tilt.map(|axis| axis as u16);
+    // Its parts are where the last draw left them.
+    zombie.take_draw(&character.work.parts);
     character.zombie = Some(zombie);
     character.body.radius = 0x1C2;
 }
@@ -7056,10 +7058,19 @@ mod tests {
         exec(&mut game, "sce_em_set", &marvin);
         exec(&mut game, "work_set", &[WK_ENEMY, 3]);
         exec(&mut game, "member_set", &[17, 10]);
+        // Its parts too are where the last draw left them, for the player's
+        // aim and for the ground's search.
+        let part0 = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [32000, -900, 29000],
+        };
+        game.re2.characters.0[3].as_mut().unwrap().work.parts = vec![Some(part0)];
         exec(&mut game, "member_set", &[i64::from(MEMBER_ID), 0x10]);
-        let character = game.re2.characters.0[3].as_mut().unwrap();
-        become_zombie(character, 3);
-        assert_eq!(character.zombie.as_ref().unwrap().floor, 10);
+        let character = game.re2.characters.0[3].as_ref().unwrap();
+        let zombie = character.zombie.as_ref().unwrap();
+        assert_eq!(zombie.floor, 10);
+        assert_eq!(zombie.aimed_part(0), Some(part0));
+        assert_eq!(zombie.ground_place(Some(0), [0; 3]), part0.t);
     }
 
     /// Room 20E's licker from door 2 (`Type` 0x4013): `Sce_em_set` leaves

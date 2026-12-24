@@ -1871,7 +1871,7 @@ pub fn init(
     // The pass of `Game_loop` that ends a load runs `pTbefore_func` and `Esp_move`,
     // and little else.
     if std::mem::take(&mut game.re2.load_pass) {
-        draw_placed(game, room, |model| npc_models.get(pack, model, scenario));
+        draw_scene_characters(game, room, pack, npc_models);
         game.re2.tick_before();
         game.re2.effects.water = water_areas(game);
         game.re2.effects.objects = twinkle_points(game);
@@ -2453,8 +2453,21 @@ fn run_load_stop_with(
     game.re2.set_enemies_stopped(was_stopped);
 }
 
-/// A load's pass draws the scene characters its scripts placed: their first
-/// draw, which gives them their parts.
+/// `Joint_trans2` of the scene characters on a tick that doesn't run them
+/// (START's, and one past the self-destruct's time): their parts go where the
+/// tick's scripts put the body.
+pub fn draw_scene_characters(
+    game: &mut GameState,
+    room: &RoomState,
+    pack: &Pack,
+    npc_models: &mut EntityModelCache,
+) {
+    let scenario = game.id.player_flag & 1;
+    draw_placed(game, room, |model| npc_models.get(pack, model, scenario));
+}
+
+/// The draw of the scene characters of a pass that hasn't run them: a load's
+/// is their first, which gives them their parts.
 fn draw_placed(
     game: &mut GameState,
     room: &RoomState,
@@ -3520,10 +3533,14 @@ pub fn keep_joints(
 /// player's (`Be_flg`'s `0x3000000`): `M.t` is `Pos`, so the body's place
 /// becomes the one in the world, on the player's pose this tick. The local
 /// one is kept for `Em_29` to put back.
-fn on_player_parts(game: &mut GameState) {
+pub(crate) fn on_player_parts(game: &mut GameState) {
     let parts = &game.re2.player.parts;
     for character in game.re2.characters.0.iter_mut().flatten() {
-        if character.be_flg & 1 == 0 || character.be_flg & 0x300_0000 != 0x300_0000 {
+        if character.be_flg & 0x300_0000 != 0x300_0000 {
+            character.work.super_local = None;
+            continue;
+        }
+        if character.be_flg & 1 == 0 {
             continue;
         }
         let Some(part) = character.work.super_part else {
@@ -3806,7 +3823,7 @@ pub(crate) mod tests {
     }
 
     /// A model of 15 joints with one clip of one keyframe, at rest.
-    fn posable_model() -> Emd {
+    pub(crate) fn posable_model() -> Emd {
         use crate::model::{Clip, ClipFrame, Skeleton, Texture8, Tmd, TmdObject};
         Emd {
             skeleton: Skeleton {
@@ -4720,6 +4737,11 @@ pub(crate) mod tests {
                 .is_empty()
         );
         assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
+        // There for a bolt too (#1329).
+        let bodies = bow_bodies(&game.re2);
+        let mut parts = bodies[0].parts.iter().flatten().peekable();
+        assert!(parts.peek().is_some());
+        assert!(parts.all(|(_, matrix)| matrix.t == [0, -70, 0]));
     }
 
     /// `Foot_set_pl` reads the foot from its `Workm`, where the last draw left
@@ -5784,6 +5806,88 @@ pub(crate) mod tests {
             let ground = zombie.vars()[crate::zombie2::DOG_GROUND];
             assert_eq!(ground, found, "{id:#x} drawn {drawn}");
         }
+    }
+
+    /// A crow's init (`FUN_0045fd50`) finds its own `Ground` before any draw,
+    /// under the body and 250 around it.
+    #[test]
+    fn a_crows_init_finds_its_own_ground() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut game = GameState::default();
+        let mut box_ = crate::objects::ObjectRecord {
+            pos: [1500, 0, 1500],
+            be_flg: 1,
+            atd2: crate::objects::ObjectAtd {
+                ofs: [0, 0, 0],
+                at_w: 300,
+                at_h: 900,
+                at_d: 300,
+            },
+            ..Default::default()
+        };
+        box_.set_ofs();
+        let top = crate::objects::object_top(&box_);
+        game.objects.records = vec![box_];
+        let room = RoomState {
+            sca: Some(crate::state::Sca::default()),
+            ..RoomState::default()
+        };
+        let mut ground = |x: i32, routine: u8| {
+            let mut body = sherry(0);
+            (body.id, body.model) = (0x21, 0x21);
+            body.partner = None;
+            body.body.pos = [x, top - 100, 1500];
+            body.work.routine = [routine, 0, 0, 0];
+            body.work.ground = 77;
+            let mut zombie = crate::zombie2::Zombie::default();
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                None,
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                true,
+                false,
+            );
+            zombie.vars()[crate::zombie2::DOG_GROUND]
+        };
+        assert_eq!(ground(1500, 0), top);
+        assert_eq!(ground(1500 + 300 + 200, 0), top, "within its reach");
+        assert_ne!(ground(1500 + 300 + 300, 0), top, "past it");
+        assert_eq!(ground(1500, 1), 77, "the last draw's after that");
+    }
+
+    /// A body hung on a part of the player's is composed on it by each draw,
+    /// again when no move of its came between, and its own place is the one
+    /// before the first of them. Off the player, there is none to put back.
+    #[test]
+    fn a_body_on_the_player_keeps_its_own_place_from_the_first_draw() {
+        let mut body = sherry(0);
+        body.id = 0x29;
+        body.be_flg = 0x300_0001;
+        body.body.pos = [10, 20, 30];
+        body.work.super_part = Some(0);
+        let mut game = GameState::default();
+        game.re2.player.parts = vec![Some(player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [1000, 0, 0],
+        })];
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        let mut draw = |be_flg: u32| {
+            game.re2.characters.0[0].as_mut().unwrap().be_flg = be_flg;
+            on_player_parts(&mut game);
+            let body = game.re2.characters.0[0].as_ref().unwrap();
+            (body.body.pos[0], body.work.super_local)
+        };
+        let own = Some([10, 20, 30]);
+        assert_eq!(draw(0x300_0001), (1010, own));
+        assert_eq!(draw(0x300_0001), (2010, own));
+        assert_eq!(draw(0x300_0000), (2010, own), "not drawn");
+        assert_eq!(draw(1), (2010, None));
     }
 
     /// `Game_loop` draws a stopped partner too, on a door's last stopped pass
