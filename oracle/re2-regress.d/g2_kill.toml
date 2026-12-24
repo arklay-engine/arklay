@@ -1,0 +1,20 @@
+# G2's kill of the player with its sound and effects: g2_kill_509 with the footfalls and the blood compared.
+# An `esp` row has no size, so the blood's is held by the unit test alone
+# (`g2s_claws_bleed_the_player_and_drop_their_feet`)
+[[run]]
+name = "g2_kill_509_snd"
+room = "509"
+character = 0
+sound = true
+voice_from_ref = true
+ticks = 2720
+setup = { pos = [8430, 0, -10000], angle = 2048, health = 200, rnd = 6114, camera = 2, flags = [[4, 99]] }
+input = "g2_kill_509.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,snd,esp,spe"
+expect = "match"
+requires = ["zm0.r1 == 4", "p.beh == 6"]
+frames = [2000, 2719]
+frame_stride = 8
+frame_max_mean = 0.25  # measured 0.19
+record = "--warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 200"

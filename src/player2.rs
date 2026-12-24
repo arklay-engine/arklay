@@ -7622,8 +7622,8 @@ impl Mover<'_, '_> {
     /// `Routine_2`: 0 when it takes hold (clip 0), 2 when it lets go (clip 4,
     /// then free), 4 when its bite kills (clip 1), 6 when it goes in (clip 2)
     /// and 8 at the end (clip 3, with blood at part 8, then the dead body).
-    /// The parts' `Free` and `Be_flg` `0x80` that 4 and 6 set on parts 0 and 8
-    /// (their swell as drawn) aren't ported.
+    /// (The `Be_flg` `0x80` that 4 and 6 set on parts 0 and 8 draws nothing:
+    /// `ko_joint_trans2` only calls the empty `MarniOut` for it.)
     fn em27_held(&mut self, held: &mut Held<'_>) {
         self.work.bank = Bank::Held;
         match self.work.routine[2] {
@@ -8457,9 +8457,9 @@ impl Mover<'_, '_> {
     /// `em_die_table[0x30]`'s `Routine_1` 0 (`0x48f7d0`): killed by G1's
     /// charge, on its clip 7, with blood at the player's chest (part 8) at
     /// once and, below frame 10, at parts 0 and 8 on each frame, a `Rnd` for
-    /// the row of each. Its frame 5 also swells and darkens those two parts
-    /// (`Be_flg`'s 0x80, `Free`), which isn't drawn. Its `Routine_1` 2 and 3,
-    /// which the charge doesn't start, aren't ported.
+    /// the row of each. (The `Be_flg` 0x80 its frame 5 gives those two parts
+    /// draws nothing.) Its `Routine_1` 2 and 3, which the charge doesn't
+    /// start, aren't ported.
     fn em30_killed(&mut self, held: &mut Held<'_>) {
         const LATE: u16 = 0x400;
         if self.work.routine[1] != 0 {
@@ -9198,10 +9198,10 @@ impl Mover<'_, '_> {
 
     /// `FUN_00496180`, `em_die_table[0x31]`'s `Routine_1` 0: killed in G2's
     /// claws, on its clip 0 from `Null_pos_set` turned half round, then 30
-    /// ticks' wait. Its blood at the player's parts (an `Esp_call` each fourth
-    /// frame from frame 8 and two at frames 0x59 and 0x62, with their `Rnd`s,
-    /// which are drawn), the parts its frame 10 hides and frame 0x59's and
-    /// 0x62's footfall sound aren't ported.
+    /// ticks' wait. The player bleeds at the waist (part 0) on each fourth
+    /// frame from frame 8, and twice more as their feet hit the floor, on
+    /// frames 0x59 and 0x62, each a footfall. (The `Be_flg` 0x80 its frame 10
+    /// gives parts 0 and 8 draws nothing.)
     fn em31_killed(&mut self, held: &mut Held<'_>) {
         if self.work.routine[1] != 0 {
             return;
@@ -9223,14 +9223,20 @@ impl Mover<'_, '_> {
                 let ended = self.joint_move_late(0x200);
                 self.work.routine[2] += u8::from(ended);
                 let count = self.work.move_cnt;
+                let mut rnd = || i32::from(held.rnd.draw());
                 if count > 6 && count & 3 == 0 {
-                    for _ in 0..3 {
-                        held.rnd.draw();
-                    }
+                    let (y, z) = (0x148 - rnd(), 0x100 - rnd() * 2);
+                    let size = (rnd() * 4 + 0x1000) as u16;
+                    let dir = self.player.angle as i16;
+                    self.part_effect(0, 0, size, dir, 0, [0xC8, y, z]);
                 }
                 if count == 0x59 || count == 0x62 {
-                    for _ in 0..10 {
-                        held.rnd.draw();
+                    self.foot_down(2, true);
+                    for row in [0, 1] {
+                        let at = [0x80 - rnd(), 0x148 - rnd(), 0x80 - rnd()];
+                        let dir = (rnd() << 4) as i16;
+                        let size = (rnd() * 4 + 0x1000) as u16;
+                        self.part_effect(0, row, size, dir, 0, at);
                     }
                 }
             }
@@ -13875,6 +13881,70 @@ mod tests {
             assert_eq!(rnd.0, expected.0, "frame {frame}");
         }
         assert!(setup.work.move_cnt >= 10);
+    }
+
+    /// `FUN_00496180`: the player bleeds at part 0 in G2's claws on each
+    /// fourth frame from frame 8, off a point and at a size of their `Rnd`s,
+    /// and as their feet hit the floor, on frames 0x59 and 0x62, twice more,
+    /// each way and size of `Rnd`s too.
+    #[test]
+    fn g2s_claws_bleed_the_player_and_drop_their_feet() {
+        let mut setup = Setup::new(0);
+        (setup.clips, setup.keyframes) = bank(1, 0x70, 0);
+        setup.skeleton.relative = vec![[0; 3]];
+        setup.skeleton.children = vec![Vec::new()];
+        for keyframe in &mut setup.keyframes {
+            keyframe.rotations = vec![[0; 3]];
+        }
+        setup.work.routine = [MODE_HELD_DIE, 0, 0, 0];
+        setup.player.angle = 0x300;
+        let mut life = -1;
+        let mut rnd = crate::zombie2::Rnd::default();
+        let mut expected = crate::zombie2::Rnd::default();
+        let mut steps = Vec::new();
+        while setup.work.routine[2] < 2 {
+            setup.work.effects.clear();
+            setup.player.take_footsteps();
+            run_held_with(
+                &mut setup,
+                &mut life,
+                crate::zombie2::G2_ID,
+                &mut rnd,
+                |_| true,
+            );
+            let count = setup.work.move_cnt;
+            let mut draw = || i32::from(expected.draw());
+            let mut blood = Vec::new();
+            if count > 6 && count & 3 == 0 {
+                let at = [0xC8, 0x148 - draw(), 0x100 - draw() * 2];
+                blood.push((0, draw() * 4 + 0x1000, 0x300, at));
+            }
+            let step = count == 0x59 || count == 0x62;
+            if step {
+                for row in [0, 1] {
+                    let at = [0x80 - draw(), 0x148 - draw(), 0x80 - draw()];
+                    let dir = draw() * 16;
+                    blood.push((row, draw() * 4 + 0x1000, dir, at));
+                }
+                steps.push(count);
+            }
+            let made = setup.work.effects.iter().map(|call| {
+                let (part, _, at) = call.on.expect("follows its part");
+                assert_eq!((call.kind, part), (0, 0));
+                let (size, dir) = (i32::from(call.size), i32::from(call.dir));
+                (call.row, size, dir, at.map(i32::from))
+            });
+            assert_eq!(made.collect::<Vec<_>>(), blood, "frame {count}");
+            assert_eq!(rnd.0, expected.0, "frame {count}");
+            let steps_taken = setup.player.take_footsteps();
+            let made: Vec<_> = steps_taken
+                .iter()
+                .map(|step| (step.sound_type, step.right))
+                .collect();
+            let expected = if step { vec![(2, true)] } else { vec![] };
+            assert_eq!(made, expected, "frame {count}");
+        }
+        assert_eq!(steps, [0x59, 0x62]);
     }
 
     /// `em_die_table[0x34]` (`0x4a2b50`): G4's swipe kills the player on
