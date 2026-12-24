@@ -1010,7 +1010,7 @@ const COLT_SMOKE_3D: (u32, [i32; 3], [i16; 3]) = (0x107_3000, [0x82, 0x38E, 0], 
 /// The reload's `Esp_call(0x2070800)` on the hand, which throws the Colt's
 /// cases out where the others let their magazine go.
 const COLT_CASES: (u32, [i16; 3]) = (0x207_0800, [0x64, 0xDC, 0]);
-/// The last of them, the acid rounds.
+/// The grenade launcher's last id, with acid rounds.
 pub(crate) const ACID_ROUNDS: u8 = 0xB;
 /// `FUN_004d6150`'s and `FUN_004d6460`'s point on the hand.
 const GRENADE_MUZZLE: [i32; 3] = [0x78, 0x4B0, 0];
@@ -2192,7 +2192,8 @@ pub struct Weapon {
     pub id: u8,
     /// `Tama_ck_i`: there is a round in it.
     pub loaded: bool,
-    /// `Tama_reload_ck`: the inventory has its ammunition.
+    /// `Tama_reload_ck`: the inventory has its ammunition; down for the
+    /// launchers, which are never reloaded whatever it holds.
     pub spare: bool,
     /// The rounds in it, for the bursts' `Tama_decrease_i`.
     pub rounds: u8,
@@ -5088,8 +5089,8 @@ impl Mover<'_, '_> {
             && !self.tick.weapon.loaded
         {
             // `FUN_004d6150` and `FUN_004d6460`: the grenade launcher's last
-            // round stops the shot. The bowgun's plays on (`pl_wp02_tbl` has
-            // nothing for it).
+            // round stops the shot. The bowgun's plays on: its
+            // `pl_w01_t2_move` only plays sounds.
             self.aim_stage(1);
             self.work.spd = [0; 3];
         }
@@ -15347,8 +15348,8 @@ mod tests {
     }
 
     /// `FUN_004d6150` and `FUN_004d6460` stop the grenade launcher's shot on
-    /// its eighth frame when that was the last round; `pl_wp02_tbl` has nothing
-    /// for the bowgun, whose last shot plays on.
+    /// its eighth frame when that was the last round; the bowgun's
+    /// `pl_w01_t2_move` only plays sounds, so its last shot plays on.
     #[test]
     fn the_last_grenade_stops_the_shot_and_the_last_bolts_do_not() {
         for (id, rounds, stops) in [

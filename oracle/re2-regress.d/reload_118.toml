@@ -5,7 +5,7 @@ character = 1
 player = 1
 sound = false
 ticks = 1200
-# bowgun_118's start and input with 2 acid rounds in the grenade launcher, 6 more in the pack and 30 handgun bullets: the second shot stops short on the empty launcher, and the rest only click, since `pl_mv05_w1_t1` never reloads it
+# bowgun_118's start and input with 2 acid rounds in the grenade launcher, 6 more in the pack and 30 handgun bullets: the second shot stops short on the empty launcher, and the later presses reload nothing, since `pl_mv05_w1_t1` never does
 setup_script = "reload_launcher_118.lua"
 input = "bowgun_118.txt"
 input_shift = 344
@@ -20,7 +20,7 @@ character = 1
 player = 1
 sound = false
 ticks = 1200
-# bowgun_118's start and input with 3 bolts in the bowgun, 30 more in the pack and 30 handgun bullets: the shots empty it, and the next one reloads it from 18 of the 30 bolts, not from the bullets
+# bowgun_118's start and input with 3 bolts in the bowgun, 30 more in the pack and 30 handgun bullets: the first shot empties it, the next press reloads it from 18 of the 30 bolts, not from the bullets, and once those are shot a second reload takes the last 12 and closes their slot
 setup_script = "reload_bowgun_118.lua"
 input = "bowgun_118.txt"
 input_shift = 344
