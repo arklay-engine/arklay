@@ -43932,8 +43932,18 @@ proc main_00 { evt_end(0); }",
         assert!((voice(true, true) / voice(true, false) - 2.0).abs() < 0.01);
         assert_eq!(voice(false, true), voice(false, false), "not RE 2's");
 
-        let door = |mono: bool| {
-            let do2 = door2::parse(&crate::door2::tests::do2_file()).unwrap();
+        // The bank's sound, or without one the file's own, a tone hard left.
+        let door = |banked: bool, mono: bool| {
+            let mut do2 = door2::parse(&crate::door2::tests::do2_file()).unwrap();
+            if !banked {
+                do2.sounds[0] = Some(door2::Sound {
+                    program: 0,
+                    tone: 0,
+                });
+                do2.vab.tones[0].pan = 0;
+                let block: Vec<u8> = [vec![0; 2], vec![0x11; 14]].concat();
+                do2.vab.vags.fill(block.repeat(20));
+            }
             let params = door2::vm::DoorParams {
                 kind: 0,
                 door: 0,
@@ -43941,7 +43951,7 @@ proc main_00 { evt_end(0); }",
             };
             let vm = door2::vm::Vm::new(&do2, params);
             let mut bank: DoorBank = std::array::from_fn(|_| None);
-            bank[0] = Some(audio::parse_wav(&wav).unwrap());
+            bank[0] = banked.then(|| audio::parse_wav(&wav).unwrap());
             let mut music = Some(Mixer::capture());
             play_door_animation_sfx(
                 &mut music,
@@ -43956,10 +43966,14 @@ proc main_00 { evt_end(0); }",
                 },
                 mono,
             );
-            first_frame(music.as_mut().unwrap(), false)[0]
+            first_frame(music.as_mut().unwrap(), false)
         };
-        assert!(door(false) > 0.0);
-        assert!((door(true) / door(false) - 2.0).abs() < 0.01);
+        let [stereo, mono] = [false, true].map(|mono| door(true, mono)[0]);
+        assert!(stereo > 0.0 && (mono / stereo - 2.0).abs() < 0.01);
+        let [left, right] = door(false, false);
+        assert!(left > 0.0 && right.abs() < 1.0);
+        let [left, right] = door(false, true);
+        assert!(left > 0.0 && left == right, "centred");
     }
 
     /// The title's music and voices load by the run's mode, and its films
@@ -43976,32 +43990,64 @@ proc main_00 { evt_end(0); }",
             false,
         );
         app.audio = true;
-        let mut play = |mono: bool, cue: ui::UiCue| {
+        // Loaded under one mode, and played with the device's at `fold`.
+        let mut play = |mono: bool, fold: bool, cue: ui::UiCue| {
             app.screen_sound[0] = if mono { 1 } else { 2 };
             app.ui_music = Some(Mixer::capture());
             assert!(app.play_music_cues(vec![cue]).is_empty());
-            first_frame(app.ui_music.as_mut().unwrap(), mono)
+            first_frame(app.ui_music.as_mut().unwrap(), fold)
         };
         let voice = || ui::UiCue::Voice { player: 0, line: 1 };
-        let [stereo, mono] = [false, true].map(|mono| play(mono, voice())[0]);
+        let [stereo, mono] = [false, true].map(|mono| play(mono, mono, voice())[0]);
         assert!(stereo > 0.0 && (mono / stereo - 2.0).abs() < 0.01);
-        let [left, right] = play(false, ui::UiCue::Music(5));
+        let [left, right] = play(false, false, ui::UiCue::Music(5));
         assert!(left > 0.0 && (right / left - 3.0).abs() < 0.02);
-        let both = play(true, ui::UiCue::Music(5));
+        let changed = play(false, true, ui::UiCue::Music(5));
+        assert_eq!(changed, [left, right], "what plays at a change stays");
+        let both = play(true, true, ui::UiCue::Music(5));
         assert_eq!(both[0], both[1]);
         assert!((both[0] / left - 4.0).abs() < 0.02);
 
-        app.movie_music = Some(Mixer::capture());
-        let film = MovieSession::open_named(&app.pack, "movie00").unwrap();
-        app.install_movie(PendingMovie {
-            session: film,
-            action: None,
-        });
-        let mixer = app.movie_music.as_mut().unwrap();
-        mixer.stop_movie_audio();
-        mixer.load_movie_audio([1000, 3000].repeat(512));
-        let [left, right] = first_frame(mixer, true);
+        let film = |app: &mut App, session: MovieSession| {
+            app.movie_music = Some(Mixer::capture());
+            app.install_movie(PendingMovie {
+                session,
+                action: None,
+            });
+            let mixer = app.movie_music.as_mut().unwrap();
+            mixer.stop_movie_audio();
+            mixer.load_movie_audio([1000, 3000].repeat(512));
+            first_frame(mixer, true)
+        };
+        let open = |app: &App| MovieSession::open_named(&app.pack, "movie00").unwrap();
+        let session = open(&app);
+        let [left, right] = film(&mut app, session);
         assert!(left > 0.0 && (right / left - 3.0).abs() < 0.02);
+        // Another game's film is folded, as all its sound is.
+        let empty = Pack::from_bytes(PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut other = App::new(empty, TempDir::new().0.clone(), false);
+        let [left, right] = film(&mut other, open(&app));
+        assert!(left > 0.0 && left == right);
+    }
+
+    /// A game started with the run on MONO is on it by its first load.
+    #[test]
+    fn a_game_starts_in_the_runs_speakers_mode() {
+        let dir = TempDir::new();
+        let pack_path = new_game_pack_with(&dir, &[]);
+        for mono in [false, true] {
+            let pack = Pack::open(&pack_path).unwrap();
+            let mut app = App::new(pack, dir.0.join("saves"), false);
+            app.audio = true;
+            app.set_run_speakers(mono);
+            let mut session = GameSession::new(&app.pack, 0, &app.save_dir).unwrap();
+            session.music = Some(Mixer::capture());
+            app.start_session(session);
+            let Mode::Play(session) = &app.mode else {
+                panic!("no session");
+            };
+            assert_eq!(session.game.re2.music.one_speaker, mono);
+        }
     }
 
     /// Room 200's footsteps are stereo files: under MONO they play as the sum

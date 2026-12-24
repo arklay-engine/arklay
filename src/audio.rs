@@ -107,9 +107,8 @@ pub fn set_volumes(volumes: Volumes) {
     }
 }
 
-/// Whether every mixer renders for one speaker: the original's MONO
-/// (`SsSetStereoMono(1)`, a primary buffer of one channel), off until
-/// [`set_mono`].
+/// Whether every mixer renders for one speaker (the original's MONO), off
+/// until [`set_mono`].
 static MONO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Mix for one speaker from the next update, or for two again: every pan is

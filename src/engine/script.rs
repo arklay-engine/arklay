@@ -2256,6 +2256,18 @@ mod tests {
         assert_eq!(modes(), (1, [true; 3]), "not asked for");
         start("a.trace", "mono = false").unwrap();
         assert_eq!(modes(), (2, [false; 3]));
+        // With `sound_wav`, ahead of the load of what the capture plays.
+        if let Mode::Play(session) = &mut shared.borrow_mut().app.as_mut().unwrap().mode {
+            session.game.is_re2_room = true;
+            session.game.re2.music.channels[0].load = true;
+        }
+        let wav = place("b.wav");
+        start("b.trace", &format!("mono = true, sound_wav = {wav:?}")).unwrap();
+        if let Mode::Play(session) = &shared.borrow().app.as_ref().unwrap().mode {
+            let channel = &session.game.re2.music.channels[0];
+            assert!(!channel.load && channel.mono);
+        }
+        start("a.trace", "mono = false").unwrap();
         // The game's sound starts in the run's mode.
         let mut driver = shared.borrow_mut();
         let app = driver.app.as_mut().unwrap();

@@ -59,7 +59,7 @@
 //! menu_volume = 100
 //! speaker_mode = "stereo" # "stereo" or "mono": mono mixes both channels
 //!                        # down and centres every sound; in RE 2 (its SOUND
-//!                        # page) from the sound's next load on, as it does
+//!                        # page) what plays already keeps its channels
 //! sound_quality = "high" # "high", "medium" or "low": what RE 2's SOUND page
 //!                        # shows; arklay mixes the same at each
 //! subtitles = true       # the voiced lines' subtitles, drawn by the GUI
