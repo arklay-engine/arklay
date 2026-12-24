@@ -4550,14 +4550,19 @@ impl GameSession {
 
     /// The start of one of `Psx_main`'s frames, for
     /// [`GameSession::end_re2_sound_frame`]. `screen_rate`: it is one of the
-    /// 60 a second a screen runs at.
+    /// 60 a second a screen runs at. `slow_frames` is still the last frame's,
+    /// whose length is the time that has passed.
     fn begin_re2_sound_frame(&mut self, screen_rate: bool) {
         let sound = self.music.is_some();
         let re2 = &mut self.game.re2;
         re2.music_stepped = false;
         re2.voice_stepped = false;
         // Without a device nothing sounds, and a frame is a step at any rate.
-        re2.half_frame = screen_rate && sound && !re2.half_frame;
+        re2.clock_steps = match (sound, screen_rate) {
+            (false, _) => 1,
+            (true, true) => u8::from(re2.clock_steps == 0),
+            (true, false) => 1 + u8::from(re2.slow_frames),
+        };
     }
 
     /// The end of the frame: `Swap_Cbuff` calls `Snd_se_call` (`0x4EE350`)
@@ -22510,7 +22515,10 @@ fn read_voice_ticks(path: &Path) -> Result<std::collections::VecDeque<u32>> {
 fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameState, pack: &Pack) {
     use crate::scd2::host::{STATUS_VOICE, VoiceLine};
     const STATUS_BANK: u8 = 1;
+    let mut steps = u32::from(game.re2.clock_steps);
     if let Some(path) = game.re2.voice.request.take() {
+        // Its first step is `Xa_control`'s own, whatever the time.
+        steps = steps.min(1);
         let line = cache.load(pack, &path).map_or(0, |wav| {
             let frames = wav.frame_count();
             let ticks = frames * 30 / wav.sample_rate.max(1) as usize;
@@ -22532,12 +22540,19 @@ fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameStat
         });
     }
     game.re2.voice_stepped = true;
-    let half = game.re2.half_frame && !game.re2.voice.frames;
-    game.re2.voice.ended = game.re2.voice.ticks == 1 && !half;
-    if half {
+    if game.re2.voice.frames {
+        steps = 1;
+    }
+    game.re2.voice.ended = game.re2.voice.ticks == 1 && steps != 0;
+    if steps == 0 {
         return;
     }
-    game.re2.voice.ticks = game.re2.voice.ticks.saturating_sub(1);
+    // The last step is `Xa_control`'s too: the frame that finds the line over
+    // leaves the bit to the next.
+    game.re2.voice.ticks = match game.re2.voice.ticks {
+        0 | 1 => 0,
+        ticks => ticks.saturating_sub(steps).max(1),
+    };
     if game.re2.voice.ticks == 0 {
         game.re2.set_flag(STATUS_BANK, STATUS_VOICE, 0);
     }
@@ -37019,6 +37034,58 @@ proc main_00 { evt_end(0); }",
             assert_eq!(ended, 1);
             // The fade is a step a frame, whatever the rate.
             assert_eq!(session.game.re2.music.fade_rtn(), (1, 100 - held as u8));
+        }
+    }
+
+    /// A slowed frame lasts two of play's, so with sound a line is over in
+    /// half as many (Mr. X's end, room 702), but for `Xa_control`'s own first
+    /// and last steps. Without sound, or by a recording's own count, a frame
+    /// is a step.
+    #[test]
+    fn re2_a_voices_line_ends_by_the_clock_over_slowed_frames() {
+        let _sdl = crate::audio::test_lock::sdl();
+        let dir = TempDir::new();
+        // 20 ticks of play: 667 ms.
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let path = dir.0.join("voice.akpak");
+        let mut writer = PackWriter::new();
+        let rate = crate::audio::SAMPLE_RATE as usize;
+        let wav = voice_wav_bytes(&vec![0; rate * 20 / 30]);
+        writer.add("voice/line.wav", wav).unwrap();
+        writer.write(&path).unwrap();
+        let voices = Pack::open(&path).unwrap();
+        for (sound, recorded, slow_from, held) in [
+            (true, false, usize::MAX, 22),
+            // Slowed by the tick that starts it, as Mr. X's end is, and by
+            // one before.
+            (true, false, 1, 12),
+            (true, false, 0, 12),
+            // The line's last ten ticks.
+            (true, false, 11, 17),
+            (true, true, 0, 22),
+            (false, false, 0, 12),
+        ] {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.music = if sound { dummy_mixer() } else { None };
+            if sound && session.music.is_none() {
+                return;
+            }
+            session.game.re2.slow_frames = slow_from == 0;
+            session.game.re2.voice.request = Some("voice/line.wav".to_owned());
+            if recorded {
+                session.game.re2.voice_ticks.push_back(22);
+            }
+            let (mut ups, mut ended) = (0, 0);
+            for frame in 1..=40 {
+                session.begin_re2_sound_frame(false);
+                session.game.re2.slow_frames |= frame >= slow_from;
+                session.end_re2_sound_frame(&voices);
+                ups += usize::from(session.game.re2.voice.ticks != 0);
+                ended += u32::from(session.game.re2.voice.ended);
+            }
+            let case = format!("{sound} {recorded} {slow_from}");
+            assert_eq!((ups, ended), (held, 1), "{case}");
         }
     }
 

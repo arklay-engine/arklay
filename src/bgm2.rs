@@ -856,13 +856,13 @@ impl Music {
 
     /// One of play's 30 frames a second.
     pub fn tick(&mut self) {
-        self.tick_frame(false);
+        self.tick_frame(1);
     }
 
     /// One frame of `Snd_se_call`'s fades, which count frames at any rate.
-    /// The buffers play by the clock: `half` is the first of the two frames
-    /// a screen at 60 a second takes for one of play's.
-    pub fn tick_frame(&mut self, half: bool) {
+    /// The buffers play by the clock, `steps` of play's ticks since the last
+    /// frame ([`crate::scd2::host::Re2State::clock_steps`]).
+    pub fn tick_frame(&mut self, steps: u8) {
         if let Some((word, system)) = self.ck_next.take() {
             self.leave_room(word, system);
         }
@@ -878,10 +878,8 @@ impl Music {
             return;
         }
         for sequence in 0..SEQUENCES {
-            if let Some(since) = self.sequences[sequence].since.as_mut()
-                && !half
-            {
-                *since = since.saturating_add(1);
+            if let Some(since) = self.sequences[sequence].since.as_mut() {
+                *since = since.saturating_add(u32::from(steps));
             }
             if self.sequences[sequence].fade > 0 {
                 self.sequences[sequence].fade -= 1;
@@ -1575,10 +1573,32 @@ mod tests {
         music.fade_on(100, 0);
         for frame in 1..=10 {
             assert!(music.sub_playing(1), "frame {frame}");
-            music.tick_frame(frame % 2 == 1);
+            music.tick_frame(1 - frame % 2);
         }
         assert!(!music.sub_playing(1));
         assert_eq!(music.fade_rtn(), (1, 90));
+    }
+
+    /// A slowed frame lasts two of play's, so the track is over in half as
+    /// many; a fade steps once on each.
+    #[test]
+    fn a_track_ends_by_the_clock_over_slowed_frames() {
+        let mut music = Music::default();
+        let room_107 = Place {
+            stage: 0,
+            room: 7,
+            ..Place::default()
+        };
+        music.enter_room(RoomMusic::from_word(0x0500), room_107);
+        music.control([1, 3, 0, 0, 0], room_107);
+        music.channels[3].ticks = Some(9);
+        music.fade_on(100, 0);
+        for frame in 1..=5 {
+            assert!(music.sub_playing(1), "frame {frame}");
+            music.tick_frame(2);
+        }
+        assert!(!music.sub_playing(1));
+        assert_eq!(music.fade_rtn(), (1, 95));
     }
 
     /// `SsPlay` on a sub that plays already only turns its loop off: it goes
