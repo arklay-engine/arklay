@@ -2496,6 +2496,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
     route = title_route(args.start, args.difficulty, args.arrange)
     entries = parse_input(Path(args.input) if args.input else None)
     pace = Pace(getattr(args, "pace", None))
+    check_voice_ticks(args)
     voice = VoiceTicks(getattr(args, "voice_ticks", None))
     if args.shot_dir:
         Path(args.shot_dir).mkdir(parents=True, exist_ok=True)
@@ -2669,6 +2670,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
             elapsed = time.monotonic() - started
             print(f"{boot_tick + args.ticks} ticks in {elapsed:.1f}s")
             pace.report()
+            voice.report()
     finally:
         session.close()
     session.frames_written()
@@ -2873,7 +2875,10 @@ class VoiceTicks:
 
     With sound, `Xa_control` (`0x4EED00`) asks DirectSound on each pass whether the line still plays, which goes by
     the clock, and goes on to its last step, which stops the line and takes `fg_status`'s 0x20 down. That step is
-    written before the pass the line is to end on, and put back when the line's sound is over sooner."""
+    written before the pass the line is to end on, and put back when the line's sound is over sooner.
+
+    A line that starts while another still plays keeps the voice bit up, so it takes no length of its own, where arklay
+    takes one for each `xa_on`: `report` tells of lengths the record hasn't used."""
 
     def __init__(self, path: str | None):
         self.lengths = voice_lengths(path) if path else []
@@ -2893,15 +2898,27 @@ class VoiceTicks:
         elif game.u8(XA_STATE) == 3:
             game.write(XA_STATE, b"\x02")
 
+    def report(self) -> None:
+        """Say how many lengths no line has taken."""
+        if self.lengths:
+            print(f"--voice-ticks: {len(self.lengths)} of the file's lengths were left: fewer lines started, or two overlapped")
+
+
+def check_voice_ticks(args: argparse.Namespace) -> None:
+    """Refuse `--voice-ticks` where no line is held by it: a game without sound never sets `Xa_control` going."""
+    if getattr(args, "voice_ticks", None) and (getattr(args, "boot", False) or not args.sound):
+        raise SystemExit("--voice-ticks is for a record of play with --sound, not --boot's")
+
 
 def voice_lengths(path: str) -> list[int]:
-    """`--voice-ticks`' file, one line's ticks a line: a path, or a file's name in `oracle/inputs-re2`."""
+    """`--voice-ticks`' file, one line's ticks a line, `#` starting a comment, as arklay reads it: a path, or a
+    file's name in `oracle/inputs-re2`."""
     file = Path(path)
     if not file.is_file():
         file = Path(__file__).resolve().parent.parent / "oracle" / "inputs-re2" / path
     if not file.is_file():
         raise SystemExit(f"--voice-ticks: no file {path}")
-    lengths = [int(line) for line in file.read_text().split()]
+    lengths = [int(word) for line in file.read_text().splitlines() for word in line.split("#")[0].split()]
     if not lengths or min(lengths) < 2:
         raise SystemExit(f"--voice-ticks: {path} must hold a number of ticks a line, 2 or more")
     return lengths
@@ -3277,8 +3294,7 @@ def record_command(args: argparse.Namespace) -> int:
     if args.rush is not None and not 0 <= args.rush <= args.ticks:
         # Past the last tick the draw would never be put back before the record ends.
         raise SystemExit(f"--rush {args.rush} is not a tick of the record (0 to {args.ticks})")
-    if args.voice_ticks and (args.boot or not args.sound):
-        raise SystemExit("--voice-ticks is for a record of play with --sound, not --boot's")
+    check_voice_ticks(args)
     if args.boot and args.areas:
         raise SystemExit("--areas is for a record of play, not --boot's")
     if args.boot:
