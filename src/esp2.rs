@@ -1312,6 +1312,25 @@ impl Effects {
         }
     }
 
+    /// A room with nothing but a poisoning `Esp_38` at `pos`, about to fall.
+    #[cfg(test)]
+    pub(crate) fn hang_ceiling_spit(&mut self, pos: [i16; 3]) -> usize {
+        use tests::{bank_rows, fire_block};
+        self.enter_room(bank_rows(3, &[(7, &[fire_block(), [0; BLOCK_LEN]])]));
+        let slot = 0x40;
+        self.slots[slot] = Slot {
+            kind: 0x1D,
+            row: 0x0A,
+            update: 0x38,
+            start: 0x23,
+            pos,
+            base: pos,
+            flags: FLAG_LIVE,
+            ..Slot::default()
+        };
+        slot
+    }
+
     /// A room's bank holding one empty effect of `kind`, row 0, for other
     /// modules' tests of what calls and kills an effect.
     #[cfg(test)]
@@ -6432,20 +6451,8 @@ pub(crate) mod tests {
     /// with `+2`'s behaviour 0x23, which ends it; the bank holds kind 3,
     /// the splash.
     fn ceiling_spit(effects: &mut Effects, target: Target, y: i16) -> usize {
-        effects.enter_room(bank_rows(3, &[(7, &[fire_block(), [0; BLOCK_LEN]])]));
         effects.target = Some(target);
-        let slot = 0x40;
-        effects.slots[slot] = Slot {
-            kind: 0x1D,
-            row: 0x0A,
-            update: 0x38,
-            start: 0x23,
-            pos: [0, y, 0],
-            base: [0, y, 0],
-            flags: FLAG_LIVE,
-            ..Slot::default()
-        };
-        slot
+        effects.hang_ceiling_spit([0, y, 0])
     }
 
     #[test]

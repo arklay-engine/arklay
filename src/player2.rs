@@ -426,8 +426,6 @@ pub struct Work {
     pub floor: u8,
     /// The joints hold a pose of play ([`seed_pose`]); a door keeps it.
     pub posed: bool,
-    /// [`pl_init`] ran and the engine hasn't posed its frame yet ([`pose_init`]).
-    pub init_pose: bool,
     /// The room was started, not entered by a door: by the title (a new
     /// game, a load, a demo, an extra) or on its own (a driver's
     /// `new_game({ room })`, a jump). Its first live tick runs `Player_move`
@@ -1096,8 +1094,12 @@ const ALLIGATOR_JAWS: [usize; 2] = [6, 7];
 const NECK_LIMITS: [i32; 2] = [0x200, 0x138];
 /// What `Pl_neck` counts down from.
 const NECK_WAIT: u8 = 0x2D;
-/// Its count when play begins, three `Player_move`s after the static's `0x2D`.
-const NECK_WAIT_AT_START: u8 = NECK_WAIT - 3;
+/// Its count when the title's game begins, new or loaded, two `Player_move`s
+/// after the static's `0x2D`: the title's load's (`Set_room`) and
+/// `Game_loop`'s step 1's. The original's count is a static, which a second
+/// game in one run (after a reel or a death) finds where the last one left
+/// it; arklay starts each from here.
+const NECK_WAIT_AT_START: u8 = NECK_WAIT - 2;
 /// `Player_move`'s `Pl_neck`: how far it looks, and half its field of view.
 const NECK_REACH: u32 = 7000;
 const NECK_VIEW: u16 = 0x5DC;
@@ -1766,7 +1768,6 @@ impl Default for Work {
             tilt: [0, 0],
             floor: 0,
             posed: false,
-            init_pose: false,
             first_move: false,
             holds_game: false,
             routine: [MODE_MOVE, MOVE_IDLE, 1, 0],
@@ -1956,6 +1957,13 @@ impl Work {
         } else {
             self.neck.wait = NECK_WAIT;
         }
+    }
+
+    /// A room started on its own stands for the door of a warp out of a new
+    /// game's first tick, whose load counts the look's wait down once more
+    /// than the title's start does.
+    pub fn start_by_door(&mut self) {
+        self.load_pl_neck();
     }
 
     /// Whether the player is aiming (`pl_mv_05`), which raises `fg_status`'s
@@ -2865,6 +2873,8 @@ pub fn pl_init(work: &mut Work) {
         quiver.clear();
     }
     work.routine = [MODE_MOVE, 0, 0, 0];
+    work.damage_cnt = 0;
+    work.sce_flg = 0;
     work.aim_target = None;
     work.bank = Bank::Pld;
     work.move_no = 2;
@@ -2875,7 +2885,6 @@ pub fn pl_init(work: &mut Work) {
     work.neck.turn = [0; 2];
     work.neck.target = None;
     work.hair.init();
-    work.init_pose = true;
 }
 
 /// `Pl_init`'s `Joint_move`: the joints take clip 2's first frame, which the
@@ -2898,6 +2907,21 @@ pub fn pose_init(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
         scene_climb: None,
     }
     .latch_parts();
+}
+
+/// The rest of game mode 3's `Player_move` on a screen's return (`0x4C000D`),
+/// after [`pl_init`]: `Pl_neck` and `Rot_neck` run on `Pl_init`'s pose as on
+/// any tick, so the look's wait counts down, and a look that falls due finds
+/// the room's bodies where the screen left them.
+pub fn return_pose(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
+    let (clips, keyframes) = tick.banks.get(Bank::Weapon);
+    if let Some(pose) = idle_pose(clips, keyframes) {
+        player.anim.set_applied_pose(Some(pose.clone()));
+    }
+    let mut mover = Mover::new(work, player, tick);
+    mover.pl_neck();
+    mover.rot_neck();
+    pose_init(work, player, tick);
 }
 
 /// The idle's first frame, clip 2 of the weapon's bank (`pSub0_kan_t_ptr`),
@@ -2925,14 +2949,11 @@ pub(crate) fn kage_ground(
 }
 
 /// `Player_move` (`0x4D97B0`) from `Pl_init`'s routines, as game mode 3 runs
-/// it on a screen's return: the noise's low bits go, `Damage_cnt` counts
-/// down, TO-FU takes his colour, the poison its step, and routine 0, 0 is
-/// `Pl_init`. Its `fg_status &= !0x80` isn't modelled here.
+/// it on a screen's return: the noise's low bits go, TO-FU takes his colour,
+/// the poison its step, and routine 0, 0 is `Pl_init`, which zeroes
+/// `Damage_cnt`. Its `fg_status &= !0x80` isn't modelled here.
 pub fn return_move(work: &mut Work, id: u8, life: &mut i16, max_life: i16) {
     work.noise &= 0xE0;
-    if work.damage_cnt & !DAMAGE_LOCK != 0 {
-        work.damage_cnt -= 1;
-    }
     tofu_colour(work, id, *life, max_life);
     poison_tick(work, life);
     pl_init(work);
@@ -11262,6 +11283,43 @@ mod tests {
         setup.work.neck.wait = 0;
         setup.tick(Input::default(), 200);
         assert_eq!(setup.work.neck.target, None, "else its own");
+    }
+
+    /// Game mode 3's `Player_move` as a screen hands the room back counts the
+    /// look's wait down, and looks when it has run out.
+    #[test]
+    fn a_screens_return_counts_pl_necks_wait_down_and_looks() {
+        let mut setup = Setup::new(0);
+        setup.player.pos = [0; 3];
+        setup.player.angle = 0;
+        setup.neck_targets = vec![neck_target(3, 0, 0.3, 3000)];
+        setup.work.neck.wait = 1;
+        pl_init(&mut setup.work);
+        setup.with_mover(|mover| return_pose(mover.work, mover.player, mover.tick));
+        assert_eq!(setup.work.neck.wait, 0);
+        assert_eq!(setup.work.neck.target, None);
+
+        pl_init(&mut setup.work);
+        setup.with_mover(|mover| return_pose(mover.work, mover.player, mover.tick));
+        assert_eq!(setup.work.neck.wait, NECK_WAIT);
+        assert_eq!(setup.work.neck.target, Some(3));
+    }
+
+    /// A new game's first look comes on its 44th tick: `route_claire_a_fight`'s
+    /// head has a target on 43 and none on 42.
+    #[test]
+    fn a_new_games_first_look_is_on_its_44th_tick() {
+        let mut setup = Setup::new(0);
+        setup.player.pos = [0; 3];
+        setup.player.angle = 0;
+        setup.neck_targets = vec![neck_target(3, 0, 0.0, 3000)];
+        setup.work.neck = Work::default().neck;
+        for _ in 0..43 {
+            setup.tick(Input::default(), 200);
+        }
+        assert_eq!(setup.work.neck.target, None);
+        setup.tick(Input::default(), 200);
+        assert_eq!(setup.work.neck.target, Some(3));
     }
 
     /// `Set_room`'s `Pl_neck` after `Pl_init`: the wait counts down, and when
