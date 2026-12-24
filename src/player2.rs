@@ -4180,8 +4180,8 @@ impl Mover<'_, '_> {
     }
 
     /// Where the head is once `Oba_ck_em` and `Sca_ck_em` have pushed the
-    /// body: the neck joint's `+0x5C` that the next tick's `Root_ck` looks
-    /// from and a partner's `Spl_enemy_ck` looks to. The original's world
+    /// body: the neck joint's `+0x5C` that the next tick's `Root_ck` and
+    /// a partner's `Spl_enemy_ck` look from. The original's world
     /// matrices are made after the pushes, so the head moves with them, and
     /// with the lean a hit gives part 0 ([`Work::lean`]), which the draw
     /// composes too.

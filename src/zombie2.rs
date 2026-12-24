@@ -1062,6 +1062,9 @@ pub struct Zombie {
     /// `drawn` as the last draw pass left it, which the player's aim, shots and
     /// bolts read: they come after the bodies have run and before the draw.
     last_draw: Vec<Option<player2::Matrix>>,
+    /// That pass had nothing of its own to draw, as it hadn't run or had
+    /// played no clip yet (room 60A's lone vines): it drew the parts at rest.
+    drawn_at_rest: bool,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
     /// `pPos` is part 0's `Workm.t`, before it draws the body again: a
@@ -1260,8 +1263,10 @@ impl Zombie {
         self.melting.clear();
         self.running.clear();
         self.sizes = PartSizes::default();
+        self.pose_tree = player2::PoseTree::default();
         self.drawn.clear();
         self.last_draw.clear();
+        self.drawn_at_rest = false;
         self.kage_pos = None;
         self.shadow_half = None;
         self.shadow_half_z = None;
@@ -1776,14 +1781,27 @@ impl Zombie {
     /// the next one.
     pub(crate) fn keep_draw(&mut self) {
         self.last_draw.clone_from(&self.drawn);
+        self.drawn_at_rest = self.drawn.is_empty();
     }
 
-    /// A part's `Workm.t` as the player's aim and shots read it, after the
-    /// bodies have run and before the draw. Of a body not drawn yet it is 0, as
-    /// the parts' setup leaves it. None if the model doesn't have the part.
+    /// Where the last draw had the parts of a body it drew at rest. A part's
+    /// own place on the skeleton is left out: 0 for a vine's and a young
+    /// spider's part 0, 100 up for an embryo's, 1700 to 2900 up for a
+    /// zombie's and G1's to G4's, more for a head.
+    pub(crate) fn rest_place(&self) -> Option<player2::Matrix> {
+        let t = self.old_drawn.filter(|_| self.drawn_at_rest)?;
+        let m = self.pose_tree.turn();
+        Some(player2::Matrix { m, t })
+    }
+
+    /// A part's `Workm.t` as the player's aim and shots and a partner's list
+    /// read it, before the draw. Of a body not drawn yet it is 0, as
+    /// the parts' setup leaves it. One drawn at rest has it at
+    /// [`Self::rest_place`]. None if the body has a pose without the part.
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
-        match self.last_draw(part) {
+        match self.last_draw(part).or_else(|| self.rest_place()) {
             Some(drawn) => Some(drawn.t),
+            None if self.drawn.is_empty() => Some([0; 3]),
             None => self.drawn_part(part).map(|_| [0; 3]),
         }
     }
@@ -1919,7 +1937,8 @@ impl Zombie {
     /// part 0 drawn yet, the body's position.
     pub(crate) fn kage_step(&mut self, body: [i32; 3]) -> [i32; 3] {
         self.kage_on_root = true;
-        let part0 = self.drawn.first().copied().flatten().map(|part| part.t);
+        let part0 = self.drawn.first().copied().flatten();
+        let part0 = part0.or_else(|| self.rest_place()).map(|part| part.t);
         std::mem::replace(&mut self.kage_pos, part0).unwrap_or(body)
     }
 
@@ -3160,9 +3179,9 @@ impl Em<'_, '_, '_> {
         self.place_spider_neck();
     }
 
-    /// `Neck_no` 8 (`FUN_0046f0c0`) as this tick's draw leaves it, where the
-    /// next tick's `Spl_enemy_ck` (the partner runs first) and the player's
-    /// aim look. The draw's `Joint_trans` places it on a stopped tick too.
+    /// `Neck_no` 8 (`FUN_0046f0c0`) as this tick's draw leaves it, for the
+    /// heads that turn to it (`Re2State::necks`). The draw's `Joint_trans`
+    /// places it on a stopped tick too.
     fn place_spider_neck(&mut self) {
         let neck = self.mover.part_point(SPIDER_NECK, [0, 0, 0]);
         self.work().neck.joint = Some(SPIDER_NECK as u8);
@@ -7514,6 +7533,14 @@ mod tests {
         assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), high);
         draw(&mut zombie, [500, high, 500]);
         assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
+        // A draw before the first run has part 0 with the body, at rest.
+        let mut zombie = Zombie {
+            old_drawn: Some([1500, high, 1500]),
+            ..Zombie::default()
+        };
+        zombie.keep_draw();
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), high);
     }
 
     /// `Joint_trans2` leaves a hidden part's `Workm` as it was, so a hidden

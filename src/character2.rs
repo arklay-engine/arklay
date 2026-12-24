@@ -3072,17 +3072,23 @@ fn spl_enemy_ck(
         .iter()
         .filter_map(|&slot| re2.characters.0[slot].as_deref())
         .map(|enemy| {
-            let (kind, life) = match enemy.zombie.as_ref() {
-                Some(zombie) => (enemy.work.kind, zombie.life),
+            // The partner runs before the enemies, so what she looks at is
+            // where the last draw left it.
+            let (kind, life, neck) = match enemy.zombie.as_ref() {
+                Some(zombie) => {
+                    let kind = enemy.work.kind;
+                    let neck = zombie.shot_part(zombie.neck_no(enemy.id, kind));
+                    (kind, zombie.life, neck)
+                }
                 // A script character's `Life` is -1.
-                None => (enemy.kind, -1),
+                None => (enemy.kind, -1, enemy.work.neck.position),
             };
             crate::partner2::EnemyView {
                 be_flg: enemy.be_flg,
                 kind,
                 life,
                 pos: enemy.body.pos,
-                neck: enemy.work.neck.position,
+                neck: neck.unwrap_or(enemy.body.pos),
                 l_spl: enemy.l_spl,
                 dir_spl: enemy.dir_spl,
             }
@@ -4643,6 +4649,29 @@ pub(crate) mod tests {
         let mut game = GameState::default();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
+        // One drawn at rest: where that draw had it, though its first run has
+        // moved it since. A draw goes by one out of play.
+        for (be_flg, neck) in [(1, -70), (0, 0)] {
+            let mut body = sherry(0);
+            body.id = YOUNG_ID;
+            body.body.pos = [0, -70, 0];
+            body.be_flg = be_flg;
+            body.zombie.get_or_insert_default();
+            game.re2.characters.0 = vec![Some(Box::new(body))];
+            game.re2.tick_parts_down(None);
+            let body = game.re2.characters.0[0].as_deref_mut().unwrap();
+            body.be_flg = 1;
+            body.body.pos = [0, -2000, 0];
+            body.zombie.as_mut().unwrap().drawn = vec![at(-2000)];
+            assert_eq!(targets_of(&game.re2)[0].neck_y, neck, "{be_flg}");
+        }
+        // Out of play, it keeps the draw it had.
+        let mut body = drawn_body(YOUNG_ID, 0, at(-300).unwrap());
+        body.be_flg = 0;
+        body.zombie.as_mut().unwrap().drawn = vec![at(-2000)];
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        game.re2.tick_parts_down(None);
+        assert_eq!(targets_of(&game.re2)[0].neck_y, -300);
     }
 
     /// A body in a work another has had doesn't have the other's last draw.
@@ -4654,12 +4683,38 @@ pub(crate) mod tests {
         };
         let mut body = drawn_body(0x1F, 8, matrix);
         let zombie = body.zombie.as_mut().unwrap();
+        // Nor that the other's was at rest.
+        zombie.drawn.clear();
+        zombie.keep_draw();
+        zombie.old_drawn = Some([0, -70, 0]);
         zombie.start_parts_again();
         zombie.drawn = vec![Some(matrix); 9];
         let mut game = GameState::default();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         let target = targets_of(&game.re2)[0];
         assert_eq!((target.neck_y, target.part8_y), (0, 0));
+        // A draw before its first run has it at rest, not in the other's pose.
+        let mut body = sherry(0);
+        body.id = crate::zombie2::YOUNG_ID;
+        body.body.pos = [0, -70, 0];
+        body.be_flg = 1;
+        let zombie = body.zombie.get_or_insert_default();
+        zombie.pose_tree = player2::PoseTree::chain(1);
+        zombie.pose_tree.hang(0, matrix);
+        zombie.start_parts_again();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        game.re2.tick_parts_down(None);
+        assert!(
+            game.re2.characters.0[0]
+                .as_ref()
+                .unwrap()
+                .zombie
+                .as_ref()
+                .unwrap()
+                .drawn
+                .is_empty()
+        );
+        assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
     }
 
     /// `Foot_set_pl` reads the foot from its `Workm`, where the last draw left
@@ -8236,9 +8291,109 @@ pub(crate) mod tests {
         body.work
     }
 
+    /// `Spl_enemy_ck` looks from the partner's head to the part the enemy's
+    /// `Neck_no` names, where the last draw left it, whichever that is of the
+    /// kind.
+    #[test]
+    fn a_partner_sees_each_kind_by_its_own_neck() {
+        use crate::zombie2::*;
+        // A wall on the +z side, between her and what stands behind it.
+        let room = RoomState {
+            sca: Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: 400,
+                    z: 100,
+                    width: 100,
+                    depth: 5000,
+                    id: 0xFC80,
+                    kind: 0x90C3,
+                    floor: 0xF,
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let tick = spl_tick(&room, &Default::default());
+        let at = |z| {
+            let m = player2::rot_matrix([0; 3]);
+            let t = [1000, -1500, z];
+            Some(player2::Matrix { m, t })
+        };
+        let (clear, hidden) = (at(-500), at(1000));
+        let sees = |id: u8, kind: u16, last: Option<Vec<_>>, now: Vec<_>| {
+            let mut enemy = sherry(0);
+            enemy.id = id;
+            enemy.work.kind = kind;
+            enemy.body.pos = [1000, 0, 1000];
+            let zombie = enemy.zombie.get_or_insert_default();
+            zombie.life = 100;
+            if let Some(last) = last {
+                zombie.old_drawn = Some(enemy.body.pos);
+                zombie.drawn = last;
+                zombie.keep_draw();
+            }
+            zombie.drawn = now;
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![Some(Box::new(enemy))];
+            game.re2.enemies = 1;
+            spl_enemy_ck(&mut game, &tick, [0; 3], Some([0, -1500, 0]));
+            game.re2.nearest_slots[0] == Some(0)
+        };
+        for (id, kind, neck) in [
+            (0x1F, 0, 8),
+            (DOG_ID, 0, 2),
+            (CROW_ID, 0, 8),
+            (0x22, 0, 8),
+            (ALLIGATOR_ID, 0, 6),
+            (0x24, 0, 8),
+            (SPIDER_ID, 0, 8),
+            (YOUNG_ID, 0, 0),
+            (EMBRYO_ID, 0, 0),
+            (ADULT_ID, 0, 4),
+            (ROACH_ID, 0, 0),
+            (MRX_ID, 0, 9),
+            (TYRANT_ID, 0, 5),
+            (EM2C_ID, 0, 0),
+            (EM2D_ID, 0, 1),
+            (EM2D_ID, 1, 8),
+            (IVY_ID, 0, 9),
+            (VINE_ID, 0, 0),
+            (G1_ID, 0, 3),
+            (G2_ID, 0, 3),
+            (G3_ID, 0, 3),
+            (G4_ID, 0, 0x1A),
+            (G5_ID, 0, 1),
+            (G5_ARM_ID, 0, 3),
+            (POISON_IVY_ID, 0, 9),
+            (MOTH_ID, 0, 0),
+            (LARVA_ID, 0, 0),
+            (EM3E_ID, 0, 0),
+            (EM3F_ID, 0, 0),
+        ] {
+            let mut last = vec![hidden; 32];
+            last[neck] = clear;
+            assert!(sees(id, kind, Some(last), vec![hidden; 32]), "{id:#x}");
+            let mut last = vec![clear; 32];
+            last[neck] = hidden;
+            assert!(
+                !sees(id, kind, Some(last), vec![clear; 32]),
+                "{id:#x} hidden"
+            );
+            // Not drawn yet: the parts are where their setup leaves them, 0,
+            // whether it has run or was only placed (behind the wall).
+            assert!(sees(id, kind, None, vec![hidden; 32]), "{id:#x} new");
+            assert!(sees(id, kind, None, Vec::new()), "{id:#x} placed");
+        }
+        // A model without the part: the body's own place, behind the wall.
+        assert!(!sees(DOG_ID, 0, Some(vec![clear; 2]), vec![clear; 2]));
+        // Drawn with nothing of its own to draw: at rest where that was.
+        assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), Vec::new()));
+        assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), vec![clear]));
+        assert!(sees(YOUNG_ID, 0, Some(vec![clear]), vec![hidden]));
+    }
+
     /// `Em_25`'s `Neck_no` 8 is where this tick's draw leaves it, after the
-    /// pushes that moved the body, not where the last tick's did: the
-    /// partner runs first next tick and looks there (`Spl_enemy_ck`).
+    /// pushes that moved the body, not where the last tick's did.
     #[test]
     fn a_spiders_neck_is_where_this_ticks_pushes_leave_it() {
         let model = posable_model();
