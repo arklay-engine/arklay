@@ -7,9 +7,9 @@
 --
 -- The layout is the original's primitive list (`0x4F8000` and the routines
 -- it calls), read from its frames: every sprite's place, source rectangle
--- and colour, in the original's draw order. The cursor's pulse and the
--- condition panel's trace are stepped once a tick by `M.animate`, which the
--- engine calls on every tick the screen is up, its open and close fades
+-- and colour, in the original's draw order. The pulse of COMBN's cursor and
+-- the condition panel's trace are stepped once a tick by `M.animate`, which
+-- the engine calls on every tick the screen is up, its open and close fades
 -- included, as the original's draw routines run on every frame.
 --
 -- The item names and the messages are drawn in the original's font (the

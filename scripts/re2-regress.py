@@ -44,6 +44,7 @@ import tempfile
 import threading
 import time
 import tomllib
+import tracemalloc
 import zlib
 from pathlib import Path
 from typing import NamedTuple
@@ -237,7 +238,8 @@ def unmet_requirements(run: dict, trace: Path) -> list[str]:
     if not wanted:
         return []
     offset = run.get("offset", 344)
-    for tick in oracle.parse_trace(str(trace)):
+    # A tick at a time: a whole game's, parsed, are 2 GB, and a record has the recorder's memory.
+    for tick in oracle.trace_ticks(str(trace)):
         if tick.t < offset:
             continue
         values = dict(oracle.tick_fields(tick))
@@ -1916,6 +1918,17 @@ def self_test_requires() -> str | None:
             return "unmet_requirements doesn't name the one never met"
         if unmet_requirements({"requires": ["p.hp < 0"], "offset": 6}, trace) != ["p.hp < 0"]:
             return "a requirement met before the run's offset counts"
+        # A record's own trace is looked through a tick at a time: a whole game's doesn't fit the recorder's memory.
+        trace.write_text("oracle-trace v1 engine=ref\n" + "".join(
+            f"t={tick} room=1:2 p=0,0,0,0,0,0,100\n" for tick in range(4000)))
+        tracemalloc.start()
+        try:
+            unmet_requirements({"requires": ["p.hp < 0"], "offset": 0}, trace)
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        if peak > 1 << 20:
+            return f"unmet_requirements held {peak} bytes for 4000 ticks"
     return None
 
 
