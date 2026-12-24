@@ -38,9 +38,10 @@
 //! `0x2D` draws its parts with `attribute & 0xC0 == 0x40` through
 //! `Marni_door_disp1`, as flat `0x808080` (full-bright) polygons.
 
-use crate::anim::{self, Mat4x3};
+use crate::anim::Mat4x3;
 use crate::door::vm::{DoorCamera, DoorShading, Fade, Frame, OrderFrame, Sfx};
 use crate::model::Tmd;
+use crate::player2::{Matrix, flip_y, rot_matrix};
 
 use super::Do2;
 
@@ -125,6 +126,24 @@ impl WaitLine {
 /// The `se_on` sound type of the door's own bank.
 const DOOR_SOUND_TYPE: u8 = 0;
 
+/// `Sp_matrix` as `Door_init`'s `Set_view` leaves it, from [`CAMERA_FROM`] to
+/// the origin.
+const VIEW: Matrix = Matrix {
+    m: [[0, 0, 0x1000], [0, 0x1000, 0], [-0x1000, 0, 0]],
+    t: [0, 0, CAMERA_FROM[0]],
+};
+
+/// The world matrix, as the draw takes it (its turn seen with Y flipped), of
+/// a part whose matrix through [`VIEW`] is `seen`. `VIEW` only swaps the
+/// axes, so this loses nothing.
+fn unseen(seen: &Matrix) -> Mat4x3 {
+    let [side, down, ahead] = seen.m.map(|row| row.map(i32::from));
+    Mat4x3 {
+        r: flip_y([ahead.map(|value| -value), down, side]),
+        t: [CAMERA_FROM[0] - seen.t[2], seen.t[1], seen.t[0]],
+    }
+}
+
 /// The door record fields the scripts read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct DoorParams {
@@ -177,6 +196,9 @@ struct Part {
     attribute: u16,
     position: [i32; 3],
     rotation: [i16; 3],
+    /// The part's `Workm`, through [`VIEW`].
+    seen: Matrix,
+    /// The same in the world, for the draw.
     world: Mat4x3,
     /// `world`'s turn before the last `Door_Trans`.
     light_turn: [[i32; 3]; 3],
@@ -440,27 +462,24 @@ impl Vm {
         task.loops[0] = -1;
     }
 
-    /// `Door_Trans`: each visible part's matrix, in part order. It makes the
-    /// part's light matrix first, from the matrix of the frame before.
+    /// `Door_Trans`: each visible part's matrix, in part order (`CompMatrix`
+    /// of its parent's, or of `Sp_matrix`, and its own `RotMatrix`). It makes
+    /// the part's light matrix first, from the matrix of the frame before.
     fn transform(&mut self) {
         for index in 0..PART_COUNT {
             let part = self.parts[index];
             if !part.visible {
                 continue;
             }
-            let local = Mat4x3 {
-                r: anim::rotation_matrix(
-                    i32::from(part.rotation[0]),
-                    i32::from(part.rotation[1]),
-                    i32::from(part.rotation[2]),
-                ),
+            let local = Matrix {
+                m: rot_matrix(part.rotation),
                 t: part.position,
             };
+            let under = parent(part.attribute).map_or(VIEW, |parent| self.parts[parent].seen);
+            let seen = under.comp(&local);
             self.parts[index].light_turn = part.world.r;
-            self.parts[index].world = match parent(part.attribute) {
-                Some(parent) => anim::compose(&self.parts[parent].world, &local),
-                None => local,
-            };
+            self.parts[index].seen = seen;
+            self.parts[index].world = unseen(&seen);
         }
     }
 
@@ -824,6 +843,7 @@ impl Vm {
                     attribute,
                     position,
                     rotation,
+                    seen: slot.seen,
                     world: slot.world,
                     light_turn: slot.light_turn,
                 };
@@ -1157,6 +1177,47 @@ mod tests {
         let order = &vm.frame().orders[0];
         assert_eq!(order.light_turn, first);
         assert_ne!(order.matrix.r, first);
+    }
+
+    /// The dust chute (door 0x33): four pieces, each hung on the last, at the
+    /// places and turns its script sets. Each matrix is `CompMatrix` of the
+    /// parent's, from `Sp_matrix`, and `RotMatrix` with the executable's sine
+    /// table (`0x526270`): z is `10000 - x`, x is `z`.
+    #[test]
+    fn a_chain_of_parts_is_composed_as_the_original_does() {
+        let main = [
+            model_set(0, 0x80, [8300, 700, -932]),
+            model_set(1, 0x90, [-6000, 0, 0]),
+            model_set(2, 0x91, [-6000, 0, 0]),
+            model_set(3, 0x92, [-6000, 0, 0]),
+            vec![0x02, 0x00],
+        ]
+        .concat();
+        let mut vm = Vm::new(&do2(&[&main]), DoorParams::default());
+        vm.step();
+        for (part, turn) in [-160, -160, 0, 160].into_iter().enumerate() {
+            vm.parts[part].rotation = [0, 0, turn];
+        }
+        vm.transform();
+        let seen: Vec<_> = vm.parts[..4].iter().map(|part| part.seen).collect();
+        let row = |x: i16, y: i16| [x, y, 0];
+        let at = |[side, ahead]: [[i16; 3]; 2], y: i32, z: i32| Matrix {
+            m: [[0, 0, 0x1000], side, ahead],
+            t: [-932, y, z],
+        };
+        assert_eq!(
+            seen,
+            [
+                at([row(-995, 3973), row(-3973, -995)], 700, 1700),
+                at([row(-1931, 3611), row(-3612, -1931)], 2157, 7519),
+                at([row(-1931, 3611), row(-3612, -1931)], 4985, 12810),
+                at([row(-996, 3971), row(-3973, -996)], 7813, 18101),
+            ]
+        );
+        // The draw's: in the world, the turn seen with Y flipped.
+        let world = vm.parts[3].world;
+        assert_eq!(world.t, [-8101, 7813, -932]);
+        assert_eq!(world.r, [[3973, -996, 0], [996, 3971, 0], [0, 0, 0x1000]]);
     }
 
     /// Every RE2 door frame, its full-bright parts included, is drawn

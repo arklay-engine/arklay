@@ -750,6 +750,9 @@ pub fn vine_held_vars(id: u8, turn: Option<i16>) -> impl Iterator<Item = (usize,
 
 /// `Em_34`'s `Neck_no`, the part its second box (`Atd[1]`) follows.
 const G4_NECK: usize = 0x1A;
+/// `Neck_no` of `Em_30`, `Em_31` and `Em_33`, which their inits set
+/// (`0x48A5CA`, `0x490474` and `0x496B3A`).
+const G_NECK: usize = 3;
 /// `Atd[1]`'s `At_w`, `At_d`, `W` and `D`, as `FUN_0049b920` sizes it.
 const G4_HEAD_WIDTH: u16 = 1000;
 /// `Atd[0]`'s `At_w`, `At_d`, `W` and `D` grow by 10 a tick up to this
@@ -1412,6 +1415,17 @@ impl Zombie {
                 joints.resize(part + 1, Mat4x3::default());
             }
             joints[part] = hung;
+        }
+        // The one on another body's part, or on this one's own, is where
+        // [`Self::draw_hung`] left it.
+        if let Some(hung) = self.hung.filter(|hung| hung.in_play)
+            && let Some(at) = self.drawn_part(hung.part.into())
+        {
+            let part = usize::from(hung.part);
+            if joints.len() <= part {
+                joints.resize(part + 1, Mat4x3::default());
+            }
+            joints[part] = at.drawn();
         }
     }
 
@@ -3461,6 +3475,9 @@ impl Em<'_, '_, '_> {
         // The parts as this tick's draw leaves them, which the step in's hit
         // (`Workm` of part 6) and G2's neck (part 3's) read on the next.
         self.z.parts = self.drawn_tree().compose(&[]);
+        // Where a `plc_neck` has another look, as 30A's lift scene does at
+        // G1 on the balcony, and the player's `Pl_neck`.
+        self.work().neck.position = self.z.parts.get(G_NECK).copied().flatten().map(|m| m.t);
     }
 
     /// The pose as the draw places it: turned as the body is drawn, its parts
@@ -3685,6 +3702,7 @@ impl Em<'_, '_, '_> {
             *stuck = 0;
         }
         self.z.grip = self.z.g3_grip_from_drawn();
+        self.work().neck.position = self.mover.part_point(G_NECK, [0; 3]);
     }
 
     /// `Em_36` and `Em_37`, which do nothing while the room is stopped and
@@ -7174,6 +7192,16 @@ mod tests {
         let drawn = zombie.drawn[0x12].unwrap();
         assert_eq!(drawn.m, turned.m);
         assert_eq!(drawn.t, [1000, -500 - 0xFB, 2000 - 0xF6]);
+        // The frame has it there, past the skeleton's joints, while it is in
+        // play.
+        let mut joints = vec![Mat4x3::default(); 2];
+        zombie.hang_joints(&mut joints);
+        assert_eq!((joints.len(), joints[0x12]), (0x13, drawn.drawn()));
+        let mut out_of_play = zombie.clone();
+        out_of_play.hung.as_mut().unwrap().in_play = false;
+        let mut joints = vec![Mat4x3::default(); 2];
+        out_of_play.hang_joints(&mut joints);
+        assert_eq!(joints.len(), 2);
         zombie.drawn = vec![None; 9];
         zombie.drawn[8] = Some(turned);
         zombie.draw_hung(0, None);

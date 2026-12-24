@@ -16,13 +16,15 @@
 -- `e:set_var` are the fields of the original's work that the engine doesn't
 -- read.
 
+local eyes = require("/lib/eyes")
+
 local CNT_218 <const> = 0 -- `+0x218`, which counts down from 15 while `FLAGS`' 2.
 local CNT_219 <const> = 1 -- `+0x219`, how many times `+0x218` runs out before `FLAGS`' 2 clears.
 local CNT_21A <const> = 2 -- `+0x21a`.
 local FLAGS <const> = 3 -- `+0x21c`: 0x40 keeps `Em_seq_sound` quiet.
 local WAVE <const> = 4 -- `+0x21e`: a count of ticks, mod 64, that the parts' swell reads.
 local CNT_22C <const> = 5 -- `+0x22c`: the ticks before a flame's hit bleeds again (`FUN_0048e060`).
-local TEXTURE <const> = 6 -- `+0x224` to `+0x226`: the eye's texture's frames (`FUN_0048fba0`), not drawn.
+local FACE_WAIT <const> = 6 -- `+0x224`: the ticks part 3's texture holds its frame for (`FUN_0048fba0`).
 -- `Root_ck`'s target while `FLAGS`' 8: the point of `ESCAPE`. `Em_30` reads
 -- it from its table; the engine reads these two fields (`src/zombie2.rs`).
 local ROOT_X <const> = 7
@@ -61,9 +63,39 @@ local W5 <const> = 29
 -- words at 3 and 4), which its move (`FUN_0048ff00`) swells in turn.
 local PULSE_W3 <const> = 30
 local PULSE_W4 <const> = 31
+-- The eye's pupil (`Em30_me_yoko` and the globals after it).
+local PUPIL <const> = 32
+-- Part 3's texture: `+0x225`, how far into its list it is, `+0x226`, the
+-- frame it shows, and how far that has moved it.
+local FACE_AT <const> = 32 + eyes.FIELDS
+local FACE_FRAME <const> = FACE_AT + 1
+local FACE_U <const> = FACE_AT + 2
+local FACE_V <const> = FACE_AT + 3
 
--- Part 4, the eye.
+-- Part 4, the eye, whose pupil is on these triangles and quads of it
+-- (`Em30_core_me_mv`, `0x48f940`), and how far it looks: the most and the
+-- least down, then across.
 local EYE_PART <const> = 4
+local PUPIL_TRIANGLES <const> = { 0x30, 0x37, 0x3B, 0x3E, 0x40, 0x4F }
+local PUPIL_QUADS <const> = {
+    0x13, 0x16, 0x18, 0x19, 0x1A, 0x1B, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2A, 0x32,
+}
+local PUPIL_EDGES <const> = { 20, -17, 20, -17 }
+
+-- Part 3's polygons that `FUN_0048fba0` moves over the texture, and where
+-- each of their three frames is, across and down.
+local FACE_PART <const> = 3
+local FACE_TRIANGLES <const> = { 0x20, 0x55, 0x5C, 0x68 }
+local FACE_QUADS <const> = { 9, 0x16 }
+local FACE_FRAMES <const> = { [0] = { 0, 0x2F }, { 0x3E, 0x43 }, { 0x5F, 0x43 } }
+-- The frames in turn, each with the ticks it holds (`0x52a39c` and
+-- `0x52a390`); the last one stays.
+local FACE_CHANGES <const> = { { 0, 5 }, { 1, 4 }, { 2, 0x40 }, { 1, 4 }, { 0, 2 } }
+local FACE_AFTER <const> = { { 0, 5 }, { 1, 4 }, { 2, 0x28 }, { 1, 4 }, { 0, 2 } }
+
+-- The first sixteen parts but 1, 2 and 4 to 6, which the init draws smaller
+-- (`Size_x` to `_z` with `Be_flg`'s `0x400`).
+local SMALL_PARTS <const> = 0xFFFF & ~(1 << 1 | 1 << 2 | 1 << 4 | 1 << 5 | 1 << 6)
 
 -- The arm, and the part, never drawn, whose mesh is the arm before it grows.
 local ARM <const> = 6
@@ -127,6 +159,55 @@ local function morph_body(e)
     morph_part(e, 2, e:var(W2))
 end
 
+-- Where the pupil is to look (`Em30_me_yoko_a` and `Em30_me_tate_d`).
+local function look(e, down, across)
+    eyes.look(e, PUPIL, down, across)
+end
+
+-- `Sce_free0`'s bits 5 to 7, as routines 11 and 13 have them: the pupil goes
+-- up to one side, up to the other, and back to the middle.
+local function look_by_scene(e, free)
+    if free & 0x20 ~= 0 then
+        look(e, -10, 14)
+    end
+    if free & 0x40 ~= 0 then
+        look(e, -10, -14)
+    end
+    if free & 0x80 ~= 0 then
+        look(e, 0, 0)
+    end
+end
+
+-- `FUN_0048fba0`: a tick of part 3's texture on the list `frames`.
+local function face(e, frames)
+    local at = e:var(FACE_AT)
+    local next = frames[at + 1]
+    if not next then
+        return
+    end
+    if e:var(FACE_WAIT) ~= 0 then
+        e:set_var(FACE_WAIT, e:var(FACE_WAIT) - 1)
+        return
+    end
+    local from, to = FACE_FRAMES[e:var(FACE_FRAME)], FACE_FRAMES[next[1]]
+    e:set_var(FACE_WAIT, next[2])
+    e:set_var(FACE_AT, at + 1)
+    e:set_var(FACE_FRAME, next[1])
+    e:set_var(FACE_U, e:var(FACE_U) + to[1] - from[1])
+    e:set_var(FACE_V, e:var(FACE_V) + to[2] - from[2])
+    e:shift_texture(FACE_PART, FACE_TRIANGLES, FACE_QUADS, e:var(FACE_U), e:var(FACE_V))
+end
+
+-- A list is to start again: at the frame the texture has, or as if it were
+-- at the first one (`first`).
+local function restart_face(e, first)
+    e:set_var(FACE_WAIT, 0)
+    e:set_var(FACE_AT, 0)
+    if first then
+        e:set_var(FACE_FRAME, 0)
+    end
+end
+
 -- `Timer2` as the original's `char`.
 local function timer2_signed(e)
     local value = e:timer(2)
@@ -186,6 +267,7 @@ local function init(e)
     for index = CNT_218, EYE_COUNT do
         e:set_var(index, 0)
     end
+    eyes.reset(e, PUPIL, true)
     -- `Atd[0]`: `W` and `D` 800, `Ofs_y` -1500, `At_w` and `At_d` 800 and
     -- `At_h` 1500.
     e:set_body_box(-1500, 800, 1500, 800)
@@ -212,9 +294,12 @@ local function init(e)
     e:set_routine(1, 10)
     kind = kind | TYPE_SCENE
     e:set_kind(kind)
-    -- The parts start smaller (`Size_x` to `_z` 0xc28, 0xeb8 and 0xc28) and
-    -- grow in the scene; arklay draws them at their own size.
+    -- The parts start smaller, and only routine 10 grows them.
     e:set_parts0_y(0xEB8)
+    for part = 0, 15 do
+        e:set_part_size(part, 0xC28, 0xEB8, 0xC28)
+    end
+    e:size_parts(0x400, SMALL_PARTS, true)
     -- The arm (part 6) and the spare part 0x10, which isn't drawn, have each
     -- other's meshes until routine 10's arm grows.
     e:draw_mesh(ARM, SPARE_ARM)
@@ -227,7 +312,7 @@ local function init(e)
     morph_part(e, EYE_PART, 0x1000, 0, true)
     morph_part(e, 5, 0x1000)
     -- Part 0x12's `Be_flg` is 0 here, and only `Type` 2 (0x4401: in play,
-    -- not drawn) and 5 (1) put it in play: `Joint_trans2` composes no other
+    -- drawn at its size once it is shown) and 5 (1) put it in play: `Joint_trans2` composes no other
     -- type's. `Type` 2 puts part 0x11 in play too (`Be_flg` 1, then its
     -- `0x400`).
     local spray_in_play = low == 2 or low == 5
@@ -267,6 +352,7 @@ local function init(e)
         e:joint(0x100)
         -- Part 0x12's `Size_x` (`+0xca4`).
         e:set_var(SPRAY_SIZE, 0x1000)
+        e:size_parts(0x400, 1 << SPRAY_PART, true)
     end
     if low == 4 then
         e:set_kind(kind & 0xF000)
@@ -299,8 +385,7 @@ local SCENE_BLOOD <const> = {
 -- Routine 10 (`0x48c470`): the first encounter's scene. It waits with clip
 -- 14 until the room's event raises `Sce_free0`'s bit 0, plays clip 18, holds
 -- clip 15's first frame for 90 ticks, plays it, holds clip 19's first frame
--- for 90 ticks and plays it, and goes on to routine 1. What it does to its
--- parts' sizes and to the eye's texture isn't drawn.
+-- for 90 ticks and plays it, and goes on to routine 1.
 local function scene(e)
     local sub = e:routine(2)
     -- Until it changes, parts 1 and 2 swell by `BYTE_0052a350`.
@@ -344,7 +429,7 @@ local function scene(e)
         local was_zero, now = timer0_down(e)
         if was_zero then
             e:set_routine(2, 4)
-            e:set_var(TEXTURE, 0)
+            restart_face(e, true)
         end
         if now < 0x28 then
             -- Its arm shakes, wider each tick.
@@ -355,6 +440,14 @@ local function scene(e)
         end
     elseif sub == 4 then
         e:set_parts0_y(0x1000)
+        for part = 0, 15 do
+            local x, y, z = e:part_size(part)
+            x, y, z = i16(x + 0x1E), i16(y + 10), i16(z + 0x1E)
+            e:set_part_size(part, x, y, z)
+            if z > 0x1000 then
+                e:size_parts(0x400, 1 << part, false)
+            end
+        end
         if e:move_cnt() == 0xF then
             local dir = i16(e:angle())
             for _, blood in ipairs(SCENE_BLOOD) do
@@ -395,11 +488,13 @@ local function scene(e)
             e:set_neck_flags(e:neck_flags() & 0xFD)
         end
         e:add_speed_xz()
+        face(e, FACE_CHANGES)
     elseif sub == 5 then
         if timer0_down(e) then
             e:set_routine(2, 6)
             e:set_var(FLAGS, e:var(FLAGS) | 0x40)
-            e:set_var(TEXTURE, 0)
+            look(e, 0, 0)
+            restart_face(e, true)
         end
         -- Parts 1 and 2 swell about rest now.
         local weight = -SWELL[e:var(WAVE)] * 5
@@ -421,6 +516,11 @@ local function scene(e)
             e:set_var(EYE, eye_weight)
             morph_part(e, EYE_PART, e:var(W4), eye_weight)
         end
+        if e:timer(0) == 0x28 then
+            look(e, -10, 14)
+        elseif e:timer(0) == 10 then
+            look(e, -10, -14)
+        end
     elseif sub == 6 then
         e:spd()
         e:set_hokan(0x1C)
@@ -428,10 +528,11 @@ local function scene(e)
         if e:move_cnt() == 0x32 then
             e:set_routine(2, 7)
             set_clip(e, 0x13)
-            e:set_var(TEXTURE, 0)
+            restart_face(e, false)
         end
         e:add_speed_xz()
         e:morph_all(5, table.unpack(part_weights(e, 5, e:var(W5))))
+        face(e, FACE_AFTER)
     elseif sub == 7 then
         if play(e) then
             e:set_kind(e:kind() & ~TYPE_SCENE)
@@ -439,6 +540,7 @@ local function scene(e)
             e:routines(1, 1, 0, 0)
         end
         e:morph_all(5, table.unpack(part_weights(e, 5, e:var(W5))))
+        face(e, FACE_AFTER)
     end
 end
 
@@ -1245,8 +1347,8 @@ end
 -- `Em30_core_me_sa`: the eye swells after a hit (`HURT` 1) until its scale
 -- passes 0x1000, then shrinks back and stops; once G1 is dead (`HURT` 2) it
 -- swells to 0xc00 and throbs, 500 a tick for four ticks each way. Each tick
--- but those of a hit's swell and shrink draws two `Rnd`s, for the eye's
--- jitter (`Em30_me_tate_d`, `Em30_me_yoko_a`).
+-- but those of a hit's swell and shrink draws two `Rnd`s, for where the
+-- pupil is to look (`Em30_me_tate_d`, `Em30_me_yoko_a`).
 local function eye(e)
     local state = e:var(HURT)
     if state == 0 then
@@ -1274,6 +1376,7 @@ local function eye(e)
                 scale = 0
                 e:set_var(HURT, 0)
                 sub = 0
+                look(e, 0, 0)
             end
         end
     elseif sub == 0 then
@@ -1296,8 +1399,8 @@ local function eye(e)
         end
     end
     if jitter then
-        e:rnd()
-        e:rnd()
+        local across = 14 - e:rnd() % 28
+        look(e, 14 - e:rnd() % 28, across)
     end
     eye_morph(e, scale)
     e:set_var(HURT_221, sub)
@@ -1569,6 +1672,7 @@ local function spray(e)
             e:set_unseen_parts(e:unseen_parts() | 1 << SPRAY_PART)
         end
     end
+    e:set_part_size(SPRAY_PART, e:var(SPRAY_SIZE), 0x1000, 0x1000)
     local weight = e:var(SPRAY_T0)
     e:morph(SPRAY_PART, i16(0x1000 - weight), i16(weight))
     local function turn()
@@ -1653,9 +1757,8 @@ end
 -- loose and drops it (it falls from as high as it was last drawn, over Ben,
 -- and bounces four times on the floor at 0; or from 2000 higher elsewhere, on
 -- a floor at 0x96, while slot 0 isn't Ben, id 0x44), then holds clip 1, nodding part 0x11, and plays it while bit 2.
--- Bits 1 and 8 shrink and swell the eye (part 4); 0x20, 0x40 and 0x80 move
--- its pupil (`Em30_me_yoko_a`, `Em30_me_tate_d`), which isn't drawn. Every
--- tick ends with part 0x12 (`FUN_0048d4a0`).
+-- Bits 1 and 8 shrink and swell the eye (part 4), and 5 to 7 move its pupil.
+-- Every tick ends with part 0x12 (`FUN_0048d4a0`).
 local function landing(e)
     local sub = e:routine(2)
     local free = e:sce_free(0)
@@ -1796,6 +1899,7 @@ local function landing(e)
             play(e)
         end
     end
+    look_by_scene(e, free)
     if free & 0x100 ~= 0 then
         swell_eye(e)
     end
@@ -1847,8 +1951,7 @@ end
 -- as the room's script leads it with `Sce_free0`. It holds clip 1 until bit 0,
 -- plays it until bit 1, plays the room's own clip 0 once, holds clip 1 until
 -- bit 2, plays it until bit 4 and then holds clip 0's first frame. Bits 3 and
--- 8 shrink and swell the eye; 0x20, 0x40 and 0x80 move its pupil
--- (`Em30_me_yoko_a`, `Em30_me_tate_d`), which isn't drawn.
+-- 8 shrink and swell the eye, and 5 to 7 move its pupil.
 local function murder(e)
     local sub = e:routine(2)
     local free = e:sce_free(0)
@@ -1894,6 +1997,7 @@ local function murder(e)
     if free & 8 ~= 0 then
         shrink_eye(e)
     end
+    look_by_scene(e, free)
     if free & 0x100 ~= 0 then
         swell_eye(e)
     end
@@ -2031,6 +2135,7 @@ function update(e)
         dying(e)
     end
     spurt(e)
+    eyes.move(e, PUPIL, EYE_PART, PUPIL_TRIANGLES, PUPIL_QUADS, PUPIL_EDGES)
     eye(e)
     if e:var(FLAGS) & 0x40 == 0 then
         e:seq_sound()
