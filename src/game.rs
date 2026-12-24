@@ -1507,6 +1507,7 @@ fn re2_ammo(weapon: u8) -> (u8, u8) {
         5 | 6 => (0x16, 8),
         7 => (0x15, 5),
         8 => (0x15, 7),
+        crate::bow2::BOW => (0x1D, 18),
         // `Item_data_tbl`: the Colt holds six, the Beretta fifteen.
         crate::player2::COLT => (RE2_HANDGUN_BULLETS, 6),
         crate::player2::BERETTA => (RE2_HANDGUN_BULLETS, 15),
@@ -10998,8 +10999,13 @@ impl GameState {
             } else {
                 rounds != 0
             },
-            // `Tama_reload_ck` never reloads the rocket launcher.
-            spare: id != crate::player2::ROCKET && self.item_count(re2_ammo(id).0) != 0,
+            // `Tama_reload_ck` never reloads the rocket launcher, nor
+            // `pl_mv05_w1_t1` the grenade launcher: its rounds go in from the
+            // status screen alone.
+            spare: !matches!(
+                id,
+                crate::player2::ROCKET | crate::player2::GRENADES..=crate::player2::ACID_ROUNDS
+            ) && self.item_count(re2_ammo(id).0) != 0,
             rounds: rounds.min(u32::from(u8::MAX)) as u8,
             manual: self.re2.flag(
                 crate::scd2::host::COMMON_BANK,
@@ -13471,6 +13477,49 @@ mod tests {
         assert_eq!(game.item_count(7), 5);
         assert_eq!(game.item_count(0x15), 2);
         assert_eq!(game.item_count(RE2_HANDGUN_BULLETS), 20);
+    }
+
+    /// `Item_data_tbl` and `Mix_null`: the bowgun reloads 18 of its own bolts.
+    #[test]
+    fn the_re2_bowgun_reloads_eighteen_of_its_bolts() {
+        let bow = crate::bow2::BOW;
+        let stack = |id, quantity| InventoryItem { id, quantity };
+        let mut game = GameState {
+            equipped_weapon_id: bow,
+            inventory: vec![stack(bow, 0), stack(RE2_HANDGUN_BULLETS, 30)],
+            ..Default::default()
+        };
+        assert!(!game.re2_weapon().spare, "bullets aren't its ammunition");
+
+        game.inventory.push(stack(0x1D, 30));
+        assert!(game.re2_weapon().spare);
+        game.re2.player.reloaded = true;
+        game.re2_settle_ammo();
+        assert_eq!(game.item_count(bow), 18);
+        assert_eq!(game.item_count(0x1D), 12);
+        assert_eq!(game.item_count(RE2_HANDGUN_BULLETS), 30);
+    }
+
+    /// `pl_mv05_w1_t1` never reloads weapons 9 to 0xB, whatever the player
+    /// carries.
+    #[test]
+    fn the_re2_grenade_launcher_never_reloads() {
+        for launcher in [9, 0x0A, 0x0B] {
+            let mut inventory = vec![InventoryItem {
+                id: launcher,
+                quantity: 0,
+            }];
+            for id in [RE2_HANDGUN_BULLETS, 0x18, 0x19, 0x1A] {
+                inventory.push(InventoryItem { id, quantity: 6 });
+            }
+            let game = GameState {
+                equipped_weapon_id: launcher,
+                inventory,
+                ..Default::default()
+            };
+            let weapon = game.re2_weapon();
+            assert!(!weapon.loaded && !weapon.spare);
+        }
     }
 
     #[test]
