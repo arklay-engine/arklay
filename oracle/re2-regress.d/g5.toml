@@ -200,7 +200,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.hp == 0", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 3.40
+frame_max_mean = 0.40
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # The kill from its start to the game's end: g5_stand_704's input with 20 life, which the core's first bite, on 2344
@@ -222,7 +222,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.hp == 0", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
 frames = [344, 2973]
 frame_stride = 8
-frame_max_mean = 2.10
+frame_max_mean = 0.32
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 20"
 
 # The body backs off (its routine 3), under HARD: as g5_stab_704, but the player stops at x 17551. The stab lands
@@ -246,7 +246,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 17551", "zm0.r1 == 3", "zm0.x == 7522", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
 frames = [344, 3199]
 frame_stride = 8
-frame_max_mean = 2.50
+frame_max_mean = 0.38
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # G5 shot dead in room 704 with the custom magnum: as g5_stand_704 up to the volley, then the trigger from 1810. The
