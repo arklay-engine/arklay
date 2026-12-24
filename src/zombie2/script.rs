@@ -20802,7 +20802,8 @@ mod tests {
             );
             assert_eq!(state, [4, 1, 4, 1, 0x80, 0x1000]);
             for miss in [
-                "POS = { 9000, 0, 0 } DIST = 6000",
+                // The core's own way into the kill waits (`BITE_WAIT`).
+                "POS = { 9000, 0, 0 } w.vars[11] = 2",
                 "DIST = 6000",
                 "TURN = 0x80",
                 "PL_DC = 1",

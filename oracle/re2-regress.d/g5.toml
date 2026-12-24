@@ -249,6 +249,28 @@ frame_stride = 8
 frame_max_mean = 0.38
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
+# The kill the core's sway starts just after a tentacle's blow: as g5_back_704, with 120 life. The strike on 2612 leaves
+# the player none and lets them go on 2634, and on 2635 the sway starts the kill (mode 4) and `Die` with it, while the
+# player's `pEnemy_ptr` still names the tentacle: it waits the 180 ticks of a killer its table doesn't list. The body
+# holds the player from 2636, so the white-out ends, on 2837, on the body's own camera and pause
+[[run]]
+name = "g5_back_low_704"
+difficulty = "hard"
+room = "704"
+character = 0
+sound = false
+ticks = 3200
+setup_script = "g5_back_low_704.lua"
+input = "g5_back_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe,die,dieview"
+expect = "match"
+requires = ["zm0.id == 0x36", "p.hp == 0", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
+frames = [2600, 3199]
+frame_stride = 8
+frame_max_mean = 0.38
+record = "--rush 2584 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 120"
+
 # G5 shot dead in room 704 with the custom magnum: as g5_stand_704 up to the volley, then the trigger from 1810. The
 # rounds land on 1811 and every 60 ticks after, each in the volley, a move a hit doesn't break: it bleeds and goes on
 # (`Em36_Damage`). Six take its life to 0 and the seventh, on 2171, under it: it is marked and bleeds from its parts

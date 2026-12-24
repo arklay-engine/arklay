@@ -650,7 +650,8 @@ end
 -- turned to face it; the body stands where its clip puts it
 -- (`Null_pos_set`), with sounds at the start and on frame 10, and blood on
 -- its part 4 on frames 16 to 29 (five `Rnd`s each). Then clip 2 for 150
--- ticks, after which the core, once it is in under 6000, sways again.
+-- ticks, after which the core's sway starts again on each tick it is in under
+-- 6000.
 local function kill(e)
     local two = e:routine(2)
     if two == 0 then
