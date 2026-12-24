@@ -239,6 +239,24 @@ frames = [352, 1299]
 frame_max_mean = 0.25  # measured 0.15
 record = "--warp 60A:-9505:0:-17209:2728 --life 200"
 
+# The same walk with the handgun, then five hits on a vine as it lashes: it lives on (`FUN_00489d40`), and the fifth
+# (1078) raises `fg_room`'s flag 0x14 (5:20), on which `main_01` sets 4:170 and shows its message 3.
+[[run]]
+name = "ivy_60a_shots"
+room = "60A"
+sound = false
+ticks = 1300
+setup_script = "ivy_60a_shots.lua"
+input = "ivy_60a_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,fgroom,esp,spe"
+expect = "match"
+requires = ["zm*.r0 == 3", "fgroom bit 20", "msg != 0"]
+frame_stride = 8
+frames = [352, 1299]
+frame_max_mean = 0.13  # measured 0.06
+record = "--warp 60A:-9505:0:-17209:2728 --life 200 --equip 2 --give 0:2:200"
+
 # Room 610 in scenario B (flag 1:1) from room 60C's door: two 0x2E ivies of kind 16 (state 0, three vines each). The
 # player walks a little toward them and stands while they come, spit from range and lash.
 [[run]]

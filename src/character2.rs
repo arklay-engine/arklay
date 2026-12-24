@@ -1292,6 +1292,7 @@ fn run_zombie(
         slot,
         same_id,
         room_enemy: &mut re2.room_enemy,
+        vine_hits: &mut re2.vine_hits,
         turn_player: None,
         pl: &mut re2.player,
         player_angle,

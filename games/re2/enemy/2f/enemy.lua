@@ -114,6 +114,7 @@ local function init(e)
     if e:kind() & 0xFF == 0 then
         e:set_be_flg(e:be_flg() | 0x80400)
         e:set_kind(e:kind() | KIND_TEMPLATE)
+        e:set_vine_hits(0)
         return
     end
     e:set_var(ALONE, 0)
@@ -751,10 +752,14 @@ local function main(e)
 end
 
 -- `FUN_00489d40`: a vine alone that a shot "kills" lives on, back in
--- `Routine_1` 9 where it was. `Em30_me_tate`, the hits the vines alone have
--- taken in the room, and `fg_room`'s flag 0x14 that the fifth raises aren't
--- modelled: no enemy's script can keep a count the room's vines share.
+-- `Routine_1` 9 where it was. The fifth shot at any of them raises
+-- `fg_room`'s flag 0x14, and room 60A's `main_01` then shows a message.
 local function shot(e)
+    if e:vine_hits() < 4 then
+        e:set_vine_hits(e:vine_hits() + 1)
+    else
+        e:set_flag(5, 0x14, true)
+    end
     e:set_life(1)
     e:routines(1, 9, e:var(KEPT_TWO), e:var(KEPT_THREE))
     alone(e)

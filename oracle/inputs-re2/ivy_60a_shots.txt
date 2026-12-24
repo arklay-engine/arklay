@@ -1,0 +1,38 @@
+# room 60A: ivy_60a_vines' walk west under the vines alone, then the handgun aimed up and fired every 25 ticks: the
+# vines lash between the shots, and seven of the shots go off, five of them at a vine. The fifth hit, on 1078, brings up
+# the message, which a press closes
+360 up
+500 right
+532 up
+732 up aim
+752 up aim fire
+757 up aim
+777 up aim fire
+782 up aim
+802 up aim fire
+807 up aim
+827 up aim fire
+832 up aim
+852 up aim fire
+857 up aim
+877 up aim fire
+882 up aim
+902 up aim fire
+907 up aim
+927 up aim fire
+932 up aim
+952 up aim fire
+957 up aim
+977 up aim fire
+982 up aim
+1002 up aim fire
+1007 up aim
+1027 up aim fire
+1032 up aim
+1052 up aim fire
+1057 up aim
+1077 up aim fire
+1082 up aim
+1100
+1180 action
+1184
