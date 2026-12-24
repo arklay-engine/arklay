@@ -596,9 +596,10 @@ pub struct Work {
     pub added_parts: u32,
     /// The parts whose `Be_flg` has `0x8000`, by bit: each draws by whether
     /// its own place is in the cut's view, not the body's. A dead zombie's
-    /// legs and head, the head and arm that come off one, every part of a
-    /// dead licker, of the alligator and of an ivy, a vine's ends and Irons's
-    /// arm as he dies are so, and what a script's `parts_set` gives the bit.
+    /// legs and head, the legs of one torn in two, the head and arm that come
+    /// off one, every part of a dead licker, of the alligator and of an ivy, a
+    /// vine's ends and Irons's arm as he dies are so, and what a script's
+    /// `parts_set` gives the bit.
     pub own_view_parts: u32,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
@@ -633,11 +634,10 @@ pub struct Work {
     /// next `J_seq` writes it again: `Spl_in4b`'s 0.
     pub part0_y: Option<i16>,
     /// How far a hit has the body leaning: the extra turn `Em10Dm00` gives the
-    /// first part, and takes from the second.
-    pub lean: i16,
-    /// The lean's turn about y: `FUN_00457e60`'s first tick leans by the
-    /// vector its `Esp_call` left (`vy` 300), as `RotMatrix` of both.
-    pub lean_yaw: i16,
+    /// first part about z, and takes from the second. `FUN_00457e60`'s first
+    /// tick leans by the vector its `Esp_call` left (`vy` 300), and `Em10Dm02`
+    /// by all three angles (`Super_vector`).
+    pub lean: [i16; 3],
     /// `J_seq2`'s part matrices (the licker's `Joint_move2`), when the body
     /// plays its clips that way: each part's `M` is the last one eased toward
     /// the frame's `RotMatrix` and made unit again, not the matrix of eased
@@ -1284,7 +1284,7 @@ impl Work {
                 })
             })
             .collect();
-        lean(&mut parts, self.lean, self.lean_yaw);
+        lean(&mut parts, self.lean);
         for (joint, part) in local.iter_mut().zip(parts.into_iter().flatten()) {
             joint.r = flip_y(part.m.map(|row| row.map(i32::from)));
         }
@@ -1703,8 +1703,7 @@ impl Default for Work {
             morphed: std::sync::OnceLock::new(),
             parts0_y: 0x1000,
             part0_y: None,
-            lean: 0,
-            lean_yaw: 0,
+            lean: [0; 3],
             jseq2: None,
             held_turns: Vec::new(),
             aim_target: None,
@@ -4063,7 +4062,7 @@ impl Mover<'_, '_> {
 
     /// The neck joint's place on this tick's pose, under the lean.
     fn drawn_neck(&self) -> Option<[i32; 3]> {
-        if self.work.lean == 0 && self.work.lean_yaw == 0 {
+        if self.work.lean == [0; 3] {
             return self.chain_position(&[0, NECK_JOINT]);
         }
         let tree = self.pose_tree(self.work.body_rotation(self.player.angle));
@@ -4537,6 +4536,7 @@ impl Mover<'_, '_> {
             },
             local: vec![None; skeleton.relative.len()],
             children: skeleton.children.clone(),
+            hung: None,
         };
         let Some(mut pose) = self.player.anim.pose_keyframe(clips, keyframes) else {
             tree.local.clear();
@@ -4558,7 +4558,7 @@ impl Mover<'_, '_> {
                 t: t.map(i32::from),
             });
         }
-        lean(&mut tree.local, self.work.lean, self.work.lean_yaw);
+        lean(&mut tree.local, self.work.lean);
         tree
     }
 
@@ -9725,16 +9725,16 @@ pub(crate) fn flip_y(m: [[i32; 3]; 3]) -> [[i32; 3]; 3] {
     })
 }
 
-/// `Em10Dm00`'s and `FUN_00457e60`'s lean after `Joint_move`: `R`, the
-/// `RotMatrix` of `(0, yaw, lean)`, turns the first part's `M` on its own side
+/// `Em10Dm00`'s, `FUN_00457e60`'s and `Em10Dm02`'s lean after `Joint_move`:
+/// `R`, the `RotMatrix` of `by`, turns the first part's `M` on its own side
 /// (`MulMatrix`) and its transpose the second's on its parent's
 /// (`MulMatrix2`). `Em10Dm00` hands the second `RotMatrix` of `-lean`, which
 /// for a turn about z alone is the same transpose.
-pub(crate) fn lean(local: &mut [Option<Matrix>], lean: i16, yaw: i16) {
-    if lean == 0 && yaw == 0 {
+pub(crate) fn lean(local: &mut [Option<Matrix>], by: [i16; 3]) {
+    if by == [0; 3] {
         return;
     }
-    let turn = rot_matrix([0, yaw, lean]);
+    let turn = rot_matrix(by);
     let back: [[i16; 3]; 3] =
         std::array::from_fn(|row| std::array::from_fn(|column| turn[column][row]));
     if let Some(Some(first)) = local.get_mut(0) {
@@ -9752,9 +9752,21 @@ pub(crate) struct PoseTree {
     /// By part, `None` for a part the pose doesn't reach.
     local: Vec<Option<Matrix>>,
     children: Vec<Vec<u8>>,
+    /// A part whose `pSuper` isn't its parent's matrix but one of its own.
+    hung: Option<(usize, Matrix)>,
 }
 
 impl PoseTree {
+    /// `part` hangs from `on`, wherever its parent is.
+    pub(crate) fn hang(&mut self, part: usize, on: Matrix) {
+        self.hung = Some((part, on));
+    }
+
+    /// A part's `M`: its matrix on its parent's.
+    pub(crate) fn local(&self, part: usize) -> Option<Matrix> {
+        self.local.get(part).copied().flatten()
+    }
+
     /// Move the body the tree stands on.
     pub(crate) fn move_root(&mut self, by: [i32; 3]) {
         for (axis, by) in self.root.t.iter_mut().zip(by) {
@@ -9802,6 +9814,7 @@ impl PoseTree {
                     }
                 })
                 .collect(),
+            hung: None,
         }
     }
 
@@ -9831,6 +9844,10 @@ impl PoseTree {
         while let Some((part, parent)) = stack.pop() {
             let Some(Some(local)) = self.local.get(part) else {
                 continue;
+            };
+            let parent = match self.hung {
+                Some((hung, on)) if hung == part => on,
+                _ => parent,
             };
             let kept = (hidden.checked_shr(part as u32).unwrap_or(0) & 1 != 0)
                 .then(|| previous.get(part).copied().flatten())
@@ -11237,15 +11254,14 @@ mod tests {
         // A hit's lean (`Em10Dm00`) turns part 0 about its own z, and the
         // head on it, 700 up and 100 along, with it: a quarter turn puts it
         // on the side.
-        mover.work.lean = 0x400;
+        mover.work.lean = [0, 0, 0x400];
         mover.place_neck();
         assert_eq!(
             mover.work.neck.position,
             Some([before[0] + 18 + 600, before[1] + 800, before[2] - 14])
         );
         // The yaw alone (`FUN_00457E60`'s first tick) turns it about y.
-        mover.work.lean = 0;
-        mover.work.lean_yaw = 0x400;
+        mover.work.lean = [0, 0x400, 0];
         mover.place_neck();
         assert_eq!(
             mover.work.neck.position,
@@ -16900,7 +16916,7 @@ mod tests {
                 t: [0; 3],
             }),
         ];
-        lean(&mut local, -0x40, 0);
+        lean(&mut local, [0, 0, -0x40]);
         assert_eq!(
             local[0].unwrap().m,
             mul_matrix(&first, &rot_matrix([0, 0, -0x40]))
@@ -16925,7 +16941,7 @@ mod tests {
         let second = rot_matrix([0x80, 0, 0x40]);
         let part = |m| Some(Matrix { m, t: [0; 3] });
         let mut local = vec![part(first), part(second)];
-        lean(&mut local, -0x40, 300);
+        lean(&mut local, [0, 300, -0x40]);
         let turn = rot_matrix([0, 300, -0x40]);
         let back = std::array::from_fn(|row| std::array::from_fn(|column| turn[column][row]));
         assert_eq!(local[0].unwrap().m, mul_matrix(&first, &turn));
@@ -16935,7 +16951,7 @@ mod tests {
             mul_matrix(&rot_matrix([0, -300, 0x40]), &second)
         );
         let mut still = vec![part(first), part(second)];
-        lean(&mut still, 0, 300);
+        lean(&mut still, [0, 300, 0]);
         assert_ne!(still[0].unwrap().m, first, "a yaw alone still leans");
     }
 
@@ -16952,7 +16968,7 @@ mod tests {
                 m: [[3852, -1352, 326], [1375, 3844, -319], [-202, 408, 4070]],
                 t: [0, -1998, 0],
             })];
-            lean(&mut local, lean_by, 0);
+            lean(&mut local, [0, 0, lean_by]);
             PoseTree {
                 root: Matrix {
                     m: [[333, 0, 4082], [0, 4096, 0], [-4082, 0, 333]],
@@ -16960,6 +16976,7 @@ mod tests {
                 },
                 local,
                 children: vec![vec![]],
+                hung: None,
             }
         };
         let blood = |part: Matrix| {
@@ -17025,7 +17042,7 @@ mod tests {
         work.pose_locals(&mut local);
         assert_eq!(local[0].r, flip_y(eased.map(|row| row.map(i32::from))));
         assert_eq!(local[1].r, posed);
-        work.lean = -0x40;
+        work.lean = [0, 0, -0x40];
         let mut leaning = vec![
             crate::anim::Mat4x3 {
                 r: posed,
@@ -17204,7 +17221,7 @@ mod tests {
                 })
                 .collect();
             let work = Work {
-                lean: lean_by,
+                lean: [0, 0, lean_by],
                 ..Work::default()
             };
             work.lean_locals(&mut local);
@@ -17217,7 +17234,7 @@ mod tests {
                     })
                 })
                 .collect();
-            lean(&mut game, lean_by, 0);
+            lean(&mut game, [0, 0, lean_by]);
             for (drawn, game) in local.iter().zip(game) {
                 let game = flip_y(game.unwrap().m.map(|row| row.map(i32::from)));
                 for (a, b) in drawn.r.iter().flatten().zip(game.iter().flatten()) {
@@ -17254,6 +17271,7 @@ mod tests {
                 local([0, -100, 0]),
             ],
             children: vec![vec![1], vec![2], vec![]],
+            hung: None,
         };
         let drawn = tree.compose(&[]);
         assert_eq!(drawn[2].map(|part| part.t), Some([1000, -1000, 0]));
@@ -17292,6 +17310,7 @@ mod tests {
                 None,
             ],
             children: vec![vec![1], vec![2], vec![3], vec![]],
+            hung: None,
         };
         tree.stretch(1, [0x1100, 0x800, 0x1000]);
         tree.stretch(3, [0x800; 3]);
