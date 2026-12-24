@@ -1,0 +1,21 @@
+# room 704 with G5's flag (4:137) and the knife, a slash every 30 ticks: as g5_stand_704 the player runs down the train into the
+# room's scene, and once G5's volley is over they fight it until 2500 (oracle/re2.md, "G5")
+350 up run
+800
+2258 up
+2300 aim
+2306 aim fire
+2311 aim
+2336 aim fire
+2341 aim
+2366 aim fire
+2371 aim
+2396 aim fire
+2401 aim
+2426 aim fire
+2431 aim
+2456 aim fire
+2461 aim
+2486 aim fire
+2491 aim
+2530

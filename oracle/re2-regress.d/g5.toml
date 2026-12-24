@@ -294,3 +294,268 @@ frames = [344, 3299]
 frame_stride = 8
 frame_max_mean = 0.38
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 6 --give 0:6:200 --give 1:2:15"
+
+# What each weapon does to G5's body (`Em36_Damage`, 0x4a5ca0), in fourteen runs on g5_stand_704's warp and scene: the
+# player is out of the lashes' way on the car's left side, or at its end, and fires at the body from its idle's start,
+# around 2260, a move a hit can break. Each hit adds the weapon's share (0x52ada7) to the stagger (+0x222), and past 14 the
+# body flinches (clip 8). The stagger and the flags (+0x226) are never set by the body's init: the setups hand over what
+# the work's memory held. To
+# keep the references small, five of them (`--rush` 2448) have pictures only from 2464, after all or most of their hits,
+# and the magnum's and the custom shotgun's have none: their hits are compared by state and effects alone. The custom
+# handgun, the Beretta and the Colt take the handgun's row, and g5_death_704 has the custom magnum.
+#
+# The handgun: 15 a round and 5 of stagger. The first, on 2261, flinches on what the memory held
+[[run]]
+name = "g5_handgun_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_handgun_704.lua"
+input = "g5_handgun_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+frames = [344, 2699]
+frame_stride = 8
+frame_max_mean = 0.32
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 2 --give 0:2:200"
+
+# The shotgun: 45 a shell and 14 of stagger, which carries the byte the memory left past 255 on 2261; the third flinches, on 2341
+[[run]]
+name = "g5_shotgun_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_shotgun_704.lua"
+input = "g5_shotgun_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+frames = [344, 2699]
+frame_stride = 8
+frame_max_mean = 0.33
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 7 --give 0:7:200"
+
+# The magnum: 70 a round and the shotgun's 14 of stagger, so its third round flinches too, on 2341, and its fifth, on
+# 2501
+[[run]]
+name = "g5_magnum_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_magnum_704.lua"
+input = "g5_magnum_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 5 --give 0:5:200"
+
+# The custom shotgun: 65 a shell and 20 of stagger, on 2261, 2341 (it flinches) and 2461 (again)
+[[run]]
+name = "g5_custom_shotgun_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_custom_shotgun_704.lua"
+input = "g5_custom_shotgun_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 8 --give 0:8:200"
+
+# The rocket launcher: 200 and 20 of stagger, on 2267, 2327 (it flinches) and 2501 (again), which leaves the body
+# on 0 and alive. Each bursts where it struck (`Em36_bomdm`, 0x4a6440)
+[[run]]
+name = "g5_rocket_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_rocket_704.lua"
+input = "g5_rocket_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+frames = [344, 2699]
+frame_stride = 8
+frame_max_mean = 0.36
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 17 --give 0:17:200"
+
+# The submachine gun: 10 a round and 1 of stagger, 21 rounds
+[[run]]
+name = "g5_smg_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_smg_704.lua"
+input = "g5_smg_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600"]
+frames = [344, 2699]
+frame_stride = 8
+frame_max_mean = 0.36
+record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 15 --give 0:15:200"
+
+# The gatling gun: 17 a round and 1 of stagger, 15 rounds, once its barrels turn
+[[run]]
+name = "g5_gatling_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_gatling_704.lua"
+input = "g5_gatling_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600"]
+frames = [2464, 2699]
+frame_stride = 8
+frame_max_mean = 0.54
+record = "--rush 2448 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 18 --give 0:18:200"
+
+# The flamethrower: 5 a flame and 1 of stagger, 37 flames, from the car's end. The body starts its kill on 2570
+[[run]]
+name = "g5_flame_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_flame_704.lua"
+input = "g5_flame_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600"]
+frames = [2464, 2699]
+frame_stride = 8
+frame_max_mean = 0.56
+record = "--rush 2448 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 16 --give 0:16:200"
+
+# The knife: 15 a slash and 5 of stagger, on 2344 and 2434; the blood is at the player's hand. The body
+# starts its kill on 2486
+[[run]]
+name = "g5_knife_704"
+room = "704"
+character = 0
+sound = false
+ticks = 2700
+setup_script = "g5_knife_704.lua"
+input = "g5_knife_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600"]
+frames = [2464, 2699]
+frame_stride = 8
+frame_max_mean = 0.32
+record = "--rush 2448 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 1 --give 0:1:1"
+
+# The grenade launcher's explosive rounds: 80 and 14 of stagger, on 2271, 2330 and 2511, which flinches. They burst on the
+# body where they burst in the air (`DWORD_00989e80`)
+[[run]]
+name = "g5_grenade_704"
+room = "704"
+character = 1
+player = 1
+sound = false
+ticks = 2700
+setup_script = "g5_grenade_704.lua"
+input = "g5_grenade_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+frames = [344, 2699]
+frame_stride = 8
+frame_max_mean = 0.31
+record = "--start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 9 --give 0:9:200"
+
+# Its flame rounds: 70, with eight fires (`Em36_firedm`, 0x4a6050)
+[[run]]
+name = "g5_flame_round_704"
+room = "704"
+character = 1
+player = 1
+sound = false
+ticks = 2700
+setup_script = "g5_flame_round_704.lua"
+input = "g5_flame_round_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+frames = [344, 2699]
+frame_stride = 8
+frame_max_mean = 0.32
+record = "--start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 10 --give 0:10:200"
+
+# Its acid rounds: 70, with six splashes (`Em36_ryudm`, 0x4a6260)
+[[run]]
+name = "g5_acid_704"
+room = "704"
+character = 1
+player = 1
+sound = false
+ticks = 2700
+setup_script = "g5_acid_704.lua"
+input = "g5_acid_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+frames = [344, 2699]
+frame_stride = 8
+frame_max_mean = 0.32
+record = "--start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 11 --give 0:11:200"
+
+# The bowgun: 60 for three bolts at once and 5 of stagger, on 2267, 2307 and 2347
+[[run]]
+name = "g5_bowgun_704"
+room = "704"
+character = 1
+player = 1
+sound = false
+ticks = 2700
+setup_script = "g5_bowgun_704.lua"
+input = "g5_bowgun_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+frames = [2464, 2699]
+frame_stride = 8
+frame_max_mean = 0.27
+record = "--rush 2448 --start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 12 --give 0:12:200"
+
+# The spark shot: 60 and 20 of stagger, on 2265, 2320 (it flinches) and 2467 (again), with sparks on its parts 0 and 1
+# (`Em36_spdm`, 0x4a64d0)
+[[run]]
+name = "g5_spark_704"
+room = "704"
+character = 1
+player = 1
+sound = false
+ticks = 2700
+setup_script = "g5_spark_704.lua"
+input = "g5_spark_704.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+expect = "match"
+requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
+frames = [2464, 2699]
+frame_stride = 8
+frame_max_mean = 0.62
+record = "--rush 2448 --start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 14 --give 0:14:200"

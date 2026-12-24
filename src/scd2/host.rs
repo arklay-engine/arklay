@@ -852,6 +852,8 @@ const CHARACTER_SIZES: [u16; 28] = [
 ];
 /// `fg_status`'s bank, whose bit picks the second `fg_enemy`.
 pub const STATUS_BANK: u8 = 1;
+/// `fg_status`'s `0x80` ([`Re2State::view_held`]).
+pub const STATUS_VIEW_HELD: u8 = 24;
 /// `fg_status`'s `0x200`: room 613's terminal took the name, and the
 /// fingerprint is next (`Computer600`).
 pub const STATUS_REGISTERED: u8 = 22;

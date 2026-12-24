@@ -1,0 +1,12 @@
+# room 704 with G5's flag (4:137) and the gatling gun, the trigger held: as g5_stand_704 the player runs down the train into the
+# room's scene, run up the car's left side once the scene hands them back, and once G5's volley is over they fight it until 2500 (oracle/re2.md, "G5")
+350 up run
+800
+1433 right
+1460 up run
+1484 right
+1510
+2236 aim
+2260 aim fire
+2500 aim
+2530

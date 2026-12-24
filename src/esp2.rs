@@ -757,6 +757,10 @@ pub struct Effects {
     /// them before a tick, and gives [`Self::blasts`] to the works after.
     pub bodies: Vec<crate::weapon2::Target>,
     pub blasts: Vec<crate::weapon2::BlastEffect>,
+    /// `DWORD_00989e80`: where a round last burst (`Esp_0F`), a rocket last
+    /// struck a body (`Esp_18`) or a flame last burnt one (`Esp_46`). Rooms
+    /// leave it alone.
+    pub burst_at: [i16; 3],
     /// The player's `Type & 0xFFF`, which `Esp_11` reads.
     pub weapon: u8,
     /// The body the spark shot's last shot found (the player's `Sce_free2`
@@ -2831,6 +2835,7 @@ impl Effects {
         }
         if hit || timer == 0 {
             self.slots[index].flags |= 0x80;
+            self.burst_at = slot.pos;
             self.behave(index, then(slot.start), sca);
             return;
         }
@@ -2852,7 +2857,7 @@ impl Effects {
     /// the floor below it, when it takes the behaviour `+2` names (its
     /// burst); against a wall it steps back and takes the one `+3` names.
     /// Past 0x7D00 either way it goes, though it still looks this tick.
-    /// Where it burst (`DWORD_00989e80`) isn't kept.
+    /// Only what it meets at its own height moves [`Self::burst_at`].
     fn rocket_flight(&mut self, index: usize, sca: Option<&Sca>) {
         const EDGE: i16 = 0x7D00;
         let slot = self.slots[index];
@@ -2877,6 +2882,7 @@ impl Effects {
             hit
         };
         if blast(self, y, 0x3_0011) {
+            self.burst_at = slot.pos;
             self.behave(index, slot.start, sca);
             return;
         }
@@ -2961,9 +2967,8 @@ impl Effects {
     /// `Esp_46`: a flamethrower's flame. Each tick until it stops it looks for
     /// the water (where it shrinks, with a puff of steam), a body, which it
     /// burns, and the floor; on any of them, or inside a wall, it stops and
-    /// rises as it burns out, three ticks on leaving smoke. Where it last
-    /// burnt a body (`DWORD_00989e80`) isn't kept, and `Water_ck` is asked
-    /// for `x` twice, as the original does.
+    /// rises as it burns out, three ticks on leaving smoke. `Water_ck` is
+    /// asked for `x` twice, as the original does.
     fn flame(&mut self, index: usize, sca: Option<&Sca>) {
         let this = &mut self.slots[index];
         this.start = this.start.wrapping_sub(1);
@@ -2992,9 +2997,13 @@ impl Effects {
             word: 0x2_0010,
         };
         let effects = crate::weapon2::blast_ck(&blast, &mut [-1400, 0, 400, 200], &mut self.bodies);
-        stopped |= effects
+        let burnt = effects
             .iter()
             .any(|effect| matches!(effect, crate::weapon2::BlastEffect::Hit(_)));
+        if burnt {
+            self.burst_at = slot.pos;
+            stopped = true;
+        }
         self.blasts.extend(effects);
         let ground = self.ground(sca, slot.pos);
         stopped |= ground.height < at[1];
@@ -5330,6 +5339,7 @@ pub(crate) mod tests {
                 .collect::<Vec<_>>(),
             [(2, 0x11, 900), (5, 0x11, 900)]
         );
+        assert_eq!(effects.burst_at, [0, -1000, 0]);
         assert_eq!(effects.slots[0].update, 0x2F, "it bursts");
         assert_eq!(effects.sounds, [(0x114_0001, [0, -1000, 0])]);
     }
@@ -5348,6 +5358,7 @@ pub(crate) mod tests {
         assert_eq!(hits.len(), 1, "{hits:?}");
         assert_eq!((hits[0].slot, hits[0].weapon), (2, 0x11));
         assert_eq!(effects.slots[0].update, 0x2F);
+        assert_eq!(effects.burst_at, [0; 3], "only a hit at its own height");
 
         let mut effects = rocket_at([0, -3000, 0]);
         effects.behave(0, 0x18, None);
@@ -5430,6 +5441,7 @@ pub(crate) mod tests {
                 .collect::<Vec<_>>(),
             [(2, 0x0B, 121)]
         );
+        assert_eq!(effects.burst_at, [0, -1000, 0]);
         let slot = effects.slots[0];
         assert_eq!((slot.update, slot.anim, slot.flags), (0x31, 0, 0x8403));
         assert_eq!(slot.next_flags, 1);
@@ -5442,6 +5454,21 @@ pub(crate) mod tests {
         assert!(effects.blasts.is_empty(), "{:?}", effects.blasts);
         assert_eq!(effects.bodies[1].life, 1, "the embryo lives on");
         assert_eq!(effects.slots[0].next_flags, 2);
+    }
+
+    /// A round in the air leaves `DWORD_00989e80` alone until its ticks run
+    /// out, and another room keeps the last one's.
+    #[test]
+    fn a_round_that_runs_out_bursts_where_it_is() {
+        let mut effects = acid_round_at([100, -1000, 200]);
+        effects.slots[0].step = 2;
+        effects.behave(0, 0x0F, None);
+        assert_eq!(effects.burst_at, [0; 3]);
+        effects.behave(0, 0x0F, None);
+        assert_eq!(effects.slots[0].update, 0x31);
+        assert_eq!(effects.burst_at, [100, -1000, 200]);
+        effects.enter_room(bank_rows(3, &[]));
+        assert_eq!(effects.burst_at, [100, -1000, 200]);
     }
 
     /// `Esp_31`'s first tick hurts only the first body in its box at the
@@ -5515,6 +5542,7 @@ pub(crate) mod tests {
         assert_eq!((slot.start, slot.count, slot.size), (9, 0, 1000));
         assert_eq!(slot.velocity[0], 0x10);
         assert!(effects.blasts.is_empty());
+        assert_eq!(effects.burst_at, [0; 3]);
     }
 
     /// `Esp_46` burns the first body in its box (`FUN_004d7e30` with
@@ -5545,6 +5573,7 @@ pub(crate) mod tests {
             (hit.slot, hit.weapon, hit.damage, hit.damage_no),
             (1, 0x10, 15, 1)
         );
+        assert_eq!(effects.burst_at, [0, -1000, 0]);
         let slot = effects.slots[0];
         assert_eq!((slot.start, slot.count, slot.frame), (6, 1, 0x0C));
         assert_eq!(slot.velocity[..2], [0, 0x14]);

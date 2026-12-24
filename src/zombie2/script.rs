@@ -2718,6 +2718,11 @@ impl UserData for Api {
                 Ok(())
             },
         );
+        // `DWORD_00989e80`.
+        methods.add_method_mut("burst_at", |_, e, ()| {
+            let [x, y, z] = e.em().world.effects.burst_at;
+            Ok((x, y, z))
+        });
         // `Esp_call` on the work's own `M`, which the effect keeps.
         methods.add_method_mut(
             "body_effect",
@@ -19249,7 +19254,8 @@ mod tests {
 
         /// What the two scripts read of their works and the room, on the
         /// stub's fields (`BODY_LIFE` is the first work's life, `FACED`
-        /// `Cdir_ck` on the player and `DOWN` what `Pl_life_down` answers): `KIND`, `FLAGS` (the body's `+0x226`), `FREE`
+        /// `Cdir_ck` on the player and `DOWN` what `Pl_life_down` answers, `BURST`
+        /// where a round last burst): `KIND`, `FLAGS` (the body's `+0x226`), `FREE`
         /// (`Sce_free0`), `POS`, `ANGLE` and `CDIR` (`Cdir_x` and `Cdir_z`),
         /// `MOVE_CNT`, `SPEED_X`, `ROOT_Y`, `SLOT`, the parts' `HIDDEN` and
         /// `UNSEEN` masks, `NECK`, `PART_Z` (the parts' `Cdir_z`, to which
@@ -19325,6 +19331,8 @@ mod tests {
             end
             BODY_LIFE = 600 FACED = true DOWN = 0
             function e:work0_life() return BODY_LIFE end
+            BURST = { 0, 0, 0 }
+            function e:burst_at() return BURST[1], BURST[2], BURST[3] end
             function e:cdir_player() return FACED end
             function e:pl_life_down(n, low)
                 LOG[#LOG + 1] = 'pl_life_down(' .. n .. ',' .. tostring(low) .. ')'
@@ -22073,6 +22081,36 @@ mod tests {
             );
             assert_eq!(drawn, 23);
             assert_eq!(burst(6), (vec![], 0));
+        }
+
+        /// The rounds' bursts are where the round burst (`DWORD_00989e80`),
+        /// from part 2 as the last draw left it. The spark shot's aren't.
+        #[test]
+        fn a_rounds_burst_is_where_it_burst() {
+            let burst = |weapon: u8, more: &str| {
+                let setup = format!(
+                    "{HIT} w.r = {{ [0] = 2, {weapon}, 0, 0 }} FLAGS = 2
+                     PARTS[2] = {{ 600, -1500, -22000 }} {more}"
+                );
+                body(&setup, 1, &["effect"]).1
+            };
+            let at = "BURST = { 1000, -2000, -23000 }";
+            for weapon in [9, 0x11] {
+                assert_eq!(
+                    burst(weapon, at),
+                    [
+                        "effect(5,4,10000,0,2,400,-500,-1000)",
+                        "effect(4,15,4096,0,2,400,-500,-1000)"
+                    ]
+                );
+            }
+            let fires = burst(10, at);
+            assert_eq!(fires[2], "effect(5,4,10000,0,2,1200,-500,-1000)");
+            assert_eq!(fires[4], "effect(5,4,8000,0,2,400,-244,-1812)");
+            let splashes = burst(11, at);
+            assert_eq!(splashes[1], "effect(4,15,10000,0,2,1200,-500,-1000)");
+            assert_eq!(splashes[2], "effect(4,15,8000,0,2,400,-500,-1612)");
+            assert_eq!(burst(14, at), burst(14, ""));
         }
 
         /// Out of such a move, a hit's weapon adds its share (`0x52ada7`)

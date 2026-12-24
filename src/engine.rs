@@ -24520,6 +24520,9 @@ fn apply_re2_pending_player(game: &mut game::GameState, player: &mut player::Pla
     if let Some(angle) = moved.angle {
         player.angle = angle;
     }
+    if moved.warp.is_some() {
+        crate::player2::warp_parts(&mut game.re2.player, player.pos);
+    }
     if moved.pos.is_some() || moved.angle.is_some() {
         game.sync_entity_from_player(player);
     }
@@ -59958,6 +59961,31 @@ proc main_00 { evt_end(0); }",
             "pos_set keeps Old_x"
         );
         assert_eq!(game.re2.pending_player, Default::default());
+    }
+
+    /// A driver's `set_player_pos` takes the drawn parts along, so an aiming
+    /// player's planted foot doesn't bring them back; a script's `pos_set`
+    /// leaves the parts to the next draw.
+    #[test]
+    fn only_a_drivers_warp_moves_the_players_drawn_parts() {
+        for warp in [false, true] {
+            let mut game = game::GameState::default();
+            let mut player = player::spawn(RoomId::default(), &RoomState::default());
+            player.pos = [100, 0, 200];
+            let work = &mut game.re2.player;
+            work.parts_at = Some(player.pos);
+            work.parts = vec![Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [110, -50, 210],
+            })];
+            let to = [700, 0, 200];
+            game.re2.pending_player.pos = Some(to);
+            game.re2.pending_player.warp = warp.then_some(to);
+            apply_re2_pending_player(&mut game, &mut player);
+            assert_eq!(player.pos, to);
+            let foot = game.re2.player.parts[0].unwrap().t;
+            assert_eq!(foot, [if warp { 710 } else { 110 }, -50, 210]);
+        }
     }
 
     /// An authored flag before the first tick reruns the init on the room

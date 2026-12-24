@@ -10010,13 +10010,19 @@ impl GameState {
             return;
         }
         if action.sce == crate::scd2::host::SCE_FLAG_CHANGE {
+            use crate::scd2::host::{STATUS_BANK, STATUS_VIEW_HELD};
             // `Sce_Flg_chg`: the words bank, flag and whether to set it, on
             // `Flg_addr`'s banks as `set` has them.
             let word = |index: usize| {
                 u16::from_le_bytes([action.params[index * 2], action.params[index * 2 + 1]])
             };
-            let op = u8::from(word(2) != 0);
-            self.re2.set_flag(word(0) as u8, word(1) as u8, op);
+            let (bank, flag, op) = (word(0) as u8, word(1) as u8, u8::from(word(2) != 0));
+            // Room 704's last boss: the whole car clears `fg_status`'s `0x80`
+            // after `Player_move`, so an aim holds no view there.
+            if (bank, flag, op) == (STATUS_BANK, STATUS_VIEW_HELD, 0) {
+                self.re2.player.view_released = true;
+            }
+            self.re2.set_flag(bank, flag, op);
             return;
         }
         if action.sce == crate::scd2::host::SCE_STATUS {
@@ -22769,6 +22775,40 @@ mod tests {
         }
         state.sce_at_check(at([0, 0, 0]), PLAYER_AREA_MASK, false);
         assert!(!state.re2.flag(5, 8));
+    }
+
+    /// Room 704's area 10 (`aot_set 10, 6, 65, ..., 1, 0, 24, 0, 0, 0`) clears
+    /// `fg_status`'s `0x80`, which the aim has just raised: the view follows
+    /// an aiming player there. Outside it, and for another flag of the bank or
+    /// a set, the aim holds it.
+    #[test]
+    fn an_area_that_clears_the_view_hold_frees_an_aiming_players_view() {
+        for (pos, flag, set, held) in [
+            ([0, 0, 0], 24, 0, false),
+            ([5000, 0, 5000], 24, 0, true),
+            ([0, 0, 0], 23, 0, true),
+            ([0, 0, 0], 24, 1, true),
+        ] {
+            let mut state = game();
+            state.is_re2_room = true;
+            state.re2.player.aim_for_test();
+            assert!(state.re2.player.holds_view());
+            state.room_actions[10] = Some(RoomAction {
+                slot: 10,
+                kind: RoomActionKind::Other,
+                zone: [-1000, -1000, 2000, 2000],
+                sce: crate::scd2::host::SCE_FLAG_CHANGE,
+                handler: 1,
+                flags: 0x41,
+                params: [1, 0, flag, 0, set, 0, 0, 0],
+                item_data: None,
+                room_items_flag: 0xFF,
+                reach_animation: false,
+            });
+            let player = AreaCaller::Player { pos, angle: 0 };
+            state.sce_at_check(player, PLAYER_AREA_MASK, false);
+            assert_eq!(state.re2.player.holds_view(), held, "{pos:?} {flag} {set}");
+        }
     }
 
     /// `Sce_Door` returns 0, so a door doesn't end `Sce_at_check`'s walk of

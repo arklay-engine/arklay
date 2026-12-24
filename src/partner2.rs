@@ -12,7 +12,7 @@
 //! and the water she stands in (`Water`, from `Sce_at`'s water areas) slows
 //! them, keeps her from calling and makes her footfalls ripple.
 
-use crate::player2::{Bank, EffectCall, Mover, direction_ck, goto};
+use crate::player2::{AIM_FOOT_CHAIN, Bank, EffectCall, Mover, direction_ck, goto};
 use crate::state::{Guide, ScaRect};
 use crate::weapon2::{Hit, Target};
 use crate::zombie2::{Rnd, RootCk, RootWorld, root_ck, sca_ck_line, turn_within};
@@ -2348,7 +2348,7 @@ impl Auto<'_, '_, '_, '_> {
     /// `Aida_mv05` (`0x4f39c0`): `Aida_mv05_w1`'s stage, then `Foot_set_pl`
     /// on the second leg past the raise's blend.
     fn aida_mv05(&mut self) {
-        let planted = self.m.foot_position();
+        let planted = self.m.planted_foot(&AIM_FOOT_CHAIN);
         match self.routine2() {
             AIM_RAISE => self.aida_mv05_w1_t0(),
             AIM_HOLD => self.aida_mv05_w1_t1(),
@@ -4171,6 +4171,35 @@ mod tests {
         rig.with_auto(|auto| auto.aida_mv05_w1_t2());
         assert!(rig.hit.is_none());
         assert_eq!(rig.partner.state & STATE_AIM, 0);
+    }
+
+    /// `Foot_set_pl` keeps her foot where the last draw left it, so what
+    /// pushed her since is undone while she aims.
+    #[test]
+    fn her_aims_planted_foot_undoes_a_push_before_it() {
+        let place = |push: [i32; 2]| {
+            let mut rig = ada_rig(3);
+            for keyframe in &mut rig.keyframes {
+                keyframe.rotations = vec![[0; 3]; 15];
+            }
+            rig.skeleton.relative = vec![[0, -100, 0]; 15];
+            rig.skeleton.children = (1..15u8).map(|child| vec![child]).collect();
+            rig.skeleton.children.push(Vec::new());
+            rig.work.routine = [1, MV_AIM, AIM_HOLD, 0];
+            rig.with_auto(|auto| auto.aida_mv05());
+            let foot = rig.with_auto(|auto| auto.m.foot_position()).unwrap();
+            rig.work.parts = vec![None; 8];
+            rig.work.parts[7] = Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: foot,
+            });
+            rig.body.pos[0] += push[0];
+            rig.body.pos[2] += push[1];
+            rig.with_auto(|auto| auto.aida_mv05());
+            assert_eq!(rig.routine()[..3], [1, MV_AIM, AIM_HOLD]);
+            rig.body.pos
+        };
+        assert_eq!(place([127, 38]), place([0, 0]));
     }
 
     #[test]

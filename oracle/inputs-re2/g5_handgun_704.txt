@@ -1,0 +1,32 @@
+# room 704 with G5's flag (4:137) and the handgun, a round every 24 ticks: as g5_stand_704 the player runs down the train into the
+# room's scene, run up the car's left side once the scene hands them back, and once G5's volley is over they fight it until 2500 (oracle/re2.md, "G5")
+350 up run
+800
+1433 right
+1460 up run
+1484 right
+1510
+2236 aim
+2260 aim fire
+2265 aim
+2284 aim fire
+2289 aim
+2308 aim fire
+2313 aim
+2332 aim fire
+2337 aim
+2356 aim fire
+2361 aim
+2380 aim fire
+2385 aim
+2404 aim fire
+2409 aim
+2428 aim fire
+2433 aim
+2452 aim fire
+2457 aim
+2476 aim fire
+2481 aim
+2500 aim fire
+2505 aim
+2530

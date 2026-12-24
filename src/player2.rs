@@ -186,7 +186,7 @@ const AIM_FIRE_TURN: u16 = 8;
 /// raise can tilt, and from which a released shot is cut short.
 const AIM_LOWER_BLEND: u8 = 0x0F;
 /// The parts from the root to the foot the handguns' stance plants.
-const AIM_FOOT_CHAIN: [usize; 5] = [0, 1, 5, 6, 7];
+pub(crate) const AIM_FOOT_CHAIN: [usize; 5] = [0, 1, 5, 6, 7];
 /// `Foot_set_pl`'s other leg, for the shotgun's stance.
 const AIM_OTHER_FOOT_CHAIN: [usize; 5] = [0, 1, 2, 3, 4];
 const AIM_LOWER_STEP: u16 = 0x100;
@@ -568,8 +568,9 @@ pub struct Work {
     /// found, by slot, which its strike (`Esp_0E`, `0x98a0c8`) hits.
     pub spark_target: Option<usize>,
     /// `fg_status`'s `0x80` was dropped this tick after `pl_mv_05` raised
-    /// it, so the cut is free to change: by the spark shot's strike, and by
-    /// each tick of the custom magnum's and the custom shotgun's shot.
+    /// it, so the cut is free to change: by the spark shot's strike, by each
+    /// tick of the custom magnum's and the custom shotgun's shot, and by an
+    /// area that clears the bit (room 704's).
     pub view_released: bool,
     /// `Attw_seq_no` and `Attw_timer`: where a burst is in its
     /// [`Weapon::burst_sequence`].
@@ -1957,6 +1958,12 @@ impl Work {
         self.aiming() && !self.view_released
     }
 
+    /// The player is aiming, as after a tick of `pl_mv_05`.
+    #[cfg(test)]
+    pub(crate) fn aim_for_test(&mut self) {
+        self.routine = [MODE_MOVE, MOVE_AIM, 0, 0];
+    }
+
     /// `pl_mv_05` runs.
     fn aiming(&self) -> bool {
         self.routine[0] == MODE_MOVE && self.routine[1] == MOVE_AIM
@@ -2825,6 +2832,15 @@ pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
     {
         quiver.follow(hand);
     }
+}
+
+/// A driver's warp puts the player at `pos` with their parts, where a
+/// script's `pos_set` leaves the parts for the next draw to move: an aiming
+/// player's planted foot would take the body straight back
+/// ([`Mover::planted_foot`]).
+pub(crate) fn warp_parts(work: &mut Work, pos: [i32; 3]) {
+    let angle = work.parts_angle;
+    move_parts(work, pos, angle);
 }
 
 /// `Pl_init` (`0x4D9940`), as game mode 3 runs it when the status screen
@@ -3986,14 +4002,14 @@ impl Mover<'_, '_> {
                 if self.work.move_cnt == 1 {
                     self.snd_se_on(PUSH_SOUND);
                 }
-                // `Foot_set_pl`'s second mode: the step is how far the foot
-                // moved, from last tick's pose to this one's.
+                // `Foot_set_pl`'s second mode: the step is how far the foot is
+                // from where the last draw left it.
                 let chain = if self.tick.id == SMALL_ID {
                     &AIM_FOOT_CHAIN
                 } else {
                     &AIM_OTHER_FOOT_CHAIN
                 };
-                let planted = self.chain_position(chain);
+                let planted = self.planted_foot(chain);
                 self.joint_move();
                 if self.tick.id == SMALL_ID {
                     self.work.spd[0] = 5;
@@ -4088,9 +4104,8 @@ impl Mover<'_, '_> {
     /// `pl_mv05_w1`: the handguns' stance, and `pl_mv05_w2`, the bursts'.
     /// `Status_flg`'s top bits hold the tilt.
     fn pl_mv_aim(&mut self, key: u16) {
-        // `Foot_set_pl` reads last tick's world matrix from the parts.
         let chain = self.tick.weapon.foot_chain(self.tick.id);
-        let planted = self.chain_position(chain);
+        let planted = self.planted_foot(chain);
         let drawn = self.drawn_parts();
         self.work.view_released = false;
         match self.work.routine[2] {
@@ -4821,6 +4836,15 @@ impl Mover<'_, '_> {
             });
         }
         Some(world)
+    }
+
+    /// Where `Foot_set_pl` finds the foot at the end of `chain`: its `Workm`,
+    /// which the last draw left. What has moved the body since (an enemy's
+    /// push, which comes before `Player_move`, or a script's `pos_set`) hasn't
+    /// moved it, so the foot takes the body back. Before any draw it is on the
+    /// current pose.
+    pub(crate) fn planted_foot(&self, chain: &[usize]) -> Option<[i32; 3]> {
+        Some(self.drawn_part(*chain.last()?)?.t)
     }
 
     /// `Foot_set_pl`: move the player so the foot stays where it was planted.
@@ -5840,14 +5864,13 @@ impl Mover<'_, '_> {
     }
 
     /// A part's `Workm` as the last draw left it, after the last tick's
-    /// pushes ([`Work::parts`]), or on the pose before this tick's move when
-    /// nothing was latched: the matrix an `Esp_call` on the part copies.
+    /// pushes ([`Work::parts`], or [`Work::drawn_parts`], where a zombie's
+    /// are), or on the pose before this tick's move when nothing was latched:
+    /// the matrix an `Esp_call` on the part copies.
     fn drawn_part(&self, part: usize) -> Option<Matrix> {
-        self.work
-            .parts
-            .get(part)
-            .copied()
-            .flatten()
+        [&self.work.parts, &self.work.drawn_parts]
+            .into_iter()
+            .find_map(|parts| parts.get(part).copied().flatten())
             .or_else(|| self.part_matrix(part))
     }
 
@@ -6582,8 +6605,7 @@ impl Mover<'_, '_> {
         if self.work.routine[0] == MODE_DEAD && self.work.routine[1] == 1 {
             return false;
         }
-        // `Foot_set_pl` reads last tick's world matrix from the parts.
-        let planted = self.foot_position();
+        let planted = self.planted_foot(&AIM_FOOT_CHAIN);
         let started = self.work.routine[2] == 0;
         match self.work.routine[2] {
             0 => {
@@ -6821,8 +6843,7 @@ impl Mover<'_, '_> {
     /// fall, then `Pl_dead`, which only grows the shadow into a pool of blood
     /// that the game over's `Die_vcut_set` culls.
     fn pl_die(&mut self) {
-        // `Foot_set_pl` reads last tick's world matrix from the parts.
-        let planted = self.foot_position();
+        let planted = self.planted_foot(&AIM_FOOT_CHAIN);
         match self.work.routine[2] {
             0 => {
                 self.work.routine[2] = 1;
@@ -9485,12 +9506,7 @@ impl Mover<'_, '_> {
     /// last draw left it, so a script's `pos_set` just before is undone
     /// (Leon's, in room 409's scene with Annette).
     pub(crate) fn scenario(&mut self) {
-        let feet = FEET.map(|(_, part)| {
-            let drawn = [&self.work.parts, &self.work.drawn_parts]
-                .into_iter()
-                .find_map(|parts| parts.get(part).copied().flatten());
-            drawn.or_else(|| self.part_matrix(part)).map(|foot| foot.t)
-        });
+        let feet = FEET.map(|(_, part)| Some(self.drawn_part(part)?.t));
         if self.work.sce_flg & 0x30 != 0x30 {
             self.spl_sce();
         }
@@ -18653,6 +18669,88 @@ mod tests {
                 [x + 127, y, z + 38]
             };
             assert_eq!(moved, expected, "Sce_flg {flag}");
+        }
+    }
+
+    /// `Foot_set_pl` keeps an aiming player's foot where the last draw left
+    /// it, so an enemy's push, which comes before `Player_move`, is undone.
+    #[test]
+    fn an_aiming_players_foot_undoes_a_push_before_it() {
+        for zombie in [false, true] {
+            let mut setup = rocket(4);
+            setup.tick(aiming(false, false), 200);
+            let place = setup.player.pos;
+            setup.player.pos[0] += 127;
+            setup.player.pos[2] += 38;
+            if zombie {
+                setup.work.drawn_parts = std::mem::take(&mut setup.work.parts);
+            }
+            setup.tick(aiming(false, false), 200);
+            assert_eq!(setup.work.routine, [MODE_MOVE, MOVE_AIM, 1, 1]);
+            assert_eq!(setup.player.pos, place);
+        }
+    }
+
+    /// A driver's warp moves the parts too, so an aiming player stays where
+    /// it put them.
+    #[test]
+    fn an_aiming_player_stays_where_a_warp_put_them() {
+        let mut setup = rocket(4);
+        setup.tick(aiming(false, false), 200);
+        setup.player.pos[0] += 600;
+        let place = setup.player.pos;
+        warp_parts(&mut setup.work, place);
+        for _ in 0..3 {
+            setup.tick(aiming(false, false), 200);
+            assert_eq!(setup.work.routine[..2], [MODE_MOVE, MOVE_AIM]);
+            assert_eq!(setup.player.pos, place);
+        }
+    }
+
+    /// The falls of a dying player and of a dying partner plant the foot the
+    /// same way.
+    #[test]
+    fn a_dying_bodys_foot_undoes_a_push_before_it() {
+        let falls: [fn(&mut Mover<'_, '_>); 2] = [
+            |mover| mover.pl_die(),
+            |mover| {
+                mover.spl_die();
+            },
+        ];
+        for (index, fall) in falls.into_iter().enumerate() {
+            let mut setup = rocket(4);
+            setup.tick(aiming(false, false), 200);
+            setup.work.routine = [MODE_DEAD, 0, 1, 0];
+            setup.work.bank = Bank::Pld;
+            setup.work.move_no = FALL_CLIP;
+            setup.work.move_cnt = 0;
+            setup.work.hokan = 0;
+            let place = setup.player.pos;
+            setup.player.pos[0] += 127;
+            setup.player.pos[2] += 38;
+            setup.with_mover(fall);
+            assert_eq!(setup.player.pos, place, "fall {index}");
+        }
+    }
+
+    /// The shove's step is how far the foot is from where the last draw left
+    /// it, so what moved the body in between counts in it.
+    #[test]
+    fn a_shoves_step_counts_what_moved_the_body_before_it() {
+        for moved in [0, 60] {
+            let mut setup = rocket(4);
+            for frame in setup.clips.iter_mut().flat_map(|clip| &mut clip.frames) {
+                frame.flags = FRAME_FOOTSTEP_ALT;
+            }
+            setup.tick(aiming(false, false), 200);
+            setup.work.routine = [MODE_MOVE, MOVE_PUSH, 5, 0];
+            setup.work.bank = Bank::Pld;
+            setup.work.move_no = PUSH_CLIP;
+            setup.work.move_cnt = 0;
+            setup.work.hokan = 0;
+            setup.player.pos[0] += moved;
+            setup.with_mover(|mover| mover.pl_mv_push());
+            assert_eq!(i32::from(setup.work.spd[0]), moved);
         }
     }
 

@@ -1,0 +1,24 @@
+# room 704 with G5's flag (4:137) and Claire's bowgun, three bolts every 40 ticks: as g5_stand_704 the player runs down the train into the
+# room's scene, run up the car's left side once the scene hands them back, and once G5's volley is over they fight it until 2500 (oracle/re2.md, "G5")
+350 up run
+800
+1433 right
+1460 up run
+1484 right
+1510
+2236 aim
+2260 aim fire
+2265 aim
+2300 aim fire
+2305 aim
+2340 aim fire
+2345 aim
+2380 aim fire
+2385 aim
+2420 aim fire
+2425 aim
+2460 aim fire
+2465 aim
+2500 aim fire
+2505 aim
+2530

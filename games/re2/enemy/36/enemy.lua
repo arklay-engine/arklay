@@ -783,50 +783,55 @@ local function shot_blood(e, weapon)
     return z > -24000 and z < -22500
 end
 
--- A hit's place on the body, for the rounds' bursts. The original starts
--- them where the round burst (`DWORD_00989e80`, which the effects' own
--- routines leave), seen from part 2; that place isn't kept here, so they
--- start on the part itself.
-local function burst(e, part, kind, row, size, x, y, z)
-    e:effect(kind, row, size, e:angle(), part, x, y, z)
+-- Where the round burst (`DWORD_00989e80`), from part 2 but not turned to
+-- it, as the original gives it to effects that part 2 does turn.
+local function burst_place(e)
+    local x, y, z = e:burst_at()
+    local px, py, pz = e:drawn_part_point(2, 0, 0, 0)
+    return i16(x - (px or 0)), i16(y - (py or 0)), i16(z - (pz or 0))
+end
+
+local function burst(e, kind, row, size, x, y, z)
+    e:effect(kind, row, size, e:angle(), 2, i16(x), i16(y), i16(z))
 end
 
 -- `Em36_bomdm`: an explosive round's or a rocket's burst.
 local function blast_burst(e)
-    burst(e, 2, 5, 4, 0x2710, 0, 0, 0)
-    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1000, 0, 0, 0)
+    local x, y, z = burst_place(e)
+    burst(e, 5, 4, 0x2710, x, y, z)
+    burst(e, 4, 0xF, e:rnd() * 4 + 0x1000, x, y, z)
 end
 
 -- `Em36_firedm`: a flame round's fires, eight over the core. Ten `Rnd`s.
 local function flame_burst(e)
-    local y, z = 0, 0
-    burst(e, 2, 5, 4, 0x2710, 0, y, z)
-    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1000, 0, y, z)
-    burst(e, 2, 5, 4, 0x2710, 800, y, z)
-    burst(e, 2, 5, 4, e:rnd() * 4 + 0x1F40, 0, y, z)
+    local x, y, z = burst_place(e)
+    burst(e, 5, 4, 0x2710, x, y, z)
+    burst(e, 4, 0xF, e:rnd() * 4 + 0x1000, x, y, z)
+    burst(e, 5, 4, 0x2710, x + 800, y, z)
+    burst(e, 5, 4, e:rnd() * 4 + 0x1F40, x, y, z)
     for _, fire in ipairs({ { -812, 0x1F40 }, { -412, 0xFA0 }, { 2036, 0x1F40 }, { 412, 0xFA0 } }) do
         z = z + fire[1]
         y = y + jitter(e, 0x100)
-        burst(e, 2, 5, 4, e:rnd() * 4 + fire[2], 0, y, z)
+        burst(e, 5, 4, e:rnd() * 4 + fire[2], x, y, z)
     end
 end
 
 -- `Em36_ryudm`: an acid round's splashes, six over the core. Eleven `Rnd`s.
 local function acid_burst(e)
-    local y, z = 0, 0
-    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x2770, 0, y, z)
-    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x2710, 800, y, z)
+    local x, y, z = burst_place(e)
+    burst(e, 4, 0xF, e:rnd() * 4 + 0x2770, x, y, z)
+    burst(e, 4, 0xF, e:rnd() * 4 + 0x2710, x + 800, y, z)
     z = z - 612
-    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1F40, 0, y, z)
+    burst(e, 4, 0xF, e:rnd() * 4 + 0x1F40, x, y, z)
     z = z + 1224
     y = y + jitter(e, 0x100)
-    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1F40, 0, y, z)
+    burst(e, 4, 0xF, e:rnd() * 4 + 0x1F40, x, y, z)
     z = z + 2 * e:rnd() - 868
     y = y + jitter(e, 0x100)
-    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1770, 0, y, z)
+    burst(e, 4, 0xF, e:rnd() * 4 + 0x1770, x, y, z)
     z = z + jitter(e, 0x100)
     y = y + jitter(e, 0x100)
-    burst(e, 2, 4, 0xF, e:rnd() * 4 + 0x1770, 0, y, z)
+    burst(e, 4, 0xF, e:rnd() * 4 + 0x1770, x, y, z)
 end
 
 -- `Em36_spdm`: the spark shot's sparks, five places on parts 0 and 1, three
