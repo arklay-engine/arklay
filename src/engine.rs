@@ -37106,6 +37106,15 @@ proc main_00 { evt_end(0); }",
             let case = format!("{sound} {recorded} {slowed:?}");
             assert_eq!((ups, ended), (held, 1), "{case}");
         }
+        // The self-destruct's blast and Extreme Battle's opening step the voice
+        // themselves: under a skip the line has its whole length there too.
+        for (skip, ticks) in [(false, 12), (true, 22)] {
+            let mut game = game::GameState::default();
+            game.re2.sound = skip;
+            game.re2.voice.request = Some("voice/line.wav".to_owned());
+            tick_re2_voice(false, &mut VoiceCache::default(), &mut game, &voices);
+            assert_eq!(game.re2.voice.ticks, ticks, "{skip}");
+        }
     }
 
     /// A track goes by the length of the frames it plays over, from the one
