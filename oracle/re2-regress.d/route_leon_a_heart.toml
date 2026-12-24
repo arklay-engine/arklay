@@ -49,10 +49,10 @@ voice_from_ref = true
 ticks = 2450
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 2449]
-# 1.04 measured: door 7's frames count only in the whole run's mean (7.1 at worst, on 1267)
-frame_max_mean = 1.15
+# 0.19 measured: door 7's frames count only in the whole run's mean (the worst of all, 6.5, is on 2386)
+frame_max_mean = 0.29
 # each room on its own: 209 from the warp's head to door 7's press (the fight), and 202 from its hand back (Marvin's scene and the Heart Key)
-frame_windows = [[360, 1230, 1.0], [1573, 2449, 1.05]]
+frame_windows = [[360, 1230, 0.22], [1573, 2449, 0.20]]
 expect = "match"
 record = "--warp 209:-16934:0:-26037:2125:1 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:81 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:148 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:32 --flag 8:34 --flag 8:93 --flag 8:97 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:5 --flag 31:8 --flag 31:9 --flag 31:17 --flag 31:27 --life 84 --give 0:2:6 --give 2:0x1E:3 --give 3:0x33:1 --give 4:0x32:1 --give 5:0x5A:1 --give 6:0x14:15"
 

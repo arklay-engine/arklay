@@ -8,7 +8,7 @@ input = "licker_201.txt"
 input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zp,fgstat"
 frames = [380, 999]
-frame_max_mean = 0.24
+frame_max_mean = 0.15
 expect = "match"
 record = "--warp 201:-25500:0:-21500:1024:2 --life 200"
 
@@ -23,6 +23,6 @@ input = "licker_201.txt"
 input_shift = 344
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zp,fgstat"
 frames = [380, 999]
-frame_max_mean = 0.23
+frame_max_mean = 0.15
 expect = "match"
 record = "--start claire --warp 201:-25500:0:-21500:1024:2 --life 200"

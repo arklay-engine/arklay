@@ -55,8 +55,8 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,s
 frames = [360, 1499]
 # the door's frames count only in the whole run's mean (0.30 measured): room 201's door 0 into the main hall is the most of it, at most 1.4 a frame, as on Leon
 frame_max_mean = 0.4
-# 201 from the warp to its door's press, then 200 from the hand back to START, the status screen to USE's close, event 8 (film 5 off), and event 7 with the key's window; measured 0.25, 0.09, 0.72, 0.25 and 0.57
-frame_windows = [[360, 469, 0.20], [837, 925, 0.25], [926, 1054, 0.85], [1055, 1160, 0.10], [1161, 1499, 0.7]]
+# 201 from the warp to its door's press, then 200 from the hand back to START, the status screen to USE's close, event 8 (film 5 off), and event 7 with the key's window; measured 0.05, 0.04, 0.00, 0.02 and 0.04
+frame_windows = [[360, 469, 0.12], [837, 925, 0.10], [926, 1054, 0.05], [1055, 1160, 0.08], [1161, 1499, 0.10]]
 expect = "match"
 record = "--start claire --warp 201:-26492:0:-25629:0:4 --flag 3:100 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:115 --flag 6:116 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:26 --flag 4:27 --flag 4:38 --flag 4:39 --flag 4:48 --flag 4:70 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:20 --flag 8:32 --flag 8:101 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --life 119 --give 0:3:6 --give 2:0x14:35 --give 3:0x1E:3 --give 4:0x33:1 --give 5:0x47:1"
 

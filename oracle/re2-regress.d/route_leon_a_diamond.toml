@@ -11,10 +11,10 @@ input_drop_early = true
 ticks = 2600
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,zm0,zm1"
 frames = [825, 2599]
-# 1.08 measured: the doors' frames count only in the whole run's mean (204's door 2 and 203's door 0 are about 5 to 6 at worst)
-frame_max_mean = 1.2
+# 0.33 measured: the doors' frames count only in the whole run's mean (204's door 2 and 203's door 0 are about 1 at worst)
+frame_max_mean = 0.47
 # each room on its own, from its hand back to its door's press: 201, 204 (the licker and the Spade Key), 203, and 204 from its hand back
-frame_windows = [[825, 948, 0.4], [1291, 1839, 0.45], [2177, 2207, 0.25], [2550, 2599, 0.3]]
+frame_windows = [[825, 948, 0.10], [1291, 1839, 0.12], [2177, 2207, 0.08], [2550, 2599, 0.09]]
 expect = "match"
 record = "--warp 200:-13862:0:-10012:3080:8 --flag 6:71 --flag 6:72 --flag 6:115 --flag 6:116 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:20 --flag 8:32 --flag 8:93 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:17 --flag 31:27 --life 156 --give 0:2:2 --give 2:0x14:38 --give 3:0x1E:3 --give 4:0x33:1 --give 5:0x59:2"
 
@@ -47,10 +47,10 @@ input_drop_early = true
 ticks = 3180
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,zm0,zm1,zm2,zm3,zm4"
 frames = [360, 3179]
-# 0.63 measured
-frame_max_mean = 0.75
+# 0.08 measured
+frame_max_mean = 0.15
 # each room on its own, from its hand back to its door's press: 10C, 114 (the fight and the Spade Key), and 113 from its hand back
-frame_windows = [[360, 748, 0.35], [1091, 2825, 0.75], [3168, 3179, 0.6]]
+frame_windows = [[360, 748, 0.12], [1091, 2825, 0.09], [3168, 3179, 0.07]]
 expect = "match"
 record = "--warp 10C:7390:0:944:960:0 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:115 --flag 6:116 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:20 --flag 8:32 --flag 8:93 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:5 --flag 31:17 --flag 31:27 --life 134 --give 0:2:14 --give 2:0x14:20 --give 3:0x1E:3 --give 4:0x33:1 --give 5:0x59:1"
 

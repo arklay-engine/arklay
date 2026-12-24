@@ -39,8 +39,8 @@ expect = "match"
 requires = ["zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1899]
 frame_stride = 8
-# 0.34 measured (#1078)
-frame_max_mean = 0.44
+# 0.05 measured (#1078)
+frame_max_mean = 0.12
 record = "--warp 109:-13894:0:-25290:2144:5 --flag 1:6 --life 200"
 
 # Room 10C with the same bit: he is placed on the upper floor (`Type` 0x300, `nFloor` 2) and comes for the player at

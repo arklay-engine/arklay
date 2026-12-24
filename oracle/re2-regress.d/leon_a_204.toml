@@ -27,9 +27,9 @@ input_shift = 344
 ticks = 2600
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,zm0,zm1,zp"
 frames = [1700, 2599]
-# 0.35 measured; the worst, about 3.8, is the door's first frame into room 205. The door's lit animation (from 2332)
-# is drawn on the 640x480 display: 0.84 there, 1.18 drawn at 320x240.
-frame_max_mean = 0.4
-frame_windows = [[1700, 2331, 0.15], [2332, 2599, 0.9]]
+# 0.14 measured, 0.6 at worst. The door's lit animation (from 2332)
+# is drawn on the 640x480 display: 0.36 there, more drawn at 320x240.
+frame_max_mean = 0.23
+frame_windows = [[1700, 2331, 0.10], [2332, 2599, 0.50]]
 expect = "match"
 record = "--warp 201:-15773:0:-21630:2040:0 --life 200 --give 0:2:13 --give 2:0x14:39"

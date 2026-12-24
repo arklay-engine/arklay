@@ -146,7 +146,7 @@ expect = "match"
 requires = ["zm7.life <= 0"]
 frame_stride = 8
 frames = [352, 1899]
-frame_max_mean = 0.18  # measured 0.08
+frame_max_mean = 0.08  # measured 0.02
 record = "--warp 60E:-26256:-18000:-22254:115 --life 200 --equip 2 --give 0:2:200"
 
 # The same under HARD.
@@ -236,7 +236,7 @@ expect = "match"
 requires = ["zm0.r1 == 9", "zm*.r2 == 1", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1299]
-frame_max_mean = 0.25  # measured 0.15
+frame_max_mean = 0.14  # measured 0.07
 record = "--warp 60A:-9505:0:-17209:2728 --life 200"
 
 # Room 610 in scenario B (flag 1:1) from room 60C's door: two 0x2E ivies of kind 16 (state 0, three vines each). The
@@ -254,7 +254,7 @@ expect = "match"
 requires = ["zm0.id == 0x2E", "zm*.r1 == 5", "p.hp < 200"]
 frame_stride = 8
 frames = [352, 1888]
-frame_max_mean = 0.40  # measured 0.30
+frame_max_mean = 0.13  # measured 0.06
 record = "--warp 610:-24424:0:-14288:4017 --flag 1:1 --life 200"
 
 # The same with 29:14, under which the room places the poison ivy (0x39), whose spit poisons.
