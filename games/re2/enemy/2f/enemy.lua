@@ -655,7 +655,7 @@ end
 -- `0x489b70`: `Routine_1` 4, command 0x45 (the acid): its parts 0x3F2F5F
 -- and row 2's burst at part 0, its clip 5 from a random frame unless it
 -- has fallen, and it shrinks by 0x20 a tick from 0x1000 to 0xA00, where it
--- stops. Its parts' drip at the end isn't drawn.
+-- stops and its parts run down for 30 draws.
 local function melt(e)
     local two = e:routine(2)
     if two == 0 then
@@ -677,6 +677,9 @@ local function melt(e)
     if size < 0xA00 then
         e:set_routine(2, 2)
         size = 0xA00
+        for part = 0, 2 do
+            e:melt_part(part, 0x1E, 0x14, true)
+        end
     end
     shrink(e, size)
     if e:var(FALLEN) == 0 then

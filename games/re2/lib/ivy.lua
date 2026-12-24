@@ -24,7 +24,7 @@
 -- (state 6). `hard_mode` doubles its life, its lash and halves its squeeze,
 -- and with `censorship_off` it takes the second hurt table. State 8 hangs
 -- and drops, state 9 stays rooted, and state 11 shuts it in until flag 4:95
--- (room 60B's ivies until the panel). `Size` isn't ported.
+-- (room 60B's ivies until the panel).
 
 local M = {}
 
@@ -1777,7 +1777,6 @@ local function dead(e)
     if done == 0 then
         e:set_var(DEAD, 1)
         e:set_timer(3, 0x5A)
-        e:own_pool()
         e:set_shadow_color(0x3F3F6F)
         e:set_pool(0)
     elseif done ~= 1 then
@@ -1797,6 +1796,8 @@ local function init(e)
     e:set_damage_flg(0)
     e:routines(1, start, 0, 0)
     e:set_speed(0, 0, 0)
+    -- Its shadow is its own to colour: the tick it dies on still draws it plain.
+    e:own_pool()
     -- The table by the EASY bit, its random 0 to 3, HARD's double
     -- (`0x484d4c`, after either table), then 4:164's penalty by the table.
     local life, penalty
