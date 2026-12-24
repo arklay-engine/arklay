@@ -426,8 +426,6 @@ pub struct Work {
     pub floor: u8,
     /// The joints hold a pose of play ([`seed_pose`]); a door keeps it.
     pub posed: bool,
-    /// [`pl_init`] ran and the engine hasn't posed its frame yet ([`pose_init`]).
-    pub init_pose: bool,
     /// The room was started, not entered by a door: by the title (a new
     /// game, a load, a demo, an extra) or on its own (a driver's
     /// `new_game({ room })`, a jump). Its first live tick runs `Player_move`
@@ -1098,7 +1096,9 @@ const NECK_LIMITS: [i32; 2] = [0x200, 0x138];
 const NECK_WAIT: u8 = 0x2D;
 /// Its count when the title's game begins, new or loaded, two `Player_move`s
 /// after the static's `0x2D`: the title's load's (`Set_room`) and
-/// `Game_loop`'s step 1's.
+/// `Game_loop`'s step 1's. The original's count is a static, which a second
+/// game in one run (after a reel or a death) finds where the last one left
+/// it; arklay starts each from here.
 const NECK_WAIT_AT_START: u8 = NECK_WAIT - 2;
 /// `Player_move`'s `Pl_neck`: how far it looks, and half its field of view.
 const NECK_REACH: u32 = 7000;
@@ -1768,7 +1768,6 @@ impl Default for Work {
             tilt: [0, 0],
             floor: 0,
             posed: false,
-            init_pose: false,
             first_move: false,
             holds_game: false,
             routine: [MODE_MOVE, MOVE_IDLE, 1, 0],
@@ -2874,6 +2873,8 @@ pub fn pl_init(work: &mut Work) {
         quiver.clear();
     }
     work.routine = [MODE_MOVE, 0, 0, 0];
+    work.damage_cnt = 0;
+    work.sce_flg = 0;
     work.aim_target = None;
     work.bank = Bank::Pld;
     work.move_no = 2;
@@ -2884,7 +2885,6 @@ pub fn pl_init(work: &mut Work) {
     work.neck.turn = [0; 2];
     work.neck.target = None;
     work.hair.init();
-    work.init_pose = true;
 }
 
 /// `Pl_init`'s `Joint_move`: the joints take clip 2's first frame, which the
@@ -2949,14 +2949,11 @@ pub(crate) fn kage_ground(
 }
 
 /// `Player_move` (`0x4D97B0`) from `Pl_init`'s routines, as game mode 3 runs
-/// it on a screen's return: the noise's low bits go, `Damage_cnt` counts
-/// down, TO-FU takes his colour, the poison its step, and routine 0, 0 is
-/// `Pl_init`. Its `fg_status &= !0x80` isn't modelled here.
+/// it on a screen's return: the noise's low bits go, TO-FU takes his colour,
+/// the poison its step, and routine 0, 0 is `Pl_init`, which zeroes
+/// `Damage_cnt`. Its `fg_status &= !0x80` isn't modelled here.
 pub fn return_move(work: &mut Work, id: u8, life: &mut i16, max_life: i16) {
     work.noise &= 0xE0;
-    if work.damage_cnt & !DAMAGE_LOCK != 0 {
-        work.damage_cnt -= 1;
-    }
     tofu_colour(work, id, *life, max_life);
     poison_tick(work, life);
     pl_init(work);

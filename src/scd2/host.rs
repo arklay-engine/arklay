@@ -9739,16 +9739,13 @@ mod tests {
         );
         // The question shows on the seventh tick and is answered on it; the
         // take is 20 ticks after the answer, the close ten after the tick
-        // that sees the "taken" message gone, and the player restarts its
-        // motion. The window's cancel cue plays on the tick that sees the
-        // message gone.
+        // that sees the "taken" message gone. The window's cancel cue plays
+        // on the tick that sees the message gone.
         let (taken, cue, closed) = take_through_the_window(&mut game, false);
         assert_eq!(taken, Some(7 + 20));
         assert_eq!(cue, Some(7 + 20 + 1));
         assert_eq!(closed, 7 + 20 + 1 + 10);
         assert_eq!(game.item_count(0x14), 30);
-        assert_eq!(game.re2.player.routine[2], 0);
-        assert_eq!(game.re2.player.move_cnt, 1);
         assert!(game.re2.flag(ITEM_BANK, 154));
     }
 
@@ -9877,12 +9874,8 @@ mod tests {
         game.tick_re2_crouch();
         assert!(game.re2_item_get.is_some());
         assert!(game.re2_crouch_item.is_none());
-        // The window's close runs `Pl_init`, which stands the player up.
-        game.re2.player.move_no = 6;
         let (taken, _, _) = take_through_the_window(&mut game, false);
         assert_eq!(taken, Some(7 + 20));
-        assert_eq!(game.re2.player.routine, [1, 0, 0, 0]);
-        assert_eq!((game.re2.player.move_no, game.re2.player.move_cnt), (2, 1));
         assert_eq!(game.item_count(0x14), 30);
     }
 

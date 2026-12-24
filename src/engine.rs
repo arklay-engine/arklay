@@ -10689,7 +10689,6 @@ impl GameSession {
     /// hands the room back.
     fn re2_return_move(&mut self) {
         re2_return_player_move(&mut self.game, &mut self.player);
-        self.game.re2.player.init_pose = false;
         self.with_re2_player_tick(crate::player2::return_pose);
     }
 
@@ -60178,9 +60177,10 @@ proc main_00 { evt_end(0); }",
 
     /// Game mode 3 on the status screen's return runs `Player_move` with
     /// `fg_stop` down, so a poisoned player's timer steps on that tick, as
-    /// after room 405's status screen with Leon poisoned, and `Damage_cnt`
-    /// and the noise step with it, even in a room whose script holds the
-    /// player: `Game_loop`'s step 5 has zeroed `fg_stop` for the screen.
+    /// after room 405's status screen with Leon poisoned, and the noise's
+    /// low bits and `Damage_cnt` go with it, even in a room whose script
+    /// holds the player: `Game_loop`'s step 5 has zeroed `fg_stop` for the
+    /// screen.
     #[test]
     fn a_screens_return_steps_the_poison() {
         let dir = TempDir::new();
@@ -60202,7 +60202,7 @@ proc main_00 { evt_end(0); }",
         let game = &mut session.game;
         assert_eq!(height(game), Some(-480), "`Mag_down`");
         assert_eq!(game.re2.player.poison_timer, 23);
-        assert_eq!(game.re2.player.damage_cnt, 0x84, "`Damage_cnt` counts down");
+        assert_eq!(game.re2.player.damage_cnt, 0, "`Pl_init`");
         assert_eq!(game.re2.player.noise, 0x20, "the noise's low bits go");
         assert_eq!(
             game.re2.player.routine,
@@ -60211,13 +60211,11 @@ proc main_00 { evt_end(0); }",
         *game.re2.fg_stop_mut() = 0x8000_0000;
         re2_return_player_move(game, &mut session.player);
         assert_eq!(game.re2.player.poison_timer, 22);
-        assert_eq!(game.re2.player.damage_cnt, 0x83);
     }
 
     /// Game mode 3's `Player_move` is whole after every screen and after the
     /// get-item window, once each: `Pl_neck` counts the look's wait down and
-    /// the poison takes its step. A `Pl_init` from before the window opened
-    /// (a new body's) isn't its close.
+    /// the poison takes its step.
     #[test]
     fn a_screens_and_an_item_windows_return_run_one_player_move() {
         let dir = TempDir::new();
@@ -60225,13 +60223,16 @@ proc main_00 { evt_end(0); }",
         let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
         session.game.is_re2_room = true;
         session.loaded.player_assets = Some(synthetic_player_assets());
+        session.game.re2.pl_id = crate::game::pl_change2::TOFU;
         let work = &mut session.game.re2.player;
         (work.neck.wait, work.poisoned, work.poison_timer) = (10, true, 24);
+        (work.tofu_poison, work.move_cnt) = (5, 2);
+        // The window opened from a crouch, whose `Pl_init` ends it.
+        (work.routine, work.move_no) = ([crate::player2::MODE_MOVE, 6, 3, 0], 6);
         let counts = |session: &GameSession| {
             let work = &session.game.re2.player;
             (work.neck.wait, work.poison_timer)
         };
-        session.game.re2.player.init_pose = true;
         re2_open_item_window(&mut session);
         re2_tick(&mut session, &pack, UiInput::default());
         let get = session.game.re2_item_get.as_mut().unwrap();
@@ -60243,8 +60244,31 @@ proc main_00 { evt_end(0); }",
             re2_tick(&mut session, &pack, UiInput::default());
         }
         assert_eq!(counts(&session), (9, 23));
+        let blue = session.game.re2.player.tofu_poison;
+        assert_eq!(blue, 6, "by the last tick's `Move_cnt`, not `Pl_init`'s");
+        let work = &session.game.re2.player;
+        let standing = [crate::player2::MODE_MOVE, 0, 0, 0];
+        assert_eq!(
+            (work.routine, work.move_no, work.move_cnt),
+            (standing, 2, 1)
+        );
         session.return_re2_room(&pack);
         assert_eq!(counts(&session), (8, 22));
+        // A look that falls due finds the room's bodies.
+        let at = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [0; 3],
+        };
+        let mut body = crate::character2::tests::drawn_body(0x1F, 0, at);
+        (body.kind, body.be_flg, body.distance) = (0, 1, 3000);
+        let [x, y, z] = session.player.pos;
+        body.body.pos = [x + 3000, y, z];
+        session.player.angle = 0;
+        session.game.re2.characters.0 = vec![Some(Box::new(body))];
+        session.game.re2.enemies = 1;
+        session.game.re2.player.neck.wait = 0;
+        session.return_re2_room(&pack);
+        assert_eq!(session.game.re2.player.neck.target, Some(2));
     }
 
     /// The title's game has run `Pl_neck` twice before its first live tick,
@@ -60257,6 +60281,9 @@ proc main_00 { evt_end(0); }",
         let (pack, a, _) = debug_menu_pack(&dir);
         let room = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
         assert_eq!(room.game.re2.player.neck.wait, 42);
+        let options = player::Options::default();
+        let room = GameSession::new_in_room_with(&pack, a, 0, Path::new("saves"), options);
+        assert_eq!(room.unwrap().game.re2.player.neck.wait, 42);
         let dir = TempDir::new();
         let pack = Pack::open(&new_game_pack(&dir)).unwrap();
         let game = GameSession::new(&pack, 0, &dir.0).unwrap();
