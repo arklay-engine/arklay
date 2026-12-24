@@ -3719,8 +3719,17 @@ impl GameHost<'_> {
         }
         if zombie {
             work.kind = kind;
-            // `Em22_Init` and `Em_24`'s init don't set `Spd`.
-            if licker && let Some(spd) = held.spd {
+            // An init that doesn't set `Spd` leaves the memory's, which
+            // shows where a routine reads it before the first move sets it:
+            // above 10 a zombie (`Em10_Init`) makes ripples as it lies in
+            // water and the G adult (0x28) turns further on its first walk,
+            // above 20 G5 (0x36) shakes the room. A licker (0x22, 0x24), a
+            // giant spider (0x25) and a cockroach (0x29) keep it as well,
+            // and an embryo (0x27) `Spd_y` and `Spd_z`: its script sets the
+            // other. Of the ids left out here some inits leave it too, but
+            // nothing of theirs reads it first.
+            let kept = matches!(id, 0x10..=0x1F | 0x22 | 0x24 | 0x25 | 0x27..=0x29 | 0x36);
+            if kept && let Some(spd) = held.spd {
                 work.spd = spd;
             }
             let given = &mut self.game.re2_enemy_speed;
@@ -6426,7 +6435,9 @@ mod tests {
 
     /// Room 301's Ben: `Spl_Init` sets neither `Spd` nor `D_life_u`, so they
     /// start as the memory under his work held them, unless a setup script
-    /// says otherwise; a zombie's aren't followed.
+    /// says otherwise. `Em10_Init` leaves a zombie's `Spd` too (room 405's on
+    /// the way back to 407, whose slot 2 has 409's RDT under it), but a dog's
+    /// `Em20_Init` sets it.
     #[test]
     fn a_character_starts_with_the_speed_its_memory_held() {
         struct Room(std::sync::Arc<[u8]>);
@@ -6442,11 +6453,11 @@ mod tests {
             rdt[at..at + 2].copy_from_slice(&word.to_le_bytes());
         }
         rdt[0x100 + crate::heap2::D_LIFE_U] = 234;
-        let placed = |id: i64, given: Vec<(u16, usize, u8)>| {
+        let known = crate::heap2::Files(Some(std::sync::Arc::new(Room(rdt.into()))));
+        let start = |files: &crate::heap2::Files, id: i64, given: Vec<(u16, usize, u8)>| {
             let mut game = GameState::default();
             game.id = crate::state::RoomId::parse("3010").unwrap();
-            game.re2_heap_files =
-                crate::heap2::Files(Some(std::sync::Arc::new(Room(rdt.clone().into()))));
+            game.re2_heap_files = files.clone();
             let files = game.re2_heap_files.clone();
             game.re2_heap.enter_room(&files, "3010", 0xFFFF, false);
             game.re2_enemy_life_u = given;
@@ -6455,9 +6466,15 @@ mod tests {
             let work = &game.re2.characters.0[0].as_ref().unwrap().work;
             (work.d_life_u, work.spd)
         };
+        let placed = |id, given| start(&known, id, given);
         assert_eq!(placed(0x46, Vec::new()), (234, [-2258, 129, -451]));
         assert_eq!(placed(0x46, vec![(0x301, 0, 7)]).0, 7, "a setup's stands");
-        assert_eq!(placed(0x1F, Vec::new()), (0, [0, 0, 0]));
+        for id in [0x10, 0x18, 0x1F, 0x22, 0x24, 0x25, 0x27, 0x28, 0x29, 0x36] {
+            assert_eq!(placed(id, Vec::new()), (0, [-2258, 129, -451]), "{id:#x}");
+        }
+        assert_eq!(placed(0x20, Vec::new()), (0, [0, 0, 0]));
+        // A room whose memory isn't known.
+        assert_eq!(start(&Default::default(), 0x10, Vec::new()).1, [0, 0, 0]);
     }
 
     /// Room 603's slot 0 in scenario B: an `Em_2C` with `zombie` data and the
