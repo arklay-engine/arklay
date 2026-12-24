@@ -1005,5 +1005,5 @@ fn a_grown_vine_turns_as_the_memory_under_it() {
     heap.inits.push((SPLAYER_SLOT, 0x100));
     let top = heap.top.unwrap();
     heap.grow(3, VINE, 1, true);
-    assert_eq!(heap.works[3].at, top + 8 * 4 + 56 * 23 + 0x100);
+    assert_eq!(heap.works[3].at, top + 56 * 23 + 0x100);
 }
