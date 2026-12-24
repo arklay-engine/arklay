@@ -1727,6 +1727,7 @@ fn set_enemy_work(
     // young spider's) starts from.
     character.body.anim.set_applied_pose(None);
     character.work.spawned = true;
+    character.work.rest_turns.clear();
     // `Em_init_move`'s pass goes up the slots once, after the partner's work
     // (`0x4DF1B0`): a work grown under its maker's has missed it, and starts
     // in the first live tick.
@@ -3396,20 +3397,7 @@ pub fn pose_joints(
         &[],
         false,
     );
-    let (clips, keyframes) = tick.banks.get(character.work.bank);
-    // The drawing pass (`0x4C05C0`) draws a body made this tick that hasn't
-    // run yet (a nest's young in a slot the pass has gone by) by its parts,
-    // which stand at rest.
-    let mut keyframe = if character.work.spawned && character.body.anim.unplayed() {
-        let relative = &model.skeleton.relative;
-        Keyframe {
-            offset: relative.first().copied().unwrap_or_default(),
-            vertex: [0; 3],
-            rotations: vec![[0; 3]; relative.len()],
-        }
-    } else {
-        character.body.anim.pose_keyframe(clips, keyframes)?
-    };
+    let mut keyframe = character.work.pose(&character.body.anim, &tick)?;
     character
         .work
         .apply_to_pose(&character.body.anim, &mut keyframe);
@@ -5080,6 +5068,72 @@ pub(crate) mod tests {
         assert_eq!(pose(&character), (height, [0; 3]));
         character.body.anim.update(&model.clips);
         assert_eq!(pose(&character), (-1600, [0x100; 3]), "its first frame");
+    }
+
+    /// One that does run, but plays no clip on its first tick (a young
+    /// spider's init, a vine's), has its parts at rest wherever they are read:
+    /// the `Workm`s its shadow, effects and thrown parts go by are the
+    /// drawn ones, and a part its script turns starts from no turn.
+    #[test]
+    fn a_new_body_that_plays_nothing_is_at_rest_for_every_reader() {
+        let mut model = posable_model();
+        for keyframe in &mut model.keyframes {
+            keyframe.offset = [0, -1600, 0];
+            keyframe.rotations.fill([0x100; 3]);
+        }
+        for turn in [0, 0x40] {
+            let mut writer = crate::pack::PackWriter::new();
+            let script = format!(
+                "function update(e)
+                    local x, y, z = e:part_rot(2)
+                    e:set_var(0, x + y + z)
+                    if {turn} ~= 0 then e:set_part_rot(1, {turn}, 0, 0) end
+                end"
+            );
+            writer
+                .add("enemy/26/enemy.lua", script.into_bytes())
+                .unwrap();
+            let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let mut body = sherry(0);
+            body.id = crate::zombie2::YOUNG_ID;
+            body.model = body.id;
+            body.partner = None;
+            body.work.routine = [1, 0, 0, 0];
+            body.work.bank = player2::Bank::Pld;
+            body.work.spawned = true;
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.set_var(0, 7);
+            let game = GameState::default();
+            let room = RoomState::default();
+            let _ = run_zombie(
+                &mut GameState::default(),
+                &room,
+                &pack,
+                Some(&mut lua),
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            assert_eq!(zombie.vars()[0], 0, "the turn its script reads");
+            let (joints, pose) = pose_joints(&room, &game, &body, 0, &model).unwrap();
+            assert_eq!(pose.offset, [0, -100, 0]);
+            assert_eq!(pose.rotations[1], [turn, 0, 0]);
+            assert_eq!(pose.rotations[2], [0; 3]);
+            // The two round their products apart, a unit a part.
+            assert_eq!(zombie.drawn.len(), joints.len());
+            for (part, (drawn, posed)) in zombie.drawn.iter().zip(&joints).enumerate() {
+                let (drawn, posed) = (drawn.unwrap().t, posed.t);
+                let apart = (0..3).map(|axis| (drawn[axis] - posed[axis]).abs()).max();
+                assert!(
+                    apart <= Some(part as i32 + 1),
+                    "part {part}: {drawn:?} {posed:?}"
+                );
+            }
+        }
     }
 
     /// The draw's pose of a body composes a part, and the parts under it,
@@ -8546,6 +8600,12 @@ pub(crate) mod tests {
         template.work.held_turns = vec![(2, [[0; 3]; 3])];
         template.work.jseq2 = Some(vec![[[0; 3]; 3]]);
         template.work.neck.turn = [0x80, 0x40];
+        template.work.rest_turns = vec![(1, [0x40; 3])];
+        template.kage = Some(crate::scd2::host::Kage {
+            color: 0x20_2020,
+            half: (100, 100),
+            off: (0, 0),
+        });
         template.work.neck.turn_two = Some(0x80);
         let posed = crate::model::Keyframe::default();
         template.body.anim.set_applied_pose(Some(posed));
@@ -8587,6 +8647,8 @@ pub(crate) mod tests {
         assert_eq!(embryo.work.part_rgb, [player2::DEFAULT_PART_RGB; 32]);
         assert_eq!(embryo.work.added_parts, 0);
         assert_eq!(embryo.work.held_turns, []);
+        assert!(embryo.kage.is_none(), "its shadow is made anew");
+        assert_eq!(embryo.work.rest_turns, []);
         assert_eq!(embryo.work.jseq2, Some(Vec::new()));
         let neck = &embryo.work.neck;
         assert_eq!((neck.turn, neck.turn_two), ([0; 2], Some(0)));

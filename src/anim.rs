@@ -856,11 +856,11 @@ impl AnimPlayer {
         // `J_seq`, so a blend after one would start from that; this
         // falls back to the new pose's height, scaled. No body the custom
         // clock (`enemy::custom_anim`) drives has a height scale. RE 2's
-        // bodies that have one (some zombies and scene characters) are set a
-        // pose only at rest: `Mover::rest_parts` runs over a clip that played
-        // with no blend, whose height the two agree on, and
-        // `Mover::rest_new_parts` only before a first clip that blends, which
-        // none of theirs does.
+        // bodies that have one (some zombies and scene characters, G1 in its
+        // scene and G4 as it dies) are set a pose only at rest:
+        // `Mover::rest_parts` runs over a clip that played with no blend,
+        // whose height the two agree on, and `Mover::rest_new_parts` only
+        // before a first clip that blends, which none of theirs does.
         self.scaled_y.set(None);
         self.posed_scale.set(None);
         *self.applied.borrow_mut() = pose;

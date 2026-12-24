@@ -2419,7 +2419,7 @@ impl UserData for Api {
             "turn_part",
             |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
                 let by = [x as i16, y as i16, z as i16];
-                e.em().mover.player.anim.rotate_joints(vec![(part, by)]);
+                e.em().mover.turn_parts(vec![(part, by)]);
                 Ok(())
             },
         );
@@ -2466,12 +2466,9 @@ impl UserData for Api {
         // A part's own rotation this tick (`+0x68`).
         methods.add_method_mut("part_rot", |_, e, part: usize| {
             let em = e.em();
-            let (clips, keyframes) = em.mover.tick.banks.get(em.mover.work.bank);
             let r = em
                 .mover
-                .player
-                .anim
-                .pose_keyframe(clips, keyframes)
+                .pose()
                 .and_then(|pose| pose.rotations.get(part).copied())
                 .unwrap_or([0; 3]);
             Ok((r[0], r[1], r[2]))
