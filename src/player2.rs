@@ -1626,6 +1626,8 @@ pub(crate) struct WeaponPart {
     /// Its `0x8000`: it goes by its own place in the cut's view, and not by
     /// the player's.
     pub(crate) own_view: bool,
+    /// It hangs on the hand, as a barrel does.
+    pub(crate) on_hand: bool,
 }
 
 impl Work {
@@ -1643,6 +1645,7 @@ impl Work {
             world,
             size: None,
             own_view: false,
+            on_hand: false,
         };
         if weapon == crate::bow2::BOW {
             let quiver = self.quiver.iter();
@@ -1659,9 +1662,11 @@ impl Work {
         }
         // Before the weapon's first `Player_move` it is as it was set up.
         let barrel = crate::barrel2::Barrel::held(self.barrel.clone(), id, weapon);
-        let barrel = barrel.map(|barrel| barrel.world(hand));
-        let own = barrel.or(self.magazine.map(|magazine| magazine.matrix));
-        vec![own.map(part)]
+        let barrel = barrel.map(|barrel| WeaponPart {
+            on_hand: true,
+            ..part(barrel.world(hand))
+        });
+        vec![barrel.or(self.magazine.map(|magazine| part(magazine.matrix)))]
     }
 
     /// The root of `Joint_trans2`: `Cdir_y`, on the surface it walks on.
@@ -1871,8 +1876,9 @@ impl Work {
             atd: self.atd,
             // Nor does it write `Timer0` to `Timer2`.
             timers: self.timers,
-            // The weapon's parts stay as they are: only `Pl_weapon_ch` sets
-            // them up again ([`Work::weapon_ch`]).
+            // The weapon's barrel stays as it is: only `Pl_weapon_ch` sets it
+            // up again ([`Work::weapon_ch`]). A magazine that fell stays too,
+            // but has come to rest before the aim that let it go can end.
             barrel: self.barrel.clone(),
             ..Self::default()
         }
@@ -15141,6 +15147,7 @@ mod tests {
                         world: setup.work.magazine.unwrap().matrix,
                         size: None,
                         own_view: false,
+                        on_hand: false,
                     })]
                 );
             }
@@ -15169,6 +15176,25 @@ mod tests {
             let at = std::array::from_fn(|axis| hand.t[axis] + place[axis]);
             assert_eq!(magazine.matrix.t, at, "{id:#x}");
         }
+    }
+
+    /// `Pl_weapon_ch` starts every part of the weapon with no `Be_flg`: a
+    /// magazine on its way down and bolts in the air are gone too.
+    #[test]
+    fn setting_the_weapon_up_again_clears_all_its_parts() {
+        let mut setup = armed_with_hands(false, true);
+        let hand = Matrix {
+            m: rot_matrix([0; 3]),
+            t: [100, -900, 30],
+        };
+        setup.with_mover(|mover| mover.mag_set(Some(hand)));
+        let work = &mut setup.work;
+        work.barrel = crate::barrel2::Barrel::of(0, 9);
+        work.quiver = Some(Default::default());
+        assert!(work.magazine.is_some());
+        work.weapon_ch();
+        assert_eq!((&work.barrel, &work.quiver), (&None, &None));
+        assert!(work.magazine.is_none());
     }
 
     /// `FUN_004d6150` and `FUN_004d6460` open the launcher (`FUN_004d4820`) on

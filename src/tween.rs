@@ -177,17 +177,18 @@ impl Tween {
     }
 
     /// Record `joints` (exact) for `key` and replace them with the pose
-    /// between the previous tick's and these.
-    pub fn joints(&mut self, key: Key, joints: &mut [Mat4x3]) {
+    /// between the previous tick's and these. Returns whether it did: they
+    /// stay exact where they snap.
+    pub fn joints(&mut self, key: Key, joints: &mut [Mat4x3]) -> bool {
         if !self.enabled() {
-            return;
+            return false;
         }
         self.cur.joints.insert(key, joints.to_vec());
         let Some(alpha) = self.weight() else {
-            return;
+            return false;
         };
         let Some(prev) = self.prev.joints.get(&key) else {
-            return;
+            return false;
         };
         if prev.len() != joints.len()
             || prev
@@ -195,11 +196,12 @@ impl Tween {
                 .zip(joints.iter())
                 .any(|(a, b)| discontinuous(a, b))
         {
-            return;
+            return false;
         }
         for (joint, prev) in joints.iter_mut().zip(prev) {
             *joint = lerp_matrix(prev, joint, alpha);
         }
+        true
     }
 
     /// Record a shadow's exact placement for `key` and tween it.

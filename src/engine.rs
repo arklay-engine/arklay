@@ -24475,10 +24475,13 @@ struct WeaponParts {
 }
 
 /// The held `weapon`'s own `parts` go past the player's `joints`, one a mesh.
+/// What hangs on the hand is `tweened` only if the player is, so that it stays
+/// there when the player's pose snaps.
 fn push_weapon_parts(
     joints: &mut Vec<anim::Mat4x3>,
     parts: impl Iterator<Item = Option<crate::player2::WeaponPart>>,
     weapon: u8,
+    tweened: bool,
     tween: &mut tween::Tween,
 ) -> WeaponParts {
     let mut pushed = WeaponParts::default();
@@ -24497,8 +24500,12 @@ fn push_weapon_parts(
             pushed.sizes.drawn |= bit;
             pushed.sizes.set(index as u8, size);
         }
-        joints.push(part.world.drawn());
+        let exact = part.world.drawn();
+        joints.push(exact);
         tween.joints(tween::Key::WeaponPart(weapon, index), &mut joints[index..]);
+        if part.on_hand && !tweened {
+            joints[index] = exact;
+        }
     }
     pushed
 }
@@ -24525,10 +24532,14 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
     // `Game_loop` runs the enemies before `Player_move`: what their moves
     // wrote in `Key` is what the player's reads.
     let pad = crate::player2::forced_keys(&mut context.game.re2.player, pad);
-    if context.game.re2.player.kind & crate::player2::KIND_NOT_MOVED != 0 {
+    let unmoved = context.game.re2.player.kind & crate::player2::KIND_NOT_MOVED != 0;
+    let stopped = context.game.re2.player_move_stopped();
+    if unmoved || stopped {
+        crate::character2::hang_bolts(context.game);
+    }
+    if unmoved {
         return;
     }
-    let stopped = context.game.re2.player_move_stopped();
     if !stopped && let Some(player) = context.game.entities.first_mut() {
         let (id, max) = (context.game.re2.pl_id, context.game.max_health);
         crate::player2::tofu_colour(&mut context.game.re2.player, id, player.health, max);
@@ -24601,8 +24612,6 @@ fn tick_re2_player(context: &mut RoomContext<'_>, assets: &PlayerAssets, pad: pl
         crate::character2::pl_bow(context.game, context.room.sca.as_ref());
         crate::character2::turn_barrel(context.game);
         crate::character2::mag_down(context.game, context.player);
-    } else {
-        crate::character2::hang_bolts(context.game);
     }
     crate::character2::oba_ck_em2(context.game, context.player, old);
     context.game.re2_settle_ammo();
@@ -27354,7 +27363,7 @@ fn render_frame_on(
         // tweened by themselves.
         let hand = joints.get(crate::player2::SHOT_PART);
         let hand = hand.map(crate::player2::Matrix::of_drawn);
-        tween.joints(tween::Key::Player, joints);
+        let tweened = tween.joints(tween::Key::Player, joints);
         // `with_weapon` keeps the weapon's own parts past the model's.
         if let Some(assets) = assets.filter(|assets| assets.re2_weapon_parts > 0)
             && let Some(hand) = hand
@@ -27364,7 +27373,8 @@ fn render_frame_on(
             let weapon = assets.re2_weapon.unwrap_or(game.equipped_weapon_id);
             let parts = game.re2.player.weapon_parts(game.re2.pl_id, weapon, &hand);
             let before = std::iter::repeat_n(None, first.saturating_sub(joints.len()));
-            weapon_parts = push_weapon_parts(joints, before.chain(parts), weapon, tween);
+            let parts = before.chain(parts);
+            weapon_parts = push_weapon_parts(joints, parts, weapon, tweened, tween);
         }
     }
     let WeaponParts {
@@ -58550,12 +58560,19 @@ proc main_00 { evt_end(0); }",
     }
 
     /// `Player_move`'s tail turns the barrel on every tick it runs, and none
-    /// under `fg_stop`'s top bit, whose draw hangs a stuck bolt all the same.
+    /// under `fg_stop`'s top bit or while a script keeps the player from moving,
+    /// whose draws hang a stuck bolt from its body all the same.
     #[test]
     fn the_players_tick_turns_the_barrel_unless_stopped() {
         use crate::barrel2::Barrel;
+        use crate::player2::{KIND_NOT_MOVED, Matrix, rot_matrix};
         let gatling = || Barrel::of(0, 0x12).unwrap();
-        for (stop, turned) in [(0, 4), (0x8000_0000, 3)] {
+        let at = |x| Matrix {
+            m: rot_matrix([0; 3]),
+            t: [x, 0, 0],
+        };
+        let cases = [(0, 0, 4), (0x8000_0000, 0, 3), (0, KIND_NOT_MOVED, 3)];
+        for (stop, kind, turned) in cases {
             let dir = TempDir::new();
             let (pack, a, _) = debug_menu_pack(&dir);
             let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
@@ -58572,22 +58589,40 @@ proc main_00 { evt_end(0); }",
             barrel.drive();
             session.game.re2.player.barrel = Some(barrel.clone());
             *session.game.re2.fg_stop_mut() = stop;
+            session.game.re2.player.kind |= kind;
+            let part = crate::bow2::aim_parts(0x1F)[1];
+            let body = crate::character2::tests::drawn_body(0x1F, part, at(700));
+            session.game.re2.characters.0 = vec![Some(Box::new(body))];
+            let stuck = crate::bow2::Quiver::test_stuck(0, part, at(50));
+            session.game.re2.player.quiver = Some(stuck);
             re2_tick(&mut session, &pack, UiInput::default());
+            let quiver = session.game.re2.player.quiver.as_ref();
+            let bolt = quiver.map(|quiver| quiver.bolts[0].world.t[0]);
+            // The gatling gun's tick puts the bowgun's bolts away.
+            assert_eq!(bolt, (turned == 3).then_some(750), "{stop:#x}, {kind:#x}");
             let now = if turned == 3 {
                 barrel
             } else {
                 gatling().going(turned)
             };
-            assert_eq!(session.game.re2.player.barrel, Some(now), "{stop:#x}");
+            let barrel = &session.game.re2.player.barrel;
+            assert_eq!(barrel.as_ref(), Some(&now), "{stop:#x}, {kind:#x}");
+            // So does a frame a screen's open or close draws.
+            let stuck = crate::bow2::Quiver::test_stuck(0, part, at(60));
+            session.game.re2.player.quiver = Some(stuck);
+            session.re2_stopped_frame_draw(true);
+            let quiver = session.game.re2.player.quiver.as_ref().unwrap();
+            assert_eq!(quiver.bolts[0].world.t[0], 760);
         }
     }
 
     /// Between two ticks the barrel is drawn part of the way, as the hand is.
-    /// One that wasn't drawn on the last tick snaps, and nothing else with it.
+    /// One that wasn't drawn on the last tick snaps, and nothing else with it;
+    /// one on the hand snaps where the player does.
     #[test]
     fn a_weapons_parts_are_tweened_by_themselves() {
         let id = RoomId::parse("1000").unwrap();
-        let part = |x| {
+        let part = |x, on_hand| {
             Some(crate::player2::WeaponPart {
                 world: crate::player2::Matrix {
                     m: crate::player2::rot_matrix([0; 3]),
@@ -58595,21 +58630,25 @@ proc main_00 { evt_end(0); }",
                 },
                 size: None,
                 own_view: false,
+                on_hand,
             })
         };
         let mut tween = tween::Tween::default();
         tween.set_alpha(Some(0.5));
-        let mut draw = |parts: [Option<crate::player2::WeaponPart>; 2]| {
+        let mut draw = |tweened, parts: [Option<crate::player2::WeaponPart>; 2]| {
             tween.begin(id, 0);
             let mut joints = vec![anim::Mat4x3::default(); 15];
-            let pushed = push_weapon_parts(&mut joints, parts.into_iter(), 9, &mut tween);
+            let parts = parts.into_iter();
+            let pushed = push_weapon_parts(&mut joints, parts, 9, tweened, &mut tween);
             tween.advance();
             let at: Vec<_> = joints[15..].iter().map(|joint| joint.t[0]).collect();
             (at, pushed.unplaced)
         };
-        assert_eq!(draw([part(100), None]), (vec![100, 0], 1 << 16));
-        assert_eq!(draw([part(200), part(900)]), (vec![150, 900], 0));
-        assert_eq!(draw([part(200), part(1000)]), (vec![200, 950], 0));
+        let (hung, flying) = (|x| part(x, true), |x| part(x, false));
+        assert_eq!(draw(true, [hung(100), None]), (vec![100, 0], 1 << 16));
+        assert_eq!(draw(true, [hung(200), flying(900)]), (vec![150, 900], 0));
+        assert_eq!(draw(true, [hung(200), flying(1000)]), (vec![200, 950], 0));
+        assert_eq!(draw(false, [hung(300), flying(1100)]), (vec![300, 1050], 0));
     }
 
     /// Game mode 3 on the status screen's return runs `Player_move` with
@@ -58627,8 +58666,15 @@ proc main_00 { evt_end(0); }",
         game.re2.player.poison_timer = 24;
         game.re2.player.damage_cnt = 0x85;
         game.re2.player.noise = 0x3A;
+        let falling = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [0, -500, 0],
+        };
+        game.re2.player.magazine = Some(crate::player2::Magazine::at(falling));
+        let height = |game: &game::GameState| game.re2.player.magazine.map(|m| m.matrix.t[1]);
         session.return_re2_room(&pack);
         let game = &mut session.game;
+        assert_eq!(height(game), Some(-480), "`Mag_down`");
         assert_eq!(game.re2.player.poison_timer, 23);
         assert_eq!(game.re2.player.damage_cnt, 0x84, "`Damage_cnt` counts down");
         assert_eq!(game.re2.player.noise, 0x20, "the noise's low bits go");
@@ -58640,6 +58686,7 @@ proc main_00 { evt_end(0); }",
         re2_return_player_move(game, &mut session.player);
         assert_eq!(game.re2.player.poison_timer, 23);
         assert_eq!(game.re2.player.damage_cnt, 0x84);
+        assert_eq!(height(game), Some(-480));
     }
 
     #[test]

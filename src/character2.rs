@@ -4470,6 +4470,16 @@ pub(crate) mod tests {
         assert_eq!(run(&mut character, 200, false), (200, first));
     }
 
+    /// An enemy whose last draw had `part` at `matrix`.
+    pub(crate) fn drawn_body(id: u8, part: u8, matrix: player2::Matrix) -> Character {
+        let mut character = sherry(0);
+        character.id = id;
+        let zombie = character.zombie.get_or_insert_default();
+        zombie.drawn = vec![Some(matrix); usize::from(part) + 1];
+        zombie.keep_draw();
+        character
+    }
+
     /// A tick `Player_move` doesn't run still draws a bolt stuck in a body on
     /// the part it is in, where the last draw left that; one that `Be_flg`'s
     /// 0x40 frees stays.
@@ -4480,11 +4490,7 @@ pub(crate) mod tests {
             t: [x, 0, 0],
         };
         let part = crate::bow2::aim_parts(0x1F)[1];
-        let mut character = sherry(0);
-        character.id = 0x1F;
-        let zombie = character.zombie.get_or_insert_default();
-        zombie.drawn = vec![Some(at(700)); usize::from(part) + 1];
-        zombie.keep_draw();
+        let character = drawn_body(0x1F, part, at(700));
         let mut game = GameState::default();
         hang_bolts(&mut game);
         assert_eq!(game.re2.player.quiver, None);
