@@ -5872,8 +5872,7 @@ mod tests {
     /// tick: the player's part `Workm`, or an enemy's, as this tick's draw
     /// left them.
     /// The draw composes a pulled arm under the player's part 0 where the
-    /// pushes left the body (`move_parts` first), not under the move's
-    /// `root`.
+    /// pushes left the body (`move_parts` first), not where the move did.
     #[test]
     fn a_pulled_arm_is_drawn_under_the_pushed_part_0() {
         use crate::player2::Matrix;
@@ -5905,6 +5904,7 @@ mod tests {
             .unwrap();
         let world = at([1350, -1700, 2100]);
         assert_eq!(zombie.test_pulled_world(), Some(world));
+        assert_eq!(state.player.root, Some(at([1050, -800, 2000])));
     }
 
     /// An effect's kill asks for `Die` on the next `Esp_move` pass, after

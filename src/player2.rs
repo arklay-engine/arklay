@@ -1726,7 +1726,7 @@ impl Work {
 
     /// `Game_loop`'s probe for the shadow's ground, taken before this tick's
     /// part 0 is composed.
-    fn latch_kage_probe(&mut self, angle: u16) {
+    pub(crate) fn latch_kage_probe(&mut self, angle: u16) {
         let turn = rot_matrix([0, angle as i16, 0]);
         let ofs = i32::from(self.kage_ofs);
         self.kage_probe = self.kage_pos().map(|at| {
@@ -17285,6 +17285,9 @@ mod tests {
         move_parts(&mut work, [100, 0, 0], 0x400);
         assert_eq!(work.parts[1].unwrap().t, [400, -900, 0]);
         assert_eq!(work.drawn_turn, Some(rot_matrix([0, 0x400, 0])));
+        // So does part 0, which the shadow is under.
+        assert_eq!(work.root, work.parts[0]);
+        assert_eq!(work.root.unwrap().m, rot_matrix([0, 0x400, 0]));
         // A push after that goes on from there.
         move_parts(&mut work, [150, 0, 20], 0x400);
         assert_eq!(work.parts[1].unwrap().t, [450, -900, 20]);
