@@ -3,17 +3,17 @@
 590
 600 option
 604
-645 down
-649
-665 down
-669
-685 confirm
-689
-715 left
-719
-780 cancel
-784
-815 cancel
-819
-890 up
-950
+650 down
+654
+680 down
+684
+710 confirm
+714
+750 left
+754
+850 cancel
+854
+890 cancel
+894
+1000 up
+1060

@@ -25,7 +25,7 @@ room = "200"
 input = "mono_option_200.txt"
 input_shift = 344
 input_drop_early = true
-ticks = 990
+ticks = 1100
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,fgstat,gm,opt,esp,spe"
 setup = { pos = [-12909, -1800, -23231], angle = 3141, health = 200, rnd = 6114, camera = 0 }
 requires = ["snd has 2:17"]
