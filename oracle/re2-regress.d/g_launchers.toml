@@ -89,4 +89,6 @@ expect = "match"
 requires = ["zm0.r1 == 11", "zm0.life < 0", "zm0.r0 == 3"]
 frames = [344, 2299]
 frame_stride = 8
+# G3 half out of the view, its parts by their own places: 0.07 measured, 0.11 by the body's
+frame_windows = [[1182, 1188, 0.09]]
 record = "--start claire --warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000 --equip 11 --give 0:11:200 --give 1:3:13"

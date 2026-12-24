@@ -39,14 +39,14 @@ local EYE <const> = 15
 local EYE_STEP <const> = 16
 local EYE_COUNT <const> = 17
 -- Routine 11's (room 219's landing): part 0x12's `Timer0` to `Timer3` and
--- `Size_x` (`FUN_0048d4a0`), and the dropped part 0x11's height (its
--- `Workm`'s `t[1]`) and its morph's two weights. The init doesn't clear them.
+-- `Size_x` (`FUN_0048d4a0`), which the init doesn't clear, and the dropped
+-- part 0x11's turn (`Cdir_x`) and its morph's two weights.
 local SPRAY_T0 <const> = 18
 local SPRAY_T1 <const> = 19
 local SPRAY_T2 <const> = 20
 local SPRAY_T3 <const> = 21
 local SPRAY_SIZE <const> = 22
-local DROP_Y <const> = 23
+local DROP_TURN <const> = 23
 local DROP_W3 <const> = 24
 local DROP_W4 <const> = 25
 -- The first weights (`pSa_dat_head`'s words at 3) of parts 1, 2, 4 and 5,
@@ -64,8 +64,26 @@ local PULSE_W4 <const> = 31
 
 -- Part 4, the eye.
 local EYE_PART <const> = 4
+
+-- The arm, and the part, never drawn, whose mesh is the arm before it grows.
+local ARM <const> = 6
+local SPARE_ARM <const> = 0x10
 -- Part 0x12, hung on `enemy_work[0]`'s part 8, which room 219's landing sprays.
 local SPRAY_PART <const> = 0x12
+-- Part 0x11, which hangs on the arm until room 219's landing drops it.
+local DROP_PART <const> = 0x11
+
+-- Part 0x11 on the arm, at its `Pos_x` to `_z` (`+0xb98`), turned by its
+-- `Cdir_x` (`+0xbd4`).
+local function hang_drop(e)
+    e:hang_own_part(DROP_PART, ARM, 0xC, 0x86, 0x1E, e:var(DROP_TURN), 0, 0)
+end
+
+-- Its `Size_z` up by `by`.
+local function deepen_drop(e, by)
+    local x, y, z = e:part_size(DROP_PART)
+    e:set_part_size(DROP_PART, x, y, z + by)
+end
 
 -- The init's life: normal, with `fg_system`'s `0x20`, and in hard mode.
 local LIFE <const> = 500
@@ -179,7 +197,7 @@ local function init(e)
     -- and parts 0x11 and 0x12 are out of play (`Be_flg` 0, `0x48a73a` and
     -- `0x48a79b`), which only `Type` 2 and 5 change below.
     e:set_unseen_parts(e:unseen_parts() | 1 << 0x10)
-    e:set_hidden_parts(e:hidden_parts() | 1 << 0x11 | 1 << SPRAY_PART)
+    e:set_hidden_parts(e:hidden_parts() | 1 << DROP_PART | 1 << SPRAY_PART)
     local kind = e:kind()
     local low = kind & 0xFFF
     if low == 1 then
@@ -197,6 +215,9 @@ local function init(e)
     -- The parts start smaller (`Size_x` to `_z` 0xc28, 0xeb8 and 0xc28) and
     -- grow in the scene; arklay draws them at their own size.
     e:set_parts0_y(0xEB8)
+    -- The arm (part 6) and the spare part 0x10, which isn't drawn, have each
+    -- other's meshes until routine 10's arm grows.
+    e:draw_mesh(ARM, SPARE_ARM)
     -- Parts 1, 2, 4 (with `FUN_004e0070`, every part by 4's) and 5 on their
     -- first weights, 0x1000, and 4's second 0.
     for _, index in ipairs({ W1, W2, W4, W5 }) do
@@ -214,7 +235,7 @@ local function init(e)
         e:set_hidden_parts(e:hidden_parts() & ~(1 << SPRAY_PART))
     end
     if low == 2 then
-        e:set_hidden_parts(e:hidden_parts() & ~(1 << 0x11))
+        e:set_hidden_parts(e:hidden_parts() & ~(1 << DROP_PART))
         e:set_unseen_parts(e:unseen_parts() | 1 << SPRAY_PART)
     end
     -- With `enemy_work[0]` in play, part 0x12 hangs on its part 8 (`+0xcac`
@@ -234,8 +255,13 @@ local function init(e)
     -- Room 219's landing (`Type` 2): routine 11 (`START`) starts on clip 20,
     -- played once from its start (the word write of `Move_no` clears
     -- `Move_cnt`, `Hokan_flg` and `Mplay_flg`), with `Timer3` 0. The part
-    -- the landing drops isn't drawn.
+    -- the landing drops hangs on the arm, turned back by 200 and with no
+    -- depth yet (`Size_z` 0, which `Be_flg`'s `0x400` has the draw read).
     if low == 2 then
+        e:set_var(DROP_TURN, -200)
+        hang_drop(e)
+        e:set_part_size(DROP_PART, 0x1000, 0x1000, 0)
+        e:size_parts(0x400, 1 << DROP_PART, true)
         e:set_timer(3, 0)
         e:clip(0x14, 0, 0)
         e:joint(0x100)
@@ -273,7 +299,7 @@ local SCENE_BLOOD <const> = {
 -- 14 until the room's event raises `Sce_free0`'s bit 0, plays clip 18, holds
 -- clip 15's first frame for 90 ticks, plays it, holds clip 19's first frame
 -- for 90 ticks and plays it, and goes on to routine 1. What it does to its
--- parts (their growth, its arm's model, the eye's texture) isn't drawn.
+-- parts' sizes and to the eye's texture isn't drawn.
 local function scene(e)
     local sub = e:routine(2)
     -- Until it changes, parts 1 and 2 swell by `BYTE_0052a350`.
@@ -310,6 +336,9 @@ local function scene(e)
             e:set_timer(2, 1)
         end
         e:add_speed_xz()
+        if e:move_cnt() == 0x76 then
+            e:draw_mesh(ARM, ARM)
+        end
     elseif sub == 3 then
         local was_zero, now = timer0_down(e)
         if was_zero then
@@ -500,7 +529,6 @@ local AGAIN_AT <const> = { [0] = 0x2E, 0x1E }
 local HIT_NEAR <const> = { 0x1F4, 0x183, 0 }
 local HIT_FAR <const> = { 0x44C, 0x183, 0 }
 local WALL <const> = { 0x320, 0x183, 0 }
-local ARM <const> = 6
 
 -- A point along part 6 as `FUN_00490060` composes it, on this tick's pose,
 -- facing and place.
@@ -1488,11 +1516,7 @@ local function dying(e)
     death(e)
 end
 
--- The parts routine 11 morphs, by `pSa_dat_head`'s words at 3 and 4.
-local DROP_PART <const> = 0x11
-local DROP_PARENT <const> = 6
-local DROP_AT <const> = { 0xC, 0x86, 0x1E }
-
+-- The part routine 11 morphs, by `pSa_dat_head`'s words at 3 and 4.
 local function drop_morph(e)
     e:morph(DROP_PART, i16(e:var(DROP_W3)), i16(e:var(DROP_W4)))
 end
@@ -1625,13 +1649,12 @@ end
 -- script drives through `Sce_free0`. It holds clip 20's first frame until
 -- bit 0 (with `Spd_x` at `Timer2 >> 2`, which nothing adds), plays the clip
 -- once, shakes part 0x11
--- loose and drops it (it falls from where it was last drawn and bounces four
--- times on the floor, 0, or 0x96 below where it hung while slot 0 isn't Ben,
--- id 0x44), then holds clip 1, nodding part 0x11, and plays it while bit 2.
+-- loose and drops it (it falls from as high as it was last drawn, over Ben,
+-- and bounces four times on the floor at 0; or from 2000 higher elsewhere, on
+-- a floor at 0x96, while slot 0 isn't Ben, id 0x44), then holds clip 1, nodding part 0x11, and plays it while bit 2.
 -- Bits 1 and 8 shrink and swell the eye (part 4); 0x20, 0x40 and 0x80 move
 -- its pupil (`Em30_me_yoko_a`, `Em30_me_tate_d`), which isn't drawn. Every
--- tick ends with part 0x12 (`FUN_0048d4a0`). The dropped part's own matrix,
--- its turn and its width aren't drawn.
+-- tick ends with part 0x12 (`FUN_0048d4a0`).
 local function landing(e)
     local sub = e:routine(2)
     local free = e:sce_free(0)
@@ -1657,6 +1680,7 @@ local function landing(e)
         if e:joint(0x100) then
             e:set_routine(2, 3)
         end
+        deepen_drop(e, 0x199)
         local shake = e:timer(3)
         e:set_var(DROP_W3, i16(0x1000 - shake * 0x1000))
         e:set_var(DROP_W4, i16(shake * 0x1000))
@@ -1684,7 +1708,9 @@ local function landing(e)
     elseif sub == 5 then
         if i16(e:timer(0)) < 0x10 then
             e:set_var(DROP_W3, i16(e:var(DROP_W3) + 0x100))
+            deepen_drop(e, -0x14)
         else
+            deepen_drop(e, 0x14)
             e:set_var(DROP_W3, i16(e:var(DROP_W3) - 0x200))
         end
         drop_morph(e)
@@ -1700,16 +1726,19 @@ local function landing(e)
     elseif sub == 6 then
         e:set_var(DROP_W4, i16(e:var(DROP_W4) + 0x100))
         drop_morph(e)
+        e:set_var(DROP_TURN, i16(e:var(DROP_TURN) + e:timer(1)))
+        hang_drop(e)
         e:set_timer(1, e:timer(1) + 3)
         if i16(e:timer(0)) < 5 then
             e:set_timer(1, e:timer(1) - 6)
         end
         if timer0_down(e) then
-            -- The part comes loose where the last draw left it: the init
-            -- hangs it on part 6, the arm, at (0xc, 0x86, 0x1e) (its `Pos_x`
-            -- to `_z` and `pOya_parts`, `+0xb98` to `+0xc00`).
-            local _, y = e:drawn_part_point(DROP_PARENT, DROP_AT[1], DROP_AT[2], DROP_AT[3])
-            e:set_var(DROP_Y, y or 0)
+            -- The part comes loose as high as the last draw left it, turned on
+            -- from there, over Ben or where he isn't, and is drawn by its own
+            -- place from now on (`Be_flg |= 0x8040`).
+            local _, y = e:loose_part(DROP_PART)
+            e:spin_loose_part(DROP_PART, 600, 0, 0x400, false)
+            e:view_parts_alone(1 << DROP_PART)
             local hung = e:slot_id(0) ~= 0x44
             e:set_timer(3, hung and 1 or 0)
             e:set_routine(2, 7)
@@ -1717,13 +1746,17 @@ local function landing(e)
             e:set_timer(2, 3)
             e:clip(0, 0, 0x1F)
             if hung then
-                e:set_var(DROP_Y, e:var(DROP_Y) - 2000)
+                e:move_loose_part(DROP_PART, -0x3543, y - 2000, -0x4450)
+            else
+                e:move_loose_part(DROP_PART, -0x51BA, y, -0x61BC)
             end
         end
     elseif sub == 7 then
         e:joint(0x80)
+        e:spin_loose_part(DROP_PART, i16(e:timer(1)), 0, 0, true)
         e:set_timer(1, e:timer(1) - 2)
-        local y = e:var(DROP_Y) + i16(e:timer(0))
+        local x, y, z = e:loose_part(DROP_PART)
+        y = y + i16(e:timer(0))
         e:set_timer(0, e:timer(0) + 9)
         local floor = e:timer(3) ~= 0 and 0x96 or 0
         if y > floor then
@@ -1740,7 +1773,7 @@ local function landing(e)
             end
             e:set_var(DROP_W4, i16(e:var(DROP_W4) - 0x100))
         end
-        e:set_var(DROP_Y, y)
+        e:move_loose_part(DROP_PART, x, y, z)
         e:set_var(DROP_W4, i16(e:var(DROP_W4) - 0x100))
         drop_morph(e)
         e:set_speed_x(-20)

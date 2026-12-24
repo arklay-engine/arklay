@@ -96,6 +96,8 @@ expect = "match"
 requires = ["zm0.r1 == 7", "zm0.r2 == 2", "p.hp < 2000"]
 frames = [344, 1699]
 frame_stride = 8
+# G3 at the edge of the view, its parts by their own places: 0.10 measured, 0.13 by the body's
+frame_windows = [[888, 944, 0.11]]
 record = "--warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000"
 
 # as g3_leap_509, as Claire
@@ -114,4 +116,6 @@ expect = "match"
 requires = ["zm0.r1 == 7", "zm0.r2 == 2", "p.hp < 2000"]
 frames = [344, 1699]
 frame_stride = 8
+# The same as Claire: 0.08 measured, 0.12 by the body's
+frame_windows = [[888, 944, 0.1]]
 record = "--start claire --warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000"

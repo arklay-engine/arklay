@@ -76,7 +76,7 @@ record = "--start claire --warp 309:-8900:-5400:-14500:3072:0 --flag 1:1 --flag 
 
 # As Leon with Ben's cell open (3:67) and G about (4:55): the script drops the player in and Ben's death starts. G1 (slot 1)
 # is its Type 4, which goes by the script's Sce_free0 (routine 13's Routine_2 0 to 6, from 519 to 703).
-# The frames differ most at 544, on G1's arm in front of the camera: the original leaves it out by its own place (#1247)
+# G1's arm has part 0x10's mesh, the small one: at 544 and from 656 to 672 the whole arm would cover Ben (5.8 and 1.7)
 [[run]]
 name = "g1_ben_219"
 room = "219"
@@ -90,6 +90,8 @@ expect = "match"
 requires = ["zm1.r1 == 13", "zm1.r2 == 6"]
 frames = [344, 1099]
 frame_stride = 8
+frame_max_mean = 0.8
+frame_windows = [[544, 544, 0.7], [656, 672, 1.3]]
 record = "--warp 219:1624:0:-22023:1981:1 --flag 1:1 --flag 3:67 --flag 4:55 --life 200"
 
 # As g1_second_303, with its effects: the first lunge strikes the wall (497) and throws four sparks off it

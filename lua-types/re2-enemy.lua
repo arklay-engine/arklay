@@ -2003,6 +2003,15 @@ function Re2EnemyApi:move_loose_part(part, x, y, z) end
 ---@param on integer
 function Re2EnemyApi:turn_loose_part(part, on) end
 
+---Turn a part `e:loose_part` took off on from how it is turned now. It stays
+---where it is.
+---@param part integer
+---@param rx integer Each truncated to 16 bits.
+---@param ry integer
+---@param rz integer
+---@param room boolean About the room's axes (`MulMatrix2`), and not the part's own (`MulMatrix`).
+function Re2EnemyApi:spin_loose_part(part, rx, ry, rz, room) end
+
 ---Give a part `e:loose_part` took off back to the skeleton (`Be_flg &=
 ---~0x40`): the next draw places it, and the parts under it, as before.
 ---@param part integer
@@ -2174,15 +2183,18 @@ function Re2EnemyApi:set_part_size(part, x, y, z) end
 ---@param on boolean
 function Re2EnemyApi:size_parts(flag, parts, on) end
 
----Hang `part` (off the skeleton) on this body's own part `on`, unturned, at a
----place there: the draw composes it from then on, after the parts hung
+---Hang `part` (off the skeleton) on this body's own part `on`, at a place and
+---a turn there: the draw composes it from then on, after the parts hung
 ---before it, and an effect on `part` starts there. Hanging it again moves it.
 ---@param part integer
 ---@param on integer The part it hangs on: one of the skeleton's, or one hung before it.
 ---@param x integer Its place on that part.
 ---@param y integer
 ---@param z integer
-function Re2EnemyApi:hang_own_part(part, on, x, y, z) end
+---@param rx? integer Its turn there: none without them.
+---@param ry? integer
+---@param rz? integer
+function Re2EnemyApi:hang_own_part(part, on, x, y, z, rx, ry, rz) end
 
 ---`Ck_em_id(work, 0, id, 0)`: how many other bodies in play have an id.
 ---@param id integer

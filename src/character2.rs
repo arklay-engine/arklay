@@ -3936,6 +3936,72 @@ pub(crate) mod tests {
         }
     }
 
+    /// The part G1's landing drops, through the script's own calls: the init
+    /// hangs it on the arm with a turn (`0x48a540`); as `Timer0` runs out it
+    /// comes loose from the last draw's `Workm`, turned on about its own axes
+    /// (`MulMatrix`), and each tick after turns it on about the room's
+    /// (`MulMatrix2`) by `Timer1` and moves it down by `Timer0` (`0x48ccb0`).
+    #[test]
+    fn g1s_landing_hangs_a_part_and_drops_it() {
+        use crate::player2::{mul_matrix, rot_matrix};
+        use crate::zombie2::{G1_ID, OwnHung, Zombie};
+        let model = posable_model();
+        let mut writer = crate::pack::PackWriter::new();
+        let script = include_bytes!("../games/re2/enemy/30/enemy.lua");
+        let path = "enemy/30/enemy.lua";
+        writer.add(path, script.to_vec()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut lua = crate::enemy::LuaEnemyHost::new();
+        let mut body = sherry(0);
+        body.id = G1_ID;
+        body.model = G1_ID;
+        body.partner = None;
+        body.work.kind = 2;
+        body.body.angle = 0x400;
+        let mut zombie = Zombie::default();
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![None; 2];
+        let room = RoomState::default();
+        let mut tick = |body: &mut Character, zombie: &mut Zombie| {
+            let (game, lua) = (&mut game, Some(&mut lua));
+            let _ = run_zombie(
+                game, &room, &pack, lua, body, zombie, 1, &model, false, false,
+            );
+        };
+        tick(&mut body, &mut zombie);
+        assert_eq!(body.work.routine[1], 11);
+        let hung = OwnHung {
+            part: 0x11,
+            on: 6,
+            at: [0xC, 0x86, 0x1E],
+            turn: [-200, 0, 0],
+        };
+        assert_eq!(zombie.own_hung, [hung]);
+        let drawn = zombie.drawn_part(0x11).unwrap();
+        let arm = zombie.drawn_part(6).unwrap();
+        assert_eq!(drawn.m, mul_matrix(&arm.m, &rot_matrix(hung.turn)));
+        assert!(zombie.loose.is_empty());
+
+        body.work.routine = [1, 11, 6, 0];
+        zombie.timers = (0, 20, 0, 0);
+        tick(&mut body, &mut zombie);
+        assert_eq!(body.work.routine[2], 7);
+        assert_eq!(zombie.own_hung[0].turn, [-180, 0, 0]);
+        let [loose] = zombie.loose[..] else {
+            panic!("the part isn't loose");
+        };
+        let m = mul_matrix(&drawn.m, &rot_matrix([600, 0, 0x400]));
+        assert_eq!((loose.part, loose.matrix.m), (0x11, m));
+        assert_eq!(loose.matrix.t, [-0x3543, drawn.t[1] - 2000, -0x4450]);
+
+        tick(&mut body, &mut zombie);
+        // `Timer1` is 20, 3 more and, below `Timer0` 5, 6 less.
+        let on = mul_matrix(&rot_matrix([17, 0, 0]), &m);
+        assert_ne!(on, mul_matrix(&m, &rot_matrix([17, 0, 0])));
+        assert_eq!(zombie.loose[0].matrix.m, on);
+        assert_eq!(zombie.loose[0].matrix.t[1], drawn.t[1] - 2000 + 30);
+    }
+
     /// `Em_36`'s tick with its own script: nothing while the room is stopped;
     /// otherwise `Damage_cnt` counts down, the script runs and `Oba_set_ofs`
     /// puts the box 2000 behind the body and 1500 up. What the script writes
@@ -3987,7 +4053,11 @@ pub(crate) mod tests {
         // The parts `Em36_Init` takes off the skeleton and hangs on the
         // body's own: the core on part 0, and its three on the core.
         assert_eq!(
-            zombie.own_hung,
+            zombie
+                .own_hung
+                .iter()
+                .map(|hung| (hung.part, hung.on, hung.at))
+                .collect::<Vec<_>>(),
             [
                 (2, 0, [0x708, 0x1194, 0]),
                 (3, 0, [800, 500, 0]),

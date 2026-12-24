@@ -1086,6 +1086,16 @@ impl UserData for Api {
             e.em().turn_loose_part(part, on);
             Ok(())
         });
+        // `MulMatrix`, or `MulMatrix2` with `room`, of a loose part's `Workm`
+        // and `RotMatrix` of the angles.
+        methods.add_method_mut(
+            "spin_loose_part",
+            |_, e, (part, x, y, z, room): (usize, i64, i64, i64, bool)| {
+                let turn = [x, y, z].map(|axis| axis as i16);
+                e.em().z.spin_loose(part, turn, room);
+                Ok(())
+            },
+        );
         // `Be_flg &= ~0x40` on a part: the skeleton places it again.
         methods.add_method_mut("join_part", |_, e, part: usize| {
             e.em().z.join_loose(part);
@@ -2059,15 +2069,22 @@ impl UserData for Api {
             Ok(())
         });
         // Hang `part` (off the skeleton) on this body's own part `on` at
-        // (x, y, z) there, unturned: the draw composes it from then on,
-        // after the parts hung before it.
+        // (x, y, z) there, turned by the angles after them (none without):
+        // the draw composes it from then on, after the parts hung before it.
         methods.add_method_mut(
             "hang_own_part",
-            |_, e, (part, on, x, y, z): (u8, u8, i32, i32, i32)| {
+            |_, e, (part, on, x, y, z, turn): (u8, u8, i32, i32, i32, mlua::Variadic<i64>)| {
+                let mut turn = turn.iter().map(|&axis| axis as i16);
+                let new = super::OwnHung {
+                    part,
+                    on,
+                    at: [x, y, z],
+                    turn: std::array::from_fn(|_| turn.next().unwrap_or(0)),
+                };
                 let hung = &mut e.em().z.own_hung;
-                match hung.iter_mut().find(|(other, ..)| *other == part) {
-                    Some(entry) => *entry = (part, on, [x, y, z]),
-                    None => hung.push((part, on, [x, y, z])),
+                match hung.iter_mut().find(|other| other.part == part) {
+                    Some(entry) => *entry = new,
+                    None => hung.push(new),
                 }
                 Ok(())
             },
@@ -13615,6 +13632,14 @@ mod tests {
             function e:sca_struck() return false end
             function e:sca_info() return 0 end";
 
+        /// `FUN_00496a80` raises `Be_flg`'s 0x8000 on its 29 parts: each is
+        /// drawn by its own place.
+        #[test]
+        fn the_init_has_every_part_of_g3_drawn_by_its_own_place() {
+            let (_, log) = run(&g3(), BODY, 1, &["view_parts"]);
+            assert_eq!(log, [format!("view_parts_alone({})", 0x1FFF_FFFF)]);
+        }
+
         /// Every routine G3 starts (`FUN_00496c90`'s 1 to 9) moves it: one
         /// without a branch would leave it standing until it's killed.
         #[test]
@@ -14458,9 +14483,9 @@ mod tests {
         use super::smg_flame_tyrant_ivy::{eval, run};
 
         /// G1 on the stub, with `Timer0` to `Timer3` kept to their widths,
-        /// `Sce_free0` in `w.free`, the dropped part's last drawn height in
-        /// `w.drop_y` (where part 6 takes it: `(0xc, 0x86, 0x1e)` on the
-        /// arm) and slot 0's id in `w.slot0`.
+        /// `Sce_free0` in `w.free`, where the dropped part is in `w.drop`
+        /// (the last draw left it at `w.drop_y`), its size in `w.size` and
+        /// slot 0's id in `w.slot0`.
         pub(super) fn g1() -> String {
             format!(
                 "w.kind = w.kind or 2 w.hidden = w.hidden or 0 w.unseen = w.unseen or 0
@@ -14483,11 +14508,28 @@ mod tests {
                  end
                  function e:hidden_parts() return w.hidden end
                  function e:set_hidden_parts(v) w.hidden = v end
-                 function e:drawn_part_point(part, x, y, z)
-                     if part == 6 and x == 0xC and y == 0x86 and z == 0x1E then
-                         return 0, w.drop_y, 0
-                     end
+                 local function note(name, ...)
+                     local call = {{ ... }}
+                     for i = 1, #call do call[i] = tostring(call[i]) end
+                     LOG[#LOG + 1] = name .. '(' .. table.concat(call, ',') .. ')'
                  end
+                 function e:hang_own_part(...) note('hang_own_part', ...) end
+                 function e:size_parts(...) note('size_parts', ...) end
+                 function e:view_parts_alone(...) note('view_parts_alone', ...) end
+                 function e:spin_loose_part(...) note('spin_loose_part', ...) end
+                 function e:loose_part(part)
+                     w.drop = w.drop or {{ 0, w.drop_y or 0, 0 }}
+                     return w.drop[1], w.drop[2], w.drop[3], 0, 0, 0
+                 end
+                 function e:move_loose_part(part, x, y, z)
+                     w.drop = {{ x, y, z }}
+                     note('move_loose_part', part, x, y, z)
+                 end
+                 function e:part_size(part)
+                     w.size = w.size or {{ 0x1000, 0x1000, 0x1000 }}
+                     return table.unpack(w.size)
+                 end
+                 function e:set_part_size(part, x, y, z) w.size = {{ x, y, z }} end
                  function e:slot_id(slot) if slot == 0 then return w.slot0 end end
                  function e:slot_in_play(slot) return slot == 0 and w.slot0 ~= nil end
                  function e:set_speed_x(v) w.spd_x = v end
@@ -14591,10 +14633,73 @@ mod tests {
             assert_eq!(freed, (2, 1));
         }
 
-        /// Case 6's end and case 7: the part drops from where it was last
-        /// drawn, 30 down and 9 faster each tick, and its fourth bounce on the
-        /// floor (0 with Ben, id 0x44, in slot 0) starts clip 1 (case 8). From
-        /// -2400 that is 34 ticks, as in the original's `leon_a_112_219`.
+        /// The part the landing drops (0x11, `0x48a540` and `0x48ccb0`): it
+        /// hangs on the arm, turned back by 200, with no depth, drawn at its
+        /// size. Case 2 deepens it by 0x199 a tick, case 5 by 0x14 less and
+        /// then more, and case 6 turns it on by `Timer1`.
+        #[test]
+        fn the_landing_s_part_hangs_on_the_arm_and_grows() {
+            let drop = ["hang_own_part", "size_parts", "loose_part", "view_parts"];
+            let size = |lua: &mlua::Lua| eval::<Vec<i64>>(lua, "return w.size");
+            let (lua, log) = run(&g1(), "", 1, &drop);
+            assert_eq!(
+                log,
+                [
+                    "hang_own_part(17,6,12,134,30,-200,0,0)",
+                    "size_parts(1024,131072,true)",
+                ]
+            );
+            assert_eq!(size(&lua), [0x1000, 0x1000, 0]);
+            for kind in [0, 4] {
+                let (_, log) = run(&g1(), &format!("w.kind = {kind}"), 1, &drop);
+                assert!(log.is_empty(), "Type {kind}");
+            }
+            let deep = |sub: i64, timer: i64| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 11, {sub}, 0 }} w.timers[0] = {timer}
+                     w.size = {{ 0x1000, 0x1000, 500 }}"
+                );
+                size(&run(&g1(), &setup, 1, &[]).0)[2]
+            };
+            assert_eq!([deep(2, 0), deep(4, 0)], [500 + 0x199, 500]);
+            assert_eq!([deep(5, 0xF), deep(5, 0x10)], [500 - 0x14, 500 + 0x14]);
+            let setup = "w.r = { [0] = 1, 11, 6, 0 } w.timers[0] = 6 w.vars[23] = -200";
+            let (_, log) = run(&g1(), setup, 5, &drop);
+            // `Timer1` is 3 more each tick, and 3 less from `Timer0` 4.
+            let turns = [-200, -197, -191, -188, -188];
+            assert_eq!(
+                log,
+                turns.map(|turn| format!("hang_own_part(17,6,12,134,30,{turn},0,0)"))
+            );
+        }
+
+        /// Case 6's end and case 7: the part comes loose as high as the last
+        /// draw left it, over Ben, turned about its own axes, and from then on
+        /// is drawn by its own place (`Be_flg |= 0x8040`); each tick turns it
+        /// about the room's by `Timer1`.
+        #[test]
+        fn the_landing_s_part_comes_loose_turning() {
+            let setup = "w.r = { [0] = 1, 11, 6, 0 } w.drop_y = -2400 w.timers[1] = 7";
+            let calls = ["spin_loose_part", "view_parts_alone", "move_loose_part"];
+            let (_, log) = run(&g1(), &format!("{setup} w.slot0 = 0x44"), 2, &calls);
+            assert_eq!(
+                log,
+                [
+                    "spin_loose_part(17,600,0,1024,false)",
+                    "view_parts_alone(131072)",
+                    "move_loose_part(17,-20922,-2400,-25020)",
+                    "spin_loose_part(17,4,0,0,true)",
+                    "move_loose_part(17,-20922,-2370,-25020)",
+                ]
+            );
+            let (_, log) = run(&g1(), setup, 1, &["move_loose_part"]);
+            assert_eq!(log, ["move_loose_part(17,-13635,-4400,-17488)"], "no Ben");
+        }
+
+        /// Case 7: the part drops 30 down and 9 faster each tick, and its
+        /// fourth bounce on the floor (0 with Ben, id 0x44, in slot 0) starts
+        /// clip 1 (case 8). From -2400 that is 34 ticks, as in the original's
+        /// `leon_a_112_219`.
         #[test]
         fn the_dropped_part_bounces_four_times_before_clip_1() {
             let setup = "w.r = { [0] = 1, 11, 6, 0 } w.drop_y = -2400 w.slot0 = 0x44";
@@ -14605,7 +14710,7 @@ mod tests {
             let (lua, _) = run(&g1(), setup, 34, &[]);
             assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 7);
             let (lua, _) = run(&g1(), setup, 35, &[]);
-            let landed: (i64, i64, i64) = eval(&lua, "return w.r[2], w.clip, w.vars[23]");
+            let landed: (i64, i64, i64) = eval(&lua, "return w.r[2], w.clip, w.drop[2]");
             assert_eq!(landed, (8, 1, 0));
             // Without Ben it hangs 2000 higher and lands at 0x96, a tick later.
             let setup = "w.r = { [0] = 1, 11, 6, 0 } w.drop_y = -400";
@@ -14614,7 +14719,7 @@ mod tests {
                 7
             );
             let (lua, _) = run(&g1(), setup, 36, &[]);
-            let landed: (i64, i64) = eval(&lua, "return w.r[2], w.vars[23]");
+            let landed: (i64, i64) = eval(&lua, "return w.r[2], w.drop[2]");
             assert_eq!(landed, (8, 0x96));
         }
 
@@ -14740,6 +14845,28 @@ mod tests {
                 eval::<(i64, i64)>(&lua, "return w.vars[26], w.vars[27]"),
                 (3796, 3796)
             );
+        }
+
+        /// The init of every type but 1 and 3 swaps the arm's mesh with part
+        /// 0x10's (`0x48a540`), and the scene's clip 18 swaps them back at
+        /// its frame 0x76 (`0x48c625`).
+        #[test]
+        fn the_arm_has_the_spare_parts_mesh_until_the_scene_grows_it() {
+            for (low, swapped) in [(0, true), (1, false), (2, true), (3, false), (4, true)] {
+                let setup = format!("w.kind = 0x4000 | {low}");
+                let (_, log) = run(&g1(), &setup, 1, &["draw_mesh"]);
+                let swap: &[&str] = if swapped { &["draw_mesh(6,16)"] } else { &[] };
+                assert_eq!(log, swap, "Type {low}");
+            }
+            for (at, back) in [(0x75, false), (0x76, true), (0x77, false)] {
+                let setup = format!(
+                    "w.kind = 0x4000 w.r = {{ [0] = 1, 10, 2, 0 }}
+                     function e:move_cnt() return {at} end"
+                );
+                let (_, log) = run(&g1(), &setup, 1, &["draw_mesh"]);
+                let swap: &[&str] = if back { &["draw_mesh(6,6)"] } else { &[] };
+                assert_eq!(log, swap, "{at:#x}");
+            }
         }
 
         /// Sub 3 shakes part 2 from under 0x28 ticks left: `Timer2` (a
