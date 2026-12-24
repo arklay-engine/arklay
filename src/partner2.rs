@@ -42,8 +42,8 @@ pub struct EnemyView {
     pub kind: u16,
     pub life: i16,
     pub pos: [i32; 3],
-    /// The part `+0x1C1` names, where the line of sight ends.
-    pub neck: Option<[i32; 3]>,
+    /// The part `Neck_no` (`+0x1C1`) names, where the line of sight ends.
+    pub neck: [i32; 3],
     /// `L_spl` (`+0x1F4`): its distance from her, with [`L_SPL_LISTED`].
     pub l_spl: u32,
     /// `Dir_spl` (`+0x1F8`): the way from it to her.
@@ -80,10 +80,7 @@ pub fn spl_enemy_ck(
         let d =
             crate::sca::square_root0(dz.wrapping_mul(dz).wrapping_add(dx.wrapping_mul(dx))) as u32;
         enemy.l_spl = d;
-        let seen = match (neck, enemy.neck) {
-            (Some(from), Some(to)) => !sca_ck_line(sca, from, to, SIGHT_MASK),
-            _ => false,
-        };
+        let seen = neck.is_some_and(|from| !sca_ck_line(sca, from, enemy.neck, SIGHT_MASK));
         if !seen || enemy.life < 0 {
             continue;
         }
@@ -2969,7 +2966,7 @@ mod tests {
             kind: 0,
             life: 100,
             pos,
-            neck: Some([pos[0], -1500, pos[2]]),
+            neck: [pos[0], -1500, pos[2]],
             l_spl: 0x1234,
             dir_spl: 7,
         }
@@ -3031,11 +3028,8 @@ mod tests {
         assert_eq!(cache, [5, 6, 7]);
         assert_eq!(enemies[0].l_spl, 0x1234);
         // With enemies but none seen, the cache is rewritten as unfound.
-        let mut unseen = vec![EnemyView {
-            neck: None,
-            ..enemy_at([1000, 0, 0])
-        }];
-        spl_enemy_ck(&mut unseen, 1, [0; 3], Some([0; 3]), &[], &mut cache);
+        let mut unseen = vec![enemy_at([1000, 0, 0])];
+        spl_enemy_ck(&mut unseen, 1, [0; 3], None, &[], &mut cache);
         assert_eq!(cache, [0xFFFF; 3]);
         assert_eq!(
             unseen[0].l_spl,
