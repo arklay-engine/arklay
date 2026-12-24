@@ -44,3 +44,56 @@ ignore = [
     # and 209's slot 5 from its load to its first `Root_ck` (55128): the original's work sits on memory arklay's model doesn't follow, -12016, -1 (oracle/re2-deviations.md, "What a zombie's slot held before")
     [54915, 55128, "zd"],
 ]
+
+# route_200_302 carried on to the Club Key and back up to the police station (#724, #255): Ada through 30B, 305 (its two
+# dogs shot) and 306 (the boxes, the water, the Club Key), her throw to Leon in 30B, then 302, 21A, 219, 216, 211, 20F,
+# 20B, 116, 109, 10A, 10F, 110, 112, 113 and 114 to 115's First Aid Spray and rounds, and out into 114. Its first
+# 75743 ticks are route_200_302's, so the frames are compared from there on.
+[[run]]
+name = "route_200_club"
+room = "new"
+offset = 0
+ticks = 91115
+setup_script = "route_200_spade.lua"
+input = "route_200_club.txt"
+voice_from_ref = true
+pace_from = "route_200_302"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,scene,om*,zm*,zp,zd,fgstat,fgitem,fgroom,fgcom,fgkey,movie,esp,spe,fguse,scv,atsce"
+keep_sound_3 = true
+frames = [75744, 91114]
+frame_stride = 32
+# 0.11 measured
+frame_max_mean = 0.2
+# Each room on its own, about 0.1 above what was measured.
+frame_windows = [
+    [75744, 77598, 0.19], # 30B
+    [77599, 78914, 0.19], # 305
+    [78915, 82371, 0.23], # 306
+    [82372, 82920, 0.21], # 305
+    [82921, 84503, 0.23], # 30B
+    [84504, 84894, 0.43], # 302
+    [84895, 85129, 0.22], # 21A
+    [85130, 85371, 0.18], # 219
+    [85372, 85685, 0.16], # 216
+    [85686, 86130, 0.2], # 211
+    [86131, 86508, 0.21], # 20F
+    [86509, 86816, 0.19], # 20B
+    [86817, 87385, 0.15], # 116
+    [87386, 87589, 0.16], # 109
+    [87590, 87764, 0.25], # 10A
+    [87765, 87964, 0.13], # 10F
+    [87965, 88534, 0.14], # 110
+    [88535, 89274, 0.22], # 112
+    [89275, 89696, 0.26], # 113
+    [89697, 89986, 0.16], # 114
+    [89987, 91022, 0.21], # 115
+    [91023, 91114, 0.13], # 114
+]
+# as the runner reads a trace's room: 305, 306 and 115 (`1:21`, its digits taken as hex)
+requires = ["room == 3:5", "room == 3:6", "room == 1:33"]
+expect = "match"
+record = ""
+ignore = [
+    # `zd`: route_200_302's, for the same cause (oracle/re2-deviations.md, "What a zombie's slot held before")
+    [482, 2751, "zd"], [8397, 8909, "zd"], [54915, 55128, "zd"],
+]

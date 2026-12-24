@@ -20442,7 +20442,7 @@ impl Re2Sounds {
         self.banks.load_core(pack, player);
         // `Snd_load_arms`: bare hands use the first bank.
         self.banks.load_arms(pack, weapon.max(1));
-        self.banks.unload(se2::Kind::Enemy);
+        self.banks.release_enemy();
         if let Some(enemy) = enemy {
             let reverb = pack
                 .read(&id.rdt_entry())
@@ -33813,6 +33813,20 @@ mod tests {
         session.finish_transition(&ex_pack);
         assert!(session.transition.is_none());
         assert!(session.holds_presented_frame());
+    }
+
+    /// A room whose enemies have no bank leaves the last one's table in
+    /// force ([`crate::se2::Banks::release_enemy`]).
+    #[test]
+    fn re2_a_room_without_an_enemy_bank_keeps_the_last_rooms_table() {
+        let pack = crate::se2::tests::one_slot_enemy_bank();
+        let mut sounds = Re2Sounds::default();
+        let mut enter = |room: &str, enemy| {
+            sounds.load(&pack, RoomId::parse(room).unwrap(), 0, 0, 1, enemy);
+            [1, 0xB].map(|slot| sounds.banks.volume(crate::se2::Kind::Enemy, slot))
+        };
+        assert_eq!(enter("1100", Some(0x2E)), [Some(64), None]);
+        assert_eq!(enter("1120", None), [Some(64), None]);
     }
 
     /// `WinMain`'s count on the play clock: 2 a frame in play, 1 under the

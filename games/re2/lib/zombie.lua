@@ -3113,7 +3113,8 @@ end
 -- `FUN_00455170`: begun again, as a script's `Type` asks. Like `Em10_Init`, it
 -- forgets a stagger (`At_obj_no`, 0x455210) and draws `At_sce_no` afresh
 -- (0x455235): room 114's zombie on Claire A, which `main_05` sends here as it
--- lets it go, staggers on its third handgun hit only by this draw.
+-- lets it go, staggers on its third handgun hit only by this draw. Every part
+-- ends at rest, whatever the clip's frame has: the next clip blends from there.
 local function mv_rise_again(e, v)
     e:routines(1, 0, 0, 0)
     e:set_damage_cnt(0)
@@ -3137,6 +3138,7 @@ local function mv_rise_again(e, v)
     end
     e:set_hidden_parts(1 << 0xF | 1 << 0x10)
     e:reset_parts()
+    e:rest_parts()
 end
 
 -- `FUN_00455620`: the vomit (`Esp_call` of kind 0xA on the head, part 8) and

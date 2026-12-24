@@ -1144,6 +1144,10 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("neck_flags", |_, e, ()| Ok(e.em().work().neck.flags));
+        methods.add_method_mut("rest_parts", |_, e, ()| {
+            e.em().mover.rest_parts();
+            Ok(())
+        });
         methods.add_method_mut("set_neck_flags", |_, e, flags: i64| {
             e.em().work().neck.flags = flags as _;
             Ok(())
@@ -2432,7 +2436,7 @@ impl UserData for Api {
             "turn_part",
             |_, e, (part, x, y, z): (usize, i64, i64, i64)| {
                 let by = [x as i16, y as i16, z as i16];
-                e.em().mover.player.anim.rotate_joints(vec![(part, by)]);
+                e.em().mover.turn_parts(vec![(part, by)]);
                 Ok(())
             },
         );
@@ -2479,12 +2483,9 @@ impl UserData for Api {
         // A part's own rotation this tick (`+0x68`).
         methods.add_method_mut("part_rot", |_, e, part: usize| {
             let em = e.em();
-            let (clips, keyframes) = em.mover.tick.banks.get(em.mover.work.bank);
             let r = em
                 .mover
-                .player
-                .anim
-                .pose_keyframe(clips, keyframes)
+                .pose()
                 .and_then(|pose| pose.rotations.get(part).copied())
                 .unwrap_or([0; 3]);
             Ok((r[0], r[1], r[2]))
@@ -4874,16 +4875,20 @@ mod tests {
              function e:set_var(i, v) w.vars[i] = v end
              function e:set_d_life(v) w.d_life = v end
              function e:kind() return 6 end
+             function e:joint_bank() w.posed = true return false end
+             function e:rest_parts() w.rested = w.posed end
              function e:rnd() w.drawn = w.drawn + 1 return DRAWS[w.drawn] or 0 end
              local zombie = (function() {library} end)()
              zombie.run(e, {{}})
-             R = {{ w.vars[3], w.vars[4], w.vars[11], w.d_life, w.vars[0], w.drawn }}"
+             R = {{ w.vars[3], w.vars[4], w.vars[11], w.d_life, w.vars[0], w.drawn,
+                 w.rested and 1 or 0 }}"
         ))
         .exec()
         .unwrap();
         let r: Vec<i64> = lua.globals().get("R").unwrap();
-        // 0x2B & 0xF + 0x10; the walk is clip 2 by the second draw's odd.
-        assert_eq!(r, [0, 0x1B, 0, 0xD, 2, 3]);
+        // 0x2B & 0xF + 0x10; the walk is clip 2 by the second draw's odd. Its
+        // parts end at rest, after the clip's frame.
+        assert_eq!(r, [0, 0x1B, 0, 0xD, 2, 3, 1]);
         // What the counter decides two Browning hits (15 each) later: with 1
         // left, the third staggers (`Em10Dm00`, its walk's clip 0); with 0 or
         // under, it knocks back (`Em10Dm01`, clip 4).

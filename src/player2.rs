@@ -371,8 +371,8 @@ fn jseq2_step(work: &mut Work, target: Option<&crate::model::Keyframe>, late: u1
     let fresh = parts.is_empty();
     parts.resize(target.rotations.len(), [[0; 3]; 3]);
     for (part, rotation) in parts.iter_mut().zip(&target.rotations) {
-        // A body with no matrices yet eases from the frame itself.
-        let last = if fresh { rot_matrix(*rotation) } else { *part };
+        // `PartsWork_link` leaves a new body's parts at rest.
+        let last = if fresh { rot_matrix([0; 3]) } else { *part };
         *part = jseq2_matrix(last, *rotation, blend.then_some(kept));
     }
 }
@@ -592,6 +592,15 @@ pub struct Work {
     /// vine's ends and Irons's arm as he dies are so, and what a script's
     /// `parts_set` gives the bit.
     pub own_view_parts: u32,
+    /// `Init_Parts_work` (`0x4C1500`) set the parts of a dead work taken
+    /// back, where `PartsWork_link` links a new one's: the root's `Old_z` is
+    /// its own z, not its height.
+    pub parts_restarted: bool,
+    /// `Set_enemy_work` made this body, whose parts stand at rest until its
+    /// first `J_seq`: it can be drawn before it has run.
+    pub spawned: bool,
+    /// What a script has turned those parts by before that `J_seq`.
+    pub rest_turns: Vec<(usize, [i16; 3])>,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
     /// `Sce_em_set` seeds it with the slot, and `Spl_Root_ck_sys` counts it
     /// down every tick, 7 again after 0. A script that makes the work a
@@ -1131,6 +1140,9 @@ pub struct Neck {
     /// `Em_28`'s turn: a third of the yaw on each of parts 2 to 4, not all of
     /// it on `joint`.
     pub thirds: bool,
+    /// The joint's rate and limit are 0, as `Mover::rest_parts` leaves them:
+    /// `Rot_neck_em` turns it no more.
+    pub fixed: bool,
     /// `joint`'s yaw is drawn as `Rot_neck_em_n`'s callers add it: a turn to
     /// the left is a unit short.
     pub folded: bool,
@@ -1286,6 +1298,35 @@ impl Work {
         let mut held = self.held_turns.iter();
         held.find(|&&(at, _)| usize::from(at) == part)
             .map(|&(_, m)| m)
+    }
+
+    /// The pose the parts of `anim`'s body have. One [`Self::spawned`] has
+    /// them at rest until its first `J_seq`: every turn 0 on the skeleton.
+    /// The drawing pass (`0x4C05C0`) can come before that (a nest's young in
+    /// a slot the slots' pass has gone by), and so can another work's read.
+    pub(crate) fn pose(&self, anim: &crate::anim::AnimPlayer, tick: &Tick) -> Option<Keyframe> {
+        if self.spawned && anim.unplayed() {
+            return Some(self.rest_pose(tick));
+        }
+        let (clips, keyframes) = tick.banks.get(self.bank);
+        anim.pose_keyframe(clips, keyframes)
+    }
+
+    /// The parts as `PartsWork_link` leaves them, and as they have been
+    /// turned since.
+    fn rest_pose(&self, tick: &Tick) -> Keyframe {
+        let relative = &tick.skeleton.relative;
+        let mut rotations = vec![[0i16; 3]; relative.len()];
+        for &(part, by) in &self.rest_turns {
+            if let Some(rotation) = rotations.get_mut(part) {
+                *rotation = std::array::from_fn(|axis| rotation[axis].wrapping_add(by[axis]));
+            }
+        }
+        Keyframe {
+            offset: relative.first().copied().unwrap_or_default(),
+            vertex: [0; 3],
+            rotations,
+        }
     }
 
     /// The root's height on `anim`'s pose, as `J_seq` scaled it
@@ -1673,6 +1714,9 @@ impl Default for Work {
             unseen_parts: 0,
             added_parts: 0,
             own_view_parts: 0,
+            parts_restarted: false,
+            spawned: false,
+            rest_turns: Vec::new(),
             root_turn: 0,
             parts_at: None,
             parts_angle: 0,
@@ -4008,13 +4052,9 @@ impl Mover<'_, '_> {
     /// ground, as `J_seq` leaves it: scaled by the body's height and blended
     /// ([`Work::root_height`]).
     pub(crate) fn root_y(&self) -> i32 {
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        self.player
-            .anim
-            .pose_keyframe(clips, keyframes)
-            .map_or(0, |pose| {
-                i32::from(self.work.root_height(&self.player.anim, pose.offset[1]))
-            })
+        self.pose().map_or(0, |pose| {
+            i32::from(self.work.root_height(&self.player.anim, pose.offset[1]))
+        })
     }
 
     /// `Rot_neck`: turn the head toward what `Plc_neck` asked for, or back to
@@ -4099,15 +4139,60 @@ impl Mover<'_, '_> {
         target: Option<[i32; 3]>,
     ) -> Option<i16> {
         let angle = self.player.angle as i16;
+        let fixed = self.work.neck.fixed;
         self.rot_joint_with(
             joint,
             from,
             old,
             target,
             angle,
-            NECK_RATES[0],
-            NECK_LIMITS[0],
+            if fixed { 0 } else { NECK_RATES[0] },
+            if fixed { 0 } else { NECK_LIMITS[0] },
         )
+    }
+
+    /// The pose the body's parts have ([`Work::pose`]).
+    pub(crate) fn pose(&self) -> Option<Keyframe> {
+        self.work.pose(&self.player.anim, self.tick)
+    }
+
+    /// Add to parts' own rotations (`+0x68`), which the next `J_seq`'s blend
+    /// starts from: at rest, on a new body that has played nothing.
+    pub(crate) fn turn_parts(&mut self, deltas: Vec<(usize, [i16; 3])>) {
+        if self.work.spawned && self.player.anim.unplayed() {
+            self.work.rest_turns.extend(deltas);
+        } else {
+            self.player.anim.rotate_joints(deltas);
+        }
+    }
+
+    /// A body that has played nothing yet has its parts as `PartsWork_link`
+    /// links them, every turn 0 on the skeleton: a first clip that blends
+    /// (`Em20_Init`'s `Hokan_flg` 0xF) starts from there.
+    fn rest_new_parts(&mut self) {
+        if self.work.hokan == 0 || self.player.anim.posed() {
+            return;
+        }
+        let mut rest = self.work.rest_pose(self.tick);
+        // The link writes the root's height to its `Old_z` too, which the
+        // blend reads as its last z, but not when it sets a dead work's again.
+        if !self.work.parts_restarted {
+            rest.offset[2] = rest.offset[1];
+        }
+        self.player.anim.set_applied_pose(Some(rest));
+    }
+
+    /// Every part back at rest, as `FUN_00455170` leaves a zombie's after its
+    /// `Joint_move`: `M` the identity, `Cdir` and `Free` 0. The root stays at
+    /// the frame's height, the next clip blends from here, and the neck's
+    /// rate and limit are gone.
+    pub(crate) fn rest_parts(&mut self) {
+        if let Some(mut pose) = self.pose() {
+            pose.rotations.fill([0; 3]);
+            self.player.anim.set_applied_pose(Some(pose));
+        }
+        self.work.neck.turn = [0; 2];
+        self.work.neck.fixed = true;
     }
 
     /// `Rot_neck_em` on `Neck_no` `joint`, given the work's direction and the
@@ -4143,8 +4228,7 @@ impl Mover<'_, '_> {
         if self.work.neck.flags & 1 != 0 {
             return;
         }
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        let pose = self.player.anim.pose_keyframe(clips, keyframes);
+        let pose = self.pose();
         let Some(bone) = pose.and_then(|pose| pose.rotations.get(joint).copied()) else {
             return;
         };
@@ -4176,8 +4260,7 @@ impl Mover<'_, '_> {
         rate: i32,
         limit: i32,
     ) -> Option<i16> {
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        let pose = self.player.anim.pose_keyframe(clips, keyframes)?;
+        let pose = self.pose()?;
         let bone = pose.rotations.get(joint).copied()?;
         let root = pose.rotations.first().copied()?;
         let bone = i32::from(bone[1]);
@@ -4269,8 +4352,7 @@ impl Mover<'_, '_> {
             };
             return;
         }
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        let Some(pose) = self.player.anim.pose_keyframe(clips, keyframes) else {
+        let Some(pose) = self.pose() else {
             return;
         };
         let (Some(bone), Some(root)) = (
@@ -4518,7 +4600,6 @@ impl Mover<'_, '_> {
     /// The current pose as each part's matrix on its parent's, from a root
     /// turned by `turn`, for [`PoseTree::compose`].
     pub(crate) fn pose_tree(&self, turn: [[i16; 3]; 3]) -> PoseTree {
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
         let skeleton = &self.tick.skeleton;
         let mut tree = PoseTree {
             root: Matrix {
@@ -4529,7 +4610,7 @@ impl Mover<'_, '_> {
             children: skeleton.children.clone(),
             hung: None,
         };
-        let Some(mut pose) = self.player.anim.pose_keyframe(clips, keyframes) else {
+        let Some(mut pose) = self.pose() else {
             tree.local.clear();
             return tree;
         };
@@ -4558,24 +4639,19 @@ impl Mover<'_, '_> {
     pub(crate) fn set_part_rotation(&mut self, part: usize, rotation: [i16; 3]) {
         if let Some(now) = self.posed_rotations().get(part) {
             let delta = std::array::from_fn(|axis| rotation[axis].wrapping_sub(now[axis]));
-            self.player.anim.rotate_joints(vec![(part, delta)]);
+            self.turn_parts(vec![(part, delta)]);
         }
     }
 
     /// The parts' own rotations on the current pose: `+0x68`, which
     /// `Rot_neck_em` puts back after it builds the neck's matrix.
     pub(crate) fn posed_rotations(&self) -> Vec<[i16; 3]> {
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        self.player
-            .anim
-            .pose_keyframe(clips, keyframes)
-            .map_or_else(Vec::new, |pose| pose.rotations)
+        self.pose().map_or_else(Vec::new, |pose| pose.rotations)
     }
 
     /// A part's `M`: its own rotation and its place under its parent.
     pub(crate) fn part_local(&self, part: usize) -> Option<Matrix> {
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        let pose = self.player.anim.pose_keyframe(clips, keyframes)?;
+        let pose = self.pose()?;
         Some(Matrix {
             m: self.part_rotation(part, *pose.rotations.get(part)?),
             t: self.relative(part)?.map(i32::from),
@@ -4602,8 +4678,7 @@ impl Mover<'_, '_> {
         let skeleton = &self.tick.skeleton;
         let count = skeleton.relative.len();
         parts.resize(count, None);
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        let Some(pose) = self.player.anim.pose_keyframe(clips, keyframes) else {
+        let Some(pose) = self.pose() else {
             return;
         };
         let mut parents = vec![None; count];
@@ -4649,8 +4724,7 @@ impl Mover<'_, '_> {
 
     /// [`Self::chain_matrix`] from a root turned by `turn`.
     fn chain_matrix_turned(&self, chain: &[usize], turn: [[i16; 3]; 3]) -> Option<Matrix> {
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        let pose = self.player.anim.pose_keyframe(clips, keyframes)?;
+        let pose = self.pose()?;
         let mut world = Matrix {
             m: turn,
             t: self.player.pos,
@@ -6724,6 +6798,7 @@ impl Mover<'_, '_> {
     pub(crate) fn joint_move_late_reversed(&mut self, late: u16, reverse: bool) -> bool {
         self.work.part0_y = None;
         self.work.neck.two_turned = false;
+        self.rest_new_parts();
         if let Some(turned) = &mut self.work.neck.joint_turned {
             *turned = [false; 2];
         }
@@ -6811,8 +6886,7 @@ impl Mover<'_, '_> {
     /// A part's `Be_flg` 0x200: raised, the part keeps the turn this tick's
     /// pose gives it until it is lowered ([`Work::held_turns`]).
     pub(crate) fn hold_part_turn(&mut self, part: usize, held: bool) {
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        let pose = self.player.anim.pose_keyframe(clips, keyframes);
+        let pose = self.pose();
         let rotation = pose.and_then(|pose| pose.rotations.get(part).copied());
         let own = rotation.map(|rotation| self.part_rotation(part, rotation));
         let turns = &mut self.work.held_turns;
@@ -6838,21 +6912,16 @@ impl Mover<'_, '_> {
     /// `J_seq` and then `Em_28`'s `RotMatrix` of parts 2 to 4 leave them
     /// before its death's `Joint_move2` (`FUN_0047b5b0`).
     pub(crate) fn start_jseq2_turned(&mut self) {
-        let (clips, keyframes) = self.tick.banks.get(self.work.bank);
-        let parts = self
-            .player
-            .anim
-            .pose_keyframe(clips, keyframes)
-            .map_or_else(Vec::new, |mut pose| {
-                self.work.neck.apply(&mut pose);
-                let turns = pose.rotations.into_iter().enumerate();
-                turns
-                    .map(|(part, rotation)| {
-                        let held = self.work.held_turn(part);
-                        held.unwrap_or_else(|| rot_matrix(rotation))
-                    })
-                    .collect()
-            });
+        let parts = self.pose().map_or_else(Vec::new, |mut pose| {
+            self.work.neck.apply(&mut pose);
+            let turns = pose.rotations.into_iter().enumerate();
+            turns
+                .map(|(part, rotation)| {
+                    let held = self.work.held_turn(part);
+                    held.unwrap_or_else(|| rot_matrix(rotation))
+                })
+                .collect()
+        });
         self.work.jseq2 = Some(parts);
     }
 
@@ -18140,6 +18209,107 @@ mod tests {
         assert_eq!(goto(0, 0x100, 0x30), 0x30);
         assert_eq!(goto(0x100, 0, 0x30), 0xD0);
         assert_eq!(goto(0xFF0, 0x10, 0x30), 0x10);
+    }
+
+    /// A new body's first clip blends from its parts at rest: a dog's init
+    /// plays its first frame with `Hokan_flg` 0xF (room 211's two dogs, whose
+    /// first blood falls from a pose still easing out of it).
+    #[test]
+    fn a_new_bodys_first_blend_starts_from_rest() {
+        let first = |hokan: u8, jseq2: bool, restarted: bool| {
+            let mut setup = Setup::new(0);
+            setup.work.parts_restarted = restarted;
+            for keyframe in &mut setup.keyframes {
+                keyframe.rotations = vec![[0x100; 3]; NECK_JOINT + 1];
+            }
+            setup.skeleton.relative = vec![[0; 3]; NECK_JOINT + 1];
+            setup.skeleton.relative[0] = [0, -1600, 0];
+            for keyframe in &mut setup.keyframes {
+                keyframe.offset = [0, -1600, 0];
+            }
+            setup.player.anim.set_applied_pose(None);
+            setup.work.hokan = hokan;
+            setup.work.jseq2 = jseq2.then(Vec::new);
+            setup.with_mover(|mover| {
+                mover.joint_move_late_reversed(0x100, false);
+                let (clips, keyframes) = mover.tick.banks.get(mover.work.bank);
+                let pose = mover.player.anim.pose_keyframe(clips, keyframes).unwrap();
+                ((pose.rotations[1], pose.offset), mover.work.jseq2.take())
+            })
+        };
+        // The root starts as far to the side as it stands high.
+        assert_eq!(first(0xF, false, false).0, ([0x10; 3], [0, -1600, -1500]));
+        // A dead work's, set again, starts on its own z.
+        assert_eq!(first(0xF, false, true).0, ([0x10; 3], [0, -1600, 0]));
+        assert_eq!(first(0, false, false).0, ([0x100; 3], [0, -1600, 0]));
+        let matrix = |hokan| first(hokan, true, false).1.unwrap()[1];
+        let rest = rot_matrix([0; 3]);
+        assert_eq!(matrix(0xF), jseq2_matrix(rest, [0x100; 3], Some(0xF00)));
+        assert_eq!(matrix(0), jseq2_matrix(rest, [0x100; 3], None));
+    }
+
+    /// A part turned on a body made in play that has played nothing: it is
+    /// posed so, and the first blend starts from there.
+    #[test]
+    fn a_new_bodys_turned_part_blends_from_its_turn() {
+        let mut setup = Setup::new(0);
+        for keyframe in &mut setup.keyframes {
+            keyframe.rotations = vec![[0x100; 3]; NECK_JOINT + 1];
+            keyframe.offset = [0, -1600, 0];
+        }
+        setup.skeleton.relative = vec![[0; 3]; NECK_JOINT + 1];
+        setup.skeleton.relative[0] = [0, -1500, 0];
+        setup.player.anim.set_applied_pose(None);
+        setup.work.spawned = true;
+        setup.work.hokan = 0xF;
+        let (rest, blended) = setup.with_mover(|mover| {
+            mover.set_part_rotation(1, [0x40, 0, 0]);
+            mover.set_part_rotation(1, [0x20, 0, 0]);
+            let rest = mover.pose().unwrap();
+            mover.joint_move_late_reversed(0x100, false);
+            (rest, mover.pose().unwrap())
+        });
+        assert_eq!(rest.offset, [0, -1500, 0]);
+        assert_eq!(rest.rotations[1], [0x20, 0, 0]);
+        assert_eq!(rest.rotations[2], [0; 3]);
+        assert_eq!(blended.rotations[1], [0x2E, 0x10, 0x10]);
+    }
+
+    /// `FUN_00455170` puts a zombie's parts at rest over the frame its
+    /// `Joint_move` played: the next clip blends from there, and the head
+    /// turns no more (room 100's opening sends four of them there).
+    #[test]
+    fn parts_at_rest_blend_into_the_next_clip_with_the_head_still() {
+        let mut setup = Setup::new(0);
+        for keyframe in &mut setup.keyframes {
+            keyframe.rotations = vec![[0x100; 3]; NECK_JOINT + 1];
+        }
+        setup.skeleton.relative = vec![[0; 3]; NECK_JOINT + 1];
+        setup.work.hokan = 0;
+        setup.work.neck.turn = [0x80, 0];
+        let ahead = Some([5000, 0, 5000]);
+        let (rest, blended, turn) = setup.with_mover(|mover| {
+            mover.joint_move_late_reversed(0x100, false);
+            mover.rest_parts();
+            let (clips, keyframes) = mover.tick.banks.get(mover.work.bank);
+            let rest = mover.player.anim.pose_keyframe(clips, keyframes).unwrap();
+            mover.rot_neck_em(ahead, Some([0; 3]));
+            let turn = mover.work.neck.turn[0];
+            mover.work.hokan = 0xF;
+            mover.joint_move_late_reversed(0x100, false);
+            let blended = mover.player.anim.pose_keyframe(clips, keyframes).unwrap();
+            (rest, blended, turn)
+        });
+        assert!(rest.rotations.iter().all(|turn| *turn == [0; 3]));
+        assert_eq!(turn, 0);
+        // A sixteenth of the way to the clip's frame.
+        assert_eq!(blended.rotations[1], [0x10; 3]);
+        setup.work.neck.fixed = false;
+        let turned = setup.with_mover(|mover| {
+            mover.rot_neck_em(ahead, Some([0; 3]));
+            mover.work.neck.turn[0]
+        });
+        assert_ne!(turned, 0);
     }
 
     /// `Goto00` (`0x4B23C0`) and `Goto01` take only the error to twelve

@@ -837,6 +837,16 @@ impl AnimPlayer {
         self.applied.borrow().clone()
     }
 
+    /// Whether any clip has posed the body yet.
+    pub(crate) fn posed(&self) -> bool {
+        self.applied.borrow().is_some()
+    }
+
+    /// Whether no frame has been played on the body yet.
+    pub(crate) fn unplayed(&self) -> bool {
+        !self.posed() && self.pending_pose.borrow().is_empty()
+    }
+
     /// Store the pose on screen for the custom clock. The standard clock's
     /// pending blend queue names keyframes of a clip it is not playing here,
     /// so it is cleared with the store.
@@ -844,9 +854,13 @@ impl AnimPlayer {
         self.pending_pose.borrow_mut().clear();
         // The original keeps `+0x38` through a pose set from outside
         // `J_seq`, so a blend after one would start from that; this
-        // falls back to the new pose's height, scaled. Only the custom clock
-        // (`enemy::custom_anim`) sets a pose, and no body it drives has a
-        // height scale, so the difference can't arise.
+        // falls back to the new pose's height, scaled. No body the custom
+        // clock (`enemy::custom_anim`) drives has a height scale. RE 2's
+        // bodies that have one (some zombies and scene characters, G1 in its
+        // scene and G4 as it dies) are set a pose only at rest:
+        // `Mover::rest_parts` runs over a clip that played with no blend,
+        // whose height the two agree on, and `Mover::rest_new_parts` only
+        // before a first clip that blends, which none of theirs does.
         self.scaled_y.set(None);
         self.posed_scale.set(None);
         *self.applied.borrow_mut() = pose;
