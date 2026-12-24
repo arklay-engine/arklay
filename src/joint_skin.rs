@@ -377,6 +377,13 @@ impl Skin {
         }
     }
 
+    /// Whether the room's mirror shows the skin of the character of enemy id
+    /// `id` wherever the character is: `Aida_Jh_move` and `Leon_Jh_move` draw
+    /// it there themselves. The other skins' functions never do.
+    pub fn has_mirror_pass(id: u8) -> bool {
+        matches!(id, 0x41 | 0x43 | 0x5A)
+    }
+
     /// The skin's part, as a bit of a character's part masks.
     pub fn part_bit(&self) -> u32 {
         1 << self.part

@@ -937,6 +937,9 @@ impl Target {
     }
 }
 
+/// Whether a mirror shows a place ([`mirror_shows`]).
+pub type Shows<'a> = &'a dyn Fn([i32; 3]) -> bool;
+
 /// `Mirror_in_view` (`0x4C5570`): whether the mirror shows `at` from a cut
 /// whose camera is at `view`: the two on the same side of its plane, and the
 /// line between the camera and the place's reflection crossing the plane
@@ -3601,119 +3604,142 @@ impl Effects {
     /// `Eff_sprt_trans` and `Esp_trans_main`: this frame's billboards, each
     /// frame's tiles one quad, and the pages they sample. `in_view` is
     /// `Hit_ck_point4` on the cut, and `depth_bias` what `Esp_trans_3d` adds to
-    /// the depth of the 3D ones.
+    /// the depth of the 3D ones. In a room with a mirror, `reflection` is its
+    /// reflected camera and whether it shows a place ([`mirror_shows`]): an
+    /// effect it shows is drawn through that camera as well, after its own
+    /// draw.
     pub fn quads(
         &self,
         camera: &Camera,
         depth_bias: i32,
+        reflection: Option<(&Camera, Shows<'_>)>,
         in_view: impl Fn(i32, i32) -> bool,
     ) -> (Vec<EffectQuad>, Vec<Page>) {
         let mut quads = Vec::new();
         let mut pages = Vec::new();
         let view = camera.set_view();
+        let reflection = reflection.map(|(camera, shows)| (camera, camera.set_view(), shows));
         for slot in self.slots.iter().rev() {
             if slot.flags & (FLAG_LIVE | FLAG_VISIBLE) != FLAG_LIVE | FLAG_VISIBLE {
                 continue;
             }
-            let [x, y, z] = slot.pos.map(i32::from);
-            if !in_view(x, z) {
+            let at = slot.pos.map(i32::from);
+            if !in_view(at[0], at[2]) {
                 continue;
             }
-            let Some(sprite) = self.bank.sprites.get(&slot.kind) else {
-                continue;
-            };
-            let Some(mut sheet) = sprite.sheet else {
-                continue;
-            };
-            let frame = sprite.frame(slot.frame);
-            let (first, count, size) = (
-                usize::from(frame[0]),
-                usize::from(frame[1]),
-                u32::from(frame[3]),
-            );
-            if count == 0 || size == 0 {
-                continue;
-            }
-            let (blend, op) = if slot.flags & FLAG_SEMI == 0 {
-                (0, EffectBlend::Normal)
-            } else {
-                // `DWORD_00524E24`, and `DWORD_00524E44` for the 3D ones.
-                match (slot.tpage >> 5) & 3 {
-                    1 => (0, EffectBlend::Add),
-                    3 if slot.flags & FLAG_3D != 0 => (QUARTER, EffectBlend::Add),
-                    _ => (HALF, EffectBlend::Normal),
-                }
-            };
-            if slot.flags & FLAG_3D != 0 {
-                for tile in sprite.tiles.iter().skip(first).take(count) {
-                    let Some((corners, key, z)) =
-                        corners_3d(slot, camera, &view, tile, size, depth_bias)
-                    else {
-                        break;
-                    };
-                    let (page, v, tint) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
-                    quads.push(EffectQuad {
-                        key,
-                        page: page_index(&mut pages, page),
-                        uv: [tile[0], v, 0, 0],
-                        source: [(size - 1) as u8; 2],
-                        pos: corners[0],
-                        size: [1, 1],
-                        corners: Some(corners),
-                        mirror: [false; 2],
-                        tint,
-                        blend,
-                        op,
-                        sheet: [0, 0xffff],
-                        // `FUN_00440B70` keeps the depth in a short: a biased one past
-                        // 0x7FFF wraps negative, behind Marni's far plane.
-                        z: Some(i32::from(z as i16)),
-                    });
-                }
-                continue;
-            }
-            let ([screen_x, screen_y], depth) = camera.rot_trans_pers(&view, [x, y, z]);
-            let depth = sprite_z(depth);
-            if depth < 0x200 {
-                continue;
-            }
-            let per_size = i64::from(slot.size) * i64::from(size) * i64::from(camera.fov)
-                / (i64::from(depth) << 4);
-            let width = i64::from(slot.scale[0]) * per_size;
-            let height = i64::from(slot.scale[1]) * per_size;
-            let texel = [width / i64::from(size), height / i64::from(size)];
-            let source = [
-                size - u32::from(texel[0] > 0x1ffff),
-                size - u32::from(texel[1] > 0x1ffff),
-            ];
-            for tile in sprite.tiles.iter().skip(first).take(count) {
-                let (page, v, tint) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
-                let page = page_index(&mut pages, page);
-                let left = (i64::from(screen_x) << 16) + i64::from(tile[2] as i8) * texel[0];
-                let top = (i64::from(screen_y) << 16) + i64::from(tile[3] as i8) * texel[1];
-                let (x0, y0) = ((left >> 16) as i32, (top >> 16) as i32);
-                let (x1, y1) = (((left + width) >> 16) as i32, ((top + height) >> 16) as i32);
-                quads.push(EffectQuad {
-                    key: (depth as u32 >> 5) << 5,
-                    page,
-                    uv: [tile[0], v, 0, 0],
-                    source: [source[0] as u8, source[1] as u8],
-                    pos: [x0, y0],
-                    size: [x1 - x0, y1 - y0],
-                    corners: None,
-                    tint,
-                    blend,
-                    op,
-                    sheet: [0, 0xffff],
-                    mirror: [false; 2],
-                    z: Some(depth),
-                });
+            self.slot_quads(slot, (camera, &view), depth_bias, &mut quads, &mut pages);
+            if let Some((camera, view, shows)) = &reflection
+                && shows(at)
+            {
+                self.slot_quads(slot, (camera, view), depth_bias, &mut quads, &mut pages);
             }
         }
         // The order table is last in, first out: what's submitted last draws
         // first among equal depths, so a fire covers the smoke spawned after it.
         quads.reverse();
         (quads, pages)
+    }
+
+    /// `Esp_trans_main` and `Esp_trans_3d`: the billboards of one effect
+    /// through `camera`, whose [`Camera::set_view`] is `view`.
+    fn slot_quads(
+        &self,
+        slot: &Slot,
+        (camera, view): (&Camera, &crate::player2::Matrix),
+        depth_bias: i32,
+        quads: &mut Vec<EffectQuad>,
+        pages: &mut Vec<Page>,
+    ) {
+        let Some(sprite) = self.bank.sprites.get(&slot.kind) else {
+            return;
+        };
+        let Some(mut sheet) = sprite.sheet else {
+            return;
+        };
+        let frame = sprite.frame(slot.frame);
+        let (first, count, size) = (
+            usize::from(frame[0]),
+            usize::from(frame[1]),
+            u32::from(frame[3]),
+        );
+        if count == 0 || size == 0 {
+            return;
+        }
+        let (blend, op) = if slot.flags & FLAG_SEMI == 0 {
+            (0, EffectBlend::Normal)
+        } else {
+            // `DWORD_00524E24`, and `DWORD_00524E44` for the 3D ones.
+            match (slot.tpage >> 5) & 3 {
+                1 => (0, EffectBlend::Add),
+                3 if slot.flags & FLAG_3D != 0 => (QUARTER, EffectBlend::Add),
+                _ => (HALF, EffectBlend::Normal),
+            }
+        };
+        if slot.flags & FLAG_3D != 0 {
+            for tile in sprite.tiles.iter().skip(first).take(count) {
+                let Some((corners, key, z)) =
+                    corners_3d(slot, camera, view, tile, size, depth_bias)
+                else {
+                    break;
+                };
+                let (page, v, tint) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
+                quads.push(EffectQuad {
+                    key,
+                    page: page_index(pages, page),
+                    uv: [tile[0], v, 0, 0],
+                    source: [(size - 1) as u8; 2],
+                    pos: corners[0],
+                    size: [1, 1],
+                    corners: Some(corners),
+                    mirror: [false; 2],
+                    tint,
+                    blend,
+                    op,
+                    sheet: [0, 0xffff],
+                    // `FUN_00440B70` keeps the depth in a short: a biased one past
+                    // 0x7FFF wraps negative, behind Marni's far plane.
+                    z: Some(i32::from(z as i16)),
+                });
+            }
+            return;
+        }
+        let ([screen_x, screen_y], depth) = camera.rot_trans_pers(view, slot.pos.map(i32::from));
+        let depth = sprite_z(depth);
+        if depth < 0x200 {
+            return;
+        }
+        let per_size = i64::from(slot.size) * i64::from(size) * i64::from(camera.fov)
+            / (i64::from(depth) << 4);
+        let width = i64::from(slot.scale[0]) * per_size;
+        let height = i64::from(slot.scale[1]) * per_size;
+        let texel = [width / i64::from(size), height / i64::from(size)];
+        let source = [
+            size - u32::from(texel[0] > 0x1ffff),
+            size - u32::from(texel[1] > 0x1ffff),
+        ];
+        for tile in sprite.tiles.iter().skip(first).take(count) {
+            let (page, v, tint) = self.bank.tile(sprite, &mut sheet, slot.clut, tile[1]);
+            let page = page_index(pages, page);
+            let left = (i64::from(screen_x) << 16) + i64::from(tile[2] as i8) * texel[0];
+            let top = (i64::from(screen_y) << 16) + i64::from(tile[3] as i8) * texel[1];
+            let (x0, y0) = ((left >> 16) as i32, (top >> 16) as i32);
+            let (x1, y1) = (((left + width) >> 16) as i32, ((top + height) >> 16) as i32);
+            quads.push(EffectQuad {
+                key: (depth as u32 >> 5) << 5,
+                page,
+                uv: [tile[0], v, 0, 0],
+                source: [source[0] as u8, source[1] as u8],
+                pos: [x0, y0],
+                size: [x1 - x0, y1 - y0],
+                corners: None,
+                tint,
+                blend,
+                op,
+                sheet: [0, 0xffff],
+                mirror: [false; 2],
+                z: Some(depth),
+            });
+        }
     }
 
     /// The oracle's `esp` field: how many slots are live (`+0x18`'s `0x8000`),
@@ -6957,7 +6983,64 @@ pub(crate) mod tests {
             };
         }
         let camera = Camera::from_points([0, 0, -4096], [0, 0, 0], 208);
-        effects.quads(&camera, 0, |_, _| true).0
+        effects.quads(&camera, 0, None, |_, _| true).0
+    }
+
+    /// `Eff_sprt_trans`' second draw: an effect the mirror shows is drawn
+    /// through its camera too, a 3D one as well, with the effect's own place
+    /// deciding whether the cut's view has it.
+    #[test]
+    fn a_mirror_draws_the_effects_it_shows_again() {
+        let mut effects = Effects::default();
+        effects.enter_room(bank(&[fire_block()]));
+        for (into, (x, flags)) in effects.slots.iter_mut().zip([(-300, 0), (300, FLAG_3D)]) {
+            *into = Slot {
+                kind: 7,
+                flags: flags | FLAG_LIVE | FLAG_VISIBLE,
+                pos: [x, 0, 0],
+                offset: [x, 0, 0],
+                scale: [0x1000; 2],
+                size: 0x1000,
+                ..Slot::default()
+            };
+        }
+        let camera = Camera::from_set_view([0, 0, -4096], [0, 0, 0], 208);
+        let mirrored = camera.mirrored(false, 2000);
+        let drawn = |shows: &dyn Fn([i32; 3]) -> bool, in_view: bool| {
+            let quads = effects.quads(&camera, 0, Some((&mirrored, shows)), |_, _| in_view);
+            let mut at: Vec<_> = (quads.0.iter())
+                .map(|quad| {
+                    (
+                        quad.corners.is_some(),
+                        quad.pos[0] > 160,
+                        quad.z > Some(5000),
+                    )
+                })
+                .collect();
+            at.sort_unstable();
+            at
+        };
+        let (near, far) = (false, true);
+        let own = vec![(false, false, near), (true, true, near)];
+        assert_eq!(drawn(&|_| false, true), own);
+        assert_eq!(
+            drawn(&|_| true, true),
+            [
+                (false, false, near),
+                (false, false, far),
+                (true, true, near),
+                (true, true, far)
+            ]
+        );
+        assert_eq!(
+            drawn(&|at| at[0] < 0, true),
+            [
+                (false, false, near),
+                (false, false, far),
+                (true, true, near)
+            ]
+        );
+        assert_eq!(drawn(&|_| true, false), []);
     }
 
     /// `DWORD_00524E24` and, for a 3D effect, `DWORD_00524E44` by the tpage's
@@ -7042,7 +7125,7 @@ pub(crate) mod tests {
         let mut effects = Effects::default();
         effects.enter_room(bank(&[fire_block()]));
         effects.slots[0] = slot;
-        let quads = effects.quads(&camera, 0, |_, _| true).0;
+        let quads = effects.quads(&camera, 0, None, |_, _| true).0;
         assert_eq!(quads[0].z, Some(13004));
         let turned = Slot {
             scale: [4096, 4096],

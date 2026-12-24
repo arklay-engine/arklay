@@ -599,7 +599,7 @@ fn player_mesh(
 #[test]
 #[ignore = "requires a real RE1 installation via ARKLAY_RE1_ROOT"]
 fn room_112_mirror_shows_the_player_and_culls_outside_the_extent() {
-    use arklay::render::{Camera, Lighting, MirrorPass};
+    use arklay::render::{Camera, Lighting, MirrorPass, MirrorShows, MirrorSpan};
 
     let Some((root, _)) = common::asset_env() else {
         return;
@@ -634,13 +634,16 @@ fn room_112_mirror_shows_the_player_and_culls_outside_the_extent() {
         .unwrap();
     let cut = room.cuts.get(room.current_cut).unwrap();
     let camera = Camera::from_cut(cut);
-    let mirror = MirrorPass {
+    let span = MirrorSpan {
         axis_x: state.mirror_axis_x(),
         plane: i32::from(state.mirror.plane),
         extent_min: state.mirror.extent_min,
         extent_max: state.mirror.extent_max,
         camera_pos: cut.pos,
+    };
+    let mirror = MirrorPass {
         camera: camera.mirrored(state.mirror_axis_x(), i32::from(state.mirror.plane)),
+        shows: MirrorShows::Joints(span),
     };
 
     // A joint close to the plane inside the span reflects and the mirrored
@@ -652,7 +655,7 @@ fn room_112_mirror_shows_the_player_and_culls_outside_the_extent() {
         &arklay::anim::entity_matrix(inside, 0),
     );
     assert!(
-        mirror.joint_visible(inside_joints[0].t),
+        span.joint_visible(inside_joints[0].t),
         "inside joint not visible"
     );
     assert!(
@@ -667,7 +670,7 @@ fn room_112_mirror_shows_the_player_and_culls_outside_the_extent() {
         &arklay::anim::entity_matrix(outside, 0),
     );
     assert!(
-        !mirror.joint_visible(outside_joints[0].t),
+        !span.joint_visible(outside_joints[0].t),
         "outside joint reflected"
     );
     assert!(
@@ -1068,7 +1071,9 @@ fn pushed_object_capture_is_deterministic() {
 #[test]
 #[ignore = "requires a real RE1 installation via ARKLAY_RE1_ROOT"]
 fn room_112_mirror_renders_reflection_pixels() {
-    use arklay::render::{Camera, EntityMesh, Framebuffer, Lighting, MirrorPass};
+    use arklay::render::{
+        Camera, EntityMesh, Framebuffer, Lighting, MirrorPass, MirrorShows, MirrorSpan,
+    };
 
     let Some((root, _)) = common::asset_env() else {
         return;
@@ -1168,12 +1173,14 @@ fn room_112_mirror_renders_reflection_pixels() {
     for cut in &room.cuts {
         let camera = Camera::from_cut(cut);
         let mirror = MirrorPass {
-            axis_x: state.mirror_axis_x(),
-            plane: i32::from(state.mirror.plane),
-            extent_min: state.mirror.extent_min,
-            extent_max: state.mirror.extent_max,
-            camera_pos: cut.pos,
             camera: camera.mirrored(state.mirror_axis_x(), i32::from(state.mirror.plane)),
+            shows: MirrorShows::Joints(MirrorSpan {
+                axis_x: state.mirror_axis_x(),
+                plane: i32::from(state.mirror.plane),
+                extent_min: state.mirror.extent_min,
+                extent_max: state.mirror.extent_max,
+                camera_pos: cut.pos,
+            }),
         };
         let mut plain = Framebuffer::new();
         arklay::render::draw_gameplay_scene(

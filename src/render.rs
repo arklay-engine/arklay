@@ -4004,7 +4004,7 @@ pub struct GameplayScene<'a> {
     pub mask_layer: Option<&'a MaskLayer<'a>>,
     pub effect_layer: Option<&'a EffectLayer<'a>>,
     pub mirror_from: usize,
-    pub mirror: Option<&'a MirrorPass>,
+    pub mirror: Option<&'a MirrorPass<'a>>,
     /// Debug triangles drawn over the scene, depth tested against the meshes
     /// ([`DebugVertex`]); empty outside the F4 debug views. The GPU renderer
     /// draws them; the software path leaves them to its caller.
@@ -4110,7 +4110,7 @@ pub fn draw_gameplay_scene(
 /// room object and item meshes come first and are never reflected.
 ///
 /// `mirror` appends the entity meshes' mirrored triangles, drawn through the
-/// reflected camera and visibility-tested joint by joint, after the primary
+/// reflected camera where [`MirrorPass::shown_parts`] has them, after the primary
 /// pass (the original's second submission). Hidden joints never draw and never
 /// reach the mirror copy.
 #[allow(clippy::too_many_arguments)]
@@ -4126,7 +4126,7 @@ pub fn draw_gameplay_scene_with_effects<'a>(
     mask_layer: Option<&MaskLayer<'_>>,
     effect_layer: Option<&EffectLayer<'_>>,
     mirror_from: usize,
-    mirror: Option<&MirrorPass>,
+    mirror: Option<&MirrorPass<'_>>,
 ) {
     draw_gameplay_scene_with_ribbon(
         framebuffer,
@@ -4163,7 +4163,7 @@ fn draw_gameplay_scene_with_ribbon<'a>(
     mask_layer: Option<&MaskLayer<'_>>,
     effect_layer: Option<&EffectLayer<'_>>,
     mirror_from: usize,
-    mirror: Option<&MirrorPass>,
+    mirror: Option<&MirrorPass<'_>>,
 ) {
     framebuffer.clear();
     if let Some(background) = background {
@@ -4222,9 +4222,14 @@ fn draw_gameplay_scene_with_ribbon<'a>(
     // pass re-runs the character joints, never the room's own objects.
     if let Some(mirror) = mirror {
         for (texture, mesh) in meshes.iter().enumerate().skip(mirror_from) {
+            let shown = mirror.shown_parts(texture, mesh);
+            if shown == 0 {
+                continue;
+            }
+            let mesh = &mirror.seen(texture, mesh);
             let light = lighting.latched(mesh.light_pos.unwrap_or(root_position(mesh.joints)));
             for (index, (object, joint)) in mesh.mesh.objects.iter().zip(mesh.joints).enumerate() {
-                if !mesh.joint_visible(index) || !mirror.joint_visible(joint.t) {
+                if !mesh.joint_visible(index) || index >= 32 || shown & 1 << index == 0 {
                     continue;
                 }
                 let light = if mesh.per_joint_light {
@@ -4233,10 +4238,6 @@ fn draw_gameplay_scene_with_ribbon<'a>(
                     light
                 };
                 let light = mesh.fixed_light.unwrap_or(light);
-                // The mirrored X scale reverses screen-space winding, so the
-                // usual back-face test would drop every front face; the
-                // reflection is submitted unculled (the original culls with
-                // the flipped scale baked into its projection).
                 let first = triangles.len();
                 collect_triangles(
                     object,
@@ -4244,7 +4245,7 @@ fn draw_gameplay_scene_with_ribbon<'a>(
                     &mirror.camera,
                     Some(lighting),
                     Some(light),
-                    false,
+                    mirror.culls(),
                     texture,
                     mesh.tint,
                     mesh.joint_colours.get(index).copied(),
@@ -5224,10 +5225,41 @@ pub fn mirror_point_visible(
     }
 }
 
-/// One frame's mirror pass: the reflected camera plus the mirror geometry
-/// needed to test each entity joint for visibility.
+/// One frame's mirror pass: the reflected camera, and what is drawn through
+/// it.
 #[derive(Debug, Clone, Copy)]
-pub struct MirrorPass {
+pub struct MirrorPass<'a> {
+    /// The reflected camera the reflection is drawn through.
+    pub camera: Camera,
+    pub shows: MirrorShows<'a>,
+}
+
+/// Which parts of the scene's meshes a mirror shows.
+#[derive(Debug, Clone, Copy)]
+pub enum MirrorShows<'a> {
+    /// RE 1's joints, each by its own place.
+    Joints(MirrorSpan),
+    /// RE 2's parts: its mirror tests a body by the body's place
+    /// (`Mirror_trans`).
+    Parts {
+        /// Those it shows, as bits by the mesh's place in the scene's list.
+        shown: &'a [u32],
+        /// The meshes that it has parts of elsewhere, by the same place.
+        moved: &'a std::collections::BTreeMap<usize, MovedParts>,
+    },
+}
+
+/// A mesh's parts as a mirror has them, where the scene has them elsewhere:
+/// its [`EntityMesh::joints`] and [`EntityMesh::hidden_joints`] there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MovedParts {
+    pub joints: Vec<anim::Mat4x3>,
+    pub hidden: u32,
+}
+
+/// The mirror geometry each of RE 1's joints is tested against.
+#[derive(Debug, Clone, Copy)]
+pub struct MirrorSpan {
     /// The plane is `X = plane` (else `Z = plane`).
     pub axis_x: bool,
     /// The plane coordinate.
@@ -5239,11 +5271,43 @@ pub struct MirrorPass {
     /// The camera's world position (the original tests against the camera
     /// record's eye).
     pub camera_pos: [i32; 3],
-    /// The reflected camera the reflection is drawn through.
-    pub camera: Camera,
 }
 
-impl MirrorPass {
+impl MirrorPass<'_> {
+    /// The parts of `mesh`, the scene's `index`th, that this mirror shows.
+    pub fn shown_parts(&self, index: usize, mesh: &EntityMesh<'_>) -> u32 {
+        match &self.shows {
+            MirrorShows::Joints(span) => (mesh.joints.iter().enumerate().take(32))
+                .filter(|(_, joint)| span.joint_visible(joint.t))
+                .fold(0, |shown, (part, _)| shown | 1 << part),
+            MirrorShows::Parts { shown, .. } => shown.get(index).copied().unwrap_or(0),
+        }
+    }
+
+    /// `mesh`, the scene's `index`th, with its parts as this mirror has them.
+    pub fn seen<'a>(&'a self, index: usize, mesh: &EntityMesh<'a>) -> EntityMesh<'a> {
+        let moved = match &self.shows {
+            MirrorShows::Joints(_) => None,
+            MirrorShows::Parts { moved, .. } => moved.get(&index),
+        };
+        EntityMesh {
+            joints: moved.map_or(mesh.joints, |moved| &moved.joints),
+            hidden_joints: moved.map_or(mesh.hidden_joints, |moved| moved.hidden),
+            ..*mesh
+        }
+    }
+
+    /// Whether the reflection's back faces are left out, by the winding the
+    /// reflection turns over: RE 2 draws its own copies of the models, whose
+    /// polygons `FUN_00446150` turned over. RE 1's reflection is submitted
+    /// unculled (the original culls with the flipped scale baked into its
+    /// projection).
+    pub fn culls(&self) -> bool {
+        matches!(self.shows, MirrorShows::Parts { .. })
+    }
+}
+
+impl MirrorSpan {
     /// Whether a joint at `pos` is visible in this mirror.
     pub fn joint_visible(&self, pos: [i32; 3]) -> bool {
         mirror_point_visible(
@@ -11962,13 +12026,12 @@ mod tests {
     #[test]
     fn the_mirror_pass_culls_a_joint_behind_the_camera_and_outside_the_extent() {
         let camera = [0, 0, 200];
-        let pass = MirrorPass {
+        let pass = MirrorSpan {
             axis_x: false,
             plane: 100,
             extent_min: 0,
             extent_max: 7000,
             camera_pos: camera,
-            camera: straight_camera().mirrored(false, 100),
         };
         // Same side of the plane and inside the extent.
         assert!(pass.joint_visible([5000, 0, 150]));
@@ -11989,12 +12052,14 @@ mod tests {
             lights: [Light::default(); 3],
         };
         let pass = MirrorPass {
-            axis_x: false,
-            plane: 0,
-            extent_min: 0,
-            extent_max: 7000,
-            camera_pos: [0, 0, 200],
             camera: straight_camera().mirrored(false, 0),
+            shows: MirrorShows::Joints(MirrorSpan {
+                axis_x: false,
+                plane: 0,
+                extent_min: 0,
+                extent_max: 7000,
+                camera_pos: [0, 0, 200],
+            }),
         };
         let meshes = [EntityMesh {
             mesh: &mesh,
@@ -12016,7 +12081,7 @@ mod tests {
             nearest: false,
         }];
 
-        let render = |mirror_from: usize, mirror: Option<&MirrorPass>| {
+        let render = |mirror_from: usize, mirror: Option<&MirrorPass<'_>>| {
             let mut framebuffer = Framebuffer::new();
             draw_gameplay_scene_with_effects(
                 &mut framebuffer,

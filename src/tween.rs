@@ -59,6 +59,8 @@ pub enum Key {
     /// The NPC in entity slot `n` with entity id `id`, so a slot that a
     /// different enemy took over snaps.
     Npc(usize, u8),
+    /// The [`Key::Npc`] as RE 2's mirror shows it, its loose parts elsewhere.
+    Mirrored(usize, u8),
     /// Room object record `n`.
     Object(usize),
     /// Item record `n`.
@@ -187,7 +189,12 @@ impl Tween {
         let Some(alpha) = self.weight() else {
             return false;
         };
-        let Some(prev) = self.prev.joints.get(&key) else {
+        let mut prev = self.prev.joints.get(&key);
+        if let (None, Key::Mirrored(slot, id)) = (prev, key) {
+            // The mirror had it as the room's own view did.
+            prev = self.prev.joints.get(&Key::Npc(slot, id));
+        }
+        let Some(prev) = prev else {
             return false;
         };
         if prev.len() != joints.len()
@@ -405,6 +412,30 @@ mod tests {
         }
         tween.set_alpha(Some(1.0));
         assert_eq!(draw(&mut tween, 0, &b), b);
+    }
+
+    /// On the first tick a part comes off in the mirror, the body goes on from
+    /// where both the mirror and the room's own view had it.
+    #[test]
+    fn a_body_in_the_mirror_goes_on_from_the_rooms_view() {
+        let mut tween = Tween::default();
+        tween.set_alpha(Some(0.5));
+        let at = |x| [entity_matrix([x, 0, 0], 0)];
+        let draw = |tween: &mut Tween, key, x| {
+            let mut drawn = at(x);
+            tween.joints(key, &mut drawn);
+            drawn[0].t[0]
+        };
+        tween.begin(room(), 0);
+        draw(&mut tween, Key::Npc(1, 0x10), 0);
+        tween.advance();
+        tween.begin(room(), 0);
+        assert_eq!(draw(&mut tween, Key::Npc(1, 0x10), 100), 50);
+        assert_eq!(draw(&mut tween, Key::Mirrored(1, 0x10), 140), 70);
+        assert_eq!(draw(&mut tween, Key::Mirrored(2, 0x10), 140), 140);
+        tween.advance();
+        tween.begin(room(), 0);
+        assert_eq!(draw(&mut tween, Key::Mirrored(1, 0x10), 160), 150);
     }
 
     #[test]

@@ -351,15 +351,12 @@ struct ImageTexture {
 
 /// The renderer's pipelines.
 struct Pipelines {
-    /// Both mesh pipelines are unculled: `mesh.vert` culls whole packets
-    /// like the software path (and leaves the mirror copy unculled).
-    mesh_opaque: *mut SDL_GPUGraphicsPipeline,
-    mesh_blend: *mut SDL_GPUGraphicsPipeline,
-    /// The additive pass: `mesh.frag` writes alpha 0, so the premultiplied
-    /// blend adds the fragment to the target.
-    mesh_add: *mut SDL_GPUGraphicsPipeline,
-    /// The source-colour pass ([`Blend::SourceColour`]).
-    mesh_source_colour: *mut SDL_GPUGraphicsPipeline,
+    /// The mesh pipelines, by [`scene::MeshPass`]. The first ones are
+    /// unculled: `mesh.vert` culls whole packets like the software path (and
+    /// leaves the mirror copy unculled). The second ones draw a mirror copy
+    /// whose back faces are left out (`render::MirrorPass::culls`): its
+    /// winding is turned over, so they cull what seems to face the eye.
+    mesh: [[*mut SDL_GPUGraphicsPipeline; 4]; 2],
     /// The masks' keys into `mask_keys` (depth only).
     mask_keys: *mut SDL_GPUGraphicsPipeline,
     sprite: *mut SDL_GPUGraphicsPipeline,
@@ -682,10 +679,7 @@ impl GpuRenderer {
             samples: SDL_GPU_SAMPLECOUNT_1,
             depth_format: SDL_GPU_TEXTUREFORMAT_D24_UNORM,
             pipelines: Pipelines {
-                mesh_opaque: std::ptr::null_mut(),
-                mesh_blend: std::ptr::null_mut(),
-                mesh_add: std::ptr::null_mut(),
-                mesh_source_colour: std::ptr::null_mut(),
+                mesh: [[std::ptr::null_mut(); 4]; 2],
                 mask_keys: std::ptr::null_mut(),
                 sprite: std::ptr::null_mut(),
                 sprite_depth: std::ptr::null_mut(),
@@ -1219,13 +1213,13 @@ impl GpuRenderer {
         let mesh_frag = self.shader(MESH_FRAG, SDL_GPU_SHADERSTAGE_FRAGMENT, 5, 1)?;
         let sprite_vert = self.shader(SPRITE_VERT, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0)?;
         let sprite_frag = self.shader(SPRITE_FRAG, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1)?;
-        let mesh = |this: &Self, blend, write| {
+        let mesh = |this: &Self, cull, blend, write| {
             this.pipeline(
                 mesh_vert.shader,
                 mesh_frag.shader,
                 mesh_stride,
                 &mesh_attributes,
-                SDL_GPU_CULLMODE_NONE,
+                cull,
                 blend,
                 Some((depth_format, write)),
                 Some(colour),
@@ -1267,10 +1261,19 @@ impl GpuRenderer {
         };
         // Each pipeline is stored as soon as it exists, so a later failure
         // still releases it (via `Drop`).
-        self.pipelines.mesh_opaque = mesh(self, Blend::None, true)?;
-        self.pipelines.mesh_blend = mesh(self, Blend::Alpha, false)?;
-        self.pipelines.mesh_add = mesh(self, Blend::Premultiplied, false)?;
-        self.pipelines.mesh_source_colour = mesh(self, Blend::SourceColour, false)?;
+        let culls = [SDL_GPU_CULLMODE_NONE, SDL_GPU_CULLMODE_FRONT];
+        for (reflected, cull) in culls.into_iter().enumerate() {
+            for (pass, blend, write) in [
+                (scene::MeshPass::Opaque, Blend::None, true),
+                (scene::MeshPass::Blend, Blend::Alpha, false),
+                // `mesh.frag` writes alpha 0, so the premultiplied blend adds
+                // the fragment to the target.
+                (scene::MeshPass::Additive, Blend::Premultiplied, false),
+                (scene::MeshPass::SourceColour, Blend::SourceColour, false),
+            ] {
+                self.pipelines.mesh[reflected][pass as usize] = mesh(self, cull, blend, write)?;
+            }
+        }
         self.pipelines.mask_keys = sprite(
             self,
             (SDL_GPU_TEXTUREFORMAT_D16_UNORM, true),
@@ -2330,7 +2333,7 @@ impl GpuRenderer {
                 scene::draw_uniforms(scene.camera, mesh, &mesh.primary_light(light), space, None)
             })
             .into_iter()
-            .map(move |uniforms| (index, mesh, uniforms))
+            .map(move |uniforms| (index, mesh, uniforms, false))
             .collect::<Vec<_>>()
         });
         let mirrored = scene.mirror.into_iter().flat_map(|mirror| {
@@ -2340,17 +2343,19 @@ impl GpuRenderer {
                 .enumerate()
                 .skip(scene.mirror_from)
                 .flat_map(move |(index, mesh)| {
-                    per_joint(mesh, &|light| {
+                    let shown = mirror.shown_parts(index, mesh);
+                    let seen = &mirror.seen(index, mesh);
+                    per_joint(seen, &|light| {
                         scene::draw_uniforms(
                             &mirror.camera,
-                            mesh,
+                            seen,
                             &mesh.fixed_light.unwrap_or(light),
                             LightSpace::of(scene.lighting, false),
-                            Some(mirror),
+                            Some(shown),
                         )
                     })
                     .into_iter()
-                    .map(move |uniforms| (index, mesh, uniforms))
+                    .map(move |uniforms| (index, mesh, uniforms, mirror.culls()))
                     .collect::<Vec<_>>()
                 })
         });
@@ -2358,7 +2363,7 @@ impl GpuRenderer {
         // weight, each draw hiding the joints of the others.
         let draws: Vec<_> = primary
             .chain(mirrored)
-            .flat_map(|(index, mesh, uniforms)| {
+            .flat_map(|(index, mesh, uniforms, reflected)| {
                 scene::blend_groups(mesh)
                     .into_iter()
                     .map(move |(weight, hidden)| {
@@ -2367,6 +2372,7 @@ impl GpuRenderer {
                             mesh,
                             scene::with_record_weight(uniforms, weight, hidden),
                             weight,
+                            reflected,
                         )
                     })
             })
@@ -2374,7 +2380,7 @@ impl GpuRenderer {
         // The painter's key of a draw: its nearest stand-in, its root joint.
         let keys: Vec<f32> = draws.iter().map(|draw| draw.2.joints[2][3]).collect();
         for (mesh_pass, draw) in scene::pass_order(&keys) {
-            let (index, _, ref uniforms, blend_weight) = draws[draw];
+            let (index, _, ref uniforms, blend_weight, reflected) = draws[draw];
             let Some((buffer, page)) = meshes[index] else {
                 continue;
             };
@@ -2395,12 +2401,7 @@ impl GpuRenderer {
             if buffer.buffer.is_null() || count == 0 || uniforms.flags[0] == u32::MAX {
                 continue;
             }
-            let pipeline = match mesh_pass {
-                scene::MeshPass::Opaque => self.pipelines.mesh_opaque,
-                scene::MeshPass::Blend => self.pipelines.mesh_blend,
-                scene::MeshPass::Additive => self.pipelines.mesh_add,
-                scene::MeshPass::SourceColour => self.pipelines.mesh_source_colour,
-            };
+            let pipeline = self.pipelines.mesh[usize::from(reflected)][mesh_pass as usize];
             let mut material = scene::material(blend_weight, mesh_pass);
             let hd = if page.hd.is_null() {
                 [self.no_hd, self.no_hd_rows]
@@ -3731,10 +3732,6 @@ impl Drop for GpuRenderer {
         self.release_scene_targets();
         unsafe {
             let pipelines = [
-                self.pipelines.mesh_opaque,
-                self.pipelines.mesh_blend,
-                self.pipelines.mesh_add,
-                self.pipelines.mesh_source_colour,
                 self.pipelines.mask_keys,
                 self.pipelines.sprite,
                 self.pipelines.sprite_depth,
@@ -3746,7 +3743,8 @@ impl Drop for GpuRenderer {
                 self.pipelines.ui,
                 self.pipelines.gui,
             ];
-            for pipeline in pipelines.into_iter().filter(|p| !p.is_null()) {
+            let meshes = self.pipelines.mesh.into_iter().flatten();
+            for pipeline in pipelines.into_iter().chain(meshes).filter(|p| !p.is_null()) {
                 SDL_ReleaseGPUGraphicsPipeline(self.device, pipeline);
             }
             let textures = [
@@ -4288,6 +4286,168 @@ mod tests {
         gpu.retire();
         gpu.record_scene(&empty, None).unwrap();
         assert_eq!(gpu.resident_counts(), (0, 0, 0));
+    }
+
+    /// RE2's mirror through both renderers: the parts its mask gives and no
+    /// other, seen from the reflected eye with their far faces culled. The
+    /// software half always runs; the GPU half skips with no SDL video or GPU.
+    #[test]
+    fn re2s_mirror_draws_the_parts_it_shows_on_both_renderers() {
+        let (mut one, texture) = cube();
+        // RE2 winds its faces the other way round.
+        for prim in &mut one.objects[0].prims {
+            prim.vertices.swap(0, 1);
+        }
+        let mesh = Tmd {
+            objects: vec![one.objects[0].clone(), one.objects[0].clone()],
+        };
+        let joint = |x| Mat4x3 {
+            r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [x, -700, 0],
+        };
+        type Moved = std::collections::BTreeMap<usize, render::MovedParts>;
+        // The camera looks down -z: +x is on its left.
+        let joints = [joint(1000), joint(-1000)];
+        let mesh = EntityMesh {
+            mesh: &mesh,
+            texture: &texture,
+            joints: &joints,
+            tint: [255; 3],
+            blend_weight: None,
+            joint_blend: false,
+            hidden_joints: 0,
+            light_pos: None,
+            per_joint_light: false,
+            light_rotation: None,
+            fixed_light: None,
+            joint_colours: crate::render::NO_JOINT_COLOURS,
+            hd_name: None,
+            marni: None,
+            nearest: false,
+            complex_object: None,
+            view_z_shift: 0,
+        };
+        // The glass is at z -2000, over the cubes as this camera sees them.
+        let camera = Camera::from_set_view([0, -4700, 4000], [0, -700, -2000], 300);
+        let lighting = Lighting {
+            ambient: [4095; 3],
+            lights: [crate::state::Light {
+                re2_gain: Some(1),
+                ..crate::state::Light::default()
+            }; 3],
+        };
+        // The parts the scene hides, the mirror's own and those it shows.
+        type Shown<'a> = (u32, &'a Moved, &'a [u32]);
+        let draw = |(hidden_joints, moved, parts): Shown, gpu: Option<&mut GpuRenderer>| {
+            let meshes = [EntityMesh {
+                hidden_joints,
+                ..mesh
+            }];
+            let scene = GameplayScene {
+                background: None,
+                origin: [0, 0],
+                torn_line: 0,
+                colour: [0x80; 3],
+                meshes: &meshes,
+                shadows: &[],
+                ribbon: (&[], 0),
+                camera: &camera,
+                lighting: &lighting,
+                mask_layer: None,
+                effect_layer: None,
+                mirror_from: 0,
+                mirror: Some(&render::MirrorPass {
+                    camera: camera.mirrored(false, -2000),
+                    shows: render::MirrorShows::Parts {
+                        shown: parts,
+                        moved,
+                    },
+                }),
+                debug: &[],
+            };
+            match gpu {
+                Some(gpu) => {
+                    gpu.record_scene(&scene, None).unwrap();
+                    gpu.read_scene().unwrap()
+                }
+                None => {
+                    let mut software = Framebuffer::new();
+                    scene.draw(&mut software);
+                    software.rgba.clone()
+                }
+            }
+        };
+        // The pixels on the left and on the right that `parts` adds, and the
+        // faces they show: 0 is the one toward the glass, 1 the one away.
+        fn added(bare: &[u8], drawn: &[u8]) -> ([u32; 2], [u32; 6]) {
+            let (mut sides, mut faces) = ([0; 2], [0; 6]);
+            for (at, (bare, drawn)) in bare.chunks(4).zip(drawn.chunks(4)).enumerate() {
+                if bare == drawn {
+                    continue;
+                }
+                sides[usize::from(at % 320 >= 160)] += 1;
+                let face = match [0, 1, 2].map(|c| drawn[c] > 100) {
+                    [true, false, false] => 0,
+                    [false, true, false] => 1,
+                    [false, false, true] => 2,
+                    [true, true, false] => 3,
+                    [true, false, true] => 4,
+                    _ => 5,
+                };
+                faces[face] += 1;
+            }
+            (sides, faces)
+        }
+        // The mirror has the left part where the right one is.
+        let moved = |hidden| {
+            let joints = vec![joint(-1000); 2];
+            Moved::from([(0, render::MovedParts { joints, hidden })])
+        };
+        let (still, moved, without) = (Moved::new(), moved(0), moved(0b1));
+        let check = |draw: &mut dyn FnMut(Shown) -> Vec<u8>, which: &str| {
+            let bare = draw((0, &still, &[0]));
+            for (parts, shown) in [(1, [true, false]), (2, [false, true]), (3, [true, true])] {
+                let drawn = draw((0, &still, &[parts]));
+                let (sides, faces) = added(&bare, &drawn);
+                let seen = sides.map(|count| count > 300);
+                assert_eq!(seen, shown, "{which}, parts {parts}: {sides:?}");
+                assert_eq!(sides.map(|count| count > 0), shown, "{which}: {sides:?}");
+                assert!(faces[0] > 300, "{which}, parts {parts}: {faces:?}");
+                assert!(faces[1] < 20, "{which}, parts {parts}: {faces:?}");
+            }
+            let right = draw((0, &still, &[2]));
+            assert!(draw((0, &moved, &[1])) == right, "{which}, moved");
+            assert!(draw((0, &without, &[1])) == bare, "{which}, not there");
+            // The scene leaves it out, and the mirror doesn't.
+            let (bare, drawn) = (draw((1, &still, &[1])), draw((1, &moved, &[1])));
+            let (sides, _) = added(&bare, &drawn);
+            assert!(sides[0] == 0 && sides[1] > 300, "{which}: {sides:?}");
+            draw((0, &still, &[3]))
+        };
+        let software = check(&mut |shown| draw(shown, None), "software");
+
+        let _lock = crate::audio::test_lock::sdl();
+        let Ok(_sdl) = crate::engine::SdlHandle::acquire() else {
+            eprintln!("skipping the GPU half: SDL video unavailable");
+            return;
+        };
+        let mut gpu = match GpuRenderer::offscreen(1) {
+            Ok(gpu) => gpu,
+            Err(err) => {
+                eprintln!("skipping the GPU half: {err:#}");
+                return;
+            }
+        };
+        let hardware = check(&mut |shown| draw(shown, Some(&mut gpu)), "GPU");
+        let (mut covered, mut different) = (0, 0);
+        for (sw, hw) in software.chunks(4).zip(hardware.chunks(4)) {
+            if sw[..3] != [0; 3] || hw[..3] != [0; 3] {
+                covered += 1;
+                different += usize::from((0..3).any(|c| sw[c].abs_diff(hw[c]) > 24));
+            }
+        }
+        assert!(different * 20 < covered, "{different} of {covered} differ");
+        gpu.retire();
     }
 
     /// A background is fingerprinted each frame, so an in-place edit is

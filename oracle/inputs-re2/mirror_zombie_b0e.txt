@@ -1,0 +1,9 @@
+# room B0E: Leon steps up to the table and fires the shotgun at the head of the zombie between him and the glass that reflects them (oracle/re2-deviations.md)
+352 up run
+362 aim up
+384 aim up fire
+390 aim up
+434 aim up fire
+440 aim up
+484 aim up fire
+490 aim up
