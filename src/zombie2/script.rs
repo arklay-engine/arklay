@@ -10827,7 +10827,7 @@ mod tests {
         /// dead) bleeds so whatever `+0x22c` holds.
         #[test]
         fn g1_bleeds_at_four_parts_from_a_flame() {
-            let script = include_str!("../../games/re2/enemy/30/enemy.lua");
+            let script = &super::with_eyes(include_str!("../../games/re2/enemy/30/enemy.lua"));
             // `FLAGS` 0x80 (var 3): mid flinch, so the hit goes on with it.
             let (effects, drops, drawn) = birkin_tick(script, 2, 0x10, 1, "[3] = 0x80, [5] = 1");
             assert_eq!(
@@ -11550,7 +11550,7 @@ mod tests {
         /// G1 shot again (`FUN_0048f050`) call `FUN_0048e5e0` for 0xE.
         #[test]
         fn g1_sparks_from_the_spark_shot() {
-            let script = include_str!("../../games/re2/enemy/30/enemy.lua");
+            let script = &super::with_eyes(include_str!("../../games/re2/enemy/30/enemy.lua"));
             let expected = sparks(
                 &[
                     (2, 0x17D0),
@@ -11759,7 +11759,7 @@ mod tests {
                  function e:joint2() return w.ended end
                  function e:pos() return 1, 2, 3 end
                  {}",
-                include_str!("../../games/re2/enemy/28/enemy.lua")
+                super::with_eyes(include_str!("../../games/re2/enemy/28/enemy.lua"))
             )
         }
 
@@ -11988,7 +11988,7 @@ mod tests {
                  function e:kind() return w.kind or 0 end
                  function e:set_kind(v) w.kind = v end
                  {}",
-                include_str!("../../games/re2/enemy/28/enemy.lua")
+                super::with_eyes(include_str!("../../games/re2/enemy/28/enemy.lua"))
             )
         }
 
@@ -12297,8 +12297,45 @@ mod tests {
                  function e:part_offset(p) return 100, 200, 300 end
                  e.loose_part = rawget(e, 'loose_part') or function() return 0, 0, 0 end
                  {}",
-                include_str!("../../games/re2/enemy/28/enemy.lua")
+                super::with_eyes(include_str!("../../games/re2/enemy/28/enemy.lua"))
             )
+        }
+
+        /// `Em28_eye` turns the pupil, part 1's sixteen triangles and twelve
+        /// quads, to where a hit's two `Rnd`s say, down and then across, no
+        /// further than 3 down and 15 across. Its part has no second packet,
+        /// so it moves from its first step. The original's order: the hit
+        /// draws first and the eye turns in the same tick.
+        #[test]
+        fn a_hit_turns_the_adult_s_eye() {
+            let adult = format!(
+                "function e:shift_texture(part, triangles, quads, u, v)
+                     LOG[#LOG + 1] = string.format('shift_texture(%d,%d,%d,%d,%d)',
+                         part, #triangles, #quads, u, v)
+                 end
+                 function e:move_cnt() return 1 end
+                 {}",
+                adult()
+            );
+            // The first two draws are 5 and 29: 2 up and 14 to one side. (On
+            // frame 0 the flinch would draw again.) The init sets the last of
+            // the eye's fields.
+            let setup = "w.r = { [0] = 2, 3, 0, 0 } w.vars[6] = 3 w.vars[40] = 1
+                         w.draws = { 5, 29, 1, 1, 1, 1, 1, 1, 1, 1 }";
+            let (lua, log) = run(&adult, setup, 1, &["shift_texture"]);
+            assert_eq!(log, ["shift_texture(1,16,12,-1,-1)"]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[32], w.vars[33]"),
+                (-2, -14)
+            );
+            // `Routine_0` 4 has no code here, so only the eye moves.
+            let (_, log) = run(
+                &adult,
+                "w.r = { [0] = 4, 0, 0, 0 } w.vars[40] = 1 w.vars[32] = 9 w.vars[33] = -99",
+                40,
+                &["shift_texture"],
+            );
+            assert_eq!(log[39], "shift_texture(1,16,12,-15,3)", "{log:?}");
         }
 
         /// `BYTE_00528d16` has rows up to 0x12: the rocket launcher's (0x14,
@@ -14077,7 +14114,9 @@ mod tests {
     mod g_hard {
         use super::smg_flame_tyrant_ivy::{eval, run};
 
-        const G1: &str = include_str!("../../games/re2/enemy/30/enemy.lua");
+        fn g1() -> String {
+            super::with_eyes(include_str!("../../games/re2/enemy/30/enemy.lua"))
+        }
         const G2: &str = include_str!("../../games/re2/enemy/31/enemy.lua");
 
         fn g3() -> String {
@@ -14089,7 +14128,7 @@ mod tests {
         #[test]
         fn the_forms_lives_by_difficulty() {
             for (script, normal, easy, hard) in [
-                (G1, 500, 400, 800),
+                (&*g1(), 500, 400, 800),
                 (G2, 700, 600, 1200),
                 (&g3(), 900, 750, 1400),
             ] {
@@ -14134,12 +14173,12 @@ mod tests {
         /// ARRANGE MODE.
         #[test]
         fn the_forms_blows_by_difficulty() {
-            let g3 = g3();
+            let (g1, g3) = (g1(), g3());
             for (what, script, start, normal, hard, arrange) in [
                 // G1: 0x48b465, 0x48b815 and 0x48f600.
-                ("lunge", G1, "w.r = { [0] = 1, 2, 1, 0 }", 30, 45, 30),
-                ("step in", G1, "w.r = { [0] = 1, 3, 1, 0 }", 15, 20, 20),
-                ("rise", G1, "w.r = { [0] = 3, 2, 3, 0 }", 30, 45, 30),
+                ("lunge", &*g1, "w.r = { [0] = 1, 2, 1, 0 }", 30, 45, 30),
+                ("step in", &*g1, "w.r = { [0] = 1, 3, 1, 0 }", 15, 20, 20),
+                ("rise", &*g1, "w.r = { [0] = 3, 2, 3, 0 }", 30, 45, 30),
                 // G2: 0x49100a, 0x491b56, 0x493e00 and 0x492213.
                 ("swipe", G2, "w.r = { [0] = 1, 2, 1, 0 }", 15, 20, 20),
                 ("throw", G2, "w.r = { [0] = 1, 4, 6, 0 }", 15, 25, 15),
@@ -14216,7 +14255,7 @@ mod tests {
                     "{IN_REACH} w.seq = 0 w.last = {{ [0] = 1, 1, 0, 0 }}
                      w.r = {{ [0] = 2, 2, 0, 0 }} w.hard = {hard} w.life = {life}"
                 );
-                let (lua, _) = run(G1, &setup, 1, &[]);
+                let (lua, _) = run(&g1(), &setup, 1, &[]);
                 let flags: i64 = eval(&lua, "return w.vars[3] & 4");
                 assert_eq!(flags != 0, fast, "hard {hard} life {life}");
             }
@@ -14355,14 +14394,17 @@ mod tests {
             assert_eq!((log, flags), (vec!["set_size(4096)".to_string()], 0));
         }
 
-        /// `Em_31` ends every tick's routine with `Rot_neck_em_n` on part 3
-        /// (`Neck_no`, and its rate 0x20 and limit 0x264 from `FUN_004903f0`).
+        /// `Em_30` and `Em_31` end every tick's routine with `Rot_neck_em_n` on
+        /// part 3 (`Neck_no`, and its rate 0x20 and limit 0x264 from
+        /// `FUN_0048a540` and `FUN_004903f0`).
         #[test]
-        fn g2_looks_at_the_player_after_any_routine() {
-            for zero in 1..=3 {
-                let setup = format!("{IN_REACH} w.r = {{ [0] = {zero}, 0, 0, 0 }}");
-                let log = run(G2, &setup, 2, &["rot_neck_part"]).1;
-                assert_eq!(log, ["rot_neck_part(3,32,612,true)"; 2], "{zero}");
+        fn g1_and_g2_look_at_the_player_after_any_routine() {
+            for script in [&*g1(), G2] {
+                for zero in 1..=3 {
+                    let setup = format!("{IN_REACH} w.r = {{ [0] = {zero}, 0, 0, 0 }}");
+                    let log = run(script, &setup, 2, &["rot_neck_part"]).1;
+                    assert_eq!(log, ["rot_neck_part(3,32,612,true)"; 2], "{zero}");
+                }
             }
         }
 
@@ -14578,7 +14620,7 @@ mod tests {
 
         /// G1 on the stub, with `Timer0` to `Timer3` kept to their widths,
         /// `Sce_free0` in `w.free`, where the dropped part is in `w.drop`
-        /// (the last draw left it at `w.drop_y`), its size in `w.size` and
+        /// (the last draw left it at `w.drop_y`), the parts' sizes in `w.sizes` and
         /// slot 0's id in `w.slot0`.
         pub(super) fn g1() -> String {
             format!(
@@ -14609,6 +14651,10 @@ mod tests {
                  end
                  function e:hang_own_part(...) note('hang_own_part', ...) end
                  function e:size_parts(...) note('size_parts', ...) end
+                 function e:shift_texture(part, triangles, quads, u, v)
+                     note('shift_texture', part, #triangles, #quads, u, v)
+                 end
+                 function e:in_cut_view() return true end
                  function e:view_parts_alone(...) note('view_parts_alone', ...) end
                  function e:spin_loose_part(...) note('spin_loose_part', ...) end
                  function e:loose_part(part)
@@ -14619,17 +14665,12 @@ mod tests {
                      w.drop = {{ x, y, z }}
                      note('move_loose_part', part, x, y, z)
                  end
-                 function e:part_size(part)
-                     w.size = w.size or {{ 0x1000, 0x1000, 0x1000 }}
-                     return table.unpack(w.size)
-                 end
-                 function e:set_part_size(part, x, y, z) w.size = {{ x, y, z }} end
                  function e:slot_id(slot) if slot == 0 then return w.slot0 end end
                  function e:slot_in_play(slot) return slot == 0 and w.slot0 ~= nil end
                  function e:set_speed_x(v) w.spd_x = v end
                  function e:neck_flags() return 0 end
                  {}",
-                include_str!("../../games/re2/enemy/30/enemy.lua")
+                super::with_eyes(include_str!("../../games/re2/enemy/30/enemy.lua"))
             )
         }
 
@@ -14733,8 +14774,13 @@ mod tests {
         /// then more, and case 6 turns it on by `Timer1`.
         #[test]
         fn the_landing_s_part_hangs_on_the_arm_and_grows() {
-            let drop = ["hang_own_part", "size_parts", "loose_part", "view_parts"];
-            let size = |lua: &mlua::Lua| eval::<Vec<i64>>(lua, "return w.size");
+            let drop = [
+                "hang_own_part",
+                "size_parts(1024,131072",
+                "loose_part",
+                "view_parts",
+            ];
+            let size = |lua: &mlua::Lua| eval::<Vec<i64>>(lua, "return w.sizes[17]");
             let (lua, log) = run(&g1(), "", 1, &drop);
             assert_eq!(
                 log,
@@ -14751,7 +14797,7 @@ mod tests {
             let deep = |sub: i64, timer: i64| {
                 let setup = format!(
                     "w.r = {{ [0] = 1, 11, {sub}, 0 }} w.timers[0] = {timer}
-                     w.size = {{ 0x1000, 0x1000, 500 }}"
+                     w.sizes[17] = {{ 0x1000, 0x1000, 500 }}"
                 );
                 size(&run(&g1(), &setup, 1, &[]).0)[2]
             };
@@ -15125,6 +15171,159 @@ mod tests {
                     (5, weight)
                 );
             }
+        }
+
+        /// `FUN_0048a540`: the first sixteen parts start at 0xc28 by 0xeb8 by
+        /// 0xc28 for every `Type` but 1 and 3, and all of them but 1, 2 and 4
+        /// to 6 are drawn so (`Be_flg`'s `0x400`).
+        #[test]
+        fn the_init_draws_the_parts_smaller() {
+            for low in 0..=5 {
+                let small = !matches!(low, 1 | 3);
+                let (lua, log) = run(&g1(), &format!("w.kind = {low}"), 1, &["size_parts"]);
+                let sized = log.first().map(String::as_str) == Some("size_parts(1024,65417,true)");
+                assert_eq!(sized, small, "Type {low}");
+                for part in [0, 5, 15] {
+                    let size = format!("return {{ e:part_size({part}) }}");
+                    let whole = [0x1000; 3];
+                    let expected = if small { [0xC28, 0xEB8, 0xC28] } else { whole };
+                    assert_eq!(eval::<Vec<i32>>(&lua, &size), expected, "Type {low}");
+                }
+            }
+        }
+
+        /// Routine 10's sub 4 grows each of the sixteen by 0x1e, 10 and 0x1e
+        /// a tick, and draws it whole once its depth is past 0x1000.
+        #[test]
+        fn the_scene_grows_the_parts() {
+            let setup = "w.kind = 0x4000 w.r = { [0] = 1, 10, 4, 0 }
+                w.resize(0, 15, 0xC28, 0xEB8, 0xC28)
+                w.sizes[7] = { 0xFE2, 0xFFA, 0xFE2 } w.sizes[8] = { 0xFE3, 0xFFA, 0xFE3 }";
+            let (lua, log) = run(&g1(), setup, 1, &["size_parts"]);
+            assert_eq!(log, ["size_parts(1024,256,false)"], "part 8 alone");
+            let size = |part: i32| eval::<Vec<i32>>(&lua, &format!("return w.sizes[{part}]"));
+            assert_eq!(size(0), [0xC46, 0xEC2, 0xC46]);
+            assert_eq!(size(15), [0xC46, 0xEC2, 0xC46]);
+            assert_eq!(size(7), [0x1000, 0x1004, 0x1000]);
+            assert!(eval::<bool>(&lua, "return w.sizes[16] == nil"));
+        }
+
+        /// `FUN_0048fba0`: part 3's texture goes through `0x52a39c`'s frames
+        /// in the scene's sub 4, a frame's ticks and one more each, and stays
+        /// at the last, where it was. Sub 6 has another list, with a shorter
+        /// middle.
+        #[test]
+        fn the_scene_changes_part_3s_texture() {
+            for (sub, middle) in [(4, 0x40), (6, 0x28)] {
+                let setup = format!(
+                    "w.kind = 0x4000 w.r = {{ [0] = 1, 10, {sub}, 0 }}
+                     function e:move_cnt() return 0 end"
+                );
+                let (_, log) = run(&g1(), &setup, 100, &["shift_texture(3"]);
+                assert_eq!(
+                    log,
+                    [
+                        "shift_texture(3,4,2,0,0)",
+                        "shift_texture(3,4,2,62,20)",
+                        "shift_texture(3,4,2,95,20)",
+                        "shift_texture(3,4,2,62,20)",
+                        "shift_texture(3,4,2,0,0)",
+                    ],
+                    "sub {sub}"
+                );
+                // The third frame is on from the twelfth tick.
+                for (ticks, shifts) in [(6, 1), (7, 2), (11, 2), (12, 3)] {
+                    let (_, log) = run(&g1(), &setup, ticks, &["shift_texture(3"]);
+                    assert_eq!(log.len(), shifts, "{ticks} ticks");
+                }
+                for (ticks, shifts) in [(12 + middle, 3), (13 + middle, 4)] {
+                    let (_, log) = run(&g1(), &setup, ticks, &["shift_texture(3"]);
+                    assert_eq!(log.len(), shifts, "{ticks} ticks");
+                }
+            }
+        }
+
+        /// Where the pupil is to look (`Em30_me_yoko_a`, `Em30_me_tate_d`):
+        /// by `Sce_free0`'s bits 5 to 7 in routines 11 and 13, at 0x28 and 10
+        /// ticks left of routine 10's sub 5 and ahead at its end, and by two
+        /// `Rnd`s as a hit's swell is done and while G1 is dead.
+        #[test]
+        fn the_pupil_looks_where_the_scene_and_the_hits_say() {
+            let looks = |setup: &str| {
+                let setup = format!("w.vars[34], w.vars[35] = 1, 2 {setup}");
+                let (lua, _) = run(&g1(), &setup, 1, &[]);
+                eval::<(i64, i64)>(&lua, "return w.vars[34], w.vars[35]")
+            };
+            for start in [
+                "w.r = { [0] = 1, 11, 8, 0 } w.timers[0] = 5",
+                "w.kind = 0 w.r = { [0] = 1, 13, 1, 0 }",
+            ] {
+                for (free, at) in [
+                    (0, (1, 2)),
+                    (0x20, (-10, 14)),
+                    (0x40, (-10, -14)),
+                    (0x80, (0, 0)),
+                ] {
+                    assert_eq!(looks(&format!("{start} w.free = {free}")), at, "{free:#x}");
+                }
+            }
+            for (left, at) in [
+                (0x29, (-10, 14)),
+                (0x28, (1, 2)),
+                (11, (-10, -14)),
+                (0, (0, 0)),
+            ] {
+                let scene = "w.kind = 0x4000 w.r = { [0] = 1, 10, 5, 0 }";
+                assert_eq!(
+                    looks(&format!("{scene} w.timers[0] = {left}")),
+                    at,
+                    "{left}"
+                );
+            }
+            // The first `Rnd` is across, the second down.
+            let hurt = "w.kind = 0x4000 w.r = { [0] = 1, 12, 1, 0 } w.draws = { 3, 29 }";
+            for (state, at) in [
+                ("w.vars[10] = 1 w.vars[15] = 0x1000", (13, 11)),
+                ("w.vars[10] = 1", (1, 2)),
+                (
+                    "w.vars[10] = 1 w.vars[11] = 1 w.vars[15] = 5 w.vars[16] = 9",
+                    (0, 0),
+                ),
+                ("w.vars[10] = 2", (13, 11)),
+            ] {
+                assert_eq!(looks(&format!("{hurt} {state}")), at, "{state}");
+            }
+        }
+
+        /// `Em30_core_me_mv` turns the pupil, part 4's six triangles and
+        /// fourteen quads, before the tick's hit says where to look next. The
+        /// part has the second packet, so the step before its first draw is
+        /// lost.
+        #[test]
+        fn the_pupil_turns_from_the_eyes_first_draw() {
+            let setup = "w.r = { [0] = 1, 11, 8, 0 } w.timers[0] = 5 w.free = 0x20";
+            let (_, log) = run(&g1(), setup, 3, &["shift_texture(4"]);
+            assert_eq!(
+                log,
+                [
+                    "shift_texture(4,6,14,0,0)",
+                    "shift_texture(4,6,14,2,-2)",
+                    "shift_texture(4,6,14,5,-5)",
+                ]
+            );
+        }
+
+        /// `FUN_0048d4a0`: part 0x12 is as wide as its `Size_x`, and `Type`
+        /// 2's init has the draw read it.
+        #[test]
+        fn part_0x12_narrows_as_it_ends() {
+            let (_, log) = run(&g1(), "", 1, &["size_parts(1024,262144"]);
+            assert_eq!(log, ["size_parts(1024,262144,true)"]);
+            let setup = "w.r = { [0] = 1, 11, 8, 0 } w.timers[0] = 5
+                         w.vars[0] = 1 w.vars[1] = 2 w.vars[22] = 0x1000 w.vars[19] = 9";
+            let (lua, _) = run(&g1(), setup, 1, &[]);
+            let size = eval::<Vec<i64>>(&lua, "return w.sizes[18]");
+            assert_eq!(size, [0x1000 - 0x14, 0x1000, 0x1000]);
         }
 
         /// Its width gone (`Size_x` below 0), part 0x12 hides and draws no
@@ -19834,7 +20033,7 @@ mod tests {
             assert_eq!(looks("MOVE_CNT = 0 FLAGS = 8", 1, first), ["2 9 0 0"]);
             // The steps before the core's first draw turn the eye and not its
             // texture (`0x6806b0`'s object): one here, in view at once, and
-            // all while it stands out of the cut's view or is hidden.
+            // all while it stands out of the cut's view, is hidden or unseen.
             let undrawn = [later, "w.vars[35] = 0 "].concat();
             let seen = [&undrawn, "function e:in_cut_view() return true end "].concat();
             assert_eq!(
@@ -19845,6 +20044,8 @@ mod tests {
             assert_eq!(looks(&away, 4, first), ["2 9 0 0"; 4]);
             let hidden = [&seen, "HIDDEN = 4 "].concat();
             assert_eq!(looks(&hidden, 4, first), ["2 9 0 0"; 4]);
+            let unseen = [&seen, "UNSEEN = 4 "].concat();
+            assert_eq!(looks(&unseen, 4, first), ["2 9 0 0"; 4]);
         }
 
         /// An eye's edges are its table's, each way its own (G4's first,

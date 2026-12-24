@@ -4009,6 +4009,8 @@ pub(crate) mod tests {
         let script = include_bytes!("../games/re2/enemy/30/enemy.lua");
         let path = "enemy/30/enemy.lua";
         writer.add(path, script.to_vec()).unwrap();
+        let eyes = include_bytes!("../games/re2/lib/eyes.lua");
+        writer.add("lib/eyes.lua", eyes.to_vec()).unwrap();
         let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
         let mut lua = crate::enemy::LuaEnemyHost::new();
         let mut body = sherry(0);
@@ -4903,6 +4905,60 @@ pub(crate) mod tests {
             (body.work.neck.joint, body.work.neck.folded),
             (Some(3), true)
         );
+    }
+
+    /// `Em_30`, `Em_31` and `Em_33` set `Neck_no` to 3: another's look at one
+    /// (30A's `plc_neck`s at G1, the player's `Pl_neck`) is at that part, where
+    /// the last draw left it: this tick's draw comes after the player.
+    #[test]
+    fn a_g_forms_neck_is_its_part_3() {
+        use crate::zombie2::{G1_ID, G2_ID, G3_ID};
+        for (id, script) in [
+            (G1_ID, "enemy/30/enemy.lua"),
+            (G2_ID, "enemy/31/enemy.lua"),
+            (G3_ID, "enemy/33/enemy.lua"),
+        ] {
+            let mut writer = crate::pack::PackWriter::new();
+            let clip = b"function update(e) e:clip(0, 0, 0) e:joint(0x100) end";
+            writer.add(script, clip.to_vec()).unwrap();
+            let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+            let mut lua = crate::enemy::LuaEnemyHost::new();
+            let last = player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t: [90, -7400, 310],
+            };
+            let mut body = drawn_body(id, 3, last);
+            body.model = id;
+            body.partner = None;
+            body.work.routine = [1, 0, 0, 0];
+            body.body.pos = [100, -7200, 300];
+            let mut zombie = body.zombie.take().unwrap();
+            let mut game = GameState::default();
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                Some(&mut lua),
+                &mut body,
+                &mut zombie,
+                0,
+                &posable_model(),
+                false,
+                false,
+            );
+            // Parts 1 to 3 each hang 100 above the last, on part 0 at the body.
+            let now = [100, -7500, 300];
+            assert_eq!(body.work.neck.position, Some(now), "{id:#x}");
+            body.zombie = Some(zombie);
+            game.re2.characters.0 = vec![Some(Box::new(body))];
+            game.re2.enemies = 1;
+            let looked_at =
+                |game: &GameState| (game.re2.necks()[2], game.re2.neck_targets()[0].neck);
+            assert_eq!(looked_at(&game), (Some(last.t), last.t), "{id:#x}");
+            let body = game.re2.characters.0[0].as_deref_mut().unwrap();
+            body.zombie.as_mut().unwrap().keep_draw();
+            assert_eq!(looked_at(&game), (Some(now), now), "{id:#x}");
+        }
     }
 
     /// `e:sca_ck_info` counts a circle by the body's `Atd[0]`, which is where

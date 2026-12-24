@@ -18,8 +18,8 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
 expect = "match"
 requires = ["zm0.life == 800", "zm0.life < 350", "p.hp == 1888"]
 frames = [344, 1699]
-# 0.65 measured: the scene draws G1 without its blood at 794 to 808 (#1158)
-frame_max_mean = 0.7
+# 0.32 measured
+frame_max_mean = 0.42
 frame_stride = 8
 record = "--difficulty hard --warp 303:-16852:-5400:-19090:552:3 --flag 1:1 --flag 4:55 --life 2000 --equip 6 --give 0:6:200 --give 1:2:15"
 

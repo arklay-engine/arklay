@@ -693,6 +693,22 @@ pub struct VoiceLine {
     pub ended: bool,
 }
 
+impl Character {
+    /// `Neck_no`'s `Workm.t` for whoever looks at the body. `Player_move` runs
+    /// after the enemies and before the draw (`Game_loop`, `0x4BF810`), so its
+    /// `Pl_neck` and `Rot_neck` find a G form's neck where the last draw left
+    /// it, not where the body's run has put it since.
+    fn neck_place(&self) -> Option<[i32; 3]> {
+        use crate::zombie2::{G1_ID, G2_ID, G3_ID};
+        match &self.zombie {
+            Some(zombie) if matches!(self.id, G1_ID | G2_ID | G3_ID) => {
+                zombie.shot_part(zombie.neck_no(self.id, self.work.kind))
+            }
+            _ => self.work.neck.position,
+        }
+    }
+}
+
 /// The enemy slots' characters. A save doesn't hold them: the room's scripts
 /// make them again.
 #[derive(Debug, Clone, Default)]
@@ -2678,7 +2694,7 @@ impl Re2State {
                         character.kind
                     },
                     pos: character.body.pos,
-                    neck: character.work.neck.position.unwrap_or(character.body.pos),
+                    neck: character.neck_place().unwrap_or(character.body.pos),
                     distance: character.distance,
                     // A script character's `Life` is -1: Kendo's is, in room 101,
                     // so the back walk's look (`Lim_dir_ck`) passes him by.
@@ -2695,10 +2711,7 @@ impl Re2State {
     }
 
     pub fn necks(&self) -> crate::player2::Necks {
-        let character = |slot: usize| {
-            let character = self.characters.0.get(slot)?.as_deref()?;
-            character.work.neck.position
-        };
+        let character = |slot: usize| self.characters.0.get(slot)?.as_deref()?.neck_place();
         std::array::from_fn(|index| match index {
             0 => self.player.neck.position,
             1 => character(SPLAYER_SLOT),

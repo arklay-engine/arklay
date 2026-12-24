@@ -24,8 +24,8 @@ setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114,
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
-# 0.36 measured
-frame_max_mean = 0.46
+# 0.20 measured
+frame_max_mean = 0.3
 ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 9", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
@@ -45,8 +45,8 @@ setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114,
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
-# 0.25 measured
-frame_max_mean = 0.35
+# 0.18 measured
+frame_max_mean = 0.28
 ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 10", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
@@ -66,8 +66,8 @@ setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114,
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
-# 0.30 measured
-frame_max_mean = 0.4
+# 0.19 measured
+frame_max_mean = 0.29
 ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 14", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
@@ -85,8 +85,8 @@ setup = { pos = [-17850, -5400, -17500], angle = 1024, health = 2000, rnd = 6114
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
-# 0.12 measured
-frame_max_mean = 0.2
+# 0.09 measured
+frame_max_mean = 0.19
 ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 17", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
@@ -104,10 +104,10 @@ setup = { pos = [-17850, -5400, -17500], angle = 1024, health = 2000, rnd = 6114
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 3599]
 frame_stride = 8
-# 0.26 measured
-frame_max_mean = 0.36
-# the arm where it crosses the masks: 0.82 and 0.48 measured, 0.95 and 0.58 without osp.bin's offsets to their depth
-frame_windows = [[1370, 1380, 0.89], [1500, 1505, 0.53]]
+# 0.23 measured
+frame_max_mean = 0.33
+# the arm where it crosses the masks: 0.35 and 0.28 measured, about 0.1 more without osp.bin's offsets to their depth
+frame_windows = [[1370, 1380, 0.4], [1500, 1505, 0.33]]
 ignore = [[500, 3599, "spe"]]
 requires = ["zm0.r1 == 16", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"

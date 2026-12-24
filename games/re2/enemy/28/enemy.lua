@@ -28,6 +28,8 @@
 -- `Rot_neck_em_n`'s on each of parts 2 to 4 (`Neck::apply`); the wobble
 -- places every part (`FUN_004e0070`) as well as part 1's children.
 
+local eyes = require("/lib/eyes")
+
 local COOL <const> = 0 -- `+0x218`: the wait before it spits again.
 local COUNT <const> = 1 -- `+0x21a`: the ticks it has been turned away from the player.
 local WAIT <const> = 2 -- `+0x21c`: a wait the states set and `FUN_004779a0` counts down.
@@ -54,6 +56,18 @@ local WEIGHTED <const> = 28 -- 1 once `SWAY` holds part 1's first morph weight.
 local SHADOW <const> = 0x514
 local SHADOW_RGB <const> = 0x808080
 local STAIN <const> = 29 -- How many times the death has grown the shadow.
+-- The eye's pupil (0x689550 and the globals after it).
+local PUPIL <const> = 30
+
+-- Part 1, the body, whose pupil is on these triangles and quads of it
+-- (`Em28_eye`, `0x47bce0`), and how far it looks: the most and the least
+-- down, then across.
+local EYE_PART <const> = 1
+local PUPIL_TRIANGLES <const> = {
+    0xC, 0x30, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3F, 0x92, 0x93, 0x9A, 0x9E,
+}
+local PUPIL_QUADS <const> = { 1, 9, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A }
+local PUPIL_EDGES <const> = { 3, -3, 15, -15 }
 
 -- The parts under the flags of `Be_flg` that have the draw read their sizes
 -- (`e:size_parts`): 0x400, 0x2000 and 0x800.
@@ -102,6 +116,13 @@ end
 local function i16(value)
     value = value & 0xFFFF
     return value >= 0x8000 and value - 0x10000 or value
+end
+
+-- Somewhere else for the eye to look (`DWORD_00689558`'s last two bytes): a
+-- draw for down, then one for across.
+local function aim(e)
+    local down = 3 - e:rnd() % 6
+    eyes.look(e, PUPIL, down, 15 - e:rnd() % 30)
 end
 
 -- `Goto00_ck` at the player.
@@ -175,6 +196,7 @@ local function init(e)
     e:set_var(SINGLE, 0)
     e:set_var(PHASE, 0)
     e:set_var(SWAY, 0)
+    eyes.reset(e, PUPIL, false)
     -- `Atd[0]` to `Atd[2]`: 0x514 (800 for the others) wide, 1500 high from
     -- -1500; `Eff_at_r` 800 and `nOba` 3.
     e:set_atd(0, 0, -1500, 0x514, 1500, 0x514)
@@ -472,8 +494,7 @@ local function state_6(e)
     end
     if e:joint(0x40) then
         e:set_hokan(0x3F)
-        e:rnd()
-        e:rnd()
+        aim(e)
     end
     t0 = i16(e:timer(0))
     if t0 < 0x3C and t0 & 0xF == 0 then
@@ -822,8 +843,7 @@ local function state_8(e)
         if left == 0 then
             e:set_routine(2, 2)
             e:sound(8)
-            e:rnd()
-            e:rnd()
+            aim(e)
         end
     elseif sub == 2 then
         if e:joint(0x200) then
@@ -836,6 +856,7 @@ local function state_8(e)
                 e:set_routine(2, 3)
                 e:set_timer(3, 0x78)
                 e:set_timer(2, 0)
+                eyes.look(e, PUPIL, 0, 0)
                 e:sound(9)
             end
         end
@@ -855,14 +876,14 @@ local function state_8(e)
             e:set_routine(2, 5)
         end
         if e:timer(0) & 0x10 ~= 0 then
-            e:rnd()
-            e:rnd()
+            aim(e)
         end
     elseif sub == 5 then
         set_weight(e, 0)
         e:set_kind(e:kind() & ~0x4000)
         e:routines(1, 1, 0, 0)
         grown(e, 0x10, 0x16)
+        eyes.look(e, PUPIL, 0, 0)
     end
     e:set_timer(1, -i16(e:timer(1)))
     grow(e)
@@ -931,12 +952,11 @@ local function hit_blood(e, weapon)
     end
 end
 
--- The two draws that end a hit's and a death's steps on every sixteenth frame
--- (`DWORD_00689558`'s pad shake), or every fourth with `mask` 3.
+-- The eye looks elsewhere on every sixteenth frame of a hit's and a death's
+-- steps, or every fourth with `mask` 3.
 local function shake(e, mask)
     if e:move_cnt() & (mask or 0xF) == 0 then
-        e:rnd()
-        e:rnd()
+        aim(e)
     end
 end
 
@@ -1340,6 +1360,7 @@ local function death(e)
             e:set_routine(2, 4)
             e:set_timer(0, 500)
             e:set_timer(1, swell(e) & 0xFFFF)
+            eyes.look(e, PUPIL, 0, 10)
             sub = 4
         end
         if sub == 4 then
@@ -1359,8 +1380,7 @@ local function death(e)
         return
     end
     if e:move_cnt() & mask == 0 then
-        e:rnd()
-        e:rnd()
+        aim(e)
     end
 end
 
@@ -1368,8 +1388,7 @@ end
 local function hit(e)
     local weapon = e:routine(1)
     if e:routine(2) == 0 then
-        e:rnd()
-        e:rnd()
+        aim(e)
         if weapon ~= 0x10 then
             hit_blood(e, weapon)
         end
@@ -1653,9 +1672,9 @@ function update(e)
         e:set_var(SINGLE, e:var(SINGLE) - 1)
     end
     if e:now_seq() & 0x8000000 ~= 0 then
-        e:rnd()
-        e:rnd()
+        aim(e)
     end
+    eyes.move(e, PUPIL, EYE_PART, PUPIL_TRIANGLES, PUPIL_QUADS, PUPIL_EDGES)
     -- The wobble (`Routine_3`'s 1): part 1's first morph weight swings about
     -- where it was, and the body is posed on it.
     if e:var(B21F) & 1 ~= 0 then
