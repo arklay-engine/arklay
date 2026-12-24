@@ -6140,15 +6140,19 @@ impl GameSession {
         }
     }
 
+    /// The body the player's `pEnemy_ptr` names, for `Die`: whoever has had
+    /// hold of them or been aimed at last.
+    fn re2_die_killer(&self) -> Option<&crate::scd2::host::Character> {
+        let re2 = &self.game.re2;
+        let slot = crate::die2::faced(re2, false)?;
+        re2.characters.0.get(slot)?.as_deref()
+    }
+
     /// What `Die`'s camera reads of the bodies: the player's `Cdir_y` and
     /// parts, and the angle of whatever holds them.
     fn re2_die_bodies(&self) -> crate::die2::DieBodies {
         let re2 = &self.game.re2;
-        let killer = re2
-            .player
-            .held_by
-            .and_then(|slot| re2.characters.0.get(slot))
-            .and_then(|character| character.as_deref());
+        let killer = self.re2_die_killer();
         crate::die2::DieBodies {
             player_angle: self.player.angle,
             player_parts: re2
@@ -6157,6 +6161,7 @@ impl GameSession {
                 .iter()
                 .map(|part| part.map(|matrix| matrix.t))
                 .collect(),
+            killer: killer.map(crate::die2::DieKiller::of),
             killer_angle: killer.map(|character| character.body.angle),
             killer_parts: killer
                 .and_then(|character| character.zombie.as_ref())
@@ -6198,6 +6203,7 @@ impl GameSession {
     /// RE2's game over, after the tick's routines: `Game_loop` starts `Die`
     /// on the tick the player's life falls below zero.
     fn tick_re2_die(&mut self, pack: &Pack) {
+        use crate::die2::DieKiller;
         // `fg_system`'s `0x4000000` as a script wrote it is the same bit:
         // it joins the latch `Die` starts on, and is spent with it.
         if self.game.re2.flag(0, crate::scd2::host::FG_SYSTEM_DIE) {
@@ -6215,16 +6221,8 @@ impl GameSession {
             let player = &self.game.re2.player;
             let held = player.routine[0] == crate::player2::MODE_HELD_DIE || player.held_kill;
             let killer = held.then(|| {
-                player
-                    .held_by
-                    .and_then(|slot| self.game.re2.characters.0.get(slot))
-                    .and_then(|character| character.as_deref())
-                    .map_or(crate::die2::DieKiller { id: 0x10, kind: 0 }, |character| {
-                        crate::die2::DieKiller {
-                            id: character.id,
-                            kind: character.work.kind,
-                        }
-                    })
+                self.re2_die_killer()
+                    .map_or(DieKiller::PLAYER, DieKiller::of)
             });
             self.re2_die = Some(crate::die2::Die::new(killer, self.game.re2.censorship_off));
         }
@@ -6282,14 +6280,7 @@ impl GameSession {
             // `Die_vcut_set`, in `Die_move_wait` with `Die_enemy_set`.
             self.loaded.room.die_view = true;
             self.loaded.room.die_view_all = self.game.re2.censorship_off;
-            let killer_id = self
-                .game
-                .re2
-                .player
-                .held_by
-                .and_then(|slot| self.game.re2.characters.0.get(slot))
-                .and_then(|character| character.as_deref())
-                .map(|character| character.id);
+            let killer_id = bodies.killer.map(|killer| killer.id);
             self.game.re2_die_hide_objects(killer_id);
         }
         if out.set_enemies && self.game.re2.flag(0, crate::scd2::host::FG_SYSTEM_TIME_UP) {

@@ -20674,8 +20674,8 @@ mod tests {
         /// Each 16th tick of the idle sends a free tentacle, chosen by a
         /// `Rnd`, to strike (routine 3) or stab (13) by two more and its
         /// mood (`0x52ad68`), until its time is up. Then, once no tentacle
-        /// is still out, it starts the charge or the volley by where it
-        /// stands, how far the player is and its `Rnd`s.
+        /// is still out, it backs off (routine 3) or starts the volley by
+        /// where it stands, how far the player is and its `Rnd`s.
         #[test]
         fn the_idle_sends_a_free_tentacle_every_16th_tick() {
             let going = "w.r = { [0] = 1, 0, 1, 0 } w.vars[1] = 1 ";
@@ -20751,6 +20751,306 @@ mod tests {
             assert_eq!(mode("DIST = 5999 FLAGS = 4"), (0, 1));
             assert_eq!(mode("DIST = 5999 w.vars[11] = 2"), (0, 1));
             assert_eq!(mode("DIST = 5999 w.vars[11] = 1"), (1, 0));
+        }
+
+        /// `Em36_Move_type00`: an idling body past 9000, within 6000 of a
+        /// player it faces who has no life left and whom no blow holds,
+        /// starts the kill unless it is dying: 500 off them, no blow for
+        /// them, the core's mode 4 and `fg_system`'s `0x100`. The kill's
+        /// first step runs on the same tick (`Em36_mv04_br`): clip 9, the
+        /// player the body's on their routine 6, based where the clip
+        /// starts, out of the pushes and the walls, to turn to the body's
+        /// back; the body stands where its clip puts it.
+        #[test]
+        fn the_idle_starts_the_kill_of_a_player_with_no_life_left() {
+            let names = [
+                "pl_",
+                "clip",
+                "sound",
+                "null_pos_set",
+                "joint",
+                "set_damage_cnt",
+            ];
+            let idle = "w.r = { [0] = 1, 0, 1, 0 } w.vars[1] = 1 w.timers[0] = 0x45
+                        POS = { 9001, 0, 0 } DIST = 5999 PL_LIFE = 0 ";
+            let kill = |setup: &str| {
+                let (lua, log) = body(&[idle, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[1], w.r[2], w.vars[0] or 0, w.vars[1], PL_DC, w.be }",
+                );
+                (log, state)
+            };
+            let (log, state) = kill("");
+            assert_eq!(
+                log,
+                [
+                    "pl_life_down(500,false)",
+                    "pl_held_kill()",
+                    "clip(9,0,7)",
+                    "pl_hold()",
+                    "pl_set_base()",
+                    "pl_set_routine(6,0,0,0)",
+                    "pl_set_sub1()",
+                    "set_damage_cnt(128)",
+                    "pl_or_be_flg(4098)",
+                    "pl_set_timer(1,2048)",
+                    "sound(6)",
+                    "null_pos_set(0)",
+                    "joint(512)"
+                ]
+            );
+            assert_eq!(state, [4, 1, 4, 1, 0x80, 0x1000]);
+            for miss in [
+                // The core's own way into the kill waits (`BITE_WAIT`).
+                "POS = { 9000, 0, 0 } w.vars[11] = 2",
+                "DIST = 6000",
+                "TURN = 0x80",
+                "PL_DC = 1",
+                "PL_LIFE = 1",
+                "FLAGS = 6",
+            ] {
+                let (log, state) = kill(miss);
+                assert!(!log.contains(&"clip(9,0,7)".to_string()), "{miss}");
+                assert_eq!(state[0], 0, "{miss}");
+            }
+        }
+
+        /// `Em37_K_mv00`'s end at a player with no life left: where it
+        /// would lunge, a core whose body has life starts the kill instead,
+        /// which runs from the next tick.
+        #[test]
+        fn the_core_starts_the_kill_where_it_would_lunge() {
+            let sway = "w.r = { [0] = 1, 0, 5, 0 } w.vars[1] = 1 DIST = 5999 ";
+            let kill = |setup: &str| {
+                let (lua, log) = body(&[sway, setup].concat(), 1, &["pl_", "clip"]);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[1], w.r[2], w.vars[0] or 0, w.vars[1], PL_DC }",
+                );
+                (log, state)
+            };
+            let (log, state) = kill("PL_LIFE = 0");
+            assert_eq!(log, ["pl_life_down(500,false)", "pl_held_kill()"]);
+            assert_eq!(state, [4, 0, 4, 0, 0x80]);
+            for lunge in ["PL_LIFE = 1", "PL_LIFE = 0 w.life = -1"] {
+                let (log, state) = kill(lunge);
+                assert_eq!((log.len(), state), (0, vec![0, 5, 1, 0, 0]), "{lunge}");
+            }
+            assert_eq!(kill("PL_LIFE = 0 w.life = 0").1[0], 4);
+        }
+
+        /// `Em36_mv04_br` after its first tick: a sound on frame 10 of clip
+        /// 9 and blood on part 4 on frames 16 to 29 (five `Rnd`s); the
+        /// clip's end starts clip 2 with 150 ticks to wait, after which the
+        /// core, once it is in under 6000, is put back in its sway.
+        #[test]
+        fn the_kill_bleeds_and_ends_in_the_cores_sway() {
+            let names = ["clip", "sound", "effect", "null_pos_set", "joint"];
+            let kill = |setup: &str, ticks: usize| {
+                let start = "w.r = { [0] = 1, 4, 1, 0 } w.vars[1] = 1 ANGLE = 0x123 ";
+                let (lua, log) = body(&[start, setup].concat(), ticks, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[2], w.timers[1], w.vars[0] or 0, w.vars[1], w.drawn }",
+                );
+                (log, state)
+            };
+            let (log, state) = kill("MOVE_CNT = 17 w.draws = { 1, 2, 3, 4, 5 }", 1);
+            assert_eq!(
+                log,
+                [
+                    "effect(0,1,6128,291,4,254,252,250)",
+                    "null_pos_set(0)",
+                    "joint(512)"
+                ]
+            );
+            assert_eq!(state, [1, 0, 0, 1, 5]);
+            assert_eq!(kill("MOVE_CNT = 29", 1).1[4], 5);
+            for dry in ["MOVE_CNT = 15", "MOVE_CNT = 30"] {
+                assert_eq!(kill(dry, 1).1[4], 0, "{dry}");
+            }
+            let (log, _) = kill("MOVE_CNT = 10", 1);
+            assert_eq!(log, ["sound(7)", "null_pos_set(0)", "joint(512)"]);
+            // The clip's end, and the tick after it.
+            let (log, state) = kill("ENDS = true", 2);
+            assert_eq!(
+                log,
+                [
+                    "null_pos_set(0)",
+                    "joint(512)",
+                    "clip(2,0,7)",
+                    "sound(10)",
+                    "joint(512)"
+                ]
+            );
+            assert_eq!(state[..2], [3, 0x95]);
+            let wait = "w.r[2] = 3 w.vars[0] = 4 w.vars[1] = 3 w.vars[4] = -20000 ";
+            let after = |setup: &str| kill(&[wait, setup].concat(), 1).1;
+            // The sway's first tick follows on the same one.
+            assert_eq!(after("w.timers[1] = 1 w.vars[12] = 5999"), [3, 0, 0, 1, 1]);
+            assert_eq!(after("w.timers[1] = 0 w.vars[12] = 5999")[2..4], [0, 1]);
+            assert_eq!(after("w.timers[1] = 1 w.vars[12] = 6000")[1..4], [0, 4, 3]);
+            assert_eq!(after("w.timers[1] = 2 w.vars[12] = 0")[1..4], [1, 4, 3]);
+        }
+
+        /// `Em36_mv03_br`: the body backs off on clip 2, a move a hit
+        /// doesn't break, its speed up by one a tick to 49 and down again
+        /// to 0, back along x by that much to no further than 4000, with a
+        /// sound at the start, the turn and the stop. Every 32nd tick it
+        /// sends a free tentacle to strike or stab as the idle does, by
+        /// the mood two `Rnd`s draw at its start. The clip's end is the
+        /// idle.
+        #[test]
+        fn the_body_backs_off_sending_tentacles() {
+            let names = ["clip", "sound", "set_slot", "joint"];
+            let back = |setup: &str| {
+                let start = "w.r = { [0] = 1, 3, 1, 0 } w.vars[1] = 1 POS = { 9000, 0, 5 }
+                             w.timers[1] = 5 ";
+                let (lua, log) = body(&[start, setup].concat(), 1, &names);
+                let state: Vec<i64> = eval(
+                    &lua,
+                    "return { w.r[1], w.r[2], w.timers[0], w.timers[1], w.timers[2], w.timers[3],
+                              POS[1], SPEED_X, FLAGS, w.drawn }",
+                );
+                (log, state)
+            };
+            let first = "w.r[2] = 0 w.timers[0] = 9 w.timers[1] = 9 w.timers[2] = 9 ";
+            let (log, state) = back(&[first, "w.draws = { 1, 0x0E }"].concat());
+            assert_eq!(
+                log,
+                [
+                    "clip(2,0,31)",
+                    "sound(11)",
+                    "joint(128)",
+                    "set_slot_routines(1,1,3,0,0)"
+                ]
+            );
+            assert_eq!(state, [3, 1, 1, 1, 0, 7, 8999, 1, 2, 5]);
+            let (log, _) = back(&[first, "w.draws = { 1, 0x0E, 1, 2, 5 }"].concat());
+            assert_eq!(log[3], "set_slot_routines(2,1,13,0,0)");
+            let near = [first, "w.draws = { 1, 0x0E, 1, 2, 5 } DIST = 6999"].concat();
+            let (log, state) = back(&near);
+            assert_eq!(log[3], "set_slot_routines(2,1,3,0,0)");
+            assert_eq!(state[5], 0, "the mood within 7000");
+            let (log, state) = back(&[first, "w.vars[10] = 0xFF"].concat());
+            assert_eq!((log.len(), state[9]), (3, 2), "no tentacle is free");
+            // Between the 32nd ticks it only moves.
+            let (log, state) = back("w.timers[0] = 7");
+            assert_eq!(log, ["joint(128)"]);
+            assert_eq!(state, [3, 1, 8, 6, 0, 0, 9000 - 8, 8, 2, 0]);
+            assert_eq!(back("w.timers[0] = 7 w.timers[1] = 0x40").0.len(), 2);
+            // The turn at 50, which the same tick takes one off.
+            let (log, state) = back("w.timers[0] = 0x31");
+            assert_eq!(log, ["sound(11)", "joint(128)"]);
+            assert_eq!(state[2..8], [0x31, 6, 1, 0, 9000 - 0x31, 0x31]);
+            let (log, state) = back("w.timers[0] = 1 w.timers[2] = 1");
+            assert_eq!(log, ["sound(10)", "joint(128)"]);
+            assert_eq!(state[2..8], [0, 6, 2, 0, 9000, 0]);
+            assert_eq!(back("w.timers[2] = 2").1[2..8], [0, 6, 2, 0, 9000, 0]);
+            // No further back than 4000.
+            let (_, state) = back("w.timers[0] = 7 POS = { 4000, 0, 5 }");
+            assert_eq!(state[6..8], [4000, 8]);
+            assert_eq!(back("w.timers[0] = 7 POS = { 4001, 0, 5 }").1[6], 3993);
+            // The clip's end, on a tick that sends a tentacle all the same.
+            let (log, state) = back("ENDS = true FLAGS = 0xA w.timers[1] = 0x20 w.timers[0] = 7");
+            assert_eq!(log, ["joint(128)", "set_slot_routines(1,1,3,0,0)"]);
+            assert_eq!(state[..2], [0, 0]);
+            assert_eq!((state[3], state[8]), (0x21, 8));
+        }
+
+        /// `Em37_K_mv04`, the core while the body kills: back faster by
+        /// 0x20 a tick (from 0x400 if its `+0x18` word was set, which
+        /// halves) to past -0xfd0; out at the speed it had to past 10000,
+        /// where a `Rnd` sets how fast it will gather speed, five how deep
+        /// it will go, one its sound, and six two drops on part 4; in to
+        /// that depth, from which a `Rnd` sends it out again.
+        #[test]
+        fn the_core_gorges_while_the_body_kills() {
+            let names = ["sound", "effect"];
+            let state = "return { w.vars[1], w.vars[2], w.vars[3], w.vars[4], w.vars[12],
+                         w.vars[15] or 0, w.drawn }";
+            let gorge = |setup: &str| {
+                let start = "w.r = { [0] = 1, 0, 5, 0 } w.vars[0] = 4 ";
+                let (lua, log) = body(&[start, setup].concat(), 1, &names);
+                (log, eval::<Vec<i64>>(&lua, state))
+            };
+            let first = "w.vars[2] = 7 w.vars[3] = 9 w.vars[4] = 9 w.vars[12] = 100";
+            assert_eq!(gorge(first).1, [1, 0, 0x20, 0, 100, 0, 0]);
+            let back = "w.vars[1] = 1 w.vars[2] = 0 w.vars[4] = 0 ";
+            let at = |setup: &str| gorge(&[back, setup].concat()).1;
+            assert_eq!(
+                at("w.vars[3] = 0x40 w.vars[12] = 100 w.vars[15] = 9"),
+                [1, 0, 0x420, 0, 100 - 0x400, 4, 0]
+            );
+            assert_eq!(
+                at("w.vars[3] = 0x200 w.vars[12] = -0xDD0"),
+                [1, 0, 0x220, 0, -0xFD0, 0, 0]
+            );
+            assert_eq!(
+                at("w.vars[3] = 0x200 w.vars[12] = -0xDD1"),
+                [2, 0, 0x220, 0, -0xFD1, 0, 0]
+            );
+            let out = "w.vars[1] = 2 w.vars[2] = 0 w.vars[3] = 0x220 w.vars[4] = 0 ";
+            let (log, at) = gorge(&[out, "w.vars[12] = 10000 - 0x220"].concat());
+            assert_eq!((log.len(), at), (0, vec![2, 0, 0x220, 0, 10000, 0, 0]));
+            let draws = "w.vars[12] = 10001 - 0x220
+                         w.draws = { 0x7F, 1, 0, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8 }";
+            let (log, at) = gorge(&[out, draws].concat());
+            assert_eq!(
+                log,
+                [
+                    "sound(14)",
+                    "effect(0,0,8116,0,4,0,250,248)",
+                    "effect(0,1,8128,0,4,0,244,242)"
+                ]
+            );
+            assert_eq!(at, [3, 0x7F, 0, 21, 10001, 0, 13]);
+            let odd = "w.vars[12] = 10001 - 0x220 w.draws = { 0, 0, 0, 0, 0, 0, 1 }";
+            assert_eq!(gorge(&[out, odd].concat()).0[0], "sound(6)");
+            let inward = "w.vars[1] = 3 w.vars[2] = 0x50 w.vars[3] = 0x100 w.vars[4] = 500 ";
+            let at = |setup: &str| gorge(&[inward, setup].concat()).1;
+            assert_eq!(
+                at("w.vars[12] = 500 + 0x100"),
+                [3, 0x50, 0x150, 500, 500, 0, 0]
+            );
+            assert_eq!(
+                at("w.vars[12] = 499 + 0x100 w.draws = { 9 }"),
+                [2, 0x50, 0x824 + 0x50, 500, 499, 0, 1]
+            );
+        }
+
+        /// `Em37_K_mv02`, a mode nothing starts: the core's `+0x10` word
+        /// swings by a speed from 0x24 that changes by 4 a tick, the other
+        /// way after 11 ticks, then after 10, and one fewer each time; when
+        /// there are none left it is the sway's turn.
+        #[test]
+        fn the_cores_shudder_swings_less_each_time() {
+            let state = "return { w.vars[0], w.vars[1], w.vars[2], w.vars[3], w.vars[4],
+                         w.vars[13], w.vars[16] }";
+            let shudder = |setup: &str| {
+                let start = "w.r = { [0] = 1, 0, 5, 0 } w.vars[0] = 2 ";
+                let (lua, _) = body(&[start, setup].concat(), 1, &[]);
+                eval::<Vec<i64>>(&lua, state)
+            };
+            assert_eq!(shudder("w.vars[13] = 0"), [2, 1, 9, 0x20, 1, 0x24, 10]);
+            let going = "w.vars[1] = 1 w.vars[3] = 8 w.vars[4] = 1 w.vars[13] = 100 ";
+            assert_eq!(
+                shudder(&[going, "w.vars[2] = 3 w.vars[16] = 5"].concat()),
+                [2, 1, 2, 4, 1, 108, 5]
+            );
+            assert_eq!(
+                shudder(&[going, "w.vars[2] = 0 w.vars[16] = 5"].concat()),
+                [2, 1, 5, 4, -1, 108, 4]
+            );
+            assert_eq!(
+                shudder(&[going, "w.vars[2] = 0 w.vars[16] = 5 w.vars[4] = -1"].concat())[3..5],
+                [12, 1]
+            );
+            assert_eq!(
+                shudder(&[going, "w.vars[2] = 0 w.vars[16] = 0"].concat()),
+                [0, 0, 0, 4, -1, 108, 0xFF]
+            );
         }
 
         /// `Em37_K_mv01`: the core draws back faster by 0x20 a tick to

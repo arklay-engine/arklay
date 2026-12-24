@@ -187,6 +187,9 @@ impl DieLight {
 pub struct DieBodies {
     pub player_angle: u16,
     pub player_parts: Vec<Option<[i32; 3]>>,
+    /// The body the player's `pEnemy_ptr` names now ([`faced`]), `None` for
+    /// the player's own.
+    pub killer: Option<DieKiller>,
     pub killer_angle: Option<u16>,
     pub killer_parts: Vec<Option<[i32; 3]>>,
     pub ally: Option<DieAlly>,
@@ -374,8 +377,6 @@ pub struct Die {
     text: Option<Box<DieText>>,
     /// ARRANGE MODE (`censorship_off`).
     arrange: bool,
-    /// The killer's row of the tables.
-    row: usize,
     /// From `Die_move_set_cut` on.
     spiral: Option<Spiral>,
     /// `Die_light_set`'s light, from `Die_move_set_cut` on.
@@ -385,11 +386,23 @@ pub struct Die {
     ally: Option<u8>,
 }
 
-/// Whatever had hold of the player: its `Id` and `Type` (`+0x10E`).
+/// Whom the player's `pEnemy_ptr` names: its `Id` and `Type` (`+0x10E`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DieKiller {
     pub id: u8,
     pub kind: u16,
+}
+
+impl DieKiller {
+    /// The player's own work, whose id no row but the first names.
+    pub const PLAYER: Self = Self { id: 0, kind: 0 };
+
+    pub fn of(character: &crate::scd2::host::Character) -> Self {
+        Self {
+            id: character.id,
+            kind: character.work.kind,
+        }
+    }
 }
 
 /// `Die_move_set_cut`'s row: a search from the end, which stops at the
@@ -415,27 +428,23 @@ fn wait_row(killer: DieKiller) -> usize {
 }
 
 impl Die {
-    /// `killer` is the id of whatever had hold of the player, when something
-    /// did: `fg_system`'s `0x100`.
+    /// `killer` is whom `pEnemy_ptr` names, for a death in an enemy's hands
+    /// (`fg_system`'s `0x100`). Only the wait is its: `Die_move_set_cut` asks
+    /// again for the camera's row and the pause ([`DieBodies::killer`]).
     pub fn new(killer: Option<DieKiller>, arrange: bool) -> Self {
-        let held = killer.is_some();
-        let (wait, pause) = killer.map_or((0, PAUSES[ZOMBIE_ROW]), |killer| {
-            (HELD_WAITS[wait_row(killer)], PAUSES[killer_row(killer)])
-        });
         Self {
             phase: 0,
-            held,
-            pause,
+            held: killer.is_some(),
+            pause: PAUSES[0],
             count: 0,
             speed: 0,
             level: 0x400,
             strobe: 0,
-            wait,
+            wait: killer.map_or(0, |killer| HELD_WAITS[wait_row(killer)]),
             sleep: 0,
             white_done: false,
             text: None,
             arrange,
-            row: killer.map_or(0, killer_row),
             spiral: None,
             light: None,
             ally: None,
@@ -498,11 +507,12 @@ impl Die {
     fn set_cut(&mut self, bodies: &DieBodies) {
         self.count = 0;
         let spiral = if self.held {
-            let row = SPIRAL_ROWS[self.row];
-            // `Cdir_ck(pPl, killer)`.
-            let with = bodies.killer_angle.is_some_and(|killer| {
-                killer.wrapping_sub(bodies.player_angle).wrapping_add(0x400) & 0xFFF < 0x800
-            });
+            let index = killer_row(bodies.killer.unwrap_or(DieKiller::PLAYER));
+            self.pause = PAUSES[index];
+            let row = SPIRAL_ROWS[index];
+            // `Cdir_ck(pPl, killer)`, the player their own with no killer.
+            let killer = bodies.killer_angle.unwrap_or(bodies.player_angle);
+            let with = killer.wrapping_sub(bodies.player_angle).wrapping_add(0x400) & 0xFFF < 0x800;
             let (turn, start) = if with {
                 (row.turn_with, row.start_with)
             } else {
@@ -511,7 +521,7 @@ impl Die {
             let part = bodies.part(row.killer, row.part);
             self.speed = row.fall;
             Spiral {
-                row: self.row,
+                row: index,
                 radius: row.radius,
                 shrink: row.shrink,
                 fall_step: 0,
@@ -1314,6 +1324,21 @@ mod tests {
         Some(DieKiller { id, kind: 0 })
     }
 
+    /// A held death that `then` has as the white-out ends, `start` having
+    /// had the player as it began.
+    fn cut(start: Option<DieKiller>, then: Option<DieKiller>) -> Die {
+        let mut die = Die::new(start, false);
+        die.set_cut(&DieBodies {
+            killer: then,
+            ..DieBodies::default()
+        });
+        die
+    }
+
+    fn row(die: &Die) -> usize {
+        die.spiral.expect("its camera is set").row
+    }
+
     /// A held death's text, past `Die_spr_init`.
     fn text_at(ticks: usize) -> (DieText, crate::zombie2::Rnd) {
         let mut text = DieText::new(true);
@@ -1410,12 +1435,12 @@ mod tests {
 
     #[test]
     fn the_killer_picks_the_wait_and_the_pause() {
-        let zombie = Die::new(held(0x10), false);
+        let zombie = cut(held(0x10), held(0x10));
         assert_eq!((zombie.wait, zombie.pause), (95, 91));
         // A zombie this table has no row for waits as the others do.
-        let other = Die::new(held(0x1E), false);
+        let other = cut(held(0x1E), held(0x1E));
         assert_eq!((other.wait, other.pause), (95, 91));
-        let licker = Die::new(held(0x22), false);
+        let licker = cut(held(0x22), held(0x22));
         assert_eq!((licker.wait, licker.pause), (10, 96));
         let none = Die::new(None, false);
         assert_eq!((none.wait, none.held), (0, false));
@@ -1426,13 +1451,25 @@ mod tests {
         // `Die_move_set_cut` swaps it for 0x33 (row 7), and
         // `Die_move_fade_out` reads its wait from row 15, the 0 past the
         // table's end.
-        let swapped = Die::new(held(0x34), false);
-        assert_eq!((swapped.row, swapped.wait, swapped.pause), (7, 0, 86));
+        let swapped = cut(held(0x34), held(0x34));
+        assert_eq!((row(&swapped), swapped.wait, swapped.pause), (7, 0, 86));
         // With the bit up it keeps its own row, 12, for both.
-        let own = Die::new(Some(DieKiller { id: 0x34, kind: 1 }), false);
-        assert_eq!((own.row, own.wait, own.pause), (12, 95, 81));
-        let g3 = Die::new(held(0x33), false);
-        assert_eq!((g3.row, g3.wait, g3.pause), (7, 84, 86));
+        let own = Some(DieKiller { id: 0x34, kind: 1 });
+        let own = cut(own, own);
+        assert_eq!((row(&own), own.wait, own.pause), (12, 95, 81));
+        let g3 = cut(held(0x33), held(0x33));
+        assert_eq!((row(&g3), g3.wait, g3.pause), (7, 84, 86));
+    }
+
+    /// G5's core sways into the kill after a tentacle's blow has taken the
+    /// last life: `Die` starts while `pEnemy_ptr` still names the tentacle,
+    /// whose wait it takes, and the white-out ends on the body's row.
+    #[test]
+    fn the_camera_goes_by_who_has_the_player_as_the_white_out_ends() {
+        let die = cut(held(0x37), held(0x36));
+        assert_eq!((die.wait, row(&die), die.pause), (180, 13, 85));
+        let die = cut(held(0x36), held(0x37));
+        assert_eq!((die.wait, row(&die), die.pause), (100, 0, 91));
     }
 
     fn ally_bodies() -> DieBodies {
@@ -1653,6 +1690,10 @@ mod tests {
         let mut die = Die::new(held(0x10), true);
         die.set_cut(&against);
         assert_eq!(die.spiral.unwrap().angle, (0x100 + 1500 - 2) & 0xFFF);
+        // A player who is their own `pEnemy_ptr` faces their own way.
+        let mut die = Die::new(held(0), true);
+        die.set_cut(&bodies([0, 0, 0], 0x900));
+        assert_eq!(die.spiral.unwrap().angle, (0x900 + 600 - 2) & 0xFFF);
     }
 
     #[test]
