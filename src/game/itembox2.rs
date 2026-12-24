@@ -844,13 +844,28 @@ mod tests {
         state.tick_re2_box(CONFIRM);
         assert_eq!(state.re2_box.unwrap().sub, SUB_BOX);
         assert_eq!(state.re2_file.blink.level, Blink::HELD);
-        state.re2_box.as_mut().unwrap().routine = ROUTINE_EXIT;
+        state.re2_box.as_mut().unwrap().sub = SUB_INVENTORY;
         state.re2_file.blink.level = 90;
+        // The routine a tick starts on draws: up to EXIT still does, the
+        // tick that comes back down from it doesn't.
+        state.tick_re2_box(UP);
+        assert_eq!(state.re2_box.unwrap().routine, ROUTINE_EXIT);
+        assert_eq!(state.re2_file.blink.level, 93);
         state.tick_re2_box(Input::default());
-        state.tick_re2_box(CONFIRM);
+        held(&mut state, super::super::pad_repeat::DOWN);
+        assert_eq!(state.re2_box.unwrap().routine, ROUTINE_PAGE);
+        assert_eq!(state.re2_file.blink.level, 93);
+        // The cancel that closes the box draws too, and the close doesn't.
+        state.tick_re2_box(Input {
+            cancel: true,
+            up: false,
+            ..UP
+        });
+        assert_eq!(state.re2_box.unwrap().routine, ROUTINE_FADE_SET);
+        assert_eq!(state.re2_file.blink.level, 96);
         state.tick_re2_box_close();
         state.close_re2_box();
-        assert_eq!(state.re2_file.blink.level, 90, "no other routine draws it");
+        assert_eq!(state.re2_file.blink.level, 96);
     }
 
     /// START on the inventory closes the box on routine 1, the fade out's
