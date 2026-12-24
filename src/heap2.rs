@@ -311,6 +311,15 @@ struct Model {
     parts: usize,
 }
 
+/// Where a room's RDT has its RBJ section (`rdt + 0x60`), its section 0 (`rdt + 8`) and its section
+/// 2 (`rdt + 0x10`), which `Replace_rdt` leaves alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RbjSections {
+    rbj: usize,
+    effects: usize,
+    end: usize,
+}
+
 /// See the module docs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Heap {
@@ -337,8 +346,8 @@ pub struct Heap {
     /// The slots of the vines the load put in play whose init is still to take
     /// [`VINE_JOINTS_SIZE`] at `Mem_top`.
     vine_inits: Vec<usize>,
-    /// The RDT's RBJ section (`rdt + 0x60`) and section 2, for [`Heap::rbj_reset`].
-    rbj: Option<(usize, usize)>,
+    /// The RDT's sections [`Heap::rbj_reset`] moves.
+    rbj: Option<RbjSections>,
     /// The image as the load found it, so that a load whose init runs again (a setup script's flags)
     /// starts from it again.
     before: Option<(Arc<Image>, Option<u16>)>,
@@ -385,19 +394,36 @@ impl Heap {
         };
         let top = section(2).filter(|&vb| vb != 0).unwrap_or(rdt.len());
         self.rbj = section(22)
-            .filter(|&rbj| rbj != 0 && rbj < top)
-            .map(|rbj| (rbj, top));
+            .filter(|&rbj| rbj != 0)
+            .zip(section(0))
+            .map(|(rbj, effects)| RbjSections {
+                rbj,
+                effects,
+                end: top,
+            });
         self.top = Some(top).filter(|&top| top < CAP);
     }
 
-    /// `rbj_reset` (`Replace_rdt`) compacts the RDT's RBJ section, moves sections 0 and 1 down after
-    /// it, and sets `Mem_top` short of section 2. That isn't followed: the bytes it moves are
-    /// unknown, and so is `Mem_top` for the rest of the room.
-    pub fn rbj_reset(&mut self) {
-        if let Some((rbj, top)) = self.rbj {
-            Arc::make_mut(&mut self.image).forget(rbj, top - rbj);
+    /// `rbj_reset` (`Replace_rdt`, `0x4DEFF0`): the RBJ section keeps the banks whose bits of
+    /// `dropped` (`fg_rbj_set`, from its top bit) are down, moved down over the others, with their
+    /// table after them; then sections 0 and 1 (up to section 2) are copied down and their pointers
+    /// and `Mem_top` with them. The copy goes to the new end times four (the original adds the
+    /// offset to an `int *`), not to where the pointers say.
+    pub fn rbj_reset(&mut self, dropped: u32) {
+        let Some(sections) = self.rbj else {
+            return;
+        };
+        let image = Arc::make_mut(&mut self.image);
+        let RbjSections { rbj, effects, end } = sections;
+        self.top = if rbj < effects && effects <= end {
+            replace_rdt(image, sections, dropped).filter(|&top| top < CAP)
+        } else {
+            None
+        };
+        if self.top.is_none() {
+            // A table or an order of the sections no room has: what it would move is unknown.
+            image.forget(rbj, usize::MAX / 2);
         }
-        self.top = None;
     }
 
     /// `Snd_bgm_set`: `Snd_bgm_main` loads the main bank when its id changed, and `Snd_bgm_sub` the
@@ -684,6 +710,52 @@ fn set_parts(image: &mut Image, at: usize, parts: usize) -> usize {
         );
     }
     at + parts * PART_SIZE
+}
+
+/// [`crate::rdt2::replace::replace_rdt`] on the image, whose RDT is at its start with its offsets
+/// made pointers: returns `Mem_top`, or `None` when the RDT isn't one it can walk.
+fn replace_rdt(image: &mut Image, sections: RbjSections, dropped: u32) -> Option<usize> {
+    let RbjSections { rbj, end, .. } = sections;
+    let raw = |at: usize| Some(image.word(at)?.wrapping_sub(BASE));
+    let header = [
+        (8, raw(8)?),
+        (0xC, raw(0xC)?),
+        (0x10, end as u32),
+        (0x60, rbj as u32),
+    ];
+    // Twice, with the bytes nobody knows as 0 and as 0xFF: what comes out the same is known.
+    let run = |unknown: u8| {
+        let known = image.known.iter().copied().chain(std::iter::repeat(false));
+        let bytes = image.bytes.iter().copied().chain(std::iter::repeat(0));
+        let mut bytes: Vec<u8> = bytes
+            .zip(known)
+            .map(|(byte, known)| if known { byte } else { unknown })
+            .take(CAP)
+            .collect();
+        for (at, offset) in header {
+            bytes[at..at + 4].copy_from_slice(&offset.to_le_bytes());
+        }
+        let replaced = crate::rdt2::replace::replace_rdt(&mut bytes, dropped)?;
+        Some((bytes, replaced))
+    };
+    let (low, replaced) = run(0)?;
+    let (high, other) = run(0xFF)?;
+    if replaced != other {
+        return None;
+    }
+    // From the banks on: its last copy goes four times as far into the section as the pointers say.
+    let moved = end.max(rbj + (replaced.edt - rbj) * 4 + end - header[0].1 as usize);
+    for at in rbj..moved.min(CAP) {
+        if low[at] == high[at] {
+            image.write(at, &low[at..=at]);
+        } else {
+            image.forget(at, 1);
+        }
+    }
+    for (at, offset) in [(8, replaced.edt), (0xC, replaced.vh)] {
+        image.write(at, &BASE.wrapping_add(offset as u32).to_le_bytes());
+    }
+    Some(replaced.top)
 }
 
 /// `Emd_load` into `buffer`: the TIM, then the EMD over it, the model type's moves (0x80 moves the

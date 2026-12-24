@@ -40,8 +40,8 @@ side effects are followed:
   and the footsteps) and the level of an unplaced one then come from those
   bytes, not from the room's sound table. The samples are the room's own.
 
-What it leaves in the memory the room's later models and characters are put
-in isn't followed.
+The room's later models and characters are put in the memory it frees, and an
+enemy placed there starts with some of its state as the memory held it.
 
 ## Example
 

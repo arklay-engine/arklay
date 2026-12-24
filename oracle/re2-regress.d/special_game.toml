@@ -1,0 +1,63 @@
+# The extras' games played whole, from the boot to the results: the title's menu, room 304's opening and every room to
+# the goal, 11C, in one input (#1160; oracle/re2.md, "The 4th Survivor and To-fu"). What a warp's setup hands arklay has
+# to be right on its own here: the enemies' memory, the clock, the counters and the inventory, across every door.
+# Compared from 1277, the tick after `Game_loop`'s first, whose line the original writes before room 304's start settles.
+
+# HUNK's: he shoots his way through with every round he has and reaches the helipad with 65 life. His pictures are kept
+# every 32nd tick only, for the run's length.
+[[run]]
+name = "special_4th_game"
+ui = "title"
+boot = true
+seed = 0
+offset = 0
+sound = false
+ticks = 18129
+compare_from = 1277
+input = "special_4th_game.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,clk,om*,zm*,esp,res,rest,rfade,rmus"
+# `Result` runs in `Game_loop`'s place from 17203: his clock, rank and counts, to the last piece of the text.
+late_fields = [17203, "room,rng,res,rest,rfade,rmus"]
+# The vines' `dir` over the load into each room with ivies (205, 207, 110) is what their memory held (oracle/re2-deviations.md, "Plants"); `ignore`
+# takes no column of a row, so the vines' whole rows go for those 18 held ticks, in which nothing of theirs moves.
+ignore = [
+    [7637, 7654, "zm3"], [7637, 7654, "zm4"], [7637, 7654, "zm5"], [7637, 7654, "zm6"], [7637, 7654, "zm7"], [7637, 7654, "zm8"], [7637, 7654, "zm9"],
+    [7637, 7654, "zm10"], [8760, 8777, "zm3"], [8760, 8777, "zm4"], [8760, 8777, "zm5"], [8760, 8777, "zm6"], [8760, 8777, "zm7"], [8760, 8777, "zm8"],
+    [11073, 11090, "zm3"], [11073, 11090, "zm4"], [11073, 11090, "zm5"], [11073, 11090, "zm6"], [11073, 11090, "zm7"], [11073, 11090, "zm8"],
+]
+frames = [1276, 18128]
+frame_stride = 32
+# 0.23 measured
+frame_max_mean = 0.35
+# Each room on its own, about 0.1 above what was measured.
+frame_windows = [
+    [1277, 2538, 0.25], # 304
+    [2539, 3101, 0.31], # 303
+    [3102, 3384, 0.37], # 30B
+    [3385, 3668, 0.35], # 302
+    [3669, 3799, 0.23], # 21A
+    [3800, 4298, 0.32], # 219
+    [4299, 4565, 0.22], # 216
+    [4566, 4935, 0.21], # 211
+    [4936, 5629, 0.25], # 20F
+    [5630, 6509, 0.23], # 20B
+    [6510, 6697, 0.33], # 20A
+    [6698, 6925, 0.18], # 200
+    [6926, 7214, 0.29], # 201
+    [7215, 7635, 0.24], # 204
+    [7636, 8758, 0.44], # 205
+    [8759, 9131, 2.4], # 207, whose plants stand close to the camera: their skins' bend (#876)
+    [9132, 9584, 0.21], # 10C
+    [9585, 10672, 0.27], # 114
+    [10673, 10925, 0.35], # 113
+    [10926, 11071, 0.22], # 112
+    [11072, 13195, 0.17], # 110
+    [13196, 13649, 0.5], # 10F
+    [13650, 15023, 0.4], # 10A
+    [15024, 15527, 0.31], # 109
+    [15528, 17202, 0.16], # 11C
+    [17203, 18128, 0.1], # the results
+]
+requires = ["pl[0] == 12", "res", "clk[1] == 22"]
+expect = "match"
+record = ""

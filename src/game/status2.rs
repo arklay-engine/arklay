@@ -1403,8 +1403,9 @@ impl GameState {
                     page.amount = share.map_or(0, |shift| max >> shift);
                     page.panel.mode = mode;
                     if mode != 1 {
+                        // Of what cures in play, only the script's `Sce_heal`
+                        // and `Sce_poison_clr` end the timer too, not a herb.
                         self.re2.player.poisoned = false;
-                        self.re2.player.poison_timer = 0;
                     }
                     page.goto(4);
                 } else if self.re2.flag(crate::scd2::host::FG_USE_BANK, item) {

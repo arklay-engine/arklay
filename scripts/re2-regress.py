@@ -93,6 +93,18 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
         run["fields"] = fieldsets.get(fields, fields)
         unknown = [name for name in run["fields"].split(",") if name and not oracle.comparable(name)]
         unknown += [entry[-1] for entry in run.get("ignore", []) if not oracle.comparable(str(entry[-1]))]
+        if "late_fields" in run:
+            late = run["late_fields"]
+            if not (isinstance(late, list) and [type(value) for value in late] == [int, str] and late[1]):
+                raise SystemExit(f"re2-regress: {run['name']}: late_fields {late!r} isn't [tick, \"fields\"]")
+            first = run.get("compare_from", run.get("offset", 344))
+            last = run.get("ticks", 0)
+            if isinstance(run.get("expect"), dict) and "ticks" in run["expect"]:
+                last = min(last, first + run["expect"]["ticks"])
+            if not first < late[0] < last:
+                raise SystemExit(f"re2-regress: {run['name']}: late_fields' tick {late[0]} isn't one the run compares after {first}")
+            run["late_fields"] = [late[0], fieldsets.get(late[1], late[1])]
+            unknown += [name for name in run["late_fields"][1].split(",") if not oracle.comparable(name)]
         if unknown:
             raise SystemExit(f"re2-regress: {run['name']}: the comparison has no field {', '.join(unknown)}")
         ignore_pairs(run.get("ignore", []))
@@ -1001,9 +1013,12 @@ class TraceJudge:
     `offset` (arklay's `ark_offset`), leaving out the (reference tick, field) pairs the manifest says differ for a
     known reason. The live comparison that stops a run early and the one of a finished trace are this one."""
 
-    def __init__(self, ref: list, offset: int, fields: str, ignore=(), ark_offset: int = 0):
+    def __init__(self, ref: list, offset: int, fields: str, ignore=(), ark_offset: int = 0, late=None):
         self.ref, self.offset, self.ark_offset = ref, offset, ark_offset
         self.names = fields.split(",") if fields else None
+        # `late_fields`: [tick, fields], what is compared instead from that reference tick on.
+        self.late_from, late_fields = late or (None, "")
+        self.late_names = late_fields.split(",")
         self.skip = ignore_pairs(ignore)
         self.missing = missing_bank_fields(ref, offset, fields)
         self.seen = self.length = self.divergent = self.ignored = 0
@@ -1018,9 +1033,10 @@ class TraceJudge:
         left = self.ref[self.offset + index - self.ark_offset]
         self.length += 1
         self.last_ref = left.t
-        ours = {key: value for key, value in oracle.tick_fields(left) if oracle.selected(key, self.names)}
+        names = self.names if self.late_from is None or left.t < self.late_from else self.late_names
+        ours = {key: value for key, value in oracle.tick_fields(left) if oracle.selected(key, names)}
         tick = oracle.drop_untraced(left, tick)
-        theirs = {key: value for key, value in oracle.tick_fields(tick) if oracle.selected(key, self.names)}
+        theirs = {key: value for key, value in oracle.tick_fields(tick) if oracle.selected(key, names)}
         differences = [
             (key, ours.get(key, "absent"), theirs.get(key, "absent"))
             for key in sorted(set(ours) | set(theirs))
@@ -2358,6 +2374,16 @@ def self_test_fail_fast() -> str | None:
             want = (pair["length"], pair["length"] - len(divergent), divergent[0][0] if divergent else None, ignored)
             if (got["ticks"], got["matched"], got["tick"], got["ignored"]) != want:
                 return f"TraceJudge with ignore {ignore} gave {got}, compare_pair {want}"
+        # From the late fields' tick on only they are compared: tick 22's `p.hp` isn't one, and 16's `p.x` comes before.
+        for late, want in (([22, "room,p.x"], (17, [16])), ([16, "room,p.hp"], (17, [22])), (None, (16, [16, 22]))):
+            judge = TraceJudge(parsed_ref, 12, "room,p.x,p.hp", (), 2, late)
+            differs = []
+            for tick in parsed_ark:
+                before = judge.divergent
+                judge.feed(tick)
+                differs += [judge.last_ref] * (judge.divergent - before)
+            if (judge.length - judge.divergent, differs) != want:
+                return f"TraceJudge with late fields {late} differs on {differs}, not {want[1]}"
         lines = ark.read_text().splitlines(keepends=True)
 
         def play(run, hold, ignore=()):
@@ -2650,6 +2676,22 @@ def self_test_expect_forms() -> str | None:
                 refused = True
             if refused == good:
                 return f"frame_windows = {windows} was {'refused' if refused else 'accepted'}"
+        for late, good in (('[17, "room,rng"]', True), ('[17, "rez,rng"]', False), ('[17, ""]', False), ('[10, "room"]', False),
+                           ('[20, "room"]', False), ('["17", "room"]', False), ('17', False)):
+            load_manifest_text.write_text(f'[[run]]\nname = "x"\nfields = "room"\noffset = 10\nticks = 20\nlate_fields = {late}\n')
+            try:
+                load_manifest(load_manifest_text)
+                refused = False
+            except SystemExit:
+                refused = True
+            if refused == good:
+                return f"late_fields = {late} was {'refused' if refused else 'accepted'}"
+        load_manifest_text.write_text('[[run]]\nname = "x"\nfields = "room"\noffset = 10\nticks = 20\nlate_fields = [17, "room"]\nexpect = { ticks = 3 }\n')
+        try:
+            load_manifest(load_manifest_text)
+            return "late_fields past the ticks a run is expected to match were accepted"
+        except SystemExit:
+            pass
     lua = setup_lua({"pos": [1, 2, 3], "enemy_dest": [[2, 5, -6]], "enemy_speed": [["20A:2", 7, 8, -9]]}, "10C")
     if 'api:set_re2_enemy_dest("10C:2", 5, -6)' not in lua or 'api:set_re2_enemy_speed("20A:2", 7, 8, -9)' not in lua:
         return f"a setup's enemy memory gave {lua}"
@@ -4003,7 +4045,8 @@ def finish_run(run, ctx, result, command, frames_dir, want_frames, stream, ticks
         ref = [oracle.parse_tick(line) for line in map(str.strip, map(transform, handle)) if line]
     # `compare_from`: a reference tick past `offset` the comparison starts at, for a run whose
     # start isn't comparable yet (a scene not ported) but whose rest is.
-    judge = TraceJudge(ref, compare_from, run["fields"], run.get("ignore", []), compare_from - offset)
+    judge = TraceJudge(ref, compare_from, run["fields"], run.get("ignore", []), compare_from - offset,
+                       run.get("late_fields"))
     watch = TraceWatch(ark_trace, judge, run, transform, ctx["fail_fast"], last + 1 if want_frames else None)
     # The output goes to files, not pipes, so that polling for frames can't leave arklay blocked on a full pipe.
     # arklay writes UTF-8 (a pack's path in a warning, say), whatever the locale's encoding.

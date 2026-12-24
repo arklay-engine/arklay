@@ -544,20 +544,116 @@ fn a_mirrored_work_is_followed_by_a_copy_of_its_parts() {
     }
 }
 
+/// A room whose RBJ section at 0x800 has two banks (0x20 and 0x40 bytes) and its table, with section 0
+/// after it and section 2 at 0x900.
+fn rbj_room() -> Vec<u8> {
+    let mut room = rdt(0x2000, 0x900);
+    let mut put = |at: usize, word: u32| room[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    put(8, 0x880);
+    put(12, 0x8C0);
+    put(8 + 22 * 4, 0x800);
+    // The table's place and its count; each bank's two offsets.
+    for (at, word) in [
+        (0, 0x68),
+        (4, 2),
+        (0x68, 8),
+        (0x6C, 0x18),
+        (0x70, 0x28),
+        (0x74, 0x58),
+    ] {
+        put(0x800 + at, word);
+    }
+    for at in (8..0x68).step_by(4) {
+        put(0x800 + at, 0xAA00_0000 + at as u32);
+    }
+    for at in (0x880..0x900).step_by(4) {
+        put(at, 0xBB00_0000 + at as u32);
+    }
+    room
+}
+
 #[test]
-fn rbj_reset_forgets_what_it_moves() {
-    let mut room = rdt(0x2000, 0x1000);
-    room[8 + 22 * 4..8 + 22 * 4 + 4].copy_from_slice(&0x800u32.to_le_bytes());
+fn rbj_reset_moves_the_kept_banks_down() {
+    let files = files(vec![(rdt_entry("1000"), rbj_room())]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    // Bank 0 goes: bank 1 moves over it, and the table after it.
+    heap.rbj_reset(0x8000_0000);
+    let word = |at| heap.image.word(at);
+    assert_eq!(word(0x800), Some(0x48));
+    assert_eq!(word(0x804), Some(1));
+    assert_eq!(word(0x808), Some(0xAA00_0028));
+    assert_eq!(word(0x844), Some(0xAA00_0064));
+    assert_eq!((word(0x848), word(0x84C)), (Some(8), Some(0x38)));
+    // Sections 0 and 1 end up at four times the new end, their pointers at the new end itself.
+    assert_eq!(word(0x800 + 0x50 * 4), Some(0xBB00_0880));
+    assert_eq!(word(0x800 + 0x50 * 4 + 0x7C), Some(0xBB00_08FC));
+    assert_eq!(word(8), Some(BASE + 0x850));
+    assert_eq!(word(12), Some(BASE + 0x890));
+    assert_eq!(heap.top, Some(0x8D0));
+}
+
+#[test]
+fn rbj_reset_drops_the_last_bank_where_it_lies() {
+    let files = files(vec![(rdt_entry("1000"), rbj_room())]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    heap.rbj_reset(0x4000_0000);
+    // Bank 0 stays, the table lies over bank 1's start, and the rest of bank 1 is as it was.
+    assert_eq!(heap.image.word(0x824), Some(0xAA00_0024));
+    assert_eq!(heap.image.word(0x828), Some(8));
+    assert_eq!(heap.image.word(0x830), Some(0xAA00_0030));
+    assert_eq!(heap.top, Some(0x8B0));
+}
+
+#[test]
+fn a_new_work_after_rbj_reset_holds_the_rooms_bytes() {
+    let mut room = rbj_room();
+    let at = 0x8B0 + DEST;
+    room[at..at + 4].copy_from_slice(&[0x34, 0x12, 0x78, 0x56]);
+    let files = files(vec![
+        (rdt_entry("1000"), room),
+        (emd_entry(ZOMBIE, 0), zombie_model()),
+    ]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    heap.rbj_reset(0x4000_0000);
+    let held = heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
+    assert_eq!(held.dest, Some([0x1234, 0x5678]));
+}
+
+#[test]
+fn rbj_reset_forgets_a_table_it_cannot_walk() {
+    let mut room = rbj_room();
+    room[0x804..0x808].copy_from_slice(&0x1000u32.to_le_bytes());
     let files = files(vec![(rdt_entry("1000"), room)]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    assert!(heap.image.word(0x900).is_some());
-    heap.rbj_reset();
+    heap.rbj_reset(0);
     assert_eq!(heap.image.word(0x800), None);
-    assert_eq!(heap.image.word(0xFFC), None);
+    assert_eq!(heap.image.word(0x8FC), None);
     assert!(heap.image.word(0x7FC).is_some());
-    assert!(heap.image.word(0x1000).is_some());
-    assert_eq!(heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true).dest, None);
+    assert_eq!(heap.top, None);
+}
+
+/// The original walks an RDT whose sections lie in another order too and moves `Mem_top`, so where
+/// the next work goes isn't known; a room with no RBJ section keeps its own.
+#[test]
+fn rbj_reset_forgets_mem_top_when_the_sections_are_out_of_order() {
+    for (effects, top) in [(0x700u32, None), (0x880, Some(0x900))] {
+        let mut room = rbj_room();
+        room[8..12].copy_from_slice(&effects.to_le_bytes());
+        if top.is_some() {
+            room[8 + 22 * 4..12 + 22 * 4].fill(0);
+        }
+        let files = files(vec![(rdt_entry("1000"), room)]);
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        assert_eq!(heap.top, Some(0x900));
+        heap.rbj_reset(0x8000_0000);
+        assert_eq!(heap.top, top);
+        assert_eq!(heap.image.word(0x900).is_some(), top.is_some());
+    }
 }
 
 #[test]
