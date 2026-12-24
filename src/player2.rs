@@ -9963,7 +9963,7 @@ fn frame_past_end(clips: &[Clip], clip: usize, count: u8) -> Option<(usize, usiz
 /// that far before its last: past its start it is a frame of an earlier clip.
 /// Room 608's `main_0C` starts Annette's 90-frame clip 16 so at count 120,
 /// which is frame 9 of her clip 15. `None` within the clip, or before the
-/// first.
+/// first, where the caller wraps the count into the clip.
 fn frame_before_start(clips: &[Clip], clip: usize, count: u8) -> Option<(usize, usize)> {
     let mut left = usize::from(count).checked_sub(clips.get(clip)?.frames.len())?;
     for (other, before) in clips[..clip].iter().enumerate().rev() {
