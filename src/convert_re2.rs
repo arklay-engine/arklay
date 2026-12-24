@@ -8,7 +8,7 @@
 //!
 //! | source | entry |
 //! |---|---|
-//! | `Pl{0,1}/Rdt/ROOM####.RDT` | `room/<id>/room.xml` |
+//! | `Pl{0,1}/Rdt/ROOM####.RDT`, its masks' depths with `Common/bin/osp.bin`'s added (`convert_re2/osp.rs`) | `room/<id>/room.xml` |
 //! | ADT streams in `Common/bin/roomcut.bin` | `room/<id>/cut/<nn>.bmp`, `room/<id>/mask/<nn>.bmp` |
 //! | `Common/bin/rc2000_.adt`, `rc2168_.adt` | `room/<id>/scroll/<nn>.bmp` |
 //! | `Common/Data/st{0,1,2}_jp.tim`, `itemall.bin`, `itembox.tim` (TIM `k`) | `ui/status/<stem>_<k>.tim` |
@@ -75,6 +75,7 @@
 //! template, `pl0\pld\pdemo00.dat` with its digits patched from the demo
 //! index, can never name.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -528,13 +529,19 @@ fn convert_with(
             .filter(|(_, extension)| extension == "SAP")
             .map(|(stem, _)| stem.to_ascii_lowercase())
             .collect();
-    let effect_pages = files_in(layout.common(&["bin"]))?
-        .iter()
-        .find(|path| upper_parts(path).is_some_and(|(stem, _)| stem == "ESPDAT2"))
-        .map(|path| read(path))
-        .transpose()?;
+    let common_bin = files_in(layout.common(&["bin"]))?;
+    let read_bin = |name: &str| {
+        let mut files = common_bin.iter();
+        let path = files.find(|path| upper_parts(path).is_some_and(|(stem, _)| stem == name));
+        path.map(|path| read(path)).transpose()
+    };
+    let effect_pages = read_bin("ESPDAT2")?;
     if effect_pages.is_none() && layout.common.is_some() {
         warnings.push("no Common/bin/espdat2.bin; effects draw from the RDTs' TIMs".into());
+    }
+    let mask_offsets = read_bin("OSP")?;
+    if mask_offsets.is_none() && layout.common.is_some() {
+        warnings.push("no Common/bin/osp.bin; the masks keep the RDTs' depths".into());
     }
     for room in &rooms {
         let folder = room.id.folder();
@@ -551,9 +558,17 @@ fn convert_with(
         // A room the XML cannot carry exactly stays a raw RDT, which the
         // engine still loads, without the name only a `room.xml` carries.
         let rdt_entry = format!("{}/{}", id.rdt_dir(), crate::room::RDT_FILE);
-        let files = crate::room::convert_rdt2(&room.bytes, id, strings).unwrap_or_else(|error| {
+        let rdt = match &mask_offsets {
+            Some(osp) if room.id.has_pointer_slot() => Cow::Owned(osp::with_offsets(
+                &room.bytes,
+                osp,
+                room.id.pointer_offset() >> 6,
+            )),
+            _ => Cow::Borrowed(&room.bytes),
+        };
+        let files = crate::room::convert_rdt2(&rdt, id, strings).unwrap_or_else(|error| {
             warnings.push(format!("{rdt_entry}: kept as an RDT{unnamed}: {error:#}"));
-            vec![(rdt_entry.clone(), room.bytes.clone())]
+            vec![(rdt_entry.clone(), rdt.to_vec())]
         });
         for (entry, data) in files {
             tally.add(&mut writer, "room", &entry, data)?;
@@ -855,7 +870,7 @@ fn copy_font(
 /// own code (the font's widths and colours, the message codes). A change to
 /// what [`packed_source_hash`] covers needs no bump. It carries on from the
 /// revision the two converters shared.
-pub const CONVERT_VERSION: u32 = 35;
+pub const CONVERT_VERSION: u32 = 36;
 
 /// The checked-in scripts the pack takes as they are: each entry and its
 /// source.
@@ -1536,15 +1551,20 @@ fn copy_backgrounds(
 /// record points at a table; `Psp_set` skips one whose first word is `-1`,
 /// which [`MaskTable::parse_re2`] reads as empty.
 fn camera_has_masks(bytes: &[u8], cut: usize) -> bool {
+    mask_table_offset(bytes, cut)
+        .and_then(|table| MaskTable::parse_re2(bytes, table).ok())
+        .is_some_and(|table| !table.sprites.is_empty())
+}
+
+/// The word of camera `cut` of RDT `bytes` that says where its mask table is.
+fn mask_table_offset(bytes: &[u8], cut: usize) -> Option<u32> {
     let word = |at: usize| {
         bytes
             .get(at..at + 4)
             .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
     };
-    word(rdt2::OFFSETS + rdt2::RID_SLOT * 4)
-        .and_then(|rid| word(rid as usize + cut * rdt2::CAMERA_SIZE + 0x1C))
-        .and_then(|table| MaskTable::parse_re2(bytes, table).ok())
-        .is_some_and(|table| !table.sprites.is_empty())
+    let rid = word(rdt2::OFFSETS + rdt2::RID_SLOT * 4)?;
+    word(rid as usize + cut * rdt2::CAMERA_SIZE + 0x1C)
 }
 
 /// The pack entry for an enemy file name, e.g. `EM13A.TIM` is
@@ -2988,6 +3008,7 @@ fn copy_demos(
 
 mod exe;
 mod font;
+mod osp;
 mod text;
 
 #[cfg(test)]

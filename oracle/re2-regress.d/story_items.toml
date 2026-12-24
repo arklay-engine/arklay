@@ -233,7 +233,8 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 98"]
 frames = [344, 1243]
 frame_stride = 8
-frame_max_mean = 0.2
+# 0.11 measured, 0.13 without osp.bin's offsets to the masks' depth
+frame_max_mean = 0.12
 expect = "match"
 record = "--start claire --no-enemies --warp 503:-24344:0:-25795:3904:0 --warp-from 508 --flag 1:1 --flag 4:63 --flag 4:64 --life 200 --give 2:94:1"
 
