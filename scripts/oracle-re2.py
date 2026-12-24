@@ -2496,6 +2496,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
     route = title_route(args.start, args.difficulty, args.arrange)
     entries = parse_input(Path(args.input) if args.input else None)
     pace = Pace(getattr(args, "pace", None))
+    voice = VoiceTicks(getattr(args, "voice_ticks", None))
     if args.shot_dir:
         Path(args.shot_dir).mkdir(parents=True, exist_ok=True)
     sound_out = str(trace_path.with_suffix(".wav")) if args.sound else None
@@ -2636,6 +2637,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
                             # Task 0 has left the game for the title (the results' `Result_exit` chains it).
                             line += " " + title_trace(game)
                         trace.write(line + "\n")
+                        voice.reached(game, tick - 1)
                         if tick_log:
                             tick_log.write(f"{tick - 1} {time.monotonic() - session.capture_started:.4f}\n")
                         # The rule reads every line, pictured or not: an event's window may reach past the rush.
@@ -2859,6 +2861,50 @@ class Pace:
         more = f", and {self.stepped} more by its neighbours' (its median tick is {self.step:.3f}s)" if self.stepped else ""
         late = f"{self.late} ticks more than {self.LATE}s late, {self.latest:.2f}s at most" if self.late else "no tick late"
         print(f"followed the stored pace for {self.stored} ticks{more}: {late}")
+
+
+XA_STATE = 0x0069346E  # `Xa_control`'s step: 2 while a voice line plays, 3 the pass that ends it.
+STATUS_VOICE = 0x20  # `fg_status`'s bit, up while a voice line holds the scripts.
+
+
+class VoiceTicks:
+    """Has each voice line of play hold for a given number of ticks (`--voice-ticks`), so that a long record
+    doesn't depend on how fast this machine runs it.
+
+    With sound, `Xa_control` (`0x4EED00`) asks DirectSound on each pass whether the line still plays, which goes by
+    the clock, and goes on to its last step, which stops the line and takes `fg_status`'s 0x20 down. That step is
+    written before the pass the line is to end on, and put back when the line's sound is over sooner."""
+
+    def __init__(self, path: str | None):
+        self.lengths = voice_lengths(path) if path else []
+        self.on = False
+        self.end: int | None = None
+
+    def reached(self, game: "Game", tick: int) -> None:
+        """The break that ends `tick`: the next run is `tick + 1`'s."""
+        on = bool(game.u32(FG_STATUS) & STATUS_VOICE)
+        if on and not self.on:
+            self.end = tick + self.lengths.pop(0) if self.lengths else None
+        self.on = on
+        if not on or self.end is None:
+            return
+        if tick + 1 >= self.end:
+            game.write(XA_STATE, b"\x03")
+        elif game.u8(XA_STATE) == 3:
+            game.write(XA_STATE, b"\x02")
+
+
+def voice_lengths(path: str) -> list[int]:
+    """`--voice-ticks`' file, one line's ticks a line: a path, or a file's name in `oracle/inputs-re2`."""
+    file = Path(path)
+    if not file.is_file():
+        file = Path(__file__).resolve().parent.parent / "oracle" / "inputs-re2" / path
+    if not file.is_file():
+        raise SystemExit(f"--voice-ticks: no file {path}")
+    lengths = [int(line) for line in file.read_text().split()]
+    if not lengths or min(lengths) < 2:
+        raise SystemExit(f"--voice-ticks: {path} must hold a number of ticks a line, 2 or more")
+    return lengths
 
 
 def title_trace(game: Game) -> str:
@@ -3231,6 +3277,8 @@ def record_command(args: argparse.Namespace) -> int:
     if args.rush is not None and not 0 <= args.rush <= args.ticks:
         # Past the last tick the draw would never be put back before the record ends.
         raise SystemExit(f"--rush {args.rush} is not a tick of the record (0 to {args.ticks})")
+    if args.voice_ticks and (args.boot or not args.sound):
+        raise SystemExit("--voice-ticks is for a record of play with --sound, not --boot's")
     if args.boot and args.areas:
         raise SystemExit("--areas is for a record of play, not --boot's")
     if args.boot:
@@ -3468,6 +3516,12 @@ def build_parser() -> argparse.ArgumentParser:
             help="with --sound, run each tick no sooner than the recording whose .ticks log this is did "
             "(the regression runner gives a reference's own when it records it again); read before "
             "anything is written, so it may be the log this record writes",
+        )
+        command.add_argument(
+            "--voice-ticks", default=None, metavar="FILE",
+            help="with --sound, have each voice line of play hold for as many ticks as its line of FILE says, however "
+            "fast this machine runs (a path, or a name in oracle/inputs-re2); the lines past the file's end go by the "
+            "sound",
         )
 
     command = commands.add_parser("record", help="record a trace from the original")

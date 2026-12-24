@@ -1096,6 +1096,10 @@ class TraceWatch:
     the one it names is confirmed and the run's frames (to `hold`, a reference tick) are captured. A run that keeps
     its saves plays to its end unless it has failed: its saves are judged at the end."""
 
+    # How much of the trace a `poll` reads at most, about 500 ticks: arklay plays faster than the ticks are compared, and
+    # the frames it has written meanwhile wait for the poll to end.
+    PIECE = 1 << 20
+
     def __init__(self, path: Path, judge: TraceJudge, run: dict, transform, fail_fast: bool, hold: int | None):
         self.path, self.judge, self.run, self.transform = path, judge, run, transform
         self.fail_fast, self.hold = fail_fast and not judge.missing, hold
@@ -1105,16 +1109,17 @@ class TraceWatch:
         self.asked = False  # `poll` said to stop arklay
         self.killed = False  # and arklay was still running when `stop` killed it
 
-    def read(self, until_stop: bool = False) -> None:
-        """Feed the whole lines arklay has written, up to the one that decides to stop it with `until_stop`."""
+    def read(self, until_stop: bool = False, size: int = -1) -> None:
+        """Feed the whole lines arklay has written, or those of the next `size` characters, up to the one that decides
+        to stop it with `until_stop`."""
         if self.handle is None:
             try:
                 self.handle = open(self.path, encoding="utf-8", errors="replace", newline="")
             except FileNotFoundError:
                 return
-        self.pending += self.handle.read()
-        while "\n" in self.pending and not (until_stop and self.asked):
-            line, self.pending = self.pending.split("\n", 1)
+        text, start = self.pending + self.handle.read(size), 0
+        while not (until_stop and self.asked) and (end := text.find("\n", start)) >= 0:
+            line, start = text[start:end], end + 1
             if not self.header:
                 self.header = True
                 if not line.startswith("oracle-trace v1"):
@@ -1124,6 +1129,7 @@ class TraceWatch:
             if line:
                 self.judge.feed(oracle.parse_tick(line))
                 self.asked = self.fail_fast and self.stop_now()
+        self.pending = text[start:]
 
     def stop_now(self) -> bool:
         if self.judge.first is None:
@@ -1148,7 +1154,7 @@ class TraceWatch:
 
     def poll(self) -> bool:
         """Read what arklay has written; whether to stop it now."""
-        self.read(until_stop=True)
+        self.read(until_stop=True, size=self.PIECE)
         return self.asked
 
     def finish(self, stopped: bool) -> None:
@@ -1691,7 +1697,7 @@ def self_test() -> int:
         print(f"re2-regress self-test FAILED: compare_from {starts} {bad}", file=sys.stderr)
         return 1
     problem = (self_test_fields() or self_test_gallery_hold() or self_test_keys() or self_test_pace() or self_test_pictures() or self_test_rush() or self_test_drawn()
-               or self_test_save_images() or self_test_title_voice() or self_test_no_enemies()
+               or self_test_save_images() or self_test_title_voice() or self_test_voice_ticks() or self_test_no_enemies()
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
                or self_test_run_cached()
                or self_test_build_proof() or self_test_base_pack() or self_test_warp_from() or self_test_rebirth()
@@ -2428,6 +2434,19 @@ def self_test_fail_fast() -> str | None:
             got = play(run, hold, ignore)
             if isinstance(got, str) or got != want:
                 return f"fail-fast with {run} and hold {hold} stopped after reference tick {got}, not {want}"
+        # An arklay far ahead of the comparison: each poll takes a piece of what waits, and nothing is lost between two.
+        live = root / "ahead.trace"
+        live.write_text("".join(lines))
+        judge = TraceJudge(parsed_ref, 10, "room,p.x,p.hp", (), 0)
+        watch = TraceWatch(live, judge, match, lambda text: text, False, None)
+        watch.PIECE = 7
+        for polls in range(1, 41):
+            watch.poll()
+            if watch.handle.tell() > 7 * polls:
+                return f"{polls} polls of 7 characters read {watch.handle.tell()}"
+        watch.finish(False)
+        if judge.result() != compare_traces(ref, ark, 10, "room,p.x,p.hp"):
+            return "a trace read in pieces compares otherwise than the whole"
         # An arklay that exited by itself before the stop isn't counted as stopped: its exit status still counts.
         class Exited:
             def poll(self):
@@ -2920,6 +2939,70 @@ def self_test_title_voice() -> str | None:
                          None, None)
         if "sound = true" in lua:
             return f"a silent title run's driver gives its game a sound device:\n{lua}"
+    return None
+
+
+def self_test_voice_ticks() -> str | None:
+    """`record --voice-ticks`: the state `Xa_control` goes by is written so that each line holds for its ticks, whether
+    its sound is over sooner or later, and the lines past the file's end go by the sound."""
+    recorder = load_recorder()
+
+    class Game:
+        """`Xa_control` over a run of ticks: `lines` are (the first tick, the ticks the sound plays)."""
+
+        def __init__(self, lines):
+            self.lines, self.state, self.voice, self.over = dict(lines), 0, False, 0
+
+        def u32(self, _address):
+            return 0x100 | (0x20 if self.voice else 0)
+
+        def u8(self, _address):
+            return self.state
+
+        def write(self, address, data):
+            assert address == recorder.XA_STATE
+            self.state = data[0]
+
+        def tick(self, tick):
+            if self.state == 3:
+                self.state, self.voice = 0, False
+            elif self.state == 2 and tick >= self.over:
+                self.state = 3
+            elif self.state == 1:
+                self.state = 2
+            if tick in self.lines:
+                self.state, self.voice, self.over = 1, True, tick + self.lines[tick]
+
+    def held(lines, path):
+        game, voice, up = Game(lines), recorder.VoiceTicks(path), []
+        for tick in range(100):
+            game.tick(tick)
+            up.append(game.voice)
+            voice.reached(game, tick)
+        starts = [tick for tick in range(1, 100) if up[tick] and not up[tick - 1]]
+        return [up.index(False, start) - start for start in starts]
+
+    with tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "voice.txt"
+        file.write_text("7\n12\n2\n")
+        lines = [(3, 20), (30, 4), (50, 9), (70, 9)]
+        if (alone := held(lines, None)) != [21, 5, 10, 10] or (got := held(lines, str(file))) != [7, 12, 2, 10]:
+            return f"voice_ticks: the lines hold for {alone} ticks by the sound and {got} by the file"
+        for text in ("", "7\n1\n"):
+            file.write_text(text)
+            try:
+                recorder.VoiceTicks(str(file))
+                return f"voice_ticks: a file of {text!r} is taken"
+            except SystemExit:
+                pass
+        for more in ([], ["--sound", "--boot"]):
+            try:
+                command = ["record", "--ticks", "2", "--trace", str(Path(folder) / "x"), "--voice-ticks", "x"]
+                recorder.record_command(recorder.build_parser().parse_args(command + more))
+                return f"voice_ticks: a record with {more} takes it"
+            except SystemExit as refused:
+                if "--voice-ticks" not in str(refused):
+                    return f"voice_ticks: a record with {more} is refused with {refused}"
     return None
 
 
@@ -3593,8 +3676,9 @@ def self_test_fields() -> str | None:
     return None
 
 
-FRAME_RE = re.compile(r"f(\d{5})\.bmp")
-REF_FRAME_RE = re.compile(r"t(\d{6})\.png")
+# At least that many digits: a whole game is over 100,000 ticks.
+FRAME_RE = re.compile(r"f(\d{5,})\.bmp")
+REF_FRAME_RE = re.compile(r"t(\d{6,})\.png")
 # Back-pressure for the streamed frames: once more than BACKLOG_HIGH frames wait unread, arklay is paused (SIGSTOP)
 # until the comparers bring the backlog down to BACKLOG_LOW. A frame is 230 KB, so a run holds a few tens of MB.
 BACKLOG_HIGH, BACKLOG_LOW = 48, 16
@@ -5225,6 +5309,17 @@ def self_test_streaming() -> int:
         got = stream_frames(fake, ref_dir, live, first, last, offset, variants, ticks, None, 1, high, 2, retain, 0.001)
         fake.thread.join()
         check(f"stale frames reported {got['outside']}", got["outside"] == [50, 77])
+        # a whole game's: the frames from 100,000 on, which have a digit more
+        prepare_capture(live)
+        (tmp / "long").mkdir()
+        for tick in (99999, 100000, 100001):
+            shutil.copy(ref_dir / f"t{offset:06d}.png", tmp / "long" / f"t{tick:06d}.png")
+            write_frame(live, tick)
+        fake = FakeArklay(live, 0)
+        got = stream_frames(fake, tmp / "long", live, 99999, 100001, 0, variants, 100002, None, 1, high, 2, retain, 0.001)
+        fake.thread.join()
+        check(f"of a long run's frames {got['errors'][0]} were compared", [tick for _, tick in got["errors"][0]] == [99999, 100000, 100001])
+        prepare_capture(live)
         # the kept pictures: the same errors from the PNGs, from the pictures kept, and past a damaged one or a new PNG
         frames = tmp / "refs" / "a" / "frames"
         shutil.copytree(ref_dir, frames)
