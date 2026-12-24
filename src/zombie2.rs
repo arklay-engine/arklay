@@ -1068,14 +1068,6 @@ pub struct Zombie {
     /// That pass had nothing of its own to draw, as it hadn't run or had
     /// played no clip yet (room 60A's lone vines): it drew the parts at rest.
     drawn_at_rest: bool,
-    /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
-    /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
-    /// `pPos` is part 0's `Workm.t`, before it draws the body again: a
-    /// zombie's, an embryo's, G1's, G2's and G4's (`kage_on_root`). The
-    /// shadow itself is drawn at part 0's new place.
-    pub(crate) kage_pos: Option<[i32; 3]>,
-    /// The body has been run as one of those.
-    pub(crate) kage_on_root: bool,
     /// `Old_x`, `Old_y` and `Old_z` as `Game_loop`'s draw pass last wrote
     /// them: where the body was drawn, which a script's `pos_set` before the
     /// next move leaves alone. `Oba_ck_hit` reads them.
@@ -1270,7 +1262,6 @@ impl Zombie {
         self.drawn.clear();
         self.last_draw.clear();
         self.drawn_at_rest = false;
-        self.kage_pos = None;
         self.shadow_half = None;
         self.shadow_half_z = None;
         self.shadow_color = None;
@@ -1809,15 +1800,9 @@ impl Zombie {
     }
 
     /// A part's `Workm.t` as the player's aim and shots and a partner's list
-    /// read it, before the draw. Of a body not drawn yet it is 0, as
-    /// the parts' setup leaves it. One drawn at rest has it at
-    /// [`Self::rest_place`]. None if the body has a pose without the part.
+    /// read it, before the draw ([`Self::aimed_part`]).
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
-        match self.last_draw(part).or_else(|| self.rest_place()) {
-            Some(drawn) => Some(drawn.t),
-            None if self.drawn.is_empty() => Some([0; 3]),
-            None => self.drawn_part(part).map(|_| [0; 3]),
-        }
+        self.aimed_part(part).map(|drawn| drawn.t)
     }
 
     /// `Neck_no` (`+0x1C1`) as an `id` of this `Type` has it once it has run:
@@ -1848,6 +1833,17 @@ impl Zombie {
     /// tick's ([`Self::write_workm`]).
     pub(crate) fn last_draw(&self, part: usize) -> Option<player2::Matrix> {
         self.last_draw.get(part).copied().flatten()
+    }
+
+    /// [`Self::last_draw`] for the player's aim, shots and bolts
+    /// (`FUN_004d83a0`) and a partner's list, which take the zeroed `Workm`
+    /// of a body no draw has placed yet as it is: one at the room's origin.
+    /// One drawn at rest has it at [`Self::rest_place`]. None if the body has
+    /// a pose without the part.
+    pub(crate) fn aimed_part(&self, part: usize) -> Option<player2::Matrix> {
+        let last = self.last_draw(part).or_else(|| self.rest_place());
+        let posed = self.drawn.is_empty() || self.drawn_part(part).is_some();
+        last.or_else(|| posed.then(player2::Matrix::default))
     }
 
     /// A move that composes a part into its `Workm` itself, before the draw:
@@ -1940,20 +1936,39 @@ impl Zombie {
         player2::ring_places(&root, &turn, water)
     }
 
-    /// Where an embryo's `Ground` is read this tick, and part 0 as `redraw`
-    /// last left it for the next tick's. `Game_loop`'s draw pass reads
-    /// `Sca_ck_hit` on `kage->pPos` (part 0's `Workm.t`) before
-    /// `Joint_trans2` writes it again, so the move reads part 0 from the draw
-    /// before last. `Joint_trans2` writes every shown part's `Workm` whether
-    /// the body is in the view quad and `Be_flg & 0x80000` or not
-    /// (`ko_joint_trans3` composes it without the draw), and the pass runs on
-    /// stopped ticks too, so only a hidden part 0 keeps its place. With no
-    /// part 0 drawn yet, the body's position.
-    pub(crate) fn kage_step(&mut self, body: [i32; 3]) -> [i32; 3] {
-        self.kage_on_root = true;
-        let part0 = self.drawn.first().copied().flatten();
-        let part0 = part0.or_else(|| self.rest_place()).map(|part| part.t);
-        std::mem::replace(&mut self.kage_pos, part0).unwrap_or(body)
+    /// Which of its parts the shadow of a body of `id` and `Type` `kind` is
+    /// under (`Kage_work_set`'s `pPos`, its `Workm.t`), or none, for one under
+    /// `Pos`: the part a script names ([`Self::shadow_place`]), or its init's.
+    pub(crate) fn kage_part(&self, id: u8, kind: u16) -> Option<usize> {
+        if let Some((part, ..)) = self.shadow_place {
+            return part.map(usize::from);
+        }
+        match id {
+            0x10..=0x1F | EMBRYO_ID | EM2D_ID | G1_ID | G2_ID | G4_ID | G5_ID | G5_ARM_ID => {
+                Some(0)
+            }
+            0x22 | 0x24 => Some(2),
+            // `FUN_00488a70`'s: a vine the room places is under its third
+            // part or its first; one the ivy sets out is under `Pos`.
+            VINE_ID if kind as u8 == 0 => Some(2),
+            VINE_ID if kind as u8 >= 0x20 => Some(0),
+            _ => None,
+        }
+    }
+
+    /// Where `Game_loop` finds the `Ground` of a body at `pos` whose shadow
+    /// is under `part` ([`Self::kage_part`]): the part as the last draw left
+    /// it, for `Joint_trans2` composes it after. It composes every part shown,
+    /// whether the body is in view or not and on a stopped tick too, so only
+    /// a hidden one keeps its place; one drawn at rest has it at
+    /// [`Self::rest_place`], and one no draw has composed is at 0
+    /// (`Init_Parts_work`).
+    pub(crate) fn ground_place(&self, part: Option<usize>, pos: [i32; 3]) -> [i32; 3] {
+        let Some(part) = part else {
+            return pos;
+        };
+        let part = self.last_draw(part).or_else(|| self.rest_place());
+        part.map_or([0; 3], |part| part.t)
     }
 
     /// Where `Parts_bomb` starts a part from. Neither `FUN_00461f40` nor the
@@ -2096,12 +2111,10 @@ impl Zombie {
     }
 
     /// `Ryu_Parts_SortGT`'s parts: each with how far it has run in this draw,
-    /// and the ground they run to (the body's `Ground`).
-    pub fn running_parts(&self) -> impl Iterator<Item = (u8, i32, i32)> + '_ {
-        let ground = self.vars[DOG_GROUND];
-        self.running
-            .iter()
-            .map(move |running| (running.part, i32::from(running.drawn), ground))
+    /// towards the body's `Ground`.
+    pub fn running_parts(&self) -> impl Iterator<Item = (u8, i32)> + '_ {
+        let running = self.running.iter();
+        running.map(|running| (running.part, i32::from(running.drawn)))
     }
 
     /// A body whose last draw had a part run down `run`, or one bursting.
@@ -2442,6 +2455,8 @@ pub struct ParentView {
     pub life: i16,
     pub kind: u16,
     pub routine: [u8; 4],
+    /// [`player2::Work::ground`].
+    pub ground: i16,
     pub(crate) parts: Vec<Option<player2::Matrix>>,
     /// Each part's own rotation this tick (`+0x68`).
     pub rotations: Vec<[i16; 3]>,
@@ -2911,8 +2926,8 @@ fn sca_point(z: &Zombie, pos: [i32; 3], [ahead_x, ahead_z]: [i32; 2]) -> [i32; 2
     }
 }
 
-/// An enemy's `Ground`, as `Game_loop` finds it: `Sca_ck_hit` with the room's
-/// objects at `at` (`pKage_work->pPos`) with `0x400`, radius 0.
+/// `Sca_ck_hit` with the room's objects at `at`, with `0x400` and no radius,
+/// as `Game_loop` finds an enemy's `Ground`.
 fn enemy_ground(
     sca: Option<&crate::state::Sca>,
     objects: &[crate::objects::ObjectRecord],
@@ -3054,11 +3069,15 @@ pub fn em_zombie(
 }
 
 impl Em<'_, '_, '_> {
-    /// `Ground` as the last tick's draw pass found it at `at`
-    /// ([`enemy_ground`]).
+    /// The ground at `at` ([`enemy_ground`]).
     fn ground_at(&self, at: [i32; 3]) -> i32 {
         let tick = &self.mover.tick;
         enemy_ground(tick.room.sca.as_ref(), tick.objects, at)
+    }
+
+    /// `Ground`, as the last tick's draw left it.
+    fn ground(&self) -> i32 {
+        i32::from(self.mover.work.ground)
     }
 
     fn work(&mut self) -> &mut Work {
@@ -3075,7 +3094,7 @@ impl Em<'_, '_, '_> {
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
-        self.z.vars[DOG_GROUND] = self.ground_at(before);
+        self.z.vars[DOG_GROUND] = self.ground();
         if let Some([x, _, z]) = self.mover.part_point(4, [0, 0, 0]) {
             self.z.vars[DOG_JAW] = x;
             self.z.vars[DOG_JAW + 1] = z;
@@ -3101,7 +3120,7 @@ impl Em<'_, '_, '_> {
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
-        self.z.vars[DOG_GROUND] = self.ground_at(before);
+        self.z.vars[DOG_GROUND] = self.ground();
         self.script();
         self.oba_ck_em();
         self.sca_ck_em();
@@ -3125,7 +3144,7 @@ impl Em<'_, '_, '_> {
         }
         let before = self.mover.player.pos;
         self.old_pos = before;
-        self.z.vars[DOG_GROUND] = self.ground_at(before);
+        self.z.vars[DOG_GROUND] = self.ground();
         for (hand, part) in [12, 15].into_iter().enumerate() {
             if let Some(point) = self.mover.part_point(part, [0, 0, 0]) {
                 let at = MRX_HANDS + hand * 3;
@@ -3177,7 +3196,7 @@ impl Em<'_, '_, '_> {
             self.z.vars[SPIDER_FOOT] = x;
             self.z.vars[SPIDER_FOOT + 1] = z;
         }
-        self.z.vars[SPIDER_GROUND] = self.ground_at(self.old_pos);
+        self.z.vars[SPIDER_GROUND] = self.ground();
         // The parts' `+0x5C` that `Game_loop`'s `Joint_trans` left, which a
         // hit's and a death's blood (`FUN_00472df0`) and the ceiling's spit
         // (`FUN_00472f70`) start from.
@@ -3213,7 +3232,7 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
-        self.z.vars[YOUNG_GROUND] = self.ground_at(self.old_pos);
+        self.z.vars[YOUNG_GROUND] = self.ground();
         // Part 0's `+0x5C` as `Game_loop`'s `Joint_trans` left it, which
         // `FUN_00474110`'s effects start from.
         self.z.parts = self.mover.posed_parts();
@@ -3233,7 +3252,7 @@ impl Em<'_, '_, '_> {
         // attach point's offset before the stop check: the last draw's
         // `Joint_trans2` turned it into the place in the world.
         if self.work().routine[..3] == [1, 3, 1]
-            && let Some(local) = self.work().super_local
+            && let Some(local) = self.work().super_local.take()
         {
             self.mover.player.pos = local;
         }
@@ -3268,7 +3287,6 @@ impl Em<'_, '_, '_> {
     /// `Sce_em_set` left it.
     fn run_embryo(&mut self) {
         self.root_ck();
-        let kage = self.z.kage_step(self.mover.player.pos);
         if self.world.stopped {
             return;
         }
@@ -3276,7 +3294,7 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
-        self.z.vars[EMBRYO_GROUND] = self.ground_at(kage);
+        self.z.vars[EMBRYO_GROUND] = self.ground();
         self.z.parts = self.mover.posed_parts();
         self.script();
         if *self.be_flg != 0 {
@@ -3298,7 +3316,7 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
-        self.z.vars[DOG_GROUND] = self.ground_at(self.old_pos);
+        self.z.vars[DOG_GROUND] = self.ground();
         self.z.parts = self.mover.posed_parts();
         self.work().neck.joint = Some(ADULT_NECK as u8);
         self.work().neck.thirds = true;
@@ -3450,8 +3468,6 @@ impl Em<'_, '_, '_> {
     /// then, unless the room is stopped, `Damage_cnt`, the move, `Oba_ck_em`
     /// and `Sca_ck_em` (`0x400`).
     fn run_g1(&mut self) {
-        // Its shadow is on part 0; its own script finds its `Ground`.
-        self.z.kage_step(self.mover.player.pos);
         // `+0x21c`'s 8 sends `Root_ck` to the point its routine 9 chose, which
         // the script keeps in two of its fields.
         if self.mover.tick.id == G1_ID && self.z.vars[G1_FLAGS] & 8 != 0 {
@@ -3826,7 +3842,6 @@ impl Em<'_, '_, '_> {
             let [px, _, pz] = self.world.player;
             self.mover.work.dest = [px as i16, pz as i16];
         }
-        let kage = self.z.kage_step(self.mover.player.pos);
         if self.world.stopped {
             return;
         }
@@ -3834,8 +3849,7 @@ impl Em<'_, '_, '_> {
             self.z.damage_cnt -= 1;
         }
         self.old_pos = self.mover.player.pos;
-        let ground = self.ground_at(kage);
-        self.z.vars[DOG_GROUND] = ground;
+        self.z.vars[DOG_GROUND] = self.ground();
         // The parts' `Workm` as the last draw left them, which the hit's
         // blood and the spurt start from (`e:drawn_part_point`): the pose
         // the tick starts on for a part no draw has placed yet.
@@ -3871,7 +3885,7 @@ impl Em<'_, '_, '_> {
             }
         }
         self.sca_ck_masked(g4_sca_mask(self.z.flags));
-        g4_after_sca(self.z, self.be_flg, ground);
+        g4_after_sca(self.z, self.be_flg, self.mover.work.ground.into());
     }
 
     /// `Em_2D`: `Root_ck` even while the room is stopped, then the script and
@@ -3911,7 +3925,7 @@ impl Em<'_, '_, '_> {
             self.z.parts = self.mover.posed_parts();
         }
         self.old_pos = self.mover.player.pos;
-        self.z.vars[DOG_GROUND] = self.ground_at(self.old_pos);
+        self.z.vars[DOG_GROUND] = self.ground();
         self.script();
         self.oba_ck_em();
         self.sca_ck_em();
@@ -4095,11 +4109,8 @@ impl Em<'_, '_, '_> {
             return;
         }
         self.root_ck_zombie();
-        // `Em10_Init` puts the shadow under part 0's `Workm`, for `Em10Dm02`'s
-        // `Ground`.
         if (0x10..=0x1F).contains(&self.mover.tick.id) {
-            let kage = self.z.kage_step(self.mover.player.pos);
-            self.z.vars[DOG_GROUND] = self.ground_at(kage);
+            self.z.vars[DOG_GROUND] = self.ground();
         }
         if self.world.stopped {
             return;
@@ -5655,14 +5666,13 @@ mod tests {
         zombie.shadow_half_z = Some(540);
         zombie.shadow_off = true;
         zombie.shadow_place = Some((Some(0), 5, 5));
-        zombie.kage_pos = Some([1, 2, 3]);
         zombie.last_draw = vec![Some(on)];
         zombie.start_parts_again();
         assert_eq!(zombie.loose, []);
         assert_eq!(zombie.last_draw(0), None);
         assert_eq!((zombie.shadow_half, zombie.shadow_half_z), (None, None));
         assert_eq!((zombie.shadow_color, zombie.shadow_place), (None, None));
-        assert!(!zombie.shadow_off && zombie.kage_pos.is_none() && zombie.drawn.is_empty());
+        assert!(!zombie.shadow_off && zombie.drawn.is_empty());
         assert_eq!((zombie.waist, zombie.legs), (None, None));
     }
 
@@ -6897,7 +6907,6 @@ mod tests {
             pose_tree: player2::PoseTree::chain(12),
             ..Zombie::default()
         };
-        zombie.vars[DOG_GROUND] = -1800;
         zombie.melt(10, (3, 5), Vec::new());
         let mut work = player2::Work::default();
         let mut effects = crate::esp2::Effects::default();
@@ -6913,12 +6922,12 @@ mod tests {
             zombie.running_parts().collect::<Vec<_>>()
         };
         for run in [0, 5, 10] {
-            assert_eq!(draw(&mut zombie), [(10, run, -1800)]);
+            assert_eq!(draw(&mut zombie), [(10, run)]);
         }
         zombie.thrown[0].matrix.t[1] = -100;
-        assert_eq!(draw(&mut zombie), [(10, 15, -1800)]);
-        assert_eq!(draw(&mut zombie), [(10, 15, -1800)]);
-        assert_eq!(draw(&mut zombie), [(10, 15, -1800)], "its last draw");
+        assert_eq!(draw(&mut zombie), [(10, 15)]);
+        assert_eq!(draw(&mut zombie), [(10, 15)]);
+        assert_eq!(draw(&mut zombie), [(10, 15)], "its last draw");
         assert_eq!(zombie.detached().count(), 1);
         assert!(draw(&mut zombie).is_empty(), "gone");
     }
@@ -6972,7 +6981,7 @@ mod tests {
                 zombie.reflected_parts_down(&mut work, &of, &mut rnd, &mut effects, None);
             }
             let height = zombie.detached().next().map(|(_, matrix)| matrix.t[1]);
-            let run = zombie.running_parts().next().map(|(_, run, _)| run);
+            let run = zombie.running_parts().next().map(|(_, run)| run);
             (height, run)
         };
         let falling = || {
@@ -7548,41 +7557,37 @@ mod tests {
         assert_eq!(ground(&[crate_], top), 0);
     }
 
-    /// An embryo's `Ground` is under part 0 as the draw before last left
-    /// it, not under the body: the body is on the street, the part was drawn
-    /// on the box two draws ago and has left it since.
+    /// An embryo's `Ground` is found under part 0 as the last draw left it,
+    /// not under the body, and at the room's origin before any draw. A dog's
+    /// is under the body.
     #[test]
-    fn an_embryos_ground_is_under_part_0_from_the_draw_before_last() {
-        let sca = embryo_room();
-        let high = -crate::sca::FLOOR_HEIGHT;
-        let body = [500, high, 500];
-        let mut zombie = Zombie {
-            pose_tree: player2::PoseTree::chain(1),
-            ..Zombie::default()
-        };
-        let draw = |zombie: &mut Zombie, t: [i32; 3]| {
-            zombie.drawn = vec![Some(player2::Matrix {
-                m: player2::rot_matrix([0; 3]),
-                t,
-            })];
-        };
-        // Nothing drawn yet: under the body.
-        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
-        assert!(zombie.kage_on_root);
-        draw(&mut zombie, [1500, high, 1500]);
-        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
-        draw(&mut zombie, [500, high, 500]);
-        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), high);
-        draw(&mut zombie, [500, high, 500]);
-        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
-        // A draw before the first run has part 0 with the body, at rest.
-        let mut zombie = Zombie {
-            old_drawn: Some([1500, high, 1500]),
-            ..Zombie::default()
-        };
+    fn a_bodys_ground_is_under_what_its_shadow_follows() {
+        let body = [500, -1800, 500];
+        let mut zombie = Zombie::default();
+        let place = |zombie: &Zombie, id| zombie.ground_place(zombie.kage_part(id, 0), body);
+        assert_eq!(place(&zombie, EMBRYO_ID), [0; 3]);
+        zombie.drawn = vec![Some(player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [1500, -1800, 1500],
+        })];
+        assert_eq!(place(&zombie, EMBRYO_ID), [0; 3], "not drawn there yet");
         zombie.keep_draw();
-        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
-        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), high);
+        assert_eq!(place(&zombie, EMBRYO_ID), [1500, -1800, 1500]);
+        assert_eq!(place(&zombie, DOG_ID), body);
+        assert_eq!(zombie.kage_part(0x22, 0), Some(2));
+        // A draw before the first run has part 0 with the body, at rest.
+        let mut resting = Zombie {
+            old_drawn: Some([1500, -1800, 1500]),
+            ..Zombie::default()
+        };
+        resting.keep_draw();
+        assert_eq!(place(&resting, EMBRYO_ID), [1500, -1800, 1500]);
+        // A vine the room places, one the ivy sets out, and one left hanging.
+        let vine = [0, 1, 0x21].map(|kind| zombie.kage_part(VINE_ID, kind));
+        assert_eq!(vine, [Some(2), None, Some(0)]);
+        // The part a script names is the shadow's.
+        zombie.shadow_place = Some((Some(10), 0, 0));
+        assert_eq!(zombie.kage_part(IVY_ID, 0), Some(10));
     }
 
     /// `Joint_trans2` leaves a hidden part's `Workm` as it was, so a hidden
@@ -7591,26 +7596,19 @@ mod tests {
     /// bit decides).
     #[test]
     fn a_hidden_part_0_keeps_an_embryos_ground_where_it_was_drawn() {
-        let sca = embryo_room();
-        let high = -crate::sca::FLOOR_HEIGHT;
         let mut zombie = Zombie {
             pose_tree: player2::PoseTree::chain(1),
             ..Zombie::default()
         };
         zombie.drawn = vec![Some(player2::Matrix {
             m: player2::rot_matrix([0; 3]),
-            t: [1500, high, 1500],
+            t: [1500, -1800, 1500],
         })];
-        zombie.redraw(1);
-        zombie.kage_step([0; 3]);
-        zombie.redraw(1);
-        assert_eq!(
-            enemy_ground(Some(&sca), &[], zombie.kage_step([0; 3])),
-            high
-        );
-        zombie.redraw(0);
-        zombie.kage_step([0; 3]);
-        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step([0; 3])), 0);
+        for (hidden, place) in [(1, [1500, -1800, 1500]), (0, [0; 3])] {
+            zombie.redraw(hidden);
+            zombie.keep_draw();
+            assert_eq!(zombie.ground_place(Some(0), [7; 3]), place);
+        }
     }
 
     /// `FUN_00458d40`'s head slows by 50 a tick (`+0xa4`), not 100.
