@@ -2436,7 +2436,7 @@ def self_test_fail_fast() -> str | None:
                 return f"fail-fast with {run} and hold {hold} stopped after reference tick {got}, not {want}"
         # An arklay far ahead of the comparison: each poll takes a piece of what waits, and nothing is lost between two.
         live = root / "ahead.trace"
-        live.write_text("".join(lines))
+        live.write_text("".join(lines), newline="\n")
         judge = TraceJudge(parsed_ref, 10, "room,p.x,p.hp", (), 0)
         watch = TraceWatch(live, judge, match, lambda text: text, False, None)
         watch.PIECE = 7

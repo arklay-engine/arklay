@@ -137,7 +137,8 @@ ignore = [
     [180340, 180341, "zm6"], [180340, 180341, "zm7"], [180340, 180341, "zm8"],
     [172596, 173826, "spe"], [173828, 174048, "spe"], [179344, 180338, "spe"], [180340, 181233, "spe"],
     [192118, 192421, "spe"], [192968, 193285, "spe"],
-    # 608, 60D and 611: `Life` of the power unit and the arm, which their inits don't set ("The lab's power unit")
+    # 608, 60D and 611: `Life` of the power unit and the arm, which their inits don't set ("The lab's power unit", "Room 60D's arm");
+    # the rest of their rows is compared by the runs of em3f.toml and em3e.toml
     [167866, 168184, "zm0"], [168511, 171636, "zm0"], [171930, 172594, "zm0"], [181235, 181544, "zm0"],
     [186987, 192116, "zm0"],
     # 611: `se_on` on slot 3, which no enemy of the room has filled ("Sound effects")
