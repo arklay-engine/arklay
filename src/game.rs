@@ -4414,7 +4414,11 @@ impl GameState {
                 t: pos,
             }
         } else {
-            crate::anim::entity_matrix(pos, angle)
+            let arithmetic = crate::anim::Arithmetic::of_room(self.is_re2_room);
+            crate::anim::Mat4x3 {
+                r: arithmetic.rotation([0, angle as i16, 0]),
+                t: pos,
+            }
         }
     }
 
@@ -12918,6 +12922,23 @@ mod tests {
             state.player_matrix([1, 2, 3], 0x400),
             crate::anim::entity_matrix([1, 2, 3], 0x400)
         );
+    }
+
+    /// An RE 2 room's player stands on the matrix `RotMatrix` makes, which
+    /// the simulation's parts hang from, and an RE 1 room's on RE 1's.
+    #[test]
+    fn the_players_matrix_is_in_the_rooms_games_arithmetic() {
+        let mut state = game();
+        for angle in [0, 0x123, 0xABC] {
+            state.is_re2_room = false;
+            let re1 = state.player_matrix([1, 2, 3], angle);
+            assert_eq!(re1, crate::anim::entity_matrix([1, 2, 3], angle));
+            state.is_re2_room = true;
+            let m = crate::player2::rot_matrix([0, angle as i16, 0]);
+            let body = crate::player2::Matrix { m, t: [1, 2, 3] };
+            assert_eq!(state.player_matrix([1, 2, 3], angle), body.drawn());
+            assert_ne!(re1, body.drawn(), "{angle:#x}");
+        }
     }
 
     fn game() -> GameState {

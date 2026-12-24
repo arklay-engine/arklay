@@ -1407,7 +1407,7 @@ impl Zombie {
             } else if self.detached().any(|(off, _)| off == own.part) {
                 continue;
             } else if let Some(parent) = joints.get(usize::from(own.on)) {
-                crate::anim::compose(parent, &own.local().drawn())
+                crate::anim::Arithmetic::Re2.compose(parent, &own.local().drawn())
             } else {
                 continue;
             };

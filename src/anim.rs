@@ -98,42 +98,154 @@ pub fn entity_matrix_rotated_scaled(
     matrix
 }
 
-/// The local transform of every joint for `keyframe` (the original's
-/// `JointStruct.transform`): `transform[i]` rotates by
-/// `keyframe.rotations[i]` (or the zero rotation when the keyframe has fewer
-/// entries) and translates by `skeleton.relative[i]`, except the root joint,
-/// whose translation comes from the keyframe (root motion). Joints beyond the
-/// relative list are not produced, so the result length equals
-/// `skeleton.relative.len()`.
+/// Whose fixed point a pose is composed in. Both games hold 4.12 matrices,
+/// but the products are rounded apart, a unit or so each, which adds up along
+/// a limb.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arithmetic {
+    /// Built at 14 bits, each product truncated toward zero
+    /// (`rotation_matrix`, `compose`).
+    Re1,
+    /// `RotMatrix`'s three turns multiplied out and `CompM`, each sum of
+    /// three products floored (`crate::player2::rot_matrix` and
+    /// `crate::player2::Matrix::comp`).
+    Re2,
+}
+
+impl Arithmetic {
+    /// RE 2's for one of its rooms.
+    pub fn of_room(is_re2: bool) -> Self {
+        if is_re2 { Self::Re2 } else { Self::Re1 }
+    }
+
+    /// The matrix of an `(x, y, z)` turn.
+    pub(crate) fn rotation(self, angle: [i16; 3]) -> [[i32; 3]; 3] {
+        match self {
+            Self::Re1 => rotation_matrix(
+                i32::from(angle[0]),
+                i32::from(angle[1]),
+                i32::from(angle[2]),
+            ),
+            Self::Re2 => {
+                let turn = crate::player2::rot_matrix(angle);
+                crate::player2::flip_y(turn.map(|row| row.map(i32::from)))
+            }
+        }
+    }
+
+    /// `b` on `a`.
+    pub(crate) fn compose(self, a: &Mat4x3, b: &Mat4x3) -> Mat4x3 {
+        use crate::player2::Matrix;
+        match self {
+            Self::Re1 => compose(a, b),
+            Self::Re2 => Matrix::of_drawn(a).comp(&Matrix::of_drawn(b)).drawn(),
+        }
+    }
+
+    /// The local transform of every joint for `keyframe` (the original's
+    /// `JointStruct.transform`): `transform[i]` rotates by
+    /// `keyframe.rotations[i]` (or the zero rotation when the keyframe has fewer
+    /// entries) and translates by `skeleton.relative[i]`, except the root joint,
+    /// whose translation comes from the keyframe (root motion). Joints beyond the
+    /// relative list are not produced, so the result length equals
+    /// `skeleton.relative.len()`.
+    pub fn joint_locals(
+        self,
+        skeleton: &model::Skeleton,
+        keyframe: &model::Keyframe,
+    ) -> Vec<Mat4x3> {
+        skeleton
+            .relative
+            .iter()
+            .enumerate()
+            .map(|(index, relative)| {
+                let rotation = keyframe.rotations.get(index).copied().unwrap_or([0, 0, 0]);
+                let translation = if index == 0 {
+                    keyframe.offset
+                } else {
+                    *relative
+                };
+                Mat4x3 {
+                    r: if rotation == IDENTITY_ROTATION {
+                        IDENTITY_MATRIX
+                    } else {
+                        self.rotation(rotation)
+                    },
+                    t: translation.map(i32::from),
+                }
+            })
+            .collect()
+    }
+
+    /// [`joint_matrices_frozen`] from each joint's matrix on its parent's
+    /// ([`Self::joint_locals`]), for a pose a body's routine has turned after
+    /// `Joint_move` (`Em10Dm00`'s lean).
+    pub fn joint_worlds(
+        self,
+        skeleton: &model::Skeleton,
+        local: &[Mat4x3],
+        entity: &Mat4x3,
+        frozen: &[(usize, Mat4x3)],
+    ) -> Vec<Mat4x3> {
+        let held = |index: usize| {
+            frozen
+                .iter()
+                .find(|(joint, _)| *joint == index)
+                .map(|(_, world)| *world)
+        };
+        let count = local.len();
+        let mut parent: Vec<Option<usize>> = vec![None; count];
+        for (index, children) in skeleton.children.iter().enumerate().take(count) {
+            for &child in children {
+                let child = usize::from(child);
+                if child < count && child != index && parent[child].is_none() {
+                    parent[child] = Some(index);
+                }
+            }
+        }
+
+        let identity = Mat4x3 {
+            r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [0, 0, 0],
+        };
+        let mut world = vec![identity; count];
+        let mut resolved = vec![false; count];
+        let mut unresolved: Vec<usize> = (0..count).collect();
+        while !unresolved.is_empty() {
+            let mut remaining = Vec::new();
+            for &index in &unresolved {
+                match parent[index] {
+                    Some(parent_index) if resolved[parent_index] => {
+                        world[index] = held(index)
+                            .unwrap_or_else(|| self.compose(&world[parent_index], &local[index]));
+                        resolved[index] = true;
+                    }
+                    Some(_) => remaining.push(index),
+                    None => {
+                        world[index] = self.compose(entity, &local[index]);
+                        resolved[index] = true;
+                    }
+                }
+            }
+            if remaining.len() == unresolved.len() {
+                for &index in &remaining {
+                    world[index] = self.compose(entity, &local[index]);
+                    resolved[index] = true;
+                }
+                break;
+            }
+            unresolved = remaining;
+        }
+        world
+    }
+}
+
+/// [`Arithmetic::joint_locals`] in RE 1's.
 pub fn joint_local_transforms(
     skeleton: &model::Skeleton,
     keyframe: &model::Keyframe,
 ) -> Vec<Mat4x3> {
-    skeleton
-        .relative
-        .iter()
-        .enumerate()
-        .map(|(index, relative)| {
-            let rotation = keyframe.rotations.get(index).copied().unwrap_or([0, 0, 0]);
-            let translation = if index == 0 {
-                keyframe.offset
-            } else {
-                *relative
-            };
-            Mat4x3 {
-                r: if rotation == IDENTITY_ROTATION {
-                    IDENTITY_MATRIX
-                } else {
-                    rotation_matrix(
-                        i32::from(rotation[0]),
-                        i32::from(rotation[1]),
-                        i32::from(rotation[2]),
-                    )
-                },
-                t: translation.map(i32::from),
-            }
-        })
-        .collect()
+    Arithmetic::Re1.joint_locals(skeleton, keyframe)
 }
 
 /// Sentinel rotation placed in a seeded joint's `Keyframe::rotations` to mean
@@ -147,7 +259,7 @@ pub const IDENTITY_ROTATION: [i16; 3] = [i16::MAX, i16::MAX, i16::MAX];
 /// The exact 4.12 identity matrix `g_identityMatrixData` holds.
 pub const IDENTITY_MATRIX: [[i32; 3]; 3] = [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]];
 
-/// Compose world matrices for every joint:
+/// Compose world matrices for every joint, in RE 1's arithmetic:
 /// `world[0] = entity * transform[0]`; `world[i] = world[parent] * transform[i]`.
 ///
 /// The parent of each joint is derived from `skeleton.children`; out-of-range
@@ -180,64 +292,14 @@ pub fn joint_matrices_frozen(
     )
 }
 
-/// [`joint_matrices_frozen`] from each joint's matrix on its parent's, for a
-/// pose a body's routine has turned after `Joint_move` (`Em10Dm00`'s lean).
+/// [`Arithmetic::joint_worlds`] in RE 1's.
 pub fn joint_matrices_from_locals(
     skeleton: &model::Skeleton,
     local: &[Mat4x3],
     entity: &Mat4x3,
     frozen: &[(usize, Mat4x3)],
 ) -> Vec<Mat4x3> {
-    let held = |index: usize| {
-        frozen
-            .iter()
-            .find(|(joint, _)| *joint == index)
-            .map(|(_, world)| *world)
-    };
-    let count = local.len();
-    let mut parent: Vec<Option<usize>> = vec![None; count];
-    for (index, children) in skeleton.children.iter().enumerate().take(count) {
-        for &child in children {
-            let child = usize::from(child);
-            if child < count && child != index && parent[child].is_none() {
-                parent[child] = Some(index);
-            }
-        }
-    }
-
-    let identity = Mat4x3 {
-        r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
-        t: [0, 0, 0],
-    };
-    let mut world = vec![identity; count];
-    let mut resolved = vec![false; count];
-    let mut unresolved: Vec<usize> = (0..count).collect();
-    while !unresolved.is_empty() {
-        let mut remaining = Vec::new();
-        for &index in &unresolved {
-            match parent[index] {
-                Some(parent_index) if resolved[parent_index] => {
-                    world[index] =
-                        held(index).unwrap_or_else(|| compose(&world[parent_index], &local[index]));
-                    resolved[index] = true;
-                }
-                Some(_) => remaining.push(index),
-                None => {
-                    world[index] = compose(entity, &local[index]);
-                    resolved[index] = true;
-                }
-            }
-        }
-        if remaining.len() == unresolved.len() {
-            for &index in &remaining {
-                world[index] = compose(entity, &local[index]);
-                resolved[index] = true;
-            }
-            break;
-        }
-        unresolved = remaining;
-    }
-    world
+    Arithmetic::Re1.joint_worlds(skeleton, local, entity, frozen)
 }
 
 /// How far each joint is from a root of the skeleton: 0 for one no other
@@ -271,9 +333,9 @@ pub fn joint_depths(skeleton: &model::Skeleton) -> Vec<u8> {
     depths
 }
 
-/// Move joint `part` to `matrix`, off its parent, taking the joints under it
-/// along, each composed from its `local` (the draw's locals, as the body's
-/// work has them). Returns a bit for each joint it moved.
+/// Move joint `part` of an RE 2 body to `matrix`, off its parent, taking the
+/// joints under it along, each composed from its `local` (the draw's locals,
+/// as the body's work has them). Returns a bit for each joint it moved.
 pub fn detach_joint(
     skeleton: &model::Skeleton,
     local: &[Mat4x3],
@@ -291,7 +353,7 @@ pub fn detach_joint(
         for &child in skeleton.children.get(parent).map_or(&[][..], Vec::as_slice) {
             let child = usize::from(child);
             if child != parent && child < world.len() && child < local.len() {
-                world[child] = compose(&world[parent], &local[child]);
+                world[child] = Arithmetic::Re2.compose(&world[parent], &local[child]);
                 moved |= 1u32 << child.min(31);
                 pending.push(child);
             }
@@ -1478,6 +1540,107 @@ mod tests {
         let world = joint_matrices(&skeleton, &keyframe, &entity);
 
         assert_eq!(world.len(), 2);
+    }
+
+    /// G4's body and one arm as the original held them on one tick: each
+    /// part's `Workm` is its `M` on its parent's, every sum floored. RE 1's
+    /// arithmetic draws the arm in towards the body instead.
+    #[test]
+    fn re2s_arithmetic_composes_a_limb_as_the_original_does() {
+        use crate::player2::Matrix;
+        let body = Matrix {
+            m: [[-1126, 34, 3937], [50, 4094, -28], [-3938, 44, -1125]],
+            t: [-14255, -1907, -16397],
+        };
+        let arm = [
+            (
+                Matrix {
+                    m: [[4050, -487, 370], [611, 3311, -2334], [-23, 2362, 3346]],
+                    t: [165, 411, 750],
+                },
+                Matrix {
+                    m: [
+                        [-1131, 2431, 3095],
+                        [660, 3287, -2352],
+                        [-3881, -145, -1300],
+                    ],
+                    t: [-13577, -1500, -16758],
+                },
+            ),
+            (
+                Matrix {
+                    m: [[1719, 3468, 1338], [-3718, 1605, 615], [-5, -1473, 3821]],
+                    t: [36, 637, 0],
+                },
+                Matrix {
+                    m: [
+                        [-2686, -1119, 2882],
+                        [-2704, 2692, -1485],
+                        [-1496, -2876, -2503],
+                    ],
+                    t: [-13209, -984, -16815],
+                },
+            ),
+            (
+                Matrix {
+                    m: [[3084, 399, -2666], [-1474, 3641, -1160], [2256, 1831, 2886]],
+                    t: [0, 1090, 0],
+                },
+                Matrix {
+                    m: [[-33, 31, 4095], [-3823, 1465, -49], [-1471, -3822, 24]],
+                    t: [-13507, -268, -17581],
+                },
+            ),
+            (
+                Matrix {
+                    m: [[3961, -1044, 0], [1044, 3961, 0], [0, 0, 4096]],
+                    t: [0, 650, 0],
+                },
+                Matrix {
+                    m: [[-25, 38, 4095], [-3324, 2391, -49], [-2397, -3322, 24]],
+                    t: [-13503, -36, -18188],
+                },
+            ),
+        ];
+        let mut parent = body.drawn();
+        let mut other = parent;
+        for (part, (local, world)) in arm.iter().enumerate() {
+            parent = Arithmetic::Re2.compose(&parent, &local.drawn());
+            assert_eq!(parent, world.drawn(), "part {part}");
+            other = Arithmetic::Re1.compose(&other, &local.drawn());
+        }
+        assert_ne!(other, parent);
+        // A whole pose goes the same way, and RE 1's stays its own.
+        let skeleton = Skeleton {
+            relative: vec![[0, -100, 0], [200, 30, -40], [10, 300, 5]],
+            children: vec![vec![1], vec![2], vec![]],
+        };
+        let keyframe = Keyframe {
+            offset: [7, -1500, 9],
+            rotations: vec![
+                [0x123, 0x456, 0x789],
+                [0xF10, 0x321, 0x65],
+                [0x40, 0xE00, 0x250],
+            ],
+            ..Keyframe::default()
+        };
+        let entity = body.drawn();
+        let local = Arithmetic::Re2.joint_locals(&skeleton, &keyframe);
+        let world = Arithmetic::Re2.joint_worlds(&skeleton, &local, &entity, &[]);
+        let mut expected = body;
+        for (part, world) in world.iter().enumerate() {
+            let t = if part == 0 {
+                keyframe.offset
+            } else {
+                skeleton.relative[part]
+            };
+            expected = expected.comp(&Matrix {
+                m: crate::player2::rot_matrix(keyframe.rotations[part]),
+                t: t.map(i32::from),
+            });
+            assert_eq!(*world, expected.drawn(), "part {part}");
+        }
+        assert_ne!(world, joint_matrices(&skeleton, &keyframe, &entity));
     }
 
     #[test]

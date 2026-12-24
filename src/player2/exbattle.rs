@@ -291,7 +291,7 @@ impl ExModel {
                 r: crate::anim::IDENTITY_MATRIX,
                 t: CLAIRE_HAND_PART,
             };
-            joints.push(crate::anim::compose(&hand, &local));
+            joints.push(crate::anim::Arithmetic::Re2.compose(&hand, &local));
         }
         // Ada's part 15 hangs from part 0 with `Be_flg` 0 (`FUN_004eac60`):
         // it isn't drawn, and the parts past the skeleton have no matrix.

@@ -6,7 +6,7 @@
 //! over a hole record (`Om_set_fall_dir`, `Om_move_box`).
 
 use super::GameState;
-use crate::anim::Mat4x3;
+use crate::anim::{Arithmetic, Mat4x3};
 use crate::character2::{player_height, player_width};
 use crate::objects::{
     CharBox, ObjectRecord, Oma, SCA_HIT_HOLE, SCA_HIT_WALL, SuperParent, floor_of_height,
@@ -515,12 +515,12 @@ impl GameState {
         };
         let parent = self.super_matrix(record.super_parent, player);
         let local = crate::anim::Mat4x3 {
-            r: crate::objects::rotation(&record),
+            r: Arithmetic::Re2.rotation(record.rotation),
             t: record.pos,
         };
         let parent_pc = self.super_matrix_pc(record.super_parent, player);
         let record = &mut self.objects.records[index];
-        record.world = crate::anim::compose(&parent, &local);
+        record.world = Arithmetic::Re2.compose(&parent, &local);
         record.work_m = parent_pc.comp(&crate::player2::Matrix {
             m: crate::player2::rot_matrix(record.rotation),
             t: record.pos,
@@ -608,7 +608,11 @@ impl GameState {
         parent: SuperParent,
         (pos, angle): ([i32; 3], u16),
     ) -> Mat4x3 {
-        let player = crate::anim::entity_matrix(pos, angle);
+        let body = |pos, angle: u16| Mat4x3 {
+            r: Arithmetic::Re2.rotation([0, angle as i16, 0]),
+            t: pos,
+        };
+        let player = body(pos, angle);
         let player_joint = |joint: u8| {
             self.joint_worlds[0]
                 .get(usize::from(joint))
@@ -617,9 +621,7 @@ impl GameState {
         };
         let character = |work: u8| {
             self.super_body(SuperParent::Work(work), (pos, angle))
-                .map_or(IDENTITY, |(pos, angle)| {
-                    crate::anim::entity_matrix(pos, angle)
-                })
+                .map_or(IDENTITY, |(pos, angle)| body(pos, angle))
         };
         match parent {
             SuperParent::World => IDENTITY,
@@ -1424,8 +1426,8 @@ mod tests {
     }
 
     fn on(parent: &Mat4x3, pos: [i32; 3]) -> Mat4x3 {
-        let r = crate::anim::rotation_matrix(0, 0, 0);
-        crate::anim::compose(parent, &Mat4x3 { r, t: pos })
+        let r = Arithmetic::Re2.rotation([0; 3]);
+        Arithmetic::Re2.compose(parent, &Mat4x3 { r, t: pos })
     }
 
     #[test]
