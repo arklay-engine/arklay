@@ -598,14 +598,19 @@ end
 -- The claws strike a wall (`Sca_ck_hit`, 600, mask `0x8000`, 1000 along
 -- them): four sparks, with a `Rnd` between each, and a clang at most each
 -- eight ticks. The sparks start 1000 along the claws from the point it
--- checked, which it has written over their `Workm`'s place.
-local function wall(e, x, y, z)
+-- checked, which it has written over their `Workm`'s place. That matrix is
+-- `FUN_00490060`'s, made with the body at `angle`: in all but the swipe G has
+-- turned since.
+local function wall(e, angle, x, y, z)
     if x == nil or not e:sca_struck(x, y, z, 600, 0x8000) then
         return
     end
     local dir = i16(e:angle())
     local ox, oy, oz = 0, 1000, 0
+    local turned = e:angle()
+    e:set_angle(angle)
     e:pose_part(CLAWS, ox, oy, oz)
+    e:set_angle(turned)
     e:effect(1, 6, 0x1FA0, dir, CLAWS, ox, oy, oz)
     ox = ox + 0x40 - (e:rnd() & 0x7F)
     e:effect(1, 6, 0x1FA0, dir, CLAWS, ox, oy, oz)
@@ -707,7 +712,7 @@ local function swipe(e)
             local life = (e:hard_mode() or e:censorship_off()) and 0x14 or 0xF
             strike(e, life, front and 1 or 0, 3, 6)
         end
-        wall(e, e:part_point(CLAWS, 0, 1000, 0))
+        wall(e, e:angle(), e:part_point(CLAWS, 0, 1000, 0))
     end
     after_hit(e)
 end
@@ -861,13 +866,14 @@ local function throw(e)
     local ax, _, az = e:part_point(CLAWS, 0, 0, 0)
     local bx, _, bz = e:part_point(CLAWS, 0, 500, 0)
     local wx, wy, wz = e:part_point(CLAWS, 0, 1000, 0)
+    local angle = e:angle()
     if e:now_seq() & 0x30000 ~= 0 then
         e:goto_player(0x20)
         if (near(e, ax, az, 800) or near(e, bx, bz, 800)) and e:pl_damage_cnt() == 0 then
             strike(e, e:hard_mode() and 0x19 or 0xF, 0, 4, 5)
             e:set_timer(3, 1)
         end
-        wall(e, wx, wy, wz)
+        wall(e, angle, wx, wy, wz)
     end
     after_hit(e)
     if e:move_cnt() == 10 and e:timer(3) == 0 then
@@ -907,13 +913,14 @@ local function swing_at_runner(e)
     local ax, _, az = e:part_point(CLAWS, 0, 0, 0)
     local bx, _, bz = e:part_point(CLAWS, 0, 500, 0)
     local wx, wy, wz = e:part_point(CLAWS, 0, 1000, 0)
+    local angle = e:angle()
     if e:now_seq() & 0x30000 ~= 0 then
         e:set_var(FLAGS, e:var(FLAGS) | 0x80)
         e:goto_player(0x20)
         if (near(e, ax, az, 800) or near(e, bx, bz, 800)) and e:pl_damage_cnt() == 0 then
             stagger(e, e:hard_mode() and 0x2D or 0x1E, 0, 4, 5)
         end
-        wall(e, wx, wy, wz)
+        wall(e, angle, wx, wy, wz)
     end
     after_hit(e)
     if e:move_cnt() == 10 and e:timer(3) == 0 then

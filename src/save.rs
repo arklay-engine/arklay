@@ -1630,11 +1630,12 @@ mod tests {
         let payload = saved.re2.as_ref().expect("the RE 2 state").len();
 
         // Before the save place, and the save count's high byte, the extras
-        // word, the carried counts and Extreme Battle's stage times after it.
+        // word, the carried counts, Extreme Battle's stage times and the
+        // sprays' count after it.
         let mut older = saved.clone();
-        older.re2.as_mut().unwrap().truncate(payload - 23);
+        older.re2.as_mut().unwrap().truncate(payload - 25);
         let older = SaveFile::from_bytes(&older.to_file_bytes()).expect("the older save");
-        assert_eq!(older.re2.as_ref().map(Vec::len), Some(payload - 23));
+        assert_eq!(older.re2.as_ref().map(Vec::len), Some(payload - 25));
         let mut restored = GameState::default();
         restored.re2.save_place = 0x0F;
         older.apply_to(&mut restored);

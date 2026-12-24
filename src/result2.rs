@@ -266,10 +266,10 @@ pub struct Clear {
     /// The clear time in seconds: `SetGameSeconds(1)` in the main game, an
     /// extra's script variable 35 read signed (`(dword)(short)`).
     pub seconds: u32,
-    /// The saves (`0x99C8A0`, the work's `0x98E9BC`), and the third count
-    /// (`0x99C89E`, the work's `0x98E9BA`).
+    /// The saves (`0x99C8A0`, the work's `0x98E9BC`), and the first aid sprays
+    /// used (`0x99C89E`, the work's `0x98E9BA`).
     pub saves: u32,
-    pub third: u16,
+    pub sprays: u16,
     /// `fg_item`'s bit 0x9C.
     pub item_9c: bool,
     /// `fg_zapping` (`0x98ED24`), the records.
@@ -415,10 +415,10 @@ pub fn retrieve_extra(seconds: u32, saves: u32) -> Retrieve {
 /// `Result_retrieve`'s scores and rank for the main game: 100 for the time
 /// (`seconds`) at 2:30 or less, 10 less for each hour begun past it; 100 for
 /// the saves (`saves`, `0x99C8A0`'s low word) less 5 a save, none from 20;
-/// 100 for the third (`count`, `0x99C89E`) less 15 each, none from 6; 50 off
+/// 100 for the sprays (`sprays`, `0x99C89E`) less 15 each, none from 6; 50 off
 /// the sum with `fg_status`'s `0x800000`. The rank is S for 269 or more, A
 /// for 199, B for 144, C for 99 and D below.
-pub fn main_scores(seconds: u32, saves: u16, count: u16, penalty: bool) -> ([u8; 3], u16) {
+pub fn main_scores(seconds: u32, saves: u16, sprays: u16, penalty: bool) -> ([u8; 3], u16) {
     let mut steps = 0u8;
     if seconds > 9000 {
         let mut limit = 9000;
@@ -440,8 +440,12 @@ pub fn main_scores(seconds: u32, saves: u16, count: u16, penalty: bool) -> ([u8;
     } else {
         0
     };
-    let third = if count < 6 { 100 - 15 * count as u8 } else { 0 };
-    let mut sum = u16::from(time) + u16::from(save) + u16::from(third);
+    let spray = if sprays < 6 {
+        100 - 15 * sprays as u8
+    } else {
+        0
+    };
+    let mut sum = u16::from(time) + u16::from(save) + u16::from(spray);
     if penalty {
         sum = sum.saturating_sub(50);
     }
@@ -455,7 +459,7 @@ pub fn main_scores(seconds: u32, saves: u16, count: u16, penalty: bool) -> ([u8;
             }
         }
     }
-    ([time, save, third], rank as u16)
+    ([time, save, spray], rank as u16)
 }
 
 /// What `Result_retrieve` makes of a main game's clear beyond its digits
@@ -489,7 +493,7 @@ pub fn retrieve_main(clear: &Clear) -> (Retrieve, Earned) {
     let (scores, rank) = main_scores(
         clear.seconds,
         clear.saves as u16,
-        clear.third,
+        clear.sprays,
         clear.penalty,
     );
     let retrieve = Retrieve {
