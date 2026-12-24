@@ -618,7 +618,13 @@ fn a_mirrors_copy_of_the_player_is_as_long_as_its_parts() {
 fn an_inits_joints_are_followed_by_what_comes_next() {
     let mut room = rdt(0x8000, 0x100);
     room[7] = 8;
-    let ids = [(0x2A, 0x18F0), (0x28, 0xB60), (0x34, 0xD58), (0x41, 0x21E8)];
+    let ids = [
+        (0x2A, 0x18F0),
+        (0x28, 0xB60),
+        (0x34, 0xD58),
+        (0x41, 0x21E8),
+        (0x43, 0x21E8),
+    ];
     let mut entries = vec![
         (rdt_entry("1000"), room),
         (emd_entry(ZOMBIE, 0), zombie_model()),
@@ -664,6 +670,13 @@ fn an_inits_joints_are_followed_by_what_comes_next() {
         let next = heap.em_set(&files, 4, ZOMBIE, ZOMBIE, 0, 0, false, false);
         assert_eq!(heap.works[1].at, end + size);
         assert!(next.dest.is_some());
+        // Placed again before it has moved: the first one's init never runs.
+        let (mut heap, end) = entered(false);
+        heap.em_set(&files, 3, id, id, 0, 0, false, false);
+        let end = end + WORK_SIZE + 2 * PART_SIZE;
+        assert_eq!(heap.top, Some(end));
+        heap.moves(3);
+        assert_eq!(heap.top, Some(end + size), "{id:#x}");
     }
 }
 
@@ -987,4 +1000,10 @@ fn a_grown_vine_turns_as_the_memory_under_it() {
     assert_eq!(heap.top, Some(next));
     heap.moves(6);
     assert_eq!(heap.top, Some(next + 56 * 23));
+    // The partner's init is ahead of every enemy's, though the partner's slot is past them all.
+    let (mut heap, _) = grown();
+    heap.inits.push((SPLAYER_SLOT, 0x100));
+    let top = heap.top.unwrap();
+    heap.grow(3, VINE, 1, true);
+    assert_eq!(heap.works[3].at, top + 8 * 4 + 56 * 23 + 0x100);
 }

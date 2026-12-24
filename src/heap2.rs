@@ -545,6 +545,8 @@ impl Heap {
                 ..Held::default()
             };
         };
+        // The slot's pointer goes to the new work: an init its last one still waits for never runs.
+        self.inits.retain(|&(waiting, _)| waiting != slot);
         let image = Arc::make_mut(&mut self.image);
         let held = Held::under(image, at, model_type);
         self.works.push(Work {
@@ -935,9 +937,9 @@ pub fn model_file(id: u8, flag: impl Fn(u8) -> bool) -> u8 {
 
 /// How much the id's init puts at `Mem_top` at its first move, when it's known: `Jh_set`'s vectors
 /// for the points of its joints, or nothing. Those that write `Mem_top` are Mr. X's (`0x47D440`: 34,
-/// 38, 38, 2 and 2 points), `Em_28`'s (`0x4771D0`: 52), G4's (`0x49B920`: 61), Ada's (`0x4EFC70`: 73,
-/// 23, 23, 18 and 18; no room places her with the `Type` bit 0x80 that leaves them out) and the
-/// vines' ([`Heap::vine_joints`]). What an enemy makes with `Set_enemy_work` goes by [`Heap::grow`].
+/// 38, 38, 2 and 2 points), `Em_28`'s (`0x4771D0`: 52), G4's (`0x49B920`: 61), Ada's for both her ids
+/// (`0x4EFC70`: 73, 23, 23, 18 and 18; no room places her with the `Type` bit 0x80 that leaves them
+/// out) and the vines' ([`Heap::vine_joints`]). What an enemy makes with `Set_enemy_work` goes by [`Heap::grow`].
 /// Not followed: G5's (`0x4A4760`, `0x4A89B0`), whose joints wait on a word of slot 1's work and
 /// whose arms make their own works, Leon's as a partner (`0x4F02E0`, id 0x5A), whom no room places,
 /// and ids no room's scripts use.
@@ -946,7 +948,7 @@ fn init_size(id: u8) -> Option<usize> {
         0x2A => 34 + 38 + 38 + 2 + 2,
         0x28 => 52,
         0x34 => 61,
-        0x41 => 73 + 23 + 23 + 18 + 18,
+        0x41 | 0x43 => 73 + 23 + 23 + 18 + 18,
         0x10..=0x31 | 0x33 | 0x39..=0x3B | 0x3E..=0x59 => 0,
         _ => return None,
     };

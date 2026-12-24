@@ -8187,6 +8187,10 @@ pub(crate) mod tests {
         step(&mut game);
         assert_eq!(top(&game), placed, "not while he doesn't move");
         game.re2.characters.0[1].as_mut().unwrap().be_flg |= 1;
+        game.re2.set_enemies_stopped(true);
+        step(&mut game);
+        assert_eq!(top(&game), placed, "nor while the enemies are stopped");
+        game.re2.set_enemies_stopped(false);
         step(&mut game);
         assert_eq!(top(&game), placed + 0x18F0);
         step(&mut game);
