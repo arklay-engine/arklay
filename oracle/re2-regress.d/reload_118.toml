@@ -1,0 +1,29 @@
+[[run]]
+name = "reload_launcher_118"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 1200
+# bowgun_118's start and input with 2 acid rounds in the grenade launcher, 6 more in the pack and 30 handgun bullets: the second shot stops short on the empty launcher, and the rest only click, since `pl_mv05_w1_t1` never reloads it
+setup_script = "reload_launcher_118.lua"
+input = "bowgun_118.txt"
+input_shift = 344
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,rseed,inv,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
+expect = "match"
+record = "--start claire --warp 118:-24617:0:-24996:1024 --life 200 --give 2:0xB:2 --give 3:0x1A:6 --give 4:0x14:30"
+
+[[run]]
+name = "reload_bowgun_118"
+room = "118"
+character = 1
+player = 1
+sound = false
+ticks = 1200
+# bowgun_118's start and input with 3 bolts in the bowgun, 30 more in the pack and 30 handgun bullets: the shots empty it, and the next one reloads it from 18 of the 30 bolts, not from the bullets
+setup_script = "reload_bowgun_118.lua"
+input = "bowgun_118.txt"
+input_shift = 344
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,rng,rseed,inv,zm0,zm1,zm2,zm3,zm4,zm5,fgstat"
+expect = "match"
+record = "--start claire --warp 118:-24617:0:-24996:1024 --life 200 --give 2:0xC:3 --give 3:0x1D:30 --give 4:0x14:30"

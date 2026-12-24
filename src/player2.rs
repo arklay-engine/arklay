@@ -912,7 +912,7 @@ pub struct EffectCall {
 }
 
 /// `Type & 0xFFF` of the grenade launcher with each of its rounds.
-const GRENADES: u8 = 9;
+pub(crate) const GRENADES: u8 = 9;
 /// The custom handgun, whose stance is `pl_mv05_w1`'s but which fires on its
 /// own step (`pl_mv05_w4_t2`): a burst of three while the trigger is held,
 /// or one shot with `fg_common`'s 0x7E up ([`Weapon::manual`]).
@@ -1010,7 +1010,8 @@ const COLT_SMOKE_3D: (u32, [i32; 3], [i16; 3]) = (0x107_3000, [0x82, 0x38E, 0], 
 /// The reload's `Esp_call(0x2070800)` on the hand, which throws the Colt's
 /// cases out where the others let their magazine go.
 const COLT_CASES: (u32, [i16; 3]) = (0x207_0800, [0x64, 0xDC, 0]);
-const ACID_ROUNDS: u8 = 0xB;
+/// The last of them, the acid rounds.
+pub(crate) const ACID_ROUNDS: u8 = 0xB;
 /// `FUN_004d6150`'s and `FUN_004d6460`'s point on the hand.
 const GRENADE_MUZZLE: [i32; 3] = [0x78, 0x4B0, 0];
 
@@ -5082,9 +5083,13 @@ impl Mover<'_, '_> {
         for draw in &mut self.work.water_draws[draws_from..] {
             draw.effect = draw.effect - splash_from + shot_from;
         }
-        if self.tick.weapon.shoots_effects() && self.work.move_cnt == 8 && !self.tick.weapon.loaded
+        if matches!(self.tick.weapon.id, GRENADES..=ACID_ROUNDS)
+            && self.work.move_cnt == 8
+            && !self.tick.weapon.loaded
         {
-            // `FUN_004d6150`: an empty launcher stops the shot to reload.
+            // `FUN_004d6150` and `FUN_004d6460`: the grenade launcher's last
+            // round stops the shot. The bowgun's plays on (`pl_wp02_tbl` has
+            // nothing for it).
             self.aim_stage(1);
             self.work.spd = [0; 3];
         }
@@ -15338,6 +15343,44 @@ mod tests {
                 let opens = if id == 7 { vec![] } else { vec![frame] };
                 assert_eq!(opened, opens, "weapon {id} at {tilt:#x}");
             }
+        }
+    }
+
+    /// `FUN_004d6150` and `FUN_004d6460` stop the grenade launcher's shot on
+    /// its eighth frame when that was the last round; `pl_wp02_tbl` has nothing
+    /// for the bowgun, whose last shot plays on.
+    #[test]
+    fn the_last_grenade_stops_the_shot_and_the_last_bolts_do_not() {
+        for (id, rounds, stops) in [
+            (GRENADES, 0, true),
+            (0xA, 0, true),
+            (ACID_ROUNDS, 0, true),
+            (GRENADES, 1, false),
+            (crate::bow2::BOW, 0, false),
+        ] {
+            let mut setup = armed_with_hands(true, false);
+            (setup.clips, setup.keyframes) = bank(0x14, 26, 0);
+            for keyframe in &mut setup.keyframes {
+                keyframe.rotations = vec![[0; 3]; 15];
+            }
+            setup.weapon.id = id;
+            setup.work.routine = [MODE_MOVE, MOVE_AIM, 2, 0];
+            setup.work.status_flg = TILT_LEVEL;
+            setup.tick(aiming(true, true), 200);
+            assert_eq!(setup.work.routine[2..], [2, 1]);
+            // The round is gone from the next tick on.
+            setup.weapon.rounds = rounds;
+            setup.weapon.loaded = rounds != 0;
+            let mut stopped = None;
+            for _ in 0..12 {
+                setup.tick(aiming(false, false), 200);
+                if setup.work.routine[2] != 2 {
+                    stopped = Some(setup.work.move_cnt);
+                    break;
+                }
+            }
+            let expected = stops.then_some(8);
+            assert_eq!(stopped, expected, "weapon {id} with {rounds} left");
         }
     }
 
