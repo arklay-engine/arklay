@@ -5413,6 +5413,12 @@ impl GameSession {
             self.open_re2_item_screen(pack);
             let drawn = self.game.re2_item_get_effects_frame();
             if let Some(stopped) = drawn {
+                // The close's last pass is game mode 3's, whose `Player_move`
+                // comes before the enemies and before `Esp_move`, which can
+                // hit the player it has just stood up.
+                if !stopped {
+                    self.re2_return_move();
+                }
                 self.re2_stopped_enemy_pass(pack);
                 self.re2_stopped_frame_draw(stopped);
                 show_re2_live_cut(&mut self.loaded.room, &self.game);
@@ -5432,9 +5438,6 @@ impl GameSession {
             };
             let cues = self.game.tick_re2_item_get(window_input);
             self.play_re2_status_sounds(pack, &cues);
-            if self.game.re2_item_get.is_none() {
-                self.re2_return_move();
-            }
             // The close's frame draws the player after mode 3's `Pl_init`.
             if drawn.is_some() {
                 self.swing_re2_hair_stopped();
@@ -60190,6 +60193,7 @@ proc main_00 { evt_end(0); }",
         game.entities[0].health = 70;
         game.re2.player.poisoned = true;
         game.re2.player.poison_timer = 24;
+        game.re2.player.sce_flg = 4;
         game.re2.player.damage_cnt = 0x85;
         game.re2.player.noise = 0x3A;
         let falling = crate::player2::Matrix {
@@ -60203,6 +60207,7 @@ proc main_00 { evt_end(0); }",
         assert_eq!(height(game), Some(-480), "`Mag_down`");
         assert_eq!(game.re2.player.poison_timer, 23);
         assert_eq!(game.re2.player.damage_cnt, 0, "`Pl_init`");
+        assert_eq!(game.re2.player.sce_flg, 0, "`Pl_init`");
         assert_eq!(game.re2.player.noise, 0x20, "the noise's low bits go");
         assert_eq!(
             game.re2.player.routine,
@@ -60271,6 +60276,40 @@ proc main_00 { evt_end(0); }",
         assert_eq!(session.game.re2.player.neck.target, Some(2));
     }
 
+    /// The get-item window's last pass runs `Player_move` first and `Esp_move`
+    /// at its end, under a `fg_stop` that lets every effect move: a spit the
+    /// window stopped over the player hits them once `Pl_init` has stood them
+    /// up, whatever `Damage_cnt` an earlier hit had left.
+    #[test]
+    fn an_effect_can_hit_the_player_as_the_item_window_closes() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.loaded.player_assets = Some(synthetic_player_assets());
+        let work = &mut session.game.re2.player;
+        (work.damage_cnt, work.poisoned, work.poison_timer) = (3, true, 24);
+        re2_open_item_window(&mut session);
+        re2_tick(&mut session, &pack, UiInput::default());
+        let get = session.game.re2_item_get.as_mut().unwrap();
+        get.phase = game::Re2ItemGetPhase::Close;
+        get.ticks = 0;
+        let [x, y, z] = session.player.pos.map(|v| v as i16);
+        let life = session.game.entities[0].health;
+        let effects = &mut session.game.re2.effects;
+        effects.hang_ceiling_spit([x + 300, y - 1000, z]);
+        while session.game.re2_item_get.is_some() {
+            let work = &session.game.re2.player;
+            assert_eq!((work.damage_cnt, work.poison_timer), (3, 24));
+            assert_eq!(session.game.entities[0].health, life);
+            re2_tick(&mut session, &pack, UiInput::default());
+        }
+        assert_eq!(session.game.entities[0].health, life - 30);
+        let work = &session.game.re2.player;
+        assert_eq!(work.routine, [2, 0, 0, 0], "the hit's reaction is next");
+        assert_eq!((work.damage_cnt, work.poison_timer), (0x80, 0x1E));
+    }
+
     /// The title's game has run `Pl_neck` twice before its first live tick,
     /// and a room started on its own once more, for the warp's door it stands
     /// for: 86 of the recorder's warps have their first look on the 43rd tick
@@ -60288,6 +60327,10 @@ proc main_00 { evt_end(0); }",
         let pack = Pack::open(&new_game_pack(&dir)).unwrap();
         let game = GameSession::new(&pack, 0, &dir.0).unwrap();
         assert_eq!(game.game.re2.player.neck.wait, 43);
+        let file = crate::save::SaveFile::from_state(&game.game);
+        let options = player::Options::default();
+        let load = GameSession::from_save_with(&pack, &file, &dir.0, options).unwrap();
+        assert_eq!(load.game.re2.player.neck.wait, 43);
     }
 
     #[test]

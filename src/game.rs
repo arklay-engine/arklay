@@ -10425,7 +10425,7 @@ impl GameState {
             Re2ItemGetPhase::Close if get.ticks == ITEM_GET_CLOSE_TICKS => {
                 // Game mode 3's `Player_move`, whose `Pl_init` hands the
                 // player back standing, from a crouch too (`0x4C000D`), is
-                // the engine's to run once the window is gone.
+                // the engine's: it has run at the start of this pass.
                 // The return puts back the `fg_stop` a drawer's open saved.
                 self.re2_drawer_window_stop(false);
                 // Mode 5 leaves `fg_stop` at `0xEF000000`, input bit
