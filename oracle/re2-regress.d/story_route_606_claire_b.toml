@@ -1,0 +1,28 @@
+# Claire's run from stage 6's first room to scenario B's ending (#255).
+
+# Claire B plays from 606 to scenario B's results in one input: the Main Fuse (60D, 608), the Power Room Key (615), Mr. X's
+# scene in 612, 603's crates, his scene in 604, the lift's power (605), Annette's scene and the Master Key (608), the lift with
+# Sherry (601), the train's platform key (704) and plugs (701, 702), Mr. X's last form in 702 and the rocket launcher thrown for it,
+# the train, G's fifth form in 704, and the ride out to the end of the results. She starts with scenario B's flag alone, ten times
+# her life, her handgun, and 200 bolts for the bowgun she takes up in 702, and only the enemies the scenes need are there. The
+# original chains the title on 36294, where the run ends. `ignore`: the two flames on 603's arm, which stands far off in a pose of its
+# own until its scene (em2c_603.toml). G's fight uses the bowgun since a grenade's burst on it is placed wrong (g5.toml, #702)
+[[run]]
+name = "story_route_606_claire_b"
+room = "606"
+character = 1
+player = 1
+sound = false
+ticks = 36294
+setup_script = "story_route_606_claire_b.lua"
+input = "story_route_606_claire_b.txt"
+input_shift = 344
+input_drop_early = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,pl,es,spl,spc,om*,zm*,esp,spe,clk,res,rfade"
+requires = ["fgcom bit 106", "fgitem2 bit 43", "fgscn bit 133", "fgcom bit 107", "fgcom bit 92", "fgcom bit 115", "fgcom bit 145", "fgscn bit 13", "fgcom bit 133", "fgitem2 bit 29", "fgcom bit 139", "fgitem2 bit 79", "fgitem2 bit 34", "fgitem2 bit 39", "fgitem2 bit 40", "fgcom bit 136", "fgcom bit 151", "fgcom bit 140", "fgcom bit 137", "fgcom bit 191", "zm0.id == 43", "zm0.id == 54", "res[3] == 7"]
+frames = [344, 36293]
+frame_stride = 8
+frame_max_mean = 0.2
+expect = "match"
+ignore = [[15036, 15140, "esp92"], [15036, 15140, "esp93"]]
+record = "--start claire --no-enemies --keep-enemy-in 608:0 --keep-enemy-in 60D:0 --keep-enemy-in 603:0 --keep-enemy-in 612:0 --keep-enemy-in 612:1 --keep-enemy-in 608:1 --keep-enemy-in 604:0 --keep-enemy-in 604:1 --keep-enemy-in 701:0 --keep-enemy-in 702:0 --keep-enemy-in 703:0 --keep-enemy-in 703:1 --keep-enemy-in 703:2 --keep-enemy-in 703:3 --keep-enemy-in 703:4 --keep-enemy-in 704:0 --keep-enemy-in 704:1 --keep-enemy-in 704:2 --keep-enemy-in 704:3 --keep-enemy-in 704:4 --warp 606:13050:-1800:-16579:288:8 --warp-from 505 --flag 1:1 --life 2000 --give 0:12:200 --give 1:3:13 --equip-load 3"
