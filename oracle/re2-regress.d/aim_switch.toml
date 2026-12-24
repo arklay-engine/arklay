@@ -1,0 +1,189 @@
+# The button that switches target while aiming (#1313): the raw pad's bit 4 (`lock`), whose press takes the hold
+# (`pl_mv05_w1_t1` and `pl_mv05_w2_t1`) to stage 5 (`pl_mv05_w1_t5`), which finds another enemy (`0x4D6CC0`) and turns to
+# it. `mot`'s first value is the stage. Each run warps into room 11B facing three of its zombies, or to room 212's dogs.
+
+# The handgun: the target goes back a slot at each press and round again, and the shots land on the new one.
+[[run]]
+name = "aim_switch_11b"
+room = "11B"
+sound = false
+ticks = 640
+input = "aim_switch.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+frames = [384, 639]
+frame_stride = 8
+frame_max_mean = 0.15
+requires = ["mot[0] == 5", "p.angle == 2054", "p.angle == 1805", "zm2.life == 37", "zm3.life == 37"]
+expect = "match"
+record = "--rush 368 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3"
+
+# The knife (`pl_mv05_w0`), equipped from the status screen, whose raise aims at nobody further than 5000. All six
+# zombies stay: `--no-enemies` leaves the original's count of them (`0x989EEB`) as it was, and the search counts that many
+# off from a player who aims at nobody, past the last slot, and crashes. One grabs Leon first.
+[[run]]
+name = "aim_switch_knife_11b"
+room = "11B"
+sound = false
+ticks = 860
+input = "aim_switch_knife.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0], [4, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+frames = [536, 859]
+frame_stride = 16
+frame_max_mean = 0.2
+requires = ["mot[0] == 5", "p.angle == 285", "p.angle == 3779"]
+expect = "match"
+record = "--rush 520 --warp 11B:8000:0:-19500:2048 --life 200"
+
+# The sub-machine gun (`pl_mv05_w2`), equipped from the status screen.
+[[run]]
+name = "aim_switch_smg_11b"
+room = "11B"
+sound = false
+ticks = 860
+input = "aim_switch_equip.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1], [2, 15, 100], [3, 27, 100]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+frames = [536, 859]
+frame_stride = 16
+frame_max_mean = 0.15
+requires = ["mot[0] == 5", "zm2.life == 57", "zm3.life == 57"]
+expect = "match"
+record = "--rush 520 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3 --give 2:0xF:100 --give 3:0x1B:100"
+
+# The spark shot (`pl_mv05_w3`), equipped from the status screen.
+[[run]]
+name = "aim_switch_spark_11b"
+player = 1
+character = 1
+room = "11B"
+sound = false
+ticks = 860
+input = "aim_switch_equip.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 14, 100]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+frames = [536, 859]
+frame_stride = 16
+frame_max_mean = 0.15
+requires = ["mot[0] == 5", "zm2.life == 5", "zm3.life < 0"]
+expect = "match"
+record = "--start claire --rush 520 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3 --give 2:0xE:100"
+
+# The custom handgun (`pl_mv05_w4`), equipped from the status screen.
+[[run]]
+name = "aim_switch_custom_11b"
+room = "11B"
+sound = false
+ticks = 860
+input = "aim_switch_equip.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1], [2, 4, 18], [3, 20, 60]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+requires = ["mot[0] == 5", "zm2.life == 37", "zm3.life == 37"]
+expect = "match"
+record = "--rush 520 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3 --give 2:0x4:18 --give 3:0x14:60"
+
+# The gatling gun (`pl_mv05_w5`), equipped from the status screen.
+[[run]]
+name = "aim_switch_gatling_11b"
+room = "11B"
+sound = false
+ticks = 860
+input = "aim_switch_equip.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1], [2, 18, 100]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+requires = ["mot[0] == 5", "zm2.life == 49", "zm3.life == 33"]
+expect = "match"
+record = "--rush 520 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3 --give 2:0x12:100"
+
+# One zombie: the press keeps it while it is ahead, and with nobody ahead the target is the player's own work.
+[[run]]
+name = "aim_switch_alone_11b"
+room = "11B"
+sound = false
+ticks = 620
+input = "aim_switch_alone.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1]], equip = 2, enemy_dest = [[3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+requires = ["mot[0] == 5", "p.angle == 1752", "p.angle == 3288", "zm3.life == 51"]
+expect = "match"
+record = "--rush 368 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 3"
+
+# The aim let go in the turn, which goes on to its end first; on the press, which lowers the gun; and the trigger with the press, which shoots.
+[[run]]
+name = "aim_switch_let_go_11b"
+room = "11B"
+sound = false
+ticks = 640
+input = "aim_switch_let_go.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+requires = ["mot[0] == 5", "mot[0] == 3", "p.angle == 2054", "zm3.life == 51"]
+expect = "match"
+record = "--rush 368 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3"
+
+# ARRANGE MODE (`fg_system`'s 0x40): neither the raise nor the button turns the player to anybody.
+[[run]]
+name = "aim_switch_arrange_11b"
+arrange = true
+room = "11B"
+sound = false
+ticks = 640
+input = "aim_switch.txt"
+input_shift = 344
+setup = { pos = [8000, 0, -19500], angle = 2048, health = 200, rnd = 52295, camera = 0, items = [[0, 2, 18], [1, 1, 1]], equip = 2, enemy_dest = [[2, 4096, 0], [3, 4096, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,zm*,zd,esp,fgstat"
+frames = [384, 639]
+frame_stride = 8
+frame_max_mean = 0.05
+requires = ["p.as == 5", "mot[0] == 2", "zm2.life == 18"]
+expect = "match"
+record = "--rush 368 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3"
+
+# Two dogs, one out of sight behind a wall at the first press, switched between until they kill Leon. The last switch is
+# on 809 and the bite that kills him on 810 turns him, which his planted foot follows (`Foot_set_pl`): the dogs move
+# before the player, so the foot is still where the last draw left it. The dog that kills him takes his target.
+[[run]]
+name = "aim_switch_dogs_212"
+room = "212"
+sound = false
+ticks = 1362
+input = "aim_switch_dogs.txt"
+input_shift = 344
+setup = { pos = [-11250, 0, -25692], angle = 3024, health = 40, rnd = 6114, camera = 0, flags = [[4, 83]], enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat,die,dieview"
+frames = [536, 1361]
+frame_stride = 16
+frame_max_mean = 0.15
+requires = ["mot[0] == 5", "p.hp < 0"]
+expect = "match"
+record = "--rush 520 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 40"
+
+# A switch before the game over, on g5_back_704's recording to 2680, where the core has left Leon no life: he aims at
+# G5's body, turns his back on it and presses the button on 2730, so that his target is nobody. The kill starts on 2749,
+# and the game over waits as it does for a killer below 0x20: 5 ticks less than with the target left on the body.
+[[run]]
+name = "aim_switch_g5_704"
+difficulty = "hard"
+room = "704"
+character = 0
+sound = false
+ticks = 3200
+setup_script = "g5_stab_704.lua"
+input = "aim_switch_g5.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe,die,dieview"
+expect = "match"
+requires = ["mot[0] == 5", "p.beh == 6", "p.hp == -500"]
+frames = [2704, 3199]
+frame_stride = 16
+frame_max_mean = 0.38
+record = "--rush 2688 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"

@@ -270,6 +270,10 @@ BUTTONS = {
     "fire": 0x0080,
     "start": 0x0800,
     "inventory": 0x0800,
+    # The aim's button that switches target: the hold (`pl_mv05_w1_t1`) reads its edge raw (`0x9885FE`'s 0x4), and
+    # `Pad_set` maps it to no `Key` bit. The executable's Run/Cancel key and pad button raise it along with 0x40 (0x44
+    # in the tables at `0x524CE8` and `0x524D68`); here `run` is 0x40 alone, as Escape is.
+    "lock": 0x0004,
     # The PC's map key: `Pad_set`'s table maps it to `Key`'s 0x4000.
     "map": 0x0010,
     # The PC's option key: `Pad_set` maps it to no `Key` bit, and `Game_loop` opens the option screen in play on

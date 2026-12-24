@@ -162,6 +162,12 @@ pub const RETURN_TITLE_BIT: u64 = 1 << 33;
 /// The fixed in-game menu bit: the gamepad's Start button (Escape raises it
 /// too, on top of its bindings).
 pub const SYSTEM_MENU_BIT: u64 = 1 << 34;
+/// The raw pad's bit 4, which drops a lock in RE 1 and switches target while
+/// aiming in RE 2. No key or button raises it: only a script's `lock`, and a
+/// demo's recorded pad. RE 1's PC defaults leave it unbound too, but RE 2's
+/// Run/Cancel key raises it along with its own bit (`0x44` in the tables at
+/// `0x524CE8` and `0x524D68`).
+pub const LOCK_BIT: u64 = 1 << 35;
 
 impl Action {
     /// The action's bit in an input word (the input-script word and the

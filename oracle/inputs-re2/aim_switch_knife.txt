@@ -1,0 +1,26 @@
+# room 11B, three zombies ahead (oracle/re2-regress.d/aim_switch.toml): EQUIP the knife in slot 1 from the status screen, then aim, switch
+# target and attack, three times over
+346 start
+350
+382 right
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+500 aim
+540 aim lock
+543 aim
+565 aim fire
+585 aim
+640 aim lock
+643 aim
+665 aim fire
+685 aim
+740 aim lock
+743 aim
+765 aim fire
+785 aim
+840
