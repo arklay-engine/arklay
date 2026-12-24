@@ -3078,7 +3078,10 @@ fn spl_enemy_ck(
                 Some(zombie) => {
                     let kind = enemy.work.kind;
                     let neck = zombie.shot_part(zombie.neck_no(enemy.id, kind));
-                    (kind, zombie.life, neck)
+                    // One another enemy made in a slot the tick had gone by
+                    // was drawn at rest where it was put.
+                    let at_rest = enemy.work.spawned && zombie.drawn.is_empty();
+                    (kind, zombie.life, neck.filter(|_| !at_rest))
                 }
                 // A script character's `Life` is -1.
                 None => (enemy.kind, -1, enemy.work.neck.position),
@@ -8271,10 +8274,12 @@ pub(crate) mod tests {
             Some(player2::Matrix { m, t })
         };
         let (clear, hidden) = (at(-500), at(1000));
+        let spawned = std::cell::Cell::new(false);
         let sees = |id: u8, kind: u16, last: Vec<_>, now: Vec<_>| {
             let mut enemy = sherry(0);
             enemy.id = id;
             enemy.work.kind = kind;
+            enemy.work.spawned = spawned.get();
             enemy.body.pos = [1000, 0, 1000];
             let zombie = enemy.zombie.get_or_insert_default();
             zombie.life = 100;
@@ -8324,16 +8329,21 @@ pub(crate) mod tests {
             let mut last = vec![clear; 32];
             last[neck] = hidden;
             assert!(!sees(id, kind, last, vec![clear; 32]), "{id:#x} hidden");
-            // Not drawn yet: the parts are where their setup leaves them, 0.
+            // Not drawn yet: the parts are where their setup leaves them, 0,
+            // whether it has run or was only placed (behind the wall).
             assert!(sees(id, kind, Vec::new(), vec![hidden; 32]), "{id:#x} new");
+            assert!(sees(id, kind, Vec::new(), Vec::new()), "{id:#x} placed");
         }
         // A model without the part: the body's own place, behind the wall.
         assert!(!sees(DOG_ID, 0, vec![clear; 2], vec![clear; 2]));
+        // Made in a slot the tick had gone by: at rest where it was put.
+        spawned.set(true);
+        assert!(!sees(YOUNG_ID, 0, Vec::new(), Vec::new()));
+        assert!(sees(YOUNG_ID, 0, vec![clear], vec![hidden]));
     }
 
     /// `Em_25`'s `Neck_no` 8 is where this tick's draw leaves it, after the
-    /// pushes that moved the body, not where the last tick's did: the
-    /// partner runs first next tick and looks there (`Spl_enemy_ck`).
+    /// pushes that moved the body, not where the last tick's did.
     #[test]
     fn a_spiders_neck_is_where_this_ticks_pushes_leave_it() {
         let model = posable_model();

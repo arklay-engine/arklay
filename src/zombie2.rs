@@ -1784,6 +1784,7 @@ impl Zombie {
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
         match self.last_draw(part) {
             Some(drawn) => Some(drawn.t),
+            None if self.drawn.is_empty() => Some([0; 3]),
             None => self.drawn_part(part).map(|_| [0; 3]),
         }
     }
@@ -3160,9 +3161,8 @@ impl Em<'_, '_, '_> {
         self.place_spider_neck();
     }
 
-    /// `Neck_no` 8 (`FUN_0046f0c0`) as this tick's draw leaves it, where the
-    /// next tick's `Spl_enemy_ck` (the partner runs first) and the player's
-    /// aim look. The draw's `Joint_trans` places it on a stopped tick too.
+    /// `Neck_no` 8 (`FUN_0046f0c0`) as this tick's draw leaves it, for the
+    /// heads that turn to it (`Re2State::necks`). The draw's `Joint_trans` places it on a stopped tick too.
     fn place_spider_neck(&mut self) {
         let neck = self.mover.part_point(SPIDER_NECK, [0, 0, 0]);
         self.work().neck.joint = Some(SPIDER_NECK as u8);
