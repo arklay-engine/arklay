@@ -920,7 +920,10 @@ impl UserData for Api {
         methods.add_method_mut("noise", |_, e, ()| Ok(e.em().world.noise));
         methods.add_method_mut("easy", |_, e, ()| Ok(e.em().world.easy));
         methods.add_method_mut("hard_mode", |_, e, ()| Ok(e.em().world.difficulty.hard));
-        methods.add_method_mut("level3", |_, e, ()| Ok(e.em().world.difficulty.level3));
+        methods.add_method_mut("level3", |_, e, ()| Ok(e.em().world.difficulty.level == 3));
+        methods.add_method_mut("extreme_level", |_, e, ()| {
+            Ok(e.em().world.difficulty.level)
+        });
         methods.add_method_mut("censorship_off", |_, e, ()| {
             Ok(e.em().world.difficulty.uncensored)
         });
@@ -17043,6 +17046,7 @@ mod tests {
             function e:flags() return FLAGS end
             function e:set_flags(v) FLAGS = v end
             function e:easy() return EASY or false end
+            function e:extreme_level() return LEVEL or 0 end
             function e:sce_free(i) return FREE end
             function e:pos() return POS[1], POS[2], POS[3] end
             function e:set_pos_y(y) POS[2] = y end
@@ -17108,6 +17112,48 @@ mod tests {
             let life = |setup: &str| eval::<i64>(&g4(setup, 1, &[]).0, "return w.life");
             assert_eq!(life("EASY = true"), 1000);
             assert_eq!(life("EASY = true w.hard = true"), 1300);
+        }
+
+        /// `FUN_0049b920` for any other `Type` (Extreme Battle's 2 and 3): the
+        /// second form from the start, `Type` 3, with 700 life (500 with
+        /// `fg_system`'s `0x20`, and no more in hard mode), its low box less
+        /// 50, its own shadow, no part swollen, `Sce_free0`'s bit 1 and 90
+        /// ticks before it may lunge or bite, in the charge (routine 4).
+        #[test]
+        fn the_init_starts_the_second_form_for_another_type() {
+            let names = ["set_body", "morph(", "morph_all", "set_shadow"];
+            for kind in [2, 3] {
+                let (lua, log) = g4(&format!("KIND = {kind} FREE = 4"), 1, &names);
+                let state: [i64; 9] = eval(
+                    &lua,
+                    "return { w.life, w.r[0], w.r[1], KIND, FLAGS, FREE, w.be, w.vars[2], w.vars[21] }",
+                );
+                assert_eq!(state, [700, 1, 4, 3, 0, 6, 0x0C00_2004, 90, 90]);
+                // Every part's first weight, then part 10's five, which the
+                // charge's own first tick starts to breathe.
+                let parts = (0..=26).filter(|&part| part != 10);
+                let mut expected = vec![
+                    "set_body_box(-2000,1100,2000,1100)".to_string(),
+                    "set_body_ofs_x(400)".to_string(),
+                ];
+                expected.extend(parts.map(|part| format!("morph({part},0)")));
+                expected.extend(
+                    [
+                        "morph_all(0,0)",
+                        "morph(10,0,0,0,0,0)",
+                        "set_body_box(-1500,1050,1500,1050)",
+                        "set_shadow(2300,1300)",
+                        "morph(10,0,0,0,192,0)",
+                    ]
+                    .map(String::from),
+                );
+                assert_eq!(log, expected);
+            }
+            let life = |setup: &str| {
+                eval::<i64>(&g4(&format!("KIND = 2 {setup}"), 1, &[]).0, "return w.life")
+            };
+            assert_eq!(life("EASY = true"), 500);
+            assert_eq!(life("w.hard = true"), 700);
         }
 
         /// Routine 13's wait (`FUN_0049f330`, `Routine_2` 0): clip 0x17's
@@ -18002,14 +18048,38 @@ mod tests {
             g4(&format!("{SWIPE} {SECOND} {setup}"), ticks, names)
         }
 
-        /// `FUN_0049b920` sets neither `+0x236` nor `+0x23b`: the leaps it
-        /// has left and the pounces it has counted stay as the memory under
-        /// its work held them, which the engine hands the script.
+        /// `FUN_0049b920` sets neither `+0x236` nor `+0x23b`, nor the spurt's
+        /// `+0x220` to `+0x223`: the leaps it has left, the pounces it has
+        /// counted and the spurt stay as the memory under its work held them,
+        /// which the engine hands the script.
         #[test]
         fn the_init_keeps_the_counts_its_memory_held() {
             let (lua, _) = g4("w.vars[37] = 35 w.vars[39] = 0x1005 w.vars[18] = 9", 1, &[]);
             let vars: (i64, i64, i64) = eval(&lua, "return w.vars[37], w.vars[39], w.vars[18]");
             assert_eq!(vars, (35, 0x1000, 0));
+            for kind in [0, 2] {
+                let held = "w.vars[3] = 9 w.vars[4] = 7 w.vars[5] = -300";
+                let (lua, _) = g4(&format!("KIND = {kind} {held}"), 1, &[]);
+                let vars: (i64, i64, i64) = eval(&lua, "return w.vars[3], w.vars[4], w.vars[5]");
+                assert_eq!(vars, (9, 7, -300), "Type {kind}");
+            }
+        }
+
+        /// The spurt's drops are a signed byte (`MOVSX` and `JLE`), eight a
+        /// tick until one past 0x10: a memory that held 0xF0 there bleeds
+        /// for five ticks, where a spurt from 0 takes three.
+        #[test]
+        fn a_spurt_its_memory_began_counts_up_from_below_zero() {
+            let spurt = |drops: i64, ticks: usize| {
+                let setup =
+                    format!("w.r = {{ [0] = 1, 1, 1, 0 }} w.vars[3] = 2 w.vars[4] = {drops}");
+                let (lua, _) = g4(&setup, ticks, &[]);
+                eval::<(i64, i64)>(&lua, "return w.vars[3], w.vars[4]")
+            };
+            assert_eq!(spurt(0, 2), (2, 16));
+            assert_eq!(spurt(0, 3), (0, 24));
+            assert_eq!(spurt(-16, 4), (2, 16));
+            assert_eq!(spurt(-16, 5), (0, 24));
         }
 
         /// `FUN_0049d220` on the floor: the lunge (routine 14) at a player it
@@ -19097,6 +19167,7 @@ mod tests {
         /// part 0x1a (five each); past frame 0x3c part 10's last weight
         /// grows by 4 to 0x800 and `Parts0_pos_y` sinks by 4 to 0x800; the
         /// clip's end starts clip 0x1c with a `Rnd` for the first throb's wait.
+        /// At a level of Extreme Battle's three of the bursts are left out.
         #[test]
         fn the_dying_form_bleeds_and_sinks_as_it_falls() {
             let fall = |setup: &str| {
@@ -19146,6 +19217,21 @@ mod tests {
                 ]
             );
             assert_eq!(fall("MOVE_CNT = 0x5B").0, (1, 2, 4, 0xFFC));
+            for level in 1..=3 {
+                let fall = |frame: u8| fall(&format!("LEVEL = {level} MOVE_CNT = {frame}"));
+                let (state, log) = fall(8);
+                assert_eq!(state.1, 7);
+                assert_eq!(log, ["effect(0,16,6096,0,26,300,414,64)"]);
+                let (state, log) = fall(0x2C);
+                assert_eq!(state.1, 8);
+                assert_eq!(log, ["effect(0,0,5096,0,10,925,125,125)"]);
+                let (state, log) = fall(0x5C);
+                assert_eq!(state.1, 8);
+                assert_eq!(
+                    log,
+                    ["effect(0,0,4096,0,10,925,125,125)", "set_parts0_y(4092)"]
+                );
+            }
             // Every part is placed by part 10's weights from then on, before
             // the breathing wave's own morph.
             let falling = "w.r = { [0] = 3, 6, 1, 0 } w.vars[40] = 0x1000 MOVE_CNT =";

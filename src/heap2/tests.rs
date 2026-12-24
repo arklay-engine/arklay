@@ -89,7 +89,8 @@ fn a_work_starts_with_the_rdt_bytes_under_it() {
 }
 
 /// Room 617's G4 is put in play by a scene, after the load and the room's sprites' works, on its
-/// RDT's section 2: `FUN_0049b920` sets neither `+0x236` nor `+0x23b`, so they are the bytes there.
+/// RDT's section 2: `FUN_0049b920` sets neither `+0x236` nor `+0x23b`, nor the
+/// spurt's `+0x220` to `+0x223`, so they are the bytes there.
 #[test]
 fn g4s_counts_are_the_rdt_bytes_under_them() {
     let mut room = rdt(0x2000, 0x100);
@@ -103,6 +104,10 @@ fn g4s_counts_are_the_rdt_bytes_under_them() {
     assert_eq!(
         held.g4_counts,
         [Some(room[at + 0x236]), Some(room[at + 0x23B])]
+    );
+    assert_eq!(
+        held.g4_spurt,
+        Some(std::array::from_fn(|i| room[at + 0x220 + i]))
     );
     // A byte nothing known wrote isn't given.
     let mut heap = Heap::default();

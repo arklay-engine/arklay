@@ -34,6 +34,8 @@ pub const D_LIFE_U: usize = 0x151;
 pub const FOLLOW: usize = 0x218;
 /// G4's counts' offsets in a work ([`Held::g4_counts`]).
 pub const G4_COUNTS: [usize; 2] = [0x236, 0x23B];
+/// G4's spurt of blood's offset in a work ([`Held::g4_spurt`]).
+pub const G4_SPURT: usize = 0x220;
 /// What `Mirror_model_cp` leaves after a player's mirrored parts for the mirrored weapon's.
 const MIRROR_WEAPON_SIZE: usize = 0xD70;
 /// A part's `Poly_rgb`, which `PartsWork_link` sets to 0x808080.
@@ -255,6 +257,9 @@ pub struct Held {
     /// `+0x236` and `+0x23b`, the two counts of G4's that its init doesn't set: the leaps it has
     /// left from ledge to ledge, and the pounces it has chosen since its last leap to one.
     pub g4_counts: [Option<u8>; 2],
+    /// `+0x220` to `+0x223`: the step of the spurt a magnum starts in G4, its drops so far and
+    /// its direction (a word), which its init doesn't set either.
+    pub g4_spurt: Option<[u8; 4]>,
     /// `+0x218` to `+0x21F`: a partner's follow point (x, z), the state word whose low two bits
     /// choose it and her distance from it, which `_Spl`'s first `Spl_Root_ck_sys` reads before
     /// `Spl_Init`.
@@ -272,6 +277,10 @@ impl Held {
             spd: words(image, at + SPD),
             d_life_u: byte(image, at + D_LIFE_U),
             g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
+            g4_spurt: words(image, at + G4_SPURT).map(|[step, dir]: [i16; 2]| {
+                let ([step, drops], [low, high]) = (step.to_le_bytes(), dir.to_le_bytes());
+                [step, drops, low, high]
+            }),
             follow: words(image, at + FOLLOW),
             vine_turn: words(image, at + VINE_TURN).map(|[turn]| turn),
         }

@@ -248,3 +248,62 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,snd,es
 expect = "match"
 requires = ["zm0.type == 1", "zm0.r1 == 15", "p.beh == 5", "snd has 2:1c", "snd has 4:2"]
 record = "--warp 617:-9600:0:-5400:0:0 --life 2000 --equip 5 --give 0:5:200 --give 1:2:15 --give 2:7:5 --give 3:0x16:30"
+
+# G4 in its second form from the start (`FUN_0049b920` for a `Type` other than 0), which only Extreme Battle's rooms
+# place: F14 at level 3 with its draw's flag up (4:13), `Type` 2. It charges down the corridor from 344 and through the
+# player, who stands still, lunges at them, bites them on 472 and kills them with the bite of 777
+[[run]]
+name = "g4_start_f14"
+room = "F14"
+character = 0
+sound = false
+ticks = 980
+setup_script = "g4_start_f14.lua"
+input = "none.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,zm0,fgstat,fgroom,esp,spe"
+expect = "match"
+requires = ["zm0.type == 3", "zm0.r1 == 4", "zm0.r1 == 14", "zm0.r1 == 15", "zm0.r1 == 5", "p.beh == 6"]
+frames = [344, 979]
+frame_stride = 8
+# 0.27 measured
+frame_max_mean = 0.37
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --flag 4:13 --warp F14:-23462:0:-3720:1024:5 --life 2000 --equip 5 --give 0:5:200"
+
+# As g4_start_f14, with the magnum fired every 40 ticks from the start: six rounds land from 359, which it hops away
+# from (routines 11 and 12) or takes in its stride, and it kills the player with 115 of its 700 life left
+[[run]]
+name = "g4_start_hit_f14"
+room = "F14"
+character = 0
+sound = false
+ticks = 1180
+setup_script = "g4_start_f14.lua"
+input = "g4_start_f14.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,zm0,fgstat,fgroom,esp,spe"
+expect = "match"
+requires = ["zm0.type == 3", "zm0.r0 == 2", "zm0.r1 == 11", "zm0.r1 == 12", "zm0.life < 200", "p.hp < 0"]
+frames = [344, 1179]
+frame_stride = 8
+# 0.35 measured
+frame_max_mean = 0.45
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --flag 4:13 --warp F14:-23462:0:-3720:1024:5 --life 2000 --equip 5 --give 0:5:200"
+
+# G4 in its second form from the start in room B04 (`Type` 2, sound type 52, flag 4:15) at level 3, killed by the
+# custom magnum's sixth hit on 873. At any of Extreme Battle's levels its death bleeds less than in room 617
+# (`FUN_004a1a20`), and the body has stopped throbbing by 1690
+[[run]]
+name = "g4_kill_b04"
+room = "B04"
+character = 0
+sound = true
+voice_from_ref = true
+ticks = 1720
+setup_script = "g4_kill_b04.lua"
+input = "g4_kill_b04.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,msg,zm0,fgstat,fgroom,snd,esp,spe"
+expect = "match"
+requires = ["zm0.type == 3", "zm0.r1 == 12", "zm0.life < 0", "zm0.r0 == 3", "zm0.r2 == 3"]
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:3 --flag 4:15 --warp B04:-14423:0:-7289:1024:4 --life 2000 --equip 6 --give 0:6:200"

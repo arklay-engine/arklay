@@ -6409,7 +6409,7 @@ pub(crate) mod tests {
             difficulty: crate::zombie2::Difficulty {
                 hard: true,
                 uncensored: false,
-                level3: false,
+                level: 0,
             },
             ..player_at(0)
         };
