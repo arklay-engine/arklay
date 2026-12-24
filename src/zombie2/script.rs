@@ -12308,10 +12308,19 @@ mod tests {
         /// draws first and the eye turns in the same tick.
         #[test]
         fn a_hit_turns_the_adult_s_eye() {
-            // The first two draws are 5 and 29: 2 up and 14 to one side.
-            let setup = "w.r = { [0] = 2, 3, 0, 0 } w.vars[6] = 3
+            let adult = format!(
+                "function e:shift_texture(part, triangles, quads, u, v)
+                     LOG[#LOG + 1] = string.format('shift_texture(%d,%d,%d,%d,%d)',
+                         part, #triangles, #quads, u, v)
+                 end
+                 {}",
+                adult()
+            );
+            // The first two draws are 5 and 29: 2 up and 14 to one side. The
+            // init sets the last of the eye's fields.
+            let setup = "w.r = { [0] = 2, 3, 0, 0 } w.vars[6] = 3 w.vars[40] = 1
                          w.draws = { 5, 29, 1, 1, 1, 1, 1, 1, 1, 1 }";
-            let (lua, log) = run(&adult(), setup, 1, &["shift_texture"]);
+            let (lua, log) = run(&adult, setup, 1, &["shift_texture"]);
             assert_eq!(log, ["shift_texture(1,16,12,-1,-1)"]);
             assert_eq!(
                 eval::<(i64, i64)>(&lua, "return w.vars[32], w.vars[33]"),
@@ -12319,8 +12328,8 @@ mod tests {
             );
             // `Routine_0` 4 has no code here, so only the eye moves.
             let (_, log) = run(
-                &adult(),
-                "w.r = { [0] = 4, 0, 0, 0 } w.vars[32] = 9 w.vars[33] = -99",
+                &adult,
+                "w.r = { [0] = 4, 0, 0, 0 } w.vars[40] = 1 w.vars[32] = 9 w.vars[33] = -99",
                 40,
                 &["shift_texture"],
             );
@@ -15194,7 +15203,7 @@ mod tests {
             assert_eq!(size(0), [0xC46, 0xEC2, 0xC46]);
             assert_eq!(size(15), [0xC46, 0xEC2, 0xC46]);
             assert_eq!(size(7), [0x1000, 0x1004, 0x1000]);
-            assert_eq!(eval::<bool>(&lua, "return w.sizes[16] == nil"), true);
+            assert!(eval::<bool>(&lua, "return w.sizes[16] == nil"));
         }
 
         /// `FUN_0048fba0`: part 3's texture goes through `0x52a39c`'s frames
