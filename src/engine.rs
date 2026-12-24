@@ -22513,10 +22513,12 @@ fn read_voice_ticks(path: &Path) -> Result<std::collections::VecDeque<u32>> {
 /// `Cd_system_control`, once a line's `xa_on` has run. `Xa_control` holds
 /// `fg_status`'s voice bit for the line's length, plus a step to start and one
 /// to end. Without sound the executable measures that as half what the line
-/// plays for; with sound it asks DirectSound, so it's the whole of it.
+/// plays for; with sound it asks DirectSound, so it's the whole of it. `sound`
+/// is whether there's a mixer to hear, and a cutscene skip's parked one counts.
 fn tick_re2_voice(sound: bool, cache: &mut VoiceCache, game: &mut game::GameState, pack: &Pack) {
     use crate::scd2::host::{STATUS_VOICE, VoiceLine};
     const STATUS_BANK: u8 = 1;
+    let sound = sound || game.re2.sound;
     let mut steps = u32::from(game.re2.clock_steps);
     if let Some(path) = game.re2.voice.request.take() {
         // Its first step is `Xa_control`'s own, whatever the time.
@@ -22583,8 +22585,7 @@ fn tick_voice(
     game: &mut game::GameState,
     pack: &Pack,
 ) {
-    let sound = music.is_some() || game.re2.sound;
-    tick_re2_voice(sound, cache, game, pack);
+    tick_re2_voice(music.is_some(), cache, game, pack);
     cache.silent_ticks = cache.silent_ticks.saturating_sub(1);
     let Some(mixer) = music.as_mut() else {
         cache.pending = None;
@@ -37056,7 +37057,7 @@ proc main_00 { evt_end(0); }",
         writer.write(&path).unwrap();
         let voices = Pack::open(&path).unwrap();
         for (sound, recorded, slowed, held) in [
-            ("off", false, 0..=99, 12),
+            ("off", false, 1..=99, 12),
             ("on", false, 0..=0, 22),
             // Slowed by the tick that starts it, as Mr. X's end is, and by
             // one before.
@@ -37068,6 +37069,11 @@ proc main_00 { evt_end(0); }",
             ("on", true, 0..=99, 22),
             ("parked", false, 1..=99, 12),
             ("parked", false, 1..=5, 17),
+            // Parked under a line that has begun.
+            ("parked on 4", false, 1..=99, 12),
+            // A screen's 60 frames a second, two to a step but for the first
+            // and the last.
+            ("screen", false, 100..=100, 42),
         ] {
             let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
             session.game.is_re2_room = true;
@@ -37075,10 +37081,10 @@ proc main_00 { evt_end(0); }",
                 let Some(mixer) = dummy_mixer() else {
                     return;
                 };
-                if sound == "on" {
-                    session.music = Some(mixer);
-                } else {
+                if sound == "parked" {
                     session.cutscene_skip_music = Some(mixer);
+                } else {
+                    session.music = Some(mixer);
                 }
             }
             session.game.re2.slow_frames = slowed.contains(&0);
@@ -37087,8 +37093,11 @@ proc main_00 { evt_end(0); }",
                 session.game.re2.voice_ticks.push_back(22);
             }
             let (mut ups, mut ended) = (0, 0);
-            for frame in 1..=40 {
-                session.begin_re2_sound_frame(false);
+            for frame in 1..=50 {
+                if sound == "parked on 4" && frame == 4 {
+                    session.cutscene_skip_music = session.music.take();
+                }
+                session.begin_re2_sound_frame(sound == "screen");
                 session.game.re2.slow_frames = slowed.contains(&frame);
                 session.end_re2_sound_frame(&voices);
                 ups += usize::from(session.game.re2.voice.ticks != 0);
