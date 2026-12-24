@@ -8872,6 +8872,47 @@ mod tests {
             }
         }
 
+        /// `Em20_Init`'s switch (0x45C2FA) has no clip for an eating dog
+        /// (`Type` 5), nor for one past 0x2003: `Joint_move` plays clip 0 from
+        /// the `Move_cnt` and `Hokan_flg` the work's memory held.
+        #[test]
+        fn an_eating_dog_starts_on_the_frame_its_memory_held() {
+            for (kind, played) in [
+                (5, [0, 13, 2]),
+                (0x2004, [0, 13, 2]),
+                (0, [1, 1, 0xF]),
+                (8, [0, 0, 0xF]),
+                (0x2003, [6, 0, 0xF]),
+            ] {
+                let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
+                let script = include_str!("../../games/re2/enemy/20/enemy.lua");
+                let got: Vec<i64> = lua
+                    .load(format!(
+                        "local w = {{ r = {{ [0] = 0, 0, 0, 0 }}, vars = {{ [25] = 13, [26] = 2 }} }}
+                         local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
+                         function e:routine(i) return w.r[i] end
+                         function e:set_routine(i, v) w.r[i] = v end
+                         function e:routines(a, b, c, d) w.r = {{ [0] = a, b, c, d }} end
+                         function e:var(i) return w.vars[i] or 0 end
+                         function e:set_var(i, v) w.vars[i] = v end
+                         function e:kind() return {kind} end
+                         function e:rnd() return 1 end
+                         function e:easy() return false end
+                         function e:hard_mode() return false end
+                         function e:body_box() return 0, 0, 0, 0 end
+                         function e:pos() return 0, 0, 0 end
+                         function e:clip(clip, count, hokan) w.clip = {{ clip, count, hokan }} end
+                         function e:joint() w.played = w.played or w.clip return false end
+                         {script}
+                         update(e)
+                         return w.played"
+                    ))
+                    .eval()
+                    .unwrap();
+                assert_eq!(got, played, "kind {kind:#x}");
+            }
+        }
+
         /// Runs `body` after the dog's script, in its chunk, so it can call
         /// the script's local functions; `e` answers 0 to all but the bite's
         /// reads, and records `Pl_life_down`'s damage in `w.down`.

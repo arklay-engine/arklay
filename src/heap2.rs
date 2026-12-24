@@ -29,6 +29,8 @@ pub const DEST: usize = 0x1C4;
 pub const SPD: usize = 0x144;
 /// `D_life_u`'s offset in a work.
 pub const D_LIFE_U: usize = 0x151;
+/// `Move_cnt` and `Hokan_flg`'s offset in a work ([`Held::motion`]).
+pub const MOTION: usize = 0x14D;
 /// The offset in a work of a partner's follow point, its state word and its distance
 /// ([`Held::follow`]).
 pub const FOLLOW: usize = 0x218;
@@ -255,6 +257,9 @@ pub struct Held {
     /// `D_life_u`, which nothing writes for a character until a hit but the
     /// inits of five ids (`Spl_in41`, `Spl_in45` and `Spl_in5a`).
     pub d_life_u: Option<u8>,
+    /// `Move_cnt` and `Hokan_flg`: `Sce_em_set` clears `Move_no` before them, but not them, and an
+    /// eating dog's init plays the frame of clip 0 they name.
+    pub motion: Option<[u8; 2]>,
     /// `+0x236` and `+0x23b`, the two counts of G4's that its init doesn't set: the leaps it has
     /// left from ledge to ledge, and the pounces it has chosen since its last leap to one.
     pub g4_counts: [Option<u8>; 2],
@@ -277,6 +282,9 @@ impl Held {
             dest: words(image, at + DEST),
             spd: words(image, at + SPD),
             d_life_u: byte(image, at + D_LIFE_U),
+            motion: byte(image, at + MOTION)
+                .zip(byte(image, at + MOTION + 1))
+                .map(<[u8; 2]>::from),
             g4_counts: G4_COUNTS.map(|offset| byte(image, at + offset)),
             g4_spurt: words(image, at + G4_SPURT).map(|[step, dir]: [i16; 2]| {
                 let ([step, drops], [low, high]) = (step.to_le_bytes(), dir.to_le_bytes());

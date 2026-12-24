@@ -133,11 +133,9 @@ expect = "match"
 record = "--rush 328 --warp 216:12660:0:-3979:2065:0 --flag 1:1 --flag 8:124 --life 200"
 
 # Room 219 as Claire with flag 8:119: two dogs eating (`Type` 5, `Routine_1` 0xC) beside the bodies; a shot from the door.
-# While the eating clip blends in (`Hokan_flg` 0x1F at placement, 29 left on the first tick of play and none from 373),
-# each mouthful's blood starts up to 200 units from the original's: the head it starts on (part 4, as last drawn) isn't
-# where the original's is through the blend, though the dogs' rows match. The cause isn't found (#862); the twelve
-# effects that start by 373 are left out until they are gone (the last, a splash of kind 9, is out a tick sooner in
-# arklay, on 372), and every later one matches.
+# `Em20_Init` sets no clip for this `Type`: it plays clip 0 from the frame the work's memory held (`Move_cnt`), and the
+# eating clip blends from there, with the blood of the first mouthfuls on it. Slot 2's 13 is from before the warp, given
+# here as `HELD_CNT` (the recording has it at 14 after the init); slot 3's is in the room's own RDT.
 [[run]]
 name = "dog_219_claire_eating"
 character = 1
@@ -147,12 +145,11 @@ sound = false
 ticks = 1300
 input = "dog_one_shot.txt"
 input_shift = 344
-setup = { pos = [1425, 0, -21914], angle = 3072, health = 200, rnd = 6114, camera = 1, flags = [[8, 119]], enemy_dest = [[0, 16398, -3603], [1, -8634, 30784], [2, 0, 0], [3, -22763, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 0, 0, 0], [3, 0, 0, 0]] }
+setup = { pos = [1425, 0, -21914], angle = 3072, health = 200, rnd = 6114, camera = 1, flags = [[8, 119]], enemy_dest = [[0, 16398, -3603], [1, -8634, 30784], [2, 0, 0], [3, -22763, 128]], enemy_speed = [[0, -8189, 11328, 16160], [1, -11692, 0, -18350], [2, 0, 0, 0], [3, 0, 0, 0]], enemy_var = [["219:2", 25, 13]] }
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,fgstat"
 frames = [344, 1299]
 frame_stride = 8
 requires = ["zm*.r1 == 12", "zm*.r1 == 3", "p.hp < 200"]
-ignore = [[344, 378, "esp92"], [344, 358, "esp93"], [344, 358, "esp94"], [344, 358, "esp95"], [351, 365, "esp89"], [351, 365, "esp90"], [351, 365, "esp91"], [358, 372, "esp86"], [358, 372, "esp87"], [358, 372, "esp88"], [372, 419, "esp78"], [372, 419, "esp79"], [372, 372, "espn"], [372, 372, "espk"]]
 expect = "match"
 record = "--rush 328 --start claire --warp 219:1425:0:-21914:3072:1 --flag 8:119 --life 200"
 
