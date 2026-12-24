@@ -963,10 +963,12 @@ pub struct Zombie {
     pulled: Option<PulledArm>,
     head: Option<KickedHead>,
     /// A cockroach's part 0 as its last move left it, which the player's
-    /// head turns to from the move after (`run_roach`). On the player it is
-    /// local to the player's part until the draw's `Joint_trans2` places it
-    /// (`character2::on_player_parts`).
+    /// head turns to from the move after (`run_roach`), or on the player as
+    /// the last draw left it (`character2::on_player_parts`).
     pub(crate) roach_head: Option<[i32; 3]>,
+    /// That part's place under the body of one on the player, which each
+    /// draw's `Joint_trans2` composes on the player's part.
+    pub(crate) roach_offset: Option<[i32; 3]>,
     pub life: i16,
     /// The last shot was aimed up, which `Em10Dm02` and `FUN_00458d40` read
     /// off the player.
@@ -3287,12 +3289,15 @@ impl Em<'_, '_, '_> {
         // On the player, `pSuper` is one of the player's parts: this is part
         // 0's offset under the body, which the draw composes on the player's
         // pose of this tick (`character2::on_player_parts`).
+        let last = self.z.roach_head;
         let head = if self.work().super_part.is_some() {
-            self.mover.root_offset()
+            self.z.roach_offset = self.mover.root_offset();
+            self.z.roach_offset
         } else {
-            self.mover.part_point(0, [0, 0, 0])
+            self.z.roach_offset = None;
+            self.z.roach_head = self.mover.part_point(0, [0, 0, 0]);
+            self.z.roach_head
         };
-        let last = std::mem::replace(&mut self.z.roach_head, head);
         self.work().neck.position = last.or(head);
     }
 

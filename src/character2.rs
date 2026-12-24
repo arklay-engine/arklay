@@ -2477,10 +2477,11 @@ fn draw_placed(
         let Some(mut character) = game.re2.characters.0.get_mut(slot).and_then(Option::take) else {
             continue;
         };
-        if character.zombie.is_none()
-            && let Some(model) = model(character.model)
-        {
-            draw_held(room, game, &mut character, slot, &model);
+        if character.zombie.is_none() {
+            match model(character.model) {
+                Some(model) => draw_held(room, game, &mut character, slot, &model),
+                None => draw_stopped(&mut character),
+            }
         }
         game.re2.characters.0[slot] = Some(character);
     }
@@ -3569,15 +3570,15 @@ pub(crate) fn on_player_parts(game: &mut GameState) {
             &matrix.m,
             &character.work.body_rotation(character.body.angle),
         );
-        if let Some(zombie) = character.zombie.as_mut() {
-            zombie.roach_head = zombie.roach_head.map(|offset| {
-                std::array::from_fn(|axis| {
-                    let turned: i32 = (0..3)
-                        .map(|index| i32::from(turn[axis][index]) * offset[index])
-                        .sum();
-                    pos[axis] + (turned >> 12)
-                })
-            });
+        if let Some(zombie) = character.zombie.as_mut()
+            && let Some(offset) = zombie.roach_offset
+        {
+            zombie.roach_head = Some(std::array::from_fn(|axis| {
+                let turned: i32 = (0..3)
+                    .map(|index| i32::from(turn[axis][index]) * offset[index])
+                    .sum();
+                pos[axis] + (turned >> 12)
+            }));
         }
     }
 }
@@ -5871,6 +5872,7 @@ pub(crate) mod tests {
         body.be_flg = 0x300_0001;
         body.body.pos = [10, 20, 30];
         body.work.super_part = Some(0);
+        body.zombie.get_or_insert_default().roach_offset = Some([1, 0, 0]);
         let mut game = GameState::default();
         game.re2.player.parts = vec![Some(player2::Matrix {
             m: player2::rot_matrix([0; 3]),
@@ -5881,6 +5883,9 @@ pub(crate) mod tests {
             game.re2.characters.0[0].as_mut().unwrap().be_flg = be_flg;
             on_player_parts(&mut game);
             let body = game.re2.characters.0[0].as_ref().unwrap();
+            let head = body.zombie.as_ref().unwrap().roach_head.unwrap();
+            // Its part 0 is composed on the body's place, not on its last.
+            assert_eq!(head, [body.body.pos[0] + 1, 20, 30]);
             (body.body.pos[0], body.work.super_local)
         };
         let own = Some([10, 20, 30]);

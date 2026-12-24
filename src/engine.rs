@@ -9301,11 +9301,6 @@ impl GameSession {
         self.player.angle = pending.angle.unwrap_or(stood.1);
         self.place_re2_door_neck();
         (self.player.pos, self.player.angle) = stood;
-        // That pass's draw left part 0 there too, for the first tick's
-        // search for the ground.
-        if self.game.re2.player.be_flg & 1 != 0 {
-            self.game.re2.player.keep_kage();
-        }
         self.game.re2.player.posed = true;
     }
 
@@ -24023,13 +24018,15 @@ fn run_re2_init(
         crate::character2::turn_barrel(game);
     }
     crate::character2::pl_init_atd(game);
-    // `Set_door` gives the player the door's `nFloor`; anything else loading
-    // a room places it by the height.
+    // `Set_door` gives the player the door's `nFloor`, and its height as the
+    // `Ground` until a draw finds one; anything else loading a room places
+    // it by the height.
     game.re2.player.floor = game
         .re2
         .door_floor
         .take()
         .unwrap_or_else(|| crate::sca::floor_of(game.entities[0].pos[1]));
+    game.re2.player.ground = (i32::from(game.re2.player.floor) * -crate::sca::FLOOR_HEIGHT) as i16;
     game.camera.locked = false;
     // `Set_room` runs `Esp_init_R` and `Snd_bgm_set` and `Snd_bgm_play_ck` before the scripts.
     let origin = game.origin();
@@ -24365,6 +24362,10 @@ pub(crate) fn settle_re2_start(
     let work = &mut game.re2.player;
     work.neck.body.get_or_insert(stood);
     crate::player2::follow_pushes(work, settled);
+    // And its draw leaves part 0 there for the first live one's `Ground`.
+    if work.be_flg & 1 != 0 {
+        work.keep_kage();
+    }
     // The pass's draw keeps the boxes as `Old_x2`, `Old_y2` and `Old_z2` for
     // the first live tick's `Om_move`.
     crate::character2::keep_old_boxes(game, walled);
@@ -35141,6 +35142,53 @@ mod tests {
             assert_eq!([part0.t[0], part0.t[2]], [4000, 700]);
             assert_eq!(work.kage_at, part0.t);
         }
+    }
+
+    /// A frame drawn under a stop outside the room's tick (the status
+    /// screen's open and close) composes a body on the player's part again.
+    #[test]
+    fn re2_a_stopped_frame_draws_a_body_on_the_players_part() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 100);
+        session.game.re2.player.parts = vec![Some(crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [1000, 0, 0],
+        })];
+        let mut roach = crate::character2::tests::sherry(0);
+        roach.id = crate::zombie2::ROACH_ID;
+        roach.be_flg = 0x300_0001;
+        roach.body.pos = [10, 20, 30];
+        roach.work.super_part = Some(0);
+        roach.zombie.get_or_insert_default();
+        session.game.re2.characters.0 = vec![Some(Box::new(roach))];
+        session.re2_stopped_frame_draw(true);
+        let roach = session.game.re2.characters.0[0].as_ref().unwrap();
+        assert_eq!(roach.body.pos, [1010, 20, 30]);
+    }
+
+    /// The start's pose puts part 0 where the player stands, for the load's
+    /// last draw to leave there: that draw itself still finds the `Ground`
+    /// under the place the draw before left.
+    #[test]
+    fn re2_a_starts_pose_leaves_the_grounds_place_to_the_loads_draw() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let mut assets = synthetic_player_assets();
+        assets.emd.skeleton.relative = vec![[0, -900, 0]];
+        assets.emd.skeleton.children = vec![Vec::new()];
+        assets.emw.keyframes[0].rotations = vec![[0; 3]];
+        session.loaded.player_assets = Some(assets);
+        session.player.pos = [4000, -1800, 700];
+        session.game.re2.player.parts.clear();
+        session.game.re2.player.kage_at = [1, 2, 3];
+        session.place_re2_start_neck();
+        let work = &session.game.re2.player;
+        assert_eq!(work.kage_at, [1, 2, 3]);
+        let part0 = work.root.expect("part 0 on the pose").t;
+        assert_eq!([part0[0], part0[2]], [4000, 700]);
     }
 
     /// The quake takes its next step on every pass, one past the clock's end
@@ -59755,7 +59803,17 @@ proc main_00 { evt_end(0); }",
             session.player.pos = scripted;
             session.player.collision_mirror = [stood_x, 1500];
             session.game.entities[0].pos = scripted;
+            // Its part 0, as `place_re2_start_neck` puts it on the pose.
+            let work = &mut session.game.re2.player;
+            work.root = Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [scripted[0] + 10, -900, scripted[2]],
+            });
+            work.neck.body = Some(scripted);
             settle_re2_start(&session.loaded.room, &mut session.game, &mut session.player);
+            let [x, _, z] = session.player.pos;
+            let kage_at = session.game.re2.player.kage_at;
+            assert_eq!(kage_at, [x + 10, -900, z], "the draw is after the push");
             let [x, _, z] = session.player.pos;
             assert_eq!(x > 2000, stood_x > 2000, "from {stood_x}: {x}");
             assert_eq!(x < 1000, stood_x < 1000, "from {stood_x}: {x}");
@@ -59946,6 +60004,7 @@ proc main_00 { evt_end(0); }",
         game.re2.door_floor = Some(5);
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert_eq!(game.re2.player.floor, 5);
+        assert_eq!(game.re2.player.ground, -9000);
         assert_eq!(game.re2.door_floor, None, "the door's floor is used once");
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert_eq!(game.re2.player.floor, crate::sca::floor_of(-3600));
