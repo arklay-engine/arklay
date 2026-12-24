@@ -501,8 +501,9 @@ function HookApi:set_re2_root_stack(...) end
 
 ---The `D_life_u` the next character (an id of 0x40 or more) a room's
 ---`sce_em_set` places in a slot starts with, which the original takes from
----whatever its new work's memory held and nothing of a character that isn't
----the partner writes. Slot 32 is the partner's.
+---whatever its new work's memory held. The inits of ids 0x41, 0x43, 0x45, 0x4F
+---and 0x5A clear it, whatever is given here; nothing of any other character
+---writes it until a hit. Slot 32 is the partner's.
 ---@param pair string `"ROOM:SLOT"`, the room in three hex digits.
 ---@param value integer
 function HookApi:set_re2_enemy_life_u(pair, value) end

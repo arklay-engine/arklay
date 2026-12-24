@@ -7561,9 +7561,8 @@ impl GameState {
         // passive pass and the other callers' run on that tick too (a flag
         // area set on it outlives the room change).
         self.sce_at_check(player, PLAYER_AREA_MASK, false);
-        // Then each enemy in play, a script character's `Water` cleared
-        // before its walk (a zombie keeps its own, `YOUNG_WATER`), each room
-        // object in play and the partner.
+        // Then each enemy in play, its `Water` cleared before its walk, each
+        // room object in play and the partner.
         for slot in 0..self.re2.characters.0.len() {
             if slot == crate::scd2::host::SPLAYER_SLOT {
                 continue;

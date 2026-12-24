@@ -205,7 +205,7 @@
 ---| Dog | 18 | counted up after `update` on every tick the dog didn't move or touched a body, else cleared |
 ---| Mr. X | 14 to 19 | parts 12 and 15's x, y and z ([`e:hand`](#Re2EnemyApi.hand)) |
 ---| Giant spider | 30; 32, 33 | `Ground`; leg 1's foot (part 12) x and z |
----| Young spiders | 30; 5 | `Ground`; field 5 (`Water`) is copied from the spawner into a body `e:spawn` gives out |
+---| Young spiders | 30 | `Ground` |
 ---| G1 | 3, 7, 8 | read, not written: bit 8 of field 3 sends `Root_ck` to the point in fields 7 and 8 |
 ---| Ivy | 29, 30, 31 | 29 (which side of its clips it's on, 0 or 1) turns the aim the engine computes for it, 30 non-zero leaves the player out of its pushes, 31 is counted up after `update` on every tick it ended where it began |
 ---
@@ -1437,6 +1437,11 @@ function Re2EnemyApi:line_to_player(mask) end
 ---`Water` (`+0x10C`): the level of the water area the body is in.
 ---@return integer level 0 outside water.
 function Re2EnemyApi:water() end
+
+---Write `Water`. The water areas write it again after every tick's moves: 0
+---outside them.
+---@param level integer
+function Re2EnemyApi:set_water(level) end
 
 ---`Water_ck`: the level of the first water area over a point. Only the
 ---spiders' ticks have the room's water areas.

@@ -289,7 +289,7 @@ def setup_lua(setup: dict, room: str = "") -> str:
         lines.append(f"api:set_re2_enemy_dest({pair_of(slot)}, {x}, {z})")
     for slot, x, y, z in setup.get("enemy_speed", []):
         lines.append(f"api:set_re2_enemy_speed({pair_of(slot)}, {x}, {y}, {z})")
-    # A character's `D_life_u` (slot 32: the partner's work), which nothing of one that isn't the partner writes.
+    # A character's `D_life_u` (slot 32: the partner's work), which only five ids' inits (`Spl_in41` and so on) write.
     for slot, value in setup.get("enemy_life_u", []):
         lines.append(f"api:set_re2_enemy_life_u({pair_of(slot)}, {value})")
     # The nine words of `kara_rootck2`'s frame a route search that finds no route takes `Dest` from: what the

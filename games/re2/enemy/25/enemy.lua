@@ -35,7 +35,6 @@ local LAST <const> = 8 -- `+0x233` to `+0x235`: `Routine_1` to `Routine_3` while
 local T23D <const> = 11 -- `+0x23d`.
 local LOST_LEGS <const> = 12 -- `+0x220`: a bit for each leg lost.
 local T221 <const> = 13 -- `+0x221`: legs left to lose, from 8.
-local WATER <const> = 14 -- `Water` (`+0x10c`): the level a hit or a death found it in.
 local HIT_BY <const> = 15 -- `+0x23c`: the weapon (`Routine_1`) of the last hit or death.
 local REVIVED <const> = 16 -- `+0x224`: it has died once, and its body takes a last shot.
 local FLOAT <const> = 17 -- `+0x23a`: below 0 once its body lies in water.
@@ -237,8 +236,8 @@ local function footstep(e)
     if e:now_seq() & 0x100000 == 0 then
         return
     end
-    -- `Water` (`+0x10c`) is only found by a hit or a death.
-    e:sound(e:var(WATER) ~= 0 and 10 or STEPS[e:var(STEP)])
+    -- Through water every step is a splash.
+    e:sound(e:water() ~= 0 and 10 or STEPS[e:var(STEP)])
     e:set_var(STEP, (e:var(STEP) + 1) % 3)
 end
 
@@ -277,9 +276,7 @@ local function init(e)
     e:set_sce_flg(0)
     -- `+0x218` to `+0x247`.
     for index = 0, RISE do
-        if index ~= WATER then
-            e:set_var(index, 0)
-        end
+        e:set_var(index, 0)
     end
     e:clip(1, 0, 0)
     e:joint(0x100)
@@ -1452,11 +1449,11 @@ local function blood(e, part, row)
     e:call_effect(effect[1], effect[2], effect[3], dir, px, py, pz)
 end
 
--- `Water_ck` under the body, kept once found.
+-- `Water_ck` under the body when it stands in no area that says so.
 local function find_water(e)
-    if e:var(WATER) == 0 then
+    if e:water() == 0 then
         local x, _, z = e:pos()
-        e:set_var(WATER, e:water_ck(x, z))
+        e:set_water(e:water_ck(x, z))
     end
 end
 
@@ -1504,7 +1501,7 @@ local function send_young(e, kind, mask, base)
     if count + others >= 0x12 then
         count = (0x11 - others) & 0xFF
     end
-    if e:var(WATER) & 0xFFFF ~= 0 then
+    if e:water() ~= 0 then
         kind = kind | 1
     end
     local x, y, z = e:pos()
@@ -1903,7 +1900,7 @@ end
 
 -- The end of a fall into water: the body floats (`FUN_004728b0`'s 3).
 local function lands_in_water(e)
-    if e:var(WATER) == 0 then
+    if e:water() == 0 then
         return
     end
     flames_out(e)
@@ -1923,14 +1920,14 @@ local function die_again(e)
     e:routines(7, 0, 0, 0)
     e:set_be_flg(e:be_flg() | 0x42)
     if e:var(FLOAT) >= 0x80 then
-        e:set_pos_y(i16(e:var(WATER)) + 0x46)
+        e:set_pos_y(e:water() + 0x46)
     end
 end
 
 -- `FUN_004734c0`: whether it has come down `dy` short of the water (-1),
 -- which it floats on, or of `Ground` (1).
 local function land(e, dy, on_ground, on_water)
-    local water = i16(e:var(WATER))
+    local water = e:water()
     local ground = i16(e:var(GROUND))
     local _, y = e:pos()
     if water < ground then
@@ -1962,7 +1959,7 @@ local function splash(e)
     local float = e:var(FLOAT)
     if float == 0 or float >= 0x80 then
         local px, _, pz = e:own_part(0)
-        local water = i16(e:var(WATER))
+        local water = e:water()
         for _, ripple in ipairs(RIPPLES) do
             e:call_effect(0x1A, 0, 0x2000, i16(e:angle()), px + ripple[1], water, pz + ripple[2])
         end
@@ -2128,7 +2125,7 @@ local function die_blown(e)
         e:set_be_flg(e:be_flg() | 0x42)
         e:routines(7, 0, 0, 0)
         if e:var(FLOAT) >= 0x80 then
-            e:set_pos_y(i16(e:var(WATER)) + 0x46)
+            e:set_pos_y(e:water() + 0x46)
         end
         return
     end
@@ -2188,7 +2185,7 @@ local function burn_to_death(e, count)
     if e:routine(2) ~= 0 or e:var(REVIVED) ~= 0 then
         return false
     end
-    local row = e:var(WATER) & 0xFFFF ~= 0 and 5 or 4
+    local row = e:water() ~= 0 and 5 or 4
     blood(e, 0, row)
     burn_legs(e, count, { row, 5 })
     return true
@@ -2274,7 +2271,7 @@ local function bob(e)
     if state == 0 then
         return
     end
-    local water = i16(e:var(WATER))
+    local water = e:water()
     if water == 0 then
         e:set_var(FLOAT, 1)
         e:set_var(F23F, 0)

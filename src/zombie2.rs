@@ -769,8 +769,6 @@ const SPIDER_MASK: u16 = 0x600;
 pub const YOUNG_ID: u8 = 0x26;
 /// `Em_26`'s `Sca_ck_em` mask.
 const YOUNG_MASK: u16 = 0x400;
-/// `Water` (`+0x10c`), which `Set_enemy_work` copies with the work.
-pub(crate) const YOUNG_WATER: usize = 5;
 /// `Ground`, which `Game_loop`'s pass after the moves finds under it.
 pub(crate) const YOUNG_GROUND: usize = 30;
 /// The cockroaches, `Em_29`, whose script is `enemy/29/enemy.lua`.

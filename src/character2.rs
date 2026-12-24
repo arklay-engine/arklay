@@ -1699,20 +1699,17 @@ fn set_enemy_work(
         work.routine = [0; 4];
         work.kind = character.work.kind;
         work.floor = character.work.floor;
+        if spawn.id == crate::zombie2::YOUNG_ID {
+            // The original doesn't write `Water`: a new young has what its
+            // memory held until the areas set it, which isn't followed.
+            work.water = character.work.water;
+        }
         character.work = work;
         character.body.angle = 0;
         character.be_flg = 1;
         let floor = character.zombie.as_ref().map_or(0, |z| z.floor);
         let model_type = character.zombie.as_ref().map_or(0, |z| z.model_type);
-        let water = character
-            .zombie
-            .as_ref()
-            .map_or(0, |z| z.vars()[crate::zombie2::YOUNG_WATER]);
         let mut zombie = crate::zombie2::spawned(spawn.slot as u8, floor, model_type);
-        if spawn.id == crate::zombie2::YOUNG_ID {
-            // The copy keeps the template's `Water`.
-            zombie.set_var(crate::zombie2::YOUNG_WATER, water);
-        }
         zombie.set_sight_turn(re2.enemies & 7);
         character.zombie = Some(zombie);
         character
@@ -2706,6 +2703,11 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
             character.kind,
             partner,
         );
+        // `Spl_in41`, `Spl_in45` and `Spl_in5a` clear what the work's memory
+        // held; the other inits leave it.
+        if matches!(character.id, 0x41 | 0x43 | 0x45 | 0x4F | 0x5A) {
+            character.work.d_life_u = 0;
+        }
         // `Spl_in41` and `Spl_in45` (from `Spl_Init`'s table) send the
         // partner to `Spl_Auto` whatever 0x4000 chose.
         if (ada || sherry) && game.re2.partner_bit() {
@@ -8130,6 +8132,28 @@ pub(crate) mod tests {
         assert!(game.re2.partner_bit());
     }
 
+    /// Ada's, Sherry's and 0x5A's own inits clear the `D_life_u` that
+    /// `sce_em_set` left as the work's memory held it; Ben's doesn't.
+    #[test]
+    fn the_inits_that_clear_d_life_u() {
+        let tick = spl_tick(&RoomState::default(), &Default::default());
+        for (id, kept) in [
+            (0x41, 0),
+            (0x43, 0),
+            (0x45, 0),
+            (0x4F, 0),
+            (0x5A, 0),
+            (0x46, 234),
+        ] {
+            let mut character = sherry(0);
+            character.id = id;
+            character.partner = None;
+            character.work.d_life_u = 234;
+            spl(&mut GameState::default(), &mut character, &tick);
+            assert_eq!(character.work.d_life_u, kept, "{id:#x}");
+        }
+    }
+
     /// `Oba_ck_em2` and `Oba_ck_em` go through `player_work` in its order,
     /// where `splayer_work` is before the enemies: the player between the
     /// partner and a zombie is pushed out of her first, and the zombie's
@@ -8487,6 +8511,35 @@ pub(crate) mod tests {
         assert!(game.re2.player.sounds.is_empty());
         let placed: Vec<_> = game.re2.sounds.iter().map(|s| (s.id, s.pos)).collect();
         assert_eq!(placed, [(crate::se2::SoundId::decode(word).unwrap(), pos)]);
+    }
+
+    /// A young spider's first tick reads its `Water` before the areas set it.
+    /// arklay gives it its sender's, where the original's has what its memory
+    /// held.
+    #[test]
+    fn a_young_spider_starts_in_the_water_it_was_sent_from() {
+        use crate::scd2::vm::Host;
+        let mut game = GameState::default();
+        let operands = [0, 1, 0x26, 0, 0, 0, 0, 0, 255, 100, 0, 200, 0, 0, 0];
+        let op = crate::scd2::opcode::by_mnemonic("sce_em_set").unwrap();
+        crate::scd2::host::GameHost { game: &mut game }.exec(0, op, &operands);
+        let mut template = game.re2.characters.0[1].as_deref().unwrap().clone();
+        assert_eq!(template.work.water, 0);
+        template.work.water = -180;
+        let spawn = crate::zombie2::Spawn {
+            slot: 2,
+            id: crate::zombie2::YOUNG_ID,
+            kind: 0x2003,
+            vars: Vec::new(),
+            reused: false,
+            place: None,
+            run_now: false,
+            be_flg: 0,
+            floor: None,
+        };
+        set_enemy_work(&mut game.re2, &template, 1, spawn, false);
+        let young = game.re2.characters.0[2].as_deref().unwrap();
+        assert_eq!(young.work.water, -180);
     }
 
     /// `Set_enemy_work` on a work of the id that is out of play (the G
