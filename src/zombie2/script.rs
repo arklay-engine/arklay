@@ -1437,8 +1437,9 @@ impl UserData for Api {
         );
         methods.add_method_mut(
             "melt_part",
-            |_, e, (part, ticks, step): (usize, u16, i8)| {
-                e.em().melt_part(part, ticks, step);
+            |_, e, (part, ticks, step, stays): (usize, u16, i8, Option<bool>)| {
+                let stays = stays.unwrap_or(false);
+                e.em().melt_part(part, ticks, step, stays);
                 Ok(())
             },
         );
@@ -12866,6 +12867,8 @@ mod tests {
                  function e:distance() return w.distance or 99999 end
                  function e:rot_apply() return 0, 0, 0 end
                  function e:part_rot() return 1, 2, 3 end
+                 function e:unseen_parts() return 0 end
+                 function e:part_rgb(part) return 1000 + part end
                  {}",
                 include_str!("../../games/re2/enemy/3a/enemy.lua")
             )
@@ -13073,6 +13076,24 @@ mod tests {
             assert_eq!(routines, [7, 2, 0, 0]);
             assert_eq!(run(&larva, setup, 62, &names).1.len(), 2);
             assert_eq!(run(&larva, setup, 63, &names).1[2], "kill()");
+            // Its parts go flat, then small, and its shadow is a pool that
+            // spreads 0x10 by 0x20 a tick and shrinks 12 by 4.
+            let setup = setup.replace("[6] = 0x1F4", "[6] = 0x1F4, [11] = 0xC8");
+            let drawn = |ticks: usize| {
+                let (lua, log) = run(&larva, &setup, ticks, &["own_pool", "set_shadow"]);
+                let size = "local x, y, z = e:part_size(2) return w.size_flags[0x400], x, y, z";
+                (eval::<(i64, i64, i64, i64)>(&lua, size), log)
+            };
+            assert_eq!(drawn(1).0, (7, 0x1000, 0x1000, 0x1000));
+            assert_eq!(drawn(1).1, ["own_pool()", "set_shadow_color(11489199)"]);
+            assert_eq!(drawn(3).0, (7, 0x1000, 0xE00, 0x1000));
+            let (size, log) = drawn(9);
+            assert_eq!(size, (7, 0x1000, 0x200, 0x1000));
+            assert_eq!(log[2], "set_shadow(516,232)");
+            assert_eq!(log[9], "set_shadow(628,456)");
+            let (size, log) = drawn(12);
+            assert_eq!(size, (7, 0xF80, 0x200, 0xF80));
+            assert_eq!(log[11], "set_shadow(604,448)");
         }
 
         /// `FUN_004ae2e0`: a moth that can't fly crawls (`Routine_1` 9) for
@@ -13154,6 +13175,86 @@ mod tests {
             assert_eq!(folded(24), (vec![2, 2, 1], 0x81));
             assert_eq!(folded(25), (vec![2, 2, 2], 0x81));
             assert_eq!(folded(26), (vec![1, 0, 0], 0));
+        }
+
+        /// `FUN_004af080`'s drawing: only wings that are burnt through are
+        /// drawn as they shrink (`Be_flg`'s 0x400 on parts 3 to 6, from 0xFFF by
+        /// 0x80), and then they are the stumps: the meshes and colours of parts
+        /// 13 to 16, at their whole size. The init keeps those four undrawn.
+        #[test]
+        fn burnt_wings_shrink_to_their_stumps() {
+            let fold = |left: u8, ticks: usize| {
+                let setup = format!(
+                    "w.r = {{ [0] = 2, 0xA, 0, 0 }}
+                     w.vars = {{ [3] = 1, [9] = {left}, [36] = 0x500 }}"
+                );
+                let (lua, log) = run(&moth(), &setup, ticks, &["draw_mesh", "set_part_rgb"]);
+                let size = "return w.size_flags[0x400], e:part_size(3), (e:part_size(6))";
+                (eval::<(i64, i64, i64)>(&lua, size), log)
+            };
+            assert_eq!(fold(0xF, 2).0, (0x78, 0xF7F, 0xF7F));
+            assert_eq!(fold(0xF, 25).0, (0x78, 0x3FF, 0x3FF));
+            let (stumps, log) = fold(0xF, 26);
+            assert_eq!(stumps.0, 0);
+            assert_eq!(
+                log[4..],
+                [
+                    "draw_mesh(3,13)",
+                    "set_part_rgb(3,1013)",
+                    "draw_mesh(4,14)",
+                    "set_part_rgb(4,1014)",
+                    "draw_mesh(5,15)",
+                    "set_part_rgb(5,1015)",
+                    "draw_mesh(6,16)",
+                    "set_part_rgb(6,1016)"
+                ]
+            );
+            let (whole, log) = fold(0x1E, 4);
+            assert_eq!((whole.0, log.len()), (0, 0));
+            let (_, log) = run(&moth(), "w.r = { [0] = 0, 0, 0, 0 }", 1, &["set_unseen"]);
+            assert_eq!(log, ["set_unseen_parts(122880)"]);
+        }
+
+        /// `FUN_004af840`'s drawing: part 1 melts where it is, and the wings
+        /// shrink 0x40 a tick from its first to three quarters, unless they
+        /// have burnt away. And `FUN_004af640`'s: the head it knocks off is
+        /// three quarters of its size.
+        #[test]
+        fn an_acid_kill_melts_it_and_shrinks_its_wings() {
+            let death = |weapon: u8, flags: u8, ticks: usize| {
+                let setup =
+                    format!("w.r = {{ [0] = 3, {weapon}, 0, 0 }} w.vars = {{ [3] = {flags} }}");
+                let (lua, log) = run(&moth(), &setup, ticks, &["melt_part"]);
+                let size = "return w.size_flags[0x400], (e:part_size(2)), (e:part_size(6))";
+                (eval::<(i64, i64, i64)>(&lua, size), log)
+            };
+            let (first, log) = death(0xB, 1, 1);
+            assert_eq!(first, (0x1FFF, 0x1000, 0xFC0));
+            assert_eq!(log, ["melt_part(1,30,30,true)"]);
+            assert_eq!(death(0xB, 1, 15).0.2, 0xC40);
+            assert_eq!(death(0xB, 1, 40).0.2, 0xC00);
+            assert_eq!(death(0xB, 0, 15).0.2, 0x1000);
+            assert_eq!(death(6, 1, 1).0, (1 << 2, 0xC00, 0x1000));
+        }
+
+        /// `FUN_004afa50`: a dead moth's shadow is its own pool, of 0xAF4FAF,
+        /// growing 10 by 14 a tick from 2000 by 1400 for 90 ticks.
+        #[test]
+        fn a_dead_moths_shadow_spreads_for_ninety_ticks() {
+            let dead = |ticks: usize| {
+                let setup = "w.r = { [0] = 7, 0, 0, 0 }";
+                run(&moth(), setup, ticks, &["set_shadow"]).1
+            };
+            assert_eq!(
+                dead(1),
+                ["set_shadow_color(11489199)", "set_shadow(2010,1414)"]
+            );
+            let log = dead(95);
+            assert_eq!(log.len(), 1 + 90);
+            assert_eq!(log[90], "set_shadow(2900,2660)");
+            // It is the moth's from the init on, before `Routine_0` 7's first tick.
+            let (_, log) = run(&moth(), "w.r = { [0] = 0, 0, 0, 0 }", 1, &["own_pool"]);
+            assert_eq!(log, ["own_pool()"]);
         }
 
         /// The fold's beat (`FUN_004afd30`) goes on until the fold ends, not
