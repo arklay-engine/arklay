@@ -1096,8 +1096,9 @@ const ALLIGATOR_JAWS: [usize; 2] = [6, 7];
 const NECK_LIMITS: [i32; 2] = [0x200, 0x138];
 /// What `Pl_neck` counts down from.
 const NECK_WAIT: u8 = 0x2D;
-/// Its count when play begins, three `Player_move`s after the static's `0x2D`.
-const NECK_WAIT_AT_START: u8 = NECK_WAIT - 3;
+/// Its count when play begins, two `Player_move`s after the static's `0x2D`:
+/// the title's load's (`Set_room`) and `Game_loop`'s step 1's.
+const NECK_WAIT_AT_START: u8 = NECK_WAIT - 2;
 /// `Player_move`'s `Pl_neck`: how far it looks, and half its field of view.
 const NECK_REACH: u32 = 7000;
 const NECK_VIEW: u16 = 0x5DC;
@@ -2898,6 +2899,21 @@ pub fn pose_init(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
         scene_climb: None,
     }
     .latch_parts();
+}
+
+/// The rest of game mode 3's `Player_move` on a screen's return (`0x4C000D`),
+/// after [`pl_init`]: `Pl_neck` and `Rot_neck` run on `Pl_init`'s pose as on
+/// any tick, so the look's wait counts down, and a look that falls due finds
+/// the room's bodies where the screen left them.
+pub fn return_pose(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
+    let (clips, keyframes) = tick.banks.get(Bank::Weapon);
+    if let Some(pose) = idle_pose(clips, keyframes) {
+        player.anim.set_applied_pose(Some(pose.clone()));
+    }
+    let mut mover = Mover::new(work, player, tick);
+    mover.pl_neck();
+    mover.rot_neck();
+    pose_init(work, player, tick);
 }
 
 /// The idle's first frame, clip 2 of the weapon's bank (`pSub0_kan_t_ptr`),
@@ -11262,6 +11278,43 @@ mod tests {
         setup.work.neck.wait = 0;
         setup.tick(Input::default(), 200);
         assert_eq!(setup.work.neck.target, None, "else its own");
+    }
+
+    /// Game mode 3's `Player_move` as a screen hands the room back counts the
+    /// look's wait down, and looks when it has run out.
+    #[test]
+    fn a_screens_return_counts_pl_necks_wait_down_and_looks() {
+        let mut setup = Setup::new(0);
+        setup.player.pos = [0; 3];
+        setup.player.angle = 0;
+        setup.neck_targets = vec![neck_target(3, 0, 0.3, 3000)];
+        setup.work.neck.wait = 1;
+        pl_init(&mut setup.work);
+        setup.with_mover(|mover| return_pose(mover.work, mover.player, mover.tick));
+        assert_eq!(setup.work.neck.wait, 0);
+        assert_eq!(setup.work.neck.target, None);
+
+        pl_init(&mut setup.work);
+        setup.with_mover(|mover| return_pose(mover.work, mover.player, mover.tick));
+        assert_eq!(setup.work.neck.wait, NECK_WAIT);
+        assert_eq!(setup.work.neck.target, Some(3));
+    }
+
+    /// A new game's first look comes on its 44th tick: `route_claire_a_fight`'s
+    /// head has a target on 43 and none on 42.
+    #[test]
+    fn a_new_games_first_look_is_on_its_44th_tick() {
+        let mut setup = Setup::new(0);
+        setup.player.pos = [0; 3];
+        setup.player.angle = 0;
+        setup.neck_targets = vec![neck_target(3, 0, 0.0, 3000)];
+        setup.work.neck = Work::default().neck;
+        for _ in 0..43 {
+            setup.tick(Input::default(), 200);
+        }
+        assert_eq!(setup.work.neck.target, None);
+        setup.tick(Input::default(), 200);
+        assert_eq!(setup.work.neck.target, Some(3));
     }
 
     /// `Set_room`'s `Pl_neck` after `Pl_init`: the wait counts down, and when

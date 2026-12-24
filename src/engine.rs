@@ -5432,7 +5432,7 @@ impl GameSession {
             let cues = self.game.tick_re2_item_get(window_input);
             self.play_re2_status_sounds(pack, &cues);
             if std::mem::take(&mut self.game.re2.player.init_pose) {
-                self.place_re2_neck(true);
+                self.with_re2_player_tick(crate::player2::return_pose);
             }
             // The close's frame draws the player after mode 3's `Pl_init`.
             if drawn.is_some() {
@@ -10022,9 +10022,13 @@ impl GameSession {
         // door do: a direction held through the close moves the player a
         // tick later (room 108's status screen on Leon A's route).
         self.game.re2.door_key_stop = true;
-        re2_return_player_move(&mut self.game, &mut self.player);
+        let moved = re2_return_player_move(&mut self.game, &mut self.player);
         self.game.re2.player.init_pose = false;
-        self.place_re2_neck(true);
+        if moved {
+            self.with_re2_player_tick(crate::player2::return_pose);
+        } else {
+            self.place_re2_neck(true);
+        }
         if self.game.is_re2_room {
             self.re2_stopped_enemy_pass(pack);
             self.re2_stopped_frame_draw(false);
@@ -10700,6 +10704,7 @@ impl GameSession {
         };
         let empty: (&[Clip], &[crate::model::Keyframe]) = (&[], &[]);
         let room_anim = self.loaded.room.room_anim.as_ref();
+        let neck_targets = self.game.re2.neck_targets();
         let held_bank = self.game.player_damage.clone();
         let tick = crate::player2::Tick {
             room: &self.loaded.room,
@@ -10722,7 +10727,7 @@ impl GameSession {
             weapon: self.game.re2_weapon(),
             necks: self.game.re2.necks(),
             targets: &[],
-            neck_targets: &[],
+            neck_targets: &neck_targets,
             enemies: 0,
             pushing: false,
             objects: &[],
@@ -24047,7 +24052,7 @@ fn run_re2_init(
         }
         // That `Player_move`'s `Pl_neck` counts the look's wait down, once a
         // door. A start's wait begins with its load's count taken
-        // (`NECK_WAIT_AT_START`: the title's own load is one of the three
+        // (`NECK_WAIT_AT_START`: the title's own load is one of the two
         // `Player_move`s it counts); a jump, which only the port has, keeps
         // the last room's wait as it stands.
         if let Some(spd) = door_spd {
@@ -24890,7 +24895,8 @@ fn push_weapon_parts(
 /// player, when `Pl_init` alone restarts the routines. Its tail turns the
 /// barrel and drops the magazine as any tick's does; `pl_bow` has nothing to
 /// do there, as `Pl_init` has put every bolt back on the bow.
-fn re2_return_player_move(game: &mut game::GameState, state: &mut player::PlayerState) {
+/// Returns whether it ran.
+fn re2_return_player_move(game: &mut game::GameState, state: &mut player::PlayerState) -> bool {
     if !game.re2.player_stopped()
         && let Some(player) = game.entities.first_mut()
     {
@@ -24898,8 +24904,10 @@ fn re2_return_player_move(game: &mut game::GameState, state: &mut player::Player
         crate::player2::return_move(&mut game.re2.player, id, &mut player.health, max);
         crate::character2::turn_barrel(game);
         crate::character2::mag_down(game, state);
+        true
     } else {
         crate::player2::pl_init(&mut game.re2.player);
+        false
     }
 }
 
