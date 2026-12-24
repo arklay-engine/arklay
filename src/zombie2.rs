@@ -1784,16 +1784,22 @@ impl Zombie {
         self.drawn_at_rest = self.drawn.is_empty();
     }
 
+    /// Where the last draw had the parts of a body it drew at rest. A part's
+    /// own place on the skeleton is left out: 0 for a vine's and a young
+    /// spider's part 0, 100 up for an embryo's, more for a head.
+    pub(crate) fn rest_place(&self) -> Option<player2::Matrix> {
+        let t = self.old_drawn.filter(|_| self.drawn_at_rest)?;
+        let m = self.pose_tree.turn();
+        Some(player2::Matrix { m, t })
+    }
+
     /// A part's `Workm.t` as the player's aim and shots and a partner's list
     /// read it, before the draw. Of a body not drawn yet it is 0, as
-    /// the parts' setup leaves it. One drawn at rest has it where the draw had
-    /// the body, without the part's own place on the skeleton: 0 for a vine's
-    /// and a young spider's part 0, 100 up for an embryo's, more for a head.
-    /// None if the pose of one drawn otherwise doesn't have the part.
+    /// the parts' setup leaves it. One drawn at rest has it at
+    /// [`Self::rest_place`]. None if the body has a pose without the part.
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
-        match self.last_draw(part) {
+        match self.last_draw(part).or_else(|| self.rest_place()) {
             Some(drawn) => Some(drawn.t),
-            None if self.drawn_at_rest => self.old_drawn,
             None if self.drawn.is_empty() => Some([0; 3]),
             None => self.drawn_part(part).map(|_| [0; 3]),
         }
@@ -1930,7 +1936,8 @@ impl Zombie {
     /// part 0 drawn yet, the body's position.
     pub(crate) fn kage_step(&mut self, body: [i32; 3]) -> [i32; 3] {
         self.kage_on_root = true;
-        let part0 = self.drawn.first().copied().flatten().map(|part| part.t);
+        let part0 = self.drawn.first().copied().flatten();
+        let part0 = part0.or_else(|| self.rest_place()).map(|part| part.t);
         std::mem::replace(&mut self.kage_pos, part0).unwrap_or(body)
     }
 
@@ -7525,6 +7532,14 @@ mod tests {
         assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), high);
         draw(&mut zombie, [500, high, 500]);
         assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
+        // A draw before the first run has part 0 with the body, at rest.
+        let mut zombie = Zombie {
+            old_drawn: Some([1500, high, 1500]),
+            ..Zombie::default()
+        };
+        zombie.keep_draw();
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), 0);
+        assert_eq!(enemy_ground(Some(&sca), &[], zombie.kage_step(body)), high);
     }
 
     /// `Joint_trans2` leaves a hidden part's `Workm` as it was, so a hidden

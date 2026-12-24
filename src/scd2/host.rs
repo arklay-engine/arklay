@@ -2469,7 +2469,7 @@ impl Re2State {
                         .get(usize::from(slot))
                         .and_then(Option::as_deref)
                         .and_then(|character| match character.zombie.as_ref() {
-                            Some(zombie) => zombie.drawn.get(part).copied().flatten(),
+                            Some(zombie) => zombie.drawn_part(part).or_else(|| zombie.rest_place()),
                             // A scene's character, which a script's effect
                             // can be on.
                             None => character.work.workm(part),
@@ -6184,6 +6184,39 @@ mod tests {
         assert_eq!(zombie.last_draw(1), Some(on));
         zombie.keep_draw();
         assert_eq!(zombie.last_draw(1).unwrap().t, [900, 0, 0]);
+    }
+
+    /// An effect on a part of a body whose work is taken again goes with the
+    /// work, which the draw has at rest until the new body has run.
+    #[test]
+    fn an_effect_follows_its_part_into_the_work_taken_again() {
+        use crate::esp2::{Anchor, Body};
+        let mut body = crate::character2::tests::drawn_body(
+            crate::zombie2::YOUNG_ID,
+            0,
+            crate::player2::Matrix::default(),
+        );
+        body.be_flg = 1;
+        body.body.pos = [100, -70, 200];
+        body.body.angle = 0x400;
+        body.zombie.as_mut().unwrap().start_parts_again();
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        let anchor = Anchor {
+            body: Body::Enemy(0),
+            part: 0,
+        };
+        let at = crate::player2::Matrix::default();
+        let effects = &mut game.re2.effects;
+        effects.enter_room(crate::esp2::test_following_bank_of(7));
+        effects.call_on_part(7, 0, 0xe00, 0, anchor, at, [0; 3]);
+        assert_eq!(effects.anchors_in_use(), [anchor]);
+        game.re2.tick_parts_down(None);
+        let on = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0, 0x400, 0]),
+            t: [100, -70, 200],
+        };
+        assert_eq!(game.re2.anchor_matrices(None), [(anchor, on)]);
     }
 
     /// `Joint_trans2` asks whether a body is in the view of the cut on screen,
