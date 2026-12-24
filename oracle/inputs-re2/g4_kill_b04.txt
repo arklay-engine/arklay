@@ -1,0 +1,92 @@
+# room B04 in an Extreme Battle game with G4 there from the start in its second form (4:15), and the custom magnum: the
+# player aims at once and fires every 40 ticks, raising the gun again every 80 (oracle/re2.md, "G4")
+346 aim
+358 aim fire
+362 aim
+392 aim fire
+396 aim
+422
+426 aim
+438 aim fire
+442 aim
+472 aim fire
+476 aim
+502
+506 aim
+518 aim fire
+522 aim
+552 aim fire
+556 aim
+582
+586 aim
+598 aim fire
+602 aim
+632 aim fire
+636 aim
+662
+666 aim
+678 aim fire
+682 aim
+712 aim fire
+716 aim
+742
+746 aim
+758 aim fire
+762 aim
+792 aim fire
+796 aim
+822
+826 aim
+838 aim fire
+842 aim
+872 aim fire
+876 aim
+902
+906 aim
+918 aim fire
+922 aim
+952 aim fire
+956 aim
+982
+986 aim
+998 aim fire
+1002 aim
+1032 aim fire
+1036 aim
+1062
+1066 aim
+1078 aim fire
+1082 aim
+1112 aim fire
+1116 aim
+1142
+1146 aim
+1158 aim fire
+1162 aim
+1192 aim fire
+1196 aim
+1222
+1226 aim
+1238 aim fire
+1242 aim
+1272 aim fire
+1276 aim
+1302
+1306 aim
+1318 aim fire
+1322 aim
+1352 aim fire
+1356 aim
+1382
+1386 aim
+1398 aim fire
+1402 aim
+1432 aim fire
+1436 aim
+1462
+1466 aim
+1478 aim fire
+1482 aim
+1512 aim fire
+1516 aim
+1542

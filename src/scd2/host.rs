@@ -1715,13 +1715,13 @@ impl Re2State {
         self.scenario_b || self.flag(STATUS_BANK, FG_STATUS_SCENARIO_B)
     }
 
-    /// The choice's two bytes, and Extreme Battle's level at 3, as the
+    /// The choice's two bytes, and Extreme Battle's level, as the
     /// routines that read them see them.
     pub fn difficulty(&self) -> crate::zombie2::Difficulty {
         crate::zombie2::Difficulty {
             hard: self.hard_mode,
             uncensored: self.censorship_off,
-            level3: self.vars[VAR_EX_LEVEL] == 3,
+            level: self.vars[VAR_EX_LEVEL] as i16,
         }
     }
 
@@ -3738,9 +3738,10 @@ impl GameHost<'_> {
         }
         let mut vars = Vec::new();
         if id == crate::zombie2::G4_ID {
-            // `FUN_0049b920` sets neither of its counts, and the second
-            // form's first choice reads one.
-            vars.extend(crate::zombie2::g4_held_vars(held.g4_counts));
+            // `FUN_0049b920` sets neither of its counts nor the spurt's
+            // step: the second form's first choice reads one of the counts,
+            // and the first tick the step.
+            vars.extend(crate::zombie2::g4_held_vars(held.g4_counts, held.g4_spurt));
         }
         if zombie {
             vars.extend(take_enemy_vars(&mut self.game.re2_enemy_vars, room, slot));
@@ -6386,10 +6387,10 @@ mod tests {
     }
 
     /// Room 617's G4 is put on its RDT's bytes, and its init sets neither
-    /// `+0x236` nor `+0x23b`: its script starts with what was there, unless
+    /// `+0x236` nor `+0x23b`, nor the spurt's `+0x220` to `+0x223`: its script starts with what was there, unless
     /// a setup script says otherwise.
     #[test]
-    fn g4_starts_with_the_counts_its_memory_held() {
+    fn g4_starts_with_the_counts_and_the_spurt_its_memory_held() {
         struct Room(std::sync::Arc<[u8]>);
         impl crate::heap2::Source for Room {
             fn read(&self, entry: &str) -> Option<std::sync::Arc<[u8]>> {
@@ -6400,6 +6401,7 @@ mod tests {
         rdt[16..20].copy_from_slice(&0x100u32.to_le_bytes());
         rdt[0x100 + 0x236] = 35;
         rdt[0x100 + 0x23B] = 16;
+        rdt[0x100 + 0x220..0x100 + 0x224].copy_from_slice(&[2, 0xF0, 0x34, 0xF2]);
         let g4 = [
             0, 0, 52, 0, 0, 0, 38, 0, 255, -13676, -10800, -7598, 1024, 0, 0,
         ];
@@ -6415,6 +6417,7 @@ mod tests {
             exec(&mut game, "sce_em_set", &g4);
             let character = game.re2.characters.0[0].as_ref().unwrap();
             let vars = character.zombie.as_ref().unwrap().vars();
+            assert_eq!((vars[3], vars[4], vars[5]), (2, -16, -0xDCC));
             (vars[37], vars[39])
         };
         assert_eq!(placed(Vec::new()), (35, 16 << 8));
@@ -9401,19 +9404,19 @@ mod tests {
         assert_eq!(game.room_actions[8].unwrap().handler, 0);
     }
 
-    /// `WORD_0098EB22`, script variable 31, at 3 is Extreme Battle's level 3
-    /// for the routines that read it (`Pl_life_down`, the zombie's
-    /// shove-off); no other level is, nor another variable at 3.
+    /// `WORD_0098EB22`, script variable 31, is Extreme Battle's level for the
+    /// routines that read it (`Pl_life_down`, the zombie's shove-off, G4's
+    /// death); no other variable is.
     #[test]
-    fn variable_31_at_3_is_level_3() {
+    fn variable_31_is_extreme_battles_level() {
         let mut re2 = Re2State::default();
         for level in 0..=4 {
             re2.vars[VAR_EX_LEVEL] = level;
-            assert_eq!(re2.difficulty().level3, level == 3, "level {level}");
+            assert_eq!(re2.difficulty().level, level as i16);
         }
         re2.vars[VAR_EX_LEVEL] = 0;
         re2.vars[VAR_EX_CHARACTER] = 3;
-        assert!(!re2.difficulty().level3);
+        assert_eq!(re2.difficulty().level, 0);
     }
 
     #[test]
@@ -9422,12 +9425,12 @@ mod tests {
         let hard = Difficulty {
             hard: true,
             uncensored: false,
-            level3: false,
+            level: 0,
         };
         let uncensored = Difficulty {
             hard: false,
             uncensored: true,
-            level3: false,
+            level: 0,
         };
         assert_eq!(sce_item_count(0x14, 15, hard), 10);
         assert_eq!(sce_item_count(0x14, 30, hard), 20);

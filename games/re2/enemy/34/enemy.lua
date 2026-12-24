@@ -214,17 +214,18 @@ end
 
 -- `FUN_0049b920`. The eyes' textures aren't modelled (the engine draws part
 -- 0x1a's `Jh_set` skin in the second form); its shadow (`Kage_work9_set`, 1500
--- by 1800 on part 0) is hidden until the drop.
+-- by 1800 on part 0) is hidden until the drop, for `Type` 0.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
     e:set_sce_flg(0)
     e:set_damage_cnt(0)
-    -- It sets neither `+0x236` nor `+0x23b`: they start as the memory under
-    -- its work held them, which the engine gives.
+    -- It sets neither `+0x236` nor `+0x23b`, nor the spurt's `+0x220` to
+    -- `+0x223`: they start as the memory under its work held them, which the
+    -- engine gives.
     local held_pounces = e:var(COUNTS) & 0xFF00
     for index = 0, LAST do
-        if index ~= GROUND and index ~= LEDGE then
+        if index ~= GROUND and index ~= LEDGE and (index < SPURT or index > SPURT_DIR) then
             e:set_var(index, 0)
         end
     end
@@ -251,7 +252,26 @@ local function init(e)
         e:set_routine(1, 0xD)
         e:set_shadow_off()
         e:set_kind(0x4000)
+        return
     end
+    -- The second form from the start (`Type` 2 and 3, Extreme Battle's): no
+    -- part swollen, low and wide as the change leaves it, and straight into
+    -- the charge (routine 4), with 90 ticks before it may lunge or bite
+    -- (routines 14 and 15). Hard mode gives it no more life.
+    e:set_kind(3)
+    set_weights(e, 0, 0)
+    set_weight(e, 0x1A, 0)
+    e:morph_all(0, 0)
+    morph_10(e)
+    e:set_life(e:easy() and SECOND_LIFE_EASY or SECOND_LIFE)
+    e:set_sce_free(0, e:sce_free(0) | 2)
+    e:set_body_box(-1500, 0x44C - 0x32, 0x5DC, 0x44C - 0x32)
+    set_shadow(e, 0x8FC, 0x514)
+    e:set_be_flg((e:be_flg() | 0x2000) & ~0x10000000)
+    e:set_var(REST, 0x5A)
+    e:set_var(CNT_23C, 0x5A)
+    e:set_speed(0, 0, 0)
+    e:set_routine(1, 4)
 end
 
 -- `FUN_004a4400`, which `Em_34` runs before the routine: two `Rnd`s choose
@@ -2513,8 +2533,9 @@ end
 -- past the clip's frame 0x3c, and the clip's end puts the root back to
 -- 0x1000 (clip 0x1c's rise of 0x10 a tick is for a root still below it,
 -- which nothing here leaves). On clip 0x1c the weight grows by 2 a tick and throbs (`THROB`, every 10 to 41
--- ticks by a `Rnd`) until it passes 0x13e8, where it lies still. The extra
--- modes' `WORD_0098eb22` is taken as the game's 0; the shadow's colour
+-- ticks by a `Rnd`) until it passes 0x13e8, where it lies still. A
+-- level in Extreme Battle (`WORD_0098eb22`) spares it three of the bursts of
+-- blood; the shadow's colour
 -- (`DWORD_00689714`) colours a shadow the original never shows; the parts' shrinking (`Size_x` of parts 0 to 3, 5 to
 -- 7 and 9), the stain on part 10 and the eyes' last look aren't modelled
 -- (#1047).
@@ -2544,18 +2565,23 @@ local function death(e, seen)
     end
     if two == 1 then
         local frame = e:move_cnt()
+        local all = e:extreme_level() == 0
         if frame > 10 and frame < 0x5A then
             gush(e, 0x39D, 4, 0x13E8)
-            gush(e, 0x39D, 4, 0xC18)
+            if all then
+                gush(e, 0x39D, 4, 0xC18)
+            end
         end
         if frame > 0x5A and frame & 3 == 0 then
             gush(e, 0x39D, 8, 0x1000)
-            gush(e, 0x39D, 8, 0x830)
+            if all then
+                gush(e, 0x39D, 8, 0x830)
+            end
         end
         if (frame > 5 and frame < 0x23) or (frame > 0x3C and frame < 0x5A) then
             neck_gush(e, 300, 0x19E, 0x17D0)
         end
-        if frame > 5 and frame & 3 == 0 then
+        if all and frame > 5 and frame & 3 == 0 then
             neck_gush(e, 200, 0x19E, 0x1000)
         end
         if e:joint(0x200) then

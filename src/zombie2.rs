@@ -707,12 +707,25 @@ pub const G5_ARM_ID: u8 = 0x37;
 /// The `Type` of the work a tentacle makes for its outer boxes.
 const G5_ARM_BOXES: u16 = 8;
 /// The script variables of `enemy/34/enemy.lua` that start as the memory
-/// under G4's work held them (`heap2::Held::g4_counts`): `LEDGE` takes
-/// `+0x236`, and the high byte of `COUNTS` `+0x23b`. A byte nobody knows is 0.
-pub fn g4_held_vars(counts: [Option<u8>; 2]) -> impl Iterator<Item = (usize, i32)> {
+/// under G4's work held them (`heap2::Held::g4_counts` and `g4_spurt`):
+/// `LEDGE` takes `+0x236`, the high byte of `COUNTS` `+0x23b`, and `SPURT`,
+/// `SPURT_N` (which the spurt reads signed) and `SPURT_DIR` `+0x220` on. A
+/// byte nobody knows is 0.
+pub fn g4_held_vars(
+    counts: [Option<u8>; 2],
+    spurt: Option<[u8; 4]>,
+) -> impl Iterator<Item = (usize, i32)> {
+    const SPURT: usize = 3;
+    const SPURT_N: usize = 4;
+    const SPURT_DIR: usize = 5;
     const LEDGE: usize = 37;
     const COUNTS: usize = 39;
+    let [step, drops, low, high] = spurt.unwrap_or_default();
+    let dir = i16::from_le_bytes([low, high]);
     [
+        spurt.map(|_| (SPURT, i32::from(step))),
+        spurt.map(|_| (SPURT_N, i32::from(drops as i8))),
+        spurt.map(|_| (SPURT_DIR, i32::from(dir))),
         counts[0].map(|leaps| (LEDGE, i32::from(leaps))),
         counts[1].map(|pounces| (COUNTS, i32::from(pounces) << 8)),
     ]
@@ -2456,12 +2469,13 @@ pub struct Spawn {
 
 /// The new game's choice as play reads it: the title's HARD (`hard_mode`,
 /// `0x6805B1`) and ARRANGE MODE's `censorship_off` (`0x6805B3`), and
-/// Extreme Battle's level 3 (`WORD_0098EB22`, script variable 31, at 3).
+/// Extreme Battle's level (`WORD_0098EB22`, script variable 31), 0 in the
+/// other games.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Difficulty {
     pub hard: bool,
     pub uncensored: bool,
-    pub level3: bool,
+    pub level: i16,
 }
 
 /// The rest of the game, as a zombie sees it.
@@ -5437,7 +5451,7 @@ pub(crate) fn life_down(
     if (difficulty.uncensored || life > 0x78) && down <= 0x28 {
         down += down >> 1;
     }
-    if difficulty.level3 {
+    if difficulty.level == 3 {
         if down < 0x1E {
             down *= 5;
         } else if down < 0x3C {
@@ -7583,22 +7597,22 @@ mod tests {
     const HARD: Difficulty = Difficulty {
         hard: true,
         uncensored: false,
-        level3: false,
+        level: 0,
     };
     const ARRANGE: Difficulty = Difficulty {
         hard: false,
         uncensored: true,
-        level3: false,
+        level: 0,
     };
     const ARRANGE_HARD: Difficulty = Difficulty {
         hard: true,
         uncensored: true,
-        level3: false,
+        level: 0,
     };
     const LEVEL3: Difficulty = Difficulty {
         hard: false,
         uncensored: false,
-        level3: true,
+        level: 3,
     };
 
     /// Extreme Battle's level 3, after the half more a bite of 40 or less
