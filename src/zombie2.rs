@@ -1245,8 +1245,14 @@ impl Zombie {
 
     /// `Be_flg |= 0x1062` on a part, with the fall's words written: a part
     /// has one of each, so one already falling starts again from where it
-    /// is, and an arm in the player's hands falls from there.
+    /// is, and an arm in the player's hands falls from there. One a bomb has
+    /// keeps the bomb's flight: the original has `Parts_down` move it as well,
+    /// until the bomb ends.
     fn throw(&mut self, mut thrown: ThrownPart) {
+        let bombed = |other: &ThrownPart| other.part == thrown.part && other.blown.is_some();
+        if thrown.blown.is_none() && self.thrown.iter().any(bombed) {
+            return;
+        }
         let falls = |other: &&mut ThrownPart| {
             other.part == thrown.part && other.blown.is_none() && thrown.blown.is_none()
         };
@@ -1559,13 +1565,6 @@ impl Zombie {
                 continue;
             };
             let drop = match thrown {
-                // A bomb's part keeps the bomb's flight. The original has
-                // `Parts_down` move it as well, until the bomb ends.
-                ScriptThrow::Down(_)
-                    if flying.is_some_and(|at| self.thrown[at].blown.is_some()) =>
-                {
-                    continue;
-                }
                 ScriptThrow::Down(drop) => drop,
                 ScriptThrow::Bomb(bomb) => {
                     // A second bomb writes over the first's words. A drop's
@@ -5941,6 +5940,12 @@ mod tests {
         zombie.script_drops = vec![bomb];
         zombie.take_script_drops(&children, 0, |_| Some(at));
         assert!(zombie.pulled.as_ref().is_some_and(|arm| arm.torn));
+        // And when the hands let go it is still the bomb's.
+        for part in [10, 7] {
+            zombie.let_arm_go(ThrownPart::new(part, at, 0, (0, 50), 0x32, [0; 3]), 0);
+        }
+        let flying: Vec<_> = zombie.thrown.iter().map(|part| part.part).collect();
+        assert_eq!(flying, [7, 10]);
     }
 
     /// The crawler's stomp (`FUN_00453510` at 0x16): the head goes to
