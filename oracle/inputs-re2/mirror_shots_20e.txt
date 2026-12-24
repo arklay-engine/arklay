@@ -1,0 +1,13 @@
+# room 20E: Leon runs in front of the window that reflects the room and fires at it with the handgun (oracle/re2-deviations.md)
+360 up run
+388 left
+404
+420 aim
+440 aim fire
+445 aim
+470 aim fire
+475 aim
+500 aim fire
+505 aim
+530 aim fire
+535 aim

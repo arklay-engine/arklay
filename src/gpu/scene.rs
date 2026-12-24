@@ -30,8 +30,8 @@
 use crate::anim::Mat4x3;
 use crate::model::{PacketMix, Texture8, Tmd};
 use crate::render::{
-    self, ABE_BIT, Camera, EntityLight, EntityMesh, GameplayScene, LightSpace, MirrorPass,
-    apply_matrix_sv, mul_matrix0, re2_light_row, stored_camera_matrix,
+    self, ABE_BIT, Camera, EntityLight, EntityMesh, GameplayScene, LightSpace, apply_matrix_sv,
+    mul_matrix0, re2_light_row, stored_camera_matrix,
 };
 use crate::state::Image;
 
@@ -405,15 +405,16 @@ pub fn pass_range(
 /// The uniform block of one mesh draw through `camera`.
 ///
 /// `space` is where the mesh's corner normals meet its light rows
-/// ([`LightSpace`]). `mirror` hides the joints the mirror probe rejects, on
-/// top of the mesh's own hidden joints, and draws unculled like the
-/// software's reflection.
+/// ([`LightSpace`]). `reflected` is a mirror's draw, with the parts it shows
+/// ([`render::MirrorPass::shown_parts`]) of the mesh's own; the shader culls
+/// none of it, as its winding is turned over: that is the pipeline's
+/// ([`render::MirrorPass::culls`]).
 pub fn draw_uniforms(
     camera: &Camera,
     mesh: &EntityMesh<'_>,
     light: &EntityLight,
     space: LightSpace,
-    mirror: Option<&MirrorPass>,
+    reflected: Option<u32>,
 ) -> DrawUniforms {
     let mut projection = camera_terms(camera);
     // The software's rule (`collect_triangles`): every RE2-lit mesh, and
@@ -429,7 +430,7 @@ pub fn draw_uniforms(
         let joint = mesh.joints.get(index);
         let visible = index < mesh.mesh.objects.len()
             && mesh.joint_visible(index)
-            && joint.is_some_and(|joint| mirror.is_none_or(|mirror| mirror.joint_visible(joint.t)));
+            && reflected.is_none_or(|shown| shown & 1 << index != 0);
         let Some(joint) = joint.filter(|_| visible) else {
             hidden |= 1 << index;
             continue;
@@ -478,7 +479,7 @@ pub fn draw_uniforms(
         ],
         flags: [
             hidden,
-            draw_mode(mesh.blend_weight, mirror.is_none())
+            draw_mode(mesh.blend_weight, reflected.is_none())
                 | if near_clip { DRAW_NEAR_CLIP } else { 0 },
             mesh.texture.width,
             mesh.texture.height,

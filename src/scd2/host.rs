@@ -2275,6 +2275,11 @@ impl Re2State {
         self.tick_esp_move(sca, player);
     }
 
+    /// The mirror the room has now ([`MIRROR_STATUS`]).
+    pub(crate) fn room_mirror(&self) -> Option<Mirror> {
+        self.flag(STATUS_BANK, MIRROR_STATUS).then_some(self.mirror)
+    }
+
     /// The cut on screen, whose view (`DWORD_00988630`) the draw pass tests:
     /// only `Swap_Cbuff` moves it on, after the draw.
     pub(crate) fn drawn_cut(&self) -> usize {
@@ -2293,7 +2298,7 @@ impl Re2State {
     /// (`scd_var_cut`).
     pub(crate) fn draw_effects(&mut self, room: &crate::state::RoomState) {
         let cut = self.drawn_cut();
-        let mirror = self.flag(STATUS_BANK, MIRROR_STATUS).then_some(self.mirror);
+        let mirror = self.room_mirror();
         let camera = (room.cuts.get(usize::from(self.scd_var_cut()))).map(|cut| cut.pos);
         let reflected = |at: [i32; 3]| match (mirror, camera) {
             (Some(mirror), Some(camera)) => crate::esp2::mirror_shows(camera, mirror, at),

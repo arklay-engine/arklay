@@ -27577,6 +27577,31 @@ fn render_frame_on(
         npc_lights.push((entity.pos, matches!(entity.id, 0x0D | 0x12)));
     }
 
+    // RE2's mirror, and the camera `Mirror_matrix_set` reflects: the view of
+    // the script's cut.
+    let re2_mirror = (game.re2.room_mirror())
+        .filter(|_| game.is_re2_room)
+        .map(|mirror| {
+            let cut = room.cuts.get(usize::from(game.re2.scd_var_cut()));
+            let seen = match cut {
+                Some(cut) if !debug_view::unculled() => Camera {
+                    from: cut.pos,
+                    look_at: cut.look_at,
+                    ..camera
+                },
+                // The free camera's eye, when it draws the frame.
+                _ => camera,
+            };
+            (mirror, seen)
+        });
+    let mirror_shows = |at: [i32; 3]| {
+        re2_mirror
+            .as_ref()
+            .is_some_and(|(mirror, seen)| crate::esp2::mirror_shows(seen.from, *mirror, at))
+    };
+    // The parts of each of `models` the mirror shows (`Mirror_trans`).
+    let mut npc_reflected = vec![0; models.len()];
+
     // The characters in RE2's enemy slots, which scripts drive.
     crate::character2::init_for_draw(game, room, pack, npc_models);
     for (slot, character) in game.re2.characters.0.iter().enumerate() {
@@ -27773,6 +27798,13 @@ fn render_frame_on(
             npc_joint_colours.push(crate::render::NO_JOINT_COLOURS);
             npc_weapons.push(None);
             npc_zone_gate.push(true);
+            // A skin is drawn by the body's own function (`pTbefore_func`),
+            // once: only the player's has a pass for the mirror.
+            npc_reflected.push(if mirror_shows(character.body.pos) {
+                !skin_part
+            } else {
+                0
+            });
         }
     }
 
@@ -27988,6 +28020,10 @@ fn render_frame_on(
         });
     }
 
+    // Which of each mesh's parts RE2's mirror shows, for the works alone.
+    let mut reflected = vec![0; meshes.len()];
+    reflected.extend_from_slice(&npc_reflected);
+
     // The NPC joint gates pair with `models`/`npc_joints`/`npc_hidden`, all
     // built together in entity-slot order above; do not re-walk the slots,
     // because a model whose keyframe lookup failed is absent from all three.
@@ -28056,6 +28092,10 @@ fn render_frame_on(
             nearest: false,
         });
     }
+    reflected.resize(meshes.len(), 0);
+    let hung = npc_tongues.iter().map(|tongue| tongue.0);
+    let hung = hung.chain(npc_added.iter().map(|added| added.0));
+    reflected.extend(hung.map(|index| if npc_reflected[index] != 0 { !0 } else { 0 }));
     for (index, tongue, joints) in &npc_tongues {
         let (light_pos, per_joint_light) = npc_lights[*index];
         meshes.push(EntityMesh {
@@ -28292,6 +28332,18 @@ fn render_frame_on(
                 nearest: false,
             });
         }
+    }
+
+    if game.is_re2_room {
+        // `Leon_Jh_move` and `Aida_Jh_move` draw the player's skin through
+        // the mirror wherever the player is.
+        let shown = if mirror_shows(game.entities[0].pos) {
+            !0
+        } else {
+            crate::joint_skin::Skin::of_player(game.re2.pl_id).map_or(0, |skin| skin.part_bit())
+        };
+        reflected.resize(player_from, 0);
+        reflected.resize(meshes.len(), shown);
     }
 
     // The held weapon's mesh draws at the hand joint while the weapon bank
@@ -28548,11 +28600,18 @@ fn render_frame_on(
     page_refs.extend(pages.variants.iter().map(Option::as_ref));
     let hd_refs: Vec<Option<&crate::hires::Replacement>> =
         pages.hd.iter().map(Option::as_ref).collect();
+    // `Mirror_matrix`.
+    let re2_reflected_camera = re2_mirror
+        .as_ref()
+        .map(|(mirror, seen)| seen.mirrored(mirror.axis == 1, i32::from(mirror.at)));
     if game.is_re2_room {
         let depth_bias = re2_effect_depth_bias(game.origin(), room.current_cut);
-        let (re2_quads, re2_pages) = game.re2.effects.quads(&camera, depth_bias, |x, z| {
-            debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(false)
-        });
+        let reflection = (re2_reflected_camera.as_ref())
+            .map(|camera| (camera, &mirror_shows as crate::esp2::Shows));
+        let (re2_quads, re2_pages) =
+            (game.re2.effects).quads(&camera, depth_bias, reflection, |x, z| {
+                debug_view::unculled() || room.in_cut_view(x, z).unwrap_or(false)
+            });
         let first = page_refs.len();
         page_refs.extend(re2_pages.iter().map(|page| re2_images.images.get(page)));
         quads.extend(re2_quads.into_iter().map(|quad| EffectQuad {
@@ -28598,19 +28657,27 @@ fn render_frame_on(
     };
     // The mirror pass runs only while the room script enables it; the reflected
     // camera and per-joint visibility close over the room mirror's geometry.
-    let mirror = game.mirror_enabled().then(|| render::MirrorPass {
-        axis_x: game.mirror_axis_x(),
-        plane: i32::from(game.mirror.plane),
-        extent_min: game.mirror.extent_min,
-        extent_max: game.mirror.extent_max,
-        // The free camera's eye, when it draws the frame.
-        camera_pos: if debug_view::unculled() {
-            camera.from
-        } else {
-            cut.pos
-        },
-        camera: camera.mirrored(game.mirror_axis_x(), i32::from(game.mirror.plane)),
-    });
+    let mirror = match re2_reflected_camera {
+        Some(camera) => Some(render::MirrorPass {
+            camera,
+            shows: render::MirrorShows::Parts(&reflected),
+        }),
+        None => game.mirror_enabled().then(|| render::MirrorPass {
+            camera: camera.mirrored(game.mirror_axis_x(), i32::from(game.mirror.plane)),
+            shows: render::MirrorShows::Joints(render::MirrorSpan {
+                axis_x: game.mirror_axis_x(),
+                plane: i32::from(game.mirror.plane),
+                extent_min: game.mirror.extent_min,
+                extent_max: game.mirror.extent_max,
+                // The free camera's eye, when it draws the frame.
+                camera_pos: if debug_view::unculled() {
+                    camera.from
+                } else {
+                    cut.pos
+                },
+            }),
+        }),
+    };
     shadow_list.extend(player_shadow);
     let display_origin = display_origin(game, shake);
     let render_mode = debug_view::mode();
@@ -55943,6 +56010,102 @@ end
             assert_eq!(middle(leant) > upright, right, "{roll:#x}");
             let side = middle(place(if right { 200 } else { -200 }));
             assert_eq!(side > upright, right, "x is to the right of the screen");
+        }
+    }
+
+    /// `Mirror_trans`: a room with a mirror draws the player a second time
+    /// through the view of the script's cut reflected, while the mirror shows
+    /// where the player is. Ada's skin (part 0) is drawn there wherever she is
+    /// (`Aida_Jh_move`).
+    #[test]
+    fn re2s_mirror_reflects_the_player() {
+        use crate::scd2::host::{MIRROR_STATUS, Mirror, STATUS_BANK};
+        let id = RoomId::parse("1000").unwrap();
+        let mut room = effect_test_room();
+        room.ambient = [4095; 3];
+        room.zones[0].corners = [[-3000, 0], [-3000, 3000], [3000, 3000], [3000, 0]];
+        // The second cut's camera is to the right of the first's.
+        let aside = crate::state::Cut {
+            pos: [1500, 0, 0],
+            look_at: [1500, 0, 1000],
+            ..room.cuts[0].clone()
+        };
+        room.cuts.push(aside);
+        let pack = Pack::from_bytes(PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut shape = synthetic_npc_model().mesh.objects[0].clone();
+        for vertex in &mut shape.vertices {
+            *vertex = vertex.map(|axis| axis / 4);
+        }
+        // The mirror has its back.
+        let backs = shape.prims.iter().cloned().map(|mut prim| {
+            prim.vertices.swap(0, 1);
+            prim
+        });
+        shape.prims = backs.chain(shape.prims.iter().cloned()).collect();
+        // How many columns a player's part `part` alone paints.
+        let columns = |mirror: Option<[i16; 2]>, pl_id: u8, part: usize, script_cut: u8| {
+            let mut player_state = player::spawn(id, &room);
+            player_state.pos = [-600, 0, 1500];
+            let mut assets = synthetic_player_assets();
+            assets.emd = synthetic_npc_model();
+            assets.emd.skeleton = Skeleton {
+                relative: vec![[0; 3]; 15],
+                children: vec![Vec::new(); 15],
+            };
+            assets.emd.keyframes[0].rotations = vec![[0; 3]; 15];
+            assets.emd.mesh.objects = vec![crate::model::TmdObject::default(); 15];
+            assets.emd.mesh.objects[part] = shape.clone();
+            let mut game = game::GameState::new(id, &room);
+            game.is_re2_room = true;
+            game.re2.pl_id = pl_id;
+            game.re2.var_cut = Some(script_cut);
+            game.entities[0].zone_flags = 1;
+            game.entities[0].pos = player_state.pos;
+            if let Some([from, to]) = mirror {
+                game.re2.set_flag(STATUS_BANK, MIRROR_STATUS, 1);
+                game.re2.mirror = Mirror {
+                    axis: 0,
+                    at: 3000,
+                    from,
+                    to,
+                };
+            }
+            let mut framebuffer = Framebuffer::new();
+            render_frame(
+                &mut framebuffer,
+                &pack,
+                id,
+                &room,
+                &player_state,
+                &mut game,
+                Some(&assets),
+                &mut enemy::EntityModelCache::default(),
+                &mut MaskCache::default(),
+                &mut ShadowCache::default(),
+                &mut EffectPageCache::default(),
+            );
+            let pixels = framebuffer.rgba.as_chunks::<4>().0;
+            (0..pixels.len())
+                .filter(|&at| pixels[at][..3] != [0, 0, 0])
+                .map(|at| at % framebuffer.width as usize)
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let glass = Some([-3000, 3000]);
+        let past = Some([2000, 3000]);
+        const ADA: u8 = 0xE;
+        for (pl_id, part) in [(0, 0), (0, 5), (ADA, 0), (ADA, 5)] {
+            let bare = columns(None, pl_id, part, 0);
+            let reflected = columns(glass, pl_id, part, 0);
+            assert!(!bare.is_empty() && reflected.is_superset(&bare));
+            assert!(reflected.len() > bare.len(), "{pl_id:#x}'s part {part}");
+            // The reflection is farther away, so nearer the middle.
+            assert!(reflected.last() > bare.last());
+            // The player isn't where the glass shows.
+            let skin = pl_id == ADA && part == 0;
+            let elsewhere = columns(past, pl_id, part, 0);
+            assert_eq!(elsewhere != bare, skin, "{pl_id:#x}'s part {part}");
+            // The other cut's camera has the player further to the left.
+            assert_ne!(columns(glass, pl_id, part, 1), reflected);
         }
     }
 

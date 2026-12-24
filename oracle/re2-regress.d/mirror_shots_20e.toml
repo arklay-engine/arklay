@@ -1,0 +1,15 @@
+# Room 20E's window, which reflects the room until the licker comes through it (`Mirror_set`): Leon runs up in front of it, turns to it and fires four handgun shots. His reflection, and the smoke's and cases', are what `Mirror_trans` and `Eff_sprt_trans`' second draw show
+[[run]]
+name = "mirror_shots_20e"
+room = "20E"
+sound = false
+ticks = 600
+input = "mirror_shots_20e.txt"
+input_shift = 344
+setup = { pos = [-20500, 0, -16500], angle = 1920, health = 200, rnd = 6114, camera = 3, items = [[0, 2, 18]], equip = 2 }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,esp,spe,zm*,fgscn,fgstat"
+frames = [360, 599]
+frame_stride = 4
+frame_max_mean = 0.09
+expect = "match"
+record = "--warp 20E:-20500:0:-16500:1920:3 --life 200 --equip 2 --give 0:2:18"
