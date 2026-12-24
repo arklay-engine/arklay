@@ -4649,13 +4649,22 @@ pub(crate) mod tests {
         let mut game = GameState::default();
         game.re2.characters.0 = vec![Some(Box::new(body))];
         assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
-        // One drawn at rest before it had run: the same.
-        let mut body = sherry(0);
-        body.id = YOUNG_ID;
-        body.body.pos = [0, -70, 0];
-        body.zombie.get_or_insert_default().keep_draw();
-        game.re2.characters.0 = vec![Some(Box::new(body))];
-        assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
+        // One drawn at rest: where that draw had it, though its first run has
+        // moved it since. A draw goes by one out of play.
+        for (be_flg, neck) in [(1, -70), (0, 0)] {
+            let mut body = sherry(0);
+            body.id = YOUNG_ID;
+            body.body.pos = [0, -70, 0];
+            body.be_flg = be_flg;
+            body.zombie.get_or_insert_default();
+            game.re2.characters.0 = vec![Some(Box::new(body))];
+            game.re2.tick_parts_down(None);
+            let body = game.re2.characters.0[0].as_deref_mut().unwrap();
+            body.be_flg = 1;
+            body.body.pos = [0, -2000, 0];
+            body.zombie.as_mut().unwrap().drawn = vec![at(-2000)];
+            assert_eq!(targets_of(&game.re2)[0].neck_y, neck, "{be_flg}");
+        }
     }
 
     /// A body in a work another has had doesn't have the other's last draw.
@@ -4667,6 +4676,10 @@ pub(crate) mod tests {
         };
         let mut body = drawn_body(0x1F, 8, matrix);
         let zombie = body.zombie.as_mut().unwrap();
+        // Nor that the other's was at rest.
+        zombie.drawn.clear();
+        zombie.keep_draw();
+        zombie.old_drawn = Some([0, -70, 0]);
         zombie.start_parts_again();
         zombie.drawn = vec![Some(matrix); 9];
         let mut game = GameState::default();
@@ -8286,6 +8299,7 @@ pub(crate) mod tests {
             let zombie = enemy.zombie.get_or_insert_default();
             zombie.life = 100;
             if let Some(last) = last {
+                zombie.old_drawn = Some(enemy.body.pos);
                 zombie.drawn = last;
                 zombie.keep_draw();
             }
@@ -8343,8 +8357,7 @@ pub(crate) mod tests {
         }
         // A model without the part: the body's own place, behind the wall.
         assert!(!sees(DOG_ID, 0, Some(vec![clear; 2]), vec![clear; 2]));
-        // Drawn before it had run, as one made in a slot the tick had gone by
-        // is: at rest where it was put, once it has run too.
+        // Drawn with nothing of its own to draw: at rest where that was.
         assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), Vec::new()));
         assert!(!sees(YOUNG_ID, 0, Some(Vec::new()), vec![clear]));
         assert!(sees(YOUNG_ID, 0, Some(vec![clear]), vec![hidden]));

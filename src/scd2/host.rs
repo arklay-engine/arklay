@@ -2399,7 +2399,10 @@ impl Re2State {
             {
                 character.work.neck.position = Some(head);
             }
-            zombie.keep_draw();
+            // The pass goes by a body that is out of play.
+            if character.be_flg & 1 != 0 {
+                zombie.keep_draw();
+            }
         }
     }
 

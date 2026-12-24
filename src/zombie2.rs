@@ -1062,7 +1062,8 @@ pub struct Zombie {
     /// `drawn` as the last draw pass left it, which the player's aim, shots and
     /// bolts read: they come after the bodies have run and before the draw.
     last_draw: Vec<Option<player2::Matrix>>,
-    /// That pass drew it before it had ever run: at rest where it was put.
+    /// That pass had nothing of its own to draw, as it hadn't run or had
+    /// played no clip yet (room 60A's lone vines): it drew the parts at rest.
     drawn_at_rest: bool,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
@@ -1784,13 +1785,14 @@ impl Zombie {
 
     /// A part's `Workm.t` as the player's aim and shots read it, after the
     /// bodies have run and before the draw. Of a body not drawn yet it is 0, as
-    /// the parts' setup leaves it. None if the model doesn't have the part, or
-    /// if the draw had the body at rest, whose part 0 is where the body is (but
-    /// for the model's own offset, 100 up for an embryo).
+    /// the parts' setup leaves it. One drawn at rest has it where the draw had
+    /// the body, without the part's own place on the skeleton: 0 for a vine's
+    /// and a young spider's part 0, 100 up for an embryo's, more for a head.
+    /// None if the model doesn't have the part.
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
         match self.last_draw(part) {
             Some(drawn) => Some(drawn.t),
-            None if self.drawn_at_rest => None,
+            None if self.drawn_at_rest => self.old_drawn,
             None if self.drawn.is_empty() => Some([0; 3]),
             None => self.drawn_part(part).map(|_| [0; 3]),
         }
