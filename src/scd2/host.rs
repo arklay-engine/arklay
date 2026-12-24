@@ -21,6 +21,9 @@ const SAVE_BANKS: usize = 32;
 pub struct Re2State {
     /// `fg_room_enemy`'s low byte: what the room's dogs told each other.
     pub room_enemy: u8,
+    /// `Em30_me_tate` (`0x68961C`): the shots the vines alone have taken.
+    /// A template vine's init clears it, and nothing else does.
+    pub vine_hits: u32,
     /// The flag banks; a bit is `0x80000000 >> (index & 31)` of word
     /// `(index >> 5) & 7`.
     pub banks: [[u32; 8]; BANKS],
@@ -1259,6 +1262,7 @@ impl Default for Re2State {
     fn default() -> Self {
         Self {
             room_enemy: 0,
+            vine_hits: 0,
             banks: {
                 let mut banks = [[0; 8]; BANKS];
                 banks[MASK_BANK..MASK_BANK + MASK_BANKS].fill([u32::MAX; 8]);

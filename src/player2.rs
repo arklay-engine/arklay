@@ -588,6 +588,9 @@ pub struct Work {
     /// composes their `Workm` and their children's, and sends none of their
     /// polygons. G2's body above the cable car is so, but for its arm.
     pub unseen_parts: u32,
+    /// The player's part whose `pSuper` is another work's part: the head in
+    /// G4's claw ([`hang_part`]).
+    pub(crate) hung: Option<crate::zombie2::Hung>,
     /// The parts whose `Attribute` has 2, by bit: `MarniSortEmdGallery` adds
     /// their polygons to the frame (`0x200000`), so a black one doesn't show.
     pub added_parts: u32,
@@ -1776,6 +1779,7 @@ impl Default for Work {
             bank: Bank::Weapon,
             hidden_parts: 0,
             unseen_parts: 0,
+            hung: None,
             added_parts: 0,
             own_view_parts: 0,
             parts_restarted: false,
@@ -2845,6 +2849,29 @@ pub fn move_parts(work: &mut Work, pos: [i32; 3], angle: u16) {
     }
 }
 
+/// `Joint_trans2` of the player with a part [`Work::hung`] on another work's,
+/// whose `Workm` is `on`: the player is drawn before the enemies, so it is the
+/// one that work's last draw left. The part keeps its own turn, and takes the
+/// ones under it along. For after [`move_parts`].
+pub(crate) fn hang_part(work: &mut Work, on: Option<Matrix>) {
+    let (Some(hung), Some(on), Some(at)) = (work.hung, on, work.parts_at) else {
+        return;
+    };
+    let part = usize::from(hung.part);
+    let turn = work.body_rotation(work.parts_angle);
+    let pose = &mut work.parts_pose;
+    let Some(Some(local)) = pose.local.get_mut(part) else {
+        return;
+    };
+    local.t = hung.at;
+    pose.place(turn, at);
+    pose.hang(part, on);
+    work.parts = work.parts_pose.compose(&[]);
+    if part == NECK_JOINT {
+        work.neck.position = work.workm(part).map(|head| head.t);
+    }
+}
+
 /// A driver's warp puts the player at `pos` with their parts, where a
 /// script's `pos_set` leaves the parts for the next draw to move: an aiming
 /// player's planted foot would take the body straight back
@@ -3034,6 +3061,8 @@ pub struct Held<'a> {
     pub holder_aim: u16,
     /// Its id, whose table says what becomes of the player.
     pub holder_id: u8,
+    /// Its slot.
+    pub holder_slot: Option<u8>,
     /// Its `Move_cnt`, which G3's kill starts the player's clip from.
     pub holder_move_cnt: u8,
     /// Where G3's frame grips a knocked-back player, x and z.
@@ -3051,13 +3080,6 @@ pub struct Held<'a> {
     pub die: bool,
     /// The slots a shove threw back.
     pub knocks: u32,
-}
-
-/// How many `Rnd`s a bleeding frame of the player's death by G4's swipe
-/// draws (`0x4a2e1e`): the size and row of the blood at part 8 and at part 0
-/// for arm 0, and of the blood at part 1 for arm 1.
-fn em34_kill_draws(arm: u8) -> usize {
-    if arm == 0 { 4 } else { 2 }
 }
 
 /// A tick of [`player_move`]: the state the original keeps in globals.
@@ -9072,11 +9094,14 @@ impl Mover<'_, '_> {
 
     /// `0x4a2b50`, `em_die_table[0x34]`'s `Routine_1` 0 and 1: killed by
     /// G4's swipe, the `Routine_1` being the arm that struck. The player
-    /// falls on clip 0 of G4's second bank at 0x200, moving by the clip, and
-    /// on each odd frame up to 0x3b bleeds, with four `Rnd`s for arm 0
-    /// (parts 8 and 0) and two for arm 1 (part 1); at the clip's end
-    /// `Routine_2` 2 leaves them lying. The blood itself, the stains, and
-    /// part 8 hung on G4's hand for arm 0 aren't drawn.
+    /// falls on clip 0 of G4's second bank at 0x200, moving by the clip.
+    /// Arm 0 takes the head: part 8 isn't drawn any more, and what bleeds
+    /// off it does so 600 and 300 off G4's part 0x12. The first tick has
+    /// three gushes where the arm struck, and three more down the body for
+    /// arm 1; then each odd frame up to 0x3b bleeds, at part 8 and part 0 for
+    /// arm 0 and at part 1 for arm 1. At the clip's end `Routine_2` 2 leaves
+    /// them lying. The stains (`Be_flg`'s `0x80`) draw nothing, as
+    /// `MarniOut` is empty.
     fn em34_killed(&mut self, held: &mut Held<'_>) {
         let arm = self.work.routine[1];
         if arm == 2 {
@@ -9093,14 +9118,24 @@ impl Mover<'_, '_> {
                 self.work.routine[2] = 1;
                 self.work.damage_cnt |= DAMAGE_LOCK;
                 self.work.neck.flags = 1;
+                self.em34_struck(arm, held.holder_slot);
             }
             1 => {}
             _ => return,
         }
         let count = self.work.move_cnt;
         if count <= 0x3B && count & 1 != 0 {
-            for _ in 0..em34_kill_draws(arm) {
-                held.rnd.draw();
+            let dir = self.player.angle as i16;
+            let mut bleed = |by: u16, size: u16, dir: i16, part: usize, point: [i32; 3]| {
+                let size = u16::from(held.rnd.draw()) * by + size;
+                let row = held.rnd.draw() & 1;
+                self.part_effect(0, row, size, dir, part, point);
+            };
+            if arm == 0 {
+                bleed(4, 0x7D0, 0, NECK_JOINT, [0; 3]);
+                bleed(8, 0x7D0, dir, 0, [0, -600, 0]);
+            } else {
+                bleed(8, 0xFA0, dir, 1, [0; 3]);
             }
         }
         self.work.bank = Bank::Held;
@@ -9109,6 +9144,37 @@ impl Mover<'_, '_> {
             self.work.routine[2] = 2;
         }
         self.add_speed_xz();
+    }
+
+    /// The kill's first tick: a gush (row 0) and two sprays (row 2), the way
+    /// the player faces and back, where the arm has struck. Arm 0 strikes at
+    /// the neck, and the head goes with the claw of `holder`; arm 1 strikes
+    /// the chest, and parts 8, 9 and 12 gush too.
+    fn em34_struck(&mut self, arm: u8, holder: Option<u8>) {
+        let front = self.player.angle as i16;
+        let back = front.wrapping_add(0x800);
+        let neck = self.relative(NECK_JOINT).unwrap_or_default();
+        let (part, gush, spray) = match arm {
+            0 => (0, neck.map(i32::from), neck.map(i32::from)),
+            _ => (1, [0, -300, 0], [0; 3]),
+        };
+        self.part_effect(0, 0, 0x1F40, front, part, gush);
+        self.part_effect(0, 2, 0x1F40, front, part, spray);
+        self.part_effect(0, 2, 0x1F40, back, part, spray);
+        if arm != 0 {
+            for part in [NECK_JOINT, 9, 12] {
+                self.part_effect(0, 0, 0x1F40, front, part, [0; 3]);
+            }
+            return;
+        }
+        self.work.unseen_parts |= 1 << NECK_JOINT;
+        self.work.hung = holder.map(|on_slot| crate::zombie2::Hung {
+            part: NECK_JOINT as u8,
+            on_slot,
+            on_part: 0x12,
+            at: [0, 600, 300],
+            in_play: true,
+        });
     }
 
     /// `0x4a2ec0`, `em_die_table[0x34]`'s `Routine_1` 2: killed in the jaws
@@ -12250,6 +12316,7 @@ mod tests {
             holder_id: crate::zombie2::ALLIGATOR_ID,
             holder_move_cnt: 0,
             holder_grip: None,
+            holder_slot: None,
             work0: [0; 3],
             draw_buffer: 0,
             rnd: &mut rnd,
@@ -12284,6 +12351,7 @@ mod tests {
                 holder_id: 0x10,
                 holder_move_cnt: 0,
                 holder_grip: None,
+                holder_slot: Some(3),
                 work0: [0; 3],
                 draw_buffer: 0,
                 rnd: &mut rnd,
@@ -13212,6 +13280,7 @@ mod tests {
                 holder_id,
                 holder_move_cnt: 0,
                 holder_grip: None,
+                holder_slot: Some(3),
                 work0: places[1],
                 draw_buffer: 0,
                 rnd: &mut *rnd,
@@ -13362,6 +13431,7 @@ mod tests {
             holder_id: 0x10,
             holder_move_cnt: 0,
             holder_grip: None,
+            holder_slot: None,
             work0: [0; 3],
             draw_buffer: 0,
             rnd: &mut rnd,
@@ -13401,6 +13471,7 @@ mod tests {
             holder_id: 0x10,
             holder_move_cnt: 0,
             holder_grip: None,
+            holder_slot: None,
             work0: [0; 3],
             draw_buffer: 0,
             rnd: &mut rnd,
@@ -13453,6 +13524,7 @@ mod tests {
             holder_id: 0x10,
             holder_move_cnt: 0,
             holder_grip: None,
+            holder_slot: None,
             work0: [0; 3],
             draw_buffer: 0,
             rnd: &mut rnd,
@@ -13993,13 +14065,114 @@ mod tests {
             assert_ne!(setup.player.pos, start, "the clip moves them");
             assert_eq!(life, -15);
         }
-        assert_eq!((em34_kill_draws(0), em34_kill_draws(1)), (4, 2));
         // `Routine_1` 2 is the bite's kill, and the ones past it aren't ported.
         let mut setup = Setup::new(0);
         setup.work.routine = [MODE_HELD_DIE, 3, 0, 0];
         let mut life = -15;
         run_held_by(&mut setup, &mut life, g4, |_| true);
         assert_eq!(setup.work.routine, [MODE_HELD_DIE, 3, 0, 0]);
+    }
+
+    /// Where the swipe's kill bleeds: the kind and the row, the size, the way
+    /// and the part of each effect, on its first tick and on frame 1. Arm 0
+    /// takes the head with it.
+    #[test]
+    fn g4s_swipe_bleeds_where_it_struck_and_arm_0_takes_the_head() {
+        let g4 = crate::zombie2::G4_ID;
+        let neck = [-21, -623, 5];
+        let bleed = |arm: u8| {
+            let mut setup = Setup::new(0);
+            (setup.clips, setup.keyframes) = bank(1, 0x44, 7);
+            setup.skeleton.relative = vec![[0; 3]; 15];
+            setup.skeleton.relative[NECK_JOINT] = neck;
+            setup.player.angle = 0x100;
+            setup.work.routine = [MODE_HELD_DIE, arm, 0, 0];
+            let mut calls = Vec::new();
+            for _ in 0..2 {
+                setup.work.parts = vec![Some(Matrix::default()); 15];
+                run_held_by(&mut setup, &mut -15, g4, |_| true);
+                calls.push(
+                    std::mem::take(&mut setup.work.effects)
+                        .iter()
+                        .map(|call| {
+                            let (part, _, point) = call.on.unwrap();
+                            assert_eq!(call.kind, 0);
+                            (call.row, call.dir, part, point)
+                        })
+                        .collect::<Vec<_>>(),
+                );
+            }
+            (setup.work, calls)
+        };
+        let (work, calls) = bleed(1);
+        assert_eq!(
+            calls[0],
+            [
+                (0, 0x100, 1, [0, -300, 0]),
+                (2, 0x100, 1, [0; 3]),
+                (2, 0x900, 1, [0; 3]),
+                (0, 0x100, 8, [0; 3]),
+                (0, 0x100, 9, [0; 3]),
+                (0, 0x100, 12, [0; 3]),
+            ]
+        );
+        assert_eq!((calls[1].len(), calls[1][0].2), (1, 1));
+        assert_eq!((work.unseen_parts, work.hung), (0, None));
+        let (work, calls) = bleed(0);
+        assert_eq!(
+            calls[0],
+            [
+                (0, 0x100, 0, neck),
+                (2, 0x100, 0, neck),
+                (2, 0x900, 0, neck),
+            ]
+        );
+        let places: Vec<_> = calls[1]
+            .iter()
+            .map(|call| (call.1, call.2, call.3))
+            .collect();
+        assert_eq!(places, [(0, 8, [0; 3]), (0x100, 0, [0, -600, 0])]);
+        assert_eq!(work.unseen_parts, 1 << NECK_JOINT);
+        let hung = work.hung.unwrap();
+        assert_eq!((hung.part, hung.on_slot, hung.on_part), (8, 3, 0x12));
+        assert_eq!(hung.at, [0, 600, 300]);
+    }
+
+    /// A part hung on another work's stands there with its own turn, and the
+    /// ones under it with it; the rest stay.
+    #[test]
+    fn a_hung_part_and_those_under_it_leave_the_body() {
+        let quarter = rot_matrix([0, 0x400, 0]);
+        let mut work = Work {
+            parts_pose: PoseTree::chain(4),
+            parts_at: Some([10, 0, 20]),
+            ..Work::default()
+        };
+        let place = |t| {
+            let m = rot_matrix([0; 3]);
+            Some(Matrix { m, t })
+        };
+        work.parts_pose.local[2] = place([0, -5, 0]);
+        work.parts_pose.local[3] = place([0, 0, 7]);
+        let on = Matrix {
+            m: quarter,
+            t: [1000, -500, 0],
+        };
+        hang_part(&mut work, Some(on));
+        assert!(work.parts.is_empty(), "nothing hangs");
+        work.hung = Some(crate::zombie2::Hung {
+            part: 2,
+            on_slot: 0,
+            on_part: 0x12,
+            at: [0, 600, 300],
+            in_play: true,
+        });
+        hang_part(&mut work, Some(on));
+        let at: Vec<_> = work.parts.iter().map(|part| part.unwrap().t).collect();
+        assert_eq!(
+            at,
+            [[10, 0, 20], [10, 0, 20], [1300, 100, 0], [1307, 100, 0]]
+        );
     }
 
     /// `em_die_table[0x34]`'s `Routine_1` 2 (`0x4a2ec0`): killed in the jaws
@@ -14516,6 +14689,7 @@ mod tests {
             holder_id: crate::zombie2::CROW_ID,
             holder_move_cnt: 0,
             holder_grip: None,
+            holder_slot: None,
             work0: [0; 3],
             draw_buffer: 0,
             rnd: &mut rnd,

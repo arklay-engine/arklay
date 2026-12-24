@@ -25771,6 +25771,11 @@ fn tick_room_timed(
         // `Om_trans`, as the frame draws them: an object on a joint composes
         // on this frame's pose, the player's where `Om_move` and `Sce_at`
         // left them.
+        if context.game.re2.player.hung.is_some() {
+            let work = &mut context.game.re2.player;
+            crate::player2::move_parts(work, context.player.pos, context.player.angle);
+            crate::character2::hang_player_part(context.game);
+        }
         store_player_joint_worlds(
             context.game,
             context.player,
@@ -27052,7 +27057,15 @@ fn player_joint_worlds(
     let entity = game.player_matrix(player.pos, player.angle);
     let arithmetic = anim::Arithmetic::of_room(game.is_re2_room);
     let local = arithmetic.joint_locals(skeleton, keyframe);
-    arithmetic.joint_worlds(skeleton, &local, &entity, &game.player_frozen_joints)
+    let mut joints = arithmetic.joint_worlds(skeleton, &local, &entity, &game.player_frozen_joints);
+    let work = &game.re2.player;
+    if game.is_re2_room
+        && let Some(part) = work.hung.map(|hung| usize::from(hung.part))
+        && let Some(at) = work.workm(part)
+    {
+        anim::detach_joint(skeleton, &local, &mut joints, part, at.drawn());
+    }
+    joints
 }
 
 /// The player's `EntityComputeJointWorldMatrices` pass: compose the displayed
@@ -28619,7 +28632,8 @@ fn render_frame_on(
                     || debug_view::unculled()
                     || room.in_cut_view(x, z).unwrap_or(true)
             });
-        let hidden = hidden | game.re2.player.hidden_parts | weapon_slot | unplaced;
+        let off = game.re2.player.hidden_parts | game.re2.player.unseen_parts;
+        let hidden = hidden | off | weapon_slot | unplaced;
         // RE2's parts' colours (`Poly_rgb`), a draw for each as a character's:
         // TO-FU's body ([`crate::player2::tofu_colour`]), or what a script
         // sets (`Parts_set`).

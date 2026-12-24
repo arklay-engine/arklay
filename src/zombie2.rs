@@ -2572,6 +2572,8 @@ pub struct World<'a> {
     /// `Ck_em_id`: how many others of this id are in the room.
     pub same_id: u8,
     pub room_enemy: &'a mut u8,
+    /// `Em30_me_tate` (`0x68961C`): the shots the vines alone have taken.
+    pub vine_hits: &'a mut u32,
     /// Where a script faced the player.
     pub turn_player: Option<u16>,
     pub player: [i32; 3],

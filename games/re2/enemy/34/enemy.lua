@@ -18,6 +18,7 @@
 -- are the fields of the original's work that the engine doesn't read, with
 -- the globals routine 1 keeps at `0x689702`.
 
+local eyes = require("/lib/eyes")
 local spurt = require("/lib/spurt")
 
 local REST <const> = 2 -- `+0x21e`: the ticks before it may attack again.
@@ -80,6 +81,44 @@ local ROOT_Y <const> = 40
 -- Part 0x1a's `+0x98`: how far the neck has turned.
 local NECK_TURN <const> = 41
 local LAST <const> = 41
+-- `Em34_Me` (`0x52a978`): its three eyes' fields (`lib/eyes.lua`), the part
+-- each is on, its polygons there from 0 (triangles and quads), how far it
+-- looks from the middle, and the span and the most of where it looks next.
+-- The second one's quads (`0x689708`) are never set. Part 10 alone has the
+-- second packet.
+local EYES <const> = {
+    {
+        first = LAST + 1,
+        part = 16,
+        triangles = { 46, 54, 58 },
+        quads = { 26, 29, 31, 32, 33, 34, 35, 44, 45, 46, 47, 48, 49, 52 },
+        edges = { 18, -17, 15, -12 },
+        span = 30,
+        most = 15,
+        last = { 5, 0 },
+    },
+    {
+        first = LAST + 1 + eyes.FIELDS,
+        part = 5,
+        triangles = { 0, 24, 28, 33, 40, 41, 42, 43 },
+        quads = {},
+        edges = { 5, -5, 5, -5 },
+        span = 20,
+        most = 10,
+        last = { 0, 5 },
+    },
+    {
+        first = LAST + 1 + 2 * eyes.FIELDS,
+        part = 10,
+        second = true,
+        triangles = { 47, 48, 49, 50, 51, 52, 53, 54, 57, 186, 189, 190 },
+        quads = { 23, 24, 25, 26, 68 },
+        edges = { 18, -17, 15, -12 },
+        span = 30,
+        most = 15,
+        last = { 7, -8 },
+    },
+}
 -- Field 20 is `Ground`, which the engine writes (`e:ground`).
 local GROUND <const> = 20
 
@@ -212,9 +251,9 @@ local function set_shadow(e, half_x, half_z)
     e:set_shadow(half_x, half_z)
 end
 
--- `FUN_0049b920`. The eyes' textures aren't modelled (the engine draws part
--- 0x1a's `Jh_set` skin in the second form); its shadow (`Kage_work9_set`, 1500
--- by 1800 on part 0) is hidden until the drop, for `Type` 0.
+-- `FUN_0049b920`. The engine draws part 0x1a's `Jh_set` skin in the second
+-- form; its shadow (`Kage_work9_set`, 1500 by 1800 on part 0) is hidden until
+-- the drop, for `Type` 0.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
@@ -230,6 +269,9 @@ local function init(e)
         end
     end
     e:set_var(COUNTS, held_pounces)
+    for _, eye in ipairs(EYES) do
+        eyes.reset(e, eye.first, eye.second)
+    end
     e:set_flags(0)
     e:set_life(e:hard_mode() and LIFE_HARD or e:easy() and LIFE_EASY or LIFE)
     e:set_neck_flags(0)
@@ -2489,15 +2531,15 @@ local function neck(e)
     e:set_neck_pitch(tip)
 end
 
--- `Em_34`'s eyes: every 32 frames of the clip, unless `+0x21a`'s 0x800,
--- six `Rnd`s give its three eyes somewhere to look (`FUN_004a40d0`).
--- `Em34_eye` then moves each eye's texture there, which isn't drawn.
-local function eyes(e)
+-- `Em_34`'s eyes: every 32 frames of the clip, unless `+0x21a`'s 0x800, two
+-- `Rnd`s give each somewhere to look (`FUN_004a40d0`), across and then down.
+local function look_about(e)
     if e:move_cnt() & 0x1F ~= 0 or e:flags() & F_EYES_STILL ~= 0 then
         return
     end
-    for _ = 1, 6 do
-        e:rnd()
+    for _, eye in ipairs(EYES) do
+        local across = eye.most - e:rnd() % eye.span
+        eyes.look(e, eye.first, eye.most - e:rnd() % eye.span, across)
     end
 end
 
@@ -2524,6 +2566,9 @@ local function neck_gush(e, x, y, size)
     e:effect(0, row, e:rnd() * 4 + size, dir, 0x1A, x, y, z)
 end
 
+-- The parts that shrink as it dies.
+local SHRINKING <const> = { 0, 1, 2, 3, 5, 6, 7, 9 }
+
 -- `Routine_0` 3 (`FUN_004a1a20`): the death. The last hit bleeds as any on
 -- the second form; a leap under way is played out first (`+0x21a`'s `0x80`
 -- and `0x100`), and the death starts again once it has landed. Then it
@@ -2535,10 +2580,10 @@ end
 -- which nothing here leaves). On clip 0x1c the weight grows by 2 a tick and throbs (`THROB`, every 10 to 41
 -- ticks by a `Rnd`) until it passes 0x13e8, where it lies still. A
 -- level in Extreme Battle (`WORD_0098eb22`) spares it three of the bursts of
--- blood; the shadow's colour
--- (`DWORD_00689714`) colours a shadow the original never shows; the parts' shrinking (`Size_x` of parts 0 to 3, 5 to
--- 7 and 9), the stain on part 10 and the eyes' last look aren't modelled
--- (#1047).
+-- blood. On clip 0x1c `SHRINKING`'s parts lose 8 of their 0x1000 a tick, down
+-- to 0x80. The shadow's colour (`DWORD_00689714`) colours a shadow the
+-- original never shows, and the stain on part 10 (`Be_flg`'s `0x80`) draws
+-- nothing.
 local function death(e, seen)
     local two = e:routine(2)
     e:set_flags(e:flags() | F_WIDE)
@@ -2561,6 +2606,9 @@ local function death(e, seen)
         e:set_neck_flags(e:neck_flags() | 2)
         e:set_be_flg(e:be_flg() | 2)
         e:set_var(ROOT_Y, 0x1000)
+        for _, part in ipairs(SHRINKING) do
+            e:set_part_size(part, 0x1000, 0x1000, 0x1000)
+        end
         two = 1
     end
     if two == 1 then
@@ -2603,6 +2651,12 @@ local function death(e, seen)
             morph_body(e)
         end
     elseif two == 2 then
+        if e:part_size(0) > 0x80 then
+            for _, part in ipairs(SHRINKING) do
+                local x, y, z = e:part_size(part)
+                e:set_part_size(part, x - 8, y - 8, z - 8)
+            end
+        end
         local ticks = e:timer(1)
         if ticks & 7 == 0 then
             gush(e, 0x39D, 8, 0x1000)
@@ -2635,6 +2689,9 @@ local function death(e, seen)
         e:set_var(W_10_REST + 3, weight)
         if weight > 0x13E8 then
             e:set_flags(e:flags() | F_EYES_STILL)
+            for _, eye in ipairs(EYES) do
+                eyes.look(e, eye.first, eye.last[1], eye.last[2])
+            end
             e:set_routine(2, 3)
         end
         morph_body(e)
@@ -2679,6 +2736,9 @@ function update(e)
     spurt.run(e, SPURT, SPURT_N, SPURT_DIR)
     wave(e)
     neck(e)
-    eyes(e)
+    look_about(e)
+    for _, eye in ipairs(EYES) do
+        eyes.move(e, eye.first, eye.part, eye.triangles, eye.quads, eye.edges)
+    end
     e:seq_sound()
 end

@@ -28,7 +28,7 @@ ticks = 2000
 setup = { pos = [-9600, 0, -5400], angle = 0, health = 2000, rnd = 6114, camera = 0 }
 input = "g4_scene_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 1", "zm0.y == 0"]
 frames = [344, 1999]
@@ -48,7 +48,7 @@ ticks = 1560
 setup = { pos = [-9600, 0, -5400], angle = 0, health = 20, rnd = 6114, camera = 0 }
 input = "g4_scene_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 2", "p.hp < 0", "die"]
 frames = [344, 1559]
@@ -70,7 +70,7 @@ ticks = 1707
 setup_script = "g4_magnum_617.lua"
 input = "g4_magnum_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.life < 700", "zm0.r1 == 0", "zm0.type == 1", "zm0.r1 == 3"]
 frames = [344, 1706]
@@ -92,7 +92,7 @@ ticks = 1400
 setup_script = "g4_shotgun_617.lua"
 input = "g4_shotgun_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r0 == 2", "zm0.life < 900"]
 frames = [344, 1399]
@@ -113,7 +113,7 @@ ticks = 2600
 setup_script = "g4_second_617.lua"
 input = "g4_second_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.type == 1", "zm0.r1 == 16", "zm0.r1 == 17", "zm0.r1 == 11", "zm0.r1 == 4", "zm0.r1 == 15", "p.beh == 5", "zm0.r1 == 14", "zm0.r1 == 7"]
 frames = [344, 2599]
@@ -133,7 +133,7 @@ ticks = 2600
 setup_script = "g4_flee_617.lua"
 input = "g4_flee_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.type == 1", "zm0.r1 == 4", "zm0.r1 == 5", "zm0.r1 == 7", "p.hp < 1956"]
 frames = [344, 2599]
@@ -155,7 +155,7 @@ ticks = 2960
 setup_script = "g4_death_617.lua"
 input = "g4_death_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.type == 1", "zm0.life < 0", "zm0.r0 == 3", "zm0.r2 == 2", "cam == 14", "cam == 3"]
 frames = [344, 2959]
@@ -177,7 +177,7 @@ ticks = 2500
 setup_script = "g4_hard_617.lua"
 input = "g4_hard_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.life == 1300", "zm0.life == 1100", "zm0.type == 1", "zm0.r1 == 5", "zm0.r1 == 14", "p.hp < 1500"]
 frames = [344, 2499]
@@ -199,7 +199,7 @@ ticks = 2560
 setup_script = "g4_claire_617.lua"
 input = "g4_claire_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 13", "zm0.life < 700", "zm0.type == 1", "zm0.life < 601", "p.hp < 1900"]
 frames = [344, 2559]
@@ -221,7 +221,7 @@ ticks = 2800
 setup_script = "g4_bite_617.lua"
 input = "g4_second_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 15", "p.beh == 5", "p.hp == 0", "p.beh == 6", "p.hp < 0", "die"]
 frames = [344, 2799]

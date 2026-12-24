@@ -114,6 +114,7 @@ local function init(e)
     if e:kind() & 0xFF == 0 then
         e:set_be_flg(e:be_flg() | 0x80400)
         e:set_kind(e:kind() | KIND_TEMPLATE)
+        e:set_vine_hits(0)
         return
     end
     e:set_var(ALONE, 0)
@@ -654,7 +655,7 @@ end
 -- `0x489b70`: `Routine_1` 4, command 0x45 (the acid): its parts 0x3F2F5F
 -- and row 2's burst at part 0, its clip 5 from a random frame unless it
 -- has fallen, and it shrinks by 0x20 a tick from 0x1000 to 0xA00, where it
--- stops. Its parts' drip at the end isn't drawn.
+-- stops and its parts run down for 30 draws.
 local function melt(e)
     local two = e:routine(2)
     if two == 0 then
@@ -676,6 +677,9 @@ local function melt(e)
     if size < 0xA00 then
         e:set_routine(2, 2)
         size = 0xA00
+        for part = 0, 2 do
+            e:melt_part(part, 0x1E, 0x14, true)
+        end
     end
     shrink(e, size)
     if e:var(FALLEN) == 0 then
@@ -751,10 +755,14 @@ local function main(e)
 end
 
 -- `FUN_00489d40`: a vine alone that a shot "kills" lives on, back in
--- `Routine_1` 9 where it was. `Em30_me_tate`, the hits the vines alone have
--- taken in the room, and `fg_room`'s flag 0x14 that the fifth raises aren't
--- modelled: no enemy's script can keep a count the room's vines share.
+-- `Routine_1` 9 where it was. The fifth shot at any of them raises
+-- `fg_room`'s flag 0x14, and room 60A's `main_01` then shows a message.
 local function shot(e)
+    if e:vine_hits() < 4 then
+        e:set_vine_hits(e:vine_hits() + 1)
+    else
+        e:set_flag(5, 0x14, true)
+    end
     e:set_life(1)
     e:routines(1, 9, e:var(KEPT_TWO), e:var(KEPT_THREE))
     alone(e)

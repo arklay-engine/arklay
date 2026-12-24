@@ -399,6 +399,7 @@ pub fn player_held(
     tick: &player2::Tick<'_>,
 ) {
     let slot = game.re2.player.held_by.unwrap_or(usize::MAX);
+    let holder_slot = u8::try_from(slot).ok();
     let holder = game
         .re2
         .characters
@@ -450,6 +451,7 @@ pub fn player_held(
         holder_angle,
         holder_aim,
         holder_id,
+        holder_slot,
         holder_move_cnt,
         holder_grip,
         work0,
@@ -1292,6 +1294,7 @@ fn run_zombie(
         slot,
         same_id,
         room_enemy: &mut re2.room_enemy,
+        vine_hits: &mut re2.vine_hits,
         turn_player: None,
         pl: &mut re2.player,
         player_angle,
@@ -2470,6 +2473,20 @@ fn hung_on(
         Some(z) => z.drawn.get(part).copied().flatten(),
         None => other.work.parts.get(part).copied().flatten(),
     }
+}
+
+/// The draw of the player with a part hung on an enemy's ([`player2::hang_part`]).
+pub(crate) fn hang_player_part(game: &mut GameState) {
+    let re2 = &mut game.re2;
+    let Some(hung) = re2.player.hung else {
+        return;
+    };
+    let on = re2.characters.0.get(usize::from(hung.on_slot));
+    let on = on.and_then(|on| {
+        let drawn = &on.as_deref()?.work.drawn_parts;
+        *drawn.get(usize::from(hung.on_part))?
+    });
+    player2::hang_part(&mut re2.player, on);
 }
 
 /// Ben's ids, whose `Spl_Sp_Move` is his death in room 301: 0x44 and the

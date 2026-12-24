@@ -1935,6 +1935,11 @@ impl UserData for Api {
             *e.em().world.room_enemy = value as u8;
             Ok(())
         });
+        methods.add_method_mut("vine_hits", |_, e, ()| Ok(*e.em().world.vine_hits));
+        methods.add_method_mut("set_vine_hits", |_, e, value: u32| {
+            *e.em().world.vine_hits = value;
+            Ok(())
+        });
         // `Ck_em_id`, of this one's id.
         methods.add_method_mut("same_id", |_, e, ()| Ok(e.em().world.same_id));
         methods.add_method_mut("take_player_floor", |_, e, ()| {
@@ -2948,11 +2953,13 @@ mod tests {
     }
 
     /// `script` under a `require` that hands it the library `name`, which is
-    /// `library`, as the pack's loader does.
+    /// `library`, as the pack's loader does, and leaves the others to one
+    /// around it.
     fn with_library(script: &str, name: &str, library: &str) -> String {
         format!(
-            "local function require(name)
-                 assert(name == '{name}')
+            "local around = require
+             local function require(name)
+                 if name ~= '{name}' then return around(name) end
                  return (function()
                      {library}
                  end)()
@@ -5103,13 +5110,14 @@ mod tests {
                 assert!(!script.contains(library), "{library} isn't in the sandbox");
             }
             // The pack's `require`, for the scripts that share a library.
+            let mut script = script.to_owned();
             if script.contains("require(\"/lib/spurt\")") {
-                lua.load(with_spurt(script)).exec().unwrap();
-            } else if script.contains("require(\"/lib/eyes\")") {
-                lua.load(with_eyes(script)).exec().unwrap();
-            } else {
-                lua.load(script).exec().unwrap();
+                script = with_spurt(&script);
             }
+            if script.contains("require(\"/lib/eyes\")") {
+                script = with_eyes(&script);
+            }
+            lua.load(script).exec().unwrap();
         }
         let method: mlua::Function = lua
             .load("return function(e, name) return e[name] end")
@@ -16083,13 +16091,15 @@ mod tests {
             let setup = "w.r = { [0] = 7, 0, 0, 0 } w.pool = 5
                  function e:pool() return w.pool end
                  function e:set_pool(pool) w.pool = pool end";
-            let names = ["own_pool", "set_shadow"];
-            let (lua, log) = run(&ivy(), setup, 1, &names);
-            assert_eq!(log, ["own_pool()", "set_shadow_color(4145007)"]);
+            let (lua, log) = run(&ivy(), setup, 1, &["set_shadow"]);
+            assert_eq!(log, ["set_shadow_color(4145007)"]);
             assert_eq!(eval::<i64>(&lua, "return w.pool"), 8);
-            let (lua, log) = run(&ivy(), setup, 200, &names);
-            assert_eq!(log.len(), 2);
+            let (lua, log) = run(&ivy(), setup, 200, &["set_shadow"]);
+            assert_eq!(log.len(), 1);
             assert_eq!(eval::<i64>(&lua, "return w.pool"), 720);
+            // It is the ivy's from the init on, before `Routine_0` 7's first tick.
+            let (_, log) = run(&ivy(), "w.r = { [0] = 0, 0, 0, 0 }", 1, &["own_pool"]);
+            assert_eq!(log, ["own_pool()"]);
         }
 
         /// `FUN_00488a70` gives a vine's part 0 `Be_flg` `0x4000`: the part
@@ -16217,6 +16227,33 @@ mod tests {
             assert_eq!(after(9000, 1 << 30 | 8999), 1);
             assert_eq!(after(9000, 1 << 30 | 9000), 0);
             assert_eq!(after(9000, 2 << 30 | 500), 0);
+        }
+
+        /// `FUN_00489d40`: the vines alone count their shots together, and
+        /// the fifth raises `fg_room`'s flag 0x14; a template vine's init
+        /// (`FUN_00488a70`) starts the count again.
+        #[test]
+        fn the_fifth_shot_at_the_vines_alone_raises_the_rooms_flag() {
+            let hits = |routine: &str, kind: u32, hits: u32| {
+                let setup = format!(
+                    "w.r = {{ {routine} }} w.vars[13] = 1 w.room_enemy = 0 HITS = {hits}
+                     function e:kind() return {kind} end
+                     function e:vine_hits() return HITS end
+                     function e:set_vine_hits(v) HITS = v end"
+                );
+                let (lua, log) = run(vine(), &setup, 1, &["set_flag"]);
+                (eval::<i64>(&lua, "return HITS"), log)
+            };
+            let shot = "[0] = 3, 2, 0, 0";
+            assert_eq!(hits(shot, 0x2020, 0), (1, vec![]));
+            assert_eq!(hits(shot, 0x2020, 3), (4, vec![]));
+            let raised = vec!["set_flag(5,20,true)".to_owned()];
+            assert_eq!(hits(shot, 0x2020, 4), (4, raised));
+            // The flame rounds burn it, and count for nothing.
+            assert_eq!(hits("[0] = 3, 0xA, 0, 0", 0x2020, 4), (4, vec![]));
+            let init = "[0] = 0, 0, 0, 0";
+            assert_eq!(hits(init, 0, 4), (0, vec![]));
+            assert_eq!(hits(init, 0x2020, 4), (4, vec![]));
         }
 
         /// `FUN_0048a010`: a vine's lash that misses the player takes 1 from
@@ -16370,6 +16407,22 @@ mod tests {
                 ]
             );
             assert_eq!(eval::<i64>(&lua, "return w.vars[17]"), 0x1000 - 0x20);
+            // At 0xA00 it stops, and its parts run down where they are.
+            let setup = "w.r = { [0] = 2, 4, 1, 0 } w.vars[17] = 0xA20
+                         function e:kind() return 0x6003 end";
+            let (lua, log) = run(vine(), setup, 3, &["melt_part"]);
+            assert_eq!(
+                log,
+                [
+                    "melt_part(0,30,20,true)",
+                    "melt_part(1,30,20,true)",
+                    "melt_part(2,30,20,true)",
+                ]
+            );
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.r[2], w.vars[17]"),
+                (2, 0xA00)
+            );
         }
 
         /// State 9's breath (`FUN_004868d0`) reaches the draw: `Size` up by 4
@@ -17420,11 +17473,15 @@ mod tests {
             function e:set_sce_free(i, v) FREE = v end
             function e:rot_apply(ax, ay, az, x, y, z) return x, y, z end
             function e:restore_routine() w.r = { [0] = LAST_R[1], LAST_R[2], LAST_R[3], LAST_R[4] } end
+            function e:shift_texture(part, triangles, quads, u, v)
+                local call = table.concat({ part, #triangles, #quads, u, v }, ',')
+                LOG[#LOG + 1] = 'shift_texture(' .. call .. ')'
+            end
         ";
 
         fn g4(setup: &str, ticks: usize, names: &[&str]) -> (mlua::Lua, Vec<String>) {
             run(
-                &super::with_spurt(SCRIPT),
+                &super::with_eyes(&super::with_spurt(SCRIPT)),
                 &format!("{WORLD} {setup}"),
                 ticks,
                 names,
@@ -17619,6 +17676,27 @@ mod tests {
             assert_eq!(drawn("MOVE_CNT = 32"), 8);
             assert_eq!(drawn("MOVE_CNT = 0"), 8);
             assert_eq!(drawn("MOVE_CNT = 32 FLAGS = 0x800"), 2);
+            // Each eye's two: across, then down.
+            let looks = "w.r = { [0] = 1, 13, 0, 0 } MOVE_CNT = 32
+                         w.vars[52], w.vars[63], w.vars[74] = 1, 1, 0
+                         w.draws = { 0, 0, 1, 32, 25, 3, 29, 60, 0, 0, 1, 32, 25, 3, 29, 60 }";
+            let (lua, log) = g4(looks, 1, &["shift_texture"]);
+            let to: Vec<i64> = eval(
+                &lua,
+                "return { w.vars[44], w.vars[45], w.vars[55], w.vars[56], w.vars[66], w.vars[67] }",
+            );
+            assert_eq!(to, [13, 14, 7, 5, 15, -14]);
+            // They start that way at once; part 10's second packet waits for its first draw.
+            assert_eq!(
+                log,
+                [
+                    "shift_texture(16,3,14,1,1)",
+                    "shift_texture(5,8,0,1,1)",
+                    "shift_texture(10,12,5,0,0)",
+                ]
+            );
+            let (_, log) = g4(looks, 2, &["shift_texture(10"]);
+            assert_eq!(log[1], "shift_texture(10,12,5,-2,2)");
         }
 
         /// `FUN_004a3f30`: the neck keeps its turn, and is drawn with it in
@@ -19477,6 +19555,10 @@ mod tests {
             // The magnums start the spurt, as on any hit.
             let (lua, _) = second("w.r = { [0] = 3, 6, 0, 0 } w.life = -20", 1, &[]);
             assert_ne!(eval::<i64>(&lua, "return w.vars[3] or 0"), 0);
+            // The parts that will shrink are whole.
+            let whole = "return { #w.sizes, w.sizes[0][1], w.sizes[4] and 1 or 0, w.sizes[9][3] }";
+            let sizes: Vec<i64> = eval(&lua, whole);
+            assert_eq!(sizes[1..], [0x1000, 0, 0x1000]);
             // The knife's is silent, and the scene's bits that are up stay up.
             let (lua, log) = second("w.r = { [0] = 3, 1, 0, 0 } FREE = 0x18", 1, &["sound"]);
             assert!(log.is_empty(), "{log:?}");
@@ -19666,7 +19748,35 @@ mod tests {
             assert_eq!(state[2], 0x802 - 0x28);
             let (state, _) = lie("w.timers[3] = 0 w.timers[2] = 7 w.draws = { 0, 0, 0x3F }");
             assert_eq!(state[..7], [2, 3, 0x802, 0x810, 6, 0, 0x29]);
-            // Spent.
+            // Eight parts shrink, down to 0x80.
+            let shrunk = |size: i64| -> Vec<i64> {
+                let setup = format!(
+                    "w.r = {{ [0] = 3, 6, 2, 0 }} w.timers = {{ [0] = 0, 5, 0, 5 }}
+                     for part = 0, 10 do w.sizes[part] = {{ {size}, 0x900, 0xA00 }} end"
+                );
+                let (lua, _) = second(&setup, 1, &[]);
+                eval(
+                    &lua,
+                    "local all = {} for part = 0, 10 do all[#all + 1] = w.sizes[part][1] end
+                     all[#all + 1] = w.sizes[7][2] all[#all + 1] = w.sizes[7][3] return all",
+                )
+            };
+            let mut less = vec![0xFF8; 11];
+            (less[4], less[8], less[10]) = (0x1000, 0x1000, 0x1000);
+            less.extend([0x8F8, 0x9F8]);
+            assert_eq!(shrunk(0x1000), less);
+            assert_eq!(shrunk(0x80)[0], 0x80);
+            // Spent, and its eyes look aside for good.
+            let (lua, _) = second(
+                "w.r = { [0] = 3, 6, 2, 0 } w.timers = { [0] = 0, 5, 0, 5 } w.vars[32] = 0x13E7",
+                1,
+                &[],
+            );
+            let to: Vec<i64> = eval(
+                &lua,
+                "return { w.vars[44], w.vars[45], w.vars[55], w.vars[56], w.vars[66], w.vars[67] }",
+            );
+            assert_eq!(to, [5, 0, 0, 5, 7, -8]);
             let (state, _) = lie("w.vars[32] = 0x13E6");
             assert_eq!((state[0], state[7]), (2, 0x40));
             let (state, _) = lie("w.vars[32] = 0x13E7");
