@@ -5097,12 +5097,15 @@ def record_reference(run: dict, args, refs: Path, manifest: dict[str, dict], gam
         print(f"{name}: the record failed (exit {code}, see {log}); the stored reference is as it was")
         return code
     trace = stage / "ref.trace"
+    # In pieces: a whole game's trace is 400 MB.
+    with open(trace, "rb") as handle:
+        trace_md5 = hashlib.file_digest(handle, "md5").hexdigest()
     meta = [
         f"name: {name}",
         f"recorded: {datetime.date.today().isoformat()}",
         f"input: {record_input}",
         f"input_sha256: {input_digest(input_file)}",
-        f"trace_md5: {hashlib.md5(trace.read_bytes()).hexdigest()}",
+        f"trace_md5: {trace_md5}",
         "command: " + " ".join(shlex.quote(part) for part in shown),
     ]
     if followed:
