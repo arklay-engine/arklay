@@ -432,7 +432,8 @@ pub struct Re2State {
     /// ([`SeVol`]).
     pub se_vol: SeVol,
     /// The run's speaker mode is MONO (`SpeakerConfig` 1): `Snd_se_3D`
-    /// hears a sound by its whole distance, with no pan.
+    /// hears a sound by its whole distance, with no pan, and `SsCreateBuffer`
+    /// makes a buffer of one channel. [`Self::set_mono`] sets it.
     pub mono: bool,
 }
 
@@ -1378,6 +1379,13 @@ impl Default for Re2State {
 }
 
 impl Re2State {
+    /// The option screen's speaker mode, for what is loaded and panned from
+    /// here on.
+    pub fn set_mono(&mut self, mono: bool) {
+        self.mono = mono;
+        self.music.one_speaker = mono;
+    }
+
     /// How many of play's 30ths of a second this frame lasts, once its tasks
     /// have set its rate, where [`Self::clock_steps`] is the last one's.
     pub fn frame_steps(&self) -> u8 {

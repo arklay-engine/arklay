@@ -6642,11 +6642,12 @@ impl GameSession {
             return false;
         }
         let started = self.game.re2.music.ss_init2();
+        self.re2_sounds.mono = self.game.re2.mono;
         let Some(mixer) = self.music.as_mut() else {
             return true;
         };
-        for index in 0..crate::bgm2::CHANNELS {
-            mixer.set_bgm_channel_summed(index, false);
+        for (index, channel) in self.game.re2.music.channels.iter().enumerate() {
+            mixer.set_bgm_channel_summed(index, channel.mono);
         }
         let groups: [&[usize]; 3] = [&[0, 1, 2], &[3], &[4]];
         for (sequence, channels) in groups.into_iter().enumerate() {
@@ -10452,6 +10453,7 @@ impl GameSession {
                 &session.door,
                 session.transition.stepper(),
                 effect,
+                self.game.re2.mono,
             );
         }
         for message in session.transition.stepper_mut().take_messages() {
@@ -12651,8 +12653,10 @@ impl GameSession {
     }
 
     /// Open the audio device and load the room's BGM banks, if not already
-    /// open. A missing device logs a warning and leaves the engine silent.
-    fn start_audio(&mut self, pack: &Pack) {
+    /// open, for the run's speaker mode (`mono`). A missing device logs a
+    /// warning and leaves the engine silent.
+    fn start_audio(&mut self, pack: &Pack, mono: bool) {
+        self.game.re2.set_mono(mono);
         if self.music.is_none() {
             self.music = Mixer::open();
             if self.music.is_none() {
@@ -13950,6 +13954,7 @@ impl App {
         if self.ui_music.is_none() {
             self.ui_music = Mixer::open();
         }
+        let one_speaker = self.screen_sound[0] == 1;
         let App {
             pack,
             ui_music,
@@ -13960,12 +13965,14 @@ impl App {
         let Some(mixer) = ui_music.as_mut() else {
             return rest;
         };
+        mixer.set_own_mono();
         for cue in music {
             match cue {
                 Voice { player, line } => {
                     let stem = format!("voice/{player}/00_{line:02x}");
                     if let Some(wav) = ui_sfx_cache.load_stem(pack, stem) {
                         let level = crate::scd2::host::xa_millibels(PROLOGUE_VOICE_LEVEL);
+                        let wav = wav.loaded(one_speaker);
                         mixer.play_voice(wav, sfx::volume_gain(level), 0.0);
                     }
                 }
@@ -13984,7 +13991,7 @@ impl App {
                         if let Some(wav) = stem.and_then(|stem| ui_sfx_cache.load_stem(pack, stem))
                         {
                             mixer.load_bgm_channel(channel, wav, true);
-                            let mono = crate::bgm2::main_mono(id, channel);
+                            let mono = one_speaker || crate::bgm2::main_mono(id, channel);
                             mixer.set_bgm_channel_summed(channel, mono);
                             mixer.set_bgm_channel_kind(channel, crate::music::TrackKind::Music);
                             mixer.set_bgm_channel_volume(channel, screen_music_gain());
@@ -14765,7 +14772,7 @@ impl App {
             session.game.re2.volumes = Some(self.screen_volumes);
         }
         if self.audio {
-            session.start_audio(&self.pack);
+            session.start_audio(&self.pack, self.screen_sound[0] == 1);
         }
         self.mode = Mode::Play(session);
     }
@@ -15690,7 +15697,7 @@ impl App {
             // The run's speaker mode, which `Snd_se_3D` reads, and which
             // the option screen from play shows.
             session.screen_sound = *screen_sound;
-            session.game.re2.mono = screen_sound[0] == 1;
+            session.game.re2.set_mono(screen_sound[0] == 1);
             if !session.transition_finished {
                 if session.transition.is_some() {
                     // The original's `room_transition_load` blocks the gameplay
@@ -16989,7 +16996,7 @@ fn run_game_trace(app: &mut App, options: &trace::TraceOptions<'_>) -> Result<()
         }
         if options.sound_wav.is_some() {
             session.music = Some(Mixer::capture());
-            session.start_audio(&app.pack);
+            session.start_audio(&app.pack, app.screen_sound[0] == 1);
         }
     }
     let mut writer = trace::TraceWriter::create(path)?;
@@ -19125,6 +19132,7 @@ fn simulate_door_with(
                 &session.door,
                 session.transition.stepper(),
                 effect,
+                game.re2.mono,
             );
         }
         for message in session.transition.stepper_mut().take_messages() {
@@ -20362,7 +20370,8 @@ fn door_animation_sfx_name(record: &game::Door, effect: door::vm::Sfx) -> Option
     sfx::room_sfx(usize::from(record.sfx), usize::from(effect.id))
 }
 
-/// Turn one `.dor` `SFX` op into a mixer voice.
+/// Turn one `.dor` `SFX` op into a mixer voice, an RE 2 door's by the
+/// speakers' mode (`mono`): its bank is loaded as the door begins.
 fn play_door_animation_sfx(
     music: &mut Option<Mixer>,
     cache: &mut SfxCache,
@@ -20370,9 +20379,11 @@ fn play_door_animation_sfx(
     record: &game::Door,
     animation: &DoorAnimation,
     effect: door::vm::Sfx,
+    mono: bool,
 ) {
     if let Some((wav, gain, pan)) = animation.re2_sound(effect) {
         if let Some(mixer) = music.as_mut() {
+            let wav = wav.loaded(mono);
             mixer.play_sfx_on_bank(sfx_bank_key(0, effect.id), wav, gain, pan);
         }
         return;
@@ -20517,6 +20528,9 @@ struct Re2Sounds {
     /// were loaded for.
     loaded: Option<(RoomId, u8, u8, u8, Option<u8>)>,
     banks: crate::se2::Banks,
+    /// The room's bank was loaded with the speakers on MONO: of the banks'
+    /// sounds only a room's footsteps have stereo files.
+    mono: bool,
     /// The room's PlayStation VAB, for a room without a PC bank.
     vab: Option<door2::vab::Vab>,
     /// This tick's `SsPlay`s, for the trace: `(type, index, volume, pan)`,
@@ -20613,7 +20627,8 @@ impl Re2Sounds {
         slot: u8,
     ) -> Option<audio::Wav> {
         if let Some(stem) = self.banks.stem(kind, slot) {
-            return cache.load_stem(pack, stem.to_string());
+            let wav = cache.load_stem(pack, stem.to_string())?;
+            return Some(wav.loaded(self.mono));
         }
         if kind != crate::se2::Kind::Room {
             return None;
@@ -20674,11 +20689,13 @@ fn play_re2_sounds(
     // `Snd_room_load`'s `SsUnloadGroup`s release the last room's buffers and
     // its enemies', on every load, one of the same room too: what still
     // played of them stops, a loop `Snd_se_on` started with them.
-    if std::mem::take(&mut game.re2.release_room_sounds)
-        && let Some(mixer) = music.as_mut()
-    {
+    let load = std::mem::take(&mut game.re2.release_room_sounds);
+    if load && let Some(mixer) = music.as_mut() {
         mixer.stop_sfx_table(Kind::Room.index() as u8);
         mixer.stop_sfx_table(Kind::Enemy.index() as u8);
+    }
+    if load {
+        sounds.mono = game.re2.mono;
     }
     let cut_index = cut;
     let Some(cut) = room.cuts.get(cut) else {
@@ -22672,6 +22689,7 @@ fn tick_voice(
                 let pan = sfx::pan_from_raw(request.pan);
                 cache.silent_ticks = voice_line_ticks(&wav);
                 cache.silent = false;
+                let wav = wav.loaded(game.is_re2_room && game.re2.mono);
                 mixer.play_voice(wav, gain, pan);
                 cache.active = true;
                 game.set_voice_playing();
@@ -43850,6 +43868,58 @@ proc main_00 { evt_end(0); }",
         for index in 0..crate::bgm2::CHANNELS {
             assert_eq!(state.bgm_channel_summed(index), Some(false), "{index}");
         }
+    }
+
+    /// Room 200's footsteps are stereo files: under MONO they play as the sum
+    /// of their channels, by the mode the room's bank was loaded under
+    /// (`mono_200`, `mono_option_200`).
+    #[test]
+    fn re2_a_rooms_stereo_sound_takes_the_speakers_mode_its_bank_loads_under() {
+        let mut wav = voice_wav_bytes(&[1000; 256]);
+        wav[22] = 2;
+        wav[32] = 4;
+        let dir = TempDir::new();
+        let sounds = [("sound/room/200/17.wav", wav)];
+        let (pack, a, _) = two_room_door_pack_with(&dir, &sounds);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.id = RoomId::parse("2000").unwrap();
+        session.loaded.id = session.game.id;
+        session.music = Some(Mixer::capture());
+        let step = |session: &mut GameSession| {
+            let id = crate::se2::SoundId::decode(0x0217_0000).unwrap();
+            let request = crate::scd2::host::SoundRequest::new(id, [0; 3]);
+            session.game.re2.sounds.push(request);
+            session.re2_sounds.played.clear();
+            play_re2_sounds(
+                &mut session.music,
+                &mut session.sfx_cache,
+                &mut session.re2_sounds,
+                &pack,
+                &session.loaded,
+                &mut session.game,
+                &mut session.player,
+                0,
+            );
+            let level = session.re2_sounds.played[0].2 as u8;
+            let mixer = session.music.as_mut().unwrap();
+            mixer.take_captured();
+            mixer.capture_frames(256, session.game.re2.mono);
+            let out = mixer.take_captured().unwrap();
+            let sample = f32::from(i16::from_le_bytes([out[0], out[1]]));
+            (sample / crate::se2::volume_gain(level) / 100.0).round() as i32 * 100
+        };
+        session.game.re2.release_room_sounds = true;
+        assert_eq!(step(&mut session), 1000, "two alike in STEREO");
+        session.game.re2.set_mono(true);
+        assert_eq!(step(&mut session), 1000, "the bank is loaded");
+        session.game.re2.release_room_sounds = true;
+        assert_eq!(step(&mut session), 2000);
+        session.game.re2.set_mono(false);
+        assert_eq!(step(&mut session), 2000, "the bank is loaded");
+        // A film's end loads it again.
+        session.re2_sound_init();
+        assert_eq!(step(&mut session), 1000);
     }
 
     /// `Snd_se_on`'s cases for room 601, the turntable's ride

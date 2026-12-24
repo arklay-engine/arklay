@@ -1,0 +1,19 @@
+# room 200's landing: a walk, then the option screen from play, SOUND, the speakers from STEREO to MONO under the music, out again, and a walk on the footsteps that were loaded in stereo (oracle/re2.md, "The option screen")
+560 up
+590
+600 option
+604
+645 down
+649
+665 down
+669
+685 confirm
+689
+715 left
+719
+780 cancel
+784
+815 cancel
+819
+890 up
+950

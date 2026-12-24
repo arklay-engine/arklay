@@ -112,9 +112,9 @@ pub fn set_volumes(volumes: Volumes) {
 /// [`set_mono`].
 static MONO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Mix for one speaker from the next update, or for two again: as the
-/// original's MONO does, every pan is centred (`SsSetPan` takes 0 under it)
-/// and the two channels are mixed down into both.
+/// Mix for one speaker from the next update, or for two again: every pan is
+/// centred and the two channels are mixed down into both. RE 2's own MONO
+/// goes by each sound's load ([`Mixer::set_own_mono`]).
 pub fn set_mono(mono: bool) {
     MONO.store(mono, Ordering::Relaxed);
 }
@@ -158,6 +158,33 @@ pub struct Wav {
 }
 
 impl Wav {
+    /// The sound as `SsCreateBuffer` (`0x435930`) makes its buffer: with the
+    /// speakers on MONO (`mono`) in one channel, a two-channel file's two
+    /// added and held to 16 bits.
+    pub fn loaded(self, mono: bool) -> Wav {
+        if !mono || self.channels != 2 {
+            return self;
+        }
+        let data = match self.format {
+            WavFormat::U8 => (self.data.as_chunks::<2>().0.iter())
+                .map(|&[left, right]| {
+                    (i16::from(left) + i16::from(right) - 128).clamp(0, 255) as u8
+                })
+                .collect(),
+            WavFormat::S16Le => (self.data.as_chunks::<4>().0.iter())
+                .flat_map(|&[a, b, c, d]| {
+                    let (left, right) = (i16::from_le_bytes([a, b]), i16::from_le_bytes([c, d]));
+                    left.saturating_add(right).to_le_bytes()
+                })
+                .collect(),
+        };
+        Wav {
+            channels: 1,
+            data,
+            ..self
+        }
+    }
+
     /// How many sample frames it holds.
     pub fn frame_count(&self) -> usize {
         let sample = match self.format {
@@ -668,6 +695,9 @@ pub(crate) struct MixState {
     volumes: Volumes,
     /// The speakers' mode as of the last update ([`set_mono`]).
     mono: bool,
+    /// The sounds are RE 2's, whose MONO is made at each load
+    /// ([`Wav::loaded`]) and each `SsSetPan`: the mix isn't folded.
+    own_mono: bool,
     /// The DirectSound volume and pan each one-shot bank holds. A
     /// `Play3DSnd` or `PlayEntitySnd` sets the volume, a `Snd_em` the pan, a
     /// fade steps the volume, and every cue plays at whatever the bank holds
@@ -692,6 +722,7 @@ impl MixState {
             paused_voice: false,
             volumes: Volumes::default(),
             mono: false,
+            own_mono: false,
             banks: HashMap::new(),
             bank_loads: [0; 4],
         }
@@ -1169,7 +1200,7 @@ impl MixState {
     /// still renders the film.
     pub(crate) fn render(&mut self, frames: usize, out: &mut Vec<u8>) {
         let volumes = self.volumes;
-        let mono = self.mono;
+        let mono = self.mono && !self.own_mono;
         // Under MONO every pan is centred.
         let pan_gains = |pan: f32| if mono { (1.0, 1.0) } else { pan_gains(pan) };
         for _ in 0..frames {
@@ -1413,9 +1444,16 @@ impl Mixer {
         self.resume();
     }
 
+    /// The sounds are RE 2's: what is loaded under MONO is in one channel and
+    /// what is panned under it centred, and nothing else of the mix changes
+    /// with the mode, so a sound from before a change plays as it did.
+    pub fn set_own_mono(&mut self) {
+        self.state.own_mono = true;
+    }
+
     /// Whether BGM channel `index`'s stereo track plays as one channel, the
     /// sum of its two, as RE 2 loads some of its mains
-    /// ([`crate::bgm2::main_mono`]).
+    /// ([`crate::bgm2::main_mono`]) and all its music under MONO.
     pub fn set_bgm_channel_summed(&mut self, index: usize, summed: bool) {
         self.state.set_bgm_channel_summed(index, summed);
     }
@@ -2034,6 +2072,25 @@ mod tests {
     fn mixer_upsamples_u8_to_s16() {
         let wav = parse_wav(&wav_bytes(WavFormat::U8, 1, 22050, &[0, 128, 255])).unwrap();
         assert_eq!(to_mono(&wav).unwrap(), vec![-32768, 0, 32512]);
+    }
+
+    /// `SsCreateBuffer`'s converter under MONO: two channels are added and
+    /// held to their width; one channel, and any file in STEREO, is as it was.
+    #[test]
+    fn a_sound_loaded_under_mono_has_its_channels_added() {
+        let wav = |format, channels, data: &[u8]| {
+            parse_wav(&wav_bytes(format, channels, 22050, data)).unwrap()
+        };
+        let data = s16_bytes(&[1000, 3000, -1000, -3000, 30000, 10000, -30000, -10000]);
+        let stereo = wav(WavFormat::S16Le, 2, &data);
+        let summed = stereo.clone().loaded(true);
+        assert_eq!((summed.channels, summed.frame_count()), (1, 4));
+        assert_eq!(to_mono(&summed).unwrap(), [4000, -4000, 32767, -32768]);
+        assert_eq!(stereo.clone().loaded(false), stereo);
+        let mono = wav(WavFormat::S16Le, 1, &data);
+        assert_eq!(mono.clone().loaded(true), mono);
+        let bytes = wav(WavFormat::U8, 2, &[128, 130, 100, 120, 250, 200, 5, 10]);
+        assert_eq!(bytes.loaded(true).data, [130, 92, 255, 0]);
     }
 
     #[test]

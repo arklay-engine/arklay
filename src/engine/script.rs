@@ -1914,8 +1914,16 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                 let voice_ticks: Option<Vec<u32>> = options.get("voice_ticks")?;
                 let sound_wav: Option<String> = options.get("sound_wav")?;
                 let film_pads: Option<Vec<u32>> = options.get("film_pads")?;
+                let mono: Option<bool> = options.get("mono")?;
                 options.finish()?;
                 driver.close_trace().map_err(engine_error)?;
+                if let Some(mono) = mono {
+                    let app = driver.app()?;
+                    app.screen_sound[0] = if mono { 1 } else { 2 };
+                    if let Mode::Play(session) = &mut app.mode {
+                        session.game.re2.set_mono(mono);
+                    }
+                }
                 let screen = driver
                     .app
                     .as_ref()
@@ -1954,7 +1962,7 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                     session.sound_device |= sound.unwrap_or(false);
                     if sound_wav.is_some() {
                         session.music = Some(Mixer::capture());
-                        session.start_audio(&app.pack);
+                        session.start_audio(&app.pack, app.screen_sound[0] == 1);
                     }
                 }
                 let writer = if screen {
@@ -2458,7 +2466,7 @@ mod tests {
             unreachable!();
         };
         session.music = Some(Mixer::capture());
-        session.start_audio(&app.pack);
+        session.start_audio(&app.pack, app.screen_sound[0] == 1);
         driver.trace = Some(trace(&dir, false, Some("run.wav")));
         for _ in 0..3 {
             driver.tick().unwrap();
