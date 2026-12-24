@@ -7180,8 +7180,8 @@ pub(crate) mod tests {
         oba_ck_em2_unmoved(&mut game, &mut player);
         assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
         assert_eq!(game.re2.player.atd, None);
-        // The draw probes their shadow's ground all the same, but not again
-        // when a script gives the `Type` after the player's own move.
+        // The draw probes their shadow's ground all the same, but a tick whose
+        // own move has probed it already (`oba_ran`) doesn't do it again.
         assert_eq!(game.re2.player.kage_probe, Some(part0.t));
         game.re2.player.root = Some(player2::Matrix::default());
         game.re2.player.oba_ran = true;
