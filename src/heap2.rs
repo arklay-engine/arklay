@@ -249,7 +249,8 @@ pub struct Held {
     pub model_type: u8,
     /// `Dest`, which neither `Sce_em_set` nor the zombies' inits set.
     pub dest: Option<[i16; 2]>,
-    /// `Spd_x`, `Spd_y` and `Spd_z`, which a licker and a character keep until their first move.
+    /// `Spd_x`, `Spd_y` and `Spd_z`, which a zombie, a licker, a character and a few others keep
+    /// until their first move (an embryo only the last two).
     pub spd: Option<[i16; 3]>,
     /// `D_life_u`, which nothing writes for a character until a hit but the
     /// inits of five ids (`Spl_in41`, `Spl_in45` and `Spl_in5a`).
