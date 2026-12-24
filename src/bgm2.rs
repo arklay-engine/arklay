@@ -860,8 +860,8 @@ impl Music {
     }
 
     /// One frame of `Snd_se_call`'s fades, which count frames at any rate.
-    /// The buffers play by the clock, `steps` of play's ticks since the last
-    /// frame ([`crate::scd2::host::Re2State::clock_steps`]).
+    /// The buffers play by the clock, `steps` of play's ticks in this frame
+    /// ([`crate::scd2::host::Re2State::frame_steps`]).
     pub fn tick_frame(&mut self, steps: u8) {
         if let Some((word, system)) = self.ck_next.take() {
             self.leave_room(word, system);
