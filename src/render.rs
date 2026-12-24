@@ -2243,6 +2243,32 @@ impl Framebuffer {
         cull: bool,
         slots: Slots,
     ) {
+        self.draw_character_shaped(
+            model,
+            &model.mesh,
+            joints,
+            camera,
+            offset,
+            shade,
+            cull,
+            slots,
+        );
+    }
+
+    /// [`Framebuffer::draw_character_shaded`] with `mesh`, the model's own
+    /// with some of its vertices moved, in its place.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_character_shaped(
+        &mut self,
+        model: &std::sync::Arc<crate::model::Emd>,
+        mesh: &Tmd,
+        joints: &[anim::Mat4x3],
+        camera: &Camera,
+        offset: [i32; 2],
+        shade: &CharacterShade,
+        cull: bool,
+        slots: Slots,
+    ) {
         // Play's path, under lights of RE 2's kind that a flat colour
         // replaces.
         let dark = Light {
@@ -2261,8 +2287,8 @@ impl Framebuffer {
             CharacterShade::Lit { light, modulate } => (*light, None, Some(*modulate)),
         };
         let mut parts: Vec<(u32, usize, Vec<Triangle>)> = Vec::new();
-        for (index, (object, joint)) in model.mesh.objects.iter().zip(joints).enumerate() {
-            let slot = (ref_composed(camera, joint).1[2].max(0) >> 4) as u32;
+        for (index, (object, joint)) in mesh.objects.iter().zip(joints).enumerate() {
+            let slot = (view_z(camera, joint).max(0) >> 4) as u32;
             if let Slots::Parts(range) = &slots
                 && !range.contains(&slot)
             {
@@ -6355,6 +6381,11 @@ fn ref_composed(camera: &Camera, joint: &anim::Mat4x3) -> ([[i16; 3]; 3], [i32; 
     let moved = apply_matrix_lv(&view, joint.t);
     let translation = std::array::from_fn(|axis| moved[axis].wrapping_add(view_t[axis]));
     (rotation, translation)
+}
+
+/// The view Z of `joint`'s origin.
+pub(crate) fn view_z(camera: &Camera, joint: &anim::Mat4x3) -> i32 {
+    ref_composed(camera, joint).1[2]
 }
 
 /// A projected corner: screen position and view Z.

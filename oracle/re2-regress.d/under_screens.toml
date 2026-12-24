@@ -32,3 +32,20 @@ frame_max_mean = 0.1
 requires = ["bgm has 3101"]
 expect = "match"
 record = "--no-enemies --warp 20E:-17300:0:-13000:2048:3 --life 200 --flag 6:108"
+
+# Room 509's scene as G2 changes (`g2_scene_509`), whose line doesn't hold the player: START opens the status screen over it on 480 and shuts it on 560, and opens it again on 780, so the line ends under it, on 916, before START shuts it on 1040
+[[run]]
+name = "status_voice_509"
+room = "509"
+setup = { pos = [8430, 0, -10000], angle = 2048, health = 200, rnd = 6114, camera = 2, flags = [[4, 99]] }
+input = "status_voice_509.txt"
+input_shift = 344
+ticks = 1160
+voice_from_ref = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,fgstat,fgitem,esp,spe"
+frames = [360, 1159]
+frame_stride = 8
+frame_max_mean = 0.32  # measured 0.30
+requires = ["fgstat bit 26"]
+expect = "match"
+record = "--warp 509:8430:0:-10000:2048:2 --flag 4:99 --life 200"
