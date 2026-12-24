@@ -686,8 +686,8 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
             let character = character.as_deref()?;
             let zombie = character.zombie.as_ref()?;
             let pos = character.body.pos;
-            let neck = zombie.shot_neck(character.id, character.work.neck.position);
-            let neck_y = neck.map_or(pos[1], |neck| neck[1]);
+            let neck = zombie.neck_no(character.id, character.work.kind);
+            let neck_y = zombie.shot_part(neck).map_or(pos[1], |part| part[1]);
             Some(crate::weapon2::Target {
                 slot,
                 id: character.id,
@@ -4538,7 +4538,7 @@ pub(crate) mod tests {
             game.re2.characters.0 = vec![Some(Box::new(character.clone()))];
             let bodies = bow_bodies(&game.re2);
             if drawn {
-                character.zombie.as_mut().unwrap().keep_draw(None);
+                character.zombie.as_mut().unwrap().keep_draw();
             }
             (bodies[0].target.pos[0], bodies[0].parts[0])
         };
@@ -4571,28 +4571,81 @@ pub(crate) mod tests {
         assert_eq!(height(undrawn), 0);
     }
 
-    /// A shot's line of sight goes to the neck the last draw left (`Em_ck` and
-    /// `Weapon_at_ck` read `Neck_no`'s `Workm`), not to where the body's run
-    /// has put it since. Mr. X's run finds it from the last draw, and the ivy
-    /// composes that part itself: theirs is the run's.
+    /// A shot's line of sight goes to where the last draw left the neck (`Em_ck`
+    /// and `Weapon_at_ck` read `Neck_no`'s `Workm`), whichever part that is of
+    /// the kind, and not to where the body's run has put it since.
     #[test]
     fn a_shot_looks_at_the_neck_where_the_last_draw_left_it() {
-        use crate::zombie2::{IVY_ID, MRX_ID};
-        let height = |id: u8, drawn: bool| {
+        use crate::zombie2::*;
+        let at = |y| {
+            let m = player2::rot_matrix([0; 3]);
+            Some(player2::Matrix { m, t: [0, y, 0] })
+        };
+        let height = |id: u8, kind: u16, neck_zero: i32, drawn: bool| {
             let mut body = sherry(0);
             body.id = id;
-            let zombie = body.zombie.get_or_insert_default();
-            if drawn {
-                zombie.keep_draw(Some([0, -1500, 0]));
-            }
+            body.work.kind = kind;
             body.work.neck.position = Some([0, -300, 0]);
+            let zombie = body.zombie.get_or_insert_default();
+            zombie.set_var(35, neck_zero);
+            if drawn {
+                zombie.drawn = (0..32).map(|part| at(-1000 - part)).collect();
+                zombie.keep_draw();
+            }
+            zombie.drawn = vec![at(-300); 32];
             let mut game = GameState::default();
             game.re2.characters.0 = vec![Some(Box::new(body))];
             targets_of(&game.re2)[0].neck_y
         };
-        assert_eq!(height(0x1F, true), -1500);
-        assert_eq!(height(0x1F, false), 0, "not drawn yet");
-        assert_eq!([MRX_ID, IVY_ID].map(|id| height(id, true)), [-300; 2]);
+        for (id, neck) in [
+            (0x1F, 8),
+            (DOG_ID, 2),
+            (CROW_ID, 8),
+            (0x22, 8),
+            (ALLIGATOR_ID, 6),
+            (0x24, 8),
+            (SPIDER_ID, 8),
+            (YOUNG_ID, 0),
+            (EMBRYO_ID, 0),
+            (ADULT_ID, 4),
+            (ROACH_ID, 0),
+            (MRX_ID, 9),
+            (TYRANT_ID, 5),
+            (EM2D_ID, 1),
+            (IVY_ID, 9),
+            (VINE_ID, 0),
+            (G1_ID, 3),
+            (G2_ID, 3),
+            (G3_ID, 3),
+            (G4_ID, 0x1A),
+            (G5_ID, 1),
+            (G5_ARM_ID, 3),
+            (POISON_IVY_ID, 9),
+            (MOTH_ID, 0),
+            (LARVA_ID, 0),
+        ] {
+            assert_eq!(height(id, 0, 0, true), -1000 - neck, "{id:#x}");
+            assert_eq!(height(id, 0, 0, false), 0, "{id:#x} not drawn yet");
+        }
+        assert_eq!(height(EM2D_ID, 1, 0, true), -1008);
+        assert_eq!(height(IVY_ID, 0, 1, true), -1000, "as it hangs");
+    }
+
+    /// A body in a work another has had doesn't have the other's last draw.
+    #[test]
+    fn a_reused_work_forgets_where_the_last_draw_left_the_neck() {
+        let matrix = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [0, -1500, 0],
+        };
+        let mut body = drawn_body(0x1F, 8, matrix);
+        let zombie = body.zombie.as_mut().unwrap();
+        zombie.start_parts_again();
+        zombie.drawn = vec![Some(matrix); 9];
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        let target = targets_of(&game.re2)[0];
+        assert_eq!((target.neck_y, target.part8_y), (0, 0));
     }
 
     /// `Foot_set_pl` reads the foot from its `Workm`, where the last draw left
@@ -4624,7 +4677,7 @@ pub(crate) mod tests {
         character.id = id;
         let zombie = character.zombie.get_or_insert_default();
         zombie.drawn = vec![Some(matrix); usize::from(part) + 1];
-        zombie.keep_draw(None);
+        zombie.keep_draw();
         character
     }
 
@@ -7675,7 +7728,7 @@ pub(crate) mod tests {
             body.work.spd[0] = 11;
             let mut zombie = crate::zombie2::Zombie::default();
             zombie.drawn = vec![Some(old); 15];
-            zombie.keep_draw(None);
+            zombie.keep_draw();
             let mut game = GameState::default();
             game.re2.characters.0 = vec![None, None];
             let _ = run_zombie(
@@ -7719,7 +7772,7 @@ pub(crate) mod tests {
             if torn {
                 zombie.leave_legs([0; 3], 0x200);
             }
-            zombie.keep_draw(None);
+            zombie.keep_draw();
             let mut game = GameState::default();
             game.re2.characters.0 = vec![None, None];
             let _ = run_zombie(

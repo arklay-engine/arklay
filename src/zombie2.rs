@@ -862,6 +862,9 @@ pub(crate) const PLANT_STUCK: usize = 31;
 /// `+0x21a`: `Em_2E` checks the others with `FUN_00488980`, not `Oba_ck_em`.
 pub(crate) const PLANT_OBA: usize = 30;
 
+/// The ivy's `Neck_no` is 0, as it hangs, and not 9.
+const PLANT_NECK_ZERO: usize = 35;
+
 /// `+0x231`: which side of its clips the ivy is on, 0 or 1.
 pub(crate) const PLANT_SIDE: usize = 29;
 
@@ -1054,9 +1057,6 @@ pub struct Zombie {
     /// `drawn` as the last draw pass left it, which the player's bolts read:
     /// they fly after the bodies have run and before the draw.
     last_draw: Vec<Option<player2::Matrix>>,
-    /// `Neck_no`'s place as the last draw pass left it, which a shot's line of
-    /// sight goes to ([`Self::shot_neck`]).
-    last_neck: Option<[i32; 3]>,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
     /// `pPos` is part 0's `Workm.t`, before it draws the body again: a
@@ -1769,29 +1769,39 @@ impl Zombie {
 
     /// The draw pass is done with the body: what [`Self::last_draw`] has until
     /// the next one.
-    pub(crate) fn keep_draw(&mut self, neck: Option<[i32; 3]>) {
+    pub(crate) fn keep_draw(&mut self) {
         self.last_draw.clone_from(&self.drawn);
-        self.last_neck = neck;
     }
 
-    /// `Neck_no`'s `Workm.t` as `Em_ck` and `Weapon_at_ck` read it, after the
-    /// bodies have run and before the draw: `neck` is where the body's run has
-    /// put it. The kinds that find it from the last draw, and the ivy, which
-    /// composes that part itself, have it there already. Of a body not drawn
-    /// yet it is 0, as the parts' setup leaves it.
-    pub(crate) fn shot_neck(&self, id: u8, neck: Option<[i32; 3]>) -> Option<[i32; 3]> {
-        match id {
-            MRX_ID | G4_ID | ROACH_ID | EM2D_ID | IVY_ID | POISON_IVY_ID => neck,
-            _ => self.last_neck.or(neck.map(|_| [0; 3])),
-        }
-    }
-
-    /// The same for a `part` whatever the body's neck is: none if the model
-    /// doesn't have it.
+    /// A part's `Workm.t` as the player's aim and shots read it, after the
+    /// bodies have run and before the draw. Of a body not drawn yet it is 0, as
+    /// the parts' setup leaves it. None if the model doesn't have the part.
     pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
         match self.last_draw(part) {
             Some(drawn) => Some(drawn.t),
             None => self.drawn_part(part).map(|_| [0; 3]),
+        }
+    }
+
+    /// `Neck_no` (`+0x1C1`) as an `id` of this `Type` has it once it has run:
+    /// the part whose height `Em_ck` and `Weapon_at_ck` look at. A kind that
+    /// never sets it has the 0 its work starts with.
+    pub(crate) fn neck_no(&self, id: u8, kind: u16) -> usize {
+        match id {
+            DOG_ID => player2::DOG_NECK[0],
+            // Its head turns by part 5, and each run of it ends with 6.
+            ALLIGATOR_ID => 6,
+            ADULT_ID => ADULT_NECK,
+            MRX_ID => MRX_NECK,
+            TYRANT_ID => 5,
+            EM2D_ID => EM2D_NECK[usize::from(kind & 1)],
+            IVY_ID | POISON_IVY_ID if self.vars[PLANT_NECK_ZERO] == 0 => IVY_NECK,
+            G1_ID | G2_ID | G3_ID | G5_ARM_ID => 3,
+            G4_ID => G4_NECK,
+            G5_ID => 1,
+            YOUNG_ID | EMBRYO_ID | ROACH_ID | EM2C_ID | IVY_ID | POISON_IVY_ID | VINE_ID
+            | MOTH_ID | LARVA_ID | EM3E_ID | EM3F_ID => 0,
+            _ => player2::NECK_JOINT,
         }
     }
 
