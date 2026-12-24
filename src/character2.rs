@@ -686,7 +686,8 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
             let character = character.as_deref()?;
             let zombie = character.zombie.as_ref()?;
             let pos = character.body.pos;
-            let neck_y = character.work.neck.position.map_or(pos[1], |neck| neck[1]);
+            let neck = zombie.shot_neck(character.id, character.work.neck.position);
+            let neck_y = neck.map_or(pos[1], |neck| neck[1]);
             Some(crate::weapon2::Target {
                 slot,
                 id: character.id,
@@ -701,9 +702,8 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
                 widen: eff_at_r(character.id, character.work.kind, zombie.licker.as_deref()),
                 neck_y,
                 part8_y: zombie
-                    .last_draw(crate::player2::NECK_JOINT)
-                    .or_else(|| zombie.drawn_part(crate::player2::NECK_JOINT))
-                    .map_or(neck_y, |part| part.t[1]),
+                    .shot_part(crate::player2::NECK_JOINT)
+                    .map_or(neck_y, |part| part[1]),
                 ofs_y: zombie.atd.ofs_y,
                 at_h: zombie.atd.at_h,
                 angle: character.body.angle,
@@ -4538,7 +4538,7 @@ pub(crate) mod tests {
             game.re2.characters.0 = vec![Some(Box::new(character.clone()))];
             let bodies = bow_bodies(&game.re2);
             if drawn {
-                character.zombie.as_mut().unwrap().keep_draw();
+                character.zombie.as_mut().unwrap().keep_draw(None);
             }
             (bodies[0].target.pos[0], bodies[0].parts[0])
         };
@@ -4548,8 +4548,8 @@ pub(crate) mod tests {
     }
 
     /// The enemies run before the player, whose switch of target looks at a
-    /// body's part 8 where the last draw left it. One no draw has kept yet is
-    /// looked at where it is.
+    /// body's part 8 where the last draw left it. Before the first, it is
+    /// where the parts' setup puts it, at 0.
     #[test]
     fn the_target_switch_looks_at_part_8_where_the_last_draw_left_it() {
         let at = |y| player2::Matrix {
@@ -4568,7 +4568,54 @@ pub(crate) mod tests {
         assert_eq!(height(body), -1500);
         let mut undrawn = sherry(0);
         undrawn.zombie.get_or_insert_default().drawn = drawn;
-        assert_eq!(height(undrawn), -300);
+        assert_eq!(height(undrawn), 0);
+    }
+
+    /// A shot's line of sight goes to the neck the last draw left (`Em_ck` and
+    /// `Weapon_at_ck` read `Neck_no`'s `Workm`), not to where the body's run
+    /// has put it since. Mr. X's run finds it from the last draw, and the ivy
+    /// composes that part itself: theirs is the run's.
+    #[test]
+    fn a_shot_looks_at_the_neck_where_the_last_draw_left_it() {
+        use crate::zombie2::{IVY_ID, MRX_ID};
+        let height = |id: u8, drawn: bool| {
+            let mut body = sherry(0);
+            body.id = id;
+            let zombie = body.zombie.get_or_insert_default();
+            if drawn {
+                zombie.keep_draw(Some([0, -1500, 0]));
+            }
+            body.work.neck.position = Some([0, -300, 0]);
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![Some(Box::new(body))];
+            targets_of(&game.re2)[0].neck_y
+        };
+        assert_eq!(height(0x1F, true), -1500);
+        assert_eq!(height(0x1F, false), 0, "not drawn yet");
+        assert_eq!([MRX_ID, IVY_ID].map(|id| height(id, true)), [-300; 2]);
+    }
+
+    /// `Foot_set_pl` reads the foot from its `Workm`, where the last draw left
+    /// it, and puts the pose's foot back there: a zombie a script has moved
+    /// since goes back. With no draw yet, the foot is the pose's and nothing
+    /// moves.
+    #[test]
+    fn a_zombie_moved_since_its_draw_goes_back_to_its_planted_foot() {
+        let script = "function update(e)
+            local x, y, z = e:foot_position()
+            e:foot_set(x, y, z)
+            x, y, z = e:pos()
+            e:set_var(1, x) e:set_var(2, z)
+        end";
+        let stands = |drawn: Option<[i32; 3]>| {
+            let mut zombie = crate::zombie2::Zombie::default();
+            let m = player2::rot_matrix([0; 3]);
+            zombie.drawn = vec![drawn.map(|t| player2::Matrix { m, t }); 15];
+            tick_of_id(0x10, script, &mut zombie);
+            [zombie.vars()[1], zombie.vars()[2]]
+        };
+        assert_eq!(stands(Some([300, -800, -120])), [300, -120]);
+        assert_eq!(stands(None), [0, 0]);
     }
 
     /// An enemy whose last draw had `part` at `matrix`.
@@ -4577,7 +4624,7 @@ pub(crate) mod tests {
         character.id = id;
         let zombie = character.zombie.get_or_insert_default();
         zombie.drawn = vec![Some(matrix); usize::from(part) + 1];
-        zombie.keep_draw();
+        zombie.keep_draw(None);
         character
     }
 
@@ -7628,7 +7675,7 @@ pub(crate) mod tests {
             body.work.spd[0] = 11;
             let mut zombie = crate::zombie2::Zombie::default();
             zombie.drawn = vec![Some(old); 15];
-            zombie.keep_draw();
+            zombie.keep_draw(None);
             let mut game = GameState::default();
             game.re2.characters.0 = vec![None, None];
             let _ = run_zombie(
@@ -7672,7 +7719,7 @@ pub(crate) mod tests {
             if torn {
                 zombie.leave_legs([0; 3], 0x200);
             }
-            zombie.keep_draw();
+            zombie.keep_draw(None);
             let mut game = GameState::default();
             game.re2.characters.0 = vec![None, None];
             let _ = run_zombie(

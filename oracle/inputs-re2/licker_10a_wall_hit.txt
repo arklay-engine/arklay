@@ -1,0 +1,5 @@
+# room 10A: Leon under the licker on the wall raises the shotgun and fires as it starts down
+360 aim
+374 aim fire
+378 aim
+600

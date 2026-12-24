@@ -2399,7 +2399,7 @@ impl Re2State {
             {
                 character.work.neck.position = Some(head);
             }
-            zombie.keep_draw();
+            zombie.keep_draw(character.work.neck.position);
         }
     }
 
@@ -6165,7 +6165,7 @@ mod tests {
         let zombie = character.zombie.as_mut().unwrap();
         zombie.drawn[1].as_mut().unwrap().t = [900, 0, 0];
         assert_eq!(zombie.last_draw(1), Some(on));
-        zombie.keep_draw();
+        zombie.keep_draw(None);
         assert_eq!(zombie.last_draw(1).unwrap().t, [900, 0, 0]);
     }
 

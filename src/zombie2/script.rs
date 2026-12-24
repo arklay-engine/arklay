@@ -1376,10 +1376,10 @@ impl UserData for Api {
             Ok(())
         });
         methods.add_method_mut("foot_position", |_, e, ()| {
-            Ok(e.em()
-                .mover
-                .foot_position()
-                .map_or((None, None, None), |[x, y, z]| (Some(x), Some(y), Some(z))))
+            let em = e.em();
+            let drawn = em.z.drawn_part(crate::player2::AIM_FOOT_CHAIN[4]);
+            let foot = drawn.map(|foot| foot.t).or(em.mover.foot_position());
+            Ok(foot.map_or((None, None, None), |[x, y, z]| (Some(x), Some(y), Some(z))))
         });
         methods.add_method_mut(
             "foot_set",

@@ -1054,6 +1054,9 @@ pub struct Zombie {
     /// `drawn` as the last draw pass left it, which the player's bolts read:
     /// they fly after the bodies have run and before the draw.
     last_draw: Vec<Option<player2::Matrix>>,
+    /// `Neck_no`'s place as the last draw pass left it, which a shot's line of
+    /// sight goes to ([`Self::shot_neck`]).
+    last_neck: Option<[i32; 3]>,
     /// Part 0's place in `drawn` a tick ago: where `Game_loop`'s draw pass
     /// finds the `Ground` (`Sca_ck_hit` on `kage->pPos`) of a body whose
     /// `pPos` is part 0's `Workm.t`, before it draws the body again: a
@@ -1766,8 +1769,30 @@ impl Zombie {
 
     /// The draw pass is done with the body: what [`Self::last_draw`] has until
     /// the next one.
-    pub(crate) fn keep_draw(&mut self) {
+    pub(crate) fn keep_draw(&mut self, neck: Option<[i32; 3]>) {
         self.last_draw.clone_from(&self.drawn);
+        self.last_neck = neck;
+    }
+
+    /// `Neck_no`'s `Workm.t` as `Em_ck` and `Weapon_at_ck` read it, after the
+    /// bodies have run and before the draw: `neck` is where the body's run has
+    /// put it. The kinds that find it from the last draw, and the ivy, which
+    /// composes that part itself, have it there already. Of a body not drawn
+    /// yet it is 0, as the parts' setup leaves it.
+    pub(crate) fn shot_neck(&self, id: u8, neck: Option<[i32; 3]>) -> Option<[i32; 3]> {
+        match id {
+            MRX_ID | G4_ID | ROACH_ID | EM2D_ID | IVY_ID | POISON_IVY_ID => neck,
+            _ => self.last_neck.or(neck.map(|_| [0; 3])),
+        }
+    }
+
+    /// The same for a `part` whatever the body's neck is: none if the model
+    /// doesn't have it.
+    pub(crate) fn shot_part(&self, part: usize) -> Option<[i32; 3]> {
+        match self.last_draw(part) {
+            Some(drawn) => Some(drawn.t),
+            None => self.drawn_part(part).map(|_| [0; 3]),
+        }
     }
 
     /// A part's `Workm` for what runs after the bodies and before the draw,
