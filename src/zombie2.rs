@@ -733,6 +733,11 @@ pub fn g4_held_vars(
     .flatten()
 }
 
+/// The two variables a run's setup gives a dog's `Move_cnt` and `Hokan_flg`
+/// by, for what the memory under its work held; its script has no use for
+/// them.
+pub const DOG_HELD_MOTION: [usize; 2] = [25, 26];
+
 /// The script variable of `enemy/2f/enemy.lua` that starts as the memory under
 /// a grown vine's work held it (`heap2::Held::vine_turn`): nothing for another
 /// id, or where nobody knows it.

@@ -1968,6 +1968,8 @@ local function init(e)
     end
     local kind = e:kind()
     e:set_routine(1, FIRST_STATE[kind & 0x7F] or 0)
+    -- A kind with no clip below (5, the eating dog's) plays what its work has:
+    -- as it is placed, clip 0 from the count and the blend its memory held.
     if kind == 0x2003 then
         e:clip(6, 0, 0xF)
         e:set_be_flg(e:be_flg() | BE_LOW)
