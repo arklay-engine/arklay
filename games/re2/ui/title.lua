@@ -2818,6 +2818,8 @@ local function game_init(api, input)
         return
     end
     s.sub = 3
+    -- `Prologue_load`, a load's title still on the game's (0x4CF2C1).
+    s.limiter = 0
     Prologue.tick(s.pro, input)
     -- The narration is the sequence's character's: bit 31 of the entry.
     Prologue.sound(api, s.pro, s.pro_mv & 1)
@@ -2866,6 +2868,7 @@ end
 -- `title_o2.adt`), and the counts for the logo's build-up.
 local function survivor_load(api)
     local tofu = s.fg_system & 1 ~= 0
+    s.limiter = 0
     api:core_bank(tofu and 0x13 or 0x12)
     pages[3] = api:indexed_page(tofu and "ui/title/tofulogo" or "ui/title/spy_logo")
     fade_off(0)
@@ -3858,9 +3861,11 @@ local function publish(api)
     api:set("ti_fgsys", s.fg_system)
     api:set("ti_se_live", s.se_live)
     -- The frame limiter (`0x98F07A`): the title's own 60 ticks a second, or
-    -- the game's 30 under the option screen and the load screen, until
-    -- `Title_init` runs again.
-    api:set("game_active", s.limiter == 2)
+    -- the game's 30 under Extreme Battle's choice, the option screen and the
+    -- load screen, until `Title_init` runs again.
+    api:set("game_active", s.limiter >= 2)
+    -- 4 or 5 of a game an enemy's end slowed: frames twice as long.
+    api:set("slow_frames", s.limiter > 2)
     api:set("ti_hard_mode", s.hard_mode)
     api:set("ti_censorship_off", s.censorship_off)
     -- The trace's `opt`, while the option task runs.

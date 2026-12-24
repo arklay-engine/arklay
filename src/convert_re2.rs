@@ -76,7 +76,7 @@
 //! index, can never name.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -749,6 +749,43 @@ fn tim_8bpp_size(tim: &[u8]) -> Option<(u32, u32)> {
     Some((half(image + 8)? * 2, half(image + 10)?))
 }
 
+/// What `ddraw.dll`'s archive has of the game's text: `sys.tex`, with the save
+/// places, and Extreme Battle's messages by room. They are read apart, so that
+/// one that can't be leaves the other.
+fn dll_text(
+    ddraw: Option<&[u8]>,
+    warnings: &mut Vec<String>,
+) -> (Option<Vec<u8>>, HashMap<String, Vec<u8>>) {
+    let archive = ddraw.and_then(sevenz::find);
+    let read = |wanted: &dyn Fn(&str) -> bool| {
+        archive.map_or(Ok(Vec::new()), |archive| sevenz::extract(archive, wanted))
+    };
+    let places = read(&|name| name.eq_ignore_ascii_case(SYS_TEX_7Z));
+    let extreme = read(&|name| text::extreme_room(name).is_some());
+    let error = |result: &Result<Vec<_>>| result.as_ref().err().map(|error| format!("{error:#}"));
+    match (error(&places), error(&extreme)) {
+        // An archive nothing can be read from is one failure.
+        (Some(error), Some(other)) if error == other => warnings.push(format!(
+            "ddraw.dll: no save places or Extreme Battle messages: {error}"
+        )),
+        (places, extreme) => {
+            for (what, error) in [
+                ("save places", places),
+                ("Extreme Battle messages", extreme),
+            ] {
+                warnings.extend(error.map(|error| format!("ddraw.dll: no {what}: {error}")));
+            }
+        }
+    }
+    let places = places.unwrap_or_default().pop().map(|(_, table)| table);
+    let extreme = extreme
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(name, table)| Some((text::extreme_room(&name)?, table)))
+        .collect();
+    (places, extreme)
+}
+
 /// The language file, with the executable's English strings (`exe`) and the
 /// save places of `ddraw.dll`'s archive, and the checked-in Lua and language
 /// lines (`checked_in`), which a pack without them leaves to
@@ -769,21 +806,14 @@ fn copy_text(
             Err(error) => warnings.push(format!("{}: no text: {error:#}", room.id.folder())),
         }
     }
-    let places = match ddraw
-        .and_then(sevenz::find)
-        .map(|archive| sevenz::extract(archive, |name| name.eq_ignore_ascii_case(SYS_TEX_7Z)))
-    {
-        Some(Ok(mut files)) if !files.is_empty() => text::save_places(&files.remove(0).1, &sources),
-        Some(Err(error)) => {
-            warnings.push(format!("ddraw.dll: no save places: {error:#}"));
-            std::collections::HashMap::new()
-        }
-        _ => std::collections::HashMap::new(),
-    };
+    let (sys_tex, extreme) = dll_text(ddraw, warnings);
+    let places = sys_tex
+        .map(|table| text::save_places(&table, &sources))
+        .unwrap_or_default();
     // The checked-in lines come first and the rest follows them as it is, so
     // a pack without them holds the rest alone ([`Sources::files`]).
     let shared = checked_in.map_or("", |sources| &sources.language);
-    let language = text::language_file(shared, &sources, exe, &places);
+    let language = text::language_file(shared, &sources, exe, &places, &extreme);
     crate::language::Language::parse(&language).context("invalid RE2 language file")?;
     tally.add(writer, "text", LANGUAGE_ENTRY, language.into_bytes())?;
     if let Some(exe) = exe {

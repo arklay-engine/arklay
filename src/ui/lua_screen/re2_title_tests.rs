@@ -1214,6 +1214,7 @@ fn choose_extreme(
     // 1, which starts the choice: its init on the same tick.
     assert_eq!(done(screen.update(cx, UiInput::default())), None);
     assert_eq!(exb(screen), None);
+    assert_eq!(screen.value("game_active"), 0);
     cx.cues.borrow_mut().clear();
     assert_eq!(done(screen.update(cx, UiInput::default())), None);
     // Core bank 0x15 and the music table's stub, main 0x39.
@@ -1222,6 +1223,7 @@ fn choose_extreme(
         [UiCue::CoreBank(0x15), UiCue::Music(0x39)]
     );
     assert_eq!((screen.value("ti_init"), screen.value("ti_sub")), (0, 2));
+    assert_eq!(screen.value("game_active"), 1, "30 frames a second");
     assert_eq!(
         exb(screen).as_deref(),
         Some(
@@ -3749,8 +3751,12 @@ fn a_load_of_claire_bs_start_runs_her_second_scenarios_prologue() {
         &[],
         |tick, screen, cues| {
             match tick {
-                811 => assert_eq!(screen.value("pro_on"), 0),
+                811 => {
+                    assert_eq!(screen.value("pro_on"), 0);
+                    assert_eq!(screen.value("game_active"), 1, "the load's limiter");
+                }
                 813 => {
+                    assert_eq!(screen.value("game_active"), 0, "`Prologue_load`");
                     assert_eq!(pro(screen), [3, 1, 1, 1, 0]);
                     assert_eq!(screen.value("pro_sprites"), 18);
                 }
@@ -4271,6 +4277,7 @@ fn the_title_after_an_extra_modes_game_is_that_modes_title() {
         cx.cues.borrow_mut().clear();
         screen.update(&cx, UiInput::default());
         assert_eq!(screen.value("ti_mv"), 4, "`Load_title_survivor`");
+        assert_eq!(screen.value("game_active"), 0, "the title's limiter");
         assert_eq!(screen.value("ti_disp"), 0);
         assert_eq!(screen.value("ti_fade3_level"), 0x7C00);
         assert_eq!(*cx.cues.borrow(), [UiCue::CoreBank(bank)]);
@@ -4280,10 +4287,16 @@ fn the_title_after_an_extra_modes_game_is_that_modes_title() {
     let game = [
         ("after", ScreenArg::Str("game".to_owned())),
         ("fg_system", ScreenArg::Int(0x4002_0000)),
+        // An enemy's end had slowed its frames.
+        ("limiter", ScreenArg::Int(4)),
     ];
     let (mut screen, cx) = open_kept(&statics, &dir, &game);
     assert_eq!(screen.value("ti_se_live"), 1);
-    run(&mut screen, &cx, UiInput::default(), 123);
+    assert_eq!(screen.value("slow_frames"), 1);
+    run(&mut screen, &cx, UiInput::default(), 122);
+    assert_eq!(screen.value("slow_frames"), 1, "through the logo's sleep");
+    run(&mut screen, &cx, UiInput::default(), 1);
+    assert_eq!(screen.value("slow_frames"), 0);
     assert_eq!(screen.value("ti_mv"), 2, "`Title_init`");
     assert_eq!(screen.value("ti_se_live"), 0, "`Title_init` clears it");
     // A demo a key ended: its branch of `Title_game_init` left it clear.

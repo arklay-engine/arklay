@@ -103,8 +103,10 @@ impl GameSession {
         // drawn (two ticks in one pass of the loop) the paused tick draws it.
         let presented = self.present_skip.present();
         self.present_held = self.re2_pause_drawn && !presented;
-        // `WinMain` counts a paused frame as any other.
-        self.game.step_re2_play_clock(2);
+        // `WinMain` counts a paused frame as any other, by the rate the last
+        // one left: the paused return is ahead of `bVSyncRate`'s.
+        let slow = self.game.re2.slow_frames;
+        self.game.step_re2_play_clock(2 << u32::from(slow));
         true
     }
 

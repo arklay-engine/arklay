@@ -330,13 +330,16 @@ def route_changes(run: dict, trace: Path) -> dict[int, list[int]]:
     """Where a reference's searches read other words than the last one did, by arklay's traced tick: `root_stack` is
     what the first read, and the driver hands these over as their tick comes. The stack changes under a session:
     natively a tick now and again finds Windows's own words there (addresses in its libraries). Only for a run
-    whose setup hands over the first. arklay plays the pass before `offset` as its first tick begins, so a change
-    from that pass to the next can't be told from one before both: the later words stand for the two."""
-    if "root_stack" not in run.get("setup", {}):
+    whose setup hands over the first, and for a title run, which has no setup: every tick that searches hands over
+    its words there, since each game the title starts is a new session, which begins with arklay's own. arklay plays
+    the pass before `offset` as its first tick begins, so a change from that pass to the next can't be told from one
+    before both: the later words stand for the two."""
+    title = run.get("ui") == "title"
+    if not title and "root_stack" not in run.get("setup", {}):
         return {}
     offset, changes, last = run.get("offset", 344), {}, None
     for tick, frames in route_searches(trace):
-        if last is not None and frames[0] != last:
+        if title or (frames[0] != last and last is not None):
             changes[max(tick - offset, 0)] = frames[0]
         last = frames[0]
     return changes
@@ -345,15 +348,17 @@ def route_changes(run: dict, trace: Path) -> dict[int, list[int]]:
 def root_stack_fault(run: dict, trace: Path) -> tuple[str | None, str | None]:
     """A run whose setup table hands over `root_stack`: why it can't be replayed (the words aren't its
     reference's first `rk`: the reference was recorded again, or the key was copied from another run's), and a
-    note when the searches of one tick read more than one frame, since only the first of a tick is handed over."""
+    note when the searches of one tick read more than one frame, since only the first of a tick is handed over. A
+    title run, whose words come from its reference alone, can only have the note."""
     given = run.get("setup", {}).get("root_stack")
-    if given is None:
+    title = run.get("ui") == "title"
+    if given is None and not title:
         return None, None
     searches = route_searches(trace)
     listed = lambda words: "[" + ", ".join(f"0x{word:x}" if word > 4096 else str(word) for word in words) + "]"  # noqa: E731
-    if not searches:
+    if not searches and not title:
         return "its setup hands over a root_stack, and its reference shows no route search without a route (rk): drop the key", None
-    if [word & 0xFFFFFFFF for word in given] != searches[0][1][0]:
+    if not title and [word & 0xFFFFFFFF for word in given] != searches[0][1][0]:
         return f"its setup's root_stack isn't what its reference's searches read: root_stack = {listed(searches[0][1][0])}", None
     split = [str(tick) for tick, frames in searches if len(frames) > 1]
     if split:
@@ -2493,10 +2498,15 @@ def self_test_root_stack() -> str | None:
             return f"root_stack: later searches' words are handed over as {changes}"
         if route_changes({"setup": {}}, trace):
             return "root_stack: a setup with none is handed later ones"
+        if (changes := route_changes({"ui": "title"}, trace)) != {4: first, 11: second, 12: second, 17: first}:
+            return f"root_stack: a title run's searches' words are handed over as {changes}"
         with open(trace, "a") as handle:
             handle.write("t=362 room=2:24 snd=- rk=0:1,2,3,4,5,6,7,8,9;1:1,2,3,4,5,6,7,8,8\n")
         if "within tick 362" not in (root_stack_fault(run, trace)[1] or ""):
             return "root_stack: two frames of one tick aren't noted"
+        fault, note = root_stack_fault({"ui": "title"}, trace)
+        if fault or "within tick 362" not in (note or ""):
+            return "root_stack: two frames of one tick aren't noted for a title run"
     return None
 
 

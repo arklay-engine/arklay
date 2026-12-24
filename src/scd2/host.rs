@@ -384,6 +384,8 @@ pub struct Re2State {
     /// (`0x98EF20`..): stage F's, the next stages' and the last's, which
     /// `Ex_trans_mv00` keeps as each ends.
     pub ex_times: [u32; 3],
+    /// What the last of its own doors left for the next.
+    pub ex_door_words: crate::game::ex_door2::Words,
     /// `inventory_size` (`0x98E9A4`): the inventory's slots.
     pub inventory_size: u8,
     /// The extras word (`0x98E9C4`), a flag word read as the banks are
@@ -1349,6 +1351,7 @@ impl Default for Re2State {
             pl_id: 0,
             pl_stash: PlStash::default(),
             ex_times: [0; 3],
+            ex_door_words: Default::default(),
             inventory_size: crate::game::INVENTORY_SLOTS_JILL as u8,
             extras: 0,
             konami_pos: 0,

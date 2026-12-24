@@ -120,3 +120,95 @@ frame_windows = [
 requires = ["pl[0] == 13", "res", "clk[1] == 24"]
 expect = "match"
 record = ""
+
+# Extreme Battle's (#946), as Chris: the choice, the opening skipped, fifty-one doors from F12 to G00 with the four
+# bombs taken on the way, G00's scene, the results and the records page they lead to.
+[[run]]
+name = "special_ex_game"
+ui = "title"
+boot = true
+seed = 0
+offset = 0
+sound = false
+ticks = 24600
+compare_from = 1400
+input = "special_ex_game.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ib,box,msg,hk,fgstat,fgitem,fgitem2,fgroom,fgcom,fgkey,pl,exo,exd,ext,om*,zm*,zd,esp,mapfg,res"
+# `Result` runs in `Game_loop`'s place from 21065, and the title from 23788, where its fields are the results'.
+late_fields = [21065, "room,rng,exe,rfade,rmus,ti,tfade"]
+ignore = [
+    [21065, 23788, "ti"], [21065, 23788, "tfade"], [23788, 24599, "exe"], [23788, 24599, "rfade"], [23788, 24599, "rmus"],
+    # Vines and zombies whose `Dest` is what the memory of their works held, until they first look for a way.
+    [2994, 3014, "zd"], [3527, 3546, "zd"], [5043, 5074, "zd"], [5887, 6337, "zd"],
+    [7930, 7948, "zd"], [10736, 10755, "zd"], [12343, 12772, "zd"], [14273, 14293, "zd"],
+    [14557, 14576, "zd"], [14833, 15177, "zd"], [18037, 18232, "zd"],
+    # The vines' `dir` over their rooms' loads, as in HUNK's.
+    [5887, 5902, "zm3"], [5887, 5902, "zm4"], [5887, 5902, "zm5"], [5887, 5902, "zm6"], [5887, 5902, "zm7"], [5887, 5902, "zm8"],
+    [12343, 12360, "zm3"], [12343, 12360, "zm4"], [12343, 12360, "zm5"], [12343, 12360, "zm6"], [12343, 12360, "zm7"], [12343, 12360, "zm8"],
+    [14833, 14850, "zm3"], [14833, 14850, "zm4"], [14833, 14850, "zm5"], [14833, 14850, "zm6"], [14833, 14850, "zm7"], [14833, 14850, "zm8"],
+    [18037, 18054, "zm3"], [18037, 18054, "zm4"], [18037, 18054, "zm5"], [18037, 18054, "zm6"], [18037, 18054, "zm7"], [18037, 18054, "zm8"],
+]
+frames = [1400, 24599]
+frame_stride = 32
+# 0.18 measured
+frame_max_mean = 0.3
+# Each room on its own, about 0.1 above what was measured.
+frame_windows = [
+    [1400, 1954, 0.25], # F12
+    [1955, 2598, 0.25], # F16
+    [2599, 2992, 0.12], # F0E
+    [2993, 3267, 0.32], # F0B
+    [3268, 3525, 0.19], # F08
+    [3526, 4005, 0.3], # F06
+    [4006, 4904, 0.21], # E04
+    [4905, 5041, 0.15], # E03
+    [5042, 5467, 0.24], # E08
+    [5468, 5749, 0.26], # E02
+    [5750, 5883, 0.2], # E01
+    [5884, 6337, 0.33], # D0E
+    [6338, 6580, 0.15], # D0D
+    [6581, 6824, 0.18], # D07
+    [6825, 7468, 0.21], # D05
+    [7469, 7675, 0.18], # D04
+    [7676, 7928, 0.2], # D01
+    [7929, 8362, 0.47], # D00
+    [8363, 9262, 0.23], # C0A
+    [9263, 9493, 0.24], # C09
+    [9494, 9625, 0.17], # C00
+    [9626, 9828, 0.2], # C08
+    [9829, 10503, 0.4], # B1B
+    [10504, 10734, 0.29], # A0D
+    [10735, 11355, 0.31], # A0E
+    [11356, 11594, 0.23], # A0D
+    [11595, 11772, 0.2], # B1B
+    [11773, 12341, 0.36], # A0A
+    [12342, 12772, 0.24], # A09
+    [12773, 13030, 0.23], # A08
+    [13031, 13326, 0.16], # A07
+    [13327, 13455, 0.13], # A06
+    [13456, 14150, 0.17], # A05
+    [14151, 14271, 0.14], # A06
+    [14272, 14555, 0.17], # A07
+    [14556, 14831, 0.18], # A08
+    [14832, 15177, 0.47], # A09
+    [15178, 15273, 0.23], # A0A
+    [15274, 15399, 0.13], # A0F
+    [15400, 15888, 0.14], # A10
+    [15889, 16024, 0.12], # A12
+    [16025, 16176, 0.28], # A13
+    [16177, 16368, 0.18], # A14
+    [16369, 16726, 0.14], # A15
+    [16727, 16911, 0.16], # A14
+    [16912, 17322, 0.18], # A0C
+    [17323, 17543, 0.19], # B07
+    [17544, 17868, 0.19], # B08
+    [17869, 18035, 0.23], # B07
+    [18036, 18232, 0.26], # B05
+    [18233, 18885, 0.22], # B06
+    [18886, 21064, 0.14], # G00
+    [21065, 23787, 0.11], # the results
+    [23788, 24599, 2.38], # the title
+]
+requires = ["room == 6:24", "room == 5:4", "room == 4:20", "room == 3:16", "room == 2:8", "room == 1:16", "room == 7:0", "exd[4] == 64", "res"]
+expect = "match"
+record = ""

@@ -2784,9 +2784,11 @@ pub fn ex_door_joint(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>,
 }
 
 /// `Ex_door`'s `Joint_trans2` of the player: every part's `Workm` on the
-/// pose, which its camera's next step reads part 0's place from.
+/// pose, which its camera's next step reads part 0's place from, the head's
+/// among them.
 pub fn ex_door_draw(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
     latch_stopped(work, player, tick);
+    Mover::new(work, player, tick).place_neck();
 }
 
 /// The parts' `Workm` move with the body to `pos` and turn to `angle`, as the
@@ -11424,6 +11426,27 @@ mod tests {
         held.apply(&mut pose);
         assert_eq!(pose.rotations[NECK_JOINT], [0x10, 0x20, 0x30]);
         assert_eq!(held.turn, [-86, 12], "the turn is kept");
+    }
+
+    /// A tick of Extreme Battle's door draws the player's clip, and the head's
+    /// `Workm` goes with it, where the room's ticks would have put it.
+    #[test]
+    fn an_ex_doors_draw_places_the_neck() {
+        let mut setup = Setup::new(0);
+        for keyframe in &mut setup.keyframes {
+            keyframe.rotations = vec![[0; 3]; NECK_JOINT + 1];
+        }
+        setup.skeleton.relative = vec![[0; 3]; NECK_JOINT + 1];
+        setup.skeleton.relative[NECK_JOINT] = [100, -700, 0];
+        setup.player.pos = [1000, 0, 2000];
+        setup.player.angle = 0;
+        setup.work.neck.position = Some([1, 2, 3]);
+        let head = setup.with_mover(|mover| {
+            ex_door_draw(mover.work, mover.player, mover.tick);
+            mover.chain_position(&[0, NECK_JOINT])
+        });
+        assert!(head.is_some());
+        assert_eq!(setup.work.neck.position, head);
     }
 
     #[test]

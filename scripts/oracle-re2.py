@@ -3162,6 +3162,7 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
             original = game.u8(BREAK_PAD)
             game.write(BREAK_PAD, b"\xcc")
             game.watch_sounds()
+            game.watch_routes()
             started = time.monotonic()
             cursor = 0
             pad = 0

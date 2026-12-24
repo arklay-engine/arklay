@@ -106,6 +106,20 @@ fn task_light(light: &mut crate::state::CameraLight, at: [i16; 3]) {
 }
 
 impl ExDoorRun {
+    /// The lines' words as they stand ([`ExDoor::words`]).
+    #[cfg(test)]
+    pub(super) fn words(&self) -> game::ex_door2::Words {
+        self.task.words()
+    }
+
+    /// A door's run, with what the last one left ([`ExDoor::after`]).
+    pub(super) fn after(words: game::ex_door2::Words) -> Self {
+        Self {
+            task: ExDoor::after(words),
+            ..Self::default()
+        }
+    }
+
     /// Whether the room's frame is still up under the turning camera.
     pub(super) fn turns(&self) -> bool {
         self.view.as_ref().is_some_and(|view| view.camera.is_some())
@@ -177,6 +191,7 @@ impl GameSession {
                     session.transition.ex_release();
                 }
                 if run.task.done() {
+                    self.game.re2.ex_door_words = run.task.words();
                     session.transition.ex_end();
                 }
                 // `Psx_main`'s `Swap_Cbuff` ends every frame.
