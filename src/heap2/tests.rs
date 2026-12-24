@@ -79,11 +79,15 @@ fn a_work_starts_with_the_rdt_bytes_under_it() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    let held = heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true).dest;
+    let held = heap
+        .em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true)
+        .dest;
     assert_eq!(held, Some(word_at(&room, 0x100 + DEST)));
     // The next work of the same id shares the model: it sits on the model's bytes.
     let model = zombie_model();
-    let held = heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true).dest;
+    let held = heap
+        .em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true)
+        .dest;
     let at = second_work(0x100) - (0x100 + WORK_SIZE);
     assert_eq!(held, Some(word_at(&model, at + DEST)));
 }
@@ -98,9 +102,9 @@ fn g4s_counts_are_the_rdt_bytes_under_them() {
     let files = files(vec![(rdt_entry("1000"), room.clone())]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.after_load(false);
+    heap.after_load();
     let at = 0x100 + 3 * (PSP_POINTER_SIZE + PSP_PACKETS_SIZE);
-    let held = heap.em_set(&files, 0, 0x34, 0, 0, false, false);
+    let held = heap.em_set(&files, 0, 0x34, 0x34, 0, 0, false, false);
     assert_eq!(
         held.g4_counts,
         [Some(room[at + 0x236]), Some(room[at + 0x23B])]
@@ -112,14 +116,14 @@ fn g4s_counts_are_the_rdt_bytes_under_them() {
     // A byte nothing known wrote isn't given.
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.after_load(false);
+    heap.after_load();
     Arc::make_mut(&mut heap.image).forget(at + 0x23B, 1);
-    let held = heap.em_set(&files, 0, 0x34, 0, 0, false, false);
+    let held = heap.em_set(&files, 0, 0x34, 0x34, 0, 0, false, false);
     assert_eq!(held.g4_counts, [Some(room[at + 0x236]), None]);
     // Nor is anything from a memory nobody knows.
     assert_eq!(
         Heap::default()
-            .em_set(&files, 0, 0x34, 0, 0, false, false)
+            .em_set(&files, 0, 0x34, 0x34, 0, 0, false, false)
             .g4_counts,
         [None, None]
     );
@@ -133,11 +137,11 @@ fn a_partners_follow_words_are_the_rdt_bytes_under_them() {
     let files = files(vec![(rdt_entry("1000"), room.clone())]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    let held = heap.em_set(&files, 32, 0x41, 0, 0, false, true);
+    let held = heap.em_set(&files, 32, 0x41, 0x41, 0, 0, false, true);
     let [x, z] = word_at(&room, 0x100 + 0x218);
     let [state, dist] = word_at(&room, 0x100 + 0x21C);
     assert_eq!(held.follow, Some([x, z, state, dist]));
-    let held = Heap::default().em_set(&files, 32, 0x41, 0, 0, false, true);
+    let held = Heap::default().em_set(&files, 32, 0x41, 0x41, 0, 0, false, true);
     assert_eq!(held.follow, None);
 }
 
@@ -149,7 +153,7 @@ fn a_work_holds_the_rdt_bytes_at_spd() {
     let files = files(vec![(rdt_entry("1000"), room.clone())]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    let held = heap.em_set(&files, 0, 0x22, 0, 0, false, true);
+    let held = heap.em_set(&files, 0, 0x22, 0x22, 0, 0, false, true);
     let [x, y] = word_at(&room, 0x100 + SPD);
     let z = i16::from_le_bytes([room[0x100 + SPD + 4], room[0x100 + SPD + 5]]);
     assert_eq!(held.spd, Some([x, y, z]));
@@ -157,7 +161,7 @@ fn a_work_holds_the_rdt_bytes_at_spd() {
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
     Arc::make_mut(&mut heap.image).forget(0x100 + SPD + 4, 1);
-    let held = heap.em_set(&files, 0, 0x22, 0, 0, false, true);
+    let held = heap.em_set(&files, 0, 0x22, 0x22, 0, 0, false, true);
     assert_eq!(held.spd, None);
     assert!(held.dest.is_some());
 }
@@ -176,12 +180,12 @@ fn a_slots_dest_survives_a_load_into_a_room_whose_zombie_does_not_set_it() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
-    heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true);
-    heap.after_load(false);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true);
+    heap.after_load();
     heap.leave_room(|slot| Some([slot as i16 * 100 + 7, -300]));
     heap.enter_room(&files, "1010", NO_MUSIC, false);
-    let held = heap.em_set(&files, 3, 0x13, 0, 0, false, true).dest;
+    let held = heap.em_set(&files, 3, 0x13, 0x13, 0, 0, false, true).dest;
     assert_eq!(held, Some([107, -300]), "slot 1's last `Dest`");
 }
 
@@ -200,11 +204,11 @@ fn a_new_occupant_overwrites_what_its_load_writes() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
-    heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true);
     heap.leave_room(|_| Some([1, 2]));
     heap.enter_room(&files, "1010", NO_MUSIC, false);
-    heap.em_set(&files, 0, 0x13, 0, 0, false, true);
+    heap.em_set(&files, 0, 0x13, 0x13, 0, 0, false, true);
     // 1000's second work's `Dest` now holds the model's bytes.
     let image = &heap.image;
     let at = second + DEST;
@@ -230,13 +234,21 @@ fn a_dest_never_given_stays_unknown() {
     let mut heap = Heap::default();
     // Room 1000's second work sits past what this boot wrote: its `Dest` is unknown.
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
     Arc::make_mut(&mut heap.image).forget(second, WORK_SIZE);
-    assert_eq!(heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true).dest, None);
+    assert_eq!(
+        heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true)
+            .dest,
+        None
+    );
     // `Root_ck` never gave it one: still 0 when the room ends.
     heap.leave_room(|_| Some([0, 0]));
     heap.enter_room(&files, "1010", NO_MUSIC, false);
-    assert_eq!(heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true).dest, None);
+    assert_eq!(
+        heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true)
+            .dest,
+        None
+    );
 }
 
 #[test]
@@ -251,10 +263,10 @@ fn the_first_model_of_a_room_keeps_its_tmd_where_the_file_has_it() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0x80, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0x80, 0, false, true);
     let moved = second_work(0x100);
     assert_eq!(heap.top, Some(moved), "not moved");
-    heap.em_set(&files, 1, 0x13, 0x80, 0, false, true);
+    heap.em_set(&files, 1, 0x13, 0x13, 0x80, 0, false, true);
     // Moved: the TMD goes to 0x1000, so the model ends at 0x1800.
     assert_eq!(heap.top, Some(moved + WORK_SIZE + 0x1800 + 2 * PART_SIZE));
     let buffer = moved + WORK_SIZE;
@@ -272,7 +284,7 @@ fn a_parts_colour_is_known() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
     let parts = 0x100 + WORK_SIZE + 0x3800;
     assert_eq!(heap.image.word(parts + PART_POLY_RGB), Some(0x80_8080));
     assert_eq!(
@@ -283,24 +295,25 @@ fn a_parts_colour_is_known() {
 }
 
 #[test]
-fn an_init_that_allocates_ends_what_is_known_after_the_load() {
+fn an_init_of_unknown_length_ends_what_is_known_after_the_load() {
     let files = files(vec![
         (rdt_entry("1000"), rdt(0x2000, 0x100)),
-        (emd_entry(0x2A, 0), zombie_model()),
+        (emd_entry(0x36, 0), zombie_model()),
         (emd_entry(ZOMBIE, 0), zombie_model()),
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, 0x2A, 0, 0, false, true);
-    // Mr. X's joints come at his first move, after the load's sets.
+    heap.em_set(&files, 0, 0x36, 0x36, 0, 0, false, true);
+    // G5's joints come at its first move, after the load's sets.
     assert!(
-        heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true)
+        heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true)
             .dest
             .is_some()
     );
-    heap.after_load(false);
+    heap.after_load();
     assert_eq!(
-        heap.em_set(&files, 2, ZOMBIE, 0, 0, false, false).dest,
+        heap.em_set(&files, 2, ZOMBIE, ZOMBIE, 0, 0, false, false)
+            .dest,
         None
     );
 }
@@ -308,21 +321,21 @@ fn an_init_that_allocates_ends_what_is_known_after_the_load() {
 /// `Psp_init0` and `Psp_init1` write over what was there all the same, for the next room's works: the
 /// least they and the init write, so the byte past it is still known.
 #[test]
-fn an_init_that_allocates_leaves_the_sprites_memory_forgotten() {
+fn an_init_of_unknown_length_leaves_the_sprites_memory_forgotten() {
     let mut room = rdt(0x2000, 0x100);
     room[7] = 8;
     let files = files(vec![
         (rdt_entry("1000"), room),
-        (emd_entry(0x2A, 0), zombie_model()),
+        (emd_entry(0x36, 0), zombie_model()),
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, 0x2A, 0, 0, false, true);
+    heap.em_set(&files, 0, 0x36, 0x36, 0, 0, false, true);
     let top = heap.top.unwrap();
     let end = top + 8 * (PSP_POINTER_SIZE + PSP_PACKETS_SIZE);
     let known = |heap: &Heap| heap.image.known[top..end + 1].to_vec();
     assert_eq!(known(&heap), vec![true; end + 1 - top]);
-    heap.after_load(false);
+    heap.after_load();
     heap.after_inits();
     assert_eq!(heap.top, None);
     let mut left = vec![false; end - top];
@@ -342,14 +355,17 @@ fn an_init_run_again_starts_from_the_loads_image() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
-    heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true);
     heap.leave_room(|_| Some([5, 6]));
     heap.enter_room(&files, "1010", NO_MUSIC, false);
-    let first = heap.em_set(&files, 0, 0x13, 0, 0, false, true).dest;
-    heap.after_load(false);
+    let first = heap.em_set(&files, 0, 0x13, 0x13, 0, 0, false, true).dest;
+    heap.after_load();
     heap.enter_room(&files, "1010", NO_MUSIC, true);
-    assert_eq!(heap.em_set(&files, 0, 0x13, 0, 0, false, true).dest, first);
+    assert_eq!(
+        heap.em_set(&files, 0, 0x13, 0x13, 0, 0, false, true).dest,
+        first
+    );
     assert_eq!(first, Some([5, 6]));
 }
 
@@ -393,7 +409,8 @@ fn the_originals_numbers() {
     // The first work at section 2 (0x100): its `Dest` at 0x2C4.
     heap.enter_room(&files, "1000", NO_MUSIC, false);
     assert_eq!(
-        heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true).dest,
+        heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true)
+            .dest,
         Some([0x1234, 0x5678])
     );
     // The model at 0x348; its TMD (0x3000, 0x800 long) ends at 0x3B48, then two parts of 0xAC, the
@@ -402,7 +419,8 @@ fn the_originals_numbers() {
     assert_eq!(heap.image.word(0x3BB8 + 0xAC), Some(0x80_8080));
     assert_eq!(heap.top, Some(0x3CA0));
     assert_eq!(
-        heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true).dest,
+        heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true)
+            .dest,
         Some(word_at(&model, 0x3B1C))
     );
     // The header's section 2 offset is relocated to `Work_buffer`'s 0x8FF8A0.
@@ -424,7 +442,7 @@ fn model_type_0x40_moves_what_follows_the_sub_animations_down() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0x40, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0x40, 0, false, true);
     // From the first sub-animation (0x1000) on, down to the main ones (0xC): the TMD is at 0x200C.
     let buffer = 0x100 + WORK_SIZE;
     assert_eq!(
@@ -443,7 +461,7 @@ fn the_tmds_pointers_are_mapped() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
     let tmd = 0x100 + WORK_SIZE + 0x3000;
     assert_eq!(heap.image.word(tmd + 4), Some(1));
     let table = tmd + 0xC;
@@ -481,44 +499,172 @@ fn the_rdts_relocated_entries_are_addresses() {
     assert_eq!(heap.image.word(0x420), Some(word(0x420)), "not relocated");
 }
 
+/// `Emd_load` reads 0x50 to 0x5A's model and texture from the file the zapping flags pick, and the
+/// next work goes after that one.
 #[test]
-fn the_zapping_models_and_a_mirror_end_what_is_known() {
+fn a_zapping_model_is_the_file_its_flags_pick() {
+    let raised = |up: &'static [u8]| move |flag: u8| up.contains(&flag);
+    for (id, up, file) in [
+        (0x50, &[][..], 0x50),
+        (0x50, &[5], 0x58),
+        (0x5A, &[5], 0x58),
+        (0x54, &[0xF], 0x5A),
+        (0x54, &[5, 0xF], 0x5A),
+        (0x54, &[6], 0x54),
+        (0x51, &[], 0x51),
+        (0x55, &[6], 0x59),
+        (0x55, &[5, 0xF], 0x55),
+        (0x4F, &[5, 6, 0xF], 0x4F),
+        (0x5B, &[5, 6, 0xF], 0x5B),
+        (ZOMBIE, &[5, 6, 0xF], ZOMBIE),
+    ] {
+        assert_eq!(model_file(id, raised(up)), file, "{id:#x} {up:?}");
+    }
     let files = files(vec![
         (rdt_entry("1000"), rdt(0x2000, 0x100)),
-        (emd_entry(ZOMBIE, 0), zombie_model()),
-        (emd_entry(0x55, 0), zombie_model()),
+        (emd_entry(0x50, 0), zombie_model()),
+        (emd_entry(0x58, 0), emd(0x400, 0x100, 0x200, 0x100, 3, 0x11)),
     ]);
-    let after = |first: &dyn Fn(&mut Heap)| {
+    let next = |file: u8| {
         let mut heap = Heap::default();
         heap.enter_room(&files, "1000", NO_MUSIC, false);
-        first(&mut heap);
-        heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true).dest
+        heap.em_set(&files, 0, 0x50, file, 0, 0, false, true);
+        // One more of its id takes no other model.
+        heap.em_set(&files, 1, 0x50, file, 0, 0, false, true);
+        (heap.works[1].at, heap.works[1].parts, heap.top)
     };
-    // `Emd_load` picks 0x50 to 0x5A's files by the zapping flags.
-    for id in [0x50, 0x55, 0x5A] {
-        assert_eq!(
-            after(&|heap: &mut Heap| {
-                assert!(heap.em_set(&files, 0, id, 0, 0, false, true).dest.is_some());
-            }),
-            None,
-            "{id:#x}"
-        );
+    let (at, parts, top) = next(0x50);
+    assert_eq!((at, parts), (second_work(0x100), 2));
+    assert_eq!(top, Some(at + WORK_SIZE + 2 * PART_SIZE));
+    let (at, parts, top) = next(0x58);
+    assert_eq!((at, parts), (0x100 + WORK_SIZE + 0x300 + 3 * PART_SIZE, 3));
+    assert_eq!(top, Some(at + WORK_SIZE + 3 * PART_SIZE));
+}
+
+/// A PLD whose third section is a TMD of 19 objects.
+fn player_model() -> Vec<u8> {
+    let mut pld = vec![0u8; 0x80];
+    for (at, word) in [(0, 0x60u32), (4, 4), (0x60 + 8, 0x20), (0x28, 38)] {
+        pld[at..at + 4].copy_from_slice(&word.to_le_bytes());
     }
-    // `Mirror_model_cp`, after the load's scripts: a work the load puts in play is still followed.
-    assert_eq!(
-        after(&|heap: &mut Heap| {
-            heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
-            heap.after_load(true);
-        }),
-        None
-    );
-    assert!(
-        after(&|heap: &mut Heap| {
-            heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
-        })
-        .is_some()
-    );
-    assert!(after(&|_: &mut Heap| {}).is_some());
+    pld
+}
+
+/// Room 100 with `Mem_top` at 0x100, a model of 2 parts for 0x2A and 0x50 and one of 3 for 0x58, and
+/// player 0's of 19, for the tests of what calls the image.
+pub(crate) fn models_room() -> Files {
+    let mut entries = vec![
+        (rdt_entry("1000"), rdt(0x8000, 0x100)),
+        ("player/00/model_0.pld".to_string(), player_model()),
+    ];
+    for (id, model) in [
+        (0x2A, zombie_model()),
+        (0x50, zombie_model()),
+        (0x58, emd(0x400, 0x100, 0x200, 0x100, 3, 0x11)),
+    ] {
+        entries.push((emd_entry(id, 0), model));
+        entries.push((tim_entry(id, 0), vec![0; 0x100]));
+    }
+    files(entries)
+}
+
+/// Where `Mem_top` is, for the tests of what calls the image.
+pub(crate) fn top(heap: &Heap) -> Option<usize> {
+    heap.top
+}
+
+/// `Sce_mirror_init` puts a copy of the player's parts and room for its weapon's at `Mem_top`, ahead
+/// of the sprites' pointers.
+#[test]
+fn a_mirrors_copy_of_the_player_is_as_long_as_its_parts() {
+    let mut room = rdt(0x4000, 0x100);
+    room[7] = 8;
+    let files = files(vec![
+        (rdt_entry("1000"), room),
+        ("player/01/model_0.pld".to_string(), player_model()),
+        ("player/02/model_0.pld".to_string(), vec![0xFF; 0x10]),
+    ]);
+    // Of either disc's file, whichever there is.
+    assert_eq!(player_parts(&files, 1, 0), Some(19));
+    assert_eq!(player_parts(&files, 1, 1), Some(19));
+    // No file, and one that isn't a PLD.
+    assert_eq!(player_parts(&files, 0, 0), None);
+    assert_eq!(player_parts(&files, 2, 0), None);
+
+    let entered = || {
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        heap
+    };
+    let mut heap = entered();
+    heap.mirror_player(Some(19));
+    let end = 0x100 + 19 * 0xAC + 0xD70;
+    assert_eq!(heap.top, Some(end));
+    assert_eq!((heap.byte(0x100), heap.byte(end - 1)), (None, None));
+    assert!(heap.byte(end).is_some());
+    heap.after_load();
+    assert_eq!(heap.top, Some(end + 8 * 4));
+    // How much of it there is isn't known.
+    let mut heap = entered();
+    heap.mirror_player(None);
+    assert_eq!((heap.top, heap.lost), (None, Some(0x100)));
+    heap.mirror_player(None);
+    assert_eq!((heap.top, heap.lost), (None, Some(0x100)));
+}
+
+/// The inits that call `Jh_set` take 56 bytes for each point of their joints: with the load's other
+/// inits, in the slots' order, or at a work's first move once it's placed in play.
+#[test]
+fn an_inits_joints_are_followed_by_what_comes_next() {
+    let mut room = rdt(0x8000, 0x100);
+    room[7] = 8;
+    let ids = [(0x2A, 0x18F0), (0x28, 0xB60), (0x34, 0xD58), (0x41, 0x21E8)];
+    let mut entries = vec![
+        (rdt_entry("1000"), room),
+        (emd_entry(ZOMBIE, 0), zombie_model()),
+    ];
+    entries.extend(ids.map(|(id, _)| (emd_entry(id, 0), zombie_model())));
+    // With no texture's file, all it could reach would be unknown.
+    entries.push((tim_entry(ZOMBIE, 0), vec![0; 0x100]));
+    entries.extend(ids.map(|(id, _)| (tim_entry(id, 0), vec![0; 0x100])));
+    let files = files(entries);
+    for (id, size) in ids {
+        let entered = |loading: bool| {
+            let mut heap = Heap::default();
+            heap.enter_room(&files, "1000", NO_MUSIC, false);
+            if !loading {
+                heap.after_load();
+                heap.after_inits();
+            }
+            let at = heap.top.unwrap();
+            heap.em_set(&files, 3, id, id, 0, 0, false, loading);
+            assert_eq!(
+                heap.top,
+                Some(second_work(at)),
+                "{id:#x}: not before it moves"
+            );
+            (heap, second_work(at))
+        };
+        // The load's pass: the sprites' pointers, the joints and the sprites' packets.
+        let (mut heap, end) = entered(true);
+        heap.after_load();
+        heap.after_inits();
+        let joints = end + 8 * 4;
+        assert_eq!(heap.top, Some(joints + size + 8 * 0x40), "{id:#x}");
+        assert_eq!(heap.byte(joints), None);
+        assert!(heap.byte(joints + size + 8 * 0x40).is_some());
+        // In play: at its own first move, and only then.
+        let (mut heap, end) = entered(false);
+        heap.moves(2);
+        assert_eq!(heap.top, Some(end));
+        heap.moves(3);
+        heap.moves(3);
+        assert_eq!(heap.top, Some(end + size), "{id:#x}");
+        assert_eq!((heap.byte(end), heap.byte(end + size - 1)), (None, None));
+        let next = heap.em_set(&files, 4, ZOMBIE, ZOMBIE, 0, 0, false, false);
+        assert_eq!(heap.works[1].at, end + size);
+        assert!(next.dest.is_some());
+    }
 }
 
 /// With the mirror flag up, `Sce_em_set` runs `Mirror_model_cp` on each work it places: the next
@@ -532,8 +678,8 @@ fn a_mirrored_work_is_followed_by_a_copy_of_its_parts() {
     let second = |mirror: bool| {
         let mut heap = Heap::default();
         heap.enter_room(&files, "1000", NO_MUSIC, false);
-        heap.em_set(&files, 0, ZOMBIE, 0, 0, mirror, true);
-        heap.em_set(&files, 1, ZOMBIE, 0, 0, mirror, true);
+        heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, mirror, true);
+        heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, mirror, true);
         (heap.works[1].at, heap)
     };
     let (plain, _) = second(false);
@@ -555,7 +701,7 @@ fn a_mirrored_work_is_followed_by_a_copy_of_its_parts() {
 fn nothing_is_known_past_a_lost_mem_top_until_the_next_room() {
     let files = files(vec![
         (rdt_entry("1000"), rdt(0x8000, 0x1000)),
-        (emd_entry(0x2A, 0), zombie_model()),
+        (emd_entry(0x36, 0), zombie_model()),
     ]);
     let entered = || {
         let mut heap = Heap::default();
@@ -571,34 +717,27 @@ fn nothing_is_known_past_a_lost_mem_top_until_the_next_room() {
         heap.enter_room(&files, "1000", NO_MUSIC, false);
         assert!(heap.byte(0x7FFF).is_some());
     };
-    // A model the zapping flags pick, after its work.
-    let mut heap = entered();
-    heap.em_set(&files, 0, 0x50, 0, 0, false, true);
-    lost_from(&mut heap, 0x1000 + WORK_SIZE);
     // A model no file has.
     let mut heap = entered();
-    heap.em_set(&files, 0, 0x11, 0, 0, false, true);
+    heap.em_set(&files, 0, 0x11, 0x11, 0, 0, false, true);
     lost_from(&mut heap, 0x1000 + WORK_SIZE);
-    // The joints of an enemy's init, after its parts: at its first move in play, or in the load's
+    // What an init whose length isn't followed takes, after its parts: at its first move in play, or in the load's
     // pass of the inits, after the sprites' pointers.
     for loading in [false, true] {
         let mut heap = entered();
-        heap.em_set(&files, 0, 0x2A, 0, 0, false, loading);
+        heap.em_set(&files, 0, 0x36, 0x36, 0, 0, false, loading);
         let end = second_work(0x1000);
         if loading {
             assert_eq!(heap.top, Some(end));
-            heap.after_load(false);
+            heap.after_load();
         }
         lost_from(&mut heap, end);
     }
-    // The mirror's copy of the player.
+    // The mirror's copy of a player whose model isn't there.
     let mut heap = entered();
-    heap.after_load(true);
+    heap.mirror_player(None);
     lost_from(&mut heap, 0x1000);
-    // A vine put in play, and one whose model isn't known.
-    let mut heap = entered();
-    heap.vine_joints(0, false);
-    lost_from(&mut heap, 0x1000);
+    // A grown work whose model isn't known.
     let mut heap = entered();
     heap.grow(1, 0x39, 0, false);
     lost_from(&mut heap, 0x1000 + WORK_SIZE);
@@ -614,14 +753,14 @@ fn a_mem_top_lost_twice_keeps_the_lower_place() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    heap.em_set(&files, 0, 0x50, 0, 0, false, true);
+    heap.em_set(&files, 0, 0x50, 0x50, 0, 0, false, true);
     let lost = 0x900 + WORK_SIZE;
     assert_eq!(heap.lost, Some(lost));
     heap.rbj_reset(0);
     assert!(heap.top.is_some());
-    heap.em_set(&files, 1, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 1, ZOMBIE, ZOMBIE, 0, 0, false, true);
     assert!(heap.top.unwrap() > lost);
-    heap.em_set(&files, 2, 0x50, 0, 0, false, true);
+    heap.em_set(&files, 2, 0x50, 0x50, 0, 0, false, true);
     assert_eq!((heap.top, heap.lost), (None, Some(lost)));
 }
 
@@ -699,7 +838,7 @@ fn a_new_work_after_rbj_reset_holds_the_rooms_bytes() {
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
     heap.rbj_reset(0x4000_0000);
-    let held = heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
+    let held = heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
     assert_eq!(held.dest, Some([0x1234, 0x5678]));
 }
 
@@ -742,7 +881,7 @@ fn the_computers_work_is_unknown() {
     let files = files(vec![(rdt_entry("2000"), rdt(0x8000, 0x100))]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "2000", NO_MUSIC, false);
-    heap.after_load(false);
+    heap.after_load();
     heap.scratch(COMPUTER_SIZE);
     assert_eq!(heap.image.word(0x100), None);
     assert_eq!(heap.image.word(0x100 + 0x53DC), None);
@@ -760,9 +899,13 @@ fn nothing_past_the_cap_is_kept() {
     ]);
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
-    assert_eq!(heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true).dest, None);
+    assert_eq!(
+        heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true)
+            .dest,
+        None
+    );
     heap.enter_room(&files, "1010", NO_MUSIC, false);
-    heap.em_set(&files, 0, ZOMBIE, 0, 0, false, true);
+    heap.em_set(&files, 0, ZOMBIE, ZOMBIE, 0, 0, false, true);
     assert!(heap.image.bytes.len() <= CAP);
     assert_eq!(heap.top, None);
 }
@@ -801,13 +944,13 @@ fn a_grown_vine_turns_as_the_memory_under_it() {
     let grown = || {
         let mut heap = Heap::default();
         heap.enter_room(&files, "1000", NO_MUSIC, false);
-        heap.em_set(&files, 0, VINE, 0, 0, false, true);
-        heap.vine_joints(0, true);
-        heap.em_set(&files, 1, IVY, 0, 0, false, true);
-        heap.em_set(&files, 2, VINE, 0, 0, false, true);
-        heap.vine_joints(2, true);
+        heap.em_set(&files, 0, VINE, VINE, 0, 0, false, true);
+        heap.vine_joints(0);
+        heap.em_set(&files, 1, IVY, IVY, 0, 0, false, true);
+        heap.em_set(&files, 2, VINE, VINE, 0, 0, false, true);
+        heap.vine_joints(2);
         let model = heap.works[2].at + WORK_SIZE;
-        heap.after_load(false);
+        heap.after_load();
         (heap, model)
     };
     let (mut heap, model) = grown();
@@ -834,9 +977,14 @@ fn a_grown_vine_turns_as_the_memory_under_it() {
     let (mut heap, _) = grown();
     heap.grow(3, 0x25, 1, true);
     assert_eq!(heap.top, None);
-    // Nor is a vine's place known once one's joints were taken in play.
+    // A vine put in play takes its joints at its first move: one grown before that is ahead of them.
     let (mut heap, _) = grown();
     heap.after_inits();
-    heap.vine_joints(6, false);
-    assert_eq!(heap.grow(3, VINE, 1, false), Held::default());
+    heap.vine_joints(6);
+    let top = heap.top.unwrap();
+    heap.grow(3, VINE, 1, false);
+    let next = top + WORK_SIZE + 3 * PART_SIZE;
+    assert_eq!(heap.top, Some(next));
+    heap.moves(6);
+    assert_eq!(heap.top, Some(next + 56 * 23));
 }

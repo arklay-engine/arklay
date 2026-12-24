@@ -14,8 +14,10 @@
 //! unknown, and so is everything from a boot that didn't load its rooms in order (a warp, a save).
 //! Where a new zombie's `Dest` sits on an unknown byte, it starts at 0, as before.
 //! A plant's vine grown by `Set_enemy_work` is put at `Mem_top` too, on what the inits before it left
-//! there ([`Heap::grow`]).
+//! there ([`Heap::grow`]). What else goes there is followed by its length: a mirror room's copy of
+//! the player ([`Heap::mirror_player`]) and the joints some inits make ([`Heap::moves`]).
 
+use crate::scd2::host::SPLAYER_SLOT;
 use std::fmt;
 use std::sync::Arc;
 
@@ -59,9 +61,11 @@ const PSP_POINTER_SIZE: usize = 4;
 const PSP_PACKETS_SIZE: usize = 0x40;
 /// A vine's turn from its plant's (`+0x220`), which its first move reads and nothing sets before.
 const VINE_TURN: usize = 0x220;
-/// What `FUN_0048a2a0` takes at the init of a vine whose `Type`'s low byte is 0: `Jh_set`'s seven
-/// vectors for each of the 10 and 13 points of its two joints.
-const VINE_JOINTS_SIZE: usize = 7 * 8 * (10 + 13);
+/// What `Jh_set` (`0x4B4970`) puts at `Mem_top` for each point of a joint: seven vectors.
+const JOINT_POINT_SIZE: usize = 7 * 8;
+/// What `FUN_0048a2a0` takes at the init of a vine whose `Type`'s low byte is 0: the 10 and 13
+/// points of its two joints.
+const VINE_JOINTS_SIZE: usize = JOINT_POINT_SIZE * (10 + 13);
 /// `Computer200`'s work, which it puts at `Mem_top` and takes back on its exit.
 pub const COMPUTER_SIZE: usize = 0x53E0;
 
@@ -175,6 +179,22 @@ pub fn bgm_entry(sub: bool, id: u8) -> String {
 /// The pack entry of an enemy's model, which the pack keeps as the original's file.
 fn emd_entry(id: u8, disc: u8) -> String {
     format!("enemy/{id:02x}/enemy_{disc}.emd")
+}
+
+/// How many parts player `character`'s own model has, as disc `disc`'s file (or the other's, in a
+/// pack that holds one) gives it to `PartsWork_set`: `Sce_mirror_init` copies them without the
+/// weapon's (`Weapon_cls`).
+pub fn player_parts(files: &Files, character: u8, disc: u8) -> Option<usize> {
+    let pld = [disc & 1, !disc & 1]
+        .into_iter()
+        .find_map(|disc| files.read(&format!("player/{character:02x}/model_{disc}.pld")))?;
+    let word = |at: usize| {
+        let word = pld.get(at..at.checked_add(4)?)?;
+        Some(u32::from_le_bytes(word.try_into().unwrap()) as usize)
+    };
+    // The file's third section is its TMD.
+    let tmd = word(word(0)?.checked_add(8)?)?;
+    Some(word(tmd.checked_add(8)?)? >> 1)
 }
 
 /// The bytes, and which of them are known.
@@ -352,16 +372,16 @@ pub struct Heap {
     bgm: Option<u16>,
     /// The room's works, in the order they were put in play.
     works: Vec<Work>,
-    /// A work put in play by the load's scripts has an init that allocates after it, at its first
-    /// move: `Mem_top` stops being known once the load ends.
+    /// A work put in play by the load's scripts has an init that allocates an unknown length after
+    /// it, at its first move: `Mem_top` stops being known once the load ends.
     pending_init: bool,
     /// The RDT's sprites (`rdt[7]`), for [`Heap::after_load`].
     sprites: u8,
     /// Between [`Heap::after_load`] and [`Heap::after_inits`]: `Psp_init1` is still to come.
     in_inits: bool,
-    /// The slots of the vines the load put in play whose init is still to take
-    /// [`VINE_JOINTS_SIZE`] at `Mem_top`.
-    vine_inits: Vec<usize>,
+    /// The slots of the works whose init is still to run and the length it takes at `Mem_top`
+    /// ([`init_size`], [`VINE_JOINTS_SIZE`]).
+    inits: Vec<(usize, usize)>,
     /// The RDT's sections [`Heap::rbj_reset`] moves.
     rbj: Option<RbjSections>,
     /// Where `Mem_top` last was, once it stops being known: what the room put from there on isn't
@@ -390,7 +410,7 @@ impl Heap {
         self.works.clear();
         self.pending_init = false;
         self.in_inits = false;
-        self.vine_inits.clear();
+        self.inits.clear();
         self.model = None;
         self.id = None;
         self.kind = 0xFF;
@@ -500,7 +520,8 @@ impl Heap {
     /// `Sce_em_set` puts enemy `id` (model type `model_type`, as the script gives it) in `slot`: its
     /// work at `Mem_top`, its model after it unless the last `Sce_em_set` loaded the same id, and its
     /// parts. Returns what the work's memory holds ([`Held`]). `disc` is the scenario's (0 Leon,
-    /// 1 Claire), whose folder the files come from; `mirror` is `fg_status`'s 0x10000, with which
+    /// 1 Claire), whose folder the files come from, and `file` the model's there ([`model_file`]);
+    /// `mirror` is `fg_status`'s 0x10000, with which
     /// `Mirror_model_cp` copies the parts after themselves; `loading` is a set by the load's scripts.
     #[allow(clippy::too_many_arguments)]
     pub fn em_set(
@@ -508,6 +529,7 @@ impl Heap {
         files: &Files,
         slot: usize,
         id: u8,
+        file: u8,
         model_type: u8,
         disc: u8,
         mirror: bool,
@@ -533,18 +555,13 @@ impl Heap {
             start: held.dest,
         });
         image.forget(at, WORK_SIZE);
-        if (0x50..=0x5A).contains(&id) {
-            // `Emd_load` picks these models' files by the zapping flags.
-            self.lose_top(at + WORK_SIZE);
-            return held;
-        }
         let buffer = at + WORK_SIZE;
         let parts = match self.model.filter(|model| model.id == id) {
             Some(model) => {
                 self.top = Some(buffer);
                 model.parts
             }
-            None => match load_model(image, files, buffer, id, model_type, disc) {
+            None => match load_model(image, files, buffer, file, model_type, disc) {
                 Some((end, parts)) => {
                     self.model = Some(Model { id, parts });
                     self.top = Some(end);
@@ -576,27 +593,25 @@ impl Heap {
             }
         }
         self.top = Some(end).filter(|&top| top < CAP);
-        // An init that allocates more after its work at its first move (Mr. X's and the G's joints,
-        // Ada's, Leon's as a partner) leaves `Mem_top` where this doesn't follow it.
-        if !plain_init(id) {
-            if loading {
-                self.pending_init = true;
-            } else {
-                self.lose_top(end);
-            }
+        match init_size(id) {
+            Some(0) => {}
+            Some(size) => self.inits.push((slot, size)),
+            // An init whose length isn't known, at its first move.
+            None if loading => self.pending_init = true,
+            None => self.lose_top(end),
         }
         held
     }
 
-    /// The load's scripts put the vine in `slot` in play with its `Type`'s low byte 0: its init
-    /// takes the 0x508 bytes of its joints at `Mem_top`. One put there in play takes them at its
-    /// first move, which isn't followed.
-    pub fn vine_joints(&mut self, slot: usize, loading: bool) {
-        if loading {
-            self.vine_inits.push(slot);
-        } else if let Some(top) = self.top {
-            self.lose_top(top);
-        }
+    /// The scripts put the vine in `slot` in play with its `Type`'s low byte 0: its init takes the
+    /// 0x508 bytes of its joints at `Mem_top`.
+    pub fn vine_joints(&mut self, slot: usize) {
+        self.inits.push((slot, VINE_JOINTS_SIZE));
+    }
+
+    /// The work in `slot` moves: at the first since the scripts put it in play, its init runs.
+    pub fn moves(&mut self, slot: usize) {
+        self.run_inits(|queued| queued == slot);
     }
 
     /// `Set_enemy_work` puts a work of the last one of its id's model in `slot`, for the work in
@@ -604,7 +619,8 @@ impl Heap {
     /// the inits of the slots under `parent` by then. Returns what the work's memory holds.
     pub fn grow(&mut self, slot: usize, id: u8, parent: usize, loading: bool) -> Held {
         if loading {
-            self.run_vine_inits(|vine| vine < parent);
+            // In their order: the partner's before the enemies'.
+            self.run_inits(|slot| slot < parent || slot == SPLAYER_SLOT);
         } else {
             self.after_inits();
         }
@@ -639,11 +655,16 @@ impl Heap {
         self.lost = Some(self.lost.map_or(from, |lost| lost.min(from)));
     }
 
-    /// The inits of the vines in the slots `run` takes, in their order.
-    fn run_vine_inits(&mut self, run: impl Fn(usize) -> bool) {
-        let before = self.vine_inits.len();
-        self.vine_inits.retain(|&vine| !run(vine));
-        self.take((before - self.vine_inits.len()) * VINE_JOINTS_SIZE);
+    /// The inits still to run of the works in the slots `run` takes: what they put at `Mem_top`
+    /// (their joints' vectors, turned each frame) isn't known, but where it ends is.
+    fn run_inits(&mut self, run: impl Fn(usize) -> bool) {
+        let mut len = 0;
+        self.inits.retain(|&(slot, size)| {
+            let runs = run(slot);
+            len += if runs { size } else { 0 };
+            !runs
+        });
+        self.take(len);
     }
 
     /// `len` bytes at `Mem_top` go to something this doesn't follow, for the rest of the room.
@@ -654,14 +675,20 @@ impl Heap {
         }
     }
 
-    /// The end of `Sce_scheduler_set`, then `Psp_init0`: with `fg_status`'s 0x10000 up (`mirror`),
-    /// `Sce_mirror_init` copies the player's parts to `Mem_top` (`Mirror_model_cp`), which isn't
-    /// followed; then a pointer for each of the RDT's `rdt[7]` sprites. The enemies' inits
-    /// (`Em_init_move`) are next, and [`Self::after_inits`] what follows them.
-    pub fn after_load(&mut self, mirror: bool) {
-        if mirror && let Some(top) = self.top {
-            self.lose_top(top);
+    /// `Sce_mirror_init`, which the load's scripts are followed by when `fg_status`'s 0x10000 is up:
+    /// a copy of the player's `parts` ([`player_parts`]) goes to `Mem_top` (`Mirror_model_cp`), with
+    /// room for the mirrored weapon's. Where their number isn't known, neither is where it ends.
+    pub fn mirror_player(&mut self, parts: Option<usize>) {
+        match (parts, self.top) {
+            (Some(parts), _) => self.take(parts * PART_SIZE + MIRROR_WEAPON_SIZE),
+            (None, Some(top)) => self.lose_top(top),
+            (None, None) => {}
         }
+    }
+
+    /// `Psp_init0`, after the load's scripts: a pointer for each of the RDT's `rdt[7]` sprites. The
+    /// enemies' inits (`Em_init_move`) are next, and [`Self::after_inits`] what follows them.
+    pub fn after_load(&mut self) {
         let sprites = usize::from(self.sprites);
         self.take(sprites * PSP_POINTER_SIZE);
         if std::mem::take(&mut self.pending_init) {
@@ -680,7 +707,7 @@ impl Heap {
     /// once the load is over.
     pub fn after_inits(&mut self) {
         if std::mem::take(&mut self.in_inits) {
-            self.run_vine_inits(|_| true);
+            self.run_inits(|_| true);
             self.take(usize::from(self.sprites) * PSP_PACKETS_SIZE);
         }
     }
@@ -894,16 +921,36 @@ fn relocate_rdt(image: &mut Image, rdt: &[u8]) {
     }
 }
 
-/// Whether the id's init leaves `Mem_top` as `Sce_em_set` left it: the zombies (`Em10_Init`), the
-/// dog (`Em20_Init`), the crow, the licker (`Em22_Init`), `Em_2C` (`FUN_00483ce0`: a pose, its
-/// flames and `Kage_work_set`, as `Em10_Init` has), `Em_2D` (room 205's ten, which replays
-/// show allocate nothing between them), `Em_3E` and `Em_3F` (`FUN_004b1240` and `FUN_004b1410`:
-/// a pose and `Kage_work_set`), and the people other than Ada (`Spl_in41`) and Leon (`Spl_in5a`).
-/// The plants (`FUN_00484c90`: a pose, `Kage_work_set` and their vines, by [`Heap::grow`]) and the
-/// vines (`FUN_00488a70`: `Kage_work_set`, and [`Heap::vine_joints`]) are followed too. The spider
-/// (0x25) calls `Set_enemy_work` and isn't, so it isn't one.
-fn plain_init(id: u8) -> bool {
-    matches!(id, 0x10..=0x22 | 0x2C..=0x2F | 0x39 | 0x3E | 0x3F | 0x40 | 0x42..=0x4F)
+/// The file `Emd_load` (`0x4B1660`) reads the model of `id` from: ids 0x50 to 0x5A take another
+/// character's with a zapping flag up (`flag`). The TIM and the EMD both go by it, and `C_id` by the
+/// script's.
+pub fn model_file(id: u8, flag: impl Fn(u8) -> bool) -> u8 {
+    match id {
+        0x50..=0x5A if id & 1 == 0 && flag(0xF) => 0x5A,
+        0x50..=0x5A if id & 1 == 0 && flag(5) => 0x58,
+        0x50..=0x5A if id & 1 == 1 && flag(6) => 0x59,
+        _ => id,
+    }
+}
+
+/// How much the id's init puts at `Mem_top` at its first move, when it's known: `Jh_set`'s vectors
+/// for the points of its joints, or nothing. Those that write `Mem_top` are Mr. X's (`0x47D440`: 34,
+/// 38, 38, 2 and 2 points), `Em_28`'s (`0x4771D0`: 52), G4's (`0x49B920`: 61), Ada's (`0x4EFC70`: 73,
+/// 23, 23, 18 and 18; no room places her with the `Type` bit 0x80 that leaves them out) and the
+/// vines' ([`Heap::vine_joints`]). What an enemy makes with `Set_enemy_work` goes by [`Heap::grow`].
+/// Not followed: G5's (`0x4A4760`, `0x4A89B0`), whose joints wait on a word of slot 1's work and
+/// whose arms make their own works, Leon's as a partner (`0x4F02E0`, id 0x5A), whom no room places,
+/// and ids no room's scripts use.
+fn init_size(id: u8) -> Option<usize> {
+    let points = match id {
+        0x2A => 34 + 38 + 38 + 2 + 2,
+        0x28 => 52,
+        0x34 => 61,
+        0x41 => 73 + 23 + 23 + 18 + 18,
+        0x10..=0x31 | 0x33 | 0x39..=0x3B | 0x3E..=0x59 => 0,
+        _ => return None,
+    };
+    Some(points * JOINT_POINT_SIZE)
 }
 
 #[cfg(test)]

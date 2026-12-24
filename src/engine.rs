@@ -24134,8 +24134,11 @@ fn run_re2_init(
     );
     if mirror {
         game.re2.player.weapon_ch();
+        let disc = re2_player_disc(game);
+        let parts = crate::heap2::player_parts(&game.re2_heap_files, game.re2.pl_id, disc);
+        game.re2_heap.mirror_player(parts);
     }
-    game.re2_heap.after_load(mirror);
+    game.re2_heap.after_load();
     game.re2.vm = Some(Box::new(vm));
 }
 
@@ -30503,6 +30506,26 @@ mod tests {
             run_re2_init(Some(&mut vm), &Default::default(), &mut game, again);
             assert_eq!(game.re2.colour_changes.len(), 1);
             assert_eq!(game.re2.colour_palettes, [3, 3, 0]);
+        }
+    }
+
+    /// A room whose first scripts raise the mirror has the copy of the
+    /// player's 19 parts at `Mem_top`, and its weapon's, past its own works.
+    #[test]
+    fn a_mirror_room_has_the_players_copy_in_the_heap() {
+        for (call, copy) in [("", 0), ("mirror_set(0, 0, 0, 0);", 19 * 0xAC + 0xD70)] {
+            let source = format!(
+                "#version 1\n#game re2\nproc init_00 {{ evt_end(0); }}\n\
+                 proc main_00 {{ {call} evt_end(0); }}"
+            );
+            let scripts = crate::scd2::akscr::compile(&source).unwrap();
+            let mut game = game::GameState::default();
+            game.id = RoomId::parse("1000").unwrap();
+            game.re2_heap_files = crate::heap2::tests::models_room();
+            let mut vm = crate::scd2::vm::Vm::new(&scripts);
+            run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+            let top = crate::heap2::tests::top(&game.re2_heap);
+            assert_eq!(top, Some(0x100 + copy), "{call}");
         }
     }
 
