@@ -234,9 +234,14 @@ const RE2_TITLE_DEMO_TICKS: u8 = 4;
 /// the clock's seconds and the game's limiter (`0x506E2E`).
 #[derive(Clone, Copy)]
 struct Re2TitleClock {
-    /// A frame's sixtieths by the limiter the title left: 1 after a
-    /// prologue, whose load takes it off (`0x4CF2C1`), 2 after a load.
+    /// A frame's sixtieths by the limiter the title left.
     sixtieths: u32,
+    /// The same from the second tick on, whose step 2 starts the prologue's
+    /// task for a load too: `Prologue_load` takes the limiter off
+    /// (`0x4CF2C1`) before it looks at the save's place.
+    then: u32,
+    /// What the last tick counted, which is how long it lasts.
+    counted: u32,
     /// The save work's seconds.
     seconds: u32,
 }
@@ -6496,6 +6501,13 @@ impl GameSession {
 
     /// The wall time of the session's next tick.
     fn tick_interval(&self) -> f64 {
+        // The title's hand-over: a tick lasts what it counted.
+        if let Some(clock) = &self.re2_title_clock {
+            return match clock.counted {
+                1 => UI_TICK_MS,
+                sixtieths => TICK_MS / 2.0 * f64::from(sixtieths),
+            };
+        }
         session_tick_interval(
             self.door_tick_rate(),
             self.ui_tick_rate(),
@@ -6510,7 +6522,7 @@ impl GameSession {
     fn ui_tick_rate(&self) -> bool {
         // The results run on `Result_init`'s limiter 0, the 16 ms one.
         (self.room_frozen() && self.re2_save != Some(Re2Save::Screen))
-            || self.game.re2_result.is_some()
+            || (self.game.re2_result.as_ref()).is_some_and(|result| result.started())
             || self.re2_item_window_runs()
             || self.re2_exb_opening.is_some()
     }
@@ -7690,6 +7702,11 @@ impl GameSession {
         if let Some(clock) = self.re2_title_clock {
             if self.re2_title_start.is_some_and(|left| left > 0) {
                 self.game.step_re2_play_clock(clock.sixtieths);
+                self.re2_title_clock = Some(Re2TitleClock {
+                    sixtieths: clock.then,
+                    counted: clock.sixtieths,
+                    ..clock
+                });
                 return;
             }
             // `Title_game_init`'s last step: the seconds are the save's
@@ -7715,7 +7732,7 @@ impl GameSession {
         // set play's as their screens start, and `Result_init` the screens'.
         let written = self.re2_config.is_some_and(re2_config::Re2Config::started)
             || self.re2_save == Some(Re2Save::Screen)
-            || self.game.re2_result.is_some();
+            || (self.game.re2_result.as_ref()).is_some_and(|result| result.started());
         self.game.re2.slow_frames &= !fast && !written;
         // `WinMain`'s table by the rate over two: 1, 2 and 4 sixtieths.
         let slow = self.game.re2.slow_frames;
@@ -15491,6 +15508,13 @@ impl App {
             session.game.set_re2_play_clock(seconds, count);
             session.re2_title_clock = Some(Re2TitleClock {
                 sixtieths: self.re2_frame_rate,
+                // Only a load has the prologue's task still to start here.
+                then: if ticks == RE2_TITLE_START_TICKS {
+                    1
+                } else {
+                    self.re2_frame_rate
+                },
+                counted: self.re2_frame_rate,
                 seconds,
             });
             let stage = session.loaded.id.stage;
@@ -34168,6 +34192,37 @@ mod tests {
         session.re2_save = None;
         assert_eq!(session.game.re2_play_clock(), (3, 28));
         assert_eq!(session.tick_interval(), TICK_MS);
+        // The results' `Result_init` too, on the tick after they are chained.
+        struct Silent;
+        impl crate::result2::MusicHost for Silent {
+            fn call(&mut self, _: crate::result2::Music) {}
+            fn fading(&self) -> bool {
+                false
+            }
+            fn film(&mut self, _: u8) {}
+            fn film_playing(&self) -> bool {
+                false
+            }
+        }
+        let fade = crate::result2::Fade {
+            level: -1,
+            add: 0,
+            mode: 2,
+        };
+        let mut result =
+            crate::result2::Result::new(Default::default(), [0; crate::result2::PIECES], fade);
+        session.game.re2.slow_frames = true;
+        session.game.re2_result = Some(Box::new(result.clone()));
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 32));
+        assert!(session.game.re2.slow_frames);
+        assert_eq!(session.tick_interval(), TICK_MS * 2.0);
+        result.tick(0, &mut Silent);
+        session.game.re2_result = Some(Box::new(result));
+        session.step_re2_play_clock();
+        assert!(!session.game.re2.slow_frames);
+        assert_eq!(session.tick_interval(), UI_TICK_MS);
+        session.game.re2_result = None;
         session.game.re2.slow_frames = true;
         session.begin_re2_config_open();
         for _ in 1..re2_config::RE2_CONFIG_START {
@@ -34858,6 +34913,12 @@ mod tests {
             assert!(session.present_held, "`Movie_set(1)`: the frame holds");
         }
         assert_eq!(session.game.play_timer(), clock + 5, "`WinMain` counts");
+        // By the rate the last frame left: an enemy's end's is slowed.
+        session.game.re2.slow_frames = true;
+        re2_pause_tick(&mut session, &pack, false, none);
+        assert_eq!(session.game.play_timer(), clock + 7);
+        assert!(session.game.re2.slow_frames, "the pause writes no rate");
+        session.game.re2.slow_frames = false;
 
         re2_pause_tick(&mut session, &pack, true, none);
         assert!(session.re2_pause.is_none(), "the next press resumes");
@@ -50882,28 +50943,40 @@ off_0010:
             idle(&mut app);
             assert_eq!(play_clock(&app), (0, 36 + u32::from(start) + first));
 
-            // A load's too: only the seconds are the save's, and they are
-            // set on the last of the ticks, so a second that passed in them
-            // is gone.
-            for (rate, count) in [(1, 57), (2, 53)] {
+            // A load's too, from its second tick on, whatever the load
+            // screen left: `Title_game_init`'s step 2 starts the prologue's
+            // task for it, which takes the limiter off. Only the seconds are
+            // the save's, and they are set on the last of the ticks, so a
+            // second that passed in them is gone.
+            for (ticks, rate, then) in [
+                (RE2_TITLE_START_TICKS, 2, 1),
+                (RE2_TITLE_START_TICKS, 1, 1),
+                (RE2_TITLE_NEW_GAME_TICKS, 1, 1),
+                (RE2_TITLE_EXBATTLE_TICKS, 2, 2),
+            ] {
                 let Mode::Play(session) = &mut app.mode else {
                     panic!("the game goes on");
                 };
                 session.re2_exb_opening = None;
                 session.request_boot_message(game::MESSAGE_BOOT_CONTINUE);
                 session.game.set_re2_play_clock(500, 12);
+                let interval = |rate: u32| if rate == 1 { UI_TICK_MS } else { TICK_MS };
+                let count = 60 - rate;
                 app.re2_frame_count = 60 + count;
                 app.re2_frame_rate = rate;
-                app.start_from_re2_title(RE2_TITLE_START_TICKS);
+                app.start_from_re2_title(ticks);
                 assert_eq!(play_clock(&app), (500, count));
+                assert_eq!(app.tick_interval(), interval(rate));
                 let held = started(&app);
-                for _ in 1..held {
+                for tick in 0..held - 1 {
                     idle(&mut app);
+                    assert_eq!(play_clock(&app), (501, tick * then));
+                    let counted = if tick == 0 { rate } else { then };
+                    assert_eq!(app.tick_interval(), interval(counted));
                 }
-                let count = count + rate * (held - 1);
-                assert_eq!(play_clock(&app), (501, count - 60), "a second passes");
                 idle(&mut app);
-                assert_eq!(play_clock(&app), (500, count - 60 + 2));
+                assert_eq!(play_clock(&app), (500, (held - 2) * then + 2));
+                assert_eq!(app.tick_interval(), TICK_MS);
             }
         }
     }

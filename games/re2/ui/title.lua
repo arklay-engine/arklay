@@ -2818,6 +2818,8 @@ local function game_init(api, input)
         return
     end
     s.sub = 3
+    -- `Prologue_load`, a load's title still on the game's (0x4CF2C1).
+    s.limiter = 0
     Prologue.tick(s.pro, input)
     -- The narration is the sequence's character's: bit 31 of the entry.
     Prologue.sound(api, s.pro, s.pro_mv & 1)
@@ -2866,6 +2868,7 @@ end
 -- `title_o2.adt`), and the counts for the logo's build-up.
 local function survivor_load(api)
     local tofu = s.fg_system & 1 ~= 0
+    s.limiter = 0
     api:core_bank(tofu and 0x13 or 0x12)
     pages[3] = api:indexed_page(tofu and "ui/title/tofulogo" or "ui/title/spy_logo")
     fade_off(0)

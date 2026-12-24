@@ -1275,6 +1275,11 @@ impl Result {
         }
     }
 
+    /// Whether `Result_init` has run: not on the tick `Game_loop` chains it.
+    pub fn started(&self) -> bool {
+        self.started
+    }
+
     /// Extreme Battle's end (`fg_system`'s `0x1000000`): `Result_exit`
     /// raises `BYTE_00989E90`, which sends the title to its records.
     pub fn extreme(&self) -> bool {
