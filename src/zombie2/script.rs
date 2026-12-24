@@ -1946,7 +1946,7 @@ impl UserData for Api {
             em.z.floor = em.world.player_floor;
             Ok(())
         });
-        methods.add_method_mut("ground", |_, e, ()| Ok(e.em().z.vars[super::DOG_GROUND]));
+        methods.add_method_mut("ground", |_, e, ()| Ok(i32::from(e.em().work().ground)));
         methods.add_method_mut("ground_under", |_, e, ()| {
             let em = e.em();
             Ok(em.ground_at(em.mover.player.pos))
@@ -2199,11 +2199,7 @@ impl UserData for Api {
             Ok((x, y, z))
         });
         methods.add_method_mut("parent_angle", |_, e, ()| Ok(parent(e)?.angle));
-        // The ivy's `Ground`, which `Game_loop` finds under its body.
-        methods.add_method_mut("parent_ground", |_, e, ()| {
-            let at = parent(e)?.pos;
-            Ok(e.em().ground_at(at))
-        });
+        methods.add_method_mut("parent_ground", |_, e, ()| Ok(i32::from(parent(e)?.ground)));
         methods.add_method_mut("parent_life", |_, e, ()| Ok(parent(e)?.life));
         methods.add_method_mut("parent_kind", |_, e, ()| Ok(parent(e)?.kind));
         methods.add_method_mut("parent_routine", |_, e, index: i64| {
@@ -2675,17 +2671,8 @@ impl UserData for Api {
                 Ok(())
             },
         );
-        // The player's `Ground`, which `Game_loop` finds at the shadow's
-        // probe.
         methods.add_method_mut("player_ground", |_, e, ()| {
-            let em = e.em();
-            let tick = &em.mover.tick;
-            Ok(i32::from(player2::kage_ground(
-                tick.room.sca.as_ref(),
-                tick.objects,
-                em.world.pl,
-                em.world.player,
-            )))
+            Ok(i32::from(e.em().world.pl.ground))
         });
         methods.add_method_mut("direction_from_player", |_, e, ()| {
             let em = e.em();
@@ -4784,7 +4771,7 @@ mod tests {
              function e:set_neck_flags(v) w.neck = v end
              function e:pos() return 0, w.y, 0 end
              function e:set_pos_y(y) w.y = y end
-             function e:ground_under() return 100 end
+             function e:ground() return 100 end
              function e:speed() return w.s[1], w.s[2], w.s[3] end
              function e:set_speed(x, y, z) w.s = {{ x, y, z }} end
              function e:add_speed_xyz() w.y = w.y + w.s[2] end
@@ -16251,7 +16238,7 @@ mod tests {
                  w.vars[20] = 5 KIND = 0x4004
                  function e:kind() return KIND end
                  function e:set_kind(v) KIND = v end
-                 function e:ground_under() return -3600 end
+                 function e:ground() return -3600 end
                  SPD = { 0, 0x200, 0 }
                  function e:speed() return SPD[1], SPD[2], SPD[3] end
                  function e:set_speed(x, y, z) SPD = { x, y, z } end

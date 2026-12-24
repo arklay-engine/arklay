@@ -533,9 +533,14 @@ pub struct Work {
     kage_ofs: i16,
     /// The point `pl_mv_07` aims `pKage_work->pPos` at in place of part 0.
     kage_pos: Option<[i32; 3]>,
-    /// Where `Game_loop`'s `Sca_ck_hit` finds the shadow's ground this tick:
-    /// `pPos` before this tick's `Joint_trans2`, `Kage_ofs` along `Cdir_y`.
-    pub kage_probe: Option<[i32; 3]>,
+    /// Part 0's `Workm.t` as the last draw left it, or 0 before any
+    /// (`Init_Parts_work`): the shadow's `pPos` where `Game_loop` finds
+    /// [`Self::ground`], ahead of `Joint_trans2`.
+    pub(crate) kage_at: [i32; 3],
+    /// `Ground` (`+0x1C2`): the height `Game_loop`'s last draw of the work
+    /// found under its shadow's `pPos`. Its routines read it on the next tick,
+    /// and `MulKage` puts the shadow on it.
+    pub ground: i16,
     /// `Damage_cnt`, and `Status_flg`, for `Pl_damage`, `Sce_Damage` and the
     /// enemies: its top bit is also an enemy having hold of them.
     pub(crate) damage_cnt: u8,
@@ -1732,18 +1737,35 @@ impl Work {
         self.kage_pos.or(self.root.map(|root| root.t))
     }
 
-    /// `Game_loop`'s probe for the shadow's ground, taken before this tick's
-    /// part 0 is composed.
-    pub(crate) fn latch_kage_probe(&mut self, angle: u16) {
+    /// `Game_loop`'s `Ground` of the player, before the draw composes part 0
+    /// again: `Sca_ck_hit` with no reach at the shadow's `pPos`, `Kage_ofs`
+    /// along `Cdir_y`.
+    pub(crate) fn find_ground(
+        &mut self,
+        sca: Option<&crate::state::Sca>,
+        objects: &[crate::objects::ObjectRecord],
+        angle: u16,
+    ) {
         let turn = rot_matrix([0, angle as i16, 0]);
         let ofs = i32::from(self.kage_ofs);
-        self.kage_probe = self.kage_pos().map(|at| {
-            [
-                at[0] + i32::from(((i32::from(turn[0][0]) * ofs) >> 12) as i16),
-                at[1],
-                at[2] + i32::from(((i32::from(turn[2][0]) * ofs) >> 12) as i16),
-            ]
-        });
+        let at = self.kage_pos.unwrap_or(self.kage_at);
+        let at = [
+            at[0] + i32::from(((i32::from(turn[0][0]) * ofs) >> 12) as i16),
+            at[1],
+            at[2] + i32::from(((i32::from(turn[2][0]) * ofs) >> 12) as i16),
+        ];
+        let mask = crate::sca::PLAYER_MASK;
+        self.ground = crate::objects::sca_ck_hit(sca, objects, at, 0, mask).height as i16;
+    }
+
+    /// The draw has composed part 0, where the next one finds the ground. A
+    /// player whose routines haven't run in the room has only the `root` the
+    /// load's draw gave them ([`place_neck`]).
+    pub(crate) fn keep_kage(&mut self) {
+        let part0 = self.parts.first().copied().flatten().or(self.root);
+        if let Some(part0) = part0 {
+            self.kage_at = part0.t;
+        }
     }
 }
 
@@ -1866,7 +1888,8 @@ impl Default for Work {
             parts: Vec::new(),
             kage_ofs: 0,
             kage_pos: None,
-            kage_probe: None,
+            kage_at: [0; 3],
+            ground: 0,
             damage_cnt: 0,
             status_flg: 0,
             sce_blood: None,
@@ -1921,8 +1944,11 @@ impl Work {
                 hair.init();
                 hair
             },
-            // `Pl_init` clears only the parts' `Cdir`, not the body's.
+            // `Pl_init` clears only the parts' `Cdir`, not the body's, and
+            // leaves their `Workm`: the room's first draw finds the ground
+            // where the last room's left part 0.
             tilt: self.tilt,
+            kage_at: self.kage_at,
             // `Pl_init` sizes `Atd[0]` but leaves where it stands: the bodies
             // the load's first move (`Em_init_move`) pushes out of the player
             // are pushed out of where the last room left it.
@@ -2575,10 +2601,11 @@ struct ShotEffect {
 type ShotCall = (u32, Option<i16>);
 
 /// The head where the render's joint matrices put it on the pose on screen,
-/// with the routines not run: a door's last frame draws the new room.
+/// with the routines not run: a door's last frame draws the new room. So does
+/// a player with no parts yet get their part 0, which the shadow follows.
 pub fn place_neck(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
     let pos = player.pos;
-    Mover {
+    let mover = &mut Mover {
         work,
         player,
         tick,
@@ -2586,8 +2613,11 @@ pub fn place_neck(work: &mut Work, player: &mut PlayerState, tick: &Tick<'_>) {
         arrived: None,
         stairs: None,
         scene_climb: None,
+    };
+    mover.place_neck();
+    if mover.work.parts.is_empty() {
+        mover.work.root = mover.part_matrix(0);
     }
-    .place_neck();
     work.neck.body = Some(pos);
 }
 
@@ -2668,7 +2698,6 @@ pub(crate) fn player_move_with<'a>(
             place_neck(work, player, tick);
         }
         work.neck.body = Some(player.pos);
-        work.latch_kage_probe(player.angle);
         latch_stopped(work, player, tick);
         return None;
     }
@@ -2704,7 +2733,6 @@ pub(crate) fn player_move_with<'a>(
     mover.pl_neck();
     mover.rot_neck();
     mover.work.neck.body = Some(mover.player.pos);
-    mover.work.latch_kage_probe(mover.player.angle);
     mover.work.root = mover.part_matrix(0);
     mover.latch_parts();
     mover.work.holds_game =
@@ -2723,8 +2751,15 @@ pub fn follow_pushes(work: &mut Work, pos: [i32; 3]) {
         return;
     };
     let by: [i32; 3] = std::array::from_fn(|axis| pos[axis] - body[axis]);
-    if let Some(head) = work.neck.position.as_mut() {
-        for (axis, by) in head.iter_mut().zip(by) {
+    // Part 0 goes with the others, once there are any.
+    let root = work.root.as_mut().filter(|_| work.parts.is_empty());
+    for at in work
+        .neck
+        .position
+        .iter_mut()
+        .chain(root.map(|root| &mut root.t))
+    {
+        for (axis, by) in at.iter_mut().zip(by) {
             *axis += by;
         }
     }
@@ -2934,20 +2969,6 @@ pub fn idle_pose<'k>(clips: &[Clip], keyframes: &'k [Keyframe]) -> Option<&'k Ke
     keyframes.get(usize::from(frame.keyframe))
 }
 
-/// The `Ground` of a character with the player's `Sc_id`, as `Game_loop` left
-/// it after the last tick: `Sca_ck_hit` with the room's objects and no reach
-/// at the shadow's place ([`Work::kage_probe`]); at the body's before any
-/// draw.
-pub(crate) fn kage_ground(
-    sca: Option<&crate::state::Sca>,
-    objects: &[crate::objects::ObjectRecord],
-    work: &Work,
-    pos: [i32; 3],
-) -> i16 {
-    let at = work.kage_probe.unwrap_or(pos);
-    crate::objects::sca_ck_hit(sca, objects, at, 0, crate::sca::PLAYER_MASK).height as i16
-}
-
 /// `Player_move` (`0x4D97B0`) from `Pl_init`'s routines, as game mode 3 runs
 /// it on a screen's return: the noise's low bits go, TO-FU takes his colour,
 /// the poison its step, and routine 0, 0 is `Pl_init`, which zeroes
@@ -3018,7 +3039,6 @@ pub fn player_held(
 ) {
     if tick.stopped {
         work.neck.body = None;
-        work.latch_kage_probe(player.angle);
         latch_stopped(work, player, tick);
         return;
     }
@@ -3036,7 +3056,6 @@ pub fn player_held(
     mover.pl_neck();
     mover.rot_neck();
     mover.work.neck.body = Some(mover.player.pos);
-    mover.work.latch_kage_probe(mover.player.angle);
     mover.work.root = mover.part_matrix(0);
     mover.latch_parts();
 }
@@ -3665,15 +3684,9 @@ impl Mover<'_, '_> {
         }
     }
 
-    /// `Ground` as `Game_loop` left it after the last tick ([`kage_ground`]).
+    /// [`Work::ground`], as the last tick's draw left it.
     pub(crate) fn drawn_ground(&self) -> i32 {
-        let sca = self.tick.room.sca.as_ref();
-        i32::from(kage_ground(
-            sca,
-            self.tick.objects,
-            self.work,
-            self.player.pos,
-        ))
+        i32::from(self.work.ground)
     }
 
     fn jump_step(&mut self) {
@@ -7319,7 +7332,7 @@ impl Mover<'_, '_> {
     /// own `CompM` then puts it ([`Self::root_on_drawn_turn`]). That `CompM`
     /// writes part 0's `Workm`, where `Game_loop` then probes the shadow's
     /// ground (`pKage_work->pPos`) before the draw composes it again, so on
-    /// a ring's tick [`Work::root`] is this tick's part 0.
+    /// a ring's tick [`Work::kage_at`] is this tick's part 0.
     fn held_water(&mut self, held: &mut Held<'_>, root: Option<Matrix>, dying: bool) {
         let water = self.work.water;
         let root = root.map_or(self.player.pos, |part| part.t);
@@ -7328,6 +7341,7 @@ impl Mover<'_, '_> {
         }
         let (root, turn) = self.root_on_drawn_turn();
         self.work.root = Some(root);
+        self.work.kage_at = root.t;
         let (under, ahead) = ring_places(&root, &turn, water);
         let angle = self.player.angle as i16;
         for (quarter, at) in [(0, ahead), (0x400, ahead), (0x800, under), (0xC00, under)] {
@@ -11718,11 +11732,11 @@ mod tests {
         );
     }
 
-    /// `Game_loop`'s `Ground` of a character with the player's `Sc_id` takes
-    /// the top of an object under its shadow's place, which isn't the body's
-    /// once it is drawn.
+    /// `Game_loop`'s `Ground` of the player takes the top of an object under
+    /// their shadow's `pPos`: part 0 as the last draw left it, or the point
+    /// the stairs aim it at, `Kage_ofs` along the way they face.
     #[test]
-    fn a_grounds_probe_takes_the_objects_under_the_shadows_place() {
+    fn the_players_ground_takes_the_objects_under_their_shadow() {
         let mut pillar = crate::objects::ObjectRecord {
             pos: [1000, 0, 0],
             be_flg: 1,
@@ -11738,12 +11752,16 @@ mod tests {
         let top = crate::objects::object_top(&pillar);
         let sca = crate::state::Sca::default();
         let mut work = Work::default();
-        let ground = |work: &Work, pos| kage_ground(Some(&sca), &[pillar], work, pos);
-        assert_eq!(i32::from(ground(&work, [1000, top, 0])), top);
-        work.kage_probe = Some([3000, top, 0]);
-        assert_ne!(i32::from(ground(&work, [1000, top, 0])), top);
-        work.kage_probe = Some([1000, top, 0]);
-        assert_eq!(i32::from(ground(&work, [3000, top, 0])), top);
+        let mut ground = |set: &dyn Fn(&mut Work)| {
+            set(&mut work);
+            work.find_ground(Some(&sca), &[pillar], 0);
+            i32::from(work.ground)
+        };
+        assert_eq!(ground(&|_| ()), 0, "no draw yet: the room's origin");
+        assert_eq!(ground(&|work| work.kage_at = [1000, top, 0]), top);
+        assert_eq!(ground(&|work| work.kage_at = [3000, top, 0]), 0);
+        assert_eq!(ground(&|work| work.kage_pos = Some([1000, top, 0])), top);
+        assert_eq!(ground(&|work| work.kage_ofs = 400), 0);
     }
 
     /// Room 400's load: `Kami_rot05` puts the head on the pose where the
@@ -15229,7 +15247,7 @@ mod tests {
     }
 
     /// `pl_mv_09` lands on an object's top and stands on it. The landing
-    /// takes `Ground` from the shadow's probe (`Game_loop`'s), here the
+    /// takes `Ground` from the draw before (`Game_loop`'s), here under the
     /// body.
     #[test]
     fn a_jump_down_lands_on_an_objects_top() {
@@ -15239,7 +15257,8 @@ mod tests {
             if setup.work.routine[1] != MOVE_JUMP_DOWN {
                 break;
             }
-            setup.work.kage_pos = Some(setup.player.pos);
+            setup.work.kage_at = setup.player.pos;
+            (setup.work).find_ground(None, &setup.objects, setup.player.angle);
             setup.tick(Input::default(), 200);
         }
         assert_eq!(setup.work.on_object, Some(0));
@@ -17793,12 +17812,78 @@ mod tests {
         // The wall takes the whole step of 77 back.
         follow_pushes(&mut work, [1000, 0, 2000]);
         assert_eq!(work.kage_pos(), Some([1010, -900, 2000]));
-        work.latch_kage_probe(0);
-        assert_eq!(work.kage_probe, Some([1010, -900, 2000]));
+        work.keep_kage();
+        assert_eq!(work.kage_at, [1010, -900, 2000]);
         // The stairs' own point stays where `pl_mv_07` aims it.
         work.kage_pos = Some([1, 2, 3]);
         follow_pushes(&mut work, [1100, 0, 2000]);
         assert_eq!(work.kage_pos(), Some([1, 2, 3]));
+    }
+
+    /// `Set_room` leaves the player's parts where the last room's draw put
+    /// them, so the new room's first draw finds the ground there. That draw
+    /// puts part 0 on the new place, with no routine run yet, and the next
+    /// one finds it there, a push in between included.
+    #[test]
+    fn a_rooms_first_draw_finds_the_ground_where_the_last_room_left_part_0() {
+        let mut setup = Setup::new(0);
+        setup.skeleton = Skeleton {
+            relative: vec![[0, -900, 0]],
+            children: vec![Vec::new()],
+        };
+        for keyframe in &mut setup.keyframes {
+            keyframe.offset = [0, -900, 0];
+            keyframe.rotations = vec![[0; 3]];
+        }
+        setup.tick(Input::default(), 200);
+        setup.work.keep_kage();
+        let left = setup.work.kage_at;
+        assert_eq!(Some(left), setup.work.kage_pos());
+
+        setup.work = setup.work.entering_room();
+        assert_eq!(setup.work.kage_at, left);
+        setup.work.keep_kage();
+        assert_eq!(setup.work.kage_at, left, "nothing drawn yet");
+
+        // The load stands them on the idle pose.
+        let idle = setup.keyframes[0].clone();
+        setup.player.anim.set_applied_pose(Some(idle));
+        setup.player.pos = [7000, -1800, 300];
+        let bank = (&setup.clips[..], &setup.keyframes[..]);
+        let tick = Tick {
+            room: &setup.room,
+            banks: Banks {
+                pld: bank,
+                weapon: bank,
+                room: bank,
+                held: bank,
+            },
+            skeleton: &setup.skeleton,
+            morphs: &[],
+            input: Input::default(),
+            options: Options::default(),
+            id: 0,
+            life: 200,
+            poisoned: false,
+            stopped: true,
+            weapon: setup.weapon,
+            necks: [None; NECK_WORKS],
+            targets: &[],
+            neck_targets: &[],
+            enemies: 0,
+            pushing: false,
+            objects: &[],
+            bodies: &[],
+            key_trg: 0,
+            player_angle: None,
+        };
+        place_neck(&mut setup.work, &mut setup.player, &tick);
+        assert!(setup.work.parts.is_empty());
+        follow_pushes(&mut setup.work, [7100, -1800, 250]);
+        setup.work.keep_kage();
+        let part0 = setup.work.root.expect("part 0 on the pose").t;
+        assert_eq!([part0[0], part0[2]], [7100, 250]);
+        assert_eq!(setup.work.kage_at, part0);
     }
 
     /// An enemy may turn the player after their own move, before

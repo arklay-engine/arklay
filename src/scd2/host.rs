@@ -2321,14 +2321,66 @@ impl Re2State {
         sca: Option<&crate::state::Sca>,
         player: Option<([i32; 3], u16, &mut i16)>,
     ) {
+        self.draw_works(sca, player.as_ref().map(|(pos, angle, _)| (*pos, *angle)));
+        self.tick_esp_move(sca, player);
+    }
+
+    /// `Game_loop`'s draw of the works in play, on every tick that draws,
+    /// START's and a stopped one too: each has its `Ground` found, then its
+    /// parts placed. `player` is where the player stands.
+    pub fn draw_works(&mut self, sca: Option<&crate::state::Sca>, player: Option<([i32; 3], u16)>) {
+        self.find_grounds(sca, player.map(|(_, angle)| angle));
         // The draw composes the player's parts where the pushes and the
         // scripts left the body, before the enemies' `Joint_trans2` reads
         // part 0 for a pulled arm.
-        if let Some((pos, angle, _)) = &player {
-            crate::player2::move_parts(&mut self.player, *pos, *angle);
+        if let Some((pos, angle)) = player {
+            crate::player2::move_parts(&mut self.player, pos, angle);
+            if self.player.be_flg & 1 != 0 {
+                self.player.keep_kage();
+            }
         }
         self.tick_parts_down(sca);
-        self.tick_esp_move(sca, player);
+    }
+
+    /// `Ground` of each work with `Be_flg`'s bit 0, whatever its `Type` or
+    /// `fg_stop` hold of it: `Sca_ck_hit` with the room's objects under its
+    /// shadow's `pPos` ([`crate::player2::Work::ground`]). What `pPos` points
+    /// at is mostly a part's `Workm`, which the draw composes only after.
+    fn find_grounds(&mut self, sca: Option<&crate::state::Sca>, facing: Option<u16>) {
+        let objects = &self.effects.object_records;
+        if let Some(angle) = facing
+            && self.player.be_flg & 1 != 0
+        {
+            self.player.find_ground(sca, objects, angle);
+        }
+        for character in self.characters.0.iter_mut().flatten() {
+            let character = character.as_mut();
+            if character.be_flg & 1 == 0 {
+                continue;
+            }
+            let at = match &character.zombie {
+                Some(zombie) => {
+                    let part = zombie.kage_part(character.id, character.work.kind);
+                    zombie.ground_place(part, character.body.pos)
+                }
+                None => character.work.kage_at,
+            };
+            let mask = crate::character2::ground_mask(character.id);
+            let ground = crate::objects::sca_ck_hit(sca, objects, at, 0, mask).height as i16;
+            character.work.ground = ground;
+            match &mut character.zombie {
+                Some(zombie) => {
+                    let part0 = zombie.ground_place(Some(0), character.body.pos);
+                    if let Some(licker) = zombie.licker.as_mut()
+                        && character.work.routine[0] != 0
+                    {
+                        licker.size_shadow(part0, ground);
+                    }
+                }
+                // Its own tick has composed the parts already.
+                None => character.work.keep_kage(),
+            }
+        }
     }
 
     /// The mirror the room has now ([`MIRROR_STATUS`]).
@@ -3715,6 +3767,8 @@ impl GameHost<'_> {
         };
         let mut work = crate::player2::Work::default();
         work.routine = [0; 4];
+        // `nFloor`'s height, until the first draw.
+        work.ground = (i32::from(at(5) as u8) * -crate::sca::FLOOR_HEIGHT) as i16;
         if !zombie {
             // `nFloor` (`+0x106`), which the partner's climb and jump keep.
             work.floor = at(5) as u8;
@@ -5267,6 +5321,8 @@ pub(crate) fn become_zombie(character: &mut Character, slot: u8) {
     zombie.set_sight_turn(character.work.root_turn);
     // And its `Cdir_x` and `Cdir_z` are what a script left there.
     zombie.tilt = character.work.tilt.map(|axis| axis as u16);
+    // Its parts are where the last draw left them.
+    zombie.take_draw(&character.work.parts);
     character.zombie = Some(zombie);
     character.body.radius = 0x1C2;
 }
@@ -5929,6 +5985,83 @@ mod tests {
         game.re2.script_door = false;
         game.re2.set_flag(STOP_BANK, 0, 1);
         assert!(game.re2.player_move_stopped());
+    }
+
+    /// `Game_loop`'s draw finds the `Ground` of every work in play by the
+    /// records its `Sc_id` takes, and only of those: the giant spider's is an
+    /// enemy's like any other (its init's 8 at `+0x221` is no `Sc_id`), and a
+    /// scene character's the player's.
+    #[test]
+    fn the_draw_finds_the_ground_of_every_body_in_play() {
+        let record = |id| crate::state::ScaRect {
+            x: 0,
+            z: 0,
+            width: 2000,
+            depth: 2000,
+            id,
+            kind: 3 << 6 | 0x3F,
+            floor: 1 << 3,
+        };
+        let sca = |id| crate::state::Sca {
+            records: vec![record(id)],
+            ..Default::default()
+        };
+        let enemies = sca(0x400);
+        for (id, on_it) in [(0x20, true), (0x25, true), (0x40, false)] {
+            let mut body = crate::character2::tests::ada(0);
+            body.id = id;
+            body.body.pos = [1000, -5400, 1000];
+            body.work.kage_at = body.body.pos;
+            body.zombie = (id < 0x40).then(crate::zombie2::Zombie::default);
+            // Held by its `Type`, it is drawn all the same.
+            body.work.kind = crate::player2::KIND_NOT_MOVED;
+            let mut re2 = Re2State::default();
+            re2.characters.0 = vec![Some(Box::new(body))];
+            re2.draw_works(Some(&enemies), None);
+            let ground = |re2: &Re2State| re2.characters.0[0].as_ref().unwrap().work.ground;
+            assert_eq!(ground(&re2) == -5400, on_it, "{id:#x}");
+            let body = re2.characters.0[0].as_mut().unwrap();
+            (body.be_flg, body.work.ground) = (0, 77);
+            re2.draw_works(Some(&enemies), None);
+            assert_eq!(ground(&re2), 77, "{id:#x} out of play");
+        }
+    }
+
+    /// The player's `Ground` is found on every pass that draws them, START's
+    /// too, under part 0 as the draw before left it: one step behind the
+    /// parts, which go where the scripts have put them. Hidden, it stays.
+    #[test]
+    fn the_players_ground_is_a_draw_behind_and_waits_while_they_are_hidden() {
+        let step = crate::state::Sca {
+            records: vec![crate::state::ScaRect {
+                x: 0,
+                z: 0,
+                width: 2000,
+                depth: 2000,
+                id: crate::sca::PLAYER_MASK,
+                kind: 3 << 6 | 0x3F,
+                floor: 1 << 3,
+            }],
+            ..Default::default()
+        };
+        let mut re2 = Re2State::default();
+        let (on, off) = ([1000, -5400, 1000], [5000, -5400, 1000]);
+        re2.player.parts = vec![Some(crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: off,
+        })];
+        re2.player.parts_at = Some(off);
+        re2.player.kind |= crate::player2::KIND_NOT_MOVED;
+        let mut draw = |be_flg, pos| {
+            re2.player.be_flg = be_flg;
+            re2.draw_works(Some(&step), Some((pos, 0)));
+            re2.player.ground
+        };
+        draw(1, off);
+        assert_ne!(draw(1, on), -5400);
+        assert_eq!(draw(1, off), -5400);
+        assert_eq!(draw(0, off), -5400);
+        assert_ne!(draw(1, off), -5400);
     }
 
     /// `Cut_chg`, with or without bit 7, and `Cut_old_0` raise `fg_status`'s
@@ -6929,10 +7062,19 @@ mod tests {
         exec(&mut game, "sce_em_set", &marvin);
         exec(&mut game, "work_set", &[WK_ENEMY, 3]);
         exec(&mut game, "member_set", &[17, 10]);
+        // Its parts too are where the last draw left them, for the player's
+        // aim and for the ground's search.
+        let part0 = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [32000, -900, 29000],
+        };
+        game.re2.characters.0[3].as_mut().unwrap().work.parts = vec![Some(part0)];
         exec(&mut game, "member_set", &[i64::from(MEMBER_ID), 0x10]);
-        let character = game.re2.characters.0[3].as_mut().unwrap();
-        become_zombie(character, 3);
-        assert_eq!(character.zombie.as_ref().unwrap().floor, 10);
+        let character = game.re2.characters.0[3].as_ref().unwrap();
+        let zombie = character.zombie.as_ref().unwrap();
+        assert_eq!(zombie.floor, 10);
+        assert_eq!(zombie.aimed_part(0), Some(part0));
+        assert_eq!(zombie.ground_place(Some(0), [0; 3]), part0.t);
     }
 
     /// Room 20E's licker from door 2 (`Type` 0x4013): `Sce_em_set` leaves

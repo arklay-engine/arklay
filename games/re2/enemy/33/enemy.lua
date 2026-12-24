@@ -1275,7 +1275,7 @@ end
 -- doesn't leap again for 60 ticks, or 120 on 10 `Rnd`s in 16.
 local function leap_down(e)
     local three = e:routine(3)
-    local ground = e:ground_under()
+    local ground = e:ground()
     if three < 2 then
         if three == 0 then
             e:set_routine(3, 1)
@@ -1833,7 +1833,7 @@ local function drop(e)
         two = 1
     end
     if two == 1 then
-        local ground = e:ground_under()
+        local ground = e:ground()
         e:add_speed_xyz()
         local _, y, _ = e:pos()
         if ground <= y + 0x3B6 and e:timer(3) == 0 then

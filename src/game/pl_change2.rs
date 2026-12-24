@@ -389,6 +389,7 @@ pub fn set_room_change(game: &mut GameState) -> bool {
     // (what a partner's `Root_ck` aims at) reads 0 until the player's
     // routine first moves the joints.
     game.re2.player.neck.position = Some([0, 0, 0]);
+    game.re2.player.kage_at = [0; 3];
     game.re2.player.part_rgb = [crate::player2::DEFAULT_PART_RGB; 32];
     game.re2.player.tofu_poison = 0;
     game.re2.player.hair = Default::default();
@@ -601,6 +602,7 @@ mod tests {
         game.re2.vars[VAR_NEXT_PLD] = u16::from(ADA);
         game.re2.rnd = crate::zombie2::Rnd(6114);
         game.re2.player.neck.position = Some([-24756, -7802, -26045]);
+        game.re2.player.kage_at = [-24756, -7000, -26045];
         game.re2.player.part_rgb[0] = 0x20_2080;
         game.re2.player.tofu_poison = 0x10;
         assert!(set_room_change(&mut game));
@@ -613,6 +615,7 @@ mod tests {
         assert_eq!(game.re2.pl_id, ADA);
         // The new body's neck reads 0 until its routine runs (30B: 517 to 717).
         assert_eq!(game.re2.player.neck.position, Some([0, 0, 0]));
+        assert_eq!(game.re2.player.kage_at, [0; 3]);
         assert_eq!(game.entities[0].health, 200);
         // `Player_set` seeds `Rnd` again (room 30B's switch: 6114 to 27812).
         assert_eq!(game.re2.rnd.0, crate::zombie2::RND_SEED);

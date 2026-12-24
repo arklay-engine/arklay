@@ -200,7 +200,7 @@
 ---
 ---| Family | Field | What the engine writes |
 ---| --- | --- | --- |
----| Zombie, dog, crow, Mr. X, G adult, giant moth | 20 | `Ground`, the floor height under the body ([`e:ground`](#Re2EnemyApi.ground); a licker's is there too, outside its own 20 fields, and `e:ground` is how it reads it) |
+---| Zombie, dog, crow, Mr. X, G adult, giant moth | 20 | `Ground` ([`e:ground`](#Re2EnemyApi.ground); a licker's is there too, outside its own 20 fields, and `e:ground` is how it reads it) |
 ---| Dog | 21, 22 | the jaw's (part 4's) x and z as the last tick left it ([`e:jaw`](#Re2EnemyApi.jaw)) |
 ---| Dog | 18 | counted up after `update` on every tick the dog didn't move or touched a body, else cleared |
 ---| Mr. X | 14 to 19 | parts 12 and 15's x, y and z ([`e:hand`](#Re2EnemyApi.hand)) |
@@ -485,8 +485,9 @@ function Re2EnemyApi:set_part_rot(part, x, y, z) end
 
 ---Compose every part's `Workm` from the root on this tick's pose, whole,
 ---whatever the draw scales or hides (as `Em37_trans` does for a tentacle of
----G5 before the draw). `e:drawn_part_point` and `e:part_local` read them
----for the rest of the tick.
+---G5 before the draw). `e:drawn_part_point` and `e:part_local` read them for
+---the rest of the tick, and so do the player's aim, shots and bolts, which
+---otherwise go by the last draw.
 function Re2EnemyApi:compose_parts() end
 
 ---`Sa_parts_allmv`: shape a part and place its children by the weights of its
@@ -1116,13 +1117,14 @@ function Re2EnemyApi:box_pos() end
 ---@param mask integer The records it checks (`0x400` for most bodies).
 function Re2EnemyApi:sca_ck_em(mask) end
 
----`Ground`, the floor height the engine found under the body before the call
----(spare field 20).
+---`Ground`, the floor height the last draw found under the body's shadow,
+---before it placed the body's parts: where that shadow is under a part (a
+---zombie's, a licker's, G1's), under the part as the draw before had left it,
+---and at the room's origin for a body that hadn't been drawn yet.
 ---@return integer y
 function Re2EnemyApi:ground() end
 
----The floor height under the body where it is now, found at the call: the
----`Ground` of a body whose spare field 20 holds something else (the plants').
+---The floor height under the body where it is now, found at the call.
 ---@return integer y
 function Re2EnemyApi:ground_under() end
 
@@ -1653,7 +1655,8 @@ function Re2EnemyApi:player_id() end
 ---@return integer at_w 0 if the player has no body box.
 function Re2EnemyApi:player_at_w() end
 
----The floor height under the player.
+---The player's `Ground`, the floor height the last draw found under their
+---shadow.
 ---@return integer y
 function Re2EnemyApi:player_ground() end
 
@@ -2281,7 +2284,7 @@ function Re2EnemyApi:parent_pos() end
 ---@return integer angle
 function Re2EnemyApi:parent_angle() end
 
----The floor height under the parent.
+---The parent's `Ground` ([`e:ground`](#Re2EnemyApi.ground)).
 ---@return integer y
 function Re2EnemyApi:parent_ground() end
 

@@ -1132,11 +1132,11 @@ local function hang_wait(e)
 end
 
 -- State 8's drop (`FUN_00486750`): it falls, 0xF0 a tick and 0x50 faster
--- each, to 0x280, until it reaches its `Ground` (`+0x1c2`, the floor under
--- it as the tick began), where it lands with sound 10 and the kind's top
+-- each, to 0x280, until it reaches its `Ground` (`+0x1c2`, the floor the
+-- last draw found under it), where it lands with sound 10 and the kind's top
 -- nibble clear.
 local function hang_drop(e)
-    local ground = e:ground_under()
+    local ground = e:ground()
     local x, y, z = e:speed()
     if e:routine(3) == 0 then
         e:set_routine(3, 1)

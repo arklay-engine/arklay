@@ -133,7 +133,6 @@ pub fn tick(
                 .sounds
                 .extend(footfall_sounds(room, &mut character));
             spl_sca_ck_em(room, &mut character);
-            latch_kage(&mut character.work);
             player2::latch_drawn(&mut character.work, &mut character.body, &tick);
         }
         game.re2.characters.0[slot] = Some(character);
@@ -168,7 +167,6 @@ fn draw_held(
         false,
     );
     character.work.drawn_parts.clone_from(&character.work.parts);
-    latch_kage(&mut character.work);
     player2::place_neck(&mut character.work, &mut character.body, &tick);
     player2::latch_drawn(&mut character.work, &mut character.body, &tick);
 }
@@ -353,9 +351,6 @@ pub fn oba_ck_em2_unmoved(game: &mut GameState, player: &mut crate::player::Play
         return;
     }
     if game.re2.player.kind & player2::KIND_NOT_MOVED != 0 {
-        // The draw's `Sca_ck_hit` for their shadow's ground asks nothing of
-        // the `Type`: without a `Player_move` it is latched here.
-        game.re2.player.latch_kage_probe(player.angle);
         return;
     }
     // `Game_loop`'s draw pass sets `Old_x` to `Pos_x` at the end of every
@@ -530,7 +525,7 @@ fn bow_bodies(re2: &crate::scd2::host::Re2State) -> Vec<crate::bow2::Body> {
             .as_deref()
             .and_then(|character| character.zombie.as_ref());
         let parts = crate::bow2::aim_parts(target.id).map(|part| {
-            let matrix = zombie.and_then(|zombie| zombie.last_draw(usize::from(part)));
+            let matrix = zombie.and_then(|zombie| zombie.aimed_part(usize::from(part)));
             matrix.map(|matrix| (part, matrix))
         });
         crate::bow2::Body { target, parts }
@@ -1241,6 +1236,7 @@ fn run_zombie(
         .and_then(|parent| {
             let z = parent.zombie.as_ref()?;
             Some(crate::zombie2::ParentView {
+                ground: parent.work.ground,
                 vars: z.vars(),
                 pos: parent.body.pos,
                 angle: parent.body.angle,
@@ -1747,6 +1743,7 @@ fn set_enemy_work(
         work.routine = [0; 4];
         work.kind = character.work.kind;
         work.floor = character.work.floor;
+        work.ground = character.work.ground;
         if spawn.id == crate::zombie2::YOUNG_ID {
             // The original doesn't write `Water`: a new young has what its
             // memory held until the areas set it, which isn't followed.
@@ -1822,11 +1819,11 @@ const FG_COMMON_LICKER: u8 = 0xA4;
 
 /// The mask `Game_loop` finds a body's `Ground` with, `Sc_id << 8`:
 /// `Sce_em_set` gives every id from 0x40 the player's 0x80 and the ones below
-/// 4, which the giant spider's init (`FUN_0046f0c0`) makes 8.
+/// 4, and nothing changes it. (`FUN_0046f0c0`'s 8 for the giant spider is in
+/// `+0x221`, a field of its own.)
 pub fn ground_mask(id: u8) -> u16 {
     match id {
         0x40.. => crate::sca::PLAYER_MASK,
-        crate::zombie2::SPIDER_ID => 0x800,
         _ => crate::zombie2::MASK,
     }
 }
@@ -1875,6 +1872,7 @@ pub fn init(
     // The pass of `Game_loop` that ends a load runs `pTbefore_func` and `Esp_move`,
     // and little else.
     if std::mem::take(&mut game.re2.load_pass) {
+        draw_scene_characters(game, room, pack, npc_models);
         game.re2.tick_before();
         game.re2.effects.water = water_areas(game);
         game.re2.effects.objects = twinkle_points(game);
@@ -2446,11 +2444,48 @@ fn run_load_stop_with(
             }
             character.zombie = Some(zombie);
         } else if character.zombie.is_none() {
-            draw_stopped(&mut character);
+            match model(character.model) {
+                Some(model) => draw_held(room, game, &mut character, slot, &model),
+                None => draw_stopped(&mut character),
+            }
         }
         game.re2.characters.0[slot] = Some(character);
     }
     game.re2.set_enemies_stopped(was_stopped);
+}
+
+/// `Joint_trans2` of the scene characters on a tick that doesn't run them
+/// (START's, and one past the self-destruct's time): their parts go where the
+/// tick's scripts put the body.
+pub fn draw_scene_characters(
+    game: &mut GameState,
+    room: &RoomState,
+    pack: &Pack,
+    npc_models: &mut EntityModelCache,
+) {
+    let scenario = game.id.player_flag & 1;
+    draw_placed(game, room, |model| npc_models.get(pack, model, scenario));
+}
+
+/// The draw of the scene characters of a pass that hasn't run them: a load's
+/// is their first, which gives them their parts.
+fn draw_placed(
+    game: &mut GameState,
+    room: &RoomState,
+    mut model: impl FnMut(u8) -> Option<std::sync::Arc<Emd>>,
+) {
+    for slot in run_order() {
+        let Some(mut character) = game.re2.characters.0.get_mut(slot).and_then(Option::take) else {
+            continue;
+        };
+        if character.zombie.is_none() {
+            match model(character.model) {
+                Some(model) => draw_held(room, game, &mut character, slot, &model),
+                None => draw_stopped(&mut character),
+            }
+        }
+        game.re2.characters.0[slot] = Some(character);
+    }
 }
 
 /// The part a hung part of the body in `slot` hangs on, another work's, as
@@ -2802,7 +2837,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
                     nearest_dist: game.re2.nearest_dist,
                     rnd: &mut spare,
                     pos_ck_timer: &mut timer,
-                    ground: partner_ground(tick, &character.work, character.body.pos),
+                    ground: character.work.ground,
                     be_flg: character.be_flg,
                     noise: 0,
                     player_noise: game.re2.player.noise,
@@ -2868,7 +2903,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
             nearest_dist: game.re2.nearest_dist,
             rnd: &mut game.re2.rnd,
             pos_ck_timer: &mut timer,
-            ground: partner_ground(tick, &character.work, character.body.pos),
+            ground: character.work.ground,
             be_flg: character.be_flg,
             noise: 0,
             player_noise: game.re2.player.noise,
@@ -2967,34 +3002,15 @@ fn hair_of(id: u8, game: &GameState) -> Option<Hair> {
     Hair::of_character(id, game.re2.flag(crate::scd2::host::COMMON_BANK, 0xFF))
 }
 
-/// The partner's `Ground`, which `Game_loop` wrote after the last tick's
-/// moves: `Sca_ck_hit` with the room's objects under her part 0
-/// (`pKage_work->pPos`, [`latch_kage`]) with no reach and her `Sc_id`'s mask
-/// (`Sce_em_set` gives every `Id` from 0x40 the player's 0x80).
-fn partner_ground(tick: &Tick<'_>, work: &player2::Work, pos: [i32; 3]) -> i16 {
-    player2::kage_ground(tick.room.sca.as_ref(), tick.objects, work, pos)
-}
-
-/// Where `Game_loop` looks for a character's `Ground` this tick: part 0's
-/// `Workm` before `Joint_trans2` composes it again, so as the last draw left
-/// it. The next tick reads what is found there.
-fn latch_kage(work: &mut player2::Work) {
-    if let Some(Some(root)) = work.drawn_parts.first() {
-        work.kage_probe = Some(root.t);
-    }
-}
-
 /// `Game_loop`'s draw of a character it doesn't run, `fg_stop` or its `Type`
-/// holding it (the draw tests `Be_flg`'s bit 0 alone): the shadow goes under
-/// the part 0 the draw before left, and the parts go to the body, which a
-/// script may have moved since.
+/// holding it (the draw tests `Be_flg`'s bit 0 alone): the parts go to the
+/// body, which a script may have moved since.
 fn draw_stopped(character: &mut Character) {
     if character.be_flg & 1 == 0 {
         return;
     }
     let work = &mut character.work;
     work.drawn_parts.clone_from(&work.parts);
-    latch_kage(work);
     player2::move_parts(work, character.body.pos, character.body.angle);
 }
 
@@ -3519,10 +3535,14 @@ pub fn keep_joints(
 /// player's (`Be_flg`'s `0x3000000`): `M.t` is `Pos`, so the body's place
 /// becomes the one in the world, on the player's pose this tick. The local
 /// one is kept for `Em_29` to put back.
-fn on_player_parts(game: &mut GameState) {
+pub(crate) fn on_player_parts(game: &mut GameState) {
     let parts = &game.re2.player.parts;
     for character in game.re2.characters.0.iter_mut().flatten() {
-        if character.be_flg & 1 == 0 || character.be_flg & 0x300_0000 != 0x300_0000 {
+        if character.be_flg & 0x300_0000 != 0x300_0000 {
+            character.work.super_local = None;
+            continue;
+        }
+        if character.be_flg & 1 == 0 {
             continue;
         }
         let Some(part) = character.work.super_part else {
@@ -3540,7 +3560,9 @@ fn on_player_parts(game: &mut GameState) {
             })
         };
         let local = character.body.pos;
-        character.work.super_local = Some(local);
+        // A draw no move of its came before (START's) composes the place in
+        // the world again: the local one stays the first draw's.
+        character.work.super_local.get_or_insert(local);
         let pos = on_part(local);
         character.body.pos = pos;
         // Its part 0 on that `M`, where the player's head turns to on the
@@ -3549,15 +3571,15 @@ fn on_player_parts(game: &mut GameState) {
             &matrix.m,
             &character.work.body_rotation(character.body.angle),
         );
-        if let Some(zombie) = character.zombie.as_mut() {
-            zombie.roach_head = zombie.roach_head.map(|offset| {
-                std::array::from_fn(|axis| {
-                    let turned: i32 = (0..3)
-                        .map(|index| i32::from(turn[axis][index]) * offset[index])
-                        .sum();
-                    pos[axis] + (turned >> 12)
-                })
-            });
+        if let Some(zombie) = character.zombie.as_mut()
+            && let Some(offset) = zombie.roach_offset
+        {
+            zombie.roach_head = Some(std::array::from_fn(|axis| {
+                let turned: i32 = (0..3)
+                    .map(|index| i32::from(turn[axis][index]) * offset[index])
+                    .sum();
+                pos[axis] + (turned >> 12)
+            }));
         }
     }
 }
@@ -3803,7 +3825,7 @@ pub(crate) mod tests {
     }
 
     /// A model of 15 joints with one clip of one keyframe, at rest.
-    fn posable_model() -> Emd {
+    pub(crate) fn posable_model() -> Emd {
         use crate::model::{Clip, ClipFrame, Skeleton, Texture8, Tmd, TmdObject};
         Emd {
             skeleton: Skeleton {
@@ -4523,7 +4545,8 @@ pub(crate) mod tests {
     }
 
     /// The body runs before the player's bolts fly, and is drawn after: they
-    /// have its place from this tick and its parts from the last.
+    /// have its place from this tick and its parts from the last, and before
+    /// any draw at the room's origin.
     #[test]
     fn the_bolts_find_a_body_with_the_parts_of_its_last_draw() {
         let part = crate::bow2::aim_parts(0x1F)[0];
@@ -4545,7 +4568,8 @@ pub(crate) mod tests {
             }
             (bodies[0].target.pos[0], bodies[0].parts[0])
         };
-        assert_eq!(run(&mut character, 100, true), (100, None), "not drawn");
+        let origin = Some((part, player2::Matrix::default()));
+        assert_eq!(run(&mut character, 100, true), (100, origin), "not drawn");
         let first = Some((part, at(100)));
         assert_eq!(run(&mut character, 200, false), (200, first));
     }
@@ -4688,6 +4712,11 @@ pub(crate) mod tests {
         game.re2.characters.0 = vec![Some(Box::new(body))];
         let target = targets_of(&game.re2)[0];
         assert_eq!((target.neck_y, target.part8_y), (0, 0));
+        // Nor has a bolt.
+        let bodies = bow_bodies(&game.re2);
+        let mut parts = bodies[0].parts.iter().flatten().peekable();
+        assert!(parts.peek().is_some());
+        assert!(parts.all(|(_, matrix)| *matrix == player2::Matrix::default()));
         // A draw before its first run has it at rest, not in the other's pose.
         let mut body = sherry(0);
         body.id = crate::zombie2::YOUNG_ID;
@@ -4710,6 +4739,11 @@ pub(crate) mod tests {
                 .is_empty()
         );
         assert_eq!(targets_of(&game.re2)[0].neck_y, -70);
+        // There for a bolt too (#1329).
+        let bodies = bow_bodies(&game.re2);
+        let mut parts = bodies[0].parts.iter().flatten().peekable();
+        assert!(parts.peek().is_some());
+        assert!(parts.all(|(_, matrix)| matrix.t == [0, -70, 0]));
     }
 
     /// `Foot_set_pl` reads the foot from its `Workm`, where the last draw left
@@ -5710,10 +5744,11 @@ pub(crate) mod tests {
         }
     }
 
-    /// `Game_loop`'s search for an enemy's `Ground` takes the room's objects:
-    /// a dog or a zombie on a box stands on its top.
+    /// An enemy's routine reads the `Ground` the last draw found, with the
+    /// room's objects: a dog's under `Pos`, a zombie's under part 0 as the
+    /// draw before had left it, at the room's origin before any draw.
     #[test]
-    fn an_enemys_tick_has_the_rooms_objects() {
+    fn an_enemys_tick_reads_the_last_draws_ground() {
         let model = posable_model();
         let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
         let mut game = GameState::default();
@@ -5732,11 +5767,16 @@ pub(crate) mod tests {
         let top = crate::objects::object_top(&box_);
         assert_ne!(top, 0);
         game.objects.records = vec![box_];
+        game.re2.effects.object_records = vec![box_];
         let room = RoomState {
             sca: Some(crate::state::Sca::default()),
             ..RoomState::default()
         };
-        for id in [0x20, 0x10] {
+        let on = player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [1500, top, 1500],
+        };
+        for (id, drawn, found) in [(0x20, false, top), (0x10, false, 0), (0x10, true, top)] {
             let mut body = sherry(0);
             body.id = id;
             body.model = id;
@@ -5744,6 +5784,15 @@ pub(crate) mod tests {
             body.body.pos = [1500, top, 1500];
             body.work.routine = [1, 0, 0, 0];
             let mut zombie = crate::zombie2::Zombie::default();
+            if drawn {
+                zombie.drawn = vec![Some(on)];
+                zombie.keep_draw();
+            }
+            body.zombie = Some(zombie);
+            game.re2.characters.0 = vec![Some(Box::new(body))];
+            game.re2.draw_works(room.sca.as_ref(), None);
+            let mut body = game.re2.characters.0[0].take().unwrap();
+            let mut zombie = body.zombie.take().unwrap();
             let _ = run_zombie(
                 &mut game,
                 &room,
@@ -5757,8 +5806,161 @@ pub(crate) mod tests {
                 false,
             );
             let ground = zombie.vars()[crate::zombie2::DOG_GROUND];
-            assert_eq!(ground, top, "{id:#x}");
+            assert_eq!(ground, found, "{id:#x} drawn {drawn}");
         }
+    }
+
+    /// A crow's init (`FUN_0045fd50`) finds its own `Ground` before any draw,
+    /// under the body and 250 around it.
+    #[test]
+    fn a_crows_init_finds_its_own_ground() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut game = GameState::default();
+        let mut box_ = crate::objects::ObjectRecord {
+            pos: [1500, 0, 1500],
+            be_flg: 1,
+            atd2: crate::objects::ObjectAtd {
+                ofs: [0, 0, 0],
+                at_w: 300,
+                at_h: 900,
+                at_d: 300,
+            },
+            ..Default::default()
+        };
+        box_.set_ofs();
+        let top = crate::objects::object_top(&box_);
+        game.objects.records = vec![box_];
+        let room = RoomState {
+            sca: Some(crate::state::Sca::default()),
+            ..RoomState::default()
+        };
+        let mut ground = |x: i32, routine: u8| {
+            let mut body = sherry(0);
+            (body.id, body.model) = (0x21, 0x21);
+            body.partner = None;
+            body.body.pos = [x, top - 100, 1500];
+            body.work.routine = [routine, 0, 0, 0];
+            body.work.ground = 77;
+            let mut zombie = crate::zombie2::Zombie::default();
+            let _ = run_zombie(
+                &mut game,
+                &room,
+                &pack,
+                None,
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                true,
+                false,
+            );
+            zombie.vars()[crate::zombie2::DOG_GROUND]
+        };
+        assert_eq!(ground(1500, 0), top);
+        assert_eq!(ground(1500 + 300 + 200, 0), top, "within its reach");
+        assert_ne!(ground(1500 + 300 + 300, 0), top, "past it");
+        assert_eq!(ground(1500, 1), 77, "the last draw's after that");
+    }
+
+    /// A roach's move leaves the draw its part 0's place under the body while
+    /// it is on the player, and the place the last draw found stays the one
+    /// the player's head turns to. Off the player there is only the latter.
+    #[test]
+    fn a_roachs_move_keeps_its_part_0s_offset_for_the_draw() {
+        let model = posable_model();
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut body = sherry(0);
+        (body.id, body.model) = (0x29, 0x29);
+        body.partner = None;
+        body.body.pos = [4000, 0, 700];
+        body.work.spawned = true;
+        body.work.routine = [1, 0, 0, 0];
+        let mut zombie = crate::zombie2::Zombie::default();
+        let mut game = GameState::default();
+        let mut run = |on: Option<u8>| {
+            body.work.super_part = on;
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                None,
+                &mut body,
+                &mut zombie,
+                0,
+                &model,
+                false,
+                false,
+            );
+            (
+                zombie.roach_offset,
+                zombie.roach_head,
+                body.work.neck.position,
+            )
+        };
+        let (offset, off_player, _) = run(None);
+        assert_eq!(offset, None);
+        let off_player = off_player.expect("its part 0");
+        assert_eq!([off_player[0], off_player[2]], [4000, 700]);
+        for _ in 0..2 {
+            let (offset, head, neck) = run(Some(0));
+            let offset = offset.expect("its place under the body");
+            assert_eq!([offset[0], offset[2]], [0, 0]);
+            assert_eq!((head, neck), (Some(off_player), Some(off_player)));
+        }
+        assert_eq!(run(None).0, None, "off again");
+    }
+
+    /// A scene character with no model to pose has its parts moved with it by
+    /// a pass that doesn't run it.
+    #[test]
+    fn a_character_without_a_model_is_drawn_where_it_stands() {
+        let mut body = ada(0);
+        body.be_flg = 1;
+        body.work.spawned = true;
+        let mut game = GameState::default();
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        let mut draw = |x: i32, model: Option<std::sync::Arc<Emd>>| {
+            game.re2.characters.0[0].as_mut().unwrap().body.pos = [x, 0, 0];
+            draw_placed(&mut game, &RoomState::default(), |_| model.clone());
+            let work = &game.re2.characters.0[0].as_ref().unwrap().work;
+            work.parts[0].expect("drawn").t[0]
+        };
+        assert_eq!(draw(100, Some(std::sync::Arc::new(posable_model()))), 100);
+        assert_eq!(draw(300, None), 300);
+    }
+
+    /// A body hung on a part of the player's is composed on it by each draw,
+    /// again when no move of its came between, and its own place is the one
+    /// before the first of them. Off the player, there is none to put back.
+    #[test]
+    fn a_body_on_the_player_keeps_its_own_place_from_the_first_draw() {
+        let mut body = sherry(0);
+        body.id = 0x29;
+        body.be_flg = 0x300_0001;
+        body.body.pos = [10, 20, 30];
+        body.work.super_part = Some(0);
+        body.zombie.get_or_insert_default().roach_offset = Some([1, 0, 0]);
+        let mut game = GameState::default();
+        game.re2.player.parts = vec![Some(player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [1000, 0, 0],
+        })];
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        let mut draw = |be_flg: u32| {
+            game.re2.characters.0[0].as_mut().unwrap().be_flg = be_flg;
+            on_player_parts(&mut game);
+            let body = game.re2.characters.0[0].as_ref().unwrap();
+            let head = body.zombie.as_ref().unwrap().roach_head.unwrap();
+            // Its part 0 is composed on the body's place, not on its last.
+            assert_eq!(head, [body.body.pos[0] + 1, 20, 30]);
+            (body.body.pos[0], body.work.super_local)
+        };
+        let own = Some([10, 20, 30]);
+        assert_eq!(draw(0x300_0001), (1010, own));
+        assert_eq!(draw(0x300_0001), (2010, own));
+        assert_eq!(draw(0x300_0000), (2010, own), "not drawn");
+        assert_eq!(draw(1), (2010, None));
     }
 
     /// `Game_loop` draws a stopped partner too, on a door's last stopped pass
@@ -5774,12 +5976,10 @@ pub(crate) mod tests {
             })
         };
         let mut partner = sherry(0);
-        partner.work.drawn_parts = vec![at(100)];
         partner.work.parts = vec![at(200)];
+        partner.work.kage_at = [200, 0, 0];
         partner.work.parts_at = Some([200, 0, 0]);
         partner.body.pos = [300, 0, 0];
-        latch_kage(&mut partner.work);
-        assert_eq!(partner.work.kage_probe, Some([100, 0, 0]));
         let mut game = GameState::default();
         game.re2.characters.0 = vec![None; SPLAYER_SLOT + 1];
         game.re2.characters.0[SPLAYER_SLOT] = Some(Box::new(partner));
@@ -5788,8 +5988,9 @@ pub(crate) mod tests {
         let mut models = EntityModelCache::default();
         tick(&mut game, &RoomState::default(), &pack, &mut models, None);
         let partner = game.re2.characters.0[SPLAYER_SLOT].as_deref().unwrap();
-        assert_eq!(partner.work.kage_probe, Some([200, 0, 0]));
+        assert_eq!(partner.work.kage_at, [200, 0, 0]);
         assert_eq!(partner.work.parts[0].unwrap().t, [300, 0, 0]);
+        game.re2.draw_works(None, None);
         game.re2.characters.0[SPLAYER_SLOT]
             .as_mut()
             .unwrap()
@@ -5797,7 +5998,7 @@ pub(crate) mod tests {
             .pos = [400, 0, 0];
         run_load_stop_with(&mut game, &RoomState::default(), &pack, None, |_| None);
         let partner = game.re2.characters.0[SPLAYER_SLOT].as_deref().unwrap();
-        assert_eq!(partner.work.kage_probe, Some([300, 0, 0]));
+        assert_eq!(partner.work.kage_at, [300, 0, 0]);
         assert_eq!(partner.work.parts[0].unwrap().t, [400, 0, 0]);
     }
 
@@ -7517,21 +7718,9 @@ pub(crate) mod tests {
 
         let (mut game, mut player) = setup();
         game.re2.player.kind |= player2::KIND_NOT_MOVED;
-        let part0 = player2::Matrix {
-            m: [[0; 3]; 3],
-            t: [3000, -2700, 4000],
-        };
-        game.re2.player.root = Some(part0);
         oba_ck_em2_unmoved(&mut game, &mut player);
         assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
         assert_eq!(game.re2.player.atd, None);
-        // The draw probes their shadow's ground all the same, but a tick whose
-        // own move has probed it already (`oba_ran`) doesn't do it again.
-        assert_eq!(game.re2.player.kage_probe, Some(part0.t));
-        game.re2.player.root = Some(player2::Matrix::default());
-        game.re2.player.oba_ran = true;
-        oba_ck_em2_unmoved(&mut game, &mut player);
-        assert_eq!(game.re2.player.kage_probe, Some(part0.t));
     }
 
     /// A start's last stopped pass pushes the player out of a character's box
@@ -7559,7 +7748,7 @@ pub(crate) mod tests {
         player.pos = [-850, 0, 0];
         game.entities[0].pos = player.pos;
         game.re2.player.neck.position = Some([-840, -1500, 20]);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(player.pos, [-901, 0, 0], "the player is the one pushed");
         assert_eq!(
             game.re2.player.neck.position,
@@ -7576,7 +7765,7 @@ pub(crate) mod tests {
         // Clear of every box: nothing moves, and `Atd[0]` is where the player stands.
         let (mut game, mut player) = setup();
         player.pos = [-5000, 0, 300];
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(player.pos, [-5000, 0, 300]);
         let atd = game.re2.player.atd.unwrap();
         assert_eq!([atd.at[0], atd.at[2]], [-5000, 300]);
@@ -7587,7 +7776,7 @@ pub(crate) mod tests {
         player.pos = [-5000, 0, 300];
         game.re2.pending_player.pos = Some([-850, 0, 0]);
         game.re2.pending_player.warp = Some([-850, 0, 0]);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(player.pos, [-5000, 0, 300], "not moved yet");
         assert_eq!(game.re2.pending_player.pos, Some([-901, 0, 0]));
         assert_eq!(game.re2.pending_player.warp, Some([-901, 0, 0]));
@@ -7595,7 +7784,7 @@ pub(crate) mod tests {
         let (mut game, mut player) = setup();
         player.pos = [-850, 0, 0];
         game.re2.player.kind |= player2::KIND_NOT_MOVED;
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(player.pos, [-850, 0, 0], "Type 0x8000: not pushed");
         assert_eq!(game.re2.player.atd, None);
 
@@ -7605,7 +7794,7 @@ pub(crate) mod tests {
         player.pos = [-850, 0, 0];
         game.re2.player.neck.position = Some([-840, -1500, 20]);
         game.re2.player.neck.body = Some(player.pos);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(game.re2.player.neck.body, Some([-901, 0, 0]));
         player2::follow_pushes(&mut game.re2.player, player.pos);
         assert_eq!(game.re2.player.neck.position, Some([-891, -1500, 20]));
@@ -7620,7 +7809,7 @@ pub(crate) mod tests {
         player.pos = [1000, -9000, 0];
         game.re2.pending_player.pos = Some([-850, 0, 0]);
         game.re2.pending_player.warp = Some([1000, -9000, 0]);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         let settled = game.re2.pending_player.pos.unwrap();
         assert!(settled[0] > -850, "through to the far side: {settled:?}");
         assert_eq!(game.re2.pending_player.warp, Some(settled));
@@ -7629,7 +7818,7 @@ pub(crate) mod tests {
         player.pos = [-5000, 0, 300];
         game.re2.pending_player.pos = Some([-3000, 0, 300]);
         game.re2.pending_player.warp = Some([-5000, 0, 300]);
-        settle(&RoomState::default(), &mut game, &mut player);
+        settle(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(game.re2.pending_player.pos, Some([-3000, 0, 300]));
         assert_eq!(game.re2.pending_player.warp, Some([-3000, 0, 300]));
     }
@@ -7658,7 +7847,7 @@ pub(crate) mod tests {
         for area in [damage, event] {
             crate::scd2::host::GameHost { game: &mut game }.exec(0, aot_set, &area);
         }
-        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut player);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut player, None);
         assert_eq!(game.entities[0].health, 90);
         assert_eq!(game.re2.player.routine[0], 2, "`Pl_damage` is next");
         assert!(game.re2.pending_damage.is_empty());
@@ -7676,7 +7865,7 @@ pub(crate) mod tests {
         game.re2.player = Default::default();
         game.re2.pending_player.pos = Some([500, 0, 500]);
         game.re2.pending_player.warp = Some([500, 0, 500]);
-        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut waiting);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut waiting, None);
         assert_eq!(game.re2.pending_player.pos, Some(player.pos));
         assert_eq!(game.re2.pending_player.warp, Some([500, 0, 500]));
 
@@ -7696,7 +7885,7 @@ pub(crate) mod tests {
             rotation: [0, 64, 0],
             ..Default::default()
         }];
-        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut turned);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut turned, None);
         assert_eq!(game.re2.pending_player.angle, Some(611));
         assert_eq!((turned.angle, game.entities[0].angle), (0, 611));
         let object = game.objects.record(0).unwrap();
@@ -7710,7 +7899,7 @@ pub(crate) mod tests {
         game.re2.player = Default::default();
         game.re2.player.kind |= player2::KIND_NOT_MOVED;
         held.collision_mirror = [400, 450];
-        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut held);
+        crate::engine::settle_re2_start(&RoomState::default(), &mut game, &mut held, None);
         assert_eq!(game.entities[0].health, 70);
         assert_eq!(game.re2.player.atd, None, "no push");
         assert_eq!(held.collision_mirror, [400, 450], "nor `Sca_ck_em`");
@@ -8054,42 +8243,30 @@ pub(crate) mod tests {
     #[test]
     fn torn_legs_shadow_is_on_the_last_draws_ground() {
         let mut game = GameState::default();
-        let mut box_ = crate::objects::ObjectRecord {
-            pos: [1500, 0, 1500],
-            be_flg: 1,
-            atd2: crate::objects::ObjectAtd {
-                ofs: [0, 0, 0],
-                at_w: 300,
-                at_h: 900,
-                at_d: 300,
-            },
-            ..Default::default()
-        };
-        box_.set_ofs();
-        let top = crate::objects::object_top(&box_);
-        assert_ne!(top, 0);
-        game.objects.records = vec![box_];
         let mut zombie = crate::zombie2::Zombie::default();
         zombie.leave_legs([700, 5, 800], 0x200);
         let on = "function update(e) e:set_flags(1) end";
-        let mut tick = |part0: i32, script: &str, stop: bool| {
+        let mut tick = |ground: i16, script: &str, stop: bool| {
             game.re2.set_enemies_stopped(stop);
-            for part in zombie.drawn.iter_mut().flatten() {
-                part.t = [part0, top, 1500];
-            }
-            tick_on(&mut game, 0x10, script, &mut zombie, &posable_model());
+            tick_from(
+                &mut game,
+                0x10,
+                script,
+                &mut zombie,
+                &posable_model(),
+                ground,
+            );
             zombie.legs_shadow().map(|(at, ..)| at[1])
         };
-        // The chest is drawn on the box once, by the first tick's draw.
-        assert_eq!(tick(1500, on, false), Some(0));
-        assert_eq!(tick(5000, on, false), Some(top));
-        assert_eq!(tick(5000, on, true), Some(top));
+        assert_eq!(tick(0, on, false), Some(0));
+        assert_eq!(tick(-900, on, false), Some(-900));
+        assert_eq!(tick(0, on, true), Some(-900));
         // They fall, and a draw has them lie still, which is a return before
         // `MulKage`.
-        assert_eq!(tick(5000, on, false), Some(top));
-        assert_eq!(tick(5000, on, false), Some(0));
+        assert_eq!(tick(0, on, false), Some(-900));
+        assert_eq!(tick(0, on, false), Some(0));
         let hidden = "function update(e) e:set_flags(1) e:set_be_flg(0x401) end";
-        assert_eq!(tick(5000, hidden, false), None);
+        assert_eq!(tick(0, hidden, false), None);
     }
 
     /// `FUN_0045B330`: the legs a torn body leaves walk on by the clip it
@@ -8204,25 +8381,47 @@ pub(crate) mod tests {
         }
     }
 
-    /// `Game_loop` reads a licker's `Ground` under its third part before the
-    /// draw places that again: a draw behind while it runs, and where it
-    /// stands once it is stopped.
+    /// `Game_loop` finds a licker's `Ground` under its third part before the
+    /// draw places that again, and `Em22_before` sizes its shadow by how high
+    /// its first part, still the last draw's too, is over it.
     #[test]
-    fn a_lickers_ground_is_sought_a_draw_behind() {
-        let places = |zombie: &crate::zombie2::Zombie| {
-            let licker = zombie.licker.as_ref().unwrap();
-            [false, true].map(|held| licker.kage_pos(held))
+    fn a_lickers_ground_and_shadow_go_by_the_last_draw() {
+        let step = crate::objects::ObjectRecord {
+            pos: [1500, 0, 1500],
+            be_flg: 1,
+            atd2: crate::objects::ObjectAtd {
+                ofs: [0, 0, 0],
+                at_w: 300,
+                at_h: 900,
+                at_d: 300,
+            },
+            ..Default::default()
         };
+        let mut body = sherry(0);
+        body.id = 0x22;
+        body.body.pos = [5000, 0, 5000];
+        body.work.routine = [1, 0, 0, 0];
         let mut zombie = crate::zombie2::Zombie::default();
         zombie.licker = Some(Box::default());
-        tick_of_id(0x22, "", &mut zombie);
-        let [last, now] = places(&zombie);
-        assert_eq!(last, [0; 3]);
-        assert_ne!(now, [0; 3]);
+        let part = |t| {
+            Some(player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t,
+            })
+        };
         let mut game = GameState::default();
-        game.re2.set_enemies_stopped(true);
-        tick_in(&mut game, 0x22, "", &mut zombie);
-        assert_eq!(places(&zombie), [now; 2]);
+        game.re2.effects.object_records = vec![step];
+        // It has leapt off the step: the draw before left it over there.
+        zombie.drawn = vec![part([5000, -1500, 5000]), None, part([1500, -1200, 1500])];
+        zombie.keep_draw();
+        zombie.drawn = vec![part([5000, 0, 5000]), None, part([5000, 0, 5000])];
+        body.zombie = Some(zombie);
+        game.re2.characters.0 = vec![Some(Box::new(body))];
+        game.re2.draw_works(None, None);
+        let body = game.re2.characters.0[0].as_deref().unwrap();
+        assert_eq!(body.work.ground, -900);
+        let licker = body.zombie.as_ref().unwrap().licker.as_ref().unwrap();
+        assert_eq!(licker.shadow_scale(), 9000 - 1500 + 900);
     }
 
     /// `FUN_00461f90` and the spider's `FUN_004719f0` set a flung part's
@@ -8392,6 +8591,18 @@ pub(crate) mod tests {
         zombie: &mut crate::zombie2::Zombie,
         model: &Emd,
     ) -> player2::Work {
+        tick_from(game, id, script, zombie, model, 0)
+    }
+
+    /// [`tick_on`] with the `Ground` the last draw found.
+    fn tick_from(
+        game: &mut GameState,
+        id: u8,
+        script: &str,
+        zombie: &mut crate::zombie2::Zombie,
+        model: &Emd,
+        ground: i16,
+    ) -> player2::Work {
         let mut writer = crate::pack::PackWriter::new();
         writer
             .add(
@@ -8406,6 +8617,7 @@ pub(crate) mod tests {
         body.partner = None;
         body.work.routine = [1, 0, 0, 0];
         body.work.bank = player2::Bank::Pld;
+        body.work.ground = ground;
         game.re2.characters.0 = vec![None, None];
         let mut lua = crate::enemy::LuaEnemyHost::new();
         let _ = run_zombie(

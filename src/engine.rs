@@ -5795,11 +5795,6 @@ impl GameSession {
             let objects = crate::character2::twinkle_points(&self.game);
             let object_worlds = crate::character2::object_worlds(&self.game);
             let weapon = self.game.equipped_weapon_id;
-            if re2_start_tick {
-                // The room's tick left before its draws.
-                crate::character2::hang_bolts(&mut self.game);
-                self.game.om_trans_blown_up(&self.loaded.room);
-            }
             let re2 = &mut self.game.re2;
             re2.tick_before();
             re2.effects.water = water;
@@ -5816,7 +5811,8 @@ impl GameSession {
                 .first_mut()
                 .map(|player| (player.pos, player.angle, &mut player.health));
             if re2_start_tick {
-                re2.tick_parts_down(self.loaded.room.sca.as_ref());
+                let player = player.map(|(pos, angle, _)| (pos, angle));
+                re2.draw_works(self.loaded.room.sca.as_ref(), player);
             } else if transition_held {
                 // A door taken this tick has raised `fg_stop |= 0xFF000000`
                 // (`Sce_Door`) before `Esp_move`: only the kinds that carry
@@ -10144,6 +10140,7 @@ impl GameSession {
         self.re2_stopped_frame_draws.push(stopped);
         self.game.re2.effects.objects = crate::character2::twinkle_points(&self.game);
         self.game.re2.effects.object_worlds = crate::character2::object_worlds(&self.game);
+        crate::character2::on_player_parts(&mut self.game);
         // The last room tick's swap has put its cut up, and no room tick has
         // begun since to say so.
         self.game.re2.shown_cut = self.loaded.room.current_cut as u8;
@@ -10158,7 +10155,9 @@ impl GameSession {
         self.game.om_trans_blown_up(&self.loaded.room);
         if self.game.re2.clock.stopped {
             let sca = self.loaded.room.sca.as_ref();
-            self.game.re2.tick_parts_down(sca);
+            let player = self.game.entities.first();
+            let player = player.map(|player| (player.pos, player.angle));
+            self.game.re2.draw_works(sca, player);
             self.game.re2.draw_effects(&self.loaded.room);
             return;
         }
@@ -21235,13 +21234,13 @@ fn re2_place_loose_parts(
 /// The meshes of the parts a zombie's draw rewrites: those its acid has had
 /// (`Ryu_Parts_SortGT`) and those blown off it (`Bomb_Parts_SortGT`), each in
 /// the place of the mesh its joint draws (`joint_meshes`). `plain` is `model`
-/// before its `Texture_Move`s, and `id` the one it was loaded with. A melting
-/// part has the turn the mirror's pass gave it (`mirrored`) in its corners, so
-/// the mirror draws it by the room's view's.
+/// before its `Texture_Move`s, `id` the one it was loaded with and `ground`
+/// the body's `Ground`. A melting part has the turn the mirror's pass gave it
+/// (`mirrored`) in its corners, so the mirror draws it by the room's view's.
 fn re2_shape_loose_parts(
     shaped: &mut Option<Arc<crate::model::Tmd>>,
     zombie: &crate::zombie2::Zombie,
-    id: u8,
+    (id, ground): (u8, i16),
     (plain, model): (&Emd, &Emd),
     joint_meshes: Option<&[usize]>,
     joints: &[anim::Mat4x3],
@@ -21276,7 +21275,7 @@ fn re2_shape_loose_parts(
         let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
         Arc::make_mut(mesh).objects[at] = object;
     }
-    for (part, run, ground) in zombie.running_parts() {
+    for (part, run) in zombie.running_parts() {
         let at = drawn_mesh(part);
         let mesh = shaped.as_deref().unwrap_or(&model.mesh);
         let (Some(object), Some(joint)) = (mesh.objects.get(at), joints.get(usize::from(part)))
@@ -21285,7 +21284,7 @@ fn re2_shape_loose_parts(
         };
         let mirrored = mirrored.as_deref_mut();
         let mut mirrored = mirrored.and_then(|joints| joints.get_mut(usize::from(part)));
-        let melted = re2_melted(object, joint, mirrored.as_deref(), run, ground);
+        let melted = re2_melted(object, joint, mirrored.as_deref(), run, i32::from(ground));
         if let Some(mirrored) = &mut mirrored {
             mirrored.r = joint.r;
         }
@@ -21599,8 +21598,7 @@ fn re2_player_shadow<'a>(
     tween: &mut tween::Tween,
     texture: &'a Image,
 ) -> Option<render::Shadow<'a>> {
-    // `Game_loop` puts it under part 0, or where the stairs lead it, and finds
-    // its ground at a single point.
+    // `Game_loop` puts it under part 0, or where the stairs lead it.
     let work = &game.re2.player;
     if work.be_flg & crate::zombie2::BE_NO_SHADOW != 0 {
         // `MulKage`: the alligator's end hides the player, shadow and all.
@@ -21613,13 +21611,10 @@ fn re2_player_shadow<'a>(
     }
     let shadow = re2_shadow(
         room,
-        &game.objects.records,
-        player_state,
-        at,
-        work.kage_probe.unwrap_or(at),
+        [at[0], i32::from(work.ground), at[2]],
+        player_state.angle,
         // `Pl_init`'s, as the option page's.
         crate::player2::keyconfig::shadow_half(game.re2.pl_id),
-        crate::sca::PLAYER_MASK,
         shadow::PLAYER_COLOR,
         tween::Key::Player,
         tween,
@@ -21646,7 +21641,7 @@ fn re2_torn_legs_shadow<'a>(
     if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
         return None;
     }
-    re2_shadow_on(
+    re2_shadow(
         room,
         at,
         angle,
@@ -21767,46 +21762,31 @@ fn re2_shadow_place(
     )
 }
 
-/// Where a character's shadow lies, and where `Game_loop` finds its `Ground`.
-/// Both are the shadow's `pPos`, which for most bodies is a part's `Workm`:
-/// `Ground` reads it before `Joint_trans2` draws the body, and `MulKage`
-/// after. (Under a part a script names, an ivy's, the ground is this draw's
-/// too: nothing keeps where the last one left it.)
-fn re2_kage_places(
+/// Where a character's shadow lies: under its `pPos`, which for most bodies
+/// is a part's `Workm` ([`crate::zombie2::Zombie::kage_part`], and part 0's
+/// for everyone from id 0x40 on, by `Spl_Init`), as this draw leaves it, on
+/// the `Ground` found before it.
+fn re2_kage_place(
     character: &crate::scd2::host::Character,
     joints: Option<&Vec<crate::anim::Mat4x3>>,
-) -> ([i32; 3], [i32; 3]) {
+) -> [i32; 3] {
     let body = &character.body;
     let zombie = character.zombie.as_ref();
-    let licker = zombie.and_then(|z| z.licker.as_ref());
-    let on_root = zombie.filter(|z| z.kage_on_root);
-    // Part 0: some enemies' (`Zombie::kage_pos`), and everyone's from id 0x40
-    // on (`Spl_Init`).
-    let (root, latched) = if character.id >= 0x40 {
-        let work = &character.work;
-        (work.parts.first().copied().flatten(), work.kage_probe)
-    } else {
-        let part = on_root.and_then(|z| z.drawn.first().copied().flatten());
-        (part, on_root.and_then(|z| z.kage_pos))
+    let part = match zombie {
+        Some(zombie) => zombie
+            .kage_part(character.id, character.work.kind)
+            .and_then(|part| zombie.drawn_part(part)),
+        None => character.work.parts.first().copied().flatten(),
     };
-    let root = root.map(|part| part.t);
-    let under = root
-        .or(licker.map(|licker| licker.shadow_at(body.angle)))
-        .unwrap_or(body.pos);
+    let under = part.map_or(body.pos, |part| part.t);
     let place = zombie.and_then(|z| z.shadow_place);
+    // `Em22_Init`'s `Off_x`, where no script's `kage_set` has written over it.
+    let licker = zombie.is_some_and(|z| z.licker.is_some());
     let off = character.kage.map(|kage| kage.off);
+    let off = off.or(licker.then_some((0xFA, 0)));
     let (at, off) = re2_shadow_place(under, place, joints, off);
-    // Nothing latches an enemy that isn't run, and a script may move it.
-    // (`draw_held` latches a scene character.)
-    let held = character.id < 0x40 && character.work.kind & crate::player2::KIND_NOT_MOVED != 0;
-    let probe = if held { root } else { latched }
-        .or(licker.map(|licker| licker.kage_pos(held)))
-        .or(place.map(|_| at))
-        // No draw has placed its parts yet: `Workm` is 0.
-        .or(on_root.map(|_| [0; 3]))
-        .unwrap_or(body.pos);
     let at = off.map_or(at, |off| kage_at(at, off, body.angle));
-    (at, probe)
+    [at[0], i32::from(character.work.ground), at[2]]
 }
 
 /// `MulKage`'s offset of a shadow from its body, turned with the body.
@@ -21825,35 +21805,10 @@ fn re2_walls_skipped(game: &game::GameState) -> bool {
             || game.re2.player.on_object.is_some())
 }
 
-/// A body's shadow in an RE2 room at `at`, on the ground `Sca_ck_hit` finds
-/// at `probe` (`MulKage`), the tops of `objects` included, if
-/// `Kage_work_sort` finds it in the camera's zone.
+/// A shadow at `at`, its own ground included (`MulKage`), if `Kage_work_sort`
+/// finds it in the camera's zone.
 #[allow(clippy::too_many_arguments)]
 fn re2_shadow<'a>(
-    room: &RoomState,
-    objects: &[crate::objects::ObjectRecord],
-    body: &player::PlayerState,
-    at: [i32; 3],
-    probe: [i32; 3],
-    half: (i32, i32),
-    mask: u16,
-    color: u32,
-    key: tween::Key,
-    tween: &mut tween::Tween,
-    texture: &'a Image,
-) -> Option<render::Shadow<'a>> {
-    let ground = match room.sca.as_ref() {
-        Some(sca) => crate::objects::sca_ck_hit(Some(sca), objects, probe, 0, mask).height,
-        None => at[1],
-    };
-    let at = [at[0], ground, at[2]];
-    re2_shadow_on(room, at, body.angle, half, color, key, tween, texture)
-}
-
-/// A shadow at `at`, its own ground included, if `Kage_work_sort` finds it in
-/// the camera's zone.
-#[allow(clippy::too_many_arguments)]
-fn re2_shadow_on<'a>(
     room: &RoomState,
     at: [i32; 3],
     angle: u16,
@@ -24074,13 +24029,15 @@ fn run_re2_init(
         crate::character2::turn_barrel(game);
     }
     crate::character2::pl_init_atd(game);
-    // `Set_door` gives the player the door's `nFloor`; anything else loading
-    // a room places it by the height.
+    // `Set_door` gives the player the door's `nFloor`, and its height as the
+    // `Ground` until a draw finds one; anything else loading a room places
+    // it by the height.
     game.re2.player.floor = game
         .re2
         .door_floor
         .take()
         .unwrap_or_else(|| crate::sca::floor_of(game.entities[0].pos[1]));
+    game.re2.player.ground = (i32::from(game.re2.player.floor) * -crate::sca::FLOOR_HEIGHT) as i16;
     game.camera.locked = false;
     // `Set_room` runs `Esp_init_R` and `Snd_bgm_set` and `Snd_bgm_play_ck` before the scripts.
     let origin = game.origin();
@@ -24366,6 +24323,7 @@ pub(crate) fn settle_re2_start(
     room: &RoomState,
     game: &mut game::GameState,
     player: &mut player::PlayerState,
+    idle: Option<&crate::model::Keyframe>,
 ) {
     let (stood, faced) = (player.pos, player.angle);
     let pending = game.re2.pending_player;
@@ -24416,6 +24374,23 @@ pub(crate) fn settle_re2_start(
     let work = &mut game.re2.player;
     work.neck.body.get_or_insert(stood);
     crate::player2::follow_pushes(work, settled);
+    // And its draw leaves part 0 there for the first live one's `Ground`: on
+    // `Pl_init`'s pose, `idle`, where a new game's or a save's start has none.
+    if work.be_flg & 1 != 0 {
+        if work.root.is_none() && work.parts.is_empty() {
+            let body = crate::player2::Matrix {
+                m: work.body_rotation(player.angle),
+                t: settled,
+            };
+            let turn = idle.and_then(|pose| pose.rotations.first().copied());
+            let part0 = crate::player2::Matrix {
+                m: crate::player2::rot_matrix(turn.unwrap_or_default()),
+                t: idle.map_or([0; 3], |pose| pose.offset.map(i32::from)),
+            };
+            work.root = Some(body.comp(&part0));
+        }
+        work.keep_kage();
+    }
     // The pass's draw keeps the boxes as `Old_x2`, `Old_y2` and `Old_z2` for
     // the first live tick's `Om_move`.
     crate::character2::keep_old_boxes(game, walled);
@@ -25173,7 +25148,7 @@ fn tick_room_timed(
             context.game.re2_status_start_dropped =
                 std::mem::take(&mut context.game.re2_status_start);
             // The frame is drawn all the same.
-            swing_player_hair(context.game, context.player, false);
+            re2_draw_unrun_room(&mut context, false);
             return None;
         }
         context.game.tick_re2_key_lost();
@@ -25205,7 +25180,10 @@ fn tick_room_timed(
             context.npc_models,
             context.enemy_lua.as_deref_mut(),
         );
-        settle_re2_start(context.room, context.game, context.player);
+        let assets = context.player_assets;
+        let idle = assets
+            .and_then(|assets| crate::player2::idle_pose(&assets.emw.clips, &assets.emw.keyframes));
+        settle_re2_start(context.room, context.game, context.player, idle);
         let cut = context.game.camera.current_cut;
         let pending = std::mem::take(&mut context.game.re2.bg_load);
         context.game.re2.start_view = Some((cut, pending));
@@ -25439,7 +25417,7 @@ fn tick_room_timed(
                     .push(crate::scd2::host::SoundRequest::new(id, [0; 3]));
             }
             // The rest of the tick is its draw, under the stop just raised.
-            swing_player_hair(context.game, context.player, true);
+            re2_draw_unrun_room(&mut context, true);
             return context.game.transition.take();
         }
     }
@@ -25775,30 +25753,7 @@ fn tick_room_timed(
     // all read the frame's final player state.
     context.game.tick_objects(context.room, context.player);
     if context.game.is_re2_room {
-        // `Joint_trans2` for the player and the characters, then
-        // `Om_trans`, as the frame draws them: an object on a joint composes
-        // on this frame's pose, the player's where `Om_move` and `Sce_at`
-        // left them.
-        store_player_joint_worlds(
-            context.game,
-            context.player,
-            context.player_assets,
-            context.room,
-        );
-        crate::character2::keep_joints(
-            context.game,
-            context.room,
-            context.pack,
-            context.npc_models,
-        );
-        if context.game.re2.can_draw == 0 {
-            context
-                .game
-                .om_trans_old((context.player.pos, context.player.angle));
-            context.game.om_trans_blown_up(context.room);
-        }
-        crate::character2::keep_old_boxes(context.game, context.player.pos);
-        swing_player_hair(context.game, context.player, false);
+        re2_draw_room(&mut context, false);
     }
     context.game.apply_stair_state(context.player);
     // A script that changed the camera id this frame (the desk's close-up, a
@@ -27049,6 +27004,43 @@ fn swing_player_hair(game: &mut game::GameState, player: &player::PlayerState, s
     crate::player2::swing_player_hair(&mut re2.player, player.angle, hair);
 }
 
+/// [`re2_draw_room`] on a tick that goes straight to it, with no body run:
+/// START's (`screen`), and one past the self-destruct's time.
+fn re2_draw_unrun_room(context: &mut RoomContext<'_>, screen: bool) {
+    crate::character2::hang_bolts(context.game);
+    crate::character2::draw_scene_characters(
+        context.game,
+        context.room,
+        context.pack,
+        context.npc_models,
+    );
+    re2_draw_room(context, screen);
+}
+
+/// The draw at the end of a room tick's `Game_loop`: `Joint_trans2` for the
+/// player and the characters, then `Om_trans`, as the frame draws them. An
+/// object on a joint composes on this frame's pose, the player's where
+/// `Om_move` and `Sce_at` left them, and one the tick's scripts moved is drawn
+/// where they put it (room 509's shaft). `screen` is
+/// [`swing_player_hair`]'s.
+fn re2_draw_room(context: &mut RoomContext<'_>, screen: bool) {
+    store_player_joint_worlds(
+        context.game,
+        context.player,
+        context.player_assets,
+        context.room,
+    );
+    crate::character2::keep_joints(context.game, context.room, context.pack, context.npc_models);
+    if context.game.re2.can_draw == 0 {
+        context
+            .game
+            .om_trans_old((context.player.pos, context.player.angle));
+        context.game.om_trans_blown_up(context.room);
+    }
+    crate::character2::keep_old_boxes(context.game, context.player.pos);
+    swing_player_hair(context.game, context.player, screen);
+}
+
 /// The player's joints with `keyframe` posed where they stand, in the
 /// arithmetic of the room's game: for the tick's reads and for the draw.
 fn player_joint_worlds(
@@ -27625,7 +27617,7 @@ fn render_frame_on(
             };
             let licker = character.zombie.as_ref().and_then(|z| z.licker.as_ref());
             let joints = game.re2.character_joints.get(slot);
-            let (at, probe) = re2_kage_places(character, joints);
+            let at = re2_kage_place(character, joints);
             // `Kage_work_sort`.
             if !debug_view::unculled() && !room.in_cut_view(at[0], at[2]).unwrap_or(true) {
                 continue;
@@ -27636,12 +27628,9 @@ fn render_frame_on(
             let color = re2_shadow_color(own_color, body, kage.map(|kage| kage.color));
             let shadow = re2_shadow(
                 room,
-                &game.objects.records,
-                &character.body,
                 at,
-                probe,
+                character.body.angle,
                 half,
-                crate::character2::ground_mask(character.id),
                 color,
                 tween::Key::Npc(RE2_CHARACTER_TWEEN_SLOT + slot, character.model),
                 tween,
@@ -28035,7 +28024,7 @@ fn render_frame_on(
             re2_shape_loose_parts(
                 &mut shaped,
                 zombie,
-                character.model,
+                (character.model, character.work.ground),
                 (plain.as_deref().unwrap_or(&*model), &*model),
                 joint_meshes.as_deref(),
                 &joints,
@@ -35116,6 +35105,193 @@ mod tests {
             assert_eq!(blown.count, count);
         }
         assert!(session.re2_status_open.is_some() || session.menu_request.is_some());
+    }
+
+    /// `Om_trans` is part of the draw START's tick goes straight to, and of
+    /// one past the self-destruct's time: an object is drawn where the tick's
+    /// scripts put it (the walls of room 509's shaft, #1306).
+    #[test]
+    fn re2_an_object_a_script_moves_is_drawn_there_on_starts_tick() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..UiInput::default()
+        };
+        for (seconds, ui) in [(100, UiInput::default()), (100, start), (0, start)] {
+            let mut session = re2_clock_session(&pack, a, seconds);
+            session.game.message_flags |= START_MESSAGE_BITS;
+            session.game.objects.records = vec![crate::objects::ObjectRecord {
+                be_flg: 0x11,
+                pos: [0, -300, 0],
+                ..Default::default()
+            }];
+            re2_tick(&mut session, &pack, ui);
+            assert_eq!(session.game.re2.clock.stopped, seconds == 0);
+            assert_eq!(session.menu_request.is_some(), ui.start);
+            let object = &session.game.objects.records[0];
+            assert_eq!(object.world.t, object.pos);
+            assert_eq!(object.world.t[1], -300);
+        }
+    }
+
+    /// `Joint_trans2` is part of that draw too: a scene character's parts,
+    /// and so its shadow, go where the tick's scripts put the body, though no
+    /// one is run.
+    #[test]
+    fn re2_a_scene_character_a_script_moves_is_drawn_there_on_starts_tick() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..UiInput::default()
+        };
+        for seconds in [100, 0] {
+            let mut session = re2_clock_session(&pack, a, seconds);
+            session.game.message_flags |= START_MESSAGE_BITS;
+            let model = std::sync::Arc::new(crate::character2::tests::posable_model());
+            let mut body = crate::character2::tests::ada(0);
+            let key = (body.model, session.game.id.player_flag & 1);
+            session.npc_models.models.insert(key, model);
+            body.be_flg = 1;
+            // At rest on its skeleton.
+            body.work.spawned = true;
+            body.body.pos = [4000, -1800, 700];
+            session.game.re2.characters.0 = vec![Some(Box::new(body))];
+            re2_tick(&mut session, &pack, start);
+            assert_eq!(session.game.re2.clock.stopped, seconds == 0);
+            let work = &session.game.re2.characters.0[0].as_ref().unwrap().work;
+            let part0 = work.parts.first().copied().flatten().expect("drawn");
+            assert_eq!([part0.t[0], part0.t[2]], [4000, 700]);
+            assert_eq!(work.kage_at, part0.t);
+        }
+    }
+
+    /// A frame drawn under a stop outside the room's tick (the status
+    /// screen's open and close) composes a body on the player's part again.
+    #[test]
+    fn re2_a_stopped_frame_draws_a_body_on_the_players_part() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = re2_clock_session(&pack, a, 100);
+        session.game.re2.player.parts = vec![Some(crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [1000, 0, 0],
+        })];
+        let mut roach = crate::character2::tests::sherry(0);
+        roach.id = crate::zombie2::ROACH_ID;
+        roach.be_flg = 0x300_0001;
+        roach.body.pos = [10, 20, 30];
+        roach.work.super_part = Some(0);
+        roach.zombie.get_or_insert_default();
+        session.game.re2.characters.0 = vec![Some(Box::new(roach))];
+        session.re2_stopped_frame_draw(true);
+        let roach = session.game.re2.characters.0[0].as_ref().unwrap();
+        assert_eq!(roach.body.pos, [1010, 20, 30]);
+    }
+
+    /// The start's pose puts part 0 where the player stands, for the load's
+    /// last draw to leave there: that draw itself still finds the `Ground`
+    /// under the place the draw before left.
+    #[test]
+    fn re2_a_starts_pose_leaves_the_grounds_place_to_the_loads_draw() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let mut assets = synthetic_player_assets();
+        assets.emd.skeleton.relative = vec![[0, -900, 0]];
+        assets.emd.skeleton.children = vec![Vec::new()];
+        assets.emw.keyframes[0].rotations = vec![[0; 3]];
+        session.loaded.player_assets = Some(assets);
+        session.player.pos = [4000, -1800, 700];
+        session.game.re2.player.parts.clear();
+        session.game.re2.player.kage_at = [1, 2, 3];
+        session.place_re2_start_neck();
+        let work = &session.game.re2.player;
+        assert_eq!(work.kage_at, [1, 2, 3]);
+        let part0 = work.root.expect("part 0 on the pose").t;
+        assert_eq!([part0[0], part0[2]], [4000, 700]);
+    }
+
+    /// A start no pose was placed for (a new game's, or a save's) has its
+    /// player's part 0 in play from the load's last draw: the first live
+    /// draw finds the `Ground` under them, not under the room's origin.
+    #[test]
+    fn re2_a_starts_first_live_draw_finds_the_ground_under_the_player() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let source = "#version 1\n#game re2\nproc init_00 { evt_end(0); }\n\
+            proc main_00 { evt_end(0); }";
+        let scripts = crate::scd2::akscr::compile(source).unwrap();
+        let ground = |floor: u16, y: i32, offset: Option<[i16; 3]>| {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.loaded.re2_vm = Some(crate::scd2::vm::Vm::new(&scripts));
+            session.loaded.room.sca = Some(crate::state::Sca {
+                records: vec![crate::state::ScaRect {
+                    x: 10000,
+                    z: 10000,
+                    width: 4000,
+                    depth: 4000,
+                    id: crate::sca::PLAYER_MASK,
+                    kind: floor << 6 | 0x3F,
+                    floor: 1 << floor,
+                }],
+                ..Default::default()
+            });
+            session.enter_room(&pack, None, true, RoomBgmHandoff::Now);
+            assert!(session.game.re2.start_settling);
+            session.loaded.player_assets = offset.map(|offset| {
+                let mut assets = synthetic_player_assets();
+                assets.emd.skeleton.relative = vec![[0; 3]];
+                assets.emd.skeleton.children = vec![Vec::new()];
+                assets.emw.keyframes[0].offset = offset;
+                assets.emw.keyframes[0].rotations = vec![[0; 3]];
+                assets
+            });
+            let stood = [12000, y, 12000];
+            session.player.pos = stood;
+            session.player.collision_mirror = [stood[0], stood[2]];
+            session.game.entities[0].pos = stood;
+            session
+                .tick(&pack, UiInput::default(), player::Input::default(), false)
+                .unwrap();
+            assert!(!session.game.re2.start_settling);
+            session.game.re2.player.ground
+        };
+        assert_eq!(ground(3, -5400, None), -5400);
+        // From part 0 on the pose, not from the feet: above a top they are
+        // under.
+        assert_eq!(ground(1, 0, Some([0, -1810, 0])), -1800);
+        assert_eq!(ground(1, 0, Some([0, -900, 0])), 0);
+    }
+
+    /// The pose's own turn of part 0 is in it, on the body's.
+    #[test]
+    fn re2_a_starts_part_0_is_on_the_idle_pose() {
+        let mut game = game::GameState::default();
+        let room = RoomState::default();
+        let mut player = player::spawn(RoomId::parse("1000").unwrap(), &room);
+        player.pos = [100, 0, 200];
+        player.angle = 0x400;
+        game.entities[0].pos = player.pos;
+        let idle = Keyframe {
+            offset: [30, -1723, 0],
+            rotations: vec![[0, 0, 4077]],
+            ..Keyframe::default()
+        };
+        game.re2.player.be_flg = 1;
+        settle_re2_start(&room, &mut game, &mut player, Some(&idle));
+        let turn = |angle| crate::player2::rot_matrix(angle);
+        let part0 = crate::player2::Matrix {
+            m: crate::player2::mul_matrix(&turn([0, 0x400, 0]), &turn([0, 0, 4077])),
+            t: [100, -1723, 170],
+        };
+        assert_eq!(game.re2.player.root, Some(part0));
+        assert_eq!(game.re2.player.kage_at, part0.t);
     }
 
     /// The quake takes its next step on every pass, one past the clock's end
@@ -58099,9 +58275,7 @@ end
         );
     }
 
-    /// `Kage_work_sort` tests the shadow's own place against the view quad:
-    /// one that lies in view of a body that doesn't is drawn, and the other
-    /// way round it isn't.
+    /// `Kage_work_sort` tests the shadow's own place against the view quad.
     #[test]
     fn a_shadow_is_culled_by_its_own_place() {
         let room = RoomState {
@@ -58117,17 +58291,12 @@ end
             height: 1,
             rgba: vec![255; 4],
         };
-        let drawn = |body: [i32; 3], at: [i32; 3]| {
-            let mut player = player::spawn(RoomId::parse("1000").unwrap(), &room);
-            player.pos = body;
+        let drawn = |at: [i32; 3]| {
             re2_shadow(
                 &room,
-                &[],
-                &player,
                 at,
-                body,
-                (500, 600),
                 0,
+                (500, 600),
                 0,
                 tween::Key::Npc(0, 0),
                 &mut tween::Tween::default(),
@@ -58135,9 +58304,9 @@ end
             )
             .is_some()
         };
-        assert!(drawn([0; 3], [0; 3]));
-        assert!(drawn([1300, 0, 0], [900, 0, 0]));
-        assert!(!drawn([900, 0, 0], [1300, 0, 0]));
+        assert!(drawn([0; 3]));
+        assert!(drawn([900, 0, 0]));
+        assert!(!drawn([1300, 0, 0]));
     }
 
     /// One camera-table edit on `room`, as the end of a pass applies it.
@@ -58896,7 +59065,15 @@ end
         let shape = |mirrored: Option<&mut [anim::Mat4x3]>| {
             let mut shaped = None;
             let models = (&model, &model);
-            re2_shape_loose_parts(&mut shaped, &zombie, 0x10, models, None, &joints, mirrored);
+            re2_shape_loose_parts(
+                &mut shaped,
+                &zombie,
+                (0x10, 0),
+                models,
+                None,
+                &joints,
+                mirrored,
+            );
             shaped.unwrap()
         };
         let mut mirrored = [anim::Mat4x3 {
@@ -58947,7 +59124,7 @@ end
             re2_shape_loose_parts(
                 &mut shaped,
                 zombie,
-                id,
+                (id, 0),
                 models,
                 Some(&joint_meshes),
                 &joints,
@@ -59200,123 +59377,56 @@ end
         assert_eq!(sizes, [tall, small, tall, small, Some((370, 460))]);
     }
 
-    /// A body's shadow lies on `Game_loop`'s `Ground`: the records its `Sc_id`
-    /// takes, at the point under it with no reach, and the objects' tops.
-    #[test]
-    fn re2_a_bodys_shadow_lies_on_its_own_ground() {
-        use crate::objects::tests::{BOX_AT_Z, BOX_Z, box_203};
-        let walkway = crate::state::ScaRect {
-            x: 0,
-            z: 0,
-            width: 2000,
-            depth: 2000,
-            id: 0x400,
-            kind: 3 << 6 | 0x3F,
-            floor: 1 << 3,
-        };
-        let far = 30000;
-        let mut room = RoomState {
-            zones: vec![crate::state::Zone {
-                corners: [[-far, -far], [-far, far], [far, far], [far, -far]],
-                ..Default::default()
-            }],
-            sca: Some(crate::state::Sca {
-                records: vec![walkway],
-                ..Default::default()
-            }),
-            ..RoomState::default()
-        };
-        let texture = Image {
-            width: 0,
-            height: 0,
-            rgba: Vec::new(),
-        };
-        let height = |room: &RoomState, objects: &[_], id, pos| {
-            let mut body = player::spawn(RoomId::parse("3030").unwrap(), room);
-            (body.pos, body.radius) = (pos, 450);
-            let mask = crate::character2::ground_mask(id);
-            let key = tween::Key::Npc(0, id);
-            let tween = &mut tween::Tween::default();
-            let half = (0x514, 0x514);
-            re2_shadow(
-                room, objects, &body, pos, pos, half, mask, 0x80_8080, key, tween, &texture,
-            )
-            .unwrap()
-            .pos[1]
-        };
-        let on = [1000, -5400, 1000];
-        assert_eq!(height(&room, &[], 0x28, on), -5400);
-        assert_eq!(height(&room, &[], 0x25, on), 0, "a spider's 8");
-        assert_eq!(height(&room, &[], 0x40, on), 0, "a character's 0x80");
-        let beside = [2200, -5400, 1000];
-        assert_eq!(height(&room, &[], 0x28, beside), 0, "no reach");
-        room.sca.as_mut().unwrap().records.clear();
-        let over = [-18673, -1800, BOX_AT_Z];
-        assert_eq!(height(&room, &[box_203(BOX_Z)], 0x10, over), -1800);
-        assert_eq!(height(&room, &[], 0x10, over), 0);
-    }
-
     /// A shoved zombie's shadow is under its feet as this frame draws them,
-    /// on the ground `Game_loop` read a draw earlier (`zombies_207_fight`,
-    /// tick 874). A held one is only drawn, so both are where it is now.
+    /// on the `Ground` the draw found first (`zombies_207_fight`, tick 874).
     #[test]
-    fn re2_a_shadow_follows_the_draw_and_its_ground_the_one_before() {
+    fn re2_a_shadow_is_under_its_part_on_the_bodys_ground() {
         use crate::zombie2::Zombie;
-        let part = |x| crate::player2::Matrix {
-            m: crate::player2::rot_matrix([0; 3]),
-            t: [x, 0, 0],
+        let part = |x| {
+            Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [x, -5, 0],
+            })
         };
         let mut body = crate::character2::tests::ada(0);
         body.id = 0x10;
         body.body.pos = [7, 0, 0];
+        body.work.ground = -1800;
         let mut zombie = Zombie::default();
-        zombie.kage_on_root = true;
-        zombie.kage_pos = Some([100, 0, 0]);
-        zombie.drawn = vec![Some(part(430))];
+        zombie.drawn = vec![part(430), None, part(520)];
         body.zombie = Some(zombie);
-        assert_eq!(re2_kage_places(&body, None), ([430, 0, 0], [100, 0, 0]));
-        body.work.kind |= crate::player2::KIND_NOT_MOVED;
-        assert_eq!(re2_kage_places(&body, None), ([430, 0, 0], [430, 0, 0]));
-        body.work.kind = 0;
-        // Its first draw, with no draw before it.
-        body.zombie.as_mut().unwrap().kage_pos = None;
-        assert_eq!(re2_kage_places(&body, None), ([430, 0, 0], [0, 0, 0]));
+        assert_eq!(re2_kage_place(&body, None), [430, -1800, 0]);
         // A body whose shadow is on none of its parts.
-        body.zombie.as_mut().unwrap().kage_on_root = false;
-        assert_eq!(re2_kage_places(&body, None), ([7, 0, 0], [7, 0, 0]));
+        body.id = 0x20;
+        assert_eq!(re2_kage_place(&body, None), [7, -1800, 0]);
         // An ivy's, on part 1 and 50 off it.
         let joints = [20, 900].map(|x| crate::anim::Mat4x3 {
             r: [[0; 3]; 3],
             t: [x, 0, 0],
         });
         body.zombie.as_mut().unwrap().shadow_place = Some((Some(1), 50, 0));
-        let places = re2_kage_places(&body, Some(&joints.to_vec()));
-        assert_eq!(places, ([950, 0, 0], [900, 0, 0]));
-        // A licker's, under its third part.
-        let mut licker = Zombie::default();
-        licker.licker = Some(Box::default());
-        crate::character2::tests::tick_of_id(0x22, "", &mut licker);
-        let state = licker.licker.clone().unwrap();
+        let place = re2_kage_place(&body, Some(&joints.to_vec()));
+        assert_eq!(place, [950, -1800, 0]);
+        // A licker's, 250 ahead of its third part, until a script moves it.
+        let zombie = body.zombie.as_mut().unwrap();
+        zombie.shadow_place = None;
+        zombie.licker = Some(Box::default());
         body.id = 0x22;
-        body.zombie = Some(licker);
-        for (kind, held) in [(0, false), (crate::player2::KIND_NOT_MOVED, true)] {
-            body.work.kind = kind;
-            let places = (state.shadow_at(body.body.angle), state.kage_pos(held));
-            assert_eq!(re2_kage_places(&body, None), places);
-        }
-        assert_ne!(state.kage_pos(false), state.kage_pos(true));
+        assert_eq!(re2_kage_place(&body, None), [770, -1800, 0]);
+        body.kage = Some(crate::scd2::host::Kage {
+            color: 0,
+            half: (0, 0),
+            off: (30, 0),
+        });
+        assert_eq!(re2_kage_place(&body, None), [550, -1800, 0]);
+        body.kage = None;
         // A scene character's, whose clip carries part 0 off the body.
         body.id = 0x45;
         body.zombie = None;
-        body.work.parts = vec![Some(part(60))];
-        body.work.kage_probe = Some([55, 0, 0]);
-        for kind in [0, crate::player2::KIND_NOT_MOVED] {
-            body.work.kind = kind;
-            assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [55, 0, 0]));
-        }
-        // With no draw latched: under the body.
-        body.work.kage_probe = None;
-        assert_eq!(re2_kage_places(&body, None), ([60, 0, 0], [7, 0, 0]));
+        body.work.parts = vec![part(60)];
+        assert_eq!(re2_kage_place(&body, None), [60, -1800, 0]);
+        body.work.parts.clear();
+        assert_eq!(re2_kage_place(&body, None), [7, -1800, 0]);
     }
 
     /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body
@@ -59796,7 +59906,22 @@ proc main_00 { evt_end(0); }",
             session.player.pos = scripted;
             session.player.collision_mirror = [stood_x, 1500];
             session.game.entities[0].pos = scripted;
-            settle_re2_start(&session.loaded.room, &mut session.game, &mut session.player);
+            // Its part 0, as `place_re2_start_neck` puts it on the pose.
+            let work = &mut session.game.re2.player;
+            work.root = Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [scripted[0] + 10, -900, scripted[2]],
+            });
+            work.neck.body = Some(scripted);
+            settle_re2_start(
+                &session.loaded.room,
+                &mut session.game,
+                &mut session.player,
+                None,
+            );
+            let [x, _, z] = session.player.pos;
+            let kage_at = session.game.re2.player.kage_at;
+            assert_eq!(kage_at, [x + 10, -900, z], "the draw is after the push");
             let [x, _, z] = session.player.pos;
             assert_eq!(x > 2000, stood_x > 2000, "from {stood_x}: {x}");
             assert_eq!(x < 1000, stood_x < 1000, "from {stood_x}: {x}");
@@ -59987,6 +60112,7 @@ proc main_00 { evt_end(0); }",
         game.re2.door_floor = Some(5);
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert_eq!(game.re2.player.floor, 5);
+        assert_eq!(game.re2.player.ground, -9000);
         assert_eq!(game.re2.door_floor, None, "the door's floor is used once");
         run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
         assert_eq!(game.re2.player.floor, crate::sca::floor_of(-3600));
