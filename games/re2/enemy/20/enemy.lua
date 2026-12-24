@@ -27,8 +27,6 @@ local LEAP_WAIT <const> = 17 -- `+0x22f`.
 local STUCK <const> = 18 -- `+0x230`, which the engine counts.
 local BURST <const> = 19 -- `+0x231`.
 local TO_PARTNER <const> = 24 -- `+0x227`: 1 while it's after the partner.
-local HELD_CNT <const> = 25 -- `Move_cnt` as the work's memory held it.
-local HELD_HOKAN <const> = 26 -- `Hokan_flg`, the same.
 
 -- `Be_flg`.
 local BE_NO_OBA <const> = 2
@@ -1970,10 +1968,8 @@ local function init(e)
     end
     local kind = e:kind()
     e:set_routine(1, FIRST_STATE[kind & 0x7F] or 0)
-    -- A kind with no clip of its own (5, the eating dog's) plays clip 0 from
-    -- the count and the blend its memory held, and its first clip blends from
-    -- there: `Sce_em_set` clears `Move_no` alone.
-    e:clip(0, e:var(HELD_CNT), e:var(HELD_HOKAN))
+    -- A kind with no clip below (5, the eating dog's) plays what its work has:
+    -- as it is placed, clip 0 from the count and the blend its memory held.
     if kind == 0x2003 then
         e:clip(6, 0, 0xF)
         e:set_be_flg(e:be_flg() | BE_LOW)

@@ -135,7 +135,7 @@ record = "--rush 328 --warp 216:12660:0:-3979:2065:0 --flag 1:1 --flag 8:124 --l
 # Room 219 as Claire with flag 8:119: two dogs eating (`Type` 5, `Routine_1` 0xC) beside the bodies; a shot from the door.
 # `Em20_Init` sets no clip for this `Type`: it plays clip 0 from the frame the work's memory held (`Move_cnt`), and the
 # eating clip blends from there, with the blood of the first mouthfuls on it. Slot 2's 13 is from before the warp, given
-# here as `HELD_CNT` (the recording has it at 14 after the init); slot 3's is in the room's own RDT.
+# here as var 25 (the recording has it at 14 after the init); slot 3's 127 is in the dog's own model, which slot 2 loaded.
 [[run]]
 name = "dog_219_claire_eating"
 character = 1

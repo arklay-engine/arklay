@@ -3752,9 +3752,22 @@ impl GameHost<'_> {
             // and the first tick the step.
             vars.extend(crate::zombie2::g4_held_vars(held.g4_counts, held.g4_spurt));
         }
-        vars.extend(crate::zombie2::dog_held_vars(id, held.motion));
         if zombie {
             vars.extend(take_enemy_vars(&mut self.game.re2_enemy_vars, room, slot));
+        }
+        if id == crate::zombie2::DOG_ID {
+            // `Em20_Init` sets no clip for some kinds (5, the eating dog's):
+            // they play clip 0 from here.
+            work.move_no = 0;
+            [work.move_cnt, work.hokan] = held.motion.unwrap_or_default();
+            let [count, hokan] = crate::zombie2::DOG_HELD_MOTION;
+            for &(index, value) in &vars {
+                if index == count {
+                    work.move_cnt = value as u8;
+                } else if index == hokan {
+                    work.hokan = value as u8;
+                }
+            }
         }
         let characters = &mut self.game.re2.characters.0;
         characters.resize_with(CHARACTER_SLOTS, || None);
@@ -6434,9 +6447,9 @@ mod tests {
         assert_eq!(placed(vec![(0x617, 0, 39, 0)]), (35, 0), "a setup's stands");
     }
 
-    /// Room 219's slot 3 is put on its RDT's bytes: `Sce_em_set` clears the
-    /// work's `Move_no` (`+0x14C`) and neither `Move_cnt` nor `Hokan_flg`
-    /// after it, which its script starts with, unless a setup script says
+    /// `Sce_em_set` clears a work's `Move_no` (`+0x14C`) and neither
+    /// `Move_cnt` nor `Hokan_flg` after it, so a dog starts with what the
+    /// memory there held (here an RDT's), unless a setup script says
     /// otherwise.
     #[test]
     fn a_dog_starts_with_the_frame_its_memory_held() {
@@ -6459,15 +6472,17 @@ mod tests {
             let em = [0, 3, id, 5, 0, 0, 0, 0, 255, -3183, 0, -21760, 3848, 0, 0];
             exec(&mut game, "sce_em_set", &em);
             let character = game.re2.characters.0[3].as_ref().unwrap();
-            let vars = character.zombie.as_ref().unwrap().vars();
-            (vars[25], vars[26])
+            let work = &character.work;
+            (work.move_no, work.move_cnt, work.hokan)
         };
-        assert_eq!(placed(&known, 0x20, Vec::new()), (127, 2));
+        assert_eq!(placed(&known, 0x20, Vec::new()), (0, 127, 2));
         let given = vec![(0x219, 3, 25, 13)];
-        assert_eq!(placed(&known, 0x20, given), (13, 2), "a setup's stands");
-        assert_eq!(placed(&known, 0x10, Vec::new()), (0, 0));
+        assert_eq!(placed(&known, 0x20, given), (0, 13, 2), "a setup's stands");
+        let untouched = crate::player2::Work::default();
+        let untouched = (untouched.move_no, untouched.move_cnt, untouched.hokan);
+        assert_eq!(placed(&known, 0x10, Vec::new()), untouched, "another's");
         // A room whose memory isn't known.
-        assert_eq!(placed(&Default::default(), 0x20, Vec::new()), (0, 0));
+        assert_eq!(placed(&Default::default(), 0x20, Vec::new()), (0, 0, 0));
     }
 
     /// Room 301's Ben: `Spl_Init` sets neither `Spd` nor `D_life_u`, so they

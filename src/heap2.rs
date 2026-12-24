@@ -258,7 +258,7 @@ pub struct Held {
     /// inits of five ids (`Spl_in41`, `Spl_in45` and `Spl_in5a`).
     pub d_life_u: Option<u8>,
     /// `Move_cnt` and `Hokan_flg`: `Sce_em_set` clears `Move_no` before them, but not them, and an
-    /// eating dog's init plays the frame of clip 0 they name.
+    /// eating dog plays the frame of clip 0 they name first.
     pub motion: Option<[u8; 2]>,
     /// `+0x236` and `+0x23b`, the two counts of G4's that its init doesn't set: the leaps it has
     /// left from ledge to ledge, and the pounces it has chosen since its last leap to one.

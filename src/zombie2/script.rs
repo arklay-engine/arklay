@@ -8873,13 +8873,16 @@ mod tests {
         }
 
         /// `Em20_Init`'s switch (0x45C2FA) has no clip for an eating dog
-        /// (`Type` 5), nor for one past 0x2003: `Joint_move` plays clip 0 from
-        /// the `Move_cnt` and `Hokan_flg` the work's memory held.
+        /// (`Type` 5), nor for 3, 0xA to 0x2002 and those past 0x2003:
+        /// `Joint_move` plays what the work has, the frame its memory held or,
+        /// for one begun again, the frame it was on.
         #[test]
-        fn an_eating_dog_starts_on_the_frame_its_memory_held() {
+        fn an_eating_dog_starts_on_the_frame_its_work_has() {
             for (kind, played) in [
-                (5, [0, 13, 2]),
-                (0x2004, [0, 13, 2]),
+                (5, [14, 7, 3]),
+                (3, [14, 7, 3]),
+                (0xA, [14, 7, 3]),
+                (0x2004, [14, 7, 3]),
                 (0, [1, 1, 0xF]),
                 (8, [0, 0, 0xF]),
                 (0x2003, [6, 0, 0xF]),
@@ -8888,7 +8891,7 @@ mod tests {
                 let script = include_str!("../../games/re2/enemy/20/enemy.lua");
                 let got: Vec<i64> = lua
                     .load(format!(
-                        "local w = {{ r = {{ [0] = 0, 0, 0, 0 }}, vars = {{ [25] = 13, [26] = 2 }} }}
+                        "local w = {{ r = {{ [0] = 0, 0, 0, 0 }}, vars = {{ [25] = 1, [26] = 1 }}, clip = {{ 14, 7, 3 }} }}
                          local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
                          function e:routine(i) return w.r[i] end
                          function e:set_routine(i, v) w.r[i] = v end

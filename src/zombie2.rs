@@ -733,17 +733,10 @@ pub fn g4_held_vars(
     .flatten()
 }
 
-/// The script variables of `enemy/20/enemy.lua`, `HELD_CNT` and `HELD_HOKAN`,
-/// that start as the memory under a dog's work held them
-/// (`heap2::Held::motion`): nothing for another id, or where nobody knows it.
-pub fn dog_held_vars(id: u8, motion: Option<[u8; 2]>) -> impl Iterator<Item = (usize, i32)> {
-    const HELD_CNT: usize = 25;
-    const HELD_HOKAN: usize = 26;
-    motion
-        .filter(|_| id == DOG_ID)
-        .into_iter()
-        .flat_map(|[count, hokan]| [(HELD_CNT, i32::from(count)), (HELD_HOKAN, i32::from(hokan))])
-}
+/// The two variables a run's setup gives a dog's `Move_cnt` and `Hokan_flg`
+/// by, for what the memory under its work held; its script has no use for
+/// them.
+pub const DOG_HELD_MOTION: [usize; 2] = [25, 26];
 
 /// The script variable of `enemy/2f/enemy.lua` that starts as the memory under
 /// a grown vine's work held it (`heap2::Held::vine_turn`): nothing for another

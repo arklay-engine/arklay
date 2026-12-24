@@ -907,8 +907,7 @@ impl AnimPlayer {
                     .get()
                     .unwrap_or_else(|| scale_y(source.offset[1], last_scale));
                 let kept = i32::from(blend) * i32::from(step);
-                (mul_div_12(i32::from(last), kept) + mul_div_12(i32::from(new), 0x1000 - kept))
-                    as i16
+                mix_re2(i32::from(last), i32::from(new), kept)
             }
             None => new,
         };
@@ -1013,9 +1012,12 @@ pub fn blend_keyframes_re2(
     }
 }
 
-/// `LoadAverage12` of one word: `kept` of 0x1000 of the old one.
+/// `LoadAverage12` of one word: `kept` of 0x1000 of the old one. The weights
+/// are shorts, so a blend no clip starts with (a work's memory can hold one)
+/// wraps them.
 fn mix_re2(current: i32, target: i32, kept: i32) -> i16 {
-    (mul_div_12(current, kept) + mul_div_12(target, 0x1000 - kept)) as i16
+    let [kept, rest] = [kept, 0x1000 - kept].map(|weight| i32::from(weight as i16));
+    (mul_div_12(current, kept) + mul_div_12(target, rest)) as i16
 }
 
 /// One joint's angles eased toward `target`'s the short way round, as `J_seq`
@@ -1150,6 +1152,21 @@ mod tests {
             -1513,
             "scaled after"
         );
+    }
+
+    /// `LoadAverageShort12` (0x451660) sign-extends its weights: a `Hokan_flg`
+    /// of 0xAE at 0x100 a step is -0x5200 of the old angle and 0x6200 of the
+    /// clip's.
+    #[test]
+    fn re2_blend_weights_are_shorts() {
+        let pose = |angle| Keyframe {
+            offset: [0; 3],
+            vertex: [0; 3],
+            rotations: vec![[angle, 0, 0]],
+        };
+        let kept = |blend, step| blend_keyframes_re2(&pose(0), &pose(100), blend, step);
+        assert_eq!(kept(0xAE, 0x100).rotations[0][0], 613);
+        assert_eq!(kept(0x1F, 0x80).rotations[0][0], 3);
     }
 
     /// `J_seq` alone reads `+0x1de`: a scale a routine sets after its
