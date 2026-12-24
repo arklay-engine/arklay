@@ -681,8 +681,11 @@ fn measure_re2_tracks(game: &mut GameState, cache: &mut BgmCache, pack: &Pack) {
 /// Catch the mixer up with [`crate::bgm2::Music`]. The main is music, whatever
 /// its track's number, and the sub ambience.
 fn apply_re2_music(mixer: &mut Mixer, game: &mut GameState, cache: &mut BgmCache, pack: &Pack) {
+    mixer.set_own_mono();
+    let one_speaker = game.re2.music.one_speaker;
     for (index, channel) in game.re2.music.channels.iter_mut().enumerate() {
         if std::mem::take(&mut channel.load) {
+            channel.mono |= one_speaker;
             mixer.stop_bgm_channel(index);
             if let Some(wav) = channel.track.and_then(|track| cache.load(pack, track)) {
                 mixer.load_bgm_channel(index, wav, true);
@@ -1212,6 +1215,63 @@ mod tests {
         game.re2.music.ss_init2();
         mixer.as_mut().unwrap().set_bgm_channel_summed(0, false);
         near(played(&mut mixer), [1000.0, 3000.0]);
+    }
+
+    /// Under MONO a stereo track plays as the sum of its channels, as
+    /// `mono_200` has it, by the mode its load found: one that plays when the
+    /// option changes stays as it is, as `mono_option_200` has it, till the
+    /// next load or a film's end.
+    #[test]
+    fn re2_a_track_takes_the_speakers_mode_it_loads_under() {
+        let mut stereo = wav_bytes(&[1000, 3000].repeat(64));
+        stereo[22] = 2;
+        stereo[32] = 4;
+        let (_path, pack) = pack_with_se(0x005, &stereo);
+        let mut game = game_for(RoomId::parse("2000").unwrap());
+        game.is_re2_room = true;
+        let mut mixer = Some(Mixer::capture());
+        let mut cache = BgmCache::default();
+        let mut enter = |game: &mut GameState, mixer: &mut Option<Mixer>, main: u16| {
+            let place = game.re2_music_place();
+            let word = crate::bgm2::RoomMusic::from_word(0xff00 | main);
+            game.re2.music.enter_room(word, place);
+            apply_live(mixer, game, &mut cache, &pack);
+        };
+        let played = |game: &GameState, mixer: &mut Option<Mixer>| {
+            let mixer = mixer.as_mut().unwrap();
+            mixer.take_captured();
+            mixer.capture_frames(1, game.re2.mono);
+            let out = mixer.captured().unwrap();
+            let gain = crate::se2::volume_gain(game.re2.music.channels[0].volume);
+            [0, 2].map(|at| {
+                let sample = f32::from(i16::from_le_bytes([out[at], out[at + 1]]));
+                (sample / gain / 100.0).round() as i32 * 100
+            })
+        };
+        let (both, sides) = ([4000; 2], [1000, 3000]);
+        // Set after the room's words are read, as a session's start has it.
+        let place = game.re2_music_place();
+        let word = crate::bgm2::RoomMusic::from_word(0xff05);
+        game.re2.music.enter_room(word, place);
+        game.re2.set_mono(true);
+        apply_live(&mut mixer, &mut game, &mut BgmCache::default(), &pack);
+        assert_eq!(played(&game, &mut mixer), both);
+        game.re2.set_mono(false);
+        apply_live(&mut mixer, &mut game, &mut BgmCache::default(), &pack);
+        assert_eq!(played(&game, &mut mixer), both, "it is loaded");
+        enter(&mut game, &mut mixer, 0x3f);
+        enter(&mut game, &mut mixer, 5);
+        assert_eq!(played(&game, &mut mixer), sides);
+        game.re2.set_mono(true);
+        assert_eq!(played(&game, &mut mixer), sides, "it is loaded");
+        // `SsSetPan` centres from its next call.
+        let place = game.re2_music_place();
+        game.re2.music.channels[0].pan = 9;
+        game.re2.music.control([0, 0, 0, 0, 40], place);
+        assert_eq!(game.re2.music.channels[0].pan, 0);
+        game.re2.set_mono(false);
+        game.re2.music.control([0, 0, 0, 0, 40], place);
+        assert_eq!(game.re2.music.channels[0].pan, 39);
     }
 
     #[test]

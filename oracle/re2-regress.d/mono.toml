@@ -1,0 +1,34 @@
+# The option screen's speakers on MONO (`SpeakerConfig` 1, config.ini's `SoundChannels`; #1265): `SsSetPan` centres
+# every sound (0x434928), and `SsCreateBuffer` (0x435930) adds a stereo file's two channels as it loads it. The trace
+# has the first. The second it doesn't show: it was measured in the references' `ref.wav` (oracle/re2.md, "The option
+# screen"), and arklay's unit tests hold it on made-up files. Room 200's music (main05) and its floor's footsteps
+# (fs20) are stereo files.
+[[run]]
+name = "mono_200"
+room = "200"
+mono = true
+input = "mono_200.txt"
+input_shift = 344
+ticks = 700
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,fgstat,esp,spe"
+frames = [360, 699]
+frame_stride = 8
+setup = { pos = [-12909, -1800, -23231], angle = 3141, health = 200, rnd = 6114, camera = 0 }
+requires = ["snd has 2:17", "snd has 2:18"]
+expect = "match"
+record = "--no-enemies --warp 200:-12909:-1800:-23231:3141 --life 200 --config SoundChannels=1"
+
+# The mode changed to MONO in play, by the option screen, with the music and the footsteps loaded in STEREO. No
+# frames: `title_option_mono` and `option_from_play_201` hold the pages.
+[[run]]
+name = "mono_option_200"
+room = "200"
+input = "mono_option_200.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1100
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,fgstat,gm,opt,esp,spe"
+setup = { pos = [-12909, -1800, -23231], angle = 3141, health = 200, rnd = 6114, camera = 0 }
+requires = ["snd has 2:17"]
+expect = "match"
+record = "--no-enemies --warp 200:-12909:-1800:-23231:3141 --life 200"

@@ -295,6 +295,10 @@ pub struct Music {
     ck_next: Option<(RoomMusic, u32)>,
     deferred: Vec<Deferred>,
     pub channels: [Channel; CHANNELS],
+    /// The speakers are on MONO ([`crate::scd2::host::Re2State::set_mono`]):
+    /// `SsCreateBuffer` makes a stereo track's buffer in one channel, and
+    /// `SsSetPan` centres. What plays already stays as it is.
+    pub one_speaker: bool,
 }
 
 impl Default for Music {
@@ -321,6 +325,7 @@ impl Default for Music {
             ck_next: None,
             deferred: Vec::new(),
             channels: Default::default(),
+            one_speaker: false,
         }
     }
 }
@@ -446,10 +451,11 @@ impl Music {
     /// marked. Returns the sequences it started.
     pub fn ss_init2(&mut self) -> [bool; SEQUENCES] {
         let mut started = [false; SEQUENCES];
-        // `SsInit2` makes every main's buffer again from its file, past
-        // `SsLoadBanks` (`0x435865`): in stereo, whatever the main.
+        // `SsInit2` makes every main's and sub's buffer again from its file,
+        // past `SsLoadBanks` (`0x435865`): by the speakers' mode of now,
+        // whatever the main.
         for channel in &mut self.channels {
-            channel.mono = false;
+            channel.mono = self.one_speaker;
         }
         // `SsInit2` calls it only when a main or sub bank is named.
         if !self.sequences.iter().any(|state| state.loaded) {
@@ -849,7 +855,7 @@ impl Music {
         }
         if pan != 0 {
             for index in targets {
-                self.channels[index].pan = pan - 1;
+                self.channels[index].pan = if self.one_speaker { 0 } else { pan - 1 };
             }
         }
     }
@@ -1289,7 +1295,12 @@ mod tests {
             music.channels.map(|channel| channel.mono),
             [true, false, false, false, false]
         );
-        // A film's end reloads it in stereo, until the next load of it.
+        // A film's end reloads it in stereo, until the next load of it, and
+        // under MONO all of them in one channel.
+        music.one_speaker = true;
+        music.ss_init2();
+        assert!(music.channels.iter().all(|channel| channel.mono));
+        music.one_speaker = false;
         music.ss_init2();
         assert!(!music.channels[0].mono);
         music.set_room(word(5, 0x26), street());

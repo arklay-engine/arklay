@@ -350,7 +350,7 @@ impl GameSession {
         }
         if sound != self.screen_sound {
             self.screen_sound = sound;
-            self.game.re2.mono = sound[0] == 1;
+            self.game.re2.set_mono(sound[0] == 1);
             self.re2_config_sound = Some(sound);
         }
     }

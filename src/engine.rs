@@ -6642,11 +6642,12 @@ impl GameSession {
             return false;
         }
         let started = self.game.re2.music.ss_init2();
+        self.re2_sounds.mono = self.game.re2.mono;
         let Some(mixer) = self.music.as_mut() else {
             return true;
         };
-        for index in 0..crate::bgm2::CHANNELS {
-            mixer.set_bgm_channel_summed(index, false);
+        for (index, channel) in self.game.re2.music.channels.iter().enumerate() {
+            mixer.set_bgm_channel_summed(index, channel.mono);
         }
         let groups: [&[usize]; 3] = [&[0, 1, 2], &[3], &[4]];
         for (sequence, channels) in groups.into_iter().enumerate() {
@@ -10452,6 +10453,7 @@ impl GameSession {
                 &session.door,
                 session.transition.stepper(),
                 effect,
+                self.game.re2.mono,
             );
         }
         for message in session.transition.stepper_mut().take_messages() {
@@ -12651,8 +12653,10 @@ impl GameSession {
     }
 
     /// Open the audio device and load the room's BGM banks, if not already
-    /// open. A missing device logs a warning and leaves the engine silent.
-    fn start_audio(&mut self, pack: &Pack) {
+    /// open, for the run's speaker mode (`mono`). A missing device logs a
+    /// warning and leaves the engine silent.
+    fn start_audio(&mut self, pack: &Pack, mono: bool) {
+        self.game.re2.set_mono(mono);
         if self.music.is_none() {
             self.music = Mixer::open();
             if self.music.is_none() {
@@ -13749,7 +13753,13 @@ impl App {
         if self.audio && self.movie_music.is_none() {
             self.movie_music = Mixer::open().filter(|mixer| !mixer.is_dummy());
         }
+        let own_mono = pack_reels_are_re2(&self.pack);
         if let Some(mixer) = &mut self.movie_music {
+            // RE 2's film player (`MarniMovie::Open`, `0x414CF0`) doesn't
+            // read the speakers' mode: a film is in stereo under MONO too.
+            if own_mono {
+                mixer.set_own_mono();
+            }
             mixer.load_movie_audio(session.take_audio());
         }
         self.movie_action = pending.action;
@@ -13950,6 +13960,7 @@ impl App {
         if self.ui_music.is_none() {
             self.ui_music = Mixer::open();
         }
+        let one_speaker = self.screen_sound[0] == 1;
         let App {
             pack,
             ui_music,
@@ -13960,12 +13971,14 @@ impl App {
         let Some(mixer) = ui_music.as_mut() else {
             return rest;
         };
+        mixer.set_own_mono();
         for cue in music {
             match cue {
                 Voice { player, line } => {
                     let stem = format!("voice/{player}/00_{line:02x}");
                     if let Some(wav) = ui_sfx_cache.load_stem(pack, stem) {
                         let level = crate::scd2::host::xa_millibels(PROLOGUE_VOICE_LEVEL);
+                        let wav = wav.loaded(one_speaker);
                         mixer.play_voice(wav, sfx::volume_gain(level), 0.0);
                     }
                 }
@@ -13984,7 +13997,7 @@ impl App {
                         if let Some(wav) = stem.and_then(|stem| ui_sfx_cache.load_stem(pack, stem))
                         {
                             mixer.load_bgm_channel(channel, wav, true);
-                            let mono = crate::bgm2::main_mono(id, channel);
+                            let mono = one_speaker || crate::bgm2::main_mono(id, channel);
                             mixer.set_bgm_channel_summed(channel, mono);
                             mixer.set_bgm_channel_kind(channel, crate::music::TrackKind::Music);
                             mixer.set_bgm_channel_volume(channel, screen_music_gain());
@@ -14585,6 +14598,18 @@ impl App {
         self.take_screen_sound(sound);
     }
 
+    /// Put the run's speakers on MONO (`mono`) or STEREO as though it had
+    /// started so: what the room has loaded goes by the new mode too, and a
+    /// title that shows the mode is told.
+    fn set_run_speakers(&mut self, mono: bool) {
+        self.screen_sound[0] = if mono { 1 } else { 2 };
+        if let Mode::Play(session) = &mut self.mode {
+            session.game.re2.set_mono(mono);
+            session.re2_sounds.mono = mono;
+        }
+        self.tell_screen_volumes();
+    }
+
     /// The SOUND page's mode or quality changed: the run's, and in the
     /// interactive game the settings' to mix with and save.
     fn take_screen_sound(&mut self, sound: [u8; 2]) {
@@ -14765,7 +14790,7 @@ impl App {
             session.game.re2.volumes = Some(self.screen_volumes);
         }
         if self.audio {
-            session.start_audio(&self.pack);
+            session.start_audio(&self.pack, self.screen_sound[0] == 1);
         }
         self.mode = Mode::Play(session);
     }
@@ -15690,7 +15715,7 @@ impl App {
             // The run's speaker mode, which `Snd_se_3D` reads, and which
             // the option screen from play shows.
             session.screen_sound = *screen_sound;
-            session.game.re2.mono = screen_sound[0] == 1;
+            session.game.re2.set_mono(screen_sound[0] == 1);
             if !session.transition_finished {
                 if session.transition.is_some() {
                     // The original's `room_transition_load` blocks the gameplay
@@ -16989,7 +17014,7 @@ fn run_game_trace(app: &mut App, options: &trace::TraceOptions<'_>) -> Result<()
         }
         if options.sound_wav.is_some() {
             session.music = Some(Mixer::capture());
-            session.start_audio(&app.pack);
+            session.start_audio(&app.pack, app.screen_sound[0] == 1);
         }
     }
     let mut writer = trace::TraceWriter::create(path)?;
@@ -19125,6 +19150,7 @@ fn simulate_door_with(
                 &session.door,
                 session.transition.stepper(),
                 effect,
+                game.re2.mono,
             );
         }
         for message in session.transition.stepper_mut().take_messages() {
@@ -20362,7 +20388,8 @@ fn door_animation_sfx_name(record: &game::Door, effect: door::vm::Sfx) -> Option
     sfx::room_sfx(usize::from(record.sfx), usize::from(effect.id))
 }
 
-/// Turn one `.dor` `SFX` op into a mixer voice.
+/// Turn one `.dor` `SFX` op into a mixer voice, an RE 2 door's by the
+/// speakers' mode (`mono`): its bank is loaded as the door begins.
 fn play_door_animation_sfx(
     music: &mut Option<Mixer>,
     cache: &mut SfxCache,
@@ -20370,9 +20397,13 @@ fn play_door_animation_sfx(
     record: &game::Door,
     animation: &DoorAnimation,
     effect: door::vm::Sfx,
+    mono: bool,
 ) {
     if let Some((wav, gain, pan)) = animation.re2_sound(effect) {
         if let Some(mixer) = music.as_mut() {
+            let wav = wav.loaded(mono);
+            // `SsSetPan` centres under MONO.
+            let pan = if mono { 0.0 } else { pan };
             mixer.play_sfx_on_bank(sfx_bank_key(0, effect.id), wav, gain, pan);
         }
         return;
@@ -20517,6 +20548,9 @@ struct Re2Sounds {
     /// were loaded for.
     loaded: Option<(RoomId, u8, u8, u8, Option<u8>)>,
     banks: crate::se2::Banks,
+    /// The room's bank was loaded with the speakers on MONO: of the banks'
+    /// sounds only a room's footsteps have stereo files.
+    mono: bool,
     /// The room's PlayStation VAB, for a room without a PC bank.
     vab: Option<door2::vab::Vab>,
     /// This tick's `SsPlay`s, for the trace: `(type, index, volume, pan)`,
@@ -20613,7 +20647,8 @@ impl Re2Sounds {
         slot: u8,
     ) -> Option<audio::Wav> {
         if let Some(stem) = self.banks.stem(kind, slot) {
-            return cache.load_stem(pack, stem.to_string());
+            let wav = cache.load_stem(pack, stem.to_string())?;
+            return Some(wav.loaded(self.mono));
         }
         if kind != crate::se2::Kind::Room {
             return None;
@@ -20674,11 +20709,13 @@ fn play_re2_sounds(
     // `Snd_room_load`'s `SsUnloadGroup`s release the last room's buffers and
     // its enemies', on every load, one of the same room too: what still
     // played of them stops, a loop `Snd_se_on` started with them.
-    if std::mem::take(&mut game.re2.release_room_sounds)
-        && let Some(mixer) = music.as_mut()
-    {
+    let load = std::mem::take(&mut game.re2.release_room_sounds);
+    if load && let Some(mixer) = music.as_mut() {
         mixer.stop_sfx_table(Kind::Room.index() as u8);
         mixer.stop_sfx_table(Kind::Enemy.index() as u8);
+    }
+    if load {
+        sounds.mono = game.re2.mono;
     }
     let cut_index = cut;
     let Some(cut) = room.cuts.get(cut) else {
@@ -22672,6 +22709,7 @@ fn tick_voice(
                 let pan = sfx::pan_from_raw(request.pan);
                 cache.silent_ticks = voice_line_ticks(&wav);
                 cache.silent = false;
+                let wav = wav.loaded(game.is_re2_room && game.re2.mono);
                 mixer.play_voice(wav, gain, pan);
                 cache.active = true;
                 game.set_voice_playing();
@@ -43852,6 +43890,218 @@ proc main_00 { evt_end(0); }",
         }
     }
 
+    /// [`voice_wav_bytes`] of two channels, the samples in pairs.
+    fn stereo_wav_bytes(samples: &[i16]) -> Vec<u8> {
+        let mut wav = voice_wav_bytes(samples);
+        wav[22] = 2;
+        wav[32] = 4;
+        wav
+    }
+
+    /// The first frame of what `mixer` plays next, left and right.
+    fn first_frame(mixer: &mut Mixer, mono: bool) -> [f32; 2] {
+        mixer.take_captured();
+        mixer.capture_frames(256, mono);
+        let out = mixer.take_captured().unwrap();
+        [0, 2].map(|at| f32::from(i16::from_le_bytes([out[at], out[at + 1]])))
+    }
+
+    /// `v000` of stage 8 and `door98` are the voice and the door sound with
+    /// two channels: under MONO each plays as their sum, twice their average.
+    #[test]
+    fn re2_a_stereo_voice_and_door_play_summed_under_mono() {
+        let wav = stereo_wav_bytes(&[1000, 3000].repeat(512));
+        let mut writer = PackWriter::new();
+        writer.add("voice/0/80_00.wav", wav.clone()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let voice = |re2: bool, mono: bool| {
+            let mut music = Some(Mixer::capture());
+            let id = RoomId::parse("1000").unwrap();
+            let mut game = game::GameState::new(id, &RoomState::default());
+            game.is_re2_room = re2;
+            game.re2.set_mono(mono);
+            game.voice.request = Some(game::VoiceRequest {
+                path: "voice/0/80_00.wav".to_string(),
+                volume: 0,
+                pan: 0,
+            });
+            tick_voice(&mut music, &mut VoiceCache::default(), &mut game, &pack);
+            first_frame(music.as_mut().unwrap(), false)[0]
+        };
+        assert!(voice(true, false) > 0.0);
+        assert!((voice(true, true) / voice(true, false) - 2.0).abs() < 0.01);
+        assert_eq!(voice(false, true), voice(false, false), "not RE 2's");
+
+        // The bank's sound, or without one the file's own, a tone hard left.
+        let door = |banked: bool, mono: bool| {
+            let mut do2 = door2::parse(&crate::door2::tests::do2_file()).unwrap();
+            if !banked {
+                do2.sounds[0] = Some(door2::Sound {
+                    program: 0,
+                    tone: 0,
+                });
+                do2.vab.tones[0].pan = 0;
+                let block: Vec<u8> = [vec![0; 2], vec![0x11; 14]].concat();
+                do2.vab.vags.fill(block.repeat(20));
+            }
+            let params = door2::vm::DoorParams {
+                kind: 0,
+                door: 0,
+                ambient: [0; 3],
+            };
+            let vm = door2::vm::Vm::new(&do2, params);
+            let mut bank: DoorBank = std::array::from_fn(|_| None);
+            bank[0] = banked.then(|| audio::parse_wav(&wav).unwrap());
+            let mut music = Some(Mixer::capture());
+            play_door_animation_sfx(
+                &mut music,
+                &mut SfxCache::default(),
+                &pack,
+                &game::Door::default(),
+                &DoorAnimation::new_re2(do2, vm, bank),
+                door::vm::Sfx {
+                    bank: 0,
+                    id: 0,
+                    volume: 0,
+                },
+                mono,
+            );
+            first_frame(music.as_mut().unwrap(), false)
+        };
+        let [stereo, mono] = [false, true].map(|mono| door(true, mono)[0]);
+        assert!(stereo > 0.0 && (mono / stereo - 2.0).abs() < 0.01);
+        let [left, right] = door(false, false);
+        assert!(left > 0.0 && right.abs() < 1.0);
+        let [left, right] = door(false, true);
+        assert!(left > 0.0 && left == right, "centred");
+    }
+
+    /// The title's music and voices load by the run's mode, and its films
+    /// are in stereo under either, whatever the device's fold.
+    #[test]
+    fn re2_the_titles_sounds_take_the_speakers_mode() {
+        let wav = stereo_wav_bytes(&[1000, 3000].repeat(512));
+        let track = crate::bgm2::main_tracks(5)[0].and_then(crate::bgm2::track_stem);
+        let music = format!("{}.wav", track.unwrap());
+        let entries = [("voice/0/00_01.wav", wav.clone()), (music.as_str(), wav)];
+        let mut app = App::new(
+            re2_title_pack_with(FILM_TITLE, &["movie00"], &entries),
+            TempDir::new().0.clone(),
+            false,
+        );
+        app.audio = true;
+        // Loaded under one mode, and played with the device's at `fold`.
+        let mut play = |mono: bool, fold: bool, cue: ui::UiCue| {
+            app.screen_sound[0] = if mono { 1 } else { 2 };
+            app.ui_music = Some(Mixer::capture());
+            assert!(app.play_music_cues(vec![cue]).is_empty());
+            first_frame(app.ui_music.as_mut().unwrap(), fold)
+        };
+        let voice = || ui::UiCue::Voice { player: 0, line: 1 };
+        let [stereo, mono] = [false, true].map(|mono| play(mono, mono, voice())[0]);
+        assert!(stereo > 0.0 && (mono / stereo - 2.0).abs() < 0.01);
+        let [left, right] = play(false, false, ui::UiCue::Music(5));
+        assert!(left > 0.0 && (right / left - 3.0).abs() < 0.02);
+        let changed = play(false, true, ui::UiCue::Music(5));
+        assert_eq!(changed, [left, right], "what plays at a change stays");
+        let both = play(true, true, ui::UiCue::Music(5));
+        assert_eq!(both[0], both[1]);
+        assert!((both[0] / left - 4.0).abs() < 0.02);
+
+        let film = |app: &mut App, session: MovieSession| {
+            app.movie_music = Some(Mixer::capture());
+            app.install_movie(PendingMovie {
+                session,
+                action: None,
+            });
+            let mixer = app.movie_music.as_mut().unwrap();
+            mixer.stop_movie_audio();
+            mixer.load_movie_audio([1000, 3000].repeat(512));
+            first_frame(mixer, true)
+        };
+        let open = |app: &App| MovieSession::open_named(&app.pack, "movie00").unwrap();
+        let session = open(&app);
+        let [left, right] = film(&mut app, session);
+        assert!(left > 0.0 && (right / left - 3.0).abs() < 0.02);
+        // Another game's film is folded, as all its sound is.
+        let empty = Pack::from_bytes(PackWriter::new().to_bytes().unwrap()).unwrap();
+        let mut other = App::new(empty, TempDir::new().0.clone(), false);
+        let [left, right] = film(&mut other, open(&app));
+        assert!(left > 0.0 && left == right);
+    }
+
+    /// A game started with the run on MONO is on it by its first load.
+    #[test]
+    fn a_game_starts_in_the_runs_speakers_mode() {
+        let dir = TempDir::new();
+        let pack_path = new_game_pack_with(&dir, &[]);
+        for mono in [false, true] {
+            let pack = Pack::open(&pack_path).unwrap();
+            let mut app = App::new(pack, dir.0.join("saves"), false);
+            app.audio = true;
+            app.set_run_speakers(mono);
+            let mut session = GameSession::new(&app.pack, 0, &app.save_dir).unwrap();
+            session.music = Some(Mixer::capture());
+            app.start_session(session);
+            let Mode::Play(session) = &app.mode else {
+                panic!("no session");
+            };
+            assert_eq!(session.game.re2.music.one_speaker, mono);
+        }
+    }
+
+    /// Room 200's footsteps are stereo files: under MONO they play as the sum
+    /// of their channels, by the mode the room's bank was loaded under
+    /// (`mono_200`, `mono_option_200`).
+    #[test]
+    fn re2_a_rooms_stereo_sound_takes_the_speakers_mode_its_bank_loads_under() {
+        let mut wav = voice_wav_bytes(&[1000; 256]);
+        wav[22] = 2;
+        wav[32] = 4;
+        let dir = TempDir::new();
+        let sounds = [("sound/room/200/17.wav", wav)];
+        let (pack, a, _) = two_room_door_pack_with(&dir, &sounds);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.game.id = RoomId::parse("2000").unwrap();
+        session.loaded.id = session.game.id;
+        session.music = Some(Mixer::capture());
+        let step = |session: &mut GameSession| {
+            let id = crate::se2::SoundId::decode(0x0217_0000).unwrap();
+            let request = crate::scd2::host::SoundRequest::new(id, [0; 3]);
+            session.game.re2.sounds.push(request);
+            session.re2_sounds.played.clear();
+            play_re2_sounds(
+                &mut session.music,
+                &mut session.sfx_cache,
+                &mut session.re2_sounds,
+                &pack,
+                &session.loaded,
+                &mut session.game,
+                &mut session.player,
+                0,
+            );
+            let level = session.re2_sounds.played[0].2 as u8;
+            let mixer = session.music.as_mut().unwrap();
+            mixer.take_captured();
+            mixer.capture_frames(256, session.game.re2.mono);
+            let out = mixer.take_captured().unwrap();
+            let sample = f32::from(i16::from_le_bytes([out[0], out[1]]));
+            (sample / crate::se2::volume_gain(level) / 100.0).round() as i32 * 100
+        };
+        session.game.re2.release_room_sounds = true;
+        assert_eq!(step(&mut session), 1000, "two alike in STEREO");
+        session.game.re2.set_mono(true);
+        assert_eq!(step(&mut session), 1000, "the bank is loaded");
+        session.game.re2.release_room_sounds = true;
+        assert_eq!(step(&mut session), 2000);
+        session.game.re2.set_mono(false);
+        assert_eq!(step(&mut session), 2000, "the bank is loaded");
+        // A film's end loads it again.
+        session.re2_sound_init();
+        assert_eq!(step(&mut session), 1000);
+    }
+
     /// `Snd_se_on`'s cases for room 601, the turntable's ride
     /// (`se_601_turntable`): slot 0xD starts slot 0x2F as a loop first, both
     /// logged at 0xD's level, and slot 0xE stops it after its own sound.
@@ -51883,6 +52133,12 @@ off_0010:
         app_press(&mut app, |ui| ui.left = true);
         assert_eq!(app.sound_change, None, "no settings to save");
         assert_eq!(app.screen_sound, [1, 0]);
+        // A driver script's change is told as the settings' is.
+        for (mono, mode) in [(false, 2), (true, 1)] {
+            app.set_run_speakers(mono);
+            assert_eq!(title_value(&app, "told_speaker"), mode);
+            assert_eq!(app.screen_sound, [mode as u8, 0]);
+        }
     }
 
     /// `Load_pop`: a load takes the run's volumes from its save as the game

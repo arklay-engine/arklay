@@ -1,0 +1,9 @@
+# room 200's landing: a walk, a run, a turn on the spot and a walk back, on the stereo footsteps of its floor over its stereo music
+400 up
+460
+480 up run
+520
+540 left
+590
+610 up
+670

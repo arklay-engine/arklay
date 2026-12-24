@@ -655,6 +655,9 @@ def driver_lua(run: dict, ctx: dict, screen: str, ticks: int, trace: Path, input
         # Settled as an authored start, as the original's `--warp` is, though the chunk may edit nothing.
         lines.append("mark_authored()")
         trace_options = ["all_frames = true"]
+        if run.get("mono"):
+            # config.ini's SoundChannels, which the record's `--config SoundChannels=1` sets: the speakers on MONO.
+            trace_options.append("mono = true")
         if run.get("sound", True):
             trace_options.append("sound = true")
             if voice is not None:

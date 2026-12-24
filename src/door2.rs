@@ -154,12 +154,12 @@ pub fn parse(data: &[u8]) -> Result<Do2> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// A DO2 of no sounds, the one-program bank, a procedure that ends, the
     /// fixture MD1 and a TIM whose entry `i` is BGR555 `i`.
-    fn do2_file() -> Vec<u8> {
+    pub(crate) fn do2_file() -> Vec<u8> {
         let mut data = vec![0xFF; VAB_OFFSET];
         data.extend(vab::tests::vab([0; 16]));
         let base = (data.len() + 8).next_multiple_of(BLOCK_ALIGN);

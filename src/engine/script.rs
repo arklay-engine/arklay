@@ -1914,6 +1914,7 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                 let voice_ticks: Option<Vec<u32>> = options.get("voice_ticks")?;
                 let sound_wav: Option<String> = options.get("sound_wav")?;
                 let film_pads: Option<Vec<u32>> = options.get("film_pads")?;
+                let mono: Option<bool> = options.get("mono")?;
                 options.finish()?;
                 driver.close_trace().map_err(engine_error)?;
                 let screen = driver
@@ -1954,7 +1955,8 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                     session.sound_device |= sound.unwrap_or(false);
                     if sound_wav.is_some() {
                         session.music = Some(Mixer::capture());
-                        session.start_audio(&app.pack);
+                        let speakers = mono.unwrap_or(app.screen_sound[0] == 1);
+                        session.start_audio(&app.pack, speakers);
                     }
                 }
                 let writer = if screen {
@@ -1964,6 +1966,9 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                     trace::TraceWriter::create(Path::new(&path))
                 }
                 .map_err(engine_error)?;
+                if let Some(mono) = mono {
+                    driver.app()?.set_run_speakers(mono);
+                }
                 // The voice lengths go with the trace, so only once it is made.
                 if let Some(ticks) = screen_voice {
                     driver.app()?.pending_voice_ticks = Some(ticks.into());
@@ -2200,6 +2205,78 @@ mod tests {
             .replace('\\', "/");
         lua.load(format!("trace_start({path:?})")).exec().unwrap();
         assert!(shared.borrow().trace.is_some());
+    }
+
+    /// `mono` puts the run's speakers on MONO as its trace is made, for the
+    /// game in play, what its room has loaded and the games after it. One
+    /// that can't be made leaves them.
+    #[test]
+    fn a_trace_sets_the_speakers_mode() {
+        let dir = TempDir::new();
+        let driver = playing_driver(&dir, false);
+        let stop = Rc::new(Stop {
+            exit: Cell::new(None),
+            timed_out: Cell::new(false),
+            deadline: None,
+            timeout: Duration::default(),
+        });
+        let lua = new_state(&stop).unwrap();
+        let options = ScriptOptions {
+            name: "test".into(),
+            source: Vec::new(),
+            args: Vec::new(),
+            headless: true,
+            timeout: None,
+        };
+        let shared: Shared = Rc::new(RefCell::new(driver));
+        lua.set_app_data(Rc::clone(&shared));
+        install(&lua, &shared, &options).unwrap();
+        let place = |name: &str| dir.0.join(name).display().to_string().replace('\\', "/");
+        let start = |name: &str, options: &str| {
+            let trace = place(name);
+            lua.load(format!("trace_start({trace:?}, {{ {options} }})"))
+                .exec()
+        };
+        let modes = || {
+            let driver = shared.borrow();
+            let app = driver.app.as_ref().unwrap();
+            let Mode::Play(session) = &app.mode else {
+                panic!("no session");
+            };
+            let re2 = &session.game.re2;
+            let of_play = [re2.mono, re2.music.one_speaker, session.re2_sounds.mono];
+            (app.screen_sound[0], of_play)
+        };
+        assert_eq!(modes(), (2, [false; 3]));
+        assert!(start("no/a.trace", "mono = true").is_err());
+        assert_eq!(modes(), (2, [false; 3]), "no trace");
+        start("a.trace", "mono = true").unwrap();
+        assert_eq!(modes(), (1, [true; 3]));
+        start("a.trace", "all_frames = true").unwrap();
+        assert_eq!(modes(), (1, [true; 3]), "not asked for");
+        start("a.trace", "mono = false").unwrap();
+        assert_eq!(modes(), (2, [false; 3]));
+        // With `sound_wav`, ahead of the load of what the capture plays.
+        if let Mode::Play(session) = &mut shared.borrow_mut().app.as_mut().unwrap().mode {
+            session.game.is_re2_room = true;
+            session.game.re2.music.channels[0].load = true;
+        }
+        let wav = place("b.wav");
+        start("b.trace", &format!("mono = true, sound_wav = {wav:?}")).unwrap();
+        if let Mode::Play(session) = &shared.borrow().app.as_ref().unwrap().mode {
+            let channel = &session.game.re2.music.channels[0];
+            assert!(!channel.load && channel.mono);
+        }
+        start("a.trace", "mono = false").unwrap();
+        // The game's sound starts in the run's mode.
+        let mut driver = shared.borrow_mut();
+        let app = driver.app.as_mut().unwrap();
+        let Mode::Play(session) = &mut app.mode else {
+            panic!("no session");
+        };
+        session.music = Some(Mixer::capture());
+        session.start_audio(&app.pack, true);
+        assert!(session.game.re2.mono && session.game.re2.music.one_speaker);
     }
 
     /// Voice lengths and `sound` a trace asks for on a screen wait for the
@@ -2458,7 +2535,7 @@ mod tests {
             unreachable!();
         };
         session.music = Some(Mixer::capture());
-        session.start_audio(&app.pack);
+        session.start_audio(&app.pack, app.screen_sound[0] == 1);
         driver.trace = Some(trace(&dir, false, Some("run.wav")));
         for _ in 0..3 {
             driver.tick().unwrap();
