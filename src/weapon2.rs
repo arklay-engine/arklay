@@ -44,7 +44,8 @@ pub struct Target {
     /// `Workm.t[1]` of its neck.
     pub neck_y: i32,
     /// `Workm.t[1]` of its part 8, the player's own `Neck_no`, where
-    /// [`next_target`] looks whatever its neck is.
+    /// [`next_target`] looks whatever its neck is: as the last draw left it,
+    /// for the player moves before this tick's.
     pub part8_y: i32,
     /// `Atd[0]`'s `Ofs_y` (`+0x98`) and `At_h` (`+0x9e`), and `Cdir_y`, for
     /// what a blast hits.
@@ -2859,6 +2860,32 @@ mod tests {
         floored[2].kind = TYPE_ON_FLOOR;
         assert_eq!(switch(&floored, Some(0)), Some(5));
         assert_eq!(next_target(&[], &[], 0, &[], from, Some(3)), None);
+    }
+
+    /// The line of sight goes to part 8, not to the neck: a wall no higher
+    /// than 1000 hides the body whose part 8 is down behind it.
+    #[test]
+    fn the_target_switches_over_a_low_wall_to_a_part_8_in_sight() {
+        let wall = ScaRect {
+            x: 1000,
+            z: -5000,
+            width: 100,
+            depth: 10000,
+            id: LINE_MASK,
+            kind: 10 << 11,
+            ..ScaRect::default()
+        };
+        let body = |slot, z, neck_y, part8_y| Target {
+            neck_y,
+            part8_y,
+            ..zombie(slot, 2000, z)
+        };
+        let up = body(0, 500, -200, -1500);
+        let down = body(2, -500, -1500, -200);
+        let from = ([0; 3], [0, -1500, 0], 0);
+        let switch = |sca: &[ScaRect]| next_target(&[up, down], &[0, 2], 2, sca, from, Some(0));
+        assert_eq!(switch(&[]), Some(2));
+        assert_eq!(switch(&[wall]), Some(0));
     }
 
     /// `Goto00_ck`'s range takes its near end and leaves its far one.

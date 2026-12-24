@@ -2923,8 +2923,9 @@ impl Re2Demo {
 
 /// The buttons a raw RE 2 pad word holds under key config `key_type`
 /// (`Pad_set`'s table, `0x5338F8`): the directions, the aim (`0x08`) and the
-/// map (`0x10`) are fixed, as is `0x04`, which the aim reads raw, and the config picks the confirm and the cancel,
-/// which are the shot and the run too. START is the raw pad's `0x800`.
+/// map (`0x10`) are fixed, as is `0x04`, which the aim reads raw, and the
+/// config picks the confirm and the cancel, which are the shot and the run
+/// too. START is the raw pad's `0x800`.
 fn re2_pad_keys(pad: u16, key_type: u8) -> u64 {
     let (confirm, cancel) = if key_type == 1 {
         (0x0020, 0x00C0)

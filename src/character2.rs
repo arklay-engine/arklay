@@ -701,7 +701,8 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
                 widen: eff_at_r(character.id, character.work.kind, zombie.licker.as_deref()),
                 neck_y,
                 part8_y: zombie
-                    .drawn_part(crate::player2::NECK_JOINT)
+                    .last_draw(crate::player2::NECK_JOINT)
+                    .or_else(|| zombie.drawn_part(crate::player2::NECK_JOINT))
                     .map_or(neck_y, |part| part.t[1]),
                 ofs_y: zombie.atd.ofs_y,
                 at_h: zombie.atd.at_h,
@@ -4544,6 +4545,30 @@ pub(crate) mod tests {
         assert_eq!(run(&mut character, 100, true), (100, None), "not drawn");
         let first = Some((part, at(100)));
         assert_eq!(run(&mut character, 200, false), (200, first));
+    }
+
+    /// The enemies run before the player, whose switch of target looks at a
+    /// body's part 8 where the last draw left it. One no draw has kept yet is
+    /// looked at where it is.
+    #[test]
+    fn the_target_switch_looks_at_part_8_where_the_last_draw_left_it() {
+        let at = |y| player2::Matrix {
+            m: player2::rot_matrix([0; 3]),
+            t: [0, y, 0],
+        };
+        let part = player2::NECK_JOINT as u8;
+        let height = |character: Character| {
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![Some(Box::new(character))];
+            targets_of(&game.re2)[0].part8_y
+        };
+        let mut body = drawn_body(0x1F, part, at(-1500));
+        let drawn = vec![Some(at(-300)); usize::from(part) + 1];
+        body.zombie.as_mut().unwrap().drawn = drawn.clone();
+        assert_eq!(height(body), -1500);
+        let mut undrawn = sherry(0);
+        undrawn.zombie.get_or_insert_default().drawn = drawn;
+        assert_eq!(height(undrawn), -300);
     }
 
     /// An enemy whose last draw had `part` at `matrix`.

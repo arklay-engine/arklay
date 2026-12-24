@@ -148,9 +148,9 @@ requires = ["p.as == 5", "mot[0] == 2", "zm2.life == 18"]
 expect = "match"
 record = "--rush 368 --warp 11B:8000:0:-19500:2048 --life 200 --no-enemies --keep-enemy 1 --keep-enemy 2 --keep-enemy 3"
 
-# Two dogs, whose neck isn't the part the line of sight goes to, switched between until they kill Leon. The last
-# switch is on 809 and the bite that kills him on 810 turns him, which his planted foot follows (`Foot_set_pl`): the
-# dogs move before the player, so the foot is still where the last draw left it. The dog that kills him takes his target.
+# Two dogs, one out of sight behind a wall at the first press, switched between until they kill Leon. The last switch is
+# on 809 and the bite that kills him on 810 turns him, which his planted foot follows (`Foot_set_pl`): the dogs move
+# before the player, so the foot is still where the last draw left it. The dog that kills him takes his target.
 [[run]]
 name = "aim_switch_dogs_212"
 room = "212"
