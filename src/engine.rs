@@ -20586,7 +20586,8 @@ fn play_re2_sounds(
                     None => stale.volume_at(id.slot),
                 };
                 // `Snd_se_on` writes its own level into the tone before it
-                // reads it: into the heap too, for a later room's works.
+                // reads it: into the heap too, for a later room's works. (In
+                // a room with no `rbj_reset` that write isn't followed.)
                 if let Some(level) = level {
                     if let Some(at) = stale.volume_at(id.slot) {
                         heap.write_byte(at, level);

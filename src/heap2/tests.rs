@@ -549,22 +549,22 @@ fn a_mirrored_work_is_followed_by_a_copy_of_its_parts() {
 #[test]
 fn nothing_is_known_past_a_lost_mem_top_until_the_next_room() {
     let files = files(vec![
-        (rdt_entry("1000"), rdt(0x4000, 0x1000)),
-        (emd_entry(ZOMBIE, 0), zombie_model()),
+        (rdt_entry("1000"), rdt(0x8000, 0x1000)),
+        (emd_entry(0x2A, 0), zombie_model()),
     ]);
     let entered = || {
         let mut heap = Heap::default();
         heap.enter_room(&files, "1000", NO_MUSIC, false);
-        assert!(heap.byte(0x3FFF).is_some());
+        assert!(heap.byte(0x7FFF).is_some());
         heap
     };
     let lost_from = |heap: &mut Heap, from: usize| {
-        assert_eq!(heap.top, None);
+        assert_eq!((heap.top, heap.lost), (None, Some(from)));
         assert_eq!(heap.byte(from), None);
-        assert_eq!(heap.byte(0x3FFF), None);
+        assert_eq!(heap.byte(0x7FFF), None);
         assert!(heap.byte(0xFFF).is_some());
         heap.enter_room(&files, "1000", NO_MUSIC, false);
-        assert!(heap.byte(0x3FFF).is_some());
+        assert!(heap.byte(0x7FFF).is_some());
     };
     // A model the zapping flags pick, after its work.
     let mut heap = entered();
@@ -574,6 +574,18 @@ fn nothing_is_known_past_a_lost_mem_top_until_the_next_room() {
     let mut heap = entered();
     heap.em_set(&files, 0, 0x11, 0, 0, false, true);
     lost_from(&mut heap, 0x1000 + WORK_SIZE);
+    // The joints of an enemy's init, after its parts: at its first move in play, or in the load's
+    // pass of the inits, after the sprites' pointers.
+    for loading in [false, true] {
+        let mut heap = entered();
+        heap.em_set(&files, 0, 0x2A, 0, 0, false, loading);
+        let end = second_work(0x1000);
+        if loading {
+            assert_eq!(heap.top, Some(end));
+            heap.after_load(false);
+        }
+        lost_from(&mut heap, end);
+    }
     // The mirror's copy of the player.
     let mut heap = entered();
     heap.after_load(true);

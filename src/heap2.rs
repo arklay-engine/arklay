@@ -626,7 +626,7 @@ impl Heap {
     /// for the rest of the room, and neither is `Mem_top`.
     fn lose_top(&mut self, from: usize) {
         self.top = None;
-        self.lost = Some(from);
+        self.lost = Some(self.lost.map_or(from, |lost| lost.min(from)));
     }
 
     /// The inits of the vines in the slots `run` takes, in their order.
