@@ -1,7 +1,8 @@
 # The option screen's speakers on MONO (`SpeakerConfig` 1, config.ini's `SoundChannels`; #1265): `SsSetPan` centres
 # every sound (0x434928), and `SsCreateBuffer` (0x435930) adds a stereo file's two channels as it loads it. The trace
-# has the first; the second is in the references' `ref.wav`, which arklay's tests hold its mix to. Room 200's music
-# (main05) and its floor's footsteps (fs20) are stereo files.
+# has the first. The second it doesn't show: it was measured in the references' `ref.wav` (oracle/re2.md, "The option
+# screen"), and arklay's unit tests hold it on made-up files. Room 200's music (main05) and its floor's footsteps
+# (fs20) are stereo files.
 [[run]]
 name = "mono_200"
 room = "200"

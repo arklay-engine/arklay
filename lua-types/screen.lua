@@ -270,8 +270,9 @@ function ScreenModule.on_boot(api) end
 ---back the same way from `speaker_mode` (1 or 2) and `sound_quality` (0 to
 ---2). In the interactive game they are the player's settings: mono mixes
 ---every sound to both speakers alike, and places a 3D sound by its whole
----distance with no pan; the quality is kept in the settings but doesn't
----change the mix. In a headless run they are the run's own, stereo and high
+---distance with no pan (in RE 2 from each sound's next load on, as the
+---original does); the quality is kept in the settings but doesn't change
+---the mix. In a headless run they are the run's own, stereo and high
 ---from the boot.
 ---@param api ScreenApi
 ---@param music integer The music volume, 0 to 100.

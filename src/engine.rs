@@ -13753,7 +13753,13 @@ impl App {
         if self.audio && self.movie_music.is_none() {
             self.movie_music = Mixer::open().filter(|mixer| !mixer.is_dummy());
         }
+        let own_mono = pack_reels_are_re2(&self.pack);
         if let Some(mixer) = &mut self.movie_music {
+            // RE 2's film player (`MarniMovie::Open`, `0x414CF0`) doesn't
+            // read the speakers' mode: a film is in stereo under MONO too.
+            if own_mono {
+                mixer.set_own_mono();
+            }
             mixer.load_movie_audio(session.take_audio());
         }
         self.movie_action = pending.action;
@@ -14590,6 +14596,18 @@ impl App {
             }
         }
         self.take_screen_sound(sound);
+    }
+
+    /// Put the run's speakers on MONO (`mono`) or STEREO as though it had
+    /// started so: what the room has loaded goes by the new mode too, and a
+    /// title that shows the mode is told.
+    fn set_run_speakers(&mut self, mono: bool) {
+        self.screen_sound[0] = if mono { 1 } else { 2 };
+        if let Mode::Play(session) = &mut self.mode {
+            session.game.re2.set_mono(mono);
+            session.re2_sounds.mono = mono;
+        }
+        self.tell_screen_volumes();
     }
 
     /// The SOUND page's mode or quality changed: the run's, and in the
@@ -20384,6 +20402,8 @@ fn play_door_animation_sfx(
     if let Some((wav, gain, pan)) = animation.re2_sound(effect) {
         if let Some(mixer) = music.as_mut() {
             let wav = wav.loaded(mono);
+            // `SsSetPan` centres under MONO.
+            let pan = if mono { 0.0 } else { pan };
             mixer.play_sfx_on_bank(sfx_bank_key(0, effect.id), wav, gain, pan);
         }
         return;
@@ -43870,6 +43890,120 @@ proc main_00 { evt_end(0); }",
         }
     }
 
+    /// [`voice_wav_bytes`] of two channels, the samples in pairs.
+    fn stereo_wav_bytes(samples: &[i16]) -> Vec<u8> {
+        let mut wav = voice_wav_bytes(samples);
+        wav[22] = 2;
+        wav[32] = 4;
+        wav
+    }
+
+    /// The first frame of what `mixer` plays next, left and right.
+    fn first_frame(mixer: &mut Mixer, mono: bool) -> [f32; 2] {
+        mixer.take_captured();
+        mixer.capture_frames(256, mono);
+        let out = mixer.take_captured().unwrap();
+        [0, 2].map(|at| f32::from(i16::from_le_bytes([out[at], out[at + 1]])))
+    }
+
+    /// `v000` of stage 8 and `door98` are the voice and the door sound with
+    /// two channels: under MONO each plays as their sum, twice their average.
+    #[test]
+    fn re2_a_stereo_voice_and_door_play_summed_under_mono() {
+        let wav = stereo_wav_bytes(&[1000, 3000].repeat(512));
+        let mut writer = PackWriter::new();
+        writer.add("voice/0/80_00.wav", wav.clone()).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let voice = |re2: bool, mono: bool| {
+            let mut music = Some(Mixer::capture());
+            let id = RoomId::parse("1000").unwrap();
+            let mut game = game::GameState::new(id, &RoomState::default());
+            game.is_re2_room = re2;
+            game.re2.set_mono(mono);
+            game.voice.request = Some(game::VoiceRequest {
+                path: "voice/0/80_00.wav".to_string(),
+                volume: 0,
+                pan: 0,
+            });
+            tick_voice(&mut music, &mut VoiceCache::default(), &mut game, &pack);
+            first_frame(music.as_mut().unwrap(), false)[0]
+        };
+        assert!(voice(true, false) > 0.0);
+        assert!((voice(true, true) / voice(true, false) - 2.0).abs() < 0.01);
+        assert_eq!(voice(false, true), voice(false, false), "not RE 2's");
+
+        let door = |mono: bool| {
+            let do2 = door2::parse(&crate::door2::tests::do2_file()).unwrap();
+            let params = door2::vm::DoorParams {
+                kind: 0,
+                door: 0,
+                ambient: [0; 3],
+            };
+            let vm = door2::vm::Vm::new(&do2, params);
+            let mut bank: DoorBank = std::array::from_fn(|_| None);
+            bank[0] = Some(audio::parse_wav(&wav).unwrap());
+            let mut music = Some(Mixer::capture());
+            play_door_animation_sfx(
+                &mut music,
+                &mut SfxCache::default(),
+                &pack,
+                &game::Door::default(),
+                &DoorAnimation::new_re2(do2, vm, bank),
+                door::vm::Sfx {
+                    bank: 0,
+                    id: 0,
+                    volume: 0,
+                },
+                mono,
+            );
+            first_frame(music.as_mut().unwrap(), false)[0]
+        };
+        assert!(door(false) > 0.0);
+        assert!((door(true) / door(false) - 2.0).abs() < 0.01);
+    }
+
+    /// The title's music and voices load by the run's mode, and its films
+    /// are in stereo under either, whatever the device's fold.
+    #[test]
+    fn re2_the_titles_sounds_take_the_speakers_mode() {
+        let wav = stereo_wav_bytes(&[1000, 3000].repeat(512));
+        let track = crate::bgm2::main_tracks(5)[0].and_then(crate::bgm2::track_stem);
+        let music = format!("{}.wav", track.unwrap());
+        let entries = [("voice/0/00_01.wav", wav.clone()), (music.as_str(), wav)];
+        let mut app = App::new(
+            re2_title_pack_with(FILM_TITLE, &["movie00"], &entries),
+            TempDir::new().0.clone(),
+            false,
+        );
+        app.audio = true;
+        let mut play = |mono: bool, cue: ui::UiCue| {
+            app.screen_sound[0] = if mono { 1 } else { 2 };
+            app.ui_music = Some(Mixer::capture());
+            assert!(app.play_music_cues(vec![cue]).is_empty());
+            first_frame(app.ui_music.as_mut().unwrap(), mono)
+        };
+        let voice = || ui::UiCue::Voice { player: 0, line: 1 };
+        let [stereo, mono] = [false, true].map(|mono| play(mono, voice())[0]);
+        assert!(stereo > 0.0 && (mono / stereo - 2.0).abs() < 0.01);
+        let [left, right] = play(false, ui::UiCue::Music(5));
+        assert!(left > 0.0 && (right / left - 3.0).abs() < 0.02);
+        let both = play(true, ui::UiCue::Music(5));
+        assert_eq!(both[0], both[1]);
+        assert!((both[0] / left - 4.0).abs() < 0.02);
+
+        app.movie_music = Some(Mixer::capture());
+        let film = MovieSession::open_named(&app.pack, "movie00").unwrap();
+        app.install_movie(PendingMovie {
+            session: film,
+            action: None,
+        });
+        let mixer = app.movie_music.as_mut().unwrap();
+        mixer.stop_movie_audio();
+        mixer.load_movie_audio([1000, 3000].repeat(512));
+        let [left, right] = first_frame(mixer, true);
+        assert!(left > 0.0 && (right / left - 3.0).abs() < 0.02);
+    }
+
     /// Room 200's footsteps are stereo files: under MONO they play as the sum
     /// of their channels, by the mode the room's bank was loaded under
     /// (`mono_200`, `mono_option_200`).
@@ -51953,6 +52087,12 @@ off_0010:
         app_press(&mut app, |ui| ui.left = true);
         assert_eq!(app.sound_change, None, "no settings to save");
         assert_eq!(app.screen_sound, [1, 0]);
+        // A driver script's change is told as the settings' is.
+        for (mono, mode) in [(false, 2), (true, 1)] {
+            app.set_run_speakers(mono);
+            assert_eq!(title_value(&app, "told_speaker"), mode);
+            assert_eq!(app.screen_sound, [mode as u8, 0]);
+        }
     }
 
     /// `Load_pop`: a load takes the run's volumes from its save as the game
