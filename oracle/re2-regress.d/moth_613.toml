@@ -92,7 +92,8 @@ expect = "match"
 requires = ["zm1.r0 == 3", "zm1.life <= 0"]
 frames = [350, 1599]
 frame_stride = 8
-frame_max_mean = 0.14
+# Measured: 0.04 all through; the head bursts on 30 draws from 722.
+frame_windows = [[350, 721, 0.09], [722, 752, 0.09], [753, 1599, 0.09]]
 record = "--warp 613:-26300:0:-18000:0 --life 200 --equip 5 --give 0:5:200"
 
 # As Claire, the grenade launcher's flame rounds (weapon 0xA) EQUIPped from slot 2, the walk in 120 ticks later, and a

@@ -13048,6 +13048,10 @@ mod tests {
             };
             let head = "blow_part(2,7,-30,-20,2,1052688,5)";
             assert_eq!(death(6, 0), [head]);
+            let (lua, _) = run(&moth(), "w.r = { [0] = 3, 6, 0, 0 }", 1, &[]);
+            let size = eval::<Vec<i64>>(&lua, "return w.sizes[2]");
+            assert_eq!(size, [0xC00; 3], "at three quarters of its size");
+            assert_eq!(eval::<i64>(&lua, "return w.size_flags[0x400]"), 1 << 2);
             let grenade = death(9, 0);
             assert_eq!(grenade.len(), 14);
             assert_eq!(grenade[0], "set_part_rgb(0,5251136)");
