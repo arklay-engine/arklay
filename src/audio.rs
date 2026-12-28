@@ -1159,6 +1159,17 @@ impl MixState {
         }
     }
 
+    /// Set `bank`'s volume and pan ([`Mixer::set_sfx_bank`]).
+    pub(crate) fn set_sfx_bank(&mut self, bank: u64, gain: f32, pan: f32) {
+        let mix = self.banks.entry(bank).or_default();
+        mix.volume = Some(clamp_bank_volume(gain_millibels(gain)));
+        mix.pan = pan;
+        if let Some(voice) = self.sfx.iter_mut().find(|voice| voice.bank == Some(bank)) {
+            voice.gain = gain;
+            voice.pan = pan;
+        }
+    }
+
     /// Stop `bank`'s buffer (RE2's `SsStopGroup` of one slot).
     pub(crate) fn stop_sfx_bank(&mut self, bank: u64) {
         self.sfx.retain(|voice| voice.bank != Some(bank));
@@ -1853,6 +1864,13 @@ impl Mixer {
         self.state.play_bank_cue(bank, pcm, gain, pan);
         self.resume();
         self.update();
+    }
+
+    /// Set `bank`'s volume and pan without a play, as RE 2's `SsSetVol` and
+    /// `SsSetPan` do: its sounding one-shot takes them, and the next one with
+    /// none of its own.
+    pub fn set_sfx_bank(&mut self, bank: u64, gain: f32, pan: f32) {
+        self.state.set_sfx_bank(bank, gain, pan);
     }
 
     /// Stop `bank`'s buffer (`MixState::stop_sfx_bank`).
@@ -2943,6 +2961,20 @@ mod tests {
         mixer.load_movie_audio(vec![0; 4096]);
         mixer.update();
         assert!(!mixer.held);
+    }
+
+    /// A volume and pan set with no play go to the bank's sounding voice, and
+    /// to the next one that sets none.
+    #[test]
+    fn a_bank_is_set_without_a_play() {
+        let mut state = MixState::new();
+        state.set_sfx_bank(7, 0.5, -0.25);
+        state.play_bank_cue(7, vec![1000; 64], None, None);
+        assert!((state.sfx_bank_gain(7).unwrap() - 0.5).abs() < 0.001);
+        assert_eq!(state.sfx_bank_pan(7), Some(-0.25));
+        state.set_sfx_bank(7, 1.0, 0.0);
+        assert_eq!(state.sfx_bank_gain(7), Some(1.0));
+        assert_eq!(state.sfx_bank_pan(7), Some(0.0));
     }
 
     #[test]

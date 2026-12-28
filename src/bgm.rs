@@ -657,8 +657,7 @@ pub fn apply_levels(mixer: &mut Mixer, game: &GameState) {
     }
 }
 
-/// Give each RE2 music channel a newly named track's length in ticks at 30
-/// a second, which [`crate::bgm2::Music`] ends a buffer played once by. It
+/// Give each RE2 music channel a newly named track's length, which [`crate::bgm2::Music`] ends a buffer played once by. It
 /// comes from the pack whether or not a mixer plays it, so the music's state
 /// is the same with and without an audio device.
 fn measure_re2_tracks(game: &mut GameState, cache: &mut BgmCache, pack: &Pack) {
@@ -667,14 +666,10 @@ fn measure_re2_tracks(game: &mut GameState, cache: &mut BgmCache, pack: &Pack) {
             continue;
         }
         channel.measured = channel.track;
-        channel.ticks = channel
+        channel.length = channel
             .track
             .and_then(|track| cache.load(pack, track))
-            .and_then(|wav| {
-                let frames = wav.frame_count() as u64 * 30;
-                let rate = u64::from(wav.sample_rate.max(1));
-                u32::try_from(frames.div_ceil(rate)).ok()
-            });
+            .and_then(|wav| crate::bgm2::TrackLength::new(wav.frame_count(), wav.sample_rate));
     }
 }
 
@@ -1134,11 +1129,14 @@ mod tests {
         game.re2.music.channels[3].track = Some(0x105);
         let mut cache = BgmCache::default();
         apply_live(&mut None, &mut game, &mut cache, &pack);
-        assert_eq!(game.re2.music.channels[3].ticks, Some(60));
+        assert_eq!(
+            game.re2.music.channels[3].length,
+            crate::bgm2::TrackLength::new(44100, 22050)
+        );
         // No track, no length.
         game.re2.music.channels[3].track = None;
         apply_live(&mut None, &mut game, &mut cache, &pack);
-        assert_eq!(game.re2.music.channels[3].ticks, None);
+        assert_eq!(game.re2.music.channels[3].length, None);
     }
 
     #[test]
@@ -1213,7 +1211,7 @@ mod tests {
             assert!(close(0) && close(1), "{got:?}, {want:?} at {gain}");
         };
         near(played(&mut mixer), [4000.0; 2]);
-        game.re2.music.ss_init2();
+        game.re2.music.ss_init2(true);
         mixer.as_mut().unwrap().set_bgm_channel_summed(0, false);
         near(played(&mut mixer), [1000.0, 3000.0]);
     }

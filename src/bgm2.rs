@@ -216,6 +216,35 @@ const SYSTEM_MAIN_ONCE: u32 = 0x100_0000;
 /// `fg_system`'s bit that plays a sub through once.
 const SYSTEM_SUB_ONCE: u32 = 0x20_0000;
 
+/// A track's length, as its samples and their rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackLength {
+    /// 30 times the samples: a tick at 30 a second plays `rate` of these.
+    parts: u64,
+    rate: u64,
+}
+
+impl TrackLength {
+    /// `frames` samples at `rate` a second; `None` for none.
+    pub fn new(frames: usize, rate: u32) -> Option<Self> {
+        (frames > 0).then(|| Self {
+            parts: frames as u64 * 30,
+            rate: u64::from(rate.max(1)),
+        })
+    }
+
+    /// The first tick to find the pass that plays at tick `at` over.
+    fn pass_end(self, at: u32) -> u64 {
+        let pass = u64::from(at) * self.rate / self.parts;
+        ((pass + 1) * self.parts).div_ceil(self.rate)
+    }
+
+    #[cfg(test)]
+    pub fn ticks(ticks: u32) -> Option<Self> {
+        Self::new(ticks as usize, 30)
+    }
+}
+
 /// One channel's wanted state, for the mixer to catch up with.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Channel {
@@ -236,11 +265,10 @@ pub struct Channel {
     pub volume: u8,
     /// `SsSetPan`'s argument.
     pub pan: u8,
-    /// The loaded track's length in ticks at 30 a second, once
-    /// [`crate::bgm`] has read it from the pack, with or without a mixer;
-    /// `None` for a missing track.
-    pub ticks: Option<u32>,
-    /// The track `ticks` was read for.
+    /// The loaded track's length, once [`crate::bgm`] has read it from the
+    /// pack, with or without a mixer; `None` for a missing track.
+    pub length: Option<TrackLength>,
+    /// The track `length` was read for.
     pub measured: Option<u16>,
 }
 
@@ -418,10 +446,8 @@ impl Music {
     fn ended(&self, sequence: usize) -> bool {
         let state = &self.sequences[sequence];
         let channel = sequence_channels(sequence).start;
-        match (state.since, state.once_from, self.channels[channel].ticks) {
-            (Some(since), Some(from), Some(length)) if length > 0 => {
-                since >= (from / length + 1) * length
-            }
+        match (state.since, state.once_from, self.channels[channel].length) {
+            (Some(since), Some(from), Some(length)) => u64::from(since) >= length.pass_end(from),
             _ => false,
         }
     }
@@ -471,18 +497,20 @@ impl Music {
     /// `FUN_004eee40`, the end of `SsInit2`: each marked sequence without its
     /// fade flag starts again from its first sample, looping, and every fade
     /// flag goes down. A marked sequence whose flag was up stays stopped and
-    /// marked. Returns the sequences it started.
-    pub fn ss_init2(&mut self) -> [bool; SEQUENCES] {
+    /// marked. With the `music` off (`fg_system`'s `0x2000`) it does none of
+    /// that. Returns the sequences it started.
+    pub fn ss_init2(&mut self, music: bool) -> [bool; SEQUENCES] {
         let mut started = [false; SEQUENCES];
         // `SsInit2` makes every main's and sub's buffer again from its file,
         // past `SsLoadBanks` (`0x435865`): by the speakers' mode of now,
-        // whatever the main.
+        // whatever the main, and in the centre until a script pans it again.
         for channel in &mut self.channels {
             channel.mono = self.one_speaker;
             channel.cut = false;
+            channel.pan = 0;
         }
         // `SsInit2` calls it only when a main or sub bank is named.
-        if !self.sequences.iter().any(|state| state.loaded) {
+        if !music || !self.sequences.iter().any(|state| state.loaded) {
             return started;
         }
         for (sequence, state) in self.sequences.iter_mut().enumerate() {
@@ -518,7 +546,7 @@ impl Music {
             stop: true,
             volume,
             pan: 0,
-            ticks: None,
+            length: None,
             measured: None,
         };
     }
@@ -1353,10 +1381,10 @@ mod tests {
         // A film's end reloads it in stereo, until the next load of it, and
         // under MONO all of them in one channel.
         music.one_speaker = true;
-        music.ss_init2();
+        music.ss_init2(true);
         assert!(music.channels.iter().all(|channel| channel.mono));
         music.one_speaker = false;
-        music.ss_init2();
+        music.ss_init2(true);
         assert!(!music.channels[0].mono);
         music.set_room(word(5, 0x26), street());
         assert!(!music.channels[0].mono);
@@ -1380,7 +1408,7 @@ mod tests {
             [true, false, false, false, false]
         );
         music.one_speaker = true;
-        music.ss_init2();
+        music.ss_init2(true);
         assert!(!music.channels[0].cut && music.channels[0].mono);
     }
 
@@ -1483,6 +1511,38 @@ mod tests {
         assert_eq!(music.channels[0].play, Some(true));
     }
 
+    /// A track of 31.25 ticks played on without its loop at tick 63 is in
+    /// its third pass, whose end is tick 93.75's.
+    #[test]
+    fn a_pass_ends_by_the_track_s_own_length() {
+        let length = TrackLength::new(3125, 3000).unwrap();
+        assert_eq!(length.pass_end(0), 32);
+        assert_eq!(length.pass_end(62), 63);
+        assert_eq!(length.pass_end(63), 94);
+        // The tick a pass begins on is the new one's.
+        let five = TrackLength::ticks(5).unwrap();
+        assert_eq!((five.pass_end(4), five.pass_end(5)), (5, 10));
+        assert_eq!(TrackLength::new(0, 22050), None);
+    }
+
+    /// A film's end makes the buffers again: centred, and what it starts
+    /// again loops. With the music off nothing starts, but they are new.
+    #[test]
+    fn a_film_s_end_centres_the_music_and_loops_it() {
+        for music_on in [true, false] {
+            let mut music = Music::default();
+            music.enter_room(word(0xff, 5), street());
+            music.control([1, 3, 0, 0, 30], street());
+            assert_eq!(music.channels[3].pan, 29);
+            music.channels[3].length = TrackLength::ticks(5);
+            music.ss_close();
+            assert_eq!(music.ss_init2(music_on)[1], music_on);
+            assert_eq!(music.channels[3].pan, 0);
+            assert_eq!(music.sequences[1].closed, !music_on);
+            assert_eq!(music.sequences[1].once_from, None);
+        }
+    }
+
     #[test]
     fn a_sub_loads_on_its_own_channels_and_holds_by_its_flags() {
         let mut music = Music::default();
@@ -1571,7 +1631,7 @@ mod tests {
         music.enter_room(RoomMusic::from_word(0x0501), Place::default());
         assert!(music.buffer_playing(1));
         music.ss_close();
-        let started = music.ss_init2();
+        let started = music.ss_init2(true);
         assert!(!started[0] && !started[1]);
         assert!(!music.faded(0) && !music.faded(1));
         music.leave_room(RoomMusic::from_word(0x0201), 0);
@@ -1580,7 +1640,7 @@ mod tests {
         // With no fade since, the next film starts the sub again and a door
         // fades it.
         music.ss_close();
-        assert!(music.ss_init2()[1]);
+        assert!(music.ss_init2(true)[1]);
         music.leave_room(RoomMusic::from_word(0x0301), 0);
         assert_eq!(music.sequences[1].state, STATE_SCRIPT_FADE);
     }
@@ -1611,11 +1671,11 @@ mod tests {
         assert!(music.sequences[1].fade > 0);
         music.tick();
         assert!(music.faded(1), "the fade's next step");
-        music.ss_init2();
+        music.ss_init2(true);
         assert!(!music.faded(1));
         let mut empty = Music::default();
         empty.sequences[1].faded = true;
-        empty.ss_init2();
+        empty.ss_init2(true);
         assert!(
             empty.faded(1),
             "no bank: SsInit2 doesn't reach FUN_004eee40"
@@ -1657,7 +1717,7 @@ mod tests {
             music.enter_room(RoomMusic::from_word(0x0500), room_107);
             music.control([1, 3, 0, 0, 0], room_107);
             assert_eq!(music.channels[3].play, Some(false), "once");
-            music.channels[3].ticks = Some(5);
+            music.channels[3].length = TrackLength::ticks(5);
             for _ in 0..ticks {
                 music.tick();
             }
@@ -1686,7 +1746,7 @@ mod tests {
         };
         music.enter_room(RoomMusic::from_word(0x0500), room_107);
         music.control([1, 3, 0, 0, 0], room_107);
-        music.channels[3].ticks = Some(5);
+        music.channels[3].length = TrackLength::ticks(5);
         music.fade_on(100, 0);
         for frame in 1..=10 {
             assert!(music.sub_playing(1), "frame {frame}");
@@ -1708,7 +1768,7 @@ mod tests {
         };
         music.enter_room(RoomMusic::from_word(0x0500), room_107);
         music.control([1, 3, 0, 0, 0], room_107);
-        music.channels[3].ticks = Some(9);
+        music.channels[3].length = TrackLength::ticks(9);
         music.fade_on(100, 0);
         for frame in 1..=5 {
             assert!(music.sub_playing(1), "frame {frame}");
@@ -1730,7 +1790,7 @@ mod tests {
         };
         let mut music = Music::default();
         music.enter_room(RoomMusic::from_word(0x0500), room_107);
-        music.channels[3].ticks = Some(10);
+        music.channels[3].length = TrackLength::ticks(10);
         // Into its second pass, then op 3.
         for _ in 0..14 {
             music.tick();

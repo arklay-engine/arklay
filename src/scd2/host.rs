@@ -509,6 +509,10 @@ pub struct SoundRequest {
     /// Played by `Snd_se_enem` rather than `Snd_se_on`, which leaves out
     /// `Snd_se_on`'s per-room levels ([`crate::se2::positional_volume`]).
     pub enemy: bool,
+    /// What a script's `se_on` found in the room bank after an `rbj_reset`,
+    /// before the script's next instruction ([`GameState::read_room_tone`]).
+    /// Every other sound reads it as it plays.
+    pub tone: Option<crate::se2::RoomTone>,
 }
 
 impl SoundRequest {
@@ -518,6 +522,7 @@ impl SoundRequest {
             pos,
             cut: None,
             enemy: false,
+            tone: None,
         }
     }
 
@@ -3780,6 +3785,9 @@ impl GameHost<'_> {
         if id == crate::zombie2::VINE_ID && at(3) as u8 == 0 {
             self.game.re2_heap.vine_joints(slot);
         }
+        if matches!(id, 0x41 | 0x43) && at(3) as u8 & 0x80 != 0 {
+            self.game.re2_heap.no_joints(slot);
+        }
         if slot != SPLAYER_SLOT {
             self.game.re2.enemies = self.game.re2.enemies.wrapping_add(1);
         }
@@ -4022,11 +4030,15 @@ impl GameHost<'_> {
             _ => player,
         };
         let offset = [at(3) as i32, at(4) as i32, at(5) as i32];
+        let tone = (id.kind == crate::se2::Kind::Room)
+            .then(|| self.game.read_room_tone(id))
+            .flatten();
         self.game.re2.sounds.push(SoundRequest {
             id,
             pos: std::array::from_fn(|axis| origin[axis] + offset[axis]),
             cut: self.game.re2.var_cut,
             enemy: false,
+            tone,
         });
     }
 
