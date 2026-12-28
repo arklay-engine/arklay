@@ -288,6 +288,76 @@ fn room_text_keys(room: &RoomState, id: u16) -> Vec<String> {
         .collect()
 }
 
+/// The save-screen strings, in their documented table order.
+#[derive(Debug, Clone, Copy)]
+pub struct SaveStrings<'a> {
+    text: &'a Text,
+}
+
+impl SaveStrings<'_> {
+    /// The header of screen mode `0` (save) or `1` (load).
+    pub fn header(&self, mode: usize) -> &[u8] {
+        self.text.ui(if mode == 0 {
+            "UI_SAVE_HEADER_0"
+        } else {
+            "UI_SAVE_HEADER_1"
+        })
+    }
+
+    /// The shared `     GAME` suffix of both headers.
+    pub fn header_suffix(&self) -> &[u8] {
+        self.text.ui("UI_SAVE_HEADER_SUFFIX")
+    }
+
+    /// The name of character `0` (Chris) or `1` (Jill).
+    pub fn character_name(&self, character: usize) -> &[u8] {
+        self.text.ui(if character == 0 {
+            "UI_SAVE_CHARACTER_0_NAME"
+        } else {
+            "UI_SAVE_CHARACTER_1_NAME"
+        })
+    }
+
+    /// The exit verb of screen mode `0` (save) or `1` (load).
+    pub fn exit(&self, mode: usize) -> &[u8] {
+        self.text.ui(if mode == 0 {
+            "UI_SAVE_EXIT_0"
+        } else {
+            "UI_SAVE_EXIT_1"
+        })
+    }
+
+    /// The `   しない` suffix drawn over the exit verb.
+    pub fn exit_suffix(&self) -> &[u8] {
+        self.text.ui("UI_SAVE_EXIT_SUFFIX")
+    }
+
+    /// The overwrite confirmation line.
+    pub fn overwrite_prompt(&self) -> &[u8] {
+        self.text.ui("UI_SAVE_OVERWRITE_PROMPT")
+    }
+
+    /// The `はい  いいえ` line the confirm cursor sits on.
+    pub fn yes_no(&self) -> &[u8] {
+        self.text.ui("UI_SAVE_YES_NO")
+    }
+
+    /// Error line `0` or `1`.
+    pub fn error(&self, line: usize) -> &[u8] {
+        self.text.ui(if line == 0 {
+            "UI_SAVE_ERROR_0"
+        } else {
+            "UI_SAVE_ERROR_1"
+        })
+    }
+
+    /// The shorthand location label of the room a save was made in. `stage`
+    /// is the save block's 0-based stage byte, the original's `g_stageId`.
+    pub fn location(&self, stage: u8, room: u8) -> &[u8] {
+        self.text.save_location(stage, room).unwrap_or(&[])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -562,75 +632,5 @@ mod tests {
         assert_eq!(save.header(0), [0x1D, 0x01]);
         assert!(!save.header(1).is_empty(), "the embedded file fills it");
         assert_eq!(save.overwrite_prompt(), [0x1E, 0x01]);
-    }
-}
-
-/// The save-screen strings, in their documented table order.
-#[derive(Debug, Clone, Copy)]
-pub struct SaveStrings<'a> {
-    text: &'a Text,
-}
-
-impl SaveStrings<'_> {
-    /// The header of screen mode `0` (save) or `1` (load).
-    pub fn header(&self, mode: usize) -> &[u8] {
-        self.text.ui(if mode == 0 {
-            "UI_SAVE_HEADER_0"
-        } else {
-            "UI_SAVE_HEADER_1"
-        })
-    }
-
-    /// The shared `     GAME` suffix of both headers.
-    pub fn header_suffix(&self) -> &[u8] {
-        self.text.ui("UI_SAVE_HEADER_SUFFIX")
-    }
-
-    /// The name of character `0` (Chris) or `1` (Jill).
-    pub fn character_name(&self, character: usize) -> &[u8] {
-        self.text.ui(if character == 0 {
-            "UI_SAVE_CHARACTER_0_NAME"
-        } else {
-            "UI_SAVE_CHARACTER_1_NAME"
-        })
-    }
-
-    /// The exit verb of screen mode `0` (save) or `1` (load).
-    pub fn exit(&self, mode: usize) -> &[u8] {
-        self.text.ui(if mode == 0 {
-            "UI_SAVE_EXIT_0"
-        } else {
-            "UI_SAVE_EXIT_1"
-        })
-    }
-
-    /// The `   しない` suffix drawn over the exit verb.
-    pub fn exit_suffix(&self) -> &[u8] {
-        self.text.ui("UI_SAVE_EXIT_SUFFIX")
-    }
-
-    /// The overwrite confirmation line.
-    pub fn overwrite_prompt(&self) -> &[u8] {
-        self.text.ui("UI_SAVE_OVERWRITE_PROMPT")
-    }
-
-    /// The `はい  いいえ` line the confirm cursor sits on.
-    pub fn yes_no(&self) -> &[u8] {
-        self.text.ui("UI_SAVE_YES_NO")
-    }
-
-    /// Error line `0` or `1`.
-    pub fn error(&self, line: usize) -> &[u8] {
-        self.text.ui(if line == 0 {
-            "UI_SAVE_ERROR_0"
-        } else {
-            "UI_SAVE_ERROR_1"
-        })
-    }
-
-    /// The shorthand location label of the room a save was made in. `stage`
-    /// is the save block's 0-based stage byte, the original's `g_stageId`.
-    pub fn location(&self, stage: u8, room: u8) -> &[u8] {
-        self.text.save_location(stage, room).unwrap_or(&[])
     }
 }

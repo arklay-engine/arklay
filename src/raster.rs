@@ -525,7 +525,7 @@ fn rasterize_planes<const FULL: bool>(
 
     // A flat `w` (a sprite's) is the same at every pixel: its plane is its
     // origin value exactly, so `1 / w` is worked out once.
-    let flat_recip = (w_plane.dadx == 0.0 && w_plane.dady == 0.0).then(|| 1.0 / w_plane.a0);
+    let flat_recip = (w_plane.dadx == 0.0 && w_plane.dady == 0.0).then_some(1.0 / w_plane.a0);
     for y in min_y..=max_y {
         let (lo, hi) = edges.iter().fold((min_x, max_x), |(lo, hi), edge| {
             let (from, to) = edge.span(y);
