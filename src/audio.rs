@@ -28,7 +28,7 @@ use sdl3_sys::audio::{
     SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, SDL_AUDIO_S16LE, SDL_AudioSpec, SDL_AudioStream,
     SDL_ClearAudioStream, SDL_DestroyAudioStream, SDL_GetAudioStreamQueued,
     SDL_GetCurrentAudioDriver, SDL_OpenAudioDeviceStream, SDL_PauseAudioStreamDevice,
-    SDL_PutAudioStreamData, SDL_ResumeAudioStreamDevice,
+    SDL_PutAudioStreamData, SDL_ResumeAudioStreamDevice, SDL_SetAudioStreamFormat,
 };
 use sdl3_sys::init::{SDL_INIT_AUDIO, SDL_InitSubSystem};
 
@@ -46,6 +46,19 @@ const TARGET_QUEUED_FRAMES: usize = 2048;
 const MAX_RENDER_FRAMES: usize = 8192;
 /// Bytes per output frame: two 16-bit channels.
 const BYTES_PER_FRAME: usize = 4;
+/// How many times an RE 2 mixer gives the device each frame ([`held`]).
+const HOLD: usize = 2;
+
+/// `pcm` with every stereo frame [`HOLD`] times. RE 2's DirectSound output
+/// runs at 44100 Hz (`SoundFrequency`) and holds each sample of a 22050 Hz
+/// buffer for two of its own: the recordings' samples are equal in pairs. The
+/// images that leaves over 11 kHz, 6 dB under the band they mirror, are part
+/// of the game's sound, and SDL's resampler would filter them out.
+fn held(pcm: &[u8]) -> Vec<u8> {
+    pcm.chunks_exact(BYTES_PER_FRAME)
+        .flat_map(|frame| std::iter::repeat_n(frame, HOLD).flatten().copied())
+        .collect()
+}
 
 /// The player's level for each kind of game sound, as linear gains applied
 /// on top of each sound's own. The master gain scales everything, the film
@@ -1329,6 +1342,12 @@ impl MixState {
         }
     }
 
+    /// Whether the device gets each frame [`HOLD`] times: the sounds are RE
+    /// 2's. A film's sound isn't one of `DirectSound`'s buffers.
+    fn is_held(&self) -> bool {
+        self.own_mono && self.movie.is_none()
+    }
+
     fn is_silent(&self) -> bool {
         if self.movie.is_some() {
             return false;
@@ -1478,6 +1497,9 @@ pub struct Mixer {
     /// Stereo frames put into the stream since it was last cleared. The
     /// device-playback cursor is this minus what is still queued.
     written_frames: u64,
+    /// The stream takes each frame [`HOLD`] times, at that many times
+    /// [`SAMPLE_RATE`].
+    held: bool,
     /// A share of the SDL lifetime: declared last so [`Drop`] destroys the
     /// stream before this releases the ref, and `SDL_Quit` cannot tear the
     /// audio subsystem down under a live stream.
@@ -1493,6 +1515,7 @@ impl Mixer {
             state: MixState::new(),
             capture: Some(Vec::new()),
             written_frames: 0,
+            held: false,
             _sdl: None,
         }
     }
@@ -1549,6 +1572,7 @@ impl Mixer {
             state: MixState::new(),
             capture: None,
             written_frames: 0,
+            held: false,
             _sdl: Some(SdlHandle::retain()),
         })
     }
@@ -1884,7 +1908,7 @@ impl Mixer {
         }
         let queued = unsafe { SDL_GetAudioStreamQueued(self.stream) };
         let queued_frames = if queued > 0 {
-            queued as u64 / BYTES_PER_FRAME as u64
+            queued as u64 / self.device_frame_bytes() as u64
         } else {
             0
         };
@@ -1938,17 +1962,43 @@ impl Mixer {
         unsafe { CStr::from_ptr(driver) }.to_bytes() == b"dummy"
     }
 
+    /// The bytes the stream holds for each frame of the mix.
+    fn device_frame_bytes(&self) -> usize {
+        BYTES_PER_FRAME * if self.held { HOLD } else { 1 }
+    }
+
+    /// Start or stop giving the device each frame [`HOLD`] times. What is
+    /// queued goes, so the queue is always in one format: the change comes
+    /// with the first sound, or with a film's start or end, which clear the
+    /// queue themselves.
+    fn set_held(&mut self, held: bool) {
+        if self.held == held {
+            return;
+        }
+        let rate = SAMPLE_RATE as usize * if held { HOLD } else { 1 };
+        let spec = SDL_AudioSpec {
+            format: SDL_AUDIO_S16LE,
+            channels: 2,
+            freq: rate as c_int,
+        };
+        if unsafe { SDL_SetAudioStreamFormat(self.stream, &spec, ptr::null()) } {
+            self.clear_stream();
+            self.held = held;
+        }
+    }
+
     /// Render and queue enough samples to keep the device fed; call once per
     /// frame. A no-op when no voice is active.
     pub fn update(&mut self) {
         if self.stream.is_null() || self.state.is_silent() {
             return;
         }
+        self.set_held(self.state.is_held());
         let queued = unsafe { SDL_GetAudioStreamQueued(self.stream) };
         if queued < 0 {
             return;
         }
-        let queued_frames = queued as usize / BYTES_PER_FRAME;
+        let queued_frames = queued as usize / self.device_frame_bytes();
         let frames = TARGET_QUEUED_FRAMES
             .saturating_sub(queued_frames)
             .min(MAX_RENDER_FRAMES);
@@ -1960,6 +2010,9 @@ impl Mixer {
         self.state.volumes = volumes();
         self.state.mono = mono();
         self.state.render(frames, &mut pcm);
+        if self.held {
+            pcm = held(&pcm);
+        }
         let Ok(len) = c_int::try_from(pcm.len()) else {
             return;
         };
@@ -2852,6 +2905,44 @@ mod tests {
         // channel: it saturates at the rail and never wraps negative. The
         // unused channel keeps only the far-channel attenuation tail.
         assert_eq!(out_samples(&out), vec![i16::MAX, 1]);
+    }
+
+    /// RE 2's output holds each 22050 Hz frame for two at 44100 Hz; RE 1's
+    /// and a film's go to SDL as they are mixed.
+    #[test]
+    fn re2_frames_are_held_for_the_device() {
+        let twice = [1, 2, 3, 4, 1, 2, 3, 4, 5, 6, 7, 8, 5, 6, 7, 8];
+        assert_eq!(held(&[1, 2, 3, 4, 5, 6, 7, 8]), twice);
+        let mut state = MixState::new();
+        assert!(!state.is_held());
+        state.own_mono = true;
+        assert!(state.is_held());
+        state.load_movie_audio(vec![0; 64]);
+        assert!(!state.is_held());
+        state.stop_movie_audio();
+        assert!(state.is_held());
+    }
+
+    /// An RE 2 mixer's first sound turns its stream to 44100 Hz, with the
+    /// same time queued as RE 1's.
+    #[test]
+    #[ignore = "requires an audio device or SDL dummy driver"]
+    fn dummy_driver_takes_re2_frames_twice() {
+        let _sdl = crate::audio::test_lock::sdl();
+        let _ = unsafe { SDL_SetHint(SDL_HINT_AUDIO_DRIVER, c"dummy".as_ptr()) };
+        let mut mixer = Mixer::open().expect("dummy audio device should open");
+        let _ = unsafe { SDL_ResetHint(SDL_HINT_AUDIO_DRIVER) };
+        mixer.set_own_mono();
+        mixer
+            .play_bgm(Wav::from_s16(&[1000; 44100], 1, SAMPLE_RATE))
+            .unwrap();
+        mixer.update();
+        assert!(mixer.held);
+        let queued = unsafe { SDL_GetAudioStreamQueued(mixer.stream) } as usize;
+        assert!(queued > 0 && queued <= TARGET_QUEUED_FRAMES * BYTES_PER_FRAME * HOLD);
+        mixer.load_movie_audio(vec![0; 4096]);
+        mixer.update();
+        assert!(!mixer.held);
     }
 
     #[test]
