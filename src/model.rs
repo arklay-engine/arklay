@@ -73,6 +73,23 @@ pub struct TmdObject {
     pub vertices: Vec<[i16; 3]>,
     pub normals: Vec<[i16; 3]>,
     pub prims: Vec<TmdPrim>,
+    /// The size it is drawn at.
+    pub size: DrawSize,
+}
+
+/// The size an RE 2 part's draw gives its matrix (`ScaleMatrix`, `0x4512E0`),
+/// 0x1000 for whole. Its light goes by the matrix without it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DrawSize {
+    /// The mesh's own.
+    #[default]
+    Whole,
+    /// Along the part's own axes: the camera's matrix on the part's is scaled
+    /// (`Be_flg`'s `0x400`).
+    Own([i16; 3]),
+    /// Along the room's axes, however the part is turned: its matrix is
+    /// scaled, and the camera's goes on that (`Be_flg`'s `0x2000`).
+    Room([i16; 3]),
 }
 
 impl TmdObject {

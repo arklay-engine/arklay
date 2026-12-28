@@ -851,6 +851,7 @@ fn parse_part(data: &[u8], part: usize) -> Result<TmdObject> {
         vertices,
         normals,
         prims,
+        size: crate::model::DrawSize::Whole,
     })
 }
 

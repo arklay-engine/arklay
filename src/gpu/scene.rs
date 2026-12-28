@@ -399,7 +399,11 @@ pub fn draw_uniforms(
             continue;
         };
         let base = index * 6;
-        let (rotation, translation, _) = render::object_view(&mesh.view_camera(camera), joint);
+        let (rotation, translation, _) = render::object_view(
+            &mesh.view_camera(camera),
+            joint,
+            mesh.mesh.objects[index].size,
+        );
         for row in 0..3 {
             let r = rotation[row];
             joints[base + row] = [
@@ -1376,6 +1380,7 @@ mod tests {
                 quad: None,
                 uv_nudge: [0; 3],
             }],
+            size: DrawSize::Whole,
         };
         let tmd = Tmd {
             objects: vec![
@@ -1485,6 +1490,7 @@ mod tests {
                 vertices: vec![[0; 3], [1800, 0, 0], [0, 0, 1800], [1800, 0, 1800]],
                 normals: vec![[0, -4096, 0]],
                 prims: vec![prim([0, 1, 2]), prim([1, 3, 2])],
+                size: DrawSize::Whole,
             }],
         };
         let before = mesh_fingerprint(&mesh);
@@ -1500,7 +1506,7 @@ mod tests {
         mesh.objects[0].prims[1].uv[2] = [0, 1];
         assert_ne!(mesh_fingerprint(&mesh), recoloured);
     }
-    use crate::model::{TmdObject, TmdPrim};
+    use crate::model::{DrawSize, TmdObject, TmdPrim};
     use crate::render::{EntityLightSource, Lighting};
 
     fn identity() -> Mat4x3 {
@@ -1537,6 +1543,7 @@ mod tests {
                 vertices: vec![[10, 20, 30], [40, 50, 60], [70, 80, 90]],
                 normals: vec![[0, -4096, 0]],
                 prims: vec![blended, prim([0, 1, 2]), raw, prim([0, 1, 9])],
+                size: DrawSize::Whole,
             }],
         }
     }
@@ -1576,6 +1583,7 @@ mod tests {
                 vertices: vec![[10, 20, 30], [40, 50, 60], [70, 80, 90]],
                 normals: vec![],
                 prims: vec![prim([0, 1, 2])],
+                size: DrawSize::Whole,
             }],
         };
         let built = mesh_vertices(&tmd);
@@ -1597,6 +1605,7 @@ mod tests {
                 vertices: vec![[0, 0, 0], [100, 0, 0], [0, 100, 0], [100, 100, 0]],
                 normals: vec![[0, -4096, 0]],
                 prims: halves.to_vec(),
+                size: DrawSize::Whole,
             }],
         };
         let built = mesh_vertices(&tmd);
@@ -1670,7 +1679,7 @@ mod tests {
         let uniforms = draw_uniforms(&camera, &entity, &light, LightSpace::Camera, None);
         assert_eq!(uniforms.flags, [!1, DRAW_CULL, 256, 256]);
         assert_eq!(projection[3], 1200.0);
-        let (rotation, translation, near) = render::object_view(&camera, &joint);
+        let (rotation, translation, near) = render::object_view(&camera, &joint, DrawSize::Whole);
         assert_eq!(near, 1200.0);
         for stored in [[0i16, 900, 0], [300, 1200, -500], [-700, 0, 900]] {
             // The vertex buffer's conjugated position.
