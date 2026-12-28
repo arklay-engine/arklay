@@ -452,7 +452,8 @@ pub fn draw_uniforms(
             .joint_colours
             .get(index)
             .filter(|colour| **colour != render::NO_JOINT_COLOUR));
-        for (slot, source) in light.sources.iter().enumerate() {
+        let reaching = mesh.joint_light(index, *light);
+        for (slot, source) in reaching.sources.iter().enumerate() {
             let mut vector = light_vector(&stored, joint, source.dir, space);
             vector[3] = colour.map_or(NOT_COLOURED, |colour| {
                 f32::from(colour[slot]) * 255.0 / 128.0
@@ -1119,6 +1120,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             light_rotation: None,
             fixed_light: None,
             joint_colours: crate::render::NO_JOINT_COLOURS,
@@ -1370,6 +1372,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             light_rotation: None,
             fixed_light: None,
             joint_colours: crate::render::NO_JOINT_COLOURS,
@@ -1460,6 +1463,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             light_rotation: None,
             fixed_light: None,
             joint_colours: crate::render::NO_JOINT_COLOURS,
@@ -1544,6 +1548,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             light_rotation: None,
             fixed_light: None,
             joint_colours,
@@ -1592,6 +1597,7 @@ mod tests {
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             light_rotation: None,
             fixed_light: None,
             joint_colours: crate::render::NO_JOINT_COLOURS,
@@ -1619,6 +1625,71 @@ mod tests {
             draw_uniforms(&camera, &entity, &light, LightSpace::Camera, None).flags[0],
             !0
         );
+    }
+
+    /// A part lit from its own place (`OwnLight`) gets its own light
+    /// directions, and the others keep the body's.
+    #[test]
+    fn a_part_lit_from_its_own_place_has_its_own_light_directions() {
+        let tmd = Tmd {
+            objects: vec![TmdObject::default(), TmdObject::default()],
+        };
+        let texture = Texture8 {
+            width: 1,
+            height: 1,
+            indices: vec![0],
+            palettes: vec![],
+            stp: vec![],
+        };
+        let mut away = identity();
+        away.t = [4000, 0, 0];
+        let joints = [identity(), away];
+        let mut lighting = Lighting {
+            ambient: [0; 3],
+            lights: Default::default(),
+        };
+        lighting.lights[0] = crate::state::Light {
+            pos: [1000, -2000, 0],
+            color: [100; 3],
+            radius: 9000,
+            re2_gain: Some(1),
+            ..Default::default()
+        };
+        let mut entity = EntityMesh {
+            mesh: &tmd,
+            texture: &texture,
+            joints: &joints,
+            tint: [255; 3],
+            blend_weight: None,
+            joint_blend: false,
+            hidden_joints: 0,
+            light_pos: None,
+            per_joint_light: false,
+            own_light: None,
+            light_rotation: None,
+            fixed_light: None,
+            joint_colours: crate::render::NO_JOINT_COLOURS,
+            hd_name: None,
+            marni: None,
+            nearest: false,
+            complex_object: None,
+            view_z_shift: 0,
+        };
+        let camera = Camera::from_points([0, 0, -5000], [0, 0, 0], 500);
+        let light = lighting.latched([0; 3]);
+        let sources = |entity: &EntityMesh<'_>| {
+            let uniforms = draw_uniforms(&camera, entity, &light, LightSpace::Part, None);
+            [0, 1].map(|joint| uniforms.joints[joint * 6 + 3])
+        };
+        let with_body = sources(&entity);
+        assert_eq!(with_body[0], with_body[1]);
+        entity.own_light = Some(crate::render::OwnLight {
+            joints: 1 << 1,
+            lighting,
+        });
+        let own = sources(&entity);
+        assert_eq!(own[0], with_body[0]);
+        assert_ne!(own[1], with_body[1]);
     }
 
     #[test]

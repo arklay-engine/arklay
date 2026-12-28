@@ -111,6 +111,7 @@ fn player_shadow_capture_is_deterministic_and_present_at_spawn() {
         hidden_joints: 0,
         light_pos: None,
         per_joint_light: false,
+        own_light: None,
         complex_object: None,
         light_rotation: None,
         fixed_light: None,

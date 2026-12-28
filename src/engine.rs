@@ -11376,6 +11376,7 @@ impl GameSession {
                 hidden_joints: game.entities[0].joint_flags,
                 light_pos: None,
                 per_joint_light: false,
+                own_light: None,
                 complex_object: None,
                 view_z_shift: 0,
                 light_rotation: None,
@@ -21016,6 +21017,18 @@ fn re2_undrawn_parts(
     hidden | out_of_view | (work.unseen_parts & !skin)
 }
 
+/// The parts of a body the room lights from where they are: those with
+/// `Be_flg`'s `0x1000`, which the ones `Parts_down` has (`flung`) come with
+/// (`0x1062`), and a part's last draw goes by what it had.
+fn re2_own_light(
+    work: &crate::player2::Work,
+    zombie: Option<&crate::zombie2::Zombie>,
+    flung: u32,
+) -> u32 {
+    let last = zombie.map_or(0, crate::zombie2::Zombie::last_own_light);
+    work.own_light_parts | flung | last
+}
+
 /// The parts `ko_joint_trans2` finds out of the cut's view by their own place
 /// (`Hit_ck_point4` on the `Workm`), which it asks for those with `Be_flg`'s
 /// `0x8000` (`own_view`) alone.
@@ -27799,6 +27812,8 @@ fn render_frame_on(
     // Each character's light latch point (its own matrix translation) and
     // whether it re-latches per joint (Yawn, ids 0x0D/0x12).
     let mut npc_lights: Vec<([i32; 3], bool)> = Vec::new();
+    // The mesh objects of each that the room lights from where they are.
+    let mut npc_own_light: Vec<u32> = Vec::new();
     for slot in 1..game::ENTITY_COUNT {
         let entity = &game.entities[slot];
         if !entity.active() {
@@ -27950,6 +27965,7 @@ fn render_frame_on(
         });
         npc_zone_gate.push(entity.has_enter_switch_zone & 0x7F != 0 || debug_view::unculled());
         npc_lights.push((entity.pos, matches!(entity.id, 0x0D | 0x12)));
+        npc_own_light.push(0);
     }
 
     // RE2's mirror, and the camera `Mirror_matrix_set` reflects: the view of
@@ -28030,6 +28046,7 @@ fn render_frame_on(
             )
         };
         let mut hidden_parts = left_out(&joints);
+        let mut own_light = re2_own_light(&character.work, last, flung);
         // The mirror's `ko_joint_trans2` goes by where that has the parts.
         let gone = last.and_then(crate::zombie2::Zombie::gone_from_mirror);
         let mut mirror_hidden = match &mirrored {
@@ -28103,6 +28120,8 @@ fn render_frame_on(
             if let Some(mirrored) = &mut mirrored {
                 (*mirrored, mirror_hidden) = by_mesh(mirrored, mirror_hidden);
             }
+            // A mask of the meshes that aren't lit so, as `by_mesh` has it.
+            own_light = !by_mesh(&joints, !own_light).1;
             (joints, hidden_parts) = by_mesh(&joints, hidden_parts);
             let mut rgb_by_mesh = [crate::player2::DEFAULT_PART_RGB; 32];
             for (&mesh, &rgb) in joint_meshes.iter().zip(&part_rgb) {
@@ -28147,6 +28166,7 @@ fn render_frame_on(
             if index > 0 {
                 npc_lights.push(light);
             }
+            npc_own_light.push(own_light);
             let part = crate::player2::part_tint(rgb);
             models.push(Arc::clone(&model));
             npc_joints.push(joints.clone());
@@ -28251,6 +28271,7 @@ fn render_frame_on(
                 record.pos
             }),
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: object_view_z_shift(room, record),
             light_rotation: None,
@@ -28276,6 +28297,7 @@ fn render_frame_on(
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28371,6 +28393,7 @@ fn render_frame_on(
             hidden_joints: *hidden,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28397,7 +28420,7 @@ fn render_frame_on(
             (((((index, model), joints), hidden), tint), &(light_pos, per_joint_light)),
             joint_colours,
         ),
-        weapon,
+        (weapon, &own_light),
     ) in models
         .iter()
         .enumerate()
@@ -28406,7 +28429,7 @@ fn render_frame_on(
         .zip(&npc_tints)
         .zip(&npc_lights)
         .zip(&npc_joint_colours)
-        .zip(&npc_weapons)
+        .zip(npc_weapons.iter().zip(&npc_own_light))
     {
         // The original loads the held weapon's TMD into the weapon joint's
         // own slot, so it replaces the character's object there rather than
@@ -28426,6 +28449,10 @@ fn render_frame_on(
             hidden_joints: *hidden | weapon_slot,
             light_pos: Some(light_pos),
             per_joint_light,
+            own_light: (own_light != 0).then_some(render::OwnLight {
+                joints: own_light,
+                lighting,
+            }),
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28447,6 +28474,7 @@ fn render_frame_on(
             hidden_joints: strips.hidden,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28473,6 +28501,7 @@ fn render_frame_on(
             hidden_joints: 0,
             light_pos: Some(light_pos),
             per_joint_light,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28495,6 +28524,7 @@ fn render_frame_on(
             hidden_joints: 0,
             light_pos: Some(light_pos),
             per_joint_light,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28539,6 +28569,7 @@ fn render_frame_on(
             // the character's latch.
             light_pos: Some(npc_lights[*index].0),
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28560,6 +28591,7 @@ fn render_frame_on(
             hidden_joints: 0,
             light_pos: Some(*pos),
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28602,6 +28634,7 @@ fn render_frame_on(
             // light matrix is `MulMatrix0(g_lightMatrix, clip.world)`.
             light_pos: Some(game.entities[0].pos),
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: Some(player_state.detached_clip.world.r),
@@ -28687,6 +28720,7 @@ fn render_frame_on(
                 hidden_joints,
                 light_pos: Some(player_light_pos),
                 per_joint_light: false,
+                own_light: None,
                 complex_object: None,
                 view_z_shift: 0,
                 light_rotation: None,
@@ -28734,6 +28768,7 @@ fn render_frame_on(
             hidden_joints: 0,
             light_pos: Some(player_light_pos),
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28825,6 +28860,7 @@ fn render_frame_on(
             hidden_joints: *hidden,
             light_pos: Some(light_pos),
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,
@@ -28940,6 +28976,7 @@ fn render_frame_on(
             hidden_joints: *hidden,
             light_pos: Some(light_pos),
             per_joint_light: false,
+            own_light: None,
             complex_object: *complex,
             view_z_shift: 0,
             light_rotation,
@@ -29944,6 +29981,21 @@ mod tests {
         assert!(!shown(1, false, -1));
     }
 
+    /// The alligator's parts, a pulled arm's and the torn legs' are lit from
+    /// where they are, and so are those `Parts_down` has; the rest are lit as
+    /// the body is.
+    #[test]
+    fn a_falling_part_and_one_with_0x1000_are_lit_from_their_own_place() {
+        let mut work = crate::player2::Work::default();
+        assert_eq!(re2_own_light(&work, None, 0), 0);
+        assert_eq!(re2_own_light(&work, None, 1 << 9), 1 << 9, "falling");
+        work.own_view_parts = 1 << 8;
+        assert_eq!(re2_own_light(&work, None, 0), 0, "0x8000 alone");
+        work.own_light_parts = crate::zombie2::LOWER_PARTS;
+        let zombie = crate::zombie2::Zombie::default();
+        assert_eq!(re2_own_light(&work, Some(&zombie), 1 << 9), 0x2FE);
+    }
+
     /// A zombie torn in two (`Em10Dm02`): the legs have `Be_flg`'s 0x9000, so
     /// they are drawn, and cast their shadow, while they are in the cut's view
     /// themselves, whether the chest that crawled off is or isn't.
@@ -29982,6 +30034,7 @@ mod tests {
                 // Their shadow is on the ground their move found, not the room's.
                 zombie.leave_legs([0, -20, z], 0);
                 torn.work.own_view_parts = crate::zombie2::LOWER_PARTS;
+                torn.work.own_light_parts = crate::zombie2::LOWER_PARTS;
             }
             torn.zombie = Some(zombie);
             let mut tween = tween::Tween::default();
@@ -40972,6 +41025,7 @@ proc main_00 { evt_end(0); }",
             hidden_joints: 0,
             light_pos: None,
             per_joint_light: false,
+            own_light: None,
             complex_object: None,
             view_z_shift: 0,
             light_rotation: None,

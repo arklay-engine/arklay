@@ -883,6 +883,7 @@ fn capture_player_partway_up_the_lab_stairway() {
         hidden_joints: 0,
         light_pos: None,
         per_joint_light: false,
+        own_light: None,
         complex_object: None,
         light_rotation: None,
         fixed_light: None,

@@ -1,0 +1,11 @@
+# room 20E in scenario B: Leon walks to and fro under the wall licker, whose route search finds no route
+346 up
+520
+530 right
+580 up
+800
+810 left
+860 up
+1100 up run
+1300 right
+1350 up

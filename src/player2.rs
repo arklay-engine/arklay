@@ -601,6 +601,10 @@ pub struct Work {
     /// vine's ends and Irons's arm as he dies are so, and what a script's
     /// `parts_set` gives the bit.
     pub own_view_parts: u32,
+    /// The parts whose `Be_flg` has `0x1000`, by bit: `ko_joint_trans2` has the
+    /// room's lights reach each from its own place, not the body's first
+    /// part's. Those `Parts_down` has are so too ([`crate::zombie2::Zombie::flung`]).
+    pub own_light_parts: u32,
     /// `Init_Parts_work` (`0x4C1500`) set the parts of a dead work taken
     /// back, where `PartsWork_link` links a new one's: the root's `Old_z` is
     /// its own z, not its height.
@@ -1439,9 +1443,9 @@ pub fn set_part_flags(work: &mut Work, part: u8, flags: u16) {
 ///   `5` instead, whatever the script says.
 /// - Case 2 writes the low word of `Be_flg`, whose bit 0 has `Joint_trans2`
 ///   transform and draw the part. The original writes the whole word, which
-///   also clears the `0x8`, `0x10`, `0x20` and `0x1000` bits; arklay keeps
-///   bit 0, as [`Work::hidden_parts`], `0x4000`, as [`Work::unseen_parts`],
-///   and `0x8000`, as [`Work::own_view_parts`].
+///   also clears the `0x8`, `0x10` and `0x20` bits; arklay keeps bit 0, as
+///   [`Work::hidden_parts`], `0x1000`, as [`Work::own_light_parts`], `0x4000`,
+///   as [`Work::unseen_parts`], and `0x8000`, as [`Work::own_view_parts`].
 /// - Case 3 writes `Be_flg`'s high word, which nothing that draws reads
 ///   (`ko_joint_trans2` takes the low word only), so it has no field here.
 /// - Cases 4 to 6 write the part's `Cdir_x/y/z`, which the animated path never
@@ -1473,8 +1477,9 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
             *rgb = *rgb & 0x0000_FFFF | byte << 16;
         }
         // The low word of the part's `Be_flg`: its bit 0 has the part
-        // composed and drawn, with `0x4000` it is composed and not drawn, and
-        // with `0x8000` drawn while its own place is in the cut's view.
+        // composed and drawn, with `0x1000` it is lit from its own place, with
+        // `0x4000` composed and not drawn, and with `0x8000` drawn while its
+        // own place is in the cut's view.
         2 => {
             let bit = 1 << index;
             if value & 1 == 0 {
@@ -1491,6 +1496,11 @@ pub fn parts_set(work: &mut Work, part: i8, case: u8, value: i16, room_702: bool
                 work.own_view_parts &= !bit;
             } else {
                 work.own_view_parts |= bit;
+            }
+            if value & 0x1000 == 0 {
+                work.own_light_parts &= !bit;
+            } else {
+                work.own_light_parts |= bit;
             }
         }
         _ => {}
@@ -1808,6 +1818,7 @@ impl Default for Work {
             unseen_parts: 0,
             added_parts: 0,
             own_view_parts: 0,
+            own_light_parts: 0,
             parts_restarted: false,
             spawned: false,
             rest_turns: Vec::new(),
@@ -12670,6 +12681,10 @@ mod tests {
         assert_eq!((work.hidden_parts, work.unseen_parts), (0, 0));
         set_part_flags(&mut work, 6, 0x8001);
         assert_eq!((work.unseen_parts, work.own_view_parts), (0, 1 << 6));
+        assert_eq!(work.own_light_parts, 0);
+        set_part_flags(&mut work, 6, 0x9001u16);
+        assert_eq!(work.own_light_parts, 1 << 6, "`0x1000`");
+        assert_eq!(work.own_view_parts, 1 << 6);
         work.unseen_parts = 0x3FFFF;
         set_part_flags(&mut work, 6, 0);
         assert_eq!(work.own_view_parts, 0);

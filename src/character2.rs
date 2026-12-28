@@ -1715,6 +1715,7 @@ fn set_enemy_work(
                 character.work.hidden_parts = 0;
                 character.work.unseen_parts = 0;
                 character.work.own_view_parts = 0;
+                character.work.own_light_parts = 0;
                 character.work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
                 character.work.added_parts = 0;
                 character.work.held_turns.clear();
@@ -5247,12 +5248,12 @@ pub(crate) mod tests {
     /// The kicked head (`FUN_0045b870`, `Be_flg |= 0x8040`) and the arm the
     /// player pulls off with the two parts below it (`FUN_0045bd20`,
     /// `0x9280` and `0x9200`) are drawn by their own place from the tick they
-    /// leave the body on, wherever the body is.
+    /// leave the body on, wherever the body is, and the arm is lit from there.
     #[test]
     fn a_kicked_head_and_a_pulled_arm_draw_by_their_own_place() {
         let model = posable_model();
         let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
-        let own_view = |zombie: &mut crate::zombie2::Zombie| {
+        let own = |zombie: &mut crate::zombie2::Zombie| {
             let mut body = sherry(0);
             body.id = 0x10;
             body.model = 0x10;
@@ -5274,15 +5275,15 @@ pub(crate) mod tests {
                 false,
                 false,
             );
-            body.work.own_view_parts
+            (body.work.own_view_parts, body.work.own_light_parts)
         };
         let mut zombie = crate::zombie2::Zombie::default();
-        assert_eq!(own_view(&mut zombie), 0);
+        assert_eq!(own(&mut zombie), (0, 0));
         zombie.flags = 0x80;
-        assert_eq!(own_view(&mut zombie), 1 << 8);
+        assert_eq!(own(&mut zombie), (1 << 8, 0));
         let mut zombie = crate::zombie2::Zombie::default();
         zombie.test_pull(9, player2::Matrix::default());
-        assert_eq!(own_view(&mut zombie), 0b111 << 9);
+        assert_eq!(own(&mut zombie), (0b111 << 9, 0b111 << 9));
     }
 
     /// `e:effect_posed` starts the effect where the routine moved the part's

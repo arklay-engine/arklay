@@ -145,8 +145,9 @@ local function init(e)
     end
     e:set_be_flg(e:be_flg() | 0x1C00004C)
     -- Its 0x16 parts' `Be_flg` takes `0x9000`: the jaws come into the view
-    -- ahead of the body.
+    -- ahead of the body, and each part is lit from where it is.
     e:view_parts_alone((1 << 0x16) - 1)
+    e:light_parts_alone((1 << 0x16) - 1)
     -- `Kage_work_set` with no size: no shadow.
     e:set_shadow(0)
 end

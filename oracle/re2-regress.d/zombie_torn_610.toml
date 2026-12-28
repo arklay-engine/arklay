@@ -1,0 +1,21 @@
+# `Em10Dm02` (#343): a level shotgun hit up close on a body that isn't staggered yet (`Damage_no` 1) throws it back and
+# tears it in two at the waist. Only HARD's zombies have the life to be left with some, so on NORMAL it is always
+# `Em10_Die`'s. Here it is both: on tick 521 as damage (216 life to 16), whose chest crawls off with that 16, and on
+# 942 as a death (-5), which goes on with 10. The legs left behind are drawn, and lit, from where they are.
+[[run]]
+name = "shotgun_torn_610_hard"
+difficulty = "hard"
+room = "610"
+sound = false
+ticks = 1200
+setup = { pos = [-19500, 0, -27000], angle = 0, health = 2000, rnd = 58231, camera = 0, items = [[0, 7, 60], [1, 1, 1]], equip = 7 }
+input = "shotgun_torn_610_hard.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,fgstat,esp,spe"
+expect = "match"
+requires = ["zm2.life == 216", "zm2.life == 16", "zm2.type == 8193", "zm3.life == -5", "zm3.life == 10", "zm3.type == 8193"]
+frames = [344, 1199]
+frame_stride = 8
+# 0.00 measured
+frame_max_mean = 0.03
+record = "--rush 352 --difficulty hard --warp 610:-19500:0:-27000:0 --life 2000 --give 0:7:60 --equip 7"

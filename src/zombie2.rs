@@ -323,6 +323,8 @@ struct LastDraw {
     /// the tick has put 0 in it since.
     unseen: bool,
     own_view: bool,
+    /// And its `0x1000`: the room lights it from where it is.
+    own_light: bool,
 }
 
 /// A part off a body in the room's mirror, which `Mirror_trans` draws after
@@ -1487,6 +1489,7 @@ impl Zombie {
                     burst,
                     unseen: !falling && work.unseen_parts & 1 << thrown.part != 0,
                     own_view: !falling && work.own_view_parts & 1 << thrown.part != 0,
+                    own_light: !falling && work.own_light_parts & 1 << thrown.part != 0,
                 });
             }
             if !falling {
@@ -1545,6 +1548,7 @@ impl Zombie {
                     burst: None,
                     unseen: work.unseen_parts & 1 << thrown.part != 0,
                     own_view: work.own_view_parts & 1 << thrown.part != 0,
+                    own_light: work.own_light_parts & 1 << thrown.part != 0,
                 });
             }
         }
@@ -2093,6 +2097,12 @@ impl Zombie {
             })
     }
 
+    /// The parts this tick drew for the last time with `Be_flg`'s `0x1000`.
+    pub(crate) fn last_own_light(&self) -> u32 {
+        let last = self.thrown_draws.iter().filter(|draw| draw.own_light);
+        last.fold(0, |parts, draw| parts | 1 << draw.part)
+    }
+
     /// `Bomb_Parts_SortGT`'s parts, each with what it has done to it, this
     /// draw included.
     pub fn bursting_parts(&self) -> impl Iterator<Item = (u8, Burst)> + '_ {
@@ -2150,6 +2160,7 @@ impl Zombie {
             burst: Some(burst),
             unseen: false,
             own_view: false,
+            own_light: false,
         });
         Self {
             running: running.into_iter().collect(),
@@ -3562,6 +3573,7 @@ impl Em<'_, '_, '_> {
         });
         // `Be_flg |= 0x9000`: the draw goes by where each of them is.
         self.work().own_view_parts |= LOWER_PARTS;
+        self.work().own_light_parts |= LOWER_PARTS;
     }
 
     /// `FUN_0045b330`, with `+0x21a`'s bit 1 (`Em10Dm02`'s crawl): the legs
@@ -5004,6 +5016,7 @@ impl Em<'_, '_, '_> {
             // `Be_flg |= 0x9280`, and `0x9200` on the two parts below it: each
             // is drawn by its own place, in the player's hands and as it falls.
             self.work().own_view_parts |= 0b111 << arm.part;
+            self.work().own_light_parts |= 0b111 << arm.part;
             arm.local = arm.world.relative_to(&root);
             let (x, z) = (
                 i32::from((hand.t[0] >> 1) as i16),

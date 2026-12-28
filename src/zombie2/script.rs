@@ -1018,6 +1018,7 @@ impl UserData for Api {
             let work = em.work();
             work.part_rgb = [player2::DEFAULT_PART_RGB; 32];
             (work.unseen_parts, work.own_view_parts) = (0, 0);
+            work.own_light_parts = 0;
             Ok(())
         });
         // One part's `Poly_rgb`.
@@ -1206,6 +1207,11 @@ impl UserData for Api {
         // The parts' `Be_flg |= 0x8000`: each in the cut's view by itself.
         methods.add_method_mut("view_parts_alone", |_, e, parts: i64| {
             e.em().work().own_view_parts |= parts as u32;
+            Ok(())
+        });
+        // The parts' `Be_flg |= 0x1000`: each lit from its own place.
+        methods.add_method_mut("light_parts_alone", |_, e, parts: i64| {
+            e.em().work().own_light_parts |= parts as u32;
             Ok(())
         });
         methods.add_method_mut("view_parts_with_body", |_, e, parts: i64| {
@@ -5992,7 +5998,7 @@ mod tests {
     /// entry and swim. Each clip ends after `CLIP_LEN` steps.
     const ALLIGATOR_STUB: &str = "
         w = { r = { [0] = 0, 0, 0, 0 }, vars = {}, be = 1, angle = 1024,
-            pos = { 5706, 3000, -5316 }, move_no = 0, move_cnt = 0, status = 0, alone = 0,
+            pos = { 5706, 3000, -5316 }, move_no = 0, move_cnt = 0, status = 0, alone = 0, lit_alone = 0,
             cleared = 0, cuts = {}, steps = 0, sce = SCE, moved = 0 }
         e = {}
         function e:routine(i) return w.r[i] end
@@ -6004,6 +6010,7 @@ mod tests {
         function e:set_be_flg(v) w.be = v end
         function e:set_life(v) w.life = v end
         function e:view_parts_alone(v) w.alone = w.alone | v end
+        function e:light_parts_alone(v) w.lit_alone = w.lit_alone | v end
         function e:move_no() return w.move_no end
         function e:move_cnt() return w.move_cnt end
         function e:set_move_no(v) w.move_no = v end
@@ -6092,7 +6099,7 @@ mod tests {
                  cuts = w.cuts, angle = w.angle, z = w.pos[3], move_no = w.move_no,
                  status = w.status, cleared = w.cleared, rest = w.vars[15] or 0,
                  moved = w.moved, draws = w.draws, effects = w.effects,
-                 pl1 = w.pl[2], down = w.downs[1] or 0, downs = #w.downs, alone = w.alone,
+                 pl1 = w.pl[2], down = w.downs[1] or 0, downs = #w.downs, alone = w.alone, lit_alone = w.lit_alone,
                  jaw = #w.jaws > 0 and (w.jaws[#w.jaws][1] * 0x10000 + (w.jaws[#w.jaws][2] & 0xFFFF)) or 0 }",
         )
         .eval::<mlua::Table>()
@@ -6106,7 +6113,7 @@ mod tests {
             let fields = [
                 "r0", "r1", "r2", "life", "be", "angle", "z", "move_no", "status", "cleared",
                 "rest", "moved", "draws", "effects", "pl1", "down", "downs", "jaw",
-                "alone", "shadow",
+                "alone", "lit_alone", "shadow",
             ]
             .into_iter()
             .map(|name| (name.to_string(), table.get::<i64>(name).unwrap()))
@@ -6117,7 +6124,7 @@ mod tests {
     }
 
     /// `FUN_00468a10`: a life of 25300, `Be_flg`'s `0x1c00004c`, its 22
-    /// parts' `0x8000` (each in the view by itself) and a shadow with no size
+    /// parts' `0x9000` (each in the view and lit by itself) and a shadow with no size
     /// (its `Kage_work_set` has a `Half` of 0); then the entry waits for the
     /// room's scene, with `Mot_play_init`'s `Move_no`
     /// 0xFF from the init's change of routines.
@@ -6127,6 +6134,7 @@ mod tests {
         assert_eq!(alligator.get("life"), 25300);
         assert_eq!(alligator.get("be"), 0x1C00_004D);
         assert_eq!(alligator.get("alone"), 0x3F_FFFF);
+        assert_eq!(alligator.get("lit_alone"), 0x3F_FFFF);
         assert_eq!(alligator.get("shadow"), 0);
         assert_eq!(alligator.get("move_no"), 0xFF);
         let alligator = run_alligator(50, "");
