@@ -61,8 +61,8 @@ local WING_B <const> = 33 -- `+0x21c`.
 local BEAT <const> = 34 -- `+0x21f`: the beat's step.
 local FADE <const> = 35 -- `+0x231`: the body's shadow fade's step.
 -- Part 6's `Size_x`, which a flame's hit shrinks 0x80 a tick from where it
--- was: 0xFFF once the wings burn, else what the parts' memory held (0 in a
--- room's first load), which isn't drawn.
+-- was: 0xFFF once the wings burn, else what the parts' memory held, which
+-- isn't drawn (`init`).
 local WING_SIZE <const> = 36
 -- `+0x22f` (`B22F`) is the wings' unburnt part: 30, less 15 a flame round and
 -- 6 a flamethrower's tick.

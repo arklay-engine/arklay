@@ -78,6 +78,23 @@ expect = "match"
 requires = ["zm1.life <= 0"]
 record = "--warp 613:-26300:0:-18000:0 --life 200 --equip 2 --give 0:2:200"
 
+# moth_613_shots with the magnum (weapon 5), whose kill bursts the head off at three quarters of its size.
+[[run]]
+name = "moth_613_magnum"
+room = "613"
+sound = false
+ticks = 1600
+setup_script = "moth_613_magnum.lua"
+input = "moth_613_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm1.r0 == 3", "zm1.life <= 0"]
+frames = [350, 1599]
+frame_stride = 8
+frame_max_mean = 0.14
+record = "--warp 613:-26300:0:-18000:0 --life 200 --equip 5 --give 0:5:200"
+
 # As Claire, the grenade launcher's flame rounds (weapon 0xA) EQUIPped from slot 2, the walk in 120 ticks later, and a
 # shot every 40 ticks.
 [[run]]

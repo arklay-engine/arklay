@@ -21275,6 +21275,10 @@ fn re2_shape_loose_parts(
             }
         }
         re2_add_backs(&mut object);
+        // `ko_joint_trans2` scales the matrix it is sent with (the moth's head).
+        if let Some(joint) = joints.get(usize::from(part)) {
+            zombie.sizes.size_object(part, joint, &mut object);
+        }
         let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
         Arc::make_mut(mesh).objects[at] = object;
     }
@@ -59245,9 +59249,19 @@ end
         assert_eq!(mesh.objects[21].vertices[0], [2307, 0, 0], "his last mesh");
         assert_eq!(mesh.objects[21].prims[0].tsb, 0x81);
         // On a part whose page moved from 0 to 3, page 1's texels are 2's.
-        let blown = crate::zombie2::Zombie::test_loose(None, Some((3, push)));
+        let mut blown = crate::zombie2::Zombie::test_loose(None, Some((3, push)));
+        blown.sizes.set(3, [0xC00; 3]);
         let mesh = shape(&blown, 0x4A).unwrap();
-        assert_eq!(mesh.objects[3].vertices[0], [2307, 0, 0]);
+        assert_eq!(
+            mesh.objects[3].vertices[0],
+            [2307, 0, 0],
+            "its size not read"
+        );
+        // `Be_flg`'s 0x400: the burst is at the part's size, its push too.
+        blown.sizes.drawn = 1 << 3;
+        let mesh = shape(&blown, 0x4A).unwrap();
+        assert_eq!(mesh.objects[3].vertices[0], [1730, 0, 0]);
+        blown.sizes.drawn = 0;
         assert_eq!(mesh.objects[3].prims[0].tsb, 0x82);
         assert_eq!(mesh.objects[3].prims[0].clut, 483 << 6, "the part's row");
         let [front, back] = &mesh.objects[3].prims[..] else {

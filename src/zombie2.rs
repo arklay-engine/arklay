@@ -1157,40 +1157,46 @@ impl PartSizes {
     /// where every part has its own size.
     pub fn sized(&self, mesh: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
         let mut sized: Option<Tmd> = None;
-        for (part, size, squashed) in self.resized() {
-            let part = usize::from(part);
-            let (Some(matrix), true) = (parts.get(part), part < mesh.objects.len()) else {
+        for (part, _, _) in self.resized() {
+            let at = usize::from(part);
+            let (Some(matrix), true) = (parts.get(at), at < mesh.objects.len()) else {
                 continue;
             };
-            let size = size.map(|size| f64::from(size) / 4096.0);
-            // The part's own axes, as columns, with Y down like the vertices.
-            let turn =
-                player2::flip_y(matrix.r).map(|row| row.map(|cell| f64::from(cell) / 4096.0));
-            // A body drawn at another size has it in the matrix too.
-            let whole: f64 = (0..3).map(|row| turn[row][0] * turn[row][0]).sum();
-            let scale = |vertex: [i16; 3]| -> [i16; 3] {
-                let vertex = vertex.map(f64::from);
-                let along: [f64; 3] = if squashed && whole > 0.0 {
-                    // Into the room, scaled there, and back into the part.
-                    let room: [f64; 3] = std::array::from_fn(|row| {
-                        let at: f64 = (0..3).map(|axis| turn[row][axis] * vertex[axis]).sum();
-                        at * size[row]
-                    });
-                    std::array::from_fn(|axis| {
-                        let back: f64 = (0..3).map(|row| turn[row][axis] * room[row]).sum();
-                        back / whole
-                    })
-                } else {
-                    std::array::from_fn(|axis| vertex[axis] * size[axis])
-                };
-                along.map(|value| value.round() as i16)
-            };
-            let object = &mut sized.get_or_insert_with(|| mesh.clone()).objects[part];
-            for vertex in &mut object.vertices {
-                *vertex = scale(*vertex);
-            }
+            let object = &mut sized.get_or_insert_with(|| mesh.clone()).objects[at];
+            self.size_object(part, matrix, object);
         }
         sized
+    }
+
+    /// The vertices of `object`, which `part` is drawn with on `matrix`, at the
+    /// part's size.
+    pub fn size_object(&self, part: u8, matrix: &Mat4x3, object: &mut crate::model::TmdObject) {
+        let mut resized = self.resized();
+        let Some((_, size, squashed)) = resized.find(|&(other, _, _)| other == part) else {
+            return;
+        };
+        let size = size.map(|size| f64::from(size) / 4096.0);
+        // The part's own axes, as columns, with Y down like the vertices.
+        let turn = player2::flip_y(matrix.r).map(|row| row.map(|cell| f64::from(cell) / 4096.0));
+        // A body drawn at another size has it in the matrix too.
+        let whole: f64 = (0..3).map(|row| turn[row][0] * turn[row][0]).sum();
+        for vertex in &mut object.vertices {
+            let at = vertex.map(f64::from);
+            let along: [f64; 3] = if squashed && whole > 0.0 {
+                // Into the room, scaled there, and back into the part.
+                let room: [f64; 3] = std::array::from_fn(|row| {
+                    let at: f64 = (0..3).map(|axis| turn[row][axis] * at[axis]).sum();
+                    at * size[row]
+                });
+                std::array::from_fn(|axis| {
+                    let back: f64 = (0..3).map(|row| turn[row][axis] * room[row]).sum();
+                    back / whole
+                })
+            } else {
+                std::array::from_fn(|axis| at[axis] * size[axis])
+            };
+            *vertex = along.map(|value| value.round() as i16);
+        }
     }
 }
 
