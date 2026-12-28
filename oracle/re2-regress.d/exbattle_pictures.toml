@@ -1,0 +1,199 @@
+# Extreme Battle's rooms are the main game's with other enemies and items. These six have cameras whose masks are not
+# their twin's (F04's is 604, C00's 300): a picture of the player at each, standing where the room sweep's `picture`
+# pass has them in the twin. The other rooms' cameras and masks are their twins', and so are the lights but for C0C's.
+
+[[run]]
+name = "expicture_b16_02"
+room = "B16"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-600, 0, -4440], angle = 134, health = 200, rnd = 6114, camera = 2, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp B16:-600:0:-4440:134:2 --life 200"
+
+[[run]]
+name = "expicture_b1b_04"
+room = "B1B"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-10680, 0, -25800], angle = 2546, health = 200, rnd = 6114, camera = 4, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp B1B:-10680:0:-25800:2546:4 --life 200"
+
+[[run]]
+name = "expicture_c00_00"
+room = "C00"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-11640, 0, -11880], angle = 890, health = 200, rnd = 6114, camera = 0, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C00:-11640:0:-11880:890:0 --life 200"
+
+[[run]]
+name = "expicture_c00_01"
+room = "C00"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-15240, 0, -11160], angle = 146, health = 200, rnd = 6114, camera = 1, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C00:-15240:0:-11160:146:1 --life 200"
+
+[[run]]
+name = "expicture_c06_00"
+room = "C06"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-17520, -5400, -24480], angle = 2850, health = 200, rnd = 6114, camera = 0, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C06:-17520:-5400:-24480:2850:0 --life 200"
+
+[[run]]
+name = "expicture_c06_01"
+room = "C06"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-17520, -5400, -21120], angle = 2874, health = 200, rnd = 6114, camera = 1, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C06:-17520:-5400:-21120:2874:1 --life 200"
+
+[[run]]
+name = "expicture_c06_02"
+room = "C06"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-18600, -5400, -20760], angle = 2128, health = 200, rnd = 6114, camera = 2, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C06:-18600:-5400:-20760:2128:2 --life 200"
+
+[[run]]
+name = "expicture_c06_03"
+room = "C06"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-18600, -5400, -20760], angle = 1573, health = 200, rnd = 6114, camera = 3, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C06:-18600:-5400:-20760:1573:3 --life 200"
+
+[[run]]
+name = "expicture_c06_05"
+room = "C06"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-19200, -5400, -25920], angle = 2660, health = 200, rnd = 6114, camera = 5, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C06:-19200:-5400:-25920:2660:5 --life 200"
+
+[[run]]
+name = "expicture_c06_06"
+room = "C06"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-19200, -5400, -26400], angle = 2844, health = 200, rnd = 6114, camera = 6, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C06:-19200:-5400:-26400:2844:6 --life 200"
+
+[[run]]
+name = "expicture_c06_08"
+room = "C06"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-15240, -5400, -24360], angle = 2751, health = 200, rnd = 6114, camera = 8, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C06:-15240:-5400:-24360:2751:8 --life 200"
+
+[[run]]
+name = "expicture_c06_09"
+room = "C06"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-19200, -5400, -26400], angle = 2574, health = 200, rnd = 6114, camera = 9, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp C06:-19200:-5400:-26400:2574:9 --life 200"
+
+[[run]]
+name = "expicture_d00_10"
+room = "D00"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-11280, -1800, -15120], angle = 1141, health = 200, rnd = 6114, camera = 10, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp D00:-11280:-1800:-15120:1141:10 --life 200"
+
+[[run]]
+name = "expicture_f04_00"
+room = "F04"
+character = 0
+sound = false
+ticks = 370
+frames = [344, 369]
+frame_stride = 16
+input = "none.txt"
+fields = "room,cam,p.x,p.y,p.z,p.angle,p.hp"
+expect = "match"
+setup = { pos = [-24120, -18000, -13320], angle = 3651, health = 200, rnd = 6114, camera = 0, flags = [[0, 7], [1, 17]], vars = [[30, 0], [31, 1]] }
+record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F04:-24120:-18000:-13320:3651:0 --life 200"
