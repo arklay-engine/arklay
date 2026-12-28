@@ -1623,6 +1623,13 @@ function Re2EnemyApi:has_guides() end
 ---@return boolean seen True when the cut has no view area.
 function Re2EnemyApi:in_cut_view() end
 
+---Whether a draw has sent this part's polygons since the body was placed: it was
+---in the view, and neither the body nor the part was hidden. This tick's draw
+---comes after the script. A draw while the enemies are stopped counts.
+---@param part integer
+---@return boolean drawn
+function Re2EnemyApi:part_drawn(part) end
+
 -- # Reading the player
 
 ---Where the player stands.

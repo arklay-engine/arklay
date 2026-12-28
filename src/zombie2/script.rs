@@ -1589,6 +1589,10 @@ impl UserData for Api {
             let cut = em.world.shown_cut;
             Ok(em.mover.tick.room.in_view_of_cut(cut, x, z).unwrap_or(true))
         });
+        methods.add_method_mut("part_drawn", |_, e, part: u32| {
+            let sent = e.em().z.sent_parts;
+            Ok(sent & 1u32.checked_shl(part).unwrap_or(0) != 0)
+        });
         methods.add_method_mut("goto_ck", |_, e, (x, z, rate): (i32, i32, i32)| {
             let body = &*e.em().mover.player;
             let target = direction_ck(body.pos[0], body.pos[2], x, z);
@@ -9917,6 +9921,8 @@ mod tests {
             function e:set_be_flg(v) w.be = v end
             function e:room_enemy() return w.room_enemy end
             function e:set_room_enemy(v) w.room_enemy = v end
+            -- Each tick's draw comes after its script.
+            function e:part_drawn() return w.ticked or false end
             function e:life() return w.life end
             function e:set_life(v) w.life = v end
             function e:own_part(p) return p, 0, 0 end
@@ -9952,7 +9958,7 @@ mod tests {
             lua.load(script).exec().unwrap();
             for _ in 0..ticks {
                 budget.begin();
-                lua.load("update(e)").exec().unwrap();
+                lua.load("update(e) w.ticked = true").exec().unwrap();
             }
             let log: Vec<String> = lua.globals().get("LOG").unwrap();
             let log = log
@@ -20244,7 +20250,7 @@ mod tests {
         #[test]
         fn an_eye_turns_to_where_it_is_to_look() {
             let looks = |setup: &str, ticks: usize, polygons: &str| -> Vec<String> {
-                // Both eyes have been drawn (the last of their fields).
+                // Both eyes move from their first step (the last of their fields).
                 let still = "w.r = { [0] = 1, 0, 5, 0 } w.vars[1] = 1
                     w.vars[35], w.vars[46] = 1, 1
                     function e:shift_texture(part, triangles, quads, u, v)
@@ -20285,20 +20291,15 @@ mod tests {
             assert_eq!(looks(seventh, 1, first), ["2 9 0 0"]);
             assert_eq!(looks("MOVE_CNT = 0 FLAGS = 8", 1, first), ["2 9 0 0"]);
             // The steps before the core's first draw turn the eye and not its
-            // texture (`0x6806b0`'s object): one here, in view at once, and
-            // all while it stands out of the cut's view, is hidden or unseen.
+            // texture (`0x6806b0`'s object): one here, drawn at once, and all
+            // while it isn't.
             let undrawn = [later, "w.vars[35] = 0 "].concat();
-            let seen = [&undrawn, "function e:in_cut_view() return true end "].concat();
             assert_eq!(
-                looks(&seen, 4, first),
+                looks(&undrawn, 4, first),
                 ["2 9 0 0", "2 9 2 -2", "2 9 5 -5", "2 9 6 -6"]
             );
-            let away = [&undrawn, "function e:in_cut_view() return false end "].concat();
+            let away = [&undrawn, "function e:part_drawn() return false end "].concat();
             assert_eq!(looks(&away, 4, first), ["2 9 0 0"; 4]);
-            let hidden = [&seen, "HIDDEN = 4 "].concat();
-            assert_eq!(looks(&hidden, 4, first), ["2 9 0 0"; 4]);
-            let unseen = [&seen, "UNSEEN = 4 "].concat();
-            assert_eq!(looks(&unseen, 4, first), ["2 9 0 0"; 4]);
         }
 
         /// An eye's edges are its table's, each way its own (G4's first,
@@ -20314,8 +20315,6 @@ mod tests {
                      function e:var(field) return vars[field] end
                      function e:set_var(field, value) vars[field] = value end
                      function e:shift_texture(_, _, _, a, d) u, v = a, d end
-                     function e:in_cut_view() return false end
-                     function e:hidden_parts() return 0 end
                      eyes.reset(e, 3, false)
                      eyes.look(e, 3, {down}, {across})
                      local most, least = {{ 0, 0 }}, {{ 0, 0 }}

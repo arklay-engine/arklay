@@ -1092,6 +1092,9 @@ pub struct Zombie {
     pub(crate) stretch: Vec<(u8, [i32; 3])>,
     /// The parts' own sizes, and which of them the draw reads.
     pub sizes: PartSizes,
+    /// The parts a draw has sent to `MarniSortEmdGallery`, which fills their
+    /// packets, since the body was placed, by bit.
+    pub(crate) sent_parts: u32,
     /// `Super_matrix` once the waist (part 1) hangs from it and no longer
     /// from the chest: where `Em10Dm02` tore the body in two. The waist and
     /// the legs under it stay there as what's left of the body crawls off.

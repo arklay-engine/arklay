@@ -3624,6 +3624,24 @@ pub(crate) fn on_player_parts(game: &mut GameState) {
     }
 }
 
+/// The parts of a character on the skeleton that this draw sends to
+/// `MarniSortEmdGallery`, by bit (`Joint_trans2`, `ko_joint_trans2`): where the
+/// shown cut has its place in view and `Be_flg`'s `0x80000` is down, all of
+/// them, else those that go by their own place, which has to be in view
+/// itself; but none out of play or with `0x4000`.
+fn parts_sent(character: &Character, room: &RoomState, joints: &[crate::anim::Mat4x3]) -> u32 {
+    let work = &character.work;
+    let in_view = |[x, _, z]: [i32; 3]| room.in_cut_view(x, z).unwrap_or(true);
+    let whole = character.be_flg & 0x80000 == 0 && in_view(character.body.pos);
+    (joints.iter().enumerate().take(32))
+        .filter(|&(part, joint)| {
+            let own = work.own_view_parts & 1 << part != 0;
+            if own { in_view(joint.t) } else { whole }
+        })
+        .fold(0, |sent, (part, _)| sent | 1 << part)
+        & !(work.hidden_parts | work.unseen_parts)
+}
+
 /// [`keep_joints`] with each character's model from `model`: the slots of
 /// the characters the draw poses (in play, and not a zombie waiting for the
 /// room's scripts), the others empty.
@@ -3635,6 +3653,7 @@ fn keep_joints_with(
     on_player_parts(game);
     let characters = &game.re2.characters.0;
     let mut kept = vec![Vec::new(); characters.len()];
+    let mut sent = vec![0; characters.len()];
     for (slot, character) in characters.iter().enumerate() {
         let Some(character) = character
             .as_deref()
@@ -3646,10 +3665,16 @@ fn keep_joints_with(
             continue;
         };
         if let Some((joints, _)) = pose_joints(room, game, character, slot, &model) {
+            sent[slot] = parts_sent(character, room, &joints);
             kept[slot] = joints;
         }
     }
     game.re2.character_joints = kept;
+    for (character, sent) in game.re2.characters.0.iter_mut().zip(sent) {
+        if let Some(zombie) = character.as_mut().and_then(|c| c.zombie.as_mut()) {
+            zombie.sent_parts |= sent;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -6368,6 +6393,50 @@ pub(crate) mod tests {
         game.re2.characters.0[1] = None;
         hang_player_part(&mut game);
         assert_eq!(game.re2.player.parts, hung);
+    }
+
+    /// `Joint_trans2` runs on every tick, one that stops the enemies as well,
+    /// and sends `MarniSortEmdGallery` the parts of a body in view that no
+    /// flag hides: only a draw fills a part's packets.
+    #[test]
+    fn a_draw_sends_the_parts_that_nothing_hides() {
+        let model = std::sync::Arc::new(posable_model());
+        let mut body = sherry(0);
+        body.partner = None;
+        body.body.pos = [50, 0, 50];
+        body.zombie = Some(crate::zombie2::Zombie::default());
+        let square = |at: i16| crate::state::Zone {
+            corners: [
+                [at, at],
+                [at, at + 100],
+                [at + 100, at + 100],
+                [at + 100, at],
+            ],
+            ..Default::default()
+        };
+        let sent = |body: &Character, at: i16| {
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![Some(Box::new(body.clone()))];
+            let room = RoomState {
+                zones: vec![square(at)],
+                ..Default::default()
+            };
+            keep_joints_with(&mut game, &room, |_| Some(model.clone()));
+            let body = game.re2.characters.0[0].as_ref().unwrap();
+            body.zombie.as_ref().unwrap().sent_parts
+        };
+        assert_eq!(sent(&body, 0), 0x7FFF, "in view");
+        assert_eq!(sent(&body, 1000), 0, "out of view");
+        let mut hidden = body.clone();
+        hidden.be_flg |= 0x80000;
+        assert_eq!(sent(&hidden, 0), 0, "the body hidden");
+        let mut part = body.clone();
+        part.work.hidden_parts = 1 << 3;
+        part.work.unseen_parts = 1 << 4;
+        assert_eq!(sent(&part, 0), 0x7FFF & !(0b11 << 3), "two parts hidden");
+        let mut own = body.clone();
+        own.zombie.as_mut().unwrap().sent_parts = 1 << 20;
+        assert_eq!(sent(&own, 1000), 1 << 20, "what was sent stays sent");
     }
 
     #[test]
