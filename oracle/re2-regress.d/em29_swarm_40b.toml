@@ -98,8 +98,8 @@ expect = "match"
 requires = ["zm*.life < -1", "zm*.r1 == 255"]
 frames = [344, 1199]
 frame_stride = 8
-# mean 1.23 (#1042)
-frame_max_mean = 1.6
+# 0.04 measured
+frame_max_mean = 0.2
 record = "--start claire --warp 40B:-7824:0:-25140:2000:0 --life 200 --give 2:0xE:100"
 
 # Standing in the pipe's middle, under the swarm: once more than two have been on the player for long enough

@@ -6250,6 +6250,10 @@ impl GameSession {
         let Some(die) = self.re2_die.as_mut() else {
             return;
         };
+        // `Game_loop` is task 0 and `Die` task 1, so the models are drawn
+        // before `Die` moves the camera and the light: from where it left
+        // them on the tick before.
+        let (light, view) = (die.light(), die.view());
         let out = die.tick(&mut self.game.re2, &bodies);
         if out.blast {
             // `Cd_system_control` starts it on this tick, after the tasks.
@@ -6263,7 +6267,7 @@ impl GameSession {
         }
         // `Die_light_set` and the phases after it write the cut's LIT
         // record, which the room's models are lit from.
-        if let Some(light) = die.light() {
+        if let Some(light) = light {
             let room = &mut self.loaded.room;
             let cut = room.current_cut;
             if let Some(record) = room.cuts.get_mut(cut).and_then(|cut| cut.light.as_mut()) {
@@ -6320,7 +6324,7 @@ impl GameSession {
             .re2_die
             .as_ref()
             .filter(|die| die.blackout() && room.die_view && room.die_view_all)
-            .and_then(crate::die2::Die::view)
+            .and(view)
             .map(|view| (view.eye, view.target));
         if out.load_sounds {
             let player = self.game.re2.pl_id;
@@ -11173,7 +11177,9 @@ impl GameSession {
         if let Some((layers, blend)) = text.blood(sheet) {
             let blend = match blend {
                 crate::die2::BloodBlend::Opaque => render::SpriteBlend::Opaque,
-                crate::die2::BloodBlend::Half => render::SpriteBlend::Half,
+                crate::die2::BloodBlend::Half => {
+                    render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA)
+                }
             };
             for layer in &layers {
                 self.framebuffer.draw_rgba_sprite_blended(
@@ -11185,19 +11191,15 @@ impl GameSession {
                 );
             }
         }
-        let mut image = Image {
-            width: 320,
-            height: 240,
-            rgba: vec![0; 320 * 240 * 4],
-        };
-        text.draw(sheet, &mut image);
-        self.framebuffer.draw_rgba_sprite_blended(
-            &image,
-            [0, 0, 320, 240],
-            [left, 0, 320, 240],
-            0,
-            render::SpriteBlend::Add,
-        );
+        for layer in &text.draw(sheet) {
+            self.framebuffer.draw_rgba_sprite_blended(
+                layer,
+                [0, 0, 320, 240],
+                [left, 0, 320, 240],
+                0,
+                render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA),
+            );
+        }
     }
 
     fn draw_room_fade(&mut self) {
@@ -35776,6 +35778,10 @@ mod tests {
         session.game.is_re2_room = true;
         session.game.re2.censorship_off = true;
         session.re2_die = Some(crate::die2::Die::new(None, true));
+        let view = |session: &GameSession| {
+            let view = session.re2_die.as_ref()?.view()?;
+            Some((view.eye, view.target))
+        };
         let mut ticks = 0;
         while session.game.re2_die_camera.is_none() {
             ticks += 1;
@@ -35783,6 +35789,14 @@ mod tests {
             re2_tick(&mut session, &pack, UiInput::default());
         }
         assert!(session.loaded.room.die_view_all);
+        // The room is drawn before `Die` moves the camera, so from where it
+        // was on the tick before.
+        for _ in 0..3 {
+            let before = view(&session);
+            re2_tick(&mut session, &pack, UiInput::default());
+            assert_eq!(session.game.re2_die_camera, before);
+            assert_ne!(view(&session), before);
+        }
         session.debug_jump(&pack, b).unwrap();
         re2_tick(&mut session, &pack, UiInput::default());
         assert!(session.re2_die.is_some(), "Die runs on");
