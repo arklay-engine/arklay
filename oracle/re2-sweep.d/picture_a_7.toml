@@ -8,9 +8,9 @@ entry = "camera 0"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [7320, 0, 25560], angle = 272, health = 200, rnd = 6114, camera = 0 }
+setup = { pos = [7080, 0, 25320], angle = 228, health = 200, rnd = 6114, camera = 0 }
 requires = ["room == 7:0"]
-record = "--rush 328 --warp 700:7320:0:25560:272:0"
+record = "--rush 328 --warp 700:7080:0:25320:228:0"
 
 [[run]]
 name = "sweep_700_leon_a_picture_01"
@@ -74,9 +74,9 @@ entry = "camera 6"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [16200, 0, -8520], angle = 2155, health = 200, rnd = 6114, camera = 6 }
+setup = { pos = [16440, 0, -8520], angle = 2150, health = 200, rnd = 6114, camera = 6 }
 requires = ["room == 7:0"]
-record = "--rush 328 --warp 700:16200:0:-8520:2155:6"
+record = "--rush 328 --warp 700:16440:0:-8520:2150:6"
 
 [[run]]
 name = "sweep_700_leon_a_picture_07"
@@ -85,9 +85,9 @@ entry = "camera 7"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [14040, 0, 18120], angle = 910, health = 200, rnd = 6114, camera = 7 }
+setup = { pos = [14160, 0, 18480], angle = 930, health = 200, rnd = 6114, camera = 7 }
 requires = ["room == 7:0"]
-record = "--rush 328 --warp 700:14040:0:18120:910:7"
+record = "--rush 328 --warp 700:14160:0:18480:930:7"
 
 [[run]]
 name = "sweep_700_leon_a_picture_08"
@@ -96,9 +96,9 @@ entry = "camera 8"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [14640, 0, 6000], angle = 3150, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [14640, 0, 5520], angle = 3144, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 7:0"]
-record = "--rush 328 --warp 700:14640:0:6000:3150:8"
+record = "--rush 328 --warp 700:14640:0:5520:3144:8"
 
 [[run]]
 name = "sweep_700_leon_a_picture_09"
@@ -140,9 +140,9 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-12360, 0, -4680], angle = 3889, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-12720, 0, -4560], angle = 3916, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 7:1"]
-record = "--rush 328 --warp 701:-12360:0:-4680:3889:2"
+record = "--rush 328 --warp 701:-12720:0:-4560:3916:2"
 
 [[run]]
 name = "sweep_701_leon_a_picture_03"
@@ -158,7 +158,7 @@ record = "--rush 328 --warp 701:-26640:0:-6480:3788:3"
 [[run]]
 name = "sweep_701_leon_a_picture_04"
 room = "701"
-entry = "camera 4"
+entry = "camera 4, which no zone leads to from here"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
@@ -173,9 +173,9 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-27480, 0, -4920], angle = 3912, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [-27600, 0, -4800], angle = 3934, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 7:1"]
-record = "--rush 328 --warp 701:-27480:0:-4920:3912:5"
+record = "--rush 328 --warp 701:-27600:0:-4800:3934:5"
 
 [[run]]
 name = "sweep_701_leon_a_picture_06"
@@ -206,9 +206,9 @@ entry = "camera 8"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-12720, 0, -23760], angle = 1719, health = 200, rnd = 6114, camera = 8 }
+setup = { pos = [-12600, 0, -23880], angle = 1741, health = 200, rnd = 6114, camera = 8 }
 requires = ["room == 7:1"]
-record = "--rush 328 --warp 701:-12720:0:-23760:1719:8"
+record = "--rush 328 --warp 701:-12600:0:-23880:1741:8"
 
 [[run]]
 name = "sweep_701_leon_a_picture_09"
@@ -246,7 +246,7 @@ record = "--rush 328 --warp 701:-6600:0:-20760:1863:11"
 [[run]]
 name = "sweep_702_leon_a_picture_00"
 room = "702"
-entry = "camera 0"
+entry = "camera 0, which no zone leads to from here"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
@@ -272,9 +272,9 @@ entry = "camera 2"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [-14400, 0, -17520], angle = 3703, health = 200, rnd = 6114, camera = 2 }
+setup = { pos = [-15480, 0, -16680], angle = 3858, health = 200, rnd = 6114, camera = 2 }
 requires = ["room == 7:2"]
-record = "--rush 328 --warp 702:-14400:0:-17520:3703:2"
+record = "--rush 328 --warp 702:-15480:0:-16680:3858:2"
 
 [[run]]
 name = "sweep_702_leon_a_picture_03"
@@ -487,7 +487,7 @@ record = "--start claire --rush 328 --warp 703:-24720:0:-24480:965:4"
 [[run]]
 name = "sweep_703_claire_a_picture_05"
 room = "703"
-entry = "camera 5"
+entry = "camera 5, which no zone leads to from here"
 character = 1
 player = 1
 ticks = 370
@@ -607,7 +607,7 @@ record = "--rush 328 --warp 703:-24720:0:-24480:965:4"
 [[run]]
 name = "sweep_703_leon_a_picture_05"
 room = "703"
-entry = "camera 5"
+entry = "camera 5, which no zone leads to from here"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
@@ -710,9 +710,9 @@ entry = "camera 4"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [3360, 0, -23760], angle = 119, health = 200, rnd = 6114, camera = 4 }
+setup = { pos = [2640, 0, -23760], angle = 104, health = 200, rnd = 6114, camera = 4 }
 requires = ["room == 7:4"]
-record = "--rush 328 --warp 704:3360:0:-23760:119:4"
+record = "--rush 328 --warp 704:2640:0:-23760:104:4"
 
 [[run]]
 name = "sweep_704_leon_a_picture_05"
@@ -721,9 +721,9 @@ entry = "camera 5"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [8760, 0, -23880], angle = 86, health = 200, rnd = 6114, camera = 5 }
+setup = { pos = [8400, 0, -23520], angle = 120, health = 200, rnd = 6114, camera = 5 }
 requires = ["room == 7:4"]
-record = "--rush 328 --warp 704:8760:0:-23880:86:5"
+record = "--rush 328 --warp 704:8400:0:-23520:120:5"
 
 [[run]]
 name = "sweep_704_leon_a_picture_06"
@@ -798,9 +798,9 @@ entry = "camera 12"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16
-setup = { pos = [16440, 0, -23400], angle = 1863, health = 200, rnd = 6114, camera = 12 }
+setup = { pos = [16560, 0, -23760], angle = 1909, health = 200, rnd = 6114, camera = 12 }
 requires = ["room == 7:4"]
-record = "--rush 328 --warp 704:16440:0:-23400:1863:12"
+record = "--rush 328 --warp 704:16560:0:-23760:1909:12"
 
 [[run]]
 name = "sweep_704_leon_a_picture_13"
@@ -816,7 +816,7 @@ record = "--rush 328 --warp 704:-10680:0:-23880:100:13"
 [[run]]
 name = "sweep_704_leon_a_picture_14"
 room = "704"
-entry = "camera 14"
+entry = "camera 14, which no zone leads to from here"
 ticks = 370
 frames = [344, 369]
 frame_stride = 16

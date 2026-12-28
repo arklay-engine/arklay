@@ -1313,7 +1313,7 @@ def armed_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: d
 def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: dict[str, dict], skipped: collections.Counter,
                  other: Rooms | None = None) -> list[dict]:
     """The picture pass's runs of one character, scenario and stage: for each camera of a room that shows a place a
-    walk reaches, a short run with the player there. Of the places the camera's own zones keep, one with the whole
+    walk reaches, a short run with the player there. Of the places another camera's zones give it and its own keep, one with the whole
     body in the picture, clear of the areas that fire on their own, near its middle and at a middling distance. A room that looks as it does in `other`'s files (the
     character before) has none."""
     character = rooms.character
@@ -1334,6 +1334,10 @@ def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries:
         grounds = [tuple(found["pos"])] + [(x, y, z) for _, x, y, z, _, _ in rooms.inbound(room)]
         zoned = {zone[2] for zone in rooms.zones(room)}
         views = [(cut, camera) for cut, camera in enumerate(cameras(rooms.files[room])) if cut in zoned]
+        led: dict[int, set[int]] = {}
+        for _, _, source, to, _ in rooms.zones(room):
+            if source != to:
+                led.setdefault(to, set()).add(source)
         best: dict[int, tuple] = {}
         for level in sorted({floor_of(y) for _, y, _ in grounds}):
             floor = rooms.floor(room, level, [tuple(found["pos"])])
@@ -1351,26 +1355,30 @@ def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries:
                     far = abs(math.log(feet[2] / PICTURE_DISTANCE))
                     # Too far or too near already, however well it stands in the picture.
                     held = best.get(cut)
-                    if held is not None and not held[0] and not held[1] and held[2] <= far:
+                    if held is not None and not any(held[:3]) and held[3] <= far:
                         continue
                     head = camera.sees(x, y - 1600, z)
                     if head is None:
                         continue
                     whole = all(abs(across) < 130 and abs(down) < 110 for across, down, _ in (feet, head))
                     score = (not whole, far + math.hypot(feet[0], (feet[1] + head[1]) / 2) / 160)
-                    if cut in best and not best[cut][0] and best[cut][1:3] <= score:
+                    if held is not None and not any(held[:2]) and held[2:4] <= score:
                         continue
                     if rooms.cut_from(room, cut, x, z, level) != cut:
                         continue
                     tight = not all((ix + dx, iz + dz) in floor.reached for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)))
                     turn = turn_to(camera.origin[0] - x, camera.origin[2] - z)
-                    place = (tight or any(fires(area, x, z, turn) for area in here), *score, x, y, z, turn)
+                    # The zones of another camera hand the place to this one: without that it may be behind a wall. No
+                    # zone leads to a camera a script picks.
+                    strange = cut in led and all(rooms.cut_from(room, source, x, z, level) != cut for source in led[cut])
+                    place = (strange, tight or any(fires(area, x, z, turn) for area in here), *score, x, y, z, turn)
                     if cut not in best or place < best[cut]:
                         best[cut] = place
         count = rooms.files[room][1]
         skipped["cameras that show no place a walk reaches"] += sum(cut not in best for cut in range(count))
-        for cut, (_, hidden, _, x, y, z, turn) in sorted(best.items()):
-            entry = {"pos": [x, y, z], "angle": turn, "cut": cut, "how": f"camera {cut}" + ", the body partly out of the picture" * hidden}
+        for cut, (strange, _, hidden, _, x, y, z, turn) in sorted(best.items()):
+            entry = {"pos": [x, y, z], "angle": turn, "cut": cut, "how": f"camera {cut}" + ", which no zone leads to from here" * strange
+                     + ", the body partly out of the picture" * hidden}
             runs.append(make_run(room, character, scenario, "picture", entry, f"{cut:02d}",
                                  {"ticks": PICTURE_TICKS, "frames": [OFFSET, PICTURE_TICKS - 1], "frame_stride": PICTURE_STRIDE}))
     return runs
