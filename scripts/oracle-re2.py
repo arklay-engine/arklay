@@ -2866,6 +2866,7 @@ class Pace:
 
 
 XA_STATE = 0x0069346E  # `Xa_control`'s step: 2 while a voice line plays, 3 the pass that ends it.
+XA_COUNT = 0x00693464  # `Xa_play` zeroes it; only `Xa_control` without DirectSound reads it.
 STATUS_VOICE = 0x20  # `fg_status`'s bit, up while a voice line holds the scripts.
 
 
@@ -2877,19 +2878,23 @@ class VoiceTicks:
     the clock, and goes on to its last step, which stops the line and takes `fg_status`'s 0x20 down. That step is
     written before the pass the line is to end on, and put back when the line's sound is over sooner.
 
-    A line that starts while another still plays keeps the voice bit up, so it takes no length of its own, where arklay
-    takes one for each `xa_on`: `report` tells of lengths the record hasn't used."""
+    Each `Xa_play` takes a length, as each `xa_on` does in arklay: one over a line that still plays keeps the voice bit
+    up, and shows by the word it zeroes, which `reached` marks. `report` tells of lengths the record hasn't used."""
 
     def __init__(self, path: str | None, rushed: bool = False):
         self.lengths = voice_lengths(path) if path else []
+        self.given = bool(path)
         self.rushed = rushed  # `--rush`: the clock says nothing about a line's ticks, so every line needs a length.
         self.on = False
         self.end: int | None = None
 
     def reached(self, game: "Game", tick: int) -> None:
         """The break that ends `tick`: the next run is `tick + 1`'s."""
+        if not self.given:
+            return
         on = bool(game.u32(FG_STATUS) & STATUS_VOICE)
-        if on and not self.on:
+        if on and (not self.on or game.u32(XA_COUNT) == 0):
+            game.write(XA_COUNT, struct.pack("<I", 1))
             if self.rushed and not self.lengths:
                 raise SystemExit(f"--rush: the voice line that starts on tick {tick} has no length in --voice-ticks' file")
             self.end = tick + self.lengths.pop(0) if self.lengths else None
@@ -2904,7 +2909,7 @@ class VoiceTicks:
     def report(self) -> None:
         """Say how many lengths no line has taken."""
         if self.lengths:
-            print(f"--voice-ticks: {len(self.lengths)} of the file's lengths were left: fewer lines started, or two overlapped")
+            print(f"--voice-ticks: {len(self.lengths)} of the file's lengths were left: fewer lines started")
 
 
 def check_voice_ticks(args: argparse.Namespace) -> None:
