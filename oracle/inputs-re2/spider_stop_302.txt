@@ -1,0 +1,39 @@
+# room 302: spider_shots.txt's shots until the first spider's body floats, then START opens the status screen and closes it, twice
+346 aim
+360 aim fire
+365 aim
+390 aim fire
+395 aim
+420 aim fire
+425 aim
+450 aim fire
+455 aim
+480 aim fire
+485 aim
+510 aim fire
+515 aim
+540 aim fire
+545 aim
+570 aim fire
+575 aim
+600 aim fire
+605 aim
+630 aim fire
+635 aim
+660 aim fire
+665 aim
+690 aim fire
+695 aim
+720 aim fire
+725 aim
+750 aim fire
+755 aim
+760
+784 start
+787
+860 start
+863
+905 start
+908
+980 start
+983

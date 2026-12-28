@@ -187,3 +187,25 @@ requires = ["zm1.life == 0", "zm1.r0 == 3", "zm0.life == -20"]
 frames = [344, 899]
 frame_stride = 8
 record = "--difficulty hard --warp 302:-13000:0:-12000:0 --flag 1:6 --life 1000 --give 0:17:200 --give 1:0x14:60 --equip 17"
+
+# as spider_browning_302, but once the first spider's body floats the status screen opens and closes twice: on the ticks
+# `fg_stop` holds the enemies the body lies 0x46 under the water's level, without its bob (`Em_25`'s stopped case)
+[[run]]
+name = "spider_stop_302"
+room = "302"
+character = 1
+player = 1
+sound = false
+ticks = 1060
+setup = { pos = [-13000, 0, -12000], angle = 0, health = 200, rnd = 6114, camera = 0, flags = [[1, 6]], items = [[0, 3, 200], [1, 0x14, 60]], equip = 3 }
+input = "spider_stop_302.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,zm1,esp,espn,espk,fgstat"
+expect = "match"
+requires = ["zm1.r0 == 7", "zm1.y == -110"]
+frames = [344, 1059]
+frame_stride = 8
+# 0.03 measured
+frame_max_mean = 0.08
+record = "--start claire --warp 302:-13000:0:-12000:0 --flag 1:6 --life 200 --give 0:3:200 --give 1:0x14:60 --equip 3"
+

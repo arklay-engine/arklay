@@ -16,6 +16,8 @@
 -- `e:set_var` are the fields of the original's work that the engine doesn't
 -- read.
 
+local eyes = require("/lib/eyes")
+
 local CNT_218 <const> = 0 -- `+0x218`, which counts down from 15 while `FLAGS`' 2.
 local CNT_219 <const> = 1 -- `+0x219`, how many times `+0x218` runs out before `FLAGS`' 2 clears.
 local CNT_21A <const> = 2 -- `+0x21a`.
@@ -49,6 +51,18 @@ local SPURT_N <const> = 25
 local SPURT_DIR <const> = 26
 -- 1 once the init has put its shadow out (`pKage_work`'s `Be_flg` 0).
 local SHADOWLESS <const> = 27
+-- The eye's pupil (`Em31_eye`'s globals from `0x689684`).
+local PUPIL <const> = 28
+
+-- Part 4, the eye, whose pupil is on these triangles and quads of it
+-- (`Em31_eye`, `0x496450`), and how far it looks: the most and the least
+-- down, then across.
+local EYE_PART <const> = 4
+local PUPIL_TRIANGLES <const> = { 0x2E, 0x36 }
+local PUPIL_QUADS <const> = {
+    0x17, 0x1A, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x30,
+}
+local PUPIL_EDGES <const> = { 20, -17, 20, -17 }
 -- `Atd[0]`'s `At_w`, `At_d`, `W` and `D`, which routine 6 grows.
 local BOX <const> = 24
 
@@ -136,6 +150,7 @@ local function init(e)
         e:set_var(index, 0)
     end
     e:set_var(BOX, 900)
+    eyes.reset(e, PUPIL, true)
     for part, size in pairs(SPROUTS) do
         e:set_part_size(part, size[1], size[2], size[3])
     end
@@ -300,8 +315,8 @@ local function change_rise(e)
     e:add_speed_xz()
 end
 
--- `Routine_2` 5: part 4's morph runs back to its base. What it does to
--- `DWORD_0068968c` (the eye's light) isn't modelled.
+-- `Routine_2` 5: part 4's morph runs back to its base, and the pupil goes up,
+-- then to one side, and back to the middle.
 local function change_eye(e)
     local was = e:timer(0)
     local timer = i16(was + 1)
@@ -310,6 +325,11 @@ local function change_eye(e)
         e:set_timer(3, 0)
         e:set_routine(2, 6)
         e:set_neck_flags(e:neck_flags() | 2)
+        eyes.look(e, PUPIL, 0, 0)
+    elseif timer == 0x14 then
+        eyes.look(e, PUPIL, -15, 0)
+    elseif timer == 0x1E then
+        eyes.look(e, PUPIL, -15, 8)
     end
     if timer > 0 and e:timer(3) & 1 == 0 then
         e:set_var(W4, i16(e:var(W4) - timer * 0x10))
@@ -1556,8 +1576,8 @@ local function move(e)
     end
 end
 
--- `Em_31`'s throb of parts 1 and 2 while `FLAGS`' 0x20, with two `Rnd`s
--- for the eye (`DWORD_0068968c`) on 16 ticks of each 32.
+-- `Em_31`'s throb of parts 1 and 2 while `FLAGS`' 0x20; on 16 ticks of each
+-- 32 the pupil is to look somewhere else.
 local function throb(e)
     local wave = e:var(WAVE)
     e:set_var(W1, i16((0x100 - THROB[wave]) * 0x10))
@@ -1569,8 +1589,8 @@ local function throb(e)
     wave = (wave + 1) & 0xFF
     e:set_var(WAVE, wave & 0x3F)
     if wave & 0x10 ~= 0 then
-        e:rnd()
-        e:rnd()
+        local down = 15 - e:rnd() % 30
+        eyes.look(e, PUPIL, down, 15 - e:rnd() % 30)
     end
 end
 
@@ -1629,11 +1649,16 @@ local function spurt(e)
     end
 end
 
+-- The pupil is to look anywhere (`FUN_004966a0`).
+local function look_anywhere(e)
+    local across = 14 - e:rnd() % 28
+    eyes.look(e, PUPIL, 14 - e:rnd() % 28, across)
+end
+
 -- `FUN_004966a0`: the eye (part 4's morph) swells after a hit (`HURT` 1)
--- to 0x1000, with two `Rnd`s as it gets there, then shrinks back and stops;
--- once G2 is dead (`HURT` 2) it swells to 0xc00 and throbs, 500 a tick for
--- four ticks each way, with two `Rnd`s each tick. What it does to
--- `DWORD_0068968c` (the eye's light) isn't modelled.
+-- to 0x1000, looks aside as it gets there, then shrinks back and stops,
+-- looking ahead; once G2 is dead (`HURT` 2) it swells to 0xc00 and throbs,
+-- 500 a tick for four ticks each way, and looks somewhere else each tick.
 local function eye(e)
     local state = e:var(HURT)
     if state == 0 then
@@ -1650,8 +1675,7 @@ local function eye(e)
                 weight = 0x1000
                 sub = 1
                 step = 0
-                e:rnd()
-                e:rnd()
+                look_anywhere(e)
             end
         elseif sub == 1 then
             weight = i16(weight - step)
@@ -1660,6 +1684,7 @@ local function eye(e)
                 weight = 0
                 e:set_var(HURT, 0)
                 sub = 0
+                eyes.look(e, PUPIL, 0, 0)
             end
         end
     else
@@ -1682,8 +1707,7 @@ local function eye(e)
                 count = 3
             end
         end
-        e:rnd()
-        e:rnd()
+        look_anywhere(e)
     end
     e:set_var(W4, weight)
     morph_4(e)
@@ -2051,6 +2075,7 @@ function update(e)
     end
     spurt(e)
     e:rot_neck_part(3, 0x20, 0x264, true)
+    eyes.move(e, PUPIL, EYE_PART, PUPIL_TRIANGLES, PUPIL_QUADS, PUPIL_EDGES)
     eye(e)
     e:seq_sound()
 end

@@ -365,6 +365,8 @@ local function kill(e)
         e:hide_object(TANK_OBJECT)
         e:set_var(FLAGS, (e:var(FLAGS) | 2) & 0xFFFB)
         e:pl_set_routine(5, 0, 0, 0)
+        -- The player's side of it (`0x46a730`) holds the input from here.
+        e:set_flag(STOP_BANK, STOP_INPUT, true)
         e:set_player_life(-1)
         e:pl_hold_back_die()
         local _, y, z = e:pos()
