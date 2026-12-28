@@ -2497,7 +2497,7 @@ def record(args: argparse.Namespace, trace_path: Path, work: Path, tick_delay: f
     entries = parse_input(Path(args.input) if args.input else None)
     pace = Pace(getattr(args, "pace", None))
     check_voice_ticks(args)
-    voice = VoiceTicks(getattr(args, "voice_ticks", None))
+    voice = VoiceTicks(getattr(args, "voice_ticks", None), getattr(args, "rush", None) is not None)
     if args.shot_dir:
         Path(args.shot_dir).mkdir(parents=True, exist_ok=True)
     sound_out = str(trace_path.with_suffix(".wav")) if args.sound else None
@@ -2866,6 +2866,7 @@ class Pace:
 
 
 XA_STATE = 0x0069346E  # `Xa_control`'s step: 2 while a voice line plays, 3 the pass that ends it.
+XA_COUNT = 0x00693464  # `Xa_play` zeroes it; only `Xa_control` without DirectSound reads it.
 STATUS_VOICE = 0x20  # `fg_status`'s bit, up while a voice line holds the scripts.
 
 
@@ -2877,18 +2878,25 @@ class VoiceTicks:
     the clock, and goes on to its last step, which stops the line and takes `fg_status`'s 0x20 down. That step is
     written before the pass the line is to end on, and put back when the line's sound is over sooner.
 
-    A line that starts while another still plays keeps the voice bit up, so it takes no length of its own, where arklay
-    takes one for each `xa_on`: `report` tells of lengths the record hasn't used."""
+    Each `Xa_play` takes a length, as each `xa_on` does in arklay: one over a line that still plays keeps the voice bit
+    up, and shows by the word it zeroes, which `reached` marks. `report` tells of lengths the record hasn't used."""
 
-    def __init__(self, path: str | None):
+    def __init__(self, path: str | None, rushed: bool = False):
         self.lengths = voice_lengths(path) if path else []
+        self.given = bool(path)
+        self.rushed = rushed  # `--rush`: the clock says nothing about a line's ticks, so every line needs a length.
         self.on = False
         self.end: int | None = None
 
     def reached(self, game: "Game", tick: int) -> None:
         """The break that ends `tick`: the next run is `tick + 1`'s."""
+        if not self.given:
+            return
         on = bool(game.u32(FG_STATUS) & STATUS_VOICE)
-        if on and not self.on:
+        if on and (not self.on or game.u32(XA_COUNT) == 0):
+            game.write(XA_COUNT, struct.pack("<I", 1))
+            if self.rushed and not self.lengths:
+                raise SystemExit(f"--rush: the voice line that starts on tick {tick} has no length in --voice-ticks' file")
             self.end = tick + self.lengths.pop(0) if self.lengths else None
         self.on = on
         if not on or self.end is None:
@@ -2901,13 +2909,13 @@ class VoiceTicks:
     def report(self) -> None:
         """Say how many lengths no line has taken."""
         if self.lengths:
-            print(f"--voice-ticks: {len(self.lengths)} of the file's lengths were left: fewer lines started, or two overlapped")
+            print(f"--voice-ticks: {len(self.lengths)} of the file's lengths were left: fewer lines started")
 
 
 def check_voice_ticks(args: argparse.Namespace) -> None:
     """Refuse `--voice-ticks` where no line is held by it: a game without sound never sets `Xa_control` going."""
-    if getattr(args, "voice_ticks", None) and (getattr(args, "boot", False) or not args.sound):
-        raise SystemExit("--voice-ticks is for a record of play with --sound, not --boot's")
+    if getattr(args, "voice_ticks", None) and not args.sound:
+        raise SystemExit("--voice-ticks is for a record with --sound")
 
 
 def voice_lengths(path: str) -> list[int]:
@@ -3214,6 +3222,7 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
         raise SystemExit("--keep-saves isn't supported with --boot yet")
     entries = parse_input(Path(args.input) if args.input else None)
     pace = Pace(getattr(args, "pace", None))
+    voice = VoiceTicks(getattr(args, "voice_ticks", None), getattr(args, "rush", None) is not None)
     if args.shot_dir:
         Path(args.shot_dir).mkdir(parents=True, exist_ok=True)
     sound_out = str(trace_path.with_suffix(".wav")) if args.sound else None
@@ -3221,6 +3230,8 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
     session = Session(game_root(args), work.with_name(work.name + "-sound") if args.sound else work, sound_out)
     shots = FrameEvents(args.shot_every, args.shot_events)
     tick_log = open(trace_path.with_suffix(".ticks"), "w", newline="\n") if args.sound else None
+    rush = Rush(session.game, getattr(args, "rush", None))
+    session.unpaced = rush.on
     try:
         with open(trace_path, "w", newline="\n") as trace:
             trace.write("oracle-trace v1 engine=ref\n")
@@ -3240,6 +3251,7 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
             films = FilmPads()
             while tick <= args.ticks:
                 tid, regs = game.run_to_break()
+                rush.begin()
                 if films.take(game, regs):
                     game.resume_from_break(tid, regs, original)
                     continue
@@ -3255,13 +3267,17 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
                 # This stop is the end of the tick before it.
                 if tick > 0:
                     pace.reached(tick - 1)
+                    # The prologue's narration, before play, takes no length: arklay counts play's lines.
+                    if game.u32(TASKS + 4) == GAME_LOOP and game.u32(TASKS + 0x24 + 4) != PROLOGUE:
+                        voice.reached(game, tick - 1)
                     line = boot_trace_line(game, tick - 1, pad)
                     trace.write(line + "\n")
                     if tick_log:
                         tick_log.write(f"{tick - 1} {time.monotonic() - session.capture_started:.4f}\n")
-                    if args.shot_dir and shots.wants(tick - 1, line):
+                    if args.shot_dir and shots.wants(tick - 1, line) and rush.pictures(tick - 1):
                         within = pace.left(tick) if tick < args.ticks else None
                         session.screenshot(Path(args.shot_dir) / f"t{tick - 1:06d}.png", within)
+                rush.reached(tick)
                 while cursor < len(entries) and entries[cursor][0] <= tick:
                     pad = entries[cursor][1]
                     cursor += 1
@@ -3278,6 +3294,7 @@ def record_boot(args: argparse.Namespace, trace_path: Path, work: Path) -> None:
                 game.resume_from_break(tid, regs, original)
             print(f"{args.ticks} ticks from boot in {time.monotonic() - started:.1f}s")
             pace.report()
+            voice.report()
     finally:
         session.close()
     session.frames_written()
@@ -3288,9 +3305,9 @@ def game_root(args: argparse.Namespace) -> Path:
 
 
 def record_command(args: argparse.Namespace) -> int:
-    if args.rush is not None and (args.boot or args.sound or args.pace):
-        # A voice line ends by DirectSound's clock, so a record with sound keeps the game's pace.
-        raise SystemExit("--rush is for a silent record of play: not with --boot, --sound or --pace")
+    if args.rush is not None and (args.pace or args.sound and not args.voice_ticks):
+        # A voice line ends by DirectSound's clock, so a record with sound keeps the game's pace unless each has its ticks.
+        raise SystemExit("--rush is for a silent record or one with --voice-ticks: not with --pace, nor --sound alone")
     if args.rush is not None and not 0 <= args.rush <= args.ticks:
         # Past the last tick the draw would never be put back before the record ends.
         raise SystemExit(f"--rush {args.rush} is not a tick of the record (0 to {args.ticks})")
@@ -3553,8 +3570,8 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument(
         "--rush", type=int, default=None, metavar="TICK",
         help="run without the game's frame wait, draw nothing before traced tick TICK and take no picture "
-        f"before TICK + {RUSH_SETTLE}: for a run whose first ticks are only its way in (a warp's door). Not with "
-        "--sound, --pace or --boot",
+        f"before TICK + {RUSH_SETTLE}: for a run whose first ticks are only its way in (a warp's door). With --sound "
+        "it needs --voice-ticks with a length for every line; not with --pace",
     )
     command.add_argument(
         "--boot", action="store_true",

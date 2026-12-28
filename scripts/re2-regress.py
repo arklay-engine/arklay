@@ -955,7 +955,8 @@ def voice_option(voice: list[int]) -> str:
 
 
 def voice_ticks(trace: Path) -> list[int]:
-    """How long each voice line held `fg_status`'s voice bit (flag 1:26, `0x20`) in the recording, in order.
+    """How long each voice line of play held `fg_status`'s voice bit (flag 1:26, `0x20`) in the recording, in order. The
+    prologue's narration (`pro` is set) comes before the game that takes the lengths.
 
     With `--sound` the original ends a line by DirectSound's clock, so a line's length in ticks follows the
     recording's pace (`oracle/re2-deviations.md`, "Voice lines"); a run with `voice_from_ref` hands arklay these."""
@@ -967,7 +968,7 @@ def voice_ticks(trace: Path) -> list[int]:
             status = re.search(r" fgstat=([0-9a-f]+)", line)
             if not tick or not status:
                 continue
-            on = int(status.group(1), 16) & 0x20 != 0
+            on = int(status.group(1), 16) & 0x20 != 0 and (" pro=" not in line or " pro=- " in line)
             if on and start is None:
                 start = int(tick.group(1))
             elif not on and start is not None:
@@ -2983,7 +2984,7 @@ def self_test_title_voice() -> str | None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         trace = root / "ref.trace"
-        trace.write_text("t=0 fgstat=00000000\nt=1 fgstat=00000020\nt=3 fgstat=00000000\n"
+        trace.write_text("t=0 fgstat=00000020 pro=1,0 prs=-\nt=1 fgstat=00000020 pro=- prs=-\nt=3 fgstat=00000000\n"
                          "t=5 fgstat=00000020\nt=9 fgstat=00000010\n")
         voice = voice_ticks(trace)
         if voice != [2, 4]:
@@ -3007,24 +3008,28 @@ def self_test_title_voice() -> str | None:
 
 def self_test_voice_ticks() -> str | None:
     """`record --voice-ticks`: the state `Xa_control` goes by is written so that each line holds for its ticks, whether
-    its sound is over sooner or later, and the lines past the file's end go by the sound."""
+    its sound is over sooner or later, and the lines past the file's end go by the sound, but in a rushed record, which
+    needs a length for each."""
     recorder = load_recorder()
 
     class Game:
         """`Xa_control` over a run of ticks: `lines` are (the first tick, the ticks the sound plays)."""
 
         def __init__(self, lines):
-            self.lines, self.state, self.voice, self.over = dict(lines), 0, False, 0
+            self.lines, self.state, self.voice, self.over, self.count = dict(lines), 0, False, 0, 0
 
-        def u32(self, _address):
-            return 0x100 | (0x20 if self.voice else 0)
+        def u32(self, address):
+            return self.count if address == recorder.XA_COUNT else 0x100 | (0x20 if self.voice else 0)
 
         def u8(self, _address):
             return self.state
 
         def write(self, address, data):
-            assert address == recorder.XA_STATE
-            self.state = data[0]
+            assert address in (recorder.XA_STATE, recorder.XA_COUNT)
+            if address == recorder.XA_COUNT:
+                self.count = data[0]
+            else:
+                self.state = data[0]
 
         def tick(self, tick):
             if self.state == 3:
@@ -3034,10 +3039,10 @@ def self_test_voice_ticks() -> str | None:
             elif self.state == 1:
                 self.state = 2
             if tick in self.lines:
-                self.state, self.voice, self.over = 1, True, tick + self.lines[tick]
+                self.state, self.voice, self.over, self.count = 1, True, tick + self.lines[tick], 0
 
-    def held(lines, path):
-        game, voice, up = Game(lines), recorder.VoiceTicks(path), []
+    def held(lines, path, rushed=False):
+        game, voice, up = Game(lines), recorder.VoiceTicks(path, rushed), []
         for tick in range(100):
             game.tick(tick)
             up.append(game.voice)
@@ -3051,6 +3056,15 @@ def self_test_voice_ticks() -> str | None:
         lines = [(3, 20), (30, 4), (50, 9), (70, 9)]
         if (alone := held(lines, None)) != [21, 5, 10, 10] or (got := held(lines, str(file))) != [7, 12, 2, 10]:
             return f"voice_ticks: the lines hold for {alone} ticks by the sound and {got} by the file"
+        if (got := held(lines[:3], str(file), True)) != [7, 12, 2]:
+            return f"voice_ticks: a rushed record's lines hold for {got}"
+        if (got := held([(3, 20), (8, 20), (40, 20)], str(file))) != [17, 2]:
+            return f"voice_ticks: a line over another, and the next, hold for {got}"
+        try:
+            held(lines, str(file), True)
+            return "voice_ticks: a rushed record takes a line with no length"
+        except SystemExit:
+            pass
         for text in ("", "7\n1\n"):
             file.write_text(text)
             try:
@@ -3058,13 +3072,13 @@ def self_test_voice_ticks() -> str | None:
                 return f"voice_ticks: a file of {text!r} is taken"
             except SystemExit:
                 pass
-        for more in ([], ["--sound", "--boot"]):
+        for more, word in (([], "--voice-ticks"), (["--boot"], "--voice-ticks"), (["--sound", "--rush", "2", "--pace", "x"], "--pace")):
             try:
                 command = ["record", "--ticks", "2", "--trace", str(Path(folder) / "x"), "--voice-ticks", "x"]
                 recorder.record_command(recorder.build_parser().parse_args(command + more))
                 return f"voice_ticks: a record with {more} takes it"
             except SystemExit as refused:
-                if "--voice-ticks" not in str(refused):
+                if word not in str(refused):
                     return f"voice_ticks: a record with {more} is refused with {refused}"
     return None
 
@@ -3146,7 +3160,8 @@ def self_test_pace() -> str | None:
             (refs / name).mkdir()
             (refs / name / "ref.ticks").write_text(text)
         # `boot` keeps its reference under another run's name, and `absent` has none yet.
-        manifest = {"old": {"ref": "old"}, "boot": {"ref": "shared"}, "absent": {"ref": "absent"}}
+        manifest = {"old": {"ref": "old"}, "boot": {"ref": "shared"}, "absent": {"ref": "absent"},
+                    "rushed": {"ref": "old", "record": "--rush 100 --voice-ticks x"}}
         cases = [
             # A reference recorded again follows its own ticks; a first record sets its own pace.
             ({"ref": "old"}, sound, refs / "old" / "ref.ticks"),
@@ -3171,6 +3186,10 @@ def self_test_pace() -> str | None:
             ({"ref": "old", "pace_from": "old"}, sound + ["--pace=x"], ValueError),
             ({"ref": "old"}, sound + ["--pace="], ValueError),
             ({"ref": "old"}, sound + ["--no-such-option"], ValueError),
+            # A rushed record keeps no pace, its own stored one either, and no run can follow it.
+            ({"ref": "old"}, sound + ["--rush", "100", "--voice-ticks", "x"], None),
+            ({"ref": "old", "pace_from": "old"}, sound + ["--rush", "100", "--voice-ticks", "x"], ValueError),
+            ({"ref": "new", "pace_from": "rushed"}, sound, ValueError),
             # A reference a stopped swap moved aside is the one a record will find put back.
             ({"ref": "aside"}, sound, refs / "aside" / "ref.ticks"),
         ]
@@ -4959,9 +4978,9 @@ def check_out(path: str) -> Path:
 # ---------------------------------------------------------------- record
 
 
-def recorder_options(command: list[str]) -> tuple[bool, str | None]:
-    """Whether the recorder's `command` records with `--sound`, and its `--pace` if it has one: read by the
-    recorder's own parser, which takes an option abbreviated and the last of one given twice."""
+def recorder_options(command: list[str]) -> tuple[bool, str | None, bool]:
+    """Whether the recorder's `command` records with `--sound`, its `--pace` if it has one, and whether it has a
+    `--rush`: read by the recorder's own parser, which takes an option abbreviated and the last of one given twice."""
     said = io.StringIO()
     try:
         with RECORDER_PARSE, contextlib.redirect_stderr(said):
@@ -4969,7 +4988,7 @@ def recorder_options(command: list[str]) -> tuple[bool, str | None]:
     except SystemExit:
         reason = (said.getvalue().strip().splitlines() or ["no reason given"])[-1]
         raise ValueError(f"the recorder refuses the record's arguments ({reason})") from None
-    return bool(args.sound), args.pace
+    return bool(args.sound), args.pace, args.rush is not None
 
 
 def stored_reference(dest: Path) -> Path:
@@ -4987,17 +5006,21 @@ def pace_source(run: dict, refs: Path, command: list[str], manifest: dict[str, d
     run that carries another's ticks on names that run (`pace_from`), and a reference recorded again follows
     its own stored `.ticks`, so that a faster recorder or a busier machine gives the same ticks. A run's first
     record goes as fast as the recorder does. What decides is the recorder's `command` as it will run: a
-    `--sound` among the run's own `record` arguments counts, and a `--pace` there is the log the record follows."""
+    `--sound` among the run's own `record` arguments counts, and a `--pace` there is the log the record follows. With
+    `--rush` there is no pace to keep: `--voice-ticks` has each line's ticks, and the reference's `.ticks` are no pace
+    another run could follow."""
     named = run.get("pace_from")
-    sound, own = recorder_options(command)
+    sound, own, rushed = recorder_options(command)
     if own == "":
         raise ValueError("the record's --pace names no log")
-    if not sound or own is not None:
+    if not sound or own is not None or rushed:
         if named:
-            raise ValueError("pace_from needs a --sound run without its own --pace")
+            raise ValueError("pace_from needs a --sound run without its own --pace or a --rush")
         return Path(own) if own else None
     if named and named not in manifest:
         raise ValueError(f"pace_from names {named}, which is not a run in the manifest")
+    if named and "record" in manifest[named] and record_args(manifest[named]).rush is not None:
+        raise ValueError(f"pace_from names {named}, whose record runs with --rush and keeps no pace")
     source = refs / (manifest[named]["ref"] if named else run["ref"]) / "ref.ticks"
     held = stored_reference(source.parent) / "ref.ticks"
     if held.is_file() and held.stat().st_size:
