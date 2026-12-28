@@ -16,7 +16,8 @@ own, oracle/re2-sweep.toml and oracle/re2-sweep.d/, which the runner replays wit
 
 A batch is `<pass>_<scenario>_<stage>`, such as `idle_a_5`; `idle_a` is every stage of it, `idle` both scenarios'.
 The passes: `idle` warps and then gives no input for 300 ticks (the room's entry events and its enemies' first
-moves); `probe` plays a fixed input after the warp (walk, run, turn, back off, the action button, aim and fire).
+moves); `probe` plays a fixed input after the warp (walk, run, turn, back off, the action button, aim and fire);
+`picture` stands the player in each camera's view, for the pictures.
 See "The room sweep" in oracle/re2.md.
 """
 
@@ -107,6 +108,8 @@ PASSES = {
     "flag": {},
     # `sweep_<room>_<character>_<scenario>_armed_<weapon>`: the player fires at the room's enemies.
     "armed": {},
+    # `sweep_<room>_<character>_<scenario>_picture_<cut>`: the player stands in one camera's view, for its pictures.
+    "picture": {},
 }
 # The passes with one run a room, a character and a scenario.
 SINGLE = ("idle", "probe")
@@ -150,6 +153,11 @@ WEAPONS = {
     "claire": (("handgun", 0x03, 0x14, 15), ("bowgun", 0x0C, 0x1D, 30), ("grenade", 0x09, 0x18, 30)),
 }
 ARMED_TICKS = OFFSET + 600
+# The picture pass: a run's length and the stride of its pictures (ticks 352 and 368).
+PICTURE_TICKS = OFFSET + 26
+PICTURE_STRIDE = 16
+# How far from the camera the player stands, where the room allows it: near enough to see the light on the body.
+PICTURE_DISTANCE = 5000
 # An enemy's id is below the scene characters' (0x40 on).
 ENEMY_IDS = range(0x10, 0x40)
 
@@ -607,6 +615,7 @@ class Rooms:
         # A stub is no room (the retail ROOM7051.RDT).
         self.doors = {room: room_doors(data, self.table) if len(data) >= 100 else [] for room, data in self.files.items()}
         self.floors: dict[tuple, Floor] = {}
+        self.zoned: dict[str, list[tuple]] = {}
 
     def inbound(self, room: str) -> list[tuple]:
         """The places other rooms' doors lead to in `room`, in room order: (source, x, y, z, turn, cut)."""
@@ -654,9 +663,11 @@ class Rooms:
 
     def zones(self, room: str) -> list[tuple]:
         """A room's camera zones (section 8's records, to the 0xFF row): (flag, floor, from, to, corners)."""
+        if room in self.zoned:
+            return self.zoned[room]
         data = self.files[room]
         at = struct.unpack_from("<I", data, 8 + 8 * 4)[0]
-        zones = []
+        zones = self.zoned[room] = []
         while at and at + 0x14 <= len(data) and data[at:at + 4] != b"\xff" * 4:
             values = struct.unpack_from("<8h", data, at + 4)
             zones.append((*data[at:at + 4], [(values[index], values[index + 1]) for index in range(0, 8, 2)]))
@@ -687,6 +698,48 @@ class Rooms:
         if fallback in kept or (fallback < cuts and fallback not in led and self.cut_from(room, fallback, x, z, floor) == fallback and not kept):
             return fallback
         return kept[0] if kept else fallback
+
+
+class Camera:
+    """One of a room's cameras: where it stands, its axes and the projection's distance."""
+
+    def __init__(self, record: bytes) -> None:
+        self.distance = struct.unpack_from("<H", record, 2)[0] >> 7
+        self.origin, self.target = struct.unpack_from("<3i", record, 4), struct.unpack_from("<3i", record, 16)
+        dx, dy, dz = (b - a for a, b in zip(self.origin, self.target))
+        length, flat = math.hypot(dx, dy, dz) or 1, math.hypot(dx, dz) or 1
+        self.ahead = dx / length, dy / length, dz / length
+        self.right = -dz / flat, dx / flat
+        self.level = dx / flat, dz / flat, flat / length
+
+    def sees(self, x: float, y: float, z: float) -> tuple[float, float, float] | None:
+        """Where the camera shows a point: (right and down of the picture's middle at 320 x 240, how far away), or
+        None behind it. Good to a pixel or so, which is enough to pick a place to stand."""
+        dx, dy, dz = x - self.origin[0], y - self.origin[1], z - self.origin[2]
+        fx, fy, fz = self.ahead
+        depth = dx * fx + dy * fy + dz * fz
+        if depth <= 1:
+            return None
+        lx, lz, slope = self.level
+        return (self.distance * (dx * self.right[0] + dz * self.right[1]) / depth,
+                self.distance * (dy * slope - fy * (dx * lx + dz * lz)) / depth, depth)
+
+
+def cameras(data: bytes) -> list[Camera]:
+    """A room's cameras: section 7's records."""
+    at = struct.unpack_from("<I", data, 8 + 7 * 4)[0]
+    if not at or at + 0x20 * data[1] > len(data):
+        return []
+    return [Camera(data[at + 0x20 * cut:at + 0x20 * cut + 0x20]) for cut in range(data[1])]
+
+
+def looks(data: bytes, found: dict) -> tuple:
+    """What a character's file and first visit decide of a room's looks: the cameras (less the offset of their masks),
+    the lights, and the enemies and objects the survey found."""
+    offsets = struct.unpack_from("<23I", data, 8)
+    at, light = offsets[7], offsets[9]
+    return ([data[at + 0x20 * cut:at + 0x20 * cut + 28] for cut in range(data[1])], data[light:light + 0x28 * data[1]] if light else b"",
+            found["enemies"], found["objects"])
 
 
 def room_entries(game: Path, character: str) -> dict[str, dict]:
@@ -1257,6 +1310,72 @@ def armed_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: d
     return runs
 
 
+def picture_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: dict[str, dict], skipped: collections.Counter,
+                 other: Rooms | None = None) -> list[dict]:
+    """The picture pass's runs of one character, scenario and stage: for each camera of a room that shows a place a
+    walk reaches, a short run with the player there. Of the places the camera's own zones keep, one with the whole
+    body in the picture, clear of the areas that fire on their own, near its middle and at a middling distance. A room that looks as it does in `other`'s files (the
+    character before) has none."""
+    character = rooms.character
+    runs = []
+    for room in sorted(room for room in scenario_rooms(rooms, scenario) if room[0] == stage):
+        found = survey.get((room, character, scenario))
+        if found is None:
+            skipped["rooms with no survey"] += 1
+            skipped[MISSING].append((room, character))
+            continue
+        theirs = survey.get((room, other.character, scenario)) if other is not None else None
+        if theirs is not None and room in other.files and looks(rooms.files[room], found) == looks(other.files[room], theirs):
+            skipped[f"rooms that look as {other.character}'s do"] += 1
+            continue
+        objects = {slot: (x, z) for slot, x, z in found["objects"]}
+        areas = [Area(int(row.partition(":")[0]), bytes.fromhex(row.partition(":")[2]), objects) for row in found["areas"]]
+        hazards = [area for area in areas if area.known and area.sized() and area.sat & SAT_PLAYER and not area.sat & SAT_PRESS and area.kind != 0]
+        grounds = [tuple(found["pos"])] + [(x, y, z) for _, x, y, z, _, _ in rooms.inbound(room)]
+        zoned = {zone[2] for zone in rooms.zones(room)}
+        views = [(cut, camera) for cut, camera in enumerate(cameras(rooms.files[room])) if cut in zoned]
+        best: dict[int, tuple] = {}
+        for level in sorted({floor_of(y) for _, y, _ in grounds}):
+            floor = rooms.floor(room, level, [tuple(found["pos"])])
+            places = [(x, y, z) for x, y, z in grounds if floor_of(y) == level]
+            here = [area for area in hazards if area.floor & 0x80 or area.floor == level]
+            for ix, iz in sorted(floor.reached):
+                if (ix + iz) % 2:
+                    continue
+                x, z = ix * CELL, iz * CELL
+                y = min(places, key=lambda ground: math.hypot(ground[0] - x, ground[2] - z))[1]
+                for cut, camera in views:
+                    feet = camera.sees(x, y, z)
+                    if feet is None:
+                        continue
+                    far = abs(math.log(feet[2] / PICTURE_DISTANCE))
+                    # Too far or too near already, however well it stands in the picture.
+                    held = best.get(cut)
+                    if held is not None and not held[0] and not held[1] and held[2] <= far:
+                        continue
+                    head = camera.sees(x, y - 1600, z)
+                    if head is None:
+                        continue
+                    whole = all(abs(across) < 130 and abs(down) < 110 for across, down, _ in (feet, head))
+                    score = (not whole, far + math.hypot(feet[0], (feet[1] + head[1]) / 2) / 160)
+                    if cut in best and not best[cut][0] and best[cut][1:3] <= score:
+                        continue
+                    if rooms.cut_from(room, cut, x, z, level) != cut:
+                        continue
+                    tight = not all((ix + dx, iz + dz) in floor.reached for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                    turn = turn_to(camera.origin[0] - x, camera.origin[2] - z)
+                    place = (tight or any(fires(area, x, z, turn) for area in here), *score, x, y, z, turn)
+                    if cut not in best or place < best[cut]:
+                        best[cut] = place
+        count = rooms.files[room][1]
+        skipped["cameras that show no place a walk reaches"] += sum(cut not in best for cut in range(count))
+        for cut, (_, hidden, _, x, y, z, turn) in sorted(best.items()):
+            entry = {"pos": [x, y, z], "angle": turn, "cut": cut, "how": f"camera {cut}" + ", the body partly out of the picture" * hidden}
+            runs.append(make_run(room, character, scenario, "picture", entry, f"{cut:02d}",
+                                 {"ticks": PICTURE_TICKS, "frames": [OFFSET, PICTURE_TICKS - 1], "frame_stride": PICTURE_STRIDE}))
+    return runs
+
+
 def armed_text(beat: int) -> str:
     """The armed pass's input for a weapon that fires every `beat` ticks: from the tenth tick of play, aim held and
     the trigger pulled for the last five ticks of each beat; every 120 ticks the gun is lowered for four, since a
@@ -1326,6 +1445,9 @@ def generate(args) -> int:
                                       read_batch(f"flag_{scenario}_{stage}"), refs)
                 elif sweep == "flag":
                     made += flag_runs(rooms[character], scenario, stage, entries[character], refs, skipped)
+                elif sweep == "picture":
+                    made += picture_runs(rooms[character], survey, scenario, stage, entries[character], skipped,
+                                         rooms["leon"] if character == "claire" else None)
                 else:
                     made += armed_runs(rooms[character], survey, scenario, stage, entries[character], skipped)
             made.sort(key=lambda run: (run["room"], run["name"]))
@@ -2417,6 +2539,15 @@ def self_test() -> int:
     held = dict.fromkeys(EXPECT_KEYS) | same
     if came_out_new({"a": same, "b": same | {"matched": "1/300"}, "c": same}, {"a": held, "b": held, "c": dict.fromkeys(EXPECT_KEYS)}) != ["b", "c"]:
         print("re2-sweep self-test FAILED: which judged runs are played again", file=sys.stderr)
+        return 1
+    # A camera at the origin that looks along +x: a point ahead of it, one to its right and below, one behind.
+    level = Camera(struct.pack("<2H6iI", 0, 200 << 7, 0, 0, 0, 1000, 0, 0, 0))
+    # One that looks down at 45 degrees: the point it looks at is the picture's middle, and one farther off is above it.
+    steep = Camera(struct.pack("<2H6iI", 0, 200 << 7, 0, -1000, 0, 0, 0, 1000, 0))
+    got = (level.sees(1000, 0, 0), level.sees(1000, 500, 250), level.sees(-1, 0, 0),
+           [round(value, 6) for value in steep.sees(0, 0, 1000)[:2]], steep.sees(0, 0, 2000)[1] < 0 < steep.sees(0, 0, 500)[1])
+    if got != ((0, 0, 1000), (50, 100, 1000), None, [0, 0], True):
+        print(f"re2-sweep self-test FAILED: the cameras show {got}", file=sys.stderr)
         return 1
     print("re2-sweep self-test ok")
     return 0
