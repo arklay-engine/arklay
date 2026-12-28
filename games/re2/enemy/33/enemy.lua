@@ -136,9 +136,8 @@ local function look(e, index, step)
     return 0
 end
 
--- `FUN_00496a80`. Its neck (`Neck_no` 3) and what it does to the parts'
--- drawing aren't modelled; its shadow (`Kage_work9_set`, 1600 by 1600) is
--- one the original never shows.
+-- `FUN_00496a80`. Its shadow (`Kage_work9_set`, 1600 by 1600) is one the
+-- original never shows.
 local function init(e)
     e:routines(1, 0, 0, 0)
     e:set_damage_flg(0)
@@ -188,6 +187,7 @@ local function scene_wait(e)
         e:spd()
         e:joint(0x100)
         e:set_var(PULSE_OFF, 1)
+        e:set_neck_flags(e:neck_flags() | 1)
         e:set_be_flg(e:be_flg() | 0x800)
         set_size(e, 0xD98)
         for part = 0x14, 0x16 do
@@ -1989,9 +1989,10 @@ function update(e)
             routine(e)
         end
     end
-    -- `Em_33` after `Rot_neck_em`: while `+0x219` counts down, two of the
-    -- spark shot's sparks (kind 7) a tick at parts of `BYTE_0052a5de`
-    -- (`SPRAY_PARTS` from 2).
+    -- `Rot_neck_em` by the init's `Neck_no` and part 3's `Free`.
+    e:rot_neck_part(3, 0x40, 0x100)
+    -- While `+0x219` counts down, two of the spark shot's sparks (kind 7) a
+    -- tick at parts of `BYTE_0052a5de` (`SPRAY_PARTS` from 2).
     if e:var(CNT_219) ~= 0 then
         e:set_var(CNT_219, e:var(CNT_219) - 1)
         blood(e, SPRAY_PARTS[2 + (e:rnd() & 7)], 7)

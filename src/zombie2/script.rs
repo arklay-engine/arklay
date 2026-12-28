@@ -14542,6 +14542,21 @@ mod tests {
             }
         }
 
+        /// G3's neck (`Neck_no` 3, `Free`'s 0x40 and 0x100) turns after every
+        /// routine, and is held (`Neck_flg`'s 1) through room 509's scene, from
+        /// its first tick (`0x496d30`) until the fight starts (`0x497574`).
+        #[test]
+        fn g3s_neck_waits_for_the_fight() {
+            for zero in 0..=4 {
+                let setup = format!("{IN_REACH} w.r = {{ [0] = {zero}, 0, 0, 0 }}");
+                let log = run(&g3(), &setup, 2, &["rot_neck_part"]).1;
+                assert_eq!(log, ["rot_neck_part(3,64,256)"; 2], "{zero}");
+            }
+            let setup = format!("{IN_REACH} w.r = {{ [0] = 1, 0, 0, 0 }}");
+            let log = run(&g3(), &setup, 1, &["set_neck_flags"]).1;
+            assert_eq!(log, ["set_neck_flags(1)"]);
+        }
+
         /// G2's routine 8 (`0x493c90`), the swing at a player who runs by:
         /// clip 9 from frame 1, clip 11 from its frame 10, 0x20 a tick to the
         /// player and 0x20 more on the hit frames, and back to the walk with
