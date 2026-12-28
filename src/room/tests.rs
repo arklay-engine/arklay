@@ -979,6 +979,7 @@ fn an_re2_rooms_guide_areas_survive_the_xml() {
         z1: 4000,
         links: 0xA005,
     }];
+    source.guides_past = vec![(255, source.guides[0])];
     let text = xml::write(&source).unwrap();
     assert_eq!(xml::parse(&text).unwrap(), source);
 }

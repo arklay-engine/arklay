@@ -488,6 +488,7 @@ pub fn soba_pos_set(
 /// What [`root_ck_sys`] reads.
 pub struct RootSys<'a> {
     pub guides: &'a [Guide],
+    pub guides_past: &'a [(u8, Guide)],
     pub sca: &'a [ScaRect],
     pub player: [i32; 3],
     pub player_angle: u16,
@@ -529,6 +530,7 @@ pub fn root_ck_sys(
     };
     let root_world = RootWorld {
         guides: world.guides,
+        past: world.guides_past,
         sca: world.sca,
         player_neck: world.player_neck,
         stack: world.root_stack,
@@ -2844,6 +2846,7 @@ mod tests {
         let mut work = Work::default();
         let world = RootSys {
             guides: &guides,
+            guides_past: &[],
             sca: &[],
             player: [1000, 0, 0],
             player_angle: 0,
@@ -2874,6 +2877,7 @@ mod tests {
         }];
         let world = RootSys {
             guides: &guides,
+            guides_past: &[],
             sca: &[],
             player: [100, 0, 200],
             player_angle: 0,
@@ -2901,6 +2905,7 @@ mod tests {
         let mut work = Work::default();
         let world = RootSys {
             guides: &[],
+            guides_past: &[],
             sca: &[],
             player: [1000, 0, 0],
             player_angle: 0,
@@ -2928,6 +2933,7 @@ mod tests {
         let mut work = Work::default();
         let world = RootSys {
             guides: &[],
+            guides_past: &[],
             sca: &[],
             player: [1000, 0, 0],
             player_angle: 0,

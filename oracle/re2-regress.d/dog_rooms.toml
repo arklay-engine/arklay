@@ -132,6 +132,25 @@ requires = ["zm1.id == 0x20", "zm*.r1 == 3", "p.hp < 200", "inv has 2:17"]
 expect = "match"
 record = "--rush 328 --warp 216:12660:0:-3979:2065:0 --flag 1:1 --flag 8:124 --life 200"
 
+# Room 216, a player who walks into a wall and is bitten there, over and over: where a hit's clip starts from on a body
+# that the wall holds.
+[[run]]
+name = "dog_216_wall_narrow"
+room = "216"
+sound = false
+ticks = 1200
+input = "dog_216_wall.txt"
+input_shift = 344
+setup = { pos = [5000, 0, -3979], angle = 1024, health = 200, rnd = 6114, camera = 1, flags = [[1, 1], [8, 124]], enemy_dest = [[0, 8675, 4355], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,espn,espk,esp,fgstat"
+frames = [344, 1199]
+frame_stride = 8
+# 0.02 measured
+frame_max_mean = 0.06
+requires = ["p.hp < 150"]
+expect = "match"
+record = "--rush 328 --warp 216:5000:0:-3979:1024:1 --flag 1:1 --flag 8:124 --life 200"
+
 # Room 219 as Claire with flag 8:119: two dogs eating (`Type` 5, `Routine_1` 0xC) beside the bodies; a shot from the door.
 # `Em20_Init` sets no clip for this `Type`: it plays clip 0 from the frame the work's memory held (`Move_cnt`), and the
 # eating clip blends from there, with the blood of the first mouthfuls on it. Slot 2's 13 is from before the warp, given
@@ -204,8 +223,7 @@ requires = ["zm*.life <= 0", "inv has 7:179"]
 expect = "match"
 record = "--rush 328 --warp 212:-11250:0:-25692:3024 --flag 4:83 --life 200 --give 2:7:200"
 
-# As Claire, the bowgun (0xC). The effects are compared by count and kind only: a stuck bolt's blood
-# hangs on the dog's part about 36 units from the original's (the bolt's place on the part, #862).
+# As Claire, the bowgun (0xC): a stuck bolt's blood hangs on the dog's part
 [[run]]
 name = "dog_212_bowgun"
 character = 1
@@ -216,7 +234,7 @@ ticks = 1600
 input = "dog_equip_shots.txt"
 input_shift = 344
 setup = { pos = [-11250, 0, -25692], angle = 3024, health = 200, rnd = 6114, camera = 0, flags = [[4, 83]], items = [[0, 3, 13], [1, 1, 1], [2, 12, 200]], equip = 3, enemy_dest = [[0, 16398, -3603], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,espn,espk,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,espn,espk,esp,fgstat"
 frames = [344, 1599]
 frame_stride = 8
 requires = ["zm*.life <= 0", "inv has c:137"]

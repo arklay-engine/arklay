@@ -44,3 +44,26 @@ frame_max_mean = 0.23
 requires = ["es[0] == 65", "spl[12] < 0", "es[5] == 3", "es[5] == 7", "die"]
 expect = "match"
 record = "--rush 328 --warp 216:-15500:0:-1500:0:3 --warp-from 217 --flag 1:1 --flag 1:3 --flag 3:33 --flag 4:89 --flag 8:124 --var 460:4 --life 200"
+
+# The same, on past the look for the way on 1236: the live dog is off every guide area, and its search starts from
+# row 255 of the room's table (`kara_rootck2`), which holds a link to area 1.
+# It ends with the game over, on the last tick before the title.
+[[run]]
+name = "dogs_ada_die_look_216"
+room = "216"
+player = 0
+character = 0
+sound = false
+setup_script = "dogs_ada_die_216.lua"
+input = "dogs_ada_die_216.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1256
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,msg,fgstat,pl,es,spl,spc,zm*,zd,die,dieview,espn,espk,esp"
+frames = [360, 1255]
+frame_stride = 8
+# 0.13 measured
+frame_max_mean = 0.23
+requires = ["es[0] == 65", "spl[12] < 0", "es[5] == 3", "es[5] == 7", "die"]
+expect = "match"
+record = "--rush 328 --warp 216:-15500:0:-1500:0:3 --warp-from 217 --flag 1:1 --flag 1:3 --flag 3:33 --flag 4:89 --flag 8:124 --var 460:4 --life 200"

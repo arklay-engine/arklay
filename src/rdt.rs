@@ -135,6 +135,7 @@ pub fn parse(data: &[u8], id: RoomId) -> Result<RoomState> {
         walk_zones,
         footstep_zones,
         guides: Vec::new(),
+        guides_past: Vec::new(),
         messages,
         effects,
         object_models,
