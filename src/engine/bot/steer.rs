@@ -420,7 +420,7 @@ pub(super) fn approach_point(goal: (i32, i32), face: (i32, i32), lead: i32) -> O
 fn unit(from: (i32, i32), to: (i32, i32)) -> Option<(f64, f64)> {
     let (dx, dz) = (f64::from(to.0 - from.0), f64::from(to.1 - from.1));
     let length = (dx * dx + dz * dz).sqrt();
-    (length >= 1.0).then(|| (dx / length, dz / length))
+    (length >= 1.0).then_some((dx / length, dz / length))
 }
 
 /// The avoidance margin straight ahead of a monster.
