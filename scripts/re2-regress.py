@@ -93,7 +93,8 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
         fields = run.get("fields", "")
         run["fields"] = fieldsets.get(fields, fields)
         unknown = [name for name in run["fields"].split(",") if name and not oracle.comparable(name)]
-        unknown += [entry[-1] for entry in run.get("ignore", []) if not oracle.comparable(str(entry[-1]))]
+        Ignored(run.get("ignore", []))
+        unknown += [entry[-1] for entry in run.get("ignore", []) if not oracle.comparable(ignored_field(str(entry[-1])))]
         if "late_fields" in run:
             late = run["late_fields"]
             if not (isinstance(late, list) and [type(value) for value in late] == [int, str] and late[1]):
@@ -108,7 +109,6 @@ def load_manifest(path: Path) -> tuple[dict, list[dict]]:
             unknown += [name for name in run["late_fields"][1].split(",") if not oracle.comparable(name)]
         if unknown:
             raise SystemExit(f"re2-regress: {run['name']}: the comparison has no field {', '.join(unknown)}")
-        ignore_pairs(run.get("ignore", []))
         stride = run.get("frame_stride", 1)
         if not isinstance(stride, int) or isinstance(stride, bool) or stride < 1:
             raise SystemExit(f"re2-regress: {run['name']}: frame_stride {stride!r} is not a whole number of 1 or more")
@@ -990,27 +990,59 @@ def missing_bank_fields(ref: list, offset: int, fields: str) -> list[str]:
     return [name for name in named if name not in present]
 
 
-def ignore_pairs(ignore) -> set:
-    """The (reference tick, field) pairs a run's `ignore` list names. An entry is [tick, field], or
-    [first, last, field] for a run of ticks; a range that ends before it starts is a manifest error."""
-    pairs = set()
-    for entry in ignore:
-        if len(entry) not in (2, 3):
-            raise SystemExit(f"re2-regress: ignore entry {entry} is not [tick, field] or [first, last, field]")
-        first, last = entry[0], entry[-2]
-        if last < first:
-            raise SystemExit(f"re2-regress: ignore entry {entry} ends before it starts")
-        pairs.update((tick, entry[-1]) for tick in range(first, last + 1))
-    return pairs
+IGNORED_FIELD = re.compile(r"(?P<field>[^\[\]*]+)(?:\[(?P<columns>\d+(?:,\d+)*)\])?")
 
 
-def drop_ignored(rows, skip: set) -> tuple[list, int]:
-    """The differing ticks left once the ignored pairs are dropped, and how many ticks had an ignored
+def ignored_field(name: str) -> str:
+    """The field an `ignore` entry's name is about: `spl` for `spl` and for `spl[5,6]`."""
+    return name.partition("[")[0]
+
+
+class Ignored:
+    """What a run's `ignore` list names. An entry is [tick, field], or [first, last, field] for a run of ticks; a
+    range that ends before it starts is a manifest error. A field followed by columns, `spl[5,6]`, leaves out those
+    of its comma-separated values alone, counted from 0 as the runner prints the row: the others are compared."""
+
+    def __init__(self, ignore):
+        self.whole: set = set()
+        self.columns: dict[tuple, frozenset] = {}
+        for entry in ignore:
+            if len(entry) not in (2, 3) or any(type(tick) is not int for tick in entry[:-1]):
+                raise SystemExit(f"re2-regress: ignore entry {entry} is not [tick, field] or [first, last, field]")
+            first, last = entry[0], entry[-2]
+            if last < first:
+                raise SystemExit(f"re2-regress: ignore entry {entry} ends before it starts")
+            name = IGNORED_FIELD.fullmatch(str(entry[-1]))
+            if name is None:
+                raise SystemExit(f"re2-regress: ignore entry {entry}: {entry[-1]!r} is not a field or field[column,...] (one field: no *)")
+            keys = ((tick, name["field"]) for tick in range(first, last + 1))
+            if name["columns"] is None:
+                self.whole.update(keys)
+                continue
+            columns = frozenset(int(column) for column in name["columns"].split(","))
+            for key in keys:
+                self.columns[key] = self.columns.get(key, frozenset()) | columns
+
+    def covers(self, tick: int, difference) -> bool:
+        """Whether `difference`, (field, reference's value, arklay's), is all accounted for on that reference tick."""
+        field, ref, ark = difference
+        if (tick, field) in self.whole:
+            return True
+        columns = self.columns.get((tick, field))
+        # A side with no row (`absent`, `-` or empty) differs as a whole, not in a column.
+        if columns is None or not {"absent", "-", ""}.isdisjoint((ref, ark)):
+            return False
+        ours, theirs = ref.split(","), ark.split(",")
+        return len(ours) == len(theirs) and all(a == b or n in columns for n, (a, b) in enumerate(zip(ours, theirs)))
+
+
+def drop_ignored(rows, skip: Ignored) -> tuple[list, int]:
+    """The differing ticks left once the ignored differences are dropped, and how many ticks had an ignored
     field that actually differed (a tick in an ignored range that matched is not counted)."""
     divergent = []
     ignored = 0
     for row in rows:
-        kept = [d for d in row["differences"] if (row["ref_t"], d[0]) not in skip]
+        kept = [d for d in row["differences"] if not skip.covers(row["ref_t"], d)]
         if len(kept) < len(row["differences"]):
             ignored += 1
         if kept:
@@ -1020,8 +1052,7 @@ def drop_ignored(rows, skip: set) -> tuple[list, int]:
 
 class TraceJudge:
     """`oracle.compare_pair` and `drop_ignored` fed one arklay tick at a time: the comparison from reference tick
-    `offset` (arklay's `ark_offset`), leaving out the (reference tick, field) pairs the manifest says differ for a
-    known reason. The live comparison that stops a run early and the one of a finished trace are this one."""
+    `offset` (arklay's `ark_offset`), leaving out what the manifest says differs for a known reason. The live comparison that stops a run early and the one of a finished trace are this one."""
 
     def __init__(self, ref: list, offset: int, fields: str, ignore=(), ark_offset: int = 0, late=None):
         self.ref, self.offset, self.ark_offset = ref, offset, ark_offset
@@ -1029,7 +1060,7 @@ class TraceJudge:
         # `late_fields`: [tick, fields], what is compared instead from that reference tick on.
         self.late_from, late_fields = late or (None, "")
         self.late_names = late_fields.split(",")
-        self.skip = ignore_pairs(ignore)
+        self.skip = Ignored(ignore)
         self.missing = missing_bank_fields(ref, offset, fields)
         self.seen = self.length = self.divergent = self.ignored = 0
         self.first = None  # (reference tick, kept differences) of the first tick that differs
@@ -1052,7 +1083,7 @@ class TraceJudge:
             for key in sorted(set(ours) | set(theirs))
             if ours.get(key, "absent") != theirs.get(key, "absent")
         ]
-        kept = [d for d in differences if (left.t, d[0]) not in self.skip]
+        kept = [d for d in differences if not self.skip.covers(left.t, d)]
         if len(kept) < len(differences):
             self.ignored += 1
         if kept:
@@ -1681,16 +1712,32 @@ def self_test() -> int:
         {"ref_t": 6, "differences": [("fgroom", "1", "2"), ("inv", "a", "b")]},
         {"ref_t": 9, "differences": [("fl", "0", "1")]},
     ]
-    divergent, ignored = drop_ignored(rows, ignore_pairs([[0, 100, "fgroom"], [9, "inv"]]))
+    divergent, ignored = drop_ignored(rows, Ignored([[0, 100, "fgroom"], [9, "inv"]]))
     if ignored != 2 or divergent != [(6, [("inv", "a", "b")]), (9, [("fl", "0", "1")])]:
         print(f"re2-regress self-test FAILED: ignore gave {divergent} {ignored}", file=sys.stderr)
         return 1
-    try:
-        ignore_pairs([[20, 10, "fgroom"]])
-        print("re2-regress self-test FAILED: a backwards ignore range was accepted", file=sys.stderr)
+    for entry in ([], [20, 10, "fgroom"], [True, "spl"], [20, "spl[]"], [20, "spl[1"], [20, "spl[a]"], [20, "zm*[13]"]):
+        try:
+            Ignored([entry])
+        except SystemExit:
+            continue
+        print(f"re2-regress self-test FAILED: the ignore entry {entry} was accepted", file=sys.stderr)
         return 1
-    except SystemExit:
-        pass
+    # A column's entry: the row's other columns are still compared, two entries of a tick add up, and a row that is
+    # missing or of another length isn't covered.
+    columns = Ignored([[5, 8, "spl[1]"], [6, "spl[2]"]])
+    for tick, ref, ark, want in (
+        (5, "a,1,2", "a,9,2", True), (5, "a,1,2", "a,1,9", False), (5, "a,1,2", "b,9,2", False), (6, "a,1,2", "a,8,9", True),
+        (9, "a,1,2", "a,9,2", False), (5, "a,1,2", "absent", False), (5, "a,1,2", "a,9,2,3", False),
+    ):
+        if columns.covers(tick, ("spl", ref, ark)) != want or columns.covers(tick, ("zm0", ref, ark)):
+            print(f"re2-regress self-test FAILED: columns {tick} {ref} {ark}", file=sys.stderr)
+            return 1
+    # A row that one side doesn't have isn't covered by its first column.
+    first = Ignored([[5, "espk[0]"]])
+    if not first.covers(5, ("espk", "3", "4")) or any(first.covers(5, ("espk", *pair)) for pair in (("-", "absent"), ("", "4"), ("3", "-"))):
+        print("re2-regress self-test FAILED: a column covers a missing row", file=sys.stderr)
+        return 1
     starts = [comparison_start({"ticks": 3000, **extra}) for extra in ({}, {"compare_from": 1818})]
     bad = [comparison_start({"ticks": 3000, "compare_from": at})[1] for at in (343, 3000, 4000)]
     bad.append(comparison_start({"ticks": 3000, "compare_from": 1818, "ignore": [[400, 1817, "rng"]]})[1])
@@ -2397,7 +2444,7 @@ def self_test_fail_fast() -> str | None:
         for ignore in ([], [[16, "p.x"]], [[10, 29, "p.x"]]):
             got = compare_traces(ref, ark, 12, "room,p.x,p.hp", ignore, 2)
             pair = oracle.compare_pair(parsed_ref, parsed_ark, 12, 2, 10**9, 0, ["room", "p.x", "p.hp"])
-            divergent, ignored = drop_ignored(pair["first_divergences"], ignore_pairs(ignore))
+            divergent, ignored = drop_ignored(pair["first_divergences"], Ignored(ignore))
             want = (pair["length"], pair["length"] - len(divergent), divergent[0][0] if divergent else None, ignored)
             if (got["ticks"], got["matched"], got["tick"], got["ignored"]) != want:
                 return f"TraceJudge with ignore {ignore} gave {got}, compare_pair {want}"

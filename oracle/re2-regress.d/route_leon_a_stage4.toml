@@ -127,8 +127,9 @@ ignore = [
     [120501, 121246, "spe"],
     # 508: zombie 3's `Dest`, which it turns to until it sees Leon, and Ada's last word (`esspd`); her place on it follows (`spe`)
     [156570, 156573, "zd"], [156572, 156918, "zm3"], [156570, 156605, "esspd"],
-    # and her first follow point, whose kind is the state word (`+0x21C`) her work held (#987): the player's own place for one tick
-    [156570, "spl"],
+    # and her first follow point, whose kind is the state word (`+0x21C`) her work held (#987): the player's own place for one
+    # tick, where arklay has the point beside him; the distance to it and `Dest` go with it
+    [156570, "spl[1,2,4,10,11]"],
     [156579, "spe"], [156651, "spe"], [156720, "spe"], [156722, 156724, "spe"], [156729, "spe"], [156756, "spe"],
     [156762, 156763, "spe"], [156765, "spe"], [156772, "spe"], [156787, "spe"], [156802, "spe"],
     [156811, 156812, "spe"], [156820, "spe"], [156827, "spe"], [156840, "spe"], [156847, "spe"], [156850, "spe"],
@@ -139,13 +140,12 @@ ignore = [
     [180340, 180341, "zm6"], [180340, 180341, "zm7"], [180340, 180341, "zm8"],
     [172596, 173826, "spe"], [173828, 174048, "spe"], [179344, 180338, "spe"], [180340, 181233, "spe"],
     [192118, 192421, "spe"], [192968, 193285, "spe"],
-    # 608, 60D and 611: `Life` of the power unit and the arm, which their inits don't set ("The lab's power unit", "Room 60D's arm");
-    # the rest of their rows is compared by the runs of em3f.toml and em3e.toml
-    [167866, 168184, "zm0"], [168511, 171636, "zm0"], [171930, 172594, "zm0"], [181235, 181544, "zm0"],
-    [186987, 192116, "zm0"],
-    # 30B, while the player is Ada: Leon's distance, wall turn and touch count (`+0x220`, `+0x224`, `+0x22A`), which nothing sets
-    # there: they keep one value from his placing to the end of the visit, where arklay has 0
-    [75835, 77689, "spl"],
+    # 608, 60D and 611: `Life` of the power unit and the arm, which their inits don't set ("The lab's power unit", "Room 60D's arm")
+    [167866, 168184, "zm0[13]"], [168511, 171636, "zm0[13]"], [171930, 172594, "zm0[13]"], [181235, 181544, "zm0[13]"],
+    [186987, 192116, "zm0[13]"],
+    # 30B, while the player is Ada: Leon's wall turn, its count and the wait count (`+0x220`, `+0x224`, `+0x22A`), which nothing
+    # sets there: they keep one value from his placing to the end of the visit, where arklay has 0
+    [75835, 77688, "spl[5,6,7]"],
     # 611: `se_on` on slot 3, which no enemy of the room has filled ("Sound effects")
     [188391, "snd"], [189151, "snd"], [189730, "snd"],
 ]
