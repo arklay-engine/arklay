@@ -955,7 +955,8 @@ def voice_option(voice: list[int]) -> str:
 
 
 def voice_ticks(trace: Path) -> list[int]:
-    """How long each voice line held `fg_status`'s voice bit (flag 1:26, `0x20`) in the recording, in order.
+    """How long each voice line of play held `fg_status`'s voice bit (flag 1:26, `0x20`) in the recording, in order. The
+    prologue's narration (`pro` is set) comes before the game that takes the lengths.
 
     With `--sound` the original ends a line by DirectSound's clock, so a line's length in ticks follows the
     recording's pace (`oracle/re2-deviations.md`, "Voice lines"); a run with `voice_from_ref` hands arklay these."""
@@ -967,7 +968,7 @@ def voice_ticks(trace: Path) -> list[int]:
             status = re.search(r" fgstat=([0-9a-f]+)", line)
             if not tick or not status:
                 continue
-            on = int(status.group(1), 16) & 0x20 != 0
+            on = int(status.group(1), 16) & 0x20 != 0 and (" pro=" not in line or " pro=- " in line)
             if on and start is None:
                 start = int(tick.group(1))
             elif not on and start is not None:
@@ -2983,7 +2984,7 @@ def self_test_title_voice() -> str | None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         trace = root / "ref.trace"
-        trace.write_text("t=0 fgstat=00000000\nt=1 fgstat=00000020\nt=3 fgstat=00000000\n"
+        trace.write_text("t=0 fgstat=00000020 pro=1,0 prs=-\nt=1 fgstat=00000020 pro=- prs=-\nt=3 fgstat=00000000\n"
                          "t=5 fgstat=00000020\nt=9 fgstat=00000010\n")
         voice = voice_ticks(trace)
         if voice != [2, 4]:
@@ -3007,7 +3008,8 @@ def self_test_title_voice() -> str | None:
 
 def self_test_voice_ticks() -> str | None:
     """`record --voice-ticks`: the state `Xa_control` goes by is written so that each line holds for its ticks, whether
-    its sound is over sooner or later, and the lines past the file's end go by the sound."""
+    its sound is over sooner or later, and the lines past the file's end go by the sound, but in a rushed record, which
+    needs a length for each."""
     recorder = load_recorder()
 
     class Game:
@@ -3036,8 +3038,8 @@ def self_test_voice_ticks() -> str | None:
             if tick in self.lines:
                 self.state, self.voice, self.over = 1, True, tick + self.lines[tick]
 
-    def held(lines, path):
-        game, voice, up = Game(lines), recorder.VoiceTicks(path), []
+    def held(lines, path, rushed=False):
+        game, voice, up = Game(lines), recorder.VoiceTicks(path, rushed), []
         for tick in range(100):
             game.tick(tick)
             up.append(game.voice)
@@ -3051,6 +3053,13 @@ def self_test_voice_ticks() -> str | None:
         lines = [(3, 20), (30, 4), (50, 9), (70, 9)]
         if (alone := held(lines, None)) != [21, 5, 10, 10] or (got := held(lines, str(file))) != [7, 12, 2, 10]:
             return f"voice_ticks: the lines hold for {alone} ticks by the sound and {got} by the file"
+        if (got := held(lines[:3], str(file), True)) != [7, 12, 2]:
+            return f"voice_ticks: a rushed record's lines hold for {got}"
+        try:
+            held(lines, str(file), True)
+            return "voice_ticks: a rushed record takes a line with no length"
+        except SystemExit:
+            pass
         for text in ("", "7\n1\n"):
             file.write_text(text)
             try:
@@ -3058,13 +3067,13 @@ def self_test_voice_ticks() -> str | None:
                 return f"voice_ticks: a file of {text!r} is taken"
             except SystemExit:
                 pass
-        for more in ([], ["--sound", "--boot"]):
+        for more, word in (([], "--voice-ticks"), (["--boot"], "--voice-ticks"), (["--sound", "--rush", "2", "--pace", "x"], "--pace")):
             try:
                 command = ["record", "--ticks", "2", "--trace", str(Path(folder) / "x"), "--voice-ticks", "x"]
                 recorder.record_command(recorder.build_parser().parse_args(command + more))
                 return f"voice_ticks: a record with {more} takes it"
             except SystemExit as refused:
-                if "--voice-ticks" not in str(refused):
+                if word not in str(refused):
                     return f"voice_ticks: a record with {more} is refused with {refused}"
     return None
 
