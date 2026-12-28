@@ -371,7 +371,13 @@ pub fn volume_millibels(volume: i32) -> i32 {
 
 /// The mixer gain of an SE volume (0-127).
 pub fn volume_gain(volume: u8) -> f32 {
-    crate::sfx::volume_gain(volume_millibels(i32::from(volume)))
+    scaled_gain(volume, 100)
+}
+
+/// [`volume_gain`] under a volume setting of `percent`: `SsSetVol` scales the
+/// level by `Bgm_vol` or `Sfx_vol` ahead of its curve.
+pub fn scaled_gain(volume: u8, percent: i32) -> f32 {
+    crate::sfx::volume_gain(volume_millibels(i32::from(volume) * percent / 100))
 }
 
 /// A `Snd_se_on` sound id: the bank kind in the high byte, the slot in the

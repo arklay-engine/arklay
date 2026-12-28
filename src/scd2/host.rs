@@ -315,6 +315,9 @@ pub struct Re2State {
     pub music_stepped: bool,
     /// Its `Cd_system_control`, as [`Self::music_stepped`].
     pub voice_stepped: bool,
+    /// The frame is one of ARRANGE MODE's pause, which `Psx_main` returns
+    /// from ahead of both: only what plays by the clock goes on.
+    pub paused_frame: bool,
     /// How many of play's 30ths of a second have passed since the last frame,
     /// for what plays by the clock (a voice's line, a track): 1, 2 after a
     /// slowed frame ([`Self::slow_frames`]), and 0 on the first of the two
@@ -717,6 +720,28 @@ pub struct VoiceLine {
     /// The bit came down on this tick. `Xa_control` runs after the tasks, so
     /// `Die` sees it up until the next.
     pub ended: bool,
+}
+
+impl VoiceLine {
+    /// `Xa_control`'s steps from the frame that finds the line's buffer
+    /// stopped: that one, and the next, which takes the bit down.
+    const LAST_STEPS: u32 = 2;
+
+    /// The line's buffer plays on for `steps` with no `Xa_control` to find it
+    /// over.
+    pub fn play_on(&mut self, steps: u32) {
+        if self.ticks > Self::LAST_STEPS {
+            self.ticks = self.ticks.saturating_sub(steps).max(Self::LAST_STEPS);
+        }
+    }
+
+    /// `SsStopAll` has stopped the line's buffer: the next `Xa_control` finds
+    /// it over. A recording's own count has the stop in it.
+    pub fn stop_buffer(&mut self) {
+        if !self.frames {
+            self.ticks = self.ticks.min(Self::LAST_STEPS);
+        }
+    }
 }
 
 /// The enemy slots' characters. A save doesn't hold them: the room's scripts
@@ -1380,6 +1405,7 @@ impl Default for Re2State {
             buffer_swapped: false,
             music_stepped: false,
             voice_stepped: false,
+            paused_frame: false,
             clock_steps: 1,
             sound: false,
             play_clock: false,
@@ -2986,13 +3012,11 @@ impl Re2State {
     }
 
     /// What `SsSetVol` (`0x434AB0`) makes of an effect's level `volume`
-    /// under the scripts' `se_vol`, up to 0x7F: the run's own volume isn't
-    /// in it, since the mixer's effects volume applies that, by its own
-    /// curve and not `SsSetVol`'s. The level is
+    /// under [`Self::sfx_vol`], up to 0x7F, ahead of the curve. The level is
     /// scaled before it is held to 0x7F, so one from a stray tone
     /// ([`crate::se2::unplaced_level`]) stays at full.
     pub fn se_vol_level(&self, volume: u16) -> u8 {
-        (u32::from(volume) * u32::from(self.se_vol.now) / 100).min(0x7f) as u8
+        (u32::from(volume) * u32::from(self.sfx_vol()) / 100).min(0x7f) as u8
     }
 
     /// `Set_room`'s case 0 (`0x4DE931`), on every room load, ahead of the
@@ -9072,11 +9096,11 @@ mod tests {
         exec(&mut game, "se_vol", &[40]);
         assert_eq!(game.re2.sfx_vol(), 20);
         assert_eq!(game.re2.volumes, Some([90, 50]));
-        assert_eq!(game.re2.se_vol_level(100), 40, "of what the run's gives");
+        assert_eq!(game.re2.se_vol_level(100), 20, "40% of the run's 50%");
         // The player's setting moves under it.
         game.re2.volumes = Some([90, 10]);
         assert_eq!(game.re2.sfx_vol(), 4);
-        assert_eq!(game.re2.se_vol_level(100), 40);
+        assert_eq!(game.re2.se_vol_level(100), 4);
         game.re2.volumes = Some([90, 50]);
         exec(&mut game, "se_vol", &[40]);
         assert_eq!(game.re2.sfx_vol(), 50);

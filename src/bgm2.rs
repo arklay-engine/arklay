@@ -865,6 +865,15 @@ impl Music {
         self.tick_frame(1);
     }
 
+    /// The buffers play for `steps` of play's ticks, by the clock.
+    pub fn play_on(&mut self, steps: u8) {
+        for sequence in &mut self.sequences {
+            if let Some(since) = sequence.since.as_mut() {
+                *since = since.saturating_add(u32::from(steps));
+            }
+        }
+    }
+
     /// One frame of `Snd_se_call`'s fades, which count frames at any rate.
     /// The buffers play by the clock, `steps` of play's ticks in this frame
     /// ([`crate::scd2::host::Re2State::frame_steps`]).

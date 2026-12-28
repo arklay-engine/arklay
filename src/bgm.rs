@@ -721,7 +721,7 @@ fn apply_re2_levels(mixer: &mut Mixer, game: &GameState) {
     let quieter = origin.stage == 1 && origin.room == 0x15;
     for (index, channel) in game.re2.music.channels.iter().enumerate() {
         let volume = channel.volume.saturating_sub(if quieter { 0xf } else { 0 });
-        mixer.set_bgm_channel_volume(index, crate::se2::volume_gain(volume));
+        mixer.set_bgm_channel_level(index, volume, 1.0);
         mixer.set_bgm_channel_pan(index, sfx::pan_from_raw(i32::from(channel.pan) * 0x17));
     }
 }
