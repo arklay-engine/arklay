@@ -530,7 +530,7 @@ fn the_boot_shows_the_warning_then_asks_for_the_titles_film() {
                 "tick {tick}"
             );
             assert_ne!(background, title, "tick {tick}");
-            let bank = cx.cues.borrow().contains(&UiCue::CoreBank(0x10));
+            let bank = cx.cues.borrow().contains(&UiCue::CoreBank(0x11));
             assert_eq!(bank, tick == 35, "tick {tick}");
             match result {
                 ScreenResult::Continue => assert!(tick < 188),
@@ -1032,7 +1032,7 @@ fn the_4th_survivors_exit_goes_back_to_the_title_from_black() {
         ticks += 1;
         assert!(ticks < 20);
     }
-    assert!(cx.cues.borrow().contains(&UiCue::CoreBank(0x10)));
+    assert!(cx.cues.borrow().contains(&UiCue::CoreBank(0x11)));
     // `Title_init`'s branch from black.
     run(&mut screen, &cx, UiInput::default(), 1);
     assert_eq!(screen.value("ti_disp"), 1);
@@ -1593,7 +1593,7 @@ fn extreme_battles_exit_goes_back_to_the_title_from_black() {
     cx.cues.borrow_mut().clear();
     run(&mut screen, &cx, UiInput::default(), 1);
     assert_eq!(screen.value("ti_mv"), 1);
-    assert_eq!(*cx.cues.borrow(), [UiCue::CoreBank(0x10)]);
+    assert_eq!(*cx.cues.borrow(), [UiCue::CoreBank(0x11)]);
     assert_eq!(screen.value("ti_fgsys") & 0x0100_0000, 0);
     assert_eq!(screen.value("ti_fgstatus"), 0);
     let _ = std::fs::remove_dir_all(&dir);
@@ -4114,7 +4114,7 @@ fn the_title_after_a_demo_starts_from_the_logo() {
         assert_eq!(screen.value("ti_fade_mode"), 2);
         screen.update(&cx, UiInput::default());
         assert_eq!(ti(&screen)[..4], [0, 3, 1, 5]);
-        assert!(cx.cues.borrow().contains(&UiCue::CoreBank(0x10)));
+        assert!(cx.cues.borrow().contains(&UiCue::CoreBank(0x11)));
         assert_eq!(backgrounds(&screen).0, None, "black");
         run(&mut screen, &cx, UiInput::default(), 119);
         assert_eq!(ti(&screen)[..4], [0, 3, 1, 5], "the logo's sleep");

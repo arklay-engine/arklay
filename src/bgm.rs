@@ -690,6 +690,7 @@ fn apply_re2_music(mixer: &mut Mixer, game: &mut GameState, cache: &mut BgmCache
             if let Some(wav) = channel.track.and_then(|track| cache.load(pack, track)) {
                 mixer.load_bgm_channel(index, wav, true);
                 mixer.set_bgm_channel_summed(index, channel.mono);
+                mixer.set_bgm_channel_cut(index, channel.cut);
                 mixer.set_bgm_channel_kind(
                     index,
                     if index < BGM_CHANNELS {

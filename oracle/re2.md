@@ -875,6 +875,11 @@ mode). With those off, `patches` shows no changes to `Pl_move`, the weapon
 routines or `Game_loop`. What remains in the player, door, room and enemy code is
 calls redirected for loading files, drawing and sound.
 
+Two of the sound redirections change what plays, so the executable's own code isn't what the recordings hold there. `ddraw.dll` writes both as it loads (`0x100890E0` to `0x1008916B`, seen by comparing the running game's code with the file):
+
+- `Snd_bgm_sub` (`0x4ED050`) starts a sub silent but in rooms 100 and 104 (`Bgm_ck_room`). The DLL replaces the first of those two tests (`0x4ED205`) with its own (`0x10080D40`), which is true in every room but those of a list: 101, 10A, 114, 20C, 20E, 211, 300, 303, 400, 404, 407, 40A and 505 (`0x102C89B4`), or an install's `sbgm_disable.xml`. So rooms 103 and 107 have their rain (`sub05` at 0x6E) from the door, with no script's word.
+- The title's four `Snd_load_core(0x10)` calls load 0x11 unless `JapaneseEnable` is on: another voice says the game's title (`title_menu`'s recording holds `core17`'s at full level).
+
 ## The display
 
 The recordings' `config.ini` keeps the install's display settings: `DisplayMode = 640x480`, `DriverMode = Direct3D HAL` and `GraphicTextureInterpolation = 1`. Under Wine that device is wined3d on Mesa's llvmpipe (the recorder's Xvfb has no GPU), and the recorder captures the 640 x 480 picture, which the runner boxes down to 320 x 240 (`frame_error`). The background is the 320 x 240 picture doubled; the 3D scene is drawn on top at 640 x 480.

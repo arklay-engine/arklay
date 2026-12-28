@@ -175,8 +175,11 @@ const FOLLOW_BODY_HEIGHT: i32 = 900;
 const TICK_MS: f64 = 1000.0 / 30.0;
 /// RE1's Plant 42 entity id.
 const PLANT42_ID: u8 = 0x08;
-/// The core bank RE 2's title loads (`Title`'s `Snd_load_core(0x10)`).
-const TITLE_CORE_BANK: u8 = 0x10;
+/// The core bank RE 2's title loads, whose voice says the game's title
+/// (`Title`'s `Snd_load_core`). The executable's id is `0x10`, the Japanese
+/// game's voice; Classic REbirth makes it `0x11` in all four calls unless
+/// `JapaneseEnable` is on.
+const TITLE_CORE_BANK: u8 = 0x11;
 /// The volume `Snd_se_on` gives a core sound on the title (`0x4EDA1E`).
 const TITLE_CORE_VOLUME: u8 = 0x6E;
 
@@ -6660,6 +6663,7 @@ impl GameSession {
         };
         for (index, channel) in self.game.re2.music.channels.iter().enumerate() {
             mixer.set_bgm_channel_summed(index, channel.mono);
+            mixer.set_bgm_channel_cut(index, channel.cut);
         }
         let groups: [&[usize]; 3] = [&[0, 1, 2], &[3], &[4]];
         for (sequence, channels) in groups.into_iter().enumerate() {
@@ -13563,7 +13567,7 @@ struct App {
     /// One-shot cache for the UI cue sounds (`se/cursor.wav`, ...).
     ui_sfx_cache: SfxCache,
     /// RE 2's sound banks for the screens outside play: the title's core
-    /// bank (`Snd_load_core(0x10)`), loaded on its first cue.
+    /// bank (`Snd_load_core(0x11)`), loaded on its first cue.
     ui_banks: Option<crate::se2::Banks>,
     /// The screens' core-bank cues since the trace last took them, as
     /// `(kind, slot, volume, pan)`, the trace's `snd` field.
@@ -14037,6 +14041,8 @@ impl App {
                             mixer.load_bgm_channel(channel, wav, true);
                             let mono = one_speaker || crate::bgm2::main_mono(id, channel);
                             mixer.set_bgm_channel_summed(channel, mono);
+                            let cut = crate::bgm2::main_cut(id, channel);
+                            mixer.set_bgm_channel_cut(channel, cut);
                             mixer.set_bgm_channel_kind(channel, crate::music::TrackKind::Music);
                             mixer.set_bgm_channel_level(channel, SCREEN_MUSIC_LEVEL, 1.0);
                             mixer.restart_bgm_channel(channel);
@@ -20636,12 +20642,13 @@ impl Re2Sounds {
         }
     }
 
-    /// `scenario` picks the room's folder; `player`, `pPl.Id`, the core
-    /// bank (`Snd_load_core`).
+    /// `origin` is the room `id` was made from in a generated game, whose bank
+    /// and footsteps it has. `scenario` picks the room's folder; `player`,
+    /// `pPl.Id`, the core bank (`Snd_load_core`).
     fn load(
         &mut self,
         pack: &Pack,
-        id: RoomId,
+        (id, origin): (RoomId, RoomId),
         scenario: u8,
         player: u8,
         weapon: u8,
@@ -20665,7 +20672,7 @@ impl Re2Sounds {
             door2::vab::Vab::parse(&vab).ok()
         });
         self.banks
-            .load_room(pack, id.re2_stage().saturating_sub(1), id.room, edh);
+            .load_room(pack, origin.re2_stage().saturating_sub(1), origin.room, edh);
         self.banks.load_core(pack, player);
         // `Snd_load_arms`: bare hands use the first bank.
         self.banks.load_arms(pack, weapon.max(1));
@@ -20744,7 +20751,7 @@ fn play_re2_sounds(
     let before = sounds.loaded;
     sounds.load(
         pack,
-        game.id,
+        (game.id, game.origins.of(game.id)),
         character,
         game.re2.pl_id,
         game.re2_weapon().id,
@@ -34631,6 +34638,30 @@ mod tests {
         assert_eq!(door_words(&take_door(true, left)), left);
     }
 
+    /// A generated game's copy of a room has its origin's sounds and steps,
+    /// for the banks are named by the original's rooms.
+    #[test]
+    fn re2_a_copied_room_has_its_origins_bank() {
+        use crate::se2::{Kind, bank_dir, room_bank, slot_stem};
+        let origin = RoomId::parse("2000").unwrap();
+        let copy = RoomId {
+            stage: 9,
+            room: 0x40,
+            ..origin
+        };
+        let own = slot_stem(
+            &bank_dir("room", &room_bank(origin.re2_stage(), origin.room)),
+            0,
+        );
+        let mut writer = PackWriter::new();
+        let wav = b"RIFF\x04\0\0\0WAVE".to_vec();
+        writer.add(&format!("{own}.wav"), wav).unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let mut sounds = Re2Sounds::default();
+        sounds.load(&pack, (copy, origin), 0, 0, 1, None);
+        assert_eq!(sounds.banks.stem(Kind::Room, 0), Some(own.as_str()));
+    }
+
     /// A room whose enemies have no bank leaves the last one's table in
     /// force ([`crate::se2::Banks::release_enemy`]).
     #[test]
@@ -34638,7 +34669,8 @@ mod tests {
         let pack = crate::se2::tests::one_slot_enemy_bank();
         let mut sounds = Re2Sounds::default();
         let mut enter = |room: &str, enemy| {
-            sounds.load(&pack, RoomId::parse(room).unwrap(), 0, 0, 1, enemy);
+            let id = RoomId::parse(room).unwrap();
+            sounds.load(&pack, (id, id), 0, 0, 1, enemy);
             [1, 0xB].map(|slot| sounds.banks.volume(crate::se2::Kind::Enemy, slot))
         };
         assert_eq!(enter("1100", Some(0x2E)), [Some(64), None]);
@@ -44470,7 +44502,7 @@ proc main_00 { evt_end(0); }",
             let mut bank: DoorBank = std::array::from_fn(|_| None);
             bank[0] = banked.then(|| audio::parse_wav(&wav).unwrap());
             let mut music = Some(Mixer::capture());
-            let mut re2 = GameState::default().re2;
+            let mut re2 = game::GameState::default().re2;
             re2.mono = mono;
             re2.volumes = Some([100, effects]);
             play_door_animation_sfx(

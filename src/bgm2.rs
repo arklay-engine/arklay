@@ -160,6 +160,27 @@ impl RoomMusic {
     }
 }
 
+/// The rooms, by stage from 1 and room, whose subs start silent, as their
+/// scripts raise them. The executable's `Snd_bgm_sub` starts every sub silent
+/// but in rooms 100 and 104 (`Bgm_ck_room`); Classic REbirth calls a test of
+/// its own there (`0x4ED205`), which finds the room in this list (the DLL's
+/// `0x102C89B4`, for an install with no `sbgm_disable.xml`).
+const SILENT_SUB_ROOMS: [(u8, u8); 13] = [
+    (1, 0x01),
+    (1, 0x0a),
+    (1, 0x14),
+    (2, 0x0c),
+    (2, 0x0e),
+    (2, 0x11),
+    (3, 0x00),
+    (3, 0x03),
+    (4, 0x00),
+    (4, 0x04),
+    (4, 0x07),
+    (4, 0x0a),
+    (5, 0x05),
+];
+
 /// The channels `Music` drives: the main's three, then the sub's two.
 pub const CHANNELS: usize = 3 + SUB_CHANNELS;
 /// The sequences `Seq_ctr` tracks: the main, and each sub channel.
@@ -202,6 +223,8 @@ pub struct Channel {
     pub track: Option<u16>,
     /// It is loaded in one channel, its file's two added ([`main_mono`]).
     pub mono: bool,
+    /// It is loaded at 11025 Hz and 8 bits too ([`main_cut`]).
+    pub cut: bool,
     /// `track` changed and wants loading.
     pub load: bool,
     /// `SsPlay`, with its loop flag: it starts a stopped channel and leaves a
@@ -456,6 +479,7 @@ impl Music {
         // whatever the main.
         for channel in &mut self.channels {
             channel.mono = self.one_speaker;
+            channel.cut = false;
         }
         // `SsInit2` calls it only when a main or sub bank is named.
         if !self.sequences.iter().any(|state| state.loaded) {
@@ -488,6 +512,7 @@ impl Music {
         self.channels[index] = Channel {
             track: track.and_then(crate::convert_re2::bgm_track),
             mono: false,
+            cut: false,
             load: true,
             play: None,
             stop: true,
@@ -512,6 +537,7 @@ impl Music {
             let audible = main_audible(id, index) || system & SYSTEM_ALL_AUDIBLE != 0;
             self.load(index, track, if audible { base } else { 0 });
             self.channels[index].mono = main_mono(id, index);
+            self.channels[index].cut = main_cut(id, index);
         }
         let sequence = &mut self.sequences[0];
         sequence.state = 0;
@@ -522,7 +548,7 @@ impl Music {
     }
 
     /// `Snd_bgm_sub`: the room's sub replaces what's loaded. Its channels start
-    /// silent, but in two rooms of the first stage. Like [`Music::load_main`]
+    /// at their sequences' volumes but in [`SILENT_SUB_ROOMS`]. Like [`Music::load_main`]
     /// it succeeds when the id's `.BGM` bank loads ([`sub_bank`]).
     fn load_sub(&mut self, word: u8, place: Place) -> bool {
         let bank = word != 0xff && sub_bank(word & 0x3f);
@@ -531,7 +557,7 @@ impl Music {
         } else {
             [None; SUB_CHANNELS]
         };
-        let audible = place.stage == 0 && matches!(place.room, 0 | 4);
+        let audible = sub_audible(place);
         for (channel, &track) in tracks.iter().enumerate() {
             let base = self.sequences[1 + channel].volume;
             self.load(3 + channel, track, if audible { base } else { 0 });
@@ -677,8 +703,8 @@ impl Music {
     /// `Snd_bgm_sub` with a table word of its own (the word's second byte,
     /// `id`) and `Seq_ctr[1]` and `[2]` at 0 with holds of 0 and volumes of 100, as a
     /// scenario B's results play the credits: the subs stop and go, and sub
-    /// `id` loads, audible in rooms 0 and 4 of the first stage
-    /// (`Bgm_ck_room`).
+    /// `id` loads, audible by the room the game ended in
+    /// ([`sub_audible`]).
     pub fn play_sub(&mut self, id: u8, place: Place) {
         if place.system & SYSTEM_NO_MUSIC != 0 {
             return;
@@ -1088,6 +1114,20 @@ pub fn main_mono(id: u8, channel: usize) -> bool {
         .is_some_and(|name| MONO.contains(name))
 }
 
+/// Whether `SsLoadBanks` loads main id `id`'s `channel` at 11025 Hz and 8 bits
+/// too: `SsLoadHack` (`0x436420`) names three of [`main_mono`]'s. It names
+/// subs as well (`sub14`, `33` and `34`), but the loader's sub half only keeps
+/// the rate and depth and puts them back. Room 617's recording has `main12`
+/// so: next to its low end it holds half of the file at 5.2 kHz, a tenth at 8
+/// and none at 10.
+pub fn main_cut(id: u8, channel: usize) -> bool {
+    const CUT: [i8; 3] = [0x0a, 0x10, 0x12];
+    MAIN_TRACKS
+        .get(usize::from(id))
+        .and_then(|row| row.get(channel))
+        .is_some_and(|name| CUT.contains(name))
+}
+
 /// The track names sub id `id` plays on its two channels.
 pub fn sub_tracks(id: u8) -> [Option<&'static str>; SUB_CHANNELS] {
     let row = SUB_TRACKS.get(usize::from(id)).copied().unwrap_or([-1; 3]);
@@ -1114,6 +1154,12 @@ pub fn main_bank(id: u8) -> bool {
 /// Whether `Snd_bgm_sub` loads sub id `id`.
 pub fn sub_bank(id: u8) -> bool {
     id < 64 && SUB_BANKS >> id & 1 != 0
+}
+
+/// Whether a sub loaded in `place`'s room starts at its sequences' volumes
+/// ([`SILENT_SUB_ROOMS`]).
+fn sub_audible(place: Place) -> bool {
+    !SILENT_SUB_ROOMS.contains(&(place.stage + 1, place.room))
 }
 
 /// Whether main id `id`'s `channel` starts audible ([`MAIN_AUDIBLE`]).
@@ -1318,6 +1364,26 @@ mod tests {
         assert!(music.channels[0].mono);
     }
 
+    /// `SsLoadHack`'s mains lose half their rate and 8 bits, until a film's end
+    /// makes their buffers again past the loader; a sub on one's track doesn't.
+    #[test]
+    fn the_mains_ss_load_hack_names_are_cut() {
+        for id in 0..0x40 {
+            let cut = [0xA, 0x10, 0x12].contains(&id);
+            assert_eq!(main_cut(id, 0), cut, "main {id:#x}");
+            assert!(!cut || main_mono(id, 0), "main {id:#x}");
+        }
+        let mut music = Music::default();
+        music.set_room(word(0x12, 0x26), street());
+        assert_eq!(
+            music.channels.map(|channel| channel.cut),
+            [true, false, false, false, false]
+        );
+        music.one_speaker = true;
+        music.ss_init2();
+        assert!(!music.channels[0].cut && music.channels[0].mono);
+    }
+
     /// A held door's `Set_room` gets through `Snd_bgm_set` a frame before the
     /// room's load, whose `Snd_bgm_play_ck` starts the sequences.
     #[test]
@@ -1423,12 +1489,43 @@ mod tests {
         let id = (0..0x38)
             .find(|&id| sub_tracks(id).iter().all(Option::is_some))
             .unwrap();
-        music.enter_room(word(0xff, id | 0x80), street());
+        // Room 10A's sub starts silent.
+        let room_10a = Place {
+            room: 0x0a,
+            ..street()
+        };
+        music.enter_room(word(0xff, id | 0x80), room_10a);
         assert_eq!(music.channels[3].play, Some(true));
         assert_eq!(music.channels[4].play, None);
         assert_eq!(music.channels[3].volume, 0);
-        music.control([1, 0, 1, 81, 0], street());
+        music.control([1, 0, 1, 81, 0], room_10a);
         assert_eq!(music.channels[3].volume, 80);
+    }
+
+    /// Room 107's rain (sub 5) sounds from the door with no script's word, as
+    /// Classic REbirth has it; a room of its list starts silent.
+    #[test]
+    fn a_sub_starts_audible_but_in_the_rooms_of_the_list() {
+        for (stage, room, volume) in [
+            (0, 0x07, 110),
+            (0, 0x03, 110),
+            (3, 0x08, 110),
+            (0, 0x0a, 0),
+            (3, 0x0a, 0),
+        ] {
+            let place = Place {
+                stage,
+                room,
+                ..street()
+            };
+            let mut music = Music::default();
+            music.sequences[1].volume = 110;
+            assert!(music.load_sub(5, place));
+            assert_eq!(
+                music.channels[3].volume, volume,
+                "stage {stage} room {room:02X}"
+            );
+        }
     }
 
     /// `Snd_bgm_ck` on a new sub fades the sub sequences whose channel

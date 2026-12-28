@@ -661,6 +661,9 @@ pub(crate) struct BgmChannel {
     /// ([`crate::bgm2::main_mono`]): its converter adds the two, and doesn't
     /// average them.
     summed: bool,
+    /// RE 2 loads it at 11025 Hz and 8 bits, in one channel
+    /// ([`crate::bgm2::main_cut`]).
+    cut: bool,
     gain: f32,
     /// RE 2's level for `SsSetVol`, 0-127, on top of `gain`: the player's
     /// volume scales it ahead of the curve, not after.
@@ -679,6 +682,7 @@ impl BgmChannel {
             pos: 0,
             stereo: false,
             summed: false,
+            cut: false,
             gain: 1.0,
             level: None,
             pan: 0.0,
@@ -713,10 +717,33 @@ impl BgmChannel {
         }
     }
 
+    /// Sample `at` of the track at 11025 Hz and 8 bits. Windows' ACM
+    /// converter, which `SsCreateBuffer` (`0x435930`) goes through, adds the
+    /// channels, keeps the second of each two samples and drops its low byte.
+    fn cut_sample(&self, at: usize) -> f32 {
+        let at = at * 2 + 1;
+        let sample = if self.stereo {
+            self.pcm[at * 2].saturating_add(self.pcm[at * 2 + 1])
+        } else {
+            self.pcm[at]
+        };
+        f32::from(sample & !0xff)
+    }
+
     /// The left and right samples of the frame at `pos`. A stereo track
     /// loaded in one channel ([`Self::summed`]) plays its channels' sum on
-    /// both sides, held to 16 bits.
+    /// both sides, held to 16 bits. A [`Self::cut`] one plays the samples
+    /// left of it, with the middle of two between them.
     fn frame(&self) -> (f32, f32) {
+        if self.cut && self.frames() >= 2 {
+            let kept = self.frames() / 2;
+            let at = (self.pos / 2).min(kept - 1);
+            let mut sample = self.cut_sample(at);
+            if self.pos % 2 == 1 {
+                sample = (sample + self.cut_sample((at + 1) % kept)) / 2.0;
+            }
+            return (sample, sample);
+        }
         if self.stereo {
             let left = self.pcm[self.pos * 2];
             let right = self.pcm[self.pos * 2 + 1];
@@ -922,6 +949,13 @@ impl MixState {
     pub(crate) fn set_bgm_channel_summed(&mut self, index: usize, summed: bool) {
         if let Some(Some(channel)) = self.bgm_channels.get_mut(index) {
             channel.summed = summed;
+        }
+    }
+
+    /// Play channel `index`'s track cut to 11025 Hz and 8 bits, or not.
+    pub(crate) fn set_bgm_channel_cut(&mut self, index: usize, cut: bool) {
+        if let Some(Some(channel)) = self.bgm_channels.get_mut(index) {
+            channel.cut = cut;
         }
     }
 
@@ -1587,6 +1621,12 @@ impl Mixer {
     /// ([`crate::bgm2::main_mono`]) and all its music under MONO.
     pub fn set_bgm_channel_summed(&mut self, index: usize, summed: bool) {
         self.state.set_bgm_channel_summed(index, summed);
+    }
+
+    /// Whether BGM channel `index`'s track plays at 11025 Hz and 8 bits, as
+    /// RE 2 loads three of its mains ([`crate::bgm2::main_cut`]).
+    pub fn set_bgm_channel_cut(&mut self, index: usize, cut: bool) {
+        self.state.set_bgm_channel_cut(index, cut);
     }
 
     /// Stop BGM channel `index`, rewinding it and keeping its buffer loaded.
@@ -3197,5 +3237,39 @@ mod tests {
         channel.stereo = true;
         channel.summed = true;
         assert_eq!(channel.frame(), (32767.0, 32767.0));
+    }
+
+    /// `SsLoadHack`'s three mains: the second of each two frames, its
+    /// channels added and its low byte gone, with the middle of two between
+    /// them, and the last leading into the first.
+    #[test]
+    fn re2_a_cut_track_plays_at_half_the_rate_and_8_bits() {
+        let left = [9999, 0x1234, 9999, -0x1234, 9999, 30000];
+        let pcm = left.iter().flat_map(|&left| [left, left / 2]).collect();
+        let mut channel = BgmChannel::new(pcm, true);
+        channel.stereo = true;
+        channel.cut = true;
+        let frames: Vec<f32> = (0..6)
+            .map(|pos| {
+                channel.pos = pos;
+                let (left, right) = channel.frame();
+                assert_eq!(left, right);
+                left
+            })
+            .collect();
+        // 0x1234 + 0x91A is 0x1B4E; its negative's low byte goes downwards.
+        let kept = [f32::from(0x1B00i16), f32::from(-0x1C00i16), 32512.0];
+        let between = |a: usize, b: usize| (kept[a] + kept[b]) / 2.0;
+        assert_eq!(
+            frames,
+            [
+                kept[0],
+                between(0, 1),
+                kept[1],
+                between(1, 2),
+                kept[2],
+                between(2, 0)
+            ]
+        );
     }
 }

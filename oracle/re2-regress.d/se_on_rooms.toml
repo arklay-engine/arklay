@@ -90,3 +90,18 @@ setup = { pos = [6000, -7200, 12500], angle = 0, health = 200, rnd = 6114, camer
 requires = ["snd has 2:f:65526", "snd has 2:10:39", "snd has 2:e:3"]
 expect = "match"
 record = "--warp 409:6000:-7200:12500:0:1 --flag 1:1 --life 200"
+
+# Room 21A's west shutter as the dog behind it leaps at the bars: the event of the walk into area 9 (`main_0B`) puts
+# 5:2 up, and the dog's blow on the shutter (`main_0C`) plays slot 0xE for it, with which `Snd_se_on` plays slot 10 at
+# the same level. A later blow plays slot 10 alone. `dog_21a_cages`'s walk, which compares its pictures, with sound.
+[[run]]
+name = "se_21a_shutter"
+room = "21A"
+input = "dog_21a_cages.txt"
+input_shift = 344
+ticks = 1100
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,om*,zm*,zp,zd,esp,spe"
+setup = { pos = [-9765, 0, -10800], angle = 3072, health = 200, rnd = 6114, camera = 4, enemy_dest = [[0, 3902, -3011], [1, -22763, 128]], enemy_speed = [[0, 0, 0, 0], [1, 0, 0, 0]] }
+requires = ["zm1.r1 == 15", "snd has 2:e", "snd has 2:a"]
+expect = "match"
+record = "--warp 21A:-9765:0:-10800:3072:4 --life 200"

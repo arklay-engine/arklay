@@ -507,7 +507,7 @@ function ScreenApi:rcos(angle) end
 
 ---Load RE 2's core bank `id` for the later `core_sound` cues, the
 ---original's `Snd_load_core(id)` (the 4th Survivor's title loads 0x12,
----To-fu's 0x13, and the title's own is 0x10).
+---To-fu's 0x13, and the title's own is 0x11).
 ---@param id integer The core bank.
 function ScreenApi:core_bank(id) end
 
