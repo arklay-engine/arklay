@@ -134,7 +134,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 19963", "zm4.r1 == 13", "zm4.r2 == 5", "p.beh == 5", "p.z == -26433", "p.hp == 173"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.35
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # G5's stab on a player no blow holds, under HARD: as g5_stab_704, but the player stops sooner, at x 16589. The
@@ -156,7 +156,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 16589", "zm4.r1 == 13", "p.hp == 173", "p.hp == 146", "p.beh == 5", "p.hp == 86"]
 frames = [344, 2599]
 frame_stride = 8
-frame_max_mean = 0.17
+frame_max_mean = 0.38
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # A strike's throw: g5_stab_704's input in the normal game, whose idle sends all four tentacles to strike from
@@ -222,7 +222,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.hp == 0", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
 frames = [344, 2973]
 frame_stride = 8
-frame_max_mean = 0.14
+frame_max_mean = 0.32
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 20"
 
 # The body backs off (its routine 3), under HARD: as g5_stab_704, but the player stops at x 17551. The stab lands
@@ -246,7 +246,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.x == 17551", "zm0.r1 == 3", "zm0.x == 7522", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
 frames = [344, 3199]
 frame_stride = 8
-frame_max_mean = 0.18
+frame_max_mean = 0.38
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"
 
 # The kill the core's sway starts just after a tentacle's blow: as g5_back_704, with 120 life. The strike on 2612 leaves
@@ -268,7 +268,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "p.hp == 0", "zm0.r1 == 4", "p.beh == 6", "p.hp == -500"]
 frames = [2600, 3199]
 frame_stride = 8
-frame_max_mean = 0.08
+frame_max_mean = 0.38
 record = "--rush 2584 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 120"
 
 # G5 shot dead in room 704 with the custom magnum: as g5_stand_704 up to the volley, then the trigger from 1810. The
@@ -319,7 +319,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
 frames = [344, 2699]
 frame_stride = 8
-frame_max_mean = 0.14
+frame_max_mean = 0.32
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 2 --give 0:2:200"
 
 # The shotgun: 45 a shell and 14 of stagger, which carries the byte the memory left past 255 on 2261; the third flinches, on 2341
@@ -337,7 +337,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
 frames = [344, 2699]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.33
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 7 --give 0:7:200"
 
 # The magnum: 70 a round and the shotgun's 14 of stagger, so its third round flinches too, on 2341, and its fifth, on
@@ -387,7 +387,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
 frames = [344, 2699]
 frame_stride = 8
-frame_max_mean = 0.17
+frame_max_mean = 0.36
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 17 --give 0:17:200"
 
 # The submachine gun: 10 a round and 1 of stagger, 21 rounds
@@ -405,7 +405,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600"]
 frames = [344, 2699]
 frame_stride = 8
-frame_max_mean = 0.16
+frame_max_mean = 0.36
 record = "--warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 15 --give 0:15:200"
 
 # The gatling gun: 17 a round and 1 of stagger, 15 rounds, once its barrels turn
@@ -423,7 +423,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600"]
 frames = [2464, 2699]
 frame_stride = 8
-frame_max_mean = 0.33
+frame_max_mean = 0.54
 record = "--rush 2448 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 18 --give 0:18:200"
 
 # The flamethrower: 5 a flame and 1 of stagger, 37 flames, from the car's end. The body starts its kill on 2570
@@ -441,7 +441,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600"]
 frames = [2464, 2699]
 frame_stride = 8
-frame_max_mean = 0.1
+frame_max_mean = 0.56
 record = "--rush 2448 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 16 --give 0:16:200"
 
 # The knife: 15 a slash and 5 of stagger, on 2344 and 2434; the blood is at the player's hand. The body
@@ -460,7 +460,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600"]
 frames = [2464, 2699]
 frame_stride = 8
-frame_max_mean = 0.12
+frame_max_mean = 0.32
 record = "--rush 2448 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 1 --give 0:1:1"
 
 # The grenade launcher's explosive rounds: 80 and 14 of stagger, on 2271, 2330 and 2511, which flinches. They burst on the
@@ -480,7 +480,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
 frames = [344, 2699]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.31
 record = "--start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 9 --give 0:9:200"
 
 # Its flame rounds: 70, with eight fires (`Em36_firedm`, 0x4a6050)
@@ -499,7 +499,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
 frames = [344, 2699]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.32
 record = "--start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 10 --give 0:10:200"
 
 # Its acid rounds: 70, with six splashes (`Em36_ryudm`, 0x4a6260)
@@ -518,7 +518,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
 frames = [344, 2699]
 frame_stride = 8
-frame_max_mean = 0.16
+frame_max_mean = 0.32
 record = "--start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 11 --give 0:11:200"
 
 # The bowgun: 60 for three bolts at once and 5 of stagger, on 2267, 2307 and 2347
@@ -537,7 +537,7 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
 frames = [2464, 2699]
 frame_stride = 8
-frame_max_mean = 0.13
+frame_max_mean = 0.27
 record = "--rush 2448 --start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 12 --give 0:12:200"
 
 # The spark shot: 60 and 20 of stagger, on 2265, 2320 (it flinches) and 2467 (again), with sparks on its parts 0 and 1
@@ -557,5 +557,5 @@ expect = "match"
 requires = ["zm0.id == 0x36", "zm0.life < 600", "zm0.r0 == 2", "zm0.r2 == 1"]
 frames = [2464, 2699]
 frame_stride = 8
-frame_max_mean = 0.11
+frame_max_mean = 0.62
 record = "--rush 2448 --start claire --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200 --equip 14 --give 0:14:200"

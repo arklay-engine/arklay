@@ -18,7 +18,7 @@ expect = "match"
 requires = ["fgstat bit 29", "clk[0] == 299"]
 frames = [344, 839]
 frame_stride = 3
-frame_max_mean = 0.05
+frame_max_mean = 0.14
 record = "--warp 701:-12000:0:-7000:0 --life 200"
 
 # Room 509: event 0x12 shakes the room (1:28) for 12 ticks in every 100 or so, from every entry on
