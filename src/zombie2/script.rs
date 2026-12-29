@@ -16775,6 +16775,9 @@ mod tests {
                 let (lua, log) = run(&ivy(), &setup, 2, &["rot_neck_joint", "set_neck_turn"]);
                 assert_eq!(log, ["set_neck_turn(0)", "rot_neck_joint(9,0,12,512)"]);
                 assert_eq!(eval::<i64>(&lua, "return NECK & 1"), 1);
+                // Who looks at it looks at part 0 after the spark shot's.
+                let zero: Option<i64> = eval(&lua, "return w.vars[35]");
+                assert_eq!(zero.unwrap_or(0), i64::from(weapon == 0xE));
             }
         }
 

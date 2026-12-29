@@ -9,7 +9,7 @@ ticks = 1600
 input = "crow_shots_109.txt"
 input_shift = 344
 setup = { pos = [-14000, 0, -14800], angle = 1024, health = 2000, rnd = 6114, flags = [[1, 1]], items = [[0, 2, 200], [1, 1, 1]], equip = 2 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm*.life < 0"]
 expect = "match"
 record = "--rush 328 --warp 109:-14000:0:-14800:1024 --flag 1:1 --life 2000 --give 0:0x2:200"
@@ -23,7 +23,7 @@ ticks = 1700
 input = "crow_equip_shots_109.txt"
 input_shift = 344
 setup = { pos = [-14000, 0, -14800], angle = 1024, health = 2000, rnd = 6114, flags = [[1, 1]], items = [[0, 2, 18], [1, 1, 1], [2, 7, 200]], equip = 2 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm*.life < 0"]
 expect = "match"
 record = "--rush 328 --warp 109:-14000:0:-14800:1024 --flag 1:1 --life 2000 --give 2:0x7:200"
@@ -37,7 +37,7 @@ ticks = 1100
 input = "crow_knife_109.txt"
 input_shift = 344
 setup = { pos = [-14000, 0, -14800], angle = 1024, health = 2000, rnd = 6114, flags = [[1, 1]], items = [[0, 2, 18], [1, 1, 1]], equip = 2 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm*.life < 0"]
 expect = "match"
 record = "--rush 328 --warp 109:-14000:0:-14800:1024 --flag 1:1 --life 2000"
@@ -53,7 +53,7 @@ ticks = 1700
 input = "crow_equip_shots_109.txt"
 input_shift = 344
 setup = { pos = [-14000, 0, -14800], angle = 1024, health = 2000, rnd = 6114, flags = [[1, 1]], items = [[0, 3, 13], [1, 1, 1], [2, 9, 200]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm*.life < 0"]
 expect = "match"
 record = "--rush 328 --start claire --warp 109:-14000:0:-14800:1024 --flag 1:1 --life 2000 --give 2:0x9:200"
@@ -69,7 +69,7 @@ ticks = 1900
 input = "licker_equip_shots_204.txt"
 input_shift = 344
 setup = { pos = [-15400, 0, -8000], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 85]], items = [[0, 3, 13], [1, 1, 1], [2, 9, 30]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm1.life < 0"]
 expect = "match"
 record = "--rush 328 --start claire --warp 204:-15400:0:-8000:3072:0 --flag 4:85 --life 2000 --give 2:0x9:30"
@@ -85,7 +85,7 @@ ticks = 1900
 input = "licker_equip_shots_204.txt"
 input_shift = 344
 setup = { pos = [-15400, 0, -8000], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 85]], items = [[0, 3, 13], [1, 1, 1], [2, 10, 30]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm1.life < 0"]
 expect = "match"
 record = "--rush 328 --start claire --warp 204:-15400:0:-8000:3072:0 --flag 4:85 --life 2000 --give 2:0xA:30"
@@ -101,7 +101,7 @@ ticks = 2680
 input = "g4_equip_shots_617.txt"
 input_shift = 344
 setup = { pos = [-9240, 0, -6360], angle = 3049, health = 2000, rnd = 6114, camera = 7, items = [[0, 3, 13], [1, 1, 1], [2, 10, 200]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm0,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm0,esp,fgstat,neck,pneck"
 requires = ["zm0.r0 == 2"]
 expect = "match"
 record = "--rush 328 --start claire --warp 617:-9240:0:-6360:3049:7 --life 2000 --give 2:0xA:200"
@@ -117,7 +117,7 @@ ticks = 1900
 input = "licker_equip_shots_204.txt"
 input_shift = 344
 setup = { pos = [-15400, 0, -8000], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 85]], items = [[0, 3, 13], [1, 1, 1], [2, 11, 30]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm1.life < 0"]
 expect = "match"
 record = "--rush 328 --start claire --warp 204:-15400:0:-8000:3072:0 --flag 4:85 --life 2000 --give 2:0xB:30"
@@ -133,7 +133,7 @@ ticks = 2680
 input = "g4_equip_shots_617.txt"
 input_shift = 344
 setup = { pos = [-9240, 0, -6360], angle = 3049, health = 2000, rnd = 6114, camera = 7, items = [[0, 3, 13], [1, 1, 1], [2, 11, 200]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm0,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm0,esp,fgstat,neck,pneck"
 requires = ["zm0.r0 == 2"]
 expect = "match"
 record = "--rush 328 --start claire --warp 617:-9240:0:-6360:3049:7 --life 2000 --give 2:0xB:200"
@@ -149,7 +149,7 @@ ticks = 1900
 input = "licker_equip_shots_204.txt"
 input_shift = 344
 setup = { pos = [-15400, 0, -8000], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 85]], items = [[0, 3, 13], [1, 1, 1], [2, 14, 100]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm1.life < 0"]
 expect = "match"
 record = "--rush 328 --start claire --warp 204:-15400:0:-8000:3072:0 --flag 4:85 --life 2000 --give 2:0xE:100"
@@ -165,7 +165,7 @@ ticks = 2680
 input = "g4_equip_shots_617.txt"
 input_shift = 344
 setup = { pos = [-9240, 0, -6360], angle = 3049, health = 2000, rnd = 6114, camera = 7, items = [[0, 3, 13], [1, 1, 1], [2, 14, 200]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm0,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm0,esp,fgstat,neck,pneck"
 requires = ["zm0.r0 == 2"]
 expect = "match"
 record = "--rush 328 --start claire --warp 617:-9240:0:-6360:3049:7 --life 2000 --give 2:0xE:200"
@@ -181,7 +181,7 @@ ticks = 1600
 input = "ivy_60e_gl.txt"
 input_shift = 344
 setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114, camera = 0, items = [[0, 3, 13], [1, 1, 1], [2, 14, 100]], equip = 3 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm*.r1 == 14", "zm7.life < 0"]
 expect = "match"
 record = "--rush 328 --start claire --warp 60E:-26256:-18000:-22254:115:0 --life 200 --give 2:0xE:100"
@@ -195,7 +195,7 @@ ticks = 1400
 input = "ivy_equip_burst_60e.txt"
 input_shift = 344
 setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1], [2, 16, 100]], equip = 2 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm*.r1 == 16", "zm7.life < 0"]
 expect = "match"
 record = "--rush 328 --warp 60E:-26256:-18000:-22254:115:0 --life 200 --give 2:0x10:100"
@@ -209,7 +209,7 @@ ticks = 1600
 input = "ivy_60e_gl.txt"
 input_shift = 344
 setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114, camera = 0, items = [[0, 2, 18], [1, 1, 1], [2, 17, 4]], equip = 2 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm*.r1 == 17", "zm7.life < 0"]
 expect = "match"
 record = "--rush 328 --warp 60E:-26256:-18000:-22254:115:0 --life 200 --give 2:0x11:4"
@@ -223,7 +223,7 @@ ticks = 1290
 input = "ivy_turned_610.txt"
 input_shift = 344
 setup = { pos = [-21800, 0, -20500], angle = 3800, health = 10, rnd = 6114, flags = [[1, 1]], items = [[0, 2, 18], [1, 1, 1], [2, 17, 4]], equip = 2 }
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat,neck,pneck"
 requires = ["zm0.life < 0", "zm1.r1 == 2", "p.hp == 0", "p.hp < 0"]
 expect = "match"
 record = "--rush 328 --warp 610:-21800:0:-20500:3800 --flag 1:1 --life 10 --give 2:0x11:4"

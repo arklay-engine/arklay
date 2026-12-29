@@ -61,7 +61,7 @@ local STUCK <const> = 31 -- `+0x22d`.
 local HOLD_COUNT <const> = 32 -- `+0x240`: the squeezes left in a hold.
 local DEAD <const> = 33 -- `+0x233`: how far `FUN_004880c0` has gone.
 local FADED <const> = 34 -- The steps `FUN_00487b90` has darkened the parts.
-local NECK_ZERO <const> = 35 -- `Neck_no` 0 (state 8's wait), not 9.
+local NECK_ZERO <const> = 35 -- `Neck_no` 0 (state 8's wait, the spark shot's death), not 9.
 local SIZE <const> = 36 -- `Size`: state 9's scale as it breathes.
 local NECK_STILL <const> = 37 -- `Neck_flg`'s bit 1 is up from the next `Joint_move`.
 
@@ -1720,7 +1720,8 @@ end
 -- (`+0x23c`), the vines' command 7, `Neck_no` 0 and `+0x238` 1, and the 26
 -- parts' `Poly_rgb` 0x3F3F3F. A part keeps its own turn and rate (`+0x98`,
 -- `+0x9c`), and part 0's are 0: `Rot_neck_em` turns nothing from here, and
--- part 9 has its last turn until `J_seq` builds it from the clip.
+-- part 9 has its last turn until `J_seq` builds it from the clip. Who looks
+-- at the body looks at part 0.
 local function die_sparks(e)
     if e:routine(2) ~= 0 then
         dying(e)
@@ -1733,6 +1734,7 @@ local function die_sparks(e)
     end
     e:set_var(BLOOD, 0x2D)
     neck_still(e)
+    e:set_var(NECK_ZERO, 1)
     command(e, 7, 3)
     for part = 0, PARTS - 1 do
         e:set_part_rgb(part, 0x3F3F3F)
