@@ -11585,6 +11585,7 @@ mod tests {
                     quad: None,
                 })
                 .to_vec(),
+            size: DrawSize::Whole,
         };
         let mesh = Tmd {
             objects: vec![object],
