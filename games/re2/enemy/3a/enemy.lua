@@ -301,8 +301,6 @@ local function init(e)
     e:set_be_flg(e:be_flg() | 0xC000000)
     box(e, false)
     e:set_unseen_parts(e:unseen_parts() | STUMP_PARTS)
-    -- Its shadow is its own to colour: the tick it dies on still draws it plain.
-    e:own_pool()
     e:set_var(FLAGS, 1)
     e:set_var(B22D, 2)
     e:set_var(B22F, 0x1E)

@@ -2252,16 +2252,10 @@ fn re2_status_close_view(ticks: u8) -> Re2StatusView {
 }
 
 /// The colour of an RE 2 character's ground shadow: the one its own code has
-/// given it (`own`: a dead spider's pool, `FUN_004727e0`), else the pool of
-/// blood `Em10_Scenario` turns a body's shadow into (`body`), else its kage
-/// work's (`kage`), else the player's.
-fn re2_shadow_color(own: Option<u32>, body: bool, kage: Option<u32>) -> u32 {
-    match (own, body, kage) {
-        (Some(color), _, _) => color,
-        (None, true, _) => crate::zombie2::POOL_COLOR,
-        (None, false, Some(color)) => color,
-        (None, false, None) => shadow::PLAYER_COLOR,
-    }
+/// given it (`own`: a body's pool of blood, `Em10_Scenario`, a dead spider's,
+/// `FUN_004727e0`), else its kage work's (`kage`), else the player's.
+fn re2_shadow_color(own: Option<u32>, kage: Option<u32>) -> u32 {
+    own.or(kage).unwrap_or(shadow::PLAYER_COLOR)
 }
 
 /// What RE2's get-item window draws, by the ticks since its first (1 on
@@ -27914,7 +27908,7 @@ fn render_frame_on(
             shadow_list.push(shadow);
         }
         for (slot, character) in re2_shadowed_characters(game, room.current_cut) {
-            // `Em10_Scenario` turns a body's shadow into its pool of blood.
+            // `Em10_Scenario` grows a body's shadow, its pool of blood.
             let pool = character
                 .zombie
                 .as_ref()
@@ -27933,8 +27927,7 @@ fn render_frame_on(
             }
             let own_color = character.zombie.as_ref().and_then(|z| z.shadow_color);
             let own_color = own_color.or(licker.and_then(|licker| licker.shadow_color));
-            let body = pool.is_some() && !character.zombie.as_ref().is_some_and(|z| z.own_pool);
-            let color = re2_shadow_color(own_color, body, kage.map(|kage| kage.color));
+            let color = re2_shadow_color(own_color, kage.map(|kage| kage.color));
             let shadow = re2_shadow(
                 room,
                 at,
@@ -60397,21 +60390,15 @@ end
         assert_eq!(re2_kage_place(&body, None), [7, -1800, 0]);
     }
 
-    /// A dead spider's pool keeps the colour `FUN_004727e0` gave it: a body
-    /// (`Routine_0` 7) takes `Em10_Scenario`'s only when nothing gave it its
-    /// own.
+    /// The colour an enemy's own code gave its shadow comes before the one a
+    /// script did.
     #[test]
-    fn re2_shadow_takes_its_own_colour_before_a_bodys_pool() {
-        use crate::zombie2::{POOL_COLOR, SPIDER_POOL_COLOR};
-        let own = Some(SPIDER_POOL_COLOR);
-        assert_eq!(re2_shadow_color(own, true, None), SPIDER_POOL_COLOR);
-        assert_eq!(
-            re2_shadow_color(own, false, Some(0x40_4040)),
-            SPIDER_POOL_COLOR
-        );
-        assert_eq!(re2_shadow_color(None, true, Some(0x40_4040)), POOL_COLOR);
-        assert_eq!(re2_shadow_color(None, false, Some(0x40_4040)), 0x40_4040);
-        assert_eq!(re2_shadow_color(None, false, None), shadow::PLAYER_COLOR);
+    fn re2_shadow_takes_its_own_colour_before_a_scripts() {
+        let own = crate::zombie2::SPIDER_POOL_COLOR;
+        assert_eq!(re2_shadow_color(Some(own), None), own);
+        assert_eq!(re2_shadow_color(Some(own), Some(0x40_4040)), own);
+        assert_eq!(re2_shadow_color(None, Some(0x40_4040)), 0x40_4040);
+        assert_eq!(re2_shadow_color(None, None), shadow::PLAYER_COLOR);
     }
 
     #[test]

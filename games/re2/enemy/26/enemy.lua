@@ -444,9 +444,11 @@ local function die_here(e)
         return
     end
     e:set_routine(2, 1)
-    -- On the floor the shadow's flags change; that isn't ported.
+    -- On the floor its shadow turns into its blood for that tick.
     if e:var(AIR) ~= 0 then
         e:set_be_flg(e:be_flg() | 0x400)
+    else
+        e:set_shadow_color(0xBF10BF)
     end
     e:sound(7)
     effect(e, DEATH_EFFECTS[e:routine(1)] or 0)

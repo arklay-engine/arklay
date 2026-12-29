@@ -1815,6 +1815,10 @@ local function em10_scene(e)
     end
 end
 
+-- A body's shadow is its pool of blood (`em10_corpse`'s step 0). `blood_censor`
+-- (`0x68059A`) would make it 0xBF10BF.
+local POOL_COLOR <const> = 0xBFBF10
+
 -- `Half_x` and `Half_z` grow while `Timer2` counts down.
 local function spread_pool(e)
     local left = e:timer(2)
@@ -1860,7 +1864,8 @@ local function corpse_float(e)
 end
 
 -- `Em10_Scenario`, the state a body stays in: the pool under it spreads and a few
--- of them keep twitching. In water it floats.
+-- of them keep twitching. In water it floats. One killed on the floor plays its
+-- dying clip first (9 to 11), on the shadow it had.
 local function em10_corpse(e)
     local joint = false
     local step = e:routine(1)
@@ -1870,6 +1875,7 @@ local function em10_corpse(e)
         e:set_life(-1)
         e:set_routine(1, 1)
         raise_be_flg(e, 2)
+        e:set_shadow_color(POOL_COLOR)
         e:set_timer(2, 0x78)
         e:set_timer(0, 0x28)
         e:set_speed_x(0)
@@ -1945,6 +1951,9 @@ end
 
 -- `Em10_Init`.
 local function init(e, v)
+    -- `Kage_work_set` takes a new shadow, without a pool.
+    e:set_shadow_color(nil)
+    e:set_pool(0)
     e:routines(1, 0, 0, 0)
     e:set_damage_cnt(0)
     e:set_d_life(0xD)
