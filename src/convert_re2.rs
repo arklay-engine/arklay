@@ -807,13 +807,15 @@ fn copy_text(
         }
     }
     let (sys_tex, extreme) = dll_text(ddraw, warnings);
+    let starts = (sys_tex.as_deref()).map_or(String::new(), text::start_place_lines);
     let places = sys_tex
         .map(|table| text::save_places(&table, &sources))
         .unwrap_or_default();
     // The checked-in lines come first and the rest follows them as it is, so
     // a pack without them holds the rest alone ([`Sources::files`]).
     let shared = checked_in.map_or("", |sources| &sources.language);
-    let language = text::language_file(shared, &sources, exe, &places, &extreme);
+    let mut language = text::language_file(shared, &sources, exe, &places, &extreme);
+    language.push_str(&starts);
     crate::language::Language::parse(&language).context("invalid RE2 language file")?;
     tally.add(writer, "text", LANGUAGE_ENTRY, language.into_bytes())?;
     if let Some(exe) = exe {
@@ -904,7 +906,7 @@ fn copy_font(
 /// own code (the font's widths and colours, the message codes). A change to
 /// what [`packed_source_hash`] covers needs no bump. It carries on from the
 /// revision the two converters shared.
-pub const CONVERT_VERSION: u32 = 39;
+pub const CONVERT_VERSION: u32 = 40;
 
 /// The checked-in scripts the pack takes as they are: each entry and its
 /// source.

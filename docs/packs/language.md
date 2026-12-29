@@ -79,7 +79,7 @@ are rejected as `\xNN`: a value carries its stream's terminator itself.
 | `ITEM_<nn>_NAME` | item name by item id |
 | `ITEM_<nn>_NAME_UNCHECKED` | the generic name shown before the item is examined, only where it differs from `NAME` |
 | `ITEM_<nn>_DESCRIPTION` | item description by item id |
-| `UI_SAVE_*` | save-screen headers, exits, character names, slots, prompts, errors |
+| `UI_SAVE_*` | save-screen headers, exits, character names, slots, prompts, errors; in Resident Evil 2, `UI_SAVE_PLACE_<nn>` names a save by its save place in hexadecimal instead of its room (`0F` and `10`, a scenario's start) |
 | `UI_PROMPT_RETURN_TITLE_*`, `UI_DEBUG_*` | the F9 prompt and the F1 debug tools (tool labels, hints, stage columns, ending names, flag group names) |
 
 The item keys for an item with a definition come from the `<strings>` of its

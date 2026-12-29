@@ -213,6 +213,11 @@ pub struct Options {
     /// Extreme Battle's records (RE 2's config.ini `ExFlag` and `ExTime00` to
     /// `ExTime22`), which its title's RESULT shows. `None` is none.
     pub title_extreme: Option<crate::config::ExtremeRecords>,
+    /// Whether a game since the boot has played the opening of the 4th
+    /// Survivor's or To-fu's (RE 2's
+    /// [`FG_SYSTEM_EXTRA_OPENED`](crate::scd2::host::FG_SYSTEM_EXTRA_OPENED)):
+    /// every game the app starts after it has the flag up.
+    pub re2_extra_opened: bool,
     /// The first value of the generator RE 2's title picks Leon or Claire
     /// with, for its film and its attract demo (`0x689FB0`, which the
     /// original seeds from the clock). `None` is the clock's.

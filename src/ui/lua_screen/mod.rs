@@ -1378,6 +1378,15 @@ fn cue_of(name: &str) -> Option<UiCue> {
 
 mod methods;
 
+/// An Extreme Battle save's `level` and `pl_id`, on a save's Lua table.
+fn set_extreme(row: &Table, info: &save::SaveSlotInfo) -> mlua::Result<()> {
+    if let Some((id, level)) = info.extreme {
+        row.set("pl_id", id)?;
+        row.set("level", level)?;
+    }
+    Ok(())
+}
+
 /// A save slot's header fields as a Lua table.
 fn slot_table(lua: &Lua, info: &save::SaveSlotInfo) -> mlua::Result<Table> {
     let row = lua.create_table()?;
@@ -1388,6 +1397,8 @@ fn slot_table(lua: &Lua, info: &save::SaveSlotInfo) -> mlua::Result<Table> {
     row.set("mansion2", info.mansion2)?;
     row.set("re2", info.re2)?;
     row.set("easy", info.easy)?;
+    row.set("place", info.place)?;
+    set_extreme(&row, info)?;
     Ok(row)
 }
 

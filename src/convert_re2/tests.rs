@@ -844,6 +844,46 @@ fn extreme_battles_messages_are_converted_from_the_dll() {
     assert_eq!(messages(), 2, "the archive's");
 }
 
+/// The save between two scenarios is named from the archive's `sys.tex`,
+/// whose table is at 0x3B8, its place `n` string `0x2B + n`.
+#[test]
+fn the_scenarios_starts_are_named_from_the_dll() {
+    let root = TempDir::new("start-places");
+    make_install(&root.path);
+    let letter = |letter: char| {
+        (0..0xEE)
+            .find(|&byte| text::decode_message(&[byte]) == letter.to_string())
+            .unwrap()
+    };
+    let mut table = vec![0; 0x3B8 + 2 * (0x2B + 0x11)];
+    let mut at = 0;
+    for (place, name) in [
+        (0, "Waiting Room"),
+        (0xF, "Scenario A"),
+        (0x10, "Scenario B"),
+    ] {
+        let entry = 0x3B8 + 2 * (0x2B + place);
+        table[entry..entry + 2].copy_from_slice(&(at as u16).to_le_bytes());
+        for byte in name.chars().map(letter).chain([0xFE]) {
+            table[at] = byte;
+            at += 1;
+        }
+    }
+    let mut dll = ddraw(&[]);
+    dll.extend(crate::sevenz::tests::stored(&[(SYS_TEX_7Z, &table)]));
+    write(&root.path.join("DDRAW.DLL"), &dll);
+    let out = root.path.join("out.akpak");
+    convert_game(&root.path, &out).unwrap();
+    let language = read(&Pack::open(&out).unwrap(), LANGUAGE_ENTRY);
+    let language = String::from_utf8(language).unwrap();
+    for line in [
+        "UI_SAVE_PLACE_0F = \"Scenario A\"",
+        "UI_SAVE_PLACE_10 = \"Scenario B\"",
+    ] {
+        assert!(language.lines().any(|found| found == line), "{line}");
+    }
+}
+
 /// A file of the DLL's archive that can't be unpacked leaves the other's text,
 /// and an archive that can't be read at all is one warning.
 #[test]

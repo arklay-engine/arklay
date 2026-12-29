@@ -56,25 +56,28 @@ local FOOTER_Y = 0xD8
 -- The footer's count has its digits in cells as wide as the widest digit,
 -- which the font's own table gives every digit.
 local DIGIT_W = 12
--- The text's blue and green: the font's own colour rows, or their colours
+-- The text's blue, red and green: the font's own colour rows, or their colours
 -- over a font without them.
 local BLUE = { colour = "#1E64FF", row = 4 }
 local RED = { colour = "#BA0040", row = 2 }
+local GREEN = { colour = "#00C80A", row = 1 }
 -- Leon's blue and Claire's red, by the save's character. The footer's name
 -- (`0x4C6E30`) is always in it; a save's row (`0x4315D0`, `0x4319A0`) is
--- white for a game on EASY.
+-- white for a game on EASY. Extreme Battle's are green in both.
 local function name_colour(info)
+    if info.level then
+        return GREEN
+    end
     return info.character & 1 == 1 and RED or BLUE
 end
 local function row_colour(info)
-    return not info.easy and name_colour(info) or nil
+    return (info.level or not info.easy) and name_colour(info) or nil
 end
 -- The overwrite choice under the window: the question, the two answers a
 -- row below it and `Cursor_disp`'s arrowhead left of the lit one.
 local ASK_Y, ANSWER_Y = 0xCF, 0xDE
 local ANSWER_X = { [0] = 0x38, 0xCC }
 local ARROW_DX, ARROW_DY = -7, 4
-local GREEN = { colour = "#00C80A", row = 1 }
 
 -- The core bank's cues (`Snd_se_on(0x40n0000)`) and the reveal's keys
 -- (`0x2220000`, `0x2240000`).
@@ -142,10 +145,27 @@ local function is_space(c)
     return c == " " or c == "_"
 end
 
--- Classic REbirth's name for a save: the player and scenario, the count
--- and the wall clock's date and time (`Leon A_01_2026-11-10 19^59.02`).
-function M.save_name(player, scenario_b, count, time)
-    local name = (player == 1 and "Claire" or "Leon") .. (scenario_b and " B" or " A")
+-- The players of an Extreme Battle save, by `Id`.
+local EXTREME = { [0] = "Leon", [1] = "Claire", [0xB] = "Chris", [0xE] = "Ada" }
+
+-- Who a save is: its player and scenario, or in Extreme Battle its player
+-- alone.
+local function player_name(info)
+    if info.level then
+        return EXTREME[info.pl_id] or "Leon"
+    end
+    return (info.character & 1 == 1 and "Claire" or "Leon") .. (info.character & 2 ~= 0 and " B" or " A")
+end
+
+-- Classic REbirth's name for a save (`0x10081210`): the player and scenario,
+-- the count and the wall clock's date and time
+-- (`Leon A_01_2026-11-10 19^59.02`), with Extreme Battle's level after its
+-- player (`Ada 2_01_...`).
+function M.save_name(info, count, time)
+    local name = player_name(info)
+    if info.level then
+        name = ("%s %d"):format(name, info.level)
+    end
     local stamp = "0000-00-00 00^00.00"
     if time then
         stamp = string.format(
@@ -428,15 +448,18 @@ local function write(api, reveal, replaced)
     local character = api:character()
     -- `0x98E9BC`'s low word, raised before the name is made.
     local count = (pending.saves + 1) & 0xFFFF
-    s.name = M.save_name(character & 1, character & 2 ~= 0, count, api:local_time())
-    s.label = label_of(s.name)
     s.new = {
         character = character,
         saves = count,
         stage = pending.stage,
         room = pending.room,
         easy = pending.easy,
+        place = pending.place,
+        pl_id = pending.pl_id,
+        level = pending.level,
     }
+    s.name = M.save_name(s.new, count, api:local_time())
+    s.label = label_of(s.name)
     local file = s.name .. ".dat"
     local ok, err = api:save(file, true)
     if not ok then
@@ -648,12 +671,28 @@ local function centred(api, y, text, opts)
     save_print(api, 159 - (save_width(api, text) + 1) // 2, y, text, opts)
 end
 
+-- The footer's place, by the save place (`0x98E9A7`): a typewriter's room has
+-- its name, and the save between two scenarios is at its next one's start
+-- (`FUN_004b73c0`'s 0xF and 0x10), which has a name of its own. An autosave
+-- (port-only) is named by its room whatever place the game was at.
+local function place_of(api, info)
+    local start = not info.autosave and info.place and api:ui_bytes(("UI_SAVE_PLACE_%02X"):format(info.place)) or ""
+    return start ~= "" and start or api:location_bytes(info.stage, info.room) or ""
+end
+
+-- Classic REbirth's name for a save in the footer (`0x10080FC0`): the
+-- player and scenario, or Extreme Battle's player and level.
+function M.footer_name(info)
+    local name = player_name(info)
+    return info.level and ("%s EX%d"):format(name, info.level) or name
+end
+
 local function draw_footer(api, info)
     if not info then
         return
     end
-    local name = (info.character & 1 == 1 and "Claire" or "Leon") .. (info.character & 2 ~= 0 and " B" or " A")
-    local place = api:location_bytes(info.stage, info.room) or ""
+    local name = M.footer_name(info)
+    local place = place_of(api, info)
     local slash = api:text_width("/")
     local w1 = api:text_width(name)
     local w2 = 2 * slash + 2 * DIGIT_W + api:glyphs_width(place)

@@ -262,6 +262,8 @@ const STAGGER_CLIPS: [u8; 2] = [3, 4];
 const FALL_CLIP: u8 = 2;
 /// How long `Pl_dead` grows the shadow.
 const DEAD_POOL_TICKS: u16 = 0x3C;
+/// How much it grows each half on a tick.
+const DEAD_POOL_GROWTH: i32 = 8;
 /// How far `Pl_damage` knocks the player in a stagger.
 const STAGGER_SPEED: i16 = 200;
 /// `Damage_cnt`'s top bit: the player can't be damaged. The rest counts down.
@@ -634,6 +636,9 @@ pub struct Work {
     /// `Set_enemy_work` made this body, whose parts stand at rest until its
     /// first `J_seq`: it can be drawn before it has run.
     pub spawned: bool,
+    /// How far `Pl_dead` has grown the shadow's `Half_x` and `Half_z`, once
+    /// it is the red of a pool of blood.
+    pub pool: Option<i32>,
     /// What a script has turned those parts by before that `J_seq`.
     pub rest_turns: Vec<(usize, [i16; 3])>,
     /// `+0x150`, `Root_ck`'s turn, for a scene character in an enemy slot:
@@ -1893,6 +1898,7 @@ impl Default for Work {
             own_light_parts: 0,
             parts_restarted: false,
             spawned: false,
+            pool: None,
             rest_turns: Vec::new(),
             root_turn: 0,
             parts_at: None,
@@ -7104,8 +7110,7 @@ impl Mover<'_, '_> {
     }
 
     /// `Pl_die`, and `pl_die00` for `Pl_damage`'s `Routine_1` 6: the cry and the
-    /// fall, then `Pl_dead`, which only grows the shadow into a pool of blood
-    /// that the game over's `Die_vcut_set` culls.
+    /// fall, then `Pl_dead`.
     fn pl_die(&mut self) {
         let planted = self.planted_foot(&AIM_FOOT_CHAIN);
         match self.work.routine[2] {
@@ -7130,7 +7135,7 @@ impl Mover<'_, '_> {
         }
     }
 
-    /// `Pl_dead`, without the shadow's pool (see [`Self::pl_die`]).
+    /// `Pl_dead`, which grows the shadow into a pool of blood ([`Work::pool`]).
     fn pl_dead(&mut self) {
         if self.work.routine[1] == 0 {
             self.work.routine[1] = 1;
@@ -7138,6 +7143,7 @@ impl Mover<'_, '_> {
         } else if self.work.routine[1] != 1 {
             return;
         }
+        self.work.pool = Some(self.work.pool.unwrap_or(0) + DEAD_POOL_GROWTH);
         if self.work.timers[0] == 0 {
             self.work.routine[1] = 2;
         }
@@ -18129,10 +18135,19 @@ mod tests {
         assert_eq!(setup.work.sounds, [0x403_0001]);
         assert_eq!(setup.work.move_no, FALL_CLIP);
         assert_eq!(setup.work.neck.flags & 0x12, 0);
+        let mut pools = Vec::new();
         for _ in 0..200 {
             setup.tick(Input::default(), 0);
+            pools.push(setup.work.pool);
         }
         assert_eq!(setup.work.routine[..2], [MODE_DEAD_BODY, 2]);
+        // `Pl_dead` grows the pool by 8 on each of 61 ticks.
+        pools.dedup();
+        let grown = (1..=61).map(|tick| Some(tick * 8));
+        assert_eq!(
+            pools,
+            std::iter::once(None).chain(grown).collect::<Vec<_>>()
+        );
         assert_eq!(setup.work.sounds.len(), 1);
     }
 

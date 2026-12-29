@@ -1512,6 +1512,9 @@ local NewGameChoice = {}
 ---@field mansion2? boolean Whether the room was on its second mansion visit.
 ---@field re2? boolean Whether a loadable file is an RE 2 session's block (it carries the RE 2 state).
 ---@field easy? boolean Whether an RE 2 save's game is on EASY.
+---@field place? integer RE 2's save place: a typewriter's (0 to 14), or 15 and 16 for a scenario A's and a scenario B's start.
+---@field pl_id? integer An Extreme Battle save's player id (`Id`): 0 Leon, 1 Claire, 11 Chris, 14 Ada.
+---@field level? integer An Extreme Battle save's level, 1 to 3.
 ---@field location? string The resolved room label, with a text table.
 local SaveEntry = {}
 
@@ -1524,6 +1527,9 @@ local SaveEntry = {}
 ---@field mansion2 boolean Whether the room was on its second mansion visit.
 ---@field re2 boolean Whether the block is an RE 2 session's (it carries the RE 2 state).
 ---@field easy boolean Whether an RE 2 save's game is on EASY.
+---@field place? integer RE 2's save place: a typewriter's (0 to 14), or 15 and 16 for a scenario A's and a scenario B's start.
+---@field pl_id? integer An Extreme Battle save's player id (`Id`): 0 Leon, 1 Claire, 11 Chris, 14 Ada.
+---@field level? integer An Extreme Battle save's level, 1 to 3.
 local SlotInfo = {}
 
 ---The local wall-clock time.
