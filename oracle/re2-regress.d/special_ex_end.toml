@@ -2,8 +2,8 @@
 # it, with the results' `0x200000` raised when play begins (the record's `--flag 0:10`, the driver's `play_flags`). `Game_loop`
 # chains `Result` once Extreme Battle's opening has given the room back (4301): `FUN_004B7910`'s wait, the two pages of
 # `ptr_ex_battle_end` typed and faded, then `Result_exit` on 7024, whose title opens the RESULT records page from 7025 (`title_mv_state` 7, arklay's title writes no `exe`),
-# the confirm on 7400 fades it out and Extreme Battle's title is back on 7493. The page's frames differ by the character's name: the
-# recorded build (Classic REbirth) draws "Leon" in English letters where `RES_MOJI.TIM` has the Japanese ones arklay draws.
+# the confirm on 7400 fades it out and Extreme Battle's title is back on 7493. The page's frames differ by its
+# glyphs' heights: `FUN_004DD8D0` puts a glyph's rows but the last (`v + h - 1`) over all of its height, and arklay draws them one to one.
 # `rmus` is `Result`'s own and arklay writes it as `-` once the title has it back; the page's music fade and stop are `snd`'s.
 [[run]]
 name = "special_ex_leon_end"

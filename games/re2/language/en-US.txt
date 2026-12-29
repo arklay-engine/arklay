@@ -1,8 +1,10 @@
 # The strings no RE2 file carries. The converter adds the item names, the
 # descriptions and the messages from the executable's English tables, the
 # interface strings shared with RE1 and each room's own text.
+# `S.`, `T.`, `A.` and `R.` are the cells of `S.T.A.R.S.`: a plain letter's
+# period is the fullwidth one.
 
 UI_SAVE_CHARACTER_0_NAME = "Leon"
 UI_SAVE_CHARACTER_1_NAME = "Claire"
-UI_SAVE_CHARACTER_0_FULL_NAME = "Leon S. Kennedy"
+UI_SAVE_CHARACTER_0_FULL_NAME = "Leon S． Kennedy"
 UI_SAVE_CHARACTER_1_FULL_NAME = "Claire Redfield"

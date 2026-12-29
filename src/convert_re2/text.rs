@@ -181,8 +181,8 @@ pub(super) fn interface_lines() -> impl Iterator<Item = &'static str> {
 }
 
 /// `text` with the period after each `S`, `T`, `A` and `R` the plain one
-/// ([`PLAIN_PERIOD`]): none of the lines not RE2's own (`Leon S. Kennedy`,
-/// `INPUT...`) means the `S.T.A.R.S.` cells.
+/// ([`PLAIN_PERIOD`]): none of RE1's interface lines (`INPUT...`) means the
+/// `S.T.A.R.S.` cells.
 fn plain_periods(text: &str) -> String {
     ['S', 'T', 'A', 'R']
         .iter()
@@ -204,7 +204,7 @@ pub(super) fn language_file(
     places: &HashMap<RoomId, String>,
     extreme: &HashMap<String, Vec<u8>>,
 ) -> String {
-    let mut text = plain_periods(shared);
+    let mut text = shared.to_owned();
     if let Some(exe) = exe {
         exe_lines(exe, &mut text);
     }
@@ -513,11 +513,11 @@ mod tests {
     fn the_shared_strings_have_no_stars_cells() {
         let file = language_file(SHARED, &[], None, &HashMap::new(), &HashMap::new());
         assert!(file.contains("\"Leon S． Kennedy\""));
-        assert!(
-            !["S.", "T.", "A.", "R."]
-                .iter()
-                .any(|pair| file.contains(pair))
-        );
+        for line in file.lines().filter(|line| !line.starts_with('#')) {
+            for pair in ["S.", "T.", "A.", "R."] {
+                assert!(!line.contains(pair), "{line}");
+            }
+        }
     }
 
     #[test]
