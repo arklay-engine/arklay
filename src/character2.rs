@@ -1307,6 +1307,7 @@ fn run_zombie(
         player_life,
         gacha,
         key_trg,
+        pad_trg: game.pad_repeat.trigger,
         key,
         player_id,
         knocks: Vec::new(),
@@ -8728,6 +8729,24 @@ pub(crate) mod tests {
         let made = game.re2.characters.0[0].as_deref().unwrap();
         assert_eq!(made.zombie.as_ref().unwrap().vars()[5..7], [1355, 2]);
         assert_eq!(game.re2_enemy_vars, [(room, 3, 5, 7)]);
+    }
+
+    /// A swarm bug on the player counts the raw pad's new buttons
+    /// (`0x9885FE`), of which START is one, though `Pad_set` maps no key to it.
+    #[test]
+    fn an_enemy_reads_the_raw_pads_new_buttons() {
+        let mut game = GameState::default();
+        game.pad_repeat.step_trigger(0x800);
+        let mut zombie = crate::zombie2::Zombie::default();
+        let script = "function update(e)
+             e:set_var(5, e:pad_trg())
+             e:set_var(6, e:key_trg())
+         end";
+        tick_in(&mut game, 0x29, script, &mut zombie);
+        assert_eq!(zombie.vars()[5..7], [0x800, 0]);
+        game.pad_repeat.step_trigger(0x800);
+        tick_in(&mut game, 0x29, script, &mut zombie);
+        assert_eq!(zombie.vars()[5], 0, "held");
     }
 
     /// A vine another grows starts with the turn its memory held, under a

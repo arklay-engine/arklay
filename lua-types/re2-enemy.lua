@@ -1774,10 +1774,15 @@ function Re2EnemyApi:pl_speed() end
 ---@return boolean mashed
 function Re2EnemyApi:gacha() end
 
----`Key_trg` (`0x9885FE`): every key that went down this tick, as `Pad_set`
+---`Key_trg` (`0x988608`): every key that went down this tick, as `Pad_set`
 ---maps them.
 ---@return integer keys
 function Re2EnemyApi:key_trg() end
+
+---The raw pad's buttons that went down this tick (`0x9885FE`), before
+---`Pad_set` maps them to keys: START (`0x800`) is one, which is no key.
+---@return integer buttons
+function Re2EnemyApi:pad_trg() end
 
 ---`Key`: every key held this tick, as `Pad_set` maps them
 ---(`0x40` is the fire button).

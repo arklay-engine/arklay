@@ -10683,7 +10683,8 @@ impl GameState {
     /// `Status`'s `St_ck_konamicode` with this tick's trigger word, every
     /// key `Pad_set` found newly down ([`pad_repeat::PadRepeat::trigger`]).
     pub fn step_re2_konami_code(&mut self) {
-        self.re2.step_konami_code(self.pad_repeat.trigger);
+        // `Pad_set`'s own word (`0x9885F8`), without the option key.
+        self.re2.step_konami_code(self.pad_repeat.trigger & !0x100);
     }
 
     /// Whether the get-item window has `Cut_no` at 0 this tick: from the
