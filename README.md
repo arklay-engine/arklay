@@ -620,7 +620,7 @@ dir>/save`, `~/.config/arklay/save`).
 `autosave` (Gameplay › Saving › Autosave in the menu, on by default) saves the
 game each time a door loads a room. The save is written once the destination's
 entry fade has opened and the player has kept control for a second with no
-script event starting or ending, no message, menu or letterboxed scene up and
+script event starting (or, in RE 1, ending), no message, menu or letterboxed scene up and
 no live monster within reach, so a load never starts inside a scene. A room
 that opens with a scene autosaves once the scene hands control back; a room
 the player never controls (a cutscene leading straight through another door)

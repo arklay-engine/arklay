@@ -2732,10 +2732,11 @@ struct GameSession {
     /// A door loaded a room and its autosave has not been taken yet: the app
     /// takes it once the player has control ([`GameSession::take_autosave`]).
     autosave_pending: bool,
-    /// Consecutive ticks the pending autosave has been ready for, with the
-    /// same event slots running ([`GameSession::autosave_events`]).
+    /// Consecutive ticks the pending autosave has been ready for since an
+    /// event last held it up ([`GameSession::take_autosave`]).
     autosave_settle: u32,
-    /// The active event slots when the settle count started.
+    /// The active event slots (RE 2's tasks) as the settle count last saw
+    /// them.
     autosave_events: u32,
     /// A save the in-game menu's LOAD GAME picked, taken once by the app.
     load_requested: Option<LoadRequest>,
@@ -10834,7 +10835,7 @@ impl GameSession {
 
     /// The autosave a door's room load armed, once the destination is live
     /// and the player has had control for [`AUTOSAVE_SETTLE_TICKS`] with no
-    /// event starting or ending; `None` until then. Taking it clears the
+    /// event starting (or, in RE 1, ending); `None` until then. Taking it clears the
     /// request, so one room load yields at most one autosave.
     ///
     /// The settle window keeps a scene that starts a few ticks after the
@@ -10856,9 +10857,24 @@ impl GameSession {
             self.autosave_settle = 0;
             return None;
         }
-        let events = self.event_vm.active_mask();
-        if self.autosave_settle == 0 || events != self.autosave_events {
-            self.autosave_events = events;
+        let last = self.autosave_events;
+        let re2_vm = self.game.re2.vm.as_ref();
+        let (events, changed) = match re2_vm.filter(|_| self.game.is_re2_room) {
+            // RE 2's rooms run their scripts as tasks of their own machine,
+            // the first of which starts over every tick. Room 204 has one
+            // that comes and goes for as long as the player stays, so an end
+            // changes nothing: only a start can be a scene's.
+            Some(vm) => {
+                let events = vm.active_mask() & !1;
+                (events, events & !last != 0)
+            }
+            None => {
+                let events = self.event_vm.active_mask();
+                (events, events != last)
+            }
+        };
+        self.autosave_events = events;
+        if self.autosave_settle == 0 || changed {
             self.autosave_settle = 1;
             return None;
         }
@@ -10883,6 +10899,10 @@ impl GameSession {
             && self.cutscene_skip.is_none()
             // RE 2's option screen has the player in its own place.
             && self.re2_config.is_none()
+            && self.re2_die.is_none()
+            // And its scripts take the pad with `fg_stop`, bars or none.
+            && !self.game.re2.player_stopped()
+            && !self.game.re2.input_stopped()
             && !self.in_demo()
             && !self.cutscene_skip_taken_over()
             && !self.return_title_requested
@@ -10906,27 +10926,46 @@ impl GameSession {
     /// not carry: the lab's self-destruct countdown (`MSF2_COUNTDOWN_ACTIVE`;
     /// a load would drop it, or with seconds left start a run that cannot be
     /// won) or the boulder tunnel's chase (`MSF2_SCREEN_SHAKE`, raised while
-    /// the boulder rolls).
+    /// the boulder rolls). RE 2's save does carry its self-destruct clock
+    /// ([`FG_STATUS_CLOCK`](crate::scd2::host::FG_STATUS_CLOCK) and the
+    /// seconds left), which with too few of them can't be won either, and
+    /// the time being up, which kills whoever loads it. The extra modes'
+    /// clock only counts the time taken.
     fn timed_sequence_running(&self) -> bool {
+        if self.game.is_re2_room {
+            use crate::scd2::host as h;
+            let re2 = &self.game.re2;
+            return re2.flag(0, h::FG_SYSTEM_TIME_UP)
+                || re2.flag(h::STATUS_BANK, h::FG_STATUS_CLOCK)
+                    && !re2.flag(0, h::FG_SYSTEM_EXTRA);
+        }
         let flags = &self.game.flags[5];
         flags.bit(game::MSF2_COUNTDOWN_ACTIVE) || flags.bit(game::MSF2_SCREEN_SHAKE)
     }
 
     /// Whether a live monster stands within [`AUTOSAVE_HOSTILE_RANGE`] of the
     /// player, so a load would start within its reach. The human characters
-    /// (`enemy::data::FIRST_ID..=LAST_ID`) are not monsters.
+    /// (`enemy::data::FIRST_ID..=LAST_ID`) are not monsters. In RE 2 the
+    /// monsters are those the aim would turn to
+    /// ([`Target::threatens`](crate::weapon2::Target::threatens)).
     fn hostile_near_player(&self) -> bool {
         let player = self.game.entities[0].pos;
+        let near = |pos: [i32; 3]| {
+            let dx = i64::from(pos[0]) - i64::from(player[0]);
+            let dz = i64::from(pos[2]) - i64::from(player[2]);
+            dx * dx + dz * dz < AUTOSAVE_HOSTILE_RANGE * AUTOSAVE_HOSTILE_RANGE
+        };
+        if self.game.is_re2_room {
+            return crate::character2::targets(&self.game)
+                .iter()
+                .any(|target| target.threatens() && near(target.pos));
+        }
         self.game.entities[1..].iter().any(|entity| {
             entity.active()
                 && entity.id != 0
                 && !(enemy::data::FIRST_ID..=enemy::data::LAST_ID).contains(&entity.id)
                 && entity.health > 0
-                && {
-                    let dx = i64::from(entity.pos[0] - player[0]);
-                    let dz = i64::from(entity.pos[2] - player[2]);
-                    dx * dx + dz * dz < AUTOSAVE_HOSTILE_RANGE * AUTOSAVE_HOSTILE_RANGE
-                }
+                && near(entity.pos)
         })
     }
 
@@ -13585,7 +13624,7 @@ struct App {
 }
 
 /// Ticks (one second) the player must keep control, with no event starting
-/// or ending, before a door's room load writes its autosave.
+/// (or, in RE 1, ending), before a door's room load writes its autosave.
 const AUTOSAVE_SETTLE_TICKS: u32 = 30;
 /// Floor distance within which a live monster holds the autosave back.
 const AUTOSAVE_HOSTILE_RANGE: i64 = 3000;
@@ -45823,6 +45862,157 @@ proc main_00 { evt_end(0); }",
             tick_until_autosave(&pack, &mut session, 90).is_some(),
             "the room autosaves once the monster is gone"
         );
+    }
+
+    /// A session in an RE 2 room a door has just led to, which runs `main`'s
+    /// procedures.
+    fn re2_session_behind_a_door(
+        pack: &Pack,
+        room: RoomId,
+        main: Vec<Vec<u8>>,
+    ) -> Box<GameSession> {
+        let mut session = GameSession::from_room(pack, room, Path::new("saves")).unwrap();
+        walk_through_test_door(pack, &mut session);
+        session.game.is_re2_room = true;
+        session.loaded.player_assets = Some(synthetic_player_assets());
+        session.game.re2.vm = Some(Box::new(crate::scd2::vm::Vm::of_main(main)));
+        session
+    }
+
+    /// RE 2's self-destruct clock is a flag of its own, and its save would
+    /// carry the seconds left.
+    #[test]
+    fn re2s_self_destruct_clock_holds_the_autosave_back() {
+        use crate::scd2::host::{FG_STATUS_CLOCK, STATUS_BANK};
+        let dir = TempDir::new();
+        let (pack, a, _b) = two_room_door_pack(&dir);
+        let mut session = re2_session_behind_a_door(&pack, a, Vec::new());
+        session.game.re2.vars[35] = 300;
+        session.game.re2.set_flag(STATUS_BANK, FG_STATUS_CLOCK, 1);
+        assert!(tick_until_autosave(&pack, &mut session, 90).is_none());
+        session.game.re2.set_flag(STATUS_BANK, FG_STATUS_CLOCK, 0);
+        assert!(tick_until_autosave(&pack, &mut session, 90).is_some());
+    }
+
+    /// The time running out takes the clock's flag down, and the room and
+    /// the game over that follow save nothing.
+    #[test]
+    fn re2s_self_destruct_never_saves_a_death() {
+        use crate::scd2::host::{FG_STATUS_CLOCK, FG_SYSTEM_TIME_UP, STATUS_BANK};
+        let dir = TempDir::new();
+        let (pack, a, _b) = two_room_door_pack(&dir);
+        let mut session = re2_session_behind_a_door(&pack, a, Vec::new());
+        session.game.re2.vars[35] = 0;
+        session.game.re2.set_flag(STATUS_BANK, FG_STATUS_CLOCK, 1);
+        assert!(tick_until_autosave(&pack, &mut session, 150).is_none());
+        assert!(
+            session.game.re2.flag(0, FG_SYSTEM_TIME_UP),
+            "the time is up"
+        );
+        assert!(!session.game.re2.flag(STATUS_BANK, FG_STATUS_CLOCK));
+        assert!(session.autosave_pending);
+    }
+
+    /// The extra modes' clock runs up through the whole game, and holds no
+    /// autosave back.
+    #[test]
+    fn the_extra_modes_clock_holds_no_autosave_back() {
+        use crate::scd2::host::{FG_STATUS_CLOCK, FG_SYSTEM_EXTRA, STATUS_BANK};
+        let mut session = {
+            let dir = TempDir::new();
+            let (pack, a, _b) = two_room_door_pack(&dir);
+            re2_session_behind_a_door(&pack, a, Vec::new())
+        };
+        session.game.re2.set_flag(STATUS_BANK, FG_STATUS_CLOCK, 1);
+        assert!(session.timed_sequence_running());
+        session.game.re2.set_flag(0, FG_SYSTEM_EXTRA, 1);
+        assert!(!session.timed_sequence_running());
+    }
+
+    /// A script that has the pad or the player (`fg_stop`), with no bars up,
+    /// holds the autosave back.
+    #[test]
+    fn re2s_scripted_stop_holds_the_autosave_back() {
+        let dir = TempDir::new();
+        let (pack, a, _b) = two_room_door_pack(&dir);
+        for (bank, index) in crate::scd2::vm::PLAYER_STOPS {
+            let mut session = re2_session_behind_a_door(&pack, a, Vec::new());
+            session.game.re2.set_flag(bank, index, 1);
+            assert!(
+                tick_until_autosave(&pack, &mut session, 90).is_none(),
+                "{bank}:{index}"
+            );
+            session.game.re2.set_flag(bank, index, 0);
+            assert!(
+                tick_until_autosave(&pack, &mut session, 90).is_some(),
+                "{bank}:{index}"
+            );
+        }
+    }
+
+    /// An RE 2 enemy in reach holds the autosave back: not one that is dead,
+    /// out of play, out of reach or a prop, and not a person.
+    #[test]
+    fn a_nearby_re2_enemy_holds_the_autosave_back() {
+        let dir = TempDir::new();
+        let (pack, a, _b) = two_room_door_pack(&dir);
+        let mut session = re2_session_behind_a_door(&pack, a, Vec::new());
+        let [x, y, z] = session.game.entities[0].pos;
+        let at = crate::player2::Matrix {
+            m: crate::player2::rot_matrix([0; 3]),
+            t: [0; 3],
+        };
+        let mut near = |be_flg, kind, life, distance| {
+            let mut body = crate::character2::tests::drawn_body(0x10, 0, at);
+            body.be_flg = be_flg;
+            body.work.kind = kind;
+            body.zombie.as_mut().unwrap().life = life;
+            body.body.pos = [x + distance, y, z];
+            session.game.re2.characters.0 = vec![Some(Box::new(body))];
+            session.hostile_near_player()
+        };
+        assert!(near(1, 0, 50, 1000));
+        assert!(near(1, 0, 0, 2999), "only a life under 0 is a death");
+        assert!(!near(1, 0, 50, 3000));
+        assert!(!near(1, 0, -1, 1000));
+        assert!(!near(0, 0, 50, 1000));
+        assert!(!near(1, 0x8000, 50, 1000));
+        let mut person = crate::character2::tests::sherry(0);
+        person.be_flg = 1;
+        person.body.pos = [x + 1000, y, z];
+        session.game.re2.characters.0 = vec![Some(Box::new(person))];
+        assert!(!session.hostile_near_player());
+    }
+
+    /// An RE 2 event that starts has the wait start over; one that ends
+    /// doesn't, so a room whose event comes and goes still saves.
+    #[test]
+    fn re2s_events_start_the_autosaves_wait_over() {
+        let dir = TempDir::new();
+        let (pack, a, _b) = two_room_door_pack(&dir);
+        // `sleep` 20 ticks, then `evt_end`.
+        let event = vec![0x09, 0x0A, 20, 0, 0x01, 0];
+        let wait = |event_at: Option<u32>| {
+            let main = vec![vec![0x01, 0], vec![0x01, 0], event.clone()];
+            let mut session = re2_session_behind_a_door(&pack, a, main);
+            for tick in 0..200 {
+                if event_at == Some(tick) {
+                    session.game.re2.vm.as_mut().unwrap().exec_event(5, 2);
+                }
+                if session.take_autosave().is_some() {
+                    return tick;
+                }
+                session
+                    .tick(&pack, UiInput::default(), player::Input::default(), false)
+                    .unwrap();
+            }
+            panic!("no autosave");
+        };
+        let quiet = wait(None);
+        let started = quiet - 5;
+        // The wait starts over where the event is first seen, and its end 20
+        // ticks on doesn't.
+        assert_eq!(wait(Some(started)), started + AUTOSAVE_SETTLE_TICKS - 1);
     }
 
     #[test]

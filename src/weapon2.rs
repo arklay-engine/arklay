@@ -58,6 +58,12 @@ impl Target {
     fn in_play(&self) -> bool {
         self.be_flg & 1 != 0
     }
+
+    /// Whether the aim would turn to it: alive, in play and within reach,
+    /// which leaves out the props.
+    pub fn threatens(&self) -> bool {
+        self.in_play() && self.life >= 0 && self.kind & TYPE_UNTARGETED == 0
+    }
 }
 
 /// What `Weapon_at_ck` does to the enemy it hits.
