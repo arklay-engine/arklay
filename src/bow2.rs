@@ -321,7 +321,7 @@ pub struct World<'a> {
     pub water: &'a [crate::zombie2::WaterArea],
     pub rnd: &'a mut crate::zombie2::Rnd,
     /// The room is `scd_var_stage` 4's 9, 509: a bolt stopped off its arena
-    /// ([`SHAFT_AREA`]) rides up.
+    /// (`SHAFT_AREA`) rides up.
     pub shaft: bool,
     pub calls: Vec<Call>,
 }

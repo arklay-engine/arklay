@@ -2305,7 +2305,7 @@ pub struct Weapon {
     /// `fg_system`'s `0x40`, ARRANGE MODE's (its `0x800`, tested with it, is
     /// up from `Init_system` on).
     pub free_aim: bool,
-    /// The handgun's first byte of [`Self::frames`], as the process's loads
+    /// The handgun's first byte of `Self::frames`, as the process's loads
     /// of it left it.
     pub handgun: HandgunFrame,
 }
