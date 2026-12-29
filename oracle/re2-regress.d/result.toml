@@ -196,6 +196,38 @@ saves = true
 expect = "match"
 record = "--flag 0:10 --flag 1:0"
 
+# The two saves again as the whole routes leave them (`route_leon_a`, `route_claire_a_game`), for scenario B's from the
+# first room to its results: a route raises one zapping flag before its results, 29:3 in room 40A,
+# and the save carries the bank.
+[[run]]
+name = "result_leon_a_route"
+room = "new"
+offset = 0
+# recorded for 4700 ticks; `Result_exit` chains the title on 4244
+ticks = 4244
+setup_script = "result_leon_a_route.lua"
+input = "result_leon_a_save.txt"
+fields = "res,rest,rfade,rmus,bgm,snd,sv"
+ignore = [[0, "rfade"]]
+saves = true
+expect = "match"
+record = "--flag 0:10 --flag 29:3"
+
+[[run]]
+name = "result_claire_a_route"
+character = 1
+room = "new"
+offset = 0
+# recorded for 2400 ticks; `Result_exit` chains the title on 2034
+ticks = 2034
+setup_script = "result_claire_a_route.lua"
+input = "result_claire_a_save.txt"
+fields = "res,rest,rfade,rmus,bgm,snd,sv"
+ignore = [[0, "rfade"]]
+saves = true
+expect = "match"
+record = "--flag 0:10 --flag 1:0 --flag 29:3"
+
 # Claire A's on HARD, which earns no weapon: keys in step 5 reveal and end it, and the save screen's leave asks
 # (state 0x60): No goes back to the list, Yes leaves without a save.
 [[run]]
