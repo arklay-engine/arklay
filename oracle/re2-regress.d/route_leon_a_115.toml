@@ -41,10 +41,10 @@ ticks = 3250
 voice_from_ref = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,msg,hk,om0,om1,om2,scene,fl,fgstat,fgitem,fgcom,zm0,zm1,zm2"
 frames = [360, 3249]
-# 0.97 measured; the scene's Leon and Claire, close to the camera, are most of it (oracle/re2.md, "Room 115's scene")
-frame_max_mean = 1.05
+# 0.03 measured (oracle/re2.md, "Room 115's scene")
+frame_max_mean = 0.1
 # 114 from the warp to the door's press, then 115 from the hand back to the medal's question and from there to the end, past the scene (its frames 1342 to 1345 keep the desk's close-up, as the original's do: oracle/re2-deviations.md, "The frames of a cut")
-frame_windows = [[360, 435, 0.45], [778, 1341, 0.3], [1342, 3249, 1.05]]
+frame_windows = [[360, 435, 0.1], [778, 1341, 0.1], [1342, 3249, 0.1]]
 expect = "match"
 record = "--warp 114:-25260:0:-3420:2048:5 --life 156 --give 0:2:2 --give 2:0x14:38 --give 3:0x1E:3 --give 4:0x33:1"
 

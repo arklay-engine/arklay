@@ -10,8 +10,8 @@ input_shift = 344
 ticks = 1700
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,zm0,zm1,zp,fgroom,fgstat"
 frames = [380, 1699]
-# 0.44 measured, 0.31 with the message box blanked (0.53 and 0.38 drawn at 320x240)
-frame_max_mean = 0.5
+# 0.04 measured
+frame_max_mean = 0.1
 boxes = [[0, 170, 320, 222]]
 expect = "match"
 record = "--warp 201:-15773:0:-21630:2040:0 --life 200 --give 0:2:13 --give 2:0x14:39"

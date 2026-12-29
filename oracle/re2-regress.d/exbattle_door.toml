@@ -61,8 +61,8 @@ expect = "match"
 requires = ["exd[4] == 128", "fgstat bit 26", "room == 5:4", "ext[0] > 0", "snd has 0:0:110"]
 frames = [344, 1299]
 frame_stride = 8
-# 0.38 measured (its event frames are compared too)
-frame_max_mean = 0.5
+# 0.13 measured (its event frames are compared too)
+frame_max_mean = 0.25
 record = "--no-enemies --flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp F06:12856:-1800:-17224:2048 --life 200"
 
 # Stage D's end, room D00, on its lower floor: door 0's area, which the room's script makes an event that raises

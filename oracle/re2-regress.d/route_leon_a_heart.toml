@@ -11,10 +11,10 @@ input_drop_early = true
 ticks = 2800
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,zm0,zm1,zm2"
 frames = [360, 2799]
-# 0.96 measured: the doors' frames count only in the whole run's mean (10F's door 1 into 110 is about 6 at worst)
-frame_max_mean = 1.1
+# 0.04 measured: the doors' frames count only in the whole run's mean
+frame_max_mean = 0.1
 # each room on its own, from its hand back to its door's press: 10B, 10A, 10F, 110 (the ladder's event and question), and 200 from its hand back
-frame_windows = [[360, 456, 0.25], [798, 983, 0.7], [1324, 1400, 0.3], [1753, 2381, 0.25], [2755, 2799, 1.15]]
+frame_windows = [[360, 456, 0.1], [798, 983, 0.2], [1324, 1400, 0.1], [1753, 2381, 0.1], [2755, 2799, 0.1]]
 expect = "match"
 record = "--warp 10B:-19749:0:-25562:31:3 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:81 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:32 --flag 8:93 --flag 8:97 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:5 --flag 31:9 --flag 31:17 --flag 31:27 --life 84 --give 0:2:6 --give 2:0x1E:3 --give 3:0x33:1 --give 4:0x32:1 --give 5:0x5A:2"
 
@@ -29,10 +29,10 @@ input_drop_early = true
 ticks = 5150
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,om0,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 5149]
-# 1.04 measured: the doors' frames count only in the whole run's mean (205's door 2 shows black a frame apart, 31 on 4189)
-frame_max_mean = 1.15
+# 0.06 measured: the doors' frames count only in the whole run's mean
+frame_max_mean = 0.15
 # each room on its own, from its hand back to its door's press: 200, 201, 204, 203 (the box and the rounds), 204 again, 205, 207 (the Diamond Key's message), and 209 from its hand back
-frame_windows = [[360, 574, 0.4], [943, 1050, 0.4], [1393, 1687, 0.4], [2030, 2871, 0.6], [3214, 3305, 0.3], [3648, 4187, 0.5], [4530, 4776, 0.25], [5114, 5149, 2.2]]
+frame_windows = [[360, 574, 0.1], [943, 1050, 0.15], [1393, 1687, 0.15], [2030, 2871, 0.1], [3214, 3305, 0.1], [3648, 4187, 0.1], [4530, 4776, 0.15], [5114, 5149, 0.2]]
 expect = "match"
 record = "--warp 200:-13956:-1800:6456:1024:5 --flag 6:19 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:81 --flag 6:115 --flag 6:116 --flag 6:207 --flag 6:208 --flag 4:0 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:148 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:8 --flag 8:9 --flag 8:20 --flag 8:32 --flag 8:93 --flag 8:97 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:5 --flag 31:9 --flag 31:17 --flag 31:27 --life 84 --give 0:2:6 --give 2:0x1E:3 --give 3:0x33:1 --give 4:0x32:1 --give 5:0x5A:2"
 

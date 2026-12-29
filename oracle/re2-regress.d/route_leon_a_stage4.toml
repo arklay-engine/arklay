@@ -11,9 +11,9 @@ input_drop_early = true
 ticks = 3800
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,spl,spe,spc,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9"
 frames = [360, 3799]
-frame_max_mean = 0.45
+frame_max_mean = 0.15
 # Each room from its hand back: 304 and 402; 403 to the lift; 404's ambush
-frame_windows = [[360, 1661, 0.7], [1792, 2127, 0.3], [2256, 2897, 0.2], [3026, 3799, 0.3]]
+frame_windows = [[360, 1661, 0.15], [1792, 2127, 0.2], [2256, 2897, 0.2], [3026, 3799, 0.1]]
 voice_from_ref = true
 # 404's four `se_on(2, 29, 259)` in `main_17` play room slot 0x1D unplaced, at the level the room bank's pointers find after `main_02`'s `rbj_reset`: `Replace_rdt` leaves them on the dropped animation bank's bytes, where the tone's level reads 0xDB, logged sign-extended (#991)
 requires = ["snd has 2:1d:65499"]
