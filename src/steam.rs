@@ -55,11 +55,6 @@ pub struct Install {
     pub build_id: Option<String>,
 }
 
-/// Find the first usable Steam copy of Resident Evil.
-pub fn find_re1() -> Option<Install> {
-    find(Game::Re1)
-}
-
 /// Find the first usable Steam copy of `game`.
 pub fn find(game: Game) -> Option<Install> {
     for steam in steam_roots() {
@@ -366,11 +361,61 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// Whether Steam's own list of apps, in the registry, has `game` installed:
+    /// an answer that needs no library found.
+    #[cfg(windows)]
+    fn registered(game: Game) -> bool {
+        let id = match game {
+            Game::Re1 => APP_ID,
+            Game::Re2 => RE2_APP_ID,
+        };
+        winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+            .open_subkey(format!("Software\\Valve\\Steam\\Apps\\{id}"))
+            .and_then(|key| key.get_value::<u32, _>("Installed"))
+            .is_ok_and(|installed| installed == 1)
+    }
+
+    /// Without a registry the libraries' manifests alone say what is there, so
+    /// a fault in finding the libraries looks like a machine without the game.
+    #[cfg(not(windows))]
+    fn registered(_: Game) -> bool {
+        false
+    }
+
+    /// `find` gives this machine's own copy of each game Steam has installed
+    /// in full. A game it hasn't, or a machine without Steam, has nothing to
+    /// check.
     #[test]
-    #[ignore = "requires a locally installed Steam copy of Resident Evil"]
-    fn finds_the_real_install() {
-        let install = find_re1().expect("a Steam copy of Resident Evil");
-        assert!(install.root.is_dir(), "{}", install.root.display());
-        eprintln!("found {}", install.root.display());
+    #[ignore = "reads this machine's own Steam libraries"]
+    fn finds_the_real_installs() {
+        /// `StateFlags`' bit for an app that is there in full.
+        const INSTALLED: u32 = 4;
+        for game in Game::ALL {
+            let mut manifests = Vec::new();
+            for steam in steam_roots() {
+                let mut libraries = read_library_folders(&steam);
+                libraries.push(steam);
+                manifests.extend(
+                    libraries
+                        .iter()
+                        .map(|library| library.join("steamapps").join(app_manifest(game))),
+                );
+            }
+            manifests.retain(|manifest| {
+                fs::read_to_string(manifest)
+                    .ok()
+                    .and_then(|text| value(&text, "StateFlags")?.parse::<u32>().ok())
+                    .is_some_and(|flags| flags & INSTALLED != 0)
+            });
+            if manifests.is_empty() && !registered(game) {
+                eprintln!("{game:?}: not installed here, nothing to check");
+                continue;
+            }
+            let install = find(game)
+                .unwrap_or_else(|| panic!("{game:?} is installed ({manifests:?}), not found"));
+            let manifest = install.library.join("steamapps").join(app_manifest(game));
+            assert!(manifests.contains(&manifest), "{install:?}: {manifests:?}");
+            eprintln!("{game:?}: found {}", install.root.display());
+        }
     }
 }
