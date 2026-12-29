@@ -160,20 +160,20 @@ saves = true
 expect = "match"
 record = "--flag 0:10"
 
-# The same record's save screen: the next scenario's save is Claire B's, and its row's label is red. Everything but the
-# label's "Claire B" is blanked: the rest of it is the wall clock's.
+# The same record's save screen: the next scenario's save is Claire B's, and its row's label is red. Its frames are
+# those of the label's first 15 characters, before the clock's digits, which move the centred line.
 [[run]]
 name = "result_leon_a_save_row"
 ref = "result_leon_a_save"
 room = "new"
 offset = 0
-ticks = 4244
+ticks = 4100
 setup_script = "result_main.lua"
 input = "result_leon_a_save.txt"
 fields = "res,rest,rfade,rmus,bgm,snd,sv"
 ignore = [[0, "rfade"]]
-frames = [4060, 4230]
-boxes = [[0, 0, 320, 47], [90, 47, 320, 62], [0, 62, 320, 240]]
+frames = [4002, 4088]
+frame_max_mean = 0.1
 expect = "match"
 record = "--flag 0:10"
 

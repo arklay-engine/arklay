@@ -1018,6 +1018,55 @@ fn left_and_right_step_the_name_scroll_between_0_and_21() {
 
 /// The leave row's footer says what leaving does: "Do not save" here, as
 /// the load screen's says "Do not load"; the new file's row has none.
+/// A save's row is blue for Leon and red for Claire, white for either on
+/// EASY (`0x4315D0`), and the footer's name blue or red on any difficulty.
+#[test]
+fn a_saves_row_and_footer_have_its_players_colour() {
+    const BLUE: [u8; 3] = [0x1E, 0x64, 0xFF];
+    const RED: [u8; 3] = [0xBA, 0x00, 0x40];
+    const WHITE: [u8; 3] = [0xFF; 3];
+    let font = solid_font();
+    for (character, easy, row, name) in [
+        (0, false, BLUE, BLUE),
+        (1, false, RED, RED),
+        (0, true, WHITE, BLUE),
+        (1, true, WHITE, RED),
+    ] {
+        let dir = folder(&format!("colours-{character}-{easy}"));
+        let mut game = GameState::new(RoomId::parse("2000").unwrap(), &RoomState::default());
+        game.is_re2_room = true;
+        game.re2.start_new_game(easy, false, false);
+        let mut file = SaveFile::from_state(&game);
+        file.character = character;
+        write_at(&dir, "Save.dat", &file, 0);
+        let mut screen = open(&dir);
+        to_the_list(&mut screen, &dir);
+        // Whether each colour is on the rows from `y`, 14 high.
+        let colours = |screen: &mut LuaScreen, y: usize| {
+            let mut cx = context(&dir);
+            cx.font = Some(&font);
+            let mut framebuffer = Framebuffer::new();
+            screen.draw(&cx, &mut framebuffer);
+            assert!(!screen.failed(), "the draw ran");
+            [BLUE, RED, WHITE].map(|colour| {
+                (y..y + 14).any(|y| {
+                    (20..300usize).any(|x| {
+                        let at = (y * framebuffer.width as usize + x) * 4;
+                        framebuffer.rgba[at..at + 3] == colour
+                    })
+                })
+            })
+        };
+        let listed = colours(&mut screen, 0x31 + 15);
+        assert_eq!(listed, [BLUE, RED, WHITE].map(|colour| colour == row));
+        tick(&mut screen, &dir, held_down());
+        assert_eq!(sv(&screen)[4], 1, "on the save's row");
+        // The count and place after the name are white.
+        let footer = colours(&mut screen, 216);
+        assert_eq!(footer, [name == BLUE, name == RED, true]);
+    }
+}
+
 #[test]
 fn the_leave_row_has_its_footer_in_save_mode() {
     let dir = folder("leave-footer");
