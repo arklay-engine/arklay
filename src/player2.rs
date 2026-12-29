@@ -7634,8 +7634,8 @@ impl Mover<'_, '_> {
     /// (blend 3), locks `Damage_cnt` and sets `Neck_flg`; every tick takes
     /// the clip's own speed (`Spd_get`, `Add_speedXZ`) through a `Joint_move`
     /// that ends the hold, with the `Routine`s back to 1, 0, 0, 0, and the
-    /// neck and the lock cleared. The script's `pl_hold` names the adult as
-    /// the holder.
+    /// neck, the lock and `fg_status`'s `0x40` cleared. The script's
+    /// `pl_hold` names the adult as the holder.
     fn em28_held(&mut self) {
         self.work.bank = Bank::Held;
         match self.work.routine[2] {
@@ -7658,6 +7658,7 @@ impl Mover<'_, '_> {
         if self.joint_move_late(0x400) {
             self.work.routine = [MODE_MOVE, 0, 0, 0];
             self.work.neck.flags = 0;
+            self.work.holds_game = false;
             self.work.damage_cnt &= 0x7F;
             self.work.bank = Bank::Weapon;
         }
@@ -18251,6 +18252,22 @@ mod tests {
         assert_eq!(mover.work.jseq2, None, "the init's step is `J_seq`'s");
         mover.start_jseq2();
         assert_eq!(mover.work.jseq2, Some(vec![raw]));
+    }
+
+    /// `FUN_0047bca0` drops `fg_status`'s `0x40` as the G adult's bite ends,
+    /// so START is taken on the tick after.
+    #[test]
+    fn the_adults_bite_lets_go_of_the_game_on_its_last_tick() {
+        for clip in [0, 1] {
+            let mut setup = Setup::new(0);
+            setup.work.routine = [MODE_HELD, clip, 0, 0];
+            let adult = crate::zombie2::ADULT_ID;
+            run_held_by(&mut setup, &mut 100, adult, |work| {
+                let free = work.routine == [MODE_MOVE, 0, 0, 0];
+                assert_eq!(work.holds_game, !free, "clip {clip}");
+                free
+            });
+        }
     }
 
     /// `Em_28`'s death starts `J_seq2` from the matrices its last draw had:
