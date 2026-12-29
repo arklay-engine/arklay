@@ -11256,6 +11256,7 @@ impl GameSession {
         let left = (width - 320) / 2;
         // `Die_blood_move_main`'s strips go in at depth 1, the text's at 0,
         // so they are drawn under it.
+        let mut drawn = Vec::new();
         if let Some((layers, blend)) = text.blood(sheet) {
             let blend = match blend {
                 crate::die2::BloodBlend::Opaque => render::SpriteBlend::Opaque,
@@ -11263,25 +11264,23 @@ impl GameSession {
                     render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA)
                 }
             };
-            for layer in &layers {
-                self.framebuffer.draw_rgba_sprite_blended(
-                    layer,
-                    [0, 0, 320, 240],
-                    [left, 0, 320, 240],
-                    0,
-                    blend,
-                );
+            drawn.extend(layers.into_iter().map(|layer| (layer, blend)));
+        }
+        let half = render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA);
+        drawn.extend(text.draw(sheet).into_iter().map(|layer| (layer, half)));
+        if drawn.is_empty() {
+            return;
+        }
+        // Each is blended on the 640 x 480 display, which is then halved. (The
+        // GPU renderer's list samples each once to a pixel.)
+        let [across, down] = crate::die2::SCREEN.map(|side| side as i32);
+        self.framebuffer.with_display(|display| {
+            let scale = display.scale as i32;
+            let to = [left, 0, 320, 240].map(|side| side * scale);
+            for (layer, blend) in &drawn {
+                display.draw_rgba_sprite_blended(layer, [0, 0, across, down], to, 0, *blend);
             }
-        }
-        for layer in &text.draw(sheet) {
-            self.framebuffer.draw_rgba_sprite_blended(
-                layer,
-                [0, 0, 320, 240],
-                [left, 0, 320, 240],
-                0,
-                render::SpriteBlend::Alpha(crate::die2::QUEUED_ALPHA),
-            );
-        }
+        });
     }
 
     /// RE 2's text, over the room or a screen of the status task's and under
@@ -36768,13 +36767,26 @@ mod tests {
             let text = session.re2_die.as_ref().and_then(|die| die.text());
             text.map_or(Vec::new(), |text| text.draw(&red))
         };
+        // How many layers cover each of a frame's pixel's four on the display.
+        let covered = |layers: &[Image], x: usize, y: usize| {
+            [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(right, down)| {
+                let at = ((y * 2 + down) * 640 + x * 2 + right) * 4;
+                let over = (layers.iter()).filter(|image| image.rgba[at + 3] != 0);
+                over.count() as i32
+            })
+        };
+        let half = |counts: [i32; 4]| counts.iter().any(|&count| count != counts[0]);
+        let pixels = || (0..240).flat_map(|y| (0..320).map(move |x| (x, y)));
+        // The text's edges are level and on whole pixels till it drips.
         let mut ticks = 0;
         let layers = loop {
             ticks += 1;
-            assert!(ticks < 1000, "the text never showed");
+            assert!(ticks < 1000, "no pixel of the text was half covered");
             re2_tick(&mut session, &pack, UiInput::default());
             let layers = layers(&session);
-            if !layers.is_empty() && session.game.re2_die_camera.is_some() {
+            if session.game.re2_die_camera.is_some()
+                && pixels().any(|(x, y)| half(covered(&layers, x, y)))
+            {
                 break layers;
             }
         };
@@ -36782,14 +36794,15 @@ mod tests {
         let whole = [0, 0, 320, 240];
         session.framebuffer.fill_rect(whole, [255; 4]);
         session.draw_re2_die();
-        // Green, which the text hasn't: halved once for each layer.
+        // Green, which the text hasn't: halved once for each layer on the 640
+        // x 480 display, whose four pixels the frame's is the mean of.
         let mut seen = 0;
-        for pixel in 0..320 * 240 {
-            let count = (layers.iter()).filter(|image| image.rgba[pixel * 4 + 3] != 0);
-            let count = count.count() as i32;
-            let green = i32::from(session.framebuffer.rgba[pixel * 4 + 1]);
-            assert!((green - (255 >> count)).abs() <= 1, "{count}: {green}");
-            seen += u32::from(count > 0);
+        for (x, y) in pixels() {
+            let counts = covered(&layers, x, y);
+            let want = counts.iter().map(|count| 255 >> count).sum::<i32>() / 4;
+            let green = i32::from(session.framebuffer.rgba[(y * 320 + x) * 4 + 1]);
+            assert!((green - want).abs() <= 2, "{counts:?}: {green}");
+            seen += u32::from(counts != [0; 4]);
         }
         assert!(seen > 1000, "{seen}");
     }

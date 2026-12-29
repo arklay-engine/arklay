@@ -2011,10 +2011,21 @@ impl Framebuffer {
             }
             return;
         }
+        // On RE 2's display a pixel shows the texel its centre is on
+        // (`FUN_0040E6E0` takes half a pixel off the corners), the one before
+        // where it is between two.
+        let on_display = self.scale != 1;
+        let offset = |at: i32, dst: i32, src_n: i32, dst_n: i32| {
+            let (at, src_n) = (i64::from(at) - i64::from(dst), i64::from(src_n));
+            let dst_n = i64::from(dst_n);
+            i32::try_from(if on_display {
+                ((2 * at + 1) * src_n - 1) / (2 * dst_n)
+            } else {
+                at * src_n / dst_n
+            })
+        };
         for y in start_y..end_y {
-            let Ok(offset_y) = i32::try_from(
-                (i64::from(y) - i64::from(dst_y)) * i64::from(src_h) / i64::from(dst_h),
-            ) else {
+            let Ok(offset_y) = offset(y, dst_y, src_h, dst_h) else {
                 continue;
             };
             let tex_y = if mirror[1] {
@@ -2023,9 +2034,7 @@ impl Framebuffer {
                 src_y + offset_y
             };
             for x in start_x..end_x {
-                let Ok(offset_x) = i32::try_from(
-                    (i64::from(x) - i64::from(dst_x)) * i64::from(src_w) / i64::from(dst_w),
-                ) else {
+                let Ok(offset_x) = offset(x, dst_x, src_w, dst_w) else {
                     continue;
                 };
                 let tex_x = if mirror[0] {
@@ -2441,8 +2450,10 @@ impl Framebuffer {
     /// the PlayStation's own primitives, which the original projects itself
     /// (RE 2's FILE binders). The texture maps affinely, as the GPU does a
     /// primitive with no depth, and a quad draws as the GPU's two halves,
-    /// corners `(0, 1, 2)` and `(1, 3, 2)`. Under the GPU renderer they are
-    /// queued like the examine viewer's model.
+    /// corners `(0, 1, 2)` and `(1, 3, 2)`. The corners are whole game
+    /// pixels, doubled for RE 2's display (`Framebuffer::with_display`),
+    /// where the original draws them. Under the GPU renderer they are queued
+    /// like the examine viewer's model.
     pub fn draw_screen_polygons(
         &mut self,
         ivm: &std::sync::Arc<crate::ivm::Ivm>,
@@ -2484,11 +2495,13 @@ impl Framebuffer {
             })
             .collect();
         if self.list.is_none() {
-            let mut depth = self.depth_buffer();
-            for triangle in &triangles {
-                self.rasterize(&ivm.texture, triangle, PageFlags::default(), &mut depth);
-            }
-            recycle_depth(depth);
+            self.with_display(|display| {
+                let mut depth = display.depth_buffer();
+                for triangle in &triangles {
+                    display.rasterize(&ivm.texture, triangle, PageFlags::default(), &mut depth);
+                }
+                recycle_depth(depth);
+            });
             return;
         }
         self.queue_model(
@@ -2573,7 +2586,7 @@ impl Framebuffer {
     /// [`Framebuffer::rasterize_triangles`] in the order given, against the
     /// held depth if there is one ([`Framebuffer::hold_depth`]). RE2's models
     /// draw on its 640x480 display; under a held depth the holder has put
-    /// the frame there ([`Framebuffer::with_display`]).
+    /// the frame there (`Framebuffer::with_display`).
     fn rasterize_in_order(&mut self, texture: &Texture8, triangles: &[Triangle]) {
         if self.scale == 1
             && self.held_depth.is_none()
@@ -11500,6 +11513,36 @@ mod tests {
         assert_eq!(framebuffer_pixel(&filtered, 2, 1)[..3], expected);
         // Red, blue and green all reach it.
         assert!(expected.iter().all(|&channel| channel > 0), "{expected:?}");
+    }
+
+    /// RE 2's own projected polygons lie on the display too: `Sort_GT_neo`
+    /// (`0x436A90`) queues `status_file`'s binders as packets, whose corners
+    /// Marni doubles, so a sloping edge covers part of a pixel.
+    #[test]
+    fn a_screen_polygons_edge_is_drawn_on_the_display() {
+        let model = std::sync::Arc::new(crate::ivm::Ivm {
+            texture: Texture8 {
+                width: 2,
+                height: 2,
+                indices: vec![1; 4],
+                palettes: vec![[0; 4], [200, 200, 200, 255]],
+                stp: Vec::new(),
+            },
+            objects: Vec::new(),
+        });
+        let polygon = ScreenPolygon {
+            corners: [[10, 10], [30, 10], [10, 50], [0, 0]],
+            uv: [[0; 2]; 4],
+            count: 3,
+            palette_row: 0,
+        };
+        let mut framebuffer = Framebuffer::new();
+        framebuffer.fill_rect([0, 0, 320, 240], [0, 0, 0, 255]);
+        framebuffer.draw_screen_polygons(&model, &[polygon], None);
+        let levels: std::collections::BTreeSet<u8> =
+            framebuffer.rgba.chunks(4).map(|pixel| pixel[0]).collect();
+        assert!(levels.contains(&0) && levels.contains(&200));
+        assert!(levels.iter().any(|level| (1..200).contains(level)));
     }
 
     #[test]
