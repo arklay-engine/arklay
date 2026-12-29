@@ -1075,7 +1075,7 @@ impl GameState {
         }
     }
 
-    /// `St_exit`'s `Status_flg |= 1` (`0x501FC6`): with a count in the held
+    /// `St_exit`'s `Status_flg |= 1` (`0x501FD1`): with a count in the held
     /// slot, whatever holds it, the next reload drops a magazine.
     pub fn fit_re2_magazine(&mut self) {
         if self.re2_weapon().rounds != 0 {

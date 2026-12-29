@@ -24058,8 +24058,10 @@ fn run_re2_init(
     }
     game.re2.effects.enter_room(std::sync::Arc::clone(effects));
     // `Player_set`, a start's or a load's: a door leaves the player's work,
-    // but for a change of character, whose own is in `set_room_change`.
-    if door_spd.is_none() {
+    // but for a change of character, whose own is in `set_room_change`. What
+    // a setup gives after it, an empty gun say, finds it done, so the pass
+    // its edit asks for doesn't run it `again`.
+    if door_spd.is_none() && !again {
         let loaded = game.re2_weapon().loaded;
         game.re2.player.player_set(loaded);
     }
@@ -60279,33 +60281,33 @@ proc main_00 { evt_end(0); }",
     }
 
     /// A door leaves `Status_flg` and the near-death reprieve in it, whatever
-    /// is in the gun, and a start (`Player_set`) doesn't.
+    /// is in the gun, and a start (`Player_set`) doesn't. The pass after a
+    /// setup's edit leaves it as the start's own did.
     #[test]
     fn a_door_keeps_the_status_word_a_start_clears() {
-        for (door, rounds, kept) in [
-            (true, 0, (0x8001, true)),
-            (true, 18, (0x8001, true)),
-            (false, 0, (0, false)),
-            (false, 18, (1, false)),
+        for (door, again, rounds, kept) in [
+            (true, false, 0, (0x8001, true)),
+            (true, false, 18, (0x8001, true)),
+            (false, false, 0, (0, false)),
+            (false, false, 18, (1, false)),
+            (false, true, 0, (0x8601, true)),
         ] {
-            let mut game = game::GameState {
-                inventory: vec![game::InventoryItem {
-                    id: 2,
-                    quantity: rounds,
-                }],
-                ..game::GameState::default()
-            };
+            let mut game = game::GameState::default();
+            game.inventory = vec![game::InventoryItem {
+                id: 2,
+                quantity: rounds,
+            }];
             game.set_equipped(Some(2));
             game.re2.player.status_flg = 0x8601;
             game.re2.player.near_death = true;
             game.re2.door_spd = door.then_some([0; 3]);
             let mut vm = crate::scd2::vm::Vm::new(&crate::scd2::Scripts::default());
-            run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+            run_re2_init(Some(&mut vm), &Default::default(), &mut game, again);
             let player = &game.re2.player;
             assert_eq!(
                 (player.status_flg, player.near_death),
                 kept,
-                "door {door}, {rounds} rounds"
+                "door {door}, again {again}, {rounds} rounds"
             );
         }
     }

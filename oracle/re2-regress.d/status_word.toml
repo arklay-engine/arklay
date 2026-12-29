@@ -19,6 +19,7 @@ record = "--warp 118:-24617:0:-24996:1024 --life 15 --give 2:38:1"
 
 # The magazine (0x0001): the gun emptied in 102 and reloaded in 118 drops the one it came in with (`pl_mv05_w1_t4`, `0x4D6B20`),
 # whose bounce draws `Rnd` (room 118 is `1:36`: the comparison reads the trace's 24 as hex)
+# The last press only aims: the reload has filled the gun, and nothing is fired after it.
 [[run]]
 name = "reload_door_102"
 room = "102"
