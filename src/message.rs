@@ -1285,10 +1285,19 @@ impl MessageWindow {
         match self.phase {
             MessagePhase::PageWait => {
                 if self.char_timer & blink != 0 {
+                    // RE 2's (`Mess_disp`, `0x4C927E`) is by the message's
+                    // attr, which has `0x400` on the status and get-item
+                    // screens, and 2 left of it: the arrow's bearing in the
+                    // original's `width_tbl`, which the font leaves out.
+                    let (arrow_x, arrow_y) = match (self.re2_timing, self.in_play) {
+                        (false, _) => (0x99, 0x1E),
+                        (true, true) => (0x99 - 2, 0x1C),
+                        (true, false) => (0x6B - 2, 0x2A),
+                    };
                     font.draw_text(
                         framebuffer,
-                        0x99,
-                        base_y + 0x1E,
+                        arrow_x,
+                        base_y + arrow_y,
                         Tint::White,
                         2,
                         &[0x0B],
@@ -1737,6 +1746,33 @@ mod tests {
             [255, 255, 255, 255],
             "the page-wait hint must be the sheet's 0x0B arrow"
         );
+    }
+
+    #[test]
+    fn re2s_page_wait_arrow_sits_by_where_the_message_is_shown() {
+        // `Mess_disp`: (0x99, first line + 0x1C) in play, and (0x6B,
+        // first line + 0x2A) for the status and get-item screens' messages,
+        // each less the arrow's bearing of 2.
+        let font = font_for(&[0x0B]);
+        let text = text();
+        let arrow = |origin: Option<(i32, i32)>| {
+            let mut window = MessageWindow::default();
+            assert!(window.start(1, 0, &[0x0C, 0x03, 0x00, 0x0D, 0x01, 0x00], false));
+            window.set_re2_timing(false, false);
+            if let Some(origin) = origin {
+                window.place(origin);
+            }
+            reveal_all(&mut window, &text);
+            assert_eq!(window.phase(), MessagePhase::PageWait);
+            window.char_timer = u8::MAX;
+            let mut framebuffer = Framebuffer::new();
+            window.draw(&mut framebuffer, &font, &text);
+            (0..240)
+                .flat_map(|y| (0..320).map(move |x| (x, y)))
+                .find(|&(x, y)| pixel(&framebuffer, x, y)[3] != 0)
+        };
+        assert_eq!(arrow(Some((34, 185))), Some((0x97, 185 + 0x1C)));
+        assert_eq!(arrow(None), Some((0x69, 181 + 0x2A)));
     }
 
     #[test]

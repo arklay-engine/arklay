@@ -67,6 +67,8 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,es,spl,inv,
 frames = [360, 1799]
 # 0.00 measured
 frame_max_mean = 0.05
+# The "more text" arrow of the handgun's description, first lit
+frame_windows = [[950, 959, 0.05]]
 expect = "match"
 record = "--start claire --warp 21B:-18460:0:-22987:2048:0 --flag 3:64 --flag 3:8 --flag 3:12 --life 200"
 
