@@ -3,6 +3,7 @@
 
 use super::*;
 
+use crate::game::item_get2::Fly;
 use crate::game::{GameState, Re2ItemGet, Re2ItemGetPhase, RoomAction, RoomActionKind};
 use crate::pack::Pack;
 use crate::render::Framebuffer;
@@ -72,6 +73,13 @@ fn pack() -> &'static Pack {
         writer
             .add("ui/status/st0_jp_1.tim", portrait_sheet())
             .unwrap();
+        // The shotgun shells' picture, all red; the handgun rounds have none.
+        writer
+            .add(
+                "ui/status/check_15.tim",
+                crate::emd2::tests::tim(112, 72, 1, |_, _| 31),
+            )
+            .unwrap();
         Pack::from_bytes(writer.to_bytes().unwrap()).unwrap()
     })
 }
@@ -93,11 +101,12 @@ fn context<'a>(dir: &'a std::path::Path, game: Option<&'a GameState>) -> UiConte
 /// The get-item window's frame with an inventory of `before` slots when it
 /// opened and `slots` when it is drawn.
 fn get_window(before: u8, slots: u8) -> Framebuffer {
-    get_window_with(before, slots, false)
+    get_window_with(before, slots, false, None)
 }
 
-/// [`get_window`], with a partner following the player or not.
-fn get_window_with(before: u8, slots: u8, partner: bool) -> Framebuffer {
+/// [`get_window`], with a partner following the player or not, and with the
+/// item's picture flying to its slot.
+fn get_window_with(before: u8, slots: u8, partner: bool, fly: Option<Fly>) -> Framebuffer {
     use crate::state::{RoomId, RoomState};
     let dir = std::env::temp_dir().join(format!("arklay-re2-status-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -105,8 +114,9 @@ fn get_window_with(before: u8, slots: u8, partner: bool) -> Framebuffer {
     game.is_re2_room = true;
     game.re2.inventory_size = before;
     game.re2.set_partner_bit(partner);
+    // Handgun rounds, as room 102's, or shotgun shells flying.
+    let item = if fly.is_some() { 0x15 } else { 0x14 };
     game.re2_item_get = Some(Re2ItemGet {
-        // Handgun rounds, as room 102's.
         action: RoomAction {
             slot: 0,
             kind: RoomActionKind::Item,
@@ -114,14 +124,17 @@ fn get_window_with(before: u8, slots: u8, partner: bool) -> Framebuffer {
             sce: 2,
             handler: 1,
             flags: 0,
-            params: [0x14, 30, 0, 0, 0, 0, 0, 0],
+            params: [item, 30, 0, 0, 0, 0, 0, 0],
             item_data: None,
             room_items_flag: 0xFF,
             reach_animation: false,
         },
-        phase: Re2ItemGetPhase::Open,
+        phase: match fly {
+            Some(_) => Re2ItemGetPhase::Fly,
+            None => Re2ItemGetPhase::Open,
+        },
         ticks: 0,
-        fly: Default::default(),
+        fly: fly.unwrap_or_default(),
         slot: None,
         file: None,
     });
@@ -179,6 +192,35 @@ fn the_item_grids_frame_is_as_long_as_the_inventory() {
             );
         }
     }
+}
+
+/// The picture flying to its slot is a quad (`item_take`): it ends a pixel
+/// past its corners with a texel the picture hasn't, so half of that pixel
+/// is the picture's last texel and half what is under it.
+#[test]
+fn the_flying_picture_ends_half_a_pixel_past_its_corners() {
+    let mut fly = Fly::default();
+    fly.start(2);
+    for _ in 0..6 {
+        fly.step();
+    }
+    let frame = get_window_with(8, 8, false, Some(fly));
+    let pixel = |x: i16, y: i16| {
+        let at = (y as usize * frame.width as usize + x as usize) * 4;
+        [frame.rgba[at], frame.rgba[at + 1], frame.rgba[at + 2]]
+    };
+    let [right, bottom] = [7 + fly.x + fly.w, 78 + fly.y + fly.h];
+    assert_eq!([right, bottom], [210, 143]);
+    let under = pixel(right + 1, bottom + 1);
+    // CHECK's panel.
+    assert_eq!(under, [12, 36, 24]);
+    for (x, y) in [(right, bottom - 10), (right - 10, bottom)] {
+        assert_eq!(pixel(x, y), [134, 18, 12], "{x}, {y}");
+    }
+    assert_eq!(pixel(right - 1, bottom - 1), [255, 0, 0]);
+    // The still picture is a sprite of its own size.
+    assert_eq!(pixel(23 + 111, 88 + 5), [255, 0, 0]);
+    assert_eq!(pixel(23 + 112, 88 + 5), under);
 }
 
 /// The item page's logic draws the command menu, so the menu shows on the
@@ -334,7 +376,7 @@ fn the_partners_face_is_below_the_players_while_she_follows() {
             "partner {partner}: the player's face"
         );
     }
-    let frame = get_window_with(8, 8, true);
+    let frame = get_window_with(8, 8, true, None);
     for (x, y) in [(30, 100), (30, 128), (8, 80), (50, 100)] {
         assert!(!framed(&frame, x, y), "the get-item window at ({x}, {y})");
     }

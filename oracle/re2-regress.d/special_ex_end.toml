@@ -2,8 +2,7 @@
 # it, with the results' `0x200000` raised when play begins (the record's `--flag 0:10`, the driver's `play_flags`). `Game_loop`
 # chains `Result` once Extreme Battle's opening has given the room back (4301): `FUN_004B7910`'s wait, the two pages of
 # `ptr_ex_battle_end` typed and faded, then `Result_exit` on 7024, whose title opens the RESULT records page from 7025 (`title_mv_state` 7, arklay's title writes no `exe`),
-# the confirm on 7400 fades it out and Extreme Battle's title is back on 7493. The page's frames differ by its
-# glyphs' heights: `FUN_004DD8D0` puts a glyph's rows but the last (`v + h - 1`) over all of its height, and arklay draws them one to one.
+# the confirm on 7400 fades it out and Extreme Battle's title is back on 7493.
 # `rmus` is `Result`'s own and arklay writes it as `-` once the title has it back; the page's music fade and stop are `snd`'s.
 [[run]]
 name = "special_ex_leon_end"
@@ -17,7 +16,8 @@ input = "special_ex_leon_end.txt"
 fields = "room,rng,exe,snd,rmus,ti,tfade"
 frames = [4301, 7699]
 ignore = [[4301, 7024, "ti"], [4301, 7024, "tfade"], [7024, 7699, "exe"], [7024, 7699, "rmus"]]
-frame_windows = [[4301, 7024, 0.05], [7025, 7699, 2.1]]
+# The records page: 1.85 with its letters drawn one to one
+frame_windows = [[4301, 7024, 0.05], [7025, 7699, 0.05]]
 voice_from_ref = true
 expect = "match"
 record = "--flag 0:10"
@@ -38,8 +38,8 @@ fields = "room,rng,exe,snd,rmus,ti,tfade"
 frames = [5600, 7699]
 frame_stride = 8
 ignore = [[4301, 7024, "ti"], [4301, 7024, "tfade"], [7024, 7699, "exe"], [7024, 7699, "rmus"]]
-# The records page's names (from 7025) are Japanese in arklay's art and English in the record's.
-frame_windows = [[5600, 7024, 0.1], [7025, 7699, 2.1]]
+# The records page: 1.85 in Leon's with its letters drawn one to one
+frame_windows = [[5600, 7024, 0.1], [7025, 7699, 0.05]]
 voice_from_ref = true
 requires = ["exe[11] == 1", "ti"]
 expect = "match"

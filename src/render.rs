@@ -174,6 +174,11 @@ pub enum SpriteSource<'a> {
 pub enum SpriteBlend {
     /// Overwrite the destination.
     Opaque,
+    /// [`SpriteBlend::Opaque`], but one drawn at another size than its
+    /// texels is as on RE 2's display (`Framebuffer::with_display`): each
+    /// pixel is the mean of its four there, and one of those between two
+    /// texels has the first (the GPU gives it the second).
+    Smooth,
     /// `(source + destination) / 2`, the PSX half blend.
     Half,
     /// The original's variant-2 semi-transparency: a vertex alpha of `127/255`
@@ -1939,7 +1944,7 @@ impl Framebuffer {
         }
         if self.list.is_some() {
             let colour = match blend {
-                SpriteBlend::Opaque => [1.0; 4],
+                SpriteBlend::Opaque | SpriteBlend::Smooth => [1.0; 4],
                 SpriteBlend::Half => [1.0, 1.0, 1.0, 0.5],
                 SpriteBlend::HalfVariant => [1.0, 1.0, 1.0, 127.0 / 255.0],
                 SpriteBlend::BlackAlpha(alpha) => [0.0, 0.0, 0.0, f32::from(alpha) / 255.0],
@@ -1949,7 +1954,7 @@ impl Framebuffer {
             let visible = [start_x, start_y, end_x, end_y];
             let flags = match blend {
                 SpriteBlend::Add => crate::draw2d::ADDITIVE,
-                SpriteBlend::Alpha(_) if (src_w, src_h) != (dst_w, dst_h) => {
+                SpriteBlend::Alpha(_) | SpriteBlend::Smooth if (src_w, src_h) != (dst_w, dst_h) => {
                     crate::draw2d::CENTRED | crate::draw2d::DOUBLED
                 }
                 _ => 0,
@@ -1958,16 +1963,22 @@ impl Framebuffer {
             return;
         }
         let width = self.width as usize;
-        if let SpriteBlend::Alpha(alpha) = blend
+        let smoothed = match blend {
+            SpriteBlend::Alpha(alpha) => Some(alpha),
+            SpriteBlend::Smooth if self.scale == 1 => Some(255),
+            _ => None,
+        };
+        if let Some(alpha) = smoothed
             && (src_w != dst_w || src_h != dst_h)
         {
             // A scaled sprite as the original's 640 x 480 frame has it,
             // brought down to this one: each pixel is the mean of its four
             // device pixels, each sampled at its centre.
             let (over, keep) = (u32::from(alpha), u32::from(255 - alpha));
+            let between = i128::from(blend == SpriteBlend::Smooth);
             let texel = |at: i32, origin: i32, dst_n: i32, src_n: i32, half: i128| {
                 let centre = (i128::from(at) - i128::from(origin)) * 4 + 1 + 2 * half;
-                (centre * i128::from(src_n) / (4 * i128::from(dst_n))) as i32
+                ((centre * i128::from(src_n) - between) / (4 * i128::from(dst_n))) as i32
             };
             for y in start_y..end_y {
                 for x in start_x..end_x {
@@ -2050,7 +2061,7 @@ impl Framebuffer {
                     continue;
                 };
                 match blend {
-                    SpriteBlend::Opaque => {}
+                    SpriteBlend::Opaque | SpriteBlend::Smooth => {}
                     SpriteBlend::Half => {
                         for (channel, &destination) in pixel[..3].iter_mut().zip(slot.iter()) {
                             *channel = ((u16::from(*channel) + u16::from(destination)) / 2) as u8;

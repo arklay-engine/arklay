@@ -1300,6 +1300,8 @@ function update(api, input) end
 
 function draw(api)
 api:page_lut(api:indexed_page("art/plan"), 0, 0, 8, 4, 10, 20, { [1] = 0x800000 })
+api:page_lut(api:indexed_page("art/plan"), 1, 0, 1, 2, 30, 20, { [1] = 0x800000 }, false, { dh = 3 })
+api:page_lut(api:indexed_page("art/plan"), 1, 0, 1, 2, 31, 20, { [1] = 0x800000 }, false, { dh = 3, blend = "smooth" })
 end
 "#;
     let build = |hd: Option<(u32, Vec<u8>)>| {
@@ -1349,6 +1351,11 @@ end
     let plain = draw(&mut screen, &cx);
     assert_eq!(pixel(&plain, 10, 20), [0x80, 0, 0]);
     assert_eq!(pixel(&plain, 11, 20), [0; 3]);
+    // Two texels, a see-through one first, over three rows: the middle row
+    // starts on the first texel, and a smooth one takes half of each.
+    let column = |x| [20, 21, 22].map(|y| pixel(&plain, x, y)[0]);
+    assert_eq!(column(30), [0, 0, 0x80]);
+    assert_eq!(column(31), [0, 0x40, 0x80]);
 
     let mut framebuffer = crate::render::Framebuffer::new();
     framebuffer.record();
@@ -1359,7 +1366,8 @@ end
     assert!(!hd_covers(&framebuffer, 12, 20));
     assert!(hd_covers(&framebuffer, 17, 23));
     let quads = hd_quads(&framebuffer);
-    assert_eq!(quads.len(), 1);
+    assert_eq!(quads.len(), 3);
+    assert_eq!(quads[2].dst, [31.0, 20.0, 32.0, 23.0]);
     let [fw, fh] = candidate.frame.map(|v| v as f32);
     assert_eq!(quads[0].dst, [10.0, 20.0, 18.0, 24.0]);
     assert_eq!(quads[0].uv, [0.0, 0.0, 8.0 / fw, 4.0 / fh]);
@@ -1370,6 +1378,17 @@ end
     assert_eq!(recoloured.art.image.width, 32);
     assert_eq!(recoloured.indices.texels[..4], [1, 0, 2, 0]);
     assert!(recoloured.lut[0].is_none() && recoloured.lut[2].is_none());
+    // The smooth one's texels, and so what shows of its art, are taken on the
+    // doubled frame.
+    let doubled: Vec<bool> = framebuffer
+        .list()
+        .unwrap()
+        .items
+        .iter()
+        .filter(|item| matches!(item.kind, crate::draw2d::Kind::Recoloured(_)))
+        .map(|item| item.map.flags & crate::draw2d::DOUBLED != 0)
+        .collect();
+    assert_eq!(doubled, [false, false, true]);
     // The page's blue draws as the lookup's red.
     let red = recoloured.lut[1].unwrap().apply([0.0, 0.0, 1.0]);
     assert!((red[0] - 128.0 / 255.0).abs() < 0.01 && red[1] == 0.0 && red[2] == 0.0);
@@ -1536,6 +1555,9 @@ end
         })
         .collect();
     assert_eq!(items.len(), 10);
+    // The one drawn at another size, on the original's doubled frame.
+    let doubled = |at: usize| items[at].map.flags & crate::draw2d::DOUBLED != 0;
+    assert!(doubled(9) && (0..9).all(|at| !doubled(at)));
     let blend = |at: usize| {
         let flags = items[at].map.flags;
         assert_ne!(flags & crate::draw2d::MASKED, 0, "{at}");

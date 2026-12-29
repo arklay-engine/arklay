@@ -523,8 +523,9 @@ fn no_scene() -> mlua::Error {
 }
 
 /// A clamped `[x, y, w, h]`.
-/// A page draw's `blend` name: `opaque` (the default), `half`, `variant`
-/// (the original's variant-2 half alpha) or `add`.
+/// A page draw's `blend` name: `opaque` (the default), `smooth` (opaque, on
+/// RE 2's display), `half`, `variant` (the original's variant-2 half alpha)
+/// or `add`.
 /// A sprite's blend: a mode's name, or an integer, the alpha the sprite
 /// goes over the frame at.
 fn sprite_blend_value(value: Option<&Value>) -> mlua::Result<SpriteBlend> {
@@ -542,11 +543,12 @@ fn sprite_blend_value(value: Option<&Value>) -> mlua::Result<SpriteBlend> {
 fn sprite_blend(name: Option<&str>) -> mlua::Result<SpriteBlend> {
     match name {
         None | Some("opaque") => Ok(SpriteBlend::Opaque),
+        Some("smooth") => Ok(SpriteBlend::Smooth),
         Some("half") => Ok(SpriteBlend::Half),
         Some("variant") => Ok(SpriteBlend::HalfVariant),
         Some("add") => Ok(SpriteBlend::Add),
         Some(other) => Err(mlua::Error::RuntimeError(format!(
-            "unknown blend {other:?} (opaque, half, variant, add)"
+            "unknown blend {other:?} (opaque, smooth, half, variant, add)"
         ))),
     }
 }

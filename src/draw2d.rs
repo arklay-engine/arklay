@@ -59,7 +59,7 @@ pub const ADDITIVE: u32 = 32;
 pub const TEXEL_ALPHA: u32 = 64;
 
 /// [`Map::flags`]: the source is sampled once for each pixel of a frame twice
-/// the size, as the original's 640 x 480 one stretches a blended sprite. The
+/// the size, as the original's 640 x 480 one stretches a sprite. The
 /// software frame draws the mean of the four.
 pub const DOUBLED: u32 = 128;
 

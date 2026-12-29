@@ -714,7 +714,8 @@ pub(in crate::ui::lua_screen) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(me
     // `options.dw`/`options.dh` stretch the rect over a destination of that
     // size (nearest sampling), and `options.blend` mixes it in as
     // `page_sprite_scaled`'s does: a name (`"half"` averages it with the
-    // frame, `"add"` adds it; opaque by default) or an alpha, which draws
+    // frame, `"add"` adds it, `"smooth"` smooths a stretched one; opaque by
+    // default) or an alpha, which draws
     // from the page itself, never a replacement, and which the software
     // renderer smooths when the rect is stretched.
     #[allow(clippy::type_complexity)]
@@ -977,9 +978,11 @@ pub(in crate::ui::lua_screen) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(me
             // The colour as a multiplier, for what has colours of its own.
             let [r, g, b] = rgb.map(|channel| byte(i64::from(channel) * 2));
             let tint = crate::font::Tint::Rgb(r, g, b);
-            // That version's half blend is the sprite at 128 of 255.
+            // That version's half blend is the sprite at 128 of 255, and an
+            // opaque one is on its display.
             let mixed = match blend {
                 SpriteBlend::Half => SpriteBlend::Alpha(128),
+                SpriteBlend::Opaque => SpriteBlend::Smooth,
                 other => other,
             };
             let colours = match art {

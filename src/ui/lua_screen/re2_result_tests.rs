@@ -223,3 +223,18 @@ fn the_japanese_lines_draw_nothing() {
             .all(|p| index(p).is_none())
     );
 }
+
+/// Piece 18, string 27, glyph 0x36: the first extra weapon's picture, 72 rows
+/// drawn over 54. On the original's 640 x 480 frame a row takes two samples,
+/// two thirds of a row apart, and one on the edge of two rows is the first's
+/// (`result_claire_b_bonus`).
+#[test]
+fn an_extra_weapons_picture_is_smoothed_to_its_size() {
+    let frame = draw(&[18]);
+    let red = |y: i32| pixels(&frame, [40, 80 + y, 41, 81 + y])[0][0];
+    // The sheet's row `v` has red level `31 - v` here, drawn as `8n + 7`:
+    // row 0 alone, then the means of rows 1 and 2, and 2 and 3.
+    assert_eq!([red(0), red(1), red(2)], [255, 243, 235]);
+    assert_eq!(red(-1), GREY);
+    assert_eq!(red(54), GREY);
+}

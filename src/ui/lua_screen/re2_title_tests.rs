@@ -1503,6 +1503,8 @@ fn ex_results_records_show_by_their_count_and_end_on_a_press() {
         step() step()
         out[#out + 1] = #c.sprites
         out[#out + 1] = c.sprites[1].colour
+        out[#out + 1] = c.sprites[1].h
+        out[#out + 1] = c.sprites[1].dh
         for _ = 1, 0x1E do step() end
         local label = c.sprites[2]
         out[#out + 1] = label.colour
@@ -1527,14 +1529,17 @@ fn ex_results_records_show_by_their_count_and_end_on_a_press() {
     assert_eq!(out[3], 64);
     // RESULT alone, its glyph at full colour.
     assert_eq!(&out[4..6], [1, 0x80]);
+    // The texture ends a row short of the quad (`FUN_004DD8D0`), and both
+    // a texel and a pixel past their corners.
+    assert_eq!(&out[6..8], [36, 37]);
     // A label's first tick: 8; 16 ticks on, 0x80; opaque throughout.
-    assert_eq!(&out[6..10], [8, 1, 0x80, 1]);
+    assert_eq!(&out[8..12], [8, 1, 0x80, 1]);
     // Every glyph: RESULT (1), the labels (3 x 3), the times (3 x (3 x 8 +
     // 1 + 8)).
-    assert_eq!(out[10], 1 + 9 + 3 * (3 * 8 + 1 + 8));
-    assert_eq!(out[11], 3);
+    assert_eq!(out[12], 1 + 9 + 3 * (3 * 8 + 1 + 8));
+    assert_eq!(out[13], 3);
     // Black, and nothing drawn.
-    assert_eq!(&out[12..], [0x7FFF, 0]);
+    assert_eq!(&out[14..], [0x7FFF, 0]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
