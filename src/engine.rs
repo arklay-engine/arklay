@@ -26559,7 +26559,15 @@ fn turn_water_cells(room: &mut RoomState, game: &game::GameState, live: usize) {
     };
     let origin = room.origin();
     let left = game.re2.water_div.left;
-    for cells in game.re2_water_cells((origin.re2_stage(), origin.room), live, left, &in_view) {
+    let camera = game.re2_camera(room, room.current_cut);
+    let surfaces = game.re2_water_cells(
+        (origin.re2_stage(), origin.room),
+        live,
+        left,
+        &in_view,
+        &|record| game::objects2::water_faces(room, record, camera.as_ref()),
+    );
+    for cells in surfaces {
         let asset = (room.object_models.iter_mut()).find(|asset| asset.pair_index == cells.asset);
         if let Some(asset) = asset
             && let Some(object) = asset.model.objects.first_mut()
@@ -28714,7 +28722,7 @@ fn render_frame_on(
     // player meshes (the original's room pass then the character pass): the
     // shared far-to-near sort is stable, so equal-depth triangles keep the
     // original's object < item < character tie order.
-    let visible = visible_objects(
+    let mut visible = visible_objects(
         room,
         &game.objects,
         room.current_cut,
@@ -28722,6 +28730,12 @@ fn render_frame_on(
         game.entities[0].angle,
         game.is_re2_room,
     );
+    // `Mizu_trans` draws nothing of a surface seen from below.
+    visible.retain(|(asset, record, world, _)| {
+        !game.is_re2_room
+            || record.id != objects::WATER_OBJECT
+            || crate::water2::faces(asset, world, &camera)
+    });
     let visible_item_models = visible_items(
         room,
         &game.items,
@@ -31482,6 +31496,12 @@ mod tests {
                 colour_rows: None,
                 model: crate::model::Tmd {
                     objects: vec![crate::model::TmdObject {
+                        vertices: (0..2)
+                            .flat_map(|row| {
+                                [[0, 0], [0, 1], [1, 0], [1, 1]]
+                                    .map(|[across, along]| [across * 1800, 0, (row + along) * 1800])
+                            })
+                            .collect(),
                         prims: [quad(0), quad(4)].concat(),
                         ..crate::model::TmdObject::default()
                     }],
@@ -31496,7 +31516,7 @@ mod tests {
             }],
             cuts: vec![
                 crate::state::Cut {
-                    pos: [900, 0, 5000],
+                    pos: [900, -3000, 5000],
                     look_at: [900, 0, 9000],
                     fov: 500,
                     ..crate::state::Cut::default()
@@ -31570,6 +31590,21 @@ mod tests {
             assert_eq!(turned >> 0x3F & 1 != 0, in_cut_4, "stage {stage}");
         }
         (room.stage, room.room) = (0, 0);
+        // From below nothing of it is drawn, so its cells stay as they were
+        // and none is divided.
+        let above = std::mem::take(&mut room.cuts);
+        room.cuts = (above.iter().cloned())
+            .map(|cut| crate::state::Cut {
+                pos: [900, 3000, 5000],
+                ..cut
+            })
+            .collect();
+        let before = room.object_models[0].turned_cells;
+        on_screen_cut(&mut room, &mut game, |room, _| {
+            let asset = &room.object_models[0];
+            assert!(asset.divided_cells.is_empty() && asset.turned_cells == before);
+        });
+        room.cuts = above;
         // A game over that shows everything has every cell.
         game.re2.water_div.left = 0;
         room.die_view = true;

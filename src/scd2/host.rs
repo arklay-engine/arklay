@@ -7947,9 +7947,8 @@ mod tests {
         }
         let divided = |game: &GameState, room: &crate::state::RoomState| {
             let left = game.re2.water_div.left;
-            let cells = game.re2_water_cells((3, 4), 0, left, &|at| {
-                room.in_view_of_cut(0, at[0], at[2]).unwrap()
-            });
+            let in_view = |at: [i32; 3]| room.in_view_of_cut(0, at[0], at[2]).unwrap();
+            let cells = game.re2_water_cells((3, 4), 0, left, &in_view, &|_| true);
             assert_eq!(cells.len(), 1, "a surface has no pieces but its own");
             cells[0].divided.clone()
         };
@@ -7963,7 +7962,7 @@ mod tests {
         assert_eq!(divided(&game, &room), [0, 1, 3, 2]);
         // Room 40A's overhead cut draws cells 3, 4 and 10 as flat quads.
         let in_40a = |cut| {
-            game.re2_water_cells((4, 0x0A), cut, 6, &|_| true)[0]
+            game.re2_water_cells((4, 0x0A), cut, 6, &|_| true, &|_| true)[0]
                 .divided
                 .clone()
         };

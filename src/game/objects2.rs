@@ -14,6 +14,7 @@ use crate::objects::{
     sca_ck_hit_om_push, sca_ck_hit_own,
 };
 use crate::player::PlayerState;
+use crate::render::Camera;
 use crate::state::RoomState;
 
 /// `Be_flg`: the object is in play.
@@ -78,18 +79,36 @@ pub(crate) struct WaterCells {
     pub divided: Vec<usize>,
 }
 
+/// Whether the water `record` places faces `camera`
+/// ([`crate::water2::faces`]); without its model or a camera it may.
+pub(crate) fn water_faces(
+    room: &RoomState,
+    record: &ObjectRecord,
+    camera: Option<&Camera>,
+) -> bool {
+    let asset = (record.asset).and_then(|pair| {
+        (room.object_models.iter()).find(|asset| asset.pair_index == usize::from(pair))
+    });
+    asset
+        .zip(camera)
+        .is_none_or(|(asset, camera)| crate::water2::faces(asset, &record.world, camera))
+}
+
 impl GameState {
     /// Each water surface on show as `Mizu_trans` (`0x4C7DE0`) draws it in
     /// `room` at the script's cut: the cells `in_view` or the room leaves
     /// out, and those with a body in them that `Mizu_div_ck` (`0x4C81A0`)
     /// draws in finer pieces while any of `left` are left: the player's, the
-    /// partner's, a falling box's and the enemies', in that order.
+    /// partner's, a falling box's and the enemies', in that order. One that
+    /// doesn't face the camera (`faces`, [`crate::water2::faces`]) isn't
+    /// drawn, so it takes none.
     pub(crate) fn re2_water_cells(
         &self,
         room: (u8, u8),
         cut: usize,
         left: u8,
         in_view: &dyn Fn([i32; 3]) -> bool,
+        faces: &dyn Fn(&ObjectRecord) -> bool,
     ) -> Vec<WaterCells> {
         use crate::scd2::host::SPLAYER_SLOT;
         let characters = &self.re2.characters.0;
@@ -109,6 +128,7 @@ impl GameState {
         let flat = crate::water2::flat_cells(room, cut);
         (self.objects.records.iter())
             .filter(|record| record.id == crate::objects::WATER_OBJECT && record.active())
+            .filter(|record| faces(record))
             .filter_map(|record| {
                 let (kind, pos, turn) = (record.kind, record.pos, record.rotation[1]);
                 let hidden = crate::water2::hidden_cells(kind, pos, turn, room, cut, in_view);
@@ -135,6 +155,17 @@ impl GameState {
             .collect()
     }
 
+    /// The camera of `room`'s cut `cut`, or the one a game over or Extreme
+    /// Battle's door has in its place.
+    pub(crate) fn re2_camera(&self, room: &RoomState, cut: usize) -> Option<Camera> {
+        let own = (self.re2_ex_door_view.as_ref().map(|view| view.camera))
+            .or(self.re2_die_camera.map(|(eye, target)| (eye, target, 0xD0)));
+        match own {
+            Some((eye, target, screen)) => Some(Camera::from_re2_view(eye, target, screen)),
+            None => room.cuts.get(cut).map(Camera::from_re2_cut),
+        }
+    }
+
     /// `Om_trans`' water in the tick's draw pass, for what it counts: the
     /// cells it draws in pieces, of the `mizu_div_set` many between two
     /// passes of the scripts (`Mizu_div_ctr`).
@@ -147,11 +178,13 @@ impl GameState {
         }
         let view = (self.re2.view_cut).unwrap_or(usize::from(self.re2.shown_cut));
         let origin = room.origin();
+        let camera = self.re2_camera(room, view);
         let cells = self.re2_water_cells(
             (origin.re2_stage(), origin.room),
             usize::from(self.re2.scd_var_cut()),
             left,
             &|at| room.in_view_of_cut(view, at[0], at[2]).unwrap_or(false),
+            &|record| water_faces(room, record, camera.as_ref()),
         );
         let drawn: usize = cells.iter().map(|surface| surface.divided.len()).sum();
         self.re2.water_div.drawn += drawn as u8;

@@ -4,7 +4,10 @@
 //! drawn again in finer pieces (`Mizu_div_ck`, 0x4C81A0), as many of them as
 //! the room's `mizu_div_set` allows.
 
+use crate::anim::Mat4x3;
 use crate::model::TmdObject;
+use crate::objects::ObjectAsset;
+use crate::render::Camera;
 
 /// A cell's side.
 const CELL: i32 = 1800;
@@ -174,6 +177,33 @@ pub fn turn_cells(object: &mut TmdObject, turned: &mut u128, hidden: u128) {
         }
     }
     *turned = hidden;
+}
+
+/// Whether any cell of the surface faces `camera`, at `world` in the room
+/// (`Mizu_ck_visible`, 0x43EC30). `Mizu_trans` leaves the whole of one that
+/// faces away, seen from below, as it was and undrawn: its hidden cells,
+/// turned over, would be the ones to show.
+pub fn faces(asset: &ObjectAsset, world: &Mat4x3, camera: &Camera) -> bool {
+    let Some(object) = asset.model.objects.first() else {
+        return false;
+    };
+    let view = camera.set_view().comp(&crate::player2::Matrix {
+        m: world.r.map(|row| row.map(|entry| entry as i16)),
+        t: world.t,
+    });
+    let own = object.prims.len() - asset.divided_cells.len() * PIECES.len() * 2;
+    let mut quads = object.prims[..own].iter().step_by(2).enumerate();
+    quads.any(|(cell, prim)| {
+        let [a, b, c] = prim.vertices.map(|index| {
+            let vertex = object.vertices.get(usize::from(index));
+            let point = vertex.copied().unwrap_or_default().map(i32::from);
+            camera.rot_trans_pers(&view, point).0.map(i64::from)
+        });
+        let turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        // The model's own quad, before [`turn_cells`] turned it.
+        let turned = asset.turned_cells >> cell & 1 != 0;
+        if turned { turn < 0 } else { turn > 0 }
+    })
 }
 
 /// Draw the cells `now` in `PIECES`, after the surface's own polygons, in
@@ -378,6 +408,67 @@ mod tests {
         assert_eq!((object.prims.len(), object.vertices.len()), (68, 112));
         divide(&mut object, &mut divided, 1, &[]);
         assert_eq!(object, drawn);
+    }
+
+    /// A surface faces a camera above it and not one below, whichever of its
+    /// cells are turned over or in pieces.
+    #[test]
+    fn a_surface_seen_from_below_faces_away() {
+        let mut object = TmdObject::default();
+        for row in 0..4i16 {
+            for column in 0..2i16 {
+                let first = object.vertices.len() as u16;
+                for [across, along] in [[0, 0], [0, 1], [1, 0], [1, 1]] {
+                    (object.vertices).push([(column + across) * 1800, 0, (row + along) * 1800]);
+                }
+                for fan in [[0, 1, 2], [1, 3, 2]] {
+                    object.prims.push(crate::model::TmdPrim {
+                        vertices: fan.map(|corner| first + corner),
+                        ..prim(0)
+                    });
+                }
+            }
+        }
+        let mut asset = ObjectAsset {
+            pair_index: 0,
+            model: crate::model::Tmd {
+                objects: vec![object],
+            },
+            texture: crate::model::Texture8 {
+                width: 0,
+                height: 0,
+                indices: Vec::new(),
+                palettes: Vec::new(),
+                stp: Vec::new(),
+            },
+            hd_name: None,
+            turned_cells: 0,
+            divided_cells: Vec::new(),
+            colour_rows: None,
+        };
+        let world = Mat4x3 {
+            r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [500, -1000, 300],
+        };
+        let camera = |y| Camera::from_re2_view([1800, y, -4000], [1800, y / 2, 3000], 300);
+        for hidden in [0, 0b1010_0001, 0xFF] {
+            let ObjectAsset {
+                model,
+                turned_cells,
+                divided_cells,
+                ..
+            } = &mut asset;
+            let object = &mut model.objects[0];
+            turn_cells(object, turned_cells, hidden);
+            divide(
+                object,
+                divided_cells,
+                1,
+                if hidden == 0 { &[] } else { &[3] },
+            );
+            assert!(faces(&asset, &world, &camera(-5000)), "{hidden:b}");
+            assert!(!faces(&asset, &world, &camera(3000)), "{hidden:b}");
+        }
     }
 
     #[test]
