@@ -5,9 +5,6 @@
 --
 -- Everything that lasts past a tick lives on the entity: `e:var` and `e:set_var`
 -- are the fields of the original's work that the engine doesn't read.
---
--- A crow blown apart throws its parts as a zombie does, not with the original's
--- two kinds of flight.
 
 local NEXT <const> = 0 -- `+0x218`: the step after the count, or how fast it speeds up.
 local COUNT <const> = 1 -- `+0x219`.
@@ -1205,6 +1202,11 @@ local function part_flying(e, part, dir)
     e:fling_part(part, at, along, 0x14, e:rnd() << 4)
 end
 
+-- `FUN_00461f40`: a part sent off level at 800 and coloured dark red.
+local function part_blown(e, part, dir)
+    e:blow_part(part, dir, 800, 0, 10, 0x101040)
+end
+
 -- `FUN_00461d00`: blown apart.
 local function hurt_burst(e)
     set_spd_y(e, 0)
@@ -1215,16 +1217,16 @@ local function hurt_burst(e)
             if bits & bit == 0 then
                 part_flying(e, part, dir)
             else
-                e:blow_part(part, dir)
+                part_blown(e, part, dir)
             end
         end
     end
-    e:blow_part(0, dir)
+    part_blown(e, 0, dir)
     throw(1, 1, 2)
     throw(2, 3, 5)
     throw(4, 6, 8)
-    e:blow_part(9, dir)
-    e:blow_part(10, dir)
+    part_blown(e, 9, dir)
+    part_blown(e, 10, dir)
     throw(8, 11, 11)
     throw(0x10, 12, 12)
     blood(e)

@@ -9636,6 +9636,51 @@ mod tests {
             assert_ne!(crow_hit(9).0.first(), Some(&9), "weapon 9 bursts it");
         }
 
+        /// `FUN_00461d00` (weapon 9's): parts 0, 9 and 10 always, and by a
+        /// `Rnd`'s bits the wings, the legs and the rest, go through
+        /// `FUN_00461f40`, away from the player, level at 800, coloured
+        /// `0x101040`; the others through `FUN_00461f90`, which leaves their
+        /// colour.
+        #[test]
+        fn a_burst_crows_blown_parts_are_dark_red() {
+            let every: [(u8, &[i64]); 6] = [
+                (0, &[]),
+                (1, &[1, 2]),
+                (2, &[3, 4, 5]),
+                (4, &[6, 7, 8]),
+                (8, &[11]),
+                (0x10, &[12]),
+            ];
+            for (bits, others) in every {
+                let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
+                let (blown, flung): (Vec<[i64; 6]>, Vec<i64>) = lua
+                    .load(format!(
+                        "ROUTINES = {{ [0] = 3, 9, 0, 0 }}
+                         DRAWS = setmetatable({{ {bits} }}, {{ __index = function() return 0 end }})
+                         {ZEROS}
+                         local blown, flung = {{}}, {{}}
+                         function e:direction_from_player() return 0x300 end
+                         function e:blow_part(...) blown[#blown + 1] = {{ ... }} end
+                         function e:fling_part(part) flung[#flung + 1] = part end
+                         {CROW}
+                         update(e)
+                         return blown, flung"
+                    ))
+                    .eval()
+                    .unwrap();
+                let dark = |part: &i64| [0, 9, 10].contains(part) || others.contains(part);
+                let got: Vec<i64> = blown.iter().map(|part| part[0]).collect();
+                assert_eq!(got, (0..13).filter(dark).collect::<Vec<_>>(), "{bits:#x}");
+                assert_eq!(
+                    flung,
+                    (0..13).filter(|part| !dark(part)).collect::<Vec<_>>()
+                );
+                for part in blown {
+                    assert_eq!(part[1..], [0x300, 800, 0, 10, 0x10_1040]);
+                }
+            }
+        }
+
         pub(super) const ALLIGATOR: &str = include_str!("../../games/re2/enemy/23/enemy.lua");
 
         /// `FUN_0046af30`'s jump table (`0x46b02c`): 0xF one blood of row 6
