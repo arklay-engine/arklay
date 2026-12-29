@@ -11225,6 +11225,47 @@ impl GameSession {
         }
     }
 
+    /// The self-destruct clock. RE 2 draws it, as all its text, at otag 4
+    /// (`moji_trans_14`, `0x4CA9E7`), under `System_trans`' fades at otag 1
+    /// and its `Curtain` at 0.
+    fn draw_clock(&mut self) {
+        let clock = (self.game.countdown_hud.as_ref()).filter(|_| !self.re2_door_darkens());
+        let (Some(hud), Some(font)) = (clock, &self.font) else {
+            return;
+        };
+        let tint = if hud.red {
+            font::Tint::Red
+        } else {
+            font::Tint::Green
+        };
+        let re2 = self.game.is_re2_room.then(|| hud.message_text());
+        self.framebuffer.with_screen(|screen| {
+            if let Some(text) = &re2 {
+                font.draw_text(screen, 0x68, 0x20, tint, 2, text, true);
+                return;
+            }
+            font.draw_text_8x14(screen, font.countdown_x(), 0x20, tint, hud.text.as_bytes());
+        });
+    }
+
+    /// The message window, on RE 2's otag as [`Self::draw_clock`] is.
+    fn draw_message_window(&mut self) {
+        if !self.draws_message_window() {
+            return;
+        }
+        let Self {
+            game,
+            framebuffer,
+            text,
+            font: Some(font),
+            ..
+        } = self
+        else {
+            return;
+        };
+        framebuffer.with_screen(|screen| game.message.draw(screen, font, text));
+    }
+
     fn draw_room_fade(&mut self) {
         if self.game.is_re2_room {
             self.draw_re2_script_fades();
@@ -12225,6 +12266,8 @@ impl GameSession {
         // no room at all.
         let re2_item = self.re2_item_get_view();
         let re2_status = self.re2_status_view().or(re2_item);
+        // RE 2 draws its text with the room, and its fades go over it.
+        let mut room_has_text = false;
         let fade_hides_room = match re2_status {
             Some(view) => matches!(view, Re2StatusView::Black | Re2StatusView::File(_)),
             None => {
@@ -12304,6 +12347,11 @@ impl GameSession {
             self.draw_re2_computer(pack);
             self.draw_re2_die();
             self.draw_re2_pause();
+            if self.game.is_re2_room {
+                self.draw_clock();
+                self.draw_message_window();
+                room_has_text = true;
+            }
             self.draw_room_fade();
             self.draw_re2_ex_door_fade();
             self.draw_screen_intensity_bars();
@@ -12619,21 +12667,8 @@ impl GameSession {
             self.draw_re2_status_fades(view);
         }
         self.draw_menu_fade();
-        let clock = (self.game.countdown_hud.as_ref()).filter(|_| !self.re2_door_darkens());
-        if let (Some(hud), Some(font)) = (clock, &self.font) {
-            let tint = if hud.red {
-                font::Tint::Red
-            } else {
-                font::Tint::Green
-            };
-            let re2 = self.game.is_re2_room.then(|| hud.message_text());
-            self.framebuffer.with_screen(|screen| {
-                if let Some(text) = &re2 {
-                    font.draw_text(screen, 0x68, 0x20, tint, 2, text, true);
-                    return;
-                }
-                font.draw_text_8x14(screen, font.countdown_x(), 0x20, tint, hud.text.as_bytes());
-            });
+        if !room_has_text {
+            self.draw_clock();
         }
         // An interactive screen's `PrintText8x14` strings (the guardhouse
         // panel's key labels).
@@ -12648,16 +12683,8 @@ impl GameSession {
                 }
             });
         }
-        if self.draws_message_window()
-            && let Some(font) = &self.font
-        {
-            let Self {
-                game,
-                framebuffer,
-                text,
-                ..
-            } = self;
-            framebuffer.with_screen(|screen| game.message.draw(screen, font, text));
+        if !room_has_text {
+            self.draw_message_window();
         }
         // The cutscene skip's fade covers the scene and its message window.
         if let Some(alpha) = self.cutscene_skip_alpha() {
@@ -37144,6 +37171,42 @@ mod tests {
         assert_eq!(darkest(None), 32);
         assert_eq!(darkest(Some(0x2000)), 24);
         assert_eq!(darkest(Some(0x7FFF)), 0);
+    }
+
+    /// `Moji_trans_main` adds its text at otag 4 and `System_trans` its fades
+    /// at 1, so a flash lights the self-destruct clock with the room under it
+    /// (`g5_spark_704`'s frame at 2468, the spark shot's strike).
+    #[test]
+    fn re2_a_flash_goes_over_the_clock() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        session.font = Some(font::western());
+        let mut drawn = |clock: bool, white: u8| {
+            session.game.countdown_hud = clock.then(|| game::CountdownHud {
+                text: " 4:25:78".into(),
+                red: false,
+            });
+            session.room_fade_draw = (white > 0).then_some(transition::Overlay {
+                alpha: white,
+                color: transition::FadeColor::Tile(transition::FadeTile { kind: 1, mask: 7 }),
+            });
+            session.render(&pack);
+            session.framebuffer.rgba.clone()
+        };
+        let (bare, clock) = (drawn(false, 0), drawn(true, 0));
+        let lit = drawn(true, 0x40);
+        let digits: Vec<_> = (0..bare.len())
+            .step_by(4)
+            .filter(|&at| bare[at..at + 3] != clock[at..at + 3])
+            .collect();
+        assert!(!digits.is_empty(), "the clock is on the screen");
+        for at in digits {
+            for level in at..at + 3 {
+                assert!(lit[level] > clock[level] || clock[level] == 255);
+            }
+        }
     }
 
     /// The last fade `System_trans` adds is drawn first: fade 1 goes over
