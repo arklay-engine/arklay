@@ -2676,6 +2676,7 @@ mod tests {
                 return;
             }
         };
+        eprintln!("device: {:?}", gpu.borrow().info());
         let every = number("ARKLAY_GPU_TEST_EVERY", 30).max(1);
         let repeats = number("ARKLAY_GPU_TEST_REPEAT", 0);
         video::set_aspect(video::Aspect::STANDARD);
@@ -2710,6 +2711,11 @@ mod tests {
                     let Mode::Play(session) = &mut app.mode else {
                         return Ok(true);
                     };
+                    // Neither renderer draws a skipped frame, and the GPU's
+                    // last one here is another capture's.
+                    if session.holds_presented_frame() {
+                        return Ok(true);
+                    }
                     session.use_software();
                     session.render(&app.pack);
                     let software = presented_image(session.frame());

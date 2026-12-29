@@ -57,6 +57,11 @@ pub const ADDITIVE: u32 = 32;
 /// billboards, whose page alpha is their coverage).
 pub const TEXEL_ALPHA: u32 = 64;
 
+/// [`Map::flags`]: the source is sampled once for each pixel of a frame twice
+/// the size, as the original's 640 x 480 one stretches a blended sprite. The
+/// software frame draws the mean of the four.
+pub const DOUBLED: u32 = 128;
+
 /// What an [`Item`] draws.
 #[derive(Clone, Debug)]
 pub enum Kind {
@@ -90,7 +95,8 @@ impl From<QuadImage> for Kind {
 /// `(x - dst.x) * src.w / dst.w` across (mirrored when the flag says so),
 /// the same for rows, and the texel sits at that plus `atlas` in the atlas.
 /// [`CENTRED`] samples `((x - dst.x) * 2 + 1) * src.w / (2 * dst.w)`,
-/// clamped to the source.
+/// clamped to the source. With [`DOUBLED`] the pixels are halves of the
+/// frame's, `dst` counts double.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Map {
     /// `[x, y, w, h]` in frame pixels the source stretches over.
@@ -103,11 +109,18 @@ pub struct Map {
 }
 
 impl Map {
-    /// The source texel frame pixel `(x, y)` samples, as the GPU computes
-    /// it.
+    /// How many of the map's pixels a frame pixel is across.
+    fn grid(&self) -> i32 {
+        if self.flags & DOUBLED != 0 { 2 } else { 1 }
+    }
+
+    /// The source texel the map's pixel `(x, y)` samples (a frame pixel, or
+    /// under [`DOUBLED`] a half of one), as the GPU computes it.
     pub fn texel(&self, x: i32, y: i32) -> [i32; 2] {
+        let grid = self.grid();
         let axis = |pixel: i32, axis: usize, mirror: u32| {
-            let (start, extent, source) = (self.dst[axis], self.dst[axis + 2], self.src[axis]);
+            let (start, extent) = (self.dst[axis] * grid, self.dst[axis + 2] * grid);
+            let source = self.src[axis];
             let local = i64::from(pixel) - i64::from(start);
             let offset = if self.flags & CENTRED != 0 {
                 ((local * 2 + 1).max(0) * i64::from(source) / (2 * i64::from(extent)))
@@ -350,7 +363,8 @@ impl DrawList {
         colour: [f32; 4],
         mut sample: impl FnMut(i32, i32) -> Option<[u8; 4]>,
     ) {
-        let [x0, y0, x1, y1] = visible;
+        let grid = map.grid();
+        let [x0, y0, x1, y1] = visible.map(|side| side * grid);
         if x0 >= x1 || y0 >= y1 || map.dst[2] <= 0 || map.dst[3] <= 0 {
             return;
         }
@@ -392,15 +406,12 @@ impl DrawList {
             return;
         };
         if per_pixel {
-            // One texel per frame pixel of the draw, at the pixel's place.
-            let [_, _, w, h] = map.dst;
+            // One texel per pixel of the draw, at the pixel's place.
+            let [x, y, w, h] = map.dst.map(|side| side * grid);
             map = Map {
-                dst: [map.dst[0], map.dst[1], w, h],
+                dst: map.dst,
                 src: [w, h],
-                atlas: [
-                    atlas_x as i32 - x0 + map.dst[0],
-                    atlas_y as i32 - y0 + map.dst[1],
-                ],
+                atlas: [atlas_x as i32 - x0 + x, atlas_y as i32 - y0 + y],
                 flags: map.flags & !(MIRROR_X | MIRROR_Y | CENTRED),
             };
         } else {
@@ -461,6 +472,34 @@ mod tests {
         assert_eq!(map.texel(-3, 1), [0, 0]);
         assert_eq!(map.texel(-2, 2), [1, 1]);
         assert_eq!(map.texel(400, 300), [159, 119]);
+    }
+
+    #[test]
+    fn a_doubled_map_samples_the_halves_of_a_frame_pixel() {
+        let map = Map {
+            dst: [10, 0, 4, 1],
+            src: [6, 1],
+            atlas: [0, 0],
+            flags: CENTRED | DOUBLED,
+        };
+        let row: Vec<i32> = (20..28).map(|x| map.texel(x, 0)[0]).collect();
+        assert_eq!(row, [0, 1, 1, 2, 3, 4, 4, 5]);
+        // Six texels are fewer than the 8 x 2 pixels over them, and are
+        // stored; of 24, the 16 sampled are.
+        for (texels, stored) in [(6, 6), (24, 16)] {
+            let mut list = DrawList::new([320, 240]);
+            let map = Map {
+                src: [texels, 1],
+                ..map
+            };
+            let mut sampled = 0;
+            list.sprite(map, [10, 0, 14, 1], [1.0; 4], |_, _| {
+                sampled += 1;
+                Some([1; 4])
+            });
+            assert_eq!(sampled, stored);
+            assert_eq!(list.items[0].clip, [10, 0, 14, 1]);
+        }
     }
 
     #[test]

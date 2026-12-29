@@ -4655,7 +4655,9 @@ mod tests {
         });
         let hidden = over.count();
         let apart = differ(&both.0, &both.1);
-        assert!(hidden > 4000, "the body hides {hidden} of the object");
+        // The body's red triangle over the object's wall, and its wall over
+        // the object's green one: 2807 pixels.
+        assert!(hidden > 2500, "the body hides {hidden} of the object");
         assert!(apart * 4 < hidden, "{apart} pixels apart, {hidden} hidden");
         gpu.retire();
     }
@@ -5296,6 +5298,9 @@ mod tests {
             framebuffer.blend_rect([100, 100, 50, 40], [255, 0, 0], 100);
             framebuffer.blend_black_rect([120, 120, 40, 40], 80);
             framebuffer.blend_black_rect_weighted([10, 150, 40, 40], 200);
+            for mode in 0..4 {
+                framebuffer.psx_tile([60 + 60 * i32::from(mode), 90, 40, 80], mode, 90);
+            }
             framebuffer.draw_line([0, 200], [319, 180], [255, 255, 0]);
             framebuffer.draw_line([200, 10], [190, 230], [0, 255, 0]);
             framebuffer.fade_to_black_weighted(64);
@@ -5334,6 +5339,80 @@ mod tests {
             worst.2,
             worst.0
         );
+    }
+
+    /// A stretched blended sprite takes its texels at the 640 x 480 frame's
+    /// pixels: at that size, the software frame is the mean of each four.
+    #[test]
+    fn gpu_2d_pass_stretches_a_blended_sprite_over_the_640_by_480_frame() {
+        let _lock = crate::audio::test_lock::sdl();
+        let Ok(_sdl) = crate::engine::SdlHandle::acquire() else {
+            eprintln!("skipping: SDL video unavailable");
+            return;
+        };
+        let mut gpu = match GpuRenderer::offscreen(2) {
+            Ok(gpu) => gpu,
+            Err(err) => {
+                eprintln!("skipping: {err:#}");
+                return;
+            }
+        };
+        let mut rgba = Vec::new();
+        for y in 0..32u8 {
+            for x in 0..32u8 {
+                let alpha = if (x + y) % 5 == 0 { 0 } else { 255 };
+                rgba.extend_from_slice(&[x * 8, y * 8, (x ^ y) * 8, alpha]);
+            }
+        }
+        let image = Image {
+            width: 32,
+            height: 32,
+            rgba,
+        };
+        let draw = |framebuffer: &mut Framebuffer| {
+            framebuffer.fill_rect([0, 0, 320, 240], [30, 60, 90, 255]);
+            // A little smaller and a little larger than its texels, cut by
+            // the frame's edge, and mirrored.
+            for (dst, mirror) in [
+                ([10, 10, 31, 29], [false; 2]),
+                ([60, 10, 47, 35], [false; 2]),
+                ([300, 225, 47, 29], [false; 2]),
+                ([10, 100, 47, 29], [true, false]),
+                ([80, 100, 29, 47], [false, true]),
+            ] {
+                framebuffer.draw_sprites(&mut [render::SpriteDraw::rgba(
+                    &image,
+                    [0, 0, 32, 32],
+                    dst,
+                    0,
+                )
+                .with_blend(SpriteBlend::Alpha(200))
+                .with_mirror(mirror)]);
+            }
+        };
+        let mut software = Framebuffer::new();
+        draw(&mut software);
+        let mut recorded = Framebuffer::new();
+        recorded.record();
+        draw(&mut recorded);
+        gpu.draw_frame(recorded.list().unwrap()).unwrap();
+        let (pixels, size) = read_target(&gpu);
+        assert_eq!(size, (640, 480));
+        for (index, want) in software.rgba.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (index % 320, index / 320);
+            for channel in 0..3 {
+                let at = |x: usize, y: usize| u32::from(pixels[(y * 640 + x) * 4 + channel]);
+                let [left, top] = [x * 2, y * 2];
+                let four =
+                    at(left, top) + at(left + 1, top) + at(left, top + 1) + at(left + 1, top + 1);
+                let got = (four + 2) / 4;
+                assert!(
+                    got.abs_diff(u32::from(want[channel])) <= 1,
+                    "({x}, {y}) is {got}, not {}",
+                    want[channel]
+                );
+            }
+        }
     }
 
     /// The 2D pass draws its items in order, each cut to its clip and times

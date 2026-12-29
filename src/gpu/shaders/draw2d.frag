@@ -5,7 +5,8 @@
 // Every target pixel works in the frame pixel it lies in, so the pass draws
 // the frame's pixel art at any target size the way the software rasterizer
 // draws it at 320x240: the item's clip, and a sprite's nearest texel
-// (`draw2d::Map`, the same integer mapping), are the frame pixel's. Images
+// (`draw2d::Map`, the same integer mapping), are the frame pixel's, or with
+// `DOUBLED` the texel is the 640 x 480 frame's pixel's. Images
 // with detail of their own (HD art, the scene, a model) are filtered at the
 // target's resolution instead.
 //
@@ -53,6 +54,7 @@ const uint CENTRED = 4u;
 const uint MASKED = 8u;
 const uint ADDITIVE = 32u;
 const uint TEXEL_ALPHA = 64u;
+const uint DOUBLED = 128u;
 
 int source_texel(int pixel, int start, int extent, int source, bool centred, bool mirror) {
     // As `draw2d::Map::texel` computes it.
@@ -63,11 +65,14 @@ int source_texel(int pixel, int start, int extent, int source, bool centred, boo
     return mirror ? source - 1 - offset : offset;
 }
 
-vec4 atlas_texel(ivec2 pixel, uint flags) {
+vec4 atlas_texel(uint flags) {
+    int grid = (flags & DOUBLED) != 0u ? 2 : 1;
+    ivec2 pixel = ivec2(floor(gl_FragCoord.xy * frame_per_target * float(grid)));
+    ivec4 dst = in_dst * grid;
     ivec2 texel = ivec2(
-        source_texel(pixel.x, in_dst.x, max(in_dst.z, 1), in_source.x,
+        source_texel(pixel.x, dst.x, max(dst.z, 1), in_source.x,
             (flags & CENTRED) != 0u, (flags & MIRROR_X) != 0u),
-        source_texel(pixel.y, in_dst.y, max(in_dst.w, 1), in_source.y,
+        source_texel(pixel.y, dst.y, max(dst.w, 1), in_source.y,
             (flags & CENTRED) != 0u, (flags & MIRROR_Y) != 0u));
     ivec2 size = textureSize(atlas, 0);
     return texelFetch(atlas, clamp(texel + in_source.zw, ivec2(0), size - 1), 0);
@@ -84,7 +89,7 @@ void main() {
     if (mode == 0u) {
         colour = in_colour;
     } else if (mode == 1u) {
-        vec4 texel = atlas_texel(pixel, flags);
+        vec4 texel = atlas_texel(flags);
         if ((flags & TEXEL_ALPHA) != 0u) {
             // `draw2d::TEXEL_ALPHA`: the texel's alpha is its coverage.
             if (texel.a == 0.0) {
@@ -101,7 +106,7 @@ void main() {
         out_colour = texture(image, in_uv) * in_colour.a;
         return;
     } else {
-        if ((flags & MASKED) != 0u && atlas_texel(pixel, flags).a < 0.5) {
+        if ((flags & MASKED) != 0u && atlas_texel(flags).a < 0.5) {
             discard;
         }
         vec4 texel = texture(image, in_uv);
