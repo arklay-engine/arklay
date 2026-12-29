@@ -120,12 +120,10 @@ requires = ["room == 3:3", "room == 4:9", "room == 4:20", "room == 5:5", "room =
 expect = "match"
 record = "--voice-ticks route_leon_a_voice.txt"
 ignore = [
-    # What an enemy's work held before it was placed, which arklay doesn't keep (oracle/re2-deviations.md, "What a zombie's slot held before").
+    # What an enemy's work held before it was placed, which arklay's memory doesn't know there (oracle/re2-deviations.md, "What a zombie's slot held before").
     # `zd`: the zombies' `Dest`, route_200_302's first, then 20C's and 20A's, and the embryos' the G adult spits in 303
     [482, 2751, "zd"], [8397, 8909, "zd"], [54915, 55128, "zd"], [100746, 100749, "zd"], [102826, 102829, "zd"],
     [104063, 104067, "zd"], [120501, 120502, "zd"], [120844, 120846, "zd"], [120864, 120867, "zd"],
-    # `spe`: those embryos' `L_spl`, as em27_weapons.toml's
-    [120501, 121246, "spe"],
     # 508: zombie 3's `Dest`, which it turns to until it sees Leon, and Ada's last word (`esspd`); her place on it follows (`spe`)
     [156570, 156573, "zd"], [156572, 156918, "zm3"], [156570, 156605, "esspd"],
     # and her first follow point, whose kind is the state word (`+0x21C`) her work held (#987): the player's own place for one
@@ -136,14 +134,10 @@ ignore = [
     [156811, 156812, "spe"], [156820, "spe"], [156827, "spe"], [156840, "spe"], [156847, "spe"], [156850, "spe"],
     [156853, 156854, "spe"], [156861, "spe"], [156863, 156864, "spe"], [156873, "spe"], [156885, "spe"],
     [156896, "spe"], [156903, "spe"],
-    # 60B, 60E and 60A: the vines' `Dest`, turn and `L_spl` ("Plants")
+    # 60B on the second visit: the vines' `Dest`, turn and `L_spl` ("Plants")
     [180340, 181233, "zd"], [180340, 180341, "zm3"], [180340, 180341, "zm4"], [180340, 180341, "zm5"],
     [180340, 180341, "zm6"], [180340, 180341, "zm7"], [180340, 180341, "zm8"],
-    [172596, 173826, "spe"], [173828, 174048, "spe"], [179344, 180338, "spe"], [180340, 181233, "spe"],
-    [192118, 192421, "spe"], [192968, 193285, "spe"],
-    # 608, 60D and 611: `Life` of the power unit and the arm, which their inits don't set ("The lab's power unit", "Room 60D's arm")
-    [167866, 168184, "zm0[13]"], [168511, 171636, "zm0[13]"], [171930, 172594, "zm0[13]"], [181235, 181544, "zm0[13]"],
-    [186987, 192116, "zm0[13]"],
+    [180340, 181233, "spe"],
     # 30B, while the player is Ada: Leon's wall turn, its count and the wait count (`+0x220`, `+0x224`, `+0x22A`), which nothing
     # sets there: they keep one value from his placing to the end of the visit, where arklay has 0
     [75835, 77688, "spl[5,6,7]"],

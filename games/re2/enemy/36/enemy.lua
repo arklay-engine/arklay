@@ -126,8 +126,8 @@ local function count_down(e, index)
 end
 
 -- `Em36_Init`. It leaves `+0x21e` to `+0x222` and `+0x226` as the work's
--- memory held them, which is 0 here unless a run's setup hands them over in
--- their vars (`HELD_FLAGS` for the last): one with `F_BUSY` up lets no hit
+-- memory held them, which the engine puts in their vars where it knows them
+-- (`HELD_FLAGS` for the last), and a run's setup can: one with `F_BUSY` up lets no hit
 -- break the body's moves until its first volley ends. Its second box
 -- (`Atd[1]`, the core's: 1300 wide and deep, 1500 high, at 2200, -1500, 0) is
 -- the engine's, by `CORE_OFS`.

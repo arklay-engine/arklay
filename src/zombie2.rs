@@ -738,6 +738,49 @@ pub fn g4_held_vars(
     .flatten()
 }
 
+/// The script variables of `enemy/36/enemy.lua` that start as the memory under
+/// G5's work held them (`heap2::Held::g5`): `K_SPEED` (a signed word),
+/// `K_INDEX`, `STAGGER_CNT`, `STAGGER` and `HELD_FLAGS`.
+pub fn g5_held_vars(held: [Option<u8>; 10]) -> impl Iterator<Item = (usize, i32)> {
+    let one = |at: usize| held[at].map(i32::from);
+    let word = |at: usize| Some([held[at]?, held[at + 1]?]);
+    [
+        (4, word(0).map(|speed| i32::from(i16::from_le_bytes(speed)))),
+        (16, one(2)),
+        (5, one(3)),
+        (6, one(4)),
+        (
+            24,
+            word(8).map(|flags| i32::from(u16::from_le_bytes(flags))),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(var, value)| Some((var, value?)))
+}
+
+/// The script variables of three props' that start as the memory under the work
+/// held what their inits leave: `Life` in the first for all of them, and the
+/// frame and blend room 603's arm poses from. Nothing for another id; a word
+/// nobody knows is left at 0.
+pub fn prop_held_vars(
+    id: u8,
+    life: Option<i16>,
+    motion: Option<[u8; 2]>,
+) -> impl Iterator<Item = (usize, i32)> {
+    const ARM: u8 = 0x2C;
+    let life = life.filter(|_| matches!(id, ARM | 0x3E | 0x3F));
+    let [frame, blend] = motion
+        .filter(|_| id == ARM)
+        .map_or([None; 2], |held| held.map(Some));
+    [
+        life.map(|life| (0, i32::from(life))),
+        frame.map(|frame| (1, i32::from(frame))),
+        blend.map(|blend| (2, i32::from(blend))),
+    ]
+    .into_iter()
+    .flatten()
+}
+
 /// The two variables a run's setup gives a dog's `Move_cnt` and `Hokan_flg`
 /// by, for what the memory under its work held; its script has no use for
 /// them.
@@ -2740,8 +2783,9 @@ pub struct World<'a> {
     pub kills: u16,
     /// The room's water areas, for `Water_ck`. Only a spider's world has them.
     pub water: Vec<WaterArea>,
-    /// The flag banks as the tick began. Only the worlds of the alligator, the
-    /// ivies, the Super Tyrant and the giant spider have them.
+    /// The flag banks as the enemy's turn began. Only the worlds of the
+    /// alligator, the ivies, the Super Tyrant, the giant spider and the larva
+    /// have them.
     pub banks: Vec<[u32; 8]>,
     /// Flags a script set or cleared: bank, index and `set`'s operation.
     pub flag_ops: Vec<(u8, u8, u8)>,

@@ -17,8 +17,8 @@
 -- asks for 10, 8 (clip 4), 11 and 5 (clip 2 backwards). While it plays,
 -- `Routine_1` is 12 (the first of a pair) and then 13.
 --
--- The init doesn't set `Life`: it is what the work's memory held. A run's
--- setup can hand it over in var 0.
+-- The init doesn't set `Life`: it is what the work's memory held. The engine
+-- puts it in var 0 where it knows it, and a run's setup can.
 
 local HELD_LIFE <const> = 0 -- `Life` as the work's memory held it.
 local REVERSE <const> = 1 -- `+0x218`: 1 plays the clip from its end.

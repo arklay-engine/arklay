@@ -3,9 +3,8 @@
 # picture every eighth tick. The adult has 600 life; a free embryo 2 or 3.
 #
 # The adult spits an embryo into slot 4 on tick 500, whose work lies on memory the warp's rooms left. Its speeds are
-# handed over, and in room 303 its `Dest` (in 309 its first `Root_ck` writes one on that tick); its `L_spl` (`spe`),
-# which nothing writes without a partner, keeps what the memory held (oracle/re2-deviations.md, "What a zombie's slot
-# held before").
+# handed over, and in room 303 its `Dest` (in 309 its first `Root_ck` writes one on that tick), and its `L_spl` (`spe`),
+# which nothing writes without a partner (oracle/re2-deviations.md, "What a zombie's slot held before").
 #
 # What the frames differ by is the bodies' edges and lighting and the effects' blending; each limit sits a little above
 # the mean measured.
@@ -20,13 +19,12 @@ sound = false
 ticks = 1900
 input = "g_adult_equip_shots.txt"
 input_shift = 344
-setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 57]], items = [[0, 3, 13], [1, 1, 1], [2, 9, 30]], equip = 3, enemy_dest = [[0, -8880, -17056], [1, -8880, -17056], [2, -8880, -17056], [3, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 6376, 6344], [4, 80, 10604, 10572]], enemy_var = [["309:2", 1, 0], ["309:2", 2, 2065], ["309:2", 3, 2049], ["309:2", 4, 2063], ["309:2", 5, 0], ["309:3", 1, 3335], ["309:3", 2, 3336], ["309:3", 3, 265], ["309:3", 4, 3337], ["309:3", 5, 3337]] }
+setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 57]], items = [[0, 3, 13], [1, 1, 1], [2, 9, 30]], equip = 3, enemy_dest = [[0, -8880, -17056], [1, -8880, -17056], [2, -8880, -17056], [3, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 6376, 6344], [4, 80, 10604, 10572]], enemy_var = [["309:2", 1, 0], ["309:2", 2, 2065], ["309:2", 3, 2049], ["309:2", 4, 2063], ["309:2", 5, 0], ["309:3", 1, 3335], ["309:3", 2, 3336], ["309:3", 3, 265], ["309:3", 4, 3337], ["309:3", 5, 3337]], enemy_spl = [[4, 0x35d035d0]] }
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
 # 0.10 measured
 frame_max_mean = 0.18
-ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 9", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
 record = "--rush 328 --start claire --warp 309:-8880:-5400:-17056:3072:0 --flag 4:57 --life 2000 --give 2:0x9:30"
@@ -41,13 +39,12 @@ sound = false
 ticks = 1900
 input = "g_adult_equip_shots.txt"
 input_shift = 344
-setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 57]], items = [[0, 3, 13], [1, 1, 1], [2, 10, 30]], equip = 3, enemy_dest = [[0, -8880, -17056], [1, -8880, -17056], [2, -8880, -17056], [3, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 6376, 6344], [4, 80, 10604, 10572]], enemy_var = [["309:2", 1, 0], ["309:2", 2, 2065], ["309:2", 3, 2049], ["309:2", 4, 2063], ["309:2", 5, 0], ["309:3", 1, 3335], ["309:3", 2, 3336], ["309:3", 3, 265], ["309:3", 4, 3337], ["309:3", 5, 3337]] }
+setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 57]], items = [[0, 3, 13], [1, 1, 1], [2, 10, 30]], equip = 3, enemy_dest = [[0, -8880, -17056], [1, -8880, -17056], [2, -8880, -17056], [3, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 6376, 6344], [4, 80, 10604, 10572]], enemy_var = [["309:2", 1, 0], ["309:2", 2, 2065], ["309:2", 3, 2049], ["309:2", 4, 2063], ["309:2", 5, 0], ["309:3", 1, 3335], ["309:3", 2, 3336], ["309:3", 3, 265], ["309:3", 4, 3337], ["309:3", 5, 3337]], enemy_spl = [[4, 0x35d035d0]] }
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
 # 0.18 measured
 frame_max_mean = 0.28
-ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 10", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
 record = "--rush 328 --start claire --warp 309:-8880:-5400:-17056:3072:0 --flag 4:57 --life 2000 --give 2:0xA:30"
@@ -62,13 +59,12 @@ sound = false
 ticks = 1900
 input = "g_adult_equip_shots.txt"
 input_shift = 344
-setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 57]], items = [[0, 3, 13], [1, 1, 1], [2, 14, 200]], equip = 3, enemy_dest = [[0, -8880, -17056], [1, -8880, -17056], [2, -8880, -17056], [3, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 6376, 6344], [4, 80, 10604, 10572]], enemy_var = [["309:2", 1, 0], ["309:2", 2, 2065], ["309:2", 3, 2049], ["309:2", 4, 2063], ["309:2", 5, 0], ["309:3", 1, 3335], ["309:3", 2, 3336], ["309:3", 3, 265], ["309:3", 4, 3337], ["309:3", 5, 3337]] }
+setup = { pos = [-8880, -5400, -17056], angle = 3072, health = 2000, rnd = 6114, camera = 0, flags = [[4, 57]], items = [[0, 3, 13], [1, 1, 1], [2, 14, 200]], equip = 3, enemy_dest = [[0, -8880, -17056], [1, -8880, -17056], [2, -8880, -17056], [3, -8880, -17056]], enemy_speed = [[0, -12013, -1557, 11559], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 6376, 6344], [4, 80, 10604, 10572]], enemy_var = [["309:2", 1, 0], ["309:2", 2, 2065], ["309:2", 3, 2049], ["309:2", 4, 2063], ["309:2", 5, 0], ["309:3", 1, 3335], ["309:3", 2, 3336], ["309:3", 3, 265], ["309:3", 4, 3337], ["309:3", 5, 3337]], enemy_spl = [[4, 0x35d035d0]] }
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
 # 0.19 measured
 frame_max_mean = 0.29
-ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 14", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
 record = "--rush 328 --start claire --warp 309:-8880:-5400:-17056:3072:0 --flag 4:57 --life 2000 --give 2:0xE:200"
@@ -81,13 +77,12 @@ sound = false
 ticks = 1900
 input = "g_adult_equip_shots.txt"
 input_shift = 344
-setup = { pos = [-17850, -5400, -17500], angle = 1024, health = 2000, rnd = 6114, camera = 3, flags = [[4, 55], [4, 57]], items = [[0, 2, 18], [1, 1, 1], [2, 17, 20]], equip = 2, enemy_dest = [[0, 8675, 4355], [1, 10028, 0], [2, 321, 0], [3, 6376, 6343], [4, 9547, 9547]], enemy_speed = [[0, -11264, -3598, 1], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 8491, 9547], [4, 80, 10605, 9547]], enemy_var = [["303:2", 1, 0], ["303:2", 2, 2065], ["303:2", 3, 2049], ["303:2", 4, 2063], ["303:2", 5, 0], ["303:3", 1, 3335], ["303:3", 2, 264], ["303:3", 3, 3337], ["303:3", 4, 3337], ["303:3", 5, 3337]] }
+setup = { pos = [-17850, -5400, -17500], angle = 1024, health = 2000, rnd = 6114, camera = 3, flags = [[4, 55], [4, 57]], items = [[0, 2, 18], [1, 1, 1], [2, 17, 20]], equip = 2, enemy_dest = [[0, 8675, 4355], [1, 10028, 0], [2, 321, 0], [3, 6376, 6343], [4, 9547, 9547]], enemy_speed = [[0, -11264, -3598, 1], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 8491, 9547], [4, 80, 10605, 9547]], enemy_var = [["303:2", 1, 0], ["303:2", 2, 2065], ["303:2", 3, 2049], ["303:2", 4, 2063], ["303:2", 5, 0], ["303:3", 1, 3335], ["303:3", 2, 264], ["303:3", 3, 3337], ["303:3", 4, 3337], ["303:3", 5, 3337]], enemy_spl = [[4, 0x294c294c]] }
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 1899]
 frame_stride = 8
 # 0.07 measured
 frame_max_mean = 0.14
-ignore = [[500, 1899, "spe"]]
 requires = ["zm0.r1 == 17", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
 record = "--rush 328 --warp 303:-17850:-5400:-17500:1024:3 --flag 4:55 --flag 4:57 --life 2000 --give 2:0x11:20"
@@ -100,7 +95,7 @@ sound = false
 ticks = 3600
 input = "g_adult_equip_bursts.txt"
 input_shift = 344
-setup = { pos = [-17850, -5400, -17500], angle = 1024, health = 2000, rnd = 6114, camera = 3, flags = [[4, 55], [4, 57]], items = [[0, 2, 18], [1, 1, 1], [2, 16, 250], [3, 23, 250]], equip = 2, enemy_dest = [[0, 8675, 4355], [1, 10028, 0], [2, 321, 0], [3, 6376, 6343], [4, 9547, 9547]], enemy_speed = [[0, -11264, -3598, 1], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 8491, 9547], [4, 80, 10605, 9547]], enemy_var = [["303:2", 1, 0], ["303:2", 2, 2065], ["303:2", 3, 2049], ["303:2", 4, 2063], ["303:2", 5, 0], ["303:3", 1, 3335], ["303:3", 2, 264], ["303:3", 3, 3337], ["303:3", 4, 3337], ["303:3", 5, 3337]] }
+setup = { pos = [-17850, -5400, -17500], angle = 1024, health = 2000, rnd = 6114, camera = 3, flags = [[4, 55], [4, 57]], items = [[0, 2, 18], [1, 1, 1], [2, 16, 250], [3, 23, 250]], equip = 2, enemy_dest = [[0, 8675, 4355], [1, 10028, 0], [2, 321, 0], [3, 6376, 6343], [4, 9547, 9547]], enemy_speed = [[0, -11264, -3598, 1], [1, 80, 0, 14156], [2, 80, 0, 4919], [3, 80, 8491, 9547], [4, 80, 10605, 9547]], enemy_var = [["303:2", 1, 0], ["303:2", 2, 2065], ["303:2", 3, 2049], ["303:2", 4, 2063], ["303:2", 5, 0], ["303:3", 1, 3335], ["303:3", 2, 264], ["303:3", 3, 3337], ["303:3", 4, 3337], ["303:3", 5, 3337]], enemy_spl = [[4, 0x294c294c]] }
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,zp,zd,esp,spe,fgscn,fgstat"
 frames = [344, 3599]
 frame_stride = 8
@@ -108,7 +103,6 @@ frame_stride = 8
 frame_max_mean = 0.17
 # the arm where it crosses the masks: 0.09 and 0.08 measured, about 0.1 more without osp.bin's offsets to their depth
 frame_windows = [[1370, 1380, 0.17], [1500, 1505, 0.15]]
-ignore = [[500, 3599, "spe"]]
 requires = ["zm0.r1 == 16", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
 record = "--rush 328 --warp 303:-17850:-5400:-17500:1024:3 --flag 4:55 --flag 4:57 --life 2000 --give 2:0x10:250 --give 3:0x17:250"

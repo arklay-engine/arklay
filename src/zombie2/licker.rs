@@ -250,6 +250,17 @@ impl Licker {
         self.shadow_scale.unwrap_or(9000)
     }
 
+    /// A script writes over its shadow's colour, which goes on reddening from
+    /// there, and the sizes its pool has grown to, which are drawn as written
+    /// from then on and go on growing: what they are to be less.
+    pub fn shadow_written(&mut self, color: u32) -> i32 {
+        self.shadow_color = Some(color);
+        if self.shadow_grown != 0 {
+            self.shadow_scale = Some(9000);
+        }
+        self.shadow_grown
+    }
+
     /// `Em22_before` sizes the shadow for the draw it comes before, by how
     /// high the first part is over the body's new `Ground`: `part0` is its
     /// `Workm.t` as the last draw left it. One that fades is sized no more
@@ -634,6 +645,16 @@ mod tests {
         assert_eq!((licker.fading, licker.timer1), (2, 1));
         assert_eq!(licker.shadow_color, Some(0x84_8479));
         assert_eq!(licker.shadow_grown, 4);
+        // A script's sizes are drawn as it writes them, however high it died.
+        let mut written = licker.clone();
+        written.shadow_scale = Some(8600);
+        assert_eq!(
+            (written.shadow_written(0x10_2030), written.shadow_scale()),
+            (4, 9000)
+        );
+        assert_eq!(written.shadow_color, Some(0x10_2030));
+        before(&mut written, 0, &mut be_flg, &mut rnd, &mut effects);
+        assert_eq!(written.shadow_color, Some(0x10_2030 + POOL_STEP));
         for _ in 0..0x100 {
             before(&mut licker, 0, &mut be_flg, &mut rnd, &mut effects);
         }

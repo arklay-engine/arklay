@@ -13,8 +13,8 @@
 -- pushes and no walls. The room gives it `Type` 0x4000, which no shot finds.
 --
 -- The init doesn't set `Life`, `Move_cnt` or `Hokan_flg`: each is what the
--- work's memory held (`Sce_em_set` clears `Move_no` alone). A run's setup can
--- hand them over in the first three vars.
+-- work's memory held (`Sce_em_set` clears `Move_no` alone). The engine puts
+-- them in the first three vars where it knows them, and a run's setup can.
 
 local HELD_LIFE <const> = 0 -- `Life` as the work's memory held it.
 local HELD_CNT <const> = 1 -- `Move_cnt`, the same.

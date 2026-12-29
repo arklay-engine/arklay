@@ -3930,6 +3930,9 @@ pub struct GameState {
     /// of a character that isn't the partner writes it. Each entry is used
     /// once.
     pub re2_enemy_life_u: Vec<(u16, usize, u8)>,
+    /// The `L_spl` and `Dir_spl` the next enemy another one makes in a slot
+    /// starts with (`set_re2_enemy_spl`), as `re2_enemy_dest`.
+    pub re2_enemy_spl: Vec<(u16, usize, (u32, u16))>,
     /// A setup script's script variables for the next zombie a room's
     /// `sce_em_set`, or an enemy's `Set_enemy_work`, puts in a slot
     /// (`set_re2_enemy_var`), as `(room, slot, index, value)`: a script keeps
@@ -4521,6 +4524,7 @@ impl Default for GameState {
             re2_heap_files: Default::default(),
             re2_enemy_speed: Vec::new(),
             re2_enemy_life_u: Vec::new(),
+            re2_enemy_spl: Vec::new(),
             re2_enemy_vars: Vec::new(),
             stair_zones: StairZones::default(),
             stair_height: None,

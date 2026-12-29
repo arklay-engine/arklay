@@ -508,6 +508,15 @@ function HookApi:set_re2_root_stack(...) end
 ---@param value integer
 function HookApi:set_re2_enemy_life_u(pair, value) end
 
+---The `L_spl` (its distance from the partner) and `Dir_spl` (the way from it to
+---her) the next enemy another one makes in a slot during play starts with, which
+---the original leaves as its new work's memory held them until a partner looks
+---at it.
+---@param pair string `"ROOM:SLOT"`, the room in three hex digits.
+---@param l_spl integer 32 bits; the top two are its place on her list.
+---@param dir_spl? integer 0 when left out.
+function HookApi:set_re2_enemy_spl(pair, l_spl, dir_spl) end
+
 ---A script variable of the next zombie a room's `sce_em_set` places in a
 ---slot, or another enemy makes there, for a work byte the script keeps in a
 ---variable and the original leaves as the work's memory held it (`Em_27`'s

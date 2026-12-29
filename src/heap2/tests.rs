@@ -145,6 +145,52 @@ fn a_partners_follow_words_are_the_rdt_bytes_under_them() {
     assert_eq!(held.follow, None);
 }
 
+/// Three props' inits leave `Life`, and G5's five fields of its own; `Set_enemy_work` leaves
+/// `L_spl` and `Dir_spl`.
+#[test]
+fn a_work_holds_what_the_props_g5_and_a_grown_one_leave() {
+    let room = rdt(0x2000, 0x100);
+    let files = files(vec![(rdt_entry("1000"), room.clone())]);
+    let mut heap = Heap::default();
+    heap.enter_room(&files, "1000", NO_MUSIC, false);
+    let held = heap
+        .clone()
+        .em_set(&files, 0, 0x36, 0x36, 0, 0, false, true);
+    let [life, _] = word_at(&room, 0x100 + 0x156);
+    assert_eq!(held.life, Some(life));
+    assert_eq!(held.g5, std::array::from_fn(|i| Some(room[0x31E + i])));
+    let held = heap.grow(3, 0x27, 1, false);
+    let long = |at: usize| u32::from_le_bytes(room[at..at + 4].try_into().unwrap());
+    assert_eq!(held.l_spl, Some(long(0x100 + 0x1F4)));
+    let [dir, _] = word_at(&room, 0x100 + 0x1F8);
+    assert_eq!(held.dir_spl, Some(dir as u16));
+}
+
+/// What went to `Mem_top` unfollowed in one room isn't known in the next, where nothing lies over
+/// it.
+#[test]
+fn what_a_lost_top_covered_is_unknown_in_the_next_room() {
+    let entries = [("1000", 0x4000), ("1010", 0x400)];
+    let files = files(
+        entries
+            .map(|(code, len)| (rdt_entry(code), rdt(len, 0x100)))
+            .to_vec(),
+    );
+    let life = |lost: Option<usize>| {
+        let mut heap = Heap::default();
+        heap.enter_room(&files, "1000", NO_MUSIC, false);
+        if let Some(from) = lost {
+            heap.lose_top(from);
+        }
+        heap.enter_room(&files, "1010", NO_MUSIC, false);
+        heap.top = Some(0x1000);
+        heap.em_set(&files, 0, 0x2C, 0x2C, 0, 0, false, true).life
+    };
+    assert!(life(None).is_some());
+    assert!(life(Some(0x2000)).is_some(), "under what was lost");
+    assert_eq!(life(Some(0x800)), None);
+}
+
 /// Room 20E's licker (neither `Sce_em_set` nor `Em22_Init` writes `Spd`) sits on its RDT's
 /// section 2: its speed is the bytes there.
 #[test]
@@ -156,13 +202,15 @@ fn a_work_holds_the_rdt_bytes_at_spd() {
     let held = heap.em_set(&files, 0, 0x22, 0x22, 0, 0, false, true);
     let [x, y] = word_at(&room, 0x100 + SPD);
     let z = i16::from_le_bytes([room[0x100 + SPD + 4], room[0x100 + SPD + 5]]);
-    assert_eq!(held.spd, Some([x, y, z]));
-    // A work on bytes nothing wrote holds nothing known.
+    assert_eq!(held.spd, [Some(x), Some(y), Some(z)]);
+    // A word with a byte nothing known wrote isn't given, and the others are: `Em_Zombie` tests
+    // `Spd_x` alone.
     let mut heap = Heap::default();
     heap.enter_room(&files, "1000", NO_MUSIC, false);
     Arc::make_mut(&mut heap.image).forget(0x100 + SPD + 4, 1);
     let held = heap.em_set(&files, 0, 0x22, 0x22, 0, 0, false, true);
-    assert_eq!(held.spd, None);
+    assert_eq!(held.spd, [Some(x), Some(y), None]);
+    assert_eq!(held.speed_over([7, 8, 9]), [x, y, 9]);
     assert!(held.dest.is_some());
 }
 
