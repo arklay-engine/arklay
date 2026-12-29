@@ -3529,10 +3529,11 @@ fn page_keyed(page: &Image, top: u32, height: u32) -> bool {
     rows.as_chunks::<4>().0.iter().any(|texel| texel[3] == 0)
 }
 
-/// Whether Marni queues an RE2 model triangle: a semi-transparent packet, or
-/// one whose texture has a transparent texel (`+0x2C`).
+/// Whether Marni queues an RE2 model triangle or a screen's sprite: a
+/// semi-transparent packet, or one whose texture has a transparent texel
+/// (`+0x2C`).
 fn marni_queues(triangle: &Triangle, page: &PageFlags) -> bool {
-    triangle.filtered && (triangle.blend || page.keyed)
+    (triangle.filtered || triangle.marni_half > 0.0) && (triangle.blend || page.keyed)
 }
 
 /// `Marni::TransObjectNgTin3_VinsNins`' and `TransSprPoly`'s `sz` of a
@@ -11760,6 +11761,32 @@ mod tests {
         assert_eq!(
             draw_order(&items[5..8], &opaque, None),
             ["mask None", "effect Some(250) None", "effect None None"]
+        );
+    }
+
+    /// Room 612's see-through pane is unfiltered, and queued all the same: the
+    /// shadow behind it is under it.
+    #[test]
+    fn a_half_blended_screen_is_drawn_after_the_shadow_behind_it() {
+        let page = effect_image(&[[0; 4]; 4]);
+        let shadow = ShadowPoly {
+            queue_key: marni_mean_sz([marni_sz(HALF, 320.0); 3]),
+            ..receding_shadow(&page, 320.0, 320.0)
+        };
+        let SceneItem::Triangle(body) = re2_body(200.0, HALF, 1) else {
+            unreachable!()
+        };
+        let pane = |blend| {
+            SceneItem::Triangle(Triangle {
+                filtered: false,
+                blend,
+                ..body
+            })
+        };
+        let items = [pane(true), pane(false), SceneItem::Shadow(shadow)];
+        assert_eq!(
+            draw_order(&items, &page, Some(HALF)),
+            ["body 200 true", "shadow", "body 200 false"]
         );
     }
 
