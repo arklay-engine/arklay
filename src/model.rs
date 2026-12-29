@@ -142,6 +142,7 @@ impl TmdObject {
             normals: self.normals.clone(),
             prims: Vec::with_capacity(self.prims.len() << SPLITS),
             size: self.size,
+            screen: self.screen,
         };
         for prim in &self.prims {
             split.halve(prim.clone(), SPLITS);
