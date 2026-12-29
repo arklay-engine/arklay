@@ -9580,6 +9580,24 @@ mod tests {
             assert_eq!(color(3), blood);
         }
 
+        /// `FUN_00461f40` darkens each part a burst blows off (0, 9 and 10
+        /// whatever `Rnd` says), and none that `Parts_down` takes.
+        #[test]
+        fn a_burst_crows_blown_parts_are_dark() {
+            let stub = format!(
+                "{ZEROS} function e:blow_part(part, _, _, _, _, rgb) e:effect(rgb, 0, 0, 0, part) end
+                 function e:call_effect() end
+                 function e:body_effect() end"
+            );
+            let burst = |bits: u8| -> Vec<i64> {
+                let effects = tick(CROW, &stub, "ROUTINES = { [0] = 2, 9, 0, 0 }", &[bits]).effects;
+                let blown = effects.iter().filter(|call| call[0] == 0x10_1040);
+                blown.map(|call| call[3]).collect()
+            };
+            assert_eq!(burst(0), [0, 9, 10]);
+            assert_eq!(burst(0x1F), (0..=12).collect::<Vec<_>>());
+        }
+
         /// The crow's init (0x45FD50): life 10, or 20 under HARD (0x45FDEA).
         #[test]
         fn a_hard_crow_has_twice_the_life() {
@@ -12267,6 +12285,14 @@ mod tests {
                     (0x81E, 0xC00 + step, 0x81E),
                 ]
             );
+            // The parts past 0x12 widen by less.
+            let less = (0x814, 0xC00 + step, 0x814);
+            assert_eq!(sizes(&lua, [19, 22]), [less; 2]);
+            // They are full size as soon as 0x12 is.
+            let wide =
+                "w.resize(18, 18, 0x1000, 0x1000, 0x1000) w.resize(19, 22, 0xE00, 0x1000, 0xE00)";
+            let lua = grow(2, wide);
+            assert_eq!(sizes(&lua, [18, 19, 22]), [(0x1000, 0x1000, 0x1000); 3]);
             // Parts 0x12 to 0x16 lose the flags with their height alone.
             let lua = grow(2, "w.resize(18, 22, 0x900, 0x1000, 0x900)");
             assert_eq!(sizes(&lua, [18]), [(0x90A, 0x1000, 0x90A)]);
