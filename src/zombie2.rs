@@ -1165,22 +1165,22 @@ impl PartSizes {
     /// `part` at.
     pub fn drawn_at(&self, part: u8) -> DrawSize {
         let mut resized = self.resized();
-        match resized.find(|&(other, _, _)| other == part) {
-            Some((_, size, true)) => DrawSize::Room(size),
-            Some((_, size, false)) => DrawSize::Own(size),
-            None => DrawSize::Whole,
-        }
+        resized
+            .find(|&(other, _, _)| other == part)
+            .map_or(DrawSize::Whole, |(_, size, squashed)| {
+                DrawSize::new(size, squashed)
+            })
     }
 
     /// `mesh` with the size of each part on its object. `None` where every
     /// part has its own size.
     pub fn sized(&self, mesh: &Tmd) -> Option<Tmd> {
         let mut sized: Option<Tmd> = None;
-        for (part, _, _) in self.resized() {
+        for (part, size, squashed) in self.resized() {
             let at = usize::from(part);
             if at < mesh.objects.len() {
                 let mesh = sized.get_or_insert_with(|| mesh.clone());
-                mesh.objects[at].size = self.drawn_at(part);
+                mesh.objects[at].size = DrawSize::new(size, squashed);
             }
         }
         sized

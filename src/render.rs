@@ -6072,14 +6072,10 @@ fn collect_triangles_with(
     let vertices = project_pool(-1.0);
     let mut raw_vertices: Option<Vec<Option<ViewCorner>>> = None;
     // The reference lights the normal through the object's draw matrix and
-    // the light rows through `g_RoomCameraData`. An RE 2 part's size isn't in
-    // the light's matrix.
+    // the light rows through `g_RoomCameraData`. An RE 2 part, the only kind
+    // with a size, is lit by its joint alone.
     let light_camera = ref_camera(camera).0;
-    let normal_matrix = match object.size {
-        DrawSize::Whole => projection.rotation,
-        _ => RefProjection::new(camera, joint, DrawSize::Whole).rotation,
-    }
-    .map(|row| row.map(|entry| entry as f32));
+    let normal_matrix = projection.rotation.map(|row| row.map(|entry| entry as f32));
 
     for prim in &object.prims {
         let pool = if prim.raw_y {
@@ -8124,6 +8120,80 @@ mod tests {
         );
     }
 
+    /// An RE 2 part's size narrows it on the screen about its own place, and
+    /// its light is the whole part's: `Jh_sort` sets the light's matrix from
+    /// the part's turn before it scales the draw's.
+    #[test]
+    fn a_part_at_a_size_is_drawn_smaller_and_lit_as_the_whole_one() {
+        let object = triangle_object([[0, 0, 0], [0, -100, 0], [100, 0, 0]]);
+        let lighting = Lighting {
+            ambient: [0; 3],
+            lights: [Light {
+                re2_gain: Some(1),
+                ..Light::default()
+            }; 3],
+        };
+        let mut light = dark_entity_light();
+        light.sources[0] = EntityLightSource {
+            dir: [1200, -3000, 2400],
+            color: [0x40; 3],
+        };
+        let drawn = |size: DrawSize, turn: i32| {
+            let object = TmdObject {
+                size,
+                ..object.clone()
+            };
+            let joint = anim::Mat4x3 {
+                r: anim::rotation_matrix(0, 0, turn),
+                t: [0, 0, 1000],
+            };
+            let mut triangles = Vec::new();
+            collect_triangles(
+                &object,
+                &joint,
+                &straight_camera(),
+                Some(&lighting),
+                Some(light),
+                false,
+                0,
+                [255; 3],
+                None,
+                None,
+                false,
+                &mut triangles,
+            );
+            let [triangle] = &triangles[..] else {
+                panic!("one triangle at {size:?}");
+            };
+            let [at, up, across] = triangle.raster.map(|corner| corner.position);
+            let long = |to: [f32; 2]| (to[0] - at[0]).hypot(to[1] - at[1]);
+            let shades = triangle.raster.map(|corner| corner.shade);
+            ([long(up), long(across)], shades)
+        };
+        let half = [0x800, 0x1000, 0x1000];
+        for turn in [0, 1024] {
+            let ([up, across], shades) = drawn(DrawSize::Whole, turn);
+            assert!((up - 20.0).abs() < 0.1 && (across - 20.0).abs() < 0.1);
+            assert!(shades[0][0] > 0.0);
+            let near = |sized: [f32; 2], expected: [f32; 2]| {
+                (sized[0] - expected[0]).abs() < 0.1 && (sized[1] - expected[1]).abs() < 0.1
+            };
+            // Along the part's own X, however it is turned.
+            let (sized, lit) = drawn(DrawSize::Own(half), turn);
+            assert!(near(sized, [20.0, 10.0]), "{turn}: {sized:?}");
+            assert_eq!(lit, shades);
+            // Along the room's X, where a quarter turn has the part's Y.
+            let (sized, lit) = drawn(DrawSize::Room(half), turn);
+            let expected = if turn == 0 {
+                [20.0, 10.0]
+            } else {
+                [10.0, 20.0]
+            };
+            assert!(near(sized, expected), "{turn}: {sized:?}");
+            assert_eq!(lit, shades);
+        }
+    }
+
     /// An RE2 door's camera clips what it draws, unlit: `Door_model_init`
     /// types the door's prims 0x158 and `Marni_door_disp0` goes through
     /// `TransObject`, as a body does. Without the flag (RE1's doors) an unlit
@@ -9220,10 +9290,10 @@ mod tests {
             t: [300, -200, 2000],
         };
         let mut camera = straight_camera();
-        let still = RefProjection::new(&camera, &joint);
+        let still = RefProjection::new(&camera, &joint, DrawSize::Whole);
         camera.centre_only = true;
         camera.screen = [2, -3];
-        let shaken = RefProjection::new(&camera, &joint);
+        let shaken = RefProjection::new(&camera, &joint, DrawSize::Whole);
         assert_eq!(shaken.rotation, still.rotation);
         assert_eq!(shaken.translation, still.translation);
         assert_eq!(
@@ -9841,7 +9911,7 @@ mod tests {
             r: crate::player2::rot_matrix_y(10),
             t: shadow.pos,
         };
-        let projection = RefProjection::new(&camera, &local);
+        let projection = RefProjection::new(&camera, &local, DrawSize::Whole);
         for (cell, pair) in polys.chunks(2).enumerate() {
             let (column, row) = ((cell % 3) as f64, (cell / 3) as f64);
             // The first triangle's low corner and the second's high one.

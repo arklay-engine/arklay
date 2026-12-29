@@ -58948,7 +58948,11 @@ end
         sizes.drawn = 0b10;
         let places = [anim::Mat4x3::default(); 3];
         let drawn = re2_drawn_mesh(&work, &model, None, Some(&sizes), &places).unwrap();
-        assert_eq!(drawn.objects[1].vertices, [[0x80, 0, 0]]);
+        assert_eq!(drawn.objects[1].vertices, [[0x100, 0, 0]]);
+        assert_eq!(
+            drawn.objects[1].size,
+            crate::model::DrawSize::Own([0x800, 0x1000, 0x1000])
+        );
         assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
     }
 

@@ -92,6 +92,17 @@ pub enum DrawSize {
     Room([i16; 3]),
 }
 
+impl DrawSize {
+    /// `size` along the room's axes where the part is `squashed`, else its own.
+    pub fn new(size: [i16; 3], squashed: bool) -> Self {
+        if squashed {
+            Self::Room(size)
+        } else {
+            Self::Own(size)
+        }
+    }
+}
+
 impl TmdObject {
     /// `Texture_Move`: the part's textured primitives go to page `page` of
     /// `texture`, counted from 0 at its left, 128 texels wide, each with
