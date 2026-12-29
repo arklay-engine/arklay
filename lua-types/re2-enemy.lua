@@ -1889,6 +1889,11 @@ function Re2EnemyApi:pl_set_damage_cnt(value) end
 ---@param bits integer Truncated to a byte.
 function Re2EnemyApi:pl_or_neck_flags(bits) end
 
+---Set how far the player's head is turned from its pose (part 8's `+0x98`).
+---@param yaw integer
+---@param pitch integer
+function Re2EnemyApi:pl_set_neck_turn(yaw, pitch) end
+
 ---Set bits in the player's `Be_flg`.
 ---@param bits integer
 function Re2EnemyApi:pl_or_be_flg(bits) end

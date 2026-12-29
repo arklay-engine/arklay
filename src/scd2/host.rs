@@ -694,17 +694,13 @@ impl Character {
     /// shot and a partner's list have it. `Player_move` runs after the enemies
     /// and before the draw (`Game_loop`, `0x4BF810`), so its `Pl_neck` and
     /// `Rot_neck` find it where the last draw left it, not where the body's
-    /// run has put it since. A roach's hangs on the player's parts. A script
-    /// character's is [`crate::player2::Neck::workm`].
+    /// run has put it since. A script character's is
+    /// [`crate::player2::Neck::workm`].
     pub(crate) fn neck_place(&self) -> Option<[i32; 3]> {
-        let neck = &self.work.neck;
-        let drawn = match &self.zombie {
-            Some(zombie) if self.id != crate::zombie2::ROACH_ID => {
-                zombie.shot_part(zombie.neck_no(self.id, self.work.kind))
-            }
-            _ => None,
-        };
-        drawn.or(neck.workm).or(neck.position)
+        match &self.zombie {
+            Some(zombie) => zombie.shot_part(zombie.neck_no(self.id, self.work.kind)),
+            None => self.work.neck.drawn(),
+        }
     }
 }
 
@@ -2616,12 +2612,6 @@ impl Re2State {
                     .is_some_and(|(mirror, camera)| mirror.shows_body(camera, character.body.pos))
             {
                 zombie.reflected_parts_down(&mut character.work, &of, rnd, effects, sca);
-            }
-            // Who looks at a zombie looks at its head, on the body or off it.
-            if (0x10..=0x1F).contains(&character.id)
-                && let Some(head) = zombie.head_off(character.work.hidden_parts)
-            {
-                character.work.neck.position = Some(head);
             }
             // The pass goes by a body that is out of play.
             if character.be_flg & 1 != 0 {

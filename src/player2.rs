@@ -1190,6 +1190,15 @@ pub struct Neck {
     pub moved: bool,
 }
 
+impl Neck {
+    /// The joint's `Workm` of a character that isn't an enemy, as whoever
+    /// reads it finds it: its own `Root_ck`, `Spl_enemy_ck` and shots, and
+    /// who looks at it ([`Self::workm`]).
+    pub(crate) fn drawn(&self) -> Option<[i32; 3]> {
+        self.workm.or(self.position)
+    }
+}
+
 /// Where `part` hangs from its parent: the work's `own` place for it
 /// (`Work::joint_offsets`), else the `skeleton`'s; none for a part the
 /// skeleton doesn't have.
@@ -4322,15 +4331,11 @@ impl Mover<'_, '_> {
     /// from the pose.
     pub(crate) fn rot_neck_em(&mut self, target: Option<[i32; 3]>, drawn: Option<[i32; 3]>) {
         if self.work.neck.flags & 1 != 0 {
-            // The head still moves with the body, for another's aim at it.
-            self.work.neck.position = self.chain_position(&[0, NECK_JOINT]);
             return;
         }
-        let from = self.chain_position(&[0, NECK_JOINT]);
-        let aim_from = drawn.or(from);
+        let aim_from = drawn.or_else(|| self.chain_position(&[0, NECK_JOINT]));
         let old = self.work.neck.turn[0];
         if let Some(turn) = self.rot_joint_em(NECK_JOINT, aim_from, old, target) {
-            self.work.neck.position = from;
             self.work.neck.turn[0] = turn;
         }
     }
@@ -4364,12 +4369,11 @@ impl Mover<'_, '_> {
     /// limit.
     pub(crate) fn rot_neck_dog(&mut self, target: Option<[i32; 3]>, drawn: [Option<[i32; 3]>; 2]) {
         let [first, second] = DOG_NECK;
-        let from = self.part_point(first, [0, 0, 0]);
         if self.work.neck.flags & 1 == 0 {
             let angle = self.player.angle as i16;
             let (rate, limit) = (DOG_NECK_RATE, DOG_NECK_LIMIT);
             let old = self.work.neck.turn[0];
-            let aim_from = drawn[0].or(from);
+            let aim_from = drawn[0].or_else(|| self.part_point(first, [0, 0, 0]));
             if let Some(turn) =
                 self.rot_joint_with(first, aim_from, old, target, angle, rate, limit)
             {
@@ -4384,7 +4388,6 @@ impl Mover<'_, '_> {
             }
             self.work.neck.two_turned = true;
         }
-        self.work.neck.position = from;
     }
 
     /// One joint of `Rot_neck_em`: its new yaw, starting from `old`.
@@ -4820,14 +4823,6 @@ impl Mover<'_, '_> {
     /// leaves for the ivy's vines.
     pub(crate) fn posed_parts(&self) -> Vec<Option<Matrix>> {
         self.posed_parts_turned(self.work.body_rotation(self.player.angle))
-    }
-
-    /// Part 0's place under the body (`M`'s, before `Joint_trans2` turns
-    /// it): the pose's offset at the work's height.
-    pub(crate) fn root_offset(&self) -> Option<[i32; 3]> {
-        const IDENTITY: [[i16; 3]; 3] = [[0x1000, 0, 0], [0, 0x1000, 0], [0, 0, 0x1000]];
-        let tree = self.pose_tree(IDENTITY);
-        tree.local.first().copied().flatten().map(|local| local.t)
     }
 
     /// `CompM(M, part 0's M)` between two draws, as `FUN_0045bb80` runs it:
@@ -7785,7 +7780,8 @@ impl Mover<'_, '_> {
     /// then free), 4 when its bite kills (clip 1), 6 when it goes in (clip 2)
     /// and 8 at the end (clip 3, with blood at part 8, then the dead body).
     /// (The `Be_flg` `0x80` that 4 and 6 set on parts 0 and 8 draws nothing:
-    /// `ko_joint_trans2` only calls the empty `MarniOut` for it.)
+    /// `ko_joint_trans2` only calls the empty `MarniOut` for it. The words
+    /// written beside it on part 8 are [`Self::mark_head`]'s.)
     fn em27_held(&mut self, held: &mut Held<'_>) {
         self.work.bank = Bank::Held;
         match self.work.routine[2] {
@@ -7820,6 +7816,7 @@ impl Mover<'_, '_> {
                 if self.work.routine[2] == 6 {
                     self.held_clip(2, 0xF);
                     self.work.routine[2] = 7;
+                    self.mark_head(0x40);
                 }
                 self.joint_move_late(0x100);
             }
@@ -8600,6 +8597,12 @@ impl Mover<'_, '_> {
         self.work.hokan = hokan;
     }
 
+    /// The stain a kill leaves on part 8. Nothing draws it, but its words lie
+    /// at the part's `+0x98`, which on the head is its turn (yaw, then pitch).
+    fn mark_head(&mut self, size: i16) {
+        self.work.neck.turn = [size, 0];
+    }
+
     fn held_null_pos(&mut self) {
         let turn = self.work.timers[0];
         self.null_pos_set(turn);
@@ -8620,8 +8623,9 @@ impl Mover<'_, '_> {
     /// charge, on its clip 7, with blood at the player's chest (part 8) at
     /// once and, below frame 10, at parts 0 and 8 on each frame, a `Rnd` for
     /// the row of each. (The `Be_flg` 0x80 its frame 5 gives those two parts
-    /// draws nothing.) Its `Routine_1` 2 and 3, which the charge doesn't
-    /// start, aren't ported.
+    /// draws nothing; the words written beside it on part 8 are
+    /// [`Self::mark_head`]'s.) Its `Routine_1` 2 and 3, which the charge
+    /// doesn't start, aren't ported.
     fn em30_killed(&mut self, held: &mut Held<'_>) {
         const LATE: u16 = 0x400;
         if self.work.routine[1] != 0 {
@@ -8651,6 +8655,9 @@ impl Mover<'_, '_> {
                 let row = held.rnd.draw() & 1;
                 self.part_effect(0, row, 0x1000, self.player.angle as i16, part, [0; 3]);
             }
+        }
+        if self.work.move_cnt == 5 {
+            self.mark_head(0x40);
         }
         self.work.bank = Bank::Held;
         if self.joint_move_late(LATE) {
@@ -9323,9 +9330,10 @@ impl Mover<'_, '_> {
     /// `Timer1`, to frame 8), with `Be_flg`'s 2 and a first sound; the clip
     /// then plays out from `Null_pos_set` turned half round (sound
     /// `0x4000001` at its frame 0x1e, where the stains on seven parts aren't
-    /// drawn). Clip 2 throws them clear at its own speed, with the hold's
-    /// blood on its first ten frames (five `Rnd`s), to its frame 0x23, and
-    /// their own clip 2 from its frame 0x55 leaves them lying.
+    /// drawn, but part 8's is [`Self::mark_head`]'s). Clip 2 throws them clear
+    /// at its own speed, with the hold's blood on its first ten frames (five
+    /// `Rnd`s), to its frame 0x23, and their own clip 2 from its frame 0x55
+    /// leaves them lying.
     fn em34_bitten(&mut self, held: &mut Held<'_>) {
         match self.work.routine[2] {
             0 | 1 => {
@@ -9360,6 +9368,7 @@ impl Mover<'_, '_> {
                 }
                 if self.work.move_cnt == 0x1E {
                     self.snd_se_on(0x400_0001);
+                    self.mark_head(0x30);
                 }
             }
             3 | 4 => {
@@ -9407,7 +9416,8 @@ impl Mover<'_, '_> {
     /// ticks' wait. The player bleeds at the waist (part 0) on each fourth
     /// frame from frame 8, and twice more as their feet hit the floor, on
     /// frames 0x59 and 0x62, each a footfall. (The `Be_flg` 0x80 its frame 10
-    /// gives parts 0 and 8 draws nothing.)
+    /// gives parts 0 and 8 draws nothing; the words written beside it on part 8
+    /// are [`Self::mark_head`]'s.)
     fn em31_killed(&mut self, held: &mut Held<'_>) {
         if self.work.routine[1] != 0 {
             return;
@@ -9423,6 +9433,7 @@ impl Mover<'_, '_> {
                 }
                 if self.work.move_cnt == 10 {
                     self.snd_se_on(0x403_0001);
+                    self.mark_head(0x30);
                 }
                 self.work.bank = Bank::Held;
                 self.null_pos_set(0x800);
@@ -9578,7 +9589,8 @@ impl Mover<'_, '_> {
         }
     }
 
-    /// `FUN_0045b070`: the player dies in the enemy's hands.
+    /// `FUN_0045b070`: the player dies in the enemy's hands, and the last
+    /// blood's frames stain the head ([`Self::mark_head`]).
     fn held_dying(&mut self, held: &mut Held<'_>) {
         const CLIPS: [u8; 2] = [0xD, 0xF];
         match self.work.routine[2] {
@@ -9606,6 +9618,7 @@ impl Mover<'_, '_> {
                     self.held_part_blood(0x17D0, dir);
                     let dir = u16::from(held.rnd.draw()) << 4;
                     self.held_part_blood(0x1BD0, dir);
+                    self.mark_head(0x40);
                 }
             }
             2 | 3 => {
@@ -10319,6 +10332,12 @@ impl PoseTree {
                 *axis = by.wrapping_mul(*axis) >> 12;
             }
         }
+    }
+
+    /// `part`'s matrix on its parent's, for other modules' tests.
+    #[cfg(test)]
+    pub(crate) fn set_local(&mut self, part: usize, local: Matrix) {
+        self.local[part] = Some(local);
     }
 
     /// A tree of `parts` parts, each the child of the one before, unturned
@@ -11890,9 +11909,9 @@ mod tests {
             player_angle: None,
         };
         let mut mover = Mover::new(&mut setup.work, &mut setup.player, &tick);
-        mover.rot_neck_em(None, None);
+        mover.place_neck();
         let before = mover.work.neck.position.expect("a head on the pose");
-        // `Oba_ck_em` and `Sca_ck_em` push the body after `Rot_neck_em`.
+        // `Oba_ck_em` and `Sca_ck_em` push the body.
         mover.player.pos[0] += 18;
         mover.player.pos[2] -= 14;
         mover.place_neck();
@@ -13620,6 +13639,62 @@ mod tests {
         setup.work.routine = [MODE_DEAD, 1, 0, 0];
         assert!(!setup.with_mover(|mover| mover.spl_die()));
         assert_eq!(setup.work.routine, [MODE_DEAD, 1, 0, 0]);
+    }
+
+    /// Each kill that stains part 8, the head, leaves it turned by the stain's
+    /// size from that tick on, and not on the tick before: the embryo going
+    /// in (`FUN_00476c60`), the zombie's (`FUN_0045b070`), G1's charge
+    /// (`0x48f7d0`), G2's claws (`FUN_00496180`) and G4's jaws (`0x4a2ec0`).
+    #[test]
+    fn a_kill_that_marks_the_head_leaves_it_turned() {
+        type Kill = fn(&mut Mover<'_, '_>, &mut Held<'_>);
+        const EMBRYO: Kill = |mover, held| mover.em27_held(held);
+        const ZOMBIE: Kill = |mover, held| mover.held_dying(held);
+        const G1: Kill = |mover, held| mover.em30_killed(held);
+        const G2: Kill = |mover, held| mover.em31_killed(held);
+        const G4: Kill = |mover, held| mover.em34_bitten(held);
+        const BEFORE: [i16; 2] = [0x123, -0x45];
+        for (name, kill, state, frame, turn) in [
+            ("embryo, its bite", EMBRYO, 4, 0, BEFORE),
+            ("embryo, in", EMBRYO, 6, 0, [0x40, 0]),
+            ("embryo, after", EMBRYO, 7, 0, BEFORE),
+            ("zombie", ZOMBIE, 1, 99, BEFORE),
+            ("zombie", ZOMBIE, 1, 100, [0x40, 0]),
+            ("zombie", ZOMBIE, 1, 0x69, BEFORE),
+            ("G1", G1, 1, 4, BEFORE),
+            ("G1", G1, 1, 5, [0x40, 0]),
+            ("G2", G2, 1, 9, BEFORE),
+            ("G2", G2, 1, 10, [0x30, 0]),
+            ("G4", G4, 2, 0x1D, BEFORE),
+            ("G4", G4, 2, 0x1E, [0x30, 0]),
+        ] {
+            let mut setup = Setup::new(0);
+            // With no clip to play, the frame stays where it is.
+            setup.clips.clear();
+            setup.work.routine = [MODE_HELD_DIE, 0, state, 0];
+            setup.work.move_cnt = frame;
+            setup.work.neck.turn = BEFORE;
+            let mut rnd = crate::zombie2::Rnd(0x1234);
+            let mut life = 0;
+            let mut held = Held {
+                holder: [0; 3],
+                holder_angle: 0,
+                holder_aim: 0,
+                holder_id: 0,
+                holder_slot: None,
+                holder_move_cnt: 0,
+                holder_grip: None,
+                work0: [0; 3],
+                draw_buffer: 0,
+                rnd: &mut rnd,
+                life: &mut life,
+                released: false,
+                die: false,
+                knocks: 0,
+            };
+            setup.with_mover(|mover| kill(mover, &mut held));
+            assert_eq!(setup.work.neck.turn, turn, "{name}, frame {frame}");
+        }
     }
 
     /// `FUN_0045bb80` on a held player: four rings, each drawing its turn

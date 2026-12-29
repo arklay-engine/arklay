@@ -82,7 +82,7 @@ ticks = 2493
 setup_script = "g5_stand_704.lua"
 input = "g5_stand_704.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,neck,msg,zm0,zm1,zm2,zm3,zm4,fgroom,fgstat,esp,spe"
 expect = "match"
 requires = ["zm3.r1 == 3", "zm1.r1 == 3", "zm3.r2 == 4", "p.hp == 25", "p.beh == 5", "p.hp == 0"]
 frames = [344, 2492]

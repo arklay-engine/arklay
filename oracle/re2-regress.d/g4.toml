@@ -28,7 +28,7 @@ ticks = 2000
 setup = { pos = [-9600, 0, -5400], angle = 0, health = 2000, rnd = 6114, camera = 0 }
 input = "g4_scene_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,neck,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 1", "zm0.y == 0"]
 frames = [344, 1999]
@@ -242,7 +242,7 @@ ticks = 2800
 setup_script = "g4_bite_617.lua"
 input = "g4_second_617.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,neck,msg,zm0,fgroom,esp,spe"
 expect = "match"
 requires = ["zm0.r1 == 15", "p.beh == 5", "p.hp == 0", "p.beh == 6", "p.hp < 0", "die"]
 frames = [344, 2799]

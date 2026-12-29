@@ -22,7 +22,7 @@ sound = false
 ticks = 2000
 setup = { pos = [-3670, 0, -14172], angle = 2048, health = 2000, rnd = 6114, camera = 0, flags = [[1, 1], [4, 99]] }
 input = "none.txt"
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,neck,zm0,fgroom"
 expect = "match"
 record = "--warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 2000"
 

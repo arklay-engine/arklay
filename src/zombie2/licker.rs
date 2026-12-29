@@ -435,7 +435,6 @@ impl Em22<'_, '_, '_, '_> {
         let pos = self.em.mover.player.pos;
         self.l.part0 = t(0).unwrap_or(pos);
         self.l.part1 = t(1).unwrap_or(pos);
-        self.em.work().neck.position = t(8);
     }
 }
 

@@ -70,7 +70,7 @@ const FLAG_HEAD_FLYING: u16 = 0x100;
 /// The head, `pSin_parts_ptr[8]`.
 const HEAD_PART: u8 = 8;
 /// `Status_flg`'s bit: `Root_ck`'s line to the player is clear.
-const STATUS_IN_SIGHT: u16 = 0x800;
+pub(crate) const STATUS_IN_SIGHT: u16 = 0x800;
 /// `Now_seq`'s bit.
 const SEQ_SOUND: u32 = 0x800_0000;
 
@@ -798,9 +798,6 @@ pub fn vine_held_vars(id: u8, turn: Option<i16>) -> impl Iterator<Item = (usize,
 
 /// `Em_34`'s `Neck_no`, the part its second box (`Atd[1]`) follows.
 const G4_NECK: usize = 0x1A;
-/// `Neck_no` of `Em_30`, `Em_31` and `Em_33`, which their inits set
-/// (`0x48A5CA`, `0x490474` and `0x496B3A`).
-const G_NECK: usize = 3;
 /// `Atd[1]`'s `At_w`, `At_d`, `W` and `D`, as `FUN_0049b920` sizes it.
 const G4_HEAD_WIDTH: u16 = 1000;
 /// `Atd[0]`'s `At_w`, `At_d`, `W` and `D` grow by 10 a tick up to this
@@ -1023,13 +1020,6 @@ pub struct Zombie {
     pub script_drops: Vec<ScriptThrow>,
     pulled: Option<PulledArm>,
     head: Option<KickedHead>,
-    /// A cockroach's part 0 as its last move left it, which the player's
-    /// head turns to from the move after (`run_roach`), or on the player as
-    /// the last draw left it (`character2::on_player_parts`).
-    pub(crate) roach_head: Option<[i32; 3]>,
-    /// That part's place under the body of one on the player, which each
-    /// draw's `Joint_trans2` composes on the player's part.
-    pub(crate) roach_offset: Option<[i32; 3]>,
     pub life: i16,
     /// The last shot was aimed up, which `Em10Dm02` and `FUN_00458d40` read
     /// off the player.
@@ -2097,29 +2087,6 @@ impl Zombie {
             self.drawn.resize(part + 1, None);
         }
         self.drawn[part] = Some(head.matrix);
-    }
-
-    /// Where a zombie's head part is once the skeleton no longer places it:
-    /// kicked, thrown or with a `Workm` of its own, or out of play (`hidden`),
-    /// when it stays where the last draw left it. `Root_ck` and `Pl_neck` read
-    /// the neck's place from that `Workm`, wherever the body goes. `None` with
-    /// the head on.
-    pub(crate) fn head_off(&self, hidden: u32) -> Option<[i32; 3]> {
-        let thrown = self.thrown.iter().map(|part| (part.part, &part.matrix));
-        let head = self.head.iter().map(|head| (HEAD_PART, &head.matrix));
-        let loose = self.loose.iter().map(|part| (part.part, &part.matrix));
-        let own = thrown
-            .chain(head)
-            .chain(loose)
-            .find(|&(part, _)| part == HEAD_PART);
-        if let Some((_, matrix)) = own {
-            return Some(matrix.t);
-        }
-        if hidden & (1 << HEAD_PART) == 0 {
-            return None;
-        }
-        let drawn = self.drawn.get(usize::from(HEAD_PART)).copied().flatten();
-        drawn.map(|head| head.t)
     }
 
     /// The parts no longer on the skeleton, and where they are. An arm torn
@@ -3236,13 +3203,6 @@ impl Em<'_, '_, '_> {
     /// `Em_2A`, which leaves the rest to its script.
     fn run_mrx(&mut self) {
         self.root_ck();
-        // `Neck_no` 9 (`MrX_init`): the height a shot's `Sca_ck_line` looks
-        // at (`Weapon_at_ck`), over the room's low boxes, where his feet are
-        // behind them. `Em_2A` transforms no part itself, so the `Workm` a
-        // shot reads on a tick is the last draw's: the pose his last update
-        // left, where the player's push after it left him. The draw runs
-        // while the game is stopped too.
-        self.work().neck.position = self.mover.part_point(MRX_NECK, [0, 0, 0]);
         if self.world.stopped {
             return;
         }
@@ -3291,13 +3251,14 @@ impl Em<'_, '_, '_> {
     /// `Em_25`, which leaves the rest to its script, then finds `nFloor` from
     /// its height and checks the others and the room with `0x600`.
     fn run_spider(&mut self) {
+        // `Neck_no` 8 (`FUN_0046f0c0`), the joint its yaw turns.
+        self.work().neck.joint = Some(SPIDER_NECK as u8);
         if self.world.stopped {
             if self.z.vars[SPIDER_FLOATS] != 0 {
                 let [x, _, z] = self.mover.player.pos;
                 let level = i32::from(water_ck(&self.world.water, x, z));
                 self.mover.player.pos[1] = spider_float_stopped(level, self.ground());
             }
-            self.place_spider_neck();
             return;
         }
         if self.z.damage_cnt & 0x7F != 0 {
@@ -3321,16 +3282,6 @@ impl Em<'_, '_, '_> {
         let [x, _, z] = self.mover.player.pos;
         let wet = water_ck(&self.world.water, x, z) != 0;
         spider_shadow(self.z, self.be_flg, wet);
-        self.place_spider_neck();
-    }
-
-    /// `Neck_no` 8 (`FUN_0046f0c0`) as this tick's draw leaves it, for the
-    /// heads that turn to it (`Re2State::necks`). The draw's `Joint_trans`
-    /// places it on a stopped tick too.
-    fn place_spider_neck(&mut self) {
-        let neck = self.mover.part_point(SPIDER_NECK, [0, 0, 0]);
-        self.work().neck.joint = Some(SPIDER_NECK as u8);
-        self.work().neck.position = neck;
     }
 
     /// `Em_26`, which leaves the rest to its script, then finds `nFloor` from
@@ -3377,22 +3328,6 @@ impl Em<'_, '_, '_> {
         self.old_pos = self.mover.player.pos;
         self.script();
         self.oba_set_ofs();
-        // `Neck_no` 0: part 0's `+0x5C`, where `Rot_neck` turns the player's
-        // head. The original's player moves after the enemies, so its head
-        // follows the place a roach had a move before the one arklay last ran.
-        // On the player, `pSuper` is one of the player's parts: this is part
-        // 0's offset under the body, which the draw composes on the player's
-        // pose of this tick (`character2::on_player_parts`).
-        let last = self.z.roach_head;
-        let head = if self.work().super_part.is_some() {
-            self.z.roach_offset = self.mover.root_offset();
-            self.z.roach_offset
-        } else {
-            self.z.roach_offset = None;
-            self.z.roach_head = self.mover.part_point(0, [0, 0, 0]);
-            self.z.roach_head
-        };
-        self.work().neck.position = last.or(head);
     }
 
     /// `Em_27`: `Root_ck` toward the player before the stop test, then the
@@ -3606,9 +3541,6 @@ impl Em<'_, '_, '_> {
         // The parts as this tick's draw leaves them, which the step in's hit
         // (`Workm` of part 6) and G2's neck (part 3's) read on the next.
         self.z.parts = self.drawn_tree().compose(&[]);
-        // Where a `plc_neck` has another look, as 30A's lift scene does at
-        // G1 on the balcony, and the player's `Pl_neck`.
-        self.work().neck.position = self.z.parts.get(G_NECK).copied().flatten().map(|m| m.t);
     }
 
     /// The pose as the draw places it: turned as the body is drawn, its parts
@@ -3834,7 +3766,6 @@ impl Em<'_, '_, '_> {
             *stuck = 0;
         }
         self.z.grip = self.z.g3_grip_from_drawn();
-        self.work().neck.position = self.mover.part_point(G_NECK, [0; 3]);
     }
 
     /// `Em_36` and `Em_37`, which do nothing while the room is stopped and
@@ -3948,10 +3879,6 @@ impl Em<'_, '_, '_> {
     /// `0x400` follows `Ground`. `Ground` is what `Game_loop`'s draw pass
     /// found under part 0 (`e:ground`).
     fn run_g4(&mut self) {
-        // `Neck_no` 0x1a: `Root_ck` looks from the part's `Workm` as the
-        // last draw left it.
-        let head = g4_head(self.z);
-        self.work().neck.position = head;
         self.root_ck();
         let [x, _, z] = self.mover.player.pos;
         if guide_check(self.world.guides, x as i16, z as i16).is_none() {
@@ -3980,9 +3907,7 @@ impl Em<'_, '_, '_> {
         self.z.last_routine = self.work().routine;
         self.oba_set_ofs();
         let pos = self.mover.player.pos;
-        // Where a shot's line to it ends, and its second box.
         let head = g4_head(self.z);
-        self.work().neck.position = head;
         self.z.more_atd = vec![g4_head_box(pos, head, &self.z.atd)];
         self.z.at_em_no = NO_BODY;
         let old = Some(self.oba_old());
@@ -4014,12 +3939,10 @@ impl Em<'_, '_, '_> {
         }
         self.old_pos = self.mover.player.pos;
         // The parts' `+0x5C` as the last draw left them, which `FUN_004843d0`
-        // and `FUN_00484530` measure from (`e:own_part`), and `Neck_no`'s,
-        // which the next `Root_ck` looks from.
+        // and `FUN_00484530` measure from (`e:own_part`).
         self.z.parts = self.mover.posed_parts();
         let neck = EM2D_NECK[usize::from(self.kind() & 1)];
         self.work().neck.joint = Some(neck as u8);
-        self.work().neck.position = self.z.parts.get(neck).copied().flatten().map(|m| m.t);
         self.script();
         self.oba_ck_em();
     }
@@ -4031,8 +3954,7 @@ impl Em<'_, '_, '_> {
     /// effects, and `Be_flg`'s bits for the shots). `Ground` (`e:ground`) is
     /// the floor under where the last tick left the body, as `Game_loop`'s
     /// pass after the moves finds it. The parts' `Workm` as the last draw left
-    /// them are what the effects start on (`e:own_part`), and part 0's, the
-    /// inits' `Neck_no`, is where `Weapon_at_ck` looks for the body.
+    /// them are what the effects start on (`e:own_part`).
     fn run_moth(&mut self) {
         if self.world.stopped {
             return;
@@ -4047,7 +3969,6 @@ impl Em<'_, '_, '_> {
         self.sca_ck_em();
         self.z.parts = self.mover.posed_parts();
         self.work().neck.joint = Some(0);
-        self.work().neck.position = self.z.parts.first().copied().flatten().map(|m| m.t);
     }
 
     /// `Em_2C`, `Em_3E` and `Em_3F`: props a room's script moves and plays,
@@ -4072,7 +3993,6 @@ impl Em<'_, '_, '_> {
         }
         if id != EM2C_ID {
             self.work().neck.joint = Some(0);
-            self.work().neck.position = self.z.parts.first().copied().flatten().map(|m| m.t);
         }
     }
 
@@ -4117,7 +4037,6 @@ impl Em<'_, '_, '_> {
             }
         }
         self.work().neck.joint = Some(IVY_NECK as u8);
-        self.work().neck.position = self.z.parts.get(IVY_NECK).copied().flatten().map(|m| m.t);
         let after = self.mover.player.pos;
         if after[0] == before[0] && after[2] == before[2] {
             self.z.vars[PLANT_STUCK] = (self.z.vars[PLANT_STUCK] + 1) & 0xFF;
@@ -4126,11 +4045,20 @@ impl Em<'_, '_, '_> {
         }
     }
 
+    /// The body's own part `Neck_no`, where its `Root_ck` looks from and its
+    /// `Rot_neck_em` aims from: both come before the draw, which left it there.
+    fn own_neck(&mut self) -> Option<[i32; 3]> {
+        let kind = self.kind();
+        let part = self.z.neck_no(self.mover.tick.id, kind);
+        self.z.shot_part(part)
+    }
+
     /// `Root_ck` with its own target: the point, or with `by_area` the middle of
     /// a guide area. 0 finds no way, 1 has its target in this area and 2 is a
     /// tick without a look. The player's sight is still checked.
     fn root_ck_to(&mut self, point: [i16; 2], area: Option<u8>) -> u8 {
         let kind = self.kind();
+        let neck = self.own_neck();
         let world = RootWorld {
             guides: self.world.guides,
             past: self.world.guides_past,
@@ -4139,7 +4067,6 @@ impl Em<'_, '_, '_> {
             stack: self.world.root_stack,
         };
         let body = self.mover.player.pos;
-        let neck = self.mover.work.neck.position;
         let mut state = RootCk {
             cnt: self.z.sight_turn,
             status: self.z.status,
@@ -4283,11 +4210,9 @@ impl Em<'_, '_, '_> {
         }
         self.oba_ck_em();
         self.sca_ck_em();
-        self.mover.place_neck();
-        let hidden = self.mover.work.hidden_parts;
-        if let Some(head) = self.z.head_off(hidden) {
-            self.mover.work.neck.position = Some(head);
-        }
+        // The draw's `RotMatrix`, which the next tick's water rings go by.
+        let turn = self.mover.work.body_rotation(self.mover.player.angle);
+        self.work().drawn_turn = Some(turn);
     }
 
     /// `Em_Zombie`'s water: in a water area (`Water`, which `Sce_at`'s
@@ -4943,8 +4868,8 @@ impl Em<'_, '_, '_> {
     /// the part's `Workm`, the flame `FUN_00456780` lights there).
     ///
     /// The first tick also writes `Neck_flg`'s 1, after which `Rot_neck_em` no
-    /// longer turns the neck, and whoever looks at the neck looks at the head
-    /// ([`Zombie::head_off`]).
+    /// longer turns the neck, and whoever looks at the neck looks at the head,
+    /// where [`Zombie::redraw`] leaves the part.
     fn kicked_head(&mut self) {
         const GRAVITY: i16 = 0x32;
         const RADIUS: i32 = 100;
@@ -6611,29 +6536,36 @@ mod tests {
             m: player2::rot_matrix([0, 0, 0]),
             t,
         };
+        let on_body = [0; 3];
         let mut zombie = Zombie {
-            drawn: vec![None; 9],
+            pose_tree: player2::PoseTree::chain(10),
             ..Zombie::default()
         };
-        assert_eq!(zombie.head_off(0), None, "on the body");
-        assert_eq!(zombie.head_off(1 << 8), None, "never drawn");
-        zombie.drawn[8] = Some(at([-2640, -1500, -480]));
-        assert_eq!(zombie.head_off(0), None, "on the body");
-        assert_eq!(zombie.head_off(1 << 9), None, "another part");
-        assert_eq!(zombie.head_off(1 << 8), Some([-2640, -1500, -480]));
-        zombie.head = Some(KickedHead {
-            matrix: at([-2884, -260, -281]),
-            speed: [-67, -3, 32],
-            bounces: 1,
-        });
-        assert_eq!(zombie.head_off(0), Some([-2884, -260, -281]));
-        zombie.head = None;
-        let blown = ThrownPart::blown(9, at([1, 2, 3]), 0, 0, 0);
-        zombie.thrown.push(blown);
-        assert_eq!(zombie.head_off(0), None, "an arm");
-        let blown = ThrownPart::blown(8, at([4, 5, 6]), 0, 0, 0);
-        zombie.thrown.push(blown);
-        assert_eq!(zombie.head_off(0), Some([4, 5, 6]));
+        let mut neck = |change: &dyn Fn(&mut Zombie), hidden: u32| {
+            change(&mut zombie);
+            zombie.redraw(hidden);
+            zombie.keep_draw();
+            zombie.shot_part(zombie.neck_no(0x10, 0)).unwrap()
+        };
+        assert_eq!(neck(&|_| (), 0), on_body);
+        let kick = |zombie: &mut Zombie| {
+            zombie.head = Some(KickedHead {
+                matrix: at([-2884, -260, -281]),
+                speed: [-67, -3, 32],
+                bounces: 1,
+            });
+        };
+        assert_eq!(neck(&kick, 0), [-2884, -260, -281]);
+        let gone = |zombie: &mut Zombie| zombie.head = None;
+        assert_eq!(neck(&gone, 1 << 8), [-2884, -260, -281], "out of play");
+        let blow = |part, t| {
+            move |zombie: &mut Zombie| {
+                let blown = ThrownPart::blown(part, at(t), 0, 0, 0);
+                zombie.thrown.push(blown);
+            }
+        };
+        assert_eq!(neck(&blow(9, [1, 2, 3]), 0), on_body, "an arm");
+        assert_eq!(neck(&blow(8, [4, 5, 6]), 0), [4, 5, 6]);
     }
 
     /// `Joint_trans2` scales `M` by `Size` (`ScaleMatrix`, towards 0), and
