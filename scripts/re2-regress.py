@@ -2233,15 +2233,18 @@ def self_test_run_cached() -> str | None:
             if problem := plays("the entry of the run its saves come from changed", True):
                 return problem
             ctx["verified"] = (root / "cache", "tree2", "build", True)
-            return plays("the rest of the checkout changed", True)
+            if problem := plays("the rest of the checkout changed", True):
+                return problem
+            shutil.rmtree(root / "refs" / "b")
+            return plays("the reference its saves come from is gone", True)
         finally:
             INPUTS, run_one = kept
 
 
 def self_test_run(run: dict, ctx: dict) -> dict:
     """A run of `self_test_play_runs`, played in a process of the runner's."""
-    folder = ctx["folder"]
-    (folder / run["name"]).touch()
+    folder, name = ctx["folder"], run["name"]
+    (folder / name).touch()
 
     def wait_until(name: str) -> None:
         until = time.monotonic() + 60
@@ -2250,48 +2253,92 @@ def self_test_run(run: dict, ctx: dict) -> dict:
                 raise SystemExit(f"{run['name']}: no {name} after a minute")
             time.sleep(0.01)
 
-    if run["name"] == "fails":
+    if name == "fails":
         wait_until("started")
         raise SystemExit("a run failed")
-    if run["name"] == "long":  # as arklay is started and waited for (`finish_run`)
-        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+    if name == "dies":
+        wait_until("started")
+        os._exit(3)
+    if name == "comparer dies":
+        # As the OOM killer ends one, while another compares and the run goes on handing out frames.
+        wait_until("started")
+        comparers = ctx["comparers"]
+        comparers.submit(time.sleep, 0.5)
+        os.kill(comparers.submit(os.getpid).result(), getattr(signal, "SIGKILL", signal.SIGTERM))
+        while True:
+            comparers.submit(os.getpid).result()
+            time.sleep(0.01)
+    if name == "long":  # as arklay is started and waited for (`finish_run`)
+        beat = "import sys, time\nfor _ in range(2400):\n    open(sys.argv[1], 'a').write('.'); time.sleep(0.05)"
+        proc = subprocess.Popen([sys.executable, "-c", beat, str(ctx["out"] / "started")])
         with LIVE_LOCK:
             LIVE.add(proc)
-        (folder / "started").touch()
         proc.wait()
-        (folder / "killed").touch()
         raise Interrupted()
-    for name in ctx["together"]:
-        wait_until(name)
-    return {"name": run["name"], "pid": os.getpid(), "comparer": ctx["comparers"].submit(os.getpid).result()}
+    for other in ctx["together"]:
+        wait_until(other)
+    return {"name": name, "pid": os.getpid(), "comparer": ctx["comparers"].submit(os.getpid).result()}
+
+
+def self_test_runner(names: list[str], ctx: dict) -> None:
+    """A runner of `self_test_play_runs`, in a process of its own: how `play_runs` ended goes to `ended`."""
+    runs, how = play_runs([{"name": name, "ticks": 1} for name in names], ctx, len(names), self_test_run), "played"
+    try:
+        if "taken" in names:
+            how = next(runs)["name"]
+            runs.close()
+        else:
+            how = str(sorted(result["name"] for result in runs))
+    except SystemExit as error:
+        how = str(error)
+    (ctx["folder"] / "ended").write_text(how)
 
 
 def self_test_play_runs() -> str | None:
-    """`play_runs` plays its runs at once, each in a process with comparers of its own, and ends them all, their arklay
-    too, when one raises or when whoever takes the results stops."""
+    """`play_runs` plays its runs at once, each in a process with comparers of its own. When a run raises, a process
+    dies, whoever takes the results stops, or the runner itself is killed, everything ends, a run's arklay too."""
     start_resource_tracker()
-    with tempfile.TemporaryDirectory() as folder:
-        ctx = {"keep": False, "workers": 1, "folder": Path(folder), "together": ("a", "b")}
-        named = lambda *names: [{"name": name, "ticks": 1} for name in names]  # noqa: E731
-        results = list(play_runs(named("a", "b"), ctx, 2, self_test_run))
+
+    def ends(other: str, want: str | None) -> str | None:
+        """Plays `long` and `other` in a runner that is to end by `want`; None for one that is killed."""
+        folder = Path(root) / other
+        folder.mkdir()
+        case = {**ctx, "folder": folder, "out": folder, "together": ("started",)}
+        names = ["long", other] if want else ["long"]
+        runner = multiprocessing.get_context("spawn").Process(target=self_test_runner, args=(names, case))
+        runner.start()
+        try:
+            until = time.monotonic() + 60
+            if want is None:
+                while not (folder / "started").exists() and time.monotonic() < until:
+                    time.sleep(0.01)
+                runner.kill()
+            runner.join(max(0, until - time.monotonic()))
+            if runner.is_alive():
+                return f"{other}: the runner didn't end"
+        finally:
+            runner.kill()
+        if want and (how := (folder / "ended").read_text()) != want:
+            return f"{other}: the runner ended by {how!r}, not {want!r}"
+        size, until = -1, time.monotonic() + 20
+        while size != (size := (folder / "started").stat().st_size):
+            if time.monotonic() > until:
+                return f"{other}: the run's arklay was left running"
+            time.sleep(1)
+        return None
+
+    died = "re2-regress: a process of the runner's died (out of memory?) while these played: long, {}"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as root:
+        ctx = {"keep": False, "workers": 2, "folder": Path(root), "out": Path(root), "together": ("a", "b")}
+        results = list(play_runs([{"name": name, "ticks": 1} for name in ("a", "b")], ctx, 2, self_test_run))
         if sorted(result["name"] for result in results) != ["a", "b"]:
             return f"two runs played at once gave {results}"
         if len({os.getpid()} | {result[key] for result in results for key in ("pid", "comparer")}) != 5:
             return f"two runs and their comparers shared a process: {results}"
-        for what in ("fails", "taken"):
-            for path in Path(folder).iterdir():
-                path.unlink()
-            began, ended = time.monotonic(), play_runs(named("long", what), {**ctx, "together": ("started",)}, 2, self_test_run)
-            try:
-                if next(ended)["name"] != "taken":
-                    return "a stopped run gave a result"
-                ended.close()
-            except SystemExit as error:
-                if what != "fails" or str(error) != "a run failed":
-                    return f"{what}: {error}"
-            if not (Path(folder) / "killed").exists() or time.monotonic() - began > 60:
-                return f"{what}: the other run played on"
-    return None
+        with concurrent.futures.ThreadPoolExecutor(2) as two:
+            return next(filter(None, two.map(ends, *zip(("fails", "a run failed"), ("taken", "taken"),
+                                                        ("dies", died.format("dies")), ("runner killed", None),
+                                                        ("comparer dies", died.format("comparer dies"))))), None)
 
 
 def self_test_build_proof() -> str | None:
@@ -4004,9 +4051,10 @@ def capture_root(out: Path, keep: bool, jobs: int) -> Path:
 
 
 def compare_workers(jobs: int, played: int) -> int:
-    """The frame comparers' processes of each of the `played` runs played at once: together one per job, at most half
-    the cores and at most four, so that `--jobs 1` keeps the whole runner to about two cores, but two for each
-    when there are several, as the longest run plays on alone."""
+    """The frame comparers' processes of each of the `played` runs played at once. `--jobs 1` has one, which keeps the
+    whole runner to about two cores. Else each run has two, idle for most of a strided run: the longest plays on alone,
+    and arklay draws faster than one compares. Fewer runs than jobs share out the jobs, at most four or half the
+    cores."""
     shared = min(jobs, 4, (os.cpu_count() or 2) // 2)
     return max(1 if jobs == 1 else 2, shared // max(1, played))
 
@@ -4785,10 +4833,11 @@ REFERENCE_READ = {"meta.txt", "ref.trace", "ref.log", "ref.ticks", "ref.music"}
 
 def files_under(folder: Path, prefix: str = ""):
     """Each file below `folder`, its name from there and its `DirEntry`, whose `stat` Windows answers from the
-    listing: asking for each file of a reference on its own took several times as long."""
-    with os.scandir(folder) as entries:
+    listing: asking for each file of a reference on its own took several times as long. None below a folder that
+    isn't there."""
+    with contextlib.suppress(FileNotFoundError), os.scandir(folder) as entries:
         for entry in entries:
-            if entry.is_dir():
+            if entry.is_dir(follow_symlinks=False):
                 yield from files_under(Path(entry.path), f"{prefix}{entry.name}/")
             elif entry.is_file():
                 yield f"{prefix}{entry.name}", entry
@@ -5645,10 +5694,12 @@ PLAYING = threading.Lock()  # held there while a run plays
 
 
 def follow_runner(stop=None) -> None:
-    """For a process of the runner's: leave the signals a terminal sends to the whole group to the runner, stop the
-    run in hand once `stop` is set, and end, a run's arklay with it, once the process that started this one has,
-    however it ended."""
-    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+    """For a process of the runner's: leave the signals a terminal sends to the whole group to the runner, and end, a
+    run's arklay with it, once the process that started this one has, however it ended. One that plays runs gets
+    `stop`, and stops the run in hand once its value is set."""
+    # A pool that lost a process ends the others by SIGTERM and waits for them, holding what a run needs to go on. So
+    # comparers keep to it; a player ends below, once its run has.
+    for name in ("SIGINT", "SIGHUP") if stop is None else ("SIGINT", "SIGHUP", "SIGTERM"):
         if hasattr(signal, name):  # a handler, as arklay would inherit an ignored signal
             signal.signal(getattr(signal, name), lambda *_: None)
     parent = multiprocessing.parent_process()
@@ -5656,11 +5707,11 @@ def follow_runner(stop=None) -> None:
     def follow():
         stopped = None
         while parent.is_alive():
-            if stop is not None and stop.is_set():
+            if stop is not None and stop.value:
                 stop_runs()  # each time round: the run may have started its arklay just now
                 stopped = stopped or time.monotonic()
-                # A pool that lost a process tells the others to end by SIGTERM alone.
-                if time.monotonic() - stopped > 5 and PLAYING.acquire(blocking=False):
+                waited = time.monotonic() - stopped
+                if waited > 30 or waited > 5 and PLAYING.acquire(blocking=False):
                     break
             parent.join(0.1)
         stop_runs()
@@ -5669,12 +5720,47 @@ def follow_runner(stop=None) -> None:
     threading.Thread(target=follow, daemon=True).start()
 
 
+def end_together() -> None:
+    """Have Windows end what this process starts when it ends, however that comes: a job that closes with it."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateJobObjectW.restype = kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD)
+    kernel32.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    job = kernel32.CreateJobObjectW(None, None)  # never closed
+    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION (9), whose `LimitFlags` (here KILL_ON_JOB_CLOSE) follows two 64-bit times.
+    limits = ctypes.create_string_buffer(144 if ctypes.sizeof(ctypes.c_void_p) == 8 else 112)
+    struct.pack_into("<I", limits, 16, 0x2000)
+    if not job or not kernel32.SetInformationJobObject(job, 9, limits, len(limits)) \
+            or not kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess()):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def end_orphans(marker: str) -> None:
+    """Kill what players that died left running, where Linux tells: a process that has lost its parent and whose
+    command line names `marker` (a run's driver is in the out folder)."""
+    if not sys.platform.startswith("linux"):
+        return
+    for folder in Path("/proc").iterdir():
+        if folder.name.isdigit():
+            with contextlib.suppress(OSError, ValueError, IndexError):
+                parent = int((folder / "stat").read_text().rpartition(")")[2].split()[1])
+                orphan = parent == 1 or b"systemd" in Path(f"/proc/{parent}/comm").read_bytes()
+                if orphan and marker.encode() in (folder / "cmdline").read_bytes():
+                    os.kill(int(folder.name), signal.SIGKILL)
+
+
 def start_player(ctx: dict, stop) -> None:
     """What a process that plays runs begins with: the runner's `ctx`, and comparers of its own."""
     follow_runner(stop)
+    if sys.platform == "win32":
+        end_together()
     PLAYER.update(ctx)
     if not ctx["keep"]:
-        # Its processes start with the first frame. They are ended before multiprocessing waits for them at the exit.
+        # Its processes start with the first frame. Before Python 3.14 multiprocessing waits for them at the exit
+        # ahead of the pool's own end.
         comparers = PLAYER["comparers"] = concurrent.futures.ProcessPoolExecutor(
             ctx["workers"], mp_context=multiprocessing.get_context("spawn"), initializer=follow_runner)
         multiprocessing.util.Finalize(None, comparers.shutdown, exitpriority=100)
@@ -5693,18 +5779,30 @@ def play_runs(runs: list[dict], ctx: dict, jobs: int, play=run_cached):
     and comparing the traces is Python's work, which the threads of one process do one at a time. An exception in
     a run, or in whoever takes the results, stops them all."""
     spawn = multiprocessing.get_context("spawn")
-    stop = spawn.Event()
+    stop = spawn.RawValue("b", 0)  # no lock, which a process that is killed could hold
     pool = concurrent.futures.ProcessPoolExecutor(jobs, mp_context=spawn, initializer=start_player, initargs=(ctx, stop))
     try:
         # The longest runs start first: one begun near the end would play on alone.
-        started = [pool.submit(play_here, play, run) for run in sorted(runs, key=lambda run: -run["ticks"])]
-        for ended in concurrent.futures.as_completed(started):
-            yield ended.result()
+        started = {pool.submit(play_here, play, run): run["name"] for run in sorted(runs, key=lambda run: -run["ticks"])}
+        # The pool watches the processes it had when it last woke, so not the one that the last task to start one
+        # did: nobody would hear of its death. A task more wakes it.
+        pool.submit(int)
+        for ended in concurrent.futures.as_completed(list(started)):
+            try:
+                result = ended.result()
+            except concurrent.futures.process.BrokenProcessPool:
+                # The runs in hand are the first of those left.
+                names = ", ".join(list(started.values())[:jobs])
+                raise SystemExit(f"re2-regress: a process of the runner's died (out of memory?) while these played: {names}") from None
+            del started[ended]
+            yield result
     except BaseException:
-        stop.set()
+        stop.value = 1
         raise
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
+        if stop.value:
+            end_orphans(f"{ctx['out']}{os.sep}")
 
 
 def start_resource_tracker() -> None:
