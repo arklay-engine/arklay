@@ -59,7 +59,12 @@ int strip_row(int column) {
 
 // `MarniSurface::colour`: the page's texel as its Direct3D texture holds it.
 // Black is the transparent texel, but a character's STP black past entry 0.
+// So are a character's columns past the page's (`render::marni_surface`).
 uvec4 marni_texel(ivec2 at, out bool stp) {
+    if (at.x >= textureSize(indices, 0).x) {
+        stp = false;
+        return uvec4(0u);
+    }
     uint index = texelFetch(indices, at, 0).r;
     vec4 entry = palette_entry(strip_row(at.x), index);
     stp = entry.a > 0.9;
