@@ -2112,7 +2112,7 @@ impl UserData for Api {
                 Ok(())
             },
         );
-        // Where the jaw was when this tick began.
+        // Where the last draw left the jaw.
         methods.add_method_mut("jaw", |_, e, ()| {
             let em = e.em();
             Ok((em.z.vars[super::DOG_JAW], em.z.vars[super::DOG_JAW + 1]))

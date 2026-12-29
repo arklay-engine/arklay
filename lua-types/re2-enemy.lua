@@ -957,8 +957,8 @@ function Re2EnemyApi:rot_neck_joint(joint, angle, rate, limit) end
 ---@return integer z
 function Re2EnemyApi:hand(hand) end
 
----The dog's jaw (part 4) as the tick began, from the spare fields the engine
----writes for it.
+---The dog's jaw (part 4) where the last draw left it, from the spare fields
+---the engine writes for it.
 ---@return integer x
 ---@return integer z
 function Re2EnemyApi:jaw() end

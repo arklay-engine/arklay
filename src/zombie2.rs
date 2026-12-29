@@ -3137,7 +3137,11 @@ impl Em<'_, '_, '_> {
         let before = self.mover.player.pos;
         self.old_pos = before;
         self.z.vars[DOG_GROUND] = self.ground();
-        if let Some([x, _, z]) = self.mover.part_point(4, [0, 0, 0]) {
+        // Its `Workm`: the jaw hangs from the neck, whose turn the draw gives it
+        // and `part_point` leaves out, and what moved the dog since that draw
+        // didn't take the jaw along.
+        let drawn = self.z.drawn_part(4).map(|jaw| jaw.t);
+        if let Some([x, _, z]) = drawn.or_else(|| self.mover.part_point(4, [0, 0, 0])) {
             self.z.vars[DOG_JAW] = x;
             self.z.vars[DOG_JAW + 1] = z;
         }
