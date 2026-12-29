@@ -20,9 +20,9 @@ mirror_set(axis, at, from, to);
 
 | Parameter | Width | Description |
 | --- | --- | --- |
-| `axis` | `u8` | The axis the plane is across: `0` z, `1` x. `2` (y) shows no reflection. |
+| `axis` | `u8` | The axis the plane is across: `0` z, `1` x, `2` y (a floor or a ceiling). |
 | `at` | `u16` | Where on that axis the plane lies. The coordinates here are signed, written as unsigned words: `45736` is -19800. |
-| `from`, `to` | `u16` | The span of the view's other axis that shows the reflection. |
+| `from`, `to` | `u16` | The span of the view's other axis that shows the reflection. A plane across y ignores it. |
 
 ## Behaviour
 
@@ -34,6 +34,9 @@ While the bit is set, each character and each effect is drawn a second time,
 reflected in the plane, if it is on the camera's side of the plane and the
 camera sees its reflection inside the span. Room objects, items and shadows
 aren't reflected.
+
+A plane across y shows every character, wherever it stands, and no effects. No
+room of the game has one.
 
 A character with a skin drawn over its joints (Leon's third outfit, Ada) shows
 the skin wherever it stands.

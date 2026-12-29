@@ -92,6 +92,8 @@ const DRAW2D_VERT: &[u8] = include_bytes!("shaders/draw2d.vert.spv");
 const DRAW2D_FRAG: &[u8] = include_bytes!("shaders/draw2d.frag.spv");
 const UI_FRAG: &[u8] = include_bytes!("shaders/ui.frag.spv");
 const IVM_VERT: &[u8] = include_bytes!("shaders/ivm.vert.spv");
+const MARNI_VERT: &[u8] = include_bytes!("shaders/marni.vert.spv");
+const MARNI_FRAG: &[u8] = include_bytes!("shaders/marni.frag.spv");
 
 /// Scene frames an unused upload stays resident before it is released.
 pub const EVICT_AFTER_FRAMES: u64 = 300;
@@ -135,6 +137,10 @@ enum Blend {
     /// (`SRCCOLOR` on both sides); the target's alpha stays.
     SourceColour,
 }
+
+/// Draws runs of sprites through a pipeline and a set of mask keys.
+type DrawSprites<'a> = dyn Fn(*mut SDL_GPURenderPass, *mut SDL_GPUGraphicsPipeline, *mut SDL_GPUTexture, &[SpriteRun<'_>])
+    + 'a;
 
 /// One corner of a 2D pass item (`draw2d.vert`'s input, 96 bytes).
 #[repr(C)]
@@ -319,12 +325,6 @@ struct MeshBuffer {
     buffer: *mut SDL_GPUBuffer,
     vertex_count: u32,
     blend_start: u32,
-    /// Some packet adds to the background (`scene::PACKED_ADDITIVE`), so the
-    /// mesh draws an additive pass.
-    additive: bool,
-    /// Some packet mixes by its own colour (`scene::PACKED_SOURCE_COLOUR`),
-    /// so the mesh draws a source-colour pass.
-    source_colour: bool,
     /// The CLUT rows its packets read, one bit each.
     rows: u32,
 }
@@ -351,12 +351,10 @@ struct ImageTexture {
 
 /// The renderer's pipelines.
 struct Pipelines {
-    /// The mesh pipelines, by [`scene::MeshPass`]. The first ones are
-    /// unculled: `mesh.vert` culls whole packets like the software path (and
-    /// leaves the mirror copy unculled). The second ones draw a mirror copy
-    /// whose back faces are left out (`render::MirrorPass::culls`): its
-    /// winding is turned over, so they cull what seems to face the eye.
-    mesh: [[*mut SDL_GPUGraphicsPipeline; 4]; 2],
+    /// The mesh pipelines, by [`scene::MeshPass`], unculled: `mesh.vert`
+    /// culls whole packets like the software path (and leaves the mirror
+    /// copy unculled).
+    mesh: [*mut SDL_GPUGraphicsPipeline; 2],
     /// The masks' keys into `mask_keys` (depth only).
     mask_keys: *mut SDL_GPUGraphicsPipeline,
     sprite: *mut SDL_GPUGraphicsPipeline,
@@ -364,6 +362,11 @@ struct Pipelines {
     sprite_depth: *mut SDL_GPUGraphicsPipeline,
     /// [`Pipelines::sprite`] for the billboards that add to the frame.
     sprite_add: *mut SDL_GPUGraphicsPipeline,
+    /// An RE 2 scene's triangles ([`scene::MarniPass`]): opaque and depth
+    /// written, blended premultiplied, and mixed by their own colour.
+    marni_opaque: *mut SDL_GPUGraphicsPipeline,
+    marni_blend: *mut SDL_GPUGraphicsPipeline,
+    marni_source_colour: *mut SDL_GPUGraphicsPipeline,
     /// The 2D pass's items into `overlay_target` or `ui_texture`.
     draw2d: *mut SDL_GPUGraphicsPipeline,
     /// The 2D pass's projected models into their [`ModelTarget`]s.
@@ -460,6 +463,9 @@ pub struct GpuRenderer {
     mask_keys: *mut SDL_GPUTexture,
     /// A 1x1 cleared `mask_keys` (no mask) for the draws outside the scene.
     no_mask_keys: *mut SDL_GPUTexture,
+    /// A copy of the scene a torn frame's rows are drawn from
+    /// ([`GpuRenderer::tear_scene`]); null until one is.
+    torn_copy: *mut SDL_GPUTexture,
     /// An image presented as the frame: a frame drawn in software, an HD
     /// film frame.
     layer: *mut SDL_GPUTexture,
@@ -493,6 +499,9 @@ pub struct GpuRenderer {
     gui: gui::GuiLayer,
     sprite_buffer: *mut SDL_GPUBuffer,
     sprite_capacity: u32,
+    /// An RE 2 frame's triangles ([`scene::MarniFrame::vertices`]).
+    marni_buffer: *mut SDL_GPUBuffer,
+    marni_capacity: u32,
     /// The 2D pass's target ([`crate::draw2d`]): the presented frame, with
     /// the scene drawn into it; null until a frame is drawn.
     overlay_target: *mut SDL_GPUTexture,
@@ -679,11 +688,14 @@ impl GpuRenderer {
             samples: SDL_GPU_SAMPLECOUNT_1,
             depth_format: SDL_GPU_TEXTUREFORMAT_D24_UNORM,
             pipelines: Pipelines {
-                mesh: [[std::ptr::null_mut(); 4]; 2],
+                mesh: [std::ptr::null_mut(); 2],
                 mask_keys: std::ptr::null_mut(),
                 sprite: std::ptr::null_mut(),
                 sprite_depth: std::ptr::null_mut(),
                 sprite_add: std::ptr::null_mut(),
+                marni_opaque: std::ptr::null_mut(),
+                marni_blend: std::ptr::null_mut(),
+                marni_source_colour: std::ptr::null_mut(),
                 draw2d: std::ptr::null_mut(),
                 model_opaque: std::ptr::null_mut(),
                 model_blend: std::ptr::null_mut(),
@@ -698,6 +710,7 @@ impl GpuRenderer {
             scene_depth: std::ptr::null_mut(),
             mask_keys: std::ptr::null_mut(),
             no_mask_keys: std::ptr::null_mut(),
+            torn_copy: std::ptr::null_mut(),
             layer: std::ptr::null_mut(),
             layer_transfer: std::ptr::null_mut(),
             layer_size: (0, 0),
@@ -713,6 +726,8 @@ impl GpuRenderer {
             gui: gui::GuiLayer::default(),
             sprite_buffer: std::ptr::null_mut(),
             sprite_capacity: 0,
+            marni_buffer: std::ptr::null_mut(),
+            marni_capacity: 0,
             overlay_target: std::ptr::null_mut(),
             overlay_size: (0, 0),
             atlases: [AtlasTexture::EMPTY; 3],
@@ -907,6 +922,7 @@ impl GpuRenderer {
             &mut self.scene_samples,
             &mut self.scene_depth,
             &mut self.mask_keys,
+            &mut self.torn_copy,
         ] {
             if !texture.is_null() {
                 unsafe { SDL_ReleaseGPUTexture(self.device, *texture) };
@@ -1213,13 +1229,13 @@ impl GpuRenderer {
         let mesh_frag = self.shader(MESH_FRAG, SDL_GPU_SHADERSTAGE_FRAGMENT, 5, 1)?;
         let sprite_vert = self.shader(SPRITE_VERT, SDL_GPU_SHADERSTAGE_VERTEX, 0, 0)?;
         let sprite_frag = self.shader(SPRITE_FRAG, SDL_GPU_SHADERSTAGE_FRAGMENT, 2, 1)?;
-        let mesh = |this: &Self, cull, blend, write| {
+        let mesh = |this: &Self, blend, write| {
             this.pipeline(
                 mesh_vert.shader,
                 mesh_frag.shader,
                 mesh_stride,
                 &mesh_attributes,
-                cull,
+                SDL_GPU_CULLMODE_NONE,
                 blend,
                 Some((depth_format, write)),
                 Some(colour),
@@ -1261,18 +1277,11 @@ impl GpuRenderer {
         };
         // Each pipeline is stored as soon as it exists, so a later failure
         // still releases it (via `Drop`).
-        let culls = [SDL_GPU_CULLMODE_NONE, SDL_GPU_CULLMODE_FRONT];
-        for (reflected, cull) in culls.into_iter().enumerate() {
-            for (pass, blend, write) in [
-                (scene::MeshPass::Opaque, Blend::None, true),
-                (scene::MeshPass::Blend, Blend::Alpha, false),
-                // `mesh.frag` writes alpha 0, so the premultiplied blend adds
-                // the fragment to the target.
-                (scene::MeshPass::Additive, Blend::Premultiplied, false),
-                (scene::MeshPass::SourceColour, Blend::SourceColour, false),
-            ] {
-                self.pipelines.mesh[reflected][pass as usize] = mesh(self, cull, blend, write)?;
-            }
+        for (pass, blend, write) in [
+            (scene::MeshPass::Opaque, Blend::None, true),
+            (scene::MeshPass::Blend, Blend::Alpha, false),
+        ] {
+            self.pipelines.mesh[pass as usize] = mesh(self, blend, write)?;
         }
         self.pipelines.mask_keys = sprite(
             self,
@@ -1290,6 +1299,36 @@ impl GpuRenderer {
             self.samples,
             Blend::Add,
         )?;
+        let marni_attributes = [
+            attribute(0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 0),
+            attribute(1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 16),
+            attribute(2, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 24),
+            attribute(3, SDL_GPU_VERTEXELEMENTFORMAT_UINT, 40),
+            attribute(4, SDL_GPU_VERTEXELEMENTFORMAT_UINT, 44),
+            attribute(5, SDL_GPU_VERTEXELEMENTFORMAT_UINT, 48),
+        ];
+        let marni_stride = std::mem::size_of::<scene::MarniVertex>() as u32;
+        let marni_vert = self.shader(MARNI_VERT, SDL_GPU_SHADERSTAGE_VERTEX, 0, 1)?;
+        let marni_frag = self.shader(MARNI_FRAG, SDL_GPU_SHADERSTAGE_FRAGMENT, 4, 1)?;
+        // The CPU has culled and clipped the triangles; a depth past either
+        // plane by a rounding step is clamped, not cut.
+        let marni = |this: &Self, blend, write| {
+            this.pipeline(
+                marni_vert.shader,
+                marni_frag.shader,
+                marni_stride,
+                &marni_attributes,
+                SDL_GPU_CULLMODE_NONE,
+                blend,
+                Some((depth_format, write)),
+                Some(colour),
+                this.samples,
+                false,
+            )
+        };
+        self.pipelines.marni_opaque = marni(self, Blend::None, true)?;
+        self.pipelines.marni_blend = marni(self, Blend::Premultiplied, false)?;
+        self.pipelines.marni_source_colour = marni(self, Blend::SourceColour, false)?;
         let model_attributes = [
             attribute(0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 0),
             attribute(1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 16),
@@ -1570,14 +1609,6 @@ impl GpuRenderer {
             buffer,
             vertex_count: built.vertices.len() as u32,
             blend_start: built.blend_start,
-            additive: built
-                .vertices
-                .iter()
-                .any(|vertex| vertex.packed & scene::PACKED_ADDITIVE != 0),
-            source_colour: built
-                .vertices
-                .iter()
-                .any(|vertex| vertex.packed & scene::PACKED_SOURCE_COLOUR != 0),
             rows,
         };
         self.fresh.push(Upload::Mesh(key));
@@ -2142,10 +2173,23 @@ impl GpuRenderer {
         if copy.is_null() {
             bail!("SDL_BeginGPUCopyPass failed: {}", sdl_error());
         }
+        // An RE 2 scene is the software renderer's own list of triangles and
+        // sprites, in its order; any other draws its meshes' static buffers.
+        let marni = scene
+            .marni()
+            .map(|marni| scene::marni_frame(scene, &marni, self.scene_size));
         let uploads = (|| -> Result<_> {
             let mut meshes = Vec::with_capacity(scene.meshes.len());
-            for mesh in scene.meshes {
-                let buffer = self.ensure_mesh(copy, mesh.mesh)?;
+            for (index, mesh) in scene.meshes.iter().enumerate() {
+                let buffer = match &marni {
+                    Some(frame) => MeshBuffer {
+                        buffer: std::ptr::null_mut(),
+                        vertex_count: 0,
+                        blend_start: 0,
+                        rows: frame.rows[index],
+                    },
+                    None => self.ensure_mesh(copy, mesh.mesh)?,
+                };
                 // A named image covers one palette row, so a page with more
                 // rows keeps its per-row content hashes.
                 let named = match (mesh.hd_name, pack) {
@@ -2158,13 +2202,36 @@ impl GpuRenderer {
                     self.ensure_page(copy, mesh.texture, buffer.rows, pack, named.as_ref())?;
                 meshes.push(page.map(|page| (buffer, page)));
             }
-            let sprites = scene::scene_sprites(scene);
+            let (sprites, steps) = match marni {
+                Some(frame) => {
+                    let bytes = as_bytes(&frame.vertices);
+                    if !bytes.is_empty() {
+                        if self.marni_capacity < bytes.len() as u32 {
+                            let capacity = (bytes.len() as u32).next_power_of_two().max(4096);
+                            let buffer = self.vertex_buffer(capacity)?;
+                            if !self.marni_buffer.is_null() {
+                                unsafe { SDL_ReleaseGPUBuffer(self.device, self.marni_buffer) };
+                            }
+                            self.marni_buffer = buffer;
+                            self.marni_capacity = capacity;
+                        }
+                        self.upload_buffer(copy, self.marni_buffer, bytes, true)?;
+                    }
+                    (frame.sprites, Some(frame.steps))
+                }
+                None => (scene::scene_sprites(scene), None),
+            };
             let mut sprite_textures = HashMap::new();
+            let step_runs = steps.iter().flatten().filter_map(|step| match step {
+                scene::MarniStep::Sprite { run, .. } => Some(run),
+                scene::MarniStep::Triangles { .. } | scene::MarniStep::Tear { .. } => None,
+            });
             for run in sprites
                 .before
                 .iter()
                 .chain(&sprites.after)
                 .chain(sprites.debug.iter().map(|(run, _)| run))
+                .chain(step_runs)
             {
                 let key = run.image as *const Image as usize;
                 if let std::collections::hash_map::Entry::Vacant(slot) = sprite_textures.entry(key)
@@ -2187,10 +2254,10 @@ impl GpuRenderer {
                 }
                 self.upload_buffer(copy, self.sprite_buffer, bytes, true)?;
             }
-            Ok((meshes, sprites, sprite_textures))
+            Ok((meshes, sprites, steps, sprite_textures))
         })();
         unsafe { SDL_EndGPUCopyPass(copy) };
-        let (meshes, sprites, sprite_textures) = uploads?;
+        let (meshes, sprites, steps, sprite_textures) = uploads?;
 
         // Without a background the scene is transparent where nothing is
         // drawn, so the 2D pass shows what it drew under it (the DIED
@@ -2223,11 +2290,36 @@ impl GpuRenderer {
                 ..Default::default()
             }
         };
+        // A torn frame goes on in a second pass over the first's.
+        let torn = steps
+            .iter()
+            .flatten()
+            .any(|step| matches!(step, scene::MarniStep::Tear { .. }));
+        if torn && self.torn_copy.is_null() {
+            let (width, height) = self.scene_size;
+            self.torn_copy = self.texture(
+                SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+                width,
+                height,
+                SDL_GPU_TEXTUREUSAGE_SAMPLER,
+            )?;
+        }
+        let colour = SDL_GPUColorTargetInfo {
+            store_op: match colour.store_op {
+                SDL_GPU_STOREOP_RESOLVE if torn => SDL_GPU_STOREOP_RESOLVE_AND_STORE,
+                store_op => store_op,
+            },
+            ..colour
+        };
         let depth = SDL_GPUDepthStencilTargetInfo {
             texture: self.scene_depth,
             clear_depth: 1.0,
             load_op: SDL_GPU_LOADOP_CLEAR,
-            store_op: SDL_GPU_STOREOP_DONT_CARE,
+            store_op: if torn {
+                SDL_GPU_STOREOP_STORE
+            } else {
+                SDL_GPU_STOREOP_DONT_CARE
+            },
             stencil_load_op: SDL_GPU_LOADOP_DONT_CARE,
             stencil_store_op: SDL_GPU_STOREOP_DONT_CARE,
             cycle: true,
@@ -2302,6 +2394,35 @@ impl GpuRenderer {
         if pass.is_null() {
             bail!("SDL_BeginGPURenderPass failed: {}", sdl_error());
         }
+        if let Some(steps) = &steps {
+            // RE 2's scene: nothing is hidden by a mask's key; the masks are
+            // sprites at their own depth.
+            draw_sprites(
+                pass,
+                self.pipelines.sprite,
+                self.no_mask_keys,
+                &sprites.before,
+            );
+            let mut pass = pass;
+            for steps in steps.split_inclusive(|step| matches!(step, scene::MarniStep::Tear { .. }))
+            {
+                self.draw_marni_steps(command, pass, steps, &meshes, &draw_sprites);
+                if let Some(scene::MarniStep::Tear { first, count }) = steps.last() {
+                    unsafe { SDL_EndGPURenderPass(pass) };
+                    pass = self.tear_scene(command, colour, depth, *first, *count)?;
+                }
+            }
+            for (run, write) in &sprites.debug {
+                let pipeline = if *write {
+                    self.pipelines.sprite_depth
+                } else {
+                    self.pipelines.sprite
+                };
+                draw_sprites(pass, pipeline, self.no_mask_keys, std::slice::from_ref(run));
+            }
+            unsafe { SDL_EndGPURenderPass(pass) };
+            return Ok(());
+        }
         draw_sprites(pass, self.pipelines.sprite, self.mask_keys, &sprites.before);
 
         // The opaque texels of every mesh, then the mirror copy, then the
@@ -2328,12 +2449,12 @@ impl GpuRenderer {
             };
         let per_joint = &per_joint;
         let primary = scene.meshes.iter().enumerate().flat_map(|(index, mesh)| {
-            let space = LightSpace::of(scene.lighting, index < scene.mirror_from);
+            let space = LightSpace::of(index < scene.mirror_from);
             per_joint(mesh, &|light| {
                 scene::draw_uniforms(scene.camera, mesh, &mesh.primary_light(light), space, None)
             })
             .into_iter()
-            .map(move |uniforms| (index, mesh, uniforms, false))
+            .map(move |uniforms| (index, mesh, uniforms))
             .collect::<Vec<_>>()
         });
         let mirrored = scene.mirror.into_iter().flat_map(|mirror| {
@@ -2350,12 +2471,12 @@ impl GpuRenderer {
                             &mirror.camera,
                             seen,
                             &mesh.fixed_light.unwrap_or(light),
-                            LightSpace::of(scene.lighting, false),
+                            LightSpace::Camera,
                             Some(shown),
                         )
                     })
                     .into_iter()
-                    .map(move |uniforms| (index, mesh, uniforms, mirror.culls()))
+                    .map(move |uniforms| (index, mesh, uniforms))
                     .collect::<Vec<_>>()
                 })
         });
@@ -2363,7 +2484,7 @@ impl GpuRenderer {
         // weight, each draw hiding the joints of the others.
         let draws: Vec<_> = primary
             .chain(mirrored)
-            .flat_map(|(index, mesh, uniforms, reflected)| {
+            .flat_map(|(index, mesh, uniforms)| {
                 scene::blend_groups(mesh)
                     .into_iter()
                     .map(move |(weight, hidden)| {
@@ -2372,7 +2493,6 @@ impl GpuRenderer {
                             mesh,
                             scene::with_record_weight(uniforms, weight, hidden),
                             weight,
-                            reflected,
                         )
                     })
             })
@@ -2380,18 +2500,10 @@ impl GpuRenderer {
         // The painter's key of a draw: its nearest stand-in, its root joint.
         let keys: Vec<f32> = draws.iter().map(|draw| draw.2.joints[2][3]).collect();
         for (mesh_pass, draw) in scene::pass_order(&keys) {
-            let (index, _, ref uniforms, blend_weight, reflected) = draws[draw];
+            let (index, _, ref uniforms, blend_weight) = draws[draw];
             let Some((buffer, page)) = meshes[index] else {
                 continue;
             };
-            let drawn = match mesh_pass {
-                scene::MeshPass::Additive => buffer.additive,
-                scene::MeshPass::SourceColour => buffer.source_colour,
-                _ => true,
-            };
-            if !drawn {
-                continue;
-            }
             let (first, count) = scene::pass_range(
                 blend_weight,
                 mesh_pass,
@@ -2401,7 +2513,7 @@ impl GpuRenderer {
             if buffer.buffer.is_null() || count == 0 || uniforms.flags[0] == u32::MAX {
                 continue;
             }
-            let pipeline = self.pipelines.mesh[usize::from(reflected)][mesh_pass as usize];
+            let pipeline = self.pipelines.mesh[mesh_pass as usize];
             let mut material = scene::material(blend_weight, mesh_pass);
             let hd = if page.hd.is_null() {
                 [self.no_hd, self.no_hd_rows]
@@ -2444,6 +2556,186 @@ impl GpuRenderer {
         }
         unsafe { SDL_EndGPURenderPass(pass) };
         Ok(())
+    }
+
+    /// Tear the scene drawn into `colour` ([`scene::MarniStep::Tear`]): its
+    /// target is copied, and `count` sprite vertices from `first` draw rows of
+    /// the copy over it. Returns the pass the rest of the frame goes on in,
+    /// against the same depth.
+    fn tear_scene(
+        &self,
+        command: *mut SDL_GPUCommandBuffer,
+        colour: SDL_GPUColorTargetInfo,
+        depth: SDL_GPUDepthStencilTargetInfo,
+        first: u32,
+        count: u32,
+    ) -> Result<*mut SDL_GPURenderPass> {
+        let (width, height) = self.scene_size;
+        let copy = unsafe { SDL_BeginGPUCopyPass(command) };
+        if copy.is_null() {
+            bail!("SDL_BeginGPUCopyPass failed: {}", sdl_error());
+        }
+        let location = |texture| SDL_GPUTextureLocation {
+            texture,
+            ..Default::default()
+        };
+        unsafe {
+            SDL_CopyGPUTextureToTexture(
+                copy,
+                &location(self.scene_colour),
+                &location(self.torn_copy),
+                width,
+                height,
+                1,
+                true,
+            );
+            SDL_EndGPUCopyPass(copy);
+        }
+        let colour = SDL_GPUColorTargetInfo {
+            load_op: SDL_GPU_LOADOP_LOAD,
+            cycle: false,
+            cycle_resolve_texture: false,
+            ..colour
+        };
+        let depth = SDL_GPUDepthStencilTargetInfo {
+            load_op: SDL_GPU_LOADOP_LOAD,
+            cycle: false,
+            ..depth
+        };
+        let pass = unsafe { SDL_BeginGPURenderPass(command, &colour, 1, &depth) };
+        if pass.is_null() {
+            bail!("SDL_BeginGPURenderPass failed: {}", sdl_error());
+        }
+        if count > 0 && !self.sprite_buffer.is_null() {
+            let binding = SDL_GPUBufferBinding {
+                buffer: self.sprite_buffer,
+                offset: 0,
+            };
+            let samplers =
+                [self.torn_copy, self.no_mask_keys].map(|texture| SDL_GPUTextureSamplerBinding {
+                    texture,
+                    sampler: self.sampler,
+                });
+            // The copy's texels per logical pixel.
+            let scale = [
+                width as f32 / LAYER_WIDTH as f32,
+                height as f32 / LAYER_HEIGHT as f32,
+                0.0,
+                0.0,
+            ];
+            unsafe {
+                SDL_BindGPUGraphicsPipeline(pass, self.pipelines.sprite);
+                SDL_PushGPUFragmentUniformData(
+                    command,
+                    0,
+                    scale.as_ptr().cast::<c_void>(),
+                    std::mem::size_of_val(&scale) as u32,
+                );
+                SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+                SDL_BindGPUFragmentSamplers(pass, 0, samplers.as_ptr(), samplers.len() as u32);
+                SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
+            }
+        }
+        Ok(pass)
+    }
+
+    /// Draw an RE 2 frame's steps in order ([`scene::MarniFrame`]): each run
+    /// of triangles through its pass's pipeline with its mesh's page, each
+    /// sprite depth tested at its own `sz`.
+    fn draw_marni_steps(
+        &self,
+        command: *mut SDL_GPUCommandBuffer,
+        pass: *mut SDL_GPURenderPass,
+        steps: &[scene::MarniStep<'_>],
+        meshes: &[Option<(MeshBuffer, PageTextures)>],
+        draw_sprites: &DrawSprites<'_>,
+    ) {
+        // Direct3D's pixel centres are on whole coordinates: half a pixel of
+        // the target, right and down.
+        let [x, y] = scene::half_pixel(self.scene_size());
+        let frame = [x, y, 0.0, 0.0];
+        unsafe {
+            SDL_PushGPUVertexUniformData(
+                command,
+                0,
+                frame.as_ptr().cast::<c_void>(),
+                std::mem::size_of_val(&frame) as u32,
+            );
+        }
+        let binding = SDL_GPUBufferBinding {
+            buffer: self.marni_buffer,
+            offset: 0,
+        };
+        for step in steps {
+            match *step {
+                scene::MarniStep::Triangles {
+                    texture,
+                    first,
+                    count,
+                    pass: marni_pass,
+                } => {
+                    let Some(Some((_, page))) = meshes.get(texture) else {
+                        continue;
+                    };
+                    if self.marni_buffer.is_null() {
+                        continue;
+                    }
+                    let pipeline = match marni_pass {
+                        scene::MarniPass::Opaque => self.pipelines.marni_opaque,
+                        scene::MarniPass::Blend => self.pipelines.marni_blend,
+                        scene::MarniPass::SourceColour => self.pipelines.marni_source_colour,
+                    };
+                    let hd = if page.hd.is_null() {
+                        [self.no_hd, self.no_hd_rows]
+                    } else {
+                        [page.hd, page.hd_rows]
+                    };
+                    let material = [
+                        if page.hd.is_null() { 0.0f32 } else { 1.0 },
+                        if marni_pass == scene::MarniPass::SourceColour {
+                            1.0
+                        } else {
+                            0.0
+                        },
+                        0.0,
+                        0.0,
+                    ];
+                    let samplers = [page.indices, page.palette, hd[0], hd[1]].map(|texture| {
+                        SDL_GPUTextureSamplerBinding {
+                            texture,
+                            sampler: self.sampler,
+                        }
+                    });
+                    unsafe {
+                        SDL_BindGPUGraphicsPipeline(pass, pipeline);
+                        SDL_PushGPUFragmentUniformData(
+                            command,
+                            0,
+                            material.as_ptr().cast::<c_void>(),
+                            std::mem::size_of_val(&material) as u32,
+                        );
+                        SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
+                        SDL_BindGPUFragmentSamplers(
+                            pass,
+                            0,
+                            samplers.as_ptr(),
+                            samplers.len() as u32,
+                        );
+                        SDL_DrawGPUPrimitives(pass, count, 1, first, 0);
+                    }
+                }
+                // `record_scene_into` splits the steps at a tear.
+                scene::MarniStep::Tear { .. } => {}
+                scene::MarniStep::Sprite { ref run, write } => {
+                    let pipeline = match (run.op, write) {
+                        (crate::render::EffectBlend::Add, _) => self.pipelines.sprite_add,
+                        (_, true) => self.pipelines.sprite_depth,
+                        (_, false) => self.pipelines.sprite,
+                    };
+                    draw_sprites(pass, pipeline, self.no_mask_keys, std::slice::from_ref(run));
+                }
+            }
+        }
     }
 
     /// Present `frame`, and `ui` over it.
@@ -3736,6 +4028,9 @@ impl Drop for GpuRenderer {
                 self.pipelines.sprite,
                 self.pipelines.sprite_depth,
                 self.pipelines.sprite_add,
+                self.pipelines.marni_opaque,
+                self.pipelines.marni_blend,
+                self.pipelines.marni_source_colour,
                 self.pipelines.draw2d,
                 self.pipelines.model_opaque,
                 self.pipelines.model_blend,
@@ -3743,7 +4038,7 @@ impl Drop for GpuRenderer {
                 self.pipelines.ui,
                 self.pipelines.gui,
             ];
-            let meshes = self.pipelines.mesh.into_iter().flatten();
+            let meshes = self.pipelines.mesh.into_iter();
             for pipeline in pipelines.into_iter().chain(meshes).filter(|p| !p.is_null()) {
                 SDL_ReleaseGPUGraphicsPipeline(self.device, pipeline);
             }
@@ -3774,6 +4069,7 @@ impl Drop for GpuRenderer {
             self.release_model_targets();
             for buffer in [
                 self.sprite_buffer,
+                self.marni_buffer,
                 self.overlay_buffer,
                 self.model_buffer,
                 self.gui.buffer,
@@ -3966,7 +4262,7 @@ mod tests {
             screen: [0, 0],
             from: [0, 0, 0],
             look_at: [0, 0, 100],
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -4062,9 +4358,11 @@ mod tests {
         gpu.retire();
     }
 
-    /// [`re2_near_plane_scene_mesh`] over `texture` through the software
-    /// rasterizer, and which triangle each pixel shows.
-    fn software_near_plane(texture: &Texture8) -> Vec<Option<usize>> {
+    /// [`re2_near_plane_scene_mesh`]'s scene over `texture`, handed to `run`.
+    fn with_near_plane_scene<R>(
+        texture: &Texture8,
+        run: impl FnOnce(&GameplayScene<'_>) -> R,
+    ) -> R {
         let mesh = re2_near_plane_scene_mesh();
         let joints = [Mat4x3 {
             r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
@@ -4098,7 +4396,7 @@ mod tests {
             screen: [0, 0],
             from: [0, 0, 0],
             look_at: [0, 0, 100],
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -4111,7 +4409,7 @@ mod tests {
                 ..crate::state::Light::default()
             }; 3],
         };
-        let scene = GameplayScene {
+        run(&GameplayScene {
             background: None,
             origin: [0, 0],
             torn_line: 0,
@@ -4126,12 +4424,13 @@ mod tests {
             mirror_from: meshes.len(),
             mirror: None,
             debug: &[],
-        };
-        let mut software = Framebuffer::new();
-        scene.draw(&mut software);
-        software
-            .rgba
-            .chunks(4)
+        })
+    }
+
+    /// Which of [`re2_near_plane_scene_mesh`]'s triangles each pixel of a
+    /// frame shows: the strongest channel of a lit one.
+    fn shown_triangles(rgba: &[u8]) -> Vec<Option<usize>> {
+        rgba.chunks(4)
             .map(|pixel| {
                 let top = (0..3).max_by_key(|&c| pixel[c])?;
                 (pixel[top] > 0 && pixel[..3].iter().filter(|&&c| c == pixel[top]).count() == 1)
@@ -4140,34 +4439,55 @@ mod tests {
             .collect()
     }
 
+    /// [`re2_near_plane_scene_mesh`] over `texture` through the software
+    /// rasterizer, and which triangle each pixel shows.
+    fn software_near_plane(texture: &Texture8) -> Vec<Option<usize>> {
+        with_near_plane_scene(texture, |scene| {
+            let mut software = Framebuffer::new();
+            scene.draw(&mut software);
+            shown_triangles(&software.rgba)
+        })
+    }
+
     /// [`re2_near_plane_scene_mesh`]'s scene when its texture has a
     /// transparent texel, unused or not: Marni queues every triangle of it
     /// (`+0x2C`), draws them after the opaque pass farthest mean `sz` first
-    /// and writes no depth, so at (210, 60), where depth gives the cut
-    /// triangle, the wall, which the queue draws after the cut triangle's
-    /// piece there, shows instead. The recoloured cube, with no transparent
-    /// texel, is the opaque control: depth decides.
+    /// and writes no depth. Queued, the cut triangle sorts as the whole
+    /// Marni queues before the device clips it: its mean `sz`, at Z 50, 300
+    /// and 300, is nearer than the wall's at 180, so it draws over the wall
+    /// wherever they meet, also where its own view Z is behind the wall's
+    /// and depth gives the wall. The recoloured cube, with no transparent
+    /// texel, is the opaque control: depth decides. The GPU renderer draws
+    /// both as the software one does; its half skips with no SDL video or
+    /// no SPIR-V capable GPU.
     #[test]
     fn a_keyed_texture_queues_the_near_plane_scene_without_depth() {
-        let (_, opaque) = cube();
-        let mut keyed = opaque.clone();
+        let (_, opaque_texture) = cube();
+        let mut keyed_texture = opaque_texture.clone();
         // Cell 7 (unused by the three triangles) on entry 0, transparent.
-        for (i, index) in keyed.indices.iter_mut().enumerate() {
-            if i % keyed.width as usize / 8 == 7 {
+        for (i, index) in keyed_texture.indices.iter_mut().enumerate() {
+            if i % keyed_texture.width as usize / 8 == 7 {
                 *index = 0;
             }
         }
         let at = |shown: &[Option<usize>], x: usize, y: usize| shown[y * 320 + x];
-        let opaque = software_near_plane(&opaque);
-        let keyed = software_near_plane(&keyed);
+        let opaque = software_near_plane(&opaque_texture);
+        let keyed = software_near_plane(&keyed_texture);
         assert_eq!(at(&opaque, 210, 60), Some(0), "depth: the cut triangle");
-        // Queued, the cut triangle sorts as the whole Marni queues before
-        // the device clips it: its mean `sz`, at Z 50, 300 and 300, is
-        // nearer than the wall's at 180, so it draws over the wall.
         assert_eq!(
             at(&keyed, 210, 60),
             Some(0),
             "the queue's order: the cut triangle"
+        );
+        // Where the wall is in front of the cut triangle, depth shows the
+        // wall and the queue the cut triangle, drawn after it.
+        let behind: Vec<usize> = (0..opaque.len())
+            .filter(|&pixel| opaque[pixel] == Some(2) && keyed[pixel] == Some(0))
+            .collect();
+        assert!(
+            behind.len() > 200,
+            "the queue draws the cut triangle over the wall: {}",
+            behind.len()
         );
         // Every triangle still shows.
         for triangle in 0..3 {
@@ -4177,6 +4497,165 @@ mod tests {
                 .count();
             assert!(count > 200, "triangle {triangle}: {count}");
         }
+
+        let _lock = crate::audio::test_lock::sdl();
+        let Ok(_sdl) = crate::engine::SdlHandle::acquire() else {
+            eprintln!("skipping the GPU half: SDL video unavailable");
+            return;
+        };
+        let mut gpu = match GpuRenderer::offscreen(1) {
+            Ok(gpu) => gpu,
+            Err(err) => {
+                eprintln!("skipping the GPU half: {err:#}");
+                return;
+            }
+        };
+        for (name, texture, software) in [
+            ("opaque", &opaque_texture, &opaque),
+            ("keyed", &keyed_texture, &keyed),
+        ] {
+            let hardware = with_near_plane_scene(texture, |scene| {
+                gpu.record_scene(scene, None).unwrap();
+                shown_triangles(&gpu.read_scene().unwrap())
+            });
+            let covered = (0..software.len())
+                .filter(|&pixel| software[pixel].is_some() || hardware[pixel].is_some())
+                .count();
+            let different = (0..software.len())
+                .filter(|&pixel| software[pixel] != hardware[pixel])
+                .count();
+            eprintln!("{name}: {different} of {covered} pixels show another triangle");
+            // Only the edges may disagree (different fill rules).
+            assert!(
+                different * 20 < covered,
+                "{name}: {different} of {covered} differ"
+            );
+            let wall_first = behind
+                .iter()
+                .filter(|&&pixel| hardware[pixel] == software[pixel])
+                .count();
+            assert!(
+                wall_first * 10 > behind.len() * 9,
+                "{name}: the GPU orders the wall and the cut triangle as software does \
+                 at {wall_first} of {} pixels",
+                behind.len()
+            );
+        }
+        gpu.retire();
+    }
+
+    /// A torn frame ([`crate::render::torn_rows`]) on the GPU: its rows of
+    /// bodies move left as the software renderer moves them, an object of the
+    /// room's (below `mirror_from`) is drawn over the tear in its place, and
+    /// what lies past the tear keeps the depth of the draws before it. The
+    /// same with a multisampled target. Skips with no SDL video or no SPIR-V
+    /// capable GPU.
+    #[test]
+    fn a_torn_scene_moves_its_bodies_rows_as_software() {
+        for msaa in [1, 4] {
+            check_torn_scene(msaa);
+        }
+    }
+
+    fn check_torn_scene(msaa: u32) {
+        let _lock = crate::audio::test_lock::sdl();
+        let Ok(_sdl) = crate::engine::SdlHandle::acquire() else {
+            eprintln!("skipping: SDL video unavailable");
+            return;
+        };
+        let mut gpu = match GpuRenderer::create((LAYER_WIDTH, LAYER_HEIGHT), 100, msaa) {
+            Ok(gpu) => gpu,
+            Err(err) => {
+                eprintln!("skipping: {err:#}");
+                return;
+            }
+        };
+        let (_, texture) = cube();
+        let line = 74;
+        let torn: Vec<i32> = crate::render::torn_rows(line).map(|(row, _)| row).collect();
+        let mut draw = |torn_line: u8, mirror_from: usize| {
+            with_near_plane_scene(&texture, |scene| {
+                let scene = GameplayScene {
+                    torn_line,
+                    mirror_from,
+                    ..*scene
+                };
+                let mut software = Framebuffer::new();
+                scene.draw(&mut software);
+                gpu.record_scene(&scene, None).unwrap();
+                let hardware = gpu.read_scene().unwrap();
+                (shown_triangles(&software.rgba), shown_triangles(&hardware))
+            })
+        };
+        let rows = |frame: &[Option<usize>], whole: &[Option<usize>]| -> Vec<i32> {
+            let pairs = frame.chunks(320).zip(whole.chunks(320)).zip(0..);
+            pairs
+                .filter(|((a, b), _)| a != b)
+                .map(|(_, row)| row)
+                .collect()
+        };
+        let whole = draw(0, 0);
+        let bodies = draw(line, 0);
+        assert_eq!(rows(&bodies.0, &whole.0), torn, "software");
+        assert_eq!(rows(&bodies.1, &whole.1), torn, "GPU");
+        for (row, shift) in crate::render::torn_rows(line) {
+            let (start, shift) = (row as usize * 320, shift as usize);
+            assert_eq!(
+                bodies.1[start..start + 320 - shift],
+                whole.1[start + shift..start + 320],
+                "row {row}"
+            );
+            assert_eq!(
+                bodies.1[start + 320 - shift..start + 320],
+                whole.1[start + 320 - shift..start + 320],
+                "row {row}'s right end"
+            );
+        }
+        let object = draw(line, 1);
+        assert_eq!(rows(&object.0, &whole.0), [0; 0], "software's object");
+        assert_eq!(rows(&object.1, &whole.1), [0; 0], "the GPU's object");
+
+        // An object behind a body is drawn after the tear, against the depth
+        // the body wrote before it. Without that it would be the frame of the
+        // two the other way round, which has no tear.
+        let behind = with_near_plane_scene(&texture, |scene| {
+            let far = [Mat4x3 {
+                t: [0, 0, 150],
+                ..scene.meshes[0].joints[0]
+            }];
+            let object = EntityMesh {
+                joints: &far,
+                ..scene.meshes[0]
+            };
+            let meshes = [object, scene.meshes[0]];
+            let mut frame = |meshes: &[EntityMesh<'_>], torn_line: u8, mirror_from: usize| {
+                let scene = GameplayScene {
+                    meshes,
+                    torn_line,
+                    mirror_from,
+                    ..*scene
+                };
+                let mut software = Framebuffer::new();
+                scene.draw(&mut software);
+                gpu.record_scene(&scene, None).unwrap();
+                let hardware = gpu.read_scene().unwrap();
+                (shown_triangles(&software.rgba), shown_triangles(&hardware))
+            };
+            [frame(&meshes, line, 1), frame(&meshes[..1], 0, 1)]
+        });
+        let differ = |a: &[Option<usize>], b: &[Option<usize>]| {
+            a.iter().zip(b).filter(|(a, b)| a != b).count()
+        };
+        let [both, object] = behind;
+        let over = (both.0.iter().zip(&object.0)).filter(|(both, object)| {
+            // Where the object would show were it drawn over the body.
+            object.is_some() && both != object
+        });
+        let hidden = over.count();
+        let apart = differ(&both.0, &both.1);
+        assert!(hidden > 4000, "the body hides {hidden} of the object");
+        assert!(apart * 4 < hidden, "{apart} pixels apart, {hidden} hidden");
+        gpu.retire();
     }
 
     /// The GPU scene agrees with the software rasterizer on a lit, rotated
@@ -4361,7 +4840,7 @@ mod tests {
                 effect_layer: None,
                 mirror_from: 0,
                 mirror: Some(&render::MirrorPass {
-                    camera: camera.mirrored(false, -2000),
+                    camera: camera.mirrored(2, -2000),
                     shows: render::MirrorShows::Parts {
                         shown: parts,
                         moved,

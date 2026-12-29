@@ -126,6 +126,7 @@ impl Default for Framebuffer {
 /// brightness: `brightness * 16 + 0x1C2`.
 pub const PENDING_SPRITE_DEPTH_BASE: u32 = 0x1C2;
 
+pub(crate) mod marni_scene;
 mod tint;
 pub use tint::Tint;
 
@@ -2636,7 +2637,7 @@ impl Framebuffer {
             ))),
             (None, false) => None,
         };
-        let queued = triangle.blend || (triangle.filtered && page.keyed);
+        let queued = writes_no_depth(triangle, &page);
         let scale = self.scale as f32;
         let offset = if triangle.filtered { MARNI_OFFSET } else { 0.0 };
         let vertices = std::array::from_fn(|corner| {
@@ -2893,107 +2894,37 @@ impl Framebuffer {
         marni_half: Option<f32>,
         depth: &mut [u32],
     ) {
-        let mut twins = KnockoutTwins::default();
-        let mut keyed_pages: Vec<((usize, u32, u32), bool)> = Vec::new();
-        let mut keyed = |page: &Image, [top, height]: [u32; 2]| {
-            cached(
-                &mut keyed_pages,
-                (page.rgba.as_ptr() as usize, top, height),
-                || page_keyed(page, top, height),
-            )
-        };
-        // An RE2 sprite's `sz`, `None` where Direct3D clips it whole: its
-        // corners share it, so it is in front of the near plane or past the
-        // far one together.
-        let sprite_sz = |z: Option<i32>| {
-            let sz = marni_sz(marni_half?, z? as f32);
-            (0.0..=1.0).contains(&sz).then_some(sz)
-        };
-        // RE2's alpha queue: its shadows, and its keyed and semi-transparent
-        // model triangles and sprites, drawn after everything opaque.
-        let mut queue = MarniQueue::take();
-        for (index, item) in items.iter().enumerate() {
-            match item {
-                // `TransObjectNgTin3_VinsNins` queues a shadow for its blend.
-                SceneItem::Shadow(poly) if marni_half.is_some() => {
-                    queue.push(poly.queue_key, index, PageFlags::default());
+        scene_draws(
+            textures,
+            page,
+            effect_pages,
+            items,
+            marni_half,
+            |draw| match draw {
+                SceneDraw::Shadow(poly) => self.rasterize_shadow(poly, depth, marni_half),
+                SceneDraw::Triangle {
+                    triangle,
+                    texture,
+                    page,
+                } => self.rasterize(texture, triangle, page, depth),
+                SceneDraw::Mask {
+                    quad,
+                    page,
+                    depth: sz,
+                } => {
+                    let depth = sz.map(|(sz, write)| SpriteDepth::new(depth, sz, write));
+                    self.rasterize_mask(page, quad, depth);
                 }
-                SceneItem::Shadow(poly) => self.rasterize_shadow(poly, depth, None),
-                SceneItem::Triangle(triangle) => {
-                    if let Some(texture) = textures.get(triangle.texture) {
-                        let page = twins.get(texture, triangle);
-                        if marni_queues(triangle, &page) {
-                            queue.push(triangle.queue_key, index, page);
-                        } else {
-                            self.rasterize(texture, triangle, page, depth);
-                        }
-                    }
+                SceneDraw::Effect {
+                    quad,
+                    page,
+                    depth: sz,
+                } => {
+                    let depth = sz.map(|(sz, write)| SpriteDepth::new(depth, sz, write));
+                    self.rasterize_effect(page, quad, depth);
                 }
-                SceneItem::Mask(quad) => {
-                    let Some(page) = page else {
-                        continue;
-                    };
-                    if marni_half.is_none() {
-                        self.rasterize_mask(page, quad, None);
-                        continue;
-                    }
-                    // `AddMask`'s sprite (`0x1002C`): opaque, it draws in its
-                    // place, depth tested and written; on a texture with a
-                    // transparent texel (its handle's `+0x30`), `TransSprPoly`
-                    // queues it.
-                    let Some(sz) = sprite_sz(quad.z) else {
-                        continue;
-                    };
-                    if keyed(page, [0, page.height]) {
-                        queue.push(marni_mean_sz([sz; 3]), index, PageFlags::default());
-                    } else {
-                        self.rasterize_mask(page, quad, Some(SpriteDepth::new(depth, sz, true)));
-                    }
-                }
-                SceneItem::Effect(quad) => {
-                    let Some(page) = effect_pages.get(quad.page).copied().flatten() else {
-                        continue;
-                    };
-                    if marni_half.is_none() || quad.z.is_none() {
-                        self.rasterize_effect(page, quad, None);
-                        continue;
-                    }
-                    let Some(sz) = sprite_sz(quad.z) else {
-                        continue;
-                    };
-                    if quad.semi_transparent() || keyed(page, quad.texture_rows(page)) {
-                        queue.push(marni_mean_sz([sz; 3]), index, PageFlags::default());
-                    } else {
-                        self.rasterize_effect(page, quad, Some(SpriteDepth::new(depth, sz, true)));
-                    }
-                }
-            }
-        }
-        for (_, index, page_flags) in queue.sorted() {
-            match &items[*index] {
-                SceneItem::Triangle(triangle) => {
-                    if let Some(texture) = textures.get(triangle.texture) {
-                        self.rasterize(texture, triangle, page_flags.clone(), depth);
-                    }
-                }
-                SceneItem::Effect(quad) => {
-                    if let (Some(Some(page)), Some(sz)) =
-                        (effect_pages.get(quad.page), sprite_sz(quad.z))
-                    {
-                        let depth = SpriteDepth::new(depth, sz, false);
-                        self.rasterize_effect(page, quad, Some(depth));
-                    }
-                }
-                SceneItem::Mask(quad) => {
-                    if let (Some(page), Some(sz)) = (page, sprite_sz(quad.z)) {
-                        let depth = SpriteDepth::new(depth, sz, false);
-                        self.rasterize_mask(page, quad, Some(depth));
-                    }
-                }
-                SceneItem::Shadow(poly) => self.rasterize_shadow(poly, depth, marni_half),
-            }
-        }
-        queue.recycle();
+            },
+        );
     }
 
     /// Rasterize one ground shadow (`MarniDrawTrianglesPersp`): the model
@@ -3327,6 +3258,188 @@ fn recycle_depth(depth: Vec<u32>) {
     DEPTH_POOL.with(|pool| pool.set(depth));
 }
 
+/// One draw of a scene list, as [`scene_draws`] hands them out.
+enum SceneDraw<'i, 'a> {
+    /// A ground shadow: depth tested, never written.
+    Shadow(&'i ShadowPoly<'a>),
+    /// A model triangle of `texture` under its page's flags; the triangle
+    /// and the flags say whether it writes depth ([`writes_no_depth`]).
+    Triangle {
+        triangle: &'i Triangle,
+        texture: &'i Texture8,
+        page: PageFlags,
+    },
+    /// A mask sprite of `page`. `depth` is RE2's: its `sz` and whether it
+    /// writes it; `None` paints over everything.
+    Mask {
+        quad: &'i MaskQuad,
+        page: &'i Image,
+        depth: Option<(f32, bool)>,
+    },
+    /// An effect billboard of `page`, with `depth` as a mask's.
+    Effect {
+        quad: &'i EffectQuad,
+        page: &'i Image,
+        depth: Option<(f32, bool)>,
+    },
+}
+
+/// Hand `draw` a sorted scene list's items in the order they are painted.
+///
+/// Without `marni_half` that is the list's own, the painter's. With RE2's
+/// `H / 2` the items are depth tested at Marni's `sz` and what Marni queues
+/// is held back ([`MarniQueue`]): a shadow, a keyed or semi-transparent model
+/// triangle and a keyed or semi-transparent sprite come after everything else,
+/// farthest first, and write no depth; an opaque sprite is tested and
+/// written in its place, and one Direct3D clips whole is left out.
+fn scene_draws<'i, 'a>(
+    textures: &[&'i Texture8],
+    page: Option<&'i Image>,
+    effect_pages: &[Option<&'i Image>],
+    items: &'i [SceneItem<'a>],
+    marni_half: Option<f32>,
+    mut draw: impl FnMut(SceneDraw<'i, 'a>),
+) {
+    let mut twins = KnockoutTwins::default();
+    let mut keyed_pages: Vec<((usize, u32, u32), bool)> = Vec::new();
+    let mut keyed = |page: &Image, [top, height]: [u32; 2]| {
+        cached(
+            &mut keyed_pages,
+            (page.rgba.as_ptr() as usize, top, height),
+            || page_keyed(page, top, height),
+        )
+    };
+    // An RE2 sprite's `sz`, `None` where Direct3D clips it whole: its
+    // corners share it, so it is in front of the near plane or past the
+    // far one together.
+    let sprite_sz = |z: Option<i32>| {
+        let sz = marni_sz(marni_half?, z? as f32);
+        (0.0..=1.0).contains(&sz).then_some(sz)
+    };
+    // RE2's alpha queue: its shadows, and its keyed and semi-transparent
+    // model triangles and sprites, drawn after everything opaque.
+    let mut queue = MarniQueue::take();
+    for (index, item) in items.iter().enumerate() {
+        match item {
+            // `TransObjectNgTin3_VinsNins` queues a shadow for its blend.
+            SceneItem::Shadow(poly) if marni_half.is_some() => {
+                queue.push(poly.queue_key, index, PageFlags::default());
+            }
+            SceneItem::Shadow(poly) => draw(SceneDraw::Shadow(poly)),
+            SceneItem::Triangle(triangle) => {
+                if let Some(&texture) = textures.get(triangle.texture) {
+                    let page = twins.get(texture, triangle);
+                    if marni_queues(triangle, &page) {
+                        queue.push(triangle.queue_key, index, page);
+                    } else {
+                        draw(SceneDraw::Triangle {
+                            triangle,
+                            texture,
+                            page,
+                        });
+                    }
+                }
+            }
+            SceneItem::Mask(quad) => {
+                let Some(page) = page else {
+                    continue;
+                };
+                if marni_half.is_none() {
+                    draw(SceneDraw::Mask {
+                        quad,
+                        page,
+                        depth: None,
+                    });
+                    continue;
+                }
+                // `AddMask`'s sprite (`0x1002C`): opaque, it draws in its
+                // place, depth tested and written; on a texture with a
+                // transparent texel (its handle's `+0x30`), `TransSprPoly`
+                // queues it.
+                let Some(sz) = sprite_sz(quad.z) else {
+                    continue;
+                };
+                if keyed(page, [0, page.height]) {
+                    queue.push(marni_mean_sz([sz; 3]), index, PageFlags::default());
+                } else {
+                    draw(SceneDraw::Mask {
+                        quad,
+                        page,
+                        depth: Some((sz, true)),
+                    });
+                }
+            }
+            SceneItem::Effect(quad) => {
+                let Some(page) = effect_pages.get(quad.page).copied().flatten() else {
+                    continue;
+                };
+                if marni_half.is_none() || quad.z.is_none() {
+                    draw(SceneDraw::Effect {
+                        quad,
+                        page,
+                        depth: None,
+                    });
+                    continue;
+                }
+                let Some(sz) = sprite_sz(quad.z) else {
+                    continue;
+                };
+                if quad.semi_transparent() || keyed(page, quad.texture_rows(page)) {
+                    queue.push(marni_mean_sz([sz; 3]), index, PageFlags::default());
+                } else {
+                    draw(SceneDraw::Effect {
+                        quad,
+                        page,
+                        depth: Some((sz, true)),
+                    });
+                }
+            }
+        }
+    }
+    for (_, index, page_flags) in queue.sorted() {
+        match &items[*index] {
+            SceneItem::Triangle(triangle) => {
+                if let Some(&texture) = textures.get(triangle.texture) {
+                    draw(SceneDraw::Triangle {
+                        triangle,
+                        texture,
+                        page: page_flags.clone(),
+                    });
+                }
+            }
+            SceneItem::Effect(quad) => {
+                if let (Some(Some(page)), Some(sz)) =
+                    (effect_pages.get(quad.page).copied(), sprite_sz(quad.z))
+                {
+                    draw(SceneDraw::Effect {
+                        quad,
+                        page,
+                        depth: Some((sz, false)),
+                    });
+                }
+            }
+            SceneItem::Mask(quad) => {
+                if let (Some(page), Some(sz)) = (page, sprite_sz(quad.z)) {
+                    draw(SceneDraw::Mask {
+                        quad,
+                        page,
+                        depth: Some((sz, false)),
+                    });
+                }
+            }
+            SceneItem::Shadow(poly) => draw(SceneDraw::Shadow(poly)),
+        }
+    }
+    queue.recycle();
+}
+
+/// Whether [`Framebuffer::rasterize`] blends `triangle` and leaves the depth
+/// alone: a semi-transparent packet, or an RE2 texture with transparent
+/// texels (`FUN_0040EAF0`).
+fn writes_no_depth(triangle: &Triangle, page: &PageFlags) -> bool {
+    triangle.blend || (triangle.filtered && page.keyed)
+}
+
 /// Marni's alpha queue (`FUN_0040E820`): what `TransObjectNgTin3_VinsNins`
 /// and `TransSprPoly` hold back from the opaque pass, kept in order of each
 /// item's mean `sz`, farthest first, a new entry after the ones it ties.
@@ -3426,7 +3539,7 @@ fn marni_queues(triangle: &Triangle, page: &PageFlags) -> bool {
 /// corner at view Z `z`: `1 - (H / 2) / z`, in `f32`, `half` being the
 /// integer `H / 2`.
 #[inline]
-fn marni_sz(half: f32, z: f32) -> f32 {
+pub(crate) fn marni_sz(half: f32, z: f32) -> f32 {
     1.0 - half / z
 }
 
@@ -4023,7 +4136,6 @@ pub struct GameplayScene<'a> {
     /// The line `DrawMonitorEffect` tears the picture at, 0 for none: the
     /// background, the bodies, their shadows and the effects tear, the masks
     /// and the meshes before [`mirror_from`](Self::mirror_from) go over them.
-    /// The GPU renderer tears the background alone ([`torn_rows`]).
     pub torn_line: u8,
     pub colour: [u8; 3],
     pub meshes: &'a [EntityMesh<'a>],
@@ -4201,6 +4313,84 @@ fn draw_gameplay_scene_with_ribbon<'a>(
         framebuffer.draw_background(background, origin, colour);
     }
 
+    let items = gameplay_scene_items(
+        meshes,
+        shadows,
+        ribbon,
+        camera,
+        lighting,
+        mask_layer,
+        effect_layer,
+        mirror_from,
+        mirror,
+    );
+
+    let textures: Vec<&Texture8> = meshes.iter().map(|mesh| mesh.texture).collect();
+    let effect_pages: Vec<Option<&Image>> = effect_layer
+        .map(|layer| layer.pages.to_vec())
+        .unwrap_or_default();
+    let re2 = lighting.is_re2() || camera.near_clip;
+    let (items, over) = split_torn(items, torn_line, mirror_from);
+    let draw = |framebuffer: &mut Framebuffer| {
+        let mut depth = framebuffer.depth_buffer();
+        let mut draw_items = |framebuffer: &mut Framebuffer, items: &[SceneItem<'_>]| {
+            framebuffer.draw_scene(
+                &textures,
+                mask_layer.map(|layer| layer.page),
+                &effect_pages,
+                items,
+                re2.then(|| re2_near_clip(camera.fov) as f32),
+                &mut depth,
+            );
+        };
+        draw_items(framebuffer, &items);
+        if torn_line != 0 {
+            framebuffer.tear(torn_line);
+            draw_items(framebuffer, &over);
+        }
+        recycle_depth(depth);
+    };
+    // RE2 draws its scene on its 640x480 display: a room's, lit by the room,
+    // or a door's, whose camera clips as RE2's does.
+    if re2 {
+        framebuffer.with_display(draw);
+    } else {
+        draw(framebuffer);
+    }
+}
+
+/// A frame's list as `WinMain` draws it when [`torn_rows`] tear it: what
+/// `Game_loop` queued, then, over the torn picture, what it left out
+/// (`Psp_trans`' masks and `Om_trans`' objects), against the depth the first
+/// draw left. Without a torn line the second list is empty.
+fn split_torn<'a>(
+    items: Vec<SceneItem<'a>>,
+    torn_line: u8,
+    mirror_from: usize,
+) -> (Vec<SceneItem<'a>>, Vec<SceneItem<'a>>) {
+    items.into_iter().partition(|item| match item {
+        SceneItem::Mask(_) => torn_line == 0,
+        SceneItem::Triangle(triangle) => torn_line == 0 || triangle.texture >= mirror_from,
+        SceneItem::Shadow(_) | SceneItem::Effect(_) => true,
+    })
+}
+
+/// A gameplay frame's painter's list: the meshes' triangles, the mirror's
+/// copies after them, and the scene sprites, merged far to near
+/// ([`scene_order`]). Each triangle keeps the index of its mesh's texture
+/// page.
+#[allow(clippy::too_many_arguments)]
+fn gameplay_scene_items<'a>(
+    meshes: &[EntityMesh<'_>],
+    shadows: &[Shadow<'a>],
+    ribbon: (&[[[i32; 3]; 4]], u8),
+    camera: &Camera,
+    lighting: &Lighting,
+    mask_layer: Option<&MaskLayer<'_>>,
+    effect_layer: Option<&EffectLayer<'_>>,
+    mirror_from: usize,
+    mirror: Option<&MirrorPass<'_>>,
+) -> Vec<SceneItem<'a>> {
     let mut triangles = Vec::new();
     for (texture, mesh) in meshes.iter().enumerate() {
         let light = lighting.latched(mesh.light_pos.unwrap_or(root_position(mesh.joints)));
@@ -4304,47 +4494,7 @@ fn draw_gameplay_scene_with_ribbon<'a>(
     if let Some(layer) = mask_layer {
         collect_masks(layer, camera.screen, &mut sprites);
     }
-    let items = scene_order(triangles, sprites);
-
-    let textures: Vec<&Texture8> = meshes.iter().map(|mesh| mesh.texture).collect();
-    let effect_pages: Vec<Option<&Image>> = effect_layer
-        .map(|layer| layer.pages.to_vec())
-        .unwrap_or_default();
-    let re2 = lighting.is_re2() || camera.near_clip;
-    // `WinMain` draws a torn frame twice: what `Game_loop` queued, then, over
-    // the torn picture, what it left out (`Psp_trans`' masks and `Om_trans`'
-    // objects), against the depth the first draw left.
-    let (items, over): (Vec<_>, Vec<_>) = items.into_iter().partition(|item| match item {
-        SceneItem::Mask(_) => torn_line == 0,
-        SceneItem::Triangle(triangle) => torn_line == 0 || triangle.texture >= mirror_from,
-        SceneItem::Shadow(_) | SceneItem::Effect(_) => true,
-    });
-    let draw = |framebuffer: &mut Framebuffer| {
-        let mut depth = framebuffer.depth_buffer();
-        let mut draw_items = |framebuffer: &mut Framebuffer, items: &[SceneItem<'_>]| {
-            framebuffer.draw_scene(
-                &textures,
-                mask_layer.map(|layer| layer.page),
-                &effect_pages,
-                items,
-                re2.then(|| re2_near_clip(camera.fov) as f32),
-                &mut depth,
-            );
-        };
-        draw_items(framebuffer, &items);
-        if torn_line != 0 {
-            framebuffer.tear(torn_line);
-            draw_items(framebuffer, &over);
-        }
-        recycle_depth(depth);
-    };
-    // RE2 draws its scene on its 640x480 display: a room's, lit by the room,
-    // or a door's, whose camera clips as RE2's does.
-    if re2 {
-        framebuffer.with_display(draw);
-    } else {
-        draw(framebuffer);
-    }
+    scene_order(triangles, sprites)
 }
 
 /// Merge the far-to-near triangles with the scene sprites into one paint order.
@@ -4847,8 +4997,9 @@ pub struct Camera {
     pub from: [i32; 3],
     pub look_at: [i32; 3],
     /// The camera was reflected about a mirror plane ([`Camera::mirrored`]);
-    /// the reference negates `g_RoomCameraData`'s X row to match.
-    pub mirrored: bool,
+    /// the reference negates this row of `g_RoomCameraData` to match, X's or,
+    /// for a plane across Y, Y's.
+    pub mirrored: Option<usize>,
     /// Added to the composed view Z of everything drawn through this camera
     /// ([`EntityMesh::view_z_shift`]).
     pub view_z_shift: i32,
@@ -4957,7 +5108,7 @@ impl Camera {
             screen: [0, 0],
             from,
             look_at: to,
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -4991,7 +5142,7 @@ impl Camera {
             screen: [0, 0],
             from: [0; 3],
             look_at: [0; 3],
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -5089,18 +5240,16 @@ impl Camera {
     /// The camera reflected about a room mirror plane, with the handedness
     /// flip the original applies after rebuilding the view.
     ///
-    /// `axis_x` selects the plane `X = plane` (the X pair is folded) rather
-    /// than `Z = plane` (the Z pair); `plane` is `g_mirrorPlaneCoord`. The view
-    /// matrix's X scale is negated to undo the reflection's handedness. The
-    /// roll and screen offset carry over from the live camera.
-    pub fn mirrored(&self, axis_x: bool, plane: i32) -> Camera {
+    /// `across` is the coordinate the plane is across, which is folded: 0 for
+    /// `X = plane`, 2 for `Z = plane` and, in RE 2 alone, 1 for `Y = plane`;
+    /// `plane` is `g_mirrorPlaneCoord`. The view matrix's X scale is negated
+    /// to undo the reflection's handedness, or for a plane across Y its Y
+    /// scale. The roll and screen offset carry over from the live camera.
+    pub fn mirrored(&self, across: usize, plane: i32) -> Camera {
         let fold = plane.wrapping_mul(2);
-        let mirror = |point: [i32; 3]| {
-            if axis_x {
-                [fold.wrapping_sub(point[0]), point[1], point[2]]
-            } else {
-                [point[0], point[1], fold.wrapping_sub(point[2])]
-            }
+        let mirror = |mut point: [i32; 3]| {
+            point[across] = fold.wrapping_sub(point[across]);
+            point
         };
         // RE 2's `Mirror_matrix_set` (`0x4C5720`) runs `Set_view` on the
         // reflected points.
@@ -5113,9 +5262,10 @@ impl Camera {
             Camera::from_points_rolled(mirror(self.from), mirror(self.look_at), self.fov, self.roll)
         };
         camera.screen = self.screen;
-        camera.view[0] = camera.view[0].map(|entry| -entry);
-        camera.trans[0] = -camera.trans[0];
-        camera.mirrored = true;
+        let row = usize::from(across == 1);
+        camera.view[row] = camera.view[row].map(|entry| -entry);
+        camera.trans[row] = -camera.trans[row];
+        camera.mirrored = Some(row);
         camera
     }
 
@@ -6555,11 +6705,12 @@ fn stored_from_points(camera: &Camera) -> ([[i32; 3]; 3], [i32; 3]) {
 /// `g_RoomCameraData`: the stored camera rotation and translation.
 pub(crate) fn ref_camera(camera: &Camera) -> ([[i32; 3]; 3], [i32; 3]) {
     let (mut view, mut view_t) = camera.stored.unwrap_or_else(|| stored_from_points(camera));
-    if camera.mirrored {
+    if let Some(row) = camera.mirrored {
         // `entity_draw_mirror_reflection` composes a negated-X identity
-        // into the reflected camera, rotation and translation alike.
-        view[0] = view[0].map(|entry| -entry);
-        view_t[0] = -view_t[0];
+        // into the reflected camera, rotation and translation alike
+        // (`Mirror_matrix_set` a negated-Y one for a plane across y).
+        view[row] = view[row].map(|entry| -entry);
+        view_t[row] = -view_t[row];
     }
     view_t[2] += camera.view_z_shift;
     (view, view_t)
@@ -6720,7 +6871,8 @@ fn re2_vertex_light(
     shade.map(f64::from)
 }
 
-/// Where a mesh's corner normals meet its latched light rows.
+/// Where a mesh's corner normals meet its latched light rows; an RE2 mesh's
+/// meet in the part's own space (`re2_vertex_shade`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LightSpace {
     /// RE1's entities: the stored row through the camera
@@ -6729,18 +6881,12 @@ pub enum LightSpace {
     /// RE1's room objects: the row turned by the object's rotation, then
     /// through the camera.
     RoomObject,
-    /// RE2: the row turned by the part's rotation, met in the part's own
-    /// space (`re2_vertex_shade`).
-    Part,
 }
 
 impl LightSpace {
-    /// The space of a mesh lit by `lighting`; `room_object` is a mesh of the
-    /// room pass.
-    pub fn of(lighting: &Lighting, room_object: bool) -> Self {
-        if lighting.is_re2() {
-            Self::Part
-        } else if room_object {
+    /// The space of a mesh; `room_object` is one of the room pass.
+    pub fn of(room_object: bool) -> Self {
+        if room_object {
             Self::RoomObject
         } else {
             Self::Camera
@@ -7569,6 +7715,7 @@ pub fn mesh_depth(meshes: &[EntityMesh<'_>], camera: &Camera, width: u32, height
 
 #[cfg(test)]
 mod tests {
+    use super::marni_scene::{MarniDraw, MarniSampling, MarniTriangle};
     use super::*;
     use crate::model::{TmdObject, TmdPrim};
 
@@ -7779,7 +7926,7 @@ mod tests {
             screen: [0, 0],
             from: [0, 0, 0],
             look_at: [0, 0, 100],
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -8261,7 +8408,7 @@ mod tests {
         assert_eq!(translation, expected.t);
         // Its reflection is `Set_view`'s of the reflected points, the X row
         // turned over (`Mirror_matrix_set`).
-        let mirrored = camera.mirrored(true, 50);
+        let mirrored = camera.mirrored(0, 50);
         let mut turned = Camera::from_set_view([0, 200, 300], [-3000, 12200, 4300], 208).set_view();
         turned.m[0] = turned.m[0].map(i16::wrapping_neg);
         turned.t[0] = -turned.t[0];
@@ -11180,6 +11327,252 @@ mod tests {
         assert_eq!(framebuffer_pixel(&frame, 6, 6), [0, 0, 255, 255]);
     }
 
+    /// The draws of an RE2 scene list in order, named, each with whether it
+    /// writes depth: what both renderers draw from.
+    fn draw_order(items: &[SceneItem<'_>], page: &Image, half: Option<f32>) -> Vec<String> {
+        // Texture 0 has a transparent texel, texture 1 none.
+        let textures = [marni_texture(vec![1, 1, 1, 0]), marni_texture(vec![1; 4])];
+        let textures: Vec<&Texture8> = textures.iter().collect();
+        let mut order = Vec::new();
+        scene_draws(&textures, Some(page), &[Some(page)], items, half, |draw| {
+            order.push(match draw {
+                SceneDraw::Shadow(_) => "shadow".to_string(),
+                SceneDraw::Triangle { triangle, page, .. } => format!(
+                    "body {} {}",
+                    triangle.raster[0].w,
+                    !writes_no_depth(triangle, &page)
+                ),
+                SceneDraw::Mask { depth, .. } => {
+                    format!("mask {:?}", depth.map(|(_, write)| write))
+                }
+                SceneDraw::Effect { quad, depth, .. } => {
+                    format!("effect {:?} {:?}", quad.z, depth.map(|(_, write)| write))
+                }
+            });
+        });
+        order
+    }
+
+    #[test]
+    fn an_re2_scene_list_draws_the_opaque_in_place_and_the_queue_after_by_sz() {
+        let opaque = effect_image(&[[0, 255, 0, 255]; 4]);
+        let shadow = ShadowPoly {
+            queue_key: marni_mean_sz([marni_sz(HALF, 320.0); 3]),
+            ..receding_shadow(&opaque, 320.0, 320.0)
+        };
+        let plain = |z| {
+            SceneItem::Effect(EffectQuad {
+                z,
+                ..effect_quad(0, [4, 4], [4, 4], [255; 3], 0)
+            })
+        };
+        let items = [
+            // Queued: a fire, a keyed body nearer than it and one farther,
+            // and a shadow between them.
+            fire(300),
+            re2_body(150.0, HALF, 0),
+            re2_body(500.0, HALF, 0),
+            // In place: an opaque body, the mask on its opaque
+            // page, an opaque effect and one with no depth of its own.
+            SceneItem::Shadow(shadow),
+            re2_body(400.0, HALF, 1),
+            re2_mask(200),
+            plain(Some(250)),
+            plain(None),
+            // A fire at the keyed body's `sz`, queued after it, stays after.
+            fire(150),
+        ];
+        assert_eq!(
+            draw_order(&items, &opaque, Some(HALF)),
+            [
+                "body 400 true",
+                "mask Some(true)",
+                "effect Some(250) Some(true)",
+                "effect None None",
+                "body 500 false",
+                "shadow",
+                "effect Some(300) Some(false)",
+                "body 150 false",
+                "effect Some(150) Some(false)",
+            ]
+        );
+        // On a page with a transparent texel the mask and the plain effects
+        // are queued too, each at its own `sz`.
+        let keyed = effect_image(&[[0, 255, 0, 255], [0, 255, 0, 255], [0, 255, 0, 255], [0; 4]]);
+        assert_eq!(
+            draw_order(&items[4..8], &keyed, Some(HALF)),
+            [
+                "body 400 true",
+                "effect None None",
+                "effect Some(250) Some(false)",
+                "mask Some(false)",
+            ]
+        );
+        // Without RE2's `H / 2` the list is painted as it stands, no depth.
+        assert_eq!(
+            draw_order(&items[5..8], &opaque, None),
+            ["mask None", "effect Some(250) None", "effect None None"]
+        );
+    }
+
+    /// The GPU renderer's list of an RE2 scene is the software renderer's:
+    /// its triangles lit, clipped and queued alike, with what the texture
+    /// stage needs of each.
+    #[test]
+    fn an_re2_scenes_gpu_list_holds_the_software_scenes_triangles() {
+        // A triangle 600 in front of a straight camera and a nearer one,
+        // the first on texel 1 (red), the second on texel 2 (blue).
+        let object = TmdObject {
+            vertices: vec![
+                [0, 0, 600],
+                [0, -100, 600],
+                [100, 0, 600],
+                [0, 0, 300],
+                [0, -100, 300],
+                [100, 0, 300],
+            ],
+            normals: vec![[0, 0, -4096]],
+            prims: [0u16, 3]
+                .map(|first| TmdPrim {
+                    vertices: [first, first + 1, first + 2],
+                    normals: [0; 3],
+                    uv: [[u8::from(first != 0), 0]; 3],
+                    clut: 480 << 6,
+                    tsb: 0,
+                    textured: true,
+                    blend: false,
+                    mix: PacketMix::Weighted,
+                    raw_y: false,
+                    uv_nudge: [0; 3],
+                    flat_color: None,
+                    quad: None,
+                })
+                .to_vec(),
+        };
+        let mesh = Tmd {
+            objects: vec![object],
+        };
+        let joints = [identity()];
+        let camera = straight_camera();
+        let lighting = Lighting {
+            ambient: [4095; 3],
+            lights: [Light {
+                re2_gain: Some(1),
+                ..Light::default()
+            }; 3],
+        };
+        let draws = |texture: &Texture8, lighting: &Lighting, own_light: Option<OwnLight>| {
+            let meshes = [EntityMesh {
+                mesh: &mesh,
+                texture,
+                joints: &joints,
+                tint: [255; 3],
+                blend_weight: None,
+                joint_blend: false,
+                hidden_joints: 0,
+                light_pos: Some([4000, 0, 0]),
+                per_joint_light: false,
+                own_light,
+                light_rotation: None,
+                fixed_light: None,
+                joint_colours: NO_JOINT_COLOURS,
+                hd_name: None,
+                marni: None,
+                nearest: false,
+                complex_object: None,
+                view_z_shift: 0,
+            }];
+            let scene = GameplayScene {
+                background: None,
+                origin: [0, 0],
+                torn_line: 0,
+                colour: [0x80; 3],
+                meshes: &meshes,
+                shadows: &[],
+                ribbon: (&[], 0),
+                camera: &camera,
+                lighting,
+                mask_layer: None,
+                effect_layer: None,
+                mirror_from: 1,
+                mirror: None,
+                debug: &[],
+            };
+            scene.marni().map(|marni| {
+                assert_eq!(marni.half, re2_near_clip(camera.fov) as f32);
+                marni
+                    .draws
+                    .into_iter()
+                    .map(|draw| match draw {
+                        MarniDraw::Triangle(triangle) => triangle,
+                        other => panic!("{other:?}"),
+                    })
+                    .collect::<Vec<_>>()
+            })
+        };
+        // Another game's scene has no such list.
+        let opaque = marni_texture(vec![1, 2, 1, 2]);
+        let unlit = Lighting {
+            ambient: [4095; 3],
+            lights: [Light::default(); 3],
+        };
+        assert!(draws(&opaque, &unlit, None).is_none());
+        // Opaque, the triangles come in the painter's order, farthest
+        // first, and write depth.
+        let triangles = draws(&opaque, &lighting, None).unwrap();
+        let depths = |triangles: &[MarniTriangle]| -> Vec<f32> {
+            triangles
+                .iter()
+                .map(|triangle| triangle.corners[0].w)
+                .collect()
+        };
+        assert_eq!(depths(&triangles), [600.0, 300.0]);
+        for triangle in &triangles {
+            assert!(!triangle.blended && !triangle.blend && triangle.half_pixel);
+            assert_eq!(
+                triangle.sampling,
+                MarniSampling::Filtered {
+                    base: 0,
+                    width: 2,
+                    rows: [0; 4],
+                    character: false,
+                }
+            );
+            let half = re2_near_clip(camera.fov) as f32;
+            assert_eq!(
+                triangle.corners[0].sz,
+                marni_sz(half, triangle.corners[0].w)
+            );
+        }
+        // With a transparent texel on the texture, every triangle of it is
+        // queued, farthest mean `sz` first, and writes none.
+        let keyed = marni_texture(vec![1, 2, 0, 2]);
+        let triangles = draws(&keyed, &lighting, None).unwrap();
+        assert_eq!(depths(&triangles), [600.0, 300.0]);
+        assert!(triangles.iter().all(|triangle| triangle.blended));
+        // A part lit from its own place is so in the list.
+        let mut lamp = Lighting {
+            ambient: [0; 3],
+            ..lighting
+        };
+        lamp.lights[0] = Light {
+            pos: [1000, -2000, -3000],
+            color: [100; 3],
+            radius: 9000,
+            re2_gain: Some(1),
+            ..Light::default()
+        };
+        let shade = |joints| {
+            let own = OwnLight {
+                joints,
+                lighting: lamp,
+            };
+            draws(&opaque, &lamp, Some(own)).unwrap()[0].corners[0].shade
+        };
+        assert!(shade(0b10)[0] > 0.0);
+        assert!(shade(0b1)[0] > shade(0b10)[0]);
+    }
+
     /// A one-order door frame: `object` in front of an RE2 or RE1
     /// door camera, in `shading`.
     fn door_frame(
@@ -12030,7 +12423,7 @@ mod tests {
             ..Cut::default()
         };
         let camera = Camera::from_cut(&cut);
-        let mirrored = camera.mirrored(false, 0);
+        let mirrored = camera.mirrored(2, 0);
         // The eye and the look-at are folded about the plane.
         assert_eq!(mirrored.from, [0, 0, -1000]);
         assert_eq!(mirrored.look_at, [0, 0, 0]);
@@ -12042,9 +12435,32 @@ mod tests {
         assert_eq!(mirrored.view[2], camera.view[2].map(|entry| -entry));
 
         // Axis X folds the X pair.
-        let mirrored = camera.mirrored(true, 500);
+        let mirrored = camera.mirrored(0, 500);
         assert_eq!(mirrored.from, [1000, 0, 1000]);
         assert_eq!(mirrored.look_at, [1000, 0, 0]);
+    }
+
+    /// Whatever the plane is across, the reflected camera sees a place where
+    /// the live one would see its reflection, and as far off.
+    #[test]
+    fn a_reflected_camera_sees_a_place_where_its_reflection_is() {
+        let camera = Camera::from_re2_view([900, -3000, -4000], [200, -400, 300], 300);
+        for across in 0..3 {
+            let mirrored = camera.mirrored(across, 700);
+            for place in [[0, 0, 0], [500, -800, 400], [-300, -1700, 900]] {
+                let mut reflection = place;
+                reflection[across] = 1400 - place[across];
+                let part = |t| anim::Mat4x3 { t, ..identity() };
+                let seen = ref_composed(&mirrored, &part(place)).1;
+                let expected = ref_composed(&camera, &part(reflection)).1;
+                for (seen, expected) in seen.into_iter().zip(expected) {
+                    assert!((seen - expected).abs() <= 3, "{across}: {place:?}");
+                }
+                let [x, y] = mirrored.project(place).unwrap();
+                let [ex, ey] = camera.project(reflection).unwrap();
+                assert!((x - ex).abs() <= 1 && (y - ey).abs() <= 1, "{across}");
+            }
+        }
     }
 
     #[test]
@@ -12162,7 +12578,7 @@ mod tests {
             lights: [Light::default(); 3],
         };
         let pass = MirrorPass {
-            camera: straight_camera().mirrored(false, 0),
+            camera: straight_camera().mirrored(2, 0),
             shows: MirrorShows::Joints(MirrorSpan {
                 axis_x: false,
                 plane: 0,

@@ -948,7 +948,8 @@ pub type Shows<'a> = &'a dyn Fn([i32; 3]) -> bool;
 /// whose camera is at `view`: the two on the same side of its plane, and the
 /// line between the camera and the place's reflection crossing the plane
 /// inside the mirror's span. A mirror across y reads outside the cut's record,
-/// and shows nothing here.
+/// and shows nothing here; a body doesn't come this way for one
+/// ([`Mirror::shows_body`](crate::scd2::host::Mirror::shows_body)).
 pub fn mirror_shows(view: [i32; 3], mirror: crate::scd2::host::Mirror, at: [i32; 3]) -> bool {
     let (across, along) = match mirror.axis {
         0 => (2, 0),
@@ -4904,11 +4905,11 @@ pub(crate) mod tests {
             Mirror { axis: 0, ..mirror },
             [0, 0, 1000]
         ));
-        assert!(!mirror_shows(
-            view,
-            Mirror { axis: 2, ..mirror },
-            [0, 0, 500]
-        ));
+        // One across y shows no effect, and every body (`Mirror_trans`).
+        let floor = Mirror { axis: 2, ..mirror };
+        assert!(!mirror_shows(view, floor, [0, 0, 500]));
+        assert!(floor.shows_body(view, [0, 0, 500]) && floor.shows_body(view, [9000, 0, -9000]));
+        assert!(mirror.shows_body(view, [500, 0, 120]) && !mirror.shows_body(view, [500, 0, 150]));
     }
 
     /// `Esp_3B` (`0x4BCA10`), a burning vine's burst in room 60A: the next
@@ -7041,7 +7042,7 @@ pub(crate) mod tests {
             };
         }
         let camera = Camera::from_set_view([0, 0, -4096], [0, 0, 0], 208);
-        let mirrored = camera.mirrored(false, 2000);
+        let mirrored = camera.mirrored(2, 2000);
         let drawn = |shows: &dyn Fn([i32; 3]) -> bool, in_view: bool| {
             let quads = effects.quads(&camera, 0, Some((&mirrored, shows)), |_, _| in_view);
             let mut at: Vec<_> = (quads.0.iter())

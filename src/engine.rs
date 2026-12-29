@@ -21675,6 +21675,19 @@ fn re2_torn_legs_shadow<'a>(
     )
 }
 
+/// The shadows of the legs the room's zombies left behind, by slot
+/// ([`re2_sorted_shadows`]).
+fn re2_torn_legs_shadows<'a>(
+    game: &game::GameState,
+    room: &RoomState,
+    tween: &mut tween::Tween,
+    texture: &'a Image,
+) -> Vec<render::Shadow<'a>> {
+    re2_sorted_shadows(game, room.current_cut)
+        .filter_map(|(slot, character)| re2_torn_legs_shadow(room, character, slot, tween, texture))
+        .collect()
+}
+
 /// Whether the original draws the shadow of a character of id `id` at all.
 /// `MulKage` (called from `Game_loop` for every enemy) clears the shadow's
 /// draw bit when `Be_flg` has 0x400: a body in water, or a spider on a wall
@@ -21701,10 +21714,10 @@ fn re2_no_shadows_but_the_players(game: &game::GameState, cut: usize) -> bool {
         }
 }
 
-/// The characters whose shadows a frame draws in `cut`, by slot: those in
-/// play whose shadow shows at all, and none where `Kage_work_sort` leaves
+/// The characters in play whose shadows, and whose torn legs' (`+0x224`),
+/// `Kage_work_sort` goes through in `cut`, by slot: none where it leaves
 /// first.
-fn re2_shadowed_characters(
+fn re2_sorted_shadows(
     game: &game::GameState,
     cut: usize,
 ) -> impl Iterator<Item = (usize, &crate::scd2::host::Character)> {
@@ -21712,7 +21725,16 @@ fn re2_shadowed_characters(
     let characters = game.re2.characters.0.iter().enumerate();
     characters
         .filter_map(|(slot, character)| Some((slot, character.as_deref()?)))
-        .filter(move |(_, c)| !hidden && c.be_flg & 1 != 0 && re2_shadow_drawn(c.id, c.be_flg))
+        .filter(move |(_, character)| !hidden && character.be_flg & 1 != 0)
+}
+
+/// The characters whose own shadows a frame draws in `cut`, by slot: those of
+/// [`re2_sorted_shadows`] whose shadow shows at all.
+fn re2_shadowed_characters(
+    game: &game::GameState,
+    cut: usize,
+) -> impl Iterator<Item = (usize, &crate::scd2::host::Character)> {
+    re2_sorted_shadows(game, cut).filter(|(_, c)| re2_shadow_drawn(c.id, c.be_flg))
 }
 
 /// A character's shadow's half sizes, `grown` by its pool of blood: its own,
@@ -27722,14 +27744,7 @@ fn render_frame_on(
             );
             shadow_list.extend(shadow);
         }
-        for (slot, character) in game.re2.characters.0.iter().enumerate() {
-            let character = character.as_deref().filter(|c| c.be_flg & 1 != 0);
-            shadow_list.extend(
-                character.and_then(|character| {
-                    re2_torn_legs_shadow(room, character, slot, tween, texture)
-                }),
-            );
-        }
+        shadow_list.extend(re2_torn_legs_shadows(game, room, tween, texture));
     } else if let Some(texture) = shadow_texture
         && game.entities[0].shadow_quad
         && shadow::visible(
@@ -27994,10 +28009,11 @@ fn render_frame_on(
     }
 
     // RE2's mirror, and the camera `Mirror_matrix_set` reflects: the view of
-    // the script's cut. One across y, which no room has, isn't drawn.
+    // the script's cut.
     let re2_mirror = (game.re2.room_mirror())
-        .filter(|mirror| game.is_re2_room && mirror.axis < 2)
-        .map(|mirror| {
+        .filter(|_| game.is_re2_room)
+        .and_then(|mirror| Some((mirror, mirror.across()?)))
+        .map(|(mirror, across)| {
             let cut = room.cuts.get(usize::from(game.re2.scd_var_cut()));
             let seen = match cut {
                 Some(cut) if !debug_view::unculled() => Camera {
@@ -28008,12 +28024,17 @@ fn render_frame_on(
                 // The free camera's eye, when it draws the frame.
                 _ => camera,
             };
-            (mirror, seen)
+            (mirror, across, seen)
         });
     let mirror_shows = |at: [i32; 3]| {
         re2_mirror
             .as_ref()
-            .is_some_and(|(mirror, seen)| crate::esp2::mirror_shows(seen.from, *mirror, at))
+            .is_some_and(|(mirror, _, seen)| crate::esp2::mirror_shows(seen.from, *mirror, at))
+    };
+    let mirror_shows_body = |at: [i32; 3]| {
+        re2_mirror
+            .as_ref()
+            .is_some_and(|(mirror, _, seen)| mirror.shows_body(seen.from, at))
     };
     // The parts of each of `models` the mirror shows (`Mirror_trans`).
     let mut npc_reflected = vec![0; models.len()];
@@ -28210,7 +28231,7 @@ fn render_frame_on(
             npc_reflected.push(re2_reflected_parts(
                 character.id,
                 skin_part,
-                mirror_shows(character.body.pos),
+                mirror_shows_body(character.body.pos),
             ));
         }
     }
@@ -28762,7 +28783,7 @@ fn render_frame_on(
     if game.is_re2_room {
         // `Leon_Jh_move` and `Aida_Jh_move` draw the player's skin through
         // the mirror wherever the player is.
-        let shown = if mirror_shows(game.entities[0].pos) {
+        let shown = if mirror_shows_body(game.entities[0].pos) {
             !0
         } else {
             crate::joint_skin::Skin::of_player(game.re2.pl_id).map_or(0, |skin| skin.part_bit())
@@ -29031,7 +29052,7 @@ fn render_frame_on(
     // `Mirror_matrix`.
     let re2_reflected_camera = re2_mirror
         .as_ref()
-        .map(|(mirror, seen)| seen.mirrored(mirror.axis == 1, i32::from(mirror.at)));
+        .map(|(mirror, across, seen)| seen.mirrored(*across, i32::from(mirror.at)));
     if game.is_re2_room {
         let depth_bias = re2_effect_depth_bias(game.origin(), room.current_cut);
         let reflection = (re2_reflected_camera.as_ref())
@@ -29094,7 +29115,10 @@ fn render_frame_on(
             },
         }),
         None => game.mirror_enabled().then(|| render::MirrorPass {
-            camera: camera.mirrored(game.mirror_axis_x(), i32::from(game.mirror.plane)),
+            camera: camera.mirrored(
+                if game.mirror_axis_x() { 0 } else { 2 },
+                i32::from(game.mirror.plane),
+            ),
             shows: render::MirrorShows::Joints(render::MirrorSpan {
                 axis_x: game.mirror_axis_x(),
                 plane: i32::from(game.mirror.plane),
@@ -30108,6 +30132,41 @@ mod tests {
         let alone = seen(-100, Some(1600));
         assert_eq!(alone, (true, Some((-20, 1600))), "the legs alone");
         assert_eq!(seen(1500, Some(3200)), (false, None), "the chest alone");
+    }
+
+    /// The legs' shadow is in the bodies' table, so `Kage_work_sort` leaves it
+    /// out too in cut 3 of Claire's room 410, and with a body not in play.
+    #[test]
+    fn torn_legs_lose_their_shadow_where_the_bodies_do() {
+        let mut room = effect_test_room();
+        room.cuts = vec![room.cuts[0].clone(); 4];
+        room.zones = (0..4)
+            .map(|cut| crate::state::Zone {
+                cam_from: cut,
+                cam_to: cut,
+                corners: [[-3000, 0], [-3000, 3000], [3000, 3000], [3000, 0]],
+            })
+            .collect();
+        let mut game = game::GameState::default();
+        (game.id.stage, game.id.room) = (4, 0x10);
+        let mut torn = crate::character2::tests::sherry(0);
+        torn.id = 0x10;
+        let mut zombie = crate::zombie2::Zombie::default();
+        zombie.leave_legs([0, -20, 1600], 0);
+        torn.zombie = Some(zombie);
+        game.re2.characters.0 = vec![None, Some(Box::new(torn))];
+        let page = solid_effect_page();
+        let mut shadows = |claire: bool, cut: usize, be_flg: u32| {
+            let status = crate::scd2::host::STATUS_PLAYER;
+            game.re2.set_flag(1, status, u8::from(claire));
+            room.current_cut = cut;
+            game.re2.characters.0[1].as_deref_mut().unwrap().be_flg = be_flg;
+            re2_torn_legs_shadows(&game, &room, &mut tween::Tween::default(), &page).len()
+        };
+        assert_eq!(shadows(false, 3, 1), 1);
+        assert_eq!(shadows(true, 2, 1), 1);
+        assert_eq!(shadows(true, 3, 1), 0);
+        assert_eq!(shadows(true, 2, 0), 0);
     }
 
     use crate::pack::PackWriter;
@@ -58393,6 +58452,11 @@ end
         };
         assert_eq!(slots(&game, 2), [1]);
         assert!(slots(&game, 3).is_empty());
+        // Torn legs' shadows are in the same table: they go with the rest,
+        // and a body whose own shadow is freed still has its legs'.
+        let sorted = |cut| re2_sorted_shadows(&game, cut).map(|(slot, _)| slot);
+        assert_eq!(sorted(2).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(sorted(3).count(), 0);
         // A copy of the room under another number plays as 410 does.
         let origin = game.id;
         game.id.room = 0x20;

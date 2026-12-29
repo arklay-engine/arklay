@@ -1,8 +1,12 @@
 //! CPU-side packing for the GPU renderer: the static per-mesh vertex
 //! buffers, the per-draw uniform blocks and the frame's screen-space sprite
-//! list. Nothing here touches SDL, so the maths is unit-tested without a GPU.
+//! list, and an RE 2 frame's own list ([`MarniFrame`]). Nothing here touches
+//! SDL, so the maths is unit-tested without a GPU.
 //!
-//! The conventions mirror the software rasterizer in [`crate::render`]:
+//! An RE 2 scene never reaches the static buffers: the software renderer
+//! collects, lights and clips its triangles, and the GPU draws that list
+//! (`marni_frame`). For every other scene the conventions mirror the
+//! software rasterizer in [`crate::render`]:
 //!
 //! * A mesh vertex is stored with the input Y conjugation already applied
 //!   (`D v`, or `v` for a raw-Y packet), and each joint's uniform rows are
@@ -14,24 +18,18 @@
 //!   them through the reference's ortho matrix with `w = vz`.
 //! * Every vertex carries its packet's corners, so a packet with any corner
 //!   inside the near limit (`max(2 * fov, 1)`) is dropped whole and a packet
-//!   is culled on its first three corners, as in software. An RE2 mesh
-//!   ([`DRAW_NEAR_CLIP`]: RE2-lit, or through an RE2 door's camera) drops
-//!   nothing near the eye: each triangle is clipped where its view Z falls
-//!   below `fov / 2`, as `render::clip_triangle_near` clips it.
+//!   is culled on its first three corners, as in software.
 //! * Depth is the reference's linear ramp `TmdDepthNdc` written as `z / w`,
-//!   so it interpolates linearly in screen space like llvmpipe's. An RE2
-//!   mesh writes `TmdDepthNdc` of its perspective-correct view Z instead
-//!   (`gl_FragDepth`, as `raster::draw_triangle_depth` does): `z / w` is
-//!   quadratic in `w`, so the corners the clipper makes would take the wrong
-//!   depth, where the view Z it interpolates is exact there. Sprites
+//!   so it interpolates linearly in screen space like llvmpipe's. Sprites
 //!   without geometry (masks, effects) take the same mapping of their
 //!   painter's key, which is a view-Z in the same units.
 
 use crate::anim::Mat4x3;
 use crate::model::{PacketMix, Texture8, Tmd};
+use crate::render::marni_scene;
 use crate::render::{
     self, ABE_BIT, Camera, EntityLight, EntityMesh, GameplayScene, LightSpace, apply_matrix_sv,
-    mul_matrix0, re2_light_row, stored_camera_matrix,
+    mul_matrix0, stored_camera_matrix,
 };
 use crate::state::Image;
 
@@ -46,9 +44,6 @@ pub const MAX_JOINTS: usize = 32;
 /// `in_packed` bits 16..22: which of `MeshVertex::corners` are the
 /// triangle's three, two bits each (for its painter's key).
 const PACKED_TRIANGLE_SHIFT: u32 = 16;
-/// `in_packed` bit: a blending packet mixes by `source * source + destination
-/// * source` ([`PacketMix::SourceColour`]), drawn in the source-colour pass.
-pub const PACKED_SOURCE_COLOUR: u32 = 1 << 23;
 /// `in_packed` bit: the packet is semi-transparent (ABE or the TMD flag).
 const PACKED_BLEND: u32 = 1 << 24;
 /// `in_packed` bit: an untextured packet painting its colour word.
@@ -57,10 +52,6 @@ const PACKED_UNTEXTURED: u32 = 1 << 25;
 const PACKED_NUDGE_SHIFT: u32 = 26;
 /// `in_packed` bits 29..31: which of `MeshVertex::corners` the vertex is.
 const PACKED_CORNER_SHIFT: u32 = 29;
-/// `in_packed` bit: a blending packet adds to the background
-/// ([`PacketMix::Add`]), drawn lit in the additive pass; with
-/// [`PACKED_SOURCE_COLOUR`] too, a quarter of it ([`PacketMix::AddQuarter`]).
-pub const PACKED_ADDITIVE: u32 = 1 << 31;
 
 /// One mesh corner in the static vertex buffer (84 bytes).
 /// A `repr(C)` type made only of 4-byte scalars, with no padding, so its
@@ -97,9 +88,8 @@ pub struct MeshVertex {
     pub uv: [f32; 2],
     /// An untextured packet's colour word / 1024; white otherwise.
     pub colour: [f32; 3],
-    /// `joint | palette_row << 8 | triangle_corners << 16 | source_colour <<
-    /// 23 | blend << 24 | untextured << 25 | uv_nudge << 26 | corner << 29 |
-    /// additive << 31`.
+    /// `joint | palette_row << 8 | triangle_corners << 16 | blend << 24 |
+    /// untextured << 25 | uv_nudge << 26 | corner << 29`.
     pub packed: u32,
 }
 
@@ -181,14 +171,6 @@ pub fn mesh_vertices(mesh: &Tmd) -> MeshVertices {
             }
             if prim.flat_color.is_some() {
                 packed |= PACKED_UNTEXTURED;
-            }
-            if blend {
-                packed |= match prim.mix {
-                    PacketMix::Weighted => 0,
-                    PacketMix::Add => PACKED_ADDITIVE,
-                    PacketMix::AddQuarter => PACKED_ADDITIVE | PACKED_SOURCE_COLOUR,
-                    PacketMix::SourceColour => PACKED_SOURCE_COLOUR,
-                };
             }
             let corners: [[f32; 3]; 4] = std::array::from_fn(|corner| {
                 let vertex = ring_positions[corner];
@@ -287,9 +269,7 @@ fn view_point(rows: &[[f32; 4]], position: [f32; 3]) -> [f32; 3] {
 /// `reference_vertex_shade` computes `d = -(n_view . l) / 4096` with
 /// `n_view = C R n' / 4096^3` and `l = ApplyMatrixSV(C, dir)`; folding the
 /// matrices onto the light gives `d = -dot(n', (C R)^T l / 4096^4)`, so the
-/// GPU evaluates one dot product per light and corner. RE2's
-/// `re2_vertex_shade` dots `n' / 4096` with the part's own row `dir * R`
-/// (4.12), so its vector is that row over `4096^2`.
+/// GPU evaluates one dot product per light and corner.
 fn light_vector(
     stored: &[[i32; 3]; 3],
     joint: &Mat4x3,
@@ -297,16 +277,6 @@ fn light_vector(
     space: LightSpace,
 ) -> [f32; 4] {
     let vec = match space {
-        LightSpace::Part => {
-            let row = re2_light_row(dir, &joint.r);
-            let scale = 4096.0f64 * 4096.0;
-            return [
-                (f64::from(row[0]) / scale) as f32,
-                (f64::from(row[1]) / scale) as f32,
-                (f64::from(row[2]) / scale) as f32,
-                0.0,
-            ];
-        }
         LightSpace::RoomObject => mul_matrix0(&[dir, [0; 3], [0; 3]], &joint.r)[0],
         LightSpace::Camera => dir,
     };
@@ -379,8 +349,7 @@ pub fn with_record_weight(
 ) -> DrawUniforms {
     uniforms.flags[0] |= hidden;
     let cull = uniforms.flags[1] & DRAW_CULL != 0;
-    let kept = uniforms.flags[1] & !(DRAW_CULL | DRAW_RECORD | DRAW_RECORD_BLENDS);
-    uniforms.flags[1] = draw_mode(weight, cull) | kept;
+    uniforms.flags[1] = draw_mode(weight, cull);
     uniforms
 }
 
@@ -416,13 +385,7 @@ pub fn draw_uniforms(
     space: LightSpace,
     reflected: Option<u32>,
 ) -> DrawUniforms {
-    let mut projection = camera_terms(camera);
-    // The software's rule (`collect_triangles`): every RE2-lit mesh, and
-    // everything through an RE2 door's camera.
-    let near_clip = space == LightSpace::Part || camera.near_clip;
-    if near_clip {
-        projection[3] = render::re2_near_clip(camera.fov) as f32;
-    }
+    let projection = camera_terms(camera);
     let stored = stored_camera_matrix(camera.from, camera.look_at);
     let mut joints = [[0.0f32; 4]; MAX_JOINTS * 6];
     let mut hidden = 0u32;
@@ -452,8 +415,7 @@ pub fn draw_uniforms(
             .joint_colours
             .get(index)
             .filter(|colour| **colour != render::NO_JOINT_COLOUR));
-        let reaching = mesh.joint_light(index, *light);
-        for (slot, source) in reaching.sources.iter().enumerate() {
+        for (slot, source) in light.sources.iter().enumerate() {
             let mut vector = light_vector(&stored, joint, source.dir, space);
             vector[3] = colour.map_or(NOT_COLOURED, |colour| {
                 f32::from(colour[slot]) * 255.0 / 128.0
@@ -480,8 +442,7 @@ pub fn draw_uniforms(
         ],
         flags: [
             hidden,
-            draw_mode(mesh.blend_weight, reflected.is_none())
-                | if near_clip { DRAW_NEAR_CLIP } else { 0 },
+            draw_mode(mesh.blend_weight, reflected.is_none()),
             mesh.texture.width,
             mesh.texture.height,
         ],
@@ -515,46 +476,33 @@ pub fn key_depth(key: u32) -> f32 {
 /// The fragment-stage uniform block of a mesh draw (`mesh.frag`'s
 /// `Material`): `x` the alpha of a blended texel, `render::blend_alpha`
 /// rounded to unorm8 as the software blend rounds it, `y` the pass (0
-/// opaque, 1 blend, 2 additive, 3 source colour).
+/// opaque, 1 blend).
 pub fn material(blend_weight: Option<u8>, pass: MeshPass) -> [f32; 4] {
     let alpha = (render::blend_alpha(blend_weight) * 255.0).round_ties_even() / 255.0;
     let pass = match pass {
         MeshPass::Opaque => 0.0,
         MeshPass::Blend => 1.0,
-        MeshPass::Additive => 2.0,
-        MeshPass::SourceColour => 3.0,
     };
     [alpha, pass, 0.0, 0.0]
 }
 
 /// The passes of a mesh draw, in order: its opaque texels, then the STP
-/// texels of its blending packets, then those of its additive packets
-/// (`PACKED_ADDITIVE`), then those of its source-colour packets
-/// (`PACKED_SOURCE_COLOUR`).
+/// texels of its blending packets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MeshPass {
     Opaque,
     Blend,
-    Additive,
-    SourceColour,
 }
 
 /// The order of a frame's mesh draws, as `(pass, draw)`: every draw's opaque
 /// texels first, then the blended packets, which have no depth to settle
-/// their order: the painter's sort, farthest `keys` first, each draw's
-/// blending passes together so a farther mesh's never land over a nearer
-/// one's.
+/// their order: the painter's sort, farthest `keys` first.
 pub fn pass_order(keys: &[f32]) -> Vec<(MeshPass, usize)> {
     let mut ordered: Vec<usize> = (0..keys.len()).collect();
     ordered.sort_by(|&a, &b| keys[b].total_cmp(&keys[a]));
-    let blending = [MeshPass::Blend, MeshPass::Additive, MeshPass::SourceColour];
     (0..keys.len())
         .map(|draw| (MeshPass::Opaque, draw))
-        .chain(
-            ordered
-                .into_iter()
-                .flat_map(|draw| blending.map(|pass| (pass, draw))),
-        )
+        .chain(ordered.into_iter().map(|draw| (MeshPass::Blend, draw)))
         .collect()
 }
 
@@ -568,10 +516,6 @@ pub const DRAW_CULL: u32 = 1;
 pub const DRAW_RECORD: u32 = 2;
 /// `flags.y` bit: a record's packets all blend (a non-zero weight).
 pub const DRAW_RECORD_BLENDS: u32 = 4;
-/// `flags.y` bit: RE2's near clip (`render::clip_triangle_near`): no packet
-/// is dropped near the eye, each triangle is clipped where its view Z falls
-/// below `projection.w`, and each pixel's depth is its own view Z's.
-pub const DRAW_NEAR_CLIP: u32 = 8;
 
 /// `sprite.frag` modes.
 pub const SPRITE_TEXTURED: u32 = 0;
@@ -711,23 +655,23 @@ impl<'a> Sprites<'a> {
     }
 }
 
-/// Build the frame's background, mask, shadow and effect sprites.
-pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
-    let mut sprites = Sprites::default();
-    let camera = scene.camera;
-
-    // The background is stretched over the logical frame with its display
-    // origin shifted in (`Framebuffer::draw_background`), at the far plane.
-    if let Some(image) = scene
-        .background
-        .filter(|image| image.width > 0 && image.height > 0)
-    {
-        let first = sprites.vertices.len();
+impl<'a> Sprites<'a> {
+    /// The background, stretched over the logical frame with its display
+    /// origin shifted in (`Framebuffer::draw_background`), at the far plane,
+    /// torn at `torn_line` ([`render::torn_rows`]).
+    fn push_background(&mut self, scene: &GameplayScene<'a>, torn_line: u8) {
+        let Some(image) = scene
+            .background
+            .filter(|image| image.width > 0 && image.height > 0)
+        else {
+            return;
+        };
+        let first = self.vertices.len();
         let (w, h) = (image.width as f32, image.height as f32);
         let (ox, oy) = (scene.origin[0] as f32, scene.origin[1] as f32);
         let colour = scene.colour.map(|channel| f32::from(channel) / 255.0);
         let mut push = |[x0, y0, x1, y1]: [f32; 4], ox: f32| {
-            sprites.push_rect(
+            self.push_rect(
                 [x0, y0, x1, y1],
                 [
                     (x0 - ox) * w / LOGICAL_WIDTH,
@@ -742,13 +686,157 @@ pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
             );
         };
         push([0.0, 0.0, LOGICAL_WIDTH, LOGICAL_HEIGHT], ox);
-        for (row, shift) in render::torn_rows(scene.torn_line) {
+        for (row, shift) in render::torn_rows(torn_line) {
             let (row, shift) = (row as f32, shift as f32);
             push([0.0, row, LOGICAL_WIDTH - shift, row + 1.0], ox - shift);
         }
-        let run = sprites.run(image, first).map(|run| SpriteRun { ..run });
-        sprites.before.extend(run);
+        let run = self.run(image, first);
+        self.before.extend(run);
     }
+
+    /// The rows [`render::torn_rows`] moves of a copy of the frame, whose
+    /// coordinates are logical pixels.
+    fn push_tear(&mut self, line: u8) {
+        for (row, shift) in render::torn_rows(line) {
+            let (row, shift) = (row as f32, shift as f32);
+            self.push_rect(
+                [0.0, row, LOGICAL_WIDTH - shift, row + 1.0],
+                [shift, row, LOGICAL_WIDTH, row + 1.0],
+                0.0,
+                [1.0; 4],
+                SPRITE_BACKGROUND,
+                NEVER_MASKED,
+            );
+        }
+    }
+
+    /// One mask sprite of its page, at `depth`.
+    fn push_mask(&mut self, quad: &render::MaskQuad, depth: f32) {
+        let (x, y) = (quad.pos.0 as f32, quad.pos.1 as f32);
+        let (w, h) = (quad.size.0 as f32, quad.size.1 as f32);
+        let (u, v) = (quad.uv.0 as f32, quad.uv.1 as f32);
+        self.push_rect(
+            [x, y, x + w, y + h],
+            [u, v, u + w, v + h],
+            depth,
+            [1.0; 4],
+            SPRITE_TEXTURED,
+            NEVER_MASKED,
+        );
+    }
+
+    /// The run of `polys`, ground shadows of one page, moved by `offset` in
+    /// clip units, each corner at `depth` of its view Z, hidden by a mask at
+    /// or in front of `key`. The shadows keep their
+    /// perspective-correct UVs: each projected corner goes back to clip
+    /// space with `w` = its view Z. They blend towards the tint by the
+    /// page's coverage alpha.
+    fn push_shadow(
+        &mut self,
+        polys: &[&render::ShadowPoly<'a>],
+        offset: [f32; 2],
+        depth: impl Fn(f32) -> f32,
+        key: f32,
+    ) -> Option<SpriteRun<'a>> {
+        let page = polys.first()?.texture;
+        let first = self.vertices.len();
+        let corner = |vertex: &crate::raster::GlVertex| {
+            let w = vertex.w;
+            let [nx, ny] = ndc(vertex.x, vertex.y);
+            SpriteVertex {
+                clip: [(nx + offset[0]) * w, (ny + offset[1]) * w, depth(w) * w, w],
+                uv: [vertex.u, vertex.v],
+                colour: vertex.color,
+                mode: SPRITE_SHADOW,
+                key,
+            }
+        };
+        for triangle in polys.iter().flat_map(|poly| &poly.triangles) {
+            self.vertices.extend(triangle.iter().map(corner));
+        }
+        self.run(page, first)
+    }
+
+    /// An effect billboard's run at `depth`, with the tint record and an
+    /// optional half blend, hidden by a mask at or in front of `key`.
+    fn push_effect(
+        &mut self,
+        layer: &render::EffectLayer<'a>,
+        quad: &render::EffectQuad,
+        depth: f32,
+        key: f32,
+    ) -> Option<SpriteRun<'a>> {
+        let page = layer.pages.get(quad.page).copied().flatten()?;
+        if quad.size[0] <= 0 || quad.size[1] <= 0 || page.width == 0 || page.height == 0 {
+            return None;
+        }
+        let first = self.vertices.len();
+        let (x, y) = (quad.pos[0] as f32, quad.pos[1] as f32);
+        let (u, v) = (f32::from(quad.uv[0]), f32::from(quad.uv[1]));
+        let source = quad.source.map(|size| f32::from(size.max(1)));
+        let (tint, alpha) = quad.colour();
+        let (x1, y1) = (x + quad.size[0] as f32, y + quad.size[1] as f32);
+        self.push_corners(
+            quad.corners
+                .map_or([[x, y], [x1, y], [x, y1], [x1, y1]], |corners| {
+                    corners.map(|point| point.map(|v| v as f32))
+                }),
+            [
+                if quad.mirror[0] { u + source[0] } else { u },
+                if quad.mirror[1] { v + source[1] } else { v },
+                if quad.mirror[0] { u } else { u + source[0] },
+                if quad.mirror[1] { v } else { v + source[1] },
+            ],
+            depth,
+            [tint[0], tint[1], tint[2], alpha],
+            SPRITE_TEXTURED,
+            key,
+        );
+        let hd = layer.hd.get(quad.page).copied().flatten();
+        self.run(page, first).map(|run| SpriteRun {
+            op: quad.op,
+            hd,
+            ..run
+        })
+    }
+
+    /// The F4 debug triangles last, over everything but behind nearer
+    /// meshes, each corner at `depth` of its view Z.
+    fn push_debug(&mut self, scene: &GameplayScene<'a>, depth: impl Fn(f32) -> f32) {
+        if scene.debug.is_empty() {
+            return;
+        }
+        static WHITE: std::sync::LazyLock<Image> = std::sync::LazyLock::new(|| Image {
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+        });
+        for group in scene.debug.chunk_by(|a, b| a.write == b.write) {
+            let first = self.vertices.len();
+            for vertex in group {
+                let [x, y] = vertex.position;
+                let [nx, ny] = ndc(x, y);
+                let w = vertex.depth.max(1.0);
+                self.vertices.push(SpriteVertex {
+                    clip: [nx * w, ny * w, depth(w) * w, w],
+                    uv: [0.0, 0.0],
+                    colour: vertex.colour.map(|channel| f32::from(channel) / 255.0),
+                    mode: SPRITE_TEXTURED,
+                    key: NEVER_MASKED,
+                });
+            }
+            if let Some(run) = self.run(&WHITE, first) {
+                self.debug.push((run, group[0].write));
+            }
+        }
+    }
+}
+
+/// Build the frame's background, mask, shadow and effect sprites.
+pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
+    let mut sprites = Sprites::default();
+    let camera = scene.camera;
+    sprites.push_background(scene, scene.torn_line);
 
     // The masks are opaque cut-outs, far to near; their keys go to the
     // mask-key target first.
@@ -758,22 +846,12 @@ pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
         for keys in [true, false] {
             let first = sprites.vertices.len();
             for quad in &quads {
-                let (x, y) = (quad.pos.0 as f32, quad.pos.1 as f32);
-                let (w, h) = (quad.size.0 as f32, quad.size.1 as f32);
-                let (u, v) = (quad.uv.0 as f32, quad.uv.1 as f32);
                 let depth = if keys {
                     mask_key_depth(quad.key)
                 } else {
                     key_depth(quad.key)
                 };
-                sprites.push_rect(
-                    [x, y, x + w, y + h],
-                    [u, v, u + w, v + h],
-                    depth,
-                    [1.0; 4],
-                    SPRITE_TEXTURED,
-                    NEVER_MASKED,
-                );
+                sprites.push_mask(quad, depth);
             }
             let run = sprites.run(layer.page, first).map(|run| SpriteRun {
                 background: scene.background,
@@ -787,80 +865,28 @@ pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
         }
     }
 
-    // The shadows keep their perspective-correct UVs: each projected corner
-    // goes back to clip space with `w` = its view Z. They blend towards the
-    // tint by the page's coverage alpha, and draw among the effects after the
-    // meshes: a shadow nearer than a smoke puff darkens it.
+    // The shadows draw among the effects after the meshes: a shadow nearer
+    // than a smoke puff darkens it.
     let mut after = Vec::new();
     let ribbon = render::ribbon_polys(scene.ribbon.0, scene.ribbon.1, camera);
     let shadows = render::shadow_polys(scene.shadows, camera);
     let polys: Vec<_> = ribbon.iter().chain(&shadows).collect();
     for run in render::shadow_runs(&polys) {
-        let poly = run[0];
-        let first = sprites.vertices.len();
-        let depth = key_depth(poly.key);
-        let corner = |vertex: &crate::raster::GlVertex| {
-            let w = vertex.w;
-            let [nx, ny] = ndc(vertex.x, vertex.y);
-            SpriteVertex {
-                clip: [nx * w, ny * w, depth * w, w],
-                uv: [vertex.u, vertex.v],
-                colour: vertex.color,
-                mode: SPRITE_SHADOW,
-                key: poly.key as f32,
-            }
-        };
-        for triangle in run.iter().flat_map(|poly| &poly.triangles) {
-            sprites.vertices.extend(triangle.iter().map(corner));
-        }
-        if let Some(run) = sprites.run(poly.texture, first) {
-            after.push((poly.key, run));
+        let key = run[0].key;
+        let depth = key_depth(key);
+        if let Some(run) = sprites.push_shadow(run, [0.0; 2], |_| depth, key as f32) {
+            after.push((key, run));
         }
     }
 
-    // The effect billboards, with the tint record and an optional half blend.
+    // The effect billboards. An effect is queued before the masks, so a
+    // mask covers one at or behind its own key.
     if let Some(layer) = scene.effect_layer {
         for quad in layer.quads {
-            let Some(page) = layer.pages.get(quad.page).copied().flatten() else {
-                continue;
-            };
-            if quad.size[0] <= 0 || quad.size[1] <= 0 || page.width == 0 || page.height == 0 {
-                continue;
-            }
-            let first = sprites.vertices.len();
-            let (x, y) = (quad.pos[0] as f32, quad.pos[1] as f32);
-            let (u, v) = (f32::from(quad.uv[0]), f32::from(quad.uv[1]));
-            let source = quad.source.map(|size| f32::from(size.max(1)));
-            let (tint, alpha) = quad.colour();
-            let (x1, y1) = (x + quad.size[0] as f32, y + quad.size[1] as f32);
-            sprites.push_corners(
-                quad.corners
-                    .map_or([[x, y], [x1, y], [x, y1], [x1, y1]], |corners| {
-                        corners.map(|point| point.map(|v| v as f32))
-                    }),
-                [
-                    if quad.mirror[0] { u + source[0] } else { u },
-                    if quad.mirror[1] { v + source[1] } else { v },
-                    if quad.mirror[0] { u } else { u + source[0] },
-                    if quad.mirror[1] { v } else { v + source[1] },
-                ],
-                key_depth(quad.key),
-                [tint[0], tint[1], tint[2], alpha],
-                SPRITE_TEXTURED,
-                // An effect is queued before the masks, so a mask covers one
-                // at or behind its own key.
-                quad.key as f32,
-            );
-            let hd = layer.hd.get(quad.page).copied().flatten();
-            if let Some(run) = sprites.run(page, first) {
-                after.push((
-                    quad.key,
-                    SpriteRun {
-                        op: quad.op,
-                        hd,
-                        ..run
-                    },
-                ));
+            if let Some(run) =
+                sprites.push_effect(layer, quad, key_depth(quad.key), quad.key as f32)
+            {
+                after.push((quad.key, run));
             }
         }
     }
@@ -868,41 +894,297 @@ pub fn scene_sprites<'a>(scene: &GameplayScene<'a>) -> Sprites<'a> {
     after.sort_by_key(|(key, _)| std::cmp::Reverse(*key));
     sprites.after = after.into_iter().map(|(_, run)| run).collect();
 
-    // The F4 debug triangles last, over everything but behind nearer meshes.
-    if !scene.debug.is_empty() {
-        static WHITE: std::sync::LazyLock<Image> = std::sync::LazyLock::new(|| Image {
-            width: 1,
-            height: 1,
-            rgba: vec![255; 4],
-        });
-        for group in scene.debug.chunk_by(|a, b| a.write == b.write) {
-            let first = sprites.vertices.len();
-            for vertex in group {
-                let [x, y] = vertex.position;
-                let [nx, ny] = ndc(x, y);
-                let w = vertex.depth.max(1.0);
-                sprites.vertices.push(SpriteVertex {
-                    clip: [nx * w, ny * w, render::depth_ndc(w) * w, w],
-                    uv: [0.0, 0.0],
-                    colour: vertex.colour.map(|channel| f32::from(channel) / 255.0),
-                    mode: SPRITE_TEXTURED,
-                    key: NEVER_MASKED,
-                });
-            }
-            if let Some(run) = sprites.run(&WHITE, first) {
-                sprites.debug.push((run, group[0].write));
-            }
-        }
-    }
+    sprites.push_debug(scene, render::depth_ndc);
     sprites
 }
 
-/// The palette texture of an indexed page: 256 entries per row, alpha set
-/// where a blending packet blends the entry. That is every entry of a row
-/// without a knock-out twin ([`Texture8::has_knockout_twin`]) and only the
-/// STP entries of one with it, whose twin paints the rest back opaque. Rows
-/// past the end are padded black (the software lookup's out-of-range
-/// colour).
+/// One corner of an RE 2 scene triangle (`marni.vert`'s input, 52 bytes).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MarniVertex {
+    /// The corner's clip position: its place on the frame and Marni's `sz`,
+    /// times `w`, its view Z.
+    pub clip: [f32; 4],
+    /// Normalised texture coordinates (`marni_scene::MarniSampling`).
+    pub uv: [f32; 2],
+    /// The shade, and a blending texel's alpha.
+    pub colour: [f32; 4],
+    /// `sampling | character << 2 | blend << 3 | twin << 4 | mix << 5 |
+    /// blended << 7 | half_pixel << 8 | row << 16` (`MARNI_*`).
+    pub packed: u32,
+    /// The CLUT row of each 128-column strip of the page, a byte each.
+    pub rows: u32,
+    /// The Direct3D texture: its first column, and its width `<< 12`.
+    pub surface: u32,
+}
+
+// SAFETY: a `repr(C)` run of `f32`/`u32` fields.
+unsafe impl Plain for MarniVertex {}
+
+/// `MarniVertex::packed` bits 0..2: an untextured packet.
+pub const MARNI_FLAT: u32 = 0;
+/// `MarniVertex::packed` bits 0..2: the page's nearest texel.
+pub const MARNI_NEAREST: u32 = 1;
+/// `MarniVertex::packed` bits 0..2: bilinear over the Direct3D texture.
+pub const MARNI_FILTERED: u32 = 2;
+/// `MarniVertex::packed` bit: a character's texture, whose STP black stays.
+pub const MARNI_CHARACTER: u32 = 1 << 2;
+/// `MarniVertex::packed` bit: the packet is semi-transparent.
+pub const MARNI_BLEND: u32 = 1 << 3;
+/// `MarniVertex::packed` bit: only the STP texels of a semi-transparent
+/// packet blend (the knock-out twin).
+pub const MARNI_TWIN: u32 = 1 << 4;
+/// `MarniVertex::packed` bits 5..7: the packet's [`PacketMix`].
+pub const MARNI_MIX_SHIFT: u32 = 5;
+/// `MarniVertex::packed` bit: blended by the texel's alpha.
+pub const MARNI_BLENDED: u32 = 1 << 7;
+/// `MarniVertex::packed` bit: half a device pixel right and down.
+pub const MARNI_HALF_PIXEL: u32 = 1 << 8;
+/// `MarniVertex::packed` bits 16..24: the packet's own CLUT row.
+pub const MARNI_ROW_SHIFT: u32 = 16;
+
+/// The pipeline a run of RE 2 scene triangles draws through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarniPass {
+    /// Depth written, nothing blended.
+    Opaque,
+    /// Blended over the frame by the texel's alpha, or added to it; no depth
+    /// written. Leaves out the texels the source-colour pass draws.
+    Blend,
+    /// The texels that mix by their own colour
+    /// ([`PacketMix::SourceColour`]), and no others; no depth written.
+    SourceColour,
+}
+
+/// One step of an RE 2 frame, in draw order.
+#[derive(Debug, Clone, Copy)]
+pub enum MarniStep<'a> {
+    /// `count` vertices of [`MarniFrame::vertices`] from `first`, sampling
+    /// the page of mesh `texture`.
+    Triangles {
+        texture: usize,
+        first: u32,
+        count: u32,
+        pass: MarniPass,
+    },
+    /// A run of [`MarniFrame::sprites`]' vertices, depth tested, and
+    /// written with `write`.
+    Sprite { run: SpriteRun<'a>, write: bool },
+    /// The frame drawn so far, copied back over itself by `count` of
+    /// [`MarniFrame::sprites`]' vertices from `first`, whose coordinates are
+    /// the frame's own, over everything and writing no depth.
+    Tear { first: u32, count: u32 },
+}
+
+/// An RE 2 frame for the GPU: the software renderer's own triangles and
+/// sprites in the order it paints them (`GameplayScene::marni`), depth
+/// tested at Marni's `sz`. `sprites` holds the sprite vertices, the
+/// background (`before`) and the debug triangles; nothing else of it is
+/// used.
+#[derive(Debug, Default)]
+pub struct MarniFrame<'a> {
+    pub vertices: Vec<MarniVertex>,
+    pub sprites: Sprites<'a>,
+    pub steps: Vec<MarniStep<'a>>,
+    /// Per mesh, the CLUT rows its triangles read, one bit each.
+    pub rows: Vec<u32>,
+}
+
+/// One triangle's three vertices.
+fn marni_vertices(triangle: &marni_scene::MarniTriangle) -> [MarniVertex; 3] {
+    let (mut packed, rows, surface) = match triangle.sampling {
+        marni_scene::MarniSampling::Flat => (MARNI_FLAT, 0, 0),
+        marni_scene::MarniSampling::Nearest => (MARNI_NEAREST, 0, 0),
+        marni_scene::MarniSampling::Filtered {
+            base,
+            width,
+            rows,
+            character,
+        } => (
+            MARNI_FILTERED | if character { MARNI_CHARACTER } else { 0 },
+            u32::from_le_bytes(rows),
+            base | width << 12,
+        ),
+    };
+    if triangle.blend {
+        packed |= MARNI_BLEND
+            | match triangle.mix {
+                PacketMix::Weighted => 0,
+                PacketMix::Add => 1,
+                PacketMix::AddQuarter => 2,
+                PacketMix::SourceColour => 3,
+            } << MARNI_MIX_SHIFT;
+    }
+    if triangle.twin {
+        packed |= MARNI_TWIN;
+    }
+    if triangle.blended {
+        packed |= MARNI_BLENDED;
+    }
+    if triangle.half_pixel {
+        packed |= MARNI_HALF_PIXEL;
+    }
+    packed |= (triangle.row.min(0xFF) as u32) << MARNI_ROW_SHIFT;
+    triangle.corners.map(|corner| {
+        let [nx, ny] = ndc(corner.position[0], corner.position[1]);
+        let w = corner.w;
+        MarniVertex {
+            clip: [nx * w, ny * w, corner.sz * w, w],
+            uv: corner.uv,
+            colour: [
+                corner.shade[0],
+                corner.shade[1],
+                corner.shade[2],
+                triangle.alpha,
+            ],
+            packed,
+            rows,
+            surface,
+        }
+    })
+}
+
+/// The passes an RE 2 scene triangle draws in.
+fn marni_passes(triangle: &marni_scene::MarniTriangle) -> &'static [MarniPass] {
+    let source_colour = triangle.blend && triangle.mix == PacketMix::SourceColour;
+    match (triangle.blended, source_colour, triangle.twin) {
+        (false, ..) => &[MarniPass::Opaque],
+        (true, false, _) => &[MarniPass::Blend],
+        // Every texel mixes by its own colour, or with the twin only the STP
+        // ones, the others blended as any keyed texel is.
+        (true, true, false) => &[MarniPass::SourceColour],
+        (true, true, true) => &[MarniPass::Blend, MarniPass::SourceColour],
+    }
+}
+
+/// Half a pixel of a `size` target right and down, in clip units: how far
+/// Marni's objects lie from their corners, as Direct3D's pixel centres are
+/// on whole coordinates (`render::MARNI_OFFSET`).
+pub fn half_pixel((width, height): (u32, u32)) -> [f32; 2] {
+    [1.0 / width.max(1) as f32, -1.0 / height.max(1) as f32]
+}
+
+/// Pack an RE 2 scene's draws for the GPU, whose target is `size`.
+pub(crate) fn marni_frame<'a>(
+    scene: &GameplayScene<'a>,
+    marni: &marni_scene::MarniScene<'a>,
+    size: (u32, u32),
+) -> MarniFrame<'a> {
+    let mut frame = MarniFrame {
+        rows: vec![0; scene.meshes.len()],
+        ..MarniFrame::default()
+    };
+    // The whole frame tears after its bodies ([`MarniStep::Tear`]).
+    frame.sprites.push_background(scene, 0);
+    let half = marni.half;
+    let half_pixel = half_pixel(size);
+    let sz = move |w: f32| render::marni_sz(half, w);
+    for draw in &marni.draws {
+        match draw {
+            marni_scene::MarniDraw::Triangle(triangle) => {
+                if let Some(rows) = frame.rows.get_mut(triangle.texture) {
+                    let mut read = |row: u32| *rows |= 1u32.checked_shl(row).unwrap_or(0);
+                    match triangle.sampling {
+                        marni_scene::MarniSampling::Flat => {}
+                        marni_scene::MarniSampling::Nearest => read(triangle.row as u32),
+                        marni_scene::MarniSampling::Filtered { rows, .. } => {
+                            rows.into_iter().for_each(|row| read(u32::from(row)));
+                        }
+                    }
+                }
+                let passes = marni_passes(triangle);
+                let first = frame.vertices.len() as u32;
+                // A run goes on while the texture and the pass do.
+                let joined = match frame.steps.last_mut() {
+                    Some(MarniStep::Triangles {
+                        texture,
+                        first: start,
+                        count,
+                        pass,
+                    }) if passes == [*pass]
+                        && *texture == triangle.texture
+                        && *start + *count == first =>
+                    {
+                        *count += 3;
+                        true
+                    }
+                    _ => false,
+                };
+                frame.vertices.extend(marni_vertices(triangle));
+                if !joined {
+                    frame
+                        .steps
+                        .extend(passes.iter().map(|&pass| MarniStep::Triangles {
+                            texture: triangle.texture,
+                            first,
+                            count: 3,
+                            pass,
+                        }));
+                }
+            }
+            marni_scene::MarniDraw::Shadow(poly) => {
+                if let Some(run) = frame
+                    .sprites
+                    .push_shadow(&[poly], half_pixel, sz, NEVER_MASKED)
+                {
+                    frame.steps.push(MarniStep::Sprite { run, write: false });
+                }
+            }
+            marni_scene::MarniDraw::Mask { quad, depth } => {
+                let Some(layer) = scene.mask_layer else {
+                    continue;
+                };
+                let first = frame.sprites.vertices.len();
+                let (sz, write) = depth.unwrap_or((0.0, false));
+                frame.sprites.push_mask(quad, sz);
+                if let Some(run) = frame.sprites.run(layer.page, first) {
+                    frame.steps.push(MarniStep::Sprite {
+                        run: SpriteRun {
+                            background: scene.background,
+                            ..run
+                        },
+                        write,
+                    });
+                }
+            }
+            marni_scene::MarniDraw::Effect { quad, depth } => {
+                let Some(layer) = scene.effect_layer else {
+                    continue;
+                };
+                // With no depth of its own it passes everywhere.
+                let (sz, write) = depth.unwrap_or((0.0, false));
+                if let Some(run) = frame.sprites.push_effect(layer, quad, sz, NEVER_MASKED) {
+                    frame.steps.push(MarniStep::Sprite { run, write });
+                }
+            }
+            marni_scene::MarniDraw::Tear(line) => {
+                let first = frame.sprites.vertices.len();
+                frame.sprites.push_tear(*line);
+                let count = frame.sprites.vertices.len() - first;
+                frame.steps.push(MarniStep::Tear {
+                    first: first as u32,
+                    count: count as u32,
+                });
+            }
+        }
+    }
+    frame.sprites.push_debug(scene, sz);
+    frame
+}
+
+/// [`palette_rgba`]'s alpha for an STP entry.
+pub const PALETTE_STP: u8 = 255;
+/// [`palette_rgba`]'s alpha for an entry without the STP bit that a blending
+/// packet blends all the same.
+pub const PALETTE_BLENDS: u8 = 160;
+
+/// The palette texture of an indexed page: 256 entries per row, alpha above
+/// a half where a blending packet blends the entry. That is every entry of a
+/// row without a knock-out twin ([`Texture8::has_knockout_twin`]) and only
+/// the STP entries of one with it, whose twin paints the rest back opaque.
+/// An STP entry's alpha is full ([`PALETTE_STP`]), any other blending one's
+/// [`PALETTE_BLENDS`], which RE 2's scene shader tells apart. Rows past the
+/// end are padded black (the software lookup's out-of-range colour).
 pub fn palette_rgba(texture: &Texture8) -> (u32, Vec<u8>) {
     let rows = texture
         .palettes
@@ -930,13 +1212,14 @@ pub fn palette_rgba(texture: &Texture8) -> (u32, Vec<u8>) {
     let mut rgba = vec![0u8; rows * crate::model::PALETTE_ROW_LEN * 4];
     for (index, entry) in texture.palettes.iter().enumerate() {
         let stp = texture.stp.get(index).copied().unwrap_or(false);
-        let blends = stp || !twins[index / crate::model::PALETTE_ROW_LEN];
-        rgba[index * 4..index * 4 + 4].copy_from_slice(&[
-            entry[0],
-            entry[1],
-            entry[2],
-            if blends { 255 } else { 0 },
-        ]);
+        let alpha = if stp {
+            PALETTE_STP
+        } else if twins[index / crate::model::PALETTE_ROW_LEN] {
+            0
+        } else {
+            PALETTE_BLENDS
+        };
+        rgba[index * 4..index * 4 + 4].copy_from_slice(&[entry[0], entry[1], entry[2], alpha]);
     }
     (rows as u32, rgba)
 }
@@ -1139,17 +1422,14 @@ mod tests {
             ambient: [0.0; 4],
             light_colour: [[0.0; 4]; 3],
             tint: [0.0; 4],
-            flags: [0b1_0000, DRAW_CULL | DRAW_NEAR_CLIP, 4, 4],
+            flags: [0b1_0000, DRAW_CULL, 4, 4],
             joints: [[0.0; 4]; MAX_JOINTS * 6],
         };
         let half = with_record_weight(uniforms, Some(0x80), 0b1101);
         assert_eq!(half.flags[0], 0b1_1101);
-        assert_eq!(
-            half.flags[1],
-            DRAW_CULL | DRAW_NEAR_CLIP | DRAW_RECORD | DRAW_RECORD_BLENDS
-        );
+        assert_eq!(half.flags[1], DRAW_CULL | DRAW_RECORD | DRAW_RECORD_BLENDS);
         let packets = with_record_weight(half, None, 0);
-        assert_eq!(packets.flags[1], DRAW_CULL | DRAW_NEAR_CLIP);
+        assert_eq!(packets.flags[1], DRAW_CULL);
         // Without per-joint weights the mesh's one weight draws everything.
         entity.joint_blend = false;
         entity.blend_weight = Some(0x33);
@@ -1476,24 +1756,18 @@ mod tests {
         let stored = stored_camera_matrix(camera.from, camera.look_at);
         let draw_matrix = mul_matrix0(&stored, &joint.r)
             .map(|row| row.map(|entry| f32::from(entry as i16) / 4096.0));
-        for space in [LightSpace::Camera, LightSpace::RoomObject, LightSpace::Part] {
+        for space in [LightSpace::Camera, LightSpace::RoomObject] {
             let uniforms = draw_uniforms(&camera, &entity, &light, space, None);
-            // RE2's meshes clip at `H / 2` (`render::clip_triangle_near`);
-            // RE1's drop a packet inside `2 * H`.
-            let re2 = space == LightSpace::Part;
-            assert_eq!(uniforms.flags[1] & DRAW_NEAR_CLIP != 0, re2);
-            assert_eq!(uniforms.projection[3], if re2 { 300.0 } else { 1200.0 });
+            // A packet inside `2 * H` is dropped.
+            assert_eq!(uniforms.projection[3], 1200.0);
             for normal in [[0i16, -4096, 0], [2896, 0, 2896], [-1000, 3000, -2000]] {
-                let reference = match space {
-                    LightSpace::Part => render::re2_vertex_shade(&joint.r, normal, &light),
-                    _ => render::reference_vertex_shade(
-                        &stored,
-                        &draw_matrix,
-                        normal,
-                        &light,
-                        (space == LightSpace::RoomObject).then_some(&joint.r),
-                    ),
-                };
+                let reference = render::reference_vertex_shade(
+                    &stored,
+                    &draw_matrix,
+                    normal,
+                    &light,
+                    (space == LightSpace::RoomObject).then_some(&joint.r),
+                );
                 let n = [
                     f32::from(normal[0]),
                     -f32::from(normal[1]),
@@ -1627,69 +1901,302 @@ mod tests {
         );
     }
 
-    /// A part lit from its own place (`OwnLight`) gets its own light
-    /// directions, and the others keep the body's.
+    /// An RE 2 scene triangle for the packing tests: on mesh `texture`,
+    /// `sampling` its texels, `blended` or opaque.
+    fn marni_triangle(
+        texture: usize,
+        sampling: marni_scene::MarniSampling,
+        blended: bool,
+    ) -> marni_scene::MarniTriangle {
+        marni_scene::MarniTriangle {
+            corners: [[160.0, 120.0], [320.0, 120.0], [160.0, 0.0]].map(|position| {
+                marni_scene::MarniCorner {
+                    position,
+                    sz: 0.5,
+                    w: 200.0,
+                    uv: [0.25, 0.75],
+                    shade: [1.0, 0.5, 0.25],
+                }
+            }),
+            texture,
+            row: 5,
+            sampling,
+            blend: false,
+            alpha: 1.0,
+            twin: false,
+            mix: PacketMix::Weighted,
+            blended,
+            half_pixel: true,
+        }
+    }
+
+    /// A scene of no meshes or sprites, for [`marni_frame`]'s own sprites.
+    fn empty_scene<'a>(camera: &'a Camera, lighting: &'a Lighting) -> GameplayScene<'a> {
+        GameplayScene {
+            background: None,
+            origin: [0, 0],
+            torn_line: 0,
+            colour: [0x80; 3],
+            meshes: &[],
+            shadows: &[],
+            ribbon: (&[], 0),
+            camera,
+            lighting,
+            mask_layer: None,
+            effect_layer: None,
+            mirror_from: 0,
+            mirror: None,
+            debug: &[],
+        }
+    }
+
     #[test]
-    fn a_part_lit_from_its_own_place_has_its_own_light_directions() {
-        let tmd = Tmd {
-            objects: vec![TmdObject::default(), TmdObject::default()],
+    fn an_re2_triangles_vertices_carry_its_place_and_its_texture_stage() {
+        let filtered = marni_scene::MarniSampling::Filtered {
+            base: 128,
+            width: 256,
+            rows: [0, 1, 2, 3],
+            character: true,
         };
-        let texture = Texture8 {
-            width: 1,
-            height: 1,
-            indices: vec![0],
-            palettes: vec![],
-            stp: vec![],
+        let triangle = marni_scene::MarniTriangle {
+            blend: true,
+            alpha: 0.5,
+            twin: true,
+            mix: PacketMix::SourceColour,
+            ..marni_triangle(0, filtered, true)
         };
-        let mut away = identity();
-        away.t = [4000, 0, 0];
-        let joints = [identity(), away];
-        let mut lighting = Lighting {
+        let vertices = marni_vertices(&triangle);
+        // The frame's centre is the origin of clip space; `sz` and the
+        // place are times the view Z, which is `w`.
+        assert_eq!(vertices[0].clip, [0.0, 0.0, 100.0, 200.0]);
+        assert_eq!(vertices[1].clip, [200.0, 0.0, 100.0, 200.0]);
+        assert_eq!(vertices[2].clip, [0.0, 200.0, 100.0, 200.0]);
+        for vertex in vertices {
+            assert_eq!(vertex.uv, [0.25, 0.75]);
+            assert_eq!(vertex.colour, [1.0, 0.5, 0.25, 0.5]);
+            assert_eq!(
+                vertex.packed,
+                MARNI_FILTERED
+                    | MARNI_CHARACTER
+                    | MARNI_BLEND
+                    | MARNI_TWIN
+                    | 3 << MARNI_MIX_SHIFT
+                    | MARNI_BLENDED
+                    | MARNI_HALF_PIXEL
+                    | 5 << MARNI_ROW_SHIFT
+            );
+            assert_eq!(vertex.rows, 0x0302_0100);
+            assert_eq!(vertex.surface, 128 | 256 << 12);
+        }
+        // An opaque, untextured one carries none of it.
+        let flat = marni_triangle(0, marni_scene::MarniSampling::Flat, false);
+        let vertex = marni_vertices(&marni_scene::MarniTriangle {
+            half_pixel: false,
+            ..flat
+        })[0];
+        assert_eq!(vertex.packed, MARNI_FLAT | 5 << MARNI_ROW_SHIFT);
+        assert_eq!((vertex.rows, vertex.surface), (0, 0));
+    }
+
+    #[test]
+    fn an_re2_frames_triangles_run_while_their_texture_and_pass_do() {
+        let filtered = marni_scene::MarniSampling::Filtered {
+            base: 0,
+            width: 128,
+            rows: [2; 4],
+            character: false,
+        };
+        let nearest = marni_scene::MarniSampling::Nearest;
+        let source_colour = |twin| marni_scene::MarniTriangle {
+            blend: true,
+            twin,
+            mix: PacketMix::SourceColour,
+            ..marni_triangle(1, nearest, true)
+        };
+        let marni = marni_scene::MarniScene {
+            half: 100.0,
+            draws: [
+                marni_triangle(0, filtered, false),
+                marni_triangle(0, filtered, false),
+                marni_triangle(1, nearest, false),
+                marni_triangle(1, nearest, true),
+                // With a knock-out twin its other texels blend as any keyed
+                // texel: both passes, on its own.
+                source_colour(true),
+                source_colour(false),
+                source_colour(false),
+            ]
+            .map(marni_scene::MarniDraw::Triangle)
+            .to_vec(),
+        };
+        let camera = Camera::from_points([0, 0, -5000], [0, 0, 0], 500);
+        let lighting = Lighting {
             ambient: [0; 3],
             lights: Default::default(),
         };
-        lighting.lights[0] = crate::state::Light {
-            pos: [1000, -2000, 0],
-            color: [100; 3],
-            radius: 9000,
-            re2_gain: Some(1),
-            ..Default::default()
+        let frame = marni_frame(&empty_scene(&camera, &lighting), &marni, (320, 240));
+        assert_eq!(frame.vertices.len(), 21);
+        let steps: Vec<_> = frame
+            .steps
+            .iter()
+            .map(|step| match *step {
+                MarniStep::Triangles {
+                    texture,
+                    first,
+                    count,
+                    pass,
+                } => (texture, first, count, pass),
+                other => panic!("only triangles were listed: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            steps,
+            [
+                (0, 0, 6, MarniPass::Opaque),
+                (1, 6, 3, MarniPass::Opaque),
+                (1, 9, 3, MarniPass::Blend),
+                (1, 12, 3, MarniPass::Blend),
+                (1, 12, 9, MarniPass::SourceColour),
+            ]
+        );
+        // No mesh is listed, so no rows are kept.
+        assert!(frame.rows.is_empty());
+    }
+
+    #[test]
+    fn an_re2_frames_sprites_are_tested_at_their_own_sz() {
+        let page = Image {
+            width: 2,
+            height: 2,
+            rgba: vec![255; 16],
         };
-        let mut entity = EntityMesh {
-            mesh: &tmd,
-            texture: &texture,
-            joints: &joints,
+        let pages = [Some(&page)];
+        let quad = |op, z| render::EffectQuad {
+            key: 500,
+            page: 0,
+            uv: [0; 4],
+            source: [2, 2],
+            pos: [0, 0],
+            size: [4, 4],
+            corners: None,
             tint: [255; 3],
-            blend_weight: None,
-            joint_blend: false,
-            hidden_joints: 0,
-            light_pos: None,
-            per_joint_light: false,
-            own_light: None,
-            light_rotation: None,
-            fixed_light: None,
-            joint_colours: crate::render::NO_JOINT_COLOURS,
-            hd_name: None,
-            marni: None,
-            nearest: false,
-            complex_object: None,
-            view_z_shift: 0,
+            blend: 0,
+            sheet: [0, 256],
+            op,
+            mirror: [false; 2],
+            z,
+        };
+        let layer = render::EffectLayer {
+            pages: &pages,
+            hd: &[],
+            quads: &[],
         };
         let camera = Camera::from_points([0, 0, -5000], [0, 0, 0], 500);
-        let light = lighting.latched([0; 3]);
-        let sources = |entity: &EntityMesh<'_>| {
-            let uniforms = draw_uniforms(&camera, entity, &light, LightSpace::Part, None);
-            [0, 1].map(|joint| uniforms.joints[joint * 6 + 3])
+        let lighting = Lighting {
+            ambient: [0; 3],
+            lights: Default::default(),
         };
-        let with_body = sources(&entity);
-        assert_eq!(with_body[0], with_body[1]);
-        entity.own_light = Some(crate::render::OwnLight {
-            joints: 1 << 1,
-            lighting,
-        });
-        let own = sources(&entity);
-        assert_eq!(own[0], with_body[0]);
-        assert_ne!(own[1], with_body[1]);
+        let scene = GameplayScene {
+            effect_layer: Some(&layer),
+            ..empty_scene(&camera, &lighting)
+        };
+        let marni = marni_scene::MarniScene {
+            half: 100.0,
+            draws: vec![
+                marni_scene::MarniDraw::Effect {
+                    quad: quad(render::EffectBlend::Normal, Some(200)),
+                    depth: Some((0.5, true)),
+                },
+                marni_scene::MarniDraw::Effect {
+                    quad: quad(render::EffectBlend::Add, Some(400)),
+                    depth: Some((0.75, false)),
+                },
+                marni_scene::MarniDraw::Effect {
+                    quad: quad(render::EffectBlend::Normal, None),
+                    depth: None,
+                },
+            ],
+        };
+        let frame = marni_frame(&scene, &marni, (320, 240));
+        let steps: Vec<_> = frame
+            .steps
+            .iter()
+            .map(|step| match *step {
+                MarniStep::Sprite { run, write } => {
+                    let depth = frame.sprites.vertices[run.first as usize].clip[2];
+                    (run.first, run.count, run.op, write, depth)
+                }
+                other => panic!("only sprites were listed: {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            steps,
+            [
+                (0, 6, render::EffectBlend::Normal, true, 0.5),
+                (6, 6, render::EffectBlend::Add, false, 0.75),
+                // With no depth of its own it passes everywhere.
+                (12, 6, render::EffectBlend::Normal, false, 0.0),
+            ]
+        );
+        // No mask's key hides an RE 2 sprite.
+        assert!(
+            frame
+                .sprites
+                .vertices
+                .iter()
+                .all(|vertex| vertex.key == NEVER_MASKED)
+        );
+    }
+
+    /// A shadow's corners take `sz` of their own view Zs (`0x407D21`), not the
+    /// shadow's centre's, and lie half a pixel of the target on, as the models
+    /// do; the frame's order is the list's.
+    #[test]
+    fn an_re2_shadows_corners_are_tested_at_their_own_sz() {
+        let page = Image {
+            width: 1,
+            height: 1,
+            rgba: vec![255; 4],
+        };
+        let corner = |x: f32, w: f32| crate::raster::GlVertex {
+            x,
+            y: 120.0,
+            depth: 0.0,
+            w,
+            u: 0.0,
+            v: 0.0,
+            color: [0.0; 4],
+        };
+        let camera = Camera::from_set_view([0; 3], [0, 0, 100], 0xD0);
+        let lighting = Lighting {
+            ambient: [0; 3],
+            lights: [crate::state::Light::default(); 3],
+        };
+        let marni = marni_scene::MarniScene {
+            half: 100.0,
+            draws: vec![marni_scene::MarniDraw::Shadow(render::ShadowPoly {
+                key: 300,
+                queue_key: 0.0,
+                triangles: vec![[
+                    corner(160.0, 200.0),
+                    corner(160.0, 400.0),
+                    corner(0.0, 100.0),
+                ]],
+                texture: &page,
+            })],
+        };
+        let frame = marni_frame(&empty_scene(&camera, &lighting), &marni, (640, 480));
+        let depths = frame.sprites.vertices.iter().map(|v| v.clip[2] / v.clip[3]);
+        assert_eq!(depths.collect::<Vec<_>>(), [0.5, 0.75, 0.0]);
+        let clip = frame.sprites.vertices[0].clip;
+        assert_eq!(
+            [clip[0] / clip[3], clip[1] / clip[3]],
+            [1.0 / 640.0, -1.0 / 480.0]
+        );
+        assert!(matches!(
+            frame.steps[..],
+            [MarniStep::Sprite { write: false, .. }]
+        ));
     }
 
     #[test]
@@ -1719,8 +2226,16 @@ mod tests {
             &rgba[..12],
             &[10, 20, 30, 0, 40, 50, 60, 0, 10, 20, 30, 255]
         );
+        // Without a twin every entry blends, and the STP one says so.
         let row1 = 256 * 4;
-        assert!(rgba[row1..].chunks(4).all(|entry| entry[3] == 255));
+        for (index, entry) in rgba[row1..].chunks(4).enumerate() {
+            let alpha = if index == 1 {
+                PALETTE_STP
+            } else {
+                PALETTE_BLENDS
+            };
+            assert_eq!(entry[3], alpha, "entry {index}");
+        }
     }
 
     #[test]
@@ -1733,29 +2248,17 @@ mod tests {
         );
         assert_eq!(pass_range(None, MeshPass::Opaque, 6, 9), (0, 9));
         assert_eq!(pass_range(None, MeshPass::Blend, 6, 9), (6, 3));
-        assert_eq!(pass_range(None, MeshPass::Additive, 6, 9), (6, 3));
         assert_eq!(pass_range(Some(0x80), MeshPass::Blend, 6, 9), (0, 9));
         assert_eq!(pass_range(Some(0), MeshPass::Blend, 6, 9), (0, 0));
     }
 
-    /// Every opaque pass first, then each draw's blending passes together,
-    /// farthest first: a farther water mesh can't blend over a nearer
-    /// half-blended one.
+    /// Every opaque pass first, then the blending ones, farthest first.
     #[test]
-    fn a_draws_blending_passes_go_together_farthest_first() {
-        use MeshPass::{Additive, Blend, Opaque, SourceColour};
+    fn the_blending_passes_go_last_farthest_first() {
+        use MeshPass::{Blend, Opaque};
         assert_eq!(
             pass_order(&[100.0, 300.0]),
-            [
-                (Opaque, 0),
-                (Opaque, 1),
-                (Blend, 1),
-                (Additive, 1),
-                (SourceColour, 1),
-                (Blend, 0),
-                (Additive, 0),
-                (SourceColour, 0),
-            ]
+            [(Opaque, 0), (Opaque, 1), (Blend, 1), (Blend, 0),]
         );
     }
 }
