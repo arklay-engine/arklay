@@ -34,10 +34,10 @@ input_drop_early = true
 ticks = 4310
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,fgstat,fgitem,fgcom,om0,om1,om2,zm0,zm1,zm2,zm3"
 frames = [360, 4309]
-# the doors' frames count only in the whole run's mean: 10C's stairs door (type 4) is the first; 0.82 measured
-frame_max_mean = 0.95
-# each room on its own, from its hand back to its door's press: 208, 207, 10C, 114; measured 0.16, 0.14, 0.53 (the jewel's question and item view included) and 0.11
-frame_windows = [[360, 534, 0.25], [875, 1025, 0.25], [1236, 3877, 0.6], [4220, 4309, 0.2]]
+# the doors' frames count only in the whole run's mean: 10C's stairs door (type 4) is the first; 0.05 measured
+frame_max_mean = 0.15
+# each room on its own, from its hand back to its door's press: 208, 207, 10C, 114; measured 0.05, 0.05, 0.05 (the jewel's question and item view included) and 0.02
+frame_windows = [[360, 534, 0.15], [875, 1025, 0.15], [1236, 3877, 0.15], [4220, 4309, 0.1]]
 expect = "match"
 record = "--start claire --warp 208:-19956:0:-19363:149:1 --flag 8:141 --flag 6:71 --flag 6:72 --flag 6:115 --flag 6:116 --life 119 --give 0:3:6 --give 2:0x14:20 --give 3:0x1E:3"
 
@@ -55,10 +55,10 @@ input_drop_early = true
 ticks = 2850
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,msg,hk,om0,om1,om2,scene,fl,esp,fgscn,fgstat,fgitem,fgroom,fgcom,om3,om7,om8,om9,zm0"
 frames = [360, 2849]
-# 0.71 measured; 115's frames 1342 to 1345 keep the desk's close-up as the original's do (`cut_chg` with bit 7, oracle/re2-deviations.md, "The frames of a cut")
-frame_max_mean = 0.8
-# 114 from the warp to the door's press, then 115 from the hand back to the medal's question, from there to door 0's press (the medal's and the rounds' windows), and the exit scene; measured 0.16, 0.21, 0.67 and 0.25
-frame_windows = [[360, 435, 0.25], [777, 1341, 0.3], [1342, 2424, 0.75], [2425, 2849, 0.35]]
+# 0.04 measured; 115's frames 1342 to 1345 keep the desk's close-up as the original's do (`cut_chg` with bit 7, oracle/re2-deviations.md, "The frames of a cut")
+frame_max_mean = 0.1
+# 114 from the warp to the door's press, then 115 from the hand back to the medal's question, from there to door 0's press (the medal's and the rounds' windows), and the exit scene; measured 0.02, 0.01, 0.04 and 0.06
+frame_windows = [[360, 435, 0.1], [777, 1341, 0.1], [1342, 2424, 0.1], [2425, 2849, 0.15]]
 expect = "match"
 ignore = [
   # the load, as in claire_a_208_114: the original lists 114's objects (none) until 115's are set up, 90 ticks in

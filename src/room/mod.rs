@@ -290,9 +290,10 @@ impl Loaded {
             state.rbj_banks = crate::rdt2::shared_rbj_banks(&data);
             state.omodel_slot_count = source::RE2_OBJECT_SLOTS;
             state.re2_object_count = data.get(2).copied().unwrap_or(0);
+            let origin = pack.room_origins().of(id);
             state.object_models = crate::rdt2::object_models(&data)
                 .into_iter()
-                .filter_map(|(slot, tim, md1)| source::re2_object(slot, tim, md1).ok())
+                .filter_map(|(slot, tim, md1)| source::re2_object(origin, slot, tim, md1).ok())
                 .collect();
             return Ok(Self {
                 id,

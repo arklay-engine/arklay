@@ -11,8 +11,8 @@ input_drop_early = true
 ticks = 2600
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,zm0,zm1"
 frames = [825, 2599]
-# 0.33 measured: the doors' frames count only in the whole run's mean (204's door 2 and 203's door 0 are about 1 at worst)
-frame_max_mean = 0.47
+# 0.06 measured: the doors' frames count only in the whole run's mean
+frame_max_mean = 0.15
 # each room on its own, from its hand back to its door's press: 201, 204 (the licker and the Spade Key), 203, and 204 from its hand back
 frame_windows = [[825, 948, 0.10], [1291, 1839, 0.12], [2177, 2207, 0.08], [2550, 2599, 0.09]]
 expect = "match"
@@ -101,10 +101,10 @@ input_drop_early = true
 ticks = 3780
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,hk,om0,om1,om2,fgstat,fgitem,fgroom,fgcom,fgkey,zm0,zm1,zm2,zm3"
 frames = [360, 3779]
-frame_max_mean = 1.2
+frame_max_mean = 0.15
 # The two doors' loads are left out: 106's door 1 (1258) and 107's door 1 (2562).
-# From 2911 Leon is at the masks osp.bin moves: 0.10 measured, 0.16 without its offsets.
-frame_windows = [[2911, 2923, 0.13], [360, 1257, 0.55], [1600, 2561, 0.4], [2772, 3779, 1.25]]
+# From 2911 Leon is at the masks osp.bin moves.
+frame_windows = [[2911, 2923, 0.1], [360, 1257, 0.1], [1600, 2561, 0.1], [2772, 3779, 0.15]]
 expect = "match"
 record = "--warp 106:-17416:0:-559:1888:1 --flag 6:61 --flag 6:71 --flag 6:72 --flag 6:78 --flag 6:81 --flag 6:115 --flag 6:116 --flag 4:3 --flag 4:5 --flag 4:6 --flag 4:7 --flag 4:10 --flag 4:15 --flag 4:26 --flag 4:27 --flag 4:33 --flag 4:38 --flag 4:39 --flag 4:46 --flag 4:47 --flag 4:48 --flag 4:49 --flag 4:70 --flag 4:72 --flag 4:85 --flag 4:86 --flag 4:102 --flag 4:129 --flag 4:135 --flag 4:152 --flag 8:3 --flag 8:5 --flag 8:20 --flag 8:32 --flag 8:93 --flag 8:104 --flag 8:141 --flag 8:152 --flag 8:154 --flag 8:195 --flag 31:5 --flag 31:9 --flag 31:17 --flag 31:27 --life 84 --give 0:2:16 --give 2:0x14:2 --give 3:0x1E:3 --give 4:0x33:1"
 

@@ -124,8 +124,8 @@ expect = "match"
 requires = ["cam == 4", "zm0.r1 == 2", "p.hp < 0", "zm0.r1 == 18"]
 frames = [344, 1999]
 frame_stride = 8
-# 0.90 measured (#1078)
-frame_max_mean = 1.0
+# 0.07 measured
+frame_max_mean = 0.15
 record = "--warp 10E:-24200:0:-25000:2048:0 --flag 1:1 --flag 8:106 --life 200"
 
 # Room 20D in scenario B before its wall has come down (4:78 clear), with the gas on (4:84): he hangs outside the wall

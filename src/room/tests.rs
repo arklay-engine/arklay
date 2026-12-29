@@ -945,13 +945,73 @@ fn an_re2_rooms_extra_mode_bank_survives_the_xml() {
 fn an_re2_objects_texels_are_eight_times_the_level_plus_seven() {
     // Entry `i` of the CLUT is BGR555 `i`.
     let tim = crate::emd2::tests::tim(4, 1, 1, |x, _| x as u8);
-    let object = source::re2_object(0, &tim, &crate::emd2::tests::md1()).unwrap();
+    let id = RoomId::parse("1000").unwrap();
+    let object = source::re2_object(id, 0, &tim, &crate::emd2::tests::md1()).unwrap();
     assert_eq!(object.texture.palette(0, 0), [0, 0, 0, 255]);
     assert_eq!(object.texture.palette(0, 1), [15, 0, 0, 255]);
     assert_eq!(object.texture.palette(0, 0x21), [15, 15, 0, 255]);
     assert_eq!(object.texture.palette(0, 0x1F), [255, 0, 0, 255]);
     let character = crate::tim::decode_8bpp(&tim).unwrap();
     assert_eq!(character.palette(0, 1), [8, 0, 0, 255]);
+}
+
+/// `ObjTexture_set_tmd` splits one object of room 301's and one of 40C's.
+#[test]
+fn two_re2_rooms_have_an_object_split() {
+    let tim = crate::emd2::tests::tim(4, 1, 1, |x, _| x as u8);
+    let md1 = crate::emd2::tests::md1();
+    let prims = |room: &str, slot| {
+        let id = RoomId::parse(room).unwrap();
+        let object = source::re2_object(id, slot, &tim, &md1).unwrap();
+        object.model.objects[0].prims.len()
+    };
+    let whole = prims("1000", 0);
+    for (room, slot, split) in [
+        ("3010", 0, true),
+        ("3011", 0, true),
+        ("3010", 1, false),
+        ("2010", 0, false),
+        ("40C0", 1, true),
+        ("30C0", 1, false),
+    ] {
+        let times = if split { 8 } else { 1 };
+        assert_eq!(prims(room, slot), whole * times, "{room} {slot}");
+    }
+}
+
+/// A room made from 301 has the object split too, from its files and from a
+/// raw RDT.
+#[test]
+fn a_room_made_from_301_has_its_object_split() {
+    let id = RoomId::parse("1000").unwrap();
+    let mut data = crate::rdt2::tests::sample();
+    // One object: the table's offset is the RDT's eleventh.
+    let table = data.len() as u32;
+    let tim = crate::emd2::tests::tim(4, 1, 1, |x, _| x as u8);
+    data[2] = 1;
+    data[48..52].copy_from_slice(&table.to_le_bytes());
+    for at in [table + 8, table + 8 + tim.len() as u32] {
+        data.extend(at.to_le_bytes());
+    }
+    data.extend(tim);
+    data.extend(crate::emd2::tests::md1());
+    let mut counts = Vec::new();
+    for root in ["<room ", r#"<room origin="301" "#] {
+        let mut entries = convert_rdt2(&data, id, Vec::new()).unwrap();
+        for (path, file) in &mut entries {
+            if path.ends_with("room.xml") {
+                let text = String::from_utf8(std::mem::take(file)).unwrap();
+                *file = text.replacen("<room ", root, 1).into_bytes();
+            }
+        }
+        let pack = pack_of(entries);
+        let raw = Loaded::from_rdt(&pack, id, data.clone()).unwrap();
+        let [files, raw] = [load(&pack, id).unwrap(), raw]
+            .map(|loaded| loaded.state.object_models[0].model.objects[0].prims.len());
+        assert_eq!(files, raw);
+        counts.push(files);
+    }
+    assert_eq!(counts[1], counts[0] * 8);
 }
 
 /// Rooms 30D0 and 6120 count object slots past their last model: the XML

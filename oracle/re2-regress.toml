@@ -772,7 +772,7 @@ setup_script = "route_100_200.lua"
 input = "route_100_200.txt"
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,scene,fgscn,fgroom"
 frames = [0, 7399]
-frame_max_mean = 0.8
+frame_max_mean = 0.15
 expect = "match"
 record = "--no-enemies --keep-enemy-in 101:0 --flag 4:135"
 
@@ -907,7 +907,7 @@ setup_script = "route_100_200_fight.lua"
 input = "route_100_200_fight.txt"
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,fgroom"
 frames = [0, 9599]
-frame_max_mean = 0.75
+frame_max_mean = 0.1
 
 # The title from boot (oracle/re2.md, "The title"): the original reaches `Title_init` on tick 189, which is arklay's
 # tick 0 of `--ui title`.

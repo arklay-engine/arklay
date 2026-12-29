@@ -9,5 +9,5 @@ input = "route_200_computer.txt"
 voice_from_ref = true
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,fgscn,fgroom"
 frames = [0, 13899]
-frame_max_mean = 0.8
+frame_max_mean = 0.15
 expect = "match"
