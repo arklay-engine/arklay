@@ -179,18 +179,16 @@ pub fn turn_cells(object: &mut TmdObject, turned: &mut u128, hidden: u128) {
     *turned = hidden;
 }
 
-/// Whether any cell of the surface faces `camera`, at `world` in the room
-/// (`Mizu_ck_visible`, 0x43EC30). `Mizu_trans` leaves the whole of one that
-/// faces away, seen from below, as it was and undrawn: its hidden cells,
-/// turned over, would be the ones to show.
+/// Whether any cell of the surface faces `camera`, drawn at `world` in the
+/// room (`Mizu_ck_visible`, 0x43EC30): whether its first three corners turn
+/// the right way on the screen, wherever they are. `Mizu_trans` leaves the
+/// whole of one that faces away, as it does from below, as it was and
+/// undrawn: its hidden cells, turned over, would be the ones to show.
 pub fn faces(asset: &ObjectAsset, world: &Mat4x3, camera: &Camera) -> bool {
     let Some(object) = asset.model.objects.first() else {
         return false;
     };
-    let view = camera.set_view().comp(&crate::player2::Matrix {
-        m: world.r.map(|row| row.map(|entry| entry as i16)),
-        t: world.t,
-    });
+    let view = (camera.set_view()).comp(&crate::player2::Matrix::of_drawn(world));
     let own = object.prims.len() - asset.divided_cells.len() * PIECES.len() * 2;
     let mut quads = object.prims[..own].iter().step_by(2).enumerate();
     quads.any(|(cell, prim)| {
@@ -201,7 +199,7 @@ pub fn faces(asset: &ObjectAsset, world: &Mat4x3, camera: &Camera) -> bool {
         });
         let turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
         // The model's own quad, before [`turn_cells`] turned it.
-        let turned = asset.turned_cells >> cell & 1 != 0;
+        let turned = asset.turned_cells.checked_shr(cell as u32).unwrap_or(0) & 1 != 0;
         if turned { turn < 0 } else { turn > 0 }
     })
 }
@@ -468,6 +466,22 @@ mod tests {
             );
             assert!(faces(&asset, &world, &camera(-5000)), "{hidden:b}");
             assert!(!faces(&asset, &world, &camera(3000)), "{hidden:b}");
+            // One whose far end is up shows its face to an eye a little
+            // under it, and one whose far end is down hides it from one a
+            // little over it.
+            for (angle, drawn) in [(0x100, true), (-0x100, false)] {
+                let tilted = crate::player2::Matrix {
+                    m: crate::player2::rot_matrix([angle, 0, 0]),
+                    t: world.t,
+                };
+                for y in [-600, 600] {
+                    assert_eq!(
+                        faces(&asset, &tilted.drawn(), &camera(y)),
+                        drawn,
+                        "{angle} {y}"
+                    );
+                }
+            }
         }
     }
 

@@ -28730,7 +28730,7 @@ fn render_frame_on(
         game.entities[0].angle,
         game.is_re2_room,
     );
-    // `Mizu_trans` draws nothing of a surface seen from below.
+    // `Mizu_trans` draws nothing of a surface that faces away.
     visible.retain(|(asset, record, world, _)| {
         !game.is_re2_room
             || record.id != objects::WATER_OBJECT
@@ -31539,6 +31539,7 @@ mod tests {
             record.kind = 10;
             record.pos = [0, 0, 100];
             record.world.t = record.pos;
+            record.world.r = crate::anim::IDENTITY_MATRIX;
         }
         // The last has moved the live cut and kept the first on screen.
         for (live, kept, turned) in [(0, None, 0), (1, None, 1), (0, None, 0), (1, Some(0), 0)] {
@@ -31591,20 +31592,22 @@ mod tests {
         }
         (room.stage, room.room) = (0, 0);
         // From below nothing of it is drawn, so its cells stay as they were
-        // and none is divided.
-        let above = std::mem::take(&mut room.cuts);
-        room.cuts = (above.iter().cloned())
-            .map(|cut| crate::state::Cut {
-                pos: [900, 3000, 5000],
-                ..cut
-            })
-            .collect();
-        let before = room.object_models[0].turned_cells;
-        on_screen_cut(&mut room, &mut game, |room, _| {
-            let asset = &room.object_models[0];
-            assert!(asset.divided_cells.is_empty() && asset.turned_cells == before);
-        });
-        room.cuts = above;
+        // and none is divided, where from above the player's is.
+        room.current_cut = 0;
+        let cuts = room.cuts.clone();
+        for (y, divided) in [(3000, vec![]), (-3000, vec![0])] {
+            room.cuts[0].pos = [900, y, -3000];
+            room.cuts[0].look_at = [900, 0, 2000];
+            game.re2.water_div.left = 1;
+            let before = room.object_models[0].turned_cells;
+            on_screen_cut(&mut room, &mut game, |room, _| {
+                let asset = &room.object_models[0];
+                assert_eq!(asset.divided_cells, divided, "{y}");
+                assert!(!divided.is_empty() || asset.turned_cells == before);
+            });
+        }
+        room.cuts = cuts;
+        room.current_cut = 1;
         // A game over that shows everything has every cell.
         game.re2.water_div.left = 0;
         room.die_view = true;
