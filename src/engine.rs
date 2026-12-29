@@ -27817,7 +27817,12 @@ fn render_frame_on(
     if let Some(joints) = player_joints.as_mut() {
         if game.is_re2_room {
             joints.extend(game.re2.player.hair.worlds());
-            if game.re2.pl_id == crate::game::pl_change2::ADA {
+            if game.re2.pl_id == crate::game::pl_change2::ADA
+                && assets.is_some_and(|assets| {
+                    let own = assets.emd.mesh.objects.len() - assets.re2_weapon_parts;
+                    own > crate::player2::PENDANT_PART
+                })
+            {
                 crate::hair2::hang_pendant(joints, crate::player2::PENDANT_PART);
             }
         }
@@ -29712,9 +29717,8 @@ fn load_re2_player_with(
         let parts = plw.mesh.objects.len().saturating_sub(1);
         let (mut emd, emw) =
             crate::emd2::player_banks(&pld, &plw).context("the weapon has no locomotion clips")?;
-        if bloodied && let Some(body) = emd.mesh.objects.first_mut() {
-            body.texture_move(2, &emd.texture)
-                .map_err(anyhow::Error::msg)?;
+        if bloodied {
+            crate::game::pl_change2::bloody(&mut emd);
         }
         Ok((emd, emw, parts))
     });
@@ -30778,6 +30782,28 @@ mod tests {
             run_re2_init(Some(&mut vm), &Default::default(), &mut game, again);
             assert_eq!(game.re2.colour_changes.len(), 1);
             assert_eq!(game.re2.colour_palettes, [3, 3, 0]);
+        }
+    }
+
+    /// Each load's `Pl_init` takes Ada's pendant off or puts it on, by the flag
+    /// as it is then.
+    #[test]
+    fn a_load_decides_whether_ada_wears_her_pendant() {
+        let scripts = crate::scd2::akscr::compile(
+            "#version 1\n#game re2\nproc init_00 { evt_end(0); }\nproc main_00 { evt_end(0); }",
+        )
+        .unwrap();
+        let mut vm = crate::scd2::vm::Vm::new(&scripts);
+        let mut game = game::GameState::default();
+        game.re2.pl_id = crate::game::pl_change2::ADA;
+        game.re2.vars[crate::game::pl_change2::VAR_NEXT_PLD] =
+            u16::from(crate::game::pl_change2::ADA);
+        let pendant = 1 << crate::player2::PENDANT_PART;
+        for worn in [0, 1, 0] {
+            game.re2
+                .set_flag(crate::scd2::host::SCENARIO_BANK, 0x50, worn);
+            run_re2_init(Some(&mut vm), &Default::default(), &mut game, false);
+            assert_eq!(game.re2.player.hidden_parts & pendant == 0, worn == 1);
         }
     }
 
@@ -35825,6 +35851,56 @@ mod tests {
         session.game.is_re2_room = true;
         session.game.message_flags |= START_MESSAGE_BITS;
         session
+    }
+
+    /// A player whose shirt `Player_set` changed is loaded again, though the
+    /// character and the weapon are the same.
+    #[test]
+    fn a_change_of_shirt_loads_the_player_again() {
+        let dir = TempDir::new();
+        let (pack, a) = re2_config_pack(&dir);
+        let mut session = re2_config_session(&pack, a);
+        session.loaded.player_assets = Some(PlayerAssets {
+            re2_weapon: Some(session.game.equipped_weapon_id),
+            re2_character: 0,
+            re2_bloodied: false,
+            ..synthetic_player_assets()
+        });
+        let mut wears = |bloodied: bool| {
+            session.game.re2.pl_id = 0;
+            session.game.re2.bloodied = bloodied;
+            // The pack has no `pld`: the load is asked for and keeps the body.
+            session.sync_re2_player(&pack);
+            session.loaded.player_assets.as_ref().unwrap().re2_bloodied
+        };
+        assert!(!wears(false));
+        assert!(wears(true));
+        assert!(!wears(false));
+    }
+
+    /// Leon's bloodied shirt is part 0 on the third page, with that page's
+    /// palette row. A texture without one leaves him as he is.
+    #[test]
+    fn leons_bloodied_shirt_is_the_textures_third_page() {
+        let mut leon = synthetic_npc_model();
+        let body = leon.mesh.objects[0].clone();
+        leon.mesh.objects = vec![body.clone(); 2];
+        leon.texture = Texture8 {
+            width: 256,
+            height: 1,
+            indices: vec![0; 256],
+            palettes: vec![[0; 4]; 2 * crate::model::PALETTE_ROW_LEN],
+            stp: Vec::new(),
+        };
+        crate::game::pl_change2::bloody(&mut leon);
+        assert_eq!(leon.mesh.objects, [body.clone(), body.clone()]);
+        leon.texture.width = 384;
+        leon.texture.indices = vec![0; 384];
+        leon.texture.palettes = vec![[0; 4]; 3 * crate::model::PALETTE_ROW_LEN];
+        crate::game::pl_change2::bloody(&mut leon);
+        let shirt = &leon.mesh.objects[0].prims[0];
+        assert_eq!((shirt.tsb & 0xF, shirt.clut >> 6), (2, 482));
+        assert_eq!(leon.mesh.objects[1], body);
     }
 
     fn re2_option_press() -> UiInput {
@@ -57497,6 +57573,65 @@ end
         assert!(!paints(-100, one | twin, one), "part 1 off");
         // Part 1 at 3200 is in front of the camera, past the quad's far edge.
         assert!(paints(1500, twin, 0) && !paints(1500, twin, one));
+    }
+
+    /// A partner or a scene's Ada wears her pendant on part 0, past the spare
+    /// hand, until something hides it (`Spl_in41`).
+    #[test]
+    fn re2_a_characters_ada_wears_her_pendant() {
+        let id = RoomId::parse("1000").unwrap();
+        let mut room = effect_test_room();
+        room.ambient = [4095; 3];
+        room.zones[0].corners = [[-3000, 0], [-3000, 3000], [3000, 3000], [3000, 0]];
+        let pack = Pack::from_bytes(PackWriter::new().to_bytes().unwrap()).unwrap();
+        let player_state = player::spawn(id, &room);
+        let mut model = synthetic_npc_model();
+        let part = model.mesh.objects[0].clone();
+        model.skeleton = Skeleton {
+            relative: vec![[0; 3]; 15],
+            children: vec![Vec::new(); 15],
+        };
+        model.keyframes[0].rotations = vec![[0; 3]; 15];
+        let pendant = crate::character2::ADA_PENDANT;
+        model.mesh.objects = vec![crate::model::TmdObject::default(); pendant + 1];
+        model.mesh.objects[pendant] = part;
+        let model = Arc::new(model);
+        let paints = |character: u8, hidden: u32| {
+            let mut npc_models = enemy::EntityModelCache::default();
+            npc_models.models.insert((character, 0), model.clone());
+            let mut game = game::GameState::new(id, &room);
+            game.is_re2_room = true;
+            let mut ada = crate::character2::tests::sherry(0);
+            ada.id = character;
+            ada.model = character;
+            ada.partner = None;
+            // The pendant hangs this far above her feet.
+            ada.body.pos = [0, 0x28E, 1500];
+            ada.work.bank = crate::player2::Bank::Pld;
+            ada.work.hidden_parts = hidden;
+            game.re2.characters.0 = vec![Some(Box::new(ada))];
+            let mut framebuffer = Framebuffer::new();
+            render_frame(
+                &mut framebuffer,
+                &pack,
+                id,
+                &room,
+                &player_state,
+                &mut game,
+                None,
+                &mut npc_models,
+                &mut MaskCache::default(),
+                &mut ShadowCache::default(),
+                &mut EffectPageCache::default(),
+            );
+            let pixels = framebuffer.rgba.as_chunks::<4>().0;
+            pixels.iter().any(|pixel| pixel[..3] != [0, 0, 0])
+        };
+        for ada in crate::character2::ADA_IDS {
+            assert!(paints(ada, 0), "{ada:#x}");
+            assert!(!paints(ada, 1 << pendant), "{ada:#x}, not worn");
+        }
+        assert!(!paints(0x45, 0), "nobody else has one there");
     }
 
     /// The parts past the skeleton draw where the hair hangs, on the player

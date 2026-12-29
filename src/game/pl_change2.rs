@@ -364,6 +364,16 @@ pub fn dress(game: &mut GameState) {
     game.re2.bloodied = matches!(game.re2.pl_id, 0 | 2) && game.re2.flag(FG_COMMON, FG_COMMON_SHOT);
 }
 
+/// `Player_set`'s `Texture_Move` of [`dress`]: part 0 of Leon's `emd` on the
+/// third page of the texture. A pack's Leon without one keeps the shirt he has.
+pub fn bloody(emd: &mut crate::model::Emd) {
+    if let Some(body) = emd.mesh.objects.first_mut()
+        && let Err(err) = body.texture_move(2, &emd.texture)
+    {
+        crate::warning!("warning: Leon's bloodied shirt: {err}");
+    }
+}
+
 /// `Set_room`'s case 10: the player becomes `scd_var_next_pld` when it isn't
 /// `pPl.Id`, through the costume remap, `St_chenge_pl`, `Player_set`'s
 /// `Max_life` and the life and poison stash. Returns whether the player

@@ -134,8 +134,14 @@ pub struct PageAssets {
 impl PageAssets {
     /// `Player_set` and `Pl_weapon_ch`'s files for character `id` holding
     /// weapon `weapon` (`Type & 0xFFF`), from disc `disc`'s folder
-    /// (`fg_status` bit 31) or else the other's.
-    pub fn load(pack: &crate::pack::Pack, id: u8, weapon: u8, disc: u8) -> anyhow::Result<Self> {
+    /// (`fg_status` bit 31) or else the other's, Leon `bloodied` as play has
+    /// him ([`crate::game::pl_change2::bloody`]).
+    pub fn load(
+        pack: &crate::pack::Pack,
+        (id, bloodied): (u8, bool),
+        weapon: u8,
+        disc: u8,
+    ) -> anyhow::Result<Self> {
         let read = |path: &dyn Fn(u8) -> String| {
             [disc & 1, !disc & 1]
                 .into_iter()
@@ -147,8 +153,11 @@ impl PageAssets {
         let plw = read(&|disc| format!("player/{holder:02x}/weapon/{weapon:02x}_{disc}.plw"))?;
         let pld = crate::emd2::parse_pld(&pld)?;
         let plw = crate::emd2::parse_plw(&plw)?;
-        let (body, weapon) = crate::emd2::player_banks(&pld, &plw)
+        let (mut body, weapon) = crate::emd2::player_banks(&pld, &plw)
             .ok_or_else(|| anyhow::anyhow!("the weapon has no locomotion clips"))?;
+        if bloodied {
+            crate::game::pl_change2::bloody(&mut body);
+        }
         Ok(Self::new(body, weapon))
     }
 
@@ -209,6 +218,8 @@ pub struct PageModel {
     frames: [u8; 3],
     /// The parts `FUN_00449660` swings before each draw.
     hair: Option<Hair>,
+    /// Ada wears her pendant (`pPl`'s part 15, from play).
+    pendant: bool,
 }
 
 /// What the page's routines read beyond `pPl`: the feet the last draw left
@@ -251,6 +262,7 @@ impl PageModel {
             drawn_root: None,
             frames: page_frames((weapon & 0xFFF) as u8, handgun),
             hair: Hair::of_player(id, false),
+            pendant: false,
         }
     }
 
@@ -263,6 +275,7 @@ impl PageModel {
         model.work.move_no = self.work.move_no;
         model.work.move_cnt = self.work.move_cnt;
         model.work.hokan = self.work.hokan;
+        model.pendant = self.pendant && id == self.id;
         model
     }
 
@@ -288,6 +301,8 @@ impl PageModel {
         model.work.spd = player.spd;
         model.work.hair = player.hair.clone();
         model.hair = Hair::of_player(id, re2.flag(crate::scd2::host::COMMON_BANK, 0xFF));
+        model.pendant = id == crate::game::pl_change2::ADA
+            && player.hidden_parts & 1 << super::PENDANT_PART == 0;
         model
     }
 
@@ -438,6 +453,9 @@ impl PageModel {
             .collect();
         if joints.len() == crate::hair2::FIRST_PART {
             joints.extend(self.work.hair.worlds());
+            if self.pendant && assets.body.mesh.objects.len() > super::PENDANT_PART {
+                crate::hair2::hang_pendant(&mut joints, super::PENDANT_PART);
+            }
         }
         joints
     }

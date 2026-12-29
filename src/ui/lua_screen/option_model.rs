@@ -240,7 +240,11 @@ pub(super) fn add_methods<'a, M: UserDataMethods<Api<'a>>>(methods: &mut M) {
                 };
                 let assets = match assets {
                     Some(assets) => Ok(assets),
-                    None => PageAssets::load(cx.pack, id, weapon, disc),
+                    None => {
+                        let play = cx.game.filter(|_| page.from_play);
+                        let bloodied = play.is_some_and(|game| game.re2.bloodied);
+                        PageAssets::load(cx.pack, (id, bloodied), weapon, disc)
+                    }
                 };
                 let assets = match assets {
                     Ok(assets) => assets,

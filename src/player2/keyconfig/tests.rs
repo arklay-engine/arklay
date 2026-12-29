@@ -821,3 +821,34 @@ fn the_player_moves_as_the_page_does() {
     assert_eq!(work.hair, model.work.hair);
     assert_eq!(work.kind, 7, "the weapon isn't the page's to give");
 }
+
+/// From play the model is `pPl`, whose part 15 is Ada's pendant while she
+/// wears it.
+#[test]
+fn a_model_from_play_wears_adas_pendant() {
+    let mut assets = whole_assets();
+    let mut re2 = crate::scd2::host::Re2State {
+        pl_id: crate::game::pl_change2::ADA,
+        ..Default::default()
+    };
+    let joints = |assets: &PageAssets, id: u8, re2: &crate::scd2::host::Re2State| {
+        let handgun = HandgunFrame::default();
+        let model = PageModel::from_play(id, 3, Statics::default(), handgun, re2);
+        // The page's next `make` keeps it.
+        let again = model.again(id, 3, handgun);
+        assert_eq!(again.joints(assets).len(), model.joints(assets).len());
+        model.joints(assets).len()
+    };
+    let (bare, worn) = (crate::hair2::FIRST_PART, super::super::PENDANT_PART + 1);
+    let meshes = |count: usize| crate::model::Tmd {
+        objects: vec![Default::default(); count],
+    };
+    std::sync::Arc::make_mut(&mut assets.body).mesh = meshes(worn);
+    assert_eq!(joints(&assets, 0xE, &re2), worn);
+    assert_eq!(joints(&assets, 0, &re2), bare, "Leon");
+    re2.player.hidden_parts = 1 << super::super::PENDANT_PART;
+    assert_eq!(joints(&assets, 0xE, &re2), bare, "not worn");
+    re2.player.hidden_parts = 0;
+    std::sync::Arc::make_mut(&mut assets.body).mesh = meshes(bare);
+    assert_eq!(joints(&assets, 0xE, &re2), bare, "a model without one");
+}
