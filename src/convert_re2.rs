@@ -2311,6 +2311,9 @@ fn copy_option_art(
 /// The title's menu sheets in the 7z archive of `ddraw.dll`.
 const TITLE_MOJI_7Z: &str = "common/data/tmoji.bin";
 
+/// Extreme Battle's result sheet in the 7z archive of `ddraw.dll`.
+const RESULT_MOJI_7Z: &str = "common/data/res_moji.tim";
+
 /// The boot's warning in the 7z archive of `ddraw.dll`.
 const WARNING_7Z: &str = "common/data/gw2.adt";
 
@@ -2459,7 +2462,8 @@ fn copy_title_art(
             .push("no Common/Data/SELECT_B.adt; Extreme Battle's choice has no background".into());
     }
     // RESULT's records (`Load_ex_result`): their background and their
-    // sheet (texture 0x17).
+    // sheet (texture 0x17), whose copy in the archive has the characters'
+    // names in English.
     if let Some(path) = find("RESULT") {
         let decoded = adt::decode(&read(path)?).with_context(|| format!("{}", path.display()))?;
         let image = adt::frame_image(&decoded).with_context(|| format!("{}", path.display()))?;
@@ -2472,8 +2476,12 @@ fn copy_title_art(
     } else if layout.common.is_some() {
         warnings.push("no Common/Data/RESULT.adt; RESULT's records have no background".into());
     }
-    if let Some(path) = find("RES_MOJI") {
-        tally.add(writer, "ui", "ui/exbattle/res_moji.tim", read(path)?)?;
+    let sheet = match archived(RESULT_MOJI_7Z, warnings) {
+        Some(bytes) => Some(bytes),
+        None => find("RES_MOJI").map(|path| read(path)).transpose()?,
+    };
+    if let Some(sheet) = sheet {
+        tally.add(writer, "ui", "ui/exbattle/res_moji.tim", sheet)?;
     } else if layout.common.is_some() {
         warnings.push("no Common/Data/RES_MOJI.TIM; RESULT's records have no sheet".into());
     }

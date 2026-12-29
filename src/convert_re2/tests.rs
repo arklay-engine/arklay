@@ -791,6 +791,29 @@ fn the_boots_warning_is_converted() {
     assert_eq!(colour(&Pack::open(&out).unwrap()), installs);
 }
 
+/// Extreme Battle's result sheet has the names in Japanese in the install, and
+/// in English in `ddraw.dll`'s archive, whose copy wins.
+#[test]
+fn extreme_battles_result_sheet_is_the_english_one() {
+    let root = TempDir::new("result-sheet");
+    make_install(&root.path);
+    let out = root.path.join("out.akpak");
+    let sheet = || {
+        convert_game(&root.path, &out).unwrap();
+        read(&Pack::open(&out).unwrap(), "ui/exbattle/res_moji.tim")
+    };
+    let (own, english) = (tiny_tim(2, 1), tiny_tim(3, 2));
+    write(&root.path.join("data/Common/Data/RES_MOJI.TIM"), &own);
+    assert_eq!(sheet(), own);
+    let mut dll = ddraw(&[]);
+    dll.extend(crate::sevenz::tests::stored(&[(
+        "common/data/RES_MOJI.TIM",
+        &english,
+    )]));
+    write(&root.path.join("DDRAW.DLL"), &dll);
+    assert_eq!(sheet(), english);
+}
+
 /// Extreme Battle's rooms take their messages from `ddraw.dll`'s archive.
 #[test]
 fn extreme_battles_messages_are_converted_from_the_dll() {
