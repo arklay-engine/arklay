@@ -1558,7 +1558,6 @@ fn run_zombie(
         );
         spawn_on_memory(re2, character, slot, spawn, loading, room, held, given);
     }
-    let pos = character.body.pos;
     if player2::is_held(&re2.player)
         && re2.player.held_by == Some(slot)
         && re2.player.routine[2] == 0
@@ -1578,6 +1577,20 @@ fn run_zombie(
     if let Some(base) = zombie.grabbed.take() {
         grab(game, character.work.sce_free[3], base, model);
     }
+    let mine = character.body.angle;
+    for (other, sound) in knocks.into_iter().rev() {
+        let other = usize::from(other);
+        // `Cdir_ck`.
+        let behind = game.re2.characters.0.get(other).is_some_and(|target| {
+            target.as_deref().is_some_and(|target| {
+                target.body.angle.wrapping_sub(mine).wrapping_add(0x400) & 0xFFF < 0x800
+            })
+        });
+        // The knock's sound is among the tick's others, where it was called.
+        if !knock(game, other, behind) {
+            zombie.sounds.remove(sound);
+        }
+    }
     let re2 = &mut game.re2;
     if std::mem::take(&mut zombie.died) && zombie.dead_flag != NO_ENEMY_FLAG {
         let bank = re2.enemy_flag_bank(origin.re2_stage());
@@ -1595,27 +1608,6 @@ fn run_zombie(
     for (word, pos) in zombie.se_on.drain(..) {
         if let Some(id) = crate::se2::SoundId::decode(word) {
             re2.sounds
-                .push(crate::scd2::host::SoundRequest::new(id, pos));
-        }
-    }
-    let mine = character.body.angle;
-    let second = if character.be_flg & 0x2000 != 0 {
-        0x10
-    } else {
-        0
-    };
-    for other in knocks.into_iter().map(usize::from) {
-        // `Cdir_ck`.
-        let behind = game.re2.characters.0.get(other).is_some_and(|target| {
-            target.as_deref().is_some_and(|target| {
-                target.body.angle.wrapping_sub(mine).wrapping_add(0x400) & 0xFFF < 0x800
-            })
-        });
-        if knock(game, other, behind)
-            && let Some(id) = enemy_sound(4 + second)
-        {
-            game.re2
-                .sounds
                 .push(crate::scd2::host::SoundRequest::new(id, pos));
         }
     }
@@ -8932,6 +8924,36 @@ pub(crate) mod tests {
         let ids: Vec<_> = game.re2.sounds.iter().map(|sound| sound.id).collect();
         let slot = |slot: u32| crate::se2::SoundId::decode(3 << 24 | slot << 16 | 1).unwrap();
         assert_eq!(ids, [slot(0x13), slot(3)]);
+    }
+
+    /// `FUN_00453510`'s knock plays `Snd_se_enem(4)` as it is called, before
+    /// the sounds after it and from where the body is then, and only when the
+    /// other can be knocked.
+    #[test]
+    fn a_knocks_sound_is_among_the_ticks_others() {
+        let sounds = |standing: bool| {
+            let mut game = GameState::default();
+            let script = format!(
+                "function update(e)
+                    e:sound(1)
+                    if {standing} then e:spawn(0x10, 0, {{}}) end
+                    e:set_pos(100, 0, 0)
+                    e:knock(0)
+                    e:set_pos(200, 0, 0)
+                    e:sound(2)
+                end"
+            );
+            let mut zombie = crate::zombie2::Zombie::default();
+            tick_in(&mut game, 0x10, &script, &mut zombie);
+            let sounds = game.re2.sounds.iter();
+            sounds.map(|s| (s.id, s.pos)).collect::<Vec<_>>()
+        };
+        let slot = |slot: u32| crate::se2::SoundId::decode(3 << 24 | slot << 16 | 1).unwrap();
+        let alone = sounds(false);
+        assert_eq!(alone.len(), 2, "nobody to knock: {alone:?}");
+        let knocked = sounds(true);
+        assert_eq!(knocked[1], (slot(4), [100, 0, 0]));
+        assert_eq!([knocked[0], knocked[2]], [alone[0], alone[1]]);
     }
 
     /// `Set_enemy_work` clears no more of a work than `Sce_em_set` does: a

@@ -1953,7 +1953,8 @@ function Re2EnemyApi:grab_body() end
 function Re2EnemyApi:let_go() end
 
 ---Knock another body back, as a zombie's stumble does into the ones it runs
----into; the engine plays enemy sound slot 4 when it falls.
+---into. This body plays enemy sound slot 4, from where it stands now, if the other
+---can be knocked.
 ---@param slot integer The other body's slot.
 function Re2EnemyApi:knock(slot) end
 

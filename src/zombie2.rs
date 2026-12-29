@@ -2756,8 +2756,9 @@ pub struct World<'a> {
     pub key: u16,
     /// `Id`, which picks how a crawler's end looks.
     pub player_id: u8,
-    /// The slots this zombie's stumble ran into.
-    pub knocks: Vec<u8>,
+    /// The slots this zombie's stumble ran into, each with where its sound
+    /// lies in [`Zombie::sounds`].
+    pub knocks: Vec<(u8, usize)>,
     /// `WORD_00989eee`: the noises the player made.
     pub noise: u16,
     pub rnd: &'a mut Rnd,

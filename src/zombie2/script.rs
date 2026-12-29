@@ -980,7 +980,9 @@ impl UserData for Api {
         });
         methods.add_method_mut("at_em_no", |_, e, ()| Ok(e.em().z.at_em_no));
         methods.add_method_mut("knock", |_, e, slot: i64| {
-            e.em().world.knocks.push(slot as u8);
+            let em = e.em();
+            em.world.knocks.push((slot as u8, em.z.sounds.len()));
+            em.snd_se_enem(4);
             Ok(())
         });
         // `Atd[0]`'s size, leaving where it stands.
