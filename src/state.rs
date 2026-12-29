@@ -445,6 +445,12 @@ impl RoomId {
             self.stage
         }
     }
+
+    /// `Get_room_id(0)`: [`Self::re2_stage`] over the room, so Extreme
+    /// Battle's `A17` is `0x117`, as the original's tests of a room see it.
+    pub fn re2_room_code(self) -> u16 {
+        u16::from(self.re2_stage()) << 8 | u16::from(self.room)
+    }
 }
 
 /// Where each room of a pack was made from: a room's *origin* is the
@@ -1486,6 +1492,8 @@ mod tests {
         // Extreme Battle's F12 is the sixth stage's room 0x12.
         assert_eq!(RoomId::parse("f121").unwrap().re2_stage(), 6);
         assert_eq!(RoomId::parse("6121").unwrap().re2_stage(), 6);
+        assert_eq!(RoomId::parse("a171").unwrap().re2_room_code(), 0x117);
+        assert_eq!(RoomId::parse("1171").unwrap().re2_room_code(), 0x117);
         // `G` is only a stage digit, and no stage lies past it.
         assert!(RoomId::parse("1G00").is_err());
         assert!(RoomId::parse("H000").is_err());

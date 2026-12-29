@@ -722,8 +722,7 @@ pub fn targets_of(re2: &crate::scd2::host::Re2State) -> Vec<crate::weapon2::Targ
 /// move's own `Esp_call`s follow `Shoot_camera`'s ([`take_hit`]).
 pub fn shot_draws(game: &mut GameState, cut: Option<&crate::state::Cut>) {
     shoot_camera(game, cut);
-    let origin = game.origin();
-    let room_code = u16::from(origin.stage) << 8 | u16::from(origin.room);
+    let room_code = game.origin().re2_room_code();
     let re2 = &mut game.re2;
     let hard = re2.difficulty().hard;
     re2.player.shot_draws(&mut re2.rnd, hard, room_code);
@@ -1171,9 +1170,8 @@ fn run_zombie(
     let player_floor = game.re2.player.floor;
     let player_neck = game.re2.player.neck.position;
     let origin = game.origin();
-    let stage = origin.stage;
     let xa_stage = origin.re2_stage();
-    let room_code = u16::from(stage) << 8 | u16::from(origin.room);
+    let room_code = origin.re2_room_code();
     let player_id = game.re2.pl_id;
     let weapon = game.re2_weapon().id;
     let loaded = game.re2_weapon().loaded;
@@ -1534,6 +1532,8 @@ fn run_zombie(
         licker.not_drawn();
     }
     let mut run_now = Vec::new();
+    // The room's own name, as a setup gives it.
+    let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
     for mut spawn in spawns {
         if spawn.run_now {
             run_now.push(spawn.slot);
@@ -1542,7 +1542,6 @@ fn run_zombie(
         if !spawn.reused {
             held = game.re2_heap.grow(spawn.slot, spawn.id, slot, loading);
             // Under what its maker writes in it.
-            let room = u16::from(game.id.stage) << 8 | u16::from(game.id.room);
             let given = &mut game.re2_enemy_vars;
             let given = crate::scd2::host::take_enemy_vars(given, room, spawn.slot);
             let vars = crate::zombie2::vine_held_vars(spawn.id, held.vine_turn)
@@ -1555,7 +1554,7 @@ fn run_zombie(
             &mut game.re2_enemy_speed,
             &mut game.re2_enemy_spl,
         );
-        spawn_on_memory(re2, character, slot, spawn, loading, room_code, held, given);
+        spawn_on_memory(re2, character, slot, spawn, loading, room, held, given);
     }
     let pos = character.body.pos;
     if player2::is_held(&re2.player)
@@ -2960,8 +2959,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
             .sca
             .as_ref()
             .map_or(&[][..], |sca| sca.records.as_slice());
-        let origin = game.origin();
-        let room_code = u16::from(origin.stage) << 8 | u16::from(origin.room);
+        let room_code = game.origin().re2_room_code();
         let hard = game.re2.difficulty().hard;
         let mut timer = game.re2.spl_pos_ck_timer;
         let mut world = crate::partner2::PartnerWorld {
@@ -3850,6 +3848,7 @@ pub(crate) mod tests {
         assert_eq!(shoot("1180", true, false), (2, 15, after(seed, 2)));
         assert_eq!(shoot("1180", false, true), (2, 15, after(seed, 3)));
         assert_eq!(shoot("1030", true, true), (2, 15, after(seed, 5)));
+        assert_eq!(shoot("a030", true, true), (2, 15, after(seed, 5)));
         assert_eq!(shoot("2030", true, true), (6, 900, after(seed, 5)));
     }
 
@@ -8810,6 +8809,35 @@ pub(crate) mod tests {
         let made = game.re2.characters.0[0].as_deref().unwrap();
         assert_eq!(made.zombie.as_ref().unwrap().vars()[5..7], [1355, 2]);
         assert_eq!(game.re2_enemy_vars, [(room, 3, 5, 7)]);
+
+        // Extreme Battle's F11 by its own name, `0xF11`, as the setup gives it.
+        let mut game = GameState::default();
+        game.id = RoomId::parse("f110").unwrap();
+        let mut zombie = crate::zombie2::Zombie::default();
+        game.re2_enemy_vars = vec![(0x611, 0, 5, 1), (0xF11, 0, 5, 2)];
+        game.re2_enemy_dest = vec![(0x611, 0, [1, 1]), (0xF11, 0, [2, 3])];
+        let script = "function update(e) e:spawn(0x2E, 1, {}) end";
+        tick_in(&mut game, 0x2E, script, &mut zombie);
+        let made = game.re2.characters.0[0].as_deref().unwrap();
+        assert_eq!(made.zombie.as_ref().unwrap().vars()[5], 2);
+        assert_eq!(made.work.dest, [2, 3]);
+    }
+
+    /// `scd_var_stage` is 0 to 6 under Extreme Battle too (`Set_room` picks
+    /// the letter apart from it), so what an enemy keys to a room, HARD's five
+    /// times the life up to stage 4 with it, takes A17 for 117.
+    #[test]
+    fn an_enemy_in_a_letter_room_reads_its_stages_room() {
+        let read = |stage, room| {
+            let mut game = GameState::default();
+            (game.id.stage, game.id.room) = (stage, room);
+            let mut zombie = crate::zombie2::Zombie::default();
+            let script = "function update(e) e:set_var(5, e:room_code()) end";
+            tick_in(&mut game, 0x10, script, &mut zombie);
+            zombie.vars()[5]
+        };
+        assert_eq!([read(1, 0x17), read(10, 0x17)], [0x117, 0x117]);
+        assert_eq!([read(5, 0), read(14, 0)], [0x500, 0x500]);
     }
 
     /// A swarm bug on the player counts the raw pad's new buttons
