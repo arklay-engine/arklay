@@ -4263,7 +4263,7 @@ mod tests {
             screen: [0, 0],
             from: [0, 0, 0],
             look_at: [0, 0, 100],
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -4397,7 +4397,7 @@ mod tests {
             screen: [0, 0],
             from: [0, 0, 0],
             look_at: [0, 0, 100],
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -4793,7 +4793,7 @@ mod tests {
                 effect_layer: None,
                 mirror_from: 0,
                 mirror: Some(&render::MirrorPass {
-                    camera: camera.mirrored(false, -2000),
+                    camera: camera.mirrored(2, -2000),
                     shows: render::MirrorShows::Parts {
                         shown: parts,
                         moved,

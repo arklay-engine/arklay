@@ -911,6 +911,21 @@ pub struct Mirror {
     pub from: i16,
     pub to: i16,
 }
+
+impl Mirror {
+    /// The coordinate the plane is across, x, y or z; none for an axis
+    /// `mirror_set` doesn't have.
+    pub fn across(self) -> Option<usize> {
+        [2, 0, 1].get(usize::from(self.axis)).copied()
+    }
+
+    /// `Mirror_trans`' test (`0x4C5600`): whether the mirror shows a body at
+    /// `at` from a cut whose camera is at `view`. One across y shows them
+    /// all, whatever its span.
+    pub fn shows_body(self, view: [i32; 3], at: [i32; 3]) -> bool {
+        self.axis == 2 || crate::esp2::mirror_shows(view, self, at)
+    }
+}
 /// `fg_status`'s `0x2000`: `Om_move` pushed an object this tick.
 const PUSH_BIT: u8 = 18;
 /// `fg_stop`'s `0x8000000`: the objects don't move.
@@ -2493,9 +2508,9 @@ impl Re2State {
             let (rnd, effects) = (&mut self.rnd, &mut self.effects);
             zombie.parts_down(&mut character.work, &of, rnd, effects, sca);
             if character.be_flg & 1 != 0
-                && self.shown_mirror.is_some_and(|(mirror, camera)| {
-                    crate::esp2::mirror_shows(camera, mirror, character.body.pos)
-                })
+                && self
+                    .shown_mirror
+                    .is_some_and(|(mirror, camera)| mirror.shows_body(camera, character.body.pos))
             {
                 zombie.reflected_parts_down(&mut character.work, &of, rnd, effects, sca);
             }

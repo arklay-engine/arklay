@@ -27978,10 +27978,11 @@ fn render_frame_on(
     }
 
     // RE2's mirror, and the camera `Mirror_matrix_set` reflects: the view of
-    // the script's cut. One across y, which no room has, isn't drawn.
+    // the script's cut.
     let re2_mirror = (game.re2.room_mirror())
-        .filter(|mirror| game.is_re2_room && mirror.axis < 2)
-        .map(|mirror| {
+        .filter(|_| game.is_re2_room)
+        .and_then(|mirror| Some((mirror, mirror.across()?)))
+        .map(|(mirror, across)| {
             let cut = room.cuts.get(usize::from(game.re2.scd_var_cut()));
             let seen = match cut {
                 Some(cut) if !debug_view::unculled() => Camera {
@@ -27992,12 +27993,17 @@ fn render_frame_on(
                 // The free camera's eye, when it draws the frame.
                 _ => camera,
             };
-            (mirror, seen)
+            (mirror, across, seen)
         });
     let mirror_shows = |at: [i32; 3]| {
         re2_mirror
             .as_ref()
-            .is_some_and(|(mirror, seen)| crate::esp2::mirror_shows(seen.from, *mirror, at))
+            .is_some_and(|(mirror, _, seen)| crate::esp2::mirror_shows(seen.from, *mirror, at))
+    };
+    let mirror_shows_body = |at: [i32; 3]| {
+        re2_mirror
+            .as_ref()
+            .is_some_and(|(mirror, _, seen)| mirror.shows_body(seen.from, at))
     };
     // The parts of each of `models` the mirror shows (`Mirror_trans`).
     let mut npc_reflected = vec![0; models.len()];
@@ -28194,7 +28200,7 @@ fn render_frame_on(
             npc_reflected.push(re2_reflected_parts(
                 character.id,
                 skin_part,
-                mirror_shows(character.body.pos),
+                mirror_shows_body(character.body.pos),
             ));
         }
     }
@@ -28745,7 +28751,7 @@ fn render_frame_on(
     if game.is_re2_room {
         // `Leon_Jh_move` and `Aida_Jh_move` draw the player's skin through
         // the mirror wherever the player is.
-        let shown = if mirror_shows(game.entities[0].pos) {
+        let shown = if mirror_shows_body(game.entities[0].pos) {
             !0
         } else {
             crate::joint_skin::Skin::of_player(game.re2.pl_id).map_or(0, |skin| skin.part_bit())
@@ -29014,7 +29020,7 @@ fn render_frame_on(
     // `Mirror_matrix`.
     let re2_reflected_camera = re2_mirror
         .as_ref()
-        .map(|(mirror, seen)| seen.mirrored(mirror.axis == 1, i32::from(mirror.at)));
+        .map(|(mirror, across, seen)| seen.mirrored(*across, i32::from(mirror.at)));
     if game.is_re2_room {
         let depth_bias = re2_effect_depth_bias(game.origin(), room.current_cut);
         let reflection = (re2_reflected_camera.as_ref())
@@ -29077,7 +29083,10 @@ fn render_frame_on(
             },
         }),
         None => game.mirror_enabled().then(|| render::MirrorPass {
-            camera: camera.mirrored(game.mirror_axis_x(), i32::from(game.mirror.plane)),
+            camera: camera.mirrored(
+                if game.mirror_axis_x() { 0 } else { 2 },
+                i32::from(game.mirror.plane),
+            ),
             shows: render::MirrorShows::Joints(render::MirrorSpan {
                 axis_x: game.mirror_axis_x(),
                 plane: i32::from(game.mirror.plane),

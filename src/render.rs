@@ -4997,8 +4997,9 @@ pub struct Camera {
     pub from: [i32; 3],
     pub look_at: [i32; 3],
     /// The camera was reflected about a mirror plane ([`Camera::mirrored`]);
-    /// the reference negates `g_RoomCameraData`'s X row to match.
-    pub mirrored: bool,
+    /// the reference negates this row of `g_RoomCameraData` to match, X's or,
+    /// for a plane across Y, Y's.
+    pub mirrored: Option<usize>,
     /// Added to the composed view Z of everything drawn through this camera
     /// ([`EntityMesh::view_z_shift`]).
     pub view_z_shift: i32,
@@ -5107,7 +5108,7 @@ impl Camera {
             screen: [0, 0],
             from,
             look_at: to,
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -5141,7 +5142,7 @@ impl Camera {
             screen: [0, 0],
             from: [0; 3],
             look_at: [0; 3],
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -5239,18 +5240,16 @@ impl Camera {
     /// The camera reflected about a room mirror plane, with the handedness
     /// flip the original applies after rebuilding the view.
     ///
-    /// `axis_x` selects the plane `X = plane` (the X pair is folded) rather
-    /// than `Z = plane` (the Z pair); `plane` is `g_mirrorPlaneCoord`. The view
-    /// matrix's X scale is negated to undo the reflection's handedness. The
-    /// roll and screen offset carry over from the live camera.
-    pub fn mirrored(&self, axis_x: bool, plane: i32) -> Camera {
+    /// `across` is the coordinate the plane is across, which is folded: 0 for
+    /// `X = plane`, 2 for `Z = plane` and, in RE 2 alone, 1 for `Y = plane`;
+    /// `plane` is `g_mirrorPlaneCoord`. The view matrix's X scale is negated
+    /// to undo the reflection's handedness, or for a plane across Y its Y
+    /// scale. The roll and screen offset carry over from the live camera.
+    pub fn mirrored(&self, across: usize, plane: i32) -> Camera {
         let fold = plane.wrapping_mul(2);
-        let mirror = |point: [i32; 3]| {
-            if axis_x {
-                [fold.wrapping_sub(point[0]), point[1], point[2]]
-            } else {
-                [point[0], point[1], fold.wrapping_sub(point[2])]
-            }
+        let mirror = |mut point: [i32; 3]| {
+            point[across] = fold.wrapping_sub(point[across]);
+            point
         };
         // RE 2's `Mirror_matrix_set` (`0x4C5720`) runs `Set_view` on the
         // reflected points.
@@ -5263,9 +5262,10 @@ impl Camera {
             Camera::from_points_rolled(mirror(self.from), mirror(self.look_at), self.fov, self.roll)
         };
         camera.screen = self.screen;
-        camera.view[0] = camera.view[0].map(|entry| -entry);
-        camera.trans[0] = -camera.trans[0];
-        camera.mirrored = true;
+        let row = usize::from(across == 1);
+        camera.view[row] = camera.view[row].map(|entry| -entry);
+        camera.trans[row] = -camera.trans[row];
+        camera.mirrored = Some(row);
         camera
     }
 
@@ -6705,11 +6705,12 @@ fn stored_from_points(camera: &Camera) -> ([[i32; 3]; 3], [i32; 3]) {
 /// `g_RoomCameraData`: the stored camera rotation and translation.
 pub(crate) fn ref_camera(camera: &Camera) -> ([[i32; 3]; 3], [i32; 3]) {
     let (mut view, mut view_t) = camera.stored.unwrap_or_else(|| stored_from_points(camera));
-    if camera.mirrored {
+    if let Some(row) = camera.mirrored {
         // `entity_draw_mirror_reflection` composes a negated-X identity
-        // into the reflected camera, rotation and translation alike.
-        view[0] = view[0].map(|entry| -entry);
-        view_t[0] = -view_t[0];
+        // into the reflected camera, rotation and translation alike
+        // (`Mirror_matrix_set` a negated-Y one for a plane across y).
+        view[row] = view[row].map(|entry| -entry);
+        view_t[row] = -view_t[row];
     }
     view_t[2] += camera.view_z_shift;
     (view, view_t)
@@ -7925,7 +7926,7 @@ mod tests {
             screen: [0, 0],
             from: [0, 0, 0],
             look_at: [0, 0, 100],
-            mirrored: false,
+            mirrored: None,
             view_z_shift: 0,
             near_clip: false,
             centre_only: false,
@@ -8407,7 +8408,7 @@ mod tests {
         assert_eq!(translation, expected.t);
         // Its reflection is `Set_view`'s of the reflected points, the X row
         // turned over (`Mirror_matrix_set`).
-        let mirrored = camera.mirrored(true, 50);
+        let mirrored = camera.mirrored(0, 50);
         let mut turned = Camera::from_set_view([0, 200, 300], [-3000, 12200, 4300], 208).set_view();
         turned.m[0] = turned.m[0].map(i16::wrapping_neg);
         turned.t[0] = -turned.t[0];
@@ -12422,7 +12423,7 @@ mod tests {
             ..Cut::default()
         };
         let camera = Camera::from_cut(&cut);
-        let mirrored = camera.mirrored(false, 0);
+        let mirrored = camera.mirrored(2, 0);
         // The eye and the look-at are folded about the plane.
         assert_eq!(mirrored.from, [0, 0, -1000]);
         assert_eq!(mirrored.look_at, [0, 0, 0]);
@@ -12434,9 +12435,32 @@ mod tests {
         assert_eq!(mirrored.view[2], camera.view[2].map(|entry| -entry));
 
         // Axis X folds the X pair.
-        let mirrored = camera.mirrored(true, 500);
+        let mirrored = camera.mirrored(0, 500);
         assert_eq!(mirrored.from, [1000, 0, 1000]);
         assert_eq!(mirrored.look_at, [1000, 0, 0]);
+    }
+
+    /// Whatever the plane is across, the reflected camera sees a place where
+    /// the live one would see its reflection, and as far off.
+    #[test]
+    fn a_reflected_camera_sees_a_place_where_its_reflection_is() {
+        let camera = Camera::from_re2_view([900, -3000, -4000], [200, -400, 300], 300);
+        for across in 0..3 {
+            let mirrored = camera.mirrored(across, 700);
+            for place in [[0, 0, 0], [500, -800, 400], [-300, -1700, 900]] {
+                let mut reflection = place;
+                reflection[across] = 1400 - place[across];
+                let part = |t| anim::Mat4x3 { t, ..identity() };
+                let seen = ref_composed(&mirrored, &part(place)).1;
+                let expected = ref_composed(&camera, &part(reflection)).1;
+                for (seen, expected) in seen.into_iter().zip(expected) {
+                    assert!((seen - expected).abs() <= 3, "{across}: {place:?}");
+                }
+                let [x, y] = mirrored.project(place).unwrap();
+                let [ex, ey] = camera.project(reflection).unwrap();
+                assert!((x - ex).abs() <= 1 && (y - ey).abs() <= 1, "{across}");
+            }
+        }
     }
 
     #[test]
@@ -12554,7 +12578,7 @@ mod tests {
             lights: [Light::default(); 3],
         };
         let pass = MirrorPass {
-            camera: straight_camera().mirrored(false, 0),
+            camera: straight_camera().mirrored(2, 0),
             shows: MirrorShows::Joints(MirrorSpan {
                 axis_x: false,
                 plane: 0,
