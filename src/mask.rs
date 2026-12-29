@@ -671,6 +671,19 @@ pub fn mask_submission_order(id: RoomId, camera: usize, count: usize) -> Vec<usi
     order
 }
 
+/// The sprites of an RE2 cut's `active` groups as the original draws them,
+/// the farthest first. `Psp_trans` submits them in file order and Marni's
+/// table takes each at the head of its depth's slot (`0x416500`), so of those
+/// at one depth the first in the file draws last and covers the others: room
+/// 110's glass in its cut 11, which another group has a dark copy of.
+pub fn re2_draw_order(masks: &[MaskSprite], active: u32) -> Vec<&MaskSprite> {
+    let mut shown: Vec<_> = (masks.iter().rev())
+        .filter(|sprite| group_active(active, sprite.group))
+        .collect();
+    shown.sort_by_key(|sprite| std::cmp::Reverse(sprite.pos_data));
+    shown
+}
+
 /// An RE2 mask sprite's ordering key: `Psp_trans` submits it at
 /// `depth << 5`, and `AddMask` raises that to at least half the projection
 /// distance (`projection`, the cut's focal length). A triangle's key is its
