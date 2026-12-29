@@ -21,10 +21,11 @@ expect = "match"
 # drawn from before 601's lift scene (149918), which leaves work to the draw that `--rush` skips
 record = "--rush 149800 --voice-ticks route_leon_b_voice.txt"
 ignore = [
-    # The door from 206, where a sub's track plays once, to 205: `Snd_bgm_ck` fades it only while its buffer plays, and the buffer ends by the clock,
-    # which `--rush` outruns, so here it still plays. arklay counts its length in ticks (oracle/re2-deviations.md, "A door to a new sub"), and so
-    # it has ended, as it had in an earlier recording of this input, which matches
-    [24453, 24542, "bgm"],
+    # The doors from 206 to 205 and from 219 to 301, each from a room where a sub's track plays once: `Snd_bgm_ck` fades it only while its buffer
+    # plays, and the buffer ends by the clock, which `--rush` outruns (2.1 seconds for the 473 ticks from the first one's start to its door), so
+    # here it still plays. arklay counts its length in ticks (oracle/re2-deviations.md, "A door to a new sub"), and so it has ended, as it had in
+    # an earlier and slower recording of this input, which matches
+    [24453, 24542, "bgm"], [75474, 75563, "bgm"],
     # 30B, while the player is Ada: Leon's wall turn, its count and the wait (`+0x220`, `+0x224`, `+0x22A`), which nothing sets there: they
     # keep one value from his placing to the end of the visit, where arklay has 0 (as Claire's in 307, `route_claire_a_game`)
     [48473, 50421, "spl[5,6,7]"],
