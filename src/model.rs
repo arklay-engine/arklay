@@ -693,6 +693,7 @@ mod tests {
             normals: corners.map(|[x, _, _]| [x * 100, 0, 4096]).to_vec(),
             prims: vec![half([0, 1, 2]), half([1, 3, 2])],
             size: DrawSize::Whole,
+            screen: None,
         }
     }
 
