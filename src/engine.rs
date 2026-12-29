@@ -7038,6 +7038,8 @@ impl GameSession {
             self.game
                 .re2_stopped_area_pass(self.player.pos, self.player.angle);
             self.game.take_re2_damage(&mut self.player.pos);
+            // The draw and `Esp_move` go by the work's `Pos`, pushed or not.
+            self.game.entities[0].pos = self.player.pos;
         }
     }
 
@@ -37902,6 +37904,64 @@ proc main_00 { evt_end(0); }",
             assert_eq!(session.loaded.room.current_cut, cut, "{case:?}");
             // The cut the tick began with is the one its draws ran under.
             assert_eq!(session.game.re2.shown_cut, 2, "{case:?}");
+        }
+    }
+
+    /// `Sce_at` comes before the draw on a screen's room tick, so a damage
+    /// area's push is in that frame's parts, and `Esp_move`'s effects on them.
+    #[test]
+    fn re2_a_damage_areas_push_on_a_screens_room_tick_is_in_its_draw() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let tick = |session: &mut GameSession| re2_tick(session, &pack, UiInput::default());
+        type Pass<'a> = (&'a str, &'a dyn Fn(&mut GameSession));
+        let passes: [Pass<'_>; 4] = [
+            ("get-item window", &|session| {
+                re2_open_item_window(session);
+                tick(session);
+            }),
+            ("save screen", &|session| {
+                session.re2_save = Some(Re2Save::Requested);
+                tick(session);
+            }),
+            ("option screen", &|session| {
+                session.begin_re2_config_open();
+                tick(session);
+            }),
+            ("return", &|session| session.return_re2_room(&pack)),
+        ];
+        for (name, pass) in passes {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.game.entities[0].health = 200;
+            session.game.entities[0].pos = [50, 0, 50];
+            session.player.pos = [50, 0, 50];
+            let work = &mut session.game.re2.player;
+            work.be_flg |= 1;
+            work.damage_cnt = 0;
+            work.parts_at = Some([50, 0, 50]);
+            work.parts = vec![Some(crate::player2::Matrix {
+                m: crate::player2::rot_matrix([0; 3]),
+                t: [50, -1000, 50],
+            })];
+            session.game.room_actions[20] = Some(game::RoomAction {
+                slot: 20,
+                kind: game::RoomActionKind::Other,
+                zone: [-1000, -1000, 2000, 2000],
+                sce: crate::scd2::host::SCE_DAMAGE,
+                handler: 1,
+                flags: 0x41,
+                params: [0; 8],
+                item_data: None,
+                room_items_flag: 0xFF,
+                reach_animation: false,
+            });
+            pass(&mut session);
+            let [x, _, z] = session.player.pos;
+            assert_ne!([x, z], [50, 50], "{name}: pushed");
+            assert_eq!(session.game.entities[0].pos, session.player.pos, "{name}");
+            let part0 = session.game.re2.player.parts[0].unwrap();
+            assert_eq!([part0.t[0], part0.t[2]], [x, z], "{name}");
         }
     }
 

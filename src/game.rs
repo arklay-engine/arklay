@@ -22935,7 +22935,7 @@ mod tests {
             state.sce_at_check(player, PLAYER_AREA_MASK, false);
             assert_eq!(state.re2.player.holds_view(), held, "{pos:?} {flag} {set}");
             // An area after it that sets the bit has the last word.
-            let mut setting = state.room_actions[10].clone().unwrap();
+            let mut setting = state.room_actions[10].unwrap();
             (setting.slot, setting.params) = (11, [1, 0, 24, 0, 1, 0, 0, 0]);
             setting.zone = [-9000, -9000, 18000, 18000];
             state.room_actions[11] = Some(setting);
