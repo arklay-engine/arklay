@@ -218,14 +218,19 @@ const SYS_TEX_OFFSETS: usize = 0x3B8;
 /// The `sys.tex` string of save place 0, "Waiting Room"; place `n` is
 /// `SYS_TEX_PLACES + n`.
 const SYS_TEX_PLACES: usize = 0x2B;
-/// The save places `sys.tex` names.
-const PLACE_COUNT: usize = 15;
+/// The save places `sys.tex` names that a scenario's save can hold.
+const PLACE_COUNT: usize = 17;
+/// The place of the save a main game's results write for the next scenario
+/// (`FUN_004b73c0`'s table): "Scenario A" or "Scenario B".
+const PLACE_SCENARIO_A: i64 = 0xF;
+const PLACE_SCENARIO_B: i64 = 0x10;
 
 /// The save screen's place names by room: Classic REbirth's save list
 /// (`ddraw.dll`'s `0x10080FC0`) names a save by `sys.tex` string
 /// `0x2B + place`, where the place is the first data byte of the room's
 /// typewriter (`aot_set`, kind `Sce_Save`) as the save records it. `rooms`
-/// lists each room's id and RDT; rooms with no typewriter are left out.
+/// lists each room's id and RDT; rooms with no typewriter are left out, but
+/// for the two a scenario starts in: the save there is the results'.
 pub(super) fn save_places(sys_tex: &[u8], rooms: &[(RoomId, &[u8])]) -> HashMap<RoomId, String> {
     let place = |index: usize| {
         let at = SYS_TEX_OFFSETS + 2 * (SYS_TEX_PLACES + index);
@@ -243,26 +248,35 @@ pub(super) fn save_places(sys_tex: &[u8], rooms: &[(RoomId, &[u8])]) -> HashMap<
     rooms
         .iter()
         .filter_map(|(id, rdt)| {
-            let scripts = crate::scd2::reader::parse(rdt).ok()?;
-            let place = [&scripts.init, &scripts.main]
-                .into_iter()
-                .flat_map(|list| &list.procs)
-                .flat_map(|procedure| &procedure.insns)
-                .find_map(|insn| {
-                    let ops = insn.operands();
-                    let data = match insn.op().mnemonic {
-                        "aot_set" => 9,
-                        "aot_set_4p" => 13,
-                        _ => return None,
-                    };
-                    (ops.get(1) == Some(&i64::from(crate::scd2::host::SCE_SAVE)))
-                        .then(|| ops.get(data).copied())
-                        .flatten()
-                })?;
+            let place = typewriter_place(rdt).or(match (id.stage, id.room) {
+                (1, 0) => Some(PLACE_SCENARIO_A),
+                (1, 4) => Some(PLACE_SCENARIO_B),
+                _ => None,
+            })?;
             let name = names.get(usize::try_from(place).ok()?)?;
             Some((*id, name.clone()))
         })
         .collect()
+}
+
+/// The first data byte of the typewriter in `rdt`'s scripts.
+fn typewriter_place(rdt: &[u8]) -> Option<i64> {
+    let scripts = crate::scd2::reader::parse(rdt).ok()?;
+    [&scripts.init, &scripts.main]
+        .into_iter()
+        .flat_map(|list| &list.procs)
+        .flat_map(|procedure| &procedure.insns)
+        .find_map(|insn| {
+            let ops = insn.operands();
+            let data = match insn.op().mnemonic {
+                "aot_set" => 9,
+                "aot_set_4p" => 13,
+                _ => return None,
+            };
+            (ops.get(1) == Some(&i64::from(crate::scd2::host::SCE_SAVE)))
+                .then(|| ops.get(data).copied())
+                .flatten()
+        })
 }
 
 /// The item names and descriptions and the system and door messages of
@@ -543,8 +557,40 @@ mod tests {
         let places = save_places(&sys_tex, &rooms);
         assert_eq!(places.get(&id("2000")).map(String::as_str), Some("Hall"));
         assert_eq!(places.get(&id("1060")).map(String::as_str), Some("Cabin"));
-        // The street has no typewriter.
-        assert_eq!(places.get(&id("1000")), None);
+        // The street has no typewriter: a save there is the results'.
+        let street = places.get(&id("1000")).map(String::as_str);
+        assert_eq!(street, Some("Scenario A"));
+    }
+
+    /// The save the results write is named by the scenario it starts, in the
+    /// rooms they start in alone.
+    #[test]
+    fn a_scenarios_first_room_has_its_name_as_a_save_place() {
+        let table: Vec<char> = TABLE.chars().collect();
+        let mut sys_tex = Vec::new();
+        let mut offsets = vec![0u16; SYS_TEX_PLACES];
+        for place in 0..PLACE_COUNT {
+            let name = match place {
+                0 => "Waiting Room",
+                0xF => "Scenario A",
+                0x10 => "Scenario B",
+                _ => "Hall",
+            };
+            offsets.push(sys_tex.len() as u16);
+            sys_tex.extend(name.chars().map(|letter| {
+                let at = table.iter().position(|&of| of == letter);
+                at.unwrap() as u8
+            }));
+            sys_tex.push(0xFE);
+        }
+        sys_tex.resize(SYS_TEX_OFFSETS, 0);
+        sys_tex.extend(offsets.iter().flat_map(|offset| offset.to_le_bytes()));
+        let rooms = ["1000", "1041", "2040"].map(|room| (RoomId::parse(room).unwrap(), &[][..]));
+        let places = save_places(&sys_tex, &rooms);
+        let name = |at: usize| places.get(&rooms[at].0).map(String::as_str);
+        assert_eq!(name(0), Some("Scenario A"));
+        assert_eq!(name(1), Some("Scenario B"));
+        assert_eq!(name(2), None);
     }
 
     #[test]
