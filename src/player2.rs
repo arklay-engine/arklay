@@ -17731,6 +17731,11 @@ mod tests {
         let input = setup.player.input;
         assert!(input.right && !input.up && !input.run);
         assert_eq!(setup.player.angle, 0x700 + AIM_RAISE_TURN);
+        // And on the tick after.
+        setup.tick(aim, 200);
+        assert_eq!(setup.work.routine[1], MOVE_AIM);
+        assert!(!setup.player.input.up);
+        assert_eq!(setup.player.angle, 0x700 + 2 * AIM_RAISE_TURN);
     }
 
     /// TOFU's run (`pl_mv_02`) drops kind 1's row 0x26 on part 0 on every
