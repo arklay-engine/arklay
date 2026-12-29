@@ -9,3 +9,6 @@ api:set_re2_enemy_dest("205:3", -6900, -16650)
 api:set_re2_enemy_dest("211:2", -11316, 3222)
 api:set_re2_enemy_dest("211:3", 19436, 1420)
 api:set_re2_enemy_dest("211:4", 24436, 1420)
+-- The original has counted the 189 boot ticks before arklay's first (`offset`) towards its first second of play as well (oracle/re2.md, "The clock"):
+-- its count to the next one is 5 on this tick. The results' clear time is the one the recording shows with it.
+api:set_re2_play_clock(0, 5)
