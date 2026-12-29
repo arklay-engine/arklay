@@ -4376,24 +4376,16 @@ impl GameSession {
         }
         let now = (self.loaded.id, self.loaded.room.current_cut);
         let screen = self.re2_screen_clears_cut();
-        // A start's view was loaded in its stopped passes: here its load only
-        // skips the frames, and one of this tick's own raises the bit too.
-        let start = self.game.re2.start_view.take();
-        let live = start.is_none_or(|(cut, pending)| {
-            let re2 = &mut self.game.re2;
-            let live = swap_cbuff_loads(Some((now.0, cut)), now, re2.bg_load, re2.cut_no_load);
-            re2.bg_load |= pending && !re2.cut_no_load;
-            live
-        });
         let room = &mut self.loaded.room;
         let load = swap_cbuff_view(&mut self.game, room, self.tick_cut, now, screen);
         let light = load == SwapLoad::Light;
-        let load = load == SwapLoad::Cut;
+        let live = load == SwapLoad::Cut { live: true };
+        let load = matches!(load, SwapLoad::Cut { .. });
         // `Psx_main` clears the tasks' cut change before `Swap_Cbuff`, whose
         // load raises it for the next tick's.
         use crate::scd2::host::{STATUS_BANK, STATUS_CUT_CHANGED, STATUS_TICK_BITS};
         self.game.re2.banks[usize::from(STATUS_BANK)][0] &= !STATUS_TICK_BITS;
-        if load && live {
+        if live {
             self.game.re2.set_flag(STATUS_BANK, STATUS_CUT_CHANGED, 1);
         }
         if load || light {
@@ -24339,8 +24331,12 @@ fn swap_door_draw_buffer(game: &mut game::GameState, frame: &transition::Transit
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum SwapLoad {
     None,
-    /// A cut's view and picture.
-    Cut,
+    /// A cut's view and picture. `live` is whether the tick asked for it: a
+    /// start's view was loaded in its stopped passes, so its load on the first
+    /// live tick raises no cut-changed bit.
+    Cut {
+        live: bool,
+    },
     /// The picture on screen again, under the light that has come on
     /// ([`crate::scd2::host::Re2State::step_lab_light`]).
     Light,
@@ -24348,7 +24344,8 @@ enum SwapLoad {
 
 /// `Swap_Cbuff` at a tick's end: whether a cut's `Bg_loadPC` runs, and the
 /// cut that leaves on screen ([`crate::scd2::host::Re2State::view_cut`]). It
-/// takes the pending load and `cut_chg`'s bit 7. `before` is the room and cut
+/// takes the pending load, a start's (`Re2State::start_view`) included, and
+/// `cut_chg`'s bit 7. `before` is the room and cut
 /// as the tick began; `screen` is a screen over the room that has taken the
 /// cut, whose return loads it again. A load reads the cut's view quad anew
 /// ([`RoomState::view_list`]).
@@ -24359,8 +24356,13 @@ fn swap_cbuff_view(
     now: (RoomId, usize),
     screen: bool,
 ) -> SwapLoad {
-    let pending = std::mem::take(&mut game.re2.bg_load);
+    let mut pending = std::mem::take(&mut game.re2.bg_load);
     let no_load = std::mem::take(&mut game.re2.cut_no_load);
+    let mut live = true;
+    if let Some((cut, view)) = game.re2.start_view.take() {
+        live = swap_cbuff_loads(Some((now.0, cut)), now, pending, no_load);
+        pending |= view && !no_load;
+    }
     let re2 = game.is_re2_room;
     let load = re2 && swap_cbuff_loads(before, now, pending, no_load);
     game.re2.view_cut =
@@ -24374,7 +24376,7 @@ fn swap_cbuff_view(
     if light {
         SwapLoad::Light
     } else if load {
-        SwapLoad::Cut
+        SwapLoad::Cut { live }
     } else {
         SwapLoad::None
     }
@@ -41027,6 +41029,33 @@ proc main_00 { evt_end(0); }",
             "the view quad is read again"
         );
         assert_eq!(swap(1), (SwapLoad::None, Some((1, 0))));
+    }
+
+    /// Every driver's `Swap_Cbuff` loads the view a start's stopped passes left
+    /// pending, once, and not as the live tick's own. No init of the game's
+    /// asks for one; a mod's can.
+    #[test]
+    fn swap_cbuff_view_loads_a_starts_pending_view() {
+        let id = RoomId::parse("20C0").unwrap();
+        let mut room = effect_test_room();
+        let mut game = game::GameState::new(id, &room);
+        game.is_re2_room = true;
+        let now = (id, 0);
+        let mut swap = |start: Option<(usize, bool)>, no_load: bool| {
+            if start.is_some() {
+                game.re2.start_view = start;
+            }
+            game.re2.cut_no_load = no_load;
+            room.view_list = Some((1, 0));
+            let load = swap_cbuff_view(&mut game, &mut room, Some(now), now, false);
+            (load, room.view_list)
+        };
+        let kept = Some((1, 0));
+        let pending = Some((0, true));
+        assert_eq!(swap(pending, false), (SwapLoad::Cut { live: false }, None));
+        assert_eq!(swap(None, false), (SwapLoad::None, kept), "once");
+        assert_eq!(swap(Some((0, false)), false), (SwapLoad::None, kept));
+        assert_eq!(swap(pending, true), (SwapLoad::None, kept), "bit 7");
     }
 
     /// `MarniSurface2::vFill` (`0x412BD0`) with the lab's `0, 0x10, 0`, on
@@ -61064,7 +61093,7 @@ end
         let now = (RoomId::parse("20C0").unwrap(), 1);
         game.re2.bg_load = true;
         let load = swap_cbuff_view(&mut game, &mut room, Some(now), now, false);
-        assert_eq!(load, SwapLoad::Cut);
+        assert_eq!(load, SwapLoad::Cut { live: true });
         assert_eq!(room.view_list, None);
         assert_eq!(
             room.in_cut_view(250, 50),

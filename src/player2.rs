@@ -1213,8 +1213,9 @@ pub struct Neck {
     /// Where the player's body was when `position` was last placed, so the
     /// head can follow the tick's pushes ([`follow_pushes`]).
     pub body: Option<[i32; 3]>,
-    /// A script or an enemy of this tick moved or turned the body: a stopped
-    /// tick's draw puts the head there (`draw_stopped`).
+    /// This tick took a pending place or turn (a script's, a driver's, a
+    /// start's as settled), or an enemy gave the body one: a stopped tick's
+    /// draw puts the head there (`draw_stopped`).
     pub moved: bool,
 }
 
