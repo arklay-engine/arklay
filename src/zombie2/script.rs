@@ -2967,6 +2967,13 @@ mod tests {
         with_library(script, "/lib/spurt", library)
     }
 
+    /// G3's script with its libraries.
+    fn g3_script() -> String {
+        let eyes = include_str!("../../games/re2/lib/eyes.lua");
+        let script = include_str!("../../games/re2/enemy/33/enemy.lua");
+        with_spurt(&with_library(script, "/lib/eyes", eyes))
+    }
+
     /// `script` with `lib/eyes.lua`.
     fn with_eyes(script: &str) -> String {
         let library = include_str!("../../games/re2/lib/eyes.lua");
@@ -3577,6 +3584,7 @@ mod tests {
         function e:effect(kind, row, size, dir) w.effect = { row, dir } end
         w.spawns, w.free = {}, FREE or 0
         function e:count_of() return IN_PLAY or 0 end
+        function e:flag(bank, bit) return bank == 0 and bit == 7 and EXTREME == true end
         function e:spawn(id, kind)
             if w.free == 0 then return nil end
             w.free = w.free - 1
@@ -4699,7 +4707,7 @@ mod tests {
         // before the tick counts it down.
         let hit = |weapon: u8, damage_no: u8, gate: u8| -> (Vec<Vec<i64>>, i64) {
             let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
-            let script = &with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
+            let script = &g3_script();
             lua.globals().set("DAMAGE_NO", damage_no).unwrap();
             lua.globals().set("WEAPON", weapon).unwrap();
             lua.globals().set("GATE", gate).unwrap();
@@ -4755,13 +4763,13 @@ mod tests {
     #[test]
     fn g3_drops_into_room_614_strikes_and_leaps_out() {
         let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
-        let script = &with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
+        let script = &g3_script();
         lua.load(format!(
             "local w = {{ r = {{ [0] = 4, 0, 0, 0 }}, vars = {{}}, t = {{ [0] = 0, 0, 0, 0 }}, free = {{ [0] = 0, 0 }},
                  be = 1, y = -9000, s = {{ 0, 0, 0 }}, status = 0, clip = {{}}, seq = 0, over = false, neck = 0 }}
              local log = {{}}
              local idle = {{ spd = 1, add_speed_xz = 1, seq_sound = 1, rnd = 1, morph = 1, direction_to_player = 1,
-                 rot_neck_part = 1 }}
+                 rot_neck_part = 1, shift_texture = 1, part_drawn = 1 }}
              local e = setmetatable({{}}, {{ __index = function(_, name)
                  assert(idle[name], name)
                  return function() return 0 end
@@ -5318,15 +5326,23 @@ mod tests {
         // In water, bit 0 picks the swim.
         let (sent, _) = sent_young(&format!("{setup}; STANDS_IN = -180"), &draws);
         assert_eq!(sent[0].0, 0x2003);
+        // Extreme Battle draws again after the count, and sends them when
+        // its two low bits are clear.
+        let extreme = format!("{setup}; EXTREME = true");
+        assert!(sent_young(&extreme, &draws).0.is_empty());
+        draws[1] = 0x10;
+        let (sent, _) = sent_young(&extreme, &draws);
+        assert_eq!(sent.len(), 7);
+        assert_eq!(sent[0], (0x2002, 0x34 << 4, 0x156));
     }
 
     const YOUNG_STUB: &str = "
+        function e:set_shadow_color(v) w.shadow_rgb = v end
         w.old = { 0, 0, 0 }
         w.dc = 0
         function e:old_pos() return w.old[1], w.old[2], w.old[3] end
         function e:set_pos(x, y, z) w.pos = { x, y, z } end
         function e:set_kind(v) w.kind = v end
-        function e:set_shadow_color() end
         function e:damage_cnt() return w.dc end
         function e:set_damage_cnt(v) w.dc = v end
         function e:player_at_w() return 450 end
@@ -5367,12 +5383,13 @@ mod tests {
                  effects = w.bloods, sounds = #w.sounds, died = w.died, pl0 = w.pl[0],
                  pl_life = w.pl_life, pl_dc = w.pl_dc, bit = w.vars[2] or 0,
                  spl_life = w.spl_life, spl_mode = w.spl_mode or -1,
-                 to_partner = w.vars[7] or 0 }}"
+                 to_partner = w.vars[7] or 0, shadow_rgb = w.shadow_rgb or -1 }}"
         ))
         .eval::<mlua::Table>()
         .map(|table| {
             let fields = "r0 r1 r2 r3 life be kind angle spd spd_y timer drawn t21c wobble \
-                rate pos_y effects sounds died pl0 pl_life pl_dc bit spl_life spl_mode to_partner"
+                rate pos_y effects sounds died pl0 pl_life pl_dc bit spl_life spl_mode to_partner \
+                shadow_rgb"
                 .split_whitespace()
                 .map(|name| (name.to_string(), table.get::<i64>(name).unwrap()))
                 .collect();
@@ -5519,6 +5536,12 @@ mod tests {
         let young = run_young(0x2002, &[], 1, setup);
         assert_eq!((young.get("sounds"), young.get("effects")), (1, 1));
         assert_eq!(young.get("died"), 0);
+        assert_eq!(young.get("shadow_rgb"), 0xBF_10BF, "its blood");
+        // In the air it has no shadow.
+        let setup_air = format!("{setup} VARS = {{ [3] = 1 }}");
+        let young = run_young(0x2002, &[], 1, &setup_air);
+        assert_eq!(young.get("shadow_rgb"), -1);
+        assert_eq!(young.get("be") & 0x400, 0x400);
         let young = run_young(0x2002, &[], 2, setup);
         assert_eq!((young.get("died"), young.get("be")), (1, 0));
     }
@@ -6300,6 +6323,39 @@ mod tests {
         }
     }
 
+    /// The kill at the corridor's end (`FUN_004691c0`) holds the player's
+    /// input (`fg_stop`'s 0x1000000) from its first tick, as the player's
+    /// side of it (`0x46a730`) does.
+    #[test]
+    fn the_alligators_kill_at_the_corridors_end_holds_the_input() {
+        let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+        let script = include_str!("../../games/re2/enemy/23/enemy.lua");
+        budget.begin();
+        let (raised, player): (Vec<i64>, i64) = lua
+            .load(format!(
+                "SCE = 0 DIST = 20000 CLIP_LEN = 3 TOUCH = false
+                 {ALLIGATOR_STUB}
+                 {script}
+                 local raised = {{}}
+                 function e:set_flag(bank, bit, on)
+                     if on then raised[#raised + 1] = bank * 0x100 + bit end
+                 end
+                 for _, name in ipairs({{ 'hide_object', 'set_player_life', 'pl_hold_back_die',
+                     'set_player_xz', 'pl_set_damage_cnt' }}) do
+                     e[name] = function() end
+                 end
+                 update(e)
+                 w.r = {{ [0] = 1, 4, 0, 0 }}
+                 update(e)
+                 update(e)
+                 return raised, w.pl[1] * 0x10 + w.pl[2]"
+            ))
+            .eval()
+            .unwrap();
+        assert_eq!(raised, [0x207]);
+        assert_eq!(player, 0x50);
+    }
+
     /// The dives' ends: `FUN_0046a2a0` splashes (`0x20e0001`) as clip 7 ends,
     /// and `FUN_0046a430` leaves its wider `Atd[1]` once it's gone.
     #[test]
@@ -6335,6 +6391,36 @@ mod tests {
             .unwrap();
         assert_eq!(splashes, [0x20E_0001]);
         assert_eq!((boxed, gone), (1, 6));
+    }
+
+    /// `FUN_00469d40`: hurt at the corridor's end in cut 8, it goes under for
+    /// good in scenario B (`fg_status`'s 0x40000000), whatever `fg_zapping`
+    /// has, and comes back in scenario A.
+    #[test]
+    fn an_alligator_hurt_at_the_corridors_end_dies_in_scenario_b() {
+        let pick = |status: u32| -> i64 {
+            let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
+            let script = include_str!("../../games/re2/enemy/23/enemy.lua");
+            budget.begin();
+            lua.load(format!(
+                "SCE = 0 DIST = 20000 CLIP_LEN = 3 TOUCH = false
+                 {ALLIGATOR_STUB}
+                 {script}
+                 function e:cut() return 8 end
+                 function e:life() return 20000 end
+                 function e:player_life() return 100 end
+                 function e:damage_cnt() return 0 end
+                 function e:rot_neck_point() end
+                 w.status = {status}
+                 w.vars = {{ [0] = 0x10 }}
+                 w.r = {{ [0] = 2, 5, 0, 0 }}
+                 update(e)
+                 return w.vars[28]"
+            ))
+            .eval()
+            .unwrap()
+        };
+        assert_eq!([pick(0), pick(0x4000_0000)], [2, 3]);
     }
 
     /// `FUN_004697f0`: once its swim reaches the gas tank, it raises
@@ -10921,7 +11007,7 @@ mod tests {
         /// with 10 life.
         #[test]
         fn g2_bleeds_at_seven_parts_from_a_flame() {
-            let script = include_str!("../../games/re2/enemy/31/enemy.lua");
+            let script = &super::with_eyes(include_str!("../../games/re2/enemy/31/enemy.lua"));
             // `FLAGS` 0x200 (var 4): mid flinch, so the hit goes on with it.
             let (effects, drops, drawn) = birkin_tick(script, 2, 0x10, 1, "[4] = 0x200, [11] = 1");
             assert_eq!(
@@ -10954,7 +11040,7 @@ mod tests {
         /// 3 * 4 + (Rnd & 3)]`, then the hit's own two at `HIT_PART`.
         #[test]
         fn g3_bleeds_at_a_spot_from_the_smg() {
-            let script = &super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
+            let script = &super::g3_script();
             let smg = |damage_no: u8| birkin_tick(script, 2, crate::player2::SMG, damage_no, "");
             // `Rnd` 1 picks index 1, 5 and 9 (past the spray's eight):
             // parts 25, 4 and 3.
@@ -11033,9 +11119,7 @@ mod tests {
             function e:speed() return 0, 0, 0 end
             function e:player_pos() return w.pl[1], w.pl[2], w.pl[3] end
             function e:hypot(x, z)
-                local n, r = x * x + z * z, 0
-                while (r + 1) * (r + 1) <= n do r = r + 1 end
-                return r
+                return (x * x + z * z) ^ 0.5 // 1 | 0
             end
             function e:pl_damage_cnt() return w.pl_dc end
             function e:pl_set_damage_cnt(v) w.pl_dc = v end
@@ -11059,12 +11143,15 @@ mod tests {
 
         /// The script on [`STUB`], then `code`, whose value comes back.
         fn roof<T: mlua::FromLuaMulti>(code: &str) -> T {
-            let (lua, _budget) = crate::lua::new_sandboxed_state().unwrap();
+            let (lua, budget) = crate::lua::new_sandboxed_state().unwrap();
             lua.load(STUB).exec().unwrap();
             lua.load(super::PART_SIZES).exec().unwrap();
-            lua.load(include_str!("../../games/re2/enemy/31/enemy.lua"))
-                .exec()
-                .unwrap();
+            lua.load(super::with_eyes(include_str!(
+                "../../games/re2/enemy/31/enemy.lua"
+            )))
+            .exec()
+            .unwrap();
+            budget.begin();
             lua.load(code).eval().unwrap()
         }
 
@@ -11667,7 +11754,7 @@ mod tests {
         /// frame 15 while `Routine_1` is still 0xE.
         #[test]
         fn g2_sparks_from_the_spark_shot() {
-            let script = include_str!("../../games/re2/enemy/31/enemy.lua");
+            let script = &super::with_eyes(include_str!("../../games/re2/enemy/31/enemy.lua"));
             let expected = sparks(
                 &[
                     (2, 0x17D0),
@@ -11706,7 +11793,7 @@ mod tests {
         /// counts `+0x219` down with two of kind 7 at `BYTE_0052a5de`'s.
         #[test]
         fn g3_sparks_from_the_spark_shot() {
-            let script = &super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
+            let script = &super::g3_script();
             // `Rnd` 1: `BYTE_0052a5e4[1]` is part 3, `BYTE_0052a5de[1]` 27;
             // the matrix's kinds sit 300 along x.
             let four = vec![4, 0xF, 0x1000, 3, 300];
@@ -13913,7 +14000,7 @@ mod tests {
         use super::smg_flame_tyrant_ivy::{eval, run};
 
         fn g3() -> String {
-            super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"))
+            super::g3_script()
         }
 
         /// A G3 that moves by its speed, beside a player who can be hit from
@@ -14218,7 +14305,7 @@ mod tests {
         /// G2's in the first band only (`FUN_00494440`, `FUN_00495bc0`).
         #[test]
         fn the_rounds_set_off_their_effects_on_g2() {
-            let g2 = include_str!("../../games/re2/enemy/31/enemy.lua");
+            let g2 = &super::with_eyes(include_str!("../../games/re2/enemy/31/enemy.lua"));
             let fire = |part, size: i32| [5, 4, size, part];
             let smoke = |part, size: i32| [4, 0xF, size, part];
             let grenade = [
@@ -14282,7 +14369,7 @@ mod tests {
         /// kills.
         #[test]
         fn an_acid_round_bleeds_g3() {
-            let g3 = super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"));
+            let g3 = super::g3_script();
             let acid = |zero, damage_no, draw| {
                 let mut made = effects(&g3, zero, 0xB, damage_no, draw);
                 made.retain(|effect| effect[0] == 4);
@@ -14296,6 +14383,106 @@ mod tests {
         }
     }
 
+    /// Where G2's and G3's pupils look, and the blood G3's kill leaves on it.
+    mod g_pupils {
+        use super::smg_flame_tyrant_ivy::{eval, run};
+
+        const NO_ROUTINE: &str = "w.r = { [0] = 5, 0, 0, 0 }
+            function e:shift_texture(part, triangles, quads, u, v)
+                LOG[#LOG + 1] = string.format('eye %d %d %d %d %d', part, #triangles, #quads, u, v)
+            end ";
+
+        fn g2() -> String {
+            super::with_eyes(include_str!("../../games/re2/enemy/31/enemy.lua"))
+        }
+
+        /// `Em31_eye` on part 4: a texel a tick faster toward where the dead
+        /// G2's throb (`FUN_004966a0`) has it look, 14 less each `Rnd`'s
+        /// remainder by 28, across first.
+        #[test]
+        fn g2s_pupil_turns_to_where_it_is_to_look() {
+            let setup = format!(
+                "{NO_ROUTINE} w.vars[6], w.vars[38] = 2, 1
+                 for i = 1, 20 do w.draws[i] = i % 2 * 28 end w.draws[2] = 1 w.draws[1] = 3"
+            );
+            let (lua, log) = run(&g2(), &setup, 1, &["eye"]);
+            assert_eq!(log, ["eye 4 2 14 0 0"]);
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[30], w.vars[31]"),
+                (13, 11)
+            );
+            let (_, log) = run(&g2(), &setup, 4, &["eye"]);
+            assert_eq!(
+                log[1..],
+                ["eye 4 2 14 1 1", "eye 4 2 14 3 3", "eye 4 2 14 6 6"]
+            );
+        }
+
+        /// The other places that say where: the throb of parts 1 and 2 (15
+        /// less a remainder by 30, down first), the change's `Routine_2` 5
+        /// on its frames 0x14, 0x1e and 0x2e, and the swell a hit starts, at
+        /// its height and at its end.
+        #[test]
+        fn g2s_pupil_is_told_where_to_look() {
+            let told = |setup: &str| -> (i64, i64) {
+                let setup = format!("{NO_ROUTINE} w.vars[30], w.vars[31] = 7, 7 {setup}");
+                let (lua, _) = run(&g2(), &setup, 1, &[]);
+                eval(&lua, "return w.vars[30], w.vars[31]")
+            };
+            assert_eq!(told(""), (7, 7));
+            let throb = "w.draws = { 1, 32 } w.vars[4] = 0x20 w.vars[5] = ";
+            assert_eq!(told(&format!("{throb} 0xF")), (14, 13));
+            assert_eq!(told(&format!("{throb} 0xE")), (7, 7));
+            let change = "w.r = { [0] = 1, 7, 5, 0 } w.timers[0] = ";
+            for (timer, to) in [
+                (0x12, (7, 7)),
+                (0x13, (-15, 0)),
+                (0x1D, (-15, 8)),
+                (0x2D, (0, 0)),
+            ] {
+                assert_eq!(told(&format!("{change} {timer}")), to, "{timer:#x}");
+            }
+            let hit = "w.draws = { 4, 30 } w.vars[6] = 1 w.vars[15] = 0xD00 w.vars[7] = ";
+            assert_eq!(told(&format!("{hit} 0")), (12, 10));
+            assert_eq!(told(&format!("{hit} 1 w.vars[21] = 0xE00")), (0, 0));
+        }
+
+        /// `Em33_eye` on part 0xb, toward where `FUN_0049aad0` has it look:
+        /// it looks down from -15 by `Rnd() & 3` a tick and across by 2.
+        #[test]
+        fn g3s_pupil_turns_to_where_it_is_to_look() {
+            let setup = format!(
+                "{NO_ROUTINE} w.vars[44] = 1 w.draws = {{ 3, 2, 1 }}
+                 function e:goto_ck() return 1 end"
+            );
+            let (lua, log) = run(&super::g3_script(), &setup, 3, &["eye"]);
+            assert_eq!(
+                log,
+                ["eye 11 2 14 1 -1", "eye 11 2 14 3 -3", "eye 11 2 14 6 -6"]
+            );
+            assert_eq!(
+                eval::<(i64, i64)>(&lua, "return w.vars[36], w.vars[37]"),
+                (-9, 6)
+            );
+        }
+
+        /// G3's kill (`0x498360`, `Routine_2` 1) reddens the arm (part 6) as
+        /// it starts, and the claws on its clip's frame 0x400000.
+        #[test]
+        fn g3s_kill_leaves_blood_on_its_arms() {
+            let red = |three: u8, seq: u32| {
+                let setup = format!(
+                    "w.r = {{ [0] = 1, 6, 1, {three} }} function e:now_seq() return {seq} end"
+                );
+                run(&super::g3_script(), &setup, 1, &["set_part_rgb"]).1
+            };
+            assert_eq!(red(0, 0), ["set_part_rgb(6,986943)"]);
+            assert!(red(1, 0x20_0000).is_empty());
+            let claws = [14, 15, 16, 20, 21, 22].map(|part| format!("set_part_rgb({part},986943)"));
+            assert_eq!(red(1, 0x40_0000), claws);
+        }
+    }
+
     /// What HARD (`hard_mode`, `0x6805B1`) and ARRANGE MODE (`censorship_off`)
     /// change in G1, G2 and G3.
     mod g_hard {
@@ -14304,10 +14491,12 @@ mod tests {
         fn g1() -> String {
             super::with_eyes(include_str!("../../games/re2/enemy/30/enemy.lua"))
         }
-        const G2: &str = include_str!("../../games/re2/enemy/31/enemy.lua");
+        fn g2() -> String {
+            super::with_eyes(include_str!("../../games/re2/enemy/31/enemy.lua"))
+        }
 
         fn g3() -> String {
-            super::with_spurt(include_str!("../../games/re2/enemy/33/enemy.lua"))
+            super::g3_script()
         }
 
         /// The inits' lives (`0x48a56a`, `0x490420`, `0x496ac4`): HARD's over
@@ -14316,7 +14505,7 @@ mod tests {
         fn the_forms_lives_by_difficulty() {
             for (script, normal, easy, hard) in [
                 (&*g1(), 500, 400, 800),
-                (G2, 700, 600, 1200),
+                (&*g2(), 700, 600, 1200),
                 (&g3(), 900, 750, 1400),
             ] {
                 for (mode, life) in [
@@ -14367,12 +14556,12 @@ mod tests {
                 ("step in", &*g1, "w.r = { [0] = 1, 3, 1, 0 }", 15, 20, 20),
                 ("rise", &*g1, "w.r = { [0] = 3, 2, 3, 0 }", 30, 45, 30),
                 // G2: 0x49100a, 0x491b56, 0x493e00 and 0x492213.
-                ("swipe", G2, "w.r = { [0] = 1, 2, 1, 0 }", 15, 20, 20),
-                ("throw", G2, "w.r = { [0] = 1, 4, 6, 0 }", 15, 25, 15),
-                ("run by", G2, "w.r = { [0] = 1, 8, 1, 0 }", 30, 45, 30),
+                ("swipe", &g2(), "w.r = { [0] = 1, 2, 1, 0 }", 15, 20, 20),
+                ("throw", &g2(), "w.r = { [0] = 1, 4, 6, 0 }", 15, 25, 15),
+                ("run by", &g2(), "w.r = { [0] = 1, 8, 1, 0 }", 30, 45, 30),
                 (
                     "weak strike",
-                    G2,
+                    &g2(),
                     "w.kind = 1 w.r = { [0] = 1, 2, 1, 0 }",
                     5,
                     10,
@@ -14461,7 +14650,7 @@ mod tests {
                      w.size_flags = {{ {flags} [0x2000] = 0 }} w.resize(3, 3, 0x1000, 0x200, 0x1000)
                      function e:sce_free() return {free} end"
                 );
-                let (lua, _) = run(G2, &setup, ticks, &[]);
+                let (lua, _) = run(&g2(), &setup, ticks, &[]);
                 let sizes: Vec<i64> = eval(&lua, "return { e:part_size(0), e:part_size(2) }");
                 let flags = "local f = w.size_flags return f[0x400], f[0x800], e:unseen_parts()";
                 (sizes[0], sizes[3], eval::<(u32, u32, u32)>(&lua, flags))
@@ -14483,7 +14672,7 @@ mod tests {
                     "{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 7, 3, 0 }} w.vars[20] = 0x1C8
                      w.unseen = 8 w.timers[0] = {timer} w.resize(3, 3, 0x1000, 0x200, 0x1000)"
                 );
-                let (lua, _) = run(G2, &setup, 1, &[]);
+                let (lua, _) = run(&g2(), &setup, 1, &[]);
                 eval::<(u32, i64, i64, i64)>(&lua, "return e:unseen_parts(), e:part_size(3)")
             };
             assert_eq!(grow(0x2D), (8, 0x1000, 0x200, 0x1000));
@@ -14499,7 +14688,7 @@ mod tests {
             let pool = |ticks: usize, vars: &str| {
                 let setup =
                     format!("{IN_REACH} w.r = {{ [0] = 3, 2, 2, 0 }} w.timers[0] = 0xD2 {vars}");
-                run(G2, &setup, ticks, &["set_shadow"]).1
+                run(&g2(), &setup, ticks, &["set_shadow"]).1
             };
             assert_eq!(
                 pool(2, ""),
@@ -14531,7 +14720,7 @@ mod tests {
                      w.size_flags = {{ [0x400] = 0x1C0, [0x800] = 0, [0x2000] = 0 }}
                      w.resize(6, 8, {size}) function e:move_cnt() return {count} end"
                 );
-                let (lua, _) = run(G2, &setup, 1, &[]);
+                let (lua, _) = run(&g2(), &setup, 1, &[]);
                 let part = |part: u8| -> (i64, i64, i64) {
                     eval(&lua, &format!("return e:part_size({part})"))
                 };
@@ -14586,7 +14775,7 @@ mod tests {
         /// `FUN_0048a540` and `FUN_004903f0`).
         #[test]
         fn g1_and_g2_look_at_the_player_after_any_routine() {
-            for script in [&*g1(), G2] {
+            for script in [&*g1(), &*g2()] {
                 for zero in 1..=3 {
                     let setup = format!("{IN_REACH} w.r = {{ [0] = {zero}, 0, 0, 0 }}");
                     let log = run(script, &setup, 2, &["rot_neck_part"]).1;
@@ -14618,14 +14807,14 @@ mod tests {
         fn g2_swings_at_a_runner() {
             let calls = ["clip", "goto_player", "sound"];
             let start = format!("{IN_REACH} w.seq = 0 w.r = {{ [0] = 1, 8, 0, 0 }}");
-            let (lua, log) = run(G2, &start, 1, &calls);
+            let (lua, log) = run(&g2(), &start, 1, &calls);
             assert_eq!(
                 log[..3],
                 ["clip(9,1,7)", "goto_player(32)", "goto_player(32)"]
             );
             assert_eq!(eval::<i64>(&lua, "return w.r[2]"), 1);
             let swing = format!("{IN_REACH} w.r = {{ [0] = 1, 8, 1, 0 }}");
-            let (lua, log) = run(G2, &swing, 1, &calls);
+            let (lua, log) = run(&g2(), &swing, 1, &calls);
             assert_eq!(log[..3], ["goto_player(32)", "goto_player(32)", "sound(4)"]);
             // `Timer2` counts the blood down from 5 on the hit's own tick.
             let (blood, flags): (i64, i64) = eval(&lua, "return w.timers[2], w.vars[4]");
@@ -14635,11 +14824,11 @@ mod tests {
             assert_eq!(flags & 0x40, 0);
             assert_eq!(eval::<i64>(&lua, "return w.timers[3] or 0"), 0);
             let frame = format!("{swing} w.seq = 0 function e:move_cnt() return 10 end");
-            let (lua, log) = run(G2, &frame, 1, &["clip"]);
+            let (lua, log) = run(&g2(), &frame, 1, &["clip"]);
             assert_eq!(log, ["clip(11,0,7)"]);
             assert_eq!(eval::<i64>(&lua, "return w.timers[3]"), 1);
             let end = format!("{swing} w.seq = 0 function e:joint() return true end");
-            let (lua, log) = run(G2, &end, 1, &["set_damage_cnt"]);
+            let (lua, log) = run(&g2(), &end, 1, &["set_damage_cnt"]);
             let back: (i64, i64, i64) = eval(&lua, "return w.r[1], w.r[2], w.vars[2]");
             assert_eq!(back, (1, 0, 10));
             assert!(log.is_empty(), "its own `Damage_cnt` stays: {log:?}");
@@ -15564,6 +15753,9 @@ mod tests {
                 // Only `Type` 5 puts out its shadow (`pKage_work`'s `Be_flg`).
                 let off: &[&str] = if low == 5 { &["set_shadow_off()"] } else { &[] };
                 assert_eq!(log, off, "Type {low}");
+                // Nor is anything to push it (`0x48aad6`).
+                let unpushed: i64 = eval(&lua, "return w.be & 0xA");
+                assert_eq!(unpushed, if low == 5 { 0xA } else { 0 }, "Type {low}");
             }
         }
 

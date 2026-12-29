@@ -791,6 +791,8 @@ pub(crate) const SPIDER_FOOT: usize = 32;
 const SPIDER_NECK: usize = 8;
 /// `Ground`, which `Game_loop` finds under the spider between ticks.
 pub(crate) const SPIDER_GROUND: usize = 30;
+/// `+0x23f`, which the spider's script (its `F23F`) sets once its body floats.
+pub(crate) const SPIDER_FLOATS: usize = 19;
 /// `+0x225`, `FUN_004727e0`'s state, which the spider's script (its `T225`)
 /// sets: 0 on the floor, 1 on a wall or the ceiling, 2 once dead.
 pub(crate) const SPIDER_SHADOW: usize = 20;
@@ -885,6 +887,12 @@ pub(crate) const PLANT_SIDE: usize = 29;
 fn spider_floor(y: i32) -> u8 {
     let high = ((i64::from(y) * 0x6E5D_4C3B) >> 32) as i32 - y;
     ((high >> 10) - (high >> 31)) as u8
+}
+
+/// Where `Em_25` puts a floating body on a tick `fg_stop` holds the enemies:
+/// 0x46 under the water's `level`, without its bob, and no lower than `Ground`.
+fn spider_float_stopped(level: i32, ground: i32) -> i32 {
+    (level + 0x46).min(ground)
 }
 
 /// The ivy and the vines.
@@ -2732,8 +2740,8 @@ pub struct World<'a> {
     pub kills: u16,
     /// The room's water areas, for `Water_ck`. Only a spider's world has them.
     pub water: Vec<WaterArea>,
-    /// The flag banks as the tick began. Only the alligator's and the ivies'
-    /// worlds have them.
+    /// The flag banks as the tick began. Only the worlds of the alligator, the
+    /// ivies, the Super Tyrant and the giant spider have them.
     pub banks: Vec<[u32; 8]>,
     /// Flags a script set or cleared: bank, index and `set`'s operation.
     pub flag_ops: Vec<(u8, u8, u8)>,
@@ -3240,6 +3248,11 @@ impl Em<'_, '_, '_> {
     /// its height and checks the others and the room with `0x600`.
     fn run_spider(&mut self) {
         if self.world.stopped {
+            if self.z.vars[SPIDER_FLOATS] != 0 {
+                let [x, _, z] = self.mover.player.pos;
+                let level = i32::from(water_ck(&self.world.water, x, z));
+                self.mover.player.pos[1] = spider_float_stopped(level, self.ground());
+            }
             self.place_spider_neck();
             return;
         }
@@ -6759,6 +6772,16 @@ mod tests {
         assert_eq!((z.shadow_half, z.shadow_half_z), (Some(908), Some(708)));
     }
 
+    /// `Em_25`'s `fg_stop` case (`0x46f000`): `Water_ck`'s level and 0x46, or
+    /// `Ground` when that is no lower.
+    #[test]
+    fn a_stopped_spiders_body_lies_still_under_the_waters_level() {
+        assert_eq!(spider_float_stopped(-1200, 0), -1130);
+        assert_eq!(spider_float_stopped(-1200, -1131), -1131);
+        assert_eq!(spider_float_stopped(-70, 0), 0);
+        assert_eq!(spider_float_stopped(0, 0), 0);
+    }
+
     /// `Em_25`'s `nFloor`: a floor for each 1800 units up, from where it
     /// stands.
     #[test]
@@ -6981,6 +7004,19 @@ mod tests {
         draw(&mut zombie, &mut work);
         assert!(zombie.thrown.is_empty(), "gone at its first landing");
         assert_eq!(work.hidden_parts, 1 << 10 | 1 << 11);
+        // The mirror's pass moves it, but the room's view has it on the body.
+        work.hidden_parts = 0;
+        zombie.melting.push(MeltingPart {
+            part: 10,
+            left: 1,
+            stays: false,
+            below: vec![11],
+        });
+        draw(&mut zombie, &mut work);
+        zombie.thrown[0].matrix.t[1] = -100;
+        zombie.reflected_parts_down(&mut work, &turned, &mut rnd, &mut effects, None);
+        assert_eq!(zombie.thrown[0].velocity[1], 0x1E);
+        assert!(!zombie.flung(10));
     }
 
     /// `Ryu_Parts_SortGT` draws a melting part by its `+0x98` before

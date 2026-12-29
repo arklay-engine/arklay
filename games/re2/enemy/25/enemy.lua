@@ -19,8 +19,7 @@
 -- every weapon, on each kind. Another spider in play is its partner
 -- (`Ck_em_id`, `+0x240`), and its hits and deaths send young spiders
 -- (`Em_26`, `send_young`). The engine runs `FUN_004727e0` (the shadow, by
--- `+0x225`) after the tick's collision checks, as `Em_25` does.
--- `FUN_004732a0`'s `fg_system` `0x1000000` draw isn't ported. The spits' tables
+-- `+0x225`) after the tick's collision checks, as `Em_25` does. The spits' tables
 -- have a `Routine_2` 3 (`FUN_0046fbb0`), but nothing in the original enters it.
 
 local COOLDOWN <const> = 0 -- `+0x218`: the rest waits for it before an attack.
@@ -1490,10 +1489,14 @@ end
 -- `FUN_004732a0`: the young spiders (`Em_26`) a hit or a death sends out,
 -- `(Rnd & mask) + base` of them, from its place, while fewer than 18 are in
 -- play. `Set_enemy_work` takes back a dead one or copies the last, and finds
--- none in a room that places none. Each is `kind`, with bit 0 in water, and
--- its routine runs at once: its init's `Rnd` is drawn here, after its facing's.
+-- none in a room that places none. Extreme Battle (`fg_system`'s `0x1000000`)
+-- sends them one time in four. Each is `kind`, with bit 0 in water, and its
+-- routine runs at once: its init's `Rnd` is drawn here, after its facing's.
 local function send_young(e, kind, mask, base)
     local count = (e:rnd() & mask) + base
+    if e:flag(0, 7) and e:rnd() & 3 ~= 0 then
+        return
+    end
     if e:var(HIT_BY) == 0xE then
         return
     end

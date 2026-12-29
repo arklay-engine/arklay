@@ -12,6 +12,7 @@
 -- `e:set_var` are the fields of the original's work that the engine doesn't
 -- read, and the eye's globals at `0x6896e4`.
 
+local eyes = require("/lib/eyes")
 local spurt_lib = require("/lib/spurt")
 
 local CNT_219 <const> = 0 -- `+0x219`: the ticks of the spark shot's sparks left (`FUN_004996c0`).
@@ -29,10 +30,10 @@ local LOOK_CNT <const> = 7
 local PULSE <const> = 8
 local PULSE_OFF <const> = 9
 local PULSE_W <const> = 10
--- `0x6896e6` and `0x6896e7`: where the eye looks, across and up, from -15
--- to 15.
-local EYE_X <const> = 11
-local EYE_Y <const> = 12
+-- `0x6896e6` and `0x6896e7`: where the pupil is to look, down and across,
+-- from -15 to 15.
+local EYE_DOWN <const> = 11
+local EYE_ACROSS <const> = 12
 local SIZE <const> = 13 -- `Size` (`+0x176`), in room 509's scene.
 local AT_EM_FLG <const> = 14 -- `+0x226`.
 -- The first weights of the morphs (`pSa_dat_head`'s words from 0xc) of
@@ -66,6 +67,18 @@ local GRIP <const> = 31
 -- bit for it (4 hard, 8 light).
 local SHAKE <const> = 32
 local SHAKE_BIT <const> = 33
+-- The eye's pupil (`Em33_eye`'s globals from `0x6896dc`).
+local PUPIL <const> = 34
+
+-- Part 0xb, the eye, whose pupil is on these triangles and quads of it
+-- (`Em33_eye`, `0x49b2e0`), and how far it looks: the most and the least
+-- down, then across.
+local EYE_PART <const> = 0xB
+local PUPIL_TRIANGLES <const> = { 0x2E, 0x36 }
+local PUPIL_QUADS <const> = {
+    0x1A, 0x1D, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x34,
+}
+local PUPIL_EDGES <const> = { 20, -17, 20, -17 }
 
 -- The init's life: normal, with `fg_system`'s `0x20`, and in hard mode.
 local LIFE <const> = 900
@@ -146,6 +159,7 @@ local function init(e)
     for index = CNT_219, SHAKE_BIT do
         e:set_var(index, 0)
     end
+    eyes.reset(e, PUPIL, true)
     e:set_speed(0, 0, 0)
     e:set_life(e:hard_mode() and LIFE_HARD or e:easy() and LIFE_EASY or LIFE)
     e:set_var(AT_EM_FLG, 0x28)
@@ -1122,6 +1136,9 @@ local function lunge(e)
     end
 end
 
+-- The `Poly_rgb` the kill leaves on the arms that make it.
+local BLOODIED <const> = 0xF0F3F
+
 -- Routine 6's `Routine_2` 1: the kill. The player dies in its grip (player
 -- routine 6, on its second bank, turned to face it), and clip 11 plays on
 -- with its blood, three `Rnd`s at frame 0x100000 and one at 0x200000.
@@ -1139,6 +1156,7 @@ local function kill(e)
         e:pl_or_be_flg(0x4A)
         e:set_var(LOOK, 1)
         e:set_var(LOOK_STEP, 1)
+        e:set_part_rgb(6, BLOODIED)
     end
     e:spd()
     if e:joint(0x100) then
@@ -1154,6 +1172,11 @@ local function kill(e)
         end
         if (1 << (e:rnd() & 0xF)) & 0x17E4 ~= 0 then
             blood(e, 6, 9)
+        end
+    end
+    if seq & 0x400000 ~= 0 then
+        for _, part in ipairs({ 0xE, 0xF, 0x10, 0x14, 0x15, 0x16 }) do
+            e:set_part_rgb(part, BLOODIED)
         end
     end
     if seq & 0x200000 ~= 0 then
@@ -1726,23 +1749,22 @@ local function spurt(e)
     spurt_lib.run(e, SPURT, SPURT_N, SPURT_DIR)
 end
 
--- `FUN_0049aad0` on `LOOK` 0: the eye looks across, from -15 to 15 and
--- back, by up to 3 a tick, resting up to 91 ticks at -15, and up or down by
--- 2 a tick as G3 turns toward the player or away. Drawing where it looks
--- (`Em33_eye`'s texture) isn't modelled.
+-- `FUN_0049aad0` on `LOOK` 0: the eye looks down, from -15 to 15 and
+-- back, by up to 3 a tick, resting up to 91 ticks at -15, and across by
+-- 2 a tick as G3 turns toward the player or away.
 local function look_around(e)
     local step = e:var(LOOK_STEP)
     if step == 0 then
         e:set_var(LOOK_STEP, 1)
-        e:set_var(EYE_X, -15)
+        e:set_var(EYE_DOWN, -15)
         step = 1
     end
     if step == 1 then
-        if look(e, EYE_X, e:rnd() & 3) > 0 then
+        if look(e, EYE_DOWN, e:rnd() & 3) > 0 then
             e:set_var(LOOK_STEP, 2)
         end
     elseif step == 2 then
-        if look(e, EYE_X, -(e:rnd() & 3)) < 0 then
+        if look(e, EYE_DOWN, -(e:rnd() & 3)) < 0 then
             e:set_var(LOOK_STEP, 3)
             e:set_var(LOOK_CNT, (e:rnd() & 3) * 30 + 1)
         end
@@ -1754,11 +1776,11 @@ local function look_around(e)
         end
     end
     local x, _, z = e:player_pos()
-    look(e, EYE_Y, e:goto_ck(x, z, 1) > 0 and 2 or -2)
+    look(e, EYE_ACROSS, e:goto_ck(x, z, 1) > 0 and 2 or -2)
 end
 
 -- `FUN_0049aad0` on `LOOK` 1: every `(Rnd() & 7) * LOOK_STEP` ticks the
--- eye darts by `(Rnd() & 0xf) - 7`, across, up, both or neither by a third
+-- eye darts by `(Rnd() & 0xf) - 7`, down, across, both or neither by a third
 -- `Rnd`.
 local function look_dart(e)
     local count = e:var(LOOK_CNT)
@@ -1769,10 +1791,10 @@ local function look_dart(e)
     local step = (e:rnd() & 0xF) - 7
     local which = e:rnd()
     if which & 1 ~= 0 then
-        look(e, EYE_X, step)
+        look(e, EYE_DOWN, step)
     end
     if which & 2 ~= 0 then
-        look(e, EYE_Y, step)
+        look(e, EYE_ACROSS, step)
     end
     e:set_var(LOOK_CNT, ((e:rnd() & 7) * e:var(LOOK_STEP)) & 0xFF)
 end
@@ -2006,6 +2028,8 @@ function update(e)
     else
         blink(e)
     end
+    eyes.look(e, PUPIL, e:var(EYE_DOWN), e:var(EYE_ACROSS))
+    eyes.move(e, PUPIL, EYE_PART, PUPIL_TRIANGLES, PUPIL_QUADS, PUPIL_EDGES)
     pulse(e)
     spurt(e)
     e:set_var(GRIP, (e:now_seq() >> 20) & 0xF)

@@ -11,7 +11,6 @@
 --
 -- The giant spider's death (`FUN_004732a0`) sends them: it runs each one's
 -- init at once, so it draws the init's `Rnd` itself and leaves it in `DRAWN`.
--- The shadow's flags at the death aren't ported.
 
 local T21C <const> = 0 -- `+0x21c`: the wait before it can jump again.
 local WOBBLE <const> = 1 -- `+0x21e`: the turn it sways by, which changes sign each tick.
@@ -21,6 +20,8 @@ local RATE <const> = 4 -- `+0x223`: the run's turn toward the player, 0x40, or 0
 local DRAWN <const> = 6 -- The init's `Rnd` that the giant spider drew, plus 0x100, or 0.
 local TO_PARTNER <const> = 7 -- `+0x218`: 1 when it holds `splayer_work`, not `pPl`.
 local GROUND <const> = 30 -- `Ground`, which the engine finds under it before the tick.
+-- The colour `FUN_00473f70` gives its shadow, the giant spider's pool's.
+local BLOOD <const> = 0xBF10BF
 
 -- `BYTE_00528870`: `Routine_1` by `Type`'s low byte.
 local ROUTINE_BY_TYPE <const> = { [0] = 0, 0, 1, 4, 2, 2, 0, 0 }
@@ -144,6 +145,7 @@ local function init(e)
         e:set_be_flg((e:be_flg() & 0xE3FFFFFF) | 2)
     end
     e:set_shadow(200)
+    e:set_shadow_color(nil)
     local x, _, z = e:pos()
     if e:water_ck(x, z) ~= 0 then
         e:set_be_flg(e:be_flg() | 0x400)
@@ -444,11 +446,11 @@ local function die_here(e)
         return
     end
     e:set_routine(2, 1)
-    -- On the floor its shadow turns into its blood for that tick.
+    -- On the floor its shadow is its blood for the one tick it has left.
     if e:var(AIR) ~= 0 then
         e:set_be_flg(e:be_flg() | 0x400)
     else
-        e:set_shadow_color(0xBF10BF)
+        e:set_shadow_color(BLOOD)
     end
     e:sound(7)
     effect(e, DEATH_EFFECTS[e:routine(1)] or 0)

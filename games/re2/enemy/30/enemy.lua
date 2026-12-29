@@ -360,9 +360,9 @@ local function init(e)
     -- `Type` 5 hangs part 0x12 back on its own part 0 at (0, 0, 0), in play,
     -- on its first weights (0x1000 and 0), and its first sixteen parts
     -- aren't drawn (`0x4000`, `0x48aaf8`). Its shadow goes out (`pKage_work`'s
-    -- `Be_flg` 0). Its `Be_flg |= 0xa` isn't ported: room 410's, the one
-    -- `Type` 5 in the runs, stays out of sight.
+    -- `Be_flg` 0), and nothing pushes it, body or wall (`0xa`, `0x48aad6`).
     if low == 5 then
+        e:set_be_flg(e:be_flg() | 0xA)
         e:set_unseen_parts(e:unseen_parts() | 0xFFFF)
         e:set_shadow_off()
         e:hang_part(SPRAY_PART, e:slot(), 0, 0, 0, 0, true)

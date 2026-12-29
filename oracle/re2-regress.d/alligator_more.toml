@@ -74,3 +74,20 @@ requires = ["zm0.r1 == 6", "p.x == -26047"]
 frames = [344, 2049]
 frame_stride = 8
 record = "--warp 40A:2000:-1800:-23000:1128:10 --flag 1:1 --flag 29:16 --life 200 --give 0:5:200 --give 1:0x14:60 --equip 5"
+
+# As alligator_zap_40a in a scenario B without `fg_zapping`'s 0x10: the hit
+# at the corridor's end kills it all the same (`FUN_00469d40`), in cut 7, and
+# it ends in routine 1,6, where scenario A's dive is still in 2,255.
+[[run]]
+name = "alligator_dive_b_40a"
+room = "40A"
+sound = false
+character = 2
+ticks = 1900
+setup = { pos = [2000, -1800, -23000], angle = 1128, health = 200, rnd = 6114, camera = 10, flags = [[1, 1]], items = [[0, 5, 200], [1, 0x14, 60]], equip = 5 }
+input = "alligator_dive.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,zm0,fgroom,fgstat,om1,esp,espn,espk"
+expect = "match"
+requires = ["zm0.r1 == 6"]
+record = "--warp 40A:2000:-1800:-23000:1128:10 --flag 1:1 --life 200 --give 0:5:200 --give 1:0x14:60 --equip 5"

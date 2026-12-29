@@ -1,0 +1,20 @@
+# The giant spider in Extreme Battle (`FUN_004732a0`): a hit or a death there draws once more, after the count of the young
+# it is to send, and sends them only when that draw's two low bits are clear. Room B09, the mode's own copy of room 209 with a young spider
+# placed to copy, warped into with the mode's state as `exbattle_level3.toml`'s runs are.
+# The first death sends eight young, and the second none.
+[[run]]
+name = "exbattle_spider_young_b09"
+room = "B09"
+character = 0
+sound = false
+ticks = 1300
+setup_script = "exbattle_spider_young_b09.lua"
+input = "spider_shots_b09.txt"
+input_shift = 344
+fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,fgstat,zm*,esp,espn,espk"
+expect = "match"
+requires = ["zm*.id == 37", "zm3.id == 38", "zm10.id == 38", "zm*.life < 0"]
+frames = [344, 1299]
+frame_stride = 8
+frame_max_mean = 0.15
+record = "--flag 0:7 --flag 1:17 --var 30:0 --var 31:1 --warp B09:-19000:0:-23000:0 --life 1000 --give 0:8:200 --give 1:0x14:60 --equip 8"

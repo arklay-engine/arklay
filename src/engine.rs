@@ -8527,6 +8527,8 @@ impl GameSession {
         self.game.entities[0].set_state(0);
         self.game.entities[0].action_behavior = 0;
         self.game.entities[0].action_state = 0;
+        // What held the pad stays behind: an RE 2 scene, or an enemy's hold.
+        self.game.re2.set_input_stop(false);
         self.game.enter_room(target, &self.loaded.room);
         // The jump is port-only; a stage change takes `init_room`'s path.
         let init_room = from.stage != target.stage;
@@ -32764,6 +32766,7 @@ mod tests {
         );
 
         session.set_debug_menu(true);
+        session.game.re2.set_input_stop(true);
         session
             .tick(
                 &pack,
@@ -32787,6 +32790,7 @@ mod tests {
         // B's own record arrival `[555, 0, 666]`.
         assert_eq!(session.player.pos, [777, 0, 888], "B's paired arrival");
         assert_eq!(session.player.angle, 0x200);
+        assert!(!session.game.re2.input_stopped(), "a hold stays behind");
         assert!(
             !player::position_blocked(
                 &session.loaded.room,
