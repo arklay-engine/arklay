@@ -732,8 +732,9 @@ local function draw_ask(api)
     end
 end
 
--- State 0x60's question, its answers placed as the frames have them.
-local UNSAVED_X = { [0] = 94, 179 }
+-- State 0x60's question, its answers placed as the frames have them
+-- (`result_claire_b_bonus`).
+local UNSAVED_X = { [0] = 93, 177 }
 
 local function draw_unsaved(api)
     centred(api, ASK_Y, "Leave without saving?")
