@@ -31,6 +31,7 @@ import importlib.util
 import io
 import json
 import multiprocessing
+import multiprocessing.util
 import os
 import random
 import re
@@ -1072,8 +1073,20 @@ class TraceJudge:
         self.missing = missing_bank_fields(ref, offset, fields)
         self.seen = self.length = self.divergent = self.ignored = 0
         self.first = None  # (reference tick, kept differences) of the first tick that differs
+        self.chosen: dict[tuple, bool] = {}  # `oracle.selected`'s answers, by field and whether `late_fields` hold
         self.counts: dict[str, int] = {}  # the ticks each field differs on (`--results`)
         self.last_ref = None  # the reference tick of the last tick compared
+
+    def compared(self, tick, late: bool) -> dict[str, str]:
+        """The fields of `tick` that are compared."""
+        fields, names = {}, self.late_names if late else self.names
+        for key, value in oracle.tick_fields(tick):
+            chosen = self.chosen.get((key, late))
+            if chosen is None:
+                chosen = self.chosen[key, late] = oracle.selected(key, names)
+            if chosen:
+                fields[key] = value
+        return fields
 
     def feed(self, tick) -> None:
         index, self.seen = self.seen, self.seen + 1
@@ -1082,10 +1095,9 @@ class TraceJudge:
         left = self.ref[self.offset + index - self.ark_offset]
         self.length += 1
         self.last_ref = left.t
-        names = self.names if self.late_from is None or left.t < self.late_from else self.late_names
-        ours = {key: value for key, value in oracle.tick_fields(left) if oracle.selected(key, names)}
-        tick = oracle.drop_untraced(left, tick)
-        theirs = {key: value for key, value in oracle.tick_fields(tick) if oracle.selected(key, names)}
+        late = self.late_from is not None and left.t >= self.late_from
+        ours = self.compared(left, late)
+        theirs = self.compared(oracle.drop_untraced(left, tick), late)
         differences = [
             (key, ours.get(key, "absent"), theirs.get(key, "absent"))
             for key in sorted(set(ours) | set(theirs))
@@ -1756,7 +1768,7 @@ def self_test() -> int:
     problem = (self_test_fields() or self_test_gallery_hold() or self_test_keys() or self_test_pace() or self_test_pictures() or self_test_rush() or self_test_drawn()
                or self_test_save_images() or self_test_title_voice() or self_test_voice_ticks() or self_test_no_enemies()
                or self_test_play_flags() or self_test_frame_stride() or self_test_requires() or self_test_cache()
-               or self_test_run_cached()
+               or self_test_run_cached() or self_test_play_runs()
                or self_test_build_proof() or self_test_base_pack() or self_test_warp_from() or self_test_rebirth()
                or self_test_fail_fast() or self_test_expect_forms() or self_test_same_record()
                or self_test_untraced() or self_test_root_stack() or self_test_start_place() or self_test_late_pictures())
@@ -2224,6 +2236,62 @@ def self_test_run_cached() -> str | None:
             return plays("the rest of the checkout changed", True)
         finally:
             INPUTS, run_one = kept
+
+
+def self_test_run(run: dict, ctx: dict) -> dict:
+    """A run of `self_test_play_runs`, played in a process of the runner's."""
+    folder = ctx["folder"]
+    (folder / run["name"]).touch()
+
+    def wait_until(name: str) -> None:
+        until = time.monotonic() + 60
+        while not (folder / name).exists():
+            if time.monotonic() > until:
+                raise SystemExit(f"{run['name']}: no {name} after a minute")
+            time.sleep(0.01)
+
+    if run["name"] == "fails":
+        wait_until("started")
+        raise SystemExit("a run failed")
+    if run["name"] == "long":  # as arklay is started and waited for (`finish_run`)
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+        with LIVE_LOCK:
+            LIVE.add(proc)
+        (folder / "started").touch()
+        proc.wait()
+        (folder / "killed").touch()
+        raise Interrupted()
+    for name in ctx["together"]:
+        wait_until(name)
+    return {"name": run["name"], "pid": os.getpid(), "comparer": ctx["comparers"].submit(os.getpid).result()}
+
+
+def self_test_play_runs() -> str | None:
+    """`play_runs` plays its runs at once, each in a process with comparers of its own, and ends them all, their arklay
+    too, when one raises or when whoever takes the results stops."""
+    start_resource_tracker()
+    with tempfile.TemporaryDirectory() as folder:
+        ctx = {"keep": False, "workers": 1, "folder": Path(folder), "together": ("a", "b")}
+        named = lambda *names: [{"name": name, "ticks": 1} for name in names]  # noqa: E731
+        results = list(play_runs(named("a", "b"), ctx, 2, self_test_run))
+        if sorted(result["name"] for result in results) != ["a", "b"]:
+            return f"two runs played at once gave {results}"
+        if len({os.getpid()} | {result[key] for result in results for key in ("pid", "comparer")}) != 5:
+            return f"two runs and their comparers shared a process: {results}"
+        for what in ("fails", "taken"):
+            for path in Path(folder).iterdir():
+                path.unlink()
+            began, ended = time.monotonic(), play_runs(named("long", what), {**ctx, "together": ("started",)}, 2, self_test_run)
+            try:
+                if next(ended)["name"] != "taken":
+                    return "a stopped run gave a result"
+                ended.close()
+            except SystemExit as error:
+                if what != "fails" or str(error) != "a run failed":
+                    return f"{what}: {error}"
+            if not (Path(folder) / "killed").exists() or time.monotonic() - began > 60:
+                return f"{what}: the other run played on"
+    return None
 
 
 def self_test_build_proof() -> str | None:
@@ -3935,10 +4003,12 @@ def capture_root(out: Path, keep: bool, jobs: int) -> Path:
     return shm / f"arklay-regress-{os.getpid()}"
 
 
-def compare_workers(jobs: int) -> int:
-    """The frame comparers' processes, shared by every job: one per job, at most half the cores and at most four,
-    so that `--jobs 1` keeps the whole runner to about two cores."""
-    return max(1, min(jobs, 4, (os.cpu_count() or 2) // 2))
+def compare_workers(jobs: int, played: int) -> int:
+    """The frame comparers' processes of each of the `played` runs played at once: together one per job, at most half
+    the cores and at most four, so that `--jobs 1` keeps the whole runner to about two cores, but two for each
+    when there are several, as the longest run plays on alone."""
+    shared = min(jobs, 4, (os.cpu_count() or 2) // 2)
+    return max(1 if jobs == 1 else 2, shared // max(1, played))
 
 
 def frame_summary(errors, stride: int = 1) -> dict:
@@ -4713,14 +4783,24 @@ def file_digest(path: Path) -> str:
 REFERENCE_READ = {"meta.txt", "ref.trace", "ref.log", "ref.ticks", "ref.music"}
 
 
+def files_under(folder: Path, prefix: str = ""):
+    """Each file below `folder`, its name from there and its `DirEntry`, whose `stat` Windows answers from the
+    listing: asking for each file of a reference on its own took several times as long."""
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if entry.is_dir():
+                yield from files_under(Path(entry.path), f"{prefix}{entry.name}/")
+            elif entry.is_file():
+                yield f"{prefix}{entry.name}", entry
+
+
 def reference_digest(ref_dir: Path) -> str:
     digest = hashlib.sha256()
-    for path in sorted(p for p in ref_dir.rglob("*") if p.is_file()):
-        name = path.relative_to(ref_dir).as_posix()
+    for name, entry in sorted(files_under(ref_dir), key=lambda found: Path(found[0])):
         if name in REFERENCE_READ or name.startswith("saves/"):
-            digest.update(f"{name} {file_digest(path)}\n".encode())
+            digest.update(f"{name} {file_digest(Path(entry.path))}\n".encode())
         else:
-            stat = path.stat()
+            stat = entry.stat()
             digest.update(f"{name} {stat.st_size} {stat.st_mtime_ns}\n".encode())
     return digest.hexdigest()
 
@@ -5560,6 +5640,73 @@ def run_cached(run: dict, ctx: dict) -> dict:
     return result
 
 
+PLAYER: dict = {}  # in a process that plays runs, the runner's `ctx`
+PLAYING = threading.Lock()  # held there while a run plays
+
+
+def follow_runner(stop=None) -> None:
+    """For a process of the runner's: leave the signals a terminal sends to the whole group to the runner, stop the
+    run in hand once `stop` is set, and end, a run's arklay with it, once the process that started this one has,
+    however it ended."""
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):  # a handler, as arklay would inherit an ignored signal
+            signal.signal(getattr(signal, name), lambda *_: None)
+    parent = multiprocessing.parent_process()
+
+    def follow():
+        stopped = None
+        while parent.is_alive():
+            if stop is not None and stop.is_set():
+                stop_runs()  # each time round: the run may have started its arklay just now
+                stopped = stopped or time.monotonic()
+                # A pool that lost a process tells the others to end by SIGTERM alone.
+                if time.monotonic() - stopped > 5 and PLAYING.acquire(blocking=False):
+                    break
+            parent.join(0.1)
+        stop_runs()
+        os._exit(1)
+
+    threading.Thread(target=follow, daemon=True).start()
+
+
+def start_player(ctx: dict, stop) -> None:
+    """What a process that plays runs begins with: the runner's `ctx`, and comparers of its own."""
+    follow_runner(stop)
+    PLAYER.update(ctx)
+    if not ctx["keep"]:
+        # Its processes start with the first frame. They are ended before multiprocessing waits for them at the exit.
+        comparers = PLAYER["comparers"] = concurrent.futures.ProcessPoolExecutor(
+            ctx["workers"], mp_context=multiprocessing.get_context("spawn"), initializer=follow_runner)
+        multiprocessing.util.Finalize(None, comparers.shutdown, exitpriority=100)
+
+
+def play_here(play, run: dict):
+    """`play(run, ctx)` in a process that plays runs, unless the runner has stopped."""
+    with PLAYING:
+        if STOP.is_set():
+            raise Interrupted()
+        return play(run, PLAYER)
+
+
+def play_runs(runs: list[dict], ctx: dict, jobs: int, play=run_cached):
+    """Play `runs`, `jobs` at once, and yield each one's result as it ends. Each job is a process of its own: reading
+    and comparing the traces is Python's work, which the threads of one process do one at a time. An exception in
+    a run, or in whoever takes the results, stops them all."""
+    spawn = multiprocessing.get_context("spawn")
+    stop = spawn.Event()
+    pool = concurrent.futures.ProcessPoolExecutor(jobs, mp_context=spawn, initializer=start_player, initargs=(ctx, stop))
+    try:
+        # The longest runs start first: one begun near the end would play on alone.
+        started = [pool.submit(play_here, play, run) for run in sorted(runs, key=lambda run: -run["ticks"])]
+        for ended in concurrent.futures.as_completed(started):
+            yield ended.result()
+    except BaseException:
+        stop.set()
+        raise
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)
+
+
 def start_resource_tracker() -> None:
     """Start multiprocessing's resource tracker with SIGHUP ignored, which it keeps. A hang-up sent to the
     runner's process group otherwise killed the tracker as well as stopping the runner, and the tracker started
@@ -5682,8 +5829,9 @@ def main() -> int:
     sweep_capture_roots()
     start_resource_tracker()
     jobs = max(1, args.jobs)
+    played = max(1, min(jobs, len(runs), 60))  # Windows waits for no more processes than 61
     ctx = {"out": out, "refs": refs, "arklay": args.arklay.resolve(), "keep": args.keep, "comparers": None,
-           "capture_root": capture_root(out, args.keep, jobs), "workers": compare_workers(jobs),
+           "capture_root": capture_root(out, args.keep, jobs), "workers": compare_workers(jobs, played),
            "manifest": manifest, "fail_fast": not args.no_fail_fast, "frame_stride": args.frame_stride,
            "draw_all": args.draw_all, "pictures": None}
     cache = cache_root(args)
@@ -5719,19 +5867,13 @@ def main() -> int:
             # `--results` wants each run's details, which a result taken from the cache doesn't hold.
             read = not (args.no_cache or args.results or args.draw_all)
             ctx["verified"] = (cache, played_tree(commit=commit), build, read)
-            ctx["still"] = lambda: still_verified(args.arklay, binary_stat, commit, tree)
+            ctx["still"] = functools.partial(still_verified, args.arklay, binary_stat, commit, tree)
 
     results = []
     results_file = open(args.results, "w", encoding="utf-8") if args.results else None
-    pool = concurrent.futures.ThreadPoolExecutor(jobs)
+    ended = play_runs(runs, ctx, played)
     try:
-        if not args.keep and any(run.get("frames") for run in runs):
-            ctx["comparers"] = concurrent.futures.ProcessPoolExecutor(
-                ctx["workers"], mp_context=multiprocessing.get_context("spawn"))
-        # The longest runs start first: one begun near the end would play on alone. Each prints as it ends.
-        started = [pool.submit(run_cached, run, ctx) for run in sorted(runs, key=lambda run: -run["ticks"])]
-        for ended in concurrent.futures.as_completed(started):
-            result = ended.result()
+        for result in ended:  # each prints as it ends
             status = "ok" if not result["problems"] else "UNEXPECTED: " + "; ".join(result["problems"])
             if result.get("cached"):
                 status += f", verified before ({result['cached']}) on these files and this build"
@@ -5742,14 +5884,8 @@ def main() -> int:
                 results_file.write(json.dumps(result) + "\n")
                 results_file.flush()
             results.append(result)
-    except BaseException:
-        pool.shutdown(wait=False, cancel_futures=True)
-        stop_runs()
-        raise
     finally:
-        pool.shutdown(wait=True, cancel_futures=True)
-        if ctx["comparers"]:
-            ctx["comparers"].shutdown(cancel_futures=True)
+        ended.close()  # stops the runs left, when it wasn't they that ended this
         if ctx["capture_root"] != out:
             shutil.rmtree(ctx["capture_root"], ignore_errors=True)
         if results_file:
