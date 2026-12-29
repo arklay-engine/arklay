@@ -10016,9 +10016,10 @@ impl GameState {
             };
             let (bank, flag, op) = (word(0) as u8, word(1) as u8, u8::from(word(2) != 0));
             // Room 704's last boss: the whole car clears `fg_status`'s `0x80`
-            // after `Player_move`, so an aim holds no view there.
-            if (bank, flag, op) == (STATUS_BANK, STATUS_VIEW_HELD, 0) {
-                self.re2.player.view_released = true;
+            // after `Player_move`, so an aim holds no view there. The last of
+            // a tick's areas decides, as `Swap_Cbuff` reads the word after.
+            if (bank, flag) == (STATUS_BANK, STATUS_VIEW_HELD) {
+                self.re2.player.view_released = op == 0;
             }
             self.re2.set_flag(bank, flag, op);
             return;
@@ -22933,6 +22934,13 @@ mod tests {
             let player = AreaCaller::Player { pos, angle: 0 };
             state.sce_at_check(player, PLAYER_AREA_MASK, false);
             assert_eq!(state.re2.player.holds_view(), held, "{pos:?} {flag} {set}");
+            // An area after it that sets the bit has the last word.
+            let mut setting = state.room_actions[10].clone().unwrap();
+            (setting.slot, setting.params) = (11, [1, 0, 24, 0, 1, 0, 0, 0]);
+            setting.zone = [-9000, -9000, 18000, 18000];
+            state.room_actions[11] = Some(setting);
+            state.sce_at_check(player, PLAYER_AREA_MASK, false);
+            assert!(state.re2.player.holds_view(), "{pos:?} {flag} {set}");
         }
     }
 

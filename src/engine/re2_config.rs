@@ -153,9 +153,10 @@ impl GameSession {
             Re2Config::Open(ticks) if ticks < RE2_CONFIG_START => {
                 if config.stopped_frame() && self.game.entities[0].health >= 0 {
                     self.re2_stopped_enemy_pass(pack);
+                    self.re2_stopped_areas();
                     self.re2_stopped_frame_draw(true);
                     show_re2_live_cut(&mut self.loaded.room, &self.game);
-                    self.re2_stopped_areas();
+                    self.swing_re2_hair_stopped();
                 }
             }
             Re2Config::Open(_) => self.start_re2_config(pack, ui),
