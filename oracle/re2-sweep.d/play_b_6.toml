@@ -32,6 +32,23 @@ record = "--start claire --rush 328 --warp 610:-16680:0:-20400:2436:2 --flag 1:1
 expect = "match"
 
 [[run]]
+name = "sweep_612_claire_b_play_107"
+room = "612"
+entry = "Mr. X's way in, hard, weapon 0x0E, life 200"
+character = 1
+player = 1
+difficulty = "hard"
+input = "sweep_612_claire_b_play_107.txt"
+input_shift = 344
+ticks = 3749
+frames = [344, 3748]
+frame_stride = 32
+setup = { pos = [-21500, 0, -9500], angle = 3720, health = 200, rnd = 829, camera = 1, flags = [[1, 1], [34, 43]], items = [[0, 14, 100], [1, 14, 100], [2, 3, 13], [3, 28, 33], [4, 20, 19], [5, 39, 1], [6, 39, 1], [7, 38, 1]], equip = 3, vars = [], enemy_dest = [[1, -1513, 0]], enemy_speed = [[1, -1496, 0, -1522]] }
+requires = ["room == 6:24"]
+record = "--start claire --rush 328 --warp 612:-21500:0:-9500:3720:1 --flag 1:1 --life 200 --rnd 829 --equip-load 3 --give 0:14:100:1 --give 1:14:100:2 --give 2:3:13 --give 3:28:33 --give 4:20:19 --give 5:39:1 --give 6:39:1 --give 7:38:1 --flag 34:43"
+expect = "match"
+
+[[run]]
 name = "sweep_615_leon_b_play_102"
 room = "615"
 entry = "room 614's door, normal, weapon 0x06, life 200, poisoned"

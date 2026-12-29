@@ -2,6 +2,22 @@
 # scenario B. `generate` adds runs and keeps what a run holds; `judge` writes the results.
 
 [[run]]
+name = "sweep_40a_claire_b_play_108"
+room = "40A"
+entry = "the alligator's corridor, normal, weapon 0x12, life 1000"
+character = 1
+player = 1
+input = "sweep_40a_claire_b_play_108.txt"
+input_shift = 344
+ticks = 2315
+frames = [344, 2314]
+frame_stride = 32
+setup = { pos = [2000, -1800, -23000], angle = 1128, health = 1000, rnd = 34858, camera = 10, flags = [[1, 1]], items = [[0, 18, 100], [1, 18, 100], [2, 3, 255], [3, 20, 24], [4, 38, 1], [5, 38, 1], [6, 35, 1], [7, 0, 0]], equip = 3, vars = [], enemy_dest = [[0, 11278, 740]], enemy_speed = [[0, -3894, 4109, -7967]] }
+requires = ["room == 4:16"]
+record = "--start claire --rush 328 --warp 40A:2000:-1800:-23000:1128:10 --flag 1:1 --life 1000 --rnd 34858 --equip-load 3 --give 0:18:100:1 --give 1:18:100:2 --give 2:3:255 --give 3:20:24 --give 4:38:1 --give 5:38:1 --give 6:35:1 --give 7:0:0"
+expect = "match"
+
+[[run]]
 name = "sweep_40a_leon_b_play_101"
 room = "40A"
 entry = "the alligator's corridor, normal, weapon 0x0F, life 1000, the partner's flag"
