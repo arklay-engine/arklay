@@ -6448,7 +6448,7 @@ fn collect_screen(
     texture: usize,
     triangles: &mut Vec<Triangle>,
 ) {
-    use crate::col_chg2::{DARK_LEVEL, Picture};
+    use crate::col_chg2::{OFF_LEVEL, Picture};
     let model = crate::player2::Matrix {
         m: crate::player2::flip_y(joint.r).map(|row| row.map(|entry| entry as i16)),
         t: joint.t,
@@ -6467,9 +6467,13 @@ fn collect_screen(
     if depth <= marni_half {
         return;
     }
-    let (row, uv, level) = match screen.picture {
-        Picture::Off => (0, [[0; 2]; 4], f32::from(DARK_LEVEL) / 255.0),
-        Picture::Cut { row, uv } => (usize::from(row), uv, 1.0),
+    // One that is off shows its last picture, dimmed.
+    let Some((row, uv)) = screen.last else {
+        return;
+    };
+    let level = match screen.picture {
+        Picture::Off => f32::from(OFF_LEVEL) / 255.0,
+        Picture::Cut { .. } => 1.0,
     };
     let raster = [0, 1, 2, 3].map(|corner: usize| {
         let uv = uv[usize::from(screen.corners[corner]) & 3];
@@ -6488,8 +6492,8 @@ fn collect_screen(
             depth: f64::from(depth),
             key: triangle_depth_key(f64::from(depth)),
             texture,
-            palette_row: row,
-            flat: (screen.picture == Picture::Off).then_some([255; 3]),
+            palette_row: usize::from(row),
+            flat: None,
             blend: screen.half,
             blend_weight: None,
             mix: PacketMix::Weighted,
@@ -8619,7 +8623,8 @@ mod tests {
     }
 
     /// A monitor's screen is a sprite packet: whole pixels at one depth, its
-    /// texels nearest and unlit, and nothing but its flat colour when dark.
+    /// texels nearest and unlit. Off, it is its last picture dimmed, or nothing
+    /// if it has had none.
     #[test]
     fn an_re2_screen_is_drawn_as_a_flat_strip() {
         use crate::col_chg2::{Picture, Screen};
@@ -8641,6 +8646,7 @@ mod tests {
             picture: Picture::Cut { row: 1, uv },
             corners: [0, 3, 2, 1],
             half: true,
+            last: Some((1, uv)),
         };
         let mut camera = straight_camera();
         camera.from = [0, 0, -3001];
@@ -8670,10 +8676,15 @@ mod tests {
             assert_eq!((triangle.palette_row, triangle.texture), (1, 2));
         }
         screen.picture = Picture::Off;
-        for triangle in drawn(screen) {
-            assert_eq!(triangle.flat, Some([255; 3]));
-            assert_eq!(triangle.raster[0].shade, [8.0 / 255.0; 3]);
+        let off = drawn(screen);
+        assert_eq!(off.len(), 2);
+        for (triangle, lit) in off.iter().zip(&triangles) {
+            assert_eq!((triangle.palette_row, triangle.flat), (1, None));
+            assert_eq!(triangle.raster[1].u, lit.raster[1].u);
+            assert_eq!(triangle.raster[0].shade, [16.0 / 255.0; 3]);
         }
+        screen.last = None;
+        assert!(drawn(screen).is_empty());
     }
 
     /// `Set_view` for 3000 across, 4000 along and 12000 down. The square

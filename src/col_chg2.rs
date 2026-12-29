@@ -38,7 +38,8 @@ const FLAMES: StageRoom = (6, 0x0A);
 const POWER_MONITOR: StageRoom = (5, 0x07);
 /// Room 612, whose objects 0 to 10 are the screens of its wall and monitor.
 const WALL_OF_SCREENS: StageRoom = (6, 0x12);
-/// A screen's flat colour between two of its pictures (`0x80808`).
+/// What the GPU renderer, which draws the model and not its [`Screen`], shows
+/// between two of a screen's pictures (`0x80808`).
 const DARK: [u8; 4] = [8, 8, 8, 255];
 
 /// A `Cc_work`, as `Obj_model_set` (`0x4E56B0`) makes one for an instruction
@@ -168,6 +169,7 @@ impl ColourChange {
                     picture,
                     corners: if wall { [0, 3, 2, 1] } else { [0, 1, 2, 3] },
                     half: wall,
+                    last: None,
                 },
                 striped: wall && self.palettes != 0,
             });
@@ -224,7 +226,7 @@ pub fn is_round_row(texture: &Texture8, row: usize) -> bool {
 /// The piece of its texture a screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picture {
-    /// None: `DARK` all over.
+    /// Off: the last one, dimmed ([`Screen::last`]).
     Off,
     /// By its CLUT row and the texel at each vertex of the model's one quad.
     Cut { row: u8, uv: [[u8; 2]; 4] },
@@ -242,10 +244,16 @@ pub struct Screen {
     pub corners: [u8; 4],
     /// Room 612's, blended by half (`0x100000`).
     pub half: bool,
+    /// The last [`Picture::Cut`]'s row and texels, which a screen that is off
+    /// still shows, by [`OFF_LEVEL`]: `FUN_0043e020` changes only the packet's
+    /// type (`0x1004D`) and colour. `None` before the first, when the packet
+    /// has no texture and `TransSprPoly` draws nothing.
+    pub last: Option<(u8, [[u8; 2]; 4])>,
 }
 
-/// A screen's flat colour ([`DARK`]) in each channel.
-pub const DARK_LEVEL: u8 = DARK[0];
+/// What a texel of a screen that is off is multiplied by, over 255: the
+/// packet's colour, `0x080808`, doubled (`FUN_0040bcf0`).
+pub const OFF_LEVEL: u8 = 0x10;
 
 /// The screens `FUN_0043e020` draws as a quad (`ObjTexture_set_tmd`,
 /// `0x43D190`, makes the packet), by the CLUT's x their step stands for:
@@ -396,7 +404,11 @@ fn show_screen(asset: &mut ObjectAsset, screen: Screen, striped: bool) {
         striped: striped || painted,
     });
     for object in &mut asset.model.objects {
-        object.screen = Some(screen);
+        let last = match screen.picture {
+            Picture::Cut { row, uv } => Some((row, uv)),
+            Picture::Off => object.screen.and_then(|screen| screen.last),
+        };
+        object.screen = Some(Screen { last, ..screen });
     }
     for prim in asset.model.objects.iter_mut().flat_map(|o| &mut o.prims) {
         match screen.picture {
@@ -671,15 +683,23 @@ mod tests {
         asset.model.objects[0].prims[1].vertices = [2, 1, 3];
         let uv = [[1, 2], [3, 4], [5, 6], [7, 8]];
         let cut = Picture::Cut { row: 1, uv };
-        for picture in [cut, Picture::Off, cut] {
+        let mut lit = false;
+        for picture in [Picture::Off, cut, Picture::Off, cut] {
+            lit |= picture == cut;
             let screen = Screen {
                 picture,
                 corners: [0, 1, 2, 3],
                 half: false,
+                last: None,
             };
             let striped = false;
             show(&mut asset, Shown::Screen { screen, striped });
-            assert_eq!(asset.model.objects[0].screen, Some(screen));
+            // Off, it keeps the piece it showed last.
+            let last = lit.then_some((1, uv));
+            assert_eq!(
+                asset.model.objects[0].screen,
+                Some(Screen { last, ..screen })
+            );
             assert_eq!(asset.texture.palettes.len(), 3 * PALETTE_ROW_LEN);
             let row = if picture == cut { 481 } else { 482 };
             for prim in &asset.model.objects[0].prims {
@@ -707,6 +727,7 @@ mod tests {
                 picture: Picture::Off,
                 corners: [0, 3, 2, 1],
                 half: true,
+                last: None,
             },
             striped: true,
         };
