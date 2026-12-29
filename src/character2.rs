@@ -2852,8 +2852,11 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
                     room_code: 0,
                     hit: None,
                 };
+                // Her words hold her work's `Timer0`, which the scene's
+                // states count in too.
+                character.work.timers[0] = words.timer0 as u16;
                 let mut climb = crate::partner2::SceneClimb {
-                    partner: words,
+                    partner: &mut *words,
                     kind: &mut character.kind,
                     world: &mut world,
                 };
@@ -2864,6 +2867,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
                     &mut game.re2.rnd,
                     Some(&mut climb),
                 );
+                words.timer0 = character.work.timers[0] as i16;
                 character.be_flg = world.be_flg;
                 game.re2.player.noise |= world.noise;
                 arrived
@@ -9094,6 +9098,23 @@ pub(crate) mod tests {
         let partner = character.partner.as_deref().unwrap();
         assert_eq!((partner.life, partner.max_life), (-1, -1));
         assert_eq!(character.work.neck.flags, 0x92);
+    }
+
+    /// A scene's Sherry has one `Timer0`: a jump down (`Aida_mv09`, room
+    /// 30A) keeps what `Sce_em_set` left there until she leaves the edge,
+    /// and what a scene's state counts in it is what the next one finds.
+    #[test]
+    fn a_scene_sherry_has_one_timer0() {
+        let mut game = GameState::default();
+        let mut character = sherry(0);
+        let tick = spl_tick(&RoomState::default(), &Default::default());
+        spl(&mut game, &mut character, &tick);
+        character.partner.as_deref_mut().unwrap().timer0 = 60;
+        character.work.routine = [4, 0x19, 2, 0];
+        spl(&mut game, &mut character, &tick);
+        assert_eq!(character.work.routine[3], 1);
+        assert_eq!(character.partner.as_deref().unwrap().timer0, 60);
+        assert_eq!(character.work.timers[0], 60);
     }
 
     /// `Spl_Init` drops the partner's 0x1000 and sends anyone with 0x4000 to
