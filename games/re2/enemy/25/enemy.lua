@@ -1494,7 +1494,7 @@ end
 -- routine runs at once: its init's `Rnd` is drawn here, after its facing's.
 local function send_young(e, kind, mask, base)
     local count = (e:rnd() & mask) + base
-    if e:extreme_level() ~= 0 and e:rnd() & 3 ~= 0 then
+    if e:flag(0, 7) and e:rnd() & 3 ~= 0 then
         return
     end
     if e:var(HIT_BY) == 0xE then

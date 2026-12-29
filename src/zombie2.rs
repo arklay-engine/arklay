@@ -792,7 +792,7 @@ const SPIDER_NECK: usize = 8;
 /// `Ground`, which `Game_loop` finds under the spider between ticks.
 pub(crate) const SPIDER_GROUND: usize = 30;
 /// `+0x23f`, which the spider's script (its `F23F`) sets once its body floats.
-const SPIDER_FLOATS: usize = 19;
+pub(crate) const SPIDER_FLOATS: usize = 19;
 /// `+0x225`, `FUN_004727e0`'s state, which the spider's script (its `T225`)
 /// sets: 0 on the floor, 1 on a wall or the ceiling, 2 once dead.
 pub(crate) const SPIDER_SHADOW: usize = 20;
@@ -3251,7 +3251,7 @@ impl Em<'_, '_, '_> {
             if self.z.vars[SPIDER_FLOATS] != 0 {
                 let [x, _, z] = self.mover.player.pos;
                 let level = i32::from(water_ck(&self.world.water, x, z));
-                self.mover.player.pos[1] = spider_float_stopped(level, self.z.vars[SPIDER_GROUND]);
+                self.mover.player.pos[1] = spider_float_stopped(level, self.ground());
             }
             self.place_spider_neck();
             return;

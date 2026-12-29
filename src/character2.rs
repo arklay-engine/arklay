@@ -8907,6 +8907,44 @@ pub(crate) mod tests {
         body.work
     }
 
+    /// `Em_25` puts a floating spider under the water's level while `fg_stop`
+    /// holds the enemies, and no lower than the `Ground` its last draw found.
+    #[test]
+    fn a_floating_spider_is_placed_while_the_enemies_are_held() {
+        let pack = Pack::from_bytes(crate::pack::PackWriter::new().to_bytes().unwrap()).unwrap();
+        let height = |id: u8, floats: i32, ground: i16| {
+            let mut game = GameState::default();
+            game.re2.set_enemies_stopped(true);
+            let mut body = sherry(0);
+            body.id = id;
+            body.model = id;
+            body.partner = None;
+            body.body.pos[1] = -1000;
+            body.work.routine = [1, 0, 0, 0];
+            body.work.bank = player2::Bank::Pld;
+            body.work.ground = ground;
+            game.re2.characters.0 = vec![None, None];
+            let mut zombie = crate::zombie2::Zombie::default();
+            zombie.set_var(crate::zombie2::SPIDER_FLOATS, floats);
+            let _ = run_zombie(
+                &mut game,
+                &RoomState::default(),
+                &pack,
+                None,
+                &mut body,
+                &mut zombie,
+                1,
+                &posable_model(),
+                false,
+                false,
+            );
+            body.body.pos[1]
+        };
+        assert_eq!(height(0x25, 1, 100), 0x46, "no water: its level is 0");
+        assert_eq!(height(0x25, 1, -300), -300);
+        assert_eq!(height(0x25, 0, -300), -1000, "on its feet");
+    }
+
     /// `Spl_enemy_ck` looks from the partner's head to the part the enemy's
     /// `Neck_no` names, where the last draw left it, whichever that is of the
     /// kind.

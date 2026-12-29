@@ -3583,7 +3583,7 @@ mod tests {
         function e:effect(kind, row, size, dir) w.effect = { row, dir } end
         w.spawns, w.free = {}, FREE or 0
         function e:count_of() return IN_PLAY or 0 end
-        function e:extreme_level() return EXTREME or 0 end
+        function e:flag(bank, bit) return bank == 0 and bit == 7 and EXTREME == true end
         function e:spawn(id, kind)
             if w.free == 0 then return nil end
             w.free = w.free - 1
@@ -5327,7 +5327,7 @@ mod tests {
         assert_eq!(sent[0].0, 0x2003);
         // Extreme Battle draws again after the count, and sends them when
         // its two low bits are clear.
-        let extreme = format!("{setup}; EXTREME = 1");
+        let extreme = format!("{setup}; EXTREME = true");
         assert!(sent_young(&extreme, &draws).0.is_empty());
         draws[1] = 0x10;
         let (sent, _) = sent_young(&extreme, &draws);
