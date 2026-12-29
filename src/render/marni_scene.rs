@@ -31,9 +31,11 @@ pub(crate) enum MarniSampling {
     Nearest,
     /// Bilinear over the Direct3D texture the packet samples
     /// ([`MarniSurface`]), wrapped: `width` columns of the page from `base`
-    /// and all its rows. A texel at column `c` went through CLUT row
-    /// `rows[(c / 128).min(3)]`; a black one is transparent, but for a
-    /// `character`'s STP black past entry 0, which is `(8, 0, 0)`.
+    /// and all its rows, transparent past the page's last column (a
+    /// character's surface is wider than a narrow TIM). A texel at column `c`
+    /// went through CLUT row `rows[(c / 128).min(3)]`; a black one is
+    /// transparent, but for a `character`'s STP black past entry 0, which is
+    /// `(8, 0, 0)`.
     Filtered {
         base: u32,
         width: u32,
