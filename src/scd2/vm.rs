@@ -137,6 +137,19 @@ impl Vm {
         }
     }
 
+    /// A room of these main procedures and no init, with no task started.
+    #[cfg(test)]
+    pub(crate) fn of_main(main: Vec<Vec<u8>>) -> Self {
+        Self {
+            init: Vec::new(),
+            started: vec![false; main.len()],
+            stopped: BTreeSet::new(),
+            main,
+            active: Active::Main,
+            tasks: std::array::from_fn(|_| Task::default()),
+        }
+    }
+
     fn list(&self) -> &[Vec<u8>] {
         match self.active {
             Active::Init => &self.init,
@@ -263,6 +276,14 @@ impl Vm {
             ));
         }
         lines
+    }
+
+    /// The running tasks, one bit per task.
+    pub fn active_mask(&self) -> u32 {
+        let tasks = self.tasks.iter().enumerate();
+        tasks
+            .filter(|(_, task)| task.running)
+            .fold(0, |mask, (task, _)| mask | 1 << task)
     }
 
     /// Whether any task is still running.
@@ -770,14 +791,7 @@ mod tests {
     /// A procedure assembled byte by byte: the script text syntax is covered
     /// by `akscr`'s own tests, and these bytes pin the VM's jump arithmetic.
     fn vm(main: Vec<Vec<u8>>) -> Vm {
-        Vm {
-            init: Vec::new(),
-            started: vec![false; main.len()],
-            stopped: BTreeSet::new(),
-            main,
-            active: Active::Main,
-            tasks: std::array::from_fn(|_| Task::default()),
-        }
+        Vm::of_main(main)
     }
 
     const MARK_1: [u8; 2] = [0x29, 1]; // cut_chg 1
