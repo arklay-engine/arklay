@@ -2866,7 +2866,7 @@ pub(crate) fn latch_drawn(work: &mut Work, player: &mut PlayerState, tick: &Tick
 /// swings from the parts' places this tick. `Op_PartsSort05` (Claire's) and
 /// `Op_PartsSort06` compose the part it hangs from again whether the draw does
 /// or not, so a head bitten off goes on with the body, and from the body's pose
-/// though the draw hangs it on another work's ([`hang_part`]): the ponytail of
+/// though the draw hangs it on another work's (`hang_part`): the ponytail of
 /// a head on G4's claw swings by the body.
 pub fn swing_player_hair(work: &mut Work, angle: u16, hair: Option<Hair>) {
     let mut parent = hair.and_then(|hair| work.workm(hair.parent()));
