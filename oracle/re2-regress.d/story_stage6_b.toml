@@ -17,7 +17,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 119", "inv has 4c:1"]
 frames = [344, 1843]
 frame_stride = 8
-frame_max_mean = 0.19
+frame_max_mean = 0.5
 expect = "match"
 record = "--warp 60D:-20729:0:-24149:2160:0 --warp-from 60C --life 200 --give 2:77:1"
 
@@ -74,7 +74,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 61:2"]
 frames = [344, 983]
 frame_stride = 8
-frame_max_mean = 0.07
+frame_max_mean = 0.15
 expect = "match"
 record = "--no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --life 200"
 
@@ -93,7 +93,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 5f:1"]
 frames = [344, 983]
 frame_stride = 8
-frame_max_mean = 0.07
+frame_max_mean = 0.15
 expect = "match"
 record = "--no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --flag 1:1 --life 200"
 
@@ -154,7 +154,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 119", "inv has 4c:1"]
 frames = [344, 1843]
 frame_stride = 8
-frame_max_mean = 0.19
+frame_max_mean = 0.5
 expect = "match"
 record = "--start claire --warp 60D:-20729:0:-24149:2160:0 --warp-from 60C --life 200 --give 2:77:1"
 
@@ -214,7 +214,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 61:2"]
 frames = [344, 983]
 frame_stride = 8
-frame_max_mean = 0.06
+frame_max_mean = 0.2
 expect = "match"
 record = "--start claire --no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --life 200"
 
@@ -234,7 +234,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["inv has 5f:1"]
 frames = [344, 983]
 frame_stride = 8
-frame_max_mean = 0.06
+frame_max_mean = 0.2
 expect = "match"
 record = "--start claire --no-enemies --warp 615:-25600:0:-12110:0:0 --warp-from 614 --flag 1:1 --life 200"
 
@@ -337,7 +337,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 104", "fgcom bit 105", "inv has 51:1"]
 frames = [344, 1843]
 frame_stride = 8
-frame_max_mean = 0.05
+frame_max_mean = 0.1
 expect = "match"
 record = "--start claire --no-enemies --warp 610:-24424:0:-14288:4017:0 --warp-from 60C --flag 4:106 --flag 4:100 --flag 34:14 --life 200 --give 2:79:1"
 

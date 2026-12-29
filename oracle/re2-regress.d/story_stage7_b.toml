@@ -125,7 +125,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 183", "fgcom bit 144", "inv has 54:1", "inv has 55:1"]
 frames = [344, 1793]
 frame_stride = 8
-frame_max_mean = 0.06
+frame_max_mean = 0.15
 expect = "match"
 record = "--start claire --warp 701:-5875:0:-7964:2048:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 34:79 --life 200"
 

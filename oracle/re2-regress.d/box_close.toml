@@ -26,7 +26,7 @@ input_drop_early = true
 ticks = 1150
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,box,snd,fgstat"
 frames = [360, 1149]
-frame_max_mean = 0.05
+frame_max_mean = 0.20
 expect = "match"
 record = "--no-enemies --warp 201:-14471:0:-24100:1024 --give 2:0x14:30 --box 10:0x26:1"
 

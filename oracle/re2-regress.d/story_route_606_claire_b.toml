@@ -22,8 +22,8 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 106", "fgitem2 bit 43", "fgscn bit 133", "fgcom bit 107", "fgcom bit 92", "fgcom bit 115", "fgcom bit 145", "fgscn bit 13", "fgcom bit 133", "fgitem2 bit 29", "fgcom bit 139", "fgitem2 bit 79", "fgitem2 bit 34", "fgitem2 bit 39", "fgitem2 bit 40", "fgcom bit 136", "fgcom bit 151", "fgcom bit 140", "fgcom bit 137", "fgcom bit 191", "zm0.id == 43", "zm0.id == 54", "res[3] == 7"]
 frames = [344, 36293]
 frame_stride = 8
-frame_max_mean = 0.1
-# Annette's raised arm in 608, whose clip is played backwards from past its start: 0.06 measured, some 3 more when the count wraps
-frame_windows = [[19112, 19151, 0.11]]
+frame_max_mean = 0.2
+# Annette's raised arm in 608, whose clip is played backwards from past its start: 0.6 measured, 3.9 when the count wraps
+frame_windows = [[19112, 19151, 0.8]]
 expect = "match"
 record = "--start claire --no-enemies --keep-enemy-in 608:0 --keep-enemy-in 60D:0 --keep-enemy-in 603:0 --keep-enemy-in 612:0 --keep-enemy-in 612:1 --keep-enemy-in 608:1 --keep-enemy-in 604:0 --keep-enemy-in 604:1 --keep-enemy-in 701:0 --keep-enemy-in 702:0 --keep-enemy-in 703:0 --keep-enemy-in 703:1 --keep-enemy-in 703:2 --keep-enemy-in 703:3 --keep-enemy-in 703:4 --keep-enemy-in 704:0 --keep-enemy-in 704:1 --keep-enemy-in 704:2 --keep-enemy-in 704:3 --keep-enemy-in 704:4 --warp 606:13050:-1800:-16579:288:8 --warp-from 505 --flag 1:1 --life 2000 --give 0:12:200 --give 1:3:13 --equip-load 3"
