@@ -2433,7 +2433,7 @@ impl Framebuffer {
     /// (RE 2's FILE binders). The texture maps affinely, as the GPU does a
     /// primitive with no depth, and a quad draws as the GPU's two halves,
     /// corners `(0, 1, 2)` and `(1, 3, 2)`. The corners are whole game
-    /// pixels, doubled for RE 2's display ([`Framebuffer::with_display`]),
+    /// pixels, doubled for RE 2's display (`Framebuffer::with_display`),
     /// where the original draws them. Under the GPU renderer they are queued
     /// like the examine viewer's model.
     pub fn draw_screen_polygons(
@@ -2568,7 +2568,7 @@ impl Framebuffer {
     /// [`Framebuffer::rasterize_triangles`] in the order given, against the
     /// held depth if there is one ([`Framebuffer::hold_depth`]). RE2's models
     /// draw on its 640x480 display; under a held depth the holder has put
-    /// the frame there ([`Framebuffer::with_display`]).
+    /// the frame there (`Framebuffer::with_display`).
     fn rasterize_in_order(&mut self, texture: &Texture8, triangles: &[Triangle]) {
         if self.scale == 1
             && self.held_depth.is_none()
