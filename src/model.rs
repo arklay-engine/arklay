@@ -138,6 +138,7 @@ impl TmdObject {
             vertices: self.vertices.clone(),
             normals: self.normals.clone(),
             prims: Vec::with_capacity(self.prims.len() << SPLITS),
+            size: self.size,
         };
         for prim in &self.prims {
             split.halve(prim.clone(), SPLITS);
@@ -687,6 +688,7 @@ mod tests {
             vertices: corners.to_vec(),
             normals: corners.map(|[x, _, _]| [x * 100, 0, 4096]).to_vec(),
             prims: vec![half([0, 1, 2]), half([1, 3, 2])],
+            size: DrawSize::Whole,
         }
     }
 
@@ -724,6 +726,7 @@ mod tests {
             vertices: corners.to_vec(),
             normals: vec![[0, 0, 4096]],
             prims: Vec::new(),
+            ..TmdObject::default()
         };
         let prim = TmdPrim {
             vertices: [0, 1, 2],
@@ -788,6 +791,7 @@ mod tests {
             vertices: vec![[0, 0, 0], [50, 10, 0], [100, 0, 0]],
             normals: vec![[-5, 0, 4096], [9, 9, 9], [0, 3, 4095]],
             prims: Vec::new(),
+            ..TmdObject::default()
         };
         let prim = TmdPrim {
             vertices: [0, 1, 2],
