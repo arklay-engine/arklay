@@ -26611,18 +26611,7 @@ fn cut_camera(cut: &crate::state::Cut, game: &game::GameState) -> Camera {
 /// The camera the room is drawn through: its cut's, unless something looks at
 /// the room for itself.
 fn scene_camera(camera: Camera, game: &game::GameState) -> Camera {
-    // Extreme Battle's door: `FUN_004CBCA0`'s `Set_view` and
-    // `SetGeomScreen`.
-    if let Some(view) = &game.re2_ex_door_view {
-        let (eye, target, screen) = view.camera;
-        return Camera::from_re2_view(eye, target, screen);
-    }
-    // ARRANGE MODE's game over: `Spiral_move`'s `Set_view` and
-    // `SetGeomScreen(0xD0)`.
-    match game.re2_die_camera {
-        Some((eye, target)) => Camera::from_re2_view(eye, target, 0xD0),
-        None => camera,
-    }
+    game.re2_own_camera().unwrap_or(camera)
 }
 
 /// `Mizu_trans` on the room's water: the cells of each surface to draw
@@ -26641,7 +26630,10 @@ fn turn_water_cells(room: &mut RoomState, game: &game::GameState, live: usize) {
     let left = game.re2.water_div.left;
     let camera = room.cuts.get(room.current_cut);
     let camera = camera.map(|cut| scene_camera(cut_camera(cut, game), game));
-    for cells in game.re2_water_cells((origin.re2_stage(), origin.room), live, left, &in_view) {
+    let shows =
+        |record: &objects::ObjectRecord| game.re2_water_shows(room, room.current_cut, record);
+    let origin = (origin.re2_stage(), origin.room);
+    for cells in game.re2_water_cells(origin, live, left, &in_view, &shows) {
         let asset = (room.object_models.iter_mut()).find(|asset| asset.pair_index == cells.asset);
         if let Some(asset) = asset
             && let Some(object) = asset.model.objects.first_mut()
@@ -28785,7 +28777,7 @@ fn render_frame_on(
     // player meshes (the original's room pass then the character pass): the
     // shared far-to-near sort is stable, so equal-depth triangles keep the
     // original's object < item < character tie order.
-    let visible = visible_objects(
+    let mut visible = visible_objects(
         room,
         &game.objects,
         room.current_cut,
@@ -28793,6 +28785,11 @@ fn render_frame_on(
         game.entities[0].angle,
         game.is_re2_room,
     );
+    visible.retain(|(_, record, ..)| {
+        !game.is_re2_room
+            || record.id != objects::WATER_OBJECT
+            || game.re2_water_shows(room, room.current_cut, record)
+    });
     let visible_item_models = visible_items(
         room,
         &game.items,
@@ -31553,6 +31550,11 @@ mod tests {
                 colour_rows: None,
                 model: crate::model::Tmd {
                     objects: vec![crate::model::TmdObject {
+                        vertices: [0, 1800, 0, 1800, 1800, 3600, 1800, 3600]
+                            .into_iter()
+                            .zip([0, 0, 1800, 1800].into_iter().cycle())
+                            .map(|(z, x)| [x, 0, z])
+                            .collect(),
                         prims: [quad(0), quad(4)].concat(),
                         ..crate::model::TmdObject::default()
                     }],
@@ -31567,8 +31569,8 @@ mod tests {
             }],
             cuts: vec![
                 crate::state::Cut {
-                    pos: [900, 0, 5000],
-                    look_at: [900, 0, 9000],
+                    pos: [900, -4000, -3000],
+                    look_at: [900, 0, 2000],
                     fov: 500,
                     ..crate::state::Cut::default()
                 };
@@ -31589,7 +31591,10 @@ mod tests {
             record.id = WATER_OBJECT;
             record.kind = 10;
             record.pos = [0, 0, 100];
-            record.world.t = record.pos;
+            record.world = anim::Mat4x3 {
+                r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+                t: record.pos,
+            };
         }
         // The last has moved the live cut and kept the first on screen.
         for (live, kept, turned) in [(0, None, 0), (1, None, 1), (0, None, 0), (1, Some(0), 0)] {
@@ -31652,6 +31657,23 @@ mod tests {
         on_screen_cut(&mut room, &mut game, |room, _| {
             assert_eq!(room.object_models[0].turned_cells, 0);
         });
+        // From below none of it is drawn, and a body in it takes no piece.
+        room.die_view = false;
+        game.entities[0].pos = [900, 0, 1000];
+        game.re2.water_div = crate::scd2::host::WaterDiv {
+            max: 1,
+            ..Default::default()
+        };
+        for (y, pieces) in [(-4000, 1), (4000, 0)] {
+            for cut in &mut room.cuts {
+                cut.pos[1] = y;
+            }
+            let water = &game.objects.records[0];
+            assert_eq!(game.re2_water_shows(&room, 0, water), pieces == 1);
+            game.re2.water_div.drawn = 0;
+            game.draw_re2_water(&room);
+            assert_eq!(game.re2.water_div.drawn, pieces, "from {y}");
+        }
     }
 
     /// Room 40A's overhead cut: three cells of its harbour (kind 0) are flat
@@ -31669,7 +31691,7 @@ mod tests {
         };
         let own = |cell: usize| {
             let [x, y, z] = corner(cell);
-            [[0, 0], [1800, 0], [0, 1800], [1800, 1800]].map(|[dx, dz]| [x + dx, y, z + dz])
+            [[0, 0], [0, 1800], [1800, 0], [1800, 1800]].map(|[dx, dz]| [x + dx, y, z + dz])
         };
         let model = |cells: usize| crate::model::TmdObject {
             vertices: (0..cells).flat_map(own).collect(),

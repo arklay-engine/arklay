@@ -4962,6 +4962,22 @@ fn collect_re2_shadow<'a>(
         let [x, y, z] = projection.view([x, 0.0, z]);
         [x, y - lift, z]
     };
+    // Marni culls its back (`D3DCULL_CCW`, as neither kind's flags have bit
+    // 30): a camera under the floor sees none. The view's Y runs up.
+    let (corner, along, down) = (place(0.0, 0.0), place(1.0, 0.0), place(0.0, 1.0));
+    let [along, down] = [along, down].map(|end| {
+        let side: [f64; 3] = std::array::from_fn(|axis| end[axis] - corner[axis]);
+        side
+    });
+    let facing: f64 = (0..3)
+        .map(|axis| {
+            let (next, last) = ((axis + 1) % 3, (axis + 2) % 3);
+            corner[axis] * (along[next] * down[last] - along[last] * down[next])
+        })
+        .sum();
+    if facing >= 0.0 {
+        return;
+    }
     let vertex = |[vx, vy, vz, u, v]: [f64; 5]| {
         let [x, y] = projection.screen([vx, vy, vz]);
         let w = vz as f32;
@@ -10242,6 +10258,25 @@ mod tests {
         assert!(corners.any(|corner| corner.y.fract() != 0.0));
     }
 
+    /// The stairs' top in room 304 is over its camera's eye: no shadow shows
+    /// from under the floor, however the body is turned.
+    #[test]
+    fn an_re2_shadow_is_not_drawn_from_below() {
+        let texture = solid_image(1, 1, [255, 255, 255, 128]);
+        let camera = Camera::from_re2_view([0, -1000, 0], [0, -1200, 1000], 200);
+        for angle in [0, 1000, 2048, 3000] {
+            let polys = |y| {
+                let shadow = Shadow {
+                    angle,
+                    ..shadow_at([200, y, 3000], 450, 300, &texture)
+                };
+                shadow_polys(&[shadow], &camera).len()
+            };
+            assert_eq!([polys(0), polys(-900)], [18, 18], "{angle}");
+            assert_eq!([polys(-1100), polys(-2000)], [0, 0], "{angle}");
+        }
+    }
+
     #[test]
     fn a_far_re2_shadow_keeps_its_depth() {
         let texture = solid_image(1, 1, [255, 255, 255, 128]);
@@ -10424,7 +10459,7 @@ mod tests {
     #[test]
     fn an_re2_shadow_is_clipped_where_a_model_is() {
         let texture = solid_image(1, 1, [255, 255, 255, 128]);
-        let shadow = shadow_at([0, 0, 0], 500, 700, &texture);
+        let shadow = shadow_at([0, 100, 0], 500, 700, &texture);
         let camera = Camera {
             centre_only: true,
             ..straight_camera()

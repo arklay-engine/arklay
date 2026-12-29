@@ -1,0 +1,17 @@
+# Room 301's cell door (object 0) in cut 6, which stands across the picture. `ObjTexture_set_tmd` splits its triangles
+# for Marni's software drawing alone, so under Direct3D they are whole. With them split the mean is 0.60.
+[[run]]
+name = "cell_door_301"
+room = "301"
+character = 0
+sound = false
+ticks = 370
+input = "none.txt"
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,om*,esp"
+requires = ["room == 3:1", "cam == 6"]
+frames = [344, 369]
+frame_stride = 8
+frame_max_mean = 0.05
+expect = "match"
+setup = { pos = [-26280, 0, -25800], angle = 242, health = 200, rnd = 6114, camera = 6 }
+record = "--rush 328 --warp 301:-26280:0:-25800:242:6"
