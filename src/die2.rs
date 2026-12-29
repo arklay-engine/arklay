@@ -297,7 +297,8 @@ pub fn text_entry(player: u8) -> &'static str {
 }
 
 /// The texture of a `died*.die`, whose first TIM is what `Die_spr_init` uploads.
-/// A texel of colour 0 is transparent, as in every texture Marni keys.
+/// A black texel is transparent, whatever its STP bit: `Blt` (`0x412580`) looks
+/// at the colour alone.
 pub fn text_sheet(data: &[u8]) -> anyhow::Result<Image> {
     let texture = crate::tim::decode_8bpp_widened(data, crate::tim::Widen::Seven)?;
     Ok(Image {
@@ -307,7 +308,7 @@ pub fn text_sheet(data: &[u8]) -> anyhow::Result<Image> {
             .indices
             .iter()
             .flat_map(|&index| match texture.palette(0, index) {
-                [0, 0, 0, _] if !texture.palette_stp(0, index) => [0; 4],
+                [0, 0, 0, _] => [0; 4],
                 colour => colour,
             })
             .collect(),
@@ -1839,15 +1840,52 @@ mod tests {
     }
 
     #[test]
-    fn the_sheets_colour_0_is_transparent_and_a_level_widens_by_seven() {
+    fn the_sheets_black_is_transparent_and_a_level_widens_by_seven() {
         // 0, red 19, black under the STP bit, and 0 again past entry 0.
         let sheet = text_sheet(&sheet_tim([0, 0x13, 0x8000, 0])).unwrap();
         assert_eq!((sheet.width, sheet.height), (4, 1));
         let texels = sheet.rgba.as_chunks::<4>().0;
         assert_eq!(texels[0], [0; 4]);
         assert_eq!(texels[1], [159, 0, 0, 0xFF]);
-        assert_eq!(texels[2], [0, 0, 0, 0xFF]);
+        assert_eq!(texels[2], [0; 4]);
         assert_eq!(texels[3], [0; 4]);
+    }
+
+    /// Cells that cover a pixel twice are drawn last cell first, row by row:
+    /// the last is on the first image, and the one before it on the next.
+    #[test]
+    fn the_texts_last_cell_is_drawn_first() {
+        // A texel's red is its cell's number, from 1.
+        let mut sheet = blood_sheet();
+        let cell = |row: usize, column: usize| (row * CELLS + column + 1) as u8;
+        for (texel, colour) in sheet.rgba.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let (u, v) = (texel % 256, texel / 256);
+            *colour = [cell((v / 4).min(CELLS - 1), u / 16), 0, 0, 0xFF];
+        }
+        let (mut text, _) = text_at(0x100);
+        assert!(text.drawn);
+        text.colours[text.front] = [[[0x80; 4]; CELLS]; CELLS];
+        let red = |image: &Image, [x, y]: [i32; 2]| {
+            let at = ((y * 320 + x) * 4) as usize;
+            image.rgba[at]
+        };
+        // Rows 4 and 5 of the cells over each other: the vertices of row 5
+        // well below row 4's, and row 6's back at row 4's.
+        for column in 0..GRID {
+            (text.y[column], text.z[column]) = ([0; GRID], [0; GRID]);
+            text.z[column][5] = 60;
+        }
+        let images = text.draw(&sheet);
+        let column = 9;
+        let corners = [
+            text.screen(column, 4),
+            text.screen(column + 1, 4),
+            text.screen(column, 5),
+            text.screen(column + 1, 5),
+        ];
+        let middle = [0, 1].map(|axis| corners.iter().map(|at| at[axis]).sum::<i32>() / 4);
+        assert_eq!(red(&images[0], middle), cell(5, column));
+        assert_eq!(red(&images[1], middle), cell(4, column));
     }
 
     /// The text is one polygon a cell, blended in turn: a pixel is the texel
