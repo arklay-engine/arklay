@@ -28,7 +28,7 @@ fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ib,msg,
 frames = [818, 1099]
 frame_stride = 8
 frame_max_mean = 0.05
-frame_windows = [[818, 823, 0.2]]
+frame_windows = [[818, 823, 0.05]]
 requires = ["pl[7] == 5400"]
 expect = "match"
 record = ""

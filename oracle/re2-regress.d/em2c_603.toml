@@ -19,8 +19,8 @@ expect = "match"
 requires = ["zm0.id == 0x2C", "zm0.r1 == 2", "cam == 15"]
 frames = [344, 759]
 frame_stride = 8
-# 0.14 measured
-frame_max_mean = 0.2
+# 0.07 measured
+frame_max_mean = 0.12
 record = "--warp 603:-2814:-5400:-4592:1968:6 --flag 1:1 --flag 4:92 --flag 4:108"
 
 [[run]]
@@ -37,6 +37,6 @@ expect = "match"
 requires = ["zm0.id == 0x2C", "zm0.r1 == 2", "cam == 15"]
 frames = [344, 759]
 frame_stride = 8
-# 0.31 measured
-frame_max_mean = 0.8
+# 0.07 measured
+frame_max_mean = 0.12
 record = "--start claire --warp 603:-2814:-5400:-4592:1968:6 --flag 1:1 --flag 4:92 --flag 4:108"

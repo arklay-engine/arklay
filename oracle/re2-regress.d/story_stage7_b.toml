@@ -19,7 +19,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["room == 7:3", "fgcom bit 141"]
 frames = [344, 1343]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.09
 expect = "match"
 ignore = [[344, "es"]]
 record = "--warp 700:-1430:0:-6160:1024:5 --warp-from 601 --flag 1:1 --life 200"
@@ -41,7 +41,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["room == 7:3", "fgcom bit 141"]
 frames = [344, 1343]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.09
 expect = "match"
 record = "--start claire --warp 700:-1430:0:-6160:1024:5 --warp-from 601 --flag 1:1 --life 200"
 
@@ -125,7 +125,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 183", "fgcom bit 144", "inv has 54:1", "inv has 55:1"]
 frames = [344, 1793]
 frame_stride = 8
-frame_max_mean = 0.15
+frame_max_mean = 0.06
 expect = "match"
 record = "--start claire --warp 701:-5875:0:-7964:2048:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 34:79 --life 200"
 
@@ -145,7 +145,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 140", "zm0.id == 23"]
 frames = [344, 863]
 frame_stride = 8
-frame_max_mean = 0.25
+frame_max_mean = 0.06
 expect = "match"
 record = "--warp 700:-4168:0:-8105:0:5 --warp-from 701 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --var 35:280 --life 200"
 
@@ -166,7 +166,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 140", "zm0.id == 23"]
 frames = [344, 863]
 frame_stride = 8
-frame_max_mean = 0.25
+frame_max_mean = 0.06
 expect = "match"
 record = "--start claire --warp 700:-4168:0:-8105:0:5 --warp-from 701 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --var 35:280 --life 200"
 
@@ -186,7 +186,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 137", "fgcom bit 184"]
 frames = [344, 963]
 frame_stride = 8
-frame_max_mean = 0.4
+frame_max_mean = 0.06
 expect = "match"
 record = "--warp 703:-13568:0:-20536:1296:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --var 35:240 --life 200"
 
@@ -207,7 +207,7 @@ fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,m
 requires = ["fgcom bit 137", "fgcom bit 184"]
 frames = [344, 963]
 frame_stride = 8
-frame_max_mean = 0.2
+frame_max_mean = 0.05
 expect = "match"
 record = "--start claire --warp 703:-13568:0:-20536:1296:0 --warp-from 700 --flag 1:1 --flag 4:138 --flag 4:141 --flag 4:136 --flag 4:144 --flag 4:151 --flag 4:183 --flag 1:4 --flag 34:79 --flag 34:34 --flag 34:39 --flag 4:140 --var 35:240 --life 200"
 

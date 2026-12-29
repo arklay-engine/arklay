@@ -55,7 +55,7 @@ expect = "match"
 frames = [344, 1399]
 frame_stride = 8
 # Measured: 0.06, 0.24 at worst.
-frame_max_mean = 0.12
+frame_max_mean = 0.05
 record = "--warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200"
 
 [[run]]
@@ -74,7 +74,7 @@ expect = "match"
 frames = [344, 1399]
 frame_stride = 8
 # Measured: 0.06, 0.24 at worst.
-frame_max_mean = 0.12
+frame_max_mean = 0.05
 record = "--start claire --warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200"
 
 [[run]]

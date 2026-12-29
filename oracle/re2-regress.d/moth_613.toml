@@ -28,7 +28,7 @@ expect = "match"
 requires = ["zm1.r1 != 10", "p.hp < 200"]
 frames = [344, 1743]
 # from the warp's first cut on: 0.04 before the wake and to 1343, and 0.07 after, the moth's hover, grab and scales
-frame_windows = [[350, 543, 0.10], [544, 1343, 0.10], [1344, 1743, 0.14]]
+frame_windows = [[350, 543, 0.05], [544, 1343, 0.05], [1344, 1743, 0.06]]
 record = "--warp 613:-26300:0:-18000:0 --life 200"
 
 # The player walks round to the table with the larvae and stays by it, where the moth is held out: it presses into the
@@ -75,7 +75,7 @@ expect = "match"
 requires = ["zm1.life <= 0"]
 frames = [344, 1343]
 # from the warp's first cut on, from the Wine slot: 0.04 before the shots, 0.03 through them, the death and the body
-frame_windows = [[350, 543, 0.10], [544, 1343, 0.09]]
+frame_windows = [[350, 543, 0.05], [544, 1343, 0.09]]
 record = "--warp 613:-26300:0:-18000:0 --life 200 --equip 2 --give 0:2:200"
 
 # The same under HARD.
@@ -128,7 +128,7 @@ expect = "match"
 requires = ["zm1.life <= 0"]
 frames = [344, 2399]
 # 0.03 before the first round, 0.07 after: the burns, the fall and the body
-frame_windows = [[350, 743, 0.09], [744, 2399, 0.14]]
+frame_windows = [[350, 743, 0.09], [744, 2399, 0.09]]
 record = "--start claire --warp 613:-26300:0:-18000:0 --life 200 --give 2:0xA:30"
 
 # The same with acid rounds (0xB).
@@ -166,7 +166,7 @@ expect = "match"
 requires = ["zm1.life <= 0"]
 frames = [344, 2399]
 # 0.03 before the first shot, 0.06 after
-frame_windows = [[350, 743, 0.09], [744, 2399, 0.13]]
+frame_windows = [[350, 743, 0.09], [744, 2399, 0.08]]
 record = "--start claire --warp 613:-26300:0:-18000:0 --life 200 --give 2:0xE:100"
 
 # As Leon, the flamethrower (0x10) EQUIPped from slot 2, the walk in 120 ticks later, and bursts of 40 ticks with 30
@@ -184,7 +184,7 @@ expect = "match"
 requires = ["zm1.life <= 0"]
 frames = [344, 2399]
 # 0.03 before the first burst, 0.06 after: the flames, the burns and the fall
-frame_windows = [[350, 743, 0.09], [744, 2399, 0.13]]
+frame_windows = [[350, 743, 0.09], [744, 2399, 0.08]]
 record = "--warp 613:-26300:0:-18000:0 --life 200 --give 2:0x10:100 --give 3:0x17:100"
 
 # moth_613_walk's walk with 101 of life, the least that walks as at full life: the grabs take the player to 0 (where
@@ -202,5 +202,5 @@ expect = "match"
 requires = ["p.hp < 0", "die"]
 frames = [344, 2399]
 # 0.05 to the death, 0.28 after: the grabs, `Die` (the letters' edges) and the crawl
-frame_windows = [[350, 2099, 0.12], [2100, 2399, 0.40]]
+frame_windows = [[350, 2099, 0.05], [2100, 2399, 0.40]]
 record = "--warp 613:-26300:0:-18000:0 --life 101"

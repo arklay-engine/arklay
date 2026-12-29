@@ -12,8 +12,8 @@ ticks = 600
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm*,espn,espk"
 frames = [344, 599]
 frame_stride = 8
-# 0.20 measured
-frame_max_mean = 0.3
+# 0.00 measured
+frame_max_mean = 0.05
 # Ada (id 65) placed and not following (`Type` 0x5080), and the screen opened
 requires = ["es[0] == 65", "spl[0] == 5080", "ib[4] == 3"]
 expect = "match"
@@ -31,8 +31,8 @@ ticks = 600
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm*,espn,espk"
 frames = [344, 599]
 frame_stride = 8
-# 0.20 measured
-frame_max_mean = 0.3
+# 0.00 measured
+frame_max_mean = 0.05
 # Ada (id 65) placed and not following (`Type` 0x5080), and the screen opened
 requires = ["es[0] == 65", "spl[0] == 5080", "ib[4] == 3"]
 expect = "match"
@@ -50,8 +50,8 @@ ticks = 600
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,ib,msg,hk,om0,om1,om2,om3,fgstat,fgitem,fgroom,fgcom,fgkey,pl,es,spl,spe,spc,zm*,espn,espk"
 frames = [344, 599]
 frame_stride = 8
-# 0.20 measured
-frame_max_mean = 0.3
+# 0.00 measured
+frame_max_mean = 0.05
 # Ada (id 65) placed and not following (`Type` 0x5080), and the screen opened
 requires = ["es[0] == 65", "spl[0] == 5080", "ib[4] == 3"]
 expect = "match"

@@ -70,7 +70,7 @@ ticks = 780
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 779]
 frame_stride = 8
-frame_max_mean = 0.45  # measured 0.33
+frame_max_mean = 0.12  # measured 0.06
 requires = ["inv[2] == 62:1", "inv[2] == 0:0", "fgcom bit 139"]
 ignore = [[352, "msg"]]
 expect = "match"
@@ -88,7 +88,7 @@ ticks = 780
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 779]
 frame_stride = 8
-frame_max_mean = 0.35  # measured 0.23
+frame_max_mean = 0.05  # measured 0.01
 requires = ["scv[2] == 0062", "inv[2] == 62:2", "inv[2] == 62:1", "fgcom bit 139"]
 expect = "match"
 record = "--rush 328 --warp 601:-25680:0:-23520:2061:4 --life 200 --give 2:0x62:2"
@@ -105,7 +105,7 @@ ticks = 780
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,ip,msg,hk,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,pl,es,esp,spl,spc,spe,om*,zm*,scv,atsce,fguse"
 frames = [352, 779]
 frame_stride = 8
-frame_max_mean = 0.35  # measured 0.23
+frame_max_mean = 0.05  # measured 0.01
 requires = ["scv[2] == 0062", "inv[2] == 62:1", "inv[2] == 0:0", "fgcom bit 139"]
 expect = "match"
 record = "--rush 328 --warp 601:-25680:0:-23520:2061:4 --life 200 --give 2:0x62:1"

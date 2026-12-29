@@ -9,7 +9,7 @@ ticks = 1100
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,msg,tw,gm,fgstat,sv"
 frames = [540, 1099]
 saves = true
-frame_max_mean = 0.5
+frame_max_mean = 0.36
 expect = "match"
 record = "--no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"
 
@@ -24,7 +24,7 @@ ticks = 1300
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,msg,tw,gm,fgstat,sv"
 frames = [540, 1299]
 saves = true
-frame_max_mean = 0.3
+frame_max_mean = 0.07
 expect = "match"
 record = "--no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"
 
@@ -39,7 +39,7 @@ ticks = 1700
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,msg,tw,gm,fgstat,sv"
 frames = [540, 1699]
 saves = true
-frame_max_mean = 1.1
+frame_max_mean = 0.71
 expect = "match"
 record = "--no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"
 
@@ -54,7 +54,7 @@ ticks = 1360
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,msg,tw,gm,fgstat,sv,svs"
 frames = [540, 1359]
 saves = true
-frame_max_mean = 0.2
+frame_max_mean = 0.1
 expect = "match"
 record = "--no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"
 
@@ -69,7 +69,7 @@ ticks = 1800
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,msg,tw,gm,fgstat,sv,svs,svb"
 frames = [540, 1799]
 saves = true
-frame_max_mean = 1.1
+frame_max_mean = 0.62
 expect = "match"
 record = "--no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"
 
@@ -106,8 +106,8 @@ ticks = 2400
 fields = "room,cam,rseed,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,snd,msg,tw,gm,fgstat,sv,svs"
 frames = [540, 2399]
 saves = true
-# 1.00 measured: the labels' times, as save_200_page's
-frame_max_mean = 1.5
+# 0.83 measured: the labels' times, as save_200_page's
+frame_max_mean = 1.03
 expect = "match"
 record = "--no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:15"
 
@@ -129,7 +129,7 @@ frames = [540, 1359]
 frame_stride = 8
 saves = true
 # The new label's first 15 characters, "Claire A/01/202" (until 2030): the clock's digits after them move the centred line
-frame_windows = [[602, 688, 0.2]]
+frame_windows = [[602, 688, 0.14]]
 requires = ["inv has 1e:2", "inv has 14:120", "sv[10] == 1", "sv[4] == 1"]
 expect = "match"
 record = "--start claire --difficulty easy --no-enemies --warp 200:-12200:-1800:-1900:1024 --flag 4:6 --life 200 --give 2:0x1E:3"

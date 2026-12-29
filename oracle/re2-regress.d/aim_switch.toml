@@ -185,5 +185,5 @@ expect = "match"
 requires = ["mot[0] == 5", "p.beh == 6", "p.hp == -500"]
 frames = [2704, 3199]
 frame_stride = 16
-frame_max_mean = 0.38
+frame_max_mean = 0.25
 record = "--rush 2688 --warp 704:20066:0:-23376:2048:12 --var 35:300 --flag 4:137 --life 200"

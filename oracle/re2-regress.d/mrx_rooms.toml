@@ -19,8 +19,8 @@ expect = "match"
 requires = ["zm1.r1 == 10", "zm1.r2 == 4"]
 frames = [344, 1899]
 frame_stride = 8
-# 0.28 measured (#1078)
-frame_max_mean = 0.35
+# 0.05 measured (#1078)
+frame_max_mean = 0.09
 record = "--start claire --warp 30A:-500:-1800:-16000:0:2 --flag 1:1 --flag 1:3 --life 200"
 
 # Room 109 with `fg_status`'s extra-mode bit (1:6, which only the title's extra modes set): he is placed by the north
@@ -39,8 +39,8 @@ expect = "match"
 requires = ["zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1899]
 frame_stride = 8
-# 0.05 measured (#1078)
-frame_max_mean = 0.12
+# 0.02 measured (#1078)
+frame_max_mean = 0.06
 record = "--warp 109:-13894:0:-25290:2144:5 --flag 1:6 --life 200"
 
 # Room 10C with the same bit: he is placed on the upper floor (`Type` 0x300, `nFloor` 2) and comes for the player at
@@ -59,8 +59,8 @@ expect = "match"
 requires = ["zm0.r1 == 5", "p.hp < 0"]
 frames = [344, 1415]
 frame_stride = 8
-# 0.26 measured (#1078)
-frame_max_mean = 0.36
+# 0.06 measured (#1078)
+frame_max_mean = 0.11
 record = "--warp 10C:-25450:-3600:-15800:0:7 --flag 1:6 --life 200"
 
 # Room 109 in scenario B with the fire out (4:0) and 6:105 clear: the room places him behind the yard's far wall
@@ -81,8 +81,8 @@ expect = "match"
 requires = ["zm0.r1 == 2", "p.hp < 0", "fgroom bit 6"]
 frames = [344, 1899]
 frame_stride = 8
-# 0.21 measured
-frame_max_mean = 0.3
+# 0.06 measured
+frame_max_mean = 0.11
 record = "--warp 109:-4696:0:-1380:560:0 --flag 1:1 --flag 4:0 --life 200"
 
 # Room 20C in scenario B once room 20D's wall has come down (4:78) and with 4:79 clear: he hangs over the corridor
@@ -102,8 +102,8 @@ expect = "match"
 requires = ["zm0.r1 == 15", "zm0.r2 == 3", "p.hp < 0"]
 frames = [344, 1371]
 frame_stride = 8
-# 0.10 measured (#1078)
-frame_max_mean = 0.20
+# 0.05 measured (#1078)
+frame_max_mean = 0.1
 record = "--warp 20C:-10500:0:-17500:3072:10 --flag 1:1 --flag 4:78 --life 200"
 
 # Room 10D as Leon in scenario B with 8:106 set and 4:80 clear places him only for a player who comes from room 10E
@@ -124,8 +124,8 @@ expect = "match"
 requires = ["cam == 4", "zm0.r1 == 2", "p.hp < 0", "zm0.r1 == 18"]
 frames = [344, 1999]
 frame_stride = 8
-# 0.07 measured
-frame_max_mean = 0.15
+# 0.02 measured
+frame_max_mean = 0.06
 record = "--warp 10E:-24200:0:-25000:2048:0 --flag 1:1 --flag 8:106 --life 200"
 
 # Room 20D in scenario B before its wall has come down (4:78 clear), with the gas on (4:84): he hangs outside the wall
