@@ -2109,11 +2109,11 @@ mod tests {
         );
     }
 
-    /// The wave is the strip's (38 for the first at count 60, 34 for the
+    /// The wave is the strip's (38 for the first at count 40, 34 for the
     /// second), its right corners' too: at the seam the second is higher.
     #[test]
     fn a_dripping_strip_moves_as_one() {
-        let image = first_splash(60, &columned_sheet());
+        let image = first_splash(40, &columned_sheet());
         let wave = |column: i32| (rcos(column * 0x40) + 0x1000 + rcos(column * 0x100)) / 0x140;
         let bottom = |x: i32| {
             (0..SCREEN[1] as i32)
@@ -2122,7 +2122,7 @@ mod tests {
                 .unwrap()
         };
         let seam = project([60 + 0x5A, 600, 0])[0];
-        let drip = |column| project([0, 600, 278 + 40 * wave(column) * 2 / 0x28])[1];
+        let drip = |column| project([0, 600, 278 + 20 * wave(column) * 2 / 0x28])[1];
         assert_ne!(drip(0), drip(2));
         assert_eq!(bottom(seam - 1) - bottom(seam), drip(0) - drip(2));
     }
