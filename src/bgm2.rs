@@ -305,6 +305,9 @@ struct Sequence {
     closed: bool,
 }
 
+/// What room 612's scene takes off the music ([`Music::step_scene_bars`]).
+const SCENE_BARS_VOLUME: u8 = 0x19;
+
 /// Where `sce_bgm_control` runs, which some of its cases ask.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Place {
@@ -344,6 +347,9 @@ pub struct Music {
     /// A door across a stage change: its `Snd_bgm_ck` runs on the next
     /// frame, ahead of that frame's `Snd_se_call`.
     ck_next: Option<(RoomMusic, u32)>,
+    /// `0x689850`: the first main plays [`SCENE_BARS_VOLUME`] lower under a
+    /// scene's bars ([`Self::step_scene_bars`]).
+    lowered: bool,
     deferred: Vec<Deferred>,
     pub channels: [Channel; CHANNELS],
     /// The speakers are on MONO ([`crate::scd2::host::Re2State::set_mono`]):
@@ -374,6 +380,7 @@ impl Default for Music {
             door_wait: 0,
             door_free: false,
             ck_next: None,
+            lowered: false,
             deferred: Vec::new(),
             channels: Default::default(),
             one_speaker: false,
@@ -914,6 +921,24 @@ impl Music {
         }
     }
 
+    /// `System_trans`'s last part (`0x4C4CD0`), on each frame after the bars'
+    /// step: in room 612's cut 0, outside scenario B, a scene's bars lower
+    /// the first main's volume, and it stays so in the scene's other cuts
+    /// until the bars are gone. Returns whether it changed.
+    pub fn step_scene_bars(&mut self, bars: bool, place: Place, scenario_b: bool) -> bool {
+        let room = (place.stage, place.room, place.cut) == (5, 0x12, 0) && !scenario_b;
+        let volume = &mut self.channels[0].volume;
+        if bars && !self.lowered && room {
+            *volume = volume.saturating_sub(SCENE_BARS_VOLUME);
+        } else if !bars && self.lowered {
+            *volume = volume.saturating_add(SCENE_BARS_VOLUME);
+        } else {
+            return false;
+        }
+        self.lowered = bars;
+        true
+    }
+
     /// One of play's 30 frames a second.
     pub fn tick(&mut self) {
         self.tick_frame(1);
@@ -1280,6 +1305,43 @@ mod tests {
         assert_eq!(music.sequences[2].hold, 0);
     }
 
+    /// Room 612's scene (Claire A): lowered from cut 0 on, once, through its
+    /// other cuts, and put back when the bars are gone.
+    #[test]
+    fn room_612s_scene_lowers_the_main_under_its_bars() {
+        let at = |room, cut| Place {
+            stage: 5,
+            room,
+            cut,
+            ..Place::default()
+        };
+        let mut music = Music::default();
+        music.channels[0].volume = 110;
+        music.channels[3].volume = 110;
+        let mut step = |bars, place, b| {
+            let changed = music.step_scene_bars(bars, place, b);
+            assert_eq!(music.channels[3].volume, 110, "the main's alone");
+            (changed, music.channels[0].volume)
+        };
+        assert_eq!(step(false, at(0x12, 0), false), (false, 110));
+        for (place, b) in [
+            (at(0x12, 1), false),
+            (at(0x11, 0), false),
+            (at(0x12, 0), true),
+        ] {
+            assert_eq!(step(true, place, b), (false, 110));
+        }
+        assert_eq!(step(true, at(0x12, 0), false), (true, 85));
+        assert_eq!(step(true, at(0x12, 0), false), (false, 85));
+        assert_eq!(step(true, at(0x12, 6), false), (false, 85));
+        assert_eq!(step(false, at(0x12, 6), false), (true, 110));
+        music.channels[0].volume = 20;
+        assert!(music.step_scene_bars(true, at(0x12, 0), false));
+        assert_eq!(music.channels[0].volume, 0);
+        assert!(music.step_scene_bars(false, at(0x12, 0), false));
+        assert_eq!(music.channels[0].volume, 25);
+    }
+
     #[test]
     fn the_same_main_keeps_playing_through_a_door() {
         let mut music = Music::default();
@@ -1570,9 +1632,11 @@ mod tests {
             (0, 0x07, 110),
             (0, 0x03, 110),
             (3, 0x08, 110),
-            (0, 0x0a, 0),
-            (3, 0x0a, 0),
-        ] {
+            (4, 0x01, 110),
+        ]
+        .into_iter()
+        .chain(SILENT_SUB_ROOMS.map(|(stage, room)| (stage - 1, room, 0)))
+        {
             let place = Place {
                 stage,
                 room,

@@ -315,9 +315,6 @@ pub struct Re2State {
     pub music_stepped: bool,
     /// Its `Cd_system_control`, as [`Self::music_stepped`].
     pub voice_stepped: bool,
-    /// The frame is one of ARRANGE MODE's pause, which `Psx_main` returns
-    /// from ahead of both: only what plays by the clock goes on.
-    pub paused_frame: bool,
     /// How many of play's 30ths of a second have passed since the last frame,
     /// for what plays by the clock (a voice's line, a track): 1, 2 after a
     /// slowed frame ([`Self::slow_frames`]), and 0 on the first of the two
@@ -1419,7 +1416,6 @@ impl Default for Re2State {
             buffer_swapped: false,
             music_stepped: false,
             voice_stepped: false,
-            paused_frame: false,
             clock_steps: 1,
             sound: false,
             play_clock: false,

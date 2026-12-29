@@ -49,13 +49,16 @@ const BYTES_PER_FRAME: usize = 4;
 /// How many times an RE 2 mixer gives the device each frame ([`held`]).
 const HOLD: usize = 2;
 
-/// `pcm` with every stereo frame [`HOLD`] times. RE 2's DirectSound output
-/// runs at 44100 Hz (`SoundFrequency`) and holds each sample of a 22050 Hz
-/// buffer for two of its own: the recordings' samples are equal in pairs. The
-/// images that leaves over 11 kHz, 6 dB under the band they mirror, are part
-/// of the game's sound, and SDL's resampler would filter them out.
+/// `pcm` with every stereo frame [`HOLD`] times. At the high quality
+/// (`MarniSnd_Frequency`, 44100) RE 2's `SsCreateBuffer` (`0x435930`) puts
+/// each 22050 Hz file through Windows' ACM converter, which holds every
+/// sample for two: the recordings' samples are equal in pairs. The images
+/// that leaves over 11 kHz, 6 dB under the band they mirror, are part of the
+/// game's sound, and SDL's resampler would filter them out.
 fn held(pcm: &[u8]) -> Vec<u8> {
-    pcm.chunks_exact(BYTES_PER_FRAME)
+    pcm.as_chunks::<BYTES_PER_FRAME>()
+        .0
+        .iter()
         .flat_map(|frame| std::iter::repeat_n(frame, HOLD).flatten().copied())
         .collect()
 }
@@ -138,6 +141,16 @@ pub fn set_mono(mono: bool) {
 
 fn mono() -> bool {
     MONO.load(Ordering::Relaxed)
+}
+
+/// Whether RE 2's SOUND page is below its high quality ([`set_high_quality`]).
+static COARSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// RE 2's sound quality: high (`Config_set_squal`, `0x50B9E0`) makes its
+/// buffers at 44100 Hz, which gives the device each frame twice ([`held`]).
+/// The lower two make them at the files' own rate.
+pub fn set_high_quality(high: bool) {
+    COARSE.store(!high, Ordering::Relaxed);
 }
 
 fn volumes() -> Volumes {
@@ -708,16 +721,19 @@ impl BgmChannel {
     /// The channel's gain with the player's `volumes`. `SsSetVol`
     /// (`0x434AB0`) multiplies a level by `Bgm_vol`'s percent and puts the
     /// result through its curve; a gain without a level has the player's
-    /// beside it.
-    fn mixed_gain(&self, volumes: &Volumes) -> f32 {
+    /// beside it. The two are apart, for the mix to take one after the other.
+    fn mixed_gain(&self, volumes: &Volumes) -> [f32; 2] {
         let player = match self.kind {
             TrackKind::Music => volumes.music,
             TrackKind::Ambient => volumes.ambient,
             TrackKind::Voice => volumes.voice,
         };
         match self.level {
-            Some(level) => self.gain * crate::se2::scaled_gain(level, gain_percent(player)),
-            None => self.gain * player,
+            Some(level) => [
+                self.gain * crate::se2::scaled_gain(level, gain_percent(player)),
+                1.0,
+            ],
+            None => [self.gain, player],
         }
     }
 
@@ -817,6 +833,8 @@ pub(crate) struct MixState {
     /// The sounds are RE 2's, whose MONO is made at each load
     /// ([`Wav::loaded`]) and each `SsSetPan`: the mix isn't folded.
     own_mono: bool,
+    /// RE 2's sound quality is below high ([`set_high_quality`]).
+    coarse: bool,
     /// The DirectSound volume and pan each one-shot bank holds. A
     /// `Play3DSnd` or `PlayEntitySnd` sets the volume, a `Snd_em` the pan, a
     /// fade steps the volume, and every cue plays at whatever the bank holds
@@ -842,6 +860,7 @@ impl MixState {
             volumes: Volumes::default(),
             mono: false,
             own_mono: false,
+            coarse: false,
             banks: HashMap::new(),
             bank_loads: [0; 4],
         }
@@ -924,7 +943,7 @@ impl MixState {
         self.bgm_channels
             .get(index)
             .and_then(Option::as_ref)
-            .map(|channel| channel.mixed_gain(&Volumes::default()))
+            .map(|channel| channel.mixed_gain(&Volumes::default()).iter().product())
     }
 
     /// The voice channel's gain.
@@ -1356,9 +1375,10 @@ impl MixState {
     }
 
     /// Whether the device gets each frame [`HOLD`] times: the sounds are RE
-    /// 2's. A film's sound isn't one of `DirectSound`'s buffers.
+    /// 2's, at its high quality. A film's sound isn't one of `DirectSound`'s
+    /// buffers.
     fn is_held(&self) -> bool {
-        self.own_mono && self.movie.is_none()
+        self.own_mono && !self.coarse && self.movie.is_none()
     }
 
     fn is_silent(&self) -> bool {
@@ -1384,14 +1404,14 @@ impl MixState {
         let pan_gains = |pan: f32| if mono { (1.0, 1.0) } else { pan_gains(pan) };
         let bgm_gains = self.bgm_channels.each_ref().map(|channel| {
             let channel = channel.as_ref();
-            channel.map_or(0.0, |channel| channel.mixed_gain(&volumes))
+            channel.map_or([0.0; 2], |channel| channel.mixed_gain(&volumes))
         });
         for _ in 0..frames {
             let mut left = 0.0f32;
             let mut right = 0.0f32;
 
             if !self.game_paused {
-                for (channel, gain) in self.bgm_channels.iter_mut().zip(bgm_gains) {
+                for (channel, [gain, player]) in self.bgm_channels.iter_mut().zip(bgm_gains) {
                     let Some(channel) = channel else {
                         continue;
                     };
@@ -1408,8 +1428,8 @@ impl MixState {
                     }
                     let (sample_l, sample_r) = channel.frame();
                     let (l, r) = pan_gains(channel.pan);
-                    left += sample_l * gain * l;
-                    right += sample_r * gain * r;
+                    left += sample_l * gain * player * l;
+                    right += sample_r * gain * player * r;
                     channel.pos += 1;
                     if channel.pos >= channel.frames() {
                         if channel.looping {
@@ -1423,11 +1443,10 @@ impl MixState {
                 if let Some(voice) = &mut self.voice
                     && voice.pos < voice.pcm.frames()
                 {
-                    let gain = voice.gain * volumes.voice;
                     let (sample_l, sample_r) = voice.pcm.frame(voice.pos);
                     let (l, r) = pan_gains(voice.pan);
-                    left += sample_l * gain * l;
-                    right += sample_r * gain * r;
+                    left += sample_l * voice.gain * volumes.voice * l;
+                    right += sample_r * voice.gain * volumes.voice * r;
                     voice.pos += 1;
                     if voice.pos >= voice.pcm.frames() {
                         self.voice_finished = true;
@@ -1446,11 +1465,10 @@ impl MixState {
                         SfxBus::Menu => volumes.menu,
                         SfxBus::InGain => 1.0,
                     };
-                    let gain = voice.gain * bus;
                     let (sample_l, sample_r) = voice.pcm.frame(voice.pos);
                     let (l, r) = pan_gains(voice.pan);
-                    left += sample_l * gain * l;
-                    right += sample_r * gain * r;
+                    left += sample_l * voice.gain * bus * l;
+                    right += sample_r * voice.gain * bus * r;
                     voice.pos += 1;
                     if voice.looping && voice.pos >= voice.pcm.frames() {
                         voice.pos = 0;
@@ -1716,7 +1734,7 @@ impl Mixer {
             .bgm_channels
             .get(index)?
             .as_ref()
-            .map(|channel| channel.mixed_gain(&Volumes::default()))
+            .map(|channel| channel.mixed_gain(&Volumes::default()).iter().product())
     }
 
     /// Whether BGM channel `index` has a loaded buffer.
@@ -2013,6 +2031,7 @@ impl Mixer {
         if self.stream.is_null() || self.state.is_silent() {
             return;
         }
+        self.state.coarse = COARSE.load(Ordering::Relaxed);
         self.set_held(self.state.is_held());
         let queued = unsafe { SDL_GetAudioStreamQueued(self.stream) };
         if queued < 0 {
@@ -2941,6 +2960,8 @@ mod tests {
         assert!(!state.is_held());
         state.stop_movie_audio();
         assert!(state.is_held());
+        state.coarse = true;
+        assert!(!state.is_held(), "the lower qualities keep the files' rate");
     }
 
     /// An RE 2 mixer's first sound turns its stream to 44100 Hz, with the
@@ -3287,6 +3308,7 @@ mod tests {
         assert_eq!(first(&mut mixer), [1000, 3000]);
         mixer.capture_frames(100, false);
         assert_eq!(mixer.active_sfx(), 0, "over after its 64 frames");
+        mixer.take_captured();
         mixer.play_sfx_on_bank(1, wav(), 1.0, 1.0);
         let [left, right] = first(&mut mixer);
         assert!(left < 10 && right == 3000, "{left} {right}");

@@ -711,12 +711,20 @@ fn apply_re2_music(mixer: &mut Mixer, game: &mut GameState, cache: &mut BgmCache
     apply_re2_levels(mixer, game);
 }
 
-fn apply_re2_levels(mixer: &mut Mixer, game: &GameState) {
-    // `Bgm_ck_room115` takes this off every volume in that room.
+/// What `Bgm_ck_room115` (`0x4EEF50`) takes off every volume in that room.
+pub fn room_115_quieter(game: &GameState) -> u8 {
     let origin = game.origin();
-    let quieter = origin.stage == 1 && origin.room == 0x15;
+    if origin.stage == 1 && origin.room == 0x15 {
+        0xf
+    } else {
+        0
+    }
+}
+
+fn apply_re2_levels(mixer: &mut Mixer, game: &GameState) {
+    let quieter = room_115_quieter(game);
     for (index, channel) in game.re2.music.channels.iter().enumerate() {
-        let volume = channel.volume.saturating_sub(if quieter { 0xf } else { 0 });
+        let volume = channel.volume.saturating_sub(quieter);
         mixer.set_bgm_channel_level(index, volume, 1.0);
         mixer.set_bgm_channel_pan(index, sfx::pan_from_raw(i32::from(channel.pan) * 0x17));
     }

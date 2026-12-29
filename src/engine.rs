@@ -4123,6 +4123,9 @@ impl GameSession {
         self.step_re2_pad_repeat(&input);
         self.step_re2_pad_trigger(&ui, &input);
         if self.step_re2_pause(&input) {
+            if !self.host_overlay() {
+                self.play_on_re2_sound();
+            }
             return Ok(());
         }
         let start_box = self.re2_status_open == Some(RE2_BOX_START);
@@ -4561,7 +4564,6 @@ impl GameSession {
         re2.play_clock = sound && !screen_rate;
         re2.music_stepped = false;
         re2.voice_stepped = false;
-        re2.paused_frame = false;
         // Without a device nothing sounds, and a frame is a step at any rate.
         re2.clock_steps = match (sound, screen_rate) {
             (false, _) => 1,
@@ -4570,26 +4572,28 @@ impl GameSession {
         };
     }
 
+    /// The sound of a frame under ARRANGE MODE's pause: neither
+    /// `Snd_se_call` nor `Cd_system_control` runs, so no fade steps and no
+    /// line's bit comes down, and the buffers play on. Without sound a line
+    /// is a count of `Xa_control`'s, which stands.
+    fn play_on_re2_sound(&mut self) {
+        self.begin_re2_sound_frame(false);
+        let re2 = &mut self.game.re2;
+        let steps = re2.frame_steps();
+        re2.music.play_on(steps);
+        if re2.voice.frames {
+            re2.voice.play_on(1);
+        } else if re2.sound {
+            re2.voice.play_on(u32::from(re2.clock_steps));
+        }
+    }
+
     /// The end of the frame: `Swap_Cbuff` calls `Snd_se_call` (`0x4EE350`)
     /// and `Psx_main` `Cd_system_control` on every one, whichever task owns
     /// it, so the music's fades and a voice's line go on under every screen
     /// and door. A frame whose own tick has run them is left alone.
     fn end_re2_sound_frame(&mut self, pack: &Pack) {
         if !self.game.is_re2_room {
-            return;
-        }
-        if self.game.re2.paused_frame {
-            // Neither runs, so no fade steps and no line's bit comes down;
-            // the buffers play on. Without sound a line is a count of
-            // `Xa_control`'s, which stands.
-            let re2 = &mut self.game.re2;
-            let steps = re2.frame_steps();
-            re2.music.play_on(steps);
-            if re2.voice.frames {
-                re2.voice.play_on(1);
-            } else if re2.sound {
-                re2.voice.play_on(u32::from(re2.clock_steps));
-            }
             return;
         }
         if !self.game.re2.music_stepped {
@@ -6655,6 +6659,17 @@ impl GameSession {
     fn re2_sound_init(&mut self) -> bool {
         let music = self.game.re2_music_place().system & 0x2000 == 0;
         let started = self.game.re2.music.ss_init2(music);
+        if started[0] {
+            // The mains start at `0x693B30`'s levels, which `SsSetVol` keeps
+            // (`0x434C0F`) after room 115's 15 and `Bgm_vol`: both come off
+            // again.
+            let quieter = bgm::room_115_quieter(&self.game);
+            let percent = self.game.re2.volumes.map_or(100, |[music, _]| music);
+            for channel in &mut self.game.re2.music.channels[..3] {
+                let level = u16::from(channel.volume.saturating_sub(quieter));
+                channel.volume = (level * u16::from(percent) / 100) as u8;
+            }
+        }
         self.re2_sounds.mono = self.game.re2.mono;
         let Some(mixer) = self.music.as_mut() else {
             return music;
@@ -11544,6 +11559,20 @@ impl GameSession {
         } else if byte > 0x0F {
             self.sprite_anim_intensity = self.sprite_anim_intensity.wrapping_sub(16);
         }
+        if self.game.is_re2_room {
+            // None are drawn under a door (`fg_system`'s `0x4000`).
+            let bars = self.sprite_anim_intensity as u8 != 0 && self.transition.is_none();
+            let place = self.game.re2_music_place();
+            let scenario_b = self.game.re2.in_scenario_b();
+            let music = &mut self.game.re2.music;
+            if music.step_scene_bars(bars, place, scenario_b) {
+                // The frame's own levels are set by now, so this one is too.
+                let mixers = [&mut self.music, &mut self.cutscene_skip_music];
+                for mixer in mixers.into_iter().flatten() {
+                    bgm::apply_levels(mixer, &self.game);
+                }
+            }
+        }
     }
 
     /// Blend the cutscene letterbox bars over the freshly drawn scene.
@@ -14124,6 +14153,9 @@ impl App {
         });
         if *audio && ui_music.is_none() {
             *ui_music = Mixer::open();
+        }
+        if let Some(mixer) = ui_music.as_mut() {
+            mixer.set_own_mono();
         }
         for cue in core {
             let slot = match cue {
@@ -17237,6 +17269,7 @@ fn run_app_loop(app: &mut App, display: &mut Display, stats: bool) -> Result<()>
     let game_options = settings_volumes(app, crate::config::Config::load_default().0.game);
     crate::audio::set_volumes(game_options.volumes());
     crate::audio::set_mono(game_options.speaker_mode == crate::config::SpeakerMode::Mono);
+    crate::audio::set_high_quality(game_options.sound_quality.index() == 0);
     ui::save_load::set_modern(game_options.modern_save_screen);
     app.set_subtitle_options(&game_options);
     let mut hud = debug_hud::DebugHud::new(game_options.ui_font);
@@ -17890,6 +17923,7 @@ fn save_screen_sound(path: &Path, [speaker, quality]: [u8; 2]) {
         crate::warning!("warning: sound mode not saved: {err:#}");
     }
     crate::audio::set_mono(mode == crate::config::SpeakerMode::Mono);
+    crate::audio::set_high_quality(quality.index() == 0);
 }
 
 /// A published volume as a setting: a percent from 0 to 100.
@@ -17999,6 +18033,7 @@ fn apply_menu_settings(
         app.screen_sound = menu_sound;
     }
     crate::audio::set_mono(app.screen_sound[0] == 1);
+    crate::audio::set_high_quality(app.screen_sound[1] == 0);
     app.set_screen_volumes(settings.game.music_volume, settings.game.effects_volume);
     app.set_subtitle_options(&settings.game);
     let path = crate::config::Config::default_path();
@@ -37669,13 +37704,16 @@ proc main_00 { evt_end(0); }",
     fn re2_a_voices_line_ends_by_the_clock_over_slowed_frames() {
         let _sdl = crate::audio::test_lock::sdl();
         let dir = TempDir::new();
-        // 20 ticks of play: 667 ms.
+        // 20 ticks of play and a part of one: 680 ms. The other line is
+        // 20 exactly, and the frame at its end finds it over.
         let (pack, a, _) = debug_menu_pack(&dir);
         let path = dir.0.join("voice.akpak");
         let mut writer = PackWriter::new();
         let rate = crate::audio::SAMPLE_RATE as usize;
-        let wav = voice_wav_bytes(&vec![0; rate * 20 / 30]);
-        writer.add("voice/line.wav", wav).unwrap();
+        for (name, frames) in [("line", rate * 20 / 30 + 300), ("whole", rate * 20 / 30)] {
+            let wav = voice_wav_bytes(&vec![0; frames]);
+            writer.add(&format!("voice/{name}.wav"), wav).unwrap();
+        }
         writer.write(&path).unwrap();
         let voices = Pack::open(&path).unwrap();
         for (sound, recorded, slowed, held) in [
@@ -37727,6 +37765,12 @@ proc main_00 { evt_end(0); }",
             }
             let case = format!("{sound} {recorded} {slowed:?}");
             assert_eq!((ups, ended), (held, 1), "{case}");
+        }
+        for (name, ticks) in [("line", 22), ("whole", 21)] {
+            let mut game = game::GameState::default();
+            game.re2.voice.request = Some(format!("voice/{name}.wav"));
+            tick_re2_voice(true, &mut VoiceCache::default(), &mut game, &voices);
+            assert_eq!(game.re2.voice.ticks, ticks, "{name}");
         }
         // The self-destruct's blast and Extreme Battle's opening step the voice
         // themselves: under a skip the line has its whole length there too.
@@ -44561,8 +44605,11 @@ proc main_00 { evt_end(0); }",
             first_frame(app.ui_music.as_mut().unwrap(), fold)
         };
         let voice = || ui::UiCue::Voice { player: 0, line: 1 };
-        let [stereo, mono] = [false, true].map(|mono| play(mono, mono, voice())[0]);
-        assert!(stereo > 0.0 && (mono / stereo - 2.0).abs() < 0.01);
+        // A voice keeps its two channels, and one speaker has their sum.
+        let [stereo, mono] = [false, true].map(|mono| play(mono, mono, voice()));
+        assert!(stereo[0] > 0.0 && (stereo[1] / stereo[0] - 3.0).abs() < 0.02);
+        assert_eq!(mono[0], mono[1]);
+        assert!((mono[0] / (stereo[0] + stereo[1]) - 1.0).abs() < 0.01);
         let [left, right] = play(false, false, ui::UiCue::Music(5));
         assert!(left > 0.0 && (right / left - 3.0).abs() < 0.02);
         let changed = play(false, true, ui::UiCue::Music(5));
@@ -49974,7 +50021,11 @@ off_0010:
         assert!(!mixer.bgm_channel_playing(4));
         assert_eq!(session.re2_music_closed, [true, false, true]);
         session.game.re2.sound_init = true;
+        // The main's level comes back with `Bgm_vol` in it already.
+        session.game.re2.volumes = Some([50, 100]);
+        session.game.re2.music.channels[0].volume = 100;
         session.re2_sound_close_and_init(&pack);
+        assert_eq!(session.game.re2.music.channels[0].volume, 50);
         let mixer = session.music.as_ref().unwrap();
         assert!(
             mixer.bgm_channel_playing(0),

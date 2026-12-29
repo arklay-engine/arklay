@@ -105,3 +105,21 @@ setup = { pos = [-9765, 0, -10800], angle = 3072, health = 200, rnd = 6114, came
 requires = ["zm1.r1 == 15", "snd has 2:e", "snd has 2:a"]
 expect = "match"
 record = "--warp 21A:-9765:0:-10800:3072:4 --life 200"
+
+# Room 612's scene as Claire in scenario A (`main_02`, area 5, walked into from 614's door in cut 0): `System_trans`
+# (0x4C4CD0) takes 0x19 off the main's volume while the scene's bars are up, under six voice lines. The trace has no
+# volume: `bgm2::tests::room_612s_scene_lowers_the_main_under_its_bars` has the step, and the recording's sound the level.
+[[run]]
+name = "scene_612_claire"
+room = "612"
+character = 1
+player = 1
+input = "scene_612_claire.txt"
+input_shift = 344
+voice_from_ref = true
+ticks = 1800
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,msg,fgstat,fgitem,fgroom,fgcom,fgkey,fgscn,scene,zm*,esp"
+setup = { pos = [-25000, 0, -15200], angle = 3072, health = 200, rnd = 6114, camera = 0, flags = [[3, 67]] }
+requires = ["fgstat bit 27", "cam == 0", "cam == 6", "cam == 11", "fgscn bit 132"]
+expect = "match"
+record = "--start claire --warp 612:-25000:0:-15200:3072:0 --flag 3:67 --life 200"
