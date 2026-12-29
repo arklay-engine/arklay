@@ -1059,14 +1059,16 @@ impl DieText {
                 let mut image = clear_screen();
                 for strip in 0..8 {
                     let column = strip * 2;
+                    // One wave for the strip's four corners, so that strips
+                    // side by side come apart as they drip.
+                    let wave = (rcos(((layer * 0x400 + column) * 0x40) as i32)
+                        + 0x1000
+                        + rcos(((layer * 7 + column) * 0x100) as i32))
+                        / 0x140;
                     let corner = |column: usize, row_: usize, lower: bool| {
                         let mut z = i32::from(self.z[column][row_]) + row.offset[1];
                         z = (z as i16).wrapping_mul(2) as i32;
                         if count > 0x14 {
-                            let wave = (rcos(((layer * 0x400 + column) * 0x40) as i32)
-                                + 0x1000
-                                + rcos(((layer * 7 + column) * 0x100) as i32))
-                                / 0x140;
                             let drip = i32::from(count - 0x14) * wave;
                             z += if lower { drip * 2 / 0x28 } else { drip / 0x28 };
                         }
@@ -1244,20 +1246,17 @@ fn blood_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
         a[1].max(b[1]).max(c[1]).min(height - 1),
     );
     let edges = [(b, c), (c, a), (a, b)];
-    let owned = edges.map(|(from, to)| owns_edge(area.signum(), from, to));
-    let whole = area as f32;
+    let (sign, whole) = (area.signum(), area as f32);
+    let owned = edges.map(|(from, to)| owns_edge(sign, from, to));
     for y in top..=bottom {
         for x in left..=right {
-            let (px, py) = (x as f32, y as f32);
             let weights = edges.map(|(from, to)| {
-                ((to[0] - from[0]) as f32 * (py - from[1] as f32)
-                    - (to[1] - from[1]) as f32 * (px - from[0] as f32))
-                    / whole
+                sign * ((to[0] - from[0]) * (y - from[1]) - (to[1] - from[1]) * (x - from[0]))
             });
             if !weights
                 .iter()
                 .zip(owned)
-                .all(|(&weight, owned)| weight > 0.0 || (weight == 0.0 && owned))
+                .all(|(&weight, owned)| weight > 0 || (weight == 0 && owned))
             {
                 continue;
             }
@@ -1265,8 +1264,9 @@ fn blood_triangle(image: &mut Image, sheet: &Image, corners: [Corner; 3]) {
                 weights
                     .iter()
                     .zip(&corners)
-                    .map(|(&weight, corner)| weight * value(corner))
+                    .map(|(&weight, corner)| (sign * weight) as f32 * value(corner))
                     .sum::<f32>()
+                    / whole
             };
             let (u, v) = (mix(|corner| corner.uv[0]), mix(|corner| corner.uv[1]));
             let texel = (v as usize).min(sheet.height as usize - 1) * sheet.width as usize
@@ -1426,11 +1426,11 @@ mod tests {
     #[test]
     fn the_view_is_straight_down_on_the_meshs_middle() {
         let (text, _) = text_at(0);
-        // 0xD0 over the 478 from the eye to the mesh.
-        // Whole pixels of the PlayStation's screen, doubled.
-        assert_eq!(text.screen(8, 8), [320, 2 * (120 + 8 * 208 / 478)]);
-        assert_eq!(text.screen(0, 8)[0], 2 * (160 - 240 * 208 / 478));
-        assert_eq!(text.screen(8, 0)[1], 2 * (120 - 80 * 208 / 478));
+        // 0xD0 over the 478 from the eye to the mesh, in whole pixels of the
+        // PlayStation's screen, doubled: 123.05, 55.57 and 84.75.
+        assert_eq!(text.screen(8, 8), [320, 2 * 123]);
+        assert_eq!(text.screen(0, 8)[0], 2 * 55);
+        assert_eq!(text.screen(8, 0)[1], 2 * 84);
     }
 
     #[test]
@@ -2107,6 +2107,51 @@ mod tests {
             (after - before - drop).abs() <= 1,
             "{before} {after} {drop}"
         );
+    }
+
+    /// The wave is the strip's (38 for the first at count 60, 34 for the
+    /// second), its right corners' too: at the seam the second is higher.
+    #[test]
+    fn a_dripping_strip_moves_as_one() {
+        let image = first_splash(60, &columned_sheet());
+        let wave = |column: i32| (rcos(column * 0x40) + 0x1000 + rcos(column * 0x100)) / 0x140;
+        let bottom = |x: i32| {
+            (0..SCREEN[1] as i32)
+                .rev()
+                .find(|&y| level(&image, [x, y]) != 0)
+                .unwrap()
+        };
+        let seam = project([60 + 0x5A, 600, 0])[0];
+        let drip = |column| project([0, 600, 278 + 40 * wave(column) * 2 / 0x28])[1];
+        assert_ne!(drip(0), drip(2));
+        assert_eq!(bottom(seam - 1) - bottom(seam), drip(0) - drip(2));
+    }
+
+    #[test]
+    fn a_strips_first_column_is_its_own_first_texel() {
+        // Each texel is its own column's number.
+        let sheet = Image {
+            width: 256,
+            height: 1,
+            rgba: (0..=255).flat_map(|u| [u, 0, 0, 0xFF]).collect(),
+        };
+        let mut image = clear_screen();
+        let corner = |x, y, u| Corner {
+            at: [x, y],
+            uv: [u, 0.0],
+            red: 128.0,
+        };
+        let ends = [
+            corner(40, 10, 96.0),
+            corner(70, 10, 128.0),
+            corner(40, 107, 96.0),
+            corner(70, 107, 128.0),
+        ];
+        blood_triangle(&mut image, &sheet, [ends[0], ends[1], ends[2]]);
+        blood_triangle(&mut image, &sheet, [ends[1], ends[3], ends[2]]);
+        for y in 10..107 {
+            assert_eq!(image.rgba[(y * SCREEN[0] as usize + 40) * 4], 96, "{y}");
+        }
     }
 
     #[test]
