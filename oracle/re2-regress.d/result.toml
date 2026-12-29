@@ -197,7 +197,7 @@ expect = "match"
 record = "--flag 0:10 --flag 1:0"
 
 # The two saves again as the whole routes leave them (`route_leon_a`, `route_claire_a_game`), for scenario B's from the
-# first room to its results (route_leon_b.toml): a route raises one zapping flag before its results, 29:3 in room 40A,
+# first room to its results: a route raises one zapping flag before its results, 29:3 in room 40A,
 # and the save carries the bank.
 [[run]]
 name = "result_leon_a_route"
