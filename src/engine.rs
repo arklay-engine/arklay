@@ -4130,6 +4130,8 @@ impl GameSession {
         let start_box = self.re2_status_open == Some(RE2_BOX_START);
         if self.re2_status_open == Some(RE2_STATUS_INIT) {
             self.game.init_re2_status();
+            self.screen_statics
+                .set_re2_status_cut(self.game.re2.status_cut);
         }
         // `Status` checks the Konami code on every tick of its task from its
         // start, before the screen's own routine.
@@ -5454,6 +5456,8 @@ impl GameSession {
                 }
             };
             let cues = self.game.tick_re2_item_get(window_input);
+            self.screen_statics
+                .set_re2_status_cut(self.game.re2.status_cut);
             self.play_re2_status_sounds(pack, &cues);
             // The close's frame draws the player after mode 3's `Pl_init`.
             if drawn.is_some() {
@@ -14874,6 +14878,8 @@ impl App {
         // so the process's take on its loads (`Pl_weapon_ch`'s handgun byte).
         let booted = std::mem::replace(&mut session.screen_statics, self.statics.clone());
         self.statics.re2_adopt(&booted);
+        // The last game's, which neither a new game nor a load writes.
+        session.game.re2.status_cut = self.statics.re2_status_cut();
         // A trace's voice lengths, asked for while the title was up.
         if let Some(ticks) = self.pending_voice_ticks.take() {
             session.game.re2.voice_ticks = ticks;
@@ -44079,6 +44085,32 @@ proc main_00 { evt_end(0); }",
         assert_eq!(session.game.re2_weapon().handgun, HandgunFrame(0x85));
         idle_tick(session, &app.pack);
         assert_eq!(session.game.re2_weapon().handgun, HandgunFrame(0x83));
+    }
+
+    /// `0x692FAC` outlives a game: the cut the last status task opened on
+    /// is the next game's, new or loaded, until its own first status task.
+    #[test]
+    fn the_cut_the_status_screen_opened_on_outlives_the_game() {
+        let dir = TempDir::new();
+        let (pack, mut session) = re2_typewriter_session(&dir);
+        assert_eq!(session.game.re2.status_cut, 0);
+        session.game.re2.var_cut = Some(1);
+        session.re2_status_open = Some(RE2_STATUS_INIT - 1);
+        let mut app = App::new(pack, dir.0.join("saves"), false);
+        app.start_session(session);
+        for _ in 0..3 {
+            idle(&mut app);
+        }
+        assert_eq!(app.statics.re2_status_cut(), 1, "its start");
+
+        let next = TempDir::new();
+        let (_, session) = re2_typewriter_session(&next);
+        assert_eq!(session.game.re2.status_cut, 0);
+        app.start_session(session);
+        let Mode::Play(session) = &app.mode else {
+            panic!("expected a session");
+        };
+        assert_eq!(session.game.re2.status_cut, 1);
     }
 
     /// What the screens keep is the process's in the original: a session

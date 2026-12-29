@@ -683,6 +683,12 @@ function ScreenApi:save_slot(slot) end
 ---@return string? err Why it failed.
 function ScreenApi:remove(name) end
 
+---Whether `<save_dir>/<name>` can be read as a save now, from the file and
+---not from the list [`api:saves`](#ScreenApi.saves) holds.
+---@param name string One plain file name.
+---@return boolean readable
+function ScreenApi:readable(name) end
+
 ---Load `<save_dir>/<name>`: once this `update` returns, the screen closes
 ---and the game continues from that save, or, under a title with both
 ---[`on_resume`](#ScreenModule.on_resume) and

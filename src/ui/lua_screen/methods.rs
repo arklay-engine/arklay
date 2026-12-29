@@ -494,6 +494,11 @@ impl UserData for Api<'_> {
             }
         });
 
+        methods.add_method("readable", |_lua, api, name: String| {
+            Ok(save::file_path(&api.host.save_dir, &name)
+                .is_some_and(|path| save::load_file(&path).is_ok()))
+        });
+
         methods.add_method_mut("load", |_lua, api, name: String| {
             if !matches!(api.host.mode, Mode::Load) {
                 return Ok((false, Some("the screen is not in load mode".to_string())));

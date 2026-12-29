@@ -956,6 +956,58 @@ fn a_decide_on_a_save_loads_it_as_the_screen_ends() {
     );
 }
 
+/// A save that was readable when the list was made and isn't when its row is
+/// taken (states 10 and 0x62): the screen stays with "Load failed." under
+/// the list, printed from the tick after the read to the press's, and a
+/// decide, a cancel or START goes back to the list with the move cue.
+#[test]
+fn a_save_that_cant_be_read_any_more_stops_with_the_message() {
+    let dir = folder("unreadable");
+    saves_in(&dir, 1);
+    let mut screen = open_load(&dir);
+    to_the_list(&mut screen, &dir);
+    let shows = |screen: &LuaScreen| screen.test_eval::<bool>("return M.state.failed == true");
+    let path = dir.join("save00.dat");
+    let whole = std::fs::read(&path).unwrap();
+    let presses = [
+        press(|input| input.confirm = true),
+        press(|input| input.cancel = true),
+        press(|input| input.start = true),
+    ];
+    for (index, leave) in presses.into_iter().enumerate() {
+        // Cut short, gone, or another file's bytes.
+        match index {
+            0 => std::fs::write(&path, &whole[..64]).unwrap(),
+            1 => std::fs::remove_file(&path).unwrap(),
+            _ => std::fs::write(&path, vec![0xFF; whole.len()]).unwrap(),
+        }
+        tick(&mut screen, &dir, press(|input| input.confirm = true));
+        assert_eq!(sv(&screen)[2], 10);
+        let (result, cues) = tick(&mut screen, &dir, UiInput::default());
+        assert_eq!((result, cues), (ScreenResult::Continue, vec![]));
+        assert_eq!((sv(&screen)[2], shows(&screen)), (0x62, false), "the read");
+        assert_eq!(screen.value("sv_loaded"), 0);
+        for _ in 0..3 {
+            let (result, cues) = tick(&mut screen, &dir, UiInput::default());
+            assert_eq!((result, cues), (ScreenResult::Continue, vec![]));
+            assert_eq!((sv(&screen)[2], shows(&screen)), (0x62, true));
+        }
+        let (result, cues) = tick(&mut screen, &dir, leave);
+        assert_eq!(
+            (result, cues),
+            (ScreenResult::Continue, vec![UiCue::Core(4)])
+        );
+        assert_eq!((sv(&screen)[2], shows(&screen)), (2, true), "the press");
+        tick(&mut screen, &dir, UiInput::default());
+        assert_eq!((sv(&screen)[2], shows(&screen)), (2, false));
+    }
+    // Back as it was, the same row loads.
+    std::fs::write(&path, &whole).unwrap();
+    tick(&mut screen, &dir, press(|input| input.confirm = true));
+    tick(&mut screen, &dir, UiInput::default());
+    assert_eq!(sv(&screen)[2], 0x61);
+}
+
 /// Left and right held step the name scroll by 8 between 0 and 21, each
 /// step with the move cue and the cursor's wait, and nothing at either end;
 /// a held direction keeps a decide from being taken (`save_200_scroll`'s

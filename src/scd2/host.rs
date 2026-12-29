@@ -197,7 +197,9 @@ pub struct Re2State {
     pub equip_stash: Option<(Option<u8>, Option<usize>)>,
     /// `0x692FAC`: `scd_var_cut` as the last status task's start found it
     /// (`Status`, `0x501CCC`), which picks room 60E's floor
-    /// ([`crate::game::status2::map::floor_of`]). No save keeps it.
+    /// ([`crate::game::status2::map::floor_of`]). No save keeps it, and
+    /// neither a new game nor a load writes it: a game starts with the
+    /// process's last ([`crate::ui::ScreenStatics::re2_status_cut`]).
     pub status_cut: u8,
     /// What each task's `work_set` selected.
     pub work: [Work; TASK_SLOTS],
