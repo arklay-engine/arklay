@@ -98,7 +98,8 @@ pub struct SaveFile {
     pub partner_backup_health: Option<i16>,
     /// Port-only: the room the save is in, when the block's stage and room
     /// bytes cannot name it ([`super::ROOM_TRAILER`]); the block then names
-    /// the room's origin. `None` for every retail room. Its player digit is
+    /// the room's origin. `None` for every retail room but RE 2's 610 and 700,
+    /// which have the bytes older saves have for 110 and 200. Its player digit is
     /// unused (the character byte is the player).
     pub room_ext: Option<RoomId>,
     /// Port-only: the run's music and effects volumes when the save was

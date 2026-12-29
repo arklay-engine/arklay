@@ -833,6 +833,15 @@ pub fn extreme_in(bytes: &[u8]) -> Option<(u8, u16)> {
         .then_some((state.pl_id, state.vars[VAR_EX_LEVEL]))
 }
 
+/// The 1-based stage of the room the last door left ([`VAR_LAST_RDT`]), from
+/// the bytes of [`Re2State::to_save_bytes`]; 0 where no door has been used
+/// since the game started or was loaded.
+pub fn last_stage_in(bytes: &[u8]) -> Option<u8> {
+    let mut state = Re2State::default();
+    state.load_save_bytes(bytes)?;
+    Some((state.vars[VAR_LAST_RDT] >> 8) as u8)
+}
+
 /// The bytes of [`Re2State::to_save_bytes`].
 const SAVE_LEN: usize = SAVE_LEN_NO_POISON + 2;
 /// A save from before the player's poison.
