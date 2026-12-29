@@ -41,3 +41,37 @@ frames = [360, 999]
 frame_max_mean = 0.17
 expect = "match"
 record = "--no-enemies --warp 201:-14471:0:-24100:1024 --life 200 --flag 33:2 --flag 33:3 --flag 33:4 --flag 35:3 --flag 35:4"
+
+# Room 20E's other half, seen from cut 3 (`main` raises `fg_map_c`'s 8 and 11 there), opened by the map key with the
+# player in it: the half's piece is red (`0x4FAC6A`'s CLUT 2)
+[[run]]
+name = "map_20e_cut3"
+room = "20E"
+sound = false
+setup = { pos = [-17300, 0, -13000], angle = 2048, health = 200, rnd = 6114, camera = 3 }
+input = "map_key_once.txt"
+input_shift = 344
+ticks = 560
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,mapfg,map,fgstat"
+frames = [352, 559]
+frame_stride = 8
+requires = ["map[0] == 2"]
+expect = "match"
+record = "--no-enemies --warp 20E:-17300:0:-13000:2048:3 --life 200"
+
+# Room 60E on its cut 1, where 616's door leads: `Status` keeps the cut in `0x692FAC`, and `Check_room_no` gives the
+# room floor 0x11 for 1 (0x10 for any other)
+[[run]]
+name = "map_60e_cut1"
+room = "60E"
+sound = false
+setup = { pos = [-24335, -18000, -6706], angle = 0, health = 200, rnd = 6114, camera = 1 }
+input = "map_key_once.txt"
+input_shift = 344
+ticks = 560
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,mapfg,map,fgstat"
+frames = [352, 559]
+frame_stride = 8
+requires = ["map[0] == 17"]
+expect = "match"
+record = "--no-enemies --warp 60E:-24335:-18000:-6706:0:1 --life 200"
