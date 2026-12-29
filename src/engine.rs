@@ -3845,8 +3845,17 @@ impl GameSession {
         session.enter_room(pack, None, true, RoomBgmHandoff::Now);
         if session.game.is_re2_room {
             session.game.re2_map_start();
+            session.re2_boot_equip();
         }
         Ok(session)
+    }
+
+    /// `Title_game_init`'s `Player_set` (`0x4D93A0`) ends in `Pl_weapon_ch`
+    /// whoever the player is, and its load of a handgun counts
+    /// ([`player2::HandgunFrame`]) though the room came with that model.
+    fn re2_boot_equip(&self) {
+        self.screen_statics
+            .re2_equip(self.game.re2.pl_id, self.game.equipped_weapon_id);
     }
 
     /// Run the room boot: init script, queued events, the player mirror, mask
@@ -43433,6 +43442,28 @@ proc main_00 { evt_end(0); }",
             session.screen_statics.re2_handgun_frame(),
             HandgunFrame(0x83)
         );
+    }
+
+    /// A plain Leon's game after one of his third outfit's: the boot's own
+    /// `Pl_weapon_ch` raises the byte's top bit again, and the player's tick
+    /// reads what the process's loads left.
+    #[test]
+    fn a_new_games_handgun_load_counts_and_the_player_reads_it() {
+        use crate::player2::HandgunFrame;
+        let dir = TempDir::new();
+        let (pack, mut session) = re2_typewriter_session(&dir);
+        session.game.equipped_weapon_id = 2;
+        session.re2_boot_equip();
+        let mut app = App::new(pack, dir.0.join("saves"), false);
+        app.statics.re2_equip(8, 2);
+        app.start_session(session);
+        assert_eq!(app.statics.re2_handgun_frame(), HandgunFrame(0x83));
+        let Mode::Play(session) = &mut app.mode else {
+            panic!("expected a session");
+        };
+        assert_eq!(session.game.re2_weapon().handgun, HandgunFrame(0x85));
+        idle_tick(session, &app.pack);
+        assert_eq!(session.game.re2_weapon().handgun, HandgunFrame(0x83));
     }
 
     /// What the screens keep is the process's in the original: a session

@@ -20,7 +20,7 @@ requires = ["zm0.r1 == 15", "zm0.life < 600", "zm0.life < 0", "zm0.r0 == 3"]
 expect = "match"
 record = "--rush 328 --start claire --warp 309:-8880:-5400:-17056:3072:0 --flag 4:57 --life 2000 --give 2:0xF:100 --give 3:0x1B:200"
 
-# Room 205's bodies: a shot aimed up passes over them (0x5363D0's second height of -3000).
+# Room 205's bodies: a level shot hits one, and those aimed up pass over the rest (0x5363D0's second height of -3000).
 [[run]]
 name = "em2d_up_205"
 room = "205"
@@ -32,7 +32,7 @@ setup = { pos = [-16798, 0, -10671], angle = 3136, health = 200, rnd = 6114, cam
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,fgstat"
 frames = [344, 899]
 frame_stride = 8
-requires = ["zm*.r1 == 2", "inv has 2:13"]
+requires = ["zm*.r1 == 2", "inv has 2:14"]
 expect = "match"
 record = "--rush 328 --warp 205:-16798:0:-10671:3136:4 --flag 4:48 --life 200"
 
@@ -98,6 +98,6 @@ setup = { pos = [13248, -1800, -16378], angle = 2048, health = 200, rnd = 6114, 
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,bolt,zm0,esp,fgstat"
 frames = [344, 799]
 frame_stride = 8
-requires = ["bolt"]
+requires = ["bolt[1] < -8800"]
 expect = "match"
 record = "--rush 328 --start claire --warp 509:13248:-1800:-16378:2048:5 --flag 4:99 --life 200 --give 2:0xC:60"

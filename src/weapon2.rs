@@ -1017,8 +1017,8 @@ const G2_DAMAGE: [Damage; 7] = [
     },
 ];
 
-/// The G embryos' and the G adult's rows, `Em_27`'s (`0x535f50`) and `Em_28`'s (`0x5360d0`), the same: every weapon's
-/// heights are the handgun's.
+/// The G embryos' rows for weapons 2 to 8, `Em_27`'s (`0x535f50`), which `Em_28`'s (`0x5360d0`) repeat for the G adult:
+/// every weapon's heights are the handgun's.
 const ADULT_DAMAGE: [Damage; 7] = [
     Damage {
         damage: 0x0120_4C14,

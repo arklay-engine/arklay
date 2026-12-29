@@ -1,4 +1,4 @@
-# em2d_shots_205's walk and stand at the bodies in room 205's east wall, with the handgun aimed up for three shots and level for two (oracle/re2-regress.d/weapons.toml)
+# em2d_shots_205's walk and stand at the bodies in room 205's east wall, with the first of the four handgun shots level and the rest aimed up (oracle/re2-regress.d/weapons.toml)
 344 up
 366
 374 right
@@ -7,16 +7,13 @@
 444
 448 left
 462
-466 aim up
-484 aim up fire
-489 aim up
+466 aim
+474 aim fire
+479 aim up
 504 aim up fire
 509 aim up
-524 aim up fire
-529 aim up
-540 aim
-550 aim fire
-555 aim
-575 aim fire
-580 aim
+534 aim up fire
+539 aim up
+564 aim up fire
+569 aim up
 590

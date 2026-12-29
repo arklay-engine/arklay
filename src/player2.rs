@@ -15851,6 +15851,11 @@ mod tests {
     fn the_raise_tilts_down_past_the_frame_the_handguns_loads_left() {
         let ticks = |handgun: HandgunFrame| {
             let mut setup = armed(true, false);
+            // A raise long enough to reach the frame.
+            for clip in &mut setup.clips {
+                let last = clip.frames[clip.frames.len() - 1];
+                clip.frames.resize(60, last);
+            }
             setup.weapon.handgun = handgun;
             let down = Input {
                 down: true,

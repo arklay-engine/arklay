@@ -4874,6 +4874,28 @@ pub(crate) mod tests {
         assert!(made.contains(",1a,0,"), "{made}");
     }
 
+    /// `pl_bow`'s bolts ride up off the arena in room 509 alone, on whatever
+    /// disc's stage the room is.
+    #[test]
+    fn room_509s_bolts_ride_up() {
+        let rise = |stage, room| {
+            let mut game = GameState::default();
+            (game.id.stage, game.id.room) = (stage, room);
+            game.equipped_weapon_id = crate::bow2::BOW;
+            pl_bow(&mut game, None);
+            let quiver = game.re2.player.quiver.as_mut().expect("the bowgun's");
+            quiver.bolts[0].state = 3;
+            quiver.bolts[0].world.t = [-9400, -3000, -15000];
+            pl_bow(&mut game, None);
+            game.re2.player.quiver.expect("the bowgun's").bolts[0]
+                .world
+                .t[1]
+                + 3000
+        };
+        assert_eq!([rise(5, 9), rise(14, 9)], [-0xB4, -0xB4]);
+        assert_eq!([rise(5, 8), rise(4, 9)], [0, 0]);
+    }
+
     /// `FUN_00481f30`: the Super Tyrant's fire writes the third light of the
     /// camera in use, 4500 over it, by the draw buffer.
     #[test]
