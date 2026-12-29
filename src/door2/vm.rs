@@ -447,7 +447,7 @@ impl Vm {
     }
 
     /// `System_trans` (`0x4C4AF0`): a running fade steps once a frame, after
-    /// it is drawn, and stops when its accumulator goes negative.
+    /// its brightness is taken, and stops when its accumulator goes negative.
     fn advance_fade(&mut self) {
         if self.fade.state >= 0 {
             self.fade.state = self.fade.state.wrapping_add(self.fade.counter as i16);
