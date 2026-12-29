@@ -149,8 +149,9 @@ impl HdTable {
                 Some(words.map(|&bytes| u32::from_le_bytes(bytes)).collect())
             })
             .collect();
-        // Only a loader that names the background first can end a list with
-        // a mask, and only one that names the mask first can begin with one.
+        // A camera's files follow each other: more lists end with a mask than
+        // begin with one when the loader names the background first (RE2's),
+        // and the other way round when it names the mask first (RE1's).
         let masks_at = |end: fn(&[u32]) -> Option<&u32>| {
             lists
                 .iter()
@@ -264,9 +265,11 @@ const SHAPE_MIN_IOU: f32 = 0.9;
 /// How far the best camera's IoU must lead the runner-up's.
 const SHAPE_MIN_MARGIN: f32 = 0.05;
 
-/// The IoU that names a camera whatever the art: masks of other cameras
-/// reach 0.97, and an artist may have redrawn a camera's own beyond
-/// recognition (RE1's room 306, 0.983).
+/// The IoU with a page of the whole window that names its camera whatever
+/// the art: masks of other cameras reach 0.97, and an artist may have
+/// redrawn a camera's own beyond recognition (RE1's room 306, 0.983). A
+/// smaller page has too few texels to tell: masks of other cameras cover
+/// it as well as its own.
 const SHAPE_SURE_IOU: f32 = 0.975;
 /// The smallest likeness ([`MaskShape::likeness`]) of a replacement mask to
 /// the page it overlaps by less than that. A page that is nearly full
@@ -368,6 +371,13 @@ impl MaskShape {
         }
     }
 
+    /// Whether a replacement whose drawn texels overlap this page's by `iou`
+    /// is this page's own, by its outline or its art.
+    fn is_drawn_by(&self, hd: &MaskShape, iou: f32) -> bool {
+        (self.extent == [Self::SIZE; 2] && iou >= SHAPE_SURE_IOU)
+            || self.likeness(hd) >= SHAPE_MIN_LIKENESS
+    }
+
     /// How alike the art of two masks is where both are drawn: the
     /// correlation of their brightness, 1 for the same picture in any light
     /// and about 0 for two unrelated ones. Art of a single brightness tells
@@ -461,9 +471,9 @@ fn room_cameras(pack: &Pack) -> Vec<RoomCamera> {
 /// the mask page of every camera still missing one. A replacement whose
 /// coverage overlaps one camera's page with an IoU of at least
 /// [`SHAPE_MIN_IOU`], [`SHAPE_MIN_MARGIN`] ahead of any other camera, and
-/// either [`SHAPE_SURE_IOU`] of it or with art like the page's
-/// ([`SHAPE_MIN_LIKENESS`]), is paired with that
-/// camera's background as a room list would pair it.
+/// either [`SHAPE_SURE_IOU`] of a whole page or with art like the page's
+/// ([`SHAPE_MIN_LIKENESS`]), is paired with that camera's background as a
+/// room list would pair it.
 /// Cameras whose pages are identical are one candidate and share the match,
 /// and one whose page is identical to a camera that has its mask takes
 /// that camera's.
@@ -551,9 +561,8 @@ fn match_mask_shapes(pack: &Pack, files: &HashMap<u32, String>, paired: &mut Has
     let matches = parallel_map(&unused, |&(hash, path)| {
         let shape = MaskShape::of_replacement(&load(pack, path).ok()?);
         let (group, score) = clear_winner(missing.iter().map(|(_, page, _)| page.iou(&shape)))?;
-        let named =
-            score >= SHAPE_SURE_IOU || missing[group].1.likeness(&shape) >= SHAPE_MIN_LIKENESS;
-        named.then_some((group, score, hash))
+        let own = missing[group].1.is_drawn_by(&shape, score);
+        own.then_some((group, score, hash))
     });
     // The best replacement for each group, by IoU.
     let mut best: BTreeMap<usize, (f32, u32)> = BTreeMap::new();
@@ -2354,10 +2363,10 @@ mod tests {
             })
         };
         let background = image_of(320, 240, |_, _| [8, 0, 0, 255]);
-        let paired = |hd: Image| {
+        let paired = |page: &Image, hd: Image| {
             let mut writer = crate::pack::PackWriter::new();
             for (path, image) in [
-                ("room/1000/mask/00.bmp", &mask(256, 192, &art)),
+                ("room/1000/mask/00.bmp", page),
                 ("room/1000/cut/00.bmp", &background),
             ] {
                 writer
@@ -2369,10 +2378,24 @@ mod tests {
             HdTable::scan(&pack).paired_masks(&image_candidates(&background))
         };
         // They overlap by 0.94 without the corner.
-        assert!(!paired(mask(512, 256, &art)).is_empty());
-        assert!(paired(mask(512, 256, &other)).is_empty());
+        let page = mask(256, 192, &art);
+        assert!(!paired(&page, mask(512, 256, &art)).is_empty());
+        assert!(paired(&page, mask(512, 256, &other)).is_empty());
         // Redrawn, but in the page's own outline.
-        assert!(!paired(mask(512, 192, &other)).is_empty());
+        assert!(!paired(&page, mask(512, 192, &other)).is_empty());
+        // A small page's outline is any mask's that covers it.
+        let small = image_of(64, 64, |x, y| match y {
+            0..16 => [art(x, y), 80, 80, 255],
+            _ => [0, 0, 0, 0],
+        });
+        let strip = |art: &dyn Fn(u32, u32) -> u8| {
+            image_of(512, 512, |x, y| match y {
+                0..32 => [art(x / 2, y / 2), 80, 80, 255],
+                _ => [0, 0, 0, 0],
+            })
+        };
+        assert!(!paired(&small, strip(&art)).is_empty());
+        assert!(paired(&small, strip(&|x, y| 255 - art(x, y))).is_empty());
     }
 
     /// Every camera's mask page, background and whether its mask resolves.
@@ -2416,14 +2439,12 @@ mod tests {
         let likeness = parallel_map(&cameras, |(_, page, found)| {
             let hd = load(&pack, &found.as_ref()?.path).ok()?;
             let (page, hd) = (MaskShape::of_page(page), MaskShape::of_replacement(&hd));
-            Some((page.likeness(&hd), page.iou(&hd)))
+            let iou = page.iou(&hd);
+            Some((page.is_drawn_by(&hd, iou), page.likeness(&hd), iou))
         });
         let mut unlike = 0;
         for ((name, _, found), likeness) in cameras.iter().zip(&likeness) {
-            if let (Some(found), Some((likeness, iou))) = (found, likeness)
-                && *likeness < SHAPE_MIN_LIKENESS
-                && *iou < SHAPE_SURE_IOU
-            {
+            if let (Some(found), Some((false, likeness, iou))) = (found, likeness) {
                 eprintln!(
                     "{name} {} likeness {likeness:.2} overlap {iou:.2}",
                     found.path
