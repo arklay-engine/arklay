@@ -15,7 +15,7 @@ own, oracle/re2-sweep.toml and oracle/re2-sweep.d/, which the runner replays wit
   scripts/re2-sweep.py batches                               the batches, in the order they are worked
   scripts/re2-sweep.py --self-test                           check the room file reader and the manifest's writer
 
-A batch is `<pass>_<scenario>_<stage>`, such as `idle_a_5`; `idle_a` is every stage of it, `idle` both scenarios'.
+A batch is `<pass>_<scenario>_<stage>`, such as `idle_a_5`; `idle_a` is every stage of it, `idle` every scenario's.
 The passes: `idle` warps and then gives no input for 300 ticks (the room's entry events and its enemies' first
 moves); `probe` plays a fixed input after the warp (walk, run, turn, back off, the action button, aim and fire);
 `picture` stands the player in each camera's view, for the pictures.
@@ -1501,7 +1501,7 @@ PLAY_SCENES = {
     "617 a claire": Scene("G4's platform", (-9240, 0, -6360), 3049, 7, opening=PLAY_ANSWER),
     # Its scripts ask nothing of the scenario, so it has runs in A alone, and scenario B is part of the setup.
     "702 a": Scene("the Super Tyrant's lift", (-26400, 0, -26200), 2048, 0, flags=(SCENARIO_B_FLAG, (4, 160)), variables=((35, 300),),
-                   opening=PLAY_PLUG, items=(84, 85)),
+                   wait=400, opening=PLAY_PLUG, items=(84, 85)),
     "704 a": Scene("G5's train", (20066, 0, -23376), 2048, 12, flags=((4, 137),), variables=((35, 300),), wait=1500),
 }
 # In a plan: the tick of play its scene's opening ends on.
@@ -1557,9 +1557,11 @@ def play_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
             side = play.Dice(f"{room} {character} {scenario} {seed} scene")
             if scenario == EX_SCENARIO:
                 entry["level"] = side.between(1, 3)
-                entry["how"] += f", level {entry['level']}"
             staged = scene is not None and side.chance(60)
-            floor = rooms.floor(room, level, [tuple(found["pos"])])
+            # A scene can start on another floor than the room's warp.
+            start = scene.pos if staged else tuple(found["pos"])
+            level = floor_of(start[1])
+            floor = rooms.floor(room, level, [start])
             near = [(kind, x, z) for kind, x, z, on in things if on == level]
             if staged:
                 entry |= {"pos": list(scene.pos), "angle": scene.angle, "cut": scene.cut, "how": scene.what}
@@ -1589,7 +1591,7 @@ def play_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
             ticks = OFFSET + dice.between(*PLAY_TICKS) + (scene.wait if staged else 0)
             name = run_name(room, character, scenario, "play", str(seed))
             weapon = f"weapon 0x{gear['weapon'][0]:02X}"
-            how = [entry["how"], gear["difficulty"], weapon, f"life {gear['life']}"] + ["poisoned"] * gear["poison"]
+            how = [entry["how"]] + [f"level {entry.get('level')}"] * ("level" in entry) + [gear["difficulty"], weapon, f"life {gear['life']}"] + ["poisoned"] * gear["poison"]
             with_partner = partner and dice.chance(40)
             run = make_run(room, character, scenario, "play", entry | {"how": ", ".join(how + ["the partner's flag"] * with_partner)}, str(seed),
                            {"input": f"{name}.txt", "input_shift": OFFSET, "ticks": ticks, "frames": [OFFSET, ticks - 1], "frame_stride": SPARSE_STRIDE})
@@ -2766,17 +2768,19 @@ def cell(run: dict | None, refs: Path | None) -> str:
 
 def table(args) -> int:
     refs = refs_dir(args) if args.refs_state else None
-    columns = [(character, scenario) for scenario in SCENARIOS for character in CHARACTERS]
-    heading = "| " + " | ".join(f"{character.title()} {scenario.upper()}" for character, scenario in columns) + " |\n|---|" + "---|" * len(columns)
     for sweep in PASSES:
         runs = [run for batch in batch_names() if batch.startswith(sweep + "_") for run in read_batch(batch)]
         judged = [run for run in runs if run.get("expect") is not None or run.get("unrecordable")]
         if not judged:
             continue
+        played = {run_column(run) for run in runs}
+        columns = [(character, scenario) for scenario in (*SCENARIOS, EX_SCENARIO) for character in CHARACTERS
+                   if scenario != EX_SCENARIO or (character, scenario) in played]
+        heading = "| " + " | ".join(f"{character.title()} {scenario.upper()}" for character, scenario in columns) + " |\n|---|" + "---|" * len(columns)
         print(f"### The {sweep} pass\n")
         print("| Stage " + heading)
         count = lambda found: f"{sum(1 for run in found if run.get('expect') == 'match')} / {len(found)}" if found else "-"  # noqa: E731
-        for stage in STAGES:
+        for stage in [*STAGES, *sorted({run["room"][0] for run in runs} - set(STAGES))]:
             print(f"| {stage} | " + " | ".join(count([run for run in judged if run["room"][0] == stage and run_column(run) == column]) for column in columns) + " |")
         print("| all | " + " | ".join(f"**{count([run for run in judged if run_column(run) == column])}**".replace("**-**", "-") for column in columns) + " |")
         print("\nRuns that match, of those judged (a run with no reference counts as judged and not matching).\n")
