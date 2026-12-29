@@ -986,6 +986,18 @@ pub fn image_candidates(image: &Image) -> Vec<Candidate> {
                 frame: size,
                 origin: [0, 0],
             });
+            // `Bg_colorize` (`0x43F750`) adds the lab's green light to the
+            // whole page, so its spare rows, and black, are green 2 of 31.
+            // No picture under it has less.
+            if (pixels.iter()).all(|&[r, g, b, _]| colour_of([r, g, b]) >> 5 & 31 >= 2) {
+                let spare = texel(2 << 5, Expand::Replicate);
+                candidates.push(Candidate {
+                    hash: replicated
+                        .window_crc(256, 256, |t| 0xff00_0000 | if t == 0 { spare } else { t }),
+                    frame: size,
+                    origin: [0, 0],
+                });
+            }
         }
     }
     candidates.push(Candidate {
@@ -1616,6 +1628,34 @@ mod tests {
                 origin: [0, 0],
             }
         );
+    }
+
+    #[test]
+    fn a_background_under_the_labs_green_light_hashes_lit_spare_rows() {
+        let lit = |x: u32, y: u32| [(x * 8) as u8, 0x10 | (y * 8) as u8, 0x80, 255];
+        let mut expected = Vec::new();
+        for y in 0..256 {
+            for x in 0..256 {
+                let [r, g, b, _] = if y < 240 {
+                    lit(x, y)
+                } else {
+                    [0, 0x10, 0, 255]
+                };
+                let texel = texel(colour_of([r, g, b]), Expand::Replicate) | 0xff00_0000;
+                expected.extend_from_slice(&texel.to_le_bytes());
+            }
+        }
+        let hash = crc32(&expected);
+        let named = |image: &Image| {
+            image_candidates(image)
+                .iter()
+                .any(|named| named.hash == hash)
+        };
+        assert!(named(&image_of(320, 240, lit)));
+        // One texel darker than the light leaves any: the page isn't lit.
+        let mut image = image_of(320, 240, lit);
+        image.rgba[319 * 4 + 1] = 8;
+        assert!(!named(&image));
     }
 
     #[test]

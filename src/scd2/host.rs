@@ -4,7 +4,7 @@
 use super::opcode::Op;
 use super::vm::{Host, Step};
 use crate::game::{Door, GameState, ROOM_ACTION_SLOTS, RoomAction, RoomActionKind};
-use crate::state::Zone;
+use crate::state::{RoomId, Zone};
 
 /// The flag banks `ck` and `set` index: every entry of `Flg_addr`
 /// (`0x53B218`), 0 to 39. The original's banks overlap in memory (bank 9,
@@ -77,6 +77,13 @@ pub struct Re2State {
     /// view and masks stay up (the models drawn through its view) until the
     /// next load. `None` while the live cut is the one on screen.
     pub view_cut: Option<usize>,
+    /// `BYTE_0068984a`: the green light of the lab's emergency
+    /// ([`Re2State::lab_lit`]) has been on a picture, and stays for the game.
+    pub lab_light: bool,
+    /// The cut on screen was loaded in one of the light's rooms before the
+    /// light came on (`BYTE_00689848` at 0), so it stays as it was until the
+    /// next load.
+    pub unlit_view: bool,
     /// Interaction-area events waiting for the VM (`Sce_event`): task, event.
     pub pending_events: Vec<(u8, u8)>,
     /// `Sce_Damage` areas that fired and haven't acted yet: the box, the kind
@@ -1011,6 +1018,11 @@ pub const STATUS_CUT_CHANGED: u8 = 11;
 /// `fg_status`'s `0x100`: the camera's lock. `Cut_chg` sets it, `Cut_old_0`
 /// clears it and `Cut_auto` clears it for operand 1, else sets it.
 pub const STATUS_CUT_LOCK: u8 = 23;
+/// `fg_status`'s `0x80000`: the scripts of [`LAB_LIGHT_ROOMS`] raise it while
+/// flag 4:164, the lab's emergency, is up.
+pub const STATUS_LAB_LIGHT: u8 = 12;
+/// The rooms of stage 6 that `Bg_load`, `Psp_set` and `Get_rgb2` light green.
+pub const LAB_LIGHT_ROOMS: [u8; 8] = [0x09, 0x0A, 0x0B, 0x0C, 0x0E, 0x0F, 0x10, 0x16];
 /// `fg_status`'s `0x300000`, which `Psx_main` clears after the tasks.
 pub const STATUS_TICK_BITS: u32 = 0x0030_0000;
 /// `fg_status`'s `0x40`, under which `Game_loop` takes no START: the bit as
@@ -1072,7 +1084,7 @@ pub const SCENARIO_BANK: u8 = 3;
 /// `FUN_00442e40` reads `Marni`'s 0x6000, which it doesn't under the
 /// recordings' renderer: `fade_60d`'s init adjusts fade 1 as arklay does.
 fn fade_adjust_held(stage: u8, room: u8, lit: bool) -> bool {
-    stage == 6 && lit && matches!(room, 0x09..=0x0C | 0x0E..=0x10 | 0x16)
+    stage == 6 && lit && LAB_LIGHT_ROOMS.contains(&room)
 }
 
 /// `fg_item_2` (`0x98EBD4`), the item flags of the stages from `scd_var_stage`
@@ -1327,6 +1339,8 @@ impl Default for Re2State {
             view_held: false,
             bg_load: false,
             cut_no_load: false,
+            lab_light: false,
+            unlit_view: false,
             view_cut: None,
             quake: 0,
             clock: Default::default(),
@@ -3032,12 +3046,71 @@ impl Re2State {
         (u32::from(volume) * u32::from(self.se_vol.now) / 100).min(0x7f) as u8
     }
 
+    /// Whether `room` (stage and room) is one of [`LAB_LIGHT_ROOMS`] with the
+    /// green light on: `fg_status`'s `0x80000`, or a picture lit before.
+    pub fn lab_lit(&self, room: RoomId) -> bool {
+        room.re2_stage() == 6
+            && LAB_LIGHT_ROOMS.contains(&room.room)
+            && (self.lab_light || self.flag(STATUS_BANK, STATUS_LAB_LIGHT))
+    }
+
+    /// What `Bg_load` (`0x4C4700`) and `Psp_set` (`0x4DD120`) add to each
+    /// channel of `room`'s picture and masks. They add 0x20 to every one in
+    /// room 60D when `FUN_00442e40` reads `Marni`'s 0x6000, which it doesn't
+    /// under the recordings' renderer (`fade_adjust_held`).
+    pub fn picture_light(&self, room: RoomId) -> [u8; 3] {
+        if self.lab_lit(room) && !self.unlit_view {
+            [0, 0x10, 0]
+        } else {
+            [0; 3]
+        }
+    }
+
+    /// `Get_rgb2` (`0x5033F0`): a character's part or an object of colour
+    /// `rgb` (`0x00BBGGRR`) under the lab's green light.
+    pub fn lab_rgb(&self, room: RoomId, rgb: u32) -> u32 {
+        if !self.lab_lit(room) {
+            return rgb;
+        }
+        let less = |shift: u32| (rgb >> shift & 0xFF).saturating_sub(0x10) << shift;
+        less(16) | rgb & 0xFF00 | less(0)
+    }
+
+    /// [`Re2State::lab_rgb`] of a body's parts, by part. `ko_joint_trans2`
+    /// asks for it, so the part in `skin` (a bit for each) keeps its colour:
+    /// `Jh_sort` (`0x4B4E70`) and `Aida_Jh_sort` (`0x4B4DC0`) draw it.
+    pub fn lab_parts(&self, room: RoomId, rgb: [u32; 32], skin: u32) -> [u32; 32] {
+        std::array::from_fn(|part| match skin >> part & 1 {
+            0 => self.lab_rgb(room, rgb[part]),
+            _ => rgb[part],
+        })
+    }
+
+    /// `Swap_Cbuff`'s part in the lab's light, once a tick with `cut` on
+    /// screen and whether it was just loaded: whether the light has the
+    /// picture loaded again, as `Swap_Cbuff` does for room 60A's camera 0.
+    pub fn step_lab_light(&mut self, room: RoomId, cut: usize, loaded: bool) -> bool {
+        if !self.lab_lit(room) {
+            self.unlit_view = true;
+            return false;
+        }
+        let again = !loaded
+            && self.unlit_view
+            && room.room == 0x0A
+            && cut == 0
+            && self.flag(STATUS_BANK, STATUS_LAB_LIGHT);
+        self.unlit_view &= !loaded && !again;
+        self.lab_light |= !self.unlit_view;
+        again
+    }
+
     /// `Set_room`'s case 0 (`0x4DE931`), on every room load, ahead of the
     /// clear: `fg_status &= 0xFFF04000`, `fg_rbj_set = 0`, the background's
     /// scroll (`0x98E78C`) at 0, and the player off any object (`pOn_om`,
     /// `+0x1E4`, and `Status_flg`'s `0x0600`). Only word 0 of each bank is
     /// the global.
     pub fn enter_room_status(&mut self) {
+        self.unlit_view = false;
         self.banks[usize::from(STATUS_BANK)][0] &= SET_ROOM_STATUS_KEEP;
         self.banks[usize::from(RBJ_BANK)][0] = 0;
         self.rbj_dropped = None;
@@ -5504,6 +5577,74 @@ fn set_character_member(character: &mut Character, member: u8, value: i32) {
 
 #[cfg(test)]
 mod tests {
+    /// `Bg_load`'s, `Swap_Cbuff`'s and `Get_rgb2`'s tests of the lab's light.
+    #[test]
+    fn the_labs_green_light_waits_for_a_pictures_load_and_then_stays() {
+        use super::{Re2State, STATUS_BANK, STATUS_LAB_LIGHT};
+        let room = |id: &str| crate::state::RoomId::parse(id).unwrap();
+        let (green, none) = ([0, 0x10, 0], [0; 3]);
+        let mut re2 = Re2State::default();
+        // Room 60F with the light off: nothing changes.
+        assert!(!re2.step_lab_light(room("60F0"), 1, true));
+        assert_eq!(re2.picture_light(room("60F0")), none);
+        assert_eq!(re2.lab_rgb(room("60F0"), 0x0080_8080), 0x0080_8080);
+        // It comes on: the parts at once, the picture at its next load.
+        re2.set_flag(STATUS_BANK, STATUS_LAB_LIGHT, 1);
+        assert!(!re2.step_lab_light(room("60F0"), 1, false));
+        assert_eq!(re2.picture_light(room("60F0")), none);
+        assert!(!re2.lab_light, "no picture has been lit");
+        assert_eq!(re2.lab_rgb(room("60F0"), 0x0080_8080), 0x0070_8070);
+        assert_eq!(re2.lab_rgb(room("60F0"), 0x0008_7F20), 0x0000_7F10);
+        assert!(!re2.step_lab_light(room("60F0"), 2, true));
+        assert_eq!(re2.picture_light(room("60F0")), green);
+        assert!(re2.lab_light);
+        // The next room's load clears the bit; the light stays, in its rooms,
+        // on the first picture too when the last room wasn't one of them.
+        assert!(!re2.step_lab_light(room("6080"), 0, true));
+        assert!(re2.unlit_view);
+        re2.enter_room_status();
+        re2.set_flag(STATUS_BANK, STATUS_LAB_LIGHT, 0);
+        for id in [
+            "6090", "60A1", "60B0", "60C0", "60E0", "60F0", "6100", "6160",
+        ] {
+            assert_eq!(re2.picture_light(room(id)), green, "{id}");
+        }
+        for id in ["6080", "60D0", "6110", "6150", "5090"] {
+            assert_eq!(re2.picture_light(room(id)), none, "{id}");
+            assert_eq!(re2.lab_rgb(room(id), 0x0080_8080), 0x0080_8080, "{id}");
+        }
+    }
+
+    /// `ko_joint_trans2` draws a body's parts under the light, and the skin's
+    /// own function its part as it is.
+    #[test]
+    fn the_labs_light_leaves_a_skins_part_alone() {
+        let room = crate::state::RoomId::parse("60A0").unwrap();
+        let mut re2 = super::Re2State::default();
+        let rgb = std::array::from_fn(|part| 0x0080_8080 + part as u32);
+        assert_eq!(re2.lab_parts(room, rgb, 0b100), rgb);
+        re2.lab_light = true;
+        let lit = re2.lab_parts(room, rgb, 0b100);
+        assert_eq!(lit[2], rgb[2]);
+        assert_eq!((lit[0], lit[31]), (0x0070_8070, 0x0070_808F));
+    }
+
+    /// `Swap_Cbuff` (`0x4C4460`) loads room 60A's camera 0 again when the
+    /// light comes on over it, and no other picture.
+    #[test]
+    fn the_labs_light_coming_on_loads_60as_first_camera_again() {
+        use super::{Re2State, STATUS_BANK, STATUS_LAB_LIGHT};
+        for (id, cut, again) in [("60A0", 0, true), ("60A0", 1, false), ("60B0", 0, false)] {
+            let room = crate::state::RoomId::parse(id).unwrap();
+            let mut re2 = Re2State::default();
+            assert!(!re2.step_lab_light(room, cut, true));
+            re2.set_flag(STATUS_BANK, STATUS_LAB_LIGHT, 1);
+            assert_eq!(re2.step_lab_light(room, cut, false), again, "{id} {cut}");
+            assert_eq!(re2.picture_light(room) != [0; 3], again, "{id} {cut}");
+            assert!(!re2.step_lab_light(room, cut, false), "once");
+        }
+    }
+
     #[test]
     fn set_room_status_keep_drops_the_scene_and_voice_bits() {
         use super::{SET_ROOM_STATUS_KEEP, STATUS_SCENE, STATUS_VOICE};
