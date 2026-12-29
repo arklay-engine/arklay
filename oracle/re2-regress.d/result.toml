@@ -295,7 +295,8 @@ input = "result_claire_b_bonus.txt"
 fields = "res,rest,rfade,rmus,bgm,snd,sv"
 ignore = [[0, "rfade"]]
 frames = [0, 4337]
-frame_max_mean = 0.55
+# 0.46 with the weapons' pictures taken at the nearest texel
+frame_max_mean = 0.1
 expect = "match"
 record = "--flag 0:10 --flag 1:0 --flag 1:1 --flag 29:18"
 

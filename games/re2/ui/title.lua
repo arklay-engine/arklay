@@ -4330,8 +4330,8 @@ function M.draw(api)
                 local colour = sp.colour or 0x80
                 local lut = lut_for(cache[sp.page], colour, sp.rgb)
                 local options = nil
-                if sp.blend then
-                    options = { blend = BLENDS[sp.blend] }
+                if sp.blend or sp.dh then
+                    options = { blend = sp.smooth and "smooth" or BLENDS[sp.blend], dw = sp.dw, dh = sp.dh }
                 end
                 api:page_lut(pages[sp.page], sp.u, sp.v, sp.w, sp.h, ox + sp.x, oy + sp.y, lut, false, options)
             end

@@ -1147,14 +1147,22 @@ end
 local GET_X, GET_Y = 7, 78
 local GET_PICTURE = { 0x10, 0x0A, 0x70, 0x48 }
 
-local function picture(api, d, item, x, y, w, h)
+-- The item's picture, still or flying. The flying one is a quad, which
+-- `MarniDrawPolyFT4` (0x40DBA0) ends a pixel farther than its corners, with
+-- a texel more each way: there the picture has none.
+local function picture(api, d, item, x, y, fly)
     local pictures = d.checks
     if pictures[item] == nil then
         pictures[item] = api:page(("ui/status/check_%02x"):format(item)) or false
     end
     local handle = pictures[item]
     if handle then
-        api:page_sprite_modulated(handle, 0, 0, 112, 72, d.ox + x, d.oy + y, w, h, 0, nil, WIDEN.check)
+        if fly then
+            local w, h = fly.w + 1, fly.h + 1
+            api:page_sprite_modulated(handle, 0, 0, 113, 73, d.ox + x, d.oy + y, w, h, 0, nil, WIDEN.check)
+        else
+            api:page_sprite_modulated(handle, 0, 0, 112, 72, d.ox + x, d.oy + y, 112, 72, 0, nil, WIDEN.check)
+        end
     end
 end
 
@@ -1217,10 +1225,10 @@ local function draw_get(api)
     -- The still picture covers its flying copy.
     local fly = get.fly
     if fly ~= nil then
-        picture(api, d, get.item, GET_X + fly.x, GET_Y + fly.y, fly.w, fly.h)
+        picture(api, d, get.item, GET_X + fly.x, GET_Y + fly.y, fly)
     end
     local p = GET_PICTURE
-    picture(api, d, get.item, GET_X + p[1], GET_Y + p[2], p[3], p[4])
+    picture(api, d, get.item, GET_X + p[1], GET_Y + p[2])
 end
 
 -- The item box's screen (`St_main01`'s draw list): the box's panel

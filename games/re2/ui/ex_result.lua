@@ -333,9 +333,14 @@ local function draw(c)
             local x = slot.x
             for _, glyph in ipairs(c.strings[slot.id]) do
                 local g = GLYPHS[glyph]
+                -- `MarniDrawPolyFT4` (0x40DBA0) ends a quad a pixel farther
+                -- than its corners, with a texel more each way. The corners
+                -- are the glyph's, but for a texture a row short of it
+                -- (`v + h - 1`, 0x4DDA23): its rows are stretched.
+                local w, h = g[3], g[4]
                 sprites[#sprites + 1] = {
-                    page = M.PAGE, x = x, y = slot.y, u = g[1], v = g[2], w = g[3], h = g[4],
-                    colour = slot.colour, depth = DEPTH,
+                    page = M.PAGE, x = x, y = slot.y, u = g[1], v = g[2], w = w + 1, h = h, dw = w + 1, dh = h + 1,
+                    colour = slot.colour, smooth = true, depth = DEPTH,
                 }
                 x = x + g[3]
             end

@@ -1071,13 +1071,13 @@ function ScreenApi:picture_sprite_scaled(picture, sx, sy, sw, sh, dx, dy, dw, dh
 ---@param clut integer The CLUT row (capped at 255).
 ---@param scale integer The colour scale, `0..=255`.
 ---@param tint? ScreenTextColour Default white.
----@param blend? "opaque"|"half"|"variant"|"add"|integer Default `"opaque"`. `"variant"` is the original's variant-2 half alpha over the frame; `"half"` averages, `"add"` adds. An integer is an alpha, clamped to `0..=255`: the sprite goes over the frame at that weight, from the page itself (an HD replacement isn't drawn at a weight). The software renderer smooths one drawn at another size than its texels as the original's 640 x 480 frame shows it; the GPU renderer samples it once to a pixel.
+---@param blend? "opaque"|"smooth"|"half"|"variant"|"add"|integer Default `"opaque"`. `"smooth"` is opaque too, but one drawn at another size than its texels takes them on the original's 640 x 480 display, so a pixel here is the mean of four; an HD replacement still draws. `"variant"` is the original's variant-2 half alpha over the frame; `"half"` averages, `"add"` adds. An integer is an alpha, clamped to `0..=255`: the sprite goes over the frame at that weight, from the page itself (an HD replacement isn't drawn at a weight). One drawn at another size than its texels is as `"smooth"`'s.
 function ScreenApi:page_sprite_scaled(page, sx, sy, sw, sh, dx, dy, dw, dh, clut, scale, tint, blend) end
 
 ---*Draw only.* A page region through CLUT row `clut` as RE 2's PC version
 ---draws a sprite; one drawn at another size than its texels takes them on
----that version's 640 x 480 display, so a pixel here is the mean of four (the
----GPU renderer samples it once to a pixel). Each channel of an indexed page's texel is multiplied by
+---that version's 640 x 480 display, so a pixel here is the mean of four
+---(but the GPU renderer samples one it draws with `"variant"` or `"add"` once to a pixel). Each channel of an indexed page's texel is multiplied by
 ---twice the colour's (capped at 255) over 255 and rounded, so `0x80` is the
 ---texel as it is, less dims it and more does nothing. `widen` names how that version
 ---made the page's 15-bit colours 8-bit, which differs from sheet to sheet:
@@ -1105,7 +1105,7 @@ function ScreenApi:page_sprite_scaled(page, sx, sy, sw, sh, dx, dy, dw, dh, clut
 ---@param clut integer The CLUT row (capped at 255).
 ---@param rgb? integer[] `{r, g, b}`, each held to `0..=255`. Default `{0x80, 0x80, 0x80}`.
 ---@param widen? "bits"|"seven"
----@param blend? "opaque"|"half"|"variant"|"add"|integer As [`api:page_sprite_scaled`](#ScreenApi.page_sprite_scaled) takes it, but that `"half"` is this version's: the sprite at 128 of 255 over the frame, rounded, with an HD replacement drawn at that weight too. An integer alpha draws from the page itself, as there.
+---@param blend? "opaque"|"smooth"|"half"|"variant"|"add"|integer As [`api:page_sprite_scaled`](#ScreenApi.page_sprite_scaled) takes it, but that `"half"` is this version's: the sprite at 128 of 255 over the frame, rounded, with an HD replacement drawn at that weight too. An integer alpha draws from the page itself, as there.
 function ScreenApi:page_sprite_modulated(page, sx, sy, sw, sh, dx, dy, dw, dh, clut, rgb, widen, blend) end
 
 ---@class ScreenEffectCamera
@@ -1483,9 +1483,9 @@ local DrawOptions = {}
 
 ---The options of [`api:page_lut`](#ScreenApi.page_lut).
 ---@class LutOptions
----@field dw? integer Stretch the rectangle over a destination this wide (nearest sampling, but see `blend`'s alpha).
+---@field dw? integer Stretch the rectangle over a destination this wide (nearest sampling, but see `blend`'s `"smooth"` and alpha).
 ---@field dh? integer Stretch it over a destination this high.
----@field blend? "opaque"|"half"|"variant"|"add"|integer `"opaque"` (default), `"half"` averages with the frame, `"variant"` is the original's variant-2 half alpha, `"add"` adds to it. An integer is an alpha, clamped to `0..=255`, as [`api:page_sprite_scaled`](#ScreenApi.page_sprite_scaled) takes it: the rectangle goes over the frame at that weight, from the page itself, and the software renderer smooths one stretched to another size as the original's 640 x 480 frame shows it.
+---@field blend? "opaque"|"smooth"|"half"|"variant"|"add"|integer `"opaque"` (default), `"smooth"` is opaque but smooths a stretched one, as [`api:page_sprite_scaled`](#ScreenApi.page_sprite_scaled) says, `"half"` averages with the frame, `"variant"` is the original's variant-2 half alpha, `"add"` adds to it. An integer is an alpha, clamped to `0..=255`, as [`api:page_sprite_scaled`](#ScreenApi.page_sprite_scaled) takes it: the rectangle goes over the frame at that weight, from the page itself, and one stretched to another size is as `"smooth"`'s.
 local LutOptions = {}
 
 ---A new game's options, for `api:exit("new_game", character, choice)`. Each
