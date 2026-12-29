@@ -132,6 +132,27 @@ frames = [352, 1599]
 frame_max_mean = 0.19  # measured 0.09
 record = "--warp 60E:-26256:-18000:-22254:115 --life 200"
 
+# The same as Claire: the ivy bites her head off, and her ponytail with it, while the blood follows the place the head
+# has on her body (`Op_PartsSort05` composes it on every draw, hidden or not)
+[[run]]
+name = "ivy_60e_grab_claire"
+room = "60E"
+character = 1
+player = 1
+sound = false
+ticks = 1600
+setup = { pos = [-26256, -18000, -22254], angle = 115, health = 200, rnd = 6114, camera = 0 }
+input = "ivy_60e_grab.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat,esp"
+expect = "match"
+requires = ["zm7.r1 == 10", "p.beh == 6", "p.hp < 0"]
+frame_stride = 8
+# 0.03 measured
+frame_max_mean = 0.08
+frames = [1200, 1599]
+record = "--start claire --warp 60E:-26256:-18000:-22254:115 --life 200"
+
 # The handgun (weapon 2) aimed at the ivy as it comes and fired every 25 ticks until it dies; then the player walks up to its vines.
 [[run]]
 name = "ivy_60e_shots"

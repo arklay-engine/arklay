@@ -258,6 +258,9 @@ const STAGGER_SPEED: i16 = 200;
 const DAMAGE_LOCK: u8 = 0x80;
 /// `Status_flg`'s bit: damage just ended, so the next area hit is forgiven.
 const STATUS_RECOVERED: u16 = 2;
+/// The frames of G3's killing clip that bleed at the neck
+/// ([`Mover::em33_killed`]).
+const FRAME_BITTEN: u32 = 0x10000;
 /// The EDD frame bits: a footfall, and that it's the second kind of floor.
 pub const FRAME_FOOTSTEP: u32 = 0x4000;
 /// A walking step's noise in `0x989EEE`, which listening enemies hear.
@@ -2871,16 +2874,25 @@ pub(crate) fn latch_drawn(work: &mut Work, player: &mut PlayerState, tick: &Tick
 /// `Pl_before`, `Game_loop`'s call before it draws the player: the hair
 /// swings from the parts' places this tick. `Op_PartsSort05` (Claire's) and
 /// `Op_PartsSort06` compose the part it hangs from again whether the draw does
-/// or not, so a head bitten off goes on with the body.
+/// or not, so a head bitten off goes on with the body, and from the body's pose
+/// though the draw hangs it on another work's (`hang_part`): the ponytail of
+/// a head on G4's claw swings by the body.
 pub fn swing_player_hair(work: &mut Work, angle: u16, hair: Option<Hair>) {
+    let mut parent = hair.and_then(|hair| work.workm(hair.parent()));
     if let Some(part) = hair.map(Hair::parent)
-        && work.hidden_parts & 1 << part != 0
         && let Some(posed) = work.parts_pose.on_first(part)
-        && let Some(world) = work.parts.get_mut(part)
     {
-        *world = Some(posed);
+        let bit = 1 << part;
+        if work.hidden_parts & bit != 0
+            && let Some(world) = work.parts.get_mut(part)
+        {
+            *world = Some(posed);
+            parent = Some(posed);
+        } else if work.hung.is_some_and(|hung| usize::from(hung.part) == part) {
+            // The draw, which comes after, puts the head back on its claw.
+            parent = Some(posed);
+        }
     }
-    let parent = hair.and_then(|hair| work.workm(hair.parent()));
     let yaw = hair_yaw(hair, work.hair_yaws, angle);
     work.hair.swing(hair, parent, yaw);
 }
@@ -9131,28 +9143,50 @@ impl Mover<'_, '_> {
 
     /// `FUN_0049a980`, `em_die_table[0x33]`: killed in G3's grip, on its
     /// clip 6 from its own frame less one, from `Null_pos_set` turned half
-    /// round, with a life of -1. Its blood at part 8 and the parts its frame
-    /// 0x10000 hides aren't ported.
+    /// round, with a life of -1. On each of the clip's frames with `0x10000`
+    /// (0x78 to 0x86) the neck bleeds, and the first takes the head off, with
+    /// Claire's ponytail. The stains (`Be_flg`'s `0x80` on parts 0, 9 and
+    /// 13) draw nothing, as `MarniOut` is empty.
     fn em33_killed(&mut self, held: &mut Held<'_>) {
-        match self.work.routine[1] {
-            0 => {
-                self.work.routine[1] = 1;
-                self.work.neck.flags |= 1;
-                *held.life = -1;
-                held.die = true;
-                self.work.bank = Bank::Held;
-                let (cnt, carry) = held.holder_move_cnt.overflowing_add(0xFF);
-                self.work.move_no = 6;
-                self.work.move_cnt = cnt;
-                self.work.hokan = 0xE + u8::from(carry);
-            }
-            1 => {}
-            _ => return,
+        if self.work.routine[1] == 0 {
+            self.work.routine[1] = 1;
+            self.work.neck.flags |= 1;
+            *held.life = -1;
+            held.die = true;
+            self.work.bank = Bank::Held;
+            let (cnt, carry) = held.holder_move_cnt.overflowing_add(0xFF);
+            self.work.move_no = 6;
+            self.work.move_cnt = cnt;
+            self.work.hokan = 0xE + u8::from(carry);
         }
-        self.work.bank = Bank::Held;
-        self.null_pos_set(0x800);
-        let ended = self.joint_move_late(0x100);
-        self.work.routine[1] += u8::from(ended);
+        if self.work.routine[1] == 1 {
+            self.work.bank = Bank::Held;
+            self.null_pos_set(0x800);
+            let ended = self.joint_move_late(0x100);
+            self.work.routine[1] += u8::from(ended);
+        }
+        if self.work.now_seq & FRAME_BITTEN == 0 {
+            return;
+        }
+        // `FUN_0049add0`, whose `Direction_ck` is from the player to the
+        // player: `0x400`, for no distance at all.
+        if let Some(head) = self.drawn_part(NECK_JOINT) {
+            self.work.effects.push(EffectCall {
+                kind: 0,
+                row: 1,
+                size: 0x1800,
+                dir: 0x400,
+                at: head.t.map(|axis| axis as i16),
+                motion: None,
+                on: None,
+                turn: None,
+                generation: None,
+            });
+        }
+        self.work.hidden_parts |= 1 << NECK_JOINT;
+        if self.tick.id & 1 != 0 {
+            self.work.hidden_parts |= 0xF << crate::hair2::FIRST_PART;
+        }
     }
 
     /// `FUN_004a2860`, `em_damage_table[0x34]`: in the jaws of G4's second
@@ -13229,7 +13263,7 @@ mod tests {
                 },
                 input: Input::default(),
                 options: Options::default(),
-                id: 0,
+                id: self.id,
                 life: 200,
                 poisoned: false,
                 stopped: false,
@@ -18571,6 +18605,99 @@ mod tests {
         // The next draw leaves it there until the hair swings again.
         move_parts(&mut work, [150, 0, 0], 0);
         assert_eq!(work.parts[8].unwrap().t, [100, -1500, 0]);
+    }
+
+    /// `Op_PartsSort05` composes the head on the body's pose before the draw
+    /// hangs it on G4's claw, at the place it has there: the ponytail swings
+    /// by the body, and the head stays on the claw.
+    #[test]
+    fn a_ponytail_swings_from_the_body_while_the_head_hangs_on_a_claw() {
+        let place = |t| Matrix {
+            m: rot_matrix([0; 3]),
+            t,
+        };
+        let mut work = Work {
+            parts_at: Some([0; 3]),
+            parts_pose: PoseTree::chain(9),
+            ..Work::default()
+        };
+        work.parts_pose.children = vec![Vec::new(); 9];
+        work.parts_pose.children[0] = (1..9).collect();
+        work.parts_pose.local[8] = Some(place([0, -1500, 0]));
+        work.hung = Some(crate::zombie2::Hung {
+            part: NECK_JOINT as u8,
+            on_slot: 0,
+            on_part: 0x12,
+            at: [0, 600, 300],
+            in_play: true,
+        });
+        move_parts(&mut work, [100, 0, 0], 0);
+        hang_part(&mut work, Some(place([5000, -3000, 0])));
+        swing_player_hair(&mut work, 0, Some(Hair::Ponytail));
+        let mut body = crate::hair2::Strands::default();
+        body.swing(Some(Hair::Ponytail), Some(place([100, 600, 300])), 0);
+        assert_eq!(work.hair, body);
+        assert_eq!(work.parts[NECK_JOINT].unwrap().t, [5000, -2400, 300]);
+    }
+
+    /// `FUN_0049a980`: from the first frame of G3's killing clip with
+    /// `0x10000` on, the player's head is off, and Claire's ponytail with it;
+    /// each such frame bleeds where the head last was.
+    #[test]
+    fn g3_takes_the_players_head_off() {
+        for (id, hidden) in [(0, 1 << 8), (1, 1 << 8 | 0xF << 15)] {
+            let mut setup = Setup::new(3);
+            setup.id = id;
+            for frame in &mut setup.clips[6].frames[2..4] {
+                frame.flags |= FRAME_BITTEN;
+            }
+            setup.work.routine = [MODE_HELD_DIE, 0, 0, 0];
+            let mut head = [None; 9];
+            head[NECK_JOINT] = Some(Matrix {
+                m: rot_matrix([0; 3]),
+                t: [700, -1500, 40],
+            });
+            setup.work.parts = head.to_vec();
+            let mut life = 5;
+            let mut rnd = crate::zombie2::Rnd::default();
+            let mut seen = Vec::new();
+            for _ in 0..6 {
+                setup.work.effects.clear();
+                let mut held = Held {
+                    holder: [0; 3],
+                    holder_angle: 0,
+                    holder_aim: 0,
+                    holder_id: crate::zombie2::G3_ID,
+                    holder_move_cnt: 1,
+                    holder_grip: None,
+                    holder_slot: Some(0),
+                    work0: [0; 3],
+                    draw_buffer: 0,
+                    rnd: &mut rnd,
+                    life: &mut life,
+                    released: false,
+                    die: false,
+                    knocks: 0,
+                };
+                setup.with_mover(|mover| mover.em33_killed(&mut held));
+                let calls = setup.work.effects.iter();
+                let calls = calls.map(|call| (call.kind, call.row, call.size, call.dir, call.at));
+                seen.push((calls.collect::<Vec<_>>(), setup.work.hidden_parts));
+            }
+            let bleeds = vec![(0, 1, 0x1800, 0x400, [700, -1500, 40])];
+            let first = seen.iter().position(|tick| !tick.0.is_empty()).unwrap();
+            assert!(first > 0);
+            for (tick, (calls, parts)) in seen.into_iter().enumerate() {
+                let bitten = (first..first + 2).contains(&tick);
+                assert_eq!(
+                    calls,
+                    if bitten { bleeds.clone() } else { vec![] },
+                    "{tick}"
+                );
+                assert_eq!(parts, if tick < first { 0 } else { hidden }, "{tick}");
+            }
+            assert_eq!(life, -1);
+        }
     }
 
     /// `Em10Dm00` turns the first part by the lean on its own side

@@ -21118,7 +21118,8 @@ fn re2_computer_strings(pack: &Pack) -> Option<game::computer2::Strings> {
 /// skeleton (`detached`) draws though its `Be_flg` says the part isn't
 /// composed. Out of the cut's view `Joint_trans2` still sends the parts with
 /// `Be_flg`'s `0x9000` to `ko_joint_trans2`: the ones `Parts_down` has
-/// (`flung`), and the ones that go by their own place, which
+/// (`flung`), the ones lit from their own place
+/// ([`crate::player2::Work::own_light_parts`]) and the ones that go by it, which
 /// [`re2_parts_out_of_view`] tests. `Be_flg`'s `0x4000` ([`crate::player2::Work::unseen_parts`]) is
 /// tested where `ko_joint_trans2` submits a part's polygons, so it holds for
 /// a part on the skeleton, off it or out of the view alike; but `Jh_sort`
@@ -21136,7 +21137,7 @@ fn re2_undrawn_parts(
     let hidden = if in_view {
         off
     } else {
-        !(flung | work.own_view_parts & !off)
+        !(flung | (work.own_view_parts | work.own_light_parts) & !off)
     };
     hidden | out_of_view | (work.unseen_parts & !skin)
 }
@@ -28371,7 +28372,8 @@ fn render_frame_on(
         );
         // `Joint_trans2`: out of the cut's view, only the parts with
         // `Be_flg`'s `0x9000` still go to `ko_joint_trans2`: the ones
-        // `Parts_down` has, and the ones that go by their own place.
+        // `Parts_down` has, the ones lit from their own place and the ones
+        // that go by it.
         let [at_x, _, at_z] = character.body.pos;
         let in_view = debug_view::unculled()
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));
@@ -30271,6 +30273,10 @@ mod tests {
             !(1 << 2 | 1 << 9)
         );
         work.own_view_parts = 0;
+        // One with `0x1000` alone goes to `ko_joint_trans2` as well.
+        work.own_light_parts = 1 << 2 | 1 << 9;
+        assert_eq!(re2_undrawn_parts(&work, 0, 0, 0, (false, 0)), !(1 << 9));
+        work.own_light_parts = 0;
         // A skin's part draws though it is unseen, when it isn't off.
         let skin = 1 << 4 | 1 << 2;
         assert_eq!(
