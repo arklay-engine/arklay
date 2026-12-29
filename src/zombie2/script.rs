@@ -1495,6 +1495,7 @@ impl UserData for Api {
         methods.add_method_mut("player_id", |_, e, ()| Ok(e.em().world.player_id));
         methods.add_method_mut("gacha", |_, e, ()| Ok(e.em().world.gacha));
         methods.add_method_mut("key_trg", |_, e, ()| Ok(e.em().world.key_trg));
+        methods.add_method_mut("pad_trg", |_, e, ()| Ok(e.em().world.pad_trg));
         methods.add_method_mut("key", |_, e, ()| Ok(e.em().world.key));
         methods.add_method_mut("pl_set_damage_cnt", |_, e, value: i64| {
             e.em().world.pl.damage_cnt = value as u8;
@@ -6934,7 +6935,7 @@ mod tests {
 
     /// A cockroach for `enemy/29/enemy.lua`: `DRAWS` feeds `Rnd`, a clip
     /// ends on its `CLIP_LEN`th frame, the player stands at `PLAYER` with
-    /// `Damage_cnt` `PL_DC` and the keys `KEYS` new this tick, an attach
+    /// `Damage_cnt` `PL_DC` and the buttons `PAD` new this tick, an attach
     /// point is at `PART_AT` (or nowhere), and `Sca_ck_hit` finds `GROUND`
     /// under a ceiling at `CEILING`. The player's routines, hold and life
     /// go to `w.pl`. `Esp_call`s at a point go to `w.effects` and those on
@@ -6958,7 +6959,7 @@ mod tests {
         function e:pl_hold() w.pl.held = true end
         function e:pl_set_sub1() w.pl.sub1 = true end
         function e:set_player_life(v) w.pl.life = v end
-        function e:key_trg() return KEYS or 0 end
+        function e:pad_trg() return PAD or 0 end
         function e:pl_routine(i) return w.pl.r[i] end
         function e:distance() return DIST or 20000 end
         function e:damage_no() return w.dno or 0 end
@@ -7515,7 +7516,7 @@ mod tests {
     /// roach falls; the last one off frees the player.
     #[test]
     fn mashing_shakes_the_roaches_off() {
-        let roach = roach_on(0, "KEYS = 0x80");
+        let roach = roach_on(0, "PAD = 0x800");
         roach.run("tick()");
         assert_eq!(roach.eval::<i64>("return w.timers[0]"), 0x5A - 8);
         roach.run("tick(10)");
@@ -7526,13 +7527,13 @@ mod tests {
         assert_eq!(roach.eval::<i64>("return w.swarm[1]"), 0);
         assert_eq!(roach.eval::<[u8; 4]>(PLAYER_ROUTINES), [1, 0, 0, 0]);
         // With another still on, the player stays held.
-        let roach = roach_on(0, "KEYS = 0x80; SWARM = { [0] = 0, 2, 0x20, 0 }");
+        let roach = roach_on(0, "PAD = 0x800; SWARM = { [0] = 0, 2, 0x20, 0 }");
         roach.run("tick(12)");
         assert_eq!(roach.eval::<[u8; 4]>(ROUTINES), [1, 4, 0, 0]);
         assert_eq!(roach.eval::<i64>("return w.swarm[1]"), 1);
         assert_eq!(roach.eval::<[u8; 4]>(PLAYER_ROUTINES), [1, 0, 1, 0]);
         // After the swarm's kill none falls.
-        let roach = roach_on(0, "KEYS = 0x80; SWARM = { [0] = 0, 1, 0x20, 1 }");
+        let roach = roach_on(0, "PAD = 0x800; SWARM = { [0] = 0, 1, 0x20, 1 }");
         roach.run("tick(20)");
         assert_eq!(roach.eval::<[u8; 4]>(ROUTINES), [1, 3, 1, 0]);
     }

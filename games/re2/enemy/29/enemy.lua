@@ -450,7 +450,7 @@ local function on_player(e)
     if sub == 1 then
         e:set_pos(point[2], point[3], point[4])
         mot_play(e, 2, 0)
-        local timer = i16(e:timer(0) - (e:key_trg() ~= 0 and 8 or 1))
+        local timer = i16(e:timer(0) - (e:pad_trg() ~= 0 and 8 or 1))
         e:set_timer(0, timer & 0xFFFF)
         if timer < 0 and e:swarm(KILLED) == 0 then
             e:routines(1, 4, 0, 0)

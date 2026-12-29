@@ -2680,8 +2680,10 @@ pub struct World<'a> {
     pub player_life: &'a mut i16,
     /// `Gacha_ch`: a button mashed this tick.
     pub gacha: bool,
-    /// `Key_trg` (`0x9885FE`): the keys that rose this tick.
+    /// `Key_trg` (`0x988608`): the keys that rose this tick.
     pub key_trg: u16,
+    /// The raw pad's buttons that rose this tick (`0x9885FE`), START too.
+    pub pad_trg: u16,
     /// `Key`: the keys held, as `Pad_set` maps them.
     pub key: u16,
     /// `Id`, which picks how a crawler's end looks.

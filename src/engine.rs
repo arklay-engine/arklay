@@ -4304,16 +4304,19 @@ impl GameSession {
         );
     }
 
-    /// `Pad_set`'s trigger word (`0x9885F8`), every frame, doors' too: the
+    /// The raw pad's trigger word (`0x9885FE`), every frame, doors' too: the
     /// whole pad's new presses, the directions and the keys `Pad_repeat`
     /// holds, the action and run keys as the demo's end reads them, and
-    /// START (0x800) on its press.
+    /// START (0x800) and the option key (0x100) on their press, which
+    /// `Game_loop` adds after `Pad_set`.
     fn step_re2_pad_trigger(&mut self, ui: &UiInput, input: &player::Input) {
         if !self.game.is_re2_room {
             return;
         }
-        let whole =
-            self.game.pad_repeat.raw | re2_live_pad(ui, input) | if ui.start { 0x800 } else { 0 };
+        let whole = self.game.pad_repeat.raw
+            | re2_live_pad(ui, input)
+            | if ui.start { 0x800 } else { 0 }
+            | if ui.option { 0x100 } else { 0 };
         self.game.pad_repeat.step_trigger(whole);
     }
 
@@ -36397,6 +36400,27 @@ mod tests {
         }
         let screen = session.re2_config_screen.as_ref().unwrap();
         assert_eq!(screen.value("opt_state"), 1, "the menu");
+    }
+
+    /// START and the option key are presses of the raw pad's word on their
+    /// tick alone, for whoever reads it (a bug of the swarm on the player).
+    #[test]
+    fn re2_start_and_the_option_key_are_in_the_raw_pads_trigger() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+        session.game.is_re2_room = true;
+        let start = UiInput {
+            start: true,
+            any: true,
+            ..UiInput::default()
+        };
+        for (press, bit) in [(start, 0x800), (re2_option_press(), 0x100)] {
+            session.step_re2_pad_trigger(&press, &player::Input::default());
+            assert_eq!(session.game.pad_repeat.trigger, bit);
+            session.step_re2_pad_trigger(&UiInput::default(), &player::Input::default());
+            assert_eq!(session.game.pad_repeat.trigger, 0);
+        }
     }
 
     /// `Game_loop` opens the option screen on the option key (`0x9885FE &

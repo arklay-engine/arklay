@@ -45,8 +45,8 @@ pub struct PadRepeat {
     /// The raw pad as of the last step.
     pub raw: u16,
     /// The keys [`Self::step_trigger`] last found newly down
-    /// (`em_damage_table`, `Pad_set`'s trigger word, `0x9885F8`), of the
-    /// whole pad: the action, run and START keys too.
+    /// (`0x9885FE`: `Pad_set`'s trigger word and what `Game_loop` adds), of
+    /// the whole pad: the action, run, START and option keys too.
     pub trigger: u16,
     last_raw: u16,
     last_whole: u16,
