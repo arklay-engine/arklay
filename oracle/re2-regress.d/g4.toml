@@ -78,6 +78,25 @@ frame_stride = 8
 frame_max_mean = 0.17
 record = "--warp 617:-9600:0:-5400:0:0 --life 10"
 
+# G4 in room 617: as g4_kill_head_617 as Claire, from where g4_claire_617 starts. Her ponytail goes on swinging from the body's pose, with the head at the
+# place it has on G4's claw (`Op_PartsSort05` composes `M`, part 0's and part 8's before `Joint_trans2` hangs the head)
+[[run]]
+name = "g4_kill_head_claire_617"
+room = "617"
+character = 1
+player = 1
+sound = false
+ticks = 1440
+setup = { pos = [-9240, 0, -6360], angle = 3049, health = 10, rnd = 6114, camera = 7 }
+input = "g4_scene_617.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,msg,zm0,fgroom,esp,spe"
+expect = "match"
+requires = ["zm0.r1 == 2", "p.beh == 6", "p.hp < 0", "die"]
+frames = [344, 1439]
+frame_stride = 8
+record = "--start claire --warp 617:-9240:0:-6360:3049:7 --life 10"
+
 # G4 in room 617: as g4_scene_617, then the player aims and fires the magnum every 20 ticks from the fight's start.
 # Each hit takes 101 and every second one flinches it; the fourth leaves it under 700 life, where the walk starts its
 # change into the second form (routine 0, with the room's `main_0D`): the run ends as the change does, on the tick

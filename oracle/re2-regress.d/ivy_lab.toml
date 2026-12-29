@@ -49,6 +49,25 @@ frame_windows = [[344, 543, 0.12], [544, 1143, 0.13], [1144, 1743, 0.13], [1744,
 expect = "match"
 record = "--warp 60B:-14200:0:-21000:1536 --flag 4:106 --life 200 --equip 2 --give 0:2:200"
 
+# The same as Claire, with her handgun (weapon 3): the head an ivy bites off is hidden, but her ponytail swings on from
+# where the body's pose has it (`Op_PartsSort05`), and so does the blood
+[[run]]
+name = "ivy_60b_shots_claire"
+room = "60B"
+character = 1
+player = 1
+sound = false
+ticks = 2146
+setup = { pos = [-14200, 0, -21000], angle = 1536, health = 200, rnd = 6114, camera = 0, flags = [[4, 106]], items = [[0, 3, 200]], equip = 3 }
+input = "ivy_60b_shots.txt"
+input_shift = 344
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm0,zm1,zm2,zm3,zm4,zm5,zm6,zm7,zm8,zm9,fgstat,esp"
+frames = [344, 2145]
+frame_stride = 8
+expect = "match"
+requires = ["p.hp < 0", "die"]
+record = "--start claire --warp 60B:-14200:0:-21000:1536 --flag 4:106 --life 200 --equip 3 --give 0:3:200"
+
 # The same under HARD: a whip kills the player on 1096 with both ivies standing. The game over returns to the title on
 # 1480.
 [[run]]
