@@ -5259,6 +5259,10 @@ pub(crate) fn root_ck(
     if kind & TYPE_HELD != 0 || state.cnt & 0x80 != 0 {
         return 2;
     }
+    if area.is_some() && world.guides.is_empty() {
+        // A room with no table (six of the game's): the body keeps its way.
+        return if state.cnt == 0 { 1 } else { 2 };
+    }
     let here = guide_check(world.guides, body[0] as i16, body[2] as i16);
     let middle = area
         .and_then(|area| world.guides.get(usize::from(area)))
@@ -5373,7 +5377,7 @@ pub fn kara_rootck2(
     stack: &RootStack,
 ) -> Option<[i16; 2]> {
     const DEPTH: usize = 16;
-    let to_bit = 1u16 << (to & 31);
+    let to_bit = (1u32 << (to & 31)) as u16;
     let mut links = [0u16; DEPTH + 2];
     let mut visited = [0u16; DEPTH + 2];
     let mut cost = [0u16; DEPTH + 2];
@@ -8087,6 +8091,34 @@ mod tests {
         assert_eq!(look(&[], Some(1)), (1, stack.dest([9000, 9000])));
         // With a point for its target it finds no way.
         assert_eq!(look(&past, None), (0, [7, 7]));
+        // Row 20's bit is off the end of a row's 16, and not row 4's.
+        let past = [
+            (0xFF, guide(38, 4097, 26, 3637, 0b1_0000)),
+            (4, Guide::default()),
+        ];
+        let linked = GuideRows {
+            areas: &guides,
+            past: &past,
+        };
+        let dest = kara_rootck2(&linked, 0xFF, 20, [9000, 9000], [3000, 1000], &stack);
+        assert_eq!(dest, Some(stack.dest([9000, 9000])));
+        // A room with no table: the body keeps the way it had.
+        let world = RootWorld {
+            guides: &[],
+            past: &[],
+            sca: &[],
+            player_neck: None,
+            stack,
+        };
+        for area in [0, 0xFF] {
+            let mut state = RootCk {
+                cnt: 1,
+                status: 0,
+                dest: [7, 7],
+            };
+            let found = root_ck(&mut state, 0, &world, [9; 3], None, [5; 2], Some(area));
+            assert_eq!((found, state.dest), (1, [7, 7]));
+        }
     }
 
     #[test]
