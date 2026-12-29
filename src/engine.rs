@@ -21162,7 +21162,8 @@ fn re2_morphed(work: &crate::player2::Work, model: &Emd) -> Option<Arc<crate::mo
 /// normals come out turned by the part's matrix, and the light turns them by
 /// it again. The mesh has Y down, as the game's matrices do. The matrix is
 /// `shaped_by`'s where a mirror's pass has written the corners after the
-/// draw at `joint` ([`crate::zombie2::Zombie::in_mirror`]).
+/// draw at `joint` ([`crate::zombie2::Zombie::in_mirror`]). It is sent with
+/// the camera's matrix alone, without the part's size.
 fn re2_melted(
     object: &crate::model::TmdObject,
     joint: &anim::Mat4x3,
@@ -21338,9 +21339,7 @@ fn re2_shape_loose_parts(
         }
         re2_add_backs(&mut object);
         // `ko_joint_trans2` scales the matrix it is sent with (the moth's head).
-        if let Some(joint) = joints.get(usize::from(part)) {
-            zombie.sizes.size_object(part, joint, &mut object);
-        }
+        object.size = zombie.sizes.drawn_at(part);
         let mesh = shaped.get_or_insert_with(|| Arc::new(model.mesh.clone()));
         Arc::make_mut(mesh).objects[at] = object;
     }
@@ -21576,7 +21575,7 @@ fn re2_drawn_mesh(
     }
     if let Some(sizes) = sizes {
         let mesh = shaped.as_deref().unwrap_or(&model.mesh);
-        if let Some(sized) = sizes.sized(mesh, joints) {
+        if let Some(sized) = sizes.sized(mesh) {
             shaped = Some(Arc::new(sized));
         }
     }
@@ -28911,8 +28910,8 @@ fn render_frame_on(
         _ => None,
     };
     let player_skin = match (assets, &player_joints) {
-        (Some(assets), Some(joints)) => part_sizes
-            .sized(player_skin.as_ref().unwrap_or(&assets.emd.mesh), joints)
+        (Some(assets), Some(_)) => part_sizes
+            .sized(player_skin.as_ref().unwrap_or(&assets.emd.mesh))
             .or(player_skin),
         _ => player_skin,
     };
@@ -57946,6 +57945,7 @@ end
                         quad: None,
                         uv_nudge: [0; 3],
                     }],
+                    size: crate::model::DrawSize::Whole,
                 }],
             },
             texture: Texture8 {
@@ -58506,6 +58506,7 @@ end
                 quad: None,
                 uv_nudge: [0; 3],
             }],
+            size: crate::model::DrawSize::Whole,
         });
         Tmd { objects }
     }
@@ -59638,7 +59639,11 @@ end
         sizes.drawn = 0b10;
         let places = [anim::Mat4x3::default(); 3];
         let drawn = re2_drawn_mesh(&work, &model, None, Some(&sizes), &places).unwrap();
-        assert_eq!(drawn.objects[1].vertices, [[0x80, 0, 0]]);
+        assert_eq!(drawn.objects[1].vertices, [[0x100, 0, 0]]);
+        assert_eq!(
+            drawn.objects[1].size,
+            crate::model::DrawSize::Own([0x800, 0x1000, 0x1000])
+        );
         assert_eq!(drawn.objects[1].prims, added.objects[1].prims);
     }
 
@@ -59856,6 +59861,7 @@ end
                 quad: Some([0, 1, 2, 2]),
                 uv_nudge: [0; 3],
             }],
+            size: crate::model::DrawSize::Whole,
         };
         let straight = anim::Mat4x3 {
             r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
@@ -59913,6 +59919,7 @@ end
             vertices: vec![[0; 3], [100, 0, 0], [0, 100, 0], [-1000, 0, 0]],
             normals: vec![[4096, 0, 0], [0, -4096, 0]],
             prims: vec![prim([0, 1, 2], 0), prim([1, 2, 3], 1)],
+            size: crate::model::DrawSize::Whole,
         };
         let by = |pushes, wide| crate::zombie2::Burst { pushes, wide };
         let after = |draws: u32| re2_burst(&object, by((1 << draws) - 1, false)).vertices;
@@ -60060,6 +60067,7 @@ end
                 quad: None,
                 uv_nudge: [0; 3],
             }],
+            size: crate::model::DrawSize::Whole,
         };
         let mut model = synthetic_npc_model();
         model.mesh.objects = (0..24).map(|at| object(at * 100, 0)).collect();
@@ -60112,10 +60120,12 @@ end
             [2307, 0, 0],
             "its size not read"
         );
+        assert_eq!(mesh.objects[3].size, crate::model::DrawSize::Whole);
         // `Be_flg`'s 0x400: the burst is at the part's size, its push too.
         blown.sizes.drawn = 1 << 3;
         let mesh = shape(&blown, 0x4A).unwrap();
-        assert_eq!(mesh.objects[3].vertices[0], [1730, 0, 0]);
+        let size = crate::model::DrawSize::Own([0xC00; 3]);
+        assert_eq!(mesh.objects[3].size, size);
         blown.sizes.drawn = 0;
         assert_eq!(mesh.objects[3].prims[0].tsb, 0x82);
         assert_eq!(mesh.objects[3].prims[0].clut, 483 << 6, "the part's row");
@@ -60282,6 +60292,7 @@ end
                     quad: None,
                     uv_nudge: [0; 3],
                 }],
+                size: crate::model::DrawSize::Whole,
             }],
         };
         let mut blown_up = crate::objects::BlownUp::default();

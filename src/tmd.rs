@@ -84,6 +84,7 @@ pub fn parse(data: &[u8]) -> Result<Tmd> {
             vertices,
             normals,
             prims,
+            size: crate::model::DrawSize::Whole,
         });
     }
     Ok(Tmd { objects })

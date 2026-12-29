@@ -38,7 +38,7 @@ use crate::anim;
 use crate::assets::Artwork;
 use crate::draw2d::DrawList;
 use crate::mask;
-use crate::model::{PacketMix, Texture8, Tmd, TmdObject, TmdPrim};
+use crate::model::{DrawSize, PacketMix, Texture8, Tmd, TmdObject, TmdPrim};
 use crate::state::{Cut, Image, Light, RoomId, RoomState};
 
 /// Default framebuffer width in pixels.
@@ -4908,7 +4908,7 @@ fn collect_re2_shadow<'a>(
         r: crate::player2::rot_matrix_y(i32::from(shadow.angle)),
         t: shadow.pos,
     };
-    let projection = RefProjection::new(camera, &local);
+    let projection = RefProjection::new(camera, &local, DrawSize::Whole);
     let lift = f64::from(shadow.lift);
     let color = shadow.tint.map(|byte| f32::from(byte) * (1.0 / 255.0));
     // The view-space place of a point of the quad, by its parts of the two
@@ -6041,7 +6041,7 @@ fn collect_triangles_with(
     // through `camera * joint` (see [`RefProjection`]). The vertex buffer
     // holds `(x, -y, z)`; the raw-Y form skips the negation, and its pool is
     // built lazily so the common path pays nothing.
-    let projection = RefProjection::new(camera, joint);
+    let projection = RefProjection::new(camera, joint, object.size);
     // A view that reflects (a negative determinant, as KEYCONFIG's
     // `m[0][0]`-negated one) turns every face's winding on the screen, so a
     // front face is one that seems to face away.
@@ -6077,7 +6077,8 @@ fn collect_triangles_with(
     let vertices = project_pool(-1.0);
     let mut raw_vertices: Option<Vec<Option<ViewCorner>>> = None;
     // The reference lights the normal through the object's draw matrix and
-    // the light rows through `g_RoomCameraData`.
+    // the light rows through `g_RoomCameraData`. An RE 2 part, the only kind
+    // with a size, is lit by its joint alone.
     let light_camera = ref_camera(camera).0;
     let normal_matrix = projection.rotation.map(|row| row.map(|entry| entry as f32));
 
@@ -6550,8 +6551,8 @@ struct RefProjection {
 }
 
 impl RefProjection {
-    fn new(camera: &Camera, joint: &anim::Mat4x3) -> Self {
-        let (rotation, mut translation) = ref_composed(camera, joint);
+    fn new(camera: &Camera, joint: &anim::Mat4x3, size: DrawSize) -> Self {
+        let (rotation, mut translation) = sized_composed(camera, joint, size);
         // `SetRotAndTransMatrix` negates the translation's Y.
         translation[1] = translation[1].wrapping_neg();
         let focal = f64::from(camera.fov);
@@ -6659,11 +6660,15 @@ impl RefProjection {
 }
 
 /// The reference's view transform of one object drawn through `camera` with
-/// `joint` ([`RefProjection`]): the rotation applied to a vertex-buffer
+/// `joint` at `size` ([`RefProjection`]): the rotation applied to a vertex-buffer
 /// position, the translation, and the near limit inside which a packet is
 /// dropped. The GPU renderer projects through the same terms.
-pub(crate) fn object_view(camera: &Camera, joint: &anim::Mat4x3) -> ([[f64; 3]; 3], [f64; 3], f64) {
-    let projection = RefProjection::new(camera, joint);
+pub(crate) fn object_view(
+    camera: &Camera,
+    joint: &anim::Mat4x3,
+    size: DrawSize,
+) -> ([[f64; 3]; 3], [f64; 3], f64) {
+    let projection = RefProjection::new(camera, joint, size);
     (projection.rotation, projection.translation, projection.near)
 }
 
@@ -6741,6 +6746,41 @@ fn ref_composed(camera: &Camera, joint: &anim::Mat4x3) -> ([[i16; 3]; 3], [i32; 
     let moved = apply_matrix_lv(&view, joint.t);
     let translation = std::array::from_fn(|axis| moved[axis].wrapping_add(view_t[axis]));
     (rotation, translation)
+}
+
+/// [`ref_composed`] of an RE 2 part drawn at `size` (`Jh_sort`, `0x4B4E70`,
+/// and `ko_joint_trans2`, `0x4C0E40`).
+fn sized_composed(
+    camera: &Camera,
+    joint: &anim::Mat4x3,
+    size: DrawSize,
+) -> ([[i16; 3]; 3], [i32; 3]) {
+    match size {
+        DrawSize::Whole => ref_composed(camera, joint),
+        // `ScaleMatrix` (`0x4512E0`) rounds each product toward zero.
+        DrawSize::Own(size) => {
+            let (rotation, translation) = ref_composed(camera, joint);
+            let scale = |row: [i16; 3]| {
+                std::array::from_fn(|axis| {
+                    (i32::from(row[axis]) * i32::from(size[axis]) / 0x1000) as i16
+                })
+            };
+            (rotation.map(scale), translation)
+        }
+        // `MulMatrix0` (`0x450C20`) floors the product of the size's matrix
+        // and the part's, which have Y down.
+        DrawSize::Room(size) => {
+            let mut turn = crate::player2::flip_y(joint.r);
+            for (row, size) in turn.iter_mut().zip(size) {
+                *row = row.map(|entry| i32::from(((entry * i32::from(size)) >> 12) as i16));
+            }
+            let sized = anim::Mat4x3 {
+                r: crate::player2::flip_y(turn),
+                t: joint.t,
+            };
+            ref_composed(camera, &sized)
+        }
+    }
 }
 
 /// The view Z of `joint`'s origin.
@@ -7974,6 +8014,7 @@ mod tests {
                     quad: None,
                     uv_nudge: [0; 3],
                 }],
+                size: DrawSize::Whole,
             }],
         }
     }
@@ -8082,6 +8123,80 @@ mod tests {
             drawn[0].raster.map(|corner| corner.w),
             [100.0, 300.0, 300.0]
         );
+    }
+
+    /// An RE 2 part's size narrows it on the screen about its own place, and
+    /// its light is the whole part's: `Jh_sort` sets the light's matrix from
+    /// the part's turn before it scales the draw's.
+    #[test]
+    fn a_part_at_a_size_is_drawn_smaller_and_lit_as_the_whole_one() {
+        let object = triangle_object([[0, 0, 0], [0, -100, 0], [100, 0, 0]]);
+        let lighting = Lighting {
+            ambient: [0; 3],
+            lights: [Light {
+                re2_gain: Some(1),
+                ..Light::default()
+            }; 3],
+        };
+        let mut light = dark_entity_light();
+        light.sources[0] = EntityLightSource {
+            dir: [1200, -3000, -2400],
+            color: [0x40; 3],
+        };
+        let drawn = |size: DrawSize, turn: i32| {
+            let object = TmdObject {
+                size,
+                ..object.clone()
+            };
+            let joint = anim::Mat4x3 {
+                r: anim::rotation_matrix(0, 0, turn),
+                t: [0, 0, 1000],
+            };
+            let mut triangles = Vec::new();
+            collect_triangles(
+                &object,
+                &joint,
+                &straight_camera(),
+                Some(&lighting),
+                Some(light),
+                false,
+                0,
+                [255; 3],
+                None,
+                None,
+                false,
+                &mut triangles,
+            );
+            let [triangle] = &triangles[..] else {
+                panic!("one triangle at {size:?}");
+            };
+            let [at, up, across] = triangle.raster.map(|corner| corner.position);
+            let long = |to: [f32; 2]| (to[0] - at[0]).hypot(to[1] - at[1]);
+            let shades = triangle.raster.map(|corner| corner.shade);
+            ([long(up), long(across)], shades)
+        };
+        let half = [0x800, 0x1000, 0x1000];
+        for turn in [0, 1024] {
+            let ([up, across], shades) = drawn(DrawSize::Whole, turn);
+            assert!((up - 20.0).abs() < 0.1 && (across - 20.0).abs() < 0.1);
+            assert!(shades[0][0] > 0.0);
+            let near = |sized: [f32; 2], expected: [f32; 2]| {
+                (sized[0] - expected[0]).abs() < 0.1 && (sized[1] - expected[1]).abs() < 0.1
+            };
+            // Along the part's own X, however it is turned.
+            let (sized, lit) = drawn(DrawSize::Own(half), turn);
+            assert!(near(sized, [20.0, 10.0]), "{turn}: {sized:?}");
+            assert_eq!(lit, shades);
+            // Along the room's X, where a quarter turn has the part's Y.
+            let (sized, lit) = drawn(DrawSize::Room(half), turn);
+            let expected = if turn == 0 {
+                [20.0, 10.0]
+            } else {
+                [10.0, 20.0]
+            };
+            assert!(near(sized, expected), "{turn}: {sized:?}");
+            assert_eq!(lit, shades);
+        }
     }
 
     /// An RE2 door's camera clips what it draws, unlit: `Door_model_init`
@@ -8419,6 +8534,27 @@ mod tests {
         turned.t[0] = -turned.t[0];
         assert_eq!(ref_composed(&mirrored, &joint).1, turned.comp(&part).t);
         assert!(mirrored.centre_only);
+        // A part's size scales the columns of that, each product rounded
+        // toward zero, or the rows of the part's own, each floored.
+        let size = [0xC01, 0x234, 0x1801];
+        let (own, place) = sized_composed(&camera, &joint, DrawSize::Own(size));
+        assert_eq!(place, expected.t);
+        let [x, y, z] = size.map(i32::from);
+        for (own, row) in own.into_iter().zip(rotation.map(|row| row.map(i32::from))) {
+            let scaled = [
+                row[0] * x / 0x1000,
+                row[1] * y / 0x1000,
+                row[2] * z / 0x1000,
+            ];
+            assert_eq!(own.map(i32::from), scaled);
+        }
+        let mut flat = part;
+        for (row, size) in flat.m.iter_mut().zip([x, y, z]) {
+            *row = row.map(|entry| ((i32::from(entry) * size) >> 12) as i16);
+        }
+        let (room, place) = sized_composed(&camera, &joint, DrawSize::Room(size));
+        assert_eq!(room.map(|row| row.map(i32::from)), y_up(view.comp(&flat).m));
+        assert_eq!(place, expected.t);
     }
 
     #[test]
@@ -9159,10 +9295,10 @@ mod tests {
             t: [300, -200, 2000],
         };
         let mut camera = straight_camera();
-        let still = RefProjection::new(&camera, &joint);
+        let still = RefProjection::new(&camera, &joint, DrawSize::Whole);
         camera.centre_only = true;
         camera.screen = [2, -3];
-        let shaken = RefProjection::new(&camera, &joint);
+        let shaken = RefProjection::new(&camera, &joint, DrawSize::Whole);
         assert_eq!(shaken.rotation, still.rotation);
         assert_eq!(shaken.translation, still.translation);
         assert_eq!(
@@ -9780,7 +9916,7 @@ mod tests {
             r: crate::player2::rot_matrix_y(10),
             t: shadow.pos,
         };
-        let projection = RefProjection::new(&camera, &local);
+        let projection = RefProjection::new(&camera, &local, DrawSize::Whole);
         for (cell, pair) in polys.chunks(2).enumerate() {
             let (column, row) = ((cell % 3) as f64, (cell / 3) as f64);
             // The first triangle's low corner and the second's high one.
@@ -10839,6 +10975,7 @@ mod tests {
             vertices: vec![[0; 3]; 3],
             normals: vec![[0, 0, 4096]],
             prims: pages.iter().map(|&page| prim(page)).collect(),
+            size: DrawSize::Whole,
         };
         let mut triangles: Vec<Triangle> = pages
             .iter()
@@ -11453,6 +11590,7 @@ mod tests {
                     quad: None,
                 })
                 .to_vec(),
+            size: DrawSize::Whole,
         };
         let mesh = Tmd {
             objects: vec![object],
@@ -12989,6 +13127,7 @@ mod tests {
             vertices: vec![[0; 3]; 3],
             normals: vec![[0, 0, 4096]],
             prims: vec![prim(0x7FC0, 0x95), prim(ABE_BIT | 0x7FC0 | 0x3F, 0x75)],
+            size: DrawSize::Whole,
         };
         let object = door_object(&mesh);
         let rows: Vec<_> = object
@@ -13019,6 +13158,7 @@ mod tests {
                     quad: None,
                     uv_nudge: [0; 3],
                 }],
+                size: DrawSize::Whole,
             }],
         };
         // No semi-transparent primitive means no record weight.
@@ -13073,6 +13213,7 @@ mod tests {
                 quad: None,
                 uv_nudge: [0; 3],
             }],
+            size: DrawSize::Whole,
         };
         let model = Tmd {
             objects: vec![object(false, 0), object(true, 0), object(true, 1 << 5)],
@@ -13553,6 +13694,7 @@ mod tests {
                     quad: Some([0, 1, 3, 2]),
                     uv_nudge: [0; 3],
                 }],
+                size: DrawSize::Whole,
             }],
         };
         let texture = solid_texture([10, 20, 30, 255]);

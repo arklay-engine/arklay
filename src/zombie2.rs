@@ -6,7 +6,7 @@
 //! pushes and walls at the end of a tick, and the parts that come off the body.
 
 use crate::anim::Mat4x3;
-use crate::model::Tmd;
+use crate::model::{DrawSize, Tmd};
 use crate::objects::SuperParent;
 use crate::player2::{self, Bank, Mover, Tick, Work, direction_ck, goto};
 use crate::scd2::host::Character;
@@ -1089,6 +1089,9 @@ pub struct Zombie {
     pub(crate) stretch: Vec<(u8, [i32; 3])>,
     /// The parts' own sizes, and which of them the draw reads.
     pub sizes: PartSizes,
+    /// The parts a draw has sent to `MarniSortEmdGallery`, which fills their
+    /// packets, since the body was placed, by bit.
+    pub(crate) sent_parts: u32,
     /// `Super_matrix` once the waist (part 1) hangs from it and no longer
     /// from the chest: where `Em10Dm02` tore the body in two. The waist and
     /// the legs under it stay there as what's left of the body crawls off.
@@ -1155,52 +1158,29 @@ impl PartSizes {
         })
     }
 
-    /// `mesh` as `ko_joint_trans2` (and `Jh_sort`, for a skin's part) sends
-    /// it: the vertices of each part at its size on the matrix it is drawn on
-    /// (`parts`), where only the vertices are scaled and not the light. `None`
-    /// where every part has its own size.
-    pub fn sized(&self, mesh: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
-        let mut sized: Option<Tmd> = None;
-        for (part, _, _) in self.resized() {
-            let at = usize::from(part);
-            let (Some(matrix), true) = (parts.get(at), at < mesh.objects.len()) else {
-                continue;
-            };
-            let object = &mut sized.get_or_insert_with(|| mesh.clone()).objects[at];
-            self.size_object(part, matrix, object);
-        }
-        sized
+    /// The size `ko_joint_trans2` (and `Jh_sort`, for a skin's part) draws
+    /// `part` at.
+    pub fn drawn_at(&self, part: u8) -> DrawSize {
+        let mut resized = self.resized();
+        resized
+            .find(|&(other, _, _)| other == part)
+            .map_or(DrawSize::Whole, |(_, size, squashed)| {
+                DrawSize::new(size, squashed)
+            })
     }
 
-    /// The vertices of `object`, which `part` is drawn with on `matrix`, at the
-    /// part's size.
-    pub fn size_object(&self, part: u8, matrix: &Mat4x3, object: &mut crate::model::TmdObject) {
-        let mut resized = self.resized();
-        let Some((_, size, squashed)) = resized.find(|&(other, _, _)| other == part) else {
-            return;
-        };
-        let size = size.map(|size| f64::from(size) / 4096.0);
-        // The part's own axes, as columns, with Y down like the vertices.
-        let turn = player2::flip_y(matrix.r).map(|row| row.map(|cell| f64::from(cell) / 4096.0));
-        // A body drawn at another size has it in the matrix too.
-        let whole: f64 = (0..3).map(|row| turn[row][0] * turn[row][0]).sum();
-        for vertex in &mut object.vertices {
-            let at = vertex.map(f64::from);
-            let along: [f64; 3] = if squashed && whole > 0.0 {
-                // Into the room, scaled there, and back into the part.
-                let room: [f64; 3] = std::array::from_fn(|row| {
-                    let at: f64 = (0..3).map(|axis| turn[row][axis] * at[axis]).sum();
-                    at * size[row]
-                });
-                std::array::from_fn(|axis| {
-                    let back: f64 = (0..3).map(|row| turn[row][axis] * room[row]).sum();
-                    back / whole
-                })
-            } else {
-                std::array::from_fn(|axis| at[axis] * size[axis])
-            };
-            *vertex = along.map(|value| value.round() as i16);
+    /// `mesh` with the size of each part on its object. `None` where every
+    /// part has its own size.
+    pub fn sized(&self, mesh: &Tmd) -> Option<Tmd> {
+        let mut sized: Option<Tmd> = None;
+        for (part, size, squashed) in self.resized() {
+            let at = usize::from(part);
+            if at < mesh.objects.len() {
+                let mesh = sized.get_or_insert_with(|| mesh.clone());
+                mesh.objects[at].size = DrawSize::new(size, squashed);
+            }
         }
+        sized
     }
 }
 
@@ -5804,11 +5784,10 @@ mod tests {
     }
 
     /// `ko_joint_trans2` scales a part with `Be_flg`'s 0x400 along its own
-    /// axes and one with 0x2000 along the room's, however the part is turned
-    /// and whatever the body's own size; a size no flag has it read, and a
-    /// whole one, leave the mesh alone. Its normals stay.
+    /// axes and one with 0x2000 along the room's; a size no flag has it read,
+    /// and a whole one, leave the mesh alone.
     #[test]
-    fn a_parts_own_size_scales_its_vertices_as_its_flag_says() {
+    fn a_part_is_drawn_at_its_own_size_as_its_flag_says() {
         let object = crate::model::TmdObject {
             vertices: vec![[100, 40, 0], [0, 0, 80]],
             normals: vec![[0x1000, 0, 0]; 2],
@@ -5817,34 +5796,31 @@ mod tests {
         let mesh = Tmd {
             objects: vec![object; 3],
         };
-        // A quarter turn about z, on a body at half its size.
-        let turned = Mat4x3 {
-            r: [[0, -0x800, 0], [0x800, 0, 0], [0, 0, 0x800]],
-            t: [5, 6, 7],
-        };
-        let parts = [turned; 3];
         let mut sizes = PartSizes::default();
         sizes.set(1, [0x1000, 0x400, 0x2000]);
         assert_eq!(sizes.of(1), [0x1000, 0x400, 0x2000]);
-        assert_eq!(sizes.sized(&mesh, &parts), None);
+        assert_eq!(sizes.sized(&mesh), None);
         sizes.drawn = 0b11;
-        let sized = sizes.sized(&mesh, &parts).unwrap();
-        assert_eq!(sized.objects[1].vertices, [[100, 10, 0], [0, 0, 160]]);
-        assert_eq!(sized.objects[1].normals, mesh.objects[1].normals);
-        assert_eq!(
-            (&sized.objects[0], &sized.objects[2]),
-            (&mesh.objects[0], &mesh.objects[2])
-        );
-        // The room's height is along the part's own x.
+        let drawn = |sizes: &PartSizes| {
+            let sized = sizes.sized(&mesh).unwrap();
+            assert_eq!(sized.objects[1].vertices, mesh.objects[1].vertices);
+            sized
+                .objects
+                .iter()
+                .map(|part| part.size)
+                .collect::<Vec<_>>()
+        };
+        let own = DrawSize::Own([0x1000, 0x400, 0x2000]);
+        assert_eq!(drawn(&sizes), [DrawSize::Whole, own, DrawSize::Whole]);
         sizes.squashed = 0b10;
-        let sized = sizes.sized(&mesh, &parts).unwrap();
-        assert_eq!(sized.objects[1].vertices, [[25, 40, 0], [0, 0, 160]]);
+        let room = DrawSize::Room([0x1000, 0x400, 0x2000]);
+        assert_eq!(drawn(&sizes), [DrawSize::Whole, room, DrawSize::Whole]);
         sizes.set(1, [0x1000; 3]);
-        assert_eq!(sizes.sized(&mesh, &parts), None);
-        // A part the mesh or the pose hasn't.
+        assert_eq!(sizes.sized(&mesh), None);
+        // A part the mesh hasn't.
         sizes.set(9, [0; 3]);
         sizes.drawn = u32::MAX;
-        assert_eq!(sizes.sized(&mesh, &parts), None);
+        assert_eq!(sizes.sized(&mesh), None);
     }
 
     /// `Be_flg`'s 0x800 scales a part's place by its parent's size, whatever

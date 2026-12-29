@@ -10,20 +10,19 @@ local M = {}
 -- (`0x6806b0` for G5's core, `0x6805d0` for G4's part 10). The part's link
 -- empties it and its draw fills it (`FUN_004444b0` and `MarniSortEmdGallery`,
 -- `0x444ea0`): until the part is drawn for the first time the eye turns and
--- its texture stays, and it is off by those steps from then on. The first
--- draw is only looked for here, in the enemy's own tick, so one made while
--- `fg_stop` holds the enemies is missed; none of G5's is.
+-- its texture stays, and it is off by those steps from then on
+-- (`e:part_drawn`).
 
 -- An eye's fields, from its first: where it looks, where it is to look, how
 -- fast it turns, which way and how far its texture has moved, each down the
--- texture and then across it, and whether the part has been drawn.
+-- texture and then across it, and 1 for a part with one packet.
 M.FIELDS = 11
 local AT <const> = 0
 local TO <const> = 2
 local SPEED <const> = 4
 local WAY <const> = 6
 local MOVED <const> = 8
-local DRAWN <const> = 10
+local ONE_PACKET <const> = 10
 
 local function i8(value)
     value = value & 0xFF
@@ -77,7 +76,7 @@ function M.reset(e, first, second)
     for field = first, first + M.FIELDS - 1 do
         e:set_var(field, 0)
     end
-    e:set_var(first + DRAWN, second and 0 or 1)
+    e:set_var(first + ONE_PACKET, second and 0 or 1)
 end
 
 -- Where it is to look (`Em36_core_set_dest`): `down` and `across`, in texels.
@@ -90,14 +89,10 @@ end
 -- polygons, and `edges` is how far it looks from the middle, as the table has
 -- it: the most and the least down, then the most and the least across.
 function M.move(e, first, part, triangles, quads, edges)
-    local drawn = e:var(first + DRAWN) ~= 0
+    local drawn = e:var(first + ONE_PACKET) ~= 0 or e:part_drawn(part)
     local down = turn(e, first + AT, edges[1], edges[2], drawn)
     local across = turn(e, first + AT + 1, edges[3], edges[4], drawn)
     e:shift_texture(part, triangles, quads, across, down)
-    -- This tick's draw comes next.
-    if e:in_cut_view() and (e:hidden_parts() | e:unseen_parts()) & 1 << part == 0 then
-        e:set_var(first + DRAWN, 1)
-    end
 end
 
 return M

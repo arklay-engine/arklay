@@ -325,6 +325,7 @@ mod tests {
             ],
             normals: Vec::new(),
             prims: vec![packet([0, 1, 2]), packet([3, 4, 5])],
+            size: crate::model::DrawSize::Whole,
         }
     }
 

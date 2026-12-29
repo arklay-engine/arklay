@@ -3627,6 +3627,61 @@ pub(crate) fn on_player_parts(game: &mut GameState) {
     }
 }
 
+/// The parts of a character that this draw sends to `MarniSortEmdGallery`, by
+/// bit (`Joint_trans2`, `ko_joint_trans2`): where cut `cut` has its place in
+/// view and `Be_flg`'s `0x80000` is down, all of them, else those with `0x1000`
+/// or `0x8000`; one with `0x8000` goes by its own place, which has to be in view
+/// itself. None out of play or with `0x4000`. `places` is each part's, `None`
+/// for one no draw has placed.
+fn parts_sent(
+    character: &Character,
+    room: &RoomState,
+    cut: usize,
+    places: &[Option<[i32; 3]>],
+) -> u32 {
+    let work = &character.work;
+    let in_view = |[x, _, z]: [i32; 3]| room.in_view_of_cut(cut, x, z).unwrap_or(true);
+    let whole = character.be_flg & 0x80000 == 0 && in_view(character.body.pos);
+    (places.iter().enumerate().take(32))
+        .filter(|&(part, place)| {
+            let own = work.own_view_parts & 1 << part != 0;
+            if own {
+                place.is_some_and(in_view)
+            } else {
+                whole || work.own_light_parts & 1 << part != 0
+            }
+        })
+        .fold(0, |sent, (part, _)| sent | 1 << part)
+        & !(work.hidden_parts | work.unseen_parts)
+}
+
+/// Where a character's `count` parts are for [`parts_sent`]: on the skeleton's
+/// `joints`, but for those hung on them or off the body.
+fn part_places(
+    character: &Character,
+    joints: &[crate::anim::Mat4x3],
+    count: usize,
+) -> Vec<Option<[i32; 3]>> {
+    let mut places: Vec<_> = joints.iter().map(|joint| Some(joint.t)).collect();
+    places.resize(count.max(joints.len()), None);
+    if let Some(zombie) = &character.zombie {
+        let off = zombie.detached().chain(zombie.loose_parts());
+        let off: Vec<_> = off.map(|(part, at)| (usize::from(part), at.t)).collect();
+        for (part, place) in places.iter_mut().enumerate() {
+            if let Some(&(_, at)) = off.iter().find(|&&(other, _)| other == part) {
+                *place = Some(at);
+            } else if part >= joints.len()
+                || zombie
+                    .hung
+                    .is_some_and(|hung| usize::from(hung.part) == part)
+            {
+                *place = zombie.drawn_part(part).map(|matrix| matrix.drawn().t);
+            }
+        }
+    }
+    places
+}
+
 /// [`keep_joints`] with each character's model from `model`: the slots of
 /// the characters the draw poses (in play, and not a zombie waiting for the
 /// room's scripts), the others empty.
@@ -3636,8 +3691,10 @@ fn keep_joints_with(
     mut model: impl FnMut(&Character) -> Option<std::sync::Arc<Emd>>,
 ) {
     on_player_parts(game);
+    let cut = game.re2.drawn_cut();
     let characters = &game.re2.characters.0;
     let mut kept = vec![Vec::new(); characters.len()];
+    let mut sent = vec![0; characters.len()];
     for (slot, character) in characters.iter().enumerate() {
         let Some(character) = character
             .as_deref()
@@ -3649,10 +3706,17 @@ fn keep_joints_with(
             continue;
         };
         if let Some((joints, _)) = pose_joints(room, game, character, slot, &model) {
+            let places = part_places(character, &joints, model.mesh.objects.len());
+            sent[slot] = parts_sent(character, room, cut, &places);
             kept[slot] = joints;
         }
     }
     game.re2.character_joints = kept;
+    for (character, sent) in game.re2.characters.0.iter_mut().zip(sent) {
+        if let Some(zombie) = character.as_mut().and_then(|c| c.zombie.as_mut()) {
+            zombie.sent_parts |= sent;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -6341,7 +6405,7 @@ pub(crate) mod tests {
     }
 
     /// The head G4's arm takes hangs on G4's part 0x12 as its last draw left
-    /// that. Where there is no G4 any more it stays where it was.
+    /// that. Without a G4 the draw hangs nothing.
     #[test]
     fn a_head_an_enemy_took_hangs_on_it() {
         let at = |t: [i32; 3]| player2::Matrix {
@@ -6371,6 +6435,106 @@ pub(crate) mod tests {
         game.re2.characters.0[1] = None;
         hang_player_part(&mut game);
         assert_eq!(game.re2.player.parts, hung);
+    }
+
+    /// `Joint_trans2` runs on every tick, one that stops the enemies as well,
+    /// and sends `MarniSortEmdGallery` the parts of a body in view that no
+    /// flag hides: only a draw fills a part's packets.
+    #[test]
+    fn a_draw_sends_the_parts_that_nothing_hides() {
+        let model = std::sync::Arc::new(posable_model());
+        let mut body = sherry(0);
+        body.partner = None;
+        body.body.pos = [50, 0, 50];
+        body.work.bank = player2::Bank::Pld;
+        body.zombie = Some(crate::zombie2::Zombie::default());
+        let square = |at: i16| crate::state::Zone {
+            corners: [
+                [at, at],
+                [at, at + 100],
+                [at + 100, at + 100],
+                [at + 100, at],
+            ],
+            ..Default::default()
+        };
+        let sent = |body: &Character, at: i16| {
+            let mut game = GameState::default();
+            game.re2.characters.0 = vec![Some(Box::new(body.clone()))];
+            let room = RoomState {
+                zones: vec![square(at)],
+                ..Default::default()
+            };
+            keep_joints_with(&mut game, &room, |_| Some(model.clone()));
+            let body = game.re2.characters.0[0].as_ref().unwrap();
+            body.zombie.as_ref().unwrap().sent_parts
+        };
+        assert_eq!(sent(&body, 0), 0x7FFF, "in view");
+        assert_eq!(sent(&body, 1000), 0, "out of view");
+        let mut hidden = body.clone();
+        hidden.be_flg |= 0x80000;
+        assert_eq!(sent(&hidden, 0), 0, "the body hidden");
+        let mut part = body.clone();
+        part.work.hidden_parts = 1 << 3;
+        part.work.unseen_parts = 1 << 4;
+        assert_eq!(sent(&part, 0), 0x7FFF & !(0b11 << 3), "two parts hidden");
+        let mut own = body.clone();
+        own.zombie.as_mut().unwrap().sent_parts = 1 << 20;
+        assert_eq!(sent(&own, 1000), 1 << 20, "what was sent stays sent");
+    }
+
+    /// G5's masses and its eyes are parts of the body with no joint of the
+    /// skeleton's (`em036` has two, and seven meshes): they are sent with the
+    /// rest. One that goes by its own place is looked for where it is drawn.
+    #[test]
+    fn a_draw_sends_the_parts_past_the_skeleton() {
+        let mut body = sherry(0);
+        body.partner = None;
+        body.body.pos = [50, 0, 50];
+        body.work.own_view_parts = 0b11 << 5;
+        let mut zombie = crate::zombie2::Zombie::default();
+        let at = |t: [i32; 3]| player2::Matrix {
+            t,
+            ..player2::Matrix::default()
+        };
+        // Part 5 is hung in view and part 6 out of it.
+        let mut parts = vec![None; 7];
+        parts[5] = Some(at([60, 0, 60]));
+        parts[6] = Some(at([500, 0, 500]));
+        zombie.take_draw(&parts, player2::rot_matrix([0; 3]), [0; 3]);
+        body.zombie = Some(zombie);
+        let joints = [crate::anim::Mat4x3::default(); 2];
+        let places = part_places(&body, &joints, 7);
+        assert_eq!(places.len(), 7);
+        assert_eq!(places[4..], [None, Some([60, 0, 60]), Some([500, 0, 500])]);
+        let square = |at: i16, cut: i16| crate::state::Zone {
+            cam_from: cut,
+            corners: [
+                [at, at],
+                [at, at + 100],
+                [at + 100, at + 100],
+                [at + 100, at],
+            ],
+            ..Default::default()
+        };
+        let room = RoomState {
+            zones: vec![square(0, 0), square(450, 1)],
+            ..Default::default()
+        };
+        assert_eq!(parts_sent(&body, &room, 0, &places), 0b011_1111);
+        // Through the other cut only the part there is in view.
+        assert_eq!(parts_sent(&body, &room, 1, &places), 0b100_0000);
+        // One lit from where it is goes whatever its place.
+        body.work.own_light_parts = 1 << 2;
+        assert_eq!(parts_sent(&body, &room, 1, &places), 0b100_0100);
+        // One of the skeleton's hung on another body is where that has it.
+        body.zombie.as_mut().unwrap().hung = Some(crate::zombie2::Hung {
+            part: 1,
+            on_slot: 1,
+            on_part: 0,
+            at: [0; 3],
+            in_play: true,
+        });
+        assert_eq!(part_places(&body, &joints, 7)[1], None);
     }
 
     #[test]
