@@ -31,7 +31,9 @@ setup = { pos = [-14000, 0, -14800], angle = 1024, health = 2000, rnd = 6114, ca
 fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,zm*,esp,spe,fgstat"
 frames = [360, 1059]
 frame_stride = 8
-frame_windows = [[953, 1010, 1.0]]
+# 0.01 measured; crow 6's parts pass close to the camera on 1001 to 1004: 0.07, and 0.10 in their own colours
+frame_max_mean = 0.05
+frame_windows = [[953, 1010, 0.06], [1001, 1004, 0.08]]
 requires = ["zm1.life < 0", "zm6.life < 0"]
 expect = "match"
 record = "--rush 328 --start claire --warp 109:-14000:0:-14800:1024:2 --flag 1:1 --life 2000 --give 2:0x9:200"
