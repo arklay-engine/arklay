@@ -15,7 +15,7 @@ own, oracle/re2-sweep.toml and oracle/re2-sweep.d/, which the runner replays wit
   scripts/re2-sweep.py batches                               the batches, in the order they are worked
   scripts/re2-sweep.py --self-test                           check the room file reader and the manifest's writer
 
-A batch is `<pass>_<scenario>_<stage>`, such as `idle_a_5`; `idle_a` is every stage of it, `idle` both scenarios'.
+A batch is `<pass>_<scenario>_<stage>`, such as `idle_a_5`; `idle_a` is every stage of it, `idle` every scenario's.
 The passes: `idle` warps and then gives no input for 300 ticks (the room's entry events and its enemies' first
 moves); `probe` plays a fixed input after the warp (walk, run, turn, back off, the action button, aim and fire);
 `picture` stands the player in each camera's view, for the pictures.
@@ -46,6 +46,7 @@ import threading
 import time
 import tomllib
 import types
+import typing
 import zlib
 from pathlib import Path
 
@@ -73,12 +74,18 @@ RUSH = OFFSET - 16
 # `Rnd` as a NORMAL new game leaves it for the warp's door.
 RND = 6114
 STAGES = "1234567"
+# Extreme Battle's files of the same stages, which only the play pass has runs in, as scenario `x`.
+EX_STAGES = "ABCDEFG"
 CHARACTERS = {"leon": 0, "claire": 1}
 SCENARIOS = ("a", "b")
 # Scenario B is the scenario flag, `fg_status`'s bank 1, bit 1.
 SCENARIO_B_FLAG = (1, 1)
 # The stages in the order they are worked: the rooms the other units reach next, first.
 STAGE_ORDER = "5671234"
+# Extreme Battle: the mode's two flags, and the script variables of its character and its level.
+EX_SCENARIO, EX_FLAGS, EX_CHARACTER_VAR, EX_LEVEL_VAR = "x", ((0, 7), (1, 17)), 30, 31
+# What it stands at in a run that says no other: the level with most enemies.
+EX_LEVEL = 3
 
 PROBE_INPUT = "sweep_probe.txt"
 # The probe's input, from the warp's tick: (ticks, buttons). The same for every room.
@@ -601,15 +608,15 @@ def camera_target(data: bytes) -> tuple[int, int] | None:
     return target[0], target[2]
 
 
-def room_files(game: Path, character: str) -> dict[str, bytes]:
-    """The character's room files of stages 1 to 7, by room (`50A`)."""
+def room_files(game: Path, character: str, stages: str = STAGES) -> dict[str, bytes]:
+    """The character's room files of `stages`, by room (`50A`)."""
     disc = CHARACTERS[character]
     folder = next((path for path in (game / "data" / f"Pl{disc}" / "Rdt", game / f"Pl{disc}" / "Rdt") if path.is_dir()), None)
     if folder is None:
         die(f"{game} has no data/Pl{disc}/Rdt: --game (or ARKLAY_RE2_ROOT) is the install holding bio2 1.10.exe")
     files = {}
     for path in sorted(folder.iterdir()):
-        found = re.fullmatch(rf"ROOM([{STAGES}][0-9A-F]{{2}}){disc}\.RDT", path.name.upper())
+        found = re.fullmatch(rf"ROOM([{stages}][0-9A-F]{{2}}){disc}\.RDT", path.name.upper())
         if found:
             files[found.group(1)] = path.read_bytes()
     return files
@@ -623,10 +630,10 @@ def in_quad(corners: list[tuple], x: float, z: float) -> bool:
 class Rooms:
     """A character's room files and what the passes read from them."""
 
-    def __init__(self, game: Path, character: str) -> None:
-        self.character = character
+    def __init__(self, game: Path, character: str, stages: str = STAGES) -> None:
+        self.character, self.stages = character, stages
         self.table = opcode_table()
-        self.files = room_files(game, character)
+        self.files = room_files(game, character, stages)
         # A stub is no room (the retail ROOM7051.RDT).
         self.doors = {room: room_doors(data, self.table) if len(data) >= 100 else [] for room, data in self.files.items()}
         self.floors: dict[tuple, Floor] = {}
@@ -639,7 +646,7 @@ class Rooms:
             for door in self.doors[source]:
                 x, y, z, angle, stage, number, cut, _ = door["to"]
                 # -32000 is a place a script fills in, not one to stand at.
-                if source != room and f"{stage + 1:X}{number:02X}" == room and -32000 not in (x, y, z):
+                if source != room and stage < len(self.stages) and f"{self.stages[stage]}{number:02X}" == room and -32000 not in (x, y, z):
                     found.append((source, x, y, z, angle, cut))
         return found
 
@@ -781,7 +788,8 @@ def room_entries(game: Path, character: str) -> dict[str, dict]:
 
 
 def batch_names() -> list[str]:
-    return [f"{sweep}_{scenario}_{stage}" for sweep in PASSES for scenario in SCENARIOS for stage in STAGE_ORDER]
+    return [f"{sweep}_{scenario}_{stage}" for sweep in PASSES for scenario in SCENARIOS for stage in STAGE_ORDER] \
+        + [f"play_{EX_SCENARIO}_{stage}" for stage in EX_STAGES]
 
 
 def expand_batches(words: list[str]) -> list[str]:
@@ -814,6 +822,11 @@ def make_run(room: str, character: str, scenario: str, sweep: str, entry: dict, 
     if scenario == "b":
         setup["flags"] = [list(SCENARIO_B_FLAG)]
         record += " --flag {}:{}".format(*SCENARIO_B_FLAG)
+    if scenario == EX_SCENARIO:
+        setup["flags"] = [list(flag) for flag in EX_FLAGS]
+        setup["vars"] = [[EX_CHARACTER_VAR, CHARACTERS[character]], [EX_LEVEL_VAR, entry.get("level", EX_LEVEL)]]
+        record += "".join(f" --flag {bank}:{index}" for bank, index in EX_FLAGS)
+        record += "".join(f" --var {index}:{value}" for index, value in setup["vars"])
     run = {"name": run_name(room, character, scenario, sweep, variant), "room": room, "entry": entry["how"]}
     if character == "claire":
         run |= {"character": 1, "player": 1}
@@ -826,15 +839,22 @@ def make_run(room: str, character: str, scenario: str, sweep: str, entry: dict, 
 def compared_room(room: str) -> str:
     """A room (`50A`) as the comparison spells a trace's `room`: the traces write the room's number in decimal
     (`5:10`), and `oracle.normalize_room` reads it as hex (`5:16`), on both sides alike."""
-    return f"{int(room[0])}:{int(str(int(room[1:], 16)), 16)}"
+    return f"{stage_number(room)}:{int(str(int(room[1:], 16)), 16)}"
 
 
-def traced_room(text: str | None) -> str:
-    """A trace's `room` (`5:10`) as the room's three hex digits (`50A`)."""
+def stage_number(room: str) -> int:
+    """A room's stage as the traces write it: Extreme Battle's files are the same stages' (`A18` is 1:24)."""
+    return (EX_STAGES if room[0] in EX_STAGES else STAGES).index(room[0]) + 1
+
+
+def traced_room(text: str | None, beside: str = "") -> str:
+    """A trace's `room` (`5:10`) as the room's three hex digits (`50A`), or in Extreme Battle (`beside`, the run's own
+    room, is one of its files) its letter's (`E0A`)."""
     if not text or ":" not in text:
         return "none"
     stage, _, number = text.partition(":")
-    return f"{int(stage):X}{int(number):02X}"
+    names = EX_STAGES if beside[:1] and beside[0] in EX_STAGES else STAGES
+    return (names[int(stage) - 1] if 1 <= int(stage) <= len(names) else f"{int(stage):X}") + f"{int(number):02X}"
 
 
 def toml_value(value) -> str:
@@ -1058,7 +1078,7 @@ def survey_entry(trace: Path, room: str) -> dict | None:
                 continue
             tokens = [token.partition("=")[::2] for token in line.split()]
             fields = dict(tokens) | {"aot": areas}
-            if traced_room(fields.get("room")) != room or areas is None:
+            if traced_room(fields.get("room"), room) != room or areas is None:
                 return None
             rows = lambda text: [row for row in text.split(";") if row and row != "-"]  # noqa: E731
             objects = [[int(row.split(":")[0]), *map(int, row.split(":")[1].split(",")[1:4:2])] for row in rows(fields.get("om", "-"))]
@@ -1072,7 +1092,7 @@ def scenario_rooms(rooms: Rooms, scenario: str) -> list[str]:
     """The rooms a scenario's several-runs-a-room passes cover: all of scenario A's, and of scenario B's those whose
     scripts test the scenario's flag, since the others would repeat A."""
     return [room for room, data in rooms.files.items() if len(data) >= 100
-            and (scenario == "a" or SCENARIO_B_FLAG in room_flags(data, rooms.table))]
+            and (scenario in ("a", EX_SCENARIO) or SCENARIO_B_FLAG in room_flags(data, rooms.table))]
 
 
 def survey(args) -> int:
@@ -1086,6 +1106,12 @@ def survey(args) -> int:
     todo = {}
     for scenario in args.scenarios:
         for character in CHARACTERS:
+            if scenario == EX_SCENARIO:
+                # Extreme Battle's rooms have no idle runs: the play pass is theirs alone.
+                for room, entry in Rooms(game, character, EX_STAGES).entries().items():
+                    if args.again or (room, character, scenario) not in known:
+                        todo[f"survey_{room.lower()}_{character}_x"] = (room, character, scenario), make_run(room, character, scenario, "idle", entry)
+                continue
             covered = scenario_rooms(Rooms(game, character), scenario)
             for batch in expand_batches([f"idle_{scenario}"]):
                 for run in read_batch(batch):
@@ -1436,6 +1462,50 @@ def play_module():
 # The play pass: a run's length, and what a place to go after counts for (an enemy's most, a door's least).
 PLAY_TICKS = (1500, 3000)
 PLAY_WEIGHTS = {"enemy": 6, "object": 3, "item": 3, "event": 2, "message": 1, "door": 1, "water": 2}
+# What sets a scene off: a few steps forward, the action key at what stands there and at its question, or an item used
+# from the status screen and its messages.
+PLAY_STEP = ((75, "up"),)
+PLAY_ANSWER = ((2, "action"), (62, ""), (2, "action"), (66, ""), (2, "action"), (30, ""))
+PLAY_PLUG = (("use", 84), (36, "action"), (4, ""), (36, "action"), (4, ""), (36, "action"))
+
+
+class Scene(typing.NamedTuple):
+    """A fight that a room's bare warp doesn't start: what it is, the place, the turn and the cut to start from, the flags
+    raised and the variables set, the ticks its scene takes before the fight, which the run has on top of its own, the
+    steps that start it (`re2_play.Plan.play`), and the items it needs."""
+
+    what: str
+    pos: tuple[int, int, int]
+    angle: int
+    cut: int
+    flags: tuple = ()
+    variables: tuple = ()
+    wait: int = 0
+    opening: tuple = ()
+    items: tuple = ()
+
+
+# By room and scenario, and by character where only one has the fight or they start apart. A seed takes its room's six
+# times in ten.
+PLAY_SCENES = {
+    "40A a": Scene("the alligator's corridor", (2000, -1800, -23000), 1128, 10),
+    "40A b": Scene("the alligator's corridor", (2000, -1800, -23000), 1128, 10),
+    "507 b": Scene("Mr. X's room", (-18500, -14400, -24024), 0, 0, opening=PLAY_ANSWER),
+    "509 a": Scene("G2's lift", (8430, 0, -10000), 2048, 2, flags=((4, 99),)),
+    "509 b": Scene("G3's shaft", (-3670, 0, -14172), 2048, 0, flags=((4, 99),)),
+    "602 b leon": Scene("Mr. X's way in", (-10500, 0, -18500), 3072, 0, flags=((34, 43),), wait=2400, opening=PLAY_STEP),
+    "604 b leon": Scene("Mr. X's shutter", (-14000, -18000, -11500), 1024, 3, wait=900, opening=PLAY_STEP),
+    "604 b claire": Scene("Mr. X's shutter", (-14000, -18000, -15500), 3072, 6, wait=900, opening=PLAY_STEP),
+    "612 b claire": Scene("Mr. X's way in", (-21500, 0, -9500), 3720, 1, flags=((34, 43),), wait=1800, opening=PLAY_STEP),
+    "617 a leon": Scene("G4's platform", (-9600, 0, -5400), 0, 0, opening=PLAY_ANSWER),
+    "617 a claire": Scene("G4's platform", (-9240, 0, -6360), 3049, 7, opening=PLAY_ANSWER),
+    # Its scripts ask nothing of the scenario, so it has runs in A alone, and scenario B is part of the setup.
+    "702 a": Scene("the Super Tyrant's lift", (-26400, 0, -26200), 2048, 0, flags=(SCENARIO_B_FLAG, (4, 160)), variables=((35, 300),),
+                   wait=400, opening=PLAY_PLUG, items=(84, 85)),
+    "704 a": Scene("G5's train", (20066, 0, -23376), 2048, 12, flags=((4, 137),), variables=((35, 300),), wait=1500),
+}
+# In a plan: the tick of play its scene's opening ends on.
+SCENE_OPENED = "# The scene's opening ends on tick"
 # `poison_status` is this many words before the script variables, and every poisoning hit writes 5400 there.
 POISON_VAR, POISON_TIMER = "-9454:5400", 30
 
@@ -1471,20 +1541,36 @@ def play_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
         things += [("object", x, z, level) for x, z in objects.values() if not object_parked(x, z)]
         things += [("water", *map(round, area.centre()), level if area.floor & 0x80 else area.floor)
                    for area in areas if area.kind == 7 and area.known and area.sized()]
-        if not things and not enemies:
+        scene = PLAY_SCENES.get(f"{room} {scenario} {character}") or PLAY_SCENES.get(f"{room} {scenario}")
+        if not things and not enemies and scene is None:
             skipped["rooms with no enemy, object or water"] += 1
             continue
         things += [(AREA_KINDS[area.kind], *map(round, area.centre()), level if area.floor & 0x80 else area.floor)
                    for area in areas if AREA_KINDS.get(area.kind) in ("item", "event", "message", "door") and area.known and area.sized()
                    and area.sat & SAT_PLAYER]
-        partner = (room, character) not in NO_PARTNER and PARTNER_FLAG in room_branches(rooms.files[room], rooms.table)
+        partner = scenario != EX_SCENARIO and (room, character) not in NO_PARTNER and PARTNER_FLAG in room_branches(rooms.files[room], rooms.table)
         for seed in seeds:
             dice = play.Dice(f"{room} {character} {scenario} {seed}")
             gear = play.kit(dice, character)
             entry = dict(entries[room])
-            floor = rooms.floor(room, level, [tuple(found["pos"])])
+            # A stream of its own, so that a room with neither a scene nor a level has the seed's run unchanged.
+            side = play.Dice(f"{room} {character} {scenario} {seed} scene")
+            if scenario == EX_SCENARIO:
+                entry["level"] = side.between(1, 3)
+            staged = scene is not None and side.chance(60)
+            # A scene can start on another floor than the room's warp.
+            start = scene.pos if staged else tuple(found["pos"])
+            level = floor_of(start[1])
+            floor = rooms.floor(room, level, [start])
             near = [(kind, x, z) for kind, x, z, on in things if on == level]
-            if near and floor.reached and dice.chance(70):
+            if staged:
+                entry |= {"pos": list(scene.pos), "angle": scene.angle, "cut": scene.cut, "how": scene.what}
+                # A boss is a long fight: a weapon that hurts it, and often more life than the game gives.
+                if gear["weapon"][0] == play.KNIFE:
+                    gear = play.kit(play.Dice(f"{room} {character} {scenario} {seed} gun"), character, knife=False)
+                gear["life"] = side.weighted([(2, gear["life"]), (3, 1000), (2, 2000)])
+                play.carry(gear, scene.items)
+            elif near and floor.reached and dice.chance(70):
                 # Somewhere the room's walks reach, a few steps from one of its things: an enemy more often than not.
                 foes = [thing for thing in near if thing[0] == "enemy"]
                 first = foes if foes and dice.chance(65) else near
@@ -1502,10 +1588,10 @@ def play_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
                     angle = round(math.atan2(at[1] - z, x - at[0]) * 2048 / math.pi) + dice.between(-300, 300) & 0xFFF
                 entry |= {"pos": [at[0], ground, at[1]], "angle": angle, "cut": rooms.cut_at(room, *at, level, entry["cut"]),
                           "how": f"{round(math.hypot(at[0] - x, at[1] - z))} from the {kind} at {x}, {z}"}
-            ticks = OFFSET + dice.between(*PLAY_TICKS)
+            ticks = OFFSET + dice.between(*PLAY_TICKS) + (scene.wait if staged else 0)
             name = run_name(room, character, scenario, "play", str(seed))
             weapon = f"weapon 0x{gear['weapon'][0]:02X}"
-            how = [entry["how"], gear["difficulty"], weapon, f"life {gear['life']}"] + ["poisoned"] * gear["poison"]
+            how = [entry["how"]] + [f"level {entry.get('level')}"] * ("level" in entry) + [gear["difficulty"], weapon, f"life {gear['life']}"] + ["poisoned"] * gear["poison"]
             with_partner = partner and dice.chance(40)
             run = make_run(room, character, scenario, "play", entry | {"how": ", ".join(how + ["the partner's flag"] * with_partner)}, str(seed),
                            {"input": f"{name}.txt", "input_shift": OFFSET, "ticks": ticks, "frames": [OFFSET, ticks - 1], "frame_stride": SPARSE_STRIDE})
@@ -1514,6 +1600,11 @@ def play_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
                              "equip": gear["handgun"][0]}
             run["record"] += f" --life {gear['life']} --rnd {gear['rnd']} --equip-load {gear['handgun'][0]}"
             run["record"] += "".join(f" --give {slot}:{item}:{count}" + f":{mark}" * bool(mark) for slot, item, count, mark in items)
+            if staged:
+                run["setup"]["flags"] = run["setup"].get("flags", []) + [list(flag) for flag in scene.flags]
+                run["setup"]["vars"] = run["setup"].get("vars", []) + [list(row) for row in scene.variables]
+                run["record"] += "".join(f" --flag {bank}:{index}" for bank, index in scene.flags)
+                run["record"] += "".join(f" --var {index}:{value}" for index, value in scene.variables)
             if gear["poison"]:
                 run["setup"]["poison"] = POISON_TIMER
                 run["record"] += f" --var={POISON_VAR}"
@@ -1524,8 +1615,9 @@ def play_runs(rooms: Rooms, survey: dict, scenario: str, stage: str, entries: di
                 run["difficulty"] = gear["difficulty"]
             x, _, z = entry["pos"]
             plan = play.Plan(dice, floor, (x, z, entry["angle"]), gear, [(PLAY_WEIGHTS[kind], kind, tx, tz) for kind, tx, tz in near], ticks - OFFSET)
+            steps = plan.play(scene.opening if staged else ())
             text = "\n".join([f"# Generated by scripts/re2-sweep.py: the room sweep's play pass (oracle/re2.md, \"The room sweep\"), seed {seed}.",
-                              *play.input_lines(plan.play(), OFFSET, ticks)]) + "\n"
+                              *[f"{SCENE_OPENED} {plan.opened}"] * staged, *play.input_lines(steps, OFFSET, ticks)]) + "\n"
             made.append((run, text))
     return made
 
@@ -1642,8 +1734,10 @@ def chase_run(run: dict, arklay: Path, pack: Path, out: Path, regress, play) -> 
 
 
 def equipped_at(text: str) -> int:
-    """The tick of play from which the player may leave a plan: past the status screen it opens with to take its weapon,
-    whose fifth cancel is its last."""
+    """The tick of play from which the player may leave a plan: past a scene's opening, which the plan names, or the status
+    screen it opens with to take its weapon, whose fifth cancel is its last."""
+    if opened := re.search(rf"^{SCENE_OPENED} (\d+)$", text, re.M):
+        return int(opened[1])
     lines = [line.split() for line in text.splitlines() if line and not line.startswith("#")]
     if not lines or "start" not in lines[0][1:]:
         return 0
@@ -1664,11 +1758,12 @@ def generate_play(args) -> int:
     game = Path(args.game or os.environ.get("ARKLAY_RE2_ROOT") or die("generate needs --game or ARKLAY_RE2_ROOT"))
     first, _, last = args.seeds.partition(":")
     seeds = range(int(first), int(last or int(first) + 1))
-    rooms = {character: Rooms(game, character) for character in CHARACTERS}
-    entries = {character: rooms[character].entries() for character in CHARACTERS}
+    files = {stages: {character: Rooms(game, character, stages) for character in CHARACTERS} for stages in (STAGES, EX_STAGES)}
     survey = read_survey()
     for batch in expand_batches(args.batches):
         _, scenario, stage = batch.split("_")
+        rooms = files[EX_STAGES if scenario == EX_SCENARIO else STAGES]
+        entries = {character: rooms[character].entries() for character in CHARACTERS}
         skipped: collections.Counter = collections.Counter()
         with manifest_lock():
             runs = {run["name"]: run for run in read_batch(batch)}
@@ -2032,7 +2127,7 @@ class Recorder:
         began = "play begins" in record_log or tick is not None
         why = (record_log.strip().splitlines() or said.strip().splitlines() or ["no output"])[-1]
         if "NOT WHAT THE RUN IS FOR" in said:
-            return "unrecordable", f"the warp doesn't leave the player in the room: at tick {tick} the original is in room {traced_room(room)}"
+            return "unrecordable", f"the warp doesn't leave the player in the room: at tick {tick} the original is in room {traced_room(room, run['room'])}"
         if tick is not None and tick + 1 >= run.get("ticks", manifest_defaults()["ticks"]):
             # Every tick is traced: what stalls or fails after that is the recorder's end, not the room.
             return "failed", f"the recorder didn't finish after its last tick ({why})"
@@ -2170,7 +2265,7 @@ def handed_over(run: dict, trace: Path) -> dict:
     over too, under the room's name, as the first tick of its load that shows them has them. But a run that comes
     back to a room finds what its own works left there, which arklay's must leave too: a slot that holds what it held
     as the player left, or a work put where one of the run's was, is handed nothing (`Placements`)."""
-    room = "{}:{}".format(int(run["room"][0]), int(run["room"][1:], 16))
+    room = "{}:{}".format(stage_number(run["room"]), int(run["room"][1:], 16))
     setup: dict = {}
     arrived = False
     shown, entered, left, before, lives, loaded = "none", 0, {}, {}, set(), set()
@@ -2191,7 +2286,7 @@ def handed_over(run: dict, trace: Path) -> dict:
             # The `Life` of an enemy whose init doesn't set it is the work's memory too, in the run's room and in
             # one a door leads on to from it: as the reference first shows it there.
             arrived = arrived or (tick is not None and tick.isdigit() and int(tick) >= OFFSET - 2 and fields.get("room") == room)
-            now = traced_room(fields.get("room"))
+            now = traced_room(fields.get("room"), run["room"])
             if now not in ("none", shown):
                 # The room's number changes ahead of its works: until they do, they are the last room's.
                 if arrived:
@@ -2471,7 +2566,7 @@ def area_reached(run: dict, trace: Path) -> str:
             if not tick.startswith("t=") or int(tick[2:]) < OFFSET:
                 continue
             found = re.search(r" room=(\S+)", line)
-            last = traced_room(found.group(1)) if found else last
+            last = traced_room(found.group(1), run["room"]) if found else last
             hit = hit or (last == room and f" atsce={slot} " in line)
     if not hit:
         return "no"
@@ -2488,7 +2583,7 @@ def picture_reached(run: dict, trace: Path) -> str:
             if not tick.startswith("t=") or int(tick[2:]) < OFFSET or int(tick[2:]) % PICTURE_STRIDE:
                 continue
             fields = dict(token.partition("=")[::2] for token in line.split())
-            shown = f"camera {fields.get('cam')}" if traced_room(fields.get("room")) == run["room"] else "another room"
+            shown = f"camera {fields.get('cam')}" if traced_room(fields.get("room"), run["room"]) == run["room"] else "another room"
             if shown not in seen:
                 seen.append(shown)
     return "yes" if seen == [f"camera {run['setup']['camera']}"] else ", ".join(seen) or "no"
@@ -2505,7 +2600,7 @@ def armed_reached(run: dict, trace: Path) -> str:
             if not tick.startswith("t=") or int(tick[2:]) < OFFSET:
                 continue
             fields = [token.partition("=")[::2] for token in rest.split()]
-            if traced_room(dict(fields).get("room")) != run["room"]:
+            if traced_room(dict(fields).get("room"), run["room"]) != run["room"]:
                 lives.clear()
                 continue
             for name, value in fields:
@@ -2673,17 +2768,19 @@ def cell(run: dict | None, refs: Path | None) -> str:
 
 def table(args) -> int:
     refs = refs_dir(args) if args.refs_state else None
-    columns = [(character, scenario) for scenario in SCENARIOS for character in CHARACTERS]
-    heading = "| " + " | ".join(f"{character.title()} {scenario.upper()}" for character, scenario in columns) + " |\n|---|" + "---|" * len(columns)
     for sweep in PASSES:
         runs = [run for batch in batch_names() if batch.startswith(sweep + "_") for run in read_batch(batch)]
         judged = [run for run in runs if run.get("expect") is not None or run.get("unrecordable")]
         if not judged:
             continue
+        played = {run_column(run) for run in runs}
+        columns = [(character, scenario) for scenario in (*SCENARIOS, EX_SCENARIO) for character in CHARACTERS
+                   if scenario != EX_SCENARIO or (character, scenario) in played]
+        heading = "| " + " | ".join(f"{character.title()} {scenario.upper()}" for character, scenario in columns) + " |\n|---|" + "---|" * len(columns)
         print(f"### The {sweep} pass\n")
         print("| Stage " + heading)
         count = lambda found: f"{sum(1 for run in found if run.get('expect') == 'match')} / {len(found)}" if found else "-"  # noqa: E731
-        for stage in STAGES:
+        for stage in [*STAGES, *sorted({run["room"][0] for run in runs} - set(STAGES))]:
             print(f"| {stage} | " + " | ".join(count([run for run in judged if run["room"][0] == stage and run_column(run) == column]) for column in columns) + " |")
         print("| all | " + " | ".join(f"**{count([run for run in judged if run_column(run) == column])}**".replace("**-**", "-") for column in columns) + " |")
         print("\nRuns that match, of those judged (a run with no reference counts as judged and not matching).\n")
@@ -2851,6 +2948,12 @@ def self_test() -> int:
     if read[0] != run or read[0]["record"] != "--start claire --rush 328 --warp 50A:-1200:-1800:3400:3680:7 --flag 1:1" \
             or read[0]["requires"] != ["room == 5:16"] or traced_room("5:10") != "50A" or read[0]["setup"]["flags"] != [[1, 1]] or "character" in read[1]:
         print(f"re2-sweep self-test FAILED: the manifest reads back as {read}", file=sys.stderr)
+        return 1
+    # Extreme Battle's: its files' letters for the stage, the mode's flags, and its character and level.
+    extreme = make_run("E0A", "claire", "x", "play", entry | {"level": 2}, "0")
+    if extreme["requires"] != ["room == 5:16"] or traced_room("5:10", "E0A") != "E0A" or extreme["setup"]["vars"] != [[30, 1], [31, 2]] \
+            or not extreme["record"].endswith(" --flag 0:7 --flag 1:17 --var 30:1 --var 31:2") or not extreme["record"].startswith("--start claire --rush 328 --warp E0A:"):
+        print(f"re2-sweep self-test FAILED: an Extreme Battle run is {extreme}", file=sys.stderr)
         return 1
     # `record --again`: the runner is given the run without the mark it would refuse, and with its other keys.
     again = tomllib.loads(record_text(run | {"unrecordable": "the original hangs"}))["run"]
@@ -3060,6 +3163,16 @@ def self_test() -> int:
         print(f"re2-sweep self-test FAILED: the play pass's input: {lines[:3]} to {lines[-1:]}, way {way}, slots {slots}, "
               f"dice {play.Dice('a').below(1000)}", file=sys.stderr)
         return 1
+    # A scene's items go behind the kit's weapons, and are used where they lie once the weapon is in the hand.
+    gear = play.kit(play.Dice("scene"), "leon", knife=False)
+    gear |= {"weapon": play.WEAPONS["leon"][6], "held": {0x0F: 0, 0x02: 1}, "items": [(0x0F, 100), (0x02, 18)] + [(play.GREEN, 1)] * 5}
+    play.carry(gear, (84, 85))
+    steps = play.Plan(play.Dice("scene"), yard, (-2000, 2000, 0), gear, [], 400).play((("use", 84), (7, "action")))
+    before = [buttons for _, buttons in steps[:steps.index((7, "action"))] if buttons]
+    if gear["items"] != [(0x0F, 100), (0x02, 18), (84, 1), (85, 1)] + [(play.GREEN, 1)] * 3 \
+            or before[-5:] != ["start", "down", "right", "confirm", "confirm"]:
+        print(f"re2-sweep self-test FAILED: a scene's items are {gear['items']}, its opening ends on {before[-6:]}", file=sys.stderr)
+        return 1
     # An area in a wall, pressed with the point 620 ahead of the player in it from the free ground beside the wall.
     wall = (0, 0, [(0, 0, 1000, 1000, 0x8000, 0x000F, 1)])
     floor = Floor(wall, 0, RADIUS["leon"], [(-520, 500)])
@@ -3102,7 +3215,7 @@ def self_test() -> int:
     if ticks != sorted(set(ticks)) or ticks[0] <= OFFSET or ticks[-1] >= ARMED_TICKS:
         print(f"re2-sweep self-test FAILED: the armed input's ticks {ticks}", file=sys.stderr)
         return 1
-    if expand_batches(["idle_a"])[:3] != ["idle_a_5", "idle_a_6", "idle_a_7"] or len(batch_names()) != 14 * len(PASSES):
+    if expand_batches(["idle_a"])[:3] != ["idle_a_5", "idle_a_6", "idle_a_7"] or len(batch_names()) != 14 * len(PASSES) + 7 or expand_batches(["play_x"])[0] != "play_x_A":
         print(f"re2-sweep self-test FAILED: the batches {batch_names()}", file=sys.stderr)
         return 1
     # Each side's judging of its own runs is kept, a run each added has its place, one a side took out is gone, and
@@ -3152,7 +3265,8 @@ def self_test() -> int:
     # A plan that opens with the status screen is left once that is shut, one that doesn't at once.
     plan = "# Generated.\n363 start\n366\n398 confirm\n400\n" + "".join(f"{tick} cancel run\n{tick + 2}\n" for tick in range(430, 550, 20)) + "560 aim\n"
     got = equipped_at(plan), equipped_at("# Generated.\n350 up\n"), chased_input(plan, [["0"], ["19", "aim", "fire"]])
-    if got != (186, 0, "# Generated, played by scripts/re2_play.lua.\n344\n363 aim fire\n"):
+    got = *got, equipped_at(plan.replace("363", f"{SCENE_OPENED} 412\n363"))
+    if got != (186, 0, "# Generated, played by scripts/re2_play.lua.\n344\n363 aim fire\n", 412):
         print(f"re2-sweep self-test FAILED: a chased input is {got}", file=sys.stderr)
         return 1
     # A camera at the origin that looks along +x: a point ahead of it, one to its right and below, one behind.
@@ -3234,7 +3348,7 @@ def main() -> int:
     command.set_defaults(func=record)
 
     command = commands.add_parser("survey", help="record what the original holds in each room, for the passes with a run per area")
-    command.add_argument("scenarios", nargs="+", choices=SCENARIOS)
+    command.add_argument("scenarios", nargs="+", choices=(*SCENARIOS, EX_SCENARIO))
     command.add_argument("--out", required=True, help="output directory (not under /tmp)")
     command.add_argument("--work", required=True, help="the Wine prefixes' base, as record's")
     command.add_argument("--game", default=None, help="the RE 2 install (else ARKLAY_RE2_ROOT)")

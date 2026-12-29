@@ -64,10 +64,10 @@ class Dice:
         raise AssertionError("weights")
 
 
-def kit(dice: Dice, character: str) -> dict:
+def kit(dice: Dice, character: str, knife: bool = True) -> dict:
     """What the run starts with: the new game's handgun in the hand, another weapon or two, their rounds, herbs; the
-    life, the poison, the difficulty and `Rnd`'s word."""
-    weapons = WEAPONS[character]
+    life, the poison, the difficulty and `Rnd`'s word. Without `knife` the other weapon isn't one."""
+    weapons = [row for row in WEAPONS[character] if knife or row[0] != KNIFE]
     main = dice.pick(weapons[1:]) if dice.chance(80) else weapons[0]
     handgun = weapons[0]
     slots: list[tuple[int, int]] = [(handgun[0], dice.pick((handgun[2], handgun[2], 1, 3, ENDLESS)))]
@@ -109,6 +109,15 @@ def inventory(items: list[tuple[int, int]]) -> list[tuple[int, int, int]]:
     return slots + [(0, 0, 0)] * (8 - len(slots))
 
 
+def carry(gear: dict, items: tuple[int, ...]) -> None:
+    """Put `items` behind the kit's weapons, and drop what no longer fits."""
+    weapons = len(gear["held"])
+    slots = gear["items"][:weapons] + [(item, 1) for item in items] + gear["items"][weapons:]
+    while sum(1 + (item in TWO_SLOTS) for item, _ in slots) > 8:
+        slots.pop()
+    gear["items"] = slots
+
+
 class Plan:
     """The input being written, and where its player would be with nobody in the way."""
 
@@ -116,6 +125,7 @@ class Plan:
         self.dice, self.floor, self.gear, self.targets, self.ticks = dice, floor, gear, targets, ticks
         self.x, self.z, self.turn = place
         self.steps: list[tuple[int, str]] = []
+        self.opened = 0
         self.tick = 0
         self.weapon = gear["handgun"]
         self.slots = dict(zip(range(len(gear["items"])), cells_of(gear["items"])))
@@ -251,6 +261,12 @@ class Plan:
         self.screen(lambda: self.command(self.gear["held"][item], 0))
         self.weapon = next(row for row in (self.gear["weapon"], self.gear["handgun"]) if row[0] == item)
 
+    def use(self, item: int) -> None:
+        """Use an item where the player stands: what it does shuts the screen."""
+        self.tap("start", 32, 3)
+        self.command(next(slot for slot, (held, _) in enumerate(self.gear["items"]) if held == item), 0)
+        self.hold(34)
+
     def heal(self) -> None:
         herbs = [slot for slot, (item, _) in enumerate(self.gear["items"]) if item in (GREEN, RED, BLUE, SPRAY)]
 
@@ -297,11 +313,19 @@ class Plan:
             self.go(x, z)
             self.look()
 
-    def play(self) -> list[tuple[int, str]]:
+    def play(self, opening: tuple = ()) -> list[tuple[int, str]]:
+        """The whole run's steps: the weapon first, then `opening`'s (each `hold`'s arguments, or ("use", item)), then
+        whatever comes to mind."""
         dice = self.dice
         self.hold(dice.between(2, 20))
         if self.gear["weapon"] is not self.gear["handgun"]:
             self.equip(self.gear["weapon"][0])
+        for step in opening:
+            if step[0] == "use":
+                self.use(step[1])
+            else:
+                self.hold(*step)
+        self.opened = self.tick
         while self.tick < self.ticks - 40:
             act = dice.weighted([(6 if self.targets else 0, self.visit), (7, self.fight), (3, self.struggle), (3, self.wander), (2, self.look),
                                  (2, self.heal), (1, self.combine),
