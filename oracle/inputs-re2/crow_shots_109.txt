@@ -1,0 +1,89 @@
+# room 109's crows in scenario B (oracle/re2-regress.d/weapon_pairs.toml): run in among them, then aim level and up by turns and fire the handgun every 30 ticks
+384 up run
+414
+430 aim
+450 aim fire
+455 aim
+480 aim fire
+485 aim
+510 aim fire
+515 aim
+540 aim fire
+545 aim
+570
+576 aim
+584 aim up
+596 aim up fire
+601 aim up
+626 aim up fire
+631 aim up
+656 aim up fire
+661 aim up
+686 aim up fire
+691 aim up
+716
+722 aim
+742 aim fire
+747 aim
+772 aim fire
+777 aim
+802 aim fire
+807 aim
+832 aim fire
+837 aim
+862
+868 aim
+876 aim up
+888 aim up fire
+893 aim up
+918 aim up fire
+923 aim up
+948 aim up fire
+953 aim up
+978 aim up fire
+983 aim up
+1008
+1014 aim
+1034 aim fire
+1039 aim
+1064 aim fire
+1069 aim
+1094 aim fire
+1099 aim
+1124 aim fire
+1129 aim
+1154
+1160 aim
+1168 aim up
+1180 aim up fire
+1185 aim up
+1210 aim up fire
+1215 aim up
+1240 aim up fire
+1245 aim up
+1270 aim up fire
+1275 aim up
+1300
+1306 aim
+1326 aim fire
+1331 aim
+1356 aim fire
+1361 aim
+1386 aim fire
+1391 aim
+1416 aim fire
+1421 aim
+1446
+1452 aim
+1460 aim up
+1472 aim up fire
+1477 aim up
+1502 aim up fire
+1507 aim up
+1532 aim up fire
+1537 aim up
+1562 aim up fire
+1567 aim up
+1592
+1598 aim
+1600

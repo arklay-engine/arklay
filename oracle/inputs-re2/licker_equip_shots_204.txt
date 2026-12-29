@@ -1,0 +1,89 @@
+# room 204 (oracle/re2-regress.d/weapon_pairs.toml): EQUIP the weapon in slot 2, the walk of licker_204_scene, then at the licker, two shots 40 ticks apart to an aim
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+482 up
+542
+592 aim
+612 aim fire
+617 aim
+652 aim fire
+657 aim
+692
+698 aim
+718 aim fire
+723 aim
+758 aim fire
+763 aim
+798
+804 aim
+824 aim fire
+829 aim
+864 aim fire
+869 aim
+904
+910 aim
+930 aim fire
+935 aim
+970 aim fire
+975 aim
+1010
+1016 aim
+1036 aim fire
+1041 aim
+1076 aim fire
+1081 aim
+1116
+1122 aim
+1142 aim fire
+1147 aim
+1182 aim fire
+1187 aim
+1222
+1228 aim
+1248 aim fire
+1253 aim
+1288 aim fire
+1293 aim
+1328
+1334 aim
+1354 aim fire
+1359 aim
+1394 aim fire
+1399 aim
+1434
+1440 aim
+1460 aim fire
+1465 aim
+1500 aim fire
+1505 aim
+1540
+1546 aim
+1566 aim fire
+1571 aim
+1606 aim fire
+1611 aim
+1646
+1652 aim
+1672 aim fire
+1677 aim
+1712 aim fire
+1717 aim
+1752
+1758 aim
+1778 aim fire
+1783 aim
+1818 aim fire
+1823 aim
+1858
+1864 aim
+1884 aim fire
+1889 aim
+1900

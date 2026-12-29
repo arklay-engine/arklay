@@ -1,0 +1,74 @@
+# room 610 in scenario B (oracle/re2-regress.d/weapon_pairs.toml): EQUIP the rocket launcher, kill the first ivy, run round behind the other until it turns, then stand facing it
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+468 aim
+498 aim fire
+503 aim
+588 aim fire
+593 aim
+678 aim fire
+683 aim
+744 left
+759 up run left
+766 up run
+782 up run left
+783 up run
+801 up run left
+802 up run
+808 up run right
+810 up run
+811 up run right
+813 up run
+814 up run right
+816 up run
+817 up run right
+818 up run
+819 up run right
+820 up run
+822 left
+832 up run left
+847 up run
+852 up run left
+853 up run
+862 up run left
+863 up run
+874 up run left
+875 up run
+885 up run left
+886 up run
+897 up run left
+898 up run
+932 up run left
+933 up run
+953 up run left
+954 up run
+958 up run left
+959 up run
+966 up run left
+967 up run
+977 up run left
+978 up run
+981 up run left
+982 up run
+1017 left
+1048
+1060 left
+1062
+1063 left
+1071
+1074 left
+1077
+1096 left
+1098
+1141 up run left
+1164
+1229 up run left
+1230

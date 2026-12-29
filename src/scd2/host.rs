@@ -2638,6 +2638,16 @@ impl Re2State {
         left.filter(|pending| pending.killed_at.is_none()).count()
     }
 
+    /// The own `M` (`+0x24`) of the work in `slot`: its place is `Pos` itself.
+    fn work_own_m(&self, slot: usize) -> Option<crate::player2::Matrix> {
+        let character = self.characters.0.get(slot)?.as_deref()?;
+        let drawn = character.zombie.as_ref().and_then(|z| z.last_turn());
+        Some(crate::player2::Matrix {
+            m: drawn.unwrap_or_else(|| character.work.body_rotation(character.body.angle)),
+            t: character.body.pos,
+        })
+    }
+
     /// The parts' `Workm` that this tick's `Joint_trans2` leaves, for the
     /// effects on a part ([`crate::esp2::Effects::anchors`]): the player's as
     /// its move and the pushes left them, an enemy's as its run and
@@ -2649,14 +2659,6 @@ impl Re2State {
         player: Option<[i32; 3]>,
     ) -> Vec<(crate::esp2::Anchor, crate::player2::Matrix)> {
         use crate::esp2::{Body, OWN_M};
-        let own_m = |slot: usize| {
-            let character = self.characters.0.get(slot)?.as_deref()?;
-            let drawn = character.zombie.as_ref().and_then(|z| z.last_turn());
-            Some(crate::player2::Matrix {
-                m: drawn.unwrap_or_else(|| character.work.body_rotation(character.body.angle)),
-                t: character.body.pos,
-            })
-        };
         self.effects
             .anchors_in_use()
             .into_iter()
@@ -2668,8 +2670,8 @@ impl Re2State {
                         .drawn_turn
                         .zip(player)
                         .map(|(m, t)| crate::player2::Matrix { m, t }),
-                    Body::Partner if anchor.part == OWN_M => own_m(SPLAYER_SLOT),
-                    Body::Enemy(slot) if anchor.part == OWN_M => own_m(usize::from(slot)),
+                    Body::Partner if anchor.part == OWN_M => self.work_own_m(SPLAYER_SLOT),
+                    Body::Enemy(slot) if anchor.part == OWN_M => self.work_own_m(usize::from(slot)),
                     Body::Player => self.player.parts.get(part).copied().flatten(),
                     Body::Partner => self
                         .characters
@@ -2732,8 +2734,10 @@ impl Re2State {
             return None;
         }
         let atd = crate::character2::body_atd(character);
+        let own_m = self.work_own_m(SPLAYER_SLOT)?;
         Some(crate::esp2::Target {
-            pos: character.body.pos,
+            pos: own_m.t,
+            turn: own_m.m,
             ofs_y: atd.ofs_y,
             at_h: atd.at_h,
             life: words.life,
@@ -2791,8 +2795,10 @@ impl Re2State {
         if let Some((pos, ..)) = &player {
             self.effects.player_y = (pos[1], ofs_y);
         }
-        self.effects.target = tested.map(|(pos, _, life)| crate::esp2::Target {
+        let turn = self.player.drawn_turn;
+        self.effects.target = tested.map(|(pos, angle, life)| crate::esp2::Target {
             pos: *pos,
+            turn: turn.unwrap_or_else(|| crate::player2::rot_matrix([0, *angle as i16, 0])),
             ofs_y,
             at_h: atd.map_or(crate::character2::player_height(self.pl_id), |atd| atd.at_h),
             life: **life,

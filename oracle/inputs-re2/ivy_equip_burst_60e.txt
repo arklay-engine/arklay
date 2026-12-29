@@ -1,0 +1,37 @@
+# room 60E (oracle/re2-regress.d/weapon_pairs.toml): EQUIP the weapon in slot 2, then hold the trigger at the ivy for 40 ticks with 30 between
+346 start
+350
+382 down
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+480 aim
+500 aim fire
+540 aim
+570 aim fire
+610 aim
+640 aim fire
+680 aim
+710 aim fire
+750 aim
+780 aim fire
+820 aim
+850 aim fire
+890 aim
+920 aim fire
+960 aim
+990 aim fire
+1030 aim
+1060 aim fire
+1100 aim
+1130 aim fire
+1170 aim
+1200 aim fire
+1240 aim
+1270 aim fire
+1310 aim
+1340

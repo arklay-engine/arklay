@@ -1045,7 +1045,8 @@ local function swing(e)
     e:add_speed_xz()
     e:seq_sound()
     if seq & 0x10000 ~= 0 and e:timer(2) == 0 then
-        if swipe_hit(e, side) ~= 0 then
+        -- The arm it may have just gone over to.
+        if swipe_hit(e, i16(e:var(SIDE))) ~= 0 then
             e:sound(3)
             e:set_timer(2, 0xF)
             e:set_timer(3, 3)

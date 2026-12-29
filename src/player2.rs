@@ -7579,7 +7579,12 @@ impl Mover<'_, '_> {
                 }
                 if self.joint_move_late(LATE) {
                     self.held_clip(1, 7);
-                    self.held_end(held);
+                    // `FUN_00462ce0` writes the routines alone, where the
+                    // zombies' [`Self::held_end`] also lets the head turn
+                    // again and takes a flinch's lock off.
+                    self.work.routine = [MODE_MOVE, 0, 0, 0];
+                    self.work.bank = Bank::Weapon;
+                    held.released = true;
                 }
             }
             _ => {}
@@ -14998,6 +15003,8 @@ mod tests {
         } = setup;
         // `FUN_00463210`'s peck, on its last frame.
         work.routine = [MODE_HELD, 0, 4, 0];
+        work.neck.flags = 0x12;
+        work.damage_cnt = DAMAGE_LOCK;
         work.bank = Bank::Held;
         work.move_no = 2;
         work.move_cnt = 1;
@@ -15023,6 +15030,8 @@ mod tests {
         player_held(&mut work, &mut player, &tick, &mut held);
         assert!(held.released);
         assert_eq!(work.bank, Bank::Weapon);
+        assert_eq!(work.neck.flags, 0x12);
+        assert_eq!(work.damage_cnt, DAMAGE_LOCK);
         let pose = player
             .anim
             .pose_keyframe(&held_clips, &weapon_keyframes)
