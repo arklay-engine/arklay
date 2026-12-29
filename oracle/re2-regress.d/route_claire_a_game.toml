@@ -20,8 +20,8 @@ ignore = [
     # what the memory under two of 20A's zombies held on her third visit, until they set `Dest` (oracle/re2-deviations.md, "What a zombie's slot held before"). A
     # setup's values go to a slot's visits in order, and would take the place of the two before, which arklay works out itself
     [89678, 89682, "zd"],
-    # 307 and 400: a scene's Sherry's wall turn and its count (`+0x220`, `+0x224`), and in 307 the wait (`+0x22A`), which nothing sets
-    # there: they keep one value from her placing to the end of the visit, where arklay has 0
+    # 307 and 400, while the player is Sherry: Claire's wall turn and its count (`+0x220`, `+0x224`), and in 307 the wait (`+0x22A`), which
+    # nothing sets there: they keep one value from her placing to the end of the visit, where arklay has 0
     [65304, 66798, "spl[5,6,7]"], [129150, 130513, "spl[5,6]"],
     # `L_spl` of the embryos the G adult spits in 309, and of 60B's and 60E's vines, as in `route_leon_a`
     [119536, 120935, "spe"], [120940, 121534, "spe"],

@@ -1914,6 +1914,17 @@ impl Default for Work {
 }
 
 impl Work {
+    /// `Timer0` and `Timer1` (`+0x158`, `+0x15A`) as `Spl_Scenario`'s states
+    /// have them: the second is the stairs'.
+    pub(crate) fn scene_timers(&self) -> [i16; 2] {
+        [self.timers[0] as i16, self.timer1]
+    }
+
+    pub(crate) fn set_scene_timers(&mut self, [timer0, timer1]: [i16; 2]) {
+        self.timers[0] = timer0 as u16;
+        self.timer1 = timer1;
+    }
+
     /// `Pl_init` (`Set_room`'s `Player_move`, before the room's scripts):
     /// what a room's first tick of play starts from. It leaves the routines'
     /// first tick to the room's first live `Player_move`, a start's on its

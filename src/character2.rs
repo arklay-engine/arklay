@@ -2816,13 +2816,20 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
         }
         None
     } else if player2::in_scenario(&character.work) {
+        // The words of whoever has `splayer_work` hold its `Timer0` and
+        // `Timer1`, which the scene's states count in too.
+        if let Some(words) = character.partner.as_deref() {
+            character
+                .work
+                .set_scene_timers([words.timer0, words.timer1]);
+        }
         // A scene's Sherry or Ada climbs and jumps down on her own words,
         // which only `splayer_work` has, so the original's test for the
         // scene's routines (the partner bit clear or another work) is the
         // partner bit. With it set, `Oma_Spl_updown_ck` would take
         // `Spl_Auto`'s routine 8; that way into it isn't ported, nor is
         // anyone else's check.
-        match character.partner.as_deref_mut() {
+        let arrived = match character.partner.as_deref_mut() {
             Some(words) if (sherry || ada) && !game.re2.partner_bit() => {
                 // Neither the check, the climb nor the jump draws `Rnd` or
                 // reads the enemy list or the timer.
@@ -2852,11 +2859,8 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
                     room_code: 0,
                     hit: None,
                 };
-                // Her words hold her work's `Timer0`, which the scene's
-                // states count in too.
-                character.work.timers[0] = words.timer0 as u16;
                 let mut climb = crate::partner2::SceneClimb {
-                    partner: &mut *words,
+                    partner: words,
                     kind: &mut character.kind,
                     world: &mut world,
                 };
@@ -2867,7 +2871,6 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
                     &mut game.re2.rnd,
                     Some(&mut climb),
                 );
-                words.timer0 = character.work.timers[0] as i16;
                 character.be_flg = world.be_flg;
                 game.re2.player.noise |= world.noise;
                 arrived
@@ -2878,7 +2881,11 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
                 tick,
                 &mut game.re2.rnd,
             ),
+        };
+        if let Some(words) = character.partner.as_deref_mut() {
+            [words.timer0, words.timer1] = character.work.scene_timers();
         }
+        arrived
     } else if player2::in_auto(&character.work)
         && (sherry || ada)
         && let Some(words) = character.partner.as_deref_mut()
@@ -9100,21 +9107,32 @@ pub(crate) mod tests {
         assert_eq!(character.work.neck.flags, 0x92);
     }
 
-    /// A scene's Sherry has one `Timer0`: a jump down (`Aida_mv09`, room
-    /// 30A) keeps what `Sce_em_set` left there until she leaves the edge,
-    /// and what a scene's state counts in it is what the next one finds.
+    /// A scene's character has one `Timer0` and one `Timer1`: a jump down
+    /// (`Aida_mv09`, room 30A) keeps what the partner's last state left there
+    /// until she leaves the edge, and what a state of the scene writes shows
+    /// in the words, whoever the character is and with the partner bit up.
     #[test]
-    fn a_scene_sherry_has_one_timer0() {
-        let mut game = GameState::default();
-        let mut character = sherry(0);
+    fn a_scene_character_has_one_timer0_and_timer1() {
         let tick = spl_tick(&RoomState::default(), &Default::default());
-        spl(&mut game, &mut character, &tick);
-        character.partner.as_deref_mut().unwrap().timer0 = 60;
-        character.work.routine = [4, 0x19, 2, 0];
-        spl(&mut game, &mut character, &tick);
-        assert_eq!(character.work.routine[3], 1);
-        assert_eq!(character.partner.as_deref().unwrap().timer0, 60);
-        assert_eq!(character.work.timers[0], 60);
+        for (id, partner_bit) in [(0x45, false), (0x45, true), (0x51, false)] {
+            let mut game = GameState::default();
+            let mut character = sherry(0);
+            character.id = id;
+            spl(&mut game, &mut character, &tick);
+            game.re2.set_partner_bit(partner_bit);
+            let words = character.partner.as_deref_mut().unwrap();
+            (words.timer0, words.timer1) = (60, -3);
+            character.work.routine = [4, 0x19, 2, 0];
+            spl(&mut game, &mut character, &tick);
+            assert_eq!(character.work.scene_timers(), [60, -3]);
+            let words = character.partner.as_deref().unwrap();
+            assert_eq!((words.timer0, words.timer1), (60, -3), "{id:#x}");
+            // `FUN_004f6800`, in a zombie's hands, starts at 0x800.
+            character.work.routine = [4, 0x20, 0, 0];
+            spl(&mut game, &mut character, &tick);
+            let words = character.partner.as_deref().unwrap();
+            assert_eq!((words.timer0, words.timer1), (0x800, -3), "{id:#x}");
+        }
     }
 
     /// `Spl_Init` drops the partner's 0x1000 and sends anyone with 0x4000 to

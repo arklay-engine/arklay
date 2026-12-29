@@ -343,13 +343,13 @@ pub struct Partner {
     /// memory held them.
     ///
     /// The original has one `+0x158` and `+0x15A`; the port has three copies
-    /// of them, which can't diverge in what anything reads today:
-    /// `Character::start` is `sce_em_set`'s words, read only at the room's
-    /// load (`Em_init_move`) before anything writes them; the work's own
-    /// `timers` are `Player_move`'s, whose routines (the held states and
-    /// `Spl_Scenario`'s, for her) write them before they read them; and
-    /// every `Spl_Auto` state that reads these writes them first. Only
-    /// the trace (`spl`) shows these before then.
+    /// of them. `Character::start` is `sce_em_set`'s words, read only at the
+    /// room's load (`Em_init_move`) before anything writes them. The work's
+    /// own are `Player_move`'s: `Spl_Scenario`'s states start from these and
+    /// leave theirs here (`Work::set_scene_timers`). `Spl_Sp_Move`'s deaths
+    /// and the held states count in the work's alone, and write them before
+    /// they read them, as every `Spl_Auto` state does with these: only the
+    /// trace (`spl`) shows these behind meanwhile.
     pub timer0: i16,
     pub timer1: i16,
     pub timer2: i8,
