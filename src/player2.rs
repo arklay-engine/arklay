@@ -7694,8 +7694,8 @@ impl Mover<'_, '_> {
     /// (blend 3), locks `Damage_cnt` and sets `Neck_flg`; every tick takes
     /// the clip's own speed (`Spd_get`, `Add_speedXZ`) through a `Joint_move`
     /// that ends the hold, with the `Routine`s back to 1, 0, 0, 0, and the
-    /// neck and the lock cleared. The script's `pl_hold` names the adult as
-    /// the holder.
+    /// neck, the lock and `fg_status`'s `0x40` cleared. The script's
+    /// `pl_hold` names the adult as the holder.
     fn em28_held(&mut self) {
         self.work.bank = Bank::Held;
         match self.work.routine[2] {
@@ -7718,6 +7718,7 @@ impl Mover<'_, '_> {
         if self.joint_move_late(0x400) {
             self.work.routine = [MODE_MOVE, 0, 0, 0];
             self.work.neck.flags = 0;
+            self.work.holds_game = false;
             self.work.damage_cnt &= 0x7F;
             self.work.bank = Bank::Weapon;
         }
@@ -10882,6 +10883,7 @@ pub fn member(work: &Work, member: u8) -> Option<i32> {
         0x1E => i32::from(work.spd[2]),
         0x1F => i32::from(work.hokan),
         0x26 => i32::from(work.parts0_y as i16),
+        0x2B => i32::from(work.damage_cnt),
         _ => return None,
     })
 }
@@ -10911,6 +10913,9 @@ pub fn set_member(work: &mut Work, member: u8, value: i32) -> bool {
         // height: room 300's scene with Irons (`ROOM3001`'s `main_06` and
         // `main_16`) sets his 0xF38 and then 0x1000 over `Spl_Init`'s 0x107B.
         0x26 => work.parts0_y = i32::from(value as i16),
+        // `Damage_cnt`: 0x80 keeps every hit off the player through room
+        // 112's window scene (`main_34`), and 0 lets them in again.
+        0x2B => work.damage_cnt = value as u8,
         _ => return false,
     }
     true
@@ -17951,6 +17956,11 @@ mod tests {
         let input = setup.player.input;
         assert!(input.right && !input.up && !input.run);
         assert_eq!(setup.player.angle, 0x700 + AIM_RAISE_TURN);
+        // And on the tick after.
+        setup.tick(aim, 200);
+        assert_eq!(setup.work.routine[1], MOVE_AIM);
+        assert!(!setup.player.input.up);
+        assert_eq!(setup.player.angle, 0x700 + 2 * AIM_RAISE_TURN);
     }
 
     /// TOFU's run (`pl_mv_02`) drops kind 1's row 0x26 on part 0 on every
@@ -18472,6 +18482,22 @@ mod tests {
         assert_eq!(mover.work.jseq2, None, "the init's step is `J_seq`'s");
         mover.start_jseq2();
         assert_eq!(mover.work.jseq2, Some(vec![raw]));
+    }
+
+    /// `FUN_0047bca0` drops `fg_status`'s `0x40` as the G adult's bite ends,
+    /// so START is taken on the tick after.
+    #[test]
+    fn the_adults_bite_lets_go_of_the_game_on_its_last_tick() {
+        for clip in [0, 1] {
+            let mut setup = Setup::new(0);
+            setup.work.routine = [MODE_HELD, clip, 0, 0];
+            let adult = crate::zombie2::ADULT_ID;
+            run_held_by(&mut setup, &mut 100, adult, |work| {
+                let free = work.routine == [MODE_MOVE, 0, 0, 0];
+                assert_eq!(work.holds_game, !free, "clip {clip}");
+                free
+            });
+        }
     }
 
     /// `Em_28`'s death starts `J_seq2` from the matrices its last draw had:

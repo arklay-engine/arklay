@@ -1,0 +1,31 @@
+# Room 112's shelves slide 900 at a question's Left or Right (`main_08`, `main_09`). Their scripts move and widen the shelf's own box
+# (`member_set2` 0x20, `Ofs_x`, and 0x23, `At_w`: `Member_set_branch` `0x4E62A0`) so that all of its way is solid from the first tick, draw it in
+# as the shelf goes, and leave it at -450, 10 from where the first three shelves' boxes start. (4:23 is their power.)
+
+# Into the lane ahead of the shelf as it comes
+[[run]]
+name = "shelf_ahead_112"
+room = "112"
+sound = false
+ticks = 700
+input = "shelf_ahead_112.txt"
+input_shift = 344
+setup = { pos = [-20724, 0, -22790], angle = 2016, health = 200, rnd = 6114, camera = 4, flags = [[4, 23]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,om*,fgstat"
+requires = ["om1[3] == -21900", "p.z == -21767"]
+expect = "match"
+record = "--no-enemies --warp 112:-20724:0:-22790:2016:4 --life 200 --flag 4:23"
+
+# Against the side of the shelf where it stopped
+[[run]]
+name = "shelf_side_112"
+room = "112"
+sound = false
+ticks = 760
+input = "shelf_side_112.txt"
+input_shift = 344
+setup = { pos = [-20724, 0, -22790], angle = 2016, health = 200, rnd = 6114, camera = 4, flags = [[4, 23]] }
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,om*,fgstat"
+requires = ["om1[3] == -21900", "p.z == -23501"]
+expect = "match"
+record = "--no-enemies --warp 112:-20724:0:-22790:2016:4 --life 200 --flag 4:23"
