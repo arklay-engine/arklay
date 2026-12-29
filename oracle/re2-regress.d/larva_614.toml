@@ -10,7 +10,7 @@ ticks = 1950
 setup_script = "larva_614_walk.lua"
 input = "larva_614_walk.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,msg,zm*,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,neck,msg,zm*,esp,fgstat"
 expect = "match"
 requires = ["p.hp < 0", "die"]
 frames = [344, 1949]
@@ -28,7 +28,7 @@ ticks = 2040
 setup_script = "larva_614_shots.lua"
 input = "larva_614_shots.txt"
 input_shift = 344
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgstat"
+fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,esp,fgstat"
 expect = "match"
 requires = ["zm*.life <= 0", "p.hp < 200"]
 frames = [344, 2039]

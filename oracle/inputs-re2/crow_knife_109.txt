@@ -1,0 +1,34 @@
+# room 109's crows in scenario B (oracle/re2-regress.d/weapon_pairs.toml): EQUIP the knife in slot 1, run in among them, then slash low and high as they come
+346 start
+350
+382 right
+386
+402 confirm
+406
+422 confirm
+426
+462 start
+466
+468 up run
+478 up run left
+479 aim fire down
+483 aim down
+491 aim fire down
+495 aim down
+503 aim fire down
+507 aim down
+510 aim up
+515 aim fire up
+517 aim fire
+519 aim
+526 right
+528
+529 right
+532
+539 aim up
+540 aim fire up
+544 aim up
+552 aim fire up
+556 aim up
+557 left
+592
