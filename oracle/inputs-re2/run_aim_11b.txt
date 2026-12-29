@@ -1,0 +1,16 @@
+# room 11B, three zombies ahead (oracle/re2-regress.d/run_aim.toml): run and aim out of the run with run and forward held, shoot, let
+# the aim go and run on, then aim out of a run that turns, and shoot
+350 up run
+362 up run aim
+385 aim
+400 aim fire
+404 aim
+430 up run aim
+440 up run
+452 up right run
+458 up right run aim
+466 aim
+490 aim fire
+494 aim
+520 up run
+530

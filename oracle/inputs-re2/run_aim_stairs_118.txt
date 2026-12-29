@@ -1,0 +1,13 @@
+# room 118's stairs (oracle/re2-regress.d/run_aim.toml): back off, run at them and aim out of the run, run into them and press action and
+# aim at once, which takes the stairs, and aim out of the run at the top
+360 down
+400 up run
+408 up run aim
+425 up run
+455 up run aim action
+459 up run
+558 up run aim
+580 aim fire
+584 aim
+610 up run
+620
