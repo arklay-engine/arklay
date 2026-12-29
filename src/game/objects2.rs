@@ -72,8 +72,13 @@ pub(crate) struct WaterCells {
     pub asset: usize,
     /// Its object `Type`.
     pub kind: u16,
-    /// The cells left out, a bit each.
+    /// The cells left out, a bit each, but the `flat` and `divided` ones.
     pub hidden: u128,
+    /// The cells drawn as flat quads of the screen instead, each with whether
+    /// its last corner is under its third.
+    pub flat: Vec<(usize, bool)>,
+    /// Where the surface is.
+    pub world: crate::anim::Mat4x3,
     /// The cells drawn in finer pieces instead.
     pub divided: Vec<usize>,
 }
@@ -106,19 +111,20 @@ impl GameState {
             .chain((0..SPLAYER_SLOT).filter_map(body))
             .collect();
         let mut left = usize::from(left);
-        let flat = crate::water2::flat_cells(room, cut);
         (self.objects.records.iter())
             .filter(|record| record.id == crate::objects::WATER_OBJECT && record.active())
             .filter_map(|record| {
                 let (kind, pos, turn) = (record.kind, record.pos, record.rotation[1]);
                 let hidden = crate::water2::hidden_cells(kind, pos, turn, room, cut, in_view);
+                let flat = crate::water2::flat_cells(room, cut).iter().copied();
+                let flat: Vec<_> = flat.filter(|&(cell, _)| hidden & 1 << cell == 0).collect();
                 let mut divided = Vec::new();
                 for &body in &bodies {
                     let cell = crate::water2::cell_of(kind, pos, turn, body);
                     if let Some(cell) = cell
                         && left > 0
                         && hidden & 1 << cell == 0
-                        && !flat.contains(&cell)
+                        && !flat.iter().any(|&(flat, _)| flat == cell)
                         && !divided.contains(&cell)
                     {
                         divided.push(cell);
@@ -129,6 +135,8 @@ impl GameState {
                     asset: usize::from(record.asset?),
                     kind,
                     hidden,
+                    flat,
+                    world: record.world,
                     divided,
                 })
             })

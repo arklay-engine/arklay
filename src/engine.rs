@@ -26385,11 +26385,41 @@ fn re2_effect_depth_bias(origin: RoomId, cut: usize) -> i32 {
     }
 }
 
+/// The camera of the cut on screen, at the tick's screen offset.
+fn cut_camera(cut: &crate::state::Cut, game: &game::GameState) -> Camera {
+    let mut camera = if game.is_re2_room {
+        Camera::from_re2_cut(cut)
+    } else {
+        Camera::from_cut(cut)
+    };
+    camera.screen = game.screen_offset();
+    camera
+}
+
+/// The camera the room is drawn through: its cut's, unless something looks at
+/// the room for itself.
+fn scene_camera(camera: Camera, game: &game::GameState) -> Camera {
+    // Extreme Battle's door: `FUN_004CBCA0`'s `Set_view` and
+    // `SetGeomScreen`.
+    if let Some(view) = &game.re2_ex_door_view {
+        let (eye, target, screen) = view.camera;
+        return Camera::from_re2_view(eye, target, screen);
+    }
+    // ARRANGE MODE's game over: `Spiral_move`'s `Set_view` and
+    // `SetGeomScreen(0xD0)`.
+    match game.re2_die_camera {
+        Some((eye, target)) => Camera::from_re2_view(eye, target, 0xD0),
+        None => camera,
+    }
+}
+
 /// `Mizu_trans` on the room's water: the cells of each surface to draw
 /// ([`crate::water2`]), by the view quad of the cut on screen (`0x988630`,
 /// which the picture's load writes) and, in the rooms that leave some out, by
-/// the `live` one (`Get_room_id(1)`).
+/// the `live` one (`Get_room_id(1)`). The flat ones are the screen's as the
+/// room is drawn on it.
 fn turn_water_cells(room: &mut RoomState, game: &game::GameState, live: usize) {
+    use crate::water2::Redrawn;
     let in_view = |at: [i32; 3]| {
         // A game over has a quad of its own.
         let die_view = room.die_view.then(|| room.in_cut_view(at[0], at[2]));
@@ -26397,14 +26427,25 @@ fn turn_water_cells(room: &mut RoomState, game: &game::GameState, live: usize) {
     };
     let origin = room.origin();
     let left = game.re2.water_div.left;
+    let camera = room.cuts.get(room.current_cut);
+    let camera = camera.map(|cut| scene_camera(cut_camera(cut, game), game));
     for cells in game.re2_water_cells((origin.re2_stage(), origin.room), live, left, &in_view) {
         let asset = (room.object_models.iter_mut()).find(|asset| asset.pair_index == cells.asset);
         if let Some(asset) = asset
             && let Some(object) = asset.model.objects.first_mut()
         {
-            let hidden = (cells.divided.iter()).fold(cells.hidden, |bits, &cell| bits | 1 << cell);
+            // A flat cell that can't be made stays the model's.
+            let flat = cells.flat.iter().filter_map(|&(cell, narrow)| {
+                let corners = crate::water2::cell_corners(object, cell, asset.turned_cells)?;
+                let quad = render::flat_quad(camera.as_ref()?, &cells.world, corners, narrow)?;
+                Some(Redrawn::Flat(cell, quad))
+            });
+            let divided = cells.divided.iter().copied().map(Redrawn::Divided);
+            let now: Vec<_> = flat.chain(divided).collect();
+            let hidden = (now.iter()).fold(cells.hidden, |bits, cell| bits | 1 << cell.cell());
             crate::water2::turn_cells(object, &mut asset.turned_cells, hidden);
-            crate::water2::divide(object, &mut asset.divided_cells, cells.kind, &cells.divided);
+            let drawn = &mut asset.redrawn_cells;
+            crate::water2::redraw(object, drawn, cells.kind, &now, hidden);
         }
     }
 }
@@ -27899,29 +27940,8 @@ fn render_frame_on(
     // live shake the background's display origin; the room's view matrix
     // stays untouched.
     let shake = game.screen_shake();
-    let mut camera = if game.is_re2_room {
-        Camera::from_re2_cut(cut)
-    } else {
-        Camera::from_cut(cut)
-    };
-    camera.screen = game.screen_offset();
-    let camera = debug_view::camera(camera, id);
-    // ARRANGE MODE's game over: `Spiral_move`'s `Set_view` and
-    // `SetGeomScreen(0xD0)`.
-    let camera = match game.re2_die_camera {
-        Some((eye, target)) => Camera::from_re2_view(eye, target, 0xD0),
-        None => camera,
-    };
-    // Extreme Battle's door: `FUN_004CBCA0`'s `Set_view` and
-    // `SetGeomScreen`.
+    let camera = scene_camera(debug_view::camera(cut_camera(cut, game), id), game);
     let ex_door = game.re2_ex_door_view.clone();
-    let camera = match &ex_door {
-        Some(view) => {
-            let (eye, target, screen) = view.camera;
-            Camera::from_re2_view(eye, target, screen)
-        }
-        None => camera,
-    };
     let lighting = Lighting::from_room(room);
 
     let borrowed = (id != loaded_id)
@@ -30992,7 +31012,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
-                divided_cells: Vec::new(),
+                redrawn_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
@@ -31132,7 +31152,7 @@ mod tests {
             pair_index,
             hd_name: None,
             turned_cells: 0,
-            divided_cells: Vec::new(),
+            redrawn_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd {
                 objects: vec![crate::model::TmdObject {
@@ -31203,7 +31223,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
-                divided_cells: Vec::new(),
+                redrawn_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd {
                     objects: vec![crate::model::TmdObject {
@@ -31269,14 +31289,17 @@ mod tests {
         ] {
             game.entities[0].pos = [900, 0, z];
             game.re2.water_div.left = left;
+            let in_pieces: Vec<_> = (divided.into_iter())
+                .map(crate::water2::Redrawn::Divided)
+                .collect();
             on_screen_cut(&mut room, &mut game, |room, _| {
                 let asset = &room.object_models[0];
                 assert_eq!(
-                    (&asset.divided_cells, asset.turned_cells),
-                    (&divided, turned)
+                    (&asset.redrawn_cells, asset.turned_cells),
+                    (&in_pieces, turned)
                 );
                 let polygons = asset.model.objects[0].prims.len();
-                assert_eq!(polygons, 4 + 26 * divided.len());
+                assert_eq!(polygons, 4 + 26 * in_pieces.len());
             });
         }
         room.current_cut = 1;
@@ -31284,7 +31307,7 @@ mod tests {
         game.re2.water_div.left = 1;
         on_screen_cut(&mut room, &mut game, |room, _| {
             let asset = &room.object_models[0];
-            assert!(asset.divided_cells.is_empty() && asset.turned_cells == 1);
+            assert!(asset.redrawn_cells.is_empty() && asset.turned_cells == 1);
         });
         // Room 408 leaves out its 64th cell in cut 4, and so does Extreme
         // Battle's D08, which is 408 to `scd_var_stage`.
@@ -31305,6 +31328,157 @@ mod tests {
         });
     }
 
+    /// Room 40A's overhead cut: three cells of its harbour (kind 0) are flat
+    /// quads of the screen the room is drawn on, whichever camera that is.
+    #[test]
+    fn a_flat_water_cell_lies_on_the_drawn_cameras_pixels() {
+        use crate::objects::{OBJECT_FLAG_ACTIVE, ObjectAsset, ObjectTable, WATER_OBJECT};
+        use crate::water2::Redrawn;
+
+        // The surface's first row has six cells from its third column on, and
+        // its second five.
+        let corner = |cell: usize| match cell {
+            0..6 => [(cell as i16 + 2) * 1800, 0, 0],
+            _ => [(cell as i16 - 4) * 1800, 0, 1800],
+        };
+        let own = |cell: usize| {
+            let [x, y, z] = corner(cell);
+            [[0, 0], [1800, 0], [0, 1800], [1800, 1800]].map(|[dx, dz]| [x + dx, y, z + dz])
+        };
+        let model = |cells: usize| crate::model::TmdObject {
+            vertices: (0..cells).flat_map(own).collect(),
+            prims: (0..cells as u16 * 4)
+                .step_by(4)
+                .flat_map(|first| {
+                    [[0, 1, 2], [1, 3, 2]].map(|fan: [u16; 3]| crate::model::TmdPrim {
+                        vertices: fan.map(|corner| first + corner),
+                        normals: [0; 3],
+                        uv: [[0; 2]; 3],
+                        clut: 0,
+                        tsb: 0,
+                        textured: true,
+                        blend: true,
+                        mix: crate::model::PacketMix::SourceColour,
+                        raw_y: false,
+                        flat_color: None,
+                        quad: None,
+                        uv_nudge: [0; 3],
+                    })
+                })
+                .collect(),
+            ..crate::model::TmdObject::default()
+        };
+        let mut room = RoomState {
+            stage: 4,
+            room: 0x0A,
+            current_cut: 10,
+            object_models: vec![ObjectAsset {
+                pair_index: 0,
+                hd_name: None,
+                turned_cells: 0,
+                redrawn_cells: Vec::new(),
+                colour_rows: None,
+                model: crate::model::Tmd {
+                    objects: vec![model(11)],
+                },
+                texture: crate::model::Texture8 {
+                    width: 0,
+                    height: 0,
+                    indices: Vec::new(),
+                    palettes: Vec::new(),
+                    stp: Vec::new(),
+                },
+            }],
+            cuts: vec![
+                crate::state::Cut {
+                    pos: [4068, -4680, -26694],
+                    look_at: [5076, -2160, -20106],
+                    fov: 208,
+                    ..crate::state::Cut::default()
+                };
+                11
+            ],
+            // All of the surface is in view.
+            zones: vec![crate::state::Zone {
+                cam_to: 10,
+                cam_from: 10,
+                corners: [
+                    [-4000, -22000],
+                    [-4000, -8000],
+                    [12000, -8000],
+                    [12000, -22000],
+                ],
+            }],
+            ..RoomState::default()
+        };
+        let mut game = game::GameState::default();
+        game.is_re2_room = true;
+        game.objects = ObjectTable::new(1);
+        let at = [-3600, -1620, -21600];
+        {
+            let record = game.objects.record_mut(0).unwrap();
+            record.flag = OBJECT_FLAG_ACTIVE;
+            record.asset = Some(0);
+            record.id = WATER_OBJECT;
+            record.kind = 0;
+            record.pos = at;
+            record.world.r = [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]];
+            record.world.t = at;
+        }
+        // The player in one of them doesn't divide it.
+        game.entities[0].pos = [8000, 0, -21000];
+        game.re2.water_div.left = 1;
+
+        let (eye, target) = ([4300, -6000, -27500], [5000, -1800, -20000]);
+        let cameras = [
+            (None, Camera::from_re2_cut(&room.cuts[10])),
+            (
+                Some((eye, target)),
+                Camera::from_re2_view(eye, target, 0xD0),
+            ),
+        ];
+        let mut shown = Vec::new();
+        for (die, camera) in cameras {
+            game.re2_die_camera = die;
+            on_screen_cut(&mut room, &mut game, |room, _| {
+                let asset = &room.object_models[0];
+                assert_eq!(asset.turned_cells, 0b100_0011_1000, "{die:?}");
+                assert_eq!(asset.model.objects[0].prims.len(), 22 + 6);
+                shown.push(asset.redrawn_cells.clone());
+                for (redrawn, cell) in asset.redrawn_cells.iter().zip([3, 4, 10]) {
+                    let Redrawn::Flat(of, quad) = redrawn else {
+                        panic!("{redrawn:?}");
+                    };
+                    assert_eq!(*of, cell);
+                    let world = |place: [i16; 3]| {
+                        std::array::from_fn(|axis| i32::from(place[axis]) + at[axis])
+                    };
+                    let depth = |place| camera.view_position(world(place))[2];
+                    let mean = own(cell).map(depth).iter().sum::<i32>() / 4;
+                    for (drawn, own) in quad.corners.into_iter().zip(own(cell)) {
+                        assert!((depth(drawn) - mean).abs() <= 2, "{}", depth(drawn));
+                        let on_screen = |place| camera.project_exact(world(place)).unwrap();
+                        let (drawn, own) = (on_screen(drawn), on_screen(own));
+                        for (drawn, own) in drawn.into_iter().zip(own) {
+                            assert!((drawn - own.trunc()).abs() < 0.1, "{drawn} {own}");
+                        }
+                    }
+                }
+            });
+        }
+        assert_ne!(shown[0], shown[1]);
+
+        // A cell the model hasn't got makes no quad, and isn't turned away.
+        room.object_models[0].model.objects[0] = model(4);
+        (room.object_models[0].turned_cells, game.re2_die_camera) = (0, None);
+        room.object_models[0].redrawn_cells.clear();
+        on_screen_cut(&mut room, &mut game, |room, _| {
+            let asset = &room.object_models[0];
+            assert_eq!(asset.turned_cells, 0b10_1000);
+            assert!(matches!(asset.redrawn_cells[..], [Redrawn::Flat(3, _)]));
+        });
+    }
+
     #[test]
     fn a_super_set_object_is_drawn_where_om_trans_composed_it() {
         use crate::objects::{OBJECT_FLAG_ACTIVE, ObjectAsset, ObjectTable, SuperParent};
@@ -31314,7 +31488,7 @@ mod tests {
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
-                divided_cells: Vec::new(),
+                redrawn_cells: Vec::new(),
                 colour_rows: None,
                 model: crate::model::Tmd::default(),
                 texture: crate::model::Texture8 {
@@ -31415,7 +31589,7 @@ mod tests {
             pair_index: pair,
             hd_name: None,
             turned_cells: 0,
-            divided_cells: Vec::new(),
+            redrawn_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -31479,7 +31653,7 @@ mod tests {
             pair_index: pair,
             hd_name: None,
             turned_cells: 0,
-            divided_cells: Vec::new(),
+            redrawn_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -31617,7 +31791,7 @@ mod tests {
             pair_index: 0,
             hd_name: None,
             turned_cells: 0,
-            divided_cells: Vec::new(),
+            redrawn_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -59995,7 +60169,7 @@ end
                 pair_index: 0,
                 hd_name: None,
                 turned_cells: 0,
-                divided_cells: Vec::new(),
+                redrawn_cells: Vec::new(),
                 colour_rows: None,
                 model: Tmd {
                     objects: vec![TmdObject {

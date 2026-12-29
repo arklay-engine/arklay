@@ -69,8 +69,9 @@ pub struct ObjectAsset {
     /// The cells of an RE2 water surface turned away from the camera
     /// ([`crate::water2::turn_cells`]), a bit each.
     pub turned_cells: u128,
-    /// The cells of it drawn in finer pieces ([`crate::water2::divide`]).
-    pub divided_cells: Vec<usize>,
+    /// The cells of it drawn in finer pieces, or as flat quads of the screen
+    /// ([`crate::water2::redraw`]).
+    pub redrawn_cells: Vec<crate::water2::Redrawn>,
     /// The palettes an RE2 colour change added to the texture
     /// ([`crate::col_chg2::show`]).
     pub colour_rows: Option<crate::col_chg2::MadeRows>,
@@ -142,7 +143,7 @@ pub fn parse_assets(data: &[u8], pointer: u32, count: u8) -> (Vec<ObjectAsset>, 
                 pair_index: pair,
                 hd_name: None,
                 turned_cells: 0,
-                divided_cells: Vec::new(),
+                redrawn_cells: Vec::new(),
                 colour_rows: None,
                 model,
                 texture,
@@ -3134,7 +3135,7 @@ pub(crate) mod tests {
             pair_index,
             hd_name: None,
             turned_cells: 0,
-            divided_cells: Vec::new(),
+            redrawn_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {
@@ -3168,7 +3169,7 @@ pub(crate) mod tests {
             pair_index,
             hd_name: None,
             turned_cells: 0,
-            divided_cells: Vec::new(),
+            redrawn_cells: Vec::new(),
             colour_rows: None,
             model: crate::model::Tmd::default(),
             texture: crate::model::Texture8 {

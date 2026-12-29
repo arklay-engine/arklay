@@ -91,8 +91,8 @@ pub fn cell_of(kind: u16, pos: [i32; 3], turn: i16, body: [i32; 3]) -> Option<us
 
 /// The cells of a surface `Mizu_trans` leaves out, a bit each in the order
 /// its model has them, for an object of `kind` at `pos`, turned by `turn`,
-/// in the room and the live cut. The cells it draws as flat quads of the
-/// screen instead ([`flat_cells`]) stay in the model.
+/// in the room and the live cut. Those it draws as flat quads of the screen
+/// instead are [`flat_cells`]'.
 pub fn hidden_cells(
     kind: u16,
     pos: [i32; 3],
@@ -146,16 +146,74 @@ pub fn hidden_cells(
 }
 
 /// The cells `Mizu_trans` draws as flat quads of the screen in the room and
-/// the live cut (`Mizu_sub0`, 0x43E4C0). arklay draws them as they are, but a
+/// the live cut (`Mizu_sub0`, 0x43E4C0), if they are in view, each with
+/// whether the quad's last corner goes under its third (the call's 0x100). A
 /// body in one doesn't divide it: `Mizu_sub0` has turned the cell away before
 /// `Mizu_div_main` asks.
-pub fn flat_cells(room: (u8, u8), cut: usize) -> &'static [usize] {
+pub fn flat_cells(room: (u8, u8), cut: usize) -> &'static [(usize, bool)] {
     match (room.0, room.1, cut) {
-        (4, 0x08, 3) => &[0x20, 0x27, 0x28, 0x3B, 0x3E],
-        (4, 0x08, 2 | 4 | 10) => &[0x3B, 0x3E],
-        (4, 0x0A, 10) => &[3, 4, 10],
+        (4, 0x08, 3) => &[
+            (0x20, false),
+            (0x27, false),
+            (0x28, false),
+            (0x3B, true),
+            (0x3E, true),
+        ],
+        (4, 0x08, 2 | 4 | 10) => &[(0x3B, true), (0x3E, true)],
+        (4, 0x0A, 10) => &[(3, false), (4, false), (10, false)],
         _ => &[],
     }
+}
+
+/// A cell of a surface that is drawn after the model's own polygons, in place
+/// of those.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Redrawn {
+    /// In the finer pieces of `PIECES`.
+    Divided(usize),
+    /// As a flat quad ([`crate::render::flat_quad`]).
+    Flat(usize, crate::render::FlatQuad),
+}
+
+impl Redrawn {
+    /// Which cell it is.
+    pub fn cell(&self) -> usize {
+        match self {
+            Self::Divided(cell) | Self::Flat(cell, _) => *cell,
+        }
+    }
+
+    /// How many corners and triangles it adds to the model.
+    fn size(&self) -> [usize; 2] {
+        match self {
+            Self::Divided(_) => [PIECES.len() * 4, PIECES.len() * 2],
+            Self::Flat(..) => [4, 2],
+        }
+    }
+}
+
+/// The corners of a cell as its model has them, whether it is `turned` away
+/// or not: each one's place and texel.
+fn cell_quad(object: &TmdObject, cell: usize, turned: bool) -> Option<[([i16; 3], [u8; 2]); 4]> {
+    let [first, second] = object.prims.get(cell * 2..cell * 2 + 2)? else {
+        return None;
+    };
+    let from = usize::from(turned);
+    let corner = |prim: &crate::model::TmdPrim, at: usize| {
+        let place = object.vertices.get(usize::from(prim.vertices[at]))?;
+        Some((*place, prim.uv[at]))
+    };
+    Some([
+        corner(first, from)?,
+        corner(first, 1 - from)?,
+        corner(first, 2)?,
+        corner(second, 1 - from)?,
+    ])
+}
+
+/// The places of a cell's corners in its model.
+pub fn cell_corners(object: &TmdObject, cell: usize, turned: u128) -> Option<[[i16; 3]; 4]> {
+    Some(cell_quad(object, cell, turned >> cell & 1 != 0)?.map(|(place, _)| place))
 }
 
 /// `Mizu_sub1` and `Mizu_sub2` on each cell whose bit in `turned` isn't as
@@ -176,23 +234,51 @@ pub fn turn_cells(object: &mut TmdObject, turned: &mut u128, hidden: u128) {
     *turned = hidden;
 }
 
-/// Draw the cells `now` in `PIECES`, after the surface's own polygons, in
-/// place of those `divided` has. Each piece shows its share of the texture's
-/// first 128 by 127 texels, where a cell of the model shows 64 by 64: the
-/// water under a body is twice as fine.
-pub fn divide(object: &mut TmdObject, divided: &mut Vec<usize>, kind: u16, now: &[usize]) {
-    if divided == now {
+/// Draw the cells `now` after the surface's own polygons, in place of those
+/// `drawn` has: a flat one with its cell's own texels, a divided one in
+/// `PIECES`. Each piece shows its share of the texture's first 128 by 127
+/// texels, where a cell of the model shows 64 by 64: the water under a body
+/// is twice as fine. The cells `turned` has are turned away in the model.
+pub fn redraw(
+    object: &mut TmdObject,
+    drawn: &mut Vec<Redrawn>,
+    kind: u16,
+    now: &[Redrawn],
+    turned: u128,
+) {
+    if drawn == now {
         return;
     }
-    const CORNERS: usize = PIECES.len() * 4;
-    const TRIANGLES: usize = PIECES.len() * 2;
-    let own = |len: usize, each: usize| len.saturating_sub(divided.len() * each);
-    object
-        .vertices
-        .truncate(own(object.vertices.len(), CORNERS));
-    object.prims.truncate(own(object.prims.len(), TRIANGLES));
-    divided.clear();
-    for &cell in now {
+    let [corners, triangles] = drawn.iter().fold([0; 2], |[corners, triangles], cell| {
+        let [more, faces] = cell.size();
+        [corners + more, triangles + faces]
+    });
+    (object.vertices).truncate(object.vertices.len().saturating_sub(corners));
+    (object.prims).truncate(object.prims.len().saturating_sub(triangles));
+    drawn.clear();
+    for redrawn in now {
+        let cell = match redrawn {
+            Redrawn::Divided(cell) => *cell,
+            Redrawn::Flat(cell, quad) => {
+                let like = object.prims.get(cell * 2).cloned();
+                let own = cell_quad(object, *cell, turned >> cell & 1 != 0);
+                if let (Some(like), Some(own)) = (like, own) {
+                    let first = object.vertices.len() as u16;
+                    object.vertices.extend(quad.corners);
+                    for fan in quad.fans {
+                        object.prims.push(crate::model::TmdPrim {
+                            vertices: fan.map(|corner| first + corner as u16),
+                            normals: [like.normals[0]; 3],
+                            uv: fan.map(|corner| own[corner].1),
+                            uv_nudge: [0; 3],
+                            ..like.clone()
+                        });
+                    }
+                    drawn.push(redrawn.clone());
+                }
+                continue;
+            }
+        };
         let Some([column, row]) = cells(usize::from(kind)).nth(cell) else {
             continue;
         };
@@ -221,7 +307,7 @@ pub fn divide(object: &mut TmdObject, divided: &mut Vec<usize>, kind: u16, now: 
                 });
             }
         }
-        divided.push(cell);
+        drawn.push(Redrawn::Divided(cell));
     }
 }
 
@@ -331,7 +417,12 @@ mod tests {
             (0x0A, 9, &[]),
             (0x0A, 10, &[3, 4, 10]),
         ] {
-            assert_eq!(flat_cells((4, room), cut), flat, "{room:x} cut {cut}");
+            let cells = flat_cells((4, room), cut).iter();
+            // The last two of room 408's are the calls with 0x100.
+            let narrow = |cell| room == 0x08 && cell >= 0x3B;
+            assert!(cells.clone().all(|&(cell, last)| last == narrow(cell)));
+            let cells: Vec<usize> = cells.map(|&(cell, _)| cell).collect();
+            assert_eq!(cells, flat, "{room:x} cut {cut}");
         }
         assert!(flat_cells((3, 0x0A), 10).is_empty());
     }
@@ -349,8 +440,8 @@ mod tests {
         let drawn = object.clone();
         let mut divided = Vec::new();
         // Kind 1 has two columns: cell 5 is the second of the third row.
-        divide(&mut object, &mut divided, 1, &[5]);
-        assert_eq!(divided, [5]);
+        redraw(&mut object, &mut divided, 1, &[Redrawn::Divided(5)], 0);
+        assert_eq!(divided, [Redrawn::Divided(5)]);
         assert_eq!(object.prims[..16], drawn.prims);
         assert_eq!((object.prims.len(), object.vertices.len()), (42, 60));
         let mut twice_area = 0;
@@ -374,10 +465,62 @@ mod tests {
         }
         assert_eq!(twice_area, 2 * 1800 * 1800);
 
-        divide(&mut object, &mut divided, 1, &[0, 5]);
+        let two = [0, 5].map(Redrawn::Divided);
+        redraw(&mut object, &mut divided, 1, &two, 0);
         assert_eq!((object.prims.len(), object.vertices.len()), (68, 112));
-        divide(&mut object, &mut divided, 1, &[]);
+        redraw(&mut object, &mut divided, 1, &[], 0);
         assert_eq!(object, drawn);
+    }
+
+    /// A flat cell keeps the texels its corners have in the model, though the
+    /// model's own is turned away, and goes with the others.
+    #[test]
+    fn a_flat_cell_has_its_cells_own_texels() {
+        let quad = |first: u16| {
+            [[0, 1, 2], [1, 3, 2]].map(|fan: [u16; 3]| crate::model::TmdPrim {
+                uv: fan.map(|corner| [first as u8 + corner as u8, 9]),
+                ..prim(0)
+            })
+        };
+        let mut object = TmdObject {
+            vertices: (0..8).map(|at| [at * 10, 0, at]).collect(),
+            prims: [quad(0), quad(4)].concat(),
+            ..TmdObject::default()
+        };
+        for (at, prim) in object.prims.iter_mut().enumerate() {
+            let first = at as u16 / 2 * 4;
+            prim.vertices = prim.uv.map(|[u, _]| u16::from(u) % 4 + first);
+        }
+        let model = object.clone();
+        let corners = [4, 5, 6, 7].map(|at| [at * 10, 0, at]);
+        assert_eq!(cell_corners(&object, 1, 0), Some(corners));
+        turn_cells(&mut object, &mut 0, 0b10);
+        let away = object.clone();
+        assert_eq!(cell_corners(&object, 1, 0b10), Some(corners));
+        assert_eq!(cell_corners(&object, 2, 0b10), None);
+
+        let flat = crate::render::FlatQuad {
+            corners: [[1; 3], [2; 3], [3; 3], [4; 3]],
+            fans: [[0, 1, 2], [3, 1, 2]],
+        };
+        let mut drawn = Vec::new();
+        let now = [Redrawn::Flat(1, flat), Redrawn::Divided(0)];
+        redraw(&mut object, &mut drawn, 1, &now, 0b10);
+        assert_eq!(drawn, now);
+        assert_eq!(object.vertices[8..12], [[1; 3], [2; 3], [3; 3], [4; 3]]);
+        let faces = object.prims[4..6].iter();
+        let faces: Vec<_> = faces.map(|prim| (prim.vertices, prim.uv)).collect();
+        assert_eq!(
+            faces,
+            [
+                ([8, 9, 10], [[4, 9], [5, 9], [6, 9]]),
+                ([11, 9, 10], [[7, 9], [5, 9], [6, 9]]),
+            ]
+        );
+        assert_eq!((object.prims.len(), object.vertices.len()), (32, 64));
+        redraw(&mut object, &mut drawn, 1, &[], 0b10);
+        assert_eq!(object, away);
+        assert_eq!(object.vertices, model.vertices);
     }
 
     #[test]
