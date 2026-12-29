@@ -109,6 +109,25 @@ impl Hair {
     }
 }
 
+/// Ada's pendant (`Pl_init`, `0x4D9940`, and `Spl_in41`, `0x4EFC70`): where
+/// it hangs from her part 0. It doesn't swing.
+const PENDANT: Matrix = Matrix {
+    m: IDENTITY,
+    t: [0x42, -0x28E, 0],
+};
+
+/// Ada's pendant as her part `part`, after those `joints` has. The ones between
+/// hang nowhere: the model's spare hand, which isn't drawn.
+pub(crate) fn hang_pendant(joints: &mut Vec<Mat4x3>, part: usize) {
+    let Some(body) = joints.first().map(Matrix::of_drawn) else {
+        return;
+    };
+    if joints.len() <= part {
+        joints.resize(part, Mat4x3::default());
+        joints.push(body.comp(&PENDANT).drawn());
+    }
+}
+
 /// What a part keeps from one swing to the next.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Strand {
@@ -300,6 +319,26 @@ mod tests {
             assert_eq!(parts, *expected, "tick {k}");
         }
         assert_eq!(strands.parts.last().unwrap().world.m, last);
+    }
+
+    /// The pendant goes with part 0, turned as it is, and takes the place it
+    /// has in the model.
+    #[test]
+    fn the_pendant_hangs_from_the_body() {
+        let body = Matrix {
+            m: rot_matrix([0, 0x400, 0]),
+            t: [100, 200, 300],
+        };
+        let mut joints = vec![body.drawn(); FIRST_PART];
+        hang_pendant(&mut joints, FIRST_PART + 1);
+        assert_eq!(joints.len(), FIRST_PART + 2);
+        let hung = Matrix::of_drawn(&joints[FIRST_PART + 1]);
+        assert_eq!(hung, body.comp(&PENDANT));
+        assert_eq!(hung.m, body.m);
+        assert_eq!(hung.t, [100, 200 - 0x28E, 300 - 0x42]);
+        hang_pendant(&mut joints, FIRST_PART + 1);
+        assert_eq!(joints.len(), FIRST_PART + 2);
+        hang_pendant(&mut Vec::new(), FIRST_PART);
     }
 
     /// What the executable's own `Op_PartsSort05` leaves in Claire's parts,

@@ -2969,6 +2969,24 @@ pub(crate) fn warp_parts(work: &mut Work, pos: [i32; 3]) {
     move_parts(work, pos, angle);
 }
 
+/// Ada's pendant as the player, just past her skeleton
+/// ([`crate::hair2::hang_pendant`]).
+pub(crate) const PENDANT_PART: usize = crate::hair2::FIRST_PART;
+
+/// `Pl_init`: Ada wears her pendant once `fg_scenario`'s 0x50 is up, which
+/// room 30B's scene raises in scenario B.
+pub(crate) fn wear_pendant(re2: &mut crate::scd2::host::Re2State) {
+    if re2.pl_id != crate::game::pl_change2::ADA {
+        return;
+    }
+    let bit = 1 << PENDANT_PART;
+    if re2.flag(crate::scd2::host::SCENARIO_BANK, 0x50) {
+        re2.player.hidden_parts &= !bit;
+    } else {
+        re2.player.hidden_parts |= bit;
+    }
+}
+
 /// `Pl_init` (`0x4D9940`), as game mode 3 runs it when the status screen
 /// closes (`0x4C000D` zeroes the routines first): the move starts again from
 /// routine 1, 0, 0, 0 and clip 2 of the player's own bank, whose first frame
@@ -18210,6 +18228,25 @@ mod tests {
         let part0 = setup.work.root.expect("part 0 on the pose").t;
         assert_eq!([part0[0], part0[2]], [7100, 250]);
         assert_eq!(setup.work.kage_at, part0);
+    }
+
+    /// Ada's pendant is on from the flag's next `Pl_init`; the others' part 15
+    /// is their own.
+    #[test]
+    fn ada_wears_her_pendant_by_the_flag() {
+        let mut re2 = crate::scd2::host::Re2State {
+            pl_id: crate::game::pl_change2::ADA,
+            ..Default::default()
+        };
+        wear_pendant(&mut re2);
+        assert_eq!(re2.player.hidden_parts, 1 << 15);
+        re2.set_flag(crate::scd2::host::SCENARIO_BANK, 0x50, 1);
+        wear_pendant(&mut re2);
+        assert_eq!(re2.player.hidden_parts, 0);
+        re2.pl_id = 1;
+        re2.set_flag(crate::scd2::host::SCENARIO_BANK, 0x50, 0);
+        wear_pendant(&mut re2);
+        assert_eq!(re2.player.hidden_parts, 0);
     }
 
     /// An enemy may turn the player after their own move, before

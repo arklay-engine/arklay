@@ -6058,6 +6058,7 @@ impl GameSession {
         self.sync_re2_player(pack);
         let weapon = self.game.equipped_weapon_id;
         let character = self.game.re2.pl_id;
+        let body = (character, self.game.re2.bloodied);
         let disc = re2_player_disc(&self.game);
         let Some(assets) = self.loaded.player_assets.as_mut() else {
             return;
@@ -6066,7 +6067,7 @@ impl GameSession {
             return;
         }
         assets.re2_weapon = Some(weapon);
-        if let Some(changed) = load_re2_player_with(pack, character, weapon, disc) {
+        if let Some(changed) = load_re2_player_with(pack, body, weapon, disc) {
             *assets = changed;
             self.screen_statics.re2_equip(character, weapon);
         }
@@ -6082,6 +6083,7 @@ impl GameSession {
             return false;
         }
         let character = self.game.re2.pl_id;
+        let bloodied = self.game.re2.bloodied;
         if self.loaded.room.sca.is_some() {
             self.player.radius = crate::sca::player_radius(character);
         }
@@ -6090,12 +6092,14 @@ impl GameSession {
         let Some(assets) = self.loaded.player_assets.as_mut() else {
             return false;
         };
-        if assets.re2_weapon.is_none() || assets.re2_character == character {
+        let worn = (assets.re2_character, assets.re2_bloodied);
+        if assets.re2_weapon.is_none() || worn == (character, bloodied) {
             return false;
         }
         assets.re2_character = character;
+        assets.re2_bloodied = bloodied;
         assets.re2_weapon = Some(weapon);
-        match load_re2_player_with(pack, character, weapon, disc) {
+        match load_re2_player_with(pack, (character, bloodied), weapon, disc) {
             Some(changed) => {
                 *assets = changed;
                 self.screen_statics.re2_equip(character, weapon);
@@ -13076,10 +13080,12 @@ fn seed_re2_save_count(game: &mut game::GameState, re2: bool) {
 /// game's or a load's (`Title_game_init`), where RE 1's `InitializeGame`
 /// derives Chris's 140 and Jill's 96. Every fresh state is seeded with it
 /// ([`new_game_state`]) and a new game's seeds keep it ([`seed_new_game`]),
-/// ahead of the pack's own scripts. The trace's `pl` shows it.
+/// ahead of the pack's own scripts. The trace's `pl` shows it. It dresses
+/// them there too ([`game::pl_change2::dress`]).
 fn seed_re2_max_life(game: &mut game::GameState, re2: bool) {
     if re2 {
         game.max_health = game::pl_change2::max_life(game.re2.pl_id);
+        game::pl_change2::dress(game);
     }
 }
 
@@ -24028,6 +24034,7 @@ fn run_re2_init(
         crate::player2::tofu_colour(&mut game.re2.player, id, player.health, max);
     }
     game.re2.player = game.re2.player.entering_room();
+    crate::player2::wear_pendant(&mut game.re2);
     // A door's load, or a start's: the title's game, a room a driver starts
     // on its own (which stands for a warp's door, or a new game, as its last
     // stopped pass left it) or a jump. A door hands back on a settling tick,
@@ -26968,6 +26975,9 @@ struct PlayerAssets {
     re2_weapon: Option<u8>,
     /// RE2: the character (`pPl.Id`) `emd` and `emw` are (`Player_set`).
     re2_character: u8,
+    /// RE2: they wear the shirt Leon is shot in
+    /// ([`crate::game::pl_change2::dress`]).
+    re2_bloodied: bool,
     /// RE2: how many of `emd`'s meshes are the weapon's own parts, past the
     /// one in the hand. They come last.
     re2_weapon_parts: usize,
@@ -27807,6 +27817,9 @@ fn render_frame_on(
     if let Some(joints) = player_joints.as_mut() {
         if game.is_re2_room {
             joints.extend(game.re2.player.hair.worlds());
+            if game.re2.pl_id == crate::game::pl_change2::ADA {
+                crate::hair2::hang_pendant(joints, crate::player2::PENDANT_PART);
+            }
         }
         // The weapon's own parts hang on the hand as this tick has it, and are
         // tweened by themselves.
@@ -28102,6 +28115,11 @@ fn render_frame_on(
         for joints in [Some(&mut joints), mirrored.as_mut()].into_iter().flatten() {
             if joints.len() == crate::hair2::FIRST_PART {
                 joints.extend(character.work.hair.worlds());
+                if crate::character2::ADA_IDS.contains(&character.model)
+                    && model.mesh.objects.len() > crate::character2::ADA_PENDANT
+                {
+                    crate::hair2::hang_pendant(joints, crate::character2::ADA_PENDANT);
+                }
             }
         }
         let tween_slot = RE2_CHARACTER_TWEEN_SLOT + slot;
@@ -29633,7 +29651,7 @@ const RE2_DEFAULT_WEAPONS: [u8; 2] = [0x02, 0x03];
 /// pack has no RE2 player, as an RE1 pack doesn't.
 fn load_re2_player_assets(pack: &Pack, character: u8) -> Option<PlayerAssets> {
     let weapon = RE2_DEFAULT_WEAPONS[usize::from(character & 1)];
-    load_re2_player_with(pack, character, weapon, character & 1)
+    load_re2_player_with(pack, (character, false), weapon, character & 1)
 }
 
 /// The disc whose `pl0\` or `pl1\` player files `Player_set` and
@@ -29680,15 +29698,25 @@ fn re2_player_files(
 }
 
 /// RE2's character `character` holding `weapon`, from disc `disc`'s files
-/// ([`re2_player_files`]).
-fn load_re2_player_with(pack: &Pack, character: u8, weapon: u8, disc: u8) -> Option<PlayerAssets> {
+/// ([`re2_player_files`]). `bloodied` has their part 0 on the third page of the
+/// texture, the shirt Leon is shot in (`Player_set`'s `Texture_Move`).
+fn load_re2_player_with(
+    pack: &Pack,
+    (character, bloodied): (u8, bool),
+    weapon: u8,
+    disc: u8,
+) -> Option<PlayerAssets> {
     let (pld_bytes, plw_bytes) = re2_player_files(pack, character, weapon, disc)?;
     let banks = crate::emd2::parse_pld(&pld_bytes).and_then(|pld| {
         let plw = crate::emd2::parse_plw(&plw_bytes)?;
         let parts = plw.mesh.objects.len().saturating_sub(1);
-        crate::emd2::player_banks(&pld, &plw)
-            .map(|(emd, emw)| (emd, emw, parts))
-            .context("the weapon has no locomotion clips")
+        let (mut emd, emw) =
+            crate::emd2::player_banks(&pld, &plw).context("the weapon has no locomotion clips")?;
+        if bloodied && let Some(body) = emd.mesh.objects.first_mut() {
+            body.texture_move(2, &emd.texture)
+                .map_err(anyhow::Error::msg)?;
+        }
+        Ok((emd, emw, parts))
     });
     match banks {
         Ok((emd, emw, parts)) => Some(PlayerAssets {
@@ -29698,6 +29726,7 @@ fn load_re2_player_with(pack: &Pack, character: u8, weapon: u8, disc: u8) -> Opt
             weapons: std::collections::HashMap::new(),
             re2_weapon: Some(weapon),
             re2_character: character,
+            re2_bloodied: bloodied,
         }),
         Err(err) => {
             crate::warning!("warning: invalid RE2 player {character}: {err:#}");
@@ -29770,6 +29799,7 @@ fn load_character_assets(pack: &Pack, character: u8) -> Option<PlayerAssets> {
         weapons,
         re2_weapon: None,
         re2_character: character,
+        re2_bloodied: false,
         re2_weapon_parts: 0,
     })
 }
@@ -40628,7 +40658,7 @@ proc main_00 { evt_end(0); }",
             return;
         };
         let pack = Pack::open(Path::new(&path)).unwrap();
-        let assets = load_re2_player_with(&pack, 0xE, 3, 0).expect("Ada's pld and plw");
+        let assets = load_re2_player_with(&pack, (0xE, false), 3, 0).expect("Ada's pld and plw");
         assert_eq!(assets.re2_character, 0xE);
         assert_eq!(assets.re2_weapon, Some(3));
         assert!(!assets.emd.clips.is_empty(), "the pld's own bank");
@@ -47096,6 +47126,7 @@ return M
             weapons: std::collections::HashMap::new(),
             re2_weapon: None,
             re2_character: 0,
+            re2_bloodied: false,
             re2_weapon_parts: 0,
         }
     }
@@ -57635,6 +57666,10 @@ end
         let columns = |mirror: Option<(u8, [i16; 2])>, pl_id: u8, part: usize, script_cut: u8| {
             let mut player_state = player::spawn(id, &room);
             player_state.pos = [-600, 0, 1500];
+            if part == 15 {
+                // The pendant hangs this far above her feet.
+                player_state.pos[1] = 0x28E;
+            }
             let mut assets = synthetic_player_assets();
             assets.emd = synthetic_npc_model();
             assets.emd.skeleton = Skeleton {
@@ -57642,7 +57677,7 @@ end
                 children: vec![Vec::new(); 15],
             };
             assets.emd.keyframes[0].rotations = vec![[0; 3]; 15];
-            assets.emd.mesh.objects = vec![crate::model::TmdObject::default(); 15];
+            assets.emd.mesh.objects = vec![crate::model::TmdObject::default(); 16];
             assets.emd.mesh.objects[part] = shape.clone();
             let mut game = game::GameState::new(id, &room);
             game.is_re2_room = true;
@@ -57698,6 +57733,9 @@ end
             // The other cut's camera has the player further to the left.
             assert_ne!(columns(glass, pl_id, part, 1), reflected);
         }
+        // Ada's pendant is a part past her skeleton; Leon has none.
+        assert!(!columns(None, ADA, 15, 0).is_empty());
+        assert!(columns(None, 0, 15, 0).is_empty());
     }
 
     /// A weapon's own parts draw where they hang: the launcher's barrel on the

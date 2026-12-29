@@ -385,6 +385,9 @@ pub struct Re2State {
     /// Ada 0xE, Sherry 0xF. [`crate::state::RoomId::player_flag`] stays the
     /// scenario's, which picks the RDT and the room's sound folder.
     pub pl_id: u8,
+    /// The player wears the shirt Leon is shot in
+    /// ([`crate::game::pl_change2::dress`]).
+    pub bloodied: bool,
     /// What `St_chenge_pl` and `Set_room` keep of the scenario's character
     /// while Ada or Sherry plays ([`crate::game::pl_change2`]).
     pub pl_stash: PlStash,
@@ -1285,6 +1288,7 @@ impl Default for Re2State {
     fn default() -> Self {
         Self {
             room_enemy: 0,
+            bloodied: false,
             vine_hits: 0,
             banks: {
                 let mut banks = [[0; 8]; BANKS];

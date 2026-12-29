@@ -2000,17 +2000,18 @@ pub fn init_for_draw(
 pub(crate) const MARVIN: u8 = 0x4A;
 
 /// Ada's ids, which `Spl_Init`'s table (`0x53cbc8`) gives `Spl_in41`.
-const ADA_IDS: [u8; 2] = [0x41, 0x43];
+pub(crate) const ADA_IDS: [u8; 2] = [0x41, 0x43];
 
 /// Ada's right hand and the part that holds its other mesh, which
 /// `Spl_in41` swaps (`Type`'s `0x800`).
 const ADA_HAND: usize = 11;
 const ADA_SPARE_HAND: usize = 15;
 
-/// Ada's part 16, which `Spl_in41` puts on only with scenario flag 80
-/// (`fg_scenario`'s `0x50`), hung from part 0 at (0x42, -0x28e, 0).
-const ADA_PART_16: usize = 16;
-const ADA_PART_16_FLAG: u8 = 0x50;
+/// Ada's pendant, which `Spl_in41` puts on only with scenario flag 80
+/// (`fg_scenario`'s `0x50`), hung from part 0
+/// ([`crate::hair2::hang_pendant`]).
+pub(crate) const ADA_PENDANT: usize = 16;
+const ADA_PENDANT_FLAG: u8 = 0x50;
 
 /// `Spl_in41` (`0x4efc70`), after `Spl_Init`'s bits: the partner (`Type`'s
 /// `0x400`) takes `0x800`, and `0x800` swaps the hand's meshes with the spare
@@ -2019,9 +2020,7 @@ const ADA_PART_16_FLAG: u8 = 0x50;
 /// partner's words are `Spl_in45`'s, and its partner gets `Spl_Auto`'s
 /// routine whatever `Type`'s `0x4000` chose.
 ///
-/// Not ported: part 16's hanging from part 0 (the port's parts keep the
-/// model's tree, so with flag 80 its mesh isn't drawn), and part 0's `Be_flg`
-/// `0x4000`. Its `Aida_before`, `Aida_Jh_move` (`0x4b4680`), is the draw's
+/// Not ported: part 0's `Be_flg` `0x4000`. Its `Aida_before`, `Aida_Jh_move` (`0x4b4680`), is the draw's
 /// ([`crate::joint_skin`]).
 fn spl_in41(character: &mut Character, flag_80: bool) {
     if character.kind & 0x400 != 0 {
@@ -2029,9 +2028,9 @@ fn spl_in41(character: &mut Character, flag_80: bool) {
     }
     character.work.hidden_parts |= 1 << ADA_SPARE_HAND;
     if flag_80 {
-        character.work.hidden_parts &= !(1 << ADA_PART_16);
+        character.work.hidden_parts &= !(1 << ADA_PENDANT);
     } else {
-        character.work.hidden_parts |= 1 << ADA_PART_16;
+        character.work.hidden_parts |= 1 << ADA_PENDANT;
     }
     swap_ada_hand(character);
     character.kind |= 0x80;
@@ -2335,6 +2334,10 @@ pub fn joint_meshes(character: &Character, joints: usize, meshes: usize) -> Opti
         }
         let mut joint_meshes: Vec<usize> = (0..joints).collect();
         joint_meshes[ADA_HAND] = ADA_SPARE_HAND;
+        // Before her pendant the spare part has a place in the list too.
+        if let Some(spare) = joint_meshes.get_mut(ADA_SPARE_HAND) {
+            *spare = ADA_HAND;
+        }
         return Some(joint_meshes);
     }
     if matches!(character.model, IRONS | IRONS_CUT | 0x47 | 0x49) {
@@ -2799,7 +2802,7 @@ fn spl(game: &mut GameState, character: &mut Character, tick: &Tick<'_>) -> Opti
             }
         }
         if ada {
-            spl_in41(character, game.re2.flag(3, ADA_PART_16_FLAG));
+            spl_in41(character, game.re2.flag(3, ADA_PENDANT_FLAG));
         }
         let partner = partner && (sherry || ada) && character.partner.is_some();
         player2::spl_init(
@@ -9132,19 +9135,24 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn adas_part_16_is_on_only_with_scenario_flag_80() {
+    fn adas_pendant_is_on_only_with_scenario_flag_80() {
         let hidden = |flag: bool| {
             let mut game = GameState::default();
             if flag {
-                game.re2.set_flag(3, ADA_PART_16_FLAG, 1);
+                game.re2.set_flag(3, ADA_PENDANT_FLAG, 1);
             }
             let mut character = ada(0x0800);
             let tick = spl_tick(&RoomState::default(), &Default::default());
             spl(&mut game, &mut character, &tick);
-            character.work.hidden_parts & 1 << ADA_PART_16 != 0
+            character.work.hidden_parts & 1 << ADA_PENDANT != 0
         };
         assert!(hidden(false));
         assert!(!hidden(true));
+        // With it there the spare hand is in the list of meshes too.
+        let mut armed = ada(0);
+        armed.arms.swapped = true;
+        let meshes = joint_meshes(&armed, 17, 17).unwrap();
+        assert_eq!((meshes[11], meshes[15], meshes[16]), (15, 11, 16));
     }
 
     #[test]
