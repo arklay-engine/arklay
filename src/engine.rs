@@ -4200,6 +4200,9 @@ impl GameSession {
         self.swap_cbuff();
         self.draw_re2_line(pack);
         if start_box {
+            // The opening held `fg_stop` up to here, so the page's first tick
+            // has no `Key_trg` ([`Self::status_input`]).
+            self.game.re2.key_was_stopped = true;
             self.game.start_re2_box();
             if self.menu.is_some()
                 && let Some(outcome) = self.game.start_re2_script_map()
@@ -4530,6 +4533,14 @@ impl GameSession {
         }
         self.game.re2.films = self.films;
         self.buffer_half ^= 1;
+        if self
+            .cutscene_skip
+            .is_some_and(|skip| skip.phase != CutsceneSkipPhase::FadeIn)
+        {
+            // The skip's neutral pad has no new press either: the
+            // fast-forward would count one again on each of its ticks.
+            self.game.pad_repeat.trigger = 0;
+        }
         if self
             .cutscene_skip
             .is_some_and(|skip| skip.phase == CutsceneSkipPhase::FastForward)
@@ -7152,7 +7163,7 @@ impl GameSession {
         let input = game::status2::key_map::KeyMapInput {
             up: input.up,
             down: input.down,
-            close: ui.start || ui.cancel || ui.map,
+            close: ui.start || (ui.cancel || ui.map) && !self.game.re2.presses_lost(),
         };
         let Some(outcome) = self.game.tick_re2_key_map(input) else {
             return;
@@ -7169,7 +7180,7 @@ impl GameSession {
     fn tick_re2_script_map(&mut self, pack: &Pack, ui: UiInput) {
         // `0x4FBE50`: START, the cancel key or the map key (`Key_trg &
         // 0x6000`).
-        let close = ui.start || ui.cancel || ui.map;
+        let close = ui.start || (ui.cancel || ui.map) && !self.game.re2.presses_lost();
         let Some(outcome) = self.game.tick_re2_script_map(close) else {
             return;
         };
@@ -9864,18 +9875,21 @@ impl GameSession {
 
     /// What the status pages read of this tick's pad: the four directions
     /// gated on `Pad_set`'s repeat flag, the edges for decide, cancel and
-    /// START, and the raw pad.
+    /// START, and the raw pad. Decide and cancel are `Key_trg`'s, which has
+    /// none on the first tick after a stop, a page's first with its opening's;
+    /// START is the raw pad's.
     fn status_input(&self, ui: UiInput) -> game::status2::Input {
         use game::pad_repeat as pad;
         let repeat = &self.game.pad_repeat;
+        let lost = self.game.re2.presses_lost();
         game::status2::Input {
             up: repeat.gated(pad::UP),
             down: repeat.gated(pad::DOWN),
             left: repeat.gated(pad::LEFT),
             right: repeat.gated(pad::RIGHT),
-            confirm: ui.confirm,
-            cancel: ui.cancel,
-            start: ui.start && !ui.cancel,
+            confirm: ui.confirm && !lost,
+            cancel: ui.cancel && !lost,
+            start: ui.start && (lost || !ui.cancel),
             page_up: repeat.gated(pad::LOCK),
             page_down: repeat.gated(pad::AIM),
             held: repeat.raw,
@@ -63234,6 +63248,92 @@ proc main_00 { evt_end(0); }",
         session.game.re2.set_flag(4, 152, 1);
         session.finish_authoring(baseline, false);
         assert_eq!(session.loaded.room.zones[1].cam_to, 2, "not swapped");
+    }
+
+    /// A page's first tick is the first after its opening's stop, on which
+    /// `Pad_set` raises no `Key_trg`: a decide or a cancel pressed on it is
+    /// lost, on the item box's page, START's screen and the map key's map.
+    /// The next tick's isn't.
+    #[test]
+    fn re2_a_status_pages_first_tick_loses_its_presses() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let open = |ask: &dyn Fn(&mut GameSession)| {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.game.message_flags |= START_MESSAGE_BITS;
+            ask(&mut session);
+            for _ in 0..RE2_BOX_START + 2 {
+                if session.re2_status_open != Some(RE2_BOX_START) {
+                    re2_tick(&mut session, &pack, UiInput::default());
+                }
+            }
+            assert_eq!(session.re2_status_open, Some(RE2_BOX_START));
+            session
+        };
+        let start = |session: &mut GameSession| {
+            let press = UiInput {
+                start: true,
+                any: true,
+                ..UiInput::default()
+            };
+            re2_tick(session, &pack, press);
+        };
+        let map = |session: &mut GameSession| re2_open_key_map(session, &pack, false);
+        let item_box = |session: &mut GameSession| session.game.re2_box_open = true;
+        let cancel = UiInput {
+            cancel: true,
+            any: true,
+            ..UiInput::default()
+        };
+        let confirm = UiInput {
+            confirm: true,
+            any: true,
+            ..UiInput::default()
+        };
+        let page = |session: &GameSession| session.game.re2_items.unwrap().page;
+        let mut session = open(&start);
+        re2_tick(&mut session, &pack, cancel);
+        assert_eq!(page(&session), game::status2::PAGE_ITEMS, "lost");
+        re2_tick(&mut session, &pack, cancel);
+        assert_eq!(page(&session), game::status2::PAGE_TABS, "taken");
+        for ask in [&map as &dyn Fn(&mut GameSession), &item_box] {
+            let mut session = open(ask);
+            re2_tick(&mut session, &pack, cancel);
+            assert_eq!(session.re2_status_close, None, "lost");
+            re2_tick(&mut session, &pack, cancel);
+            assert_eq!(session.re2_status_close, Some(0), "taken");
+        }
+        let sub = |session: &GameSession| session.game.re2_box.unwrap().sub;
+        let mut session = open(&item_box);
+        re2_tick(&mut session, &pack, confirm);
+        assert_eq!(sub(&session), game::itembox2::SUB_INVENTORY, "lost");
+        re2_tick(&mut session, &pack, confirm);
+        assert_eq!(sub(&session), game::itembox2::SUB_BOX, "taken");
+    }
+
+    /// A cutscene skip's neutral pad has no new press in the raw pad's word
+    /// either, on the fade out or on any tick of the fast-forward.
+    #[test]
+    fn re2_a_cutscene_skips_pad_has_no_new_press() {
+        let dir = TempDir::new();
+        let (pack, a, _) = debug_menu_pack(&dir);
+        let start = UiInput {
+            start: true,
+            ..UiInput::default()
+        };
+        let trigger = |phase: CutsceneSkipPhase| {
+            let mut session = GameSession::from_room(&pack, a, Path::new("saves")).unwrap();
+            session.game.is_re2_room = true;
+            session.cutscene_skip = Some(CutsceneSkip { phase, ticks: 0 });
+            session
+                .tick(&pack, start, player::Input::default(), false)
+                .unwrap();
+            session.game.pad_repeat.trigger
+        };
+        assert_eq!(trigger(CutsceneSkipPhase::FadeOut), 0);
+        assert_eq!(trigger(CutsceneSkipPhase::FastForward), 0);
+        assert_eq!(trigger(CutsceneSkipPhase::FadeIn), 0x800);
     }
 
     /// The skip's fast-forward ends each of its ticks with `Swap_Cbuff`: a

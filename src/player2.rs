@@ -453,8 +453,9 @@ pub struct Work {
     /// `Pl_Em_die`) raise it and leave it to the next routine's case 0, so it
     /// outlasts each by a tick. The pick-up (`pl_mv_06`), the stairs
     /// (`pl_mv_07`) and the climb (`pl_mv_08`) raise it on their first tick and
-    /// drop it themselves on their last. While it is up START doesn't open the
-    /// status screen (`Game_loop`, `0x4C02C7`).
+    /// drop it themselves on their last; the climb that hands over to the jump
+    /// down (`pl_mv_09`) leaves that to it. While it is up START doesn't open
+    /// the status screen (`Game_loop`, `0x4C02C7`).
     pub holds_game: bool,
     /// `Water` (`+0x10c`): the level of the water the player stands in, or 0.
     /// `Sce_at` clears it each tick after `Player_move` and a water area
@@ -2136,11 +2137,15 @@ impl Work {
             || (self.routine[0] == MODE_MOVE && self.routine[1] == MOVE_0B)
     }
 
-    /// The routines that raise `fg_status`'s `0x40` and drop it themselves on
-    /// their last tick ([`Work::holds_game`]).
+    /// The routines that hold `fg_status`'s `0x40` and drop it themselves on
+    /// their last tick ([`Work::holds_game`]). The jump down doesn't raise it:
+    /// the climb, the one routine that leads to it, has.
     fn holds_game_in_routine(&self) -> bool {
         self.routine[0] == MODE_MOVE
-            && matches!(self.routine[1], MOVE_ITEM | MOVE_STAIRS | MOVE_CLIMB)
+            && matches!(
+                self.routine[1],
+                MOVE_ITEM | MOVE_STAIRS | MOVE_CLIMB | MOVE_JUMP_DOWN
+            )
     }
 
     /// On the stairs or jumping down off a box the collision tail runs
@@ -18072,10 +18077,12 @@ mod tests {
     }
 
     #[test]
-    fn the_stairs_hold_the_game_only_while_they_run() {
+    fn the_stairs_and_the_jump_down_hold_the_game_only_while_they_run() {
         let mut setup = Setup::new(0);
-        setup.work.routine = [MODE_MOVE, MOVE_STAIRS, 1, 0];
-        assert!(setup.work.holds_game_in_routine() && !setup.work.holds_game_now());
+        for routine in [MOVE_STAIRS, MOVE_CLIMB, MOVE_JUMP_DOWN] {
+            setup.work.routine = [MODE_MOVE, routine, 1, 0];
+            assert!(setup.work.holds_game_in_routine() && !setup.work.holds_game_now());
+        }
         // Their last tick drops it itself, so a tick that ends idle is free
         // whatever it started in.
         setup.work.routine = [MODE_MOVE, MOVE_IDLE, 0, 0];
