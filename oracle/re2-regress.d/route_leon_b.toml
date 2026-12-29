@@ -1,0 +1,31 @@
+# Leon's scenario B in one run, from the title: Claire A's save loaded, the prologue skipped, and the game from room 104 to the results, with no warp and no flag of its own
+# (oracle/re2.md, "Leon B in one run"). Its trace is over 300 MB: the run is played where the reference is.
+[[run]]
+name = "route_leon_b"
+ui = "title"
+offset = 189
+ticks = 164575
+# the tick after `Game_loop`'s first (1646), as `prologue_leon_b_play`'s
+compare_from = 1647
+setup_script = "route_leon_b.lua"
+input = "route_leon_b.txt"
+input_shift = 189
+input_drop_early = true
+saves_from = "result_claire_a_route"
+voice_from_ref = true
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,pneck,inv,snd,bgm,xavol,em,emspd,es,esspd,msg,hk,tw,scene,fl,om*,zm*,zp,zd,fgscn,fgstat,fgitem,fgitem2,fgroom,fgcom,fgkey,pc,movie,esp,spe,fguse,scv,atsce,res,pl,spl,spc,rfade"
+requires = ["res[3] == 7"]
+expect = "match"
+# drawn from before 601's lift scene (149918), which leaves work to the draw that `--rush` skips
+record = "--rush 149800 --voice-ticks route_leon_b_voice.txt"
+ignore = [
+    # 30B, while the player is Ada: Leon's wall turn, its count and the wait (`+0x220`, `+0x224`, `+0x22A`), which nothing sets there: they
+    # keep one value from his placing to the end of the visit, where arklay has 0 (as Claire's in 307, `route_claire_a_game`)
+    [48473, 50421, "spl[5,6,7]"],
+    # 508, as in `route_leon_a`: two zombies' `Dest` as their works' memory held it, Ada's last word (`esspd`), and her first follow point, the
+    # player's own place for one tick, where arklay has the point beside him
+    [106969, 106972, "zd"], [106969, 107031, "esspd"], [106969, "spl[1,2,4,10,11]"],
+    # 60B on the second visit, as in `route_leon_a`: the vines' `Dest`, turn and `L_spl` (oracle/re2-deviations.md, "Plants")
+    [133672, 133923, "zd"], [133672, 133923, "spe"], [133672, 133673, "zm3[4]"], [133672, 133673, "zm4[4]"], [133672, 133673, "zm5[4]"],
+    [133672, 133673, "zm6[4]"], [133672, 133673, "zm7[4]"], [133672, 133673, "zm8[4]"],
+]
