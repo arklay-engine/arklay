@@ -1,0 +1,14 @@
+# A press on the first tick a status screen reads the pad is lost (`Pad_set`, `0x4D0F30`: the first after a stop):
+# the cancel and decide keys on START's screen, the cancel and map keys on the map. On the next tick they work.
+[[run]]
+name = "first_press_201"
+room = "201"
+setup_script = "map_key_201.lua"
+input = "first_press_201.txt"
+input_shift = 344
+input_drop_early = true
+ticks = 1060
+fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,ip,ib,mapfg,map,prep,fgstat"
+frames = [400, 401]
+expect = "match"
+record = "--no-enemies --warp 201:-14471:0:-24100:1024 --life 200 --flag 33:2 --flag 33:3 --flag 33:4 --flag 35:3 --flag 35:4"
