@@ -604,16 +604,21 @@ pub fn pl_bow(game: &mut GameState, sca: Option<&crate::state::Sca>) {
                     character.zombie = Some(zombie);
                 }
             }
-            crate::bow2::Call::Stuck { slot, part, yaw } => {
-                if let Some(zombie) = re2
-                    .characters
-                    .0
-                    .get_mut(slot)
-                    .and_then(Option::as_mut)
-                    .and_then(|character| character.zombie.as_mut())
+            crate::bow2::Call::Stuck {
+                slot,
+                part,
+                yaw,
+                step,
+            } => {
+                if let Some(character) = re2.characters.0.get_mut(slot).and_then(Option::as_mut)
+                    && let Some(zombie) = &mut character.zombie
                 {
                     zombie.bolt_part = part;
                     zombie.bolt_yaw = yaw;
+                    // Its `Spd` too, if it is a crow, which the shot throws.
+                    if character.id == crate::zombie2::CROW_ID {
+                        character.work.spd = step;
+                    }
                 }
             }
         }
@@ -4974,6 +4979,48 @@ pub(crate) mod tests {
         };
         assert_eq!(hung(0), 750);
         assert_eq!(hung(0x40), 50);
+    }
+
+    /// `pl_bow`'s hit gives a crow the step the bolt came by, 800 long, as its
+    /// speed: `FUN_00461ff0` has it fall on by half of that. No other body has it.
+    #[test]
+    fn a_bolt_carries_the_crow_it_kills() {
+        use crate::zombie2::{CROW_ID, DOG_ID};
+        let hit = |id: u8| {
+            let from = player2::Matrix {
+                m: player2::rot_matrix([0, 0x180, 0x380]),
+                t: [100, -2000, 300],
+            };
+            let mut game = GameState::default();
+            game.equipped_weapon_id = crate::bow2::BOW;
+            pl_bow(&mut game, None);
+            let quiver = game.re2.player.quiver.as_mut().unwrap();
+            quiver.bolts[0].state = 1;
+            quiver.bolts[0].world = from;
+            let there = from.comp(&player2::Matrix {
+                m: player2::rot_matrix([0; 3]),
+                t: [0, 800, 0],
+            });
+            let to = there.t;
+            let mut body = drawn_body(id, crate::bow2::aim_parts(id)[0], there);
+            body.be_flg = 1;
+            body.body.pos = to;
+            body.work.spd = [1, 2, 3];
+            let zombie = body.zombie.as_mut().unwrap();
+            (zombie.life, zombie.atd.at_h) = (10, 1000);
+            zombie.atd.at = to;
+            game.re2.characters.0 = vec![Some(Box::new(body))];
+            pl_bow(&mut game, None);
+            let quiver = game.re2.player.quiver.as_ref().unwrap();
+            assert_eq!((quiver.bolts[0].state, quiver.bolts[0].world.t), (5, to));
+            let body = game.re2.characters.0[0].as_deref().unwrap();
+            let step: [_; 3] = std::array::from_fn(|axis| (to[axis] - from.t[axis]) as i16);
+            (body.work.spd, step)
+        };
+        let (spd, step) = hit(CROW_ID);
+        assert_eq!(spd, step);
+        assert!(step[0] != 0 && step[2] != 0, "{step:?}");
+        assert_eq!(hit(DOG_ID).0, [1, 2, 3]);
     }
 
     /// `Player_move` calls `pl_bow` last, so the move's own effects (its rings
