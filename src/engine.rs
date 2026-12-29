@@ -28364,7 +28364,8 @@ fn render_frame_on(
         );
         // `Joint_trans2`: out of the cut's view, only the parts with
         // `Be_flg`'s `0x9000` still go to `ko_joint_trans2`: the ones
-        // `Parts_down` has, and the ones that go by their own place.
+        // `Parts_down` has, the ones lit from their own place and the ones
+        // that go by it.
         let [at_x, _, at_z] = character.body.pos;
         let in_view = debug_view::unculled()
             || (character.be_flg & 0x80000 == 0 && room.in_cut_view(at_x, at_z).unwrap_or(true));

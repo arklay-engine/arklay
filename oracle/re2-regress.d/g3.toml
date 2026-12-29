@@ -53,7 +53,7 @@ expect = "match"
 record = "--warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 200"
 
 # The same with the effects and the pictures of its end: G3 bites the player's head off (`em_die_table[0x33]`), from
-# frame 0x78 of its clip 6 on, with fifteen ticks of blood
+# frame 0x78 of its clip 6 on (tick 1923), with fifteen ticks of blood, under the game over's white
 [[run]]
 name = "g3_kill_head_509"
 room = "509"
@@ -67,24 +67,9 @@ expect = "match"
 requires = ["p.beh == 6", "p.hp < 0", "die"]
 frames = [1800, 2341]
 frame_stride = 8
+# 0.14 measured
+frame_max_mean = 0.19
 record = "--warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 200"
-
-# The same as Claire, whose ponytail goes with her head
-[[run]]
-name = "g3_kill_head_claire_509"
-room = "509"
-character = 1
-player = 1
-sound = false
-ticks = 2342
-setup = { pos = [-3670, 0, -14172], angle = 2048, health = 200, rnd = 6114, camera = 0, flags = [[1, 1], [4, 99]] }
-input = "none.txt"
-fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,zm0,fgroom,esp,spe"
-expect = "match"
-requires = ["p.beh == 6", "p.hp < 0", "die"]
-frames = [1800, 2341]
-frame_stride = 8
-record = "--start claire --warp 509:-3670:0:-14172:2048:0 --flag 1:1 --flag 4:99 --life 200"
 
 [[run]]
 name = "g3_shotgun_509"

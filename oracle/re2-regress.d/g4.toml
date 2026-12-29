@@ -95,6 +95,8 @@ expect = "match"
 requires = ["zm0.r1 == 2", "p.beh == 6", "p.hp < 0", "die"]
 frames = [344, 1439]
 frame_stride = 8
+# 0.08 measured
+frame_max_mean = 0.13
 record = "--start claire --warp 617:-9240:0:-6360:3049:7 --life 10"
 
 # G4 in room 617: as g4_scene_617, then the player aims and fires the magnum every 20 ticks from the fight's start.

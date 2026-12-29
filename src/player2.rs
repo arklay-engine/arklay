@@ -18573,8 +18573,8 @@ mod tests {
         for (id, hidden) in [(0, 1 << 8), (1, 1 << 8 | 0xF << 15)] {
             let mut setup = Setup::new(3);
             setup.id = id;
-            for frame in 2..4 {
-                setup.clips[6].frames[frame].flags |= FRAME_BITTEN;
+            for frame in &mut setup.clips[6].frames[2..4] {
+                frame.flags |= FRAME_BITTEN;
             }
             setup.work.routine = [MODE_HELD_DIE, 0, 0, 0];
             let mut head = [None; 9];
