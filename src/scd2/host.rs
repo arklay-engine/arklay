@@ -8213,6 +8213,9 @@ mod tests {
             (4, 0x0B, 2, PacketMix::Weighted),
             (2, 0x16, 1, PacketMix::KnockOut),
             (2, 0x0B, 0, PacketMix::Weighted),
+            // Extreme Battle's copies.
+            (13, 0x0B, 1, PacketMix::KnockOut),
+            (11, 0x16, 0, PacketMix::KnockOut),
             (7, 0x03, 0, PacketMix::Weighted),
             (7, 0x03, 3, PacketMix::Weighted),
         ] {
@@ -8228,6 +8231,18 @@ mod tests {
                 vec![CutEdit::BlendObject { slot, mix }],
                 "{stage:X}{room:02X} {slot}"
             );
+        }
+        // Water has no second draw, and an object without attribute 2 no blend.
+        for (id, attr, mix) in [(1, 2, Some(PacketMix::SourceColour)), (0, 0, None)] {
+            let mut game = GameState::default();
+            (game.id.stage, game.id.room) = (4, 0x0B);
+            game.objects = crate::objects::ObjectTable::new(5);
+            let call = [0, id, 0, 0, 0, 0, 0, 0, attr, 0, 0, 0, 0, 0, 0];
+            exec(&mut game, "obj_model_set", &call);
+            let edits: Vec<_> = (mix.into_iter())
+                .map(|mix| CutEdit::BlendObject { slot: 0, mix })
+                .collect();
+            assert_eq!(game.re2.pending_cuts, edits, "{id} {attr}");
         }
     }
 

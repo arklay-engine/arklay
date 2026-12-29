@@ -12934,8 +12934,15 @@ mod tests {
         );
 
         // RE 2 goes by the object, not the texels: only one with the
-        // knock-out has its opaque texel painted back.
+        // knock-out has its opaque texel painted back, a row with more STP
+        // texels than others (which RE 1 gives no twin) included.
         texture.stp[2] = true;
+        let mostly = Texture8 {
+            height: 2,
+            indices: vec![1, 1, 2, 2, 2, 2],
+            ..texture.clone()
+        };
+        assert!(texture.has_knockout_twin(0) && !mostly.has_knockout_twin(0));
         for (mix, first) in [(PacketMix::Weighted, 178), (PacketMix::KnockOut, 255)] {
             let object = Triangle {
                 view_depth: true,
@@ -12944,7 +12951,7 @@ mod tests {
             };
             let mut framebuffer = Framebuffer::new();
             framebuffer.blit(&solid_image(320, 240, [100, 100, 100, 255]));
-            rasterize_alone(&mut framebuffer, &texture, &object);
+            rasterize_alone(&mut framebuffer, &mostly, &object);
             let pixel = |x| framebuffer_pixel(&framebuffer, x, 11);
             assert_eq!(pixel(11), [first, first, first, 255], "{mix:?}");
             assert_eq!(pixel(17), [178, 178, 178, 255], "{mix:?}");
