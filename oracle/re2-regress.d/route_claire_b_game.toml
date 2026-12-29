@@ -34,18 +34,9 @@ ignore = [
     # 307, while the player is Sherry: Claire's wall turn, its count and the touch count (`+0x220`, `+0x224`, `+0x223`), as Leon's in
     # `route_leon_a`: they keep the memory's from her placing to the end of the visit, where arklay has 0
     [56797, 58382, "spl[5,6,7]"],
-    # 20C from 20D: the stop of the main counts from 14 in the original and from 15 in arklay (#1414)
-    [74555, 74563, "bgm"],
     # 309: G's first form's `Dest` in its scene, before its first move, which nothing reads: the original keeps what the slot held before,
     # and arklay writes the player's place on its first tick (#256)
     [90975, 91748, "zd"],
     # 60B on the second visit: two vines' turn until their first move, and the vines' `L_spl`, as in `route_leon_a`
     [147249, 147250, "zm3"], [147249, 147250, "zm4"], [147249, 147500, "spe"],
-    # 704, after G's fifth form dies: the blood off a body of his that stands off the map at (-32000, -32000), as its clip changes. The
-    # places its parts have there differ, and no camera sees them
-    [175348, 175363, "esp0"], [175348, 175363, "esp1"], [175348, 175363, "esp2"],
-    [175348, 175363, "esp3"], [175348, 175363, "esp4"], [175348, 175363, "esp5"],
-    [175349, 175363, "esp57"], [175349, 175363, "esp58"], [175349, 175363, "esp59"],
-    # the results' clear time: 1:30:50 in the original, 1:30:51 in arklay. Not explained yet (#724)
-    [175981, 176997, "res[12,13]"],
 ]

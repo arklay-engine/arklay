@@ -3,6 +3,9 @@
 -- values the reference shows. A slot's values go to its visits in order, so those arklay works out itself are here too
 -- where a later visit's follows them.
 local api = ...
+-- The play clock as the title hands over: its count to the next second runs on from the original's boot, and arklay starts
+-- at the title. `Title_game_init`'s last step then sets the seconds to 0.
+api:set_re2_play_clock(32, 5)
 -- `Dest`.
 api:set_re2_enemy_dest("105:2", 4964, 16383)
 api:set_re2_enemy_dest("211:2", 4173, 30784)
