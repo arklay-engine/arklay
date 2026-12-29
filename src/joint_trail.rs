@@ -315,6 +315,7 @@ mod tests {
 
     fn source() -> TmdObject {
         TmdObject {
+            eighths: Vec::new(),
             vertices: vec![
                 [160, 320, -160],
                 [16, 0, 0],

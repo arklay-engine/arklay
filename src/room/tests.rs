@@ -945,13 +945,38 @@ fn an_re2_rooms_extra_mode_bank_survives_the_xml() {
 fn an_re2_objects_texels_are_eight_times_the_level_plus_seven() {
     // Entry `i` of the CLUT is BGR555 `i`.
     let tim = crate::emd2::tests::tim(4, 1, 1, |x, _| x as u8);
-    let object = source::re2_object(0, &tim, &crate::emd2::tests::md1()).unwrap();
+    let id = RoomId::parse("1000").unwrap();
+    let object = source::re2_object(id, 0, &tim, &crate::emd2::tests::md1()).unwrap();
     assert_eq!(object.texture.palette(0, 0), [0, 0, 0, 255]);
     assert_eq!(object.texture.palette(0, 1), [15, 0, 0, 255]);
     assert_eq!(object.texture.palette(0, 0x21), [15, 15, 0, 255]);
     assert_eq!(object.texture.palette(0, 0x1F), [255, 0, 0, 255]);
     let character = crate::tim::decode_8bpp(&tim).unwrap();
     assert_eq!(character.palette(0, 1), [8, 0, 0, 255]);
+}
+
+/// `ObjTexture_set_tmd` splits one object of room 201's and one of 30C's.
+#[test]
+fn two_re2_rooms_have_an_object_split() {
+    let tim = crate::emd2::tests::tim(4, 1, 1, |x, _| x as u8);
+    let md1 = crate::emd2::tests::md1();
+    let prims = |room: &str, slot| {
+        let id = RoomId::parse(room).unwrap();
+        let object = source::re2_object(id, slot, &tim, &md1).unwrap();
+        object.model.objects[0].prims.len()
+    };
+    let whole = prims("1000", 0);
+    for (room, slot, split) in [
+        ("2010", 0, true),
+        ("2011", 0, true),
+        ("2010", 1, false),
+        ("2020", 0, false),
+        ("30C0", 1, true),
+        ("30C0", 0, false),
+    ] {
+        let times = if split { 8 } else { 1 };
+        assert_eq!(prims(room, slot), whole * times, "{room} {slot}");
+    }
 }
 
 /// Rooms 30D0 and 6120 count object slots past their last model: the XML

@@ -848,6 +848,7 @@ fn parse_part(data: &[u8], part: usize) -> Result<TmdObject> {
         }
     }
     Ok(TmdObject {
+        eighths: Vec::new(),
         vertices,
         normals,
         prims,

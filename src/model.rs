@@ -78,6 +78,10 @@ pub enum PacketMix {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct TmdObject {
     pub vertices: Vec<[i16; 3]>,
+    /// How far each vertex is past its whole units, in eighths: 0 to 7 an
+    /// axis, and 0 for the vertices past the list's end. Only
+    /// [`TmdObject::split_triangles`] makes any.
+    pub eighths: Vec<[u8; 3]>,
     pub normals: Vec<[i16; 3]>,
     pub prims: Vec<TmdPrim>,
     /// The size it is drawn at.
@@ -110,7 +114,124 @@ impl DrawSize {
     }
 }
 
+/// `BYTE_00522124`: how many times `ObjTexture_create_handle` halves a
+/// triangle, and each of its halves.
+const SPLITS: u32 = 3;
+
 impl TmdObject {
+    /// Vertex `index` with its fraction of a unit.
+    pub fn vertex(&self, index: usize) -> Option<[f64; 3]> {
+        let whole = self.vertices.get(index)?;
+        let eighths = self.eighths.get(index).copied().unwrap_or_default();
+        Some(std::array::from_fn(|axis| {
+            f64::from(whole[axis]) + f64::from(eighths[axis]) / 8.0
+        }))
+    }
+
+    /// `ObjTexture_create_handle` (`0x433400`): the object with every
+    /// triangle cut in eight, as RE 2 draws the parts of its doors that ask
+    /// for it, and two rooms' objects.
+    ///
+    /// `0x432F80` cuts a triangle at the middle of its longest edge, and
+    /// both halves again, twice. The new corner's position and normal are
+    /// the edge's averages, but its texture coordinates are bytes, `(a + b)
+    /// / 2` rounded down, so the picture on a door creeps by about a texel
+    /// on the way across it.
+    ///
+    /// An object that would have more vertices or normals than a primitive
+    /// can name stays whole.
+    pub fn split_triangles(&self) -> Self {
+        let corners = self.prims.len() * ((1 << SPLITS) - 1);
+        let limit = usize::from(u16::MAX);
+        if self.vertices.len() + corners > limit || self.normals.len() + corners > limit {
+            return self.clone();
+        }
+        let mut split = Self {
+            vertices: self.vertices.clone(),
+            eighths: self.eighths.clone(),
+            normals: self.normals.clone(),
+            prims: Vec::with_capacity(self.prims.len() << SPLITS),
+        };
+        split.eighths.resize(split.vertices.len(), [0; 3]);
+        for prim in &self.prims {
+            split.halve(prim.clone(), SPLITS);
+        }
+        split
+    }
+
+    /// `0x432F80`: `prim` cut `times` times into this object.
+    fn halve(&mut self, prim: TmdPrim, times: u32) {
+        let positions = prim.vertices.map(|index| self.in_eighths(index));
+        let [Some(a), Some(b), Some(c)] = positions else {
+            self.prims.push(prim);
+            return;
+        };
+        if times == 0 {
+            self.prims.push(prim);
+            return;
+        }
+        // `0x432F50`. The first two lengths are kept as floats and the last
+        // is compared as it was worked out.
+        let squared = |from: [i32; 3], to: [i32; 3]| {
+            let axes = from.iter().zip(to);
+            axes.map(|(&from, to)| f64::from(from - to).powi(2))
+                .sum::<f64>()
+        };
+        let (first, second) = (squared(a, b) as f32, squared(b, c) as f32);
+        let third = squared(c, a);
+        let (from, to) = if first <= second && third < f64::from(second) {
+            (1, 2)
+        } else if first > second && third < f64::from(first) {
+            (0, 1)
+        } else {
+            (0, 2)
+        };
+        let ends = positions.map(Option::unwrap_or_default);
+        let middle: [i32; 3] =
+            std::array::from_fn(|axis| (ends[from][axis] + ends[to][axis]).div_euclid(2));
+        let vertex = self.vertices.len() as u16;
+        self.vertices
+            .push(middle.map(|axis| axis.div_euclid(8) as i16));
+        self.eighths
+            .push(middle.map(|axis| axis.rem_euclid(8) as u8));
+        let ends = [from, to].map(|end| {
+            let normal = self.normals.get(usize::from(prim.normals[end]));
+            normal.copied().unwrap_or_default().map(i32::from)
+        });
+        let normal = self.normals.len() as u16;
+        self.normals.push(std::array::from_fn(|axis| {
+            ((ends[0][axis] + ends[1][axis]) / 2) as i16
+        }));
+        let uv = std::array::from_fn(|axis| {
+            ((u16::from(prim.uv[from][axis]) + u16::from(prim.uv[to][axis])) / 2) as u8
+        });
+        // The edge of corners 0 and 2 is its corners 2 and 0 there, and the
+        // half that loses the edge's first corner comes first.
+        let order = if (from, to) == (0, 2) {
+            [to, from]
+        } else {
+            [from, to]
+        };
+        for corner in order {
+            let mut half = prim.clone();
+            half.vertices[corner] = vertex;
+            half.normals[corner] = normal;
+            half.uv[corner] = uv;
+            half.quad = None;
+            self.halve(half, times - 1);
+        }
+    }
+
+    /// Vertex `index` in eighths of a unit.
+    fn in_eighths(&self, index: u16) -> Option<[i32; 3]> {
+        let index = usize::from(index);
+        let whole = self.vertices.get(index)?;
+        let eighths = self.eighths.get(index).copied().unwrap_or_default();
+        Some(std::array::from_fn(|axis| {
+            i32::from(whole[axis]) * 8 + i32::from(eighths[axis])
+        }))
+    }
+
     /// `Texture_Move`: the part's textured primitives go to page `page` of
     /// `texture`, counted from 0 at its left, 128 texels wide, each with
     /// that page's palette row (row `page`, as an RE 2 enemy's texture has
@@ -575,6 +696,80 @@ mod tests {
             quad: None,
             uv_nudge: [0; 3],
         }
+    }
+
+    /// Two halves of a panel 8 wide and 3 high, its texture 100 and 51
+    /// texels.
+    fn panel() -> TmdObject {
+        let corners = [[0i16, 0, 0], [8, 0, 0], [0, 3, 0], [8, 3, 0]];
+        let half = |vertices: [u16; 3]| TmdPrim {
+            vertices,
+            normals: vertices,
+            uv: vertices.map(|at| [(at as u8 & 1) * 100, (at as u8 >> 1) * 51]),
+            ..prim(0, 0, true)
+        };
+        TmdObject {
+            vertices: corners.to_vec(),
+            normals: corners.map(|[x, _, _]| [x * 100, 0, 4096]).to_vec(),
+            prims: vec![half([0, 1, 2]), half([1, 3, 2])],
+            ..TmdObject::default()
+        }
+    }
+
+    /// The first cut is the diagonal's, and the half that keeps its end
+    /// comes first; the next ones are the longer of what is left. Each
+    /// texture coordinate rounds down at every cut.
+    #[test]
+    fn a_split_triangle_is_eight_and_its_texels_round_down_at_each_cut() {
+        let whole = panel();
+        let split = whole.split_triangles();
+        assert_eq!(split.prims.len(), 16);
+        assert_eq!(split.vertices.len(), 4 + 14);
+        assert_eq!(split.normals.len(), 4 + 14);
+        assert_eq!(split.vertices[..4], whole.vertices);
+        // The diagonal's middle, then the first half's longest edge's.
+        assert_eq!(split.vertex(4), Some([4.0, 1.5, 0.0]));
+        assert_eq!(split.normals[4], [400, 0, 4096]);
+        let corner = |vertex: u16| {
+            let at = |prim: &TmdPrim| prim.vertices.iter().position(|&at| at == vertex);
+            let prim = split.prims.iter().find(|prim| at(prim).is_some()).unwrap();
+            prim.uv[at(prim).unwrap()]
+        };
+        assert_eq!(corner(4), [50, 25]);
+        // Its first half is the corners 0 and 2 and that middle, whose edges
+        // from the middle are as long as each other: the later one is cut.
+        assert_eq!(split.vertex(5), Some([2.0, 2.25, 0.0]));
+        assert_eq!(corner(5), [25, 38]);
+        // Every corner's texel is at most the plain interpolation's, and
+        // less than two short of it.
+        for prim in &split.prims {
+            for (&vertex, uv) in prim.vertices.iter().zip(&prim.uv) {
+                let [x, y, _] = split.vertex(usize::from(vertex)).unwrap();
+                for (texel, exact) in uv.iter().zip([x * 100.0 / 8.0, y * 51.0 / 3.0]) {
+                    let short = exact - f64::from(*texel);
+                    assert!((0.0..2.0).contains(&short), "{vertex}: {short}");
+                }
+            }
+        }
+        // The eighths cover the panel and keep its winding.
+        let area = |object: &TmdObject| -> Vec<f64> {
+            let area = |prim: &TmdPrim| {
+                let [a, b, c] = prim.vertices.map(|at| object.vertex(at.into()).unwrap());
+                ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2.0
+            };
+            object.prims.iter().map(area).collect()
+        };
+        assert_eq!(area(&whole), [12.0; 2]);
+        assert_eq!(area(&split), [1.5; 16]);
+    }
+
+    #[test]
+    fn a_triangle_without_its_corners_is_kept_whole() {
+        let mut object = panel();
+        object.prims[0].vertices[2] = 9;
+        let split = object.split_triangles();
+        assert_eq!(split.prims.len(), 1 + 8);
+        assert_eq!(split.prims[0], object.prims[0]);
     }
 
     /// `Texture_Move_GTx`: the numbers are within the triangles and within the

@@ -58162,6 +58162,7 @@ end
             banks: Vec::new(),
             mesh: Tmd {
                 objects: vec![crate::model::TmdObject {
+                    eighths: Vec::new(),
                     vertices: vec![[0, 0, 0], [1000, 0, 0], [0, 1000, 0]],
                     normals: vec![[0, 0, 4096]],
                     prims: vec![crate::model::TmdPrim {
@@ -58723,6 +58724,7 @@ end
             .map(|_| crate::model::TmdObject::default())
             .collect();
         objects.push(crate::model::TmdObject {
+            eighths: Vec::new(),
             vertices: vec![[0, 0, 0], [200, 0, 0], [0, 200, 0]],
             normals: vec![[0, 0, 4096]],
             prims: vec![crate::model::TmdPrim {
@@ -60078,6 +60080,7 @@ end
     #[test]
     fn re2_a_melting_parts_third_corners_run_to_the_ground() {
         let object = crate::model::TmdObject {
+            eighths: Vec::new(),
             vertices: vec![[10, 0, 0], [0, 20, 0], [30, 40, 5]],
             normals: vec![[0, 4096, 0]],
             prims: vec![crate::model::TmdPrim {
@@ -60149,6 +60152,7 @@ end
             uv_nudge: [0; 3],
         };
         let object = crate::model::TmdObject {
+            eighths: Vec::new(),
             vertices: vec![[0; 3], [100, 0, 0], [0, 100, 0], [-1000, 0, 0]],
             normals: vec![[4096, 0, 0], [0, -4096, 0]],
             prims: vec![prim([0, 1, 2], 0), prim([1, 2, 3], 1)],
@@ -60284,6 +60288,7 @@ end
     #[test]
     fn re2_a_loose_parts_mesh_is_the_one_its_joint_draws() {
         let object = |x: i16, page: u16| crate::model::TmdObject {
+            eighths: Vec::new(),
             vertices: vec![[x, 0, 0], [x, 10, 0], [x, 0, 10]],
             normals: vec![[4096, 0, 0]],
             prims: vec![crate::model::TmdPrim {
@@ -60509,6 +60514,7 @@ end
     fn a_blown_up_objects_mesh_is_loose_triangles_seen_from_both_sides() {
         let model = Tmd {
             objects: vec![crate::model::TmdObject {
+                eighths: Vec::new(),
                 vertices: vec![[0, 0, 0], [0, 10, 0], [0, 0, 10]],
                 normals: vec![[4096, 0, 0]],
                 prims: vec![crate::model::TmdPrim {

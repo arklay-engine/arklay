@@ -81,6 +81,7 @@ pub fn parse(data: &[u8]) -> Result<Tmd> {
         budget::check_len(total_normals, budget::MAX_TMD_VERTICES, "TMD normal total")?;
         budget::check_len(total_prims, budget::MAX_TMD_PRIMS, "TMD primitive total")?;
         objects.push(TmdObject {
+            eighths: Vec::new(),
             vertices,
             normals,
             prims,

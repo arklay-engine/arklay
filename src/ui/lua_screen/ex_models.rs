@@ -330,6 +330,7 @@ mod tests {
         let mut vertices = vec![[0, 0, 0]; 199];
         [vertices[58], vertices[61], vertices[62]] = [[0, 0, -300], [0, 0, 300], [0, -900, 0]];
         objects[0] = TmdObject {
+            eighths: Vec::new(),
             vertices,
             normals: vec![[-4096, 0, 0]],
             prims: vec![prim([58, 61, 62]), prim([58, 62, 61])],

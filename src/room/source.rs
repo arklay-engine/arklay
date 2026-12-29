@@ -579,7 +579,7 @@ impl RoomSource {
                 let stem = slot_stem(&kind("object"), slot);
                 let tim = pack.read(&format!("{stem}.tim")).ok()?;
                 let md1 = pack.read(&format!("{stem}.md1")).ok()?;
-                re2_object(slot, &tim, &md1)
+                re2_object(id, slot, &tim, &md1)
                     .map_err(|error| model_warnings.push(format!("object {stem}: {error:#}")))
                     .ok()
             });
@@ -1084,7 +1084,7 @@ pub(super) fn re2_object_files(data: &[u8], id: RoomId) -> Vec<(String, Vec<u8>)
     let dir = format!("{}/object", id.rdt_dir());
     let mut files = Vec::new();
     for (slot, tim, md1) in crate::rdt2::object_models(data) {
-        if re2_object(slot, tim, md1).is_ok() {
+        if re2_object(id, slot, tim, md1).is_ok() {
             let stem = slot_stem(&dir, slot);
             files.push((format!("{stem}.tim"), tim.to_vec()));
             files.push((format!("{stem}.md1"), md1.to_vec()));
@@ -1102,10 +1102,19 @@ pub(super) const RE2_OBJECT_SLOTS: u8 = 32;
 /// `ObjTexture_load_texture` (`0x43CD90`) makes a paletted texture (mode
 /// `0x31`), whose colours `GetPaletteColor` (`0x413730`) widens so. The
 /// characters' `Pl_load_texture` copies the page to a 16-bit surface first.
-pub(super) fn re2_object(slot: usize, tim: &[u8], md1: &[u8]) -> Result<ObjectAsset> {
+///
+/// `ObjTexture_set_tmd` (`0x43D190`) has rooms 201's object 0 and 30C's
+/// object 1 split as a door's parts are.
+pub(super) fn re2_object(id: RoomId, slot: usize, tim: &[u8], md1: &[u8]) -> Result<ObjectAsset> {
+    let mut model = crate::emd2::parse_md1(md1)?;
+    if matches!((id.re2_stage(), id.room, slot), (2, 0x01, 0) | (3, 0x0C, 1)) {
+        for object in &mut model.objects {
+            *object = object.split_triangles();
+        }
+    }
     Ok(ObjectAsset {
         pair_index: slot,
-        model: crate::emd2::parse_md1(md1)?,
+        model,
         texture: crate::tim::decode_8bpp_widened(tim, crate::tim::Widen::Seven)?,
         hd_name: None,
         turned_cells: 0,

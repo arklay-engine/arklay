@@ -126,7 +126,7 @@ pub fn mesh_vertices(mesh: &Tmd) -> MeshVertices {
             };
             let Some(ring_positions) = ring
                 .iter()
-                .map(|&index| object.vertices.get(usize::from(index)))
+                .map(|&index| object.vertex(usize::from(index)))
                 .collect::<Option<Vec<_>>>()
             else {
                 continue;
@@ -175,7 +175,7 @@ pub fn mesh_vertices(mesh: &Tmd) -> MeshVertices {
             let corners: [[f32; 3]; 4] = std::array::from_fn(|corner| {
                 let vertex = ring_positions[corner];
                 let y = if prim.raw_y { vertex[1] } else { -vertex[1] };
-                [f32::from(vertex[0]), f32::from(y), f32::from(vertex[2])]
+                [vertex[0] as f32, y as f32, vertex[2] as f32]
             });
             let target = if blend { &mut blended } else { &mut opaque };
             for (corner, &slot) in slots.iter().enumerate() {
@@ -1276,11 +1276,16 @@ pub fn mesh_fingerprint(mesh: &Tmd) -> u64 {
         parts.extend(object.prims.iter().map(|prim| {
             (prim.uv.as_flattened().iter()).fold(0, |bits, &at| bits << 8 | u64::from(at))
         }));
-        for vertex in &object.vertices {
+        for (index, vertex) in object.vertices.iter().enumerate() {
+            let eighths = object.eighths.get(index).copied().unwrap_or_default();
+            let eighths = eighths
+                .iter()
+                .fold(0, |bits, &axis| bits << 3 | u64::from(axis));
             parts.push(
                 u64::from(vertex[0] as u16)
                     | u64::from(vertex[1] as u16) << 16
-                    | u64::from(vertex[2] as u16) << 32,
+                    | u64::from(vertex[2] as u16) << 32
+                    | eighths << 48,
             );
         }
     }
@@ -1364,6 +1369,7 @@ mod tests {
     #[test]
     fn a_joint_blending_mesh_draws_once_per_record_weight() {
         let object = |blend: bool, tsb: u16| crate::model::TmdObject {
+            eighths: Vec::new(),
             vertices: vec![[0; 3]; 3],
             normals: vec![[0, 0, 4096]],
             prims: vec![crate::model::TmdPrim {
@@ -1487,6 +1493,7 @@ mod tests {
         };
         let mut mesh = Tmd {
             objects: vec![crate::model::TmdObject {
+                eighths: Vec::new(),
                 vertices: vec![[0; 3], [1800, 0, 0], [0, 0, 1800], [1800, 0, 1800]],
                 normals: vec![[0, -4096, 0]],
                 prims: vec![prim([0, 1, 2]), prim([1, 3, 2])],
@@ -1540,6 +1547,7 @@ mod tests {
         raw.raw_y = true;
         Tmd {
             objects: vec![TmdObject {
+                eighths: Vec::new(),
                 vertices: vec![[10, 20, 30], [40, 50, 60], [70, 80, 90]],
                 normals: vec![[0, -4096, 0]],
                 prims: vec![blended, prim([0, 1, 2]), raw, prim([0, 1, 9])],
@@ -1580,6 +1588,7 @@ mod tests {
         // comes from their joint, not from the shade.
         let tmd = Tmd {
             objects: vec![TmdObject {
+                eighths: Vec::new(),
                 vertices: vec![[10, 20, 30], [40, 50, 60], [70, 80, 90]],
                 normals: vec![],
                 prims: vec![prim([0, 1, 2])],
@@ -1602,6 +1611,7 @@ mod tests {
         halves[0].uv_nudge = [0, 5, 0];
         let tmd = Tmd {
             objects: vec![TmdObject {
+                eighths: Vec::new(),
                 vertices: vec![[0, 0, 0], [100, 0, 0], [0, 100, 0], [100, 100, 0]],
                 normals: vec![[0, -4096, 0]],
                 prims: halves.to_vec(),

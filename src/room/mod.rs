@@ -292,7 +292,7 @@ impl Loaded {
             state.re2_object_count = data.get(2).copied().unwrap_or(0);
             state.object_models = crate::rdt2::object_models(&data)
                 .into_iter()
-                .filter_map(|(slot, tim, md1)| source::re2_object(slot, tim, md1).ok())
+                .filter_map(|(slot, tim, md1)| source::re2_object(id, slot, tim, md1).ok())
                 .collect();
             return Ok(Self {
                 id,

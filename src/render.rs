@@ -6052,15 +6052,10 @@ fn collect_triangles_with(
     let re2_near = (camera.near_clip || lighting.is_some_and(Lighting::is_re2))
         .then(|| re2_near_clip(camera.fov));
     let project_pool = |sign: f64| -> Vec<Option<ViewCorner>> {
-        object
-            .vertices
-            .iter()
-            .map(|vertex| {
-                let vertex = [
-                    f64::from(vertex[0]),
-                    sign * f64::from(vertex[1]),
-                    f64::from(vertex[2]),
-                ];
+        (0..object.vertices.len())
+            .map(|index| {
+                let [x, y, z] = object.vertex(index)?;
+                let vertex = [x, sign * y, z];
                 match re2_near {
                     Some(_) => projection.view_corner(vertex),
                     None => projection
@@ -7998,6 +7993,7 @@ mod tests {
         }
         Tmd {
             objects: vec![TmdObject {
+                eighths: Vec::new(),
                 vertices,
                 normals: vec![[0, 0, 4096]],
                 prims: vec![TmdPrim {
@@ -10972,6 +10968,7 @@ mod tests {
             uv_nudge: [0; 3],
         };
         let object = TmdObject {
+            eighths: Vec::new(),
             vertices: vec![[0; 3]; 3],
             normals: vec![[0, 0, 4096]],
             prims: pages.iter().map(|&page| prim(page)).collect(),
@@ -13124,6 +13121,7 @@ mod tests {
             uv_nudge: [0; 3],
         };
         let mesh = TmdObject {
+            eighths: Vec::new(),
             vertices: vec![[0; 3]; 3],
             normals: vec![[0, 0, 4096]],
             prims: vec![prim(0x7FC0, 0x95), prim(ABE_BIT | 0x7FC0 | 0x3F, 0x75)],
@@ -13142,6 +13140,7 @@ mod tests {
     fn record_blend_weight_remaps_the_abr_table() {
         let with_prim = |blend: bool, tsb: u16| Tmd {
             objects: vec![TmdObject {
+                eighths: Vec::new(),
                 vertices: vec![[0; 3]; 3],
                 normals: vec![[0, 0, 4096]],
                 prims: vec![TmdPrim {
@@ -13197,6 +13196,7 @@ mod tests {
     #[test]
     fn an_entity_weighs_each_joint_record_on_its_own() {
         let object = |blend: bool, tsb: u16| TmdObject {
+            eighths: Vec::new(),
             vertices: vec![[0; 3]; 3],
             normals: vec![[0, 0, 4096]],
             prims: vec![TmdPrim {
@@ -13673,6 +13673,7 @@ mod tests {
         // quad must drop instead of leaving the half.
         let quad = |behind: bool| Tmd {
             objects: vec![TmdObject {
+                eighths: Vec::new(),
                 vertices: vec![
                     [0, 0, 1000],
                     [1000, -1000, if behind { 0 } else { 1000 }],

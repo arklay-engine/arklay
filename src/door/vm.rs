@@ -1081,6 +1081,7 @@ mod tests {
             scripts,
             mesh: Tmd {
                 objects: vec![TmdObject {
+                    eighths: Vec::new(),
                     vertices: vec![[0, 0, 0]; 8],
                     normals: vec![[0, 0, 0]],
                     prims: Vec::new(),

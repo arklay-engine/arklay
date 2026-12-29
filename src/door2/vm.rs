@@ -38,9 +38,12 @@
 //! `0x2D` draws its parts with `attribute & 0xC0 == 0x40` through
 //! `Marni_door_disp1`, as flat `0x808080` (full-bright) polygons.
 
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+
 use crate::anim::Mat4x3;
 use crate::door::vm::{DoorCamera, DoorShading, Fade, Frame, OrderFrame, Sfx};
-use crate::model::Tmd;
+use crate::model::{Tmd, TmdObject};
 use crate::player2::{Matrix, flip_y, rot_matrix};
 
 use super::Do2;
@@ -67,6 +70,9 @@ const MAX_OPS_PER_FRAME: usize = 0x1000;
 const VAR_LOADING: usize = 0x0D;
 /// Attribute bit: the part hangs off part `attribute & 0xF`.
 const ATTR_PARENT: u16 = 0x10;
+/// Attribute bit: `Door_model_init` (`0x432B30`) has the part's model split
+/// ([`crate::model::TmdObject::split_triangles`]), once a door.
+const ATTR_SPLIT: u16 = 0x20;
 /// Attribute bit: play sound 1 when the door ends.
 const ATTR_EXIT_SOUND: u16 = 0x800;
 /// Attribute bit: draw the part additively (`Marni_door_disp0`'s flag).
@@ -193,6 +199,9 @@ struct Task {
 struct Part {
     visible: bool,
     model: u8,
+    /// It draws the split model. A part keeps the handle its model had when
+    /// it was set, so one set before the split stays whole.
+    split: bool,
     attribute: u16,
     position: [i32; 3],
     rotation: [i16; 3],
@@ -214,6 +223,8 @@ pub struct Vm {
     scripts: Vec<u8>,
     procedures: Vec<usize>,
     mesh: Tmd,
+    /// The models split so far, by their number.
+    split: BTreeMap<u8, TmdObject>,
     door: u8,
     /// [`DoorParams::ambient`].
     ambient: [u8; 3],
@@ -246,6 +257,7 @@ impl Vm {
             scripts: do2.scripts.clone(),
             procedures: do2.procedures.clone(),
             mesh: do2.mesh.clone(),
+            split: BTreeMap::new(),
             door: params.door,
             ambient: params.ambient,
             tasks: Default::default(),
@@ -332,7 +344,11 @@ impl Vm {
                 rotation: part.rotation,
                 velocity: [0; 3],
                 rot_velocity: [0; 3],
-                mesh: self.mesh.objects.get(usize::from(part.model)),
+                mesh: if part.split {
+                    self.split.get(&part.model)
+                } else {
+                    self.mesh.objects.get(usize::from(part.model))
+                },
                 vertex_writes: Vec::new(),
                 shading: self.shading(part.attribute),
                 light_turn: part.light_turn,
@@ -837,9 +853,16 @@ impl Vm {
                 let visible = byte(4)? != 0;
                 let model = byte(5)?;
                 let slot = self.parts.get_mut(part).ok_or(Fault)?;
+                if attribute & ATTR_SPLIT != 0
+                    && let Entry::Vacant(split) = self.split.entry(model)
+                    && let Some(object) = self.mesh.objects.get(usize::from(model))
+                {
+                    split.insert(object.split_triangles());
+                }
                 *slot = Part {
                     visible,
                     model,
+                    split: self.split.contains_key(&model),
                     attribute,
                     position,
                     rotation,
@@ -1051,7 +1074,7 @@ fn door_sfx(index: u8) -> Sfx {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Texture8, TmdObject};
+    use crate::model::Texture8;
 
     /// A DO2 with `procedures` as its script list.
     fn do2(procedures: &[&[u8]]) -> Do2 {
@@ -1094,6 +1117,39 @@ mod tests {
         op.extend_from_slice(&[0; 6]);
         assert_eq!(op.len(), 22);
         op
+    }
+
+    /// Attribute `0x20` splits the part's model for the parts set from then
+    /// on, and one set before keeps the whole model.
+    #[test]
+    fn a_part_splits_its_model_for_the_parts_set_after_it() {
+        let set = |part, attribute| {
+            let mut op = model_set(part, attribute, [0; 3]);
+            op[5] = 0;
+            op
+        };
+        let script = [
+            set(0, 0),
+            set(1, 0x20),
+            set(2, 0),
+            model_set(3, 0x20, [0; 3]),
+            vec![0x01, 0x00],
+        ]
+        .concat();
+        let mut do2 = do2(&[&script]);
+        do2.mesh = crate::emd2::parse_md1(&crate::emd2::tests::md1()).unwrap();
+        let whole = do2.mesh.objects[0].clone();
+        let mut vm = Vm::new(&do2, DoorParams::default());
+        let frame = vm.step();
+        assert_eq!(frame.orders[0].mesh, Some(&whole));
+        for part in [1, 2] {
+            assert_eq!(frame.orders[part].mesh, Some(&whole.split_triangles()));
+        }
+        assert_ne!(whole.split_triangles(), whole);
+        // A model the door hasn't is no fault: the part draws nothing.
+        let models = do2.mesh.objects.len();
+        assert_eq!(frame.orders[3].mesh.is_some(), models > 3);
+        assert_eq!(vm.faults(), 0);
     }
 
     #[test]
