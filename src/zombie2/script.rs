@@ -3566,6 +3566,7 @@ mod tests {
         function e:own_part(part) return part, 0, 0 end
         function e:call_effect() w.bloods = w.bloods + 1 end
         function e:blow_part() w.blown = w.blown + 1 end
+        function e:melt_part() end
         function e:set_died() w.died = 1 end
         function e:set_pos_y(y) w.y = y; w.pos[2] = y end
         function e:neck_flags() return 0 end
@@ -10131,6 +10132,9 @@ mod tests {
                 let death = format!("w.r = {{ [0] = 3, {weapon}, 0, 0 }}");
                 assert_eq!(coloured(&death, "set_part_rgb"), every, "{weapon:#x}");
             }
+            // The acid's death runs the body down too, and leaves it there.
+            let melted = coloured("w.r = { [0] = 3, 0xB, 0, 0 }", "melt_part");
+            assert_eq!(melted, ["melt_part(19,90,100,true)"]);
             let body = coloured("w.r = { [0] = 3, 9, 0, 0 }", "blow_part(19");
             assert!(body[0].ends_with(&format!(",{})", 0x2F2F2F)), "{body:?}");
             let legs = coloured("w.r = { [0] = 2, 6, 0, 0 } w.vars[13] = 8", "blow_part");

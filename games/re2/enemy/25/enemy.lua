@@ -2210,13 +2210,14 @@ local function die_flame(e)
     die_plain(e)
 end
 
--- `FUN_00472630`: an acid round's death. Its body, part 19, melts for 90 ticks
--- (`Parts_ryu`), with blood there (row 7) and on parts 0 and 1 (row 6). It
--- then dies as the handguns' do, and can't be shot again (`+0x239`). The way
--- the body spreads (`Ryu_Parts_SortGT`) isn't drawn, and it isn't thrown down
--- after: its count lacks the zombies' top bit.
+-- `FUN_00472630`: an acid round's death. Its body, part 19, melts for 90 draws
+-- (`Parts_ryu`), 100 further down in each, with blood there (row 7) and on
+-- parts 0 and 1 (row 6), and stays run down: its count lacks the zombies' top
+-- bit, which would throw it off. It then dies as the handguns' do, and can't
+-- be shot again (`+0x239`).
 local function die_acid(e)
     if e:routine(2) == 0 and e:var(REVIVED) == 0 then
+        e:melt_part(0x13, 0x5A, 100, true)
         colour_parts(e, 0x101F3F)
         blood(e, 0x13, 7)
         blood(e, 0, 6)
