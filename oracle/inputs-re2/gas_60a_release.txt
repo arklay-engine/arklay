@@ -1,0 +1,11 @@
+# Room 60A: the machine that lets the gas out, answered Yes, and out of its cut (gas_tint.toml).
+350 action
+352
+390 action
+392
+430 action
+432
+480 right
+490
+500 down
+860
