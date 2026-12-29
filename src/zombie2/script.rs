@@ -996,10 +996,6 @@ impl UserData for Api {
             e.em().z.pool = pool as u16;
             Ok(())
         });
-        methods.add_method_mut("own_pool", |_, e, ()| {
-            e.em().z.own_pool = true;
-            Ok(())
-        });
         methods.add_method_mut("set_shadow_color", |_, e, rgb: Option<u32>| {
             e.em().z.shadow_color = rgb;
             Ok(())
@@ -7692,6 +7688,22 @@ mod tests {
             assert_eq!(alone("7, 1, 0, 0"), [0]);
         }
 
+        /// `Em10_Scenario`'s step 0 turns the shadow into the pool of blood. A
+        /// zombie killed on the floor (`Em10_Die`, 0x45876F) plays its dying
+        /// clip first, steps 9 to 11, and its shadow is as it was.
+        #[test]
+        fn a_zombies_shadow_turns_to_blood_after_its_dying_clip() {
+            let color = |step: u8| {
+                let log = "w.rgb = 0; function e:set_shadow_color(v) w.rgb = v end";
+                let setup = format!("{log}; w.r = {{ [0] = 7, {step}, 0, 0 }}");
+                tick(&setup, "w.rgb, w.r[1]")
+            };
+            assert_eq!(color(9), [0, 10]);
+            assert_eq!(color(10), [0, 10]);
+            assert_eq!(color(11), [0, 0]);
+            assert_eq!(color(0)[0], i64::from(crate::zombie2::POOL_COLOR));
+        }
+
         /// `Em10_Damage` takes an arm off below the elbow by the side of the
         /// shot (`Damage_flg`'s 0x80 or 0x40), and one time in two gives the
         /// upper arm part 15's mesh (`Rnd & 1`, 0x45584B), but for `Id` 0x1E.
@@ -9185,7 +9197,7 @@ mod tests {
             let script = include_str!("../../games/re2/enemy/20/enemy.lua");
             let got: Vec<i64> = lua
                 .load(format!(
-                    "local w = {{ r = {{ [0] = 0, 0, 0, 0 }}, vars = {{ [8] = 2 }}, pool = 720, rgb = 0xBFBF10, own = false }}
+                    "local w = {{ r = {{ [0] = 0, 0, 0, 0 }}, vars = {{ [8] = 2 }}, pool = 720, rgb = 0xBFBF10 }}
                      local e = setmetatable({{}}, {{ __index = function() return function() return 0 end end }})
                      function e:routine(i) return w.r[i] end
                      function e:set_routine(i, v) w.r[i] = v end
@@ -9194,7 +9206,6 @@ mod tests {
                      function e:set_var(i, v) w.vars[i] = v end
                      function e:pool() return w.pool end
                      function e:set_pool(v) w.pool = v end
-                     function e:own_pool() w.own = true end
                      function e:set_shadow_color(v) w.rgb = v end
                      function e:rnd() return 1 end
                      function e:easy() return false end
@@ -9204,11 +9215,11 @@ mod tests {
                      function e:pos() return 0, 0, 0 end
                      {script}
                      update(e)
-                     return {{ w.pool, w.vars[8], w.rgb == nil and 1 or 0, w.own and 1 or 0 }}"
+                     return {{ w.pool, w.vars[8], w.rgb == nil and 1 or 0 }}"
                 ))
                 .eval()
                 .unwrap();
-            assert_eq!(got, [0, 0, 1, 1]);
+            assert_eq!(got, [0, 0, 1]);
         }
 
         /// 0x10 is 0xA's case (0x45EBD0): `4 - Damage_no / 3` bloods, though
@@ -9458,6 +9469,22 @@ mod tests {
             let setup = format!("ROUTINES = {{ [0] = 2, {weapon}, 0, 0 }}");
             let hit = tick(CROW, ZEROS, &setup, &[]);
             (hit.clips, hit.effects)
+        }
+
+        /// `FUN_00462720`'s cases 0 and 3 colour a dead crow's shadow, the pool
+        /// it lies in; 1 and 2 (in pieces, on a wall) put it out.
+        #[test]
+        fn a_dead_crows_shadow_is_its_pool_where_it_lies() {
+            let stub = format!("{ZEROS} function e:set_shadow_color(v) e:effect(v) end");
+            let color = |case: u8| {
+                let setup = format!("ROUTINES = {{ [0] = 7, {case}, 0, 0 }}");
+                tick(CROW, &stub, &setup, &[]).effects
+            };
+            let blood = vec![vec![i64::from(crate::zombie2::POOL_COLOR)]];
+            assert_eq!(color(0), blood);
+            assert_eq!(color(1), Vec::<Vec<i64>>::new());
+            assert_eq!(color(2), Vec::<Vec<i64>>::new());
+            assert_eq!(color(3), blood);
         }
 
         /// The crow's init (0x45FD50): life 10, or 20 under HARD (0x45FDEA).
@@ -13113,20 +13140,20 @@ mod tests {
             // spreads 0x10 by 0x20 a tick and shrinks 12 by 4.
             let setup = setup.replace("[6] = 0x1F4", "[6] = 0x1F4, [11] = 0xC8");
             let drawn = |ticks: usize| {
-                let (lua, log) = run(&larva, &setup, ticks, &["own_pool", "set_shadow"]);
+                let (lua, log) = run(&larva, &setup, ticks, &["set_shadow"]);
                 let size = "local x, y, z = e:part_size(2) return w.size_flags[0x400], x, y, z";
                 (eval::<(i64, i64, i64, i64)>(&lua, size), log)
             };
             assert_eq!(drawn(1).0, (7, 0x1000, 0x1000, 0x1000));
-            assert_eq!(drawn(1).1, ["own_pool()", "set_shadow_color(11489199)"]);
+            assert_eq!(drawn(1).1, ["set_shadow_color(11489199)"]);
             assert_eq!(drawn(3).0, (7, 0x1000, 0xE00, 0x1000));
             let (size, log) = drawn(9);
             assert_eq!(size, (7, 0x1000, 0x200, 0x1000));
-            assert_eq!(log[2], "set_shadow(516,232)");
-            assert_eq!(log[9], "set_shadow(628,456)");
+            assert_eq!(log[1], "set_shadow(516,232)");
+            assert_eq!(log[8], "set_shadow(628,456)");
             let (size, log) = drawn(12);
             assert_eq!(size, (7, 0xF80, 0x200, 0xF80));
-            assert_eq!(log[11], "set_shadow(604,448)");
+            assert_eq!(log[10], "set_shadow(604,448)");
         }
 
         /// `FUN_004ae2e0`: a moth that can't fly crawls (`Routine_1` 9) for
@@ -13285,9 +13312,6 @@ mod tests {
             let log = dead(95);
             assert_eq!(log.len(), 1 + 90);
             assert_eq!(log[90], "set_shadow(2900,2660)");
-            // It is the moth's from the init on, before `Routine_0` 7's first tick.
-            let (_, log) = run(&moth(), "w.r = { [0] = 0, 0, 0, 0 }", 1, &["own_pool"]);
-            assert_eq!(log, ["own_pool()"]);
         }
 
         /// The fold's beat (`FUN_004afd30`) goes on until the fold ends, not
@@ -16122,9 +16146,6 @@ mod tests {
             let (lua, log) = run(&ivy(), setup, 200, &["set_shadow"]);
             assert_eq!(log.len(), 1);
             assert_eq!(eval::<i64>(&lua, "return w.pool"), 720);
-            // It is the ivy's from the init on, before `Routine_0` 7's first tick.
-            let (_, log) = run(&ivy(), "w.r = { [0] = 0, 0, 0, 0 }", 1, &["own_pool"]);
-            assert_eq!(log, ["own_pool()"]);
         }
 
         /// `FUN_00488a70` gives a vine's part 0 `Be_flg` `0x4000`: the part

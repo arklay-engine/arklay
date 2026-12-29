@@ -1796,8 +1796,6 @@ local function init(e)
     e:set_damage_flg(0)
     e:routines(1, start, 0, 0)
     e:set_speed(0, 0, 0)
-    -- Its shadow is its own to colour: the tick it dies on still draws it plain.
-    e:own_pool()
     -- The table by the EASY bit, its random 0 to 3, HARD's double
     -- (`0x484d4c`, after either table), then 4:164's penalty by the table.
     local life, penalty

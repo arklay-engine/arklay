@@ -461,7 +461,6 @@ local function die(e)
         if e:var(B224) ~= 0 then
             e:set_died()
         end
-        e:own_pool()
         e:set_pool(0)
         e:set_shadow_color(0xAF4FAF)
         for part = 0, 2 do

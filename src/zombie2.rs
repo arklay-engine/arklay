@@ -1008,9 +1008,6 @@ pub struct Zombie {
     pub died: bool,
     /// How far the blood pool's `Half_x` and `Half_z` have grown.
     pub pool: u16,
-    /// Its code colours its own pool when it starts it (`Em20_Dead`), so
-    /// `Routine_0` 7 alone doesn't turn its shadow into the engine's pool.
-    pub own_pool: bool,
     /// `+0x150`: `Root_ck`'s turn, one tick in eight.
     sight_turn: u8,
     /// `Status_flg`.
@@ -1285,6 +1282,7 @@ impl Zombie {
         self.shadow_half = None;
         self.shadow_half_z = None;
         self.shadow_color = None;
+        self.pool = 0;
         self.shadow_off = false;
         self.shadow_place = None;
         (self.waist, self.legs) = (None, None);

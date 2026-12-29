@@ -1487,6 +1487,14 @@ local function scene(e)
     end
 end
 
+-- Its shadow turns into its pool of blood. `blood_censor` (`0x68059A`) would make
+-- it 0xBF10BF.
+local function pool_starts(e)
+    e:set_shadow_color(0xBFBF10)
+    e:set_shadow(400)
+    e:set_timer(1, 0x3C)
+end
+
 -- The pool grows under it while `Timer1` runs.
 local function pool_grows(e)
     local left = e:timer(1)
@@ -1508,8 +1516,7 @@ local function die_on_floor(e)
         local count = (e:rnd() & 0x1F) + 0x19
         e:set_var(COUNT, count)
         e:set_timer(0, count)
-        e:set_shadow(400)
-        e:set_timer(1, 0x3C)
+        pool_starts(e)
         e:set_routine(2, 1)
     elseif two == 2 then
         local timer = i16(e:timer(0))
@@ -1647,8 +1654,7 @@ local function die_thrown(e)
         e:set_damage_cnt(0x80)
         e:clip(0xB, 0, 7)
         e:set_be_flg(e:be_flg() | BE_NO_OBA)
-        e:set_shadow(400)
-        e:set_timer(1, 0x3C)
+        pool_starts(e)
         e:set_var(COUNT, 0xB)
         e:set_routine(2, 1)
     elseif two ~= 1 then
