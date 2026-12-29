@@ -906,6 +906,31 @@ const ADULT_MASK: u16 = 0x400;
 fn adult_box_width(shrunk: i32) -> u16 {
     (800 - 3 * shrunk.clamp(0, 0xFF)) as u16
 }
+
+/// `Atd[1]` and `Atd[2]` of the adult at height `y`, on parts 3 and 0x12 as
+/// the last draw left them: while it is born their places go by their
+/// parents' sizes ([`PartSizes::placed`]), which the pose alone hasn't. The
+/// rest of the boxes is the init's, and `Oba_set_ofs` puts their `Y` at
+/// `Pos_y + Ofs_y`.
+fn adult_boxes(zombie: &Zombie, y: i32) -> Vec<Atd> {
+    let w = adult_box_width(zombie.vars[ADULT_SHRINK]);
+    ADULT_BOXES
+        .map(|part| {
+            let posed = || zombie.parts.get(part).copied().flatten();
+            let part = zombie.drawn_part(part).or_else(posed);
+            let t = part.map_or([0; 3], |matrix| matrix.t);
+            Atd {
+                ofs_x: 0,
+                ofs_y: -1500,
+                at_w: w,
+                at_h: 1500,
+                w,
+                at: [t[0], y - 1500, t[2]],
+            }
+        })
+        .to_vec()
+}
+
 /// `Em_27`'s `Sca_ck_em` mask.
 const EMBRYO_MASK: u16 = 0x400;
 /// `Ground`, which `Game_loop`'s pass after the moves finds under it.
@@ -3426,30 +3451,7 @@ impl Em<'_, '_, '_> {
         self.z.last_routine = self.work().routine;
         if *self.be_flg != 0 {
             self.oba_set_ofs();
-            // `Atd[1]` and `Atd[2]`, on parts 3 and 0x12 as the last draw left
-            // them; the rest of their boxes is the init's. `Oba_set_ofs` put
-            // their `Y` at `Pos_y + Ofs_y`.
-            let y = self.mover.player.pos[1] - 1500;
-            let w = adult_box_width(self.z.vars[ADULT_SHRINK]);
-            self.z.more_atd = ADULT_BOXES
-                .map(|part| {
-                    let t = self
-                        .z
-                        .parts
-                        .get(part)
-                        .copied()
-                        .flatten()
-                        .map_or([0; 3], |matrix| matrix.t);
-                    Atd {
-                        ofs_x: 0,
-                        ofs_y: -1500,
-                        at_w: w,
-                        at_h: 1500,
-                        w,
-                        at: [t[0], y, t[2]],
-                    }
-                })
-                .to_vec();
+            self.z.more_atd = adult_boxes(self.z, self.mover.player.pos[1]);
             self.sca_ck_masked(ADULT_MASK);
         }
     }
@@ -6228,6 +6230,32 @@ mod tests {
         assert_eq!(adult_box_width(0), 800);
         assert_eq!(adult_box_width(1), 797);
         assert_eq!(adult_box_width(167), 800 - 501);
+    }
+
+    /// A body being born has its parts drawn nearer than its pose says: the
+    /// side boxes are where the draw put them, or on the pose before one.
+    #[test]
+    fn the_adults_side_boxes_are_on_its_drawn_parts() {
+        let at = |x| {
+            Some(player2::Matrix {
+                m: player2::rot_matrix([0, 0, 0]),
+                t: [x, -900, 2 * x],
+            })
+        };
+        let mut zombie = Zombie {
+            parts: vec![at(700); 0x13],
+            ..Zombie::default()
+        };
+        let places = |zombie: &Zombie| -> Vec<[i32; 3]> {
+            adult_boxes(zombie, -5500)
+                .iter()
+                .map(|atd| atd.at)
+                .collect()
+        };
+        assert_eq!(places(&zombie), [[700, -7000, 1400]; 2]);
+        zombie.drawn = vec![at(350); 0x13];
+        zombie.drawn[0x12] = at(100);
+        assert_eq!(places(&zombie), [[350, -7000, 700], [100, -7000, 200]]);
     }
 
     fn thrown(y: i32, up: i16) -> ThrownPart {
