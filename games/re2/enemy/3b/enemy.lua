@@ -17,9 +17,8 @@
 -- time (`0x989eec`'s 0x10, for 90 ticks): the bite is effect kind 0x2B, three
 -- that fly at the player and take 5 each that reach them. The wall kinds
 -- (`0x2003` to `0x2006`, `Routine_1` 3) only hold their pose; no room places
--- them, nor 4's kind. The shadow (`Kage_work_set`) is drawn at its size, but
--- not its widening as it dies and shrinking after, and nor are the parts'
--- squash as it dies and shrinks.
+-- them, nor 4's kind. As it dies its parts go flat and its shadow, a pool
+-- now, spreads; then both shrink away.
 
 local CNT_219 <const> = 0 -- `+0x219`, a count down.
 local CNT_21C <const> = 1 -- `+0x21c`: a count down.
@@ -27,11 +26,12 @@ local TURN <const> = 2 -- `+0x21e`: the wriggle's turn a tick, 2 or -2.
 local B21A <const> = 3 -- `+0x21a`.
 local B21B <const> = 4 -- `+0x21b`.
 local B224 <const> = 5 -- `+0x224`: 1 raises the dead flag at the death.
-local SHADOW <const> = 6 -- The shadow's width (`Kage_work`'s `+4`).
+local SHADOW <const> = 6 -- The shadow's `Half_x` (`Kage_work`'s `+4`).
 local COUNT <const> = 7 -- `+0x21d`: the larvae left to drop.
 local DROP_X <const> = 8 -- `+0x21e`: where they drop around.
 local DROP_Z <const> = 9 -- `+0x220`.
 local MOST <const> = 10 -- `+0x222`: the most larvae at once.
+local SHADOW_Z <const> = 11 -- The shadow's `Half_z` (`Kage_work`'s `+6`).
 
 local ROOM_BANK <const> = 5
 
@@ -79,6 +79,7 @@ local function init(e)
     e:set_be_flg(e:be_flg() | 0x400000)
     -- `Kage_work_set`'s `0xc801f4`.
     e:set_var(SHADOW, 0x1F4)
+    e:set_var(SHADOW_Z, 0xC8)
     local kind = e:kind()
     if kind == 0x6002 then
         e:set_be_flg(e:be_flg() | 0x80400)
@@ -448,8 +449,9 @@ end
 local DIE_ROWS <const> = { [0] = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 4, 0, 0, 0, 0, 3, 0, 0, 0 }
 
 -- `FUN_004b0e80`, `Routine_0` 3: the blood, then eight ticks of `Timer0`
--- from 0x1000 by 0x200, the shadow widening 0x10 a tick, to the body
--- (`Routine_0` 7, the weapon kept in `Routine_1`).
+-- from 0x1000 by 0x200, which flattens its three parts (`Size_y`), the shadow
+-- spreading 0x10 by 0x20 a tick, to the body (`Routine_0` 7, the weapon kept
+-- in `Routine_1`). The parts' `Be_flg` 0x80 draws nothing (`MarniOut`).
 local function die(e)
     if e:routine(2) == 0 then
         e:set_routine(2, 1)
@@ -459,11 +461,24 @@ local function die(e)
         if e:var(B224) ~= 0 then
             e:set_died()
         end
+        e:own_pool()
+        e:set_pool(0)
+        e:set_shadow_color(0xAF4FAF)
+        for part = 0, 2 do
+            e:set_part_size(part, 0x1000, 0x1000, 0x1000)
+        end
+        e:size_parts(0x400, 7, true)
         e:set_timer(0, 0x1000)
         return
     end
+    for part = 0, 2 do
+        local x, _, z = e:part_size(part)
+        e:set_part_size(part, x, e:timer(0), z)
+    end
     e:set_timer(0, e:timer(0) - 0x200)
     e:set_var(SHADOW, i16(e:var(SHADOW) + 0x10))
+    e:set_var(SHADOW_Z, i16(e:var(SHADOW_Z) + 0x20))
+    e:set_shadow(e:var(SHADOW), e:var(SHADOW_Z))
     if i16(e:timer(0)) < 0x100 then
         e:set_timer(0, 0x1000)
         e:routines(7, e:routine(1), 0, 0)
@@ -473,8 +488,9 @@ end
 -- `0x52bf9b`: the body's wait by the weapon.
 local WAITS <const> = { [0] = 0, 1, 1, 1, 1, 1, 1, 1, 1, 5, 15, 5, 45, 1, 15, 1, 15, 1, 1, 1 }
 
--- `FUN_004b0fd0`, `Routine_0` 7: a wait by the weapon, then the shadow
--- shrinks 12 a tick and the body goes (`Kill_enemy_work`). Both hold while
+-- `FUN_004b0fd0`, `Routine_0` 7: a wait by the weapon, then its parts shrink
+-- along the floor (0x80 a tick) and the shadow 12 by 4 a tick, and with the
+-- shadow's width gone the body goes (`Kill_enemy_work`). Both hold while
 -- `fg_stop`'s 0x80000000 is up, which arklay's stops raise with the
 -- 0x20000000 that keeps `update` from running at all.
 local function body(e)
@@ -495,14 +511,21 @@ local function body(e)
     if two ~= 2 then
         return
     end
+    for part = 0, 2 do
+        local _, y = e:part_size(part)
+        e:set_part_size(part, e:timer(0), y, e:timer(0))
+    end
     local timer = i16(e:timer(0)) - 0x80
     e:set_timer(0, timer < 0 and 0 or timer)
+    local depth = i16(e:var(SHADOW_Z)) - 4
+    e:set_var(SHADOW_Z, depth > 0 and depth or 0)
     local width = i16(e:var(SHADOW))
     if width == 0 then
         return
     end
     width = i16(width - 0xC)
     e:set_var(SHADOW, width > 0 and width or 0)
+    e:set_shadow(e:var(SHADOW), e:var(SHADOW_Z))
     if width <= 0 then
         -- A larva that bit lets the next bite.
         if e:var(CNT_21C) ~= 0 then

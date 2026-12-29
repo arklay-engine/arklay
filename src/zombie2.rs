@@ -272,12 +272,15 @@ pub struct ThrownPart {
 }
 
 /// A part `Parts_ryu` has (`Be_flg`'s 0x10, the acid rounds'): it runs down
-/// for as many draws as `+0x9e`'s low 15 bits count, then falls where it is.
+/// for as many draws as `+0x9e`'s low 15 bits count, then falls where it is
+/// if its `0x8000` is up.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MeltingPart {
     pub part: u8,
     /// `+0x9e & 0x7fff`: the draws left.
     left: u16,
+    /// `+0x9e`'s `0x8000` is clear: it stays on the body, as far down as it ran.
+    stays: bool,
     /// The parts under it, which go with it when it falls.
     below: Vec<u8>,
 }
@@ -1154,40 +1157,46 @@ impl PartSizes {
     /// where every part has its own size.
     pub fn sized(&self, mesh: &Tmd, parts: &[Mat4x3]) -> Option<Tmd> {
         let mut sized: Option<Tmd> = None;
-        for (part, size, squashed) in self.resized() {
-            let part = usize::from(part);
-            let (Some(matrix), true) = (parts.get(part), part < mesh.objects.len()) else {
+        for (part, _, _) in self.resized() {
+            let at = usize::from(part);
+            let (Some(matrix), true) = (parts.get(at), at < mesh.objects.len()) else {
                 continue;
             };
-            let size = size.map(|size| f64::from(size) / 4096.0);
-            // The part's own axes, as columns, with Y down like the vertices.
-            let turn =
-                player2::flip_y(matrix.r).map(|row| row.map(|cell| f64::from(cell) / 4096.0));
-            // A body drawn at another size has it in the matrix too.
-            let whole: f64 = (0..3).map(|row| turn[row][0] * turn[row][0]).sum();
-            let scale = |vertex: [i16; 3]| -> [i16; 3] {
-                let vertex = vertex.map(f64::from);
-                let along: [f64; 3] = if squashed && whole > 0.0 {
-                    // Into the room, scaled there, and back into the part.
-                    let room: [f64; 3] = std::array::from_fn(|row| {
-                        let at: f64 = (0..3).map(|axis| turn[row][axis] * vertex[axis]).sum();
-                        at * size[row]
-                    });
-                    std::array::from_fn(|axis| {
-                        let back: f64 = (0..3).map(|row| turn[row][axis] * room[row]).sum();
-                        back / whole
-                    })
-                } else {
-                    std::array::from_fn(|axis| vertex[axis] * size[axis])
-                };
-                along.map(|value| value.round() as i16)
-            };
-            let object = &mut sized.get_or_insert_with(|| mesh.clone()).objects[part];
-            for vertex in &mut object.vertices {
-                *vertex = scale(*vertex);
-            }
+            let object = &mut sized.get_or_insert_with(|| mesh.clone()).objects[at];
+            self.size_object(part, matrix, object);
         }
         sized
+    }
+
+    /// The vertices of `object`, which `part` is drawn with on `matrix`, at the
+    /// part's size.
+    pub fn size_object(&self, part: u8, matrix: &Mat4x3, object: &mut crate::model::TmdObject) {
+        let mut resized = self.resized();
+        let Some((_, size, squashed)) = resized.find(|&(other, _, _)| other == part) else {
+            return;
+        };
+        let size = size.map(|size| f64::from(size) / 4096.0);
+        // The part's own axes, as columns, with Y down like the vertices.
+        let turn = player2::flip_y(matrix.r).map(|row| row.map(|cell| f64::from(cell) / 4096.0));
+        // A body drawn at another size has it in the matrix too.
+        let whole: f64 = (0..3).map(|row| turn[row][0] * turn[row][0]).sum();
+        for vertex in &mut object.vertices {
+            let at = vertex.map(f64::from);
+            let along: [f64; 3] = if squashed && whole > 0.0 {
+                // Into the room, scaled there, and back into the part.
+                let room: [f64; 3] = std::array::from_fn(|row| {
+                    let at: f64 = (0..3).map(|axis| turn[row][axis] * at[axis]).sum();
+                    at * size[row]
+                });
+                std::array::from_fn(|axis| {
+                    let back: f64 = (0..3).map(|row| turn[row][axis] * room[row]).sum();
+                    back / whole
+                })
+            } else {
+                std::array::from_fn(|axis| at[axis] * size[axis])
+            };
+            *vertex = along.map(|value| value.round() as i16);
+        }
     }
 }
 
@@ -1531,7 +1540,10 @@ impl Zombie {
         effects: &mut crate::esp2::Effects,
         sca: Option<&crate::state::Sca>,
     ) {
-        if self.thrown.is_empty() && self.melting.is_empty() && self.thrown_draws.is_empty() {
+        // One that stays where it melted is still behind by its last step.
+        let ran = self.running.iter().any(|part| part.drawn != part.run);
+        if self.thrown.is_empty() && self.melting.is_empty() && self.thrown_draws.is_empty() && !ran
+        {
             return;
         }
         let mut draws = std::mem::take(&mut self.thrown_draws);
@@ -1582,7 +1594,7 @@ impl Zombie {
     /// `Be_flg |= 0x10` on a part, with `+0x9e` of `0x8000 | ticks`, `+0x98`
     /// of 0 and `+0x9c` of `step`. A part already off the body keeps falling
     /// with the flag, so it too is gone at its first landing.
-    fn melt(&mut self, part: u8, (ticks, step): (u16, i8), below: Vec<u8>) {
+    fn melt(&mut self, part: u8, (ticks, step): (u16, i8), stays: bool, below: Vec<u8>) {
         self.melting.retain(|melting| melting.part != part);
         self.running.retain(|running| running.part != part);
         if ticks == 0 {
@@ -1591,6 +1603,7 @@ impl Zombie {
         self.melting.push(MeltingPart {
             part,
             left: ticks,
+            stays,
             below,
         });
         self.running.push(RunningPart {
@@ -1629,7 +1642,9 @@ impl Zombie {
             if melting.left != 0 {
                 return true;
             }
-            fallen.push((melting.part, std::mem::take(&mut melting.below)));
+            if !melting.stays {
+                fallen.push((melting.part, std::mem::take(&mut melting.below)));
+            }
             false
         });
         for (part, below) in fallen {
@@ -4415,9 +4430,9 @@ impl Em<'_, '_, '_> {
 
     /// A part's `Be_flg |= 0x10` with `+0x9e` of `0x8000 | ticks`: `Parts_ryu`
     /// melts it for that many draws, running down `step` more in each, then
-    /// lets it fall. Asked again for a part still melting, the count starts
-    /// again.
-    fn melt_part(&mut self, part: usize, ticks: u16, step: i8) {
+    /// lets it fall, or without the `0x8000` leaves it there (`stays`). Asked
+    /// again for a part still melting, the count starts again.
+    fn melt_part(&mut self, part: usize, ticks: u16, step: i8, stays: bool) {
         let mut below = Vec::new();
         let mut next = vec![part];
         while let Some(at) = next.pop() {
@@ -4434,7 +4449,7 @@ impl Em<'_, '_, '_> {
                 next.push(usize::from(child));
             }
         }
-        self.z.melt(part as u8, (ticks, step), below);
+        self.z.melt(part as u8, (ticks, step), stays, below);
     }
 
     /// `FUN_00461f40` sends it at 800 and level, `Em_2E`'s `FUN_00487800`
@@ -5718,6 +5733,7 @@ mod tests {
         zombie.melting = vec![MeltingPart {
             part: 10,
             left: 5,
+            stays: false,
             below: Vec::new(),
         }];
         zombie.test_blow(8);
@@ -6232,6 +6248,7 @@ mod tests {
         zombie.melting = vec![MeltingPart {
             part: 7,
             left: 60,
+            stays: false,
             below: Vec::new(),
         }];
         zombie.script_drops = vec![drop(7)];
@@ -6891,6 +6908,7 @@ mod tests {
         zombie.melting.push(MeltingPart {
             part: 10,
             left: 2,
+            stays: false,
             below: vec![11],
         });
         let mut work = player2::Work::default();
@@ -6936,7 +6954,7 @@ mod tests {
             pose_tree: player2::PoseTree::chain(12),
             ..Zombie::default()
         };
-        zombie.melt(10, (3, 5), Vec::new());
+        zombie.melt(10, (3, 5), false, Vec::new());
         let mut work = player2::Work::default();
         let mut effects = crate::esp2::Effects::default();
         let mut rnd = Rnd::default();
@@ -6959,6 +6977,27 @@ mod tests {
         assert_eq!(draw(&mut zombie), [(10, 15)], "its last draw");
         assert_eq!(zombie.detached().count(), 1);
         assert!(draw(&mut zombie).is_empty(), "gone");
+    }
+
+    /// Without `+0x9e`'s `0x8000` (`FUN_004af840`: the moth's part 1, 30 draws of
+    /// 30) a part that is done melting stays on the body, as far down as it ran.
+    #[test]
+    fn a_part_that_melts_and_stays_never_falls() {
+        let mut zombie = Zombie {
+            pose_tree: player2::PoseTree::chain(12),
+            ..Zombie::default()
+        };
+        zombie.melt(1, (3, 30), true, Vec::new());
+        let mut work = player2::Work::default();
+        let mut effects = crate::esp2::Effects::default();
+        let mut rnd = Rnd::default();
+        let of = DrawnBody::default();
+        for run in [0, 30, 60, 90, 90, 90] {
+            zombie.parts_down(&mut work, &of, &mut rnd, &mut effects, None);
+            let runs: Vec<_> = zombie.running_parts().collect();
+            assert_eq!(runs, [(1, run)]);
+            assert!(zombie.thrown.is_empty());
+        }
     }
 
     /// When an arm lands for good in the mirror's pass, its hand (part 11,
@@ -7056,7 +7095,7 @@ mod tests {
             pose_tree: player2::PoseTree::chain(12),
             ..Zombie::default()
         };
-        melting.melt(10, (4, 5), Vec::new());
+        melting.melt(10, (4, 5), false, Vec::new());
         assert_eq!(draw(&mut melting, 2), (None, Some(5)));
         assert_eq!(draw(&mut melting, 2), (Some(0), Some(15)));
         assert_eq!(melting.thrown.len(), 1, "its four draws are up");
@@ -7075,7 +7114,7 @@ mod tests {
             ..Zombie::default()
         };
         zombie.thrown.push(thrown(-10, 50));
-        zombie.melt(10, (0x32, 5), Vec::new());
+        zombie.melt(10, (0x32, 5), false, Vec::new());
         assert!(zombie.thrown[0].melted);
         let mut work = player2::Work::default();
         let mut effects = crate::esp2::Effects::default();
@@ -7098,7 +7137,7 @@ mod tests {
             ..Zombie::default()
         };
         zombie.thrown.push(thrown(-5000, -50));
-        zombie.melt(10, (1, 5), Vec::new());
+        zombie.melt(10, (1, 5), false, Vec::new());
         let mut work = player2::Work::default();
         let turned = DrawnBody {
             facing: 0x300,

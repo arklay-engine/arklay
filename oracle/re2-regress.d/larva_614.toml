@@ -14,9 +14,8 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,zm*,fgstat"
 expect = "match"
 requires = ["p.hp < 0", "die"]
 frames = [344, 1949]
-# 0.18 from the warp's first cuts on: the drops, crawls and bites, the death and `Die`; the shadows' widening and the
-# parts' squash aren't ported
-frame_windows = [[350, 1949, 0.28]]
+# 0.09 from the warp's first cuts on: the drops, crawls and bites, the death and `Die`, whose letters are most of it
+frame_windows = [[350, 1949, 0.17]]
 record = "--warp 614:-23319:0:557:1024:5 --life 200"
 
 # The same walk, then the handgun aimed down and fired every 25 ticks at the larvae that drop: the shots kill larvae,
@@ -33,6 +32,6 @@ fields = "room,cam,rng,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,msg,inv,zm*,fgsta
 expect = "match"
 requires = ["zm*.life <= 0", "p.hp < 200"]
 frames = [344, 2039]
-# 0.14 from the warp's first cuts on: the drops, the shots and the larvae's deaths, the bites and `Die`
-frame_windows = [[350, 2039, 0.24]]
+# 0.03 from the warp's first cuts on: the drops, the shots and the larvae's deaths, the bites and `Die`
+frame_windows = [[350, 2039, 0.09]]
 record = "--warp 614:-23319:0:557:1024:5 --life 200 --equip 2 --give 0:2:200"
