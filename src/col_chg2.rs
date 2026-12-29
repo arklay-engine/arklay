@@ -38,7 +38,8 @@ const FLAMES: StageRoom = (6, 0x0A);
 const POWER_MONITOR: StageRoom = (5, 0x07);
 /// Room 612, whose objects 0 to 10 are the screens of its wall and monitor.
 const WALL_OF_SCREENS: StageRoom = (6, 0x12);
-/// A screen's flat colour between two of its pictures (`0x80808`).
+/// What the GPU renderer, which draws the model and not its [`Screen`], shows
+/// between two of a screen's pictures (`0x80808`).
 const DARK: [u8; 4] = [8, 8, 8, 255];
 
 /// A `Cc_work`, as `Obj_model_set` (`0x4E56B0`) makes one for an instruction
@@ -65,6 +66,9 @@ pub struct ColourChange {
     /// The palette the object's polygons were last given, once `Tex_ctr`
     /// has run.
     shown: Option<u8>,
+    /// The last [`Picture::Cut`] a monitor's packet was given
+    /// ([`Screen::last`]), on a tick that was drawn or not.
+    last: Option<(u8, [[u8; 2]; 4])>,
 }
 
 impl ColourChange {
@@ -78,6 +82,7 @@ impl ColourChange {
             x: 0,
             palettes: 0,
             shown: None,
+            last: None,
         }
     }
 
@@ -156,15 +161,24 @@ impl ColourChange {
             0 => 0,
             palettes => (step % i32::from(palettes)) as u8,
         });
+        if let Some(Picture::Cut { row, uv }) = screen(room, self.object, i32::from(self.x)) {
+            self.last = Some((row, uv));
+        }
     }
 
     /// What the object's polygons are drawn with, once `Tex_ctr` has run.
     pub fn shown(&self, room: StageRoom) -> Option<Shown> {
         let palette = self.shown?;
         if let Some(picture) = screen(room, self.object, i32::from(self.x)) {
+            let wall = room == WALL_OF_SCREENS;
             return Some(Shown::Screen {
-                picture,
-                striped: room == WALL_OF_SCREENS && self.palettes != 0,
+                screen: Screen {
+                    picture,
+                    corners: if wall { [0, 3, 2, 1] } else { [0, 1, 2, 3] },
+                    half: wall,
+                    last: self.last,
+                },
+                striped: wall && self.palettes != 0,
             });
         }
         Some(Shown::Palette {
@@ -219,11 +233,34 @@ pub fn is_round_row(texture: &Texture8, row: usize) -> bool {
 /// The piece of its texture a screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Picture {
-    /// None: `DARK` all over.
+    /// Off: the last one, dimmed ([`Screen::last`]).
     Off,
     /// By its CLUT row and the texel at each vertex of the model's one quad.
     Cut { row: u8, uv: [[u8; 2]; 4] },
 }
+
+/// The packet `Om_disp` (`0x43D5D0`) draws a screen's object as: a sprite, not
+/// a model. Its corners are whole pixels (`Camera::rot_trans_pers`)
+/// at one depth, so its texels lie evenly across it, however it is turned, and
+/// they are taken nearest and unlit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Screen {
+    pub picture: Picture,
+    /// The model's vertices in the packet's order, which is a strip of two
+    /// triangles (`ObjTexture_set_tmd`).
+    pub corners: [u8; 4],
+    /// Room 612's, blended by half (`0x100000`).
+    pub half: bool,
+    /// The last [`Picture::Cut`]'s row and texels, which a screen that is off
+    /// still shows, by [`OFF_LEVEL`]: `FUN_0043e020` changes only the packet's
+    /// type (`0x1004D`) and colour. `None` before the first, when the packet
+    /// has no texture and `TransSprPoly` draws nothing.
+    pub last: Option<(u8, [[u8; 2]; 4])>,
+}
+
+/// What a texel of a screen that is off is multiplied by, over 255: the
+/// packet's colour, `0x080808`, doubled (`FUN_0040bcf0`).
+pub const OFF_LEVEL: u8 = 0x10;
 
 /// The screens `FUN_0043e020` draws as a quad (`ObjTexture_set_tmd`,
 /// `0x43D190`, makes the packet), by the CLUT's x their step stands for:
@@ -272,7 +309,7 @@ pub enum Shown {
     },
     /// A monitor's screen. `striped` when `Marni_color_change` has painted
     /// room 612's texture over (`stripe`).
-    Screen { picture: Picture, striped: bool },
+    Screen { screen: Screen, striped: bool },
 }
 
 /// What [`show`] has done to an object's texture.
@@ -301,7 +338,7 @@ pub fn show(asset: &mut ObjectAsset, shown: Shown) {
             apart,
             adds,
         } => show_palette(asset, palette, (palettes, apart), adds),
-        Shown::Screen { picture, striped } => show_screen(asset, picture, striped),
+        Shown::Screen { screen, striped } => show_screen(asset, screen, striped),
     }
 }
 
@@ -352,7 +389,7 @@ fn show_palette(asset: &mut ObjectAsset, palette: u8, (palettes, apart): (u8, u8
 }
 
 /// Draw `asset`, whose model is one quad, as a monitor's screen.
-fn show_screen(asset: &mut ObjectAsset, picture: Picture, striped: bool) {
+fn show_screen(asset: &mut ObjectAsset, screen: Screen, striped: bool) {
     let texture = &mut asset.texture;
     let (dark, painted) = match asset.colour_rows {
         Some(MadeRows::Screen { dark, striped }) => (dark, striped),
@@ -373,8 +410,11 @@ fn show_screen(asset: &mut ObjectAsset, picture: Picture, striped: bool) {
         dark,
         striped: striped || painted,
     });
+    for object in &mut asset.model.objects {
+        object.screen = Some(screen);
+    }
     for prim in asset.model.objects.iter_mut().flat_map(|o| &mut o.prims) {
-        match picture {
+        match screen.picture {
             Picture::Off => prim.clut = in_row(prim.clut, dark),
             Picture::Cut { row, uv } => {
                 prim.clut = in_row(prim.clut, usize::from(row));
@@ -556,13 +596,19 @@ mod tests {
 
     fn pictures(object: u8, steps: u8, room: StageRoom, ticks: usize) -> Vec<Picture> {
         let mut work = ColourChange::new(object, 0x82, 1, steps);
+        let mut last = None;
         (0..ticks)
             .map(|_| {
                 work.tick(room, 4);
                 match work.shown(room) {
-                    Some(Shown::Screen { picture, striped }) => {
+                    Some(Shown::Screen { screen, striped }) => {
                         assert_eq!(striped, room == WALL_OF_SCREENS);
-                        picture
+                        // Off, it keeps the last piece it had.
+                        if let Picture::Cut { row, uv } = screen.picture {
+                            last = Some((row, uv));
+                        }
+                        assert_eq!(screen.last, last);
+                        screen.picture
                     }
                     other => panic!("{object}: {other:?}"),
                 }
@@ -646,9 +692,16 @@ mod tests {
         asset.model.objects[0].prims[1].vertices = [2, 1, 3];
         let uv = [[1, 2], [3, 4], [5, 6], [7, 8]];
         let cut = Picture::Cut { row: 1, uv };
-        for picture in [cut, Picture::Off, cut] {
+        for picture in [Picture::Off, cut, Picture::Off, cut] {
+            let screen = Screen {
+                picture,
+                corners: [0, 1, 2, 3],
+                half: false,
+                last: None,
+            };
             let striped = false;
-            show(&mut asset, Shown::Screen { picture, striped });
+            show(&mut asset, Shown::Screen { screen, striped });
+            assert_eq!(asset.model.objects[0].screen, Some(screen));
             assert_eq!(asset.texture.palettes.len(), 3 * PALETTE_ROW_LEN);
             let row = if picture == cut { 481 } else { 482 };
             for prim in &asset.model.objects[0].prims {
@@ -672,7 +725,12 @@ mod tests {
         asset.texture.indices = vec![3; 128 * 128];
         asset.texture.indices[0x41 * 128 + 2] = 9;
         let shown = Shown::Screen {
-            picture: Picture::Off,
+            screen: Screen {
+                picture: Picture::Off,
+                corners: [0, 3, 2, 1],
+                half: true,
+                last: None,
+            },
             striped: true,
         };
         show(&mut asset, shown);

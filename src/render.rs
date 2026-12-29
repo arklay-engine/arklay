@@ -3560,10 +3560,11 @@ fn page_keyed(page: &Image, top: u32, height: u32) -> bool {
     rows.as_chunks::<4>().0.iter().any(|texel| texel[3] == 0)
 }
 
-/// Whether Marni queues an RE2 model triangle: a semi-transparent packet, or
-/// one whose texture has a transparent texel (`+0x2C`).
+/// Whether Marni queues an RE2 model triangle or a screen's sprite: a
+/// semi-transparent packet, or one whose texture has a transparent texel
+/// (`+0x2C`).
 fn marni_queues(triangle: &Triangle, page: &PageFlags) -> bool {
-    triangle.filtered && (triangle.blend || page.keyed)
+    (triangle.filtered || triangle.marni_half > 0.0) && (triangle.blend || page.keyed)
 }
 
 /// `Marni::TransObjectNgTin3_VinsNins`' and `TransSprPoly`'s `sz` of a
@@ -4459,6 +4460,10 @@ fn gameplay_scene_items<'a>(
             } else {
                 light
             };
+            if let Some(screen) = object.screen {
+                collect_screen(object, screen, joint, camera, texture, &mut triangles);
+                continue;
+            }
             let light = mesh.joint_light(index, mesh.primary_light(light));
             let first = triangles.len();
             collect_triangles(
@@ -6566,6 +6571,78 @@ fn clip_triangle_near(
     }
 }
 
+/// `Om_disp`'s sprite packet for an RE 2 monitor's screen
+/// ([`crate::col_chg2::Screen`]): its corners go through `RotTransPers4`, whose
+/// mean depth, a quarter of the view Z in whole units, is the packet's one.
+/// Direct3D clips it whole, before the near plane.
+fn collect_screen(
+    object: &TmdObject,
+    screen: crate::col_chg2::Screen,
+    joint: &anim::Mat4x3,
+    camera: &Camera,
+    texture: usize,
+    triangles: &mut Vec<Triangle>,
+) {
+    use crate::col_chg2::{OFF_LEVEL, Picture};
+    let model = crate::player2::Matrix {
+        m: crate::player2::flip_y(joint.r).map(|row| row.map(|entry| entry as i16)),
+        t: joint.t,
+    };
+    let view = camera.set_view().comp(&model);
+    let mut corners = [([0; 2], 0); 4];
+    for (corner, &vertex) in corners.iter_mut().zip(&screen.corners) {
+        let Some(&at) = object.vertices.get(usize::from(vertex)) else {
+            return;
+        };
+        *corner = camera.rot_trans_pers(&view, at.map(i32::from));
+    }
+    let depth = corners.iter().map(|(_, z)| z >> 2).sum::<i32>() / 4;
+    let depth = f32::from((depth as i16).wrapping_mul(4));
+    let marni_half = re2_near_clip(camera.fov) as f32;
+    if depth < marni_half {
+        return;
+    }
+    // One that is off shows its last picture, dimmed.
+    let Some((row, uv)) = screen.last else {
+        return;
+    };
+    let level = match screen.picture {
+        Picture::Off => f32::from(OFF_LEVEL) / 255.0,
+        Picture::Cut { .. } => 1.0,
+    };
+    let raster = [0, 1, 2, 3].map(|corner: usize| {
+        let uv = uv[usize::from(screen.corners[corner]) & 3];
+        RasterVertex {
+            position: corners[corner].0.map(|at| at as f32),
+            w: depth,
+            u: f32::from(uv[0]),
+            v: f32::from(uv[1]),
+            shade: [level; 3],
+        }
+    });
+    for corners in [[0, 1, 2], [1, 3, 2]] {
+        let raster = corners.map(|corner: usize| raster[corner]);
+        triangles.push(Triangle {
+            raster,
+            depth: f64::from(depth),
+            key: triangle_depth_key(f64::from(depth)),
+            texture,
+            palette_row: usize::from(row),
+            flat: None,
+            blend: screen.half,
+            blend_weight: None,
+            mix: PacketMix::Weighted,
+            uv_nudge: [0; 3],
+            view_depth: true,
+            filtered: false,
+            page_x: 0,
+            marni: None,
+            queue_key: marni_queue_key(&raster, marni_half),
+            marni_half,
+        });
+    }
+}
+
 /// Project one object the way the reference's complex pool draws it.
 ///
 /// `ComplexTmdObjectSetup` turns every textured triangle packet of the object
@@ -8228,6 +8305,7 @@ mod tests {
                     uv_nudge: [0; 3],
                 }],
                 size: DrawSize::Whole,
+                screen: None,
             }],
         }
     }
@@ -8693,6 +8771,71 @@ mod tests {
         );
         let ([x, _], z) = camera.rot_trans_pers(&view, [10, 0, -10]);
         assert_eq!((x, z), (160 - camera.fov, -10));
+    }
+
+    /// A monitor's screen is a sprite packet: whole pixels at one depth, its
+    /// texels nearest and unlit. Off, it is its last picture dimmed, or nothing
+    /// if it has had none.
+    #[test]
+    fn an_re2_screen_is_drawn_as_a_flat_strip() {
+        use crate::col_chg2::{Picture, Screen};
+        let object = TmdObject {
+            vertices: vec![
+                [-300, -200, 0],
+                [300, 200, 400],
+                [300, -200, 400],
+                [-300, 200, 0],
+            ],
+            ..TmdObject::default()
+        };
+        let joint = anim::Mat4x3 {
+            r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
+            t: [0; 3],
+        };
+        let uv = [[0, 0x1F], [0x40, 0], [0x40, 0x1F], [0, 0]];
+        let mut screen = Screen {
+            picture: Picture::Cut { row: 1, uv },
+            corners: [0, 3, 2, 1],
+            half: true,
+            last: Some((1, uv)),
+        };
+        let mut camera = straight_camera();
+        camera.from = [0, 0, -3001];
+        camera.look_at = [0, 0, 0];
+        let drawn = |screen| {
+            let mut triangles = Vec::new();
+            collect_screen(&object, screen, &joint, &camera, 2, &mut triangles);
+            triangles
+        };
+        let triangles = drawn(screen);
+        assert_eq!(triangles.len(), 2);
+        let view = camera.set_view();
+        let places = screen.corners.map(|vertex| {
+            let point = object.vertices[usize::from(vertex)].map(i32::from);
+            camera.rot_trans_pers(&view, point)
+        });
+        let depth = places.map(|(_, z)| z >> 2).iter().sum::<i32>() / 4 * 4;
+        for (triangle, strip) in triangles.iter().zip([[0, 1, 2], [1, 3, 2]]) {
+            for (vertex, corner) in triangle.raster.iter().zip(strip) {
+                assert_eq!(vertex.position, places[corner].0.map(|at| at as f32));
+                assert_eq!(vertex.w, depth as f32);
+                let texel = uv[usize::from(screen.corners[corner])];
+                assert_eq!([vertex.u, vertex.v], texel.map(f32::from));
+                assert_eq!(vertex.shade, [1.0; 3]);
+            }
+            assert!(!triangle.filtered && triangle.blend && triangle.flat.is_none());
+            assert_eq!((triangle.palette_row, triangle.texture), (1, 2));
+        }
+        screen.picture = Picture::Off;
+        let off = drawn(screen);
+        assert_eq!(off.len(), 2);
+        for (triangle, lit) in off.iter().zip(&triangles) {
+            assert_eq!((triangle.palette_row, triangle.flat), (1, None));
+            assert_eq!(triangle.raster[1].u, lit.raster[1].u);
+            assert_eq!(triangle.raster[0].shade, [16.0 / 255.0; 3]);
+        }
+        screen.last = None;
+        assert!(drawn(screen).is_empty());
     }
 
     /// `Set_view` for 3000 across, 4000 along and 12000 down. The square
@@ -11369,6 +11512,7 @@ mod tests {
             normals: vec![[0, 0, 4096]],
             prims: pages.iter().map(|&page| prim(page)).collect(),
             size: DrawSize::Whole,
+            screen: None,
         };
         let mut triangles: Vec<Triangle> = pages
             .iter()
@@ -11980,6 +12124,32 @@ mod tests {
         );
     }
 
+    /// Room 612's see-through pane is unfiltered, and queued all the same: the
+    /// shadow behind it is under it.
+    #[test]
+    fn a_half_blended_screen_is_drawn_after_the_shadow_behind_it() {
+        let page = effect_image(&[[0; 4]; 4]);
+        let shadow = ShadowPoly {
+            queue_key: marni_mean_sz([marni_sz(HALF, 320.0); 3]),
+            ..receding_shadow(&page, 320.0, 320.0)
+        };
+        let SceneItem::Triangle(body) = re2_body(200.0, HALF, 1) else {
+            unreachable!()
+        };
+        let pane = |blend| {
+            SceneItem::Triangle(Triangle {
+                filtered: false,
+                blend,
+                ..body
+            })
+        };
+        let items = [pane(true), pane(false), SceneItem::Shadow(shadow)];
+        assert_eq!(
+            draw_order(&items, &page, Some(HALF)),
+            ["body 200 true", "shadow", "body 200 false"]
+        );
+    }
+
     /// The GPU renderer's list of an RE2 scene is the software renderer's:
     /// its triangles lit, clipped and queued alike, with what the texture
     /// stage needs of each.
@@ -12014,6 +12184,7 @@ mod tests {
                 })
                 .to_vec(),
             size: DrawSize::Whole,
+            screen: None,
         };
         let mesh = Tmd {
             objects: vec![object],
@@ -13551,6 +13722,7 @@ mod tests {
             normals: vec![[0, 0, 4096]],
             prims: vec![prim(0x7FC0, 0x95), prim(ABE_BIT | 0x7FC0 | 0x3F, 0x75)],
             size: DrawSize::Whole,
+            screen: None,
         };
         let object = door_object(&mesh, false);
         let rows: Vec<_> = object
@@ -13636,6 +13808,7 @@ mod tests {
                     uv_nudge: [0; 3],
                 }],
                 size: DrawSize::Whole,
+                screen: None,
             }],
         };
         // No semi-transparent primitive means no record weight.
@@ -13691,6 +13864,7 @@ mod tests {
                 uv_nudge: [0; 3],
             }],
             size: DrawSize::Whole,
+            screen: None,
         };
         let model = Tmd {
             objects: vec![object(false, 0), object(true, 0), object(true, 1 << 5)],
@@ -14334,6 +14508,7 @@ mod tests {
                     uv_nudge: [0; 3],
                 }],
                 size: DrawSize::Whole,
+                screen: None,
             }],
         };
         let texture = solid_texture([10, 20, 30, 255]);

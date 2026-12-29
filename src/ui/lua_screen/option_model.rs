@@ -604,6 +604,7 @@ mod tests {
             normals: vec![[0, 0, -4096]],
             prims: vec![prim([0, 1, 2]), prim([0, 2, 1])],
             size: crate::model::DrawSize::Whole,
+            screen: None,
         };
         let skeleton = Skeleton {
             relative: vec![[0; 3]],

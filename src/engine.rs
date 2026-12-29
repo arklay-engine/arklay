@@ -59365,6 +59365,7 @@ end
                         uv_nudge: [0; 3],
                     }],
                     size: crate::model::DrawSize::Whole,
+                    screen: None,
                 }],
             },
             texture: Texture8 {
@@ -59926,6 +59927,7 @@ end
                 uv_nudge: [0; 3],
             }],
             size: crate::model::DrawSize::Whole,
+            screen: None,
         });
         Tmd { objects }
     }
@@ -61290,6 +61292,7 @@ end
                 uv_nudge: [0; 3],
             }],
             size: crate::model::DrawSize::Whole,
+            screen: None,
         };
         let straight = anim::Mat4x3 {
             r: [[4096, 0, 0], [0, 4096, 0], [0, 0, 4096]],
@@ -61348,6 +61351,7 @@ end
             normals: vec![[4096, 0, 0], [0, -4096, 0]],
             prims: vec![prim([0, 1, 2], 0), prim([1, 2, 3], 1)],
             size: crate::model::DrawSize::Whole,
+            screen: None,
         };
         let by = |pushes, wide| crate::zombie2::Burst { pushes, wide };
         let after = |draws: u32| re2_burst(&object, by((1 << draws) - 1, false)).vertices;
@@ -61496,6 +61500,7 @@ end
                 uv_nudge: [0; 3],
             }],
             size: crate::model::DrawSize::Whole,
+            screen: None,
         };
         let mut model = synthetic_npc_model();
         model.mesh.objects = (0..24).map(|at| object(at * 100, 0)).collect();
@@ -61721,6 +61726,7 @@ end
                     uv_nudge: [0; 3],
                 }],
                 size: crate::model::DrawSize::Whole,
+                screen: None,
             }],
         };
         let mut blown_up = crate::objects::BlownUp::default();

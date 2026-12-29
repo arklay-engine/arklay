@@ -82,6 +82,9 @@ pub struct TmdObject {
     pub prims: Vec<TmdPrim>,
     /// The size it is drawn at.
     pub size: DrawSize,
+    /// An RE 2 monitor's screen, drawn as a sprite packet in place of its
+    /// polygons.
+    pub screen: Option<crate::col_chg2::Screen>,
 }
 
 /// The size an RE 2 part's draw gives its matrix (`ScaleMatrix`, `0x4512E0`),
@@ -139,6 +142,7 @@ impl TmdObject {
             normals: self.normals.clone(),
             prims: Vec::with_capacity(self.prims.len() << SPLITS),
             size: self.size,
+            screen: self.screen,
         };
         for prim in &self.prims {
             split.halve(prim.clone(), SPLITS);
@@ -689,6 +693,7 @@ mod tests {
             normals: corners.map(|[x, _, _]| [x * 100, 0, 4096]).to_vec(),
             prims: vec![half([0, 1, 2]), half([1, 3, 2])],
             size: DrawSize::Whole,
+            screen: None,
         }
     }
 

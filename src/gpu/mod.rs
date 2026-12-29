@@ -4150,6 +4150,7 @@ mod tests {
                 normals: faces.iter().map(|(_, normal)| *normal).collect(),
                 prims,
                 size: crate::model::DrawSize::Whole,
+                screen: None,
             }],
         };
         // Cells 6 and 7 repeat 0 and 1's colours: no texel is keyed, which
@@ -4218,6 +4219,7 @@ mod tests {
                 normals: vec![[0, 0, -4096]],
                 prims,
                 size: crate::model::DrawSize::Whole,
+                screen: None,
             }],
         }
     }
