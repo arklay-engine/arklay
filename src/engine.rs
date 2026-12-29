@@ -22737,6 +22737,9 @@ fn tick_voice(
     }
 }
 
+/// A background under a light: its room, its camera and what the light adds.
+type LitKey = (RoomId, usize, [u8; 3]);
+
 /// Decoded room-mask pages for the current room, keyed by camera.
 #[derive(Default)]
 struct MaskCache {
@@ -22746,7 +22749,7 @@ struct MaskCache {
     pages: HashMap<(usize, [u8; 3]), Image>,
     missing: HashSet<usize>,
     /// The last background drawn under such a light, and what of.
-    lit: Option<((RoomId, usize, [u8; 3]), Arc<Image>)>,
+    lit: Option<(LitKey, Arc<Image>)>,
     /// The backgrounds of a room the loaded one only borrows, by room and
     /// camera ([`game::GameState::drawn_room`]).
     borrowed: HashMap<(RoomId, usize), Image>,
