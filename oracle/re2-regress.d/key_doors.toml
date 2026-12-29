@@ -96,10 +96,9 @@ input_shift = 344
 ticks = 800
 fields = "room,cam,rng,rseed,p.x,p.y,p.z,p.angle,p.beh,p.as,p.hp,mot,inv,snd,msg,fgkey,fgstat"
 frames = [360, 799]
-# 0.13 measured, the messages on the original's pixels
-frame_max_mean = 0.20
-# The message on screen (365 to 650): 0.14
-frame_windows = [[365, 650, 0.20]]
+# 0.00 measured, the messages on the original's pixels; the page wait's arrow is lit from 367 to 387 (0.03 undrawn), not on 366 as the page fills
+frame_max_mean = 0.05
+frame_windows = [[365, 650, 0.02], [366, 366, 0.01], [367, 387, 0.01]]
 expect = "match"
 record = "--no-enemies --life 200 --warp 20B:-1814:0:-12103:3029"
 

@@ -403,9 +403,9 @@ pub struct MessageWindow {
     line_counter: u8,
     char_delay: u8,
     char_timer: u8,
-    /// The yes/no row has drawn: the frame the stream reaches the prompt only
-    /// draws the text so far.
-    yes_no_shown: bool,
+    /// The page wait's arrow or the yes/no row has had its first tick: the
+    /// frame the stream reaches either only draws the text so far.
+    prompt_shown: bool,
     speed_up: bool,
     menu: bool,
     selected_item: u8,
@@ -419,7 +419,8 @@ pub struct MessageWindow {
     origin: Option<(i32, i32)>,
     /// The message was placed in play ([`Self::place`]), so a question's
     /// choices draw where its form says (`Branch_disp`) rather than where
-    /// the font's [`crate::font::ChoiceLayout`] does.
+    /// the font's [`crate::font::ChoiceLayout`] does, and the page wait's
+    /// arrow at its place in play.
     in_play: bool,
     /// The yes/no's cue this tick, for RE2: the answer's or the choice's move.
     choice_cue: Option<ChoiceCue>,
@@ -477,7 +478,7 @@ impl Default for MessageWindow {
             line_counter: 0,
             char_delay: 1,
             char_timer: 0,
-            yes_no_shown: false,
+            prompt_shown: false,
             speed_up: false,
             menu: false,
             selected_item: 0,
@@ -514,7 +515,8 @@ impl MessageWindow {
     }
 
     /// Place the requested message at `origin` (its first line's x and y),
-    /// with a question's choices where its form puts them, for a request
+    /// with a question's choices and the page wait's arrow at their places in
+    /// play, for a request
     /// whose position isn't the font's (RE2's in-play messages, `Mess_set`'s
     /// attrs `0x100` and `0x300`).
     pub fn place(&mut self, origin: (i32, i32)) {
@@ -844,6 +846,7 @@ impl MessageWindow {
                     self.char_timer = if shifted { 2 } else { 1 };
                 } else {
                     self.char_timer = self.char_timer.wrapping_sub(1);
+                    self.prompt_shown = true;
                 }
             }
             MessagePhase::Delay => {
@@ -863,7 +866,7 @@ impl MessageWindow {
                 self.update_re2_yes_no(pressed_action, pressed_left, pressed_right)
             }
             MessagePhase::YesNo => {
-                self.yes_no_shown = true;
+                self.prompt_shown = true;
                 if pressed_action {
                     self.choice_cue = Some(if self.menu_choice & 1 == 0 {
                         ChoiceCue::Yes
@@ -992,6 +995,7 @@ impl MessageWindow {
                     self.ptr = next(self.ptr);
                     if operand == 0 {
                         self.phase = MessagePhase::PageWait;
+                        self.prompt_shown = false;
                     } else {
                         self.phase = MessagePhase::Delay;
                         self.char_timer = if shifted {
@@ -1059,7 +1063,7 @@ impl MessageWindow {
                 }
                 0x08 => {
                     self.phase = MessagePhase::YesNo;
-                    self.yes_no_shown = false;
+                    self.prompt_shown = false;
                     self.answer_lock = if self.re2_timing {
                         8 << u8::from(self.re2_shift)
                     } else {
@@ -1105,7 +1109,7 @@ impl MessageWindow {
     /// that always cues or whose argument has `0x60`; a move always plays
     /// the cursor cue.
     fn update_re2_yes_no(&mut self, pressed_action: bool, left: bool, right: bool) {
-        self.yes_no_shown = true;
+        self.prompt_shown = true;
         self.answer_lock = self.answer_lock.saturating_sub(1);
         let argument = self.re2_choice_argument();
         let count = re2_choice_form(argument).1.count;
@@ -1284,11 +1288,22 @@ impl MessageWindow {
         let blink = BLINK_BITS << u8::from(self.shifted());
         match self.phase {
             MessagePhase::PageWait => {
-                if self.char_timer & blink != 0 {
+                if self.prompt_shown && self.char_timer & blink != 0 {
+                    // RE 2's (`Mess_disp`, `0x4C927E`) is by the message's
+                    // attr, which has `0x400` on the status and get-item
+                    // screens, and 2 left of it: the arrow's bearing in
+                    // `width_tbl`, which the font leaves out. The original
+                    // skips the bearing here, but Classic REbirth's patch at
+                    // `0x4CAA54` has it always apply.
+                    let (arrow_x, arrow_y) = match (self.re2_timing, self.in_play) {
+                        (false, _) => (0x99, 0x1E),
+                        (true, true) => (0x99 - 2, 0x1C),
+                        (true, false) => (0x6B - 2, 0x2A),
+                    };
                     font.draw_text(
                         framebuffer,
-                        0x99,
-                        base_y + 0x1E,
+                        arrow_x,
+                        base_y + arrow_y,
                         Tint::White,
                         2,
                         &[0x0B],
@@ -1297,11 +1312,11 @@ impl MessageWindow {
                 }
             }
             MessagePhase::YesNo
-                if self.yes_no_shown && (self.in_play || metrics.choice.is_some()) =>
+                if self.prompt_shown && (self.in_play || metrics.choice.is_some()) =>
             {
                 self.draw_re2_choices(framebuffer, font, text, (base_y, y), tight);
             }
-            MessagePhase::YesNo if self.yes_no_shown => {
+            MessagePhase::YesNo if self.prompt_shown => {
                 let cursor_x = if glyph_w > 8 { 0xA0 } else { 0xD0 };
                 // The label starts one cursor cell right of the first cursor,
                 // and the second cursor sits one glyph left of `No`; both
@@ -1729,6 +1744,7 @@ mod tests {
         reveal_all(&mut window, &text);
         assert_eq!(window.phase(), MessagePhase::PageWait);
 
+        tick(&mut window, &text, held(false));
         window.char_timer = BLINK_BITS; // force the blink on
         let mut framebuffer = Framebuffer::new();
         window.draw(&mut framebuffer, &font, &text);
@@ -1737,6 +1753,41 @@ mod tests {
             [255, 255, 255, 255],
             "the page-wait hint must be the sheet's 0x0B arrow"
         );
+    }
+
+    #[test]
+    fn re2s_page_wait_arrow_sits_by_where_the_message_is_shown() {
+        // `Mess_disp`: (0x99, first line + 0x1C) in play, and (0x6B,
+        // first line + 0x2A) for the status and get-item screens' messages,
+        // each less the arrow's bearing of 2.
+        let font = font_for(&[0x0B]);
+        let text = text();
+        let arrow = |origin: Option<(i32, i32)>| {
+            let mut window = MessageWindow::default();
+            assert!(window.start(1, 0, &[0x0C, 0x03, 0x00, 0x0D, 0x01, 0x00], false));
+            window.set_re2_timing(false, false);
+            if let Some(origin) = origin {
+                window.place(origin);
+            }
+            reveal_all(&mut window, &text);
+            assert_eq!(window.phase(), MessagePhase::PageWait);
+            let shown = |window: &MessageWindow| {
+                let mut framebuffer = Framebuffer::new();
+                window.draw(&mut framebuffer, &font, &text);
+                (0..240)
+                    .flat_map(|y| (0..320).map(move |x| (x, y)))
+                    .find(|&(x, y)| pixel(&framebuffer, x, y)[3] != 0)
+            };
+            // The held key's speed-up can leave the timer below 0, with the
+            // blink's bits up, on the tick the page fills; the arrow waits
+            // for the next.
+            window.char_timer = -3i8 as u8;
+            assert_eq!(shown(&window), None);
+            tick(&mut window, &text, held(false));
+            shown(&window)
+        };
+        assert_eq!(arrow(Some((34, 185))), Some((0x97, 185 + 0x1C)));
+        assert_eq!(arrow(None), Some((0x69, 181 + 0x2A)));
     }
 
     #[test]
