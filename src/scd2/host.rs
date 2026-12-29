@@ -392,9 +392,6 @@ pub struct Re2State {
     /// Ada 0xE, Sherry 0xF. [`crate::state::RoomId::player_flag`] stays the
     /// scenario's, which picks the RDT and the room's sound folder.
     pub pl_id: u8,
-    /// The handgun's first frame (`0x53A30B`) as the process's loads of it
-    /// have left it: the session's screen statics', put here each tick.
-    pub handgun: crate::player2::HandgunFrame,
     /// What `St_chenge_pl` and `Set_room` keep of the scenario's character
     /// while Ada or Sherry plays ([`crate::game::pl_change2`]).
     pub pl_stash: PlStash,
@@ -425,6 +422,9 @@ pub struct Re2State {
     /// The save count's high byte: `0x98E9BC`'s low word is the count, of
     /// which the state byte [`crate::game::STATE_BYTE_SAVES`] is the low byte.
     pub saves_high: u8,
+    /// The handgun's first frame (`0x53A30B`) as the process's loads of it
+    /// have left it: the session's screen statics', put here each tick.
+    pub handgun: crate::player2::HandgunFrame,
     /// The zombies killed (`0x98E9B8`): `Em10_Die` counts each body once.
     pub kills: u16,
     /// The first aid sprays used (`0x98E9BA`, `St_com_use_equip`): the
