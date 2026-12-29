@@ -1009,7 +1009,7 @@ fn marni_vertices(triangle: &marni_scene::MarniTriangle) -> [MarniVertex; 3] {
     if triangle.blend {
         packed |= MARNI_BLEND
             | match triangle.mix {
-                PacketMix::Weighted => 0,
+                PacketMix::Weighted | PacketMix::KnockOut => 0,
                 PacketMix::Add => 1,
                 PacketMix::AddQuarter => 2,
                 PacketMix::SourceColour => 3,

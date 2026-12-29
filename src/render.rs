@@ -5703,7 +5703,8 @@ fn cached<K: PartialEq, V: Clone>(cache: &mut Vec<(K, V)>, key: K, make: impl Fn
 /// What a triangle's page asks of [`Framebuffer::rasterize`].
 #[derive(Debug, Clone, Default)]
 struct PageFlags {
-    /// The blend has a knock-out twin (RE1's reference).
+    /// The blend has a knock-out twin: by the texture in RE1's reference, by
+    /// the object in RE2 ([`PacketMix::KnockOut`]).
     twin: bool,
     /// RE2's Direct3D texture has a texel whose alpha isn't full (Marni's
     /// `+0x2c`, `FUN_0040FFD0`), so `TransObjectNgTin3_VinsNins` queues the
@@ -5721,9 +5722,13 @@ impl KnockoutTwins {
         let ptr = texture.indices.as_ptr() as usize;
         let twin = triangle.blend
             && triangle.flat.is_none()
-            && cached(&mut self.twins, (ptr, triangle.palette_row), || {
-                texture.has_knockout_twin(triangle.palette_row)
-            });
+            && if triangle.view_depth {
+                triangle.mix == PacketMix::KnockOut
+            } else {
+                cached(&mut self.twins, (ptr, triangle.palette_row), || {
+                    texture.has_knockout_twin(triangle.palette_row)
+                })
+            };
         if !triangle.filtered || triangle.flat.is_some() {
             return PageFlags {
                 twin,
@@ -12927,6 +12932,24 @@ mod tests {
             framebuffer_pixel(&framebuffer, 11, 11),
             [178, 178, 178, 255]
         );
+
+        // RE 2 goes by the object, not the texels: only one with the
+        // knock-out has its opaque texel painted back.
+        texture.stp[2] = true;
+        for (mix, first) in [(PacketMix::Weighted, 178), (PacketMix::KnockOut, 255)] {
+            let object = Triangle {
+                view_depth: true,
+                mix,
+                ..triangle
+            };
+            let mut framebuffer = Framebuffer::new();
+            framebuffer.blit(&solid_image(320, 240, [100, 100, 100, 255]));
+            rasterize_alone(&mut framebuffer, &texture, &object);
+            let pixel = |x| framebuffer_pixel(&framebuffer, x, 11);
+            assert_eq!(pixel(11), [first, first, first, 255], "{mix:?}");
+            assert_eq!(pixel(17), [178, 178, 178, 255], "{mix:?}");
+        }
+        texture.stp[2] = false;
 
         // Nor when STP texels are the majority.
         texture.stp[1] = true;
