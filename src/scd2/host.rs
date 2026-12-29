@@ -5969,8 +5969,12 @@ mod tests {
         game.re2.characters = Default::default();
         let files = game.re2_heap_files.clone();
         game.re2_heap.enter_room(&files, "2020", 0xFFFF, false);
-        spawn_character(&mut game, 0x1F, 255);
-        assert_eq!(model_types(&game), [0]);
+        exec(
+            &mut game,
+            "sce_em_set",
+            &[0, 0, 0x1F, 0, 0, 0, 0, 0x83, 255, 0, 0, 0, 0, 0, 0],
+        );
+        assert_eq!(model_types(&game), [3]);
     }
 
     /// `Sce_em_set` places a scene character with its head's rates, by the
