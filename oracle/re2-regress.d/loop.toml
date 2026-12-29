@@ -1,0 +1,48 @@
+# The loop a player goes through, in one session: a scenario B from the save the A's results wrote, its results, the save
+# they write, and the scenario A that starts from it. The parts have runs of their own (result.toml, prologue_b.toml);
+# here each starts from what the one before left.
+
+[[run]]
+name = "loop_claire_b"
+ui = "title"
+boot = true
+seed = 0
+offset = 0
+sound = false
+# recorded for 7000 ticks; the prologue's task ends on 5992 (loop_claire_b_next has the game after it)
+ticks = 5992
+compare_from = 1646
+input = "loop_claire_b.txt"
+saves_from = "result_leon_a_save"
+fields = "room,res,rest,sv,rseed,p.x,p.y,p.z,p.angle,p.hp,inv,ib,fgstat,pl,mapfg,fgcom,fgitem"
+# The results, their save, the title and the load; play's fields are only traced while a game runs.
+late_fields = [1647, "res,rest,sv,ti,tfade,pro"]
+ignore = [
+  # The record has the results' flag up from the load on (`--flag`), under which `0x5018B0` leaves `fg_map_c`'s 4 down;
+  # arklay's side raises the flag on play's first tick.
+  [1646, 1646, "mapfg"],
+  # arklay's title writes no rows of its own while the game runs, and its results none once the title is back.
+  [1647, 3862, "ti"], [1647, 3862, "tfade"], [1647, 3862, "pro"],
+  [3863, 5991, "res"], [3863, 5991, "rest"],
+]
+requires = ["res", "sv", "pro"]
+expect = "match"
+record = "--flag 0:10"
+
+# The game that save starts, Leon's scenario A, from the tick after `Game_loop`'s first (5996), on which the original
+# hasn't pushed him out of the wall yet.
+[[run]]
+name = "loop_claire_b_next"
+ref = "loop_claire_b"
+ui = "title"
+boot = true
+seed = 0
+offset = 0
+sound = false
+ticks = 7000
+compare_from = 5997
+input = "loop_claire_b.txt"
+saves_from = "result_leon_a_save"
+fields = "room,rseed,p.x,p.y,p.z,p.angle,p.hp,inv,ib,fgstat,pl,mapfg,fgcom,fgitem"
+expect = "match"
+record = "--flag 0:10"

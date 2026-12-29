@@ -1055,18 +1055,20 @@ fn title_keys_option(table: &Table) -> mlua::Result<player::TitleKeys> {
     player::TitleKeys::parse(&keys, &pad).map_err(|what| bad(format!("is wrong: {what}")))
 }
 
-/// `load_game_pack`'s `title_gallery`: config.ini's `GALLERY0` to
-/// `GALLERY4`, a table of exactly five integers of 32 bits. Anything else is
-/// an error, since a word that isn't what was meant opens other pictures.
-fn gallery_words(table: &Table) -> mlua::Result<[u32; 5]> {
-    let bad =
-        |what: String| mlua::Error::RuntimeError(format!("load_game_pack: title_gallery {what}"));
-    let mut words = [None; 5];
+/// A `load_game_pack` option of exactly `N` (`count`) integers of 32 bits:
+/// `title_gallery`, config.ini's `GALLERY0` to `GALLERY4`, or
+/// `title_extreme`, its `ExFlag` and `ExTime00` to `ExTime22`. Anything else
+/// is an error, since a word that isn't what was meant shows other pictures
+/// or records.
+fn option_words<const N: usize>(name: &str, count: &str, table: &Table) -> mlua::Result<[u32; N]> {
+    let bad = |what: String| mlua::Error::RuntimeError(format!("load_game_pack: {name} {what}"));
+    let shape = || bad(format!("is {count} words, numbered 1 to {N}"));
+    let mut words = [None; N];
     for pair in table.pairs::<Value, Value>() {
         let (key, value) = pair?;
         let slot = match key {
-            Value::Integer(n @ 1..=5) => n as usize - 1,
-            _ => return Err(bad("is five words, numbered 1 to 5".to_owned())),
+            Value::Integer(n) if (1..=N as i64).contains(&n) => n as usize - 1,
+            _ => return Err(shape()),
         };
         words[slot] = Some(match value {
             Value::Integer(word) => u32::try_from(word)
@@ -1074,10 +1076,10 @@ fn gallery_words(table: &Table) -> mlua::Result<[u32; 5]> {
             _ => return Err(bad(format!("word {} isn't an integer", slot + 1))),
         });
     }
-    match words {
-        [Some(a), Some(b), Some(c), Some(d), Some(e)] => Ok([a, b, c, d, e]),
-        _ => Err(bad("is five words, numbered 1 to 5".to_owned())),
+    if words.contains(&None) {
+        return Err(shape());
     }
+    Ok(words.map(Option::unwrap_or_default))
 }
 
 /// The key bit a button name maps to: the input-script names plus `forward`
@@ -1378,10 +1380,18 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                 let arrange: Option<bool> = options.get("arrange")?;
                 let title_special: Option<i8> = options.get("title_special")?;
                 let title_gallery: Option<Table> = options.get("title_gallery")?;
+                let title_extreme: Option<Table> = options.get("title_extreme")?;
                 let title_seed: Option<u32> = options.get("title_seed")?;
                 let title_keys: Option<Table> = options.get("title_keys")?;
                 options.finish()?;
-                let title_gallery = title_gallery.as_ref().map(gallery_words).transpose()?;
+                let title_gallery = title_gallery
+                    .as_ref()
+                    .map(|table| option_words("title_gallery", "five", table))
+                    .transpose()?;
+                let title_extreme = title_extreme
+                    .as_ref()
+                    .map(|table| option_words("title_extreme", "ten", table))
+                    .transpose()?;
                 let title_keys = title_keys.as_ref().map(title_keys_option).transpose()?;
                 let (easy, hard_mode) = match difficulty.as_deref().unwrap_or("normal") {
                     "normal" => (false, false),
@@ -1437,6 +1447,7 @@ fn install(lua: &Lua, driver: &Shared, options: &ScriptOptions) -> mlua::Result<
                     },
                     title_special,
                     title_gallery,
+                    title_extreme,
                     title_seed,
                     title_keys,
                     ..player::Options::default()
@@ -2574,7 +2585,7 @@ mod tests {
         let lua = Lua::new();
         let words = |source: &str| {
             let table: Table = lua.load(source).eval().unwrap();
-            gallery_words(&table).map_err(|error| error.to_string())
+            option_words::<5>("title_gallery", "five", &table).map_err(|error| error.to_string())
         };
         assert_eq!(
             words("return { 0x90000000, 0x10, 0, 0, 0xFFFFFFFF }"),
@@ -2598,6 +2609,9 @@ mod tests {
             let error = words(source).unwrap_err();
             assert!(error.contains(problem), "{source}: {error}");
         }
+        let table: Table = lua.load("return { 1, 2, 3 }").eval().unwrap();
+        let error = option_words::<10>("title_extreme", "ten", &table).unwrap_err();
+        assert!(error.to_string().contains("title_extreme is ten words"));
     }
 
     /// The mean absolute difference of two frames' colour channels and how

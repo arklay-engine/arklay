@@ -233,6 +233,24 @@ frame_max_mean = 0.1
 expect = "match"
 record = "--flag 0:10 --flag 1:1"
 
+# Leon B's again to the save screen, whose new file writes the next scenario's game: Claire A's, whose place is 0xF
+# (`FUN_004b73c0`'s table), with the clears one up. prologue_b.toml's prologue_claire_a_load loads it.
+[[run]]
+name = "result_leon_b_save"
+room = "new"
+offset = 0
+# recorded for 2000 ticks
+ticks = 1400
+difficulty = "hard"
+setup_script = "result_leon_b.lua"
+input = "result_leon_b_save.txt"
+fields = "res,rest,rfade,rmus,bgm,snd,sv"
+ignore = [[0, "rfade"]]
+saves = true
+requires = ["sv"]
+expect = "match"
+record = "--flag 0:10 --flag 1:1"
+
 # Claire B's with the records' 0x12 (flag 29:18, a scenario A cleared before): the submachine gun, the rocket launcher
 # and the gatling gun earned, the first S's record, the save left through its question, then the bonus picture.
 [[run]]

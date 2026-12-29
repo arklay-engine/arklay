@@ -1,0 +1,28 @@
+# One session through the next scenarios: LOAD GAME with the save Leon A's results wrote (result_leon_a_save, Claire B's), the prologue skipped, B cleared as play begins (`--flag 0:10`), its results to the save screen's new file, the credits and the title; then LOAD GAME with that save, Leon A's, its prologue skipped, and the status screen in room 100 (oracle/re2-regress.d/loop.toml).
+0
+260 confirm
+263
+800 confirm
+803
+1500 confirm
+1503
+2000 confirm
+2003
+2090 confirm
+2093
+2500 confirm
+2503
+2900 confirm
+2903
+3300 confirm
+3303
+4600 confirm
+4603
+5150 confirm
+5153
+5850 confirm
+5853
+6600 start
+6603
+6700 start
+6703

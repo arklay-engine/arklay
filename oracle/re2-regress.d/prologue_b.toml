@@ -114,3 +114,23 @@ frames = [3394, 4499]
 frame_max_mean = 0.25
 expect = "match"
 record = ""
+
+# A load at the save place 0xF, a scenario A that follows a B: `Prologue_load` runs the first scenarios' prologue
+# (`Prologue_mv00`) for it as a new game does, here Claire's, from result_leon_b_save's save, skipped with confirm on 1500.
+[[run]]
+name = "prologue_claire_a_load"
+ui = "title"
+offset = 189
+# recorded for 3000 ticks
+ticks = 1600
+compare_from = 811
+frames = [811, 1599]
+frame_stride = 8
+input = "prologue_claire_a_load.txt"
+input_shift = 189
+input_drop_early = true
+saves_from = "result_leon_b_save"
+fields = "pro,prs,prz,tfade,tfade3,snd"
+requires = ["pro"]
+expect = "match"
+record = ""

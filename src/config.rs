@@ -72,6 +72,10 @@
 //!                        # RE 2's config.ini GALLERY0 to GALLERY4: what the
 //!                        # gallery opens; a clear's results raise its bits.
 //!                        # "00000000 ..." starts it closed, as the original
+//! re2_extreme = "7020100 78 b4 96 0 0 0 0 0 0"
+//!                        # RE 2's config.ini ExFlag and ExTime00 to
+//!                        # ExTime22: Extreme Battle's best times, which its
+//!                        # RESULT shows and a better run replaces
 //! re2_special = 15       # RE 2's config.ini SPECIAL: which of the extras
 //!                        # the title's SPECIAL shows, more the higher
 //!
@@ -568,7 +572,15 @@ pub struct Game {
     pub re2_gallery: [u32; 5],
     /// RE 2's config.ini `SPECIAL` (`Special`): the extras SPECIAL shows.
     pub re2_special: i8,
+    /// Extreme Battle's records, none by default.
+    pub re2_extreme: ExtremeRecords,
 }
+
+/// Extreme Battle's records as RE 2's config.ini keeps them (`0x689F60`):
+/// `ExFlag`, a byte for each level's character and the levels that have a
+/// record in the top byte's low three bits, then `ExTime00` to `ExTime22`,
+/// each level's three stage times in seconds.
+pub type ExtremeRecords = [u32; 10];
 
 impl Default for Game {
     fn default() -> Self {
@@ -603,6 +615,7 @@ impl Default for Game {
             speaker_name_color: TextColor::Yellow,
             re2_gallery: [u32::MAX; 5],
             re2_special: 15,
+            re2_extreme: [0; 10],
         }
     }
 }
@@ -1031,6 +1044,13 @@ impl Config {
         })
     }
 
+    /// Persist Extreme Battle's records (config.ini's `ExFlag` and
+    /// `ExTime00` to `ExTime22`), as its title's `ConfigWrite` does,
+    /// rewritten like [`Config::save_bindings`].
+    pub fn save_re2_extreme(path: &Path, records: ExtremeRecords) -> Result<()> {
+        Self::update(path, |config| config.game.re2_extreme = records)
+    }
+
     /// Persist the speaker mode and the quality a title's own option
     /// screen set (RE 2's SOUND page), rewritten like
     /// [`Config::save_bindings`].
@@ -1418,6 +1438,15 @@ fn render_updates(updates: &Updates) -> String {
     out
 }
 
+/// Exactly `N` hex words of 32 bits, parted by spaces.
+fn hex_words<const N: usize>(text: &str) -> Option<[u32; N]> {
+    let words: Result<Vec<u32>, _> = text
+        .split_whitespace()
+        .map(|word| u32::from_str_radix(word, 16))
+        .collect();
+    words.ok()?.try_into().ok()
+}
+
 /// Parse one `[game]` line into `game`; a bad line leaves its option at the
 /// default.
 fn parse_game_line(
@@ -1513,16 +1542,13 @@ fn parse_game_line(
         "speaker_names" => game.speaker_names = boolean()?,
         "speaker_name_color" => game.speaker_name_color = named(key, value, line)?,
         "re2_gallery" => {
-            let text = parse_quoted(value, line)?;
-            let words: Vec<u32> = text
-                .split_whitespace()
-                .map(|word| u32::from_str_radix(word, 16))
-                .collect::<Result<_, _>>()
-                .map_err(|_| {
-                    anyhow::anyhow!("line {line}: `re2_gallery` expects five hex words")
-                })?;
-            game.re2_gallery = words.try_into().map_err(|_| {
+            game.re2_gallery = hex_words(&parse_quoted(value, line)?).ok_or_else(|| {
                 anyhow::anyhow!("line {line}: `re2_gallery` expects five hex words")
+            })?;
+        }
+        "re2_extreme" => {
+            game.re2_extreme = hex_words(&parse_quoted(value, line)?).ok_or_else(|| {
+                anyhow::anyhow!("line {line}: `re2_extreme` expects ten hex words")
             })?;
         }
         "re2_special" => {
@@ -1667,13 +1693,17 @@ fn render_game(game: &Game) -> String {
             game.speaker_name_color.name()
         ));
     }
+    let words = |words: &[u32]| {
+        let words: Vec<String> = words.iter().map(|word| format!("{word:08x}")).collect();
+        words.join(" ")
+    };
     if game.re2_gallery != defaults.re2_gallery {
-        let words: Vec<String> = game
-            .re2_gallery
-            .iter()
-            .map(|word| format!("{word:08x}"))
-            .collect();
-        out.push_str(&format!("re2_gallery = \"{}\"\n", words.join(" ")));
+        let gallery = words(&game.re2_gallery);
+        out.push_str(&format!("re2_gallery = \"{gallery}\"\n"));
+    }
+    if game.re2_extreme != defaults.re2_extreme {
+        let records = words(&game.re2_extreme);
+        out.push_str(&format!("re2_extreme = \"{records}\"\n"));
     }
     if game.re2_special != defaults.re2_special {
         out.push_str(&format!("re2_special = {}\n", game.re2_special));
@@ -2417,6 +2447,7 @@ menu_text_size = \"huge\"
             speaker_name_color: TextColor::Red,
             re2_gallery: [0, 1, 2, 3, 0xF000_0000],
             re2_special: 3,
+            re2_extreme: [0x0302_0100, 1, 2, 3, 4, 5, 6, 7, 8, 0xF000_0000],
         };
         Config::save_options(&path, &graphics, Some("ja-JP"), game).unwrap();
         let text = fs::read_to_string(&path).unwrap();
@@ -2456,6 +2487,36 @@ menu_text_size = \"huge\"
         );
         fs::write(&path, "[game]\nspeaker_mode = \"surround\"\n").unwrap();
         assert!(!Config::load(&path).1.is_empty(), "an unknown mode warns");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Extreme Battle's records are kept in `[game]` from one run to the
+    /// next, as config.ini's `ExFlag` and `ExTime`s keep them; none, the
+    /// default, isn't written.
+    #[test]
+    fn extreme_battles_records_are_saved() {
+        let dir =
+            std::env::temp_dir().join(format!("arklay-config-{}-extreme", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("arklay.toml");
+        fs::write(&path, "[game]\nmusic_volume = 40\n").unwrap();
+        let records = [0x0100_0003, 0x78, 0xB4, 0x96, 0, 0, 0, 0, 0, 0];
+        Config::save_re2_extreme(&path, records).unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(
+            text.contains("re2_extreme = \"01000003 00000078 000000b4 00000096 00000000"),
+            "{text}"
+        );
+        let (saved, warnings) = Config::load(&path);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(saved.game.re2_extreme, records);
+        assert_eq!(saved.game.music_volume, 40);
+        Config::save_re2_extreme(&path, [0; 10]).unwrap();
+        assert!(!fs::read_to_string(&path).unwrap().contains("re2_extreme"));
+        for bad in ["\"0 0 0\"", "\"zz 0 0 0 0 0 0 0 0 0\"", "5"] {
+            fs::write(&path, format!("[game]\nre2_extreme = {bad}\n")).unwrap();
+            assert!(!Config::load(&path).1.is_empty(), "{bad} warns");
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

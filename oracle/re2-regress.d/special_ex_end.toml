@@ -21,3 +21,26 @@ frame_windows = [[4301, 7024, 0.05], [7025, 7699, 2.1]]
 voice_from_ref = true
 expect = "match"
 record = "--flag 0:10"
+
+# The same at level 3, whose second page has a picture behind it: `Result_load_bg(7)` on 5635, the last pass of the
+# first page's fade, and fade 3 from black with the page (5636 to 5763), then under the lines to the page's own fade.
+# After it the records page says that the last level is cleared.
+[[run]]
+name = "special_ex_level3_end"
+ui = "title"
+boot = true
+seed = 0
+offset = 0
+ticks = 7700
+compare_from = 4301
+input = "special_ex_level3_end.txt"
+fields = "room,rng,exe,snd,rmus,ti,tfade"
+frames = [5600, 7699]
+frame_stride = 8
+ignore = [[4301, 7024, "ti"], [4301, 7024, "tfade"], [7024, 7699, "exe"], [7024, 7699, "rmus"]]
+# The records page's names (from 7025) are Japanese in arklay's art and English in the record's.
+frame_windows = [[5600, 7024, 0.1], [7025, 7699, 2.1]]
+voice_from_ref = true
+requires = ["exe[11] == 1", "ti"]
+expect = "match"
+record = "--flag 0:10"

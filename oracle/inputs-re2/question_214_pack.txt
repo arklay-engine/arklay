@@ -1,0 +1,31 @@
+# Room 214's weapons locker (aot 7): the Side Pack taken (the first question's right answer, then Yes), then the locker again (oracle/re2-regress.d/room_choices.toml).
+364 action
+368
+400 action
+404
+420 action
+424
+440 action
+444
+460 action
+464
+480 action
+484
+520 right
+524
+580 action
+584
+660 action
+664
+1160 action
+1164
+1200 action
+1204
+1220 action
+1224
+1240 action
+1244
+1260 action
+1264
+1280 action
+1284

@@ -1,0 +1,23 @@
+# Room 208's costume locker (aot 5), open from the start: Leon takes the left outfit, then the other one (the second question's Yes), then his own clothes back (oracle/re2-regress.d/room_choices.toml).
+364 action
+368
+494 action
+498
+554 action
+558
+644 action
+648
+1100 action
+1104
+1200 action
+1204
+1240 action
+1244
+1700 action
+1704
+1800 right
+1804
+1812 right
+1816
+1840 action
+1844

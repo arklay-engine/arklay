@@ -1,0 +1,31 @@
+# Room 208's costume locker as Leon with the handgun, aimed down in his own clothes, in each of the other two outfits and in his own again (oracle/re2-regress.d/room_choices.toml).
+360 aim down
+460
+514 action
+518
+644 action
+648
+704 action
+708
+794 action
+798
+1000 aim down
+1100
+1250 action
+1254
+1350 action
+1354
+1390 action
+1394
+1560 aim down
+1660
+1850 action
+1854
+1950 right
+1954
+1962 right
+1966
+1990 action
+1994
+2200 aim down
+2300

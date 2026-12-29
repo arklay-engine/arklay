@@ -3056,6 +3056,7 @@ fn re2_clear(game: &game::GameState, special: u8) -> crate::result2::Clear {
         extra,
         tofu: re2.flag(0, FG_SYSTEM_TOFU),
         extreme: re2.flag(0, crate::scd2::host::FG_SYSTEM_EXTREME),
+        extreme_level3: re2.vars[crate::scd2::host::VAR_EX_LEVEL] == 3,
         claire: status(0),
         scenario_b: status(1),
         penalty: status(8),
@@ -3143,6 +3144,11 @@ impl GameSession {
         seed_re2_save_count(&mut game, loaded.re2_vm.is_some());
         seed_new_game_choice(&mut game, options, loaded.re2_vm.is_some());
         apply_pack_setup(pack, &mut game);
+        if loaded.re2_vm.is_some() {
+            // `Title_game_init`'s `Player_set`: EASY's submachine gun in
+            // ARRANGE MODE is one that never runs out.
+            game::pl_change2::player_set_rounds(&mut game);
+        }
         let mut player_state = player::spawn(id, &loaded.room);
         let own_start = pack_start_room(pack, character).is_some();
         if scenario_b {
@@ -3624,6 +3630,9 @@ impl GameSession {
         // `Title_game_init` runs `Player_set` on a load too: a block with
         // no RE 2 state of its own still plays an RE 2 player.
         seed_re2_max_life(&mut game, loaded.re2_vm.is_some());
+        if loaded.re2_vm.is_some() {
+            game::pl_change2::player_set_rounds(&mut game);
+        }
         // The original's room init runs over the loaded flags, so the room
         // the save resumes in is visited (`room_set_visited_flag`) even when
         // the block predates its visit; the map tab highlights it.
@@ -3834,11 +3843,14 @@ impl GameSession {
             death_screen: None,
             debug_failed: HashSet::new(),
         });
-        session.enter_room(pack, None, true, RoomBgmHandoff::Now);
-        if session.game.is_re2_room {
+        // `Title_game_init` calls `0x5018B0` (`0x506CEF`) before the room, on
+        // the scenario the title chose.
+        if session.loaded.re2_vm.is_some() {
+            raise_re2_scenario(&mut session.game);
             session.game.re2_map_start();
             session.re2_boot_equip();
         }
+        session.enter_room(pack, None, true, RoomBgmHandoff::Now);
         Ok(session)
     }
 
@@ -6535,12 +6547,16 @@ impl GameSession {
     /// `Card_access` runs at the game's 30 Hz (`Cardaccess_init` keeps
     /// `bVSyncRate`, `0x98F07A`, at 2).
     fn ui_tick_rate(&self) -> bool {
-        // The results run on `Result_init`'s limiter 0, the 16 ms one.
         (self.room_frozen() && self.re2_save != Some(Re2Save::Screen))
-            || (self.game.re2_result.as_ref()).is_some_and(|result| result.started())
+            || self.re2_result_at_screen_rate()
             || self.re2_item_window_runs()
             || self.game.re2_computer.is_some()
             || self.re2_exb_opening.is_some()
+    }
+
+    /// Whether the results run on `Result_init`'s limiter, the 16 ms one.
+    fn re2_result_at_screen_rate(&self) -> bool {
+        (self.game.re2_result.as_ref()).is_some_and(|result| result.at_screen_rate())
     }
 
     /// Whether a door has the tick at the screens' 60 Hz. RE 2's has it
@@ -7510,17 +7526,40 @@ impl GameSession {
             framebuffer.fade_overlay(screen.overlay());
             return;
         }
-        if let Some(lines) = game
+        if let Some(end) = game
             .re2_result
             .as_ref()
-            .and_then(|result| result.ex_end_lines())
+            .and_then(|result| result.ex_end_view())
         {
-            // Extreme Battle's end: black, its lines in the message font,
-            // and fade slot 0 over them.
+            // Extreme Battle's end: black, or level 3's picture under fade
+            // slot 3, its lines in the message font, and fade slot 0 over
+            // them.
             let [width, height] = [framebuffer.width as i32, framebuffer.height as i32];
             framebuffer.fill_rect([0, 0, width, height], [0, 0, 0, 255]);
+            if end.picture
+                && let Some(screen) = re2_result_screen.as_mut()
+            {
+                let cx = UiContext {
+                    statics: Some(screen_statics),
+                    authentic: game.player_options.authentic,
+                    pack,
+                    save_dir,
+                    font: font.as_ref(),
+                    text: Some(text),
+                    ticks: game.frame,
+                    cues: std::cell::RefCell::new(Vec::new()),
+                    game: Some(game),
+                };
+                screen.draw(&cx, framebuffer);
+            }
+            let overlay = |(level, mode): (i16, u8)| {
+                let mut fade = transition::Fade::inactive();
+                fade.set(mode, 0, level);
+                fade.overlay().map(|overlay| (overlay.color, overlay.alpha))
+            };
+            framebuffer.fade_overlay(end.back_fade.and_then(overlay));
             if let Some(font) = font.as_ref() {
-                for (y, text) in lines {
+                for (y, text) in end.lines {
                     framebuffer.with_screen(|screen| {
                         font.draw_text(
                             screen,
@@ -7534,14 +7573,7 @@ impl GameSession {
                     });
                 }
             }
-            if let Some(result) = game.re2_result.as_ref()
-                && let Some((level, mode)) = result.view().fade
-            {
-                let mut fade = transition::Fade::inactive();
-                fade.set(mode, 0, level);
-                framebuffer
-                    .fade_overlay(fade.overlay().map(|overlay| (overlay.color, overlay.alpha)));
-            }
+            framebuffer.fade_overlay(end.fade.and_then(overlay));
             return;
         }
         if let Some(screen) = re2_result_screen.as_mut() {
@@ -7702,9 +7734,9 @@ impl GameSession {
     /// (`0x450120`) sets 0 on its first pass and `Door_exit` 2, the
     /// computer's `Computer_init` 0 (`0x4D1D86`) and `Computer_exit` 2, and
     /// Extreme Battle's opening 0 on its first (`0x446DDF`) and 2 on its last
-    /// (`0x44709A`). Two enemies' ends slow it
-    /// ([`crate::scd2::host::Re2State::slow_frames`]). The results' own rate
-    /// (`Result_init`) is not followed here: the clock is read by then.
+    /// (`0x44709A`), and the results 0 until their save screen
+    /// ([`crate::result2::Result::at_screen_rate`]). Two enemies' ends slow it
+    /// ([`crate::scd2::host::Re2State::slow_frames`]).
     fn step_re2_play_clock(&mut self) {
         // A host overlay's ticks are arklay's own: the game's frames stand.
         if !self.game.is_re2_room || self.host_overlay() {
@@ -7739,12 +7771,12 @@ impl GameSession {
             .as_ref()
             .is_some_and(|session| session.transition.re2_door_moves());
         let computer = self.game.re2_computer.is_some();
-        let fast = status || door || computer || self.re2_exb_opening.is_some();
+        let results = self.re2_result_at_screen_rate();
+        let fast = status || door || computer || self.re2_exb_opening.is_some() || results;
         // `Config_set_data` (`0x44AE0D`) and `Cardaccess_init` (`0x4C6CA4`)
-        // set play's as their screens start, and `Result_init` the screens'.
+        // set play's as their screens start.
         let written = self.re2_config.is_some_and(re2_config::Re2Config::started)
-            || self.re2_save == Some(Re2Save::Screen)
-            || (self.game.re2_result.as_ref()).is_some_and(|result| result.started());
+            || self.re2_save == Some(Re2Save::Screen);
         self.game.re2.slow_frames &= !fast && !written;
         // `WinMain`'s table by the rate over two: 1, 2 and 4 sixtieths.
         let slow = self.game.re2.slow_frames;
@@ -13646,6 +13678,10 @@ struct App {
     /// `SPECIAL` are the settings' ([`App::use_settings_records`]): the
     /// interactive game's, where a headless run gives its own or none.
     records_are_settings: bool,
+    /// Extreme Battle's records are the settings' too, and the ones a title
+    /// has written since for the window's loop to save.
+    extreme_records_are_settings: bool,
+    extreme_change: Option<crate::config::ExtremeRecords>,
     /// The gallery bits a clear's results newly opened, for the window's
     /// loop to OR into the settings' when they are the settings'.
     gallery_change: Option<[u32; 5]>,
@@ -13796,6 +13832,8 @@ impl App {
             screen_sound_shown: [None; 2],
             sound_change: None,
             records_are_settings: false,
+            extreme_records_are_settings: false,
+            extreme_change: None,
             gallery_change: None,
             prologue_pending: false,
             film_title: None,
@@ -14593,6 +14631,11 @@ impl App {
                 args.push((name, ScreenArg::Int(i64::from(word))));
             }
         }
+        if let Some(records) = self.player_options.title_extreme {
+            for (name, word) in EXTREME_RECORD_KEYS.into_iter().zip(records) {
+                args.push((name, ScreenArg::Int(i64::from(word))));
+            }
+        }
         args
     }
 
@@ -14616,6 +14659,35 @@ impl App {
         }
         if self.player_options.title_special.is_none() {
             self.player_options.title_special = Some(game.re2_special);
+        }
+        if self.player_options.title_extreme.is_none() {
+            self.player_options.title_extreme = Some(game.re2_extreme);
+            self.extreme_records_are_settings = true;
+        }
+    }
+
+    /// Take Extreme Battle's records from a title that has written them back
+    /// (`FUN_004DE690`): the next title's, and in the interactive game the
+    /// settings' to save, as `Load_title_extreme`'s `ConfigWrite` does.
+    fn poll_extreme_records(&mut self) {
+        let Mode::Title(screen) = &self.mode else {
+            return;
+        };
+        let mut records = [0; 10];
+        for (key, record) in EXTREME_RECORD_KEYS.into_iter().zip(&mut records) {
+            let Some(value) = screen
+                .published(key)
+                .and_then(|value| u32::try_from(value).ok())
+            else {
+                return;
+            };
+            *record = value;
+        }
+        if self.player_options.title_extreme.unwrap_or_default() != records {
+            self.player_options.title_extreme = Some(records);
+            if self.extreme_records_are_settings {
+                self.extreme_change = Some(records);
+            }
         }
     }
 
@@ -15832,6 +15904,7 @@ impl App {
         };
         self.play_ui_cues(cues);
         self.poll_screen_volumes();
+        self.poll_extreme_records();
         self.poll_screen_bindings();
         result
     }
@@ -17358,14 +17431,19 @@ fn run_app_loop(app: &mut App, display: &mut Display, stats: bool) -> Result<()>
     display.set_title(&window_title(app.pack.manifest()))?;
     // An F12 press waits here for the next presented frame.
     let mut screenshot = false;
-    let mut gallery = GallerySaver::default();
+    let mut gallery = RecordSaver::new("the gallery's records");
+    let mut extreme = RecordSaver::new("Extreme Battle's records");
     let save_gallery = |words| {
         crate::config::Config::save_re2_gallery(&crate::config::Config::default_path(), words)
+    };
+    let save_extreme = |records| {
+        crate::config::Config::save_re2_extreme(&crate::config::Config::default_path(), records)
     };
     loop {
         let mut keys = PortKeys::default();
         if poll_events(&mut event, &mut input, &mut keys, Some(display)) {
             gallery.flush(save_gallery);
+            extreme.flush(save_extreme);
             return clock.report();
         }
         // Hot reload happens between frames, never in the middle of a tick.
@@ -17383,6 +17461,7 @@ fn run_app_loop(app: &mut App, display: &mut Display, stats: bool) -> Result<()>
             let tick = input.tick();
             if let AppFlow::Quit = app.update(tick.ui, tick.player, tick.action)? {
                 gallery.flush(save_gallery);
+                extreme.flush(save_extreme);
                 return clock.report();
             }
             if let Some([music, effects]) = app.volume_change.take() {
@@ -17397,7 +17476,9 @@ fn run_app_loop(app: &mut App, display: &mut Display, stats: bool) -> Result<()>
             if let Some(sound) = app.sound_change.take() {
                 save_screen_sound(&crate::config::Config::default_path(), sound);
             }
-            gallery.tick(app.gallery_change.take(), save_gallery);
+            gallery.tick(app.gallery_change.take(), both_galleries, save_gallery);
+            // The page's records are all of them: a later one's take over.
+            extreme.tick(app.extreme_change.take(), |_, new| new, save_extreme);
             clock.ticked(tick_ms);
             // The tick may have changed the screen and with it the limiter,
             // which the original reads after each pass of its scheduler:
@@ -17907,6 +17988,7 @@ pub(crate) fn persisted_options(
         // Not the menu's: the file's stand.
         re2_gallery: _,
         re2_special: _,
+        re2_extreme: _,
     } = after.game;
     let mut saved_game = file.game;
     take_changed!(
@@ -17961,6 +18043,21 @@ fn settings_volumes(app: &mut App, mut game: crate::config::Game) -> crate::conf
     [game.music_volume, game.effects_volume] = app.screen_volumes;
     game
 }
+
+/// Extreme Battle's records' words ([`crate::config::ExtremeRecords`]) as a
+/// title's arguments and as the values it publishes once it has written them.
+const EXTREME_RECORD_KEYS: [&str; 10] = [
+    "ex_flag",
+    "ex_time00",
+    "ex_time01",
+    "ex_time02",
+    "ex_time10",
+    "ex_time11",
+    "ex_time12",
+    "ex_time20",
+    "ex_time21",
+    "ex_time22",
+];
 
 /// The values a title publishes for the volumes it shows and sets
 /// ([`App::screen_volumes`]): the music's and the effects', in percent.
@@ -23922,7 +24019,8 @@ fn re2_next_scenario_game(
         // `Flg_on(fg_zapping, 0x14)` and `0x13` from the clear's records.
         game.re2.banks[29][0] |= zapping[0] & (0x8000_0000 >> 0x13 | 0x8000_0000 >> 0x14);
     }
-    // `& 1`: the extras word keeps its lowest bit alone.
+    // `& 1`: the extras word keeps its lowest bit alone, over what
+    // `Stage_init_item` put in it.
     game.re2.extras = cleared.re2.extras & 1;
     carry_re2_counts(&mut game.re2, cleared, scenario_b);
     let flags = earned.map_or(0, |earned| earned.flags);
@@ -23964,58 +24062,76 @@ fn carry_re2_counts(
     next.extreme_level = cleared.re2_save_count();
 }
 
-/// The window loop's saves of the gallery bits clears opened: a failed
-/// write keeps its bits and tries again, at first a second later and then
-/// at twice the wait each time up to [`Self::MAX_WAIT`], and once more
-/// when the window closes.
-#[derive(Debug, Default)]
-struct GallerySaver {
-    unsaved: [u32; 5],
+/// The window loop's saves of what play adds to the settings (config.ini's,
+/// in the original): a failed write keeps what it had to save and tries
+/// again, at first a second later and then at twice the wait each time up to
+/// [`Self::MAX_WAIT`], and once more when the window closes.
+#[derive(Debug)]
+struct RecordSaver<T> {
+    /// What the records are, for the warning.
+    name: &'static str,
+    unsaved: Option<T>,
     /// Ticks before the next try, and the wait after a failed one.
     retry_in: u32,
     wait: u32,
 }
 
-impl GallerySaver {
+impl<T: Copy> RecordSaver<T> {
     const FIRST_WAIT: u32 = 30;
     const MAX_WAIT: u32 = 30 * 60;
 
-    /// One tick of the loop, with the bits a clear queued on it.
-    fn tick(&mut self, opened: Option<[u32; 5]>, save: impl FnOnce([u32; 5]) -> Result<()>) {
-        if let Some(opened) = opened {
-            for (word, bits) in self.unsaved.iter_mut().zip(opened) {
-                *word |= bits;
-            }
+    fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            unsaved: None,
+            retry_in: 0,
+            wait: 0,
+        }
+    }
+
+    /// One tick of the loop, with the `change` queued on it, which `merge`
+    /// puts over one still unsaved.
+    fn tick(
+        &mut self,
+        change: Option<T>,
+        merge: impl FnOnce(T, T) -> T,
+        save: impl FnOnce(T) -> Result<()>,
+    ) {
+        if let Some(change) = change {
+            self.unsaved = Some(self.unsaved.map_or(change, |old| merge(old, change)));
             self.retry_in = 0;
-        } else if self.unsaved == [0; 5] {
-            return;
         } else if self.retry_in > 0 {
             self.retry_in -= 1;
             return;
         }
-        self.save(save);
+        self.flush(save);
     }
 
-    /// The window is closing: one last try.
-    fn flush(&mut self, save: impl FnOnce([u32; 5]) -> Result<()>) {
-        if self.unsaved != [0; 5] {
-            self.save(save);
-        }
-    }
-
-    fn save(&mut self, save: impl FnOnce([u32; 5]) -> Result<()>) {
-        match save(self.unsaved) {
+    /// Save what is unsaved; as the window closes, one last try.
+    fn flush(&mut self, save: impl FnOnce(T) -> Result<()>) {
+        let Some(records) = self.unsaved else {
+            return;
+        };
+        match save(records) {
             Ok(()) => {
-                self.unsaved = [0; 5];
+                self.unsaved = None;
                 self.wait = 0;
             }
             Err(err) => {
-                crate::warning!("warning: the gallery's records not saved: {err:#}");
+                crate::warning!("warning: {} not saved: {err:#}", self.name);
                 self.wait = (self.wait * 2).clamp(Self::FIRST_WAIT, Self::MAX_WAIT);
                 self.retry_in = self.wait;
             }
         }
     }
+}
+
+/// Two clears' gallery bits, for [`RecordSaver::tick`].
+fn both_galleries(mut old: [u32; 5], new: [u32; 5]) -> [u32; 5] {
+    for (word, bits) in old.iter_mut().zip(new) {
+        *word |= bits;
+    }
+    old
 }
 
 /// OR the gallery's bits a clear's results set (`Set_registry_flg`) into
@@ -24277,6 +24393,15 @@ fn on_screen_cut<R>(
     result
 }
 
+/// `fg_status`'s player and scenario bits, `FG_STATUS_PLAYER` and
+/// `FG_STATUS_SCENARIO`.
+fn raise_re2_scenario(game: &mut game::GameState) {
+    let character = game.id.player_flag & 1;
+    let scenario = u8::from(game.re2.scenario_b);
+    game.re2.set_flag(1, 0, character);
+    game.re2.set_flag(1, 1, scenario);
+}
+
 /// An RE2 room's init procedure.
 /// `again` is a load whose init runs a second time (a setup script changed the
 /// flags it read).
@@ -24416,11 +24541,7 @@ fn run_re2_init(
         let loaded = game.re2_weapon().loaded;
         game.re2.player.player_set(loaded);
     }
-    // `FG_STATUS_PLAYER` and `FG_STATUS_SCENARIO`.
-    let character = game.id.player_flag & 1;
-    let scenario = u8::from(game.re2.scenario_b);
-    game.re2.set_flag(1, 0, character);
-    game.re2.set_flag(1, 1, scenario);
+    raise_re2_scenario(game);
     // The last room's works keep what they hold (a door has taken them out
     // already), then `Set_room` loads the music banks and the RDT over
     // `Work_buffer`.
@@ -30642,9 +30763,11 @@ mod tests {
 
         let dir = TempDir::new();
         let (pack, _) = re2_typewriter_session(&dir);
+        let records = [0x0100_0002, 60, 70, 80, 0, 0, 0, 0, 0, 0];
         let settings = crate::config::Game {
             re2_gallery: [1, 2, 3, 4, 5],
             re2_special: 2,
+            re2_extreme: records,
             ..Default::default()
         };
         let mut app = App::new(pack, dir.0.join("saves"), false);
@@ -30652,6 +30775,8 @@ mod tests {
         assert_eq!(app.player_options.title_gallery, Some([1, 2, 3, 4, 5]));
         assert_eq!(app.player_options.title_special, Some(2));
         assert!(app.records_are_settings);
+        assert_eq!(app.player_options.title_extreme, Some(records));
+        assert!(app.extreme_records_are_settings);
         let (pack, _) = re2_typewriter_session(&dir);
         let mut app = App::new(pack, dir.0.join("saves"), false);
         app.player_options.title_gallery = Some([0; 5]);
@@ -30676,40 +30801,104 @@ mod tests {
             saved.borrow_mut().push(words);
             Ok(())
         };
-        let mut saver = GallerySaver::default();
-        saver.tick(None, fail);
+        let mut saver = RecordSaver::new("the test's");
+        saver.tick(None, both_galleries, fail);
         assert!(saved.borrow().is_empty(), "nothing to save");
-        saver.tick(Some([1, 0, 0, 0, 0]), fail);
-        for _ in 0..GallerySaver::FIRST_WAIT {
-            saver.tick(None, fail);
+        saver.tick(Some([1, 0, 0, 0, 0]), both_galleries, fail);
+        for _ in 0..RecordSaver::<[u32; 5]>::FIRST_WAIT {
+            saver.tick(None, both_galleries, fail);
         }
         assert_eq!(saved.borrow().len(), 1, "a wait before the next try");
-        saver.tick(None, fail);
+        saver.tick(None, both_galleries, fail);
         assert_eq!(saved.borrow().len(), 2);
         assert_eq!(
             saver.retry_in,
-            GallerySaver::FIRST_WAIT * 2,
+            RecordSaver::<[u32; 5]>::FIRST_WAIT * 2,
             "a longer wait"
         );
-        saver.tick(Some([0, 2, 0, 0, 0]), ok);
+        saver.tick(Some([0, 2, 0, 0, 0]), both_galleries, ok);
         assert_eq!(
             saved.borrow().last(),
             Some(&[1, 2, 0, 0, 0]),
             "with the unsaved"
         );
-        saver.tick(None, fail);
+        saver.tick(None, both_galleries, fail);
         saver.flush(fail);
         assert_eq!(saved.borrow().len(), 3, "nothing left after a save");
 
-        let mut saver = GallerySaver::default();
-        saver.tick(Some([4, 0, 0, 0, 0]), fail);
+        let mut saver = RecordSaver::new("the test's");
+        saver.tick(Some([4, 0, 0, 0, 0]), both_galleries, fail);
         saver.flush(ok);
         assert_eq!(
             saved.borrow().last(),
             Some(&[4, 0, 0, 0, 0]),
             "the close's try"
         );
-        assert_eq!(saver.unsaved, [0; 5]);
+        assert_eq!(saver.unsaved, None);
+
+        // Extreme Battle's records, whose last page's are the ones to save.
+        let mut saver = RecordSaver::new("the test's");
+        saver.tick(Some([1; 5]), |_, new| new, fail);
+        saver.tick(Some([2; 5]), |_, new| new, ok);
+        assert_eq!(saved.borrow().last(), Some(&[2; 5]));
+    }
+
+    /// `Title_game_init` runs `Player_set` and `0x5018B0` for a new game and
+    /// a load: a weapon in hand that never runs out raises `fg_status`'s
+    /// `0x800000`, and ARRANGE MODE the extras word's lowest bit.
+    #[test]
+    fn a_start_raises_the_endless_weapons_flag_and_arrange_modes_bit() {
+        use crate::scd2::host::{STATUS_BANK, STATUS_ENDLESS};
+        let mut manifest = crate::manifest::Manifest::base("re2");
+        manifest.start_room = Some("100".to_string());
+        manifest.start_pos = Some([0, 0, 0]);
+        let mut writer = PackWriter::new();
+        writer
+            .add(crate::manifest::ENTRY, manifest.render().into_bytes())
+            .unwrap();
+        writer
+            .add("room/1000/room.rdt", crate::rdt2::tests::sample())
+            .unwrap();
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let dir = TempDir::new();
+        let seen = |game: &game::GameState| {
+            let endless = game.re2.flag(STATUS_BANK, STATUS_ENDLESS);
+            (endless, game.re2.extras & 1)
+        };
+        for (easy, censorship_off, start) in [
+            (false, false, (false, 0)),
+            (false, true, (false, 1)),
+            (true, true, (true, 1)),
+        ] {
+            let options = player::Options {
+                new_game: crate::ui::NewGameChoice {
+                    easy,
+                    censorship_off,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let mut session = GameSession::new_with(&pack, 0, &dir.0, options).unwrap();
+            assert_eq!(seen(&session.game), start, "{easy} {censorship_off}");
+            // A save from before either was kept.
+            session.game.re2.set_flag(STATUS_BANK, STATUS_ENDLESS, 0);
+            session.game.re2.extras &= !1;
+            let file = save::SaveFile::from_state(&session.game);
+            let session = GameSession::from_save(&pack, &file, &dir.0).unwrap();
+            assert_eq!(seen(&session.game), start, "a load");
+        }
+    }
+
+    /// The results take Extreme Battle's level from script variable 31
+    /// (`WORD_0098EB22`): 3 has a picture at its end.
+    #[test]
+    fn the_results_of_level_3_have_its_picture() {
+        let id = RoomId::parse("1000").unwrap();
+        let mut game = game::GameState::new(id, &RoomState::default());
+        for (level, picture) in [(1, false), (2, false), (3, true)] {
+            game.re2.vars[crate::scd2::host::VAR_EX_LEVEL] = level;
+            assert_eq!(re2_clear(&game, 15).extreme_level3, picture);
+        }
     }
 
     /// The save place a new game starts with (`0x4B73C0`): `0x0F` for a
@@ -30743,6 +30932,46 @@ mod tests {
                 character == 3
             );
         }
+    }
+
+    /// `Title_game_init` raises `0x5018B0`'s flags before `Set_room`: the
+    /// start room's init script finds `fg_map_c`'s 4 up and can clear it, in
+    /// a new game and a loaded one.
+    #[test]
+    fn the_start_rooms_init_script_runs_over_the_maps_flags() {
+        use crate::scd2::reader::INIT_SLOT;
+        use game::status2::map::FILL_BANK;
+        let scripts = crate::scd2::asm::assemble(&format!(
+            ".version 1\n.game re2\n.init\n.proc\n if 0, 8\n ck {FILL_BANK}, 4, 1\n \
+             set {FILL_BANK}, 9, 1\n endif 0\n set {FILL_BANK}, 4, 0\n evt_end 0\n"
+        ))
+        .unwrap();
+        let mut rdt = crate::rdt2::tests::sample();
+        let start = rdt.len() as u32;
+        rdt[8 + INIT_SLOT * 4..][..4].copy_from_slice(&start.to_le_bytes());
+        rdt.extend(scripts.init.to_bytes());
+        let mut manifest = crate::manifest::Manifest::base("re2");
+        manifest.start_room = Some("104".to_string());
+        manifest.start_pos = Some([0, 0, 0]);
+        let mut writer = PackWriter::new();
+        writer
+            .add(crate::manifest::ENTRY, manifest.render().into_bytes())
+            .unwrap();
+        for room in ["1000", "1001", "1040", "1041"] {
+            writer
+                .add(&format!("room/{room}/room.rdt"), rdt.clone())
+                .unwrap();
+        }
+        let pack = Pack::from_bytes(writer.to_bytes().unwrap()).unwrap();
+        let dir = TempDir::new();
+        let seen =
+            |session: &GameSession| [4, 9].map(|index| session.game.re2.flag(FILL_BANK, index));
+        let mut session = GameSession::new(&pack, 3, &dir.0).unwrap();
+        assert_eq!(seen(&session), [false, true]);
+        session.game.re2.set_flag(FILL_BANK, 9, 0);
+        let file = save::SaveFile::from_state(&session.game);
+        let session = GameSession::from_save(&pack, &file, &dir.0).unwrap();
+        assert_eq!(seen(&session), [false, true]);
     }
 
     #[test]
@@ -35215,10 +35444,18 @@ mod tests {
         assert!(session.game.re2.slow_frames);
         assert_eq!(session.tick_interval(), TICK_MS * 2.0);
         result.tick(0, &mut Silent);
-        session.game.re2_result = Some(Box::new(result));
+        session.game.re2_result = Some(Box::new(result.clone()));
         session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 33));
         assert!(!session.game.re2.slow_frames);
         assert_eq!(session.tick_interval(), UI_TICK_MS);
+        // Their save screen's `Cardaccess_init` sets play's rate, and
+        // nothing in the results sets theirs again.
+        result.sleep(0, fade);
+        session.game.re2_result = Some(Box::new(result));
+        session.step_re2_play_clock();
+        assert_eq!(session.game.re2_play_clock(), (3, 35));
+        assert_eq!(session.tick_interval(), TICK_MS);
         session.game.re2_result = None;
         session.game.re2.slow_frames = true;
         session.begin_re2_config_open();
@@ -45520,6 +45757,34 @@ proc main_00 { evt_end(0); }",
         assert_eq!(step(&mut session), 1000);
     }
 
+    /// `Result_init`'s `Snd_room_load` releases the room's and its enemies'
+    /// buffers: what still plays of them stops as the results are chained,
+    /// and the core bank's sound goes on.
+    #[test]
+    fn re2_the_results_stop_the_rooms_sounds() {
+        let dir = TempDir::new();
+        let (pack, a, _) = two_room_door_pack_with(&dir, &[]);
+        let mut session = fading_door_session(&pack, a);
+        session.game.is_re2_room = true;
+        let kinds = [
+            crate::se2::Kind::Room,
+            crate::se2::Kind::Enemy,
+            crate::se2::Kind::Core,
+        ];
+        for kind in kinds {
+            let long = audio::Wav::from_s16(&[1000; 60000], 1, audio::SAMPLE_RATE);
+            let mixer = session.music.as_mut().unwrap();
+            mixer.play_sfx_on_bank(sfx_bank_key(kind.index() as u8, 1), long, 1.0, 0.0);
+        }
+        session
+            .game
+            .re2
+            .set_flag(0, crate::scd2::host::FG_SYSTEM_RESULT, 1);
+        assert_eq!(session.music.as_ref().unwrap().active_sfx(), 3);
+        assert!(session.tick_re2_result(&pack, &UiInput::default(), &player::Input::default()));
+        assert_eq!(session.music.as_ref().unwrap().active_sfx(), 1);
+    }
+
     /// `Snd_se_on`'s cases for room 601, the turntable's ride
     /// (`se_601_turntable`): slot 0xD starts slot 0x2F as a loop first, both
     /// logged at 0xD's level, and slot 0xE stops it after its own sound.
@@ -53765,6 +54030,63 @@ off_0010:
         app_press(&mut app, |ui| ui.left = true);
         assert_eq!(app.bindings_change, None);
         assert_eq!(app.bindings, controls::Bindings::default());
+    }
+
+    /// Extreme Battle's records are the settings': a title gets their words,
+    /// and the ones it writes back are the next title's and are taken once,
+    /// for the window to save. A run with its own keeps them to itself.
+    #[test]
+    fn a_titles_extreme_records_are_the_settings() {
+        const TITLE: &str = "local M = {}
+            function M.open(api, args)
+                M.time = args.ex_time00
+                api:set('given_flag', args.ex_flag or -1)
+                api:set('given_time', args.ex_time00 or -1)
+            end
+            function M.update(api, input)
+                if input.left then
+                    for level = 0, 2 do
+                        for k = 0, 2 do api:set('ex_time' .. level .. k, 10 * level + k) end
+                    end
+                end
+                if input.right then api:set('ex_flag', 0x01000003) end
+            end
+            function M.draw() end
+            return M";
+        let dir = TempDir::new();
+        let pack_path = new_game_pack_with(&dir, &[("ui/title.lua", TITLE.as_bytes())]);
+        let open = |settings: Option<crate::config::ExtremeRecords>| {
+            let mut app = App::new(Pack::open(&pack_path).unwrap(), dir.0.join("saves"), false);
+            match settings {
+                Some(records) => app.use_settings_records(&crate::config::Game {
+                    re2_extreme: records,
+                    ..Default::default()
+                }),
+                None => app.player_options.title_extreme = None,
+            }
+            app.open_title().unwrap();
+            app
+        };
+        let given = [0x0200_0100, 5, 6, 7, 8, 9, 10, 0, 0, 0];
+        let written = [0x0100_0003, 0, 1, 2, 10, 11, 12, 20, 21, 22];
+        let mut app = open(Some(given));
+        assert_eq!(title_value(&app, "given_flag"), 0x0200_0100);
+        assert_eq!(title_value(&app, "given_time"), 5);
+        app_press(&mut app, |ui| ui.left = true);
+        assert_eq!(app.extreme_change, None, "not all ten words yet");
+        app_press(&mut app, |ui| ui.right = true);
+        assert_eq!(app.extreme_change.take(), Some(written));
+        app_press(&mut app, |ui| ui.right = true);
+        assert_eq!(app.extreme_change, None, "taken once");
+        app.open_title().unwrap();
+        assert_eq!(title_value(&app, "given_flag"), 0x0100_0003);
+
+        let mut app = open(None);
+        assert_eq!(title_value(&app, "given_flag"), -1);
+        app_press(&mut app, |ui| ui.left = true);
+        app_press(&mut app, |ui| ui.right = true);
+        assert_eq!(app.player_options.title_extreme, Some(written));
+        assert_eq!(app.extreme_change, None, "no settings to save");
     }
 
     /// The speaker mode and quality come with the volumes: a title is told

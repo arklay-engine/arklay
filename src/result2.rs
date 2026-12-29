@@ -29,6 +29,20 @@ mod ex_end;
 
 pub use ex_end::{ExEnd, LINE_X as EX_END_LINE_X};
 
+/// What Extreme Battle's end drew on a tick, from the back.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ExEndView {
+    /// Whether the results' screen draws the picture [`Result::view`] names
+    /// behind it all (level 3's).
+    pub picture: bool,
+    /// Fade slot 3, over the picture.
+    pub back_fade: Option<(i16, u8)>,
+    /// Each line's y (at x [`EX_END_LINE_X`]) and its codes.
+    pub lines: Vec<(i32, &'static [u8])>,
+    /// Fade slot 0, over everything.
+    pub fade: Option<(i16, u8)>,
+}
+
 /// The pieces in `text_result_0`.
 pub const PIECES: usize = 33;
 /// A piece's flags: shown, fading in, fading out.
@@ -167,6 +181,8 @@ pub const PICTURE_CLAIRE: u8 = 1;
 pub const PICTURE_BONUS: u8 = 3;
 pub const PICTURE_4TH: u8 = 5;
 pub const PICTURE_TOFU: u8 = 6;
+/// The picture behind Extreme Battle's end at level 3.
+pub const PICTURE_EX_LEVEL3: u8 = 7;
 /// HARD's picture, `sp_e.adt`, which step 0x16 loads itself.
 pub const PICTURE_HARD: u8 = 9;
 
@@ -255,6 +271,8 @@ pub struct Clear {
     /// `fg_system`'s `0x1000000`: Extreme Battle's game, whose end
     /// ([`ExEnd`]) takes the results' place.
     pub extreme: bool,
+    /// Extreme Battle's level (`WORD_0098EB22`) is 3.
+    pub extreme_level3: bool,
     /// `fg_status`'s `0x80000000` (Claire) and `0x40000000` (scenario B).
     pub claire: bool,
     pub scenario_b: bool,
@@ -645,6 +663,8 @@ pub struct Result {
     clear: Clear,
     /// Extreme Battle's end, from `Result_init` on.
     ex_end: Option<Box<ExEnd>>,
+    /// Whether the save screen has run over the task ([`Result::sleep`]).
+    slept: bool,
 }
 
 impl Result {
@@ -683,6 +703,7 @@ impl Result {
             gallery: [0; 5],
             clear,
             ex_end: None,
+            slept: false,
         }
     }
 
@@ -709,6 +730,7 @@ impl Result {
     /// the pad, and fade slot 0 is the screen's (`Cardaccess_init`'s and
     /// `Cardaccess_exit`'s), which the results find when they run again.
     pub fn sleep(&mut self, raw: u16, fade: Fade) {
+        self.slept = true;
         self.last_raw = raw;
         self.fade = fade;
         self.drawn = false;
@@ -1256,7 +1278,7 @@ impl Result {
         self.piece_flags = [0; PIECES];
         self.background = false;
         self.fade.level = -1;
-        self.ex_end = Some(Box::new(ExEnd::new()));
+        self.ex_end = Some(Box::new(ExEnd::new(self.clear.extreme_level3)));
     }
 
     /// A tick of Extreme Battle's end: `Result`'s first step's
@@ -1271,7 +1293,12 @@ impl Result {
         let Some(ex_end) = self.ex_end.as_mut() else {
             return;
         };
-        for effect in ex_end.tick(&mut self.fade) {
+        let effects = ex_end.tick(&mut self.fade);
+        if ex_end.picture() {
+            self.picture = Some(PICTURE_EX_LEVEL3);
+            self.background = true;
+        }
+        for effect in effects {
             match effect {
                 ex_end::Effect::Cue(slot) => out.cues.push(slot),
                 ex_end::Effect::Exit => out.exit = true,
@@ -1284,19 +1311,34 @@ impl Result {
         self.started
     }
 
+    /// Whether the results run at 60 frames a second: from `Result_init`,
+    /// which sets the limiter to 0 (`0x4B58DE`), until the save screen's
+    /// `Cardaccess_init` (`0x4C6CA4`) sets it to 2, which `Cardaccess_exit`
+    /// leaves (`fg_system`'s `0x200000` is up) and the results' last steps
+    /// keep.
+    pub fn at_screen_rate(&self) -> bool {
+        self.started && !self.slept
+    }
+
     /// Extreme Battle's end (`fg_system`'s `0x1000000`): `Result_exit`
     /// raises `BYTE_00989E90`, which sends the title to its records.
     pub fn extreme(&self) -> bool {
         self.clear.extreme
     }
 
-    /// What Extreme Battle's end drew this tick: each line's y (at x
-    /// [`ex_end::LINE_X`]) and its codes; `None` outside it.
-    pub fn ex_end_lines(&self) -> Option<Vec<(i32, &'static [u8])>> {
-        self.clear.extreme.then(|| {
-            self.ex_end
-                .as_ref()
-                .map_or_else(Vec::new, |ex_end| ex_end.lines())
+    /// What Extreme Battle's end drew this tick; `None` outside it.
+    pub fn ex_end_view(&self) -> Option<ExEndView> {
+        self.clear.extreme.then(|| match &self.ex_end {
+            Some(ex_end) => ExEndView {
+                picture: ex_end.picture(),
+                back_fade: ex_end.back_fade(),
+                lines: ex_end.lines(),
+                fade: self.drawn_fade,
+            },
+            None => ExEndView {
+                fade: self.drawn_fade,
+                ..ExEndView::default()
+            },
         })
     }
 
@@ -1350,6 +1392,9 @@ impl Result {
         if self.fade.level >= 0 {
             self.drawn_fade = Some((self.fade.level, self.fade.mode));
             self.fade.level = self.fade.level.wrapping_add(self.fade.add);
+        }
+        if let Some(ex_end) = self.ex_end.as_mut() {
+            ex_end.system_trans();
         }
     }
 
@@ -1408,7 +1453,9 @@ impl Result {
             picture: self.picture,
             background: self.background,
             digits: self.retrieve.digits,
-            fade: self.drawn_fade,
+            // Extreme Battle's end lays its lines between its picture and
+            // the fades ([`Self::ex_end_view`]).
+            fade: self.drawn_fade.filter(|_| !self.clear.extreme),
         }
     }
 
@@ -1587,7 +1634,10 @@ mod tests {
             calls: Vec::new(),
             films: Vec::new(),
         };
-        assert_eq!(result.ex_end_lines(), Some(Vec::new()));
+        assert_eq!(
+            result.ex_end_view().map(|view| view.lines),
+            Some(Vec::new())
+        );
         let first = result.tick(0, &mut music);
         assert_eq!(
             music.calls,
@@ -1616,6 +1666,42 @@ mod tests {
         assert_eq!(exit, Some(7024 - 4302));
         assert!(cues > 0);
         assert_eq!(music.calls.len(), 4);
+        assert_eq!(result.view().picture, None);
+    }
+
+    /// Level 3's picture is the results' screen's to draw, without fade 0,
+    /// which goes over the lines.
+    #[test]
+    fn extreme_battles_end_shows_a_picture_at_level_3() {
+        let clear = Clear {
+            extreme: true,
+            extreme_level3: true,
+            ..Clear::default()
+        };
+        let fade = Fade {
+            level: -1,
+            add: 0,
+            mode: 0,
+        };
+        let mut result = Result::new(clear, COLOURS, fade);
+        let mut music = FakeMusic {
+            left: 0,
+            fade_ticks: 180,
+            calls: Vec::new(),
+            films: Vec::new(),
+        };
+        for tick in 4302..=5636 {
+            result.tick(0, &mut music);
+            let (view, end) = (result.view(), result.ex_end_view().unwrap());
+            let shown = tick >= 5635;
+            assert_eq!(view.fade, None);
+            assert!(end.fade.is_some(), "fade 0, over the lines");
+            assert_eq!(view.background, shown, "{tick}");
+            assert_eq!(view.picture, shown.then_some(PICTURE_EX_LEVEL3));
+            assert_eq!(end.picture, shown);
+            assert_eq!(end.back_fade.is_some(), tick == 5636, "{tick}");
+        }
+        assert_eq!(picture_name(PICTURE_EX_LEVEL3), "end17");
     }
 
     /// A music whose fade frees it `fade_ticks` ticks after it starts.
