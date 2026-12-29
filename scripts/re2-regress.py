@@ -600,6 +600,22 @@ def play_flags_lua(run: dict) -> str | None:
     )
 
 
+def play_setup_lua(chunk: str) -> str:
+    """A title run's `setup_script`, run once when the title's game begins, after its first tick of play. The room the
+    game starts in is placed by then, so what the script says of the original's memory (`set_re2_enemy_dest`,
+    `set_re2_enemy_speed`, `set_re2_enemy_var`) reaches the rooms after it."""
+    return ("local play_set_up = false\n"
+            "local after_tick_before_setup = after_tick\n"
+            "function after_tick()\n"
+            "    if after_tick_before_setup then after_tick_before_setup() end\n"
+            "    if not play_set_up and mode() == \"play\" then\n"
+            "        play_set_up = true\n"
+            f"        do {chunk.replace('local api = ...', 'local api = game').rstrip()}\n"
+            "        end\n"
+            "    end\n"
+            "end")
+
+
 def driver_lua(run: dict, ctx: dict, screen: str, ticks: int, trace: Path, input_path: Path, setup: Path | None,
                saves_dir: Path, frames_dir: Path | None, voice: list[int] | None, films: list[int] | None = None,
                shots: list[tuple[int, int]] | None = None, drawn: list[tuple[int, int]] | None = None,
@@ -642,6 +658,8 @@ def driver_lua(run: dict, ctx: dict, screen: str, ticks: int, trace: Path, input
         flags = play_flags_lua(run)
         if flags:
             lines.append(flags)
+        if setup is not None:
+            lines.append(play_setup_lua(setup.read_text()))
     else:
         options += choice_options(run)
         lines.append(f"load_game_pack({lua_str(str(ctx['pack']))}, {{ {', '.join(options)} }})")
@@ -2805,6 +2823,29 @@ def self_test_play_flags() -> str | None:
         return f"play_flags_lua: {lua!r}"
     if play_flags_lua({"name": "t", "ui": "title", "record": ""}) is not None:
         return "play_flags_lua: a record with no --flag raises one"
+    return self_test_play_setup()
+
+
+def self_test_play_setup() -> str | None:
+    """A title run's `setup_script` (`play_setup_lua`): it goes into the driver after the record's flags, to run once
+    when play begins, and a title run without one has no setup."""
+    with tempfile.TemporaryDirectory() as folder:
+        script = Path(folder) / "a.lua"
+        script.write_text('-- the memory\nlocal api = ...\napi:set_re2_enemy_dest("105:1", 5, -6)\n')
+        keys = Path(folder) / "a.txt"
+        keys.write_text("0\n")
+        run = {"name": "t", "ui": "title", "record": "--flag 1:0", "input": str(keys), "setup_script": str(script)}
+        found = run_inputs(run, Path(folder), "t")
+        if found != (script, keys, None):
+            return f"run_inputs: a title run's setup_script gave {found}"
+        if (bare := run_inputs({key: value for key, value in run.items() if key != "setup_script"}, Path(folder), "t")[0]) is not None:
+            return f"run_inputs: a title run with no setup_script gave {bare}"
+        lua = driver_lua(run, {"pack": "p"}, "title", 10, script, keys, script, script, None, None)
+        flag, chunk = lua.find("game:set_re2_flag(1, 0)"), lua.find('local api = game\napi:set_re2_enemy_dest("105:1", 5, -6)')
+        if not 0 <= flag < chunk or "if not play_set_up and mode() ==" not in lua:
+            return f"play_setup_lua: the driver has the flag at {flag} and the setup at {chunk}"
+        if "play_set_up" in driver_lua(run, {"pack": "p"}, "title", 10, script, keys, None, script, None, None):
+            return "play_setup_lua: a run with no setup script has one"
     return None
 
 
@@ -3958,10 +3999,10 @@ def recorded_input(run: dict) -> str:
 def run_inputs(run: dict, out: Path, tag: str) -> tuple[Path | None, Path, str | None]:
     """A run's setup chunk and its input as arklay takes them, written under `out` as `tag`'s where they are made;
     and the name of one that is missing."""
-    if run.get("ui", "game") != "game":
-        setup = None
-    elif run.get("setup_script"):
+    if run.get("setup_script"):
         setup = INPUTS / run["setup_script"]
+    elif run.get("ui", "game") != "game":
+        setup = None
     else:
         setup = out / f"{tag}.setup.lua"
         setup.write_text(setup_lua(run["setup"], str(run.get("room", ""))))
