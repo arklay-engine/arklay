@@ -2570,10 +2570,6 @@ struct GameSession {
     /// `SsStopAll`'s "was playing" words for the main's channels and each
     /// sub's (`0x689DCC`, `0x689DD0`): `SsInit2` starts those again.
     re2_music_closed: [bool; 3],
-    /// The subs `SsInit2` started again, with the `SsSetVol` level they had
-    /// then: the restart passes a stale index, so the new buffer plays at
-    /// DirectSound's full level until the music next sets the sub's volume.
-    re2_sub_full: [Option<u8>; 2],
     /// RE2's films play (the original's `MovieEnable == 0`): on for the
     /// interactive window, off for traces and captures, as the oracle runs.
     films: bool,
@@ -3735,7 +3731,6 @@ impl GameSession {
             present_held: false,
             re2_line_message: None,
             re2_music_closed: [false; 3],
-            re2_sub_full: [None; 2],
             films: false,
             film_pads: None,
             instant_film: None,
@@ -4598,7 +4593,6 @@ impl GameSession {
         }
         if !self.game.re2.music_stepped {
             bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
-            self.re2_hold_sub_full();
             if let Some(mixer) = self.cutscene_skip_music.as_mut() {
                 bgm::apply_levels(mixer, &self.game);
             }
@@ -5027,7 +5021,6 @@ impl GameSession {
             // `Swap_Cbuff` calls `Snd_se_call` on these frames too, and
             // `Psx_main` `Cd_system_control`.
             bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
-            self.re2_hold_sub_full();
             tick_voice(&mut self.music, &mut self.voice_cache, &mut self.game, pack);
             return self.start_re2_door(pack);
         }
@@ -6654,27 +6647,19 @@ impl GameSession {
 
     /// `SsInit2`: each group the close marked starts again from its first
     /// sample while the music is on and its fade flag (`Music::faded`) is
-    /// down, and the flags go down; false with the music off. The buffers are
-    /// new ones either way, by the speakers' mode of now.
-    fn re2_sound_init(&mut self) -> bool {
+    /// down, and the flags go down. The buffers are new ones either way, by
+    /// the speakers' mode of now.
+    fn re2_sound_init(&mut self) {
         let music = self.game.re2_music_place().system & 0x2000 == 0;
+        bgm::scale_re2_volumes(&mut self.game);
         let started = self.game.re2.music.ss_init2(music);
-        if started[0] {
-            // The mains start at `0x693B30`'s levels, which `SsSetVol` keeps
-            // (`0x434C0F`) after room 115's 15 and `Bgm_vol`: both come off
-            // again.
-            let quieter = bgm::room_115_quieter(&self.game);
-            let percent = self.game.re2.volumes.map_or(100, |[music, _]| music);
-            for channel in &mut self.game.re2.music.channels[..3] {
-                let level = u16::from(channel.volume.saturating_sub(quieter));
-                channel.volume = (level * u16::from(percent) / 100) as u8;
-            }
-        }
         self.re2_sounds.mono = self.game.re2.mono;
         let Some(mixer) = self.music.as_mut() else {
-            return music;
+            return;
         };
         mixer.forget_sfx_banks();
+        // They sound from here on, before the next tick's levels.
+        bgm::apply_levels(mixer, &self.game);
         for (index, channel) in self.game.re2.music.channels.iter().enumerate() {
             mixer.set_bgm_channel_summed(index, channel.mono);
             mixer.set_bgm_channel_cut(index, channel.cut);
@@ -6690,13 +6675,9 @@ impl GameSession {
                 if channel.track.is_some() {
                     mixer.set_bgm_channel_looping(index, true);
                     mixer.restart_bgm_channel(index);
-                    if let Some(sub) = index.checked_sub(3) {
-                        self.re2_sub_full[sub] = Some(channel.volume);
-                    }
                 }
             }
         }
-        music
     }
 
     /// `Movie()`'s last state: `Movie_r0 = 0`, `SsInit2`, `fg_system &=
@@ -6715,8 +6696,8 @@ impl GameSession {
         // runs it after itself.
         if self.game.re2.sound_close.is_some() {
             self.game.re2.sound_init = true;
-        } else if self.re2_sound_init() {
-            self.re2_hold_sub_full();
+        } else {
+            self.re2_sound_init();
         }
         self.present_skip.movie_set_black(1);
     }
@@ -6778,25 +6759,8 @@ impl GameSession {
                 }
             }
         }
-        if std::mem::take(&mut self.game.re2.sound_init) && !self.re2_sound_init() {
-            return;
-        }
-        self.re2_hold_sub_full();
-    }
-
-    /// A sub `SsInit2` started plays at full level until the music next sets
-    /// its volume: the restart's `SsSetVol` takes a stale index.
-    fn re2_hold_sub_full(&mut self) {
-        for (sub, full) in self.re2_sub_full.iter_mut().enumerate() {
-            let volume = self.game.re2.music.channels[3 + sub].volume;
-            if full.is_some_and(|level| level != volume) {
-                *full = None;
-            }
-            if full.is_some()
-                && let Some(mixer) = self.music.as_mut()
-            {
-                mixer.set_bgm_channel_level(3 + sub, 0x7f, 1.0);
-            }
+        if std::mem::take(&mut self.game.re2.sound_init) {
+            self.re2_sound_init();
         }
     }
 
@@ -10430,7 +10394,6 @@ impl GameSession {
         // `Snd_se_call` goes on through a door, so the music fades.
         if self.game.is_re2_room {
             bgm::apply_live(&mut self.music, &mut self.game, &mut self.bgm_cache, pack);
-            self.re2_hold_sub_full();
         }
         let Some(mut session) = self.transition.take() else {
             return;
@@ -11564,6 +11527,7 @@ impl GameSession {
             let bars = self.sprite_anim_intensity as u8 != 0 && self.transition.is_none();
             let place = self.game.re2_music_place();
             let scenario_b = self.game.re2.in_scenario_b();
+            bgm::scale_re2_volumes(&mut self.game);
             let music = &mut self.game.re2.music;
             if music.step_scene_bars(bars, place, scenario_b) {
                 // The frame's own levels are set by now, so this one is too.
@@ -44483,7 +44447,7 @@ proc main_00 { evt_end(0); }",
             mixer.load_bgm_channel(index, track, true);
             mixer.set_bgm_channel_summed(index, true);
         }
-        assert!(session.re2_sound_init());
+        session.re2_sound_init();
         let state = session.music.as_ref().unwrap().state();
         for index in 0..crate::bgm2::CHANNELS {
             assert_eq!(state.bgm_channel_summed(index), Some(false), "{index}");
@@ -50027,6 +49991,11 @@ off_0010:
         session.re2_sound_close_and_init(&pack);
         assert_eq!(session.game.re2.music.channels[0].volume, 50);
         let mixer = session.music.as_ref().unwrap();
+        assert_eq!(
+            mixer.bgm_channel_gain(0),
+            Some(crate::se2::volume_gain(50)),
+            "from its first frame"
+        );
         assert!(
             mixer.bgm_channel_playing(0),
             "SsInit2 starts the main again"
@@ -50035,14 +50004,9 @@ off_0010:
         assert!(mixer.bgm_channel_playing(4));
         assert_eq!(session.re2_music_closed, [false; 3]);
         assert_eq!(
-            session.re2_sub_full,
-            [None, Some(0)],
-            "the sub plays at full level"
+            session.game.re2.music.channels[4].volume, 254,
+            "the sub's new buffer is at full level whatever `Bgm_vol`"
         );
-        // The music's next volume for the sub ends that.
-        session.game.re2.music.channels[4].volume = 65;
-        session.re2_sound_close_and_init(&pack);
-        assert_eq!(session.re2_sub_full, [None, None]);
     }
 
     /// `movie_on`'s `SsStopAll` stops a line's buffer, so `Xa_control` finds

@@ -61,7 +61,7 @@
 //!                        # down and centres every sound; in RE 2 (its SOUND
 //!                        # page) what plays already keeps its channels
 //! sound_quality = "high" # "high", "medium" or "low": what RE 2's SOUND page
-//!                        # shows; arklay mixes the same at each
+//!                        # sets: high has its converter's brightness
 //! subtitles = true       # the voiced lines' subtitles, drawn by the GUI
 //! subtitle_size = "standard"   # "small", "standard" or "large"
 //! subtitle_background = 50     # the band's opacity in percent
@@ -333,7 +333,8 @@ impl Named for SpeakerMode {
 }
 
 /// RE 2's SOUND page's QUALITY (config.ini's `SoundDepth` and
-/// `SoundFrequency`): kept to show, not mixed with.
+/// `SoundFrequency`): high gives the device each frame twice
+/// ([`crate::audio::set_high_quality`]), and the other two sound the same.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum SoundQuality {
     /// 44.1 kHz at 16 bits.

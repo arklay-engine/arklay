@@ -147,8 +147,9 @@ fn mono() -> bool {
 static COARSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// RE 2's sound quality: high (`Config_set_squal`, `0x50B9E0`) makes its
-/// buffers at 44100 Hz, which gives the device each frame twice ([`held`]).
-/// The lower two make them at the files' own rate.
+/// buffers at 44100 Hz, which gives the device each frame twice (`held`).
+/// The lower two make them at the files' own rate. What is loaded keeps its
+/// own, so a mixer takes a change with its next music or in silence.
 pub fn set_high_quality(high: bool) {
     COARSE.store(!high, Ordering::Relaxed);
 }
@@ -1598,9 +1599,11 @@ impl Mixer {
         if stream.is_null() {
             return None;
         }
+        let mut state = MixState::new();
+        state.coarse = COARSE.load(Ordering::Relaxed);
         Some(Mixer {
             stream,
-            state: MixState::new(),
+            state,
             capture: None,
             written_frames: 0,
             held: false,
@@ -1636,6 +1639,7 @@ impl Mixer {
     /// which RE 2's music uses; any other track loads as
     /// [`Mixer::play_bgm_channel`] loads it.
     pub fn load_bgm_channel(&mut self, index: usize, wav: Wav, looping: bool) {
+        self.state.coarse = COARSE.load(Ordering::Relaxed);
         if wav.channels == 2 {
             let Some(stereo) = stereo_or_warn(&wav) else {
                 return;
@@ -2007,8 +2011,8 @@ impl Mixer {
 
     /// Start or stop giving the device each frame [`HOLD`] times. What is
     /// queued goes, so the queue is always in one format: the change comes
-    /// with the first sound, or with a film's start or end, which clear the
-    /// queue themselves.
+    /// with the first sound, with a load after a change of the quality, or
+    /// with a film's start or end, which clear the queue themselves.
     fn set_held(&mut self, held: bool) {
         if self.held == held {
             return;
@@ -2028,10 +2032,13 @@ impl Mixer {
     /// Render and queue enough samples to keep the device fed; call once per
     /// frame. A no-op when no voice is active.
     pub fn update(&mut self) {
-        if self.stream.is_null() || self.state.is_silent() {
+        if self.stream.is_null() {
             return;
         }
-        self.state.coarse = COARSE.load(Ordering::Relaxed);
+        if self.state.is_silent() {
+            self.state.coarse = COARSE.load(Ordering::Relaxed);
+            return;
+        }
         self.set_held(self.state.is_held());
         let queued = unsafe { SDL_GetAudioStreamQueued(self.stream) };
         if queued < 0 {

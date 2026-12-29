@@ -585,6 +585,7 @@ pub fn apply_live(
 ) {
     // The fade and the ramp step in [`step_fade`].
     if game.is_re2_room {
+        scale_re2_volumes(game);
         game.re2.music.tick_frame(game.re2.frame_steps());
         game.re2.music_stepped = true;
         measure_re2_tracks(game, cache, pack);
@@ -712,13 +713,21 @@ fn apply_re2_music(mixer: &mut Mixer, game: &mut GameState, cache: &mut BgmCache
 }
 
 /// What `Bgm_ck_room115` (`0x4EEF50`) takes off every volume in that room.
-pub fn room_115_quieter(game: &GameState) -> u8 {
+fn room_115_quieter(game: &GameState) -> u8 {
     let origin = game.origin();
     if origin.stage == 1 && origin.room == 0x15 {
         0xf
     } else {
         0
     }
+}
+
+/// Tell the music what its volumes are read back through.
+pub fn scale_re2_volumes(game: &mut GameState) {
+    game.re2.music.scale = crate::bgm2::VolumeScale {
+        percent: game.re2.volumes.map_or(100, |[music, _]| music),
+        off: room_115_quieter(game),
+    };
 }
 
 fn apply_re2_levels(mixer: &mut Mixer, game: &GameState) {

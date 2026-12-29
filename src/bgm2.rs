@@ -305,6 +305,47 @@ struct Sequence {
     closed: bool,
 }
 
+/// What `SsSetVol` (`0x434AB0`) does to a music volume ahead of its curve,
+/// which reading the buffer's volume back (`SsGetVolume`, `0x434CF0`) undoes
+/// in part: a fade's steps are taken from what it reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VolumeScale {
+    /// `Bgm_vol`, in percent.
+    pub percent: u8,
+    /// `Bgm_ck_room115`'s, off every volume in that room.
+    pub off: u8,
+}
+
+impl Default for VolumeScale {
+    fn default() -> Self {
+        Self {
+            percent: 100,
+            off: 0,
+        }
+    }
+}
+
+impl VolumeScale {
+    /// The level `SsSetVol(volume)` leaves in the buffer and at `0x693B30`.
+    fn stored(self, volume: u8) -> u8 {
+        let level = u16::from(volume.saturating_sub(self.off));
+        (level * u16::from(self.percent) / 100) as u8
+    }
+
+    /// `SsGetVolume` after `SsSetVol(volume)`.
+    fn read_back(self, volume: u8) -> u8 {
+        let level = u16::from(self.stored(volume)) * 100;
+        let volume = level.checked_div(u16::from(self.percent)).unwrap_or(0);
+        volume.min(0xff) as u8
+    }
+
+    /// The volume a new buffer sounds at, before any `SsSetVol`.
+    fn full(self) -> u8 {
+        let level = (0x7f * 100_u16).div_ceil(u16::from(self.percent.max(1)));
+        (level + u16::from(self.off)).min(0xff) as u8
+    }
+}
+
 /// What room 612's scene takes off the music ([`Music::step_scene_bars`]).
 const SCENE_BARS_VOLUME: u8 = 0x19;
 
@@ -350,6 +391,8 @@ pub struct Music {
     /// `0x689850`: the first main plays [`SCENE_BARS_VOLUME`] lower under a
     /// scene's bars ([`Self::step_scene_bars`]).
     lowered: bool,
+    /// The run's music volume and the room's, as [`crate::bgm`] has them.
+    pub scale: VolumeScale,
     deferred: Vec<Deferred>,
     pub channels: [Channel; CHANNELS],
     /// The speakers are on MONO ([`crate::scd2::host::Re2State::set_mono`]):
@@ -381,6 +424,7 @@ impl Default for Music {
             door_free: false,
             ck_next: None,
             lowered: false,
+            scale: VolumeScale::default(),
             deferred: Vec::new(),
             channels: Default::default(),
             one_speaker: false,
@@ -505,7 +549,9 @@ impl Music {
     /// fade flag starts again from its first sample, looping, and every fade
     /// flag goes down. A marked sequence whose flag was up stays stopped and
     /// marked. With the `music` off (`fg_system`'s `0x2000`) it does none of
-    /// that. Returns the sequences it started.
+    /// that. A main starts at `0x693B30`'s level, which has the scale in it
+    /// already, and a sub at its new buffer's own, full: its `SsSetVol` takes
+    /// a stale index. Returns the sequences it started.
     pub fn ss_init2(&mut self, music: bool) -> [bool; SEQUENCES] {
         let mut started = [false; SEQUENCES];
         // `SsInit2` makes every main's and sub's buffer again from its file,
@@ -530,6 +576,16 @@ impl Music {
         }
         for state in &mut self.sequences {
             state.faded = false;
+        }
+        for (sequence, _) in started.iter().enumerate().filter(|(_, started)| **started) {
+            for index in sequence_channels(sequence) {
+                let volume = self.channels[index].volume;
+                self.channels[index].volume = if sequence == 0 {
+                    self.scale.stored(volume)
+                } else {
+                    self.scale.full()
+                };
+            }
         }
         started
     }
@@ -739,7 +795,7 @@ impl Music {
     /// `id`) and `Seq_ctr[1]` and `[2]` at 0 with holds of 0 and volumes of 100, as a
     /// scenario B's results play the credits: the subs stop and go, and sub
     /// `id` loads, audible by the room the game ended in
-    /// ([`sub_audible`]).
+    /// (`sub_audible`).
     pub fn play_sub(&mut self, id: u8, place: Place) {
         if place.system & SYSTEM_NO_MUSIC != 0 {
             return;
@@ -927,14 +983,14 @@ impl Music {
     /// until the bars are gone. Returns whether it changed.
     pub fn step_scene_bars(&mut self, bars: bool, place: Place, scenario_b: bool) -> bool {
         let room = (place.stage, place.room, place.cut) == (5, 0x12, 0) && !scenario_b;
-        let volume = &mut self.channels[0].volume;
-        if bars && !self.lowered && room {
-            *volume = volume.saturating_sub(SCENE_BARS_VOLUME);
+        let volume = self.scale.read_back(self.channels[0].volume);
+        self.channels[0].volume = if bars && !self.lowered && room {
+            volume.saturating_sub(SCENE_BARS_VOLUME)
         } else if !bars && self.lowered {
-            *volume = volume.saturating_add(SCENE_BARS_VOLUME);
+            volume.saturating_add(SCENE_BARS_VOLUME)
         } else {
             return false;
-        }
+        };
         self.lowered = bars;
         true
     }
@@ -978,7 +1034,8 @@ impl Music {
             if self.sequences[sequence].fade > 0 {
                 self.sequences[sequence].fade -= 1;
                 for index in sequence_channels(sequence) {
-                    self.channels[index].volume = self.channels[index].volume.saturating_sub(1);
+                    let volume = self.scale.read_back(self.channels[index].volume);
+                    self.channels[index].volume = volume.saturating_sub(1);
                 }
                 // The main's flag goes up with every step; a sub's when its
                 // `SsSetVol` finds a buffer.
@@ -1340,6 +1397,32 @@ mod tests {
         assert_eq!(music.channels[0].volume, 0);
         assert!(music.step_scene_bars(false, at(0x12, 0), false));
         assert_eq!(music.channels[0].volume, 25);
+    }
+
+    /// A fade's step reads the buffer's volume back, so at half the music
+    /// volume each takes two of the volume's own, and room 115's 15 comes
+    /// off with every one.
+    #[test]
+    fn a_fade_steps_from_the_volume_it_reads_back() {
+        for (percent, off, steps) in [(100, 0, 110), (50, 0, 55), (70, 0, 44), (100, 15, 6)] {
+            let mut music = Music::default();
+            let scale = VolumeScale { percent, off };
+            music.scale = scale;
+            music.enter_room(word(2, 0xff), street());
+            music.channels[0].volume = 110;
+            music.sequences[0].fade = 200;
+            let silent = (1..200).find(|_| {
+                music.tick();
+                scale.stored(music.channels[0].volume) == 0
+            });
+            assert_eq!(silent, Some(steps), "{percent} {off}");
+        }
+        let half = VolumeScale {
+            percent: 50,
+            off: 0,
+        };
+        assert_eq!(half.stored(half.full()), 0x7f);
+        assert_eq!(VolumeScale::default().full(), 0x7f);
     }
 
     #[test]
