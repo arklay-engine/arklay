@@ -956,54 +956,80 @@ fn a_decide_on_a_save_loads_it_as_the_screen_ends() {
     );
 }
 
-/// A save that was readable when the list was made and isn't when its row is
-/// taken (states 10 and 0x62): the screen stays with "Load failed." under
-/// the list, printed from the tick after the read to the press's, and a
-/// decide, a cancel or START goes back to the list with the move cue.
+/// A save that could be read when the list was made and can't when its row is
+/// taken (states 10 and 0x62): the screen stays with "Load failed." in green
+/// under the list, printed from the tick after the read to the press's, with
+/// no footer until the list is back. A decide, a cancel or START goes back to
+/// it with the move cue.
 #[test]
 fn a_save_that_cant_be_read_any_more_stops_with_the_message() {
     let dir = folder("unreadable");
     saves_in(&dir, 1);
     let mut screen = open_load(&dir);
     to_the_list(&mut screen, &dir);
-    let shows = |screen: &LuaScreen| screen.test_eval::<bool>("return M.state.failed == true");
+    let font = solid_font();
+    // Whether the message's green is on its row, and whether the footer's
+    // has anything, past where the two overlap.
+    let drawn = |screen: &mut LuaScreen| {
+        let mut cx = context(&dir);
+        cx.font = Some(&font);
+        let mut framebuffer = Framebuffer::new();
+        screen.draw(&cx, &mut framebuffer);
+        assert!(!screen.failed(), "the draw ran");
+        let any = |rows: std::ops::Range<usize>, is: &dyn Fn(&[u8]) -> bool| {
+            rows.into_iter().any(|y| {
+                (20..300usize).any(|x| {
+                    let at = (y * framebuffer.width as usize + x) * 4;
+                    is(&framebuffer.rgba[at..at + 3])
+                })
+            })
+        };
+        (
+            any(0xCF..0xD8, &|pixel| pixel == [0, 0xC8, 0x0A]),
+            any(0xDF..0xE4, &|pixel| pixel != [0, 0, 0]),
+        )
+    };
     let path = dir.join("save00.dat");
     let whole = std::fs::read(&path).unwrap();
+    let confirm = press(|input| input.confirm = true);
     let presses = [
-        press(|input| input.confirm = true),
+        confirm,
         press(|input| input.cancel = true),
         press(|input| input.start = true),
     ];
     for (index, leave) in presses.into_iter().enumerate() {
-        // Cut short, gone, or another file's bytes.
+        // Cut short, gone, or an RE 1 save in its place.
         match index {
             0 => std::fs::write(&path, &whole[..64]).unwrap(),
             1 => std::fs::remove_file(&path).unwrap(),
-            _ => std::fs::write(&path, vec![0xFF; whole.len()]).unwrap(),
+            _ => write_at(&dir, "save00.dat", &re_block(1, false), 0),
         }
-        tick(&mut screen, &dir, press(|input| input.confirm = true));
+        assert_eq!(drawn(&mut screen), (false, true), "the list's footer");
+        tick(&mut screen, &dir, confirm);
         assert_eq!(sv(&screen)[2], 10);
         let (result, cues) = tick(&mut screen, &dir, UiInput::default());
         assert_eq!((result, cues), (ScreenResult::Continue, vec![]));
-        assert_eq!((sv(&screen)[2], shows(&screen)), (0x62, false), "the read");
+        assert_eq!(sv(&screen)[2], 0x62, "the read");
+        assert_eq!(drawn(&mut screen), (false, false));
         assert_eq!(screen.value("sv_loaded"), 0);
         for _ in 0..3 {
             let (result, cues) = tick(&mut screen, &dir, UiInput::default());
             assert_eq!((result, cues), (ScreenResult::Continue, vec![]));
-            assert_eq!((sv(&screen)[2], shows(&screen)), (0x62, true));
+            assert_eq!(sv(&screen)[2], 0x62);
+            assert_eq!(drawn(&mut screen), (true, false));
         }
-        let (result, cues) = tick(&mut screen, &dir, leave);
         assert_eq!(
-            (result, cues),
+            tick(&mut screen, &dir, leave),
             (ScreenResult::Continue, vec![UiCue::Core(4)])
         );
-        assert_eq!((sv(&screen)[2], shows(&screen)), (2, true), "the press");
+        assert_eq!(sv(&screen)[2], 2, "the press");
+        assert_eq!(drawn(&mut screen), (true, true));
         tick(&mut screen, &dir, UiInput::default());
-        assert_eq!((sv(&screen)[2], shows(&screen)), (2, false));
+        assert_eq!(sv(&screen)[2], 2);
     }
     // Back as it was, the same row loads.
     std::fs::write(&path, &whole).unwrap();
-    tick(&mut screen, &dir, press(|input| input.confirm = true));
+    tick(&mut screen, &dir, confirm);
     tick(&mut screen, &dir, UiInput::default());
     assert_eq!(sv(&screen)[2], 0x61);
 }

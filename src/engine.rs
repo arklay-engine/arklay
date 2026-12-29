@@ -4130,8 +4130,6 @@ impl GameSession {
         let start_box = self.re2_status_open == Some(RE2_BOX_START);
         if self.re2_status_open == Some(RE2_STATUS_INIT) {
             self.game.init_re2_status();
-            self.screen_statics
-                .set_re2_status_cut(self.game.re2.status_cut);
         }
         // `Status` checks the Konami code on every tick of its task from its
         // start, before the screen's own routine.
@@ -5456,8 +5454,6 @@ impl GameSession {
                 }
             };
             let cues = self.game.tick_re2_item_get(window_input);
-            self.screen_statics
-                .set_re2_status_cut(self.game.re2.status_cut);
             self.play_re2_status_sounds(pack, &cues);
             // The close's frame draws the player after mode 3's `Pl_init`.
             if drawn.is_some() {
@@ -14878,7 +14874,9 @@ impl App {
         // so the process's take on its loads (`Pl_weapon_ch`'s handgun byte).
         let booted = std::mem::replace(&mut session.screen_statics, self.statics.clone());
         self.statics.re2_adopt(&booted);
-        // The last game's, which neither a new game nor a load writes.
+        // The last game's, which neither a new game nor a load writes. The
+        // first room's `St_room_set` is past by now: only 60E's reads the
+        // byte, where no new game starts and no typewriter stands.
         session.game.re2.status_cut = self.statics.re2_status_cut();
         // A trace's voice lengths, asked for while the title was up.
         if let Some(ticks) = self.pending_voice_ticks.take() {
@@ -15850,6 +15848,10 @@ impl App {
                     session.tick_transition(pack, skip);
                 } else {
                     session.tick(pack, ui, input, action)?;
+                    if session.game.is_re2_room {
+                        // Whichever screen's status task opened.
+                        self.statics.set_re2_status_cut(session.game.re2.status_cut);
+                    }
                 }
                 return_title = session.take_return_title_request();
                 death_finished = session.death.finished;

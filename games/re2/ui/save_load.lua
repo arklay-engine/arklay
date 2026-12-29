@@ -515,10 +515,11 @@ local function step(api, input)
         -- State 10 reads the row's file into the game's work (`Load_pop`)
         -- and is done: the screen leaves as after a save, and the game
         -- starts once it is gone. Here the file is only checked, and read
-        -- when the screen ends. One that can't be read any more (the list
-        -- holds only files that could be) stops in 0x62.
+        -- when the screen ends. One that can't be read any more, or isn't
+        -- RE 2's now (the list holds only such files), stops in 0x62.
         local entry = s.saves[s.picked]
-        if entry and api:readable(entry.name) then
+        local info = entry and api:save_info(entry.name)
+        if info and info.re2 then
             s.loaded = entry
             s.state = STATE_DONE
         else
@@ -704,7 +705,10 @@ local function draw_unsaved(api)
     end
 end
 
--- `SavePrintTbl(2)`, in Classic REbirth's words.
+-- `SavePrintTbl(2)`: the executable's third message, "failed to load" in
+-- Japanese. Classic REbirth's table has its English third and fourth the
+-- other way round, so its screen says "Save failed." here; the words are
+-- its fourth's, which are what the executable means.
 local function draw_failed(api)
     centred(api, ASK_Y, "Load failed.", GREEN)
 end

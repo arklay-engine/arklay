@@ -494,9 +494,11 @@ impl UserData for Api<'_> {
             }
         });
 
-        methods.add_method("readable", |_lua, api, name: String| {
-            Ok(save::file_path(&api.host.save_dir, &name)
-                .is_some_and(|path| save::load_file(&path).is_ok()))
+        methods.add_method("save_info", |lua, api, name: String| {
+            save::file_path(&api.host.save_dir, &name)
+                .and_then(|path| save::load_file(&path).ok())
+                .map(|file| slot_table(lua, &save::SaveSlotInfo::from_file(&file)))
+                .transpose()
         });
 
         methods.add_method_mut("load", |_lua, api, name: String| {

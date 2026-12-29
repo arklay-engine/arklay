@@ -417,7 +417,7 @@ impl ScreenStatics {
 
     /// The cut the process's last status task opened on
     /// ([`crate::scd2::host::Re2State::status_cut`]), which the next game
-    /// starts with: neither a new game nor a load writes it.
+    /// goes on with: neither a new game nor a load writes it.
     pub fn re2_status_cut(&self) -> u8 {
         self.2.get()
     }
