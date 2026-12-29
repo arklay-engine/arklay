@@ -5321,6 +5321,7 @@ mod tests {
         function e:old_pos() return w.old[1], w.old[2], w.old[3] end
         function e:set_pos(x, y, z) w.pos = { x, y, z } end
         function e:set_kind(v) w.kind = v end
+        function e:set_shadow_color() end
         function e:damage_cnt() return w.dc end
         function e:set_damage_cnt(v) w.dc = v end
         function e:player_at_w() return 450 end
