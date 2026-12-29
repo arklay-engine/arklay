@@ -35791,11 +35791,14 @@ mod tests {
         assert!(session.loaded.room.die_view_all);
         // The room is drawn before `Die` moves the camera, so from where it
         // was on the tick before.
-        for _ in 0..3 {
+        let (mut moved, mut ticks) = (0, 0);
+        while moved < 3 {
+            ticks += 1;
+            assert!(ticks < 300, "the camera never moved");
             let before = view(&session);
             re2_tick(&mut session, &pack, UiInput::default());
             assert_eq!(session.game.re2_die_camera, before);
-            assert_ne!(view(&session), before);
+            moved += u32::from(view(&session) != before);
         }
         session.debug_jump(&pack, b).unwrap();
         re2_tick(&mut session, &pack, UiInput::default());

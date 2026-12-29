@@ -1864,8 +1864,10 @@ mod tests {
                 [159, 0, 0, 0xFF]
             };
         }
-        let (text, _) = text_at(0x100);
+        let (mut text, _) = text_at(0x100);
         assert!(text.drawn);
+        // The red the corners stop at.
+        text.colours[text.front] = [[[COLOUR_DRAWN; 4]; CELLS]; CELLS];
         let images = text.draw(&sheet);
         assert!(!images.is_empty());
         let count = |image: &Image| {
