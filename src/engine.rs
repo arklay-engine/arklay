@@ -22756,28 +22756,28 @@ struct MaskCache {
 }
 
 /// `MarniSurface2::vFill` with mode 0x80, as `Bg_colorize` (`0x43F750`) and
-/// `Load_bg_mask` (`0x440040`) run it: `light` added to each colour, a
-/// channel of the original's five bits widened with ones. A clear texel stays
-/// clear. Art finer than five bits moves by as much.
+/// `Load_bg_mask` (`0x440040`) run it: `light` added to each colour. A clear
+/// texel stays clear.
 ///
-/// `picture` is a background and not a mask page. A background is on screen
-/// as its file has it, five bits over three clear ones, until `Bg_colorize`
-/// makes it a texture of five bits a channel: that one's colours are on screen
-/// widened with ones, so its red and blue change too.
+/// `picture` is a background and not a mask page. `Bg_colorize` makes a
+/// background a texture of five bits a channel, widened with ones before the
+/// light and again on screen, where one without a light repeats its high bits
+/// ([`crate::adt`]), so its red and blue change too. Art finer than five bits
+/// moves by as much. A mask page's palette takes the light at its full eight
+/// bits.
 fn add_light(image: &mut Image, light: [u8; 3], picture: bool) {
     let wide = |five: u32| if five == 0 { 0 } else { five << 3 | 7 };
-    let page = |five: u32| five << 3 | five >> 2;
     let table = light.map(|add| {
         std::array::from_fn::<u8, 256, _>(|value| {
+            if !picture {
+                return (value as u8).saturating_add(add);
+            }
             let value = value as u32;
             let five = value >> 3;
             let lit = (wide(five) + u32::from(add)).min(255) >> 3;
-            let (from, to) = if picture {
-                (five << 3, wide(lit))
-            } else {
-                (page(five), page(lit))
-            };
-            (value + to).saturating_sub(from).min(255) as u8
+            (value + wide(lit))
+                .saturating_sub(five << 3 | five >> 2)
+                .min(255) as u8
         })
     });
     for texel in image.rgba.as_chunks_mut::<4>().0 {
@@ -39532,17 +39532,20 @@ proc main_00 { evt_end(0); }",
         let id = RoomId::parse("6090").unwrap();
         let mut game = game::GameState::new(id, &effect_test_room());
         game.is_re2_room = true;
-        game.player_tint = part_tint(DEFAULT_PART_RGB);
-        let mut draws = |pl_id, lit| {
+        // The tint a script gives the player shows without the light alone.
+        let other = [9, 8, 7];
+        game.player_tint = other;
+        let mut draws = |pl_id, lit, hidden| {
             (game.re2.pl_id, game.re2.lab_light) = (pl_id, lit);
-            player_part_draws(&game, id, 0b100)
+            player_part_draws(&game, id, hidden)
         };
         let (plain, green) = (part_tint(DEFAULT_PART_RGB), part_tint(0x0070_8070));
         assert_ne!(plain, green);
-        assert_eq!(draws(0, false), [(0b100, plain)]);
-        assert_eq!(draws(0, true), [(0b100, green)]);
-        assert_eq!(draws(0x0E, false), [(0b100, plain)]);
-        assert_eq!(draws(0x0E, true), [(0b101, green), (!1, plain)]);
+        assert_eq!(draws(0, false, 0b100), [(0b100, other)]);
+        assert_eq!(draws(0, true, 0b100), [(0b100, green)]);
+        assert_eq!(draws(0x0E, false, 0b100), [(0b100, other)]);
+        assert_eq!(draws(0x0E, true, 0b100), [(0b101, green), (!1, plain)]);
+        assert_eq!(draws(0x0E, true, 0b101), [(0b101, green)], "a hidden skin");
     }
 
     /// The lab's light takes red and blue off an object, but not off one
@@ -39595,53 +39598,49 @@ proc main_00 { evt_end(0); }",
         assert_eq!(swap(1), (SwapLoad::None, Some((1, 0))));
     }
 
-    /// `MarniSurface2::vFill` (`0x412BD0`) with the lab's `0, 0x10, 0`: two
-    /// of 31 more green, a clear texel left clear.
+    /// `MarniSurface2::vFill` (`0x412BD0`) with the lab's `0, 0x10, 0`, on
+    /// every level of a background as the pack holds it: two of 31 more green,
+    /// and every level widened with ones, as the frames of rooms 609, 60A,
+    /// 60C, 60F and 616 have it. The pack's names for lit art go by the five
+    /// bits.
     #[test]
     fn a_light_adds_to_a_pictures_five_bit_colours() {
-        let five = |value: u8| value << 3 | value >> 2;
-        let mut page = Image {
-            width: 5,
-            height: 1,
-            rgba: [
-                [0, 0, 0, 255],
-                [five(4), five(9), five(31), 255],
-                [five(1), five(30), 0, 255],
-                [0, 0, 0, 0],
-                // A replacement's finer colour moves by as much.
-                [1, five(9) + 1, 2, 255],
-            ]
-            .concat(),
-        };
-        add_light(&mut page, [0, 0x10, 0], false);
-        let expected = [
-            [0, five(2), 0, 255],
-            [five(4), five(11), five(31), 255],
-            [five(1), five(31), 0, 255],
-            [0, 0, 0, 0],
-            [1, five(11) + 1, 2, 255],
-        ];
-        assert_eq!(page.rgba, expected.concat());
-
-        // A background's five bits are over clear ones before, and over set
-        // ones after, but for black's.
+        let level = |five: u32| (five << 3 | five >> 2) as u8;
+        let wide = |five: u32| if five == 0 { 0 } else { (five << 3 | 7) as u8 };
+        let texel = |five: u32| [level(five), level(five), level(31 - five), 255];
         let mut picture = Image {
-            width: 3,
+            width: 32,
             height: 1,
-            rgba: [
-                [0, 0, 0, 255],
-                [4 << 3, 9 << 3, 31 << 3, 255],
-                [1 << 3, 30 << 3, 0, 255],
-            ]
-            .concat(),
+            rgba: (0..32).flat_map(texel).collect(),
         };
         add_light(&mut picture, [0, 0x10, 0], true);
-        let expected = [
-            [0, 2 << 3 | 7, 0, 255],
-            [4 << 3 | 7, 11 << 3 | 7, 255, 255],
-            [1 << 3 | 7, 255, 0, 255],
-        ];
-        assert_eq!(picture.rgba, expected.concat());
+        for (five, lit) in (0..32).zip(picture.rgba.as_chunks::<4>().0) {
+            let expected = [wide(five), wide((five + 2).min(31)), wide(31 - five), 255];
+            assert_eq!(*lit, expected, "{five}");
+        }
+        // A replacement's finer colour moves by as much; a clear texel stays.
+        let mut finer = Image {
+            width: 2,
+            height: 1,
+            rgba: [[level(9) + 1, level(9) + 1, 0, 255], [0; 4]].concat(),
+        };
+        add_light(&mut finer, [0, 0x10, 0], true);
+        let expected = [[wide(9) + 1, wide(11) + 1, 0, 255], [0; 4]];
+        assert_eq!(finer.rgba, expected.concat());
+    }
+
+    /// A mask page's palette takes the light at eight bits: 60A's bunk is 49
+    /// green without it and 65 with it.
+    #[test]
+    fn a_light_adds_to_a_mask_pages_eight_bit_colours() {
+        let mut page = Image {
+            width: 4,
+            height: 1,
+            rgba: [[0, 0, 0, 255], [49, 49, 49, 255], [9, 250, 0, 255], [0; 4]].concat(),
+        };
+        add_light(&mut page, [0, 0x10, 0], false);
+        let expected = [[0, 16, 0, 255], [49, 65, 49, 255], [9, 255, 0, 255], [0; 4]];
+        assert_eq!(page.rgba, expected.concat());
     }
 
     #[test]
