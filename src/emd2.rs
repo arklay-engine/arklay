@@ -69,9 +69,10 @@ const PLAYER_CHUNKS: usize = 4;
 pub const WEAPON_PART: usize = 11;
 /// The texture page the weapon's texels are pasted into, and where on it:
 /// biohazard-utils' `WithWeaponTexture` pastes the PLW's 56 x 32 TIM at
-/// (72, 224) of the player texture's page 1.
-const WEAPON_PAGE: usize = 1;
-const WEAPON_AT: [usize; 2] = [72, 224];
+/// (72, 224) of the player texture's page 1 (`Mapping_tim_wp`, `0x444800`).
+pub(crate) const WEAPON_PAGE: usize = 1;
+pub(crate) const WEAPON_AT: [usize; 2] = [72, 224];
+pub(crate) const WEAPON_SIZE: [usize; 2] = [56, 32];
 /// Texels per texture page.
 const PAGE_WIDTH: usize = 128;
 

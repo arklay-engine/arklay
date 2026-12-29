@@ -635,9 +635,8 @@ fn every_model_parses_draws_textured_and_animates() {
 /// each 128-texel page through its own CLUT row; `ARKLAY_RE2_HD` names the
 /// extracted pack. At least nine in ten bare enemy and player pages must have
 /// a skin. A PLW loads as its player body with the weapon pasted into page 1,
-/// so each one is a weapon-composited page: those are counted and reported,
-/// not asserted, because the pack names them by a hash this crate does not
-/// reproduce yet (#268).
+/// so each one is a weapon-composited page. The pack has skins for about four
+/// in five of those (144 of 181).
 #[test]
 #[ignore]
 fn the_hd_pack_names_most_model_pages() {
@@ -677,7 +676,7 @@ fn the_hd_pack_names_most_model_pages() {
         matched + unmatched.len()
     );
     assert!(
-        matched * 10 >= (matched + unmatched.len()) * 9,
+        matched * 20 >= (matched + unmatched.len()) * 19,
         "{matched} matched"
     );
     // The weapon composites, hashed through CLUT row 1 like a body's page 1.
@@ -697,8 +696,8 @@ fn the_hd_pack_names_most_model_pages() {
             named += 1;
         }
     }
-    eprintln!("{named} of {composited} weapon-composited pages have an HD skin (#268)");
-    assert!(composited > 0, "no weapon-composited pages were loaded");
+    eprintln!("{named} of {composited} weapon-composited pages have an HD skin");
+    assert!(named * 4 >= composited * 3 && named > 0, "{named} matched");
 }
 
 /// Every room's init and main scripts parse, rebuild byte for byte, and
